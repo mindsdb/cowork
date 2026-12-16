@@ -2,13 +2,17 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ComponentProps } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EndAgentResult, EngineAgentInfo, HostedAgentInfo, ResumeResult, StartAgainRow, TerminalChunk } from '../../../../shared/factory-launch';
-import { SIGN_OFF_LINE, type QueuedText, type ReturnedText, type SendQueueActionOutcome, type SendQueueSnapshot, type SendTypeOutcome } from '../../../../shared/factory-send-queue';
-import type { WorkItemEvent } from '../../../../shared/factory-contract';
+import type { QueuedText, ReturnedText, SendQueueActionOutcome, SendQueueSnapshot, SendTypeOutcome } from '../../../../shared/factory-send-queue';
+import type { SessionContinue, WorkItemEvent } from '../../../../shared/factory-contract';
 import type { WorktreeAuthority, WorktreeCall } from '../../../../shared/factory-worktree';
 
-vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1' }));
+import { authFetch } from '../../api';
+import { resetFactoryVersionStoreForTests } from '../useFactoryVersion';
+
+vi.mock('../../api', () => ({ authFetch: vi.fn(), SHORT_REQUEST_TIMEOUT_MS: 5000, BASE: 'http://localhost/api/v1' }));
 /* The agent's send records from Chat, none unless a test lists some. */
 vi.mock('../followFactoryEvents', () => ({
   followFactoryEvents: vi.fn((follow: { read: () => void }) => {
@@ -25,9 +29,9 @@ const launch = vi.hoisted(() => ({
   resumeAgent: vi.fn<(sessionId: string) => Promise<ResumeResult>>(async () => ({ ok: true })),
   startAgain: vi.fn<(sessionId: string, row?: StartAgainRow) => Promise<ResumeResult>>(async () => ({ ok: true })),
   /* A writer holds its branch's folder, so its page shows no reclaim line. */
-  worktreeAuthority: vi.fn<(sessionId: string) => Promise<WorktreeCall<WorktreeAuthority>>>(async () => ({ kind: 'ok', value: {
-    authorized: true, held_by: null, holder_session_id: null, holder_busy: false, holder_background: false, holder_state_since: null,
-  } })),
+  worktreeAuthority: vi.fn<(sessionId: string) => Promise<WorktreeCall<WorktreeAuthority>>>(),
+  /* Desktop main types a Sign off line into the agent's tab. */
+  deliverSignOff: vi.fn<(sessionId: string, askId: string) => Promise<SendTypeOutcome>>(),
   opened: new Set<(agent: HostedAgentInfo) => void>(),
   exited: new Set<(sessionId: string, exitCode: number | null, resumable?: boolean) => void>(),
   data: new Set<(sessionId: string, chunk: TerminalChunk) => void>(),
@@ -36,6 +40,7 @@ const launch = vi.hoisted(() => ({
 
 vi.mock('../../../platform/host', async actual => ({
   ...await actual<typeof import('../../../platform/host')>(),
+  deliverFactorySignOff: launch.deliverSignOff,
   factoryLaunch: {
     agents: launch.agents,
     supportsEngine: () => true,
@@ -66,9 +71,12 @@ vi.mock('./AntonAgentChat', () => ({
   AntonAgentChat: ({ sessionId, name, ended, stopped, projectedQuestionIds }: { sessionId: string; name: string; ended: boolean; stopped: boolean; projectedQuestionIds: string[] }) =>
     <div data-testid="anton-chat" data-projected-questions={projectedQuestionIds.join(',')} data-conversation={sessionId} data-ended={ended} data-stopped={stopped}>{name}</div>,
 }));
+/* The engine Chat stands in with the folder's holder its page read for it. */
 vi.mock('./EngineAgentChat', () => ({
-  EngineAgentChat: ({ agent, active }: { agent: EngineAgentInfo; active: boolean }) =>
-    <div data-testid="chat" data-active={String(active)}>{agent.name ?? agent.sessionId}</div>,
+  EngineAgentChat: ({ agent, active, authority }: { agent: EngineAgentInfo; active: boolean; authority: { call?: WorktreeCall<WorktreeAuthority> } }) =>
+    <div data-testid="chat" data-active={String(active)}
+      data-authorized={authority.call?.kind === 'ok' ? String(authority.call.value.authorized) : String(authority.call?.kind)}>
+      {agent.name ?? agent.sessionId}</div>,
   EngineAgentRecordsDeleted: () => <div data-testid="records-deleted" />,
 }));
 /* The hosted Chat stands in as its props, with its terminal prompt line, a
@@ -103,10 +111,9 @@ vi.mock('./AgentTerminal', async () => {
 });
 
 import type { FactoryAsk } from '../asks/types';
-import { authFetch } from '../../api';
 import { currentLocale } from '../../../lib/i18n';
 import { clockTime } from '../inbox/inboxLabels';
-import { agent, ask, minutesAgo, workItem, snapshot, workItemUuid } from '../inbox/inboxFixtures';
+import { agent, ask, minutesAgo, NOW, workItem, snapshot, workItemUuid } from '../inbox/inboxFixtures';
 import type { InboxAgent, InboxSnapshot, InboxWorkItem } from '../inbox/inboxModel';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
 import { listSendRecords } from '../queue/sendRecords';
@@ -115,6 +122,8 @@ import { closeDetails, openDetails } from '../asks/askRowsTesting';
 import { agentFolderLine, agentTopLine } from './agentPage';
 import type { HostedAgentChatProps } from './HostedAgentChat';
 import type { HostedAgentComposerProps } from './HostedAgentComposer';
+
+type PageProps = ComponentProps<typeof FactoryAgentTab>;
 
 const AGENT: HostedAgentInfo = {
   sessionId: '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55',
@@ -153,27 +162,42 @@ function deferred<T>() {
 const t = (key: string, options?: Record<string, unknown>) => `${key}${options ? JSON.stringify(options) : ''}`;
 
 /* The work item's history, as its events route answers it: none unless a
-   test lists some. Its comments read finds none for good, so it never reads
-   again; every other route answers nothing, as before. */
+   test lists some. The agent's continue route says the line is due for the
+   answered sign-off so-1, and its POST re-arms the line for the window;
+   every other route answers nothing, as before. */
 let historyEvents: WorkItemEvent[] = [];
+let continueDue: SessionContinue;
+let continuePost: { status: number; body: unknown };
+const AUTHORIZED: WorktreeAuthority = {
+  authorized: true, held_by: null, holder_session_id: null, holder_busy: false, holder_background: false, holder_state_since: null,
+};
 
 beforeEach(() => {
   historyEvents = [];
+  continueDue = { due: true, ask_id: 'so-1' };
+  continuePost = { status: 200, body: { delivery: 'window', ask_id: 'so-1' } };
   vi.mocked(authFetch).mockImplementation(async (url: string | URL | Request) => {
     const path = String(url);
     if (path.includes('/factory/work-items/') && path.includes('/events?')) {
       return new Response(JSON.stringify({ items: historyEvents, as_of_seq: historyEvents.length, epoch: 1, more: false }));
     }
-    if (path.includes('/factory/work-items/') && path.endsWith('/comments')) return new Response('{}', { status: 404 });
+    if (path.endsWith('/continue')) return new Response(JSON.stringify(continuePost.body), { status: continuePost.status });
     return undefined as unknown as Response;
   });
+  vi.mocked(authFetch).mockClear();
   // End agent's confirm reads its close check through the same route reader.
   vi.mocked(readFactoryRoute).mockImplementation(async (path: string) => (path.endsWith('/close-check')
     ? { kind: 'body', body: {
       session_id: AGENT.sessionId, name: AGENT.name, open_asks: [], running_turn: true, background_tasks: 0, recurring_crons: 0,
       pending_wakeups: 0,
     } }
+    : path.endsWith('/continue') ? { kind: 'body', body: continueDue }
     : { kind: 'body', body: { epoch: 1, as_of_seq: 0 } }));
+  launch.worktreeAuthority.mockReset();
+  /* A writer holds its branch's folder, so its page shows no reclaim line. */
+  launch.worktreeAuthority.mockResolvedValue({ kind: 'ok', value: AUTHORIZED });
+  launch.deliverSignOff.mockReset();
+  launch.deliverSignOff.mockResolvedValue({ kind: 'typed', id: 'rec_' + 'd'.repeat(32), agentName: 'review-12', state: 'typed' });
   vi.mocked(readFactoryRoute).mockClear();
   launch.setVisible.mockClear();
   launch.endAgent.mockClear();
@@ -238,6 +262,26 @@ const props = { sessionId: AGENT.sessionId, inbox: loaded, onOutcome: vi.fn(), o
 const codexTab = inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'codex_tab' }] }));
 
 describe('an agent in the workspace', () => {
+  it('shows the skills pinned to this agent at launch', async () => {
+    resetFactoryVersionStoreForTests();
+    vi.mocked(authFetch).mockResolvedValueOnce(new Response(JSON.stringify({
+      factory_api_version: '0123456789ab', factory_api_markers: ['skill-dependencies'],
+    })));
+    const previous = vi.mocked(readFactoryRoute).getMockImplementation()!;
+    vi.mocked(readFactoryRoute).mockImplementation((path, signal) =>
+      path.endsWith('/sessions/' + AGENT.sessionId + '/skills')
+        ? Promise.resolve({ kind: 'body', body: { skills: [
+          { name: 'pinned-helper', layer: 'team', source_name: 'Team', version: 'v1', replaced: [] },
+        ] } }) : previous(path, signal));
+    try {
+      render(<FactoryAgentTab {...props} receipt={AGENT} />);
+      expect(within(await screen.findByRole('region', { name: 'Skills loaded at launch' })).getByText('pinned-helper')).toBeVisible();
+      expect(vi.mocked(readFactoryRoute).mock.calls.some(([url]) => url.includes('skill-dependencies'))).toBe(false);
+    } finally {
+      resetFactoryVersionStoreForTests();
+    }
+  });
+
   it('shows only its own open hand-off above Terminal and answers it without leaving the tab', async () => {
     const gate = ask('gate', { kind: 'sign_off', opened_seq: 6, session_id: AGENT.sessionId, work_item_id: AGENT.workItemId,
       handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true }, summary: 'Check the parser.' });
@@ -466,6 +510,15 @@ describe('an agent in the workspace', () => {
     const both = inboxWith(snapshot({ work_items: [{ ...item, session_ids: [AGENT.sessionId, 'newer-build'] }], sessions: [agentRow, newer] }));
     render(<FactoryAgentTab {...props} inbox={both} receipt={AGENT} />);
     expect(screen.getByText('Plan').closest('li')).not.toHaveAttribute('aria-current');
+  });
+
+  it("lists no Picks step, and shows a stored picks step as the agent's first step", async () => {
+    launch.agents.mockResolvedValue([AGENT]);
+    const stored = inboxWith(snapshot({ work_items: [{ ...item, agent_step: 'picks' }], sessions: [agentRow] }));
+    render(<FactoryAgentTab {...props} inbox={stored} receipt={AGENT} />);
+    const row = screen.getByText('Plan').closest('ol') as HTMLElement;
+    expect(within(row).getAllByRole('listitem').map(step => step.textContent)).toEqual(['Plan', 'Code', 'Your sign-off']);
+    expect(screen.getByText('Plan').closest('li')).toHaveAttribute('aria-current', 'step');
   });
 
   it('opens on Terminal when sent there, shows its work-item position and steps, and replays its terminal', async () => {
@@ -1072,7 +1125,9 @@ describe('a restored agent tab', () => {
     expect(await screen.findByTestId('terminal')).toHaveTextContent(AGENT.sessionId);
     expect(screen.queryByText('This agent’s Terminal is unavailable.')).toBeNull();
     expect(launch.agents).toHaveBeenCalledTimes(2);
-    expect(launch.relaunched.size).toBe(0);
+    /* The restore's listeners left. The one that stays is the running tab's,
+       for a change to what its page shows. */
+    expect(launch.relaunched.size).toBe(1);
     expect(launch.data.size).toBe(0);
   });
 
@@ -1612,6 +1667,44 @@ describe("the Terminal's lines", () => {
     expect(hint()).toBeNull();
     expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull();
   });
+
+  const GO = 'Your plan has the go. Go on to Code.\n\nKeep the old flag.';
+  const untypedGo = () => screen.queryByText('Cowork started Build again with the go on its plan, but didn’t type the go into its Terminal. '
+    + 'If Build still waits at its prompt, paste this line there.');
+  const relaunched = (sessionId: string) => act(async () => {
+    for (const listener of [...launch.relaunched]) listener(sessionId);
+  });
+
+  it("show a plan's go that Cowork didn't type into the running launch, with Copy, once main says so, until the next launch", async () => {
+    await shown({ ...AGENT, launchSeq: 2, untypedPlanGo: null });
+    expect(untypedGo()).toBeNull();
+    const reads = launch.agents.mock.calls.length;
+    launch.agents.mockResolvedValue([{ ...AGENT, launchSeq: 2, untypedPlanGo: GO }]);
+    /* Another agent's change reads nothing. */
+    await relaunched(OTHER.sessionId);
+    expect(launch.agents).toHaveBeenCalledTimes(reads);
+    await relaunched(AGENT.sessionId);
+    const note = await waitFor(() => untypedGo()!);
+    expect(note).toHaveClass('factory-agent__note');
+    const block = note.parentElement!;
+    expect(within(block).getByText((_, node) => node?.tagName === 'PRE' && node.textContent === GO)).toBeVisible();
+    expect(within(block).getByRole('button', { name: 'Copy' })).toBeVisible();
+    expect(block.compareDocumentPosition(screen.getByTestId('terminal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    /* The agent's next launch carries no untyped go. */
+    launch.agents.mockResolvedValue([{ ...AGENT, launchSeq: 3, untypedPlanGo: null }]);
+    await relaunched(AGENT.sessionId);
+    await waitFor(() => expect(untypedGo()).toBeNull());
+  });
+
+  it.each([
+    ['an agent whose go typed', { ...AGENT, untypedPlanGo: null }],
+    ['an agent whose process exited', { ...AGENT, untypedPlanGo: GO, running: false, exitCode: 1 }],
+    ['an agent started by a go', AGENT],
+  ])("show no untyped plan's go for %s", async (_, next) => {
+    await shown(next);
+    expect(untypedGo()).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy' })).toBeNull();
+  });
 });
 
 describe("a Codex tab's trust step that stopped before Cowork restarted", () => {
@@ -1905,58 +1998,78 @@ describe("an agent's sign-off on its page", () => {
   const atSignOff: InboxWorkItem = { ...item, flow_step: 'review', agent_step: 'sign_off' };
   const idleReview: InboxAgent = { ...agentRow, name: 'review-12', flow_agent: 'review', state: 'idle', group: 'idle', line_code: 'idle' };
   const signedAt = minutesAgo(4);
-  const signedLabel = () => 'Signed off ' + clockTime(signedAt, currentLocale());
+  const signedLabel = () => 'Signed off today, ' + clockTime(signedAt, currentLocale());
+  const gate = ask('gate', { kind: 'sign_off', opened_seq: 6, session_id: AGENT.sessionId, work_item_id: AGENT.workItemId,
+    handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true }, summary: 'Check the fixes.' });
+  /* The fixtures' clock, so a sign-off minutes ago is from today. */
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
-  /* Review's sign-off ask, answered Sign off at `signedAt`, as the events route gives it. */
+  /* Review's sign-off ask, answered Sign off at `signedAt` with the line
+     its own work goes on with, as the events route gives it. */
   function signedOff(sessionId = AGENT.sessionId): WorkItemEvent[] {
     const base = { session_id: sessionId, work_item_id: item.id, harness: 'claude_code', source: 'window' };
     return [{ ...base, seq: 1, kind: 'ask.opened', at: minutesAgo(9), data: { ask_id: 'so-1', kind: 'sign_off' } },
-      { ...base, seq: 2, kind: 'ask.answered', at: signedAt, data: { ask_id: 'so-1', decision: 'sign_off' } }];
+      { ...base, seq: 2, kind: 'ask.answered', at: signedAt, data: { ask_id: 'so-1', decision: 'sign_off', continue_line: true } }];
   }
 
-  function queueWith(outcome: SendTypeOutcome) {
-    const type = vi.fn(async () => outcome);
+  function renderPage(row: InboxAgent, workItem = atSignOff, asks: FactoryAsk[] = [], extra: Partial<PageProps> = {}) {
+    launch.agents.mockResolvedValue(row.harness === 'claude_code' ? [review] : []);
     const store = createSendQueueStore({
-      type, act: vi.fn(), snapshot: vi.fn(async () => ({ queues: [], returned: [] })), onChanged: () => () => {},
+      type: vi.fn(), act: vi.fn(), snapshot: vi.fn(async () => ({ queues: [], returned: [] })), onChanged: () => () => {},
     });
-    return { type, store };
-  }
-
-  function renderPage(row: InboxAgent, queue = queueWith({ kind: 'typed', id: 'rec_' + 'd'.repeat(32), agentName: 'review-12', state: 'typed' }),
-    workItem = atSignOff, asks: FactoryAsk[] = []) {
-    launch.agents.mockResolvedValue([review]);
     const answer = vi.fn();
-    const page = (next: InboxAgent) => <SendQueueStoreProvider value={queue.store}>
-      <FactoryAgentTab {...props} inbox={{ ...inboxWith(snapshot({ work_items: [workItem], sessions: [next] })), asks, answer }} receipt={review}
-        section="terminal" />
+    const page = (next: InboxAgent, more: Partial<PageProps> = extra) => <SendQueueStoreProvider value={store}>
+      <FactoryAgentTab {...props} inbox={{ ...inboxWith(snapshot({ work_items: [workItem], sessions: [next] })), asks, answer }}
+        receipt={row.harness === 'claude_code' ? review : undefined} section="terminal" {...more} />
     </SendQueueStoreProvider>;
     const view = render(page(row));
-    return { ...view, queue, answer, rerender: (next: InboxAgent) => view.rerender(page(next)) };
+    return { ...view, answer, rerender: (next: InboxAgent, more?: Partial<PageProps>) => view.rerender(page(next, more)) };
   }
+
+  const continueReads = () => vi.mocked(readFactoryRoute).mock.calls.filter(([path]) => path.endsWith('/continue'));
+  const continuePosts = () => vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).endsWith('/continue'));
 
   it('offers Continue to an idle Review at its signed-off step, sends the sign-off line once, and goes once Review works', async () => {
     historyEvents = signedOff();
     const view = renderPage(idleReview);
     const card = await screen.findByRole('group', { name: 'Continue Review' });
-    expect(card).toHaveTextContent(`You signed off at ${clockTime(signedAt, currentLocale())}, and Review has not started its next turn.`);
+    expect(card).toHaveTextContent(`You signed off today, ${clockTime(signedAt, currentLocale())}, and Review has not started its next turn.`);
     expect(card).toHaveTextContent('Continue sends Review the line that a sign-off sends, so its next turn starts.');
     expect(screen.getByText(signedLabel()).closest('li')).toHaveAttribute('aria-current', 'step');
     const go = within(card).getByRole('button', { name: 'Continue' });
     await userEvent.click(go);
     await userEvent.click(go);
-    expect(view.queue.type).toHaveBeenCalledExactlyOnceWith({ sessionId: AGENT.sessionId, box: 'chat_view', text: SIGN_OFF_LINE });
-    expect(go).toBeDisabled();
+    expect(continuePosts()).toHaveLength(1);
+    expect(continuePosts()[0][1]).toMatchObject({ method: 'POST' });
+    expect(launch.deliverSignOff).toHaveBeenCalledExactlyOnceWith(AGENT.sessionId, 'so-1');
+    expect(go).toHaveAttribute('aria-disabled', 'true');
     view.rerender({ ...idleReview, state: 'working', group: 'working' });
     expect(screen.queryByRole('group', { name: 'Continue Review' })).toBeNull();
   });
 
   it('says why a refused send typed nothing, and gives the button back', async () => {
     historyEvents = signedOff();
-    renderPage(idleReview, queueWith({ kind: 'refused', refusal: 'no_agent' }));
+    launch.deliverSignOff.mockResolvedValue({ kind: 'refused', refusal: 'no_agent' });
+    renderPage(idleReview);
     const go = within(await screen.findByRole('group', { name: 'Continue Review' })).getByRole('button', { name: 'Continue' });
     await userEvent.click(go);
     expect(await screen.findByRole('alert')).toHaveTextContent('Review isn’t running in a Cowork tab, so Cowork can’t type there.');
-    expect(go).toBeEnabled();
+    expect(go).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('offers no Continue once the sidecar says a turn of Review started since the answer', async () => {
+    historyEvents = signedOff();
+    continueDue = { due: false, ask_id: 'so-1' };
+    renderPage(idleReview);
+    expect(await screen.findByText(signedLabel())).toBeVisible();
+    await waitFor(() => expect(continueReads()).toHaveLength(1));
+    await act(async () => {});
+    expect(screen.queryByRole('group', { name: 'Continue Review' })).toBeNull();
   });
 
   it.each([
@@ -1970,6 +2083,17 @@ describe("an agent's sign-off on its page", () => {
     expect(screen.queryByRole('group', { name: 'Continue Review' })).toBeNull();
   });
 
+  /* The history still ends on the last answer while the new ask's frame is
+     on its way, and the agent's row may still read idle. */
+  it('offers no Continue while a sign-off ask of the agent is open, though its history still ends on the last answer', async () => {
+    historyEvents = signedOff();
+    renderPage(idleReview, atSignOff, [gate]);
+    expect(await screen.findByRole('button', { name: 'Sign-off, waiting on you. Open the sign-off.' })).toBeVisible();
+    await act(async () => {});
+    expect(screen.queryByRole('group', { name: 'Continue Review' })).toBeNull();
+    expect(continueReads()).toHaveLength(0);
+  });
+
   it('offers no Continue to an Anton agent, whose Sign off offers the next agent instead', async () => {
     historyEvents = signedOff();
     renderPage({ ...idleReview, harness: 'anton' });
@@ -1979,18 +2103,23 @@ describe("an agent's sign-off on its page", () => {
 
   it('shows a sign-off answered elsewhere on mount, at a later step too', async () => {
     historyEvents = signedOff();
-    renderPage({ ...idleReview, state: 'working', group: 'working' }, undefined, { ...atSignOff, agent_step: 'ask_for_reviews' });
+    renderPage({ ...idleReview, state: 'working', group: 'working' }, { ...atSignOff, agent_step: 'ask_for_reviews' });
     const chip = await screen.findByText(signedLabel());
     expect(chip).toHaveAttribute('data-complete');
     expect(chip.closest('li')).not.toHaveAttribute('aria-current');
     expect(screen.getByText('Ask for reviews').closest('li')).toHaveAttribute('aria-current', 'step');
   });
 
+  it("reads no work item history for an agent whose steps have no Sign-off step", async () => {
+    renderPage({ ...agentRow, flow_agent: 'answer', state: 'idle', group: 'idle' }, item);
+    expect(await screen.findByTestId('terminal')).toBeVisible();
+    await act(async () => {});
+    expect(vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).includes('/factory/work-items/'))).toHaveLength(0);
+  });
+
   it('opens a waiting sign-off from its step, answers nothing, and offers no Continue', async () => {
-    const gate = ask('gate', { kind: 'sign_off', opened_seq: 6, session_id: AGENT.sessionId, work_item_id: AGENT.workItemId,
-      handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true }, summary: 'Check the fixes.' });
     historyEvents = [{ ...signedOff()[0], data: { ask_id: 'gate', kind: 'sign_off' } }];
-    const view = renderPage({ ...idleReview, state: 'needs_you', group: 'needs_you' }, undefined, atSignOff, [gate]);
+    const view = renderPage({ ...idleReview, state: 'needs_you', group: 'needs_you' }, atSignOff, [gate]);
     expect(document.querySelector('.factory-agent-tab__header [role="status"]')).toHaveTextContent('Waiting on you');
     const step = screen.getByRole('button', { name: 'Sign-off, waiting on you. Open the sign-off.' });
     expect(step).toHaveTextContent('Sign-offWaiting on you');
@@ -1998,6 +2127,56 @@ describe("an agent's sign-off on its page", () => {
     await waitFor(() => expect(document.activeElement).toHaveAttribute('data-factory-ask', 'gate'));
     expect(screen.queryByRole('group', { name: 'Continue Review' })).toBeNull();
     expect(view.answer).not.toHaveBeenCalled();
-    expect(view.queue.type).not.toHaveBeenCalled();
+    expect(launch.deliverSignOff).not.toHaveBeenCalled();
+  });
+
+  it("puts a notification's ask first on the next visit after the Sign-off step opened its own", async () => {
+    const notified = ask('notified', { opened_seq: 9, session_id: AGENT.sessionId, agent_name: 'review-12', work_item_id: AGENT.workItemId,
+      harness: 'claude_code', storeEpoch: 1, grant: { type: 'command', command: 'touch notified.txt', remember: null, paths: [], hosts: [] } });
+    historyEvents = [{ ...signedOff()[0], data: { ask_id: 'gate', kind: 'sign_off' } }];
+    const row = { ...idleReview, state: 'needs_you', group: 'needs_you' } as const;
+    const view = renderPage(row, atSignOff, [gate, notified]);
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign-off, waiting on you. Open the sign-off.' }));
+    const gateCard = () => document.querySelector('[data-factory-ask="gate"]')!;
+    const notifiedCard = () => document.querySelector('[data-factory-ask="notified"]')!;
+    await waitFor(() => expect(gateCard().compareDocumentPosition(notifiedCard()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
+    view.rerender(row, { navigation: {}, notification: { kind: 'agent', workItemId: workItemUuid(12), sessionId: AGENT.sessionId,
+      askId: 'notified', storeEpoch: 1, openedSeq: 9 } });
+    await waitFor(() => expect(notifiedCard().compareDocumentPosition(gateCard()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
+  });
+
+  it("opens a Codex · MindsHub agent's waiting sign-off in its Chat", async () => {
+    const engineReview = { ...idleReview, harness: 'codex_engine' as const, state: 'needs_you' as const, group: 'needs_you' as const };
+    renderPage(engineReview, atSignOff, [{ ...gate, harness: 'codex_engine' }], { section: 'messages' });
+    expect(screen.getByRole('tab', { name: 'Messages' })).toHaveAttribute('aria-selected', 'true');
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign-off, waiting on you. Open the sign-off.' }));
+    expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('chat')).toHaveAttribute('data-active', 'true');
+  });
+
+  /* An Anton agent's Chat holds its cards, its sign-off's too. */
+  it("shows an Anton agent's waiting sign-off in its Chat and opens it from the step", async () => {
+    const antonReview = { ...idleReview, harness: 'anton' as const, state: 'needs_you' as const, group: 'needs_you' as const };
+    renderPage(antonReview, atSignOff, [{ ...gate, harness: 'anton' }], { section: 'messages' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign-off, waiting on you. Open the sign-off.' }));
+    expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
+    const card = await screen.findByRole('region', { name: 'Review · Your sign-off' });
+    expect(card).toHaveTextContent('Check the fixes.');
+    const chat = screen.getByTestId('anton-chat');
+    expect(card.compareDocumentPosition(chat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(chat).toHaveAttribute('data-projected-questions', '');
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-factory-ask', 'gate'));
+  });
+
+  it("reads a Codex · MindsHub writer's folder once for its Chat and its Continue, and holds Continue while another agent has it", async () => {
+    historyEvents = signedOff();
+    launch.worktreeAuthority.mockResolvedValue({ kind: 'ok', value: { ...AUTHORIZED, authorized: false, held_by: 'build-12', holder_session_id: 'build' } });
+    renderPage({ ...idleReview, harness: 'codex_engine' }, atSignOff, [], { section: 'chat' });
+    const go = within(await screen.findByRole('group', { name: 'Continue Review' })).getByRole('button', { name: 'Continue' });
+    await waitFor(() => expect(screen.getByTestId('chat')).toHaveAttribute('data-authorized', 'false'));
+    expect(go).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(go);
+    expect(continuePosts()).toHaveLength(0);
+    expect(launch.worktreeAuthority).toHaveBeenCalledExactlyOnceWith(AGENT.sessionId);
   });
 });

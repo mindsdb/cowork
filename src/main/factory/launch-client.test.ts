@@ -14,6 +14,8 @@ import {
 } from './launch-client';
 
 const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55';
+/* The line a held plan's go carries, which is the sidecar's to word. */
+const GO_LINE = 'Your plan has the go. Go on to Code.';
 const TARGET: SidecarTarget = {
   origin: 'http://127.0.0.1:47311',
   headers: { Authorization: 'Bearer bearer-token', 'X-Cowork-App-Secret': 'secret-1', [WINDOW_PROOF_HEADER]: 'proof' },
@@ -111,6 +113,51 @@ const UNREADABLE_SKILL_HEADERS: Record<string, string>[] = [
 ];
 
 describe('the go check', () => {
+  it('reads all 65 pinned skills before returning the go, with Claude-only plugin namespaces', async () => {
+    const skills = Array.from({ length: 65 }, (_, i) => ({ name: 'helper-' + i, markdown: '# Helper ' + i, files: [] }));
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(json(200, yes({ plugin_skills: skills.slice(0, 32), plugin_skills_next: 32 })))
+      .mockResolvedValueOnce(json(200, { skills: skills.slice(32, 64), next: 64 }))
+      .mockResolvedValueOnce(json(200, { skills: skills.slice(64), next: null }));
+    const result = await client(fetch).goCheck(request);
+    expect(result).toMatchObject({ ok: true, answer: { plugin_skills: skills } });
+    for (const [index, offset] of [32, 64].entries()) {
+      const [url, init] = fetch.mock.calls[index + 1];
+      expect(String(url)).toBe(`${TARGET.origin}/api/v1/factory/sessions/${SESSION}/skill-files?offset=${offset}&namespace_requires=true`);
+      expect(init).toMatchObject({ redirect: 'error', headers: TARGET.headers });
+    }
+  });
+
+  it.each([
+    { skills: [{ name: 'helper', markdown: '# ok' }], next: 1 },
+    { skills: [{ name: 'findings-format', markdown: '# duplicate' }], next: null },
+    { skills: [], next: null },
+  ])('refuses the whole launch when a later page is inconsistent', async page => {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(json(200, yes({ plugin_skills_next: 1 })))
+      .mockResolvedValueOnce(json(200, page));
+    expect(await client(fetch).goCheck(request)).toMatchObject({ ok: false, no: { kind: 'unanswered' } });
+  });
+
+  it('discards a continuation from a sidecar generation different from the launch', async () => {
+    let target = TARGET;
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(json(200, yes({ plugin_skills_next: 1 })))
+      .mockImplementationOnce(async () => {
+        target = { ...TARGET, generation: 'restarted' };
+        return json(200, { skills: [{ name: 'helper', markdown: '# Helper', files: [] }], next: null });
+      });
+    expect(await client(fetch, () => target).goCheck(request)).toMatchObject({ ok: false, no: { kind: 'unanswered' } });
+  });
+
+  it.each(['skill_cycle', 'skill_missing'] as const)('keeps the %s slug and chain from a 409 response', async detail => {
+    const chain = ['build', 'shared', 'build'];
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ detail }), { status: 409, headers: {
+      [ERROR_SKILL_HEADER]: 'build', 'X-MindsHub-Error-Skill-Chain': encodeURIComponent(JSON.stringify(chain)),
+    } }));
+    expect(await client(fetch).goCheck(request)).toMatchObject({ ok: false, no: { code: detail, slug: 'build', chain } });
+  });
+
   it('answers yes for a well-formed answer from the same sidecar run', async () => {
     const fetch = vi.fn(async () => json(200, yes()));
     const result = await client(fetch).goCheck(request);
@@ -129,6 +176,14 @@ describe('the go check', () => {
     expect(parseGoCheckAnswer({ ...engineAnswer, launch_mode: 'mindshub', project_id: 'p1' }, SESSION, 'codex_engine')).toBeNull();
     expect(parseGoCheckAnswer(yes(), SESSION, 'codex_engine')).toBeNull();
     expect(parseGoCheckAnswer({ ...engineAnswer, launch_mode: 'own_login' }, SESSION, 'codex_engine')).toBeNull();
+  });
+
+  it.each([false, true])('preserves the server-managed plugin key %s across checks, go, and relaunch', async enabled => {
+    const field = { factory_plugin_enabled: enabled };
+    const locks = { sideload_locked: false, project_folder: false, ...field };
+    expect(await client(vi.fn(async () => json(200, locks))).sideload('project')).toEqual(locks);
+    expect(parseGoCheckAnswer({ ...yes(), ...field }, SESSION)).toMatchObject(field);
+    expect(parseRelaunchAnswer({ ...relaunched(), ...field }, SESSION)).toMatchObject(field);
   });
 
   it('sends the bearer token and the app secret, the body, and refuses redirects', async () => {
@@ -700,9 +755,10 @@ describe('the other launch calls', () => {
     const spawn = { harness_session_id: SESSION, pid: 17, cwd: '/work', worktree: null,
       extra_dirs: [], resume_effort: null, permission_pick: null, cowork_tools: 'flags' as const };
     const knownExit = { pid: 17, quitting: false, exit_code: 1 };
-    await client(fetch).putHostedTab(SESSION, { ...spawn, knownExit }, 41);
+    await client(fetch).putHostedTab(SESSION, { ...spawn, knownExit, project_skills_off: true }, 41);
     const init = fetch.mock.calls[0][1]!;
     expect(JSON.parse(String(init.body))).toEqual(spawn);
+    expect(new Headers(init.headers).get('X-Cowork-Project-Skills-Off')).toBe('1');
     expect(new Headers(init.headers).get('X-Cowork-Known-Exit')).toBe(JSON.stringify(knownExit));
     expect(new Headers(init.headers).get('X-Cowork-Launch-Seq')).toBe('41');
   });
@@ -824,6 +880,17 @@ describe('the restorable list', () => {
 });
 
 describe('the relaunch', () => {
+  it('finishes a managed sideload bundle with bare references, before returning its rewritten files', async () => {
+    const first = relaunched({ plugin_skills_next: 1, sideload_locked: true });
+    const helper = { name: 'helper', markdown: '# Helper', files: [] };
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValueOnce(json(200, first))
+      .mockResolvedValueOnce(json(200, { skills: [helper], next: null }));
+    expect(await client(fetch).relaunch(SESSION, relaunchBody, 41)).toEqual({
+      ok: true, answer: { ...first, plugin_skills: [...first.plugin_skills, helper], plugin_skills_next: null },
+    });
+    expect(String(fetch.mock.calls[1][0])).toBe(`${TARGET.origin}/api/v1/factory/sessions/${SESSION}/skill-files?offset=1`);
+  });
+
   it.each(['mindshub', 'own_login'] as const)('sends the explicit %s choice with the window proof and returns its source project', async launch_mode => {
     const answer = relaunched({ launch_mode, project_id: 'p1' });
     const fetch = vi.fn(async () => json(200, answer));
@@ -975,6 +1042,32 @@ describe('parseRelaunchAnswer', () => {
       resume_effort: null, permission_mode: null, conversation_empty: true, plugin_skills: [],
     });
     expect(parseRelaunchAnswer(coordinator, SESSION)).toEqual(coordinator);
+  });
+
+  it("takes a held plan's go, and reads one out of shape as none, so nothing types", () => {
+    const go = { permission_mode: 'acceptEdits', line: GO_LINE, note: null } as const;
+    expect(parseRelaunchAnswer(relaunched({ held_plan_go: go }), SESSION)).toMatchObject({ held_plan_go: go });
+    expect(parseRelaunchAnswer(relaunched({ held_plan_go: { ...go, permission_mode: 'default' } }), SESSION))
+      .toMatchObject({ held_plan_go: { permission_mode: 'default', line: GO_LINE, note: null } });
+    for (const bad of [null, 'go', { ...go, permission_mode: 'plan' }, { ...go, permission_mode: 'bypassPermissions' },
+      { ...go, line: '' }, { ...go, line: 'a\0b' }, { permission_mode: 'default' }, { ...go, note: 7 }, { ...go, note: 'a\0b' }]) {
+      const answer = parseRelaunchAnswer(relaunched({ held_plan_go: bad as never }), SESSION);
+      expect(answer).not.toBeNull();
+      expect(answer).not.toHaveProperty('held_plan_go');
+    }
+    expect(parseRelaunchAnswer(relaunched(), SESSION)).not.toHaveProperty('held_plan_go');
+  });
+
+  it("takes the approval's note with a held plan's go, and reads a missing or blank one as none", () => {
+    const go = { permission_mode: 'acceptEdits', line: GO_LINE } as const;
+    const noteOf = (held: Record<string, unknown>) => {
+      const answer = parseRelaunchAnswer(relaunched({ held_plan_go: held as never }), SESSION);
+      return answer?.harness === 'claude_code' ? answer.held_plan_go?.note : undefined;
+    };
+    expect(noteOf({ ...go, note: 'Keep the old flag.\nShip the tests first.' })).toBe('Keep the old flag.\nShip the tests first.');
+    expect(noteOf({ ...go, note: null })).toBeNull();
+    expect(noteOf(go)).toBeNull();
+    expect(noteOf({ ...go, note: '  \n ' })).toBeNull();
   });
 
   it('takes the memory folder in effect, or null for none', () => {

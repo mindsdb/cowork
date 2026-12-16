@@ -239,10 +239,10 @@
     "today": "Oggi {cost} e {time}"
   },
   "resumeNote": {
-    "stopped": "{agent} si è fermato alle {time}",
-    "coordinatorStopped": "Il coordinatore si è fermato alle {time}",
-    "interrupted": "{agent} è stato interrotto alle {time}",
-    "ended": "{agent} ha terminato alle {time}",
+    "stopped": "{agent} si è fermato ({time})",
+    "coordinatorStopped": "Il coordinatore si è fermato ({time})",
+    "interrupted": "{agent} è stato interrotto ({time})",
+    "ended": "{agent} ha terminato ({time})",
     "writtenBy": "Scritta da {writer}",
     "outside": "Modificata fuori da Cowork",
     "byYou": "Modificata da te",

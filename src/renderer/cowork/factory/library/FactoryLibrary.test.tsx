@@ -833,6 +833,8 @@ async function display(user: User, choice: 'Unread first' | 'Show: unread only' 
 }
 
 it('shows an answer\'s question as its gray second line, dates the row by the latest edit, and files it under its work item', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 11, 4, 22, 41));
   const monday = new Date(2026, 10, 30, 12).toISOString();
   const tuesday = new Date(2026, 11, 1, 12).toISOString();
   fixture([
@@ -846,6 +848,8 @@ it('shows an answer\'s question as its gray second line, dates the row by the la
   const row = rowOf(summary.title);
   expect(row).toHaveClass('factory-library-row--two');
   expect(row.querySelector('time')).toHaveAttribute('datetime', tuesday);
+  expect(row.querySelector('time')).toHaveTextContent(/^Tue, Dec 1$/);
+  expect(row.querySelector('time')).toHaveAttribute('title', expect.stringMatching(/^Tuesday, December 1, 2026(?:,| at) 12:00\sPM$/));
   /* As R8-List-Linear-v3 draws an answer: the question alone, with no writer or answer day. */
   expect(screen.queryByText(/answered on/)).toBeNull();
   /* The answer with a work item sits under that work item's bar; the one with none under the project's. */
@@ -1749,6 +1753,8 @@ it('archives the open page from its actions and returns to the list', async () =
 });
 
 it('counts the archived pages, groups them as the list does, restores a page, and opens none', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 11, 4, 22, 41));
   const user = userEvent.setup();
   const state = fixture([
     summary,
@@ -1772,6 +1778,8 @@ it('counts the archived pages, groups them as the list does, restores a page, an
   expect(archived.queryByRole('img', { name: 'Unread' })).toBeNull();
   expect(screen.queryByText(/days? left/)).toBeNull();
   expect(rowById('old').querySelector('time')).toHaveAttribute('datetime', state.pages[1].trashed_at);
+  expect(rowById('old').querySelector('time')).toHaveTextContent(/^Tue, Dec 1$/);
+  expect(rowById('old').querySelector('time')).toHaveAttribute('title', expect.stringMatching(/^Tuesday, December 1, 2026(?:,| at) 10:41\sPM$/));
   /* Restore and Delete sit before the chip column. */
   const buttons = rowById('old').querySelector('.factory-library-row__actions')!;
   expect(buttons.parentElement!.nextElementSibling).toHaveClass('factory-row__chips');
@@ -3145,6 +3153,8 @@ function folderPage(page_id: string, kind: PageKind, title: string, path: string
 const pageRow = (pageId: string) => document.querySelector<HTMLElement>(`[data-page-id="${pageId}"]`);
 
 it('names a folder page’s file on its gray line and its date in the time column, and gives a Cowork page no gray line', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 11, 4, 22, 41));
   const now = new Date().toISOString();
   fixture([
     folderPage('flake', 'source', 'Login flake: the cookie parser throws', 'reports/2026-12-04-login-flake.md',
@@ -3161,10 +3171,10 @@ it('names a folder page’s file on its gray line and its date in the time colum
   // The gray line holds the path alone, and library-list.css cuts it short rather than wrapping it.
   expect(path).toHaveClass('factory-library-row__second');
   expect(pageRow('flake')).toHaveClass('factory-library-row--two');
-  expect(within(pageRow('flake')!).getByText('Dec 4').closest('time')).toHaveAttribute('dateTime', '2025-12-04T10:00:00Z');
+  expect(within(pageRow('flake')!).getByText('Dec 4, 2025').closest('time')).toHaveAttribute('dateTime', '2025-12-04T10:00:00Z');
   expect(within(pageRow('readme')!).getByText('README.md')).toHaveClass('factory-library-row__second');
   expect(within(pageRow('readme')!).queryByText(/Auth/)).toBeNull();
-  expect(within(pageRow('readme')!).getByText('today').tagName).toBe('TIME');
+  expect(within(pageRow('readme')!).getByText(/^today, 10:41\sPM$/).tagName).toBe('TIME');
   // A page Cowork wrote, or one from a sidecar that sends no origin, names no path: its bar names its work item or project.
   for (const id of ['p1', 'older', 'context']) {
     expect(pageRow(id)!.querySelector('.factory-library-row__second')).toBeNull();

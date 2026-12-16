@@ -312,7 +312,7 @@ describe('the server token listener', () => {
       ['GET', 'memory/repositories'], ['POST', 'memory/repositories/remove'], ['PUT', 'projects/p1/extra-folders'],
       ['POST', 'work-items/00000001-0000-4000-8000-000000000001/read'],
       ['PUT', 'work-items/00000001-0000-4000-8000-000000000001/snooze'], ['PUT', 'inbox/in-view'],
-      ['PUT', 'sessions/s1/picks'],
+      ['PUT', 'sessions/s1/picks'], ['POST', 'sessions/s1/continue'],
     ])('attests %s %s for the document’s account alone', (method, path) => {
       const { guard, main, subframe } = guardedFrames();
       const gate = vi.fn<RequestGate>(() => true);
@@ -364,6 +364,7 @@ describe('the server token listener', () => {
       ['DELETE', 'work-items/i1/comments'], ['GET', 'work-items/i1/comments'],
       ['POST', 'work-items/i1/comments/x'], ['GET', 'work-items/todos'],
       ['GET', 'sessions/s1/picks'], ['POST', 'sessions/s1/picks'], ['PUT', 'sessions/s1/picks/more'], ['PUT', 'sessions/picks'],
+      ['GET', 'sessions/s1/continue'], ['PUT', 'sessions/s1/continue'], ['POST', 'sessions/s1/continue/more'], ['POST', 'sessions/continue'],
     ])('does not attest %s %s', (method, path) => {
       const { guard, main } = guardedFrames();
       const listener = listenerWith({

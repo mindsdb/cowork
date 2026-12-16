@@ -19,13 +19,11 @@ import { isPermissionMode, PERMISSION_LABELS } from '../../code/permissions';
 import { GROUP_TONES } from '../agents/AgentRow';
 import { agentTitle, harnessLabel } from '../agents/agentsLabels';
 import { catalogModelName, modelName } from '../agent/agentPage';
-import type { PageSummary } from '../library/pages';
 import { AccessChip, AttentionChip, DenseRow, EffortChip, GroupBar, PartTime, PropertyChip, UltracodeChip, useGroupFolds } from '../parts';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
-import { ANTON_NAME, dayLabel, duration, type Translate } from './inboxLabels';
+import { ANTON_NAME, dateTitle, dayLabel, duration, type Translate } from './inboxLabels';
 import type { AgentGroup, InboxAgent } from './inboxModel';
-import type { AgentGroupView, AgentRowState, AgentRowView } from './workItemView';
-import { fullDateTime } from './WorkItemFindings';
+import { otherPane, type AgentGroupView, type AgentRowState, type AgentRowView } from './workItemView';
 import { useNow } from './useNow';
 
 /* Done is green and Failed red; every other state takes its group's tone,
@@ -48,11 +46,6 @@ export function harnessModel(agentsT: Translate, agent: Pick<InboxAgent, 'harnes
 /* How an open from the page lands: in this pane, or with ⌘ or Ctrl in the
    other one. */
 export type OpenAgent = (agent: InboxAgent, otherPane: boolean) => void;
-export type OpenFinding = (page: PageSummary, otherPane: boolean) => void;
-
-function otherPane(event: MouseEvent | KeyboardEvent): boolean {
-  return event.metaKey || event.ctrlKey;
-}
 
 /* A row's keyboard and pointer opening. DenseRow is a div, since a chip in
    it can take focus, so the row takes a button's role and keys itself. */
@@ -74,13 +67,24 @@ function rowTime(t: Translate, row: AgentRowView, now: number, locale: string): 
   return row.time === 'waiting' || row.time === 'running' || row.time === 'idle' ? duration(t, since, now) : dayLabel(since, now, locale);
 }
 
-/* The row's state in words: "Waiting on you", "Working", "Signed off
-   2:16 PM" (the day, not the time, once the sign-off is older than today),
-   "Idle", "Done", "Stopped" or "Failed". */
-function stateWords(t: Translate, state: AgentRowState, now: number, locale: string): string {
-  return state.kind === 'signed_off'
-    ? t('workItemPage.rowState.signed_off', { time: dayLabel(state.at, now, locale) })
-    : t('workItemPage.rowState.' + state.kind);
+/* The states a row reads in the Agents list's words (stateWord). */
+const AGENT_LIST_WORDS: Readonly<Record<Exclude<AgentRowState['kind'], 'signed_off' | 'done' | 'unknown'>, string>> = {
+  waiting: 'state.needs_you', waiting_elsewhere: 'state.waiting', working: 'state.working', failed: 'state.failed',
+  stopped: 'state.stopped', idle: 'state.idle',
+};
+
+/* The row's state in words: "Waiting on you", "Waiting", "Working",
+   "Failed", "Stopped" and "Idle" as the Agents list words them, "Signed off
+   2:16 PM" as the agent page's Sign-off step words it (the day, not the
+   time, once the sign-off is older than today), and "Done", as the row's
+   group bar reads. A row whose state waits on the history reads nothing. */
+function stateWords(t: Translate, agentsT: Translate, factoryT: Translate, state: AgentRowState, now: number, locale: string): string {
+  switch (state.kind) {
+    case 'signed_off': return factoryT('agent.signOffStep.signedOff', { time: dayLabel(state.at, now, locale) });
+    case 'done': return t('workItemPage.groupDone');
+    case 'unknown': return '';
+    default: return agentsT(AGENT_LIST_WORDS[state.kind]);
+  }
 }
 
 /* Each group bar's name: the Agents list's group words, except that Ended
@@ -89,9 +93,9 @@ function groupName(t: Translate, group: AgentGroup): string {
   return group === 'ended' ? t('workItemPage.groupDone') : t('groups.' + group, { ns: 'factoryAgents' });
 }
 
-/* A row's name for a screen reader: the agent, its state, the words its
-   chips show, and its time, such as "Build · Waiting on you · Claude Code ·
-   Opus 5.5 · Xhigh · Ultracode · 1 ask · Waiting 2 min". */
+/* A row's name for a screen reader: the agent, the words its chips show,
+   its state and its time, in the row's order, such as "Build · Claude Code ·
+   Opus 5.5 · Xhigh · Ultracode · 1 ask · Waiting on you · Waiting 2 min". */
 function rowLabel(t: Translate, factoryT: Translate, row: AgentRowView, words: { title: string; state: string; picks: string | null; time: string }): string {
   const { agent } = row;
   const effort = agent.harness !== 'anton' && agent.pick?.effort ? effortLabel(agent.pick.effort) : null;
@@ -115,7 +119,7 @@ function AgentRow({ row, models, onOpenAgent }: {
   const locale = i18n.language;
   const { agent } = row;
   const title = agentTitle(t, agent);
-  const state = stateWords(t, row.state, now, locale);
+  const state = stateWords(t, agentsT, factoryT, row.state, now, locale);
   const picks = harnessModel(agentsT, agent, models);
   const harness = agent.harness;
   const chips = [
@@ -127,11 +131,13 @@ function AgentRow({ row, models, onOpenAgent }: {
   ] as const;
   const time = rowTime(t, row, now, locale);
   /* The state sits in the slot before the time column, so it starts at the
-     same place on every row. */
+     same place on every row. Its title holds the words whole, which a long
+     translation cuts, such as Portuguese's "Aprovado 30 de dez. de 2025",
+     and for a sign-off its full date and time under them. */
   return <DenseRow className="factory-wi-agent" state={row.dot} name={title} chips={chips}
     action={<span className="factory-wi-agent__state" data-state={row.state.kind}
-      title={row.state.kind === 'signed_off' ? fullDateTime(row.state.at, locale) : undefined}>{state}</span>}
-    time={<PartTime kind={row.time} value={time} />}
+      title={row.state.kind === 'signed_off' ? `${state}\n${dateTitle(row.state.at, locale)}` : state || undefined}>{state}</span>}
+    time={<PartTime kind={row.time} value={time} title={dateTitle(agent.state_since, locale)} />}
     aria-label={rowLabel(t, factoryT, row, { title, state, picks, time })} {...opens(other => onOpenAgent(agent, other))} />;
 }
 

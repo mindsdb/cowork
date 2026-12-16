@@ -6,6 +6,7 @@ import { parseLibraryHref, parseRelativeLibraryHref, ProjectFileLinkContext } fr
 import { useTranslation } from '../../../lib/i18n';
 import { anchorFromRange, readRenderedText, resolveAnchor, type RenderedBlock, type RenderedText } from './anchorResolver';
 import { useReaderContents } from './useReaderContents';
+import { PageOutline } from './PageOutline';
 import { useReaderTray, type ReaderTray } from './trayReader';
 import { ImageZoomProvider } from './ImageZoom';
 import { LibraryImageContext } from './pageImages';
@@ -471,10 +472,6 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
     name === page.attachmentName ? <ProjectFileCard key={page.pageId} pageId={page.pageId} name={name} /> : null
   ), [page.pageId, page.attachmentName]);
 
-  /* The rail indents each heading below the page's top listed level, so a
-     page whose sections start at h2 lists them flush. */
-  const topLevel = Math.min(...headings.map(entry => Number(entry.tagName[1])));
-
   /* The contents list follows the text in the page's order, as it sits to
      the text's right, so Tab goes from the title row into the text. */
   return (
@@ -506,15 +503,9 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
           {readerTray.overlay}
         </div>
       </div>
-      {headings.length > 0 && <nav ref={contentsRef} className="library-contents" aria-label={t('reader.contents')}>
-        <p>{t('reader.contents')}</p>
-        <ul>{headings.map(entry => <li key={entry.id} data-level={Number(entry.tagName[1]) - topLevel + 1}>
-          <button type="button" aria-current={active === entry.id ? 'location' : undefined}
-            onClick={() => openLink(`library:${page.pageId}#${entry.id}`)}>
-            {entry.dataset.headingLabel || t('reader.untitledHeading')}
-          </button>
-        </li>)}</ul>
-      </nav>}
+      <PageOutline navRef={contentsRef} current={active}
+        entries={headings.map(entry => ({ key: entry.id, level: Number(entry.tagName[1]), label: entry.dataset.headingLabel ?? '' }))}
+        onJump={entry => openLink(`library:${page.pageId}#${entry.key}`)} />
     </div>
   );
 }

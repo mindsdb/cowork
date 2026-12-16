@@ -11,7 +11,8 @@
  * holds the launch until it clears.
  */
 
-import type { FlowAgent } from './factory-contract';
+import type { CodexCheckout } from './factory-launch';
+import type { FlowAgent, HostedHarness } from './factory-contract';
 import type { CodexConfigKey } from './factory-permission';
 
 export const LAUNCH_CHECK_CODES = [
@@ -32,6 +33,8 @@ export const LAUNCH_CHECK_CODES = [
   'codex_server_name_unaddressable',
   'codex_server_name_reserved',
   'sideload_no_worktree',
+  'factory_plugin_disabled',
+  'codex_skills_no_repository',
   'codex_managed_config_skips_asks',
   'codex_config_retired_setting',
   'codex_config_invalid_setting',
@@ -167,17 +170,27 @@ export type LaunchCheck =
   /* Managed settings set disableSideloadFlags, and the agent runs in its
      Project's own folder, which Cowork doesn't own, so it starts without
      Cowork's skills and MCP entry. */
-  | { readonly code: 'sideload_no_worktree'; readonly level: 'warning' };
+  | { readonly code: 'sideload_no_worktree'; readonly level: 'warning' }
+  | { readonly code: 'factory_plugin_disabled'; readonly level: 'warning' }
+  | { readonly code: 'codex_skills_no_repository'; readonly level: 'refusal' }
+  | { readonly code: 'codex_skills_no_repository'; readonly level: 'warning' };
 
 /* The checks that depend on the start's LaunchCheckContext. The window
    reads them per project, apart from the others, which it reads once. */
-export const PROJECT_CHECK_CODES: readonly LaunchCheckCode[] = ['sideload_no_worktree'];
+export const PROJECT_CHECK_CODES: readonly LaunchCheckCode[] = ['sideload_no_worktree', 'factory_plugin_disabled', 'codex_skills_no_repository'];
 
 /* What the launch checks know of the start the window shows: the project an
    agent starts in, which decides the folder it gets, and the agent. */
 export interface LaunchCheckContext {
   readonly projectId: string;
   readonly flowAgent: FlowAgent;
+  readonly harness?: HostedHarness;
+  readonly skillDependencies?: true;
+  /* A selected resource with a remote identity can supply a session worktree.
+     A plain local folder can be present in checkouts for trust checks. */
+  readonly hasSkillRepository?: boolean;
+  readonly checkouts?: readonly CodexCheckout[];
+  readonly launchMode?: 'mindshub' | 'own_login';
 }
 
 /** One built-in command of the signed Factory preview. */

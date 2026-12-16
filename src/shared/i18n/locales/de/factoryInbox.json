@@ -52,7 +52,7 @@
     "captureText": "Ausgewählten Text erfassen",
     "highlight": "Ausgewählten Text hervorheben",
     "note": "Notiz zum ausgewählten Text",
-    "togglePanel": "Rechten Bereich öffnen oder schließen",
+    "togglePanel": "Details ein- oder ausblenden",
     "sendTray": "Notizen der Ablage senden",
     "oldestAsk": "Älteste Anfrage öffnen",
     "hideSidebar": "Seitenleiste ausblenden",
@@ -73,7 +73,7 @@
     "back": "Zurück",
     "forward": "Vorwärts",
     "closePane": "Geteilte Ansicht schließen",
-    "split": "Nach rechts teilen",
+    "split": "Geteilte Ansicht",
     "otherPane": "Link im anderen Bereich öffnen",
     "toggleTerminal": "Terminal ein- oder ausblenden",
     "newTerminal": "Neuer Terminal-Tab",
@@ -132,6 +132,8 @@
     "many": "{count} Aktualisierungen · anzeigen"
   },
   "row": {
+    "took": "Erledigt · Dauer: {took}",
+    "tookWithEstimate": "Erledigt · Dauer: {took}, geschätzt: {estimate}",
     "waitsOnYou": "Wartet auf Sie",
     "waiting": "wartet seit {time}",
     "running": "läuft seit {time}",
@@ -156,9 +158,11 @@
   },
   "time": {
     "minutes": "{count} Min.",
-    "hours": "{count} Std.",
+    "hours": "{count, number} Std.",
+    "lessThanHours": "weniger als {count, number} Std.",
     "days": "{count} Tg.",
-    "hoursMinutes": "{hours} Std. {minutes} Min."
+    "hoursMinutes": "{hours} Std. {minutes} Min.",
+    "todayAt": "heute, {time}"
   },
   "load": {
     "loading": "Posteingang wird geladen…",
@@ -184,7 +188,7 @@
     "whyText": "Cowork legt die Sicherheitsschalter seines lokalen Servers fest, wenn es den Server startet. Ein in .env eingetragener Sicherheitsschalter ändert sie deshalb nicht. Cowork ist wie gewohnt gestartet. Entfernen Sie die Zeile aus .env."
   },
   "restoreCard": {
-    "header": "Cowork wurde um {time} unerwartet beendet. {count, plural, one {# Agent war geöffnet.} other {# Agenten waren geöffnet.}}",
+    "header": "Cowork wurde unerwartet beendet ({time}). {count, plural, one {# Agent war geöffnet.} other {# Agenten waren geöffnet.}}",
     "dismiss": "Ausblenden",
     "back": "Wieder da",
     "backIdle": "Wieder da, inaktiv",
@@ -231,7 +235,6 @@
     "coordinator": "Koordination"
   },
   "steps": {
-    "picks": "Auswahl",
     "draft": "Entwurf",
     "ticket_draft": "Ticketentwurf",
     "sign_off": "Ihre Freigabe",
@@ -432,9 +435,10 @@
     "agentCount": "{count, plural, one {# Agent} other {# Agenten}}",
     "views": "Ansichten des Arbeitselements",
     "overview": "Übersicht",
-    "rightHalf": "Was auf Sie wartet, die Agenten, die Erkenntnisse und die Details",
+    "rightHalf": "Die Agenten, die Erkenntnisse und die Details",
+    "waits": "Was auf Sie wartet",
     "cardsToggle": "Details",
-    "findingsFailed": "Die Ergebnisse dieses Arbeitselements konnten nicht geladen werden.",
+    "findingsFailed": "Die Erkenntnisse dieses Arbeitselements konnten nicht geladen werden.",
     "descriptionFailed": "Der Verlauf der Beschreibung konnte nicht geladen werden.",
     "loadError": "Dieses Arbeitselement konnte nicht geladen werden.",
     "activityFailed": "Die Aktivität dieses Arbeitselements konnte nicht geladen werden.",
@@ -443,15 +447,6 @@
       "todo": "To-do"
     },
     "groupDone": "Fertig",
-    "rowState": {
-      "waiting": "Wartet auf Sie",
-      "working": "Arbeitet",
-      "signed_off": "Freigegeben {time}",
-      "idle": "Inaktiv",
-      "done": "Erledigt",
-      "stopped": "Gestoppt",
-      "failed": "Fehlgeschlagen"
-    },
     "cards": {
       "description": "Beschreibung",
       "findings": "Erkenntnisse",
@@ -460,10 +455,10 @@
       "cost": "Zeit und Kosten"
     },
     "findings": {
-      "list": "Erkenntnisnotizen, neueste zuerst",
-      "today": "heute, {time}",
-      "rowBy": "{title}, eine Erkenntnisnotiz von {agent}, {date}",
-      "row": "{title}, eine Erkenntnisnotiz, {date}"
+      "list": "Seiten, neueste zuerst",
+      "rowBy": "{title}, von {agent}, {date}",
+      "row": "{title}, {date}",
+      "count": "{count, plural, one {# Seite} other {# Seiten}}"
     },
     "properties": {
       "due": "Fällig",
@@ -500,7 +495,7 @@
         "all": "Alle",
         "asks": "Fragen",
         "agents": "Agenten",
-        "findings": "Ergebnisse",
+        "findings": "Erkenntnisse",
         "comments": "Kommentare",
         "description": "Beschreibung"
       },
@@ -535,7 +530,8 @@
       }
     },
     "description": {
-      "addedBy": "{agent}, {time}:"
+      "addedBy": "{agent}, {time}:",
+      "none": "Noch keine Beschreibung."
     },
     "controls": {
       "notOpen": "Dieses Arbeitselement ist nicht in Bearbeitung.",
@@ -582,6 +578,9 @@
     "account": {
       "line": "{repo} hat keine GitHub-Verbindung.",
       "pick": "In den Projekteinstellungen eine auswählen"
+    },
+    "mode": {
+      "autoNote": "Automatisch beantwortet nur, was ab jetzt geöffnet wird. Mit Ihrer eigenen Claude- oder ChatGPT-Anmeldung wartet es weiterhin auf Sie."
     }
   },
   "todoPage": {

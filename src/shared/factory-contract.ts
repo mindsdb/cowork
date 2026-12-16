@@ -225,7 +225,7 @@ export const GO_REFUSALS = [
   'go_cancelled', 'mcp_shim_unavailable', 'go_changed', 'engine_start_failed', 'engine_worktree_not_ready',
   'folder_busy', 'project_not_found', 'coordinator_running', 'extra_folder_unavailable', 'mindshub_cost_records_pending',
   'anton_too_old', 'anton_git_source_unwritable', 'anton_port_name_not_supported', 'anton_worktree_not_ready', 'anton_start_failed',
-  'skill_unavailable', 'team_sources_unreadable',
+  'skill_unavailable', 'skill_missing', 'skill_cycle', 'team_sources_unreadable',
 ] as const;
 export type GoRefusal = (typeof GO_REFUSALS)[number];
 
@@ -329,13 +329,32 @@ export type AnswerRefusal = (typeof ANSWER_REFUSALS)[number];
    what an answer's POST returns. `continue_line` is true when the answer
    signed off an agent whose own work goes on after its sign-off, such as
    Review's Ask for reviews or PR review's Post, and the sidecar leaves it
-   out when false. */
+   out when false. `restart` is true when the answer approved a Claude Code
+   agent's own plan with an effort or Ultracode its process doesn't run at:
+   the sidecar holds the agent in plan mode and keeps the approval's note
+   for the agent's start again, so the window types no note into the process
+   that is about to end. The agent's row then says `plan_go_held`
+   (InboxAgent in src/renderer/cowork/factory/inbox/inboxModel.ts), which
+   is what starts it again. The sidecar leaves it out when false. */
 export interface AnswerReceipt {
   readonly ask_id: string;
   readonly state: 'open' | 'answered';
   readonly sent_at?: string;
   readonly continue_line?: boolean;
+  readonly restart?: boolean;
 }
+
+/* Mirrored as PLAN_RESTART_UNAVAILABLE in cowork-server's
+   cowork/factory/plan_picks.py: the 409 `reason` of a plan's approval whose
+   effort and Ultracode can't be saved for the agent's next start. Nothing
+   was sent, and the plan's ask stays open. */
+export const PLAN_RESTART_UNAVAILABLE = 'plan_restart_unavailable';
+
+/* Mirrored as AUTO_DECLINED in cowork-server's cowork/factory/auto_mode.py:
+   the 409 `reason` of an answer marked `by_auto` that isn't the one Auto
+   gives the ask now, and the branch route's 409 `error` for such a start.
+   The ask stays for the user. */
+export const AUTO_DECLINED = 'auto_declined';
 
 /* Mirrored as EngineWithdrawal in cowork-server's cowork/factory/contract.py.
    Every reason the sidecar writes when it withdraws a Codex engine's ask that
@@ -729,10 +748,12 @@ export interface GoCheckPick {
      tab never reads it. */
   readonly auto_memory_directory: string | null;
   readonly plugin_skills: readonly PluginSkill[];
+  readonly plugin_skills_next?: number | null;
   /* Whether the user's last managed_settings_resolved shows
      disableSideloadFlags, so the launch leaves out --plugin-dir and
      --mcp-config. */
   readonly sideload_locked: boolean;
+  readonly factory_plugin_enabled?: boolean | null;
   /* Mirrored as GoCheckAnswer.extra_folders in cowork-server's
      cowork/factory/contract.py. The Project's extra folders, each an absolute
      path the sidecar resolved and checked again for this go, in the user's
@@ -784,6 +805,8 @@ export interface HostedTabSpawned {
   /* The Claude profile this PTY actually uses. The sidecar verifies native notifications in its transcript. */
   readonly claude_config_dir?: string | null;
   readonly cowork_tools: CoworkTools;
+  /** Desktop main sends this as PROJECT_SKILLS_OFF_HEADER on its spawn receipt. */
+  readonly project_skills_off?: true;
   /* A Codex tab's Codex home: $CODEX_HOME when the tab's login shell sets it
      to an absolute path, else ~/.codex (codexLocations() in
      permission-reading.ts). The sidecar reads a usage limit's reset time in
@@ -810,6 +833,7 @@ export const COWORK_TOOLS = ['flags', 'local_entry', 'none'] as const;
 export type CoworkTools = (typeof COWORK_TOOLS)[number];
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. Identifies the original launch on a retry. */
+export const PROJECT_SKILLS_OFF_HEADER = 'X-Cowork-Project-Skills-Off';
 export const LAUNCH_SEQ_HEADER = 'X-Cowork-Launch-Seq';
 
 /* Mirrored in cowork-server's cowork/streaming/turn_observers.py. The
@@ -872,6 +896,7 @@ export const SIDELOAD_PATH = '/api/v1/factory/sideload';
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
 export interface SideloadAnswer {
   readonly sideload_locked: boolean;
+  readonly factory_plugin_enabled?: boolean | null;
   readonly project_folder: boolean;
 }
 
@@ -922,13 +947,15 @@ export type RelaunchIntent = (typeof RELAUNCH_INTENTS)[number];
 export const RELAUNCH_REFUSALS = [
   'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
   'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable', 'extra_folder_unavailable',
-  'mindshub_cost_records_pending', 'skill_unavailable', 'team_sources_unreadable',
+  'mindshub_cost_records_pending', 'skill_unavailable', 'skill_missing', 'skill_cycle', 'team_sources_unreadable',
 ] as const;
 export type RelaunchRefusal = (typeof RELAUNCH_REFUSALS)[number];
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
    One row of HOSTED_TABS_RESTORABLE_PATH's answer. */
 export interface RestorableTab {
+  readonly cwd?: string | null;
+  readonly worktree?: string | null;
   readonly session_id: string;
   /* The session's newest launch, sent as LAUNCH_SEQ_HEADER with the relaunch. */
   readonly launch_seq: number;
@@ -1009,6 +1036,7 @@ interface RelaunchAnswerFields {
   /* As GoCheckPick's, read again at the relaunch. */
   readonly auto_memory_directory: string | null;
   readonly plugin_skills: readonly PluginSkill[];
+  readonly plugin_skills_next?: number | null;
   readonly tab_open: boolean;
   /* The ports the session reserved with its branch folders, by variable
      name: the new process gets them in its environment, as the go's did. */
@@ -1016,6 +1044,20 @@ interface RelaunchAnswerFields {
   /* As GoCheckPick's, read again at the relaunch. The launcher reads it for
      a Claude Code agent only. */
   readonly sideload_locked: boolean;
+  readonly factory_plugin_enabled?: boolean | null;
+}
+
+/* Mirrored as HeldPlanGo in cowork-server's cowork/factory/contract.py. The
+   mode the process starts in, in place of plan mode: the one Approve plan
+   sets, or `default` for Auto's approval. `line` is the first prompt desktop
+   main types once the process is ready, and `note` is the note the user
+   wrote on the approval, which main types after the line and a blank line
+   in the same prompt; null when the approval carried none. */
+export const HELD_PLAN_GO_MODES = ['default', 'acceptEdits'] as const satisfies readonly PermissionModeFlag[];
+export interface HeldPlanGo {
+  readonly permission_mode: (typeof HELD_PLAN_GO_MODES)[number];
+  readonly line: string;
+  readonly note: string | null;
 }
 
 /* Mirrored as ClaudeRelaunchAnswer in cowork-server's
@@ -1042,6 +1084,12 @@ export interface ClaudeRelaunchAnswer extends RelaunchAnswerFields {
   readonly permission_pick: PermissionModeFlag | null;
   /* The mode the last hook reported; null when it is no --permission-mode value. */
   readonly permission_mode: PermissionModeFlag | null;
+  /* Set on the first start after an approval of the agent's own plan that
+     held it in plan mode for new picks: the process starts in its
+     `permission_mode`, whatever the two fields above say, and desktop main
+     types its `line` once the hooks are ready (plan-restart.ts). Left out
+     otherwise. */
+  readonly held_plan_go?: HeldPlanGo;
   readonly start_line: null;
   readonly trust_step: false;
   readonly ask_first: false;
@@ -1194,6 +1242,56 @@ export interface SessionPicks {
   readonly model: string | null;
   readonly effort: string | null;
   readonly ultracode: boolean;
+}
+
+/* Mirrored in cowork-server's cowork/factory/contract.py.
+   Continue on an agent's page. The sidecar counts the Sign off line as due
+   while the owner's session has a newest sign-off ask answered Sign off
+   whose hand-off carries `continue_line`, the session's harness has a
+   sender of the line (LINE_HARNESSES), and no `turn.started` of the session
+   has a seq past that answer's `ask.answered` event. GET answers a
+   SessionContinue. POST, behind the window proof, checks the same and
+   carries the click out: for a hosted tab it re-arms the ask's line claim
+   and answers `window`, so the window sends the line through desktop main
+   (box `sign_off_delivery`); for a Codex engine agent it claims the line
+   and gives it as a turn, and answers `sent`. Both answer 404
+   `session_not_found` for a session the owner has no row of. POST answers
+   409 CONTINUE_NOT_DUE when the line is not due, or when an engine
+   agent can't take it now, 409 CONTINUE_ON_ITS_WAY while a hosted tab's
+   line is still on its way, 409 ENGINE_RECORDS_DELETED for an engine agent
+   whose records were deleted, and 503 CONTINUE_UNAVAILABLE when the
+   engine's send failed or can't run. */
+export const SESSION_CONTINUE_PATH = '/api/v1/factory/sessions/{session_id}/continue';
+/* Mirrored in cowork-server's cowork/factory/contract.py: the 409 detail
+   of a Continue whose line is not due. */
+export const CONTINUE_NOT_DUE = 'continue_not_due';
+/* Mirrored in cowork-server's cowork/factory/contract.py: the 409 detail
+   of a Continue while a hosted tab's line is still on its way, as it waits
+   in desktop main's queue or was typed moments ago and its turn isn't
+   reported yet. The claim stays, and a later try can get past it. */
+export const CONTINUE_ON_ITS_WAY = 'continue_on_its_way';
+/* Mirrored in cowork-server's cowork/factory/contract.py: the 503 detail
+   of a Continue whose engine send failed or found no Code service or
+   MindsHub key, which a later try can get past. */
+export const CONTINUE_UNAVAILABLE = 'continue_unavailable';
+
+/* The answer of a GET to SESSION_CONTINUE_PATH: whether Continue is due, and
+   the answered sign-off ask whose line it sends, or null. */
+export interface SessionContinue {
+  readonly due: boolean;
+  readonly ask_id: string | null;
+}
+
+/* How a POST to SESSION_CONTINUE_PATH carried the line: `window`, the
+   window sends it through desktop main; `sent`, the sidecar gave it to the
+   Codex engine agent. */
+export const CONTINUE_DELIVERIES = ['window', 'sent'] as const;
+export type ContinueDelivery = (typeof CONTINUE_DELIVERIES)[number];
+
+/* The answer of a POST to SESSION_CONTINUE_PATH that carried the line. */
+export interface SessionContinueSent {
+  readonly delivery: ContinueDelivery;
+  readonly ask_id: string;
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. The kinds
@@ -1356,6 +1454,7 @@ export const ERROR_FOLDER_HEADER = 'X-MindsHub-Error-Folder';
    ERROR_FOLDER_HEADER's, with quote(value, safe=""), so a source name
    outside Latin-1 survives. */
 export const ERROR_SKILL_HEADER = 'X-MindsHub-Error-Skill';
+export const ERROR_SKILL_CHAIN_HEADER = 'X-MindsHub-Error-Skill-Chain';
 export const ERROR_SKILL_LAYER_HEADER = 'X-MindsHub-Error-Skill-Layer';
 export const ERROR_SKILL_SOURCE_HEADER = 'X-MindsHub-Error-Skill-Source';
 
@@ -1394,6 +1493,40 @@ export const FACTORY_SKILL_LAYERS_PATH = '/api/v1/factory/skill-layers';
    src/renderer/cowork/factory/api-markers and in cowork-server's
    cowork/factory/api_markers. */
 export const SKILL_LAYERS_MARKER = 'skill-layers';
+export const SKILL_DEPENDENCIES_MARKER = 'skill-dependencies';
+export const FACTORY_SKILL_DEPENDENCIES_PATH = '/api/v1/factory/skill-dependencies';
+export const FACTORY_SESSION_SKILLS_PATH = '/api/v1/factory/sessions/{session_id}/skills';
+export const FACTORY_SESSION_SKILL_FILES_PATH = '/api/v1/factory/sessions/{session_id}/skill-files';
+
+export interface FactoryPinnedSkill {
+  readonly name: string;
+  readonly layer: SkillLayer;
+  readonly source_name: string;
+  readonly version: string;
+  readonly replaced: readonly SkillLayer[];
+}
+
+export interface FactorySessionSkills {
+  readonly skills: readonly FactoryPinnedSkill[];
+}
+
+export interface FactorySkillPreview {
+  readonly roots: readonly string[];
+  readonly skills: readonly (Omit<FactoryPinnedSkill, 'version'> & {
+    readonly version: string | null;
+    readonly requires: readonly string[];
+  })[];
+  readonly warnings: readonly {
+    readonly code: 'skill_disabled' | 'skill_depth' | 'skill_entry_budget' | 'skill_catalog_budget';
+    readonly name: string;
+    readonly parent: string | null;
+  }[];
+  readonly refusal: {
+    readonly code: 'skill_missing' | 'skill_cycle';
+    readonly name: string;
+    readonly chain: readonly string[];
+  } | null;
+}
 
 /* Mirrored in cowork-server's cowork/factory/skill_layer_contract.py. GET
    answers SkillSourceUpdate: what a team Git skill source's fetched revision
@@ -2614,8 +2747,9 @@ export type SendRecordWriteState = (typeof SEND_RECORD_WRITE_STATES)[number];
 /* Where a send record stands: the states desktop main writes, and the ones
    the sidecar moves a `written` record to after its typing. `read`: a prompt
    of the writer's held the text. `answered`: its reading turn answered,
-   with Chat's reply, or for the coordinator's panel with a message to the
-   user or a work item change card. `needs_attention` stalled, with a reason
+   with the turn's reply, which Chat and the coordinator's panel both show,
+   or for the panel also with a message to the user or a work item change
+   card. `needs_attention` stalled, with a reason
    in SEND_RECORD_ATTENTION_REASONS. `finished_unanswered`: the reading turn
    ended with a Stop and no answer. A record keeps its text from `queued`
    until it is `answered` or `resolved` (SEND_RECORD_TEXT_STATES), so Retry
@@ -3160,11 +3294,11 @@ export const STANDARD_SOURCES = ['imported', 'edited', 'outside'] as const;
 export type StandardSource = typeof STANDARD_SOURCES[number];
 /* The longest file name a save records as its source. */
 export const STANDARD_SOURCE_MAX_CHARS = 255;
-/* Mirrored as GUIDANCE_MAX_BYTES in cowork-server's
+/* Mirrored as STANDARD_MAX_BYTES in cowork-server's
    cowork/factory/contract.py. The most UTF-8 bytes one standard holds: the
    sidecar refuses a longer save whole, with a 413 whose detail is a
    StandardTooLargeDetail. */
-export const STANDARD_MAX_BYTES = 48_000;
+export const STANDARD_MAX_BYTES = 96_000;
 /* The 409 `detail` of a save whose standards folder in Cowork's home is a
    link or not a folder. The save changed nothing. */
 export const STANDARDS_FOLDER_UNUSABLE = 'standards_folder_unusable';
@@ -3451,6 +3585,12 @@ export function parseAntonTooOld(header: (name: string) => string | null): Anton
     (HostedHarness): the harnesses desktop main runs in a hosted tab. */
 export const HOSTED_HARNESSES = ['claude_code', 'codex_tab'] as const;
 export type HostedHarness = (typeof HOSTED_HARNESSES)[number];
+/** Mirrored in cowork-server's cowork/factory/sign_off_line.py
+    (LINE_HARNESSES): the harnesses Cowork has a sender of the Sign off line
+    for. Desktop main types it into a hosted tab, and the sidecar gives it to
+    a Codex engine agent. An Anton agent's Sign off offers the next agent
+    instead. */
+export const LINE_HARNESSES: ReadonlySet<string> = new Set<HostedHarness | 'codex_engine'>([...HOSTED_HARNESSES, 'codex_engine']);
 /** Mirrors the engine's ReasoningEffort in cowork/coding/contracts.py. */
 export const ENGINE_EFFORT_PATTERN = /^[a-z][a-z0-9_-]{0,31}$/;
 /* Mirrors CODEX_START_EFFORTS in cowork-server's cowork/factory/kind_pick_contract.py. */
@@ -3634,7 +3774,9 @@ export interface FactoryStartReceipt {
 /* The answer to a next-agent ask, mirrored as FactoryProposalAnswer in
    cowork-server's cowork/factory/start_box.py. Start records the go with the
    final pick; Not now closes the ask and launches nothing. `opened_seq` names
-   the opening the user saw, so an answer never lands on a later reopening. */
+   the opening the user saw, so an answer never lands on a later reopening.
+   Both carry the memory pressure the window read at the click, null when it
+   had no reading, so the usage summary counts each answer at its level. */
 export interface FactoryProposalStart {
   readonly decision: 'start';
   readonly opened_seq: number;
@@ -3645,6 +3787,7 @@ export interface FactoryProposalStart {
 export interface FactoryProposalNotNow {
   readonly decision: 'not_now';
   readonly opened_seq: number;
+  readonly memory_level: MemoryLevel | null;
 }
 
 export type FactoryProposalAnswer = FactoryProposalStart | FactoryProposalNotNow;
@@ -3721,6 +3864,23 @@ export const FACTORY_NEW_WORK_COORDINATOR_PATH = '/api/v1/factory/new-work-coord
 
 export interface FactoryNewWorkCoordinator {
   readonly use_coordinator: boolean;
+}
+
+/* Mirrored in cowork-server's cowork/factory/contract.py and
+   work_settings.py: the route of "Suggest each agent's picks" and "Mode for
+   new work items", whose GET and PUT carry FactoryWorkSettings. With nothing
+   stored, suggestions are on and new work items start in Manual. A PUT
+   needs both fields and the window's proof. */
+export const FACTORY_WORK_SETTINGS_PATH = '/api/v1/factory/work-settings';
+
+/* Mirrored in cowork-server's cowork/factory/work_settings.py as
+   WorkItemMode: a work item's mode, and the one new work items start in. */
+export const WORK_ITEM_MODES = ['manual', 'auto'] as const;
+export type WorkItemMode = (typeof WORK_ITEM_MODES)[number];
+
+export interface FactoryWorkSettings {
+  readonly suggest_picks: boolean;
+  readonly new_work_item_mode: WorkItemMode;
 }
 
 /* Mirrored in cowork-server's cowork/factory/start_box.py.

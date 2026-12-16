@@ -100,6 +100,18 @@ function PickHint({ line }: { line: string }) {
   </div>;
 }
 
+/* A Claude Code agent that Cowork started again for a held approval of its
+   plan, whose go Cowork didn't type: the agent waits at its prompt with its
+   plan approved, so the Terminal shows the go's line, with the approval's
+   note, for the user to paste. */
+function UntypedPlanGo({ agent, line }: { agent: string; line: string }) {
+  const { t } = useTranslation('factory');
+  return <div className="factory-agent__pick-hint">
+    <p className="factory-agent__note" role="status">{t('agent.planGoNotTyped', { agent })}</p>
+    <StartLine text={line} />
+  </div>;
+}
+
 /* `startAgain`: the trust step's Start again, given while the agent's tab
    shows its trust step, which an ended agent no longer offers. The tab holds
    it, so a pending click outlives this Terminal while the tab is hidden. */
@@ -116,6 +128,9 @@ export function HostedAgentTerminal({ agent, startAgain, focused }: { agent: Hos
     {codex && <p className="factory-agent__note">{t('agent.ownCodex', { agent: name })}</p>}
     {/* The picker shows only while Codex runs. */}
     {codex && agent.running && agent.pickHint && <PickHint line={agent.pickHint} />}
+    {/* The go waits only while the launch it was for runs. */}
+    {agent.running && agent.untypedPlanGo && <UntypedPlanGo agent={name} line={agent.untypedPlanGo} />}
+    {agent.projectSkillsOff && <p className="factory-agent__top-line">{t('agent.messagesUnchecked')}</p>}
     {(codex || agent.setupOutput) && <div className="factory-agent__lines">
       {/* Codex's top line names its folder, and it has no SendMessage, so no
           messages note: other agents reach it only through the sidecar's

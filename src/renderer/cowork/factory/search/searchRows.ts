@@ -2,7 +2,8 @@ import { FACTORY_SEARCH_TYPES, type FactorySearchHit, type FactoryWorkItemHit } 
 import { effortLabel } from '../../code/reasoning';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { harnessLabel } from '../agents/agentsLabels';
-import { dayLabel, pickParts, type Translate } from '../inbox/inboxLabels';
+import { shownStep } from '../agentSteps';
+import { dateTitle, dayLabel, pickParts, type Translate } from '../inbox/inboxLabels';
 import { workItemStanding } from '../inbox/inboxModel';
 import { progressAgent } from '../inbox/progress';
 import { pageGroup } from '../library/pages';
@@ -16,31 +17,37 @@ const groups = {
 
 const join = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(' · ');
 
-function workItemLine(hit: FactoryWorkItemHit, t: Translate, now: number, locale: string) {
+/* A work item row's subtitle, with a to-do's full date for the row's hover
+   while the subtitle names the day it was added. */
+function workItemLine(hit: FactoryWorkItemHit, t: Translate, now: number, locale: string): Pick<SearchRow, 'subtitle' | 'dateHover'> {
   const kind = hit.work_kind && t('factoryInbox:workKinds.' + hit.work_kind);
   const snoozed = hit.snoozed_until && Date.parse(hit.snoozed_until) > now;
   const reminder = snoozed && t('search.reminded');
   const standing = workItemStanding(hit, hit.needs_you, hit.running);
   if (standing === 'done' || standing === 'combined' || standing === 'dropped') {
     // updated_at also changes on later edits. The sidecar does not report the closure time.
-    return join(kind, t('factoryInbox:state.' + standing));
+    return { subtitle: join(kind, t('factoryInbox:state.' + standing)) };
   }
   if (hit.item_type === 'todo') {
-    const day = Number.isNaN(Date.parse(hit.created_at)) ? null : dayLabel(hit.created_at, now, locale);
-    return join(t('factoryInbox:state.todo'), reminder || (day && t('factoryInbox:row.added', { day })));
+    const dated = !reminder && !Number.isNaN(Date.parse(hit.created_at));
+    const added = dated && t('factoryInbox:row.added', { day: dayLabel(hit.created_at, now, locale) });
+    return { subtitle: join(t('factoryInbox:state.todo'), reminder || added), dateHover: dated ? dateTitle(hit.created_at, locale) : undefined };
   }
   const role = progressAgent(hit);
   const agent = role && t('factoryInbox:agents.' + role);
-  const step = hit.agent_step && t('factoryInbox:steps.' + hit.agent_step, { defaultValue: hit.agent_step.replaceAll('_', ' ') });
+  const stored = shownStep(role, hit.work_kind, hit.agent_step);
+  const step = stored && t('factoryInbox:steps.' + stored, { defaultValue: stored.replaceAll('_', ' ') });
   let activity: string | undefined;
   if (standing === 'idle') activity = t('factoryInbox:groups.idle');
   if (standing === 'in_progress') activity = t('agent.running').toLocaleLowerCase(locale);
   if (standing === 'todos') activity = t('factoryInbox:steps.draft');
-  return join(kind, agent, step, reminder || activity);
+  return { subtitle: join(kind, agent, step, reminder || activity) };
 }
 
 type SearchRow = FactorySearchHit & {
   subtitle: string;
+  /* The full date and time of the day the subtitle names, for the row's hover. */
+  dateHover?: string;
   statusLabel?: string | false;
   needsAttention?: boolean;
 };
@@ -48,7 +55,7 @@ type SearchRow = FactorySearchHit & {
 function row(hit: FactorySearchHit, t: Translate, now: number, locale: string, models: readonly ModelPickerSource[] | undefined): SearchRow {
   switch (hit.type) {
     case 'work_item':
-      return { ...hit, subtitle: workItemLine(hit, t, now, locale), needsAttention: hit.needs_you,
+      return { ...hit, ...workItemLine(hit, t, now, locale), needsAttention: hit.needs_you,
         statusLabel: hit.needs_you && t('factoryInbox:groups.needsYou') };
     case 'agent': {
       const state = t('factoryInbox:agentStates.' + hit.state, { defaultValue: t('factoryAgents:groups.' + hit.group) });
@@ -74,9 +81,9 @@ function row(hit: FactorySearchHit, t: Translate, now: number, locale: string, m
       const title = hit.recipient_name === 'user'
         ? t(question ? 'search.questionToUser' : 'search.messageToUser', message)
         : t(question ? 'search.questionTitle' : 'search.messageTitle', { ...message, recipient: hit.recipient_name || t('search.unknownRecipient') });
-      const date = new Date(hit.created_at);
-      const time = !Number.isNaN(date.getTime()) && date.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
-      return { ...hit, title, subtitle: join(t('search.message'), hit.work_item_title, time) };
+      const dated = !Number.isNaN(Date.parse(hit.created_at));
+      return { ...hit, title, subtitle: join(t('search.message'), hit.work_item_title, dated && dayLabel(hit.created_at, now, locale)),
+        dateHover: dated ? dateTitle(hit.created_at, locale) : undefined };
     }
   }
 }

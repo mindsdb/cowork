@@ -3,7 +3,8 @@ import { parseRefusalBody } from '../lib/httpRefusal';
 import {
   FACTORY_INBOX_IN_VIEW_PATH, FACTORY_SIGNED_IN_ACCOUNT_REQUIRED, FACTORY_TODOS_PATH, FACTORY_WORK_ITEM_READ_PATH, FACTORY_WORK_ITEM_SNOOZE_PATH,
   FACTORY_WORK_ITEM_COMMENTS_PATH, FACTORY_WORK_ITEMS_PATH, isOneOf, isWorkItemSnoozeRefusal, TODO_REFUSALS, type FlowAgent, type InboxInViewReport,
-  type SourceLink, type TodoCapture, type WorkItemComment, type WorkItemOrigin, type WorkItemReadRequest, type WorkItemSnoozeRequest, type WorkKind,
+  type SourceLink, type TodoCapture, type WorkItemComment, type WorkItemMode, type WorkItemOrigin, type WorkItemReadRequest,
+  type WorkItemSnoozeRequest, type WorkKind,
 } from '../../../shared/factory-contract';
 import { underBase, type ContractPath } from './contractRoute';
 import { MalformedBody, record, text } from './health/parseHelpers';
@@ -72,7 +73,7 @@ export interface WorkItem {
   priority: 0 | 1 | 2 | 3 | 4;
   due: string | null;
   notes_page_id: string | null;
-  mode: 'manual' | 'auto';
+  mode: WorkItemMode;
   prompts: { text: string; session_id: string; saved_at: string }[];
   combined_into: string | null;
   combined_from: string[];
@@ -81,6 +82,9 @@ export interface WorkItem {
   updated_at: string;
   outcome?: 'open' | 'accepted' | 'abandoned' | 'merged' | 'combined';
   finished_at?: string | null;
+  /** Snapshot of working hours at Close and the first estimate's upper bound. */
+  took_hours?: number | null;
+  first_estimate_high_hours?: number | null;
   pending_close?: 'merge' | 'cleanup' | null;
   closed_reason: 'done' | 'dropped' | null;
 }
@@ -93,6 +97,9 @@ export interface WorkItemPatch {
      change card's Undo does to restore "no kind". */
   work_kind?: WorkKind | null;
   repositories?: { resource_id: string; base_branch?: string | null }[];
+  /* The work item page's Manual / Auto switch. Auto answers only the asks
+     that open after the switch. */
+  mode?: WorkItemMode;
 }
 
 /** A refused work item request: its HTTP status, the sidecar's reason code

@@ -145,7 +145,7 @@ describe.skipIf(process.platform === 'win32')('the Claude hook helper', () => {
     expect(calls).toBe(1);
   });
 
-  it("hands the tap each hook's event, notification type, interrupt source, reason and via, asked tool and agent, and posts and answers as without it", async () => {
+  it("hands the tap each hook's event, notification type, interrupt source, reason and via, session start source, asked tool and agent, and posts and answers as without it", async () => {
     const decision = '{"hookSpecificOutput":{"decision":{"behavior":"allow"}}}';
     const received: string[] = [];
     await listen(join(factory, 'cowork.sock'), async (req, res) => {
@@ -166,6 +166,8 @@ describe.skipIf(process.platform === 'win32')('the Claude hook helper', () => {
     await runClaudeHook(folder, Readable.from([interrupt]), undefined, undefined, tap);
     const bare = '{"hook_event_name":"Interrupt","source":["user"],"reason":1}';
     await runClaudeHook(folder, Readable.from([bare]), undefined, undefined, tap);
+    const start = '{"hook_event_name":"SessionStart","source":"startup","reason":"stop","via":"terminal","model":"claude-opus-5-5"}';
+    await runClaudeHook(folder, Readable.from([start]), undefined, undefined, tap);
     const none = {
       source: null, reason: null, via: null, toolName: null, toolUseId: null, toolCall: null, agentId: null, startedAt: expect.any(Number),
       promptHead: null,
@@ -177,8 +179,9 @@ describe.skipIf(process.platform === 'win32')('the Claude hook helper', () => {
       { event: 'UserPromptSubmit', notificationType: null, ...none, promptHead: 'Coworksnd1Notespage' },
       { event: 'Interrupt', notificationType: null, ...none, source: 'user', reason: 'stop', via: 'terminal' },
       { event: 'Interrupt', notificationType: null, ...none },
+      { event: 'SessionStart', notificationType: null, ...none, source: 'startup' },
     ]);
-    expect(received.map((body) => unstamped(body).body)).toEqual([notification, ask, unnamed, prompt, interrupt, bare]);
+    expect(received.map((body) => unstamped(body).body)).toEqual([notification, ask, unnamed, prompt, interrupt, bare, start]);
   });
 
   /* The shapes are Claude Code 2.1.337's: a PermissionRequest names no tool

@@ -12,6 +12,10 @@ export type SkillAttribution = {
   lastModifiedAt?: string | null;
 };
 
+/** Factory skill metadata as stored. An omitted mutation field leaves it alone,
+ *  null restores inheritance and an empty string clears the declaration. */
+type FactorySkillFields = { factoryAgents?: string | null; factoryRequires?: string | null };
+
 /** Server verdicts on one skill. A missing key is not a grant: hosted Cowork
  *  refuses the mutation, desktop keeps its historical local-owner behaviour
  *  (see lib/sharedResourceAccess.js). */
@@ -28,7 +32,7 @@ export type SkillCapabilities = {
 /** One catalogue entry as the API serializes it. Everything but `label` is
  *  optional because desktop still talks to servers that predate shared
  *  resources, and the index signature keeps pass-through fields readable. */
-export type CoworkSkill = {
+export type CoworkSkill = FactorySkillFields & {
   id?: string;
   label: string;
   name?: string;
@@ -82,7 +86,7 @@ export interface SkillAdaptation {
 }
 
 /** POST /skills/{label}/adapt's body. */
-export interface SkillAdaptRequest {
+export interface SkillAdaptRequest extends FactorySkillFields {
   form: SkillAdaptForm;
   declarative: string;
 }
@@ -123,7 +127,7 @@ export type SkillsReloadResult =
   | { ok: true; skills: CoworkSkill[] }
   | { ok: false; skills: CoworkSkill[]; error: unknown };
 
-export type SkillSavePayload = {
+export type SkillSavePayload = FactorySkillFields & {
   label: string;
   name?: string;
   description?: string;

@@ -585,6 +585,20 @@
         "retry": "Tentar novamente",
         "saveFailed": "Não foi possível salvar a configuração do coordenador. Tente novamente."
       }
+    },
+    "howWorkRuns": {
+      "title": "Como o trabalho avança",
+      "suggestPicks": {
+        "label": "Sugerir as escolhas de cada agente",
+        "description": "Cada agente sugere o harness, o modelo e o esforço do próximo agente ao fazer a passagem, e o plano sugere o esforço e o Ultracode para o build. Você pode mudar qualquer um deles antes de começar."
+      },
+      "mode": {
+        "label": "Modo para novos itens de trabalho",
+        "description": "Manual espera por você a cada solicitação. Automático inicia cada próximo agente com as escolhas sugeridas, aprova os planos de Build, Debug e Review e aprova o trabalho deles, e responde a uma pergunta com a opção que o agente sugere. Ele espera por você no rascunho de Iniciar trabalho, no que chega a outras pessoas, em uma solicitação que suas regras não cobrem e em uma falha. O Automático funciona só no MindsHub: não inicia nenhum agente com seu próprio login do Claude ou do ChatGPT e não responde nada que um agente assim pergunte."
+      },
+      "readFailed": "Não foi possível ler as configurações de trabalho.",
+      "retry": "Tentar novamente",
+      "saveFailed": "Não foi possível salvar esta configuração. Tente novamente."
     }
   },
   "zdrUnknownSubtitle": "Indisponível no momento. Tente novamente em instantes."

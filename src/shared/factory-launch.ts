@@ -12,7 +12,9 @@ import {
 } from './factory-worktree';
 import type { BranchCheckAnswer, BranchRefusal, BranchTarget } from './factory-branch';
 import {
-  LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, isAntonReopenReason, type AntonReopenReason, type AntonTooOld,
+  ERROR_SKILL_HEADER, ERROR_SKILL_CHAIN_HEADER, ERROR_SKILL_LAYER_HEADER, ERROR_SKILL_SOURCE_HEADER, PLUGIN_SKILL_NAME_PATTERN,
+  REFUSED_SKILL_LAYERS, isOneOf,
+  LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, isAntonReopenReason, type AntonReopenReason, type AntonTooOld, type AUTO_DECLINED,
   type CoordinatorLifecycleAction, type CoordinatorProposalLink, type FactoryProposalStart, type FlowAgent, type GoRefusal,
   type HostedHarness, type ServiceHarness, type LaunchFailedReason, type LibraryFolderRefusal, type MemoryLevel, type RefusedSkill,
   type RelaunchIntent, type RelaunchRefusal,
@@ -20,15 +22,60 @@ import {
 import type { LaunchCheck, LaunchCheckContext } from './factory-launch-checks';
 import type { PermissionReading, PermissionReadRequest } from './factory-permission';
 
+/* A refusal header's value, which the sidecar percent-encodes with
+   quote(value, safe=""). null when the header is absent or isn't valid
+   percent-encoding. */
+export function decodedHeader(headers: Headers, name: string): string | null {
+  const encoded = headers.get(name);
+  if (encoded === null) return null;
+  try {
+    return decodeURIComponent(encoded);
+  } catch {
+    return null;
+  }
+}
+
+/* The skill a 409 skill_unavailable names in ERROR_SKILL_HEADER and
+   ERROR_SKILL_LAYER_HEADER, with a team skill's source in
+   ERROR_SKILL_SOURCE_HEADER. null, so the card names every place a skill can
+   come from, when a sidecar from before the headers sends none, or when one
+   can't be read: a name that is no plugin skill name, a layer outside
+   REFUSED_SKILL_LAYERS, or a team skill without a source name. */
+export function refusedSkill(headers: Headers): RefusedSkill | null {
+  const name = decodedHeader(headers, ERROR_SKILL_HEADER);
+  const layer = decodedHeader(headers, ERROR_SKILL_LAYER_HEADER);
+  if (name === null || !PLUGIN_SKILL_NAME_PATTERN.test(name) || !isOneOf(REFUSED_SKILL_LAYERS, layer)) return null;
+  if (layer !== 'team') return { name, layer };
+  const source = decodedHeader(headers, ERROR_SKILL_SOURCE_HEADER);
+  return source !== null && source.trim() !== '' && !source.includes('\0') ? { name, layer, source } : null;
+}
+
+export function refusedSkillDependency(code: 'skill_missing' | 'skill_cycle', headers: Headers) {
+  const name = decodedHeader(headers, ERROR_SKILL_HEADER);
+  const slug = name !== null && PLUGIN_SKILL_NAME_PATTERN.test(name) ? name : null;
+  let chain: string[] = [];
+  const encoded = decodedHeader(headers, ERROR_SKILL_CHAIN_HEADER);
+  if (encoded !== null) {
+    try {
+      const parsed: unknown = JSON.parse(encoded);
+      if (Array.isArray(parsed) && parsed.every(item => typeof item === 'string' && PLUGIN_SKILL_NAME_PATTERN.test(item))) chain = parsed;
+    } catch { /* An unreadable header leaves the refusal in effect. */ }
+  }
+  return { kind: 'refused' as const, code, slug, chain };
+}
+
 /* Why a launch started nothing. */
 export type SetupAction = 'retry' | 'start_anyway';
 
 /* A next-agent ask's Start, with a hand-off's edited start line. A coordinator
    proposal's card that starts the hand-off names that proposal and sends the
-   start line it shows. */
+   start line it shows. `by_auto` marks the window's Auto sender's Start,
+   which sends the pick the ask opened on and no start line (HandoffStart in
+   cowork-server's cowork/factory/handoff_answers.py). */
 export type LaunchAnswer = FactoryProposalStart & {
   readonly start_line?: string;
   readonly coordinator_proposal?: CoordinatorProposalLink;
+  readonly by_auto?: true;
 };
 
 export interface LaunchOptions {
@@ -102,8 +149,15 @@ export type HeldSetup = { readonly code: 'setup_failed'; readonly output: string
    otherwise Start tries again. */
 export type HeldBranch = { readonly code: 'branch_refused'; readonly refusal: BranchRefusal };
 
+/* The branch route refused the Start's answer, so the sidecar made no branch
+   and recorded no go: `ask_changed`, the ask no longer proposes this agent
+   for this work item, or `auto_declined`, Auto's Start of an ask its rules
+   don't cover (AUTO_DECLINED). A card shows either as a changed go. */
+export type StartAnswerRefusal = { readonly code: 'start_answer_refused'; readonly reason: Extract<BranchRefusal['error'], 'ask_changed' | typeof AUTO_DECLINED> };
+
 export type LaunchRefusal =
   | HeldSetup
+  | StartAnswerRefusal
   | { readonly code: 'mindshub_unavailable'; readonly reason: string }
   | HeldBranch
   | AntonTooOld
@@ -119,7 +173,7 @@ export type LaunchRefusal =
   /* The sidecar answered no for this go. Desktop main reads anton_too_old
      with its versions as AntonTooOld; a window names it by this code only for
      a reopened ask after a reload (useAntonRefusal). */
-  | { readonly code: 'go_refused'; readonly go: GoRefusal }
+  | { readonly code: 'go_refused'; readonly go: GoRefusal; readonly slug?: string | null; readonly chain?: readonly string[] }
   /* The go check got no yes from the sidecar this app started: no answer, a
      refusal of the call itself, or a sidecar that isn't proven. */
   | { readonly code: 'go_unanswered' }
@@ -212,6 +266,7 @@ export interface ServiceAgentInfo<Harness extends ServiceHarness> {
 
 /* What the agent's page shows above Terminal. */
 export interface HostedAgentInfo {
+  readonly projectSkillsOff?: true;
   readonly mindsHubAccessEnded?: boolean;
   /* Absent from an older shell's receipts, which ran only Claude Code. */
   readonly harness?: HostedHarness;
@@ -238,6 +293,13 @@ export interface HostedAgentInfo {
      starts with it. null on every other Codex relaunch, and absent on a go
      and on Claude Code. */
   readonly pickHint?: string | null;
+  /* The go of a Claude Code agent's plan that desktop main didn't type into
+     this launch after it started the agent again for a held approval: the
+     go's line, with the approval's note after a blank line. The Terminal
+     shows it with Copy while the launch runs, for the user to paste. null on
+     a relaunch that typed its go or carried none, and absent on a go and on
+     Codex. */
+  readonly untypedPlanGo?: string | null;
   readonly sessionId: string;
   /* Older shells omit the launch sequence from their Terminal receipts. */
   readonly launchSeq?: number;
@@ -372,13 +434,41 @@ export type ResumeResult =
   | {
     readonly ok: false;
     readonly reason: Exclude<
-      ResumeFailure, 'extra_folder_unavailable' | 'library_folder_overlaps_config' | 'skill_unavailable' | 'mindshub_unavailable'
+      ResumeFailure, 'extra_folder_unavailable' | 'library_folder_overlaps_config' | 'skill_unavailable' | 'mindshub_unavailable' | 'skill_missing' | 'skill_cycle'
     >;
   }
+  | { readonly ok: false; readonly reason: 'skill_missing' | 'skill_cycle'; readonly slug?: string | null; readonly chain?: readonly string[] }
   | { readonly ok: false; readonly reason: 'extra_folder_unavailable'; readonly folder: string | null }
   | { readonly ok: false; readonly reason: 'library_folder_overlaps_config'; readonly overlap: LibraryFolderOverlap }
   | { readonly ok: false; readonly reason: 'skill_unavailable'; readonly skill: RefusedSkill | null }
   | { readonly ok: false; readonly reason: 'mindshub_unavailable'; readonly detail: string };
+
+/* The window's request to start a Claude Code agent again for the approval
+   of its plan that the sidecar holds: the agent's row said `plan_go_held`
+   on the launch `launchSeq` (InboxAgent). Desktop main ends that launch's
+   process and resumes the agent, and the relaunch's answer carries the go
+   (src/main/factory/plan-restart.ts). */
+export interface PlanRestartRequest {
+  readonly sessionId: string;
+  readonly launchSeq: number;
+}
+
+/* `not_restarted`: nothing started again, for `reason`. `ended` says whether
+   main ended the launch's process first, so the relaunch refused, or found
+   none of that launch to end and ended nothing. `refused`: the request was
+   out of shape or came from another frame, and nothing ended. A second
+   request for the same agent and launch answers the first one's outcome once
+   that one ended the process, and tries again after one that ended nothing. */
+export type PlanRestartOutcome =
+  | { readonly kind: 'restarted' }
+  | { readonly kind: 'not_restarted'; readonly reason: ResumeFailure; readonly ended: boolean }
+  | { readonly kind: 'refused' };
+
+/* Whether a plan restart's outcome ended the launch's process, which no
+   later request for that launch ends again. */
+export function planRestartEnded(outcome: PlanRestartOutcome): boolean {
+  return outcome.kind === 'restarted' || (outcome.kind === 'not_restarted' && outcome.ended);
+}
 
 export interface MindsHubNotice {
   readonly launchMode: 'own_login' | 'mindshub';
@@ -544,6 +634,10 @@ export interface FactoryLaunchBridge {
   continueStoppedAgent?(sessionId: string, revision: string, edits?: readonly ResumeEdit[]): Promise<ContinueResult>;
   /* Resume relaunches an agent whose process exited without Cowork asking, in the same Terminal. */
   resumeAgent?(sessionId: string, mode?: 'own_login' | 'mindshub'): Promise<ResumeResult>;
+  /* Starts a Claude Code agent again for the approval of its plan that the
+     sidecar holds, once for each agent and launch (PlanRestartRequest).
+     `refused` answers a request out of shape or from another frame. */
+  restartForPlan?(request: PlanRestartRequest): Promise<PlanRestartOutcome>;
   mindshubNotices?(): Promise<readonly MindsHubNotice[]>;
   /* Start again after a Codex tab's trust step: once Codex trusts Cowork's
      hooks, stops the trust process and starts the agent with its start line,

@@ -52,7 +52,7 @@
     "captureText": "Registra il testo selezionato",
     "highlight": "Evidenzia il testo selezionato",
     "note": "Aggiungi una nota al testo selezionato",
-    "togglePanel": "Apri o chiudi il pannello destro",
+    "togglePanel": "Mostra o nascondi i dettagli",
     "sendTray": "Invia le note del vassoio",
     "oldestAsk": "Apri la richiesta meno recente",
     "hideSidebar": "Nascondi la barra laterale",
@@ -73,7 +73,7 @@
     "back": "Indietro",
     "forward": "Avanti",
     "closePane": "Chiudi la vista divisa",
-    "split": "Dividi a destra",
+    "split": "Vista divisa",
     "otherPane": "Apri un link nell’altro riquadro",
     "toggleTerminal": "Mostra o nascondi il terminale",
     "newTerminal": "Nuova scheda del terminale",
@@ -132,6 +132,8 @@
     "many": "{count} aggiornamenti · mostrali"
   },
   "row": {
+    "took": "Completato · durata: {took}",
+    "tookWithEstimate": "Completato · durata: {took}, stima: {estimate}",
     "waitsOnYou": "Ti aspetta",
     "waiting": "in attesa da {time}",
     "running": "in esecuzione da {time}",
@@ -156,9 +158,11 @@
   },
   "time": {
     "minutes": "{count} min",
-    "hours": "{count} h",
+    "hours": "{count, number} h",
+    "lessThanHours": "meno di {count, number} h",
     "days": "{count} g",
-    "hoursMinutes": "{hours} h {minutes} min"
+    "hoursMinutes": "{hours} h {minutes} min",
+    "todayAt": "oggi, {time}"
   },
   "load": {
     "loading": "Caricamento della posta in arrivo…",
@@ -184,7 +188,7 @@
     "whyText": "Cowork imposta gli interruttori di sicurezza del proprio server locale quando avvia il server, quindi un interruttore di sicurezza scritto in .env non li modifica. Cowork si è avviato normalmente. Rimuovi la riga da .env."
   },
   "restoreCard": {
-    "header": "Cowork si è chiuso in modo imprevisto. Ora della chiusura: {time}. {count, plural, one {# agente era aperto.} other {# agenti erano aperti.}}",
+    "header": "Cowork si è chiuso in modo imprevisto ({time}). {count, plural, one {# agente era aperto.} other {# agenti erano aperti.}}",
     "dismiss": "Ignora",
     "back": "Tornato",
     "backIdle": "Tornato, inattivo",
@@ -231,7 +235,6 @@
     "coordinator": "Coordinamento"
   },
   "steps": {
-    "picks": "Scelte",
     "draft": "Bozza",
     "ticket_draft": "Bozza del ticket",
     "sign_off": "La tua approvazione",
@@ -432,7 +435,8 @@
     "agentCount": "{count, plural, one {# agente} other {# agenti}}",
     "views": "Viste dell’elemento di lavoro",
     "overview": "Panoramica",
-    "rightHalf": "Ciò che attende te, gli agenti, i risultati e i dettagli",
+    "rightHalf": "Gli agenti, i risultati e i dettagli",
+    "waits": "Ciò che attende te",
     "cardsToggle": "Dettagli",
     "findingsFailed": "Impossibile caricare i risultati di questo elemento di lavoro.",
     "descriptionFailed": "Impossibile caricare la cronologia della descrizione.",
@@ -443,15 +447,6 @@
       "todo": "Da fare"
     },
     "groupDone": "Fatto",
-    "rowState": {
-      "waiting": "In attesa di te",
-      "working": "Al lavoro",
-      "signed_off": "Approvato {time}",
-      "idle": "Inattivo",
-      "done": "Completato",
-      "stopped": "Arrestato",
-      "failed": "Non riuscito"
-    },
     "cards": {
       "description": "Descrizione",
       "findings": "Risultati",
@@ -460,10 +455,10 @@
       "cost": "Tempo e costo"
     },
     "findings": {
-      "list": "Note dei risultati, dalla più recente",
-      "today": "oggi, {time}",
-      "rowBy": "{title}, una nota dei risultati di {agent}, {date}",
-      "row": "{title}, una nota dei risultati, {date}"
+      "list": "Pagine, dalla più recente",
+      "rowBy": "{title}, di {agent}, {date}",
+      "row": "{title}, {date}",
+      "count": "{count, plural, one {# pagina} other {# pagine}}"
     },
     "properties": {
       "due": "Scadenza",
@@ -535,7 +530,8 @@
       }
     },
     "description": {
-      "addedBy": "{agent}, {time}:"
+      "addedBy": "{agent}, {time}:",
+      "none": "Ancora nessuna descrizione."
     },
     "controls": {
       "notOpen": "Questo elemento di lavoro non è in corso.",
@@ -582,6 +578,9 @@
     "account": {
       "line": "{repo} non ha alcuna connessione GitHub.",
       "pick": "Scegline una nelle Impostazioni del progetto"
+    },
+    "mode": {
+      "autoNote": "Automatica risponde solo a ciò che si apre da ora in poi. Con il tuo accesso Claude o ChatGPT, ti aspetta comunque."
     }
   },
   "todoPage": {

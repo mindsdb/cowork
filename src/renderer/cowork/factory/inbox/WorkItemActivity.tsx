@@ -3,9 +3,9 @@
  * of the open asks, the agents' launches, Stops and ends, the comments sent
  * from the work item's pages and those the user wrote while it was a to-do,
  * its findings and description notes, and its creation (activityEntries in
- * workItemView.ts). An open ended card stays
- * out, its entry and its card, since its agent's end entry already says the
- * agent ended without a hand-off. The Activity view shows the timeline
+ * workItemView.ts). An open ended card has no entry, since its agent's end
+ * entry already says the agent ended without a hand-off; the card itself
+ * shows with the other open asks. The Activity view shows the timeline
  * whole, with its filter chips, draws each comment's thread in the Library's
  * thread card (SendThreadCard) and a to-do comment's words under its line.
  * The open asks' cards sit in the page's right half on every view. The
@@ -25,11 +25,12 @@ import { Chip } from '../parts';
 import { NoteGlyph, PageGlyph, StopGlyph } from '../parts/glyphs';
 import { SendThreadCard } from '../library/SendThreads';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
-import { clockTime, dayLabel, duration, type Translate } from './inboxLabels';
-import { harnessModel, type OpenFinding } from './WorkItemAgents';
+import { clockTime, dateTitle, dayLabel, dayTitle, duration, type Translate } from './inboxLabels';
+import { harnessModel } from './WorkItemAgents';
+import type { OpenFinding } from './WorkItemFindings';
 import { useNow } from './useNow';
 import {
-  ACTIVITY_FILTERS, byDay, inFilter, plainLine, type ActivityEntry, type ActivityFilter, type CommentPage,
+  ACTIVITY_FILTERS, byDay, inFilter, otherPane, plainLine, type ActivityEntry, type ActivityFilter, type CommentPage,
 } from './workItemView';
 
 const HOUR = 60 * 60_000;
@@ -65,13 +66,13 @@ const ASK_WORDS: Readonly<Partial<Record<FactoryAsk['kind'], string>>> = {
   session_close: 'workItemPage.activity.ask.sessionClose',
 };
 
-/* "2 min ago" within the hour, the clock time later today, else the day.
-   Under a day's heading (`underDay`), an earlier day's entry shows its
-   clock time too, since the heading already names the day. */
+/* "2 min ago" within the hour today, else the day as dayLabel writes it,
+   "today, 9:02 PM" or "Sat, Dec 12". Under a day's heading (`underDay`),
+   an entry shows its clock time, since the heading already names the day. */
 export function entryTime(t: Translate, at: string, now: number, locale: string, underDay = false): string {
   const today = new Date(at).toDateString() === new Date(now).toDateString();
   if (today && now - Date.parse(at) < HOUR) return t('workItemPage.activity.ago', { time: duration(t, at, now) });
-  return today || underDay ? clockTime(at, locale) : dayLabel(at, now, locale);
+  return underDay ? clockTime(at, locale) : dayLabel(at, now, locale);
 }
 
 export function agentName(t: Translate, agent: { name: string; flow_agent: string } | undefined, fallback: string | null | undefined): string {
@@ -193,16 +194,18 @@ export function ActivityList({ entries, models, onOpenFinding, full = false, use
     const body = full && entry.type === 'todoComment' ? entry.comment.body : '';
     const text = entryText(t, entry);
     const time = entryTime(t, entry.at, now, locale, full);
+    /* The full date and time, on the time's hover. */
+    const title = dateTitle(entry.at, locale);
     /* The card reads the time on the line, after the words; the view puts
        it at the line's end. */
-    const words = full ? text : <>{text} <span className="factory-wi-event__ago">· {time}</span></>;
+    const words = full ? text : <>{text} <span className="factory-wi-event__ago" title={title}>· {time}</span></>;
     return <li key={entry.key} className="factory-wi-event" data-type={entry.type}>
       <span className="factory-wi-event__icon"><EntryMark type={entry.type} userInitials={userInitials} /></span>
       {entry.type === 'finding'
         ? <button type="button" className="factory-wi-event__text factory-wi-event__open"
-          onClick={event => onOpenFinding(entry.page, event.metaKey || event.ctrlKey)}>{words}</button>
+          onClick={event => onOpenFinding(entry.page, otherPane(event))}>{words}</button>
         : <span className="factory-wi-event__text">{words}{picks && <Chip>{picks}</Chip>}</span>}
-      {full && <span className="factory-wi-event__time">{time}</span>}
+      {full && <span className="factory-wi-event__time" title={title}>{time}</span>}
       {((entry.type === 'description' && entry.added) || thread || body)
         && <div className="factory-wi-event__more">
         {entry.type === 'description' && entry.added && <q className="factory-wi-event__quote">{plainLine(entry.added)}</q>}
@@ -215,8 +218,10 @@ export function ActivityList({ entries, models, onOpenFinding, full = false, use
   return <div className="factory-wi-days">
     {byDay(entries).map(({ day, entries: dayEntries }) => {
       const today = day === new Date(now).toDateString();
-      return <section key={day} aria-label={today ? t('workItemPage.activity.today') : dayLabel(dayEntries[0].at, now, locale)}>
-        <h3 className="factory-wi-day">{today ? t('workItemPage.activity.today') : dayLabel(dayEntries[0].at, now, locale)}</h3>
+      /* "Today", else the day as dayLabel writes it, with the full date on its hover. */
+      const heading = today ? t('workItemPage.activity.today') : dayLabel(dayEntries[0].at, now, locale);
+      return <section key={day} aria-label={heading}>
+        <h3 className="factory-wi-day" title={dayTitle(dayEntries[0].at, locale)}>{heading}</h3>
         <ul className="factory-wi-events factory-wi-events--full">{dayEntries.map(row)}</ul>
       </section>;
     })}

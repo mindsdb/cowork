@@ -30,10 +30,15 @@ import type { InboxAgent } from './inboxModel';
 import { ticketSource } from './workItemView';
 import { WorkItemKind } from './WorkItemKind';
 import { PriorityMark } from './PriorityMark';
-import { dayLabel, dueDayLabel, priorityLabel } from './inboxLabels';
+import { dateTitle, dayLabel, dueDayLabel, priorityLabel } from './inboxLabels';
 import { useNow } from './useNow';
 
-type Patch = { priority: WorkItem['priority'] } | { due: string | null };
+type Patch = { priority: WorkItem['priority'] } | { due: string | null } | { mode: WorkItem['mode'] };
+
+/* The failed write's line names the field it changed. */
+function patchField(patch: Patch): string {
+  return 'priority' in patch ? 'selection.priority' : 'due' in patch ? 'selection.due' : 'fields.mode';
+}
 
 const LINK_CLASS = 'factory-wi-link';
 
@@ -57,7 +62,8 @@ export interface PropertyEditor {
   dateOpen: boolean;
   setDateOpen: (open: boolean) => void;
   failed: FailedPatch | null;
-  apply: (patch: Patch) => Promise<void>;
+  /* True once the sidecar stored the write; false when it failed or another write was on its way. */
+  apply: (patch: Patch) => Promise<boolean>;
   /* Opens the editor P or D asks for, unless a write is on its way. */
   open: (request: PropertyRequest) => void;
 }
@@ -75,16 +81,18 @@ export function usePropertyEditor(item: WorkItem): PropertyEditor {
     else setDateOpen(true);
   }
 
-  async function apply(patch: Patch) {
-    if (running.current) return;
+  async function apply(patch: Patch): Promise<boolean> {
+    if (running.current) return false;
     running.current = true;
     setBusy(true);
     setDateOpen(false);
     try {
       await patchWorkItem(item.id, patch);
       setFailed(null);
+      return true;
     } catch (cause) {
       setFailed({ patch, retry: retryable(cause) });
+      return false;
     } finally {
       running.current = false;
       setBusy(false);
@@ -169,7 +177,7 @@ export function PropertyEditorFailure({ editor }: { editor: PropertyEditor }) {
   const { t } = useTranslation('factoryInbox');
   const { item, busy, failed, apply } = editor;
   return failed && <div role="alert" className="factory-wi-props__form text-sm">
-    {t('priority' in failed.patch ? 'selection.priority' : 'selection.due')} · {t('selection.failed', { titles: item.title })}
+    {t(patchField(failed.patch))} · {t('selection.failed', { titles: item.title })}
     {failed.retry && <Button size="sm" disabled={busy} onClick={() => { void apply(failed.patch); }}>{t('selection.retry')}</Button>}
   </div>;
 }
@@ -230,7 +238,7 @@ export function WorkItemProperties({ item, projectName, creator, request, onRequ
       </dd>
       <dt>{t('workItemPage.properties.created')}</dt>
       <dd>
-        <span className="factory-wi-props__text">{creator
+        <span className="factory-wi-props__text" title={dateTitle(item.created_at, locale)}>{creator
           ? t('workItemPage.properties.createdByAgent', { day, agent: agentTitle(t, creator) })
           : t('workItemPage.properties.createdBy', { day })}</span>
         {item.origin?.url && <span className="factory-wi-props__text">

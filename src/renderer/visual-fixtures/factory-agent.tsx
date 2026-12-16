@@ -33,14 +33,18 @@ import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFix
    there, ?case=plan-cards a Claude Code agent's own plan and question alone:
    as the rows of the agent page and the work item page, in full in the
    coordinator panel, short and long, at the narrowest width, for Review,
-   after a restart and with input that didn't type, ?case=chat the agent's
+   after a restart and with input that didn't type, ?case=plan-picks the
+   plan ask's Effort and Ultracode rows in R7-PlanAsk's four cases
+   (the second case's capture picks Medium in its effort menu), ?case=chat the agent's
    Chat from recorded session events, with a quiet stream, a Prompts rail too
    long to fit, and its composer with an unsent draft and one queued text,
    ?case=chat-states each panel of R14-AgentChat-States as a Chat of its own,
    ?case=sign-off-waiting and ?case=signed-off Review's page on the sync job
    at 4:41 PM while its sign-off waits, and after you signed it off at
    4:43 PM with its next turn not started (R14-AgentTerm-k3-Waiting and
-   -SignedOff, drawn dark at the page's 1,100 px), and ?theme=dark the dark pass, in the Normal look the boards draw. The
+   -SignedOff, drawn dark at the page's 1,100 px), ?case=signed-off&ask=page-question
+   the signed-off page with an open question on the review report as its
+   row over Continue, and ?theme=dark the dark pass, in the Normal look the boards draw. The
    factory-parts browser suite serves the same fixture at /agent.html
    (e2e/factory-parts/agent.tsx). */
 
@@ -357,7 +361,8 @@ if (chatCase || statesCase) {
 }
 
 const extraFoldersRoute = /\/api\/v1\/factory\/projects\/([^/]+)\/extra-folders$/;
-const workItemReadRoute = /\/api\/v1\/factory\/work-items\/[^/]+\/(events|comments)$/;
+const workItemEventsRoute = /\/api\/v1\/factory\/work-items\/[^/]+\/events$/;
+const continueRoute = /\/api\/v1\/factory\/sessions\/[^/]+\/continue$/;
 const fixtureFetch = window.fetch.bind(window);
 window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(input instanceof Request ? input.url : input, window.location.href);
@@ -367,12 +372,15 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   const read = statesCase && events ? statesRead(decodeURIComponent(events[1])) : null;
   if (read) return read;
-  const workItemRead = signOffCase ? workItemReadRoute.exec(url.pathname) : null;
-  if (workItemRead) {
-    return workItemRead[1] === 'events' ? Response.json({ items: SIGN_OFF_EVENTS, as_of_seq: 40, epoch: 1, more: false })
-      : Response.json({ comments: [] });
+  /* The sign-off cases read the work item's events and, once Review is
+     signed off, its continue route, which finds the line due. */
+  if (signOffCase && workItemEventsRoute.test(url.pathname)) {
+    return Response.json({ items: SIGN_OFF_EVENTS, as_of_seq: 40, epoch: 1, more: false });
   }
-  if (signOffCase && url.pathname.endsWith('/factory/tray/sends')) return Response.json({ sends: [] });
+  if (signOffCase && continueRoute.test(url.pathname)) {
+    return init?.method === 'POST' ? Response.json({ delivery: 'window', ask_id: SIGN_OFF_ASK.ask_id })
+      : Response.json({ due: signOffCase === 'signed', ask_id: signOffCase === 'signed' ? SIGN_OFF_ASK.ask_id : null });
+  }
   const match = extraFoldersRoute.exec(url.pathname);
   const state = match && EXTRA_FOLDER_STATES.find(candidate => candidate.id === match[1]);
   if (!state) return fixtureFetch(input, init);
@@ -432,6 +440,11 @@ const planAsk = (fields: Partial<FactoryAsk> = {}): FactoryAsk => ask('plan-12',
   agent_name: fixtureAgent.name, work_item_id: ITEM.id, summary: 'ExitPlanMode', plan: PLAN, opened_at: opened(2), opened_seq: 9,
   storeEpoch: 1, ...fields,
 });
+const estimatedPlan = () => planAsk({ estimate_text: '3 to 6 h of build after the go' });
+const splitPlan = () => planAsk({ source: 'sidecar', harness: 'codex_tab', estimate_text: '2 to 3 h',
+  handoff: { kind: 'plan', flow_agent: 'build', report_written: true },
+  parts: [{ label: 'Retry transient errors', behavior: 'Try the request again with backoff.', repository_ids: [], low_hours: 1, high_hours: 2 },
+    { label: 'Make the write safe to repeat', behavior: 'Reuse the same record ID on each attempt.', repository_ids: [], low_hours: 0.5, high_hours: 1 }] });
 const questionAsk = (fields: Partial<FactoryAsk> = {}): FactoryAsk => ask('question-12', {
   kind: 'question', source: 'hook', harness: 'claude_code', session_id: fixtureAgent.sessionId, agent_name: fixtureAgent.name,
   work_item_id: ITEM.id, summary: 'AskUserQuestion', opened_at: opened(3), opened_seq: 8, storeEpoch: 1,
@@ -465,10 +478,10 @@ function PlanCards() {
   const workItemPage: FrameView = { inAgentView: false };
   const coordinatorPanel: FrameView = { row: coordinatorRow, layout: 'cards' };
   return <main data-shot="plan-cards" style={{ display: 'flex', flexWrap: 'wrap', gap: 24, padding: 30, alignItems: 'start' }}>
-    {frame('1 · Agent page: the plan as its row', 680, [planAsk()])}
-    {frame('2 · Work item page: the plan as its row', 680, [planAsk()], workItemPage)}
+    {frame('1 · Agent page: the plan as its row', 680, [estimatedPlan()])}
+    {frame('2 · Work item page: the plan as its row', 680, [estimatedPlan()], workItemPage)}
     {frame('3 · Review: the fix plan as its row', 680, [planAsk({ plan: FIX_PLAN, opened_at: opened(34) })], { ...workItemPage, row: reviewRow })}
-    {frame('4 · Narrowest: the row', 300, [planAsk()])}
+    {frame('4 · Narrowest: the row', 300, [estimatedPlan()])}
     {frame('5 · Coordinator panel: its own plan in full', 360, [planAsk({ work_item_id: null, plan: FIX_PLAN })], coordinatorPanel)}
     {frame('6 · Coordinator panel: a long plan', 360, [planAsk({ work_item_id: null, plan: LONG_PLAN })], coordinatorPanel)}
     {frame('7 · Narrowest: the coordinator’s plan in full', 300, [planAsk({ work_item_id: null })], coordinatorPanel)}
@@ -481,40 +494,88 @@ function PlanCards() {
         options: [{ label: 'main', description: null }, { label: 'release', description: null }] }] })], workItemPage)}
     {frame('12 · Narrowest: a question', 300, [questionAsk()], workItemPage)}
     {frame('13 · Coordinator panel: its own question in full', 360, [questionAsk({ work_item_id: null })], coordinatorPanel)}
+    {frame('14 · Build plan with estimate', 556, [planAsk({ estimate_text: '2 to 3 h' })], { layout: 'cards' })}
+    {frame('15 · Split Build plan with estimate', 556, [splitPlan()], { layout: 'cards' })}
+    {frame('16 · Narrowest: plan without an estimate', 300, [planAsk()])}
+  </main>;
+}
+
+/* R7-PlanAsk: Build's own plan with its Effort and Ultracode rows,
+   at the board's 345px card. Build runs at Xhigh with Ultracode on. The
+   first two plans suggest High with Ultracode off (the second case's capture
+   then picks Medium), the third suggests what Build runs at, and the fourth
+   is a Codex · MindsHub Build's plan, which says its effort as text. */
+const RUNS_XHIGH = { running_effort: 'xhigh', running_ultracode: true } as const;
+const codexBuildPlan = ask('codex-plan-12', {
+  kind: 'plan_review', source: 'sidecar', harness: 'codex_engine', session_id: 'build-codex-12', agent_name: 'build-12',
+  work_item_id: ITEM.id, summary: 'Retry the sync job on network errors.', plan: 'Retry the sync job on network errors.', parts: [],
+  handoff: { kind: 'plan', flow_agent: 'build', report_written: false }, answerable_in: ['inbox'], opened_at: opened(2), opened_seq: 11,
+  storeEpoch: 1,
+});
+function PlanPicksCards() {
+  const frame = (label: string, asks: FactoryAsk[], row: AskAgentRow = buildRow) =>
+    <section key={label} data-state={label} style={{ display: 'grid', gap: 6, width: 345, alignContent: 'start' }}>
+      <p className="font-body text-xs text-ink-3 m-0">{label}</p>
+      <FactoryAskCards layout="cards" asks={asks} inAgentView agentRow={() => row} workItemTitle={() => ITEM.title}
+        onAnswer={answerNothing} onOpenTerminal={noop} onOpenAgent={noop} />
+    </section>;
+  return <main data-shot="plan-picks" style={{ display: 'grid', gap: 24, padding: 24, width: 'max-content', alignContent: 'start' }}>
+    {frame('The plan suggests a lower effort than Build runs at', [planAsk({ ask_id: 'plan-high', opened_seq: 21, plan: FIX_PLAN,
+      plan_picks: { ...RUNS_XHIGH, suggested_effort: 'high', suggested_ultracode: false } })])}
+    {frame('You change the effort', [planAsk({ ask_id: 'plan-medium', opened_seq: 22, plan: FIX_PLAN,
+      plan_picks: { ...RUNS_XHIGH, suggested_effort: 'high', suggested_ultracode: false } })])}
+    {frame('The plan suggests what Build already runs at', [planAsk({ ask_id: 'plan-same', opened_seq: 23, plan: FIX_PLAN,
+      plan_picks: { ...RUNS_XHIGH, suggested_effort: 'xhigh', suggested_ultracode: true } })])}
+    {frame('A Codex agent’s plan: no Ultracode row', [codexBuildPlan], { ...buildRow, pick: { model: 'gpt-sol-6-1', effort: 'high' } })}
   </main>;
 }
 
 /* Review's page on the sync job at its Sign-off step, the third of five
    agents: waiting on your sign-off since 4:39 PM, or signed off at 4:43 PM
-   and idle at its prompt. */
-const tue = (hours: number, minutes: number) => new Date(2026, 11, 1, hours, minutes).toISOString();
+   and idle at its prompt. The times fall on the day the fixture opens, so
+   the page words them as times, as the boards draw them. */
+const today = (hours: number, minutes: number) => {
+  const at = new Date();
+  at.setHours(hours, minutes, 0, 0);
+  return at.toISOString();
+};
 const SYNC_JOB = workItem(12, { title: 'Add retry to the sync job', work_kind: 'feature', flow_step: 'review', agent_step: 'sign_off',
   branch: 'feat/add-retry-sync-job', session_ids: ['plan', 'build', fixtureAgent.sessionId, 'answer', 'backoff'] });
 const SIGN_OFF_ASK = ask('review-sign-off', {
   kind: 'sign_off', source: 'sidecar', session_id: fixtureAgent.sessionId, agent_name: 'Review', work_item_id: SYNC_JOB.id,
-  handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true }, answerable_in: ['inbox'],
-  summary: 'Review pushed 2 fixes to PR #812. Sign it off, or send it back with a note.', opened_at: tue(16, 39), opened_seq: 21, storeEpoch: 1,
+  handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true }, answerable_in: ['inbox', 'tab'],
+  summary: 'Review pushed 2 fixes to PR #812. Sign it off, or send it back with a note.', opened_at: today(16, 39), opened_seq: 21, storeEpoch: 1,
 });
+/* A question on Review's report, which holds no agent, so Review stays idle
+   and Continue shows under its row. */
+const PAGE_QUESTION = signOffCase === 'signed' && params.get('ask') === 'page-question' ? ask('review-report-question', {
+  kind: 'question', source: 'sidecar', session_id: fixtureAgent.sessionId, agent_name: 'Review', work_item_id: SYNC_JOB.id,
+  summary: 'Keep the 30 s cap on the backoff?', page_id: 'review-report', page_title: 'Review report', line: 14, item_key: 'q1',
+  questions: [{ text: 'Keep the 30 s cap on the backoff?', options: [], multi_select: false, is_other: true }],
+  opened_at: today(16, 44), opened_seq: 23, storeEpoch: 1,
+}) : null;
+const SIGN_OFF_ASKS = signOffCase === 'waiting' ? [SIGN_OFF_ASK] : PAGE_QUESTION ? [PAGE_QUESTION] : [];
 const signOffEvent = (seq: number, kind: string, at: string, data: Record<string, unknown>) => ({
   seq, kind, at, session_id: fixtureAgent.sessionId, work_item_id: SYNC_JOB.id, harness: 'claude_code', source: 'sidecar', data,
 });
 const SIGN_OFF_EVENTS = [
-  signOffEvent(21, 'ask.opened', tue(16, 39), { ask_id: 'review-sign-off', kind: 'sign_off', handoff: { kind: 'sign_off', flow_agent: 'review' } }),
-  ...(signOffCase === 'signed' ? [signOffEvent(22, 'ask.answered', tue(16, 43), { ask_id: 'review-sign-off', decision: 'sign_off' })] : []),
+  signOffEvent(21, 'ask.opened', today(16, 39), { ask_id: 'review-sign-off', kind: 'sign_off', handoff: { kind: 'sign_off', flow_agent: 'review' } }),
+  ...(signOffCase === 'signed'
+    ? [signOffEvent(22, 'ask.answered', today(16, 43), { ask_id: 'review-sign-off', decision: 'sign_off', continue_line: true })] : []),
 ];
 const signOffPage = signOffCase ? snapshot({
   work_items: [SYNC_JOB],
   sessions: [
-    agent('plan', SYNC_JOB.id, { name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done', launched_at: tue(9, 14) }),
-    agent('build', SYNC_JOB.id, { group: 'ended', state: 'done', launched_at: tue(9, 52) }),
-    agent(fixtureAgent.sessionId, SYNC_JOB.id, { name: fixtureAgent.name, flow_agent: 'review', launched_at: tue(15, 31),
+    agent('plan', SYNC_JOB.id, { name: 'Plan', flow_agent: 'start_work', group: 'ended', state: 'done', launched_at: today(9, 14) }),
+    agent('build', SYNC_JOB.id, { group: 'ended', state: 'done', launched_at: today(9, 52) }),
+    agent(fixtureAgent.sessionId, SYNC_JOB.id, { name: fixtureAgent.name, flow_agent: 'review', launched_at: today(15, 31),
       ...(signOffCase === 'waiting'
-        ? { group: 'needs_you', state: 'needs_you', line_code: 'needs_you', state_since: tue(16, 39) }
-        : { group: 'idle', state: 'idle', line_code: 'idle', state_since: tue(16, 43) }) }),
-    agent('answer', SYNC_JOB.id, { harness: 'anton', name: 'Ask about retry limits', group: 'idle', state: 'idle', launched_at: tue(15, 57) }),
-    agent('backoff', SYNC_JOB.id, { harness: 'anton', name: 'Ask about the backoff cap', launched_at: tue(16, 38) }),
+        ? { group: 'needs_you', state: 'needs_you', line_code: 'needs_you', state_since: today(16, 39) }
+        : { group: 'idle', state: 'idle', line_code: 'idle', state_since: today(16, 43) }) }),
+    agent('answer', SYNC_JOB.id, { harness: 'anton', name: 'Ask about retry limits', group: 'idle', state: 'idle', launched_at: today(15, 57) }),
+    agent('backoff', SYNC_JOB.id, { harness: 'anton', name: 'Ask about the backoff cap', launched_at: today(16, 38) }),
   ],
-  open_asks: signOffCase === 'waiting' ? [SIGN_OFF_ASK] : [],
+  open_asks: SIGN_OFF_ASKS,
 }) : null;
 
 /* Build's or Review's page, with its own plan waiting above the Terminal. */
@@ -523,7 +584,7 @@ const planPage = planAgent ? snapshot({
   sessions: [agent(fixtureAgent.sessionId, ITEM.id, { name: planAgent + '-12', flow_agent: planAgent,
     pick: (planAgent === 'review' ? reviewRow : buildRow).pick ?? null, group: 'needs_you', state: 'needs_you', state_since: opened(2) })],
 }) : null;
-const planCards = planAgent === 'review' ? [planAsk({ plan: FIX_PLAN })] : [planAsk()];
+const planCards = planAgent === 'review' ? [planAsk({ plan: FIX_PLAN })] : [estimatedPlan()];
 
 function ExtraFolderStates() {
   return <FactoryProjectSettingsProvider connections={[]} defaultEngineId="" defaultModel="" models={[]} modelMeta={{}}
@@ -539,7 +600,8 @@ function ExtraFolderStates() {
   </FactoryProjectSettingsProvider>;
 }
 
-const page = params.get('case') === 'plan-cards' ? <PlanCards /> : params.get('case') === 'anton-version' ? (
+const page = params.get('case') === 'plan-cards' ? <PlanCards /> : params.get('case') === 'plan-picks' ? <PlanPicksCards />
+  : params.get('case') === 'anton-version' ? (
   <FactoryProjectSettingsProvider connections={[]} defaultEngineId="" defaultModel="" models={[]} modelMeta={{}}
     skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}} onOpenBackendSettings={() => {}}>
     <main style={{ padding: 24, maxWidth: 560 }} data-shot="anton-version">
@@ -584,7 +646,7 @@ const page = params.get('case') === 'plan-cards' ? <PlanCards /> : params.get('c
     <FactoryAgentTab sessionId={fixtureAgent.sessionId} section={chatCase ? 'chat' : 'terminal'} active receipt={fixtureAgent}
       inbox={{ load: { snapshot: planPage ?? signOffPage, loading: false, stale: false, failed: false, live: (planPage ?? signOffPage) !== null,
         syncedAt: null, retry() {} },
-        latest: [], asks: planPage ? planCards : signOffCase === 'waiting' ? [SIGN_OFF_ASK] : [], answer: async () => undefined }}
+        latest: [], asks: planPage ? planCards : SIGN_OFF_ASKS, answer: async () => undefined }}
       onBack={() => {}} onOutcome={() => {}} />
   </main>
 );

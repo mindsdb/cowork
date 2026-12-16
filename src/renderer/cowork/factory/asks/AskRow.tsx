@@ -44,6 +44,8 @@ export interface AskRowProps {
   /* The whole line for hover, when the row cuts it. Without one, hover
      shows the line's own text, such as a permission's command. */
   title?: string;
+  /** Additional row text, such as a plan estimate. */
+  description?: string;
   /* A short state beside the buttons, such as "Start is off". */
   note?: ReactNode;
   /* The row's main buttons. */
@@ -57,7 +59,7 @@ export interface AskRowProps {
   live?: ReactNode;
 }
 
-export function AskRow({ tone, icon, kind, text, title, note, children, onDetails, rowRef, onKeyDown, data, live }: AskRowProps) {
+export function AskRow({ tone, icon, kind, text, title, description, note, children, onDetails, rowRef, onKeyDown, data, live }: AskRowProps) {
   const { t } = useTranslation('factory');
   /* The row reads as its kind and its line, such as "Permission Run touch
      probe.txt?", so rows of one kind stay apart. */
@@ -72,11 +74,12 @@ export function AskRow({ tone, icon, kind, text, title, note, children, onDetail
   /* The wrapper takes the keys of the row and its buttons, such as ⌘↵, as
      the card's wrapper does. */
   return <div role="presentation" onKeyDown={onKeyDown}>
-    <div ref={rowRef} role="group" aria-labelledby={`${id}-kind ${id}-text`} tabIndex={-1} data-tone={tone} className="factory-ask-row" {...data}>
+    <div ref={rowRef} role="group" aria-labelledby={`${id}-kind ${id}-text`} aria-describedby={description ? `${id}-description` : undefined} tabIndex={-1} data-tone={tone} className="factory-ask-row" {...data}>
       {live}
       {icon}
       <span id={`${id}-kind`} className="factory-ask-row__kind">{kind}</span>
       <span ref={textElement} id={`${id}-text`} className="factory-ask-row__text" title={title}>{text}</span>
+      {description && <span id={`${id}-description`} className="factory-ask-row__description" title={description}>{description}</span>}
       {note}
       {children}
       {/* "Details" alone would name several buttons on a page, so its name
@@ -210,6 +213,9 @@ export interface AskDetailsProps {
   open: boolean;
   onClose: () => void;
   title: ReactNode;
+  /* Words beside the title on its baseline, such as who suggested a
+     hand-off's picks. */
+  aside?: ReactNode;
   subtitle?: ReactNode;
   /* The kept node from useKeptContent, and what renders into it. */
   content: HTMLDivElement;
@@ -221,7 +227,7 @@ export interface AskDetailsProps {
  * closes it too (Modal). While closed, the body waits in a hidden holder
  * beside the row.
  */
-export function AskDetails({ open, onClose, title, subtitle, content, children }: AskDetailsProps) {
+export function AskDetails({ open, onClose, title, aside, subtitle, content, children }: AskDetailsProps) {
   const holder = useRef<HTMLDivElement>(null);
   const titleId = useId();
   /* Closing moves the body back before the popup unmounts, so nothing in it
@@ -233,7 +239,9 @@ export function AskDetails({ open, onClose, title, subtitle, content, children }
     <div ref={holder} hidden className="factory-ask-details__holder" />
     {createPortal(children, content)}
     <Modal open={open} onClose={onClose} labelledBy={titleId} width="min(900px, 92vw)" maxHeight={DETAILS_MAX_HEIGHT}>
-      <ModalHeader id={titleId} title={<h2 className="factory-ask-details__title">{title}</h2>} subtitle={subtitle} onClose={onClose} />
+      <ModalHeader id={titleId} title={<div className="factory-ask-details__head">
+        <h2 className="factory-ask-details__title">{title}</h2>{aside}
+      </div>} subtitle={subtitle} onClose={onClose} />
       <div className="factory-ask-details" ref={slot => { if (slot && open && content.parentElement !== slot) slot.appendChild(content); }} />
     </Modal>
   </>;

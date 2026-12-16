@@ -52,7 +52,7 @@
     "captureText": "Capture the selected text",
     "highlight": "Highlight the selected text",
     "note": "Note on the selected text",
-    "togglePanel": "Open or close the right panel",
+    "togglePanel": "Show or hide Details",
     "sendTray": "Send the tray’s notes",
     "oldestAsk": "Open the oldest ask",
     "hideSidebar": "Hide the side bar",
@@ -73,7 +73,7 @@
     "back": "Back",
     "forward": "Forward",
     "closePane": "Close the split view",
-    "split": "Split to the right",
+    "split": "Split view",
     "otherPane": "Open a link in the other pane",
     "toggleTerminal": "Show or hide the Terminal",
     "newTerminal": "New terminal tab",
@@ -132,6 +132,8 @@
     "many": "{count} updates · show them"
   },
   "row": {
+    "took": "Done · took {took}",
+    "tookWithEstimate": "Done · took {took}, estimate {estimate}",
     "waitsOnYou": "Waits on you",
     "waiting": "waiting {time}",
     "running": "running {time}",
@@ -156,9 +158,11 @@
   },
   "time": {
     "minutes": "{count} min",
-    "hours": "{count} h",
+    "hours": "{count, number} h",
+    "lessThanHours": "less than {count, number} h",
     "days": "{count} d",
-    "hoursMinutes": "{hours} h {minutes} min"
+    "hoursMinutes": "{hours} h {minutes} min",
+    "todayAt": "today, {time}"
   },
   "load": {
     "loading": "Loading the Inbox…",
@@ -184,7 +188,7 @@
     "whyText": "Cowork sets its local server’s security switches when it starts the server, so a security switch written into .env doesn’t change them. Cowork started as usual. Remove the line from .env."
   },
   "restoreCard": {
-    "header": "Cowork closed unexpectedly at {time}. {count, plural, one {# agent was open.} other {# agents were open.}}",
+    "header": "Cowork closed unexpectedly {time}. {count, plural, one {# agent was open.} other {# agents were open.}}",
     "dismiss": "Dismiss",
     "back": "Back",
     "backIdle": "Back, idle",
@@ -231,7 +235,6 @@
     "coordinator": "Coordinator"
   },
   "steps": {
-    "picks": "Picks",
     "draft": "Draft",
     "ticket_draft": "Ticket draft",
     "sign_off": "Your sign-off",
@@ -432,7 +435,8 @@
     "agentCount": "{count, plural, one {# agent} other {# agents}}",
     "views": "Work item views",
     "overview": "Overview",
-    "rightHalf": "What waits on you, the agents, the findings and the details",
+    "rightHalf": "The agents, the findings and the details",
+    "waits": "What waits on you",
     "cardsToggle": "Details",
     "findingsFailed": "Couldn’t load this work item’s findings.",
     "descriptionFailed": "Couldn’t load the description’s history.",
@@ -443,15 +447,6 @@
       "todo": "To-do"
     },
     "groupDone": "Done",
-    "rowState": {
-      "waiting": "Waiting on you",
-      "working": "Working",
-      "signed_off": "Signed off {time}",
-      "idle": "Idle",
-      "done": "Done",
-      "stopped": "Stopped",
-      "failed": "Failed"
-    },
     "cards": {
       "description": "Description",
       "findings": "Findings",
@@ -460,10 +455,10 @@
       "cost": "Time and cost"
     },
     "findings": {
-      "list": "Findings notes, newest first",
-      "today": "today, {time}",
-      "rowBy": "{title}, a findings note by {agent}, {date}",
-      "row": "{title}, a findings note, {date}"
+      "list": "Pages, newest first",
+      "rowBy": "{title}, by {agent}, {date}",
+      "row": "{title}, {date}",
+      "count": "{count, plural, one {# page} other {# pages}}"
     },
     "properties": {
       "due": "Due",
@@ -479,8 +474,8 @@
       "none": "No steps yet.",
       "done": "Done",
       "notStarted": "Not started",
-      "waitsOnYou": "waits on you",
-      "waitsOnYouStep": "{step} · waits on you",
+      "waitsOnYou": "waiting on you",
+      "waitsOnYouStep": "{step} · waiting on you",
       "current": "In progress"
     },
     "cost": {
@@ -535,7 +530,8 @@
       }
     },
     "description": {
-      "addedBy": "{agent}, {time}:"
+      "addedBy": "{agent}, {time}:",
+      "none": "No description yet."
     },
     "controls": {
       "notOpen": "This work item isn’t in progress.",
@@ -582,6 +578,9 @@
     "account": {
       "line": "{repo} has no GitHub connection.",
       "pick": "Pick one in Project settings"
+    },
+    "mode": {
+      "autoNote": "Auto answers only what opens from now on. On your own Claude or ChatGPT sign-in it still waits on you."
     }
   },
   "todoPage": {

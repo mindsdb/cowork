@@ -178,9 +178,9 @@ describe('Your standards', () => {
     const user = userEvent.setup();
     renderPane();
     await screen.findByRole('heading', { name: 'Review rules' });
-    await importFile(user, 'Import a file into Review rules', 'Review rules', file('big.md', 'x'.repeat(48_001)));
+    await importFile(user, 'Import a file into Review rules', 'Review rules', file('big.md', 'x'.repeat(96_001)));
     expect(await within(rowOf('Review rules')).findByRole('alert')).toHaveTextContent(
-      'This file is 48,001 bytes. Agents load at most 48,000. Shorten it, or split it across Coding standards and Review rules.');
+      'This file is 96,001 bytes. Agents load at most 96,000. Shorten it, or split it across Coding standards and Review rules.');
     expect(saveStandard).not.toHaveBeenCalled();
     expect(within(rowOf('Review rules')).getByText('None. Agents follow their skills only.')).toBeVisible();
   });
@@ -189,21 +189,21 @@ describe('Your standards', () => {
     const user = userEvent.setup();
     renderPane();
     await screen.findByRole('heading', { name: 'Coding standards' });
-    /* Three bytes a character: 16,001 of them are 48,003 bytes. */
-    await importFile(user, 'Re-import Coding standards', 'Coding standards', file('wide.md', '\u3042'.repeat(16_001)));
-    expect(await within(rowOf('Coding standards')).findByRole('alert')).toHaveTextContent('This file is 48,003 bytes.');
+    /* Three bytes a character: 32,001 of them are 96,003 bytes. */
+    await importFile(user, 'Re-import Coding standards', 'Coding standards', file('wide.md', '\u3042'.repeat(32_001)));
+    expect(await within(rowOf('Coding standards')).findByRole('alert')).toHaveTextContent('This file is 96,003 bytes.');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(saveStandard).not.toHaveBeenCalled();
   });
 
   it('shows the sidecar’s own 413 under the row', async () => {
     const user = userEvent.setup();
-    vi.mocked(saveStandard).mockResolvedValue({ kind: 'too_large', bytes: 49657, limit: 48000 });
+    vi.mocked(saveStandard).mockResolvedValue({ kind: 'too_large', bytes: 97657, limit: 96000 });
     renderPane();
     await screen.findByRole('heading', { name: 'Review rules' });
     await importFile(user, 'Import a file into Review rules', 'Review rules', file('big.md', 'x'));
     expect(await within(rowOf('Review rules')).findByRole('alert')).toHaveTextContent(
-      'This file is 49,657 bytes. Agents load at most 48,000. Shorten it, or split it across Coding standards and Review rules.');
+      'This file is 97,657 bytes. Agents load at most 96,000. Shorten it, or split it across Coding standards and Review rules.');
     expect(within(rowOf('Review rules')).getByText('None. Agents follow their skills only.')).toBeVisible();
   });
 

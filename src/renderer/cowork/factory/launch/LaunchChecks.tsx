@@ -4,9 +4,9 @@ import type { CodexSettingFix, LaunchCheck } from '../../../../shared/factory-la
 import { useTranslation } from '../../../lib/i18n';
 import { host } from '../../../platform/host';
 import Button from '../../components/ui/Button';
-import { useOpenBackendSettings, useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
+import { useOpenBackendSettings, useOpenFactoryProjectSettings, useOpenFactorySkillsLibrary } from '../projectSettings/FactoryProjectSettings';
 import { displayFolder } from '../../terminal/userTerminalLabels';
-import { isAntonReopenReason, isWorktreesFolderUnavailable, type AntonTooOld, type RefusedSkill } from '../../../../shared/factory-contract';
+import { isAntonReopenReason, isWorktreesFolderUnavailable, type AntonTooOld, type GoRefusal, type RefusedSkill } from '../../../../shared/factory-contract';
 import type { AskProposal, AskReopenReason } from '../asks/types';
 import './launch-checks.css';
 
@@ -41,6 +41,7 @@ function isSettingCheck(check: RefusingCheck): check is SettingCheck {
 
 /* The fix each other refusing check's card names under its title. */
 const REFUSAL_BODY: Record<Exclude<RefusingCheck['code'], SettingCheck['code']>, string> = {
+  codex_skills_no_repository: 'codexSkillsNeedRepositoryBody',
   cli_missing: 'cliMissingBody',
   codex_missing: 'codexMissingBody',
   codex_folder_untrusted: 'codexFolderUntrustedBody',
@@ -68,6 +69,8 @@ function checkText(check: LaunchCheck, agent: string, t: Translate): string {
   switch (check.code) {
     /* A Codex whose version Cowork couldn't read may be current, so the line
        doesn't tell the user to update it. */
+    case 'codex_skills_no_repository':
+      return t(check.level === 'refusal' ? 'launch.checks.codexSkillsNeedRepository' : 'launch.checks.codexSkillsNoRepository', { agent });
     case 'codex_below_minimum':
       return t(check.detail.version === null ? 'launch.checks.codexVersionUnread' : 'launch.checks.codex_below_minimum');
     case 'shell_read_failed': {
@@ -169,7 +172,24 @@ export function RefusalCard({ title, body, action, secondary, role = 'alert' }: 
   </div>;
 }
 
-export function LaunchChecks({ checks, agent, heading = false, onRetry }: {
+export function SkillRefusal({ code, name, chain, agent }: {
+  code: 'skill_missing' | 'skill_cycle'; name: string; chain: readonly string[]; agent: string;
+}) {
+  const { t } = useTranslation('factorySkills');
+  const openLibrary = useOpenFactorySkillsLibrary();
+  return <RefusalCard title={t(code === 'skill_missing' ? 'dependencies.missing' : 'dependencies.cycle', { name })}
+    body={t(code === 'skill_missing' ? 'dependencies.missingBody' : 'dependencies.cycleBody', { name, agent, chain: chain.join(' → ') })}
+    action={{ label: t('dependencies.openLibrary'), onClick: openLibrary }} />;
+}
+
+function ProjectSettingsLink({ projectId }: { projectId: string }) {
+  const open = useOpenFactoryProjectSettings();
+  const { t } = useTranslation('factory');
+  return <button type="button" className="factory-launch-checks__action" onClick={() => open(projectId)}>{t('launch.projectSettings')}</button>;
+}
+
+export function LaunchChecks({ checks, agent, projectId, heading = false, onRetry }: {
+  projectId?: string;
   checks: readonly LaunchCheck[];
   agent: string;
   /* The next-agent ask's "Before <agent> starts". */
@@ -189,13 +209,15 @@ export function LaunchChecks({ checks, agent, heading = false, onRetry }: {
     <div>
       {heading && <p className="factory-launch-checks__heading">{t('launch.before', { agent })}</p>}
       {refusals.map((check, index) => <RefusalCard key={check.code} title={checkText(check, agent, t)}
-        body={refusalBody(check, agent, t)}
+        body={<>{refusalBody(check, agent, t)}
+          {check.code === 'codex_skills_no_repository' && projectId && <ProjectSettingsLink projectId={projectId} />}</>}
         action={onRetry && index === refusals.length - 1 ? { label: t('launch.retry'), onClick: onRetry } : undefined} />)}
       {lines.length > 0 && <ul className="factory-launch-checks">
         {lines.map((check) => (
           <li key={check.code} className="factory-launch-checks__check" data-level={check.level}>
             {check.code === 'shell_read_failed' && <strong>{t('launch.checks.shellReadTitle')} </strong>}
             {checkText(check, agent, t)}
+            {(check.code === 'factory_plugin_disabled' || check.code === 'codex_skills_no_repository') && projectId && <ProjectSettingsLink projectId={projectId} />}
             {check.code === 'sidecar_waiting' && onRetry && (
               <button type="button" className="factory-launch-checks__action" onClick={onRetry}>{t('launch.retry')}</button>
             )}
@@ -231,6 +253,15 @@ export function libraryFolderOverlapText(overlap: LibraryFolderOverlap, t: Trans
     config: displayFolder(overlap.configFolder, host.homeDir), folder: displayFolder(overlap.libraryFolder, host.homeDir),
   });
 }
+
+/* Auto's two refusals of a go, which name Claude by default and Anton for
+   an Anton go: an Anton writer whose write approval doesn't card every
+   write, and Anton on the person's own provider key (auto_needs_click and
+   auto_may_start in cowork-server's cowork/factory/go_records.py). */
+const ANTON_AUTO_REFUSALS: Partial<Record<GoRefusal, string>> = {
+  go_auto_skips_asks: 'launch.refusals.goAutoSkipsAsksAnton',
+  go_auto_own_login: 'launch.refusals.goAutoOwnLoginAnton',
+};
 
 /* A go the sidecar refused for a skill it couldn't bundle, which the
    refusal's headers named: the skill, and where the user fixes or turns it
@@ -339,6 +370,9 @@ export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry,
     return <RefusalCard title={t('launch.refusals.title', { agent })} body={libraryFolderOverlapText(refusal.overlap, t)}
       action={onRetry && { label: t('launch.retry'), onClick: onRetry }} />;
   }
+  if (refusal.code === 'go_refused' && (refusal.go === 'skill_missing' || refusal.go === 'skill_cycle')) {
+    return <SkillRefusal code={refusal.go} name={refusal.slug ?? ''} chain={refusal.chain ?? []} agent={agent} />;
+  }
   if (refusal.code === 'setup_failed') return (
     <div className="factory-launch-checks__check" data-level="refusal" role="alert">
       <p>{t(refusal.timedOut ? 'launch.refusals.setup_timed_out' : 'launch.refusals.setup_failed')}</p>
@@ -352,8 +386,9 @@ export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry,
   if (refusal.code === 'branch_refused') return null;
   let text: string;
   if (refusal.code === 'anton_port_name_not_supported') text = t('launch.refusals.antonPortName', { port: refusal.port });
-  else if (refusal.code === 'go_refused') text = refusal.go === 'go_changed'
-    ? t('startBox.proposalChanged') : t(`launch.refusals.${refusal.go}`, { agent });
+  else if (refusal.code === 'go_refused') text = refusal.go === 'go_changed' ? t('startBox.proposalChanged')
+    : t((harness === 'anton' && ANTON_AUTO_REFUSALS[refusal.go]) || `launch.refusals.${refusal.go}`, { agent });
+  else if (refusal.code === 'start_answer_refused') text = t('startBox.proposalChanged');
   else if (refusal.code === 'skill_unavailable') text = skillUnavailableBody(refusal.skill, agent, t);
   else if (refusal.code === 'launch_failed' && isWorktreesFolderUnavailable(refusal.reason)) text = t(`worktreesFolder.${refusal.reason}`);
   else if (refusal.code === 'launch_failed') text = t('launch.refusals.launch_failed', { agent, reason: failedReason(refusal.reason, harness, t) });

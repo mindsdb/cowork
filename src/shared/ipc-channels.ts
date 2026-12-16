@@ -132,6 +132,9 @@ export const IPC = {
   FACTORY_RESUME_CONTINUE: 'factory:resume-continue',
   FACTORY_RESUME_PREVIEW: 'factory:resume-preview',
   FACTORY_RESUME_AGENT: 'factory:resume-agent',
+  /* Starts a Claude Code agent again for the approval of its plan that the
+     sidecar holds (FactoryLaunchBridge.restartForPlan). */
+  FACTORY_PLAN_RESTART: 'factory:plan-restart',
   FACTORY_MINDSHUB_NOTICES: 'factory:mindshub-notices',
   /* Start again after a Codex tab's trust step. */
   FACTORY_START_AGAIN: 'factory:start-again',

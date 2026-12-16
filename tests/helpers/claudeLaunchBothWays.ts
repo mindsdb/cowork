@@ -163,7 +163,7 @@ async function captureOne(shape: ClaudeLaunchShape, parent: string): Promise<Cla
     rewriteFolder: async () => ({ ok: true }),
     removeFolder: async () => {},
     /* The lock is off in every cell here, so the launch passes both flags and never delivers. */
-    sideload: { deliver: async () => 'local_entry', clear: async () => {}, reclaim: async () => {}, end: async () => {}, sweep: async () => {} },
+    sideload: { codexSkills: async () => true, deliver: async () => 'local_entry', clear: async () => {}, reclaim: async () => {}, end: async () => {}, sweep: async () => {} },
     restoreWorktrees: async () => { throw new Error('every folder is in place'); },
     folderExists: async () => true,
     realpath: (path) => realpath(path),

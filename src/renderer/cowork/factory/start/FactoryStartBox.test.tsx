@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { writeFileSync } from 'node:fs';
 import { useState, type ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { expectTurnedOff, expectTurnedOn } from '../../../../../tests/helpers/turnedOff';
 import { libraryMarkdownAddress } from '../../components/markdown/markdownReader';
 import { FactoryStartBox, type PageUpdateOpening } from './FactoryStartBox';
 import { requestTrayStart, requestPageUpdate, usePageUpdateStart, type PageUpdateTarget } from './pageUpdateStart';
@@ -144,14 +145,16 @@ async function expectPickSource(text: string) {
   await waitFor(async () => {
     await userEvent.unhover(picks());
     await userEvent.hover(picks());
-    expect(await screen.findByText(text, {}, { timeout: 200 })).toBeInTheDocument();
+    expect(await screen.findByText(text, { ignore: 'script, style, [hidden], [hidden] *' }, { timeout: 200 })).toBeInTheDocument();
   }, { timeout: 3000 });
   await userEvent.unhover(picks());
+  /* A screen reader hears the source as the picks' description. */
+  expect(screen.getByRole('group', { name: 'Runs on' })).toHaveAccessibleDescription(text);
 }
 async function fill(text: string, kind = 'Small fix') {
   fireEvent.change(description(), { target: { value: text } });
   await choose(kind);
-  await waitFor(() => expect(start()).toBeEnabled());
+  await waitFor(() => expectTurnedOn(start()));
 }
 
 describe('Factory Start', () => {
@@ -198,14 +201,14 @@ describe('Factory Start', () => {
     const title = " flaky login $(id) \"quoted\" 'single'  ";
     const first = render(<FactoryStartBox {...props} onStarted={onStarted} />);
     fireEvent.change(description(), { target: { value: title } });
-    expect(start()).toBeDisabled();
+    expectTurnedOff(start());
     expect(screen.getByRole('combobox', { name: 'Model' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Effort' })).toBeDisabled();
     await choose('Small fix');
     first.unmount();
     render(<FactoryStartBox {...props} onStarted={onStarted} />);
     expect(description()).toHaveValue(title);
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     expect(createStartWorkItem).not.toHaveBeenCalled();
     expect(host.launch).not.toHaveBeenCalled();
     expect(screen.queryByText(/memory pressure/i)).toBeNull();
@@ -219,7 +222,7 @@ describe('Factory Start', () => {
     expect(description()).toHaveValue('');
     expect(screen.getByRole('combobox', { name: 'Kind: Start work picks' })).toHaveTextContent(/^Start work picks$/);
     expect(leadOverBox()).toBeNull();
-    expect(start()).toBeDisabled();
+    expectTurnedOff(start());
   });
 
   it("marks the new work item read through its create's last event, so its own opening shows no New", async () => {
@@ -252,7 +255,7 @@ describe('Factory Start', () => {
     fireEvent.change(description(), {target: {value: 'Document the interface'}});
     await choose('Docs');
     fireEvent.change(screen.getByRole('combobox', {name: 'Project'}), {target: {value: beta.id}});
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     expect(screen.getByRole('combobox', {name: 'Model'})).toHaveTextContent(/sonnet/i);
     await act(async () => finishAlpha(harnessDefault));
     expect(screen.getByRole('combobox', {name: 'Model'})).toHaveTextContent(/sonnet/i);
@@ -269,9 +272,9 @@ describe('Factory Start', () => {
     const view = render(<FactoryStartBox {...twoProjects} />);
     fireEvent.change(description(), {target: {value: 'Document the interface'}});
     await choose('Docs');
-    expect(start()).toBeDisabled();
+    expectTurnedOff(start());
     fireEvent.change(screen.getByRole('combobox', {name: 'Project'}), {target: {value: beta.id}});
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     const model = () => screen.getByRole('combobox', {name: 'Model'});
     expect(model()).toHaveTextContent(/sonnet/i);
     expect(screen.getByRole('button', {name: 'Effort'})).toHaveTextContent(/low/i);
@@ -284,7 +287,7 @@ describe('Factory Start', () => {
     view.unmount();
     vi.mocked(readStartPrefill).mockClear();
     render(<FactoryStartBox {...twoProjects} />);
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     expect(readStartPrefill).not.toHaveBeenCalled();
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
@@ -319,9 +322,9 @@ describe('Factory Start', () => {
     fireEvent.change(description(), {target: {value: 'Docs'}});
     await choose('Docs');
     expect(await screen.findByRole('alert')).toHaveTextContent(t('startBox.prefillUnavailable'));
-    expect(start()).toBeDisabled();
+    expectTurnedOff(start());
     await userEvent.click(screen.getByRole('button', {name: t('startBox.retry')}));
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     expect(screen.getByRole('combobox', {name: 'Model'})).toHaveTextContent(/sonnet/i);
     expect(createStartWorkItem).not.toHaveBeenCalled();
     expect(host.launch).not.toHaveBeenCalled();
@@ -334,7 +337,7 @@ describe('Factory Start', () => {
     sessionStorage.setItem(key, JSON.stringify(legacy));
     vi.mocked(readStartPrefill).mockResolvedValue(docsRow);
     const page = render(<FactoryStartBox {...props} />);
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent(/sonnet/i);
     await expectPickSource(t('startBox.prefillSource.harness_default'));
     expect(readStartPrefill).not.toHaveBeenCalled();
@@ -349,13 +352,13 @@ describe('Factory Start', () => {
     sessionStorage.setItem(key, JSON.stringify({ ...legacy, request }));
     vi.mocked(readStartPrefill).mockClear();
     render(<FactoryStartBox {...props} />);
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     fireEvent.click(start());
     await screen.findByText(t('startBox.proposalChanged'));
     expect(readStartPrefill).not.toHaveBeenCalled();
     expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith(request, expect.any(AbortSignal), 'alpha');
     await screen.findByText(t('startBox.approvedPickUnavailable'));
-    expect(start()).toBeDisabled();
+    expectTurnedOff(start());
     expect(host.launch).not.toHaveBeenCalled();
   });
 
@@ -366,7 +369,7 @@ describe('Factory Start', () => {
       projectId: alpha.id, kind: 'tests', text: 'Add regression tests', pick, request: null, receipt: null,
     }));
     render(<FactoryStartBox {...props} />);
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent('High');
     expect(readStartPrefill).not.toHaveBeenCalled();
     await userEvent.click(start());
@@ -383,7 +386,7 @@ describe('Factory Start', () => {
       projectId: alpha.id, kind: 'feature', text: 'Add import', pick, manualOpening: opening, request: null, receipt: null,
     }));
     render(<FactoryStartBox {...props} />);
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     const effort = screen.getByRole('button', { name: 'Effort' });
     await userEvent.click(effort);
     expect(screen.getByRole('menuitemcheckbox', { name: /ultracode/i })).toBeChecked();
@@ -463,10 +466,10 @@ describe('Factory Start', () => {
     fireEvent.change(description(), { target: { value: 'Review the changes' } });
     await choose('Tests');
     expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, 'tests', expect.any(AbortSignal), 'codex_engine');
-    expect(start()).toBeDisabled();
+    expectTurnedOff(start());
     expect(screen.getByRole('combobox', { name: 'Model' })).toBeDisabled();
     await act(async () => finish(testsRow));
-    expect(start()).toBeEnabled();
+    expectTurnedOn(start());
     expect(screen.getByRole('combobox', { name: 'Model' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent('Medium');
   });
@@ -591,7 +594,7 @@ describe('Factory Start', () => {
     await expectPickSource(t('startBox.prefillSource.harness_default'));
     expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, 'general', expect.any(AbortSignal), 'claude_code');
     await selectHarness('Codex · MindsHub');
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
     await userEvent.click(screen.getByRole('menuitemradio', { name: 'Default effort' }));
     expect(screen.queryByRole('button', { name: 'Effort' })).toBeNull();
@@ -612,7 +615,7 @@ describe('Factory Start', () => {
     expect(kindRow('General')).toHaveTextContent(/^GeneralStart work → Answer$/);
     expect(kindRow('PR review')).toHaveTextContent(/^PR reviewPR review$/);
     await user.click(kindRow('Feature'));
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     expect(screen.queryByText(/^Three agents/)).toBeNull();
     expect(document.querySelector('.factory-start__chip')).toBeNull();
     expect(host.launch).not.toHaveBeenCalled();
@@ -721,12 +724,12 @@ describe('Factory Start', () => {
     status = { ...status, opened_seq: 11, original_opening: false };
     host.readMemory.mockResolvedValue({ level: 'normal', swap: '' });
     render(<FactoryStartBox {...props} />);
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     fireEvent.click(start());
     expect(await screen.findByRole('alert')).toHaveTextContent(/launch request changed/i);
     expect(vi.mocked(createStartWorkItem).mock.calls[1][0]).toEqual(vi.mocked(createStartWorkItem).mock.calls[0][0]);
     expect(host.launch).not.toHaveBeenCalled();
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, options(11)));
   });
@@ -741,7 +744,7 @@ describe('Factory Start', () => {
     fireEvent.click(start());
     expect(await screen.findByRole('alert')).toHaveTextContent(/launch request changed/i);
     expect(host.launch).not.toHaveBeenCalled();
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, options(16)));
     expect(createStartWorkItem).toHaveBeenCalledOnce();
@@ -779,7 +782,7 @@ describe('Factory Start', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Start another work item' }));
     await waitFor(() => expect(description()).toBeEnabled());
     expect(description()).toHaveValue('');
-    expect(start()).toBeDisabled();
+    expectTurnedOff(start());
     view.unmount();
     render(<FactoryStartBox {...props} />);
     expect(description()).toHaveValue('');
@@ -804,7 +807,7 @@ describe('Factory Start', () => {
     fireEvent.click(start());
     await screen.findByRole('alert');
     expect(postFirstStartAnswer).not.toHaveBeenCalled();
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     expect(description()).toBeDisabled();
     await userEvent.click(screen.getByRole('combobox', { name: 'Model' }));
     await userEvent.click(await screen.findByRole('option', { name: /^opus$/i }));
@@ -828,7 +831,7 @@ describe('Factory Start', () => {
     await choose('PR review');
     expect(await screen.findByText(reason as RegExp)).toBeVisible();
     if (!supported) expect(readStartPrefill).not.toHaveBeenCalled();
-    expect(start()).toBeDisabled();
+    expectTurnedOff(start());
     if (!supported) {
       const picker = screen.getByRole('button', { name: 'Agents' });
       expect(picker).toBeDisabled();
@@ -868,19 +871,19 @@ describe('Factory Start', () => {
     await userEvent.click(await screen.findByRole('option', { name: /^opus$/i }));
     await userEvent.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
     await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude · MindsHub' }));
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     await userEvent.click(start());
     const note = await screen.findByRole('alert');
     expect(note).toHaveTextContent('Claude · MindsHub couldn’t start');
     expect(note).toHaveTextContent('No agent started. No key was put in the terminal.');
-    expect(start()).toBeDisabled();
+    expectTurnedOff(start());
     expect(vi.mocked(createStartWorkItem).mock.calls[0][0].pick).toMatchObject({ launch_mode: 'mindshub', model: 'opus', effort: 'low' });
     await userEvent.click(within(note).getByRole('button', { name: 'Retry' }));
     expect(vi.mocked(createStartWorkItem).mock.calls[1][0].pick.launch_mode).toBe('mindshub');
     expect(host.launch).not.toHaveBeenCalled();
     await userEvent.click(await screen.findByRole('button', { name: 'Use your own sign-in' }));
     expect(await screen.findByRole('button', { name: 'Agents Claude · your sign-in' })).toBeVisible();
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent(/opus/i);
     expect(createStartWorkItem).toHaveBeenCalledTimes(2);
   });
@@ -894,7 +897,7 @@ describe('Factory Start', () => {
     await fill('Review the changes', 'PR review');
     await userEvent.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
     await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude · MindsHub' }));
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     await userEvent.click(start());
     expect(await screen.findByRole('button', { name: 'Use your own sign-in' })).toBeVisible();
     page.unmount();
@@ -904,13 +907,13 @@ describe('Factory Start', () => {
     expect(screen.getByRole('button', { name: 'Agents Claude · MindsHub' })).toBeVisible();
     expect(screen.getByRole('alert')).toHaveTextContent('Cowork couldn’t record the model and cost of each request on the previous attempt. Retry uses the selected payer.');
     expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible();
-    expect(start()).toBeDisabled();
+    expectTurnedOff(start());
     expect(postFirstStartAnswer).not.toHaveBeenCalled();
     if (payer === 'mindshub') {
       await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
     } else {
       await userEvent.click(switchPayer);
-      await waitFor(() => expect(start()).toBeEnabled());
+      await waitFor(() => expectTurnedOn(start()));
       await userEvent.click(start());
     }
     await waitFor(() => expect(postFirstStartAnswer).toHaveBeenCalledOnce());
@@ -945,10 +948,10 @@ describe('Factory Start', () => {
     });
     render(<FactoryStartBox {...props} onStarted={onStarted} />);
     await fill('Write docs', 'Docs');
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     await userEvent.click(start());
     expect(await screen.findByText("Claude Code isn't installed on this computer")).toBeVisible();
-    expect(start()).toBeDisabled();
+    expectTurnedOff(start());
     expect(host.launch).toHaveBeenCalledOnce();
     expect(onStarted).not.toHaveBeenCalled();
   });
@@ -959,7 +962,7 @@ describe('Factory Start', () => {
     fireEvent.change(description(), { target: { value: 'Write docs' } });
     await choose('Docs');
     expect(await screen.findByText("Claude Code isn't installed on this computer")).toBeVisible();
-    expect(start()).toBeDisabled();
+    expectTurnedOff(start());
     fireEvent.keyDown(description(), { key: 'Enter', metaKey: true });
     expect(createStartWorkItem).not.toHaveBeenCalled();
     expect(host.launch).not.toHaveBeenCalled();
@@ -983,15 +986,17 @@ it('only unlocks the form on a definitive rejection of its first attempt', async
   render(<FactoryStartBox {...props} />);
   await fill('Review');
   fireEvent.click(start());
-  await screen.findByRole('alert');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Choose a valid project');
   expect(description()).toBeEnabled();
   vi.mocked(createStartWorkItem).mockRejectedValueOnce(new Error('Lost response'))
     .mockRejectedValueOnce(new StartCreateRefused('Sign in'));
+  // The rejection unlocks the draft before the new read of its start picks settles.
+  await waitFor(() => expectTurnedOn(start()));
   fireEvent.click(start());
   /* Wait for the lost attempt to be sent and settled, so the next click
      isn't swallowed by a request still in flight on a slow runner. */
   await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledTimes(2));
-  await waitFor(() => expect(start()).toBeEnabled());
+  await waitFor(() => expectTurnedOn(start()));
   fireEvent.click(start());
   await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledTimes(3));
   await screen.findByRole('alert');
@@ -1088,7 +1093,7 @@ it.each([true, false])('starts the Codex engine without a personal CLI (terminal
   await choose('Feature');
   if (supported) {
     expect(await screen.findByText("Claude Code isn't installed on this computer")).toBeVisible();
-    expect(start()).toBeDisabled();
+    expectTurnedOff(start());
   }
   await user.click(screen.getByRole('button', { name: supported ? 'Agents Claude · your sign-in' : 'Agents Codex · MindsHub' }));
   const menu = await screen.findByRole('menu', { name: 'Who runs Start work' });
@@ -1105,7 +1110,7 @@ it.each([true, false])('starts the Codex engine without a personal CLI (terminal
   await user.click(codex);
   expect(screen.getByRole('button', { name: 'Agents Codex · MindsHub' })).toBeVisible();
   expect(Boolean(screen.queryByText(/Terminal tabs need a Mac/))).toBe(!supported);
-  await waitFor(() => expect(start()).toBeEnabled());
+  await waitFor(() => expectTurnedOn(start()));
   await user.click(start());
   await waitFor(() => expect(onStarted).toHaveBeenCalledExactlyOnceWith(WORK_ITEM_ID, agent));
   expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, expect.objectContaining({ engineWorkItemId: WORK_ITEM_ID }));
@@ -1144,10 +1149,10 @@ it.each([
   // A Codex tab's checks name the Project's checkout and the ref its worktree is made at, which main reads before the go.
   expect(host.preflight).toHaveBeenCalledWith('codex_tab', [checkout]);
   expect(host.preflight).not.toHaveBeenCalledWith('codex_tab');
-  expect(start()).toBeDisabled();
+  expectTurnedOff(start());
   missing = false;
   await user.click(screen.getByRole('button', { name: 'Retry' }));
-  await waitFor(() => expect(start()).toBeEnabled());
+  await waitFor(() => expectTurnedOn(start()));
   await user.click(start());
   await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
   expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.objectContaining({ harness: 'codex_tab', codexCheckouts: [checkout] }));
@@ -1170,7 +1175,7 @@ it("names Codex, not Claude Code, when a Codex tab's launch fails after the go",
   await fill('Trace the export', 'Feature');
   await user.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
   await user.click(await screen.findByRole('menuitemradio', { name: 'Codex · your sign-in' }));
-  await waitFor(() => expect(start()).toBeEnabled());
+  await waitFor(() => expectTurnedOn(start()));
   await user.click(start());
   expect(await screen.findByRole('alert')).toHaveTextContent("Start work didn't start: Codex didn't start.");
 });
@@ -1194,7 +1199,7 @@ it("holds Start on the Start box and on the reopened ask's card while the checks
   await fill('Trace the export', 'Feature');
   await user.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
   await user.click(await screen.findByRole('menuitemradio', { name: 'Codex · your sign-in' }));
-  await waitFor(() => expect(start()).toBeEnabled());
+  await waitFor(() => expectTurnedOn(start()));
   await user.click(start());
   expect(await screen.findByText(reserved)).toBeVisible();
   /* The sidecar reopened the ask for the spawn failure. */
@@ -1263,7 +1268,7 @@ it("starts on another harness after Anton's refusal reopens the ask, and names t
   expect(await row.findByText(refused)).toBeVisible();
   expect(row.queryByText('Couldn’t start this agent. Try again.')).toBeNull();
   expect(row.queryByRole('button', { name: 'Retry' })).toBeNull();
-  expect(row.getByRole('button', { name: /^Details / })).toBeVisible();
+  expect(row.getByRole('button', { name: 'Details Error ' + refused })).toBeVisible();
   /* A reload empties the refusals the window kept, so the Start box names
      the refusal from the reopened ask's reason alone. A pick off Anton
      drops it, and Start answers the reopened ask with that pick. */
@@ -1274,7 +1279,7 @@ it("starts on another harness after Anton's refusal reopens the ask, and names t
   expect(screen.queryByText(refused)).toBeNull();
   await user.click(agents());
   await user.click(await screen.findByRole('menuitemradio', { name: 'Claude · your sign-in' }));
-  await waitFor(() => expect(start()).toBeEnabled());
+  await waitFor(() => expectTurnedOn(start()));
   expect(screen.queryByText(named)).toBeNull();
   await user.click(start());
   await waitFor(() => expect(host.launch).toHaveBeenCalledTimes(2));
@@ -1315,7 +1320,7 @@ describe('A Start with no kind', () => {
     render(<FactoryStartBox {...props} onStarted={onStarted} />);
     expect(screen.getByText(offText, { selector: '[role="status"]' })).toBeVisible();
     fireEvent.change(description(), { target: { value: 'Fix the export' } });
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     expect(screen.queryByText(offText, { selector: '[role="status"]' })).toBeNull();
     fireEvent.click(start());
     await waitFor(() => expect(onStarted).toHaveBeenCalledWith(WORK_ITEM_ID, success.agent));
@@ -1339,11 +1344,11 @@ describe('A Start with no kind', () => {
     expect(screen.queryByText(offProject, { selector: '[role="status"]' })).toBeNull();
     expect(screen.getByText(offText, { selector: '[role="status"]' })).toBeVisible();
     fireEvent.change(description(), { target: { value: 'Fix the export' } });
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     expect(screen.queryByText(offText, { selector: '[role="status"]' })).toBeNull();
   });
 
-  /* A disabled Start takes no focus, so the text carries the reason, and Start's tooltip says it too. */
+  /* The text carries the reason, and so do Start's description and its tooltip. */
   it('gives the reason Start is off as a status that describes the text', async () => {
     render(<FactoryStartBox {...props} initialProjectId={null} />);
     expect(screen.getByText(offProject, { selector: '[role="status"]' })).toHaveAttribute('role', 'status');
@@ -1353,16 +1358,29 @@ describe('A Start with no kind', () => {
     expect(screen.getByText(offText, { selector: '[role="status"]' })).toHaveAttribute('role', 'status');
     expect(description()).toHaveAccessibleDescription(offText);
     fireEvent.change(description(), { target: { value: 'Fix the export' } });
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     expect(description()).not.toHaveAttribute('aria-describedby');
   });
 
   it("opens Start's tooltip above Start, flush with its right edge, as the board draws it", async () => {
     render(<FactoryStartBox {...props} />);
-    await userEvent.hover(document.querySelector('.factory-start__go-tip')!);
+    await userEvent.hover(start());
     const bubble = (await screen.findByText(offText, { ignore: '[role="status"], [hidden], [hidden] *' })).closest('[data-side]');
     expect(bubble).toHaveAttribute('data-side', 'top');
     expect(bubble).toHaveAttribute('data-align', 'end');
+  });
+
+  it("lets the keyboard reach a turned-off Start and open its tooltip, and a press there starts nothing", async () => {
+    const user = userEvent.setup();
+    render(<FactoryStartBox {...props} />);
+    expect(start()).toHaveAttribute('aria-disabled', 'true');
+    start().focus();
+    expect(start()).toHaveFocus();
+    expect(await screen.findByText(offText, { ignore: '[role="status"], [hidden], [hidden] *' })).toBeVisible();
+    await user.keyboard('{Enter}');
+    await user.click(start());
+    expect(createStartWorkItem).not.toHaveBeenCalled();
+    expect(host.launch).not.toHaveBeenCalled();
   });
 
   /* The user picked the model on purpose, so a kind picked after it keeps
@@ -1384,7 +1402,7 @@ describe('A Start with no kind', () => {
     await expectPickSource('Your default picks');
     expect(screen.queryByText(t('startBox.prefillSource.kind_of_work_table'))).toBeNull();
     expect(vi.mocked(readStartPrefill).mock.calls.map(call => call[1])).not.toContain('docs');
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
@@ -1453,7 +1471,7 @@ describe('Ask first', () => {
     fireEvent.click(start());
     await screen.findByRole('alert');
     expect(sentPick()).toStrictEqual({ model: 'opus', effort: null, ultracode: false, ask_first: true });
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     await userEvent.click(screen.getByRole('combobox', { name: 'Model' }));
     await userEvent.click(await screen.findByRole('option', { name: /^haiku$/i }));
     fireEvent.click(start());
@@ -1476,11 +1494,11 @@ describe('Ask first', () => {
     vi.mocked(postFirstStartAnswer).mockResolvedValue({ ask_id: 'ask12', state: 'answered' });
     render(<FactoryStartBox {...props} />);
     await fill('Test the renderer', 'Tests');
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     fireEvent.click(start());
     await screen.findByRole('alert');
     expect(sentPick()).not.toHaveProperty('ask_first');
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     await userEvent.click(screen.getByRole('combobox', { name: 'Model' }));
     await userEvent.click(await screen.findByRole('option', { name: /gpt.?other/i }));
     fireEvent.click(start());
@@ -1500,16 +1518,16 @@ describe('Ask first', () => {
     render(<FactoryStartBox {...props} />);
     await fill('Trace the export', 'Feature');
     await selectHarness(name);
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(sentPick()).toStrictEqual({ harness, model: null, effort: null, ultracode: false });
     await waitFor(() => expect(description()).toHaveValue(''));
     await fill('Trace the import', 'Feature');
     await selectHarness(name);
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     await selectHarness('Claude · your sign-in');
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledTimes(2));
     expect(sentPick(1)).toStrictEqual({ model: null, effort: null, ultracode: false, ask_first: true });
@@ -1522,13 +1540,13 @@ describe('Ask first', () => {
       projectId: alpha.id, text: request.text, kind: request.work_kind, pick: request.pick, request, receipt: null,
     }));
     render(<FactoryStartBox {...props} />);
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     fireEvent.click(start());
     await screen.findByText(t('startBox.proposalChanged'));
     expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith(request, expect.any(AbortSignal), 'alpha');
     expect(sentPick()).not.toHaveProperty('ask_first');
     /* The sidecar's record holds the pick as sent, and Start launches on it as recorded. */
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, options(3)));
     expect(postFirstStartAnswer).not.toHaveBeenCalled();
@@ -1563,7 +1581,7 @@ describe('Ask first', () => {
       render(<FactoryStartBox {...props} />);
       await fill('Trace the export', 'Feature');
       if (harness !== 'claude_code') await selectHarness(labels[harness]);
-      await waitFor(() => expect(start()).toBeEnabled());
+      await waitFor(() => expectTurnedOn(start()));
       const button = screen.queryByRole('button', { name: 'Ask in the Inbox for this agent' });
       const shown = !button ? 'none' : button.getAttribute('aria-pressed') === 'true' ? 'pressed' : 'unpressed';
       const detail = screen.queryAllByText(/for this agent only\./).length > 0;
@@ -1620,7 +1638,7 @@ describe('Update it with an agent', () => {
 
   async function startDocs() {
     await choose('Docs');
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalled());
   }
@@ -1652,7 +1670,7 @@ describe('Update it with an agent', () => {
     expect(target.address).toBe('[Clock drift](library:' + pageId + ')');
     expect(project()).toHaveValue(beta.id);
     await choose('Docs');
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     expect(createStartWorkItem).not.toHaveBeenCalled();
     expect(host.launch).not.toHaveBeenCalled();
     fireEvent.click(start());
@@ -1882,7 +1900,7 @@ describe('Update it with an agent', () => {
     render(<FactoryWindow />);
     await requestUpdate();
     await choose('Docs');
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     fireEvent.click(start());
     await userEvent.click(await screen.findByRole('button', { name: 'Start another work item' }));
     expect(description()).toHaveValue('');
@@ -1899,13 +1917,13 @@ describe('Update it with an agent', () => {
     render(<FactoryWindow />);
     await requestUpdate();
     await choose('Docs');
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     fireEvent.click(start());
     expect(await screen.findByRole('alert'))
       .toHaveTextContent('This page is no longer in the Library. Remove its address to start without it.');
     expect(description()).toBeEnabled();
     expect(savedDraft()).not.toHaveProperty('updatePageId');
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(sentBody(0)).toMatchObject({ update_page_id: pageId });
@@ -1923,7 +1941,7 @@ describe('Update it with an agent', () => {
       request: null, receipt: null, updatePageId,
     }));
     render(<FactoryStartBox {...props} />);
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     if (kept) expect(sentBody()).toMatchObject({ update_page_id: updatePageId });
@@ -1978,7 +1996,7 @@ describe('A to-do’s Start', () => {
 
   async function startSmallFix() {
     await choose('Small fix');
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     fireEvent.click(start());
   }
 
@@ -2105,14 +2123,14 @@ describe('A to-do’s Start', () => {
     await startSmallFix();
     const alert = await screen.findByText('This to-do already started or closed.');
     expect(alert.closest('[role="alert"]')).toHaveTextContent('This to-do already started or closed. Open it');
-    expect(start()).toBeDisabled();
+    expectTurnedOff(start());
     expect(savedDraft()).toMatchObject({ workItemId: todo.id });
     fireEvent.click(screen.getByRole('button', { name: 'Open it' }));
     expect(openItem).toHaveBeenCalledExactlyOnceWith(todo.id);
     expect(createStartWorkItem).toHaveBeenCalledOnce();
     /* × lets the text start a new work item instead. */
     fireEvent.click(dropChip());
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(sentBody(1)).not.toHaveProperty('work_item_id');
@@ -2126,7 +2144,7 @@ describe('A to-do’s Start', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('This to-do is gone.');
     expect(chip()).toBeNull();
     expect(savedDraft()).not.toHaveProperty('workItemId');
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(sentBody(0)).toMatchObject({ work_item_id: todo.id });
@@ -2151,7 +2169,7 @@ describe('A to-do’s Start', () => {
       request: null, receipt: null, workItemId: 42,
     }));
     render(<FactoryStartBox {...props} />);
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(sentBody()).toMatchObject({ text: 'Fix the export' });
@@ -2418,7 +2436,7 @@ describe('the Start box and the project’s coordinator', () => {
     await waitFor(() => expect(startTip()).toContain(starts));
     await userEvent.click(start());
     await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledOnce());
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     await userEvent.click(start());
     await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledTimes(2));
     expect(startCoordinator).toHaveBeenCalledOnce();
@@ -2508,12 +2526,12 @@ describe('Fix my PR in the Start box', () => {
     expect(vi.mocked(createStartWorkItem).mock.calls[0][2]).toBe('alpha');
     expect(host.launch).not.toHaveBeenCalled();
     expect(postFirstStartAnswer).not.toHaveBeenCalled();
-    expect(start()).toBeDisabled();
+    expectTurnedOff(start());
     /* The refusal releases the draft for editing, and a new link turns Start on again. */
     expect(description()).not.toHaveAttribute('readonly');
     await userEvent.clear(description());
     await userEvent.type(description(), 'https://github.com/example/alpha/pull/8');
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -2524,7 +2542,7 @@ describe('Fix my PR in the Start box', () => {
     fireEvent.click(start());
     const alert = await screen.findByRole('alert');
     expect(alert).not.toHaveClass('factory-start__refusal');
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
   });
 
   it("launches Review with the PR's branch, which the work item names", async () => {
@@ -2556,13 +2574,13 @@ describe('Fix my PR in the Start box', () => {
     expect(await screen.findByText('Switch alpha-api off jdoe/fix-login first: Fix my PR works on that branch in its own folder.')).toBeVisible();
     await waitFor(() => expect(host.checkBranch).toHaveBeenCalledWith({ workItemId: WORK_ITEM_ID, flowAgent: 'review', workKind: 'pr_fix', name: null }));
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Branch name' })).toHaveValue('jdoe/fix-login'));
-    expect(start()).toBeDisabled();
+    expectTurnedOff(start());
 
     host.checkBranch.mockResolvedValue({ ok: true, check: { name: 'jdoe/fix-login', own: true, refusal: null, startable: true,
       repositories: [{ ...checkedOut, state: 'own', git: null }] } });
     host.launch.mockResolvedValue(success);
     fireEvent.focus(window);
-    await waitFor(() => expect(start()).toBeEnabled());
+    await waitFor(() => expectTurnedOn(start()));
     expect(screen.queryByText(/Switch alpha-api off/)).toBeNull();
   });
 });

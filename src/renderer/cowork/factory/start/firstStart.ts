@@ -1,5 +1,6 @@
 import {
-  CODEX_START_EFFORTS, ENGINE_PERMISSION_MODES, FLOW_AGENTS, WORK_KINDS, MODEL_ID_PATTERN, PREFILL_SOURCES, START_HARNESSES, firstAgentFor, harnessOffers, isServiceHarness, isOneOf,
+  CODEX_START_EFFORTS, ENGINE_PERMISSION_MODES, FLOW_AGENTS, WORK_ITEM_MODES, WORK_KINDS, MODEL_ID_PATTERN, PREFILL_SOURCES, START_HARNESSES, firstAgentFor, harnessOffers,
+  isServiceHarness, isOneOf,
   type EnginePermissionMode, type FactoryFirstStart, type FactoryLaunchOpening, type FactoryStartPick, type StartHarness, type StartPrefill,
 } from '../../../../shared/factory-contract';
 import type { CodexCheckout, LaunchOptions } from '../../../../shared/factory-launch';
@@ -20,9 +21,11 @@ export function validPick(pick: { harness?: string; launch_mode?: unknown; model
 
 export type ResolvedStartPrefill = StartPrefill & { prefill: FactoryStartPick & { harness: StartHarness } };
 
+/* A Start's prefill, a Draft's reopened opening or a hand-off's opening,
+   with the work item's own mode, Manual or Auto, and picks a Start sends. */
 export function validStartPrefill(opening: StartPrefill | null | undefined): opening is ResolvedStartPrefill {
   const pick = opening?.prefill;
-  return !!opening && PREFILL_SOURCES.includes(opening.prefill_source) && pick?.mode === 'manual' && validPick(pick)
+  return !!opening && PREFILL_SOURCES.includes(opening.prefill_source) && isOneOf(WORK_ITEM_MODES, pick?.mode) && validPick(pick)
     && ((pick.harness === 'claude_code' && (pick.launch_mode === 'own_login' || pick.launch_mode === 'mindshub')) || (pick.harness === 'codex_engine' && pick.launch_mode === null
       && (pick.effort === null || CODEX_START_EFFORTS.some(level => level === pick.effort)))
       || ((pick.harness === 'codex_tab' || pick.harness === 'anton') && pick.launch_mode === null));
@@ -39,6 +42,19 @@ export function launchHarness(pick: FactoryStartPick, codexCheckouts: readonly C
   if (workItemId && pick.harness === 'anton') return { antonWorkItemId: workItemId };
   if (pick.harness !== 'codex_tab') return {};
   return { harness: 'codex_tab', ...(codexCheckouts.length > 0 && { codexCheckouts }) };
+}
+
+/* A proposal's picks as Start sends them: its harness when it isn't Claude
+   Code, its model, effort and Ultracode, and its launch mode on Claude ·
+   MindsHub. A harness no Start runs opens on Claude Code. */
+export function proposalPick(proposal: { harness?: string; launch_mode?: FactoryStartPick['launch_mode']; model: string | null; effort: string | null;
+  ultracode: boolean }): FactoryStartPick {
+  const harness: StartHarness = isOneOf(START_HARNESSES, proposal.harness) ? proposal.harness : 'claude_code';
+  return {
+    model: proposal.model, effort: proposal.effort, ultracode: proposal.ultracode,
+    ...(harness !== 'claude_code' && { harness }),
+    ...(proposal.launch_mode === 'mindshub' && { launch_mode: proposal.launch_mode }),
+  };
 }
 
 /* The picks the menus set, without the permission fields a next-agent ask

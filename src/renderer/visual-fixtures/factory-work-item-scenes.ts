@@ -10,6 +10,9 @@
  * page's own time zone, so the capture fixes the page's clock at the
  * board's (11:02 AM, 11:14 AM for Rerun, or 4:41 PM for the round G
  * boards) and every label reads as the board prints it.
+ * The library scene is ENG-5501's: the flaky login test's finding in Read or
+ * Edit, as R8-Reader-Linear-v4, R8-Reader-Wide-v2, R8-Editor-Wide-v2 and
+ * R8-Reader-UltraWide draw it, at 11:02 AM on Tuesday 15 December 2026.
  * factory-work-items.tsx draws a scene.
  */
 import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFixtures';
@@ -17,10 +20,10 @@ import type { InboxAgent, InboxSnapshot, InboxWorkItem } from '../cowork/factory
 import type { FactoryAsk } from '../cowork/factory/asks/types';
 import type { PageDetail, PageVersion } from '../cowork/factory/library/pages';
 import type { FactoryProjectConnections } from '../cowork/api';
-import type { TraySendRow, TraySendRowNote, WorkItemEvent } from '../../shared/factory-contract';
+import type { FlowAgent, TrayAnchor, TrayNoteList, TraySendRow, TraySendRowNote, WorkItemEvent } from '../../shared/factory-contract';
 import { SYNC_JOB_ID } from './factory-sample-ids';
 
-export const SCENES = ['start', 'draft', 'more', 'due', 'account', 'activity', 'project', 'rerun', 'findings'] as const;
+export const SCENES = ['start', 'draft', 'more', 'due', 'account', 'activity', 'project', 'rerun', 'findings', 'library'] as const;
 export type SceneName = (typeof SCENES)[number];
 
 export function isScene(value: string | null): value is SceneName {
@@ -39,6 +42,17 @@ export interface Scene {
   versionBody: (version: number) => string;
   /* The Project's connections read, or null for a 404. */
   connections: FactoryProjectConnections | null;
+  /* The tray of the Library page the scene opens, or null for a 404. */
+  tray: TrayNoteList | null;
+}
+
+/* What a scene draws besides its name, for the library scene: the long page
+   R8-Reader-UltraWide draws with a diagram, a list, a code block and a table,
+   and the page without your answered comment, whose thread the reader draws
+   in a margin beside the text. */
+export interface SceneOptions {
+  longPage?: boolean;
+  noComment?: boolean;
 }
 
 /* A wall-clock time in the page's own time zone: `day` 0 is Tue 1 Dec 2026,
@@ -225,7 +239,7 @@ function baseScene(): Scene {
       session_costs: [cost('build', 3_100_000, 29), cost('retry-start', 620_000, 38), cost('answer', 60_000, 3)],
     }),
     events: baseEvents, sends: [commentSend(tue(10, 52))], pages: pagesWith(true), versions: [buildVersion, userVersion], versionBody,
-    connections: null,
+    connections: null, tray: null,
   };
 }
 
@@ -297,7 +311,7 @@ function draftScene(): Scene {
     session_ids: [], work_kind_fixed: false, changed_seq: 79 };
   return {
     snapshot: snapshot({ work_items: [item, ...rest.work_items], sessions: rest.sessions, open_asks: rest.open_asks }),
-    events: [], sends: [], pages: [pagesWith(false)[2]], versions: [userVersion], versionBody, connections: null,
+    events: [], sends: [], pages: [pagesWith(false)[2]], versions: [userVersion], versionBody, connections: null, tray: null,
   };
 }
 
@@ -363,10 +377,9 @@ function projectScene(): Scene {
   return accountScene();
 }
 
-/* The round G boards' ticket, as the Description's Markdown holds it, and
-   the notes Build and Review added after it. */
-/* The ticket as the Edit board's source holds it. The Story's first two
-   lines end in two spaces, a hard break, so its three lines read as three. */
+/* The round G boards' ticket, as the Edit board's source holds it. The
+   Story's first two lines end in two spaces, a hard break, so its three
+   lines read as three. */
 const TICKET = `## Story
 
 **As a** Northwind admin who runs the nightly import  
@@ -404,6 +417,8 @@ flowchart LR
 - [ ] Regression test: a retry after a partial write leaves one row per record ID.
 - [ ] Negative: a 400 is not retried.`;
 const REVIEW_NOTE = 'The backoff had no upper wait, and a 400 was retried. Both fixes are on PR #812.';
+/* The Description's Markdown at a version: the ticket, then the notes Build
+   and Review added after it. */
 const ticketBody = (version: number) => [TICKET, ...(version >= 2 ? [BUILD_NOTE] : []), ...(version >= 3 ? [REVIEW_NOTE] : [])].join('\n\n');
 
 /* WI-Linear-a6-Findings, -Edit, -Wide and -Narrow (round G) at 4:41 PM:
@@ -429,7 +444,7 @@ function findingsScene(): Scene {
   });
   const limits = { ...anton, launched_at: tue(15, 57), state_since: tue(16, 0), last_signal_at: tue(16, 0) };
   const backoff = agent('backoff', retry.id, {
-    harness: 'anton', name: 'Ask about the backoff cap', flow_agent: 'ask_about' as InboxAgent['flow_agent'], group: 'working',
+    harness: 'anton', name: 'Ask about the backoff cap', flow_agent: 'ask_about', group: 'working',
     state: 'working', pick: { model: 'claude-sonnet-5-5', effort: null }, launched_at: backoffAt, state_since: backoffAt,
     last_signal_at: tue(16, 41),
   });
@@ -438,9 +453,11 @@ function findingsScene(): Scene {
     handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true }, answerable_in: ['inbox'],
     summary: 'Review pushed 2 fixes to PR #812.', opened_at: tue(16, 39), opened_seq: 21,
   });
-  const finding = (id: string, title: string, writer: string, flowAgent: string, sessionId: string, updatedAt: string) =>
+  /* A findings page. An Anton agent runs no flow, so its page names no flow
+     agent. */
+  const finding = (id: string, title: string, writer: string, flowAgent: FlowAgent | null, sessionId: string, updatedAt: string) =>
     page(id, title, '## What I found\n\n' + title + '.', 'findings', {
-      writer_name: writer, writer_flow_agent: flowAgent as PageDetail['writer_flow_agent'], writer_session_id: sessionId, updated_at: updatedAt,
+      writer_name: writer, writer_flow_agent: flowAgent, writer_session_id: sessionId, updated_at: updatedAt,
     });
   const versions: PageVersion[] = ([
     { ...userVersion },
@@ -473,19 +490,145 @@ function findingsScene(): Scene {
     sends: [],
     pages: [
       finding('pr-812', 'PR #812: the backoff had no upper wait, and a 400 was retried', 'Review', 'review', 'review-12', tue(16, 38)),
-      finding('limits', 'Retry limits: three tries stay under the API’s rate limit', 'Ask about retry limits', 'ask_about', 'answer', tue(16, 0)),
+      finding('limits', 'Retry limits: three tries stay under the API’s rate limit', 'Ask about retry limits', null, 'answer', tue(16, 0)),
       finding('calls-api', 'Where the sync job calls the API', 'Build', 'build', 'build', tue(14, 15)),
       finding('gives-up', 'The sync job gives up after one timeout', 'Plan', 'start_work', 'retry-start', tue(9, 50)),
       page('note', 'Add retry to the sync job', ticketBody(3), 'note', {
         writer_name: null, writer_flow_agent: null, writer_session_id: null, version: 3, head_version: 3, updated_at: reviewNoteAt,
       }),
     ],
-    versions, versionBody: ticketBody, connections: null,
+    versions, versionBody: ticketBody, connections: null, tray: null,
   };
 }
 
-export function sceneOf(name: SceneName): Scene {
+/* A wall-clock time in December, in the page's own time zone. */
+function december(day: number, hours: number, minutes: number, year = 2026): string {
+  return new Date(year, 11, day, hours, minutes).toISOString();
+}
+
+/* ENG-5501's finding on the flaky login test, which Build wrote. */
+export const FINDING_ID = 'login-flake';
+export const LOGIN_ID = login.id;
+
+const FINDING_FOUND = '17 of 20 runs passed. In the three that failed, every failure follows a login response with an empty `Set-Cookie` header. '
+  + 'The test isn’t flaky: the cookie parser throws.';
+const FINDING_STANDS = 'Part b is done. The header still arrives empty when the session store is down, so part a stays open.';
+const FINDING_RECOMMEND = 'Keep both parts, and run the login test 50 times before review.';
+const FINDING_CHECKED = 'I ran `pnpm test login --repeat 20` on the branch and logged each response’s headers.';
+
+/* The four sections, as R8-Reader-Linear-v4, R8-Reader-Wide-v2 and
+   R8-Editor-Wide-v2 draw them. */
+const SHORT_FINDING = [
+  '## What I found', FINDING_FOUND, '## Where it stands', FINDING_STANDS, '## What I recommend', FINDING_RECOMMEND,
+  '## How I checked', FINDING_CHECKED,
+].join('\n\n') + '\n';
+
+/* R8-Reader-UltraWide's longer page: a second paragraph, a diagram, a list,
+   a code block and a table. */
+const LONG_FINDING = [
+  '## What I found', FINDING_FOUND,
+  'The parser splits the header on semicolons and takes the first pair as the session cookie. An empty header leaves it no pair to take, '
+    + 'so it reads a name from nothing and throws a `TypeError` before the test reaches its first assertion. The runner counts that throw '
+    + 'as a failed login, which is why the test looked flaky and not broken: the header is empty only when the session store answers after '
+    + 'the login response is already written, and that happened in 3 of the 20 runs. All three failed runs show the same stack, and none of '
+    + 'the 17 runs that passed received an empty header.',
+  '```mermaid\nflowchart LR\n  login[POST /login] --> late[the session store answers late] --> empty[an empty Set-Cookie header]'
+    + ' --> throws[parseCookie throws] --> fails[the login test fails]\n```',
+  '## Where it stands', FINDING_STANDS,
+  '- Part a, the empty header: open. The session store’s timeout is set outside this repository, and this work item does not change it.\n'
+    + '- Part b, the parser: done. `parseCookie` returns no session for an empty header, and a new test covers that case.',
+  '## What I recommend', FINDING_RECOMMEND,
+  '## How I checked', FINDING_CHECKED,
+  '```bash\npnpm test login --repeat 20 --reporter json > runs.json\n'
+    + 'jq -r \'.runs[] | select(.status == "failed") | [.index, .test, .login.status, .login.ms, .store.ms, .login.headers["set-cookie"], '
+    + '.error.name, .error.at] | @tsv\' runs.json\n```',
+  'The three runs that failed:',
+  [
+    '| Run | Test | Login response | Session store answered | Set-Cookie | What happened |',
+    '| --- | --- | --- | --- | --- | --- |',
+    '| 4 | login.spec, second case | 200 in 0.4 s | after 1.9 s | empty | The store answered 1.5 s after the login response was written, '
+      + 'so the header left empty. `parseCookie` threw a `TypeError` before the first assertion. |',
+    '| 11 | login.spec, second case | 200 in 0.4 s | after 2.3 s | empty | The same path. The store took 2.3 s, the longest of the three, '
+      + 'and the retry in the test’s setup never ran, because the parser had already thrown. |',
+    '| 17 | login.spec, second case | 200 in 0.5 s | after 2.1 s | empty | The same path. This run also logged the store’s timeout warning '
+      + '40 ms before the response, which is how I matched each empty header to a late answer. |',
+  ].join('\n'),
+].join('\n\n') + '\n';
+
+/* A passage of the finding's head version as the reader anchors it: its
+   words and the words beside them, on the line of the paragraph that holds
+   it. */
+function findingAnchor(body: string, quote: string, prefix: string, suffix: string): TrayAnchor {
+  const blockLine = body.split('\n').findIndex(line => line.includes(quote.slice(0, 20))) + 1;
+  return { page_id: FINDING_ID, version: 4, block_line: blockLine, quote, end_quote: null, prefix, suffix };
+}
+
+/* ENG-5501's boards: the finding, read on Tuesday 15 December 2026 at
+   11:02 AM. Build saved its head on Saturday at 9:02 PM, you restored
+   version 1 on 5 December, and Build saved version 2 a year before. Your
+   comment on "17 of 20 runs passed" has Build's answer, and two notes wait
+   in the tray. The side bar is the base scene's, with its two waits ending
+   at 11:02 AM. */
+function libraryScene({ longPage = false, noComment = false }: SceneOptions): Scene {
+  const base = baseScene();
+  const rest = others(december(15, 10, 28));
+  const body = longPage ? LONG_FINDING : SHORT_FINDING;
+  const finding = page(FINDING_ID, 'Login flake: the cookie parser throws on an empty Set-Cookie header', body, 'findings', {
+    work_item_id: login.id, work_item_title: login.title, writer_session_id: 'login-build', path: 'login-flake.md', version: 4,
+    head_version: 4, updated_at: december(12, 21, 2), read_at: december(15, 10, 40),
+  });
+  const readsCookie = page('reads-cookie', 'Where the login test reads the cookie', '## Where it reads\n\nThe test reads the cookie once.',
+    'findings', { work_item_id: login.id, work_item_title: login.title, writer_session_id: 'login-build', updated_at: december(11, 16, 5) });
+  const saved = (version: number, createdAt: string, fields: Partial<PageVersion> = {}): PageVersion => ({
+    page_id: FINDING_ID, version, sha256: String(version), base_version: version > 1 ? version - 1 : null,
+    actor: { kind: 'session', id: 'login-build' }, actor_name: 'Build', summary: null, restored_from: null, created_at: createdAt, ...fields,
+  });
+  const comment: TraySendRowNote = {
+    note_id: 'login-note-0', line: 3, note: 'Did all three failures hit the same test?',
+    anchor: findingAnchor(body, '17 of 20 runs passed', '', '. In the three that failed'),
+  };
+  const sent: TraySendRow = {
+    send_id: 'login-send-1', page_id: FINDING_ID, project_id: 'p1', session_id: 'login-build', agent_name: 'Build', state: 'answered',
+    reason: null, note_count: 1, created_at: december(13, 9, 40), updated_at: december(13, 9, 52), read_at: december(13, 9, 41),
+    answered_at: december(13, 9, 52), resolved_at: null,
+    reply: 'Yes. All three are the second case in login.spec, each right after an empty Set-Cookie.', answered_version: 4, closed: false,
+    notes: [], work_item_id: login.id, sent_notes: [comment], sent_message: null,
+    passages: [{ note_id: comment.note_id, anchor: comment.anchor, line: comment.line, resolved_version: 4, number: 1 }],
+  };
+  return {
+    ...base,
+    snapshot: snapshot({
+      ...base.snapshot,
+      work_items: [retry, ...rest.work_items],
+      sessions: [{ ...build, state_since: december(15, 11, 0), last_signal_at: december(15, 11, 0) }, retryStart, anton, ...rest.sessions],
+      open_asks: [{ ...planAsk, opened_at: december(15, 11, 0) }, ...rest.open_asks],
+    }),
+    sends: noComment ? [] : [sent],
+    pages: [finding, readsCookie, ...pagesWith(true)],
+    versions: [
+      saved(4, december(12, 21, 2), { summary: 'added How I checked' }),
+      saved(3, december(5, 16, 18), { actor: { kind: 'user', id: 'owner' }, actor_name: undefined, restored_from: 1 }),
+      saved(2, december(5, 10, 41, 2025)),
+      saved(1, december(5, 10, 12, 2025)),
+    ],
+    versionBody: () => body,
+    tray: {
+      notes: [
+        { note_id: 'login-note-1', page_id: FINDING_ID, project_id: 'p1', note: 'Is this only on staging?', created_at: december(14, 18, 3),
+          anchor: findingAnchor(body, 'every failure follows a login response with an empty Set-Cookie header', 'In the three that failed, ',
+            '. The test isn’t flaky') },
+        { note_id: 'login-note-2', page_id: FINDING_ID, project_id: 'p1', note: null, created_at: december(14, 18, 5),
+          anchor: findingAnchor(body, 'the session store is down', 'The header still arrives empty when ', ', so part a stays open.') },
+      ],
+      writer: { session_id: 'login-build', agent_name: 'Build', harness: 'claude_code' },
+      returned: null,
+    },
+  };
+}
+
+export function sceneOf(name: SceneName, options: SceneOptions = {}): Scene {
   switch (name) {
+    case 'library': return libraryScene(options);
     case 'start': return startScene();
     case 'rerun': return rerunScene();
     case 'draft': return draftScene();

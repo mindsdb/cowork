@@ -85,7 +85,7 @@ export function BranchesAndAgentsGroup({ prefix }: { prefix: string | null }) {
 
 export function BranchPrefixReadFailed({ onRetry }: { onRetry: () => void }) {
   const { t } = useTranslation('settings');
-  return <p role="alert" className="font-body text-sm text-ink-3 m-0">
+  return <p role="alert" className="font-body text-sm text-ink-3 m-0 mb-3.5">
     {t('factoryWork.branches.prefix.readFailed')}{' '}
     <Button type="button" variant="subtle" size="xs" onClick={onRetry}>{t('factoryWork.branches.prefix.retry')}</Button>
   </p>;

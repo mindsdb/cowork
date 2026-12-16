@@ -115,6 +115,12 @@ const otherBarClicked = shownTwice('p34');
 const pastedThenRead = shownTwice('p35');
 const pastedThenClosed = shownTwice('p36');
 const pastedThenDiscarded = shownTwice('p37');
+/* Findings pages for the tests of the edit view's outline: its headings as
+   the text changes, a heading revealed from it, and a diff in the editor's
+   place. */
+const outlined = shownTwice('p38');
+const outlineRevealed = shownTwice('p39');
+const outlineUnderDiff = shownTwice('p40');
 /* A note whose line breaks are mixed, for a merge no earlier test saved. */
 const mixedBreaks: PageSummary = { ...note, page_id: 'note-2', path: 'note/2026-12-06-fix-login-note-2.md' };
 /* A note whose pasted image is still on its way as Merge takes in a newer version. */
@@ -139,7 +145,7 @@ afterEach(async () => {
     inTab, scrolled, diffOverDiff, strictRestored, savedDraft, inDialog, twiceLost, splitMarks, revisited, mixedBreaks,
     imaged, hiddenTyped, trashed, reshownByMouse, savedFromBody, clickedText, reshown, placed, closedFailing, handedOver,
     ordered, closedTab, backedOut, tabKept, pastedInto, otherBarClicked, pastedThenRead, pastedThenClosed,
-    pastedThenDiscarded, pastedThenMerged,
+    pastedThenDiscarded, pastedThenMerged, outlined, outlineRevealed, outlineUnderDiff,
   ]) clearPageDraft(page.page_id);
   flushPageDrafts();
   localStorage.clear();
@@ -1609,7 +1615,7 @@ it('gives Back to the draft focus as Merge stops on a clash, so Cmd-S there save
 
 for (const [where, target] of [
   ['another pane', () => screen.getByRole('textbox', { name: 'Other pane' })],
-  ['the right panel\'s toggle', () => screen.getByRole('button', { name: 'Right panel' })],
+  ['the right panel\'s toggle', () => screen.getByRole('button', { name: 'Details' })],
 ] as const) {
   it(`leaves focus on ${where}, which the user clicked while Merge loaded its versions, as Merge stops on a clash`, async () => {
     const user = userEvent.setup();
@@ -1647,7 +1653,7 @@ it('keeps focus on a button a mouse clicks in Edit, which the shell drops in Rea
     const state = sidecar(findings, [PAGE_1]);
     render(<LibraryPage {...pageProps} summary={findings} />);
     await screen.findByText('Version 1 of the page.');
-    const toggle = () => screen.getByRole('button', { name: 'Right panel' });
+    const toggle = () => screen.getByRole('button', { name: 'Details' });
     await user.click(toggle());
     await new Promise(resolve => { requestAnimationFrame(resolve); });
     expect(document.activeElement).toBe(document.body);
@@ -2296,7 +2302,7 @@ it('leaves the editor alone when the shell drops focus from the other pane\'s ba
     sidecar(otherBarClicked, [PAGE_1]);
     render(<KeyedWorkspace page={otherBarClicked} />);
     const user = await typeInPane(otherBarClicked, '');
-    await user.click(screen.getByRole('button', { name: 'Split to the right' }));
+    await user.click(screen.getByRole('button', { name: 'Split view' }));
     await user.click(screen.getByRole('button', { name: 'Open item' }));
     await user.click(screen.getAllByRole('button', { name: 'Back' })[1]);
     /* The shell drops focus from the clicked button a frame after the click. */
@@ -2585,4 +2591,76 @@ it('holds Discard until a pasted image on its way has its link in the restored d
   cleanup();
   await new Promise(resolve => { setTimeout(resolve, 0); });
   expect(state.saves).toEqual([]);
+});
+
+/* A findings page with three sections, for the edit view's outline. */
+const OUTLINED_1 = '# Clock test\n\n## What I found\n\nThe clock skews.\n\n## How I checked\n\nRan it twice.\n';
+
+/* The session with its outline drawn as a list of buttons, each naming its
+   heading's line and words, which reveals that line in the editor. */
+function outlinedSession(page: PageDetail, headVersion: number) {
+  return <PageEditSession page={page} headVersion={headVersion} agent="Build" writerSessionId={BUILD.id} connected
+    onFinished={() => {}}>
+    {edit => {
+      const outline = edit.outline;
+      return <div>
+        <div role="status">{lines(edit.notices)}</div>
+        {outline && <ul aria-label="Outline">{outline.headings.map(heading => <li key={heading.line}>
+          <button type="button" aria-current={outline.current === heading.line ? 'location' : undefined}
+            onClick={() => outline.reveal(heading.line)}>{`${heading.line} ${heading.label}`}</button>
+        </li>)}</ul>}
+        {edit.body}
+      </div>;
+    }}
+  </PageEditSession>;
+}
+
+/* The outline's entries, each as its heading's line and words. */
+async function outlineEntries(): Promise<(string | null)[]> {
+  const outline = await screen.findByRole('list', { name: 'Outline' });
+  return within(outline).getAllByRole('button').map(button => button.textContent);
+}
+
+it('lists the page\'s headings in the edit view\'s outline, and follows the text as it gains and renames one', async () => {
+  sidecar(outlined, [OUTLINED_1]);
+  render(outlinedSession(pageDetail(outlined, 1, OUTLINED_1), 1));
+  const view = await openEditor();
+  expect(await outlineEntries()).toEqual(['1 Clock test', '3 What I found', '7 How I checked']);
+  /* happy-dom lays nothing out, so the reading band sits on the first line. */
+  expect(screen.getByRole('button', { name: '1 Clock test' })).toHaveAttribute('aria-current', 'location');
+  append(view, '\n## What I recommend\n');
+  expect(await outlineEntries()).toEqual(['1 Clock test', '3 What I found', '7 How I checked', '11 What I recommend']);
+  replace(view, '## What I found', '## What we found');
+  expect(await outlineEntries()).toEqual(['1 Clock test', '3 What we found', '7 How I checked', '11 What I recommend']);
+});
+
+it('reveals a heading\'s line in the editor from the edit view\'s outline, and keeps that heading current', async () => {
+  const user = userEvent.setup();
+  sidecar(outlineRevealed, [OUTLINED_1]);
+  render(outlinedSession(pageDetail(outlineRevealed, 1, OUTLINED_1), 1));
+  const view = await openEditor();
+  await user.click(await screen.findByRole('button', { name: '7 How I checked' }));
+  expect(view.state.selection.main.head).toBe(view.state.doc.line(7).from);
+  await waitFor(() => expect(screen.getByRole('textbox', { name: 'Markdown' })).toHaveFocus());
+  /* happy-dom lays nothing out, so the band stays on the first line, as on
+     a page too short to scroll its last section up. The heading the user
+     chose stays current all the same. */
+  await new Promise(resolve => { requestAnimationFrame(resolve); });
+  expect(screen.getByRole('button', { name: '7 How I checked' })).toHaveAttribute('aria-current', 'location');
+  expect(screen.getByRole('button', { name: '1 Clock test' })).not.toHaveAttribute('aria-current');
+});
+
+it('has no outline while a diff shows in the editor\'s place, and lists the headings again once the editor shows', async () => {
+  const user = userEvent.setup();
+  const state = sidecar(outlineUnderDiff, [OUTLINED_1]);
+  const page = render(outlinedSession(pageDetail(outlineUnderDiff, 1, OUTLINED_1), 1));
+  await openEditor();
+  expect(await outlineEntries()).toHaveLength(3);
+  agentSaves(state, OUTLINED_1 + '\n## What I recommend\n');
+  page.rerender(outlinedSession(pageDetail(outlineUnderDiff, 1, OUTLINED_1), 2));
+  await user.click(await screen.findByRole('button', { name: 'Show diff' }));
+  expect(screen.getByRole('textbox', { name: 'Markdown' }).closest('.hidden')).not.toBeNull();
+  expect(screen.queryByRole('list', { name: 'Outline' })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Show diff' }));
+  expect(await outlineEntries()).toEqual(['1 Clock test', '3 What I found', '7 How I checked']);
 });

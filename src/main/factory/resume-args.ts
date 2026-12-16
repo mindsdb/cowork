@@ -35,7 +35,7 @@
  * and waits at its prompt: nothing starts a turn until the user types.
  */
 
-import type { ClaudeRelaunchAnswer, CoworkTools, PermissionModeFlag } from '../../shared/factory-contract';
+import type { ClaudeRelaunchAnswer, CoworkTools, HeldPlanGo, PermissionModeFlag } from '../../shared/factory-contract';
 import {
   buildClaudeSessionArgs,
   type ClaudeArgsRefusal,
@@ -58,6 +58,7 @@ export interface ClaudeResumeArgsInput {
   readonly permissionMode: PermissionModeFlag | null;
   readonly extraDirs: readonly string[];
   readonly coworkTools: CoworkTools;
+  readonly pluginDisabled?: boolean;
 }
 
 /* `ultracode` says where Ultracode goes: settings.json carries
@@ -72,7 +73,7 @@ export function buildClaudeResumeArgs(input: ClaudeResumeArgsInput): ClaudeArgsR
     ultracode: input.resumeEffort !== null && input.ultracode,
     permissionMode: input.permissionMode,
     extraDirs: input.extraDirs,
-    coworkTools: input.coworkTools,
+    coworkTools: input.coworkTools, pluginDisabled: input.pluginDisabled,
   });
 }
 
@@ -89,6 +90,7 @@ export interface ClaudeFreshArgsInput {
   readonly permissionMode: PermissionModeFlag | null;
   readonly extraDirs: readonly string[];
   readonly coworkTools: CoworkTools;
+  readonly pluginDisabled?: boolean;
 }
 
 export function buildClaudeFreshArgs(input: ClaudeFreshArgsInput): ClaudeArgsResult {
@@ -101,7 +103,7 @@ export function buildClaudeFreshArgs(input: ClaudeFreshArgsInput): ClaudeArgsRes
     ultracode: input.effort !== null && input.ultracode,
     permissionMode: input.permissionMode,
     extraDirs: input.extraDirs,
-    coworkTools: input.coworkTools,
+    coworkTools: input.coworkTools, pluginDisabled: input.pluginDisabled,
   });
 }
 
@@ -120,16 +122,22 @@ export interface ResumePermissionInput {
      after EnterPlanMode, or a go on the plan, the entry still names the mode
      before it, while the hook's value is exact from the first hook after. */
   readonly hookMode: PermissionModeFlag | null;
+  /* The mode a held approval of the agent's plan starts it in
+     (ClaudeRelaunchAnswer.held_plan_go), or null on any other relaunch. */
+  readonly heldPlanGoMode: HeldPlanGo['permission_mode'] | null;
 }
 
-/* The relaunch's --permission-mode: `plan` while the last hook reported
-   plan mode, so an agent waiting on its plan's go keeps waiting after a
-   restore or Resume, whatever its pick. Else the agent's own pick, else
+/* The relaunch's --permission-mode: the held approval's mode on the first
+   start after an approval that held the agent in plan mode for new picks,
+   since that start carries out the go. Else `plan` while the last hook
+   reported plan mode, so an agent waiting on its plan's go keeps waiting
+   after a restore or Resume, whatever its pick. Else the agent's own pick, else
    `default` when the last mode was Claude Code's manual mode, which a launch
    without the flag would replace with the user's default mode, else none. An
    unreadable transcript may hold a Shift+Tab into manual mode that the hook
    never saw, so it passes `default` too, the stricter of the two. */
 export function resumePermissionMode(input: ResumePermissionInput): PermissionModeFlag | null {
+  if (input.heldPlanGoMode !== null) return input.heldPlanGoMode;
   if (input.hookMode === 'plan') return 'plan';
   if (input.pick !== null) return input.pick;
   const { transcriptMode } = input;
@@ -149,6 +157,7 @@ export interface RelaunchArgsInput {
   readonly newHarnessSessionId: string;
   /* How this relaunch gives the agent Cowork's tools (sideloadDelivery). */
   readonly coworkTools: CoworkTools;
+  readonly pluginDisabled?: boolean;
   /* The Project's extra folders the launcher checked, without any that is
      the working folder or a worktree, passed with --add-dir after
      answer.extra_dirs. */
@@ -174,6 +183,7 @@ export function buildRelaunchArgs(input: RelaunchArgsInput): RelaunchArgsResult 
   const { answer } = input;
   const permissionMode = resumePermissionMode({
     pick: answer.permission_pick, transcriptMode: input.transcriptMode, hookMode: answer.permission_mode,
+    heldPlanGoMode: answer.held_plan_go?.permission_mode ?? null,
   });
   const fresh = answer.conversation_empty;
   const harnessSessionId = fresh ? input.newHarnessSessionId : answer.harness_session_id;
@@ -182,12 +192,12 @@ export function buildRelaunchArgs(input: RelaunchArgsInput): RelaunchArgsResult 
     ? buildClaudeFreshArgs({
       name: answer.name, harnessSessionId, sessionFolder: input.sessionFolder, model: answer.model,
       effort: answer.resume_effort, ultracode: answer.ultracode, permissionMode, extraDirs,
-      coworkTools: input.coworkTools,
+      coworkTools: input.coworkTools, pluginDisabled: input.pluginDisabled,
     })
     : buildClaudeResumeArgs({
       name: answer.name, harnessSessionId, sessionFolder: input.sessionFolder, resumeEffort: answer.resume_effort,
       resumeModel: answer.resume_model, ultracode: answer.ultracode, permissionMode, extraDirs,
-      coworkTools: input.coworkTools,
+      coworkTools: input.coworkTools, pluginDisabled: input.pluginDisabled,
     });
   return result.ok ? { ...result, harnessSessionId, fresh, permissionMode } : result;
 }

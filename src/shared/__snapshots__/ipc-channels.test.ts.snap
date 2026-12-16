@@ -77,6 +77,7 @@ exports[`IPC channel contract > locks the full channel map (a rename here is a b
   "FACTORY_NOTIFIER_STATUS": "factory:notifier-status",
   "FACTORY_NOTIFIER_SYSTEM_SETTINGS": "factory:notifier-system-settings",
   "FACTORY_PERMISSION_READ": "factory:permission-read",
+  "FACTORY_PLAN_RESTART": "factory:plan-restart",
   "FACTORY_QUIT": "factory:quit",
   "FACTORY_QUIT_ANSWER": "factory:quit-answer",
   "FACTORY_QUIT_ASK": "factory:quit-ask",

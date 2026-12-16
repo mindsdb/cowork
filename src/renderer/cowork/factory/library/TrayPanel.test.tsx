@@ -46,6 +46,7 @@ import { authFetch } from '../../api';
 import { changeLocale } from '../../../lib/i18n';
 import { openCapture } from '../capture/captureStore';
 import type { WatchLevel } from '../health/snapshot';
+import { dateTitle } from '../inbox/inboxLabels';
 import { WATCH_CAUSES, type AgentGroup, type InboxSnapshot, type WatchCause } from '../inbox/inboxModel';
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { createSendQueueStore, SendQueueStoreProvider, type SendQueueStore } from '../queue/sendQueueStore';
@@ -377,7 +378,7 @@ async function show(options: ShowOptions = {}) {
 }
 
 /* The right panel's toggle, and its Comments and notes card, which holds the tray. */
-const panelToggle = () => screen.getByRole('button', { name: 'Right panel' });
+const panelToggle = () => screen.getByRole('button', { name: 'Details' });
 const trayCard = () => screen.getByRole('group', { name: 'Comments and notes' });
 const tray = () => within(trayCard());
 
@@ -496,7 +497,7 @@ describe('the Comments and notes card', () => {
     const head = notesHead();
     head.focus();
     fireEvent.keyDown(head, { key: ']' });
-    expect(screen.queryByRole('complementary', { name: 'Right panel' })).toBeNull();
+    expect(screen.queryByRole('complementary', { name: 'Details' })).toBeNull();
     expect(panelToggle()).toHaveFocus();
   });
 
@@ -510,9 +511,9 @@ describe('the Comments and notes card', () => {
     head.focus();
     fireEvent.keyDown(head, { key: ']', metaKey: true });
     fireEvent.keyDown(head, { key: ']', ctrlKey: true, altKey: true });
-    expect(screen.getByRole('complementary', { name: 'Right panel' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Details' })).toBeInTheDocument();
     fireEvent.keyDown(head, { key: ']', altKey: true, shiftKey: true });
-    expect(screen.queryByRole('complementary', { name: 'Right panel' })).toBeNull();
+    expect(screen.queryByRole('complementary', { name: 'Details' })).toBeNull();
     expect(panelToggle()).toHaveFocus();
   });
 
@@ -559,7 +560,7 @@ describe('the Comments and notes card', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     await settle();
     expect(screen.queryByRole('group', { name: 'Comments and notes' })).toBeNull();
-    const panel = screen.getByRole('complementary', { name: 'Right panel' });
+    const panel = screen.getByRole('complementary', { name: 'Details' });
     expect(within(panel).getByRole('group', { name: 'Properties' })).toBeInTheDocument();
     expect(within(panel).getByRole('group', { name: 'Activity' })).toBeInTheDocument();
   });
@@ -3564,6 +3565,8 @@ describe('a send the user takes back', () => {
     const row = sentList().getByRole('listitem');
     expect(row).toHaveAttribute('data-send-id', 's1');
     expect(row).toHaveTextContent(/^To Build· 1 notejust now/);
+    const returnedAt = row.querySelector('time')!;
+    expect(returnedAt).toHaveAttribute('title', dateTitle(returnedAt.dateTime, 'en'));
     expect(row).toHaveTextContent(LOST_ROW);
     expect(row).toHaveAttribute('data-attention', '');
     expect(within(row).queryByRole('button', { name: 'Resolve' })).toBeNull();
@@ -4018,6 +4021,8 @@ describe('the Sent tab', () => {
     expect(rows[0]).toHaveTextContent('Sending…');
     expect(rows[0]).toHaveTextContent('To Build· 2 notes1 min ago');
     expect(rows.at(-1)).toHaveTextContent('To Build· 1 note5 min ago');
+    const sentAt = rows[0].querySelector('time')!;
+    expect(sentAt).toHaveAttribute('title', dateTitle(sentAt.dateTime, 'en'));
   });
 
   it('shows the stored answer in its own row and opens the thread even when only a version answered', async () => {
@@ -4050,7 +4055,7 @@ describe('the Sent tab', () => {
     });
     fireEvent.click(panel.getByRole('button', { name: 'Open the thread' }));
     await settle();
-    expect(screen.getByRole('complementary', { name: 'Right panel' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Details' })).toBeInTheDocument();
     expect(panelToggle()).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('tab', { name: 'Page' })).toHaveAttribute('aria-selected', 'true');
   });

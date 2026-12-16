@@ -152,8 +152,8 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 .factory-ask__choices .factory-ask__option { padding: 4px 0; }
 .factory-ask .factory-ask__option small { margin: 0; color: var(--ink-2); font-size: 12px; font-weight: 400; line-height: 1.35; }
 /* A question's Your answer, alone or in a set: R7-Asks-v3's 12px label over
-   the plan input's box. A set's options keep their own margins, so its
-   answer keeps the lone question's 10px gap above. */
+   the box it shares with the plan's input. A set's options keep their own
+   margins, so its answer keeps the lone question's 10px gap above. */
 .factory-ask .factory-ask__answer-label { display: grid; gap: 4px; color: var(--ink-2); font-size: 12px; line-height: 1.5; }
 .factory-ask .code-question .factory-ask__answer-label { margin-top: 10px; }
 /* D-Expiry's closed row: a fainter frame sets it apart from an open card,
@@ -237,8 +237,23 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
   font: inherit;
 }
 
-/* A hand-off's question, at the board's size and weight. */
-.factory-ask .code-decision-tray__question.factory-ask__next { font: 600 14px/1.4 var(--font-sans); }
+/* A hand-off's question, at the board's size, weight and line height. */
+.factory-ask .code-decision-tray__question.factory-ask__next { font: 600 14px/1.5 var(--font-sans); }
+/* A hand-off's question, with the agent that suggested its picks beside it
+   on the same baseline in 12px --ink-3 at line height 1.5, as D-NextMore and
+   R7-Asks draw them. The Details popup's title takes the same line. */
+.factory-ask__next-head,
+.factory-ask-details__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+.factory-ask__suggester {
+  color: var(--ink-3);
+  font: 400 12px/1.5 var(--font-sans);
+}
 
 /* A draft PR card, as the D-DraftPR board draws it: its text centered beside
    its buttons, at the board's line height of 1.5, its lines 2px apart, the
@@ -291,7 +306,7 @@ body:not([data-theme="dark"]) .factory-ask__quiet,
 body:not([data-theme="dark"]) .factory-ask--draft-pr .factory-ask__deadline { color: var(--ink-2); }
 body:not([data-theme="dark"]) .factory-ask__pr-title { color: var(--ink); }
 
-/* A Claude Code agent's own plan, in full (R7-Asks-v2 with R7-Agent's input
+/* A Claude Code agent's own plan, in full (R7-Asks-v2 with R7-PlanAsk's input
    field): the plan, the effort, the input, then the buttons on a row of
    their own, aligned right, and the keys' line under them. The plan's box
    is the card's only scroller, so the tray takes the card's whole height
@@ -333,18 +348,44 @@ body:not([data-theme="dark"]) .factory-ask__pr-title { color: var(--ink); }
 }
 .factory-ask__plan:focus-visible { outline: none; }
 .factory-ask__effort { color: var(--ink-2); font-size: 13px; line-height: 1.5; }
-/* R7-Agent's input: one line, 38px tall, a 9px corner, on the page's own
-   fill. A question's Your answer takes the same box (R7-Asks-v3). */
+/* R7-PlanAsk: a Codex writer's plan says the build's effort as one
+   read-only row, 30px tall, in the card's text color. */
+.factory-ask__effort--read-only { display: flex; align-items: center; min-height: 30px; margin: 0; color: var(--ink); font-size: 12.5px; }
+/* R7-PlanAsk: the Effort and Ultracode rows, 30px tall with 2px
+   between them, each a 148px label then its control 10px after it, and 10px
+   between the rows, the restart line and the parts around them. The card's
+   column puts 6px between its parts, so the block adds 4px on each side. */
+.factory-ask__plan-build { display: grid; gap: 10px; min-width: 0; margin: 4px 0; }
+.factory-ask__plan-picks { display: flex; flex-direction: column; gap: 2px; }
+.factory-ask__plan-pick { display: flex; align-items: center; gap: 10px; min-height: 30px; }
+.factory-ask__plan-pick-label { flex: none; width: 148px; color: var(--ink-3); font-size: 12px; line-height: 1.5; }
+.factory-ask__plan-control { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+/* The tag sits 6px after the level in the pill, and 6px after On or Off,
+   on the board's 1.5 line. */
+.factory-ask__plan-picks .factory-start__suggested { margin-left: 0; line-height: 1.5; }
+.factory-ask__plan-picks .meta-pill { line-height: 1.5; }
+.factory-ask__plan-switch { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 12.5px; line-height: 1.5; }
+.factory-ask__plan-restart { margin: 0; color: var(--ink-3); font-size: 12px; line-height: 1.45; }
+/* --ink-3 falls below WCAG AA on the amber tint in the light theme, so the
+   rows' labels and the restart line take --ink-2 there. */
+body:not([data-theme="dark"]) :is(.factory-ask__plan-pick-label, .factory-ask__plan-restart) { color: var(--ink-2); }
+/* R7-PlanAsk's plan input. A question's Your answer shares its box, so one
+   rule draws both: 8px 10px in, an 8px corner and a --line border, with
+   12.5px text and no grip, on the page's own fill. Each field's rows set its
+   height. Their fill and placeholder no token holds, so they take the
+   board's values in the look it draws, Normal Dark. */
 .factory-ask :is(.factory-ask__plan-input, .factory-ask__answer-input) {
-  min-height: 38px;
-  padding: 8px 12px;
-  border-color: var(--border-strong);
-  border-radius: 9px;
+  min-height: 0;
+  padding: 8px 10px;
+  border-color: var(--line);
+  border-radius: 8px;
   background: var(--surface-0);
-  font: 400 13.5px/1.5 var(--font-sans);
+  font: 400 12.5px/1.45 var(--font-sans);
   resize: none;
 }
 .factory-ask :is(.factory-ask__plan-input, .factory-ask__answer-input)::placeholder { color: var(--ink-3); }
+body[data-skin="normal"][data-theme="dark"] .factory-ask :is(.factory-ask__plan-input, .factory-ask__answer-input) { background: #0B1322; }
+body[data-skin="normal"][data-theme="dark"] .factory-ask :is(.factory-ask__plan-input, .factory-ask__answer-input)::placeholder { color: #5A6A8A; }
 .factory-ask__keys { margin: 0; padding: 0 14px 12px; color: var(--ink-3); font-size: 11.5px; line-height: 1.5; }
 .factory-ask__untyped { display: grid; gap: 6px; min-width: 0; }
 .factory-ask__untyped textarea { min-height: 38px; }
@@ -385,7 +426,7 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 /* The agent page's and the work item page's open asks and errors, one row
    each (AskRow), as RT3-After-Rows draws them: "N waiting on you", then the
    rows in one box. */
-.factory-ask-rows { display: grid; gap: 0; min-width: 0; }
+.factory-ask-rows { display: grid; gap: 0; min-width: 0; container: factory-ask-rows / inline-size; }
 .factory-ask-rows__head { margin: 0; padding: 0 2px 6px; color: var(--ink-3); font-size: 12px; }
 /* Two classes, so the count stays amber over the dark theme's
    body[data-theme="dark"] b. */
@@ -430,6 +471,21 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-ask-row__icon[data-kind="permission"] { color: var(--warning); }
 .factory-ask-row__kind { flex: none; width: 84px; overflow: hidden; color: var(--ink-3); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
 .factory-ask-row__text { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.factory-ask__estimate { color: var(--ink-2); overflow-wrap: anywhere; }
+.factory-ask-row__description {
+  min-width: 0;
+  max-width: 45%;
+  color: var(--ink-2);
+  font-size: 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@container factory-ask-rows (max-width: 639px) {
+  .factory-ask-row[data-factory-ask-kind="plan_review"] { flex-wrap: wrap; row-gap: 2px; }
+  .factory-ask-row[data-factory-ask-kind="plan_review"] .factory-ask-row__text { flex-basis: 0; }
+  .factory-ask-row__description { order: 1; flex: 1 0 100%; max-width: none; padding-inline-start: 25px; box-sizing: border-box; }
+}
 .factory-ask-row__text code {
   padding: 0 4px;
   border-radius: 4px;

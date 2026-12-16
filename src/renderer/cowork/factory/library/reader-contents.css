@@ -13,25 +13,50 @@
   min-height: 0;
 }
 .library-reader { flex: 1; min-height: 0; overflow: auto; }
-/* One column holds the page's lines and its text: 640 px wide, or 560 px
-   while the page's right panel shows. It keeps 40 px to its right in a
-   narrow pane, room for the line labels, which sit in the gutter to the
-   right of the text. A Library page puts it on the main column's 22 px
-   edge, as the title and the pills sit; elsewhere, such as an old version's
-   dialog, it centers. */
+/* One column holds the page's lines and its text. It keeps 40 px to its
+   right, room for the line labels, which sit in the gutter to the right of
+   the text. An old version's dialog centers it at 640 px. A Library page
+   puts it on the main column's 22 px edge, as the title and the pills sit,
+   with no maximum: the text takes every pixel between that edge and the
+   gutter before the outline, at every pane size, in Read and in Edit. */
 .library-reader-column {
   box-sizing: border-box;
-  width: min(var(--library-column, 640px), calc(100% - 62px));
+  width: min(640px, calc(100% - 62px));
   margin-inline: auto;
   padding: 14px 0 40px;
 }
-.library-page .library-reader-column { margin-inline: 22px 0; }
-.library-page__main[data-panel="open"] { --library-column: 560px; }
+/* The main column, between the side bar and the right panel, is the
+   container the page's widths follow. The outline is 230 px from 1,052 px
+   of main column and 160 px from 733 px; a narrower pane, such as one side
+   of a split, keeps a fifth of the pane, or 160 px beside the right panel.
+   Lines outside the reader, such as the page's failures, the loading line
+   and a header over a diff, take the text column's width from it. */
+.library-page__col { container: library-main / inline-size; }
+.library-page__views { --library-outline: clamp(112px, 21cqi, 230px); }
+@container library-main (width < 733px) {
+  .library-page__views:has(> .library-page__main[data-panel="open"]) { --library-outline: 160px; }
+}
+@container library-main (width >= 733px) {
+  .library-page__views { --library-outline: 160px; }
+}
+@container library-main (width >= 1052px) {
+  .library-page__views { --library-outline: 230px; }
+}
+.library-page .library-reader-column {
+  width: calc(100cqi - var(--library-outline) - 62px);
+  margin-inline: 22px 0;
+}
+/* Inside the reader the column measures its own scroll area, which the
+   outline already leaves, so a scroll bar that takes room never pushes the
+   text under it. Beside margin threads it keeps 54 px (tray.css). */
+.library-page .library-reader-layout .library-reader-column { width: calc(100% - 62px); }
+.library-page .library-reader-thread-layout > .library-reader-column { width: calc(100% - 54px); }
 /* The reader's text: 16px section headings 6px under the 12px block gap,
    and 14px text at a 1.65 line height. */
 .library-reader-column .markdown-content h2 { margin: 6px 0 0; font-size: 16px; line-height: 24px; }
 .library-reader-column .markdown-content :is(p, li) { line-height: 1.65; }
-.library-reader-main > .library-reader-notice { width: min(var(--library-column, 640px), calc(100% - 62px)); margin-inline: 22px 0; box-sizing: border-box; }
+.library-reader-main > .library-reader-notice { width: min(640px, calc(100% - 62px)); margin-inline: 22px 0; box-sizing: border-box; }
+.library-page .library-reader-main > .library-reader-notice { width: calc(100% - 62px); }
 
 /* A block's line label, and a heading's Copy address chip, show only while
    the block is pointed at or holds focus. Opacity keeps them in the tab order,
@@ -40,16 +65,17 @@
 .library-passage > [data-passage-controls] { opacity: 0; transition: opacity 120ms ease; }
 .library-passage:is(:hover:not(:has(.library-passage:hover)), :focus-within:not(:has(.library-passage:focus-within))) > [data-passage-controls],
 .library-passage > [data-passage-controls][data-feedback] { opacity: 1; }
-/* The line label sits in a zero-width second column and overflows 14 px
-   past the text's right edge into the gutter, on the block's first baseline,
-   so the text keeps the column's full width. */
-.library-passage-line > [data-passage-controls] { margin-inline-start: 14px; width: max-content; }
+/* The line label sits in a zero-width second column and overflows 4 px
+   past the text's right edge into the 40 px gutter, on the block's first
+   baseline, so the text keeps the column's full width. A label up to "L999"
+   ends inside the gutter, so the reader never scrolls sideways. */
+.library-passage-line > [data-passage-controls] { margin-inline-start: 4px; width: max-content; }
 /* A small outlined chip, as E-Reader draws "L7". */
 .library-passage [data-copy-line] {
   box-sizing: border-box;
   height: 18px;
   min-width: 0;
-  padding: 0 5px;
+  padding: 0 3px;
   border: 1px solid var(--line-2);
   border-radius: 4px;
   background: transparent;
@@ -97,8 +123,8 @@
 .library-contents {
   box-sizing: border-box;
   /* 230 px beside a full-width page, and about a fifth of a split pane, where
-     its side padding narrows to 12 px as R3-PageFindings draws it. Beside
-     the page's right panel it is 160 px, as R8-Reader-Linear-v3 draws it. */
+     its side padding narrows to 12 px as R3-PageFindings draws it. A Library
+     page sets its width from the main column (--library-outline, above). */
   width: clamp(112px, 21%, 230px);
   flex-shrink: 0;
   overflow: auto;
@@ -107,7 +133,13 @@
   color: var(--ink-3);
   font-size: 12.5px;
 }
-.library-page__main[data-panel="open"] .library-contents { width: 160px; padding-inline: 12px; }
+.library-page .library-contents { width: var(--library-outline); }
+@container library-main (width < 1052px) {
+  .library-page .library-contents { padding-inline: 12px; }
+}
+@container library-main (width >= 1052px) {
+  .library-page .library-contents { padding-inline: 16px; }
+}
 .library-contents p { margin: 0 0 10px; font-size: 11.5px; font-weight: 600; color: var(--ink-3); }
 .library-contents ul { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .library-contents li[data-level="2"] { padding-inline-start: .5rem; }

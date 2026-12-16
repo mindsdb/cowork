@@ -3,7 +3,8 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PageSummary } from '../library/pages';
 import { agent, minutesAgo, NOW, workItemUuid } from './inboxFixtures';
-import { findingDate, WorkItemFindings } from './WorkItemFindings';
+import { dateTitle, dayLabel } from './inboxLabels';
+import { WorkItemFindings } from './WorkItemFindings';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -12,7 +13,6 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 const ID = workItemUuid(12);
-const t = (key: string, vars?: Record<string, unknown>) => (key === 'workItemPage.findings.today' ? `today, ${vars?.time}` : key);
 const clock = (at: string) => new Date(at).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' });
 
 function finding(id: string, title: string, fields: Partial<PageSummary> = {}): PageSummary {
@@ -39,6 +39,8 @@ describe("the work item page's Findings card", () => {
     render(<WorkItemFindings pages={PAGES} agents={[review]} onOpenFinding={vi.fn()} />);
     const card = screen.getByRole('group', { name: 'Findings' });
     expect(card.querySelector('.factory-panel-card__count')).toHaveTextContent(/^3$/);
+    /* A screen reader hears what the count counts, not "Findings3". */
+    expect(within(card).getByRole('button', { expanded: true })).toHaveAccessibleName('Findings 3 pages');
     const rows = within(card).getAllByRole('button').filter(button => button.classList.contains('factory-wi-findings__row'));
     expect(rows.map(row => [row.querySelector('.factory-wi-findings__title')?.textContent, row.querySelector('.factory-wi-findings__meta')?.textContent]))
       .toEqual([
@@ -46,8 +48,11 @@ describe("the work item page's Findings card", () => {
         ['Where the sync job calls the API', `Build·today, ${clock(minutesAgo(40))}`],
         ['A note with no writer', `today, ${clock(minutesAgo(90))}`],
       ]);
-    expect(rows[0]).toHaveAccessibleName(`PR #812: the backoff had no upper wait, a findings note by Review, today, ${clock(minutesAgo(3))}`);
-    expect(rows[2]).toHaveAccessibleName(`A note with no writer, a findings note, today, ${clock(minutesAgo(90))}`);
+    /* A row's name says no kind, since a work item's pages are plans and
+       answers as well as findings. */
+    expect(rows[0]).toHaveAccessibleName(`PR #812: the backoff had no upper wait, by Review, today, ${clock(minutesAgo(3))}`);
+    expect(rows[2]).toHaveAccessibleName(`A note with no writer, today, ${clock(minutesAgo(90))}`);
+    expect(within(card).getByRole('list')).toHaveAccessibleName('Pages, newest first');
     const time = rows[0].querySelector('time');
     expect(time).toHaveAttribute('datetime', minutesAgo(3));
     expect(time).toHaveAttribute('title', new Date(minutesAgo(3)).toLocaleString('en', { dateStyle: 'full', timeStyle: 'short' }));
@@ -73,13 +78,14 @@ describe("the work item page's Findings card", () => {
 describe("a finding's date", () => {
   const daysAgo = (days: number) => new Date(NOW - days * 86_400_000).toISOString();
 
-  it('reads "today" with the time for a page from today', () => {
-    expect(findingDate(t, minutesAgo(5), NOW, 'en')).toBe(`today, ${clock(minutesAgo(5))}`);
-  });
-
-  it('names the weekday and the date within the past week, the date this year, and the year before it', () => {
-    expect(findingDate(t, daysAgo(3), NOW, 'en')).toBe(new Date(daysAgo(3)).toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' }));
-    expect(findingDate(t, daysAgo(10), NOW, 'en')).toBe(new Date(daysAgo(10)).toLocaleDateString('en', { month: 'short', day: 'numeric' }));
-    expect(findingDate(t, daysAgo(400), NOW, 'en')).toBe(new Date(daysAgo(400)).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' }));
+  it('reads as every Factory date does, the weekday within the week and the year before this one, with the full date and time on hover', () => {
+    const older = [finding('f4', 'Three days back', { updated_at: daysAgo(3) }), finding('f5', 'A year back', { updated_at: daysAgo(400) })];
+    render(<WorkItemFindings pages={older} agents={[]} onOpenFinding={vi.fn()} />);
+    for (const page of older) {
+      const time = screen.getByText(dayLabel(page.updated_at, NOW, 'en'), { selector: 'time' });
+      expect(time).toHaveAttribute('title', dateTitle(page.updated_at, 'en'));
+    }
+    expect(screen.getByText(dayLabel(daysAgo(3), NOW, 'en'), { selector: 'time' }).textContent).toMatch(/^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}$/);
+    expect(screen.getByText(dayLabel(daysAgo(400), NOW, 'en'), { selector: 'time' }).textContent).toMatch(/, \d{4}$/);
   });
 });

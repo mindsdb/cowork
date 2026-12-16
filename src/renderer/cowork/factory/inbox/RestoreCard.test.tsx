@@ -64,12 +64,12 @@ describe('RestoreCard', () => {
   it('says when Cowork closed and how many agents were open, in the plural and the singular', async () => {
     launch.restoreCard.mockResolvedValue(CARD);
     const view = render(<RestoreCard />);
-    expect(await screen.findByText(/^Cowork closed unexpectedly at 9:41\sPM\. 3 agents were open\.$/)).toBeVisible();
+    expect(await screen.findByText(/^Cowork closed unexpectedly today, 9:41\sPM\. 3 agents were open\.$/)).toBeVisible();
     view.unmount();
 
     launch.restoreCard.mockResolvedValue({ ...CARD, agentCount: 1, agents: [CARD.agents[0]] });
     render(<RestoreCard />);
-    expect(await screen.findByText(/^Cowork closed unexpectedly at 9:41\sPM\. 1 agent was open\.$/)).toBeVisible();
+    expect(await screen.findByText(/^Cowork closed unexpectedly today, 9:41\sPM\. 1 agent was open\.$/)).toBeVisible();
   });
 
   it("names each agent by its kind with its work item or the coordinator's project, and marks the ones that came back", async () => {

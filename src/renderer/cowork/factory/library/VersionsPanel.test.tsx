@@ -167,7 +167,7 @@ it('labels a suspected writer by the captured session name, or by its ID when th
   expect(screen.getByText('Your editor · changed outside Cowork')).toBeInTheDocument();
 });
 
-it('dates a version by the minute within the hour, by the time today, by the weekday within the week, then by the date', async () => {
+it('dates a version by the minute within the hour, by the time today, by the weekday within the week, then by the date, with the full date on hover', async () => {
   /* A Friday evening. */
   const now = new Date(2026, 11, 4, 22, 41).getTime();
   vi.spyOn(Date, 'now').mockReturnValue(now);
@@ -184,7 +184,9 @@ it('dates a version by the minute within the hour, by the time today, by the wee
   const times = rows().map(([, time]) => time);
   expect(times.slice(0, 2)).toEqual(['1 min ago', '59 min ago']);
   expect(times[2]).toMatch(/^today, 9:02\sPM$/);
-  expect(times.slice(3)).toEqual(['Mon', 'Nov 20']);
+  expect(times.slice(3)).toEqual(['Mon, Nov 30', 'Nov 20']);
+  const oldest = within(screen.getByRole('list')).getAllByRole('listitem').at(-1)!.querySelector('time');
+  expect(oldest).toHaveAttribute('title', expect.stringMatching(/^Friday, November 20, 2026(?:,| at) 9:00\sAM$/));
 });
 
 it('names a session version by its session when the page names no agent', async () => {
@@ -552,7 +554,7 @@ it('keeps the reader mounted under the Activity view and its diff, and the right
   const versions = openActivity();
   const article = screen.getByRole('article');
   expect(article).toContainElement(versions);
-  expect(article.nextElementSibling).toBe(screen.getByRole('complementary', { name: 'Right panel' }));
+  expect(article.nextElementSibling).toBe(screen.getByRole('complementary', { name: 'Details' }));
   expect(inReader('The clock drifts by 2 s.')).toBe(reader);
   expect(reader).not.toBeVisible();
   fireEvent.click(await within(versions).findByRole('button', { name: /^Version 3/ }));
