@@ -533,6 +533,7 @@
     "tryIt": "Probar este ejemplo",
     "startNote": "Pone el mensaje en el cuadro. Nada se ejecuta hasta que presionas Enviar.",
     "tryItNote": "Lo ejecuta ahora con datos de muestra, como una tarea nueva.",
+    "tryItPublicNote": "Lo ejecuta ahora con datos públicos, como una tarea nueva.",
     "ownFile": "Usar mi propio archivo",
     "makeSomethingNew": "Crea algo nuevo",
     "howToStart": "¿Cómo quieres empezar?",

@@ -148,6 +148,8 @@ function Example({ entry, openExternal }) {
 
 function Detail({ entry, position, total, query, onBack, onGallery = onBack, onStep, crumb, onStart, onOwnWork, onHide, openExternal, reserveCorner, focusRequest, homeState }) {
   const now = startsNow(entry, homeState);
+  // A report that refreshes is made from public data, not a sample.
+  const runNote = entry.sample?.refreshes ? 'gallery.tryItPublicNote' : 'gallery.tryItNote';
   const { t } = useTranslation('shell');
   const headingRef = useRef(null);
   // Opening an example hides the row that had focus, which would drop focus to
@@ -204,7 +206,7 @@ function Detail({ entry, position, total, query, onBack, onGallery = onBack, onS
           primary={{ label: t(now ? 'gallery.tryIt' : 'gallery.start'), onClick: () => onStart(entry, now) }}
           secondary={takesOwnFile(entry) && onOwnWork ? { label: t('gallery.ownFile'), onClick: onOwnWork } : null}
         />
-        <p className="m-0 text-[12px] text-ink-3 text-right">{t(now ? 'gallery.tryItNote' : 'gallery.startNote')}</p>
+        <p className="m-0 text-[12px] text-ink-3 text-right">{t(now ? runNote : 'gallery.startNote')}</p>
       </div>
     </div>
   );

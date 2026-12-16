@@ -253,6 +253,16 @@ describe('GalleryColumn example', () => {
     expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ id: 'research-a-prospect-and-draft-outreach' }), true);
   });
 
+  it('says a report that refreshes runs on public data, not a sample', async () => {
+    const rates = readGalleryManifest({
+      version: 1, sections: [], startHere: [],
+      entries: [entry({ id: 'a-report-that-updates-itself', mode: 'reports', title: 'Make a report that updates itself' })],
+    }, `${CONSOLE}/gallery-examples/manifest.json`);
+    const { user } = setup({ manifest: rates });
+    await user.click(screen.getByRole('button', { name: /Make a report that updates itself/ }));
+    expect(screen.getByText('Runs it now on public data, as a new task.')).toBeInTheDocument();
+  });
+
   it('only fills the box for an example that can take the person\'s file', async () => {
     const { user, onStart } = setup();
     await user.click(rows()[2]);

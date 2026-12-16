@@ -327,6 +327,25 @@ describe('HomeView website arrival on an example', () => {
     expect(await screen.findByDisplayValue(sample.prompt)).toBeInTheDocument();
   });
 
+  it('on a phone, lists no examples under the one it placed, and lists them again once Reports is picked by hand', async () => {
+    const width = window.innerWidth;
+    window.innerWidth = 390;
+    try {
+      arriveFromSite(REPORT_LINK);
+      render(<Home showFor={vi.fn()} available={false} galleryOffered={false} />);
+      const user = userEvent.setup();
+      expect(await screen.findByDisplayValue(sample.prompt)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Find out why sales fell/ })).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', REMOVE_REPORTS));
+      await user.click(await screen.findByRole('button', { name: /All actions/i }));
+      await user.click(await screen.findByRole('button', { name: 'Reports' }));
+      expect(await screen.findByRole('button', { name: /Find out why sales fell/ })).toBeInTheDocument();
+    } finally {
+      window.innerWidth = width;
+    }
+  });
+
   it('goes back to a normal Home once its use case leaves the box', async () => {
     arriveFromSite(REPORT_LINK);
     render(<Home showFor={vi.fn()} />);

@@ -527,6 +527,9 @@ export default function HomeView({
   // its use case is in the box: Home's heading names it, and once it is in the
   // box a line says it is ready to run.
   const [siteExample, setSiteExample] = useState(null);
+  // On a phone, the example a website link placed shows its picture in place
+  // of the list of examples, which would only repeat it.
+  const phoneExample = isMobile && !galleryOffered && Boolean(siteExample?.placed && taskMode);
   // A brand-new account that signed up from the desktop app (ENG-4288). Home
   // greets it with one line that says it can start here or go back to the app.
   // A sign-up from Cowork web gets no notice: that person is already where
@@ -1265,13 +1268,6 @@ export default function HomeView({
             </div>
           ) : (
             <>
-            {siteExample && !galleryOffered && (
-              <ArrivalExample
-                mode={taskMode}
-                sample={siteExample.arrival.sample}
-                className="w-full max-w-[var(--composer-max-width,640px)] mb-4"
-              />
-            )}
             {phoneStarts && (
               <UseCaseStarts
                 mode={taskMode}
@@ -1391,6 +1387,13 @@ export default function HomeView({
                 {t('home.siteExampleHint')}
               </Alert>
             )}
+            {phoneExample && (
+              <ArrivalExample
+                mode={taskMode}
+                sample={siteExample.arrival.sample}
+                className="mt-3 w-full max-w-[var(--composer-max-width,640px)]"
+              />
+            )}
             {handoffHint && taskMode && (
               <Alert variant="info" role="status" className="mt-3 w-full max-w-[var(--composer-max-width,640px)]">
                 {t('home.handoffHint')}
@@ -1412,7 +1415,7 @@ export default function HomeView({
                   />
                 ))
                 : taskMode
-                ? (onPrefill && !(onShowUseCase && isUseCase(taskMode)) && !phoneStarts && (
+                ? (onPrefill && !(onShowUseCase && isUseCase(taskMode)) && !phoneStarts && !phoneExample && (
                   <TaskModeSamples
                     mode={taskMode}
                     onPick={(prompt) => {
