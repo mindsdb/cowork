@@ -347,6 +347,20 @@ describe('a chart whose table or columns are deleted', () => {
     expect(chartAfter(doc, { op: 'delete_rows', table: 'b_t', rows: ['r_1', 'r_2'] })).toEqual(linked);
   });
 
+  it('never moves to another column with the deleted one\'s name', () => {
+    const twins = table('b_t');
+    twins.columns[2].name = 'Price';
+    const doc = docOf(twins, { ...chart, source: { ...source, y: ['Price'] } });
+    expect(chartAfter(doc, dropColumn('c_s'))).toEqual({ ...kept, series: [{ name: 'Price', values: [3, null] }] });
+    expect(chartAfter(doc, dropColumn('c_p')).source).toEqual({ ...source, y: ['Price'] });
+  });
+
+  it('reads a label of two lines as one', () => {
+    const lines = table('b_t');
+    lines.rows[0].cells.c_v = 'Q1\n2026';
+    expect(chartAfter(docOf(lines, chart), del).x).toEqual(['Q1 2026', 'Beta']);
+  });
+
   it('never takes the numbers of another table that was there, only of a copy or a new one', () => {
     expect(chartAfter(docOf(table('b_o', '99'), table('b_t'), chart), del)).toEqual(kept);
     expect(chartAfter(docOf(table('b_o'), table('b_t'), chart), del)).toEqual(linked);

@@ -514,7 +514,7 @@ export function chartData(block, tab) {
   if (!table) return { labels: [], series: [], table: null, missing: 'table' };
   const { xcol, ycols } = chartColumns(table, src);
   if (!xcol) return { labels: [], series: [], table, missing: 'x' };
-  const labels = table.rows.map((r) => inlineToPlain(r.cells[xcol.id] || ''));
+  const labels = table.rows.map((r) => inlineToPlain((r.cells[xcol.id] || '').replace(/\n/g, ' ')));
   const series = ycols.map((c) => ({ name: c.name, values: table.rows.map((r) => toNumber(r.cells[c.id])) }));
   return { labels, series, table, columns: [...new Set([xcol, ...ycols])] };
 }
@@ -532,13 +532,23 @@ function keepChartData(before, after) {
     const { xcol, ycols } = chartColumns(table, src);
     return !!xcol && ycols.length > 0;
   };
+  // A column the chart drew is gone, and its name now finds another one that was
+  // there (the editor names each new column "Column"). A column with a new id
+  // counts as the same one written again.
+  const takesNamesake = (was, now, src) => {
+    const idsOf = (table) => { const { xcol, ycols } = chartColumns(table, src); return [xcol, ...ycols].filter(Boolean).map((c) => c.id); };
+    const has = (table, id) => table.columns.some((c) => c.id === id);
+    const drew = idsOf(was);
+    return drew.some((id) => !has(now, id)) && idsOf(now).some((id) => !drew.includes(id) && has(was, id));
+  };
   for (const tab of after.tabs) {
     const wasTab = before.tabs.find((t) => t.id === tab.id);
     if (!wasTab) continue;
     for (const b of tab.blocks) {
       if (b.type !== 'chart' || !b.source) continue;
       const own = tab.blocks.find((t) => t.id === b.source.table && t.type === 'table');
-      if (own && canDraw(own, b.source)) continue;
+      const wasOwn = own && wasTab.blocks.find((x) => x.id === own.id);
+      if (own && canDraw(own, b.source) && !(wasOwn && takesNamesake(wasOwn, own, b.source))) continue;
       const old = wasTab.blocks.find((x) => x.id === b.id);
       // A source this edit wrote is the person's own choice, whatever it draws.
       if (!old || !sameValue(old.source, b.source)) continue;
