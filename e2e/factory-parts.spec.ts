@@ -532,9 +532,11 @@ test.describe("a Claude Code agent's own plan and question", () => {
 
   /* The tag, the state and the buttons once took the whole row in Auto, and
      the words of the ask, the only part that shrinks, were gone. */
-  for (const width of [520, 300]) {
-    test(`an Auto row at ${width}px shows the start of what it asks beside its tag, and keeps every control inside it`, async ({ page }) => {
+  for (const [width, font] of [[520, ''], [300, ''], [300, 'monospace']] as const) {
+    // A wide font too, since a row that just fits in macOS's font wraps in Linux's or the 8-Bit look's.
+    test(`an Auto row at ${width}px${font && ` in ${font}`} shows the start of what it asks beside its tag, and keeps every control inside it`, async ({ page }) => {
       await openAgent(page, '?case=auto-rows');
+      if (font) await page.addStyleTag({ content: `.factory-ask-row, .factory-ask-row * { font-family: ${font} !important; }` });
       const rows = page.locator(`[data-state="auto ${width}"] .factory-ask-row`);
       await expect(rows).toHaveCount(5);
       for (const row of await rows.all()) {
@@ -554,7 +556,7 @@ test.describe("a Claude Code agent's own plan and question", () => {
         }
         await expect.soft(text).toHaveAttribute('title', /\S/);
       }
-      await shot(page, `auto-rows-${width}`, page.locator(`[data-state="auto ${width}"]`));
+      await shot(page, `auto-rows-${width}${font && `-${font}`}`, page.locator(`[data-state="auto ${width}"]`));
     });
   }
 

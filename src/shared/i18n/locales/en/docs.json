@@ -109,6 +109,7 @@
       "chart": "Chart",
       "metrics": "Metrics",
       "code": "Code",
+      "diagram": "Diagram",
       "image": "Image",
       "divider": "Divider",
       "pending": "Section to write",
@@ -162,6 +163,7 @@
       "callout": "Callout",
       "table": "Table",
       "chart": "Chart",
+      "mermaid": "Diagram",
       "metrics": "Metrics",
       "code": "Code",
       "divider": "Divider",
@@ -233,6 +235,17 @@
     "tableOption": "Table {number}: {columns}",
     "total": "Total",
     "totalUnit": "Total ({unit})"
+  },
+  "diagram": {
+    "label": "Diagram",
+    "loading": "Drawing diagram…",
+    "failed": "This diagram can’t be drawn.",
+    "failedReason": "This diagram can’t be drawn: {reason}",
+    "view": {
+      "label": "View",
+      "diagram": "Diagram",
+      "code": "Code"
+    }
   },
   "table": {
     "kind": {
