@@ -124,9 +124,10 @@ export function deriveUsageGauge(usage, { providerType = 'minds-cloud', model = 
   const cantPayKnown = balanceUseOff || balanceKnownEmpty(usage) || (!canPay && readsEmpty(usage.balance));
   // A comparison can run one model on both sides: it is still one model.
   const picks = models?.length ? models.filter((p, i) => models.findIndex((q) => q.id === p.id) === i) : [{ id: pickedModelId(model), coveredByTier }];
-  // With a balance that can't pay, the router's next task falls back to a model
-  // the allowance covers, so only an explicit pick is left stuck outside it.
-  const fallsBack = viaRouter && !canPay;
+  // With a balance known not to pay, the router's next task falls back to a model
+  // the allowance covers, so only an explicit pick is left stuck outside it. A
+  // comparison's models are explicit picks, even with the composer on the router.
+  const fallsBack = viaRouter && !models?.length && !canPay && cantPayKnown;
   const paidModels = noAllowance || fallsBack ? [] : picks.filter((p) => !allowanceCovers(p.id, p.coveredByTier, plan)).map((p) => p.id);
   // A comparison may run one model on the allowance and the other on the
   // balance: the limits still apply, and the balance pays for the other side.

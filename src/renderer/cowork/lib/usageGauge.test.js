@@ -192,6 +192,21 @@ describe('deriveUsageGauge: the balance paying', () => {
     expect(gauge(off, { ...pick, viaRouter: true })).toMatchObject({ reason: null, willStop: false, source: 'plan' });
   });
 
+  it("a comparison's own picks never fall back, whatever the composer is on", () => {
+    const usage = read({ plan: plan('free', 10, 10), freeTokens: free(0.9), balance: balance(0) });
+    const air = { id: 'mindshub_air', coveredByTier: 'free' };
+    const opus = { id: 'opus', coveredByTier: 'pro' };
+    const astra = { id: 'gpt-6-astra', coveredByTier: 'pro' };
+    expect(gauge(usage, { models: [air, opus], viaRouter: true })).toMatchObject({ mixedBlocked: true, paidModels: ['opus'] });
+    expect(gauge(usage, { models: [astra, opus], viaRouter: true })).toMatchObject({ reason: 'outside_plan', willStop: true });
+  });
+
+  it('the router on a paid model still names it when the balance cannot be checked', () => {
+    const usage = read({ plan: plan('free', 10, 10), freeTokens: free(0.9), balance: null, walletCanConsume: null });
+    expect(gauge(usage, { model: 'gpt-6-astra', coveredByTier: 'pro', viaRouter: true }))
+      .toMatchObject({ reason: 'outside_plan', balanceUnknown: true, cantPayKnown: false, paidModels: ['gpt-6-astra'] });
+  });
+
   it('the router with no model known, and no pick, run on the allowance first', () => {
     expect(gauge(read({ plan: plan('plus', 10, 10), balance: balance(10) }), { model: null, viaRouter: true }).balancePays).toBe(false);
     expect(gauge(read({ plan: plan('plus', 10, 10), balance: balance(10) }), { model: 'model-router' }).balancePays).toBe(false);
