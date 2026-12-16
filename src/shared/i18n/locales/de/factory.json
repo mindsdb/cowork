@@ -1190,6 +1190,7 @@
       "minutesAgo": "vor {count} Min.",
       "hoursAgo": "vor {count} Std.",
       "states": {
+        "proposed": "Vorgeschlagen: {agent} wurde beendet, daher warten Ihre Notizen auf Ihre Genehmigung zum Wiederöffnen",
         "sending": "Wird gesendet…",
         "typed": "In {agent} eingegeben",
         "next_step": "{agent} liest sie bei seinem nächsten Schritt",

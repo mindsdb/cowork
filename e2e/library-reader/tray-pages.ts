@@ -175,6 +175,8 @@ export function trayFixture(params: URLSearchParams): TrayFixture | null {
         return { kind: 'typed', sendId: request.sendId, agentName: 'Coordinator', state: 'read' };
       },
       retry: async () => ({ kind: 'not_retryable' }),
+      reopen: async () => ({ kind: 'reopen_refused', reason: 'reopen_unavailable' }),
+      reopenSend: async () => ({ kind: 'reopen_refused', reason: 'reopen_unavailable' }),
     };
   }
   if (thread) {

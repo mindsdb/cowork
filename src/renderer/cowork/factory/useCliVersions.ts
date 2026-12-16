@@ -17,3 +17,12 @@ export function useCliVersions(): FactoryCliVersions | null {
   }, []);
   return versions;
 }
+
+/** Whether a hosted harness's CLI isn't on this laptop: the version check
+ * found no `claude` for Claude Code, or no `codex` for Codex · your sign-in.
+ * Codex · MindsHub runs in Cowork's service, and Anton's go answers for its
+ * own Anton. */
+export function harnessNotInstalled(harness: string | null | undefined, cli: FactoryCliVersions | null): boolean {
+  if (!cli) return false;
+  return (harness === 'claude_code' && cli.claude.kind === 'not_installed') || (harness === 'codex_tab' && cli.codex.kind === 'not_installed');
+}

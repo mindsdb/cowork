@@ -346,9 +346,18 @@
     },
     "retry": "Riprova",
     "askAgain": "Chiedi di nuovo",
+    "reopen": "Riapri {agent}",
+    "reopening": "Riapertura di {agent}…",
+    "reopenOff": {
+      "transcript_missing": "La trascrizione di {agent} non è più disponibile, quindi non può essere riaperto. Invia le tue note al coordinatore.",
+      "harness_missing": "L’harness di {agent} non è installato su questo portatile, quindi non può essere riaperto. Invia le tue note al coordinatore."
+    },
     "resolvedCount": "Risolti ({count})",
     "retryFailed": "Impossibile inviarlo di nuovo. Riprova tra un momento.",
-    "retryRefused": "Questo invio non può essere ripetuto. Risolvilo o riporta le sue note nel vassoio."
+    "retryRefused": "Questo invio non può essere ripetuto. Risolvilo o riporta le sue note nel vassoio.",
+    "reopenFailed": "Impossibile riaprire {agent}. Riprova tra un momento.",
+    "reopenRefused": "Questo invio non può riaprire {agent}. Invialo al coordinatore, risolvilo o riporta le sue note nel vassoio.",
+    "reopenReturned": "{agent} non ha ricevuto le tue note. Sono tornate nel vassoio della loro pagina."
   },
   "trayDelivery": {
     "recipient": "Destinatario",
@@ -368,7 +377,8 @@
     "needs_you": "Ha bisogno di te. Le note restano nella coda di invio finché non rispondi.",
     "resume": "È fermo. L’invio lo riavvia con le note.",
     "resumeWithCoordinator": "È fermo. L’invio riavvia prima il coordinatore e poi l’autore.",
-    "endedRecipient": "Terminato. Per riaprirlo serve la tua approvazione.",
+    "endedRecipient": "Ha terminato. Le tue note aspettano la tua approvazione per riaprirlo.",
+    "harnessMissing": "Il suo harness non è installato su questo portatile.",
     "held": "Le note attendono finché potrà riceverle.",
     "oversize": "Il messaggio contiene {length} caratteri. Il limite è {limit}.",
     "previewFailed": "Impossibile controllare la lunghezza del messaggio.",
@@ -383,6 +393,7 @@
     "waitingAnswer": "In attesa della tua risposta in {agent}.",
     "unavailable": "Questo autore non è disponibile.",
     "replaceDraft": "Sostituire la bozza di avvio non inviata con questa risposta?",
+    "replaceReopenDraft": "Sostituire il tuo messaggio non inviato a {agent} con queste note?",
     "transfer": "Invia al coordinatore"
   }
 }

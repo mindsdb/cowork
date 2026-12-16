@@ -2,7 +2,9 @@ import { useId } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { TrayWriterHarness } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
+import type { FactoryCliVersions } from '../../../../shared/factory-cli';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
+import { harnessNotInstalled, useCliVersions } from '../useCliVersions';
 import { trayAgentName, type TrayRecipient } from './trayModel';
 import type { LibraryTray } from './useLibraryTray';
 
@@ -15,11 +17,17 @@ function stateLine(recipient: TrayRecipient, harness?: TrayWriterHarness) {
   return state === 'tab_gone' ? 'endedRecipient' : 'held';
 }
 
+/* Whether an ended writer's Reopen would find no CLI for its harness. */
+function harnessMissing(recipient: TrayRecipient, harness: TrayWriterHarness | undefined, cli: FactoryCliVersions | null): boolean {
+  return recipient.kind === 'writer' && recipient.state === 'tab_gone' && harnessNotInstalled(harness, cli);
+}
+
 /** The user's choices stay with the page, including when Cmd+Enter sends from its reader. */
 export function TraySendOptions({ tray, project, workItem }: { tray: LibraryTray; project: string; workItem: string | null }) {
   const { t } = useTranslation('factoryLibrary');
   const { t: factory } = useTranslation('factory');
   const snapshot = useInboxSnapshot();
+  const cli = useCliVersions();
   const id = useId();
   const name = tray.writer.kind === 'none' ? '' : trayAgentName(factory, snapshot, tray.writer.sessionId, tray.writer.name);
   const label = tray.to === 'writer' ? name : t('writers.coordinator');
@@ -36,9 +44,11 @@ export function TraySendOptions({ tray, project, workItem }: { tray: LibraryTray
           const description = to === 'writer'
             ? workItem ? t('trayDelivery.writer', { workItem }) : t('trayDelivery.pageWriter')
             : t('trayDelivery.coordinator', { project });
+          const harness = to === 'writer' ? tray.writerHarness : tray.coordinatorHarness;
           const status = who.kind === 'writer' && who.state === 'paused'
             ? factory('tray.reasons.writer_paused', { agent: title })
-            : t('trayDelivery.' + stateLine(who, to === 'writer' ? tray.writerHarness : tray.coordinatorHarness));
+            : t('trayDelivery.' + stateLine(who, harness))
+              + (to === 'writer' && harnessMissing(who, harness, cli) ? ' ' + t('trayDelivery.harnessMissing') : '');
           const labelId = id + '-' + to;
           return <label key={to} aria-labelledby={labelId}>
             <input type="radio" name={id + '-recipient'} checked={tray.to === to} disabled={who.kind === 'none' || (to === 'writer' && tray.writerUnavailable)}

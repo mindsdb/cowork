@@ -1,5 +1,5 @@
 import type { WindowSpan } from '../../../../shared/factory-input';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { EngineAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
 import { ENGINE_RECORDS_DELETED, type FactoryStartPick } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
@@ -10,6 +10,7 @@ import { writesCode } from '../../../../shared/factory-worktree';
 import { ReclaimWorktree, type useWorktreeAuthority } from '../start/WorktreeCheck';
 import { useQueuedInstructionResume } from '../../code/useQueuedInstructionResume';
 import { CodeComposer } from '../../code/CodeComposer';
+import { useComposerDraft } from '../../code/composerDrafts';
 import { EventTimeline } from '../../code/EventTimeline';
 import { QuestionCard } from '../../code/QuestionCard';
 import { isActiveStatus } from '../../code/presentation';
@@ -18,6 +19,10 @@ import { FactoryAskCards } from '../asks/FactoryAskCards';
 import { isAgentQuestion, isDraftPrAsk, isPageQuestion } from '../asks/types';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
+import {
+  composerTextChanged, holdsReopenDraft, reopenSendFailure, sendTrayReopenDraft, trayReopenDraft, unbindTrayReopenDraft, useTrayReopenDraft,
+  type TrayReopenDraft,
+} from '../library/trayReopenDrafts';
 import { openFactoryAgentTerminal } from './agentPage';
 import { StartPicks, type StartCatalog } from '../start/StartPicks';
 
@@ -62,6 +67,14 @@ export function EngineAgentChat({ agent, inbox, authority, active = true, announ
   const latest = useRef({ pick, session });
   useLayoutEffect(() => { latest.current = { pick, session }; });
   const name = agent.name ?? writer('writers.' + agent.flowAgent);
+  /* A Proposed tray send whose Reopen opened this Chat put its notes in the
+     composer. Their Send reopens the agent (trayReopenDrafts.ts), and an
+     edit makes them a normal draft. The reopen takes the branch back
+     itself, so a writer whose worktree authority lapsed can still send
+     them. */
+  const [{ prompt: composerText }] = useComposerDraft(agent.sessionId);
+  const reopenBound = useTrayReopenDraft(agent.sessionId) !== null;
+  useEffect(() => { composerTextChanged(agent.sessionId, composerText); }, [agent.sessionId, composerText]);
 
   /* Code refuses a turn of an agent whose records the user deleted
      (ENGINE_RECORDS_DELETED). A list read before the delete still shows this
@@ -82,7 +95,32 @@ export function EngineAgentChat({ agent, inbox, authority, active = true, announ
       pending(false);
     }
   }
+  /* The Send of the bound notes goes to the reopen send route, which
+     reopens the agent, or sends to it if it is back. One that didn't reach
+     the agent throws, so the composer keeps the text. */
+  async function sendReopen(bound: TrayReopenDraft) {
+    setBusy(true);
+    setError('');
+    try {
+      const failure = reopenSendFailure(await sendTrayReopenDraft(bound));
+      if (failure) {
+        const message = writer('traySent.' + failure, { agent: name });
+        setError(message);
+        throw new Error(message);
+      }
+      await detail.refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
   async function send(prompt: string, delivery: 'turn' | 'steer' | 'queue', attachments: InputReference[], spans?: WindowSpan[]) {
+    /* Files attached to the bound notes make them a normal draft, since
+       the reopen carries the send's notes alone. */
+    const bound = trayReopenDraft(agent.sessionId);
+    if (bound && holdsReopenDraft(bound, prompt)) {
+      if (attachments.length === 0) return sendReopen(bound);
+      unbindTrayReopenDraft(agent.sessionId, bound.sendId);
+    }
     const { session: current, pick: next } = latest.current;
     if (!current || current.id !== agent.sessionId || current.factory_owned !== true) throw new Error(t('startBox.errors.reopen'));
     await perform(async () => {
@@ -132,7 +170,7 @@ export function EngineAgentChat({ agent, inbox, authority, active = true, announ
             <StartPicks pick={pick} supported={false} engineSupported fixedHarness flexibleUltracode={false} disabled={busy || isActiveStatus(session.status)}
               models={models} modelMeta={modelMeta} onChange={next => setDraft({ original, pick: next })} />
           </div>
-          <CodeComposer key={session.id} trackInputOrigins session={session} busy={busy || !mayWrite} onSend={send} commands={NO_COMMANDS} onClientCommand={() => {}}
+          <CodeComposer key={session.id} trackInputOrigins session={session} busy={busy || (!mayWrite && !reopenBound)} onSend={send} commands={NO_COMMANDS} onClientCommand={() => {}}
             onStop={() => perform(() => codingApi.cancel(session.id)).catch(() => {})}
             // An agent that writes no code stays Read only, and the sidecar refuses a change.
             // A writer the person paused in Read only can switch back.

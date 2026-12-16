@@ -11,7 +11,8 @@ vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:2
 import type { BranchCheckAnswer, BranchCreateAnswer, BranchTarget } from '../../shared/factory-branch';
 import {
   AGENT_VIEW_PATH, CODEX_HOME_MAX_CHARS, CODEX_START_LINE_SHELL, FLOW_AGENTS, STOP_OBSERVATION_PATH, type AgentViewRequest, type FlowAgent, type GoCheckAnswer,
-  type GoCheckPick, type NoCodeFlowAgent, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer, type RelaunchRequest,
+  type GoCheckPick, type HostedTraySendAnswer, type NoCodeFlowAgent, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer, type RelaunchRequest,
+  type TrayReopenRequest,
 } from '../../shared/factory-contract';
 import { WRITE_UNANSWERED_REASONS, type CodexCheckout, type ResumeResult } from '../../shared/factory-launch';
 import type { LaunchCheck } from '../../shared/factory-launch-checks';
@@ -31,7 +32,7 @@ import { hostedTelemetryEnvironment, readTelemetryChoice } from './telemetry-cho
 import { hostedClaudeConfigDir, prepareMindsHubConfig } from '../coding-resume';
 import { anthropicTerminalClient, applyMindsHubEnvironment, MindsHubLaunchError } from '../coding-anthropic';
 import {
-  parseGoCheckAnswer, type EndSessionResult, type GoCheckResult, type LaunchClient, type RelaunchResult, type SidecarTarget,
+  parseGoCheckAnswer, type EndSessionResult, type GoCheckResult, type LaunchClient, type RelaunchResult, type ReopenResult, type SidecarTarget,
 } from './launch-client';
 import {
   createFactoryLauncher,
@@ -238,6 +239,16 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
   };
 }
 
+/* The send a hosted reopen answers: a Claude Code writer's, still
+   `proposed`, with the parts its reopened writer's prompt carries. */
+function proposedSend(overrides: Partial<HostedTraySendAnswer> = {}): HostedTraySendAnswer {
+  return {
+    send_id: 'ts_1', session_id: SESSION, agent_name: 'build-12b', harness: 'claude_code', delivered: 'proposed', reason: null,
+    writer_state: null, parts: [{ kind: 'typed', text: 'Notes on the intro (ts_1):' }, { kind: 'pasted', text: '\n> the intro' }],
+    inline: true, asked_since_prompt: false, recent_prompts: [], ...overrides,
+  };
+}
+
 function okCall<T>(value: T): WorktreeCall<T> {
   return { kind: 'ok', value };
 }
@@ -268,6 +279,7 @@ interface HarnessOptions {
   readonly keys?: ClaudePermissionKeys;
   readonly host?: () => FakeHost;
   readonly relaunch?: (sessionId: string, body: RelaunchRequest, launchSeq: number) => RelaunchResult;
+  readonly reopen?: (sessionId: string, body: TrayReopenRequest, launchSeq: number) => ReopenResult;
   readonly overrides?: Partial<FactoryLauncherDeps>;
 }
 
@@ -302,6 +314,11 @@ function harness(options: HarnessOptions = {}): Harness {
     relaunch: vi.fn<LaunchClient['relaunch']>(async (sessionId, body, launchSeq) => {
       order.push('relaunch');
       return options.relaunch ? options.relaunch(sessionId, body, launchSeq) : { ok: true, answer: relaunched({ session_id: sessionId }) };
+    }),
+    reopen: vi.fn<LaunchClient['reopen']>(async (sessionId, body, launchSeq) => {
+      order.push('reopen');
+      return options.reopen ? options.reopen(sessionId, body, launchSeq)
+        : { ok: true, answer: relaunched({ session_id: sessionId }), send: proposedSend() };
     }),
   };
   const state: Harness = {
@@ -3235,6 +3252,64 @@ describe('a relaunch', () => {
     expect(h.order).toEqual(['relaunch', 'registerTokens', 'restoreWorktrees', 'rewriteFolder', 'fork', 'putHostedTab']);
     expect(h.deps.restoreWorktrees).toHaveBeenCalledExactlyOnceWith(SESSION, expect.any(Function), expect.any(AbortSignal));
     expect(launcher.agents()[0]).toMatchObject({ launchSeq: 42, commit: 'fed9876' });
+  });
+
+  describe("a tray send's reopen of an ended Claude Code writer", () => {
+    const reopenWith = () => ({ sendId: 'ts_1', queue: vi.fn(async () => true) });
+
+    it("posts the reopen route, puts a missing working folder back before claude starts, and starts claude with the send's message", async () => {
+      let restored = false;
+      const { h, launcher } = await exitedAlone({ overrides: { folderExists: vi.fn(async (folder: string) => folder !== WORKTREE || restored) } });
+      vi.mocked(h.deps.restoreWorktrees).mockImplementationOnce(async () => {
+        h.order.push('restoreWorktrees');
+        restored = true;
+        return PREPARED;
+      });
+      const reopen = reopenWith();
+      expect(await launcher.relaunch(SESSION, { intent: 'reopen', harness: 'claude_code', announce: false, seq: 41, reopen })).toEqual({ ok: true });
+      expect(h.client.reopen).toHaveBeenCalledExactlyOnceWith(SESSION, { send_id: 'ts_1', harness_version: '2.1.335', telemetry: 'cowork' }, 41);
+      expect(h.client.relaunch).not.toHaveBeenCalled();
+      expect(h.order).toEqual(['reopen', 'registerTokens', 'restoreWorktrees', 'rewriteFolder', 'fork', 'putHostedTab']);
+      const { args, cwd } = h.hosts[1].started[0];
+      expect(cwd).toBe(WORKTREE);
+      expect(flagValue(args, '--resume')).toBe(HARNESS_ID);
+      expect(args.slice(-2)).toEqual(['--', 'Notes on the intro (ts_1):\n> the intro']);
+      expect(reopen.queue).not.toHaveBeenCalled();
+    });
+
+    it('starts nothing when the restore route refuses to put the folder back', async () => {
+      const { h, launcher } = await exitedAlone({ overrides: { folderExists: vi.fn(async (folder: string) => folder !== WORKTREE) } });
+      vi.mocked(h.deps.restoreWorktrees).mockResolvedValueOnce({ ok: false, status: 409, error: 'checkout_failed', git: null, detail: null });
+      expect(await launcher.relaunch(SESSION, { intent: 'reopen', harness: 'claude_code', announce: false, seq: 41, reopen: reopenWith() }))
+        .toEqual({ ok: false, reason: 'restore_checkout_failed' });
+      expect(h.hosts).toHaveLength(1);
+      expect(h.order).not.toContain('fork');
+    });
+
+    it.each([
+      ['another send', proposedSend({ send_id: 'ts_2' })],
+      ['no message', proposedSend({ parts: [] })],
+      ['a send that is no longer proposed', proposedSend({ delivered: 'queued', reason: 'no_input_state' })],
+      ['no send', undefined],
+    ])('starts no claude for an answer whose send is %s', async (_name, send) => {
+      const { h, launcher } = await exitedAlone({ reopen: (id) => ({ ok: true, answer: relaunched({ session_id: id }), send }) });
+      const result = await launcher.relaunch(SESSION, { intent: 'reopen', harness: 'claude_code', announce: false, seq: 41, reopen: reopenWith() });
+      expect(result.ok).toBe(false);
+      expect(h.hosts).toHaveLength(1);
+    });
+
+    it('passes the reopen route\'s refusal on, as not_reopenable for a writer whose tab is live again', async () => {
+      const { h, launcher } = await exitedAlone({ reopen: () => ({ ok: false, no: { kind: 'refused', code: 'not_reopenable', status: 409 } }) });
+      expect(await launcher.relaunch(SESSION, { intent: 'reopen', harness: 'claude_code', announce: false, seq: 41, reopen: reopenWith() }))
+        .toEqual({ ok: false, reason: 'not_reopenable' });
+      expect(h.hosts).toHaveLength(1);
+    });
+
+    it("holds the conversation this run's exited tab last ran, for the transcript check", async () => {
+      const { launcher } = await exitedAlone();
+      expect(launcher.heldConversation(SESSION)).toEqual({ launchSeq: 41, harnessSessionId: HARNESS_ID, claudeConfigDir: '/Users/me/.claude' });
+      expect(launcher.heldConversation('5b6a9c1e-2f4d-4a8b-9c3e-7d1f0a2b4c6e')).toBeNull();
+    });
   });
 
   it("shows a restored writer's commit from the restore route, which a startup restore's page has no other source for", async () => {
@@ -6363,6 +6438,51 @@ describe('a Codex tab', () => {
     expect(launcher.agents()[0]).toMatchObject({ trustStep: false, launchSeq: 44, running: true });
     expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1]).toMatchObject({ harness_session_id: CODEX_CONVERSATION });
     expect(vi.mocked(h.client.putHostedTab).mock.calls[0][1].trust_step).toBeUndefined();
+  });
+
+  it("reopens an ended Codex tab writer for a tray send in the folder the answer names, with the send's message as codex resume's prompt", async () => {
+    let restored = false;
+    const { h, launcher } = codexHarness({
+      reopen: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, launch_seq: 44, harness_session_id: CODEX_CONVERSATION }),
+        send: proposedSend({ harness: 'codex_tab' }) }),
+      overrides: { folderExists: vi.fn(async (folder: string) => folder !== WORKTREE || restored) },
+    });
+    vi.mocked(h.deps.restoreWorktrees).mockImplementationOnce(async () => {
+      h.order.push('restoreWorktrees');
+      restored = true;
+      return PREPARED;
+    });
+    expect(await launcher.relaunch(SESSION, { intent: 'reopen', harness: 'codex_tab', announce: false, seq: 43, reopen: { sendId: 'ts_1' } }))
+      .toEqual({ ok: true });
+    expect(h.client.reopen).toHaveBeenCalledExactlyOnceWith(SESSION, { send_id: 'ts_1', harness_version: '0.174.0', telemetry: 'cowork' }, 43);
+    expect(h.order.indexOf('restoreWorktrees')).toBeLessThan(h.order.indexOf('fork'));
+    const { args } = h.hosts[0].started[0];
+    expect(args[0]).toBe('resume');
+    expect(args.slice(-5)).toEqual(['-C', WORKTREE, '--', CODEX_CONVERSATION, proposedSend({}).parts.map(part => part.text).join('')]);
+  });
+
+  it.each([
+    ['another send', { send_id: 'ts_2' }], ['no message', { parts: [] }], ['a Claude Code send', { harness: 'claude_code' }],
+  ] as const)('starts no codex for a tray reopen whose answer names %s', async (_name, change) => {
+    const { h, launcher } = codexHarness({
+      reopen: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, launch_seq: 44, harness_session_id: CODEX_CONVERSATION }),
+        send: proposedSend({ harness: 'codex_tab', ...change }) }),
+    });
+    expect(await launcher.relaunch(SESSION, { intent: 'reopen', harness: 'codex_tab', announce: false, seq: 43, reopen: { sendId: 'ts_1' } }))
+      .toMatchObject({ ok: false });
+    expect(h.hosts.flatMap(host => host.started)).toEqual([]);
+  });
+
+  it('starts no codex for a tray reopen whose restore route refuses to put the folder back', async () => {
+    const { h, launcher } = codexHarness({
+      reopen: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, launch_seq: 44, harness_session_id: CODEX_CONVERSATION }),
+        send: proposedSend({ harness: 'codex_tab' }) }),
+      overrides: { folderExists: vi.fn(async (folder: string) => folder !== WORKTREE) },
+    });
+    vi.mocked(h.deps.restoreWorktrees).mockResolvedValueOnce({ ok: false, status: 409, error: 'checkout_failed', git: null, detail: null });
+    expect(await launcher.relaunch(SESSION, { intent: 'reopen', harness: 'codex_tab', announce: false, seq: 43, reopen: { sendId: 'ts_1' } }))
+      .toEqual({ ok: false, reason: 'restore_checkout_failed' });
+    expect(h.hosts).toEqual([]);
   });
 
   /* After a restart, a Codex agent the user stopped holds no tab of this

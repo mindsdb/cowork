@@ -1190,6 +1190,7 @@
       "minutesAgo": "há {count} min",
       "hoursAgo": "há {count} h",
       "states": {
+        "proposed": "Proposto: {agent} encerrou, então suas notas aguardam sua aprovação para reabri-lo",
         "sending": "Enviando…",
         "typed": "Digitado em {agent}",
         "next_step": "{agent} lê no próximo passo",

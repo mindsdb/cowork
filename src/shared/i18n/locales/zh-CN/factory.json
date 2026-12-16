@@ -1190,6 +1190,7 @@
       "minutesAgo": "{count} 分钟前",
       "hoursAgo": "{count} 小时前",
       "states": {
+        "proposed": "已提议：{agent} 已结束，你的笔记正等待你批准后重新打开它",
         "sending": "正在发送…",
         "typed": "已输入到 {agent}",
         "next_step": "{agent} 会在下一步读取",

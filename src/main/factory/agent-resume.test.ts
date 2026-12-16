@@ -58,7 +58,8 @@ function harness(agent = target('worker'), coordinator: ResumeTarget | null = nu
       return new Response(null, { status });
     }
     if (suffix === 'confirm' && JSON.parse(String(init?.body)).revision !== preview.revision) return new Response(null, { status: 409 });
-    if (suffix === '' && id === agent.session_id && agent.state === 'done' && !url.searchParams.has('missing_transcript')) return new Response(null, { status: 409 });
+    if (suffix === '' && id === agent.session_id && agent.state === 'done'
+      && !url.searchParams.has('missing_transcript') && url.searchParams.get('reopen') !== 'true') return new Response(null, { status: 409 });
     return Response.json(preview);
   };
   const terminal = (id: string) => ({ id, inputMark: () => 0, typedSince: () => false, running: () => true, write: vi.fn(async () => false) }) as unknown as TypingTerminal;
@@ -92,6 +93,22 @@ function harness(agent = target('worker'), coordinator: ResumeTarget | null = nu
 }
 
 beforeEach(() => { vi.clearAllMocks(); });
+
+describe("the hosted reopen's resume preview", () => {
+  it("reads an Ended agent's conversation from its resume preview with reopen", async () => {
+    const ended = target('ended', { state: 'done' });
+    const h = harness(ended);
+    expect(await h.reopenTarget('ended')).toEqual(ended);
+    expect(h.events).toEqual(['GET ended/']);
+  });
+
+  it('reads nothing once the window lost its document', async () => {
+    const h = harness(target('ended', { state: 'done' }));
+    h.disconnect();
+    expect(await h.reopenTarget('ended')).toBeNull();
+    expect(h.events).toEqual([]);
+  });
+});
 
 describe('explicit resume from a note', () => {
   it('confirms Replace against the stopped coordinator then launches exactly one successor with the separate start line', async () => {

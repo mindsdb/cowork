@@ -315,6 +315,20 @@ describe('buildRelaunchArgs', () => {
     expect(tail([])).toEqual(['--add-dir', '/w/other']);
   });
 
+  it("ends a tray reopen's list with -- and the send's message, which claude's first turn reads", () => {
+    const base = { answer: answer(), sessionFolder: FOLDER, transcriptMode: inTranscript('default'), newHarnessSessionId: NEW_ID, coworkTools: 'flags' as const, extraFolders: [] };
+    const plain = buildRelaunchArgs(base);
+    const reopened = buildRelaunchArgs({ ...base, prompt: 'Notes on the intro (ts_1):\n> the intro' });
+    if (!plain.ok || !reopened.ok) throw new Error('refused');
+    expect(reopened.args).toEqual([...plain.args, '--', 'Notes on the intro (ts_1):\n> the intro']);
+  });
+
+  it.each(['', '  ', 'doctor', '--hard-fail', 'notes\0'])("refuses a tray reopen's message %j that the first launch's start line check refuses", (prompt) => {
+    expect(buildRelaunchArgs({
+      answer: answer(), sessionFolder: FOLDER, transcriptMode: NO_MODE, newHarnessSessionId: NEW_ID, coworkTools: 'flags', extraFolders: [], prompt,
+    })).toEqual({ ok: false, refused: 'start_line' });
+  });
+
   it('refuses what the builders refuse', () => {
     expect(buildRelaunchArgs({
       answer: answer({ resume_effort: 'turbo' as ClaudeRelaunchAnswer['resume_effort'] }), sessionFolder: FOLDER, transcriptMode: NO_MODE, newHarnessSessionId: NEW_ID, coworkTools: 'flags', extraFolders: [],
