@@ -125,6 +125,16 @@ describe("desktop main's hosted reopen", () => {
     expect(h.tray.reopenSend).not.toHaveBeenCalled();
   });
 
+  it.each(['claude_code', 'codex_tab'] as const)(
+    "passes on both folders when a Library folder over a %s writer's config folder stopped the relaunch, and sends nothing",
+    async (harness) => {
+      const overlap = { libraryFolder: '/Users/me/notes', configFolder: '/Users/me/notes/claude' };
+      const h = deps({ relaunch: { ok: false, reason: 'library_folder_overlaps_config', overlap } });
+      expect(await h.reopen({ ...REQUEST, harness })).toEqual({ kind: 'not_reopened', reason: 'library_folder_overlaps_config', overlap });
+      expect(h.tray.reopenSend).not.toHaveBeenCalled();
+    },
+  );
+
   it("reads the window's request, and refuses an engine or Anton writer or a launch that is not a positive integer", () => {
     expect(readTrayReopenRequest({ ...REQUEST, extra: 1 })).toEqual(REQUEST);
     for (const bad of [{ ...REQUEST, harness: 'codex_engine' }, { ...REQUEST, harness: 'anton' }, { ...REQUEST, harness: undefined },

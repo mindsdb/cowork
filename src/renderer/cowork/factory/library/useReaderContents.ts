@@ -146,6 +146,13 @@ export function useReaderContents(
     if (current && panel) revealCurrent(panel);
   }, [current, active]);
 
-  const hasHeading = (id: string) => current?.headings.some(heading => heading.id === id);
-  return { headings: outline?.listed ?? [], ready: Boolean(current), hasHeading, active, jump, tailRef, contentsRef };
+  /* The id of the heading a link opens: `id` when the page has a heading
+     with that id, else `fallback` when the page has a heading with that id.
+     Null when the page has neither, or before its outline is read. */
+  const findHeading = useCallback((id: string, fallback?: string | null) => {
+    const has = (candidate: string) => current?.headings.some(heading => heading.id === candidate);
+    if (has(id)) return id;
+    return fallback && has(fallback) ? fallback : null;
+  }, [current]);
+  return { headings: outline?.listed ?? [], ready: Boolean(current), findHeading, active, jump, tailRef, contentsRef };
 }

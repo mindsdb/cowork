@@ -528,6 +528,7 @@
     "git": "Choose a folder outside a Git checkout. A worktree there shows up as new files in that checkout.",
     "unwritable": "Cowork can’t write to this folder. Choose a folder you own.",
     "overlap": "Choose a worktrees folder separate from the Project’s extra folders.",
+    "library": "Choose a worktrees folder outside each Project’s Library folder.",
     "readFailed": "Couldn’t read the worktrees folder.",
     "saveFailed": "Couldn’t save the worktrees folder. Try again.",
     "pickFailed": "Couldn’t open the folder picker.",
@@ -574,6 +575,48 @@
         "user_config_folder": "{folder} holds your agent settings or keys, so agents could change what every session loads. Pick another folder.",
         "overlaps_project_folder": "{folder} is, holds or sits inside a project’s folder or Cowork’s worktrees folder. Agents work there in their own worktrees. Pick another folder.",
         "unsupported_characters": "{folder} has a character Cowork can’t hand to its agents: * ? [ ] or \". Rename the folder, or pick another."
+      }
+    },
+    "libraryFolder": {
+      "title": "Library folder",
+      "dataFolder": "Folder: Cowork’s data folder",
+      "folder": "Folder: {path}",
+      "change": "Change folder…",
+      "hint": "Cowork lists this folder’s Markdown files as pages and saves new pages here. It never commits or pushes the folder.",
+      "look": "Look for new files",
+      "looking": "Looking…",
+      "listed": "{count, plural, =0 {No new files.} one {Listed # new file.} other {Listed # new files.}}",
+      "overLimit": "This folder now holds over {limit, number} Markdown files, so Cowork stopped listing new ones.",
+      "overEntryLimit": "This folder now holds over {limit, number} files and folders, so Cowork stopped listing new ones.",
+      "loading": "Loading the Library folder…",
+      "loadFailed": "Couldn’t load the Library folder.",
+      "lookFailed": "Couldn’t look for new files. Try again.",
+      "refusals": {
+        "notFound": "Cowork can’t find this folder. Pick another folder.",
+        "link": "This folder is a link. Pick the folder it points to.",
+        "dataFolder": "This is Cowork’s data folder, a folder inside it, or a folder that holds it. Pick a folder of your own.",
+        "worktreesFolder": "Factory keeps worktrees in this folder, a folder inside it, or a folder that holds it. Pick a different folder.",
+        "memoryFolder": "Claude Code’s memory folder is this folder, a folder inside it, or a folder that holds it, and agents save memory files there without asking. Pick a different folder, or change the memory folder.",
+        "agentConfig": "Another agent’s or tool’s settings folder is this folder, a folder inside it, or a folder that holds it, and page edits here would change those settings. Pick a different folder.",
+        "projectFolder": "Agents in {project} edit the files in this folder without asking. Pick a folder outside every project’s own folder, the folders it lists, and its repositories with no remote.",
+        "inUse": "Another project, {project}, uses this folder, a folder inside it, or a folder that holds it. Pick a different folder.",
+        "tooLarge": "This folder holds over {limit, number} Markdown files. Pick a smaller folder, such as one project’s notes.",
+        "fileExists": "This folder already holds {path}, where Cowork would copy an earlier page. Move that file or pick another folder.",
+        "alreadySet": "This project already has a Library folder.",
+        "unreadable": "Cowork can’t open this folder. Check that Cowork may read it, or pick another folder.",
+        "unwritable": "Cowork can’t save files in this folder. Check that Cowork may write to it, or pick another folder.",
+        "tooManyEntries": "This folder holds over {limit, number} files and folders. Pick a smaller folder, such as one project’s notes.",
+        "pageFileUnkept": "Cowork can’t read an earlier page’s file, {path}, to copy it here. Open that page in the Library, then try again.",
+        "imagesReadOnly": "Cowork can’t copy the project’s pasted images into this folder’s images folder. Check that Cowork may write to it, or pick another folder.",
+        "imagesLink": "This folder’s images folder, where Cowork would copy the project’s pasted images, is a link. Replace the link with a folder, or pick another folder.",
+        "imagesNotAFolder": "This folder holds a file named images, where Cowork would copy the project’s pasted images. Move that file or pick another folder.",
+        "imageExists": "This folder already holds {path}, where Cowork would copy a pasted image. Move that file or pick another folder.",
+        "imagesUnreadable": "Cowork can’t read this project’s pasted images in its own data folder. Check that Cowork may read its data folder, then save again."
+      },
+      "lookRefusals": {
+        "notFound": "Cowork can’t find this folder. Move it back, then look for new files again.",
+        "link": "This folder is now a link. Replace the link with the folder, then look for new files again.",
+        "unreadable": "Cowork can’t open this folder. Check that Cowork may read it, then look for new files again."
       }
     },
     "teamSources": {
@@ -962,7 +1005,8 @@
       "worktree_busy": "Another agent is working in this branch’s folder. Start when it’s idle.",
       "extra_folder_unavailable": "One of this project’s extra folders is missing, moved or can’t be read, so {agent} didn’t start.",
       "extraFolderTitle": "An extra folder isn’t available: {folder}",
-      "extraFolderBody": "{agent} can’t start while this folder is missing or can’t be used. Put it back, or remove it from the list in Project settings."
+      "extraFolderBody": "{agent} can’t start while this folder is missing or can’t be used. Put it back, or remove it from the list in Project settings.",
+      "library_folder_overlaps_config": "An agent keeps its settings in {config}, which is, holds or sits inside {folder}, a Project’s Library folder, so the agent would write its own files there. If your shell sets CLAUDE_CONFIG_DIR, CLAUDE_CODE_PLUGIN_CACHE_DIR or CODEX_HOME to {config}, set it to a folder outside {folder} that doesn’t hold it either, then try again. Otherwise, delete the Project whose Library folder is {folder}."
     },
     "failed": {
       "config_unreadable": "Cowork couldn't read the agent's permission settings",
@@ -1486,7 +1530,8 @@
       "refused": {
         "invalid": "Pick a folder on this computer.",
         "private": "Pick a folder outside Cowork’s own data.",
-        "overlapsCode": "Pick a folder outside your repositories and your agents’ settings, since agents save memory files there without asking."
+        "overlapsCode": "Pick a folder outside your repositories and your agents’ settings, since agents save memory files there without asking.",
+        "overlapsLibrary": "Pick a folder outside each Project’s Library folder, since Cowork lists the memory files agents save there as the Project’s pages."
       }
     },
     "dialog": {

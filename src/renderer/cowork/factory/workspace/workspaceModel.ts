@@ -116,7 +116,8 @@ export function backSteps(layout: WorkspaceLayout, pane: number): { index: numbe
 /* Whether `b` opens the view `a` shows at the same place: the same item and
    spot, and for the Library list or Start the same project and work item. */
 function samePlace(a: WorkspaceRoute, b: WorkspaceRoute) {
-  return routeKey(a) === routeKey(b) && a.line === b.line && a.heading === b.heading && a.section === b.section
+  return routeKey(a) === routeKey(b) && a.line === b.line && a.heading === b.heading && a.fallbackHeading === b.fallbackHeading
+    && a.section === b.section
     && (b.projectId === undefined || a.projectId === b.projectId)
     && (b.kind !== 'library' || a.workItemId === b.workItemId);
 }

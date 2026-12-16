@@ -19,7 +19,9 @@ beforeEach(() => {
 });
 afterEach(() => { rmSync(root, { recursive: true, force: true }); });
 const page = (id: string) => ({ kind: 'page', id, title: 'Do not store titles' });
-const left = { history: [{ kind: 'workItem', id: 'w1' }, page('findings')], index: 1 };
+/* A page a Markdown link opened at a heading keeps both readings of its fragment. */
+const findings = { ...page('findings'), heading: 'doc-doc-tools', fallbackHeading: 'doc-tools' };
+const left = { history: [{ kind: 'workItem', id: 'w1' }, findings], index: 1 };
 const right = { history: [page('plan')], index: 0 };
 const layout = { panes: [left, right], splitFraction: 0.4, activePane: 1 };
 
@@ -39,7 +41,7 @@ describe('the saved workspace', () => {
     const relaunch = new WorkspaceStore(() => ({ root, orgId }));
     expect(relaunch.read().layout).toMatchObject({ mode: 'factory', activePane: 1, splitFraction: .4 });
     expect(relaunch.read().layout?.panes).toEqual([
-      { history: [{ kind: 'workItem', id: 'w1' }, { kind: 'page', id: 'findings' }], index: 1 },
+      { history: [{ kind: 'workItem', id: 'w1' }, { kind: 'page', id: 'findings', heading: 'doc-doc-tools', fallbackHeading: 'doc-tools' }], index: 1 },
       { history: [{ kind: 'page', id: 'plan' }], index: 0 },
     ]);
     expect(JSON.parse(readFileSync(path.join(root, 'factory-workspace.json'), 'utf8')).version).toBe(2);

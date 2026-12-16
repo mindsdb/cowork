@@ -22,10 +22,12 @@ import { isAntonAsk, type FactoryAsk } from '../asks/types';
 import { flowFor } from '../flow';
 import { matchesNotificationOpening } from '../inbox/NotificationAsk';
 import { agentPageAsks, stoppedStartAgain } from '../inbox/inboxModel';
+import type { Translate } from '../inbox/inboxLabels';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { SendQueueList } from '../queue/SendQueueList';
 import { SendRecordList } from '../queue/SendRecordList';
+import { libraryFolderOverlapText } from '../launch/LaunchChecks';
 import { useLaunchOutcome } from '../start/HostedStartComposer';
 import { useWorktreeAuthority } from '../start/WorktreeCheck';
 import { displayFolder } from '../../terminal/userTerminalLabels';
@@ -70,18 +72,21 @@ interface Props extends StartCatalog {
 /* The Resume refusals that have their own line, by desktop main's reason.
    Any other says only that the agent didn't resume. An answer from a
    sidecar older than this desktop says what a launch's go check says for
-   it. */
+   it. A missing extra folder and a Library folder over the tab's agent
+   config folders name their folders (resumeFailedLine). */
 const RESUME_REFUSALS: Partial<Record<ResumeFailure, string>> = {
   relaunch_unanswered_version_mismatch: 'launch.refusals.sidecar_outdated',
 };
 
 /* Why the last Resume launched nothing, for the line beside it: the extra
-   folder or the skill that stopped it, or the team skill sources the
-   sidecar couldn't read, each with where to fix it. A sidecar too old for
-   this build says so (RESUME_REFUSALS). Any other reason shows the general
-   line, and the relaunch's log names it. */
-function resumeFailedLine(resume: Relaunch, t: (key: string, options?: Record<string, unknown>) => string): string {
+   folder, the Library folder over one of the tab's agent config folders, or
+   the skill that stopped it, or the team skill sources the sidecar couldn't
+   read, each with where to fix it. A sidecar too old for this build says so
+   (RESUME_REFUSALS). Any other reason shows the general line, and the
+   relaunch's log names it. */
+function resumeFailedLine(resume: Relaunch, t: Translate): string {
   if (resume.missingFolder !== null) return t('agent.resumeExtraFolder', { folder: displayFolder(resume.missingFolder, host.homeDir) });
+  if (resume.libraryOverlap !== null) return libraryFolderOverlapText(resume.libraryOverlap, t);
   if (resume.reason === 'team_sources_unreadable') return t('agent.resumeTeamSourcesUnreadable');
   if (resume.reason !== 'skill_unavailable') return t((resume.reason && RESUME_REFUSALS[resume.reason]) ?? 'agent.resumeFailed');
   const skill = resume.refusedSkill;

@@ -257,7 +257,7 @@ function memoryFolderOrNull(value: unknown): value is string | null {
 /* The fields of a go check's and a relaunch's yes that this desktop requires
    and that the sidecar's answers gained last. Any sidecar older than this
    desktop's contract leaves them out. */
-const NEWEST_ANSWER_FIELDS = ['auto_memory_directory'] as const;
+const NEWEST_ANSWER_FIELDS = ['library_folders'] as const;
 
 /* Why desktop main couldn't take a yes: `version_mismatch` when the body
    lacks one of NEWEST_ANSWER_FIELDS, as a sidecar older than this desktop
@@ -274,6 +274,16 @@ function unusableAnswer(body: unknown): Extract<WriteUnansweredReason, 'version_
 function parseExtraFolders(value: unknown): string[] | null {
   if (value === undefined) return [];
   if (!Array.isArray(value) || value.length > EXTRA_FOLDERS_MAX || !value.every(isAbsolutePath)) return null;
+  return [...value];
+}
+
+/* Every Project's Library folder on a go check's or a relaunch's answer: a
+   list of absolute, NUL-free paths, which desktop main compares with the
+   tab's agent config folders, or null, which refuses the whole answer. A
+   sidecar that predates the field sends none, which NEWEST_ANSWER_FIELDS
+   reads as a sidecar older than this desktop. */
+function parseLibraryFolders(value: unknown): string[] | null {
+  if (!Array.isArray(value) || !value.every(isAbsolutePath)) return null;
   return [...value];
 }
 
@@ -346,7 +356,8 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
   if (b.factory_plugin_enabled != null && typeof b.factory_plugin_enabled !== 'boolean') return null;
   if (b.plugin_skills_next != null && (b.plugin_skills_next !== pluginSkills.length || pluginSkills.length === 0)) return null;
   const extraFolders = parseExtraFolders(b.extra_folders);
-  if (!extraFolders) return null;
+  const libraryFolders = parseLibraryFolders(b.library_folders);
+  if (!extraFolders || !libraryFolders) return null;
   return {
     session_id: sessionId,
     launch_seq: b.launch_seq,
@@ -369,6 +380,7 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
     ...(typeof b.factory_plugin_enabled === 'boolean' && { factory_plugin_enabled: b.factory_plugin_enabled }),
     sideload_locked: b.sideload_locked,
     extra_folders: extraFolders,
+    library_folders: libraryFolders,
   };
 }
 
@@ -478,7 +490,8 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   if (b.factory_plugin_enabled != null && typeof b.factory_plugin_enabled !== 'boolean') return null;
   if (b.plugin_skills_next != null && (b.plugin_skills_next !== pluginSkills.length || pluginSkills.length === 0)) return null;
   const extraFolders = parseExtraFolders(b.extra_folders);
-  if (!extraFolders) return null;
+  const libraryFolders = parseLibraryFolders(b.library_folders);
+  if (!extraFolders || !libraryFolders) return null;
   const startLine = b.start_line ?? null;
   const trustStep = b.trust_step ?? false;
   const askFirst = b.ask_first ?? false;
@@ -487,7 +500,8 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   if (typeof trustStep !== 'boolean' || typeof askFirst !== 'boolean' || typeof planApproved !== 'boolean' || !stringOrNull(pickHint)) return null;
   const fields = {
     session_id: sessionId, launch_seq: b.launch_seq, name: b.name, ...workItem, cwd: b.cwd, worktree: b.worktree,
-    extra_dirs: [...b.extra_dirs], extra_folders: extraFolders, model: b.model, conversation_empty: b.conversation_empty,
+    extra_dirs: [...b.extra_dirs], extra_folders: extraFolders, library_folders: libraryFolders, model: b.model,
+    conversation_empty: b.conversation_empty,
     memory_md: b.memory_md, auto_memory_directory: b.auto_memory_directory, plugin_skills: pluginSkills,
     ...(typeof b.plugin_skills_next === 'number' && { plugin_skills_next: b.plugin_skills_next }),
     ...(typeof b.factory_plugin_enabled === 'boolean' && { factory_plugin_enabled: b.factory_plugin_enabled }),

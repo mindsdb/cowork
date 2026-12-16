@@ -36,7 +36,8 @@ import type { ChatDraftRead } from '../../shared/factory-chat-drafts';
 import type { NotificationSession } from '../../shared/factory-notifications';
 import {
   CODEX_CHECKOUTS_MAX, hostedAgentsRun, isCheckoutPath, START_AGAIN_INTENTS, type CodexCheckout, type EndAgentResult, type ExtraFolderUnavailable,
-  type LaunchOptions, type LaunchResult, type PlanRestartOutcome, type PlanRestartRequest, type QuitAskAgent, type QuitAskAgents, type RestoreCard,
+  type LaunchOptions, type LaunchResult, type LibraryFolderConfigRefusal, type PlanRestartOutcome, type PlanRestartRequest, type QuitAskAgent,
+  type QuitAskAgents, type RestoreCard,
   type ResumeResult, type StartAgainRow, type StoppedLaunch,
 } from '../../shared/factory-launch';
 import type { AntonTrayHandoff, TrayRetryOutcome, TraySendOutcome } from '../../shared/factory-tray';
@@ -73,7 +74,7 @@ import { PACKAGED_HOOK_SWITCH } from '../../shared/factory-launch-checks';
 import { reinstallHookShim } from './hook-relay';
 import { factoryRunEnabled } from './run-mode';
 import { installCodexShellHelper, installOtelHeadersHelper } from './hook-shim';
-import { projectLaunchChecks, runLaunchPreflight, type LaunchPreflight, type LaunchPreflightDeps } from './launch-checks';
+import { projectLaunchChecks, runLaunchPreflight, type LaunchPreflight, type LaunchPreflightDeps, type ShellRead } from './launch-checks';
 import { readScreenSnapshot, type ScreenRead } from './claude-screen';
 import { RESTORE_REPORT_KINDS, type RestoreReportKind } from './restore-watch';
 import { dismissRestoreCard, previousUnexpectedClose, readRestoreCard, saveRestoreCard } from './close-marker';
@@ -95,6 +96,7 @@ import { validStopSessionId, type AgentStops, type ClaudeAgentRead, type StopCon
 import { fromMainWindowTopFrame } from './sender-frame';
 import { createFactoryRestore, stopPreviousAgent, type FactoryRestore } from './restore';
 import { coworkMcpPath, mintCapabilityTokens, rewriteSessionFolder, writeSessionFolder } from './session-files';
+import { folderReachesAgentConfig, type AgentConfigReach } from './session-settings';
 import { hostedTelemetryEnvironment, readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE } from './telemetry-choice';
 import { lastPermissionMode, missingClaudeTranscript } from './transcript-mode';
 import { factoryAgentEnv, readLoginShellEnv } from './login-shell-env';
@@ -474,7 +476,7 @@ async function checkFactoryPlugin(context: LaunchCheckContext): Promise<boolean>
 
 function preflight(
   repairMcpShim: NonNullable<LaunchPreflightDeps['repairMcpShim']>, sideload: LaunchPreflightDeps['sideload'], harness: HostedHarness = 'claude_code',
-  context?: LaunchCheckContext,
+  context?: LaunchCheckContext, shellRead?: ShellRead,
 ): Promise<LaunchPreflight> {
   const accountHome = activeAccountDataRoot();
   if (!accountHome) return Promise.resolve({ checks: [{ code: 'sidecar_waiting', level: 'wait' }], harnessVersion: null, launch: null });
@@ -485,7 +487,7 @@ function preflight(
       if (app.isPackaged && !factoryRunEnabled()) return;
       reinstallHookShim(home, app.isPackaged ? PACKAGED_HOOK_SWITCH : undefined);
     },
-  }, harness, context).then((result) => rememberPreflight(claudeVersions, harness, result));
+  }, harness, context, shellRead).then((result) => rememberPreflight(claudeVersions, harness, result));
 }
 
 /* The launcher's events, sent to the main window while its document belongs
@@ -800,9 +802,11 @@ export function createAppFactoryLauncher(
     heldPlanGo: (start) => { void planRestart?.heldGoStarted(start); },
     currentScope,
     generation: () => launchSidecarTarget()?.generation ?? null,
-    preflight: (harness, context) => {
+    preflight: (harness, context, shellRead) => {
       const scope = currentScope();
-      return preflight(async (helper) => scope !== null && currentScope() === scope && (await client.repairMcpShim(helper)).ok, sideloadFor(scope), harness, context);
+      return preflight(
+        async (helper) => scope !== null && currentScope() === scope && (await client.repairMcpShim(helper)).ok, sideloadFor(scope), harness, context, shellRead,
+      );
     },
     codex: {
       config: (env, folder) => readCodexLaunchConfig(env, homedir(), folder, undefined, undefined, readGitBlob, includedByCheckout),
@@ -973,6 +977,20 @@ function pushRestoreCard(window: BrowserWindow | null, card: RestoreCard | null,
   }
 }
 
+/* The environment a launch's tab gets (LaunchPreflight's tabEnv): the login
+   shell's, or desktop main's own when the read fails (buildTabEnv() in
+   launch-env.ts). */
+async function launchTabEnv(): Promise<Readonly<Record<string, string>>> {
+  return buildTabEnv(await readLoginShellEnv()).env;
+}
+
+/* The Library folder Save's refusal for each agent config folder a picked
+   folder overlaps, as the sidecar answers it (LIBRARY_FOLDER_REFUSALS). */
+const LIBRARY_FOLDER_CONFIG_REFUSALS: Readonly<Record<AgentConfigReach, LibraryFolderConfigRefusal>> = {
+  claude_config: 'library_folder_memory_folder',
+  agent_config: 'library_folder_agent_config',
+};
+
 /* The window's calls. A call from anywhere but the main window's top frame
    gets the empty answer, and launches nothing. */
 export function registerFactoryLaunchHandlers(
@@ -983,6 +1001,7 @@ export function registerFactoryLaunchHandlers(
   readPermission: (request: PermissionReadRequest) => Promise<PermissionReading | null> = readAskPermission,
   cards: RestoreCards = APP_RESTORE_CARDS,
   restoreAgain: () => Promise<void> = restoreFactoryAgentsAgain,
+  tabEnv: () => Promise<Readonly<Record<string, string>>> = launchTabEnv,
 ): void {
   const trusted = trustedCaller(mainWindow, canAccess);
   const notMainFrame: LaunchResult = { ok: false, refusal: { code: 'not_main_frame' } };
@@ -1001,6 +1020,20 @@ export function registerFactoryLaunchHandlers(
     const origin = documents.get(window);
     const reading = await readPermission(parsed);
     return trusted(event) && documents.get(window) === origin ? reading : null;
+  });
+  /* The Project's Library folder row asks before its Save: the sidecar
+     compares a picked folder with the agent config folders its own
+     environment names, which it inherits from desktop main, while every tab
+     runs with the login shell's, which can move them. So desktop main checks
+     the folder against the tab environment's folders and answers the
+     sidecar's own refusal for them, and the row sends no Save. A call from
+     anywhere but the main window's top frame, or for anything but an
+     absolute, NUL-free path, gets null, and the sidecar's check still runs
+     at the Save. */
+  ipcMain.handle(IPC.FACTORY_LIBRARY_FOLDER_CHECK, async (event, folder: unknown): Promise<LibraryFolderConfigRefusal | null> => {
+    if (!trusted(event) || typeof folder !== 'string' || !path.isAbsolute(folder) || folder.includes('\0')) return null;
+    const overlap = folderReachesAgentConfig(folder, await tabEnv(), homedir());
+    return overlap === null ? null : LIBRARY_FOLDER_CONFIG_REFUSALS[overlap.reach];
   });
   /* A Codex tab's checkouts come only with its harness. */
   ipcMain.handle(IPC.FACTORY_LAUNCH_PREFLIGHT, async (event, harness?: unknown, checkouts?: unknown) => {

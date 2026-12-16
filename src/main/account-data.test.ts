@@ -299,14 +299,16 @@ describe('the sidecar environment', () => {
     expect(accountDataHome(home, signedIn(A))).toBe(home);
   });
 
-  it('is one variable for any other account', () => {
+  it('is the account root and the shared home, both absolute, for any other account', () => {
     // cowork-server derives every store, the master key and the dotenv chain
-    // from it; test_cowork_home.py pins that.
+    // from COWORK_HOME; test_cowork_home.py pins that. COWORK_SHARED_HOME is
+    // Cowork data to it as well, so this account can't pick the default
+    // account's folders.
     fresh();
     claimDefaultRoot(home, A);
-    expect(sidecarEnvForSession(home, signedIn(B))).toEqual({
-      COWORK_HOME: accountRoot(B),
-    });
+    const env = sidecarEnvForSession(home, signedIn(B));
+    expect(env).toEqual({ COWORK_HOME: accountRoot(B), COWORK_SHARED_HOME: home });
+    expect(Object.values(env).every((value) => path.isAbsolute(value))).toBe(true);
     expect(accountDataHome(home, signedIn(B))).toBe(accountRoot(B));
   });
 });
@@ -760,6 +762,8 @@ describe('the fail-safes, when the disk will not cooperate', () => {
     makeAccountRoot(A);
     const env = sidecarEnvForSession(home, NEVER);
     expect(env.COWORK_HOME).toMatch(/_unresolved-/);
+    expect(env).toEqual({ COWORK_HOME: accountDataHome(home, NEVER), COWORK_SHARED_HOME: home });
+    expect(Object.values(env).every((value) => path.isAbsolute(value))).toBe(true);
   });
 });
 

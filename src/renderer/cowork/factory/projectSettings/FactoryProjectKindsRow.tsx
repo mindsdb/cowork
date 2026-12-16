@@ -8,6 +8,7 @@ import { countKindOverrides, listKindPicks } from '../workPicks/api';
 import { usePickRows } from '../workPicks/pickSettings';
 import { FactoryProjectMemoryFolderRow } from './FactoryProjectMemoryFolderRow';
 import { FactoryProjectExtraFoldersRow, type PendingExtraFoldersSave } from './FactoryProjectExtraFoldersRow';
+import { FactoryProjectLibraryFolderRow } from './FactoryProjectLibraryFolderRow';
 
 interface ProjectKindsProps {
   projectId: string;
@@ -39,6 +40,7 @@ export function FactoryProjectKindsRow({ projectId, onEdit, disabled, pendingExt
       <FactoryProjectMemoryFolderRow projectId={projectId} disabled={disabled} />
       <WorktreesFolderSetting projectId={projectId} disabled={disabled} />
       <FactoryProjectExtraFoldersRow key={projectId} projectId={projectId} disabled={disabled} pendingSaveRef={pendingExtraFoldersRef} />
+      <FactoryProjectLibraryFolderRow key={`${projectId}:library-folder`} projectId={projectId} disabled={disabled} />
     </div>
   </FieldSet>;
 }

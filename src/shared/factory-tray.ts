@@ -10,7 +10,7 @@
 import type {
   TrayAttentionReason, TrayIntent, TrayRecipientKind, TrayReason, TrayReopen, TrayRetryNote, TraySendNote, TrayWriterHarness,
 } from './factory-contract';
-import type { ResumeFailure } from './factory-launch';
+import type { LibraryFolderOverlap, ResumeFailure } from './factory-launch';
 import type { SendHoldReason } from './factory-send-queue';
 
 /* What desktop main's screen check (src/main/factory/claude-screen.ts) saw
@@ -214,12 +214,17 @@ export interface TrayReopenIpcRequest {
    the send in its queue. `transcript_missing`: the writer's Claude Code
    conversation is gone, which desktop main reported, so the sidecar turns
    the send's Reopen off. `not_reopened`: nothing started, for `reason`,
-   and the go stays recorded for the next Reopen. A writer whose tab is live
-   again gets the notes as a Retry's (TrayReopenSendOutcome). */
+   and the go stays recorded for the next Reopen. A Library folder over one
+   of the tab's agent config folders stops it with `overlap`, which names
+   both folders for the send's row, as for a Resume (ResumeResult). That
+   stop keeps the writer restorable, so its quitting receipt moves the send
+   to Needs attention instead. A writer whose tab is live again gets the
+   notes as a Retry's (TrayReopenSendOutcome). */
 export type TrayReopenOutcome = TrayReopenSendOutcome
   | { readonly kind: 'reopened' }
   | { readonly kind: 'transcript_missing' }
-  | { readonly kind: 'not_reopened'; readonly reason: ResumeFailure };
+  | { readonly kind: 'not_reopened'; readonly reason: Exclude<ResumeFailure, 'library_folder_overlaps_config'> }
+  | { readonly kind: 'not_reopened'; readonly reason: 'library_folder_overlaps_config'; readonly overlap: LibraryFolderOverlap };
 
 /** The sidecar chose this private Factory chat for the window's send. */
 export interface AntonTrayHandoff {

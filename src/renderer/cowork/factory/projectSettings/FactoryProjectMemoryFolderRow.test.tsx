@@ -32,6 +32,7 @@ async function changeFolder() {
 it.each([
   ['memory_folder_private', 'Pick a folder outside Cowork’s own data.'],
   ['memory_folder_overlaps_code', 'Pick a folder outside your repositories and your agents’ settings, since agents save memory files there without asking.'],
+  ['memory_folder_overlaps_library', 'Pick a folder outside each Project’s Library folder, since Cowork lists the memory files agents save there as the Project’s pages.'],
   ['invalid_argument', 'Pick a folder on this computer.'],
 ])('says why the sidecar refused the project’s folder (%s), and keeps the folder shown', async (detail, message) => {
   vi.mocked(setMemoryFolder).mockRejectedValue(new StandardsRequestRefused(422, detail));
