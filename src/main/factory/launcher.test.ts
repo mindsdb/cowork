@@ -380,7 +380,7 @@ function harness(options: HarnessOptions = {}): Harness {
       input: vi.fn(async () => []), forget: vi.fn(), pause: vi.fn(),
       promptInput: vi.fn(() => ({ kind: 'clear' as const })), inputMark: vi.fn(() => 0), keysSince: vi.fn(() => false),
       coworkEnterRefused: vi.fn(), watchTakeBack: vi.fn(() => () => {}), resize: vi.fn(), submitHeld: vi.fn(() => false),
-      stopKeysSince: vi.fn(() => false), toolPending: vi.fn(() => false), coworkEnterSent: vi.fn(),
+      stopKeysSince: vi.fn(() => false), userKeysSince: vi.fn(() => false), toolPending: vi.fn(() => false), coworkEnterSent: vi.fn(),
     },
     readEditorMode: vi.fn(async () => 'normal' as const),
     forkPtyHost: () => {
@@ -2991,10 +2991,12 @@ describe("a running agent's typing terminal", () => {
     await launcher.stopTerminal(SESSION)?.writeKey('interrupt');
     expect(typing?.typedSince(mark)).toBe(true);
     expect(typing?.stoppedSince(mark)).toBe(true);
+    expect(typing?.userKeysSince(mark)).toBe(false);
     const later = typing?.inputMark() ?? -1;
     launcher.write(SESSION, '\x1b');
     expect(typing?.typedSince(later)).toBe(true);
     expect(typing?.stoppedSince(later)).toBe(false);
+    expect(typing?.userKeysSince(later)).toBe(true);
     expect(typing?.promptInput({ askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false, screenGated: false })).toEqual({ kind: 'not_clear', cause: 'esc' });
   });
 

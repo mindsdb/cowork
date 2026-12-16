@@ -1122,6 +1122,7 @@ describe("Cowork's stop key and a tray send's take-back watch", () => {
       editorMode: async () => 'normal',
       screen: async () => ({ kind: 'read', screen: inputScreen(input) }),
       stoppedSince: (mark) => counter.stopKeysSince(SESSION, mark),
+      userKeysSince: (mark) => counter.userKeysSince(SESSION, mark),
       inputMark: () => counter.inputMark(),
       typedSince: (mark) => counter.keysSince(SESSION, mark),
       toolPending: () => counter.toolPending(SESSION),

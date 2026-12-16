@@ -224,6 +224,17 @@ describe('coding-pty-host', () => {
         expect(proc.write.mock.calls).toEqual([['\r']]);
       });
 
+      /* Claude Code 2.1.348 draws a permission dialog over a box that holds
+         text, and an Enter there sends the box's text to the dialog. */
+      it("refuses a flagged Enter while its mirror shows Claude Code 2.1.348's dialog over a box that holds text", async () => {
+        const proc = await started(true);
+        proc.emitData(`\x1b[2J\x1b[H Do you want to proceed?\r\n   1. Yes\r\n   2. No\r\n  Send or clear your message to answer\r\n${rule}\r\n❯ fix the intro\r\n${rule}`);
+        parentPort.send(enter('e1'));
+        await vi.waitFor(() => expect(receiptOf('e1')).toBeDefined());
+        expect(receiptOf('e1').writtenAt).toBe(false);
+        expect(proc.write).not.toHaveBeenCalled();
+      });
+
       it('writes a flagged Enter on a box nothing blocks, reading the chunk that came right before it, and keeps later writes after it', async () => {
         const proc = await started(true);
         proc.emitData(dialogChunk);

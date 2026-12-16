@@ -389,7 +389,7 @@ export interface FactoryLauncherDeps {
      its own session's leader, so the group holds claude and what it started. */
   readonly killProcessGroup: (pid: number) => void;
   readonly redirects: Pick<RedirectCounter,
-    'input' | 'forget' | 'pause' | 'promptInput' | 'inputMark' | 'keysSince' | 'stopKeysSince' | 'coworkEnterRefused' | 'watchTakeBack'
+    'input' | 'forget' | 'pause' | 'promptInput' | 'inputMark' | 'keysSince' | 'stopKeysSince' | 'userKeysSince' | 'coworkEnterRefused' | 'watchTakeBack'
     | 'resize' | 'submitHeld' | 'toolPending' | 'coworkEnterSent'>;
   /* The editor mode Claude Code's settings set for a tab (editor-mode.ts). */
   readonly readEditorMode: (request: EditorModeRequest) => Promise<EditorMode>;
@@ -439,6 +439,10 @@ export interface TypingTerminal extends TypingTarget {
   /* Whether Cowork's stop key (agent-stop.ts) went to this tab after
      `mark` (redirects.ts's stopKeysSince). */
   stoppedSince(mark: number): boolean;
+  /* Whether the user pressed a key in this tab after `mark`, not counting
+     Cowork's stop key or a dialog's open or close, which typedSince counts
+     (redirects.ts's userKeysSince). */
+  userKeysSince(mark: number): boolean;
   /* The terminal's process still runs under the same launch and store. */
   running(): boolean;
   /* Why factory-m0 holds the writer's input, so Cowork types nothing, or
@@ -3524,6 +3528,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         editorMode: () => (tab.editorModeRequest ? deps.readEditorMode(tab.editorModeRequest) : Promise.resolve('unknown')),
         screen: () => (running() ? host.readScreen() : Promise.resolve(HOST_GONE)),
         stoppedSince: (mark) => deps.redirects.stopKeysSince(sessionId, mark),
+        userKeysSince: (mark) => deps.redirects.userKeysSince(sessionId, mark),
         inputMark: () => deps.redirects.inputMark(),
         typedSince: (mark) => deps.redirects.keysSince(sessionId, mark),
         toolPending: () => deps.redirects.toolPending(sessionId),
