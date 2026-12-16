@@ -2138,7 +2138,7 @@ describe('the factory launch contract with the sidecar', () => {
       request_id: '8e705e74-90bd-4736-aaf6-785421a2f263', project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20',
       text: 'Fix the export', work_kind: 'small_fix', opening, pick, memory_level: 'normal',
       update_page_id: 'pg_0123456789abcdef0123456789abcdef', work_item_id: '00000031-0000-4000-8000-000000000031',
-      note_base_version: 3, mode: 'auto', coordinator_prepares: true,
+      note_base_version: 3, mode: 'auto', coordinator_prepares: true, own_picks: { harness: true, model: true, effort: false },
     } satisfies FactoryStartRequest;
     const receipt = { id: '00000012-0000-4000-8000-000000000012', proposal_ask_id: 'ask_12', last_seq: 12 } satisfies FactoryStartReceipt;
     const answer = { decision: 'start', opened_seq: 18, pick, memory_level: null } satisfies FactoryProposalAnswer;
@@ -2150,7 +2150,7 @@ describe('the factory launch contract with the sidecar', () => {
        on the user's default picks. */
     const unpickedRequest = {
       ...request, request_id: '1c0bd7a5-3f53-4a3e-9d0c-2b8e6a1f4d70', work_kind: null, opening: { ...opening, prefill_source: 'user_default' },
-      coordinator_prepares: false,
+      coordinator_prepares: false, own_picks: undefined,
     } satisfies FactoryStartRequest;
     const unpickedFirstStart = {
       ...firstStart, work_kind: null, flow_agent: 'start_work', opening: unpickedRequest.opening,
@@ -2204,7 +2204,8 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps([FACTORY_WORK_ITEMS_PATH, *enums, TypeAdapter(ReasoningEffort).json_schema()["pattern"], FACTORY_KIND_OF_WORK_PATH, FACTORY_START_PREFILL_PATH, TypeAdapter(PrefillSource).json_schema()["enum"], CODEX_START_EFFORTS, PAGE_ID_PATTERN]))',
     ].join('\n')], {
       input: JSON.stringify([
-        request, receipt, [answer, notNow], firstStart, panel, unpickedRequest, unpickedFirstStart,
+        /* A window leaves `own_picks` out where the user made no pick, which the sidecar reads as null. */
+        request, receipt, [answer, notNow], firstStart, panel, { ...unpickedRequest, own_picks: null }, unpickedFirstStart,
         { project_id: panel.project_id, session_id: panel.lifecycle.session_id, ask_id: panel.lifecycle.ask_id, action: 'replace' } satisfies import('./factory-contract').CoordinatorLifecycleAction,
         FACTORY_COORDINATOR_LIFECYCLE_PATH, REPLACED_SESSION_HEADER, KNOWN_EXIT_HEADER,
       ]), encoding: 'utf8', timeout: 90_000,
@@ -2634,6 +2635,7 @@ describe('the factory launch contract with the sidecar', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json',
       'from datetime import UTC, datetime',
+      'from cowork.factory.ask_records import StartOwnPicks',
       'from cowork.factory.first_start import FactoryStartPick, first_proposal',
       'from cowork.factory.handoffs import _proposal, start_line_for_harness',
       'from cowork.factory.kind_pick_contract import StartPrefill',
@@ -2661,7 +2663,8 @@ describe('the factory launch contract with the sidecar', () => {
       '            recorded[picked] = line',
       '        handoffs.append([proposal.model_dump(mode="json"), recorded])',
       'docs = item("docs")',
-      'first = first_proposal(item=docs, pick=FactoryStartPick(model=None, effort=None, ultracode=False, harness="claude_code"))',
+      'first = first_proposal(item=docs, pick=FactoryStartPick(model=None, effort=None, ultracode=False, harness="claude_code"),',
+      '                       own_picks=StartOwnPicks(harness=True, model=False, effort=True))',
       'first_lines = {picked: first_proposal(item=docs, pick=FactoryStartPick(model=None, effort=None, ultracode=False, harness=picked)).start_line',
       '               for picked in harnesses}',
       'print(json.dumps([handoffs, first.model_dump(mode="json"), first_lines]))',
@@ -2680,6 +2683,7 @@ describe('the factory launch contract with the sidecar', () => {
       expect(recorded.claude_code).toContain('load your Factory skills');
     }
     const firstProposal = parseAskProposal(first)!;
+    expect(firstProposal.own_picks).toEqual({ harness: true, model: false, effort: true });
     for (const picked of START_HARNESSES) {
       expect(startLineForHarness(firstProposal.start_line, firstProposal.start_line_heads, 'claude_code', picked)).toBe(firstLines[picked]);
     }

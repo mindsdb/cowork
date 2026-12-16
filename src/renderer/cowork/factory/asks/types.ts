@@ -3,7 +3,7 @@ import {
   ANTON_REOPEN_REASONS, KIND_CHANGED_REOPEN, CLAUDE_EFFORT_LEVELS, ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, REPORT_WRITTEN_KIND, START_HARNESSES,
   WORK_KINDS, harnessOffers, isOneOf, isServiceHarness, proposesFirstAgent, readDraftPr, type AnswerRefusal, type AnsweredPick, type AntonReopenReason, type ClaudeEffortLevel, type DraftPr,
   type EnginePermissionMode, type HarnessEffort, type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent, type MemoryLevel,
-  type ProposalLaunchMode, type StandardKind, type StartHarness, type TrayReopenGoAnswer, type WorkKind, type WorkItemChangeOutcome, type WorkItemChangeRefusal,
+  type ProposalLaunchMode, type StandardKind, type StartHarness, type StartOwnPicks, type TrayReopenGoAnswer, type WorkKind, type WorkItemChangeOutcome, type WorkItemChangeRefusal,
 } from '../../../../shared/factory-contract';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 import type { SendReturnCause, SendTypeOutcome } from '../../../../shared/factory-send-queue';
@@ -467,6 +467,11 @@ export type AskProposal = HarnessEffort & {
    * picks" off, when the agent suggested nothing, and on a coordinator's
    * proposal. */
   suggestion?: ProposalSuggestion;
+  /** Which of these picks the user made in the Start box, on Start work's
+   * card while the coordinator prepares the work item. The card keeps those
+   * over the kind's row and the coordinator's suggestion (PreparedStartCard).
+   * Missing when the user made none, and on every other proposal. */
+  own_picks?: StartOwnPicks;
 };
 
 /** Who suggested a proposal's picks, and the picks. */
@@ -658,6 +663,18 @@ function proposalSuggestion(row: Record<string, unknown>): { suggestion?: Propos
   };
 }
 
+function flag(value: unknown): boolean {
+  if (typeof value !== 'boolean') throw new MalformedBody();
+  return value;
+}
+
+/* The Start box's own picks on a first start. */
+function proposalOwnPicks(value: unknown): { own_picks?: StartOwnPicks } {
+  if (value === undefined || value === null) return {};
+  const row = record(value);
+  return { own_picks: { harness: flag(row.harness), model: flag(row.model), effort: flag(row.effort) } };
+}
+
 function proposalRepositories(value: unknown): { repositories?: readonly SelectedRepository[] } {
   if (value === undefined) return {};
   if (!Array.isArray(value)) throw new MalformedBody();
@@ -692,6 +709,7 @@ export function parseAskProposal(value: unknown): AskProposal | null {
     proposed_by_session_id: stringOrNull(row.proposed_by_session_id),
     proposed_by_name: stringOrNull(row.proposed_by_name),
     ...proposalSuggestion(row),
+    ...proposalOwnPicks(row.own_picks),
   };
 }
 
