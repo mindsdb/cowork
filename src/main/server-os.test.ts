@@ -7,12 +7,17 @@ import * as net from 'net';
 import * as os from 'os';
 import * as path from 'path';
 import {
+  descendantsStopped,
+  descendedFrom,
+  endProcesses,
   judgeListeners,
   listenerPids,
   parseNetstatListeners,
   portIsHeld,
   processIdentity,
   processStartedAt,
+  processTree,
+  signalWriterTree,
   sleep,
   stopProcessTree,
   writerGroupStopped,
@@ -40,6 +45,15 @@ afterEach(() => {
   for (const proc of started.splice(0)) {
     try { process.kill(-(proc.pid as number), 'SIGKILL'); } catch { proc.kill('SIGKILL'); }
   }
+});
+
+describe('descendedFrom', () => {
+  const row = (pid: number, ppid: number) => ({ pid, ppid, pgid: pid, stat: 'S', startedAt: 'start' });
+  it('takes the root and its descendants by parent, root first, and nothing for a pid that is gone', () => {
+    const rows = [row(1, 0), row(10, 1), row(11, 10), row(12, 11), row(20, 1), row(13, 10)];
+    expect(descendedFrom(rows, 10).map(entry => entry.pid)).toEqual([10, 11, 13, 12]);
+    expect(descendedFrom(rows, 99)).toEqual([]);
+  });
 });
 
 describe('parseNetstatListeners', () => {
@@ -148,6 +162,86 @@ describe.skipIf(process.platform === 'win32')('the lookups on macOS and Linux', 
       const exited = new Promise(resolve => writer.once('exit', resolve));
       process.kill(-pid, 'SIGKILL');
       await exited;
+    }
+  });
+
+  /* A writer as the pty hosts claude, its own group's leader, that runs a
+     command as Claude Code's Bash tool does: the leader of a session of its
+     own, which marks each SIGTERM it gets. */
+  async function writerWithCommand(): Promise<{ leader: ChildProcess; command: number; marks: string }> {
+    const marks = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-tree-')), 'marks');
+    const script = [
+      'import os, signal, sys',
+      'if os.fork() == 0:',
+      '    os.setsid()',
+      `    signal.signal(signal.SIGTERM, lambda *_: open(${JSON.stringify(marks)}, "a").write("command-term\\n"))`,
+      '    print(os.getpid(), flush=True)',
+      '    while True: signal.pause()',
+      'else:',
+      '    while True: signal.pause()',
+    ].join('\n');
+    const leader = spawn('python3', ['-c', script], { detached: true, stdio: ['ignore', 'pipe', 'inherit'] });
+    started.push(leader);
+    const command = await new Promise<number>((resolve, reject) => {
+      leader.stdout!.once('data', data => resolve(Number(data.toString().trim())));
+      leader.once('error', reject);
+    });
+    return { leader, command, marks };
+  }
+
+  /* Whether `pid` runs: a zombie its parent hasn't reaped yet has ended. */
+  const running = async (pid: number) => !/^Z/.test((await processTree(pid))?.[0].stat ?? 'Z');
+
+  it("reads a writer's command in a session of its own as part of its tree, which the group signal misses", async () => {
+    const { leader, command } = await writerWithCommand();
+    try {
+      const tree = await processTree(leader.pid!);
+      expect(tree?.map(row => row.pid)).toEqual([leader.pid, command]);
+      expect(tree?.[1]).toMatchObject({ ppid: leader.pid, pgid: command });
+      process.kill(-leader.pid!, 'SIGSTOP');
+      expect(await descendantsStopped(leader.pid!)).toBe(false);
+      expect(await signalWriterTree(leader.pid!, 'SIGSTOP')).toBe(true);
+      expect(await descendantsStopped(leader.pid!)).toBe(true);
+      expect((await processTree(leader.pid!))?.map(row => row.stat[0])).toEqual(['T', 'T']);
+      expect(await signalWriterTree(leader.pid!, 'SIGCONT')).toBe(true);
+      expect((await processTree(leader.pid!))?.some(row => row.stat.startsWith('T'))).toBe(false);
+    } finally {
+      process.kill(command, 'SIGKILL');
+    }
+  });
+
+  it("ends a stopped CLI's command after the CLI's group is gone, from the tree read before", async () => {
+    const { leader, command, marks } = await writerWithCommand();
+    try {
+      await signalWriterTree(leader.pid!, 'SIGSTOP');
+      const tree = (await processTree(leader.pid!))!;
+      const exited = new Promise(resolve => leader.once('exit', resolve));
+      process.kill(-leader.pid!, 'SIGKILL');
+      await exited;
+      expect(await running(command)).toBe(true);
+      expect(await processTree(leader.pid!)).toBeNull();
+      await endProcesses(tree);
+      await sleep(100);
+      expect(await running(command)).toBe(false);
+      expect(fs.existsSync(marks)).toBe(false);
+    } finally {
+      try { process.kill(command, 'SIGKILL'); } catch { /* gone */ }
+    }
+  });
+
+  it('sends SIGTERM first with a grace, and signals no process whose start differs from the read', async () => {
+    const { leader, command, marks } = await writerWithCommand();
+    try {
+      const tree = (await processTree(leader.pid!))!;
+      await endProcesses(tree.map(row => ({ ...row, startedAt: 'Thu Jan  1 00:00:00 1970' })), 200);
+      expect(await running(leader.pid!) && await running(command)).toBe(true);
+      await endProcesses(tree.slice(1), 300);
+      await sleep(100);
+      expect(fs.readFileSync(marks, 'utf-8')).toBe('command-term\n');
+      expect(await running(command)).toBe(false);
+      expect(await running(leader.pid!)).toBe(true);
+    } finally {
+      try { process.kill(command, 'SIGKILL'); } catch { /* gone */ }
     }
   });
 
