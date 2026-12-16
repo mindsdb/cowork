@@ -552,7 +552,7 @@
       "goPending": "{agent} is already starting.",
       "running": "{agent} is still running.",
       "signOffRequired": "Sign off {first}’s draft before {agent} starts.",
-      "linearTicketDue": "Create the Linear ticket before starting the next agent.",
+      "linearTicketDue": "{agent} waits for the Linear ticket. Ask {first} to show the ticket again, in its tab or chat, or run {first} again.",
       "draftPrDue": "{agent} is opening its draft PR first.",
       "refused": "Cowork didn’t start {agent}."
     },
@@ -732,7 +732,10 @@
       "next_agent_ended": "{agent} ended without a hand-off",
       "sign_off": "{agent} asks for your sign-off",
       "reaches_people": "{agent} asks to {target}",
-      "draft_pr": "{agent} asks to push {target} and open a draft PR on {repo}"
+      "draft_pr": "{agent} asks to push {target} and open a draft PR on {repo}",
+      "linear_ticket": "{agent} asks to create this work item’s Linear ticket",
+      "linear_sub_issues": "{agent} asks to create {target}’s sub-issues in Linear",
+      "linear_update": "{agent} asks to update {target} in Linear"
     },
     "trust_pending": "Answer the trust prompt in {agent}’s terminal",
     "waiting": "{agent} is waiting for you",

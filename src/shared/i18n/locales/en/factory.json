@@ -363,16 +363,30 @@
         "update": "Update the issue"
       },
       "edit": "Edit the draft",
+      "agentDraft": "Use the agent’s draft",
       "title": "Title",
+      "titleLimit": "Use {limit, number} characters or fewer in the title.",
       "description": "Description",
+      "descriptionLimit": "Use {limit, number} characters or fewer in the description.",
       "status": "Status",
       "relation": "Relation",
+      "relations": {
+        "blocks": "{left} blocks {right}",
+        "related": "{left} relates to {right}"
+      },
       "before": "Before",
       "after": "After",
+      "added": "Added",
+      "removed": "Removed",
       "empty": "None",
       "teamPriority": "Team: {team} · Priority: {priority}",
       "target": "Team: {team} · Issue: {issue}",
-      "waits": "Creating it in Linear reaches other people, so it waits on you in Auto too."
+      "parent": "Parent: {issue}",
+      "waits": "Creating it in Linear reaches other people, so it waits on you in Auto too.",
+      "refusals": {
+        "linear_changed": "This card is out of date. Choose Not now, then ask the agent to show it again.",
+        "linear_text_refused": "Cowork can’t send this text to Linear. Shorten it, or take out anything that looks like a password or a key, then try again."
+      }
     },
     "agentKind": "{agent} · {kind}",
     "rows": {
@@ -453,6 +467,10 @@
       "terminal": "Answer in its terminal",
       "draftPrTerminal": "Let the call through in its Terminal; nothing reaches GitHub until you Allow once here.",
       "denied": "Denied by you",
+      "create_ticket": "Ticket approved by you",
+      "create_sub_issues": "Sub-issues approved by you",
+      "update_issue": "Update approved by you",
+      "not_now": "You chose Not now",
       "remembered": "Rule approved by you",
       "timeUp": "Time is up",
       "conversationEnded": "Conversation ended",
@@ -463,6 +481,7 @@
       "holdLost": "The agent stopped waiting",
       "pageSuperseded": "A newer version of the page is available",
       "onAgentPage": "Answer this on the agent’s page",
+      "agentWithdrew": "The agent withdrew the request",
       "engineWithdrew": "The engine withdrew the request",
       "engineFailed": "Cowork couldn’t start the approval",
       "questionCanceled": "The engine canceled the question",
@@ -1864,7 +1883,10 @@
       "keep_running": "Kept running",
       "save": "Saved",
       "edit": "Edited and saved",
-      "drop": "Dropped"
+      "drop": "Dropped",
+      "create_ticket": "Ticket approved",
+      "create_sub_issues": "Sub-issues approved",
+      "update_issue": "Update approved"
     }
   },
   "skillLayers": {

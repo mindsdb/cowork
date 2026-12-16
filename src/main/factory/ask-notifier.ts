@@ -1,4 +1,6 @@
-import { CLAUDE_QUESTION_TOOL, FLOW_AGENTS, WORK_KINDS, isEditReopenReason, isOneOf, proposesFirstAgent, readDraftPr } from '../../shared/factory-contract';
+import {
+  CLAUDE_QUESTION_TOOL, FLOW_AGENTS, LINEAR_WRITE_KINDS, WORK_KINDS, isEditReopenReason, isOneOf, proposesFirstAgent, readDraftPr,
+} from '../../shared/factory-contract';
 import {
   claudeQuestionHeading, countOpenFactoryAsks, countsAsOpenFactoryAsk, isCodexTabQuestion, isNotificationRecord, isRemindedLater,
   lightsCoordinator, remindedWorkItemIds,
@@ -178,6 +180,8 @@ export class FactoryAskNotifier {
     /* The draft PR as the window's card reads it, so a preview that lost a
        field falls back to the summary. */
     const draftPr = readDraftPr(event.data.draft_pr);
+    const linearLine = ask.kind === 'reaches_people'
+      ? this.linearAskLine(event.data.linear_write, session ? this.flowAgentLabel(session) : agent) : null;
     let body = t('asks.needsYou', { agent });
     if (!ask.secret) {
       const question = this.hookQuestionHeading(ask, questions);
@@ -189,6 +193,8 @@ export class FactoryAskNotifier {
         body = t('factoryInbox:workItemPage.activity.ask.draftPr', {
           agent: t('factoryInbox:agents.' + draftPr.agent), head: draftPr.head, repo: draftPr.repo,
         });
+      } else if (linearLine) {
+        body = linearLine;
       } else if (ask.kind === 'next_agent' && isNotificationRecord(proposal)
         && isOneOf(FLOW_AGENTS, proposal.flow_agent)) {
         const next = t('factoryInbox:agents.' + proposal.flow_agent);
@@ -234,8 +240,10 @@ export class FactoryAskNotifier {
 
     const identity = { storeEpoch: this.snapshot!.epoch, openedSeq: ask.opened_seq ?? undefined, openedAt: ask.opened_seq ? undefined : ask.opened_at };
     /* The ask's own row tells an Anton agent's ask, so a click before the
-       window's first snapshot still opens the agent's Chat. */
-    const anton = ask.source === 'anton_stream' && ask.harness === 'anton' ? { anton: true as const } : {};
+       window's first snapshot still opens the agent's Chat. A Linear tool
+       opens its card itself, not Anton's stream, and the Chat shows that
+       card too. */
+    const anton = ask.harness === 'anton' && (ask.source === 'anton_stream' || linearLine) ? { anton: true as const } : {};
     let target: FactoryNotificationTarget;
     if (!itemId) {
       target = { ...identity, kind: 'coordinator', projectId: ask.project_id, askId: ask.ask_id, sessionId: ask.session_id ?? undefined,
@@ -262,10 +270,35 @@ export class FactoryAskNotifier {
   private hookPlanReady(session: NotificationSession | undefined, item: NotificationWorkItem | undefined): string {
     const t = this.options.translate;
     if (!session) return t('asks.plan.readyNoAgent');
-    const agent = isOneOf(FLOW_AGENTS, session.flow_agent) ? t('factoryInbox:agents.' + session.flow_agent) : session.name;
+    const agent = this.flowAgentLabel(session);
     const fix = item !== undefined && session.flow_agent !== undefined
       && plansAFix(session.flow_agent, agentStep(item, this.workItemAgents(item), session));
     return t(fix ? 'asks.plan.fixReady' : 'asks.plan.ready', { agent });
+  }
+
+  /* An agent by its kind, such as Build, or by its session's name for a kind
+     this build doesn't name. */
+  private flowAgentLabel(session: NotificationSession): string {
+    return isOneOf(FLOW_AGENTS, session.flow_agent) ? this.options.translate('factoryInbox:agents.' + session.flow_agent) : session.name;
+  }
+
+  /* A Linear ask's summary is the sidecar's own English, so the banner reads
+     as the Inbox's New line does (newLineText in the renderer's
+     inbox/inboxLabels.ts), by the kind of write its preview carries:
+     "Plan asks to create this work item’s Linear ticket". A preview that was
+     cut to plain text or lost the issue it writes to, or a kind this build
+     doesn't know, says only that the agent asks to reach other people. Null
+     for any other ask. */
+  private linearAskLine(write: unknown, agent: string): string | null {
+    if (write == null) return null;
+    const t = this.options.translate;
+    const { kind, parent, issue }: Record<string, unknown> = isNotificationRecord(write) ? write : {};
+    if (kind === 'ticket') return t('factoryInbox:newLine.ask.linear_ticket', { agent });
+    const target = kind === 'sub_issues' ? parent : issue;
+    if (!isOneOf(LINEAR_WRITE_KINDS, kind) || typeof target !== 'string' || !target) {
+      return t('factoryInbox:newLine.unnamed.reachesPeople', { agent });
+    }
+    return t('factoryInbox:newLine.ask.linear_' + kind, { agent, target });
   }
 
   /* The snapshot's agents on `item`, in its order (workItemAgents). */

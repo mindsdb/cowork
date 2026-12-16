@@ -10,8 +10,8 @@
  * the sidecar's end route takes the app secret, which the window never holds.
  */
 import {
-  RECORDS_DELETE_CLEANUP_FAILED, RECORDS_DELETE_REFUSAL_STATUS, RECORDS_DELETE_REFUSALS, SESSION_CLOSE_CHECK_PATH,
-  SESSION_CLOSE_KEEP_PATH, SESSION_RECORDS_PATH, type DraftPr, type RecordsDeleteRefusal,
+  LINEAR_WRITE_KINDS, RECORDS_DELETE_CLEANUP_FAILED, RECORDS_DELETE_REFUSAL_STATUS, RECORDS_DELETE_REFUSALS, SESSION_CLOSE_CHECK_PATH,
+  SESSION_CLOSE_KEEP_PATH, SESSION_RECORDS_PATH, type DraftPr, type LinearWriteKind, type RecordsDeleteRefusal,
 } from '../../../../shared/factory-contract';
 import type { EndAgentResult } from '../../../../shared/factory-launch';
 import { factoryLaunch } from '../../../platform/host';
@@ -19,7 +19,7 @@ import { authFetch, BASE } from '../../api';
 import { parseDraftPr } from '../asks/types';
 import { underBase, type ContractPath } from '../contractRoute';
 import { FACTORY_READ_TIMEOUT_MS, readFactoryRoute } from '../factoryRead';
-import { MalformedBody, record } from '../health/parseHelpers';
+import { MalformedBody, oneOf, record } from '../health/parseHelpers';
 import { count, optionalTexts } from '../inbox/inboxModel';
 import { announceRecordsDelete } from '../records/recordsDeletes';
 import { isAgentHarness, type AgentsPreferences } from './agentsModel';
@@ -88,6 +88,9 @@ export interface CloseCheckAsk {
   /* A draft PR ask's push and PR, from which the confirm words the ask's
      question in the window's language; missing on every other ask. */
   draft_pr?: DraftPr;
+  /* What a Linear ask writes, from which the confirm words it as its card's
+     heading does; missing on every other ask. */
+  linear_kind?: LinearWriteKind;
   /* A Claude Code agent's own question's texts, from which the confirm words
      it as its card does, since its summary is only its tool's name; missing
      on every other ask. */
@@ -121,9 +124,10 @@ export function parseSessionCloseCheck(body: unknown): CloseCheck {
       if (typeof item.ask_id !== 'string' || typeof item.kind !== 'string'
         || typeof item.summary !== 'string') throw new MalformedBody();
       const draftPr = parseDraftPr(item.draft_pr);
+      const linearKind = item.linear_kind == null ? null : oneOf(LINEAR_WRITE_KINDS, item.linear_kind);
       const questionTexts = optionalTexts(item.question_texts);
       return { ask_id: item.ask_id, kind: item.kind, summary: item.summary, ...(draftPr && { draft_pr: draftPr }),
-        ...(questionTexts && { question_texts: questionTexts }) };
+        ...(linearKind && { linear_kind: linearKind }), ...(questionTexts && { question_texts: questionTexts }) };
     }),
     running_turn: check.running_turn,
     background_tasks: count(check.background_tasks),

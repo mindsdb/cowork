@@ -276,6 +276,7 @@
     "title": "Avvia un agente su questo elemento di lavoro",
     "next": "Avvia {agent}",
     "after": "Dopo il benestare di {agent}",
+    "afterTicket": "Dopo il ticket Linear",
     "afterHandoff": "Dopo il passaggio di consegne di {agent}",
     "starting": "Avvio in corso…",
     "checking": "Verifica in corso…",

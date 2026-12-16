@@ -300,10 +300,11 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
      its failure clears, and a saved go that waits for its Start or Retry.
      A go whose agent started, claimed or used, is done unless its setup then
      failed, so it leaves with any other closed ask for the page's History.
-     An open draft PR ask is a card above the rows, the clicked one first:
-     the card shows in full the push and the PR that Allow once may open
-     (DraftPrLines), which a row can't hold, and the agent's call waits on
-     it. */
+     An open draft PR or Linear ask is a card above the rows, the clicked one
+     first (isExternalWriteAsk): the card shows in full the push and the PR
+     that Allow once may open (DraftPrLines), or what goes to Linear
+     (LinearWritePreview), which a row can't hold, and the agent's call waits
+     on it. */
   const isRow = (ask: FactoryAsk) => !isExternalWriteAsk(ask) && (ask.state === 'open' || pending.has(askProjectionKey(ask))
     || Boolean(recoveries?.some(({ record, held }) => record.ask_id === ask.ask_id && record.opened_seq === ask.opened_seq
       && (Boolean(held) || (record.state === 'approved' && !record.session_id)))));

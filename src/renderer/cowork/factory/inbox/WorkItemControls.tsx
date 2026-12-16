@@ -3,12 +3,13 @@
  * card (WI-Linear-a5-Start), a Draft's "No agent yet." frame
  * (WI-Linear-a5-Draft), the Remind me later bell and the More menu at the
  * title row's end (WI-Linear-a5-More) and the account line
- * (WI-Linear-a5-Account). The
- * calls are workItemStart.ts's, and workItemControlView.ts says when each
- * control shows. Start, sign-off by hand and a Draft's Start wait while the
- * Inbox's stream is down (`live` false). An ask a call opened or found open
- * gets focus once its card mounts (focusAskOnceMounted). A refusal shows its
- * own line; a failure that a later try can fix shows its line with Retry.
+ * (WI-Linear-a5-Account), and the line that takes the Start card's place
+ * while Plan's Linear ticket is due. The calls are workItemStart.ts's, and
+ * workItemControlView.ts says when each control shows. Start, sign-off by
+ * hand and a Draft's Start wait while the Inbox's stream is down (`live`
+ * false). An ask a call opened or found open gets focus once its card mounts
+ * (focusAskOnceMounted). A refusal shows its own line; a failure that a
+ * later try can fix shows its line with Retry.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { Bell, Ellipsis } from 'lucide-react';
@@ -57,7 +58,7 @@ const GATE_ASK_POLL_MS = 50;
 
 /* A refusal's words, by the code each call answers. */
 export type NextAgentRefusal = Extract<NextAgentOutcome, { kind: 'refused' }>['code'];
-const NEXT_AGENT_WORDS: Readonly<Record<NextAgentRefusal, string>> = {
+const NEXT_AGENT_WORDS: Readonly<Record<Exclude<NextAgentRefusal, 'linear_ticket_due'>, string>> = {
   not_open: 'workItemPage.controls.notOpen',
   invalid_agent: 'workItemPage.start.notNext',
   wrong_agent: 'workItemPage.start.notNext',
@@ -66,19 +67,28 @@ const NEXT_AGENT_WORDS: Readonly<Record<NextAgentRefusal, string>> = {
   agent_running: 'workItemPage.start.running',
   sign_off_required: 'workItemPage.start.signOffRequired',
   draft_pr_due: 'workItemPage.start.draftPrDue',
-  linear_ticket_due: 'workItemPage.start.linearTicketDue',
   work_item_not_found: 'workItemPage.controls.gone',
   other: 'workItemPage.start.refused',
 };
 /* A run again names the current agent, so these refusals of it say it isn't
    the current agent any more. */
 const NOT_CURRENT: ReadonlySet<NextAgentRefusal> = new Set(['invalid_agent', 'wrong_agent']);
+/* What says that `agent` waits for the work item's Linear ticket, and how to
+   bring the ticket's card back: ask Plan for it, or run Plan again. */
+function ticketDueLine(t: Translate, agent: FlowAgent): string {
+  return t('workItemPage.start.linearTicketDue', {
+    ns: 'factoryInbox', agent: flowAgentTitle(t, agent), first: flowAgentTitle(t, 'start_work'),
+  });
+}
+
 /** What a refused Start says, on the work item page and on the Agents
     list's "+": `start` is the agent the Start asked for, and `again` says it
     is the current agent again. `sign_off_required` names Start work, whose
-    draft waits on a sign-off, and `draft_pr_due` the current agent, whose
-    draft PR comes first. */
+    draft waits on a sign-off, `draft_pr_due` the current agent, whose draft
+    PR comes first, and `linear_ticket_due` both the agent that waits and
+    Start work, which can show the ticket again (ticketDueLine). */
 export function startRefusalLine(t: Translate, code: NextAgentRefusal, again: boolean, start: FlowAgent, current: InboxAgent): string {
+  if (code === 'linear_ticket_due') return ticketDueLine(t, start);
   const words = again && NOT_CURRENT.has(code) ? 'workItemPage.signOff.notCurrent' : NEXT_AGENT_WORDS[code];
   const agent = code === 'draft_pr_due' ? agentTitle(t, current) : flowAgentTitle(t, start);
   return t(words, { ns: 'factoryInbox', agent, first: flowAgentTitle(t, 'start_work') });
@@ -313,6 +323,14 @@ export function StartCard({ view, live, busy, notice, onStart }: {
     </div>
     {notice && <NoticeLine text={notice.text} retry={notice.retry ? onStart : undefined} />}
   </>;
+}
+
+/** The line that takes the Start card's place while the next agent waits for
+    the work item's Linear ticket (waitsForTicket). It has no button of its
+    own: the ticket's card comes back from Plan. */
+export function TicketDueLine({ agent }: { agent: FlowAgent }) {
+  const { t } = useTranslation('factoryInbox');
+  return <p className="factory-wi-empty">{ticketDueLine(t, agent)}</p>;
 }
 
 /** A Draft's "No agent yet." frame, drawn as Cowork's empty collection, with

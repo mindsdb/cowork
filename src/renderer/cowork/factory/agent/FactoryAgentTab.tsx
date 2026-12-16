@@ -375,7 +375,8 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
           onOutcome={onLaunchOutcome} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} workItemTitle={() => item?.title} workItemMode={() => item?.mode}
           models={models} modelMeta={modelMeta} announce={focused} />
       </div>}
-      {row && <ContinueCard agent={row} name={title} step={currentStep} signOff={signOff} running={Boolean(engine) || running} mayWrite={mayWrite} />}
+      {row && <ContinueCard agent={row} name={title} step={currentStep} takesTicket={item?.takes_linear_ticket === true} signOff={signOff}
+        running={Boolean(engine) || running} mayWrite={mayWrite} />}
       {!terminalAlone && <TabPanel value="chat" keepMounted={Boolean(engine || hostedChat) || harness === 'anton'} className="flex min-h-0 flex-1 flex-col overflow-auto [&[hidden]]:hidden">
         {/* A deleted engine agent's Code task went with its records, so its Chat says so in place of the chat. */}
         {(engine || harness === 'anton') && row?.records_deleted ? <EngineAgentRecordsDeleted />
