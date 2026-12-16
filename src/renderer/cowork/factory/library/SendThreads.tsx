@@ -178,15 +178,16 @@ interface DeliveryProps {
 
 function ThreadDelivery({ send, actions, disabled, cli, run }: DeliveryProps) {
   const { t } = useTranslation('factoryLibrary');
-  const { agent, proposed, off, state } = useSendStatus(send, cli);
+  const { agent, proposed, off, reopenBlocked, state } = useSendStatus(send, cli);
   const ended = proposed || actions.canTransfer?.(send) || (send.state === 'needs_attention' && send.reason === 'writer_ended');
   return <>
     <p role="status" className="m-0 text-xs text-ink-2">{state}</p>
     {ended && send.to !== 'coordinator' && proposed?.go !== 'used' && <>
       <p className="m-0 text-warning-text">{t('margin.moved', { agent })}</p>
-      {off && <p className="m-0">{t('traySent.reopenOff.' + off, { agent })}</p>}
+      {off && <p className="m-0">{t((actions.coordinatorName ? 'traySent.reopenOff.' : 'traySent.reopenOffAlone.')
+        + (off === 'branch_held' && !proposed?.held_by ? 'branch_held_unnamed' : off), { agent, holder: proposed?.held_by })}</p>}
       <div className="library-thread-actions library-thread-delivery-actions">
-        {proposed && <Button size="xs" disabled={disabled || Boolean(off)}
+        {proposed && <Button size="xs" disabled={disabled || reopenBlocked}
           onClick={() => run(() => actions.reopenWriter(send.send_id))}>{t('traySent.reopen', { agent })}</Button>}
         <Button size="xs" disabled={disabled || !actions.coordinatorName}
           onClick={() => run(() => actions.transfer(send.send_id))}>{t('trayDelivery.transfer')}</Button>

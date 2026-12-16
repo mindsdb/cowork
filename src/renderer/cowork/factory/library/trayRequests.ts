@@ -119,7 +119,8 @@ function sentPassage(value: unknown, pageId: string): TraySentPassage {
 }
 
 /* A Proposed send's reopen: the go's ask, whether the go is open,
-   recorded or used, and why Reopen is off, if it is. */
+   recorded or used, why Reopen is off, if it is, and who holds the
+   writer's branch while that keeps it off. */
 function reopenOf(value: unknown): TrayReopen {
   const row = record(value);
   const openedSeq = count(row.opened_seq);
@@ -127,6 +128,7 @@ function reopenOf(value: unknown): TrayReopen {
   return {
     ask_id: text(row.ask_id), opened_seq: openedSeq, go: oneOf(TRAY_REOPEN_GOS, row.go),
     ...(row.off != null && { off: oneOf(TRAY_REOPEN_OFFS, row.off) }),
+    ...(row.held_by != null && { held_by: text(row.held_by) }),
   };
 }
 
@@ -134,8 +136,9 @@ function sendOf(value: unknown): TraySendRow {
   const row = record(value);
   if (typeof row.closed !== 'boolean' || !Array.isArray(row.notes) || !Array.isArray(row.sent_notes)
     || (row.passages !== undefined && !Array.isArray(row.passages))) throw new MalformedBody();
-  /* The sidecar sets `reopen` only while the send is `proposed`. */
-  if (row.reopen != null && row.state !== 'proposed') throw new MalformedBody();
+  /* The sidecar sets `reopen` and `reopen_message` only while the send is
+     `proposed`. */
+  if ((row.reopen != null || row.reopen_message != null) && row.state !== 'proposed') throw new MalformedBody();
   const pageId = text(row.page_id);
   return {
     send_id: text(row.send_id),
@@ -164,6 +167,7 @@ function sendOf(value: unknown): TraySendRow {
     sent_notes: row.sent_notes.map(sendNoteOf),
     sent_message: nullOr(text, row.sent_message),
     ...(row.reopen != null && { reopen: reopenOf(row.reopen) }),
+    ...(row.reopen_message != null && { reopen_message: anyText(row.reopen_message) }),
   };
 }
 

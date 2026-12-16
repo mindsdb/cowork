@@ -70,11 +70,13 @@ export function useLibraryThreads(pageId: string, headVersion: number, connected
     canTransfer: tray.canTransfer,
     transfer: sendId => act(async () => {
       const outcome = await tray.retry(sendId, true);
+      if (outcome?.kind === 'returned') return outcome.sendId === sendId;
       return !!outcome && ['typed', 'queued', 'attention', 'already_transferred', 'already_dispatched'].includes(outcome.kind);
     }, false),
     reopenWriter: sendId => act(async () => {
       const outcome = await tray.reopen(sendId, confirmReplace);
-      return !!outcome && ['typed', 'queued', 'attention', 'reopened', 'composer', 'cancelled', 'already_retried', 'already_dispatched'].includes(outcome.kind);
+      if (outcome?.kind === 'returned') return outcome.sendId === sendId;
+      return !!outcome && ['typed', 'queued', 'attention', 'reopened', 'transcript_missing', 'composer', 'cancelled', 'already_retried', 'already_dispatched'].includes(outcome.kind);
     }, false),
   } : undefined;
   return { threads, failed: list.failed, reload: list.reload };

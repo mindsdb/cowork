@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { HOSTED_HARNESSES, isOneOf } from '../../../../shared/factory-contract';
-import type { FactoryAgentInfo, HostedAgentInfo, ResumeFailure } from '../../../../shared/factory-launch';
+import type { FactoryAgentInfo, HostedAgentInfo } from '../../../../shared/factory-launch';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 import { useTranslation } from '../../../lib/i18n';
-import { factoryLaunch, host } from '../../../platform/host';
+import { factoryLaunch } from '../../../platform/host';
 import { StatusDot } from '../../components/collection/StatusDot';
 import Ico from '../../components/Icons';
 import Alert from '../../components/ui/Alert';
@@ -22,22 +22,20 @@ import { isAntonAsk, type FactoryAsk } from '../asks/types';
 import { flowFor } from '../flow';
 import { matchesNotificationOpening } from '../inbox/NotificationAsk';
 import { agentPageAsks, stoppedStartAgain } from '../inbox/inboxModel';
-import type { Translate } from '../inbox/inboxLabels';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { SendQueueList } from '../queue/SendQueueList';
 import { SendRecordList } from '../queue/SendRecordList';
-import { libraryFolderOverlapText } from '../launch/LaunchChecks';
 import { useLaunchOutcome } from '../start/HostedStartComposer';
 import { useWorktreeAuthority } from '../start/WorktreeCheck';
-import { displayFolder } from '../../terminal/userTerminalLabels';
 import type { StartCatalog } from '../start/StartPicks';
 import { SkillRefusal } from '../launch/LaunchChecks';
 import { PinnedAgentSkills } from '../skills/PinnedAgentSkills';
 import { HostedAgentLine, HostedAgentTerminal, TrustStep } from './HostedAgentTerminal';
 import { MindsHubAccessNotice, useMindsHubAccess } from './MindsHubAccess';
 import { useKeptTerminal } from './keptTerminals';
-import { useRelaunch, type Relaunch } from './useRelaunch';
+import { resumeFailedLine } from './resumeFailedLine';
+import { useRelaunch } from './useRelaunch';
 import { AgentMessages } from './AgentMessages';
 import { AntonAgentChat } from './AntonAgentChat';
 import { AgentSteps, useAgentSignOff } from './AgentSteps';
@@ -68,35 +66,6 @@ interface Props extends StartCatalog {
   /* The coordinator's page shows the agent's Terminal alone, under its own
      title row and pills: no title, state or section tabs here. */
   terminalAlone?: boolean;
-}
-
-/* The Resume refusals that have their own line, by desktop main's reason.
-   Any other says only that the agent didn't resume. An answer from a
-   sidecar older than this desktop says what a launch's go check says for
-   it. A missing extra folder and a Library folder over the tab's agent
-   config folders name their folders (resumeFailedLine). */
-const RESUME_REFUSALS: Partial<Record<ResumeFailure, string>> = {
-  relaunch_unanswered_version_mismatch: 'launch.refusals.sidecar_outdated',
-};
-
-/* Why the last Resume launched nothing, for the line beside it: the extra
-   folder, the Library folder over one of the tab's agent config folders, or
-   the skill that stopped it, or the team skill sources the sidecar couldn't
-   read, each with where to fix it. A sidecar too old for this build says so
-   (RESUME_REFUSALS). Any other reason shows the general line, and the
-   relaunch's log names it. */
-function resumeFailedLine(resume: Relaunch, t: Translate): string {
-  if (resume.missingFolder !== null) return t('agent.resumeExtraFolder', { folder: displayFolder(resume.missingFolder, host.homeDir) });
-  if (resume.libraryOverlap !== null) return libraryFolderOverlapText(resume.libraryOverlap, t);
-  if (resume.reason === 'skill_files_unsupported' || resume.reason === 'skill_paging_required') {
-    return t(`launch.refusals.${resume.reason}`);
-  }
-  if (resume.reason === 'team_sources_unreadable') return t('agent.resumeTeamSourcesUnreadable');
-  if (resume.reason !== 'skill_unavailable') return t((resume.reason && RESUME_REFUSALS[resume.reason]) ?? 'agent.resumeFailed');
-  const skill = resume.refusedSkill;
-  if (skill === null) return t('agent.resumeSkillUnavailable');
-  if (skill.layer === 'team') return t('agent.resumeSkillUnavailableTeam', { skill: skill.name, source: skill.source });
-  return t(skill.layer === 'yours' ? 'agent.resumeSkillUnavailableYours' : 'agent.resumeSkillUnavailableManaged', { skill: skill.name });
 }
 
 /* The same session may be visible inside a work item and in its own tab.
@@ -402,7 +371,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       {cards && <div className="factory-agent-tab__cards">
         <FactoryAskCards layout="rows" retainStarts inAgentView asks={cards} revealedAsk={stepAsk ?? notifiedAsk ?? livePrompt} terminalBelow={terminalBelow} agentName={() => title}
           agentRow={() => row && { ...row, step: currentStep }} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
-          onOutcome={onLaunchOutcome} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} workItemTitle={() => item?.title}
+          onOutcome={onLaunchOutcome} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} workItemTitle={() => item?.title} workItemMode={() => item?.mode}
           models={models} modelMeta={modelMeta} announce={focused} />
       </div>}
       {row && <ContinueCard agent={row} name={title} step={currentStep} signOff={signOff} running={Boolean(engine) || running} mayWrite={mayWrite} />}
@@ -420,7 +389,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
           : <>
             {antonCards.length > 0 && <div className="mx-[22px] mb-3">
               <FactoryAskCards asks={antonCards} revealedAsk={stepAsk} onAnswer={inbox.answer} onOpenTerminal={openTerminal} onOpenPage={onOpenPage}
-                agentName={() => title} workItemTitle={() => item?.title} announce={focused && view === 'chat'} />
+                agentName={() => title} workItemTitle={() => item?.title} workItemMode={() => item?.mode} announce={focused && view === 'chat'} />
             </div>}
             {harness === 'anton' && projectId
               ? <AntonAgentChat key={sessionId} sessionId={sessionId} projectId={projectId} flowAgent={flowAgent}

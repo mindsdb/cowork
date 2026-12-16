@@ -3,10 +3,31 @@ import { expect, it, vi } from 'vitest';
 import { listThreads, writeThread, type LibraryThread } from './threadModel';
 import { useLibraryThreads } from './useLibraryThreads';
 import type { LibraryTray } from './useLibraryTray';
+import type { TraySendOutcome } from '../../../../shared/factory-tray';
 
 vi.mock('./threadModel', async importOriginal => ({
   ...await importOriginal<typeof import('./threadModel')>(), listThreads: vi.fn(), writeThread: vi.fn(),
 }));
+
+it.each(['reopenWriter', 'transfer'] as const)('accepts a persisted return for the requested send from %s', async action => {
+  vi.mocked(listThreads).mockResolvedValue([]);
+  const sendId = 'snd_margin';
+  const returned = (id: string | null): TraySendOutcome => ({
+    kind: 'returned', sendId: id, agentName: 'Build', reason: 'stale_passage', staleNoteIds: [],
+  });
+  const deliver = vi.fn().mockResolvedValueOnce(returned(null)).mockResolvedValueOnce(returned('snd_other'))
+    .mockResolvedValueOnce({ kind: 'failed', failure: 'unavailable' }).mockResolvedValueOnce(returned(sendId));
+  const tray = { sends: { reload: vi.fn() }, reopen: deliver, retry: deliver } as unknown as LibraryTray;
+  const hook = renderHook(() => useLibraryThreads('page', 3, true, 0, tray, 'Build', 'Coordinator', async () => true));
+  await waitFor(() => expect(hook.result.current.threads).toBeDefined());
+  await act(async () => {
+    const apply = hook.result.current.threads![action];
+    expect(await apply(sendId)).toBe(false);
+    expect(await apply(sendId)).toBe(false);
+    expect(await apply(sendId)).toBe(false);
+    expect(await apply(sendId)).toBe(true);
+  });
+});
 
 it.each(['create', 'reanchor', 'reopen'] as const)('refreshes another pane when %s commits after its originating pane leaves', async action => {
   const anchor = { page_id: 'page', version: 1, block_line: 1, quote: 'passage', prefix: '', suffix: '', end_quote: null };

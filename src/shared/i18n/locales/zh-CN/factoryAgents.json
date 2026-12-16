@@ -268,6 +268,7 @@
     "unavailable": "无法恢复此智能体。",
     "wrongWriter": "写下此页面的智能体已无法接收这些笔记。",
     "replacement": "会话记录已丢失。请在此工作项的同一步骤启动新智能体。",
+    "endedTranscriptGone": "{agent} 的会话记录已丢失，无法重新打开。",
     "loading": "正在读取恢复笔记…"
   },
   "add": {

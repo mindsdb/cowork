@@ -4,7 +4,7 @@ import type { FactoryChatDraftsBridge } from '../../shared/factory-chat-drafts';
 import type { FactoryNotificationBridge } from '../../shared/factory-notification-bridge';
 import type { FactoryHealthBridge } from '../../shared/factory-cli';
 import {
-  hostedAgentsRun, type ExtraFolderUnavailable, type FactoryLaunchBridge, type HostedAgentInfo, type QuitAsk, type RestoreCard, type TerminalChunk,
+  hostedAgentsRun, type FactoryLaunchBridge, type HostedAgentInfo, type QuitAsk, type RestoreCard, type RestoreStopNotice, type TerminalChunk,
 } from '../../shared/factory-launch';
 import type { FactoryRecordsBridge } from '../../shared/factory-records';
 import type { FactoryStartBridge, FactoryStartFailure } from '../../shared/factory-start';
@@ -115,7 +115,7 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
     promptStoppedCoordinator: (sessionId, revision, prompt) => ipc.invoke(IPC.FACTORY_COORDINATOR_PROMPT, sessionId, revision, prompt),
     replaceCoordinator: (sessionId, revision, edits, replacement) =>
       ipc.invoke(IPC.FACTORY_COORDINATOR_REPLACE, sessionId, revision, edits, replacement),
-    continueStoppedAgent: (sessionId, revision, edits = []) => ipc.invoke(IPC.FACTORY_RESUME_CONTINUE, sessionId, revision, edits),
+    continueStoppedAgent: (sessionId, revision, edits = [], reviewed = false) => ipc.invoke(IPC.FACTORY_RESUME_CONTINUE, sessionId, revision, edits, reviewed),
     resumeAgent: (sessionId, mode) => ipc.invoke(IPC.FACTORY_RESUME_AGENT, sessionId, ...(mode ? [mode] : [])),
     restartForPlan: (request) => ipc.invoke(IPC.FACTORY_PLAN_RESTART, request),
     mindshubNotices: () => ipc.invoke(IPC.FACTORY_MINDSHUB_NOTICES),
@@ -130,7 +130,7 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
     extraFoldersUnavailable: () => ipc.invoke(IPC.FACTORY_EXTRA_FOLDERS_UNAVAILABLE),
     dismissExtraFolderUnavailable: (sessionId) => ipc.invoke(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE_DISMISS, sessionId),
     retryExtraFolders: () => ipc.invoke(IPC.FACTORY_EXTRA_FOLDERS_RETRY),
-    onExtraFolderUnavailable: (callback) => subscribe<[ExtraFolderUnavailable]>(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE, callback),
+    onExtraFolderUnavailable: (callback) => subscribe<[RestoreStopNotice]>(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE, callback),
     quitAskShown: (id) => ipc.invoke(IPC.FACTORY_QUIT_ASK_SHOWN, id),
     answerQuit: (id, quit) => ipc.invoke(IPC.FACTORY_QUIT_ANSWER, id, quit),
   };
@@ -139,7 +139,8 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
 /* The preload's `factoryTray` member (preload.ts): a tray send, a Sent
    row's Retry or Ask again, and a Proposed send's Reopen and composer send,
    which desktop main posts to the sidecar and types into the writer's
-   terminal. */
+   terminal, and the check of the writer's conversation before a Reopen's
+   go. */
 export function factoryTrayBridge(ipc: Pick<IpcRenderer, 'invoke'>): FactoryTrayBridge {
   return {
     send: (request) => ipc.invoke(IPC.FACTORY_TRAY_SEND, request),
@@ -149,6 +150,7 @@ export function factoryTrayBridge(ipc: Pick<IpcRenderer, 'invoke'>): FactoryTray
     retry: (request) => ipc.invoke(IPC.FACTORY_TRAY_RETRY, request),
     reopen: (request) => ipc.invoke(IPC.FACTORY_TRAY_REOPEN, request),
     reopenSend: (request) => ipc.invoke(IPC.FACTORY_TRAY_REOPEN_SEND, request),
+    reopenCheck: (request) => ipc.invoke(IPC.FACTORY_TRAY_REOPEN_CHECK, request),
   };
 }
 

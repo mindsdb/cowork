@@ -182,7 +182,7 @@ describe('passage comments and replies in the Library margin', () => {
     const refusals = [
       ['needs_you', 'replyNeedsYou'], ['message_too_long', 'replyTooLong'], ['engine_unavailable', 'replyEngineUnavailable'],
       ['input_not_clear', 'replyInputNotClear'], ['no_input_state', 'replyInputUnavailable'],
-      ['writer_paused', 'replyWriterPaused'], ['open_sends_limit', 'replyOpenLimit'],
+      ['writer_paused', 'replyWriterPaused'], ['open_sends_limit', 'replyOpenLimit'], ['stale_passage', 'replyPassageChanged'],
     ] as const;
     const returned = refusals.map(([reason]) => ({ send_id: 'snd_' + reason, request_id: null, reason, agent_name: 'Build' }));
     render(reader(tray(actions([{ ...comment, send_ids: returned.map(item => item.send_id), returned }]))));
@@ -359,6 +359,20 @@ describe('passage comments and replies in the Library margin', () => {
     fireEvent.click(button('Send to the coordinator'));
     await waitFor(() => expect(api.transfer).toHaveBeenCalledExactlyOnceWith(send.send_id));
     expect(api.reopenWriter).not.toHaveBeenCalled();
+  });
+
+  it('lets the user recheck a missing transcript from the margin and identifies a held branch', async () => {
+    const api = actions([{ ...comment, send_ids: [send.send_id] }]);
+    const ended: TraySendRow = { ...send, state: 'proposed', harness: 'claude_code',
+      reopen: { ask_id: 'ask', opened_seq: 9, go: 'open', off: 'transcript_missing' } };
+    const { rerender } = render(reader(tray(api, { sends: [ended] })));
+    fireEvent.click(button('Reopen Build'));
+    await waitFor(() => expect(api.reopenWriter).toHaveBeenCalledExactlyOnceWith(send.send_id));
+    rerender(reader(tray(api, { sends: [{ ...ended,
+      reopen: { ask_id: 'ask', opened_seq: 9, go: 'open', off: 'branch_held', held_by: 'Review' } }] })));
+    expect(button('Reopen Build')).toBeDisabled();
+    expect(screen.getByText(/Review holds Build’s branch/)).toBeVisible();
+    expect(api.transfer).not.toHaveBeenCalled();
   });
 });
 

@@ -100,7 +100,7 @@ const EXTRA_FOLDER_STATES: readonly { id: string; label: string; folders: string
   { id: 'saved', label: '4 · Saved', folders: [NOTES, PROMPTS] },
   { id: 'removed', label: '5 · One removed, not saved', folders: [NOTES, PROMPTS] },
   ...EXTRA_FOLDER_REFUSAL_CODES.map((code, index) => ({
-    id: code, label: `6${'abcdefgh'[index]} · ${code}`, folders: [NOTES], refusal: code,
+    id: code, label: `6${String.fromCharCode(97 + index)} · ${code}`, folders: [NOTES], refusal: code,
   })),
 ];
 /* The Chat's recorded session: a start line, steps with and without their

@@ -20,6 +20,13 @@ describe('GroupBar', () => {
     expect(button.querySelector('.factory-dot')).toHaveAttribute('data-state', 'needs_you');
   });
 
+  it('groups the digits of a filtered count, as the total and the pills do', () => {
+    render(bar({ shown: 1250, total: 4504 }));
+    expect(screen.getByRole('button', { name: 'Needs you 1,250 of 4,504 shown' })).toBeVisible();
+    expect(screen.getByText('1,250 / 4,504')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByText('1,250 of 4,504 shown')).toHaveClass('sr-only');
+  });
+
   it('shows the total alone when every row shows, and a screen reader hears that number too', () => {
     render(bar({ shown: 3 }));
     expect(screen.getByRole('button', { name: 'Needs you 3' })).toBeVisible();

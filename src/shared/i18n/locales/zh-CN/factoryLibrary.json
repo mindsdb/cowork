@@ -346,22 +346,52 @@
       "writer_failed": "{agent} 失败了",
       "writer_limited": "{agent} 达到了用量上限",
       "turn_error": "{agent} 的回合因错误结束",
-      "writer_ended": "{agent} 已结束"
+      "writer_ended": "{agent} 已结束",
+      "reopen_unconfirmed": "{agent} 已重新打开，但没有读取你的笔记"
     },
     "retry": "重试",
     "askAgain": "再问一次",
     "reopen": "重新打开 {agent}",
     "reopening": "正在重新打开 {agent}…",
     "reopenOff": {
-      "transcript_missing": "{agent} 的会话记录已丢失，无法重新打开。请把笔记发送给协调员。",
-      "harness_missing": "这台笔记本上没有 {agent} 的运行框架，无法重新打开。请把笔记发送给协调员。"
+      "work_item_closed": "其工作项已关闭，无法重新打开 {agent}。请把笔记发送给协调员。",
+      "task_deleted": "{agent} 的代码任务已被删除，无法重新打开。请把笔记发送给协调员。",
+      "chat_deleted": "{agent} 的聊天已被删除，无法重新打开。请把笔记发送给协调员。",
+      "coordinator_replaced": "{agent} 已被更新的协调员取代，无法重新打开。请把笔记发送给协调员。",
+      "conversation_unknown": "Cowork 从未获知 {agent} 的 Codex 对话，无法重新打开。请把笔记发送给协调员。",
+      "transcript_missing": "{agent} 的会话记录已丢失。记录恢复后，“重新打开 {agent}”会再次检查；你也可以把笔记发送给协调员。",
+      "branch_folder_removed": "{agent} 的分支文件夹已被删除，无法重新打开。请把笔记发送给协调员。",
+      "branch_held": "{holder} 正在使用 {agent} 的分支，无法重新打开 {agent}。请把笔记发送给协调员。",
+      "branch_held_unnamed": "另一个智能体正在使用 {agent} 的分支，无法重新打开 {agent}。请把笔记发送给协调员。",
+      "harness_missing": "这台笔记本上没有 {agent} 的运行环境，无法重新打开。请把笔记发送给协调员。"
+    },
+    "reopenOffAlone": {
+      "work_item_closed": "其工作项已关闭，无法重新打开 {agent}。请将此发送标为已解决，或把笔记放回托盘。",
+      "task_deleted": "{agent} 的代码任务已被删除，无法重新打开。请将此发送标为已解决，或把笔记放回托盘。",
+      "chat_deleted": "{agent} 的聊天已被删除，无法重新打开。请将此发送标为已解决，或把笔记放回托盘。",
+      "coordinator_replaced": "{agent} 已被更新的协调员取代，无法重新打开。请将此发送标为已解决，或把笔记放回托盘。",
+      "conversation_unknown": "Cowork 从未获知 {agent} 的 Codex 对话，无法重新打开。请将此发送标为已解决，或把笔记放回托盘。",
+      "transcript_missing": "{agent} 的会话记录已丢失。记录恢复后，“重新打开 {agent}”会再次检查；你也可以将此发送标为已解决，或把笔记放回托盘。",
+      "branch_folder_removed": "{agent} 的分支文件夹已被删除，无法重新打开。请将此发送标为已解决，或把笔记放回托盘。",
+      "branch_held": "{holder} 正在使用 {agent} 的分支，无法重新打开 {agent}。请将此发送标为已解决，或把笔记放回托盘。",
+      "branch_held_unnamed": "另一个智能体正在使用 {agent} 的分支，无法重新打开 {agent}。请将此发送标为已解决，或把笔记放回托盘。",
+      "harness_missing": "这台笔记本上没有 {agent} 的运行环境，无法重新打开。请将此发送标为已解决，或把笔记放回托盘。"
     },
     "resolvedCount": "已解决（{count}）",
     "retryFailed": "无法再次发送。请稍后重试。",
     "retryRefused": "此发送无法再次发送。请将其标为已解决，或把笔记放回托盘。",
     "reopenFailed": "无法重新打开 {agent}。请稍后重试。",
     "reopenRefused": "此发送无法重新打开 {agent}。请发送给协调员、标为已解决，或把笔记放回托盘。",
-    "reopenReturned": "{agent} 没有收到你的笔记。笔记已回到其页面的托盘中。"
+    "reopenRefusedAlone": "此发送无法重新打开 {agent}。请将其标为已解决，或把笔记放回托盘。",
+    "reopenHooks": {
+      "hooks_untrusted": "Codex 尚未信任 Cowork 的钩子，因此没有重新打开 {agent}。请在 Codex 的 /hooks 中信任它们，然后再次点击“重新打开 {agent}”。",
+      "hooks_not_listed": "Codex 的钩子处于关闭或未加载状态，因此没有重新打开 {agent}。请在 Codex 的 config.toml 中开启钩子，并在 /hooks 中信任 Cowork 的钩子，然后再次点击“重新打开 {agent}”。",
+      "hooks_unread": "Cowork 无法询问 Codex 是否信任 Cowork 的钩子，因此没有重新打开 {agent}。请在 /hooks 中确认 Codex 信任这些钩子，然后再次点击“重新打开 {agent}”。"
+    },
+    "reopenNotRecorded": "无法重新打开 {agent}：{reason}。",
+    "reopenReturned": "{agent} 没有收到你的笔记。笔记已回到其页面的托盘中。",
+    "reopenSkillUnavailable": "无法重新打开 {agent}：它使用的某个技能超过了 8 MB 或无法读取。请修复或关闭该技能，然后重新发送。",
+    "reopenTeamSourcesUnreadable": "无法重新打开 {agent}：Cowork 无法读取团队来源列表。请在代码模式的技能库中检查这些来源，然后重新发送。"
   },
   "trayDelivery": {
     "recipient": "接收方",
@@ -382,7 +412,7 @@
     "resume": "已停止。发送时将携带笔记恢复运行。",
     "resumeWithCoordinator": "已停止。发送时将先恢复协调员，再恢复作者。",
     "endedRecipient": "已结束。你的笔记正等待你批准后重新打开它。",
-    "harnessMissing": "这台笔记本上没有它的运行框架。",
+    "harnessMissing": "这台笔记本上没有 {agent} 的运行环境，无法重新打开。",
     "held": "笔记将等待，直到可以接收输入。",
     "oversize": "消息共 {length} 个字符，上限为 {limit} 个。",
     "previewFailed": "无法检查消息长度。",

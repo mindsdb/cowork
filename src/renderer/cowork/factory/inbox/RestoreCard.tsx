@@ -4,21 +4,25 @@
  * its kind, with its work item's title or, for the coordinator, its project.
  * An agent the restore brought back reads "Back", or "Back, idle" when it
  * came back idle. An agent that one of its Project's extra folders kept from
- * coming back names the folder, with Retry and Project settings. When no
+ * coming back names the folder, with Retry and Project settings. An agent
+ * that the Library folder check kept from coming back, since one of its
+ * config folders is, holds or sits inside a Project's Library folder, names
+ * both folders, as its page's Resume line does, with Retry. When no
  * unexpected close left a card, as after a quit and a reopen, such agents
  * show on a card of their own. Dismiss closes the card until Cowork closes
- * unexpectedly again, or an extra folder stops a restore again, and changes
- * no agent. Desktop main keeps the card and the notices per store.
+ * unexpectedly again, or a check stops a restore again, and changes no
+ * agent. Desktop main keeps the card and the notices per store.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { diagnostic } from '../../../../shared/diagnostics';
-import type { ExtraFolderUnavailable, RestoreCard as RestoreCardData, RestoreCardAgent } from '../../../../shared/factory-launch';
+import type { RestoreCard as RestoreCardData, RestoreCardAgent, RestoreStopNotice } from '../../../../shared/factory-launch';
 import type { SessionState } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
 import { factoryLaunch, host } from '../../../platform/host';
 import Button from '../../components/ui/Button';
 import { displayFolder } from '../../terminal/userTerminalLabels';
+import { libraryFolderOverlapText } from '../launch/LaunchChecks';
 import { useAgentResume } from '../resume/AgentResume';
 import { agentTitle } from '../agents/agentsLabels';
 import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
@@ -63,14 +67,15 @@ function useRestoreCard(): [RestoreCardData | null, (card: RestoreCardData | nul
   return [card, setCard];
 }
 
-/* The agents whose restore one of their Project's extra folders stopped, as
-   desktop main keeps them for the current store: read on mount, since the
-   restore can stop one before the list mounts, then each new one as main
-   pushes it. An agent that comes back leaves the list. Retry runs the
-   restore pass again and reads the list once it ends, so an agent whose
-   folder is still missing keeps its notice. */
+/* The agents whose restore one of their Project's extra folders or the
+   Library folder check stopped, as desktop main keeps them for the current
+   store: read on mount, since the restore can stop one before the list
+   mounts, then each new one as main pushes it. An agent that comes back
+   leaves the list. Retry runs the restore pass again and reads the list once
+   it ends, so an agent whose folder is still missing, or whose config folder
+   still overlaps a Library folder, keeps its notice. */
 function useExtraFolderNotices() {
-  const [notices, setNotices] = useState<readonly ExtraFolderUnavailable[]>([]);
+  const [notices, setNotices] = useState<readonly RestoreStopNotice[]>([]);
   const [retrying, setRetrying] = useState(false);
   const mounted = useRef(true);
   useEffect(() => {
@@ -78,18 +83,29 @@ function useExtraFolderNotices() {
     const offNotice = factoryLaunch.onExtraFolderUnavailable?.((notice) => {
       if (mounted.current) setNotices((current) => [...current.filter((item) => item.sessionId !== notice.sessionId), notice]);
     });
-    const offRelaunched = factoryLaunch.onRelaunched?.((sessionId) => {
-      if (mounted.current) setNotices((current) => current.filter((item) => item.sessionId !== sessionId));
-    });
+    /* Manual Resume sends opened. An automatic return sends relaunched. Either
+       can arrive before the initial read of notices comes back. */
+    let returned: Set<string> | null = new Set();
+    let active = true;
+    const clearNotice = (sessionId: string) => {
+      returned?.add(sessionId);
+      if (active) setNotices((current) => current.filter((item) => item.sessionId !== sessionId));
+    };
+    const offRelaunched = factoryLaunch.onRelaunched?.(clearNotice);
+    const offOpened = factoryLaunch.onOpened?.((agent) => clearNotice(agent.sessionId));
     void reportFailure(async () => {
       const kept = await factoryLaunch.extraFoldersUnavailable?.();
       /* A notice pushed while the read was in flight is newer than its answer. */
-      if (mounted.current && kept) {
-        setNotices((current) => [...kept.filter((item) => !current.some((pushed) => pushed.sessionId === item.sessionId)), ...current]);
+      if (active && kept) {
+        const remaining = kept.filter((item) => !returned?.has(item.sessionId));
+        setNotices((current) => [...remaining.filter((item) => !current.some((pushed) => pushed.sessionId === item.sessionId)), ...current]);
       }
+      returned = null;
     }, 'extra_folder_notices_read_failed');
     return () => {
       mounted.current = false;
+      active = false;
+      offOpened?.();
       offNotice?.();
       offRelaunched?.();
     };
@@ -130,25 +146,29 @@ function ProjectSettingsButton({ projectId }: { projectId: string }) {
   return <Button size="sm" variant="default" onClick={() => openProjectSettings(projectId)}>{t('restoreCard.projectSettings')}</Button>;
 }
 
-/* What follows an agent's name on its row: why it isn't back, with Retry
-   and Project settings, or how it came back. */
+/* What follows an agent's name on its row: why it isn't back, with Retry,
+   and Project settings for a missing extra folder, or how it came back. */
 function RowEnd({ t, agent, notice, projectId, retrying, onRetry, interrupted, onContinue }: {
   t: Translate;
   agent: RestoreCardAgent | null;
-  notice: ExtraFolderUnavailable | undefined;
+  notice: RestoreStopNotice | undefined;
   projectId: string | undefined;
   retrying: boolean;
   onRetry: () => void;
   interrupted: boolean;
   onContinue: (sessionId: string, anchor: HTMLElement) => Promise<boolean>;
 }) {
+  const { t: factoryT } = useTranslation('factory');
   const [continuing, setContinuing] = useState(false);
   const [continued, setContinued] = useState(false);
   if (notice) {
+    const missing = 'folder' in notice;
     return <>
-      <span className="factory-restore__missing">{t('restoreCard.extraFolder', { folder: displayFolder(notice.folder, host.homeDir) })}</span>
+      <span className="factory-restore__missing">{missing
+        ? t('restoreCard.extraFolder', { folder: displayFolder(notice.folder, host.homeDir) })
+        : libraryFolderOverlapText(notice.overlap, factoryT)}</span>
       <Button size="sm" variant="primary" disabled={retrying} focusableWhenDisabled onClick={onRetry}>{t('restoreCard.retry')}</Button>
-      {projectId !== undefined && <ProjectSettingsButton projectId={projectId} />}
+      {missing && projectId !== undefined && <ProjectSettingsButton projectId={projectId} />}
     </>;
   }
   if (agent && interrupted && !continued) return <span className="factory-restore__continue">

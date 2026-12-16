@@ -25,11 +25,14 @@
  * holds one, is set first, which reopens the ask on that kind or with none,
  * and the go goes to the reopened ask. A go whose launch fails leaves the
  * checks a Codex tab's spawn refused, or Anton's refusal, for the reopened
- * ask's row.
+ * ask's row. In an Auto work item, the head shows the Auto line beside
+ * Start, where the ask's row shows it beside its buttons (AutoTag). It reads
+ * the ask's `auto` field, which the sidecar leaves empty on a first start,
+ * so the card says "Waits on you".
  */
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import {
-  WORK_KINDS, type FactoryStartPick, type FlowAgent, type MemoryLevel, type WorkKind,
+  WORK_KINDS, type FactoryStartPick, type FlowAgent, type MemoryLevel, type WorkItemMode, type WorkKind,
 } from '../../../../shared/factory-contract';
 import type { CodexCheckout, LaunchAnswer, LaunchResult } from '../../../../shared/factory-launch';
 import { settingsStopStart } from '../../../../shared/factory-permission';
@@ -37,6 +40,7 @@ import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import Select from '../../components/ui/Select';
+import { AutoTag, autoTagKind } from '../asks/AutoTag';
 import type { FactoryAsk } from '../asks/types';
 import { hasOpeningSequence, KIND_CHANGED_REOPEN } from '../asks/types';
 import { changedPicks, layeredPick, suggestionHolds, type OwnPicks } from '../start/coordinatorSuggestion';
@@ -102,9 +106,11 @@ interface HeldGo {
   readonly send: (reopened: FactoryAsk) => void;
 }
 
-export function PreparedStartCard({ ask, item, live, revealed = false, onAwaitReopen, onAnswer, onOutcome, models, modelMeta }: StartCatalog & {
+export function PreparedStartCard({ ask, item, workItemMode, live, revealed = false, onAwaitReopen, onAnswer, onOutcome, models, modelMeta }: StartCatalog & {
   ask: FactoryAsk;
   item: Pick<InboxWorkItem, 'id' | 'project_id' | 'work_kind' | 'suggestion'>;
+  /* The work item's mode: in Auto, the head ends with the Auto line. */
+  workItemMode?: WorkItemMode;
   /* The Inbox's stream runs, so an answer can go. */
   live: boolean;
   /* The notification the user opened the page from names this ask, so the
@@ -176,10 +182,11 @@ export function PreparedStartCard({ ask, item, live, revealed = false, onAwaitRe
   const holds = suggestion && rowPick && shownPick ? suggestionHolds(shownPick, rowPick, suggestion, levelsFor) : null;
   const kindTagged = suggestedKind !== null && kind === suggestedKind;
   const suggests = kindTagged || Boolean(holds?.model) || Boolean(holds?.effort);
+  const tag = autoTagKind(ask, workItemMode);
 
   /* The Start useHostedStart sends once the checks allow it: on the ask
      that reopened on the card's kind when the kind changed, else on this
-     one. "Start work picks" clears a kind the work item holds. */
+     one. "Plan decides" clears a kind the work item holds. */
   async function go(chosen: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, _action: unknown,
     shownChecks: ShownChecks, codexCheckouts?: readonly CodexCheckout[]): Promise<LaunchResult | null> {
     let target = ask;
@@ -250,6 +257,7 @@ export function PreparedStartCard({ ask, item, live, revealed = false, onAwaitRe
         {suggests && suggestion && <p className="factory-wi-prepared__line">
           {factory('handoff.suggests', { agent: suggestion.coordinator_name })}</p>}
       </div>
+      {tag && <AutoTag kind={tag} />}
       <Button size="sm" variant="primary" disabled={!start.canStart} aria-busy={start.busy || undefined} onClick={() => { void start.submit(); }}>
         {start.gate === 'warned' ? factory('launch.startAnyway') : t('workItemPage.startCard.start')}
       </Button>

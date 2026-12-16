@@ -346,22 +346,52 @@
       "writer_failed": "{agent} falhou",
       "writer_limited": "{agent} atingiu um limite de uso",
       "turn_error": "O turno de {agent} terminou com um erro",
-      "writer_ended": "{agent} encerrou"
+      "writer_ended": "{agent} encerrou",
+      "reopen_unconfirmed": "{agent} foi reaberto, mas não leu suas notas"
     },
     "retry": "Tentar de novo",
     "askAgain": "Perguntar de novo",
     "reopen": "Reabrir {agent}",
     "reopening": "Reabrindo {agent}…",
     "reopenOff": {
-      "transcript_missing": "A transcrição de {agent} não está mais disponível, então não é possível reabri-lo. Envie suas notas ao coordenador.",
-      "harness_missing": "O harness de {agent} não está instalado neste notebook, então não é possível reabri-lo. Envie suas notas ao coordenador."
+      "work_item_closed": "O item de trabalho está fechado, então não é possível reabrir {agent}. Envie suas notas ao coordenador.",
+      "task_deleted": "A tarefa do Code de {agent} foi excluída, então não é possível reabri-lo. Envie suas notas ao coordenador.",
+      "chat_deleted": "O chat de {agent} foi excluído, então não é possível reabri-lo. Envie suas notas ao coordenador.",
+      "coordinator_replaced": "Um coordenador mais recente substituiu {agent}, então não é possível reabri-lo. Envie suas notas ao coordenador.",
+      "conversation_unknown": "O Cowork nunca soube qual é a conversa do Codex de {agent}, então não é possível reabri-lo. Envie suas notas ao coordenador.",
+      "transcript_missing": "A transcrição de {agent} não está mais disponível. Reabrir verifica de novo quando ela voltar, ou envie suas notas ao coordenador.",
+      "branch_folder_removed": "A pasta do branch de {agent} foi excluída, então não é possível reabri-lo. Envie suas notas ao coordenador.",
+      "branch_held": "{holder} está com o branch de {agent}, então não é possível reabrir {agent}. Envie suas notas ao coordenador.",
+      "branch_held_unnamed": "Outro agente está com o branch de {agent}, então não é possível reabrir {agent}. Envie suas notas ao coordenador.",
+      "harness_missing": "O ambiente de {agent} não está instalado neste notebook, então não é possível reabrir {agent}. Envie suas notas ao coordenador."
+    },
+    "reopenOffAlone": {
+      "work_item_closed": "O item de trabalho está fechado, então não é possível reabrir {agent}. Resolva o envio ou devolva as notas à bandeja.",
+      "task_deleted": "A tarefa do Code de {agent} foi excluída, então não é possível reabri-lo. Resolva o envio ou devolva as notas à bandeja.",
+      "chat_deleted": "O chat de {agent} foi excluído, então não é possível reabri-lo. Resolva o envio ou devolva as notas à bandeja.",
+      "coordinator_replaced": "Um coordenador mais recente substituiu {agent}, então não é possível reabri-lo. Resolva o envio ou devolva as notas à bandeja.",
+      "conversation_unknown": "O Cowork nunca soube qual é a conversa do Codex de {agent}, então não é possível reabri-lo. Resolva o envio ou devolva as notas à bandeja.",
+      "transcript_missing": "A transcrição de {agent} não está mais disponível. Reabrir verifica de novo quando ela voltar. Resolva o envio ou devolva as notas à bandeja.",
+      "branch_folder_removed": "A pasta do branch de {agent} foi excluída, então não é possível reabri-lo. Resolva o envio ou devolva as notas à bandeja.",
+      "branch_held": "{holder} está com o branch de {agent}, então não é possível reabrir {agent}. Resolva o envio ou devolva as notas à bandeja.",
+      "branch_held_unnamed": "Outro agente está com o branch de {agent}, então não é possível reabrir {agent}. Resolva o envio ou devolva as notas à bandeja.",
+      "harness_missing": "O ambiente de {agent} não está instalado neste notebook, então não é possível reabrir {agent}. Resolva o envio ou devolva as notas à bandeja."
     },
     "resolvedCount": "Resolvidos ({count})",
     "retryFailed": "Não foi possível enviar de novo. Tente outra vez em instantes.",
     "retryRefused": "Este envio não pode ser repetido. Resolva-o ou devolva as notas à bandeja.",
     "reopenFailed": "Não foi possível reabrir {agent}. Tente outra vez em instantes.",
     "reopenRefused": "Este envio não pode reabrir {agent}. Envie-o ao coordenador, resolva-o ou devolva as notas à bandeja.",
-    "reopenReturned": "{agent} não recebeu suas notas. Elas voltaram para a bandeja da página delas."
+    "reopenRefusedAlone": "Este envio não pode reabrir {agent}. Resolva-o ou devolva as notas à bandeja.",
+    "reopenHooks": {
+      "hooks_untrusted": "O Codex ainda não confia nos hooks do Cowork, então {agent} não foi reaberto. Confie neles em /hooks no Codex e clique em Reabrir {agent} de novo.",
+      "hooks_not_listed": "Os hooks do Codex estão desativados ou não carregados, então {agent} não foi reaberto. Ative-os no config.toml do Codex e confie nos hooks do Cowork em /hooks; depois clique em Reabrir {agent} de novo.",
+      "hooks_unread": "O Cowork não conseguiu perguntar ao Codex se ele confia nos hooks do Cowork, então {agent} não foi reaberto. Confira em /hooks se o Codex confia neles e clique em Reabrir {agent} de novo."
+    },
+    "reopenNotRecorded": "Não foi possível reabrir {agent}: {reason}.",
+    "reopenReturned": "{agent} não recebeu suas notas. Elas voltaram para a bandeja da página delas.",
+    "reopenSkillUnavailable": "Não é possível reabrir {agent}: uma habilidade que ele usa passa de 8 MB ou não pode ser lida. Corrija ou desative essa habilidade e envie de novo.",
+    "reopenTeamSourcesUnreadable": "Não é possível reabrir {agent}: o Cowork não consegue ler a lista de fontes da equipe. Confira-as na biblioteca de habilidades do modo Código e envie de novo."
   },
   "trayDelivery": {
     "recipient": "Destinatário",
@@ -382,7 +412,7 @@
     "resume": "Está parado. O envio o retoma com suas notas.",
     "resumeWithCoordinator": "Está parado. O envio retoma primeiro o coordenador e depois o autor.",
     "endedRecipient": "Terminou. Suas notas aguardam sua aprovação para reabri-lo.",
-    "harnessMissing": "O harness dele não está instalado neste notebook.",
+    "harnessMissing": "O ambiente de {agent} não está instalado neste notebook, então não é possível reabrir {agent}.",
     "held": "Suas notas aguardam até que ele possa recebê-las.",
     "oversize": "A mensagem tem {length} caracteres. O limite é {limit}.",
     "previewFailed": "Não foi possível verificar o tamanho da mensagem.",

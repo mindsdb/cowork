@@ -15,6 +15,7 @@ import { writesCode } from '../../../../shared/factory-worktree';
 import { acceptedAntonTrayTurns } from './antonTrayTurns';
 import {
   composerTextChanged, holdsReopenDraft, reopenSendFailure, sendTrayReopenDraft, trayReopenDraft, unbindTrayReopenDraft, useTrayReopenDraft,
+  useTrayReopenReleased,
 } from '../library/trayReopenDrafts';
 
 function streamingMessage(state) {
@@ -45,8 +46,16 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
   /* A Proposed tray send whose Reopen opened this Chat put its notes in the
      composer, which shows for them while the agent is ended. Their Send
      reopens the agent (trayReopenDrafts.ts), which takes the branch back
-     itself, and an edit makes them a normal draft. */
+     itself, and an edit makes them a normal draft, which an ended agent
+     can't send. The composer stays while the user edits, and goes once the
+     notes left the reopen (released). */
   const reopenDraft = useTrayReopenDraft(sessionId);
+  const released = useTrayReopenReleased(sessionId);
+  const [reopenShown, setReopenShown] = useState(false);
+  if (reopenDraft && !reopenShown) setReopenShown(true);
+  /* Where the notes went after a Send the sidecar returned to the tray,
+     which shows after the composer goes. */
+  const [reopenNotice, setReopenNotice] = useState('');
   const sendsReopen = value => Boolean(reopenDraft && !attachments.length && holdsReopenDraft(reopenDraft, value));
 
   useEffect(() => {
@@ -249,12 +258,16 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
     }
   }
   /* A Send of the bound notes that didn't reach the agent throws its words,
-     which the composer shows, and keeps the text. */
+     which the composer shows, and keeps the text. One the sidecar returned
+     to the tray says so in the Chat instead, since its notes are back there
+     and the composer drops them. */
   async function sendReopen(bound) {
     const failure = reopenSendFailure(await sendTrayReopenDraft(bound));
-    if (failure) throw new Error(library('traySent.' + failure, { agent: name }));
+    if (failure === 'reopenReturned') setReopenNotice(library('traySent.' + failure, { agent: name }));
+    else if (failure) throw new Error(library('traySent.' + failure, { agent: name }));
   }
   async function send(text, options) {
+    setReopenNotice('');
     /* Files attached to the bound notes make them a normal draft, since
        the reopen carries the send's notes alone. */
     const bound = trayReopenDraft(sessionId);
@@ -277,13 +290,14 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
         ? <button type="button" className="factory-ask__link" onClick={onOpenWorkItem}>{t('handoff.openWorkItem')}</button>
         : <button type="button" className="factory-ask__link" onClick={() => setRetry(n => n + 1)}>{t('startBox.retry')}</button>}</p>}
     {stopFailed && <p role="alert">{t('tasks.stopFailed', { ns: 'app' })}</p>}
+    {reopenNotice && <p role="alert">{reopenNotice}</p>}
     {failedCursor && failedCursor === task?.messagesCursor && <p role="alert">{t('tasks.loadEarlierFailed', { ns: 'app' })}{' '}
       <button type="button" className="factory-ask__link" disabled={loadingEarlier}
         onClick={() => loadEarlier({ cursor: failedCursor })}>{t('startBox.retry')}</button></p>}
     {task && <ChatView pane task={task} project={project} agentLabel={name} projectedQuestionIds={projectedQuestionIds}
       onLoadEarlierMessages={loadEarlier} loadingEarlierMessages={loadingEarlier} worktreeSessionId={sessionId} />}
     {writing && !ended && <ReclaimWorktree sessionId={sessionId} name={name} call={authority.call} refresh={authority.refresh} />}
-    {task && (!ended || reopenDraft) && <div className="mx-4 mb-3 [--composer-max-width:100%]">
+    {task && (!ended || reopenDraft || (reopenShown && !released)) && <div className="mx-4 mb-3 [--composer-max-width:100%]">
       <Composer conversationId={sessionId} draftKey={sessionId} project={project} hideMeta hideUsage
         prefill={reopenDraft && { text: reopenDraft.text, bump: reopenDraft.serial }}
         onValueChange={value => composerTextChanged(sessionId, value)}

@@ -50,7 +50,10 @@ export function useSendStatus(send: TraySendRow, cli: FactoryCliVersions | null,
     ? t('tray.sent.states.queuedReasons.' + reason, { agent }) : sentence;
   const stalled = !returned && retryable(send);
   const proposed = !returned && send.state === 'proposed' ? send.reopen ?? null : null;
-  const off = proposed?.off ?? (proposed && harnessNotInstalled(send.harness, cli) ? 'harness_missing' : null);
+  const sidecarOff = proposed?.off ?? null;
+  const off = proposed && proposed.go !== 'used' && (sidecarOff === null || sidecarOff === 'transcript_missing')
+    && harnessNotInstalled(send.harness, cli) ? 'harness_missing' : sidecarOff;
+  const reopenBlocked = off !== null && off !== 'transcript_missing';
   const state = returned ? t(returned, { agent })
     : stalled ? stalledLine(library, send, agent)
     : proposed?.go === 'used' ? library('traySent.reopening', { agent })
@@ -60,5 +63,5 @@ export function useSendStatus(send: TraySendRow, cli: FactoryCliVersions | null,
     : send.state === 'read' && session?.group === 'working'
       ? t('tray.sent.states.working', { agent, time: duration(tInbox, send.read_at ?? send.updated_at, now) })
       : t('tray.sent.states.' + shownState, { agent });
-  return { agent, now, proposed, off, stalled, typing, waits, shownState, reason, why, state };
+  return { agent, now, proposed, off, reopenBlocked, stalled, typing, waits, shownState, reason, why, state };
 }

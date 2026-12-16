@@ -46,14 +46,14 @@ describe('reviewing and confirming a stopped agent', () => {
     const dialog = within(await screen.findByRole('dialog'));
     expect(send).not.toHaveBeenCalled();
     await userEvent.click(dialog.getByRole('button', { name: 'Resume with the coordinator' }));
-    expect(send).toHaveBeenCalledExactlyOnceWith('worker', 'one', []);
+    expect(send).toHaveBeenCalledExactlyOnceWith('worker', 'one', [], true);
   });
 
   it('uses the Send click when the reviewed coordinator matches the menu', async () => {
     const { send } = offer(pair);
     render(<Trigger origin="send" expectedCoordinator={coordinator.session_id} />);
     await open();
-    expect(send).toHaveBeenCalledExactlyOnceWith('worker', 'one', []);
+    expect(send).toHaveBeenCalledExactlyOnceWith('worker', 'one', [], false);
   });
 
   it.each(['ended coordinator', 'replacement'] as const)('requires an explicit start line for a %s with no note', async kind => {
@@ -71,7 +71,7 @@ describe('reviewing and confirming a stopped agent', () => {
     await userEvent.clear(input);
     await userEvent.type(input, 'Review the remaining work.');
     await userEvent.click(confirm);
-    expect(send).toHaveBeenCalledExactlyOnceWith('worker', 'one', [{ session_id: who.session_id, markdown: 'Review the remaining work.' }]);
+    expect(send).toHaveBeenCalledExactlyOnceWith('worker', 'one', [{ session_id: who.session_id, markdown: 'Review the remaining work.' }], true);
   });
 
   it('opens the native agent page when a dispatch is uncertain and keeps the Library notes', async () => {
@@ -101,7 +101,7 @@ describe('reviewing and confirming a stopped agent', () => {
     expect(dialog.getByText('Two tasks are done.')).toBeVisible();
     expect(send).not.toHaveBeenCalled();
     await userEvent.click(dialog.getByRole('button', { name: 'Resume' }));
-    expect(send).toHaveBeenCalledExactlyOnceWith('worker', 'one', []);
+    expect(send).toHaveBeenCalledExactlyOnceWith('worker', 'one', [], true);
     expect(done).toHaveBeenCalledExactlyOnceWith(true);
   });
 
@@ -154,7 +154,7 @@ describe('reviewing and confirming a stopped agent', () => {
     expect(send).not.toHaveBeenCalled();
     await userEvent.click(dialog.getByRole('button', { name: 'Resume with the coordinator' }));
     expect(send).toHaveBeenCalledExactlyOnceWith('worker', 'one', [{ session_id: 'worker',
-      markdown: writer.note!.markdown.replace('Fix the retry.', 'Run the retry tests.') }]);
+      markdown: writer.note!.markdown.replace('Fix the retry.', 'Run the retry tests.') }], true);
   });
 
   it('requires another explicit confirmation after a stale revision, without carrying the older edit', async () => {
@@ -173,12 +173,12 @@ describe('reviewing and confirming a stopped agent', () => {
     await userEvent.click(dialog.getByRole('button', { name: 'Resume' }));
     expect(send).toHaveBeenNthCalledWith(1, 'worker', 'one', [
       { session_id: 'worker', markdown: writer.note!.markdown.replace('Fix the retry.', 'A proposed edit.') },
-    ]);
+    ], true);
     expect(await screen.findByText('A newer outside edit.')).toBeVisible();
     expect(screen.queryByText('A proposed edit.')).toBeNull();
     expect(send).toHaveBeenCalledTimes(1);
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Resume' }));
-    expect(send).toHaveBeenNthCalledWith(2, 'worker', 'two', []);
+    expect(send).toHaveBeenNthCalledWith(2, 'worker', 'two', [], true);
   });
 
   it.each(['agents', 'restore'] as const)('continues an interrupted agent without a note on the first %s click', async origin => {
@@ -186,7 +186,7 @@ describe('reviewing and confirming a stopped agent', () => {
     render(<Trigger origin={origin} />);
     expect(send).not.toHaveBeenCalled();
     await open();
-    expect(send).toHaveBeenCalledExactlyOnceWith('worker', 'one', []);
+    expect(send).toHaveBeenCalledExactlyOnceWith('worker', 'one', [], false);
   });
 
   it('reviews an ordinary stopped agent without a note and a replacement’s editable start line', async () => {

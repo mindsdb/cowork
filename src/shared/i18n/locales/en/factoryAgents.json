@@ -268,6 +268,7 @@
     "unavailable": "Couldn’t resume this agent.",
     "wrongWriter": "This page’s writer can no longer receive these notes.",
     "replacement": "The transcript is gone. Start a new agent on this work item and step.",
+    "endedTranscriptGone": "{agent}’s transcript is gone, so it can’t reopen.",
     "loading": "Reading the resume note…"
   },
   "add": {

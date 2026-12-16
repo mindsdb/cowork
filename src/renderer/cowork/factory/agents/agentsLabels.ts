@@ -110,7 +110,10 @@ export function harnessModel(t: Translate, agent: InboxAgent, models: readonly M
  * know, or one already past, leaves the line without a time. An agent that
  * wrote its note at Stop names when it stopped, its state_since, as a clock
  * time in `locale`, as dayLabel writes it: "Stopped today, 9:41 PM · wrote its note". A wrap-up that
- * didn't finish names what kept it, from line_args.cause.
+ * didn't finish names what kept it, from line_args.cause. A transcript that
+ * is gone reads as a new start where the row offers one (action `resume`),
+ * and on an Ended row that offers none, as after a tray Reopen found it gone,
+ * says only that the agent can't reopen.
  */
 export function stateLine(t: Translate, inbox: Translate, agent: InboxAgent, now: number, locale: string): string | null {
   const args = agent.line_args;
@@ -145,7 +148,10 @@ export function stateLine(t: Translate, inbox: Translate, agent: InboxAgent, now
         : t('stop.lines.stop_wrap_up_unfinished', { ns: 'factory' });
     case 'stopped_wrote_note':
       return t('stop.lines.stopped_wrote_note', { ns: 'factory', time: dayLabel(agent.state_since, now, locale) });
-    case 'transcript_missing': return t('resumeNote.replacement');
+    case 'transcript_missing':
+      return agent.state === 'done' && agent.action_code === null
+        ? t('resumeNote.endedTranscriptGone', { agent: agentTitle(t, agent) })
+        : t('resumeNote.replacement');
     case 'interrupted': case 'interrupted_step': return t('line.interrupted');
     case 'turn_cut': return t('line.turnCut');
     case 'failed': return t('line.failed');

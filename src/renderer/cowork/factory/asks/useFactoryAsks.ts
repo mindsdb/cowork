@@ -609,10 +609,15 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
           ...(sentHere && !ask.sent_at && { sent_at: sentHere }), ...(untypedNote && { untypedNote }) };
       }).concat(Array.from(terminal.values(), ask => {
         const kept = readUntypedNote(store.key, epoch, askProjectionKey(ask));
-        /* A closed plan shows no input of a failed approval that would
-           restart its agent: where the sidecar took the approval, the
-           restart types the input after the go's line. */
-        const untypedNote = kept?.outcome.kind === 'answer_failed' && kept.outcome.restart ? undefined : kept;
+        /* A plan that a window approved outside its tab shows no input of a
+           failed approval that would restart its agent: the sidecar took
+           that approval, and the restart types the input after the go's
+           line. A plan that closed any other way, Auto's approval included,
+           took no such approval, so its card asks the user to type the
+           input. */
+        const restartTypes = kept?.outcome.kind === 'answer_failed' && kept.outcome.restart
+          && ask.state === 'answered' && ask.decision === 'plan_accepted' && ask.answered_in !== 'auto';
+        const untypedNote = restartTypes ? undefined : kept;
         return { ...ask, storeEpoch: epoch, disconnected: !synchronized.current, ...(untypedNote && { untypedNote }) };
       })));
     }
@@ -1092,12 +1097,17 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
          typed none of its input: the plan's note keeps the words, also after
          this view unmounted and aborted the POST. An abort for a restore
          comes after resetUntypedNotes started the store's notes over, so
-         keepUntypedNote refuses that note. A failed approval that would
-         restart the agent keeps them only for the plan's field (`restart`):
-         where the sidecar took it, the restart types them after the go's
-         line (HeldPlanGo.note), so nothing asks the user to type them. */
+         keepUntypedNote refuses that note. An approval that would restart
+         the agent and whose POST got no answer the sidecar gave, as when it
+         failed, aborted or met a server error, keeps them only for the
+         plan's field (`restart`): where the sidecar took it, the restart
+         types them after the go's line (HeldPlanGo.note), so nothing asks
+         the user to type them. A 4xx refusal, such as
+         PLAN_RESTART_UNAVAILABLE, says the sidecar took no approval, and no
+         restart types them. */
       if (plan && planNote) {
-        const restart = 'restart' in body && body.restart !== undefined;
+        const refused = error instanceof AskAnswerRefused && error.status < 500;
+        const restart = 'restart' in body && body.restart !== undefined && !refused;
         keepUntypedNote(plan, { note: planNote, outcome: error instanceof AskAnswerRefused && error.reason
           ? { kind: 'answer_refused', refusal: error.reason } : { kind: 'answer_failed', ...(restart && { restart: true as const }) } });
       }

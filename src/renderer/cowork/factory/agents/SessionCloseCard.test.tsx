@@ -217,6 +217,23 @@ describe("the Inbox card for an agent's request to end", () => {
     expect(tray.queryByText(/Couldn’t check/)).toBeNull();
   });
 
+  it('ends its line with "Waits on you" in an Auto work item, on the card and the row, and shows no tag in Manual', async () => {
+    const { tray, view } = await card([close], { workItemMode: () => 'auto' });
+    expect(tray.getByText('Waits on you')).toBeVisible();
+    expect(screen.getByText('Build · Fix the flaky login test').closest('.factory-ask__line-row--tagged')).not.toBeNull();
+    view.unmount();
+    render(cards([close], { workItemMode: () => 'auto', layout: 'rows' }));
+    expect(await screen.findByText('Waits on you')).toBeVisible();
+    expect(screen.queryByText('Auto answers this')).toBeNull();
+    vi.mocked(authFetch).mockClear();
+  });
+
+  it('shows no Auto tag on the card in a Manual work item', async () => {
+    await card([close], { workItemMode: () => 'manual' });
+    expect(screen.queryByText('Waits on you')).toBeNull();
+    expect(screen.queryByText('Auto answers this')).toBeNull();
+  });
+
   it('shows only its state once answered', async () => {
     render(<FactoryAskCards asks={[{ ...close, state: 'withdrawn' }]} onAnswer={vi.fn()} onOpenTerminal={vi.fn()} />);
     expect(screen.getByText(/· Withdrawn$/)).toBeVisible();

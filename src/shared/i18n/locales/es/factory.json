@@ -143,8 +143,9 @@
     "description": "Describe el trabajo o pega un enlace a una incidencia de Linear o GitHub",
     "placeholder": "Arreglar la prueba de inicio de sesión inestable",
     "kind": "Tipo de trabajo",
-    "noKind": "Automático",
-    "noKindName": "Tipo: automático",
+    "kindPill": "Tipo: {kind}",
+    "noKind": "Lo decide Planificación",
+    "noKindName": "Tipo: lo decide Planificación",
     "noKindLead": "Si no eliges un tipo, Planificación propone uno al entregar el trabajo, y puedes cambiarlo en la página del elemento de trabajo.",
     "offReasons": {
       "project": "Elige un proyecto para empezar.",
@@ -227,6 +228,14 @@
       "unprepared": "El coordinador de {project} no recibió el trabajo nuevo. Aún puedes iniciar Planificación.",
       "prepares": "El coordinador de {project} prepara el trabajo nuevo antes de que empiece Planificación.",
       "suggests": "El coordinador de {project} sugiere esta selección."
+    },
+    "mode": {
+      "menu": "Modo de este elemento de trabajo",
+      "pill": "Modo: {mode}",
+      "notes": {
+        "manual": "Te espera en cada solicitud.",
+        "auto": "Responde las solicitudes que puede para los agentes en MindsHub. Lo que llega a otras personas te espera."
+      }
     }
   },
   "trySample": {
@@ -503,6 +512,10 @@
         },
         "answerFailed": "Cowork no pudo confirmar que {agent} tenga tu aprobación del plan, así que no escribió tu comentario. Cuando {agent} tenga tu aprobación, escribe tu comentario tú mismo en su terminal."
       }
+    },
+    "autoTag": {
+      "answers": "Auto responde esta",
+      "waits": "Te espera"
     }
   },
   "reader": {
@@ -588,6 +601,7 @@
         "contains_private_storage": "{folder} contiene la carpeta de datos de Cowork, así que los agentes podrían cambiar los datos de Cowork. Elige una carpeta más pequeña.",
         "user_config_folder": "{folder} contiene la configuración o las claves de tus agentes, así que los agentes podrían cambiar lo que carga cada sesión. Elige otra carpeta.",
         "overlaps_project_folder": "{folder} es, contiene o está dentro de la carpeta de un proyecto o de la carpeta de árboles de trabajo de Cowork. Los agentes trabajan ahí en sus propios árboles de trabajo. Elige otra carpeta.",
+        "overlaps_library_folder": "{folder} es, contiene o está dentro de la carpeta de la biblioteca de otro proyecto, así que los agentes de aquí cambiarían las páginas de ese proyecto. Elige otra carpeta.",
         "unsupported_characters": "{folder} tiene un carácter que Cowork no puede pasar a sus agentes: * ? [ ] o \". Cambia el nombre de la carpeta o elige otra."
       }
     },
@@ -600,25 +614,28 @@
       "look": "Buscar archivos nuevos",
       "looking": "Buscando…",
       "listed": "{count, plural, =0 {No hay archivos nuevos.} one {Se listó # archivo nuevo.} other {Se listaron # archivos nuevos.}}",
+      "unlistedFiles": "{count, plural, one {No se listó # archivo Markdown: no es texto UTF-8, supera los {limit} MB o Cowork no puede leerlo.} other {No se listaron # archivos Markdown: no son texto UTF-8, superan los {limit} MB o Cowork no puede leerlos.}}",
+      "unreadFolders": "{count, plural, one {No se pudo abrir # carpeta, así que sus archivos no se listaron.} other {No se pudieron abrir # carpetas, así que sus archivos no se listaron.}}",
       "overLimit": "Esta carpeta ahora tiene más de {limit, number} archivos Markdown, así que Cowork dejó de listar los nuevos.",
       "overEntryLimit": "Esta carpeta ahora tiene más de {limit, number} archivos y carpetas, así que Cowork dejó de listar los nuevos.",
       "loading": "Cargando la carpeta de la biblioteca…",
       "loadFailed": "No se pudo cargar la carpeta de la biblioteca.",
       "lookFailed": "No se pudieron buscar archivos nuevos. Inténtalo de nuevo.",
+      "saveFirst": "Aún no has guardado esta carpeta. Guárdala con el botón que tiene al lado o cierra el cuadro de diálogo para descartar la selección.",
       "refusals": {
         "notFound": "Cowork no encuentra esta carpeta. Elige otra carpeta.",
         "link": "Esta carpeta es un enlace. Elige la carpeta a la que apunta.",
         "dataFolder": "Esta es la carpeta de datos de Cowork, una carpeta dentro de ella o una carpeta que la contiene. Elige una carpeta propia.",
         "worktreesFolder": "Factory guarda árboles de trabajo en esta carpeta, en una carpeta dentro de ella o en una carpeta que la contiene. Elige otra carpeta.",
-        "memoryFolder": "La carpeta de memoria de Claude Code es esta carpeta, una carpeta dentro de ella o una carpeta que la contiene, y los agentes guardan allí archivos de memoria sin preguntar. Elige otra carpeta o cambia la carpeta de memoria.",
+        "memoryFolder": "La carpeta de memoria o la carpeta de configuración de Claude Code es esta carpeta, una carpeta dentro de ella o una carpeta que la contiene, y los agentes guardan allí archivos sin preguntar. Elige otra carpeta.",
         "agentConfig": "La carpeta de configuración de otro agente o herramienta es esta carpeta, una carpeta dentro de ella o una carpeta que la contiene, y editar páginas aquí cambiaría esa configuración. Elige otra carpeta.",
-        "projectFolder": "Los agentes de {project} editan los archivos de esta carpeta sin preguntar. Elige una carpeta fuera de la carpeta propia de cualquier proyecto, de las carpetas que incluye y de sus repositorios sin remoto.",
+        "projectFolder": "Los agentes de {project} editan los archivos de esta carpeta sin preguntar. Elige una carpeta fuera de la carpeta propia de cualquier proyecto, de las carpetas que incluye, de sus repositorios sin remoto y de las carpetas adicionales de otros proyectos.",
         "inUse": "Otro proyecto, {project}, usa esta carpeta, una carpeta dentro de ella o una carpeta que la contiene. Elige otra carpeta.",
-        "tooLarge": "Esta carpeta tiene más de {limit, number} archivos Markdown. Elige una carpeta más pequeña, como las notas de un proyecto.",
+        "tooLarge": "Con las páginas anteriores del proyecto, esta carpeta tendría más de {limit, number} archivos Markdown. Elige una carpeta más pequeña, como las notas de un proyecto.",
         "fileExists": "Esta carpeta ya contiene {path}, donde Cowork copiaría una página anterior. Mueve ese archivo o elige otra carpeta.",
         "alreadySet": "Este proyecto ya tiene una carpeta de la biblioteca.",
         "unreadable": "Cowork no puede abrir esta carpeta. Comprueba que Cowork pueda leerla o elige otra carpeta.",
-        "unwritable": "Cowork no puede guardar archivos en esta carpeta. Comprueba que Cowork pueda escribir en ella o elige otra carpeta.",
+        "unwritable": "Cowork no puede guardar archivos en esta carpeta. Comprueba que Cowork pueda escribir en ella y que haya espacio en el disco o elige otra carpeta.",
         "tooManyEntries": "Esta carpeta tiene más de {limit, number} archivos y carpetas. Elige una carpeta más pequeña, como las notas de un proyecto.",
         "pageFileUnkept": "Cowork no puede leer el archivo de una página anterior, {path}, para copiarlo aquí. Abre esa página en la biblioteca y vuelve a intentarlo.",
         "imagesReadOnly": "Cowork no puede copiar las imágenes pegadas del proyecto en la carpeta images de esta carpeta. Comprueba que Cowork pueda escribir en ella o elige otra carpeta.",
@@ -1111,8 +1128,8 @@
       "ended": "Finalizado {value}"
     },
     "group": {
-      "count": "{shown} / {total}",
-      "countLabel": "{shown} de {total} mostrados",
+      "count": "{shown, number} / {total, number}",
+      "countLabel": "{shown, number} de {total, number} mostrados",
       "total": "{total, number}"
     },
     "filter": {

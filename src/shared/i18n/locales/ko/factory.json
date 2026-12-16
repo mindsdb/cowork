@@ -209,8 +209,9 @@
     "description": "작업을 설명하거나 Linear 또는 GitHub 이슈 링크를 붙여넣으세요",
     "placeholder": "불안정한 로그인 테스트 수정",
     "kind": "작업 유형",
-    "noKind": "자동",
-    "noKindName": "유형: 자동",
+    "kindPill": "유형: {kind}",
+    "noKind": "‘기획’이 결정",
+    "noKindName": "유형: ‘기획’이 결정",
     "noKindLead": "유형을 선택하지 않으면 ‘기획’이 인계할 때 유형을 제안하며, 작업 항목 페이지에서 변경할 수 있습니다.",
     "offReasons": {
       "project": "시작하려면 프로젝트를 선택하세요.",
@@ -291,6 +292,14 @@
       "unprepared": "{project}의 코디네이터에게 새 작업을 전달하지 못했습니다. ‘기획’은 그대로 시작할 수 있습니다.",
       "prepares": "{project}의 코디네이터가 ‘기획’이 시작되기 전에 새 작업을 준비합니다.",
       "suggests": "{project}의 코디네이터가 이 선택을 제안합니다."
+    },
+    "mode": {
+      "menu": "이 작업 항목의 모드",
+      "pill": "모드: {mode}",
+      "notes": {
+        "manual": "요청마다 내 응답을 기다립니다.",
+        "auto": "MindsHub의 에이전트가 보낸 요청 중 답할 수 있는 것에 답합니다. 다른 사람에게 전달되는 것은 내 응답을 기다립니다."
+      }
     }
   },
   "trySample": {
@@ -567,6 +576,10 @@
         },
         "answerFailed": "Cowork가 {agent}의 계획 승인을 확인하지 못해 의견을 입력하지 않았습니다. {agent}이(가) 승인을 받으면 터미널에 의견을 직접 입력하세요."
       }
+    },
+    "autoTag": {
+      "answers": "Auto가 답변합니다",
+      "waits": "내 응답 대기 중"
     }
   },
   "reader": {
@@ -652,6 +665,7 @@
         "contains_private_storage": "{folder}에 Cowork의 데이터 폴더가 들어 있어 에이전트가 Cowork 자체 데이터를 바꿀 수 있습니다. 더 작은 폴더를 선택하세요.",
         "user_config_folder": "{folder}에 에이전트 설정이나 키가 들어 있어 에이전트가 모든 세션이 불러오는 내용을 바꿀 수 있습니다. 다른 폴더를 선택하세요.",
         "overlaps_project_folder": "{folder}은(는) 프로젝트 폴더나 Cowork의 워크트리 폴더이거나, 이를 포함하거나, 그 안에 있습니다. 에이전트는 그곳에서 자신의 워크트리로 작업합니다. 다른 폴더를 선택하세요.",
+        "overlaps_library_folder": "{folder}은(는) 다른 프로젝트의 라이브러리 폴더이거나, 이를 포함하거나, 그 안에 있습니다. 여기의 에이전트가 그 프로젝트의 페이지를 변경하게 됩니다. 다른 폴더를 선택하세요.",
         "unsupported_characters": "{folder}에 Cowork가 에이전트에게 넘길 수 없는 문자(* ? [ ] 또는 \")가 있습니다. 폴더 이름을 바꾸거나 다른 폴더를 선택하세요."
       }
     },
@@ -664,25 +678,28 @@
       "look": "새 파일 찾기",
       "looking": "찾는 중…",
       "listed": "{count, plural, =0 {새 파일이 없습니다.} other {새 파일 #개를 목록에 추가했습니다.}}",
+      "unlistedFiles": "{count, plural, other {Markdown 파일 #개를 목록에 추가하지 못했습니다. UTF-8 텍스트가 아니거나, {limit}MB를 넘거나, Cowork가 읽을 수 없는 파일입니다.}}",
+      "unreadFolders": "{count, plural, other {폴더 #개를 열 수 없어서 그 안의 파일을 목록에 추가하지 못했습니다.}}",
       "overLimit": "이 폴더의 Markdown 파일이 {limit, number}개를 넘어서 Cowork가 새 파일을 목록에 추가하지 않습니다.",
       "overEntryLimit": "이 폴더의 파일과 폴더가 {limit, number}개를 넘어서 Cowork가 새 파일을 목록에 추가하지 않습니다.",
       "loading": "라이브러리 폴더를 불러오는 중…",
       "loadFailed": "라이브러리 폴더를 불러올 수 없습니다.",
       "lookFailed": "새 파일을 찾지 못했습니다. 다시 시도하세요.",
+      "saveFirst": "이 폴더는 아직 저장되지 않았습니다. 옆에 있는 버튼으로 저장하거나 대화 상자를 닫아 선택을 취소하세요.",
       "refusals": {
         "notFound": "Cowork에서 이 폴더를 찾을 수 없습니다. 다른 폴더를 선택하세요.",
         "link": "이 폴더는 링크입니다. 링크가 가리키는 폴더를 선택하세요.",
         "dataFolder": "Cowork 데이터 폴더이거나, 그 안의 폴더이거나, 그 폴더를 포함하는 폴더입니다. 본인의 폴더를 선택하세요.",
         "worktreesFolder": "Factory가 워크트리를 두는 폴더이거나, 그 안의 폴더이거나, 그 폴더를 포함하는 폴더입니다. 다른 폴더를 선택하세요.",
-        "memoryFolder": "Claude Code 메모리 폴더이거나, 그 안의 폴더이거나, 그 폴더를 포함하는 폴더입니다. 에이전트는 그곳에 묻지 않고 메모리 파일을 저장합니다. 다른 폴더를 선택하거나 메모리 폴더를 변경하세요.",
+        "memoryFolder": "Claude Code 메모리 폴더 또는 설정 폴더이거나, 그 안의 폴더이거나, 그 폴더를 포함하는 폴더입니다. 에이전트는 그곳에 묻지 않고 파일을 저장합니다. 다른 폴더를 선택하세요.",
         "agentConfig": "다른 에이전트나 도구의 설정 폴더이거나, 그 안의 폴더이거나, 그 폴더를 포함하는 폴더입니다. 여기서 페이지를 편집하면 그 설정이 바뀝니다. 다른 폴더를 선택하세요.",
-        "projectFolder": "{project}의 에이전트는 이 폴더의 파일을 묻지 않고 편집합니다. 각 프로젝트의 자체 폴더, 프로젝트에 추가된 폴더, 원격이 없는 저장소 어디에도 속하지 않는 폴더를 선택하세요.",
+        "projectFolder": "{project}의 에이전트는 이 폴더의 파일을 묻지 않고 편집합니다. 각 프로젝트의 자체 폴더, 프로젝트에 추가된 폴더, 원격이 없는 저장소, 다른 프로젝트의 추가 폴더 어디에도 속하지 않는 폴더를 선택하세요.",
         "inUse": "다른 프로젝트({project})가 이 폴더, 그 안의 폴더 또는 이 폴더를 포함하는 폴더를 사용합니다. 다른 폴더를 선택하세요.",
-        "tooLarge": "이 폴더에는 Markdown 파일이 {limit, number}개 넘게 있습니다. 한 프로젝트의 메모처럼 더 작은 폴더를 선택하세요.",
+        "tooLarge": "프로젝트의 기존 페이지를 포함하면 이 폴더의 Markdown 파일이 {limit, number}개를 넘습니다. 한 프로젝트의 메모처럼 더 작은 폴더를 선택하세요.",
         "fileExists": "이 폴더에는 Cowork가 이전 페이지를 복사할 위치에 {path} 파일이 이미 있습니다. 해당 파일을 옮기거나 다른 폴더를 선택하세요.",
         "alreadySet": "이 프로젝트에는 이미 라이브러리 폴더가 있습니다.",
         "unreadable": "Cowork에서 이 폴더를 열 수 없습니다. Cowork에 이 폴더를 읽을 권한이 있는지 확인하거나 다른 폴더를 선택하세요.",
-        "unwritable": "Cowork에서 이 폴더에 파일을 저장할 수 없습니다. Cowork에 이 폴더에 쓸 권한이 있는지 확인하거나 다른 폴더를 선택하세요.",
+        "unwritable": "Cowork에서 이 폴더에 파일을 저장할 수 없습니다. Cowork에 쓰기 권한이 있고 디스크에 여유 공간이 있는지 확인하거나 다른 폴더를 선택하세요.",
         "tooManyEntries": "이 폴더에는 파일과 폴더가 {limit, number}개 넘게 있습니다. 한 프로젝트의 메모처럼 더 작은 폴더를 선택하세요.",
         "pageFileUnkept": "Cowork에서 이전 페이지의 파일 {path}을(를) 읽을 수 없어 여기에 복사할 수 없습니다. 라이브러리에서 해당 페이지를 연 다음 다시 시도하세요.",
         "imagesReadOnly": "Cowork에서 프로젝트에 붙여 넣은 이미지를 이 폴더의 images 폴더로 복사할 수 없습니다. Cowork에 이 폴더에 쓸 권한이 있는지 확인하거나 다른 폴더를 선택하세요.",
@@ -1175,8 +1192,8 @@
       "ended": "종료됨 {value}"
     },
     "group": {
-      "count": "{shown} / {total}",
-      "countLabel": "{total}개 중 {shown}개 표시",
+      "count": "{shown, number} / {total, number}",
+      "countLabel": "{total, number}개 중 {shown, number}개 표시",
       "total": "{total, number}"
     },
     "filter": {

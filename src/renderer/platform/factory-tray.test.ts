@@ -38,8 +38,9 @@ describe('a tray renderer on an older desktop shell', () => {
   });
 
   it("answers unavailable for a Reopen on a shell that has no reopen calls, and passes one through on a shell that has them", async () => {
-    const reopenRequest = { harness: 'claude_code', sendId: 'send', sessionId: 'writer', pageId: 'page', noteCount: 1, launchSeq: 41 } as const;
-    const sendRequest = { harness: 'codex_engine', sendId: 'send', sessionId: 'writer', pageId: 'page', noteCount: 1 } as const;
+    const notes = [{ note_id: 'note', resolved_version: 3, line: 12 }];
+    const reopenRequest = { harness: 'claude_code', sendId: 'send', sessionId: 'writer', pageId: 'page', noteCount: 1, notes, launchSeq: 41 } as const;
+    const sendRequest = { harness: 'codex_engine', sendId: 'send', sessionId: 'writer', pageId: 'page', noteCount: 1, notes } as const;
     const failed = { kind: 'failed', failure: 'unavailable' };
     const older = factoryTrayHost({ send: vi.fn<FactoryTrayBridge['send']>(), retry: vi.fn<FactoryTrayBridge['retry']>() });
     expect(await older.reopen(reopenRequest)).toEqual(failed);
@@ -52,5 +53,19 @@ describe('a tray renderer on an older desktop shell', () => {
     expect(await host.reopenSend(sendRequest)).toEqual({ kind: 'reopen_refused', reason: 'go_used' });
     expect(bridge.reopen).toHaveBeenCalledExactlyOnceWith(reopenRequest);
     expect(bridge.reopenSend).toHaveBeenCalledExactlyOnceWith(sendRequest);
+  });
+
+  it("answers a Reopen's check as unavailable on a shell that has no check, so the window records no go, and passes one through on a shell that has it", async () => {
+    const checkRequest = { harness: 'codex_tab', sessionId: 'writer', launchSeq: 41 } as const;
+    const unchecked = { kind: 'not_reopened', reason: 'unavailable' };
+    expect(await factoryTrayHost(undefined).reopenCheck(checkRequest)).toEqual(unchecked);
+    const reopen = vi.fn<NonNullable<FactoryTrayBridge['reopen']>>();
+    const older = factoryTrayHost({ send: vi.fn<FactoryTrayBridge['send']>(), retry: vi.fn<FactoryTrayBridge['retry']>(), reopen });
+    expect(await older.reopenCheck(checkRequest)).toEqual(unchecked);
+    expect(reopen).not.toHaveBeenCalled();
+    const bridge = { send: vi.fn<FactoryTrayBridge['send']>(), retry: vi.fn<FactoryTrayBridge['retry']>(),
+      reopenCheck: vi.fn<NonNullable<FactoryTrayBridge['reopenCheck']>>().mockResolvedValue({ kind: 'transcript_missing' }) };
+    expect(await factoryTrayHost(bridge).reopenCheck(checkRequest)).toEqual({ kind: 'transcript_missing' });
+    expect(bridge.reopenCheck).toHaveBeenCalledExactlyOnceWith(checkRequest);
   });
 });

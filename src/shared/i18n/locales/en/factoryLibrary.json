@@ -346,22 +346,52 @@
       "writer_failed": "{agent} failed",
       "writer_limited": "{agent} hit a usage limit",
       "turn_error": "{agent}’s turn ended with an error",
-      "writer_ended": "{agent} ended"
+      "writer_ended": "{agent} ended",
+      "reopen_unconfirmed": "{agent} reopened but didn’t read your notes"
     },
     "retry": "Retry",
     "askAgain": "Ask again",
     "reopen": "Reopen {agent}",
     "reopening": "Reopening {agent}…",
     "reopenOff": {
-      "transcript_missing": "{agent}’s transcript is gone, so it can’t reopen. Send your notes to the coordinator.",
+      "work_item_closed": "Its work item is closed, so {agent} can’t reopen. Send your notes to the coordinator.",
+      "task_deleted": "{agent}’s Code task was deleted, so it can’t reopen. Send your notes to the coordinator.",
+      "chat_deleted": "{agent}’s chat was deleted, so it can’t reopen. Send your notes to the coordinator.",
+      "coordinator_replaced": "A newer coordinator replaced {agent}, so it can’t reopen. Send your notes to the coordinator.",
+      "conversation_unknown": "Cowork never learned {agent}’s Codex conversation, so it can’t reopen. Send your notes to the coordinator.",
+      "transcript_missing": "{agent}’s transcript is gone. Reopen checks again once it’s back, or send your notes to the coordinator.",
+      "branch_folder_removed": "{agent}’s branch folder was removed, so it can’t reopen. Send your notes to the coordinator.",
+      "branch_held": "{holder} holds {agent}’s branch, so {agent} can’t reopen. Send your notes to the coordinator.",
+      "branch_held_unnamed": "Another agent holds {agent}’s branch, so {agent} can’t reopen. Send your notes to the coordinator.",
       "harness_missing": "{agent}’s harness isn’t on this laptop, so it can’t reopen. Send your notes to the coordinator."
+    },
+    "reopenOffAlone": {
+      "work_item_closed": "Its work item is closed, so {agent} can’t reopen. Resolve it, or bring its notes back to the tray.",
+      "task_deleted": "{agent}’s Code task was deleted, so it can’t reopen. Resolve it, or bring its notes back to the tray.",
+      "chat_deleted": "{agent}’s chat was deleted, so it can’t reopen. Resolve it, or bring its notes back to the tray.",
+      "coordinator_replaced": "A newer coordinator replaced {agent}, so it can’t reopen. Resolve it, or bring its notes back to the tray.",
+      "conversation_unknown": "Cowork never learned {agent}’s Codex conversation, so it can’t reopen. Resolve it, or bring its notes back to the tray.",
+      "transcript_missing": "{agent}’s transcript is gone. Reopen checks again once it’s back. Resolve it, or bring its notes back to the tray.",
+      "branch_folder_removed": "{agent}’s branch folder was removed, so it can’t reopen. Resolve it, or bring its notes back to the tray.",
+      "branch_held": "{holder} holds {agent}’s branch, so {agent} can’t reopen. Resolve it, or bring its notes back to the tray.",
+      "branch_held_unnamed": "Another agent holds {agent}’s branch, so {agent} can’t reopen. Resolve it, or bring its notes back to the tray.",
+      "harness_missing": "{agent}’s harness isn’t on this laptop, so it can’t reopen. Resolve it, or bring its notes back to the tray."
     },
     "resolvedCount": "Resolved ({count})",
     "retryFailed": "Couldn’t send it again. Try again in a moment.",
     "retryRefused": "This send can’t go again. Resolve it, or bring its notes back to the tray.",
     "reopenFailed": "Couldn’t reopen {agent}. Try again in a moment.",
     "reopenRefused": "This send can’t reopen {agent}. Send it to the coordinator, resolve it, or bring its notes back to the tray.",
-    "reopenReturned": "{agent} didn’t get your notes. They’re back in the tray on their page."
+    "reopenRefusedAlone": "This send can’t reopen {agent}. Resolve it, or bring its notes back to the tray.",
+    "reopenHooks": {
+      "hooks_untrusted": "Codex doesn’t trust Cowork’s hooks yet, so {agent} didn’t reopen. Trust them in Codex’s /hooks, then click Reopen {agent} again.",
+      "hooks_not_listed": "Codex’s hooks are turned off or not loaded, so {agent} didn’t reopen. Turn them on in Codex’s config.toml and trust Cowork’s hooks in /hooks, then click Reopen {agent} again.",
+      "hooks_unread": "Cowork couldn’t ask Codex whether it trusts Cowork’s hooks, so {agent} didn’t reopen. Check that Codex trusts them in /hooks, then click Reopen {agent} again."
+    },
+    "reopenNotRecorded": "Couldn’t reopen {agent}: {reason}.",
+    "reopenReturned": "{agent} didn’t get your notes. They’re back in the tray on their page.",
+    "reopenSkillUnavailable": "{agent} can’t reopen: a skill it uses is over 8 MB or can’t be read. Fix or turn off that skill, then send again.",
+    "reopenTeamSourcesUnreadable": "{agent} can’t reopen: Cowork can’t read the list of team skill sources. Check them in Code’s Skills Library, then send again."
   },
   "trayDelivery": {
     "recipient": "Recipient",
@@ -382,7 +412,7 @@
     "resume": "Stopped. Send resumes it with your notes.",
     "resumeWithCoordinator": "Stopped. Send resumes the coordinator first, then the writer.",
     "endedRecipient": "Ended. Your notes wait for your approval to reopen it.",
-    "harnessMissing": "Its harness isn’t on this laptop.",
+    "harnessMissing": "{agent}’s harness isn’t on this laptop, so it can’t reopen.",
     "held": "Your notes wait until it can take input.",
     "oversize": "The message is {length} characters. The limit is {limit}.",
     "previewFailed": "Couldn’t check the message length.",

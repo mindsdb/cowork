@@ -29,6 +29,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Default | Predeterminado | Padrão | |
 | Agent | Agente | Agente | |
 | Coding agent | Agente de código | Agente de código | |
+| Harness (what runs an agent: Claude Code, Codex, Anton) | Entorno | Ambiente | The Agents column's word (`factoryAgents.filters.harness`), lowercased mid-sentence. FR *environnement*, DE *Umgebung*, IT *ambiente*, JA 実行環境, KO 실행 환경, ZH 运行环境. Not *arnés*, *harnais*, *Harness*, ハーネス, 하네스 or 运行框架 |
 | Records (an agent's) | Registros | Registros | An agent's chat view, time and cost, and transcript copy (Delete records) |
 | Task | Tarea | Tarefa | |
 | Project | Proyecto | Projeto | |

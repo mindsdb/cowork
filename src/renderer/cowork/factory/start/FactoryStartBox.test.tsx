@@ -1,4 +1,4 @@
-import { START_HARNESSES, type FactoryFirstStart, type StartHarness } from '../../../../shared/factory-contract';
+import { START_HARNESSES, type FactoryFirstStart, type StartHarness, type WorkItemMode } from '../../../../shared/factory-contract';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { writeFileSync } from 'node:fs';
@@ -10,7 +10,9 @@ import { FactoryStartBox, type PageUpdateOpening } from './FactoryStartBox';
 import { requestTrayStart, requestPageUpdate, usePageUpdateStart, type PageUpdateTarget } from './pageUpdateStart';
 import { forgetTodoStart, requestTodoStart, todoStartSeed, useTodoStart } from './todoStart';
 import { readPage, type PageDetail } from '../library/pages';
-import { workItem } from '../inbox/inboxFixtures';
+import { agent, snapshot, workItem } from '../inbox/inboxFixtures';
+import { buildEntries } from '../inbox/inboxModel';
+import { InboxEntriesProvider } from '../inbox/inboxSnapshot';
 import type { WorkItem } from '../workItems';
 import { readFirstStart, type ResolvedStartPrefill } from './firstStart';
 import {
@@ -21,7 +23,6 @@ import { markWorkItemRead } from '../workItems';
 import { readCoordinator, startCoordinator } from '../coordinator/coordinatorApi';
 import { askCoordinator } from '../coordinator/askCoordinator';
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
-import { agent, snapshot } from '../inbox/inboxFixtures';
 import type { InboxSnapshot } from '../inbox/inboxModel';
 import type { WorkItemSuggestion } from '../../../../shared/factory-contract';
 import type { FactoryCoordinator, FactoryCoordinatorSession } from '../../../../shared/factory-contract';
@@ -121,10 +122,10 @@ beforeEach(() => {
 
 const description = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: /describe the work/i });
 const start = () => screen.getByRole('button', { name: /^Start$/ });
-/* The kind pill: "Kind of work" with a kind picked, "Kind: auto" with
-   none, which it also shows, so it never reads as the Auto work mode. */
+/* The kind pill: "Kind of work" with a kind picked, "Kind: Plan decides"
+   with none, which it also shows. */
 const kindPill = () => screen.getByRole('combobox', { name: /^Kind/ });
-/* The kind menu's second line under Auto. */
+/* The kind menu's second line under Plan decides. */
 const noKindLead = 'With no kind picked, Plan proposes one as it hands off, and you can change it on the work item\u2019s page.';
 /* The lead line anywhere but in the kind menu, which stays mounted while closed. */
 const leadOverBox = () => screen.queryByText(noKindLead, { ignore: '[role="listbox"] *, script, style' });
@@ -220,7 +221,7 @@ describe('Factory Start', () => {
     }, expect.any(AbortSignal), 'alpha');
     expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, options(3));
     expect(description()).toHaveValue('');
-    expect(screen.getByRole('combobox', { name: 'Kind: auto' })).toHaveTextContent(/^Kind: auto$/);
+    expect(screen.getByRole('combobox', { name: 'Kind: Plan decides' })).toHaveTextContent(/^Kind: Plan decides$/);
     expect(leadOverBox()).toBeNull();
     expectTurnedOff(start());
   });
@@ -288,7 +289,8 @@ describe('Factory Start', () => {
     vi.mocked(readStartPrefill).mockClear();
     render(<FactoryStartBox {...twoProjects} />);
     await waitFor(() => expectTurnedOn(start()));
-    expect(readStartPrefill).not.toHaveBeenCalled();
+    /* Start waits for the read, which gives the Mode pill the kind's mode, and the edited picks stay. */
+    await waitFor(() => expect(readStartPrefill).toHaveBeenCalled());
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(vi.mocked(createStartWorkItem).mock.calls[0][0]).toMatchObject({
@@ -340,7 +342,8 @@ describe('Factory Start', () => {
     await waitFor(() => expectTurnedOn(start()));
     expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent(/sonnet/i);
     await expectPickSource(t('startBox.prefillSource.harness_default'));
-    expect(readStartPrefill).not.toHaveBeenCalled();
+    /* Start waits for the read, which gives the Mode pill the kind's mode, and the edited picks stay. */
+    await waitFor(() => expect(readStartPrefill).toHaveBeenCalled());
     await userEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({ pick: { ...pick, ask_first: true }, opening: harnessDefault }), expect.any(AbortSignal), 'alpha');
@@ -371,7 +374,8 @@ describe('Factory Start', () => {
     render(<FactoryStartBox {...props} />);
     await waitFor(() => expectTurnedOn(start()));
     expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent('High');
-    expect(readStartPrefill).not.toHaveBeenCalled();
+    /* Start waits for the read, which gives the Mode pill the kind's mode, and the edited picks stay. */
+    await waitFor(() => expect(readStartPrefill).toHaveBeenCalled());
     await userEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.objectContaining({ engineWorkItemId: WORK_ITEM_ID })));
     expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({
@@ -621,17 +625,17 @@ describe('Factory Start', () => {
     expect(host.launch).not.toHaveBeenCalled();
   });
 
-  it('names the picked kind alone, in a menu of kind names, each over its agents', async () => {
+  it('names the picked kind after "Kind:", in a menu of kind names, each over its agents', async () => {
     const user = userEvent.setup();
     render(<FactoryStartBox {...props} />);
     const kind = kindPill();
     expect(kind).not.toHaveTextContent('Kind of work:');
     await user.click(kind);
     expect(within(screen.getByRole('listbox')).getAllByRole('option').map(option => option.querySelector('.truncate')?.textContent)).toEqual([
-      'Auto', 'Feature', 'Small fix', 'Debug', 'PR review', 'Fix my PR', 'Refactor', 'Tests', 'Docs', 'Dependency update', 'Security', 'Ops', 'Architecture', 'General',
+      'Plan decides', 'Feature', 'Small fix', 'Debug', 'PR review', 'Fix my PR', 'Refactor', 'Tests', 'Docs', 'Dependency update', 'Security', 'Ops', 'Architecture', 'General',
     ]);
     await user.click(kindRow('Feature'));
-    expect(kind).toHaveTextContent(/^Feature$/);
+    expect(kind).toHaveTextContent(/^Kind: Feature$/);
   });
 
   it('lists the catalog\'s Claude models by name, without the maker, and the aliases only without a catalog', async () => {
@@ -1297,11 +1301,11 @@ describe('A Start with no kind', () => {
 
   beforeEach(() => { vi.mocked(readStartPrefill).mockResolvedValue(userDefault); });
 
-  it('opens on Kind: auto, with no lead line over the box, the picks read with no kind and their source, and no flow', async () => {
+  it('opens on Kind: Plan decides, with no lead line over the box, the picks read with no kind and their source, and no flow', async () => {
     render(<FactoryStartBox {...props} />);
-    const pill = screen.getByRole('combobox', { name: 'Kind: auto' });
-    expect(pill).toHaveTextContent(/^Kind: auto$/);
-    expect(pill).toHaveAttribute('title', 'Kind: auto');
+    const pill = screen.getByRole('combobox', { name: 'Kind: Plan decides' });
+    expect(pill).toHaveTextContent(/^Kind: Plan decides$/);
+    expect(pill).toHaveAttribute('title', 'Kind: Plan decides');
     expect(leadOverBox()).toBeNull();
     await expectPickSource('Your default picks');
     expect(readStartPrefill).toHaveBeenCalledExactlyOnceWith(alpha.id, null, expect.any(AbortSignal), undefined);
@@ -1314,7 +1318,7 @@ describe('A Start with no kind', () => {
     expect(screen.queryByRole('heading')).toBeNull();
     expect(leadOverBox()).toBeNull();
     await userEvent.click(kindPill());
-    expect(within(screen.getByRole('listbox')).getAllByRole('option')[0]).toHaveTextContent('Auto' + noKindLead);
+    expect(within(screen.getByRole('listbox')).getAllByRole('option')[0]).toHaveTextContent('Plan decides' + noKindLead);
   });
 
   it('starts with a project and a sentence, sends no kind, and opens on no kind again', async () => {
@@ -1332,7 +1336,7 @@ describe('A Start with no kind', () => {
     }, expect.any(AbortSignal), 'alpha');
     expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, options(3));
     expect(description()).toHaveValue('');
-    expect(screen.getByRole('combobox', { name: 'Kind: auto' })).toHaveTextContent(/^Kind: auto$/);
+    expect(screen.getByRole('combobox', { name: 'Kind: Plan decides' })).toHaveTextContent(/^Kind: Plan decides$/);
     expect(leadOverBox()).toBeNull();
   });
 
@@ -1399,11 +1403,12 @@ describe('A Start with no kind', () => {
     await user.click(model());
     await user.click(await screen.findByRole('option', { name: /^opus$/i }));
     await choose('Docs');
-    expect(kindPill()).toHaveTextContent(/^Docs$/);
+    expect(kindPill()).toHaveTextContent(/^Kind: Docs$/);
     expect(model()).toHaveTextContent(/opus/i);
     await expectPickSource('Your default picks');
     expect(screen.queryByText(t('startBox.prefillSource.kind_of_work_table'))).toBeNull();
-    expect(vi.mocked(readStartPrefill).mock.calls.map(call => call[1])).not.toContain('docs');
+    /* Docs' read gives only the Mode pill its mode: the picks stay the edit's. */
+    await waitFor(() => expect(vi.mocked(readStartPrefill).mock.calls.map(call => call[1])).toContain('docs'));
     await waitFor(() => expectTurnedOn(start()));
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
@@ -1412,20 +1417,20 @@ describe('A Start with no kind', () => {
     }), expect.any(AbortSignal), 'alpha');
   });
 
-  it('brings Kind: auto back from a picked kind, from the menu’s first row, Auto', async () => {
+  it('brings Kind: Plan decides back from a picked kind, from the menu’s first row, Plan decides', async () => {
     const user = userEvent.setup();
     render(<FactoryStartBox {...props} />);
     await choose('Docs');
     const pill = screen.getByRole('combobox', { name: 'Kind of work' });
-    expect(pill).toHaveTextContent(/^Docs$/);
+    expect(pill).toHaveTextContent(/^Kind: Docs$/);
     expect(pill).toHaveAttribute('title', 'Docs');
     expect(leadOverBox()).toBeNull();
     expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, 'docs', expect.any(AbortSignal), undefined);
     await user.click(pill);
     const rows = within(screen.getByRole('listbox')).getAllByRole('option');
-    expect(rows[0]).toHaveTextContent('Auto');
+    expect(rows[0]).toHaveTextContent('Plan decides');
     await user.click(rows[0]);
-    expect(screen.getByRole('combobox', { name: 'Kind: auto' })).toHaveTextContent(/^Kind: auto$/);
+    expect(screen.getByRole('combobox', { name: 'Kind: Plan decides' })).toHaveTextContent(/^Kind: Plan decides$/);
     expect(leadOverBox()).toBeNull();
     expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, null, expect.any(AbortSignal), undefined);
   });
@@ -2825,7 +2830,7 @@ describe('The Start box on a to-do the coordinator suggested picks for', () => {
 
   it('opens on Small fix, Sonnet 5.5 and Low, tags the kind and the effort, and starts Start work at once with no prepare line', async () => {
     await openOn(lean);
-    await waitFor(() => expect(kindPill()).toHaveTextContent(/^Small fixSuggested$/));
+    await waitFor(() => expect(kindPill()).toHaveTextContent(/^Kind: Small fixSuggested$/));
     expect(model()).toHaveTextContent(/^Sonnet 5\.5$/);
     expect(tags(model())).toBe(0);
     expect(effort()).toHaveTextContent(/^LowSuggested$/);
@@ -2848,12 +2853,12 @@ describe('The Start box on a to-do the coordinator suggested picks for', () => {
   it('keeps the user’s Opus 5.5 when the suggestion arrives after it, and fills only the kind and the effort', async () => {
     const user = userEvent.setup();
     await openOn(null);
-    expect(kindPill()).toHaveTextContent(/^Kind: auto$/);
+    expect(kindPill()).toHaveTextContent(/^Kind: Plan decides$/);
     await user.click(model());
     await user.click(screen.getByRole('option', { name: 'Opus 5.5' }));
     expect(model()).toHaveTextContent(/^Opus 5\.5$/);
     act(() => setInbox(snapshot({ work_items: [{ ...todo, suggestion: lean }] })));
-    await waitFor(() => expect(kindPill()).toHaveTextContent(/^Small fixSuggested$/));
+    await waitFor(() => expect(kindPill()).toHaveTextContent(/^Kind: Small fixSuggested$/));
     expect(model()).toHaveTextContent(/^Opus 5\.5$/);
     expect(tags(model())).toBe(0);
     expect(effort()).toHaveTextContent(/^LowSuggested$/);
@@ -2915,7 +2920,7 @@ describe('The Start box on a to-do the coordinator suggested picks for', () => {
 
   it('opens a suggestion with no depth at the row’s effort and Ultracode, unmarked', async () => {
     await openOn({ ...lean, depth: null });
-    await waitFor(() => expect(kindPill()).toHaveTextContent(/^Small fixSuggested$/));
+    await waitFor(() => expect(kindPill()).toHaveTextContent(/^Kind: Small fixSuggested$/));
     expect(effort()).toHaveTextContent(/^Medium$/);
     expect(tags(model()) + tags(effort())).toBe(0);
     fireEvent.click(start());
@@ -2929,7 +2934,7 @@ describe('The Start box on a to-do the coordinator suggested picks for', () => {
     await waitFor(() => expect(model()).toHaveTextContent(/^Opus 5\.5Suggested$/));
     await user.click(kindPill());
     await user.click(kindRow('Debug'));
-    expect(kindPill()).toHaveTextContent(/^Debug$/);
+    expect(kindPill()).toHaveTextContent(/^Kind: Debug$/);
     /* The user's pick of a kind starts from that kind's row; the suggested model still fills the model. */
     await waitFor(() => expect(model()).toHaveTextContent(/^Opus 5\.5Suggested$/));
     fireEvent.click(start());
@@ -2939,7 +2944,7 @@ describe('The Start box on a to-do the coordinator suggested picks for', () => {
 
   it('opens with no suggestion and no tag while the sidecar serves none, as with “Suggest each agent’s picks” off', async () => {
     await openOn(null);
-    expect(kindPill()).toHaveTextContent(/^Kind: auto$/);
+    expect(kindPill()).toHaveTextContent(/^Kind: Plan decides$/);
     expect(document.querySelectorAll('.factory-start__suggested')).toHaveLength(0);
   });
 });
@@ -3035,5 +3040,180 @@ describe('Fix my PR in the Start box', () => {
     fireEvent.focus(window);
     await waitFor(() => expectTurnedOn(start()));
     expect(screen.queryByText(/Switch alpha-api off/)).toBeNull();
+  });
+});
+
+describe('The Mode pill', () => {
+  /* The pill takes the kind menu's name pattern: its menu's title. */
+  const modePill = () => screen.getByRole('combobox', { name: 'Mode for this work item' });
+  const model = () => screen.getByRole('combobox', { name: 'Model' });
+  /* Tests and Docs start in Auto from their kind rows, and the rest in Manual. */
+  const testsAuto: ResolvedStartPrefill = { ...testsRow, prefill: { ...testsRow.prefill, mode: 'auto' } };
+  const docsAuto: ResolvedStartPrefill = { ...docsRow, prefill: { ...docsRow.prefill, mode: 'auto' } };
+  beforeEach(() => {
+    vi.mocked(readStartPrefill).mockImplementation(async (_project, kind) => kind === 'tests' ? testsAuto : kind === 'docs' ? docsAuto : harnessDefault);
+  });
+  async function pickMode(name: 'Manual' | 'Auto') {
+    const user = userEvent.setup();
+    await user.click(modePill());
+    await user.click(screen.getByRole('option', { name: new RegExp('^' + name) }));
+  }
+
+  it('sits right after the kind pill, as the same pill with its chevron', () => {
+    render(<FactoryStartBox {...props} />);
+    const pills = screen.getAllByRole('combobox');
+    expect(pills[pills.indexOf(kindPill()) + 1]).toBe(modePill());
+    /* The Select pill's own classes, without each pill's name for its place. */
+    const look = (pill: HTMLElement) => [...pill.classList].filter(name => !name.startsWith('factory-start__')).sort();
+    expect(look(modePill())).toEqual(look(kindPill()));
+    expect(modePill().querySelector('svg')?.outerHTML).toBe(kindPill().querySelector('svg')?.outerHTML);
+  });
+
+  it("opens on the kind's mode and follows each kind change on a new item", async () => {
+    render(<FactoryStartBox {...props} />);
+    fireEvent.change(description(), { target: { value: 'Add tests for the retry in the sync job' } });
+    await choose('Tests');
+    await waitFor(() => expect(modePill()).toHaveTextContent(/^Mode: Auto$/));
+    await choose('Small fix');
+    await waitFor(() => expect(modePill()).toHaveTextContent(/^Mode: Manual$/));
+    await choose('Docs');
+    await waitFor(() => expect(modePill()).toHaveTextContent(/^Mode: Auto$/));
+    expect(createStartWorkItem).not.toHaveBeenCalled();
+  });
+
+  /* Each kind picked after the user's pick starts in the other mode, so only the pick keeps the pill. */
+  it.each([
+    { kind: 'Docs', workKind: 'docs', opening: docsAuto, other: 'Tests', otherKind: 'tests', pick: 'Manual', mode: 'manual' },
+    { kind: 'Small fix', workKind: 'small_fix', opening: harnessDefault, other: 'Feature', otherKind: 'feature', pick: 'Auto', mode: 'auto' },
+  ] as const)("keeps $pick through a kind change and a reload, and the first Start on $kind sends it", async ({ kind, workKind, opening, other, otherKind, pick, mode }) => {
+    const view = render(<FactoryStartBox {...props} />);
+    fireEvent.change(description(), { target: { value: 'Retry the sync job' } });
+    await choose(kind);
+    await waitFor(() => expectTurnedOn(start()));
+    await pickMode(pick);
+    expect(modePill()).toHaveTextContent(`Mode: ${pick}`);
+    await choose(other);
+    await waitFor(() => expect(vi.mocked(readStartPrefill).mock.lastCall?.[1]).toBe(otherKind));
+    await waitFor(() => expectTurnedOn(start()));
+    expect(modePill()).toHaveTextContent(`Mode: ${pick}`);
+    view.unmount();
+    render(<FactoryStartBox {...props} />);
+    expect(modePill()).toHaveTextContent(`Mode: ${pick}`);
+    await choose(kind);
+    await waitFor(() => expectTurnedOn(start()));
+    expect(modePill()).toHaveTextContent(`Mode: ${pick}`);
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(vi.mocked(createStartWorkItem).mock.calls[0][0]).toMatchObject({ work_kind: workKind, opening, mode });
+  });
+
+  /* A mode the user never picked is no choice: the sidecar gives the work
+     item its kind's mode, the one the pill showed. */
+  it('sends no mode when the user picked none', async () => {
+    render(<FactoryStartBox {...props} />);
+    await fill('Add tests for the retry in the sync job', 'Tests');
+    await waitFor(() => expect(modePill()).toHaveTextContent(/^Mode: Auto$/));
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    const request = vi.mocked(createStartWorkItem).mock.calls[0][0];
+    expect(request).toMatchObject({ work_kind: 'tests', opening: testsAuto });
+    expect(request).not.toHaveProperty('mode');
+  });
+
+  it('follows a kind picked after an edit of the picks, and keeps the edited picks', async () => {
+    render(<FactoryStartBox {...props} />);
+    fireEvent.change(description(), { target: { value: 'Write the retry guide' } });
+    await waitFor(() => expectTurnedOn(start()));
+    await userEvent.click(model());
+    await userEvent.click(await screen.findByRole('option', { name: /^opus$/i }));
+    expect(model()).toHaveTextContent(/opus/i);
+    expect(modePill()).toHaveTextContent(/^Mode: Manual$/);
+    await choose('Docs');
+    await waitFor(() => expect(modePill()).toHaveTextContent(/^Mode: Auto$/));
+    expect(model()).toHaveTextContent(/opus/i);
+    expect(screen.queryByText(t('startBox.prefillUnavailable'))).toBeNull();
+  });
+
+  /* The edited picks hold the opening read with no kind, so until Tests'
+     read answers, the pill can't say Tests' mode, and Start waits. */
+  it('keeps Start off until the read of a kind picked after an edit of the picks answers its mode', async () => {
+    render(<FactoryStartBox {...props} />);
+    fireEvent.change(description(), { target: { value: 'Add tests for the retry in the sync job' } });
+    await waitFor(() => expectTurnedOn(start()));
+    await userEvent.click(model());
+    await userEvent.click(await screen.findByRole('option', { name: /^opus$/i }));
+    let finish!: (opening: ResolvedStartPrefill) => void;
+    vi.mocked(readStartPrefill).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    await choose('Tests');
+    expectTurnedOff(start());
+    await act(async () => finish(testsAuto));
+    await waitFor(() => expectTurnedOn(start()));
+    expect(modePill()).toHaveTextContent(/^Mode: Auto$/);
+    expect(model()).toHaveTextContent(/opus/i);
+    expect(createStartWorkItem).not.toHaveBeenCalled();
+  });
+
+  it('says the picks did not load and offers Retry when that read fails, with Start off until Retry answers', async () => {
+    render(<FactoryStartBox {...props} />);
+    fireEvent.change(description(), { target: { value: 'Add tests for the retry in the sync job' } });
+    await waitFor(() => expectTurnedOn(start()));
+    await userEvent.click(model());
+    await userEvent.click(await screen.findByRole('option', { name: /^opus$/i }));
+    vi.mocked(readStartPrefill).mockRejectedValueOnce(new Error('offline'));
+    await choose('Tests');
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('startBox.prefillUnavailable'));
+    expectTurnedOff(start());
+    await userEvent.click(screen.getByRole('button', { name: t('startBox.retry') }));
+    await waitFor(() => expectTurnedOn(start()));
+    expect(modePill()).toHaveTextContent(/^Mode: Auto$/);
+    expect(screen.queryByText(t('startBox.prefillUnavailable'))).toBeNull();
+    expect(model()).toHaveTextContent(/opus/i);
+  });
+
+  it("shows a sent request's Draft in its own mode, and in the mode its page reopened it in after a kind change", async () => {
+    const key = 'factory.startBox.' + props.storeKey;
+    const pick = { model: null, effort: null, ultracode: false, ask_first: true };
+    /* The user picked Auto over Small fix's Manual: the Draft is in Auto, and its stored opening holds the kind's Manual. */
+    const auto = { request_id: 'sent-auto', project_id: alpha.id, text: 'Fix the flaky login test', work_kind: 'small_fix', pick,
+      opening: harnessDefault, memory_level: null, mode: 'auto' };
+    sessionStorage.setItem(key, JSON.stringify({ projectId: alpha.id, text: auto.text, kind: 'small_fix', pick, request: auto, receipt }));
+    status = { ...status, state: 'open', work_kind: 'small_fix', pick, opening: harnessDefault };
+    const view = render(<FactoryStartBox {...props} />);
+    await waitFor(() => expect(readFirstStart).toHaveBeenCalled());
+    expect(modePill()).toHaveTextContent(/^Mode: Auto$/);
+    expect(modePill()).toBeDisabled();
+    view.unmount();
+
+    /* The user picked Manual over Docs' Auto, switched the work item to Auto on its page, then changed its kind
+       to Small fix there: the reopened opening holds the work item's Auto (reopen_for_kind), not the request's
+       Manual nor Small fix's Manual. */
+    const manual = { ...auto, request_id: 'sent-manual', work_kind: 'docs', opening: docsAuto, mode: 'manual' };
+    sessionStorage.setItem(key, JSON.stringify({ projectId: alpha.id, text: manual.text, kind: 'docs', pick, request: manual, receipt }));
+    status = { ...status, opened_seq: 4, original_opening: false, work_kind: 'small_fix',
+      opening: { ...harnessDefault, prefill: { ...harnessDefault.prefill, mode: 'auto' } } };
+    render(<FactoryStartBox {...props} />);
+    await waitFor(() => expect(kindPill()).toHaveTextContent('Small fix'));
+    expect(modePill()).toHaveTextContent(/^Mode: Auto$/);
+    expect(readStartPrefill).not.toHaveBeenCalled();
+  });
+
+  /* The user picked Auto, and later switched the Draft to Manual on its
+     page with no kind change: its opening and its request still say Auto,
+     and only the Inbox's snapshot of the work item holds Manual. */
+  it("shows a sent request's Draft in its work item's mode from the Inbox, and follows a switch on its page", async () => {
+    const pick = { model: null, effort: null, ultracode: false, ask_first: true };
+    const sent = { request_id: 'sent-auto', project_id: alpha.id, text: 'Fix the flaky login test', work_kind: 'small_fix', pick,
+      opening: harnessDefault, memory_level: null, mode: 'auto' };
+    sessionStorage.setItem('factory.startBox.' + props.storeKey,
+      JSON.stringify({ projectId: alpha.id, text: sent.text, kind: 'small_fix', pick, request: sent, receipt }));
+    status = { ...status, state: 'open', work_kind: 'small_fix', pick, opening: harnessDefault };
+    const inbox = (mode: WorkItemMode) => buildEntries(snapshot({
+      work_items: [workItem(1, { id: WORK_ITEM_ID, project_id: alpha.id, state: 'draft', flow_step: 'start_work', mode })],
+    }));
+    const view = render(<InboxEntriesProvider value={inbox('manual')}><FactoryStartBox {...props} /></InboxEntriesProvider>);
+    await waitFor(() => expect(readFirstStart).toHaveBeenCalled());
+    expect(modePill()).toHaveTextContent(/^Mode: Manual$/);
+    view.rerender(<InboxEntriesProvider value={inbox('auto')}><FactoryStartBox {...props} /></InboxEntriesProvider>);
+    expect(modePill()).toHaveTextContent(/^Mode: Auto$/);
   });
 });

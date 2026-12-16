@@ -138,8 +138,16 @@ export type RestorableTabsResult =
    as the go check's do: the first may have written the new launch, the
    second wrote nothing. */
 export type RelaunchNo =
-  | { readonly kind: 'refused'; readonly code: Exclude<RelaunchRefusal, 'extra_folder_unavailable' | 'skill_unavailable' | 'skill_missing' | 'skill_cycle'>; readonly status: number }
+  | {
+    readonly kind: 'refused';
+    readonly code: Exclude<RelaunchRefusal, 'extra_folder_unavailable' | 'skill_unavailable' | 'skill_missing' | 'skill_cycle' | 'stale_passage'>;
+    readonly status: number;
+  }
   | { readonly kind: 'refused'; readonly code: 'skill_missing' | 'skill_cycle'; readonly status: number; readonly slug?: string | null; readonly chain?: readonly string[] }
+  /* A tray send's reopen whose note is still on an older version than the
+     page's head. `staleNoteIds` are the notes its body names, absent when
+     the body named none desktop main could read. */
+  | { readonly kind: 'refused'; readonly code: 'stale_passage'; readonly status: number; readonly staleNoteIds?: readonly string[] }
   | { readonly kind: 'refused'; readonly code: 'extra_folder_unavailable'; readonly status: number; readonly folder: string | null }
   | { readonly kind: 'refused'; readonly code: 'skill_unavailable'; readonly status: number; readonly skill: RefusedSkill | null }
   | { readonly kind: 'stale_launch'; readonly status: number; readonly newestSeq: number | null }
@@ -228,6 +236,16 @@ const CALL_TIMEOUT_MS = 10_000;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/* The ids of the notes a stale_passage refusal names: the tray send
+   route's 422 body (TrayStaleNotes), read at the top or under FastAPI's
+   `detail`, and the hosted reopen's 409, whose `notes` sit beside its
+   `detail`. Null when the body names none. */
+export function staleNoteIds(body: unknown): string[] | null {
+  const stale = isRecord(body) && Array.isArray(body.notes) ? body : isRecord(body) && isRecord(body.detail) ? body.detail : null;
+  const notes = stale?.notes;
+  return Array.isArray(notes) && notes.every(note => typeof note === 'string' && note.length > 0) ? notes : null;
 }
 
 function stringOrNull(value: unknown): value is string | null {
@@ -476,7 +494,8 @@ export function parseHeldPlanGo(value: unknown): HeldPlanGo | undefined {
    with no trust step and no start line; a Claude Code answer never carries
    it. A Codex field that a sidecar from before it leaves out, or sends as
    null, reads as empty: false for trust_step, ask_first and plan_approved,
-   and null for the others. */
+   and null for the others. A Claude Code answer's untyped_plan_go is a
+   nonblank line, and never comes with a held_plan_go. */
 export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchAnswer | null {
   if (!isRecord(body)) return null;
   const b = body;
@@ -527,12 +546,17 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
     if (!oneOrNull(PERMISSION_MODE_FLAGS, b.permission_pick) || !oneOrNull(PERMISSION_MODE_FLAGS, b.permission_mode)) return null;
     if (startLine !== null || trustStep || askFirst || planApproved || pickHint !== null) return null;
     const heldPlanGo = parseHeldPlanGo(b.held_plan_go);
+    /* The go line Auto's held approval leaves untyped on the person's own
+       sign-in: a nonblank line the page shows, never beside a go main types. */
+    const untypedPlanGo = b.untyped_plan_go ?? null;
+    if (untypedPlanGo !== null && (typeof untypedPlanGo !== 'string' || untypedPlanGo.trim() === '' || heldPlanGo)) return null;
     return {
       ...fields, harness: 'claude_code', ...(b.launch_mode != null && { launch_mode: launchMode }),
       ...(typeof b.claude_config_dir === 'string' && { claude_config_dir: b.claude_config_dir }),
       ...(typeof b.project_id === 'string' && { project_id: b.project_id }), harness_session_id: b.harness_session_id, effort: effort.effort, ultracode: b.ultracode,
       resume_effort: resumeEffort.effort, resume_model: b.resume_model, permission_pick: b.permission_pick,
       permission_mode: b.permission_mode, ...(heldPlanGo && { held_plan_go: heldPlanGo }),
+      ...(typeof untypedPlanGo === 'string' && { untyped_plan_go: untypedPlanGo }),
       start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null,
     };
   }
@@ -983,6 +1007,10 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
         }
         if (detail === 'skill_unavailable') {
           return { ok: false, no: { kind: 'refused', code: detail, status, skill: refusedSkill(response.headers) } };
+        }
+        if (detail === 'stale_passage') {
+          const stale = staleNoteIds(json);
+          return { ok: false, no: stale ? { kind: 'refused', code: detail, status, staleNoteIds: stale } : { kind: 'refused', code: detail, status } };
         }
         return { ok: false, no: { kind: 'refused', code: detail, status } };
       }

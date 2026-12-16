@@ -41,6 +41,10 @@ export interface ResumeTarget extends ResumeSignal {
   readonly launch_mode: 'own_login' | 'mindshub' | null;
   readonly conversation_empty: boolean;
   readonly claude_config_dir?: string | null;
+  /* A Codex tab's Codex home, where its conversation's rollout lives
+     (HostedTabSpawned.codex_home): set only when the preview's tab is the
+     row's own Codex tab, and null otherwise. */
+  readonly codex_home?: string | null;
   readonly note: ResumeNote | null;
   readonly input: 'Continue from your resume card.' | 'continue';
   /* Desktop main sets this only after checking the conversation's file on disk. */
@@ -94,6 +98,7 @@ function isTarget(v: unknown): v is ResumeTarget {
     && timestamp(v.stopped_at) && (v.pid === null || natural(v.pid) && v.pid > 0)
     && (v.launch_mode === null || isOneOf(['own_login', 'mindshub'], v.launch_mode))
     && (v.claude_config_dir === undefined || nullableString(v.claude_config_dir))
+    && (v.codex_home === undefined || nullableString(v.codex_home))
     && typeof v.conversation_empty === 'boolean' && (v.note === null || isResumeNote(v.note))
     && v.replacement === undefined && (v.input === 'Continue from your resume card.' || v.input === 'continue');
 }

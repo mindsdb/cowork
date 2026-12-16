@@ -1,15 +1,16 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ExtraFolderUnavailable, RestoreCard as RestoreCardData } from '../../../../shared/factory-launch';
+import type { RestoreCard as RestoreCardData, RestoreStopNotice } from '../../../../shared/factory-launch';
 
 const launch = vi.hoisted(() => ({
   restoreCard: vi.fn<() => Promise<RestoreCardData | null>>(),
   dismissRestoreCard: vi.fn<() => Promise<void>>(async () => {}),
-  extraFoldersUnavailable: vi.fn<() => Promise<readonly ExtraFolderUnavailable[]>>(),
+  extraFoldersUnavailable: vi.fn<() => Promise<readonly RestoreStopNotice[]>>(),
   dismissExtraFolderUnavailable: vi.fn<(sessionId: string) => Promise<void>>(async () => {}),
   retryExtraFolders: vi.fn<() => Promise<void>>(async () => {}),
-  notices: new Set<(notice: ExtraFolderUnavailable) => void>(),
+  notices: new Set<(notice: RestoreStopNotice) => void>(),
+  opened: new Set<(agent: { sessionId: string }) => void>(),
   relaunched: new Set<(sessionId: string) => void>(),
   openProjectSettings: vi.fn<(projectId: string) => void>(),
 }));
@@ -25,9 +26,13 @@ vi.mock('../../../platform/host', async (importOriginal) => {
       extraFoldersUnavailable: launch.extraFoldersUnavailable,
       dismissExtraFolderUnavailable: launch.dismissExtraFolderUnavailable,
       retryExtraFolders: launch.retryExtraFolders,
-      onExtraFolderUnavailable: (listener: (notice: ExtraFolderUnavailable) => void) => {
+      onExtraFolderUnavailable: (listener: (notice: RestoreStopNotice) => void) => {
         launch.notices.add(listener);
         return () => { launch.notices.delete(listener); };
+      },
+      onOpened: (listener: (agent: { sessionId: string }) => void) => {
+        launch.opened.add(listener);
+        return () => { launch.opened.delete(listener); };
       },
       onRelaunched: (listener: (sessionId: string) => void) => {
         launch.relaunched.add(listener);
@@ -68,7 +73,7 @@ const AGENTS: Record<string, RestoreNoticeAgent> = {
 };
 const noticeAgent = (sessionId: string) => AGENTS[sessionId];
 
-function push(notice: ExtraFolderUnavailable) {
+function push(notice: RestoreStopNotice) {
   act(() => { for (const listener of launch.notices) listener(notice); });
 }
 
@@ -81,6 +86,7 @@ beforeEach(() => {
   launch.openProjectSettings.mockClear();
   launch.notices.clear();
   launch.relaunched.clear();
+  launch.opened.clear();
 });
 
 describe('RestoreCard and the extra folder notices', () => {
@@ -96,6 +102,28 @@ describe('RestoreCard and the extra folder notices', () => {
     ]);
     await userEvent.click(within(rows[2]).getByRole('button', { name: 'Project settings' }));
     expect(launch.openProjectSettings).toHaveBeenCalledExactlyOnceWith('p-auth');
+  });
+
+  /* The Library folder check stops a restore whose config folder is, holds
+     or sits inside a Project's Library folder. The row names both folders
+     and offers Retry, and Project settings can't move a config folder. */
+  it("names both folders on the row of an agent the Library folder check kept back, with Retry", async () => {
+    launch.restoreCard.mockResolvedValue(CARD);
+    launch.extraFoldersUnavailable.mockResolvedValue([
+      { sessionId: 's3', overlap: { libraryFolder: '/Users/alex/notes', configFolder: '/Users/alex/notes/claude' } },
+    ]);
+    const view = render(<RestoreCard noticeAgent={noticeAgent} />);
+    const rows = await screen.findAllByRole('listitem');
+    expect(rows[2].textContent).toBe('Coordinator· auth'
+      + 'An agent keeps its settings in ~/notes/claude, which is, holds or sits inside ~/notes, a Project’s Library folder, so the agent '
+      + 'would write its own files there. If your shell sets CLAUDE_CONFIG_DIR, CLAUDE_CODE_PLUGIN_CACHE_DIR or CODEX_HOME to ~/notes/claude, '
+      + 'set it to a folder outside ~/notes that doesn’t hold it either, then try again. Otherwise, delete the Project whose Library folder '
+      + 'is ~/notes.Retry');
+    expect(within(rows[2]).queryByRole('button', { name: 'Project settings' })).toBeNull();
+    await userEvent.click(within(rows[2]).getByRole('button', { name: 'Retry' }));
+    expect(launch.retryExtraFolders).toHaveBeenCalledOnce();
+    await act(async () => {});
+    view.unmount();
   });
 
   it('shows the agents an extra folder kept back on a card of their own when no unexpected close left one', async () => {
@@ -156,8 +184,19 @@ describe('RestoreCard and the extra folder notices', () => {
     expect(launch.dismissExtraFolderUnavailable.mock.calls.map(([id]) => id).sort()).toEqual(['s3', 's4']);
   });
 
+  it('drops a manual Resume notice even when the initial read still has it', async () => {
+    let answer!: (kept: readonly RestoreStopNotice[]) => void;
+    launch.extraFoldersUnavailable.mockReturnValue(new Promise((done) => { answer = done; }));
+    const view = render(<RestoreCard noticeAgent={noticeAgent} />);
+    push({ sessionId: 's3', folder: NOTES });
+    await screen.findByText('An agent couldn’t come back');
+    act(() => { for (const listener of launch.opened) listener({ sessionId: 's3' }); });
+    await act(async () => { answer([{ sessionId: 's3', folder: NOTES }]); });
+    expect(view.container.textContent).toBe('');
+  });
+
   it('keeps a notice pushed while the kept ones were read', async () => {
-    let answer!: (kept: readonly ExtraFolderUnavailable[]) => void;
+    let answer!: (kept: readonly RestoreStopNotice[]) => void;
     launch.extraFoldersUnavailable.mockReturnValue(new Promise((done) => { answer = done; }));
     render(<RestoreCard noticeAgent={noticeAgent} />);
     push({ sessionId: 's3', folder: '/Users/alex/newer' });

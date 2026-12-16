@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const diagnostic = vi.hoisted(() => vi.fn());
 vi.mock('../../shared/diagnostics', () => ({ diagnostic }));
 
-import { TRANSCRIPT_TAIL_BYTES, lastPermissionMode, missingClaudeTranscript, missingResumeTranscript } from './transcript-mode';
+import { TRANSCRIPT_TAIL_BYTES, lastPermissionMode, missingClaudeTranscript, missingCodexRollout, missingResumeTranscript } from './transcript-mode';
 
 const ID = '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55';
 const OTHER = '0b6c9d1e-2f3a-4b5c-8d6e-7f8091a2b3c4';
@@ -131,5 +131,73 @@ describe('lastPermissionMode', () => {
     await chmod(path, 0o000);
     expect(await read()).toEqual(UNREADABLE);
     expect(diagnostic).toHaveBeenCalledExactlyOnceWith('main.factory.transcript', 'WARNING', 'factory_transcript_mode_unreadable', expect.any(Error));
+  });
+});
+
+describe('missingCodexRollout', () => {
+  /* A Codex conversation id, which may be any UUID version. */
+  const CONVERSATION = '019b2f6a-9e1c-7d44-9e8a-6f0b2a1c7d55';
+  const ROLLOUT = `rollout-2026-12-14T09-30-00-${CONVERSATION}.jsonl`;
+  let home: string;
+
+  beforeEach(async () => {
+    home = await mkdtemp(join(tmpdir(), 'codex-rollout-'));
+    await mkdir(join(home, 'sessions', '2026', '12', '13'), { recursive: true });
+  });
+
+  afterEach(async () => {
+    await chmod(join(home, 'sessions', '2026'), 0o700).catch(() => undefined);
+    await rm(home, { recursive: true, force: true });
+  });
+
+  const missing = (harness_session_id: string | null = CONVERSATION, codex_home: string | null = home) => missingCodexRollout({ codex_home, harness_session_id });
+
+  it("finds the conversation's rollout in its dated folder, and reads it as present", async () => {
+    await mkdir(join(home, 'sessions', '2026', '12', '14'), { recursive: true });
+    await writeFile(join(home, 'sessions', '2026', '12', '14', ROLLOUT), '{}\n');
+    expect(await missing()).toBe(false);
+  });
+
+  it("answers missing only when every dated folder read cleanly and none holds the conversation's rollout", async () => {
+    await writeFile(join(home, 'sessions', '2026', '12', '13', `rollout-2026-12-13T08-00-00-${ID}.jsonl`), '{}\n');
+    expect(await missing()).toBe(true);
+  });
+
+  it('treats a rollout renamed in place as missing', async () => {
+    await writeFile(join(home, 'sessions', '2026', '12', '13', `${ROLLOUT}.bak`), '{}\n');
+    expect(await missing()).toBe(true);
+  });
+
+  it('treats a linked home as unknown', async () => {
+    const linked = join(home, 'linked');
+    await symlink(home, linked);
+    expect(await missing(CONVERSATION, linked)).toBe(false);
+  });
+
+  it('reads an archived rollout as present', async () => {
+    await mkdir(join(home, 'archived_sessions'), { recursive: true });
+    await writeFile(join(home, 'archived_sessions', ROLLOUT), '{}\n');
+    expect(await missing()).toBe(false);
+  });
+
+  it.skipIf(process.getuid?.() === 0)('reads an unreadable folder as no evidence', async () => {
+    await chmod(join(home, 'sessions', '2026'), 0o000);
+    expect(await missing()).toBe(false);
+  });
+
+  it('follows no link, and reads one as no evidence', async () => {
+    const elsewhere = join(home, 'elsewhere');
+    await mkdir(elsewhere);
+    await writeFile(join(elsewhere, ROLLOUT), '{}\n');
+    await symlink(elsewhere, join(home, 'sessions', '2026', '12', '14'));
+    expect(await missing()).toBe(false);
+  });
+
+  it('reads no folder for a home that is not absolute, an id out of shape, or a home with no sessions folder', async () => {
+    expect(await missing(CONVERSATION, 'relative')).toBe(false);
+    expect(await missing(CONVERSATION, null)).toBe(false);
+    for (const id of [null, '../x', CONVERSATION.toUpperCase()]) expect(await missing(id)).toBe(false);
+    await rm(join(home, 'sessions'), { recursive: true });
+    expect(await missing()).toBe(false);
   });
 });

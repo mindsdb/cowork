@@ -780,8 +780,9 @@ export interface GoCheckPick {
      itself. An answer without the field reads as an empty list. */
   readonly extra_folders: readonly string[];
   /* Mirrored as GoCheckAnswer.library_folders in cowork-server's
-     cowork/factory/contract.py. Every Project's own Library folder saved in
-     any store on this desktop, as saved. The sidecar refuses Claude Code's
+     cowork/factory/contract.py. Every Project's own Library folder in
+     this build's readable stores, as saved. The sidecar skips stores it
+     can't read so a launch can proceed. It refuses Claude Code's
      and the other agents' config folders as a Library folder as its own
      environment names them, and a tab runs with the login shell's, which can
      move them, so desktop main, which knows the tab's environment, stops the
@@ -943,9 +944,10 @@ export const HOSTED_TAB_RELAUNCH_PATH = '/api/v1/factory/hosted-tabs/{session_id
    POST reopens an ended hosted writer with a Proposed tray send's notes, on
    the go the user's Reopen recorded (TrayReopenRequest), with
    LAUNCH_SEQ_HEADER as the relaunch takes it, and answers TrayReopenAnswer.
-   It refuses as the relaunch does, and with 409 reopen_unavailable, go_used
-   and branch_not_held. A retry on the reopen's own launch answers the same
-   send again. */
+   It refuses as the relaunch does, and with 409 reopen_unavailable, go_used,
+   branch_not_held, stale_passage (`{"detail": "stale_passage", "notes":
+   [note ids]}`) and page_check_failed. A retry on the reopen's own launch
+   answers the same send again. */
 export const HOSTED_TAB_REOPEN_PATH = '/api/v1/factory/hosted-tabs/{session_id}/reopen';
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. The relaunch's 412
@@ -973,12 +975,17 @@ export type RelaunchIntent = (typeof RELAUNCH_INTENTS)[number];
    a relaunch that resolves the agent's skills again. reopen_unavailable and
    go_used: a reopen with a tray send's notes (HOSTED_TAB_REOPEN_PATH) whose
    send no longer waits on the writer's reopen or has no recorded go, and one
-   whose go an earlier reopen used. */
+   whose go an earlier reopen used. stale_passage: one of the reopen's notes
+   is on a version older than the page's head, even after the notes the
+   reader found again, so the sidecar returned the send to the tray with that
+   reason and used no go; the 409's body names those notes beside `detail`,
+   as TrayStaleNotes does. page_check_failed: the sidecar couldn't check the
+   send's page file, and wrote nothing. */
 export const RELAUNCH_REFUSALS = [
   'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
   'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable', 'extra_folder_unavailable',
   'mindshub_cost_records_pending', 'skill_unavailable', 'skill_missing', 'skill_cycle', 'skill_files_unsupported', 'skill_paging_required', 'team_sources_unreadable',
-  'reopen_unavailable', 'go_used',
+  'reopen_unavailable', 'go_used', 'stale_passage', 'page_check_failed',
 ] as const;
 export type RelaunchRefusal = (typeof RELAUNCH_REFUSALS)[number];
 
@@ -1117,12 +1124,21 @@ export interface ClaudeRelaunchAnswer extends RelaunchAnswerFields {
   readonly permission_pick: PermissionModeFlag | null;
   /* The mode the last hook reported; null when it is no --permission-mode value. */
   readonly permission_mode: PermissionModeFlag | null;
-  /* Set on the first start after an approval of the agent's own plan that
-     held it in plan mode for new picks: the process starts in its
-     `permission_mode`, whatever the two fields above say, and desktop main
-     types its `line` once the hooks are ready (plan-restart.ts). Left out
+  /* Set on each start that carries out an approval of the agent's own plan
+     that held it in plan mode for new picks: every relaunch that resumes
+     the plan's conversation carries it until a prompt starts a turn in a
+     launch after the plan's, so a Resume after a start again that failed
+     carries it too. The process starts in its `permission_mode`, whatever
+     the two fields above say, and desktop main types its `line` once the
+     hooks are ready, once for each launch (plan-restart.ts). Left out
      otherwise. */
   readonly held_plan_go?: HeldPlanGo;
+  /* Set when the plan's held approval is Auto's and this start runs on the
+     person's own sign-in, where Auto types nothing: the go line, which the
+     agent's page shows with Copy while the launch runs. The process starts in
+     plan mode, as with no held approval. Left out otherwise, and never set
+     with `held_plan_go`. */
+  readonly untyped_plan_go?: string;
   readonly start_line: null;
   readonly trust_step: false;
   readonly ask_first: false;
@@ -1862,9 +1878,10 @@ export const LIBRARY_FOLDER_REFUSALS = [
   /* The picked folder is Cowork's data folder, is inside it, or holds it. */
   'library_folder_data_folder',
   /* The picked folder is, is inside, or holds a folder a project's agents
-     edit in place: the project's own folder, a folder it lists, or a
-     checkout with no remote. Save takes a folder over a checkout with a
-     remote. */
+     edit in place: the project's own folder, a folder it lists, a checkout
+     with no remote, or, for another project, a folder it lists as an extra
+     folder. Save takes a folder over a checkout with a remote, and one of
+     the project's own extra folders. */
   'library_folder_project_folder',
   'library_folder_in_use',
   'library_folder_too_large',
@@ -1873,8 +1890,8 @@ export const LIBRARY_FOLDER_REFUSALS = [
   /* The sidecar may not read the folder or its parent (EACCES, EPERM, or
      macOS privacy protection), on Save or on a listing. */
   'library_folder_unreadable',
-  /* The sidecar may not write in the folder: its write check, EROFS, or the
-     copy of an earlier page refused with EACCES, EPERM or EROFS. */
+  /* The sidecar can't write to the folder, including when the disk is full
+     or the owner's quota is exhausted. */
   'library_folder_unwritable',
   /* The walk visited more than LIBRARY_FOLDER_WALK_ENTRY_LIMIT entries. */
   'library_folder_too_many_entries',
@@ -1887,10 +1904,11 @@ export const LIBRARY_FOLDER_REFUSALS = [
      worktrees folder, or a root a worktree recorded. A folder named
      _cowork-factory, or one inside it, counts for any store. */
   'library_folder_worktrees_folder',
-  /* The picked folder is a Claude Code memory folder, is inside one, or
-     holds one: the default or any project's own. Claude Code writes any
-     Markdown file there without asking, and a listing would add those files
-     as pages every agent in the project reads. The memory folder's PUT
+  /* The picked folder overlaps a Claude Code memory folder (the default
+     or any project's own in any of this build's stores), or Claude Code's
+     config folder (the sidecar's own or one a hosted tab ran with). Claude
+     Code writes Markdown files there without asking, and a listing would add
+     those files as pages every agent in the project reads. The memory folder's PUT
      refuses the same overlap as memory_folder_overlaps_library. */
   'library_folder_memory_folder',
   /* The picked folder is another agent's or tool's config folder, is inside
@@ -1967,9 +1985,16 @@ export interface ProjectLibraryFolderSave {
 
 /* The answer of a PATCH and of a listing, the sidecar's
    ProjectLibraryFolderListing: the folder after it, with the count of files the
-   listing added as pages. */
+   listing added as pages. `unlisted_files` counts the Markdown files the
+   listing found and couldn't list: not valid UTF-8, over
+   LIBRARY_MAX_BODY_BYTES, a name a page can't hold, or unreadable.
+   `unread_folders` counts the folders below the Library folder the sidecar
+   couldn't open. A sidecar older than the two counts leaves them out, and the
+   desktop reads them as 0. */
 export interface ProjectLibraryFolderListing extends ProjectLibraryFolder {
   readonly listed: number;
+  readonly unlisted_files: number;
+  readonly unread_folders: number;
 }
 
 /*
@@ -2024,7 +2049,9 @@ export const FACTORY_TRAY_RETRY_PATH = FACTORY_TRAY_SENDS_PATH + '/{send_id}/ret
    reopens an ended Codex · MindsHub or Anton writer, or desktop main's
    hosted reopen of a writer whose tab is live again. It answers as a Retry
    to a running writer does, and refuses 409 reopen_unavailable, go_used and
-   branch_not_held, and 422 stale_passage. The same attempt id replays. */
+   branch_not_held, 409 skill_unavailable and team_sources_unreadable before
+   it writes anything (so the go stays unused), and 422 stale_passage. The
+   same attempt id replays. */
 export const FACTORY_TRAY_REOPEN_PATH = FACTORY_TRAY_SENDS_PATH + '/{send_id}/reopen';
 
 /* A tray route with its `{note_id}` or `{send_id}` filled, encoded as one path segment. */
@@ -2062,6 +2089,12 @@ export function trayReopenPath(sendId: string): string {
 export const TRAY_TYPED_MAX_CHARS = 16_000;
 export const TRAY_CODEX_ENGINE_MAX_CHARS = 200_000;
 export const TRAY_CODEX_TAB_MAX_CHARS = 1_048_576;
+/* The most UTF-8 bytes of a Codex tab reopen's prompt, which rides
+   `codex resume`'s command line, well under the 1 MiB that macOS allows
+   for a process's arguments and environment together. The sidecar stores
+   a longer Proposed send to a Codex tab in the tray_read form, whose prompt
+   names only the send id, and the writer reads the notes with tray_read. */
+export const TRAY_CODEX_TAB_PROMPT_MAX_BYTES = 262_144;
 
 export type TrayRecipientKind = 'writer' | 'coordinator';
 export type TrayIntent = 'discuss' | 'start_line';
@@ -2132,7 +2165,7 @@ export const TRAY_QUEUED_CHECK_SECONDS = 600;
    the user's Retry types it again. `finished_unanswered` is a send whose
    reading turn ended with a Stop and no answer, which the user's Ask again
    types again. Resolve or Back to tray ends either, and a late prompt that
-   reads a `typed_not_sent` send moves it to `read`.
+   reads a `typed_not_sent` or `reopen_unconfirmed` send moves it to `read`.
 
    `proposed` is a send to a writer whose Agents row is Ended: its notes left
    the tray, and nothing types until the user's go reopens the writer
@@ -2199,7 +2232,7 @@ export const TRAY_RETRY_STATES = ['needs_attention', 'finished_unanswered'] as c
    a sign-out or account switch while the send was queued. Each closes the
    send for good.
 
-   The last eight, with `tab_gone`, are a `needs_attention` send's reasons
+   The last nine, with `tab_gone`, are a `needs_attention` send's reasons
    (TRAY_ATTENTION_REASONS). */
 export const TRAY_REASONS = [
   'needs_you', 'no_input_state', 'stopped', 'unsent_text', 'tab_gone',
@@ -2208,7 +2241,7 @@ export const TRAY_REASONS = [
   'writer_paused', 'taken_back_by_user', 'stopped_by_hook', 'open_sends_limit',
   'removed_by_user', 'restarted', 'switched_accounts',
   'typed_not_sent', 'queued_too_long', 'writer_stopped', 'writer_interrupted', 'writer_failed', 'writer_limited',
-  'turn_error', 'writer_ended',
+  'turn_error', 'writer_ended', 'reopen_unconfirmed',
 ] as const;
 export type TrayReason = (typeof TRAY_REASONS)[number];
 /* Why a send is `needs_attention`. `typed_not_sent`: no prompt held the
@@ -2218,10 +2251,13 @@ export type TrayReason = (typeof TRAY_REASONS)[number];
    The `writer_*` reasons and `turn_error` say how the turn that read the
    notes ended: Cowork's Stop, an Interrupt the user's take-back didn't
    cause or a quit of Cowork, a failure, the usage limit, an error the writer
-   reported, or the end of the writer's launch. */
+   reported, or the end of the writer's launch. `reopen_unconfirmed`: a
+   Claude Code or Codex tab writer reopened with a Proposed send's notes as
+   its prompt, and no prompt read the send within TRAY_SUBMIT_CHECK_SECONDS
+   of the reopen; a prompt that reads it later still moves it to `read`. */
 export const TRAY_ATTENTION_REASONS = [
   'typed_not_sent', 'queued_too_long', 'tab_gone', 'writer_stopped', 'writer_interrupted', 'writer_failed',
-  'writer_limited', 'turn_error', 'writer_ended',
+  'writer_limited', 'turn_error', 'writer_ended', 'reopen_unconfirmed',
 ] as const satisfies readonly TrayReason[];
 export type TrayAttentionReason = (typeof TRAY_ATTENTION_REASONS)[number];
 /* The reasons desktop main reports with a `queued` delivery. `needs_you`
@@ -2312,11 +2348,16 @@ export type TrayTakeBackEvidence = (typeof TRAY_TAKE_BACK_EVIDENCE)[number];
    signed-in account's. `reopen_unavailable`, `go_used` and
    `branch_not_held` (409) refuse FACTORY_TRAY_REOPEN_PATH: the send no
    longer waits on its writer's reopen or has no recorded go, an earlier
-   send used that go, or the writer's branch folders can't come back. */
+   send used that go, or the writer's branch folders can't come back.
+   `skill_unavailable` and `team_sources_unreadable` (409) refuse it too,
+   before anything is written, so the go stays unused: a skill the writer
+   uses is over its size limit or can't be read, or the list of team skill
+   sources can't be read. */
 export const TRAY_REFUSALS = [
   'not_found', 'request_conflict', 'note_not_in_tray', 'delivery_conflict', 'send_not_open',
   'delivery_pending', 'page_check_failed', 'invalid_argument', 'send_queued', 'send_not_queued',
   'send_not_retryable', 'work_item_not_found', 'reopen_unavailable', 'go_used', 'branch_not_held',
+  'skill_unavailable', 'team_sources_unreadable',
 ] as const;
 export type TrayRefusal = (typeof TRAY_REFUSALS)[number];
 /* The harnesses a page's writer can run, as its launch names them. */
@@ -2355,19 +2396,40 @@ export type TrayDelivered = (typeof TRAY_DELIVERED)[number];
    it, `recorded` until the reopen's launch uses it, then `used`. */
 export const TRAY_REOPEN_GOS = ['open', 'recorded', 'used'] as const;
 export type TrayReopenGo = (typeof TRAY_REOPEN_GOS)[number];
-/* Why a Proposed send's Reopen is off: the writer's Claude Code transcript
-   is gone, which desktop main found at an earlier Reopen. */
-export const TRAY_REOPEN_OFFS = ['transcript_missing'] as const;
+/* Why a Proposed send's Reopen is off, in the order the sidecar tests them
+   (cowork-server's tray_reopen.reopen_of), where the first that holds wins.
+   `work_item_closed`: the send's work item is no longer Draft or In
+   progress. `task_deleted` and `chat_deleted`: the writer ended because its
+   Code task or its Anton chat was deleted. `coordinator_replaced`: the
+   writer is a coordinator, and the project's newest coordinator launch
+   names another session. These four hold at any go state.
+   `conversation_unknown`: the writer is an ended Codex tab whose
+   conversation id Cowork never learned. `transcript_missing`: desktop main
+   reported the writer's transcript gone before or while this send waited
+   on its reopen. It marks this send alone, and the send's go clears it.
+   The window keeps Reopen on for it, since its Reopen checks the
+   transcript again before it records the go. `branch_folder_removed`: a folder
+   of the ended writer's branch was removed. `branch_held`: another agent
+   holds the ended writer's branch (TrayReopen.held_by names it). These
+   four hold only while the go is not used. `harness_missing`, the writer's
+   CLI missing from this laptop, is the window's own off, which the sidecar
+   never sends. */
+export const TRAY_REOPEN_OFFS = [
+  'work_item_closed', 'task_deleted', 'chat_deleted', 'coordinator_replaced', 'conversation_unknown', 'transcript_missing',
+  'branch_folder_removed', 'branch_held',
+] as const;
 export type TrayReopenOff = (typeof TRAY_REOPEN_OFFS)[number];
 /* Mirrored as TrayReopen: a Proposed send's reopen of its ended writer. The
    go the user's Reopen answers at `opened_seq` (TrayReopenGoAnswer), its
-   state, and why Reopen is off; the sidecar leaves `off` out while Reopen
-   is on. */
+   state, and why Reopen is off. The sidecar sends `off` as null while
+   Reopen is on. `held_by` names the agent or agents that hold the writer's
+   branch while `off` is `branch_held`, and is null otherwise. */
 export interface TrayReopen {
   readonly ask_id: string;
   readonly opened_seq: number;
   readonly go: TrayReopenGo;
   readonly off?: TrayReopenOff | null;
+  readonly held_by?: string | null;
 }
 /* Mirrored as TrayReopenGoAnswer: the window's Reopen, the answer it posts
    to the send's `writer_reopen` ask, at /api/v1/factory/asks/{ask_id}/answer. */
@@ -2549,14 +2611,17 @@ export interface TraySendAnswer {
 }
 
 /* Mirrored as TrayReopenRequest: desktop main's reopen of an ended hosted
-   writer with a Proposed send's notes (HOSTED_TAB_REOPEN_PATH). The other
-   fields are the relaunch's own (RelaunchRequest), whose intent the sidecar
-   sets to `reopen`. */
+   writer with a Proposed send's notes (HOSTED_TAB_REOPEN_PATH). `notes` are
+   the send's notes the reader found again on the version it showed at the
+   user's Reopen, as a Retry carries them (TrayRetry.notes), at most
+   TRAY_SEND_MAX_NOTES. The other fields are the relaunch's own
+   (RelaunchRequest), whose intent the sidecar sets to `reopen`. */
 export interface TrayReopenRequest {
   readonly send_id: string;
   readonly harness_version: string | null;
   readonly telemetry: TelemetryChoice;
   readonly shell_effort_override?: ClaudeEffortLevel | null;
+  readonly notes: readonly TrayRetryNote[];
 }
 
 /* Mirrored as TrayReopenAnswer: how to start the reopened writer's process,
@@ -2695,6 +2760,11 @@ export interface TraySendRow {
   readonly sent_message: string | null;
   /* Set only while the send is `proposed`. */
   readonly reopen?: TrayReopen;
+  /* The message the composer's Send of a Proposed send would deliver now to
+     its Codex · MindsHub or Anton writer, which the sidecar builds from the
+     notes the send still carries. Absent in every other state and for any
+     other harness. */
+  readonly reopen_message?: string;
 }
 export interface TraySendList {
   readonly sends: readonly TraySendRow[];
@@ -2913,7 +2983,8 @@ export const SEND_RECORD_REASONS = [
 ] as const satisfies readonly TrayReason[];
 export type SendRecordReason = (typeof SEND_RECORD_REASONS)[number];
 /* Why a record is `needs_attention`, as TRAY_ATTENTION_REASONS names them
-   for a tray send; a record whose terminal is gone closes `tab_gone`. */
+   for a tray send; a record whose terminal is gone closes `tab_gone`, and a
+   record never reopens a writer, so it never reads `reopen_unconfirmed`. */
 export const SEND_RECORD_ATTENTION_REASONS = [
   'typed_not_sent', 'queued_too_long', 'writer_stopped', 'writer_interrupted', 'writer_failed', 'writer_limited',
   'turn_error', 'writer_ended',
@@ -3369,11 +3440,13 @@ export const EXTRA_FOLDER_MAX_CHARS = 1024;
    keys, a folder inside them, or one that holds them.
    overlaps_project_folder: a Project's repository checkout or plain folder,
    or the Factory worktrees folder, a folder inside one, or one that holds
-   one. unsupported_characters: the folder's resolved path holds *, ?, [, ]
-   or ", which a Codex · MindsHub engine can't be given. */
+   one. overlaps_library_folder: another Project's Library folder, a folder
+   inside it, or one that holds it; the Project's own Library folder stays
+   allowed. unsupported_characters: the folder's resolved path holds *, ?, [,
+   ] or ", which a Codex · MindsHub engine can't be given. */
 export const EXTRA_FOLDER_REFUSAL_CODES = [
   'folder_not_absolute', 'folder_missing', 'not_a_folder', 'inside_private_storage', 'contains_private_storage',
-  'user_config_folder', 'overlaps_project_folder', 'unsupported_characters',
+  'user_config_folder', 'overlaps_project_folder', 'overlaps_library_folder', 'unsupported_characters',
 ] as const;
 export type ExtraFolderRefusalCode = (typeof EXTRA_FOLDER_REFUSAL_CODES)[number];
 
@@ -3838,6 +3911,10 @@ export interface FactoryStartRequest {
    *  with `work_item_id`. The sidecar saves the Start text as the note on this
    *  base, so a newer edit to the note is kept beside it rather than lost. */
   readonly note_base_version?: number;
+  /** The mode the Mode pill picked. Sent only when the person picked one;
+   *  without it, the work item starts in its kind's mode. The route takes the
+   *  window proof, so only the window can start a work item in Auto. */
+  readonly mode?: WorkItemMode;
   /** True when the project's coordinator prepares the new work item: the
    *  sidecar creates the Draft and opens Start work's Next agent ask with no
    *  go, and the window types the prepare line into the coordinator. False

@@ -1,22 +1,25 @@
+import { authFetch } from '../../api';
 import {
-  fetchFactoryProjectLibraryFolder, listFactoryProjectLibraryFolder, saveFactoryProjectLibraryFolder,
-} from '../../api';
-import {
-  LIBRARY_FOLDER_LIMITS, LIBRARY_FOLDER_REFUSALS, LIBRARY_PAGE_ID_PATTERN, type LibraryFolderRefused, type ProjectLibraryFolder,
-  type ProjectLibraryFolderListing,
+  FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, LIBRARY_FOLDER_LIMITS, LIBRARY_FOLDER_REFUSALS,
+  LIBRARY_PAGE_ID_PATTERN, type LibraryFolderRefused, type ProjectLibraryFolder, type ProjectLibraryFolderListing,
+  type ProjectLibraryFolderSave,
 } from '../../../../shared/factory-contract';
-import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
+import { factoryRouteUrl } from '../factoryRead';
+import { count, MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 
-/* The sidecar's answers for a project's own Library folder, checked against
-   the contract in src/shared/factory-contract.ts rather than trusted. */
+/* A project's own Library folder, read, saved and listed again through the
+   sidecar's Library folder routes, with each answer checked against the
+   contract in src/shared/factory-contract.ts rather than trusted. Desktop
+   main adds the window proof and the signed-in assertion that the Save and
+   the Look need. */
 
 function optionalText(value: unknown): string | null {
   return value === null ? null : text(value);
 }
 
-function count(value: unknown): number {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new MalformedBody();
-  return value;
+/* A count that a sidecar older than it leaves out of its answer, read as 0. */
+function optionalCount(value: unknown): number {
+  return value === undefined ? 0 : count(value);
 }
 
 /* The sidecar sets and clears `over_limit` together with `over_limit_at`, so
@@ -39,32 +42,38 @@ export function parseLibraryFolder(body: unknown): ProjectLibraryFolder {
 }
 
 export function parseLibraryFolderListing(body: unknown): ProjectLibraryFolderListing {
-  return { ...parseLibraryFolder(body), listed: count(record(body).listed) };
-}
-
-export async function readLibraryFolder({ projectId, signal }: { projectId: string; signal: AbortSignal }) {
-  return parseLibraryFolder(await fetchFactoryProjectLibraryFolder(projectId, signal));
-}
-
-export async function saveLibraryFolder({ projectId, folder }: { projectId: string; folder: string }) {
-  return parseLibraryFolderListing(await saveFactoryProjectLibraryFolder(projectId, folder));
-}
-
-export async function lookForNewFiles({ projectId }: { projectId: string }) {
-  return parseLibraryFolderListing(await listFactoryProjectLibraryFolder(projectId));
+  const fields = record(body);
+  return {
+    ...parseLibraryFolder(body),
+    listed: count(fields.listed),
+    unlisted_files: optionalCount(fields.unlisted_files),
+    unread_folders: optionalCount(fields.unread_folders),
+  };
 }
 
 /* Why a read, a Save or a Look failed, for the row's one line. `refused` is a
    409 the contract names. `gone` is the routes' own 404 for a project that no
-   longer exists, whose detail is "not_found". `access` is a 401 or 403, which
-   a window that isn't the signed-in Cowork window gets. `failed` is everything
-   else: another status, another 404 (such as a sidecar without the routes),
-   a body the contract doesn't name, a network failure. */
+   longer exists, whose detail is "not_found". The sidecar answers the same
+   404 to a Look on a folder another owner saved, which a desktop store never
+   holds: desktop main opens one account's store for each sidecar
+   (accountDataHome in src/main/account-data.ts) and names that account as
+   the owner (factoryOwnerUserId in src/main/server-process.ts). `access` is
+   a 401 or 403, which a window that isn't the signed-in Cowork window gets.
+   `failed` is everything else: another status, another 404 (such as a
+   sidecar without the routes), a body the contract doesn't name, a network
+   failure. */
 export type LibraryFolderFailure =
   | { readonly kind: 'refused'; readonly refusal: LibraryFolderRefused }
   | { readonly kind: 'gone' }
   | { readonly kind: 'access' }
   | { readonly kind: 'failed' };
+
+/* A failed call, with the failure the row shows. */
+export class LibraryFolderError extends Error {
+  constructor(readonly failure: LibraryFolderFailure) {
+    super(failure.kind);
+  }
+}
 
 /* A 409's detail, with the extra its code needs. A code the contract doesn't
    name, or a missing extra, throws MalformedBody. */
@@ -87,20 +96,67 @@ export function parseRefusal(detail: unknown): LibraryFolderRefused {
   }
 }
 
-/* What api.js's RefusalError says about a failed call: its HTTP status and
-   its parsed JSON body. */
-export function libraryFolderFailure(error: unknown): LibraryFolderFailure {
-  const { status, body } = (error ?? {}) as { status?: unknown; body?: unknown };
-  if (status === 401 || status === 403) return { kind: 'access' };
-  if (status !== 404 && status !== 409) return { kind: 'failed' };
+async function failureOf(response: Response): Promise<LibraryFolderFailure> {
+  if (response.status === 401 || response.status === 403) return { kind: 'access' };
+  if (response.status !== 404 && response.status !== 409) return { kind: 'failed' };
   try {
-    const { detail } = record(body);
-    if (status === 404) return detail === 'not_found' ? { kind: 'gone' } : { kind: 'failed' };
+    const { detail } = record(await response.json());
+    if (response.status === 404) return detail === 'not_found' ? { kind: 'gone' } : { kind: 'failed' };
     return { kind: 'refused', refusal: parseRefusal(detail) };
-  } catch (cause) {
-    if (cause instanceof MalformedBody) return { kind: 'failed' };
-    throw cause;
+  } catch {
+    return { kind: 'failed' };
   }
+}
+
+/* One call to a Library folder route, the contract's path with the project's
+   id in it, and its answer read with `parse`. Every failure throws a
+   LibraryFolderError, except a call its own signal aborted, which throws as
+   fetch does. */
+async function call<T>({ route, projectId, init, parse }: {
+  route: string;
+  projectId: string;
+  init: RequestInit;
+  parse: (body: unknown) => T;
+}): Promise<T> {
+  const url = factoryRouteUrl(route.replace('{project_id}', encodeURIComponent(projectId))).href;
+  let response: Response;
+  try {
+    response = await authFetch(url, init);
+  } catch (error) {
+    if (init.signal?.aborted) throw error;
+    throw new LibraryFolderError({ kind: 'failed' });
+  }
+  if (!response.ok) throw new LibraryFolderError(await failureOf(response));
+  try {
+    return parse(await response.json());
+  } catch {
+    throw new LibraryFolderError({ kind: 'failed' });
+  }
+}
+
+export function readLibraryFolder({ projectId, signal }: { projectId: string; signal: AbortSignal }): Promise<ProjectLibraryFolder> {
+  return call({ route: FACTORY_PROJECT_LIBRARY_FOLDER_PATH, projectId, init: { method: 'GET', signal }, parse: parseLibraryFolder });
+}
+
+/* Saves the folder, copies the project's earlier pages into it and lists it. */
+export function saveLibraryFolder({ projectId, folder }: { projectId: string; folder: string }): Promise<ProjectLibraryFolderListing> {
+  const save: ProjectLibraryFolderSave = { folder };
+  return call({
+    route: FACTORY_PROJECT_LIBRARY_FOLDER_PATH, projectId,
+    init: { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(save) },
+    parse: parseLibraryFolderListing,
+  });
+}
+
+/* Look for new files: lists the saved folder again. */
+export function lookForNewFiles({ projectId }: { projectId: string }): Promise<ProjectLibraryFolderListing> {
+  return call({
+    route: FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, projectId, init: { method: 'POST' }, parse: parseLibraryFolderListing,
+  });
+}
+
+export function libraryFolderFailure(error: unknown): LibraryFolderFailure {
+  return error instanceof LibraryFolderError ? error.failure : { kind: 'failed' };
 }
 
 /* LIBRARY_PAGE_ID_PATTERN without its ^ and $, to find each page id that

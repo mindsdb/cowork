@@ -880,7 +880,9 @@ describe('the restorable list', () => {
 });
 
 describe("a tray send's hosted reopen", () => {
-  const reopenBody: TrayReopenRequest = { send_id: 'ts_1', harness_version: '2.1.336', telemetry: 'cowork' };
+  const reopenBody: TrayReopenRequest = {
+    send_id: 'ts_1', harness_version: '2.1.336', telemetry: 'cowork', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12 }],
+  };
   const send = { send_id: 'ts_1', delivered: 'proposed' };
 
   it("posts the reopen route with the newest launch's seq, and reads the launch and the send it answers", async () => {
@@ -893,9 +895,18 @@ describe("a tray send's hosted reopen", () => {
     expect(JSON.parse(String(init.body))).toEqual(reopenBody);
   });
 
-  it.each(['not_reopenable', 'reopen_unavailable', 'go_used', 'branch_not_held'] as const)('reads a 409 %s as that refusal', async (code) => {
+  it.each(['not_reopenable', 'reopen_unavailable', 'go_used', 'branch_not_held', 'page_check_failed'] as const)('reads a 409 %s as that refusal', async (code) => {
     expect(await client(vi.fn(async () => json(409, { detail: code }))).reopen(SESSION, reopenBody, 41))
       .toEqual({ ok: false, no: { kind: 'refused', code, status: 409 } });
+  });
+
+  it('reads the notes a 409 stale_passage names beside its detail, and none from a list it cannot read', async () => {
+    const refused = (body: unknown) => client(vi.fn(async () => json(409, body))).reopen(SESSION, reopenBody, 41);
+    expect(await refused({ detail: 'stale_passage', notes: ['tn_1', 'tn_2'] }))
+      .toEqual({ ok: false, no: { kind: 'refused', code: 'stale_passage', status: 409, staleNoteIds: ['tn_1', 'tn_2'] } });
+    for (const body of [{ detail: 'stale_passage' }, { detail: 'stale_passage', notes: [''] }, { detail: 'stale_passage', notes: [7] }]) {
+      expect(await refused(body)).toEqual({ ok: false, no: { kind: 'refused', code: 'stale_passage', status: 409 } });
+    }
   });
 
   it('reads an answer with no launch, or a launch for another session, as unanswered', async () => {
@@ -1095,6 +1106,21 @@ describe('parseRelaunchAnswer', () => {
     expect(noteOf({ ...go, note: null })).toBeNull();
     expect(noteOf(go)).toBeNull();
     expect(noteOf({ ...go, note: '  \n ' })).toBeNull();
+  });
+
+  it("takes the go line Auto's held approval leaves untyped, and refuses one out of shape or beside a held go", () => {
+    const line = 'Your plan is approved. Go on to Code.';
+    expect(parseRelaunchAnswer(relaunched({ permission_mode: 'plan', untyped_plan_go: line }), SESSION))
+      .toMatchObject({ permission_mode: 'plan', untyped_plan_go: line });
+    expect(parseRelaunchAnswer(relaunched(), SESSION)).not.toHaveProperty('untyped_plan_go');
+    const sentNull = parseRelaunchAnswer(relaunched({ untyped_plan_go: null as never }), SESSION);
+    expect(sentNull).not.toBeNull();
+    expect(sentNull).not.toHaveProperty('untyped_plan_go');
+    for (const bad of [7, true, {}, [line], '', '  \n ']) {
+      expect(parseRelaunchAnswer(relaunched({ untyped_plan_go: bad as never }), SESSION)).toBeNull();
+    }
+    const go = { permission_mode: 'default', line, note: null } as const;
+    expect(parseRelaunchAnswer(relaunched({ held_plan_go: go, untyped_plan_go: line }), SESSION)).toBeNull();
   });
 
   it('takes the memory folder in effect, or null for none', () => {

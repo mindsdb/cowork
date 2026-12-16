@@ -3,6 +3,7 @@ import { AskDetails, AskRow, AskRowIcon, clickKeptStart, isRowStartKey, RowStart
 import { oneLine, oneLineText } from '../asks/askHeading';
 import Button from '../../components/ui/Button';
 import type { FactoryAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
+import type { WorkItemMode } from '../../../../shared/factory-contract';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 import { useTranslation } from '../../../lib/i18n';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
@@ -33,6 +34,9 @@ interface WorkItemStartProps extends StartCatalog {
   storeKey: string;
   workItemId: string;
   workItemTitle?: string;
+  /* The work item's mode: in Auto, each open ask's line ends with whether
+     Auto answers it or it waits on you. */
+  workItemMode?: WorkItemMode;
   repositories?: readonly SelectedRepository[];
   projectId?: string;
   notification?: Extract<FactoryNotificationTarget, { kind: 'agent' | 'work-item' }>;
@@ -49,7 +53,7 @@ export function WorkItemStartAsks(props: WorkItemStartProps) {
   return <WorkItemStartPanel key={JSON.stringify([props.storeKey, props.workItemId])} {...props} />;
 }
 
-function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeRequests = [], agentRow, onOpenPage, workItemId, workItemTitle, repositories, projectId, notification, onStarted, models, modelMeta, workItem, live = true }: WorkItemStartProps) {
+function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeRequests = [], agentRow, onOpenPage, workItemId, workItemTitle, workItemMode, repositories, projectId, notification, onStarted, models, modelMeta, workItem, live = true }: WorkItemStartProps) {
   const { t } = useTranslation('factory');
   const [revision, setRevision] = useState(0);
   const notifiedAsk = notification?.askId ? asks.find(ask => ask.state === 'open' && matchesNotificationOpening(ask, notification)
@@ -139,12 +143,13 @@ function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeReques
   const prepared = workItem?.id === workItemId
     ? cards.find(ask => isPreparedStart(ask) || (awaited !== null && isAwaitedReopen(ask, awaited))) : undefined;
   return <>
-    {prepared && workItem && <PreparedStartCard key={prepared.ask_id} ask={prepared} item={workItem} live={live} revealed={prepared === notifiedAsk}
+    {prepared && workItem && <PreparedStartCard key={prepared.ask_id} ask={prepared} item={workItem} workItemMode={workItemMode} live={live}
+      revealed={prepared === notifiedAsk}
       onAwaitReopen={setAwaited} onAnswer={answerAndRefresh}
       onOutcome={outcome} models={models} modelMeta={modelMeta} />}
     <FactoryAskCards layout="rows" asks={prepared ? cards.filter(ask => ask !== prepared) : cards} revealedAsk={notifiedAsk}
       onAnswer={answerAndRefresh} agentName={agentName} agentRow={agentRow}
-      workItemTitle={() => workItemTitle} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal}
+      workItemTitle={() => workItemTitle} workItemMode={() => workItemMode} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal}
       onOpenPage={onOpenPage} onOutcome={outcome} recoveries={recoveries} models={models} modelMeta={modelMeta}
       extraRows={extraRows} />
     {frame && saved}

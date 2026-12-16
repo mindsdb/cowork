@@ -35,15 +35,13 @@ import type { BranchCheckAnswer } from '../../shared/factory-branch';
 import type { ChatDraftRead } from '../../shared/factory-chat-drafts';
 import type { NotificationSession } from '../../shared/factory-notifications';
 import {
-  CODEX_CHECKOUTS_MAX, hostedAgentsRun, isCheckoutPath, START_AGAIN_INTENTS, type CodexCheckout, type EndAgentResult, type ExtraFolderUnavailable,
+  CODEX_CHECKOUTS_MAX, hostedAgentsRun, isCheckoutPath, START_AGAIN_INTENTS, type CodexCheckout, type EndAgentResult,
   type LaunchOptions, type LaunchResult, type LibraryFolderConfigRefusal, type PlanRestartOutcome, type PlanRestartRequest, type QuitAskAgent,
-  type QuitAskAgents, type RestoreCard,
+  type QuitAskAgents, type RestoreCard, type RestoreStopNotice,
   type ResumeResult, type StartAgainRow, type StoppedLaunch,
 } from '../../shared/factory-launch';
-import type { AntonTrayHandoff, TrayRetryOutcome, TraySendOutcome } from '../../shared/factory-tray';
-import {
-  readSendQueueAction, readSendTypeRequest, type SendQueueActionOutcome, type SendQueueSnapshot, type SendTypeOutcome,
-} from '../../shared/factory-send-queue';
+import { readSendQueueAction, readSendTypeRequest, type SendQueueSnapshot } from '../../shared/factory-send-queue';
+import type { TrayReopenCheckOutcome } from '../../shared/factory-tray';
 import { LAUNCH_CHECK_CODES, type LaunchCheckContext } from '../../shared/factory-launch-checks';
 import type { PermissionReading, PermissionReadRequest } from '../../shared/factory-permission';
 import { IPC } from '../../shared/ipc-channels';
@@ -98,14 +96,14 @@ import { createFactoryRestore, stopPreviousAgent, type FactoryRestore } from './
 import { coworkMcpPath, mintCapabilityTokens, rewriteSessionFolder, writeSessionFolder } from './session-files';
 import { folderReachesAgentConfig, type AgentConfigReach } from './session-settings';
 import { hostedTelemetryEnvironment, readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE } from './telemetry-choice';
-import { lastPermissionMode, missingClaudeTranscript } from './transcript-mode';
+import { lastPermissionMode, missingClaudeTranscript, missingCodexRollout } from './transcript-mode';
 import { factoryAgentEnv, readLoginShellEnv } from './login-shell-env';
 import type { TerminalWriteReceipt } from './terminal-typing';
 import {
   createTrayTyping, createTypingTurns, isRecord, readTrayReopenSendRequest, readTrayTransferRequest, readTrayRetryRequest, readTraySendRequest,
   type TrayRetrier, type TraySender, type TrayTyping,
 } from './tray-send';
-import { createTrayReopen, readTrayReopenRequest, type TrayReopener } from './tray-reopen';
+import { createTrayReopen, readTrayReopenCheckRequest, readTrayReopenRequest, type TrayReopenCalls } from './tray-reopen';
 import { createSendQueue, createSendQueueSidecar, newReleaseAttemptId, newSendRecordId, type SendQueue, type SendQueueClock } from './send-queue';
 import { factoryQuitting, postToSidecar, prepareFactoryWorktrees, releaseFactoryWorktrees, restoreFactoryWorktrees } from './worktrees';
 import { createSideloadDelivery, runClaude, trackedSkillFolders } from './worktree-sideload';
@@ -959,6 +957,40 @@ function trustedCaller(mainWindow: () => BrowserWindow | null, canAccess: (windo
   };
 }
 
+/* A guarded handler's answer to a caller it refuses: `not_main_frame` for
+   one that may not ask, `unavailable` for a request that doesn't read. */
+interface MainFrameRefusal {
+  readonly kind: 'failed';
+  readonly failure: 'not_main_frame' | 'unavailable';
+}
+
+function mainFrameRefused(failure: MainFrameRefusal['failure']): MainFrameRefusal {
+  return { kind: 'failed', failure };
+}
+
+/* Registers `channel` for the main window's top frame alone, on a document
+   that still matches the running store (`trusted`). Any other caller gets
+   `refused('not_main_frame')` and runs nothing, a request `read` can't
+   read gets `refused('unavailable')`, and a document that changed while
+   `run` ran gets `refused('not_main_frame')` in place of its outcome.
+   `refused` answers in the channel's own outcome type, so each channel's
+   outcome must hold both refusals. */
+function handleFromMainFrame<Request, Outcome>(
+  trusted: (event: Electron.IpcMainInvokeEvent) => boolean, mainWindow: () => BrowserWindow | null, channel: string,
+  read: (request: unknown) => Request | null, run: (request: Request) => Promise<Outcome>,
+  refused: (failure: MainFrameRefusal['failure']) => Outcome,
+): void {
+  ipcMain.handle(channel, async (event, request: unknown): Promise<Outcome> => {
+    if (!trusted(event)) return refused('not_main_frame');
+    const readRequest = read(request);
+    if (!readRequest) return refused('unavailable');
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const outcome = await run(readRequest);
+    return trusted(event) && documents.get(window) === origin ? outcome : refused('not_main_frame');
+  });
+}
+
 /* The restore cards the window reads and dismisses, per store
    (close-marker.ts). */
 export interface RestoreCards {
@@ -980,9 +1012,13 @@ function pushRestoreCard(window: BrowserWindow | null, card: RestoreCard | null,
 
 /* The environment a launch's tab gets (LaunchPreflight's tabEnv): the login
    shell's, or desktop main's own when the read fails (buildTabEnv() in
-   launch-env.ts). */
+   launch-env.ts). The read is fresh, never the cached one: a Save is rare
+   and the user's own click, and after a refusal the user moves the config
+   folder in the shell's startup file and saves again, which no launch would
+   read until Cowork restarts. A fresh read that succeeds also becomes the
+   cached one, so the next launch sees the same folders. */
 async function launchTabEnv(): Promise<Readonly<Record<string, string>>> {
-  return buildTabEnv(await readLoginShellEnv()).env;
+  return buildTabEnv(await readLoginShellEnv({ fresh: true })).env;
 }
 
 /* The Library folder Save's refusal for each agent config folder a picked
@@ -1033,7 +1069,7 @@ export function registerFactoryLaunchHandlers(
      at the Save. */
   ipcMain.handle(IPC.FACTORY_LIBRARY_FOLDER_CHECK, async (event, folder: unknown): Promise<LibraryFolderConfigRefusal | null> => {
     if (!trusted(event) || typeof folder !== 'string' || !path.isAbsolute(folder) || folder.includes('\0')) return null;
-    const overlap = folderReachesAgentConfig(folder, await tabEnv(), homedir());
+    const overlap = await folderReachesAgentConfig(folder, await tabEnv(), homedir());
     return overlap === null ? null : LIBRARY_FOLDER_CONFIG_REFUSALS[overlap.reach];
   });
   /* A Codex tab's checkouts come only with its harness. */
@@ -1222,16 +1258,18 @@ export function registerFactoryLaunchHandlers(
     cards.dismiss(scope);
     pushRestoreCard(mainWindow(), null, canAccess);
   });
-  /* The relaunches one of the Project's extra folders stopped, which a
-     window that opens after the restore pass reads here. */
-  ipcMain.handle(IPC.FACTORY_EXTRA_FOLDERS_UNAVAILABLE, (event): ExtraFolderUnavailable[] => (
+  /* The restores one of the Project's extra folders or the Library folder
+     check stopped, which a window that opens after the restore pass reads
+     here. */
+  ipcMain.handle(IPC.FACTORY_EXTRA_FOLDERS_UNAVAILABLE, (event): RestoreStopNotice[] => (
     trusted(event) ? launcher.extraFoldersUnavailable() : []
   ));
   ipcMain.handle(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE_DISMISS, (event, sessionId: unknown): void => {
     if (trusted(event) && typeof sessionId === 'string') launcher.dismissExtraFolderUnavailable(sessionId);
   });
-  /* The notice's Retry, once the user put the folder back or took it off
-     the list: the restore pass runs again and never rejects. */
+  /* The notice's Retry, once the user put the folder back, took it off the
+     list, or moved a config folder out of a Library folder: the restore pass
+     runs again and never rejects. */
   ipcMain.handle(IPC.FACTORY_EXTRA_FOLDERS_RETRY, async (event): Promise<void> => {
     if (trusted(event)) await restoreAgain();
   });
@@ -1281,10 +1319,11 @@ export function registerFactoryResumeHandlers(
     return resume.replaceCoordinator(id, revision, edits, !launch?.codexCheckouts ? replacement
       : { ...replacement, launch: { ...launch, codexCheckouts: expandCheckouts(launch.codexCheckouts, homedir()) } });
   });
-  ipcMain.handle(IPC.FACTORY_RESUME_CONTINUE, (event, sessionId: unknown, revision: unknown, edits: unknown): Promise<ContinueResult> | ContinueResult => {
+  ipcMain.handle(IPC.FACTORY_RESUME_CONTINUE, (event, sessionId: unknown, revision: unknown, edits: unknown, reviewed: unknown = false): Promise<ContinueResult> | ContinueResult => {
     if (!trusted(event)) return { ok: false, reason: 'not_main_frame' };
     if (!validStopSessionId(sessionId) || typeof revision !== 'string' || !isResumeEdits(edits)) return { ok: false, reason: 'stale' };
-    return resume.continueStoppedAgent(sessionId, revision, edits);
+    if (typeof reviewed !== 'boolean') return { ok: false, reason: 'stale' };
+    return resume.continueStoppedAgent(sessionId, revision, edits, undefined, reviewed);
   });
 }
 
@@ -1292,17 +1331,7 @@ export function registerFactoryResumeHandlers(
    that still matches the running store, may ask, and a document that changed
    while the send ran gets no outcome. */
 export function registerFactoryTrayHandler(send: TraySender, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess): void {
-  const trusted = trustedCaller(mainWindow, canAccess);
-  const notMainFrame: TraySendOutcome = { kind: 'failed', failure: 'not_main_frame' };
-  ipcMain.handle(IPC.FACTORY_TRAY_SEND, async (event, request: unknown): Promise<TraySendOutcome | AntonTrayHandoff> => {
-    if (!trusted(event)) return notMainFrame;
-    const read = readTraySendRequest(request);
-    if (!read) return { kind: 'failed', failure: 'unavailable' };
-    const window = mainWindow()!;
-    const origin = documents.get(window);
-    const outcome = await send(read);
-    return trusted(event) && documents.get(window) === origin ? outcome : notMainFrame;
-  });
+  handleFromMainFrame(trustedCaller(mainWindow, canAccess), mainWindow, IPC.FACTORY_TRAY_SEND, readTraySendRequest, send, mainFrameRefused);
 }
 
 /* A Sent row's Retry or Ask again, under the tray send's rules: only the
@@ -1310,43 +1339,24 @@ export function registerFactoryTrayHandler(send: TraySender, mainWindow: () => B
    store, may ask, and a document that changed while the retry ran gets no
    outcome. */
 export function registerFactoryTrayRetryHandler(retry: TrayRetrier, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess): void {
-  const trusted = trustedCaller(mainWindow, canAccess);
-  const notMainFrame: TraySendOutcome = { kind: 'failed', failure: 'not_main_frame' };
-  ipcMain.handle(IPC.FACTORY_TRAY_RETRY, async (event, request: unknown): Promise<TrayRetryOutcome | AntonTrayHandoff> => {
-    if (!trusted(event)) return notMainFrame;
-    const read = readTrayRetryRequest(request);
-    if (!read) return { kind: 'failed', failure: 'unavailable' };
-    const window = mainWindow()!;
-    const origin = documents.get(window);
-    const outcome = await retry(read);
-    return trusted(event) && documents.get(window) === origin ? outcome : notMainFrame;
-  });
+  handleFromMainFrame(trustedCaller(mainWindow, canAccess), mainWindow, IPC.FACTORY_TRAY_RETRY, readTrayRetryRequest, retry, mainFrameRefused);
 }
 
-/* A Proposed send's Reopen of a Claude Code or Codex tab writer, and the
-   send of its notes from a Codex · MindsHub or Anton writer's Chat
-   composer, under the tray send's rules: only the main window's top frame,
-   on a document that still matches the running store, may ask, and a
-   document that changed while either ran gets no outcome. */
+/* A Proposed send's Reopen of a Claude Code or Codex tab writer, the check
+   of its conversation before the go, and the send of its notes from a
+   Codex · MindsHub or Anton writer's Chat composer, under the tray send's
+   rules: only the main window's top frame, on a document that still
+   matches the running store, may ask, and a document that changed while
+   one ran gets no outcome. A check that may not run answers
+   `not_reopened`, so the window records no go. */
 export function registerFactoryTrayReopenHandlers(
-  reopen: TrayReopener, reopenSend: TrayTyping['reopenSend'], mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess,
+  { check, reopen }: TrayReopenCalls, reopenSend: TrayTyping['reopenSend'], mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess,
 ): void {
   const trusted = trustedCaller(mainWindow, canAccess);
-  const notMainFrame: TraySendOutcome = { kind: 'failed', failure: 'not_main_frame' };
-  const unavailable: TraySendOutcome = { kind: 'failed', failure: 'unavailable' };
-  function handle<Request, Outcome>(channel: string, read: (request: unknown) => Request | null, run: (request: Request) => Promise<Outcome>) {
-    ipcMain.handle(channel, async (event, request: unknown): Promise<Outcome | TraySendOutcome> => {
-      if (!trusted(event)) return notMainFrame;
-      const readRequest = read(request);
-      if (!readRequest) return unavailable;
-      const window = mainWindow()!;
-      const origin = documents.get(window);
-      const outcome = await run(readRequest);
-      return trusted(event) && documents.get(window) === origin ? outcome : notMainFrame;
-    });
-  }
-  handle(IPC.FACTORY_TRAY_REOPEN, readTrayReopenRequest, reopen);
-  handle(IPC.FACTORY_TRAY_REOPEN_SEND, readTrayReopenSendRequest, reopenSend);
+  handleFromMainFrame(trusted, mainWindow, IPC.FACTORY_TRAY_REOPEN, readTrayReopenRequest, reopen, mainFrameRefused);
+  handleFromMainFrame(trusted, mainWindow, IPC.FACTORY_TRAY_REOPEN_SEND, readTrayReopenSendRequest, reopenSend, mainFrameRefused);
+  handleFromMainFrame(trusted, mainWindow, IPC.FACTORY_TRAY_REOPEN_CHECK, readTrayReopenCheckRequest, check,
+    (): TrayReopenCheckOutcome => ({ kind: 'not_reopened', reason: 'unavailable' }));
 }
 
 /* The window's send queue calls (send-queue.ts): its text send, its
@@ -1360,26 +1370,8 @@ export function registerFactorySendQueueHandlers(
   queue: Pick<SendQueue, 'type' | 'act' | 'snapshot'>, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess,
 ): void {
   const trusted = trustedCaller(mainWindow, canAccess);
-  const notMainFrame = { kind: 'failed', failure: 'not_main_frame' } as const;
-  const unavailable = { kind: 'failed', failure: 'unavailable' } as const;
-  ipcMain.handle(IPC.FACTORY_SEND_TYPE, async (event, request: unknown): Promise<SendTypeOutcome> => {
-    if (!trusted(event)) return notMainFrame;
-    const read = readSendTypeRequest(request);
-    if (!read) return unavailable;
-    const window = mainWindow()!;
-    const origin = documents.get(window);
-    const outcome = await queue.type(read);
-    return trusted(event) && documents.get(window) === origin ? outcome : notMainFrame;
-  });
-  ipcMain.handle(IPC.FACTORY_SEND_QUEUE_ACT, async (event, action: unknown): Promise<SendQueueActionOutcome> => {
-    if (!trusted(event)) return notMainFrame;
-    const read = readSendQueueAction(action);
-    if (!read) return unavailable;
-    const window = mainWindow()!;
-    const origin = documents.get(window);
-    const outcome = await queue.act(read);
-    return trusted(event) && documents.get(window) === origin ? outcome : notMainFrame;
-  });
+  handleFromMainFrame(trusted, mainWindow, IPC.FACTORY_SEND_TYPE, readSendTypeRequest, (read) => queue.type(read), mainFrameRefused);
+  handleFromMainFrame(trusted, mainWindow, IPC.FACTORY_SEND_QUEUE_ACT, readSendQueueAction, (read) => queue.act(read), mainFrameRefused);
   ipcMain.handle(IPC.FACTORY_SEND_QUEUE_SNAPSHOT, (event): SendQueueSnapshot => (
     trusted(event) ? queue.snapshot() : { queues: [], returned: [] }
   ));
@@ -1568,19 +1560,12 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
   registerFactoryTrayReopenHandlers(createTrayReopen({
     launcher: currentLauncher, tray: typing,
     missingTranscript: missingClaudeTranscript,
+    missingRollout: missingCodexRollout,
     reportMissingTranscript: evidence => reportMissingTranscript({ fetch, sidecar: launchSidecarTarget }, evidence),
     readReopenTarget: sessionId => resume.reopenTarget(sessionId),
   }), typing.reopenSend, mainWindow);
   const trayCaller = trustedCaller(mainWindow, documentCanAccess);
-  ipcMain.handle(IPC.FACTORY_TRAY_TRANSFER, async (event, request: unknown) => {
-    if (!trayCaller(event)) return { kind: 'failed', failure: 'not_main_frame' };
-    const read = readTrayTransferRequest(request);
-    if (!read) return { kind: 'failed', failure: 'unavailable' };
-    const window = mainWindow()!;
-    const origin = documents.get(window);
-    const outcome = await typing.transfer(read);
-    return trayCaller(event) && documents.get(window) === origin ? outcome : { kind: 'failed', failure: 'not_main_frame' };
-  });
+  handleFromMainFrame(trayCaller, mainWindow, IPC.FACTORY_TRAY_TRANSFER, readTrayTransferRequest, (read) => typing.transfer(read), mainFrameRefused);
   ipcMain.handle(IPC.FACTORY_TRAY_ANTON_RECEIPT, async (event, receipt: unknown) => {
     if (!trayCaller(event) || !isRecord(receipt) || typeof receipt.sendId !== 'string'
       || typeof receipt.sessionId !== 'string' || typeof receipt.attemptId !== 'string' || (receipt.result !== 'written' && receipt.result !== 'not_delivered')) return;

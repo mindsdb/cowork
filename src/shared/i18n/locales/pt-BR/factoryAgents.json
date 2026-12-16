@@ -268,6 +268,7 @@
     "unavailable": "Não foi possível retomar este agente.",
     "wrongWriter": "O agente que escreveu esta página não pode mais receber estas notas.",
     "replacement": "A transcrição não está mais disponível. Inicie um novo agente nesta etapa do mesmo item de trabalho.",
+    "endedTranscriptGone": "A transcrição de {agent} não está mais disponível, então não é possível reabri-lo.",
     "loading": "Lendo a nota de retomada…"
   },
   "add": {

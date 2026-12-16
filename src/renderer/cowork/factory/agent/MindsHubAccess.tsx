@@ -3,6 +3,8 @@ import { useTranslation } from '../../../lib/i18n';
 import type { MindsHubNotice } from '../../../../shared/factory-launch';
 import { factoryLaunch } from '../../../platform/host';
 import Button from '../../components/ui/Button';
+import { resumeFailedLine } from './resumeFailedLine';
+import { resumeRefusal } from './useRelaunch';
 
 export type MindsHubAccess = { kind: 'ended' } | ({ kind: 'refused' } & Pick<MindsHubNotice, 'reason' | 'launchMode'>);
 const EMPTY = new Map<string, MindsHubAccess>();
@@ -57,8 +59,13 @@ export function MindsHubAccessNotice({ sessionId, access }: { sessionId: string;
     setError('');
     try {
       const result = await factoryLaunch.resumeAgent?.(sessionId, mode);
+      /* Any refusal but MindsHub's own reads as the agent page's Resume
+         line, so a Library folder over the sign-in's config folder names
+         both folders. */
       if (result && !result.ok && result.reason === 'mindshub_unavailable') setError(reasonText(result.detail));
-      else if (!result?.ok) setError(result?.reason === 'mindshub_cost_records_pending' ? t('mindsHubLaunch.costPending') : t('agent.resumeFailed'));
+      else if (result && !result.ok) {
+        setError(result.reason === 'mindshub_cost_records_pending' ? t('mindsHubLaunch.costPending') : resumeFailedLine(resumeRefusal(result), t));
+      } else if (!result) setError(t('agent.resumeFailed'));
     } catch {
       setError(t('agent.resumeFailed'));
     } finally {
