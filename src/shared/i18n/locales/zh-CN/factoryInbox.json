@@ -435,9 +435,10 @@
     "agentCount": "{count, plural, other {# 个智能体}}",
     "views": "工作项视图",
     "overview": "概览",
-    "rightHalf": "等待你的事项、智能体、调查结果和详细信息",
+    "rightHalf": "智能体、调查结果和详细信息",
+    "waits": "等待你的事项",
     "cardsToggle": "详细信息",
-    "findingsFailed": "无法加载此工作项的发现。",
+    "findingsFailed": "无法加载此工作项的调查结果。",
     "descriptionFailed": "无法加载描述的历史记录。",
     "loadError": "无法加载此工作项。",
     "activityFailed": "无法加载此工作项的动态。",
@@ -446,15 +447,6 @@
       "todo": "待办"
     },
     "groupDone": "已完成",
-    "rowState": {
-      "waiting": "等待你的答复",
-      "working": "工作中",
-      "signed_off": "已签核 {time}",
-      "idle": "空闲",
-      "done": "已完成",
-      "stopped": "已停止",
-      "failed": "失败"
-    },
     "cards": {
       "description": "描述",
       "findings": "调查结果",
@@ -463,9 +455,10 @@
       "cost": "时间和成本"
     },
     "findings": {
-      "list": "调查结果笔记，最新的在前",
-      "rowBy": "{title}，{agent} 写的调查结果笔记，{date}",
-      "row": "{title}，调查结果笔记，{date}"
+      "list": "页面，最新的在前",
+      "rowBy": "{title}，{agent} 撰写，{date}",
+      "row": "{title}，{date}",
+      "count": "{count, plural, other {# 个页面}}"
     },
     "properties": {
       "due": "截止",
@@ -502,7 +495,7 @@
         "all": "全部",
         "asks": "请求",
         "agents": "智能体",
-        "findings": "发现",
+        "findings": "调查结果",
         "comments": "评论",
         "description": "描述"
       },
@@ -537,7 +530,8 @@
       }
     },
     "description": {
-      "addedBy": "{agent}，{time}："
+      "addedBy": "{agent}，{time}：",
+      "none": "还没有描述。"
     },
     "controls": {
       "notOpen": "此工作项不在进行中。",

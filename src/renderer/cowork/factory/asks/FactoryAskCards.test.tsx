@@ -1813,7 +1813,7 @@ describe('a History row', () => {
 
   it("shows a Claude Code agent's own plan in History's Details as it was approved", async () => {
     chip({ ...hookPlan, decision: 'plan_accepted' });
-    await userEvent.click(screen.getByRole('button', { name: /^Details / }));
+    await userEvent.click(screen.getByRole('button', { name: 'Details Plan Retry the sync job on network errors' }));
     expect(screen.getByRole('dialog')).toHaveTextContent('Back off exponentially, at most five times.');
   });
 

@@ -6,8 +6,8 @@ import type { PageSummary, PageVersion } from '../library/pages';
 import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxEntry, type SessionCost } from './inboxModel';
 import {
-  ACTIVITY_FILTERS, activityEntries, addedBlocks, agentGroups, costSummary, creatorAgent, inFilter, labelBlocks, plainLine, stepRows,
-  ticketSource, versionAgent, wholeCents, wholeShares, workItemFindings, type ActivityEntry,
+  ACTIVITY_FILTERS, activityEntries, addedBlocks, agentGroups, costSummary, creatorAgent, inFilter, labelBlocks, otherPane, pageAgent,
+  plainLine, stepRows, ticketSource, versionAgent, wholeCents, wholeShares, workItemFindings, type ActivityEntry,
 } from './workItemView';
 
 const ID = workItemUuid(12);
@@ -37,25 +37,40 @@ function page(id: string, writer: string | null, updatedMinutesAgo: number, fiel
     file_missing: false, ...fields };
 }
 
+/* The open asks as the Inbox snapshot holds them. */
+const asksIn = (asks: FactoryAsk[]) => snapshot({ open_asks: asks });
+
+/* Build's sign-off at `answeredMinutesAgo`, as the work item's events hold it. */
+function signOffEvents(sessionId: string, answeredMinutesAgo: number): WorkItemEvent[] {
+  return [
+    { seq: 1, kind: 'ask.opened', at: minutesAgo(answeredMinutesAgo + 1), session_id: sessionId, work_item_id: ID, harness: 'claude_code',
+      source: 'sidecar', data: { ask_id: 'so-' + sessionId, kind: 'sign_off' } },
+    { seq: 2, kind: 'ask.answered', at: minutesAgo(answeredMinutesAgo), session_id: sessionId, work_item_id: ID, harness: 'claude_code',
+      source: 'window', data: { ask_id: 'so-' + sessionId, decision: 'sign_off' } },
+  ];
+}
+
 describe('the agents grouped by state', () => {
   it('shows one group per state with agents, in the Agents list order, with ended read as Done', () => {
-    const groups = agentGroups(entryOf(), [planAsk], []);
+    const groups = agentGroups(entryOf(), asksIn([planAsk]), []);
     expect(groups.map(group => [group.group, group.dot])).toEqual([['needs_you', 'needs_you'], ['idle', 'idle'], ['ended', 'done']]);
     expect(groups.map(group => group.rows.map(row => row.agent.session_id))).toEqual([['build'], ['anton'], ['start']]);
   });
 
-  it('gives each row its time kind, its step and its open asks', () => {
-    const rows = agentGroups(entryOf(), [planAsk, ask('other', { kind: 'rule_proposal', session_id: 'build' })], []).flatMap(group => group.rows);
-    expect(rows.map(row => [row.agent.session_id, row.time, row.step, row.asks])).toEqual([
-      ['build', 'waiting', 'plan', 1], ['anton', 'idle', null, 0], ['start', 'done', null, 0],
+  it('gives each row its time kind and its open asks, and no step', () => {
+    const rows = agentGroups(entryOf(), asksIn([planAsk, ask('other', { kind: 'rule_proposal', session_id: 'build' })]), [])
+      .flatMap(group => group.rows);
+    expect(rows.map(row => [row.agent.session_id, row.time, row.asks])).toEqual([
+      ['build', 'waiting', 1], ['anton', 'idle', 0], ['start', 'done', 0],
     ]);
+    expect(rows.every(row => !('step' in row))).toBe(true);
   });
 
   it('times a running, a stopped and a failed agent with their own icons', () => {
     const running = agent('r', ID, { group: 'working', state: 'working' });
     const stopped = agent('s', ID, { group: 'stopped', state: 'stopped', state_since: minutesAgo(20) });
     const failed = agent('f', ID, { group: 'stopped', state: 'failed', state_since: minutesAgo(10) });
-    const rows = agentGroups(entryOf([running, failed, stopped], []), [], []).flatMap(group => group.rows);
+    const rows = agentGroups(entryOf([running, failed, stopped], []), null, []).flatMap(group => group.rows);
     expect(rows.map(row => [row.agent.session_id, row.time, row.dot])).toEqual([
       ['r', 'running', 'working'], ['s', 'stopped', 'stopped'], ['f', 'failed', 'failed'],
     ]);
@@ -66,7 +81,7 @@ describe('the agents grouped by state', () => {
     const buildDone = agent('built', ID, { group: 'ended', state: 'done', state_since: minutesAgo(140) });
     const older = agent('older', ID, { group: 'idle', state: 'idle', state_since: minutesAgo(50) });
     const newer = agent('newer', ID, { group: 'idle', state: 'idle', state_since: minutesAgo(5) });
-    const groups = agentGroups(entryOf([planDone, newer, buildDone, older], []), [], []);
+    const groups = agentGroups(entryOf([planDone, newer, buildDone, older], []), null, []);
     expect(groups.map(group => group.rows.map(row => row.agent.session_id))).toEqual([['older', 'newer'], ['built', 'plan']]);
   });
 
@@ -88,41 +103,124 @@ describe('the agents grouped by state', () => {
     expect(newestAgentOfStep([startWork, build], null)).toBeUndefined();
   });
 
-  it('lists every page of the work item but its description, newest first, whoever wrote it, and nests none under an agent', () => {
+  it('lists every page of the work item but its description, newest first, whoever wrote it', () => {
     const pages = [page('a', 'build', 30), page('b', 'start', 50), page('c', 'build', 5), page('note', 'build', 1, { kind: 'note' }),
       page('d', null, 2), page('other', 'build', 1, { work_item_id: workItemUuid(13) }), page('gone', 'build', 1, { trashed_at: minutesAgo(1) })];
     const findings = workItemFindings(entryOf(), pages);
     expect(findings.map(row => row.page_id)).toEqual(['d', 'c', 'a', 'b']);
-    const rows = agentGroups(entryOf(), [], []).flatMap(group => group.rows);
-    expect(rows.every(row => !('findings' in row))).toBe(true);
   });
 
-  it("reads each row's state words: waiting on you, working, signed off with its time, then the group", () => {
+  it("reads each row's state: waiting on you, waiting elsewhere, working, failed, stopped, signed off with its time, then Done or Idle", () => {
     const working = agent('w', ID, { group: 'working', state: 'working' });
     const signed = agent('signed', ID, { flow_agent: 'build', group: 'ended', state: 'done' });
     const idle = agent('i', ID, { flow_agent: 'answer', group: 'idle', state: 'idle' });
     const stopped = agent('s', ID, { group: 'stopped', state: 'stopped' });
     const failed = agent('f', ID, { group: 'stopped', state: 'failed' });
-    const answeredAt = minutesAgo(5);
-    const events: WorkItemEvent[] = [
-      { seq: 1, kind: 'ask.opened', at: minutesAgo(6), session_id: 'signed', work_item_id: ID, harness: 'claude_code', source: 'sidecar',
-        data: { ask_id: 'so', kind: 'sign_off' } },
-      { seq: 2, kind: 'ask.answered', at: answeredAt, session_id: 'signed', work_item_id: ID, harness: 'claude_code', source: 'window',
-        data: { ask_id: 'so', decision: 'sign_off' } },
-    ];
-    const rows = agentGroups(entryOf([build, working, signed, idle, stopped, failed, startWork]), [planAsk], events)
+    /* The sidecar files an agent at its usage limit under Working, and one
+       that waits outside Cowork, as for CI, under Idle. */
+    const limit = agent('l', ID, { group: 'working', state: 'limit_reached' });
+    const outside = agent('o', ID, { group: 'idle', state: 'waiting_outside' });
+    const events = signOffEvents('signed', 5);
+    const rows = agentGroups(entryOf([build, working, signed, idle, stopped, failed, startWork, limit, outside]), asksIn([planAsk]), events)
       .flatMap(group => group.rows);
     expect(Object.fromEntries(rows.map(row => [row.agent.session_id, row.state]))).toEqual({
-      build: { kind: 'waiting' }, w: { kind: 'working' }, signed: { kind: 'signed_off', at: answeredAt }, i: { kind: 'idle' },
-      s: { kind: 'stopped' }, f: { kind: 'failed' }, start: { kind: 'done' },
+      build: { kind: 'waiting' }, w: { kind: 'working' }, signed: { kind: 'signed_off', at: minutesAgo(5) }, i: { kind: 'idle' },
+      s: { kind: 'stopped' }, f: { kind: 'failed' }, start: { kind: 'done' }, l: { kind: 'waiting_elsewhere' }, o: { kind: 'waiting_elsewhere' },
     });
   });
 
-  it('reads Waiting on you for an agent with an open ask before its row moves to Needs you', () => {
+  it('reads Failed or Stopped, not Signed off, for an agent that failed or stopped after its sign-off', () => {
+    const failed = agent('f', ID, { flow_agent: 'review', group: 'ended', state: 'failed' });
+    const stopped = agent('s', ID, { flow_agent: 'review', group: 'stopped', state: 'stopped' });
+    const events = [...signOffEvents('f', 9), ...signOffEvents('s', 8)];
+    const rows = agentGroups(entryOf([failed, stopped], []), null, events).flatMap(group => group.rows);
+    expect(Object.fromEntries(rows.map(row => [row.agent.session_id, row.state.kind]))).toEqual({ f: 'failed', s: 'stopped' });
+  });
+
+  it('reads no sign-off, Done or Idle before the history has loaded, and the rest as it does after', () => {
+    const signed = agent('signed', ID, { flow_agent: 'build', group: 'ended', state: 'done' });
+    const failed = agent('f', ID, { group: 'stopped', state: 'failed' });
+    const rows = agentGroups(entryOf([build, signed, anton, failed], [planAsk]), asksIn([planAsk]), null).flatMap(group => group.rows);
+    expect(Object.fromEntries(rows.map(row => [row.agent.session_id, row.state.kind]))).toEqual({
+      build: 'waiting', anton: 'unknown', signed: 'unknown', f: 'failed',
+    });
+  });
+
+  it('reads Waiting on you for an agent with an open question or sign-off before its row moves to Needs you', () => {
     const working = agent('w', ID, { group: 'working', state: 'working' });
+    const review = agent('r', ID, { flow_agent: 'review', group: 'idle', state: 'idle' });
     const question = ask('q', { kind: 'question', session_id: 'w', work_item_id: ID });
-    const rows = agentGroups(entryOf([working], [question]), [question], []).flatMap(group => group.rows);
-    expect(rows.map(row => [row.agent.session_id, row.state, row.asks])).toEqual([['w', { kind: 'waiting' }, 1]]);
+    const signOff = ask('so', { kind: 'sign_off', session_id: 'r', work_item_id: ID,
+      handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true } });
+    const rows = agentGroups(entryOf([working, review], [question, signOff]), asksIn([question, signOff]), [])
+      .flatMap(group => group.rows);
+    expect(rows.map(row => [row.agent.session_id, row.state, row.asks])).toEqual([['w', { kind: 'waiting' }, 1], ['r', { kind: 'waiting' }, 1]]);
+  });
+
+  /* The sidecar holds an agent only for an open permission, question, plan
+     review, sign-off or reaches-people ask with no page and no proposal. */
+  it("reads an agent's own state while its open asks don't hold it: an ended card, a next agent's card, a request to end or a page's question", () => {
+    const review = agent('review', ID, { flow_agent: 'review', group: 'ended', state: 'done' });
+    const signed = agent('signed', ID, { flow_agent: 'build', group: 'ended', state: 'done' });
+    const closing = agent('closing', ID, { group: 'idle', state: 'idle' });
+    const writer = agent('writer', ID, { group: 'working', state: 'working' });
+    const asks = [
+      ask('ended', { kind: 'next_agent', session_id: 'review', work_item_id: ID, handoff: { kind: 'ended', flow_agent: 'review', report_written: false } }),
+      ask('next', { kind: 'next_agent', session_id: 'signed', work_item_id: ID, handoff: { kind: 'next', flow_agent: 'build', report_written: true } }),
+      ask('close', { kind: 'session_close', session_id: 'closing', work_item_id: ID }),
+      ask('page-question', { kind: 'question', session_id: 'writer', work_item_id: ID, page_id: 'pr-812' }),
+    ];
+    const rows = agentGroups(entryOf([review, signed, closing, writer], asks), asksIn(asks), signOffEvents('signed', 4))
+      .flatMap(group => group.rows);
+    expect(Object.fromEntries(rows.map(row => [row.agent.session_id, row.state.kind]))).toEqual({
+      review: 'done', signed: 'signed_off', closing: 'idle', writer: 'working',
+    });
+  });
+
+  /* The sidecar keeps a Start work's draft sign-off open when its process
+     ends or fails, and holds no agent in an inactive state. */
+  it('reads Done or Failed for a Start work that ended or failed with its draft sign-off still open', () => {
+    const ended = agent('ended', ID, { flow_agent: 'start_work', group: 'ended', state: 'done' });
+    const failed = agent('failed', ID, { flow_agent: 'start_work', group: 'stopped', state: 'failed' });
+    const drafts = ['ended', 'failed'].map(sessionId => ask('draft-' + sessionId, {
+      kind: 'sign_off', session_id: sessionId, work_item_id: ID, handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false },
+    }));
+    const rows = agentGroups(entryOf([ended, failed], drafts), asksIn(drafts), []).flatMap(group => group.rows);
+    expect(Object.fromEntries(rows.map(row => [row.agent.session_id, row.state.kind]))).toEqual({ ended: 'done', failed: 'failed' });
+  });
+
+  it('times a row that waits elsewhere as a wait, whichever group the sidecar files it in', () => {
+    const limit = agent('l', ID, { group: 'working', state: 'limit_reached' });
+    const outside = agent('o', ID, { group: 'idle', state: 'waiting_outside' });
+    const working = agent('w', ID, { group: 'working', state: 'working' });
+    const rows = agentGroups(entryOf([limit, outside, working], []), null, []).flatMap(group => group.rows);
+    expect(Object.fromEntries(rows.map(row => [row.agent.session_id, row.time]))).toEqual({ l: 'waiting', o: 'waiting', w: 'running' });
+  });
+});
+
+describe("a page's writer", () => {
+  it('is its agent while the snapshot lists the session, else the name and flow agent the page recorded, else no one', () => {
+    const agents = new Map([[build.session_id, build]]);
+    expect(pageAgent(page('a', 'build', 1, { writer_name: 'build-2', writer_flow_agent: 'build' }), agents)).toBe(build);
+    expect(pageAgent(page('b', 'gone', 1, { writer_name: 'review-12', writer_flow_agent: 'review' }), agents))
+      .toEqual({ name: 'review-12', flow_agent: 'review' });
+    expect(pageAgent(page('c', 'gone', 1, { writer_name: null, writer_flow_agent: 'review' }), agents))
+      .toEqual({ name: 'review', flow_agent: 'review' });
+    expect(pageAgent(page('d', 'gone', 1, { writer_name: 'Ask about retry limits', writer_flow_agent: null }), agents)).toBeUndefined();
+  });
+
+  it("names a finding's Activity entry by the same writer", () => {
+    const gone = page('b', 'gone', 1, { writer_name: 'review-12', writer_flow_agent: 'review' });
+    const entries = activityEntries(entryOf(), [gone], []);
+    expect(entries.find(row => row.type === 'finding')?.agent).toEqual({ name: 'review-12', flow_agent: 'review' });
+  });
+});
+
+describe('the other pane', () => {
+  it('takes an open with ⌘ or Ctrl, and keeps a plain one in this pane', () => {
+    expect(otherPane({ metaKey: true, ctrlKey: false })).toBe(true);
+    expect(otherPane({ metaKey: false, ctrlKey: true })).toBe(true);
+    expect(otherPane({ metaKey: false, ctrlKey: false })).toBe(false);
   });
 });
 

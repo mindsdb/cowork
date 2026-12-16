@@ -435,9 +435,10 @@
     "agentCount": "{count, plural, one {# Agent} other {# Agenten}}",
     "views": "Ansichten des Arbeitselements",
     "overview": "Übersicht",
-    "rightHalf": "Was auf Sie wartet, die Agenten, die Erkenntnisse und die Details",
+    "rightHalf": "Die Agenten, die Erkenntnisse und die Details",
+    "waits": "Was auf Sie wartet",
     "cardsToggle": "Details",
-    "findingsFailed": "Die Ergebnisse dieses Arbeitselements konnten nicht geladen werden.",
+    "findingsFailed": "Die Erkenntnisse dieses Arbeitselements konnten nicht geladen werden.",
     "descriptionFailed": "Der Verlauf der Beschreibung konnte nicht geladen werden.",
     "loadError": "Dieses Arbeitselement konnte nicht geladen werden.",
     "activityFailed": "Die Aktivität dieses Arbeitselements konnte nicht geladen werden.",
@@ -446,15 +447,6 @@
       "todo": "To-do"
     },
     "groupDone": "Fertig",
-    "rowState": {
-      "waiting": "Wartet auf Sie",
-      "working": "Arbeitet",
-      "signed_off": "Freigegeben {time}",
-      "idle": "Inaktiv",
-      "done": "Erledigt",
-      "stopped": "Gestoppt",
-      "failed": "Fehlgeschlagen"
-    },
     "cards": {
       "description": "Beschreibung",
       "findings": "Erkenntnisse",
@@ -463,9 +455,10 @@
       "cost": "Zeit und Kosten"
     },
     "findings": {
-      "list": "Erkenntnisnotizen, neueste zuerst",
-      "rowBy": "{title}, eine Erkenntnisnotiz von {agent}, {date}",
-      "row": "{title}, eine Erkenntnisnotiz, {date}"
+      "list": "Seiten, neueste zuerst",
+      "rowBy": "{title}, von {agent}, {date}",
+      "row": "{title}, {date}",
+      "count": "{count, plural, one {# Seite} other {# Seiten}}"
     },
     "properties": {
       "due": "Fällig",
@@ -502,7 +495,7 @@
         "all": "Alle",
         "asks": "Fragen",
         "agents": "Agenten",
-        "findings": "Ergebnisse",
+        "findings": "Erkenntnisse",
         "comments": "Kommentare",
         "description": "Beschreibung"
       },
@@ -537,7 +530,8 @@
       }
     },
     "description": {
-      "addedBy": "{agent}, {time}:"
+      "addedBy": "{agent}, {time}:",
+      "none": "Noch keine Beschreibung."
     },
     "controls": {
       "notOpen": "Dieses Arbeitselement ist nicht in Bearbeitung.",

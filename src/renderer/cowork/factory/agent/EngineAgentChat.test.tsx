@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ComponentProps } from 'react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { codingApi, type CodingSession } from '../../code/api';
@@ -9,7 +10,8 @@ import { ask } from '../inbox/inboxFixtures';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import { EngineAgentChat, EngineAgentRecordsDeleted } from './EngineAgentChat';
 import type { EngineAgentInfo } from '../../../../shared/factory-launch';
-import type { WorktreeAuthority } from '../../../../shared/factory-worktree';
+import { writesCode, type WorktreeAuthority } from '../../../../shared/factory-worktree';
+import { useWorktreeAuthority } from '../start/WorktreeCheck';
 
 vi.mock('../../code/useCodingSession', async original => ({
   ...await original<typeof import('../../code/useCodingSession')>(), useCodingSession: vi.fn(),
@@ -28,13 +30,18 @@ const session: CodingSession = {
   source_path: '/work/repo', workspace_path: '/work/repo', workspace_kind: 'git_worktree', source_dirty: false,
   event_count: 1, created_at: '2026-12-01T10:00:00Z', updated_at: '2026-12-01T10:01:00Z', factory_owned: true,
 };
+/* The Chat as the agent's page renders it, with the folder's holder the page reads once. */
+function Chat(props: Omit<ComponentProps<typeof EngineAgentChat>, 'authority'>) {
+  const authority = useWorktreeAuthority((props.active ?? true) && writesCode(props.agent.flowAgent) ? props.agent.sessionId : null);
+  return <EngineAgentChat {...props} authority={authority} />;
+}
 const modelMeta = { modelEfforts: { 'model-one': { efforts: ['low', 'high'] }, 'model-two': { efforts: ['low', 'high', 'max'] } } };
 function show(overrides: Partial<CodingSession> = {}, selected = agent, inbox?: Pick<FactoryInbox, 'asks' | 'answer' | 'latest'>) {
   vi.mocked(useCodingSession).mockReturnValue({
     session: { ...session, ...overrides }, events: [], latestEvents: {}, diff: [], git: null, loading: false, error: '',
     refresh: vi.fn(async () => {}), refreshReview: vi.fn(async () => {}),
   });
-  return render(<EngineAgentChat agent={selected} inbox={inbox} modelMeta={modelMeta} />);
+  return render(<Chat agent={selected} inbox={inbox} modelMeta={modelMeta} />);
 }
 beforeEach(() => {
   vi.spyOn(codingApi, 'models').mockResolvedValue({ items: ['model-one', 'model-two'] });
@@ -46,9 +53,9 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); resetComposerDraf
 
 it('suspends the coding session while its agent chat is hidden and resumes it on return', () => {
   const view = show();
-  view.rerender(<EngineAgentChat agent={agent} active={false} />);
+  view.rerender(<Chat agent={agent} active={false} />);
   expect(useCodingSession).toHaveBeenLastCalledWith(agent.sessionId, false, { includeReview: false });
-  view.rerender(<EngineAgentChat agent={agent} active />);
+  view.rerender(<Chat agent={agent} active />);
   expect(useCodingSession).toHaveBeenLastCalledWith(agent.sessionId, true, { includeReview: false });
 });
 
@@ -67,7 +74,7 @@ it('answers a Factory MCP question in its owning Chat while the coding engine ha
   await userEvent.click(screen.getByRole('button', { name: 'Right' }));
   expect(answer).toHaveBeenCalledExactlyOnceWith('merge', { answers: [{ index: 0, values: ['Right'], text: null }] });
   expect(native).not.toHaveBeenCalled();
-  view.rerender(<EngineAgentChat agent={agent}
+  view.rerender(<Chat agent={agent}
     inbox={{ asks: [{ ...question, state: 'answered' }], answer, latest: [] }} />);
   /* The answered question leaves the Chat for the agent page's History. */
   expect(screen.queryByText('Which branch?')).toBeNull();
@@ -82,7 +89,7 @@ it("shows the questions on its own pages in its Chat and opens the finding at th
     answer: vi.fn<FactoryInbox['answer']>(), latest: [] };
   const onOpenPage = vi.fn();
   const view = show({ project_id: 'p1' }, agent, inbox);
-  view.rerender(<EngineAgentChat agent={agent} inbox={inbox} modelMeta={modelMeta} onOpenPage={onOpenPage} />);
+  view.rerender(<Chat agent={agent} inbox={inbox} modelMeta={modelMeta} onOpenPage={onOpenPage} />);
   expect(screen.getByRole('heading', { name: 'Ship both together?' })).toBeVisible();
   expect(screen.queryByText('Other session')).toBeNull();
   await userEvent.click(screen.getByRole('button', { name: 'Open the finding' }));
@@ -230,7 +237,7 @@ it('offers a retry when history is available but the requested session still can
     session: null, events: [], latestEvents: {}, diff: [], git: null, loading: false, error: '',
     refresh, refreshReview: vi.fn(async () => {}),
   });
-  render(<EngineAgentChat agent={agent} />);
+  render(<Chat agent={agent} />);
   expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t open this agent.');
   await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
   expect(refresh).toHaveBeenCalledOnce();
@@ -270,7 +277,7 @@ it('shows queued work and can steer with it or remove it', async () => {
 it.each([true, false])('resumes a persisted queue only for the owned agent (owned=%s)', async factory_owned => {
   const run = vi.spyOn(codingApi, 'runQueued').mockResolvedValue(session);
   const view = show({ queued_instructions: queued, status: 'interrupted', factory_owned });
-  view.rerender(<EngineAgentChat agent={agent} modelMeta={modelMeta} />);
+  view.rerender(<Chat agent={agent} modelMeta={modelMeta} />);
   if (factory_owned) await waitFor(() => expect(run).toHaveBeenCalledExactlyOnceWith(agent.sessionId, 'q1'));
   else expect(run).not.toHaveBeenCalled();
 });

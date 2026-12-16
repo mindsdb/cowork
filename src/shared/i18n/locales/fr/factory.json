@@ -735,10 +735,8 @@
   },
   "agent": {
     "position": "Agent {position} sur {total}",
-    "waitingOnYou": "En attente de votre avis",
     "signOffStep": {
-      "name": "Validation",
-      "open": "Validation, en attente de votre avis. Ouvrir la validation.",
+      "open": "Validation, en attente de vous. Ouvrir la validation.",
       "signedOff": "Validé {time}"
     },
     "continue": {
@@ -746,7 +744,10 @@
       "head": "Vous avez validé ({time}), et {agent} n’a pas encore commencé son tour suivant.",
       "line": "Continuer envoie à {agent} la ligne qu’envoie une validation, pour que son tour suivant commence.",
       "button": "Continuer",
-      "failed": "Continuer n’a pas atteint {agent}. Réessayez."
+      "failed": "Continuer n’a pas atteint {agent}. Réessayez.",
+      "notDue": "{agent} a déjà continué après votre validation, donc Continuer n’a rien à envoyer.",
+      "onItsWay": "La ligne de validation est en route vers {agent}. Si {agent} ne démarre pas bientôt, réessayez.",
+      "queued": "La ligne de validation attend dans la file de {agent}, sous son Terminal."
     },
     "messages": "Messages",
     "terminalUnavailable": "Le Terminal de cet agent est indisponible.",
