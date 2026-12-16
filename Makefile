@@ -187,7 +187,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_mail*.py \
 	  tests/factory/test_work_item_repositories.py \
 	  tests/factory/test_linear_provider.py tests/factory/test_linear_writes.py tests/factory/test_linear_handoff.py \
-	  tests/factory/test_linear_permission_hooks.py tests/factory/test_anton_ticket_line.py \
+	  tests/factory/test_linear_permission_hooks.py tests/factory/test_anton_ticket_line.py tests/factory/test_linear_both_ways.py \
 	  tests/factory/test_mcp_questions.py tests/factory/test_mcp_bridge.py tests/factory/test_ask_hunks.py \
 	  tests/test_coding_codex_config.py tests/test_coding_codex_adapter.py tests/factory/test_ask_records.py \
 	  tests/test_harness_turn_memory.py tests/factory/test_rule_cards.py tests/factory/test_memory_versions.py tests/factory/test_memory_change_versions.py tests/factory/test_memory_change_asks.py \
