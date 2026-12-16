@@ -1071,6 +1071,8 @@ export function searchCowork(query: string): Promise<any>;
 export function fetchPins(): Promise<any>;
 export function pinTask(task: { id: string; title?: string | null; [key: string]: any }): Promise<any>;
 export function unpinTask(id: string): Promise<any>;
+/** A chat's current title, or '' when it can't be read. */
+export function fetchConversationTitle(id: string): Promise<string>;
 export function renameConversation(id: string, title: string): Promise<any>;
 /** PATCH conversation meta (`title`, `project`, `disabled_connections`, …). */
 export function patchConversation(id: string, body: Record<string, unknown>): Promise<any>;
