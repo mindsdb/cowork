@@ -457,6 +457,8 @@ describe('block helpers', () => {
     expect(makeBlock('callout')).toMatchObject({ type: 'callout', tone: 'info' });
     expect(makeBlock('code')).toMatchObject({ type: 'code', language: '', code: '' });
     expect(makeBlock('chart')).toMatchObject({ type: 'chart', chart: 'bar', series: [{ name: 'Value' }] });
+    // In the doc a diagram is a code block: no server knows a "mermaid" type.
+    expect(makeBlock('mermaid')).toMatchObject({ type: 'code', language: 'mermaid', code: expect.stringMatching(/^flowchart LR\n/) });
     expect(makeBlock('metrics').items).toHaveLength(1);
     expect(makeBlock('quote', { text: 'q' })).toMatchObject({ type: 'quote', text: 'q' });
     expect(makeBlock('divider')).toEqual({ id: expect.any(String), type: 'divider' });

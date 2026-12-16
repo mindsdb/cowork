@@ -810,6 +810,12 @@ export function undoStillApplies(doc, { ops, after }) {
 /** Whether a block is a Mermaid diagram: code in that language. The doc's page has the same rule (cowork-server, docs/diagram.py). */
 export const isDiagram = (b) => b?.type === 'code' && (b.language || '').trim().toLowerCase() === 'mermaid';
 
+const NEW_DIAGRAM = `flowchart LR
+  A[Start] --> B{Ready?}
+  B -->|Yes| C[Ship it]
+  B -->|No| D[Fix it]
+  D --> B`;
+
 export function makeBlock(type, extra = {}) {
   const id = newId('b_');
   switch (type) {
@@ -819,6 +825,8 @@ export function makeBlock(type, extra = {}) {
     case 'task': return { id, type, text: '', indent: 0, done: false, ...extra };
     case 'callout': return { id, type, tone: 'info', text: '', ...extra };
     case 'code': return { id, type, language: '', code: '', ...extra };
+    // A menu kind only: in the doc a diagram is a code block.
+    case 'mermaid': return { id, type: 'code', language: 'mermaid', code: NEW_DIAGRAM, ...extra };
     case 'divider': return { id, type, ...extra };
     case 'table': {
       const cols = [
