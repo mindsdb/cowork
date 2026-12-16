@@ -2,6 +2,9 @@ import type { ComponentType } from 'react';
 
 export type ArtifactExportFormat = 'html' | 'docx' | 'pdf';
 
+/** A slide deck's own exports: printed in the browser, or copied by the agent. */
+export type DeckExportFormat = 'pdf' | 'pptx' | 'google-slides';
+
 export interface ArtifactCapabilities {
   role?: 'owner' | 'editor' | 'reviewer' | 'viewer';
   canPreview?: boolean;
@@ -14,6 +17,12 @@ export interface ArtifactCapabilities {
    * each once, in the order html, docx, pdf. Missing or empty hides Export.
    */
   exportFormats?: ArtifactExportFormat[];
+  /**
+   * A slide deck's formats, in menu order: PDF for anyone who can preview it,
+   * PowerPoint and Google Slides for who may run a turn in its chat. Present
+   * and non-empty only for a deck; Export then lists these instead.
+   */
+  deckExports?: DeckExportFormat[];
 }
 
 /** The export route's 200 answer. `draftUrl` is the new file's download link. */
