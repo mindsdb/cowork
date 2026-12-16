@@ -317,20 +317,6 @@ export function fileChanges(event: CodingEvent): FileChange[] {
 }
 
 
-/** The files a file-change approval writes: the latest event of the item it names that lists them. Codex sends a
-    file change's item before it asks. */
-export function approvalFileChanges(events: CodingEvent[], itemId: string | null | undefined): FileChange[] {
-  if (!itemId) return [];
-  for (let index = events.length - 1; index >= 0; index -= 1) {
-    const event = events[index];
-    if (event.type === 'file_change' && event.item_id === itemId && Array.isArray(event.data.changes) && event.data.changes.length) {
-      return fileChanges(event);
-    }
-  }
-  return [];
-}
-
-
 export function changeLabel(change: FileChange): { verb: string; target: string } {
   const verb = change.kind === 'add' ? t('activity.step.created') : change.kind === 'delete' ? t('activity.step.deleted') : t('activity.step.edited');
   return { verb, target: basename(change.path) || t('activity.aFile') };

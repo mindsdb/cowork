@@ -33,12 +33,10 @@ describe('ApprovalCard', () => {
 
   it("lists a file change's files and the folder it asks to write under", () => {
     render(<ApprovalCard
-      approval={{ ...approval, kind: 'file_change', detail: 'Edit the docs', allow_session: false, session_rule: null, item_id: 'call-9',
-        grant: { paths: [], network: false, write_root: '/w/docs', other: null } }}
-      files={[
-        { path: '/w/docs/new.md', kind: 'add', patch: '', additions: 0, deletions: 0 },
-        { path: '/w/docs/old.md', kind: 'delete', patch: '', additions: 0, deletions: 0 },
-      ]}
+      approval={{ ...approval, kind: 'file_change', detail: 'Edit the docs', allow_session: false, session_rule: null,
+        grant: { paths: [], network: false, write_root: '/w/docs', other: null, files: [
+          { path: '/w/docs/new.md', kind: 'add' }, { path: '/w/docs/old.md', kind: 'delete' },
+        ] } }}
       busy={false}
       onDecision={vi.fn()}
     />);
@@ -53,7 +51,7 @@ describe('ApprovalCard', () => {
   it('lists the network and each path an access request grants, and shows the rest as Codex sent it', () => {
     render(<ApprovalCard
       approval={{ ...approval, kind: 'network_or_permission', detail: 'Run the suite', allow_session: false, session_rule: null,
-        grant: { network: true, write_root: null, other: '{"macos": {"automation": true}}', paths: [
+        grant: { network: true, write_root: null, other: '{"macos": {"automation": true}}', files: [], paths: [
           { path: '/etc/hosts', access: 'read' }, { path: '/w/out', access: 'write' }, { path: '/w/**/*.env', access: 'deny' },
         ] } }}
       busy={false}

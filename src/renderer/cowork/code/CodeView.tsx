@@ -5,7 +5,6 @@ import Alert from '../components/ui/Alert';
 import Spinner from '../components/ui/Spinner';
 import { codingApi, codingErrorCode, type CodingSession, type InputReference, type ProjectActionSummary, type RecoveryOption, type RecoveryPlan } from './api';
 import { ApprovalCard } from './ApprovalCard';
-import { approvalFileChanges } from './activitySummary';
 import { QuestionCard } from './QuestionCard';
 import { PlanDecision } from './PlanDecision';
 import { isDirectCodeTask } from '../factory/engineSessions';
@@ -360,8 +359,6 @@ export default function CodeView({
     : session?.pending_approval;
   const suggestedUpdate = detail.latestEvents.agent_message?.latestWithText?.text.trim() || '';
   const history = useMemo(() => promptHistory(detail.events), [detail.events]);
-  // A file change's approval names its item, whose event lists the files the click writes.
-  const approvalFiles = useMemo(() => approvalFileChanges(detail.events, approval?.item_id), [detail.events, approval?.item_id]);
   const showRecoveryPlan = (plan: RecoveryPlan, preferredId?: string) => {
     setRecoveryPlan(plan);
     const selected = plan.options.find(option => option.computer.id === preferredId)
@@ -684,7 +681,6 @@ export default function CodeView({
                   {approval && !session.pending_question && (
                     <ApprovalCard
                       approval={approval}
-                      files={approvalFiles}
                       busy={!!resolvingApprovalId}
                       onDecision={(decision) => {
                         // The user's decision is final from the UI's perspective.

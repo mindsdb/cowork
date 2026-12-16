@@ -2,7 +2,6 @@ import { useId, useState } from 'react';
 import Ico from '../components/Icons';
 import type { ActionSpec } from '../components/ui/ActionBar';
 import type { ApprovalDecision, PendingApproval } from './api';
-import type { FileChange } from './activitySummary';
 import { DecisionTray, isTrayShortcut } from './DecisionTray';
 import { compactPath } from './presentation';
 import { useTranslation } from '../../lib/i18n';
@@ -22,20 +21,18 @@ const KINDS: Record<string, { key: string; icon: () => React.ReactNode }> = {
  * Always allow (outlined, only when the engine offers a session amendment),
  * Allow once (filled, Enter). Always allow names the words it keeps, and when
  * they cover any code its first click arms it and a second click sends it.
- * The card shows what a click grants: the files a file change writes (`files`,
- * from the item the approval names), and the folder, paths and network the
- * request asks for (`approval.grant`).
+ * The card shows what a click grants (`approval.grant`): the files a file
+ * change writes and the folder it asks to write under, and the paths and
+ * network an access request asks for.
  */
 export function ApprovalCard({
   approval,
   busy,
   onDecision,
-  files = [],
 }: {
   approval: PendingApproval;
   busy: boolean;
   onDecision: (decision: ApprovalDecision) => void;
-  files?: FileChange[];
 }) {
   const { t } = useTranslation('code');
   const kind = KINDS[approval.kind];
@@ -46,6 +43,7 @@ export function ApprovalCard({
   const decide = (decision: ApprovalDecision) => { if (!busy) onDecision(decision); };
   const deny: ActionSpec = { label: t('approval.deny'), disabled: busy, shortcut: 'Escape', onClick: () => decide('deny') };
   const grant = approval.grant;
+  const files = grant?.files ?? [];
   const rule = approval.allow_session ? approval.session_rule : null;
   const warning = rule ? approval.session_warning : null;
   const always: ActionSpec | null = rule

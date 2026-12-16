@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { CodingEvent } from './api';
-import { activityHeadline, approvalFileChanges, displayCommand, fileChanges, isCompaction, isIgnoredActivity, liveStatusLabel, planPosition, stepFailed, stepLabel, turnDiffFiles } from './activitySummary';
+import { activityHeadline, displayCommand, fileChanges, isCompaction, isIgnoredActivity, liveStatusLabel, planPosition, stepFailed, stepLabel, turnDiffFiles } from './activitySummary';
 
 
 function event(overrides: Partial<CodingEvent>): CodingEvent {
@@ -146,20 +146,6 @@ describe('plan updates', () => {
 
 
 describe('file changes', () => {
-  it("lists a file-change approval's files from the latest event of the item it names", () => {
-    const changes = (path: string) => ({ changes: [{ path, kind: { type: 'update' }, diff: '' }] });
-    const events = [
-      event({ type: 'file_change', item_id: 'call-1', phase: 'started', data: changes('/w/old.ts') }),
-      event({ type: 'file_change', item_id: 'call-2', phase: 'started', data: changes('/w/other.ts') }),
-      event({ type: 'file_change', item_id: 'call-1', phase: 'progress', data: changes('/w/a.ts') }),
-      // A delta names the item but lists no files, so it never stands for the item's files.
-      event({ type: 'file_change', item_id: 'call-1', phase: 'progress', text: 'delta', data: {} }),
-    ];
-    expect(approvalFileChanges(events, 'call-1').map((change) => change.path)).toEqual(['/w/a.ts']);
-    expect(approvalFileChanges(events, 'call-3')).toEqual([]);
-    expect(approvalFileChanges(events, null)).toEqual([]);
-  });
-
   it('turns an added file into a patch of additions', () => {
     const [change] = fileChanges(event({ type: 'file_change', data: { changes: [{ path: '/w/README.md', kind: { type: 'add' }, diff: '# Title\n\nBody\n' }] } }));
     expect(change).toMatchObject({ path: '/w/README.md', kind: 'add', additions: 3, deletions: 0 });
