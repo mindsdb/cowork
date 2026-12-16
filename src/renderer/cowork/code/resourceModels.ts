@@ -16,12 +16,14 @@ export interface ProjectFolder {
 /* The sidecar's RepositoryClone: clone `source_url` into a new folder inside
    `parent_path`. A GitHub pick names its connection, and the sidecar clones
    through that account whether or not a project holds it. `id` also names
-   the running clone to its stop route. */
+   the running clone to its stop route. `update_existing` brings a checkout
+   already there up to date when the user hasn't changed it. */
 export interface RepositoryCloneRequest {
   id: string;
   source_url: string;
   parent_path: string;
   connector_name?: string | null;
+  update_existing?: boolean;
 }
 
 /* The stop route's answer: whether a clone by that id was running. */

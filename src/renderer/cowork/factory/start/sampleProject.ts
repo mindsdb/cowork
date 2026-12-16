@@ -43,13 +43,15 @@ function checkoutParent(checkout: string | null): string | null {
   return at >= 0 && path.slice(at + 1) === SAMPLE_NAME ? path.slice(0, at) || '/' : null;
 }
 
-/* The sidecar answers a checkout of the sample already in `<parent>/factory-sample`
-   as it is, refuses any other folder there, and removes what a failed clone wrote. */
+/* The sidecar answers a checkout of the sample already in `<parent>/factory-sample`,
+   brought up to date unless the user changed it, so an older clone holds every
+   example's files. It refuses any other folder there, and removes what a failed clone wrote. */
 function cloneSample(parent: string): Promise<ProjectResource> {
   return codingApi.cloneResource({
     id: `${SAMPLE_NAME}-${crypto.randomUUID().slice(0, 8)}`,
     source_url: SAMPLE_REPOSITORY_URL,
     parent_path: parent,
+    update_existing: true,
   });
 }
 

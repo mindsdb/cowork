@@ -9,7 +9,7 @@ import {
 
 /* Every field the clone request can carry, so a new one on either side fails here. */
 const REQUEST_FIELDS = {
-  id: true, source_url: true, parent_path: true, connector_name: true,
+  id: true, source_url: true, parent_path: true, connector_name: true, update_existing: true,
 } satisfies Record<keyof RepositoryCloneRequest, true>;
 
 const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
@@ -18,7 +18,7 @@ it.skipIf(!sidecar)('sends the clone bodies the paired sidecar takes, to its rou
   const typed: RepositoryCloneRequest = {
     id: 'hello-world-1a2b3c4d', source_url: 'https://github.com/octocat/Hello-World.git', parent_path: '/Users/me/Projects',
   };
-  const picked: RepositoryCloneRequest = { ...typed, connector_name: 'work' };
+  const picked: RepositoryCloneRequest = { ...typed, connector_name: 'work', update_existing: true };
   /* The clone's answer as the renderer's tests mock it: the new checkout's
      row, on the branch the fresh checkout is on. */
   const answer: ProjectResource = {

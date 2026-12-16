@@ -103,7 +103,7 @@ describe('Try it', () => {
     await tryIt();
     expect(await within(await card()).findByRole('status')).toHaveTextContent(t('trySample.ready', { folder: '~/factory-sample' }));
     expect(api.cloneResource).toHaveBeenCalledExactlyOnceWith({
-      id: expect.stringMatching(/^factory-sample-[0-9a-f]{8}$/), source_url: 'https://github.com/mindsdb/factory-sample', parent_path: '~',
+      id: expect.stringMatching(/^factory-sample-[0-9a-f]{8}$/), source_url: 'https://github.com/mindsdb/factory-sample', parent_path: '~', update_existing: true,
     });
     expect(api.createProject).toHaveBeenCalledExactlyOnceWith('factory-sample', undefined, [clonedRow]);
     // The window's project list answers the new project after the create.
@@ -210,7 +210,7 @@ describe('Open the sample project', () => {
     expect(description()).toHaveValue('My own work');
     // The sidecar clones a removed checkout back, and answers one still there as it is.
     expect(api.cloneResource).toHaveBeenCalledExactlyOnceWith({
-      id: expect.stringMatching(/^factory-sample-[0-9a-f]{8}$/), source_url: 'https://github.com/mindsdb/factory-sample', parent_path: '/Users/alex',
+      id: expect.stringMatching(/^factory-sample-[0-9a-f]{8}$/), source_url: 'https://github.com/mindsdb/factory-sample', parent_path: '/Users/alex', update_existing: true,
     });
     expect(api.createProject).not.toHaveBeenCalled();
     expect(createStartWorkItem).not.toHaveBeenCalled();
