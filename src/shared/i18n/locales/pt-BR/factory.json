@@ -118,7 +118,7 @@
     "startLine": "Instrução de início",
     "noReport": "Nenhum relatório escrito",
     "notNow": "Agora não",
-    "signOff": "Aprovar",
+    "signOff": "Validar",
     "sendBack": "Devolver",
     "note": "Nota para a próxima execução",
     "rerun": "Executar novamente",
@@ -126,6 +126,9 @@
   },
   "startBox": {
     "suggested": "Sugerido",
+    "suggestedTip": "Sugerido. {tip}",
+    "selectedSuggested": "Selecionado: {level} · Sugerido",
+    "selectedSuggestedTip": "Selecionado: {level} · Sugerido. {tip}",
     "prefillSource": {
       "kind_of_work_table": "Padrões para este tipo de trabalho",
       "project_default": "Padrões da configuração de Código deste projeto",
@@ -220,7 +223,10 @@
       "resumes": "Iniciar também retoma o coordenador de {project}.",
       "missed": "O coordenador de {project} não foi iniciado.",
       "openPage": "Abra a página dele para iniciá-lo.",
-      "changed": "O coordenador de {project} mudou. Confira a linha abaixo de Iniciar e clique em Iniciar."
+      "changed": "O coordenador de {project} mudou. Confira a dica de Iniciar e clique em Iniciar.",
+      "unprepared": "O coordenador de {project} não recebeu o trabalho novo. Você ainda pode iniciar Planejamento.",
+      "prepares": "O coordenador de {project} prepara o trabalho novo antes de Planejamento começar.",
+      "suggests": "O coordenador de {project} sugere estas escolhas."
     }
   },
   "trySample": {
@@ -779,18 +785,18 @@
   "agent": {
     "position": "Agente {position} de {total}",
     "signOffStep": {
-      "open": "Aprovação, aguardando você. Abra a aprovação.",
-      "signedOff": "Aprovado {time}"
+      "open": "Validação, aguardando você. Abra a validação.",
+      "signedOff": "Validado {time}"
     },
     "continue": {
       "label": "Continuar {agent}",
-      "head": "Você aprovou ({time}), e {agent} ainda não começou o próximo turno.",
-      "line": "Continuar envia a {agent} a linha que uma aprovação envia, para que o próximo turno comece.",
+      "head": "Você validou ({time}), e {agent} ainda não começou o próximo turno.",
+      "line": "Continuar envia a {agent} a linha que uma validação envia, para que o próximo turno comece.",
       "button": "Continuar",
       "failed": "Continuar não chegou a {agent}. Tente de novo.",
-      "notDue": "{agent} já seguiu depois da sua aprovação, então Continuar não tem nada a enviar.",
-      "onItsWay": "A linha de aprovação está a caminho de {agent}. Se {agent} não começar logo, tente de novo.",
-      "queued": "A linha de aprovação aguarda na fila de {agent}, abaixo do Terminal."
+      "notDue": "{agent} já seguiu depois da sua validação, então Continuar não tem nada a enviar.",
+      "onItsWay": "A linha de validação está a caminho de {agent}. Se {agent} não começar logo, tente de novo.",
+      "queued": "A linha de validação aguarda na fila de {agent}, abaixo do Terminal."
     },
     "messages": "Mensagens",
     "terminalUnavailable": "O Terminal deste agente está indisponível.",
@@ -967,6 +973,11 @@
       "shim_missing": "Falta {helpers} na pasta bin do Cowork, então {agent} roda sem alguns hooks e ferramentas do Cowork.",
       "sideload_no_worktree": "As habilidades e as ferramentas do Cowork não podem ser carregadas: sua organização desativa as opções de sideload do Claude Code, e este projeto não tem repositório de onde carregá-las. {agent} começa sem elas."
     },
+    "autoStartHold": {
+      "kind_own_login": "O modo Auto está aguardando para iniciar {agent}. Quando essa passagem de trabalho foi aberta, o ambiente de {kind} usava sua própria conta.",
+      "kind_anton_outside_mindshub": "O modo Auto está aguardando para iniciar {agent}. Na linha de {kind}, foi selecionado o Anton, que no momento está sendo executado fora do MindsHub.",
+      "openKind": "Abrir as configurações do ambiente de {kind}"
+    },
     "refusals": {
       "row_pending": "O agente iniciou. O Cowork está salvando a aba.",
       "setup_timed_out": "O tempo para configurar o repositório se esgotou.",
@@ -997,7 +1008,7 @@
       "go_auto_skips_asks": "O modo Auto poderá iniciar o Claude no MindsHub quando o Cowork confirmar que as configurações do projeto permitem solicitações na caixa de entrada.",
       "goAutoSkipsAsksAnton": "O modo Auto poderá iniciar {agent} no Anton quando a aprovação de escrita do Anton retiver cada escrita para um cartão na caixa de entrada.",
       "go_auto_own_login": "O Auto não inicia um agente com seu próprio login do Claude. Clique em Iniciar para lançar {agent}.",
-      "goAutoOwnLoginAnton": "O Auto não inicia um agente no Anton com sua própria chave de provedor. Clique em Iniciar para lançar {agent}.",
+      "goAutoOwnLoginAnton": "O Anton está sendo executado fora do MindsHub. Clique em Iniciar para executar {agent}.",
       "go_unsupported": "Esta versão só lança o Claude com seu próprio login em uma aba do Cowork.",
       "go_unanswered": "O serviço do Cowork não respondeu, então {agent} não iniciou.",
       "sidecar_outdated": "O serviço do Cowork é mais antigo que este app. Saia do Cowork e abra-o de novo para atualizá-lo, depois inicie o agente de novo.",
@@ -1005,6 +1016,9 @@
       "launch_failed": "{agent} não iniciou: {reason}.",
       "project_not_found": "Este projeto do Cowork não existe mais, então {agent} não iniciou.",
       "coordinator_running": "{agent} já está em execução neste projeto.",
+      "skill_warnings_changed": "Os avisos sobre as habilidades mudaram. Revise os avisos atualizados antes de iniciar novamente.",
+      "skill_files_unsupported": "Uma aba do Codex pode copiar até 256 arquivos auxiliares UTF-8 por habilidade em caminhos distintos e compatíveis. Atualize os arquivos da habilidade ou escolha o mecanismo Codex.",
+      "skill_paging_required": "Atualize o Cowork para carregar todas as habilidades deste agente.",
       "skill_unavailable": "{agent} não pode iniciar: uma habilidade que ele usa da sua biblioteca de Habilidades, de uma fonte da equipe na biblioteca de habilidades do modo Código ou das habilidades gerenciadas da sua organização passa de 8 MB ou não pode ser lida. Corrija ou desative essa habilidade e tente novamente.",
       "skillUnavailableYours": "{agent} não pode iniciar: {skill}, uma habilidade da sua biblioteca de Habilidades, passa de 8 MB ou não pode ser lida. Corrija-a ou desative-a na biblioteca de Habilidades e tente novamente.",
       "skillUnavailableTeam": "{agent} não pode iniciar: {skill}, uma habilidade da fonte da equipe {source}, passa de 8 MB ou não pode ser lida. Corrija-a nessa fonte ou tire-a deste projeto na biblioteca de habilidades do modo Código e tente novamente.",
@@ -1032,7 +1046,7 @@
       "branch_missing": "o Cowork não criou a branch do item de trabalho antes deste início",
       "port_name_reserved": "um nome de porta do projeto substituiria uma variável de que o agente precisa",
       "permission_changed": "o modo de permissão do projeto de código mudou depois que este cartão o mostrou",
-      "own_login_changed": "o ambiente de execução dele agora usa seu próprio login ou chave, e o Auto não inicia um agente ali. Inicie-o você mesmo",
+      "own_login_changed": "seu ambiente de execução agora está fora do MindsHub. Clique em Iniciar para executá-lo",
       "sideload_unconfirmed": "ele começaria sem as habilidades e as ferramentas do Cowork, e este início não mostrou por quê. Clique em Iniciar para ver o aviso",
       "extra_folder_unavailable": "uma das pastas extras do projeto está ausente, foi movida ou não pode ser lida"
     },
@@ -1362,7 +1376,6 @@
     "sendWaits": "Enviar espera até o Cowork reconectar.",
     "none": "Ainda não há coordenador.",
     "start": "Iniciar o coordenador",
-    "notNow": "Agora não",
     "cardTitle": "Iniciar um coordenador para {project}?",
     "cardBody": "Ele acompanha os itens de trabalho deste projeto, responde às suas perguntas e propõe mudanças. Ele não muda nada sem a sua aprovação.",
     "startFailed": "Não foi possível iniciar o coordenador. Tente novamente.",
@@ -1441,9 +1454,9 @@
     "checkedOut": "Primeiro tire {repo} de {branch}: Corrigir meu PR trabalha nessa branch em uma pasta própria.",
     "diverged": "Sua {branch} tem commits que o PR não tem. Faça push deles ou remova-os primeiro.",
     "invalid": "O Git não pode usar isto como nome de branch. Edite-o para ativar Iniciar.",
-    "gitFailed": "O Cowork não conseguiu criar a branch em {repo}. Corrija o que o Git informa e clique em Iniciar de novo.",
+    "gitFailed": "O Cowork não conseguiu criar a branch em {repo}. Corrija o que o Git informa e clique em Iniciar para tentar de novo.",
     "gitFailedAnywhere": "O Cowork não conseguiu criar a branch. Corrija o que o Git informa e clique em Iniciar de novo.",
-    "unanswered": "O Cowork não conseguiu criar a branch. Clique em Iniciar de novo.",
+    "unanswered": "O Cowork não conseguiu criar a branch. Clique em Iniciar para tentar de novo.",
     "uncheckable": "O Cowork não conseguiu verificar o nome. Iniciar verifica de novo.",
     "noRepository": {
       "title": "Adicione um repositório a este projeto",
@@ -1729,9 +1742,9 @@
       "deny": "Negado",
       "start": "Iniciado",
       "not_now": "Agora não",
-      "sign_off": "Aprovado",
+      "sign_off": "Validado",
       "send_back": "Devolvido",
-      "plan_accepted": "Plano aprovado",
+      "plan_accepted": "Aprovado",
       "rerun": "Executado de novo",
       "approve_review_edits": "Edições aprovadas",
       "keep": "Mantido",
@@ -1811,6 +1824,10 @@
       "undo": "Desfazer",
       "undoRefused": "Este afazer mudou desde que você o adicionou, então ele continua.",
       "undoFailed": "Não foi possível desfazer. O afazer continua na caixa de entrada."
+    },
+    "coordinator": {
+      "asks": "Adicionar também pede a {coordinator} que sugira o tipo de trabalho, o modelo e a profundidade.",
+      "queues": "{coordinator} ainda não aceita texto digitado. O pedido espera na fila de envio."
     }
   },
   "sendRecord": {

@@ -182,7 +182,7 @@
     "startLine": "開始時の指示",
     "noReport": "レポートは作成されていません",
     "notNow": "今はしない",
-    "signOff": "承認",
+    "signOff": "最終承認する",
     "sendBack": "差し戻す",
     "note": "次の実行へのメモ",
     "rerun": "再実行",
@@ -190,6 +190,9 @@
   },
   "startBox": {
     "suggested": "おすすめ",
+    "suggestedTip": "おすすめ。{tip}",
+    "selectedSuggested": "選択中：{level} · おすすめ",
+    "selectedSuggestedTip": "選択中：{level} · おすすめ。{tip}",
     "editInSkills": "スキルで編集",
     "forThisProject": "このプロジェクト用",
     "prefillSource": {
@@ -284,7 +287,10 @@
       "resumes": "「開始」は {project} のコーディネーターも再開します。",
       "missed": "{project} のコーディネーターは起動しませんでした。",
       "openPage": "ページを開いて起動してください。",
-      "changed": "{project} のコーディネーターの状態が変わりました。「開始」の下の行を確認してから、「開始」をクリックしてください。"
+      "changed": "{project} のコーディネーターの状態が変わりました。「開始」のツールチップを確認してから、「開始」をクリックしてください。",
+      "unprepared": "{project} のコーディネーターに新しい作業を伝えられませんでした。「計画」は引き続き開始できます。",
+      "prepares": "{project} のコーディネーターが、「計画」が始まる前に新しい作業を準備します。",
+      "suggests": "{project} のコーディネーターがこの設定を提案しています。"
     }
   },
   "trySample": {
@@ -843,18 +849,18 @@
   "agent": {
     "position": "エージェント {position} / {total}",
     "signOffStep": {
-      "open": "承認、あなたの対応待ち。承認を開きます。",
-      "signedOff": "承認済み {time}"
+      "open": "最終承認、あなたの対応待ち。最終承認を開きます。",
+      "signedOff": "最終承認済み {time}"
     },
     "continue": {
       "label": "{agent} を続行",
-      "head": "{time} に承認しましたが、{agent} はまだ次のターンを始めていません。",
-      "line": "続行すると、承認時に送られる行を {agent} に送り、次のターンを始めさせます。",
+      "head": "{time} に最終承認しましたが、{agent} はまだ次のターンを始めていません。",
+      "line": "続行すると、最終承認時に送られる行を {agent} に送り、次のターンを始めさせます。",
       "button": "続行",
       "failed": "続行が {agent} に届きませんでした。もう一度お試しください。",
-      "notDue": "{agent} は承認後すでに先へ進んでいるため、続行で送るものはありません。",
-      "onItsWay": "承認の行は {agent} に届く途中です。{agent} がまもなく始めない場合は、もう一度お試しください。",
-      "queued": "承認の行は {agent} のキューで待っています。キューはターミナルの下にあります。"
+      "notDue": "{agent} は最終承認後すでに先へ進んでいるため、続行で送るものはありません。",
+      "onItsWay": "最終承認の行は {agent} に届く途中です。{agent} がまもなく始めない場合は、もう一度お試しください。",
+      "queued": "最終承認の行は {agent} のキューで待っています。キューはターミナルの下にあります。"
     },
     "messages": "メッセージ",
     "terminalUnavailable": "このエージェントのターミナルは利用できません。",
@@ -881,7 +887,7 @@
     "close": "{agent}のページを閉じる",
     "running": "実行中",
     "exited": "コード{code}で終了しました",
-    "ended": "終了しました",
+    "ended": "終了済み",
     "resume": "再開",
     "resumeAgent": "{agent} を再開",
     "resumeFailed": "このエージェントを再開できませんでした。",
@@ -1031,6 +1037,11 @@
       "shim_missing": "Coworkのbinフォルダーに{helpers}がないため、{agent}はCoworkのフックとツールの一部なしで動作します。",
       "sideload_no_worktree": "組織がClaude Codeのsideloadフラグをオフにしていて、このプロジェクトには読み込み元のリポジトリがないため、スキルとCoworkのツールを読み込めません。{agent}はこれらなしで開始します。"
     },
+    "autoStartHold": {
+      "kind_own_login": "自動モードは {agent} の起動を保留しています。この引き継ぎが開かれたとき、{kind} の実行環境は個人のアカウントを使う設定でした。",
+      "kind_anton_outside_mindshub": "自動モードは {agent} の起動を保留しています。{kind} の行で選択された Anton は、現在 MindsHub の外部で動作しています。",
+      "openKind": "{kind} の実行環境の設定を開く"
+    },
     "refusals": {
       "row_pending": "エージェントが起動しました。Coworkがタブを保存しています。",
       "setup_timed_out": "リポジトリのセットアップがタイムアウトしました。",
@@ -1061,7 +1072,7 @@
       "go_auto_skips_asks": "プロジェクト設定で受信トレイへの確認が許可されていることを Cowork が確認できると、自動モードで MindsHub の Claude を起動できます。",
       "goAutoSkipsAsksAnton": "Anton の書き込み承認がすべての書き込みを受信トレイのカードで保留するようになると、自動モードで Anton の {agent} を起動できます。",
       "go_auto_own_login": "Autoはあなた自身のClaudeのサインインでエージェントを開始しません。{agent}を起動するには開始をクリックしてください。",
-      "goAutoOwnLoginAnton": "Autoはご自身のプロバイダーキーを使うAntonでエージェントを開始しません。{agent}を起動するには開始をクリックしてください。",
+      "goAutoOwnLoginAnton": "Anton は現在 MindsHub の外で動作しています。{agent} を起動するには「開始」をクリックしてください。",
       "go_unsupported": "このビルドがCoworkのタブで起動するのは、あなた自身のサインインのClaudeだけです。",
       "go_unanswered": "Coworkのサービスが応答しなかったため、{agent}は開始しませんでした。",
       "sidecar_outdated": "Coworkのサービスがこのアプリより古いバージョンです。サービスを更新するには、Coworkを終了してもう一度開いてください。その後、エージェントをもう一度開始してください。",
@@ -1069,6 +1080,9 @@
       "launch_failed": "{agent}は開始しませんでした: {reason}。",
       "project_not_found": "このCoworkプロジェクトはもう存在しないため、{agent}は開始しませんでした。",
       "coordinator_running": "このプロジェクトでは{agent}がすでに実行中です。",
+      "skill_warnings_changed": "スキルに関する警告が変わりました。再度開始する前に、更新された警告を確認してください。",
+      "skill_files_unsupported": "Codex タブがコピーできるのは、スキルごとに最大 256 個の UTF-8 補助ファイルです。各ファイルには重複のない対応パスが必要です。スキルのファイルを更新するか、Codex エンジンを選択してください。",
+      "skill_paging_required": "このエージェントのスキルをすべて読み込むには、Cowork を更新してください。",
       "skill_unavailable": "{agent}を開始できません: スキルライブラリ、コードモードのスキルライブラリにあるチームのソース、または所属組織の管理スキルから使用するスキルが8 MBを超えているか、読み取れません。そのスキルを修正するかオフにしてから、再試行してください。",
       "skillUnavailableYours": "{agent}を開始できません: スキルライブラリのスキル「{skill}」が8 MBを超えているか、読み取れません。スキルライブラリで修正するかオフにしてから、再試行してください。",
       "skillUnavailableTeam": "{agent}を開始できません: チームのソース「{source}」のスキル「{skill}」が8 MBを超えているか、読み取れません。そのソースで修正するか、コードモードのスキルライブラリでこのプロジェクトから外してから、再試行してください。",
@@ -1096,7 +1110,7 @@
       "branch_missing": "Coworkはこの開始の前に作業項目のブランチを作成しませんでした",
       "port_name_reserved": "プロジェクトのポート名が、エージェントに必要な変数を置き換えてしまいます",
       "permission_changed": "このカードの表示後に、コードプロジェクトの権限モードが変更されました",
-      "own_login_changed": "その実行環境があなた自身のサインインまたはキーで動作するようになり、Auto はそこでエージェントを起動しません。ご自身で開始してください",
+      "own_login_changed": "実行環境が現在 MindsHub の外にあります。「開始」をクリックして起動してください",
       "sideload_unconfirmed": "スキルとCoworkのツールなしで開始されるところでしたが、この開始ではその理由が表示されていませんでした。「開始」をクリックすると警告が表示されます",
       "extra_folder_unavailable": "プロジェクトの追加フォルダのいずれかが見つからないか、移動されたか、読み取れません"
     },
@@ -1426,7 +1440,6 @@
     "sendWaits": "Coworkに再接続するまで送信は待機します。",
     "none": "コーディネーターはまだいません。",
     "start": "コーディネーターを開始",
-    "notNow": "今はしない",
     "cardTitle": "{project}のコーディネーターを開始しますか？",
     "cardBody": "このプロジェクトの作業項目を見守り、質問に答え、変更を提案します。あなたの承認なしには何も変更しません。",
     "startFailed": "コーディネーターを開始できませんでした。もう一度お試しください。",
@@ -1729,9 +1742,9 @@
       "deny": "拒否",
       "start": "開始",
       "not_now": "後で",
-      "sign_off": "承認済み",
+      "sign_off": "最終承認済み",
       "send_back": "差し戻し",
-      "plan_accepted": "プランを承認済み",
+      "plan_accepted": "承認済み",
       "rerun": "再実行",
       "approve_review_edits": "変更を承認",
       "keep": "保持",
@@ -1811,6 +1824,10 @@
       "undo": "元に戻す",
       "undoRefused": "このToDoは追加後に変更されたため、そのまま残ります。",
       "undoFailed": "元に戻せませんでした。ToDoは受信トレイに残っています。"
+    },
+    "coordinator": {
+      "asks": "追加すると、{coordinator} に作業の種類、モデル、深さの提案も依頼します。",
+      "queues": "{coordinator} はまだ入力したテキストを受け付けません。依頼は送信キューで待機します。"
     }
   },
   "sendRecord": {

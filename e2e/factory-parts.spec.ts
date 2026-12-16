@@ -387,7 +387,7 @@ test.describe("a Claude Code agent's own plan and question", () => {
     await openAgent(page, '?case=plan');
     const row = page.getByRole('group', { name: 'Plan approval Build’s plan is ready' });
     await expect(row).toBeVisible();
-    const estimate = 'Estimate: 3 to 6 h of build after the go';
+    const estimate = 'Estimate: 3 to 6 h of build after approval';
     await expect(row.getByText(estimate)).toBeVisible();
     await expect(row).toHaveAccessibleDescription(estimate);
     await expect(row.getByRole('button')).toHaveText([/^Approve build plan/, 'Details']);

@@ -8,6 +8,7 @@ import type { LaunchOpening } from '../start/firstStart';
 import { ProposalStart, type ProposalRecovery, type AnswerAsk } from '../start/ProposalStart';
 import type { StartState } from '../start/HostedStartComposer';
 import { antonRefusalLine, LaunchRefusalNote } from '../launch/LaunchChecks';
+import { useOpenFactoryProjectKinds } from '../projectSettings/FactoryProjectSettings';
 import { DecisionTray } from '../../code/DecisionTray';
 import { useWorkItemActions } from '../keys/workItemActions';
 import { effortLabel } from '../../code/reasoning';
@@ -19,7 +20,7 @@ import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { LIBRARY_MAX_BODY_BYTES, PLAN_NOTE_MAX_CHARS, PLAN_RESTART_UNAVAILABLE } from '../../../../shared/factory-contract';
 import {
   agentProposal, answerableNow, ASK_REOPEN_REASONS, askProjectionKey, hasOpeningSequence, isAgentQuestion, isAntonAsk, isDraftPrAsk, isEngineAsk,
-  isHookPlan, isHookQuestion, isPageQuestion, optionValue, takesTypedAnswer, type AskAnswer, type AskOption, type FactoryAsk, type PlanAnswer,
+  isHookPlan, isHookQuestion, isPageQuestion, optionValue, takesTypedAnswer, type AskAnswer, type AskOption, type AutoStartHold, type FactoryAsk, type PlanAnswer,
   type QuestionReply, type RuleItem,
 } from './types';
 import { DraftPrLines } from './DraftPrLines';
@@ -44,9 +45,9 @@ import { closedAt } from './useAnswerHistory';
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
 import { dateTitle, dayLabel, pickParts, type Translate } from '../inbox/inboxLabels';
 import { useNow } from '../inbox/useNow';
-import type { AnsweredPick } from '../../../../shared/factory-contract';
+import type { AnsweredPick, FlowAgent, WorkKind } from '../../../../shared/factory-contract';
 import { writesCode } from '../../../../shared/factory-worktree';
-import { isAntonReopenReason } from '../../../../shared/factory-contract';
+import { isOneOf } from '../../../../shared/factory-contract';
 import './ask-cards.css';
 import '../start/start-box.css';
 
@@ -471,6 +472,22 @@ function planInput(note: string): PlanInput {
   return { text, tooLong: overLimit(text, PLAN_NOTE_MAX_CHARS) };
 }
 
+/* Shared by the open row, its Details and the full card. Read the Settings
+   opener only for an actual hold. */
+function AutoStartHoldLine({ reason, agent, kind, projectId }: {
+  reason: AutoStartHold; agent: FlowAgent; kind: WorkKind; projectId: string | null;
+}) {
+  const { t } = useTranslation('factory');
+  const openKinds = useOpenFactoryProjectKinds();
+  const kindName = t('startBox.kindLabels.' + kind);
+  return <p className="m-0 text-sm text-ink-2">
+    {t('launch.autoStartHold.' + reason, { agent: t('writers.' + agent, { ns: 'factoryLibrary' }), kind: kindName })}{' '}
+    {openKinds && <button type="button" className="factory-launch-checks__action" onClick={() => openKinds(projectId, kind)}>
+      {t('launch.autoStartHold.openKind', { kind: kindName })}
+    </button>}
+  </p>;
+}
+
 /* The most choices a Claude Code agent's own question offers on its row. */
 const ROW_CHOICES_MAX = 4;
 
@@ -702,15 +719,20 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
 
   const proposal = agentProposal(ask);
   const proposalShown = proposal !== null && !tabOnly && !ask.secret && !history;
-  /* Why the reopened ask's last Start didn't start its agent. The proposal's
-     card shows it, and hides a settings refusal once its cause is fixed. */
-  const launchNote = open && ask.kind === 'next_agent' && ask.launch_failure_reason && !isAntonReopenReason(ask.launch_failure_reason)
-    && ASK_REOPEN_REASONS.includes(ask.launch_failure_reason)
+  const startAsk = route ?? ask;
+  const autoHold = proposalShown && startAsk.state === 'open' && startAsk.auto_start_hold && startAsk.proposal?.work_kind
+    ? <AutoStartHoldLine reason={startAsk.auto_start_hold} agent={startAsk.proposal.flow_agent} kind={startAsk.proposal.work_kind}
+        projectId={startAsk.auto_start_hold_personal_row ? null : startAsk.project_id} /> : null;
+  /* The kind-specific hold already explains an own-login reopen. Other
+     launch failures keep their refusal, including an Anton suggestion
+     over a kind row that still uses MindsHub. */
+  const launchNote = open && ask.kind === 'next_agent' && isOneOf(ASK_REOPEN_REASONS, ask.launch_failure_reason)
+    && !(autoHold && ask.launch_failure_reason === 'own_login_changed')
     ? <LaunchRefusalNote agent={kind} harness={ask.proposal?.harness} projectId={ask.project_id}
       refusal={{ code: 'launch_failed', reason: ask.launch_failure_reason }} /> : null;
   const handoff = ask.handoff;
   const next = handoff?.kind === 'next' ? ask.proposal : null;
-  /* "Start work suggests these picks", beside "Start Build?" on the same
+  /* "Plan suggests these picks", beside "Start Build?" on the same
      baseline, while the hand-off's proposal names the agent that suggested
      its picks (its `suggested_by`). */
   const suggestion = proposalShown && next?.suggestion;
@@ -1112,6 +1134,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
               </label>
               {noteTooLong && <p role="alert" id={radioGroupId + '-note-limit'}>{t('handoff.noteLimit')}</p>}
             </>}
+            {!row && autoHold}
             {!proposalShown && launchNote}
             {proposalShown && !row && <ProposalStart ask={ask} proposal={proposal.proposal} startable={proposal.startable} route={route ?? undefined}
               refusalNote={launchNote} onAnswer={onAnswer} onOutcome={onOutcome} onStarted={onStarted} onStartRefused={() => setStartRefused(true)}
@@ -1355,7 +1378,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
     }
     return <>
       <AskRow tone={errorMessage !== null ? 'error' : 'ask'} icon={<AskRowIcon kind={ask.kind} tone={errorMessage !== null ? 'error' : 'ask'} pageQuestion={pageQuestion} />}
-        kind={rowKind} text={rowText} title={rowTitle} description={estimate} note={rowNote} onDetails={openDetails} rowRef={rowElement} onKeyDown={rowKey}
+        kind={rowKind} text={rowText} title={rowTitle} description={estimate} note={rowNote} supplement={autoHold} onDetails={openDetails} rowRef={rowElement} onKeyDown={rowKey}
         data={{ ...cardIdentity, 'data-factory-ask-kind': ask.kind, 'data-plan-row': ask.kind === 'plan_review' || estimate ? '' : undefined }}
         live={<div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />}>
         {buttons}
@@ -1382,6 +1405,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
               </button>)}
             </div>}
             {keptNote}
+            {detailsOpen && autoHold}
             {proposalShown ? <ProposalStart ask={ask} proposal={proposal.proposal} startable={proposal.startable} route={route ?? undefined}
               refusalNote={launchNote} onAnswer={onAnswer} onOutcome={onOutcome} onStarted={onStarted} onStartRefused={() => setStartRefused(true)}
               ready={startReady} projectId={ask.project_id} recovery={recovery} models={models} modelMeta={modelMeta} onNotNow={notNow}

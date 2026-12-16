@@ -32,6 +32,7 @@ import { useLaunchOutcome } from '../start/HostedStartComposer';
 import { useWorktreeAuthority } from '../start/WorktreeCheck';
 import { displayFolder } from '../../terminal/userTerminalLabels';
 import type { StartCatalog } from '../start/StartPicks';
+import { SkillRefusal } from '../launch/LaunchChecks';
 import { PinnedAgentSkills } from '../skills/PinnedAgentSkills';
 import { HostedAgentLine, HostedAgentTerminal, TrustStep } from './HostedAgentTerminal';
 import { MindsHubAccessNotice, useMindsHubAccess } from './MindsHubAccess';
@@ -87,6 +88,9 @@ const RESUME_REFUSALS: Partial<Record<ResumeFailure, string>> = {
 function resumeFailedLine(resume: Relaunch, t: Translate): string {
   if (resume.missingFolder !== null) return t('agent.resumeExtraFolder', { folder: displayFolder(resume.missingFolder, host.homeDir) });
   if (resume.libraryOverlap !== null) return libraryFolderOverlapText(resume.libraryOverlap, t);
+  if (resume.reason === 'skill_files_unsupported' || resume.reason === 'skill_paging_required') {
+    return t(`launch.refusals.${resume.reason}`);
+  }
   if (resume.reason === 'team_sources_unreadable') return t('agent.resumeTeamSourcesUnreadable');
   if (resume.reason !== 'skill_unavailable') return t((resume.reason && RESUME_REFUSALS[resume.reason]) ?? 'agent.resumeFailed');
   const skill = resume.refusedSkill;
@@ -366,7 +370,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       {!terminalAlone && <span role="status"><StatusDot tone={ends ? (exitedAlone ? 'warning' : 'muted') : row ? GROUP_TONES[row.group] : 'accent'}>{state}</StatusDot></span>}
       <div className="factory-agent-tab__actions">
         {item && <span className="factory-agent-tab__mode">{translateInbox('modes.' + item.mode)}</span>}
-        {resumable && resume.failed && <span className="factory-agent-tab__resume-failed" role="alert">{resumeFailedLine(resume, t)}</span>}
+        {resumable && resume.failed && !resume.dependency && <span className="factory-agent-tab__resume-failed" role="alert">{resumeFailedLine(resume, t)}</span>}
         {resumable && <Button size="sm" variant="subtle" disabled={resume.pending} onClick={() => void resume.relaunch()}>
           {Ico.refresh(12)} {t('agent.resume')}
         </Button>}
@@ -376,6 +380,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
     </header>
     {!terminalAlone && harness === 'anton' && <p className="factory-agent-tab__note">{t('agent.antonNoTerminal')}</p>}
     {accessNotice}
+    {resumable && resume.dependency && <SkillRefusal {...resume.dependency} agent={title} />}
     {/* An engine agent's and an Anton agent's cards sit in their Chat. */}
     {agentSteps.length > 0 && <AgentSteps steps={agentSteps} current={currentStep} signOff={signOff} onOpenAsk={ask => {
       setOpenedAsk(ask.ask_id);

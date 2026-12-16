@@ -9,8 +9,8 @@
  * groups never mix an ask from one moment with a work item from another.
  */
 import {
-  ASK_TERMINAL_REASONS, askSource, isAgentQuestion, isDraftPrAsk, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion,
-  parseAntonWriteApproval, parseAskAgentFolder, parseAskPermission, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks, suggestedOption, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES,
+  ASK_TERMINAL_REASONS, AUTO_START_HOLDS, askSource, isAgentQuestion, isDraftPrAsk, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion,
+  parseAntonWriteApproval, parseAskAgentFolder, parseAskPermission, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks, parseReopenReason, suggestedOption, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES,
   WORK_ITEM_CHANGE_ACTIONS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type MemoryChange,
   type WorkItemChange, type WorkItemPriority,
 } from '../asks/types';
@@ -19,13 +19,17 @@ import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import {
   FLOW_AGENTS, HOSTED_HARNESSES, INBOX_NEW_LINE_CODES, isOneOf, SESSION_STATES, STANDARD_KINDS, START_HARNESSES,
   WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KINDS, type AgentLatestPage, type AnsweredPick, type FlowAgent,
-  type InboxNewLineCode, type InboxNewLineParams, type SessionState,
+  type InboxNewLineCode, type InboxNewLineParams, type SessionState, type WorkItemSuggestion,
 } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
 import { isRemindedLater } from '../../../../shared/factory-notifications';
 import { workItemAgents } from '../../../../shared/factory-worktree';
+import { diagnostic } from '../../../../shared/diagnostics';
 import type { WorkItem, WorkItemRepository } from '../workItems';
 import { progressOf, type ProgressLine } from './progress';
+import { parseSuggestion } from '../start/coordinatorSuggestion';
+
+const LOGGER = 'renderer.factory';
 
 /* The seven ask kinds that put a work item under Needs you. An agent's own
    request to end (`session_close`) counts, so its work item waits on the
@@ -218,9 +222,15 @@ export interface TodayTotals {
 }
 
 /* A work item as the snapshot carries it: the record, plus the seq of its
-   last event that changes its Inbox entry (SnapshotWorkItem.changed_seq). */
+   last event that changes its Inbox entry (SnapshotWorkItem.changed_seq),
+   and the project's coordinator's suggestion (SnapshotWorkItem.suggestion),
+   which only the snapshot's work item carries. */
 export interface InboxWorkItem extends WorkItem {
   changed_seq: number;
+  /* The project's coordinator's suggestion of a kind, a model and a depth,
+     or null: none stored, "Suggest each agent's picks" off, or a sidecar
+     that predates the field. */
+  suggestion?: WorkItemSuggestion | null;
 }
 
 /* A New entry as the snapshot's `unread` part carries it (UnreadEntry in the
@@ -439,7 +449,22 @@ function workItem(value: unknown): InboxWorkItem {
   /* A sidecar from before `changed_seq` still lists its items; they then order
      by creation time alone. */
   const changed = row.changed_seq === undefined ? 0 : count(row.changed_seq);
-  return { ...(row as unknown as WorkItem), repositories, changed_seq: changed };
+  /* A sidecar from before `suggestion` sends none, which reads as no suggestion. */
+  return {
+    ...(row as unknown as WorkItem), repositories, changed_seq: changed,
+    ...(row.suggestion !== undefined && { suggestion: readSuggestion(row.suggestion) }),
+  };
+}
+
+/* A suggestion this build can't read, such as one with a depth a newer
+   sidecar added, shows as none, so it never costs the user the whole Inbox. */
+function readSuggestion(value: unknown): WorkItemSuggestion | null {
+  try {
+    return parseSuggestion(value);
+  } catch {
+    diagnostic(LOGGER, 'WARNING', 'factory_suggestion_unreadable');
+    return null;
+  }
 }
 
 function number(value: unknown): number {
@@ -787,7 +812,8 @@ function ask(value: unknown): FactoryAsk {
      claims it. */
   /* Auto's answer and a plan's rows read as absent when this build can't
      read them, so the ask waits on the user and shows no rows. */
-  const { plan_picks: planPicks, auto, anton_write_approval: approval, ...rest } = row;
+  const { plan_picks: planPicks, auto, auto_start_hold: startHold, auto_start_hold_personal_row: personalRow,
+    anton_write_approval: approval, launch_failure_reason: reopenReason, ...rest } = row;
   const shownPicks = parsePlanPicks(planPicks);
   const autoAnswer = parseAutoAnswer(auto);
   /* A write approval this build can't read is left out, as the sidecar
@@ -799,7 +825,13 @@ function ask(value: unknown): FactoryAsk {
     ...(writeApproval && { anton_write_approval: writeApproval }),
     ...(shownPicks && { plan_picks: shownPicks }),
     ...(autoAnswer && { auto: autoAnswer }),
+    ...(isOneOf(AUTO_START_HOLDS, startHold) && {
+      auto_start_hold: startHold, ...(personalRow === true && { auto_start_hold_personal_row: true }),
+    }),
     ...(draftPr && { draft_pr: draftPr }),
+    /* Why the sidecar reopened the ask, read as the reasons this build
+       names, and any other as `other`. */
+    ...(reopenReason !== undefined && { launch_failure_reason: parseReopenReason(reopenReason) }),
     terminal_reason: terminalReason,
     source: askSource(row.source),
     ...(row.kind === 'work_item_change' && changeCard(row)),

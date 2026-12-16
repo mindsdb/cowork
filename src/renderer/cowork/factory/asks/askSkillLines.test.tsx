@@ -31,7 +31,7 @@ const host = vi.hoisted(() => ({
   agents: async () => [], onOpened: () => () => {},
 }));
 /* The answer the card's skill layer read gives, and each read it asks for. */
-const skillLayers = vi.hoisted(() => ({ load: { status: 'unavailable' } as SkillLayersLoad, reads: [] as SkillLayersOptions[] }));
+const skillLayers = vi.hoisted(() => ({ dependencies: false, load: { status: 'unavailable' } as SkillLayersLoad, reads: [] as SkillLayersOptions[] }));
 vi.mock('../../../platform/host', async actual => ({ ...await actual<typeof import('../../../platform/host')>(), factoryLaunch: host }));
 vi.mock('../../code/api', () => ({
   codingApi: { project: async () => ({ resources: [] }), models: async () => ({ items: [] }) },
@@ -40,6 +40,10 @@ vi.mock('../../code/api', () => ({
 vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => vi.fn() }));
 vi.mock('../start/firstStart', async actual => ({
   ...await actual<typeof import('../start/firstStart')>(), readFirstStart: vi.fn(async () => null), readLaunchOpening: vi.fn(async () => null),
+}));
+vi.mock('../skills/skillDependencies', async actual => ({
+  ...await actual<typeof import('../skills/skillDependencies')>(),
+  useSkillDependenciesSupported: () => skillLayers.dependencies,
 }));
 vi.mock('../skills/useSkillLayers', () => ({
   useSkillLayers: (options: SkillLayersOptions) => {
@@ -52,7 +56,7 @@ const WORK_ITEM_ID = '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f';
 const TEAM_KICKOFF = 'Build runs the team’s kickoff-ticket (replaces the built-in).';
 const YOUR_FEATURE = 'Build runs your feature (replaces the built-in).';
 
-/* Start work's hand-off to Build on a work item in auth. The proposal
+/* Plan's hand-off to Build on a work item in auth. The proposal
    carries the work item's kind, as the sidecar sends it; null leaves it out,
    as for a work item with no kind. */
 function handoff(fields: Partial<FactoryAsk> = {}, kind: WorkKind | null = 'feature'): FactoryAsk {
@@ -87,10 +91,19 @@ const skillRows = (scope: HTMLElement = document.body) => within(scope).queryAll
 beforeEach(() => {
   skillLayers.load = { status: 'unavailable' };
   skillLayers.reads = [];
+  skillLayers.dependencies = false;
   host.preflight.mockClear();
 });
 
 describe("a next-agent ask's skill lines", () => {
+  it('skips the legacy layer read when the sidecar serves dependency previews', async () => {
+    skillLayers.dependencies = true;
+    render(cards([handoff()]));
+    await screen.findByRole('textbox', { name: 'Start line' });
+    expect(skillLayers.reads.length).toBeGreaterThan(0);
+    expect(skillLayers.reads.every(read => !read.enabled)).toBe(true);
+  });
+
   it("names the work item's kind's skill and Build's own, after the start line", async () => {
     answer();
     render(cards([handoff()]));

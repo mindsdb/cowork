@@ -225,7 +225,7 @@ export const GO_REFUSALS = [
   'go_cancelled', 'mcp_shim_unavailable', 'go_changed', 'engine_start_failed', 'engine_worktree_not_ready',
   'folder_busy', 'project_not_found', 'coordinator_running', 'extra_folder_unavailable', 'mindshub_cost_records_pending',
   'anton_too_old', 'anton_git_source_unwritable', 'anton_port_name_not_supported', 'anton_worktree_not_ready', 'anton_start_failed',
-  'skill_unavailable', 'skill_missing', 'skill_cycle', 'team_sources_unreadable',
+  'skill_unavailable', 'skill_warnings_changed', 'skill_missing', 'skill_cycle', 'skill_files_unsupported', 'skill_paging_required', 'team_sources_unreadable',
 ] as const;
 export type GoRefusal = (typeof GO_REFUSALS)[number];
 
@@ -595,6 +595,8 @@ export type TelemetryChoice = (typeof TELEMETRY_CHOICES)[number];
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
 export interface GoCheckRequest {
+  readonly skill_paging?: boolean;
+  readonly skill_warning_revision?: string;
   readonly harness?: StartHarness;
   readonly allow_failed_setup?: boolean;
   readonly ask_id: string;
@@ -755,6 +757,8 @@ export interface GoCheckPick {
   /* memory.md's text, composed by the sidecar: the user's memory, then the
      standards the agent takes. */
   readonly memory_md: string;
+  readonly memory_without_plugin?: string;
+  readonly start_line_without_plugin?: string;
   /* The memory folder Claude Code takes for the launch's project: the
      project's own, else the user's default, else null. Absolute. A Claude
      Code launch writes it as autoMemoryDirectory in settings.json; a Codex
@@ -848,6 +852,7 @@ export type CoworkTools = (typeof COWORK_TOOLS)[number];
 /* Mirrored in cowork-server's cowork/factory/contract.py. Identifies the original launch on a retry. */
 export const PROJECT_SKILLS_OFF_HEADER = 'X-Cowork-Project-Skills-Off';
 export const LAUNCH_SEQ_HEADER = 'X-Cowork-Launch-Seq';
+export const SKILL_PAGING_HEADER = 'X-Cowork-Skill-Paging';
 
 /* Mirrored in cowork-server's cowork/streaming/turn_observers.py. The
    Inbox list and a work item's page send it as ANSWER_SOURCE_INBOX on
@@ -972,7 +977,7 @@ export type RelaunchIntent = (typeof RELAUNCH_INTENTS)[number];
 export const RELAUNCH_REFUSALS = [
   'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
   'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable', 'extra_folder_unavailable',
-  'mindshub_cost_records_pending', 'skill_unavailable', 'skill_missing', 'skill_cycle', 'team_sources_unreadable',
+  'mindshub_cost_records_pending', 'skill_unavailable', 'skill_missing', 'skill_cycle', 'skill_files_unsupported', 'skill_paging_required', 'team_sources_unreadable',
   'reopen_unavailable', 'go_used',
 ] as const;
 export type RelaunchRefusal = (typeof RELAUNCH_REFUSALS)[number];
@@ -1020,6 +1025,7 @@ export interface RestorableTabs {
    the new launch, as the go check's request does. */
 export interface RelaunchRequest {
   readonly intent: RelaunchIntent;
+  readonly skill_paging?: boolean;
   /** The payer explicitly selected on the failed or interrupted Claude tab. */
   readonly launch_mode?: 'own_login' | 'mindshub';
   readonly harness_version: string | null;
@@ -1059,6 +1065,7 @@ interface RelaunchAnswerFields {
      a /clear, with no turn since. True starts a fresh session. */
   readonly conversation_empty: boolean;
   readonly memory_md: string;
+  readonly memory_without_plugin?: string;
   /* As GoCheckPick's, read again at the relaunch. */
   readonly auto_memory_directory: string | null;
   readonly plugin_skills: readonly PluginSkill[];
@@ -1537,6 +1544,7 @@ export interface FactorySessionSkills {
 }
 
 export interface FactorySkillPreview {
+  readonly warning_revision?: string | null;
   readonly roots: readonly string[];
   readonly skills: readonly (Omit<FactoryPinnedSkill, 'version'> & {
     readonly version: string | null;
@@ -2833,9 +2841,12 @@ export const SEND_RECORD_TEXT_MAX_CHARS = TRAY_TYPED_MAX_CHARS;
    coordinator's panel (`dock`), whose words go back there when the send
    leaves the queue unsent; or a fixed line desktop main supplies, which no
    box takes back: a Deliver now or Continue click on held mail
-   (`mail_delivery`), or a Sign off whose agent's own work goes on after it
-   (`sign_off_delivery`). */
-export const SEND_BOXES = ['chat_view', 'dock', 'mail_delivery', 'sign_off_delivery'] as const;
+   (`mail_delivery`), a Sign off whose agent's own work goes on after it
+   (`sign_off_delivery`), the Start box's Start that asks the project's
+   coordinator to prepare the new work item (`coordinator_prepare`), and
+   Capture's Add or Start work that asks it to suggest picks for the new
+   to-do (`coordinator_suggest`). */
+export const SEND_BOXES = ['chat_view', 'dock', 'mail_delivery', 'sign_off_delivery', 'coordinator_prepare', 'coordinator_suggest'] as const;
 export type SendBox = (typeof SEND_BOXES)[number];
 /* The states desktop main writes. `queued` waits in desktop main's send
    queue. `written` is typed; its text's SHA-256 and length mark the turn
@@ -2920,6 +2931,10 @@ export interface SendRecordWrite {
   /* The answered sign-off whose line a `sign_off_delivery` record types:
      required with a queued write of that box, and refused otherwise. */
   readonly ask_id?: string | null;
+  /* The work item or to-do whose line a `coordinator_prepare` or
+     `coordinator_suggest` record types: required with a queued write of
+     those boxes, and refused otherwise. */
+  readonly work_item_id?: string | null;
   /* A `queued` write with `retry` on a record in SEND_RECORD_RETRY_STATES
      is the user's Retry or Ask again, and carries the record's text. */
   readonly state: SendRecordWriteState;
@@ -3658,6 +3673,19 @@ export type AntonTooOld =
 export const ANTON_REOPEN_REASONS = ['anton_too_old', 'anton_git_source_unwritable', 'anton_port_name_not_supported'] as const;
 export type AntonReopenReason = (typeof ANTON_REOPEN_REASONS)[number];
 
+/* The sidecar reopened a first start with no go on the work item's new kind. */
+export const KIND_CHANGED_REOPEN = 'work_kind_changed';
+/* Reasons the sidecar reopens a next-agent ask for the person's own edit of
+   its card, such as a new kind or new repositories. They are not launch
+   failures, so no surface words them as one. An approval an older build
+   recorded reopens with `repositories_changed` too, when its checkouts no
+   longer match the work item's. */
+export const EDIT_REOPEN_REASONS = [KIND_CHANGED_REOPEN, 'repositories_changed'] as const;
+
+export function isEditReopenReason(value: string | null | undefined): boolean {
+  return isOneOf(EDIT_REOPEN_REASONS, value);
+}
+
 export function isAntonReopenReason(value: string | null | undefined): value is AntonReopenReason {
   return isOneOf(ANTON_REOPEN_REASONS, value);
 }
@@ -3777,7 +3805,7 @@ export interface FactoryStartRequest {
   readonly request_id: string;
   readonly project_id: string;
   readonly text: string;
-  /** Null when the user picked no kind: Start work then picks one as it
+  /** Null when the user picked no kind: Plan then picks one as it
    *  hands off. */
   readonly work_kind: WorkKind | null;
   readonly pick: FactoryStartPick;
@@ -3793,6 +3821,12 @@ export interface FactoryStartRequest {
    *  with `work_item_id`. The sidecar saves the Start text as the note on this
    *  base, so a newer edit to the note is kept beside it rather than lost. */
   readonly note_base_version?: number;
+  /** True when the project's coordinator prepares the new work item: the
+   *  sidecar creates the Draft and opens Start work's Next agent ask with no
+   *  go, and the window types the prepare line into the coordinator. False
+   *  records the click as the go, and Start work starts at once. A request
+   *  saved before the field reads as false. */
+  readonly coordinator_prepares?: boolean;
 }
 
 /* Mirrored as Origin in cowork-server's cowork/factory/work_item_contracts.py.
@@ -3909,7 +3943,7 @@ export interface FactoryFirstStart {
   /** True for the opening approved in the work item's original create transaction. */
   original_opening: boolean;
   launch_failure_reason?: string | null;
-  /** Null for a work item started with no kind, whose first agent is Start work. */
+  /** Null for a work item started with no kind, whose first agent is Plan. */
   work_kind: WorkKind | null;
   flow_agent: FirstAgent;
   state: 'open' | 'approved' | 'used';
@@ -3957,13 +3991,58 @@ export interface CoordinatorLifecycle {
    coordinator runs. */
 export const COORDINATOR_RUNNING = 'coordinator_running' satisfies GoRefusal;
 
-/* Mirrored in cowork-server's cowork/factory/contract.py and
-   new_work_coordinator.py: the "Use a coordinator for new work" setting's
-   route, whose GET and PUT carry this body. On when nothing is stored. */
-export const FACTORY_NEW_WORK_COORDINATOR_PATH = '/api/v1/factory/new-work-coordinator';
+/* Mirrored in cowork-server's cowork/factory/contract.py: the 409's `reason`
+   of a Start whose `coordinator_prepares` asks for no go on a project that
+   has no coordinator session at all. The sidecar makes nothing for it. */
+export const NO_COORDINATOR = 'no_coordinator';
 
-export interface FactoryNewWorkCoordinator {
-  readonly use_coordinator: boolean;
+/* The depths the coordinator's suggestion names. A depth shapes Start work
+   only: `lean` runs it at the lowest effort its model takes from `low` up,
+   with Ultracode off, and `thorough` at the kind's row's effort, or the
+   highest level the model takes below it, with the row's Ultracode. */
+export const SUGGESTION_DEPTHS = ['lean', 'thorough'] as const;
+export type SuggestionDepth = (typeof SUGGESTION_DEPTHS)[number];
+
+/* Mirrored in cowork-server: the project's coordinator's suggestion for a
+   work item or a to-do, which it stores with `work_item_suggest`. The work
+   item and the to-do carry it as the window reads them, and the sidecar
+   sends null while "Suggest each agent's picks" is off. Each pick is null
+   where the coordinator left it to the kind's row. */
+export interface WorkItemSuggestion {
+  readonly work_kind: WorkKind | null;
+  /* A model id the default harness's model menu lists (FACTORY_MODEL_MENU_PATH). */
+  readonly model: string | null;
+  readonly depth: SuggestionDepth | null;
+  /* One sentence. */
+  readonly reason: string;
+  /* The coordinator's name, such as coord-auth. */
+  readonly coordinator_name: string;
+  /* ISO 8601. */
+  readonly stored_at: string;
+}
+
+/* Mirrored in cowork-server's cowork/factory/contract.py: the route the
+   window PUTs the default harness's model menu to, whose ids are the only
+   models `work_item_suggest` takes, and whose levels the sidecar maps a
+   suggestion's depth with. The sidecar keeps the newest menu per user and
+   answers 204, or 422 for a body it can't read. */
+export const FACTORY_MODEL_MENU_PATH = '/api/v1/factory/model-menu';
+
+/* Mirrored as FactoryModelMenu in cowork-server's cowork/factory/model_menu.py. */
+export interface FactoryModelMenu {
+  /* The default harness, as the Start box names it. */
+  readonly harness: StartHarness;
+  /* The models the harness's menu lists, in the menu's order. */
+  readonly models: readonly FactoryModelMenuEntry[];
+}
+
+/* One model of the menu, with the levels the Start box's effort menu offers
+   for it, lowest first: the catalog's levels for the model, or the levels
+   the window knows for its own defaults. Empty where the window doesn't know
+   the model's levels. */
+export interface FactoryModelMenuEntry {
+  readonly id: string;
+  readonly efforts: readonly string[];
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py and

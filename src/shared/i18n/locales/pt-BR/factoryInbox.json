@@ -48,6 +48,7 @@
     "panes": "Histórico, painéis e terminal",
     "destinations": "Caixa de entrada, agentes e biblioteca",
     "searchAll": "Pesquisar em tudo",
+    "startWork": "Iniciar trabalho",
     "capture": "Registrar um afazer",
     "captureText": "Registrar o texto selecionado",
     "highlight": "Destacar o texto selecionado",
@@ -246,7 +247,7 @@
     "ask_for_reviews": "Pedir revisões",
     "reproduce": "Reproduzir",
     "find_cause": "Encontrar a causa",
-    "plan_fix": "Planejar a correção",
+    "plan_fix": "Plano de correções",
     "fix": "Corrigir",
     "verify": "Verificar",
     "read_ask": "Ler o pedido",
@@ -332,7 +333,7 @@
       "next": "{agent} a seguir"
     },
     "barWithStep": "{step}. {states}",
-    "signedOff": "Aprovado"
+    "signedOff": "Validado"
   },
   "rules": {
     "itemRules": "{count, plural, one {# regra} other {# regras}}",
@@ -540,26 +541,26 @@
     "start": {
       "label": "Próximo agente",
       "lineSignedOffPr": "{agent} abriu a PR #{number}, e você a aprovou. Inicie {next} quando estiver pronto.",
-      "lineSignedOff": "{agent} está aprovado. Inicie {next} quando estiver pronto.",
+      "lineSignedOff": "{agent} está validado. Inicie {next} quando estiver pronto.",
       "linePr": "{agent} abriu a PR #{number}. Inicie {next} quando estiver pronto.",
       "line": "Inicie {next} quando estiver pronto.",
-      "lineAgain": "Inicie {agent} novamente quando estiver pronto.",
+      "lineAgain": "Execute {agent} novamente quando estiver pronto.",
       "button": "Iniciar {agent}",
       "failed": "Não foi possível iniciar {agent}.",
       "notNext": "{agent} não é o próximo agente deste item de trabalho.",
       "redoUnavailable": "{agent} não pode rodar de novo: os registros da última sessão foram apagados.",
       "goPending": "{agent} já está iniciando.",
       "running": "{agent} ainda está em execução.",
-      "signOffRequired": "Aprove o rascunho de {first} antes que {agent} inicie.",
+      "signOffRequired": "Valide o rascunho de {first} antes que {agent} inicie.",
       "draftPrDue": "{agent} está abrindo primeiro seu PR em rascunho.",
       "refused": "O Cowork não iniciou {agent}."
     },
     "signOff": {
-      "open": "Abrir a aprovação de {agent}",
-      "failed": "Não foi possível abrir a aprovação de {agent}.",
-      "signedOff": "{agent} já está aprovado.",
+      "open": "Abrir a validação de {agent}",
+      "failed": "Não foi possível abrir a validação de {agent}.",
+      "signedOff": "{agent} já está validado.",
       "notCurrent": "{agent} não é o agente atual deste item de trabalho.",
-      "noStep": "{agent} não tem uma etapa de aprovação.",
+      "noStep": "{agent} não tem uma etapa de validação.",
       "nextStarting": "O agente depois de {agent} já está iniciando."
     },
     "draft": {
@@ -579,7 +580,12 @@
       "pick": "Escolha uma nas Configurações do projeto"
     },
     "mode": {
-      "autoNote": "O Automático responde apenas ao que abrir daqui em diante. Com seu próprio login do Claude ou do ChatGPT, ele ainda espera por você."
+      "autoNote": "O modo Auto só responde às solicitações abertas a partir de agora. Ele só inicia o próximo agente se tanto a proposta quanto a linha do tipo de trabalho indicarem um ambiente do MindsHub. Se a linha estiver indisponível, vale a configuração padrão. Para agentes em execução no MindsHub, o modo Auto ainda pode aprovar planos, dar o aval ao trabalho e responder a perguntas com uma opção sugerida."
+    },
+    "startCard": {
+      "kind": "Tipo",
+      "start": "Iniciar trabalho",
+      "failed": "Não foi possível iniciar o Planejamento. Tente de novo."
     }
   },
   "todoPage": {
@@ -606,7 +612,15 @@
       "chat": "Capturado do chat de {source}, {day}",
       "aPage": "uma página da biblioteca",
       "anAgent": "um agente"
-    }
+    },
+    "suggestion": {
+      "by": "Sugerido por {coordinator}:",
+      "depths": {
+        "lean": "Enxuto",
+        "thorough": "Minucioso"
+      }
+    },
+    "hintSuggested": "Um afazer não executa agentes. Iniciar trabalho abre a caixa de início com esta nota já preenchida e as escolhas sugeridas por {coordinator}."
   },
   "filters": {
     "kind": {
@@ -715,7 +729,7 @@
       "next_agent": "{agent} terminou. {other_agent} é o próximo.",
       "next_agent_final": "{agent} terminou",
       "next_agent_ended": "{agent} terminou sem repassar o trabalho",
-      "sign_off": "{agent} pede sua aprovação",
+      "sign_off": "{agent} pede sua validação",
       "reaches_people": "{agent} pede para: {target}",
       "draft_pr": "{agent} pede para fazer push de {target} e abrir um PR em rascunho em {repo}"
     },

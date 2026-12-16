@@ -48,6 +48,7 @@
     "panes": "历史记录、窗格和终端",
     "destinations": "收件箱、智能体、资料库",
     "searchAll": "搜索全部内容",
+    "startWork": "开始工作",
     "capture": "记录待办事项",
     "captureText": "记录选中的文本",
     "highlight": "高亮选中的文本",
@@ -246,7 +247,7 @@
     "ask_for_reviews": "请求评审",
     "reproduce": "复现",
     "find_cause": "查找原因",
-    "plan_fix": "规划修复",
+    "plan_fix": "修复计划",
     "fix": "修复",
     "verify": "验证",
     "read_ask": "阅读请求",
@@ -543,7 +544,7 @@
       "lineSignedOff": "{agent} 已签核。准备好后启动 {next}。",
       "linePr": "{agent} 已创建 PR #{number}。准备好后启动 {next}。",
       "line": "准备好后启动 {next}。",
-      "lineAgain": "准备好后再次启动 {agent}。",
+      "lineAgain": "准备好后再次运行 {agent}。",
       "button": "启动{agent}",
       "failed": "无法启动 {agent}。",
       "notNext": "{agent} 不是此工作项的下一个智能体。",
@@ -579,7 +580,12 @@
       "pick": "在项目设置中选择一个"
     },
     "mode": {
-      "autoNote": "自动模式只回答从现在起打开的内容。使用你自己的 Claude 或 ChatGPT 登录时，它仍会等你。"
+      "autoNote": "自动模式只处理从现在起新打开的请求。只有当提案和工作类型对应的设置行都选择了 MindsHub 上的运行环境时，自动模式才会启动下一个智能体。如果该行不可用，则采用默认设置。对于在 MindsHub 上运行的智能体，自动模式仍可批准计划、确认工作并用建议选项回答问题。"
+    },
+    "startCard": {
+      "kind": "类型",
+      "start": "开始工作",
+      "failed": "无法启动“规划”。请重试。"
     }
   },
   "todoPage": {
@@ -606,7 +612,15 @@
       "chat": "采集自 {source} 的聊天，{day}",
       "aPage": "资料库页面",
       "anAgent": "智能体"
-    }
+    },
+    "suggestion": {
+      "by": "{coordinator} 的建议：",
+      "depths": {
+        "lean": "精简",
+        "thorough": "全面"
+      }
+    },
+    "hintSuggested": "待办事项不会运行智能体。点击“开始工作”会打开已填入此笔记和 {coordinator} 建议选项的“开始”框。"
   },
   "filters": {
     "kind": {

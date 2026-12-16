@@ -12,7 +12,7 @@ import './launch-checks.css';
 
 /*
  * The checks before a Claude Code or Codex tab agent starts, and why a
- * launch started nothing. The Start box shows them under itself for Start work, and the
+ * launch started nothing. The Start box shows them under itself for Plan, and the
  * next-agent ask under "Before <agent> starts". `agent` is the agent's
  * display name, such as "Build".
  */

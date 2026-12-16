@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -42,6 +42,7 @@ import {
   AUTH_ANSWER, AUTH_PROJECT_ID, LAYERS, OPS_ANSWER, OPS_PROJECT_ID, TEAM, YOURS_UNAVAILABLE, layersFor,
 } from '../skills/skillLayerFixtures';
 import { FactoryKindsPane } from './FactoryKindsPane';
+import { listKindPicks } from './api';
 
 /* auth's answer with a team skill and one that can't be read on kinds of
    work: the team's debug and the user's own docs. */
@@ -79,10 +80,39 @@ async function renderPane(initialProjectId: string | null = null) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(listKindPicks).mockResolvedValue([]);
   layerRead.answer = answerByProject;
   layerRead.calls = [];
   store.skills = [];
   resetSkillLibraryCache();
+});
+
+it('focuses the requested project’s kind harness when its settings load', async () => {
+  vi.mocked(listKindPicks).mockResolvedValue([
+    { id: 'user-feature', owner_user_id: 'owner', project_id: null, work_kind: 'feature',
+      harness: 'claude_code', launch_mode: 'mindshub', model: null, effort: null, ultracode: false, mode: 'manual' },
+    { id: 'project-feature', owner_user_id: 'owner', project_id: AUTH_PROJECT_ID, work_kind: 'feature',
+      harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false, mode: 'manual' },
+  ]);
+  render(<FactoryProjectSettingsProvider {...sources}>
+    <FactoryKindsPane projects={projects} models={[]} initialProjectId={AUTH_PROJECT_ID}
+      initialFocusKind="feature" onOpenSkills={vi.fn()} />
+  </FactoryProjectSettingsProvider>);
+  const row = await screen.findByRole('rowheader', { name: 'Feature' });
+  const picker = within(row.closest('tr')!).getByRole('button', { name: 'Claude · your sign-in' });
+  expect(listKindPicks).toHaveBeenCalledWith(AUTH_PROJECT_ID, expect.any(AbortSignal));
+  await waitFor(() => expect(picker).toHaveFocus());
+});
+
+it('focuses actions when the requested kind no longer has a harness row', async () => {
+  render(<FactoryProjectSettingsProvider {...sources}>
+    <FactoryKindsPane projects={projects} models={[]} initialProjectId={AUTH_PROJECT_ID}
+      initialFocusKind="feature" onOpenSkills={vi.fn()} />
+  </FactoryProjectSettingsProvider>);
+  const actions = await screen.findByRole('button', { name: 'Actions for Feature' });
+  await waitFor(() => expect(actions).toHaveFocus());
+  await userEvent.keyboard('{Enter}');
+  expect(await screen.findByRole('menuitem', { name: /Reset to the shipped picks/ })).toBeVisible();
 });
 
 describe('The Kinds of work Skill column', () => {

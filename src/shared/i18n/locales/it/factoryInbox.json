@@ -48,6 +48,7 @@
     "panes": "Cronologia, riquadri e terminale",
     "destinations": "Posta in arrivo, agenti e libreria",
     "searchAll": "Cerca ovunque",
+    "startWork": "Avvia lavoro",
     "capture": "Registra un elemento da fare",
     "captureText": "Registra il testo selezionato",
     "highlight": "Evidenzia il testo selezionato",
@@ -246,7 +247,7 @@
     "ask_for_reviews": "Chiedi revisioni",
     "reproduce": "Riproduci",
     "find_cause": "Trova la causa",
-    "plan_fix": "Pianifica la correzione",
+    "plan_fix": "Piano delle correzioni",
     "fix": "Correggi",
     "verify": "Verifica",
     "read_ask": "Leggi la richiesta",
@@ -332,7 +333,7 @@
       "next": "{agent} dopo"
     },
     "barWithStep": "{step}. {states}",
-    "signedOff": "Approvato"
+    "signedOff": "Benestare dato"
   },
   "rules": {
     "itemRules": "{count, plural, one {# regola} other {# regole}}",
@@ -540,26 +541,26 @@
     "start": {
       "label": "Agente successivo",
       "lineSignedOffPr": "{agent} ha aperto la PR #{number} e l’hai approvata. Avvia {next} quando sei pronto.",
-      "lineSignedOff": "{agent} è approvato. Avvia {next} quando sei pronto.",
+      "lineSignedOff": "{agent} ha il tuo benestare. Avvia {next} quando sei pronto.",
       "linePr": "{agent} ha aperto la PR #{number}. Avvia {next} quando sei pronto.",
       "line": "Avvia {next} quando sei pronto.",
-      "lineAgain": "Avvia di nuovo {agent} quando sei pronto.",
+      "lineAgain": "Esegui di nuovo {agent} quando sei pronto.",
       "button": "Avvia {agent}",
       "failed": "Impossibile avviare {agent}.",
       "notNext": "{agent} non è l’agente successivo di questo elemento di lavoro.",
       "redoUnavailable": "{agent} non può essere eseguito di nuovo: i dati della sua ultima sessione sono stati eliminati.",
       "goPending": "{agent} si sta già avviando.",
       "running": "{agent} è ancora in esecuzione.",
-      "signOffRequired": "Approva la bozza di {first} prima che {agent} si avvii.",
+      "signOffRequired": "Dai il benestare alla bozza di {first} prima che {agent} si avvii.",
       "draftPrDue": "{agent} sta aprendo prima la sua bozza di PR.",
       "refused": "Cowork non ha avviato {agent}."
     },
     "signOff": {
-      "open": "Apri l’approvazione di {agent}",
-      "failed": "Impossibile aprire l’approvazione di {agent}.",
-      "signedOff": "{agent} è già approvato.",
+      "open": "Apri il benestare di {agent}",
+      "failed": "Impossibile aprire il benestare di {agent}.",
+      "signedOff": "{agent} ha già il tuo benestare.",
       "notCurrent": "{agent} non è l’agente attuale di questo elemento di lavoro.",
-      "noStep": "{agent} non ha un passaggio di approvazione.",
+      "noStep": "{agent} non ha un passaggio di benestare.",
       "nextStarting": "L’agente dopo {agent} si sta già avviando."
     },
     "draft": {
@@ -579,7 +580,12 @@
       "pick": "Scegline una nelle Impostazioni del progetto"
     },
     "mode": {
-      "autoNote": "Automatica risponde solo a ciò che si apre da ora in poi. Con il tuo accesso Claude o ChatGPT, ti aspetta comunque."
+      "autoNote": "Auto risponde solo alle richieste che si aprono da ora in poi. Auto avvia l’agente successivo solo se sia la proposta sia la riga del tipo di lavoro indicano un ambiente su MindsHub. Se la riga non è disponibile, si usa l’ambiente predefinito. Per gli agenti su MindsHub, Auto può comunque approvare i piani, confermare il lavoro e rispondere alle domande con un’opzione suggerita."
+    },
+    "startCard": {
+      "kind": "Tipo",
+      "start": "Avvia lavoro",
+      "failed": "Impossibile avviare Pianificazione. Riprova."
     }
   },
   "todoPage": {
@@ -606,7 +612,15 @@
       "chat": "Acquisito dalla chat di {source}, {day}",
       "aPage": "una pagina della libreria",
       "anAgent": "un agente"
-    }
+    },
+    "suggestion": {
+      "by": "Suggerito da {coordinator}:",
+      "depths": {
+        "lean": "Leggero",
+        "thorough": "Approfondito"
+      }
+    },
+    "hintSuggested": "Un elemento da fare non avvia agenti. Avvia lavoro apre il riquadro di avvio con questa nota già compilata e le scelte suggerite da {coordinator}."
   },
   "filters": {
     "kind": {
@@ -715,7 +729,7 @@
       "next_agent": "{agent} ha finito. Tocca a {other_agent}.",
       "next_agent_final": "{agent} ha finito",
       "next_agent_ended": "{agent} ha terminato senza passare il lavoro",
-      "sign_off": "{agent} chiede la tua approvazione",
+      "sign_off": "{agent} chiede il tuo benestare",
       "reaches_people": "{agent} chiede di: {target}",
       "draft_pr": "{agent} chiede di eseguire il push di {target} e aprire una bozza di PR su {repo}"
     },

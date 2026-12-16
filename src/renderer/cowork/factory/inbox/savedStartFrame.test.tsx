@@ -81,8 +81,9 @@ it("keeps the Details' Start off while the stream is down, and turns it on once 
   const { rerender } = render(tree(false));
   await waitFor(() => expect(document.querySelector('.factory-ask-details__holder')).not.toBeNull());
   act(() => { openers.open('start-1', 10); });
-  const details = within(await screen.findByRole('dialog'));
-  const start = await details.findByRole('button', { name: 'Start' });
+  // A loaded runner can take past findBy's 1 s default to open the Details.
+  const details = within(await screen.findByRole('dialog', {}, { timeout: 5000 }));
+  const start = await details.findByRole('button', { name: 'Start' }, { timeout: 5000 });
   await new Promise(resolve => setTimeout(resolve, 50));
   expect(start).toBeDisabled();
   await userEvent.click(start);

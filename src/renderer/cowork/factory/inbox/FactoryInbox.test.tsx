@@ -240,6 +240,20 @@ describe('the side bar', () => {
       expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
     });
 
+    it('announces changed skill warnings when Auto kept the Start and the saved opening cannot be read', async () => {
+      vi.mocked(authFetch).mockResolvedValue(json({ detail: 'unavailable' }, 503));
+      const started = vi.fn();
+      const answer = vi.fn();
+      const refusal = { code: 'go_refused', go: 'skill_warnings_changed' } as const;
+      const kept = new Map([[askProjectionKey(offer), { ask: offer, refusal }]]);
+      render(<FactoryAskCards asks={[]} retainStarts autoStarts={{ kept, answered: vi.fn(), started }}
+        onAnswer={answer} onOpenTerminal={() => {}} />);
+      const explanation = await screen.findByText('The skill warnings changed. Review the updated warnings before starting again.');
+      expect(explanation.closest('[role="alert"]')).toBeVisible();
+      expect(answer).not.toHaveBeenCalled();
+      expect(started).not.toHaveBeenCalled();
+    });
+
     it.each([
       ['the sidecar holds no go for the ask, as when it closed another way', null],
       ['the go is for another opening of the ask', { ...savedGo, opened_seq: 40 }],
@@ -1685,14 +1699,15 @@ describe('Work items and the work item page', () => {
     render(<Window />);
     await openStream();
     const page = await openFirstItem();
-    expect(await page.findByRole('group', { name: /Start the first agent$/ })).toBeVisible();
+    /* The Start box's open first start, with no go, is Start work's card while the coordinator prepares the work item. */
+    expect(await page.findByRole('region', { name: 'Plan' })).toBeVisible();
     const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => url.endsWith('/factory/state')).length;
     const prior = reads();
     const permission = commandAsk();
     await frame({ ...state, as_of_seq: 41, open_asks: [proposal, question, permission] }, 'ask.opened', permission);
     expect(await page.findByRole('group', { name: /touch probe\.txt/ })).toBeVisible();
     expect(page.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
-    expect(page.getByRole('group', { name: /Start the first agent$/ })).toBeVisible();
+    expect(page.getByRole('region', { name: 'Plan' })).toBeVisible();
     expect(reads()).toBe(prior + 1);
     expect(Stream.instances).toHaveLength(1);
     expect((await openDetails(/Which task comes first\?$/)).getByRole('button', { name: 'Run tests' })).toBeEnabled();

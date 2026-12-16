@@ -125,11 +125,11 @@ describe('Factory ask cards', () => {
   });
 
   /* Auto recorded the go, and before it launched, its harness came to run on
-     the person's own sign-in or provider key, where Auto starts nothing. */
-  it('says the harness now runs on the person’s own sign-in or key on a go of Auto’s the sidecar reopened', () => {
+     a harness outside MindsHub, where Auto waits for a manual start. */
+  it('explains that the harness moved outside MindsHub when an automatic start reopens', () => {
     render(list([{ ...base, kind: 'next_agent', launch_failure_reason: 'own_login_changed' }]));
     expect(screen.getByRole('alert')).toHaveTextContent(
-      "didn't start: its harness now runs on your own sign-in or key, and Auto doesn't start an agent there. Start it yourself.");
+      "didn't start: its harness now runs outside MindsHub. Click Start to launch it.");
   });
 
   /* The sidecar reopens an ask for other reasons too, whose card names none. */
@@ -1804,7 +1804,7 @@ describe('a History row', () => {
   const hookPlan = closed({ kind: 'plan_review', grant: null, source: 'hook', harness: 'claude_code', handoff: null,
     summary: 'ExitPlanMode', plan: '## Retry the sync job on network errors\n\nBack off exponentially, at most five times.' });
   it.each([
-    ['plan_accepted', 'Plan approved', 'go'],
+    ['plan_accepted', 'Approved', 'go'],
     ['send_back', 'Sent back', 'held'],
   ] as const)("names a Claude Code agent's own plan by the plan's first line, never the tool, and its %s answer", (decision, text, tone) => {
     const answer = chip({ ...hookPlan, decision });

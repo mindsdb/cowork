@@ -1,6 +1,6 @@
 import type { LaunchAnswer } from '../../../../shared/factory-launch';
 import {
-  CLAUDE_EFFORT_LEVELS, ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, REPORT_WRITTEN_KIND, START_HARNESSES,
+  ANTON_REOPEN_REASONS, KIND_CHANGED_REOPEN, CLAUDE_EFFORT_LEVELS, ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, REPORT_WRITTEN_KIND, START_HARNESSES,
   WORK_KINDS, harnessOffers, isOneOf, isServiceHarness, proposesFirstAgent, readDraftPr, type AnswerRefusal, type AnsweredPick, type AntonReopenReason, type ClaudeEffortLevel, type DraftPr,
   type EnginePermissionMode, type HarnessEffort, type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent, type MemoryLevel,
   type ProposalLaunchMode, type StandardKind, type StartHarness, type TrayReopenGoAnswer, type WorkKind, type WorkItemChangeOutcome, type WorkItemChangeRefusal,
@@ -40,6 +40,26 @@ export type AskTerminalReason = typeof ASK_TERMINAL_REASONS[number];
  * those. */
 export const ASK_REOPEN_REASONS = [...LAUNCH_FAILED_REASONS, 'permission_changed', 'own_login_changed', 'mindshub_cost_records_pending'] as const;
 export type AskReopenReason = typeof ASK_REOPEN_REASONS[number];
+/** The sidecar reopened a first start with no go on the work item's new kind
+ * (`reopen_for_kind` in cowork-server's cowork/factory/first_start.py). The
+ * card names no failure for it: Start work's card that waits for the user's
+ * Start stays that card (PreparedStartCard). */
+export { KIND_CHANGED_REOPEN };
+/** Any other reason the sidecar reopened the ask for, which this build
+ * doesn't know: the ask still reads as reopened, and no card names why. */
+export const OTHER_REOPEN_REASON = 'other';
+/** Why the sidecar reopened an ask, as the window reads `launch_failure_reason`. */
+export type LaunchReopenReason = AskReopenReason | AntonReopenReason | typeof KIND_CHANGED_REOPEN | typeof OTHER_REOPEN_REASON;
+const KNOWN_REOPEN_REASONS: readonly LaunchReopenReason[] = [...ASK_REOPEN_REASONS, ...ANTON_REOPEN_REASONS, KIND_CHANGED_REOPEN];
+
+/** The ask's `launch_failure_reason` as the window reads it: null for none,
+ * a reason this build names, or `other` for any other text. A value that
+ * isn't text throws MalformedBody, as the rest of the ask does. */
+export function parseReopenReason(value: unknown): LaunchReopenReason | null {
+  if (value === undefined || value === null || value === '') return null;
+  if (typeof value !== 'string') throw new MalformedBody();
+  return isOneOf(KNOWN_REOPEN_REASONS, value) ? value : OTHER_REOPEN_REASON;
+}
 
 /** Mirrored in cowork-server's cowork/factory/ask_records.py as
  * AskOption. One choice of a question. */
@@ -243,7 +263,7 @@ export interface FactoryAsk {
   /** The pick the user started the agent with, on a next-agent ask whose
    * Start recorded a go. Only the answers route sends it. */
   go_pick?: AnsweredPick | null;
-  launch_failure_reason?: AskReopenReason | AntonReopenReason | null;
+  launch_failure_reason?: LaunchReopenReason | null;
   plan?: string | null;
   /** The wording saved with this plan approval, including an Anton native question. Older sidecars omit it. */
   estimate_text?: string | null;
@@ -272,6 +292,10 @@ export interface FactoryAsk {
    * sends marked `by_auto` (useAutoAnswers). Missing for an ask that waits on
    * the user. The window never decides this itself. */
   auto?: AutoAnswer;
+  /** Why the next agent's kind row holds this Auto start. Display only. */
+  auto_start_hold?: AutoStartHold;
+  /** True when a skipped project override would hide the personal row that supplied the pick. */
+  auto_start_hold_personal_row?: boolean;
   /** A typed answer's length. The sidecar keeps the length, never the words. */
   answer_chars?: number | null;
   undoAvailable?: boolean;
@@ -344,6 +368,10 @@ export interface PlanPicks {
   readonly suggested_effort: ClaudeEffortLevel | null;
   readonly suggested_ultracode: boolean | null;
 }
+
+/* Mirrored as AutoStartHold in cowork-server's cowork/factory/ask_records.py. */
+export const AUTO_START_HOLDS = ['kind_own_login', 'kind_anton_outside_mindshub'] as const;
+export type AutoStartHold = typeof AUTO_START_HOLDS[number];
 
 /** Mirrored as AutoAnswer's `decision` in cowork-server's
  * cowork/factory/ask_records.py. */
@@ -560,7 +588,7 @@ export type ClaudeAskProposal = Extract<AskProposal, { harness: 'claude_code' }>
 
 /** A proposal the next-agent card shows with its picks: Claude Code on the
  * user's own sign-in, or Codex through the engine. A hand-off's next agent
- * and a Draft's first agent (Start work, PR review) start on Start. A
+ * and a Draft's first agent (Plan, PR review) start on Start. A
  * coordinator's proposal of a later agent (Build, Review, Debug, Answer) on
  * Claude Code shows with `startable` false: that agent starts from the
  * hand-off its work item's current agent sends, and the card's Start turns on

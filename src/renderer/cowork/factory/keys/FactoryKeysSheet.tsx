@@ -18,7 +18,7 @@ const columns: readonly (readonly KeyGroup[])[] = [
     rows: [
       ['keys.destinations', '⌘', '1', '2', '3'],
       ['keys.searchAll', '⌘', 'K'],
-      ['agents.start_work', '⌘', 'N'],
+      ['keys.startWork', '⌘', 'N'],
       ['keys.capture', 'C'],
       ['keys.captureText', '⇧', 'C'],
       ['keys.oldestAsk', 'A'],

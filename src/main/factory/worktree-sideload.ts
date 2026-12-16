@@ -236,7 +236,7 @@ async function removeSkillFolders(worktree: string, tracked: ReadonlySet<string>
   if (!root) return;
   const owned = skillsFolder === CODEX_SKILLS_FOLDER ? CODEX_FOLDER : COWORK_FOLDER;
   for (const name of await readdir(root)) {
-    if (!owned.test(name) || tracked.has(name) || !drop(name)) continue;
+    if (!owned.test(name) || tracked.has(pluginSkillFilePathKey(name)) || !drop(name)) continue;
     const folder = join(root, name);
     if (await isCoworkFolder(folder)) await rm(folder, { recursive: true, force: true });
   }
@@ -277,7 +277,7 @@ async function copySkills(
   const prefix = skillsFolder === CODEX_SKILLS_FOLDER ? `cowork-${sessionId}-` : skillFolderPrefix(sessionId);
   for (const skill of skills) {
     let name = prefix + skill.name;
-    for (let n = 2; tracked.has(name); n++) name = `${prefix}${skill.name}-${n}`;
+    for (let n = 2; tracked.has(pluginSkillFilePathKey(name)); n++) name = `${prefix}${skill.name}-${n}`;
     const folder = join(root, name);
     await mkdir(folder);
     await writeNewFile(join(folder, '.gitignore'), IGNORE_ALL, FILE_MODE);
@@ -562,15 +562,18 @@ export function runClaude(
   });
 }
 
-/* The first folder under CLAUDE_SKILLS_FOLDER of each tracked file there. */
+/* Fold the Git pathspec and the folder name: a checkout can have mixed-case index paths. */
 export function trackedSkillFolders(worktree: string, env: Readonly<Record<string, string>>, skillsFolder = CLAUDE_SKILLS_FOLDER): Promise<ReadonlySet<string> | null> {
+  // Delivery inherits a login shell. Its alternate index or literal-pathspec setting
+  // must not hide tracked files in the checkout whose folders we are about to clean.
+  const checkoutEnv = Object.fromEntries(Object.entries(env).filter(([name]) => !name.toUpperCase().startsWith('GIT_')));
   return new Promise((resolve) => {
-    execFile('git', ['-C', worktree, 'ls-files', '-z', '--', skillsFolder], {
-      env, timeout: GIT_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, encoding: 'utf8',
+    execFile('git', ['-C', worktree, 'ls-files', '-z', '--', `:(icase,literal)${skillsFolder}`], {
+      env: { ...checkoutEnv, GIT_OPTIONAL_LOCKS: '0' }, timeout: GIT_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024, encoding: 'utf8',
     }, (error, stdout) => {
       if (error) return resolve(null);
       const names = String(stdout).split('\0').filter(Boolean)
-        .map((path) => path.slice(skillsFolder.length + 1).split('/')[0]);
+        .map((path) => pluginSkillFilePathKey(path.slice(skillsFolder.length + 1).split('/')[0]));
       resolve(new Set(names));
     });
   });

@@ -1,6 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
-import { createStartWorkItem, PrFixRefused, readStartPrefill, StartCreateRefused, startRequestBody } from './startRequest';
+import {
+  createStartWorkItem, NoCoordinatorRefused, PrFixRefused, readStartPrefill, StartCreateRefused, startRefusal, startRequestBody,
+} from './startRequest';
 import type { FactoryStartRequest } from '../../../../shared/factory-contract';
 
 vi.mock('../../api', () => ({ BASE: '/api/v1', authFetch: vi.fn() }));
@@ -132,6 +134,23 @@ it.each([
   expect(authFetch).toHaveBeenCalledOnce();
 });
 
+/* The sidecar refuses a Start that asks for no go on a project with no
+   coordinator session, and makes nothing, so the refusal is definite: the
+   Start box sends the Start again without the wait. Another status with the
+   same reason stays an ambiguous failure. */
+it('reads a 409 no_coordinator as a definite refusal that made nothing', async () => {
+  vi.mocked(authFetch).mockResolvedValue(Response.json({ reason: 'no_coordinator' }, { status: 409 }));
+  const error = await createStartWorkItem({ ...request, coordinator_prepares: true }, signal, 'Alpha').catch(cause => cause);
+  expect(error).toBeInstanceOf(NoCoordinatorRefused);
+  expect(error).toBeInstanceOf(StartCreateRefused);
+  expect(error.message).toBe('Alpha’s coordinator didn’t start.');
+  expect(startRefusal(409, JSON.stringify({ reason: 'no_coordinator' }))).toBe('no_coordinator');
+  expect(startRefusal(500, JSON.stringify({ reason: 'no_coordinator' }))).toBeNull();
+  vi.mocked(authFetch).mockResolvedValue(Response.json({ reason: 'no_coordinator' }, { status: 500 }));
+  const other = await createStartWorkItem({ ...request, coordinator_prepares: true }, signal, 'Alpha').catch(cause => cause);
+  expect(other).not.toBeInstanceOf(StartCreateRefused);
+});
+
 it('reads a PR refusal only from a 409', async () => {
   vi.mocked(authFetch).mockResolvedValue(Response.json({ reason: 'pr_not_yours' }, { status: 400 }));
   const error = await createStartWorkItem({ ...request, work_kind: 'pr_fix' }, signal, 'Alpha').catch(cause => cause);
@@ -151,6 +170,7 @@ it('sends work_item_id only for a to-do’s draft, and update_page_id only for a
     request_id: expect.stringMatching(/^[0-9a-f-]{36}$/), project_id: request.project_id, text: 'Fix the flaky login test',
     work_kind: 'small_fix', pick: draft.pick, opening: null, memory_level: 'warning',
   });
+  expect(startRequestBody({ ...draft, coordinatorPrepares: true })).toMatchObject({ coordinator_prepares: true });
   expect(plain).not.toHaveProperty('work_item_id');
   expect(plain).not.toHaveProperty('update_page_id');
   const todo = startRequestBody({ ...draft, workItemId: receipt.id, noteBaseVersion: 3 });

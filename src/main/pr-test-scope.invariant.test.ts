@@ -464,9 +464,21 @@ describe('paired Factory contract', () => {
     expect(merge.run).toBe(
       'python3 tooling/scripts/factory_paired_contract.py prepare --pr-side cowork --cowork-head "$PR_HEAD" --pair-branch "$HEAD_REF"',
     );
-    const setupNode = steps.findIndex(step => step.uses?.startsWith('actions/setup-node'));
-    expect(steps.indexOf(merge)).toBeLessThan(setupNode);
+    expect(steps.map(step => step.name ?? step.uses!.split('@')[0])).toEqual([
+      'actions/checkout', 'Merge each side with its factory-m0', 'actions/setup-node', 'astral-sh/setup-uv', 'Run the paired Factory tests',
+    ]);
     expect(named('Run the paired Factory tests').run).toBe('python3 tooling/scripts/factory_paired_contract.py test');
+  });
+
+  it('cannot fail and leave PR tests green', () => {
+    const job = suite['factory-contract'];
+    expect(job.if).toBe("github.base_ref == 'factory-m0'");
+    expect(job).not.toHaveProperty('continue-on-error');
+    expect(job).not.toHaveProperty('permissions');
+    for (const step of steps) {
+      expect(step).not.toHaveProperty('continue-on-error');
+      expect(step).not.toHaveProperty('if');
+    }
   });
 
   it('verifies the script\'s merge rules on every PR', () => {

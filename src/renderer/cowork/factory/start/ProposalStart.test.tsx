@@ -17,6 +17,7 @@ const host = vi.hoisted(() => ({
   checkBranch: vi.fn(),
 }));
 const fetchProject = vi.hoisted(() => vi.fn());
+const openProjectKinds = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform/host', async importActual => ({
   ...await importActual<typeof import('../../../platform/host')>(), factoryLaunch: host,
 }));
@@ -26,6 +27,7 @@ vi.mock('../../code/api', () => ({
 vi.mock('../../lib/clipboard', () => ({ copyText: vi.fn() }));
 vi.mock('../projectSettings/FactoryProjectSettings', async importActual => ({
   ...await importActual<typeof import('../projectSettings/FactoryProjectSettings')>(), useOpenBackendSettings: () => undefined,
+  useOpenFactoryProjectKinds: () => openProjectKinds,
 }));
 vi.mock('./firstStart', async importActual => ({
   ...await importActual<typeof import('./firstStart')>(), readFirstStart: vi.fn(),
@@ -784,6 +786,48 @@ describe("a hand-off's suggested picks on the card", () => {
     ...proposed('review'), ask_id: 'ask-handoff', summary: 'Build is done.',
     handoff: { kind: 'next', flow_agent: 'build', report_written: true },
     proposal: { ...proposal, flow_agent: 'review', effort: 'high', start_line: 'Review work item 12.', ...fields },
+  });
+
+  it.each([
+    ['kind_own_login', 'When this hand-off opened, the harness for Feature used your own sign-in.'],
+    ['kind_anton_outside_mindshub', 'The Feature row selected Anton, which currently runs outside MindsHub.'],
+  ] as const)('explains %s and opens the work kind, even on a MindsHub suggestion', async (hold, reason) => {
+    const ask = handoff({ work_kind: 'feature', launch_mode: 'mindshub', suggestion });
+    const { rerender } = render(cards({ ...ask, auto_start_hold: hold }));
+    expect(screen.getByText(`Auto is waiting to start Review. ${reason}`)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Open Feature harness settings' }));
+    expect(openProjectKinds).toHaveBeenCalledWith('demo', 'feature');
+
+    rerender(cards({ ...ask, auto: { decision: 'start' } }));
+    expect(screen.queryByRole('button', { name: 'Open Feature harness settings' })).toBeNull();
+  });
+
+  it('opens the personal row directly from the work-item row when the project override was skipped', async () => {
+    const ask: FactoryAsk = { ...handoff({ work_kind: 'feature' }), auto_start_hold: 'kind_own_login',
+      auto_start_hold_personal_row: true };
+    render(<FactoryAskCards layout="rows" asks={[ask]} onAnswer={onAnswer} onOpenTerminal={vi.fn()} />);
+    const row = screen.getByRole('group', { name: /Start Review/ });
+    expect(within(row).getByText(/the harness for Feature used your own sign-in/)).toBeVisible();
+    within(row).getByRole('button', { name: 'Open Feature harness settings' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(openProjectKinds).toHaveBeenCalledExactlyOnceWith(null, 'feature');
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+
+  it('shows the kind action on a reopened Anton start, and keeps a changed suggestion separate', async () => {
+    const ask: FactoryAsk = { ...handoff(), launch_failure_reason: 'own_login_changed',
+      proposal: { ...proposal, flow_agent: 'review', start_line: 'Review work item 12.', work_kind: 'feature',
+        harness: 'anton', launch_mode: null, effort: null } };
+    const rows = (value: FactoryAsk) => <FactoryAskCards layout="rows" asks={[value]} onAnswer={onAnswer} onOpenTerminal={vi.fn()} />;
+    const view = render(rows({ ...ask, auto_start_hold: 'kind_anton_outside_mindshub' }));
+    const row = screen.getByRole('group', { name: /Start Review/ });
+    expect(within(row).getByText(/the Feature row selected Anton/i)).toBeVisible();
+    await userEvent.click(within(row).getByRole('button', { name: 'Open Feature harness settings' }));
+    expect(openProjectKinds).toHaveBeenCalledExactlyOnceWith('demo', 'feature');
+    view.rerender(rows({ ...ask, proposal: { ...ask.proposal!, suggestion: {
+      by: 'build', pick: { harness: 'anton', model: null, effort: null, ultracode: false },
+    } } }));
+    expect(within(row).queryByRole('button', { name: 'Open Feature harness settings' })).toBeNull();
   });
 
   it('names the suggesting agent beside the title and tags the effort pill', () => {

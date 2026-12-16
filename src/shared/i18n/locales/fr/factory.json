@@ -126,6 +126,9 @@
   },
   "startBox": {
     "suggested": "Suggéré",
+    "suggestedTip": "Suggéré. {tip}",
+    "selectedSuggested": "Sélection : {level} · Suggéré",
+    "selectedSuggestedTip": "Sélection : {level} · Suggéré. {tip}",
     "prefillSource": {
       "kind_of_work_table": "Réglages par défaut pour ce type de travail",
       "project_default": "Réglages par défaut du mode Code de ce projet",
@@ -220,7 +223,10 @@
       "resumes": "Démarrer reprend aussi le coordinateur de {project}.",
       "missed": "Le coordinateur de {project} n’a pas démarré.",
       "openPage": "Ouvrez sa page pour le démarrer.",
-      "changed": "Le coordinateur de {project} a changé. Vérifiez la ligne sous Démarrer, puis cliquez sur Démarrer."
+      "changed": "Le coordinateur de {project} a changé. Vérifiez l’info-bulle de Démarrer, puis cliquez sur Démarrer.",
+      "unprepared": "Le coordinateur de {project} n’a pas reçu le nouveau travail. Vous pouvez toujours démarrer « Planification ».",
+      "prepares": "Le coordinateur de {project} prépare le nouveau travail avant que « Planification » ne démarre.",
+      "suggests": "Le coordinateur de {project} suggère ces choix."
     }
   },
   "trySample": {
@@ -967,6 +973,11 @@
       "shim_missing": "{helpers} manque dans le dossier bin de Cowork, donc {agent} tourne sans certains hooks et outils de Cowork.",
       "sideload_no_worktree": "Les compétences et les outils de Cowork ne peuvent pas se charger : votre organisation désactive les options de sideload de Claude Code, et ce projet n’a aucun dépôt d’où les charger. {agent} démarre sans eux."
     },
+    "autoStartHold": {
+      "kind_own_login": "Auto attend avant de démarrer {agent}. Au moment du transfert, l’environnement de {kind} utilisait votre compte personnel.",
+      "kind_anton_outside_mindshub": "Auto attend avant de démarrer {agent}. La ligne de {kind} indiquait Anton, qui s’exécute actuellement en dehors de MindsHub.",
+      "openKind": "Ouvrir les réglages de l’environnement pour {kind}"
+    },
     "refusals": {
       "row_pending": "L’agent a démarré. Cowork enregistre son onglet.",
       "setup_timed_out": "Le délai de configuration du dépôt a expiré.",
@@ -997,7 +1008,7 @@
       "go_auto_skips_asks": "Le mode Auto pourra lancer Claude sur MindsHub lorsque Cowork aura vérifié que les paramètres du projet autorisent les demandes dans la boîte de réception.",
       "goAutoSkipsAsksAnton": "Le mode Auto pourra lancer {agent} sur Anton lorsque l’approbation des écritures d’Anton retiendra chaque écriture pour une carte dans la boîte de réception.",
       "go_auto_own_login": "Auto ne démarre pas d’agent avec votre propre connexion Claude. Cliquez sur Démarrer pour lancer {agent}.",
-      "goAutoOwnLoginAnton": "Auto ne démarre pas d’agent sur Anton avec votre propre clé de fournisseur. Cliquez sur Démarrer pour lancer {agent}.",
+      "goAutoOwnLoginAnton": "Anton s’exécute actuellement en dehors de MindsHub. Cliquez sur Démarrer pour lancer {agent}.",
       "go_unsupported": "Cette version ne lance que Claude avec votre propre connexion dans un onglet Cowork.",
       "go_unanswered": "Le service de Cowork n’a pas répondu, donc {agent} n’a pas démarré.",
       "sidecar_outdated": "Le service de Cowork est plus ancien que cette application. Quittez Cowork et rouvrez-le pour le mettre à jour, puis redémarrez l’agent.",
@@ -1005,6 +1016,9 @@
       "launch_failed": "{agent} n’a pas démarré : {reason}.",
       "project_not_found": "Ce projet Cowork n’existe plus, donc {agent} n’a pas démarré.",
       "coordinator_running": "{agent} est déjà en cours d’exécution pour ce projet.",
+      "skill_warnings_changed": "Les avertissements concernant les compétences ont changé. Consultez les avertissements mis à jour avant de relancer l’agent.",
+      "skill_files_unsupported": "Un onglet Codex peut copier jusqu’à 256 fichiers annexes UTF-8 par compétence, chacun à un chemin distinct pris en charge. Modifiez les fichiers de la compétence ou choisissez le moteur Codex.",
+      "skill_paging_required": "Mettez Cowork à jour pour charger toutes les compétences de cet agent.",
       "skill_unavailable": "{agent} ne peut pas démarrer : une compétence qu’il utilise, issue de votre bibliothèque de compétences, d’une source d’équipe dans la bibliothèque de compétences du mode Code ou des compétences gérées de votre organisation, dépasse 8 MB ou ne peut pas être lue. Corrigez ou désactivez cette compétence, puis réessayez.",
       "skillUnavailableYours": "{agent} ne peut pas démarrer : {skill}, une compétence de votre bibliothèque de compétences, dépasse 8 MB ou ne peut pas être lue. Corrigez-la ou désactivez-la dans la bibliothèque de compétences, puis réessayez.",
       "skillUnavailableTeam": "{agent} ne peut pas démarrer : {skill}, une compétence de la source d’équipe {source}, dépasse 8 MB ou ne peut pas être lue. Corrigez-la dans cette source, ou retirez-la de ce projet dans la bibliothèque de compétences du mode Code, puis réessayez.",
@@ -1032,7 +1046,7 @@
       "branch_missing": "Cowork n’a pas créé la branche de l’élément de travail avant ce démarrage",
       "port_name_reserved": "un nom de port du projet remplacerait une variable dont l’agent a besoin",
       "permission_changed": "le mode d’autorisation du projet Code a changé après que cette carte l’a affiché",
-      "own_login_changed": "son environnement d’exécution utilise désormais votre propre connexion ou clé, et Auto n’y lance pas d’agent. Lancez-le vous-même",
+      "own_login_changed": "son environnement d’exécution est désormais en dehors de MindsHub. Cliquez sur Démarrer pour le lancer",
       "sideload_unconfirmed": "il démarrerait sans les compétences ni les outils de Cowork, et ce démarrage n’a pas indiqué pourquoi. Cliquez sur Démarrer pour voir l’avertissement",
       "extra_folder_unavailable": "l’un des dossiers supplémentaires du projet est introuvable, a été déplacé ou est illisible"
     },
@@ -1362,7 +1376,6 @@
     "sendWaits": "L’envoi attend que Cowork se reconnecte.",
     "none": "Aucun coordinateur pour l’instant.",
     "start": "Démarrer le coordinateur",
-    "notNow": "Pas maintenant",
     "cardTitle": "Démarrer un coordinateur pour {project} ?",
     "cardBody": "Il suit les éléments de travail de ce projet, répond à vos questions et propose des changements. Il ne change rien sans votre approbation.",
     "startFailed": "Impossible de démarrer le coordinateur. Réessayez.",
@@ -1731,7 +1744,7 @@
       "not_now": "Pas maintenant",
       "sign_off": "Validé",
       "send_back": "Renvoyé",
-      "plan_accepted": "Plan approuvé",
+      "plan_accepted": "Approuvé",
       "rerun": "Relancé",
       "approve_review_edits": "Modifications approuvées",
       "keep": "Conservé",
@@ -1811,6 +1824,10 @@
       "undo": "Annuler",
       "undoRefused": "Cet élément à faire a changé depuis que vous l’avez ajouté, donc il reste.",
       "undoFailed": "Impossible d’annuler. L’élément à faire est toujours dans la boîte de réception."
+    },
+    "coordinator": {
+      "asks": "Ajouter demande aussi à {coordinator} de suggérer son type de travail, son modèle et sa profondeur.",
+      "queues": "{coordinator} n’accepte pas encore de texte saisi. La demande attend dans sa file d’envoi."
     }
   },
   "sendRecord": {

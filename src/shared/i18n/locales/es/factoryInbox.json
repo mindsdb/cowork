@@ -48,6 +48,7 @@
     "panes": "Historial, paneles y terminal",
     "destinations": "Bandeja de entrada, agentes y biblioteca",
     "searchAll": "Buscar en todo",
+    "startWork": "Iniciar trabajo",
     "capture": "Capturar un pendiente",
     "captureText": "Capturar el texto seleccionado",
     "highlight": "Resaltar el texto seleccionado",
@@ -246,7 +247,7 @@
     "ask_for_reviews": "Pedir revisiones",
     "reproduce": "Reproducir",
     "find_cause": "Encontrar la causa",
-    "plan_fix": "Planificar la corrección",
+    "plan_fix": "Plan de correcciones",
     "fix": "Corregir",
     "verify": "Verificar",
     "read_ask": "Leer la petición",
@@ -332,7 +333,7 @@
       "next": "{agent} a continuación"
     },
     "barWithStep": "{step}. {states}",
-    "signedOff": "Aprobado"
+    "signedOff": "Con visto bueno"
   },
   "rules": {
     "itemRules": "{count, plural, one {# regla} other {# reglas}}",
@@ -519,7 +520,7 @@
       "createdBy": "{agent} creó el elemento de trabajo",
       "ask": {
         "planReview": "{agent} te pide que apruebes su plan",
-        "signOff": "{agent} pide tu aprobación final",
+        "signOff": "{agent} pide tu visto bueno",
         "nextAgent": "{agent} te pide que inicies el siguiente agente",
         "question": "{agent} te hace una pregunta",
         "permission": "{agent} pide tu permiso",
@@ -540,26 +541,26 @@
     "start": {
       "label": "Siguiente agente",
       "lineSignedOffPr": "{agent} abrió la PR #{number} y la aprobaste. Inicia {next} cuando quieras.",
-      "lineSignedOff": "{agent} está aprobado. Inicia {next} cuando quieras.",
+      "lineSignedOff": "{agent} tiene tu visto bueno. Inicia {next} cuando quieras.",
       "linePr": "{agent} abrió la PR #{number}. Inicia {next} cuando quieras.",
       "line": "Inicia {next} cuando quieras.",
-      "lineAgain": "Vuelve a iniciar {agent} cuando quieras.",
+      "lineAgain": "Vuelve a ejecutar {agent} cuando quieras.",
       "button": "Iniciar {agent}",
       "failed": "No se pudo iniciar {agent}.",
       "notNext": "{agent} no es el siguiente agente de este elemento de trabajo.",
       "redoUnavailable": "{agent} no puede volver a ejecutarse: se borraron los registros de su última sesión.",
       "goPending": "{agent} ya se está iniciando.",
       "running": "{agent} sigue en ejecución.",
-      "signOffRequired": "Aprueba el borrador de {first} antes de que se inicie {agent}.",
+      "signOffRequired": "Da el visto bueno al borrador de {first} antes de que se inicie {agent}.",
       "draftPrDue": "{agent} está abriendo primero su PR en borrador.",
       "refused": "Cowork no inició {agent}."
     },
     "signOff": {
-      "open": "Abrir la aprobación de {agent}",
-      "failed": "No se pudo abrir la aprobación de {agent}.",
-      "signedOff": "{agent} ya está aprobado.",
+      "open": "Abrir el visto bueno de {agent}",
+      "failed": "No se pudo abrir el visto bueno de {agent}.",
+      "signedOff": "{agent} ya tiene tu visto bueno.",
       "notCurrent": "{agent} no es el agente actual de este elemento de trabajo.",
-      "noStep": "{agent} no tiene un paso de aprobación.",
+      "noStep": "{agent} no tiene un paso de visto bueno.",
       "nextStarting": "El agente que sigue a {agent} ya se está iniciando."
     },
     "draft": {
@@ -579,7 +580,12 @@
       "pick": "Elige una en Configuración del proyecto"
     },
     "mode": {
-      "autoNote": "Automático solo responde lo que se abra a partir de ahora. Con tu propio inicio de sesión de Claude o ChatGPT, sigue esperándote."
+      "autoNote": "Auto solo responde a las solicitudes que se abran a partir de ahora. Auto solo inicia el siguiente agente si tanto la propuesta como la fila del tipo de trabajo eligen un entorno de MindsHub. Si esa fila no está disponible, se usa el entorno predeterminado. Auto puede seguir aprobando planes, dando el visto bueno al trabajo y respondiendo preguntas con una opción sugerida para los agentes que usan MindsHub."
+    },
+    "startCard": {
+      "kind": "Tipo",
+      "start": "Iniciar trabajo",
+      "failed": "No se pudo iniciar Planificación. Inténtalo de nuevo."
     }
   },
   "todoPage": {
@@ -606,7 +612,15 @@
       "chat": "Capturado del chat de {source}, {day}",
       "aPage": "una página de la biblioteca",
       "anAgent": "un agente"
-    }
+    },
+    "suggestion": {
+      "by": "Sugerido por {coordinator}:",
+      "depths": {
+        "lean": "Ligero",
+        "thorough": "Exhaustivo"
+      }
+    },
+    "hintSuggested": "Un pendiente no ejecuta agentes. Iniciar trabajo abre el cuadro de inicio con esta nota ya escrita y la selección que sugiere {coordinator}."
   },
   "filters": {
     "kind": {
@@ -715,7 +729,7 @@
       "next_agent": "{agent} terminó. Sigue {other_agent}.",
       "next_agent_final": "{agent} terminó",
       "next_agent_ended": "{agent} terminó sin hacer el traspaso",
-      "sign_off": "{agent} pide tu aprobación",
+      "sign_off": "{agent} pide tu visto bueno",
       "reaches_people": "{agent} pide: {target}",
       "draft_pr": "{agent} pide hacer push de {target} y abrir una PR en borrador en {repo}"
     },
