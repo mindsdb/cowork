@@ -42,7 +42,7 @@
       "notifyWhen": "Notify me when",
       "dock": "Dock icon",
       "asks": "An agent needs you",
-      "asksHelp": "It asks you something, waits on your go, or its plan is ready.",
+      "asksHelp": "It asks you something, waits on your approval, or its plan is ready.",
       "failures": "Something fails",
       "failuresHelp": "An agent stops on an error, or CI fails on a work item’s PR.",
       "notes": "An agent answers your notes",
@@ -121,7 +121,7 @@
     "signOff": "Sign off",
     "sendBack": "Send back",
     "note": "Note for the next run",
-    "rerun": "Rerun",
+    "rerun": "Run again",
     "worktreeUnavailable": "The worktree for this agent is unavailable. You can retry Start when it’s ready."
   },
   "startBox": {
@@ -138,9 +138,9 @@
     "description": "Describe the work or paste a Linear or GitHub issue link",
     "placeholder": "Fix the flaky login test",
     "kind": "Kind of work",
-    "noKind": "Start work picks",
-    "noKindName": "Kind: Start work picks",
-    "noKindLead": "With no kind picked, Start work proposes one as it hands off, and you can change it on the work item’s page.",
+    "noKind": "Auto",
+    "noKindName": "Kind: auto",
+    "noKindLead": "With no kind picked, Plan proposes one as it hands off, and you can change it on the work item’s page.",
     "offReasons": {
       "project": "Pick a project to start.",
       "text": "Describe the work to start."
@@ -188,7 +188,7 @@
       "invalidInput": "Check the description and the Project’s repository settings, then try again.",
       "existingItem": "This request already belongs to a work item. Open it from the Inbox.",
       "updatePageNotFound": "This page is no longer in the Library. Remove its address to start without it.",
-      "updatePageNotInText": "The page’s address is no longer in the text, so the agent would start without it. Start again.",
+      "updatePageNotInText": "The page’s address is no longer in the text, so the agent would start without it. Add it back, then click Start.",
       "notADraftTodo": "This to-do already started or closed.",
       "todoGone": "This to-do is gone."
     },
@@ -220,7 +220,7 @@
       "resumes": "Start also resumes {project}’s coordinator.",
       "missed": "{project}’s coordinator didn’t start.",
       "openPage": "Open its page to start it.",
-      "changed": "{project}’s coordinator changed. Check the line under Start, then click Start again."
+      "changed": "{project}’s coordinator changed. Check the line under Start, then click Start."
     }
   },
   "trySample": {
@@ -328,9 +328,9 @@
     "kinds": {
       "permission": "Permission",
       "question": "Question",
-      "plan_review": "Plan",
+      "plan_review": "Plan approval",
       "next_agent": "Next agent",
-      "sign_off": "Your sign-off",
+      "sign_off": "Sign-off",
       "reaches_people": "Reaches other people",
       "rule_proposal": "Proposed rule",
       "work_item_change": "Work item change",
@@ -459,7 +459,7 @@
       "keys": "Tab moves between the buttons · Esc closes it without answering",
       "openPlan": "Open the plan",
       "waiting": "Waiting {time}",
-      "noteNotTyped": "{agent} has your go on the plan, but Cowork didn’t type your input into its Terminal.",
+      "noteNotTyped": "{agent} has your approval of the plan, but Cowork didn’t type your input into its Terminal.",
       "yourInput": "Your input",
       "withInput": "With your input",
       "untyped": {
@@ -487,7 +487,7 @@
           "moved_on": "{agent}’s plan was answered in its Terminal first, so Cowork didn’t type your input. Type it there yourself.",
           "hold_lost": "{agent}’s plan now waits in its Terminal, so Cowork didn’t type your input. Answer the plan there, then type your input yourself."
         },
-        "answerFailed": "Cowork couldn’t confirm that {agent} has your go on the plan, so it didn’t type your input. Once {agent} has your go, type your input in its Terminal yourself."
+        "answerFailed": "Cowork couldn’t confirm that {agent} has your approval of the plan, so it didn’t type your input. Once {agent} has your approval, type your input in its Terminal yourself."
       }
     }
   },
@@ -770,19 +770,18 @@
     "resume": "Resume",
     "resumeAgent": "Resume {agent}",
     "resumeFailed": "Couldn’t resume this agent.",
-    "trustHooks": "Codex asks you before each git push and GitHub write only once it trusts Cowork’s hooks. Pick “Trust all and continue” in Codex, or trust them in /hooks, then start it again. Codex opened with no start line.",
-    "trustHooksResume": "Codex asks you before each git push and GitHub write only once it trusts Cowork’s hooks. Pick “Trust all and continue” in Codex, or trust them in /hooks, then start it again. Start again resumes its conversation.",
-    "trustHooksNotListed": "Codex’s hooks are turned off or not loaded: Codex lists none of Cowork’s hooks, so it can’t ask you before a git push or GitHub write. Turn hooks on in Codex’s config.toml, then start it again. Codex opened with no start line.",
-    "trustHooksNotListedResume": "Codex’s hooks are turned off or not loaded: Codex lists none of Cowork’s hooks, so it can’t ask you before a git push or GitHub write. Turn hooks on in Codex’s config.toml, then start it again. Start again resumes its conversation.",
-    "trustHooksNoWriteAsks": "Codex runs Cowork’s hooks only once it trusts them. Pick “Trust all and continue” in Codex, or trust them in /hooks, then start it again. Cowork made no worktree for this agent, so Codex won’t ask you before a git push or GitHub write here. Codex opened with no start line.",
-    "trustHooksNoWriteAsksResume": "Codex runs Cowork’s hooks only once it trusts them. Pick “Trust all and continue” in Codex, or trust them in /hooks, then start it again. Cowork made no worktree for this agent, so Codex won’t ask you before a git push or GitHub write here. Start again resumes its conversation.",
-    "startAgain": "Start again",
-    "startAgainFailed": "Couldn’t start this agent again.",
-    "startAgainUntrusted": "Codex doesn’t trust Cowork’s hooks yet. Trust them in Codex, then start it again.",
-    "startAgainNotListed": "Codex’s hooks are still turned off or not loaded. Turn them on in Codex’s config.toml, then start it again.",
+    "trustHooks": "Codex asks you before each git push and GitHub write only once it trusts Cowork’s hooks. Pick “Trust all and continue” in Codex, or trust them in /hooks, then click Start. Codex opened with no start line.",
+    "trustHooksResume": "Codex asks you before each git push and GitHub write only once it trusts Cowork’s hooks. Pick “Trust all and continue” in Codex, or trust them in /hooks, then click Resume. Resume continues its conversation.",
+    "trustHooksNotListed": "Codex’s hooks are turned off or not loaded: Codex lists none of Cowork’s hooks, so it can’t ask you before a git push or GitHub write. Turn hooks on in Codex’s config.toml, then click Start. Codex opened with no start line.",
+    "trustHooksNotListedResume": "Codex’s hooks are turned off or not loaded: Codex lists none of Cowork’s hooks, so it can’t ask you before a git push or GitHub write. Turn hooks on in Codex’s config.toml, then click Resume. Resume continues its conversation.",
+    "trustHooksNoWriteAsks": "Codex runs Cowork’s hooks only once it trusts them. Pick “Trust all and continue” in Codex, or trust them in /hooks, then click Start. Cowork made no worktree for this agent, so Codex won’t ask you before a git push or GitHub write here. Codex opened with no start line.",
+    "trustHooksNoWriteAsksResume": "Codex runs Cowork’s hooks only once it trusts them. Pick “Trust all and continue” in Codex, or trust them in /hooks, then click Resume. Cowork made no worktree for this agent, so Codex won’t ask you before a git push or GitHub write here. Resume continues its conversation.",
+    "startAgainFailed": "Couldn’t start this agent.",
+    "startAgainUntrusted": "Codex doesn’t trust Cowork’s hooks yet. Trust them in Codex, then try again.",
+    "startAgainNotListed": "Codex’s hooks are still turned off or not loaded. Turn them on in Codex’s config.toml, then try again.",
     "startAgainUnread": "Cowork couldn’t ask Codex whether it trusts Cowork’s hooks. Try again.",
     "pickHint": "Codex’s picker shows this agent’s conversation as the one that starts with this line. If none does, this agent’s start line never ran: press Esc and paste it.",
-    "planGoNotTyped": "Cowork started {agent} again with the go on its plan, but didn’t type the go into its Terminal. If {agent} still waits at its prompt, paste this line there.",
+    "planGoNotTyped": "Cowork started {agent} again with its plan approved, but didn’t type the approval into its Terminal. If {agent} still waits at its prompt, paste this line there.",
     "claudeCode": "Claude Code",
     "claudeCodeVersion": "Claude Code {version}",
     "codex": "Codex",
@@ -856,7 +855,9 @@
         "picksRefused": "Couldn’t save {agent}’s picks: Claude Code doesn’t take this model or effort.",
         "draftUnread": "Couldn’t load your unsent text for {agent}. Cowork won’t keep what you type here after a restart."
       }
-    }
+    },
+    "trustStart": "Start",
+    "trustResume": "Resume"
   },
   "quitDialog": {
     "title": "Quit Cowork?",
@@ -926,15 +927,15 @@
       "not_main_frame": "Start works only in Cowork's main window.",
       "launch_running": "{agent} is already starting.",
       "antonTooOld": "Anton {installed} is too old for Factory",
-      "antonUpdate": "Factory needs Anton {required} or newer. Update it in Settings › Backend, then start again.",
+      "antonUpdate": "Factory needs Anton {required} or newer. Update it in Settings › Backend, then try again.",
       "antonNotInstalled": "Anton isn’t installed in Cowork’s service",
       "antonMissingSupport": "Anton {installed} doesn’t have the worktree support Factory needs",
       "antonInstallSupported": "Install {required} or a later build that has it.",
       "anton_start_failed": "Anton couldn’t start. Try again.",
-      "anton_git_source_unwritable": "Anton can’t stage changes in a repository outside this Project. Open that repository as the Project folder, then start again.",
-      "anton_port_name_not_supported": "Anton can’t pass a configured port to its cells. Rename the port in Project settings, then start again.",
-      "anton_too_old": "The Anton in Cowork’s service can’t run Factory agents. Update it in Settings › Backend, then start again.",
-      "antonPortName": "Anton can’t pass the port {port} to its cells. Rename it in Project settings, then start again.",
+      "anton_git_source_unwritable": "Anton can’t stage changes in a repository outside this Project. Open that repository as the Project folder, then try again.",
+      "anton_port_name_not_supported": "Anton can’t pass a configured port to its cells. Rename the port in Project settings, then try again.",
+      "anton_too_old": "The Anton in Cowork’s service can’t run Factory agents. Update it in Settings › Backend, then try again.",
+      "antonPortName": "Anton can’t pass the port {port} to its cells. Rename it in Project settings, then try again.",
       "anton_start_unconfirmed": "Cowork couldn’t confirm whether Anton started. Retry to check this same start.",
       "anton_worktree_not_ready": "The agent’s worktree isn’t ready. Try again.",
       "engine_start_failed": "The engine couldn’t start. Try again.",
@@ -980,7 +981,7 @@
       "port_name_reserved": "a Project port name would replace a variable the agent needs",
       "permission_changed": "the Code Project's permission mode changed after this card showed it",
       "own_login_changed": "its harness now runs on your own sign-in or key, and Auto doesn't start an agent there. Start it yourself",
-      "sideload_unconfirmed": "it would start without skills and Cowork’s tools, and this start didn’t show why. Start again to see the warning",
+      "sideload_unconfirmed": "it would start without skills and Cowork’s tools, and this start didn’t show why. Click Start to see the warning",
       "extra_folder_unavailable": "one of the project’s extra folders is missing, moved or can’t be read"
     },
     "projectSettings": "Project settings"
@@ -1040,7 +1041,8 @@
       "done": "Done {value}",
       "failed": "Failed {value}",
       "dropped": "Dropped {value}",
-      "combined": "Combined {value}"
+      "combined": "Combined {value}",
+      "ended": "Ended {value}"
     },
     "group": {
       "count": "{shown} / {total}",
@@ -1309,13 +1311,13 @@
     "start": "Start the coordinator",
     "notNow": "Not now",
     "cardTitle": "Start a coordinator for {project}?",
-    "cardBody": "It watches this project’s work items, answers your questions and proposes changes. It changes nothing without your go.",
+    "cardBody": "It watches this project’s work items, answers your questions and proposes changes. It changes nothing without your approval.",
     "startFailed": "Couldn’t start the coordinator. Try again.",
     "checkRepositories": "Check the Project’s repository settings, then try again.",
     "placeholder": "Ask the coordinator",
     "noMessages": "No messages yet.",
     "terminalWaits": "The coordinator’s Terminal shows here once it starts.",
-    "started": "Started {agent} on {title}, after your go",
+    "started": "Started {agent} on {title}, after your approval",
     "messages": "Messages",
     "replyFrom": "{sender} · {time}",
     "reopen": "Reopen the coordinator’s page in the Cowork window and try again."
@@ -1502,12 +1504,12 @@
     "for": "For",
     "allProjects": "all your projects",
     "editSkills": "Edit in Skills",
-    "intro": "Each kind is a skill. Its row sets Start work’s picks, with the same menus as the Start box, and the mode a new work item starts in.",
+    "intro": "Each kind is a skill. Its row sets Plan’s picks, with the same menus as the Start box, and the mode a new work item starts in.",
     "projectPriority": "A row for this project wins over your own row here.",
     "enginePriority": "A row here wins over the project’s Code mode default.",
     "kind": "Kind",
     "skill": "Skill",
-    "startPicks": "Start work’s harness, model and effort",
+    "startPicks": "Plan’s harness, model and effort",
     "startsIn": "Starts in",
     "manual": "Manual",
     "auto": "Auto",
@@ -1562,7 +1564,7 @@
   },
   "permission": {
     "claudeLine": "Permissions: {mode}, from your Claude Code settings.",
-    "claudeLineUntilGo": "Permissions: {mode} until your go on the plan, from your Claude Code settings.",
+    "claudeLineUntilGo": "Permissions: {mode} until you approve the plan, from your Claude Code settings.",
     "claudeBuiltin": "Permissions: Claude Code’s built-in default (auto mode on v2.1.283 or later).",
     "claudeFallbackMode": "Permissions: {mode}, since none of your Claude Code settings files sets a mode that Claude Code applies.",
     "claudeUnknownNotJson": "Permissions: unknown, since {file} isn’t valid JSON. Claude Code skips that file, so the agent can’t start until you fix it.",
@@ -1581,13 +1583,13 @@
     "codexManaged": "{file}, which an administrator sets, outranks {userFile} for {keys}.",
     "codexManagedApproval": "{file}, which an administrator sets, outranks {userFile} for {keys}. Its {setting} also outranks “Ask in the Inbox for this agent”.",
     "codexManagedProfile": "With “Ask in the Inbox for this agent”, Codex still runs {agent} with {setting}. {file}, which an administrator sets, outranks the sandbox Cowork passes.",
-    "codexManagedProfileAfterGo": "After your go on the plan, Codex still runs {agent} with {setting}. {file}, which an administrator sets, outranks {after}.",
+    "codexManagedProfileAfterGo": "After you approve the plan, Codex still runs {agent} with {setting}. {file}, which an administrator sets, outranks {after}.",
     "codexManagedSandbox": "With “Ask in the Inbox for this agent”, Codex runs {agent} read-only. An administrator sets {setting} in {file}, and Codex then runs any other sandbox as read-only.",
-    "codexManagedSandboxAfterGo": "After your go on the plan, Codex still runs {agent} read-only. An administrator sets {setting} in {file}, and Codex then runs any other sandbox as read-only.",
-    "engineLine": "Permissions: {readOnly} (plan task mode) until your go on the plan, then {mode}, from the Code Project’s settings.",
+    "codexManagedSandboxAfterGo": "After you approve the plan, Codex still runs {agent} read-only. An administrator sets {setting} in {file}, and Codex then runs any other sandbox as read-only.",
+    "engineLine": "Permissions: {readOnly} (plan task mode) until you approve the plan, then {mode}, from the Code Project’s settings.",
     "engineReadOnly": "Permissions: {mode}, since {agent} changes no code.",
     "recommended": "Recommended for {agent}: {setting}.",
-    "recommendedUntilGo": "Recommended for {agent}: {setting}, then {after} after your go on the plan.",
+    "recommendedUntilGo": "Recommended for {agent}: {setting}, then {after} once you approve the plan.",
     "autoNote": "In Claude Code’s auto permission mode, a classifier decides instead of asking you, so the Inbox shows few or no permission asks from this agent.",
     "dontAsk": "Your Claude Code is in dontAsk mode, so it denies whatever would ask. The Inbox gets no permission asks from {agent}.",
     "claudeSkipsAsks": "This agent runs without Claude Code’s asks, so the Inbox gets none from it, apart from its Linear and GitHub tools and {push}, which still ask first.",
@@ -1663,7 +1665,6 @@
     "note": "Your note: “{note}”",
     "byAuto": "{answer} · by Auto",
     "kinds": {
-      "sign_off": "Sign-off",
       "picks": "Picks"
     },
     "answers": {

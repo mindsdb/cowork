@@ -381,7 +381,7 @@ function harness(options: HarnessOptions = {}): Harness {
 
 const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
 /* The line a held plan's go carries, which is the sidecar's to word. */
-const GO_LINE = 'Your plan has the go. Go on to Code.';
+const GO_LINE = 'Your plan is approved. Go on to Code.';
 
 describe('Claude Code on MindsHub', () => {
   const configDir = '/Users/me/.cowork/claude-mindshub/project-1';

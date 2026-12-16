@@ -67,7 +67,7 @@
     "sources": "資料"
   },
   "writers": {
-    "start_work": "作業開始",
+    "start_work": "計画",
     "build": "実装",
     "review": "レビュー",
     "debug": "デバッグ",
@@ -368,7 +368,7 @@
     "needs_you": "応答を待っています。返信するまで、メモは送信キューで待機します。",
     "resume": "停止中です。送信するとメモを渡して再開します。",
     "resumeWithCoordinator": "停止中です。送信するとコーディネーター、作成者の順に再開します。",
-    "endedRecipient": "終了しました。再開には確認が必要です。",
+    "endedRecipient": "終了しました。再び開くには承認が必要です。",
     "held": "メモは入力を受け付けるまで待機します。",
     "oversize": "メッセージは {length} 文字です。上限は {limit} 文字です。",
     "previewFailed": "メッセージの長さを確認できませんでした。",

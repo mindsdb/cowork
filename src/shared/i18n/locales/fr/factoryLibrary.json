@@ -67,7 +67,7 @@
     "sources": "Source"
   },
   "writers": {
-    "start_work": "Démarrer le travail",
+    "start_work": "Planification",
     "build": "Réalisation",
     "review": "Révision",
     "debug": "Débogage",
@@ -368,7 +368,7 @@
     "needs_you": "Il vous attend. Vos notes restent dans sa file d’envoi jusqu’à votre réponse.",
     "resume": "Il est arrêté. L’envoi le relance avec vos notes.",
     "resumeWithCoordinator": "Il est arrêté. L’envoi relance le coordinateur puis l’auteur.",
-    "endedRecipient": "Il a terminé. Sa réouverture nécessite votre accord.",
+    "endedRecipient": "Clôturé. Sa réouverture nécessite votre approbation.",
     "held": "Vos notes attendent qu’il puisse les recevoir.",
     "oversize": "Le message contient {length} caractères. La limite est de {limit}.",
     "previewFailed": "Impossible de vérifier la longueur du message.",

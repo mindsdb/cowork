@@ -19,12 +19,12 @@
     "for": "対象",
     "allProjects": "すべてのプロジェクト",
     "editSkills": "スキルで編集",
-    "intro": "作業の種類ごとにスキルがあります。各行では、開始ボックスと同じメニューで、作業開始時の選択と、新しい作業項目の開始モードを設定します。",
+    "intro": "作業の種類ごとにスキルがあります。各行では、開始ボックスと同じメニューで「計画」の選択と、新しい作業項目の開始モードを設定します。",
     "projectPriority": "このプロジェクトに設定した行が、全プロジェクト用の行より優先されます。",
     "enginePriority": "この行は、プロジェクトのコードモードの既定値より優先されます。",
     "kind": "種類",
     "skill": "スキル",
-    "startPicks": "作業開始時のハーネス、モデル、推論の強度",
+    "startPicks": "「計画」のハーネス、モデル、推論の強度",
     "startsIn": "開始モード",
     "manual": "手動",
     "auto": "自動",
@@ -106,7 +106,7 @@
       "notifyWhen": "通知するタイミング",
       "dock": "Dockアイコン",
       "asks": "エージェントが応答を求めたとき",
-      "asksHelp": "質問、承認待ち、またはプランの準備完了を知らせます。",
+      "asksHelp": "質問があるとき、承認を待っているとき、またはプランの準備ができたときに通知します。",
       "failures": "エラーが発生したとき",
       "failuresHelp": "エージェントがエラーで停止したとき、または作業項目のPRでCIが失敗したとき。",
       "notes": "エージェントがメモに回答したとき",
@@ -206,9 +206,9 @@
     "description": "作業内容を入力するか、LinearまたはGitHubのIssueのリンクを貼り付けてください",
     "placeholder": "不安定なログインテストを修正する",
     "kind": "作業の種類",
-    "noKind": "作業開始が選択",
-    "noKindName": "種類：作業開始が選択",
-    "noKindLead": "種類を選ばない場合は、作業開始が引き継ぎ時に種類を提案します。提案された種類は作業項目のページで変更できます。",
+    "noKind": "自動",
+    "noKindName": "種類：自動",
+    "noKindLead": "種類を選ばない場合は、「計画」が引き継ぎ時に種類を提案します。提案された種類は作業項目のページで変更できます。",
     "offReasons": {
       "project": "開始するにはプロジェクトを選択してください。",
       "text": "開始するには作業内容を入力してください。"
@@ -254,7 +254,7 @@
       "invalidInput": "説明とプロジェクトのリポジトリ設定を確認して、もう一度お試しください。",
       "existingItem": "このリクエストにはすでに作業項目が関連付けられています。受信トレイから開いてください。",
       "updatePageNotFound": "このページはもうライブラリにありません。ページなしで開始するには、ページのアドレスを削除してください。",
-      "updatePageNotInText": "ページのアドレスがテキストにないため、エージェントはこのページなしで開始されます。もう一度開始してください。",
+      "updatePageNotInText": "ページのアドレスがテキストにないため、エージェントはこのページなしで開始されます。アドレスを戻してから、「開始」をクリックしてください。",
       "notADraftTodo": "このToDoはすでに開始されたか閉じられています。",
       "todoGone": "このToDoはもうありません。"
     },
@@ -284,7 +284,7 @@
       "resumes": "「開始」は {project} のコーディネーターも再開します。",
       "missed": "{project} のコーディネーターは起動しませんでした。",
       "openPage": "ページを開いて起動してください。",
-      "changed": "{project} のコーディネーターの状態が変わりました。「開始」の下の行を確認し、もう一度「開始」をクリックしてください。"
+      "changed": "{project} のコーディネーターの状態が変わりました。「開始」の下の行を確認してから、「開始」をクリックしてください。"
     }
   },
   "trySample": {
@@ -392,9 +392,9 @@
     "kinds": {
       "permission": "権限",
       "question": "質問",
-      "plan_review": "プラン",
+      "plan_review": "プランの承認",
       "next_agent": "次のエージェント",
-      "sign_off": "あなたの承認",
+      "sign_off": "最終承認",
       "reaches_people": "他の人に届く操作",
       "rule_proposal": "提案されたルール",
       "work_item_change": "作業項目の変更",
@@ -503,7 +503,7 @@
     "plan": {
       "keepPlanning": "計画を続ける",
       "approveFix": "修正プランを承認",
-      "approveBuild": "ビルドプランを承認",
+      "approveBuild": "実装プランを承認",
       "fixQuestion": "{agent}の修正プランを承認しますか？",
       "questionNoAgent": "プランを承認しますか？",
       "ready": "{agent}のプランができました",
@@ -834,19 +834,18 @@
     "resume": "再開",
     "resumeAgent": "{agent} を再開",
     "resumeFailed": "このエージェントを再開できませんでした。",
-    "trustHooks": "CodexがCoworkのフックを信頼している場合にのみ、git pushとGitHubへの書き込みの前に毎回確認されます。Codexで「Trust all and continue」を選ぶか、/hooksで信頼してから、もう一度開始してください。Codexは開始行なしで開きました。",
-    "trustHooksResume": "CodexがCoworkのフックを信頼している場合にのみ、git pushとGitHubへの書き込みの前に毎回確認されます。Codexで「Trust all and continue」を選ぶか、/hooksで信頼してから、もう一度開始してください。もう一度開始すると、その会話を再開します。",
-    "trustHooksNotListed": "Codexのフックがオフになっているか、読み込まれていません。CodexにCoworkのフックが1つも表示されないため、git pushやGitHubへの書き込みの前に確認できません。Codexのconfig.tomlでフックをオンにしてから、もう一度開始してください。Codexは開始行なしで開きました。",
-    "trustHooksNotListedResume": "Codexのフックがオフになっているか、読み込まれていません。CodexにCoworkのフックが1つも表示されないため、git pushやGitHubへの書き込みの前に確認できません。Codexのconfig.tomlでフックをオンにしてから、もう一度開始してください。もう一度開始すると、その会話を再開します。",
-    "trustHooksNoWriteAsks": "CodexはCoworkのフックを信頼した場合にのみ実行します。Codexで「Trust all and continue」を選ぶか、/hooksで信頼してから、もう一度開始してください。Coworkはこのエージェント用のワークツリーを作成していないため、ここではgit pushやGitHubへの書き込みの前にCodexは確認しません。Codexは開始行なしで開きました。",
-    "trustHooksNoWriteAsksResume": "CodexはCoworkのフックを信頼した場合にのみ実行します。Codexで「Trust all and continue」を選ぶか、/hooksで信頼してから、もう一度開始してください。Coworkはこのエージェント用のワークツリーを作成していないため、ここではgit pushやGitHubへの書き込みの前にCodexは確認しません。もう一度開始すると、その会話を再開します。",
-    "startAgain": "もう一度開始",
-    "startAgainFailed": "このエージェントをもう一度開始できませんでした。",
-    "startAgainUntrusted": "CodexはまだCoworkのフックを信頼していません。Codexで信頼してから、もう一度開始してください。",
-    "startAgainNotListed": "Codexのフックはまだオフになっているか、読み込まれていません。Codexのconfig.tomlでオンにしてから、もう一度開始してください。",
+    "trustHooks": "CodexがCoworkのフックを信頼している場合にのみ、git pushとGitHubへの書き込みの前に毎回確認されます。Codexで「Trust all and continue」を選ぶか、/hooksで信頼してから、「開始」をクリックしてください。Codexは開始行なしで開きました。",
+    "trustHooksResume": "CodexがCoworkのフックを信頼している場合にのみ、git pushとGitHubへの書き込みの前に毎回確認されます。Codexで「Trust all and continue」を選ぶか、/hooksで信頼してから、「再開」をクリックしてください。「再開」をクリックすると、その会話の続きから始まります。",
+    "trustHooksNotListed": "Codexのフックがオフになっているか、読み込まれていません。CodexにCoworkのフックが1つも表示されないため、git pushやGitHubへの書き込みの前に確認できません。Codexのconfig.tomlでフックをオンにしてから、「開始」をクリックしてください。Codexは開始行なしで開きました。",
+    "trustHooksNotListedResume": "Codexのフックがオフになっているか、読み込まれていません。CodexにCoworkのフックが1つも表示されないため、git pushやGitHubへの書き込みの前に確認できません。Codexのconfig.tomlでフックをオンにしてから、「再開」をクリックしてください。「再開」をクリックすると、その会話の続きから始まります。",
+    "trustHooksNoWriteAsks": "CodexはCoworkのフックを信頼した場合にのみ実行します。Codexで「Trust all and continue」を選ぶか、/hooksで信頼してから、「開始」をクリックしてください。Coworkはこのエージェント用のワークツリーを作成していないため、ここではgit pushやGitHubへの書き込みの前にCodexは確認しません。Codexは開始行なしで開きました。",
+    "trustHooksNoWriteAsksResume": "CodexはCoworkのフックを信頼した場合にのみ実行します。Codexで「Trust all and continue」を選ぶか、/hooksで信頼してから、「再開」をクリックしてください。Coworkはこのエージェント用のワークツリーを作成していないため、ここではgit pushやGitHubへの書き込みの前にCodexは確認しません。「再開」をクリックすると、その会話の続きから始まります。",
+    "startAgainFailed": "このエージェントを開始できませんでした。",
+    "startAgainUntrusted": "CodexはまだCoworkのフックを信頼していません。Codexで信頼してから、もう一度お試しください。",
+    "startAgainNotListed": "Codexのフックはまだオフになっているか、読み込まれていません。Codexのconfig.tomlでオンにしてから、もう一度お試しください。",
     "startAgainUnread": "CodexがCoworkのフックを信頼しているかどうかを確認できませんでした。もう一度お試しください。",
     "pickHint": "Codexの選択画面では、この行で始まる会話がこのエージェントの会話です。該当する会話がない場合、このエージェントの開始行は実行されていません。Escキーを押してから貼り付けてください。",
-    "planGoNotTyped": "Cowork はプランの承認を受けて{agent}を再開しましたが、承認の行をターミナルに入力しませんでした。{agent}がまだプロンプトで待機している場合は、この行を貼り付けてください。",
+    "planGoNotTyped": "Cowork はプランを承認済みの状態で{agent}をもう一度開始しましたが、承認をターミナルに入力しませんでした。{agent}がまだプロンプトで待機している場合は、この行を貼り付けてください。",
     "claudeCode": "Claude Code",
     "claudeCodeVersion": "Claude Code {version}",
     "codex": "Codex",
@@ -920,7 +919,9 @@
         "picksRefused": "{agent}の選択を保存できませんでした。Claude Codeはこのモデルまたは推論の強度に対応していません。",
         "draftUnread": "{agent}への未送信のテキストを読み込めませんでした。ここに入力した内容は、再起動後には保持されません。"
       }
-    }
+    },
+    "trustStart": "開始",
+    "trustResume": "再開"
   },
   "quitDialog": {
     "title": "Coworkを終了しますか？",
@@ -990,15 +991,15 @@
       "not_main_frame": "開始はCoworkのメインウィンドウでのみ使えます。",
       "launch_running": "{agent}はすでに開始しています。",
       "antonTooOld": "Anton {installed} は古いため Factory で使用できません",
-      "antonUpdate": "Factory には Anton {required} 以降が必要です。設定 › バックエンドで更新してから、もう一度開始してください。",
+      "antonUpdate": "Factory には Anton {required} 以降が必要です。設定 › バックエンドで更新してから、もう一度お試しください。",
       "antonNotInstalled": "Anton が Cowork のサービスにインストールされていません",
       "antonMissingSupport": "Anton {installed} には Factory に必要なワークツリーのサポートがありません",
       "antonInstallSupported": "{required}、またはこのサポートを含むそれ以降のビルドをインストールしてください。",
       "anton_start_failed": "Anton を開始できませんでした。もう一度お試しください。",
-      "anton_git_source_unwritable": "Anton はこのプロジェクト外のリポジトリで変更をステージできません。そのリポジトリをプロジェクトフォルダーとして開き、もう一度開始してください。",
-      "anton_port_name_not_supported": "設定されたポートを Anton のセルに渡せません。プロジェクト設定でポート名を変更し、もう一度開始してください。",
-      "anton_too_old": "Cowork のサービスの Anton では Factory のエージェントを実行できません。設定 › バックエンドで更新してから、もう一度開始してください。",
-      "antonPortName": "ポート {port} を Anton のセルに渡せません。プロジェクト設定で名前を変更し、もう一度開始してください。",
+      "anton_git_source_unwritable": "Anton はこのプロジェクト外のリポジトリで変更をステージできません。そのリポジトリをプロジェクトフォルダーとして開き、もう一度お試しください。",
+      "anton_port_name_not_supported": "設定されたポートを Anton のセルに渡せません。プロジェクト設定でポート名を変更してから、もう一度お試しください。",
+      "anton_too_old": "Cowork のサービスの Anton では Factory のエージェントを実行できません。設定 › バックエンドで更新してから、もう一度お試しください。",
+      "antonPortName": "ポート {port} を Anton のセルに渡せません。プロジェクト設定で名前を変更してから、もう一度お試しください。",
       "anton_start_unconfirmed": "Cowork は Anton が開始したか確認できませんでした。再試行すると、今回の起動状況を確認できます。",
       "anton_worktree_not_ready": "エージェントの作業ツリーの準備ができていません。もう一度お試しください。",
       "engine_start_failed": "エンジンを開始できませんでした。もう一度お試しください。",
@@ -1044,7 +1045,7 @@
       "port_name_reserved": "プロジェクトのポート名が、エージェントに必要な変数を置き換えてしまいます",
       "permission_changed": "このカードの表示後に、コードプロジェクトの権限モードが変更されました",
       "own_login_changed": "その実行環境があなた自身のサインインまたはキーで動作するようになり、Auto はそこでエージェントを起動しません。ご自身で開始してください",
-      "sideload_unconfirmed": "スキルとCoworkのツールなしで開始されるところでしたが、この開始ではその理由が表示されていませんでした。もう一度開始すると警告が表示されます",
+      "sideload_unconfirmed": "スキルとCoworkのツールなしで開始されるところでしたが、この開始ではその理由が表示されていませんでした。「開始」をクリックすると警告が表示されます",
       "extra_folder_unavailable": "プロジェクトの追加フォルダのいずれかが見つからないか、移動されたか、読み取れません"
     },
     "projectSettings": "プロジェクト設定"
@@ -1104,7 +1105,8 @@
       "done": "完了 {value}",
       "failed": "失敗 {value}",
       "dropped": "破棄 {value}",
-      "combined": "統合済み {value}"
+      "combined": "統合済み {value}",
+      "ended": "終了 {value}"
     },
     "group": {
       "count": "{shown} / {total}",
@@ -1373,13 +1375,13 @@
     "start": "コーディネーターを開始",
     "notNow": "今はしない",
     "cardTitle": "{project}のコーディネーターを開始しますか？",
-    "cardBody": "このプロジェクトの作業項目を見守り、質問に答え、変更を提案します。あなたの許可なしには何も変更しません。",
+    "cardBody": "このプロジェクトの作業項目を見守り、質問に答え、変更を提案します。あなたの承認なしには何も変更しません。",
     "startFailed": "コーディネーターを開始できませんでした。もう一度お試しください。",
     "checkRepositories": "プロジェクトのリポジトリ設定を確認して、もう一度お試しください。",
     "placeholder": "コーディネーターに質問",
     "noMessages": "メッセージはまだありません。",
     "terminalWaits": "コーディネーターを開始すると、そのターミナルがここに表示されます。",
-    "started": "あなたの許可を受けて、{title}で{agent}を開始しました",
+    "started": "あなたの承認を受けて、{title}で{agent}を開始しました",
     "messages": "メッセージ",
     "replyFrom": "{sender} · {time}",
     "reopen": "Coworkのウィンドウでコーディネーターのページを開き直して、もう一度お試しください。"
@@ -1587,7 +1589,7 @@
     "engineLine": "権限: プランを承認するまでは{readOnly}（プランモード）、その後は {mode}（コードプロジェクトの設定より）。",
     "engineReadOnly": "権限: {mode}。{agent}はコードを変更しません。",
     "recommended": "{agent}の推奨: {setting}。",
-    "recommendedUntilGo": "{agent}の推奨: {setting}、プランの承認後は {after}。",
+    "recommendedUntilGo": "{agent}の推奨: {setting}、プランを承認したら {after}。",
     "autoNote": "Claude Code の auto 権限モードでは、確認する代わりに分類器が判断するため、このエージェントからの権限リクエストは受信トレイにほとんど、またはまったく表示されません。",
     "dontAsk": "Claude Code が dontAsk モードのため、確認が必要な操作はすべて拒否されます。{agent}からの権限リクエストは受信トレイに届きません。",
     "claudeSkipsAsks": "このエージェントは Claude Code の確認なしで実行されるため、受信トレイにリクエストは届きません。ただし、Linear と GitHub のツールと {push} は引き続き先に確認します。",
@@ -1663,7 +1665,6 @@
     "note": "あなたのメモ:「{note}」",
     "byAuto": "{answer} · Auto による",
     "kinds": {
-      "sign_off": "承認",
       "picks": "選択"
     },
     "answers": {

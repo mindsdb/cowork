@@ -130,7 +130,7 @@ describe('the Work items list', () => {
     render(<List showItem={showItem} />);
     const a = within(row('A asks'));
     expect(a.getByText('Kind: Feature')).toHaveClass('sr-only');
-    expect(a.getByRole('img', { name: /^Start work done, Build/ })).toBeInTheDocument();
+    expect(a.getByRole('img', { name: /^Plan done, Build/ })).toBeInTheDocument();
     expect(a.getByText('1 ask')).toBeVisible();
     expect(a.getByText('PR #812', { selector: '[aria-hidden="true"]' })).toBeVisible();
     expect(a.getByText('Due today')).toHaveClass('sr-only');

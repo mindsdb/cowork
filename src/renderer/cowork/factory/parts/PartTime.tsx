@@ -24,7 +24,8 @@ import { cn } from '../../lib/cn';
 import { CalendarGlyph, MoonGlyph, StopGlyph } from './glyphs';
 import './parts.css';
 
-export type PartTimeKind = 'waiting' | 'running' | 'idle' | 'stopped' | 'due' | 'dueToday' | 'done' | 'failed' | 'dropped' | 'combined';
+/* `done` is a work item's or a part's; `ended` is an agent's. */
+export type PartTimeKind = 'waiting' | 'running' | 'idle' | 'stopped' | 'due' | 'dueToday' | 'done' | 'ended' | 'failed' | 'dropped' | 'combined';
 
 const TIME_ICONS: Readonly<Record<PartTimeKind, LucideIcon>> = {
   waiting: Hourglass,
@@ -34,6 +35,7 @@ const TIME_ICONS: Readonly<Record<PartTimeKind, LucideIcon>> = {
   due: CalendarGlyph,
   dueToday: CalendarGlyph,
   done: Check,
+  ended: Check,
   failed: CircleX,
   dropped: StopGlyph,
   combined: GitMerge,

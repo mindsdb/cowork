@@ -67,7 +67,7 @@
     "sources": "Source"
   },
   "writers": {
-    "start_work": "Start work",
+    "start_work": "Plan",
     "build": "Build",
     "review": "Review",
     "debug": "Debug",
@@ -368,7 +368,7 @@
     "needs_you": "Needs you. Your notes wait in its send queue until you answer.",
     "resume": "Stopped. Send resumes it with your notes.",
     "resumeWithCoordinator": "Stopped. Send resumes the coordinator first, then the writer.",
-    "endedRecipient": "Ended. Reopening needs your go.",
+    "endedRecipient": "Ended. Reopening needs your approval.",
     "held": "Your notes wait until it can take input.",
     "oversize": "The message is {length} characters. The limit is {limit}.",
     "previewFailed": "Couldn’t check the message length.",

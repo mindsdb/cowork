@@ -226,7 +226,7 @@
     "capturedFrom": "가져온 곳"
   },
   "agents": {
-    "start_work": "작업 시작",
+    "start_work": "계획",
     "build": "구현",
     "review": "검토",
     "debug": "디버그",
@@ -237,9 +237,9 @@
   "steps": {
     "draft": "초안",
     "ticket_draft": "티켓 초안",
-    "sign_off": "내 승인",
+    "sign_off": "최종 승인",
     "create_ticket": "티켓 만들기",
-    "plan": "계획",
+    "plan": "구현 계획",
     "code": "코드",
     "fix_plan": "수정 계획",
     "push_fixes": "수정 푸시",
@@ -272,7 +272,7 @@
     "general": "일반"
   },
   "kind": {
-    "pickedByStartWork": "{kind}(작업 시작이 선택)",
+    "pickedByStartWork": "{kind}(‘계획’이 선택)",
     "change": "변경",
     "named": "유형: {kind}",
     "fixed": "작업 유형을 더 이상 변경할 수 없습니다."
@@ -300,7 +300,7 @@
     "stopped": "중지됨",
     "interrupted": "중단됨",
     "failed": "실패",
-    "done": "완료"
+    "done": "종료됨"
   },
   "partStates": {
     "proposed": "제안됨",
@@ -447,7 +447,6 @@
     "standing": {
       "todo": "할 일"
     },
-    "groupDone": "완료",
     "cards": {
       "description": "설명",
       "findings": "조사 결과",
@@ -545,7 +544,6 @@
       "linePr": "{agent}이(가) PR #{number}을(를) 열었습니다. 준비되면 {next}을(를) 시작하세요.",
       "line": "준비되면 {next}을(를) 시작하세요.",
       "lineAgain": "준비되면 {agent}을(를) 다시 시작하세요.",
-      "lineAgainStartWork": "준비되면 다시 시작하세요.",
       "button": "{agent} 시작",
       "failed": "{agent}을(를) 시작할 수 없습니다.",
       "notNext": "{agent}은(는) 이 작업 항목의 다음 에이전트가 아닙니다.",

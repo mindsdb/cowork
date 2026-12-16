@@ -282,8 +282,8 @@ describe('stepLabel', () => {
   it('keeps the reported step on a work item marked done before its last step, which nobody signed off', () => {
     expect(label({ state: 'done', flow_step: 'build', agent_step: 'code', closed_reason: 'done' })).toBe('Build · Code');
     expect(label({ state: 'done', flow_step: 'build', agent_step: null, closed_reason: 'done' })).toBe('Build');
-    /* Start work is a kindless work item's only step until it picks the kind. */
-    expect(label({ work_kind: null, state: 'done', flow_step: 'start_work', agent_step: null, closed_reason: 'done' })).toBe('Start work');
+    /* Plan is a kindless work item's only step until it picks the kind. */
+    expect(label({ work_kind: null, state: 'done', flow_step: 'start_work', agent_step: null, closed_reason: 'done' })).toBe('Plan');
   });
 });
 
@@ -292,7 +292,7 @@ describe('progressLabel', () => {
   const label = (fields: Partial<InboxWorkItem>) => progressLabel(inbox, buildEntries(snapshot({ work_items: [workItem(12, fields)] }))[0]);
 
   it("never reads Picks: a stored picks step reads as the agent's first step", () => {
-    expect(label({ work_kind: 'feature', flow_step: 'build', agent_step: 'picks' })).toBe('Build · Plan');
+    expect(label({ work_kind: 'feature', flow_step: 'build', agent_step: 'picks' })).toBe('Build · Build plan');
     expect(label({ work_kind: 'debug', flow_step: 'review', agent_step: 'picks' })).toBe('Review · Verify');
     expect(label({ work_kind: 'feature', flow_step: 'build', agent_step: 'code' })).toBe('Build · Code');
   });

@@ -244,7 +244,7 @@ describe('buildRelaunchArgs', () => {
     const planning = { permission_mode: 'plan', permission_pick: 'plan' } as const;
     for (const mode of ['default', 'acceptEdits'] as const) {
       const held = buildRelaunchArgs({
-        answer: answer({ ...planning, held_plan_go: { permission_mode: mode, line: 'Your plan has the go. Go on to Code.', note: null } }), sessionFolder: FOLDER,
+        answer: answer({ ...planning, held_plan_go: { permission_mode: mode, line: 'Your plan is approved. Go on to Code.', note: null } }), sessionFolder: FOLDER,
         transcriptMode: inTranscript('plan'), newHarnessSessionId: NEW_ID, coworkTools: 'flags', extraFolders: [],
       });
       if (!held.ok) throw new Error(held.refused);
