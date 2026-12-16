@@ -803,6 +803,92 @@ describe("Project settings' GitHub account picker", { timeout: 20_000 }, () => {
     ]);
   });
 
+  it("lists the user's usable accounts when the project has none, and a pick checks its account so Save attaches it", async () => {
+    stored = { ...twoAccountProject(), connections: [] };
+    const none = { ...savedAccounts, connections: [], repository_connections: { 'api-1a2b3c4d': null, 'web-1a2b3c4d': null } };
+    const { route, writes } = connectionsRoute({
+      read: () => Response.json(none),
+      write: (patch) => Response.json({ ...none, repository_connections: { ...none.repository_connections, ...patch.repository_connections } }),
+    });
+    /* The server leaves `status` null on a healthy account. */
+    const accounts = [
+      { engine: 'github', name: 'work-gh', display_name: 'Work', status: null },
+      { engine: 'github', name: 'personal-gh', display_name: 'Personal', status: null },
+      { engine: 'github', name: 'old-gh', display_name: 'Old', status: 'needs_reconnect' },
+    ];
+    const user = userEvent.setup({ delay: null });
+    const dialog = await openFromFactoryView(user, 'api-1a2b3c4d', { connections: accounts });
+
+    const api = await within(dialog).findByRole('combobox', { name: 'acme/api' });
+    expect(api).toBeEnabled();
+    expect(api).toHaveTextContent('Pick a GitHub connection');
+    expect(api.className).toContain('border-warning');
+    await waitFor(() => expect(api).toHaveFocus());
+    expect(within(dialog).getByRole('checkbox', { name: /^Personal/ })).not.toBeChecked();
+    await user.click(api);
+    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual(['Pick a GitHub connection', 'Work', 'Personal']);
+    await user.click(screen.getByRole('option', { name: 'Personal' }));
+    expect(api).toHaveTextContent('Personal');
+    expect(within(dialog).getByRole('checkbox', { name: /^Personal/ })).toBeChecked();
+    expect(within(dialog).getByRole('checkbox', { name: /^Work/ })).not.toBeChecked();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const [, values] = codingApi.updateProject.mock.calls[0];
+    expect(values.connections).toEqual([expect.objectContaining({ provider: 'github', name: 'personal-gh' })]);
+    expect(writes).toEqual([{ repository_connections: { 'api-1a2b3c4d': 'personal-gh' } }]);
+    const write = route.mock.calls.findIndex(([, init]) => init?.method === 'PATCH');
+    expect(codingApi.updateProject.mock.invocationCallOrder[0]).toBeLessThan(route.mock.invocationCallOrder[write]);
+  });
+
+  it('keeps listing the usable accounts after a pick checks one, and a pick that moves on unchecks the account it checked', async () => {
+    const base = twoAccountProject();
+    stored = { ...base, connections: [], resources: base.resources.map((resource) => resource.kind === 'repository' ? { ...resource, connector_name: null } : resource) };
+    const none = { ...savedAccounts, connections: [], repository_connections: { 'api-1a2b3c4d': null, 'web-1a2b3c4d': null } };
+    const { writes } = connectionsRoute({
+      read: () => Response.json(none),
+      write: (patch) => Response.json({ ...none, repository_connections: { ...none.repository_connections, ...patch.repository_connections } }),
+    });
+    const accounts = [
+      { engine: 'github', name: 'work-gh', display_name: 'Work', status: null },
+      { engine: 'github', name: 'personal-gh', display_name: 'Personal', status: null },
+    ];
+    const user = userEvent.setup({ delay: null });
+    const dialog = await openFromFactoryView(user, 'api-1a2b3c4d', { connections: accounts });
+    const checkbox = (account: string) => within(dialog).getByRole('checkbox', { name: new RegExp(`^${account}`) });
+    /* Opens a repository's picker and answers what it lists; the list stays open for the next click. */
+    const listed = async (repository: string) => {
+      await user.click(await within(dialog).findByRole('combobox', { name: repository }));
+      return (await screen.findAllByRole('option')).map((option) => option.textContent);
+    };
+
+    await pick(user, dialog, 'acme/api', 'Personal');
+    expect(checkbox('Personal')).toBeChecked();
+    /* The other repository launches with the one checked account, and may take another. */
+    const web = within(dialog).getByRole('combobox', { name: 'acme/web' });
+    expect(web).toHaveTextContent('Use Personal');
+    expect(web.className).not.toContain('border-warning');
+    expect(await listed('acme/web')).toEqual(['Use Personal', 'Work', 'Personal']);
+    await user.click(screen.getByRole('option', { name: 'Use Personal' }));
+
+    expect(await listed('acme/api')).toEqual(['Use Personal', 'Work', 'Personal']);
+    await user.click(screen.getByRole('option', { name: 'Work' }));
+    expect(checkbox('Work')).toBeChecked();
+    expect(checkbox('Personal')).not.toBeChecked();
+
+    await pick(user, dialog, 'acme/api', 'Use Work');
+    expect(checkbox('Work')).not.toBeChecked();
+    const api = within(dialog).getByRole('combobox', { name: 'acme/api' });
+    expect(api).toHaveTextContent('Pick a GitHub connection');
+    expect(api.className).toContain('border-warning');
+    await pick(user, dialog, 'acme/api', 'Work');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(codingApi.updateProject.mock.calls[0][1].connections).toEqual([expect.objectContaining({ provider: 'github', name: 'work-gh' })]);
+    expect(writes).toEqual([{ repository_connections: { 'api-1a2b3c4d': 'work-gh' } }]);
+  });
+
   it.each([403, 404])('draws no picker and no error when the connections read answers %i, and the dialog still saves', async (status) => {
     stored = twoAccountProject();
     const { route, writes } = connectionsRoute({ read: () => Response.json({ detail: 'not available on shared deployments yet' }, { status }) });

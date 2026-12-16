@@ -15,7 +15,7 @@ import type { PageSave, PageSummary, PageVersion } from '../library/pages';
    first keeps that load out of the edit test's wait for the editor. */
 import '../../components/markdown/MarkdownEditor';
 import { FactoryWorkItemActions, useWorkItemActions, WorkItemActionsProvider, type WorkItemActions } from '../keys/workItemActions';
-import { agent, ask, draftPrAsk, minutesAgo, NOW, snapshot, workItem } from './inboxFixtures';
+import { agent, ask, DRAFT_PR_GRANT, draftPrAsk, minutesAgo, NOW, snapshot, workItem } from './inboxFixtures';
 import { buildEntries, type InboxSnapshot, type InboxWorkItem } from './inboxModel';
 import { useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
 import { useWorkItemHistory } from './useWorkItemHistory';
@@ -877,6 +877,31 @@ describe('the History pill', () => {
     await user.click(await screen.findByRole('tab', { name: 'History 2' }));
     const rows = within(screen.getByRole('region', { name: 'Your answers on this work item' })).getAllByRole('listitem');
     expect(rows.map(row => row.getAttribute('data-factory-ask'))).toEqual(['signed-off', 'denied']);
+  });
+
+  it('reads the answers again after a change the store reports, so an allowed draft PR’s row says why it opened no PR', async () => {
+    /* The ask closes as Allow once before the push, so the first read has no
+       failure. The sidecar stores it once GitHub refuses the push, and the
+       state change that follows raises the load's fileRead. */
+    const allowed = draftPrAsk('draft', { state: 'answered', decision: 'allow_once', opened_seq: 11, session_id: 'a1', work_item_id: ID,
+      answered_at: minutesAgo(1), closed_at: minutesAgo(1), grant: DRAFT_PR_GRANT });
+    serve({ asks: [allowed], next_before: null });
+    const user = userEvent.setup();
+    const shown = withAgents();
+    const load = (fileRead: number) => ({ loading: false, failed: false, retry: vi.fn(), fileRead }) as unknown as Parameters<typeof WorkItemPage>[0]['load'];
+    const answerReads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).includes('/factory/answers?'));
+    const { rerender } = render(<WorkItemPage entry={shown} load={load(1)} titleOf={() => undefined} models={undefined} windowAsks={[allowed]} />);
+    await user.click(await screen.findByRole('tab', { name: 'History 1' }));
+    const row = () => within(screen.getByRole('region', { name: 'Your answers on this work item' })).getByRole('listitem');
+    expect(row()).toHaveTextContent('Allowed once');
+    expect(row().querySelector('.factory-answer__note')).toBeNull();
+    expect(answerReads()).toHaveLength(1);
+
+    serve({ asks: [{ ...allowed, draft_pr: { ...allowed.draft_pr!, failure: { missing: 'contents', reason: 'remote: Permission denied.' } } }],
+      next_before: null });
+    rerender(<WorkItemPage entry={shown} load={load(2)} titleOf={() => undefined} models={undefined} windowAsks={[allowed]} />);
+    await waitFor(() => expect(row()).toHaveTextContent('Not pushed: this project’s GitHub connection can’t push to mindsdb/cowork.'));
+    expect(answerReads()).toHaveLength(2);
   });
 
   it('names the agent of an answer by the ask’s own agent name once the agent left the work item’s list', async () => {

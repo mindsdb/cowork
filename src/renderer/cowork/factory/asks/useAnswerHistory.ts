@@ -74,10 +74,14 @@ function merge(head: FactoryAsk[], rest: FactoryAsk[]): FactoryAsk[] {
  * saw close since, from `windowAsks`: the scope's asks in the window, open
  * and closed. Each change to the closed ones reads the first page again,
  * since the sidecar's copy carries what the stream doesn't, such as a Send
- * back's note and a Start's pick. Older pages load with showMore and stay
- * through those reads. A null scope reads nothing.
+ * back's note and a Start's pick. So does each new `storeRead`, the store's
+ * count of the snapshot reads that follow a change with no event of its own
+ * (useFactoryAsks' `fileRead`), since the sidecar can change an ask that
+ * already closed that way: an allowed draft PR gets its `failure` after the
+ * push or the PR fails. Older pages load with showMore and stay through
+ * those reads. A null scope reads nothing.
  */
-export function useAnswerHistory(scope: AnswerHistoryScope | null, windowAsks: readonly FactoryAsk[]): AnswerHistory {
+export function useAnswerHistory(scope: AnswerHistoryScope | null, windowAsks: readonly FactoryAsk[], storeRead?: number): AnswerHistory {
   const sessionId = scope?.sessionId;
   const workItemId = scope?.workItemId;
   const idle = sessionId === undefined && workItemId === undefined;
@@ -104,7 +108,7 @@ export function useAnswerHistory(scope: AnswerHistoryScope | null, windowAsks: r
       });
     }, () => { if (!request.signal.aborted) setFailed(true); });
     return () => request.abort();
-  }, [sessionId, workItemId, closedKey, attempt]);
+  }, [sessionId, workItemId, closedKey, attempt, storeRead]);
 
   const showMore = useCallback(() => {
     const read = scopeOf(sessionId, workItemId);

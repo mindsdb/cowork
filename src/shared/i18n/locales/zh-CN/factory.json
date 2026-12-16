@@ -247,9 +247,10 @@
   },
   "trySample": {
     "title": "用示例试一试",
-    "body": "将公开仓库 mindsdb/factory-sample 克隆到 {folder}，为它创建一个示例项目，并在 Start 框中填入一个小修复。在你点击 Start 之前不会开始任何工作。",
+    "body": "将公开仓库 mindsdb/factory-sample 克隆到 {folder}，为它创建一个示例项目，并在 Start 框中填入一个小修复。如果你在 github.com 上只有一个 GitHub 账户，示例项目也会获得该账户。在你点击 Start 之前不会开始任何工作。",
     "cloning": "正在将 mindsdb/factory-sample 克隆到 {folder}…",
     "ready": "示例位于 {folder}，Start 框中已填入该项目上的一个小修复。准备好后点击 Start。",
+    "account": "Cowork 已将你的 GitHub 账户 {account} 添加到示例项目，项目中的智能体和任务会用它访问 GitHub。你可以在项目设置中更改该账户。",
     "failed": "无法准备示例。未创建任何项目。",
     "button": "试一试",
     "cloningButton": "正在克隆",
@@ -444,12 +445,11 @@
       "agentLine": "{agent} 已完成任务，测试已通过。在你允许之前，不会有任何内容发送到 GitHub。",
       "failed": {
         "connection": "未创建 PR：{repo} 没有 GitHub 连接。请在项目设置中选择一个。",
-        "sign_in": "未创建 PR：GitHub 不再接受此项目的 GitHub 连接。请在“连接应用和数据”中重新连接 GitHub。",
+        "sign_in": "未创建 PR：GitHub 不再接受此项目的 GitHub 连接。请在“{page}”中重新连接 GitHub。",
         "contents": "未推送：此项目的 GitHub 连接无法推送到 {repo}。其账户需要该仓库的写入权限，其令牌需要 Contents: Read and write 或 repo 范围。",
         "workflow": "未推送：此项目的 GitHub 连接无法更改 {repo} 中的 GitHub Actions 工作流文件。其令牌需要 Workflows: Read and write 或 workflow 范围。",
         "pull_requests": "已推送，但未创建 PR：此项目的 GitHub 连接无法在 {repo} 上创建 PR。其令牌需要 Pull requests: Read and write 或 repo 范围。",
-        "organization": "未创建 PR：GitHub 上的 {owner} 组织尚未允许此项目的 GitHub 连接。{owner} 的所有者可以在 GitHub 上批准。",
-        "other": "未创建 PR：{reason}"
+        "organization": "未创建 PR：GitHub 上的 {owner} 组织尚未允许此项目的 GitHub 连接。{owner} 的所有者可以在 GitHub 上批准。如果 {owner} 要求单点登录，你也可以自行为 {owner} 授权该连接的令牌。"
       }
     },
     "states": {

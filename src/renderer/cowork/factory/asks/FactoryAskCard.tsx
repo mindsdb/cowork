@@ -1423,13 +1423,17 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     const hookAsked = hookPlan ? planFirstLine(ask.plan ?? '') || planWords?.ready : hookQuestionHeading(ask, t);
     const startLine = ask.proposal?.start_line.trim() ? ask.proposal.start_line : null;
     const chip = <span className={'factory-answer__chip factory-answer__chip--' + answer.tone} title={answer.text}>{answer.text}</span>;
-    const note = sentBackNote ? <p className="factory-answer__note">{t('history.note', { note: sentBackNote })}</p>
-      : draftPr?.failure ? <p className="factory-answer__note"><DraftPrFailureText repo={draftPr.repo} failure={draftPr.failure} /></p> : null;
+    const note = sentBackNote ? <p className="factory-answer__note">{t('history.note', { note: sentBackNote })}</p> : null;
+    /* Why an allowed draft PR didn't finish. The row keeps the reason's line
+       breaks and shows its first lines, and Details shows it in full in
+       place of the PR's last line (DraftPrLines), so its footer leaves it out. */
+    const failed = draftPr?.failure ? <p className="factory-answer__note factory-answer__note--reason">
+      <DraftPrFailureText repo={draftPr.repo} failure={draftPr.failure} /></p> : null;
     /* Details opens only on an ask with more than its one line to read: a
-       hand-off, a plan, a Linear write, several questions, or one of more
-       than one line. A permission or a Start's picks says all of it in the
-       row. */
-    const hasDetails = Boolean(ask.handoff || ask.plan || linear || estimate || ask.questions.length > 1 || headings.questionText);
+       hand-off, a plan, a Linear write, several questions, one of more than
+       one line, or a draft PR that says why it didn't finish. A permission or
+       a Start's picks says all of it in the row. */
+    const hasDetails = Boolean(ask.handoff || ask.plan || linear || estimate || ask.questions.length > 1 || headings.questionText || draftPr?.failure);
     return <>
       <div {...cardIdentity} ref={rowElement} className="factory-answer" role="listitem">
         <PastTime className="factory-answer__time" at={at} />
@@ -1439,7 +1443,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
             {ask.kind === 'permission' && headings.grant ? headings.grant
               : draftPr || linear ? headings.question : antonHeading ?? oneLine(headings.next ?? hookAsked ?? asked ?? summary)}
           </p>
-          {note}
+          {note ?? failed}
         </div>
         {chip}
         {hasDetails

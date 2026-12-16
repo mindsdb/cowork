@@ -27,6 +27,13 @@ export function developerConnections(connections: ProjectConnection[]): ProjectC
   return connections.filter((connection) => connection.provider === 'github' || connection.provider === 'linear');
 }
 
+/** Whether an account in Connect Apps and Data can't be used until the user
+ *  reconnects it or connects it again: it needs a reconnect, or its record is
+ *  gone. Every picker and Try it leave such an account unpicked. */
+export function connectionUnavailable(connection: { status?: string | null } | undefined): boolean {
+  return connection?.status === 'needs_reconnect' || connection?.status === 'missing';
+}
+
 export function availableDeveloperConnections(connections: ConnectorConnection[]): ProjectConnection[] {
   const seen = new Set<string>();
   return connections.flatMap((connection) => {
