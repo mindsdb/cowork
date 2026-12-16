@@ -1,15 +1,8 @@
 // Hand-written types for api.js, same pattern as App.d.ts. Every export of
 // api.js is declared here, in the order api.js defines it, so the two files
 // read side by side. A function that hands back the server's JSON as it came
-// resolves to `Untyped`; a return type is spelled out only where api.js builds
-// the value or documents its shape.
-
-/**
- * A value nobody has given a shape yet: the server's parsed JSON, or an app
- * object built from it. This is the type `Response.json()` resolves to, so
- * reading a field off it is unchecked.
- */
-export type Untyped = Awaited<ReturnType<Response['json']>>;
+// resolves to `any`, until the server's responses have types; a return type is
+// spelled out only where api.js builds the value or documents its shape.
 
 export const BASE: string;
 
@@ -32,7 +25,7 @@ export interface RequestTimeout {
 // ─── Health ──────────────────────────────────────────────────────────────────
 
 /** Never rejects: a failed or timed-out read answers `{ status: 'offline', anton_available: false }`. */
-export function fetchHealth(options?: RequestTimeout): Promise<Untyped>;
+export function fetchHealth(options?: RequestTimeout): Promise<any>;
 
 // ─── Conversations (Tasks) ───────────────────────────────────────────────────
 
@@ -46,7 +39,7 @@ export interface ConversationTask {
   title: string;
   subtitle: string;
   status: string;
-  messages: Untyped[];
+  messages: any[];
   /** 'loading' until a real transcript fetch resolves. */
   messagesStatus: string;
   projectName: string | null;
@@ -55,7 +48,7 @@ export interface ConversationTask {
   harness: string | null;
   model: string | null;
   reasoningEffort: string | null;
-  attachments: Untyped[];
+  attachments: any[];
   /** Undefined when the server sent no mutes, so local ones are kept. */
   disabledConnections: { engine: string; name: string }[] | undefined;
   browserOff: boolean;
@@ -63,7 +56,7 @@ export interface ConversationTask {
   scheduledId: string | null;
   updatedAt: string | null;
   createdAt: string | null;
-  [key: string]: Untyped;
+  [key: string]: any;
 }
 
 /** Where a page of a transcript stops, and the cursor for the next older one. */
@@ -73,14 +66,14 @@ export interface MessagePageInfo {
 }
 
 /** Never rejects: a failed read is an empty list. */
-export function fetchConversationList(): Promise<Untyped[]>;
+export function fetchConversationList(): Promise<any[]>;
 export function createConversation(input?: {
   project?: string | null;
   projectId?: string | null;
   topic?: string | null;
   harness?: string | null;
   model?: string | null;
-}): Promise<Untyped>;
+}): Promise<any>;
 
 /** How many recent conversations get their transcript warmed in the background. */
 export const EAGER: number;
@@ -91,7 +84,7 @@ export const EAGER: number;
  * it nothing is warmed.
  */
 export function fetchSessions(options?: {
-  onItems?: (conversationId: string, messages: Untyped[], page: MessagePageInfo) => void;
+  onItems?: (conversationId: string, messages: any[], page: MessagePageInfo) => void;
 }): Promise<ConversationTask[] | { error: true; status: number }>;
 /** Null on any failure. */
 export function fetchSession(id: string, options?: RequestTimeout): Promise<(ConversationTask & MessagePageInfo) | null>;
@@ -100,7 +93,7 @@ export function fetchOlderMessages(
   id: string,
   cursor: string | null | undefined,
   options?: RequestTimeout,
-): Promise<({ messages: Untyped[] } & MessagePageInfo) | null>;
+): Promise<({ messages: any[] } & MessagePageInfo) | null>;
 export function fetchConversationStatus(
   id: string,
   options?: RequestTimeout,
@@ -146,7 +139,7 @@ export interface StreamFailure {
   reconnectable?: boolean;
   provider_label?: string;
   model?: string;
-  [key: string]: Untyped;
+  [key: string]: any;
 }
 
 export interface StreamProgress {
@@ -173,7 +166,7 @@ export interface StreamCallbacks {
   onDone?: (conversationId: string | null) => void;
   onError?: (message: string, failure: StreamFailure) => void;
   /** Every producer frame, raw, before the callbacks above. */
-  onEvent?: (event: Untyped) => void;
+  onEvent?: (event: any) => void;
 }
 
 export interface StreamTurnOptions extends StreamCallbacks {
@@ -198,7 +191,7 @@ export interface StreamTurnOptions extends StreamCallbacks {
  * turn's id once `response.created` arrived.
  */
 export type TurnStreamController = AbortController & {
-  injectEvent: (event: Untyped) => void;
+  injectEvent: (event: any) => void;
   responseId: string | null;
 };
 
@@ -208,9 +201,9 @@ export function streamNewSession(text: string, opts?: StreamTurnOptions): TurnSt
 export function fetchInFlightStatus(
   conversationId: string | null | undefined,
   options?: { strict?: boolean; timeoutMs?: number },
-): Promise<{ in_flight: boolean; has_buffer: boolean; latest_seq: number; [key: string]: Untyped }>;
+): Promise<{ in_flight: boolean; has_buffer: boolean; latest_seq: number; [key: string]: any }>;
 /** Null when the poll itself failed, as distinct from `[]` for nothing running. */
-export function fetchInFlightList(): Promise<Untyped[] | null>;
+export function fetchInFlightList(): Promise<any[] | null>;
 export function tailInFlight(
   conversationId: string,
   options?: StreamCallbacks & { fromSeq?: number; model?: string; idleTimeoutMs?: number },
@@ -225,17 +218,17 @@ export function streamMessage(
 // ─── Projects ────────────────────────────────────────────────────────────────
 
 /** A project by name, or its record: the id is used when present, else the name is looked up. */
-export type ProjectRef = string | { id?: string | null; name?: string | null; [key: string]: Untyped };
+export type ProjectRef = string | { id?: string | null; name?: string | null; [key: string]: any };
 
 /** Never rejects: a failed read is an empty list. */
-export function fetchProjects(): Promise<Untyped[]>;
+export function fetchProjects(): Promise<any[]>;
 /** `path` points the project at a folder the user already has. Desktop only. */
-export function createProject(name: string, path?: string | null): Promise<Untyped>;
-export function renameProject(projectOrName: ProjectRef, newName: string): Promise<Untyped>;
+export function createProject(name: string, path?: string | null): Promise<any>;
+export function renameProject(projectOrName: ProjectRef, newName: string): Promise<any>;
 /** Null without a path or on failure. */
-export function revealProjectInFinder(projectPath: string | null | undefined): Promise<Untyped>;
+export function revealProjectInFinder(projectPath: string | null | undefined): Promise<any>;
 /** Never rejects; null without a name. */
-export function cancelScratchpad(name: string | null | undefined): Promise<Untyped>;
+export function cancelScratchpad(name: string | null | undefined): Promise<any>;
 /**
  * Never rejects. 'ok': the server took the cancel, and the rest of its answer
  * rides along. 'gone': nothing to stop. 'error': the cancel did not land.
@@ -243,18 +236,18 @@ export function cancelScratchpad(name: string | null | undefined): Promise<Untyp
 export function cancelResponse(
   conversationId: string | null | undefined,
   options?: { reason?: string },
-): Promise<{ status: 'ok' | 'gone' | 'error'; [key: string]: Untyped }>;
+): Promise<{ status: 'ok' | 'gone' | 'error'; [key: string]: any }>;
 /** Never rejects: the server's answer, else a `status` of not_found, already_answered, rejected or error. */
 export function submitAnswer(
   conversationId: string | null | undefined,
   questionId: string | null | undefined,
   answer?: Record<string, unknown> | null,
-): Promise<Untyped>;
+): Promise<any>;
 /** Never rejects. `body` is `{ status: 'passed' | 'failed' | 'unavailable', errors, ms }`. */
 export function submitArtifactCheck(
   checkId: string | null | undefined,
   body: { status: string; [key: string]: unknown },
-): Promise<Untyped>;
+): Promise<any>;
 /**
  * Never rejects. Answers `{ status: 'added', addon_id, decided_by }`, or a
  * status the caller queues on: queued, not_found, unsupported, timeout or error.
@@ -263,14 +256,14 @@ export function sendAddon(
   conversationId: string | null | undefined,
   text: string,
   options?: { force?: boolean; responseId?: string | null; localKey?: string | null; timeoutMs?: number },
-): Promise<{ status: string; [key: string]: Untyped }>;
+): Promise<{ status: string; [key: string]: any }>;
 /** Never rejects. `withdrawn` means the agent never saw it; `already_read` means it is too late. */
 export function withdrawAddon(
   conversationId: string | null | undefined,
   addonId: string | null | undefined,
-): Promise<{ status: string; [key: string]: Untyped }>;
+): Promise<{ status: string; [key: string]: any }>;
 /** A 404 answers `{ status: 'gone' }`. */
-export function unpublishArtifact(path: string): Promise<Untyped>;
+export function unpublishArtifact(path: string): Promise<any>;
 
 /** An artifact card, or on desktop its bare path. */
 export type ArtifactRef =
@@ -280,7 +273,7 @@ export type ArtifactRef =
       slug?: string | null;
       folder?: string | null;
       path?: string | null;
-      [key: string]: Untyped;
+      [key: string]: any;
     };
 
 export function deleteArtifact(artifact: ArtifactRef): Promise<{ status: 'deleted' }>;
@@ -288,25 +281,25 @@ export function deleteArtifact(artifact: ArtifactRef): Promise<{ status: 'delete
 export function deleteProject(
   projectOrName: ProjectRef,
   options?: { othersWork?: 'return' | 'delete' | null },
-): Promise<Untyped>;
+): Promise<any>;
 
 // ── Project sharing ──
 
 /** `{ access, capabilities: { canShare } }`. */
-export function fetchProjectSharing(projectId: string): Promise<Untyped>;
+export function fetchProjectSharing(projectId: string): Promise<any>;
 export function setProjectSharing(
   projectId: string,
   body: import('./lib/sharingContract').ProjectAccessPayload,
-): Promise<Untyped>;
-export function dismissProjectSharingNotice(projectId: string): Promise<Untyped>;
+): Promise<any>;
+export function dismissProjectSharingNotice(projectId: string): Promise<any>;
 /** Answers `{ action, moved_to_project_id? }`. */
 export function removeProjectArtifact(
   projectId: string,
   artifactRef: string,
   action: 'delete' | 'return',
-): Promise<Untyped>;
+): Promise<any>;
 /** `{ returned: [{ user_id, conversations, artifacts }] }`. */
-export function fetchProjectDeleteImpact(projectId: string): Promise<Untyped>;
+export function fetchProjectDeleteImpact(projectId: string): Promise<any>;
 
 // ── Project files ──
 
@@ -315,30 +308,30 @@ export function isProjectInstructionsPath(relPath: string | null | undefined): b
 export function isUnderContextDir(relPath: string | null | undefined): boolean;
 export function isUnderAntonDir(relPath: string | null | undefined): boolean;
 /** `{ file }`; `file` is null without a project name. */
-export function fetchProjectInstructions(projectName: string | null | undefined): Promise<Untyped>;
+export function fetchProjectInstructions(projectName: string | null | undefined): Promise<any>;
 /** `{ files }`. `forceFresh` skips a request already in flight, for a read after a write. */
 export function listProjectFiles(
   projectName: string | null | undefined,
   options?: { forceFresh?: boolean },
-): Promise<Untyped>;
-export function readProjectFile(projectName: string, path: string): Promise<Untyped>;
-export function listSharedProjectFiles(projectId: string): Promise<Untyped>;
-export function readSharedProjectFile(projectId: string, path: string): Promise<Untyped>;
+): Promise<any>;
+export function readProjectFile(projectName: string, path: string): Promise<any>;
+export function listSharedProjectFiles(projectId: string): Promise<any>;
+export function readSharedProjectFile(projectId: string, path: string): Promise<any>;
 export function downloadSharedProjectFile(projectId: string, path: string): Promise<Blob>;
 /** The server's answer plus `url`, the absolute iframe src ('' when it sent no `relUrl`). */
 export function mountProjectFilePreview(
   projectName: string,
   path: string,
-): Promise<{ url: string; [key: string]: Untyped }>;
+): Promise<{ url: string; [key: string]: any }>;
 export function projectFileDownloadUrl(projectName: string, path: string): string;
-export function writeProjectFile(projectName: string, path: string, content?: string | null): Promise<Untyped>;
+export function writeProjectFile(projectName: string, path: string, content?: string | null): Promise<any>;
 /** A file of a type the server refuses is left out and comes back as a refused result. */
-export function uploadProjectFiles(projectName: string, files: Iterable<File> | ArrayLike<File>): Promise<Untyped>;
+export function uploadProjectFiles(projectName: string, files: Iterable<File> | ArrayLike<File>): Promise<any>;
 /** A 404 answers `{ status: 'gone', path }`. */
-export function deleteProjectFile(projectName: string, path: string): Promise<Untyped>;
+export function deleteProjectFile(projectName: string, path: string): Promise<any>;
 /** The active project's name, or null. */
 export function fetchActiveProject(): Promise<string | null>;
-export function setActiveProject(projectOrName: ProjectRef): Promise<Untyped>;
+export function setActiveProject(projectOrName: ProjectRef): Promise<any>;
 
 // ─── Artifacts ───────────────────────────────────────────────────────────────
 
@@ -349,19 +342,19 @@ export interface ArtifactListScope {
 }
 
 /** Never rejects: a failed read is an empty list. */
-export function fetchArtifacts(scope?: ArtifactListScope): Promise<Untyped>;
+export function fetchArtifacts(scope?: ArtifactListScope): Promise<any>;
 /** Rejects on a failed read, so an empty list is the server's own answer. */
-export function fetchArtifactsStrict(scope?: ArtifactListScope): Promise<Untyped[]>;
-export function fetchSharedArtifactPreview(target: Record<string, unknown>, signal?: AbortSignal): Promise<Untyped>;
-export function previewArtifact(path: string): Promise<Untyped>;
+export function fetchArtifactsStrict(scope?: ArtifactListScope): Promise<any[]>;
+export function fetchSharedArtifactPreview(target: Record<string, unknown>, signal?: AbortSignal): Promise<any>;
+export function previewArtifact(path: string): Promise<any>;
 /** Null on any failure, without a path, and in org mode. */
-export function fetchArtifactStatus(path: string | null | undefined): Promise<Untyped>;
+export function fetchArtifactStatus(path: string | null | undefined): Promise<any>;
 
 export interface ArtifactPreviewMount {
   /** 'static' (the iframe loads `url`), 'proxy' (a backend artifact), or '' when the server said neither. */
   kind: string;
-  token: Untyped;
-  entry: Untyped;
+  token: any;
+  entry: any;
   artifactDir: string;
   /** Backend port for a proxy preview. */
   port: number | null;
@@ -376,17 +369,17 @@ export interface ArtifactPreviewMount {
 }
 
 export function mountArtifactPreview(path: string): Promise<ArtifactPreviewMount>;
-export function openArtifact(path: string): Promise<Untyped>;
+export function openArtifact(path: string): Promise<any>;
 /** Absolute URL of the artifact's primary file, '' when it has none yet. */
-export function artifactServeUrl(artifact: { serveUrl?: string | null; [key: string]: Untyped } | null | undefined): string;
+export function artifactServeUrl(artifact: { serveUrl?: string | null; [key: string]: any } | null | undefined): string;
 /** Off the desktop's local server this opens the serve URL and answers `{ ok, reason? }`. */
 export function openArtifactFile(
   artifact:
-    | { serveUrl?: string | null; publishedUrl?: string | null; path?: string | null; [key: string]: Untyped }
+    | { serveUrl?: string | null; publishedUrl?: string | null; path?: string | null; [key: string]: any }
     | null
     | undefined,
-): Promise<Untyped>;
-export function revealArtifact(path: string): Promise<Untyped>;
+): Promise<any>;
+export function revealArtifact(path: string): Promise<any>;
 
 // ─── Settings ────────────────────────────────────────────────────────────────
 
@@ -460,24 +453,24 @@ export function fetchRecommendedModels(opts?: { refresh?: boolean; scope?: 'all'
 export function fetchHubWorkspaces(): Promise<{
   enabled: boolean;
   reachable: boolean;
-  workspaces: Untyped[];
+  workspaces: any[];
   activeWorkspaceId: string | null;
-  [key: string]: Untyped;
+  [key: string]: any;
 }>;
 /** Rejects on failure; `err.status` tells 403, 409 and 503 apart. */
-export function setActiveHubWorkspace(workspaceId: string): Promise<Untyped>;
+export function setActiveHubWorkspace(workspaceId: string): Promise<any>;
 /** Never rejects: `{ reachable: false }` when there is nothing to show. `refresh` skips the sidecar's cache. */
-export function fetchHubUsage(options?: { refresh?: boolean }): Promise<Untyped>;
+export function fetchHubUsage(options?: { refresh?: boolean }): Promise<any>;
 /** The raw org-branding read. Rejects on failure. */
-export function fetchOrgBranding(): Promise<Untyped>;
+export function fetchOrgBranding(): Promise<any>;
 /** `{ reachable, orgs: [{ id, iconUrl }] }`, or null when it can't be read. */
-export function fetchHubOrgIcons(): Promise<Untyped>;
+export function fetchHubOrgIcons(): Promise<any>;
 /** Takes the snake_case body and resolves to the same body as fetchOrgBranding. */
-export function updateOrgAppearance(payload: Record<string, unknown>): Promise<Untyped>;
+export function updateOrgAppearance(payload: Record<string, unknown>): Promise<any>;
 /** The open deletion request, `{ requestedAt, deleteBy }`, or null on a 404. Any other failure rejects. */
-export function getDeletionRequest(): Promise<Untyped>;
+export function getDeletionRequest(): Promise<any>;
 /** Resolves to the same shape as getDeletionRequest. */
-export function requestAccountDeletion(): Promise<Untyped>;
+export function requestAccountDeletion(): Promise<any>;
 
 /** `asks` false when the person turned approvals off; `offAtMs` null when the server doesn't say when. */
 export interface BrowserApprovalSetting {
@@ -488,7 +481,7 @@ export interface BrowserApprovalSetting {
 /** The Approve browser steps setting as the server holds it now; null when it can't be read. */
 export function readBrowserApproveSteps(): Promise<BrowserApprovalSetting | null>;
 /** The settings as the app reads them (lib/settingsTransform). Never rejects: offline answers mock defaults with `configReady: false`. */
-export function fetchSettings(): Promise<Untyped>;
+export function fetchSettings(): Promise<any>;
 /**
  * Writes the keys of `patch` that changed; a null value clears the stored
  * row. `settings` is the read-back, null when that read failed. A failed
@@ -497,10 +490,10 @@ export function fetchSettings(): Promise<Untyped>;
 export function updateSettings(patch: Record<string, unknown>): Promise<{
   status: 'ok';
   updated: string[];
-  committedPatch: Record<string, Untyped>;
-  settings: Untyped;
+  committedPatch: Record<string, any>;
+  settings: any;
 }>;
-export function validateSettings(): Promise<Untyped>;
+export function validateSettings(): Promise<any>;
 
 /**
  * `providerStatusReasons` is absent from a sidecar too old to classify the
@@ -532,7 +525,7 @@ export { labelCategory, countNonEmptyMemory, findMemoryEntry } from './lib/memor
 
 /** `{ sections }`, grouped by scope and project. `projectRef` is a project's record, id, name or path. */
 export function fetchMemory(
-  projectRef?: string | { id?: string | null; [key: string]: Untyped } | null,
+  projectRef?: string | { id?: string | null; [key: string]: any } | null,
   options?: { forceFresh?: boolean },
 ): Promise<ReturnType<typeof import('./lib/memoryTransform').groupMemoryItems>>;
 
@@ -545,19 +538,19 @@ export interface MemorySlotRef {
   [key: string]: unknown;
 }
 
-export function saveMemory(payload: MemorySlotRef & { content?: string | null }): Promise<Untyped>;
-export function deleteMemory(payload: MemorySlotRef): Promise<Untyped>;
+export function saveMemory(payload: MemorySlotRef & { content?: string | null }): Promise<any>;
+export function deleteMemory(payload: MemorySlotRef): Promise<any>;
 /** `canReset` false on a server without the route; any other failure rejects. */
 export function fetchMemoryCapabilities(): Promise<{ canReset: boolean }>;
-export function resetMemory(): Promise<Untyped>;
+export function resetMemory(): Promise<any>;
 
-export function fetchSkills(): Promise<Untyped>;
+export function fetchSkills(): Promise<any>;
 /** `isEdit` replaces the skill named `payload.label`; otherwise it is created. */
-export function saveSkill(payload: { label: string; [key: string]: unknown }, isEdit?: boolean): Promise<Untyped>;
+export function saveSkill(payload: { label: string; [key: string]: unknown }, isEdit?: boolean): Promise<any>;
 /** `shared` goes out only as a boolean; left out, the server's default (Only me) applies. */
-export function uploadSkillFile(file: File, options?: { shared?: boolean }): Promise<Untyped>;
-export function setSkillEnabledForMe(slug: string, enabled: boolean): Promise<Untyped>;
-export function setSkillSharing(label: string, shared: boolean): Promise<Untyped>;
+export function uploadSkillFile(file: File, options?: { shared?: boolean }): Promise<any>;
+export function setSkillEnabledForMe(slug: string, enabled: boolean): Promise<any>;
+export function setSkillSharing(label: string, shared: boolean): Promise<any>;
 
 /** A team of the caller's MindsHub org, as the sharing pickers show it. */
 export interface MindsHubTeam { id: string; display_name: string; is_default: boolean }
@@ -587,13 +580,13 @@ export function fetchMindsHubDirectory(): Promise<MindsHubRead & { people: Minds
 export function fetchMindsHubPeopleByIds(ids: string[]): Promise<MindsHubPeopleLookup>;
 export function fetchMindsHubPeopleByEmails(emails: string[]): Promise<MindsHubPeopleLookup>;
 
-export function deleteSkill(label: string): Promise<Untyped>;
+export function deleteSkill(label: string): Promise<any>;
 /** Idempotent: a missing draft is a no-op. */
-export function deleteSkillDraft(projectName: string, slug: string): Promise<Untyped>;
+export function deleteSkillDraft(projectName: string, slug: string): Promise<any>;
 
-export function fetchTeamsBotConnection(): Promise<Untyped>;
-export function connectTeamsBot(): Promise<Untyped>;
-export function disconnectTeamsBot(): Promise<Untyped>;
+export function fetchTeamsBotConnection(): Promise<any>;
+export function connectTeamsBot(): Promise<any>;
+export function disconnectTeamsBot(): Promise<any>;
 
 export interface ConnectorConnection {
   engine: string;
@@ -638,16 +631,16 @@ export function saveDatasource(): Promise<{ ok: true }>;
 export function validateDatasource(): Promise<{ valid: true }>;
 export function deleteDatasource(engine: string, name: string): Promise<unknown>;
 /** Merges `files` into the connection's picked files and resolves to the merged list. */
-export function savePickedFiles(engine: string, name: string, files: unknown[]): Promise<Untyped[]>;
+export function savePickedFiles(engine: string, name: string, files: unknown[]): Promise<any[]>;
 /** Untags one picked file from `project` only. */
-export function deletePickedFile(engine: string, name: string, fileId: string, project: string): Promise<Untyped>;
+export function deletePickedFile(engine: string, name: string, fileId: string, project: string): Promise<any>;
 /** Pages and databases matching `query` in one Notion connection's workspace. */
-export function searchNotionPages(name: string, query: string, options?: { signal?: AbortSignal }): Promise<Untyped[]>;
+export function searchNotionPages(name: string, query: string, options?: { signal?: AbortSignal }): Promise<any[]>;
 /** A picked page's title and text. */
-export function fetchNotionPage(name: string, page: string, options?: { signal?: AbortSignal }): Promise<Untyped>;
+export function fetchNotionPage(name: string, page: string, options?: { signal?: AbortSignal }): Promise<any>;
 export function fetchSavedConnection(engine: string, name: string): Promise<SavedConnectorConnection>;
 /** Changes a connection's tool-access mode without a reconnect. */
-export function patchConnectionAccessMode(engine: string, name: string, accessMode: string): Promise<Untyped>;
+export function patchConnectionAccessMode(engine: string, name: string, accessMode: string): Promise<any>;
 
 /** The data vault's "keep the stored secret" sentinel. Not CONNECTIONS_VAULT_KEEP. */
 export const ANTON_VAULT_KEEP: string;
@@ -693,17 +686,17 @@ export function importSharePointFiles(
 
 // ── Cloud datasource connections (org mode only; each rejects outside it) ──
 
-export function listDatasourceConnections(): Promise<Untyped>;
-export function createDatasourceConnection(payload: Record<string, unknown>): Promise<Untyped>;
-export function getDatasourceConnection(connectionId: string): Promise<Untyped>;
+export function listDatasourceConnections(): Promise<any>;
+export function createDatasourceConnection(payload: Record<string, unknown>): Promise<any>;
+export function getDatasourceConnection(connectionId: string): Promise<any>;
 /** `expectedRevision` is the revision the form was opened against; a moved one is refused with code `stale_version`. */
 export function editDatasourceConnection(
   connectionId: string,
   payload: Record<string, unknown>,
   expectedRevision: unknown,
-): Promise<Untyped>;
-export function deleteDatasourceConnection(connectionId: string): Promise<Untyped>;
-export function retryDatasourceValidation(connectionId: string): Promise<Untyped>;
+): Promise<any>;
+export function deleteDatasourceConnection(connectionId: string): Promise<any>;
+export function retryDatasourceValidation(connectionId: string): Promise<any>;
 
 // ── Custom API connections ──
 
@@ -766,7 +759,7 @@ export interface SavedConnectorResult {
  * Never rejects: a failed read is an empty list. `includeUnavailable` also
  * lists connectors the hosted build can't run, flagged `cloud_available: false`.
  */
-export function fetchConnectors(options?: { includeUnavailable?: boolean }): Promise<Untyped[]>;
+export function fetchConnectors(options?: { includeUnavailable?: boolean }): Promise<any[]>;
 export function fetchConnector(id: string): Promise<ConnectorSpec>;
 /** Never rejects. A server without the route reads as yes; any other failure as no. */
 export function fetchCanBuildCustomConnector(): Promise<boolean>;
@@ -794,13 +787,13 @@ export interface ConnectorDraft {
 }
 export function saveConnectorDraft(draft: ConnectorDraft): Promise<unknown>;
 export function fetchConnectorDraftSaved(id: string): Promise<boolean | null>;
-export function matchConnector(query: string, maxCandidates?: number): Promise<Untyped>;
+export function matchConnector(query: string, maxCandidates?: number): Promise<any>;
 
 /** What a data-vault form submission sends. */
 export interface DataVaultSubmission {
   formId?: string;
   conversationId?: string | null;
-  formSpec?: Record<string, Untyped> | null;
+  formSpec?: Record<string, any> | null;
   values?: Record<string, unknown> | null;
   skipped?: string[] | null;
   /** Left out, the form spec's existing or own name is sent. */
@@ -811,8 +804,8 @@ export interface DataVaultSubmission {
 /** The saved connection a new form submission would overwrite (`{ name, label }`), or null. */
 export function fetchSubmissionReplaces(
   submission?: Pick<DataVaultSubmission, 'formId' | 'formSpec' | 'values' | 'skipped' | 'method'>,
-): Promise<Untyped>;
-export function saveConnector(connectorId: string, payload?: Record<string, unknown> | null): Promise<Untyped>;
+): Promise<any>;
+export function saveConnector(connectorId: string, payload?: Record<string, unknown> | null): Promise<any>;
 export function validateAndSaveConnector(
   connectorId: string,
   payload: { method: string; name?: string; replace_existing?: boolean; values: Record<string, unknown> },
@@ -829,17 +822,17 @@ export function startConnectorOAuth(
     clientSecret?: string | null;
     extraFields?: Record<string, unknown> | null;
   },
-): Promise<Untyped>;
+): Promise<any>;
 /** Rejects with err.code `login_not_yours`, `wrong_organization`, `expired` or `failed`. */
-export function finishConnectorOAuth(completion: string): Promise<Untyped>;
-export function pollConnectorOAuth(state: string): Promise<Untyped>;
+export function finishConnectorOAuth(completion: string): Promise<any>;
+export function pollConnectorOAuth(state: string): Promise<any>;
 
-export function fetchPublishable(): Promise<Untyped>;
+export function fetchPublishable(): Promise<any>;
 export function discoverPostHogProjects(key: {
   personalApiKey: string;
   host: string;
   customHost?: string | null;
-}): Promise<Untyped>;
+}): Promise<any>;
 
 /**
  * Submits a data-vault form and streams the agent's answer through the turn
@@ -850,19 +843,19 @@ export function streamDataVaultSubmission(
   options?: DataVaultSubmission &
     Omit<StreamCallbacks, 'onDone' | 'onError'> & {
       idleTimeoutMs?: number;
-      onDone?: (conversationId: string | null, completed: Untyped) => void;
-      onError?: (message: string, failed?: Untyped) => void;
+      onDone?: (conversationId: string | null, completed: any) => void;
+      onError?: (message: string, failed?: any) => void;
     },
 ): TurnStreamController;
 /** Each id is single use; a 404 means the test is no longer waiting. */
-export function allowConnectorTestHost(approvalId: string): Promise<Untyped>;
-export function confirmConnectorTest(confirmId: string): Promise<Untyped>;
+export function allowConnectorTestHost(approvalId: string): Promise<any>;
+export function confirmConnectorTest(confirmId: string): Promise<any>;
 /** Names the waiting test by `approvalId` when given, else by `confirmId`. */
 export function cancelConnectorTest(target?: {
   approvalId?: string | null;
   confirmId?: string | null;
   reason?: string | null;
-}): Promise<Untyped>;
+}): Promise<any>;
 /** Non-streaming submit: resolves once the whole answer is read, with its raw text as `body`. */
 export function submitDataVaultForm(submission: DataVaultSubmission): Promise<{ status: 'streamed'; body: string }>;
 
@@ -877,17 +870,17 @@ export function updateArtifact(
 ): Promise<Record<string, unknown>>;
 export function fetchPendingDatasources(path: string): Promise<{ engine: string; name: string; label: string }[]>;
 /** `{ reportId, currentMd5, artifactType, versions }`, newest first. Rejects on a server without the route. */
-export function listArtifactVersions(path: string): Promise<Untyped>;
-export function activateArtifactVersion(path: string, md5: string): Promise<Untyped>;
+export function listArtifactVersions(path: string): Promise<any>;
+export function activateArtifactVersion(path: string, md5: string): Promise<any>;
 /** Rejects without a path. */
-export function fetchPublishStats(path: string): Promise<Untyped>;
+export function fetchPublishStats(path: string): Promise<any>;
 /** `settings` is the analytics switch as a boolean, or `{ tracking, require_email }` where an omitted field is left unchanged. */
 export function setPublishTracking(
   path: string,
   settings: boolean | { tracking?: boolean; require_email?: boolean },
-): Promise<Untyped>;
-export function fetchPublishStatsViewer(path: string, viewerId: string): Promise<Untyped>;
-export function deletePublishStats(path: string): Promise<Untyped>;
+): Promise<any>;
+export function fetchPublishStatsViewer(path: string, viewerId: string): Promise<any>;
+export function deletePublishStats(path: string): Promise<any>;
 /** The path to publish or unpublish an artifact by: its folder, else its primary file, else ''. */
 export function publishTargetPath(
   artifact:
@@ -896,7 +889,7 @@ export function publishTargetPath(
         canonicalPath?: string | null;
         file_path?: string | null;
         path?: string | null;
-        [key: string]: Untyped;
+        [key: string]: any;
       }
     | null
     | undefined,
@@ -911,7 +904,7 @@ export function revokeLiveAppPreview(id: string): Promise<void>;
 export function revokeLiveAppPreviews(): Promise<void>;
 
 export function fetchLiveAppAvailability(): Promise<import('./lib/liveAppAvailability').LiveAppAvailability>;
-export function acknowledgeLiveAppAvailability(noticeId: string): Promise<Untyped>;
+export function acknowledgeLiveAppAvailability(noticeId: string): Promise<any>;
 /** The caller's own live apps, keyed by lib/liveAppState's liveAppKey. */
 export function fetchMyLiveApps(): Promise<Map<string, import('./lib/liveAppState').LiveAppState>>;
 /** Shares with the one colleague `email` names, or with everyone on the stack when `everyone`. */
@@ -926,14 +919,14 @@ export function fetchLiveAppShares(app: {
   projectId: string;
   slug: string;
 }): Promise<import('./lib/liveAppSharing').LiveAppShare[]>;
-export function withdrawLiveAppShare(shareId: string): Promise<Untyped>;
+export function withdrawLiveAppShare(shareId: string): Promise<any>;
 /** Rejects on failure, so "nothing shared" is the server's own answer. */
 export function fetchSharedLiveApps(): Promise<import('./lib/liveAppSharing').SharedLiveApp[]>;
 /** Copies a shared app into one of the caller's projects; resolves to the new artifact card. */
 export function duplicateLiveApp(copy: {
   shareId: string;
   projectId: string;
-}): Promise<Record<string, Untyped> & { receivedFrom: import('./lib/liveAppSharing').ReceivedFrom }>;
+}): Promise<Record<string, any> & { receivedFrom: import('./lib/liveAppSharing').ReceivedFrom }>;
 
 // ─── Shared browser ──────────────────────────────────────────────────────────
 
@@ -979,20 +972,20 @@ export function browserClientHints(): { timezone?: string; locale?: string };
 /** Never rejects: a failed read reads as unavailable, with `failed: true`. */
 export function fetchVoiceStatus(): Promise<{ available: boolean; failed?: boolean }>;
 /** The browser's SDP offer in, the answer out (`{ session: { id }, transport: { sdp } }`). `mode` 'dictation' only listens. */
-export function startVoiceSession(sdp: string, voice?: string | null, mode?: string | null): Promise<Untyped>;
+export function startVoiceSession(sdp: string, voice?: string | null, mode?: string | null): Promise<any>;
 /** One step of the call's operator: resolves to the model's next turn (`{ content, tool_calls }`). */
-export function voiceOperate(messages: unknown[], snapshot: unknown, widgets?: unknown): Promise<Untyped>;
+export function voiceOperate(messages: unknown[], snapshot: unknown, widgets?: unknown): Promise<any>;
 
 /** Web only. Resolves `{ session_id }`. */
-export function openBrowserAt(conversationId: string, url: string): Promise<Untyped>;
+export function openBrowserAt(conversationId: string, url: string): Promise<any>;
 /** Web only. Resolves `{ browsers }`; only the first 100 ids are asked about. */
-export function fetchTaskBrowsers(conversationIds: string[]): Promise<Untyped>;
-export function switchTaskTab(conversationId: string, tabId: string): Promise<Untyped>;
+export function fetchTaskBrowsers(conversationIds: string[]): Promise<any>;
+export function switchTaskTab(conversationId: string, tabId: string): Promise<any>;
 /** `park` (default true) keeps a note of the tab, to reopen when the task needs it. */
-export function closeTaskTab(conversationId: string, tabId: string, options?: { park?: boolean }): Promise<Untyped>;
-export function closeTaskBrowser(conversationId: string): Promise<Untyped>;
+export function closeTaskTab(conversationId: string, tabId: string, options?: { park?: boolean }): Promise<any>;
+export function closeTaskBrowser(conversationId: string): Promise<any>;
 /** Web only: wakes the person's browser early. */
-export function provisionBrowser(): Promise<Untyped>;
+export function provisionBrowser(): Promise<any>;
 /** Web only: records the person's approval of a step the browser held. */
 export function approveBrowserStep(sessionId: string, pendingId: string): Promise<BrowserApproval>;
 /** Web only: declines a held step. Nothing is read from the answer. */
@@ -1005,26 +998,26 @@ export function embedBrowser(sessionId: string): Promise<BrowserEmbed>;
 // ─── Channels ────────────────────────────────────────────────────────────────
 
 /** Never rejects: a failed read is an empty list. */
-export function fetchChannelPlugins(): Promise<Untyped[]>;
+export function fetchChannelPlugins(): Promise<any[]>;
 /** Never rejects: a failed read answers zero counts and no channels. */
-export function fetchChannelStatus(): Promise<Untyped>;
+export function fetchChannelStatus(): Promise<any>;
 /** Never rejects: a failed read is an empty list. */
-export function fetchChannelInstallations(): Promise<Untyped[]>;
+export function fetchChannelInstallations(): Promise<any[]>;
 /** `{ harness, options }`. Never rejects: a failed read answers '' and no options. */
-export function fetchChannelAgent(): Promise<Untyped>;
-export function setChannelAgent(harness: string): Promise<Untyped>;
-export function fetchChannelConfig(channelType: string): Promise<Untyped>;
-export function saveChannelConfig(channelType: string, values?: Record<string, unknown> | null): Promise<Untyped>;
-export function deleteChannelConfig(channelType: string): Promise<Untyped>;
-export function reloadChannel(channelType: string): Promise<Untyped>;
-export function setupChannel(channelType: string): Promise<Untyped>;
-export function teardownChannel(channelType: string): Promise<Untyped>;
-export function testChannelConnection(channelType: string): Promise<Untyped>;
+export function fetchChannelAgent(): Promise<any>;
+export function setChannelAgent(harness: string): Promise<any>;
+export function fetchChannelConfig(channelType: string): Promise<any>;
+export function saveChannelConfig(channelType: string, values?: Record<string, unknown> | null): Promise<any>;
+export function deleteChannelConfig(channelType: string): Promise<any>;
+export function reloadChannel(channelType: string): Promise<any>;
+export function setupChannel(channelType: string): Promise<any>;
+export function teardownChannel(channelType: string): Promise<any>;
+export function testChannelConnection(channelType: string): Promise<any>;
 /** Never rejects: a failed read is an empty list. Without a channel type, every channel's bindings. */
-export function fetchChannelBindings(channelType?: string | null): Promise<Untyped[]>;
-export function createChannelBinding(payload?: Record<string, unknown> | null): Promise<Untyped>;
-export function updateChannelBinding(bindingId: string, patch?: Record<string, unknown> | null): Promise<Untyped>;
-export function deleteChannelBinding(bindingId: string): Promise<Untyped>;
+export function fetchChannelBindings(channelType?: string | null): Promise<any[]>;
+export function createChannelBinding(payload?: Record<string, unknown> | null): Promise<any>;
+export function updateChannelBinding(bindingId: string, patch?: Record<string, unknown> | null): Promise<any>;
+export function deleteChannelBinding(bindingId: string): Promise<any>;
 
 // ─── Attachments And Context ─────────────────────────────────────────────────
 
@@ -1034,17 +1027,17 @@ export function uploadTimeoutMs(totalBytes: number): number;
 export function uploadAttachments(
   files: Iterable<File> | ArrayLike<File>,
   options?: { projectName?: string | null; sessionId?: string | null; timeoutMs?: number },
-): Promise<Untyped[]>;
+): Promise<any[]>;
 /** No attachments without a project name and session id. `ids` narrows the list. */
 export function fetchAttachments(
   projectName: string | null | undefined,
   sessionId: string | null | undefined,
   options?: { ids?: string[] | null },
-): Promise<{ attachments: Untyped[] }>;
+): Promise<{ attachments: any[] }>;
 export function deleteAttachment(
   id: string,
   scope?: { projectName?: string | null; sessionId?: string | null },
-): Promise<Untyped>;
+): Promise<any>;
 /** Null unless all three are given. */
 export function attachmentRawUrl(
   projectName: string | null | undefined,
@@ -1052,116 +1045,116 @@ export function attachmentRawUrl(
   attachmentId: string | null | undefined,
 ): string | null;
 /** `{ ok, project_path, absolute_path }`. Rejects unless all three are given. */
-export function moveAttachmentToProject(projectName: string, sessionId: string, attachmentId: string): Promise<Untyped>;
+export function moveAttachmentToProject(projectName: string, sessionId: string, attachmentId: string): Promise<any>;
 
 // ─── Search, Pins, Schedules ─────────────────────────────────────────────────
 
-export function searchCowork(query: string): Promise<Untyped>;
+export function searchCowork(query: string): Promise<any>;
 /** Never rejects: a failed read answers `{ pins: [] }`. */
-export function fetchPins(): Promise<Untyped>;
-export function pinTask(task: { id: string; title?: string | null; [key: string]: Untyped }): Promise<Untyped>;
-export function unpinTask(id: string): Promise<Untyped>;
-export function renameConversation(id: string, title: string): Promise<Untyped>;
+export function fetchPins(): Promise<any>;
+export function pinTask(task: { id: string; title?: string | null; [key: string]: any }): Promise<any>;
+export function unpinTask(id: string): Promise<any>;
+export function renameConversation(id: string, title: string): Promise<any>;
 /** PATCH conversation meta (`title`, `project`, `disabled_connections`, …). */
-export function patchConversation(id: string, body: Record<string, unknown>): Promise<Untyped>;
+export function patchConversation(id: string, body: Record<string, unknown>): Promise<any>;
 /** `{ folders: [{ id, path, name, available }] }`, oldest first. */
-export function listConversationFolders(conversationId: string): Promise<Untyped>;
-export function addConversationFolder(conversationId: string, path: string): Promise<Untyped>;
+export function listConversationFolders(conversationId: string): Promise<any>;
+export function addConversationFolder(conversationId: string, path: string): Promise<any>;
 /** Detaches only; nothing on disk changes. */
-export function removeConversationFolder(conversationId: string, folderId: string): Promise<Untyped>;
+export function removeConversationFolder(conversationId: string, folderId: string): Promise<any>;
 /** `{ files, truncated? }`, like the project listing. */
-export function listConversationFolderFiles(conversationId: string, folderId: string): Promise<Untyped>;
+export function listConversationFolderFiles(conversationId: string, folderId: string): Promise<any>;
 /**
  * `messageId` anchors the turn: its assistant message, or its opening user
  * message when the turn produced no answer. A 404 answers `{ status: 'gone' }`;
  * a request that never answers rejects with code 'timeout'.
  */
-export function deleteConversationTurn(id: string, messageId: string): Promise<Untyped>;
+export function deleteConversationTurn(id: string, messageId: string): Promise<any>;
 /** A 404 answers `{ status: 'gone', id }`. */
-export function deleteConversation(id: string): Promise<Untyped>;
-export function moveConversation(id: string, projectName: string): Promise<Untyped>;
+export function deleteConversation(id: string): Promise<any>;
+export function moveConversation(id: string, projectName: string): Promise<any>;
 /** `moveObjects` (default true) also moves the artifacts the task created and re-tags its files. */
-export function moveTaskToProject(id: string, projectName: string, moveObjects?: boolean): Promise<Untyped>;
+export function moveTaskToProject(id: string, projectName: string, moveObjects?: boolean): Promise<any>;
 
 /** One page of the comparison history, newest first. Null on a server with no comparisons at all. */
-export function fetchComparisons(options?: { offset?: number }): Promise<{ comparisons: Untyped[]; hasMore: boolean } | null>;
-export function fetchComparison(id: string): Promise<Untyped>;
+export function fetchComparisons(options?: { offset?: number }): Promise<{ comparisons: any[]; hasMore: boolean } | null>;
+export function fetchComparison(id: string): Promise<any>;
 /** Null when this server or its gateway cannot say. */
 export function fetchComparisonUsage(id: string): Promise<import('./lib/compareSides').ComparisonUsage | null>;
 export function createComparison(input?: {
   title?: string | null;
-  sides?: { model: string; reasoningEffort?: string | null; [key: string]: Untyped }[] | null;
+  sides?: { model: string; reasoningEffort?: string | null; [key: string]: any }[] | null;
   sourceProjectId?: string | null;
-}): Promise<Untyped>;
-export function deleteComparison(id: string): Promise<Untyped>;
-export function recordComparisonVerdict(id: string, turnIndex: number | string, winner: string | null): Promise<Untyped>;
+}): Promise<any>;
+export function deleteComparison(id: string): Promise<any>;
+export function recordComparisonVerdict(id: string, turnIndex: number | string, winner: string | null): Promise<any>;
 /** `modelLabel` names the folder the side's files land in; an older server ignores it. */
 export function continueComparisonSide(
   id: string,
   label: string,
   projectId: string,
   modelLabel?: string | null,
-): Promise<Untyped>;
+): Promise<any>;
 
 export function recordTaskVisit(
-  task: { id: string; title?: string | null; [key: string]: Untyped },
+  task: { id: string; title?: string | null; [key: string]: any },
   autoPin?: boolean,
-): Promise<Untyped>;
+): Promise<any>;
 
 /** Null when the list couldn't be read. */
-export function fetchSchedules(): Promise<Untyped>;
-export function createSchedule(payload: Record<string, unknown>): Promise<Untyped>;
-export function updateSchedule(id: string, payload: Record<string, unknown>): Promise<Untyped>;
-export function deleteSchedule(id: string): Promise<Untyped>;
-export function pauseSchedule(id: string): Promise<Untyped>;
-export function resumeSchedule(id: string): Promise<Untyped>;
+export function fetchSchedules(): Promise<any>;
+export function createSchedule(payload: Record<string, unknown>): Promise<any>;
+export function updateSchedule(id: string, payload: Record<string, unknown>): Promise<any>;
+export function deleteSchedule(id: string): Promise<any>;
+export function pauseSchedule(id: string): Promise<any>;
+export function resumeSchedule(id: string): Promise<any>;
 /** `trial` runs it once without touching its schedule. */
-export function runScheduleNow(id: string, options?: { trial?: boolean }): Promise<Untyped>;
+export function runScheduleNow(id: string, options?: { trial?: boolean }): Promise<any>;
 /** `{ runs }`, newest first. A failed read is an empty list, unless `strict`, where it rejects. */
-export function fetchScheduleRuns(id: string, options?: { limit?: number; strict?: boolean }): Promise<Untyped>;
+export function fetchScheduleRuns(id: string, options?: { limit?: number; strict?: boolean }): Promise<any>;
 
 // ─── Notices ─────────────────────────────────────────────────────────────────
 
 /** Newest first. Null on a server without notices; any other failure rejects. */
-export function fetchNotices(options?: { limit?: number }): Promise<{ notices: Untyped[]; unreadCount: number } | null>;
+export function fetchNotices(options?: { limit?: number }): Promise<{ notices: any[]; unreadCount: number } | null>;
 /** Null on a 404: the notice is not the caller's, or is gone. */
-export function markNoticeRead(id: string): Promise<Untyped>;
-export function markAllNoticesRead(): Promise<Untyped>;
+export function markNoticeRead(id: string): Promise<any>;
+export function markAllNoticesRead(): Promise<any>;
 
 // ─── Mock data (used when server is offline) ─────────────────────────────────
 
 export const MOCK_DATA: {
-  tasks: Untyped[];
-  projects: Untyped[];
-  artifacts: Untyped[];
-  scheduled: Untyped[];
-  settings: Record<string, Untyped>;
+  tasks: any[];
+  projects: any[];
+  artifacts: any[];
+  scheduled: any[];
+  settings: Record<string, any>;
 };
 
 // ── Artifact comments ──
 // Scope is the composite {userDir}/{reportId}.
 
 /** `status` defaults to 'open'. */
-export function listCommentThreads(userDir: string, reportId: string, status?: string): Promise<Untyped>;
+export function listCommentThreads(userDir: string, reportId: string, status?: string): Promise<any>;
 /** `kind` defaults to 'review'. */
 export function createCommentThread(
   userDir: string,
   reportId: string,
   thread: { selector?: unknown; text: string; revisionId?: string | null; kind?: string },
-): Promise<Untyped>;
-export function addCommentReply(userDir: string, reportId: string, threadId: string, text: string): Promise<Untyped>;
-export function setCommentThreadStatus(userDir: string, reportId: string, threadId: string, status: string): Promise<Untyped>;
-export function markCommentsRead(userDir: string, reportId: string): Promise<Untyped>;
-export function editCommentThread(userDir: string, reportId: string, threadId: string, text: string): Promise<Untyped>;
-export function deleteCommentThread(userDir: string, reportId: string, threadId: string): Promise<Untyped>;
+): Promise<any>;
+export function addCommentReply(userDir: string, reportId: string, threadId: string, text: string): Promise<any>;
+export function setCommentThreadStatus(userDir: string, reportId: string, threadId: string, status: string): Promise<any>;
+export function markCommentsRead(userDir: string, reportId: string): Promise<any>;
+export function editCommentThread(userDir: string, reportId: string, threadId: string, text: string): Promise<any>;
+export function deleteCommentThread(userDir: string, reportId: string, threadId: string): Promise<any>;
 export function editCommentReply(
   userDir: string,
   reportId: string,
   threadId: string,
   replyId: string,
   text: string,
-): Promise<Untyped>;
-export function deleteCommentReply(userDir: string, reportId: string, threadId: string, replyId: string): Promise<Untyped>;
+): Promise<any>;
+export function deleteCommentReply(userDir: string, reportId: string, threadId: string, replyId: string): Promise<any>;
 /**
  * Opens the comments event stream; abort() the result to close it. onEvent
  * gets `thread.*` events only. onError also fires when the stream ends on its
@@ -1173,7 +1166,7 @@ export function openCommentsStream(
   reportId: string,
   since?: string | number | null,
   handlers?: {
-    onEvent?: (event: Untyped) => void;
+    onEvent?: (event: any) => void;
     onError?: (error: Error) => void;
     onExpired?: () => void;
   },
