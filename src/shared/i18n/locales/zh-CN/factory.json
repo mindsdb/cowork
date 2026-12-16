@@ -1343,7 +1343,8 @@
       "open_sends_limit": "未发送：{agent} 的未结发送过多。请在发出它们的页面上，在“评论和笔记”中的“已发送”里，对其中一些点按“标为已解决”或“退回托盘”，然后重新发送你的笔记。",
       "removed_by_user": "已从队列中移除。你的笔记已回到托盘。",
       "restarted": "发送前 Cowork 已重启。",
-      "switched_accounts": "发送前 Cowork 已切换账户。"
+      "switched_accounts": "发送前 Cowork 已切换账户。",
+      "checkout_unavailable": "未发送：{agent} 保存的工作文件夹不可用。请把笔记发送给协调员。"
     },
     "screen": {
       "menuOrDialog": "未发送：Cowork 在 {agent} 的标签页中看到了菜单或对话框。请关闭它，反复按 Ctrl+U 直到输入为空，然后重新发送你的笔记。如果什么也没有显示，说明 Cowork 还读不懂这个标签页。",

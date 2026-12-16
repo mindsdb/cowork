@@ -1343,7 +1343,8 @@
       "open_sends_limit": "Non inviato: {agent} ha troppi invii aperti. In Inviati, dentro Commenti e note delle pagine da cui li hai inviati, premi Risolvi o Riporta nel vassoio su alcuni, poi reinvia le note.",
       "removed_by_user": "Rimosso dalla coda. Le tue note sono di nuovo nel vassoio.",
       "restarted": "Cowork si è riavviato prima dell’invio.",
-      "switched_accounts": "Cowork ha cambiato account prima dell’invio."
+      "switched_accounts": "Cowork ha cambiato account prima dell’invio.",
+      "checkout_unavailable": "Non inviato: La cartella di lavoro salvata di {agent} non è disponibile. Invia le tue note al coordinatore."
     },
     "screen": {
       "menuOrDialog": "Non inviato: Cowork ha visto un menu o un dialogo in {agent}. Chiudilo, premi Ctrl+U finché l’input è vuoto, poi reinvia le note. Se non ce n’è nessuno, Cowork non sa ancora leggere questa scheda.",

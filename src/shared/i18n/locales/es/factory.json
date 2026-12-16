@@ -1343,7 +1343,8 @@
       "open_sends_limit": "No enviado: {agent} tiene demasiados envíos abiertos. En Enviados, dentro de Comentarios y notas de las páginas desde las que los enviaste, pulsa Resolver o Devolver a la bandeja en algunos y luego reenvía tus notas.",
       "removed_by_user": "Quitado de la cola. Tus notas han vuelto a la bandeja.",
       "restarted": "Cowork se reinició antes de enviar esto.",
-      "switched_accounts": "Cowork cambió de cuenta antes de enviar esto."
+      "switched_accounts": "Cowork cambió de cuenta antes de enviar esto.",
+      "checkout_unavailable": "No enviado: la carpeta de trabajo guardada de {agent} no está disponible. Envía tus notas al coordinador."
     },
     "screen": {
       "menuOrDialog": "No enviado: Cowork vio un menú o un diálogo en la pestaña de {agent}. Ciérralo, pulsa Ctrl+U hasta vaciar la entrada y reenvía tus notas. Si no hay ninguno, Cowork aún no puede leer esta pestaña.",

@@ -161771,6 +161771,40 @@
       "text": "b778e307964f"
     }
   },
+  "factory:tray.reasons.checkout_unavailable": {
+    "de": {
+      "from": "30df553f9b74",
+      "text": "a40ff8efc443"
+    },
+    "es": {
+      "from": "30df553f9b74",
+      "text": "620572391019"
+    },
+    "fr": {
+      "from": "30df553f9b74",
+      "text": "9dcae48068eb"
+    },
+    "it": {
+      "from": "30df553f9b74",
+      "text": "95b687f3c097"
+    },
+    "ja": {
+      "from": "30df553f9b74",
+      "text": "04b3b955a5e0"
+    },
+    "ko": {
+      "from": "30df553f9b74",
+      "text": "61bf04a8398b"
+    },
+    "pt-BR": {
+      "from": "30df553f9b74",
+      "text": "37859eeb125e"
+    },
+    "zh-CN": {
+      "from": "30df553f9b74",
+      "text": "b6bd90477e2d"
+    }
+  },
   "factory:tray.reasons.engine_unavailable": {
     "de": {
       "from": "5b4425185ee5",

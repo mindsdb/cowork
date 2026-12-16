@@ -1343,7 +1343,8 @@
       "open_sends_limit": "Non envoyé : {agent} a trop d’envois ouverts. Sous Envoyés, dans Commentaires et notes des pages d’où vous les avez envoyés, cliquez sur Résoudre ou Retour au panier pour quelques-uns, puis renvoyez vos notes.",
       "removed_by_user": "Retiré de la file. Vos notes sont de retour dans le panier.",
       "restarted": "Cowork a redémarré avant l’envoi.",
-      "switched_accounts": "Cowork a changé de compte avant l’envoi."
+      "switched_accounts": "Cowork a changé de compte avant l’envoi.",
+      "checkout_unavailable": "Non envoyé : Le dossier de travail enregistré de {agent} est indisponible. Envoyez vos notes au coordinateur."
     },
     "screen": {
       "menuOrDialog": "Non envoyé : Cowork a vu un menu ou un dialogue dans {agent}. Fermez-le, appuyez sur Ctrl+U jusqu’à vider la saisie, puis renvoyez vos notes. S’il n’y en a aucun, Cowork ne sait pas encore lire cet onglet.",
