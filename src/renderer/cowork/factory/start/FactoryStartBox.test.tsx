@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { expectTurnedOff, expectTurnedOn } from '../../../../../tests/helpers/turnedOff';
 import { libraryMarkdownAddress } from '../../components/markdown/markdownReader';
 import { FactoryStartBox, type PageUpdateOpening } from './FactoryStartBox';
+import { fetchDatasources, fetchFactoryProjectConnections, type FactoryProjectConnections } from '../../api';
+import { hasLinearIssueLink } from './LinearConnectionNotice';
 import { requestTrayStart, requestPageUpdate, usePageUpdateStart, type PageUpdateTarget } from './pageUpdateStart';
 import { forgetTodoStart, requestTodoStart, todoStartSeed, useTodoStart } from './todoStart';
 import { readPage, type PageDetail } from '../library/pages';
@@ -46,6 +48,9 @@ vi.mock('../../../../shared/diagnostics', async importActual => ({
   diagnostic: diagnosticSpy,
 }));
 const cliVersions = vi.hoisted(() => vi.fn());
+vi.mock('../../api', async actual => ({
+  ...await actual<typeof import('../../api')>(), fetchFactoryProjectConnections: vi.fn(), fetchDatasources: vi.fn(),
+}));
 const fetchProject = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform/host', async importOriginal => {
   const actual = await importOriginal<typeof import('../../../platform/host')>();
@@ -159,6 +164,137 @@ async function fill(text: string, kind = 'Small fix') {
 }
 
 describe('Factory Start', () => {
+  describe('a Linear ticket in the Start box', () => {
+    const ticket = 'Please fix [the ticket](https://linear.app/acme/issue/ENG-123/short-title).';
+    const unselected: FactoryProjectConnections = { connections: [], repository_connections: {}, linear_team: null };
+    const selected: FactoryProjectConnections = { ...unselected, connections: [{ provider: 'linear', name: 'work' }], linear_team: 'ENG' };
+    const setup = { onOpenConnectors: vi.fn(), onOpenProjectConnections: vi.fn() };
+
+    it('opens each setup destination, keeps the draft, and clears the notice after the project selects Linear', async () => {
+      vi.mocked(fetchFactoryProjectConnections).mockResolvedValue(unselected);
+      vi.mocked(fetchDatasources).mockResolvedValue({ connections: [] });
+      const view = render(<FactoryStartBox {...props} {...setup} />);
+      await fill(ticket);
+      const connect = await screen.findByRole('button', { name: 'Connect Linear' });
+      expect(description().closest('fieldset')).toContainElement(connect);
+      expect(description().compareDocumentPosition(connect) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(connect.compareDocumentPosition(start()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.getByText(/Linear isn’t connected/)).toHaveTextContent(/Connect Apps and Data.*team key/);
+      expectTurnedOn(start());
+      await userEvent.click(connect);
+      expect(setup.onOpenConnectors).toHaveBeenCalledOnce();
+      view.unmount();
+
+      vi.mocked(fetchDatasources).mockResolvedValue({ connections: [{ engine: 'linear', name: 'work' }] });
+      render(<FactoryStartBox {...props} {...setup} />);
+      expect(description()).toHaveValue(ticket);
+      const select = await screen.findByRole('button', { name: 'Open project connections' });
+      await userEvent.click(select);
+      expect(setup.onOpenProjectConnections).toHaveBeenCalledExactlyOnceWith(alpha);
+      expect(createStartWorkItem).not.toHaveBeenCalled();
+
+      vi.mocked(fetchFactoryProjectConnections).mockResolvedValue(selected);
+      await act(async () => { window.dispatchEvent(new Event('anton:projects-changed')); });
+      expect(screen.queryByRole('button', { name: /Connect Linear|Open project connections/ })).toBeNull();
+      expectTurnedOn(start());
+    });
+
+    it('offers the available setup step after a project’s selected account disappears', async () => {
+      vi.mocked(fetchFactoryProjectConnections).mockResolvedValue(selected);
+      vi.mocked(fetchDatasources).mockResolvedValue({ connections: [{ engine: 'linear', name: 'work' }] });
+      render(<FactoryStartBox {...props} {...setup} />);
+      await fill(ticket);
+      expect(screen.queryByRole('button', { name: /Connect Linear|Open project connections/ })).toBeNull();
+
+      vi.mocked(fetchDatasources).mockResolvedValue({ connections: [{ engine: 'linear', name: 'alternate' }] });
+      await act(async () => { window.dispatchEvent(new Event('anton:connections-changed')); });
+      expect(await screen.findByRole('button', { name: 'Open project connections' })).toBeVisible();
+
+      vi.mocked(fetchDatasources).mockResolvedValue({ connections: [] });
+      await act(async () => { window.dispatchEvent(new Event('anton:connections-changed')); });
+      expect(await screen.findByRole('button', { name: 'Connect Linear' })).toBeVisible();
+      expectTurnedOn(start());
+    });
+
+    it('keeps the latest setup action when an earlier account lookup finishes late', async () => {
+      vi.mocked(fetchFactoryProjectConnections).mockResolvedValue(unselected);
+      let finishFirst!: (value: Awaited<ReturnType<typeof fetchDatasources>>) => void;
+      vi.mocked(fetchDatasources)
+        .mockImplementationOnce(() => new Promise(resolve => { finishFirst = resolve; }))
+        .mockResolvedValue({ connections: [{ engine: 'linear', name: 'work' }] });
+      render(<FactoryStartBox {...props} {...setup} />);
+      await fill(ticket);
+      await act(async () => { window.dispatchEvent(new Event('anton:connections-changed')); });
+      const select = await screen.findByRole('button', { name: 'Open project connections' });
+      await act(async () => finishFirst({ connections: [] }));
+      expect(select).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Connect Linear' })).toBeNull();
+    });
+
+    it('leaves a project with multiple saved Linear accounts to its existing ambiguity guidance', async () => {
+      vi.mocked(fetchFactoryProjectConnections).mockResolvedValue({
+        ...unselected, connections: [{ provider: 'linear', name: 'one' }, { provider: 'linear', name: 'two' }],
+      });
+      vi.mocked(fetchDatasources).mockResolvedValue({ connections: [] });
+      render(<FactoryStartBox {...props} {...setup} />);
+      await fill(ticket);
+      expect(fetchDatasources).toHaveBeenCalledOnce();
+      expect(screen.queryByRole('button', { name: /Connect Linear|Open project connections/ })).toBeNull();
+      expectTurnedOn(start());
+    });
+
+    it('starts with the missing-connection notice showing', async () => {
+      vi.mocked(fetchFactoryProjectConnections).mockResolvedValue(unselected);
+      vi.mocked(fetchDatasources).mockResolvedValue({ connections: [] });
+      render(<FactoryStartBox {...props} {...setup} />);
+      await fill(ticket);
+      expect(await screen.findByRole('button', { name: 'Connect Linear' })).toBeVisible();
+      fireEvent.click(start());
+      await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledOnce());
+      expect(vi.mocked(createStartWorkItem).mock.calls[0][0]).toMatchObject({ text: ticket, project_id: alpha.id });
+    });
+
+    it('offers the selected project’s action when the previous project answers late', async () => {
+      const beta = { id: '37dbff03-92f1-47bb-a60f-d159f230efc9', name: 'beta' };
+      let resolveAlpha!: (value: FactoryProjectConnections) => void;
+      vi.mocked(fetchFactoryProjectConnections).mockImplementation(async id => id === alpha.id
+        ? new Promise<FactoryProjectConnections>(resolve => { resolveAlpha = resolve; }) : unselected);
+      vi.mocked(fetchDatasources).mockResolvedValue({ connections: [{ engine: 'linear', name: 'work' }] });
+      render(<FactoryStartBox {...props} projects={[alpha, beta]} {...setup} />);
+      await fill(ticket);
+      fireEvent.change(screen.getByRole('combobox', { name: 'Project' }), { target: { value: beta.id } });
+      const select = await screen.findByRole('button', { name: 'Open project connections' });
+      await act(async () => resolveAlpha(selected));
+      await userEvent.click(select);
+      expect(setup.onOpenProjectConnections).toHaveBeenCalledExactlyOnceWith(beta);
+      fireEvent.change(description(), { target: { value: 'Please investigate' } });
+      expect(select).not.toBeInTheDocument();
+    });
+
+    it('leaves the draft alone when connection status is unknown and refreshes it when an account changes', async () => {
+      vi.mocked(fetchFactoryProjectConnections).mockResolvedValue(unselected);
+      vi.mocked(fetchDatasources).mockRejectedValueOnce(new Error('unavailable'));
+      render(<FactoryStartBox {...props} {...setup} />);
+      await fill(ticket);
+      expect(fetchDatasources).toHaveBeenCalledOnce();
+      expect(screen.queryByRole('button', { name: /Connect Linear|Open project connections/ })).toBeNull();
+      vi.mocked(fetchDatasources).mockResolvedValue({ connections: [{ engine: 'linear', name: 'gone', status: 'needs_reconnect' }] });
+      await act(async () => { window.dispatchEvent(new Event('anton:connections-changed')); });
+      expect(await screen.findByRole('button', { name: 'Connect Linear' })).toBeVisible();
+    });
+
+    it.each([
+      ['ENG-123', false], ['https://linear.app/acme/project/demo', false],
+      ['https://github.com/acme/work/issues/123', false], ['https://linear.app.example/acme/issue/ENG-123', false],
+      ['http://linear.app/acme/issue/ENG-123', false], ['https://linear.app:8443/acme/issue/ENG-123', false],
+      ['https://linear.app/acme/updates/../issue/ENG-123', false],
+      ['https://linear.app:443/acme/issue/ENG-123?from=inbox#details', true],
+      ['<https://linear.app/acme/issue/ENG-123>', true], [ticket, true],
+    ] as const)('recognizes %s as a Factory Linear issue link: %s', (text, expected) => {
+      expect(hasLinearIssueLink(text)).toBe(expected);
+    });
+  });
+
   it('recovers the Welcome draft and the standalone Start draft independently', () => {
     const props = { storeKey: 'account', projects: [alpha], initialProjectId: alpha.id };
     function composers() {

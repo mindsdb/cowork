@@ -40,6 +40,7 @@ import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } fro
 import { changedPicks, layeredPick, suggestionHolds, switchedPicks, type OwnPicks } from './coordinatorSuggestion';
 import { DEFAULT_START_PICK, startEffortLevels, SuggestedTag, type CoordinatorTags, type StartCatalog } from './StartPicks';
 import { ModePill } from './ModePill';
+import { hasLinearIssueLink, LinearConnectionNotice } from './LinearConnectionNotice';
 import { SampleStarts } from './SampleStarts';
 import type { StarterExample } from './starterExamples';
 
@@ -334,6 +335,8 @@ export interface FactoryStartBoxProps extends StartCatalog {
   /** A standalone Start tab and the Welcome composer can both stay mounted. */
   standalone?: boolean;
   onOpenSkills?: () => void;
+  onOpenConnectors?: () => void;
+  onOpenProjectConnections?: (project: ProjectChoice) => void;
   /** Opens the project's coordinator panel, from the line that says its coordinator didn't start. */
   onOpenCoordinator?: (projectId: string) => void;
   /** Opens a work item's page, from the line that says the to-do this box
@@ -431,6 +434,7 @@ function CoordinatorMissedToast({ missed, onOpenCoordinator }: {
 
 function StartDraftForm({
   projects, initialProjectId = null, storeKey, models, modelMeta, onStarted, onOpenSkills, onOpenCoordinator, onOpenItem, embedded = false,
+  onOpenConnectors, onOpenProjectConnections,
   standalone = false, pageUpdate = null, focusRequest = null,
 }: FactoryStartBoxProps) {
   const { t } = useTranslation('factory');
@@ -1012,6 +1016,9 @@ function StartDraftForm({
           edit({ text: event.target.value }, wholeTextSelected.current);
           wholeTextSelected.current = false;
         }} />
+      {!draft.request && project && onOpenConnectors && onOpenProjectConnections && hasLinearIssueLink(draft.text) &&
+        <LinearConnectionNotice key={project.id} projectId={project.id}
+          onConnect={onOpenConnectors} onSelect={() => onOpenProjectConnections(project)} />}
     </HostedStartComposer>
     {branchRefused && branch.active && project
       && <BranchLine line={branch} agent={writer('writers.' + firstAgent)} projectId={project.id} launching={false} />}
