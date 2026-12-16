@@ -2,12 +2,28 @@ import { render } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { expect, it, vi } from 'vitest';
 import { buildEntries } from '../inbox/inboxModel';
-import { snapshot, workItem } from '../inbox/inboxFixtures';
-import { useInboxEntries } from '../inbox/inboxSnapshot';
+import { agent, snapshot, workItem } from '../inbox/inboxFixtures';
+import { useInboxEntries, useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { FactoryViewContent } from './FactoryViewContent';
 
 const agentsView = vi.hoisted(() => vi.fn<(props: { models?: unknown }) => null>(() => null));
-vi.mock('../agents/FactoryAgentsView', () => ({ FactoryAgentsView: agentsView }));
+/* The snapshot each view reads, which turns a session name into a kind. */
+const viewSnapshot = vi.hoisted(() => vi.fn<(value: unknown) => void>());
+vi.mock('../agents/FactoryAgentsView', () => ({
+  FactoryAgentsView: (props: { models?: unknown }) => {
+    viewSnapshot(useInboxSnapshot());
+    return agentsView(props);
+  },
+}));
+function ReadsSnapshot() {
+  viewSnapshot(useInboxSnapshot());
+  return null;
+}
+vi.mock('../agent/FactoryAgentTab', () => ({ FactoryAgentTab: () => <ReadsSnapshot /> }));
+vi.mock('../coordinator/CoordinatorPage', () => ({ CoordinatorPage: () => <ReadsSnapshot /> }));
+vi.mock('../inbox/FactoryInbox', async actual => ({
+  ...await actual<typeof import('../inbox/FactoryInbox')>(), FactoryInboxMain: () => <ReadsSnapshot />,
+}));
 /* The Library list, which reads the Inbox's entries for its group bars' dots. */
 const libraryEntries = vi.hoisted(() => vi.fn<(entries: unknown) => void>());
 /* A Library page, which reads the send whose thread it opens in view. */
@@ -16,6 +32,7 @@ vi.mock('../library/FactoryLibrary', () => ({
   ProjectLibrary: projectLibrary,
   FactoryLibraryWindow: () => {
     libraryEntries(useInboxEntries());
+    viewSnapshot(useInboxSnapshot());
     return null;
   },
 }));
@@ -53,4 +70,19 @@ it("hands the Library list the entries the Inbox already built, which its group 
   } as unknown as ComponentProps<typeof FactoryViewContent>;
   render(<FactoryViewContent {...props} />);
   expect(libraryEntries).toHaveBeenLastCalledWith(latest);
+});
+
+it.each([
+  { kind: 'inbox' }, { kind: 'workItem', id: 'wi_1' }, { kind: 'agents' }, { kind: 'agent', id: 'review' },
+  { kind: 'coordinator', projectId: 'auth' }, { kind: 'library' },
+])('hands the $kind view the Inbox snapshot, which names an agent by its kind', route => {
+  const current = snapshot({ sessions: [agent('build', null, { name: 'build-8cb51212' })] });
+  const props = {
+    route, context: { viewKey: route.kind, visible: true, active: true, back: vi.fn(), open: vi.fn() },
+    inbox: { latest: [], view: { kind: 'list' }, load: { snapshot: current } }, keysActive: true, storeKey: 'one', serverOnline: true,
+    projectName: () => undefined, startProps: {}, onOutcome: vi.fn(),
+  } as unknown as ComponentProps<typeof FactoryViewContent>;
+  viewSnapshot.mockClear();
+  render(<FactoryViewContent {...props} />);
+  expect(viewSnapshot).toHaveBeenLastCalledWith(current);
 });
