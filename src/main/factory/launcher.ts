@@ -3100,7 +3100,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         if (deps.currentScope() === scope) deps.emit({ type: 'relaunched', sessionId });
         return { ok: false, reason: 'mindshub_unavailable', detail: error.message };
       }
-      /* The agent's page names both folders beside Resume or Start again. */
+      /* The agent's page names both folders beside Resume or Start. */
       if (end !== 'ended' && error instanceof LibraryFolderOverlapsConfig) {
         logNo('library_folder_overlaps_config', null);
         return { ok: false, reason: 'library_folder_overlaps_config', overlap: error.overlap };

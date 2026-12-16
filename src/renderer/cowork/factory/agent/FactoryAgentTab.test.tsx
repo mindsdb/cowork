@@ -144,7 +144,7 @@ const AGENT: HostedAgentInfo = {
 const OTHER: HostedAgentInfo = { ...AGENT, sessionId: '7c1d2e3f-4a5b-4c6d-8e7f-901a2b3c4d5e', name: 'review-12' };
 
 /* A Library folder that holds the tab's Claude Code config folder, as
-   desktop main names both, and the line beside Resume or Start again: it
+   desktop main names both, and the line beside Resume or Start: it
    names both folders, the shell variables that move a config folder, and
    the Project's deletion, since a saved Library folder can't be changed. */
 const NOTES_OVERLAP = { libraryFolder: '/Users/me/notes', configFolder: '/Users/me/notes/claude' };
