@@ -213,7 +213,8 @@ export function offersNextSteps({ isLatest, inFlight, answer, followedByFailure 
  * The schedule that keeps a turn's report current: Mondays at 8:00, with a
  * message that updates that report in place. Each run starts without this
  * chat, so the message names the report and says where its data comes from.
- * Answers the report's slug and what the schedule form starts with, or null when the turn doesn't say which report it made.
+ * Answers the report's slug and what the schedule form starts with, or null
+ * when the turn doesn't say which report it made.
  */
 export function refreshScheduleFor({ firstUserText = '', answer = null } = {}) {
   const made = madeArtifactOf(answer);

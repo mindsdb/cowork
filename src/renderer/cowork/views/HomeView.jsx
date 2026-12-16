@@ -898,9 +898,10 @@ export default function HomeView({
 
   // A website link selects its use case in the box, and nothing is sent. A
   // start that is one of the use case's examples also places it, unless the
-  // person has text of their own there. Where the gallery is offered it then opens on that use case once its
-  // list has loaded, with the link's start; where it is not (a phone), the use
-  // case stays in the box alone, and `siteArrival.opens` says so.
+  // person has text of their own there. Where the gallery is offered it then
+  // opens on that use case once its list has loaded, with the link's start;
+  // where it is not (a phone), the use case stays in the box alone, and
+  // `siteArrival.opens` says so.
   const [siteArrival, setSiteArrival] = useState(null);
   const siteGalleryDoneRef = useRef(false);
   const applySiteArrival = (handoff) => {
