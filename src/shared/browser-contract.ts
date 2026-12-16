@@ -148,6 +148,27 @@ export interface PageElement {
   text?: string;
   /** Its place in one of the page's grids. */
   cell?: { grid: number; row: number; col: number };
+  /** Off the screen only: where its box starts, in CSS pixels from the top
+      of the viewport (negative above), its section and its card. */
+  y?: number;
+  section?: number;
+  card?: { group: number; item: number };
+}
+
+/** A part of the page under one heading, or a landmark with none before it. */
+export interface PageSection {
+  id: number;
+  title: string;
+  /** Where its heading starts, in CSS pixels from the top of the viewport. */
+  y: number;
+}
+
+/** Blocks of one make repeated side by side, such as a results list's hotels. */
+export interface PageCardGroup {
+  group: number;
+  /** Each card's title, in page order. */
+  titles: string[];
+  section?: number;
 }
 
 /** A grid of cells the model reads drawn as a grid: a date picker's month. */
@@ -181,6 +202,9 @@ export interface PageSnapshot {
   challenges: Challenge[];
   /** Sent only when the page has one. */
   grids?: PageGrid[];
+  /** Sent only when the page has some. */
+  sections?: PageSection[];
+  cards?: PageCardGroup[];
 }
 
 /** POST /sessions/{id}/action. */

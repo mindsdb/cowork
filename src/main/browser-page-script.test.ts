@@ -270,7 +270,7 @@ describe('the isolated-world page read', () => {
     const page = snapshot(freshWorld());
     expect(page.elements).toEqual([
       { id: 1, role: 'button', name: 'In view' },
-      { id: 2, role: 'button', name: 'Below', offscreen: true },
+      { id: 2, role: 'button', name: 'Below', offscreen: true, y: window.innerHeight + 200 },
     ]);
     expect(page.boxes).toEqual([{ id: 1, x: 10, y: 10, width: 80, height: 20 }]);
   });
@@ -307,7 +307,8 @@ describe('the isolated-world page read', () => {
     place(document.getElementById('hidden')!, 0, 200, 800, 20);
     place(document.getElementById('footer')!, 0, vh * 2, 800, 20);
     const page = snapshot(freshWorld());
-    expect(page.text).toBe('Hotel Sol €120\nFree cancellation');
+    // Only the screen: "Free cancellation" sits a fifth of a screen below it.
+    expect(page.text).toBe('Hotel Sol €120');
   });
 
   it('leaves out of the text what the element lines show, and keeps the rest', () => {
@@ -332,8 +333,8 @@ describe('the isolated-world page read', () => {
     const page = pageWorld(document, freshWorld(), { kind: 'snapshot', maxText: 100, maxElements: 3 }) as RawSnapshot;
     expect(page.elements).toEqual([
       { id: 1, role: 'button', name: 'On screen' },
-      { id: 2, role: 'button', name: 'Below 1', offscreen: true },
-      { id: 3, role: 'button', name: 'Below 2', offscreen: true },
+      { id: 2, role: 'button', name: 'Below 1', offscreen: true, y: window.innerHeight + 100 },
+      { id: 3, role: 'button', name: 'Below 2', offscreen: true, y: window.innerHeight + 130 },
     ]);
     expect(page.boxes).toEqual([{ id: 1, x: 10, y: 10, width: 80, height: 20 }]);
     expect(page.truncated).toBe(true);
@@ -580,6 +581,89 @@ describe('grids', () => {
     expect(page.grids).toEqual([]);
     expect(page.elements.every((e) => e.cell === undefined && e.text === undefined)).toBe(true);
     expect(pageAnswer(page, [])).not.toHaveProperty('grids');
+  });
+});
+
+describe('zones', () => {
+  const vh = () => window.innerHeight;
+  const placeAt = (selector: string, y: number, height = 20) => {
+    document.querySelectorAll(selector).forEach((el, i) => place(el, 10, y + i * (height + 10), 100, height));
+  };
+
+  it('sends a filter three screens down with where it is and its section, a legend and its h2 counted once', () => {
+    document.body.innerHTML = `
+      <main><h2 id="top">Search</h2><button id="go">Search</button></main>
+      <aside><fieldset><legend>Review score</legend><h2 class="dup">Review score</h2>
+        <input type="checkbox" id="superb" aria-label="Superb: 9+"></fieldset></aside>`;
+    place(document.body, 0, 0, 800, 4 * vh());
+    placeAt('#top', 0);
+    placeAt('#go', 30);
+    placeAt('legend', 3 * vh());
+    placeAt('.dup', 3 * vh() + 2);
+    placeAt('#superb', 3 * vh() + 30);
+    const page = snapshot(freshWorld());
+    expect(page.sections.map((section) => section.title)).toEqual(['Search', 'Review score']);
+    const superb = page.elements.find((e) => e.name === 'Superb: 9+')!;
+    expect(superb).toMatchObject({ offscreen: true, y: 3 * vh() + 30, section: 2 });
+    // On screen: no place, section or card; the agent lists it in full.
+    expect(page.elements.find((e) => e.name === 'Search')).toEqual({ id: expect.any(Number), role: 'button', name: 'Search' });
+  });
+
+  it('groups 25 like blocks as one card group titled by their headings, which open no section', () => {
+    const card = (n: number) => `<div class="card hotel"><h3>Hotel ${n}</h3><a href="/h/${n}">Hotel ${n}</a><input type="checkbox" aria-label="Compare"></div>`;
+    const row = (n: number) => `<div class="row"><input type="checkbox" aria-label="Filter ${n}"></div>`;
+    document.body.innerHTML = `
+      <h2 id="results">Search results</h2><button id="sort">Sort</button>
+      <div id="list">${Array.from({ length: 25 }, (_, i) => card(i + 1)).join('')}</div>
+      <fieldset><legend>Facilities</legend>${[1, 2, 3, 4, 5].map(row).join('')}</fieldset>`;
+    place(document.body, 0, 0, 800, 10 * vh());
+    placeAt('#results', 0);
+    placeAt('#sort', 30);
+    placeAt('.card h3, .card a, .card input', vh() + 10);
+    placeAt('legend, .row input', 9 * vh());
+    const page = snapshot(freshWorld());
+    expect(page.cards).toEqual([{ group: 1, titles: Array.from({ length: 25 }, (_, i) => `Hotel ${i + 1}`), section: 1 }]);
+    expect(page.sections.map((section) => section.title)).toEqual(['Search results', 'Facilities']);
+    const compare = page.elements.filter((e) => e.name === 'Compare');
+    expect(compare).toHaveLength(25);
+    expect(compare[3].card).toEqual({ group: 1, item: 3 });
+    expect(page.elements.filter((e) => e.name.startsWith('Filter')).every((e) => e.card === undefined)).toBe(true);
+  });
+
+  it('never makes cards of the rows of a table drawn as a grid', () => {
+    const cell = (n: number) => `<td><button>${n}</button></td>`;
+    document.body.innerHTML = `<table>${[0, 1, 2].map((r) => `<tr>${[1, 2, 3].map((c) => cell(r * 3 + c)).join('')}</tr>`).join('')}</table>`;
+    place(document.body, 0, 0, 800, 3 * vh());
+    placeAt('button', vh() + 50);
+    const page = snapshot(freshWorld());
+    expect(page.grids).toHaveLength(1);
+    expect(page.cards).toEqual([]);
+  });
+
+  it('lists what is off the screen nearest first, then more controls past the limit', () => {
+    document.body.innerHTML = `
+      <button id="seen">Seen</button><button id="above">Above</button><button id="near">Near below</button>
+      <button class="far">Far</button><button class="far">Far</button><input type="checkbox" id="filter" aria-label="Far filter">`;
+    place(document.body, 0, -1000, 800, 20_000);
+    placeAt('#seen', 10);
+    placeAt('#above', -50);
+    placeAt('#near', vh() + 10);
+    placeAt('.far', vh() + 5000);
+    placeAt('#filter', vh() + 9000);
+    const page = pageWorld(document, freshWorld(), { kind: 'snapshot', maxText: 0, maxElements: 3 }) as RawSnapshot;
+    expect(page.elements.map((e) => e.name)).toEqual(['Seen', 'Near below', 'Above', 'Far filter']);
+    expect(page.truncated).toBe(true);
+  });
+
+  it('keeps the 100 sections nearest the screen, numbered in page order', () => {
+    document.body.innerHTML = Array.from({ length: 120 }, (_, i) => `<h2>Part ${i}</h2>`).join('');
+    place(document.body, 0, -6000, 800, 20_000);
+    document.querySelectorAll('h2').forEach((h, i) => place(h, 10, (i - 110) * 50, 100, 20));
+    const page = snapshot(freshWorld());
+    expect(page.sections).toHaveLength(100);
+    expect(page.sections[0]).toEqual({ id: 1, title: 'Part 20', y: -4500 });
+    expect(page.sections[99]).toEqual({ id: 100, title: 'Part 119', y: 450 });
+    expect(pageAnswer(page, []).sections).toEqual(page.sections);
   });
 });
 

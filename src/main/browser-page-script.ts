@@ -37,7 +37,7 @@
  * a check frame with no element in the DOM by its presence.
  */
 
-import type { Challenge, PageElement, PageGrid, PageScroll, PageSnapshot } from '../shared/browser-contract';
+import type { Challenge, PageCardGroup, PageElement, PageGrid, PageScroll, PageSection, PageSnapshot } from '../shared/browser-contract';
 
 /** The isolated world every read runs in: not 0 (the page's) and not 999 (Electron's preload world). */
 export const PAGE_WORLD_ID = 1031;
@@ -106,6 +106,8 @@ export interface RawSnapshot {
       covered), in CSS pixels, for screenshot labels. */
   boxes: ElementBox[];
   grids: PageGrid[];
+  sections: PageSection[];
+  cards: PageCardGroup[];
   viewport: { width: number; height: number };
 }
 
@@ -405,12 +407,10 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     return label && shown(label, boxOf(label)) ? label : el;
   };
 
-  /* The text a person sees: text whose element meets the viewport, with a
-     quarter screen above and below, in page order; a new line where the
-     next text sits on another line. Text inside `listed` is left out: the
-     model reads it in the element list or a grid. A document with no layout
-     (no box for its body) gives its whole text. */
-  const SCREEN_TEXT_MARGIN = 0.25;
+  /* The text a person sees: text whose element meets the viewport, in page
+     order; a new line where the next text sits on another line. Text inside
+     `listed` is left out: the model reads it in the element list or a grid.
+     A document with no layout (no box for its body) gives its whole text. */
   const NO_TEXT_TAGS = new Set(['script', 'style', 'noscript', 'template']);
   const screenText = (body: HTMLElement, listed: Set<Element>): string => {
     const bodyBox = boxOf(body);
@@ -421,13 +421,11 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       if (!inListed.has(el)) inListed.set(el, listed.has(el) || isListed(el.parentElement));
       return inListed.get(el) as boolean;
     };
-    const margin = viewport.height * SCREEN_TEXT_MARGIN;
     const seenBoxes = new Map<Element, Box | null>();
     const seenBox = (el: Element): Box | null => {
       if (!seenBoxes.has(el)) {
         const box = boxOf(el);
-        const near = box.x < viewport.width && box.x + box.width > 0 && box.y < viewport.height + margin && box.y + box.height > -margin;
-        seenBoxes.set(el, near && shown(el, box) ? box : null);
+        seenBoxes.set(el, inView(box) && shown(el, box) ? box : null);
       }
       return seenBoxes.get(el) ?? null;
     };
@@ -545,6 +543,170 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     });
   };
 
+  /* Zones: the agent reads the screen in full and sums up what lies around
+     it, so an element off the screen carries where it is (`y`), its section
+     and its card. Past maxElements of any role come up to MAX_EXTRA_CONTROLS
+     more controls, the nearest first: a filter panel stays reachable when
+     cards fill the list. */
+  const MAX_EXTRA_CONTROLS = 150;
+  const CONTROL_ROLES = new Set(['checkbox', 'radio', 'switch', 'combobox', 'listbox', 'textbox', 'searchbox', 'slider', 'spinbutton']);
+  const MAX_SECTIONS = 100;
+  const MAX_SECTION_TITLE = 60;
+  const MAX_CARD_TITLE = 40;
+  const MAX_CARD_TITLES = 50;
+  const MIN_CARDS = 3;
+  const CARD_DEPTH = 10;
+  /* A heading this close to the one before, with the same text, is the same
+     (a legend and its h2). */
+  const SAME_HEADING_PX = 50;
+  const LANDMARK_SELECTOR = 'aside, nav, main, header, footer, [role=complementary], [role=navigation], [role=main], [role=banner], [role=contentinfo]';
+  const LANDMARK_TITLES: Record<string, string> = {
+    aside: 'Sidebar', complementary: 'Sidebar', nav: 'Navigation', navigation: 'Navigation', main: 'Main',
+    header: 'Header', banner: 'Header', footer: 'Footer', contentinfo: 'Footer',
+  };
+  /* How far a box is from the viewport, in pixels; 0 when it meets it. */
+  const distance = (box: Box): number => {
+    if (box.y >= viewport.height) return box.y - viewport.height;
+    if (box.y + box.height <= 0) return -(box.y + box.height);
+    return 0;
+  };
+  const isHeading = (el: Element): boolean => {
+    const tag = tagOf(el);
+    if (tag === 'h1' || tag === 'h2' || tag === 'h3' || tag === 'legend') return true;
+    return (el.getAttribute('role') || '').toLowerCase() === 'heading' && Number(el.getAttribute('aria-level') || '2') <= 3;
+  };
+  const signature = (el: Element): string => `${tagOf(el)}.${Array.from(el.classList).sort().join('.')}`;
+
+  /* Repeated blocks, such as a results list's hotels: siblings of one tag and
+     class set, at least MIN_CARDS of them holding 2 listed elements each. An
+     element's card is the largest such group around it, the outer one on a
+     tie. Grid cells are never in cards: a month's rows would look like them. */
+  const findCards = (listed: Element[], entries: Record<string, unknown>[]) => {
+    const holds = new Map<Element, number>();
+    listed.forEach((el, index) => {
+      if (entries[index].cell) return;
+      let up = el.parentElement;
+      for (let depth = 0; up && depth < CARD_DEPTH; depth += 1, up = up.parentElement) holds.set(up, (holds.get(up) ?? 0) + 1);
+    });
+    const siblings = new Map<Element, Map<string, Element[]>>();
+    const itemsOf = (block: Element): Element[] => {
+      const parent = block.parentElement as Element;
+      let bySignature = siblings.get(parent);
+      if (!bySignature) {
+        bySignature = new Map();
+        for (const child of Array.from(parent.children)) {
+          if ((holds.get(child) ?? 0) < 2) continue;
+          const key = signature(child);
+          bySignature.set(key, [...(bySignature.get(key) ?? []), child]);
+        }
+        siblings.set(parent, bySignature);
+      }
+      return bySignature.get(signature(block)) ?? [];
+    };
+    const cardOf = new Map<Element, Element[]>();
+    listed.forEach((el, index) => {
+      if (entries[index].cell) return;
+      let best: Element[] | null = null;
+      let up = el.parentElement;
+      for (let depth = 0; up && depth < CARD_DEPTH; depth += 1, up = up.parentElement) {
+        if (!up.parentElement || (holds.get(up) ?? 0) < 2) continue;
+        const items = itemsOf(up);
+        if (items.length >= MIN_CARDS && (!best || items.length >= best.length)) best = items;
+      }
+      if (best) cardOf.set(el, best);
+    });
+    return cardOf;
+  };
+  const cardTitle = (item: Element): string => {
+    const heading = item.querySelector('h2, h3, h4');
+    const link = heading ? null : item.querySelector('a[href]');
+    const from = heading ?? link;
+    return from ? clean(from.getAttribute('aria-label') || textOf(from), MAX_CARD_TITLE) : '';
+  };
+
+  /* Gives each listed element past `onScreen` its section and card, and
+     returns the page's sections (the MAX_SECTIONS nearest the screen, ids in
+     page order) and card groups. A section is the last heading before an
+     element under the same landmark, else that landmark; a heading inside a
+     card opens none. */
+  const placeOffScreen = (
+    picked: Array<{ el: Element; order: number }>,
+    entries: Record<string, unknown>[],
+    headings: Array<{ el: Element; order: number }>,
+    onScreen: number,
+  ): { sections: PageSection[]; cards: PageCardGroup[] } => {
+    const cardOf = findCards(picked.map((found) => found.el), entries);
+    const cardItems = new Set<Element>();
+    for (const items of cardOf.values()) items.forEach((item) => cardItems.add(item));
+    const inCard = (el: Element): boolean => {
+      for (let up = el.parentElement; up; up = up.parentElement) if (cardItems.has(up)) return true;
+      return false;
+    };
+    type Draft = { title: string; y: number; order: number };
+    const landmarkOf = (el: Element): Element | null => el.parentElement?.closest(LANDMARK_SELECTOR) ?? null;
+    const landmarkSections = new Map<Element, Draft>();
+    const drafts: Draft[] = [];
+    const landmarkSection = (landmark: Element): Draft => {
+      let draft = landmarkSections.get(landmark);
+      if (!draft) {
+        const kind = (landmark.getAttribute('role') || tagOf(landmark)).toLowerCase();
+        const title = clean(landmark.getAttribute('aria-label'), MAX_SECTION_TITLE) || LANDMARK_TITLES[kind] || kind;
+        draft = { title, y: Math.round(boxOf(landmark).y), order: -1 };
+        landmarkSections.set(landmark, draft);
+        drafts.push(draft);
+      }
+      return draft;
+    };
+    const events = [
+      ...headings.filter(({ el }) => !inCard(el)).map((heading) => ({ ...heading, heading: true, index: -1 })),
+      ...picked.map((found, index) => ({ el: found.el, order: found.order, heading: false, index })),
+    ].sort((a, b) => a.order - b.order);
+    const current = new Map<Element | null, Draft>();
+    const sectionAt: Array<Draft | undefined> = [];
+    for (const event of events) {
+      const landmark = landmarkOf(event.el);
+      if (event.heading) {
+        const box = boxOf(event.el);
+        const title = clean(textOf(event.el), MAX_SECTION_TITLE);
+        if (!title || !shown(event.el, box)) continue;
+        const last = current.get(landmark);
+        if (last && last.title === title && Math.abs(last.y - box.y) <= SAME_HEADING_PX) continue;
+        const draft = { title, y: Math.round(box.y), order: event.order };
+        drafts.push(draft);
+        current.set(landmark, draft);
+      } else {
+        sectionAt[event.index] = current.get(landmark) ?? (landmark ? landmarkSection(landmark) : undefined);
+      }
+    }
+    const kept = new Set(drafts.slice().sort((a, b) => Math.abs(a.y) - Math.abs(b.y)).slice(0, MAX_SECTIONS));
+    const ids = new Map<Draft, number>();
+    const sections: PageSection[] = [];
+    for (const draft of drafts.slice().sort((a, b) => a.y - b.y)) {
+      if (!kept.has(draft)) continue;
+      ids.set(draft, sections.length + 1);
+      sections.push({ id: sections.length + 1, title: draft.title, y: draft.y });
+    }
+    const groups = new Map<Element[], PageCardGroup>();
+    const cards: PageCardGroup[] = [];
+    picked.forEach(({ el }, index) => {
+      const items = cardOf.get(el);
+      if (!items) return;
+      let group = groups.get(items);
+      if (!group) {
+        const section = sectionAt[index] && ids.get(sectionAt[index] as Draft);
+        group = { group: cards.length + 1, titles: items.slice(0, MAX_CARD_TITLES).map(cardTitle), ...(section ? { section } : {}) };
+        groups.set(items, group);
+        cards.push(group);
+      }
+      if (index >= onScreen) entries[index].card = { group: group.group, item: items.findIndex((item) => item.contains(el)) };
+    });
+    picked.forEach((_found, index) => {
+      const section = sectionAt[index] && ids.get(sectionAt[index] as Draft);
+      if (index >= onScreen && section) entries[index].section = section;
+    });
+    return { sections, cards };
+  };
+
   const snapshot = (maxText: number, maxElements: number) => {
     for (const [id, el] of world.ids) {
       if (!el.isConnected) {
@@ -554,11 +716,16 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     }
     /* What a person sees comes first, each part in page order, so the
        element limit is spent on the screen before the rest of the page. */
-    const onScreen: Array<{ el: Element; role: string; box: Box }> = [];
-    const offScreen: Array<{ el: Element; role: string; box: Box }> = [];
+    type Found = { el: Element; role: string; box: Box; order: number };
+    const onScreen: Found[] = [];
+    const offScreen: Found[] = [];
+    const headings: Array<{ el: Element; order: number }> = [];
     const frames: DomFrame[] = [];
     const root = doc.body || doc.documentElement;
+    let order = 0;
     for (const el of root ? elementsIn(root) : []) {
+      order += 1;
+      if (isHeading(el)) headings.push({ el, order });
       const role = roleOf(el);
       if (!role) continue;
       const drawn = drawnBy(el);
@@ -570,15 +737,21 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
         if (src) frames.push({ url: src, visible });
       }
       if (!isShown) continue;
-      (visible && !covered(drawn, box) ? onScreen : offScreen).push({ el, role, box });
+      (visible && !covered(drawn, box) ? onScreen : offScreen).push({ el, role, box, order });
     }
+    /* Off the screen, the nearest first; below before above at a tie. */
+    offScreen.sort((a, b) => distance(a.box) - distance(b.box) || Number(a.box.y < 0) - Number(b.box.y < 0) || a.order - b.order);
+    const byDistance = onScreen.concat(offScreen);
+    const picked = byDistance.slice(0, maxElements);
+    picked.push(...byDistance.slice(maxElements).filter((found) => CONTROL_ROLES.has(found.role)).slice(0, MAX_EXTRA_CONTROLS));
     const elements: Record<string, unknown>[] = [];
     const boxes: ElementBox[] = [];
     const listedEls: Element[] = [];
-    for (const [index, { el, role, box }] of onScreen.concat(offScreen).slice(0, maxElements).entries()) {
+    for (const [index, { el, role, box }] of picked.entries()) {
       const seen = index < onScreen.length;
       const id = idOf(el);
       elements.push(describe(el, id, role, !seen));
+      if (!seen) elements[index].y = Math.round(box.y);
       listedEls.push(el);
       if (seen) {
         boxes.push({
@@ -591,6 +764,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       }
     }
     const { grids, drawn } = markGrids(listedEls, elements, onScreen.length);
+    const { sections, cards } = placeOffScreen(picked, elements, headings, onScreen.length);
     const inLines = new Set<Element>(drawn);
     listedEls.slice(0, onScreen.length).forEach((el, index) => {
       for (const source of shownInLine(el, elements[index])) inLines.add(source);
@@ -608,10 +782,12 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       elements,
       text: fullText.slice(0, maxText),
       // The element list was cut; the text is cut at maxText without a flag.
-      truncated: onScreen.length + offScreen.length > maxElements,
+      truncated: picked.length < byDistance.length,
       frames,
       boxes,
       grids,
+      sections,
+      cards,
       viewport,
     };
   };
@@ -835,6 +1011,8 @@ export function pageAnswer(raw: RawSnapshot, challenges: Challenge[]): PageSnaps
     truncated: raw.truncated,
     challenges,
     ...(raw.grids.length ? { grids: raw.grids } : {}),
+    ...(raw.sections.length ? { sections: raw.sections } : {}),
+    ...(raw.cards.length ? { cards: raw.cards } : {}),
   };
 }
 

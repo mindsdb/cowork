@@ -59,7 +59,7 @@ const electron = vi.hoisted(() => {
       }
       if (code.includes('"kind":"focusedSecret"')) return { secret: false };
       if (code.includes('"kind":"watch"')) return { ok: true };
-      return { url: this.url, title: 'Title', scroll: { y: 0, height: 600, viewport: 600 }, elements: [], text: '', truncated: false, frames: [], boxes: [], grids: [], viewport: { width: 800, height: 600 } };
+      return { url: this.url, title: 'Title', scroll: { y: 0, height: 600, viewport: 600 }, elements: [], text: '', truncated: false, frames: [], boxes: [], grids: [], sections: [], cards: [], viewport: { width: 800, height: 600 } };
     });
   }
   class WebContentsView {
