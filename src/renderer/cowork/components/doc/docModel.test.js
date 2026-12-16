@@ -306,6 +306,84 @@ describe('chart sources that lost their table', () => {
   });
 });
 
+// The same cases as cowork-server tests/test_docs_ops.py, for a person's edit.
+describe('a chart whose table or columns are deleted', () => {
+  const table = (id, price = '$10') => ({
+    id, type: 'table',
+    columns: [{ id: 'c_v', name: 'Vendor', kind: 'text' }, { id: 'c_p', name: 'Price', kind: 'number' }, { id: 'c_s', name: 'Seats', kind: 'number' }],
+    rows: [{ id: 'r_1', cells: { c_v: '**Acme**', c_p: price, c_s: '3' } }, { id: 'r_2', cells: { c_v: 'Beta', c_p: '20', c_s: 'n/a' } }],
+  });
+  const source = { table: 'b_t', x: 'Vendor', y: ['Price', 'Seats'] };
+  const chart = { id: 'b_ch', type: 'chart', chart: 'bar', title: 'Cost', source };
+  const docOf = (...blocks) => ({ id: 'd', title: 'Plan', tabs: [{ id: 't', title: 'Plan', blocks }] });
+  const chartAfter = (doc, ...ops) => {
+    const { title, x, series, source: from } = applyLocal(doc, ops, { tab: 't' }).tabs[0].blocks.find((b) => b.id === 'b_ch');
+    return { title, x, series, source: from };
+  };
+  const del = { op: 'delete', target: ['b_t'] };
+  const dropColumn = (col) => ({ op: 'delete_column', table: 'b_t', col });
+  const kept = { title: 'Cost', x: ['Acme', 'Beta'], series: [{ name: 'Price', values: [10, 20] }, { name: 'Seats', values: [3, null] }], source: undefined };
+  const linked = { title: 'Cost', x: undefined, series: undefined, source };
+
+  it('keeps the numbers it last drew', () => {
+    const doc = docOf(table('b_t'), chart);
+    expect(chartAfter(doc, del)).toEqual(kept);
+    expect(chartAfter(doc, dropColumn('c_v'))).toEqual(kept);
+    expect(chartAfter(doc, dropColumn('c_p'), dropColumn('c_s'))).toEqual(kept);
+    expect(doc.tabs[0].blocks[1]).toBe(chart);
+    expect(chart.source).toBe(source);
+  });
+
+  it('names a series whose column had no name, as the format does', () => {
+    const blank = table('b_t');
+    blank.columns[1].name = '';
+    const unnamed = { ...chart, source: { table: 'b_t', x: 'Vendor', y: [''] } };
+    expect(chartAfter(docOf(blank, unnamed), del).series).toEqual([{ name: 'Series', values: [10, 20] }]);
+  });
+
+  it('follows its table while that has a column to draw', () => {
+    const doc = docOf(table('b_t'), chart);
+    expect(chartAfter(doc, dropColumn('c_s'))).toEqual(linked);
+    expect(chartAfter(doc, { op: 'delete_rows', table: 'b_t', rows: ['r_1', 'r_2'] })).toEqual(linked);
+  });
+
+  it('never moves to another column with the deleted one\'s name', () => {
+    const twins = table('b_t');
+    twins.columns[2].name = 'Price';
+    const doc = docOf(twins, { ...chart, source: { ...source, y: ['Price'] } });
+    expect(chartAfter(doc, dropColumn('c_s'))).toEqual({ ...kept, series: [{ name: 'Price', values: [3, null] }] });
+    expect(chartAfter(doc, dropColumn('c_p')).source).toEqual({ ...source, y: ['Price'] });
+  });
+
+  it('reads a label of two lines as one', () => {
+    const lines = table('b_t');
+    lines.rows[0].cells.c_v = 'Q1\n2026';
+    expect(chartAfter(docOf(lines, chart), del).x).toEqual(['Q1 2026', 'Beta']);
+  });
+
+  it('never takes the numbers of another table that was there, only of a copy or a new one', () => {
+    expect(chartAfter(docOf(table('b_o', '99'), table('b_t'), chart), del)).toEqual(kept);
+    expect(chartAfter(docOf(table('b_o'), table('b_t'), chart), del)).toEqual(linked);
+    expect(chartAfter(docOf(table('b_t'), chart), del, { op: 'insert', position: 'start', blocks: [table('b_n', '12')] })).toEqual(linked);
+  });
+
+  it('stays linked when the table it fell back to is edited', () => {
+    const doc = docOf(table('b_o'), chart);
+    expect(chartAfter(doc, { op: 'update_cell', table: 'b_o', row: 'r_1', col: 'c_p', value: '15' })).toEqual(linked);
+  });
+
+  it('leaves a source the edit itself writes', () => {
+    const next = { table: 'b_t', x: 'Vendor', y: ['Cost'] };
+    expect(chartAfter(docOf(table('b_t'), chart), { op: 'update', id: 'b_ch', set: { source: next } })).toEqual({ ...linked, source: next });
+  });
+
+  it('is told apart from a delete the server never got', () => {
+    const doc = docOf(table('b_t'), chart);
+    expect(holdsEdit(doc, [del], { tab: 't' })).toBe(false);
+    expect(holdsEdit(applyLocal(doc, [del], { tab: 't' }), [del], { tab: 't' })).toBe(true);
+  });
+});
+
 describe('applyLocal keeps blocks in shape', () => {
   const docOf = (blocks) => ({ schema: 'cowork.doc/1', id: 'd', title: 'D', rev: 1, tabs: [{ id: 't_1', title: 'D', blocks }] });
   const update = (block, set) => applyLocal(docOf([block]), [{ op: 'update', id: block.id, set }]).tabs[0].blocks[0];

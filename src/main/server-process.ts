@@ -192,6 +192,7 @@ function findFreePort(): Promise<number> {
 let _runningAccountRoot: string | null | undefined;
 // Sign-in and sign-out can keep the same root while changing who can edit its work items.
 let _runningFactoryOwner: string | undefined;
+let _startingFactoryOwner: string | undefined;
 
 // Which organization's stores the RUNNING sidecar was started on, as an
 // absolute path. Captured at spawn rather than re-read later, so a record that
@@ -349,6 +350,20 @@ export type SidecarPlacement =
   | { readonly kind: 'placed'; readonly movedDataRoot: boolean }
   | { readonly kind: 'not-running' }
   | { readonly kind: 'move-failed'; readonly reason: string };
+
+/**
+ * Whether a start in flight is bringing a sidecar up on the account data root
+ * and organization stores this session resolves to. False when no start is in
+ * flight. The running roots are recorded only once a start is healthy, so
+ * sidecarIsOnCurrentStores cannot answer for a start.
+ */
+export function sidecarIsStartingOnCurrentStores(): boolean {
+  const active = readActiveAccount(coworkHome());
+  return isServerStarting()
+    && _startingAccountDataRoot === accountDataRoot(active)
+    && _startingOrgStoreRoot === currentOrgStoreRoot(active)
+    && _startingFactoryOwner === factoryOwnerUserId(active);
+}
 
 /**
  * Bring the sidecar onto the current session's data root, restarting it if it
@@ -1580,6 +1595,7 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
     const active = readActiveAccount(dataHome);
     const account = resolveAccountRoot(dataHome, active);
     const owner = factoryOwnerUserId(active);
+    _startingFactoryOwner = owner;
     const accountDataRootAtSpawn = accountDataRoot(active);
     _startingAccountDataRoot = accountDataRootAtSpawn;
     const installHooks = factoryRunEnabled();
@@ -2087,6 +2103,7 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
     pendingStart = null;
     _startingOrgStoreRoot = undefined;
     _startingAccountDataRoot = undefined;
+    _startingFactoryOwner = undefined;
   }
 }
 
