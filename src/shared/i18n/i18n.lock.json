@@ -175575,6 +175575,40 @@
       "text": "ad2fd4c8900c"
     }
   },
+  "factoryAgents:line.interruptedIdle": {
+    "de": {
+      "from": "48518fe95655",
+      "text": "55ace163bc0b"
+    },
+    "es": {
+      "from": "48518fe95655",
+      "text": "d51042e48b80"
+    },
+    "fr": {
+      "from": "48518fe95655",
+      "text": "03c3d0314dde"
+    },
+    "it": {
+      "from": "48518fe95655",
+      "text": "e199d4068f4d"
+    },
+    "ja": {
+      "from": "48518fe95655",
+      "text": "9bb12fd8bb6a"
+    },
+    "ko": {
+      "from": "48518fe95655",
+      "text": "0e25a6987cee"
+    },
+    "pt-BR": {
+      "from": "48518fe95655",
+      "text": "9c6aca203154"
+    },
+    "zh-CN": {
+      "from": "48518fe95655",
+      "text": "430f7089993a"
+    }
+  },
   "factoryAgents:line.limitReached": {
     "de": {
       "from": "6681d50f2955",

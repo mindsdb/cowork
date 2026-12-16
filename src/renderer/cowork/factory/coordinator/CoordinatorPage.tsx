@@ -25,6 +25,7 @@ import { useFactoryMemorySample } from '../useFactoryMemorySample';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
 import { CoordinatorChat, type CoordinatorPanelProps } from './CoordinatorPanel';
 import { useCoordinator } from './useCoordinator';
+import { NoteResumeButton, offersNoteResume } from '../resume/NoteResumeButton';
 import { FoldCard, LoadCard } from './LoadCard';
 import './coordinator-page.css';
 
@@ -87,6 +88,11 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
       group: coordinator.group, dot: agentDot(coordinator),
       text: coordinator.state ? inboxT('agentStates.' + coordinator.state) : agents('groups.' + coordinator.group),
     } : null;
+  /* The coordinator's note Resume shows on every pill, but on Chat only
+     while its Restart card, which restarts it from its note, isn't there
+     (CoordinatorPanel). */
+  const restartCard = view.load.status === 'loaded' && owner !== null && view.load.coordinator.lifecycle?.kind === 'coordinator_restart';
+  const noteResume = offersNoteResume(coordinator) && !(section === 'chat' && restartCard);
   const openFor = coordinator?.launched_at && coordinator.group !== 'ended' && coordinator.group !== 'stopped'
     ? hoursAndMinutes(inboxT, (now - Date.parse(coordinator.launched_at)) / 1000) : null;
 
@@ -98,6 +104,7 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
         {header && <span role="status" className="factory-coordinator-page__state" data-group={header.group}>
           <StateDot state={header.dot} />{header.text}
         </span>}
+        {noteResume && <NoteResumeButton agent={coordinator} name={t('workspace.coordinator')} variant="subtle" className="ml-auto flex-none" />}
       </header>
       <BaseTabs.Root value={section} onValueChange={value => setPicked(value as Section)} className="factory-coordinator-page__tabs">
         <PillsRow label={t('coordinatorPage.views')} actions={<button type="button" className="factory-coordinator-page__toggle"

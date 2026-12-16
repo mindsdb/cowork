@@ -375,6 +375,8 @@ describe('an Agents row', () => {
       return line;
     };
     expect(lineOf({ line_code: 'interrupted' }, 'Interrupted when Cowork closed, in the middle of a step')).toHaveClass('text-ink-2');
+    expect(lineOf({ group: 'idle', state: 'idle', line_code: 'interrupted_step', action_code: 'resume' }, 'It was mid-turn. Continue?'))
+      .toHaveClass('text-ink-2');
     expect(lineOf({ group: 'needs_you', state: 'waiting_on_trust', line_code: 'waiting_on_trust' },
       'Answer the trust prompt in its terminal')).toHaveClass('text-warning-text');
     expect(lineOf({ group: 'working', state: 'starting', line_code: 'starting' }, 'Starting…'))

@@ -1,0 +1,1 @@
+A restored agent whose quit cut a step reads Idle with line `interrupted_step` and action `resume`, in place of Interrupted, and its resume preview still reports it as `interrupted`. The desktop offers its note Resume on the agent's page, the coordinator's title row and a queue's hold line.

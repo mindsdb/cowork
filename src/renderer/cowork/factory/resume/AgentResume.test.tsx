@@ -22,7 +22,7 @@ const single = { revision: 'one', agent: writer, coordinator: null };
 const pair = { ...single, coordinator };
 
 function Trigger({ origin = 'agents', done = () => {}, expectedCoordinator }: {
-  origin?: 'agents'|'restore'|'send'; done?: (ok: boolean) => void; expectedCoordinator?: string | null;
+  origin?: 'agents'|'page'|'restore'|'send'; done?: (ok: boolean) => void; expectedCoordinator?: string | null;
 }) {
   const { requestResume, popover } = useAgentResume();
   return <><button type="button" onClick={e => { void requestResume('worker', { origin, expectedCoordinator, anchor: e.currentTarget }).then(done); }}>
@@ -197,6 +197,17 @@ describe('reviewing and confirming a stopped agent', () => {
     expect(send).not.toHaveBeenCalled();
     await open();
     expect(send).toHaveBeenCalledExactlyOnceWith('worker', 'one', [], false);
+  });
+
+  it('reviews an interrupted agent without a note before a page click continues it', async () => {
+    const { send } = offer({ ...single, agent: { ...writer, state: 'interrupted', note: null, input: 'continue' } });
+    render(<Trigger origin="page" />);
+    await open();
+    const dialog = within(await screen.findByRole('dialog', { name: 'Resume Build' }));
+    expect(dialog.getByText('No note')).toBeVisible();
+    expect(send).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole('button', { name: 'Resume' }));
+    expect(send).toHaveBeenCalledExactlyOnceWith('worker', 'one', [], true);
   });
 
   it('reviews an ordinary stopped agent without a note and a replacement’s editable start line', async () => {

@@ -19,7 +19,7 @@ The frontend and backend are developed and released independently. At runtime, t
 
 ---
 
-In Agents, choose **Resume** on a stopped agent to review its latest note, its writer and changes since the stop. If its project coordinator also stopped, review both notes and choose **Resume with the coordinator**. Library Send uses the same order before delivering your notes. After Cowork closes mid-turn, **Continue** resumes the interrupted step.
+In Agents, choose **Resume** on a stopped agent to review its latest note, its writer and changes since the stop. If its project coordinator also stopped, review both notes and choose **Resume with the coordinator**. Library Send uses the same order before delivering your notes. An agent's page, the coordinator page's title row and a queued message's "Waits until" line offer the same **Resume**, and each shows the note first. After Cowork closes mid-turn, the agent comes back Idle with "It was mid-turn. Continue?" and takes your messages; **Continue** resumes the interrupted step, and nothing starts it before you do.
 
 On the Coordinator page, **Restart** resumes the same stopped coordinator. **Open its note** opens the note in the Library. After four hours or a compaction, choose **Replace** to ask the coordinator to write a handoff. Review the note and the start line, then choose **Start**. The new coordinator takes the project name and receives messages addressed to the old one. When a coordinator asks to remember a rule, its chat shows the rule with **Save** and **Drop**, and **Undo** for a short time after a save.
 

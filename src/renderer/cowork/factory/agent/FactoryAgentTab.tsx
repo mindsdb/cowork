@@ -31,6 +31,7 @@ import { useWorktreeAuthority } from '../start/WorktreeCheck';
 import type { StartCatalog } from '../start/StartPicks';
 import { SkillRefusal } from '../launch/LaunchChecks';
 import { PinnedAgentSkills } from '../skills/PinnedAgentSkills';
+import { NoteResumeButton, offersNoteResume } from '../resume/NoteResumeButton';
 import { HostedAgentLine, HostedAgentTerminal, TrustStep } from './HostedAgentTerminal';
 import { MindsHubAccessNotice, useMindsHubAccess } from './MindsHubAccess';
 import { useKeptTerminal } from './keptTerminals';
@@ -289,6 +290,13 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
      after its exit relaunches the kept conversation. */
   const exitedAlone = Boolean(ends && (hosted.resumable || trustStep)) && row?.group !== 'ended';
   const resumable = !mindsHubAccess && exitedAlone && !trustStep && !(row?.records_deleted && row.action_code !== 'resume');
+  /* The page shows one Resume. A row the note Resume covers
+     (offersNoteResume) opens its note first, away from a trust step, whose
+     Terminal offers its own button; the coordinator's page shows that
+     Resume in its own title row. The relaunch alone stays for a process
+     that exited without Cowork asking on a row the note Resume doesn't cover. */
+  const noteResume = !mindsHubAccess && !trustStep && stoppedTrustStep === null && offersNoteResume(row);
+  const exitResume = resumable && !noteResume;
   /* The agent runs or can come back: End agent shows, and the Chat's
      composer sends and keeps its unsent text. */
   const live = (!ends || exitedAlone) && row?.group !== 'ended';
@@ -341,17 +349,18 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       {!terminalAlone && <span role="status"><StatusDot tone={ends ? (exitedAlone ? 'warning' : 'muted') : row ? GROUP_TONES[row.group] : 'accent'}>{state}</StatusDot></span>}
       <div className="factory-agent-tab__actions">
         {item && <span className="factory-agent-tab__mode">{translateInbox('modes.' + item.mode)}</span>}
-        {resumable && resume.failed && !resume.dependency && <span className="factory-agent-tab__resume-failed" role="alert">{resumeFailedLine(resume, t)}</span>}
-        {resumable && <Button size="sm" variant="subtle" disabled={resume.pending} onClick={() => void resume.relaunch()}>
+        {exitResume && resume.failed && !resume.dependency && <span className="factory-agent-tab__resume-failed" role="alert">{resumeFailedLine(resume, t)}</span>}
+        {exitResume && <Button size="sm" variant="subtle" disabled={resume.pending} onClick={() => void resume.relaunch()}>
           {Ico.refresh(12)} {t('agent.resume')}
         </Button>}
+        {noteResume && !terminalAlone && <NoteResumeButton agent={row} name={title} variant="subtle" icon={Ico.refresh(12)} />}
         <EndAgentAction sessionId={sessionId} name={title} handle={handle} coordinator={flowAgent === 'coordinator'}
           offered={live} onEnded={readAgain} />
       </div>
     </header>
     {!terminalAlone && harness === 'anton' && <p className="factory-agent-tab__note">{t('agent.antonNoTerminal')}</p>}
     {accessNotice}
-    {resumable && resume.dependency && <SkillRefusal {...resume.dependency} agent={title} />}
+    {exitResume && resume.dependency && <SkillRefusal {...resume.dependency} agent={title} />}
     {/* An engine agent's and an Anton agent's cards sit in their Chat. */}
     {agentSteps.length > 0 && <AgentSteps steps={agentSteps} current={currentStep} signOff={signOff} onOpenAsk={ask => {
       setOpenedAsk(ask.ask_id);
