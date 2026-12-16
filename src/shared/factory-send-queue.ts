@@ -20,7 +20,7 @@ import {
   type SendBox,
   type TrayHoldReason,
 } from './factory-contract';
-import type { InputHoldCause, ScreenBlocker } from './factory-tray';
+import type { InputHoldCause, ScreenBlocker, SendNowOff } from './factory-tray';
 import { shortWorkItemId } from './factory-worktree';
 
 /* Why a queued item waits, as the sidecar or desktop main's own checks
@@ -33,14 +33,18 @@ export type SendHoldReason = TrayHoldReason;
 export const SEND_NOW_HELD_CAUSES = ['paste_open', 'dialog', 'command', 'vim_keys'] as const satisfies readonly InputHoldCause[];
 
 /* Whether the user's Send now may type an input_not_clear item: the key
-   counter held it, for a cause outside SEND_NOW_HELD_CAUSES, and no screen
-   blocker did. Desktop main types it once a fresh read of the tab's screen
-   shows the box clear while the writer is idle, and no key came in the tab
-   for KEY_ECHO_MS before the send's input mark (redirects.ts's
-   SendContext.screenOverKeys). The window offers Send now on the same
-   terms. */
-export function sendNowOverKeys(reason: SendHoldReason | null, screen: ScreenBlocker | null, cause: InputHoldCause | null): boolean {
-  return reason === 'input_not_clear' && screen === null && cause !== null && !isOneOf(SEND_NOW_HELD_CAUSES, cause);
+   counter held it in a tab whose screen desktop main checks, for a cause
+   outside SEND_NOW_HELD_CAUSES, and the item's latest check saw no screen
+   blocker, no text in the box and no writer at work (`off`). Desktop main
+   types it once a fresh read of the tab's screen shows the box clear while
+   the writer is idle, no such cause came anywhere since the last clean
+   point, and nothing came in the tab for KEY_ECHO_MS before the send's
+   input mark (redirects.ts's SendContext.screenOverKeys). The window offers
+   Send now on the same terms, so it shows only where a click can type. */
+export function sendNowOverKeys(
+  reason: SendHoldReason | null, screen: ScreenBlocker | null, cause: InputHoldCause | null, off: SendNowOff | null,
+): boolean {
+  return reason === 'input_not_clear' && screen === null && off === null && cause !== null && !isOneOf(SEND_NOW_HELD_CAUSES, cause);
 }
 
 /* Why a text send's words went back to their box unsent: the user's Remove,
@@ -68,9 +72,13 @@ export interface QueuedTraySend {
   /* What blocked it, when desktop main's screen check held it. */
   readonly screen?: ScreenBlocker;
   /* Why the key counter held it, for an input_not_clear hold the counter
-     gave. With no screen blocker, a cause outside SEND_NOW_HELD_CAUSES
-     lets Send now type it. */
+     gave in a tab whose screen desktop main checks. With no screen blocker
+     and no `sendNowOff`, a cause outside SEND_NOW_HELD_CAUSES lets Send now
+     type it (sendNowOverKeys). */
   readonly cause?: InputHoldCause;
+  /* What the item's latest check read that keeps Send now off on such a
+     hold: text in the box, or the writer at work. */
+  readonly sendNowOff?: SendNowOff;
   /* True while a release types the item, until the typing's outcome
      settles it; absent otherwise. The window offers no action on it then. */
   readonly typing?: boolean;
@@ -88,6 +96,7 @@ export interface QueuedText {
   readonly queuedAt: string;
   readonly screen?: ScreenBlocker;
   readonly cause?: InputHoldCause;
+  readonly sendNowOff?: SendNowOff;
   readonly typing?: boolean;
 }
 export type QueuedItem = QueuedTraySend | QueuedText;

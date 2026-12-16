@@ -29,7 +29,7 @@ import {
   type HostedTraySendAnswer as TraySendAnswer,
   type TraySendState,
 } from '../../shared/factory-contract';
-import type { InputHoldCause, ScreenBlocker, TraySendIpcRequest, TraySendOutcome } from '../../shared/factory-tray';
+import type { InputHoldCause, ScreenBlocker, SendNowOff, TraySendIpcRequest, TraySendOutcome } from '../../shared/factory-tray';
 import type { SendHoldReason } from '../../shared/factory-send-queue';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import type { ClaudeAgentRead } from './agent-stop';
@@ -143,9 +143,11 @@ function returned(reason: TrayReason, sendId = 'ts_1'): Extract<TraySendOutcome,
 
 /* The window's answer for a send held before Cowork's first key, which the
    writer's send queue keeps, with the key counter's cause when it held the
-   send. */
-function held(reason: SendHoldReason, sendId = 'ts_1', cause?: InputHoldCause): Extract<TraySendOutcome, { kind: 'queued' }> {
-  return { kind: 'queued', sendId, agentName: 'start-work-12', reason, ...(cause && { cause }) };
+   send, and what the typing's reads saw that keeps Send now off. */
+function held(
+  reason: SendHoldReason, sendId = 'ts_1', cause?: InputHoldCause, off?: SendNowOff,
+): Extract<TraySendOutcome, { kind: 'queued' }> {
+  return { kind: 'queued', sendId, agentName: 'start-work-12', reason, ...(cause && { cause }), ...(off && { sendNowOff: off }) };
 }
 
 function typedAs(state: 'typed' | 'next_step', sendId = 'ts_1'): TraySendOutcome {
@@ -1378,15 +1380,15 @@ describe("a released item's typing", () => {
     });
 
     /* The sidecar answers the writer working, so the busy row holds no
-       release on its own. */
-    it.each<[string, ClaudeAgentRead | null]>([
-      ['shows the writer busy', agentRead({ status: 'busy' })],
-      ['gives nothing', null],
-    ])('holds over an old Up while the fresh list read %s', async (_name, read) => {
+       release on its own. A busy row keeps Send now off on the held item. */
+    it.each<[string, ClaudeAgentRead | null, SendNowOff | undefined]>([
+      ['shows the writer busy', agentRead({ status: 'busy' }), 'writer_busy'],
+      ['gives nothing', null, undefined],
+    ])('holds over an old Up while the fresh list read %s', async (_name, read, off) => {
       const h = overKeys(read);
       await h.counter.input(SESSION, UP, { typedByCowork: false });
       h.wait(6_000);
-      expect(await release(h, { writer_state: 'working' }, false, false, true)).toEqual(held('input_not_clear', 'ts_1', 'recalled'));
+      expect(await release(h, { writer_state: 'working' }, false, false, true)).toEqual(held('input_not_clear', 'ts_1', 'recalled', off));
       expect(h.terminal.contexts.map((context) => context.screenOverKeys)).toEqual([false]);
       expect(h.terminal.written).toEqual([]);
     });
@@ -1543,15 +1545,24 @@ describe("a released item's typing", () => {
       expect(tray.terminal?.contexts.map((context) => context.screenGated)).toEqual([false]);
     });
 
+    /* No screen answers for the key counter's cause in a Codex tab, so its
+       hold carries none, and the window offers no Send now there. */
     it.each<[string, (terminal: FakeTerminal) => void, TextTypingResult]>([
       ['a draft', (terminal) => { terminal.prompt = { kind: 'draft' }; }, { kind: 'held', reason: 'unsent_text' }],
-      ['an input that is not clear', (terminal) => { terminal.prompt = { kind: 'not_clear', cause: 'menu' }; },
-        { kind: 'held', reason: 'input_not_clear', cause: 'menu' }],
+      ['an input that is not clear', (terminal) => { terminal.prompt = { kind: 'not_clear', cause: 'recalled' }; },
+        { kind: 'held', reason: 'input_not_clear' }],
       ['a paused writer', (terminal) => { terminal.held = 'writer_paused'; }, { kind: 'held', reason: 'writer_paused' }],
     ])('holds a text send for %s', async (_name, arrange, held) => {
       const terminal = codex();
       arrange(terminal);
       expect(await text(sidecar({ terminal }), { harness: 'codex_tab' })).toEqual(held);
+      expect(terminal.written).toEqual([]);
+    });
+
+    it('holds a released tray send for an input that is not clear with no cause', async () => {
+      const terminal = codex();
+      terminal.prompt = { kind: 'not_clear', cause: 'recalled' };
+      expect(await release(sidecar({ terminal }), { harness: 'codex_tab' })).toEqual(held('input_not_clear'));
       expect(terminal.written).toEqual([]);
     });
 
@@ -1574,12 +1585,20 @@ describe("a release check's screen read", () => {
 
   it('says an empty input reads clear with no dialog, and a menu blocks it', async () => {
     expect(await sidecar().typing.screen(SESSION)).toEqual({
-      turn: { session_id: SESSION, turn: 'idle' }, dialog: false, clear: true, blocker: null, unread: null,
+      turn: { session_id: SESSION, turn: 'idle' }, dialog: false, clear: true, boxText: false, blocker: null, unread: null,
     });
     const menu = (await fixtureScreen('slash-menu')).screen;
     const terminal = new FakeTerminal();
     terminal.screenFor = () => menu;
     expect(await sidecar({ terminal }).typing.screen(SESSION)).toMatchObject({ dialog: false, clear: false, blocker: 'menu' });
+  });
+
+  /* Text in the box, which may be a line Down recalled, keeps Send now off
+     on an input_not_clear hold. */
+  it('says a box that shows text reads not clear, with text in the box and no blocker', async () => {
+    const terminal = new FakeTerminal();
+    terminal.screenFor = () => inputScreen('my draft');
+    expect(await sidecar({ terminal }).typing.screen(SESSION)).toMatchObject({ dialog: false, clear: false, boxText: true, blocker: null });
   });
 
   /* The queue logs an unread screen once per item, so the read itself logs
@@ -1875,15 +1894,27 @@ describe("the screen check on a Claude Code writer's screen", () => {
     expect(joined.at(-1)).toMatchObject({ reason: 'input_not_clear', screen: 'unrecognized', cause: 'menu' });
   });
 
-  /* A box that shows text, which no blocker names, adds no detail. */
-  it("keeps the counter's input_not_clear with its cause alone on a box that shows text", async () => {
+  /* A box that shows text, which no blocker names, adds no screen detail;
+     Send now stays off, since the text may be a line Down recalled. */
+  it("keeps the counter's input_not_clear with its cause and box_text on a box that shows text", async () => {
     const terminal = new FakeTerminal();
     terminal.screenFor = () => inputScreen('my draft');
     terminal.prompt = { kind: 'not_clear', cause: 'recalled' };
     const { send, joined } = sidecar({ terminal });
-    expect(await send(REQUEST)).toEqual(held('input_not_clear', 'ts_1', 'recalled'));
-    expect(joined).toEqual([expect.objectContaining({ reason: 'input_not_clear', cause: 'recalled' })]);
+    expect(await send(REQUEST)).toEqual(held('input_not_clear', 'ts_1', 'recalled', 'box_text'));
+    expect(joined).toEqual([expect.objectContaining({ reason: 'input_not_clear', cause: 'recalled', sendNowOff: 'box_text' })]);
     expect(joined[0]).not.toHaveProperty('screen');
+  });
+
+  /* A turn the screen reads working keeps Send now off on the held item. */
+  it("gives the counter's input_not_clear writer_busy on a screen whose turn reads working", async () => {
+    const running = (await fixtureScreen('running-empty')).screen;
+    const terminal = new FakeTerminal();
+    terminal.screenFor = () => running;
+    terminal.prompt = { kind: 'not_clear', cause: 'recalled' };
+    const { send, joined } = sidecar({ terminal });
+    expect(await send(REQUEST)).toEqual(held('input_not_clear', 'ts_1', 'recalled', 'writer_busy'));
+    expect(joined).toEqual([expect.objectContaining({ reason: 'input_not_clear', cause: 'recalled', sendNowOff: 'writer_busy' })]);
   });
 
   it('holds a send when the screen could not be read, and logs that with no text', async () => {

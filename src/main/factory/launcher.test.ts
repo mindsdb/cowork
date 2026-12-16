@@ -4387,7 +4387,7 @@ describe('the send queue over the launcher', () => {
       sidecar,
       storeSidecar: () => sidecar,
       typing: {
-        screen: async () => ({ turn: null, dialog: false, clear: true, blocker: null, unread: null }),
+        screen: async () => ({ turn: null, dialog: false, clear: true, boxText: false, blocker: null, unread: null }),
         typeTray: async ({ answer }) => {
           typed.push(answer.send_id);
           return { kind: 'typed', sendId: answer.send_id, agentName: answer.agent_name, state: 'typed' };

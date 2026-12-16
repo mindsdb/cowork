@@ -1445,7 +1445,7 @@
       "writer_paused": "Aguarda enquanto o Factory pausa {agent}.",
       "unsent_text": "{agent} pode ter texto seu não enviado ou um menu aberto: Enviar mesmo assim, ou Copiar como Markdown.",
       "input_not_clear": "A entrada de {agent} tem um menu, um comando ou um texto colado. Isto será digitado assim que ela ficar livre, ou Copiar como Markdown.",
-      "input_not_clear_send_now": "O Cowork não consegue saber o que uma tecla deixou na entrada de {agent}. Isto será digitado assim que ela ficar livre. Se a entrada estiver vazia, use Enviar agora, ou Copiar como Markdown."
+      "input_not_clear_send_now": "O Cowork não consegue saber o que uma tecla deixou na entrada de {agent}. Se a entrada estiver vazia, Enviar agora digita isto. Se não, use Copiar como Markdown."
     },
     "watch": {
       "hooks": "Aguarda até o Cowork saber quando {agent} recebe entradas: {cause}. Reinicie {agent} quando isso for resolvido, ou use Enviar agora.",

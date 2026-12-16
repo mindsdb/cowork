@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TRAY_HOLD_REASONS, type TraySendRowNote } from '../../../../shared/factory-contract';
 import { SEND_NOW_HELD_CAUSES } from '../../../../shared/factory-send-queue';
-import type { InputHoldCause } from '../../../../shared/factory-tray';
+import type { InputHoldCause, SendNowOff } from '../../../../shared/factory-tray';
 import { SUPPORTED_LOCALES } from '../../../../shared/i18n/locales';
 import en from '../../../../shared/i18n/locales/en/factory.json';
 import { WATCH_CAUSES } from '../inbox/inboxModel';
@@ -17,6 +17,9 @@ const CAUSES = Object.keys({
 } satisfies Record<InputHoldCause, true>) as InputHoldCause[];
 /* The causes Send now types over once the screen reads clear. */
 const OVER_KEYS_CAUSES = CAUSES.filter(cause => !(SEND_NOW_HELD_CAUSES as readonly InputHoldCause[]).includes(cause));
+/* Each thing a check read that keeps Send now off, which the type keeps
+   complete. */
+const SEND_NOW_OFF = Object.keys({ box_text: true, writer_busy: true } satisfies Record<SendNowOff, true>) as SendNowOff[];
 
 describe('what a queued item offers', () => {
   it.each([
@@ -27,36 +30,44 @@ describe('what a queued item offers', () => {
     ['unsent_text', { sendNow: null, sendAnyway: true, copy: true }],
     ['input_not_clear', { sendNow: 'off', sendAnyway: false, copy: true }],
   ] as const)('offers %s its row of the table', (reason, actions) => {
-    expect(queueActions(reason, null, null)).toEqual(actions);
+    expect(queueActions(reason, null, null, null)).toEqual(actions);
   });
 
   it('offers an item with no reason only Edit and Remove', () => {
-    expect(queueActions(null, null, null)).toEqual({ sendNow: null, sendAnyway: false, copy: false });
+    expect(queueActions(null, null, null, null)).toEqual({ sendNow: null, sendAnyway: false, copy: false });
   });
 
   /* Desktop main types such an item once the tab's screen reads the box
      clear while the writer is idle, and no key came in the tab for
      KEY_ECHO_MS before its mark. */
   it.each(OVER_KEYS_CAUSES)('offers Send now on an input_not_clear item the key counter held for %s with no screen blocker', cause => {
-    expect(queueActions('input_not_clear', null, cause)).toEqual({ sendNow: 'on', sendAnyway: false, copy: true });
+    expect(queueActions('input_not_clear', null, cause, null)).toEqual({ sendNow: 'on', sendAnyway: false, copy: true });
+  });
+
+  /* A click there could type over the box's text, or wait on the writer's
+     turn with no answer. */
+  it.each(SEND_NOW_OFF)('keeps Send now off on an input_not_clear item whose latest check read %s, whatever the cause', off => {
+    for (const cause of OVER_KEYS_CAUSES) {
+      expect(queueActions('input_not_clear', null, cause, off), cause).toEqual({ sendNow: 'off', sendAnyway: false, copy: true });
+    }
   });
 
   it('keeps Send now off on an input_not_clear item held for a paste, a dialog, a command or vim’s keys, or with no cause', () => {
     expect([...SEND_NOW_HELD_CAUSES].sort()).toEqual(['command', 'dialog', 'paste_open', 'vim_keys']);
     for (const cause of [...SEND_NOW_HELD_CAUSES, null]) {
-      expect(queueActions('input_not_clear', null, cause), String(cause)).toEqual({ sendNow: 'off', sendAnyway: false, copy: true });
+      expect(queueActions('input_not_clear', null, cause, null), String(cause)).toEqual({ sendNow: 'off', sendAnyway: false, copy: true });
     }
   });
 
   it('keeps Send now off on an input_not_clear item a screen blocker holds too, whatever the cause', () => {
     for (const screen of Object.keys(SCREEN_LINES) as (keyof typeof SCREEN_LINES)[]) {
-      expect(queueActions('input_not_clear', screen, 'recalled'), screen).toEqual({ sendNow: 'off', sendAnyway: false, copy: true });
+      expect(queueActions('input_not_clear', screen, 'recalled', null), screen).toEqual({ sendNow: 'off', sendAnyway: false, copy: true });
     }
   });
 
   it('reads a cause only on an input_not_clear item', () => {
     for (const reason of TRAY_HOLD_REASONS.filter(candidate => candidate !== 'input_not_clear')) {
-      expect(queueActions(reason, null, 'recalled'), reason).toEqual(queueActions(reason, null, null));
+      expect(queueActions(reason, null, 'recalled', null), reason).toEqual(queueActions(reason, null, null, null));
     }
   });
 
@@ -120,6 +131,12 @@ describe('the queue’s words', () => {
     }
     expect(reasonLine('input_not_clear', null, 'menu', 'recalled')).toBe(REASON_LINES.input_not_clear);
     expect(reasonLine('input_not_clear', null, 'no_mirror', 'recalled')).toBe(SCREEN_LINES.no_mirror);
+  });
+
+  /* The line says the item types once the input clears, and names no
+     button the window keeps off. */
+  it.each(SEND_NOW_OFF)('keeps the input_not_clear line, with no Send now, on an item whose latest check read %s', off => {
+    for (const cause of OVER_KEYS_CAUSES) expect(reasonLine('input_not_clear', null, null, cause, off), cause).toBe(REASON_LINES.input_not_clear);
   });
 
   /* The line names the agent and the two buttons it offers in the locale's

@@ -5,7 +5,7 @@
  * each outcome.
  */
 import { TRAY_HOLD_REASONS, type TrayReason, type TraySendRowNote } from '../../../../shared/factory-contract';
-import type { InputHoldCause, ScreenBlocker } from '../../../../shared/factory-tray';
+import type { InputHoldCause, ScreenBlocker, SendNowOff } from '../../../../shared/factory-tray';
 import {
   sendNowOverKeys, type SendHoldReason, type SendRefusal, type SendReturnCause, type SendTypeOutcome,
 } from '../../../../shared/factory-send-queue';
@@ -25,8 +25,9 @@ export interface QueueActions {
    item offers. Send now types whatever the writer's state, except while a
    dialog shows, so it is off where the writer waits on the user's answer,
    on Resume, or on Factory. On an input_not_clear item it is off unless
-   the key counter held the item for a cause a clear screen can answer for
-   (queueActions). Send anyway is offered for the user's own draft alone,
+   the key counter held the item for a cause a clear screen can answer for,
+   and its latest check saw nothing that keeps Send now off (queueActions).
+   Send anyway is offered for the user's own draft alone,
    and Copy as Markdown wherever the input may not take Cowork's words. */
 const ACTIONS: Readonly<Record<SendHoldReason, QueueActions>> = {
   needs_you: { sendNow: 'off', sendAnyway: false, copy: false },
@@ -43,13 +44,16 @@ const NO_REASON: QueueActions = { sendNow: null, sendAnyway: false, copy: false 
 
 /* An input_not_clear item that Send now can type (sendNowOverKeys), which
    desktop main types once the tab's screen shows the box clear while the
-   writer is idle. */
+   writer is idle, and nothing came in the tab for a moment before. */
 const INPUT_NOT_CLEAR_SEND_NOW: QueueActions = { sendNow: 'on', sendAnyway: false, copy: true };
 
-/* The item's actions, by its hold reason, with what the screen check saw
-   and the key counter's cause for an input_not_clear item. */
-export function queueActions(reason: SendHoldReason | null, screen: ScreenBlocker | null, cause: InputHoldCause | null): QueueActions {
-  if (sendNowOverKeys(reason, screen, cause)) return INPUT_NOT_CLEAR_SEND_NOW;
+/* The item's actions, by its hold reason, with what the screen check saw,
+   and for an input_not_clear item the key counter's cause and what keeps
+   Send now off. */
+export function queueActions(
+  reason: SendHoldReason | null, screen: ScreenBlocker | null, cause: InputHoldCause | null, sendNowOff: SendNowOff | null,
+): QueueActions {
+  if (sendNowOverKeys(reason, screen, cause, sendNowOff)) return INPUT_NOT_CLEAR_SEND_NOW;
   return reason ? ACTIONS[reason] : NO_REASON;
 }
 
@@ -113,8 +117,9 @@ export const SCREEN_LINES: Readonly<Record<ScreenBlocker, string | null>> = {
    can type names Send now. Every other item takes its reason's own line. */
 export function reasonLine(
   reason: SendHoldReason, watchCause: WatchCause | null, screen: ScreenBlocker | null = null, cause: InputHoldCause | null = null,
+  sendNowOff: SendNowOff | null = null,
 ): string {
-  if (sendNowOverKeys(reason, screen, cause)) return INPUT_NOT_CLEAR_SEND_NOW_LINE;
+  if (sendNowOverKeys(reason, screen, cause, sendNowOff)) return INPUT_NOT_CLEAR_SEND_NOW_LINE;
   if (reason === 'input_not_clear') return (screen && SCREEN_LINES[screen]) ?? REASON_LINES.input_not_clear;
   if (reason !== 'no_input_state' || watchCause === null) return REASON_LINES[reason];
   return watchCause === 'sidecar_restarted' ? 'sendQueue.watch.restarted' : 'sendQueue.watch.hooks';

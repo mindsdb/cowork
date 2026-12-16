@@ -51,7 +51,8 @@ import { wellFormedText } from '../../shared/factory-send-queue';
 import {
   TRAY_SEND_REFUSALS,
   type AntonTrayHandoff, type AntonTrayReceipt, type TrayReopenSendIpcRequest, type TrayReopenSendOutcome, type TrayTransferIpcRequest,
-  type InputHoldCause, type ScreenBlocker, type TrayRetryIpcRequest, type TrayRetryOutcome, type TraySendIpcRequest, type TraySendOutcome,
+  type InputHoldCause, type ScreenBlocker, type SendNowOff, type TrayRetryIpcRequest, type TrayRetryOutcome, type TraySendIpcRequest,
+  type TraySendOutcome,
 } from '../../shared/factory-tray';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import { callSidecar, readJson, staleNoteIds, type SidecarTarget } from './launch-client';
@@ -140,9 +141,13 @@ import {
  *    turn under a footer with no "? for shortcuts", and the sidecar answered
  *    the writer idle. With it goes how long before the prompt read step 4
  *    took its input mark, so a recalled key old enough to show on that screen
- *    holds nothing (SendContext.sinceMarkMs). A prompt
- *    that isn't clear holds the send with `input_not_clear`, whatever the user
- *    picked, and logs its cause with no text. A draft holds it with
+ *    holds nothing (SendContext.sinceMarkMs). A prompt that isn't clear
+ *    holds the send with `input_not_clear` and logs its cause with no text,
+ *    except where the user's Send now on such a hold lets the screen answer
+ *    for the cause (SendContext.screenOverKeys). In a Claude Code tab, the
+ *    held send carries the cause, and what the reads saw that keeps Send now
+ *    off: text in the box, or a writer the fresh list read reads busy or
+ *    whose turn the screen reads working (SendNowOff). A draft holds it with
  *    `unsent_text`, unless the user picked Send anyway.
  * 4. For a Claude Code writer, first reads Claude Code's own agent list
  *    afresh (agent-list.ts, through readAgent), or for a queued item whose
@@ -458,15 +463,17 @@ export type TrayRetrier = (request: TrayRetryIpcRequest) => Promise<TrayRetryOut
    screen can't tell or the tab isn't a Claude Code tab this app hosts;
    whether a dialog shows (claude-screen.ts's dialogShows: no input box, or a
    dialog under it), which keeps Send now off; whether the input reads
-   `clear` for typing, with the blocker that blocks it when one does; and why
-   the screen couldn't be read, which this read doesn't log, so the queue
-   logs it once per item. A tab that isn't a Claude Code tab this app hosts
-   shows no turn, no dialog and no blocker, and reads clear. */
+   `clear` for typing, with the blocker that blocks it when one does, or
+   shows text (the `text` verdict); and why the screen couldn't be read,
+   which this read doesn't log, so the queue logs it once per item. A tab
+   that isn't a Claude Code tab this app hosts shows no turn, no dialog, no
+   blocker and no text, and reads clear. */
 export interface TabScreen {
   readonly turn: TrayScreenRead | null;
   readonly dialog: boolean;
   readonly clear: boolean;
   readonly blocker: ScreenBlocker | null;
+  readonly boxText: boolean;
   readonly unread: ScreenUnread | null;
 }
 
@@ -526,7 +533,8 @@ export interface TextTyping {
    - `typed`: Enter went in, just after `enteredAt`. `state` is `next_step`
      for a working writer.
    - `held`: a check held it before Cowork's first key, with the reason,
-     the blocker the screen showed and the key counter's cause.
+     the blocker the screen showed, and the key counter's cause with what
+     keeps Send now off, as TraySendOutcome's `queued` carries them.
    - `not_typed`: it typed nothing for a reason that isn't the writer's: the
      sidecar restarted, the answer named another harness, it waited past
      the sidecar's sending clock, or Cowork quits.
@@ -539,7 +547,10 @@ export interface TextTyping {
      may still sit in the input. */
 export type TextTypingResult =
   | { readonly kind: 'typed'; readonly state: 'typed' | 'next_step'; readonly enteredAt: string }
-  | { readonly kind: 'held'; readonly reason: TrayHoldReason; readonly screen?: ScreenBlocker; readonly cause?: InputHoldCause }
+  | {
+    readonly kind: 'held'; readonly reason: TrayHoldReason; readonly screen?: ScreenBlocker; readonly cause?: InputHoldCause;
+    readonly sendNowOff?: SendNowOff;
+  }
   | { readonly kind: 'not_typed' }
   | { readonly kind: 'tab_gone' }
   | { readonly kind: 'stopped'; readonly leftover: boolean };
@@ -1112,9 +1123,18 @@ function withScreenDetail(outcome: TraySendOutcome, verdict: ScreenVerdict | nul
 }
 
 /* The window's answer for a send the key counter held, queued with the
-   counter's cause. */
-function withCause(outcome: TraySendOutcome, cause: InputHoldCause): TraySendOutcome {
-  return outcome.kind === 'queued' && outcome.reason === 'input_not_clear' ? { ...outcome, cause } : outcome;
+   counter's cause and what keeps Send now off. */
+function withCause(outcome: TraySendOutcome, cause: InputHoldCause, off: SendNowOff | null): TraySendOutcome {
+  if (outcome.kind !== 'queued' || outcome.reason !== 'input_not_clear') return outcome;
+  return off === null ? { ...outcome, cause } : { ...outcome, cause, sendNowOff: off };
+}
+
+/* What a typing's reads saw that keeps the user's Send now from typing over
+   the key counter's hold: text in the box, or a writer the fresh list read
+   reads busy or whose turn the screen reads working. */
+function sendNowOffOf(verdict: ScreenVerdict | null, read: ClaudeAgentRead | null, turn: TrayScreenTurn | null): SendNowOff | null {
+  if (verdict?.kind === 'text') return 'box_text';
+  return read?.status === 'busy' || turn === 'working' ? 'writer_busy' : null;
 }
 
 /* Why the agent list's read holds a send, or null when it doesn't: the
@@ -1579,7 +1599,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
      doesn't host, or that runs another harness, shows nothing. */
   async function tabScreen(sessionId: string, logUnread: boolean): Promise<TabScreen> {
     const terminal = deps.terminal(sessionId);
-    if (!terminal || terminal.harness !== 'claude_code') return { turn: null, dialog: false, clear: true, blocker: null, unread: null };
+    if (!terminal || terminal.harness !== 'claude_code') return { turn: null, dialog: false, clear: true, blocker: null, boxText: false, unread: null };
     /* A held Enter starts a turn the screen doesn't show yet. */
     await untilHeldSubmitLands(terminal);
     const read = await readScreen(terminal, logUnread);
@@ -1591,6 +1611,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
       dialog: read.kind === 'read' && dialogShows(read.screen),
       clear: verdict.kind === 'clear',
       blocker: verdict.kind === 'blocked' ? verdict.blocker : null,
+      boxText: verdict.kind === 'text',
       unread: read.kind === 'unread' ? read.reason : null,
     };
   }
@@ -1732,9 +1753,13 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     });
     if (input.kind === 'not_clear') {
       diagnostic(LOGGER, 'INFO', `factory_tray_input_not_clear_${input.cause}`);
-      /* The screen's blocker, when it shows one, goes with the counter's
-         cause, so the queue keeps Send now off under a menu. */
-      const held = withCause(await notTyped(queued('input_not_clear')), input.cause);
+      const delivered = await notTyped(queued('input_not_clear'));
+      /* Only a tab whose screen Cowork checks gives the counter's cause,
+         since only such a screen answers for it at Send now. The screen's
+         blocker, when it shows one, and what else keeps Send now off go
+         with it, so the queue offers Send now only where a click can
+         type. */
+      const held = checksScreen ? withCause(delivered, input.cause, sendNowOffOf(screen, agentRead, turn)) : delivered;
       return screen?.kind === 'blocked' ? withScreenDetail(held, screen) : held;
     }
     if (input.kind === 'draft' && !job.sendAnyway) return notTyped(queued('unsent_text'));
@@ -1961,7 +1986,10 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     const { delivery, keyed } = report;
     if (outcome.kind === 'typed' && outcome.state !== 'read' && delivery?.entered_at) return { kind: 'typed', state: outcome.state, enteredAt: delivery.entered_at };
     if (outcome.kind === 'queued') {
-      return { kind: 'held', reason: outcome.reason, ...(outcome.screen && { screen: outcome.screen }), ...(outcome.cause && { cause: outcome.cause }) };
+      return {
+        kind: 'held', reason: outcome.reason, ...(outcome.screen && { screen: outcome.screen }), ...(outcome.cause && { cause: outcome.cause }),
+        ...(outcome.sendNowOff && { sendNowOff: outcome.sendNowOff }),
+      };
     }
     if (keyed) return { kind: 'stopped', leftover: outcome.kind === 'returned' && outcome.leftover === true };
     return delivery?.result === 'tab_gone' ? { kind: 'tab_gone' } : { kind: 'not_typed' };
@@ -2244,6 +2272,6 @@ function joinOf(answer: TraySendAnswer, request: SendFor, outcome: Extract<TrayS
   return {
     sendId: answer.send_id, sessionId: answer.session_id, agentName: answer.agent_name, pageId: request.pageId,
     noteCount: request.noteCount, reason: outcome.reason, ...(outcome.screen && { screen: outcome.screen }),
-    ...(outcome.cause && { cause: outcome.cause }),
+    ...(outcome.cause && { cause: outcome.cause }), ...(outcome.sendNowOff && { sendNowOff: outcome.sendNowOff }),
   };
 }

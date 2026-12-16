@@ -16,7 +16,7 @@ import {
 } from '../../../../shared/factory-contract';
 import type { FactorySendQueueBridge, SendQueueSnapshot } from '../../../../shared/factory-send-queue';
 import type {
-  InputHoldCause, ScreenBlocker, TrayReopenCheckIpcRequest, TrayReopenCheckOutcome, TrayReopenIpcRequest, TrayReopenOutcome,
+  InputHoldCause, ScreenBlocker, SendNowOff, TrayReopenCheckIpcRequest, TrayReopenCheckOutcome, TrayReopenIpcRequest, TrayReopenOutcome,
   TrayReopenSendIpcRequest, TrayReopenSendOutcome, TrayRetryIpcRequest, TrayRetryOutcome, TraySendIpcRequest, TraySendOutcome,
   TrayTransferIpcRequest,
 } from '../../../../shared/factory-tray';
@@ -4473,12 +4473,13 @@ describe('a queued send in the Sent tab', () => {
     { note_id: 'n2', anchor: PART.anchor, note: null, line: 5 },
   ];
   const queued = (reason: TrayReason) => sendRow('s1', 'queued', 1, { reason, notes: NOTES });
-  function queueOf(reason: TrayReason, screen?: ScreenBlocker, cause?: InputHoldCause): SendQueueSnapshot {
+  function queueOf(reason: TrayReason, screen?: ScreenBlocker, cause?: InputHoldCause, off?: SendNowOff): SendQueueSnapshot {
     return {
       queues: [{
         sessionId: 'build-1', agentName: 'build-1', items: [{
           kind: 'tray', id: 's1', sessionId: 'build-1', agentName: 'build-1', pageId: 'pg', noteCount: 2,
           reason: reason as never, queuedAt: QUEUED_AT, ...(screen ? { screen } : {}), ...(cause ? { cause } : {}),
+          ...(off ? { sendNowOff: off } : {}),
         }],
       }],
       returned: [],
@@ -4486,9 +4487,10 @@ describe('a queued send in the Sent tab', () => {
   }
   async function sentWith(
     reason: TrayReason, seed: Partial<Sidecar> = {}, screen?: ScreenBlocker, inbox = snapshot('idle'), cause?: InputHoldCause,
+    off?: SendNowOff,
   ) {
     const state = sidecar({ sends: [queued(reason)], carried: { s1: [RUNS, PART] }, ...seed });
-    const queue = queueBridge(queueOf(reason, screen, cause));
+    const queue = queueBridge(queueOf(reason, screen, cause, off));
     const view = await show({ queue: createSendQueueStore(queue.bridge), inbox });
     const panel = await openTray();
     fireEvent.click(panel.getByRole('button', { name: /^Sent/ }));
@@ -4553,13 +4555,16 @@ describe('a queued send in the Sent tab', () => {
 
   /* The key counter held the send for a cause a clear screen can answer
      for, so Send now types it once the tab's screen reads the box clear
-     while the writer is idle. A cause it never types over keeps it off. */
+     while the writer is idle. A cause it never types over, text in the box
+     or a writer at work keeps it off. */
   it.each([
-    ['recalled', 'Cowork can’t tell what a key left in Build’s input. This types once it clears. If the input is empty, Send now, or '
+    ['recalled', undefined, 'Cowork can’t tell what a key left in Build’s input. If the input is empty, Send now types this. If not, use '
       + 'Copy as Markdown.', true],
-    ['command', 'Build’s input holds a menu, a command or a paste. This types once it clears, or Copy as Markdown.', false],
-  ] as const)('reads an input_not_clear send the key counter held for %s with its line and Send now', async (cause, line, on) => {
-    const { row } = await sentWith('input_not_clear', {}, undefined, snapshot('idle'), cause);
+    ['command', undefined, 'Build’s input holds a menu, a command or a paste. This types once it clears, or Copy as Markdown.', false],
+    ['recalled', 'box_text', 'Build’s input holds a menu, a command or a paste. This types once it clears, or Copy as Markdown.', false],
+    ['recalled', 'writer_busy', 'Build’s input holds a menu, a command or a paste. This types once it clears, or Copy as Markdown.', false],
+  ] as const)('reads an input_not_clear send the key counter held for %s, with %s, with its line and Send now', async (cause, off, line, on) => {
+    const { row } = await sentWith('input_not_clear', {}, undefined, snapshot('idle'), cause, off);
     expect(within(row()).getByText('Queued: ' + line)).toBeInTheDocument();
     expect(buttons(row())).toEqual(['Send now', 'Copy as Markdown', 'Edit', 'Remove']);
     expect(within(row()).getByRole('button', { name: 'Send now' }).hasAttribute('disabled')).toBe(!on);

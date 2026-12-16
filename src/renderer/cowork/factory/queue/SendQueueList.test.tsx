@@ -72,7 +72,7 @@ const settle = () => act(() => new Promise<void>(resolve => { setTimeout(resolve
 
 const DIALOG_OFF = 'Send now stays off while a permission or trust dialog is open.';
 const INPUT_NOT_CLEAR_LINE = 'Build’s input holds a menu, a command or a paste. This types once it clears, or Copy as Markdown.';
-const SEND_NOW_LINE = 'Cowork can’t tell what a key left in Build’s input. This types once it clears. If the input is empty, Send now, or '
+const SEND_NOW_LINE = 'Cowork can’t tell what a key left in Build’s input. If the input is empty, Send now types this. If not, use '
   + 'Copy as Markdown.';
 
 /* The agent's row in the Inbox snapshot, at full watch unless a test says
@@ -202,8 +202,9 @@ describe('a hosted tab’s queue', () => {
   /* The key counter held the item for a cause a clear screen can answer
      for, so Send now types it once the tab's screen reads the box clear
      while the writer is idle, and the line names Send now. A cause Send
-     now never types over, a screen blocker, or no cause keeps it off with
-     the reason's own line. */
+     now never types over, a screen blocker, text in the box, a writer at
+     work, or no cause, as in a tab whose screen Cowork doesn't check (a
+     Codex tab's), keeps it off with the reason's own line. */
   it.each<[string, Partial<QueuedText>, string, boolean]>([
     ['a recalled key', { cause: 'recalled' }, SEND_NOW_LINE, true],
     ['a stash', { cause: 'stash' }, SEND_NOW_LINE, true],
@@ -212,6 +213,8 @@ describe('a hosted tab’s queue', () => {
     ['vim’s keys', { cause: 'vim_keys' }, INPUT_NOT_CLEAR_LINE, false],
     ['no cause', {}, INPUT_NOT_CLEAR_LINE, false],
     ['a recalled key under a menu', { cause: 'recalled', screen: 'menu' }, INPUT_NOT_CLEAR_LINE, false],
+    ['a recalled key over text in the box', { cause: 'recalled', sendNowOff: 'box_text' }, INPUT_NOT_CLEAR_LINE, false],
+    ['a stash while the writer works', { cause: 'stash', sendNowOff: 'writer_busy' }, INPUT_NOT_CLEAR_LINE, false],
   ])('reads an input_not_clear item held for %s with its line and Send now', async (_name, more, line, on) => {
     const user = userEvent.setup();
     const { bridge, store } = fakeQueue(snapshotOf(text(OLDER, 'also log the wait', 'input_not_clear', more)));
@@ -226,6 +229,27 @@ describe('a hosted tab’s queue', () => {
     if (!on) return;
     await user.click(sendNow);
     expect(bridge.act).toHaveBeenCalledExactlyOnceWith({ action: 'send_now', id: OLDER });
+  });
+
+  /* A click on Send now that desktop main refused leaves the item queued,
+     with what its check read: Send now goes off, and comes back on once a
+     later check reads the box clear with the writer idle, where a click
+     types. */
+  it('turns Send now off after a refused click while the box shows text, and types at a later click once the box clears', async () => {
+    const user = userEvent.setup();
+    const held = text(OLDER, 'also log the wait', 'input_not_clear', { cause: 'recalled' });
+    const { bridge, store, push } = fakeQueue(snapshotOf(held));
+    bridge.act.mockResolvedValueOnce({ kind: 'queued', reason: 'input_not_clear' }).mockResolvedValueOnce({ kind: 'typed', state: 'typed' });
+    await showList(store);
+    await user.click(within(rowOf(OLDER)).getByRole('button', { name: 'Send now' }));
+    await push(snapshotOf({ ...held, sendNowOff: 'box_text' }));
+    expect(within(rowOf(OLDER)).getByText(INPUT_NOT_CLEAR_LINE)).toBeInTheDocument();
+    expect(within(rowOf(OLDER)).getByRole('button', { name: 'Send now' })).toBeDisabled();
+    await push(snapshotOf(held));
+    expect(within(rowOf(OLDER)).getByText(SEND_NOW_LINE)).toBeInTheDocument();
+    await user.click(within(rowOf(OLDER)).getByRole('button', { name: 'Send now' }));
+    expect(bridge.act).toHaveBeenCalledTimes(2);
+    expect(bridge.act).toHaveBeenLastCalledWith({ action: 'send_now', id: OLDER });
   });
 
   it('says why Send now is off beside it while the writer’s hooks hold the item for a dialog', async () => {

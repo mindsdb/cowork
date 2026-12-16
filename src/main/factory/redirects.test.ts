@@ -1277,9 +1277,10 @@ describe('what the prompt holds for a tray send', () => {
   });
 });
 
-/* A Down, Ctrl+N, Ctrl+R or Ctrl+_ draws what it recalled in the box, so a
-   send's screen read that shows the box clear while the writer is idle,
-   KEY_ECHO_MS or more after the key, shows it left nothing there. */
+/* A Down, as CSI or SS3, a Ctrl+N or a Ctrl+_ draws what it recalled in
+   the box, so a send's screen read that shows the box clear while the
+   writer is idle, KEY_ECHO_MS or more after the key, shows it left nothing
+   there. Ctrl+R opens a history search, which reads under its own rule. */
 describe("a recalled key old enough to show on a send's screen read", () => {
   const CTRL_O = '\x0f';
   const CTRL_S = '\x13';
@@ -1301,7 +1302,7 @@ describe("a recalled key old enough to show on a send's screen read", () => {
   }
 
   it.each([
-    ['Down', DOWN], ['Down as SS3', '\x1bOB'], ['Ctrl+N', '\x0e'], ['Ctrl+R', '\x12'], ['Ctrl+_', '\x1f'],
+    ['Down', DOWN], ['Down as SS3', '\x1bOB'], ['Ctrl+N', '\x0e'], ['Ctrl+_', '\x1f'],
   ])('reads %s that came exactly 5 s before the mark as gone, and holds it 4.9 s before', async (_name, key) => {
     const aged = timed();
     await aged.typeChunks('s1', key);
@@ -1522,6 +1523,100 @@ describe("Send now's screen answer for the key log's hold", () => {
     await typeChunks('s1', UP);
     now = new Date(NOW.getTime() + 60_000);
     expect(counter.promptInput('s1', sendNow(0))).toEqual({ kind: 'not_clear', cause: 'recalled' });
+  });
+
+  type Timed = ReturnType<typeof timed>;
+  type Step = (t: Timed) => Promise<void>;
+  /* A cause the screen answers for: its name, the step that gives it, and
+     the hold it gives. */
+  type Forgiven = readonly [string, Step, PromptInput];
+  const TAB: Forgiven = ['a Tab', async (t) => { await t.typeChunks('s1', '\t'); }, { kind: 'not_clear', cause: 'menu' }];
+  const CTRL_O: Forgiven = ['a Ctrl+O', async (t) => { await t.typeChunks('s1', '\x0f'); }, { kind: 'not_clear', cause: 'edit' }];
+  const AN_UP: Forgiven = ['an Up', async (t) => { await t.typeChunks('s1', UP); }, { kind: 'not_clear', cause: 'recalled' }];
+  const CTRL_S: Forgiven = ['a Ctrl+S', async (t) => { await t.typeChunks('s1', '\x13'); }, { kind: 'not_clear', cause: 'stash' }];
+  const REFUSED_ENTER: Forgiven = ["Cowork's Enter the pty refused", async (t) => {
+    await t.counter.input('s1', 'fix the intro', { typedByCowork: true });
+    await t.counter.input('s1', '\r', { typedByCowork: true });
+    t.counter.coworkEnterRefused('s1');
+  }, { kind: 'not_clear', cause: 'cowork_words' }];
+  /* A held cause after a forgiven one: both names, both steps, the
+     forgiven cause's hold, the context, and the answer, or null for the
+     forgiven cause's hold. */
+  type HeldAfter = [string, string, Step, PromptInput, Step, Partial<PromptContext>, PromptInput | null];
+  function heldAfter(
+    [name, first, held]: Forgiven, thenName: string, then: Step, more: Partial<PromptContext> = {}, answer: PromptInput | null = null,
+  ): HeldAfter {
+    return [name, thenName, first, held, then, more, answer];
+  }
+
+  /* The log's answer names its first cause, so a cause the screen can't
+     answer for that came after it holds Send now on its own, while the
+     answer stays as it was. */
+  it.each<HeldAfter>([
+    ...[TAB, CTRL_O, AN_UP, CTRL_S, REFUSED_ENTER].map((forgiven) => heldAfter(forgiven, 'a `/` line', async (t) => {
+      await t.typeChunks('s1', '/compact');
+    })),
+    heldAfter(TAB, 'a `!` line', async (t) => { await t.typeChunks('s1', '!ls'); }),
+    heldAfter(AN_UP, 'a pasted `/` line', async (t) => { await t.typeChunks('s1', paste('/model')); }),
+    heldAfter(TAB, 'a paste that hasn’t ended', async (t) => { await t.typeChunks('s1', '\x1b[200~use the staging'); }, {},
+      { kind: 'not_clear', cause: 'paste_open' }),
+    heldAfter(CTRL_O, 'a dialog a hook opened', async (t) => {
+      t.counter.claudeHook('s1', hookSeen('PermissionRequest', null, { toolName: 'Bash' }));
+    }, {}, { kind: 'not_clear', cause: 'dialog' }),
+    heldAfter(CTRL_S, 'a dialog that took a Ctrl+X and closed', async (t) => {
+      t.counter.claudeHook('s1', hookSeen('PermissionRequest', null, { toolName: 'Bash' }));
+      await t.typeChunks('s1', '\x18');
+      t.counter.claudeHook('s1', hookSeen('Stop'));
+    }),
+    heldAfter(REFUSED_ENTER, 'vim mode’s keys', async (t) => { await t.typeChunks('s1', 'i'); }, VIM),
+  ])('holds %s followed by %s', async (_name, _then, first, held, then, more, answer) => {
+    const t = timed();
+    await first(t);
+    t.wait(60_000);
+    expect(t.counter.promptInput('s1', sendNow(0, more))).toEqual(CLEAR);
+    await then(t);
+    t.wait(60_000);
+    expect(t.counter.promptInput('s1', sendNow(0, more))).toEqual(answer ?? held);
+    expect(t.counter.promptInput('s1', { ...sendNow(0, more), screenOverKeys: false })).toEqual(answer ?? held);
+  });
+
+  /* A confirmed submit is a clean point, so a `/` line before it holds
+     nothing after it. */
+  it('reads the prompt clear over a Tab after a confirmed submit that followed a `/` line', async () => {
+    const t = timed();
+    const confirmed = { recentPrompts: [{ at: NOW, digest: promptDigest('go on'), queued: false, drainedAt: null }] };
+    await t.typeChunks('s1', '\t', '/compact', '\x15', 'go on', '\r');
+    t.wait(60_000);
+    expect(t.counter.promptInput('s1', sendNow(0, confirmed))).toEqual(CLEAR);
+    await t.typeChunks('s1', '\t');
+    t.wait(60_000);
+    expect(t.counter.promptInput('s1', sendNow(0, confirmed))).toEqual(CLEAR);
+    expect(t.counter.promptInput('s1', { ...sendNow(0, confirmed), screenOverKeys: false })).toEqual({ kind: 'not_clear', cause: 'menu' });
+  });
+
+  /* Cowork's own words and Enter, and a hook that opens or closes a
+     dialog, change the box as a key does, so Send now waits KEY_ECHO_MS
+     after each. */
+  it.each<[string, ((t: Timed) => void) | null, (t: Timed) => Promise<void>]>([
+    ["Cowork's words", null, async (t) => { await t.counter.input('s1', 'fix the intro', { typedByCowork: true }); }],
+    ["Cowork's Enter", null, async (t) => { await t.counter.input('s1', '\r', { typedByCowork: true }); }],
+    ['a hook that opened a dialog a later hook closed as a key would', null, async (t) => {
+      t.counter.claudeHook('s1', hookSeen('PermissionRequest', null, { toolName: 'Bash' }));
+      t.counter.claudeHook('s1', hookSeen('Stop'));
+    }],
+    ['a hook that closed a dialog no key closes', (t) => { t.counter.claudeHook('s1', hookSeen('Elicitation')); }, async (t) => {
+      t.counter.claudeHook('s1', hookSeen('Stop'));
+    }],
+  ])('holds while %s came within KEY_ECHO_MS before the mark', async (_name, before, late) => {
+    const t = timed();
+    await t.typeChunks('s1', UP);
+    before?.(t);
+    t.wait(60_000);
+    await late(t);
+    t.wait(1_000);
+    expect(t.counter.promptInput('s1', sendNow(0))).toEqual({ kind: 'not_clear', cause: 'recalled' });
+    t.wait(KEY_ECHO_MS - 1_000);
+    expect(t.counter.promptInput('s1', sendNow(0))).toEqual(CLEAR);
   });
 });
 

@@ -53,9 +53,11 @@ export type ScreenBlocker =
   | 'no_mirror' | 'mirror_dropped' | 'host_gone';
 
 /* Why desktop main's key counter (src/main/factory/redirects.ts's
-   promptInput) reads the writer's prompt as not clear for Cowork's typing,
-   whatever the user picks. That module's header says which keys read as
-   each. An input_not_clear hold the counter gave carries its cause. */
+   promptInput) reads the writer's prompt as not clear, which holds Cowork's
+   typing, except where the user's Send now lets the tab's screen answer for
+   the cause (that module's SendContext.screenOverKeys). That module's header
+   says which keys read as each. An input_not_clear hold the counter gave in
+   a tab whose screen desktop main checks carries its cause. */
 export type InputHoldCause =
   /* A bracketed paste the user started hasn't ended. */
   | 'paste_open'
@@ -91,6 +93,15 @@ export type InputHoldCause =
      it held for the folder's authority, and the screen doesn't yet show the
      box clear while the writer is idle (SendContext.screenIdleClear). */
   | 'paused';
+
+/* What a check read that keeps the user's Send now from typing an
+   input_not_clear item the key counter held, beside a screen blocker:
+   - `box_text`: the input box shows text (claude-screen.ts's `text`
+     verdict), such as a line Down recalled, which Send now never types
+     over.
+   - `writer_busy`: the writer is at work, as the agent list's poll reads it
+     busy or the screen reads its turn working. */
+export type SendNowOff = 'box_text' | 'writer_busy';
 
 export interface TraySendIpcRequest {
   readonly harness?: TrayWriterHarness;
@@ -148,8 +159,9 @@ export type TraySendOutcome =
      user acts on it, or the queue drains. `detail` `screen` says desktop
      main's screen check held it, with `screen` naming what blocked the
      typing, as for `returned`. `cause` is the key counter's, for an
-     input_not_clear hold the counter gave; a screen that blocked the typing
-     too adds its detail. */
+     input_not_clear hold the counter gave in a tab whose screen desktop
+     main checks, with `sendNowOff` when the typing's reads saw what keeps
+     Send now off; a screen that blocked the typing too adds its detail. */
   | {
     readonly kind: 'queued';
     readonly sendId: string;
@@ -158,6 +170,7 @@ export type TraySendOutcome =
     readonly detail?: 'screen';
     readonly screen?: ScreenBlocker;
     readonly cause?: InputHoldCause;
+    readonly sendNowOff?: SendNowOff;
   }
   /* Nothing was submitted, and the notes are in the tray again. `sendId` is
      null when the sidecar refused the send before it made one: `stale_passage`
