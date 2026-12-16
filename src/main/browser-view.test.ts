@@ -47,7 +47,9 @@ const electron = vi.hoisted(() => {
     loadURL = vi.fn(async (url: string) => { this.url = url; });
     getURL() { return this.url; }
     getTitle() { return 'Title'; }
-    isLoading() { return false; }
+    loading = false;
+    isLoading() { return this.loading; }
+    stop = vi.fn(() => { this.loading = false; });
     isDestroyed() { return this.destroyed; }
     close() { this.destroyed = true; }
     reload = vi.fn();
@@ -457,6 +459,67 @@ describe('ElectronTab', () => {
     expect(contents.destroyed).toBe(true);
     tab.show({ x: 1, y: 2, width: 3, height: 4 });
     expect(view.bounds).toEqual({ x: -799, y: -699, width: 800, height: 700 });
+  });
+});
+
+describe('a read Electron holds behind a loading page', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    diagnostics.diagnostic.mockClear();
+  });
+
+  /* The page reached the given point of its load and still loads; its first
+     snapshot runs only once its loading stops. */
+  function loadingPage(contents: Contents, domReady: boolean): void {
+    contents.loading = true;
+    for (const listener of contents.listeners['did-navigate']) listener();
+    if (domReady) for (const listener of contents.listeners['dom-ready']) listener();
+    const original = contents.executeJavaScriptInIsolatedWorld.getMockImplementation()!;
+    let held = true;
+    contents.executeJavaScriptInIsolatedWorld.mockImplementation((world: number, scripts: Array<{ code: string }>) => {
+      const code = scripts[0].code;
+      if (code.includes('"kind":"quiet"')) return Promise.resolve<unknown>({ capped: false }) as ReturnType<typeof original>;
+      if (code.includes('"kind":"snapshot"') && held) {
+        held = false;
+        return new Promise((resolve) => {
+          contents.stop.mockImplementation(() => {
+            contents.loading = false;
+            resolve(original(world, scripts));
+          });
+        }) as ReturnType<typeof original>;
+      }
+      return original(world, scripts);
+    });
+  }
+
+  it('stops a document past dom-ready that still loads, reads the page again once quiet, and says it was stopped', async () => {
+    const { tab, contents } = setup();
+    loadingPage(contents, true);
+    vi.useFakeTimers();
+    const reading = tab.read(100);
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(contents.stop).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(reading).resolves.toMatchObject({ stopped: true });
+    expect(contents.stop).toHaveBeenCalledTimes(1);
+    expect(worldCalls(contents, 'snapshot')).toHaveLength(2);
+    expect(worldCalls(contents, 'quiet')[0][1][0].code).toContain('"maxMs":1000');
+    expect(diagnostics.diagnostic).toHaveBeenCalledWith('main.browser-view', 'INFO', 'browser_view_stopped_held_load');
+    // Every read of this document says so; the next document starts clean.
+    await expect(tab.read(100)).resolves.toMatchObject({ stopped: true });
+    for (const listener of contents.listeners['did-navigate']) listener();
+    expect(await tab.read(100)).not.toHaveProperty('stopped');
+  });
+
+  it('never stops a document before its dom-ready, and answers page_busy at the read limit', async () => {
+    const { tab, contents } = setup();
+    loadingPage(contents, false);
+    vi.useFakeTimers();
+    const reading = tab.read(100);
+    const failed = expect(reading).rejects.toMatchObject({ code: 'page_busy' });
+    await vi.advanceTimersByTimeAsync(PAGE_READ_TIMEOUT_MS);
+    await failed;
+    expect(contents.stop).not.toHaveBeenCalled();
   });
 });
 

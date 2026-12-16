@@ -205,6 +205,8 @@ export interface PageSnapshot {
   /** Sent only when the page has some. */
   sections?: PageSection[];
   cards?: PageCardGroup[];
+  /** Sent only when the browser stopped the page's loading so a read could run: parts may be missing. */
+  stopped?: boolean;
 }
 
 /** POST /sessions/{id}/action. */

@@ -5,7 +5,9 @@
  * The pane's tab is placed over the pane's stage; every other tab stays laid
  * out at the stage's size but hidden, so the agent can read and act in it.
  * Page reads run in an isolated world (browser-page-script.ts) and answer
- * 409 page_busy when the page doesn't answer in time. Agent steps attach the
+ * 409 page_busy when the page doesn't answer in time. A read Electron holds
+ * behind a document that reached dom-ready but still loads (a hung ad script)
+ * stops that loading once, and the page says so (`stopped`). Agent steps attach the
  * debugger for the step only (browser-input.ts). Screenshots are captured
  * without showing a hidden tab (browser-screenshot.ts).
  *
@@ -72,6 +74,11 @@ export const STEP_REQUEST_MS = 3_000;
 const REQUEST_RECHECK_MS = 250;
 /* How long the wait asks the page for its change count before it learns nothing. */
 const CHANGE_COUNT_MS = 500;
+/* How long a read waits for Electron to run it before it stops a document's
+   loading that is past dom-ready. */
+const HELD_READ_MS = 2_000;
+/* After a stop, the page's quiet before the read is made again. */
+const STOPPED_QUIET_MS = 1_000;
 
 function withTimeout<T>(work: Promise<T>, ms: number, onTimeout: () => Error): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
@@ -206,6 +213,8 @@ export class ElectronTab implements TabView {
   /* The post-step wait in flight, which abortInput ends. */
   private settling: AbortController | null = null;
   private closed = false;
+  /* The current main-frame document: past dom-ready, and whether its loading was stopped (unheld). */
+  private documentState = { ready: false, stopped: false };
 
   constructor(private readonly ctx: TabContext, private readonly hooks: TabHooks, url: string | null, adopted?: WebContentsView) {
     this.view = adopted ?? new WebContentsView({ webPreferences: browserViewPreferences(ctx.session()) });
@@ -220,7 +229,11 @@ export class ElectronTab implements TabView {
     contents.on('did-navigate-in-page', changed);
     contents.on('page-title-updated', changed);
     contents.on('render-process-gone', changed);
+    contents.on('did-navigate', () => {
+      this.documentState = { ready: false, stopped: false };
+    });
     contents.on('dom-ready', () => {
+      this.documentState.ready = true;
       this.watchSecrets();
       this.stepWatch?.navigationEnded();
     });
@@ -341,10 +354,34 @@ export class ElectronTab implements TabView {
   /* A read, which answers 409 page_busy when the page doesn't answer in time. */
   private inWorld<T>(request: PageWorldRequest): Promise<T> {
     return withTimeout(
-      this.runInWorld<T>(request),
+      this.unheld<T>(request),
       PAGE_READ_TIMEOUT_MS,
       () => new BridgeError('page_busy', 'the page did not answer in time; it may still be loading, or a dialog may be open'),
     );
+  }
+
+  /* Runs `request`. When Electron still holds it after HELD_READ_MS, the
+     document is past dom-ready and still loads, its loading stops once so
+     the request runs. The stop ends the page's other requests too, results
+     included, so a page read waits for the page to go quiet and reads again. */
+  private async unheld<T>(request: PageWorldRequest): Promise<T> {
+    const running = this.runInWorld<T>(request);
+    const answered = await Promise.race([running.then(() => true), sleep(HELD_READ_MS).then(() => false)]);
+    if (answered || !this.stopLoading()) return running;
+    if (request.kind !== 'snapshot') return running;
+    await running;
+    await this.runInWorld<QuietResult>({ kind: 'quiet', again: true, maxMs: STOPPED_QUIET_MS });
+    return this.runInWorld<T>(request);
+  }
+
+  /* Whether it stopped the current document's loading: once, past dom-ready. */
+  private stopLoading(): boolean {
+    const state = this.documentState;
+    if (state.stopped || !state.ready || this.contents.isDestroyed() || !this.contents.isLoading()) return false;
+    state.stopped = true;
+    this.contents.stop();
+    diagnostic('main.browser-view', 'INFO', 'browser_view_stopped_held_load');
+    return true;
   }
 
   /* The addresses of every frame below the main one. Nothing runs in them. */
@@ -355,7 +392,8 @@ export class ElectronTab implements TabView {
 
   async read(maxText: number): Promise<PageSnapshot> {
     const raw = await this.inWorld<RawSnapshot>({ kind: 'snapshot', maxText, maxElements: MAX_ELEMENTS });
-    return pageAnswer(raw, challengesFrom(this.subframeUrls(), raw.frames));
+    const answer = pageAnswer(raw, challengesFrom(this.subframeUrls(), raw.frames));
+    return this.documentState.stopped ? { ...answer, stopped: true } : answer;
   }
 
   /** Starts the page's secret-field watch on its current document

@@ -98,6 +98,7 @@ export const pageShape = shape(
     grids: list(shape({ id: int }, { label: str, columns: list(str) })),
     sections: list(shape({ id: int }, { title: str, y: int })),
     cards: list(shape({ group: int }, { titles: list(str), section: int })),
+    stopped: bool,
   },
 );
 
