@@ -398,7 +398,8 @@
     "unavailable": "此作者不可用。",
     "replaceDraft": "用此回复替换尚未发送的启动草稿吗？",
     "replaceReopenDraft": "要用这些笔记替换你尚未发送给 {agent} 的消息吗？",
-    "transfer": "发送给协调员"
+    "transfer": "发送给协调员",
+    "replaceAttachedDraft": "要替换你尚未发送给 {agent} 的消息并移除其附件吗？"
   },
   "margin": {
     "comment": "评论",
@@ -416,6 +417,10 @@
     "failed": "无法更新此讨论。更改尚未保存。",
     "you": "你",
     "resolveWait": "请等待回复送达或从队列中移除回复，然后再将讨论标记为已解决。",
-    "loadFailed": "无法加载评论。"
+    "loadFailed": "无法加载评论。",
+    "replyUnknown": "无法确认是否送达。请重试以检查原回复的发送状态。",
+    "replyRejected": "回复未发送。请检查当前段落后重试。",
+    "pickComment": "段落已更改。请选择替换文本，然后选择“关联到此处”。",
+    "withdraw": "撤回回复"
   }
 }

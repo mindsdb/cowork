@@ -27,7 +27,7 @@ import type { LibraryTray, TrayNotice } from './useLibraryTray';
 import { trayMarkdown } from './trayMarkdown';
 import { clockTime } from './versionLabels';
 import { queuedReason, useSendStatus } from './useSendStatus';
-import { stalledLine } from './sendStateWords';
+import { stalledLine, threadReturnKey } from './sendStateWords';
 import { TraySendOptions } from './TraySendOptions';
 import { useCliVersions } from '../useCliVersions';
 import type { FactoryCliVersions } from '../../../../shared/factory-cli';
@@ -423,6 +423,7 @@ const SENT_RETURNS: Readonly<Partial<Record<TrayReason, string>>> = {
 function returnWords(tray: LibraryTray, send: TraySendRow): string | null {
   const reason = tray.returnOf(send);
   if (reason === null) return null;
+  if (send.thread_id) return threadReturnKey(reason);
   return SENT_RETURNS[reason] ?? (send.state === 'returned' ? `tray.reasons.${reason}` : null);
 }
 
@@ -483,10 +484,13 @@ function SentTab({ tray, focus, onOpenThread }: Pick<TrayCardBodyProps, 'tray' |
         ?? sentFoldOf(focus),
     });
   }
-  /* Back to tray folds Sent, and focus goes to the title of the notes in
-     the tray, where the notes came back. */
+  function focusReturn(sendId: string) {
+    const threadId = rows?.find(send => send.send_id === sendId)?.thread_id;
+    if (threadId) onOpenThread?.(threadId);
+    else focus.when({ ready: () => true, target: () => notesHeadOf(focus) });
+  }
   async function takeBack(sendId: string) {
-    if (await tray.takeBack(sendId)) focus.when({ ready: () => true, target: () => notesHeadOf(focus) });
+    if (await tray.takeBack(sendId)) focusReturn(sendId);
   }
   /* A Retry or Ask again that gave the notes back folds Sent, and focus
      goes to the title of the notes in the tray, as after Back to tray. One
@@ -497,7 +501,7 @@ function SentTab({ tray, focus, onOpenThread }: Pick<TrayCardBodyProps, 'tray' |
   async function retry(sendId: string, transfer = false) {
     const outcome = await tray.retry(sendId, transfer);
     const row = () => focus.find('[data-open-sends] [data-send-id]', element => element.dataset.sendId === sendId);
-    if (outcome?.kind === 'returned') focus.when({ ready: () => true, target: () => notesHeadOf(focus) });
+    if (outcome?.kind === 'returned') focusReturn(sendId);
     else if (outcome?.kind === 'attention') {
       focus.when({ ready: () => true, target: () => row()?.querySelector<HTMLElement>('[data-retry], [data-resolve]') ?? sentFoldOf(focus) });
     } else if (outcome?.kind === 'already_retried') {
@@ -511,7 +515,7 @@ function SentTab({ tray, focus, onOpenThread }: Pick<TrayCardBodyProps, 'tray' |
      notes in the tray, where its notes came back, as after Back to tray. */
   const queueAct: QueueAct = async action => {
     const outcome = await tray.queueAct(action);
-    if (outcome.kind === 'removed') focus.when({ ready: () => true, target: () => notesHeadOf(focus) });
+    if (outcome.kind === 'removed') focusReturn(action.id);
     return outcome;
   };
   return <>
@@ -526,11 +530,7 @@ function SentTab({ tray, focus, onOpenThread }: Pick<TrayCardBodyProps, 'tray' |
           {listed.map((send, index) => <SentRow key={send.send_id} send={send} tray={tray} cli={cli} onOpenThread={onOpenThread}
             onResolve={() => resolve(send.send_id, listed.slice(index + 1).find(actionable)?.send_id ?? null)}
             onTakeBack={() => takeBack(send.send_id)} onRetry={() => retry(send.send_id)} onTransfer={() => retry(send.send_id, true)}
-            onReopen={agent => {
-              void tray.reopen(send.send_id, () => confirm({
-                title: library('trayDelivery.replaceReopenDraft', { agent }), destructive: true,
-              }));
-            }} onQueueAct={queueAct} />)}
+            onReopen={() => { void tray.reopen(send.send_id, title => confirm({ title, destructive: true })); }} onQueueAct={queueAct} />)}
         </ul>}
         {resolved.length > 0 && <Collapsible variant="compact" title={library('traySent.resolvedCount', { count: resolved.length })}>
           <ul className="m-0 grid list-none gap-2 p-0">
@@ -574,8 +574,7 @@ interface SentRowProps extends Pick<TrayCardBodyProps, 'onOpenThread'> {
   onRetry?: () => void;
   onTransfer?: () => void;
   /* Reopen on a `proposed` send, whose writer ended. */
-  /* Takes the agent's name as the row shows it. */
-  onReopen?: (agent: string) => void;
+  onReopen?: () => void;
   /* Desktop main's CLI versions, which turn a hosted writer's Reopen off
      while its harness isn't on this laptop. */
   cli?: FactoryCliVersions | null;
@@ -654,12 +653,12 @@ function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTra
         {library(send.state === 'finished_unanswered' ? 'traySent.askAgain' : 'traySent.retry')}
       </Button>}
       {proposed && proposed.go !== 'used' && onReopen && retryError !== 'refused' && <Button size="sm" data-reopen=""
-        disabled={busy || Boolean(off)} onClick={() => onReopen(agent)}>
+        disabled={busy || Boolean(off)} onClick={onReopen}>
         {library('traySent.reopen', { agent })}
       </Button>}
       {onTransfer && tray.canTransfer(send) && <Button size="sm" data-transfer="" disabled={busy} onClick={onTransfer}>{library('trayDelivery.transfer')}</Button>}
       {onResolve && <Button size="sm" data-resolve="" disabled={busy} onClick={onResolve}>{t('tray.sent.resolve')}</Button>}
-      {onTakeBack && <Button size="sm" data-take-back="" disabled={busy} onClick={onTakeBack}>{t('tray.sent.takeBack')}</Button>}
+      {onTakeBack && <Button size="sm" data-take-back="" disabled={busy} onClick={onTakeBack}>{send.thread_id ? library('margin.withdraw') : t('tray.sent.takeBack')}</Button>}
     </div>}
   </li>;
 }

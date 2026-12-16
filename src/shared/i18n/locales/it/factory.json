@@ -1280,7 +1280,20 @@
     },
     "thread": {
       "changed": "Il testo è cambiato da allora",
-      "resolved": "Risolti ({count})"
+      "resolved": "Risolti ({count})",
+      "replyRemoved": "Hai rimosso questa risposta dalla coda.",
+      "replyWithdrawn": "Hai ritirato questa risposta. {agent} potrebbe averla già letta.",
+      "replyUnconfirmed": "La consegna non è confermata. Verifica con {agent} prima di inviare di nuovo la risposta.",
+      "replyStopped": "Un hook ha fermato {agent} prima che rispondesse. La tua risposta è ancora disponibile e potrebbe essere elaborata.",
+      "replyPassageChanged": "Il passaggio è cambiato prima dell’invio della risposta.",
+      "replyQueueFull": "La coda del destinatario è piena. Questa risposta non è stata inviata.",
+      "replyNeedsYou": "La risposta non è stata inviata. {agent} ha bisogno del tuo intervento. Rispondi alla sua domanda, poi invia di nuovo la tua risposta.",
+      "replyTooLong": "La risposta supera il limite consentito dal destinatario. Accorciala e riprova.",
+      "replyEngineUnavailable": "Il motore non ha potuto accettare la risposta. Riprova.",
+      "replyInputNotClear": "La risposta non è stata inviata. Chiudi i menu o le finestre di dialogo nel terminale di {agent} e svuota il campo di immissione. Poi riprova.",
+      "replyInputUnavailable": "{agent} al momento non può ricevere risposte. Riprova quando è inattivo.",
+      "replyWriterPaused": "{agent} attende l’accesso alla cartella di lavoro. Riprendi l’agente o attendi che si riconnetta, poi invia la risposta.",
+      "replyOpenLimit": "{agent} ha troppi invii aperti. Chiudi un invio completato nella scheda degli invii e riprova."
     },
     "noteBox": {
       "label": "Nota sulla selezione",

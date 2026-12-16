@@ -249,7 +249,7 @@ pasted_image_form = next(
 )
 margin = LibraryThread(
     thread_id="one-thread", page_id="one-page", state="open", revision=1, to="writer",
-    anchor={"page_id": "one-page", "version": 3, "block_line": 11, "quote": "the selected text",
+    matched_version=4, matched_line=14, anchor={"page_id": "one-page", "version": 3, "block_line": 11, "quote": "the selected text",
             "end_quote": None, "prefix": "", "suffix": ""},
     entries=[ThreadEntry(author="user", text="Local comment", created_at=datetime.now(UTC), send_id=None)],
     send_ids=[], resolve_wait=None, returned=[],
@@ -651,13 +651,13 @@ it.skipIf(!sidecar)('reads the paired sidecar’s margin thread and binds each o
     end_quote: null, prefix: '', suffix: '' };
   const result = readContract().margin;
   expect(parseThread(result.thread, seed.page_id)).toMatchObject({
-    anchor: seed, entries: [{ author: 'user', text: 'Local comment', send_id: null }], send_ids: [],
+    anchor: seed, matched_version: 4, matched_line: 14, entries: [{ author: 'user', text: 'Local comment', send_id: null }], send_ids: [],
   });
   expect(result.list).toBe(FACTORY_LIBRARY_THREADS_PATH);
   expect(result.item).toBe(FACTORY_LIBRARY_THREAD_PATH);
   expect(result.methods).toEqual(['GET', 'PATCH', 'POST']);
   expect(result.create).toEqual(['anchor', 'request_id', 'text']);
-  expect(result.reply).toEqual(['line', 'request_id', 'revision', 'text', 'thread_id', 'to', 'version']);
+  expect(result.reply).toEqual(['handoff_attempt', 'line', 'request_id', 'revision', 'text', 'thread_id', 'to', 'to_explicit', 'version']);
   const path = libraryThreadsPath(seed.page_id);
   expect(documentStoreRequest(path, 'GET')).toBe('read');
   expect(documentStoreRequest(path, 'POST')).toBe('write');

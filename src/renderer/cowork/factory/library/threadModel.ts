@@ -1,16 +1,20 @@
-import { TRAY_REASONS, type TrayReason, type TrayRecipientKind } from '../../../../shared/factory-contract';
+import { TRAY_NOTE_MAX_CHARS, TRAY_REASONS, type TrayReason, type TrayRecipientKind, type TraySendRow } from '../../../../shared/factory-contract';
 import { libraryThreadsPath } from '../../../../shared/library-threads';
 import { authFetch } from '../../api';
 import { factoryRouteUrl } from '../factoryRead';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
-import type { Anchor } from './anchorResolver';
+import { codePointsAfter, type Anchor } from './anchorResolver';
 import { anchorOf } from './trayRequests';
 import { LibraryHttpError } from './pages';
+
+export const THREAD_CHANGED = 'cowork:library-thread-changed';
 
 export interface LibraryThread {
   thread_id: string;
   page_id: string;
   anchor: Anchor;
+  matched_version?: number;
+  matched_line?: number;
   state: 'open' | 'orphaned' | 'resolved';
   revision: number;
   to: TrayRecipientKind;
@@ -21,13 +25,22 @@ export interface LibraryThread {
 }
 export type ThreadChange = 'resolve' | 'reopen' | 'reanchor' | 'orphan';
 
+export type ThreadWriteResult = 'accepted' | 'rejected' | 'unknown';
+export type ReplyResult = ThreadWriteResult | 'returned';
+
+export function limitThreadText(value: string): string {
+  return value.slice(0, codePointsAfter(value, 0, TRAY_NOTE_MAX_CHARS));
+}
+
 export interface ReaderThreads {
   rows: readonly LibraryThread[];
   writerName: string | null;
   coordinatorName: string | null;
-  create(anchor: Anchor, text: string, requestId: string): Promise<boolean>;
+  create(anchor: Anchor, text: string, requestId: string): Promise<ThreadWriteResult>;
   change(thread: LibraryThread, action: ThreadChange, version: number, anchor?: Anchor): Promise<boolean>;
-  reply(thread: LibraryThread, to: TrayRecipientKind, text: string, version: number, line: number, requestId: string): Promise<boolean>;
+  move(thread: LibraryThread, version: number, line: number): Promise<boolean>;
+  reply(thread: LibraryThread, to: TrayRecipientKind, text: string, version: number, line: number, requestId: string, explicit: boolean): Promise<ReplyResult>;
+  canTransfer?(send: TraySendRow): boolean;
   transfer(sendId: string): Promise<boolean>;
   reopenWriter(sendId: string): Promise<boolean>;
 }
@@ -39,7 +52,12 @@ export function parseThread(value: unknown, pageId: string): LibraryThread {
     || row.revision < 1 || !Array.isArray(row.entries) || !Array.isArray(row.send_ids)) throw new MalformedBody();
   const returns = row.returned ?? [];
   if (!Array.isArray(returns)) throw new MalformedBody();
+  const matchedVersion = row.matched_version ?? anchor.version;
+  const matchedLine = row.matched_line ?? anchor.block_line;
+  if (typeof matchedVersion !== 'number' || !Number.isSafeInteger(matchedVersion) || matchedVersion < 1 ||
+    typeof matchedLine !== 'number' || !Number.isSafeInteger(matchedLine) || matchedLine < 1) throw new MalformedBody();
   return {
+    matched_version: matchedVersion, matched_line: matchedLine,
     returned: returns.map(value => {
       const entry = record(value);
       return { send_id: text(entry.send_id), request_id: entry.request_id === null ? null : text(entry.request_id),
@@ -67,10 +85,10 @@ export async function listThreads(pageId: string, signal: AbortSignal): Promise<
   return body.map(row => parseThread(row, pageId));
 }
 
-export async function writeThread(pageId: string, threadId: string | undefined, body: object, signal: AbortSignal): Promise<void> {
+export async function writeThread(pageId: string, threadId: string | undefined, body: object): Promise<void> {
   const response = await authFetch(factoryRouteUrl(libraryThreadsPath(pageId, threadId)).href, {
     method: threadId === undefined ? 'POST' : 'PATCH', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body), signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+    body: JSON.stringify(body), signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) throw new LibraryHttpError(response.status);
   parseThread(await response.json(), pageId);

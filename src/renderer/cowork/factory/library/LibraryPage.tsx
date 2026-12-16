@@ -677,7 +677,7 @@ export function LibraryPage({
   const writerName = tray.writer.kind === 'writer' ? trayAgentName(tReader, inbox, tray.writer.sessionId, tray.writer.name) : null;
   const coordinatorName = tray.coordinator.kind === 'writer' ? t('writers.coordinator') : null;
   const threadList = useLibraryThreads(summary.page_id, summary.head_version, connected, trayChanged, tray,
-    writerName, coordinatorName, () => confirm({ title: t('trayDelivery.replaceDraft'), destructive: true }));
+    writerName, coordinatorName, title => confirm({ title, destructive: true }));
   const comments = threadList.threads?.rows.filter(thread => !thread.send_ids.includes(thread.thread_id)) ?? [];
   function openMarginThread(id: string) {
     showView('page');
@@ -1027,7 +1027,7 @@ export function LibraryPage({
       </> : null}
       onSeeAll={seeAllVersions} onClose={closePanel}
       comments={edit ? null : {
-        noteCount: tray.noteCount + comments.length,
+        noteCount: tray.noteCount + (threadList.threads?.rows.length ?? 0),
         /* Open the thread shows the send in the text and keeps the panel
            open, so the user can go on to the next send. */
         tray: <>

@@ -784,14 +784,23 @@ test('a margin comment opens from Comments and notes, follows edits and reattach
       writes.push('comment');
       return route.fulfill({ status: 201, json: rows[0] });
     }
-    const { action, revision, anchor } = request.postDataJSON() as {
-      action: ThreadChange; revision: number; anchor?: LibraryThread['anchor'];
+    const { action, revision, anchor, version, line } = request.postDataJSON() as {
+      action: ThreadChange | 'move'; revision: number; version: number; line?: number; anchor?: LibraryThread['anchor'];
     };
     const row = rows[0];
     expect(revision).toBe(row.revision);
-    row.revision++;
-    row.state = ({ resolve: 'resolved', reopen: 'open', orphan: 'orphaned', reanchor: 'open' } as const)[action];
-    if (anchor) row.anchor = anchor;
+    if (action === 'move') {
+      row.matched_version = version;
+      row.matched_line = line;
+    } else {
+      row.revision++;
+      row.state = ({ resolve: 'resolved', reopen: 'open', orphan: 'orphaned', reanchor: 'open' } as const)[action];
+      if (anchor) {
+        row.anchor = anchor;
+        row.matched_line = anchor.block_line;
+        row.matched_version = anchor.version;
+      }
+    }
     writes.push(action);
     return route.fulfill({ json: row });
   });
@@ -821,6 +830,7 @@ test('a margin comment opens from Comments and notes, follows edits and reattach
   const saveNext = () => page.evaluate(() => (window as unknown as { saveVersion(): void }).saveVersion());
   await saveNext();
   await expect(page.getByRole('heading', { name: 'Summary', exact: true })).toBeVisible();
+  await expect.poll(() => writes).toContain('move');
   await expect(reply).toBeEnabled();
   await saveNext();
   await card.getByRole('button', { name: 'Select new text' }).click();
@@ -829,7 +839,7 @@ test('a margin comment opens from Comments and notes, follows edits and reattach
   await page.getByRole('button', { name: 'Attach here' }).click();
   await expect(reply).toBeEnabled();
   expect(rows[0].anchor).toMatchObject({ quote: 'adds about 36 ms', version: 5 });
-  expect(writes).toEqual(['comment', 'resolve', 'reopen', 'orphan', 'reanchor']);
+  expect(writes).toEqual(['comment', 'resolve', 'reopen', 'move', 'orphan', 'reanchor']);
   await card.scrollIntoViewIfNeeded();
   await expect(reply).toBeInViewport({ ratio: 1 });
   const recipient = card.getByRole('combobox', { name: 'To' });

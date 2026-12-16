@@ -48,11 +48,12 @@ export function reopenDraftText(send: TraySendRow, lineLabel: (line: number) => 
 
 /* Whether the writer's composer holds a draft of the user's own that the
    notes would replace: other text, or a Codex · MindsHub draft's files. */
-export function holdsOtherDraft(sessionId: string, harness: TrayReopenDraft['harness'], text: string): boolean {
+export function draftToReplace(sessionId: string, harness: TrayReopenDraft['harness'], text: string): 'message' | 'files' | null {
   const differs = (held: string) => held.trim() !== '' && held.trim() !== text.trim();
-  if (harness === 'anton') return differs(getDraft(sessionId));
+  if (harness === 'anton') return differs(getDraft(sessionId)) ? 'message' : null;
   const draft = readComposerDraft(sessionId);
-  return draft !== undefined && (draft.attachments.length > 0 || differs(draft.prompt));
+  if (draft?.attachments.length) return 'files';
+  return draft && differs(draft.prompt) ? 'message' : null;
 }
 
 /* Binds the send to its writer's composer, in place of any earlier bound

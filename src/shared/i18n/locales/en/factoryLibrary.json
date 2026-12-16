@@ -398,7 +398,8 @@
     "unavailable": "This writer is unavailable.",
     "replaceDraft": "Replace your unsent Start draft with this reply?",
     "replaceReopenDraft": "Replace your unsent message to {agent} with these notes?",
-    "transfer": "Send to the coordinator"
+    "transfer": "Send to the coordinator",
+    "replaceAttachedDraft": "Replace your unsent message to {agent} and remove its attached files?"
   },
   "margin": {
     "comment": "Comment",
@@ -416,6 +417,10 @@
     "failed": "Couldn’t update this thread. Your changes are unsaved.",
     "you": "You",
     "resolveWait": "Wait for delivery or remove the queued reply before resolving.",
-    "loadFailed": "Couldn’t load comments."
+    "loadFailed": "Couldn’t load comments.",
+    "replyUnknown": "Couldn’t confirm delivery. Retry to check the original reply.",
+    "replyRejected": "The reply wasn’t sent. Check the current passage and try again.",
+    "pickComment": "The passage changed. Select replacement text, then choose Attach here.",
+    "withdraw": "Withdraw reply"
   }
 }

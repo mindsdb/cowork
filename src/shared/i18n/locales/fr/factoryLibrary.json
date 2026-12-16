@@ -398,7 +398,8 @@
     "unavailable": "Cet auteur est indisponible.",
     "replaceDraft": "Remplacer votre brouillon de démarrage non envoyé par cette réponse ?",
     "replaceReopenDraft": "Remplacer votre message non envoyé à {agent} par ces notes ?",
-    "transfer": "Envoyer au coordinateur"
+    "transfer": "Envoyer au coordinateur",
+    "replaceAttachedDraft": "Remplacer votre message non envoyé à {agent} et retirer ses pièces jointes ?"
   },
   "margin": {
     "comment": "Commenter",
@@ -416,6 +417,10 @@
     "failed": "Impossible de mettre à jour ce fil. Vos modifications ne sont pas enregistrées.",
     "you": "Vous",
     "resolveWait": "Attendez que la réponse soit transmise ou retirez-la de la file avant de résoudre le fil.",
-    "loadFailed": "Impossible de charger les commentaires."
+    "loadFailed": "Impossible de charger les commentaires.",
+    "replyUnknown": "Impossible de confirmer la livraison. Réessayez pour vérifier l’envoi initial.",
+    "replyRejected": "La réponse n’a pas été envoyée. Vérifiez le passage actuel et réessayez.",
+    "pickComment": "Le passage a changé. Sélectionnez le texte de remplacement, puis choisissez « Ancrer ici ».",
+    "withdraw": "Retirer la réponse"
   }
 }

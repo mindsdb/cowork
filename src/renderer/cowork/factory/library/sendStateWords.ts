@@ -11,3 +11,23 @@ export function stalledLine(library: (key: string, vars?: Record<string, unknown
     ? library('traySent.needsAttention', { reason: library(`traySent.attention.${send.reason}`, { agent }) })
     : library('traySent.needsAttentionPlain');
 }
+
+export function threadReturnKey(reason: TrayReason): string {
+  switch (reason) {
+    case 'removed_by_user': return 'tray.thread.replyRemoved';
+    case 'taken_back_by_user': return 'tray.thread.replyWithdrawn';
+    case 'taken_back':
+    case 'not_delivered': return 'tray.thread.replyUnconfirmed';
+    case 'stopped_by_hook': return 'tray.thread.replyStopped';
+    case 'stale_passage': return 'tray.thread.replyPassageChanged';
+    case 'queue_full': return 'tray.thread.replyQueueFull';
+    case 'needs_you': return 'tray.thread.replyNeedsYou';
+    case 'message_too_long': return 'tray.thread.replyTooLong';
+    case 'engine_unavailable': return 'tray.thread.replyEngineUnavailable';
+    case 'input_not_clear': return 'tray.thread.replyInputNotClear';
+    case 'no_input_state': return 'tray.thread.replyInputUnavailable';
+    case 'writer_paused': return 'tray.thread.replyWriterPaused';
+    case 'open_sends_limit': return 'tray.thread.replyOpenLimit';
+    default: return 'tray.reasons.' + reason;
+  }
+}

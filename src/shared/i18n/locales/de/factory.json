@@ -1280,7 +1280,20 @@
     },
     "thread": {
       "changed": "Text inzwischen geändert",
-      "resolved": "Erledigt ({count})"
+      "resolved": "Erledigt ({count})",
+      "replyRemoved": "Sie haben diese Antwort aus der Warteschlange entfernt.",
+      "replyWithdrawn": "Sie haben diese Antwort zurückgezogen. {agent} hat sie möglicherweise schon gelesen.",
+      "replyUnconfirmed": "Die Zustellung ist unbestätigt. Prüfen Sie bei {agent}, ob die Antwort ankam, bevor Sie sie erneut senden.",
+      "replyStopped": "Ein Hook hat {agent} vor dem Antworten gestoppt. Ihre Antwort liegt weiterhin vor und kann noch bearbeitet werden.",
+      "replyPassageChanged": "Die Textstelle hat sich geändert, bevor diese Antwort gesendet wurde.",
+      "replyQueueFull": "Die Warteschlange des Empfängers ist voll. Diese Antwort wurde nicht gesendet.",
+      "replyNeedsYou": "Die Antwort wurde nicht gesendet. {agent} braucht Ihre Hilfe. Beantworten Sie die Frage und senden Sie Ihre Antwort erneut.",
+      "replyTooLong": "Die Antwort überschreitet das Nachrichtenlimit des Empfängers. Kürzen Sie sie und versuchen Sie es erneut.",
+      "replyEngineUnavailable": "Die Engine konnte Ihre Antwort nicht annehmen. Versuchen Sie es erneut.",
+      "replyInputNotClear": "Die Antwort wurde nicht gesendet. Schließen Sie offene Menüs oder Dialoge im Terminal von {agent} und leeren Sie das Eingabefeld. Versuchen Sie es dann erneut.",
+      "replyInputUnavailable": "{agent} kann derzeit keine Antwort annehmen. Versuchen Sie es erneut, wenn der Agent im Leerlauf ist.",
+      "replyWriterPaused": "{agent} wartet auf Zugriff auf den Arbeitsordner. Setzen Sie den Agenten fort oder warten Sie auf die erneute Verbindung. Senden Sie dann Ihre Antwort.",
+      "replyOpenLimit": "Für {agent} sind zu viele Sendevorgänge offen. Schließen Sie einen abgeschlossenen Vorgang unter „Gesendet“ ab und versuchen Sie es erneut."
     },
     "noteBox": {
       "label": "Notiz zur Auswahl",

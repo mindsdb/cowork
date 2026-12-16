@@ -139,6 +139,7 @@ function sendOf(value: unknown): TraySendRow {
   const pageId = text(row.page_id);
   return {
     send_id: text(row.send_id),
+    ...(row.thread_id != null && { thread_id: text(row.thread_id) }),
     ...(row.harness != null && { harness: oneOf(TRAY_WRITER_HARNESSES, row.harness) }),
     to: row.to === undefined ? 'writer' : oneOf(['writer', 'coordinator'] as const, row.to),
     intent: row.intent === undefined ? 'discuss' : oneOf(['discuss', 'start_line'] as const, row.intent),

@@ -624,12 +624,13 @@ function awareTime(value: unknown): value is string {
 
 function readThreadReply(value: unknown): TrayThreadReply | null {
   if (!isRecord(value)) return null;
-  const { thread_id, revision, version, line, text, to, request_id } = value;
+  const { thread_id, revision, version, line, text, to, to_explicit, request_id } = value;
   if (!nonEmptyString(thread_id) || !positiveInteger(revision) || !positiveInteger(version)
     || !positiveInteger(line) || line > TRAY_LINE_MAX || !wellFormedText(text)
     || !text.trim() || Array.from(text).length > TRAY_NOTE_MAX_CHARS
-    || (to !== 'writer' && to !== 'coordinator') || !nonEmptyString(request_id) || !SESSION_ID_PATTERN.test(request_id)) return null;
-  return { thread_id, revision, version, line, text, to, request_id };
+    || (to !== 'writer' && to !== 'coordinator') || (to_explicit !== undefined && typeof to_explicit !== 'boolean')
+    || !nonEmptyString(request_id) || !SESSION_ID_PATTERN.test(request_id)) return null;
+  return { thread_id, revision, version, line, text, to, ...(to_explicit !== undefined && { to_explicit }), request_id };
 }
 
 /* The window's request, only when every field has its type. */
@@ -1981,31 +1982,79 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     return { kind: 'returned', sendId, agentName: null, reason, staleNoteIds: stale };
   }
 
-  const send: TraySender = async (request) => {
+  const replyAttempts = new Map<string, { id: string; postedAt: number }>();
+  const pendingReplies = new Map<string, ReturnType<TraySender>>();
+
+  const send: TraySender = request => {
     const fence = deps.queue.fence();
+    if (!request.threadReply) return sendRequest(request, fence, null);
+    const key = JSON.stringify([fence.scope, fence.switches, request.pageId, request.threadReply.request_id]);
+    // Each caller still gets its own validated receipt if its payload differs.
+    // Only one main-process attempt can accept this handoff at a time.
+    const previous = pendingReplies.get(key);
+    const dispatch = () => sendRequest(request, fence, key);
+    const operation = (previous ? previous.then(dispatch, dispatch) : dispatch()).finally(() => {
+      if (pendingReplies.get(key) === operation) pendingReplies.delete(key);
+    });
+    pendingReplies.set(key, operation);
+    return operation;
+  };
+
+  async function sendRequest(request: TraySendIpcRequest, fence: JoinFence, key: string | null): ReturnType<TraySender> {
     const to = request.threadReply?.to ?? request.to ?? 'writer';
+    const screen = await screenTurnOf(request.pageId, to);
+    const generation = deps.sidecar()?.generation;
+    if (key && (!generation || deps.queue.fence().switches !== fence.switches || deps.queue.fence().scope !== fence.scope)) return UNAVAILABLE;
+    // Keep the original clock through an explicit retry too: receiving the
+    // lost response must never extend a hosted send's safe typing window.
+    const attempt = key ? replyAttempts.get(key) ?? { id: (deps.newAttemptId ?? newReleaseAttemptId)(), postedAt: deps.clock.now() } : null;
+    if (key && attempt) replyAttempts.set(key, attempt);
     const body: TraySendRequest = {
-      page_id: request.pageId, to, notes: request.notes,
-      screen: await screenTurnOf(request.pageId, to),
-      ...(request.threadReply && { thread_reply: request.threadReply }),
+      page_id: request.pageId, to, notes: request.notes, screen,
+      ...(request.threadReply && { thread_reply: { ...request.threadReply, handoff_attempt: attempt?.id } }),
       ...(request.intent && { intent: request.intent }), ...(request.summary != null && { summary: request.summary }),
     };
     /* At or before the sidecar's sending clock starts for the send. */
-    const postedAt = deps.clock.now();
-    const sent = await post(FACTORY_TRAY_SEND_PATH, body);
-    if (sent.kind !== 'response') return UNAVAILABLE;
-    const json = await readJson(sent.response);
+    const postedAt = attempt?.postedAt ?? deps.clock.now();
+    const response = await postHandoff(FACTORY_TRAY_SEND_PATH, body, Boolean(attempt), generation);
+    if (!response) return UNAVAILABLE;
+    const { sent, json } = response;
     if (request.threadReply && sent.response.ok && isRecord(json) && json.delivered === 'already_dispatched'
       && nonEmptyString(json.send_id) && json.reason === null && Array.isArray(json.parts) && !json.parts.length
       && deps.sidecar()?.generation === sent.target.generation) {
+      if (key) replyAttempts.delete(key);
       return { kind: 'already_dispatched', sendId: json.send_id };
+    }
+    if (key) {
+      if (sent.response.ok && !(parseTraySendAnswer(json) || (isRecord(json) && nativeHandoff(json, request.pageId).kind !== 'failed'))) return UNAVAILABLE;
+      // From here main owns the accepted handoff. Even if the renderer loses its
+      // acknowledgement, its next attempt must not type or join the queue again.
+      replyAttempts.delete(key);
+      if (sent.response.status === 409 && refusalOf(json) === 'request_conflict') {
+        return { kind: 'returned', sendId: null, agentName: null, reason: 'stale_passage', staleNoteIds: [] };
+      }
     }
     const forSend: SendFor = {
       pageId: request.pageId, noteCount: request.threadReply ? 1 : request.notes.length,
       sendAnyway: request.sendAnyway, confirmedSessionId: request.confirmedSessionId,
     };
     return onAnswer(sent, json, forSend, null, postedAt, fence);
-  };
+  }
+
+  async function postHandoff(path: string, body: TraySendRequest | TrayRetry, recover: boolean, generation: string | undefined) {
+    let sent = await post(path, body);
+    let json = sent.kind === 'response' ? await readJson(sent.response) : null;
+    for (let attempt = 1; recover && attempt < DELIVERY_ATTEMPTS; attempt += 1) {
+      if (sent.kind === 'no_sidecar' || (sent.kind === 'response' && sent.response.status < 500
+        && (!sent.response.ok || json != null))) break;
+      await deps.clock.sleep(DELIVERY_RETRY_MS);
+      if (!generation || deps.sidecar()?.generation !== generation) return null;
+      sent = await post(path, body);
+      json = sent.kind === 'response' ? await readJson(sent.response) : null;
+    }
+    if (sent.kind !== 'response' || sent.response.status >= 500 || (recover && deps.sidecar()?.generation !== generation)) return null;
+    return { sent, json };
+  }
 
   /* Each send's Retry attempt whose answer never came, or came unread,
      which its next Retry names again (module header). */
@@ -2027,19 +2076,9 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     const body: TrayRetry = { screen, attempt_id: attemptId, notes: request.notes };
     const postedAt = deps.clock.now();
     const generation = deps.sidecar()?.generation;
-    let sent = await post(path, body);
-    let json = sent.kind === 'response' ? await readJson(sent.response) : null;
-    // Moving the row removes its Transfer button. Recover a lost handoff here under the user's
-    // original attempt, before either typing its payload or adding it to the hosted queue.
-    for (let attempt = 1; !retrySession && attempt < DELIVERY_ATTEMPTS; attempt += 1) {
-      if (sent.kind === 'no_sidecar' || (sent.kind === 'response' && sent.response.status < 500
-        && (!sent.response.ok || json != null))) break;
-      await deps.clock.sleep(DELIVERY_RETRY_MS);
-      if (!generation || deps.sidecar()?.generation !== generation) return UNAVAILABLE;
-      sent = await post(path, body);
-      json = sent.kind === 'response' ? await readJson(sent.response) : null;
-    }
-    if (sent.kind !== 'response' || sent.response.status >= 500 || deps.sidecar()?.generation !== generation) return UNAVAILABLE;
+    const response = await postHandoff(path, body, !retrySession, generation);
+    if (!response || deps.sidecar()?.generation !== generation) return UNAVAILABLE;
+    const { sent, json } = response;
     if (sent.response.ok && isRecord(json) && json.delivered === 'already_dispatched'
       && json.send_id === request.sendId && json.reason === null && Array.isArray(json.parts) && !json.parts.length) {
       retryAttempts.delete(path);

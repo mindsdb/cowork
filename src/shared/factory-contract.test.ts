@@ -3389,8 +3389,9 @@ describe('the tray contract with the sidecar', () => {
     expectTypeOf<keyof TrayNoteEdit>().toEqualTypeOf<'note_id' | 'note'>();
     expectTypeOf<keyof TrayNotesEdit>().toEqualTypeOf<'notes'>();
     expectTypeOf<keyof TraySendRequest>().toEqualTypeOf<'page_id' | 'to' | 'notes' | 'screen' | 'summary' | 'intent' | 'thread_reply'>();
-    expectTypeOf<keyof TrayThreadReply>().toEqualTypeOf<'thread_id' | 'revision' | 'version' | 'line' | 'text' | 'to' | 'request_id'>();
+    expectTypeOf<keyof TrayThreadReply>().toEqualTypeOf<'thread_id' | 'revision' | 'version' | 'line' | 'text' | 'to' | 'to_explicit' | 'request_id'>();
     expectTypeOf<TrayThreadReply['to']>().toEqualTypeOf<TraySendRequest['to']>();
+    expectTypeOf<NonNullable<TraySendRequest['thread_reply']>['handoff_attempt']>().toEqualTypeOf<string | undefined>();
     expectTypeOf<keyof TrayScreenRead>().toEqualTypeOf<'session_id' | 'turn'>();
     expectTypeOf<keyof TrayNoteList>().toEqualTypeOf<'notes' | 'writer' | 'coordinator' | 'returned'>();
     expectTypeOf<keyof TrayWriter>().toEqualTypeOf<'session_id' | 'agent_name' | 'harness' | 'state'>();
@@ -3400,7 +3401,7 @@ describe('the tray contract with the sidecar', () => {
     expectTypeOf<keyof TraySendRow>().toEqualTypeOf<
       'send_id' | 'page_id' | 'project_id' | 'session_id' | 'agent_name' | 'state' | 'reason' | 'note_count' | 'created_at'
       | 'updated_at' | 'read_at' | 'answered_at' | 'resolved_at' | 'reply' | 'answered_version' | 'closed' | 'notes'
-      | 'passages' | 'work_item_id' | 'sent_notes' | 'sent_message' | 'intent' | 'to' | 'harness' | 'reopen'>();
+      | 'passages' | 'work_item_id' | 'sent_notes' | 'sent_message' | 'intent' | 'to' | 'harness' | 'reopen' | 'thread_id'>();
     expectTypeOf<keyof TraySentPassage>().toEqualTypeOf<'note_id' | 'line' | 'resolved_version' | 'anchor' | 'number'>();
     expectTypeOf<keyof TraySendChangedData>().toEqualTypeOf<'send_id' | 'page_id' | 'state' | 'reason' | 'note_count'>();
     expectTypeOf<keyof TrayPart>().toEqualTypeOf<'kind' | 'text'>();
@@ -3518,14 +3519,14 @@ describe('the tray contract with the sidecar', () => {
     expect(contract.row).toEqual([
       'agent_name', 'answered_at', 'answered_version', 'closed', 'created_at', 'harness', 'intent', 'note_count', 'notes', 'page_id',
       'passages', 'project_id', 'read_at', 'reason', 'reopen', 'reply', 'resolved_at', 'send_id', 'sent_message', 'sent_notes',
-      'session_id', 'state', 'to', 'updated_at', 'work_item_id',
+      'session_id', 'state', 'thread_id', 'to', 'updated_at', 'work_item_id',
     ]);
     expect(contract.note).toEqual(['anchor', 'created_at', 'note', 'note_id', 'page_id', 'project_id']);
     expect(contract.create).toEqual(['anchor', 'note', 'page_id', 'request_id']);
     expect(contract.passage).toEqual(['anchor', 'line', 'note_id', 'number', 'resolved_version']);
     expect(contract.send_note).toEqual(['line', 'note_id', 'number', 'resolved_version']);
     expect(contract.request).toEqual(['intent', 'notes', 'page_id', 'screen', 'summary', 'thread_reply', 'to']);
-    expect(contract.thread_reply).toEqual(['line', 'request_id', 'revision', 'text', 'thread_id', 'to', 'version']);
+    expect(contract.thread_reply).toEqual(['handoff_attempt', 'line', 'request_id', 'revision', 'text', 'thread_id', 'to', 'to_explicit', 'version']);
     expect(contract.thread_to).toEqual(contract.request_to);
     expect(contract.delivery).toEqual(['after_keys', 'anton_attempt_id', 'at', 'entered_at', 'evidence', 'reason', 'recipient_session_id', 'result', 'send_now']);
     expect(contract.changed).toEqual(['note_count', 'page_id', 'reason', 'send_id', 'state']);
@@ -3580,7 +3581,7 @@ describe('the tray contract with the sidecar', () => {
     /* A Proposed send, so the row carries `reopen`, which the sidecar leaves
        out of every other state's row. */
     const row = {
-      send_id: 'ts_1', page_id: anchor.page_id, project_id: 'p1', session_id: screen.session_id, agent_name: 'Build',
+      send_id: 'ts_1', thread_id: null, page_id: anchor.page_id, project_id: 'p1', session_id: screen.session_id, agent_name: 'Build',
       to: 'writer', intent: 'discuss', harness: 'claude_code',
       state: 'proposed', reason: null, note_count: 1, created_at: '2026-12-09T15:00:00Z', updated_at: '2026-12-09T15:00:00Z',
       read_at: null, answered_at: null, resolved_at: null, reply: null, answered_version: null, closed: false,

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { sharedTranslator } from '../../../lib/i18n';
 import type { TraySendRow } from '../../../../shared/factory-contract';
 import { LibraryReader } from './LibraryReader';
 import { readRenderedSegments } from './anchorResolver';
@@ -30,8 +31,8 @@ const send: TraySendRow = {
 };
 
 function actions(rows: LibraryThread[] = [comment]): ReaderThreads {
-  return { rows, writerName: 'Build', coordinatorName: 'Coordinator', create: vi.fn(async () => true),
-    change: vi.fn(async () => true), reply: vi.fn(async () => true), transfer: vi.fn(async () => true),
+  return { rows, writerName: 'Build', coordinatorName: 'Coordinator', create: vi.fn(async () => 'accepted' as const),
+    change: vi.fn(async () => true), move: vi.fn(async () => true), reply: vi.fn(async () => 'accepted' as const), transfer: vi.fn(async () => true),
     reopenWriter: vi.fn(async () => true) };
 }
 
@@ -66,7 +67,7 @@ const picker = () => screen.getByRole('combobox', { name: 'To' });
 describe('passage comments and replies in the Library margin', () => {
   it('saves the rendered selection locally, retaining the draft and request ID across a failed save', async () => {
     const api = actions([]);
-    vi.mocked(api.create).mockResolvedValueOnce(false);
+    vi.mocked(api.create).mockResolvedValueOnce('unknown');
     const store = tray(api);
     const { container } = render(reader(store));
     select(container, quote);
@@ -109,14 +110,14 @@ describe('passage comments and replies in the Library margin', () => {
     expect(api.reply).not.toHaveBeenCalled();
     fireEvent.click(button('Reply'));
     await waitFor(() => expect(button('Reply')).toBeDisabled());
-    expect(api.reply).toHaveBeenCalledExactlyOnceWith(comment, 'writer', saved.text, 3, 1, expect.any(String));
+    expect(api.reply).toHaveBeenCalledExactlyOnceWith(comment, 'writer', saved.text, 3, 1, expect.any(String), false);
     expect(api.transfer).not.toHaveBeenCalled();
   });
 
   it('keeps a failed reply and retries the same request only until the user changes the words', async () => {
     const api = actions();
-    vi.mocked(api.reply).mockResolvedValueOnce(false).mockResolvedValueOnce(false);
-    render(reader(tray(api)));
+    vi.mocked(api.reply).mockResolvedValueOnce('unknown').mockResolvedValueOnce('unknown');
+    const { rerender } = render(reader(tray(api)));
     fireEvent.change(reply(), { target: { value: 'Any updates?' } });
     fireEvent.click(button('Reply'));
     expect(await screen.findByRole('alert')).toBeVisible();
@@ -125,16 +126,21 @@ describe('passage comments and replies in the Library margin', () => {
     await waitFor(() => expect(button('Reply')).toBeEnabled());
     const calls = vi.mocked(api.reply).mock.calls;
     expect(calls[1]).toEqual(calls[0]);
+    const answered = { ...comment, to: 'coordinator' as const, revision: 2 };
+    rerender(reader(tray({ ...api, rows: [answered] })));
+    expect(picker()).toHaveTextContent('Build');
     fireEvent.change(reply(), { target: { value: 'Please check the logs' } });
+    expect(picker()).toHaveTextContent('Coordinator');
     fireEvent.click(button('Reply'));
     await waitFor(() => expect(reply()).toHaveValue(''));
+    expect(calls[2]).toEqual([answered, 'coordinator', 'Please check the logs', 3, 1, expect.any(String), false]);
     expect(calls[2][5]).not.toBe(calls[0][5]);
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('confirms a lost receipt with the original reply even after the list and page have advanced', async () => {
     const api = actions();
-    vi.mocked(api.reply).mockResolvedValueOnce(false);
+    vi.mocked(api.reply).mockResolvedValueOnce('unknown');
     const { rerender } = render(reader(tray(api)));
     fireEvent.click(button('Reply'));
     expect(await screen.findByRole('alert')).toBeVisible();
@@ -154,7 +160,7 @@ describe('passage comments and replies in the Library margin', () => {
 
   it('shows a returned reply and uses a new request for an explicit resend of the same words', async () => {
     const api = actions();
-    vi.mocked(api.reply).mockResolvedValueOnce(false);
+    vi.mocked(api.reply).mockResolvedValueOnce('unknown');
     const { rerender } = render(reader(tray(api)));
     fireEvent.click(button('Reply'));
     expect(await screen.findByRole('alert')).toBeVisible();
@@ -163,13 +169,27 @@ describe('passage comments and replies in the Library margin', () => {
       entries: [{ ...saved, send_id: send.send_id }],
       returned: [{ send_id: send.send_id, request_id: calls[0][5], reason: 'needs_you', agent_name: 'Build' }] };
     rerender(reader(tray({ ...api, rows: [returned] }), 'Now above.\n\n' + body, 4));
-    expect(screen.getByText(/Build needs you/)).toBeVisible();
+    expect(screen.getByText(sharedTranslator('factory')('tray.thread.replyNeedsYou', { agent: 'Build' }))).toBeVisible();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(reply()).toHaveValue(saved.text);
     fireEvent.click(button('Reply'));
     await waitFor(() => expect(reply()).toHaveValue(''));
-    expect(calls[1]).toEqual([returned, 'writer', saved.text, 4, 3, expect.any(String)]);
+    expect(calls[1]).toEqual([returned, 'writer', saved.text, 4, 3, expect.any(String), false]);
     expect(calls[1][5]).not.toEqual(calls[0][5]);
+  });
+
+  it('shows reply-specific recovery for each delivery refusal without directing the user to tray notes', () => {
+    const refusals = [
+      ['needs_you', 'replyNeedsYou'], ['message_too_long', 'replyTooLong'], ['engine_unavailable', 'replyEngineUnavailable'],
+      ['input_not_clear', 'replyInputNotClear'], ['no_input_state', 'replyInputUnavailable'],
+      ['writer_paused', 'replyWriterPaused'], ['open_sends_limit', 'replyOpenLimit'],
+    ] as const;
+    const returned = refusals.map(([reason]) => ({ send_id: 'snd_' + reason, request_id: null, reason, agent_name: 'Build' }));
+    render(reader(tray(actions([{ ...comment, send_ids: returned.map(item => item.send_id), returned }]))));
+    const status = within(screen.getByRole('article')).getAllByRole('status');
+    expect(status.map(item => item.textContent)).toEqual(refusals.map(([, key]) =>
+      sharedTranslator('factory')('tray.thread.' + key, { agent: 'Build' })));
+    for (const item of status) expect(item).not.toHaveTextContent(/your notes|back to tray|back in the tray|tray\.thread/iu);
   });
 
   it('sends a follow-up with the new line, preserves the field and follows the latest handler after a move', async () => {
@@ -187,7 +207,7 @@ describe('passage comments and replies in the Library margin', () => {
     expect(screen.queryByText('Text changed since')).toBeNull();
     fireEvent.click(button('Reply'));
     await waitFor(() => expect(reply()).toHaveValue(''));
-    expect(next.reply).toHaveBeenCalledExactlyOnceWith(comment, 'writer', 'Does this affect signup?', 4, 3, expect.any(String));
+    expect(next.reply).toHaveBeenCalledExactlyOnceWith(comment, 'writer', 'Does this affect signup?', 4, 3, expect.any(String), false);
     expect(api.reply).not.toHaveBeenCalled();
     expect(next.change).not.toHaveBeenCalled();
   });
@@ -203,7 +223,7 @@ describe('passage comments and replies in the Library margin', () => {
     expect(picker()).toHaveTextContent('Coordinator');
     await user.click(button('Reply'));
     expect(picker()).toHaveTextContent('Coordinator');
-    expect(api.reply).toHaveBeenCalledExactlyOnceWith(comment, 'coordinator', saved.text, 3, 1, expect.any(String));
+    expect(api.reply).toHaveBeenCalledExactlyOnceWith(comment, 'coordinator', saved.text, 3, 1, expect.any(String), true);
 
     const moved: LibraryThread = { ...comment, revision: 2, to: 'coordinator', send_ids: [send.send_id] };
     rerender(reader(tray({ ...api, rows: [moved] })));
@@ -212,7 +232,7 @@ describe('passage comments and replies in the Library margin', () => {
     await user.click(await screen.findByRole('option', { name: 'Build, the writer' }));
     fireEvent.change(reply(), { target: { value: 'And for Build?' } });
     await user.click(button('Reply'));
-    expect(api.reply).toHaveBeenLastCalledWith(moved, 'writer', 'And for Build?', 3, 1, expect.any(String));
+    expect(api.reply).toHaveBeenLastCalledWith(moved, 'writer', 'And for Build?', 3, 1, expect.any(String), true);
     const fresh = { ...comment, thread_id: 'th_two' };
     rerender(reader(tray({ ...api, rows: [fresh] })));
     expect(picker()).toHaveTextContent('Build, the writer');
@@ -227,7 +247,7 @@ describe('passage comments and replies in the Library margin', () => {
     rerender(reader(tray(api)));
     expect(picker()).toHaveTextContent('Coordinator');
     fireEvent.click(button('Reply'));
-    await waitFor(() => expect(api.reply).toHaveBeenCalledWith(row, 'coordinator', saved.text, 3, 1, expect.any(String)));
+    await waitFor(() => expect(api.reply).toHaveBeenCalledWith(row, 'coordinator', saved.text, 3, 1, expect.any(String), false));
   });
 
   it.each(['The fixture sets a timer after each test.', 'A replacement page.'])(
@@ -284,6 +304,9 @@ describe('passage comments and replies in the Library margin', () => {
     const api = actions();
     const store = tray(api);
     const { rerender } = render(reader(store, 'Different', 2));
+    const ahead = { ...comment, matched_version: 5, matched_line: 7 };
+    rerender(reader(tray({ ...api, rows: [ahead] }), body, 4));
+    expect(button('Reply')).toBeDisabled();
     rerender(reader({ ...store, canPlaceThreads: false }, 'Different', 4));
     rerender(reader({ ...store, connected: false }, 'Different', 4));
     rerender(reader({ ...store, pageId: 'elsewhere' }, 'Different', 5));
@@ -336,5 +359,152 @@ describe('passage comments and replies in the Library margin', () => {
     fireEvent.click(button('Send to the coordinator'));
     await waitFor(() => expect(api.transfer).toHaveBeenCalledExactlyOnceWith(send.send_id));
     expect(api.reopenWriter).not.toHaveBeenCalled();
+  });
+});
+
+describe('thread drafts and placement on a newer head', () => {
+  it.each(['comment', 'send'])('remembers the last matched line of a %s when a duplicate appears', async origin => {
+    const root = origin === 'comment' ? comment : { ...comment, thread_id: send.send_id, send_ids: [send.send_id] };
+    const api = actions([root]);
+    const store = tray(api);
+    const { rerender, unmount } = render(reader(store));
+    rerender(reader(store, 'Introduction.\n\nMiddle.\n\n' + body, 4));
+    await waitFor(() => expect(api.move).toHaveBeenCalledWith(root, 4, 5));
+    const duplicate = body + '\n\nMiddle.\n\n' + body;
+    rerender(reader(store, duplicate, 5));
+    expect(document.querySelector('[data-line="5"]')).toHaveClass('library-thread-mark');
+    unmount();
+    const acknowledged = { ...root, matched_version: 4, matched_line: 5 };
+    render(reader(tray({ ...api, rows: [acknowledged] }), duplicate, 5));
+    fireEvent.change(reply(), { target: { value: 'Which place?' } });
+    fireEvent.click(button('Reply'));
+    await waitFor(() => expect(api.reply).toHaveBeenCalledWith(acknowledged, 'writer', 'Which place?', 5, 5,
+      expect.any(String), false));
+  });
+
+  it('keeps an in-flight reply locked across a refreshed margin and retries only after confirmation is lost', async () => {
+    const api = actions();
+    let acknowledge!: () => void;
+    vi.mocked(api.reply).mockImplementationOnce(() => new Promise(resolve => { acknowledge = () => resolve('unknown'); }));
+    const { rerender } = render(reader(tray(api)));
+    fireEvent.change(reply(), { target: { value: 'Unsure whether this arrived' } });
+    fireEvent.click(button('Reply'));
+    rerender(reader(tray({ ...api, rows: [] })));
+    rerender(reader(tray(api)));
+    expect(button('Reply')).toBeDisabled();
+    expect(reply()).toHaveAttribute('readonly');
+    await act(async () => acknowledge());
+    expect(button('Reply')).toBeEnabled();
+    expect(reply()).toHaveValue('Unsure whether this arrived');
+    fireEvent.click(button('Reply'));
+    await waitFor(() => expect(reply()).toHaveValue(''));
+    const [first, second] = vi.mocked(api.reply).mock.calls;
+    expect(second).toEqual(first);
+  });
+
+  it('starts a new request when the recipient of an unconfirmed reply changes', async () => {
+    const user = userEvent.setup();
+    const api = actions();
+    vi.mocked(api.reply).mockResolvedValueOnce('unknown');
+    render(reader(tray(api)));
+    fireEvent.click(button('Reply'));
+    await screen.findByRole('alert');
+    await user.click(picker());
+    await user.click(screen.getByRole('option', { name: 'Coordinator' }));
+    fireEvent.click(button('Reply'));
+    await waitFor(() => expect(button('Reply')).toBeDisabled());
+    const [first, second] = vi.mocked(api.reply).mock.calls;
+    expect(second).toEqual([comment, 'coordinator', saved.text, 3, 1, expect.any(String), true]);
+    expect(second[5]).not.toBe(first[5]);
+  });
+
+  it('uses a fresh receipt and the latest placement after a definitive refusal', async () => {
+    const api = actions();
+    vi.mocked(api.reply).mockResolvedValueOnce('rejected');
+    const { rerender } = render(reader(tray(api)));
+    fireEvent.click(button('Reply'));
+    await screen.findByRole('alert');
+    const newer = { ...comment, revision: 2 };
+    rerender(reader(tray({ ...api, rows: [newer] }), 'Moved.\n\n' + body, 4));
+    fireEvent.click(button('Reply'));
+    await waitFor(() => expect(api.reply).toHaveBeenCalledTimes(2));
+    const [first, second] = vi.mocked(api.reply).mock.calls;
+    expect(second).toEqual([newer, 'writer', saved.text, 4, 3, expect.any(String), false]);
+    expect(second[5]).not.toBe(first[5]);
+  });
+
+  it('retains comment words and resolves their selected text on the new head', async () => {
+    const api = actions([]);
+    const store = tray(api);
+    const { container, rerender } = render(reader(store));
+    select(container, quote);
+    fireEvent.click(button('Comment'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Comment' }), { target: { value: 'Draft' } });
+    rerender(reader(store, 'Above.\n\n' + body, 4));
+    fireEvent.click(button('Add comment'));
+    await waitFor(() => expect(api.create).toHaveBeenCalledWith(expect.objectContaining({ version: 4, block_line: 3, quote }),
+      'Draft', expect.any(String)));
+  });
+
+  it('keeps a comment draft while selecting a replacement passage', async () => {
+    const api = actions([]);
+    const store = tray(api);
+    const { container, rerender } = render(reader(store));
+    select(container, quote);
+    fireEvent.click(button('Comment'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Comment' }), { target: { value: 'Comment draft' } });
+    rerender(reader(store, 'A replacement sentence.', 4));
+    expect(button('Add comment')).toBeDisabled();
+    select(container, 'sentence');
+    fireEvent.click(within(screen.getByRole('toolbar')).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('toolbar')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Comment' })).toHaveValue('Comment draft');
+    select(container, 'replacement');
+    fireEvent.click(button('Attach here'));
+    expect(screen.getByRole('textbox', { name: 'Comment' })).toHaveValue('Comment draft');
+    fireEvent.click(button('Add comment'));
+    await waitFor(() => expect(api.create).toHaveBeenCalledWith(expect.objectContaining({ version: 4, quote: 'replacement' }),
+      'Comment draft', expect.any(String)));
+  });
+
+  it('preserves the unsent words and explicit recipient across an orphan and re-anchor', async () => {
+    const user = userEvent.setup();
+    const api = actions();
+    const { rerender } = render(reader(tray(api)));
+    fireEvent.change(reply(), { target: { value: 'Draft follow-up' } });
+    await user.click(picker());
+    await user.click(screen.getByRole('option', { name: 'Coordinator' }));
+    const lost = { ...comment, revision: 2, state: 'orphaned' as const };
+    rerender(reader(tray({ ...api, rows: [lost] }), 'Replacement', 4));
+    expect(screen.queryByRole('textbox', { name: 'Reply' })).toBeNull();
+    const attached = { ...comment, revision: 3, anchor: { ...anchor, version: 4, quote: 'Replacement', prefix: '', suffix: '' } };
+    rerender(reader(tray({ ...api, rows: [attached] }), 'Replacement', 4));
+    expect(reply()).toHaveValue('Draft follow-up');
+    expect(picker()).toHaveTextContent('Coordinator');
+    fireEvent.click(button('Reply'));
+    await waitFor(() => expect(api.reply).toHaveBeenCalledWith(attached, 'coordinator', 'Draft follow-up', 4, 1,
+      expect.any(String), true));
+  });
+
+  it('offers explicit transfer when the writer has ended after the send stalled', async () => {
+    const api = { ...actions([{ ...comment, send_ids: [send.send_id] }]), canTransfer: vi.fn(() => true) };
+    render(reader(tray(api, { sends: [{ ...send, state: 'needs_attention', reason: 'typed_not_sent' }] })));
+    fireEvent.click(button('Send to the coordinator'));
+    await waitFor(() => expect(api.transfer).toHaveBeenCalledWith(send.send_id));
+    expect(api.canTransfer).toHaveBeenCalledWith(expect.objectContaining({ reason: 'typed_not_sent' }));
+  });
+
+  it.each(['comment', 'reply'])('limits a %s by Unicode code points for typing and paste', kind => {
+    const store = tray(actions());
+    const { container } = render(reader(store));
+    if (kind === 'comment') {
+      select(container, quote);
+      fireEvent.click(button('Comment'));
+    }
+    const field = screen.getByRole('textbox', { name: kind === 'comment' ? 'Comment' : 'Reply' });
+    expect(field).not.toHaveAttribute('maxlength');
+    const limit = '🎈'.repeat(4_000);
+    fireEvent.change(field, { target: { value: limit + 'x' } });
+    expect(field).toHaveValue(limit);
   });
 });
