@@ -3,13 +3,13 @@
  * "Use a coordinator for new work" is on (Settings › Factory › Work): it
  * starts the coordinator when the project has none, or resumes a Stopped one
  * whose process ended, or one whose process failed, on its own conversation,
- * before Start work. The line
+ * before Plan. The line
  * under Start names it first, so the click is the user's go on it.
  *
  * A Stopped coordinator whose process still runs in this app, as right after
  * the user's Stop, which only wraps its turn up, is there to take the user's
  * words, so Start leaves it alone. A coordinator that couldn't start never
- * holds Start work back.
+ * holds Plan back.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { COORDINATOR_RUNNING, type FactoryCoordinatorSession, type FactoryCoordinatorStartRequest } from '../../../../shared/factory-contract';

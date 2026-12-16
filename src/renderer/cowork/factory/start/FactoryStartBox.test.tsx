@@ -122,7 +122,7 @@ beforeEach(() => {
 const description = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: /describe the work/i });
 const start = () => screen.getByRole('button', { name: /^Start$/ });
 /* The kind pill: "Kind of work" with a kind picked, "Kind: auto" with
-   none. */
+   none, which it also shows, so it never reads as the Auto work mode. */
 const kindPill = () => screen.getByRole('combobox', { name: /^Kind/ });
 /* The kind menu's second line under Auto. */
 const noKindLead = 'With no kind picked, Plan proposes one as it hands off, and you can change it on the work item\u2019s page.';
@@ -220,7 +220,7 @@ describe('Factory Start', () => {
     }, expect.any(AbortSignal), 'alpha');
     expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, options(3));
     expect(description()).toHaveValue('');
-    expect(screen.getByRole('combobox', { name: 'Kind: auto' })).toHaveTextContent(/^Auto$/);
+    expect(screen.getByRole('combobox', { name: 'Kind: auto' })).toHaveTextContent(/^Kind: auto$/);
     expect(leadOverBox()).toBeNull();
     expectTurnedOff(start());
   });
@@ -537,7 +537,7 @@ describe('Factory Start', () => {
     });
   });
 
-  /* Start work writes no code, so its Start box reads no setting, even where
+  /* Plan writes no code, so its Start box reads no setting, even where
      the user's Claude Code denies every ask or the Project runs on Full access. */
   it.each([
     ['Claude Code', harnessDefault, 'Small fix'],
@@ -1295,10 +1295,10 @@ describe('A Start with no kind', () => {
 
   beforeEach(() => { vi.mocked(readStartPrefill).mockResolvedValue(userDefault); });
 
-  it('opens on Auto, with no lead line over the box, the picks read with no kind and their source, and no flow', async () => {
+  it('opens on Kind: auto, with no lead line over the box, the picks read with no kind and their source, and no flow', async () => {
     render(<FactoryStartBox {...props} />);
     const pill = screen.getByRole('combobox', { name: 'Kind: auto' });
-    expect(pill).toHaveTextContent(/^Auto$/);
+    expect(pill).toHaveTextContent(/^Kind: auto$/);
     expect(pill).toHaveAttribute('title', 'Kind: auto');
     expect(leadOverBox()).toBeNull();
     await expectPickSource('Your default picks');
@@ -1330,7 +1330,7 @@ describe('A Start with no kind', () => {
     }, expect.any(AbortSignal), 'alpha');
     expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, options(3));
     expect(description()).toHaveValue('');
-    expect(screen.getByRole('combobox', { name: 'Kind: auto' })).toHaveTextContent(/^Auto$/);
+    expect(screen.getByRole('combobox', { name: 'Kind: auto' })).toHaveTextContent(/^Kind: auto$/);
     expect(leadOverBox()).toBeNull();
   });
 
@@ -1410,7 +1410,7 @@ describe('A Start with no kind', () => {
     }), expect.any(AbortSignal), 'alpha');
   });
 
-  it('brings Auto back from a picked kind, from the first row of the menu', async () => {
+  it('brings Kind: auto back from a picked kind, from the menu’s first row, Auto', async () => {
     const user = userEvent.setup();
     render(<FactoryStartBox {...props} />);
     await choose('Docs');
@@ -1423,7 +1423,7 @@ describe('A Start with no kind', () => {
     const rows = within(screen.getByRole('listbox')).getAllByRole('option');
     expect(rows[0]).toHaveTextContent('Auto');
     await user.click(rows[0]);
-    expect(screen.getByRole('combobox', { name: 'Kind: auto' })).toHaveTextContent(/^Auto$/);
+    expect(screen.getByRole('combobox', { name: 'Kind: auto' })).toHaveTextContent(/^Kind: auto$/);
     expect(leadOverBox()).toBeNull();
     expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, null, expect.any(AbortSignal), undefined);
   });
@@ -2327,7 +2327,7 @@ describe('the Start box and the project’s coordinator', () => {
     await waitFor(() => expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.anything()));
     /* The launch empties the box, so "Describe the work" is a status line too. */
     await waitFor(() => expect(screen.getAllByRole('status').map(line => line.textContent)).toContain(missed));
-    /* The toast says so too, since a launched Start work moves away from the box. */
+    /* The toast says so too, since a launched Plan moves away from the box. */
     expect(await screen.findByText('alpha’s coordinator didn’t start.', { selector: 'h2' })).toBeVisible();
   });
 
@@ -2355,7 +2355,7 @@ describe('the Start box and the project’s coordinator', () => {
     await userEvent.click(start());
     await screen.findByText('alpha’s coordinator didn’t start.', { selector: 'h2' });
     view.rerender(<FactoryStartBox {...props} onOpenCoordinator={id => opened.push('again:' + id)} />);
-    /* The opener goes and comes back, as when the view moves to Start work's page. */
+    /* The opener goes and comes back, as when the view moves to Plan's page. */
     view.rerender(<FactoryStartBox {...props} />);
     view.rerender(<FactoryStartBox {...props} onOpenCoordinator={id => opened.push('latest:' + id)} />);
     expect(screen.getAllByText('alpha’s coordinator didn’t start.', { selector: 'h2' })).toHaveLength(1);
@@ -2407,7 +2407,7 @@ describe('the Start box and the project’s coordinator', () => {
     await waitFor(() => expect(startTip()).toContain(starts));
     await userEvent.click(start());
     await screen.findByText('alpha’s coordinator didn’t start.', { selector: 'h2' });
-    /* Start work launched, so the box opens a new draft, and the next Start fails too. */
+    /* Plan launched, so the box opens a new draft, and the next Start fails too. */
     await waitFor(() => expect(description()).toHaveValue(''));
     await fill('Add retry to the sync job');
     await waitFor(() => expect(startTip()).toContain(starts));

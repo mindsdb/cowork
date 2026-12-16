@@ -3756,7 +3756,7 @@ export interface FactoryStartRequest {
   readonly request_id: string;
   readonly project_id: string;
   readonly text: string;
-  /** Null when the user picked no kind: Start work then picks one as it
+  /** Null when the user picked no kind: Plan then picks one as it
    *  hands off. */
   readonly work_kind: WorkKind | null;
   readonly pick: FactoryStartPick;
@@ -3888,7 +3888,7 @@ export interface FactoryFirstStart {
   /** True for the opening approved in the work item's original create transaction. */
   original_opening: boolean;
   launch_failure_reason?: string | null;
-  /** Null for a work item started with no kind, whose first agent is Start work. */
+  /** Null for a work item started with no kind, whose first agent is Plan. */
   work_kind: WorkKind | null;
   flow_agent: FirstAgent;
   state: 'open' | 'approved' | 'used';

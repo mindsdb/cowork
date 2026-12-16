@@ -1682,7 +1682,7 @@ describe('a History row', () => {
   const hookPlan = closed({ kind: 'plan_review', grant: null, source: 'hook', harness: 'claude_code', handoff: null,
     summary: 'ExitPlanMode', plan: '## Retry the sync job on network errors\n\nBack off exponentially, at most five times.' });
   it.each([
-    ['plan_accepted', 'Plan approved', 'go'],
+    ['plan_accepted', 'Approved', 'go'],
     ['send_back', 'Sent back', 'held'],
   ] as const)("names a Claude Code agent's own plan by the plan's first line, never the tool, and its %s answer", (decision, text, tone) => {
     const answer = chip({ ...hookPlan, decision });

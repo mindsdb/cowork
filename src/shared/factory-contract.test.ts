@@ -1999,7 +1999,7 @@ describe('the factory launch contract with the sidecar', () => {
       work_item_id: receipt.id, ask_id: receipt.proposal_ask_id, opened_seq: answer.opened_seq, original_opening: true, state: 'approved',
       work_kind: request.work_kind, flow_agent: 'start_work', opening, pick, session_id: null, launch_failure_reason: null,
     } satisfies FactoryFirstStart;
-    /* A Start with no kind picked: Start work picks the kind as it hands off,
+    /* A Start with no kind picked: Plan picks the kind as it hands off,
        on the user's default picks. */
     const unpickedRequest = {
       ...request, request_id: '1c0bd7a5-3f53-4a3e-9d0c-2b8e6a1f4d70', work_kind: null, opening: { ...opening, prefill_source: 'user_default' },

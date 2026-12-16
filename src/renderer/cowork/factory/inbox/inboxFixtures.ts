@@ -118,7 +118,7 @@ export function fourGroups(): InboxSnapshot {
       workItem(1, { title: 'A asks', session_ids: ['a1'] }),
       workItem(2, { title: 'B runs', session_ids: ['b1'] }),
       workItem(3, { title: 'C stopped', session_ids: ['c1'] }),
-      /* A draft as the sidecar creates it: on Start work, with no step yet. */
+      /* A draft as the sidecar creates it: on Plan, with no step yet. */
       workItem(4, { title: 'D to-do', state: 'draft', flow_step: 'start_work', agent_step: null, work_kind: null }),
     ],
     sessions: [

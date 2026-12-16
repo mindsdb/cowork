@@ -52,7 +52,7 @@ const WORK_ITEM_ID = '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f';
 const TEAM_KICKOFF = 'Build runs the team’s kickoff-ticket (replaces the built-in).';
 const YOUR_FEATURE = 'Build runs your feature (replaces the built-in).';
 
-/* Start work's hand-off to Build on a work item in auth. The proposal
+/* Plan's hand-off to Build on a work item in auth. The proposal
    carries the work item's kind, as the sidecar sends it; null leaves it out,
    as for a work item with no kind. */
 function handoff(fields: Partial<FactoryAsk> = {}, kind: WorkKind | null = 'feature'): FactoryAsk {

@@ -559,7 +559,7 @@ export type ClaudeAskProposal = Extract<AskProposal, { harness: 'claude_code' }>
 
 /** A proposal the next-agent card shows with its picks: Claude Code on the
  * user's own sign-in, or Codex through the engine. A hand-off's next agent
- * and a Draft's first agent (Start work, PR review) start on Start. A
+ * and a Draft's first agent (Plan, PR review) start on Start. A
  * coordinator's proposal of a later agent (Build, Review, Debug, Answer) on
  * Claude Code shows with `startable` false: that agent starts from the
  * hand-off its work item's current agent sends, and the card's Start turns on

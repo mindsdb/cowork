@@ -23,7 +23,7 @@ const sample = {
 };
 export const workspaceSample = snapshot(sample);
 
-/* A Codex tab's asks on the sync job, from its Start work agent, in the
+/* A Codex tab's asks on the sync job, from its Plan agent, in the
    shapes cowork-server's codex_permission_asks.py and codex_hook_adapter.py
    open them: `held` a shell command that needs more than Codex's sandbox
    allows, which only the Inbox can answer for 30 seconds, `tab` the same ask
@@ -42,7 +42,7 @@ export function codexAsk(codexCase: CodexAskCase, openedAt: number): FactoryAsk 
     answerable_in: held ? ['inbox'] : ['tab'], expires_at: held ? new Date(openedAt + CODEX_HOLD_MS).toISOString() : null,
     expiry_effect: held ? 'tab_dialog' : null });
 }
-/* The sync job at Start work, whose Codex tab waits on the ask. */
+/* The sync job at Plan, whose Codex tab waits on the ask. */
 export function codexSample(codexCase: CodexAskCase, openedAt: number) {
   const startWork = agent('codex-start', retry.id, { harness: 'codex_tab', name: 'Start work', flow_agent: 'start_work',
     group: 'needs_you', state: 'needs_you', line_code: 'needs_you', state_since: new Date(openedAt).toISOString(),

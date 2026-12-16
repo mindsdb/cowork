@@ -28,19 +28,19 @@ export interface Relaunch {
 
 /*
  * Resume relaunches an agent whose process exited without Cowork asking, and
- * Start again relaunches a Codex tab's trust step with its start line, both
- * in the same Terminal. A click keeps its button off until desktop main's new
- * launch reaches the tab with its own launch sequence, so a second click
- * can't ask again; a refusal leaves a short line beside it. The agent's tab
- * holds both, so hiding its Terminal keeps a pending click. `row` is the
- * launch the agent's row names and the intent that row needs
- * (stoppedStartAgain() in ../inbox/inboxModel.ts), which Start again sends
- * when this run holds no tab of the agent, as after a restart; desktop main
- * relaunches that launch with that intent, and the sidecar refuses an
- * intent the launch doesn't take. A refusal for a missing extra folder
- * keeps the folder, one for a Library folder over the tab's config folders
- * keeps both folders, and one for a skill keeps the skill, so the line names
- * them.
+ * the trust step's Start or Resume relaunches a Codex tab's trust step, with
+ * its start line or as a resume, both in the same Terminal. A click keeps its
+ * button off until desktop main's new launch reaches the tab with its own
+ * launch sequence, so a second click can't ask again; a refusal leaves a
+ * short line beside it. The agent's tab holds both, so hiding its Terminal
+ * keeps a pending click. `row` is the launch the agent's row names and the
+ * intent that row needs (stoppedStartAgain() in ../inbox/inboxModel.ts),
+ * which the trust step's Start or Resume sends when this run holds no tab of
+ * the agent, as after a restart; desktop main relaunches that launch with
+ * that intent, and the sidecar refuses an intent the launch doesn't take. A
+ * refusal for a missing extra folder keeps the folder, one for a Library
+ * folder over the tab's config folders keeps both folders, and one for a
+ * skill keeps the skill, so the line names them.
  */
 export function useRelaunch(sessionId: string, launchSeq: number | undefined, call: keyof typeof FAILURE_CODES,
   row: StartAgainRow | null = null): Relaunch {

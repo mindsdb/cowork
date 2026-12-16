@@ -182,7 +182,7 @@
     "startLine": "開始時の指示",
     "noReport": "レポートは作成されていません",
     "notNow": "今はしない",
-    "signOff": "承認",
+    "signOff": "最終承認する",
     "sendBack": "差し戻す",
     "note": "次の実行へのメモ",
     "rerun": "再実行",
@@ -835,18 +835,18 @@
   "agent": {
     "position": "エージェント {position} / {total}",
     "signOffStep": {
-      "open": "承認、あなたの対応待ち。承認を開きます。",
-      "signedOff": "承認済み {time}"
+      "open": "最終承認、あなたの対応待ち。最終承認を開きます。",
+      "signedOff": "最終承認済み {time}"
     },
     "continue": {
       "label": "{agent} を続行",
-      "head": "{time} に承認しましたが、{agent} はまだ次のターンを始めていません。",
-      "line": "続行すると、承認時に送られる行を {agent} に送り、次のターンを始めさせます。",
+      "head": "{time} に最終承認しましたが、{agent} はまだ次のターンを始めていません。",
+      "line": "続行すると、最終承認時に送られる行を {agent} に送り、次のターンを始めさせます。",
       "button": "続行",
       "failed": "続行が {agent} に届きませんでした。もう一度お試しください。",
-      "notDue": "{agent} は承認後すでに先へ進んでいるため、続行で送るものはありません。",
-      "onItsWay": "承認の行は {agent} に届く途中です。{agent} がまもなく始めない場合は、もう一度お試しください。",
-      "queued": "承認の行は {agent} のキューで待っています。キューはターミナルの下にあります。"
+      "notDue": "{agent} は最終承認後すでに先へ進んでいるため、続行で送るものはありません。",
+      "onItsWay": "最終承認の行は {agent} に届く途中です。{agent} がまもなく始めない場合は、もう一度お試しください。",
+      "queued": "最終承認の行は {agent} のキューで待っています。キューはターミナルの下にあります。"
     },
     "messages": "メッセージ",
     "terminalUnavailable": "このエージェントのターミナルは利用できません。",
@@ -873,7 +873,7 @@
     "close": "{agent}のページを閉じる",
     "running": "実行中",
     "exited": "コード{code}で終了しました",
-    "ended": "終了しました",
+    "ended": "終了済み",
     "resume": "再開",
     "resumeAgent": "{agent} を再開",
     "resumeFailed": "このエージェントを再開できませんでした。",
@@ -1721,9 +1721,9 @@
       "deny": "拒否",
       "start": "開始",
       "not_now": "後で",
-      "sign_off": "承認済み",
+      "sign_off": "最終承認済み",
       "send_back": "差し戻し",
-      "plan_accepted": "プランを承認済み",
+      "plan_accepted": "承認済み",
       "rerun": "再実行",
       "approve_review_edits": "変更を承認",
       "keep": "保持",

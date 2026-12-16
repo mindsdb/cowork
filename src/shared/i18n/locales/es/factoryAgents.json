@@ -83,7 +83,7 @@
     "deleteRecordsOnceStopped": "Eliminar registros… (cuando se detenga)",
     "stop": "Detener",
     "stopHint": "Escribe una nota sobre dónde está y luego se detiene. Puedes reanudarlo cuando quieras.",
-    "signedOff": "Aprobado",
+    "signedOff": "Con visto bueno",
     "sentBack": "Devuelto"
   },
   "time": {
@@ -274,7 +274,7 @@
     "label": "Iniciar un agente en {title}",
     "title": "Iniciar un agente en este elemento de trabajo",
     "next": "Iniciar {agent}",
-    "after": "Tras la aprobación de {agent}",
+    "after": "Tras el visto bueno de {agent}",
     "afterHandoff": "Tras el traspaso de {agent}",
     "starting": "Iniciando…",
     "checking": "Comprobando…",

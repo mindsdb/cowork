@@ -160,8 +160,8 @@ export function buildsAfterPlan(agent: AskAgentRow | undefined): boolean {
 }
 
 /* Approve plan's label, by the plan its agent's step makes: Build's plan
-   step makes the build plan, Debug's ("Plan the fix") and Review's Fix plan
-   step a fix plan, and any other plan, or one whose agent is unknown, reads
+   step makes the build plan, Debug's and Review's Fix plan steps a fix
+   plan, and any other plan, or one whose agent is unknown, reads
    as a plan. */
 export function approvePlanLabel(t: Translate, flowAgent: string | undefined, step: string | null | undefined): string {
   if (flowAgent === 'build') return t('asks.plan.approveBuild');

@@ -34,6 +34,10 @@ describe('Factory Keys', () => {
       const group = within(sheet.getByRole('region', { name }));
       expect(group.getAllByRole('definition').map(row => row.textContent)).toEqual(expected.split(' '));
     }
+    /* ⌘N opens the Start box, so its row names the action, not the Plan agent. */
+    const anywhere = within(sheet.getByRole('region', { name: 'Anywhere in Factory' }));
+    expect(anywhere.getByText('Start work').nextElementSibling).toHaveTextContent('⌘N');
+    expect(anywhere.queryByText('Plan')).toBeNull();
     const reader = within(sheet.getByRole('region', { name: 'On a Library page' }));
     expect(reader.getByText('Show or hide Details').nextElementSibling).toHaveTextContent(']');
     expect(reader.getByText('Send the tray’s notes').nextElementSibling).toHaveTextContent('⌘↵');
