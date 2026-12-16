@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
+import { MAX_PROJECT_RESOURCES } from '../../../shared/factory-contract';
 import Ico from '../components/Icons';
 import Button from '../components/ui/Button';
 import { Collapsible } from '../components/ui/Collapsible';
@@ -8,6 +9,7 @@ import Input from '../components/ui/Input';
 import Tooltip from '../components/ui/Tooltip';
 import type { ConnectorConnection } from '../api';
 import { RepositoryPicker, repositoryKey } from './RepositoryPicker';
+import { RepositoryFolderImport, type RepositoryFolderImportProps } from '../factory/projectSettings/RepositoryFolderImport';
 import { host } from '../../platform/host';
 import {
   codingApi,
@@ -84,9 +86,6 @@ function repositoryName(url: string): string {
 }
 
 
-// Matches the sidecar's limit for new resources. Larger imported lists stay editable.
-const MAX_PROJECT_RESOURCES = 24;
-
 type CommandPhase = ProjectCommand['phase'];
 
 function commandValue(commands: ProjectCommand[], phase: CommandPhase): string {
@@ -137,6 +136,7 @@ export function ProjectResourcesEditor({
   baseBranchPlaceholder,
   onBusyChange,
   repositoryLine,
+  repositoryImport,
 }: {
   resources: ProjectResource[];
   computers: CodeComputer[];
@@ -161,6 +161,7 @@ export function ProjectResourcesEditor({
   /* A line under a repository's row that stays shown while the row is
      closed, such as Factory's GitHub account picker; null draws none. */
   repositoryLine?: (resource: RepositoryResource) => ReactNode;
+  repositoryImport?: RepositoryFolderImportProps;
 }) {
   const { t } = useTranslation('code');
   const { t: tFactory } = useTranslation('factory');
@@ -348,6 +349,8 @@ export function ProjectResourcesEditor({
   });
 
   const closeRepositoryPicker = () => { setRepositoryOpen(false); setFocusTrigger(true); };
+  const importButton = repositoryImport && <RepositoryFolderImport key={repositoryImport.projectId} {...repositoryImport}
+    resources={resources} disabled={addingDisabled || adding} />;
   const repositoryForm = repositoryOpen && (
     <RepositoryPicker connections={connections} disabled={busy}
       existingUrls={resources.flatMap((resource) => resource.kind === 'repository' && resource.source_url ? [resource.source_url] : [])}
@@ -438,13 +441,16 @@ export function ProjectResourcesEditor({
               </div>
             );
           })}
-          {allowMultiple && resources.length < MAX_PROJECT_RESOURCES && <div className="code-project-list__actions">
-            <Button size="sm" variant="subtle" disabled={addingDisabled || adding} onClick={() => void addFromComputer()}>
-              {Ico.folder(14)} {adding ? t('projectResources.adding') : t('projectResources.addFolder')}
-            </Button>
-            <Button ref={repositoryTrigger} size="sm" variant="subtle" disabled={addingDisabled} aria-expanded={repositoryOpen} onClick={() => setRepositoryOpen((value) => !value)}>
-              {Ico.plus(14)} {t('projectResources.addRepository')}
-            </Button>
+          {allowMultiple && (resources.length < MAX_PROJECT_RESOURCES || importButton) && <div className="code-project-list__actions flex-wrap empty:hidden">
+            {resources.length < MAX_PROJECT_RESOURCES && <>
+              <Button size="sm" variant="subtle" disabled={addingDisabled || adding} onClick={() => void addFromComputer()}>
+                {Ico.folder(14)} {adding ? t('projectResources.adding') : t('projectResources.addFolder')}
+              </Button>
+              <Button ref={repositoryTrigger} size="sm" variant="subtle" disabled={addingDisabled} aria-expanded={repositoryOpen} onClick={() => setRepositoryOpen((value) => !value)}>
+                {Ico.plus(14)} {t('projectResources.addRepository')}
+              </Button>
+            </>}
+            {importButton}
           </div>}
         </div>
       ) : (
@@ -457,6 +463,7 @@ export function ProjectResourcesEditor({
             <span className="code-project-choice__icon" aria-hidden="true">{Ico.code(16)}</span>
             <span><strong>{t('projectResources.cloneRepository')}</strong><small>{t('projectResources.runsOnAnyComputer')}</small></span>
           </button>
+          {importButton}
         </div>
       )}
 

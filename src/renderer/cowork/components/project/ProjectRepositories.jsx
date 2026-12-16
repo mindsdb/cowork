@@ -11,6 +11,7 @@ import { RailCard } from '../rail/RailCard';
 import { Alert, Button } from '../ui';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../ui/Modal';
 import { isStaleSettingsRefusal } from '../../code/projectSettingsConflict';
+import { withImportedResources } from '../../factory/projectSettings/repositoryImport';
 import { rowsMissingBranch } from './repositoryRules';
 
 const COMMAND_PHASES = ['setup', 'validate', 'run'];
@@ -35,13 +36,14 @@ function unparsedCommand(resources, drafts) {
 /* onOpenProjectSettings, when given, opens Factory's Project settings in this
    card's place and calls back once it closes, so the card reads the project
    again; without it, the card's own dialog edits the repositories. */
-export default function ProjectRepositories({ project, connections, onNavigateToConnectors, onOpenProjectKinds, onOpenProjectSettings, suspended = false }) {
+export default function ProjectRepositories({ project, connections, onNavigateToConnectors, onOpenProjectKinds, onOpenProjectSettings, allowRepositoryImport = false, suspended = false }) {
   const { t } = useTranslation('code');
   const { t: tFactory } = useTranslation('factory');
   const [resourceProject, setResourceProject] = useState(null);
   const resources = resourceProject?.resources;
   const [computers, setComputers] = useState([]);
   const [draft, setDraft] = useState(null);
+  const savedResources = useRef([]);
   const [draftRevision, setDraftRevision] = useState(null);
   const [settingsConflict, setSettingsConflict] = useState(false);
   const [commands, setCommands] = useState({});
@@ -98,6 +100,7 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
   }, [project.id, revision, t]);
 
   const startDraft = (snapshot) => {
+    savedResources.current = snapshot.resources;
     setDraft(snapshot.resources);
     setDraftRevision(snapshot.settings_revision);
     setCommands({});
@@ -121,6 +124,7 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
         ...(draftRevision ? { expected_settings_revision: draftRevision } : {}),
       });
       setResourceProject(result);
+      savedResources.current = result.resources;
       window.dispatchEvent(new Event('anton:projects-changed'));
       /* A Library folder's Save can't be undone, so only its row's own Save
          saves a picked folder. The dialog stays open with the rest saved, and
@@ -195,6 +199,22 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
             checkout={{ updateResources: (change) => setDraft((current) => current && change(current)) }}
             baseBranchPlaceholder={tFactory('repositories.baseBranchPlaceholder')}
             onBusyChange={setCloning}
+            repositoryImport={allowRepositoryImport && draftRevision && !settingsConflict ? {
+              projectId: project.id,
+              revision: draftRevision,
+              onImported: (saved) => {
+                const before = savedResources.current;
+                setDraft(current => withImportedResources(current, before, saved.resources));
+                savedResources.current = saved.resources;
+                setDraftRevision(saved.settings_revision);
+                setResourceProject(saved);
+              },
+              onStale: () => {
+                setSettingsConflict(true);
+                setError(tFactory('repositories.dialog.settingsChanged'));
+                setRevision(value => value + 1);
+              },
+            } : undefined}
           />
           {/* Editing kinds suspends this dialog, so it waits for a running clone. */}
           {onOpenProjectKinds && <FactoryProjectKindsRow projectId={project.id} onEdit={onOpenProjectKinds} disabled={saving || cloning} pendingExtraFoldersRef={pendingExtraFoldersRef} pendingLibraryFolderRef={pendingLibraryFolderRef} />}

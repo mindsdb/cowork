@@ -279,6 +279,22 @@
     "linear": "Linear"
   },
   "repositories": {
+    "import": {
+      "in_draft": "In attesa di salvataggio",
+      "action": "Aggiungi da una cartella…",
+      "add": "Aggiungi",
+      "empty": "Questa cartella non contiene sottocartelle.",
+      "scanning": "Lettura dei repository locali…",
+      "failed": "Impossibile leggere i repository. Riprova.",
+      "addFailed": "Impossibile aggiungere i repository. Riprova.",
+      "capacity": "Un progetto può contenere fino a {limit} repository e cartelle in totale. Selezionane meno per continuare.",
+      "selection_changed": "La cartella è cambiata. Selezionala di nuovo per controllare i repository locali.",
+      "added": "Già aggiunto",
+      "not_checkout": "Non è una copia di lavoro Git",
+      "no_remote": "Nessun repository remoto",
+      "no_default_branch": "Branch predefinito del repository remoto non disponibile",
+      "unavailable": "Copia di lavoro non disponibile"
+    },
     "dialog": {
       "missingBranch": "Imposta un branch di base per {names} prima di salvare.",
       "commandError": "{name}: {message}",

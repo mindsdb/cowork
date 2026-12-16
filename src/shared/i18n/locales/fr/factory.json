@@ -279,6 +279,22 @@
     "linear": "Linear"
   },
   "repositories": {
+    "import": {
+      "in_draft": "Ajout en attente d’enregistrement",
+      "action": "Ajouter depuis un dossier…",
+      "add": "Ajouter",
+      "empty": "Ce dossier ne contient aucun sous-dossier.",
+      "scanning": "Lecture des dépôts locaux…",
+      "failed": "Impossible de lire les dépôts. Réessayez.",
+      "addFailed": "Impossible d’ajouter les dépôts. Réessayez.",
+      "capacity": "Un projet peut contenir jusqu’à {limit} dépôts et dossiers au total. Sélectionnez-en moins pour continuer.",
+      "selection_changed": "Le dossier a changé. Sélectionnez-le à nouveau pour vérifier les dépôts locaux.",
+      "added": "Déjà ajouté",
+      "not_checkout": "Ce dossier n’est pas une copie de travail Git",
+      "no_remote": "Aucun dépôt distant",
+      "no_default_branch": "Branche par défaut du dépôt distant indisponible",
+      "unavailable": "Copie de travail indisponible"
+    },
     "dialog": {
       "missingBranch": "Définissez une branche de base pour {names} avant d’enregistrer.",
       "commandError": "{name} : {message}",

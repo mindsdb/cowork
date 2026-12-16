@@ -173,19 +173,19 @@ describe('ProjectSettingsModal', () => {
   });
 
   it('keeps additions disabled in Code settings until imported overflow removals are saved', async () => {
-    const resources = Array.from({ length: 25 }, (_, i) => ({
+    const resources = Array.from({ length: 65 }, (_, i) => ({
       ...project.resources[0], id: 'repo-' + i, name: 'Repo ' + i,
     }));
     const onSave = vi.fn(async () => project);
     render(<ProjectSettingsModal open unified busy={false} project={{ ...project, resources }}
       connections={[]} onClose={vi.fn()} onSave={onSave} />);
     const user = userEvent.setup({ delay: null });
-    await user.click(screen.getByRole('button', { name: 'Remove Repo 23' }));
-    await user.click(screen.getByRole('button', { name: 'Remove Repo 24' }));
+    await user.click(screen.getByRole('button', { name: 'Remove Repo 63' }));
+    await user.click(screen.getByRole('button', { name: 'Remove Repo 64' }));
     expect(screen.getByRole('button', { name: 'Add repository' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Add folder' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
-    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ resources: resources.slice(0, 23) })));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ resources: resources.slice(0, 63) })));
   });
 
   it.each([undefined, false, true])('preserves saved clone authentication (%s) without inferring it from the connection', async (useConnector) => {

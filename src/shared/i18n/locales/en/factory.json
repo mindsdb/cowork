@@ -279,6 +279,22 @@
     "linear": "Linear"
   },
   "repositories": {
+    "import": {
+      "in_draft": "In unsaved changes",
+      "action": "Add from a folder…",
+      "add": "Add",
+      "empty": "This folder contains no folders.",
+      "scanning": "Reading checkouts…",
+      "failed": "Couldn’t read the repositories. Try again.",
+      "addFailed": "Couldn’t add the repositories. Try again.",
+      "capacity": "A project can hold up to {limit} repositories and folders. Select fewer to continue.",
+      "selection_changed": "The folder changed. Choose it again to review the checkouts.",
+      "added": "Already added",
+      "not_checkout": "Not a Git checkout",
+      "no_remote": "No remote",
+      "no_default_branch": "Remote default branch unavailable",
+      "unavailable": "Checkout unavailable"
+    },
     "dialog": {
       "missingBranch": "Set a base branch for {names} before you save.",
       "commandError": "{name}: {message}",

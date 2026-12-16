@@ -294,6 +294,7 @@ function FactoryProjectSettingsDialog({
         suspended={suspended}
         requireBaseBranch
         cloneRepositories
+        onRepositoriesImported={skillScopeKey && skillScopeKey !== 'signed-out' ? projects.replace : undefined}
         baseBranchPlaceholder={tFactory('repositories.baseBranchPlaceholder')}
         repositoryAccounts={{ inView: repositoryId }}
         unified={projects.unified}

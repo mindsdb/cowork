@@ -279,6 +279,22 @@
     "linear": "Linear"
   },
   "repositories": {
+    "import": {
+      "in_draft": "Nas alterações não salvas",
+      "action": "Adicionar de uma pasta…",
+      "add": "Adicionar",
+      "empty": "Esta pasta não contém subpastas.",
+      "scanning": "Lendo os repositórios locais…",
+      "failed": "Não foi possível ler os repositórios. Tente novamente.",
+      "addFailed": "Não foi possível adicionar os repositórios. Tente novamente.",
+      "capacity": "Um projeto pode ter até {limit} repositórios e pastas no total. Selecione menos itens para continuar.",
+      "selection_changed": "A pasta mudou. Selecione-a novamente para conferir os repositórios locais.",
+      "added": "Já adicionado",
+      "not_checkout": "Não é uma cópia de trabalho do Git",
+      "no_remote": "Sem repositório remoto",
+      "no_default_branch": "Branch padrão do repositório remoto indisponível",
+      "unavailable": "Cópia de trabalho indisponível"
+    },
     "dialog": {
       "missingBranch": "Defina um branch base para {names} antes de salvar.",
       "commandError": "{name}: {message}",

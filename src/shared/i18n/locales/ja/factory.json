@@ -343,6 +343,22 @@
     "linear": "Linear"
   },
   "repositories": {
+    "import": {
+      "in_draft": "未保存の変更に含まれています",
+      "action": "フォルダーから追加…",
+      "add": "追加",
+      "empty": "このフォルダーにサブフォルダーはありません。",
+      "scanning": "チェックアウトを読み込み中…",
+      "failed": "リポジトリを読み込めませんでした。もう一度お試しください。",
+      "addFailed": "リポジトリを追加できませんでした。もう一度お試しください。",
+      "capacity": "1つのプロジェクトに追加できるリポジトリとフォルダーは合計{limit}個までです。選択数を減らしてください。",
+      "selection_changed": "フォルダーの内容が変わりました。もう一度選択してチェックアウトを確認してください。",
+      "added": "追加済み",
+      "not_checkout": "Git の作業コピーではありません",
+      "no_remote": "リモートがありません",
+      "no_default_branch": "リモートのデフォルトブランチを取得できません",
+      "unavailable": "チェックアウトを利用できません"
+    },
     "dialog": {
       "missingBranch": "保存する前に、{names}のベースブランチを設定してください。",
       "commandError": "{name}：{message}",

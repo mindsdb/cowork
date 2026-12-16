@@ -3381,6 +3381,39 @@ export const EXTRA_FOLDER_REFUSAL_CODES = [
 ] as const;
 export type ExtraFolderRefusalCode = (typeof EXTRA_FOLDER_REFUSAL_CODES)[number];
 
+/* Shared by Code and Factory projects. Mirrored in cowork-server's cowork/coding/project_models.py. */
+export const MAX_PROJECT_RESOURCES = 64;
+
+/* Mirrored by cowork-server's cowork/factory/repository_import_contract.py. */
+export const REPOSITORY_IMPORT_PREVIEW_PATH = '/api/v1/factory/projects/{project_id}/repository-import/preview';
+export const REPOSITORY_IMPORT_ADD_PATH = '/api/v1/factory/projects/{project_id}/repository-import/add';
+export const REPOSITORY_IMPORT_STATUSES = [
+  'available', 'added', 'not_checkout', 'no_remote', 'no_default_branch', 'unavailable',
+] as const;
+export const REPOSITORY_IMPORT_FOLDER_REFUSALS = [
+  'folder_not_absolute', 'folder_missing', 'not_a_folder', 'inside_private_storage', 'contains_private_storage',
+  'user_config_folder', 'overlaps_project_folder',
+] as const satisfies readonly ExtraFolderRefusalCode[];
+export type RepositoryImportStatus = (typeof REPOSITORY_IMPORT_STATUSES)[number];
+export interface RepositoryImportRow {
+  name: string;
+  remote: string | null;
+  default_branch: string | null;
+  status: RepositoryImportStatus;
+}
+export interface RepositoryImportFolder {
+  folder: string;
+}
+export interface RepositoryImportPreview {
+  rows: RepositoryImportRow[];
+  preview_revision: string;
+}
+export interface RepositoryImportSelection extends RepositoryImportFolder {
+  names: string[];
+  expected_settings_revision: string;
+  preview_revision: string;
+}
+
 /* Mirrored in cowork-server's cowork/factory/contract.py. The 422 `detail`
    of a Save that refused a folder, which also names the code in
    ERROR_CODE_HEADER and the folder in ERROR_FOLDER_HEADER. Save changed

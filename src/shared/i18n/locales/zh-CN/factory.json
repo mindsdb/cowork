@@ -279,6 +279,22 @@
     "linear": "Linear"
   },
   "repositories": {
+    "import": {
+      "in_draft": "在未保存的更改中",
+      "action": "从文件夹添加…",
+      "add": "添加",
+      "empty": "此文件夹中没有子文件夹。",
+      "scanning": "正在读取本地检出…",
+      "failed": "无法读取仓库。请重试。",
+      "addFailed": "无法添加仓库。请重试。",
+      "capacity": "每个项目最多可包含 {limit} 个仓库和文件夹。请减少所选数量后继续。",
+      "selection_changed": "文件夹内容已更改。请重新选择该文件夹以查看本地检出。",
+      "added": "已添加",
+      "not_checkout": "不是 Git 工作副本",
+      "no_remote": "没有远程仓库",
+      "no_default_branch": "远程仓库的默认分支不可用",
+      "unavailable": "工作副本不可用"
+    },
     "dialog": {
       "missingBranch": "保存前，请为 {names} 设置基础分支。",
       "commandError": "{name}：{message}",

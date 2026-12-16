@@ -279,6 +279,22 @@
     "linear": "Linear"
   },
   "repositories": {
+    "import": {
+      "in_draft": "In ungespeicherten Änderungen",
+      "action": "Aus einem Ordner hinzufügen…",
+      "add": "Hinzufügen",
+      "empty": "Dieser Ordner enthält keine Unterordner.",
+      "scanning": "Lokale Git-Repositories werden gelesen…",
+      "failed": "Die Repositories konnten nicht gelesen werden. Versuche es erneut.",
+      "addFailed": "Die Repositories konnten nicht hinzugefügt werden. Versuche es erneut.",
+      "capacity": "Ein Projekt kann insgesamt bis zu {limit} Repositories und Ordner enthalten. Wähle weniger aus, um fortzufahren.",
+      "selection_changed": "Der Ordner hat sich geändert. Wähle ihn erneut aus, um die lokalen Repositories zu prüfen.",
+      "added": "Bereits hinzugefügt",
+      "not_checkout": "Kein Git-Checkout",
+      "no_remote": "Kein Remote-Repository",
+      "no_default_branch": "Standardbranch des Remote-Repositories nicht verfügbar",
+      "unavailable": "Checkout nicht verfügbar"
+    },
     "dialog": {
       "missingBranch": "Legen Sie vor dem Speichern einen Basis-Branch für {names} fest.",
       "commandError": "{name}: {message}",
