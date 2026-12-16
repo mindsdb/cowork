@@ -702,6 +702,20 @@ describe('the wait after a step', () => {
     expect(ended()).toBe(true);
   });
 
+  it('waits for a results query that takes longer than 1 s', async () => {
+    const { tab, contents, net } = setup();
+    quietWith(contents, async () => ({ capped: false }));
+    vi.useFakeTimers();
+    await step(tab);
+    net.send({ id: 1, webContentsId: 7, resourceType: 'xhr' });
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(ended()).toBe(false);
+    net.done({ id: 1 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ended()).toBe(true);
+  });
+
   it('stops waiting for a request that never answers once it is STEP_REQUEST_MS old', async () => {
     const { tab, contents, net } = setup();
     quietWith(contents, async () => ({ capped: false }));

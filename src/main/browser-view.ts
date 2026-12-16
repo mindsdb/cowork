@@ -62,9 +62,10 @@ const NAVIGATION_START_MS = 150;
 /* Main's own limit on a quiet request: Electron holds isolated-world scripts
    while the main frame loads, so the page's own limit may never get to run. */
 export const QUIET_HOLD_MS = 3_500;
-/** A request the step started stops holding the wait after this long:
-    telemetry, a long poll or a hung call would hold every step. */
-export const STEP_REQUEST_MS = 1_000;
+/** A request the step started stops holding the wait after this long: a
+    long poll or a hung call would hold every step. A site's results query
+    can take longer than 1 s. */
+export const STEP_REQUEST_MS = 3_000;
 /* How often the wait for requests looks again, so one that stops counting
    by age ends it. */
 const REQUEST_RECHECK_MS = 250;
