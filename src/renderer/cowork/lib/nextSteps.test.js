@@ -209,6 +209,18 @@ describe('offersNextSteps', () => {
     expect(offersNextSteps({ ...base, answer: { role: 'user', content: 'hi' } })).toBe(false);
   });
 
+  it('offers next steps when only the completion check failed to give a verdict, or the reason is unknown', () => {
+    expect(offersNextSteps({ ...base, answer: answer({ incompleteReason: 'handback_verifier_failure' }) })).toBe(true);
+    expect(offersNextSteps({ ...base, answer: answer({ incompleteReason: 'something_new' }) })).toBe(true);
+  });
+
+  it.each(['handback_stuck', 'handback_budget', 'retry_exhausted', 'spend_ceiling', 'time_limit', 'content_filter', 'user_stopped'])(
+    'offers nothing when %s left the work unfinished',
+    (reason) => {
+      expect(offersNextSteps({ ...base, answer: answer({ incompleteReason: reason }) })).toBe(false);
+    },
+  );
+
   it('offers nothing while a question waits for an answer', () => {
     const asking = answer({ steps: [{ badge: 'AskUser', data: {} }] });
     const answered = answer({ steps: [{ badge: 'AskUser', data: { answer: { status: 'answered' } } }] });

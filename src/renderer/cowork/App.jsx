@@ -12,6 +12,7 @@ import { buildCustomConnectorRequest } from './lib/customConnectorRequest';
 import { isAntonConfigError, normalizeAntonError } from './lib/antonErrors';
 import { mergeTasksFromServer } from './lib/mergeTasks';
 import { createTaskListRefresher, startedCids } from './lib/taskListRefresh';
+import { keepsTurnWithoutText } from './lib/stopReasons';
 import { resolveConversationLoadState } from './lib/conversationLoadingGate';
 import { mergeMessagePage, reconcilePaginationState, knownRowIds } from './lib/mergeMessagePage';
 import {
@@ -3221,7 +3222,7 @@ function AppCore() {
           if (configErrorInBody) {
             return { ...t, status: 'idle', messages: [...msgs, { role: 'provider_required', _replyToUserId: questionId }] };
           }
-          return finalContent || (finalIncompleteReason === 'user_stopped' && finalSteps.length > 0)
+          return finalContent || keepsTurnWithoutText(finalIncompleteReason, finalSteps)
             ? { ...t, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
                 _replyToUserId: questionId,
@@ -4836,7 +4837,7 @@ function AppCore() {
           if (configErrorInBody) {
             return { ...t, id: finalId, renamedFrom: t.id, status: 'idle', messages: [...msgs, { role: 'provider_required' }] };
           }
-          return finalContent || (finalIncompleteReason === 'user_stopped' && finalSteps.length > 0)
+          return finalContent || keepsTurnWithoutText(finalIncompleteReason, finalSteps)
             ? { ...t, id: finalId, renamedFrom: t.id, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
                 content: finalContent,
@@ -5395,7 +5396,7 @@ function AppCore() {
           if (configErrorInBody) {
             return { ...t, status: 'idle', messages: [...msgs, { role: 'provider_required' }] };
           }
-          return finalContent || (finalIncompleteReason === 'user_stopped' && finalSteps.length > 0)
+          return finalContent || keepsTurnWithoutText(finalIncompleteReason, finalSteps)
             ? { ...t, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
                 content: finalContent,
@@ -6395,7 +6396,7 @@ function AppCore() {
           // finished message instead of vanishing with the live row (ENG-3554).
           const leavingTake = t.messages.find((m) => m.role === '_streaming')?.firstTake?.text || '';
           const msgs = markActivityDone(removeThinkingPlaceholder(stripStreaming(t.messages)));
-          return finalContent || (finalIncompleteReason === 'user_stopped' && finalSteps.length > 0)
+          return finalContent || keepsTurnWithoutText(finalIncompleteReason, finalSteps)
             ? { ...t, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
                 content: finalContent,

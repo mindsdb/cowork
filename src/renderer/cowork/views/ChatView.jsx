@@ -125,6 +125,7 @@ import { ReportContentButton } from '../components/chat/ReportContentButton';
 import { TurnActions } from '../components/chat/TurnActions';
 import { NextSteps } from '../components/chat/NextSteps';
 import { nextStepsFor, offersNextSteps, scheduledPromptFor } from '../lib/nextSteps';
+import { shownStopReason } from '../lib/stopReasons';
 import { UserTurn } from '../components/chat/UserTurn';
 import i18n, { currentLocale, useTranslation } from '../../lib/i18n';
 import { productName } from '../../lib/deploymentBrand';
@@ -459,16 +460,13 @@ const CHAT_ORB_SIZE = 22;
 // reading column of at least 640px, its 40px gutters, and the 320px rail.
 const RAIL_DOCK_MIN_PX = 640 + 40 * 2 + 320;
 
-// Why an answer stopped early, keyed by response.completed's incomplete_details.reason,
-// or user_stopped when the turn ended on response.cancelled (someone pressed Stop).
+// The line under an answer that stopped early, for the reasons shownStopReason
+// lets through (lib/stopReasons). user_stopped is a Stop (response.cancelled).
 // Values are chat-namespace keys, translated at render.
 const INCOMPLETE_REASON_KEYS = {
   spend_ceiling: 'chatView.incomplete.spendCeiling',
   round_cap: 'chatView.incomplete.roundCap',
-  handback_budget: 'chatView.incomplete.handbackBudget',
-  handback_verifier_failure: 'chatView.incomplete.handbackVerifierFailure',
-  handback_stuck: 'chatView.incomplete.handbackStuck',
-  retry_exhausted: 'chatView.incomplete.retryExhausted',
+  time_limit: 'chatView.incomplete.timeLimit',
   question_unanswered: 'chatView.incomplete.questionUnanswered',
   content_filter: 'chatView.incomplete.contentFilter',
   user_stopped: 'chatView.incomplete.userStopped',
@@ -4768,7 +4766,7 @@ export default function ChatView({
                       />
                     );
                   })()}
-                  {m.incompleteReason && (
+                  {shownStopReason(m.incompleteReason) && (
                     // role="note": a saved answer's notice must not be announced again on every reload.
                     // A Stop is the person's own choice, so it reads as a plain note, not a warning.
                     <Alert
@@ -4778,7 +4776,7 @@ export default function ChatView({
                       className="mt-2"
                       data-testid="incomplete-reason"
                     >
-                      {t(INCOMPLETE_REASON_KEYS[m.incompleteReason] || 'chatView.incomplete.fallback')}
+                      {t(INCOMPLETE_REASON_KEYS[m.incompleteReason])}
                     </Alert>
                   )}
                 </AnswerTurn>
