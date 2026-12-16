@@ -18,8 +18,8 @@ function token(css: string, name: string): string | null {
 
 /* Every block that sets the accent, with the token its done green reads. */
 const THEMES = [
-  ['globals.css', 'body, body[data-theme="light"]', '--ok'],
-  ['globals.css', 'body[data-theme="dark"]', '--ok'],
+  ['globals.css', 'body, body[data-theme="light"], .doc-themed[data-scheme="light"]', '--ok'],
+  ['globals.css', 'body[data-theme="dark"], .doc-themed[data-scheme="dark"]', '--ok'],
   ['skin-8bit.css', 'body[data-skin="8bit"][data-theme="dark"]', '--success'],
   ['skin-8bit.css', 'body[data-skin="8bit"][data-theme="light"]', '--success'],
 ] as const;
