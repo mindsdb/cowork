@@ -81,10 +81,29 @@ const charts = {
     ],
   }],
 };
-const start = new URLSearchParams(window.location.search).get('doc') === 'charts' ? charts : initial;
+// ?doc=diagrams: one that draws, one with a mistake, an ER diagram (its rows
+// take the dark flag), and one that tries to fetch from another host.
+const diagram = (id: string, code: string) => ({ id, type: 'code', language: 'mermaid', code });
+const diagrams = {
+  ...initial,
+  tabs: [{
+    id: 't_1', title: 'Plan', blocks: [
+      { id: 'b_1', type: 'paragraph', text: 'How an order moves' },
+      diagram('flow', 'flowchart LR\n  A[Start] --> B{Ready?}\n  B -->|Yes| C[Ship it]\n  B -->|No| D[Fix it]\n  D --> B'),
+      diagram('bad', 'flowchart LR\n  A[Start --> (('),
+      diagram('er', 'erDiagram\n  CUSTOMER ||--o{ ORDER : places\n  ORDER {\n    int id PK\n    string name\n  }'),
+      diagram('init', '%%{init: {"themeCSS": ".node{background-image:url(https://outside.test/css)}", "fontFamily": "x; background:url(https://outside.test/font)", "htmlLabels": true, "flowchart": {"htmlLabels": true}}}%%\nflowchart LR\n  A["<img src=\'https://outside.test/html\'>"] --> B'),
+      { id: 'b_2', type: 'paragraph', text: 'Tail paragraph' },
+    ],
+  }],
+};
+const docs: Record<string, typeof initial | typeof charts | typeof diagrams> = { charts, diagrams };
+const query = new URLSearchParams(window.location.search);
+const start = docs[query.get('doc') ?? ''] ?? initial;
+if (query.get('theme') === 'dark') document.body.setAttribute('data-theme', 'dark');
 
 function Live() {
-  const [doc, setDoc] = useState<typeof initial | typeof charts>(start);
+  const [doc, setDoc] = useState<typeof start>(start);
   const locked = useLockedBlocks(initial.id);
   // The newest copy, as useDoc holds it ahead of the render.
   const now = useRef(doc);
