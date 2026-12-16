@@ -112,25 +112,30 @@ export type { ScreenBlocker };
  *   the list shows a ❯ on one of its rows and the footer reads "↑/↓ to
  *   select" or "enter to view", and it reads as `menu` whatever its length.
  *   Nor do the rows of Claude Code 2.1.348's warning that CLAUDE_CONFIG_DIR
- *   is set (CONFIG_DIR_WARNING), which a MindsHub tab shows over the mode
- *   line and which wraps to three rows or more under about 115 to 125
- *   columns, by the length of the config folder's path. Its rows are left
- *   out only when, joined, they read as its whole text, up to the CLAUDE.md
- *   in a config folder Cowork launches a MindsHub tab with, so a near miss
- *   of its words, a warning cut short, and a config folder of the user's
- *   own count every row.
- *   A footer focus doesn't read as `menu`: Claude Code 2.1.348's Down on an
- *   empty box moves focus to the footer's pill for a background task ("· 1
- *   shell"), whose "↓ to manage" turns into "enter to view tasks", and
- *   there Enter or a second Down opens the task's view. The focus returns
- *   to the box with the first typed key: in the recordings, a typed key, a
- *   typed chunk and a bracketed paste each went into the box from the
- *   focused pill. Cowork's first write is always its typed words or a paste
- *   (terminal-typing.ts's typeMessage), it presses Ctrl+U only while the box
- *   shows a start of its words (tray-send.ts's pressOutCoworkWords), and it
- *   writes Enter only once the box shows all of them (checkTypedBox), so
- *   the screen check needn't hold for the pill's focus. A teammate list
- *   that Down focused still reads as `menu`, as above: no recording tried a
+ *   is set (CONFIG_DIR_WARNING), which shows over the mode line in a
+ *   MindsHub tab and in a tab whose user set CLAUDE_CONFIG_DIR, and which
+ *   wraps to three rows or more on a narrow tab, under about 115 to 125
+ *   columns for a MindsHub tab's config folder, by the length of the
+ *   folder's path. Its rows are left out only when they read as its whole
+ *   text by their structure, whatever the folder: rows two blanks in that
+ *   read as its words, then a path from `~` or `/` to the first row that
+ *   ends with /CLAUDE.md. A near miss of its words, a warning cut short, a
+ *   relative path, and a row of the @ file list in the run count every
+ *   row; text after the path counts as its own rows.
+ *   The focus on Claude Code 2.1.348's footer pill for a background task
+ *   doesn't read as `menu`. Down on an empty box moves focus to the pill
+ *   ("· 1 shell"), whose "↓ to manage" turns into "enter to view tasks",
+ *   and there Enter or a second Down opens the task's view. The focus
+ *   returns to the box with the first typed key: in the recordings, a typed
+ *   key, a typed chunk and a bracketed paste each went into the box from
+ *   the focused pill. Cowork's first write starts with a printable
+ *   character or is a paste: a typed part keeps no control character but
+ *   the line break, and a message's leading line breaks go as a paste of
+ *   their own (terminal-typing.ts's chunksOf). It presses Ctrl+U only while
+ *   the box shows a start of its words (tray-send.ts's pressOutCoworkWords),
+ *   and it writes Enter only once the box shows all of them (checkTypedBox),
+ *   so the screen check needn't hold for the pill's focus. A focused
+ *   teammate list still reads as `menu`, as above: no recording tried a
  *   typed key there.
  * - `interrupting_enter`: Responsive mode's "enter to interrupt and send" in
  *   the footer, which Claude Code 2.1.337 shows only for a draft under a
@@ -302,24 +307,20 @@ const TRAILING_BLANKS = /[\s\u00a0]+$/u;
    (footerRows). */
 const FOOTER_ROWS_MAX = 3;
 /* Claude Code 2.1.348's warning under the input when CLAUDE_CONFIG_DIR is
-   set, as a MindsHub tab sets it: its first row's start; each of its rows,
-   indented two blanks as the footer's notices are, where the @ file list
-   indents its rows four; its words up to the config folder's path ("⚠
-   ~/.claude/CLAUDE.md and ~/.claude/rules no longer load here because
-   CLAUDE_CONFIG_DIR is set · to keep using CLAUDE.md, add
-   @~/.claude/CLAUDE.md to ") and the path's start, `~` or `/`, since
-   Claude Code shortens a path under the home folder to `~`; and the end of
-   that path, the CLAUDE.md in a config folder Cowork launches a MindsHub
-   tab with: <account's data root>/claude-mindshub/<project id>
-   (coding-resume.ts's mindshubConfigDir, whose PROJECT_ID allows letters,
-   digits, `_` and `-`), or an earlier build's
-   <project>/.claude-mindshub/config (coding-workspace.ts's
-   legacyConfigDir). The path before those may hold blanks. */
+   set, for any config folder: a MindsHub tab's, or the user's own, which
+   coding-resume.ts's ownClaudeConfig keeps for a tab outside MindsHub. Its
+   words up to the folder's path; each of its rows, indented two blanks as
+   the footer's notices are, where the @ file list indents its rows four;
+   the path's start, `~` or `/`, since Claude Code prints the absolute path
+   and shortens one under the home folder to `~`; the @ file list's marker
+   for a file, which a row two blanks in can start with too; and the end of
+   the path, the folder's CLAUDE.md. The path may hold blanks. */
 const CONFIG_DIR_WARNING = {
-  first: '  ⚠ ~/.claude/',
+  words: '⚠ ~/.claude/CLAUDE.md and ~/.claude/rules no longer load here because CLAUDE_CONFIG_DIR is set · to keep using CLAUDE.md, add @~/.claude/CLAUDE.md to',
   row: /^ {2}\S/u,
-  words: /^⚠ ~\/\.claude\/CLAUDE\.md and ~\/\.claude\/rules no longer load here because CLAUDE_CONFIG_DIR is set · to keep using CLAUDE\.md, add @~\/\.claude\/CLAUDE\.md to [~/]/u,
-  end: /\/(?:claude-mindshub\/[A-Za-z0-9_-]{1,128}|\.claude-mindshub\/config)\/CLAUDE\.md$/u,
+  pathStart: /^[~/]/u,
+  listMarker: '+ ',
+  end: '/CLAUDE.md',
 } as const;
 const VIM_INSERT = '-- INSERT --';
 const ESC_HINT = /esc again to clear/iu;
@@ -627,11 +628,10 @@ export function readInputArea(screen: ScreenSnapshot): InputArea | null {
 
 /* The footer's rows of text with the CLAUDE_CONFIG_DIR warning's rows left
    out (CONFIG_DIR_WARNING), or all of them when no run of rows reads as its
-   whole text. Each row that starts as the warning does may start it, since
-   another notice can start the same way. */
+   whole text. Each row may start the warning, since another notice or a
+   status line can come before it. */
 function withoutConfigDirWarning(rows: readonly string[]): readonly string[] {
   for (let first = 0; first < rows.length; first += 1) {
-    if (!rows[first].startsWith(CONFIG_DIR_WARNING.first)) continue;
     const last = configDirWarningEnd(rows, first);
     if (last !== null) return [...rows.slice(0, first), ...rows.slice(last + 1)];
   }
@@ -639,23 +639,28 @@ function withoutConfigDirWarning(rows: readonly string[]): readonly string[] {
 }
 
 /* The last row of the CLAUDE_CONFIG_DIR warning that starts at row `first`,
-   or null when the rows from there don't read as its whole text. Claude
-   Code wraps the warning at blanks and cuts a word longer than a row, as a
-   long path, where the row ends, then drops the blanks at each row's
-   edges. So its rows joined with a blank read as its words up to the path,
-   and joined with nothing they end with the CLAUDE.md in Cowork's config
-   folder. The first row where both hold is its last, so a row after it
-   always counts. A row indented otherwise, as the @ file list's rows are,
-   ends the run. Joined after a path cut short, a row that names another
-   file, such as "+ docs/CLAUDE.md", doesn't end as Cowork's folder does. */
+   or null when the rows from there don't read as its whole text, by the
+   rows' structure alone. Claude Code wraps the warning at blanks and cuts a
+   word longer than a row, as a long path, where the row ends, then drops
+   the blanks at each row's edges. So each of its rows starts with exactly
+   two blanks, its rows joined with a blank read as its words, a blank and a
+   path that starts with `~` or `/`, and joined with nothing they end with
+   the path's /CLAUDE.md. The first row where both hold is its last, so a
+   row after it always counts. A row indented otherwise, or one that starts
+   with the @ file list's "+ ", ends the run with no last row, so every row
+   counts: joined after a path cut short, "+ docs/CLAUDE.md" would end the
+   same way. */
 function configDirWarningEnd(rows: readonly string[], first: number): number | null {
+  const { words } = CONFIG_DIR_WARNING;
   let spaced = '';
   let joined = '';
-  for (let y = first; y < rows.length && CONFIG_DIR_WARNING.row.test(rows[y]); y += 1) {
+  for (let y = first; y < rows.length; y += 1) {
     const text = rows[y].trim();
+    if (!CONFIG_DIR_WARNING.row.test(rows[y]) || text.startsWith(CONFIG_DIR_WARNING.listMarker)) return null;
     spaced = y === first ? text : `${spaced} ${text}`;
     joined += text;
-    if (CONFIG_DIR_WARNING.words.test(spaced) && CONFIG_DIR_WARNING.end.test(joined)) return y;
+    const pastWords = spaced.startsWith(`${words} `) && CONFIG_DIR_WARNING.pathStart.test(spaced.slice(words.length + 1));
+    if (pastWords && joined.endsWith(CONFIG_DIR_WARNING.end)) return y;
   }
   return null;
 }

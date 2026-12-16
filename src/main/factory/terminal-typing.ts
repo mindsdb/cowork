@@ -29,6 +29,15 @@ import type { TrayPart } from '../../shared/factory-contract';
  *   text, ESC[201~. The text keeps Tab and LF. CRLF and CR become LF, and
  *   every other C0 character (ESC included), DEL and C1 are dropped, so no
  *   byte inside the paste can end it early or act as a key.
+ * - In a Claude Code tab, when the message's first write would be a typed
+ *   part that starts with line breaks, those line breaks go first as a
+ *   bracketed paste of their own, then the rest of its keys. So the first
+ *   write starts with a printable character or is a paste, since a typed
+ *   part keeps no other control character. Claude Code 2.1.348's Down on an
+ *   empty box moves focus to its footer's pill for a background task, where
+ *   a typed key or a paste goes into the box and gives it focus back, and
+ *   Enter opens the task's view (claude-screen.ts's header, `menu`); a line
+ *   break there may do the same.
  * - Both kinds drop the characters that reorder or hide text: the bidi
  *   embeddings, overrides and isolates (U+202A to U+202E, U+2066 to U+2069),
  *   the direction marks (U+200E, U+200F, U+061C), and the tag characters
@@ -209,6 +218,8 @@ const LINE_BREAKS = /\r\n?/g;
 const TYPED_KEPT: ReadonlySet<string> = new Set([CTRL_J]);
 const PASTED_KEPT: ReadonlySet<string> = new Set([CTRL_J, '\t']);
 const LEADING_BLANKS = /^\s+/u;
+/* The line breaks a typed part's keys start with. */
+const LEADING_BREAKS = /^\n+/u;
 /* The text ends on `\`, or on a token for which Codex 0.178.0 shows a list
    of suggestions at the cursor, which takes Enter: a token that holds `@`
    (the file list) or `$` (the skill list). */
@@ -259,21 +270,39 @@ function chunksOf(parts: readonly TrayPart[], harness: TypingHarness): Chunk[] {
     if (part.kind === 'typed') {
       const keys = typedKeys(part.text);
       const text = harness === 'claude_code' && ENDS_ON_PICKER_TOKEN.test(keys) ? `${keys} ` : keys;
-      if (text) chunks.push({ kind: 'typed', text, data: text });
+      if (text) chunks.push(typedChunk(text));
     } else {
       const text = pastedText(part.text);
-      if (text) chunks.push({ kind: 'pasted', text, data: PASTE_START + text + PASTE_END });
+      if (text) chunks.push(pastedChunk(text));
     }
   }
-  return chunks;
+  return withBreaksPastedFirst(chunks);
+}
+
+function typedChunk(text: string): Chunk {
+  return { kind: 'typed', text, data: text };
+}
+
+function pastedChunk(text: string): Chunk {
+  return { kind: 'pasted', text, data: PASTE_START + text + PASTE_END };
+}
+
+/* The chunks with the line breaks the first one starts with, when it is
+   typed, moved into a paste of their own before the rest of its keys
+   (module header), so the first write never starts with Ctrl+J. */
+function withBreaksPastedFirst(chunks: Chunk[]): Chunk[] {
+  const [first, ...rest] = chunks;
+  const breaks = first?.kind === 'typed' ? LEADING_BREAKS.exec(first.text)?.[0] : undefined;
+  if (!first || !breaks) return chunks;
+  const words = first.text.slice(breaks.length);
+  return [pastedChunk(breaks), ...(words ? [typedChunk(words)] : []), ...rest];
 }
 
 /* A Codex tab's message as one bracketed paste (module header). */
 function codexPaste(parts: readonly TrayPart[]): Chunk[] {
   const joined = parts.map((part) => (part.kind === 'typed' ? typedKeys(part.text) : pastedText(part.text))).join('');
   if (!joined) return [];
-  const text = ENDS_ON_CODEX_LIST_TOKEN.test(joined) ? `${joined} ` : joined;
-  return [{ kind: 'pasted', text, data: PASTE_START + text + PASTE_END }];
+  return [pastedChunk(ENDS_ON_CODEX_LIST_TOKEN.test(joined) ? `${joined} ` : joined)];
 }
 
 /* Why a message can't be typed, or null when it can. The message is read as
