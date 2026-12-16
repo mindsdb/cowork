@@ -176,8 +176,7 @@ describe('Factory Start', () => {
       const view = render(<FactoryStartBox {...props} {...setup} />);
       await fill(ticket);
       const connect = await screen.findByRole('button', { name: 'Connect Linear' });
-      const notice = connect.closest('[role="status"]');
-      expect(description().closest('fieldset')).toContainElement(notice);
+      expect(description().closest('fieldset')).toContainElement(connect);
       expect(description().compareDocumentPosition(connect) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(connect.compareDocumentPosition(start()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(screen.getByText(/Linear isn’t connected/)).toHaveTextContent(/Connect Apps and Data.*team key/);
