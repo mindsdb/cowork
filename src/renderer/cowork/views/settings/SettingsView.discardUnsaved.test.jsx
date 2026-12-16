@@ -482,6 +482,21 @@ describe('SettingsView usage events', () => {
     expect(trackSettingsChanged).not.toHaveBeenCalled();
   });
 
+  it('leaves out a setting the save did not take', async () => {
+    const onSave = vi.fn(async (patch) => ({ committedPatch: 'maxContinuations' in patch ? { maxContinuations: '9' } : {} }));
+    render(<Harness onSave={onSave} latest={{ current: null }} initial={{ ...SERVER, showFigureSources: true }} />);
+    editBudget();
+    fireEvent.change(screen.getAllByRole('spinbutton')[0], { target: { value: '7' } });
+    clickSave();
+    await waitFor(() => expect(trackSettingsChanged).toHaveBeenCalledExactlyOnceWith('agent', ['maxContinuations']));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
+    fireEvent.click(screen.getByLabelText('Show where figures came from'));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+    await screen.findByText('Saved');
+    expect(trackSettingsChanged).toHaveBeenCalledTimes(1);
+  });
+
   it('leaves out an edit put back to its saved value', async () => {
     render(<Harness onSave={vi.fn(async () => ({}))} latest={{ current: null }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Advanced Settings' }));

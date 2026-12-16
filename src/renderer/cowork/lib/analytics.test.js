@@ -2901,6 +2901,16 @@ describe("Cowork's own screens", () => {
     expect(names.filter((e) => e.endsWith('_view_opened'))).toHaveLength(3);
   });
 
+  it("counts one scheduled task's page as Scheduled, once with the list", async () => {
+    const fetchMock = mockFetch();
+    const { trackViewOpened } = await importAnalytics();
+    trackViewOpened('schedule-detail');
+    await sentEvent(fetchMock, 'scheduled_view_opened');
+    for (const route of ['scheduled', 'schedule-detail', 'projects']) trackViewOpened(route);
+    await sentEvent(fetchMock, 'projects_view_opened');
+    expect(sentNames(fetchMock).filter((e) => e === 'scheduled_view_opened')).toHaveLength(1);
+  });
+
   it('counts a screen again for the next account after an account switch', async () => {
     const fetchMock = mockFetch();
     const { trackViewOpened, resetDeviceIdentity } = await importAnalytics();

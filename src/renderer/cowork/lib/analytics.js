@@ -208,7 +208,7 @@ const EVENTS = {
   // Cowork's own screens. Categories and counts only: never a project or
   // schedule name, a prompt, a file name or a setting's value.
   PROJECTS_VIEW_OPENED:     'projects_view_opened',     // {}  first open of Projects per launch
-  SCHEDULED_VIEW_OPENED:    'scheduled_view_opened',    // {}  first open of Scheduled tasks per launch
+  SCHEDULED_VIEW_OPENED:    'scheduled_view_opened',    // {}  first open of Scheduled tasks, or of one task's page, per launch
   ARTIFACTS_VIEW_OPENED:    'artifacts_view_opened',    // {}  first open of Artifacts per launch
   PROJECT_CREATED:          'project_created',          // { from: 'projects_page'|'composer'|'move'|'voice_call'|'code_view', file_count, has_instructions, own_folder } — on the server's create response; never the app's own default project
   SCHEDULE_CREATED:         'schedule_created',         // { from: 'scheduled_page'|'answer', cadence } — on the server's create response
@@ -1394,12 +1394,14 @@ const viewsOpenedThisLaunch = new Set();
 const VIEW_OPENED_EVENTS = {
   projects: EVENTS.PROJECTS_VIEW_OPENED,
   scheduled: EVENTS.SCHEDULED_VIEW_OPENED,
+  // One task's page, which the sidebar and Recents open without the list.
+  'schedule-detail': EVENTS.SCHEDULED_VIEW_OPENED,
   artifacts: EVENTS.ARTIFACTS_VIEW_OPENED,
 };
 export function trackViewOpened(route) {
   const event = VIEW_OPENED_EVENTS[route];
-  if (!event || viewsOpenedThisLaunch.has(route)) return;
-  viewsOpenedThisLaunch.add(route);
+  if (!event || viewsOpenedThisLaunch.has(event)) return;
+  viewsOpenedThisLaunch.add(event);
   capture(event);
 }
 

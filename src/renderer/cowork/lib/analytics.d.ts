@@ -50,7 +50,7 @@ export interface ComparisonCostProps {
 }
 /** First open of Compare Models per launch. Never throws. */
 export function trackCompareViewOpened(): void;
-/** First open of Projects, Scheduled or Artifacts per launch; other routes are ignored. Never throws. */
+/** First open of Projects, Scheduled (the list or one task) or Artifacts per launch; other routes are ignored. Never throws. */
 export function trackViewOpened(route: string): void;
 /** A project the person created, on the server's create response. Never throws. */
 export function trackProjectCreated(options?: {

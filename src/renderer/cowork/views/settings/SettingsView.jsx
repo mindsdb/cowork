@@ -849,6 +849,12 @@ function SettingsNav({ section, onSectionChange, serverOnline = true, items = []
   );
 }
 
+// A save can succeed and leave a key out: one equal to the saved value, or one
+// an older server doesn't know. Its result names the keys it took.
+const keysTaken = (result, keys) => (
+  result?.committedPatch ? keys.filter((key) => key in result.committedPatch) : keys
+);
+
 export default function SettingsView({
   settings: committedSettings, setSetting: setSettingProp, onSave, onAppearancePreview,
   theme, onThemeChange,
@@ -1406,7 +1412,7 @@ export default function SettingsView({
     let result;
     try {
       result = await onSave(patch);
-      for (const key of changedKeys) trackSettingsChanged(submitted.entries[key].section, [key]);
+      for (const key of keysTaken(result, changedKeys)) trackSettingsChanged(submitted.entries[key].section, [key]);
       if (!mountedRef.current) return;
       draft.acknowledge(submitted.entries);
       setSaved(true);
@@ -2360,8 +2366,8 @@ export default function SettingsView({
         setAutoSaveStatus((prev) => ({ ...prev, [key]: { state: 'saving', fading: false } }));
       }
       try {
-        await onSave({ [key]: value });
-        trackChangeOnce(viewedSection, key);
+        const result = await onSave({ [key]: value });
+        if (keysTaken(result, [key]).length) trackChangeOnce(viewedSection, key);
         if (!mountedRef.current) return;
         const cleared = draft.acknowledge({ [key]: submitted });
         if (!cleared.includes(key)) return;
