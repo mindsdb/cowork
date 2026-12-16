@@ -602,3 +602,46 @@ describe('undo', () => {
     expect(holdsEdit(next, undo)).toBe(true);
   });
 });
+
+describe('set_theme', () => {
+  const DARK = { name: 'Dark', font: 'inter', text: '#e6e6e6', background: '#1e1f22', pageWidth: 760, tabs: 'left' };
+  const plain = () => ({ title: 'Plan', rev: 1, tabs: [{ id: 't_1', title: 'Plan', blocks: [] }] });
+
+  it('sets the theme, rebuilt from its known keys and lower-cased', () => {
+    const next = applyLocal(plain(), [{ op: 'set_theme', theme: { ...DARK, text: '#E6E6E6', extra: 1 } }]);
+    expect(next.theme).toEqual(DARK);
+  });
+
+  it('keeps the theme object through every other op', () => {
+    const doc = { ...plain(), theme: DARK };
+    const next = applyLocal(doc, [{ op: 'rename_tab', tab: 't_1', title: 'Notes' }]);
+    expect(next.tabs[0].title).toBe('Notes');
+    expect(next.theme).toBe(doc.theme);
+  });
+
+  it('removes the key for null, and refuses an op without a theme key or with a bad theme', () => {
+    const next = applyLocal({ ...plain(), theme: DARK }, [{ op: 'set_theme', theme: null }]);
+    expect(Object.hasOwn(next, 'theme')).toBe(false);
+    expect(applyLocal(plain(), [{ op: 'set_theme' }])).toBeNull();
+    expect(applyLocal(plain(), [{ op: 'set_theme', theme: { ...DARK, text: null } }])).toBeNull();
+  });
+
+  it('holds a theme change whose answer was lost once the doc shows it', () => {
+    expect(holdsEdit({ ...plain(), theme: DARK }, [{ op: 'set_theme', theme: DARK }])).toBe(true);
+    expect(holdsEdit(plain(), [{ op: 'set_theme', theme: DARK }])).toBe(false);
+    expect(holdsEdit(plain(), [{ op: 'set_theme', theme: null }])).toBe(true);
+  });
+
+  it('undoes a theme change only while the doc still has the theme that write left', () => {
+    const undo = { ops: [{ op: 'set_theme', theme: null }], after: { ...plain(), theme: DARK } };
+    expect(undoStillApplies({ ...plain(), theme: DARK }, undo)).toBe(true);
+    expect(undoStillApplies({ ...plain(), theme: { ...DARK, font: 'mono' } }, undo)).toBe(false);
+    expect(undoStillApplies(plain(), undo)).toBe(false);
+  });
+
+  it('takes a missing theme and a null one as the same: no theme', () => {
+    const redo = { ops: [{ op: 'set_theme', theme: DARK }], after: plain() };
+    expect(undoStillApplies(plain(), redo)).toBe(true);
+    expect(undoStillApplies({ ...plain(), theme: null }, redo)).toBe(true);
+  });
+});
