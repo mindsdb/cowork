@@ -15,6 +15,7 @@ const REFUSALS: Readonly<Record<MemoryFolderRefusal, string>> = {
   invalid_argument: 'standards.folder.refused.invalid',
   memory_folder_private: 'standards.folder.refused.private',
   memory_folder_overlaps_code: 'standards.folder.refused.overlapsCode',
+  memory_folder_overlaps_library: 'standards.folder.refused.overlapsLibrary',
 };
 
 /* The row's view: the folder this scope names, and the one its launches take. */

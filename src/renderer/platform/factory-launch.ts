@@ -49,6 +49,10 @@ const NO_FACTORY_LAUNCH: FactoryLaunchBridge = {
   quitAskShown: async () => {},
   answerQuit: async () => {},
   onRelaunched: () => () => {},
+  /* No agent runs from a shell without the launcher, so nothing here
+     refuses a Library folder: the sidecar's own check still runs at the
+     Save. */
+  checkLibraryFolder: async () => null,
 };
 
 /* The launcher as host.ts exposes it, from the preload's `factoryLaunch`

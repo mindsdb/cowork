@@ -425,6 +425,14 @@
       "closed": "此问题已关闭。",
       "fileRefused": "Cowork 无法写入此调查结果的文件。请打开调查结果查看。"
     },
+    "draftRefusals": {
+      "page_file_not_text": "此工作项描述的文件不是有效的 UTF-8 文本，因此“签核”无法将草稿添加到描述中。请修复或替换该文件，然后再次签核。",
+      "page_file_link": "此工作项描述的文件是符号链接，因此“签核”无法将草稿添加到描述中。请用文件替换该链接，然后再次签核。",
+      "page_file_too_large": "此工作项描述的文件超过 {limit} MB，因此“签核”无法将草稿添加到描述中。请缩短描述，然后再次签核。",
+      "invalid_argument": "添加草稿后，此工作项的描述将超过 {limit} MB，因此“签核”无法将草稿添加到描述中。请缩短描述后再次签核，或退回草稿以获得更短的版本。",
+      "page_file_unreadable": "Cowork 无法读取此工作项描述的文件，因此“签核”无法将草稿添加到描述中。请修复该文件的权限或替换该文件，然后再次签核。",
+      "not_found": "此工作项没有描述页面，因此“签核”无法将草稿添加到描述中。"
+    },
     "anton": {
       "asks": "Anton 提问：{question}",
       "asked": "Anton 曾提问：{question}",
@@ -528,6 +536,7 @@
     "git": "请选择 Git 检出目录以外的文件夹。在检出目录中创建的工作树会显示为该目录中的新增文件。",
     "unwritable": "Cowork 无法写入此文件夹。请选择你拥有的文件夹。",
     "overlap": "请选择与项目附加文件夹不重叠的工作树文件夹。",
+    "library": "请选择位于每个项目的资料库文件夹之外的工作树文件夹。",
     "readFailed": "无法读取工作树文件夹。",
     "saveFailed": "无法保存工作树文件夹。请重试。",
     "pickFailed": "无法打开文件夹选择器。",
@@ -574,6 +583,48 @@
         "user_config_folder": "{folder} 包含你的智能体设置或密钥，智能体可能会改变每个会话加载的内容。请选择其他文件夹。",
         "overlaps_project_folder": "{folder} 是某个项目的文件夹或 Cowork 的工作树文件夹，或包含它，或位于其中。智能体在那里使用各自的工作树工作。请选择其他文件夹。",
         "unsupported_characters": "{folder} 包含 Cowork 无法传给智能体的字符：* ? [ ] 或 \"。请重命名该文件夹，或选择其他文件夹。"
+      }
+    },
+    "libraryFolder": {
+      "title": "资料库文件夹",
+      "dataFolder": "文件夹：Cowork 的数据文件夹",
+      "folder": "文件夹：{path}",
+      "change": "更改文件夹…",
+      "hint": "Cowork 会将此文件夹中的 Markdown 文件列为页面，并将新页面保存在这里。它从不提交或推送该文件夹。",
+      "look": "查找新文件",
+      "looking": "正在查找…",
+      "listed": "{count, plural, =0 {没有新文件。} other {已列出 # 个新文件。}}",
+      "overLimit": "此文件夹现在有超过 {limit, number} 个 Markdown 文件，因此 Cowork 已停止列出新文件。",
+      "overEntryLimit": "此文件夹现在有超过 {limit, number} 个文件和文件夹，因此 Cowork 已停止列出新文件。",
+      "loading": "正在加载资料库文件夹…",
+      "loadFailed": "无法加载资料库文件夹。",
+      "lookFailed": "无法查找新文件。请重试。",
+      "refusals": {
+        "notFound": "Cowork 找不到此文件夹。请选择其他文件夹。",
+        "link": "此文件夹是一个链接。请选择它指向的文件夹。",
+        "dataFolder": "这是 Cowork 的数据文件夹、其中的文件夹或包含它的文件夹。请选择你自己的文件夹。",
+        "worktreesFolder": "这是 Factory 存放工作树的文件夹、其中的文件夹或包含它的文件夹。请选择其他文件夹。",
+        "memoryFolder": "这是 Claude Code 记忆文件夹、其中的文件夹或包含它的文件夹，智能体会不经询问就在那里保存记忆文件。请选择其他文件夹，或更改记忆文件夹。",
+        "agentConfig": "这是其他智能体或工具的设置文件夹、其中的文件夹或包含它的文件夹，在这里编辑页面会更改这些设置。请选择其他文件夹。",
+        "projectFolder": "{project} 中的智能体会直接编辑此文件夹中的文件，不会询问。请选择不在任何项目自身的文件夹、其列出的文件夹或其没有远程的仓库内的文件夹。",
+        "inUse": "另一个项目 {project} 正在使用此文件夹、其中的文件夹或包含它的文件夹。请选择其他文件夹。",
+        "tooLarge": "此文件夹中有超过 {limit, number} 个 Markdown 文件。请选择更小的文件夹，例如某个项目的笔记。",
+        "fileExists": "此文件夹中已有 {path}，Cowork 会将一个较早的页面复制到该位置。请移动该文件或选择其他文件夹。",
+        "alreadySet": "此项目已有资料库文件夹。",
+        "unreadable": "Cowork 无法打开此文件夹。请检查 Cowork 是否有权读取它，或选择其他文件夹。",
+        "unwritable": "Cowork 无法在此文件夹中保存文件。请检查 Cowork 是否有权写入它，或选择其他文件夹。",
+        "tooManyEntries": "此文件夹中有超过 {limit, number} 个文件和文件夹。请选择更小的文件夹，例如某个项目的笔记。",
+        "pageFileUnkept": "Cowork 无法读取较早页面的文件 {path}，因此无法将其复制到这里。请在资料库中打开该页面，然后重试。",
+        "imagesReadOnly": "Cowork 无法将项目中粘贴的图片复制到此文件夹的 images 文件夹中。请检查 Cowork 是否有权写入它，或选择其他文件夹。",
+        "imagesLink": "此文件夹的 images 文件夹是一个链接，Cowork 会将项目中粘贴的图片复制到那里。请用文件夹替换该链接，或选择其他文件夹。",
+        "imagesNotAFolder": "此文件夹中有一个名为 images 的文件，Cowork 会将项目中粘贴的图片复制到该位置。请移动该文件或选择其他文件夹。",
+        "imageExists": "此文件夹中已有 {path}，Cowork 会将一张粘贴的图片复制到该位置。请移动该文件或选择其他文件夹。",
+        "imagesUnreadable": "Cowork 无法读取其自身数据文件夹中此项目粘贴的图片。请检查 Cowork 是否有权读取其数据文件夹，然后再次保存。"
+      },
+      "lookRefusals": {
+        "notFound": "Cowork 找不到此文件夹。请将它移回原处，然后再次查找新文件。",
+        "link": "此文件夹现在是一个链接。请用文件夹替换该链接，然后再次查找新文件。",
+        "unreadable": "Cowork 无法打开此文件夹。请检查 Cowork 是否有权读取它，然后再次查找新文件。"
       }
     },
     "teamSources": {
@@ -965,7 +1016,8 @@
       "worktree_busy": "另一个代理正在此分支的文件夹中工作。请在其空闲后开始。",
       "extra_folder_unavailable": "此项目的某个额外文件夹缺失、已移动或无法读取，所以 {agent} 没有启动。",
       "extraFolderTitle": "某个额外文件夹不可用：{folder}",
-      "extraFolderBody": "在此文件夹缺失或无法使用期间，{agent} 无法启动。请将它放回原处，或在项目设置中把它从列表中移除。"
+      "extraFolderBody": "在此文件夹缺失或无法使用期间，{agent} 无法启动。请将它放回原处，或在项目设置中把它从列表中移除。",
+      "library_folder_overlaps_config": "某个智能体把设置保存在 {config}。这个文件夹就是某个项目的资料库文件夹 {folder}，或位于其中，或包含它，智能体会把自己的文件写到那里。如果你的 shell 把 CLAUDE_CONFIG_DIR、CLAUDE_CODE_PLUGIN_CACHE_DIR 或 CODEX_HOME 设为 {config}，请把该变量设为 {folder} 之外、也不包含 {folder} 的文件夹，然后重试。否则，请删除资料库文件夹为 {folder} 的项目。"
     },
     "failed": {
       "config_unreadable": "Cowork 无法读取代理的权限设置",
@@ -1489,7 +1541,8 @@
       "refused": {
         "invalid": "请选择此电脑上的文件夹。",
         "private": "请选择 Cowork 自身数据之外的文件夹。",
-        "overlapsCode": "请选择你的仓库和智能体设置之外的文件夹，因为智能体会不经询问就在那里保存记忆文件。"
+        "overlapsCode": "请选择你的仓库和智能体设置之外的文件夹，因为智能体会不经询问就在那里保存记忆文件。",
+        "overlapsLibrary": "请选择位于每个项目的资料库文件夹之外的文件夹，因为 Cowork 会把智能体保存在那里的记忆文件列为项目的页面。"
       }
     },
     "dialog": {
@@ -1590,7 +1643,7 @@
     "codexManagedProfileAfterGo": "批准计划后，Codex 仍会以 {setting} 运行 {agent}。由管理员设置的 {file} 的优先级高于 {after}。",
     "codexManagedSandbox": "选择“在收件箱中为此智能体请求”后，Codex 会以只读方式运行 {agent}。管理员在 {file} 中设置了 {setting}，因此 Codex 会以只读方式运行其他任何沙盒。",
     "codexManagedSandboxAfterGo": "批准计划后，Codex 仍会以只读方式运行 {agent}。管理员在 {file} 中设置了 {setting}，因此 Codex 会以只读方式运行其他任何沙盒。",
-    "engineLine": "权限：在你批准计划之前为{readOnly}（规划模式），之后为 {mode}，来自代码项目的设置。",
+    "engineLine": "权限：在你批准计划之前为{readOnly}（计划模式），之后为 {mode}，来自代码项目的设置。",
     "engineReadOnly": "权限：{mode}，因为 {agent} 不修改代码。",
     "recommended": "{agent} 的推荐设置：{setting}。",
     "recommendedUntilGo": "{agent} 的推荐设置：{setting}，你批准计划后为 {after}。",
@@ -1681,7 +1734,7 @@
       "not_now": "暂不",
       "sign_off": "已签核",
       "send_back": "已退回",
-      "plan_accepted": "已批准计划",
+      "plan_accepted": "已批准",
       "rerun": "已重新运行",
       "approve_review_edits": "修改已批准",
       "keep": "已保留",

@@ -53,6 +53,14 @@ vi.mock('./extraFolders', async importOriginal => ({
   ...await importOriginal<typeof import('./extraFolders')>(),
   readExtraFolders: async ({ projectId }: { projectId: string }) => ({ project_id: projectId, folders: [] }),
 }));
+/* The Library folder row reads its own setting; its tests live beside it. */
+vi.mock('./libraryFolder', async importOriginal => ({
+  ...await importOriginal<typeof import('./libraryFolder')>(),
+  readLibraryFolder: vi.fn(async () => ({
+    project_id: 'alpha-id', folder: null, saved_at: null, listed_at: null, over_limit_at: null, over_limit: null,
+    file_limit: 10_000, entry_limit: 200_000,
+  })),
+}));
 import { STALE_SETTINGS_CODE } from '../../code/projectSettingsConflict';
 import { ProjectSettingsModal } from '../../code/ProjectSettingsModal';
 import { resetSkillLibraryCache } from '../../code/useSkillLibrary';

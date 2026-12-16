@@ -179,3 +179,104 @@ test('a list that fails to load says it could not load the Library', async ({ pa
   await expect(page.getByRole('alert').first()).toHaveText(/Couldn’t load the Library\./);
   await expect(page.getByText(/Reconnecting/)).toHaveCount(0);
 });
+
+test('a folder page names its file on the gray line, cut at its end on one line, and its date in the time column', async ({ page }) => {
+  // A fixed clock keeps "Dec 3" and "Dec 4" in this year, and the Log's time known.
+  await page.clock.setFixedTime(new Date('2026-12-16T09:00:00'));
+  await open(page, '?theme=dark&folder=1');
+  await page.getByRole('tab', { name: /^Sources/ }).click();
+  const row = (title: string) => page.getByRole('tabpanel').locator('[data-page-id]', { hasText: title });
+  const flake = row('Login flake: the cookie parser throws');
+  await expect(flake.getByText('reports/2026-12-04-login-flake.md', { exact: true })).toBeVisible();
+  await expect(flake.locator('time')).toHaveText('Dec 4');
+  await expect(row('Session store').getByText('design/Session store.md', { exact: true })).toBeVisible();
+  const long = row('Note 9').getByText(/^archive\/2025\/q4\/old\/drafts\//);
+  const line = await long.evaluate(el => ({
+    clipped: el.scrollWidth > el.clientWidth, ellipsis: getComputedStyle(el).textOverflow, height: el.getBoundingClientRect().height,
+    lineHeight: parseFloat(getComputedStyle(el).lineHeight),
+  }));
+  expect(line).toMatchObject({ clipped: true, ellipsis: 'ellipsis' });
+  expect(line.height, 'the path keeps one line').toBe(line.lineHeight);
+  /* The long path leaves its row as tall as a short path's. Note 9 is its
+     group's last row, which alone also draws the group's bottom border, so
+     each row is measured inside its borders. */
+  const inside = (title: string) => row(title).evaluate(el => {
+    const style = getComputedStyle(el);
+    return el.getBoundingClientRect().height - parseFloat(style.borderTopWidth) - parseFloat(style.borderBottomWidth);
+  });
+  expect(await inside('Note 9')).toBe(await inside('Login flake: the cookie parser throws'));
+  await page.getByRole('tab', { name: /^Project notes/ }).click();
+  await expect(row('README').getByText('README.md', { exact: true })).toBeVisible();
+  await expect(row('README').locator('time')).toHaveText('Dec 3');
+  await expect(row('Log').locator('time')).toHaveText('today, 9:00 AM');
+});
+
+/* The page id of the row that holds focus. */
+const focusedRow = (page: Page) => page.evaluate(() => document.activeElement?.closest<HTMLElement>('[data-page-id]')?.dataset.pageId ?? null);
+
+for (const [index, where] of [[5, 'in view'], [95, 'scrolled away']] as const) {
+  test(`a row ${where} keeps keyboard focus when the list grows from 100 to 101 rows and starts drawing only the rows in view`, async ({ page }) => {
+    await open(page, '?n=100');
+    await expect(page.getByRole('tab', { name: 'All 100' })).toBeVisible();
+    const rows = page.locator('[role="tabpanel"] [data-page-id]');
+    await expect(rows).toHaveCount(100);
+    const row = rows.nth(index);
+    const id = await row.getAttribute('data-page-id');
+    await row.locator('[data-item-activator]').focus();
+    if (where === 'scrolled away') {
+      await page.mouse.move(640, 400);
+      await page.mouse.wheel(0, -100_000);
+      await expect(rows.first()).toBeInViewport();
+      await expect(row).not.toBeInViewport();
+    }
+    expect(await focusedRow(page)).toBe(id);
+    await page.evaluate(() => (window as unknown as { listOneMorePage: () => void }).listOneMorePage());
+    await expect(page.getByRole('tab', { name: 'All 101' })).toBeVisible();
+    expect(await rows.count(), 'the list draws only the rows in view').toBeLessThan(60);
+    expect(await focusedRow(page)).toBe(id);
+  });
+}
+
+/* The time from a click on a tab to the first frame that shows its rows. */
+async function switchTab(page: Page, name: RegExp) {
+  return page.evaluate(async pattern => {
+    const label = new RegExp(pattern);
+    const tab = [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(el => label.test(el.textContent ?? ''))!;
+    const start = performance.now();
+    tab.click();
+    for (;;) {
+      await new Promise(requestAnimationFrame);
+      if (tab.getAttribute('aria-selected') === 'true' && document.querySelector('[role="tabpanel"] [data-page-id]')) break;
+    }
+    await new Promise(requestAnimationFrame);
+    return performance.now() - start;
+  }, name.source);
+}
+
+/* With every file from the folder missing, as when the folder moves away,
+   one line counts them in place of a line and two buttons per page. */
+for (const missing of [false, true]) {
+  const which = missing ? ' whose folder files are all missing' : '';
+  test(`opens 10,000 pages${which} and switches to each tab in under 2 seconds, drawing only the rows in view`, async ({ page }) => {
+    test.setTimeout(60_000);
+    await open(page, '?n=10000' + (missing ? '&missing=1' : ''));
+    await page.waitForFunction(() => performance.getEntriesByName('library-opened').length > 0);
+    const opened = await page.evaluate(() => performance.getEntriesByName('library-opened')[0].duration);
+    await expect(page.getByRole('tab', { name: 'All 10,000' })).toBeVisible();
+    if (missing) {
+      await expect(page.getByText('9,400 pages’ files are missing on disk.')).toBeVisible();
+      await expect(page.getByRole('button', { name: /^Restore file/ })).toHaveCount(0);
+    }
+    const timings: [string, number][] = [['open', opened]];
+    for (const name of [/^Findings 200$/, /^Plans 200$/, /^Answers 200$/, /^Project notes 4$/, /^Sources 9,396$/, /^Archived 500$/, /^All 10,000$/]) {
+      timings.push([name.source.slice(1, -1), await switchTab(page, name)]);
+      const drawn = await page.locator('[role="tabpanel"] [data-page-id]').count();
+      expect(drawn, `${name.source} draws only the rows in view`).toBeLessThan(60);
+    }
+    test.info().annotations.push({
+      type: 'timing',
+      description: `Library at 10,000 pages${which} (ms): ` + timings.map(([step, ms]) => `${step} ${ms.toFixed(0)}`).join(', '),
+    });
+    for (const [step, ms] of timings) expect(ms, step).toBeLessThan(2000);
+  });
+}

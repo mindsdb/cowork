@@ -13,6 +13,7 @@ import {
 import { CHANGE_REFUSAL_KEYS, changeRefusalText } from '../renderer/cowork/factory/asks/changeCard';
 import inboxWords from './i18n/locales/en/factoryInbox.json';
 import english from './i18n/locales/en/factory.json';
+import packageJson from '../../package.json';
 import { UI_LOCALE_HEADER } from './i18n/locales';
 import { readSubmitVectors, SUBMIT_VECTORS_FILE } from '../../tests/helpers/claudeSubmitVectors';
 import {
@@ -30,7 +31,7 @@ import { startLineForHarness } from './factory-start-line';
 import { SHORT_WORK_ITEM_ID_CHARS, shortWorkItemId, WORK_ITEM_ID_PATTERN } from './factory-worktree';
 import {
   ANTON_UNCHECKED_MODES, antonApprovalGap, ASK_REOPEN_REASONS, isHookPlan, parseAntonWriteApproval, parseAskAgentFolder, parseAskPermission,
-  parseAskProposal, parseDraftPr, type DraftPrAnswer, type FactoryAsk, type HandoffDecision,
+  parseAskProposal, parseDraftPr, parseReportWritten, type DraftPrAnswer, type FactoryAsk, type HandoffDecision,
 } from '../renderer/cowork/factory/asks/types';
 import { MAIL_BADGES, type AnswerHistoryPage } from '../renderer/cowork/factory/inbox/inboxModel';
 import { flowFor } from '../renderer/cowork/factory/flow';
@@ -138,6 +139,7 @@ import {
   FACTORY_NEWER_REFUSAL,
   LIBRARY_MAX_BODY_BYTES,
   LIBRARY_MAX_FILE_BYTES,
+  REPORT_WRITTEN_KIND,
   FACTORY_REDIRECTS_PATH,
   CLAUDE_CODE_INBOX_ANSWERS_VERSION,
   PLAN_NOTE_MAX_CHARS,
@@ -211,7 +213,7 @@ import {
   MCP_TOKEN_KEY,
   MODEL_ID_PATTERN,
   OTLP_PATH,
-  PERMISSION_MODE_FLAGS, PLAN_RESTART_UNAVAILABLE, AUTO_DECLINED, HELD_PLAN_GO_MODES,
+  PERMISSION_MODE_FLAGS, PLAN_RESTART_UNAVAILABLE, AUTO_DECLINED, HELD_PLAN_GO_MODES, START_DRAFT_SIGN_OFF_REFUSALS,
   PLUGIN_SKILL_NAME_PATTERN,
   PLUGIN_SKILLS_MAX,
   PLUGIN_SKILL_FILES_MAX,
@@ -288,6 +290,11 @@ import {
   type SessionEndRequest,
   type AgentViewRequest,
   COWORK_TOOLS, SIDELOAD_PATH, type AgentLatestPage, type SideloadAnswer,
+  FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, LIBRARY_FOLDER_FILE_LIMIT,
+  LIBRARY_FOLDER_WALK_ENTRY_LIMIT, LIBRARY_FOLDER_LIMITS, LIBRARY_FOLDER_REFUSALS,
+  type LibraryFolderRefusal, type LibraryFolderRefused,
+  type ProjectLibraryFolder, type ProjectLibraryFolderListing, type ProjectLibraryFolderSave,
+  WORKTREES_FOLDER_REFUSALS,
   FACTORY_INBOX_IN_VIEW_PATH, FACTORY_WORK_ITEM_READ_PATH, FACTORY_WORK_ITEM_SNOOZE_PATH, INBOX_NEW_LINE_CODES,
   type InboxInViewReport, type InboxNewLineParams, type UnreadEntry, type WorkItemReadRequest, type WorkItemSnoozeRequest,
   type AnsweredPick, type AnswerHistoryQuery, type AnswerReceipt,
@@ -301,6 +308,7 @@ import {
   CARD_CHANGED, DRAFT_PR_AGENTS, publishedBody, readDraftPr, WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KIND_FIXED,
   type DraftPr, type WorkItemChangeRefusal,
 } from './factory-contract';
+import { parseLibraryFolder, parseLibraryFolderListing, parseRefusal } from '../renderer/cowork/factory/projectSettings/libraryFolder';
 import {
   AGENT_SKILLS as SKILL_AGENT_SKILLS_FIXTURE, BUILT_IN as SKILL_BUILT_IN_FIXTURE, FACTORY_SKILL_SLUGS as SKILL_SLUGS_FIXTURE,
   KIND_SKILLS as SKILL_KIND_SKILLS_FIXTURE, LAYERS as SKILL_LAYERS_FIXTURE, MANAGED as SKILL_MANAGED_FIXTURE,
@@ -310,9 +318,11 @@ import {
 import { agentViewSession, type ClaudeProcess } from '../main/factory/agent-list';
 import type { AntonCancelRequest } from '../main/factory/agent-stop';
 import {
-  ORGS_DIR as ACCOUNT_DATA_ORGS_DIR, QUARANTINE_PREFIX as ACCOUNT_DATA_QUARANTINE_PREFIX, claimOrgRoot, orgStoreEnv,
+  ACCOUNTS_DIR as ACCOUNT_DATA_ACCOUNTS_DIR, ORGS_DIR as ACCOUNT_DATA_ORGS_DIR, QUARANTINE_PREFIX as ACCOUNT_DATA_QUARANTINE_PREFIX,
+  claimOrgRoot, orgStoreEnv,
 } from '../main/account-data';
 import { parseGoCheckAnswer, parseRelaunchAnswer, parseRestorableTabs } from '../main/factory/launch-client';
+import { CHANNELS } from '../main/channels';
 import type { AgentsPreferences } from '../renderer/cowork/factory/agents/agentsModel';
 import { ASK_TERMINAL_REASONS } from '../renderer/cowork/factory/asks/types';
 import { parseSessionCloseCheck, type CloseCheck, type CloseCheckAsk } from '../renderer/cowork/factory/agents/agentsRequests';
@@ -484,6 +494,62 @@ describe('the factory contract with the sidecar', () => {
     expect(LIBRARY_MAX_TITLE_CHARS).toBe(512);
     expect(FACTORY_LIBRARY_PAGES_PATH).toBe('/api/v1/factory/library/pages');
   });
+
+  /* The Inbox counts a frame of this kind as a Library file change
+     (useFactoryAsks), so a kind renamed on one side leaves an open
+     description as it was after an agent appends to it. */
+  it('names the event of a version a session saves to a Library page', () => {
+    expect(REPORT_WRITTEN_KIND).toBe('report.written');
+  });
+
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the kind of the paired sidecar's ReportWritten event", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.events import ReportWritten',
+      'print(json.dumps(ReportWritten.model_fields["kind"].default))',
+    ].join('\n')], { encoding: 'utf8' });
+    expect(JSON.parse(output)).toBe(REPORT_WRITTEN_KIND);
+  }, 30_000);
+
+  /* parseReportWritten reads the events the sidecar's own model dumps: a
+     coordinator's append to a work item's note, and an update agent's save
+     that raced an outside edit. */
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads the paired sidecar's ReportWritten events", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.events import ReportWritten, ReportWrittenData',
+      'def event(**fields):',
+      '    data = ReportWrittenData(**fields.pop("data"))',
+      '    return ReportWritten(user_id="u1", project_id="p1", session_id="s1", harness="claude_code", data=data, **fields).model_dump(mode="json")',
+      'note = event(work_item_id="wi-1", source="mcp", data={"page_id": "pg_note", "report_kind": "note", "version": 2})',
+      'update = event(work_item_id="wi-2", source="mcp", data={"page_id": "pg_f", "report_kind": "findings", "version": 4,',
+      '               "concurrent_with": 3, "concurrent_actor": "external", "actor_name": "review-8b2d"})',
+      'print(json.dumps([note, update]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [note, update] = JSON.parse(output);
+    expect(parseReportWritten(note)).toEqual({ work_item_id: 'wi-1', source: 'mcp', page_id: 'pg_note', report_kind: 'note', version: 2,
+      concurrent_with: null, concurrent_actor: null, actor_name: null });
+    expect(parseReportWritten(update)).toEqual({ work_item_id: 'wi-2', source: 'mcp', page_id: 'pg_f', report_kind: 'findings', version: 4,
+      concurrent_with: 3, concurrent_actor: 'external', actor_name: 'review-8b2d' });
+  }, 30_000);
+
+  /* The ask card words each code with which the sidecar refuses Start work's
+     Sign off, and the window tries no sign-off line after one (useFactoryAsks),
+     so a code added on one side shows the general line and tries the line. */
+  it("pins the codes that refuse Start work's Sign off", () => {
+    expect(START_DRAFT_SIGN_OFF_REFUSALS).toEqual([
+      'page_file_not_text', 'page_file_link', 'page_file_too_large', 'invalid_argument', 'page_file_unreadable', 'not_found',
+    ]);
+  });
+
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the paired sidecar's codes that refuse Start work's Sign off", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.contract import START_DRAFT_SIGN_OFF_REFUSALS',
+      'print(json.dumps(sorted(START_DRAFT_SIGN_OFF_REFUSALS)))',
+    ].join('\n')], { encoding: 'utf8' });
+    expect(JSON.parse(output)).toEqual([...START_DRAFT_SIGN_OFF_REFUSALS].sort());
+  }, 30_000);
 
   it("keeps a Start's page only while its text holds the page's library: address", () => {
     const id = 'pg_0123456789abcdef0123456789abcdef';
@@ -1043,7 +1109,12 @@ describe('the factory launch contract with the sidecar', () => {
     expect(ACCOUNT_DATA_QUARANTINE_PREFIX).toBe(QUARANTINE_PREFIX);
   });
 
-  it("pins the store layout a start walks: organizations' stores under orgs, each Code root in coding", () => {
+  /* The sidecar's ACCOUNTS_FOLDER mirrors desktop main's ACCOUNTS_DIR, the
+     folder in the shared home that holds each other account's root, where a
+     Library folder's Save and Claude Code's memory folder read every store
+     on this desktop (cowork-server's cowork/factory/other_stores.py). */
+  it("pins the store layout a start walks: other accounts' roots under accounts, organizations' stores under orgs, each Code root in coding", () => {
+    expect(ACCOUNT_DATA_ACCOUNTS_DIR).toBe('accounts');
     expect(ORGS_FOLDER).toBe('orgs');
     expect(ACCOUNT_DATA_ORGS_DIR).toBe(ORGS_FOLDER);
     expect(STORE_CODING_FOLDER).toBe('coding');
@@ -1061,9 +1132,9 @@ describe('the factory launch contract with the sidecar', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json',
       'from cowork.factory import contract',
-      'print(json.dumps([contract.ORGS_FOLDER, contract.STORE_CODING_FOLDER]))',
+      'print(json.dumps([contract.ACCOUNTS_FOLDER, contract.ORGS_FOLDER, contract.STORE_CODING_FOLDER]))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
-    expect(JSON.parse(output)).toEqual([ORGS_FOLDER, STORE_CODING_FOLDER]);
+    expect(JSON.parse(output)).toEqual([ACCOUNT_DATA_ACCOUNTS_DIR, ORGS_FOLDER, STORE_CODING_FOLDER]);
   }, 30_000);
 
   it("pins the variable that names this process's quarantine bucket to the sidecar", () => {
@@ -1167,7 +1238,7 @@ describe('the factory launch contract with the sidecar', () => {
       session_id: tab.session_id, launch_seq: 42, name: tab.name, flow_agent: 'build', work_item_id: '00000012-0000-4000-8000-000000000012',
       cwd: '/Users/me/wt/00000012-0000-4000-8000-000000000012', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], conversation_empty: false, memory_md: '# Memory\n', auto_memory_directory: null,
       plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [{ path: 'references/lint.md', text: '# Lint\n' }] }], sideload_locked: false, tab_open: true,
-      ports: { PORT: 41000 }, extra_folders: ['/Users/me/notes'], plugin_skills_next: 1, factory_plugin_enabled: true,
+      ports: { PORT: 41000 }, extra_folders: ['/Users/me/notes'], library_folders: ['/Users/me/team-notes'], plugin_skills_next: 1, factory_plugin_enabled: true,
     } as const;
     const answer = {
       ...shared, harness: 'claude_code', claude_config_dir: process.cwd(), harness_session_id: tab.harness_session_id, model: 'claude-sonnet-5-5', effort: 'xhigh',
@@ -1354,6 +1425,26 @@ describe('the factory launch contract with the sidecar', () => {
     expectTypeOf<GoCheckPick['extra_folders']>().toEqualTypeOf<readonly string[]>();
     expectTypeOf<RelaunchAnswer['extra_folders']>().toEqualTypeOf<readonly string[]>();
   });
+
+  /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
+  it("pins the launch answers' Library folders field", () => {
+    expectTypeOf<GoCheckPick['library_folders']>().toEqualTypeOf<readonly string[]>();
+    expectTypeOf<RelaunchAnswer['library_folders']>().toEqualTypeOf<readonly string[]>();
+  });
+
+  /* The go and relaunch answers both require library_folders, as
+     parseGoCheckAnswer and parseRelaunchAnswer do, so an answer without the
+     field reads as a sidecar older than this desktop and never as no
+     Library folders. */
+  it.skipIf(!sidecar)("requires the launch answers' Library folders in the paired sidecar", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from cowork.factory import contract',
+      'models = (contract.GoCheckAnswer, contract.ClaudeRelaunchAnswer, contract.CodexRelaunchAnswer)',
+      'print(json.dumps([model.model_fields["library_folders"].is_required() for model in models]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([true, true, true]);
+  }, 30_000);
 
   it('pins the go refusals, the headers that name a refused skill, and the layers they name', () => {
     expect(GO_REFUSALS).toEqual([
@@ -1972,7 +2063,7 @@ describe('the factory launch contract with the sidecar', () => {
       work_item_id: receipt.id, ask_id: receipt.proposal_ask_id, opened_seq: answer.opened_seq, original_opening: true, state: 'approved',
       work_kind: request.work_kind, flow_agent: 'start_work', opening, pick, session_id: null, launch_failure_reason: null,
     } satisfies FactoryFirstStart;
-    /* A Start with no kind picked: Start work picks the kind as it hands off,
+    /* A Start with no kind picked: Plan picks the kind as it hands off,
        on the user's default picks. */
     const unpickedRequest = {
       ...request, request_id: '1c0bd7a5-3f53-4a3e-9d0c-2b8e6a1f4d70', work_kind: null, opening: { ...opening, prefill_source: 'user_default' },
@@ -2110,11 +2201,14 @@ describe('the factory launch contract with the sidecar', () => {
     expect(STANDARD_SOURCES).toEqual(['imported', 'edited', 'outside']);
     expect(STANDARD_MAX_BYTES).toBe(96_000);
     expect(STANDARDS_FOLDER_UNUSABLE).toBe('standards_folder_unusable');
-    expect(MEMORY_FOLDER_REFUSALS).toEqual(['invalid_argument', 'memory_folder_private', 'memory_folder_overlaps_code']);
+    expect(MEMORY_FOLDER_REFUSALS).toEqual([
+      'invalid_argument', 'memory_folder_private', 'memory_folder_overlaps_code', 'memory_folder_overlaps_library',
+    ]);
     expectTypeOf<Standard['source']>().toEqualTypeOf<StandardSource | null>();
     expectTypeOf<Standard['unreadable_on_disk']>().toEqualTypeOf<boolean>();
     expectTypeOf<StandardTooLargeDetail>().toEqualTypeOf<{ readonly error: 'too_large'; readonly bytes: number; readonly limit: number }>();
-    expectTypeOf<MemoryFolderRefusal>().toEqualTypeOf<'invalid_argument' | 'memory_folder_private' | 'memory_folder_overlaps_code'>();
+    expectTypeOf<MemoryFolderRefusal>().toEqualTypeOf<
+      'invalid_argument' | 'memory_folder_private' | 'memory_folder_overlaps_code' | 'memory_folder_overlaps_library'>();
   });
 
   /* Settings' standards and memory folder: each body as the sidecar's own
@@ -2223,7 +2317,7 @@ describe('the factory launch contract with the sidecar', () => {
       mode: 'manual', permission_mode: null, ask_first: false, start_line: 'You are the coordinator for the Cowork project "alpha".',
       start_line_without_plugin: 'Coordinate the work for alpha.', memory_without_plugin: 'Use the project notes.',
       memory_md: '', auto_memory_directory: null, plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings', files: [] }], sideload_locked: false,
-      extra_folders: ['/Users/me/notes'], plugin_skills_next: 1, factory_plugin_enabled: true,
+      extra_folders: ['/Users/me/notes'], library_folders: ['/Users/me/team-notes'], plugin_skills_next: 1, factory_plugin_enabled: true,
     } satisfies GoCheckAnswer;
     expect(parseGoCheckAnswer(go, go.session_id)).toMatchObject({
       start_line_without_plugin: go.start_line_without_plugin, memory_without_plugin: go.memory_without_plugin,
@@ -2895,7 +2989,8 @@ describe('the factory launch contract with the sidecar', () => {
     title: 'The retry race', path: 'findings/2026-12-04-the-retry-race-pg_0123456789abcdef0123456789abcdef.md', writer_name: 'Build',
     writer_session_id: 's1', writer_flow_agent: 'build', work_item_id: WORK_ITEM_ID, work_item_title: windowWorkItem.title,
     head_version: 1, updated_at: '2026-12-04T11:00:00Z', read_at: null, remind_later: { until: '2026-12-05T09:00:00Z' },
-    asked: null, answered_at: null, trashed_at: null, file_missing: false, file_link: false,
+    asked: null, answered_at: null, trashed_at: null, file_missing: false, file_link: false, file_origin: 'cowork',
+    delete_keeps_file: false,
   } satisfies Required<PageSummary>;
 
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads a work item and a Library page summary under the paired sidecar's field names", () => {
@@ -3061,6 +3156,7 @@ describe("a plugin skill's files", () => {
       work_item_id: '00000012-0000-4000-8000-000000000012',
       harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false, mode: 'manual', permission_mode: null,
       start_line: 'Start work item 12 (feature).', memory_md: '', auto_memory_directory: null, plugin_skills: [dump], sideload_locked: false,
+      library_folders: [],
     };
     expect(parseGoCheckAnswer(go, go.session_id)?.plugin_skills).toEqual([skill]);
   }, 30_000);
@@ -3655,6 +3751,188 @@ describe('the send record contract with the sidecar', () => {
     ].join('\n')], { encoding: 'utf8', timeout: 25_000, input: JSON.stringify(routes.map((route) => route.path)) });
     const served = JSON.parse(output) as Record<string, string[]>;
     for (const route of routes) expect([route.path, served[route.path] ?? []]).toEqual([route.path, expect.arrayContaining([route.method])]);
+  }, 30_000);
+});
+
+/* A project's own Library folder: its routes, limits and refusals, which
+   cowork-server holds under the same names in cowork/factory/contract.py, and
+   its bodies, which it holds in cowork/factory/library_folder.py. A change on
+   one side only turns Save into a 404 or 422, a refusal into the generic
+   failure line, or a Look for new files the sidecar takes without the
+   window's assertion. */
+describe('the Library folder contract with the sidecar', () => {
+  const folderValues = {
+    FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, LIBRARY_FOLDER_FILE_LIMIT,
+    LIBRARY_FOLDER_WALK_ENTRY_LIMIT,
+  };
+
+  it('pins the routes, the limits, the over-limit kinds and the refusal codes', () => {
+    expect(folderValues).toEqual({
+      FACTORY_PROJECT_LIBRARY_FOLDER_PATH: '/api/v1/factory/projects/{project_id}/library-folder',
+      FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH: '/api/v1/factory/projects/{project_id}/library-folder/listing',
+      LIBRARY_FOLDER_FILE_LIMIT: 10_000,
+      LIBRARY_FOLDER_WALK_ENTRY_LIMIT: 200_000,
+    });
+    expect(LIBRARY_FOLDER_LIMITS).toEqual(['markdown_files', 'entries']);
+    expect(LIBRARY_FOLDER_REFUSALS).toEqual([
+      'library_folder_not_found', 'library_folder_link', 'library_folder_data_folder', 'library_folder_project_folder',
+      'library_folder_in_use', 'library_folder_too_large', 'library_folder_file_exists', 'library_folder_already_set',
+      'library_folder_unreadable', 'library_folder_unwritable', 'library_folder_too_many_entries',
+      'library_folder_page_file_unkept', 'library_folder_worktrees_folder', 'library_folder_memory_folder',
+      'library_folder_agent_config', 'library_folder_images_read_only', 'library_folder_images_link',
+      'library_folder_images_not_a_folder', 'library_folder_image_exists', 'library_folder_images_unreadable',
+    ]);
+  });
+
+  /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
+  it('gives each refusal code the extras the sidecar sends with it', () => {
+    type Carrying<Extra extends string> = Extract<LibraryFolderRefused, Record<Extra, unknown>>['error'];
+    expectTypeOf<Carrying<'project_name'>>().toEqualTypeOf<'library_folder_project_folder' | 'library_folder_in_use'>();
+    expectTypeOf<Carrying<'limit'>>().toEqualTypeOf<'library_folder_too_large' | 'library_folder_too_many_entries'>();
+    expectTypeOf<Carrying<'path'>>().toEqualTypeOf<
+      'library_folder_file_exists' | 'library_folder_page_file_unkept' | 'library_folder_image_exists'>();
+    expectTypeOf<Exclude<LibraryFolderRefusal, Carrying<'project_name'> | Carrying<'limit'> | Carrying<'path'>>>().toEqualTypeOf<
+      'library_folder_not_found' | 'library_folder_link' | 'library_folder_data_folder' | 'library_folder_worktrees_folder'
+      | 'library_folder_memory_folder' | 'library_folder_agent_config' | 'library_folder_already_set' | 'library_folder_unreadable'
+      | 'library_folder_unwritable' | 'library_folder_images_read_only' | 'library_folder_images_link'
+      | 'library_folder_images_not_a_folder' | 'library_folder_images_unreadable'>();
+  });
+
+  /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
+  it('keeps every field of each body the sidecar reads or writes', () => {
+    expectTypeOf<keyof ProjectLibraryFolder>().toEqualTypeOf<
+      'project_id' | 'folder' | 'saved_at' | 'listed_at' | 'over_limit_at' | 'over_limit' | 'file_limit' | 'entry_limit'>();
+    expectTypeOf<Exclude<keyof ProjectLibraryFolderListing, keyof ProjectLibraryFolder>>().toEqualTypeOf<'listed'>();
+    expectTypeOf<keyof ProjectLibraryFolderSave>().toEqualTypeOf<'folder'>();
+  });
+
+  const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+  it.skipIf(!sidecar)("matches the paired sidecar's Library folder routes, limits, refusals and bodies", () => {
+    const saved = {
+      project_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', folder: '/Users/me/notes', saved_at: '2026-12-09T20:00:00Z',
+      listed_at: '2026-12-09T20:00:01Z', over_limit_at: null, over_limit: null, file_limit: LIBRARY_FOLDER_FILE_LIMIT,
+      entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT,
+    } satisfies ProjectLibraryFolder;
+    /* A listing that found the folder over the entry limit, so the sidecar
+       validates a named over-limit kind as well as none. */
+    const listing = {
+      ...saved, over_limit_at: '2026-12-09T20:00:01Z', over_limit: 'entries', listed: 0,
+    } satisfies ProjectLibraryFolderListing;
+    const save = { folder: '/Users/me/notes' } satisfies ProjectLibraryFolderSave;
+    const refusals = [
+      { error: 'library_folder_link' },
+      { error: 'library_folder_worktrees_folder' },
+      { error: 'library_folder_memory_folder' },
+      { error: 'library_folder_agent_config' },
+      { error: 'library_folder_project_folder', project_name: 'notes' },
+      { error: 'library_folder_in_use', project_name: 'auth' },
+      { error: 'library_folder_too_large', limit: LIBRARY_FOLDER_FILE_LIMIT },
+      { error: 'library_folder_file_exists', path: 'findings/a.md' },
+      { error: 'library_folder_unreadable' },
+      { error: 'library_folder_unwritable' },
+      { error: 'library_folder_too_many_entries', limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT },
+      { error: 'library_folder_page_file_unkept', path: 'findings/b.md' },
+      { error: 'library_folder_images_read_only' },
+      { error: 'library_folder_images_link' },
+      { error: 'library_folder_images_not_a_folder' },
+      { error: 'library_folder_image_exists', path: 'images/0f8e2a4c9b1d4e6f8a2c4e6b8d0f1a3c.png' },
+      { error: 'library_folder_images_unreadable' },
+    ] satisfies LibraryFolderRefused[];
+    const source = [
+      'import json, sys',
+      'from typing import get_args',
+      'from cowork.factory import contract',
+      'from cowork.factory.launch_routes import FACTORY_PREFIX',
+      'from cowork.factory.library_folder import (LibraryFolderRefused, ProjectLibraryFolder,',
+      '    ProjectLibraryFolderListing, ProjectLibraryFolderSave)',
+      'from cowork.factory.library_folder_routes import router',
+      'saved, listing, save, refusals = json.load(sys.stdin)',
+      'def dump(model, body):',
+      '    return model.model_validate(body).model_dump(mode="json")',
+      'print(json.dumps({',
+      '  "values": {k: getattr(contract, k) for k in sys.argv[1:]},',
+      '  "limits": list(get_args(contract.LibraryFolderLimit)),',
+      '  "refusals": list(get_args(contract.LibraryFolderRefusal)),',
+      '  "routes": sorted([m, FACTORY_PREFIX + r.path, r.response_model.__name__] for r in router.routes for m in r.methods),',
+      '  "saved": dump(ProjectLibraryFolder, saved),',
+      '  "listing": dump(ProjectLibraryFolderListing, listing),',
+      '  "save": dump(ProjectLibraryFolderSave, save),',
+      '  "refused": [dump(LibraryFolderRefused, body) for body in refusals],',
+      '  "fields": {model.__name__: sorted(model.model_fields) for model in',
+      '             (ProjectLibraryFolder, ProjectLibraryFolderListing, ProjectLibraryFolderSave)},',
+      '}))',
+    ].join('\n');
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', source,
+      ...Object.keys(folderValues)], { input: JSON.stringify([saved, listing, save, refusals]), encoding: 'utf8', timeout: 25_000 });
+    const contract = JSON.parse(output);
+    expect(contract.values).toEqual(folderValues);
+    expect(contract.limits).toEqual([...LIBRARY_FOLDER_LIMITS]);
+    expect(contract.refusals).toEqual([...LIBRARY_FOLDER_REFUSALS]);
+    expect(contract.routes).toEqual([
+      ['GET', FACTORY_PROJECT_LIBRARY_FOLDER_PATH, 'ProjectLibraryFolder'],
+      ['PATCH', FACTORY_PROJECT_LIBRARY_FOLDER_PATH, 'ProjectLibraryFolderListing'],
+      ['POST', FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, 'ProjectLibraryFolderListing'],
+    ]);
+    expect(contract.fields).toEqual({
+      ProjectLibraryFolder: Object.keys(saved).sort(),
+      ProjectLibraryFolderListing: Object.keys(listing).sort(),
+      ProjectLibraryFolderSave: Object.keys(save).sort(),
+    });
+    expect(parseLibraryFolder(contract.saved)).toEqual(saved);
+    expect(parseLibraryFolderListing(contract.listing)).toEqual(listing);
+    expect(contract.save).toEqual(save);
+    expect(contract.refused.map(parseRefusal)).toEqual(refusals);
+  }, 30_000);
+});
+
+/* Why the sidecar refuses a picked worktrees folder, which cowork-server
+   holds as WorktreesFolderRefusal in cowork/factory/contract.py and raises in
+   cowork/factory/worktree_roots.py and worktree_folder_settings.py. A code on
+   one side only turns that refusal into the generic failure line in Settings
+   and Project settings. */
+describe('the worktrees folder contract with the sidecar', () => {
+  it('pins the pick refusal codes', () => {
+    expect(WORKTREES_FOLDER_REFUSALS).toEqual([
+      'worktrees_folder_private', 'worktrees_folder_git', 'worktrees_folder_unwritable', 'worktrees_folder_overlap',
+      'worktrees_folder_library',
+    ]);
+  });
+
+  const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+  it.skipIf(!sidecar)("matches the paired sidecar's worktrees folder pick refusals", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from typing import get_args',
+      'from cowork.factory import contract',
+      'print(json.dumps(list(get_args(contract.WorktreesFolderRefusal))))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([...WORKTREES_FOLDER_REFUSALS]);
+  }, 30_000);
+});
+
+/* Each build's data home and Electron profile folder, as channels.ts names
+   them. cowork-server holds the same folder names in cowork/common/paths.py,
+   as BUILD_HOME_NAMES and ELECTRON_PROFILE_NAMES, and keeps each folder they
+   name private: a Code mode task's sandbox may not read one, and a worktrees
+   folder pick, a chat's working folder or a project's Library folder may not
+   overlap one. A build whose home or profile is missing there leaves its
+   master key, database and tokens open to a task. prod never calls
+   app.setName, so Electron names prod's profile folder after package.json's
+   productName, or after its name when productName is absent. */
+describe('the data homes contract with the sidecar', () => {
+  const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+  it.skipIf(!sidecar)("names every build's home and profile folder, and package.json's app names, in the paired sidecar's private homes", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from cowork.common import paths',
+      'print(json.dumps([list(paths.BUILD_HOME_NAMES), list(paths.ELECTRON_PROFILE_NAMES)]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [homes, profiles] = JSON.parse(output) as [string[], string[]];
+    const channels = Object.values(CHANNELS);
+    expect(homes).toEqual(expect.arrayContaining(channels.map((channel) => channel.homeDirName)));
+    expect(profiles).toEqual(expect.arrayContaining([
+      ...channels.map((channel) => channel.appName), packageJson.productName, packageJson.name,
+    ]));
   }, 30_000);
 });
 

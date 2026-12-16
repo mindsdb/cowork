@@ -23,7 +23,7 @@ async function openStartBox(page: Page, width: number, project = 'cowork-server'
 /* The Start box's picks, by the whole label each must show. */
 const picks = (frame: Locator, project: string) => [
   { label: project, pick: frame.locator('.factory-start__project .meta-pill') },
-  { label: 'Start work picks', pick: frame.locator('.factory-start__kind') },
+  { label: 'Kind: auto', pick: frame.locator('.factory-start__kind') },
   { label: 'Claude · your sign-in', pick: frame.getByRole('button', { name: /Claude · your sign-in/ }) },
   { label: 'Opus 5.5', pick: frame.getByRole('combobox', { name: 'Model' }) },
   { label: 'Medium', pick: frame.getByRole('button', { name: 'Effort' }) },

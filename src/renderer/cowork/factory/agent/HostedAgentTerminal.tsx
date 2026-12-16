@@ -7,6 +7,7 @@ import Tooltip from '../../components/ui/Tooltip';
 import { writesCode } from '../../../../shared/factory-worktree';
 import Button from '../../components/ui/Button';
 import { agentTitle } from '../agents/agentsLabels';
+import { libraryFolderOverlapText } from '../launch/LaunchChecks';
 import { StartLine } from '../start/StartLine';
 import { ReclaimWorktree, useWorktreeAuthority } from '../start/WorktreeCheck';
 import { AgentTerminal } from './AgentTerminal';
@@ -14,7 +15,9 @@ import { agentFolderLine, agentTopLine } from './agentPage';
 import type { Relaunch } from './useRelaunch';
 import './agent-page.css';
 
-/* The trust step's refusal line, after Start or Resume: the hook trust it waits for, or a plain no. */
+/* The trust step's refusal line, after Start or Resume: the hook trust it waits for, or a plain no.
+   A Library folder over the tab's agent config folders names both folders
+   (libraryFolderOverlapText). */
 const START_AGAIN_REFUSALS: Partial<Record<ResumeFailure, string>> = {
   hooks_untrusted: 'agent.startAgainUntrusted',
   hooks_not_listed: 'agent.startAgainNotListed',
@@ -73,11 +76,12 @@ export function TrustStep({ startAgain, hooksNotListed = false, noWriteAsks = fa
 }) {
   const { t } = useTranslation('factory');
   const line = useId();
-  const refusal = (startAgain.reason && START_AGAIN_REFUSALS[startAgain.reason]) ?? 'agent.startAgainFailed';
+  const refusal = startAgain.libraryOverlap !== null ? libraryFolderOverlapText(startAgain.libraryOverlap, t)
+    : t((startAgain.reason && START_AGAIN_REFUSALS[startAgain.reason]) ?? 'agent.startAgainFailed');
   return <div className="factory-agent__trust" role="status" aria-labelledby={line}>
     <TriangleAlert aria-hidden size={15} className="factory-agent__trust-icon" />
     <p id={line}>{t(TRUST_LINES[hooksNotListed ? 'notListed' : noWriteAsks ? 'noWriteAsks' : 'untrusted'][resumes ? 'resume' : 'startLine'])}</p>
-    {startAgain.failed && <span className="factory-agent__trust-failed" role="alert">{t(refusal)}</span>}
+    {startAgain.failed && <span className="factory-agent__trust-failed" role="alert">{refusal}</span>}
     <Button size="sm" className="factory-agent__trust-action" disabled={startAgain.pending} onClick={() => void startAgain.relaunch()}>
       {t(resumes ? 'agent.trustResume' : 'agent.trustStart')}
     </Button>

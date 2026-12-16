@@ -118,7 +118,7 @@
     "startLine": "Istruzione di avvio",
     "noReport": "Nessun rapporto scritto",
     "notNow": "Non ora",
-    "signOff": "Approva",
+    "signOff": "Dai il benestare",
     "sendBack": "Rimanda indietro",
     "note": "Nota per la prossima esecuzione",
     "rerun": "Esegui di nuovo",
@@ -330,7 +330,7 @@
       "question": "Domanda",
       "plan_review": "Approvazione del piano",
       "next_agent": "Agente successivo",
-      "sign_off": "Approvazione finale",
+      "sign_off": "Benestare",
       "reaches_people": "Visibile ad altre persone",
       "rule_proposal": "Regola proposta",
       "work_item_change": "Modifica dell’attività",
@@ -424,6 +424,14 @@
       "answeredSentence": "Tu: {answer} Riportato nel risultato.",
       "closed": "Questa domanda è già chiusa.",
       "fileRefused": "Cowork non può scrivere nel file di questo risultato. Apri il risultato per controllarlo."
+    },
+    "draftRefusals": {
+      "page_file_not_text": "Il file della descrizione di questa attività non è testo UTF-8 valido, quindi Approva non può aggiungervi la bozza. Correggi o sostituisci il file, poi approva di nuovo.",
+      "page_file_link": "Il file della descrizione di questa attività è un collegamento simbolico, quindi Approva non può aggiungervi la bozza. Sostituisci il collegamento con il file, poi approva di nuovo.",
+      "page_file_too_large": "Il file della descrizione di questa attività supera {limit} MB, quindi Approva non può aggiungervi la bozza. Accorcia la descrizione, poi approva di nuovo.",
+      "invalid_argument": "Con la bozza aggiunta, la descrizione di questa attività supererebbe {limit} MB, quindi Approva non può aggiungervi la bozza. Accorcia la descrizione e approva di nuovo, oppure rimanda indietro la bozza per averne una più breve.",
+      "page_file_unreadable": "Cowork non riesce a leggere il file della descrizione di questa attività, quindi Approva non può aggiungervi la bozza. Correggi i permessi del file o sostituiscilo, poi approva di nuovo.",
+      "not_found": "Questa attività non ha una pagina di descrizione, quindi Approva non può aggiungervi la bozza."
     },
     "anton": {
       "asks": "Anton chiede: {question}",
@@ -528,6 +536,7 @@
     "git": "Scegli una cartella esterna a una copia di lavoro Git. Al suo interno, un worktree apparirebbe come un insieme di nuovi file nella copia.",
     "unwritable": "Cowork non può scrivere in questa cartella. Scegli una cartella di tua proprietà.",
     "overlap": "Scegli una cartella per i worktree separata dalle cartelle aggiuntive del progetto.",
+    "library": "Scegli una cartella per i worktree esterna alla cartella della libreria di ogni progetto.",
     "readFailed": "Impossibile leggere la cartella dei worktree.",
     "saveFailed": "Impossibile salvare la cartella dei worktree. Riprova.",
     "pickFailed": "Impossibile aprire la finestra di selezione della cartella.",
@@ -574,6 +583,48 @@
         "user_config_folder": "{folder} contiene le impostazioni o le chiavi dei tuoi agenti, quindi gli agenti potrebbero cambiare ciò che ogni sessione carica. Scegli un’altra cartella.",
         "overlaps_project_folder": "{folder} è, contiene o si trova nella cartella di un progetto o nella cartella degli alberi di lavoro di Cowork. Lì gli agenti lavorano nei propri alberi di lavoro. Scegli un’altra cartella.",
         "unsupported_characters": "{folder} contiene un carattere che Cowork non può passare ai suoi agenti: * ? [ ] o \". Rinomina la cartella o scegline un’altra."
+      }
+    },
+    "libraryFolder": {
+      "title": "Cartella della libreria",
+      "dataFolder": "Cartella: cartella dei dati di Cowork",
+      "folder": "Cartella: {path}",
+      "change": "Cambia cartella…",
+      "hint": "Cowork mostra i file Markdown di questa cartella come pagine e salva qui le nuove pagine. Non esegue mai commit né push della cartella.",
+      "look": "Cerca nuovi file",
+      "looking": "Ricerca…",
+      "listed": "{count, plural, =0 {Nessun nuovo file.} one {# nuovo file elencato.} other {# nuovi file elencati.}}",
+      "overLimit": "Questa cartella ora contiene più di {limit, number} file Markdown, quindi Cowork ha smesso di elencare quelli nuovi.",
+      "overEntryLimit": "Questa cartella ora contiene più di {limit, number} file e cartelle, quindi Cowork ha smesso di elencare quelli nuovi.",
+      "loading": "Caricamento della cartella della libreria…",
+      "loadFailed": "Impossibile caricare la cartella della libreria.",
+      "lookFailed": "Impossibile cercare nuovi file. Riprova.",
+      "refusals": {
+        "notFound": "Cowork non trova questa cartella. Scegli un’altra cartella.",
+        "link": "Questa cartella è un collegamento. Scegli la cartella a cui punta.",
+        "dataFolder": "Questa è la cartella dei dati di Cowork, una cartella al suo interno o una cartella che la contiene. Scegli una tua cartella.",
+        "worktreesFolder": "Factory conserva i worktree in questa cartella, in una cartella al suo interno o in una cartella che la contiene. Scegli un’altra cartella.",
+        "memoryFolder": "La cartella della memoria di Claude Code è questa cartella, una cartella al suo interno o una cartella che la contiene, e gli agenti vi salvano file di memoria senza chiedere. Scegli un’altra cartella o cambia la cartella della memoria.",
+        "agentConfig": "La cartella delle impostazioni di un altro agente o strumento è questa cartella, una cartella al suo interno o una cartella che la contiene, e modificare pagine qui cambierebbe quelle impostazioni. Scegli un’altra cartella.",
+        "projectFolder": "Gli agenti di {project} modificano i file in questa cartella senza chiedere. Scegli una cartella al di fuori della cartella di ogni progetto, delle cartelle che elenca e dei suoi repository senza remoto.",
+        "inUse": "Un altro progetto, {project}, usa questa cartella, una cartella al suo interno o una cartella che la contiene. Scegli un’altra cartella.",
+        "tooLarge": "Questa cartella contiene più di {limit, number} file Markdown. Scegli una cartella più piccola, come le note di un solo progetto.",
+        "fileExists": "Questa cartella contiene già {path}, dove Cowork copierebbe una pagina precedente. Sposta quel file o scegli un’altra cartella.",
+        "alreadySet": "Questo progetto ha già una cartella della libreria.",
+        "unreadable": "Cowork non riesce ad aprire questa cartella. Verifica che Cowork possa leggerla o scegli un’altra cartella.",
+        "unwritable": "Cowork non riesce a salvare file in questa cartella. Verifica che Cowork possa scriverci o scegli un’altra cartella.",
+        "tooManyEntries": "Questa cartella contiene più di {limit, number} file e cartelle. Scegli una cartella più piccola, come le note di un solo progetto.",
+        "pageFileUnkept": "Cowork non riesce a leggere il file di una pagina precedente, {path}, per copiarlo qui. Apri quella pagina nella raccolta, poi riprova.",
+        "imagesReadOnly": "Cowork non riesce a copiare le immagini incollate del progetto nella cartella images di questa cartella. Verifica che Cowork possa scriverci o scegli un’altra cartella.",
+        "imagesLink": "La cartella images di questa cartella, dove Cowork copierebbe le immagini incollate del progetto, è un collegamento. Sostituisci il collegamento con una cartella o scegli un’altra cartella.",
+        "imagesNotAFolder": "Questa cartella contiene un file chiamato images, dove Cowork copierebbe le immagini incollate del progetto. Sposta quel file o scegli un’altra cartella.",
+        "imageExists": "Questa cartella contiene già {path}, dove Cowork copierebbe un’immagine incollata. Sposta quel file o scegli un’altra cartella.",
+        "imagesUnreadable": "Cowork non riesce a leggere le immagini incollate di questo progetto nella propria cartella dei dati. Verifica che Cowork possa leggere la sua cartella dei dati, poi salva di nuovo."
+      },
+      "lookRefusals": {
+        "notFound": "Cowork non trova questa cartella. Rimettila al suo posto, poi ripeti la ricerca di nuovi file.",
+        "link": "Questa cartella ora è un collegamento. Sostituisci il collegamento con la cartella, poi ripeti la ricerca di nuovi file.",
+        "unreadable": "Cowork non riesce ad aprire questa cartella. Verifica che Cowork possa leggerla, poi ripeti la ricerca di nuovi file."
       }
     },
     "teamSources": {
@@ -728,18 +779,18 @@
   "agent": {
     "position": "Agente {position} di {total}",
     "signOffStep": {
-      "open": "Approvazione, in attesa di te. Apri l’approvazione.",
-      "signedOff": "Approvato {time}"
+      "open": "Benestare, in attesa di te. Apri il benestare.",
+      "signedOff": "Benestare dato {time}"
     },
     "continue": {
       "label": "Continua {agent}",
-      "head": "Hai approvato ({time}) e {agent} non ha ancora iniziato il turno successivo.",
-      "line": "Continua invia a {agent} la riga che invia un’approvazione, così inizia il turno successivo.",
+      "head": "Hai dato il benestare ({time}) e {agent} non ha ancora iniziato il turno successivo.",
+      "line": "Continua invia a {agent} la riga che invia un benestare, così inizia il turno successivo.",
       "button": "Continua",
       "failed": "Continua non ha raggiunto {agent}. Riprova.",
-      "notDue": "{agent} è già andato avanti dopo la tua approvazione, quindi Continua non ha nulla da inviare.",
-      "onItsWay": "La riga di approvazione sta arrivando a {agent}. Se {agent} non parte a breve, riprova.",
-      "queued": "La riga di approvazione attende nella coda di {agent}, sotto il suo Terminale."
+      "notDue": "{agent} è già andato avanti dopo il tuo benestare, quindi Continua non ha nulla da inviare.",
+      "onItsWay": "La riga del benestare sta arrivando a {agent}. Se {agent} non parte a breve, riprova.",
+      "queued": "La riga del benestare attende nella coda di {agent}, sotto il suo Terminale."
     },
     "messages": "Messaggi",
     "terminalUnavailable": "Il Terminale di questo agente non è disponibile.",
@@ -965,7 +1016,8 @@
       "worktree_busy": "Un altro agente sta lavorando nella cartella di questo branch. Avvia quando è inattivo.",
       "extra_folder_unavailable": "Una delle cartelle aggiuntive di questo progetto manca, è stata spostata o non è leggibile, quindi {agent} non si è avviato.",
       "extraFolderTitle": "Una cartella aggiuntiva non è disponibile: {folder}",
-      "extraFolderBody": "{agent} non può avviarsi finché questa cartella manca o non è utilizzabile. Rimettila al suo posto, o toglila dall’elenco nelle impostazioni del progetto."
+      "extraFolderBody": "{agent} non può avviarsi finché questa cartella manca o non è utilizzabile. Rimettila al suo posto, o toglila dall’elenco nelle impostazioni del progetto.",
+      "library_folder_overlaps_config": "Un agente tiene le sue impostazioni in {config}, che è {folder}, la cartella della libreria di un progetto, una cartella al suo interno o una cartella che la contiene, quindi l’agente vi scriverebbe i propri file. Se la tua shell imposta CLAUDE_CONFIG_DIR, CLAUDE_CODE_PLUGIN_CACHE_DIR o CODEX_HOME su {config}, imposta quella variabile su una cartella fuori da {folder} che non la contenga nemmeno, poi riprova. Altrimenti, elimina il progetto la cui cartella della libreria è {folder}."
     },
     "failed": {
       "config_unreadable": "Cowork non ha potuto leggere le impostazioni dei permessi dell’agente",
@@ -1489,7 +1541,8 @@
       "refused": {
         "invalid": "Scegli una cartella su questo computer.",
         "private": "Scegli una cartella al di fuori dei dati di Cowork.",
-        "overlapsCode": "Scegli una cartella al di fuori dei tuoi repository e delle impostazioni dei tuoi agenti, perché gli agenti vi salvano file di memoria senza chiedere."
+        "overlapsCode": "Scegli una cartella al di fuori dei tuoi repository e delle impostazioni dei tuoi agenti, perché gli agenti vi salvano file di memoria senza chiedere.",
+        "overlapsLibrary": "Scegli una cartella al di fuori della cartella della libreria di ogni progetto, perché Cowork elenca come pagine del progetto i file di memoria che gli agenti vi salvano."
       }
     },
     "dialog": {
@@ -1679,9 +1732,9 @@
       "deny": "Negato",
       "start": "Avviato",
       "not_now": "Non ora",
-      "sign_off": "Approvato",
+      "sign_off": "Benestare dato",
       "send_back": "Rimandato indietro",
-      "plan_accepted": "Piano approvato",
+      "plan_accepted": "Approvato",
       "rerun": "Eseguito di nuovo",
       "approve_review_edits": "Modifiche approvate",
       "keep": "Mantenuto",

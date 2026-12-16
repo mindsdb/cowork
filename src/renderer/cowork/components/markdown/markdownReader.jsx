@@ -131,6 +131,11 @@ export const LibraryLinkContext = createContext(null);
    renderer updates the cards in place instead of remounting them. */
 export const ProjectFileLinkContext = createContext(null);
 
+/* A link the reader doesn't follow: its text, with chat's hint on hover. */
+function InertLink({ children }) {
+  return <span title={i18n.t('markdown.linkBlocked', { ns: 'chat' })}>{children}</span>;
+}
+
 /* A `project-file:` link never becomes an <a>, so nothing hands the scheme to
    the OS. Without a renderer, or with a name that doesn't parse, it is inert
    text. */
@@ -138,18 +143,19 @@ export function ProjectFileLink({ href, children }) {
   const renderProjectFile = useContext(ProjectFileLinkContext);
   const link = parseProjectFileHref(href);
   const card = link && renderProjectFile?.(link);
-  return card ?? <span title={i18n.t('markdown.linkBlocked', { ns: 'chat' })}>{children}</span>;
+  return card ?? <InertLink>{children}</InertLink>;
 }
 
 /* A `library:` link is a button, so nothing can navigate the window to the
-   scheme or hand it to the OS. So is a relative link to a page's file. With
-   no handler, or for any other relative file, it is inert text, as an
-   unsupported link is in chat, and an image in it keeps its zoom. */
+   scheme or hand it to the OS. So is a relative link to a Markdown file, which
+   may be a page's file. With no handler, or for any other relative file, it is
+   inert text, as an unsupported link is in chat, and an image in it keeps its
+   zoom. */
 function LibraryLink({ href, pageId, children }) {
   const onLibraryLink = useContext(LibraryLinkContext);
   const relative = parseRelativeLibraryHref(href);
   if (!onLibraryLink || !(parseLibraryHref(href, pageId) || (relative && namesPageFile(relative.path)))) {
-    return <span title={i18n.t('markdown.linkBlocked', { ns: 'chat' })}>{children}</span>;
+    return <InertLink>{children}</InertLink>;
   }
   return (
     <InsideLinkContext.Provider value>
@@ -199,6 +205,11 @@ export function readerComponents(components, pageId) {
     },
     // Only a link that opens something tells an image in it to offer no zoom.
     a: (props) => {
+      /* GFM's footnote reference and back link point at ids GFM generates,
+         never at a heading, so they stay inert text. */
+      if (props['data-footnote-ref'] !== undefined || props['data-footnote-backref'] !== undefined) {
+        return <InertLink>{props.children}</InertLink>;
+      }
       if (isLibraryHref(props.href) || (props.href && !/^(?:[a-z][\w+.-]*:|\/\/)/i.test(props.href))) {
         return <LibraryLink href={props.href} pageId={pageId}>{props.children}</LibraryLink>;
       }

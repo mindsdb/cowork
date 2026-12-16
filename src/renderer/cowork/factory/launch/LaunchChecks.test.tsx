@@ -453,6 +453,15 @@ describe('LaunchRefusalNote', () => {
     [{ code: 'sidecar_outdated' },
       'Cowork’s service is older than this app. Quit Cowork and open it again to update it, then start the agent again.'],
     [{ code: 'launch_failed', reason: 'spawn_failed' }, "Build didn't start: Claude Code didn't start."],
+    /* Desktop main's check of the tab's agent config folders against every
+       Project's Library folder, which only the window hears: it names both
+       folders, the shell variables that move a config folder, and the
+       Project's deletion, since a saved Library folder can't be changed. */
+    [{ code: 'library_folder_overlaps_config', overlap: { libraryFolder: '/Users/me/notes', configFolder: '/Users/me/notes/claude' } },
+      'An agent keeps its settings in /Users/me/notes/claude, which is, holds or sits inside /Users/me/notes, a Project’s Library folder, '
+      + 'so the agent would write its own files there. If your shell sets CLAUDE_CONFIG_DIR, CLAUDE_CODE_PLUGIN_CACHE_DIR or CODEX_HOME to '
+      + '/Users/me/notes/claude, set it to a folder outside /Users/me/notes that doesn’t hold it either, then try again. Otherwise, delete the '
+      + 'Project whose Library folder is /Users/me/notes.'],
   ] as const)('shows a launch refusal as a card titled "didn\'t start", with Retry where the caller has one', async (refusal, body) => {
     const onRetry = vi.fn();
     const view = render(<LaunchRefusalNote agent="Build" harness="claude_code" refusal={refusal} onRetry={onRetry} />);

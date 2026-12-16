@@ -34,12 +34,15 @@ export interface LibraryReaderProps<TPage extends LibraryPageText = LibraryPageT
   /* The line to open at, as a `library:<page_id>#L<n>` link names it; null opens at the top. */
   line?: number | null;
   heading?: string | null;
+  /* The heading id to open when the page has no `heading`, as a Markdown
+     link's `doc-…` fragment names it. */
+  fallbackHeading?: string | null;
   /* Loads another page a link names, through the host's page route. Resolves
      null when the page doesn't exist, and rejects when it couldn't be read. */
   loadPage: (pageId: string) => Promise<TPage | null>;
   loadRelativePage?: (path: string, fromPageId: string) => Promise<TPage | null>;
   /* A workspace opens the resolved page in a tab and leaves this reader in place. */
-  onOpenPage?: (page: TPage, fragment: { line?: number; heading?: string; sendId?: string }, otherPane: boolean) => void;
+  onOpenPage?: (page: TPage, fragment: { line?: number; heading?: string; fallbackHeading?: string; sendId?: string }, otherPane: boolean) => void;
   /* A thread address on the shown page, `library:<page_id>#snd_<id>`: the
      host brings that send's thread into view. */
   onOpenThread?: (sendId: string) => void;
@@ -64,6 +67,7 @@ interface Target {
   scrollTop?: number;
   line: number | null;
   heading?: string | null;
+  fallbackHeading?: string | null;
   /* Counts every open, so a second click on the same link scrolls again. */
   seq: number;
 }
@@ -257,17 +261,17 @@ function keepReadingPlace(container: HTMLElement, column: HTMLElement, place: Pl
    links to another page load it through `loadPage` and name it to the host
    through `onShowPage`. */
 export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
-  pageId, text, attachmentName, path, version, line = null, heading = null, loadPage, loadRelativePage, initialScrollTop, onScrollPosition, onOpenPage,
+  pageId, text, attachmentName, path, version, line = null, heading = null, fallbackHeading = null, loadPage, loadRelativePage, initialScrollTop, onScrollPosition, onOpenPage,
   onOpenThread, navigation, navigationActive = true, visible = true, onDisplayPage, onShowPage = null, header, tray = null,
 }: LibraryReaderProps<TPage>) {
   const { t } = useTranslation('factory');
   const scrollRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState<LibraryPageText>({ pageId, text, attachmentName, path, version });
-  const [target, setTarget] = useState<Target>({ line, heading, scrollTop: initialScrollTop, seq: 0 });
+  const [target, setTarget] = useState<Target>({ line, heading, fallbackHeading, scrollTop: initialScrollTop, seq: 0 });
   const [linkNotice, setNotice] = useState<Notice>(null);
-  const { headings, ready, hasHeading, active, jump, tailRef, contentsRef } = useReaderContents(scrollRef, bodyRef, page.pageId, page.text);
-  const notice = linkNotice ?? (visible && ready && target.heading && !hasHeading(target.heading)
+  const { headings, ready, findHeading, active, jump, tailRef, contentsRef } = useReaderContents(scrollRef, bodyRef, page.pageId, page.text);
+  const notice = linkNotice ?? (visible && ready && target.heading && !findHeading(target.heading, target.fallbackHeading)
     ? { kind: 'sectionNotFound', address: `library:${page.pageId}#${target.heading}` } : null);
   const pageImages = usePageImages(page.pageId, page.path, page.text, page.version);
   const loadSeq = useRef(0);
@@ -284,15 +288,15 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
   // The host showing another page or line replaces whatever a link opened
   // (React's "adjust state when a prop changes"). A new version of the page
   // on screen keeps the reader's place.
-  const [shown, setShown] = useState({ pageId, text, attachmentName, path, version, line, heading, navigation });
+  const [shown, setShown] = useState({ pageId, text, attachmentName, path, version, line, heading, fallbackHeading, navigation });
   const addressedAgain = shown.navigation !== navigation && (line !== null || heading !== null || initialScrollTop !== undefined);
   if (addressedAgain || shown.pageId !== pageId || shown.text !== text || shown.attachmentName !== attachmentName || shown.path !== path
-    || shown.version !== version || shown.line !== line || shown.heading !== heading) {
-    const targetChanged = addressedAgain || shown.line !== line || shown.heading !== heading;
-    setShown({ pageId, text, attachmentName, path, version, line, heading, navigation });
+    || shown.version !== version || shown.line !== line || shown.heading !== heading || shown.fallbackHeading !== fallbackHeading) {
+    const targetChanged = addressedAgain || shown.line !== line || shown.heading !== heading || shown.fallbackHeading !== fallbackHeading;
+    setShown({ pageId, text, attachmentName, path, version, line, heading, fallbackHeading, navigation });
     if (targetChanged || (shown.pageId !== pageId && page.pageId !== pageId)) {
       setPage({ pageId, text, attachmentName, path, version });
-      setTarget({ line, heading, scrollTop: initialScrollTop, seq: target.seq + 1 });
+      setTarget({ line, heading, fallbackHeading, scrollTop: initialScrollTop, seq: target.seq + 1 });
       setNotice(null);
     } else if (page.pageId === pageId) {
       // The host may adopt the page a link just opened, including its fragment.
@@ -315,7 +319,7 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
   useLayoutEffect(() => {
     loadSeq.current += 1;
     return () => { loadSeq.current += 1; };
-  }, [pageId, line, heading, navigation, navigationActive]);
+  }, [pageId, line, heading, fallbackHeading, navigation, navigationActive]);
 
   const clearFlash = () => {
     if (!flash.current) return;
@@ -334,9 +338,9 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
     if (!visible || !container || !body || !ready || appliedSeq.current === target.seq) return;
     appliedSeq.current = target.seq;
     clearFlash();
-    const heading = target.heading;
-    if (heading) {
-      if (jump(heading)) return followDiagramLayout(container, body, () => { jump(heading); });
+    if (target.heading) {
+      const heading = findHeading(target.heading, target.fallbackHeading);
+      if (heading && jump(heading)) return followDiagramLayout(container, body, () => { jump(heading); });
       container.scrollTop = 0;
       return;
     }
@@ -369,7 +373,7 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
       }, LINE_FLASH_MS),
     };
     return followDiagramLayout(container, body, align);
-  }, [target, page, jump, ready, visible]);
+  }, [target, page, jump, findHeading, ready, visible]);
 
   /* The page's blocks and text as last rendered, the reader's place in them,
      and the page and target they were rendered for. */
@@ -425,7 +429,9 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
     const parsed = absolute ?? relative;
     if (!parsed) return;
     const seq = ++loadSeq.current;
-    const openTarget = () => setTarget(prev => ({ line: parsed.line, heading: parsed.heading, seq: prev.seq + 1 }));
+    const openTarget = () => setTarget(prev => ({
+      line: parsed.line, heading: parsed.heading, fallbackHeading: parsed.fallbackHeading, seq: prev.seq + 1,
+    }));
     if (absolute?.pageId === page.pageId && (!otherPane || !host.current.onOpenPage)) {
       setNotice(null);
       if (parsed.sendId) host.current.onOpenThread?.(parsed.sendId);
@@ -448,8 +454,10 @@ export function LibraryReader<TPage extends LibraryPageText = LibraryPageText>({
       setNotice(null);
       if (host.current.onOpenPage) {
         host.current.onScrollPosition?.(previousScrollTop);
-        host.current.onOpenPage(loaded, { line: parsed.line ?? undefined, heading: parsed.heading ?? undefined,
-          ...(parsed.sendId && { sendId: parsed.sendId }) }, otherPane);
+        host.current.onOpenPage(loaded, {
+          line: parsed.line ?? undefined, heading: parsed.heading, fallbackHeading: parsed.fallbackHeading,
+          ...(parsed.sendId && { sendId: parsed.sendId }),
+        }, otherPane);
         return;
       }
       setPage(loaded);

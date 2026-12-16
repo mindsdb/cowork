@@ -695,6 +695,10 @@ describe('uploadPastedImage', () => {
     [{ detail: { error: 'images_folder_not_a_folder' } }, 409, {
       ok: false, refusal: 'failed', reason: 'the project’s images folder is a file, not a folder',
     }],
+    /* The project's own Library folder, where its pasted images go, is away. */
+    [{ detail: { error: 'images_folder_missing' } }, 409, {
+      ok: false, refusal: 'failed', reason: 'the project’s Library folder isn’t there',
+    }],
     /* The router's own 404, from a sidecar older than the route. */
     [{ detail: 'Not Found' }, 404, {
       ok: false, refusal: 'failed', reason: 'the Library is older than this window and can’t save edits',

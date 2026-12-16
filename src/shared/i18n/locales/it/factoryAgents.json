@@ -83,7 +83,7 @@
     "deleteRecordsOnceStopped": "Elimina record… (quando si ferma)",
     "stop": "Interrompi",
     "stopHint": "Scrive una nota sul punto in cui si trova, poi si ferma. Puoi riprenderlo in qualsiasi momento.",
-    "signedOff": "Approvato",
+    "signedOff": "Benestare dato",
     "sentBack": "Rimandato indietro"
   },
   "time": {
@@ -274,7 +274,7 @@
     "label": "Avvia un agente su {title}",
     "title": "Avvia un agente su questo elemento di lavoro",
     "next": "Avvia {agent}",
-    "after": "Dopo l’approvazione di {agent}",
+    "after": "Dopo il benestare di {agent}",
     "afterHandoff": "Dopo il passaggio di consegne di {agent}",
     "starting": "Avvio in corso…",
     "checking": "Verifica in corso…",

@@ -37,7 +37,7 @@ import { addWorkItemComment, retryable, workItemComments, type WorkItem } from '
 import { dateTitle, dayLabel, dueDayLabel, stateLabel } from './inboxLabels';
 import { staleLine, type StaleKeys } from './InboxLoadState';
 import type { InboxAgent, InboxEntry } from './inboxModel';
-import type { InboxLoad } from './useFactoryInbox';
+import { workItemFileRead, type InboxLoad } from './useFactoryInbox';
 import { useNow } from './useNow';
 import type { WorkItemPageProps } from './WorkItemPage';
 import { DueEditor, PriorityEditor, PropertyEditorFailure, usePropertyEditor } from './WorkItemProperties';
@@ -107,7 +107,7 @@ function LoadedTodoPage({ entry, load, projectName, onOpenPage, onOpenAgent, nav
       <section className="factory-todo__note" aria-labelledby={noteId}>
         <h2 id={noteId} className="factory-todo__label">{t('todoPage.note')}</h2>
         {item.notes_page_id && <div className="factory-todo__note-text">
-          <WorkItemDescription notesPageId={item.notes_page_id} fileRead={load.fileRead} onOpenPage={onOpenPage}
+          <WorkItemDescription notesPageId={item.notes_page_id} fileRead={workItemFileRead(load, item.id, item.notes_page_id)} onOpenPage={onOpenPage}
             navigationActive={navigationActive} visible={visible} connected={connected} agentsEdit={false} />
         </div>}
         <p className="factory-todo__source" title={dateTitle(item.created_at, locale)}>

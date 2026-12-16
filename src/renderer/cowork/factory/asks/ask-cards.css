@@ -59,6 +59,58 @@
 .factory-ask__body { display: grid; flex: 1 1 22rem; gap: 6px; min-width: 0; }
 .factory-ask__rest { display: grid; gap: 6px; min-width: 0; }
 .factory-ask__rest[hidden] { display: none; }
+/* The text of a hand-off's summary of more than one line, under the one line
+   that names it, drawn as the Details text is (.factory-ask-details__text).
+   Like the rest, it takes no width from its words, so a long code line or
+   address stays inside the body's column and never widens the card. A long
+   text scrolls in its own box, as a draft PR's body does, and the card's
+   tray drops the Code tray's own scroller. So the card's buttons stay at
+   its bottom edge, in view, and no text passes under them: they need no
+   fill over the card's tint, which lets the window show through. The box
+   takes the Code tray's 48vh less the 8rem that the card's padding, the
+   lines around the text and a wrapped row of buttons take. It is the
+   containing block of what its Markdown positions, such as a link's words
+   for a screen reader, so those scroll with the text. Its padding, which
+   its margin takes back at the top and the sides, leaves a link's focus
+   ring its room at the box's edges. Its bottom margin takes nothing back,
+   so the body's own gap between its blocks (.factory-ask__body) stands
+   between the box's bottom edge and the next block, and a line the edge
+   cuts reads as cut. */
+.factory-ask__summary {
+  position: relative;
+  min-width: 0;
+  max-height: max(6rem, 48vh - 8rem);
+  margin: -2px -4px 0;
+  padding: 2px 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.factory-ask:has(.factory-ask__summary) > .code-decision-tray { max-height: none; overflow: visible; }
+/* A hand-off's summary on a card that proposes its next agent, folded
+   under the card's Start box, so Start stays above it (HandoffFold). The
+   toggle reads as the card's quiet text, and its chevron points right while
+   the fold is closed. Open, the text takes a sign-off's box above, which
+   scrolls on its own, and the tray drops its cap as it does for a sign-off.
+   Like the box, the fold takes no width from its words. */
+.factory-ask__fold { display: grid; gap: 6px; min-width: 0; }
+.factory-ask__fold-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: 500 12.5px/1.4 var(--font-sans);
+  cursor: pointer;
+}
+.factory-ask__fold-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.factory-ask__fold-chevron { flex: none; color: var(--ink-3); transition: transform 120ms ease; }
+.factory-ask__fold-toggle[aria-expanded="false"] .factory-ask__fold-chevron { transform: rotate(-90deg); }
 
 /* Who asks, on which work item, and any state but Open. It is also the
    fold's button, so it reads as text. */
@@ -471,6 +523,7 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
 .factory-ask-row__icon[data-kind="permission"] { color: var(--warning); }
 .factory-ask-row__kind { flex: none; width: 84px; overflow: hidden; color: var(--ink-3); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
 .factory-ask-row__text { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--ink); text-overflow: ellipsis; white-space: nowrap; }
+.factory-ask-row__controls { display: contents; }
 .factory-ask__estimate { color: var(--ink-2); overflow-wrap: anywhere; }
 .factory-ask-row__description {
   min-width: 0;
@@ -482,9 +535,19 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
   text-overflow: ellipsis;
 }
 @container factory-ask-rows (max-width: 639px) {
-  .factory-ask-row[data-factory-ask-kind="plan_review"] { flex-wrap: wrap; row-gap: 2px; }
-  .factory-ask-row[data-factory-ask-kind="plan_review"] .factory-ask-row__text { flex-basis: 0; }
-  .factory-ask-row__description { order: 1; flex: 1 0 100%; max-width: none; padding-inline-start: 25px; box-sizing: border-box; }
+  .factory-ask-row[data-plan-row] {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .factory-ask-row[data-plan-row] .factory-ask-row__kind { width: auto; max-width: 84px; }
+  .factory-ask-row[data-plan-row] .factory-ask-row__controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 10px;
+    max-width: 100%;
+  }
+  .factory-ask-row__description { flex: 1 0 100%; max-width: none; padding-inline-start: 25px; box-sizing: border-box; }
 }
 .factory-ask-row__text code {
   padding: 0 4px;

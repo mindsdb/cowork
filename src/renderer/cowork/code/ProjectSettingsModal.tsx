@@ -261,6 +261,14 @@ export function ProjectSettingsModal({
       });
     }
   });
+  // The Connectors write and the saved revision are read when the editor
+  // opens or resumes; a change to either is no reason to reset the draft.
+  const carryConnectorWrite = useEffectEvent((projectId: string | null) => {
+    if (connectorWrite && connectorWrite.projectId === projectId && connectorWrite.from === initialRevision.current) {
+      initialRevision.current = connectorWrite.to;
+    }
+  });
+  const savedRevision = useEffectEvent(() => project?.settings_revision);
   useEffect(() => {
     if (!open) {
       if (suspended) {
@@ -279,14 +287,12 @@ export function ProjectSettingsModal({
       resumeWithoutReset.current = false;
       initializedProjectId.current = nextProjectId;
       // An account attached during this editor's Connectors detour is already in the draft.
-      if (connectorWrite && connectorWrite.projectId === nextProjectId && connectorWrite.from === initialRevision.current) {
-        initialRevision.current = connectorWrite.to;
-      }
+      carryConnectorWrite(nextProjectId);
       return;
     }
     const projectWasJustCreated = initializedProjectId.current === null && nextProjectId !== null;
     initializedProjectId.current = nextProjectId;
-    initialRevision.current = project?.settings_revision;
+    initialRevision.current = savedRevision();
     setSettingsConflict(false);
     if (projectWasJustCreated) return;
     fillForm();
@@ -294,7 +300,7 @@ export function ProjectSettingsModal({
   // project object before slower playbook work finishes; depending on the full
   // object here would erase the in-progress playbook fields on a recoverable
   // clone/fetch error.
-  }, [defaultEngineId, defaultModel, open, project?.id, suspended, reloadCount]);
+  }, [checkedTeamSources, defaultEngineId, defaultModel, open, project?.id, suspended, reloadCount]);
 
   // Connecting an account from the Connectors detour adds it to the saved
   // project; carry it into a draft that survived the detour so Save keeps it.

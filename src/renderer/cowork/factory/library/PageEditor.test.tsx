@@ -35,7 +35,7 @@ const IDLE_MS = 120_000;
 const MAC = /Mac/.test(navigator.platform);
 const CREATED = '2026-12-06T20:00:00Z';
 const BUILD: PageActor = { kind: 'session', id: 'build-12a' };
-/* Fix login's Start work, which writes the work item's note. */
+/* Fix login's Plan, which writes the work item's note. */
 const START: PageActor = { kind: 'session', id: 'start-12' };
 const YOU: PageActor = { kind: 'user', id: 'owner' };
 
@@ -418,7 +418,7 @@ it('keeps the watcher-stopped notice in Edit, among the page\'s lines between th
   const user = userEvent.setup();
   sidecar(findings, [PAGE_1]);
   render(<LibraryPage {...pageProps} summary={findings} watcherStopped={{ entries: 10_001, largest_folder: 'findings' }} />);
-  const warning = /the most in findings\/, so Cowork stopped watching them for outside edits\./;
+  const warning = /^The folder findings\/ holds over 10,000 items, so Cowork stopped watching it for outside edits\./;
   await screen.findByText('Version 1 of the page.');
   expect(screen.getByText(warning)).toBeInTheDocument();
 

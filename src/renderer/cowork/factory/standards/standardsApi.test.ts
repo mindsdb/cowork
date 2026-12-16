@@ -147,7 +147,9 @@ describe('the memory folder client', () => {
     await expect(setMemoryFolder({ path: 'relative', project_id: null })).rejects.toMatchObject({ status, detail });
   });
 
-  it.each(['invalid_argument', 'memory_folder_private', 'memory_folder_overlaps_code'])('names the 422 refusal %s', async code => {
+  it.each([
+    'invalid_argument', 'memory_folder_private', 'memory_folder_overlaps_code', 'memory_folder_overlaps_library',
+  ])('names the 422 refusal %s', async code => {
     authFetch.mockResolvedValueOnce(Response.json({ detail: code }, { status: 422 }));
     const refusal = await setMemoryFolder({ path: '/Users/me/notes', project_id: null }).catch((error: unknown) => error);
     expect(memoryFolderRefusal(refusal)).toBe(code);

@@ -149,6 +149,16 @@ const AGENT: HostedAgentInfo = {
 
 const OTHER: HostedAgentInfo = { ...AGENT, sessionId: '7c1d2e3f-4a5b-4c6d-8e7f-901a2b3c4d5e', name: 'review-12' };
 
+/* A Library folder that holds the tab's Claude Code config folder, as
+   desktop main names both, and the line beside Resume or Start: it
+   names both folders, the shell variables that move a config folder, and
+   the Project's deletion, since a saved Library folder can't be changed. */
+const NOTES_OVERLAP = { libraryFolder: '/Users/me/notes', configFolder: '/Users/me/notes/claude' };
+const NOTES_OVERLAP_LINE = 'An agent keeps its settings in /Users/me/notes/claude, which is, holds or sits inside /Users/me/notes, a Project’s '
+  + 'Library folder, so the agent would write its own files there. If your shell sets CLAUDE_CONFIG_DIR, CLAUDE_CODE_PLUGIN_CACHE_DIR or '
+  + 'CODEX_HOME to /Users/me/notes/claude, set it to a folder outside /Users/me/notes that doesn’t hold it either, then try again. '
+  + 'Otherwise, delete the Project whose Library folder is /Users/me/notes.';
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => { resolve = done; });
@@ -805,6 +815,24 @@ describe("an Anton agent's tab", () => {
     expect(screen.queryByText(/Agent reports it moved on/)).toBeNull();
   });
 
+  it('shows the estimate on its Anton plan approval and leaves ordinary questions on the same item unlabeled', () => {
+    launch.agents.mockResolvedValue([]);
+    const approval = { ...antonQuestion, ask_id: 'plan', question_id: 'ask:plan', summary: 'Approve the plan?',
+      questions: [{ text: 'Approve the plan?', multi_select: false, is_other: false,
+        options: [{ label: 'Approve', value: 'approve_plan', description: null }] }] };
+    const inbox = (estimate: string) => ({
+      ...inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'anton' }] })),
+      asks: [antonQuestion, { ...approval, estimate_text: estimate }],
+    });
+    const view = render(<FactoryAgentTab {...props} inbox={inbox('2 to 4 h')} />);
+    const card = (prompt: string) => screen.getByRole('heading', { name: 'Anton asks: ' + prompt }).closest('article')!;
+    expect(within(card(approval.summary)).getByText('Estimate: 2 to 4 h')).toBeVisible();
+    view.rerender(<FactoryAgentTab {...props} inbox={inbox('3 to 6 h')} />);
+    expect(within(card(approval.summary)).getByText('Estimate: 3 to 6 h')).toBeVisible();
+    expect(within(card(approval.summary)).queryByText('Estimate: 2 to 4 h')).toBeNull();
+    expect(within(card(antonQuestion.summary)).queryByText(/^Estimate:/)).toBeNull();
+  });
+
   it('ends from its header behind the same confirm body every harness shows', async () => {
     launch.agents.mockResolvedValue([]);
     render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'anton' }] }))} />);
@@ -1044,6 +1072,14 @@ describe('an agent whose process exited', () => {
     launch.resumeAgent.mockResolvedValueOnce({ ok: false, reason: 'extra_folder_unavailable', folder: null });
     await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t resume this agent.');
+  });
+
+  it("names both folders when a Library folder holds the tab's agent config folder, and keeps Resume on", async () => {
+    launch.resumeAgent.mockResolvedValueOnce({ ok: false, reason: 'library_folder_overlaps_config', overlap: NOTES_OVERLAP });
+    await shown({ ...AGENT, launchSeq: 41, running: false, exitCode: 137, resumable: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(NOTES_OVERLAP_LINE);
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeEnabled();
   });
 
   it('names the skill, or the team skill sources, that kept a Resume from starting the agent, and where to fix it', async () => {
@@ -1582,6 +1618,14 @@ describe("the Terminal's lines", () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(line);
     expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled();
     expect(screen.getByTestId('terminal')).toBeVisible();
+  });
+
+  it("names both folders when a Library folder holds the tab's agent config folder at Start, and keeps it on", async () => {
+    launch.startAgain.mockResolvedValueOnce({ ok: false, reason: 'library_folder_overlaps_config', overlap: NOTES_OVERLAP });
+    await shown({ ...CODEX, trustStep: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(NOTES_OVERLAP_LINE);
+    expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled();
   });
 
   it('say to turn Codex’s hooks on, not to trust them, when Codex listed none of Cowork’s hooks', async () => {

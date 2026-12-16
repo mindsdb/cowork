@@ -191,7 +191,7 @@ const buildVersion: PageVersion = {
 };
 const versionBody = (version: number) => (version === 2 ? DESCRIPTION + '\n\n- ' + BUILD_NOTE : DESCRIPTION);
 
-/* Your comment on Start work's finding, with its passage, your note and
+/* Your comment on Plan's finding, with its passage, your note and
    Start work's reply. */
 function commentSend(createdAt: string): TraySendRow {
   const passage: TraySendRowNote = {
@@ -215,7 +215,7 @@ function event(seq: number, kind: string, when: string, sessionId: string | null
 const launching = (seq: number, when: string, sessionId: string, name: string, flowAgent: string, model: string, effort: string | null,
   harness = 'claude_code') => event(seq, 'session.launching', when, sessionId, { name, flow_agent: flowAgent, model, effort }, 'launcher', harness);
 
-/* Start work's launch and end, Build's launch, and Ask about retry limits'
+/* Plan's launch and end, Build's launch, and Ask about retry limits'
    launch: the base's history. */
 const baseEvents = [
   launching(10, mon(9, 14), 'retry-start', 'Start work', 'start_work', 'claude-opus-5-5', 'high'),
@@ -327,7 +327,7 @@ function accountScene(): Scene {
   };
 }
 
-/* WI-Linear-a-Activity: Start work ran twice (8:41 to 9:05 AM, then 9:14 to
+/* WI-Linear-a-Activity: Plan ran twice (8:41 to 9:05 AM, then 9:14 to
    9:52 AM), you stopped Build's first run at 10:31 AM and ended it at
    10:32 AM, and its second run started at 10:36 AM and waits on its plan. */
 function activityScene(): Scene {

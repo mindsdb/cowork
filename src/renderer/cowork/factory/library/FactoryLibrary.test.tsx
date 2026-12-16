@@ -1,19 +1,21 @@
 import { act, fireEvent, render as renderBare, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ReactElement } from 'react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { ToastProvider } from '../../components/ui/Toast';
 import { FactoryLibrary, FactoryLibraryWindow } from './FactoryLibrary';
-import { LibraryPage, WorkItemDescription } from './LibraryPage';
+import { LibraryPage, WorkItemDescription, type LibraryTabTarget } from './LibraryPage';
 import { FactoryLibraryTab } from './FactoryLibraryTab';
 import { LibraryRequests, useLibraryRequests } from './libraryRequests';
+import { DRAW_EVERY_ROW_UP_TO, ESTIMATED_ROW_PX } from './LibraryRows';
+import { MISSING_LINES_UP_TO } from './PageFileLines';
 import { authFetch } from '../../api';
 import { snapshot as inboxSnapshot, workItem as inboxItem } from '../inbox/inboxFixtures';
 import { buildEntries } from '../inbox/inboxModel';
 import { InboxEntriesProvider } from '../inbox/inboxSnapshot';
 import { WorkItemOpenerProvider } from '../inbox/workItemOpener';
 import {
-  defaultPreferences, isDeletable, libraryKinds, readCursor, type FileRestore, type PageActionRequest,
+  defaultPreferences, isDeletable, libraryKinds, readCursor, type ArchivedPageDelete, type FileRestore, type PageActionRequest,
   type PageFileState, type PageKind, type PageSummary, type WatcherStopped,
 } from './pages';
 import { emptyTrayAnswer } from './trayFixtures';
@@ -118,18 +120,24 @@ function fixture(pages: PageSummary[]) {
     if (options.method === 'DELETE') {
       if (page.trashed_at) return json({}, 404);
       if (state.trashStatus !== 204) return json({ detail: { error: 'kind_not_deletable' } }, state.trashStatus);
-      update(id, { trashed_at: new Date().toISOString() });
+      /* The list says Delete for good keeps the file of a page listed from the project's own Library folder. */
+      update(id, { trashed_at: new Date().toISOString(), delete_keeps_file: page.file_origin === 'folder' });
       return new Response(null, { status: 204 });
     }
     if (action === 'restore') {
       if (!page.trashed_at) return json({}, 404);
       if (state.restoreStatus !== 204) return json({}, state.restoreStatus);
-      update(id, { trashed_at: null });
+      update(id, { trashed_at: null, delete_keeps_file: false });
       return new Response(null, { status: 204 });
     }
     if (action === 'delete') {
+      /* Delete for good takes the dialog's word on the file, and the sidecar answers 422 without it. */
+      if (typeof options.body !== 'string') return json({ detail: [{ type: 'missing', loc: ['body'] }] }, 422);
+      const { keep_file } = JSON.parse(options.body) as ArchivedPageDelete;
       if (!page.trashed_at) return json({ detail: { error: 'not_archived' } }, 409);
       if (state.deleteStatus !== 204) return json({}, state.deleteStatus);
+      /* A file the delete keeps, as one the person changed after the list was read, stays unless the dialog said so. */
+      if (page.delete_keeps_file && !keep_file) return json({ detail: { error: 'page_file_kept' } }, 409);
       state.pages = state.pages.filter(row => row.page_id !== id);
       return new Response(null, { status: 204 });
     }
@@ -268,6 +276,9 @@ it('retains just the stream position from the Factory snapshot', async () => {
   expect(await readCursor(new AbortController().signal)).toStrictEqual({ epoch: 5, as_of_seq: 7 });
 });
 
+/* The two sentences after each watcher stop line's first. */
+const WATCH_AGAIN = " Each page is still checked when you open or save it. Remove the items you don't need and restart Cowork to watch it again.";
+
 it('shows the watcher stop for this project, keeps it in the open reader, and clears it after restart', async () => {
   const state = fixture([summary]);
   state.stopped.set('other', { entries: 12_000, largest_folder: 'plans' });
@@ -279,7 +290,8 @@ it('shows the watcher stop for this project, keeps it in the open reader, and cl
   act(() => Stream.instances[0].event('auth', 8, 'library.watcher_stopped', {
     project_id: 'auth', entries: 10_001, largest_folder: 'findings',
   }));
-  const warning = "This project's Library folders hold over 10,000 items, the most in findings/, so Cowork stopped watching them for outside edits. Each page is still checked when you open or save it. Remove the items you don't need and restart Cowork to watch them again.";
+  const warning = 'The folder findings/ holds over 10,000 items, so Cowork stopped watching it for outside edits.'
+    + WATCH_AGAIN;
   expect(await screen.findByText(warning)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: summary.title }));
   expect(await screen.findByText('Initial body')).toBeInTheDocument();
@@ -295,8 +307,23 @@ it('loads an existing watcher stop when the Library opens, even if the project h
   const state = fixture([]);
   state.stopped.set('auth', { entries: 11_000, largest_folder: 'sources' });
   render(<FactoryLibrary projects={[project]} serverOnline />);
-  expect(await screen.findByText(/the most in sources\//)).toBeInTheDocument();
+  expect(await screen.findByText(/^The folder sources\/ holds/)).toBeInTheDocument();
   expect(screen.getByText('No pages yet.')).toBeInTheDocument();
+});
+
+it.each([
+  ['a folder inside the Library folder', 'reports/2026',
+    'The folder reports/2026/ holds over 10,000 items, so Cowork stopped watching it for outside edits.'
+      + WATCH_AGAIN],
+  ['the Library folder itself', '.',
+    "This project's Library folder holds over 10,000 items, so Cowork stopped watching it for outside edits."
+      + WATCH_AGAIN],
+])('names the stopped folder when it is %s', async (_label, largestFolder, warning) => {
+  const state = fixture([]);
+  state.stopped.set('auth', { entries: 10_001, largest_folder: largestFolder });
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  expect(await screen.findByText(warning)).toBeInTheDocument();
+  expect(screen.queryByText(/\.\/ holds/)).toBeNull();
 });
 
 async function openWatchedPage(mode: string) {
@@ -1262,6 +1289,28 @@ it.each([...Object.values(libraryKinds).flat(), 'note', 'resume'] as PageKind[])
   },
 );
 
+/* A workspace opens a relative link in a tab of its own. The tab carries both
+   readings of a Markdown link's `doc-…` fragment, so a page without the
+   heading its slug names opens at the heading whose id is the fragment. */
+it('opens a relative link\'s doc- fragment in a workspace tab at the heading with that id when the page lacks its slug', async () => {
+  const linked = linkedPage('plan');
+  const state = fixture([summary, linked]);
+  state.bodies.set(summary.page_id, '[Follow tools](../' + linked.path + '#doc-tools)');
+  state.bodies.set(linked.page_id, '## Tools\n\nTool passage');
+  const props = workspacePageProps();
+  const opened: LibraryTabTarget[] = [];
+  function Workspace() {
+    const [target, setTarget] = useState<LibraryTabTarget | null>(null);
+    return <FactoryLibraryTab {...props} key={target?.id} pageId={target?.id ?? summary.page_id} heading={target?.heading}
+      fallbackHeading={target?.fallbackHeading} onOpenPage={next => { opened.push(next); setTarget(next); }} />;
+  }
+  render(<Workspace />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Follow tools' }));
+  expect(await screen.findByText('Tool passage')).toBeInTheDocument();
+  expect(opened).toEqual([expect.objectContaining({ id: linked.page_id, heading: 'doc-doc-tools', fallbackHeading: 'doc-tools' })]);
+  expect(screen.queryByText('Section not found')).toBeNull();
+});
+
 it.each(['wrong project', 'wrong directory', 'wrong file', 'missing'])('keeps a relative link with a %s on the source page', async reason => {
   const linked = linkedPage('plan');
   const address = '../' + linked.path;
@@ -1276,6 +1325,113 @@ it.each(['wrong project', 'wrong directory', 'wrong file', 'missing'])('keeps a 
   expect(await screen.findByRole('alert')).toHaveTextContent(address);
   expect(screen.getByRole('heading', { name: summary.title })).toBeInTheDocument();
   expect(state.pages.find(page => page.page_id === linked.page_id)?.read_at).toBeFalsy();
+});
+
+/* A file from the project's own Library folder, listed at `path`. */
+const folderSource = (page_id: string, title: string, path: string): PageSummary => ({
+  ...summary, page_id, kind: 'source', title, path, file_origin: 'folder', writer_session_id: null, writer_flow_agent: null,
+});
+
+/* Files the listing found in the project's own Library folder keep their own
+   names, at any depth, so a link between them names a path and no page id. */
+it('opens a relative link between files from the project\'s own Library folder by their paths in the list', async () => {
+  const from = folderSource('pg_from', 'Login flake', 'reports/2026/login-flake.md');
+  const to = folderSource('pg_to', 'Session store', 'design/Session store.md');
+  const reminded = { ...folderSource('pg_later', 'Later', 'reports/later.md'), remind_later: { until: '2099-01-01T00:00:00Z' } };
+  const state = fixture([summary, from, to, reminded]);
+  state.bodies.set(from.page_id, '[Store](../../design/Session%20store.md#doc-keys) [Later](../later.md) [Gone](gone.md)');
+  state.bodies.set(to.page_id, '## Keys\n\nStore passage');
+  state.bodies.set(reminded.page_id, 'Later passage');
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  fireEvent.click(await screen.findByRole('button', { name: from.title }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Store' }));
+  expect(await screen.findByRole('heading', { name: to.title })).toHaveFocus();
+  expect(screen.getByText('Store passage')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Back/ }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Later' }));
+  expect(await screen.findByText('Later passage')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Back/ }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Gone' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('gone.md');
+  expect(screen.getByRole('heading', { name: from.title })).toBeInTheDocument();
+});
+
+/* Git on macOS can write a file's name in NFD, and the listing stores the name
+   as the disk spells it, while a link typed on a keyboard is in NFC. APFS
+   opens either spelling, so the reader's link opens the page. */
+it('opens a relative link typed in NFC to a file from the project\'s own Library folder whose name is in NFD', async () => {
+  const from = folderSource('pg_from', 'Login flake', 'reports/2026/login-flake.md');
+  const to = folderSource('pg_to', 'Résumé', 'reports/Q4 review/Résumé.md');
+  const state = fixture([summary, from, to]);
+  state.bodies.set(from.page_id, '[Review](../Q4%20review/R%C3%A9sum%C3%A9.md)');
+  state.bodies.set(to.page_id, 'Review passage');
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  fireEvent.click(await screen.findByRole('button', { name: from.title }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Review' }));
+  expect(await screen.findByText('Review passage')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+/* APFS by default opens a name in any case, so the reader's link whose path
+   differs from the one listed file's only in case opens that page: no page
+   sits at the link's exact path, and one page shares its folded key
+   (samePagePath). */
+it('opens a relative link to a file from the project\'s own Library folder whose path differs only in case', async () => {
+  const from = folderSource('pg_from', 'Login flake', 'reports/2026/login-flake.md');
+  const to = folderSource('pg_to', 'Runbook', 'Reports/Runbook.md');
+  const state = fixture([summary, from, to]);
+  state.bodies.set(from.page_id, '[Open runbook](../runbook.md)');
+  state.bodies.set(to.page_id, 'Runbook passage');
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  fireEvent.click(await screen.findByRole('button', { name: from.title }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Open runbook' }));
+  expect(await screen.findByText('Runbook passage')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+/* When two listed files' paths differ from the link's only in case, the link
+   can't say which one it means, so the reader opens neither and stays on the
+   source page. */
+it('keeps a relative link whose path two listed files match only in case on the source page', async () => {
+  const from = folderSource('pg_from', 'Login flake', 'reports/2026/login-flake.md');
+  const titleCase = folderSource('pg_title', 'Title case', 'Design/Store.md');
+  const upperCase = folderSource('pg_upper', 'Upper case', 'DESIGN/STORE.md');
+  const state = fixture([summary, from, titleCase, upperCase]);
+  state.bodies.set(from.page_id, '[Open store](../../design/store.md)');
+  state.bodies.set(titleCase.page_id, 'Title case passage');
+  state.bodies.set(upperCase.page_id, 'Upper case passage');
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  fireEvent.click(await screen.findByRole('button', { name: from.title }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Open store' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('../../design/store.md');
+  expect(screen.getByRole('heading', { name: from.title })).toBeInTheDocument();
+  expect(screen.queryByText(/Title case passage|Upper case passage/)).toBeNull();
+});
+
+/* The sidecar takes a page id from a file's name only at a path in Cowork's
+   own pattern that no other project's page holds (created_page_id). A copy or
+   a move of Cowork's file anywhere else is a page of its own under a new id,
+   listed at its path, so the link opens that page. */
+it('opens a relative link to a file from the project\'s own Library folder whose name carries another page\'s id', async () => {
+  const original = linkedPage('findings');
+  const theirs = { ...linkedPage('plan', 'pg_' + 'c'.repeat(32)), project_id: 'other' };
+  const index = folderSource('pg_index', 'Index', 'index.md');
+  const moved = folderSource('pg_moved', 'Moved trace', 'archive/' + original.path.split('/')[1]);
+  const copied = folderSource('pg_copied', 'Copied plan', theirs.path);
+  const state = fixture([summary, original, theirs, index, moved, copied]);
+  state.bodies.set(index.page_id, '[Moved](' + moved.path + ') [Copied](' + copied.path + ')');
+  state.bodies.set(original.page_id, 'Original passage');
+  state.bodies.set(moved.page_id, 'Moved passage');
+  state.bodies.set(theirs.page_id, 'Their passage');
+  state.bodies.set(copied.page_id, 'Copied passage');
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  fireEvent.click(await screen.findByRole('button', { name: index.title }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Moved' }));
+  expect(await screen.findByText('Moved passage')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Back/ }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Copied' }));
+  expect(await screen.findByText('Copied passage')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).toBeNull();
 });
 
 it('opens an owned page by id across projects and resolves its relative links within its own project', async () => {
@@ -1316,11 +1472,11 @@ it('shows the displayed project’s watcher status across links, stops and recon
   const view = render(<FactoryLibrary {...props} />);
   fireEvent.click(await screen.findByRole('button', { name: summary.title }));
   fireEvent.click(await screen.findByRole('button', { name: 'Other project' }));
-  expect(await screen.findByText(/the most in plan\//)).toBeInTheDocument();
-  expect(screen.queryByText(/the most in findings\//)).toBeNull();
+  expect(await screen.findByText(/^The folder plan\/ holds/)).toBeInTheDocument();
+  expect(screen.queryByText(/^The folder findings\/ holds/)).toBeNull();
 
   view.rerender(<FactoryLibrary {...props} serverOnline={false} />);
-  expect(screen.getByText(/the most in plan\//)).toBeInTheDocument();
+  expect(screen.getByText(/^The folder plan\/ holds/)).toBeInTheDocument();
   state.stopped.delete(remote.project_id);
   view.rerender(<FactoryLibrary {...props} />);
   await waitFor(() => expect(screen.queryByText(/Cowork stopped watching/)).toBeNull());
@@ -1329,9 +1485,9 @@ it('shows the displayed project’s watcher status across links, stops and recon
   act(() => Stream.instances.at(-1)!.event(remote.project_id, 8, 'library.watcher_stopped', {
     project_id: remote.project_id, ...state.stopped.get(remote.project_id),
   }));
-  expect(await screen.findByText(/the most in source\//)).toBeInTheDocument();
+  expect(await screen.findByText(/^The folder source\/ holds/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Library' }));
-  expect(await screen.findByText(/the most in findings\//)).toBeInTheDocument();
+  expect(await screen.findByText(/^The folder findings\/ holds/)).toBeInTheDocument();
 });
 
 it('shows a save to a linked page from another project while its heading is open', async () => {
@@ -1462,6 +1618,11 @@ const pageReads = (id: string) => vi.mocked(authFetch).mock.calls.filter(([url, 
 /* The body of each Restore file request the window sent. */
 const fileRestores = () => vi.mocked(authFetch).mock.calls.flatMap(([url, options]) =>
   new URL(url).pathname.endsWith('/file') ? [JSON.parse(String(options?.body)) as FileRestore] : []);
+/* Each Delete for good the window sent: its page and its body. */
+const deleteRequests = () => vi.mocked(authFetch).mock.calls.flatMap(([url, options]) => {
+  const id = new URL(url).pathname.match(/\/pages\/([^/]+)\/delete$/)?.[1];
+  return id ? [[id, JSON.parse(String(options?.body)) as ArchivedPageDelete]] : [];
+});
 /* A page archived `archivedAgo` milliseconds ago. */
 function trashed(id: string, title: string, kind: PageKind, archivedAgo = DAY): PageSummary {
   return { ...summary, page_id: id, title, kind, trashed_at: new Date(Date.now() - archivedAgo).toISOString() };
@@ -1803,6 +1964,172 @@ it("says when Cowork couldn't remove a page's file, keeps the page archived with
   expect(pageWrites()).toEqual([['POST', '/pages/old/delete'], ['POST', '/pages/old/delete'], ['POST', '/pages/old/delete']]);
 });
 
+/* What the dialogs say about a page's file. */
+const DELETE_KEEPS_FILE = 'Cowork removes the page and every version. Your file stays in the folder. You can’t undo this.';
+const DELETE_REMOVES_FILE = 'Cowork removes the page, every version and its file. You can’t undo this.';
+
+/* Deletes the archived page titled `title` from its row and its dialog,
+   which says `body` about the page's file and not the other. */
+async function deleteFromDialog(user: ReturnType<typeof userEvent.setup>, title: string, body: string) {
+  await user.click(screen.getByRole('button', { name: 'Delete · ' + title }));
+  const dialog = await screen.findByRole('dialog', { name: 'Delete this page for good?' });
+  expect(within(dialog).getByText(body)).toBeInTheDocument();
+  expect(within(dialog).queryByText(body === DELETE_KEEPS_FILE ? DELETE_REMOVES_FILE : DELETE_KEEPS_FILE)).toBeNull();
+  await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+}
+
+/* The list says for each archived page whether Delete for good leaves its
+   file (delete_keeps_file): a page listed from the project's own Library
+   folder always does, and a page Cowork made there does once the person
+   changed its file. The dialog says which, and Delete sends back what it
+   said, so the sidecar never removes a file the dialog said stays. */
+it('archives pages of the project’s own Library folder, says on Delete for good whether each file stays, and sends what it said', async () => {
+  const user = userEvent.setup();
+  const state = fixture([
+    summary,
+    folderPage('listed', 'source', 'Session store', 'design/Session store.md'),
+    { ...summary, page_id: 'made', kind: 'plan', title: 'Login plan', file_origin: 'cowork' },
+    { ...trashed('edited', 'Cookie notes', 'findings'), file_origin: 'cowork', delete_keeps_file: true },
+  ]);
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await screen.findByRole('tab', { name: 'Archived 1' });
+  /* Archive sends the same request for a listed page as for any other. */
+  for (const title of ['Session store', 'Login plan']) {
+    await user.click(screen.getByRole('button', { name: 'Page actions · ' + title }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: title })).toBeNull());
+  }
+  expect(pageWrites()).toEqual([['DELETE', '/pages/listed'], ['DELETE', '/pages/made']]);
+  await user.click(screen.getByRole('tab', { name: 'Archived 3' }));
+  /* Archived names the listed page's file on its gray line, as the list does. */
+  await waitFor(() => expect(within(pageRow('listed')!).getByText('design/Session store.md'))
+    .toHaveClass('factory-library-row__second'));
+  expect(pageRow('made')!.querySelector('.factory-library-row__second')).toBeNull();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Delete · Session store' })).toBeEnabled());
+  await deleteFromDialog(user, 'Session store', DELETE_KEEPS_FILE);
+  await waitFor(() => expect(pageRow('listed')).toBeNull());
+  await deleteFromDialog(user, 'Login plan', DELETE_REMOVES_FILE);
+  await waitFor(() => expect(pageRow('made')).toBeNull());
+  await deleteFromDialog(user, 'Cookie notes', DELETE_KEEPS_FILE);
+  await waitFor(() => expect(pageRow('edited')).toBeNull());
+  expect(deleteRequests()).toEqual([['listed', { keep_file: true }], ['made', { keep_file: false }], ['edited', { keep_file: true }]]);
+  expect(state.pages.map(page => page.page_id)).toEqual(['p1']);
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+/* A listing makes the person's own README.md, context.md, state.md or log.md
+   at the top of the project's Library folder the project's page of that kind
+   only while the project has none. That page lists under Project notes with
+   its path, and no window archives its kind. */
+it('lists the person’s own README.md as the project’s README while the project has none, with its path and no Archive', async () => {
+  const user = userEvent.setup();
+  fixture([summary, folderPage('file', 'readme', 'Auth service', 'README.md')]);
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await user.click(await screen.findByRole('tab', { name: 'Project notes 1' }));
+  expectKindChip('file', 'Project notes');
+  expect(within(pageRow('file')!).getByText('README.md')).toHaveClass('factory-library-row__second');
+  await user.click(screen.getByRole('button', { name: 'Page actions · Auth service' }));
+  expect(await screen.findByRole('menuitem', { name: /Remind me later/ })).toBeInTheDocument();
+  expect(screen.queryByRole('menuitem', { name: 'Archive' })).toBeNull();
+});
+
+/* Beside the project's page of that kind, such as the README the
+   coordinator's go made from its template, the file lists as a Source with
+   its path, and Archive takes it as any Source. The project's own page stays
+   under Project notes, and no listing archives it. */
+it('lists the person’s own README.md as a Source beside the project’s README, and archives it as any Source', async () => {
+  const user = userEvent.setup();
+  fixture([
+    summary,
+    { ...summary, page_id: 'template', kind: 'readme', title: 'README', path: 'README-template.md', work_item_id: null,
+      work_item_title: null, writer_session_id: null, writer_flow_agent: null, file_origin: 'cowork' },
+    folderPage('file', 'source', 'Auth service', 'README.md'),
+  ]);
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await user.click(await screen.findByRole('tab', { name: 'Project notes 1' }));
+  expect(screen.getByRole('button', { name: 'README' })).toBeInTheDocument();
+  expect(pageRow('file')).toBeNull();
+
+  await user.click(screen.getByRole('tab', { name: 'Sources 1' }));
+  expectKindChip('file', 'Source');
+  expect(within(pageRow('file')!).getByText('README.md')).toHaveClass('factory-library-row__second');
+  expect(pageRow('template')).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Page actions · Auth service' }));
+  await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+  await waitFor(() => expect(pageRow('file')).toBeNull());
+  expect(pageWrites()).toEqual([['DELETE', '/pages/file']]);
+  await user.click(screen.getByRole('tab', { name: 'Archived 1' }));
+  await waitFor(() => expect(within(pageRow('file')!).getByText('README.md')).toHaveClass('factory-library-row__second'));
+  expect(pageRow('template')).toBeNull();
+});
+
+/* An archived page stays in Archived while its archive runs and until a list
+   read shows it archived: only that read carries the sidecar's word on its
+   file, so Delete waits for it. */
+it('turns Delete on for a page just archived once a list read carries the sidecar’s word on its file', async () => {
+  const user = userEvent.setup();
+  fixture([summary, folderPage('listed', 'source', 'Session store', 'design/Session store.md')]);
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await user.click(await screen.findByRole('button', { name: 'Page actions · Session store' }));
+  const listRead = holdListReads();
+  await user.click(await screen.findByRole('menuitem', { name: 'Archive' }));
+  expect(await screen.findByText('Page archived.')).toBeInTheDocument();
+  await user.click(screen.getByRole('tab', { name: 'Archived 1' }));
+  expect(screen.getByRole('button', { name: 'Delete · Session store' })).toBeDisabled();
+  await act(async () => listRead.resolve());
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Delete · Session store' })).toBeEnabled());
+  await deleteFromDialog(user, 'Session store', DELETE_KEEPS_FILE);
+  await waitFor(() => expect(pageRow('listed')).toBeNull());
+  expect(deleteRequests()).toEqual([['listed', { keep_file: true }]]);
+});
+
+/* The person changed a file Cowork made after the list was read, so the
+   sidecar now keeps it, and refuses the delete the dialog described with
+   409 `page_file_kept`. Nothing changed: the line says so, with no Retry,
+   which would send the same word again, and the list read that follows has
+   the next dialog say the file stays. */
+it('says a Delete found the file changed and kept, and the next Delete says the file stays', async () => {
+  const user = userEvent.setup();
+  const state = fixture([summary, { ...trashed('edited', 'Cookie notes', 'findings'), file_origin: 'cowork', delete_keeps_file: false }]);
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await user.click(await screen.findByRole('tab', { name: 'Archived 1' }));
+  state.pages = state.pages.map(page => page.page_id === 'edited' ? { ...page, delete_keeps_file: true } : page);
+  await deleteFromDialog(user, 'Cookie notes', DELETE_REMOVES_FILE);
+  const kept = 'Couldn’t delete “Cookie notes”, because its file changed and now stays in the folder. '
+    + 'The page stays in Archived. Delete it again to remove only the page.';
+  expect(await screen.findByText(kept)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Retry · Cookie notes' })).toBeNull();
+  expect(screen.getByText('Cookie notes')).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: 'Archived 1' })).toBeInTheDocument();
+  await settle();
+  await deleteFromDialog(user, 'Cookie notes', DELETE_KEEPS_FILE);
+  await waitFor(() => expect(pageRow('edited')).toBeNull());
+  expect(screen.queryByText(kept)).toBeNull();
+  expect(deleteRequests()).toEqual([['edited', { keep_file: false }], ['edited', { keep_file: true }]]);
+  expect(state.pages.map(page => page.page_id)).toEqual(['p1']);
+});
+
+/* A delete that keeps the file removes nothing of the person's, so a file
+   Cowork couldn't reach then fails the delete without naming a removal. */
+it('names no file removal when a Delete that keeps the file fails on it, and offers Retry', async () => {
+  const user = userEvent.setup();
+  const state = fixture([summary, { ...trashed('listed', 'Session store', 'source'), file_origin: 'folder', delete_keeps_file: true }]);
+  const serve = vi.mocked(authFetch).getMockImplementation()!;
+  let unwritable = true;
+  vi.mocked(authFetch).mockImplementation((url, options) => new URL(url).pathname.endsWith('/listed/delete') && unwritable
+    ? Promise.resolve(json({ detail: { error: 'page_file_unwritable' } }, 409)) : serve(url, options));
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  await user.click(await screen.findByRole('tab', { name: 'Archived 1' }));
+  await deleteFromDialog(user, 'Session store', DELETE_KEEPS_FILE);
+  expect(await screen.findByText('Couldn’t delete “Session store”.')).toBeInTheDocument();
+  expect(screen.queryByText(/couldn’t remove its file/)).toBeNull();
+  unwritable = false;
+  await user.click(screen.getByRole('button', { name: 'Retry · Session store' }));
+  await waitFor(() => expect(pageRow('listed')).toBeNull());
+  expect(deleteRequests()).toEqual([['listed', { keep_file: true }], ['listed', { keep_file: true }]]);
+  expect(state.pages.map(page => page.page_id)).toEqual(['p1']);
+});
+
 it('moves focus to the heading after a Delete fails, since the dialog closed while the row\'s Delete was off', async () => {
   const user = userEvent.setup();
   const state = fixture([summary, trashed('old', 'Old plan', 'plan')]);
@@ -1887,6 +2214,23 @@ it('shows a line under the tabs, above the list, for each missing file, with Rem
   expect(pageWrites()).toEqual([
     ['POST', '/pages/p1/file'], ['POST', '/pages/p1/file'], ['POST', '/pages/st/file'], ['DELETE', '/pages/pl'],
   ]);
+});
+
+it('counts the missing files in one line past MISSING_LINES_UP_TO pages, as when a folder of pages moves away', async () => {
+  const missingPages = (count: number) => Array.from({ length: count },
+    (_, n) => ({ ...summary, page_id: 'm' + n, title: 'Missing ' + n, file_missing: true }));
+  const state = fixture(missingPages(MISSING_LINES_UP_TO));
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  expect(await screen.findByText('Missing 0: its file is missing on disk.')).toBeInTheDocument();
+  expect(screen.getAllByRole('button', { name: /^Restore file · Missing / })).toHaveLength(MISSING_LINES_UP_TO);
+
+  state.pages = missingPages(1_234);
+  act(() => Stream.instances[0].event('auth', 8));
+  const line = await screen.findByText('1,234 pages’ files are missing on disk.');
+  expect(line.closest('[role="status"]')).not.toBeNull();
+  expect(screen.getByRole('tablist').compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.queryByText(/its file is missing on disk/)).toBeNull();
+  expect(screen.queryAllByRole('button', { name: /^Restore file|^Remove from the Library/ })).toHaveLength(0);
 });
 
 it('says why a page shows its last version read-only, and restores its file only after a confirm', async () => {
@@ -2797,6 +3141,194 @@ it('counts only unread pages on the kind tabs with unread only, and every page w
   await display(user, 'Unread first');
   expect(await screen.findByRole('tab', { name: 'All 6' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'Plans 1' })).toBeInTheDocument();
+});
+
+/* A page the listing found in the project's Library folder, as the boards
+   R8-List v2 and E-Project v2 draw it: no work item, no writer. */
+function folderPage(page_id: string, kind: PageKind, title: string, path: string, changes: Partial<PageSummary> = {}): PageSummary {
+  return {
+    ...summary, page_id, kind, title, path, file_origin: 'folder', work_item_id: null, work_item_title: null,
+    writer_session_id: null, writer_flow_agent: null, read_at: summary.updated_at, ...changes,
+  };
+}
+const pageRow = (pageId: string) => document.querySelector<HTMLElement>(`[data-page-id="${pageId}"]`);
+
+it('names a folder page’s file on its gray line and its date in the time column, and gives a Cowork page no gray line', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 11, 4, 22, 41));
+  const now = new Date().toISOString();
+  fixture([
+    folderPage('flake', 'source', 'Login flake: the cookie parser throws', 'reports/2026-12-04-login-flake.md',
+      { updated_at: '2025-12-04T10:00:00Z' }),
+    folderPage('readme', 'readme', 'README', 'README.md', { updated_at: now }),
+    { ...summary, file_origin: 'cowork' },
+    { ...summary, page_id: 'older', title: 'Written before the field' },
+    { ...folderPage('context', 'context', 'Context', 'context.md'), file_origin: 'cowork' },
+    folderPage('trashed', 'source', 'Session store', 'design/Session store.md', { trashed_at: summary.updated_at }),
+  ]);
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  expect(await screen.findByRole('tab', { name: 'All 5' })).toBeInTheDocument();
+  const path = within(pageRow('flake')!).getByText('reports/2026-12-04-login-flake.md');
+  // The gray line holds the path alone, and library-list.css cuts it short rather than wrapping it.
+  expect(path).toHaveClass('factory-library-row__second');
+  expect(pageRow('flake')).toHaveClass('factory-library-row--two');
+  expect(within(pageRow('flake')!).getByText('Dec 4, 2025').closest('time')).toHaveAttribute('dateTime', '2025-12-04T10:00:00Z');
+  expect(within(pageRow('readme')!).getByText('README.md')).toHaveClass('factory-library-row__second');
+  expect(within(pageRow('readme')!).queryByText(/Auth/)).toBeNull();
+  expect(within(pageRow('readme')!).getByText(/^today, 10:41\sPM$/).tagName).toBe('TIME');
+  // A page Cowork wrote, or one from a sidecar that sends no origin, names no path: its bar names its work item or project.
+  for (const id of ['p1', 'older', 'context']) {
+    expect(pageRow(id)!.querySelector('.factory-library-row__second')).toBeNull();
+    expect(pageRow(id)).not.toHaveClass('factory-library-row--two');
+  }
+  expect(within(pageRow('p1')!).queryByText(summary.path)).toBeNull();
+  expect(within(pageRow('context')!).queryByText('context.md')).toBeNull();
+  expect(bars().map(bar => bar.textContent)).toEqual(['Fix login 2', 'Auth 3']);
+  fireEvent.click(screen.getByRole('tab', { name: 'Sources 1' }));
+  expect(within(pageRow('flake')!).getByText('reports/2026-12-04-login-flake.md')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: 'Archived 1' }));
+  expect(within(pageRow('trashed')!).getByText('design/Session store.md')).toHaveClass('factory-library-row__second');
+});
+
+/* happy-dom has no layout. This gives the Library's scroll element a 600 px
+   view and each drawn row the height the list estimates for a row it hasn't
+   measured. A group's rows stack from where the groups above it end, each
+   group as tall as its rows and the gaps that stand for the rows it doesn't
+   draw; a group bar takes no height. So each group's list draws the rows a
+   real window would, and each window below is exact. */
+const ROW_PX = ESTIMATED_ROW_PX;
+function layOutRows() {
+  const scroller = () => document.querySelector<HTMLElement>('.overflow-y-auto');
+  const rect = Element.prototype.getBoundingClientRect;
+  /* Where a list's first row starts in the scroll element's content: under every list above it. */
+  function listTop(list: Element | null) {
+    let top = 0;
+    for (const other of document.querySelectorAll<HTMLElement>('[role="tabpanel"] [role="list"]')) {
+      if (other === list) break;
+      for (const child of other.children) {
+        top += child instanceof HTMLElement && child.dataset.pageId ? ROW_PX : parseFloat((child as HTMLElement).style.height) || 0;
+      }
+    }
+    return top;
+  }
+  /* A windowed list's row carries its index. The tab panel that scrolls the
+     list carries an index of its own, and isn't a row. */
+  const rowIndex = (element: Element) => element instanceof HTMLElement && element.dataset.pageId !== undefined
+    ? element.dataset.index : undefined;
+  const spies = [
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this === scroller() ? 600 : 0;
+    }),
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return rowIndex(this) === undefined ? 0 : ROW_PX;
+    }),
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const index = rowIndex(this);
+      if (index === undefined) return rect.call(this);
+      const top = listTop(this.closest('[role="list"]')) + Number(index) * ROW_PX;
+      return new DOMRect(0, top - (scroller()?.scrollTop ?? 0), 800, ROW_PX);
+    }),
+  ];
+  onTestFinished(() => { for (const spy of spies) spy.mockRestore(); });
+  return {
+    drawn: () => [...document.querySelectorAll<HTMLElement>('[role="tabpanel"] [data-page-id]')].map(row => row.dataset.pageId),
+    scrollTo(top: number) {
+      const element = scroller()!;
+      element.scrollTop = top;
+      fireEvent.scroll(element);
+    },
+  };
+}
+const findings = (count: number, title = (n: number) => 'Finding ' + n) =>
+  Array.from({ length: count }, (_, n) => ({ ...summary, page_id: 'f' + n, title: title(n) }));
+
+it('draws every row of a list that holds up to DRAW_EVERY_ROW_UP_TO pages, and only the rows in view of a longer one', async () => {
+  const state = fixture(findings(DRAW_EVERY_ROW_UP_TO));
+  const layout = layOutRows();
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  expect(await screen.findByRole('tab', { name: 'All 100' })).toBeInTheDocument();
+  expect(layout.drawn()).toHaveLength(DRAW_EVERY_ROW_UP_TO);
+  state.pages = findings(DRAW_EVERY_ROW_UP_TO + 1);
+  act(() => Stream.instances[0].event('auth', 8));
+  expect(await screen.findByRole('tab', { name: 'All 101' })).toBeInTheDocument();
+  // The fifteen rows that meet the 600 px view, and 8 rows past its bottom edge.
+  expect(layout.drawn()).toEqual(Array.from({ length: 23 }, (_, n) => 'f' + n));
+  layout.scrollTo(50 * ROW_PX);
+  // Rows 50 to 64 meet the view; 8 rows past each edge.
+  expect(layout.drawn()).toEqual(Array.from({ length: 31 }, (_, n) => 'f' + (n + 42)));
+});
+
+it('keeps focus on its row when the list grows past DRAW_EVERY_ROW_UP_TO pages', async () => {
+  const state = fixture(findings(DRAW_EVERY_ROW_UP_TO));
+  const layout = layOutRows();
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  expect(await screen.findByRole('tab', { name: 'All 100' })).toBeInTheDocument();
+  // A row near the end holds focus while the list shows its top, as after the wheel scrolls it away.
+  const focused = screen.getByRole('button', { name: 'Finding 95' });
+  act(() => focused.focus());
+  state.pages = findings(DRAW_EVERY_ROW_UP_TO + 1);
+  act(() => Stream.instances[0].event('auth', 8));
+  expect(await screen.findByRole('tab', { name: 'All 101' })).toBeInTheDocument();
+  expect(layout.drawn()).toEqual([...Array.from({ length: 23 }, (_, n) => 'f' + n), 'f95']);
+  expect(focused, 'the row stayed in the document').toBeInTheDocument();
+  expect(focused).toHaveFocus();
+});
+
+it('counts, switches pills and selects a range across rows two long groups haven’t drawn', async () => {
+  const user = userEvent.setup();
+  fixture([
+    ...findings(150),
+    ...Array.from({ length: 1120 }, (_, n) => folderPage('s' + n, 'source', 'Note ' + n, `archive/2025/drafts/n${n}.md`)),
+  ]);
+  const layout = layOutRows();
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  // Counts take the locale's grouping, as the boards draw them.
+  expect(await screen.findByRole('tab', { name: 'All 1,270' })).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: 'Findings 150' })).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: 'Sources 1,120' })).toBeInTheDocument();
+  expect(bars().map(bar => bar.textContent)).toEqual(['Fix login 150', 'Auth 1,120']);
+  /* The work item's group draws the fifteen rows in the 600 px view and 8
+     past its bottom edge. The project's group starts 6,000 px down, under the
+     work item's 150 rows, and draws its first row and 8 past it. */
+  expect(layout.drawn()).toEqual([
+    ...Array.from({ length: 23 }, (_, n) => 'f' + n), ...Array.from({ length: 9 }, (_, n) => 's' + n),
+  ]);
+  expect(pageRow('s1119')).toBeNull();
+
+  // Shift-click picks every page between the two rows, drawn or not, and the first row keeps focus drawn.
+  fireEvent.click(screen.getByRole('button', { name: 'Finding 0' }), { metaKey: true });
+  expect(pageRow('f0')).toHaveFocus();
+  layout.scrollTo(1270 * ROW_PX - 600);
+  expect(pageRow('f0')).not.toBeNull();
+  expect(pageRow('f60')).toBeNull();
+  expect(pageRow('s1119')).not.toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Note 1119' }), { shiftKey: true });
+  expect(screen.getByRole('toolbar', { name: '1,270 selected' })).toBeInTheDocument();
+
+  await user.click(screen.getByRole('tab', { name: 'Sources 1,120' }));
+  expect(screen.queryByRole('toolbar')).toBeNull();
+  /* The pill keeps the scroll element's place, past the shorter pill's end,
+     so it shows its last fifteen rows and 8 above them. The project's group
+     is the same list in both pills, so Note 1119's row, which last held
+     focus, stays drawn when the list scrolls back to its top. */
+  expect(layout.drawn()).toEqual(Array.from({ length: 23 }, (_, n) => 's' + (n + 1097)));
+  layout.scrollTo(0);
+  expect(layout.drawn()).toEqual([...Array.from({ length: 23 }, (_, n) => 's' + n), 's1119']);
+  expect(within(pageRow('s0')!).getByText('archive/2025/drafts/n0.md')).toBeInTheDocument();
+});
+
+it('draws a row the list scrolled away when focus returns to it from its page', async () => {
+  fixture(findings(300));
+  const layout = layOutRows();
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  expect(await screen.findByRole('tab', { name: 'All 300' })).toBeInTheDocument();
+  layout.scrollTo(200 * ROW_PX);
+  fireEvent.click(screen.getByRole('button', { name: 'Finding 205' }));
+  await settle();
+  expect(screen.getByRole('heading', { name: 'Finding 205' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Library' }));
+  expect(screen.getByRole('button', { name: 'Finding 205' })).toHaveFocus();
+  expect(pageRow('f0')).not.toBeNull();
 });
 
 it("leaves a folded group's rows out of a Shift-click range, and drops a selected row from the selection when its group folds", async () => {

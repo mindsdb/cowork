@@ -77,13 +77,16 @@ export default function UtilitiesView({ kind, project, onRefreshArtifacts, proje
     hasFactoryMemory ? factoryInbox.load.fileRead ?? 0 : null,
     hasFactoryMemory ? (factoryInbox.load.snapshot?.recent_rule_saves ?? []).map(card => card.ask_id).sort() : null]);
 
-  useEffect(() => {
+  const projectPath = project?.path;
+  const [seen, setSeen] = useState({ kind, projectPath });
+  if (seen.kind !== kind || seen.projectPath !== projectPath) {
+    setSeen({ kind, projectPath });
     setData(null);
     setSelected(null);
     setStatus('');
     setListingError('');
     setListedRevision(null);
-  }, [kind, project?.path]);
+  }
 
   // Read all projects' slots and keep the editor mounted across new snapshots.
   // Discard late listing responses when a decision starts a fresh read.

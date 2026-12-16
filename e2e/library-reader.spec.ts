@@ -13,7 +13,7 @@ test('a new version keeps the block the reader was at in place and names who sav
   await expect(page.locator('body[data-ready="1"]')).toBeAttached();
   const { before, after } = await page.evaluate(() => (window as unknown as { placement: { before: number; after: number } }).placement);
   expect(Math.abs(after - before), `Finding 9 moved from ${before}px to ${after}px`).toBeLessThanOrEqual(1);
-  await expect(page.getByRole('status').filter({ hasText: 'Start work saved version 4' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Plan saved version 4' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Finding 9', exact: true })).toBeInViewport();
 });
 

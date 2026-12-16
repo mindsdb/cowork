@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
 import {
-  deleteArchivedPage, LibraryHttpError, listPagesWithTrash, listWorkItemPages, moveToTrash, refusedFileState, restoreFile, restoreFromTrash,
-  restoreVersion, uploadPageImage,
+  deleteArchivedPage, LibraryHttpError, listPagesWithTrash, listWorkItemPages, moveToTrash, readRelativeLinkPage, refusedFileState,
+  restoreFile, restoreFromTrash, restoreVersion, uploadPageImage,
 } from './pages';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: '/api/v1' }));
@@ -27,11 +27,23 @@ const conflict = (error: string) => Response.json({ detail: { error } }, { statu
 it.each([
   ['moveToTrash', moveToTrash, 'DELETE', page],
   ['restoreFromTrash', restoreFromTrash, 'POST', page + '/restore'],
-  ['deleteArchivedPage', deleteArchivedPage, 'POST', page + '/delete'],
 ] as const)('%s sends %s %s with no body', async (_name, request, method, url) => {
   vi.mocked(authFetch).mockResolvedValue(new Response(null, { status: 204 }));
   await request('page/1');
   expect(sent()).toEqual([{ method, url, body: null }]);
+});
+
+it('sends Delete for good with what its dialog said about the page\'s file', async () => {
+  vi.mocked(authFetch).mockImplementation(async () => new Response(null, { status: 204 }));
+  await deleteArchivedPage('page/1', { keep_file: true });
+  await deleteArchivedPage('page/1', { keep_file: false });
+  expect(sent()).toEqual([
+    { method: 'POST', url: page + '/delete', body: '{"keep_file":true}' },
+    { method: 'POST', url: page + '/delete', body: '{"keep_file":false}' },
+  ]);
+  for (const [, init] of vi.mocked(authFetch).mock.calls) {
+    expect(init?.headers).toEqual({ 'Content-Type': 'application/json' });
+  }
 });
 
 it('sends Restore file unconfirmed unless the caller says the user confirmed', async () => {
@@ -80,7 +92,7 @@ it('reads the code of Delete’s 409 from its detail, as the sidecar sends it', 
 it.each([
   ['moveToTrash', moveToTrash, 403],
   ['restoreFromTrash', restoreFromTrash, 404],
-  ['deleteArchivedPage', deleteArchivedPage, 404],
+  ['deleteArchivedPage', (pageId: string) => deleteArchivedPage(pageId, { keep_file: false }), 404],
 ] as const)('%s throws LibraryHttpError with no code for a %s', async (_name, request, status) => {
   vi.mocked(authFetch).mockResolvedValue(Response.json({ detail: 'window_proof_required' }, { status }));
   const error = await request('page/1').catch((thrown: unknown) => thrown);
@@ -88,11 +100,14 @@ it.each([
   expect(error).toMatchObject({ status, code: null });
 });
 
-it('reads Delete for good\'s refusal of a listed page as a 409 that names not_archived', async () => {
-  vi.mocked(authFetch).mockResolvedValue(conflict('not_archived'));
-  const error = await deleteArchivedPage('page/1').catch((thrown: unknown) => thrown);
+it.each([
+  ['a listed page', 'not_archived'],
+  ['a delete told to remove a file the sidecar keeps', 'page_file_kept'],
+])('reads Delete for good\'s refusal of %s as a 409 that names %s', async (_case, code) => {
+  vi.mocked(authFetch).mockResolvedValue(conflict(code));
+  const error = await deleteArchivedPage('page/1', { keep_file: false }).catch((thrown: unknown) => thrown);
   expect(error).toBeInstanceOf(LibraryHttpError);
-  expect(error).toMatchObject({ status: 409, code: 'not_archived' });
+  expect(error).toMatchObject({ status: 409, code });
 });
 
 it.each([
@@ -138,6 +153,70 @@ it("lists a work item's pages by its id, with no search words, and keeps only th
   const [{ method, url }] = sent();
   expect(method).toBe('GET');
   expect(Object.fromEntries(new URL(url, 'http://x').searchParams)).toEqual({ project_id: 'project-1', work_item_id: 'item-1' });
+});
+
+/* Answers the project's list with `pages` and a page's read with its row, as
+   the sidecar does; any other read is a 404. */
+function library(pages: { page_id: string; project_id: string; kind: string; path: string }[]) {
+  vi.mocked(authFetch).mockImplementation(async url => {
+    const { pathname } = new URL(String(url), 'http://x');
+    if (pathname.endsWith('/pages')) return Response.json({ pages, watcher_stopped: null });
+    const page = pages.find(row => pathname.endsWith('/pages/' + row.page_id));
+    return page ? Response.json({ ...page, version: 1, body_markdown: '' }) : new Response(null, { status: 404 });
+  });
+}
+
+/* The requests' paths, without the API's base. */
+const paths = () => sent().map(({ url }) => new URL(url, 'http://x').pathname.replace('/api/v1/factory/library', ''));
+
+/* A file the listing found in the project's own Library folder names no page
+   id, so a link finds its page by path in the project's list: the page at
+   exactly that path first, then the one page whose path matches it under the
+   sidecar's path_key. Two pages that match only that way leave the link
+   without a page. */
+it.each([
+  ['the page at exactly the link\'s path over one in another case', ['notes/Plan.md', 'notes/plan.md'], 'notes/plan.md', 'pg_1'],
+  ['the one page whose path differs from the link\'s only in case', ['notes/Plan.md', 'notes/other.md'], 'notes/plan.md', 'pg_0'],
+  ['no page when two pages differ from the link\'s path only in case', ['notes/Plan.md', 'notes/PLAN.md'], 'notes/plan.md', null],
+  ['no page when no path matches', ['notes/plan.md'], 'notes/plans.md', null],
+] as const)('finds %s', async (_case, listed, path, id) => {
+  library(listed.map((pagePath, index) => ({ page_id: `pg_${index}`, project_id: 'project-1', kind: 'source', path: pagePath })));
+  const page = await readRelativeLinkPage('project-1', { id: null, path }, signal);
+  expect(page?.page_id ?? null).toBe(id);
+  expect(paths()).toEqual(['/pages', ...id ? ['/pages/' + id] : []]);
+});
+
+const NAMED = 'pg_0123456789abcdef0123456789abcdef';
+
+it('reads the page whose id a link\'s file name carries when it sits at the link\'s path, without the list', async () => {
+  library([{ page_id: NAMED, project_id: 'project-1', kind: 'findings', path: `findings/2026-01-01-trace-${NAMED}.md` }]);
+  const page = await readRelativeLinkPage('project-1', { id: NAMED, path: `Findings/2026-01-01-trace-${NAMED}.md` }, signal);
+  expect(page?.page_id).toBe(NAMED);
+  expect(paths()).toEqual(['/pages/' + NAMED]);
+});
+
+/* The sidecar takes an id from a file's name only at a path Cowork wrote that
+   no other project's page holds (created_page_id), and lists a move or a copy
+   of Cowork's file as a page of its own under a new id. */
+it.each([
+  ['sits at another path', 'project-1', `findings/2026-01-01-trace-${NAMED}.md`, `archive/2026-01-01-trace-${NAMED}.md`],
+  ['is another project\'s', 'project-2', `findings/2026-01-01-trace-${NAMED}.md`, `findings/2026-01-01-trace-${NAMED}.md`],
+])('reads the page listed at a link\'s path when the page its file name names %s', async (_case, projectId, namedPath, path) => {
+  library([
+    { page_id: NAMED, project_id: projectId, kind: 'findings', path: namedPath },
+    { page_id: 'pg_listed', project_id: 'project-1', kind: 'source', path },
+  ]);
+  const page = await readRelativeLinkPage('project-1', { id: NAMED, path }, signal);
+  expect(page?.page_id).toBe('pg_listed');
+  expect(paths()).toEqual(['/pages/' + NAMED, '/pages', '/pages/pg_listed']);
+});
+
+it('reads no page when neither the page a link\'s file name names nor a listed page sits at its path', async () => {
+  library([{ page_id: NAMED, project_id: 'project-1', kind: 'findings', path: `findings/2026-01-01-trace-${NAMED}.md` }]);
+  await expect(readRelativeLinkPage('project-1', { id: NAMED, path: `archive/2026-01-01-trace-${NAMED}.md` }, signal))
+    .resolves.toBeNull();
+  await expect(readRelativeLinkPage('project-1', { id: 'pg_' + 'f'.repeat(32), path: 'archive/gone.md' }, signal))
+    .resolves.toBeNull();
 });
 
 describe('uploadPageImage', () => {

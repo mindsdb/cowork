@@ -80,6 +80,20 @@ describe('pageImageSource', () => {
   ])('refuses %s', (_label, src) => {
     expect(pageImageSource(src, PAGE)).toEqual({ kind: 'refused' });
   });
+
+  /* A page the listing found in a project's own Library folder sits at its
+     own path, at any depth, so its images resolve against its own folder: a
+     top-level README.md's `..` leaves the Library folder, and a deep note's
+     `../..` stays inside it. */
+  it.each([
+    ['README.md', 'logo.png', { kind: 'file', path: 'logo.png' }],
+    ['README.md', '../logo.png', { kind: 'refused' }],
+    ['reports/2026-12-04-login-flake.md', 'parser.png', { kind: 'file', path: 'reports/parser.png' }],
+    ['archive/2025/q4/n9.md', '../../img/a.png', { kind: 'file', path: 'archive/img/a.png' }],
+    ['archive/2025/q4/n9.md', '../../../../a.png', { kind: 'refused' }],
+  ] as const)('resolves an image in the folder page %s named %s', (page, src, source) => {
+    expect(pageImageSource(src, page)).toEqual(source);
+  });
 });
 
 describe('pageImageUrl', () => {

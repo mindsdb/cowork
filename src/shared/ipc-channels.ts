@@ -74,6 +74,9 @@ export const IPC = {
   FACTORY_MEMORY_READ: 'factory:memory-read',
   /* The next-agent ask's read of the user's own permission setting. */
   FACTORY_PERMISSION_READ: 'factory:permission-read',
+  /* The Project's Library folder row's check of a picked folder against the
+     agent config folders the login shell names, before its Save. */
+  FACTORY_LIBRARY_FOLDER_CHECK: 'factory:library-folder-check',
   FACTORY_LAUNCH: 'factory:launch',
   FACTORY_HELD_SETUP: 'factory:held-setup',
   FACTORY_BRANCH_CHECK: 'factory:branch-check',
