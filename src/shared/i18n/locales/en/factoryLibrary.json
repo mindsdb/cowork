@@ -399,5 +399,23 @@
     "replaceDraft": "Replace your unsent Start draft with this reply?",
     "replaceReopenDraft": "Replace your unsent message to {agent} with these notes?",
     "transfer": "Send to the coordinator"
+  },
+  "margin": {
+    "comment": "Comment",
+    "newComment": "Comment on the selection",
+    "addComment": "Add comment",
+    "private": "Only you can see this until you send it with Reply.",
+    "reply": "Reply",
+    "to": "To",
+    "writer": "{agent}, the writer",
+    "moved": "Moved from {agent}",
+    "reopen": "Reopen",
+    "reanchor": "Select new text",
+    "pick": "Select a passage on this page, then choose Attach here.",
+    "attach": "Attach here",
+    "failed": "Couldn’t update this thread. Your changes are unsaved.",
+    "you": "You",
+    "resolveWait": "Wait for delivery or remove the queued reply before resolving.",
+    "loadFailed": "Couldn’t load comments."
   }
 }

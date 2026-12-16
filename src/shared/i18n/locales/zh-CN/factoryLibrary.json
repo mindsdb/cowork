@@ -399,5 +399,23 @@
     "replaceDraft": "用此回复替换尚未发送的启动草稿吗？",
     "replaceReopenDraft": "要用这些笔记替换你尚未发送给 {agent} 的消息吗？",
     "transfer": "发送给协调员"
+  },
+  "margin": {
+    "comment": "评论",
+    "newComment": "评论所选文本",
+    "addComment": "添加评论",
+    "private": "使用“回复”发送前，只有你能看到此评论。",
+    "reply": "回复",
+    "to": "收件人",
+    "writer": "{agent}（作者）",
+    "moved": "已从 {agent} 转移",
+    "reopen": "重新打开",
+    "reanchor": "选择新文本",
+    "pick": "请在此页面中选择一段文字，然后选择“关联到此处”。",
+    "attach": "关联到此处",
+    "failed": "无法更新此讨论。更改尚未保存。",
+    "you": "你",
+    "resolveWait": "请等待回复送达或从队列中移除回复，然后再将讨论标记为已解决。",
+    "loadFailed": "无法加载评论。"
   }
 }

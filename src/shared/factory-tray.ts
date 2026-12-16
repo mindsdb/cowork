@@ -8,7 +8,7 @@
  */
 
 import type {
-  TrayAttentionReason, TrayIntent, TrayRecipientKind, TrayReason, TrayReopen, TrayRetryNote, TraySendNote, TrayWriterHarness,
+  TrayAttentionReason, TrayIntent, TrayRecipientKind, TrayReason, TrayReopen, TrayRetryNote, TraySendNote, TrayThreadReply, TrayWriterHarness,
 } from './factory-contract';
 import type { LibraryFolderOverlap, ResumeFailure } from './factory-launch';
 import type { SendHoldReason } from './factory-send-queue';
@@ -60,6 +60,8 @@ export interface TraySendIpcRequest {
   readonly pageId: string;
   /* Each note as the reader resolved it on the page's head just before Send. */
   readonly notes: readonly TraySendNote[];
+  /* A reply takes its single passage from the thread, leaving notes empty. */
+  readonly threadReply?: TrayThreadReply;
   /* The user picked "Send anyway" after a send came back with `unsent_text`:
      desktop main types after the user's draft in the writer's prompt. A
      prompt that isn't clear (`input_not_clear`) still holds the send. */
@@ -79,6 +81,8 @@ export type TraySendFailure =
   | 'unavailable';
 
 export type TraySendOutcome =
+  /* Repeating a reply reads the prior receipt without typing it again. */
+  | { readonly kind: 'already_dispatched'; readonly sendId: string }
   /* Desktop main typed the message and pressed Enter. `next_step` means the
      writer was working, so Claude Code passes the message on at its next step. */
   | {

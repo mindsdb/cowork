@@ -15,6 +15,7 @@ import {
   TRAY_HOLD_REASONS,
   TRAY_RELEASE_ATTEMPT_ID_PATTERN,
   TRAY_LINE_MAX,
+  TRAY_NOTE_MAX_CHARS,
   TRAY_RECENT_PROMPTS,
   TRAY_REOPENABLE_KEPT,
   TRAY_REOPENABLE_REASONS,
@@ -464,6 +465,55 @@ describe('the sidecar-selected recipient', () => {
     expect(attempts).toEqual([expect.objectContaining({ attempt_id: expect.any(String) }), attempts[0]]);
     expect(h.terminal?.written.filter(text => text === '\r')).toHaveLength(1);
     expect(h.deliveries()).toEqual([expect.objectContaining({ result: 'written' })]);
+  });
+});
+
+describe('a reply to a Library passage', () => {
+  const threadReply = {
+    thread_id: 'th_' + 'a'.repeat(32), revision: 1, version: 4, line: 45, text: 'What changed?',
+    to: 'writer', request_id: '940af369-86b6-4120-90d3-297bb7dcf9cd',
+  } as const;
+  const reply = { ...REQUEST, to: threadReply.to, notes: [], threadReply };
+
+  it('takes the recipient and displayed revision, never a caller-supplied quote or session', () => {
+    expect(readTraySendRequest({ ...reply, threadReply: { ...threadReply, session: 'another', quote: 'changed' } })).toEqual(reply);
+    const atLimit = { ...reply, threadReply: { ...threadReply, text: '🎈'.repeat(TRAY_NOTE_MAX_CHARS) } };
+    expect(readTraySendRequest(atLimit)).toEqual(atLimit);
+    for (const extra of [
+      { notes: REQUEST.notes }, { to: 'coordinator' }, { summary: 'new' }, { intent: 'start_line' },
+      { sendAnyway: true }, { confirmedSessionId: SESSION }, { threadReply: null },
+    ]) expect(readTraySendRequest({ ...reply, ...extra })).toBeNull();
+    for (const malformed of [
+      { thread_id: '' }, { revision: 0 }, { version: 0 }, { line: TRAY_LINE_MAX + 1 }, { line: 0 },
+      { request_id: 'invalid' }, { text: ' ' }, { text: '\ud800' }, { text: 'x'.repeat(TRAY_NOTE_MAX_CHARS + 1) },
+      { to: 'review' },
+    ]) expect(readTraySendRequest({ ...reply, threadReply: { ...threadReply, ...malformed } })).toBeNull();
+  });
+
+  it('includes the window proof, types once and reads only the receipt on a repeated request', async () => {
+    let first = true;
+    const h = sidecar({ send: () => {
+      if (!first) return json(200, answer({ delivered: 'already_dispatched', writer_state: null, parts: [] }));
+      first = false;
+      return json(200, answer());
+    } });
+    expect(await h.send(reply)).toEqual(typedAs('typed'));
+    expect(h.calls[0]).toMatchObject({
+      path: FACTORY_TRAY_SEND_PATH, headers: { 'x-cowork-window-proof': 'proof-1', 'x-cowork-app-secret': 'secret-1' },
+      body: { page_id: reply.pageId, notes: [], thread_reply: threadReply, to: 'writer', screen: { session_id: SESSION } },
+    });
+    expect(await h.send(reply)).toEqual({ kind: 'already_dispatched', sendId: 'ts_1' });
+    expect(h.terminal?.written.filter(text => text === '\r')).toHaveLength(1);
+    expect(h.deliveries()).toHaveLength(1);
+  });
+
+  it('counts one queued passage and leaves the terminal alone while the chosen coordinator cannot take input', async () => {
+    const h = sidecar({ send: () => json(200, answer({ delivered: 'queued', reason: 'no_input_state', writer_state: null })) });
+    const picked = { ...threadReply, to: 'coordinator' } as const;
+    expect(await h.send({ ...reply, to: 'coordinator', threadReply: picked })).toEqual(held('no_input_state'));
+    expect(h.calls[0].body).toMatchObject({ to: 'coordinator', thread_reply: picked });
+    expect(h.joined).toEqual([expect.objectContaining({ noteCount: 1, reason: 'no_input_state' })]);
+    expect(h.terminal?.written).toEqual([]);
   });
 });
 

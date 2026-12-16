@@ -48,6 +48,9 @@
 .library-tray-toolbar {
   position: absolute;
   z-index: 5;
+  box-sizing: border-box;
+  max-width: min(380px, 100%);
+  flex-wrap: wrap;
   display: flex;
   gap: 2px;
   padding: 4px;
@@ -95,6 +98,7 @@
   overflow-wrap: anywhere;
 }
 .library-tray-note textarea {
+  min-width: 0;
   min-height: 64px;
   resize: vertical;
   box-sizing: border-box;
@@ -180,7 +184,7 @@
 
 .library-reader-thread-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, min(32%, 210px));
+  grid-template-columns: minmax(0, 1fr) minmax(0, clamp(132px, 35%, 276px));
   column-gap: 8px;
   padding-inline-end: 12px;
 }
@@ -191,9 +195,10 @@
 .library-thread-group h3 { margin: 0; font-size: 13px; color: var(--ink-2); }
 .library-send-thread {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: 10px;
+  padding: 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--surface);
@@ -245,3 +250,63 @@
 .library-tray-options label small { display: block; font-size: 12px; }
 .library-tray-options .library-tray-intents { display: flex; flex-wrap: wrap; padding: 0; }
 .library-tray-options textarea { resize: vertical; color: inherit; font: inherit; }
+
+/* Marks stay outside the Markdown tree, just like tray highlights. */
+::highlight(library-thread-mark) { background-color: color-mix(in srgb, var(--accent) 14%, transparent); }
+.library-reader .library-thread-mark { background-color: color-mix(in srgb, var(--accent) 14%, transparent); }
+
+.library-thread-margin { container: thread-margin / inline-size; }
+.library-thread-entry {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 8px;
+  line-height: 1.5;
+  font-size: 13px;
+}
+.library-thread-avatar {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 600;
+  background: var(--surface-3);
+}
+.library-thread-avatar[data-agent] {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: color-mix(in srgb, var(--accent) 70%, var(--ink));
+}
+.library-thread-byline { display: flex; align-items: baseline; gap: 0 6px; flex-wrap: wrap; }
+.library-thread-byline strong { color: var(--ink); font-size: 12px; font-weight: 600; }
+.library-thread-byline time { color: var(--ink-3); font-size: 11px; }
+.library-thread-composer { display: grid; min-width: 0; gap: 6px; }
+.library-thread-composer textarea {
+  min-width: 0;
+  min-height: 32px;
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  field-sizing: content;
+  padding: 6px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+}
+.library-thread-composer textarea::placeholder { color: var(--ink-3); }
+.library-thread-composer textarea:focus-visible { outline: 2px solid var(--accent); }
+.library-thread-to { display: flex; gap: 4px; align-items: center; min-width: 0; }
+/* In a narrow pane the To field must still identify the recipient. */
+.library-thread-to [role="combobox"] .truncate { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.library-thread-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.library-send-thread .btn { height: auto; min-height: 24px; max-width: 100%; white-space: normal; }
+.library-send-thread > * { min-width: 0; }
+@container thread-margin (width < 170px) {
+  .library-thread-entry { grid-template-columns: minmax(0, 1fr); }
+  .library-thread-avatar { display: none; }
+  .library-send-thread { padding: 8px; }
+  .library-thread-to { align-items: stretch; flex-direction: column; }
+}

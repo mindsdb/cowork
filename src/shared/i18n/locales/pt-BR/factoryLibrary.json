@@ -399,5 +399,23 @@
     "replaceDraft": "Substituir seu rascunho de início não enviado por esta resposta?",
     "replaceReopenDraft": "Substituir sua mensagem não enviada para {agent} por estas notas?",
     "transfer": "Enviar ao coordenador"
+  },
+  "margin": {
+    "comment": "Comentar",
+    "newComment": "Comentar a seleção",
+    "addComment": "Adicionar comentário",
+    "private": "Só você pode ver este comentário até enviá-lo com “Responder”.",
+    "reply": "Responder",
+    "to": "Para",
+    "writer": "{agent}, autor da página",
+    "moved": "Transferido de {agent}",
+    "reopen": "Reabrir",
+    "reanchor": "Selecionar novo texto",
+    "pick": "Selecione um trecho desta página e escolha “Anexar aqui”.",
+    "attach": "Anexar aqui",
+    "failed": "Não foi possível atualizar a conversa. Suas alterações não foram salvas.",
+    "you": "Você",
+    "resolveWait": "Aguarde a entrega da resposta ou remova-a da fila antes de resolver a conversa.",
+    "loadFailed": "Não foi possível carregar os comentários."
   }
 }

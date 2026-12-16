@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { TraySendRow, TraySendRowNote } from '../../../../shared/factory-contract';
-import { useTranslation } from '../../../lib/i18n';
+import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { useConfirm } from '../../components/ConfirmModal';
 import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import Button from '../../components/ui/Button';
@@ -8,6 +8,12 @@ import Collapsible from '../../components/ui/Collapsible';
 import { requestTrayStart } from '../start/pageUpdateStart';
 import { stalledLine } from './sendStateWords';
 import type { ReaderTray } from './trayReader';
+import type { FactoryCliVersions } from '../../../../shared/factory-cli';
+import { clockTime, dateTitle } from '../inbox/inboxLabels';
+import { useCliVersions } from '../useCliVersions';
+import type { LibraryThread, ReaderThreads } from './threadModel';
+import { ThreadComposer } from './ThreadComposer';
+import { useSendStatus } from './useSendStatus';
 import './tray.css';
 
 export function ThreadReply({ text }: { text: string }) {
@@ -65,15 +71,26 @@ export function SendThreadCard({ sendId, passages, message = null, status, write
   </article>;
 }
 
+function SavedVersion({ version, writer, onOpen }: {
+  version: number | null;
+  writer: string;
+  onOpen: ReaderTray['onOpenVersion'];
+}) {
+  const { t } = useTranslation('factoryLibrary');
+  return version === null ? null : <button type="button" className="library-thread-version" onClick={() => onOpen?.(version)}>
+    {t('versions.saved', { writer, version })}
+  </button>;
+}
+
 type Passage = NonNullable<TraySendRow['passages']>[number];
-export interface PlacedThread {
+interface PlacedSend {
   send: TraySendRow;
   first: Passage;
   /* Null when the resolver could no longer find the first passage. */
   top: number | null;
 }
 
-function SendThread({ thread: { send, first, top }, tray }: { thread: PlacedThread; tray: ReaderTray }) {
+function SendThread({ thread: { send, first, top }, tray }: { thread: PlacedSend; tray: ReaderTray }) {
   const { t } = useTranslation('factory');
   const { t: library } = useTranslation('factoryLibrary');
   const [resolving, setResolving] = useState(false);
@@ -88,7 +105,6 @@ function SendThread({ thread: { send, first, top }, tray }: { thread: PlacedThre
       setResolving(false);
     }
   }
-  const savedVersion = send.answered_version;
   return <SendThreadCard sendId={send.send_id} passages={[{ note_id: first.note_id, anchor: first.anchor, note: null }]}
     writer={send.agent_name} reply={send.reply}
     status={(send.state === 'needs_attention' || send.state === 'finished_unanswered') &&
@@ -96,10 +112,7 @@ function SendThread({ thread: { send, first, top }, tray }: { thread: PlacedThre
         {stalledLine(library, send, send.agent_name)}
       </p>}>
     <TrayStartAction send={send} />
-    {savedVersion !== null && <button type="button" className="library-thread-version"
-      onClick={() => tray.onOpenVersion?.(savedVersion)}>
-      {library('versions.saved', { writer: send.agent_name, version: savedVersion })}
-    </button>}
+    <SavedVersion version={send.answered_version} writer={send.agent_name} onOpen={tray.onOpenVersion} />
     {top === null && <button type="button" className="library-thread-version" onClick={() => tray.onOpenVersion?.(first.resolved_version)}>
       {library('history.version', { version: first.resolved_version })}
     </button>}
@@ -108,6 +121,161 @@ function SendThread({ thread: { send, first, top }, tray }: { thread: PlacedThre
       <Button size="sm" className="justify-self-end" disabled={!tray.connected || resolving} onClick={() => void resolve()}>
         {t('tray.sent.resolve')}
       </Button>}
+  </SendThreadCard>;
+}
+
+export type PlacedThread = PlacedSend | PlacedComment;
+
+interface PlacedComment {
+  thread: LibraryThread;
+  top: number | null;
+  version: number;
+  line: number | null;
+  current: boolean;
+}
+
+interface ThreadPicker {
+  picking: { thread: LibraryThread; saving?: boolean } | null;
+  onPick?: (thread: LibraryThread | null) => void;
+}
+
+function cardId(row: PlacedThread) {
+  return 'thread' in row ? row.thread.thread_id : row.send.send_id;
+}
+
+function isResolved(row: PlacedThread) {
+  return 'thread' in row ? row.thread.state === 'resolved' : row.send.state === 'resolved';
+}
+
+function ThreadEntry({ entry }: { entry: LibraryThread['entries'][number] }) {
+  const { t } = useTranslation('factoryLibrary');
+  const user = entry.author === 'user';
+  const name = user ? t('margin.you') : entry.author;
+  return <div className="library-thread-entry">
+    <span className="library-thread-avatar" data-agent={user ? undefined : ''} aria-hidden="true">
+      {Array.from(name)[0]}
+    </span>
+    <div className="min-w-0">
+      <div className="library-thread-byline">
+        <strong>{name}</strong>
+        <time dateTime={entry.created_at} title={dateTitle(entry.created_at, currentLocale())}>
+          {clockTime(entry.created_at, currentLocale())}
+        </time>
+      </div>
+      {user ? <p className="m-0 whitespace-pre-wrap">{entry.text}</p> : <ThreadReply text={entry.text} />}
+    </div>
+  </div>;
+}
+
+interface DeliveryProps {
+  send: TraySendRow;
+  actions: ReaderThreads;
+  disabled: boolean;
+  cli: FactoryCliVersions | null;
+  run: (action: () => Promise<boolean>) => Promise<boolean>;
+}
+
+function ThreadDelivery({ send, actions, disabled, cli, run }: DeliveryProps) {
+  const { t } = useTranslation('factoryLibrary');
+  const { agent, proposed, off, state } = useSendStatus(send, cli);
+  const ended = proposed || (send.state === 'needs_attention' && send.reason === 'writer_ended');
+  return <>
+    <p role="status" className="m-0 text-xs text-ink-2">{state}</p>
+    {ended && send.to !== 'coordinator' && proposed?.go !== 'used' && <>
+      <p className="m-0 text-warning-text">{t('margin.moved', { agent })}</p>
+      {off && <p className="m-0">{t('traySent.reopenOff.' + off, { agent })}</p>}
+      <div className="library-thread-actions">
+        {proposed && <Button size="xs" disabled={disabled || Boolean(off)}
+          onClick={() => run(() => actions.reopenWriter(send.send_id))}>{t('traySent.reopen', { agent })}</Button>}
+        <Button size="xs" disabled={disabled || !actions.coordinatorName}
+          onClick={() => run(() => actions.transfer(send.send_id))}>{t('trayDelivery.transfer')}</Button>
+      </div>
+    </>}
+  </>;
+}
+
+interface CommentCardProps extends ThreadPicker {
+  placed: PlacedComment;
+  tray: ReaderTray;
+  actions: ReaderThreads;
+  sends: ReadonlyMap<string, TraySendRow>;
+  cli: FactoryCliVersions | null;
+}
+
+function CommentCard({ placed, tray, actions, sends, cli, picking, onPick }: CommentCardProps) {
+  const { t } = useTranslation('factoryLibrary');
+  const { t: factory } = useTranslation('factory');
+  const { thread, version, line, current } = placed;
+  const { thread_id: id, anchor } = thread;
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const locked = useRef(false);
+  const resolved = thread.state === 'resolved';
+  const orphaned = thread.state === 'orphaned' || line === null;
+  const choosing = picking?.thread.thread_id === id;
+  const disabled = !tray.connected || !current || busy || Boolean(choosing && picking?.saving);
+  const deliveries = thread.send_ids.flatMap(sendId =>
+    thread.returned?.some(item => item.send_id === sendId) ? [] : sends.get(sendId) ?? []);
+  const orphanAttempt = useRef<string | null>(null);
+  const [failedAttempt, setFailedAttempt] = useState<string | null>(null);
+  const orphanKey = thread.state === 'open' && line === null && version > anchor.version
+    ? thread.revision + ':' + version : null;
+  /* Only a newer head that lost this anchor can orphan the thread. An
+     older pane, a failed read or a resized card must never change it. */
+  useEffect(() => {
+    if (!tray.connected || !current || !orphanKey || orphanAttempt.current === orphanKey) return;
+    orphanAttempt.current = orphanKey;
+    void actions.change(thread, 'orphan', version).then(saved => { if (!saved) setFailedAttempt(orphanKey); });
+  }, [actions, thread, version, orphanKey, current, tray.connected]);
+
+  async function run(action: () => Promise<boolean>, showError = true) {
+    if (disabled || locked.current) return false;
+    locked.current = true;
+    setBusy(true);
+    setFailed(false);
+    try {
+      const ok = await action();
+      setFailed(showError && !ok);
+      return ok;
+    } finally {
+      locked.current = false;
+      setBusy(false);
+    }
+  }
+
+  return <SendThreadCard sendId={id} passages={[{ note_id: id, anchor, note: null }]} writer="" reply={null}>
+    {thread.entries.map((entry, index) => <ThreadEntry key={entry.created_at + ':' + index} entry={entry} />)}
+    {thread.returned?.map(item => <p key={item.send_id} role="status" className="m-0 text-xs text-warning-text">
+      {factory('tray.reasons.' + item.reason, { agent: item.agent_name })}
+    </p>)}
+    {deliveries.map(send => <Fragment key={send.send_id}>
+      <SavedVersion version={send.answered_version} writer={send.agent_name} onOpen={tray.onOpenVersion} />
+      <TrayStartAction send={send} />
+      {!resolved && send.state !== 'resolved' && send.state !== 'answered' && send.state !== 'returned' &&
+        <ThreadDelivery send={send} actions={actions} cli={cli} disabled={disabled || orphaned} run={run} />}
+    </Fragment>)}
+    {orphaned && <button type="button" className="library-thread-version" onClick={() => tray.onOpenVersion?.(anchor.version)}>
+      {t('history.version', { version: anchor.version })}
+    </button>}
+    {(failed || (orphanKey && failedAttempt === orphanKey)) &&
+      <p role="alert" className="m-0 text-danger">{t('margin.failed')}</p>}
+    {!resolved && !orphaned && line !== null &&
+      <ThreadComposer thread={thread} actions={actions} version={version} line={line} disabled={disabled}
+        run={action => run(action, false)} />}
+    {choosing && <p role="status" className="m-0">{t('margin.pick')}</p>}
+    {thread.resolve_wait && !resolved && <p className="m-0">{t('margin.resolveWait')}</p>}
+    <div className="library-thread-actions">
+      {resolved ? <Button size="xs" disabled={disabled} onClick={() => run(() => actions.change(thread, 'reopen', version))}>
+        {t('margin.reopen')}
+      </Button> : <>
+        {orphanKey && failedAttempt === orphanKey && <Button size="xs" disabled={disabled}
+          onClick={() => run(() => actions.change(thread, 'orphan', version))}>{t('retry')}</Button>}
+        {orphaned && <Button size="xs" disabled={disabled || !onPick || thread.state !== 'orphaned'}
+          onClick={() => onPick?.(choosing ? null : thread)}>{t(choosing ? 'history.cancel' : 'margin.reanchor')}</Button>}
+        <Button size="xs" disabled={disabled || Boolean(thread.resolve_wait)}
+          onClick={() => run(() => actions.change(thread, 'resolve', version))}>{factory('tray.sent.resolve')}</Button>
+      </>}
+    </div>
   </SendThreadCard>;
 }
 
@@ -161,26 +329,35 @@ function pinInView(card: HTMLElement): () => void {
 /* The margin is outside the page's Markdown body. A thread's words therefore
    never become candidates when another passage is placed. Cards flow down
    the margin if two passages are closer than the height of the first card. */
-export function SendThreads({ threads, tray }: { threads: readonly PlacedThread[]; tray: ReaderTray }) {
+export function SendThreads({ threads, tray, picking, onPick }: ThreadPicker & { threads: readonly PlacedThread[]; tray: ReaderTray }) {
+  const cli = useCliVersions();
+  const sends = new Map(tray.sends?.filter(send => send.page_id === tray.pageId).map(send => [send.send_id, send]));
+  function card(row: PlacedThread) {
+    if ('send' in row) return <SendThread key={cardId(row)} thread={row} tray={tray} />;
+    return tray.threads && <CommentCard key={cardId(row)} placed={row} actions={tray.threads} tray={tray} sends={sends}
+      cli={cli} picking={picking} onPick={onPick} />;
+  }
   const { t } = useTranslation('factory');
   const rail = useRef<HTMLDivElement>(null);
   const cards = useRef<HTMLDivElement>(null);
   const lastTarget = useRef<ReaderTray['threadTarget']>(null);
   const unpin = useRef<() => void>(() => undefined);
-  const anchored = threads.filter(thread => thread.top !== null && thread.send.state !== 'resolved')
+  const anchored = threads.filter(thread => thread.top !== null && !isResolved(thread))
     .sort((a, b) => a.top! - b.top!);
-  const orphaned = threads.filter(thread => thread.top === null && thread.send.state !== 'resolved');
-  const resolved = threads.filter(thread => thread.send.state === 'resolved');
+  const orphaned = threads.filter(thread => thread.top === null && !isResolved(thread));
+  const resolved = threads.filter(isResolved);
   /* A target opens "Resolved (N)" once, as the target comes or once its
      thread loads, if the thread is resolved then. A thread the user resolves
      later folds away, and the user may close the fold again. */
   const [resolvedOpen, setResolvedOpen] = useState(false);
   const [foldTarget, setFoldTarget] = useState<ReaderTray['threadTarget']>(null);
   const wanted = tray.threadTarget;
-  const wantedThread = wanted && threads.find(thread => thread.send.send_id === wanted.sendId);
+  const wantedThread = wanted && threads.find(thread => cardId(thread) === wanted.sendId ||
+    ('thread' in thread && thread.thread.send_ids.includes(wanted.sendId)));
+  const targetId = wantedThread && cardId(wantedThread);
   if (wanted && wantedThread && (foldTarget?.seq !== wanted.seq || foldTarget.sendId !== wanted.sendId)) {
     setFoldTarget(wanted);
-    if (wantedThread.send.state === 'resolved') setResolvedOpen(true);
+    if (isResolved(wantedThread)) setResolvedOpen(true);
   }
   useLayoutEffect(() => {
     const holder = cards.current;
@@ -204,28 +381,28 @@ export function SendThreads({ threads, tray }: { threads: readonly PlacedThread[
     const target = tray.threadTarget;
     if (!target || (lastTarget.current?.seq === target.seq && lastTarget.current?.sendId === target.sendId)) return;
     const card = Array.from(rail.current?.querySelectorAll<HTMLElement>('[data-send-thread]') ?? [])
-      .find(node => node.dataset.sendThread === target.sendId);
+      .find(node => node.dataset.sendThread === targetId);
     if (!card) return;
     lastTarget.current = target;
     unpin.current();
     unpin.current = pinInView(card);
     card.focus({ preventScroll: true });
-  }, [tray.threadTarget, threads]);
+  }, [tray.threadTarget, targetId, threads]);
   useEffect(() => () => unpin.current(), []);
   return <div className="library-thread-margin" ref={rail}>
     <div className="library-thread-stack" ref={cards}>
-      {anchored.map(thread => <div key={thread.send.send_id} data-top={thread.top}>
-        <SendThread thread={thread} tray={tray} />
+      {anchored.map(thread => <div key={cardId(thread)} data-top={thread.top}>
+        {card(thread)}
       </div>)}
     </div>
     {orphaned.length > 0 && <section className="library-thread-group">
       <h3>{t('tray.thread.changed')}</h3>
-      {orphaned.map(thread => <SendThread key={thread.send.send_id} thread={thread} tray={tray} />)}
+      {orphaned.map(card)}
     </section>}
     {resolved.length > 0 && <Collapsible variant="compact" title={t('tray.thread.resolved', { count: resolved.length })}
       open={resolvedOpen} onOpenChange={setResolvedOpen}>
       <div className="library-thread-group">
-        {resolved.map(thread => <SendThread key={thread.send.send_id} thread={thread} tray={tray} />)}
+        {resolved.map(card)}
       </div>
     </Collapsible>}
   </div>;

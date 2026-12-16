@@ -243,6 +243,7 @@ function sidecar(seed: Partial<Sidecar> = {}): Sidecar {
     const url = new URL(String(input));
     const method = options.method ?? 'GET';
     const path = url.pathname;
+    if (method === 'GET' && /\/factory\/library\/pages\/[^/]+\/threads$/.test(path)) return json([]);
     if (path === '/api/v1/factory/library/tray/preview' && method === 'POST') return state.preview?.(JSON.parse(String(options.body))) ?? json(state.size);
     if (path === '/api/v1/factory/library/tray/notes' && method === 'GET') {
       state.reads.notes += 1;

@@ -2455,12 +2455,25 @@ export interface TrayScreenRead {
   readonly session_id: string;
   readonly turn: TrayScreenTurn;
 }
+/* Mirrored as TrayThreadReply in cowork-server's cowork/factory/tray_contracts.py.
+   Only the current line comes from the reader. The sidecar uses the thread's
+   saved anchor and binds a single send to the request id. */
+export interface TrayThreadReply {
+  readonly thread_id: string;
+  readonly revision: number;
+  readonly version: number;
+  readonly line: number;
+  readonly text: string;
+  readonly to: TrayRecipientKind;
+  readonly request_id: string;
+}
 export interface TraySendRequest {
   readonly page_id: string;
   readonly to: TrayRecipientKind;
   readonly intent?: TrayIntent;
   readonly summary?: string | null;
   readonly notes: readonly TraySendNote[];
+  readonly thread_reply?: TrayThreadReply;
   /* Null when the screen can't tell: no mirror, a screen with no positive
      sign of its turn, or a Codex tab. */
   readonly screen: TrayScreenRead | null;

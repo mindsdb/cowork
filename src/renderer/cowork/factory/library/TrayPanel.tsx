@@ -5,32 +5,31 @@
  */
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import type { TrayNote, TrayReason, TrayReturned, TraySendRow } from '../../../../shared/factory-contract';
-import type { SendHoldReason } from '../../../../shared/factory-send-queue';
 import type { ScreenBlocker, TraySendFailure } from '../../../../shared/factory-tray';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { useConfirm } from '../../components/ConfirmModal';
 import Button from '../../components/ui/Button';
 import Collapsible from '../../components/ui/Collapsible';
 import { shortcut } from '../../lib/shortcutLabel';
-import { dateTitle, dayLabel, duration } from '../inbox/inboxLabels';
+import { dateTitle, dayLabel } from '../inbox/inboxLabels';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { useNow } from '../inbox/useNow';
 import { acceptsFactoryShortcut } from '../keys/factoryKeys';
 import { openCapture } from '../capture/captureStore';
 import { StaleBar } from '../StaleBar';
-import { NoticeLine, QueuedActions, QueuedNotesEditor, useEditButton, useReasonWords, type QueueAct } from '../queue/QueuedItem';
-import { isHoldReason, REASON_LINES, reasonLine } from '../queue/queueModel';
+import { NoticeLine, QueuedActions, QueuedNotesEditor, useEditButton, type QueueAct } from '../queue/QueuedItem';
 import { findItem, useSendQueue } from '../queue/sendQueueStore';
 import {
-  fileName, handleSession, isOpenSend, quoteContext, trayAgentName, writerSession, writerWatchCause, type TrayRecipient,
+  fileName, handleSession, isOpenSend, quoteContext, trayAgentName, type TrayRecipient,
   type TrayRowAnswer,
 } from './trayModel';
-import { retryable, type LibraryTray, type TrayNotice } from './useLibraryTray';
+import type { LibraryTray, TrayNotice } from './useLibraryTray';
 import { trayMarkdown } from './trayMarkdown';
 import { clockTime } from './versionLabels';
+import { queuedReason, useSendStatus } from './useSendStatus';
 import { stalledLine } from './sendStateWords';
 import { TraySendOptions } from './TraySendOptions';
-import { harnessNotInstalled, useCliVersions } from '../useCliVersions';
+import { useCliVersions } from '../useCliVersions';
 import type { FactoryCliVersions } from '../../../../shared/factory-cli';
 import { ThreadReply, TrayStartAction } from './SendThreads';
 import { libraryFolderOverlapText } from '../launch/LaunchChecks';
@@ -610,39 +609,11 @@ interface SentRowProps extends Pick<TrayCardBodyProps, 'onOpenThread'> {
    once the send moves to Needs attention. */
 function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTransfer, onReopen, onQueueAct, onOpenThread }: SentRowProps) {
   const { t } = useTranslation('factory');
-  const { t: tInbox } = useTranslation('factoryInbox');
   const { t: library } = useTranslation('factoryLibrary');
-  const now = useNow();
-  const snapshot = useInboxSnapshot();
-  const { state: queue } = useSendQueue();
-  const agent = trayAgentName(t, snapshot, send.session_id, send.agent_name);
-  const session = writerSession(snapshot, send.session_id);
   const returned = returnWords(tray, send);
-  const item = findItem(queue.snapshot, send.send_id);
-  const typing = !returned && item?.typing === true;
-  const waits = !returned && !typing && (send.state === 'queued' || (send.state === 'sending' && item !== null));
-  const shownState = typing ? 'sending' : waits ? 'queued' : send.state;
-  const reason = waits ? queuedReason(send, item) : null;
-  const watchCause = writerWatchCause(session);
-  const sentence = useReasonWords(reason, agent, watchCause, item?.screen ?? null);
-  /* A plain reason continues the board's "Queued: waits for your answer in
-     Build"; a reason that tells the user what to do keeps its sentences. */
-  const why = reason && isPlainReason(reason) && reasonLine(reason, watchCause, item?.screen ?? null) === REASON_LINES[reason]
-    ? t('tray.sent.states.queuedReasons.' + reason, { agent }) : sentence;
-  const stalled = !returned && retryable(send);
-  const proposed = !returned && send.state === 'proposed' ? send.reopen ?? null : null;
-  const off = proposed?.off ?? (proposed && harnessNotInstalled(send.harness, cli) ? 'harness_missing' : null);
+  const { agent, now, proposed, off, stalled, typing, waits, shownState, reason, why, state } = useSendStatus(send, cli, returned);
   const retryError = tray.retryError(send.send_id);
   const overlapLine = typeof retryError === 'object' ? libraryFolderOverlapText(retryError.overlap, t) : null;
-  const state = returned ? t(returned, { agent })
-    : stalled ? stalledLine(library, send, agent)
-    : proposed?.go === 'used' ? library('traySent.reopening', { agent })
-    : send.state === 'next_step' && send.reason === 'needs_you' ? library('trayDelivery.waitingAnswer', { agent })
-    : send.state === 'typed' && send.harness === 'anton' ? library('trayDelivery.typedChat')
-    : why ? t('tray.sent.states.queuedWhy', { reason: why })
-    : send.state === 'read' && session?.group === 'working'
-      ? t('tray.sent.states.working', { agent, time: duration(tInbox, send.read_at ?? send.updated_at, now) })
-      : t('tray.sent.states.' + shownState, { agent });
   const tone = returned ? 'text-warning-text' : STATE_TONE[shownState] ?? 'text-ink-2';
   const busy = tray.busy.has(send.send_id);
   return <li className="library-tray-sent" data-send-id={send.send_id}
@@ -691,19 +662,6 @@ function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTra
       {onTakeBack && <Button size="sm" data-take-back="" disabled={busy} onClick={onTakeBack}>{t('tray.sent.takeBack')}</Button>}
     </div>}
   </li>;
-}
-
-/* The hold reasons the tray's Queued line words as a short continuation
-   (tray.sent.states.queuedReasons). */
-const PLAIN_REASONS = ['needs_you', 'no_input_state', 'stopped', 'writer_paused'] as const;
-function isPlainReason(reason: SendHoldReason): reason is typeof PLAIN_REASONS[number] {
-  return (PLAIN_REASONS as readonly SendHoldReason[]).includes(reason);
-}
-
-/* Why a queued send waits: desktop main's queue's reason, or the sends
-   list's while the queue's snapshot doesn't hold it. */
-function queuedReason(send: TraySendRow, item: ReturnType<typeof findItem>): SendHoldReason | null {
-  return item?.reason ?? (isHoldReason(send.reason) ? send.reason : null);
 }
 
 /* A queued send's actions under its "Queued: …" line: the ones its reason

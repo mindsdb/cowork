@@ -9,6 +9,7 @@ import {
   TRAY_DELIVERED,
   TRAY_HOLD_REASONS,
   TRAY_LINE_MAX,
+  TRAY_NOTE_MAX_CHARS,
   TRAY_PART_KINDS,
   TRAY_REASONS,
   TRAY_RECENT_PROMPTS,
@@ -43,8 +44,10 @@ import {
   type TraySendRequest,
   type TraySendState,
   type TrayTakeBackEvidence,
+  type TrayThreadReply,
   type TrayWriterHarness,
 } from '../../shared/factory-contract';
+import { wellFormedText } from '../../shared/factory-send-queue';
 import type {
   AntonTrayHandoff, AntonTrayReceipt, TrayReopenSendIpcRequest, TrayReopenSendOutcome, TrayTransferIpcRequest, ScreenBlocker,
   TrayRetryIpcRequest, TrayRetryOutcome, TraySendIpcRequest, TraySendOutcome,
@@ -619,11 +622,28 @@ function awareTime(value: unknown): value is string {
   return typeof value === 'string' && AWARE_TIME.test(value) && Number.isFinite(Date.parse(value));
 }
 
+function readThreadReply(value: unknown): TrayThreadReply | null {
+  if (!isRecord(value)) return null;
+  const { thread_id, revision, version, line, text, to, request_id } = value;
+  if (!nonEmptyString(thread_id) || !positiveInteger(revision) || !positiveInteger(version)
+    || !positiveInteger(line) || line > TRAY_LINE_MAX || !wellFormedText(text)
+    || !text.trim() || Array.from(text).length > TRAY_NOTE_MAX_CHARS
+    || (to !== 'writer' && to !== 'coordinator') || !nonEmptyString(request_id) || !SESSION_ID_PATTERN.test(request_id)) return null;
+  return { thread_id, revision, version, line, text, to, request_id };
+}
+
 /* The window's request, only when every field has its type. */
 export function readTraySendRequest(value: unknown): TraySendIpcRequest | null {
   if (!isRecord(value) || !nonEmptyString(value.pageId) || typeof value.sendAnyway !== 'boolean') return null;
   const { notes } = value;
-  if (!Array.isArray(notes) || notes.length === 0 || notes.length > TRAY_SEND_MAX_NOTES) return null;
+  if (!Array.isArray(notes) || notes.length > TRAY_SEND_MAX_NOTES) return null;
+  if (value.threadReply !== undefined) {
+    const reply = readThreadReply(value.threadReply);
+    if (!reply || notes.length || value.sendAnyway || value.confirmedSessionId !== undefined || value.summary != null
+      || (value.to !== undefined && value.to !== reply.to) || (value.intent !== undefined && value.intent !== 'discuss')) return null;
+    return { pageId: value.pageId, to: reply.to, notes: [], threadReply: reply, sendAnyway: false };
+  }
+  if (!notes.length) return null;
   const read: TraySendNote[] = [];
   for (const note of notes) {
     if (!isRecord(note) || !nonEmptyString(note.note_id) || !positiveInteger(note.resolved_version)
@@ -1963,17 +1983,28 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
 
   const send: TraySender = async (request) => {
     const fence = deps.queue.fence();
+    const to = request.threadReply?.to ?? request.to ?? 'writer';
     const body: TraySendRequest = {
-      page_id: request.pageId, to: request.to ?? 'writer', notes: request.notes,
-      screen: await screenTurnOf(request.pageId, request.to ?? 'writer'),
+      page_id: request.pageId, to, notes: request.notes,
+      screen: await screenTurnOf(request.pageId, to),
+      ...(request.threadReply && { thread_reply: request.threadReply }),
       ...(request.intent && { intent: request.intent }), ...(request.summary != null && { summary: request.summary }),
     };
     /* At or before the sidecar's sending clock starts for the send. */
     const postedAt = deps.clock.now();
     const sent = await post(FACTORY_TRAY_SEND_PATH, body);
     if (sent.kind !== 'response') return UNAVAILABLE;
-    const forSend: SendFor = { pageId: request.pageId, noteCount: request.notes.length, sendAnyway: request.sendAnyway, confirmedSessionId: request.confirmedSessionId };
-    return onAnswer(sent, await readJson(sent.response), forSend, null, postedAt, fence);
+    const json = await readJson(sent.response);
+    if (request.threadReply && sent.response.ok && isRecord(json) && json.delivered === 'already_dispatched'
+      && nonEmptyString(json.send_id) && json.reason === null && Array.isArray(json.parts) && !json.parts.length
+      && deps.sidecar()?.generation === sent.target.generation) {
+      return { kind: 'already_dispatched', sendId: json.send_id };
+    }
+    const forSend: SendFor = {
+      pageId: request.pageId, noteCount: request.threadReply ? 1 : request.notes.length,
+      sendAnyway: request.sendAnyway, confirmedSessionId: request.confirmedSessionId,
+    };
+    return onAnswer(sent, json, forSend, null, postedAt, fence);
   };
 
   /* Each send's Retry attempt whose answer never came, or came unread,

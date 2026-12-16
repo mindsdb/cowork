@@ -3,6 +3,7 @@ import {
   FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_TRAY_NOTE_PATH, FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_RESOLVE_PATH,
   FACTORY_TRAY_ANTON_RESPONSE_PATH, FACTORY_TRAY_PREVIEW_PATH, FACTORY_TRAY_SENDS_PATH, FACTORY_TRAY_TAKE_BACK_PATH, isLibraryCreatePath,
 } from '../../shared/factory-contract';
+import { FACTORY_LIBRARY_THREAD_PATH, FACTORY_LIBRARY_THREADS_PATH } from '../../shared/library-threads';
 import type { FactoryEditScope } from '../server-process';
 
 /** Desktop account and organization switches reload the top-level document.
@@ -30,7 +31,7 @@ export function libraryDocumentScope(
 }
 
 interface TrayRoute {
-  readonly method: 'GET' | 'POST' | 'DELETE';
+  readonly method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   readonly pattern: RegExp;
   readonly kind: 'read' | 'write';
 }
@@ -43,6 +44,9 @@ function routePattern(template: string): RegExp {
 }
 
 const TRAY_ROUTES: readonly TrayRoute[] = [
+  { method: 'GET', pattern: routePattern(FACTORY_LIBRARY_THREADS_PATH), kind: 'read' },
+  { method: 'POST', pattern: routePattern(FACTORY_LIBRARY_THREADS_PATH), kind: 'write' },
+  { method: 'PATCH', pattern: routePattern(FACTORY_LIBRARY_THREAD_PATH), kind: 'write' },
   { method: 'GET', pattern: routePattern(FACTORY_TRAY_ANTON_RESPONSE_PATH), kind: 'read' },
   { method: 'POST', pattern: routePattern(FACTORY_TRAY_ANTON_RESPONSE_PATH), kind: 'write' },
   { method: 'POST', pattern: routePattern(FACTORY_TRAY_PREVIEW_PATH), kind: 'write' },

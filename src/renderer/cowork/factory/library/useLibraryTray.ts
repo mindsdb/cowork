@@ -87,7 +87,7 @@ export interface TrayList<T> {
    pane changed the page's notes. A reload aborts a load still in flight, so
    a list read before a change never lands after it. A failed reload keeps
    the list it has. */
-function useTrayList<L>(pageId: string, load: (pageId: string, signal: AbortSignal) => Promise<L>,
+export function useTrayList<L>(pageId: string, load: (pageId: string, signal: AbortSignal) => Promise<L>,
   connected: boolean, changed: number, elsewhere: number, recipientRevision?: string) {
   const [state, setState] = useState<ListState<L>>({ pageId, data: null, loadedAt: null, failed: false });
   if (state.pageId !== pageId) setState({ pageId, data: null, loadedAt: null, failed: false });
@@ -841,6 +841,10 @@ export function useLibraryTray({
   function showOutcome(forPage: string, outcome: TraySendOutcome, replaced: string | null, noteIds: ReadonlySet<string>,
     version: number, newSend = false) {
     const shown = stillShown(forPage);
+    if (outcome.kind === 'already_dispatched') {
+      if (shown) sends.reload();
+      return;
+    }
     /* The panel shows on every outcome, so a Cmd+Enter from the reader shows
        where its notes went, as the tab the tray opens on says. */
     /* A queued send, or one the sidecar flagged while Cowork typed it, holds

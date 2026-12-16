@@ -70,7 +70,7 @@ function nullOr<T>(parse: (value: unknown) => T, value: unknown): T | null {
 
 /* A note's anchor. `block_id` is always null, so the parsed anchor leaves
    it out. */
-function anchorOf(value: unknown): TrayAnchor {
+export function anchorOf(value: unknown): TrayAnchor {
   const row = record(value);
   if (row.block_id !== undefined && row.block_id !== null) throw new MalformedBody();
   return {

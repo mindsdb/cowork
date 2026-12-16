@@ -1,3 +1,5 @@
+import { parseThread } from './threadModel';
+import { FACTORY_LIBRARY_THREAD_PATH, FACTORY_LIBRARY_THREADS_PATH, libraryThreadsPath } from '../../../../shared/library-threads';
 import { execFileSync } from 'node:child_process';
 import { renderHook, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
@@ -626,3 +628,36 @@ it.skipIf(!sidecar)('names each refusal the paired sidecar\'s save route answers
   vi.mocked(authFetch).mockResolvedValueOnce(received(contract.window_proof_refusal));
   expect(saveFailure(await savePageVersion('pg_1', save).catch((error: unknown) => error))).toBe('window_proof_required');
 }, 30_000);
+
+it.skipIf(!sidecar)('reads the paired sidecar’s margin thread and binds each operation to its document store', () => {
+  const seed = { page_id: 'one-page', version: 3, block_line: 11, quote: 'the selected text',
+    end_quote: null, prefix: '', suffix: '' };
+  const result = JSON.parse(sidecarPython(`
+import json, sys
+from datetime import UTC, datetime
+from cowork.factory import contract
+from cowork.factory.library_thread_routes import router
+from cowork.factory.library_threads import LibraryThread, ThreadCreate, ThreadEntry
+from cowork.factory.tray_contracts import TrayThreadReply
+anchor = json.load(sys.stdin)
+thread = LibraryThread(thread_id='one-thread', page_id=anchor['page_id'], anchor=anchor, state='open',
+    revision=1, to='writer', entries=[ThreadEntry(author='user', text='Local comment',
+    created_at=datetime.now(UTC), send_id=None)], send_ids=[], resolve_wait=None, returned=[])
+print(json.dumps(dict(thread=thread.model_dump(mode='json'), list=contract.FACTORY_LIBRARY_THREADS_PATH,
+    item=contract.FACTORY_LIBRARY_THREAD_PATH, create=list(ThreadCreate.model_fields),
+    reply=list(TrayThreadReply.model_fields), methods=sorted(m for route in router.routes for m in route.methods))))
+`, JSON.stringify(seed)));
+  expect(parseThread(result.thread, seed.page_id)).toMatchObject({
+    anchor: seed, entries: [{ author: 'user', text: 'Local comment', send_id: null }], send_ids: [],
+  });
+  expect(result.list).toBe(FACTORY_LIBRARY_THREADS_PATH);
+  expect(result.item).toBe(FACTORY_LIBRARY_THREAD_PATH);
+  expect(result.methods).toEqual(['GET', 'PATCH', 'POST']);
+  expect(result.create.sort()).toEqual(['anchor', 'request_id', 'text']);
+  expect(result.reply.sort()).toEqual(['line', 'request_id', 'revision', 'text', 'thread_id', 'to', 'version']);
+  const path = libraryThreadsPath(seed.page_id);
+  expect(documentStoreRequest(path, 'GET')).toBe('read');
+  expect(documentStoreRequest(path, 'POST')).toBe('write');
+  expect(documentStoreRequest(libraryThreadsPath(seed.page_id, 'one-thread'), 'PATCH')).toBe('write');
+  expect(() => parseThread(result.thread, 'another-page')).toThrow();
+});

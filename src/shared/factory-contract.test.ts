@@ -277,7 +277,7 @@ import {
   TRAY_SEND_MAX_NOTES, TRAY_LINE_MAX, TRAY_SEND_STATES, TRAY_REOPENABLE_REASONS, TRAY_REOPENABLE_KEPT, TRAY_OPEN_STATES, TRAY_REASONS, TRAY_DELIVERY_RESULTS, TRAY_DELIVERED, TRAY_PART_KINDS,
   TRAY_QUEUED_REASONS, TRAY_REFUSALS, TRAY_WRITER_HARNESSES, TRAY_RECENT_PROMPTS, DIALOG_PROMPT_GRACE_SECONDS,
   TRAY_DRAIN_MARGIN_SECONDS, TRAY_SENDING_TIMEOUT_SECONDS, TRAY_SCREEN_TURNS, TRAY_TAKE_BACK_EVIDENCE, type TrayNoteList,
-  type TrayWriter, type TraySendRequest, type TrayScreenRead,
+  type TrayWriter, type TraySendRequest, type TrayScreenRead, type TrayThreadReply,
   type TrayReturned, trayNotePath, trayDeliveryPath, trayResolvePath, trayTakeBackPath,
   type TrayPrompt, type TraySentPassage, type TraySendAnswer, type TraySendRow, type TraySendChangedData, type TrayDelivery,
   type TrayAnchor, type TrayNote, type TrayNoteCreate, type TrayPart, type TraySendList, type TraySendNote, type TrayStaleNotes,
@@ -3388,7 +3388,9 @@ describe('the tray contract with the sidecar', () => {
     expectTypeOf<keyof TrayRelease>().toEqualTypeOf<'screen' | 'send_now' | 'attempt_id' | 'recipient_session_id'>();
     expectTypeOf<keyof TrayNoteEdit>().toEqualTypeOf<'note_id' | 'note'>();
     expectTypeOf<keyof TrayNotesEdit>().toEqualTypeOf<'notes'>();
-    expectTypeOf<keyof TraySendRequest>().toEqualTypeOf<'page_id' | 'to' | 'notes' | 'screen' | 'summary' | 'intent'>();
+    expectTypeOf<keyof TraySendRequest>().toEqualTypeOf<'page_id' | 'to' | 'notes' | 'screen' | 'summary' | 'intent' | 'thread_reply'>();
+    expectTypeOf<keyof TrayThreadReply>().toEqualTypeOf<'thread_id' | 'revision' | 'version' | 'line' | 'text' | 'to' | 'request_id'>();
+    expectTypeOf<TrayThreadReply['to']>().toEqualTypeOf<TraySendRequest['to']>();
     expectTypeOf<keyof TrayScreenRead>().toEqualTypeOf<'session_id' | 'turn'>();
     expectTypeOf<keyof TrayNoteList>().toEqualTypeOf<'notes' | 'writer' | 'coordinator' | 'returned'>();
     expectTypeOf<keyof TrayWriter>().toEqualTypeOf<'session_id' | 'agent_name' | 'harness' | 'state'>();
@@ -3454,6 +3456,8 @@ describe('the tray contract with the sidecar', () => {
       '  "create": sorted(tray.TrayNoteCreate.model_fields),',
       '  "send_note": sorted(tray.TraySendNote.model_fields),',
       '  "request": sorted(tray.TraySendRequest.model_fields),',
+      '  "thread_reply": sorted(tray.TrayThreadReply.model_fields),',
+      '  "thread_to": literals(tray.TrayThreadReply.model_fields["to"].annotation),',
       '  "delivery": sorted(tray.TrayDelivery.model_fields),',
       '  "changed": sorted(TraySendChangedData.model_fields),',
       '  "record_changed": sorted(SendRecordChangedData.model_fields),',
@@ -3520,7 +3524,9 @@ describe('the tray contract with the sidecar', () => {
     expect(contract.create).toEqual(['anchor', 'note', 'page_id', 'request_id']);
     expect(contract.passage).toEqual(['anchor', 'line', 'note_id', 'number', 'resolved_version']);
     expect(contract.send_note).toEqual(['line', 'note_id', 'number', 'resolved_version']);
-    expect(contract.request).toEqual(['intent', 'notes', 'page_id', 'screen', 'summary', 'to']);
+    expect(contract.request).toEqual(['intent', 'notes', 'page_id', 'screen', 'summary', 'thread_reply', 'to']);
+    expect(contract.thread_reply).toEqual(['line', 'request_id', 'revision', 'text', 'thread_id', 'to', 'version']);
+    expect(contract.thread_to).toEqual(contract.request_to);
     expect(contract.delivery).toEqual(['after_keys', 'anton_attempt_id', 'at', 'entered_at', 'evidence', 'reason', 'recipient_session_id', 'result', 'send_now']);
     expect(contract.changed).toEqual(['note_count', 'page_id', 'reason', 'send_id', 'state']);
     expect(contract.record_changed).toEqual(['box', 'reason', 'record_id', 'state']);

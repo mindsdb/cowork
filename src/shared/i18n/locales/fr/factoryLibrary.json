@@ -399,5 +399,23 @@
     "replaceDraft": "Remplacer votre brouillon de démarrage non envoyé par cette réponse ?",
     "replaceReopenDraft": "Remplacer votre message non envoyé à {agent} par ces notes ?",
     "transfer": "Envoyer au coordinateur"
+  },
+  "margin": {
+    "comment": "Commenter",
+    "newComment": "Commenter la sélection",
+    "addComment": "Ajouter un commentaire",
+    "private": "Vous seul pouvez voir ce commentaire tant que vous ne l’avez pas envoyé avec « Répondre ».",
+    "reply": "Répondre",
+    "to": "À",
+    "writer": "{agent}, auteur de la page",
+    "moved": "Transféré depuis {agent}",
+    "reopen": "Rouvrir",
+    "reanchor": "Sélectionner un nouveau texte",
+    "pick": "Sélectionnez un passage de cette page, puis choisissez « Ancrer ici ».",
+    "attach": "Ancrer ici",
+    "failed": "Impossible de mettre à jour ce fil. Vos modifications ne sont pas enregistrées.",
+    "you": "Vous",
+    "resolveWait": "Attendez que la réponse soit transmise ou retirez-la de la file avant de résoudre le fil.",
+    "loadFailed": "Impossible de charger les commentaires."
   }
 }
