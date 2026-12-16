@@ -4,7 +4,7 @@
 // its audience (sharing inside the org) or its "Who can use it" choice both
 // happen here; SkillsView only opens it and reacts to the result.
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { projectLabel } from '../lib/projectLabel';
 import Ico from './Icons';
 import { Alert, Button, Field, Select, Input, Textarea } from './ui';
@@ -95,19 +95,23 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
      MindsHub mode replaces this select. */
   const asksSharing = !asksAudience && (isEdit ? canShareSkill(initial) : canShare);
 
-  useEffect(() => {
-    if (!open) return;
-    if (initial) {
-      setDraft({ label: initial.label || '', description: initial.description || '', declarative: initial.declarative || '', project: initial.projects?.[0] || ALL_PROJECTS, sharing: sharingValue(initial) });
-    } else {
-      setDraft({ label: '', description: '', declarative: '', project: ALL_PROJECTS, sharing: SKILL_SHARING_PRIVATE });
+  // Starts false, so a modal that mounts open seeds on its first render too.
+  const [wasOpen, setWasOpen] = useState(false);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) {
+      if (initial) {
+        setDraft({ label: initial.label || '', description: initial.description || '', declarative: initial.declarative || '', project: initial.projects?.[0] || ALL_PROJECTS, sharing: sharingValue(initial) });
+      } else {
+        setDraft({ label: '', description: '', declarative: '', project: ALL_PROJECTS, sharing: SKILL_SHARING_PRIVATE });
+      }
+      setAccess(initial ? skillAccess(initial) : PRIVATE_ACCESS);
+      setAudienceKey((key) => key + 1);
+      setAudiencePending(false);
+      setRetrySlug(null);
+      setInlineError('');
     }
-    setAccess(initial ? skillAccess(initial) : PRIVATE_ACCESS);
-    setAudienceKey((key) => key + 1);
-    setAudiencePending(false);
-    setRetrySlug(null);
-    setInlineError('');
-  }, [open]);
+  }
 
   const setField = (key, value) =>
     setDraft((prev) => ({ ...prev, [key]: value }));

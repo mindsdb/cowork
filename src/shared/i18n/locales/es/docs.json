@@ -93,7 +93,9 @@
     "rename": "Cambiar nombre",
     "moveUp": "Mover hacia arriba",
     "moveDown": "Mover hacia abajo",
-    "delete": "Eliminar pestaña"
+    "delete": "Eliminar pestaña",
+    "moveLeft": "Mover a la izquierda",
+    "moveRight": "Mover a la derecha"
   },
   "block": {
     "kind": {
@@ -107,6 +109,7 @@
       "chart": "Gráfico",
       "metrics": "Métricas",
       "code": "Código",
+      "diagram": "Diagrama",
       "image": "Imagen",
       "divider": "Divisor",
       "pending": "Sección por escribir",
@@ -160,6 +163,7 @@
       "callout": "Destacado",
       "table": "Tabla",
       "chart": "Gráfico",
+      "mermaid": "Diagrama",
       "metrics": "Métricas",
       "code": "Código",
       "divider": "Divisor",
@@ -208,10 +212,16 @@
       "area": "Área",
       "donut": "Anillo"
     },
+    "view": {
+      "label": "Vista",
+      "chart": "Gráfico",
+      "data": "Datos"
+    },
+    "labelColumn": "Etiqueta",
     "inUnit": "En {unit}",
     "followsTable": "Se actualiza con su tabla",
     "showTable": "Mostrar su tabla",
-    "makeTable": "Convertir los datos en una tabla",
+    "editsTable": "Los cambios que hagas aquí modifican la tabla de este documento.",
     "tableGone": "La tabla de este gráfico ya no está en esta pestaña.",
     "noColumn": "Su tabla no tiene la columna “{column}”.",
     "noNumbers": "Todavía no hay números para dibujar.",
@@ -220,6 +230,17 @@
     "tableOption": "Tabla {number}: {columns}",
     "total": "Total",
     "totalUnit": "Total ({unit})"
+  },
+  "diagram": {
+    "label": "Diagrama",
+    "loading": "Dibujando diagrama…",
+    "failed": "No se puede dibujar este diagrama.",
+    "failedReason": "No se puede dibujar este diagrama: {reason}",
+    "view": {
+      "label": "Vista",
+      "diagram": "Diagrama",
+      "code": "Código"
+    }
   },
   "table": {
     "kind": {
@@ -312,5 +333,63 @@
     "justNow": "justo ahora",
     "minutesAgo": "{count, plural, other {hace # min}}",
     "hoursAgo": "{count, plural, other {hace # h}}"
+  },
+  "appearance": {
+    "button": "Apariencia",
+    "bar": "Apariencia del documento",
+    "themes": "Tema",
+    "close": "Cerrar el panel de apariencia",
+    "builtin": {
+      "default": "Predeterminado",
+      "light": "Claro",
+      "dark": "Oscuro"
+    },
+    "sample": "Ag",
+    "font": {
+      "label": "Fuente",
+      "inter": "Inter",
+      "nunito": "Nunito",
+      "sans": "Sans",
+      "mono": "Mono"
+    },
+    "textColor": "Color del texto",
+    "background": "Fondo",
+    "auto": "Auto",
+    "lowContrast": "Contraste bajo: el texto puede ser difícil de leer.",
+    "width": {
+      "label": "Ancho de página",
+      "narrow": "Estrecho",
+      "normal": "Normal",
+      "wide": "Ancho",
+      "full": "Completo"
+    },
+    "tabs": {
+      "label": "Pestañas",
+      "left": "Izquierda",
+      "right": "Derecha",
+      "top": "Arriba"
+    },
+    "name": "Nombre del tema",
+    "namePlaceholder": "Tema personalizado",
+    "nameReserved": "Este nombre está reservado. Elige otro.",
+    "nameTaken": "Ya tienes un tema con este nombre.",
+    "replaces": "Al guardar se reemplaza tu tema «{name}».",
+    "save": "Guardar tema",
+    "delete": "Eliminar",
+    "builtinNote": "Los temas integrados no se pueden sobrescribir ni eliminar.",
+    "deleteTitle": "¿Eliminar el tema «{name}»?",
+    "deleteLead": "Los documentos que lo usan conservan su aspecto.",
+    "cancel": "Cancelar",
+    "deleteConfirm": "Eliminar tema",
+    "saveFailed": "No se pudo guardar el tema.",
+    "deleteFailed": "No se pudo eliminar el tema.",
+    "errors": {
+      "name_taken": "Ya tienes un tema con este nombre.",
+      "name_reserved": "Este nombre está reservado. Elige otro.",
+      "limit_reached": "Puedes guardar hasta {limit} temas. Elimina uno para guardar otro.",
+      "no_person": "Inicia sesión para guardar temas.",
+      "not_found": "Este tema ya no existe.",
+      "invalid_theme": "Este tema tiene un valor que no se puede guardar."
+    }
   }
 }

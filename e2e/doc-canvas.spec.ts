@@ -6,6 +6,7 @@ import { test, expect, type Page, type Locator } from '@playwright/test';
 
 type Op = { op: string; id?: string; set?: Record<string, unknown> };
 const ops = (page: Page) => page.evaluate(() => (window as unknown as { docOps: Op[][] }).docOps);
+const block = (page: Page, id: string) => page.locator(`[data-block-id="${id}"]`);
 const leaf = (page: Page, id: string) => page.locator(`[data-block-id="${id}"] [data-doc-leaf="text"]`);
 
 /** Drag from `at` characters into `from` to `to` characters into `into`, as a person would. */
@@ -366,7 +367,6 @@ test('the copy puts Markdown in text/plain and HTML in text/html', async ({ page
 });
 
 test.describe('blocks the agent was asked to edit', () => {
-  const block = (page: Page, id: string) => page.locator(`[data-block-id="${id}"]`);
   type Harness = { docAsks: { blockIds: string[] }[]; agentWrite: (id: string, text: string) => void };
   const asked = (page: Page) => page.evaluate(() => (window as unknown as Harness).docAsks);
   const agentWrites = (page: Page, id: string, text: string) => page.evaluate(
@@ -443,5 +443,236 @@ test.describe('blocks the agent was asked to edit', () => {
     await page.keyboard.press('End');
     await page.keyboard.type('!');
     await expect(leaf(page, 'b_2')).toHaveText('Tighter heading!');
+  });
+});
+
+test.describe('a chart\'s data', () => {
+  const openData = async (page: Page, id: string) => {
+    await page.goto('/?doc=charts');
+    await block(page, id).hover();
+    await block(page, id).getByRole('button', { name: 'Data' }).click();
+  };
+  const retype = async (page: Page, cell: Locator, text: string) => {
+    await cell.click();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type(text);
+  };
+
+  test('a number typed with a pause keeps its digits, and the chart draws it', async ({ page }) => {
+    await openData(page, 'own');
+    const own = block(page, 'own');
+    const cell = own.getByRole('textbox', { name: 'Value, row 4' });
+    await retype(page, cell, '1.0');
+    await expect.poll(async () => (await ops(page)).length).toBe(1);
+    await page.keyboard.type('5');
+    await expect(cell).toHaveText('1.05');
+    await own.getByRole('button', { name: 'Chart', exact: true }).click();
+    expect((await ops(page)).at(-1)).toEqual([{ op: 'update', id: 'own', set: { x: ['Q1', 'Q2', 'Q3', 'Q4'], series: [{ name: 'Value', values: [12, 18, 15, 1.05] }] } }]);
+    await expect(own.getByRole('img', { name: 'New chart' })).toBeVisible();
+  });
+
+  test('a chart drawn from a table edits that table; select-all stays in the cell', async ({ page }) => {
+    await openData(page, 'linked');
+    const cell = (id: string) => block(page, id).getByRole('textbox', { name: 'Revenue, row 2' });
+    await retype(page, cell('linked'), '400');
+    await page.keyboard.press('Enter');
+    await expect(cell('tbl')).toHaveText('400');
+    await expect(leaf(page, 'b_1')).toHaveText('Sales by month');
+    await expect(block(page, 'linked').getByRole('textbox', { name: 'Owner, row 1' })).toHaveCount(0);
+  });
+
+  test('a chart keeps its numbers, to edit in Data, when its table is deleted', async ({ page }) => {
+    await page.goto('/?doc=charts');
+    const linked = block(page, 'linked');
+    const drawn = () => linked.getByRole('img', { name: 'Revenue and cost' }).innerHTML();
+    const before = await drawn();
+    await block(page, 'tbl').hover();
+    await page.getByRole('button', { name: /^Options for .*table/i }).click();
+    await page.getByRole('menuitem', { name: 'Delete' }).click();
+    await expect(block(page, 'tbl')).toHaveCount(0);
+    expect(await ops(page)).toEqual([[{ op: 'delete', target: ['tbl'] }]]);
+    expect(await drawn()).toBe(before);
+    await linked.hover();
+    await linked.getByRole('button', { name: 'Data' }).click();
+    await retype(page, linked.getByRole('textbox', { name: 'Revenue, row 2' }), '400');
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await ops(page)).length).toBe(2);
+    expect((await ops(page)).at(-1)).toMatchObject([{ op: 'update', id: 'linked', set: { series: [{ name: 'Revenue' }, { name: 'Cost' }] } }]);
+  });
+
+  test('a narrow chart keeps its title readable and its tools inside', async ({ page }) => {
+    for (const width of [400, 480, 560, 700]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto('/?doc=charts');
+      const chart = block(page, 'linked').locator('figure');
+      await chart.hover();
+      const title = (await chart.locator('.doc-chart__title').boundingBox())!;
+      const tools = (await chart.locator('.doc-chart__tools').boundingBox())!;
+      const box = (await chart.boundingBox())!;
+      expect(title.width).toBeGreaterThan(110);
+      expect(tools.x).toBeGreaterThanOrEqual(box.x);
+      expect(tools.x + tools.width).toBeLessThanOrEqual(box.x + box.width);
+      await chart.getByRole('button', { name: 'Data' }).click();
+      await expect(chart.getByRole('table')).toBeVisible();
+    }
+  });
+
+  test('a cell of plain text gets no formatting, a doc table\'s cell does', async ({ page }) => {
+    await openData(page, 'own');
+    const bold = page.getByRole('button', { name: 'Bold' });
+    const onTheWord = { position: { x: 20, y: 16 } };
+    await block(page, 'tbl').getByRole('textbox', { name: 'Owner, row 1', exact: true }).dblclick(onTheWord);
+    await expect(bold).toBeVisible();
+    await block(page, 'own').getByRole('textbox', { name: 'Label, row 1', exact: true }).dblclick(onTheWord);
+    expect(await page.evaluate(() => window.getSelection()!.toString())).toBe('Q1');
+    await expect(bold).toHaveCount(0);
+  });
+
+  test('a column renamed through another one\'s name keeps its header', async ({ page }) => {
+    await openData(page, 'linked');
+    const header = block(page, 'linked').getByRole('textbox', { name: 'Column name' }).nth(1);
+    await retype(page, header, 'Cost');
+    await page.waitForTimeout(700);
+    await page.keyboard.type(' 2');
+    await page.keyboard.press('Enter');
+    expect((await ops(page)).flat()).toEqual([{ op: 'update_column', table: 'tbl', col: 'c_r', name: 'Cost 2' }]);
+  });
+});
+
+test.describe('a Mermaid diagram', () => {
+  const picture = (page: Page, id: string) => block(page, id).getByRole('img', { name: 'Diagram' });
+  const open = async (page: Page, theme = 'light') => {
+    await page.goto(`/?doc=diagrams&theme=${theme}`);
+    await expect(picture(page, 'er')).toBeVisible();
+  };
+  const switchTo = async (page: Page, id: string, name: 'Diagram' | 'Code') => {
+    await block(page, id).hover();
+    await block(page, id).getByRole('button', { name, exact: true }).click();
+  };
+
+  test('shows as an image of its own size, never as markup', async ({ page }) => {
+    await open(page);
+    const size = await picture(page, 'flow').evaluate((el: HTMLImageElement) => ({ natural: el.naturalWidth, width: el.width, height: el.height }));
+    expect(size.natural).toBeGreaterThan(200);
+    expect(size.width).toBe(size.natural);
+    expect(size.height).toBeGreaterThan(80);
+    expect(await block(page, 'flow').locator('.doc-diagram svg').count()).toBe(0);
+  });
+
+  test('the switch shows on hover, and the code has its full height', async ({ page }) => {
+    await open(page);
+    const tools = block(page, 'flow').locator('.doc-code__switch');
+    await expect(tools).toHaveCSS('opacity', '0');
+    await expect(block(page, 'flow').locator('.doc-code__bar')).toBeHidden();
+    await block(page, 'flow').hover();
+    await expect(tools).toHaveCSS('opacity', '1');
+    await expect(tools).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await switchTo(page, 'flow', 'Code');
+    const code = block(page, 'flow').getByRole('textbox', { name: 'Code' });
+    const box = await code.evaluate((el: HTMLTextAreaElement) => ({ shown: el.clientHeight, needed: el.scrollHeight }));
+    expect(box.shown).toBeGreaterThan(90);
+    expect(box.shown).toBeGreaterThanOrEqual(box.needed);
+    await expect(block(page, 'flow').getByRole('button', { name: 'Code', exact: true })).toBeFocused();
+  });
+
+  test('the switch shows when a key brings the focus to it', async ({ page }) => {
+    await open(page);
+    await page.mouse.move(0, 0);
+    const tools = block(page, 'flow').locator('.doc-code__switch');
+    await expect(tools).toHaveCSS('opacity', '0');
+    await block(page, 'flow').getByRole('button', { name: 'Diagram', exact: true }).focus();
+    await expect(tools).toHaveCSS('opacity', '1');
+  });
+
+  test('a picture wider than the column is scaled, not cut or squeezed', async ({ page }) => {
+    await page.setViewportSize({ width: 400, height: 800 });
+    await open(page);
+    const size = await picture(page, 'flow').evaluate((el: HTMLImageElement) => ({
+      shown: el.width / el.height, natural: el.naturalWidth / el.naturalHeight,
+      width: el.width, full: el.naturalWidth, room: el.parentElement!.clientWidth,
+    }));
+    expect(size.full).toBeGreaterThan(size.room);
+    expect(size.width).toBeLessThanOrEqual(size.room);
+    expect(size.shown).toBeCloseTo(size.natural, 1);
+  });
+
+  test('in a narrow pane the switch leaves room for the language and the error', async ({ page }) => {
+    await page.setViewportSize({ width: 400, height: 800 });
+    await open(page);
+    const error = (await block(page, 'bad').getByRole('status').boundingBox())!;
+    expect(error.width).toBeGreaterThan(150);
+    await switchTo(page, 'flow', 'Code');
+    const language = block(page, 'flow').getByRole('combobox', { name: 'Code language' });
+    expect(await language.evaluate((el: HTMLInputElement) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  });
+
+  test('an edit of the code changes the picture', async ({ page }) => {
+    await open(page);
+    const before = await picture(page, 'flow').getAttribute('src');
+    await switchTo(page, 'flow', 'Code');
+    await block(page, 'flow').getByRole('textbox', { name: 'Code' }).fill('flowchart LR\n  A[Replaced]');
+    await switchTo(page, 'flow', 'Diagram');
+    await expect(picture(page, 'flow')).not.toHaveAttribute('src', before!);
+    expect(decodeURIComponent((await picture(page, 'flow').getAttribute('src'))!)).toContain('Replaced');
+    expect((await ops(page)).at(-1)).toEqual([{ op: 'update', id: 'flow', set: { code: 'flowchart LR\n  A[Replaced]' } }]);
+  });
+
+  test('a mistake shows its place and the code, with the switch in sight', async ({ page }) => {
+    await open(page);
+    await expect(block(page, 'bad').getByRole('status')).toContainText('Parse error on line 2');
+    await expect(block(page, 'bad').locator('pre')).toContainText('A[Start --> ((');
+    await page.mouse.move(0, 0);
+    await expect(block(page, 'bad').locator('.doc-code__switch')).toHaveCSS('opacity', '1');
+  });
+
+  test('settings inside a source reach no other host', async ({ page }) => {
+    const outside: string[] = [];
+    page.on('request', (r) => { if (r.url().includes('outside.test')) outside.push(r.url()); });
+    await open(page);
+    await expect(picture(page, 'init')).toBeVisible();
+    expect(outside).toEqual([]);
+  });
+
+  test('inserted from the menu it draws at once', async ({ page }) => {
+    await open(page);
+    await leaf(page, 'b_2').click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('/diagram');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('img', { name: 'Diagram' })).toHaveCount(4);
+  });
+
+  test('a dark diagram is drawn dark', async ({ page }) => {
+    await open(page, 'dark');
+    const row = await picture(page, 'er').evaluate(async (el: HTMLImageElement) => {
+      const svg = new DOMParser().parseFromString(decodeURIComponent(el.src.slice(el.src.indexOf(',') + 1)), 'image/svg+xml');
+      return [...svg.querySelectorAll('.row-rect-odd path, .row-rect-even path')].map((p) => p.getAttribute('fill')).filter((f) => f && f !== 'none');
+    });
+    expect(row.length).toBeGreaterThan(0);
+    for (const fill of row) {
+      const light = Number(/hsl\([^,]+,[^,]+,\s*([\d.]+)%/.exec(fill!)?.[1] ?? 0);
+      expect(light).toBeLessThan(40);
+    }
+    await page.screenshot({ path: test.info().outputPath('dark.png'), fullPage: true });
+  });
+
+  type Themes = { setDocTheme: (theme: Record<string, unknown> | null) => void };
+  const setDocTheme = (page: Page, theme: Record<string, unknown> | null) => page.evaluate(
+    (t) => (window as unknown as Themes).setDocTheme(t), theme,
+  );
+
+  test('a theme given to the doc redraws its diagrams in the theme\'s colours', async ({ page }) => {
+    await open(page);
+    const source = async () => decodeURIComponent((await picture(page, 'flow').getAttribute('src'))!);
+    expect(await source()).not.toContain('rgb(30, 31, 34)');
+    await setDocTheme(page, { name: 'Custom', font: 'inter', text: '#ffcc00', background: '#1e1f22', pageWidth: 760, tabs: 'left' });
+    await expect.poll(source).toContain('rgb(30, 31, 34)'); // a box is filled with the page's background
+    expect(await source()).toContain('rgb(255, 204, 0)');
+    expect(await source()).not.toContain('color(srgb');
+    await expect(picture(page, 'er')).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath('doc-theme.png'), fullPage: true });
+    await setDocTheme(page, null);
+    await expect.poll(source).not.toContain('rgb(30, 31, 34)');
   });
 });

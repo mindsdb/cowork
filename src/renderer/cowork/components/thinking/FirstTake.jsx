@@ -60,12 +60,13 @@ export function FirstTake({ take, leavingText = '' }) {
     const raf = requestAnimationFrame(() => setLeavingOpen(false));
     return () => cancelAnimationFrame(raf);
   }, [leavingText]);
-  const lastText = useRef(text || leavingText);
-  if (text) lastText.current = text;
+  const [lastText, setLastText] = useState(text || leavingText);
+  if (text && text !== lastText) setLastText(text);
+  const heldText = text || lastText;
   const { mounted, folded } = useFold(Boolean(text) || leavingOpen, { animateOpen: false, durationMs: GENTLE_FOLD_MS });
   // A leaving take is already whole: no typing it out again while it fades.
-  const typed = useTypedText(lastText.current, { reduced: Boolean(leavingText) || prefersReducedMotion() });
-  if (!mounted || !lastText.current) return null;
+  const typed = useTypedText(heldText, { reduced: Boolean(leavingText) || prefersReducedMotion() });
+  if (!mounted || !heldText) return null;
   // The typing animation stays out of the live region, so a screen reader
   // announces the finished sentence once instead of every fragment.
   return (

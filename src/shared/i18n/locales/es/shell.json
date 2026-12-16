@@ -573,6 +573,7 @@
     "balanceShortPaying": "Saldo · pagando",
     "balanceEmpty": "Saldo vacío",
     "balanceUseOff": "El uso del saldo está desactivado",
+    "balanceUnknown": "No se pudo comprobar el saldo",
     "useBalance": "Usar saldo",
     "noLimits": "Sin límites de uso",
     "loading": "Cargando el uso",
@@ -584,7 +585,12 @@
       "limitSpent": "Tu cupo está agotado por ahora",
       "limitSpentAt": "Tu cupo: más disponible a las {time}",
       "planLimitSpent": "El límite de tu plan está agotado por ahora",
-      "planLimitSpentAt": "Límite de tu plan: más disponible a las {time}"
+      "planLimitSpentAt": "Límite de tu plan: más disponible a las {time}",
+      "outsideFreeNamed": "{count, plural, one {{models} no está} other {{models} no están}} en el cupo gratuito",
+      "outsidePlanNamed": "{count, plural, one {{models} no está} other {{models} no están}} en tu {tier, select, plus {plan Plus} pro {plan Pro} other {plan}}",
+      "mixedFree": "{model} no está en el cupo gratuito, así que lo paga el saldo",
+      "mixedPlan": "{model} no está en tu plan, así que lo paga el saldo",
+      "mixedBlocked": "{model} no puede ejecutarse: el saldo no alcanza para pagarlo"
     },
     "pausedUntil": "Las tareas se pausan hasta las {time}.",
     "paused": "Las tareas están en pausa por ahora.",
@@ -593,7 +599,9 @@
       "plan": "{tier, select, plus {Tu plan Plus} pro {Tu plan Pro} other {Tu plan}}",
       "free": "Tu cupo gratuito",
       "balance": "Tu saldo",
-      "orgBalance": "El saldo de tu organización"
+      "orgBalance": "El saldo de tu organización",
+      "freeAndBalance": "Tu cupo gratuito y tu saldo",
+      "planAndBalance": "{tier, select, plus {Tu plan Plus} pro {Tu plan Pro} other {Tu plan}} y tu saldo"
     },
     "balance": "Saldo",
     "askOwner": "Pide a un administrador de tu organización que agregue fondos.",
@@ -605,6 +613,9 @@
       "title": "No se pudo cargar el uso",
       "body": "El uso volverá a mostrarse cuando se pueda leer.",
       "tryAgain": "Reintentar"
-    }
+    },
+    "mixedBlockedNote": "{model} no puede ejecutarse hasta que agregues fondos. Puedes seguir usando {other} por separado.",
+    "mixedBlockedBalanceOffNote": "{model} no puede ejecutarse mientras el uso del saldo esté desactivado. Puedes seguir usando {other} por separado.",
+    "addFunds": "Agregar fondos"
   }
 }

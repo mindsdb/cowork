@@ -9,7 +9,11 @@
 //               back every file the edit changed
 //   agent /
 //   escalate  → the message is sent to the artifact's chat (`continueInChat`)
-//   failed    → the summary, and "Ask the agent instead" (forceRoute "agent")
+//   failed    → the message goes to the artifact's chat, as escalate does:
+//               the quick editor could not make the change safely, but the
+//               agent can, and its steps stream into the bar (ENG-5490).
+//               The editor's own reason is not shown: it means nothing to
+//               someone who did not see it try.
 //   noop      → nothing changed
 //   reply     → a short answer to a question or a hello, shown in the bar;
 //               nothing changed, so no Undo (ENG-4455)
@@ -265,7 +269,10 @@ export function useQuickEdit(artifact, {
           patchReply(replyId, { state: 'noop', summary });
           break;
         case 'failed':
-          patchReply(replyId, { state: 'failed', summary });
+          // Never a dead end: what the quick editor gave up on, the agent does.
+          // A forced agent route never answers `failed`, so this cannot loop.
+          if (forceRoute === 'agent') patchReply(replyId, { state: 'failed', summary });
+          else await handOff('');
           break;
         case 'reply':
           // An answer with no text is no answer: the chat takes the message.

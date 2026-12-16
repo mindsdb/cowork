@@ -189,7 +189,8 @@
     "patternPlaceholder": "pattern",
     "instructionsPlaceholder": "persona / tone for this chat",
     "save": "Save",
-    "removeRoute": "Remove route"
+    "removeRoute": "Remove route",
+    "lockedRoute": "Only an organization admin, or the person who added this route, can change or remove it."
   },
   "decisionModel": {
     "title": "Decision model",

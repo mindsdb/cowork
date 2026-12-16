@@ -269,6 +269,18 @@ export function sidecarIsOnCurrentStores(): boolean {
 }
 
 /**
+ * Whether a start in flight is bringing a sidecar up on the account data root
+ * and organization stores this session resolves to. False when no start is in
+ * flight. The running roots are recorded only once a start is healthy, so
+ * sidecarIsOnCurrentStores cannot answer for a start.
+ */
+export function sidecarIsStartingOnCurrentStores(): boolean {
+  return isServerStarting()
+    && _startingAccountDataRoot === accountDataRoot()
+    && _startingOrgStoreRoot === currentOrgStoreRoot();
+}
+
+/**
  * Bring the running sidecar onto the current session's data root, restarting it
  * if it is serving another account's.
  *
