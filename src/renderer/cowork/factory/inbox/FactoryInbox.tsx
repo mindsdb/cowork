@@ -88,7 +88,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     for (const ask of lifecycleAsks) byProject.set(ask.project_id, []);
     for (const ask of asks) {
       if (ask.state !== 'open' || ask.work_item_id !== null || !(isPageQuestion(ask) || (ask.session_id
-        && (isAgentQuestion(ask) || isHookQuestion(ask) || isHookPlan(ask) || ask.kind === 'session_close')))) continue;
+        && (isAgentQuestion(ask) || isHookQuestion(ask) || isHookPlan(ask) || ask.kind === 'session_close' || ask.kind === 'kept_ask')))) continue;
       const group = byProject.get(ask.project_id);
       if (group) group.push(ask);
       else byProject.set(ask.project_id, [ask]);

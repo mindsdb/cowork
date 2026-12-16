@@ -436,7 +436,8 @@
       "rule_proposal": "Regla propuesta",
       "work_item_change": "Cambio en el elemento de trabajo",
       "memory_change": "Cambio en la memoria",
-      "session_close": "Finalizar agente"
+      "session_close": "Finalizar agente",
+      "kept_ask": "Solicitud interrumpida"
     },
     "draftPr": {
       "question": "¿Hacer push de {head} y abrir una PR en borrador en {repo} hacia {base}?",
@@ -491,7 +492,9 @@
       "notStarted": "No iniciado",
       "workItemChanged": "No iniciado: el elemento de trabajo cambió",
       "workItemClosed": "No iniciado: el elemento de trabajo se cerró",
-      "answeredOnPage": "Retirada · respondida en la página"
+      "answeredOnPage": "Retirada · respondida en la página",
+      "dismissed": "Descartada",
+      "requestCanceled": "Se canceló la solicitud"
     },
     "repeatedUnknown": "Un agente está enviando solicitudes repetidas",
     "openTerminal": "Abrir Terminal",
@@ -616,6 +619,32 @@
     "autoTag": {
       "answers": "Auto responde esta",
       "waits": "Te espera"
+    },
+    "kept": {
+      "cut": {
+        "restart": "El agente se reinició antes de que respondieras, así que dejó de esperar.",
+        "quit": "El agente fue detenido por Cowork antes de que respondieras, así que dejó de esperar.",
+        "timeout": "El agente dejó de esperar después de diez minutos."
+      },
+      "heading": {
+        "plan": "Se interrumpió la aprobación del plan",
+        "draft_pr": "Se interrumpió la solicitud del PR en borrador",
+        "linear_write": "Se interrumpió la solicitud de Linear"
+      },
+      "offer": {
+        "plan": "Volver a preguntar pide al agente que muestre su plan actual, y tú apruebas ese plan como siempre.",
+        "answer": "Enviar respuesta le da al agente tu respuesta como mensaje. Volver a preguntar le pide que haga la pregunta otra vez.",
+        "askAgain": "Volver a preguntar pide al agente que haga su pregunta otra vez.",
+        "draft_pr": "Volver a preguntar pide al agente que vuelva a solicitar el PR en borrador. Nada llega a GitHub hasta que lo permitas.",
+        "linear_write": "Volver a preguntar pide al agente que vuelva a hacer su solicitud de Linear. Nada llega a Linear hasta que lo permitas."
+      },
+      "mayHaveReached": "Respondiste antes de la interrupción, y tu respuesta puede haber llegado al agente.",
+      "planCut": "Esta copia del plan puede estar recortada. Vuelve a preguntar para verlo completo.",
+      "askAgain": "Volver a preguntar",
+      "dismiss": "Descartar",
+      "roomLeft": "{count, plural, one {Queda # carácter} other {Quedan # caracteres}}",
+      "overLimit": "{count, plural, one {# carácter de más} other {# caracteres de más}}",
+      "draftPrHead": "{head} en {base} de {repo}"
     }
   },
   "reader": {
@@ -1038,7 +1067,11 @@
     "body": "{count, plural, one {# agente está abierto. Vuelve cuando vuelvas a abrir Cowork.} other {# agentes están abiertos. Vuelven cuando vuelvas a abrir Cowork.}}",
     "cancel": "Cancelar",
     "quit": "Salir",
-    "stopped": "{count, plural, one {# agente detenido sigue detenido.} other {# agentes detenidos siguen detenidos.}}"
+    "stopped": "{count, plural, one {# agente detenido sigue detenido.} other {# agentes detenidos siguen detenidos.}}",
+    "keptPlans": "{count, plural, one {un plan} other {# planes}}",
+    "keptQuestions": "{count, plural, one {una pregunta} other {# preguntas}}",
+    "keptRequests": "{count, plural, one {una solicitud de PR en borrador o de Linear} other {# solicitudes de PR en borrador o de Linear}}",
+    "kept": "{items} {count, plural, one {te espera. Seguirá en tu Bandeja de entrada.} other {te esperan. Seguirán en tu Bandeja de entrada.}}"
   },
   "launch": {
     "before": "Antes de que {agent} empiece",
@@ -1472,7 +1505,8 @@
       "empty": "No hay nada que enviar.",
       "too_long": "Es demasiado largo para que Cowork lo escriba en {agent}. Acórtalo y vuelve a enviarlo.",
       "no_agent": "{agent} no se está ejecutando en una pestaña de Cowork, así que Cowork no puede escribir ahí.",
-      "not_queued": "Esto ya salió de la cola."
+      "not_queued": "Esto ya salió de la cola.",
+      "not_due": "Esto ya se envió o se cerró."
     },
     "failures": {
       "not_main_frame": "Cowork solo acepta esto desde su propia ventana.",
@@ -1886,7 +1920,10 @@
       "drop": "Descartado",
       "create_ticket": "Ticket aprobado",
       "create_sub_issues": "Subtareas aprobadas",
-      "update_issue": "Actualización aprobada"
+      "update_issue": "Actualización aprobada",
+      "dismiss": "Descartada",
+      "ask_again": "Preguntada de nuevo",
+      "answer": "Respondida"
     }
   },
   "skillLayers": {

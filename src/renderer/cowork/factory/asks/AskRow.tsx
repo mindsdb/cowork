@@ -17,7 +17,9 @@ import type { StartState } from '../start/HostedStartComposer';
 import type { AskKind } from './types';
 
 /* The kind's icon in its row, as the boards draw them: a shield for a
-   permission, an arrow for the next agent, and the alert for an error. */
+   permission, an arrow for the next agent, and the alert for an error. A
+   kept card takes the icon of what it shows (shownKind), so a kept plan's
+   row draws a plan's. */
 const KIND_ICONS: Partial<Record<AskKind, typeof Shield>> = {
   permission: Shield,
   question: MessageCircleQuestion,

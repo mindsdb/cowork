@@ -2,7 +2,8 @@ import type { LaunchAnswer } from '../../../../shared/factory-launch';
 import {
   ANTON_REOPEN_REASONS, KIND_CHANGED_REOPEN, CLAUDE_EFFORT_LEVELS, ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, REPORT_WRITTEN_KIND, START_HARNESSES,
   WORK_KINDS, harnessOffers, isOneOf, isServiceHarness, proposesFirstAgent, readDraftPr, type AnswerRefusal, type AnsweredPick, type AntonReopenReason, type ClaudeEffortLevel, type DraftPr,
-  type EnginePermissionMode, type HarnessEffort, type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent, type MemoryLevel,
+  type EnginePermissionMode, type HarnessEffort, type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent, type KeptAction,
+  type KeptCut, type KeptDismiss, type LinearWriteKind, type MemoryLevel, type SendRecordReason,
   type ProposalLaunchMode, type StandardKind, type StartHarness, type StartOwnPicks, type TrayReopenGoAnswer, type WorkKind, type WorkItemChangeOutcome, type WorkItemChangeRefusal,
 } from '../../../../shared/factory-contract';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
@@ -16,7 +17,7 @@ import type { SuggestedPick } from '../start/suggestedPick';
 
 /** The card's fields from the sidecar's open_asks projection. */
 export type AskKind = 'permission' | 'question' | 'plan_review' | 'next_agent' | 'sign_off'
-  | 'reaches_people' | 'rule_proposal' | 'work_item_change' | 'memory_change' | 'session_close' | CoordinatorLifecycleKind;
+  | 'reaches_people' | 'rule_proposal' | 'work_item_change' | 'memory_change' | 'session_close' | 'kept_ask' | CoordinatorLifecycleKind;
 export type AskState = 'open' | 'answered' | 'answered_in_tab' | 'withdrawn' | 'expired';
 /** Mirrored in cowork-server's cowork/factory/ask_records.py as
  * TerminalReason. Why an open ask still needs the agent's Terminal.
@@ -213,6 +214,68 @@ export type WorkItemChange = WorkItemChangeFields & (
 
 export type WorkItemPriority = WorkItem['priority'];
 
+/** Mirrored as KeptDraftPrHead in cowork-server's
+ * cowork/factory/ask_records.py: what a cut-off draft PR request named. It
+ * holds no body and no commit, so nothing on a kept card can be allowed. */
+export interface KeptDraftPrHead {
+  repo: string;
+  head: string;
+  base: string;
+  title: string;
+}
+
+/** Mirrored as KeptShown: what a kept card copies of the ask a cut closed,
+ * by KEPT_SHOWS. A plan's `plan_truncated` says the stored plan reached the
+ * bound its opening cut at, so the card says it may be cut. */
+export type KeptShown =
+  | { shows: 'plan'; plan: string; plan_truncated: boolean }
+  | { shows: 'questions'; questions: AskQuestion[] }
+  | { shows: 'draft_pr'; draft_pr: KeptDraftPrHead }
+  | { shows: 'linear_write'; linear_kind: LinearWriteKind; summary: string };
+
+/** Mirrored as KeptAsk in cowork-server's cowork/factory/ask_records.py: a
+ * `kept_ask` card's copy of the ask a restart, a quit or the ten-minute
+ * limit cut off, and what the card offers. `actions` always holds
+ * `dismiss`; `answer` comes only with a question the agent can still take an
+ * answer for, and then `answer_max_chars` bounds the typed text of all
+ * answers together, in code points. `answer_may_have_reached` says the user
+ * sent the original an Inbox answer that its agent never confirmed.
+ * `send_hold` is the hold reason of the card's queued send while it is Sent,
+ * and only the snapshot carries it. */
+export interface KeptAsk {
+  kept_from: string;
+  original_kind: 'plan_review' | 'question' | 'reaches_people';
+  original_opened_at: string;
+  cut: KeptCut;
+  shown: KeptShown;
+  actions: KeptAction[];
+  answer_max_chars: number | null;
+  answer_may_have_reached: boolean;
+  send_hold?: SendRecordReason | null;
+}
+
+/* The kind of ask whose words and icon a kept card takes, by what it shows. */
+const KEPT_SHOWN_KINDS: Readonly<Record<KeptShown['shows'], AskKind>> = {
+  plan: 'plan_review', questions: 'question', draft_pr: 'reaches_people', linear_write: 'reaches_people',
+};
+
+/** The kind whose words and icon `ask` takes: a kept card's, by what it
+ * shows (a kept plan reads as a plan), and any other ask's own. A kept card's
+ * stream preview, which carries no `kept`, keeps its own kind. */
+export function shownKind(ask: Pick<FactoryAsk, 'kind' | 'kept'>): AskKind {
+  return ask.kind === 'kept_ask' && ask.kept ? KEPT_SHOWN_KINDS[ask.kept.shown.shows] : ask.kind;
+}
+
+/** The ask ids that the kept cards in `asks` copy, open or closed. The
+ * window hides a closed original beside its card. */
+export function keptOriginalIds(asks: Iterable<FactoryAsk>): Set<string> {
+  const ids = new Set<string>();
+  for (const ask of asks) {
+    if (ask.kind === 'kept_ask' && ask.kept) ids.add(ask.kept.kept_from);
+  }
+  return ids;
+}
+
 export interface FactoryAsk {
   ask_id: string;
   /** The durable opening's position, available for stores with structural event correlation. */
@@ -343,6 +406,9 @@ export interface FactoryAsk {
       every copy of the card says so and shows the words. */
   untypedNote?: UntypedNote;
   disconnected?: boolean;
+  /** A `kept_ask` card's copy and offer (KeptAsk); absent on every other
+   * ask, and on a kept card's stream preview, which offers no action. */
+  kept?: KeptAsk;
   /** Restore starts another stream epoch, which may reuse opening sequences. */
   storeEpoch?: number;
   /** Shared by every view until this ask closes or its store is replaced.
@@ -1020,7 +1086,10 @@ export type FactoryAnswerBody = { decision: 'allow_once' | 'deny' | 'allow_rule'
   | { items: { index: number; decision: 'save' | 'drop'; text?: string; rule_kind?: RuleKind }[] }
   | ChangeAnswer
   /* A Proposed tray send's Reopen, the go its writer_reopen ask records. */
-  | TrayReopenGoAnswer;
+  | TrayReopenGoAnswer
+  /* Dismiss on a kept card. Its Ask again and Answer go through desktop
+     main's send instead (KeptLine). */
+  | KeptDismiss;
 
 /** A change card's answer, told from a rule card's by its rows' `apply`. */
 export function isChangeAnswer(body: AskAnswer): body is ChangeAnswer {

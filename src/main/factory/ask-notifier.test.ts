@@ -230,6 +230,15 @@ describe('Factory ask notifications in desktop main', () => {
     expect(d.banners[1].title).toBe('Retry sync');
   });
 
+  it('counts a kept card on the Dock and posts no banner for it', () => {
+    const d = desktop();
+    const kept = ask(1, { kind: 'kept_ask', summary: 'Which database should the export read?' });
+    d.notifier.onSnapshot(state(1, [kept]));
+    d.notifier.onEvent(opened(kept));
+    expect(d.banners).toHaveLength(0);
+    expect(d.setBadge).toHaveBeenLastCalledWith(1);
+  });
+
   it('keeps rule cards, outside edits and routine events quiet and hides secret question text', () => {
     const d = desktop();
     const rule = ask(1, { kind: 'rule_proposal' }), edit = ask(2, { kind: 'memory_change' });

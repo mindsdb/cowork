@@ -17,7 +17,7 @@ import type { ReactNode } from 'react';
 import { Check, CirclePlus, Power, SquareTerminal } from 'lucide-react';
 import type { TraySendRow } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
-import { isDraftPrAsk, type FactoryAsk } from '../asks/types';
+import { isDraftPrAsk, shownKind, type FactoryAsk } from '../asks/types';
 import { Icon } from '../../components/ui/Icon';
 import { agentTitle } from '../agents/agentsLabels';
 import { effortLabel } from '../../code/reasoning';
@@ -126,12 +126,16 @@ function entryText(t: Translate, entry: ActivityEntry): ReactNode {
   switch (entry.type) {
     case 'ask': {
       const agent = agentName(t, entry.agent, entry.ask.agent_name);
-      /* A draft PR ask names the branch it pushes and the repository it opens the PR on. */
-      if (isDraftPrAsk(entry.ask)) {
-        const { head, repo } = entry.ask.draft_pr;
+      /* A draft PR ask names the branch it pushes and the repository it
+         opens the PR on, and so does a kept card that copies one. */
+      const kept = entry.ask.kept?.shown;
+      const draft = isDraftPrAsk(entry.ask) ? entry.ask.draft_pr : kept?.shows === 'draft_pr' ? kept.draft_pr : null;
+      if (draft) {
+        const { head, repo } = draft;
         return withNames(t('workItemPage.activity.ask.draftPr', { agent: AGENT_SLOT, head: HEAD_SLOT, repo }), agent, { head });
       }
-      return say(ASK_WORDS[entry.ask.kind] ?? 'workItemPage.activity.ask.other', agent);
+      /* A kept card reads as the ask it copies (shownKind). */
+      return say(ASK_WORDS[shownKind(entry.ask)] ?? 'workItemPage.activity.ask.other', agent);
     }
     case 'launch': return say('workItemPage.activity.started', agentTitle(t, entry.agent));
     case 'finish': return say('workItemPage.activity.finished', agentName(t, entry.agent, null));

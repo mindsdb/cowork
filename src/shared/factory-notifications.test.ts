@@ -6,11 +6,12 @@ import {
 
 describe('the Factory open-ask count', () => {
   it('counts each open card once across work items and coordinators', () => {
-    const kinds = ['permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'work_item_change', 'coordinator_replace', 'coordinator_restart'];
+    const kinds = ['permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'work_item_change', 'kept_ask',
+      'coordinator_replace', 'coordinator_restart'];
     const asks = kinds.map(kind => ({ ask_id: kind, kind, state: 'open' }));
     const other = ['rule_proposal', 'memory_change', 'coordinator_start', 'unknown']
       .map(kind => ({ ask_id: kind, kind, state: 'open' }));
-    expect(countOpenFactoryAsks([...asks, ...asks, ...other, { ask_id: 'done', kind: 'question', state: 'answered' }])).toBe(9);
+    expect(countOpenFactoryAsks([...asks, ...asks, ...other, { ask_id: 'done', kind: 'question', state: 'answered' }])).toBe(10);
     expect(countOpenFactoryAsks([])).toBe(0);
   });
 

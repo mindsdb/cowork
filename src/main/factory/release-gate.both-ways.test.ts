@@ -166,7 +166,7 @@ function trayAnswer(writer: WriterState): TraySendAnswer {
 
 function recordAnswer(overrides: Partial<RecordAnswer>): RecordAnswer {
   return {
-    state: 'queued', reason: null, agentName: 'build-7', delivered: 'to_type', harness: 'claude_code', writerState: 'idle',
+    state: 'queued', reason: null, agentName: 'build-7', text: null, delivered: 'to_type', harness: 'claude_code', writerState: 'idle',
     askedSincePrompt: false, recentPrompts: [], ...overrides,
   };
 }

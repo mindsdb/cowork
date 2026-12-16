@@ -3,11 +3,11 @@ import { sharedTranslator } from '../../../lib/i18n';
 import { agentsList } from '../agents/agentsModel';
 import { MalformedBody } from '../health/parseHelpers';
 import type { RuleItem } from '../asks/types';
-import { agent, ask, DRAFT_PR, fourGroups, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
+import { agent, ask, DRAFT_PR, fourGroups, KEPT_QUESTION, keptAsk, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
 import { reviewCountLabel, sideBarTime, sideBarTimePart, stateLabel } from './inboxLabels';
 import {
   agentPageAsks, buildEntries, canMoveWorkItem, canRemindWorkItem, countUpdates, isOpenSlotChange, isOpenStandardChange, isOpenWorkItem,
-  parseAnswerHistory, parseInboxSnapshot, parseLinearWrite, sideBarGroups,
+  parseAnswerHistory, parseInboxSnapshot, parseKeptAsk, parseLinearWrite, sideBarGroups,
   terminalPrompts, type InboxAgent, type InboxEntry, type WorkItemsTab,
 } from './inboxModel';
 import { workItemsList } from './workItemFilters';
@@ -891,6 +891,65 @@ it("reads a checkout's tier key, a sidecar's that sends none as none, and one th
   expect(() => read({ tier_key: 7 })).toThrow(MalformedBody);
 });
 
+describe('a kept card', () => {
+  const PLAN = { shows: 'plan', plan: '1. Add the export\n2. Test it', plan_truncated: true } as const;
+  const DRAFT = { shows: 'draft_pr', draft_pr: { repo: 'mindsdb/cowork', head: 'jdoe/export', base: 'staging', title: 'Add the CSV export' } } as const;
+  const LINEAR = { shows: 'linear_write', linear_kind: 'ticket', summary: 'Create the ticket "Export fails on empty rows"' } as const;
+  const askAgainOnly = { actions: ['ask_again', 'dismiss'] as const, answer_max_chars: null };
+  const read = (kept: object, fields: object = {}) =>
+    parseInboxSnapshot({ ...fourGroups(), open_asks: [{ ...keptAsk('kept-1'), kept: { ...KEPT_QUESTION, ...kept }, ...fields }] }).open_asks[0];
+
+  it.each([
+    ['a question it can answer', {}],
+    ['a plan', { shown: PLAN, original_kind: 'plan_review', ...askAgainOnly }],
+    ['a draft PR request', { shown: DRAFT, original_kind: 'reaches_people', cut: 'quit', ...askAgainOnly }],
+    ['a Linear request', { shown: LINEAR, original_kind: 'reaches_people', cut: 'timeout', ...askAgainOnly }],
+    ['a sent answer that may have reached the agent', { ...askAgainOnly, answer_may_have_reached: true }],
+    ["a Sent card's hold", { send_hold: 'needs_you' }],
+  ])('reads %s', (_name, kept) => {
+    expect(read(kept).kept).toEqual({ ...KEPT_QUESTION, ...kept });
+  });
+
+  it.each<[string, object]>([
+    ['a kind of copy this build does not know', { shown: { shows: 'page', page: 'x' } }],
+    ['a cut this build does not know', { cut: 'crash' }],
+    ['an action this build does not know', { actions: ['approve', 'dismiss'] }],
+    ['no Dismiss', { actions: ['ask_again'] }],
+    ['Answer on a plan', { shown: PLAN, actions: ['answer', 'ask_again', 'dismiss'] }],
+    ['Answer with no bound', { answer_max_chars: null }],
+    ['a bound of 0', { answer_max_chars: 0 }],
+    ['no questions', { shown: { shows: 'questions', questions: [] } }],
+    ['an original id past the bound', { kept_from: 'a'.repeat(257) }],
+    ['an empty original id', { kept_from: '' }],
+    ['an open time that is no time', { original_opened_at: 'yesterday' }],
+    ['no may-have-reached flag', { answer_may_have_reached: undefined }],
+    ['a hold this build does not know', { send_hold: 'sleeping' }],
+    ['a draft PR with no title', { shown: { shows: 'draft_pr', draft_pr: { repo: 'r', head: 'h', base: 'b' } } }],
+  ])('refuses the snapshot for %s', (_name, kept) => {
+    expect(() => read(kept)).toThrow(MalformedBody);
+  });
+
+  it('refuses a kept card with no copy, another ask with a copy, and a kept card that carries an ask of its own', () => {
+    expect(() => parseInboxSnapshot({ ...fourGroups(), open_asks: [{ ...keptAsk('kept-1'), kept: undefined }] })).toThrow(MalformedBody);
+    expect(() => parseInboxSnapshot({ ...fourGroups(), open_asks: [ask('q', { kind: 'question', kept: KEPT_QUESTION })] })).toThrow(MalformedBody);
+    expect(() => read({}, { plan: 'Ship it' })).toThrow(MalformedBody);
+    expect(() => read({}, { questions: KEPT_QUESTION.shown.shows === 'questions' ? KEPT_QUESTION.shown.questions : [] })).toThrow(MalformedBody);
+    expect(() => read({}, { draft_pr: DRAFT_PR })).toThrow(MalformedBody);
+  });
+
+  it('reads the same copy through parseKeptAsk alone', () => {
+    expect(parseKeptAsk(KEPT_QUESTION)).toEqual(KEPT_QUESTION);
+    expect(() => parseKeptAsk(null)).toThrow(MalformedBody);
+  });
+
+  it('puts its work item under Needs you, though its agent works', () => {
+    const body = fourGroups();
+    expect(titles(sideBarGroups(buildEntries(body)).needs_you)).not.toContain('B runs');
+    body.open_asks = [...body.open_asks, keptAsk('kept-1', {}, { session_id: 'b1', work_item_id: workItemUuid(2) })];
+    expect(titles(sideBarGroups(buildEntries(body)).needs_you)).toEqual(['A asks', 'B runs']);
+  });
+});
+
 describe("the asks only a Claude Code or Codex tab agent's Terminal shows", () => {
   const build = agent('b1', workItemUuid(2));
   const scope = { projectId: 'p1', workItemId: workItemUuid(2), epoch: 1, agent: (id: string) => (id === 'b1' ? build : undefined) };
@@ -973,18 +1032,20 @@ describe("the asks an agent's page shows above its Terminal", () => {
     own('answered-draft-pr', { kind: 'reaches_people', draft_pr: DRAFT_PR, state: 'answered', decision: 'deny' }),
     own('other-agent', { session_id: 'b2' }),
     own('other-agent-draft-pr', { session_id: 'b2', kind: 'reaches_people', draft_pr: DRAFT_PR }),
+    own('kept', { kind: 'kept_ask', kept: KEPT_QUESTION, answerable_in: ['inbox'] }),
+    own('dismissed-kept', { kind: 'kept_ask', kept: KEPT_QUESTION, answerable_in: ['inbox'], state: 'withdrawn' }),
   ];
 
-  it('puts its terminal prompts first, then its hand-offs, its own questions and its open draft PR asks', () => {
+  it('puts its terminal prompts first, then its hand-offs, its own questions, its open draft PR asks and its open kept cards', () => {
     const { prompts, cards } = agentPageAsks(asks, scope);
     expect(prompts.map(row => row.ask_id)).toEqual(['permission']);
-    expect(cards.map(row => row.ask_id)).toEqual(['permission', 'sign-off', 'agent-question', 'page-question', 'draft-pr']);
+    expect(cards.map(row => row.ask_id)).toEqual(['permission', 'sign-off', 'agent-question', 'page-question', 'draft-pr', 'kept']);
   });
 
   it("shows no terminal prompt or agent question on a page that shows no hosted agent's Terminal", () => {
     const { prompts, cards } = agentPageAsks(asks, { ...scope, showsPrompts: false, hostedClaude: false });
     expect(prompts).toEqual([]);
-    expect(cards.map(row => row.ask_id)).toEqual(['sign-off', 'page-question', 'draft-pr']);
+    expect(cards.map(row => row.ask_id)).toEqual(['sign-off', 'page-question', 'draft-pr', 'kept']);
   });
 
   it("shows a Codex tab agent's held and tab-only permissions and its Plan mode question above its Terminal, but not its agent question", () => {

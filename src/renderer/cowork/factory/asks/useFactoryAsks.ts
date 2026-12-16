@@ -28,7 +28,7 @@ import { WorkItemFrameCounter } from './workItemChanges';
 import { antonAnswer, postMoreTime } from './antonAnswer';
 import {
   askProjectionKey, askSource, hasOpeningSequence, isAgentQuestion, isAntonAsk, isChangeAnswer, isEngineAsk, isHookPlan, isPageQuestion,
-  parseReportWritten, type AntonAsk, type AskAnswer, type AskKind, type AskQuestion, type AskState, type FactoryAnswerBody, type FactoryAsk,
+  keptOriginalIds, parseReportWritten, type AntonAsk, type AskAnswer, type AskKind, type AskQuestion, type AskState, type FactoryAnswerBody, type FactoryAsk,
   type FactoryAskSnapshot, type LaunchAnswer, type ReportWritten,
 } from './types';
 import {
@@ -329,7 +329,7 @@ function askClose(frame: FactoryEventFrame): AskClose | null {
 
 const askKinds: ReadonlySet<string> = new Set<AskKind>([
   'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people',
-  'rule_proposal', 'work_item_change', 'memory_change', 'session_close', ...COORDINATOR_LIFECYCLE_KINDS,
+  'rule_proposal', 'work_item_change', 'memory_change', 'session_close', 'kept_ask', ...COORDINATOR_LIFECYCLE_KINDS,
 ]);
 
 function isAskKind(value: unknown): value is AskKind {
@@ -348,8 +348,18 @@ function previewQuestions(value: unknown): AskQuestion[] {
   }
 }
 
+/* The ask a kept card's opening copies, from the frame's `kept.kept_from`,
+   or null for any other frame. The stream's preview of `kept` may be cut,
+   so the id is all the window reads of it. */
+function keptFromFrame({ kind, data }: FactoryEventFrame): string | null {
+  const { kept } = data;
+  if (kind !== 'ask.opened' || data.kind !== 'kept_ask' || typeof kept !== 'object' || kept === null || !('kept_from' in kept)) return null;
+  return typeof kept.kept_from === 'string' && kept.kept_from ? kept.kept_from : null;
+}
+
 /** A short-lived opening may never appear in a snapshot. Keep its historical
- * label for a later close. Only a snapshot can supply an actionable card. */
+ * label for a later close. Only a snapshot can supply an actionable card, so
+ * a kept card's preview carries no `kept` and offers no action. */
 function openingPreview({ project_id: project, work_item_id: workItem, source, seq, data }: FactoryEventFrame): FactoryAsk | undefined {
   if (project === null || typeof data.ask_id !== 'string' || !data.ask_id || !isAskKind(data.kind)
     || typeof data.summary !== 'string' || typeof data.opened_at !== 'string'
@@ -549,6 +559,10 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     const closed = new Map<string, FactoryAsk>();
     const recentHistory = new Map<string, FactoryAsk>();
     const disappeared = new Map<string, FactoryAsk>();
+    /* The asks that kept cards' openings on the stream copy, in this epoch.
+       With the kept cards this view holds, they name the closed originals
+       that stay hidden beside their cards (keptOriginalIds). */
+    const streamKeptFrom = new Set<string>();
     /* A snapshot read or the stream's close can move an ask out of the open
        cards at any moment, so a lookup by id reads the closed rows too. */
     function rowById(id: string) {
@@ -603,7 +617,10 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     }
 
     function show() {
-      const terminal = new Map([...closed, ...recentHistory]);
+      const copied = keptOriginalIds([...seen.values(), ...closed.values(), ...recentHistory.values()]);
+      for (const id of streamKeptFrom) copied.add(id);
+      /* A closed ask that a kept card copies stays hidden: the card shows it. */
+      const terminal = new Map([...closed, ...recentHistory].filter(([, ask]) => !copied.has(ask.ask_id)));
       setAsks([...seen.values()].map<FactoryAsk>(ask => {
         const rowKey = askProjectionKey(ask);
         let announcementState = announcements.get(rowKey);
@@ -743,6 +760,8 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         }
         lastAskSeq = frame.seq;
         if (frame.kind === 'ask.opened') {
+          const keptFrom = keptFromFrame(frame);
+          if (keptFrom !== null) streamKeptFrom.add(keptFrom);
           // The opening's producer is the event's own source, not a data field.
           const preview = openingPreview(frame);
           if (preview) {
@@ -822,6 +841,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
             closed.clear();
             sentText.clear();
             previews.clear();
+            streamKeptFrom.clear();
             announcements.clear();
             disappeared.clear();
             seen.clear();
