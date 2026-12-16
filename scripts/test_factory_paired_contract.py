@@ -517,7 +517,7 @@ class PairedContractTest(unittest.TestCase):
                               "--cowork-head", "feat/one-sided", PATH=path, UV_PROJECT_ENVIRONMENT="/my/own/.venv")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         environment = self.workspace.resolve() / "cowork-server" / ".venv-make-test"
-        sync = f"uv sync --locked --inexact in cowork-server {environment}"
+        sync = f"uv sync --locked --inexact --compile-bytecode in cowork-server {environment}"
         self.assertEqual(log.read_text().splitlines(), [
             "npm ci --ignore-scripts in cowork /my/own/.venv", sync, f"tests {environment}", sync, f"tests {environment}",
         ])
@@ -528,7 +528,7 @@ class PairedContractTest(unittest.TestCase):
         result = self.command("run", "--workspace", str(self.workspace), *self.urls(), "--pr-side", "cowork",
                               "--test-command", f"{sys.executable} {self.runner}", "--cowork-head", "factory-m0", PATH=path)
         self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-        self.assertIn("uv sync --locked --inexact failed", result.stdout)
+        self.assertIn("uv sync --locked --inexact --compile-bytecode failed", result.stdout)
         self.assertNotIn("Running 2 paired test files", result.stdout)
 
     def test_a_commit_with_no_paired_file_is_refused(self):

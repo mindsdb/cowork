@@ -64,8 +64,8 @@ DEFAULT_TEST_COMMAND = "npm test -- --reporter=default --reporter=junit"
 INSTALL_COMMAND = ("npm", "ci", "--ignore-scripts")
 INSTALL_STAMP = Path("node_modules") / ".factory-paired-contract-lock"
 # The paired tests call `uv run` under a time limit of their own, so the sidecar's
-# packages are downloaded before they start, never inside a case.
-SYNC_COMMAND = ("uv", "sync", "--locked", "--inexact")
+# packages are downloaded and compiled before they start, never inside a case.
+SYNC_COMMAND = ("uv", "sync", "--locked", "--inexact", "--compile-bytecode")
 # The environment the paired tests use, as tests/paired-sidecar-environment.ts names it.
 SIDECAR_ENVIRONMENT = ".venv-make-test"
 # Set in each clone this script makes. Only a marked clone is checked out or cleaned.
