@@ -1045,7 +1045,7 @@ export const RELAUNCH_REFUSALS = [
   'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
   'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable', 'extra_folder_unavailable',
   'mindshub_cost_records_pending', 'skill_unavailable', 'skill_missing', 'skill_cycle', 'skill_files_unsupported', 'skill_paging_required', 'team_sources_unreadable',
-  'reopen_unavailable', 'go_used', 'stale_passage', 'page_check_failed',
+  'reopen_unavailable', 'go_used', 'stale_passage', 'page_check_failed', 'checkout_unavailable',
 ] as const;
 export type RelaunchRefusal = (typeof RELAUNCH_REFUSALS)[number];
 
@@ -2301,7 +2301,7 @@ export const TRAY_REASONS = [
   'writer_paused', 'taken_back_by_user', 'stopped_by_hook', 'open_sends_limit',
   'removed_by_user', 'restarted', 'switched_accounts',
   'typed_not_sent', 'queued_too_long', 'writer_stopped', 'writer_interrupted', 'writer_failed', 'writer_limited',
-  'turn_error', 'writer_ended', 'reopen_unconfirmed',
+  'turn_error', 'writer_ended', 'reopen_unconfirmed', 'checkout_unavailable',
 ] as const;
 export type TrayReason = (typeof TRAY_REASONS)[number];
 /* Why a send is `needs_attention`. `typed_not_sent`: no prompt held the
@@ -2417,7 +2417,7 @@ export const TRAY_REFUSALS = [
   'not_found', 'request_conflict', 'note_not_in_tray', 'delivery_conflict', 'send_not_open',
   'delivery_pending', 'page_check_failed', 'invalid_argument', 'send_queued', 'send_not_queued',
   'send_not_retryable', 'work_item_not_found', 'reopen_unavailable', 'go_used', 'branch_not_held',
-  'skill_unavailable', 'team_sources_unreadable',
+  'skill_unavailable', 'team_sources_unreadable', 'checkout_unavailable',
 ] as const;
 export type TrayRefusal = (typeof TRAY_REFUSALS)[number];
 /* The harnesses a page's writer can run, as its launch names them. */
@@ -2476,7 +2476,7 @@ export type TrayReopenGo = (typeof TRAY_REOPEN_GOS)[number];
    never sends. */
 export const TRAY_REOPEN_OFFS = [
   'work_item_closed', 'task_deleted', 'chat_deleted', 'coordinator_replaced', 'conversation_unknown', 'transcript_missing',
-  'branch_folder_removed', 'branch_held',
+  'branch_folder_removed', 'branch_held', 'checkout_unavailable',
 ] as const;
 export type TrayReopenOff = (typeof TRAY_REOPEN_OFFS)[number];
 /* Mirrored as TrayReopen: a Proposed send's reopen of its ended writer. The
@@ -2535,6 +2535,9 @@ export interface TrayNote {
 /* Mirrored as TrayWriter: the page's writer, from the page record and its
    launch. */
 export interface TrayWriter {
+  /* A note to this original writer on its Done item takes the tray Reopen path.
+     Older sidecars omit the field. */
+  readonly closed_item_reopen?: boolean;
   readonly state?: SessionState | null;
   readonly session_id: string;
   readonly agent_name: string;

@@ -3699,7 +3699,7 @@ describe("the reopen send route", () => {
     expect(h.terminal?.written).toEqual([]);
   });
 
-  it.each(['reopen_unavailable', 'go_used', 'branch_not_held', 'skill_unavailable', 'team_sources_unreadable'] as const)(
+  it.each(['reopen_unavailable', 'go_used', 'branch_not_held', 'skill_unavailable', 'team_sources_unreadable', 'checkout_unavailable'] as const)(
     'answers reopen_refused for a 409 %s, and types nothing',
     async (detail) => {
       const h = sidecar({ retry: () => json(409, { detail }) });
