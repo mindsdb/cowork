@@ -169,6 +169,125 @@ test("draws each agent's row with no empty context, its state 168px wide before 
   await expect(kind).toHaveText('Sign-off');
 });
 
+/* Plan, Build and Review with all four chips (&chips=full), measured with the
+   agents' list at a set width: the window sets it in the app, and a split or
+   the rail moves it. */
+async function openFullChips(page: Page, language = 'en') {
+  await page.addInitScript(lang => localStorage.setItem('cowork.language', lang), language);
+  await page.setViewportSize({ width: 1920, height: 1200 });
+  await page.clock.setFixedTime(BOARD_TIME);
+  await page.goto('/?scene=findings&chips=full');
+  await expect(page.locator('html')).toHaveAttribute('lang', language);
+  await expect(page.locator('.factory-wi-agent:has(.factory-row__chips > :nth-child(4))')).toHaveCount(3, { timeout: 20_000 });
+  await page.evaluate(() => document.fonts.ready);
+}
+
+interface AgentRowBox {
+  name: string;
+  /* The name shows with no ellipsis. */
+  whole: boolean;
+  chips: number;
+  height: number;
+  /* The chips start under the name, not beside it. */
+  chipsUnder: boolean;
+  /* From the name's left edge to the chips'. */
+  chipsIndent: number;
+  /* From the last chip's right edge to the row's 22px padding. */
+  chipsRoom: number;
+  /* From the state's left edge to the row's padding. */
+  stateToEnd: number;
+  /* How far the name's, the state's and the time's centers sit apart. */
+  centersApart: number;
+}
+
+/* Each row's parts, with the list `width` wide, or as the window draws it. */
+async function agentRows(page: Page, width?: number): Promise<AgentRowBox[]> {
+  const list = page.locator('.factory-wi-agents');
+  if (width !== undefined) {
+    await list.evaluate((node, px) => { node.style.width = px + 'px'; }, width);
+    expect((await box(list)).width).toBe(width);
+  }
+  return page.locator('.factory-wi-agent').evaluateAll(rows => rows.map(row => {
+    const part = (selector: string) => {
+      const node = row.querySelector<HTMLElement>(selector);
+      if (!node) throw new Error('The row has no ' + selector);
+      return node;
+    };
+    const name = part('.factory-row__name');
+    const chips = [...part('.factory-row__chips').children].map(chip => chip.getBoundingClientRect());
+    const nameBox = name.getBoundingClientRect();
+    const end = row.getBoundingClientRect().right - 22;
+    const centers = [nameBox, part('.factory-wi-agent__state').getBoundingClientRect(), part('.factory-time').getBoundingClientRect()]
+      .map(rect => rect.top + rect.height / 2);
+    return {
+      name: name.textContent ?? '', whole: name.scrollWidth <= name.clientWidth, chips: chips.length,
+      height: row.getBoundingClientRect().height, chipsUnder: chips[0].top >= nameBox.bottom, chipsIndent: chips[0].left - nameBox.left,
+      chipsRoom: end - chips[chips.length - 1].right, stateToEnd: end - part('.factory-wi-agent__state').getBoundingClientRect().left,
+      centersApart: Math.max(...centers) - Math.min(...centers),
+    };
+  }));
+}
+
+/* What holds for every row at every width: the whole name, the chips inside
+   the row, and the state's column, 290px before the row's padding. */
+function expectWholeRows(rows: AgentRowBox[], at: string) {
+  expect(rows.filter(row => !row.whole).map(row => row.name), at).toEqual([]);
+  for (const row of rows) {
+    expect(row.chipsRoom, `${row.name}, ${at}`).toBeGreaterThanOrEqual(0);
+    expect(row.stateToEnd, `${row.name}, ${at}`).toBeCloseTo(290, 0);
+  }
+}
+
+test("shows each agent's whole name beside all four chips at 1,920, where the list is 785px", async ({ page }) => {
+  await openFullChips(page);
+  expect(Math.abs((await box(page.locator('.factory-wi-agents'))).width - 785)).toBeLessThanOrEqual(2);
+  const rows = await agentRows(page);
+  expect(rows.filter(row => row.chips === 4).map(row => row.name).sort()).toEqual(['Build', 'Plan', 'Review']);
+  expectWholeRows(rows, 'at 1,920');
+});
+
+for (const width of [660, 785, 1000]) {
+  test(`shows Plan, Build and Review whole in a ${width}px list with all four chips`, async ({ page }) => {
+    await openFullChips(page);
+    const rows = await agentRows(page, width);
+    expectWholeRows(rows, `${width}px`);
+    for (const row of rows) {
+      /* The chips start under the name's first letter once they wrap, and
+         the first line's parts stay level either way. */
+      if (row.chipsUnder) expect(row.chipsIndent, row.name).toBeCloseTo(0, 0);
+      expect(row.centersApart, row.name).toBeLessThanOrEqual(1);
+    }
+    const four = rows.filter(row => row.chips === 4);
+    expect(four.map(row => row.chipsUnder)).toEqual(Array(3).fill(width < 1000));
+    if (width === 1000) expect(four.map(row => row.height)).toEqual(Array(3).fill(40));
+  });
+}
+
+/* Portuguese's "Implementação" and Italian's "Implementazione" are the
+   longest names, beside the longest chips. */
+for (const language of ['en', 'pt-BR', 'it']) {
+  test(`keeps every agent's name whole at each list width in ${language}`, async ({ page }) => {
+    await openFullChips(page, language);
+    for (let width = 600; width <= 1100; width += 20) expectWholeRows(await agentRows(page, width), `${width}px`);
+  });
+}
+
+test("keeps the boards' rows of up to three chips on one 40px line at 1,920", async ({ page }) => {
+  await open(page, 1920, 1200);
+  const rows = await agentRows(page);
+  expect(Math.max(...rows.map(row => row.chips))).toBe(3);
+  expectWholeRows(rows, 'at 1,920');
+  expect(rows.map(row => [row.chipsUnder, row.height])).toEqual(Array(5).fill([false, 40]));
+});
+
+test('moves every row\'s chips to a line of their own under 660px of list, whatever their number', async ({ page }) => {
+  await open(page, 1920, 1200);
+  const rows = await agentRows(page, 659);
+  expect(rows.map(row => row.chipsUnder)).toEqual(Array(5).fill(true));
+  for (const row of rows) expect(row.chipsIndent, row.name).toBeCloseTo(0, 0);
+  expect((await agentRows(page, 660)).some(row => !row.chipsUnder)).toBe(true);
+});
+
 /* The waiting row's kind, "Sign-off" as the boards draw it, shows whole in
    every language: in its 64px column, or up to 84px for a longer word, as
    Italian's "Approvazione". */
