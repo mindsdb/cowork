@@ -2032,6 +2032,20 @@ describe('a History row', () => {
     expect(chip({ ...antonQuestion, state: 'answered_in_tab', decision: null })).toHaveTextContent(/^Answered in the agent’s chat$/);
   });
 
+  it.each([
+    ['allow_rule', null, 'Not asked again', 'go'],
+    ['allow_edits', null, 'Edits accepted', 'go'],
+    ['allow_auto', null, 'Auto mode on', 'go'],
+    ['deny', 24, 'Denied with a note', 'refused'],
+    ['deny', null, 'Denied', 'refused'],
+  ] as const)("names a permission's answer by its choice: %s with a note of %s characters", (decision, answerChars, text, tone) => {
+    const answer = chip(closed({ decision, answer_chars: answerChars }));
+    expect(answer).toHaveTextContent(new RegExp(`^${text}$`));
+    expect(answer).toHaveClass('factory-answer__chip--' + tone);
+    /* History keeps only that a note was sent, never its words. */
+    expect(screen.getByRole('listitem')).not.toHaveTextContent('Run the unit tests only.');
+  });
+
   const rule: RuleItem = { slot: 'rules', text: 'Use a retry limit.', rule_kind: 'always', scope: 'project', quote: null, quote_turn_id: null,
     replaces: null, learned_by_anton: false };
   it.each([
