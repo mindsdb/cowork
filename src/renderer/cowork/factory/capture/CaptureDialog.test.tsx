@@ -519,11 +519,12 @@ describe('Capture and the project’s coordinator', () => {
     const user = userEvent.setup();
     show();
     const ids = Array.from({ length: 10 }, (_, index) => `${String(index).padStart(8, '0')}-2e5a-4f93-b1c6-0d7e9a2f4b58`);
-    for (const id of ids) {
-      vi.mocked(captureTodo).mockResolvedValueOnce(todo({ id, title: 'To-do ' + id }));
+    /* A short title for each, so the run types few keys. */
+    for (const [index, id] of ids.entries()) {
+      vi.mocked(captureTodo).mockResolvedValueOnce(todo({ id, title: 'To-do ' + index }));
       act(() => openCapture());
       await within(dialog()).findByText(asks);
-      await user.type(title(), 'To-do ' + id);
+      await user.type(title(), 'To-do ' + index);
       await user.keyboard('{Enter}');
       await waitFor(() => expect(captureBox()).toBeNull());
     }
