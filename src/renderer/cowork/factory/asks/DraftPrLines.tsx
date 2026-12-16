@@ -6,9 +6,9 @@
  * the sidecar adds after the agent's body, so nothing here is cut or folded.
  * When the branch already has an open PR, Allow once pushes the branch and
  * that PR keeps its own title and body, which the tool's result tells the
- * agent.
+ * agent. Once an allow opened no PR, the last line says why instead.
  */
-import { publishedBody, type DraftPr } from '../../../../shared/factory-contract';
+import { publishedBody, type DraftPr, type DraftPrFailure } from '../../../../shared/factory-contract';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 
 /* One blank line or more, which may hold spaces, between two paragraphs. */
@@ -19,6 +19,12 @@ const BLANK_LINES = /\n\s*\n/;
    GitHub's Markdown also reads any run of blank lines as one break. */
 export function bodyParagraphs(body: string): string[] {
   return body.split(BLANK_LINES).filter(paragraph => paragraph.trim() !== '');
+}
+
+/** Why an allow opened no PR: what the user can fix, else the sidecar's reason. */
+export function DraftPrFailureText({ repo, failure }: { repo: string; failure: DraftPrFailure }) {
+  const { t } = useTranslation('factory');
+  return <>{t('asks.draftPr.failed.' + (failure.missing ?? 'other'), { repo, owner: repo.split('/')[0], reason: failure.reason })}</>;
 }
 
 export function DraftPrLines({ draft }: { draft: DraftPr }) {
@@ -32,6 +38,7 @@ export function DraftPrLines({ draft }: { draft: DraftPr }) {
       {paragraphs.map((paragraph, index) => <p key={index}>{paragraph}</p>)}
     </div>}
     {draft.merge_after.length > 0 && <p className="factory-ask__quiet">{t('asks.draftPr.mergesAfter', { prs: mergesAfter })}</p>}
-    <p className="factory-ask__quiet">{t('asks.draftPr.agentLine', { agent })}</p>
+    {draft.failure ? <p role="note"><DraftPrFailureText repo={draft.repo} failure={draft.failure} /></p>
+      : <p className="factory-ask__quiet">{t('asks.draftPr.agentLine', { agent })}</p>}
   </>;
 }

@@ -419,7 +419,16 @@
     "draftPr": {
       "question": "{head}을(를) 푸시하고 {repo}에 {base} 대상 초안 PR을 열까요?",
       "mergesAfter": "{prs} 이후에 병합됩니다",
-      "agentLine": "{agent}이(가) 작업을 마쳤고 테스트를 통과했습니다. 허용하기 전에는 GitHub에 아무것도 전달되지 않습니다."
+      "agentLine": "{agent}이(가) 작업을 마쳤고 테스트를 통과했습니다. 허용하기 전에는 GitHub에 아무것도 전달되지 않습니다.",
+      "failed": {
+        "connection": "PR이 열리지 않았습니다. {repo}에 GitHub 연결이 없습니다. 프로젝트 설정에서 선택하세요.",
+        "sign_in": "PR이 열리지 않았습니다. GitHub에서 이 프로젝트의 GitHub 연결을 더 이상 허용하지 않습니다. 앱 및 데이터 연결에서 GitHub를 다시 연결하세요.",
+        "contents": "푸시되지 않았습니다. 이 프로젝트의 GitHub 연결로는 {repo}에 푸시할 수 없습니다. 계정에는 저장소 쓰기 권한이, 토큰에는 Contents: Read and write 또는 repo 범위가 필요합니다.",
+        "workflow": "푸시되지 않았습니다. 이 프로젝트의 GitHub 연결로는 {repo}의 GitHub Actions 워크플로 파일을 변경할 수 없습니다. 토큰에는 Workflows: Read and write 또는 workflow 범위가 필요합니다.",
+        "pull_requests": "푸시되었지만 PR이 열리지 않았습니다. 이 프로젝트의 GitHub 연결로는 {repo}에 PR을 열 수 없습니다. 토큰에는 Pull requests: Read and write 또는 repo 범위가 필요합니다.",
+        "organization": "PR이 열리지 않았습니다. GitHub의 {owner} 조직이 이 프로젝트의 GitHub 연결을 허용하지 않았습니다. {owner} 소유자가 GitHub에서 승인할 수 있습니다.",
+        "other": "PR이 열리지 않았습니다: {reason}"
+      }
     },
     "states": {
       "open": "열림",

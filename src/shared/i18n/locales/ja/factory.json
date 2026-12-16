@@ -419,7 +419,16 @@
     "draftPr": {
       "question": "{head} をプッシュし、{repo} で {base} への下書き PR を作成しますか？",
       "mergesAfter": "{prs} の後にマージされます",
-      "agentLine": "{agent}はタスクを完了し、テストは成功しています。許可するまで GitHub には何も送られません。"
+      "agentLine": "{agent}はタスクを完了し、テストは成功しています。許可するまで GitHub には何も送られません。",
+      "failed": {
+        "connection": "PR は作成されませんでした。{repo}にはGitHub接続がありません。プロジェクト設定で選択してください。",
+        "sign_in": "PR は作成されませんでした。GitHub はこのプロジェクトのGitHub接続を受け付けなくなりました。「アプリとデータを接続」でGitHubを再接続してください。",
+        "contents": "プッシュされませんでした。このプロジェクトのGitHub接続は {repo} にプッシュできません。アカウントにはリポジトリへの書き込みアクセス、トークンには Contents: Read and write または repo スコープが必要です。",
+        "workflow": "プッシュされませんでした。このプロジェクトのGitHub接続は {repo} の GitHub Actions ワークフローファイルを変更できません。トークンには Workflows: Read and write または workflow スコープが必要です。",
+        "pull_requests": "プッシュされましたが、PR は作成されませんでした。このプロジェクトのGitHub接続は {repo} で PR を作成できません。トークンには Pull requests: Read and write または repo スコープが必要です。",
+        "organization": "PR は作成されませんでした。GitHub の組織 {owner} がこのプロジェクトのGitHub接続を許可していません。{owner} のオーナーが GitHub で承認できます。",
+        "other": "PR は作成されませんでした: {reason}"
+      }
     },
     "states": {
       "open": "未回答",

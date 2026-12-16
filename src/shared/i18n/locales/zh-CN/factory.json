@@ -355,7 +355,16 @@
     "draftPr": {
       "question": "推送 {head} 并在 {repo} 上创建合并到 {base} 的草稿 PR？",
       "mergesAfter": "在 {prs} 之后合并",
-      "agentLine": "{agent} 已完成任务，测试已通过。在你允许之前，不会有任何内容发送到 GitHub。"
+      "agentLine": "{agent} 已完成任务，测试已通过。在你允许之前，不会有任何内容发送到 GitHub。",
+      "failed": {
+        "connection": "未创建 PR：{repo} 没有 GitHub 连接。请在项目设置中选择一个。",
+        "sign_in": "未创建 PR：GitHub 不再接受此项目的 GitHub 连接。请在“连接应用和数据”中重新连接 GitHub。",
+        "contents": "未推送：此项目的 GitHub 连接无法推送到 {repo}。其账户需要该仓库的写入权限，其令牌需要 Contents: Read and write 或 repo 范围。",
+        "workflow": "未推送：此项目的 GitHub 连接无法更改 {repo} 中的 GitHub Actions 工作流文件。其令牌需要 Workflows: Read and write 或 workflow 范围。",
+        "pull_requests": "已推送，但未创建 PR：此项目的 GitHub 连接无法在 {repo} 上创建 PR。其令牌需要 Pull requests: Read and write 或 repo 范围。",
+        "organization": "未创建 PR：GitHub 上的 {owner} 组织尚未允许此项目的 GitHub 连接。{owner} 的所有者可以在 GitHub 上批准。",
+        "other": "未创建 PR：{reason}"
+      }
     },
     "states": {
       "open": "待处理",

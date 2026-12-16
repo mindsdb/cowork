@@ -355,7 +355,16 @@
     "draftPr": {
       "question": "Push {head} and open a draft PR on {repo} into {base}?",
       "mergesAfter": "Merges after {prs}",
-      "agentLine": "{agent} finished its tasks, and the tests pass. Nothing reaches GitHub until you allow it."
+      "agentLine": "{agent} finished its tasks, and the tests pass. Nothing reaches GitHub until you allow it.",
+      "failed": {
+        "connection": "No PR opened: {repo} has no GitHub connection. Pick one in Project settings.",
+        "sign_in": "No PR opened: GitHub no longer accepts this project’s GitHub connection. Reconnect GitHub in Connect Apps and Data.",
+        "contents": "Not pushed: this project’s GitHub connection can’t push to {repo}. Its account needs write access to the repository, and its token needs Contents: Read and write, or the repo scope.",
+        "workflow": "Not pushed: this project’s GitHub connection can’t change GitHub Actions workflow files in {repo}. Its token needs Workflows: Read and write, or the workflow scope.",
+        "pull_requests": "Pushed, but no PR opened: this project’s GitHub connection can’t open a PR on {repo}. Its token needs Pull requests: Read and write, or the repo scope.",
+        "organization": "No PR opened: the {owner} organization on GitHub hasn’t let this project’s GitHub connection in. An owner of {owner} can approve it on GitHub.",
+        "other": "No PR opened: {reason}"
+      }
     },
     "states": {
       "open": "Open",

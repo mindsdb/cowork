@@ -24,7 +24,7 @@ import {
   isHookPlan, isHookQuestion, isPageQuestion, optionValue, takesTypedAnswer, type AskAnswer, type AskOption, type AutoStartHold, type FactoryAsk, type PlanAnswer,
   type QuestionReply, type RuleItem,
 } from './types';
-import { DraftPrLines } from './DraftPrLines';
+import { DraftPrFailureText, DraftPrLines } from './DraftPrLines';
 import { AutoTag, autoTagKind, TaggedLine } from './AutoTag';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { formatMegabytes } from '../library/sourcePages';
@@ -1307,7 +1307,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     const hookAsked = hookPlan ? planFirstLine(ask.plan ?? '') || planWords?.ready : hookQuestionHeading(ask, t);
     const startLine = ask.proposal?.start_line.trim() ? ask.proposal.start_line : null;
     const chip = <span className={'factory-answer__chip factory-answer__chip--' + answer.tone}>{answer.text}</span>;
-    const note = sentBackNote ? <p className="factory-answer__note">{t('history.note', { note: sentBackNote })}</p> : null;
+    const note = sentBackNote ? <p className="factory-answer__note">{t('history.note', { note: sentBackNote })}</p>
+      : draftPr?.failure ? <p className="factory-answer__note"><DraftPrFailureText repo={draftPr.repo} failure={draftPr.failure} /></p> : null;
     /* Details opens only on an ask with more than its one line to read: a
        hand-off, a plan, several questions, or one of more than one line. A
        permission or a Start's picks says all of it in the row. */

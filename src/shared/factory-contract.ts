@@ -396,6 +396,20 @@ export type CodeFirstFlowAgent = (typeof CODE_FIRST_FLOW_AGENTS)[number];
 export const DRAFT_PR_AGENTS = ['build', 'debug', 'review'] as const satisfies readonly FlowAgent[];
 export type DraftPrAgent = (typeof DRAFT_PR_AGENTS)[number];
 
+/* Mirrored as DraftPrMissing in cowork-server's cowork/factory/ask_records.py.
+   What a draft PR's push or PR lacks on GitHub, which the user can fix. */
+export const DRAFT_PR_MISSING = ['connection', 'sign_in', 'contents', 'workflow', 'pull_requests', 'organization'] as const;
+export type DraftPrMissing = (typeof DRAFT_PR_MISSING)[number];
+
+/* Mirrored as DraftPrFailure in cowork-server's cowork/factory/ask_records.py.
+   Why an answered ask's Allow once opened no PR. `missing` is null for any
+   failure but a missing connection or permission, and then `reason`, in the
+   sidecar's words, is what the window shows. */
+export interface DraftPrFailure {
+  missing: DraftPrMissing | null;
+  reason: string;
+}
+
 /* Mirrored as DraftPr in cowork-server's cowork/factory/ask_records.py. A
    draft PR ask's push and PR: Allow once pushes `head` to `repo`
    (owner/name) and opens a draft PR into `base` whose title is `title` and
@@ -416,6 +430,8 @@ export interface DraftPr {
   /* The Depends-On lines the sidecar adds after `body`, after a blank line
      when `body` isn't empty. Missing when it adds none. */
   published_body_tail?: string;
+  /* Set on an answered ask whose Allow once opened no PR. */
+  failure?: DraftPrFailure;
 }
 
 /* The body a PR that Allow once opens gets, as draft_prs.py's
@@ -424,17 +440,27 @@ export function publishedBody(draft: DraftPr): string {
   return draft.body + (draft.published_body_tail ?? '');
 }
 
+/* A failure with a `missing` this build doesn't know still shows its
+   `reason`. Null when `value` carries no reason to show. */
+function readDraftPrFailure(value: unknown): DraftPrFailure | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { missing, reason } = value as Record<string, unknown>;
+  return typeof reason === 'string' ? { missing: isOneOf(DRAFT_PR_MISSING, missing) ? missing : null, reason } : null;
+}
+
 /* `value` as a draft PR, or null when it has another shape. The sidecar's
    model takes any string in each text field, defaults `merge_after` to an
-   empty list, and leaves `published_body_tail` off when it is empty. */
+   empty list, and leaves `published_body_tail` off when it is empty and
+   `failure` off until an allow opened no PR. */
 export function readDraftPr(value: unknown): DraftPr | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
-  const { repo, head, base, title, body, agent, merge_after: mergeAfter = [], published_body_tail: tail } = value as Record<string, unknown>;
+  const { repo, head, base, title, body, agent, merge_after: mergeAfter = [], published_body_tail: tail, failure: failed } = value as Record<string, unknown>;
   if (typeof repo !== 'string' || typeof head !== 'string' || typeof base !== 'string' || typeof title !== 'string'
     || typeof body !== 'string' || !isOneOf(DRAFT_PR_AGENTS, agent)
     || !Array.isArray(mergeAfter) || !mergeAfter.every((pr: unknown): pr is string => typeof pr === 'string')
     || (tail !== undefined && typeof tail !== 'string')) return null;
-  return { repo, head, base, title, body, merge_after: mergeAfter, agent, ...(tail ? { published_body_tail: tail } : {}) };
+  const failure = readDraftPrFailure(failed);
+  return { repo, head, base, title, body, merge_after: mergeAfter, agent, ...(tail ? { published_body_tail: tail } : {}), ...(failure && { failure }) };
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.

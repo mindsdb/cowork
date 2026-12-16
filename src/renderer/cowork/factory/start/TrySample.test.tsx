@@ -14,7 +14,10 @@ const host = vi.hoisted(() => ({
 }));
 const cliVersions = vi.hoisted(() => vi.fn());
 const platform = vi.hoisted(() => ({ web: false }));
-const api = vi.hoisted(() => ({ cloneResource: vi.fn(), projectResources: vi.fn(), project: vi.fn(), createProject: vi.fn() }));
+const api = vi.hoisted(() => ({
+  cloneResource: vi.fn(), projectResources: vi.fn(), project: vi.fn(), createProject: vi.fn(),
+  fetchDatasources: vi.fn(), fetchFactoryProjectConnections: vi.fn(), updateFactoryProjectConnections: vi.fn(),
+}));
 // The card shows only on the desktop, whose sidecar clones into the home folder.
 vi.mock('../../../platform/host', async importOriginal => {
   const actual = await importOriginal<typeof import('../../../platform/host')>();
@@ -24,7 +27,9 @@ vi.mock('../../code/api', () => ({
   codingApi: { cloneResource: api.cloneResource, projectResources: api.projectResources, project: api.project, models: vi.fn(async () => ({ items: [] })) },
   projectResources: (project: { resources: unknown[] }) => project.resources,
 }));
-vi.mock('../../api', async importOriginal => ({ ...await importOriginal<typeof import('../../api')>(), createProject: api.createProject }));
+vi.mock('../../api', async importOriginal => ({ ...await importOriginal<typeof import('../../api')>(), createProject: api.createProject,
+  fetchDatasources: api.fetchDatasources, fetchFactoryProjectConnections: api.fetchFactoryProjectConnections,
+  updateFactoryProjectConnections: api.updateFactoryProjectConnections }));
 vi.mock('./startRequest', async actual => ({ ...await actual<typeof import('./startRequest')>(), createStartWorkItem: vi.fn(), readStartPrefill: vi.fn() }));
 vi.mock('./firstStart', async actual => ({ ...await actual<typeof import('./firstStart')>(), readFirstStart: vi.fn() }));
 vi.mock('../asks/useFactoryAsks', () => ({ postFirstStartAnswer: vi.fn() }));
@@ -39,6 +44,7 @@ const clonedRow: ProjectResource = {
   kind: 'repository', id: 'factory-sample-1a2b3c4d', name: 'factory-sample', commands: [], checkout_strategy: 'clone',
   source_url: 'https://github.com/mindsdb/factory-sample.git', local_path: '/Users/alex/factory-sample', computer_id: 'this-mac', default_branch: 'main',
 };
+const noAccount = { connections: [], repository_connections: { [clonedRow.id]: null }, linear_team: null };
 const props = { storeKey: 'alex', embedded: true, initialProjectId: general.id };
 const harnessDefault = {
   prefill: { harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false, mode: 'manual' },
@@ -58,6 +64,8 @@ beforeEach(() => {
   host.heldSetup.mockResolvedValue(null);
   api.project.mockResolvedValue({ resources: [clonedRow] });
   api.projectResources.mockResolvedValue({ items: [] });
+  api.fetchFactoryProjectConnections.mockResolvedValue(noAccount);
+  api.fetchDatasources.mockResolvedValue({ connections: [] });
   vi.mocked(readStartPrefill).mockResolvedValue(harnessDefault);
   vi.mocked(readFirstStart).mockResolvedValue(null as never);
 });
@@ -197,6 +205,70 @@ describe('Try it', () => {
     expect(description()).toHaveValue('My own work');
     expect(kind()).toHaveTextContent('Docs');
     expect(screen.getByTestId('project')).toHaveTextContent('general');
+  });
+
+  describe("the sample project's GitHub account", () => {
+    const work = { engine: 'github', name: 'work', status: 'connected' };
+    const tryIt = async (projects = [general]) => {
+      api.cloneResource.mockResolvedValue(clonedRow);
+      api.createProject.mockResolvedValue({ id: sample.id, name: sample.name, path: '/projects/factory-sample' });
+      render(<FactoryStartBox {...props} projects={projects} />);
+      await userEvent.click(within(card()).getByRole('button', { name: t('trySample.button') }));
+      await within(card()).findByRole('status');
+    };
+    const holdsSample = () => api.projectResources.mockResolvedValue({ items: [{
+      resource: clonedRow, availability: { resource_id: clonedRow.id, status: 'available', eligible_computer_ids: [] },
+    }] });
+
+    it('is the only GitHub account, on a new project, so a Build there can push', async () => {
+      api.fetchDatasources.mockResolvedValue({ connections: [work, { engine: 'linear', name: 'issues', status: 'connected' }] });
+      await tryIt();
+      expect(api.updateFactoryProjectConnections).toHaveBeenCalledExactlyOnceWith(sample.id, {
+        connections: [{ provider: 'github', name: 'work' }], expected_linear_connection: null,
+      });
+    });
+
+    it('is added to an existing sample project that has none, beside its Linear account', async () => {
+      holdsSample();
+      const linear = { provider: 'linear', name: 'issues' };
+      api.fetchFactoryProjectConnections.mockResolvedValue({ ...noAccount, connections: [linear] });
+      api.fetchDatasources.mockResolvedValue({ connections: [work] });
+      await tryIt([general, sample]);
+      expect(api.createProject).not.toHaveBeenCalled();
+      expect(api.updateFactoryProjectConnections).toHaveBeenCalledExactlyOnceWith(sample.id, {
+        connections: [linear, { provider: 'github', name: 'work' }], expected_linear_connection: 'issues',
+      });
+    });
+
+    it('stays as it is when the project has one, with no read of the accounts', async () => {
+      holdsSample();
+      api.fetchFactoryProjectConnections.mockResolvedValue({ ...noAccount, connections: [{ provider: 'github', name: 'personal' }] });
+      await tryIt([general, sample]);
+      expect(api.fetchDatasources).not.toHaveBeenCalled();
+      expect(api.updateFactoryProjectConnections).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['there is none', []],
+      ['there are two to pick from', [work, { ...work, name: 'personal' }]],
+      ['it needs a reconnect', [{ ...work, status: 'needs_reconnect' }]],
+      ['it is missing', [{ ...work, status: 'missing' }]],
+      ['someone else provides it', [{ ...work, managed: true, shared: true }]],
+    ])('is left for the user to pick when %s', async (_, connections) => {
+      api.fetchDatasources.mockResolvedValue({ connections });
+      await tryIt();
+      expect(api.updateFactoryProjectConnections).not.toHaveBeenCalled();
+    });
+
+    it('stops nothing when it could not be attached', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      api.fetchDatasources.mockResolvedValue({ connections: [work] });
+      api.updateFactoryProjectConnections.mockRejectedValue(new Error('Reload Project settings'));
+      await tryIt();
+      expect(description()).toHaveValue(t('trySample.task'));
+      expect(warn).toHaveBeenCalledOnce();
+      warn.mockRestore();
+    });
   });
 
   it('stays off the web build, which has no home folder to clone into', () => {

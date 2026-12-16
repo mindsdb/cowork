@@ -314,7 +314,7 @@ import {
   TEAM_SOURCES_UNREADABLE, skillSourceUpdatePath,
   type FactorySkillLayers, type SkillLayer, type SkillLayerAnswer, type SkillLayerState, type SkillLayerUnavailable,
   type SkillLayerWinner, type SkillSourceUpdate, type SkillSourceUpdateRefusal, type WorkKind,
-  CARD_CHANGED, DRAFT_PR_AGENTS, publishedBody, readDraftPr, WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KIND_FIXED,
+  CARD_CHANGED, DRAFT_PR_AGENTS, DRAFT_PR_MISSING, publishedBody, readDraftPr, WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KIND_FIXED,
   type DraftPr, type WorkItemChangeRefusal,
 } from './factory-contract';
 import { parseLibraryFolder, parseLibraryFolderListing, parseRefusal } from '../renderer/cowork/factory/projectSettings/libraryFolder';
@@ -905,7 +905,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       'from typing import get_args',
       'from cowork.capability_tokens import SessionScope',
       'from cowork.factory.ask_answers import AskError, prepare_opening, validate_answer',
-      'from cowork.factory.ask_records import Ask, AskOpenedData, DraftPr, DraftPrAgent, ask_row',
+      'from cowork.factory.ask_records import Ask, AskOpenedData, DraftPr, DraftPrAgent, DraftPrFailure, DraftPrMissing, ask_row',
       'from cowork.factory.draft_prs import DRAFT_PR_AGENTS, DRAFT_PR_HOOK_TOOL, _ask, _published_body_tail, ask_summary',
       'from cowork.factory.event_stream import bounded_data',
       'from cowork.factory.events import AskOpened',
@@ -917,6 +917,10 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       '    DraftPr(repo="mindsdb/cowork-server", head="debug/sync", base="main", title="Retry the sync job", body="", agent="debug"),',
       '    DraftPr(repo="mindsdb/cowork", head="review/fixes", base="staging", title="Address the review", body="",',
       '            merge_after=["mindsdb/cowork-server#12"], agent="review", published_body_tail=_published_body_tail(body="", depends_on=depends_on)),',
+      '    DraftPr(repo="mindsdb/cowork", head="build/a", base="staging", title="A", body="", agent="build",',
+      '            failure=DraftPrFailure(missing="contents", reason="No write access")),',
+      '    DraftPr(repo="mindsdb/cowork", head="build/b", base="staging", title="B", body="", agent="build",',
+      '            failure=DraftPrFailure(reason="The branch moved")),',
       ']',
       'scope = SessionScope(db_uri="sqlite://", user_id="u1", project_id="p1", work_item_id="w1", harness="codex_engine", flow_agent="build",',
       '                     launch_mode=None)',
@@ -941,12 +945,12 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       'bodies = json.loads(sys.argv[1])',
       'print(json.dumps({"drafts": [draft.model_dump(mode="json") for draft in drafts], "summaries": [ask_summary(draft=draft) for draft in drafts],',
       '                  "published": [draft.body + draft.published_body_tail for draft in drafts],',
-      '                  "agents": sorted(DRAFT_PR_AGENTS), "literal": sorted(get_args(DraftPrAgent)), "ask": ask.model_dump(mode="json"),',
+      '                  "agents": sorted(DRAFT_PR_AGENTS), "literal": sorted(get_args(DraftPrAgent)), "missing": list(get_args(DraftPrMissing)), "ask": ask.model_dump(mode="json"),',
       '                  "preview": preview, "long_preview": long_preview, "other": other.model_dump(mode="json"),',
       '                  "takes": [takes(body) for body in bodies]}))',
     ].join('\n'), JSON.stringify([...sent, ...refused])], { encoding: 'utf8', timeout: 25_000 });
     const result = JSON.parse(output) as {
-      drafts: unknown[]; summaries: string[]; published: string[]; agents: string[]; literal: string[]; ask: Record<string, unknown>;
+      drafts: unknown[]; summaries: string[]; published: string[]; agents: string[]; literal: string[]; missing: string[]; ask: Record<string, unknown>;
       preview: unknown; long_preview: unknown; other: Record<string, unknown>; takes: boolean[];
     };
     const question = english.asks.draftPr.question;
@@ -967,6 +971,8 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expect(parseDraftPr(result.other.draft_pr)).toBeNull();
     expect(result.agents).toEqual([...DRAFT_PR_AGENTS].sort());
     expect(result.literal).toEqual([...DRAFT_PR_AGENTS].sort());
+    expect(result.missing).toEqual([...DRAFT_PR_MISSING]);
+    expect(result.drafts[0]).not.toHaveProperty('failure');
     expect(result.takes).toEqual([...sent.map(() => true), ...refused.map(() => false)]);
   }, 30_000);
 });
