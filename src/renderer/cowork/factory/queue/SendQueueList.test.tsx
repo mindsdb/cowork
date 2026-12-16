@@ -74,6 +74,12 @@ const DIALOG_OFF = 'Send now stays off while a permission or trust dialog is ope
 const INPUT_NOT_CLEAR_LINE = 'Build’s input holds a menu, a command or a paste. This types once it clears, or Copy as Markdown.';
 const SEND_NOW_LINE = 'Cowork can’t tell what a key left in Build’s input. If the input is empty, Send now types this. If not, use '
   + 'Copy as Markdown.';
+/* What keeps Send now off, as the latest check of an item whose hold the
+   screen may answer for read it. */
+const BOX_TEXT_OFF = 'Send now stays off while Build’s input shows text.';
+const WRITER_BUSY_OFF = 'Send now stays off until Build is idle.';
+const RECENT_KEY_OFF = 'Send now stays off for 5 seconds after a key in Build’s tab.';
+const OFF_LINES = [DIALOG_OFF, BOX_TEXT_OFF, WRITER_BUSY_OFF, RECENT_KEY_OFF];
 
 /* The agent's row in the Inbox snapshot, at full watch unless a test says
    otherwise. */
@@ -200,22 +206,28 @@ describe('a hosted tab’s queue', () => {
   });
 
   /* The key counter held the item for a cause a clear screen can answer
-     for, so Send now types it once the tab's screen reads the box clear
-     while the writer is idle, and the line names Send now. A cause Send
-     now never types over, a screen blocker, text in the box, a writer at
-     work, or no cause, as in a tab whose screen Cowork doesn't check (a
-     Codex tab's), keeps it off with the reason's own line. */
-  it.each<[string, Partial<QueuedText>, string, boolean]>([
-    ['a recalled key', { cause: 'recalled' }, SEND_NOW_LINE, true],
-    ['a stash', { cause: 'stash' }, SEND_NOW_LINE, true],
-    ['a command', { cause: 'command' }, INPUT_NOT_CLEAR_LINE, false],
-    ['a paste', { cause: 'paste_open' }, INPUT_NOT_CLEAR_LINE, false],
-    ['vim’s keys', { cause: 'vim_keys' }, INPUT_NOT_CLEAR_LINE, false],
-    ['no cause', {}, INPUT_NOT_CLEAR_LINE, false],
-    ['a recalled key under a menu', { cause: 'recalled', screen: 'menu' }, INPUT_NOT_CLEAR_LINE, false],
-    ['a recalled key over text in the box', { cause: 'recalled', sendNowOff: 'box_text' }, INPUT_NOT_CLEAR_LINE, false],
-    ['a stash while the writer works', { cause: 'stash', sendNowOff: 'writer_busy' }, INPUT_NOT_CLEAR_LINE, false],
-  ])('reads an input_not_clear item held for %s with its line and Send now', async (_name, more, line, on) => {
+     for, so the line names Send now, which types it once the tab's screen
+     reads the box clear while the writer is idle and no key came for 5 s.
+     Where the latest check read text in the box, a writer not known idle
+     or a key under 5 s old, Send now stays off, and a line beside it says
+     why. A cause Send now never types over, a screen blocker, or no cause,
+     as in a Codex tab, whose composer stands for its prompt, keeps it off
+     with the reason's own line and no line beside it. */
+  it.each<[string, Partial<QueuedText>, string, boolean, string | null]>([
+    ['a recalled key', { cause: 'recalled' }, SEND_NOW_LINE, true, null],
+    ['a stash', { cause: 'stash' }, SEND_NOW_LINE, true, null],
+    ['a recalled key over text in the box', { cause: 'recalled', sendNowOff: 'box_text' }, SEND_NOW_LINE, false, BOX_TEXT_OFF],
+    ['a stash while the writer works', { cause: 'stash', sendNowOff: 'writer_busy' }, SEND_NOW_LINE, false, WRITER_BUSY_OFF],
+    ['a Tab a moment ago', { cause: 'menu', sendNowOff: 'recent_key' }, SEND_NOW_LINE, false, RECENT_KEY_OFF],
+    ['a command', { cause: 'command' }, INPUT_NOT_CLEAR_LINE, false, null],
+    ['a command over text in the box', { cause: 'command', sendNowOff: 'box_text' }, INPUT_NOT_CLEAR_LINE, false, null],
+    ['a paste', { cause: 'paste_open' }, INPUT_NOT_CLEAR_LINE, false, null],
+    ['vim’s keys', { cause: 'vim_keys' }, INPUT_NOT_CLEAR_LINE, false, null],
+    ['an overflowed key log', { cause: 'overflow' }, INPUT_NOT_CLEAR_LINE, false, null],
+    ['no cause', {}, INPUT_NOT_CLEAR_LINE, false, null],
+    ['a recalled key under a menu', { cause: 'recalled', screen: 'menu' }, INPUT_NOT_CLEAR_LINE, false, null],
+    ['a recalled key under a menu while the writer works', { cause: 'recalled', screen: 'menu', sendNowOff: 'writer_busy' }, INPUT_NOT_CLEAR_LINE, false, null],
+  ])('reads an input_not_clear item held for %s with its line and Send now', async (_name, more, line, on, offLine) => {
     const user = userEvent.setup();
     const { bridge, store } = fakeQueue(snapshotOf(text(OLDER, 'also log the wait', 'input_not_clear', more)));
     bridge.act.mockResolvedValueOnce({ kind: 'typed', state: 'typed' });
@@ -225,7 +237,13 @@ describe('a hosted tab’s queue', () => {
     expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Send now', 'Copy as Markdown', 'Edit', 'Remove']);
     const sendNow = within(row).getByRole('button', { name: 'Send now' });
     expect(sendNow.hasAttribute('disabled')).toBe(!on);
-    expect(within(row).queryByText(DIALOG_OFF)).toBeNull();
+    for (const other of OFF_LINES.filter(candidate => candidate !== offLine)) expect(within(row).queryByText(other), other).toBeNull();
+    if (offLine) {
+      expect(within(row).getByText(offLine)).toBeVisible();
+      expect(sendNow).toHaveAccessibleDescription(offLine);
+    } else {
+      expect(sendNow).not.toHaveAccessibleDescription();
+    }
     if (!on) return;
     await user.click(sendNow);
     expect(bridge.act).toHaveBeenCalledExactlyOnceWith({ action: 'send_now', id: OLDER });
@@ -243,10 +261,12 @@ describe('a hosted tab’s queue', () => {
     await showList(store);
     await user.click(within(rowOf(OLDER)).getByRole('button', { name: 'Send now' }));
     await push(snapshotOf({ ...held, sendNowOff: 'box_text' }));
-    expect(within(rowOf(OLDER)).getByText(INPUT_NOT_CLEAR_LINE)).toBeInTheDocument();
+    expect(within(rowOf(OLDER)).getByText(SEND_NOW_LINE)).toBeInTheDocument();
+    expect(within(rowOf(OLDER)).getByText(BOX_TEXT_OFF)).toBeVisible();
     expect(within(rowOf(OLDER)).getByRole('button', { name: 'Send now' })).toBeDisabled();
     await push(snapshotOf(held));
     expect(within(rowOf(OLDER)).getByText(SEND_NOW_LINE)).toBeInTheDocument();
+    expect(within(rowOf(OLDER)).queryByText(BOX_TEXT_OFF)).toBeNull();
     await user.click(within(rowOf(OLDER)).getByRole('button', { name: 'Send now' }));
     expect(bridge.act).toHaveBeenCalledTimes(2);
     expect(bridge.act).toHaveBeenLastCalledWith({ action: 'send_now', id: OLDER });

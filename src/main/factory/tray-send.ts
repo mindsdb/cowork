@@ -64,7 +64,7 @@ import {
 } from './claude-screen';
 import { checkCodexComposer, readCodexTurn, readCodexVerdict } from './codex-screen';
 import type { TypingTerminal } from './launcher';
-import type { EditorMode, RecentPrompt, TakeBackKey } from './redirects';
+import { KEY_ECHO_MS, type EditorMode, type RecentPrompt, type TakeBackKey } from './redirects';
 import { RESTORE_WATCHES_MAX, type RestoreReportKind } from './restore-watch';
 import type { JoinFence, TrayJoin } from './send-queue';
 import {
@@ -148,9 +148,12 @@ import {
  *    except where the user's Send now on such a hold lets the screen answer
  *    for the cause (SendContext.screenOverKeys). In a Claude Code tab, the
  *    held send carries the cause, and what the reads saw that keeps Send now
- *    off: text in the box, or a writer the fresh list read reads busy or
- *    whose turn the screen reads working (SendNowOff). A draft holds it with
- *    `unsent_text`, unless the user picked Send anyway.
+ *    off on the terms the screen answers on: text in the box, a writer not
+ *    known to be idle (the fresh list read must read it idle, and so must
+ *    the screen's turn, or the sidecar's answer where the screen can't
+ *    tell), or something in the tab less than KEY_ECHO_MS ago (SendNowOff).
+ *    A draft holds it with `unsent_text`, unless the user picked Send
+ *    anyway.
  * 4. For a Claude Code writer, first reads Claude Code's own agent list
  *    afresh (agent-list.ts, through readAgent), or for a queued item whose
  *    release answered the writer working, its last poll, so the text goes at
@@ -471,15 +474,15 @@ export interface TraySendQueue {
 export type TraySender = (request: TraySendIpcRequest) => Promise<TraySendOutcome | AntonTrayHandoff>;
 export type TrayRetrier = (request: TrayRetryIpcRequest) => Promise<TrayRetryOutcome | AntonTrayHandoff>;
 
-/* What a queued item's release check reads of its tab's screen: the
-   writer's turn as a send carries it (TrayRelease.screen), or null when the
-   screen can't tell or the tab isn't a Claude Code tab this app hosts;
-   whether a dialog shows (claude-screen.ts's dialogShows: no input box, or a
-   dialog under it), which keeps Send now off; whether the input reads
-   `clear` for typing, with the blocker that blocks it when one does, or
-   shows text (the `text` verdict); and why the screen couldn't be read,
-   which this read doesn't log, so the queue logs it once per item. A tab
-   that isn't a Claude Code tab this app hosts shows no turn, no dialog, no
+/* What a queued item's release check reads of its Claude Code or Codex
+   tab's screen: the writer's turn as a send carries it (TrayRelease.screen),
+   or null when the screen can't tell; whether a dialog shows
+   (claude-screen.ts's dialogShows: no input box, or a dialog under it; for
+   Codex, codex-screen.ts's `dialog` blocker), which keeps Send now off;
+   whether the input reads `clear` for typing, with the blocker that blocks
+   it when one does, or shows text (the `text` verdict); and why the screen
+   couldn't be read, which this read doesn't log, so the queue logs it once
+   per item. A tab this app doesn't host shows no turn, no dialog, no
    blocker and no text, and reads clear. */
 export interface TabScreen {
   readonly turn: TrayScreenRead | null;
@@ -1149,11 +1152,15 @@ function withCause(outcome: TraySendOutcome, cause: InputHoldCause, off: SendNow
 }
 
 /* What a typing's reads saw that keeps the user's Send now from typing over
-   the key counter's hold: text in the box, or a writer the fresh list read
-   reads busy or whose turn the screen reads working. */
-function sendNowOffOf(verdict: ScreenVerdict | null, read: ClaudeAgentRead | null, turn: TrayScreenTurn | null): SendNowOff | null {
-  if (verdict?.kind === 'text') return 'box_text';
-  return read?.status === 'busy' || turn === 'working' ? 'writer_busy' : null;
+   the key counter's hold, on the terms typeInto lets the screen answer for
+   it: text in the box; a writer not known to be idle, as the fresh list
+   read doesn't read it idle, or neither the screen's turn nor the sidecar's
+   answer does (`idle`); or something in the tab less than KEY_ECHO_MS ago
+   (`keyAgeMs`, redirects.ts's keyAgeMs). */
+function sendNowOffOf(verdict: ScreenVerdict, read: ClaudeAgentRead | null, idle: boolean, keyAgeMs: number): SendNowOff | null {
+  if (verdict.kind === 'text') return 'box_text';
+  if (read?.status !== 'idle' || !idle) return 'writer_busy';
+  return keyAgeMs < KEY_ECHO_MS ? 'recent_key' : null;
 }
 
 /* Why the agent list's read holds a send, or null when it doesn't: the
@@ -1603,7 +1610,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
 
   /* What the page's writer's screen says of its turn just before the send:
      its session and the turn, or null when the screen can't tell or the
-     writer isn't a Claude Code tab this app hosts. */
+     writer isn't a Claude Code or Codex tab this app hosts. */
   async function screenTurnOf(pageId: string, to: TrayRecipientKind): Promise<TrayScreenRead | null> {
     const listed = await callSidecar(deps, {
       method: 'GET', path: `${FACTORY_TRAY_NOTES_PATH}?page_id=${encodeURIComponent(pageId)}`, timeoutMs,
@@ -1800,12 +1807,11 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     if (input.kind === 'not_clear') {
       diagnostic(LOGGER, 'INFO', `factory_tray_input_not_clear_${input.cause}`);
       const delivered = await notTyped(queued('input_not_clear'));
-      /* Only a tab whose screen Cowork checks gives the counter's cause,
-         since only such a screen answers for it at Send now. The screen's
-         blocker, when it shows one, and what else keeps Send now off go
-         with it, so the queue offers Send now only where a click can
-         type. */
-      const held = claude ? withCause(delivered, input.cause, sendNowOffOf(screen, agentRead, turn)) : delivered;
+      /* Only a Claude Code tab gives the counter's cause, since a Codex
+         tab's composer stands for its prompt. The screen's blocker, when it
+         shows one, and what else keeps Send now off go with it, so the
+         queue offers Send now only where a click can type. */
+      const held = claude ? withCause(delivered, input.cause, sendNowOffOf(screen, agentRead, idle, terminal.keyAgeMs())) : delivered;
       return screen?.kind === 'blocked' ? withScreenDetail(held, screen) : held;
     }
     if (input.kind === 'draft' && !job.sendAnyway) return notTyped(queued('unsent_text'));
@@ -1901,7 +1907,8 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
   /* Reports a send whose typing Cowork's own Stop for the writer cut short,
      after taking Cowork's words back out of the box where it can (module
      header, step 5). `start` is the box's text before the typing
-     (boxStartOf), or null for a tab whose screen Cowork doesn't read. */
+     (boxStartOf), or null for a Codex tab, whose composer Cowork takes no
+     words back out of. */
   async function stoppedByCowork(
     job: TypingJob, terminal: TypingTerminal, editorMode: EditorMode, result: Extract<TypingResult, { kind: 'stopped' }>,
     start: string | null,

@@ -15,7 +15,7 @@ import Button from '../../components/ui/Button';
 import { copyText } from '../../lib/clipboard';
 import { cn } from '../../lib/cn';
 import type { WatchCause } from '../inbox/inboxModel';
-import { dialogHolds, FAILURE_LINES, queueActions, reasonLine, REFUSAL_LINES } from './queueModel';
+import { FAILURE_LINES, queueActions, reasonLine, REFUSAL_LINES, sendNowOffLine } from './queueModel';
 import { useSendQueue, useSendQueueStore, type QueueNotice } from './sendQueueStore';
 import './send-queue.css';
 
@@ -36,28 +36,26 @@ interface ReasonLineProps {
   screen?: ScreenBlocker | null;
   /* The key counter's cause, for an input_not_clear hold it gave. */
   cause?: InputHoldCause | null;
-  /* What the item's latest check read that keeps Send now off. */
-  sendNowOff?: SendNowOff | null;
   className?: string;
 }
 
 /* The line under a queued item that says why it waits (reasonLine). A watch
    line names the cause in the words the agent's Agents row shows, and a
    screen check's hold names what the check saw. */
-export function ReasonLine({ reason, agent, watchCause, screen = null, cause = null, sendNowOff = null, className }: ReasonLineProps) {
-  const words = useReasonWords(reason, agent, watchCause, screen, cause, sendNowOff);
+export function ReasonLine({ reason, agent, watchCause, screen = null, cause = null, className }: ReasonLineProps) {
+  const words = useReasonWords(reason, agent, watchCause, screen, cause);
   return <p className={cn('factory-send-queue__line', className)} data-reason={reason}>{words}</p>;
 }
 
 /* The words of ReasonLine's line, or null with no reason, for a view that
    puts them in a line of its own. */
 export function useReasonWords(reason: SendHoldReason | null, agent: string, watchCause: WatchCause | null,
-  screen: ScreenBlocker | null = null, holdCause: InputHoldCause | null = null, sendNowOff: SendNowOff | null = null): string | null {
+  screen: ScreenBlocker | null = null, holdCause: InputHoldCause | null = null): string | null {
   const { t } = useTranslation('factory');
   const { t: tAgents } = useTranslation('factoryAgents');
   if (!reason) return null;
   const cause = watchCause ? tAgents('watch.causes.' + watchCause) : undefined;
-  return t(reasonLine(reason, watchCause, screen, holdCause, sendNowOff), { agent, cause });
+  return t(reasonLine(reason, watchCause, screen, holdCause), { agent, cause });
 }
 
 function noticeText(t: Translate, notice: QueueNotice, agent: string): string {
@@ -83,6 +81,9 @@ export function NoticeLine({ id, agent }: { id: string; agent: string }) {
 
 interface QueuedActionsProps {
   id: string;
+  /* The agent's name, which the line that says why Send now stays off may
+     name. */
+  agent: string;
   reason: SendHoldReason | null;
   screen?: ScreenBlocker;
   /* The key counter's cause, for an input_not_clear hold it gave. */
@@ -101,24 +102,25 @@ interface QueuedActionsProps {
 }
 
 /* The item's buttons, in the boards' order: Send now or Send anyway, Copy
-   as Markdown, Edit and Remove. Send now that a dialog holds off says why
-   in a line after the buttons, which the button names as its description,
-   since a disabled button takes no focus or pointer. */
-export function QueuedActions({ id, reason, screen, cause, sendNowOff, markdown, onEdit, editButton, act }: QueuedActionsProps) {
+   as Markdown, Edit and Remove. Send now that a dialog or the item's latest
+   check holds off says why in a line after the buttons (sendNowOffLine),
+   which the button names as its description, since a disabled button takes
+   no focus or pointer. */
+export function QueuedActions({ id, agent, reason, screen, cause, sendNowOff, markdown, onEdit, editButton, act }: QueuedActionsProps) {
   const { t } = useTranslation('factory');
   const { store, state } = useSendQueue();
   const offLine = useId();
   const run = act ?? store.act;
   const busy = state.busy.has(id);
   const offered = queueActions(reason, screen ?? null, cause ?? null, sendNowOff ?? null);
-  const dialog = Boolean(offered.sendNow) && dialogHolds(reason, screen ?? null, cause ?? null);
+  const off = offered.sendNow ? sendNowOffLine(reason, screen ?? null, cause ?? null, sendNowOff ?? null) : null;
   async function copy() {
     store.notice(id, null);
     const words = await markdown();
     if (words === null) store.notice(id, { kind: 'notes_unread' });
     else store.notice(id, await copyText(words) ? { kind: 'copied' } : { kind: 'copy_failed' });
   }
-  const sendNow = offered.sendNow && (dialog
+  const sendNow = offered.sendNow && (off
     ? <Button size="sm" disabled aria-describedby={offLine}>{t('sendQueue.actions.sendNow')}</Button>
     : <Button size="sm" disabled={busy || offered.sendNow === 'off'} onClick={() => { void run({ action: 'send_now', id }); }}>
       {t('sendQueue.actions.sendNow')}
@@ -131,7 +133,7 @@ export function QueuedActions({ id, reason, screen, cause, sendNowOff, markdown,
     {offered.copy && <Button size="sm" disabled={busy} onClick={() => { void copy(); }}>{t('sendQueue.actions.copyMarkdown')}</Button>}
     {onEdit && <Button ref={editButton} size="sm" disabled={busy} onClick={onEdit}>{t('sendQueue.actions.edit')}</Button>}
     <Button size="sm" disabled={busy} onClick={() => { void run({ action: 'remove', id }); }}>{t('sendQueue.actions.remove')}</Button>
-    {dialog && <span id={offLine} className="factory-send-queue__off">{t('sendQueue.sendNowOff')}</span>}
+    {off && <span id={offLine} className="factory-send-queue__off">{t(off, { agent })}</span>}
   </>;
 }
 

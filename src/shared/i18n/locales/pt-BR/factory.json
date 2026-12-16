@@ -1461,6 +1461,11 @@
       "dialog": "Aguarda até o diálogo na aba de {agent} fechar. Responda ou feche-o ali, ou Copiar como Markdown."
     },
     "sendNowOff": "Enviar agora fica desativado enquanto um diálogo de permissão ou de confiança estiver aberto.",
+    "sendNowOffReasons": {
+      "box_text": "Enviar agora fica desativado enquanto a entrada de {agent} mostrar texto.",
+      "writer_busy": "Enviar agora fica desativado até {agent} ficar ocioso.",
+      "recent_key": "Enviar agora fica desativado por 5 segundos depois de uma tecla na aba de {agent}."
+    },
     "sending": "Enviando…",
     "actions": {
       "sendNow": "Enviar agora",

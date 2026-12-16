@@ -1461,6 +1461,11 @@
       "dialog": "Wartet, bis der Dialog im Tab von {agent} geschlossen ist. Beantworten oder schließen Sie ihn dort, oder Als Markdown kopieren."
     },
     "sendNowOff": "„Jetzt senden“ bleibt aus, solange ein Berechtigungs- oder Vertrauensdialog offen ist.",
+    "sendNowOffReasons": {
+      "box_text": "„Jetzt senden“ bleibt aus, solange in der Eingabe von {agent} Text steht.",
+      "writer_busy": "„Jetzt senden“ bleibt aus, bis {agent} inaktiv ist.",
+      "recent_key": "„Jetzt senden“ bleibt nach einem Tastendruck im Tab von {agent} 5 Sekunden lang aus."
+    },
     "sending": "Wird gesendet…",
     "actions": {
       "sendNow": "Jetzt senden",

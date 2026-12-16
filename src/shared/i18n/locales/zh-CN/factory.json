@@ -1461,6 +1461,11 @@
       "dialog": "等待 {agent} 标签页中的对话框关闭。请在那里回答或关闭它，或“复制为 Markdown”。"
     },
     "sendNowOff": "权限或信任对话框打开期间，“立即发送”保持关闭。",
+    "sendNowOffReasons": {
+      "box_text": "{agent} 的输入框中有文字期间，“立即发送”保持关闭。",
+      "writer_busy": "在 {agent} 空闲之前，“立即发送”保持关闭。",
+      "recent_key": "在 {agent} 的标签页中按键后 5 秒内，“立即发送”保持关闭。"
+    },
     "sending": "正在发送…",
     "actions": {
       "sendNow": "立即发送",

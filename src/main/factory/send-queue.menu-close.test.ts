@@ -66,6 +66,7 @@ class MenuTab implements TypingTerminal {
     return { kind: 'read', screen: this.drawn ? this.drawn(this.written) : inputScreen(this.written.filter((data) => data !== '\r').join('')) };
   }
   promptInput(context: SendContext) { return this.counter.promptInput(SESSION, { ...context, permissionMode: null }); }
+  keyAgeMs() { return this.counter.keyAgeMs(SESSION); }
   watchTakeBack() { return () => {}; }
   watchRestore() { return () => {}; }
   submitHeld() { return this.counter.submitHeld(SESSION); }

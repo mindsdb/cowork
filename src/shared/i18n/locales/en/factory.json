@@ -1461,6 +1461,11 @@
       "dialog": "Waits until the dialog in {agent}’s tab closes. Answer or close it there, or Copy as Markdown."
     },
     "sendNowOff": "Send now stays off while a permission or trust dialog is open.",
+    "sendNowOffReasons": {
+      "box_text": "Send now stays off while {agent}’s input shows text.",
+      "writer_busy": "Send now stays off until {agent} is idle.",
+      "recent_key": "Send now stays off for 5 seconds after a key in {agent}’s tab."
+    },
     "sending": "Sending…",
     "actions": {
       "sendNow": "Send now",

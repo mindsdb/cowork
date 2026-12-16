@@ -7,7 +7,7 @@ import en from '../../../../shared/i18n/locales/en/factory.json';
 import { WATCH_CAUSES } from '../inbox/inboxModel';
 import {
   dialogHolds, FAILURE_LINES, INPUT_NOT_CLEAR_SEND_NOW_LINE, isHoldReason, queueActions, queuedWords, REASON_LINES, reasonLine, REFUSAL_LINES,
-  RETURN_LINES, SCREEN_LINES,
+  RETURN_LINES, SCREEN_LINES, SEND_NOW_OFF_LINES, sendNowOffLine,
 } from './queueModel';
 
 /* Every cause of the key counter's holds, which the type keeps complete. */
@@ -19,7 +19,7 @@ const CAUSES = Object.keys({
 const OVER_KEYS_CAUSES = CAUSES.filter(cause => !(SEND_NOW_HELD_CAUSES as readonly InputHoldCause[]).includes(cause));
 /* Each thing a check read that keeps Send now off, which the type keeps
    complete. */
-const SEND_NOW_OFF = Object.keys({ box_text: true, writer_busy: true } satisfies Record<SendNowOff, true>) as SendNowOff[];
+const SEND_NOW_OFF = Object.keys({ box_text: true, writer_busy: true, recent_key: true } satisfies Record<SendNowOff, true>) as SendNowOff[];
 
 describe('what a queued item offers', () => {
   it.each([
@@ -44,16 +44,18 @@ describe('what a queued item offers', () => {
     expect(queueActions('input_not_clear', null, cause, null)).toEqual({ sendNow: 'on', sendAnyway: false, copy: true });
   });
 
-  /* A click there could type over the box's text, or wait on the writer's
-     turn with no answer. */
+  /* A click there could type over the box's text, wait on the writer's
+     turn with no answer, or read a key the screen may not show yet. */
   it.each(SEND_NOW_OFF)('keeps Send now off on an input_not_clear item whose latest check read %s, whatever the cause', off => {
     for (const cause of OVER_KEYS_CAUSES) {
       expect(queueActions('input_not_clear', null, cause, off), cause).toEqual({ sendNow: 'off', sendAnyway: false, copy: true });
     }
   });
 
-  it('keeps Send now off on an input_not_clear item held for a paste, a dialog, a command or vim’s keys, or with no cause', () => {
-    expect([...SEND_NOW_HELD_CAUSES].sort()).toEqual(['command', 'dialog', 'paste_open', 'vim_keys']);
+  /* An overflowed log dropped keys that may have left anything in the box,
+     so only a confirmed submit clears it. Copy as Markdown stays. */
+  it('keeps Send now off on an input_not_clear item held for a paste, a dialog, a command, vim’s keys or an overflow, or with no cause', () => {
+    expect([...SEND_NOW_HELD_CAUSES].sort()).toEqual(['command', 'dialog', 'overflow', 'paste_open', 'vim_keys']);
     for (const cause of [...SEND_NOW_HELD_CAUSES, null]) {
       expect(queueActions('input_not_clear', null, cause, null), String(cause)).toEqual({ sendNow: 'off', sendAnyway: false, copy: true });
     }
@@ -123,7 +125,9 @@ describe('the queue’s words', () => {
     expect(reasonLine('input_not_clear', null, screen)).toBe(key);
   });
 
-  it('names Send now in the line of an input_not_clear item Send now can type, and in no other', () => {
+  /* The generic line stays for a cause Send now never types over, and for
+     a Codex tab's hold, which carries no cause. */
+  it('names Send now in the line of an input_not_clear item whose hold the screen may answer for, and in no other', () => {
     expect(typeof lookUp(INPUT_NOT_CLEAR_SEND_NOW_LINE)).toBe('string');
     for (const cause of OVER_KEYS_CAUSES) expect(reasonLine('input_not_clear', null, null, cause), cause).toBe(INPUT_NOT_CLEAR_SEND_NOW_LINE);
     for (const cause of [...SEND_NOW_HELD_CAUSES, null]) {
@@ -133,10 +137,43 @@ describe('the queue’s words', () => {
     expect(reasonLine('input_not_clear', null, 'no_mirror', 'recalled')).toBe(SCREEN_LINES.no_mirror);
   });
 
-  /* The line says the item types once the input clears, and names no
-     button the window keeps off. */
-  it.each(SEND_NOW_OFF)('keeps the input_not_clear line, with no Send now, on an item whose latest check read %s', off => {
-    for (const cause of OVER_KEYS_CAUSES) expect(reasonLine('input_not_clear', null, null, cause, off), cause).toBe(REASON_LINES.input_not_clear);
+  /* The item's line names Send now whatever its latest check read, and the
+     off line beside the button says what keeps it off for now. */
+  it.each(SEND_NOW_OFF)('gives an item whose latest check read %s the Send now line and its own off line', off => {
+    expect(typeof lookUp(SEND_NOW_OFF_LINES[off]), off).toBe('string');
+    for (const cause of OVER_KEYS_CAUSES) {
+      expect(reasonLine('input_not_clear', null, null, cause), cause).toBe(INPUT_NOT_CLEAR_SEND_NOW_LINE);
+      expect(sendNowOffLine('input_not_clear', null, cause, off), cause).toBe(SEND_NOW_OFF_LINES[off]);
+    }
+  });
+
+  /* A held cause, a Codex tab's hold or a screen blocker keeps Send now off
+     with the reason's own line, so no off line says what a check read; a
+     dialog's off line says the dialog holds Send now. */
+  it('gives an off line only where the screen may answer for the hold, or a dialog holds Send now', () => {
+    for (const off of [...SEND_NOW_OFF, null]) {
+      for (const cause of [...SEND_NOW_HELD_CAUSES.filter(held => held !== 'dialog'), null]) {
+        expect(sendNowOffLine('input_not_clear', null, cause, off), `${String(cause)} ${String(off)}`).toBeNull();
+      }
+      expect(sendNowOffLine('input_not_clear', 'menu', 'recalled', off)).toBeNull();
+      expect(sendNowOffLine('no_input_state', null, null, off)).toBeNull();
+      expect(sendNowOffLine('input_not_clear', null, 'dialog', off)).toBe('sendQueue.sendNowOff');
+      expect(sendNowOffLine('needs_you', null, null, off)).toBe('sendQueue.sendNowOff');
+      expect(sendNowOffLine('input_not_clear', 'dialog', 'recalled', off)).toBe('sendQueue.sendNowOff');
+    }
+    for (const cause of OVER_KEYS_CAUSES) expect(sendNowOffLine('input_not_clear', null, cause, null), cause).toBeNull();
+  });
+
+  /* Each off line names the agent in the locale's own words. The English
+     one names KEY_ECHO_MS in seconds. */
+  it.each(SUPPORTED_LOCALES)('names the agent in each Send now off line in %s', async locale => {
+    const catalog = (await import(`../../../../shared/i18n/locales/${locale}/factory.json`)).default as typeof en;
+    for (const off of SEND_NOW_OFF) {
+      const words = catalog.sendQueue.sendNowOffReasons[off];
+      expect(words, off).toContain('{agent}');
+      expect(words, off).not.toContain('—');
+    }
+    expect(en.sendQueue.sendNowOffReasons.recent_key).toContain('5 seconds');
   });
 
   /* The line names the agent and the two buttons it offers in the locale's

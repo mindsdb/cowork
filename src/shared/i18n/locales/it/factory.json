@@ -1461,6 +1461,11 @@
       "dialog": "Attende finché il dialogo nella scheda di {agent} non si chiude. Rispondi o chiudilo lì, oppure Copia come Markdown."
     },
     "sendNowOff": "Invia ora resta disattivato finché è aperta una finestra di autorizzazione o di attendibilità.",
+    "sendNowOffReasons": {
+      "box_text": "Invia ora resta disattivato finché l’input di {agent} mostra del testo.",
+      "writer_busy": "Invia ora resta disattivato finché {agent} non è inattivo.",
+      "recent_key": "Invia ora resta disattivato per 5 secondi dopo un tasto nella scheda di {agent}."
+    },
     "sending": "Invio in corso…",
     "actions": {
       "sendNow": "Invia ora",

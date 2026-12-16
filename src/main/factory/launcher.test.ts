@@ -378,7 +378,8 @@ function harness(options: HarnessOptions = {}): Harness {
     },
     redirects: {
       input: vi.fn(async () => []), forget: vi.fn(), pause: vi.fn(),
-      promptInput: vi.fn(() => ({ kind: 'clear' as const })), inputMark: vi.fn(() => 0), keysSince: vi.fn(() => false),
+      promptInput: vi.fn(() => ({ kind: 'clear' as const })), keyAgeMs: vi.fn(() => Infinity), inputMark: vi.fn(() => 0),
+      keysSince: vi.fn(() => false),
       coworkEnterRefused: vi.fn(), watchTakeBack: vi.fn(() => () => {}), resize: vi.fn(), submitHeld: vi.fn(() => false),
       stopKeysSince: vi.fn(() => false), userKeysSince: vi.fn(() => false), toolPending: vi.fn(() => false), coworkEnterSent: vi.fn(),
     },
@@ -2998,6 +2999,23 @@ describe("a running agent's typing terminal", () => {
     expect(typing?.stoppedSince(later)).toBe(false);
     expect(typing?.userKeysSince(later)).toBe(true);
     expect(typing?.promptInput({ askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false, screenGated: false, sinceMarkMs: null })).toEqual({ kind: 'not_clear', cause: 'esc' });
+  });
+
+  /* The send queue reads how long ago the last thing came in the tab from
+     the typing terminal, to keep Send now off while the typing's read of
+     the key log would hold. */
+  it("answers the age of the session's last key from the key counter", async () => {
+    let at = 0;
+    const redirects = createRedirectCounter({
+      fetch: vi.fn(), origin: () => 'http://127.0.0.1:26866', headers: () => ({}), now: () => new Date(), monotonicNow: () => at,
+      timeoutMs: 1_000,
+    });
+    const { launcher } = await running({ overrides: { redirects } });
+    const typing = launcher.typingTerminal(SESSION);
+    expect(typing?.keyAgeMs()).toBe(Infinity);
+    launcher.write(SESSION, 'x');
+    at += 1_000;
+    expect(typing?.keyAgeMs()).toBe(1_000);
   });
 
   it("calls a take-back watch at each key from Cowork's Enter on, Up as up and Cowork's stop keys once the prompt's hook wait passed as other", async () => {

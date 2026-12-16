@@ -4554,20 +4554,35 @@ describe('a queued send in the Sent tab', () => {
   });
 
   /* The key counter held the send for a cause a clear screen can answer
-     for, so Send now types it once the tab's screen reads the box clear
-     while the writer is idle. A cause it never types over, text in the box
-     or a writer at work keeps it off. */
+     for, so the line names Send now, which types it once the tab's screen
+     reads the box clear while the writer is idle and no key came for 5 s.
+     Text in the box, a writer not known idle or a key under 5 s old keeps
+     it off, with a line beside it that says why. A cause it never types
+     over keeps it off with the reason's own line. */
+  const SEND_NOW_LINE = 'Cowork can’t tell what a key left in Build’s input. If the input is empty, Send now types this. If not, use '
+    + 'Copy as Markdown.';
+  const HOLD_LINE = 'Build’s input holds a menu, a command or a paste. This types once it clears, or Copy as Markdown.';
   it.each([
-    ['recalled', undefined, 'Cowork can’t tell what a key left in Build’s input. If the input is empty, Send now types this. If not, use '
-      + 'Copy as Markdown.', true],
-    ['command', undefined, 'Build’s input holds a menu, a command or a paste. This types once it clears, or Copy as Markdown.', false],
-    ['recalled', 'box_text', 'Build’s input holds a menu, a command or a paste. This types once it clears, or Copy as Markdown.', false],
-    ['recalled', 'writer_busy', 'Build’s input holds a menu, a command or a paste. This types once it clears, or Copy as Markdown.', false],
-  ] as const)('reads an input_not_clear send the key counter held for %s, with %s, with its line and Send now', async (cause, off, line, on) => {
+    ['recalled', undefined, SEND_NOW_LINE, true, null],
+    ['command', undefined, HOLD_LINE, false, null],
+    ['overflow', undefined, HOLD_LINE, false, null],
+    ['command', 'box_text', HOLD_LINE, false, null],
+    ['recalled', 'box_text', SEND_NOW_LINE, false, 'Send now stays off while Build’s input shows text.'],
+    ['recalled', 'writer_busy', SEND_NOW_LINE, false, 'Send now stays off until Build is idle.'],
+    ['menu', 'recent_key', SEND_NOW_LINE, false, 'Send now stays off for 5 seconds after a key in Build’s tab.'],
+  ] as const)('reads an input_not_clear send the key counter held for %s, with %s, with its line and Send now', async (cause, off, line, on, offLine) => {
     const { row } = await sentWith('input_not_clear', {}, undefined, snapshot('idle'), cause, off);
     expect(within(row()).getByText('Queued: ' + line)).toBeInTheDocument();
     expect(buttons(row())).toEqual(['Send now', 'Copy as Markdown', 'Edit', 'Remove']);
-    expect(within(row()).getByRole('button', { name: 'Send now' }).hasAttribute('disabled')).toBe(!on);
+    const sendNow = within(row()).getByRole('button', { name: 'Send now' });
+    expect(sendNow.hasAttribute('disabled')).toBe(!on);
+    if (offLine) {
+      expect(within(row()).getByText(offLine)).toBeVisible();
+      expect(sendNow).toHaveAccessibleDescription(offLine);
+    } else {
+      expect(within(row()).queryByText(/^Send now stays off/)).toBeNull();
+      expect(sendNow).not.toHaveAccessibleDescription();
+    }
   });
 
   it('says a hold that lasts until the writer restarts, from the screen check', async () => {

@@ -57,7 +57,8 @@ export type ScreenBlocker =
    typing, except where the user's Send now lets the tab's screen answer for
    the cause (that module's SendContext.screenOverKeys). That module's header
    says which keys read as each. An input_not_clear hold the counter gave in
-   a tab whose screen desktop main checks carries its cause. */
+   a Claude Code tab carries its cause; a Codex tab's composer stands for its
+   prompt, so the counter gives none there. */
 export type InputHoldCause =
   /* A bracketed paste the user started hasn't ended. */
   | 'paste_open'
@@ -99,9 +100,13 @@ export type InputHoldCause =
    - `box_text`: the input box shows text (claude-screen.ts's `text`
      verdict), such as a line Down recalled, which Send now never types
      over.
-   - `writer_busy`: the writer is at work, as the agent list's poll reads it
-     busy or the screen reads its turn working. */
-export type SendNowOff = 'box_text' | 'writer_busy';
+   - `writer_busy`: the writer isn't known to be idle: the agent list's read
+     doesn't read it idle, or the screen reads its turn working, or can't
+     tell the turn while nothing else reads the writer idle.
+   - `recent_key`: something came in the tab less than KEY_ECHO_MS ago
+     (src/main/factory/redirects.ts): a key, Cowork's words or Enter, or a
+     dialog a hook opened or closed. */
+export type SendNowOff = 'box_text' | 'writer_busy' | 'recent_key';
 
 export interface TraySendIpcRequest {
   readonly harness?: TrayWriterHarness;
@@ -159,9 +164,9 @@ export type TraySendOutcome =
      user acts on it, or the queue drains. `detail` `screen` says desktop
      main's screen check held it, with `screen` naming what blocked the
      typing, as for `returned`. `cause` is the key counter's, for an
-     input_not_clear hold the counter gave in a tab whose screen desktop
-     main checks, with `sendNowOff` when the typing's reads saw what keeps
-     Send now off; a screen that blocked the typing too adds its detail. */
+     input_not_clear hold the counter gave in a Claude Code tab, with
+     `sendNowOff` when the typing's reads saw what keeps Send now off; a
+     screen that blocked the typing too adds its detail. */
   | {
     readonly kind: 'queued';
     readonly sendId: string;

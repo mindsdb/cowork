@@ -1194,6 +1194,7 @@ describe("Cowork's stop key and a tray send's take-back watch", () => {
       inputHold: async () => null,
       watchRestore: () => () => {},
       promptInput: (context) => counter.promptInput(SESSION, { ...context, permissionMode: null }),
+      keyAgeMs: () => counter.keyAgeMs(SESSION),
       watchTakeBack: (onKey) => counter.watchTakeBack(SESSION, onKey),
       submitHeld: () => counter.submitHeld(SESSION),
       editorMode: async () => 'normal',

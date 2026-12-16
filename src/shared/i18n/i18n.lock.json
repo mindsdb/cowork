@@ -154223,6 +154223,108 @@
       "text": "f5dd74c85a70"
     }
   },
+  "factory:sendQueue.sendNowOffReasons.box_text": {
+    "de": {
+      "from": "cdb75233a99a",
+      "text": "be70ea2ef3f9"
+    },
+    "es": {
+      "from": "cdb75233a99a",
+      "text": "ab82ae2792ee"
+    },
+    "fr": {
+      "from": "cdb75233a99a",
+      "text": "594763283562"
+    },
+    "it": {
+      "from": "cdb75233a99a",
+      "text": "cfd563fbfcb0"
+    },
+    "ja": {
+      "from": "cdb75233a99a",
+      "text": "77930a220053"
+    },
+    "ko": {
+      "from": "cdb75233a99a",
+      "text": "fb5ab458fb95"
+    },
+    "pt-BR": {
+      "from": "cdb75233a99a",
+      "text": "f405b30b74a8"
+    },
+    "zh-CN": {
+      "from": "cdb75233a99a",
+      "text": "66722df04047"
+    }
+  },
+  "factory:sendQueue.sendNowOffReasons.recent_key": {
+    "de": {
+      "from": "978c617a2b9f",
+      "text": "2c5402236051"
+    },
+    "es": {
+      "from": "978c617a2b9f",
+      "text": "039475c7c676"
+    },
+    "fr": {
+      "from": "978c617a2b9f",
+      "text": "5c07bcca50d5"
+    },
+    "it": {
+      "from": "978c617a2b9f",
+      "text": "eff30ca1f829"
+    },
+    "ja": {
+      "from": "978c617a2b9f",
+      "text": "329e1df58717"
+    },
+    "ko": {
+      "from": "978c617a2b9f",
+      "text": "b1086ad8b6fb"
+    },
+    "pt-BR": {
+      "from": "978c617a2b9f",
+      "text": "a5c75a18182c"
+    },
+    "zh-CN": {
+      "from": "978c617a2b9f",
+      "text": "125efa3a27e4"
+    }
+  },
+  "factory:sendQueue.sendNowOffReasons.writer_busy": {
+    "de": {
+      "from": "bd62d437d455",
+      "text": "49f846897bb6"
+    },
+    "es": {
+      "from": "bd62d437d455",
+      "text": "5392cf997c9c"
+    },
+    "fr": {
+      "from": "bd62d437d455",
+      "text": "7b5217c62717"
+    },
+    "it": {
+      "from": "bd62d437d455",
+      "text": "01bacf1ffb2c"
+    },
+    "ja": {
+      "from": "bd62d437d455",
+      "text": "f2ae36ffdd50"
+    },
+    "ko": {
+      "from": "bd62d437d455",
+      "text": "65338e3eec58"
+    },
+    "pt-BR": {
+      "from": "bd62d437d455",
+      "text": "d1c450fab328"
+    },
+    "zh-CN": {
+      "from": "bd62d437d455",
+      "text": "7b8469e26c4c"
+    }
+  },
   "factory:sendQueue.sending": {
     "de": {
       "from": "b8ed5279e897",

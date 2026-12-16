@@ -41,7 +41,7 @@ import {
 import type { SidecarTarget } from './launch-client';
 import type { InputHold, TypingTerminal } from './launcher';
 import { RESTORE_WATCHES_MAX, type RestoreArm, type RestoreReportKind } from './restore-watch';
-import { createRedirectCounter, type EditorMode, type PromptInput, type SendContext, type TakeBackKey } from './redirects';
+import { createRedirectCounter, KEY_ECHO_MS, type EditorMode, type PromptInput, type SendContext, type TakeBackKey } from './redirects';
 import { createSendQueue, type RecordAnswer, type SendQueueSidecar, type SidecarAnswer, type TrayJoin } from './send-queue';
 import { PASTE_END, PASTE_START, type TerminalWriteReceipt, type TypingClock, type TypingHarness } from './terminal-typing';
 import {
@@ -216,6 +216,9 @@ class FakeTerminal implements TypingTerminal {
     this.contexts.push(context);
     return this.prompt;
   }
+  /* What keyAgeMs answers: by default no key ever came in the tab. */
+  keyAge: () => number = () => Infinity;
+  keyAgeMs(): number { return this.keyAge(); }
   watchTakeBack(onKey: (key: TakeBackKey) => void): () => void {
     this.takeBackWatches.add(onKey);
     return () => { this.takeBackWatches.delete(onKey); };
@@ -801,11 +804,13 @@ describe('a send to type', () => {
     expect(deliveries()).toEqual([{ result: 'written', reason: null, at: null, entered_at: ENTERED, evidence: null }]);
   });
 
+  /* The agent list gives no read here, so Send now's typing would hold:
+     the item carries writer_busy. */
   it.each([false, true])('reports input_not_clear and types nothing for a prompt that is not clear, Send anyway %s', async (sendAnyway) => {
     const terminal = new FakeTerminal();
     terminal.prompt = { kind: 'not_clear', cause: 'menu' };
     const { send, deliveries } = sidecar({ terminal });
-    expect(await send({ ...REQUEST, sendAnyway, confirmedSessionId: SESSION })).toEqual(held('input_not_clear', 'ts_1', 'menu'));
+    expect(await send({ ...REQUEST, sendAnyway, confirmedSessionId: SESSION })).toEqual(held('input_not_clear', 'ts_1', 'menu', 'writer_busy'));
     expect(terminal.written).toEqual([]);
     expect(deliveries()).toEqual([{ result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null }]);
   });
@@ -1342,8 +1347,9 @@ describe("a released item's typing", () => {
   describe('Send now on a hold of the key log', () => {
     const UP = '\x1b[A';
 
-    /* A tab whose prompt log is the real counter's, on a monotonic clock
-       the test moves, with the agent list's fresh read `read`. */
+    /* A tab whose prompt log and key age are the real counter's, on a
+       monotonic clock the test moves, with the agent list's fresh read
+       `read`. */
     function overKeys(read: ClaudeAgentRead | null) {
       let at = 0;
       const counter = createRedirectCounter({
@@ -1355,6 +1361,7 @@ describe("a released item's typing", () => {
         terminal.contexts.push(context);
         return counter.promptInput(SESSION, { ...context, permissionMode: null });
       };
+      terminal.keyAge = () => counter.keyAgeMs(SESSION);
       return { ...sidecar({ terminal, agent: () => read }), counter, terminal, wait: (ms: number) => { at += ms; } };
     }
 
@@ -1372,19 +1379,35 @@ describe("a released item's typing", () => {
       expect(await text(typed, { screenOverKeys: true })).toMatchObject({ kind: 'typed', state: 'typed' });
     });
 
-    it('holds over a key that came 1 s before the mark', async () => {
+    /* A key under KEY_ECHO_MS old keeps Send now off on the held item, as
+       the screen's answer waits that long after it; from KEY_ECHO_MS on the
+       item offers Send now, and the click types. */
+    it('holds over a key that came 1 s before the mark, with recent_key', async () => {
       const h = overKeys(agentRead());
       await h.counter.input(SESSION, UP, { typedByCowork: false });
       h.wait(1_000);
-      expect(await release(h, {}, false, false, true)).toEqual(held('input_not_clear', 'ts_1', 'recalled'));
+      expect(await release(h, {}, false, false, true)).toEqual(held('input_not_clear', 'ts_1', 'recalled', 'recent_key'));
       expect(h.terminal.written).toEqual([]);
     });
 
+    it.each<[number, SendNowOff | undefined]>([
+      [KEY_ECHO_MS - 1, 'recent_key'],
+      [KEY_ECHO_MS, undefined],
+    ])('gives a hold on a key %i ms old recent_key or nothing', async (age, off) => {
+      const h = overKeys(agentRead());
+      await h.counter.input(SESSION, UP, { typedByCowork: false });
+      h.wait(age);
+      expect(await release(h)).toEqual(held('input_not_clear', 'ts_1', 'recalled', off));
+      expect(await release(h, {}, false, false, true)).toEqual(off ? held('input_not_clear', 'ts_1', 'recalled', off) : typedAs('typed'));
+    });
+
     /* The sidecar answers the writer working, so the busy row holds no
-       release on its own. A busy row keeps Send now off on the held item. */
+       release on its own. A list read that doesn't read the writer idle
+       keeps Send now off on the held item, since Send now's typing holds
+       there. */
     it.each<[string, ClaudeAgentRead | null, SendNowOff | undefined]>([
       ['shows the writer busy', agentRead({ status: 'busy' }), 'writer_busy'],
-      ['gives nothing', null, undefined],
+      ['gives nothing', null, 'writer_busy'],
     ])('holds over an old Up while the fresh list read %s', async (_name, read, off) => {
       const h = overKeys(read);
       await h.counter.input(SESSION, UP, { typedByCowork: false });
@@ -1921,7 +1944,7 @@ describe("the screen check on a Claude Code writer's screen", () => {
     expect(await send(REQUEST)).toEqual(held('unsent_text'));
     terminal.prompt = { kind: 'not_clear', cause: 'menu' };
     /* A permission dialog takes the input box's place. */
-    expect(await send(REQUEST)).toEqual(screened(held('input_not_clear', 'ts_1', 'menu'), 'unrecognized'));
+    expect(await send(REQUEST)).toEqual(screened(held('input_not_clear', 'ts_1', 'menu', 'writer_busy'), 'unrecognized'));
     expect(joined.at(-1)).toMatchObject({ reason: 'input_not_clear', screen: 'unrecognized', cause: 'menu' });
   });
 
@@ -1937,13 +1960,28 @@ describe("the screen check on a Claude Code writer's screen", () => {
     expect(joined[0]).not.toHaveProperty('screen');
   });
 
-  /* A turn the screen reads working keeps Send now off on the held item. */
+  /* A text send the queue types gives the queue the same detail. */
+  it("gives a text send's input_not_clear hold box_text on a box that shows text", async () => {
+    const terminal = new FakeTerminal();
+    terminal.screenFor = () => inputScreen('my draft');
+    terminal.prompt = { kind: 'not_clear', cause: 'recalled' };
+    const harness = sidecar({ terminal, agent: () => agentRead() });
+    expect(await harness.typing.typeText({
+      recordId: 'rec_0123456789abcdef0123456789abcdef', sessionId: SESSION, agentName: 'start-work-12', text: 'run the tests again',
+      harness: 'claude_code', writerState: 'idle', askedSincePrompt: false, recentPrompts: [], sendAnyway: false, sendNow: false,
+      screenOverKeys: false, target: harness.target(), postedAt: CLOCK.now(), cancelled: () => false,
+    })).toEqual({ kind: 'held', reason: 'input_not_clear', cause: 'recalled', sendNowOff: 'box_text' });
+    expect(terminal.written).toEqual([]);
+  });
+
+  /* A turn the screen reads working keeps Send now off on the held item,
+     though the agent list's fresh read shows the writer idle. */
   it("gives the counter's input_not_clear writer_busy on a screen whose turn reads working", async () => {
     const running = (await fixtureScreen('running-empty')).screen;
     const terminal = new FakeTerminal();
     terminal.screenFor = () => running;
     terminal.prompt = { kind: 'not_clear', cause: 'recalled' };
-    const { send, joined } = sidecar({ terminal });
+    const { send, joined } = sidecar({ terminal, agent: () => agentRead() });
     expect(await send(REQUEST)).toEqual(held('input_not_clear', 'ts_1', 'recalled', 'writer_busy'));
     expect(joined).toEqual([expect.objectContaining({ reason: 'input_not_clear', cause: 'recalled', sendNowOff: 'writer_busy' })]);
   });
@@ -2271,6 +2309,19 @@ describe("the screen check on a Claude Code writer's screen", () => {
     const { send } = sidecar({ terminal, clock, send: () => json(200, answer({ writer_state: 'working' })) });
     expect(await send(REQUEST)).toEqual(leftover(screened(returned('input_not_clear'), 'interrupting_enter')));
     expect(terminal.written).toEqual(['Notes on the intro (ts_1):']);
+  });
+
+  /* A Codex tab's composer stands for its prompt: the queue's checks read
+     text there as text in the box. */
+  it("reads a Codex tab's composer for the queue's checks: clear when empty, and text with no blocker when it shows words", async () => {
+    const idle = (await codexFixtureScreen('main-120x40.ansi#idle-empty')).screen;
+    const terminal = new FakeTerminal();
+    terminal.harness = 'codex_tab';
+    terminal.screenFor = () => idle;
+    const { typing } = sidecar({ terminal });
+    expect(await typing.screen(SESSION)).toMatchObject({ turn: { session_id: SESSION, turn: 'idle' }, clear: true, boxText: false, blocker: null });
+    terminal.screenFor = () => codexComposerShowing(idle, 'my draft');
+    expect(await typing.screen(SESSION)).toMatchObject({ clear: false, boxText: true, blocker: null, dialog: false });
   });
 
   /* A Codex tab's screen gives the send its turn from Codex's own state. */
@@ -3633,7 +3684,7 @@ describe('a writer factory-m0 froze and thawed', () => {
 
   it.each(NO_IDLE_SIGN_FOOTERS)("holds as input_not_clear after an interrupted turn under %s while the sidecar answers the writer working", async (_name, footer, mode) => {
     const { send, terminal, deliveries } = thawed(footer, mode, 'working');
-    expect(await send(REQUEST)).toEqual(held('input_not_clear', 'ts_1', 'paused'));
+    expect(await send(REQUEST)).toEqual(held('input_not_clear', 'ts_1', 'paused', 'writer_busy'));
     expect(terminal.written).toEqual([]);
     expect(deliveries()).toEqual([{ result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null }]);
   });

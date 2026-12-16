@@ -206,6 +206,7 @@ class GridTerminal implements TypingTerminal {
     return this.first ? { kind: 'read', screen: this.first } : { kind: 'unread', reason: 'timeout' };
   }
   promptInput(): PromptInput { return this.prompt; }
+  keyAgeMs() { return Infinity; }
   watchTakeBack() { return () => {}; }
   watchRestore() { return () => {}; }
   submitHeld() { return false; }

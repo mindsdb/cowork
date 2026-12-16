@@ -1461,6 +1461,11 @@
       "dialog": "Attend la fermeture de la boîte de dialogue dans l’onglet de {agent}. Répondez-y ou fermez-la, ou Copier en Markdown."
     },
     "sendNowOff": "Envoyer maintenant reste désactivé tant qu’une boîte de dialogue d’autorisation ou de confiance est ouverte.",
+    "sendNowOffReasons": {
+      "box_text": "Envoyer maintenant reste désactivé tant que la saisie de {agent} affiche du texte.",
+      "writer_busy": "Envoyer maintenant reste désactivé jusqu’à ce que {agent} soit inactif.",
+      "recent_key": "Envoyer maintenant reste désactivé pendant 5 secondes après une touche dans l’onglet de {agent}."
+    },
     "sending": "Envoi…",
     "actions": {
       "sendNow": "Envoyer maintenant",

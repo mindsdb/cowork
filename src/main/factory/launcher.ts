@@ -389,8 +389,8 @@ export interface FactoryLauncherDeps {
      its own session's leader, so the group holds claude and what it started. */
   readonly killProcessGroup: (pid: number) => void;
   readonly redirects: Pick<RedirectCounter,
-    'input' | 'forget' | 'pause' | 'promptInput' | 'inputMark' | 'keysSince' | 'stopKeysSince' | 'userKeysSince' | 'coworkEnterRefused' | 'watchTakeBack'
-    | 'resize' | 'submitHeld' | 'toolPending' | 'coworkEnterSent'>;
+    'input' | 'forget' | 'pause' | 'promptInput' | 'keyAgeMs' | 'inputMark' | 'keysSince' | 'stopKeysSince' | 'userKeysSince' | 'coworkEnterRefused'
+    | 'watchTakeBack' | 'resize' | 'submitHeld' | 'toolPending' | 'coworkEnterSent'>;
   /* The editor mode Claude Code's settings set for a tab (editor-mode.ts). */
   readonly readEditorMode: (request: EditorModeRequest) => Promise<EditorMode>;
   readonly quitting: () => boolean;
@@ -423,6 +423,10 @@ export interface TypingTerminal extends TypingTarget {
   /* What the user's prompt holds (redirects.ts). The terminal adds its
      launch's permission mode to the send's context. */
   promptInput(context: SendContext): PromptInput;
+  /* How long ago the last thing came in this tab that Send now's screen
+     answer waits KEY_ECHO_MS after (redirects.ts's keyAgeMs), in
+     milliseconds on the monotonic clock. */
+  keyAgeMs(): number;
   /* Calls `onKey` with each key in this tab from Cowork's next Enter on,
      its time, kind and, for a key that may take Cowork's message back into
      the input, the screen right before it (redirects.ts's watchTakeBack).
@@ -3523,6 +3527,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           };
         },
         promptInput: (context) => deps.redirects.promptInput(sessionId, { ...context, permissionMode: tab.info.permissionMode }),
+        keyAgeMs: () => deps.redirects.keyAgeMs(sessionId),
         watchTakeBack: (onKey) => deps.redirects.watchTakeBack(sessionId, onKey),
         submitHeld: () => deps.redirects.submitHeld(sessionId),
         editorMode: () => (tab.editorModeRequest ? deps.readEditorMode(tab.editorModeRequest) : Promise.resolve('unknown')),

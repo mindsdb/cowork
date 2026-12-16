@@ -951,6 +951,7 @@ class ReplayTerminal implements TypingTerminal {
     else this.counter.claudeHook(SESSION, chunk.hook);
   }
   promptInput(context: SendContext): PromptInput { return this.counter.promptInput(SESSION, { ...context, permissionMode: this.permissionMode }); }
+  keyAgeMs(): number { return this.counter.keyAgeMs(SESSION); }
   watchTakeBack(onKey: (key: TakeBackKey) => void): () => void { return this.counter.watchTakeBack(SESSION, onKey); }
   submitHeld(): boolean { return this.counter.submitHeld(SESSION); }
   async editorMode(): Promise<EditorMode> { return this.mode; }

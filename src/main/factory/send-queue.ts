@@ -50,6 +50,7 @@ import type { ClaudeAgentRead } from './agent-stop';
 import type { ScreenUnread } from './claude-screen';
 import { callSidecar, readJson, type SidecarTarget } from './launch-client';
 import type { TypingTerminal } from './launcher';
+import { KEY_ECHO_MS } from './redirects';
 import { messageRefusal } from './terminal-typing';
 import { holdReasonOf, isRecord, parseTraySendAnswer, readRecentPrompts, type TabScreen, type TrayTyping } from './tray-send';
 
@@ -145,14 +146,15 @@ import { holdReasonOf, isRecord, parseTraySendAnswer, readRecentPrompts, type Ta
  *   item. Its `written` report carries `send_now`.
  * - Send now on an `input_not_clear` item the key counter held in a Claude
  *   Code tab, for a cause outside SEND_NOW_HELD_CAUSES, whose latest check
- *   saw no screen blocker, no text in the box and no writer at work
+ *   saw no screen blocker and nothing that keeps Send now off
  *   (sendNowOverKeys and SendNowOff, which the window reads too), types it
- *   once this check's screen read shows the box clear with no turn working
- *   and the agent list's last poll doesn't read the writer busy. The
+ *   once this check reads the same: the screen shows the box clear with no
+ *   turn working, the agent list's last poll reads the writer idle, and
+ *   nothing came in the tab for KEY_ECHO_MS (the terminal's keyAgeMs). The
  *   typing's own checks then read the list, the screen and the key log
- *   again, and the screen answers for the key log's cause only once no
- *   such cause came anywhere since the last clean point and nothing came in
- *   the tab for KEY_ECHO_MS before the typing's input mark (redirects.ts's
+ *   again, and the screen answers for the key log's cause only while the
+ *   list's fresh read shows the writer idle and nothing came in the tab
+ *   for KEY_ECHO_MS before the typing's input mark (redirects.ts's
  *   SendContext.screenOverKeys). Its dialogs answer `dialog_open` as above.
  *   Anything else leaves the item queued, with what the screen showed and
  *   what keeps Send now off. Its release and `written` report carry no
@@ -590,11 +592,11 @@ interface EntryBase {
   agentName: string;
   reason: SendHoldReason;
   screen: ScreenBlocker | null;
-  /* The key counter's cause, for an input_not_clear hold it gave in a tab
-     whose screen desktop main checks. */
+  /* The key counter's cause, for an input_not_clear hold it gave in a
+     Claude Code tab. */
   cause: InputHoldCause | null;
-  /* What the latest check read that keeps Send now off on such a hold:
-     text in the box, or the writer at work. */
+  /* What the latest check read that keeps Send now off on such a hold
+     (SendNowOff). */
   sendNowOff: SendNowOff | null;
   readonly queuedAt: string;
   /* The store the item joined in. */
@@ -1073,6 +1075,8 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     if (!screen.clear) return false;
     const idle = screen.turn === null ? (await deps.readAgent(entry.sessionId, false))?.status === 'idle' : screen.turn.turn === 'idle';
     if (!idle) return false;
+    /* A Codex tab's composer stands for its prompt (localHold). */
+    if (terminal.harness === 'codex_tab') return true;
     const input = terminal.promptInput({
       askedSincePrompt: false, editorMode: await terminal.editorMode(), screenIdleClear: true, screenGated: true,
       sinceMarkMs: deps.clock.now() - readFrom, recentPrompts: [],
@@ -1080,13 +1084,19 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     return input.kind === 'clear';
   }
 
-  /* What a check read that keeps Send now off on an input_not_clear hold:
-     text in the box, or the writer at work, as the screen reads its turn
-     working or the agent list's last poll reads it busy. */
-  async function sendNowOffAt(entry: Entry, screen: TabScreen): Promise<SendNowOff | null> {
+  /* What a check read that keeps Send now off on an input_not_clear hold,
+     on the terms the typing lets the screen answer for it (tray-send.ts's
+     typeInto): text in the box; a writer not known to be idle, unless the
+     agent list's last poll reads it idle and the screen doesn't read its
+     turn working, since the typing needs the list's fresh read idle; or
+     something in the tab less than KEY_ECHO_MS ago, which the typing's read
+     of the key log holds. A check that comes KEY_ECHO_MS after that turns
+     Send now back on. */
+  async function sendNowOffAt(entry: Entry, screen: TabScreen, terminal: TypingTerminal): Promise<SendNowOff | null> {
     if (screen.boxText) return 'box_text';
-    const busy = screen.turn?.turn === 'working' || (await deps.readAgent(entry.sessionId, false))?.status === 'busy';
-    return busy ? 'writer_busy' : null;
+    const idle = screen.turn?.turn !== 'working' && (await deps.readAgent(entry.sessionId, false))?.status === 'idle';
+    if (!idle) return 'writer_busy';
+    return terminal.keyAgeMs() < KEY_ECHO_MS ? 'recent_key' : null;
   }
 
   /* Desktop main's own checks for a head they held, with no sidecar call:
@@ -1095,10 +1105,10 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
      they pass. A hold on the user's input stands with no key since, until
      SEND_QUEUE_INPUT_RECHECK_MS, or for input_not_clear until the prompt log
      reads clear on the screen read after `readFrom`; an input_not_clear
-     hold takes that read's blocker and what keeps Send now off, so Send
-     now goes off under a menu that opened since. A Codex tab's composer
-     stands for its prompt, so only a Claude Code tab's hold carries the key
-     counter's cause here. */
+     hold takes that read's blocker and, for a hold the key counter gave a
+     cause, what keeps Send now off, so Send now goes off under a menu that
+     opened since. A Codex tab's composer stands for its prompt, so only a
+     Claude Code tab's hold carries the key counter's cause here. */
   async function localHold(entry: Entry, screen: TabScreen, readFrom: number): Promise<Extract<Released, { kind: 'held' }> | null> {
     const terminal = deps.terminal(entry.sessionId);
     if (!terminal) return null;
@@ -1110,9 +1120,9 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     if (held && heldByInput(entry.reason, entry.screen) && !terminal.typedSince(held.mark)
       && deps.clock.now() - held.at < SEND_QUEUE_INPUT_RECHECK_MS
       && !(entry.reason === 'input_not_clear' && await clearOnScreen(entry, terminal, screen, readFrom))) {
-      return entry.reason === 'input_not_clear'
-        ? { kind: 'held', reason: entry.reason, screen: screen.blocker, cause: entry.cause, sendNowOff: await sendNowOffAt(entry, screen) }
-        : { kind: 'held', reason: entry.reason, screen: entry.screen, cause: entry.cause, sendNowOff: null };
+      if (entry.reason !== 'input_not_clear') return { kind: 'held', reason: entry.reason, screen: entry.screen, cause: entry.cause, sendNowOff: null };
+      const sendNowOff = entry.cause === null ? null : await sendNowOffAt(entry, screen, terminal);
+      return { kind: 'held', reason: entry.reason, screen: screen.blocker, cause: entry.cause, sendNowOff };
     }
     if (screen.clear) return null;
     /* A Codex tab's composer stands for its prompt: a screen that reads
@@ -1127,21 +1137,21 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       recentPrompts: [],
     });
     if (input.kind === 'draft') return { kind: 'held', reason: 'unsent_text', screen: null, cause: null, sendNowOff: null };
-    return {
-      kind: 'held', reason: 'input_not_clear', screen: screen.blocker, cause: input.kind === 'not_clear' ? input.cause : null,
-      sendNowOff: await sendNowOffAt(entry, screen),
-    };
+    if (input.kind !== 'not_clear') return { kind: 'held', reason: 'input_not_clear', screen: screen.blocker, cause: null, sendNowOff: null };
+    return { kind: 'held', reason: 'input_not_clear', screen: screen.blocker, cause: input.cause, sendNowOff: await sendNowOffAt(entry, screen, terminal) };
   }
 
-  /* Send now on an input_not_clear hold types only into a box this check's
-     screen read shows clear, with no turn working there, while the agent
-     list's last poll doesn't read the writer busy. Otherwise the item waits
-     with the blocker the screen shows and what keeps Send now off, which
-     turns the window's Send now off. Null once the checks pass, and the
-     typing reads the list, the screen and the key log again (tray-send.ts's
-     typeInto). */
+  /* Send now on an input_not_clear hold types only where this check reads
+     nothing that keeps Send now off (sendNowOffAt) and the screen reads
+     the box clear. Otherwise the item waits with the blocker the screen
+     shows and what keeps Send now off, which turns the window's Send now
+     off. Null once the checks pass, and the typing reads the list, the
+     screen and the key log again (tray-send.ts's typeInto), or for a gone
+     terminal, which the release answers. */
   async function overKeysHold(entry: Entry, screen: TabScreen): Promise<Extract<Released, { kind: 'held' }> | null> {
-    const off = await sendNowOffAt(entry, screen);
+    const terminal = deps.terminal(entry.sessionId);
+    if (!terminal) return null;
+    const off = await sendNowOffAt(entry, screen, terminal);
     if (screen.clear && off === null) return null;
     return { kind: 'held', reason: 'input_not_clear', screen: screen.blocker, cause: entry.cause, sendNowOff: off };
   }
@@ -1573,8 +1583,8 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
           return actionOutcome(await release(entry, 'send_now'));
         }
         /* Send now is off for every other reason but an input_not_clear hold
-           the screen can answer for, which only a Claude Code tab's screen
-           read does. */
+           the screen can answer for, which only a Claude Code tab's key
+           counter gives; a Codex tab's composer stands for its prompt. */
         if (!sendNowOverKeys(entry.reason, entry.screen, entry.cause, entry.sendNowOff) || terminal.harness !== 'claude_code') {
           return stillQueued(entry);
         }

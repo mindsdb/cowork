@@ -315,7 +315,7 @@ async function captureOne(shape: ExtraFolderShape, sidecar: SidecarFolders, pare
     mintTokens: () => ({ hooks: 'h'.repeat(43), mcp: 'm'.repeat(43), telemetry: 't'.repeat(43) }),
     newUuid: () => `3b2f6a9e-1c44-4d5e-9e8a-${String(++uuid).padStart(12, '0')}`,
     redirects: {
-      input: async () => [], forget: () => {}, pause: () => {}, promptInput: () => ({ kind: 'clear' }), inputMark: () => 0,
+      input: async () => [], forget: () => {}, pause: () => {}, promptInput: () => ({ kind: 'clear' }), keyAgeMs: () => Infinity, inputMark: () => 0,
       keysSince: () => false, stopKeysSince: () => false, userKeysSince: () => false, coworkEnterRefused: () => {}, watchTakeBack: () => () => {},
       resize: () => {}, submitHeld: () => false, toolPending: () => false, coworkEnterSent: () => {},
     },
