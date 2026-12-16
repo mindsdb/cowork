@@ -1322,6 +1322,22 @@ describe("a recalled key old enough to show on a send's screen read", () => {
     expect(counter.promptInput('s1', idleClear(0))).toEqual(RECALLED);
   });
 
+  /* Ctrl+R's history search is no key the rule covers: a search left open,
+     one Esc closed on its match, and one Ctrl+C closed before any hook
+     showed the turn each hold past KEY_ECHO_MS, where an old Down reads
+     gone. */
+  it.each<[string, string[]]>([
+    ['left open', ['\x12', 'dep']], ['closed with Esc', ['\x12', 'dep', ESC]], ['closed with Ctrl+C', ['\x12', 'dep', '\x03']],
+  ])('holds an old Ctrl+R search %s on a screen read that shows the box clear while the writer is idle', async (_name, keys) => {
+    const { counter, typeChunks, wait } = timed();
+    for (const key of keys) await typeChunks('s1', key);
+    /* The mark came 1.5 s before the read, KEY_ECHO_MS after the last key. */
+    wait(KEY_ECHO_MS + 1_500);
+    expect(counter.promptInput('s1', idleClear(1_500))).toEqual(RECALLED);
+    wait(60_000);
+    expect(counter.promptInput('s1', idleClear(0))).toEqual(RECALLED);
+  });
+
   it.each<[string, (t: ReturnType<typeof timed>) => Promise<void>, PromptInput]>([
     ['a second old Down', async (t) => { await t.typeChunks('s1', DOWN); }, CLEAR],
     ['a later Ctrl+S', async (t) => { await t.typeChunks('s1', CTRL_S); }, { kind: 'not_clear', cause: 'stash' }],
