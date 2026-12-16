@@ -3,6 +3,7 @@ import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import type { PageVersion } from './pages';
 import { EditNotice } from './EditNotice';
+import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { suspectedWriter, useVersionLabels } from './versionLabels';
 
 export interface NewerVersionBarProps {
@@ -38,13 +39,14 @@ export function NewerVersionBar({
   newer, agent, writerSessionId, onShowDiff, diffShown, showDiffRef, onMerge, merging, mergeFailed,
 }: NewerVersionBarProps) {
   const { t } = useTranslation('factoryLibrary');
+  const sessions = useInboxSnapshot()?.sessions ?? [];
   const labels = useVersionLabels({ agent, writerSessionId });
   function savedLine(): string {
     switch (newer.actor.kind) {
       case 'session':
       case 'auto': return t('edit.newer.session', { writer: labels.who(newer), version: newer.version });
       case 'external': {
-        const writer = suspectedWriter(newer);
+        const writer = suspectedWriter(t, sessions, newer);
         return writer === null
           ? t('edit.newer.external', { version: newer.version })
           : t('edit.newer.externalSuspected', { writer, version: newer.version });

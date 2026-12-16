@@ -5,6 +5,7 @@ import {
   type FactoryNotificationEvent, type FactoryNotificationSnapshot, type FactoryNotificationTarget,
   type NotificationAsk, type NotificationSession, type NotificationWorkItem,
 } from '../../shared/factory-notifications';
+import { agentTitle } from './activity-notifier';
 import { agentStep, plansAFix, shortWorkItemId, workItemAgents } from '../../shared/factory-worktree';
 
 export interface FactoryBanner {
@@ -167,7 +168,9 @@ export class FactoryAskNotifier {
     const title = item?.title ?? (itemId ? shortWorkItemId(itemId) : t('notifications.banner.coordinator', {
       project: this.options.projectName?.(ask.project_id) ?? ask.project_id,
     }));
-    const agent = ask.agent_name ?? session?.name ?? t('notifications.banner.agent');
+    const handle = ask.agent_name ?? session?.name;
+    const agent = session ? agentTitle(t, { name: handle ?? session.name, flow_agent: session.flow_agent })
+      : handle ?? t('notifications.banner.agent');
     // Use the redacted event preview for banner text. Raw card detail stays
     // in the window, and a secret question shows only who needs the user.
     const { grant, proposal, summary, handoff, questions } = event.data;
@@ -202,8 +205,9 @@ export class FactoryAskNotifier {
         if (reopened && !isEditReopenReason(typeof reopened === 'string' ? reopened : null)) body = t('startBox.answerFailed');
         else if (proposer) {
           const name = typeof proposal.proposed_by_name === 'string' && proposal.proposed_by_name ? proposal.proposed_by_name
-            : this.snapshot?.sessions.find(row => row.session_id === proposer)?.name ?? t('factoryInbox:agents.coordinator');
-          body = t('notifications.banner.proposed', { agent: name, next });
+            : t('factoryInbox:agents.coordinator');
+          const row = this.snapshot?.sessions.find(candidate => candidate.session_id === proposer);
+          body = t('notifications.banner.proposed', { agent: row ? agentTitle(t, { ...row, name }) : name, next });
         } else if (first) body = next;
         else body = t('notifications.banner.next', { agent, next });
       } else if (isCodexTabQuestion(ask)) {
@@ -217,8 +221,10 @@ export class FactoryAskNotifier {
       } else if (question) {
         body = t('notifications.banner.summary', { agent, summary: question });
       } else if (typeof summary === 'string' && summary.trim()) {
-        body = summary.startsWith(agent + ' ') || summary.startsWith(agent + '’') || summary.startsWith(agent + "'")
-          ? summary : t('notifications.banner.summary', { agent, summary });
+        /* The sidecar opens some summaries with the agent's session name, as
+           in "build-3f9a1c2e proposes 2 changes to your work items". */
+        const opener = [handle, agent].find(name => name && [' ', '’', "'"].some(next => summary.startsWith(name + next)));
+        body = opener ? agent + summary.slice(opener.length) : t('notifications.banner.summary', { agent, summary });
       }
     }
 

@@ -171,7 +171,7 @@ function recordWait(waits: Set<string>, event: FactoryNotificationEvent): boolea
 /* An agent's name as the Agents list shows it (agentsLabels.ts agentTitle):
    its kind's name, such as Build, else its handle for a kind this build
    doesn't name. */
-function agentTitle(translate: ActivityOptions['translate'], session: { name: string; flow_agent?: string }): string {
+export function agentTitle(translate: ActivityOptions['translate'], session: { name: string; flow_agent?: string }): string {
   if (!session.flow_agent) return session.name;
   const key = 'agents.' + session.flow_agent;
   const title = translate('factoryInbox:' + key);

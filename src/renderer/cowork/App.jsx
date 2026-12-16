@@ -8946,7 +8946,7 @@ function AppCore() {
           slot={effectiveWorkspaceMode === 'factory' ? terminalSlot : undefined} />
       </AppShell>
       <WorkspaceSearchModal factory={effectiveWorkspaceMode === 'factory'} accountKey={codeSkillScopeKey} openView={workspacePanes.open}
-        factoryModels={factoryModels} searchStore={factorySearch}
+        factoryModels={factoryModels} factorySnapshot={factoryInbox.load.snapshot} searchStore={factorySearch}
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
         onSearch={searchCowork}

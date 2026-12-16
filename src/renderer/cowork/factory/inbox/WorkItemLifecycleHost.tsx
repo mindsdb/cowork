@@ -16,7 +16,7 @@ const hasLocalChanges = (check: CloseCheck) => Boolean(check.uncommitted_files.l
 /* Mounted once per account and snapshot epoch. Losing the store cancels dialogs,
    pending fetches, Undo callbacks, and stop dispatches belonging to that store. */
 type LifecycleInbox = Pick<FactoryInbox, 'latest' | 'applyUpdates'> & {
-  load: Pick<FactoryInbox['load'], 'retry' | 'stale' | 'failed' | 'live'>;
+  load: Pick<FactoryInbox['load'], 'retry' | 'stale' | 'failed' | 'live' | 'snapshot'>;
 };
 export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
   inbox: LifecycleInbox; showPending: boolean; storeKey: string;
@@ -266,7 +266,7 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
   }, [journal, inbox.latest, inbox.load.stale, inbox.load.failed, inbox.load.live, showPending, dialog, busy, wake]);
 
   if (!dialog) return null;
-  return <WorkItemCloseDialog state={dialog} busy={busy} live={inbox.load.live} titleOf={titleOf}
+  return <WorkItemCloseDialog state={dialog} busy={busy} live={inbox.load.live} snapshot={inbox.load.snapshot} titleOf={titleOf}
     cancel={() => { if (!inFlight.current) setDialog(null); }}
     choose={(id, choice) => setDialog({ ...dialog, choices: { ...dialog.choices, [id]: choice } })}
     proceed={() => {

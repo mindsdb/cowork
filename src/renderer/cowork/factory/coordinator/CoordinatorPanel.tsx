@@ -438,7 +438,7 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
       </div>}
       {session && loaded?.lifecycle && <CoordinatorLifecycleCard
         key={[loaded.lifecycle.ask_id, loaded.lifecycle.stage, loaded.lifecycle.note?.page_id].join('/')}
-        card={loaded.lifecycle} storeKey={storeKey} harness={hosted} projectId={projectId} agentName={session.name} onOpenPage={onOpenPage}
+        card={loaded.lifecycle} storeKey={storeKey} harness={hosted} projectId={projectId} agentName={agent} onOpenPage={onOpenPage}
         disabled={reconnecting} onChanged={view.reload} />}
       {/* An ended coordinator's lines stay, over the start card. */}
       {session && hosted

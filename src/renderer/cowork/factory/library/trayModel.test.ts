@@ -339,7 +339,8 @@ describe('the name the tray gives an agent', () => {
     expect(trayAgentName(t, snapshot, 's-1', 'build-1')).toBe('Build');
     expect(trayAgentName(t, snapshot, 's-2', 'build-2')).toBe('Build');
     expect(trayAgentName(t, snapshot, 's-9', 'review-4')).toBe('review-4');
-    expect(trayAgentName(t, snapshot, null, 'build-1')).toBe('build-1');
+    /* Notes an earlier agent returned name it without its session. */
+    expect(trayAgentName(t, snapshot, null, 'build-1')).toBe('Build');
     expect(trayAgentName(t, null, 's-1', 'build-1')).toBe('build-1');
     /* A kind this build doesn't name keeps the handle, as agentTitle does. */
     expect(trayAgentName(t, snapshot, 's-3', 'plan-2')).toBe('plan-2');

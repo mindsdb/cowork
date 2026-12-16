@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { TraySendRow } from '../../../../shared/factory-contract';
+import { agent, snapshot } from '../inbox/inboxFixtures';
+import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { LibraryReader, readerTopLine } from './LibraryReader';
 import { TRAY_SENT } from './trayMarks';
 import type { ReaderTray } from './trayReader';
@@ -34,6 +36,15 @@ function reader(store: ReaderTray, body = text, version = 3) {
 }
 
 describe('a send in the Library reader', () => {
+  it('names its agent by kind, never by session name', () => {
+    const build = agent('build', null, { name: 'build-8cb51212' });
+    const { container } = render(<InboxSnapshotProvider value={snapshot({ sessions: [build] })}>
+      {reader(tray([{ ...send, agent_name: build.name }]))}
+    </InboxSnapshotProvider>);
+    expect(screen.getByRole('button', { name: 'Build saved version 4' })).toBeVisible();
+    expect(container).not.toHaveTextContent(build.name);
+  });
+
   it('marks each sent passage, opens one thread for its first passage, and links the exact saved version', () => {
     const store = tray([send]);
     const { container, rerender } = render(reader(store));

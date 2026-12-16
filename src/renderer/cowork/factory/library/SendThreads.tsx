@@ -6,7 +6,9 @@ import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import Button from '../../components/ui/Button';
 import Collapsible from '../../components/ui/Collapsible';
 import { requestTrayStart } from '../start/pageUpdateStart';
+import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { stalledLine } from './sendStateWords';
+import { trayAgentName } from './trayModel';
 import type { ReaderTray } from './trayReader';
 import './tray.css';
 
@@ -89,16 +91,17 @@ function SendThread({ thread: { send, first, top }, tray }: { thread: PlacedThre
     }
   }
   const savedVersion = send.answered_version;
+  const writer = trayAgentName(t, useInboxSnapshot(), send.session_id, send.agent_name);
   return <SendThreadCard sendId={send.send_id} passages={[{ note_id: first.note_id, anchor: first.anchor, note: null }]}
-    writer={send.agent_name} reply={send.reply}
+    writer={writer} reply={send.reply}
     status={(send.state === 'needs_attention' || send.state === 'finished_unanswered') &&
       <p data-stalled="" className={send.state === 'needs_attention' ? 'text-warning-text' : undefined}>
-        {stalledLine(library, send, send.agent_name)}
+        {stalledLine(library, send, writer)}
       </p>}>
     <TrayStartAction send={send} />
     {savedVersion !== null && <button type="button" className="library-thread-version"
       onClick={() => tray.onOpenVersion?.(savedVersion)}>
-      {library('versions.saved', { writer: send.agent_name, version: savedVersion })}
+      {library('versions.saved', { writer, version: savedVersion })}
     </button>}
     {top === null && <button type="button" className="library-thread-version" onClick={() => tray.onOpenVersion?.(first.resolved_version)}>
       {library('history.version', { version: first.resolved_version })}
