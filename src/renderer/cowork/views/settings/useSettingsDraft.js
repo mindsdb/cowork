@@ -9,8 +9,8 @@ export function useSettingsDraft(committed) {
   const [edits, setEdits] = useState({});
   const editsRef = useRef({});
 
-  const setSetting = (key, value, { autoSave = false } = {}) => {
-    const edit = { value, autoSave };
+  const setSetting = (key, value, { autoSave = false, section = null } = {}) => {
+    const edit = { value, autoSave, section };
     const next = { ...editsRef.current, [key]: edit };
     editsRef.current = next;
     setEdits(next);

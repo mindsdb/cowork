@@ -6,6 +6,14 @@ const spies = vi.hoisted(() => ({
   validateSettings: vi.fn(async () => ({ ok: true })),
   fetchRecommendedModels: vi.fn(async () => ({})),
 }));
+const codeMode = vi.hoisted(() => ({ on: false }));
+vi.mock('../../code/codeModeAccess', async (importOriginal) => ({
+  ...(await importOriginal()),
+  useCodeModeAccess: () => ({ available: codeMode.on, enabled: codeMode.on, setEnabled: vi.fn() }),
+}));
+vi.mock('../../code/api', () => ({
+  codingApi: { engines: vi.fn(async () => []), terminalShells: vi.fn(async () => ({ items: [{ id: 'auto', label: 'Automatic' }] })) },
+}));
 
 vi.mock('../../api', () => ({
   fetchHealth: vi.fn(async () => ({})),
@@ -400,6 +408,36 @@ describe('SettingsView usage events', () => {
     clickSave();
     await waitFor(() => expect(trackSettingsChanged).toHaveBeenCalledExactlyOnceWith('agent', ['maxContinuations']));
     expect(JSON.stringify(trackSettingsChanged.mock.calls)).not.toContain('9');
+  });
+
+  it('counts each setting under the section it was changed in when one save covers two sections', async () => {
+    codeMode.on = true;
+    try {
+      const user = userEvent.setup();
+      const onSave = vi.fn(async () => ({}));
+      render(<Harness onSave={onSave} latest={{ current: null }} initial={{
+        ...SERVER,
+        memoryMode: 'autopilot',
+        codingAgentModel: 'gpt-codex',
+        recommendedModels: { 'minds-cloud': ['gpt-codex', 'opus'] },
+        modelLabels: { 'gpt-codex': 'GPT 5.3 Codex', opus: 'Claude Opus 5' },
+        modelEnabled: { 'gpt-codex': true, opus: true },
+      }} />);
+      await user.click(screen.getByText('Copilot'));
+      await user.click(screen.getByRole('button', { name: 'Coding agent' }));
+      const picker = await screen.findByRole('combobox', { name: 'Coding agent model' });
+      await waitFor(() => expect(picker).toBeEnabled());
+      await user.click(picker);
+      await user.click(await screen.findByRole('option', { name: /Claude Opus 5/ }));
+      clickSave();
+
+      await waitFor(() => expect(trackSettingsChanged).toHaveBeenCalledTimes(2));
+      expect(onSave).toHaveBeenCalledExactlyOnceWith({ memoryMode: 'copilot', codingAgentModel: 'opus' });
+      expect(trackSettingsChanged).toHaveBeenCalledWith('agent', ['memoryMode']);
+      expect(trackSettingsChanged).toHaveBeenCalledWith('codingAgent', ['codingAgentModel']);
+    } finally {
+      codeMode.on = false;
+    }
   });
 
   it('counts nothing when the save fails', async () => {

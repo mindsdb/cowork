@@ -896,7 +896,7 @@ export default function SettingsView({
   }, []);
   const { t } = useTranslation('settings');
   const draft = useSettingsDraft(committedSettings);
-  const { settings, setSetting, dirty: settingsDirty } = draft;
+  const { settings, dirty: settingsDirty } = draft;
   const lastSavedSettings = committedSettings;
   const codeModeAccess = useCodeModeAccess();
   /* The MindsHub key link names the organization and account it was opened
@@ -923,6 +923,8 @@ export default function SettingsView({
   const viewedSection = mobile
     ? (shownSection || null)
     : (visibleNav.some((i) => i.id === shownSection) ? shownSection : visibleNav[0]?.id) || null;
+  // Each edit keeps the section it was made in: one save can cover several.
+  const setSetting = (key, value, options) => draft.setSetting(key, value, { ...options, section: viewedSection });
   const openTrackedRef = useRef(false);
   const lastViewedRef = useRef(null);
   useEffect(() => {
@@ -1404,7 +1406,7 @@ export default function SettingsView({
     let result;
     try {
       result = await onSave(patch);
-      trackSettingsChanged(viewedSection, changedKeys);
+      for (const key of changedKeys) trackSettingsChanged(submitted.entries[key].section, [key]);
       if (!mountedRef.current) return;
       draft.acknowledge(submitted.entries);
       setSaved(true);
