@@ -3,7 +3,6 @@ import { parseServedModels, servedModelNames } from './servedModels';
 import { hydrateMessagesFromServerEvents } from './conversationHistory';
 
 const EVENT = { type: 'response.served_models', model: 'auto', served: 'claude-opus-5-5', also: ['claude-haiku-5-5'] };
-const ROUTERS = { routerModels: ['auto'], modelProviders: { auto: 'mindshub' } };
 
 describe('parseServedModels', () => {
   it('reads the event', () => {
@@ -18,14 +17,22 @@ describe('parseServedModels', () => {
 
 describe('servedModelNames', () => {
   it('names the router and the models with catalog labels first', () => {
-    const names = servedModelNames(parseServedModels(EVENT), { routerMeta: ROUTERS, modelLabels: { auto: 'Auto' } });
+    const names = servedModelNames(parseServedModels(EVENT), { modelLabels: { auto: 'Auto' } });
     expect(names).toEqual({ router: 'Auto', served: 'Claude Opus 5.5', also: ['Claude Haiku 5.5'] });
   });
 
-  it('gives no label to a reply that ran on a fixed model', () => {
-    const fixed = { model: 'sonnet', served: 'claude-sonnet-5-5', also: [] };
-    expect(servedModelNames(fixed, { routerMeta: ROUTERS })).toBeNull();
-    expect(servedModelNames(null, { routerMeta: ROUTERS })).toBeNull();
+  it('trusts a saved event, so a later catalog change keeps the label', () => {
+    expect(servedModelNames(parseServedModels(EVENT), {})).not.toBeNull();
+    expect(servedModelNames(null)).toBeNull();
+  });
+
+  it('shows nothing when the served id is the router itself', () => {
+    expect(servedModelNames({ model: 'auto', served: 'auto', also: [] })).toBeNull();
+  });
+
+  it('drops a host path from a backing id', () => {
+    const fw = { model: 'auto', served: 'accounts/fireworks/models/deepseek-v4p1-flash-1017', also: [] };
+    expect(servedModelNames(fw).served).not.toContain('accounts/');
   });
 });
 

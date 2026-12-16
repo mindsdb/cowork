@@ -4625,7 +4625,7 @@ export default function ChatView({
                   deleting={deletingThisTurn}
                   agentLabel={harnessLabel(m.harness) || t('chatView.turn.agentFallback')}
                   isLast={i === lastTurnIdx}
-                  served={<ServedModelLabel servedModels={m.servedModels} routerMeta={modelMeta} modelLabels={modelLabels} />}
+                  served={<ServedModelLabel servedModels={m.servedModels} modelLabels={modelLabels} />}
                 >
                   {/* Above the text: a question is asked, then answered, then
                       (at most) the turn's closing text streams — so every

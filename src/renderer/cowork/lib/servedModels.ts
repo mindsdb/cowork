@@ -1,4 +1,3 @@
-import { isRouterModel, type RouterModelMeta } from './modelCatalog';
 import { displayModelLabel } from './settingsTransform';
 
 /* Which model answered a reply on a router such as Auto (ENG-5543).
@@ -8,7 +7,10 @@ import { displayModelLabel } from './settingsTransform';
 
      model   the model the reply was sent to (e.g. `auto`)
      served  the model that wrote the reply
-     also    other models that answered the turn's calls sent to `model` */
+     also    other models that answered the turn's calls sent to `model`
+
+   The server sends it only for a router, decided when the turn is saved, so a
+   later catalog change can't hide a saved label. */
 
 export type ServedModels = { model: string; served: string; also: string[] };
 
@@ -22,16 +24,22 @@ export function parseServedModels(event: unknown): ServedModels | null {
   return { model, served, also: [...new Set(others)] };
 }
 
-/** Display names for a router reply's label, or null when the reply didn't run on a router. */
+/** A backing id's own name, without a host's path (`accounts/fireworks/models/x` → `x`). */
+function servedLabel(id: string, labels: Record<string, string>): string {
+  return labels[id] || displayModelLabel(id.slice(id.lastIndexOf('/') + 1), labels);
+}
+
+/** Display names for a router reply's label, or null when there's nothing to show. */
 export function servedModelNames(
   servedModels: ServedModels | null | undefined,
-  { routerMeta, modelLabels }: { routerMeta?: RouterModelMeta | null; modelLabels?: Record<string, string> | null } = {},
+  { modelLabels }: { modelLabels?: Record<string, string> | null } = {},
 ): { router: string; served: string; also: string[] } | null {
-  if (!servedModels || !isRouterModel(servedModels.model, routerMeta || {})) return null;
+  // A served id equal to the router's is an inference that still echoes it: no "Auto → Auto".
+  if (!servedModels || servedModels.served === servedModels.model) return null;
   const labels = modelLabels || {};
   return {
     router: displayModelLabel(servedModels.model, labels),
-    served: displayModelLabel(servedModels.served, labels),
-    also: servedModels.also.map((id) => displayModelLabel(id, labels)),
+    served: servedLabel(servedModels.served, labels),
+    also: servedModels.also.map((id) => servedLabel(id, labels)),
   };
 }
