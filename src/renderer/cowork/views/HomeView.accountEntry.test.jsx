@@ -1,7 +1,7 @@
 // An account created from a website sign-up keeps what the visitor came for,
 // and the token hands it back in any browser. Home opens it like the website
 // link would, but only on the person's first visit before their first task,
-// once the task list says so, and records that the account brought it.
+// once the task list has loaded empty, and records that the account brought it.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { useState } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
@@ -35,7 +35,7 @@ const signIn = (entry = 'usecase=slides&start=make&campaign=spring') => {
   holdAccountEntry(token);
 };
 
-function Home({ showFor, firstRun, tasksSettled }) {
+function Home({ showFor, firstRun }) {
   const [prefill, setPrefill] = useState(null);
   return (
     <HomeView
@@ -58,7 +58,6 @@ function Home({ showFor, firstRun, tasksSettled }) {
       galleryOffered
       onShowUseCase={showFor}
       firstRun={firstRun}
-      tasksSettled={tasksSettled}
     />
   );
 }
@@ -81,7 +80,7 @@ describe('HomeView sign-up entry from the account', () => {
   it('opens the start on a first visit with no tasks, and records that the account brought it', async () => {
     signIn();
     const showFor = vi.fn();
-    render(<Home showFor={showFor} firstRun tasksSettled />);
+    render(<Home showFor={showFor} firstRun />);
 
     expect(await screen.findByRole('button', REMOVE_SLIDES)).toBeInTheDocument();
     await waitFor(() => expect(showFor).toHaveBeenCalledWith('slides', { start: 'make' }));
@@ -89,22 +88,23 @@ describe('HomeView sign-up entry from the account', () => {
     expect(setEntryAttribution).toHaveBeenCalledWith('site', null, null, FROM_ACCOUNT);
   });
 
-  it('waits for the task list before opening it', async () => {
+  it('waits for the task list to load empty, even after a failed load', async () => {
     signIn();
     const showFor = vi.fn();
-    const { rerender } = render(<Home showFor={showFor} firstRun={false} tasksSettled={false} />);
+    // Loading, or a failed load: not a first visit yet.
+    const { rerender } = render(<Home showFor={showFor} firstRun={false} />);
     await settle();
     expect(showFor).not.toHaveBeenCalled();
     expect(trackComposerReady).not.toHaveBeenCalled();
 
-    rerender(<Home showFor={showFor} firstRun tasksSettled />);
+    rerender(<Home showFor={showFor} firstRun />);
     await waitFor(() => expect(showFor).toHaveBeenCalledWith('slides', { start: 'make' }));
   });
 
   it('opens plain Home for someone who already has a task', async () => {
     signIn();
     const showFor = vi.fn();
-    render(<Home showFor={showFor} firstRun={false} tasksSettled />);
+    render(<Home showFor={showFor} firstRun={false} />);
     await settle();
     expect(screen.queryByRole('button', REMOVE_SLIDES)).toBeNull();
     expect(showFor).not.toHaveBeenCalled();
@@ -114,7 +114,7 @@ describe('HomeView sign-up entry from the account', () => {
   it('opens plain Home for a use case Cowork doesn\'t have, with no error', async () => {
     signIn('usecase=time-travel&start=make');
     const showFor = vi.fn();
-    render(<Home showFor={showFor} firstRun tasksSettled />);
+    render(<Home showFor={showFor} firstRun />);
     await settle();
     expect(screen.getByRole('textbox')).toBeInTheDocument();
     expect(showFor).not.toHaveBeenCalled();
@@ -126,11 +126,25 @@ describe('HomeView sign-up entry from the account', () => {
     captureConsoleHandoff();
     signIn();
     const showFor = vi.fn();
-    render(<Home showFor={showFor} firstRun tasksSettled />);
+    render(<Home showFor={showFor} firstRun />);
 
     await waitFor(() => expect(showFor).toHaveBeenCalledWith('slides', { start: 'improve' }));
     expect(showFor).toHaveBeenCalledTimes(1);
     expect(trackComposerReady).toHaveBeenCalledTimes(1);
     expect(trackComposerReady.mock.calls[0][4].arrival.via).toBe('link');
+  });
+
+  it('lets a console card win when both are there', async () => {
+    window.history.replaceState(null, '', '/?from=console&mode=games&sample=classic-snake-game');
+    captureConsoleHandoff();
+    signIn();
+    const showFor = vi.fn();
+    render(<Home showFor={showFor} firstRun />);
+    await settle();
+
+    expect(screen.queryByRole('button', REMOVE_SLIDES)).toBeNull();
+    expect(showFor).not.toHaveBeenCalledWith('slides', expect.anything());
+    expect(trackComposerReady).toHaveBeenCalledTimes(1);
+    expect(trackComposerReady.mock.calls[0][0]).toBe('console');
   });
 });

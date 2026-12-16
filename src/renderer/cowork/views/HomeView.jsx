@@ -345,7 +345,6 @@ export default function HomeView({
   // A new person's first visit, before their first task (ENG-5349): the box
   // drops the project picker and the mode switch beneath it.
   firstRun = false,
-  tasksSettled = false,
   onSend, project, onProjectChange, model, onModelChange, effort, onEffortChange, projects, models, modelMeta,
   attachments, connectors, onAttachFiles, onRemoveAttachment,
   onAddGoogleDriveFiles,
@@ -1000,16 +999,18 @@ export default function HomeView({
   }, [composerUsable]);
 
   // The account's own sign-up entry (consoleHandoff.js holdAccountEntry) opens
-  // like a website link, but only before the person's first task, so it waits
-  // for the task list. A link or console handoff taken above wins.
+  // like a website link, but only before the person's first task: it waits
+  // until the task list has loaded empty, which a failed load followed by a
+  // retry can reach late. Someone with a task never takes it, and the held
+  // entry expires. A link or console handoff taken above wins.
   const accountEntryDoneRef = useRef(false);
   const applyAccountEntry = useEffectEvent((entry) => applySiteArrival(entry));
   useEffect(() => {
-    if (!composerUsable || !tasksSettled || accountEntryDoneRef.current) return;
+    if (!composerUsable || !firstRun || accountEntryDoneRef.current) return;
     accountEntryDoneRef.current = true;
     const entry = takeAccountEntry();
-    if (entry && firstRun && !linkTakenRef.current) applyAccountEntry(entry);
-  }, [composerUsable, tasksSettled, firstRun]);
+    if (entry && !linkTakenRef.current) applyAccountEntry(entry);
+  }, [composerUsable, firstRun]);
 
   useEffect(() => {
     if (!ownWorkRequest || !composerUsable || codingModeEnabled) return;
