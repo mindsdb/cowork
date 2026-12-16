@@ -492,6 +492,10 @@ interface HostedStartProps extends StartCatalog {
      harness takes. `suggested`: the picks the hand-off suggested, which the
      effort pill tags while the pick holds them. */
   handoff?: { flowAgent: string; onNotNow?: () => void; canDefer: boolean; startLine?: string; suggested?: SuggestedPick };
+  /* What a card draws right under its frame, above the launch checks, so
+     Start stays above it, such as a hand-off's folded summary. Details
+     draws none. */
+  underStart?: ReactNode;
   /* The start line a card sends with Start and shows read-only, such as a
      coordinator proposal's that starts a hand-off: it must be one this
      harness takes. */
@@ -547,8 +551,8 @@ function useRefusalRegistry(): [Map<string, RefusalAction | null>, RefusalRegist
 }
 
 export function HostedStartComposer({ projectId, repositories, agentFolder = null, agent, flowAgent, workKind, pick, onPick, ready, startOff, startable, claudeOnly = false, freezeContext,
-  freezePick, waitingForPrefill, savedPick, children, contextPills, summary, startTip, pickSource, handoff, startLine, models, modelMeta, failureMessage, onStart, onNewDraft,
-  onPendingConfirmed, heldRefusal, onReread, settingsFixed, details }: HostedStartProps) {
+  freezePick, waitingForPrefill, savedPick, children, contextPills, summary, startTip, pickSource, handoff, underStart, startLine, models, modelMeta, failureMessage,
+  onStart, onNewDraft, onPendingConfirmed, heldRefusal, onReread, settingsFixed, details }: HostedStartProps) {
   const { t } = useTranslation('factory');
   const start = useHostedStart({
     projectId, flowAgent, workKind, repositories, agentFolder, pick, modelMeta, savedPick, ready, startOff, startable, startLine: handoff?.startLine ?? startLine, failureMessage, heldRefusal,
@@ -655,6 +659,7 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
         {startButton}
       </div>}
     </ComposerFrame>
+    {underStart}
     {handoff && <p className="factory-launch-checks__heading">{t('launch.before', { agent })}</p>}
     {summary}
     {startNotes}

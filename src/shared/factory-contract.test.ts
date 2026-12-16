@@ -31,7 +31,7 @@ import { startLineForHarness } from './factory-start-line';
 import { SHORT_WORK_ITEM_ID_CHARS, shortWorkItemId, WORK_ITEM_ID_PATTERN } from './factory-worktree';
 import {
   ANTON_UNCHECKED_MODES, antonApprovalGap, ASK_REOPEN_REASONS, isHookPlan, parseAntonWriteApproval, parseAskAgentFolder, parseAskPermission,
-  parseAskProposal, parseDraftPr, type DraftPrAnswer, type FactoryAsk, type HandoffDecision,
+  parseAskProposal, parseDraftPr, parseReportWritten, type DraftPrAnswer, type FactoryAsk, type HandoffDecision,
 } from '../renderer/cowork/factory/asks/types';
 import { MAIL_BADGES, type AnswerHistoryPage } from '../renderer/cowork/factory/inbox/inboxModel';
 import { flowFor } from '../renderer/cowork/factory/flow';
@@ -139,6 +139,7 @@ import {
   FACTORY_NEWER_REFUSAL,
   LIBRARY_MAX_BODY_BYTES,
   LIBRARY_MAX_FILE_BYTES,
+  REPORT_WRITTEN_KIND,
   FACTORY_REDIRECTS_PATH,
   CLAUDE_CODE_INBOX_ANSWERS_VERSION,
   PLAN_NOTE_MAX_CHARS,
@@ -212,7 +213,7 @@ import {
   MCP_TOKEN_KEY,
   MODEL_ID_PATTERN,
   OTLP_PATH,
-  PERMISSION_MODE_FLAGS, PLAN_RESTART_UNAVAILABLE, AUTO_DECLINED, HELD_PLAN_GO_MODES,
+  PERMISSION_MODE_FLAGS, PLAN_RESTART_UNAVAILABLE, AUTO_DECLINED, HELD_PLAN_GO_MODES, START_DRAFT_SIGN_OFF_REFUSALS,
   PLUGIN_SKILL_NAME_PATTERN,
   PLUGIN_SKILLS_MAX,
   PLUGIN_SKILL_FILES_MAX,
@@ -493,6 +494,62 @@ describe('the factory contract with the sidecar', () => {
     expect(LIBRARY_MAX_TITLE_CHARS).toBe(512);
     expect(FACTORY_LIBRARY_PAGES_PATH).toBe('/api/v1/factory/library/pages');
   });
+
+  /* The Inbox counts a frame of this kind as a Library file change
+     (useFactoryAsks), so a kind renamed on one side leaves an open
+     description as it was after an agent appends to it. */
+  it('names the event of a version a session saves to a Library page', () => {
+    expect(REPORT_WRITTEN_KIND).toBe('report.written');
+  });
+
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the kind of the paired sidecar's ReportWritten event", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.events import ReportWritten',
+      'print(json.dumps(ReportWritten.model_fields["kind"].default))',
+    ].join('\n')], { encoding: 'utf8' });
+    expect(JSON.parse(output)).toBe(REPORT_WRITTEN_KIND);
+  }, 30_000);
+
+  /* parseReportWritten reads the events the sidecar's own model dumps: a
+     coordinator's append to a work item's note, and an update agent's save
+     that raced an outside edit. */
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads the paired sidecar's ReportWritten events", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.events import ReportWritten, ReportWrittenData',
+      'def event(**fields):',
+      '    data = ReportWrittenData(**fields.pop("data"))',
+      '    return ReportWritten(user_id="u1", project_id="p1", session_id="s1", harness="claude_code", data=data, **fields).model_dump(mode="json")',
+      'note = event(work_item_id="wi-1", source="mcp", data={"page_id": "pg_note", "report_kind": "note", "version": 2})',
+      'update = event(work_item_id="wi-2", source="mcp", data={"page_id": "pg_f", "report_kind": "findings", "version": 4,',
+      '               "concurrent_with": 3, "concurrent_actor": "external", "actor_name": "review-8b2d"})',
+      'print(json.dumps([note, update]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [note, update] = JSON.parse(output);
+    expect(parseReportWritten(note)).toEqual({ work_item_id: 'wi-1', source: 'mcp', page_id: 'pg_note', report_kind: 'note', version: 2,
+      concurrent_with: null, concurrent_actor: null, actor_name: null });
+    expect(parseReportWritten(update)).toEqual({ work_item_id: 'wi-2', source: 'mcp', page_id: 'pg_f', report_kind: 'findings', version: 4,
+      concurrent_with: 3, concurrent_actor: 'external', actor_name: 'review-8b2d' });
+  }, 30_000);
+
+  /* The ask card words each code with which the sidecar refuses Start work's
+     Sign off, and the window tries no sign-off line after one (useFactoryAsks),
+     so a code added on one side shows the general line and tries the line. */
+  it("pins the codes that refuse Start work's Sign off", () => {
+    expect(START_DRAFT_SIGN_OFF_REFUSALS).toEqual([
+      'page_file_not_text', 'page_file_link', 'page_file_too_large', 'invalid_argument', 'page_file_unreadable', 'not_found',
+    ]);
+  });
+
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the paired sidecar's codes that refuse Start work's Sign off", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.contract import START_DRAFT_SIGN_OFF_REFUSALS',
+      'print(json.dumps(sorted(START_DRAFT_SIGN_OFF_REFUSALS)))',
+    ].join('\n')], { encoding: 'utf8' });
+    expect(JSON.parse(output)).toEqual([...START_DRAFT_SIGN_OFF_REFUSALS].sort());
+  }, 30_000);
 
   it("keeps a Start's page only while its text holds the page's library: address", () => {
     const id = 'pg_0123456789abcdef0123456789abcdef';

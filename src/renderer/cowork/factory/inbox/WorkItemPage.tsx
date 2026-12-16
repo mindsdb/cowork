@@ -64,7 +64,7 @@ import {
 } from './inboxModel';
 import { duration, remindedWhen, retainedLabel } from './inboxLabels';
 import { REMIND_ANCHOR_ATTRIBUTE } from './WorkItemRemindHost';
-import type { InboxLoad } from './useFactoryInbox';
+import { workItemFileRead, type InboxLoad } from './useFactoryInbox';
 import { WorkItemAgents, type OpenAgent } from './WorkItemAgents';
 import { WorkItemFindings, type OpenFinding } from './WorkItemFindings';
 import { ActivityList, ActivityView, agentName } from './WorkItemActivity';
@@ -108,7 +108,7 @@ export interface WorkItemPageProps {
   entry: InboxEntry | undefined;
   /* The Inbox's load, for a page opened before the Inbox has loaded, and the
      stream's state that the timeline's reads follow. */
-  load?: Pick<InboxLoad, 'loading' | 'failed' | 'snapshot' | 'fileRead' | 'retry'> & Partial<Pick<InboxLoad, 'live' | 'workItemChanges'>>;
+  load?: Pick<InboxLoad, 'loading' | 'failed' | 'snapshot' | 'fileRead' | 'retry'> & Partial<Pick<InboxLoad, 'live' | 'workItemChanges' | 'libraryWrites'>>;
   /* Titles of other work items, for Combined from. */
   titleOf: (id: string) => string | undefined;
   projectName?: (id: string) => string | undefined;
@@ -280,8 +280,11 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   };
   usePageAction('priority', item.id, navigationActive, () => edit('priority'));
   usePageAction('due', item.id, navigationActive, () => edit('due'));
-  const pages = useWorkItemPages(item.project_id, item.id, load?.fileRead);
-  const description = useDescriptionChanges(item.notes_page_id, load?.fileRead);
+  /* The page list, the description and its versions read again for a change to any Library file, or a version saved for this work item or to its note.
+     The page list also reads again for a version saved to a page it shows. */
+  const fileRead = workItemFileRead(load, item.id, item.notes_page_id);
+  const pages = useWorkItemPages(item.project_id, item.id, fileRead, load?.libraryWrites?.pages);
+  const description = useDescriptionChanges(item.notes_page_id, fileRead);
   const change = useWorkItemFrameCounts(load?.workItemChanges, item.id);
   const timeline = useWorkItemHistory(item.id, snapshot?.epoch, load?.live ?? false, change);
   const { events, sends, comments } = timeline;
@@ -409,7 +412,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
         <div className="factory-wi__left">
           <BaseTabs.Panel value="overview" keepMounted className="factory-wi__main select-text">
             {item.notes_page_id
-              ? <LabeledDescription notesPageId={item.notes_page_id} fileRead={load?.fileRead} onOpenPage={onOpenPage}
+              ? <LabeledDescription notesPageId={item.notes_page_id} fileRead={fileRead} onOpenPage={onOpenPage}
                 navigationActive={navigationActive} visible={visible} connected={connected} changes={description.value} agents={entry.agents}
                 fill frame={parts => <DescriptionCard {...parts} />} />
               : <div className="factory-wi-description">
