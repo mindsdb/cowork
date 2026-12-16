@@ -489,12 +489,13 @@ function AnswerTurn({ state = 'done', time, children, showActions = true, copyTe
       {children}
       {state !== 'thinking' && (
         <div className="flex items-center gap-2">
+          {/* Before the actions, which are invisible but still take space on older turns. */}
+          {served}
           {showActions && !deleting && (
             <TurnActions text={copyText || ''} copyLabel={t('chatView.turn.copyResponse')} onDelete={onDelete} isLast={isLast}>
               <ReportContentButton conversationId={conversationId} messageId={messageId} />
             </TurnActions>
           )}
-          {served}
           {/* Agent always named; the timestamp joins it when the caller
               resolved one. No message row carries `createdAt` — the server
               sends `created_at` and nothing maps it. */}

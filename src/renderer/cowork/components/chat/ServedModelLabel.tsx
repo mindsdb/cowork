@@ -1,4 +1,4 @@
-import { useTranslation } from '../../../lib/i18n';
+import { formatList, useTranslation } from '../../../lib/i18n';
 import { Tooltip } from '../ui/Tooltip';
 import { servedModelNames, type ServedModels } from '../../lib/servedModels';
 
@@ -14,9 +14,9 @@ export function ServedModelLabel({
   const names = servedModelNames(servedModels, { modelLabels });
   if (!names) return null;
   const routed = t('chatView.turn.servedModelTooltip', { router: names.router, model: names.served });
-  const also = names.also.length ? t('chatView.turn.servedModelAlso', { models: names.also.join(', ') }) : '';
+  const also = names.also.length ? t('chatView.turn.servedModelAlso', { models: formatList(names.also) }) : '';
   return (
-    <Tooltip content={also ? <span className="flex flex-col">{routed}<span>{also}</span></span> : routed}>
+    <Tooltip closeOnClick={false} content={also ? <span className="flex flex-col">{routed}<span>{also}</span></span> : routed}>
       {/* A button so keyboard users can focus it and see the tooltip. */}
       <button type="button" className="turn-served">
         <span aria-hidden="true">{t('chatView.turn.servedModel', { router: names.router, model: names.served })}</span>
