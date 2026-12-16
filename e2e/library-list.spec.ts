@@ -181,6 +181,8 @@ test('a list that fails to load says it could not load the Library', async ({ pa
 });
 
 test('a folder page names its file on the gray line, cut at its end on one line, and its date in the time column', async ({ page }) => {
+  // A fixed clock keeps "Dec 3" and "Dec 4" in this year, and the Log's time known.
+  await page.clock.setFixedTime(new Date('2026-12-16T09:00:00'));
   await open(page, '?theme=dark&folder=1');
   await page.getByRole('tab', { name: /^Sources/ }).click();
   const row = (title: string) => page.getByRole('tabpanel').locator('[data-page-id]', { hasText: title });
@@ -206,7 +208,7 @@ test('a folder page names its file on the gray line, cut at its end on one line,
   await page.getByRole('tab', { name: /^Project notes/ }).click();
   await expect(row('README').getByText('README.md', { exact: true })).toBeVisible();
   await expect(row('README').locator('time')).toHaveText('Dec 3');
-  await expect(row('Log').locator('time')).toHaveText('today');
+  await expect(row('Log').locator('time')).toHaveText('today, 9:00 AM');
 });
 
 /* The page id of the row that holds focus. */
