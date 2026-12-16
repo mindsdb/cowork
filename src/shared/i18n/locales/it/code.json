@@ -1652,11 +1652,17 @@
     },
     "deny": "Nega",
     "alwaysAllow": "Consenti sempre",
-    "alwaysAllowTooltip": "Consenti ora questo comando e quelli simili per il resto dell’attività",
+    "alwaysAllowTooltip": "Consenti ora questo comando e quelli indicati sotto per il resto dell’attività",
     "label": "Approvazione richiesta",
     "kind": "Approvazione",
     "allowOnce": "Consenti una volta",
-    "fallbackQuestion": "L’agente richiede un’approvazione"
+    "fallbackQuestion": "L’agente richiede un’approvazione",
+    "alwaysAllowKeeps": "Per il resto dell’attività, «Consenti sempre» consente ogni comando che inizia con:",
+    "confirm": "Fai di nuovo clic per consentire",
+    "warnings": {
+      "any_code": "Così l’agente può eseguire qualsiasi codice, non solo questo comando.",
+      "editable_scripts": "Così vengono eseguiti script che l’agente può modificare, quindi può eseguire qualsiasi codice tramite essi."
+    }
   },
   "promptReferences": {
     "desktopOnly": "Gli allegati di file locali sono disponibili nell’app desktop.",

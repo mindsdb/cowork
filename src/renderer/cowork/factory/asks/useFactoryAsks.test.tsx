@@ -61,7 +61,7 @@ const open: FactoryAsk = {
   ask_id: 'ask/1', session_id: 's1', agent_name: 'Build', project_id: 'p1', work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f',
   kind: 'permission', state: 'open', opened_at: '2026-12-02T11:00:00Z', sent_at: null, expires_at: null,
   refused_at: null, repeatedly_asking: false, repeatedly_asking_until: null, queue_blocked: false,
-  grant: { type: 'command', command: 'git status', paths: [], hosts: [], remember: null }, secret: false, questions: [],
+  grant: { type: 'command', command: 'git status', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] }, secret: false, questions: [],
   answerable_in: ['inbox', 'tab'], summary: 'Read the code?', decision: null,
 };
 const snapshot = (open_asks: FactoryAsk[], seq = 12): FactoryAskSnapshot => ({ epoch: 7, as_of_seq: seq, open_asks });
@@ -103,7 +103,7 @@ it('posts the exact answer through the desktop client and shows sent until the c
   });
   const view = renderHook(() => useFactoryAsks('account-1'));
   await openStream();
-  const body = { decision: 'allow_once' as const, rule: null };
+  const body = { decision: 'allow_once' as const };
   await act(() => view.result.current.answer(open.ask_id, body));
   expect(authFetch).toHaveBeenCalledWith('http://localhost/api/v1/factory/asks/~YXNrLzE/answer?id_encoding=base64url', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: expect.any(AbortSignal),
@@ -129,7 +129,7 @@ it('refetches a refused or late answer, keeps the ask open and shows the refusal
   });
   const view = renderHook(() => useFactoryAsks('account-1'));
   await openStream();
-  await act(async () => { await expect(view.result.current.answer(open.ask_id, { decision: 'deny', rule: null })).rejects.toThrow('403'); });
+  await act(async () => { await expect(view.result.current.answer(open.ask_id, { decision: 'deny' })).rejects.toThrow('403'); });
   expect(view.result.current.asks[0]).toMatchObject({ state: 'open', refused_at: open.opened_at });
 });
 
@@ -149,7 +149,7 @@ it.each([
   await openStream();
   let refusal: unknown;
   await act(async () => {
-    refusal = await view.result.current.answer(open.ask_id, { decision: 'deny', rule: null }).then(() => null, (error: unknown) => error);
+    refusal = await view.result.current.answer(open.ask_id, { decision: 'deny' }).then(() => null, (error: unknown) => error);
   });
   expect(refusal instanceof AskAnswerRefused && refusal.reason ? refusal.reason : (refusal as Error).message).toBe(expected);
   expect(view.result.current.asks[0]).toMatchObject({ state: 'open', submitting: false });
@@ -191,7 +191,7 @@ it('forgets a moved-on mark when a restore starts a new epoch that reuses the as
     ? json({ reason: 'moved_on' }, 409) : json(current));
   const view = renderHook(() => useFactoryAsks('one'));
   await openStream();
-  await act(async () => { await view.result.current.answer(engine.ask_id, { decision: 'allow_once', rule: null }).catch(() => {}); });
+  await act(async () => { await view.result.current.answer(engine.ask_id, { decision: 'allow_once' }).catch(() => {}); });
   expect(view.result.current.asks[0].movedOn).toBe(true);
   /* The restored store holds the same ask, open, at the same opening sequence. */
   vi.useFakeTimers();
@@ -254,12 +254,12 @@ it('restarts from the snapshot after a stream error and releases the old store w
   view.rerender({ store: 'new-account' });
   await waitFor(() => expect(view.result.current.loading).toBe(false));
   expect(Stream.instances).toHaveLength(3);
-  await expect(oldAnswer(open.ask_id, { decision: 'allow_once', rule: null })).rejects.toThrow('store changed');
+  await expect(oldAnswer(open.ask_id, { decision: 'allow_once' })).rejects.toThrow('store changed');
   act(() => old.frame('ask.answered', { ask_id: open.ask_id, decision: 'allow_once', answered_in: 'inbox' }));
   expect(view.result.current.asks).toHaveLength(0);
   view.rerender({ store: 'old-account' });
   await waitFor(() => expect(view.result.current.loading).toBe(false));
-  await expect(oldAnswer(open.ask_id, { decision: 'allow_once', rule: null })).rejects.toThrow('store changed');
+  await expect(oldAnswer(open.ask_id, { decision: 'allow_once' })).rejects.toThrow('store changed');
 });
 
 it('ignores an old answer receipt and keeps a restored ask’s own submission pending', async () => {
@@ -275,7 +275,7 @@ it('ignores an old answer receipt and keeps a restored ask’s own submission pe
   const view = renderHook(() => useFactoryAsks('one'));
   await openStream();
   let first!: ReturnType<typeof view.result.current.answer>;
-  act(() => { first = view.result.current.answer(open.ask_id, { decision: 'allow_once', rule: null }); });
+  act(() => { first = view.result.current.answer(open.ask_id, { decision: 'allow_once' }); });
   current = { ...snapshot([{ ...open, summary: 'Restored permission' }]), epoch: 8 };
   await act(async () => { Stream.instances[0].dispatchEvent(new MessageEvent('factory-state-changed')); });
   await openStream(1);
@@ -283,7 +283,7 @@ it('ignores an old answer receipt and keeps a restored ask’s own submission pe
   expect(signals[0].aborted).toBe(true);
 
   let second!: ReturnType<typeof view.result.current.answer>;
-  act(() => { second = view.result.current.answer(open.ask_id, { decision: 'deny', rule: null }); });
+  act(() => { second = view.result.current.answer(open.ask_id, { decision: 'deny' }); });
   expect(replies).toHaveLength(2);
   await act(async () => {
     replies[0](json({ ask_id: open.ask_id, state: 'answered' }));
@@ -422,7 +422,7 @@ it('counts each open of the event stream, a replacement stream after an error to
 
 it('keeps cached decisions disabled until the replacement stream is open and its snapshot arrives', async () => {
   vi.useFakeTimers();
-  const answer = { decision: 'deny', rule: null } as const;
+  const answer = { decision: 'deny' } as const;
   const current = snapshot([open]);
   const fetch = vi.mocked(authFetch).mockImplementation(async () => json(current));
   const view = renderHook(() => useFactoryAsks('one'));
@@ -978,7 +978,7 @@ it.each([
     ? json({ ask_id: id, state: 'open', sent_at: open.opened_at }) : json(snapshot([ask])));
   const view = renderHook(() => useFactoryAsks('one'));
   await openStream();
-  await act(() => view.result.current.answer(id, { decision: 'allow_once', rule: null }));
+  await act(() => view.result.current.answer(id, { decision: 'allow_once' }));
   expect(fetch.mock.calls.find(([, init]) => init?.method === 'POST')?.[0])
     .toBe('http://localhost/api/v1/factory/asks/' + expected);
 });

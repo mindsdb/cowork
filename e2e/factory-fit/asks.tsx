@@ -34,7 +34,9 @@ export function HistoryRows() {
 
 const open = (id: string, minute: number, fields: Partial<FactoryAsk> = {}) => ask(id, {
   session_id: 'review-1', agent_name: 'Review', work_item_id: workItemUuid(1), opened_at: `2026-12-04T11:0${minute}:00Z`,
-  opened_seq: minute, summary: COMMAND, grant: { type: 'command', command: COMMAND, paths: [], hosts: [], remember: null }, ...fields,
+  opened_seq: minute, summary: COMMAND, grant: {
+    type: 'command', command: COMMAND, paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [],
+  }, ...fields,
 });
 
 /* Three open asks of one Codex agent that asks repeatedly, as its work item's

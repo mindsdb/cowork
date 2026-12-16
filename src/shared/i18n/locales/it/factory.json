@@ -410,9 +410,6 @@
     "minute": "Resta circa un minuto per {ask}",
     "allow": "Consenti una volta",
     "deny": "Nega",
-    "remember": "Consenti e ricorda",
-    "confirmRule": "Conferma questa regola",
-    "cancelRule": "Annulla regola",
     "sendAnswer": "Invia risposta",
     "yourAnswer": "La tua risposta",
     "timeLeft": "Tempo rimasto: {time}",
@@ -473,7 +470,7 @@
       "create_sub_issues": "Sottoticket approvati da te",
       "update_issue": "Aggiornamento approvato da te",
       "not_now": "Hai scelto «Non ora»",
-      "remembered": "Regola approvata da te",
+      "remembered": "Consentito da te d’ora in poi",
       "timeUp": "Tempo scaduto",
       "conversationEnded": "Conversazione terminata",
       "agentEnded": "L’agente ha terminato",
@@ -647,6 +644,43 @@
       "roomLeft": "{count, plural, one {# carattere rimasto} other {# caratteri rimasti}}",
       "overLimit": "{count, plural, one {# carattere di troppo} other {# caratteri di troppo}}",
       "draftPrHead": "{head} in {base} su {repo}"
+    },
+    "permission": {
+      "lasting": "Consenti d’ora in poi",
+      "scope": {
+        "session": "Fino alla fine della sessione di questo agente, per lui e per i suoi agenti ausiliari, come nel suo terminale.",
+        "task": "Per il resto di questa attività."
+      },
+      "codexTab": "Codex continua dopo un rifiuto. Le sue scelte durature sono nel suo terminale.",
+      "choices": {
+        "allow_rule": "Non chiedere più per {values}",
+        "allow_session": "Consenti sempre i comandi che iniziano con {values}",
+        "allow_reads": "Consenti la lettura da {values}",
+        "allow_folder": "Consenti l’accesso a {values}",
+        "allow_edits": "Accetta tutte le modifiche",
+        "allow_edits_folder": "Accetta tutte le modifiche e consenti {values}",
+        "allow_auto": "Passa alla modalità automatica, che risponde a queste richieste per te"
+      },
+      "and": " e ",
+      "confirm": "Fai di nuovo clic per consentire",
+      "warnings": {
+        "any_code": "Così l’agente può eseguire qualsiasi codice, non solo questo comando.",
+        "editable_scripts": "Così vengono eseguiti script che l’agente può modificare, quindi può eseguire qualsiasi codice tramite essi.",
+        "whole_disk": "È l’intero disco.",
+        "home_folder": "È l’intera cartella home."
+      },
+      "withheld": {
+        "credential": "Questo comando potrebbe contenere una password, quindi la scheda lo nasconde.",
+        "credentialProgram": "Questo comando esegue {program} e potrebbe contenere una password, quindi la scheda nasconde il resto.",
+        "too_long": "Questa richiesta è troppo lunga per mostrarla qui.",
+        "too_longProgram": "Questo comando {program} è troppo lungo per mostrarlo qui.",
+        "unprintable": "Questa richiesta contiene caratteri che la scheda non può mostrare.",
+        "unprintableProgram": "Questo comando {program} contiene caratteri che la scheda non può mostrare."
+      },
+      "patch": "Patch",
+      "denyWithNote": "Nega con una nota",
+      "sendNote": "Nega e invia la nota",
+      "note": "Di’ all’agente cosa fare invece"
     }
   },
   "reader": {
@@ -1847,7 +1881,10 @@
     "untrustedSystem": "Codex non supporta più {setting}, impostato da {file}, e non si avvia con esso. Imposta {key} in {userFile}, che ha la precedenza su quel file.",
     "untrustedManaged": "Codex non supporta più {setting}, impostato da {file}, e non si avvia con esso. Solo un amministratore può modificare quel file.",
     "askInInbox": "Chiedi nella posta in arrivo per questo agente",
-    "askInInboxClaude": "Così {agent} funziona con autorizzazioni che chiedono prima, solo per questo agente. Le tue impostazioni di Claude Code restano come le hai impostate.",
+    "askInInboxClaude": "{agent} si avvia nella modalità predefinita di Claude Code, quindi le sue richieste di autorizzazione arrivano nella Posta in arrivo. I nuovi agenti Claude Code si avviano così finché non lo disattivi, e le tue impostazioni di Claude Code restano come le hai impostate.",
+    "askOffClaude": "{agent} si avvia in modalità {mode}, dalle tue impostazioni di Claude Code. I nuovi agenti Claude Code si avviano così finché non riattivi “Chiedi nella posta in arrivo per questo agente”.",
+    "askOffClaudeBuiltin": "{agent} si avvia con l’impostazione predefinita integrata di Claude Code, la modalità automatica da v2.1.283. I nuovi agenti Claude Code si avviano così finché non riattivi “Chiedi nella posta in arrivo per questo agente”.",
+    "askSaveFailed": "Cowork non è riuscito a salvare questa scelta per i nuovi agenti. {agent} si avvia comunque come mostra questa scheda.",
     "askInInboxCodex": "Così {agent} funziona con autorizzazioni che chiedono prima, solo per questo agente. Le tue impostazioni di Codex restano come le hai impostate.",
     "askInInboxEngine": "Così {agent} funziona con «{mode}», solo per questo agente. La modalità del progetto Code resta come l’hai impostata.",
     "copySetting": "Copia impostazione",
@@ -1884,7 +1921,8 @@
       "harness": "Harness",
       "effort": "Impegno",
       "openFor": "Aperto da"
-    }
+    },
+    "pickProject": "Scegli un progetto per vederne il coordinatore."
   },
   "mindsHubLaunch": {
     "title": "Impossibile avviare Claude · MindsHub",
@@ -1912,7 +1950,7 @@
       "allow": "Consentito",
       "own": "La tua risposta",
       "allow_once": "Consentito una volta",
-      "allow_rule": "Sempre consentito",
+      "allow_rule": "Non più chiesto",
       "deny": "Negato",
       "start": "Avviato",
       "not_now": "Non ora",
@@ -1933,7 +1971,14 @@
       "update_issue": "Aggiornamento approvato",
       "dismiss": "Ignorata",
       "ask_again": "Richiesta di nuovo",
-      "answer": "Risposta inviata"
+      "answer": "Risposta inviata",
+      "allow_session": "Sempre consentito in questa attività",
+      "allow_reads": "Lettura consentita",
+      "allow_folder": "Cartella consentita",
+      "allow_edits": "Modifiche accettate",
+      "allow_edits_folder": "Modifiche e cartella consentite",
+      "allow_auto": "Modalità automatica attiva",
+      "denyWithNote": "Negato con una nota"
     }
   },
   "skillLayers": {

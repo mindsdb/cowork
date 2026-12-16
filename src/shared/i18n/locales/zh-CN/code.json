@@ -1652,11 +1652,17 @@
     },
     "deny": "拒绝",
     "alwaysAllow": "始终允许",
-    "alwaysAllowTooltip": "允许本次操作，并在此任务剩余时间内允许类似命令",
+    "alwaysAllowTooltip": "允许本次操作，并在此任务剩余时间内允许下方所列的命令",
     "label": "需要批准",
     "kind": "批准",
     "allowOnce": "允许一次",
-    "fallbackQuestion": "智能体需要你的批准"
+    "fallbackQuestion": "智能体需要你的批准",
+    "alwaysAllowKeeps": "在此任务剩余时间内，“始终允许”会允许以下列内容开头的所有命令：",
+    "confirm": "再次点击以允许",
+    "warnings": {
+      "any_code": "这会让代理运行任何代码，而不仅是此命令。",
+      "editable_scripts": "这会运行代理可以编辑的脚本，因此代理可以借此运行任何代码。"
+    }
   },
   "promptReferences": {
     "desktopOnly": "桌面应用支持附加本地文件。",

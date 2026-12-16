@@ -1,6 +1,6 @@
 /*
  * A project's coordinator as a page (R6-Coordinator-Load): the title row
- * with "Coordinator", its project and its state once, then its section pills and the right panel's toggle. Chat is the coordinator's
+ * with "Coordinator", its project's switcher and its state once, then its section pills and the right panel's toggle. Chat is the coordinator's
  * chat (CoordinatorPanel). Terminal is the coordinator's own Terminal, which
  * the agent page keeps mounted once it showed, so this page is the one place
  * it draws: every open of the coordinator's agent lands here
@@ -11,6 +11,8 @@ import { useState, type ComponentProps } from 'react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { Info } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
+// @ts-expect-error ProjectPicker.jsx has no declaration file.
+import ProjectPicker from '../../components/ProjectPicker';
 import { AgentMessages } from '../agent/AgentMessages';
 import { FactoryAgentTab } from '../agent/FactoryAgentTab';
 import { isWaitingChangeCard } from '../../../../shared/factory-notifications';
@@ -28,12 +30,50 @@ import { useCoordinator } from './useCoordinator';
 import Ico from '../../components/Icons';
 import { NoteResumeButton, offersNoteResume } from '../resume/NoteResumeButton';
 import { FoldCard, LoadCard } from './LoadCard';
+import '../start/start-box.css';
 import './coordinator-page.css';
 
 type Section = NonNullable<WorkspaceRoute['section']>;
 type AgentTabProps = ComponentProps<typeof FactoryAgentTab>;
 
-export interface CoordinatorPageProps extends Omit<CoordinatorPanelProps, 'projectName'> {
+/** A project the switcher offers. */
+export interface CoordinatorProject {
+  id: string;
+  name: string;
+  display_name?: string | null;
+}
+
+/** The title row's project switcher: Cowork's project pill and menu, over the
+    projects Cowork can run. A pick opens that project's coordinator. */
+interface ProjectSwitch {
+  projects: readonly CoordinatorProject[];
+  onPickProject: (projectId: string) => void;
+}
+
+function ProjectSwitcher({ projectId, projects, onPickProject }: ProjectSwitch & { projectId: string | null }) {
+  const project = projects.find(row => row.id === projectId) ?? null;
+  return <span className="factory-coordinator-page__switcher">
+    <ProjectPicker projects={projects} project={project}
+      onChange={(next: CoordinatorProject | null) => { if (next && next.id !== projectId) onPickProject(next.id); }} />
+  </span>;
+}
+
+/** The page for a route that names no project Cowork can run: the title row
+    with the switcher, and a line that asks for a project, never a blank pane. */
+export function CoordinatorNoProject(props: ProjectSwitch) {
+  const { t } = useTranslation('factory');
+  return <section className="factory-coordinator-page" aria-label={t('workspace.coordinator')}>
+    <div className="factory-coordinator-page__main">
+      <header className="factory-coordinator-page__title">
+        <h1>{t('workspace.coordinator')}</h1>
+        <ProjectSwitcher projectId={null} {...props} />
+      </header>
+      <p role="status" className="factory-coordinator-page__empty">{t('coordinatorPage.pickProject')}</p>
+    </div>
+  </section>;
+}
+
+export interface CoordinatorPageProps extends Omit<CoordinatorPanelProps, 'projectName'>, ProjectSwitch {
   /* The route this visit came from: a new open with a section picks its pill. */
   route: WorkspaceRoute;
   projectName?: string;
@@ -56,7 +96,7 @@ interface HeaderState {
   text: string;
 }
 
-export function CoordinatorPage({ route, projectId, projectName, inbox, active, focused, onOpenHarness, onBack, onOutcome,
+export function CoordinatorPage({ route, projectId, projectName, projects, onPickProject, inbox, active, focused, onOpenHarness, onBack, onOutcome,
   ...chat }: CoordinatorPageProps) {
   const { t } = useTranslation('factory');
   const { t: agents } = useTranslation('factoryAgents');
@@ -101,7 +141,7 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
     <div className="factory-coordinator-page__main">
       <header className="factory-coordinator-page__title">
         <h1>{t('workspace.coordinator')}</h1>
-        <span className="factory-coordinator-page__project" title={project}>{agents('coordinator.project', { name: project })}</span>
+        <ProjectSwitcher projectId={projectId} projects={projects} onPickProject={onPickProject} />
         {header && <span role="status" className="factory-coordinator-page__state" data-group={header.group}>
           <StateDot state={header.dot} />{header.text}
         </span>}

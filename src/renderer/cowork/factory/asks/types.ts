@@ -366,7 +366,7 @@ export interface FactoryAsk {
   answer_chars?: number | null;
   undoAvailable?: boolean;
   files?: string[];
-  grant: { type: string; tool_name?: string | null; command: string | null; paths: string[]; hosts: string[]; remember: string | null } | null;
+  grant: PermissionGrant | null;
   secret: boolean;
   state: AskState;
   opened_at: string;
@@ -1081,6 +1081,56 @@ export interface ChangeAnswer {
   items: ChangeChoice[];
 }
 
+/** An allow that outlasts its request, until the agent's session ends.
+ * Mirrors LastingAllow in cowork-server's cowork/factory/permission_choices.py. */
+export const LASTING_ALLOWS = [
+  'allow_rule', 'allow_session', 'allow_reads', 'allow_folder', 'allow_edits', 'allow_edits_folder', 'allow_auto',
+] as const;
+export type LastingAllow = typeof LASTING_ALLOWS[number];
+
+/** Why a choice allows more than its words suggest, so the card warns and
+ * asks for a second click. Mirrors ChoiceWarning in cowork-server's
+ * cowork/factory/permission_choices.py. */
+export const CHOICE_WARNINGS = ['any_code', 'editable_scripts', 'whole_disk', 'home_folder'] as const;
+export type ChoiceWarning = typeof CHOICE_WARNINGS[number];
+
+/** One lasting allow a permission card offers. Mirrors PermissionChoice in
+ * cowork-server's cowork/factory/permission_choices.py. */
+export interface PermissionChoice {
+  decision: LastingAllow;
+  /** What the choice allows from then on: each rule, folder or site. Empty for a mode. */
+  keeps: string[];
+  warning: ChoiceWarning | null;
+}
+
+/** Why a card can't show a request, which only the agent's own prompt then
+ * answers. Mirrors Withheld in cowork-server's cowork/factory/ask_records.py. */
+export const WITHHELD_REASONS = ['credential', 'too_long', 'unprintable'] as const;
+export type WithheldReason = typeof WITHHELD_REASONS[number];
+
+/** What a permission's Allow lets run. Mirrors Grant in cowork-server's
+ * cowork/factory/ask_records.py. */
+export interface PermissionGrant {
+  type: string;
+  tool_name?: string | null;
+  command: string | null;
+  paths: string[];
+  hosts: string[];
+  /** Every argument of a tool call that the fields above don't name. */
+  arguments: { name: string; value: string }[];
+  /** The whole patch of a Codex file change. */
+  patch: string | null;
+  withheld: WithheldReason | null;
+  /** The program a withheld command runs. */
+  program: string | null;
+  choices: PermissionChoice[];
+}
+
+/** A permission's answer: Allow once, Deny, or a choice its card offers. The
+ * note tells the agent what to do instead, and only a Deny carries one.
+ * Mirrors PermissionAnswer in cowork-server's cowork/factory/ask_answers.py. */
+export type PermissionAnswer = { decision: 'allow_once' | LastingAllow } | { decision: 'deny'; note?: string };
+
 /** A draft PR ask's answer: Allow once pushes and opens the PR, and Deny
  * refuses it. It carries no rule and no note. Mirrors ReachesPeopleAnswer in
  * cowork-server's cowork/factory/ask_answers.py, whose validate_answer
@@ -1088,7 +1138,7 @@ export interface ChangeAnswer {
 export interface DraftPrAnswer { decision: 'allow_once' | 'deny' }
 
 /** What the Factory's answer route takes. */
-export type FactoryAnswerBody = { decision: 'allow_once' | 'deny' | 'allow_rule'; rule: string | null }
+export type FactoryAnswerBody = PermissionAnswer
   | DraftPrAnswer | ({ decision: 'allow_once' } & LinearTicketDraft)
   | QuestionAnswer | LaunchAnswer | HandoffDecision | PlanAnswer
   | { decision: 'keep' | 'revert'; external_version_id: string }

@@ -22,16 +22,15 @@ function usableDetails(values: string[]) {
 
 // Mirror the sidecar's actionable_grant when rendering a cached or
 // mixed-version snapshot. The broker independently checks the stored grant.
+// A tool's grant names at least one argument or path, so one that left them
+// out never reads as the whole call.
 function hasGrantDetails(grant: FactoryAsk['grant']) {
-  if (!grant) return false;
+  if (!grant || grant.withheld) return false;
   switch (grant.type) {
     case 'command': return usableDetails([grant.command ?? '']);
     case 'file_write': return usableDetails(grant.paths);
     case 'network': return usableDetails(grant.hosts);
-    case 'mcp_tool':
-    case 'other': return usableDetails([grant.tool_name ?? ''])
-      && usableDetails([...(grant.command ? [grant.command] : []), ...grant.paths, ...grant.hosts]);
-    default: return false;
+    default: return usableDetails([grant.tool_name ?? '']) && (grant.arguments.length > 0 || usableDetails(grant.paths));
   }
 }
 
@@ -72,6 +71,12 @@ type Grant = NonNullable<FactoryAsk['grant']>;
    Claude Code ask's summary is only its tool's name. Null when the grant
    names nothing to ask about. */
 function grantQuestion(grant: Grant, t: Translate): ReactNode {
+  /* A hidden command asks about the program it runs, which the line under it
+     names with the reason the rest is hidden. */
+  if (grant.withheld) {
+    return grant.program
+      ? withSlots(t('asks.grantQuestion.command', { values: slot('values') }), { values: <code>{grant.program}</code> }) : null;
+  }
   const values = (grant.type === 'command' ? [grant.command]
     : grant.type === 'file_write' ? grant.paths
       : grant.type === 'network' ? grant.hosts

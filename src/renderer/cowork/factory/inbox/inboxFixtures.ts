@@ -92,7 +92,7 @@ export function keptAsk(askId: string, kept: Partial<KeptAsk> = {}, fields: Part
    hook's, which the paired test in src/shared/factory-contract.test.ts reads
    from the sidecar's own ask. */
 export const DRAFT_PR_GRANT: NonNullable<FactoryAsk['grant']> = {
-  type: 'mcp_tool', tool_name: 'mcp__cowork__pr_create_draft', command: null, paths: [], hosts: [], remember: null,
+  type: 'mcp_tool', tool_name: 'mcp__cowork__pr_create_draft', command: null, paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [],
 };
 
 /* A draft PR ask, as the sidecar opens one: a reaches_people ask that the
@@ -125,7 +125,7 @@ export function trustAndPermission(): InboxSnapshot {
     ],
     open_asks: [ask('ask-14', {
       session_id: 'build-14', opened_at: minutesAgo(2), summary: 'Bash',
-      grant: { type: 'command', command: 'git push --dry-run', paths: [], hosts: [], remember: null },
+      grant: { type: 'command', command: 'git push --dry-run', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] },
     })],
   });
 }

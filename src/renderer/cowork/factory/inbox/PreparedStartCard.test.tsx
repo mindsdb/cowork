@@ -48,6 +48,7 @@ import { forgetSpawnChecks } from '../start/spawnChecks';
 import { askCoordinator } from '../coordinator/askCoordinator';
 import { readStartPrefill } from '../start/startRequest';
 import { resetFactoryVersionStoreForTests } from '../useFactoryVersion';
+import { resetRememberedAskFirstForTests } from '../start/rememberedAskFirst';
 import { WorkItemStartAsks } from '../start/WorkItemStartAsks';
 import { patchWorkItem } from '../workItems';
 import { ask } from './inboxFixtures';
@@ -241,6 +242,23 @@ describe('Start work’s card on a prepared work item', () => {
       await userEvent.click(startButton());
       await waitFor(() => expect(answer).toHaveBeenCalledOnce());
       expect(answer.mock.calls[0][1].pick).toEqual(expect.objectContaining({ ask_first: true }));
+    });
+
+    it('draws nothing and starts on the user’s own setting once the user turned Ask in the Inbox off on an earlier card', async () => {
+      resetRememberedAskFirstForTests();
+      const answers = vi.mocked(authFetch).getMockImplementation()!;
+      vi.mocked(authFetch).mockImplementation(async (input, init) => (new URL(String(input)).pathname.endsWith('/factory/claude-ask-first')
+        ? Response.json({ on: false }) : answers(input, init)));
+      host.readPermission.mockResolvedValue(reading());
+      show('small_fix', null);
+      await waitFor(() => expect(host.readPermission).toHaveBeenCalled());
+      await waitFor(() => expect(startButton()).toBeEnabled());
+      await act(async () => { await Promise.resolve(); });
+      expect(permissionLine()).toBeNull();
+      await userEvent.click(startButton());
+      await waitFor(() => expect(answer).toHaveBeenCalledOnce());
+      expect(answer.mock.calls[0][1].pick).not.toHaveProperty('ask_first');
+      resetRememberedAskFirstForTests();
     });
 
     it('shows the warning that the Inbox gets no asks, leaves Start on, and sends the ask-first pick the user sets on it', async () => {

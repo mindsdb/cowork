@@ -410,9 +410,6 @@
     "minute": "{ask} 还剩约一分钟",
     "allow": "允许一次",
     "deny": "拒绝",
-    "remember": "允许并记住",
-    "confirmRule": "确认此规则",
-    "cancelRule": "取消规则",
     "sendAnswer": "发送答复",
     "yourAnswer": "你的答复",
     "timeLeft": "剩余时间：{time}",
@@ -473,7 +470,7 @@
       "create_sub_issues": "你已批准这些子议题",
       "update_issue": "你已批准此更新",
       "not_now": "你已选择“暂不”",
-      "remembered": "你已批准此规则",
+      "remembered": "你已允许从现在起执行",
       "timeUp": "时间已到",
       "conversationEnded": "对话已结束",
       "agentEnded": "智能体已结束运行",
@@ -647,6 +644,43 @@
       "roomLeft": "{count, plural, other {还剩 # 个字符}}",
       "overLimit": "{count, plural, other {超出 # 个字符}}",
       "draftPrHead": "{repo} 上的 {head} 合入 {base}"
+    },
+    "permission": {
+      "lasting": "从现在起允许",
+      "scope": {
+        "session": "直到此代理的会话结束，对它及其辅助代理有效，与其终端中的选择相同。",
+        "task": "在此任务剩余时间内有效。"
+      },
+      "codexTab": "拒绝后 Codex 会继续。持久的选项在它的终端中。",
+      "choices": {
+        "allow_rule": "不再询问 {values}",
+        "allow_session": "始终允许以 {values} 开头的命令",
+        "allow_reads": "允许从 {values} 读取",
+        "allow_folder": "允许访问 {values}",
+        "allow_edits": "接受所有编辑",
+        "allow_edits_folder": "接受所有编辑，并允许 {values}",
+        "allow_auto": "切换到自动模式，由它替你回答这些询问"
+      },
+      "and": "和",
+      "confirm": "再次点击以允许",
+      "warnings": {
+        "any_code": "这会让代理运行任何代码，而不仅是此命令。",
+        "editable_scripts": "这会运行代理可以编辑的脚本，因此代理可以借此运行任何代码。",
+        "whole_disk": "这是你的整个磁盘。",
+        "home_folder": "这是你的整个主文件夹。"
+      },
+      "withheld": {
+        "credential": "此命令可能包含密码，因此卡片将其隐藏。",
+        "credentialProgram": "此命令运行 {program}，可能包含密码，因此卡片隐藏了其余部分。",
+        "too_long": "此请求太长，无法在此显示。",
+        "too_longProgram": "此 {program} 命令太长，无法在此显示。",
+        "unprintable": "此请求包含卡片无法显示的字符。",
+        "unprintableProgram": "此 {program} 命令包含卡片无法显示的字符。"
+      },
+      "patch": "补丁",
+      "denyWithNote": "附注拒绝",
+      "sendNote": "拒绝并发送备注",
+      "note": "告诉代理改做什么"
     }
   },
   "reader": {
@@ -1847,7 +1881,10 @@
     "untrustedSystem": "Codex 不再支持 {file} 设置的 {setting}，有它时无法启动。请在 {userFile} 中设置 {key}，它的优先级高于该文件。",
     "untrustedManaged": "Codex 不再支持 {file} 设置的 {setting}，有它时无法启动。只有管理员可以更改该文件。",
     "askInInbox": "在收件箱中为此智能体请求",
-    "askInInboxClaude": "这会让 {agent} 以先请求的权限运行，仅限此智能体。你的 Claude Code 设置保持不变。",
+    "askInInboxClaude": "{agent} 以 Claude Code 的 default 模式启动，因此其权限请求会进入收件箱。在你关闭此项之前，新的 Claude Code 智能体都会这样启动，你的 Claude Code 设置保持不变。",
+    "askOffClaude": "{agent} 以你的 Claude Code 设置中的 {mode} 模式启动。在你重新打开“在收件箱中为此智能体请求”之前，新的 Claude Code 智能体都会这样启动。",
+    "askOffClaudeBuiltin": "{agent} 以 Claude Code 的内置默认值启动，v2.1.283 及更高版本为 auto 模式。在你重新打开“在收件箱中为此智能体请求”之前，新的 Claude Code 智能体都会这样启动。",
+    "askSaveFailed": "Cowork 无法为新智能体保存此选择。{agent} 仍按此卡片所示启动。",
     "askInInboxCodex": "这会让 {agent} 以先请求的权限运行，仅限此智能体。你的 Codex 设置保持不变。",
     "askInInboxEngine": "这会让 {agent} 以“{mode}”运行，仅限此智能体。代码项目的模式保持不变。",
     "copySetting": "复制设置",
@@ -1884,7 +1921,8 @@
       "harness": "运行环境",
       "effort": "投入程度",
       "openFor": "已开启"
-    }
+    },
+    "pickProject": "选择一个项目以查看其协调者。"
   },
   "mindsHubLaunch": {
     "title": "无法启动 Claude · MindsHub",
@@ -1912,7 +1950,7 @@
       "allow": "已允许",
       "own": "你自己的回答",
       "allow_once": "允许一次",
-      "allow_rule": "始终允许",
+      "allow_rule": "不再询问",
       "deny": "已拒绝",
       "start": "已启动",
       "not_now": "暂不",
@@ -1933,7 +1971,14 @@
       "update_issue": "更新已批准",
       "dismiss": "已关闭",
       "ask_again": "已再问一次",
-      "answer": "已答复"
+      "answer": "已答复",
+      "allow_session": "在此任务中始终允许",
+      "allow_reads": "已允许读取",
+      "allow_folder": "已允许文件夹",
+      "allow_edits": "已接受编辑",
+      "allow_edits_folder": "已允许编辑和文件夹",
+      "allow_auto": "自动模式已开启",
+      "denyWithNote": "附注拒绝"
     }
   },
   "skillLayers": {

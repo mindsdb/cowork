@@ -1,9 +1,11 @@
 import { START_HARNESSES, type FactoryFirstStart, type FactoryStartPick, type StartHarness, type WorkItemMode } from '../../../../shared/factory-contract';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { resetRememberedAskFirstForTests } from './rememberedAskFirst';
 import userEvent from '@testing-library/user-event';
 import { writeFileSync } from 'node:fs';
 import { useState, type ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { pickFactoryProject, readFactoryProject } from '../factoryProject';
 import { expectTurnedOff, expectTurnedOn } from '../../../../../tests/helpers/turnedOff';
 import { libraryMarkdownAddress } from '../../components/markdown/markdownReader';
 import { FactoryStartBox, type PageUpdateOpening } from './FactoryStartBox';
@@ -102,6 +104,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   forgetSpawnChecks();
   sessionStorage.clear();
+  localStorage.clear();
   host.supportsEngine.mockReturnValue(true);
   host.supportsHostedClaude.mockReturnValue(true);
   host.preflight.mockResolvedValue([]);
@@ -508,6 +511,33 @@ describe('Factory Start', () => {
     expect(screen.getByRole('combobox', {name: 'Model'})).toHaveTextContent(/sonnet/i);
     expect(createStartWorkItem).not.toHaveBeenCalled();
     expect(host.launch).not.toHaveBeenCalled();
+  });
+
+  it('starts Claude Code on the user’s own setting once the remembered Ask in the Inbox is off, and asks first again once it is on', async () => {
+    const key = 'factory.startBox.' + props.storeKey;
+    const pick = { model: 'claude-sonnet-5-5', effort: 'low', ultracode: false };
+    vi.mocked(readStartPrefill).mockResolvedValue(docsRow);
+    for (const on of [false, true]) {
+      resetRememberedAskFirstForTests();
+      const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async input => (String(input).endsWith('/factory/claude-ask-first')
+        ? Response.json({ on }) : new Response(null, { status: 404 })));
+      sessionStorage.setItem(key, JSON.stringify({ projectId: alpha.id, text: 'Write the guide', kind: 'docs', pick, request: null, receipt: null }));
+      const page = render(<FactoryStartBox {...props} />);
+      await waitFor(() => expectTurnedOn(start()));
+      await waitFor(() => expect(readStartPrefill).toHaveBeenCalled());
+      await waitFor(() => expect(fetch).toHaveBeenCalled());
+      await act(async () => { await Promise.resolve(); });
+      await userEvent.click(start());
+      await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+      expect(createStartWorkItem).toHaveBeenCalledWith(expect.objectContaining({ pick: on ? { ...pick, ask_first: true } : pick }),
+        expect.any(AbortSignal), 'alpha');
+      page.unmount();
+      fetch.mockRestore();
+      vi.mocked(createStartWorkItem).mockClear();
+      host.launch.mockClear();
+      sessionStorage.removeItem(key);
+    }
+    resetRememberedAskFirstForTests();
   });
 
   it('restores an unsent legacy pick and replays an older submitted request unchanged', async () => {
@@ -3591,5 +3621,56 @@ describe('The Mode pill', () => {
     expect(modePill()).toHaveTextContent(/^Mode: Manual$/);
     view.rerender(<InboxEntriesProvider value={inbox('auto')}><FactoryStartBox {...props} /></InboxEntriesProvider>);
     expect(modePill()).toHaveTextContent(/^Mode: Auto$/);
+  });
+});
+
+describe("the Start box and Factory's project", () => {
+  const beta = { id: '37dbff03-92f1-47bb-a60f-d159f230efc9', name: 'beta' };
+  const twoProjects = { ...props, projects: [alpha, beta] };
+  const chip = () => screen.getByRole('combobox', { name: 'Project' });
+
+  it("makes the chip's pick Factory's project", () => {
+    render(<FactoryStartBox {...twoProjects} />);
+    fireEvent.change(chip(), { target: { value: beta.id } });
+    expect(readFactoryProject(props.storeKey)).toBe(beta.id);
+  });
+
+  it("opens on Factory's project, not the project it was handed or its own blank draft's", () => {
+    const view = render(<FactoryStartBox {...twoProjects} />);
+    expect(chip()).toHaveValue(alpha.id);
+    view.unmount();
+    localStorage.setItem('factory.project.' + props.storeKey, beta.id);
+    render(<FactoryStartBox {...twoProjects} />);
+    expect(chip()).toHaveValue(beta.id);
+  });
+
+  it('follows a pick made elsewhere while it holds nothing the user wrote', () => {
+    render(<FactoryStartBox {...twoProjects} />);
+    act(() => { pickFactoryProject(props.storeKey, beta.id); });
+    expect(chip()).toHaveValue(beta.id);
+  });
+
+  it('keeps its project once the user wrote in it, and for a project it does not offer', () => {
+    render(<FactoryStartBox {...twoProjects} />);
+    fireEvent.change(description(), { target: { value: 'Document the interface' } });
+    act(() => { pickFactoryProject(props.storeKey, beta.id); });
+    expect(chip()).toHaveValue(alpha.id);
+    cleanup();
+    sessionStorage.clear();
+    render(<FactoryStartBox {...props} />);
+    act(() => { pickFactoryProject(props.storeKey, beta.id); });
+    expect(chip()).toHaveValue(alpha.id);
+  });
+
+  it("moves the other Start box with the chip's pick, and leaves another account's alone", () => {
+    render(<>
+      <FactoryStartBox {...twoProjects} />
+      <FactoryStartBox {...twoProjects} standalone />
+      <FactoryStartBox {...twoProjects} storeKey="user2/project1" />
+    </>);
+    const [welcome, tab, other] = screen.getAllByRole('combobox', { name: 'Project' });
+    fireEvent.change(tab, { target: { value: beta.id } });
+    expect(welcome).toHaveValue(beta.id);
+    expect(other).toHaveValue(alpha.id);
   });
 });

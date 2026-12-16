@@ -26,11 +26,13 @@ import { useSkillDependenciesSupported } from '../skills/skillDependencies';
 import { useSkillLayers } from '../skills/useSkillLayers';
 import { useInboxEntries } from '../inbox/inboxSnapshot';
 import { markWorkItemRead } from '../workItems';
+import { onFactoryProjectPicked, pickFactoryProject, readFactoryProject } from '../factoryProject';
 import { HostedStartComposer } from './HostedStartComposer';
 import { BranchLine } from './BranchLine';
 import { useBranchLine } from './useBranchLine';
 import type { ShownChecks } from './useHostedPreflight';
 import { launchHarness, readFirstStart, samePick, startBoxPick, validStartPrefill, validPick, type ResolvedStartPrefill } from './firstStart';
+import { useRememberedAskFirst } from './rememberedAskFirst';
 import { useFirstStart } from './useFirstStart';
 import { useStartPrefill } from './useStartPrefill';
 import {
@@ -171,6 +173,29 @@ function seededDraft(seed: StartTabSeed): StartDraft {
 /** The draft without the to-do it would start. */
 function withoutTodo(draft: StartDraft): StartDraft {
   return { ...draft, workItemId: undefined, todoTitle: undefined, noteBaseVersion: undefined, seedText: undefined };
+}
+
+/** The draft on another project. The user's own picks stay, since every
+ *  harness this shell runs starts in every project, and the new project's
+ *  opening fills the rest. A picked model keeps the harness whose menu it
+ *  came from. */
+function onProject(draft: StartDraft, projectId: string | null): StartDraft {
+  return withoutTodo({ ...draft, projectId, pick: draft.ownPicks ? draft.pick : DEFAULT_START_PICK, manualOpening: undefined,
+    selectedHarness: draft.selectedHarness ?? (draft.ownPicks?.model ? draft.pick.harness ?? 'claude_code' : undefined),
+    updatePageId: undefined });
+}
+
+/** Whether the draft holds nothing the user wrote or sent, so it can follow
+ *  the project the user picks elsewhere in Factory. */
+function blankDraft(draft: StartDraft): boolean {
+  return !draft.text.trim() && !draft.request && !draft.receipt && draft.workItemId === undefined;
+}
+
+/** The saved draft, moved to Factory's project (factoryProject) when it is
+ *  blank and Cowork can run that project. */
+function followingDraft(draft: StartDraft, picked: string | null, projects: readonly { id: string }[]): StartDraft {
+  const runs = picked !== null && (projects.length === 0 || projects.some(row => row.id === picked));
+  return runs && picked !== draft.projectId && blankDraft(draft) ? onProject(draft, picked) : draft;
 }
 
 /** A page grant lasts only while the text still holds the page's address,
@@ -450,9 +475,9 @@ function StartDraftForm({
   const { t } = useTranslation('factory');
   const { t: writer } = useTranslation('factoryLibrary');
   const storageKey = draftStorageKey(storeKey, standalone);
-  const [draft, setDraft] = useState(() => readDraft(
+  const [draft, setDraft] = useState(() => followingDraft(readDraft(
     storageKey, initialProjectId, pageUpdate && !shownOpenings.has(pageUpdate) ? pageUpdate.unsaved : null,
-  ));
+  ), readFactoryProject(storeKey), projects));
   const current = useRef(draft);
   const interaction = useRef(0);
   useLayoutEffect(() => () => { interaction.current++; }, []);
@@ -574,17 +599,19 @@ function StartDraftForm({
      opening shows the sidecar's record. Any other pick is the one a Start box
      start sends. */
   const initialHarness = harness ?? (!claude && engine ? 'codex_engine' : 'claude_code');
+  /* The remembered "Ask in the Inbox for this agent", on until it reads. */
+  const askFirst = useRememberedAskFirst().on ?? true;
   const levelsFor = (pick: FactoryStartPick) => startEffortLevels(pick, modelMeta);
   /* A harness's opening with the user's own picks for that harness over it,
      and the suggestion over the rest. */
-  const layered = (row: FactoryStartPick) => startBoxPick(layeredPick(row, suggestion, heldPicks(row, draft.ownPicks, draft.pick), draft.pick, levelsFor));
+  const layered = (row: FactoryStartPick) => startBoxPick(layeredPick(row, suggestion, heldPicks(row, draft.ownPicks, draft.pick), draft.pick, levelsFor), askFirst);
   let shownPick: FactoryStartPick = layered({ ...DEFAULT_START_PICK, ...(initialHarness !== 'claude_code' && { harness: initialHarness }),
     ...(harness === 'claude_code' && draft.selectedClaudeMode === 'mindshub' && { launch_mode: 'mindshub' }) });
   const rowPick = draftOpening ? openingPick(draftOpening, draft.selectedClaudeMode) : null;
   if (draft.request && !draft.receipt) shownPick = draft.request.pick;
   else if (opening && !editedCurrentOpening) shownPick = opening.pick;
   else if (suggestion && rowPick) shownPick = layered(rowPick);
-  else if (draft.request || manualOpening) shownPick = startBoxPick(draft.pick);
+  else if (draft.request || manualOpening) shownPick = startBoxPick(draft.pick, askFirst);
   else if (rowPick) shownPick = layered(rowPick);
   /* Which of the shown picks the user made, for a Start the coordinator
      prepares. A picked model names its harness, whose menu it came from. */
@@ -602,10 +629,14 @@ function StartDraftForm({
   const watchLevelOf = (sessionId: string | undefined) => (sessionId && snapshot?.sessions.find(row => row.session_id === sessionId)?.watch_level) || null;
   function save(changed: StartDraft) {
     const next = keptBindings(changed);
+    const picked = next.projectId !== null && next.projectId !== current.current.projectId;
     current.current = next;
     setDraft(next);
     // When the storage refuses, the in-memory draft still handles repeated clicks.
     storeDraft(storageKey, next);
+    /* A project the user picks here becomes Factory's project, which the
+       other Start box, the Coordinator row and the Library open on. */
+    if (picked) pickFactoryProject(storeKey, next.projectId!);
   }
   function resetDraft(projectId: string | null) {
     setBranchRefused(false);
@@ -647,6 +678,14 @@ function StartDraftForm({
     return () => { removedTodoListeners.delete(forget); };
   });
 
+  /* A project the user picks in the other Start box or on the coordinator's
+     page moves this box too, while it holds nothing the user wrote or sent. */
+  useEffect(() => onFactoryProjectPicked(storeKey, projectId => {
+    const before = current.current;
+    const next = followingDraft(before, projectId, projects);
+    if (next !== before) save(next);
+  }));
+
   /* `replacesText` says the edit replaced the whole text, as typing or
      pasting over a selection of all of it does, which drops the to-do. */
   function edit(changes: Partial<Pick<StartDraft, 'text' | 'kind' | 'projectId' | 'pick'>>, replacesText = false) {
@@ -655,12 +694,7 @@ function StartDraftForm({
       const projectChanged = changes.projectId !== undefined && changes.projectId !== before.projectId;
       const kindChanged = changes.kind !== undefined && changes.kind !== before.kind;
       if (projectChanged) {
-        /* The user's own picks stay, since every harness this shell runs
-           starts in every project, and the new project's opening fills the
-           rest. A picked model keeps the harness whose menu it came from. */
-        save(withoutTodo({ ...before, ...changes, pick: before.ownPicks ? before.pick : DEFAULT_START_PICK, manualOpening: undefined,
-          selectedHarness: before.selectedHarness ?? (before.ownPicks?.model ? before.pick.harness ?? 'claude_code' : undefined),
-          updatePageId: undefined }));
+        save(onProject({ ...before, ...changes }, changes.projectId ?? null));
       } else if (kindChanged && !(before.kind === null && before.manualOpening)) {
         const replacingContext = before.kind !== null;
         save({ ...before, ...changes, pick: DEFAULT_START_PICK, manualOpening: undefined, ownPicks: undefined, kindPicked: true,
