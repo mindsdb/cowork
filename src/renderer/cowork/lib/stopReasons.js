@@ -33,10 +33,12 @@ export function stoppedUnfinished(reason) {
 }
 
 /**
- * Whether a turn that ended with no answer text still gets its row, so the
- * person sees why it stopped. A Stop before any work leaves nothing to explain.
+ * Whether a turn that ended with no answer text still gets its row: it made an
+ * artifact, or the person should see why it stopped. A Stop before any work
+ * leaves nothing to explain.
  */
 export function keepsTurnWithoutText(reason, steps) {
+  if (steps?.some((s) => s?.badge === 'Artifact')) return true;
   if (reason === 'user_stopped') return !!steps?.length;
   return !!shownStopReason(reason);
 }

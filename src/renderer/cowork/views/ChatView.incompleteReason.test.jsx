@@ -6,6 +6,7 @@ vi.mock('../../platform/host', () => ({
   host: {
     isElectron: false,
     isMac: () => false,
+    getPlatform: () => 'darwin',
     getApiOrigin: () => 'http://localhost:1',
     openPath: vi.fn(),
     openExternal: vi.fn(),
@@ -87,6 +88,24 @@ describe('incomplete reason under the answer', () => {
       expect(screen.getByText('Here is how far I got.')).toBeInTheDocument();
     },
   );
+
+  it.each(['handback_stuck', 'something_new'])('shows the file and no warning when %s ended a turn with no answer text', (reason) => {
+    const made = {
+      type: 'response.artifact_created',
+      artifact: { slug: 'stock-report', title: 'Stock report', type: 'html-app', file_path: '/proj/stock-report/index.html' },
+    };
+    const [question, answer] = persistedTurn({ status: 'incomplete', incomplete_details: { reason } });
+    const events = [answer.events[0], made, answer.events[1]];
+    const messages = hydrateMessagesFromServerEvents([question, { ...answer, content: '', events }]);
+    const { steps } = messages.find((m) => m.role === 'assistant');
+    const { unmount } = render(<ChatView task={taskWith(messages)} />);
+    expect(screen.getAllByText('Stock report').length).toBeGreaterThan(0);
+    expect(screen.queryByTestId('incomplete-reason')).toBeNull();
+    unmount();
+    render(<ChatView task={taskWith([question, { role: 'assistant', content: '', steps, incompleteReason: reason }])} />);
+    expect(screen.getAllByText('Stock report').length).toBeGreaterThan(0);
+    expect(screen.queryByTestId('incomplete-reason')).toBeNull();
+  });
 
   it('says a question went unanswered on a live answer, not the generic line', () => {
     render(<ChatView task={taskWith([

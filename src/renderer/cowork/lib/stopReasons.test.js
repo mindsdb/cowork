@@ -43,4 +43,8 @@ describe('keepsTurnWithoutText', () => {
   it.each([...INTERNAL, 'something_new', null])('drops a turn that ended on %s', (reason) => {
     expect(keepsTurnWithoutText(reason, [{}])).toBe(false);
   });
+
+  it.each([...INTERNAL, 'something_new', null])('keeps a turn that made an artifact and ended on %s', (reason) => {
+    expect(keepsTurnWithoutText(reason, [{}, { badge: 'Artifact' }])).toBe(true);
+  });
 });
