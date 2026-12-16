@@ -48,7 +48,7 @@ import {
 } from './cowork/lib/organizationCacheIdentity';
 import { prepareForOrganizationReload } from './cowork/lib/organizationTransition';
 import { noteAccountVisit } from './cowork/lib/accountVisit';
-import { captureConsoleHandoff } from './cowork/lib/consoleHandoff';
+import { captureConsoleHandoff, holdAccountEntry } from './cowork/lib/consoleHandoff';
 import { captureSettingsDeepLink } from './cowork/lib/settingsDeepLink';
 import { captureSignupWelcome } from './cowork/lib/signupWelcome';
 import { captureCustomMcpCompletion, isCustomMcpFinishPage } from './cowork/lib/customMcpFinish';
@@ -152,6 +152,8 @@ function bindOrganizationCacheTokens(tokens: { token?: string }) {
   // Before the pin below lets the app write this account's caches, which are
   // part of what says the account has been here before.
   noteAccountVisit(tokens.token);
+  // After the visit is decided: only a first visit takes the account's entry.
+  holdAccountEntry(tokens.token);
   if (pinWebOrganizationCacheIdentity(tokens.token) === 'changed') {
     prepareForOrganizationReload();
   }

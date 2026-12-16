@@ -3,7 +3,9 @@ import {
   captureSignUpRequest,
   finishSignUpRequest,
   restoreCarriedSignUpHandoff,
+  signUpEntry,
   signUpRequested,
+  withSignUpEntry,
 } from './signUpRequest';
 import { peekConsoleHandoff } from '../cowork/lib/consoleHandoff';
 
@@ -69,6 +71,65 @@ describe('finishSignUpRequest', () => {
     finishSignUpRequest({ authenticated: true, register }, 'https://c.test/', store, memoryStore(), at);
     expect(register).not.toHaveBeenCalled();
     expect(signUpRequested(store, at)).toBe(false);
+  });
+});
+
+describe('the sign-up entry', () => {
+  const registerUrl = 'https://auth.test/realms/r/protocol/openid-connect/registrations?client_id=public-client&redirect_uri=https%3A%2F%2Fc.test%2F';
+
+  it('names the website handoff\'s use case, start and campaign', () => {
+    const handoff = JSON.stringify({ entrySource: 'site', modeId: 'slides', start: 'make', landing: 'slides-autopilot', campaign: 'spring.launch~2', content: 'ad-1', at });
+    expect(signUpEntry(handoff)).toBe('usecase=slides&start=make&campaign=spring.launch~2');
+    expect(signUpEntry(siteHandoff)).toBe('usecase=slides&campaign=spring');
+    expect(signUpEntry(JSON.stringify({ entrySource: 'site', modeId: 'slides', start: null, campaign: null, at }))).toBe('usecase=slides');
+  });
+
+  it('is absent for any other handoff', () => {
+    expect(signUpEntry(null)).toBeNull();
+    expect(signUpEntry('{nope')).toBeNull();
+    expect(signUpEntry(JSON.stringify({ entrySource: 'console', modeId: 'slides', at }))).toBeNull();
+    expect(signUpEntry(JSON.stringify({ entrySource: 'site', modeId: '', at }))).toBeNull();
+  });
+
+  it('rides as one encoded parameter and leaves the redirect URI alone', () => {
+    const url = new URL(withSignUpEntry(registerUrl, 'usecase=slides&start=make'));
+    expect(url.searchParams.get('signup_entry')).toBe('usecase=slides&start=make');
+    expect(url.searchParams.get('redirect_uri')).toBe('https://c.test/');
+    expect(withSignUpEntry(registerUrl, null)).toBe(registerUrl);
+  });
+
+  it('is added to the sign-up keycloak-js builds', async () => {
+    const store = memoryStore();
+    store.setItem('anton.consoleHandoff', JSON.stringify({ entrySource: 'site', modeId: 'slides', start: 'make', campaign: 'spring', at }));
+    const register = vi.fn();
+    const createRegisterUrl = vi.fn(async () => registerUrl);
+    const assign = vi.fn();
+    finishSignUpRequest({ authenticated: false, register, createRegisterUrl }, 'https://c.test/', store, memoryStore(), at, assign);
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
+    expect(createRegisterUrl).toHaveBeenCalledWith({ redirectUri: 'https://c.test/' });
+    expect(new URL(assign.mock.calls[0][0]).searchParams.get('signup_entry')).toBe('usecase=slides&start=make&campaign=spring');
+    expect(register).not.toHaveBeenCalled();
+  });
+
+  it('falls back to a plain sign-up when the URL can\'t be built', async () => {
+    const store = memoryStore();
+    store.setItem('anton.consoleHandoff', siteHandoff);
+    const register = vi.fn();
+    const assign = vi.fn();
+    finishSignUpRequest(
+      { authenticated: false, register, createRegisterUrl: vi.fn(async () => { throw new Error('no crypto'); }) },
+      'https://c.test/', store, memoryStore(), at, assign,
+    );
+    await vi.waitFor(() => expect(register).toHaveBeenCalledWith({ redirectUri: 'https://c.test/' }));
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  it('sends nothing extra without a website handoff', () => {
+    const register = vi.fn();
+    const createRegisterUrl = vi.fn(async () => registerUrl);
+    finishSignUpRequest({ authenticated: false, register, createRegisterUrl }, 'https://c.test/', memoryStore(), memoryStore(), at);
+    expect(createRegisterUrl).not.toHaveBeenCalled();
+    expect(register).toHaveBeenCalledWith({ redirectUri: 'https://c.test/' });
   });
 });
 

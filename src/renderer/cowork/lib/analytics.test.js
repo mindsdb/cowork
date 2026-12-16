@@ -2080,6 +2080,15 @@ describe('website handoff attribution', () => {
     }
   });
 
+  it('says whether the link or the account brought the use case', async () => {
+    const fetchMock = mockFetch();
+    const { trackComposerReady } = await importAnalytics();
+
+    trackComposerReady('site', null, false, null, { arrival: { useCase: 'slides', start: 'make', via: 'account' } });
+    const { properties } = await sentEvent(fetchMock, 'composer_ready');
+    expect(properties).toMatchObject({ entry_use_case: 'slides', entry_start: 'make', entry_via: 'account' });
+  });
+
   it('records only the values the link carried', async () => {
     const fetchMock = mockFetch();
     const { trackComposerReady } = await importAnalytics();
