@@ -320,6 +320,28 @@ describe("a Claude Code agent's own plan", () => {
     expect(screen.getByRole('button', { name: 'Open Terminal' })).toBeVisible();
     for (const name of ['Approve build plan', 'Keep planning', 'Open the plan']) expect(screen.queryByRole('button', { name })).toBeNull();
     expect(screen.queryByRole('textbox')).toBeNull();
+    expect(within(screen.getByRole('region', { name: 'Plan approval' })).getByText('Wait 1, 2 and 4 s between three tries.')).toBeVisible();
+  });
+
+  it.each([
+    ['its own plan', plan],
+    ['a hand-off\u2019s plan', { ...plan, source: 'sidecar' as const, handoff: { kind: 'plan' as const, flow_agent: 'build' as const, report_written: true } }],
+  ])('shows no text of a secret plan on the card of %s', (_label, ask) => {
+    render(cards([{ ...ask, secret: true, summary: 'A secret plan' }]));
+    expect(screen.getByRole('button', { name: 'Open Terminal' })).toBeVisible();
+    expect(screen.queryByText(/between three tries/)).toBeNull();
+  });
+
+  it('shows no plan on the card once it is answered', () => {
+    render(cards([{ ...plan, state: 'answered', decision: 'plan_accepted' }]));
+    expect(screen.getByRole('article')).toBeVisible();
+    expect(screen.queryByText(/between three tries/)).toBeNull();
+  });
+
+  it('shows a hand-off\u2019s plan on its card once only the Terminal answers it, without asking to approve it', () => {
+    render(cards([{ ...plan, source: 'sidecar', answerable_in: ['tab'], handoff: { kind: 'plan', flow_agent: 'build', report_written: true } }]));
+    expect(screen.getByText(/between three tries/)).toBeVisible();
+    expect(screen.queryByText(/^Approve/)).toBeNull();
   });
 
   it('shows the input it couldn’t type after Approve build plan, and why, in every copy of the card', () => {
@@ -554,6 +576,30 @@ describe("a Claude Code agent's own plan as its row", () => {
   it('points to the Terminal alone once the sidecar restarted, off the agent page', () => {
     render(rows([{ ...plan, answerable_in: ['tab'] }]));
     expect(rowButtons(askRow('Plan approval Build’s plan is ready'))).toEqual(['Open Terminal', 'Details']);
+  });
+
+  it('still shows the plan in Details once only the Terminal answers it, with nothing to answer it there', async () => {
+    render(rows([{ ...plan, answerable_in: ['tab'] }]));
+    const details = await openDetails('Plan approval Build’s plan is ready');
+    expect(details.getByRole('heading', { name: 'Retry the sync job on network errors' })).toBeVisible();
+    expect(details.getByText('Wait 1, 2 and 4 s between three tries.')).toBeVisible();
+    for (const name of [/^Approve/, 'Keep planning']) expect(details.queryByRole('button', { name })).toBeNull();
+    expect(details.queryByRole('textbox')).toBeNull();
+  });
+
+  it('shows no text of a secret plan in Details', async () => {
+    render(rows([{ ...plan, secret: true }]));
+    const details = await openDetails('Plan approval Build’s plan is ready');
+    expect(details.queryByText(/Retry the sync job on network errors/)).toBeNull();
+    expect(details.queryByText(/between three tries/)).toBeNull();
+  });
+
+  it('shows a plan its hand-off carries in Details once only the Terminal answers it, and no Approve', async () => {
+    render(rows([{ ...plan, source: 'sidecar', harness: 'codex_tab', answerable_in: ['tab'], summary: 'A summary',
+      handoff: { kind: 'plan', flow_agent: 'build', report_written: true } }]));
+    const details = await openDetails();
+    expect(details.getByText('Wait 1, 2 and 4 s between three tries.')).toBeVisible();
+    expect(details.queryByRole('button', { name: /^Approve/ })).toBeNull();
   });
 });
 

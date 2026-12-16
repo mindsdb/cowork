@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import {
-  CLAUDE_EFFORT_LEVELS, CODEX_EFFORT_LEVELS, CODEX_START_EFFORTS, MODEL_ID_PATTERN, type ClaudeEffortLevel, type FactoryStartPick,
+  CLAUDE_EFFORT_LEVELS, CODEX_EFFORT_LEVELS, CODEX_START_EFFORTS, isServiceHarness, MODEL_ID_PATTERN, type ClaudeEffortLevel, type FactoryStartPick,
 } from '../../../../shared/factory-contract';
 import type { CodexBundledModel } from '../../../../shared/factory-cli';
 import { host } from '../../../platform/host';
@@ -24,15 +24,6 @@ import { pathHarness, startHarnessAvailability, startPath, type StartPath } from
 import { holdsSuggestion, type SuggestedPick } from './suggestedPick';
 
 export const DEFAULT_START_PICK: FactoryStartPick = { model: null, effort: null, ultracode: false };
-
-/* Switching payers keeps the same Claude model and effort. Switching to a
-   different CLI or engine starts from that harness's defaults. */
-function pickForPath(path: StartPath, current: FactoryStartPick): FactoryStartPick {
-  const harness = pathHarness(path);
-  if (harness !== 'claude_code') return { ...DEFAULT_START_PICK, harness };
-  const { model, effort, ultracode } = (current.harness ?? 'claude_code') === harness ? current : DEFAULT_START_PICK;
-  return { model, effort, ultracode, ...(path === 'claudeMindsHub' && { launch_mode: 'mindshub' }) };
-}
 
 /* The harness menu's entry for a pick. It also keys the entry's label,
    `harnessMenu.<entry>` in the factory catalog. */
@@ -275,6 +266,82 @@ export function supportedStartPick(pick: FactoryStartPick, meta: StartCatalog['m
   return effort === pick.effort && ultracode === pick.ultracode ? pick : { ...pick, effort, ultracode };
 }
 
+/* A model's name on any harness: its words, then its version. Claude Code
+   takes `claude-opus-5-5` where MindsHub lists `opus-5-5`, and the user's own
+   Codex lists `gpt-6.1-sol` where MindsHub lists `gpt-sol-6-1`. A moving
+   alias, such as `opus`, has no version, so it names no one model. */
+function versionedName(id: string): string | null {
+  const parts = id.replace(/^claude-/, '').split(/[-.]/);
+  const isNumber = (part: string) => /^\d+$/.test(part);
+  return parts.some(isNumber) ? [...parts.filter(part => !isNumber(part)), ...parts.filter(isNumber)].join('-') : null;
+}
+
+type CodexModels = readonly CodexBundledModel[] | null;
+
+/* The model ids a user can pick on `path`, as its model menu lists them. */
+function offeredModelIds(path: StartPath, { models = [], modelMeta }: StartCatalog, codexModels: CodexModels): string[] {
+  if (pathHarness(path) === 'claude_code') return claudeMenuModelIds(models, modelMeta);
+  if (path === 'codexOwn') return (codexModels ?? []).map(({ id }) => id);
+  const listed = path === 'anton' ? models : modelMeta?.engineCatalog?.models ?? [];
+  return buildModelPickerOptions([...listed], modelMeta).filter(({ disabled }) => !disabled).map(({ value }) => value);
+}
+
+/* The pick after a change to `path`. Both Claude paths run one harness, so a
+   change of payer keeps the whole pick. Another harness keeps the model when
+   it offers the same one, under its own id, and the effort when that model
+   takes it there. Anything else is the new harness's default. */
+function pickForPath(path: StartPath, current: FactoryStartPick, catalog: StartCatalog, context: PickContext, codexModels: CodexModels): FactoryStartPick {
+  const harness = pathHarness(path);
+  const next: FactoryStartPick = { ...DEFAULT_START_PICK, ...(harness !== 'claude_code' && { harness }),
+    ...(path === 'claudeMindsHub' && { launch_mode: 'mindshub' }) };
+  const { model, effort, ultracode } = current;
+  if ((current.harness ?? 'claude_code') === harness) return { ...next, model, effort, ultracode };
+  if (!model) return next;
+  const name = versionedName(model);
+  /* The engine and Anton both list MindsHub's ids, so an alias is the same
+     alias on both. */
+  const sharesIds = isServiceHarness(current.harness) && isServiceHarness(harness);
+  const kept = offeredModelIds(path, catalog, codexModels)
+    .find(id => (sharesIds && id === model) || (name !== null && versionedName(id) === name));
+  if (!kept) return next;
+  const levels = effortLevels({ ...next, model: kept }, catalog.modelMeta, context, codexModels);
+  return { ...next, model: kept, effort: effort && levels.includes(effort) ? effort : null };
+}
+
+/** The harness menu's side of a change of harness, which keeps the model and
+ * the effort the new harness offers too. The user's own Codex lists its
+ * models only through a read, which starts as the menu opens on a pick with
+ * a model, so a change to it waits for that read. A later change, or a pick
+ * that changed meanwhile, drops the waiting one. */
+export function useHarnessSwitch(pick: FactoryStartPick, catalog: StartCatalog, context: 'start' | 'settings',
+  onSwitch: (pick: FactoryStartPick) => void) {
+  const read = useRef<Promise<CodexModels> | null>(null);
+  const changes = useRef(0);
+  const { harness, launch_mode: launchMode, model, effort, ultracode } = pick;
+  useEffect(() => () => { changes.current += 1; }, [harness, launchMode, model, effort, ultracode]);
+  function readCodexModels(): Promise<CodexModels> {
+    read.current ??= (host.factoryHealth?.codexModels?.() ?? Promise.resolve(null))
+      .then(answer => answer?.kind === 'models' ? answer.models : null, () => null);
+    return read.current;
+  }
+  function onOpenChange(open: boolean) {
+    read.current = null;
+    if (open && model && harness !== 'codex_tab') void readCodexModels();
+  }
+  function change(path: StartPath) {
+    changes.current += 1;
+    if (path !== 'codexOwn' || !model) {
+      onSwitch(pickForPath(path, pick, catalog, context, null));
+      return;
+    }
+    const mine = changes.current;
+    void readCodexModels().then(codexModels => {
+      if (mine === changes.current) onSwitch(pickForPath(path, pick, catalog, context, codexModels));
+    });
+  }
+  return { onOpenChange, change };
+}
+
 export function StartPicks({ agent, pick, onChange, supported, engineSupported = false, codexTab = true, fixedHarness, harnessLocked = false,
   settings, disabled, waitingForPrefill = false, flexibleUltracode, compact = false, models = [], modelMeta, suggested, coordinatorTags }: StartCatalog & {
   pick: FactoryStartPick;
@@ -379,6 +446,7 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
   function changeModel(model: string | null) {
     onChange(supportedStartPick({ ...pick, model }, modelMeta, flexibleUltracode, context, codexModels));
   }
+  const harnessSwitch = useHarnessSwitch(pick, { models, modelMeta }, settings ? 'settings' : 'start', onChange);
   return <>
     {harnessLocked && <span className={'meta-pill harness-menu-trigger' + (compact ? ' whitespace-nowrap' : '')}>
       <span className="sr-only">{t('composer.agents', { ns: 'chat' })}</span>{' '}
@@ -387,8 +455,9 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
     {!fixedHarness && !harnessLocked && <HarnessMenu agent={agent}
       availability={startHarnessAvailability(supported, engineSupported, codexTab)}
       value={harnessPath} disabled={disabled} compact={compact}
+      onOpenChange={harnessSwitch.onOpenChange}
       onChange={path => {
-        if (path !== harnessPath) onChange(pickForPath(path, pick));
+        if (path !== harnessPath) harnessSwitch.change(path);
       }} />}
     <ModelSelect variant="pill" size="sm" ariaLabel={t('startBox.model')} menuLabel={t('startBox.model')}
       className={compact ? 'min-w-0 gap-[6px] px-[8px]' : undefined}

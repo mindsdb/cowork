@@ -500,6 +500,27 @@ function PlanCards() {
   </main>;
 }
 
+/* A work item's asks in Auto, whose rows carry a tag, beside the same rows in
+   Manual: at the width of the work item page's left half in a 1440px window,
+   and in the narrowest split pane. */
+const AUTO_ROW_WIDTHS = [520, 300];
+const permissionAsk = (fields: Partial<FactoryAsk> = {}): FactoryAsk => ask('permission-12', {
+  kind: 'permission', source: 'hook', harness: 'claude_code', session_id: fixtureAgent.sessionId, agent_name: fixtureAgent.name,
+  work_item_id: ITEM.id, summary: 'Bash', opened_at: opened(4), opened_seq: 7, storeEpoch: 1,
+  grant: { type: 'command', command: 'make deploy', paths: [], hosts: [], remember: null }, ...fields,
+});
+function AutoRows() {
+  const asks = [questionAsk(), permissionAsk(), estimatedPlan(),
+    questionAsk({ ask_id: 'question-tab', answerable_in: ['tab'] }), permissionAsk({ ask_id: 'permission-tab', answerable_in: ['tab'] })];
+  return <main data-shot="auto-rows" style={{ display: 'flex', flexWrap: 'wrap', gap: 24, padding: 30, alignItems: 'start' }}>
+    {AUTO_ROW_WIDTHS.flatMap(width => (['auto', 'manual'] as const).map(mode =>
+      <section key={mode + width} data-state={`${mode} ${width}`} style={{ display: 'grid', gap: 6, width, alignContent: 'start' }}>
+        {asks.map(row => <FactoryAskCards key={row.ask_id} layout="rows" asks={[row]} agentRow={() => buildRow} workItemTitle={() => ITEM.title}
+          workItemMode={() => mode} onAnswer={answerNothing} onOpenTerminal={noop} onOpenAgent={noop} />)}
+      </section>))}
+  </main>;
+}
+
 /* R7-PlanAsk: Build's own plan with its Effort and Ultracode rows,
    at the board's 345px card. Build runs at Xhigh with Ultracode on. The
    first two plans suggest High with Ultracode off (the second case's capture
@@ -600,7 +621,7 @@ function ExtraFolderStates() {
   </FactoryProjectSettingsProvider>;
 }
 
-const page = params.get('case') === 'plan-cards' ? <PlanCards /> : params.get('case') === 'plan-picks' ? <PlanPicksCards />
+const page = params.get('case') === 'plan-cards' ? <PlanCards /> : params.get('case') === 'auto-rows' ? <AutoRows /> : params.get('case') === 'plan-picks' ? <PlanPicksCards />
   : params.get('case') === 'anton-version' ? (
   <FactoryProjectSettingsProvider connections={[]} defaultEngineId="" defaultModel="" models={[]} modelMeta={{}}
     skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}} onOpenBackendSettings={() => {}}>
