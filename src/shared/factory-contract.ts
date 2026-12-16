@@ -383,6 +383,13 @@ export const ENGINE_WITHDRAWALS = [
 ] as const;
 export type EngineWithdrawal = (typeof ENGINE_WITHDRAWALS)[number];
 
+/* Mirrored as FINAL_HANDOFF_WITHDRAWAL in cowork-server's cowork/factory/contract.py.
+   The reason the sidecar closes a flow's last agent's hand-off with, in the
+   same write that records it, so the closing note asks nothing and stays in
+   History. The ask card labels it (withdrawalLabels in
+   src/renderer/cowork/factory/asks/FactoryAskCard.tsx). */
+export const FINAL_HANDOFF_WITHDRAWAL = 'Work done';
+
 /* Mirrored as CODE_FIRST_AGENTS in cowork-server's cowork/factory/work_item_contracts.py.
    The agents whose first start makes the work item's branch: Build, and Debug
    in a Debug work item. Fix my PR's Review takes its PR's branch at its first
@@ -501,6 +508,20 @@ export type SessionState = (typeof SESSION_STATES)[number];
 export interface AgentLatestPage {
   readonly page_id: string;
   readonly title: string;
+}
+
+/* The Sign off that counts for a work item's current Plan, as the
+   next-agent route reads it: the Plan's own, or the one an earlier Plan's
+   draft left it when Plan runs again. Mirrors StartSignOff in
+   cowork-server's cowork/factory/schemas.py, which the snapshot's work item
+   carries as `start_sign_off`. */
+export interface StartSignOff {
+  /* The current Plan's session, which the Sign off counts for. */
+  readonly session_id: string;
+  /* Build waits for the signed draft's Linear ticket: the Sign off left it
+     due and the work item can still take it. The route refuses Build as
+     `linear_ticket_due` while this is true. */
+  readonly linear_ticket_due: boolean;
 }
 
 /* The coordinator works for its whole Cowork project, on no work item, and

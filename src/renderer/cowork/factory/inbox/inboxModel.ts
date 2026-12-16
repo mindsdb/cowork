@@ -19,7 +19,7 @@ import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import {
   FLOW_AGENTS, HOSTED_HARNESSES, INBOX_NEW_LINE_CODES, LINEAR_CHANGE_LABELS, LINEAR_WRITE_KINDS, isOneOf, SESSION_STATES, STANDARD_KINDS, START_HARNESSES,
   WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KINDS, type AgentLatestPage, type AnsweredPick, type FlowAgent,
-  type InboxNewLineCode, type InboxNewLineParams, type SessionState, type WorkItemSuggestion,
+  type InboxNewLineCode, type InboxNewLineParams, type SessionState, type StartSignOff, type WorkItemSuggestion,
 } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
 import { isRemindedLater } from '../../../../shared/factory-notifications';
@@ -230,16 +230,22 @@ export interface TodayTotals {
 /* A work item as the snapshot carries it: the record, plus the seq of its
    last event that changes its Inbox entry (SnapshotWorkItem.changed_seq),
    whether its Linear ticket can still be created
-   (SnapshotWorkItem.takes_linear_ticket), and the project's coordinator's
-   suggestion (SnapshotWorkItem.suggestion), which only the snapshot's work
-   item carries. */
+   (SnapshotWorkItem.takes_linear_ticket), the Sign off that counts for its
+   current Plan (SnapshotWorkItem.start_sign_off), and the project's
+   coordinator's suggestion (SnapshotWorkItem.suggestion), which only the
+   snapshot's work item carries. */
 export interface InboxWorkItem extends WorkItem {
   changed_seq: number;
   /* True only while the work item is in progress at Plan, its kind creates a
      Linear ticket, it has no Linear source and its Project names one Linear
-     connection with a team. A sign-off that left the ticket due
-     (`linear_ticket_due`) holds the next agent only while this is true. */
+     connection with a team. Plan's Continue offers the ticket's line only
+     while this is true (continueAsk); whether Build waits for the ticket is
+     start_sign_off's to say. */
   takes_linear_ticket: boolean;
+  /* The Sign off that counts for the current Plan, its own or the one an
+     earlier Plan's draft left it, and whether Build waits for its Linear
+     ticket; null off Plan and before that Sign off. */
+  start_sign_off: StartSignOff | null;
   /* The project's coordinator's suggestion of a kind, a model and a depth,
      or null: none stored, "Suggest each agent's picks" off, or a sidecar
      that predates the field. */
@@ -465,8 +471,17 @@ function workItem(value: unknown): InboxWorkItem {
   /* A sidecar from before `suggestion` sends none, which reads as no suggestion. */
   return {
     ...(row as unknown as WorkItem), repositories, changed_seq: changed, takes_linear_ticket: boolean(row.takes_linear_ticket),
+    start_sign_off: startSignOff(row.start_sign_off),
     ...(row.suggestion !== undefined && { suggestion: readSuggestion(row.suggestion) }),
   };
+}
+
+/* A work item with no `start_sign_off` is out of shape, as one with no
+   `takes_linear_ticket` is. */
+function startSignOff(value: unknown): StartSignOff | null {
+  if (value === null) return null;
+  const fields = record(value);
+  return { session_id: text(fields.session_id), linear_ticket_due: boolean(fields.linear_ticket_due) };
 }
 
 /* A suggestion this build can't read, such as one with a depth a newer

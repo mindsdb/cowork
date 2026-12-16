@@ -10,7 +10,6 @@ import type { StartState } from '../start/HostedStartComposer';
 import { antonRefusalLine, LaunchRefusalNote } from '../launch/LaunchChecks';
 import { useOpenFactoryProjectKinds } from '../projectSettings/FactoryProjectSettings';
 import { DecisionTray } from '../../code/DecisionTray';
-import { useWorkItemActions } from '../keys/workItemActions';
 import { effortLabel } from '../../code/reasoning';
 import { ActionBar, shortcutHint, type ActionBarProps } from '../../components/ui/ActionBar';
 import { MarkdownContent } from '../../components/markdown/MarkdownContent';
@@ -19,7 +18,7 @@ import { Textarea } from '../../components/ui/Input';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { oneLineText, textUnderOneLine } from '../../../../shared/factory-one-line';
 import {
-  LIBRARY_MAX_BODY_BYTES, LINEAR_ANSWER_REFUSALS, LINEAR_DECISIONS, LINEAR_DESCRIPTION_MAX_CHARS, LINEAR_TITLE_MAX_CHARS,
+  FINAL_HANDOFF_WITHDRAWAL, LIBRARY_MAX_BODY_BYTES, LINEAR_ANSWER_REFUSALS, LINEAR_DECISIONS, LINEAR_DESCRIPTION_MAX_CHARS, LINEAR_TITLE_MAX_CHARS,
   PLAN_NOTE_MAX_CHARS, PLAN_RESTART_UNAVAILABLE, type WorkItemMode,
 } from '../../../../shared/factory-contract';
 import {
@@ -192,6 +191,9 @@ const withdrawalLabels = new Map([
      covers the conversation the plan was reported in (cowork-server's
      withdraw_hosted_plan_on_conversation_change, cowork/factory/handoffs.py). */
   ['Conversation changed', 'conversationChanged'],
+  /* The sidecar closes a flow's last agent's hand-off as it records it, so
+     its closing note asks nothing and waits only in History. */
+  [FINAL_HANDOFF_WITHDRAWAL, 'workDone'],
 ]);
 
 /* Why the card's answer didn't go through, by the message each shows. The
@@ -330,9 +332,12 @@ function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
   if (ask.state === 'open') {
     if (ask.sent_at) return 'sent';
     if (tabOnly && (isEngineAsk(ask) || isAntonAsk(ask))) return 'onAgentPage';
-    /* A hook's draft PR ask: the Terminal's allow only lets the call reach
-       the tool, which then takes the ask over and waits for Allow once here. */
-    if (tabOnly) return isDraftPrAsk(ask) && !ask.secret ? 'draftPrTerminal' : 'terminal';
+    /* A hook's draft PR or Linear ask: the Terminal's allow only lets the
+       call reach the tool, which then takes the ask over and waits for the
+       approval here. */
+    if (tabOnly && !ask.secret && isDraftPrAsk(ask)) return 'draftPrTerminal';
+    if (tabOnly && !ask.secret && ask.linear_write) return 'linearTerminal';
+    if (tabOnly) return 'terminal';
     if (elapsed) return 'timeUp';
   }
   return ask.state;
@@ -583,7 +588,6 @@ const ROW_CHOICES_MAX = 4;
 
 export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAnswer, onOpenTerminal, onOpenAgent = openFactoryAgentPage, inAgentView = false, onShowEarlierAsk, onOpenPage, onStarted, onOutcome, announce = true, recovery, models, modelMeta, terminalBelow = false,
   layout = 'card', keptError = null, keptNote, onErrorChange }: AskCardProps) {
-  const { close } = useWorkItemActions();
   const { t } = useTranslation('factory');
   const row = layout === 'row';
   const history = layout === 'history';
@@ -762,8 +766,6 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     setFailure(null);
     try {
       await onAnswer(ask.ask_id, body);
-      /* The sidecar took Create the ticket or Not now, so the user's text is done. */
-      if (ticket) setEditedTicket(undefined);
     } catch (cause) {
       /* A refusal because the agent no longer waits is no failure to send.
          After hold_lost, the sidecar has left the ask to the agent's page or
@@ -960,11 +962,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
   if (open && openFinding) actions.secondary = { label: t('asks.pageQuestion.openFinding'), onClick: openFinding };
 
   if (open && handoff && !tabOnly && !ask.secret && openedSeq) {
-    if (handoff.kind === 'final' && handoff.flow_agent === 'answer' && ask.work_item_id && close) {
-      const id = ask.work_item_id;
-      actions.primary = { label: t('keys.close', { ns: 'factoryInbox' }),
-        onClick: () => close([id]) };
-    } else if (handoff.kind === 'next' && !proposal) {
+    if (handoff.kind === 'next' && !proposal) {
       actions.secondary = { label: t('handoff.notNow'), disabled: !canAnswer,
         onClick: () => void send({ decision: 'not_now', opened_seq: openedSeq, memory_level: memoryLevel }) };
     } else if (approvablePlan(ask, handoff)) {

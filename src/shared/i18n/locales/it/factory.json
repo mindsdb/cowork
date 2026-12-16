@@ -463,6 +463,7 @@
       "expired": "Scaduta",
       "terminal": "Rispondi nel suo terminale",
       "draftPrTerminal": "Lascia passare la chiamata nel suo terminale; nulla arriva su GitHub finché non scegli «Consenti una volta» qui.",
+      "linearTerminal": "Lascia passare la chiamata nel suo terminale; nulla arriva su Linear finché non la approvi qui.",
       "denied": "Negato da te",
       "create_ticket": "Ticket approvato da te",
       "create_sub_issues": "Sottoticket approvati da te",
@@ -485,6 +486,7 @@
       "superseded": "Sostituita da una richiesta più recente",
       "planRevised": "Piano rivisto",
       "conversationChanged": "Conversazione cambiata",
+      "workDone": "Completato",
       "notStarted": "Non avviato",
       "workItemChanged": "Non avviato: l’attività è cambiata",
       "workItemClosed": "Non avviato: l’attività è stata chiusa",
@@ -1376,7 +1378,8 @@
       "open_sends_limit": "Non inviato: {agent} ha troppi invii aperti. In Inviati, dentro Commenti e note delle pagine da cui li hai inviati, premi Risolvi o Riporta nel vassoio su alcuni, poi reinvia le note.",
       "removed_by_user": "Rimosso dalla coda. Le tue note sono di nuovo nel vassoio.",
       "restarted": "Cowork si è riavviato prima dell’invio.",
-      "switched_accounts": "Cowork ha cambiato account prima dell’invio."
+      "switched_accounts": "Cowork ha cambiato account prima dell’invio.",
+      "checkout_unavailable": "Non inviato: la cartella di lavoro salvata di {agent} non è disponibile. Invia le tue note al coordinatore."
     },
     "screen": {
       "menuOrDialog": "Non inviato: Cowork ha visto un menu o un dialogo in {agent}. Chiudilo, premi Ctrl+U finché l’input è vuoto, poi reinvia le note. Se non ce n’è nessuno, Cowork non sa ancora leggere questa scheda.",

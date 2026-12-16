@@ -127,8 +127,8 @@
   },
   "startBox": {
     "linearSetup": {
-      "noAccount": "Linear ist nicht verbunden. Verbinden Sie Linear unter „{apps}“. Wählen Sie dann unter „{connections}“ in diesem Projekt das Konto aus und geben Sie den Teamschlüssel ein.",
-      "noSelection": "Um dieses Ticket zu lesen, wählen Sie unter „{connections}“ in diesem Projekt Ihr Linear-Konto aus und geben Sie den Teamschlüssel ein.",
+      "noAccount": "Linear ist nicht verbunden. Verbinden Sie Linear unter „{apps}“. Wählen Sie dann unter „{connections}“ in diesem Projekt das Konto aus und geben Sie das Teamkürzel ein.",
+      "noSelection": "Um dieses Ticket zu lesen, wählen Sie unter „{connections}“ in diesem Projekt Ihr Linear-Konto aus und geben Sie das Teamkürzel ein.",
       "connect": "Linear verbinden",
       "select": "Projektverbindungen öffnen"
     },
@@ -463,6 +463,7 @@
       "expired": "Abgelaufen",
       "terminal": "Im Terminal des Agenten antworten",
       "draftPrTerminal": "Lassen Sie den Aufruf im Terminal des Agenten zu; nichts erreicht GitHub, bevor Sie hier „Einmal erlauben“ wählen.",
+      "linearTerminal": "Lassen Sie den Aufruf im Terminal des Agenten zu; nichts erreicht Linear, bevor Sie es hier genehmigen.",
       "denied": "Von Ihnen abgelehnt",
       "create_ticket": "Ticket von Ihnen genehmigt",
       "create_sub_issues": "Unteraufgaben von Ihnen genehmigt",
@@ -485,6 +486,7 @@
       "superseded": "Durch eine neuere Anfrage ersetzt",
       "planRevised": "Plan überarbeitet",
       "conversationChanged": "Unterhaltung gewechselt",
+      "workDone": "Erledigt",
       "notStarted": "Nicht gestartet",
       "workItemChanged": "Nicht gestartet: Das Arbeitselement hat sich geändert",
       "workItemClosed": "Nicht gestartet: Das Arbeitselement wurde geschlossen",
@@ -1376,7 +1378,8 @@
       "open_sends_limit": "Nicht gesendet: {agent} hat zu viele offene Sendungen. Wählen Sie unter „Gesendet“ in „Kommentare und Notizen“ auf den Seiten der Sendungen bei einigen „Erledigen“ oder „Zurück in die Ablage“, und senden Sie dann neu.",
       "removed_by_user": "Aus der Warteschlange entfernt. Ihre Notizen sind wieder in der Ablage.",
       "restarted": "Cowork wurde neu gestartet, bevor dies gesendet wurde.",
-      "switched_accounts": "Cowork hat das Konto gewechselt, bevor dies gesendet wurde."
+      "switched_accounts": "Cowork hat das Konto gewechselt, bevor dies gesendet wurde.",
+      "checkout_unavailable": "Nicht gesendet: Der gespeicherte Arbeitsordner von {agent} ist nicht verfügbar. Senden Sie Ihre Notizen an den Koordinator."
     },
     "screen": {
       "menuOrDialog": "Nicht gesendet: Cowork sah in {agent} ein Menü oder einen Dialog. Schließen Sie, was offen ist, leeren Sie die Eingabe mit Ctrl+U und senden Sie dann neu. Ist nichts offen, kann Cowork den Tab noch nicht lesen.",

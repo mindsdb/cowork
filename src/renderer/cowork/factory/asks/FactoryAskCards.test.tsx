@@ -3,10 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FactoryAskCards } from './FactoryAskCards';
 import { AnswerHistoryList } from './AnswerHistory';
-import { WorkItemActionsProvider } from '../keys/workItemActions';
 import { approvablePlan, FactoryAskCard } from './FactoryAskCard';
 import { factoryLaunch } from '../../../platform/host';
-import { ENGINE_WITHDRAWALS, EVENT_SOURCES, FLOW_AGENTS, NO_CODE_FLOW_AGENTS, type FlowAgent } from '../../../../shared/factory-contract';
+import { ENGINE_WITHDRAWALS, EVENT_SOURCES, FINAL_HANDOFF_WITHDRAWAL, FLOW_AGENTS, NO_CODE_FLOW_AGENTS, type FlowAgent } from '../../../../shared/factory-contract';
 import { writesCode } from '../../../../shared/factory-worktree';
 import { type AskOption, type FactoryAsk, type RuleItem } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
@@ -234,6 +233,21 @@ describe('Factory ask cards', () => {
     expect(holder()).toHaveFocus();
     expect(holder()).toBe(askRow(/Check the parser\.$/));
     expect(onAnswer).not.toHaveBeenCalled();
+  });
+
+  /* Build works beside the sub-issues' card, which Cowork opens when the
+     user approves the split, so it holds none of Build's later asks
+     (opened_ahead in cowork-server's cowork/factory/ask_records.py). */
+  it("never names the sub-issues' card that Cowork opened ahead of Build as the earlier ask that holds a queued one", () => {
+    const parts: FactoryAsk = { ...base, ask_id: 'parts', kind: 'reaches_people', source: 'sidecar', grant: null, answerable_in: ['inbox'],
+      summary: 'Create the sub-issues', opened_seq: 16, linear_write: { kind: 'sub_issues', team: 'ENG', priority: 2, parent: 'ENG-12',
+        parts: [{ label: 'a', title: 'Retry the fetch', description: 'At most three times.' }] } };
+    const queued: FactoryAsk = { ...base, ask_id: 'queued', harness: 'claude_code', source: 'hook', opened_seq: 17,
+      opened_at: '2026-12-01T09:31:00Z', queue_blocked: true };
+    const EARLIER = 'Answer Start work’s earlier ask first.';
+    render(list([queued, parts]));
+    expect(screen.getByText(EARLIER)).toBeVisible();
+    expect(screen.queryByRole('button', { name: EARLIER })).toBeNull();
   });
 
   it('stops the repeatedly asking agent through desktop and keeps its ask open for an answer', async () => {
@@ -753,7 +767,7 @@ describe('Codex · MindsHub engine asks', () => {
     expect(onAnswer).not.toHaveBeenCalled();
   });
 
-  it.each(ENGINE_WITHDRAWALS)('names the withdrawal “%s”, which the sidecar’s EngineWithdrawal holds, in its own words', reason => {
+  it.each([...ENGINE_WITHDRAWALS, FINAL_HANDOFF_WITHDRAWAL])('names the withdrawal “%s”, which the sidecar writes, in its own words', reason => {
     render(cards([{ ...engine, state: 'withdrawn', withdrawal_reason: reason }]));
     const status = screen.getByRole('article').querySelector('.factory-ask__line')?.textContent?.split(' · ').at(-1);
     expect(status).not.toBe(english.asks.states.withdrawn);
@@ -2074,6 +2088,18 @@ describe('a History row', () => {
     expect(screen.getByRole('listitem')).not.toHaveTextContent('ExitPlanMode');
   });
 
+  it("shows a last agent's closed hand-off as Done with its closing note, and offers nothing to answer", () => {
+    const answer = chip(closed({ kind: 'next_agent', grant: null, source: 'sidecar', agent_name: 'Review', state: 'withdrawn',
+      withdrawal_reason: FINAL_HANDOFF_WITHDRAWAL, summary: 'Review found nothing to fix; PR #812 is ready.',
+      handoff: { kind: 'final', flow_agent: 'review', report_written: true } }));
+    expect(answer).toHaveTextContent(/^Done$/);
+    const row = screen.getByRole('listitem');
+    expect(row).toHaveTextContent('Review found nothing to fix; PR #812 is ready.');
+    expect(within(row).queryAllByRole('button').map(button => button.textContent)).toEqual(['Details']);
+    expect(within(row).queryByRole('button', { name: 'Close' })).toBeNull();
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+
   it("shows a Claude Code agent's own plan in History's Details as it was approved", async () => {
     chip({ ...hookPlan, decision: 'plan_accepted' });
     await userEvent.click(screen.getByRole('button', { name: 'Details Plan approval Retry the sync job on network errors' }));
@@ -2155,17 +2181,6 @@ describe('a History row', () => {
     expect(chip(closed({ kind: 'next_agent', grant: null, summary: 'Start work runs on?', decision: 'start',
       go_pick: { ...pick, model: null, effort: 'medium' } }))).toHaveTextContent(new RegExp(`^${text}$`));
   });
-});
-
-it("closes the work item through the lifecycle action on Answer's final handoff", async () => {
-  const close = vi.fn();
-  render(<WorkItemActionsProvider value={{ close }}>{list([{
-    ...base, kind: 'next_agent', grant: null, opened_seq: 19, source: 'sidecar',
-    summary: 'Answer written.', handoff: { kind: 'final', flow_agent: 'answer', report_written: true },
-  }])}</WorkItemActionsProvider>);
-  fireEvent.click(await screen.findByRole('button', { name: 'Close' }));
-  expect(close).toHaveBeenCalledExactlyOnceWith([base.work_item_id]);
-  expect(onAnswer).not.toHaveBeenCalled();
 });
 
 describe('a question of more than one line', () => {

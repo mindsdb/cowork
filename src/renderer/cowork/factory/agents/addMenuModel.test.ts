@@ -91,16 +91,20 @@ describe('addEntries', () => {
     expect(addEntries(entry({}, [startWork, idleBuild]), 'loading')[0]).toEqual(expect.objectContaining({ state: 'checking', waits: null }));
   });
 
+  /* The snapshot's start_sign_off says whether the Sign off that counts
+     for Plan left the ticket due and it can still be created. */
   it("says that Build waits for the Linear ticket, not for Plan's hand-off, while the ticket is due after Plan's sign-off", () => {
-    const next = (takesTicket: boolean, history: WorkItemEvent[], plan = idlePlan) =>
-      addEntries(entry({ flow_step: 'start_work', takes_linear_ticket: takesTicket }, [plan]), history)[0];
+    const next = (ticketDue: boolean, history: WorkItemEvent[], plan = idlePlan) => addEntries(entry({ flow_step: 'start_work',
+      takes_linear_ticket: ticketDue, start_sign_off: { session_id: 'plan', linear_ticket_due: ticketDue } }, [plan]), history)[0];
     const due = planSignedOff({ continue_line: true, linear_ticket_due: true });
     expect(next(true, due)).toEqual(expect.objectContaining({ agent: 'build', state: 'off', waits: 'ticket' }));
     expect(next(true, due, agent('plan', ID, { name: 'Start work', flow_agent: 'start_work' })))
       .toEqual(expect.objectContaining({ state: 'off', waits: 'ticket' }));
     /* The same Plan with no ticket due, or whose ticket is recorded or can no longer be created, holds nothing. */
-    expect(next(true, planSignedOff())).toEqual(expect.objectContaining({ state: 'on', waits: null }));
+    expect(next(false, planSignedOff())).toEqual(expect.objectContaining({ state: 'on', waits: null }));
     expect(next(false, due)).toEqual(expect.objectContaining({ state: 'on', waits: null }));
+    /* Before the Sign off that counts, Build waits for that. */
+    expect(addEntries(entry({ flow_step: 'start_work' }, [idlePlan]), due)[0]).toEqual(expect.objectContaining({ state: 'off', waits: 'sign_off' }));
   });
 
   it("turns the next step on while Build's hand-off already proposes it, before the history loads", () => {
@@ -142,9 +146,11 @@ describe('addEntries', () => {
       ['"Review is next" open', entry({}, [startWork, idleBuild], [handoff('review')]), signedOff],
       ['Review\'s Start given, launch pending', entry({}, [startWork, idleBuild]), started],
       ['ended without a hand-off', entry({}, [startWork, endedBuild]), []],
-      ['Plan signed off, Linear ticket due', entry({ flow_step: 'start_work', takes_linear_ticket: true }, [idlePlan]),
-        planSignedOff({ linear_ticket_due: true })],
-      ['Plan signed off, Linear ticket recorded', entry({ flow_step: 'start_work' }, [idlePlan]), planSignedOff({ linear_ticket_due: true })],
+      ['Plan signed off, Linear ticket due', entry({ flow_step: 'start_work', takes_linear_ticket: true,
+        start_sign_off: { session_id: 'plan', linear_ticket_due: true } }, [idlePlan]), planSignedOff({ linear_ticket_due: true })],
+      ['Plan signed off, Linear ticket recorded', entry({ flow_step: 'start_work',
+        start_sign_off: { session_id: 'plan', linear_ticket_due: false } }, [idlePlan]), planSignedOff({ linear_ticket_due: true })],
+      ['Plan not signed off', entry({ flow_step: 'start_work' }, [idlePlan]), planSignedOff({ linear_ticket_due: true })],
     ];
     for (const [name, source, history] of states) {
       const next = addEntries(source, history).find(item => item.kind === 'next');
@@ -170,5 +176,37 @@ describe('addEntries', () => {
 
   it('offers nothing where the bar offers no "+"', () => {
     expect(addEntries(entry({ state: 'done' }, [startWork, doneBuild]), [])).toEqual([]);
+  });
+});
+
+describe("the next step after a Plan whose Sign off the snapshot counts", () => {
+  /* Plan 2 runs again on Plan 1's signed draft and opens no sign-off of its
+     own, so its history holds none (carried_start_draft in cowork-server's
+     cowork/factory/handoffs.py). */
+  const firstPlan = agent('plan-1', ID, { name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done' });
+  const secondPlan = agent('plan-2', ID, { name: 'Start work', flow_agent: 'start_work', group: 'idle', state: 'idle' });
+  const rerun = (ticketDue: boolean) => entry({ flow_step: 'start_work', takes_linear_ticket: ticketDue,
+    start_sign_off: { session_id: 'plan-2', linear_ticket_due: ticketDue } }, [firstPlan, secondPlan]);
+
+  it("says Build waits for the Linear ticket, not for a sign-off, and turns on once the ticket can't be created", () => {
+    expect(addEntries(rerun(true), planSignedOff({ linear_ticket_due: true }))[0])
+      .toEqual(expect.objectContaining({ agent: 'build', state: 'off', waits: 'ticket' }));
+    expect(addEntries(rerun(false), planSignedOff({ linear_ticket_due: true }))[0])
+      .toEqual(expect.objectContaining({ agent: 'build', state: 'on', waits: null }));
+  });
+
+  /* Plan ended with its ticket due, so its ended card offers Run again alone;
+     once the ticket can't be created, the route settles that card through
+     its own Start. */
+  it("turns on beside an ended Plan's card that proposes nothing once the ticket can no longer be created", () => {
+    const donePlan = agent('plan', ID, { name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done' });
+    const card = ask('ended-plan', { kind: 'next_agent', session_id: 'plan', work_item_id: ID, proposal: null,
+      handoff: { kind: 'ended', flow_agent: 'start_work', report_written: true, redo_of: null } } as Partial<FactoryAsk>);
+    const history = [...planSignedOff({ linear_ticket_due: true }), { ...event('ask.opened', { ask_id: 'ended-plan', kind: 'next_agent',
+      handoff: { kind: 'ended', flow_agent: 'start_work', report_written: true, redo_of: null } }), session_id: 'plan' }];
+    const ended = (ticketDue: boolean) => entry({ flow_step: 'start_work', takes_linear_ticket: ticketDue,
+      start_sign_off: { session_id: 'plan', linear_ticket_due: ticketDue } }, [donePlan], [card]);
+    expect(addEntries(ended(false), history)[0]).toEqual(expect.objectContaining({ agent: 'build', state: 'on', waits: null }));
+    expect(addEntries(ended(true), history)[0]).toEqual(expect.objectContaining({ agent: 'build', state: 'off', waits: 'ticket' }));
   });
 });

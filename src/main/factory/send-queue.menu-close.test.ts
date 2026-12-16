@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:26866' }));
 
-import { fixtureScreen, inputScreen } from '../../../tests/helpers/claudeScreens';
+import { ASK_OVER_TEXT_WORDS, askOverTextScreen, fixtureScreen, inputScreen } from '../../../tests/helpers/claudeScreens';
 import { FACTORY_TRAY_NOTES_PATH, type HostedTraySendAnswer, type SendRecordWrite } from '../../shared/factory-contract';
 import type { ScreenRead, ScreenSnapshot } from './claude-screen';
 import type { ClaudeHookSeen } from './cowork-hook';
@@ -19,7 +19,7 @@ import { createTrayTyping, createTypingTurns } from './tray-send';
 /*
  * A Chat message queued while a menu shows in the writer's tab, through the
  * real prompt log (redirects.ts), the real tray typing and the real send
- * queue, over Claude Code 2.1.337's recorded screens. The user answers the
+ * queue, over Claude Code's recorded screens. The user answers the
  * menu in the tab with keys other than a lone digit, Enter or Esc, and the
  * message types once the menu has closed and the box shows empty, within a
  * few of the queue's checks.
@@ -49,19 +49,21 @@ function answered<T>(value: T): SidecarAnswer<T> {
   return { kind: 'answered', value, target: TARGET };
 }
 
-/* The writer's tab: its prompt log is the real counter's, and its screen
-   shows `shown` until Cowork's first write, then Cowork's words in an empty
-   box. */
+/* The writer's tab: its prompt log and tool marks are the real counter's,
+   and its screen shows `shown` until Cowork's first write, then what
+   `drawn` draws from Cowork's writes, or Cowork's words in an empty box. */
 class MenuTab implements TypingTerminal {
   readonly harness = 'claude_code' as const;
   readonly written: string[] = [];
   shown: ScreenSnapshot;
+  drawn: ((written: readonly string[]) => ScreenSnapshot) | null = null;
   constructor(private readonly counter: RedirectCounter, first: ScreenSnapshot) {
     this.shown = first;
   }
   async write(data: string) { this.written.push(data); return { writtenAt: ENTERED } as const; }
   async screen(): Promise<ScreenRead> {
-    return { kind: 'read', screen: this.written.length > 0 ? inputScreen(this.written.filter((data) => data !== '\r').join('')) : this.shown };
+    if (this.written.length === 0) return { kind: 'read', screen: this.shown };
+    return { kind: 'read', screen: this.drawn ? this.drawn(this.written) : inputScreen(this.written.filter((data) => data !== '\r').join('')) };
   }
   promptInput(context: SendContext) { return this.counter.promptInput(SESSION, { ...context, permissionMode: null }); }
   watchTakeBack() { return () => {}; }
@@ -72,7 +74,8 @@ class MenuTab implements TypingTerminal {
   inputMark() { return this.counter.inputMark(); }
   typedSince(mark: number) { return this.counter.keysSince(SESSION, mark); }
   stoppedSince(mark: number) { return this.counter.stopKeysSince(SESSION, mark); }
-  toolPending() { return false; }
+  userKeysSince(mark: number) { return this.counter.userKeysSince(SESSION, mark); }
+  toolPending() { return this.counter.toolPending(SESSION); }
   async inputHold(): Promise<InputHold | null> { return null; }
 }
 
@@ -320,6 +323,156 @@ describe('a Chat message queued while a menu shows in the tab', () => {
       r.tab.shown = (await fixtureScreen('bash-dialog-rejected')).screen;
       expect(await typedWithin(r, SEND_QUEUE_INPUT_RECHECK_MS + 5_000)).toBeNull();
       expect(r.held()).toBe('held:input_not_clear');
+    } finally {
+      r.queue.stop();
+    }
+  });
+});
+
+/* Claude Code 2.1.349's pickers that no hook reports: a command's, which
+   Enter on its / line opens, the rewind list, which Esc Esc on an empty line
+   opens, and Ctrl+R's history search. The prompt log can't tell when one
+   closed, so the message waits on the screen, which shows the picker open
+   and then the box it left. */
+describe('a Chat message queued while a picker no hook reports shows in the tab', () => {
+  it("waits while /model's picker is open, then types once Esc closed it", async () => {
+    const r = await rig('p349-model-picker');
+    try {
+      r.hook('Stop');
+      await r.key('/model\r');
+      await queueWhileOpen(r);
+      await r.clock.advance(SEND_QUEUE_POLL_MS * 5);
+      expect(r.held()).toBe('held:input_not_clear');
+      await r.key('\x1b');
+      r.tab.shown = (await fixtureScreen('p349-model-closed')).screen;
+      expect(await typedWithin(r, SEND_QUEUE_POLL_MS * 3)).not.toBeNull();
+      expect(r.tab.written.join('')).toContain(TEXT);
+    } finally {
+      r.queue.stop();
+    }
+  });
+
+  it("waits through /config's first Esc, which only leaves its search, and types once the second closed it", async () => {
+    const r = await rig('p349-config-open');
+    try {
+      r.hook('Stop');
+      await r.key('/config\r');
+      await queueWhileOpen(r);
+      await r.key('\x1b');
+      r.tab.shown = (await fixtureScreen('p349-config-esc-once')).screen;
+      await r.clock.advance(SEND_QUEUE_POLL_MS * 5);
+      expect(r.tab.written).toEqual([]);
+      await r.key('\x1b');
+      r.tab.shown = (await fixtureScreen('p349-config-closed')).screen;
+      expect(await typedWithin(r, SEND_QUEUE_POLL_MS * 3)).not.toBeNull();
+    } finally {
+      r.queue.stop();
+    }
+  });
+
+  it('waits while the rewind list is open, then types once Esc closed it', async () => {
+    const r = await rig('p349-rewind-list');
+    try {
+      r.hook('Stop');
+      await r.key('\x1b');
+      await r.key('\x1b');
+      await queueWhileOpen(r);
+      await r.clock.advance(SEND_QUEUE_POLL_MS * 5);
+      expect(r.tab.written).toEqual([]);
+      await r.key('\x1b');
+      r.tab.shown = (await fixtureScreen('p349-rewind-closed')).screen;
+      expect(await typedWithin(r, SEND_QUEUE_POLL_MS * 3)).not.toBeNull();
+    } finally {
+      r.queue.stop();
+    }
+  });
+
+  it('waits while the history search is open, then types once Ctrl+C put the empty line back', async () => {
+    const r = await rig('p349-search-query');
+    try {
+      r.hook('Stop');
+      await r.key('\x12');
+      await r.key('probe5');
+      await queueWhileOpen(r);
+      await r.clock.advance(SEND_QUEUE_POLL_MS * 5);
+      expect(r.tab.written).toEqual([]);
+      await r.key('\x03');
+      r.tab.shown = inputScreen('');
+      expect(await typedWithin(r, SEND_QUEUE_POLL_MS * 3)).not.toBeNull();
+    } finally {
+      r.queue.stop();
+    }
+  });
+
+  it('stays queued when Esc closed the history search and kept its match in the box', async () => {
+    const r = await rig('p349-search-query');
+    try {
+      r.hook('Stop');
+      await r.key('\x12');
+      await r.key('probe5');
+      await queueWhileOpen(r);
+      await r.key('\x1b');
+      r.tab.shown = (await fixtureScreen('p349-search-esc')).screen;
+      expect(await typedWithin(r, SEND_QUEUE_INPUT_RECHECK_MS + 5_000)).toBeNull();
+      expect(r.held()).toBe('held:input_not_clear');
+    } finally {
+      r.queue.stop();
+    }
+  });
+
+  it("stays queued when the user typed words after /model's picker closed, which the screen shows", async () => {
+    const r = await rig('p349-model-picker');
+    try {
+      r.hook('Stop');
+      await r.key('/model\r');
+      await queueWhileOpen(r);
+      await r.key('\x1b');
+      await r.key('h');
+      await r.key('i');
+      r.tab.shown = inputScreen('hi');
+      expect(await typedWithin(r, SEND_QUEUE_INPUT_RECHECK_MS + 5_000)).toBeNull();
+      expect(r.tab.written).toEqual([]);
+      expect(r.held()).toBe('held:input_not_clear');
+    } finally {
+      r.queue.stop();
+    }
+  });
+});
+
+/* Claude Code 2.1.348 opens a Bash call's ask over the Chat message whose
+   Enter held for that call, as a live run saw it: the box keeps the words
+   under the ask, which takes no answer until the box is sent or cleared. */
+describe('a Chat message typed while a tool call is on its way to its ask', () => {
+  it('takes the words back out when the ask opens over them, waits again, and types once the user answered the ask', async () => {
+    const r = await rig('idle-empty');
+    const overWords = await askOverTextScreen('words');
+    const cleared = await askOverTextScreen('cleared');
+    try {
+      r.hook('PreToolUse', { toolName: 'Bash', toolUseId: 'toolu_1' });
+      let phase: 'typing' | 'ask' | 'answered' = 'typing';
+      let enterReads = 0;
+      r.tab.drawn = (written) => {
+        const box = written.slice(Math.max(written.lastIndexOf('\r'), written.lastIndexOf('\x15')) + 1).join('');
+        if (phase === 'ask') return written.at(-1) === '\x15' ? cleared : overWords;
+        /* The PermissionRequest hook comes a moment before the ask draws. */
+        if (phase === 'typing' && box === ASK_OVER_TEXT_WORDS && (enterReads += 1) === 3) {
+          r.hook('PermissionRequest', { toolName: 'Bash' });
+          phase = 'ask';
+        }
+        return inputScreen(box, 120);
+      };
+      const outcome = await r.queue.type({ sessionId: SESSION, box: 'dock', text: ASK_OVER_TEXT_WORDS });
+      expect(outcome).toMatchObject({ kind: 'queued', reason: 'input_not_clear' });
+      expect(r.tab.written).toEqual([ASK_OVER_TEXT_WORDS, '\x15']);
+      expect(r.held()).toBe('held:input_not_clear');
+      await r.clock.advance(SEND_QUEUE_POLL_MS * 3);
+      expect(r.tab.written).toEqual([ASK_OVER_TEXT_WORDS, '\x15']);
+      await r.key('\x1b');
+      r.hook('Interrupt', DENIED);
+      phase = 'answered';
+      expect(await typedWithin(r, 3_000)).not.toBeNull();
+      expect(r.tab.written).toEqual([ASK_OVER_TEXT_WORDS, '\x15', ASK_OVER_TEXT_WORDS, '\r']);
+      expect(r.held()).toBe('left');
     } finally {
       r.queue.stop();
     }

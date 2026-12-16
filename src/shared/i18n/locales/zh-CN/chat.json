@@ -22,6 +22,8 @@
       "copyResponse": "复制回复",
       "agentFallback": "智能体",
       "submittedData": "已提交的数据",
+      "deckCopyPptx": "为这份演示文稿制作一份可编辑的 PowerPoint 副本。",
+      "deckCopyGoogleSlides": "为这份演示文稿制作一份 Google 幻灯片副本。",
       "plan": "计划"
     },
     "incomplete": {

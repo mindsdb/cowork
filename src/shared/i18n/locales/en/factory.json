@@ -463,6 +463,7 @@
       "expired": "Expired",
       "terminal": "Answer in its terminal",
       "draftPrTerminal": "Let the call through in its Terminal; nothing reaches GitHub until you Allow once here.",
+      "linearTerminal": "Let the call through in its Terminal; nothing reaches Linear until you approve it here.",
       "denied": "Denied by you",
       "create_ticket": "Ticket approved by you",
       "create_sub_issues": "Sub-issues approved by you",
@@ -485,6 +486,7 @@
       "superseded": "A newer request replaced it",
       "planRevised": "Plan revised",
       "conversationChanged": "Conversation changed",
+      "workDone": "Done",
       "notStarted": "Not started",
       "workItemChanged": "Not started: the work item changed",
       "workItemClosed": "Not started: the work item closed",
@@ -1376,7 +1378,8 @@
       "open_sends_limit": "Not sent: {agent} has too many open sends. Under Sent in Comments and notes on the pages you sent them from, press Resolve or Back to tray on some, then send your notes again.",
       "removed_by_user": "Removed from the queue. Your notes are back in the tray.",
       "restarted": "Cowork restarted before this was sent.",
-      "switched_accounts": "Cowork switched accounts before this was sent."
+      "switched_accounts": "Cowork switched accounts before this was sent.",
+      "checkout_unavailable": "Not sent: {agent}’s saved working folder is unavailable. Send your notes to the coordinator."
     },
     "screen": {
       "menuOrDialog": "Not sent: Cowork saw a menu or dialog in {agent}’s tab. Close it, press Ctrl+U until the input is empty, then send your notes again. If none shows, Cowork can’t read this tab yet.",
