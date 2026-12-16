@@ -15,6 +15,7 @@ import {
   type CodexLaunchInput,
 } from './codex-args';
 import type { CodexAskServer } from './codex-config';
+import { TRAY_CODEX_TAB_PROMPT_MAX_BYTES } from '../../shared/factory-contract';
 import { RESERVED_PORT_NAMES } from '../../shared/factory-worktree';
 
 const HOME = '/Users/me/.cowork-factory/accounts/a1';
@@ -415,6 +416,27 @@ describe('a Codex resume', () => {
       expect(reopened.args).toEqual([...plain.args.slice(0, -1), '--', ID, prompt]);
     }
     expect(() => buildCodexResumeArgs({ ...session, harnessSessionId: null, resumeEffort: null, model: null, prompt: 'ts_1: notes' })).toThrow();
+  });
+
+  /* Codex's TUI runs a prompt that starts with `!` as a shell command, as
+     it does a start line. */
+  it.each(['', '  ', 'notes\0', '!ls', '  !ls', 'ts_1: \uD800'])('refuses the tray reopen prompt %j as a start line', (prompt) => {
+    expect(buildCodexResumeArgs({ ...session, harnessSessionId: ID, resumeEffort: null, model: null, cwd: '/Users/me/wt/one', prompt }))
+      .toEqual({ ok: false, refused: 'start_line' });
+  });
+
+  /* macOS caps a process's arguments and environment together at 1 MiB, so
+     a prompt is measured in UTF-8 bytes, not code points. */
+  it('refuses a tray reopen prompt over TRAY_CODEX_TAB_PROMPT_MAX_BYTES of UTF-8, and takes one at the limit', () => {
+    const reopen = (prompt: string) => buildCodexResumeArgs({
+      ...session, harnessSessionId: ID, resumeEffort: null, model: null, cwd: '/Users/me/wt/one', prompt,
+    });
+    expect(reopen(`ts_1: ${'注'.repeat(300_000)}`)).toEqual({ ok: false, refused: 'start_line' });
+    const atLimit = `ts_1: ${'a'.repeat(TRAY_CODEX_TAB_PROMPT_MAX_BYTES - 'ts_1: '.length)}`;
+    expect(reopen(atLimit).ok).toBe(true);
+    expect(reopen(`${atLimit}a`)).toEqual({ ok: false, refused: 'start_line' });
+    /* A three-byte character that ends past the limit is refused too. */
+    expect(reopen(`${atLimit.slice(0, -1)}注`)).toEqual({ ok: false, refused: 'start_line' });
   });
 
   it.each(['--last', '-c', 'gpt 6', ''])('refuses the model %j on a resume that would pass it, which could read as a flag or split', (model) => {

@@ -12,7 +12,7 @@ const signal = { launch_seq: 7, turn_seq: 11, hook_ready: true, harness_session_
 const agent = {
   ...signal, session_id: id, project_id: '81f989b8-03e1-4577-a3bf-6282bf80acf6', work_item_id: 'item',
   name: 'build agent', flow_agent: 'build', harness: 'claude_code', stopped_at: '2026-12-13T11:00:00Z',
-  pid: null, claude_config_dir: null, launch_mode: 'own_login', conversation_empty: false, input: 'Continue from your resume card.',
+  pid: null, claude_config_dir: null, codex_home: null, launch_mode: 'own_login', conversation_empty: false, input: 'Continue from your resume card.',
   note: { page_id: 'note', version: 1, markdown: '# Resume', written_at: '2026-12-13T10:59:00Z',
     writer_kind: 'external', writer_name: null, changed_since_stop: true },
 } as const;
@@ -28,6 +28,14 @@ describe('session resume wire contract', () => {
     expect(isResumePreview({ ...preview, agent: { ...agent, input: 'unreviewed' } }, id)).toBe(false);
     expect(isResumePreview({ ...preview, coordinator: agent }, id)).toBe(false);
     expect(isResumeEdits([{ session_id: id, markdown: '' }, { session_id: id, markdown: 'again' }])).toBe(false);
+  });
+
+  it("reads a Codex tab's Codex home as a string, null or absent, and rejects any other value", () => {
+    const { codex_home: _, ...withoutHome } = agent;
+    for (const target of [withoutHome, agent, { ...agent, harness: 'codex_tab', codex_home: '/Users/me/.codex' }]) {
+      expect(isResumePreview({ ...preview, agent: target }, id)).toBe(true);
+    }
+    for (const codex_home of [7, false, {}]) expect(isResumePreview({ ...preview, agent: { ...agent, codex_home } }, id)).toBe(false);
   });
 
   it.skipIf(!sidecar)('accepts the paired sidecar models and resolves the same six routes', () => {

@@ -106,17 +106,38 @@ describe('the factory start bridge in the preload', () => {
     expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_LAUNCH, 'ask_1');
   });
 
-  it('exposes factoryTray, wired to its IPC channel', async () => {
+  /* Each member on its own channel, so two swapped channel names, as
+     Reopen's and the composer's reopen send, fail here. */
+  it('exposes factoryTray, wired to its IPC channels', async () => {
     await import('../preload');
     const bridge = exposed.current?.factoryTray as FactoryTrayBridge | undefined;
+    const sessionId = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
     const request = { pageId: 'pg_1', notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12, number: 1 }], sendAnyway: false };
-    const retry = { sendId: 'ts_1', sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000001', pageId: 'pg_1', noteCount: 1, notes: [] };
+    const retry = { sendId: 'ts_1', sessionId, pageId: 'pg_1', noteCount: 1, notes: [] };
+    const transfer = { sendId: 'ts_1', pageId: 'pg_1', noteCount: 1, notes: [] };
+    const receipt = { attemptId: 'at_1', sendId: 'ts_1', sessionId, result: 'written' } as const;
+    const check = { harness: 'claude_code', sessionId, launchSeq: 41 } as const;
+    const reopen = { ...check, sendId: 'ts_1', pageId: 'pg_1', noteCount: 1, notes: [{ note_id: 'tn_1', resolved_version: 3, line: 12 }] };
+    const reopenSend = { ...retry, harness: 'codex_engine', notes: reopen.notes } as const;
 
-    expect(bridge).toMatchObject({ send: expect.any(Function), retry: expect.any(Function) });
-    await bridge?.send(request);
-    expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_TRAY_SEND, request);
-    await bridge?.retry(retry);
-    expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_TRAY_RETRY, retry);
+    expect(bridge).toMatchObject({
+      send: expect.any(Function), retry: expect.any(Function), transfer: expect.any(Function), antonReceipt: expect.any(Function),
+      reopen: expect.any(Function), reopenSend: expect.any(Function), reopenCheck: expect.any(Function),
+    });
+    const calls: [() => Promise<unknown> | undefined, string, unknown][] = [
+      [() => bridge?.send(request), IPC.FACTORY_TRAY_SEND, request],
+      [() => bridge?.retry(retry), IPC.FACTORY_TRAY_RETRY, retry],
+      [() => bridge?.transfer?.(transfer), IPC.FACTORY_TRAY_TRANSFER, transfer],
+      [() => bridge?.antonReceipt?.(receipt), IPC.FACTORY_TRAY_ANTON_RECEIPT, receipt],
+      [() => bridge?.reopen?.(reopen), IPC.FACTORY_TRAY_REOPEN, reopen],
+      [() => bridge?.reopenSend?.(reopenSend), IPC.FACTORY_TRAY_REOPEN_SEND, reopenSend],
+      [() => bridge?.reopenCheck?.(check), IPC.FACTORY_TRAY_REOPEN_CHECK, check],
+    ];
+    for (const [call, channel, body] of calls) {
+      vi.mocked(ipcRenderer.invoke).mockClear();
+      await call();
+      expect(ipcRenderer.invoke).toHaveBeenCalledExactlyOnceWith(channel, body);
+    }
   });
 
   it('exposes factorySendQueue, wired to its IPC channels', async () => {

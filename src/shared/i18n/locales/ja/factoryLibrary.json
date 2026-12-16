@@ -346,22 +346,52 @@
       "writer_failed": "{agent} が失敗しました",
       "writer_limited": "{agent} が使用量の上限に達しました",
       "turn_error": "{agent} のターンがエラーで終了しました",
-      "writer_ended": "{agent} が終了しました"
+      "writer_ended": "{agent} が終了しました",
+      "reopen_unconfirmed": "{agent} は再開しましたが、メモを読んでいません"
     },
     "retry": "再試行",
     "askAgain": "もう一度依頼",
     "reopen": "{agent} を再開",
     "reopening": "{agent} を再開しています…",
     "reopenOff": {
-      "transcript_missing": "{agent} の会話記録が見つからないため、再開できません。メモをコーディネーターに送信してください。",
-      "harness_missing": "このノート PC には {agent} のハーネスがないため、再開できません。メモをコーディネーターに送信してください。"
+      "work_item_closed": "作業項目が終了しているため、{agent} を再開できません。メモをコーディネーターに送信してください。",
+      "task_deleted": "{agent} のコードタスクが削除されたため、再開できません。メモをコーディネーターに送信してください。",
+      "chat_deleted": "{agent} のチャットが削除されたため、再開できません。メモをコーディネーターに送信してください。",
+      "coordinator_replaced": "{agent} は新しいコーディネーターに置き換えられたため、再開できません。メモをコーディネーターに送信してください。",
+      "conversation_unknown": "Cowork は {agent} の Codex の会話を把握していないため、再開できません。メモをコーディネーターに送信してください。",
+      "transcript_missing": "{agent} の会話記録が見つかりません。記録が戻ると「{agent} を再開」でもう一度確認できます。または、メモをコーディネーターに送信してください。",
+      "branch_folder_removed": "{agent} のブランチのフォルダーが削除されたため、再開できません。メモをコーディネーターに送信してください。",
+      "branch_held": "{holder} が {agent} のブランチを使用しているため、{agent} を再開できません。メモをコーディネーターに送信してください。",
+      "branch_held_unnamed": "別のエージェントが {agent} のブランチを使用しているため、{agent} を再開できません。メモをコーディネーターに送信してください。",
+      "harness_missing": "このノート PC には {agent} の実行環境がないため、再開できません。メモをコーディネーターに送信してください。"
+    },
+    "reopenOffAlone": {
+      "work_item_closed": "作業項目が終了しているため、{agent} を再開できません。この送信を解決済みにするか、メモをトレイに戻してください。",
+      "task_deleted": "{agent} のコードタスクが削除されたため、再開できません。この送信を解決済みにするか、メモをトレイに戻してください。",
+      "chat_deleted": "{agent} のチャットが削除されたため、再開できません。この送信を解決済みにするか、メモをトレイに戻してください。",
+      "coordinator_replaced": "{agent} は新しいコーディネーターに置き換えられたため、再開できません。この送信を解決済みにするか、メモをトレイに戻してください。",
+      "conversation_unknown": "Cowork は {agent} の Codex の会話を把握していないため、再開できません。この送信を解決済みにするか、メモをトレイに戻してください。",
+      "transcript_missing": "{agent} の会話記録が見つかりません。記録が戻ると「{agent} を再開」でもう一度確認できます。または、この送信を解決済みにするか、メモをトレイに戻してください。",
+      "branch_folder_removed": "{agent} のブランチのフォルダーが削除されたため、再開できません。この送信を解決済みにするか、メモをトレイに戻してください。",
+      "branch_held": "{holder} が {agent} のブランチを使用しているため、{agent} を再開できません。この送信を解決済みにするか、メモをトレイに戻してください。",
+      "branch_held_unnamed": "別のエージェントが {agent} のブランチを使用しているため、{agent} を再開できません。この送信を解決済みにするか、メモをトレイに戻してください。",
+      "harness_missing": "このノート PC には {agent} の実行環境がないため、再開できません。この送信を解決済みにするか、メモをトレイに戻してください。"
     },
     "resolvedCount": "解決済み ({count})",
     "retryFailed": "もう一度送れませんでした。少し待ってから再試行してください。",
     "retryRefused": "この送信はもう一度送れません。解決済みにするか、メモをトレイに戻してください。",
     "reopenFailed": "{agent} を再開できませんでした。少し待ってから再試行してください。",
     "reopenRefused": "この送信では {agent} を再開できません。コーディネーターに送信するか、解決済みにするか、メモをトレイに戻してください。",
-    "reopenReturned": "{agent} にメモは届きませんでした。メモは元のページのトレイに戻りました。"
+    "reopenRefusedAlone": "この送信では {agent} を再開できません。解決済みにするか、メモをトレイに戻してください。",
+    "reopenHooks": {
+      "hooks_untrusted": "CodexがまだCoworkのフックを信頼していないため、{agent} を再開しませんでした。Codexの/hooksで信頼してから、もう一度「{agent} を再開」をクリックしてください。",
+      "hooks_not_listed": "Codexのフックがオフになっているか読み込まれていないため、{agent} を再開しませんでした。Codexのconfig.tomlでオンにし、/hooksでCoworkのフックを信頼してから、もう一度「{agent} を再開」をクリックしてください。",
+      "hooks_unread": "CodexがCoworkのフックを信頼しているかどうかを確認できなかったため、{agent} を再開しませんでした。/hooksでCodexがフックを信頼していることを確認してから、もう一度「{agent} を再開」をクリックしてください。"
+    },
+    "reopenNotRecorded": "{agent} を再開できませんでした: {reason}。",
+    "reopenReturned": "{agent} にメモは届きませんでした。メモは元のページのトレイに戻りました。",
+    "reopenSkillUnavailable": "{agent} を再開できません: 使用するスキルが8 MBを超えているか、読み取れません。そのスキルを修正するかオフにしてから、もう一度送信してください。",
+    "reopenTeamSourcesUnreadable": "{agent} を再開できません: Coworkがチームのソースの一覧を読み取れません。コードモードのスキルライブラリで確認してから、もう一度送信してください。"
   },
   "trayDelivery": {
     "recipient": "送信先",
@@ -382,7 +412,7 @@
     "resume": "停止中です。送信するとメモを渡して再開します。",
     "resumeWithCoordinator": "停止中です。送信するとコーディネーター、作成者の順に再開します。",
     "endedRecipient": "終了しました。メモは再開の承認を待っています。",
-    "harnessMissing": "このノート PC にはそのハーネスがありません。",
+    "harnessMissing": "このノート PC には {agent} の実行環境がないため、再開できません。",
     "held": "メモは入力を受け付けるまで待機します。",
     "oversize": "メッセージは {length} 文字です。上限は {limit} 文字です。",
     "previewFailed": "メッセージの長さを確認できませんでした。",

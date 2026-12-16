@@ -40,10 +40,8 @@ import {
   type QuitAskAgents, type RestoreCard,
   type ResumeResult, type StartAgainRow, type StoppedLaunch,
 } from '../../shared/factory-launch';
-import type { AntonTrayHandoff, TrayRetryOutcome, TraySendOutcome } from '../../shared/factory-tray';
-import {
-  readSendQueueAction, readSendTypeRequest, type SendQueueActionOutcome, type SendQueueSnapshot, type SendTypeOutcome,
-} from '../../shared/factory-send-queue';
+import { readSendQueueAction, readSendTypeRequest, type SendQueueSnapshot } from '../../shared/factory-send-queue';
+import type { TrayReopenCheckOutcome } from '../../shared/factory-tray';
 import { LAUNCH_CHECK_CODES, type LaunchCheckContext } from '../../shared/factory-launch-checks';
 import type { PermissionReading, PermissionReadRequest } from '../../shared/factory-permission';
 import { IPC } from '../../shared/ipc-channels';
@@ -98,14 +96,14 @@ import { createFactoryRestore, stopPreviousAgent, type FactoryRestore } from './
 import { coworkMcpPath, mintCapabilityTokens, rewriteSessionFolder, writeSessionFolder } from './session-files';
 import { folderReachesAgentConfig, type AgentConfigReach } from './session-settings';
 import { hostedTelemetryEnvironment, readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE } from './telemetry-choice';
-import { lastPermissionMode, missingClaudeTranscript } from './transcript-mode';
+import { lastPermissionMode, missingClaudeTranscript, missingCodexRollout } from './transcript-mode';
 import { factoryAgentEnv, readLoginShellEnv } from './login-shell-env';
 import type { TerminalWriteReceipt } from './terminal-typing';
 import {
   createTrayTyping, createTypingTurns, isRecord, readTrayReopenSendRequest, readTrayTransferRequest, readTrayRetryRequest, readTraySendRequest,
   type TrayRetrier, type TraySender, type TrayTyping,
 } from './tray-send';
-import { createTrayReopen, readTrayReopenRequest, type TrayReopener } from './tray-reopen';
+import { createTrayReopen, readTrayReopenCheckRequest, readTrayReopenRequest, type TrayReopenCalls } from './tray-reopen';
 import { createSendQueue, createSendQueueSidecar, newReleaseAttemptId, newSendRecordId, type SendQueue, type SendQueueClock } from './send-queue';
 import { factoryQuitting, postToSidecar, prepareFactoryWorktrees, releaseFactoryWorktrees, restoreFactoryWorktrees } from './worktrees';
 import { createSideloadDelivery, runClaude, trackedSkillFolders } from './worktree-sideload';
@@ -959,6 +957,40 @@ function trustedCaller(mainWindow: () => BrowserWindow | null, canAccess: (windo
   };
 }
 
+/* A guarded handler's answer to a caller it refuses: `not_main_frame` for
+   one that may not ask, `unavailable` for a request that doesn't read. */
+interface MainFrameRefusal {
+  readonly kind: 'failed';
+  readonly failure: 'not_main_frame' | 'unavailable';
+}
+
+function mainFrameRefused(failure: MainFrameRefusal['failure']): MainFrameRefusal {
+  return { kind: 'failed', failure };
+}
+
+/* Registers `channel` for the main window's top frame alone, on a document
+   that still matches the running store (`trusted`). Any other caller gets
+   `refused('not_main_frame')` and runs nothing, a request `read` can't
+   read gets `refused('unavailable')`, and a document that changed while
+   `run` ran gets `refused('not_main_frame')` in place of its outcome.
+   `refused` answers in the channel's own outcome type, so each channel's
+   outcome must hold both refusals. */
+function handleFromMainFrame<Request, Outcome>(
+  trusted: (event: Electron.IpcMainInvokeEvent) => boolean, mainWindow: () => BrowserWindow | null, channel: string,
+  read: (request: unknown) => Request | null, run: (request: Request) => Promise<Outcome>,
+  refused: (failure: MainFrameRefusal['failure']) => Outcome,
+): void {
+  ipcMain.handle(channel, async (event, request: unknown): Promise<Outcome> => {
+    if (!trusted(event)) return refused('not_main_frame');
+    const readRequest = read(request);
+    if (!readRequest) return refused('unavailable');
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const outcome = await run(readRequest);
+    return trusted(event) && documents.get(window) === origin ? outcome : refused('not_main_frame');
+  });
+}
+
 /* The restore cards the window reads and dismisses, per store
    (close-marker.ts). */
 export interface RestoreCards {
@@ -1292,17 +1324,7 @@ export function registerFactoryResumeHandlers(
    that still matches the running store, may ask, and a document that changed
    while the send ran gets no outcome. */
 export function registerFactoryTrayHandler(send: TraySender, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess): void {
-  const trusted = trustedCaller(mainWindow, canAccess);
-  const notMainFrame: TraySendOutcome = { kind: 'failed', failure: 'not_main_frame' };
-  ipcMain.handle(IPC.FACTORY_TRAY_SEND, async (event, request: unknown): Promise<TraySendOutcome | AntonTrayHandoff> => {
-    if (!trusted(event)) return notMainFrame;
-    const read = readTraySendRequest(request);
-    if (!read) return { kind: 'failed', failure: 'unavailable' };
-    const window = mainWindow()!;
-    const origin = documents.get(window);
-    const outcome = await send(read);
-    return trusted(event) && documents.get(window) === origin ? outcome : notMainFrame;
-  });
+  handleFromMainFrame(trustedCaller(mainWindow, canAccess), mainWindow, IPC.FACTORY_TRAY_SEND, readTraySendRequest, send, mainFrameRefused);
 }
 
 /* A Sent row's Retry or Ask again, under the tray send's rules: only the
@@ -1310,43 +1332,24 @@ export function registerFactoryTrayHandler(send: TraySender, mainWindow: () => B
    store, may ask, and a document that changed while the retry ran gets no
    outcome. */
 export function registerFactoryTrayRetryHandler(retry: TrayRetrier, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess): void {
-  const trusted = trustedCaller(mainWindow, canAccess);
-  const notMainFrame: TraySendOutcome = { kind: 'failed', failure: 'not_main_frame' };
-  ipcMain.handle(IPC.FACTORY_TRAY_RETRY, async (event, request: unknown): Promise<TrayRetryOutcome | AntonTrayHandoff> => {
-    if (!trusted(event)) return notMainFrame;
-    const read = readTrayRetryRequest(request);
-    if (!read) return { kind: 'failed', failure: 'unavailable' };
-    const window = mainWindow()!;
-    const origin = documents.get(window);
-    const outcome = await retry(read);
-    return trusted(event) && documents.get(window) === origin ? outcome : notMainFrame;
-  });
+  handleFromMainFrame(trustedCaller(mainWindow, canAccess), mainWindow, IPC.FACTORY_TRAY_RETRY, readTrayRetryRequest, retry, mainFrameRefused);
 }
 
-/* A Proposed send's Reopen of a Claude Code or Codex tab writer, and the
-   send of its notes from a Codex · MindsHub or Anton writer's Chat
-   composer, under the tray send's rules: only the main window's top frame,
-   on a document that still matches the running store, may ask, and a
-   document that changed while either ran gets no outcome. */
+/* A Proposed send's Reopen of a Claude Code or Codex tab writer, the check
+   of its conversation before the go, and the send of its notes from a
+   Codex · MindsHub or Anton writer's Chat composer, under the tray send's
+   rules: only the main window's top frame, on a document that still
+   matches the running store, may ask, and a document that changed while
+   one ran gets no outcome. A check that may not run answers
+   `not_reopened`, so the window records no go. */
 export function registerFactoryTrayReopenHandlers(
-  reopen: TrayReopener, reopenSend: TrayTyping['reopenSend'], mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess,
+  { check, reopen }: TrayReopenCalls, reopenSend: TrayTyping['reopenSend'], mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess,
 ): void {
   const trusted = trustedCaller(mainWindow, canAccess);
-  const notMainFrame: TraySendOutcome = { kind: 'failed', failure: 'not_main_frame' };
-  const unavailable: TraySendOutcome = { kind: 'failed', failure: 'unavailable' };
-  function handle<Request, Outcome>(channel: string, read: (request: unknown) => Request | null, run: (request: Request) => Promise<Outcome>) {
-    ipcMain.handle(channel, async (event, request: unknown): Promise<Outcome | TraySendOutcome> => {
-      if (!trusted(event)) return notMainFrame;
-      const readRequest = read(request);
-      if (!readRequest) return unavailable;
-      const window = mainWindow()!;
-      const origin = documents.get(window);
-      const outcome = await run(readRequest);
-      return trusted(event) && documents.get(window) === origin ? outcome : notMainFrame;
-    });
-  }
-  handle(IPC.FACTORY_TRAY_REOPEN, readTrayReopenRequest, reopen);
-  handle(IPC.FACTORY_TRAY_REOPEN_SEND, readTrayReopenSendRequest, reopenSend);
+  handleFromMainFrame(trusted, mainWindow, IPC.FACTORY_TRAY_REOPEN, readTrayReopenRequest, reopen, mainFrameRefused);
+  handleFromMainFrame(trusted, mainWindow, IPC.FACTORY_TRAY_REOPEN_SEND, readTrayReopenSendRequest, reopenSend, mainFrameRefused);
+  handleFromMainFrame(trusted, mainWindow, IPC.FACTORY_TRAY_REOPEN_CHECK, readTrayReopenCheckRequest, check,
+    (): TrayReopenCheckOutcome => ({ kind: 'not_reopened', reason: 'unavailable' }));
 }
 
 /* The window's send queue calls (send-queue.ts): its text send, its
@@ -1360,26 +1363,8 @@ export function registerFactorySendQueueHandlers(
   queue: Pick<SendQueue, 'type' | 'act' | 'snapshot'>, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess,
 ): void {
   const trusted = trustedCaller(mainWindow, canAccess);
-  const notMainFrame = { kind: 'failed', failure: 'not_main_frame' } as const;
-  const unavailable = { kind: 'failed', failure: 'unavailable' } as const;
-  ipcMain.handle(IPC.FACTORY_SEND_TYPE, async (event, request: unknown): Promise<SendTypeOutcome> => {
-    if (!trusted(event)) return notMainFrame;
-    const read = readSendTypeRequest(request);
-    if (!read) return unavailable;
-    const window = mainWindow()!;
-    const origin = documents.get(window);
-    const outcome = await queue.type(read);
-    return trusted(event) && documents.get(window) === origin ? outcome : notMainFrame;
-  });
-  ipcMain.handle(IPC.FACTORY_SEND_QUEUE_ACT, async (event, action: unknown): Promise<SendQueueActionOutcome> => {
-    if (!trusted(event)) return notMainFrame;
-    const read = readSendQueueAction(action);
-    if (!read) return unavailable;
-    const window = mainWindow()!;
-    const origin = documents.get(window);
-    const outcome = await queue.act(read);
-    return trusted(event) && documents.get(window) === origin ? outcome : notMainFrame;
-  });
+  handleFromMainFrame(trusted, mainWindow, IPC.FACTORY_SEND_TYPE, readSendTypeRequest, (read) => queue.type(read), mainFrameRefused);
+  handleFromMainFrame(trusted, mainWindow, IPC.FACTORY_SEND_QUEUE_ACT, readSendQueueAction, (read) => queue.act(read), mainFrameRefused);
   ipcMain.handle(IPC.FACTORY_SEND_QUEUE_SNAPSHOT, (event): SendQueueSnapshot => (
     trusted(event) ? queue.snapshot() : { queues: [], returned: [] }
   ));
@@ -1568,19 +1553,12 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
   registerFactoryTrayReopenHandlers(createTrayReopen({
     launcher: currentLauncher, tray: typing,
     missingTranscript: missingClaudeTranscript,
+    missingRollout: missingCodexRollout,
     reportMissingTranscript: evidence => reportMissingTranscript({ fetch, sidecar: launchSidecarTarget }, evidence),
     readReopenTarget: sessionId => resume.reopenTarget(sessionId),
   }), typing.reopenSend, mainWindow);
   const trayCaller = trustedCaller(mainWindow, documentCanAccess);
-  ipcMain.handle(IPC.FACTORY_TRAY_TRANSFER, async (event, request: unknown) => {
-    if (!trayCaller(event)) return { kind: 'failed', failure: 'not_main_frame' };
-    const read = readTrayTransferRequest(request);
-    if (!read) return { kind: 'failed', failure: 'unavailable' };
-    const window = mainWindow()!;
-    const origin = documents.get(window);
-    const outcome = await typing.transfer(read);
-    return trayCaller(event) && documents.get(window) === origin ? outcome : { kind: 'failed', failure: 'not_main_frame' };
-  });
+  handleFromMainFrame(trayCaller, mainWindow, IPC.FACTORY_TRAY_TRANSFER, readTrayTransferRequest, (read) => typing.transfer(read), mainFrameRefused);
   ipcMain.handle(IPC.FACTORY_TRAY_ANTON_RECEIPT, async (event, receipt: unknown) => {
     if (!trayCaller(event) || !isRecord(receipt) || typeof receipt.sendId !== 'string'
       || typeof receipt.sessionId !== 'string' || typeof receipt.attemptId !== 'string' || (receipt.result !== 'written' && receipt.result !== 'not_delivered')) return;

@@ -430,15 +430,21 @@ export type ResumeFailure = (typeof RESUME_FAILURES)[number];
    refusal named none it could read. A relaunch that a Library folder over
    one of the tab's agent config folders stopped names both folders. A
    relaunch the sidecar refused with skill_unavailable names the skill as
-   its headers did, or null when they named none desktop main could read. */
+   its headers did, or null when they named none desktop main could read. A
+   tray send's reopen the sidecar refused with stale_passage names the stale
+   notes as its body did, or none when the body named none desktop main
+   could read. */
 export type ResumeResult =
   | { readonly ok: true }
   | {
     readonly ok: false;
     readonly reason: Exclude<
-      ResumeFailure, 'extra_folder_unavailable' | 'library_folder_overlaps_config' | 'skill_unavailable' | 'mindshub_unavailable' | 'skill_missing' | 'skill_cycle'
+      ResumeFailure,
+      'extra_folder_unavailable' | 'library_folder_overlaps_config' | 'skill_unavailable' | 'mindshub_unavailable' | 'skill_missing' | 'skill_cycle'
+      | 'stale_passage'
     >;
   }
+  | { readonly ok: false; readonly reason: 'stale_passage'; readonly staleNoteIds: readonly string[] }
   | { readonly ok: false; readonly reason: 'skill_missing' | 'skill_cycle'; readonly slug?: string | null; readonly chain?: readonly string[] }
   | { readonly ok: false; readonly reason: 'extra_folder_unavailable'; readonly folder: string | null }
   | { readonly ok: false; readonly reason: 'library_folder_overlaps_config'; readonly overlap: LibraryFolderOverlap }

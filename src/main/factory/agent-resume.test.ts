@@ -98,15 +98,30 @@ describe("the hosted reopen's resume preview", () => {
   it("reads an Ended agent's conversation from its resume preview with reopen", async () => {
     const ended = target('ended', { state: 'done' });
     const h = harness(ended);
-    expect(await h.reopenTarget('ended')).toEqual(ended);
+    expect(await h.reopenTarget('ended')).toEqual({ kind: 'target', target: ended });
     expect(h.events).toEqual(['GET ended/']);
   });
 
-  it('reads nothing once the window lost its document', async () => {
+  it('reads nothing once the window lost its document, and calls that failed', async () => {
     const h = harness(target('ended', { state: 'done' }));
     h.disconnect();
-    expect(await h.reopenTarget('ended')).toBeNull();
+    expect(await h.reopenTarget('ended')).toEqual({ kind: 'failed' });
     expect(h.events).toEqual([]);
+  });
+
+  /* A 409 is the sidecar's own answer that the writer has no preview, so
+     the reopen goes on to the relaunch, whose route refuses it. Anything
+     else read nothing, so the reopen can't tell whether the transcript is
+     there. */
+  it.each([
+    ['refused', 'a 409', async () => new Response(null, { status: 409 })],
+    ['failed', 'a 500', async () => new Response(null, { status: 500 })],
+    ['failed', 'a lost connection', async () => { throw new TypeError('fetch failed'); }],
+    ['failed', 'a body that is no preview of the writer', async () => Response.json({ revision: 'v1', agent: target('other'), coordinator: null })],
+  ] as const)('reads %s from %s', async (kind, _, answer) => {
+    const h = harness(target('ended', { state: 'done' }));
+    const resume = createAgentResume({ ...h.deps, fetch: vi.fn<typeof fetch>(answer) });
+    expect(await resume.reopenTarget('ended')).toEqual({ kind });
   });
 });
 

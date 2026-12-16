@@ -11,8 +11,10 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, us
 import {
   TRAY_RETRY_STATES,
   TRAY_SEND_MAX_NOTES,
+  isOneOf,
   TRAY_SENDING_TIMEOUT_SECONDS,
   type TrayAnchor,
+  type TrayReopen,
   type TrayIntent,
   type TrayWriterHarness,
   type TrayWriterContext,
@@ -28,12 +30,15 @@ import {
 } from '../../../../shared/factory-contract';
 import type { LibraryFolderOverlap } from '../../../../shared/factory-launch';
 import type { SendQueueAction, SendQueueActionOutcome } from '../../../../shared/factory-send-queue';
-import type { ScreenBlocker, TrayReopenOutcome, TrayRetryOutcome, TraySendFailure, TraySendOutcome } from '../../../../shared/factory-tray';
+import {
+  TRAY_SEND_REFUSALS, type ScreenBlocker, type TrayReopenOutcome, type TrayRetryOutcome, type TraySendFailure, type TraySendOutcome,
+} from '../../../../shared/factory-tray';
+import type { NamedLaunchRefusal } from '../launch/LaunchChecks';
 import { sharedTranslator } from '../../../lib/i18n';
 import { factoryLaunch, factoryTray } from '../../../platform/host';
 import { openFactoryAgentPage } from '../agent/agentPage';
 import { AskAnswerRefused, postFactoryAnswer } from '../asks/useFactoryAsks';
-import { bindTrayReopenDraft, holdsOtherDraft, reopenDraftText } from './trayReopenDrafts';
+import { bindTrayReopenDraft, holdsOtherDraft, releaseTrayReopenDraft, releaseTrayReopenDraftsOfPage, reopenDraftText } from './trayReopenDrafts';
 import { coordinatorOf } from '../agents/agentsModel';
 import type { InboxSnapshot } from '../inbox/inboxModel';
 import type { useAgentResume } from '../resume/AgentResume';
@@ -157,16 +162,73 @@ export type TrayNotice =
 
 export type TrayFailure = 'save' | 'remove' | 'resolve' | 'takeBack';
 
+/* Why a Codex tab writer's Reopen stopped before it used the go: its
+   Codex doesn't trust Cowork's hooks, lists none of them, or couldn't say. */
+export const TRAY_HOOKS_REFUSALS = ['hooks_untrusted', 'hooks_not_listed', 'hooks_unread'] as const;
+export type TrayHooksRefusal = (typeof TRAY_HOOKS_REFUSALS)[number];
+
 /* Why a Sent row's last Retry, Ask again or Reopen didn't go: `unavailable`
    for one that may go if tried again, and `refused` for a send the sidecar
    takes no retry of any more (`not_retryable`), whose row offers no Retry
-   after it, or no reopen (the go's `moved_on` or the reopen's
-   `reopen_unavailable`, `go_used` or `branch_not_held`). `anton_too_old`:
-   the sidecar's Anton can't run the reopened writer. `overlap`: a Library
-   folder over one of the writer's agent config folders stopped its Reopen,
-   and the row names both folders, as the agent's page does, so the user can
-   move the config folder and try again. */
-export type TrayRetryError = 'unavailable' | 'refused' | 'anton_too_old' | { readonly overlap: LibraryFolderOverlap };
+   after it, or no reopen (the go's `moved_on`, an ask the go's route no
+   longer knows, or the reopen's `reopen_unavailable`, `go_used` or
+   `branch_not_held`). `anton_too_old`: the sidecar's Anton can't run the
+   reopened writer. `window_proof_required`: the go's route refused the
+   window's proof, so no go was recorded, and the row says why and keeps
+   Reopen. A TrayHooksRefusal: the row says to trust Cowork's hooks in
+   Codex's /hooks and Reopen again. `overlap`: a Library folder over one of
+   the writer's agent config folders stopped its Reopen, and the row names
+   both folders, as the agent's page does, so the user can move the config
+   folder and try again. `refusal`: an extra folder or a skill stopped its
+   Reopen, or the reopen send route refused a skill before it wrote
+   anything, and the row names it with the agent page's words and keeps
+   Reopen. */
+export type TrayRetryError =
+  | 'unavailable' | 'refused' | 'anton_too_old' | 'window_proof_required' | TrayHooksRefusal
+  | { readonly overlap: LibraryFolderOverlap } | { readonly refusal: NamedLaunchRefusal };
+
+/* The row's alert for what a Reopen came to, or null for one that went or
+   whose row's own lines say what happened, as `transcript_missing`. */
+function reopenError(outcome: TrayReopenOutcome | { readonly kind: 'composer' }): TrayRetryError | null {
+  if (outcome.kind === 'reopen_refused') {
+    /* The reopen send route refuses a skill before it writes anything, so
+       the go stays unused for the next Reopen. */
+    return outcome.reason === 'skill_unavailable' || outcome.reason === 'team_sources_unreadable'
+      ? { refusal: { code: 'go_refused', go: outcome.reason } } : 'refused';
+  }
+  if (outcome.kind === 'not_retryable') return 'refused';
+  if (outcome.kind === 'failed') return 'unavailable';
+  if (outcome.kind !== 'not_reopened') return null;
+  switch (outcome.reason) {
+    case 'library_folder_overlaps_config':
+      return { overlap: outcome.overlap };
+    case 'extra_folder_unavailable':
+      return { refusal: outcome.folder === null ? { code: 'go_refused', go: outcome.reason } : { code: outcome.reason, folder: outcome.folder } };
+    case 'skill_unavailable':
+      return { refusal: outcome.skill === null ? { code: 'go_refused', go: outcome.reason } : { code: outcome.reason, skill: outcome.skill } };
+    case 'skill_missing':
+    case 'skill_cycle':
+      return { refusal: { code: 'go_refused', go: outcome.reason, slug: outcome.slug, chain: outcome.chain } };
+    case 'team_sources_unreadable':
+      return { refusal: { code: 'go_refused', go: outcome.reason } };
+    case 'hooks_untrusted':
+    case 'hooks_not_listed':
+    case 'hooks_unread':
+      return outcome.reason;
+    default:
+      return 'unavailable';
+  }
+}
+
+/* The row's alert for a go its route refused: a 409 (`moved_on`, the ask's
+   state, or `anton_too_old`), a window whose proof it refused, or an ask it
+   no longer knows. */
+function goError(cause: unknown): TrayRetryError {
+  if (!(cause instanceof AskAnswerRefused)) return 'unavailable';
+  if (cause.status === 409) return cause.detail === 'anton_too_old' ? 'anton_too_old' : 'refused';
+  if (cause.status === 403 && cause.detail === 'window_proof_required') return 'window_proof_required';
+  return cause.status === 404 ? 'refused' : 'unavailable';
+}
 
 /* The answer of the latest send this window made from a page. The tray
    keeps one per page, so an answer that lands after the user left the page
@@ -271,6 +333,18 @@ function screenHold(outcome: Extract<TraySendOutcome, { kind: 'returned' }>): Sc
 function typedOver(outcome: Extract<TraySendOutcome, { kind: 'returned' }>): boolean {
   return outcome.reason === 'input_not_clear' && outcome.detail === 'screen' && outcome.screen === undefined
     && outcome.leftover === true;
+}
+
+/* Whether a Send to the coordinator moved the send, so it no longer waits
+   on its writer's reopen. A failure or a refusal leaves it where it was,
+   and so does a 422 refusal of the move other than `stale_passage`, which
+   returns the send to the tray. A Codex · MindsHub coordinator's
+   `queue_full` or `engine_unavailable` can also come after the move, and a
+   failure can too. The next read of the page's sends then no longer lists
+   the send as Proposed, which releases it (releaseTrayReopenDraftsOfPage). */
+function movedSend(outcome: TrayRetryOutcome): boolean {
+  if (outcome.kind === 'failed' || outcome.kind === 'not_retryable') return false;
+  return !(outcome.kind === 'returned' && outcome.reason !== 'stale_passage' && isOneOf(TRAY_SEND_REFUSALS, outcome.reason));
 }
 
 /* Why a returned send's notes are in the tray, from its answer. */
@@ -620,6 +694,13 @@ export function useLibraryTray({
   const listedReturnId = listed?.send_id;
   const readerSends = useMemo(() => sendsList.data?.filter(send =>
     send.state !== 'returned' && send.send_id !== listedReturnId), [sendsList.data, listedReturnId]);
+  /* A send the sidecar moved on from Proposed, by a reopen elsewhere, a
+     launch end, a sweep or a Send to the coordinator, takes its notes out of
+     its writer's composer once a read of the page's sends no longer lists
+     it as Proposed. */
+  useEffect(() => {
+    if (sendsList.data) releaseTrayReopenDraftsOfPage(pageId, sendsList.data);
+  }, [pageId, sendsList.data]);
   const openSendCount = sends.rows?.filter(listsAsOpen).length ?? 0;
   /* A refused Back to tray's alert goes once the send came back, as the
      sends list or the return the tray shows says. */
@@ -686,12 +767,17 @@ export function useLibraryTray({
     }
   }
 
+  /* A send whose notes are bound to its writer's composer for a reopen
+     takes them out of it once Resolve, Back to tray or Send to the
+     coordinator moved it. */
   async function resolve(sendId: string): Promise<boolean> {
     const forPage = pageId;
     if (!connected) return false;
+    const row = sends.rows?.find(send => send.send_id === sendId);
     update(forPage, state => ({ busy: new Set([...state.busy, sendId]), failure: null }));
     try {
       await resolveTraySend(sendId, signal());
+      if (row) releaseTrayReopenDraft(row.session_id, sendId);
       const at = new Date().toISOString();
       sendsList.change(forPage, rows => rows.map(row => row.send_id === sendId ? { ...row, state: 'resolved', resolved_at: at } : row));
       if (stillShown(forPage)) sends.reload();
@@ -720,6 +806,7 @@ export function useLibraryTray({
     update(forPage, state => ({ busy: new Set([...state.busy, sendId]), failure: null }));
     try {
       await takeBackTraySend(sendId, signal());
+      releaseTrayReopenDraft(row.session_id, sendId);
       const at = new Date().toISOString();
       sendsList.change(forPage, rows => rows.map(send => send.send_id === sendId
         ? { ...send, state: 'returned', reason: 'taken_back_by_user', closed: true, updated_at: at } : send));
@@ -879,8 +966,10 @@ export function useLibraryTray({
      refuses for good takes the row's Retry away. */
   function canTransfer(send: TraySendRow): boolean {
     if (send.to === 'coordinator' || coordinator.kind === 'none') return false;
-    /* A send that waits on the go to reopen its ended writer. */
-    if (send.state === 'proposed') return true;
+    /* A send that waits on the go to reopen its ended writer, until a
+       reopen used the go: the reopened writer reads the notes then, so the
+       coordinator never gets them too. */
+    if (send.state === 'proposed') return send.reopen?.go !== 'used';
     if (send.state !== 'needs_attention') return false;
     if (send.reason === 'writer_ended' || writerSession(snapshot, send.session_id)?.state === 'done') return true;
     const listed = notesList.data?.writer;
@@ -913,6 +1002,7 @@ export function useLibraryTray({
     }
     retrying.current.delete(sendId);
     update(forPage, state => ({ busy: new Set([...state.busy].filter(id => id !== sendId)) }));
+    if (transfer && movedSend(outcome)) releaseTrayReopenDraft(row.session_id, sendId);
     if (signal().aborted) return null;
     if (outcome.kind === 'already_transferred' || outcome.kind === 'already_retried') {
       if (stillShown(forPage)) {
@@ -947,22 +1037,46 @@ export function useLibraryTray({
       ?? writerSession(snapshot, row.session_id)?.harness ?? undefined;
   }
 
-  /* A Proposed send's Reopen. It records the go first, unless the go is
-     already recorded and unused, as after a reopen whose launch failed. A
-     Claude Code or Codex tab writer reopens through desktop main, with the
-     newest launch its Agents row names. A Codex · MindsHub or Anton writer
-     opens on its Chat with the notes bound to its composer, whose Send
-     reopens it (trayReopenDrafts.ts). A writer whose tab is live again
-     takes the notes as a Retry does, whose outcome shows as a Retry's. A
-     refused go or reopen keeps the row's alert until the next try. */
+  /* A Claude Code or Codex tab writer's reopen, with the newest launch its
+     Agents row names. Desktop main checks the writer's conversation first:
+     one that is gone, or a check that got no answer, records no go. Once
+     the check passes, the window records the go, also when it is already
+     recorded and unused, as after a reopen whose launch failed, which
+     clears a transcript the sidecar marked gone for this send. Then desktop
+     main reopens the writer. */
+  async function reopenHosted(
+    row: TraySendRow, go: TrayReopen, harness: 'claude_code' | 'codex_tab', notes: readonly TrayRetryNote[],
+  ): Promise<TrayReopenOutcome> {
+    const launchSeq = writerSession(snapshot, row.session_id)?.launch_seq;
+    if (!launchSeq) return { kind: 'failed', failure: 'unavailable' };
+    const checked = await factoryTray.reopenCheck({ harness, sessionId: row.session_id, launchSeq });
+    if (checked.kind !== 'checked') return checked;
+    await postFactoryAnswer(go.ask_id, { decision: 'reopen', opened_seq: go.opened_seq }, signal());
+    return factoryTray.reopen({
+      harness, sendId: row.send_id, sessionId: row.session_id, pageId: row.page_id, noteCount: row.note_count, notes, launchSeq,
+    });
+  }
+
+  /* A Proposed send's Reopen. A Claude Code or Codex tab writer reopens
+     through desktop main (reopenHosted), and a transcript the sidecar
+     marked gone leaves its Reopen on, as a check of it again. A Codex ·
+     MindsHub or Anton writer records the go unless it is already recorded
+     and unused, and opens on its Chat with the notes bound to its
+     composer, whose Send reopens it (trayReopenDrafts.ts). Either way the
+     reopen carries the send's notes the reader finds again at the click, as
+     a Retry does. A writer whose tab is live again takes the notes as a
+     Retry does, whose outcome shows as a Retry's. A refused go or reopen
+     keeps the row's alert until the next try. */
   async function reopen(sendId: string, confirmReplace: () => Promise<boolean>): Promise<TrayReopenOutcome | { readonly kind: 'composer' } | null> {
     const forPage = pageId;
     const row = sends.rows?.find(send => send.send_id === sendId);
     const go = row?.state === 'proposed' ? row.reopen : undefined;
     const harness = row && harnessOf(row);
-    if (!connected || !row || !go || go.off || go.go === 'used' || !harness || current.busy.has(sendId) || retrying.current.has(sendId)) return null;
+    const off = go?.off && go.off !== 'transcript_missing';
+    if (!connected || !row || !go || off || go.go === 'used' || !harness || current.busy.has(sendId) || retrying.current.has(sendId)) return null;
     const lineLabel = (line: number) => sharedTranslator('factory')('sendQueue.lineLink', { line });
     const composer = harness === 'codex_engine' || harness === 'anton' ? { harness, text: reopenDraftText(row, lineLabel) } : null;
+    const notes = foundAgain(row, placements);
     if (composer && holdsOtherDraft(row.session_id, composer.harness, composer.text) && !await confirmReplace()) return null;
     if (retrying.current.has(sendId)) return null;
     retrying.current.add(sendId);
@@ -974,27 +1088,21 @@ export function useLibraryTray({
     });
     update(forPage, state => ({ busy: new Set([...state.busy, sendId]) }));
     let outcome: TrayReopenOutcome | { readonly kind: 'composer' } = { kind: 'failed', failure: 'unavailable' };
-    let error: TrayRetryError | null = null;
+    let error: TrayRetryError | null;
     try {
-      if (go.go === 'open') await postFactoryAnswer(go.ask_id, { decision: 'reopen', opened_seq: go.opened_seq }, signal());
-      if (harness === 'claude_code' || harness === 'codex_tab') {
-        const launchSeq = writerSession(snapshot, row.session_id)?.launch_seq;
-        outcome = launchSeq ? await factoryTray.reopen({
-          harness, sendId, sessionId: row.session_id, pageId: row.page_id, noteCount: row.note_count, launchSeq,
-        }) : { kind: 'failed', failure: 'unavailable' };
-      } else if (composer) {
+      if (harness === 'claude_code' || harness === 'codex_tab') outcome = await reopenHosted(row, go, harness, notes);
+      else if (composer) {
+        if (go.go === 'open') await postFactoryAnswer(go.ask_id, { decision: 'reopen', opened_seq: go.opened_seq }, signal());
         bindTrayReopenDraft({
           sessionId: row.session_id, sendId, pageId: row.page_id, noteCount: row.note_count, harness: composer.harness, text: composer.text,
+          notes,
         });
         openFactoryAgentPage(row.session_id);
         outcome = { kind: 'composer' };
       }
-      if (outcome.kind === 'reopen_refused' || outcome.kind === 'not_retryable') error = 'refused';
-      else if (outcome.kind === 'not_reopened' && outcome.reason === 'library_folder_overlaps_config') error = { overlap: outcome.overlap };
-      else if (outcome.kind === 'failed' || outcome.kind === 'not_reopened') error = 'unavailable';
+      error = reopenError(outcome);
     } catch (cause) {
-      error = cause instanceof AskAnswerRefused && cause.status === 409
-        ? cause.detail === 'anton_too_old' ? 'anton_too_old' : 'refused' : 'unavailable';
+      error = goError(cause);
     }
     retrying.current.delete(sendId);
     settle(error);
