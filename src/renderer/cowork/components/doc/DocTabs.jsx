@@ -82,7 +82,7 @@ export function TabStrip({ tabs, activeId, onSelect, idBase, onAdd, unseen }) {
   // A strip with more tabs than room scrolls, and a changed tab past its end
   // kept its dot out of sight (found in the packaged app). That end shows the
   // dot then, and brings the tab into view.
-  const listRef = useRef(null);
+  const listRef = useRef(/** @type {HTMLDivElement | null} */ (null));
   const [offside, setOffside] = useState({ left: null, right: null });
   const measure = useCallback(() => {
     const list = listRef.current;
@@ -136,8 +136,8 @@ export function TabStrip({ tabs, activeId, onSelect, idBase, onAdd, unseen }) {
  */
 export function TabRail({ tabs, activeId, unseen, editable, onSelect, apply, idBase, hidden = false, onHide, addable = true }) {
   const { t } = useTranslation('docs');
-  const [renaming, setRenaming] = useState(null);
-  const [menuFor, setMenuFor] = useState(null);
+  const [renaming, setRenaming] = useState(/** @type {string | null} */ (null));
+  const [menuFor, setMenuFor] = useState(/** @type {string | null} */ (null));
   const arrows = tabKeys({ tabs, activeId, onSelect, idBase, vertical: true });
   const add = async () => {
     const before = new Set(tabs.map((t) => t.id));

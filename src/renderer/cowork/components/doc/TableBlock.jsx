@@ -243,10 +243,10 @@ function RowMenu({ table, row, index, onOps, onAddRow }) {
  */
 export default function TableBlock({ block, editable, onOps, fixedColumns }) {
   const { t } = useTranslation('docs');
-  const wrap = useRef(null);
+  const wrap = useRef(/** @type {HTMLDivElement | null} */ (null));
   const blankRow = () => ({ id: newId('r_'), cells: Object.fromEntries(block.columns.map((c) => [c.id, ''])) });
   // A new row takes the caret, so typing goes into it rather than nowhere.
-  const focusRowAt = useRef(null);
+  const focusRowAt = useRef(/** @type {number | null} */ (null));
   const addRow = (index) => {
     focusRowAt.current = index ?? block.rows.length;
     onOps([{ op: 'add_rows', table: block.id, rows: [blankRow()], ...(index != null ? { index: opIndex(index) } : {}) }]);
