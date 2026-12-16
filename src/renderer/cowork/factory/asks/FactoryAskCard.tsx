@@ -22,7 +22,7 @@ import {
 } from '../../../../shared/factory-contract';
 import {
   agentProposal, answerableNow, ASK_REOPEN_REASONS, askProjectionKey, hasOpeningSequence, isAgentQuestion, isAntonAsk, isDraftPrAsk, isEngineAsk,
-  isHookPlan, isHookQuestion, isPageQuestion, LASTING_ALLOWS, optionValue, takesTypedAnswer, type AskAnswer, type AskOption, type AutoStartHold, type FactoryAsk, type PlanAnswer,
+  isHookPlan, isHookQuestion, isPageQuestion, LASTING_ALLOWS, optionValue, takesTypedAnswer, type AskAnswer, type AutoStartHold, type FactoryAsk, type PlanAnswer,
   type QuestionReply, type RuleItem,
 } from './types';
 import { LinearTicketForm, LinearWritePreview } from './LinearWritePreview';
