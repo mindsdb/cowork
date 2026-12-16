@@ -52,6 +52,13 @@ import type { TrayScreenTurn } from '../../src/shared/factory-contract';
  * ask-over-text-2.1.348.ansi holds Claude Code 2.1.348's permission dialog
  * over a box that holds text, which 2.1.337 never drew (askOverTextScreen).
  *
+ * pickers-2.1.349.ansi holds Claude Code 2.1.349's pickers that no hook
+ * reports, recorded at 120x32 through a Python pty: /model's picker, /config's
+ * dialog before and after the Esc that only leaves its search, the rewind
+ * list, each open and closed with Esc, and Ctrl+R's history search over a
+ * draft and on an empty line, closed with Ctrl+C and with Esc. Its query went
+ * in one chunk, so no other history entry matched on the way.
+ *
  * The .txt fixtures are tmux's captured text from round 6's live runs, for
  * layouts the recording didn't reach in its time: a teammate's dialog, a
  * labeled top rule, a recalled prompt, a question's review, vim's normal mode

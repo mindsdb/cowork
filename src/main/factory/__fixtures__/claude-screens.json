@@ -1683,6 +1683,99 @@
           "turn": "idle"
         }
       ]
+    },
+    {
+      "file": "pickers-2.1.349.ansi",
+      "cols": 120,
+      "rows": 32,
+      "editor_mode": "normal",
+      "recorded": "2026-12-16",
+      "states": [
+        {
+          "label": "p349-model-picker",
+          "offset": 3497,
+          "clear": false,
+          "ready": false,
+          "note": "Claude Code 2.1.349: /model's picker, which takes the box's place"
+        },
+        {
+          "label": "p349-model-closed",
+          "offset": 4695,
+          "clear": true,
+          "ready": false,
+          "note": "Esc closed /model's picker"
+        },
+        {
+          "label": "p349-config-open",
+          "offset": 6945,
+          "clear": false,
+          "ready": false,
+          "note": "/config's dialog with its search focused"
+        },
+        {
+          "label": "p349-config-esc-once",
+          "offset": 7167,
+          "clear": false,
+          "ready": false,
+          "note": "/config's first Esc only left its search"
+        },
+        {
+          "label": "p349-config-closed",
+          "offset": 9077,
+          "clear": true,
+          "ready": false,
+          "note": "a second Esc closed /config's dialog"
+        },
+        {
+          "label": "p349-rewind-list",
+          "offset": 9616,
+          "clear": false,
+          "ready": false,
+          "note": "Esc Esc on the empty idle line opened the rewind list"
+        },
+        {
+          "label": "p349-rewind-closed",
+          "offset": 10538,
+          "clear": true,
+          "ready": false,
+          "note": "Esc closed the rewind list"
+        },
+        {
+          "label": "p349-draft",
+          "offset": 11023,
+          "clear": false,
+          "ready": true,
+          "note": "a draft"
+        },
+        {
+          "label": "p349-search-over-draft",
+          "offset": 11395,
+          "clear": false,
+          "ready": false,
+          "note": "Ctrl+R's search over the draft shows its match"
+        },
+        {
+          "label": "p349-search-ctrl-c",
+          "offset": 11512,
+          "clear": false,
+          "ready": true,
+          "note": "Ctrl+C closed the search and put the draft back"
+        },
+        {
+          "label": "p349-search-query",
+          "offset": 12013,
+          "clear": false,
+          "ready": false,
+          "note": "Ctrl+R's search on the empty line shows its match"
+        },
+        {
+          "label": "p349-search-esc",
+          "offset": 12141,
+          "clear": false,
+          "ready": true,
+          "note": "Esc closed the search and kept its match in the box"
+        }
+      ]
     }
   ],
   "captured_text": [
