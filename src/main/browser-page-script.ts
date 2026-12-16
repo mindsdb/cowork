@@ -54,6 +54,9 @@ export interface PageWorldState {
   observer: MutationObserver | null;
   /** The document and the open shadow roots the watch observes. */
   watched: WeakSet<Node>;
+  /** Node and text changes since the first `changes` request on this document. */
+  changes: number;
+  changeObserver: MutationObserver | null;
 }
 
 export interface Box {
@@ -91,7 +94,10 @@ export type PageWorldRequest =
      `again`: the page went quiet once already in this wait, so the minimum
      for a debounced fetch has passed. `maxMs`: a shorter limit, for a wait
      inside a step. */
-  | { kind: 'quiet'; again: boolean; maxMs?: number };
+  | { kind: 'quiet'; again: boolean; maxMs?: number }
+  /* How many node or text changes the document made since its first
+     `changes` request (ChangeCount). Changes inside shadow roots don't count. */
+  | { kind: 'changes' };
 
 export interface RawSnapshot {
   url: string;
@@ -110,6 +116,10 @@ export interface RawSnapshot {
   sections: PageSection[];
   cards: PageCardGroup[];
   viewport: { width: number; height: number };
+}
+
+export interface ChangeCount {
+  count: number;
 }
 
 /** How a `quiet` request ended: `capped` when the page still changed at its time limit. */
@@ -1012,6 +1022,15 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       return { ok: true };
     case 'quiet':
       return quiet(request.again, request.maxMs ?? QUIET_MAX_MS);
+    case 'changes': {
+      if (!world.changeObserver) {
+        world.changeObserver = new MutationObserver((records) => { world.changes += records.length; });
+        world.changeObserver.observe(doc, { childList: true, characterData: true, subtree: true });
+      }
+      // Records not yet delivered to the callback count too.
+      world.changes += world.changeObserver.takeRecords().length;
+      return { count: world.changes };
+    }
   }
 }
 
@@ -1037,7 +1056,7 @@ const WORLD_STATE_KEY = '__coworkBrowserWorld';
 
 /** The source text that runs `request` in the isolated world. */
 export function pageWorldSource(request: PageWorldRequest): string {
-  const state = `globalThis[${JSON.stringify(WORLD_STATE_KEY)}] ??= { ids: new Map(), byElement: new WeakMap(), next: 1, secret: new WeakSet(), observer: null, watched: new WeakSet() }`;
+  const state = `globalThis[${JSON.stringify(WORLD_STATE_KEY)}] ??= { ids: new Map(), byElement: new WeakMap(), next: 1, secret: new WeakSet(), observer: null, watched: new WeakSet(), changes: 0, changeObserver: null }`;
   return `(${pageWorld.toString()})(document, ${state}, ${JSON.stringify(request)})`;
 }
 

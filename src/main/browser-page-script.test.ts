@@ -4,6 +4,7 @@ import { pageShape, problems } from '../../tests/browser-contract-shapes';
 import {
   challengeKind,
   challengesFrom,
+  type ChangeCount,
   type FocusFieldResult,
   type FocusResult,
   type LocateResult,
@@ -44,7 +45,7 @@ function layout(): void {
 }
 
 const freshWorld = (): PageWorldState => ({
-  ids: new Map(), byElement: new WeakMap(), next: 1, secret: new WeakSet(), observer: null, watched: new WeakSet(),
+  ids: new Map(), byElement: new WeakMap(), next: 1, secret: new WeakSet(), observer: null, watched: new WeakSet(), changes: 0, changeObserver: null,
 });
 
 /* MutationObserver callbacks run after the change, as in a browser. */
@@ -1011,6 +1012,26 @@ describe('the quiet wait', () => {
     } finally {
       clearInterval(ticking);
     }
+  });
+});
+
+describe('the change count', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  it('counts node and text changes from the first request on, and no attribute change', () => {
+    const world = freshWorld();
+    const count = () => (pageWorld(document, world, { kind: 'changes' }) as ChangeCount).count;
+    document.body.innerHTML = '<p id="t">one</p>';
+    expect(count()).toBe(0);
+    const p = document.getElementById('t')!;
+    p.setAttribute('class', 'x');
+    expect(count()).toBe(0);
+    p.firstChild!.nodeValue = 'two';
+    document.body.append(document.createElement('div'));
+    expect(count()).toBe(2);
+    world.changeObserver!.disconnect();
   });
 });
 

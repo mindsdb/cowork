@@ -16,6 +16,8 @@ const electron = vi.hoisted(() => {
     destroyed = false;
     url = 'about:blank';
     world: unknown[] = [];
+    /* What the page answers to a `changes` request. */
+    changes = 0;
     id = 7;
     mainFrame = { framesInSubtree: [] as unknown[] };
     navigationHistory = { canGoBack: () => false, canGoForward: () => false, goBack: vi.fn(), goForward: vi.fn() };
@@ -59,6 +61,7 @@ const electron = vi.hoisted(() => {
       }
       if (code.includes('"kind":"focusedSecret"')) return { secret: false };
       if (code.includes('"kind":"watch"')) return { ok: true };
+      if (code.includes('"kind":"changes"')) return { count: this.changes };
       return { url: this.url, title: 'Title', scroll: { y: 0, height: 600, viewport: 600 }, elements: [], text: '', truncated: false, frames: [], boxes: [], grids: [], sections: [], cards: [], viewport: { width: 800, height: 600 } };
     });
   }
@@ -771,6 +774,67 @@ describe('the wait after a step', () => {
     await vi.advanceTimersByTimeAsync(150);
     expect(worldCalls(contents, 'quiet')).toHaveLength(1);
     expect(ended()).toBe(true);
+  });
+
+  describe('requests that only report on the page', () => {
+    /* Runs a step whose wait holds on `url` until that request's age limit;
+       `during` runs halfway through the hold. Answers how long the wait took. */
+    async function holdOn(tab: InstanceType<typeof ElectronTab>, net: { send: (details: object) => void }, id: number, url: string, during = () => {}) {
+      await step(tab);
+      net.send({ id, webContentsId: 7, resourceType: 'xhr', url });
+      const started = Date.now();
+      const ended = settle(tab);
+      while (!ended()) {
+        await vi.advanceTimersByTimeAsync(50);
+        if (Date.now() - started === 1_500) during();
+      }
+      return Date.now() - started;
+    }
+
+    it('stops counting the endpoint of a request to another host that held the wait to its age limit while the page did not change', async () => {
+      const { tab, contents, net } = setup();
+      quietWith(contents, async () => ({ capped: false }));
+      vi.useFakeTimers();
+      expect(await holdOn(tab, net, 1, 'https://events.other.test/v1/report?x=1')).toBeGreaterThanOrEqual(STEP_REQUEST_MS);
+      expect(diagnostics.diagnostic).toHaveBeenCalledWith('main.browser-view', 'INFO', 'browser_view_request_learned_background');
+      // The same endpoint with another query no longer holds the next step's wait.
+      expect(await holdOn(tab, net, 2, 'https://events.other.test/v1/report?x=2')).toBeLessThan(1_000);
+    });
+
+    it('keeps counting a request the page changed during', async () => {
+      const { tab, contents, net } = setup();
+      quietWith(contents, async () => ({ capped: false }));
+      vi.useFakeTimers();
+      await holdOn(tab, net, 1, 'https://api.other.test/search', () => { contents.changes += 1; });
+      expect(await holdOn(tab, net, 2, 'https://api.other.test/search')).toBeGreaterThanOrEqual(STEP_REQUEST_MS);
+    });
+
+    it("never learns a request to the page's own host, which may bring the step's results", async () => {
+      const { tab, contents, net } = setup();
+      quietWith(contents, async () => ({ capped: false }));
+      vi.useFakeTimers();
+      await holdOn(tab, net, 1, 'https://a.test/dml/graphql');
+      expect(await holdOn(tab, net, 2, 'https://a.test/dml/graphql')).toBeGreaterThanOrEqual(STEP_REQUEST_MS);
+    });
+
+    it('learns nothing when the page does not give its change count', async () => {
+      const { tab, contents, net } = setup();
+      quietWith(contents, async () => ({ capped: false }));
+      const original = contents.executeJavaScriptInIsolatedWorld.getMockImplementation()!;
+      contents.executeJavaScriptInIsolatedWorld.mockImplementation((world: number, scripts: Array<{ code: string }>) =>
+        (scripts[0].code.includes('"kind":"changes"') ? new Promise(() => {}) as ReturnType<typeof original> : original(world, scripts)));
+      vi.useFakeTimers();
+      await holdOn(tab, net, 1, 'https://events.other.test/v1/report');
+      expect(await holdOn(tab, net, 2, 'https://events.other.test/v1/report')).toBeGreaterThanOrEqual(STEP_REQUEST_MS);
+    });
+
+    it('never counts a request to a telemetry endpoint', async () => {
+      const { tab, contents, net } = setup();
+      quietWith(contents, async () => ({ capped: false }));
+      vi.useFakeTimers();
+      expect(await holdOn(tab, net, 1, 'https://sink.other.test/v1/sink')).toBeLessThan(1_000);
+      expect(await holdOn(tab, net, 2, 'https://otel.other.test/v1/Traces/')).toBeLessThan(1_000);
+    });
   });
 
   it('ends a wait for requests at once when the person takes over', async () => {

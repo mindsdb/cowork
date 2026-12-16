@@ -31,6 +31,7 @@ import { BridgeError, type PageSnapshot, STEP_TIMEOUT_MS, type StepRequest } fro
 import { type AgentInput, type Pacing, type Point, realPacing, runStep, type StepHost, withAgentInput } from './browser-input';
 import {
   challengesFrom,
+  type ChangeCount,
   type FocusFieldResult,
   type FocusResult,
   type LocateResult,
@@ -69,6 +70,8 @@ export const STEP_REQUEST_MS = 3_000;
 /* How often the wait for requests looks again, so one that stops counting
    by age ends it. */
 const REQUEST_RECHECK_MS = 250;
+/* How long the wait asks the page for its change count before it learns nothing. */
+const CHANGE_COUNT_MS = 500;
 
 function withTimeout<T>(work: Promise<T>, ms: number, onTimeout: () => Error): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
@@ -465,10 +468,15 @@ export class ElectronTab implements TabView {
         /* Quiet, but a fetch the step started may still bring what it asked
            for: wait for it, then for the page to go quiet again. */
         if (pending() > 0) {
+          const changesBefore = this.changeCount();
           while (pending() > 0 && watch.starts === starts && left() > 0 && !signal.aborted) {
             await watch.until(() => pending() === 0 || watch.starts !== starts, Math.min(REQUEST_RECHECK_MS, left()), signal);
           }
           if (pending() > 0 && watch.starts === starts) return;
+          if (requests && watch.starts === starts && !signal.aborted) {
+            const agedOut = requests.agedOut(contentsId, watch.startedAt, firstQuiet?.at ?? Infinity, STEP_REQUEST_MS, hostOf(this.contents.getURL()));
+            if (agedOut.length) await this.learnBackground(requests, agedOut, changesBefore, left());
+          }
           continue;
         }
         if (typeof outcome === 'object' && outcome.capped) diagnostic('main.browser-view', 'INFO', 'browser_view_quiet_cap');
@@ -481,6 +489,24 @@ export class ElectronTab implements TabView {
       if (this.settling === settling) this.settling = null;
       if (this.stepWatch === watch) this.stepWatch = null;
     }
+  }
+
+  /* The page's change count, or null when the page did not answer. */
+  private changeCount(): Promise<number | null> {
+    return this.runInWorld<ChangeCount>({ kind: 'changes' }).then((answer) => answer.count, () => null);
+  }
+
+  /* Requests the wait held on until their age limit while the page made no
+     node or text change only report on it: the profile stops counting their
+     endpoints. A count the page did not give in time learns nothing. */
+  private async learnBackground(requests: PageRequests, endpoints: string[], changesBefore: Promise<number | null>, leftMs: number): Promise<void> {
+    const counts = await Promise.race([
+      Promise.all([changesBefore, this.changeCount()]),
+      sleep(Math.min(CHANGE_COUNT_MS, leftMs)).then(() => null),
+    ]);
+    if (!counts || counts[0] === null || counts[0] !== counts[1]) return;
+    requests.learnBackground(endpoints);
+    diagnostic('main.browser-view', 'INFO', 'browser_view_request_learned_background');
   }
 
   async screenshot(annotate: boolean, quality: number): Promise<Screenshot> {
