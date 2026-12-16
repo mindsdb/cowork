@@ -19,7 +19,7 @@ import { createTrayTyping, createTypingTurns } from './tray-send';
 /*
  * A Chat message queued while a menu shows in the writer's tab, through the
  * real prompt log (redirects.ts), the real tray typing and the real send
- * queue, over Claude Code 2.1.337's recorded screens. The user answers the
+ * queue, over Claude Code's recorded screens. The user answers the
  * menu in the tab with keys other than a lone digit, Enter or Esc, and the
  * message types once the menu has closed and the box shows empty, within a
  * few of the queue's checks.
@@ -322,6 +322,116 @@ describe('a Chat message queued while a menu shows in the tab', () => {
       r.hook('Interrupt', DENIED);
       r.tab.shown = (await fixtureScreen('bash-dialog-rejected')).screen;
       expect(await typedWithin(r, SEND_QUEUE_INPUT_RECHECK_MS + 5_000)).toBeNull();
+      expect(r.held()).toBe('held:input_not_clear');
+    } finally {
+      r.queue.stop();
+    }
+  });
+});
+
+/* Claude Code 2.1.349's pickers that no hook reports: a command's, which
+   Enter on its / line opens, the rewind list, which Esc Esc on an empty line
+   opens, and Ctrl+R's history search. The prompt log can't tell when one
+   closed, so the message waits on the screen, which shows the picker open
+   and then the box it left. */
+describe('a Chat message queued while a picker no hook reports shows in the tab', () => {
+  it("waits while /model's picker is open, then types once Esc closed it", async () => {
+    const r = await rig('p349-model-picker');
+    try {
+      r.hook('Stop');
+      await r.key('/model\r');
+      await queueWhileOpen(r);
+      await r.clock.advance(SEND_QUEUE_POLL_MS * 5);
+      expect(r.held()).toBe('held:input_not_clear');
+      await r.key('\x1b');
+      r.tab.shown = (await fixtureScreen('p349-model-closed')).screen;
+      expect(await typedWithin(r, SEND_QUEUE_POLL_MS * 3)).not.toBeNull();
+      expect(r.tab.written.join('')).toContain(TEXT);
+    } finally {
+      r.queue.stop();
+    }
+  });
+
+  it("waits through /config's first Esc, which only leaves its search, and types once the second closed it", async () => {
+    const r = await rig('p349-config-open');
+    try {
+      r.hook('Stop');
+      await r.key('/config\r');
+      await queueWhileOpen(r);
+      await r.key('\x1b');
+      r.tab.shown = (await fixtureScreen('p349-config-esc-once')).screen;
+      await r.clock.advance(SEND_QUEUE_POLL_MS * 5);
+      expect(r.tab.written).toEqual([]);
+      await r.key('\x1b');
+      r.tab.shown = (await fixtureScreen('p349-config-closed')).screen;
+      expect(await typedWithin(r, SEND_QUEUE_POLL_MS * 3)).not.toBeNull();
+    } finally {
+      r.queue.stop();
+    }
+  });
+
+  it('waits while the rewind list is open, then types once Esc closed it', async () => {
+    const r = await rig('p349-rewind-list');
+    try {
+      r.hook('Stop');
+      await r.key('\x1b');
+      await r.key('\x1b');
+      await queueWhileOpen(r);
+      await r.clock.advance(SEND_QUEUE_POLL_MS * 5);
+      expect(r.tab.written).toEqual([]);
+      await r.key('\x1b');
+      r.tab.shown = (await fixtureScreen('p349-rewind-closed')).screen;
+      expect(await typedWithin(r, SEND_QUEUE_POLL_MS * 3)).not.toBeNull();
+    } finally {
+      r.queue.stop();
+    }
+  });
+
+  it('waits while the history search is open, then types once Ctrl+C put the empty line back', async () => {
+    const r = await rig('p349-search-query');
+    try {
+      r.hook('Stop');
+      await r.key('\x12');
+      await r.key('probe5');
+      await queueWhileOpen(r);
+      await r.clock.advance(SEND_QUEUE_POLL_MS * 5);
+      expect(r.tab.written).toEqual([]);
+      await r.key('\x03');
+      r.tab.shown = inputScreen('');
+      expect(await typedWithin(r, SEND_QUEUE_POLL_MS * 3)).not.toBeNull();
+    } finally {
+      r.queue.stop();
+    }
+  });
+
+  it('stays queued when Esc closed the history search and kept its match in the box', async () => {
+    const r = await rig('p349-search-query');
+    try {
+      r.hook('Stop');
+      await r.key('\x12');
+      await r.key('probe5');
+      await queueWhileOpen(r);
+      await r.key('\x1b');
+      r.tab.shown = (await fixtureScreen('p349-search-esc')).screen;
+      expect(await typedWithin(r, SEND_QUEUE_INPUT_RECHECK_MS + 5_000)).toBeNull();
+      expect(r.held()).toBe('held:input_not_clear');
+    } finally {
+      r.queue.stop();
+    }
+  });
+
+  it("stays queued when the user typed words after /model's picker closed, which the screen shows", async () => {
+    const r = await rig('p349-model-picker');
+    try {
+      r.hook('Stop');
+      await r.key('/model\r');
+      await queueWhileOpen(r);
+      await r.key('\x1b');
+      await r.key('h');
+      await r.key('i');
+      r.tab.shown = inputScreen('hi');
+      expect(await typedWithin(r, SEND_QUEUE_INPUT_RECHECK_MS + 5_000)).toBeNull();
+      expect(r.tab.written).toEqual([]);
       expect(r.held()).toBe('held:input_not_clear');
     } finally {
       r.queue.stop();

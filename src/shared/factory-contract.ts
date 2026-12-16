@@ -383,6 +383,13 @@ export const ENGINE_WITHDRAWALS = [
 ] as const;
 export type EngineWithdrawal = (typeof ENGINE_WITHDRAWALS)[number];
 
+/* Mirrored as FINAL_HANDOFF_WITHDRAWAL in cowork-server's cowork/factory/contract.py.
+   The reason the sidecar closes a flow's last agent's hand-off with, in the
+   same write that records it, so the closing note asks nothing and stays in
+   History. The ask card labels it (withdrawalLabels in
+   src/renderer/cowork/factory/asks/FactoryAskCard.tsx). */
+export const FINAL_HANDOFF_WITHDRAWAL = 'Work done';
+
 /* Mirrored as CODE_FIRST_AGENTS in cowork-server's cowork/factory/work_item_contracts.py.
    The agents whose first start makes the work item's branch: Build, and Debug
    in a Debug work item. Fix my PR's Review takes its PR's branch at its first

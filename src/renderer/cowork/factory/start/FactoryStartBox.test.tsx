@@ -2874,6 +2874,20 @@ describe('Start while the project’s coordinator prepares new work', () => {
       expect(sentBody()).toMatchObject({ own_picks: { harness: false, model: false, effort: true }, pick: { harness: 'codex_engine', effort: 'high' } });
     });
 
+    /* A text-only draft keeps the engine a fresh draft opens on in its pick. Read as the user's harness after a
+       reload, it would make the box read the engine's row for every kind, such as General's, which runs on Anton. */
+    it('count no harness a fresh draft opened on after a reload, in a shell that runs only the engine', async () => {
+      host.supportsHostedClaude.mockReturnValue(false);
+      const view = renderBox();
+      fireEvent.change(description(), { target: { value: 'Answer the question' } });
+      view.unmount();
+      vi.mocked(readStartPrefill).mockClear();
+      renderBox();
+      await choose('General');
+      await waitFor(() => expect(vi.mocked(readStartPrefill).mock.calls.map(([, kind, , harness]) => [kind, harness]))
+        .toContainEqual(['general', undefined]));
+    });
+
     it('drop from the new request when the sidecar finds no coordinator', async () => {
       const made = vi.mocked(createStartWorkItem).getMockImplementation()!;
       vi.mocked(createStartWorkItem).mockImplementation(async (request, signal, label) => {
