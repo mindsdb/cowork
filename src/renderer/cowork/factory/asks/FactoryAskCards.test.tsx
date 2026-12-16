@@ -2151,6 +2151,21 @@ describe('a question of more than one line', () => {
     expect(screen.getByRole('article')).not.toHaveTextContent('First-time setup');
   });
 
+  it("opens an expired question's whole text from the Details on its one line", async () => {
+    const expired: FactoryAsk = { ...long, state: 'expired', expires_at: '2026-12-01T09:31:00Z' };
+    const view = render(list([expired]));
+    await userEvent.click(screen.getByRole('button', { name: 'Details Add this initiative to the Context page?' }));
+    const dialog = await screen.findByRole('dialog');
+    expectFormatted(dialog);
+    expect(within(dialog).queryByRole('button', { name: 'Add it' })).toBeNull();
+    await closeDetails();
+    /* A one-line question says all of it on the card. */
+    const text = 'Which side?';
+    view.rerender(list([{ ...expired, summary: text, questions: [{ ...long.questions[0], text }] }]));
+    expect(screen.getByRole('heading', { name: text })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /^Details/ })).toBeNull();
+  });
+
   it('splits each question of a set the same way, over its own choices', () => {
     const set: FactoryAsk = { ...long, source: 'hook', harness: 'claude_code', summary: 'AskUserQuestion', questions: [
       { text: 'Which limit?', options: choices('Three'), multi_select: false, is_other: false },

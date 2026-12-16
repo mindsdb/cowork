@@ -449,28 +449,33 @@ function overLimit(text: string, max: number): boolean {
    footnotes, images, link targets and titles, code fence labels, every table
    cell and formulas as text. A code line past the box's edge is marked.
    `headingShift` moves the text's headings under the view's own: 3 on the
-   card, under its h3 question, and 1 in a Details popup, under its h2 title.
-   */
+   card, under its h3 question, and 1 in a Details popup, under its h2
+   title. */
 function AskText({ text, headingShift }: { text: string; headingShift: number }) {
   return <MarkdownContent text={text} softBreaks neutralizeLoopback enableForms={false} enableCharts={false}
     asWritten codeOverflowCue headingShift={headingShift} />;
 }
 
+/* A card's link to its whole summary or question in a popup, as a row's
+   Details opens it. The link is named after the card's question, whose id is
+   `questionId`, as a row's Details is named after its row. */
+function DetailsLink({ questionId, onDetails }: { questionId: string; onDetails: () => void }) {
+  const { t } = useTranslation('factory');
+  const detailsId = useId();
+  return <button type="button" id={detailsId} className="factory-ask__link factory-ask__read-whole" aria-haspopup="dialog"
+    aria-labelledby={`${detailsId} ${questionId}`} onClick={onDetails}>{t('asks.rows.details')}</button>;
+}
+
 /* A hand-off's or a question's text on its card, under the heading or in a
    hand-off's fold, in a box named `label` that scrolls on its own (ScrollBox).
    In the window's smallest size the box is about 96 px tall, so while it cuts
-   the text, a Details link under it opens the whole summary in a popup, as a
-   row's Details does. The link is named after the card's question, whose id is
-   `questionId`, as a row's Details is named after its row. */
+   the text, a Details link under it opens the whole summary (DetailsLink). */
 function SummaryBox({ label, text, id, questionId, onDetails }: {
   label: string; text: string; id?: string; questionId: string; onDetails: () => void;
 }) {
-  const { t } = useTranslation('factory');
-  const detailsId = useId();
   return <ScrollBox label={label} className="factory-ask__summary factory-ask-details__text"
     frameClassName="factory-ask__summary-frame" id={id} text={text}
-    more={<button type="button" id={detailsId} className="factory-ask__link factory-ask__read-whole" aria-haspopup="dialog"
-      aria-labelledby={`${detailsId} ${questionId}`} onClick={onDetails}>{t('asks.rows.details')}</button>}>
+    more={<DetailsLink questionId={questionId} onDetails={onDetails} />}>
     <AskText text={text} headingShift={3} />
   </ScrollBox>;
 }
@@ -1067,28 +1072,50 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     'data-factory-ask': ask.ask_id, 'data-factory-opening': askProjectionKey(ask), 'data-factory-epoch': ask.storeEpoch,
     'data-factory-project': ask.project_id, 'data-factory-ask-state': ask.state,
   };
+  /* The whole summary or question, from the Details under a box that cuts
+     it (SummaryBox) or on an expired question's line, to read: the card keeps
+     its answers. It sits outside the card's wrapper, so Escape in it closes it
+     and never folds the card. It holds nothing to keep, so it renders only
+     while open. */
+  const wholeText = detailsOpen && <AskDetails open onClose={() => setDetailsOpen(false)} title={headings.next ?? label} subtitle={line} content={detailsContent}>
+    <article className="factory-ask factory-ask--details" tabIndex={-1}>
+      <div className="factory-ask-details__panel">
+        {headings.questionText ? <DetailsQuestion headings={headings} />
+          : <div className="factory-ask-details__text"><AskText text={summary} headingShift={1} /></div>}
+      </div>
+    </article>
+  </AskDetails>;
   /* An expired MCP question, an engine ask its engine's own record expired,
      and an Anton ask Anton stopped waiting on, close to one line with the
-     agent to open. Anton's line says when its wait ran out and what Anton did. */
+     agent to open. Anton's line says when its wait ran out and what Anton did.
+     A question of more than one line keeps its Details, since a coordinator's
+     page has no History to read it in. */
   if (!history && (expiredQuestion || expiredAt)) {
     const command = expiredAt && ask.kind === 'permission' ? ask.grant?.command : null;
     const [before, after = ''] = command ? t('asks.engineAskedToRun', { command: COMMAND_SLOT }).split(COMMAND_SLOT) : [];
     const [commandLine, moreLines] = command ? commandFirstLine(command) : ['', false];
-    return <article {...cardIdentity} ref={cardElement} tabIndex={-1} aria-label={[label, workItem].filter(Boolean).join(' · ')}
-      className="factory-ask factory-ask--expired">
-      <div className="min-w-0">
-        <h3 className="code-decision-tray__question">{command
-          ? <>{before}<code>{commandLine}</code>{moreLines && ' …'}{after}</>
-          : antonHeading ?? (asked ? shortLine(asked) : kind)}</h3>
-        {expiredAt
-          ? <PastTime at={expiredAt}
-            words={time => t(antonLines?.expired ?? (ask.kind === 'permission' ? 'asks.engineDenied' : 'asks.expiredAt'), { time })} />
-          : ask.expires_at
-            ? <PastTime at={ask.expires_at} words={time => t('asks.expiredAt', { time })} />
-            : <span>{t('asks.states.expired')}</span>}
-      </div>
-      {sessionId && <Button size="sm" onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</Button>}
-    </article>;
+    const questionId = radioGroupId + '-summary';
+    return <>
+      <article {...cardIdentity} ref={cardElement} tabIndex={-1} aria-label={[label, workItem].filter(Boolean).join(' · ')}
+        className="factory-ask factory-ask--expired">
+        <div className="min-w-0">
+          <h3 id={questionId} className="code-decision-tray__question">{command
+            ? <>{before}<code>{commandLine}</code>{moreLines && ' …'}{after}</>
+            : antonHeading ?? (asked ? shortLine(asked) : kind)}</h3>
+          <div className="factory-ask__expired-line">
+            {expiredAt
+              ? <PastTime at={expiredAt}
+                words={time => t(antonLines?.expired ?? (ask.kind === 'permission' ? 'asks.engineDenied' : 'asks.expiredAt'), { time })} />
+              : ask.expires_at
+                ? <PastTime at={ask.expires_at} words={time => t('asks.expiredAt', { time })} />
+                : <span>{t('asks.states.expired')}</span>}
+            {headings.questionText && <DetailsLink questionId={questionId} onDetails={() => setDetailsOpen(true)} />}
+          </div>
+        </div>
+        {sessionId && <Button size="sm" onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</Button>}
+      </article>
+      {headings.questionText && wholeText}
+    </>;
   }
   /* Only a writer's go starts a build, so only its plan says the build's
      effort: as the Effort and Ultracode rows where the plan carries
@@ -1577,17 +1604,6 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     </article>
     {answerBelow && <p className="factory-ask__answer-below">{t('asks.answerBelow')}</p>}
     </div>
-    {/* The whole summary or question, from the Details under a box that cuts
-        it (SummaryBox), to read: the card keeps its answers. It sits outside
-        the card's wrapper, so Escape in it closes it and never folds the
-        card. It holds nothing to keep, so it renders only while open. */}
-    {detailsOpen && <AskDetails open onClose={() => setDetailsOpen(false)} title={headings.next ?? label} subtitle={line} content={detailsContent}>
-      <article className="factory-ask factory-ask--details" tabIndex={-1}>
-        <div className="factory-ask-details__panel">
-          {headings.questionText ? <DetailsQuestion headings={headings} />
-            : <div className="factory-ask-details__text"><AskText text={summary} headingShift={1} /></div>}
-        </div>
-      </article>
-    </AskDetails>}
+    {wholeText}
   </>);
 }

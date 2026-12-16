@@ -285,6 +285,8 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 .factory-ask--expired h3 { margin-bottom: 2px; color: var(--ink); font-size: 13.5px; font-weight: 500; }
 .factory-ask--expired h3 code { font-family: var(--font-mono); font-size: 12px; }
 .factory-ask--expired .btn { flex-shrink: 0; }
+/* When it expired, then a longer question's Details, which wraps under it. */
+.factory-ask__expired-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
 /* An answered page question, folded into one line beside Open the finding. */
 .factory-ask--answered-line {
   display: flex;
@@ -737,8 +739,11 @@ button.factory-ask-row__note:focus-visible { outline: 2px solid var(--accent); o
 .factory-ask-details__tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .factory-ask-details__refused { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: 6px; color: var(--danger-text); font-size: 11.5px; }
 .factory-ask-details__start { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+/* Its one column takes no width from its words, so a long code line scrolls
+   in its own block and never pushes the text past the popup's edge. */
 .factory-ask-details__panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   flex: 1 1 auto;
   align-content: start;
   gap: 10px;
