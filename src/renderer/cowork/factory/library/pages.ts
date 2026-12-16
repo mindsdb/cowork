@@ -1,5 +1,5 @@
 import { authFetch, BASE } from '../../api';
-import type { FlowAgent } from '../../../../shared/factory-contract';
+import type { FlowAgent, TrayWriterContext } from '../../../../shared/factory-contract';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
 
 // The five Library tabs group the stored kinds. Some pages belong only to
@@ -119,6 +119,7 @@ export function sharedTitles(titles: Iterable<string | null>): Set<string> {
 }
 
 export interface PageDetail extends PageSummary {
+  writer_context?: TrayWriterContext | null;
   // Absent on older sidecars. Only a recorded attachment can create a file card.
   attachment?: { name: string } | null;
   version: number;
@@ -128,8 +129,9 @@ export interface PageDetail extends PageSummary {
 }
 
 /* Who saved a page version, as the sidecar's `PageActor.kind` names it
-   (cowork-server, cowork/factory/library_contracts.py). */
-export const PAGE_ACTOR_KINDS = ['session', 'user', 'external'] as const;
+   (cowork-server, cowork/factory/library_contracts.py). `auto` saves each
+   line of a work item's Auto decision log, a page with no writer. */
+export const PAGE_ACTOR_KINDS = ['session', 'user', 'external', 'auto'] as const;
 export type PageActorKind = (typeof PAGE_ACTOR_KINDS)[number];
 
 /* Who saved a page version, as the sidecar's `PageActor` sends it. For an
@@ -338,6 +340,7 @@ export async function readPage(pageId: string, signal: AbortSignal, projectId?: 
   if (response.status === 404) return null;
   if (!response.ok) throw await refusal(response);
   const page: PageDetail = await response.json();
+  if (page.writer_context != null && !['same', 'restarted', 'ended', 'unknown'].includes(page.writer_context)) page.writer_context = 'unknown';
   if (page.page_id !== pageId) throw new Error('Library returned a different page');
   return projectId === undefined || page.project_id === projectId ? page : null;
 }

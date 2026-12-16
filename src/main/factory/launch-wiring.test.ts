@@ -3,7 +3,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { utilityProcess, type BrowserWindow } from 'electron';
 
 const electron = vi.hoisted(() => ({ handlers: new Map<string, (...args: unknown[]) => unknown>() }));
@@ -64,14 +64,18 @@ import type { LaunchPreflight } from './launch-checks';
 import type { TraySendOutcome } from '../../shared/factory-tray';
 import { CODEX_HOME_MAX_CHARS, type HostedTabSpawned, type RestorableTab } from '../../shared/factory-contract';
 import type { HostedAgentInfo, QuitAskAgents, RestoreCard } from '../../shared/factory-launch';
+import { ChatDraftStore } from './chat-drafts';
 import {
+  dropDoneFactoryChatDrafts, dropFactoryChatDraft, registerFactoryChatDraftHandlers,
   bindFactoryLaunchDocument, captureFactoryLaunchDocument, createClaudeVersionCache, emitTo, factoryLauncherScope, factoryScopeKey, factoryWorkspaceAccount,
   folderExists, forkFactoryPtyHost, forkPtyChild, isOwnersLauncherScope, launchRecoveryStore, launchSidecarTarget, mainCheckoutRoot, QUIT_LIST_WAIT_MS,
   storeSidecarTarget,
-  quitAskAgents, readPtyHostMessage, pushSendQueue, registerFactoryLaunchHandlers, registerFactoryLaunchIpc, registerFactorySendQueueHandlers, registerFactoryResumeHandlers, registerFactoryTrayHandler, registerFactoryTrayRetryHandler, rememberPreflight,
+  quitAskAgents, readPtyHostMessage, parsePlanRestartRequest, pushSendQueue, registerFactoryLaunchHandlers, registerFactoryLaunchIpc,
+  registerFactoryPlanRestartHandler, registerFactorySendQueueHandlers, registerFactoryResumeHandlers, registerFactoryTrayHandler, registerFactoryTrayRetryHandler, rememberPreflight,
   spelledRealpath,
   type RestoreCards,
 } from './launch-wiring';
+import type { PlanRestart } from './plan-restart';
 import type { RestorableTabsResult } from './launch-client';
 import type { TrayRetrier, TraySender } from './tray-send';
 import { createSendQueue, type SendQueue } from './send-queue';
@@ -235,7 +239,7 @@ describe('the stopped agent resume IPC', () => {
 
   it('accepts a preview and confirmation from the current top frame alone', async () => {
     let current = true;
-    const resume = { replaceCoordinator: vi.fn(async () => ({ ok: true as const })), previewStoppedAgent: vi.fn(async () => null), continueStoppedAgent: vi.fn(async () => ({ ok: true as const })) };
+    const resume = { replaceCoordinator: vi.fn(async () => ({ ok: true as const })), previewStoppedAgent: vi.fn(async () => null), continueStoppedAgent: vi.fn(async () => ({ ok: true as const })), typeWhenReady: vi.fn(async () => false) };
     registerFactoryResumeHandlers(resume, () => window, () => current);
     const preview = electron.handlers.get(IPC.FACTORY_RESUME_PREVIEW)!;
     const confirm = electron.handlers.get(IPC.FACTORY_RESUME_CONTINUE)!;
@@ -272,6 +276,44 @@ describe('the stopped agent resume IPC', () => {
   });
 });
 
+describe("the plan restart IPC", () => {
+  const top = { name: 'top' };
+  const window = { isDestroyed: () => false, webContents: { mainFrame: top } } as unknown as BrowserWindow;
+  const SESSION_ID = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
+  const request = { sessionId: SESSION_ID, launchSeq: 41 };
+
+  function call(event: object, ...args: unknown[]) {
+    const handler = electron.handlers.get(IPC.FACTORY_PLAN_RESTART);
+    if (!handler) throw new Error('no plan restart handler');
+    return handler(event, ...args);
+  }
+
+  it("is registered with the launch IPC, at setupIPC's hook", () => {
+    registerFactoryLaunchIpc(() => null);
+    expect(electron.handlers.has(IPC.FACTORY_PLAN_RESTART)).toBe(true);
+  });
+
+  it("hands a well-formed request from the main window's top frame on, and refuses any other", async () => {
+    const restart: PlanRestart = { request: vi.fn(async () => ({ kind: 'restarted' as const })), heldGoStarted: vi.fn() };
+    let current = true;
+    registerFactoryPlanRestartHandler(restart, () => window, () => current);
+    expect(await call({ senderFrame: top }, request)).toEqual({ kind: 'restarted' });
+    /* Only the agent and its launch reach the restart, whatever else the window sends. */
+    expect(await call({ senderFrame: top }, { ...request, launchSeq: 44, note: 'Run the migration first.' })).toEqual({ kind: 'restarted' });
+    expect(restart.request).toHaveBeenNthCalledWith(1, request);
+    expect(restart.request).toHaveBeenNthCalledWith(2, { sessionId: SESSION_ID, launchSeq: 44 });
+    for (const bad of [null, 'restart', { ...request, sessionId: 'build-12' }, { launchSeq: 41 }, { sessionId: SESSION_ID }, { ...request, launchSeq: 0 },
+      { ...request, launchSeq: '41' }, { ...request, launchSeq: 41.5 }, { ...request, launchSeq: null }]) {
+      expect(parsePlanRestartRequest(bad)).toBeNull();
+      expect(await call({ senderFrame: top }, bad)).toEqual({ kind: 'refused' });
+    }
+    expect(await call({ senderFrame: { name: 'frame' } }, request)).toEqual({ kind: 'refused' });
+    current = false;
+    expect(await call({ senderFrame: top }, request)).toEqual({ kind: 'refused' });
+    expect(restart.request).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('the tray send IPC', () => {
   const top = { name: 'top' };
   const window = { isDestroyed: () => false, webContents: { mainFrame: top } } as unknown as BrowserWindow;
@@ -289,6 +331,8 @@ describe('the tray send IPC', () => {
     registerFactoryLaunchIpc(() => null);
     expect(electron.handlers.has(IPC.FACTORY_TRAY_SEND)).toBe(true);
     expect(electron.handlers.has(IPC.FACTORY_TRAY_RETRY)).toBe(true);
+    expect(electron.handlers.has(IPC.FACTORY_TRAY_TRANSFER)).toBe(true);
+    expect(electron.handlers.has(IPC.FACTORY_TRAY_ANTON_RECEIPT)).toBe(true);
     expect(electron.handlers.has(IPC.FACTORY_LAUNCH)).toBe(true);
   });
 
@@ -338,7 +382,7 @@ describe('the tray send IPC', () => {
   });
 
   describe("a Sent row's Retry", () => {
-    const retryRequest = { sendId: 'ts_1', sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000001', pageId: 'pg_1', noteCount: 1 };
+    const retryRequest = { sendId: 'ts_1', sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000001', pageId: 'pg_1', noteCount: 1, notes: [] };
     const retryCall = (event: object, ...args: unknown[]) => {
       const handler = electron.handlers.get(IPC.FACTORY_TRAY_RETRY);
       if (!handler) throw new Error('no tray retry handler');
@@ -580,6 +624,152 @@ describe('the send queue IPC', () => {
   });
 });
 
+describe("the Chat's unsent text IPC", () => {
+  const top = { name: 'top' };
+  const window = { isDestroyed: () => false, webContents: { mainFrame: top } } as unknown as BrowserWindow;
+  const fromTop = { senderFrame: top };
+  const SESSION_ID = '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55';
+  let root: string;
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-draft-ipc-'));
+  });
+  afterEach(() => {
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  function call(channel: string, event: object, ...args: unknown[]) {
+    const handler = electron.handlers.get(channel);
+    if (!handler) throw new Error(`no handler for ${channel}`);
+    return handler(event, ...args);
+  }
+
+  it("is registered with the launch IPC, at setupIPC's hook", () => {
+    registerFactoryLaunchIpc(() => null);
+    expect(electron.handlers.has(IPC.FACTORY_CHAT_DRAFT_READ)).toBe(true);
+    expect(electron.handlers.has(IPC.FACTORY_CHAT_DRAFT_WRITE)).toBe(true);
+  });
+
+  it("reads and writes for the main window's top frame, in the store it names", async () => {
+    const store = new ChatDraftStore(() => root);
+    registerFactoryChatDraftHandlers(store, () => window, () => false, () => true);
+    expect(await call(IPC.FACTORY_CHAT_DRAFT_READ, fromTop, SESSION_ID)).toEqual({ kind: 'read', text: '' });
+    expect(await call(IPC.FACTORY_CHAT_DRAFT_WRITE, fromTop, SESSION_ID, 'Run it again.')).toBe(true);
+    expect(await call(IPC.FACTORY_CHAT_DRAFT_READ, fromTop, SESSION_ID)).toEqual({ kind: 'read', text: 'Run it again.' });
+    expect(new ChatDraftStore(() => root).read(SESSION_ID)).toBe('Run it again.');
+    expect(await call(IPC.FACTORY_CHAT_DRAFT_WRITE, fromTop, SESSION_ID, '')).toBe(true);
+    expect(store.read(SESSION_ID)).toBe('');
+  });
+
+  it('answers failed to a subframe, the preview, a gone frame, no window or an expired store, and reads or writes nothing', async () => {
+    const store = { read: vi.fn(() => 'kept'), write: vi.fn() };
+    let access = true;
+    let current: BrowserWindow | null = window;
+    registerFactoryChatDraftHandlers(store, () => current, () => false, () => access);
+    for (const frame of [{ senderFrame: { name: 'child' } }, { senderFrame: { name: 'preview' } }, { senderFrame: null }]) {
+      expect(await call(IPC.FACTORY_CHAT_DRAFT_READ, frame, SESSION_ID)).toEqual({ kind: 'failed' });
+      expect(await call(IPC.FACTORY_CHAT_DRAFT_WRITE, frame, SESSION_ID, 'x')).toBe(false);
+    }
+    access = false;
+    expect(await call(IPC.FACTORY_CHAT_DRAFT_READ, fromTop, SESSION_ID)).toEqual({ kind: 'failed' });
+    expect(await call(IPC.FACTORY_CHAT_DRAFT_WRITE, fromTop, SESSION_ID, 'x')).toBe(false);
+    access = true;
+    current = null;
+    expect(await call(IPC.FACTORY_CHAT_DRAFT_READ, fromTop, SESSION_ID)).toEqual({ kind: 'failed' });
+    expect(await call(IPC.FACTORY_CHAT_DRAFT_WRITE, fromTop, SESSION_ID, 'x')).toBe(false);
+    expect(store.read).not.toHaveBeenCalled();
+    expect(store.write).not.toHaveBeenCalled();
+  });
+
+  it('answers failed to a malformed call, and passes nothing on', async () => {
+    const store = { read: vi.fn(() => ''), write: vi.fn() };
+    registerFactoryChatDraftHandlers(store, () => window, () => false, () => true);
+    for (const id of [undefined, 7, 'not-a-session', '../' + SESSION_ID]) {
+      expect(await call(IPC.FACTORY_CHAT_DRAFT_READ, fromTop, id)).toEqual({ kind: 'failed' });
+      expect(await call(IPC.FACTORY_CHAT_DRAFT_WRITE, fromTop, id, 'x')).toBe(false);
+    }
+    expect(await call(IPC.FACTORY_CHAT_DRAFT_WRITE, fromTop, SESSION_ID, { text: 'x' })).toBe(false);
+    expect(store.read).not.toHaveBeenCalled();
+    expect(store.write).not.toHaveBeenCalled();
+  });
+
+  /* The window holds its writes after a read that failed, so main's file
+     keeps the words it couldn't read. Root reads a mode-000 file anyway. */
+  it.skipIf(process.getuid?.() === 0)('answers failed when the file is there but unreadable, and leaves it as it was', async () => {
+    const store = new ChatDraftStore(() => root);
+    store.write(SESSION_ID, 'the words main kept');
+    const file = path.join(root, 'factory-chat-drafts', SESSION_ID + '.json');
+    const before = fs.readFileSync(file, 'utf8');
+    registerFactoryChatDraftHandlers(store, () => window, () => false, () => true);
+    fs.chmodSync(file, 0o000);
+    try {
+      expect(await call(IPC.FACTORY_CHAT_DRAFT_READ, fromTop, SESSION_ID)).toEqual({ kind: 'failed' });
+    } finally {
+      fs.chmodSync(file, 0o600);
+    }
+    expect(fs.readFileSync(file, 'utf8')).toBe(before);
+  });
+
+  it('keeps nothing for an agent this run saw end for good, nor once a write fails', async () => {
+    const store = new ChatDraftStore(() => root);
+    const ended = new Set<string>();
+    registerFactoryChatDraftHandlers(store, () => window, (sessionId) => ended.has(sessionId), () => true);
+    ended.add(SESSION_ID);
+    expect(await call(IPC.FACTORY_CHAT_DRAFT_WRITE, fromTop, SESSION_ID, 'late words')).toBe(false);
+    expect(store.read(SESSION_ID)).toBe('');
+    ended.clear();
+    const failing = { read: () => '', write: () => { throw new Error('EACCES'); } };
+    registerFactoryChatDraftHandlers(failing, () => window, () => false, () => true);
+    expect(await call(IPC.FACTORY_CHAT_DRAFT_WRITE, fromTop, SESSION_ID, 'x')).toBe(false);
+  });
+
+  /* The app's launcher drops the text when the agent ends for good, and
+     app.ts drops it once the sidecar deleted the agent's records. An exit
+     that comes back keeps it: a Resume, and a Codex trust step's Start
+     again, whose exit offers no Resume. */
+  it("drops the agent's text in the current store when it ends for good, and at its records delete", () => {
+    server.storeRoot = root;
+    registerFactoryLaunchIpc(() => null);
+    if (!wiring.deps) throw new Error('the app launcher was not built');
+    const store = new ChatDraftStore(() => root);
+    store.write(SESSION_ID, 'unsent');
+    wiring.deps.agentEnded?.(SESSION_ID, true, true);
+    expect(store.read(SESSION_ID)).toBe('unsent');
+    wiring.deps.agentEnded?.(SESSION_ID, false, true);
+    expect(store.read(SESSION_ID)).toBe('unsent');
+    wiring.deps.agentEnded?.(SESSION_ID, false, false);
+    expect(store.read(SESSION_ID)).toBe('');
+    store.write(SESSION_ID, 'typed again');
+    dropFactoryChatDraft(SESSION_ID);
+    expect(store.read(SESSION_ID)).toBe('');
+    server.owner = '';
+    dropFactoryChatDraft(SESSION_ID);
+  });
+
+  /* An agent can reach Done without this run seeing it end, as when a
+     restore gives up, so the store's first snapshot drops its text. */
+  it("drops the text of the store's Done agents at its first snapshot, once per store, and keeps the others'", () => {
+    const running = '7c1d2e3f-4a5b-4c6d-8e7f-901a2b3c4d5e';
+    const later = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-draft-other-'));
+    try {
+      const store = new ChatDraftStore(() => root);
+      for (const [sessionId, text] of [[SESSION_ID, 'done'], [running, 'running'], [later, 'done later']]) store.write(sessionId, text);
+      new ChatDraftStore(() => other).write(SESSION_ID, 'another store');
+      dropDoneFactoryChatDrafts(root, [
+        { session_id: SESSION_ID, name: 'build-1', state: 'done' },
+        { session_id: running, name: 'build-2', state: 'working' },
+        { session_id: later, name: 'build-3' },
+      ]);
+      expect([store.read(SESSION_ID), store.read(running), store.read(later)]).toEqual(['', 'running', 'done later']);
+      expect(new ChatDraftStore(() => other).read(SESSION_ID)).toBe('another store');
+      dropDoneFactoryChatDrafts(root, [{ session_id: later, name: 'build-3', state: 'done' }]);
+      expect(store.read(later)).toBe('done later');
+    } finally {
+      fs.rmSync(other, { recursive: true, force: true });
+    }
+  });
+});
+
 /* Delete all drops the kept Terminal output of the owner's exited tabs in
    every store of the account, so a scope matches its owner, whatever its
    organization or store, and no other owner's. */
@@ -697,6 +887,33 @@ describe('the launch IPC', () => {
     expect(fake.launch).toHaveBeenCalledWith('ask_1', undefined, { harness: 'codex_tab' });
     for (const options of [{ harness: 'codex_engine' }, { harness: 'codex_tab', engineWorkItemId: WORK_ITEM_ID, expectedOpenedSeq: 3 }]) {
       expect(await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, options)).toEqual({ ok: false, refusal: { code: 'not_main_frame' } });
+    }
+    expect(fake.launch).toHaveBeenCalledOnce();
+  });
+
+  it("passes the window's language to the launch, and refuses one that isn't text", async () => {
+    const fake = launcher();
+    registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
+    await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { uiLocale: 'pt-BR' });
+    expect(fake.launch).toHaveBeenCalledExactlyOnceWith('ask_1', undefined, { uiLocale: 'pt-BR' });
+    for (const uiLocale of [7, null, ['pt-BR']]) {
+      expect(await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, { uiLocale })).toEqual({ ok: false, refusal: { code: 'not_main_frame' } });
+    }
+    expect(fake.launch).toHaveBeenCalledOnce();
+  });
+
+  it('accepts an Anton work item for its own opening and refuses crossed harnesses and work items', async () => {
+    const fake = launcher();
+    registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true);
+    const branch = { workItemId: WORK_ITEM_ID, flowAgent: 'build', name: 'jdoe/wi-12-fix' };
+    const branchApproval = { decision: 'start', opened_seq: 8, pick: { harness: 'anton', model: null, effort: null, ultracode: false } };
+    const options = { expectedOpenedSeq: 8, branch, branchApproval, antonWorkItemId: WORK_ITEM_ID };
+    await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, options);
+    expect(fake.launch).toHaveBeenCalledExactlyOnceWith('ask_1', undefined, options);
+    for (const bad of [{ ...options, antonWorkItemId: '00000013-0000-4000-8000-000000000013' }, { ...options, antonWorkItemId: null },
+      { ...options, engineWorkItemId: WORK_ITEM_ID }, { ...options, harness: 'codex_tab' },
+      { ...options, branchApproval: { ...branchApproval, pick: { ...branchApproval.pick, harness: 'codex_engine' } } }]) {
+      expect(await call(IPC.FACTORY_LAUNCH, fromTop, 'ask_1', undefined, bad)).toEqual({ ok: false, refusal: { code: 'not_main_frame' } });
     }
     expect(fake.launch).toHaveBeenCalledOnce();
   });
@@ -1186,14 +1403,15 @@ describe('the restore IPC', () => {
     expect(fake.startAgain).not.toHaveBeenCalled();
   });
 
-  /* A Stopped agent's Start: the window names the row's newest launch and
-     its harness, and main passes only those two fields on. */
+  /* A Stopped agent's Start names the newest launch, its harness, and the
+     project profile when the coordinator's saved payer is MindsHub. */
   it.each(['claude_code', 'codex_tab'] as const)('passes a %s agent the user stopped to the launcher from the top frame only', async (harness) => {
     let access = true;
     const fake = { ...launcher(), resumeStopped: vi.fn(async () => ({ ok: true })) };
     registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => access, undefined, undefined, cards());
-    expect(await call(IPC.FACTORY_RESUME_STOPPED, fromTop, AGENT, { launchSeq: 43, harness, extra: 'dropped' })).toEqual({ ok: true });
-    expect(fake.resumeStopped).toHaveBeenCalledExactlyOnceWith(AGENT, { launchSeq: 43, harness });
+    const launch = { launchSeq: 43, harness, ...(harness === 'claude_code' && { hostedProjectId: 'my-project' }) };
+    expect(await call(IPC.FACTORY_RESUME_STOPPED, fromTop, AGENT, { ...launch, extra: 'dropped' })).toEqual({ ok: true });
+    expect(fake.resumeStopped).toHaveBeenCalledExactlyOnceWith(AGENT, launch);
     expect(await call(IPC.FACTORY_RESUME_STOPPED, fromSubframe, AGENT, { launchSeq: 43, harness })).toEqual({ ok: false, reason: 'not_main_frame' });
     for (const sessionId of [undefined, '', 7, `${AGENT}/..`, AGENT.toUpperCase()]) {
       expect(await call(IPC.FACTORY_RESUME_STOPPED, fromTop, sessionId, { launchSeq: 43, harness })).toEqual({ ok: false, reason: 'not_found' });
@@ -1208,6 +1426,8 @@ describe('the restore IPC', () => {
     registerFactoryLaunchHandlers(fake as unknown as FactoryLauncher, () => window, () => true, undefined, undefined, cards());
     const launches = [
       undefined, 43, null, [43, 'claude_code'],
+      ...['', 'a'.repeat(256), 42, null].map(hostedProjectId => ({ launchSeq: 43, harness: 'claude_code', hostedProjectId })),
+      { launchSeq: 43, harness: 'codex_tab', hostedProjectId: 'project' },
       ...[0, -1, 1.5, '43', null, undefined, Number.MAX_SAFE_INTEGER + 1].map((launchSeq) => ({ launchSeq, harness: 'claude_code' })),
       ...['codex_engine', 'CLAUDE_CODE', '', null, undefined].map((harness) => ({ launchSeq: 43, harness })),
     ];

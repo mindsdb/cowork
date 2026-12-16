@@ -228,12 +228,12 @@ it('answers an open proposal with the effort currently available in its picker',
   }), shown, undefined));
 });
 
-it('starts the proposed agent with the engine picked in its harness menu', async () => {
+it.each([['codex_engine', 'Codex · MindsHub'], ['anton', 'Anton']] as const)('starts the proposed agent with %s picked in its harness menu', async (harness, label) => {
   const proposal = { flow_agent: 'pr_review', harness: 'claude_code', launch_mode: 'own_login',
     model: null, effort: null, ultracode: false, start_line: 'Review the pull request.', proposed_by_session_id: null,
     proposed_by_name: null } as const;
   const row = ask('ask1', { kind: 'next_agent', work_item_id: '00000001-0000-4000-8000-000000000001', opened_seq: 1, proposal });
-  const agent = { harness: 'codex_engine', workItemId: '00000001-0000-4000-8000-000000000001', sessionId: 'engine-session', flowAgent: 'pr_review' };
+  const agent = { harness, workItemId: '00000001-0000-4000-8000-000000000001', sessionId: 'service-session', flowAgent: 'pr_review' };
   const answer = vi.fn().mockResolvedValue({ ok: true, agent });
   const onStarted = vi.fn();
   render(<WorkItemStartAsks asks={[row]} answer={answer} storeKey="owner" workItemId="00000001-0000-4000-8000-000000000001" projectId="p1" onStarted={onStarted} />);
@@ -243,16 +243,18 @@ it('starts the proposed agent with the engine picked in its harness menu', async
   const claude = within(menu).getByRole('menuitemradio', { name: 'Claude · your sign-in' });
   const codex = within(menu).getByRole('menuitemradio', { name: 'Codex · MindsHub' });
   const ownCodex = within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' });
-  expect(within(menu).getAllByRole('menuitemradio')).toEqual([claude, within(menu).getByRole('menuitemradio', { name: 'Claude · MindsHub' }), codex, ownCodex]);
+  const anton = within(menu).getByRole('menuitemradio', { name: 'Anton' });
+  expect(within(menu).getAllByRole('menuitemradio')).toEqual([claude, within(menu).getByRole('menuitemradio', { name: 'Claude · MindsHub' }), codex, ownCodex, anton]);
+  expect(anton).toHaveTextContent('MindsHub, or your provider key');
   expect(claude).toHaveTextContent('you pay, on your plan');
-  await userEvent.click(codex);
-  expect(screen.getByRole('button', { name: 'Agents Codex · MindsHub' })).toBeVisible();
+  await userEvent.click(harness === 'anton' ? anton : codex);
+  expect(screen.getByRole('button', { name: 'Agents ' + label })).toBeVisible();
   expect(answer).not.toHaveBeenCalled();
   expect(host.launch).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole('button', { name: 'Start' }));
   await waitFor(() => expect(onStarted).toHaveBeenCalledExactlyOnceWith('00000001-0000-4000-8000-000000000001', agent));
   expect(answer).toHaveBeenCalledExactlyOnceWith('ask1', {
-    decision: 'start', opened_seq: 1, pick: { harness: 'codex_engine', model: null, effort: null, ultracode: false }, memory_level: null,
+    decision: 'start', opened_seq: 1, pick: { harness, model: null, effort: null, ultracode: false }, memory_level: null,
   }, {}, undefined);
 });
 
@@ -371,7 +373,7 @@ it("folds a repeated agent's question and its request to end into one card on th
   const row = agent('s1', '00000001-0000-4000-8000-000000000001', { name: 'build-1' });
   render(<WorkItemStartAsks storeKey="owner" asks={asks} answer={vi.fn()} workItemId="00000001-0000-4000-8000-000000000001" projectId="p1"
     closeRequests={asks.filter(item => item.kind === 'session_close')} agentRow={sessionId => (sessionId === 's1' ? row : undefined)} />);
-  expect(screen.getAllByRole('heading', { name: 'build-1 is asking repeatedly' })).toHaveLength(1);
+  expect(screen.getAllByRole('heading', { name: 'Build is asking repeatedly' })).toHaveLength(1);
   expect(screen.queryByRole('heading', { name: 'End Build?' })).toBeNull();
 });
 
@@ -721,7 +723,7 @@ it('keeps a reopened MindsHub hand-off held until the user switches payer in Det
 
 it('reads Claude Code’s settings where the ask says its agent works, and the user’s own file alone where it names no folder', async () => {
   host.readPermission.mockResolvedValue(claudeReading());
-  const line = permissionRow('Permissions: plan, from your Claude Code settings.');
+  const line = permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.');
   const folderUnknown = 'Folder settings: unknown, since Cowork can’t tell which folder Answer will start in.';
   const gate = (agent_folder: FactoryAsk['agent_folder']) => handoffGate('answer', { agent_folder });
   const view = render(<WorkItemStartAsks asks={[gate(null)]} workItemId="00000012-0000-4000-8000-000000000012" storeKey="owner" projectId="p1" answer={vi.fn()} />);
@@ -773,7 +775,7 @@ it('asks first on a Claude Code card before its permission reading answers, and 
   expect(screen.queryByText(/from your Claude Code settings/)).toBeNull();
   expect(screen.queryByRole('button', { name: 'Ask in the Inbox for this agent' })).toBeNull();
   await act(async () => { answerRead(claudeReading()); });
-  expect(await screen.findByText(permissionRow('Permissions: plan, from your Claude Code settings.'))).toBeVisible();
+  expect(await screen.findByText(permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.'))).toBeVisible();
   await act(async () => {});
   expect(askInInbox()).toHaveAttribute('aria-pressed', 'true');
   const start = screen.getByRole('button', { name: 'Start' });
@@ -791,7 +793,7 @@ it('turns the ask-first pick off on a click, drops what it does, and sends a pic
   render(<WorkItemStartAsks asks={[handoffGate('answer')]} workItemId="00000012-0000-4000-8000-000000000012" storeKey="owner" projectId="p1" answer={answer} />);
   await openDetails();
   checksTab();
-  expect(await screen.findByText(permissionRow('Permissions: plan, from your Claude Code settings.'))).toBeVisible();
+  expect(await screen.findByText(permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.'))).toBeVisible();
   expect(screen.getByText(askFirstDetail('Answer'))).toBeVisible();
   await user.click(askInInbox());
   expect(askInInbox()).toHaveAttribute('aria-pressed', 'false');
@@ -1086,7 +1088,7 @@ it('reads the setting again each time the user comes back to the workspace’s p
   const view = render(card(0));
   await openDetails();
   checksTab();
-  expect(await screen.findByText(permissionRow('Permissions: plan, from your Claude Code settings.'))).toBeVisible();
+  expect(await screen.findByText(permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.'))).toBeVisible();
   host.readPermission.mockResolvedValue(claudeReading({ defaultMode: 'dontAsk' }));
   view.rerender(card(0));
   expect(host.readPermission).toHaveBeenCalledOnce();
@@ -1158,7 +1160,7 @@ it('shows Ask in the Inbox unpressed on a held go that recorded no ask-first, an
     projectId="p1" answer={answer} />);
   await openDetails();
   checksTab();
-  expect(await screen.findByText(permissionRow('Permissions: plan, from your Claude Code settings.'))).toBeVisible();
+  expect(await screen.findByText(permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.'))).toBeVisible();
   const toggle = askInInbox();
   expect(toggle).toHaveAttribute('aria-pressed', 'false');
   expect(toggle).toBeDisabled();
@@ -1184,7 +1186,7 @@ it('keeps the user’s ask-first click through a new proposal for the same ask o
   const view = render(<WorkItemStartAsks asks={[gate]} {...props} />);
   await openDetails();
   checksTab();
-  await screen.findByText(permissionRow('Permissions: plan, from your Claude Code settings.'));
+  await screen.findByText(permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.'));
   await user.click(askInInbox());
   expect(askInInbox()).toHaveAttribute('aria-pressed', 'false');
   view.rerender(<WorkItemStartAsks asks={[{ ...gate, proposal: { ...gate.proposal!, model: 'opus', start_line: 'Answer it from the notes.' } } as FactoryAsk]}
@@ -1323,7 +1325,7 @@ it.each([
   checksTab();
   const row = await screen.findByText(permissionRow(folderRow));
   expect(row.closest('li')).not.toHaveAttribute('data-level');
-  expect(screen.getByText(permissionRow('Permissions: plan, from your Claude Code settings.')).closest('li')).not.toHaveAttribute('data-level');
+  expect(screen.getByText(permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.')).closest('li')).not.toHaveAttribute('data-level');
   const start = screen.getByRole('button', { name: 'Start' });
   await waitFor(() => expect(start).toBeEnabled());
   await userEvent.click(start);
@@ -1348,7 +1350,7 @@ it('drops the settings refusal with no click once the file it named reads again,
   expect(details.getByRole('button', { name: 'Start' })).toBeDisabled();
   await act(async () => { answerRead(claudeReading()); });
   await waitFor(() => expect(screen.queryByText(configRefusal)).toBeNull());
-  expect(screen.getByText(permissionRow('Permissions: plan, from your Claude Code settings.'))).toBeVisible();
+  expect(screen.getByText(permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.'))).toBeVisible();
   await waitFor(() => expect(details.getByRole('button', { name: 'Start' })).toBeEnabled());
 });
 
@@ -1385,7 +1387,7 @@ it('keeps the settings refusal on a copy whose reading since the refusal hasn’
     <WorkItemStartAsks asks={[shown]} workItemId="00000012-0000-4000-8000-000000000012" storeKey="inbox" projectId="p1" answer={vi.fn()} />
   </>;
   const view = render(cards(gate));
-  await waitFor(() => expect(screen.getAllByText(permissionRow('Permissions: plan, from your Claude Code settings.'))).toHaveLength(2));
+  await waitFor(() => expect(screen.getAllByText(permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.'))).toHaveLength(2));
   const reads = host.readPermission.mock.calls.length;
   host.readPermission.mockResolvedValueOnce(claudeReading({ unreadable: { scope: 'user', problem: 'not_json' } }))
     .mockImplementationOnce(() => new Promise(() => {}));
@@ -1431,7 +1433,7 @@ it.each([
     projectId="p1" answer={vi.fn()} />);
   await openDetails();
   checksTab();
-  expect(await screen.findByText(permissionRow('Permissions: plan, from your Claude Code settings.'))).toBeVisible();
+  expect(await screen.findByText(permissionRow('Permissions: plan until your go on the plan, from your Claude Code settings.'))).toBeVisible();
   act(() => { window.dispatchEvent(new Event('focus')); });
   await waitFor(() => expect(host.readPermission.mock.calls.length).toBeGreaterThanOrEqual(2));
   expect(screen.getByText(note)).toBeVisible();
@@ -1484,8 +1486,34 @@ it("asks to start the next agent, leads its picks with who runs on them and offe
   expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^Medium$/);
   await waitFor(() => expect(notNow).toBeEnabled());
   await user.click(notNow);
-  expect(answer).toHaveBeenCalledExactlyOnceWith('handoff-build', { decision: 'not_now', opened_seq: 51 });
+  expect(answer).toHaveBeenCalledExactlyOnceWith('handoff-build', { decision: 'not_now', opened_seq: 51, memory_level: null });
   expect(host.launch).not.toHaveBeenCalled();
+});
+
+it("names the agent that suggested the picks beside the title, and tags the effort pill while it holds the suggestion", async () => {
+  const row = ask('handoff-build', { kind: 'next_agent', work_item_id: '00000012-0000-4000-8000-000000000012', session_id: 'start-12', opened_seq: 51,
+    summary: 'Ready to build', handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+    proposal: { flow_agent: 'build', harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false,
+      start_line: 'Build work item 00000012.', proposed_by_session_id: null, proposed_by_name: null,
+      suggestion: { by: 'start_work', pick: { harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: false } } } });
+  const user = userEvent.setup();
+  render(<WorkItemStartAsks asks={[row]} workItemId="00000012-0000-4000-8000-000000000012" storeKey="owner" projectId="p1" answer={vi.fn()}
+    models={[{ id: 'claude-opus-5-5', name: 'Opus 5.5' }]}
+    modelMeta={{ modelEfforts: { 'claude-opus-5-5': { efforts: ['low', 'medium', 'high', 'xhigh', 'max'] } } }} />);
+  await openDetails();
+  checksTab();
+  const title = screen.getByRole('heading', { name: 'Start Build?' });
+  expect(title.parentElement).toHaveTextContent(/^Start Build\?Start work suggests these picks$/);
+  expect(screen.getByText('Start work suggests these picks')).toHaveClass('factory-ask__suggester');
+  const effort = () => screen.getByRole('button', { name: 'Effort' });
+  expect(effort()).toHaveTextContent(/^HighSuggested$/);
+  await user.click(effort());
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Medium' }));
+  expect(effort()).toHaveTextContent(/^Medium$/);
+  expect(screen.getByText('Start work suggests these picks')).toBeVisible();
+  await user.click(effort());
+  await user.click(await screen.findByRole('menuitemradio', { name: 'High' }));
+  expect(effort()).toHaveTextContent(/^HighSuggested$/);
 });
 
 /* What an answered hand-off card shows: its picks, Start or Retry, one
@@ -1578,7 +1606,7 @@ it('folds only a started go in the answered-card matrix, and keeps Start whereve
   /* Every harness Start offers has its cells, and each cell its one base. */
   expect(new Set(matrixCells.map(cell => cell.harness))).toEqual(new Set(START_HARNESSES));
   const bases: readonly Record<string, string>[] = [baseColumn, codexTabBaseColumn];
-  expect(matrixCells.filter(cell => bases.filter(column => cell.id in column).length !== 1).map(cell => cell.id)).toEqual([]);
+  expect(matrixCells.filter(cell => cell.harness !== 'anton' && bases.filter(column => cell.id in column).length !== 1).map(cell => cell.id)).toEqual([]);
   expect(seen).toEqual(Object.fromEntries(matrixCells.map(cell => [cell.id, cell.expected])));
   const base: Record<string, string> = Object.assign({}, ...bases);
   const lostStart = matrixCells.filter(cell => base[cell.id] === 'composer' && seen[cell.id] !== 'composer');
@@ -1586,6 +1614,7 @@ it('folds only a started go in the answered-card matrix, and keeps Start whereve
 }, 60_000);
 
 it.each([
+  { harness: 'anton', label: 'Anton' },
   { harness: 'codex_engine', label: 'Codex · MindsHub' },
   { harness: 'codex_tab', label: 'Codex · your sign-in' },
   { harness: 'claude_code', label: 'Claude · your sign-in' },
@@ -1687,8 +1716,11 @@ interface AskFirstCell {
 
 /* Each card setting, by harness and setting: what the settings read answers,
    and the ask's own fields. The engine reads no setting: its ask carries the
-   Code Project's mode, Ask for approval unless the fields say Full access. */
+   Code Project's mode, Ask for approval unless the fields say Full access.
+   Anton reads none either, and its Build card's ask carries a write approval
+   that holds every write, so the card draws no line on it. */
 const ASK_FIRST_SETTINGS: Readonly<Record<string, { reading: ClaudePermissionReading | CodexPermissionReading | null; fields?: Partial<FactoryAsk> }>> = {
+  'anton/none': { reading: null, fields: { anton_write_approval: { on: true, unchecked: 'all' } } },
   'claude_code/builtin': { reading: claudeReading({ defaultMode: null, source: 'builtin' }) },
   'claude_code/default': { reading: claudeReading({ defaultMode: 'default' }) },
   'claude_code/acceptEdits': { reading: claudeReading({ defaultMode: 'acceptEdits' }) },
@@ -1726,11 +1758,11 @@ async function showAskFirstCell(cell: AskFirstCell): Promise<AskFirstView> {
   checksTab();
   const start = screen.getByRole('button', { name: 'Start' });
   await waitFor(() => expect(start).toBeEnabled());
-  if (cell.harness !== 'codex_engine') await waitFor(() => expect(host.readPermission).toHaveBeenCalled());
+  if (cell.harness === 'claude_code' || cell.harness === 'codex_tab') await waitFor(() => expect(host.readPermission).toHaveBeenCalled());
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
   /* Every cell shows its permission line, apart from a reading that answers
      nothing, so a cell with no button can't pass on a line that never drew. */
-  expect(document.querySelector('[data-factory-permission]') !== null).toBe(cell.setting !== 'unreadable_none');
+  expect(document.querySelector('[data-factory-permission]') !== null).toBe(cell.harness !== 'anton' && cell.setting !== 'unreadable_none');
   const button = screen.queryByRole('button', { name: 'Ask in the Inbox for this agent' });
   const shown: AskFirstShown = !button ? 'none' : button.getAttribute('aria-pressed') === 'true' ? 'pressed' : 'unpressed';
   if (cell.action === 'click' && button) await user.click(button);
@@ -1758,8 +1790,8 @@ it('asks first by default on every Claude Code card setting, and moves no Codex 
   expect(new Set(askFirstCells.map(cell => cell.harness))).toEqual(new Set(START_HARNESSES));
   expect(seen).toEqual(Object.fromEntries(askFirstCells.map(cell => [cell.id, cell.expected])));
   const base: Record<string, { shown: string; detail: boolean; sent: boolean }> = askFirstBase;
-  expect(askFirstCells.filter(cell => !(cell.id in base)).map(cell => cell.id)).toEqual([]);
-  const codex = askFirstCells.filter(cell => cell.harness !== 'claude_code');
+  expect(askFirstCells.filter(cell => cell.harness !== 'anton' && !(cell.id in base)).map(cell => cell.id)).toEqual([]);
+  const codex = askFirstCells.filter(cell => cell.harness === 'codex_engine' || cell.harness === 'codex_tab');
   expect(Object.fromEntries(codex.map(cell => [cell.id, seen[cell.id]]))).toEqual(Object.fromEntries(codex.map(cell => [cell.id, base[cell.id]])));
   expect(askFirstCells.filter(cell => cell.harness === 'claude_code' && cell.action === 'none' && !seen[cell.id].sent).map(cell => cell.id))
     .toEqual([]);

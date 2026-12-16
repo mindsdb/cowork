@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FactoryRecordsDeleteResult, FactoryRecordsPending } from '../../../../shared/factory-records';
 import type { MindsOrg } from '../../../../shared/minds-orgs';
 import { FactoryRecordsPane, FactoryRecordsSettings, pendingRecordsLines } from './FactoryRecordsPane';
+import { onRecordsDelete, type RecordsDelete } from './recordsDeletes';
 
 /* The pane reads `host.factoryRecords`; useMindsOrgs, which the Settings
    wrapper calls for real, reads the organizations through the named exports. */
@@ -166,6 +167,33 @@ describe('Settings › Factory › Records', () => {
       await waitFor(() => expect(service.pending).toHaveBeenCalledTimes(2));
       view.unmount();
     }
+  });
+
+  /* The served store's delete committed on ok and on `incomplete`, and only
+     then did desktop main drop the unsent Chat text. */
+  it("tells every open agent's Chat once Delete all answers, deleted or not, and whether it committed", async () => {
+    const heard: RecordsDelete[] = [];
+    const stop = onRecordsDelete(scope => heard.push(scope));
+    for (const deleteAll of [
+      async (): Promise<FactoryRecordsDeleteResult> => ({ ok: true }),
+      async (): Promise<FactoryRecordsDeleteResult> => { throw new Error('refused'); },
+      async (): Promise<FactoryRecordsDeleteResult> => ({ ok: false, failure: 'incomplete' }),
+      async (): Promise<FactoryRecordsDeleteResult> => ({ ok: false, failure: 'refused' }),
+      async (): Promise<FactoryRecordsDeleteResult> => ({ ok: false, failure: 'unanswered' }),
+      async (): Promise<FactoryRecordsDeleteResult> => ({ ok: false, failure: 'unavailable' }),
+    ]) {
+      const service = bridge({ deleteAll });
+      const user = userEvent.setup();
+      const view = render(<FactoryRecordsPane bridge={service} orgs={[]} />);
+      await user.click(screen.getByRole('button', { name: 'Delete all records…' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Delete all of Factory’s records?' });
+      const before = heard.length;
+      await user.click(within(dialog).getByRole('button', { name: 'Delete all records' }));
+      await waitFor(() => expect(heard).toHaveLength(before + 1));
+      view.unmount();
+    }
+    stop();
+    expect(heard).toEqual([true, false, true, false, false, false].map(committed => ({ kind: 'all', committed })));
   });
 
   it('turns the button off without a bridge', () => {

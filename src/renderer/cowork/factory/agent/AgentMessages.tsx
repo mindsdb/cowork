@@ -4,7 +4,8 @@ import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import { readFactoryRoute } from '../factoryRead';
 import { MalformedBody, record, text } from '../health/parseHelpers';
-import { clockTime } from '../inbox/inboxLabels';
+import { clockTime, dateTitle, dayLabel } from '../inbox/inboxLabels';
+import { useNow } from '../inbox/useNow';
 import type { InboxAgent } from '../inbox/inboxModel';
 import { AgentMailBadge } from './AgentMailBadge';
 import './agent-messages.css';
@@ -73,12 +74,12 @@ interface Props {
   name: string;
   agent?: InboxAgent;
   active: boolean;
-  chatIsTerminal: boolean;
   openConversation: () => void;
 }
 
-export function AgentMessages({ sessionId, name, agent, active, chatIsTerminal, openConversation }: Props) {
+export function AgentMessages({ sessionId, name, agent, active, openConversation }: Props) {
   const { t, i18n } = useTranslation('factoryAgents');
+  const now = useNow();
   const previous = useRef<HistoryPage[]>([]);
   const [reading, setReading] = useState<{ pages: HistoryPage[]; asOf: string } | null>(null);
   const [pageCount, setPageCount] = useState(1);
@@ -140,7 +141,7 @@ export function AgentMessages({ sessionId, name, agent, active, chatIsTerminal, 
             : message.read_at ? (incoming ? t('mail.read') : t('mail.readBy', { agent: other })) : null;
           return <li key={message.id}><button type="button" aria-pressed={message.id === selected?.id} onClick={() => setSelection(message.id)}>
             <span className="factory-mail__meta"><span className="factory-mail__direction">{t(incoming ? 'mail.from' : 'mail.to')}</span> {other}
-              <time dateTime={message.created_at}>{clockTime(message.created_at, i18n.language)}</time>
+              <time dateTime={message.created_at} title={dateTitle(message.created_at, i18n.language)}>{dayLabel(message.created_at, now, i18n.language)}</time>
             </span>
             <strong>{message.subject}</strong>
             {status && <span className="factory-mail__mark">{status}</span>}
@@ -155,11 +156,11 @@ export function AgentMessages({ sessionId, name, agent, active, chatIsTerminal, 
     <div className="factory-mail__detail">
       {selected && <article>
         <p className="factory-mail__meta"><span>{t('mail.asked', { sender: fromName(selected), receiver: selected.to_name })}</span>
-          <time dateTime={selected.created_at}>{clockTime(selected.created_at, i18n.language)}</time></p>
+          <time dateTime={selected.created_at} title={dateTitle(selected.created_at, i18n.language)}>{dayLabel(selected.created_at, now, i18n.language)}</time></p>
         <h3>{selected.subject}</h3><p className="factory-mail__body">{selected.body}</p>
         <div className="factory-mail__wake">
           {selected.announced_at && (selected.wake_recipient?.session_id ?? selected.to_session) === sessionId && <p><Info size={14} aria-hidden />{t('mail.wakeDetail', { agent: name })}</p>}
-          <Button size="sm" onClick={openConversation}>{t(chatIsTerminal ? 'mail.openTerminal' : 'mail.openChat', { agent: name })}</Button>
+          <Button size="sm" onClick={openConversation}>{t('mail.openChat', { agent: name })}</Button>
         </div>
       </article>}
       <p className="factory-mail__foot">{t('mail.foot')}</p>

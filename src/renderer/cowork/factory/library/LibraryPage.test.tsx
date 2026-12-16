@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
 import { LibraryPage, WorkItemDescription } from './LibraryPage';
 import type { TraySendRow } from '../../../../shared/factory-contract';
-import type { FileRestore, PageFileState, PageSummary } from './pages';
+import type { FileRestore, PageActor, PageFileState, PageSummary } from './pages';
 import { emptyTrayAnswer } from './trayFixtures';
 import { WorkItemOpenerProvider } from '../inbox/workItemOpener';
 import { openFactoryAgentPage } from '../agent/agentPage';
@@ -48,6 +48,8 @@ function sidecar(page: PageSummary, disk: Disk) {
     restoreRefusal: null as string | null,
     /* What a version says it did, by its number, which the version list carries. */
     summaries: {} as Record<number, string>,
+    /* Who saved each version the list carries. */
+    actor: { kind: 'session', id: 'build-12a' } as PageActor,
   };
   vi.mocked(authFetch).mockImplementation(async (url, options = {}) => {
     const tray = emptyTrayAnswer(url);
@@ -72,14 +74,14 @@ function sidecar(page: PageSummary, disk: Disk) {
     }
     if (route === '/versions') {
       return json({ versions: Array.from({ length: state.head }, (_, index) => ({
-        page_id: id, version: state.head - index, sha256: 'sha', base_version: null, actor: { kind: 'session', id: 'build-12a' },
+        page_id: id, version: state.head - index, sha256: 'sha', base_version: null, actor: state.actor,
         summary: state.summaries[state.head - index] ?? null, restored_from: null, created_at: '2026-12-04T22:41:00Z',
       })) });
     }
     const version = route?.match(/^\/versions\/(\d+)$/)?.[1];
     if (version) {
       return json({
-        page_id: id, version: Number(version), sha256: 'sha', base_version: null, actor: { kind: 'session', id: 'build-12a' },
+        page_id: id, version: Number(version), sha256: 'sha', base_version: null, actor: state.actor,
         summary: null, restored_from: null, created_at: '2026-12-04T22:41:00Z', body_markdown: 'Version ' + version + ' of the page.',
       });
     }
@@ -341,6 +343,21 @@ it('shows a work item note\'s read-only line and asks before Restore file writes
   expect(state.fileRequests).toEqual([{ confirmed: true }]);
 });
 
+it("draws an agent's label in bold at the start of the block it added, and moves no block off its line", async () => {
+  const note = { ...summary, version: 2, body_markdown: 'Retry the sync job.\n\n- Keep the timeout.' };
+  vi.mocked(authFetch).mockImplementation(async () => json(note));
+  const labels = [{ line: '- Keep the timeout.', label: 'Build, 12 min ago:' }];
+  const view = render(<WorkItemDescription notesPageId="p1" onOpenPage={vi.fn()} blockLabels={labels} />);
+  const label = await screen.findByText('Build, 12 min ago:');
+  expect(label.tagName).toBe('STRONG');
+  const item = label.closest('li') as HTMLElement;
+  expect(item).toHaveTextContent('Build, 12 min ago: Keep the timeout.');
+  expect(item.closest('[data-line]')?.getAttribute('data-line')).toBe('3');
+  view.rerender(<WorkItemDescription notesPageId="p1" onOpenPage={vi.fn()} />);
+  expect(screen.queryByText('Build, 12 min ago:')).toBeNull();
+  expect(screen.getByText('Keep the timeout.')).toBeVisible();
+});
+
 it('opens a note link at its fragment in the requested pane and ignores it after leaving', async () => {
   const open = vi.fn();
   let resolve!: (value: Response) => void;
@@ -414,7 +431,7 @@ it('draws no Library crumb, byline, Tray button or Versions button, and one asid
   expect(screen.queryByText(/^Written by /)).toBeNull();
   expect(screen.queryByRole('button', { name: /^Tray/ })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Versions' })).toBeNull();
-  expect(screen.getAllByRole('complementary')).toEqual([screen.getByRole('complementary', { name: 'Right panel' })]);
+  expect(screen.getAllByRole('complementary')).toEqual([screen.getByRole('complementary', { name: 'Details' })]);
 });
 
 it('opens on the Page pill, and the Activity pill lists every version and compares one in its place', async () => {
@@ -439,7 +456,7 @@ it('shows the right panel by default with Properties, Comments and notes, and Ac
   sidecar(summary, 'ok');
   const opened = { ...summary, file_state: 'ok' as const, version: summary.head_version, body_markdown: 'Text.' };
   render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
-  const panel = screen.getByRole('complementary', { name: 'Right panel' });
+  const panel = screen.getByRole('complementary', { name: 'Details' });
   expect(within(panel).getAllByRole('group').map(card => card.querySelector('b')!.textContent))
     .toEqual(['Properties', 'Comments and notes', 'Activity']);
   const properties = within(panel).getByRole('group', { name: 'Properties' });
@@ -458,8 +475,10 @@ it('says on its toggle whether the right panel is expanded, and names the panel 
   sidecar(summary, 'ok');
   const opened = { ...summary, file_state: 'ok' as const, version: summary.head_version, body_markdown: 'Text.' };
   render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
-  const toggle = screen.getByRole('button', { name: 'Right panel' });
-  const panel = screen.getByRole('complementary', { name: 'Right panel' });
+  const toggle = screen.getByRole('button', { name: 'Details' });
+  const panel = screen.getByRole('complementary', { name: 'Details' });
+  /* An info icon, where the split button draws two columns. */
+  expect(toggle.querySelector('svg.lucide-info')).not.toBeNull();
   expect(toggle).toHaveAttribute('aria-expanded', 'true');
   expect(toggle).not.toHaveAttribute('aria-pressed');
   expect(panel.id).not.toBe('');
@@ -473,7 +492,7 @@ it('closes the right panel from its toggle and widens the text column, and opens
   sidecar(summary, 'ok');
   const opened = { ...summary, file_state: 'ok' as const, version: summary.head_version, body_markdown: 'Text.' };
   render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
-  const toggle = screen.getByRole('button', { name: 'Right panel' });
+  const toggle = screen.getByRole('button', { name: 'Details' });
   const main = screen.getByRole('tabpanel', { name: 'Page' });
   expect(main).toHaveAttribute('data-panel', 'open');
   fireEvent.click(toggle);
@@ -481,7 +500,7 @@ it('closes the right panel from its toggle and widens the text column, and opens
   expect(toggle).toHaveAttribute('aria-expanded', 'false');
   expect(main).toHaveAttribute('data-panel', 'closed');
   fireEvent.click(toggle);
-  expect(screen.getByRole('complementary', { name: 'Right panel' })).toBeInTheDocument();
+  expect(screen.getByRole('complementary', { name: 'Details' })).toBeInTheDocument();
   expect(main).toHaveAttribute('data-panel', 'open');
 });
 
@@ -520,12 +539,12 @@ it('starts with the right panel closed in a pane under 720 px, and its toggle op
     sidecar(summary, 'ok');
     const opened = { ...summary, file_state: 'ok' as const, version: summary.head_version, body_markdown: 'Text.' };
     render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
-    const toggle = screen.getByRole('button', { name: 'Right panel' });
+    const toggle = screen.getByRole('button', { name: 'Details' });
     expect(screen.queryByRole('complementary')).toBeNull();
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByRole('tabpanel', { name: 'Page' })).toHaveAttribute('data-panel', 'closed');
     fireEvent.click(toggle);
-    expect(screen.getByRole('complementary', { name: 'Right panel' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Details' })).toBeInTheDocument();
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
   } finally {
     pane.restore();
@@ -538,7 +557,7 @@ it('opens the right panel in a pane of 720 px, follows the pane until the user t
     sidecar(summary, 'ok');
     const opened = { ...summary, file_state: 'ok' as const, version: summary.head_version, body_markdown: 'Text.' };
     render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
-    const toggle = screen.getByRole('button', { name: 'Right panel' });
+    const toggle = screen.getByRole('button', { name: 'Details' });
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     pane.resize(500);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -564,7 +583,7 @@ it('keeps the right panel closed while a narrow pane hides, and follows the pane
     sidecar(summary, 'ok');
     const opened = { ...summary, file_state: 'ok' as const, version: summary.head_version, body_markdown: 'Text.' };
     render(<LibraryPage {...pageProps} summary={summary} opened={opened} />);
-    const toggle = screen.getByRole('button', { name: 'Right panel' });
+    const toggle = screen.getByRole('button', { name: 'Details' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     pane.resize(0);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -587,10 +606,10 @@ it.each([
   const target = control();
   target.focus();
   fireEvent.keyDown(target, { key: ']', metaKey: true });
-  expect(screen.getByRole('complementary', { name: 'Right panel' })).toBeInTheDocument();
+  expect(screen.getByRole('complementary', { name: 'Details' })).toBeInTheDocument();
   fireEvent.keyDown(target, { key: ']' });
   expect(screen.queryByRole('complementary')).toBeNull();
-  expect(screen.getByRole('button', { name: 'Right panel' })).toHaveFocus();
+  expect(screen.getByRole('button', { name: 'Details' })).toHaveFocus();
 });
 
 it('lists the page\'s work item, kind, writer, version and update time in Properties, with links to the work item and the writer', async () => {
@@ -607,6 +626,7 @@ it('lists the page\'s work item, kind, writer, version and update time in Proper
     ['Work item', 'Add retry to the sync job'], ['Kind', 'Finding'], ['Written by', 'Build'], ['Version', 'Version 1· Build'],
   ]));
   expect(properties.querySelector('time')).toHaveAttribute('dateTime', summary.updated_at);
+  expect(properties.querySelector('time')).toHaveAttribute('title', expect.stringMatching(/^Friday, December 4, 2026(?:,| at) 10:41\sPM$/));
   fireEvent.click(within(properties).getByRole('button', { name: 'Add retry to the sync job' }));
   expect(openItem).toHaveBeenCalledExactlyOnceWith(page.work_item_id);
   fireEvent.click(within(properties).getByRole('button', { name: 'Build' }));
@@ -621,6 +641,21 @@ it('lists the page\'s work item, kind, writer, version and update time in Proper
   expect(screen.queryByText(/7b4d-4c1a/)).toBeNull();
   expect(within(properties).queryByRole('button', { name: 'Build' })).toBeNull();
   expect(within(properties).getByText('Build')).toBeInTheDocument();
+});
+
+it("names Auto as the writer of a page with no writer whose versions Auto saves, the work item's Auto decision log", async () => {
+  const log = { ...summary, title: 'Auto decision log: Add retry', writer_session_id: null, writer_flow_agent: null, head_version: 2 };
+  const state = sidecar(log, 'ok');
+  state.actor = { kind: 'auto', id: null };
+  render(<LibraryPage {...pageProps} summary={log} />);
+  const properties = screen.getByRole('group', { name: 'Properties' });
+  const rows = () => [...properties.querySelectorAll('dt')].map(term => [term.textContent, term.nextElementSibling!.textContent]);
+  await waitFor(() => expect(rows()).toContainEqual(['Written by', 'Auto']));
+  expect(rows()).toContainEqual(['Version', 'Version 2· Auto']);
+  expect(within(properties).queryByRole('button', { name: 'Auto' })).toBeNull();
+  const card = screen.getByRole('group', { name: 'Activity' });
+  expect(within(card).getAllByRole('listitem').map(item => item.querySelector('.library-activity__what')!.textContent))
+    .toEqual(['Auto saved version 2', 'Auto saved version 1']);
 });
 
 it('names the project in Properties for a page with no work item', () => {
@@ -643,6 +678,8 @@ it('lists the latest 3 versions in the Activity card, and See all opens the Acti
   await waitFor(() => expect(within(card).getAllByRole('listitem')).toHaveLength(3));
   expect(within(card).getAllByRole('listitem').map(item => item.querySelector('.library-activity__what')!.textContent))
     .toEqual(['Build saved version 5', 'Build saved version 4', 'Build saved version 3']);
+  expect(within(card).getAllByRole('listitem')[0].querySelector('time'))
+    .toHaveAttribute('title', expect.stringMatching(/^Friday, December 4, 2026(?:,| at) 10:41\sPM$/));
   fireEvent.click(within(card).getByRole('button', { name: 'See all' }));
   expect(screen.getByRole('tab', { name: 'Activity' })).toHaveAttribute('aria-selected', 'true');
   const activity = screen.getByRole('tabpanel', { name: 'Activity' });
@@ -666,7 +703,7 @@ it('moves focus into the Activity view after See all', async () => {
   expect(activity).toHaveFocus();
 });
 
-it('reads a version that names what it did as the saver, bold, then what it did, in the Activity card', async () => {
+it('reads a version that names what it did as the saver, bold, then what it did with no dot between, in the Activity card, as the reader boards draw it', async () => {
   const state = sidecar(summary, 'ok');
   state.head = 2;
   state.summaries[2] = 'Add the cause';
@@ -675,7 +712,7 @@ it('reads a version that names what it did as the saver, bold, then what it did,
   const card = screen.getByRole('group', { name: 'Activity' });
   await waitFor(() => expect(within(card).getAllByRole('listitem')).toHaveLength(2));
   const lines = within(card).getAllByRole('listitem').map(item => item.querySelector('.library-activity__what')!);
-  expect(lines.map(line => line.textContent)).toEqual(['Build · Add the cause', 'Build saved version 1']);
+  expect(lines.map(line => line.textContent)).toEqual(['Build Add the cause', 'Build saved version 1']);
   for (const line of lines) expect(line.querySelector('b')).toHaveTextContent(/^Build$/);
 });
 
@@ -716,7 +753,7 @@ function threadPage() {
     send_id: sendId, page_id: page.page_id, project_id: page.project_id, session_id: 'build-12a', agent_name: 'Build',
     state: 'resolved', reason: null, note_count: 1, created_at: '2026-12-04T22:41:00Z', updated_at: '2026-12-04T22:45:00Z',
     read_at: null, answered_at: '2026-12-04T22:43:00Z', resolved_at: '2026-12-04T22:45:00Z', closed: true,
-    reply: 'The clock resets now.', answered_version: null, notes: [],
+    reply: 'The clock resets now.', answered_version: null, notes: [], work_item_id: null, sent_notes: [], sent_message: null,
     passages: [{ note_id: 'n1', number: 1, resolved_version: 3, line: 1, anchor: {
       page_id: page.page_id, version: 3, block_line: 1, quote: 'reset the clock', end_quote: null, prefix: '', suffix: '' } }],
   };

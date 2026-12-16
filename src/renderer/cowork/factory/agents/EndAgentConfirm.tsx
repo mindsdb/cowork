@@ -12,6 +12,7 @@ import type { EndAgentResult } from '../../../../shared/factory-launch';
 import { useTranslation } from '../../../lib/i18n';
 import { ConfirmModal } from '../../components/ConfirmModal';
 import Button from '../../components/ui/Button';
+import { closeCheckAskLine } from '../asks/askHeading';
 import type { Translate } from '../inbox/inboxLabels';
 import { endAgent, readCloseCheck, type CloseCheck } from './agentsRequests';
 
@@ -68,9 +69,13 @@ export interface EndAgentBodyProps {
   changed: boolean;
   /* The agent is a project's coordinator, which works on no work item. */
   coordinator?: boolean;
+  /* The end leads on to a new attempt of the agent's step, as the Agents
+     list's "Run Build again" does, so the body says the new attempt's Start
+     opens next. */
+  runAgain?: boolean;
 }
 
-export function EndAgentBody({ name, handle, check: { load, reload }, changed, coordinator = false }: EndAgentBodyProps) {
+export function EndAgentBody({ name, handle, check: { load, reload }, changed, coordinator = false, runAgain = false }: EndAgentBodyProps) {
   const { t } = useTranslation('factoryAgents');
   const check = load.state === 'loaded' ? load.check : null;
   const asks = check?.open_asks ?? [];
@@ -88,7 +93,7 @@ export function EndAgentBody({ name, handle, check: { load, reload }, changed, c
   return <div className="grid gap-2">
     {changed && <p role="status" className="m-0">{t('end.changed')}</p>}
     <p className="m-0">{stops}</p>
-    <p className="m-0">{coordinator ? t('end.coordinatorKeepsGoing') : t('end.keepsGoing', { name })}</p>
+    <p className="m-0">{coordinator ? t('end.coordinatorKeepsGoing') : runAgain ? t('end.runsAgain', { name }) : t('end.keepsGoing', { name })}</p>
     {load.state === 'loading' && <p role="status" className="m-0 text-ink-3">{t('end.checking')}</p>}
     {load.state === 'failed' && <div className="flex flex-wrap items-center gap-2">
       <p className="m-0 text-ink-3">{t('end.checkFailed', { name })}</p>
@@ -97,7 +102,7 @@ export function EndAgentBody({ name, handle, check: { load, reload }, changed, c
     {asks.length > 0 && <div>
       <p className="m-0">{t('end.asksOpen', { count: asks.length })}</p>
       <ul aria-label={t('end.asksOpenList')} className="m-0 pl-5">
-        {asks.map(ask => <li key={ask.ask_id}>{ask.summary}</li>)}
+        {asks.map(ask => <li key={ask.ask_id}>{closeCheckAskLine(ask, t)}</li>)}
       </ul>
     </div>}
     {check?.running_turn && <p className="m-0">{t('end.midTurn', { name: handle })}</p>}
@@ -150,10 +155,14 @@ export interface EndAgentConfirmProps {
   onClose: () => void;
   /* A successful end, before the confirm closes. */
   onEnded?: () => void;
+  /* The end leads on to a new attempt of the agent's step, as the Agents
+     list's "Run Build again" does: the body says the new attempt's Start
+     opens next, and the button reads "End and run again". */
+  runAgain?: boolean;
 }
 
 /* Shown while mounted. Cancel calls nothing but onClose. */
-export function EndAgentConfirm({ sessionId, name, handle, coordinator, onClose, onEnded }: EndAgentConfirmProps) {
+export function EndAgentConfirm({ sessionId, name, handle, coordinator, onClose, onEnded, runAgain = false }: EndAgentConfirmProps) {
   const { t } = useTranslation('factoryAgents');
   const check = useCloseCheck(sessionId);
   const ending = useEndAgent(sessionId, name, check, () => {
@@ -161,8 +170,8 @@ export function EndAgentConfirm({ sessionId, name, handle, coordinator, onClose,
     onClose();
   });
   return <ConfirmModal open title={t('end.title', { name })}
-    message={<EndAgentBody name={name} handle={handle} check={check} changed={ending.changed} coordinator={coordinator} />}
-    confirmLabel={t('end.confirm')} busyLabel={t('end.ending')} destructive busy={ending.busy}
+    message={<EndAgentBody name={name} handle={handle} check={check} changed={ending.changed} coordinator={coordinator} runAgain={runAgain} />}
+    confirmLabel={runAgain ? t('add.endAndRunAgain') : t('end.confirm')} busyLabel={t('end.ending')} destructive busy={ending.busy}
     confirmDisabled={check.load.state === 'loading' || ending.gone} error={ending.error ?? undefined}
     onClose={onClose} onConfirm={ending.end} />;
 }

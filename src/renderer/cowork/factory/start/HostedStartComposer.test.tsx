@@ -432,9 +432,22 @@ it('still shows the Claude Code version check under the picks', async () => {
   expect(screen.getByRole('button', { name: 'Start anyway' })).toBeVisible();
 });
 
-/* jsdom lays nothing out, so this reads the stylesheet: the Start box's row
-   must wrap, agent's picks as one group with Start at the right, once its
-   frame is narrower than the board's full-width row. */
+/* happy-dom lays nothing out, so the tests below pin the Start box's parts in
+   the DOM and read the stylesheet's text for how its rows wrap and what its
+   picks may do. */
+const START_BOX_CSS = 'src/renderer/cowork/factory/start/start-box.css';
+
+/* The context picks the Start box brings, in its own markup: the project
+   picker in its wrapper, then the kind. */
+const contextPills = <>
+  <span className="factory-start__project"><button type="button" className="meta-pill">cowork-server</button></span>
+  <button type="button" className="factory-start__kind">Kind: auto</button>
+</>;
+
+function follows(first: Element, second: Element): boolean {
+  return Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+}
+
 function containerBlock(css: string, name: string): string {
   const head = css.match(new RegExp(`@container ${name} \\(([^)]*)\\)\\s*\\{`));
   if (!head || head.index === undefined) return '';
@@ -451,13 +464,119 @@ function rule(css: string, selector: string): string {
   return css.match(new RegExp(`(?:^|[}\\s])${escaped}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
 }
 
-it('wraps the Start box\'s picks in a frame narrower than the board\'s row, and keeps one line at full width', () => {
+/* Every rule of a stylesheet, one entry for each selector of its list, with
+   the comments dropped. A container block's rules count like any other. The
+   split keeps a comma inside one pair of brackets, as in :is(.a, .b). */
+function selectorRules(css: string): { selector: string; declarations: string }[] {
+  return [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .flatMap(([, selectors, declarations]) => selectors.split(/,(?![^()]*\))/).map(selector => ({ selector: selector.trim(), declarations })));
+}
+
+/* The flex-shrink a rule's declarations set, or null when they set none. */
+function flexShrink(declarations: string): number | null {
+  const longhand = declarations.match(/flex-shrink:\s*([\d.]+)/);
+  if (longhand) return Number(longhand[1]);
+  const flex = declarations.match(/(?:^|[;\s])flex:\s*([^;]+)/)?.[1].trim();
+  if (flex === undefined) return null;
+  if (flex === 'none') return 0;
+  const shrink = flex.split(/\s+/)[1];
+  return shrink !== undefined && /^[\d.]+$/.test(shrink) ? Number(shrink) : 1;
+}
+
+it("draws the Start box as a body with the context picks and a foot with Runs on, the agent's picks and Start", async () => {
+  const { container } = render(<HostedStartComposer {...props} contextPills={contextPills} onStart={vi.fn()}>
+    <textarea aria-label="Describe the work" />
+  </HostedStartComposer>);
+  const frame = container.querySelector<HTMLElement>('.composer-frame')!;
+  expect(frame).toHaveClass('factory-start__frame');
+  const body = frame.querySelector<HTMLElement>('.factory-start__context')!;
+  const foot = frame.querySelector<HTMLElement>('.factory-start__foot')!;
+  /* The text, the body's row and the foot are the frame's parts, in that
+     order, and neither row is a card's row or a Details action row. */
+  expect(follows(screen.getByRole('textbox', { name: 'Describe the work' }), body)).toBe(true);
+  expect(body.parentElement).toBe(frame);
+  expect(body.nextElementSibling).toBe(foot);
+  expect(foot.nextElementSibling).toBeNull();
+  expect(frame.querySelector('.factory-start__picks, .factory-ask-details__actions')).toBeNull();
+
+  const project = within(body).getByRole('button', { name: 'cowork-server' });
+  const kind = within(body).getByRole('button', { name: 'Kind: auto' });
+  expect(within(body).getAllByRole('button')).toEqual([project, kind]);
+  expect(within(body).queryByRole('combobox')).toBeNull();
+
+  const label = within(foot).getByText('Runs on');
+  expect(label).toHaveClass('factory-start__runs-on');
+  const start = within(foot).getByRole('button', { name: 'Start' });
+  const parts = [label, within(foot).getByRole('button', { name: /^Agents / }), within(foot).getByRole('combobox', { name: 'Model' }),
+    within(foot).getByRole('button', { name: 'Effort' }), start];
+  parts.slice(1).forEach((part, index) => expect(follows(parts[index], part)).toBe(true));
+  expect(start).toHaveClass('factory-start__go');
+  expect(start).toHaveAttribute('data-factory-start');
+  expect(start).toHaveTextContent('⌘↵');
+  await waitFor(() => expect(start).toBeEnabled());
+});
+
+it("keeps a hand-off's card as one wrapping row, with no body row and no foot", async () => {
+  const { container } = render(<HostedStartComposer {...props} agent="Build" contextPills={contextPills}
+    handoff={{ flowAgent: 'build', canDefer: true }} onStart={vi.fn()} />);
+  expect(container.querySelector('.factory-start__context, .factory-start__foot')).toBeNull();
+  const row = container.querySelector<HTMLElement>('.factory-start__picks')!;
+  expect(row).toHaveClass('factory-start__picks--wrap');
+  expect(row.parentElement).toHaveClass('factory-start__frame');
+  const label = within(row).getByText('Build runs on');
+  expect(label).toHaveClass('factory-start__runs-on');
+  expect(screen.queryByText('Runs on')).toBeNull();
+  const start = within(row).getByRole('button', { name: 'Start' });
+  expect(follows(within(row).getByRole('button', { name: 'Kind: auto' }), label)).toBe(true);
+  expect(follows(label, start)).toBe(true);
+  await waitFor(() => expect(start).toBeEnabled());
+});
+
+it("lets no pick in the Start box's body or foot shrink or cut its label, and wraps both rows", () => {
+  const css = readFileSync(resolve(process.cwd(), START_BOX_CSS), 'utf8');
+  /* A selector under a card's row or a Details action row matches nothing in
+     the Start box, whose body and foot carry neither class. Any other
+     selector that names the to-do pill, the project picker, the kind, a pick
+     group's children or a pill reaches a pick there, or the text inside one. */
+  const elsewhere = /\.factory-start__picks|\.factory-ask-details__actions/;
+  const pick = /\.factory-start__(?:todo|project|kind)|\.factory-start__pick-group > \*|\.meta-pill|\.harness-menu-trigger|\[role="combobox"\]/;
+  const reaching = selectorRules(css).filter(({ selector }) => pick.test(selector) && !elsewhere.test(selector));
+  expect(reaching.map(({ selector }) => selector)).toEqual(expect.arrayContaining([
+    ':is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks) .meta-pill',
+    ':is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks) [role="combobox"]',
+    '.factory-start__pick-group > *', '.factory-start__project > *', '.factory-start__project .meta-pill', '.factory-start__todo-title',
+  ]));
+  for (const { selector, declarations } of reaching) {
+    expect(declarations, selector).not.toMatch(/text-overflow:\s*ellipsis/);
+    expect(declarations, selector).not.toMatch(/(?:^|[;\s])overflow(?:-x)?:\s*hidden/);
+    expect(flexShrink(declarations) ?? 0, selector).toBe(0);
+  }
+  /* A flex item shrinks unless a rule says it doesn't: every child of a pick
+     group and the project picker's wrapper say so. */
+  expect(flexShrink(rule(css, '.factory-start__pick-group > *'))).toBe(0);
+  expect(flexShrink(rule(css, '.factory-start__project > *'))).toBe(0);
+
+  /* The body's row wraps its picks. The foot wraps Start under its picks,
+     at the right, and the foot's group wraps the picks themselves. */
+  expect(rule(css, '.factory-start__context')).toMatch(/flex-wrap:\s*wrap;/);
+  expect(rule(css, '.factory-start__foot')).toMatch(/flex-wrap:\s*wrap;/);
+  const group = rule(css, '.factory-start__foot .factory-start__agent-picks');
+  expect(group).toMatch(/display:\s*flex;/);
+  expect(group).toMatch(/flex-wrap:\s*wrap;/);
+  /* Start sits at the foot's right end. */
+  const atRight = (selector: string) => selectorRules(css).find(entry => entry.selector === selector)?.declarations ?? '';
+  expect(atRight('.factory-start__foot .factory-start__go')).toMatch(/margin-left:\s*auto;/);
+  expect(css).toMatch(/@container \(max-width: 480px\) \{[^}]*\.factory-start__foot \.factory-start__runs-on \{\s*flex-basis:\s*100%;/);
+});
+
+it("keeps one row for a card with no hand-off and no context picks, and wraps it in a frame narrower than the board's row", () => {
   const { container } = render(<HostedStartComposer {...props} onStart={vi.fn()} />);
+  expect(container.querySelector('.factory-start__context, .factory-start__foot')).toBeNull();
   const row = container.querySelector('.factory-start__picks');
   expect(row).not.toHaveClass('factory-start__picks--wrap');
   expect(row?.closest('.composer-frame')).toHaveClass('factory-start__frame');
 
-  const css = readFileSync(resolve(process.cwd(), 'src/renderer/cowork/factory/start/start-box.css'), 'utf8');
+  const css = readFileSync(resolve(process.cwd(), START_BOX_CSS), 'utf8');
   expect(rule(css, '.factory-start__frame')).toMatch(/container:\s*factory-start\s*\/\s*inline-size;/);
   expect(rule(css, '.factory-start__picks')).toMatch(/flex-wrap:\s*nowrap;/);
   const narrow = containerBlock(css, 'factory-start');
@@ -546,7 +665,7 @@ describe('Refused cards under the Start box', () => {
     render(<HostedStartComposer {...props} onStart={start} />);
     await clickStart();
     const card = await screen.findByRole('alert');
-    expect(card).toHaveTextContent("RefusedStart work didn't startCowork's service didn't answer, so Start work didn't start.");
+    expect(card).toHaveTextContent("RefusedStart work didn’t startCowork's service didn't answer, so Start work didn't start.");
     expect(screen.getByRole('button', { name: 'Start' })).toBeEnabled();
     fireEvent.click(within(card).getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(start).toHaveBeenCalledTimes(2));

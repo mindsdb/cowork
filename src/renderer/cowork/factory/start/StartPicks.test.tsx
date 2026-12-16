@@ -2,8 +2,13 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FactoryHealthBridge } from '../../../../shared/factory-cli';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { useState } from 'react';
+import type { FactoryStartPick } from '../../../../shared/factory-contract';
 import { codingApi } from '../../code/api';
-import { claudeCodeModels, DEFAULT_START_PICK, StartPicks, supportedStartPick } from './StartPicks';
+import { holdsSuggestion, type SuggestedPick } from './suggestedPick';
+import { claudeCodeModels, DEFAULT_START_PICK, StartPicks, supportedStartPick, type StartCatalog } from './StartPicks';
 
 vi.mock('../../code/api', () => ({ codingApi: { models: vi.fn() } }));
 /* No shell bridge unless a test gives one, as in the web build. */
@@ -123,6 +128,40 @@ it.each([
   expect(screen.getAllByRole('menuitemradio').map(row => row.textContent)).toEqual(['Default effort', ...expected]);
 });
 
+/* A kind's Anton row in Settings › Factory › Kinds may name any model. */
+describe("Anton's effort without the model in the catalog", () => {
+  const anton = { ...DEFAULT_START_PICK, harness: 'anton' } as const;
+  it.each<[string, StartCatalog['modelMeta']]>([
+    ['offline', undefined],
+    ['listing other models', { modelEfforts: { 'sonnet-5-5': { efforts: ['low', 'medium'] } } }],
+  ])('keeps and offers the pick’s own effort with the catalog %s', async (_case, meta) => {
+    const pick = { ...anton, model: 'gpt-6-luna', effort: 'high' };
+    expect(supportedStartPick(pick, meta, false)).toEqual(pick);
+    render(<StartPicks {...props} pick={pick} modelMeta={meta} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
+    expect(screen.getAllByRole('menuitemradio').map(row => row.textContent)).toEqual(['Default effort', 'High']);
+  });
+
+  it('offers no effort for a model the catalog lists with none', () => {
+    const pick = { ...anton, model: 'gpt-6-luna', effort: 'high' };
+    expect(supportedStartPick(pick, { modelEfforts: { 'gpt-6-luna': { efforts: [] } } }, false)).toEqual({ ...pick, effort: null });
+  });
+
+  /* General's shipped Anton row requests medium, so Default effort can be
+     undone offline. */
+  it.each<[string | null, string[]]>([
+    [null, ['Medium']],
+    ['medium', ['Medium']],
+    ['high', ['Medium', 'High']],
+  ])('offers medium offline for General’s model with the pick’s effort %s', async (effort, expected) => {
+    const pick = { ...anton, model: 'sonnet-5-5', effort };
+    expect(supportedStartPick(pick, undefined, false)).toEqual(pick);
+    render(<StartPicks {...props} pick={pick} modelMeta={undefined} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
+    expect(screen.getAllByRole('menuitemradio').map(row => row.textContent)).toEqual(['Default effort', ...expected]);
+  });
+});
+
 describe('claudeCodeModels', () => {
   it('names the newest pinned model of each Claude family in Claude Code\'s order, under the id it launches', () => {
     expect([...claudeCodeModels(hubModels, hubMeta)]).toEqual([
@@ -222,6 +261,94 @@ describe('StartPicks', () => {
   });
 });
 
+describe('a running agent’s picks (harnessLocked)', () => {
+  const running = { ...composerProps, agent: 'Build', harnessLocked: true, models: hubModels, modelMeta: hubMeta };
+
+  it('shows the harness as the agent’s own pill, which opens no menu, then the model and the effort', async () => {
+    const { container } = render(<StartPicks {...running} pick={{ harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: false }} />);
+    expect(screen.queryByRole('button', { name: /Agents/ })).toBeNull();
+    const pill = container.querySelector('.harness-menu-trigger')!;
+    expect(pill.tagName).toBe('SPAN');
+    expect(within(pill as HTMLElement).getByText('Agents')).toHaveClass('sr-only');
+    expect(pill).toHaveTextContent('Claude · your sign-in');
+    await userEvent.click(pill);
+    expect(screen.queryByRole('menu')).toBeNull();
+    const model = screen.getByRole('combobox', { name: 'Model' });
+    const effort = screen.getByRole('button', { name: 'Effort' });
+    expect(pill.compareDocumentPosition(model) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(model.compareDocumentPosition(effort) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  /* The sidecar refuses any other effort with 422, so a running Claude Code
+     agent's menu holds the levels a start offers its model, and no more. */
+  it('offers a running Claude Code agent only the efforts Claude Code takes', async () => {
+    render(<StartPicks {...running} pick={{ harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: false }} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
+    expect(screen.getAllByRole('menuitemradio').map(item => item.textContent)).toEqual(['Default effort', 'Low', 'Medium', 'High', 'Xhigh', 'Max']);
+  });
+
+  it('names a Codex tab’s own sign-in, and offers it no Ultracode', async () => {
+    const { container } = render(<StartPicks {...running} pick={{ harness: 'codex_tab', model: null, effort: 'xhigh', ultracode: false }} />);
+    expect(container.querySelector('.harness-menu-trigger')).toHaveTextContent('Codex · your sign-in');
+    await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'Ultracode' })).toBeNull();
+  });
+
+  /* A null model keeps the agent's own, so a pick can't go back to the
+     default model once it names one. A null effort is Default effort. */
+  it('offers “Default model” only while the pick holds none, and “Default effort” always', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const pick = { harness: 'claude_code' as const, model: 'claude-opus-5-5', effort: 'high', ultracode: false };
+    const { rerender } = render(<StartPicks {...running} pick={pick} onChange={onChange} />);
+    await user.click(screen.getByRole('combobox', { name: 'Model' }));
+    expect(screen.queryByRole('option', { name: 'Default model' })).toBeNull();
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Effort' }));
+    await user.click(screen.getByRole('menuitemradio', { name: 'Default effort' }));
+    expect(onChange).toHaveBeenLastCalledWith({ ...pick, effort: null });
+    rerender(<StartPicks {...running} pick={{ harness: 'claude_code', model: null, effort: null, ultracode: false }} />);
+    await user.click(screen.getByRole('combobox', { name: 'Model' }));
+    expect(screen.getByRole('option', { name: 'Default model' })).toBeVisible();
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Effort' }));
+    expect(screen.getByRole('menuitemradio', { name: 'Default effort' })).toBeVisible();
+  });
+
+  /* A null effort is Default effort, so a level the agent's model doesn't
+     take, as /effort typed in a Haiku agent's Terminal leaves on its row,
+     can be cleared. */
+  it('offers “Default effort” for a model that takes no level, and picks it as a null effort', async () => {
+    const onChange = vi.fn();
+    const meta = { ...hubMeta, modelEfforts: { ...hubMeta.modelEfforts, 'haiku-5-5': { efforts: [] } } };
+    const pick = { harness: 'claude_code' as const, model: 'claude-haiku-5-5', effort: 'high', ultracode: false };
+    const { rerender } = render(<StartPicks {...running} modelMeta={meta} pick={pick} onChange={onChange} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
+    expect(screen.getAllByRole('menuitemradio').map(item => item.textContent)).toEqual(['Default effort']);
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Default effort' }));
+    expect(onChange).toHaveBeenLastCalledWith({ ...pick, effort: null });
+    rerender(<StartPicks {...running} modelMeta={meta} pick={{ ...pick, effort: null }} onChange={onChange} />);
+    expect(screen.getByRole('button', { name: 'Effort' })).toHaveAccessibleDescription('Selected: Default effort');
+  });
+
+  it('turns Ultracode on in the effort menu, and the pill reads “Xhigh · Ultracode”', async () => {
+    const onChange = vi.fn();
+    const pick = { harness: 'claude_code' as const, model: 'claude-opus-5-5', effort: 'xhigh', ultracode: false };
+    const { rerender } = render(<StartPicks {...running} pick={pick} onChange={onChange} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
+    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Ultracode' }));
+    expect(onChange).toHaveBeenLastCalledWith({ ...pick, ultracode: true });
+    rerender(<StartPicks {...running} pick={{ ...pick, ultracode: true }} onChange={onChange} />);
+    expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^Xhigh · Ultracode$/);
+  });
+
+  it('turns the model and effort off while disabled, as a Codex tab’s are', () => {
+    render(<StartPicks {...running} disabled pick={{ harness: 'codex_tab', model: 'gpt-5.5', effort: 'high', ultracode: false }} />);
+    expect(screen.getByRole('combobox', { name: 'Model' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Effort' })).toBeDisabled();
+  });
+});
+
 describe("the user's own Codex", () => {
   const tab = { ...DEFAULT_START_PICK, harness: 'codex_tab' } as const;
 
@@ -232,7 +359,7 @@ describe("the user's own Codex", () => {
     await user.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
     const menu = await screen.findByRole('menu', { name: 'Who runs Coordinator' });
     expect(within(menu).getAllByRole('menuitemradio').map(row => row.getAttribute('aria-label')))
-      .toEqual(['Claude · your sign-in', 'Claude · MindsHub', 'Codex · MindsHub', 'Codex · your sign-in']);
+      .toEqual(['Claude · your sign-in', 'Claude · MindsHub', 'Codex · MindsHub', 'Codex · your sign-in', 'Anton']);
     const own = within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' });
     expect(own).toHaveTextContent('your ChatGPT plan or key');
     expect(own).toHaveTextContent('Runs your own Codex CLI in a terminal, on your ChatGPT plan or OpenAI key.');
@@ -389,5 +516,81 @@ describe("the user's own Codex with the models it ships with", () => {
     await user.click(model);
     expect(rows()).toEqual(['Default model', 'GPT-6.2-Sol', 'GPT-6-Luna', 'Other model…']);
     expect(codexModels).toHaveBeenCalledOnce();
+  });
+});
+
+describe('the Suggested tag', () => {
+  const claudeMeta = { modelEfforts: {
+    'claude-opus-5-5': { efforts: ['low', 'medium', 'high', 'xhigh', 'max'] }, 'claude-sonnet-5-5': { efforts: ['low', 'high'] } } };
+  const claudeModels = [{ id: 'claude-opus-5-5', name: 'Opus 5.5' }, { id: 'claude-sonnet-5-5', name: 'Sonnet 5.5' }];
+  const suggested: SuggestedPick = { harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: false };
+  const start: FactoryStartPick = { ...DEFAULT_START_PICK, model: 'claude-opus-5-5', effort: 'high' };
+  function Held() {
+    const [pick, setPick] = useState(start);
+    return <StartPicks {...composerProps} pick={pick} onChange={setPick} suggested={suggested} models={claudeModels} modelMeta={claudeMeta} />;
+  }
+  const effortPill = () => screen.getByRole('button', { name: 'Effort' });
+
+  it('sits in the effort pill between the level and the chevron, goes on another effort and comes back on the suggested one', async () => {
+    const user = userEvent.setup();
+    render(<Held />);
+    expect(effortPill()).toHaveTextContent(/^HighSuggested$/);
+    const tag = within(effortPill()).getByText('Suggested');
+    expect(tag.previousElementSibling).toHaveTextContent('High');
+    expect(tag.nextElementSibling?.tagName.toLowerCase()).toBe('svg');
+    expect(effortPill()).toHaveAccessibleDescription('Selected: High · Suggested');
+    await user.click(effortPill());
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Medium' }));
+    expect(effortPill()).toHaveTextContent(/^Medium$/);
+    await user.click(effortPill());
+    await user.click(await screen.findByRole('menuitemradio', { name: 'High' }));
+    expect(effortPill()).toHaveTextContent(/^HighSuggested$/);
+  });
+
+  it('goes when the model changes, even to one that takes the same effort', async () => {
+    const user = userEvent.setup();
+    render(<Held />);
+    await user.click(screen.getByRole('combobox', { name: 'Model' }));
+    await user.click(await screen.findByRole('option', { name: /Sonnet 5\.5/ }));
+    expect(effortPill()).toHaveTextContent(/^High$/);
+  });
+
+  it('draws its border from the accent token and its text in the Ultracode ink', () => {
+    render(<StartPicks {...composerProps} pick={start} suggested={suggested} models={claudeModels} modelMeta={claudeMeta} />);
+    const css = readFileSync(join(__dirname, 'start-box.css'), 'utf8');
+    const style = document.createElement('style');
+    style.textContent = css;
+    document.head.appendChild(style);
+    const computed = getComputedStyle(within(effortPill()).getByText('Suggested'));
+    expect(computed.fontSize).toBe('10.5px');
+    expect(computed.fontWeight).toBe('600');
+    expect(computed.borderRadius).toBe('4px');
+    expect(computed.padding).toBe('0px 5px');
+    style.remove();
+    /* jsdom drops a color-mix() value, so the colors are read from the one
+       rule that styles the tag. Its text is the Ultracode ink, the boards'
+       #67E8F9 in Normal Dark (nextAgentLook.test.tsx). */
+    const rules = css.match(/[^}]*\.factory-start__suggested[^{]*\{[^}]*\}/g) ?? [];
+    expect(rules).toHaveLength(1);
+    expect(rules[0]).toContain('color: var(--factory-ultracode-ink);');
+    expect(rules[0]).toContain('border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);');
+  });
+
+  it('holds a suggestion only on its harness, model, effort and Ultracode, and never without an effort', () => {
+    expect(holdsSuggestion(start, suggested)).toBe(true);
+    expect(holdsSuggestion(start, undefined)).toBe(false);
+    expect(holdsSuggestion({ ...start, effort: null }, { ...suggested, effort: null })).toBe(false);
+    expect(holdsSuggestion({ ...start, harness: 'codex_engine' }, suggested)).toBe(false);
+    expect(holdsSuggestion({ ...start, model: null }, suggested)).toBe(false);
+    expect(holdsSuggestion({ ...start, ultracode: true }, suggested)).toBe(false);
+    expect(holdsSuggestion(start, { ...suggested, ultracode: null })).toBe(true);
+    expect(holdsSuggestion({ ...start, harness: 'codex_tab', effort: 'ultra', model: null },
+      { harness: 'codex_tab', model: null, effort: 'ultra', ultracode: false })).toBe(true);
+    expect(holdsSuggestion(start, { ...suggested, harness: 'anton' })).toBe(false);
+  });
+
+  it('shows no tag without a suggestion', () => {
+    render(<StartPicks {...composerProps} pick={start} models={claudeModels} modelMeta={claudeMeta} />);
+    expect(effortPill()).toHaveTextContent(/^High$/);
   });
 });

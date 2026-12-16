@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ANSWER_REFUSALS, CODEX_START_LINE_SHELL, COORDINATOR_LIFECYCLE_KINDS, HOSTED_HARNESSES, isOneOf,
   type AnswerReceipt, type AnswerRefusal, type FactoryEventSource,
@@ -18,15 +18,22 @@ import { FactoryReadFailed, readFactoryRoute } from '../factoryRead';
 import { IGNORED_FRAME_KINDS, openFactoryStream, type FactoryStream } from '../factoryStream';
 import { FACTORY_STATE_PATH } from '../health/snapshot';
 import { HARNESSES } from '../health/coverage';
-import { record } from '../health/parseHelpers';
-import { parseInboxSnapshot, type InboxSnapshot } from '../inbox/inboxModel';
+import { MalformedBody, record } from '../health/parseHelpers';
+import { askQuestions, parseInboxSnapshot, type InboxSnapshot } from '../inbox/inboxModel';
+import { useSendQueueStore } from '../queue/sendQueueStore';
+import type { SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import { askRoute } from './askRoute';
+import { WorkItemFrameCounter } from './workItemChanges';
 import { antonAnswer, postMoreTime } from './antonAnswer';
 import {
-  askProjectionKey, askSource, hasOpeningSequence, isAgentQuestion, isAntonAsk, isEngineAsk, isPageQuestion,
-  type AntonAsk, type AskAnswer, type AskKind, type AskState, type FactoryAnswerBody, type FactoryAsk, type FactoryAskSnapshot,
-  type LaunchAnswer,
+  askProjectionKey, askSource, hasOpeningSequence, isAgentQuestion, isAntonAsk, isChangeAnswer, isEngineAsk, isHookPlan, isPageQuestion,
+  type AntonAsk, type AskAnswer, type AskKind, type AskQuestion, type AskState, type FactoryAnswerBody, type FactoryAsk,
+  type FactoryAskSnapshot, type LaunchAnswer,
 } from './types';
+import {
+  claimReturnedNotes, dropUntypedNote, followQueuedNote, keepUntypedNote, planNoteTarget, readUntypedNote, resetUntypedNotes,
+  subscribeUntypedNotes, type PlanNoteTarget,
+} from './untypedNotes';
 
 const LOGGER = 'renderer.factory';
 
@@ -95,14 +102,42 @@ export class AskAnswerRefused extends Error {
   }
 }
 
+/* The answer path sent nothing: the window's view of the store is changing,
+   or a Start of the ask already runs. Nothing reached the sidecar, so the
+   same answer may go again later. */
+export class AnswerNotSent extends Error {}
+
+/* The sidecar refused a Start's answer with a 409, so it recorded no go for
+   this answer. `bodyReason` is the body's reason as sent, such as
+   `ask_closed`, or Auto's `auto_declined` (AUTO_DECLINED), or null when the
+   body names none. The message is the status, and a card shows its own
+   failure for it. */
+export class StartAnswerRefused extends Error {
+  constructor(readonly status: number, readonly bodyReason: string | null) {
+    super(String(status));
+  }
+}
+
+/* The sidecar refused a Start's answer with 409 `go_changed`, so it recorded
+   no go for it: its go no longer holds, such as an engine pick whose Code
+   Project's mode changed since the card showed it. The card says so in its
+   words. */
+export class StartGoChanged extends StartRequestError {
+  constructor() {
+    super(sharedTranslator('factory')('startBox.proposalChanged'));
+  }
+}
+
 /** Posts an answer and returns the sidecar's receipt. A refused rule answer
-    throws an Error whose message is the body's reason or detail. A Start that
+    throws an Error whose message is the body's reason or detail. A refused
+    change card answer throws AskAnswerRefused, whose `bodyReason` is
+    CARD_CHANGED when the card gained a row after the window drew it. A Start that
     the sidecar refuses with a 409 because it can't give the agent a code
-    worktree, or because its go no longer holds, throws a StartRequestError in
-    the card's words. Any other 409 to a Start throws an Error whose message is
-    the status. A Codex tab's Start whose start line Codex would run as a
-    shell command throws a StartRequestError asking for an edit. Every other
-    refusal throws AskAnswerRefused. */
+    worktree throws a StartRequestError in the card's words, and one whose go
+    no longer holds throws StartGoChanged. Any other 409 to a Start throws
+    StartAnswerRefused with the body's reason. A Codex tab's Start whose start
+    line Codex would run as a shell command throws a StartRequestError asking
+    for an edit. Every other refusal throws AskAnswerRefused. */
 export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody, signal: AbortSignal): Promise<AnswerReceipt> {
   const response = await authFetch(BASE + askRoute(askId, 'answer'), {
     method: 'POST',
@@ -116,7 +151,7 @@ export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody
        go no longer holds, such as an engine pick whose Code Project's mode
        changed since the card showed it; any other answer's detail names a
        refusal the card acts on, such as `unsupported_start_proposal`. */
-    if ('items' in answer || 'retry' in answer) throw await ruleRefusal(response);
+    if (('items' in answer && !isChangeAnswer(answer)) || 'retry' in answer) throw await ruleRefusal(response);
     const text = await response.text();
     if ('pick' in answer && response.status === 401 && answer.pick.launch_mode === 'mindshub') throw new StartSignInRequired();
     if ('pick' in answer && response.status === 409) {
@@ -124,8 +159,9 @@ export async function postFactoryAnswer(askId: string, answer: FactoryAnswerBody
       const reason = code ?? (body && typeof body === 'object' && 'reason' in body ? body.reason : message);
       if (reason === 'mindshub_cost_records_pending') throw new MindsHubCostRecordsPending();
       if (reason === 'code_worktree_unavailable') throw new StartRequestError(sharedTranslator('factory')('handoff.worktreeUnavailable'));
-      if (reason === 'go_changed') throw new StartRequestError(sharedTranslator('factory')('startBox.proposalChanged'));
-      throw new Error(String(response.status));
+      if (reason === 'go_changed') throw new StartGoChanged();
+      const bodyReason = body && typeof body === 'object' && 'reason' in body && typeof body.reason === 'string' ? body.reason : null;
+      throw new StartAnswerRefused(response.status, bodyReason);
     }
     const body: Record<string, unknown> | null = readRefusalObject(text);
     /* The card refuses such a line first (isRefusedCodexStartLine), so this
@@ -187,9 +223,14 @@ export async function postFirstStartAnswer(
     signal.throwIfAborted();
     if (error instanceof StartRequestError) throw error;
     // A lost response can follow a committed answer. Recover only the exact
-    // opening and model controls this click submitted.
+    // opening and model controls this click submitted. Auto's Start sends no
+    // start line, so the sidecar records the proposal's own for it, and only
+    // a line the body carries is compared.
+    // A refusal rethrown below (StartAnswerRefused) means the sidecar holds
+    // no go of this Start: the opening still waits, or another Start answered
+    // it first, as the user's own click while Auto's Start was on its way.
     const actual = later ? await readLaunchOpening(workItemId, signal, askId) : await readFirstStart(workItemId, signal);
-    if (later && (!actual || !('start_line' in actual) || actual.start_line !== body.start_line)) throw error;
+    if (later && (!actual || !('start_line' in actual) || (body.start_line !== undefined && actual.start_line !== body.start_line))) throw error;
     if (actual?.ask_id === askId && actual.opened_seq === body.opened_seq && actual.state !== 'open' && samePick(actual.pick, body.pick)) {
       if (actual.state === 'approved' && actual.session_id) throw new StartRequestError(sharedTranslator('factory')('startBox.preparing'));
       return { ask_id: askId, state: 'answered' };
@@ -208,6 +249,8 @@ interface FactoryEventFrame {
    *  the frame names none. A body can name an ID the store has since
    *  rewritten, so readers take this one. */
   work_item_id: string | null;
+  /** The session the event belongs to; null when the frame names none. */
+  session_id: string | null;
   /** The event's producer; null when the frame names none, or one this build doesn't know. */
   source: FactoryEventSource | null;
   /** When the event happened, as its producer recorded it; null when the frame carries no readable time. */
@@ -220,12 +263,13 @@ interface FactoryEventFrame {
 function parseEventFrame(message: string): FactoryEventFrame | null {
   try {
     const frame = record(JSON.parse(message));
-    const { kind, seq, project_id: project, work_item_id: workItem, at } = frame;
+    const { kind, seq, project_id: project, work_item_id: workItem, session_id: session, at } = frame;
     if (typeof kind !== 'string' || typeof seq !== 'number' || !Number.isSafeInteger(seq)) return null;
     return {
       kind, seq, data: record(frame.data),
       project_id: typeof project === 'string' ? project : null,
       work_item_id: typeof workItem === 'string' ? workItem : null,
+      session_id: typeof session === 'string' ? session : null,
       source: askSource(frame.source),
       at: typeof at === 'string' && Number.isFinite(Date.parse(at)) ? at : null,
     };
@@ -240,6 +284,8 @@ interface AskClose {
   opened_seq: number | null;
   state: AskState;
   decision: string | null;
+  /** Who answered an answered ask: the user, or Auto. */
+  answered_in: FactoryAsk['answered_in'];
   reason: string | undefined;
   /** The label a notification gained while this window was offline. */
   display: { kind: AskKind; summary: string } | null;
@@ -257,6 +303,7 @@ function askClose(frame: FactoryEventFrame): AskClose | null {
     state: kind === 'ask.withdrawn' ? 'withdrawn' : kind === 'ask.expired' ? 'expired'
       : data.answered_in === 'tab' ? 'answered_in_tab' : 'answered',
     decision: typeof data.decision === 'string' ? data.decision : null,
+    answered_in: kind !== 'ask.answered' ? null : data.answered_in === 'tab' ? 'tab' : data.answered_in === 'auto' ? 'auto' : 'inbox',
     reason: typeof data.reason === 'string' ? data.reason : undefined,
     display: isAskKind(data.display_kind) && typeof data.display_summary === 'string'
       ? { kind: data.display_kind, summary: data.display_summary } : null,
@@ -271,6 +318,18 @@ const askKinds: ReadonlySet<string> = new Set<AskKind>([
 
 function isAskKind(value: unknown): value is AskKind {
   return typeof value === 'string' && askKinds.has(value);
+}
+
+/* The questions an opening's preview carries, read as the snapshot reads
+   them, so History words a Claude Code agent's own question from its text.
+   A preview the stream cut to another shape carries none. */
+function previewQuestions(value: unknown): AskQuestion[] {
+  try {
+    return askQuestions(value);
+  } catch (error) {
+    if (error instanceof MalformedBody) return [];
+    throw error;
+  }
 }
 
 /** A short-lived opening may never appear in a snapshot. Keep its historical
@@ -289,7 +348,7 @@ function openingPreview({ project_id: project, work_item_id: workItem, source, s
     expires_at: typeof data.expires_at === 'string' && Number.isFinite(Date.parse(data.expires_at)) ? data.expires_at : null,
     expiry_effect: data.expiry_effect === 'model_told' || data.expiry_effect === 'deny'
       || data.expiry_effect === 'tab_dialog' || data.expiry_effect === 'no_answer' ? data.expiry_effect : null,
-    questions: [], grant: null, secret: data.secret === true, answerable_in: [],
+    questions: previewQuestions(data.questions), grant: null, secret: data.secret === true, answerable_in: [],
     sent_at: null, refused_at: null, decision: null, repeatedly_asking: false,
     repeatedly_asking_until: null, queue_blocked: false,
     /* A page question's opening names its page and item but not the page's
@@ -325,16 +384,24 @@ interface FactoryAsksOptions {
  * any other but a model request's telemetry or a tray send's change
  * (IGNORED_FRAME_KINDS), and a
  * store that another one replaced, so a view that reads more than asks reads
- * again with no stream of its own. */
+ * again with no stream of its own. `live` is true while the view follows an
+ * open stream and has read the store since it opened, the state an answer
+ * needs. `workItemChanges` counts the frames that name each work item, a
+ * tray send's and a comment's included, but not a model request's telemetry
+ * (WorkItemFrameCounter). */
 export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox = false, onStoreMoved }: FactoryAsksOptions = {}) {
   const storeMoved = useRef(onStoreMoved);
   useLayoutEffect(() => { storeMoved.current = onStoreMoved; }, [onStoreMoved]);
   const [snapshot, setSnapshot] = useState<InboxSnapshot | null>(null);
   const [fileRead, setFileRead] = useState(0);
   const [syncedAt, setSyncedAt] = useState<number | null>(null);
+  /* Counts the event stream's opens: each is a new connection, perhaps to a sidecar that restarted. */
+  const [streamOpens, setStreamOpens] = useState(0);
   const [asks, setAsks] = useState<FactoryAsk[]>([]);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(enabled);
+  const [live, setLive] = useState(false);
+  const [workItemChanges] = useState(() => new WorkItemFrameCounter());
   const refresh = useRef<() => void>(() => {});
   const receivedAnswer = useRef<(result: AnswerReceipt, body: AskAnswer) => void>(() => {});
   const sending = useRef(new Set<string>());
@@ -347,6 +414,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
      askProjectionKey. Anton's answer route keeps no sent_at on the ask, so the
      store keeps the mark, as it keeps a moved_on mark, until the ask closes. */
   const antonSent = useRef(new Map<string, string>());
+  const sendQueue = useSendQueueStore();
   const showPending = useRef<() => void>(() => {});
   const store = useMemo(() => ({ key: storeKey, enabled, followInbox }), [storeKey, enabled, followInbox]);
   /* Another store starts from nothing. The reset follows the store during
@@ -360,9 +428,12 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     setAsks([]);
     setError(false);
     setLoading(store.enabled);
+    setLive(false);
   }
   const activeStore = useRef(store);
   const activeAnswerSignal = useRef<AbortSignal | null>(null);
+  /* The store's epoch that the active answer signal belongs to. */
+  const answerEpoch = useRef<number | undefined>(undefined);
   const openById = useRef<(id: string) => FactoryAsk | undefined>(() => undefined);
   /* The last row this view holds for an ask, open or closed. */
   const knownById = useRef<(id: string) => FactoryAsk | undefined>(() => undefined);
@@ -397,6 +468,12 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     let epoch: number | undefined;
     let lastSeq: number | undefined;
     let lastAskSeq = 0;
+    /* Each session's work item, as the last snapshot names it, for a frame
+       that names its session but no work item. A session that joined a work
+       item since that snapshot is known by the frame that named both, until
+       a snapshot lists it; the store's next epoch forgets those. */
+    let sessionItems = new Map<string, string>();
+    const joinedItems = new Map<string, string>();
     /* Keep the card when its resolution arrives on the stream. Snapshots can
        also restore recently expired MCP questions after the window reopens. */
     const seen = new Map<string, FactoryAsk>();
@@ -422,6 +499,13 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     movedOn.current = new Set();
     antonSent.current = new Map();
     synchronized.current = false;
+
+    /* `synchronized` for the answers, which read it at click time, and
+       `live` for the views. */
+    function synchronize(value: boolean) {
+      synchronized.current = value;
+      setLive(value);
+    }
 
     function remember(map: Map<string, FactoryAsk>, ask: FactoryAsk) {
       map.set(askProjectionKey(ask), ask);
@@ -462,10 +546,18 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
           announcements.set(rowKey, announcementState);
         }
         const sentHere = antonSent.current.get(rowKey);
+        const untypedNote = readUntypedNote(store.key, epoch, rowKey);
         return { ...ask, storeEpoch: epoch, announcementState, disconnected: !synchronized.current,
           submitting: sending.current.has(ask.ask_id), movedOn: movedOn.current.has(rowKey),
-          ...(sentHere && !ask.sent_at && { sent_at: sentHere }) };
-      }).concat(Array.from(terminal.values(), ask => ({ ...ask, storeEpoch: epoch, disconnected: !synchronized.current }))));
+          ...(sentHere && !ask.sent_at && { sent_at: sentHere }), ...(untypedNote && { untypedNote }) };
+      }).concat(Array.from(terminal.values(), ask => {
+        const kept = readUntypedNote(store.key, epoch, askProjectionKey(ask));
+        /* A closed plan shows no input of a failed approval that would
+           restart its agent: where the sidecar took the approval, the
+           restart types the input after the go's line. */
+        const untypedNote = kept?.outcome.kind === 'answer_failed' && kept.outcome.restart ? undefined : kept;
+        return { ...ask, storeEpoch: epoch, disconnected: !synchronized.current, ...(untypedNote && { untypedNote }) };
+      })));
     }
 
     function scheduleRefresh(rows: FactoryAsk[]) {
@@ -493,7 +585,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       stream = undefined;
       openedStream = undefined;
       if (synchronized.current) setSyncedAt(Date.now());
-      synchronized.current = false;
+      synchronize(false);
       if (signal.aborted) return;
       show();
       setError(true);
@@ -525,6 +617,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         if (stream !== source) return;
         openedStream = source;
         filesChanged = true;
+        setStreamOpens(opens => opens + 1);
         void read();
       };
       source.onerror = () => { if (!signal.aborted && stream === source) reconnect(); };
@@ -545,13 +638,20 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         }
         if (lastSeq !== undefined && frame.seq <= lastSeq) return;
         lastSeq = frame.seq;
+        const session = frame.session_id;
+        if (session !== null && frame.work_item_id !== null) joinedItems.set(session, frame.work_item_id);
+        const workItem = frame.work_item_id ?? (session === null ? undefined : sessionItems.get(session) ?? joinedItems.get(session));
+        if (workItem) workItemChanges.count(workItem, frame.kind);
         if (!IGNORED_FRAME_KINDS.has(frame.kind)) storeMoved.current?.();
         if (!frame.kind.startsWith('ask.') && frame.kind !== 'security.denied') {
-          // A tray send or a text send record changes no Inbox row, and the
-          // views that show them follow them themselves. A settled request
-          // changes only costs, so it reads only while a view shows them, and
-          // at most once per INBOX_USAGE_READ_MS.
-          if (frame.kind === 'tray_send.changed' || frame.kind === 'send_record.changed') return;
+          /* A text send record and a to-do's comment change no Inbox row,
+             and their views follow them themselves. A tray send changes one
+             only once answered: it marks its work item New (`new_line` in
+             cowork-server's cowork/factory/inbox_new.py). A settled request
+             changes only costs, so it reads only while a view shows them,
+             and at most once per INBOX_USAGE_READ_MS. */
+          if (frame.kind === 'send_record.changed' || frame.kind === 'work_item.comment_added') return;
+          if (frame.kind === 'tray_send.changed' && frame.data.state !== 'answered') return;
           const usage = frame.kind === 'usage.request';
           if (store.followInbox && (!usage || usageFollowers.current > 0)) {
             readSoon(usage ? INBOX_USAGE_READ_MS : INBOX_FRAME_READ_MS);
@@ -588,7 +688,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
             announcements.delete(rowKey);
             /* A notification can gain its definitive label while this window is offline. */
             const display = close.display && { ...close.display, grant: previous.kind === close.display.kind ? previous.grant : null };
-            rememberClosed({ ...previous, ...display, state: close.state, decision: close.decision,
+            rememberClosed({ ...previous, ...display, state: close.state, decision: close.decision, answered_in: close.answered_in,
               withdrawal_reason: close.reason, closed_at: close.closed_at });
             show();
           }
@@ -629,9 +729,13 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
             answerController?.abort();
             answerController = new AbortController();
             activeAnswerSignal.current = answerController.signal;
+            answerEpoch.current = snapshot.epoch;
             sending.current = new Set();
             movedOn.current = new Set();
             antonSent.current = new Map();
+            /* At the epoch this view already read, the restore only took
+               the sequences back. */
+            resetUntypedNotes(store.key, snapshot.epoch, epoch === snapshot.epoch);
             closed.clear();
             sentText.clear();
             previews.clear();
@@ -641,13 +745,15 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
             stream?.close();
             stream = undefined;
             openedStream = undefined;
-            synchronized.current = false;
+            synchronize(false);
             lastAskSeq = 0;
             lastDeadline = 0;
             lastSeq = undefined;
+            joinedItems.clear();
           }
           epoch = snapshot.epoch;
           setSnapshot(snapshot);
+          sessionItems = new Map(snapshot.sessions.flatMap(row => (row.work_item_id ? [[row.session_id, row.work_item_id]] : [])));
           if (filesChanged) {
             filesChanged = false;
             setFileRead(read => read + 1);
@@ -673,6 +779,10 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
               recentHistory.set(askProjectionKey(saved), { ...saved, undoAvailable: true });
             }
           }
+          /* An answered change card shows its rows' results, and its Undo
+             while the field holds the applied value, in a window opened
+             after the answer too. */
+          for (const card of snapshot.recent_change_cards ?? []) recentHistory.set(askProjectionKey(card), card);
           const openKeys = new Set(snapshot.open_asks.map(askProjectionKey));
           for (const [rowKey, row] of seen) {
             if (!openKeys.has(rowKey)) {
@@ -695,7 +805,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
           }
           scheduleRefresh(snapshot.open_asks);
           if (connection && connection === openedStream) {
-            synchronized.current = true;
+            synchronize(true);
             setSyncedAt(Date.now());
             setError(false);
           }
@@ -715,6 +825,9 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       void read();
     };
     showPending.current = show;
+    /* A note that any view of the window keeps or drops shows on this view's
+       copy of the card too. */
+    const stopNotes = subscribeUntypedNotes(show);
     receivedAnswer.current = (result, body) => {
       writeVersion++;
       const answerText = result.state === 'answered' && 'answers' in body ? body.answers[0]?.text ?? null : null;
@@ -747,6 +860,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     return () => {
       controller.abort();
       answerController?.abort();
+      stopNotes();
       stream?.close();
       clearTimeout(retry);
       clearTimeout(deadlineTimer);
@@ -761,20 +875,56 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         showPending.current = () => {};
       }
     };
-  }, [store]);
+  }, [store, workItemChanges]);
+
+  /* Plan input that the send queue gives back unsent becomes its plan's
+     note, whichever view of the window answered the plan. */
+  useEffect(() => {
+    if (!enabled) return;
+    const claim = () => claimReturnedNotes(sendQueue);
+    const stop = sendQueue.subscribe(claim);
+    claim();
+    return stop;
+  }, [sendQueue, enabled]);
+
+  /* Types an approved plan's input through desktop main's send queue, from the
+     coordinator's panel box for the coordinator and from Chat's box for a
+     work item's agent, where words a queue gives back belong. Queued input is
+     followed until the queue gives it back (claimReturnedNotes). The note
+     belongs to its store's notes (PlanNoteTarget), not to this view, so an
+     outcome that lands after this view unmounts or moves to another store
+     still shows on every copy of the plan in its own store, and one that
+     lands after a restore goes. */
+  const typePlanNote = useCallback(async (row: FactoryAsk, sessionId: string, note: string, target: PlanNoteTarget) => {
+    let outcome: SendTypeOutcome;
+    try {
+      outcome = await sendQueue.type({ sessionId, box: row.work_item_id === null ? 'dock' : 'chat_view', text: note });
+    } catch {
+      outcome = { kind: 'failed', failure: 'unavailable' };
+    }
+    if (outcome.kind === 'queued') {
+      followQueuedNote(outcome.id, target);
+      claimReturnedNotes(sendQueue);
+    } else if (outcome.kind === 'refused' || outcome.kind === 'failed') keepUntypedNote(target, { note, outcome });
+  }, [sendQueue]);
 
   const answer = useCallback(async (askId: string, body: AskAnswer, shownChecks?: ShownChecks, branch?: BranchTarget, worktree?: WorktreeTarget,
     codexCheckouts?: readonly CodexCheckout[], { source }: AnswerOptions = {}) => {
     const signal = activeAnswerSignal.current;
-    if (activeStore.current !== store || !signal || signal.aborted) throw new Error('Factory store changed');
-    if (!synchronized.current) throw new Error('Factory is reconnecting');
+    const epoch = answerEpoch.current;
+    if (activeStore.current !== store || !signal || signal.aborted || epoch === undefined) throw new AnswerNotSent('Factory store changed');
+    if (!synchronized.current) throw new AnswerNotSent('Factory is reconnecting');
     if (sending.current.has(askId)) {
-      if ('decision' in body && body.decision === 'start') throw new Error('Launch already in progress');
+      if ('decision' in body && body.decision === 'start') throw new AnswerNotSent('Launch already in progress');
       return;
     }
     sending.current.add(askId);
     showPending.current();
     const opening = openById.current(askId);
+    /* A Claude Code agent's own plan, whose note keeps the input added to
+       Approve plan when Cowork doesn't type it, and that input. */
+    const plan = opening && isHookPlan(opening) ? planNoteTarget(store.key, epoch, askProjectionKey(opening)) : null;
+    const planNote = plan && 'decision' in body && body.decision === 'plan_accepted' ? body.note : undefined;
     /* An Anton ask's answer and More time never go to the Factory's answer
        route. The ask may have closed since its card drew, so the check reads
        its last known row too. */
@@ -798,7 +948,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       if (submitted && workItemId && branch && opening?.handoff?.kind === 'next') {
         const launched = await factoryLaunch.launch(askId, undefined, {
           expectedOpenedSeq: submitted.opened_seq, ...shownChecks, branch, branchApproval: submitted, ...(worktree && { worktree }),
-          ...(submitted.pick.harness === 'codex_engine' && { engineWorkItemId: workItemId }), ...launchHarness(submitted.pick, codexCheckouts),
+          ...launchHarness(submitted.pick, codexCheckouts, workItemId),
         });
         if (!launched.ok && launched.refusal.code === 'launch_failed' && launched.refusal.reason === 'agent_writes_code') {
           throw new StartRequestError(sharedTranslator('factory')('handoff.worktreeUnavailable'));
@@ -808,9 +958,34 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       const result = submitted && workItemId
         ? await postFirstStartAnswer(workItemId, askId, submitted, signal, opening?.handoff?.kind === 'next')
         : await postFactoryAnswer(askId, body, signal);
-      if (activeAnswerSignal.current !== signal) return;
+      /* The plan's note belongs to its store's notes (PlanNoteTarget), not
+         to this view, so a receipt that lands after this view unmounted
+         still types the input. */
+      const typePlan = async () => {
+        if (!plan) return;
+        /* The sidecar took this answer, so a note that an earlier refused or
+           failed Approve plan kept no longer holds. */
+        dropUntypedNote(plan);
+        if (!opening?.session_id) return;
+        /* An approval that saved new picks held the agent in plan mode, and
+           its process ends for a start again on them. The sidecar keeps the
+           input and hands it to that start, which types it after the go's
+           line (HeldPlanGo.note), so nothing types into the process that
+           ends. The agent's row starts the restart (usePlanRestarts). */
+        if (result.restart) return;
+        /* The hook's allow that ends a Claude Code agent's plan mode carries
+           no words, so the input added to Approve plan types into the
+           agent's Terminal after the receipt, as the user's own words. A
+           queued send types once the agent can take it. */
+        if (planNote) await typePlanNote(opening, opening.session_id, planNote, plan);
+      };
+      if (activeAnswerSignal.current !== signal) {
+        if (result.ask_id === askId) await typePlan();
+        return;
+      }
       if (result.ask_id !== askId) throw new Error('Unexpected ask receipt');
       receivedAnswer.current(result, body);
+      await typePlan();
       const lineTab = signOffLineTab(opening);
       if (result.continue_line && lineTab) void sendSignOffLine(lineTab, askId);
       /* The accepted click belongs to this store. The card can disappear as
@@ -818,7 +993,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
          returns. Finish the launch here, independently of card rendering. */
       if (submitted && workItemId && result.state === 'answered') {
         return await factoryLaunch.launch(askId, undefined, { expectedOpenedSeq: submitted.opened_seq, ...shownChecks,
-          ...(submitted.pick.harness === 'codex_engine' && workItemId && { engineWorkItemId: workItemId }), ...launchHarness(submitted.pick, codexCheckouts),
+          ...launchHarness(submitted.pick, codexCheckouts, workItemId),
           ...(worktree && { worktree }), ...(branch && { branch }) });
       }
     } catch (error) {
@@ -836,6 +1011,19 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       if (error instanceof AskAnswerRefused && error.reason === 'moved_on' && opening && activeAnswerSignal.current === signal) {
         movedOn.current.add(askProjectionKey(opening));
       }
+      /* The sidecar refused the Approve plan, or its POST failed, so Cowork
+         typed none of its input: the plan's note keeps the words, also after
+         this view unmounted and aborted the POST. An abort for a restore
+         comes after resetUntypedNotes started the store's notes over, so
+         keepUntypedNote refuses that note. A failed approval that would
+         restart the agent keeps them only for the plan's field (`restart`):
+         where the sidecar took it, the restart types them after the go's
+         line (HeldPlanGo.note), so nothing asks the user to type them. */
+      if (plan && planNote) {
+        const restart = 'restart' in body && body.restart !== undefined;
+        keepUntypedNote(plan, { note: planNote, outcome: error instanceof AskAnswerRefused && error.reason
+          ? { kind: 'answer_refused', refusal: error.reason } : { kind: 'answer_failed', ...(restart && { restart: true as const }) } });
+      }
       throw error;
     } finally {
       if (activeAnswerSignal.current === signal) {
@@ -844,7 +1032,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         refresh.current();
       }
     }
-  }, [store]);
+  }, [store, typePlanNote]);
 
   const undoRuleSave = useCallback(async (askId: string) => {
     const signal = activeAnswerSignal.current;
@@ -870,5 +1058,8 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
       usageFollowers.current -= 1;
     };
   }, []);
-  return { asks, loading, error, answer, undoRuleSave, snapshot, syncedAt, fileRead, retry, followUsage };
+  return {
+    asks, loading, error, answer, undoRuleSave, snapshot, syncedAt, fileRead, streamOpens, retry, followUsage, live,
+    epoch: snapshot?.epoch, workItemChanges,
+  };
 }

@@ -5,7 +5,7 @@ vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:2
 import { inputScreen, transcriptScreen } from '../../../tests/helpers/claudeScreens';
 import {
   FACTORY_TRAY_SEND_PATH, STOP_NOW_PATH, STOP_ALL_NOW_PATH, STOP_OBSERVATION_PATH, STOP_READY_PATH, WRAP_UP_TEXT, type TrayDelivery,
-  type TrayPrompt, type TraySendAnswer,
+  type TrayPrompt, type HostedTraySendAnswer as TraySendAnswer,
 } from '../../shared/factory-contract';
 import {
   STOP_PROMPT_NOT_TYPED, createAgentStops, typeStopPrompt, type ClaudeAgentRead, type CleanupHolder, type StopKeyReceipt, type StopPromptContext,
@@ -798,9 +798,28 @@ describe('Stop types the wrap-up text once after the running turn ends', () => {
     expect(later.afterEnter).toBe(true);
   });
 
-  it.each(['codex_engine', 'anton'])('types nothing for a %s wrap-up, which the sidecar never hands desktop main', async engine => {
-    const h = harness([{ ...wrapUp, harness: engine, engine_turn_id: 'turn-1' }]);
+  it('types nothing for an engine wrap-up, which the sidecar queues itself', async () => {
+    const h = harness([{ ...wrapUp, harness: 'codex_engine', engine_turn_id: 'turn-1' }]);
     await h.stops.ready();
+    expect(h.typePrompt).not.toHaveBeenCalled();
+    expect(h.cancel).not.toHaveBeenCalled();
+    expect(h.claudeRow).not.toHaveBeenCalled();
+    expect(h.outcomes()).toEqual(['unconfirmed']);
+  });
+
+  /* The sidecar sends an Anton agent's wrap-up into its chat and strips the
+     command (cowork-server's deliver_anton_wrap_ups, in
+     cowork/factory/anton_wrap_up.py), so one that came anyway reports while
+     a tray send holds the terminal's typing turn. */
+  it('types nothing for an Anton wrap-up the sidecar should have kept, takes no typing turn, and cancels no run', async () => {
+    const h = harness([{ ...wrapUp, harness: 'anton', harness_session_id: 'conversation', engine_turn_id: 'run-1' }]);
+    let release!: () => void;
+    const send = h.typingTurns.take(id, { afterEnter: false, entered: false }, () => new Promise<void>(done => { release = done; }));
+    const ready = h.stops.ready();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(h.outcomes()).toEqual(['unconfirmed']);
+    release();
+    await Promise.all([send, ready]);
     expect(h.typePrompt).not.toHaveBeenCalled();
     expect(h.cancel).not.toHaveBeenCalled();
     expect(h.claudeRow).not.toHaveBeenCalled();
@@ -1010,9 +1029,11 @@ describe("Cowork's stop key and a tray send's take-back watch", () => {
   const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
   const KEY_AT = new Date('2026-12-05T15:00:07.250Z');
   const ENTERED_AT = new Date('2026-12-05T15:00:06.000Z');
-  const WRITTEN: TrayDelivery = { result: 'written', reason: null, at: null, entered_at: ENTERED_AT.toISOString(), evidence: null };
+  const WRITTEN: TrayDelivery = {
+    result: 'written', reason: null, at: null, entered_at: ENTERED_AT.toISOString(), evidence: null, recipient_session_id: SESSION,
+  };
   const TAKEN_BACK: TrayDelivery = {
-    result: 'taken_back', reason: null, at: KEY_AT.toISOString(), entered_at: null, evidence: 'fresh',
+    result: 'taken_back', reason: null, at: KEY_AT.toISOString(), entered_at: null, evidence: 'fresh', recipient_session_id: SESSION,
   };
   /* The writer's screen as the stop key goes in: the send's prompt row, and
      its turn's spinner and tip, or a reply row once the turn showed one. */

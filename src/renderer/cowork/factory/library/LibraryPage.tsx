@@ -1,8 +1,8 @@
 import {
-  useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject,
+  useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject,
 } from 'react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
-import { PanelRight } from 'lucide-react';
+import { Info } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
@@ -34,11 +34,14 @@ import { VersionHistory } from './VersionHistory';
 import { useVersionList } from './useVersionList';
 import { LoadError } from './LoadError';
 import { PagePanel } from './PagePanel';
+import { PageOutline } from './PageOutline';
 import { TrayCardBody } from './TrayPanel';
+import { clockTime } from './versionLabels';
 import { useAgentResume } from '../resume/AgentResume';
 import { useLibraryTray } from './useLibraryTray';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { updatePageItems } from './updatePageAction';
+import { labelBlocks, type BlockLabel } from '../inbox/workItemView';
 import { acceptsFactoryShortcut, dialogOwnsFactoryKeys } from '../keys/factoryKeys';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { useElementWidthOf } from '../../hooks/useElementWidth';
@@ -61,6 +64,7 @@ function usePage(pageId: string, refreshRead?: number, summary?: PageSummary, op
   const fileMissing = summary?.file_missing ?? false;
   const [page, setPage] = useState<PageDetail | null>(opened ?? null);
   const [error, setError] = useState(false);
+  const [loadedAt, setLoadedAt] = useState(() => Date.now());
   const [location, setLocation] = useState({ pageId, opened });
   if (location.pageId !== pageId || location.opened !== opened) {
     setLocation({ pageId, opened });
@@ -80,6 +84,7 @@ function usePage(pageId: string, refreshRead?: number, summary?: PageSummary, op
     readPage(pageId, controller.signal, projectId).then(result => {
       if (!controller.signal.aborted) {
         setPage(result);
+        if (result) setLoadedAt(Date.now());
         setError(!result);
         if (!result) missing.current?.(pageId);
       }
@@ -90,7 +95,7 @@ function usePage(pageId: string, refreshRead?: number, summary?: PageSummary, op
     setError(false);
     requestAgain();
   }
-  return { page, error, retry };
+  return { page, error, retry, loadedAt };
 }
 
 /* Reads the page a link on the shown page names. A newer read, another page,
@@ -275,6 +280,26 @@ interface WorkItemDescriptionProps {
   navigationActive?: boolean;
   visible?: boolean;
   connected?: boolean;
+  /** False for a to-do, which runs no agents: its edit line names the user alone. */
+  agentsEdit?: boolean;
+  /* Labels the reader draws at the start of the blocks agents added, such
+     as "Build, 12 min ago:" (labelBlocks). */
+  blockLabels?: readonly BlockLabel[];
+  /* In Edit, the editor fills the height its container gives it, as the
+     work item page's left half does. Read keeps its own height. */
+  fill?: boolean;
+  /* Draws the Description inside a card of the host's. The card's head
+     shows `editLink`, which opens and closes the same edit as the
+     caption's link. */
+  frame?: (parts: DescriptionFrame) => ReactNode;
+}
+
+/* What a host's card around the Description draws: the head line's Edit or
+   Done link, the Description itself, and whether it is in Edit. */
+export interface DescriptionFrame {
+  editLink: ReactNode;
+  body: ReactNode;
+  editing: boolean;
 }
 
 export function WorkItemDescription(props: WorkItemDescriptionProps) {
@@ -285,10 +310,13 @@ export function WorkItemDescription(props: WorkItemDescriptionProps) {
    Versions panel. The window keys the edit by note, so a new version can
    refresh its History without replacing the user's draft. */
 function Description({
-  notesPageId: pageId, fileRead, onOpenPage, navigationActive = true, visible = true, connected = true,
+  notesPageId: pageId, fileRead, onOpenPage, navigationActive = true, visible = true, connected = true, agentsEdit = true, blockLabels,
+  fill = false, frame,
 }: WorkItemDescriptionProps) {
   const { t } = useTranslation('factoryLibrary');
   const { page, error, retry } = usePage(pageId, fileRead);
+  const pageBody = page?.body_markdown;
+  const labeledBody = useMemo(() => pageBody === undefined || !blockLabels ? null : labelBlocks(pageBody, blockLabels), [pageBody, blockLabels]);
   const box = useRef<HTMLElement>(null);
   const headingId = useId();
   const links = useRef<AbortController | null>(null);
@@ -323,13 +351,18 @@ function Description({
   const [versions, setVersions] = useState(false);
   const [diff, setDiff] = useState<{ before: number; after: number } | null>(null);
   const editButton = useRef<HTMLButtonElement>(null);
-  const returnFocus = useRef(false);
+  const headLink = useRef<HTMLButtonElement>(null);
+  const editHandle = useRef<PageEditHandle>(null);
+  /* The link whose Done closed the edit, which takes focus back in Read:
+     the caption's or the card head's. */
+  const returnFocus = useRef<'caption' | 'head' | null>(null);
   const focusOnOpen = useRef(navigationActive);
   useLayoutEffect(() => { focusOnOpen.current = navigationActive; }, [navigationActive]);
   useLayoutEffect(() => {
-    if (!editing && returnFocus.current) {
-      returnFocus.current = false;
-      if (focusOnOpen.current) editButton.current?.focus();
+    const back = returnFocus.current;
+    if (!editing && back) {
+      returnFocus.current = null;
+      if (focusOnOpen.current) (back === 'head' ? headLink : editButton).current?.focus();
     }
   }, [editing]);
 
@@ -343,10 +376,10 @@ function Description({
     setDiff(null);
     retry();
   }
-  async function done(edit: PageEditView) {
+  async function done(edit: Pick<PageEditHandle, 'save'>, back: 'caption' | 'head') {
     const outcome = await edit.save();
     if (outcome.state.kind !== 'clean' && outcome.state.kind !== 'saved') return;
-    returnFocus.current = true;
+    returnFocus.current = back;
     showReader();
   }
   function clickBox(event: MouseEvent) {
@@ -360,12 +393,23 @@ function Description({
   function layout(edit: PageEditView | null) {
     const buttonClass = 'rounded-sm border-0 bg-transparent p-0 text-inherit underline-offset-2 enabled:cursor-pointer hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
     const head = Math.max(page?.version ?? 0, edit?.baseVersion ?? 0);
-    return <div role="presentation" className="flex min-w-0 flex-col gap-3" onKeyDown={edit ? event => saveEditShortcut(event, edit) : undefined}
+    /* A filled editor needs every box from here to it to be a flex column
+       that takes the height left, as the Library page's own editor does. Its
+       box keeps 8rem, so a short Description's editor in a page that is one
+       column, where the card is as tall as its contents, is still a box to
+       write in. */
+    const fills = fill && edit !== null;
+    /* In a host's card the caption sits 10px under the text and under the
+       editor alike, as the Edit board draws it. */
+    const captionGap = frame ? 'gap-2.5' : 'gap-1.5';
+    return <div role="presentation" className={fills ? 'flex min-h-0 min-w-0 flex-1 flex-col gap-3' : 'flex min-w-0 flex-col gap-3'}
+      onKeyDown={edit ? event => saveEditShortcut(event, edit) : undefined}
       {...(edit ? { [KEEPS_CLICK_FOCUS]: '' } : {})}>
-      <div className="grid min-w-0 flex-1 content-start gap-1.5">
-        <div role="presentation" onClick={edit ? undefined : clickBox}>
+      <div className={(fills ? 'flex min-h-0 min-w-0 flex-1 flex-col ' : 'grid min-w-0 flex-1 content-start ') + captionGap}>
+        <div role="presentation" className={fills ? 'flex min-h-0 flex-1 flex-col' : undefined} onClick={edit ? undefined : clickBox}>
           <section ref={box} tabIndex={-1} aria-labelledby={headingId}
-            className="grid min-w-0 gap-2 rounded-sm font-body text-[13px] leading-[1.5] text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+            className={(fills ? 'flex min-h-0 flex-1 flex-col ' : 'grid ')
+              + 'min-w-0 gap-2 rounded-sm font-body text-[13px] leading-[1.5] text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'}>
             {files.confirmModal}
             <h2 id={headingId} className="sr-only">{t('description')}</h2>
             {files.lines}
@@ -374,10 +418,10 @@ function Description({
             {edit ? <>
               {edit.statusText}
               <StatusRegion lines={edit.notices} linesClassName="grid gap-2" />
-              <div className={diff ? 'hidden' : 'flex min-h-32 max-h-[60vh] flex-col'}>{edit.body}</div>
+              <div className={diff ? 'hidden' : fills ? 'flex min-h-32 flex-1 flex-col' : 'flex min-h-32 max-h-[60vh] flex-col'}>{edit.body}</div>
               <StatusRegion lines={edit.afterBody} />
             </> : !diff && (page
-              ? onOpenPage ? <MarkdownContent text={page.body_markdown} reader readerPageId={pageId} onLibraryLink={openNoteLink} />
+              ? onOpenPage ? <MarkdownContent text={labeledBody ?? page.body_markdown} reader readerPageId={pageId} onLibraryLink={openNoteLink} />
                 : <p className="m-0 whitespace-pre-wrap break-words select-text">{page.body_markdown}</p>
               : !error && <span role="status">{t('loading')}</span>)}
             {diff && <VersionDiff pageId={pageId} {...diff} agent={null} writerSessionId={null}
@@ -385,9 +429,9 @@ function Description({
           </section>
         </div>
         {(page || edit) && <div className="flex flex-wrap items-baseline gap-x-1 font-body text-xs text-ink-3">
-          <span>{t('descriptionEdit.shared')} ·</span>
+          <span>{t(agentsEdit ? 'descriptionEdit.shared' : 'descriptionEdit.yours')} ·</span>
           <button type="button" ref={editButton} className={buttonClass} disabled={!edit && !!files.readOnlyReason}
-            onClick={() => edit ? void done(edit) : page && void startEditing(page)}>
+            onClick={() => edit ? void done(edit, 'caption') : page && void startEditing(page)}>
             {t(edit ? 'descriptionEdit.done' : 'descriptionEdit.edit')}</button>
           <span aria-hidden="true">·</span>
           <button type="button" className={VERSIONS_LINK_CLASS} aria-expanded={versions} onClick={() => setVersions(!versions)}>
@@ -399,9 +443,17 @@ function Description({
         onCompare={(before, after) => setDiff({ before, after })} onRestored={retry} onFileRefused={retry} />}
     </div>;
   }
-  return editing ? <PageEditSession page={editing.page} headVersion={page?.version ?? editing.page.version}
+  const body = editing ? <PageEditSession page={editing.page} headVersion={page?.version ?? editing.page.version}
     agent={null} writerSessionId={null} connected={connected} focusOnOpen={editing.focus} visible={visible}
-    onBodyShown={() => setDiff(null)} onFinished={showReader}>{layout}</PageEditSession> : layout(null);
+    handle={editHandle} onBodyShown={() => setDiff(null)} onFinished={showReader}>{layout}</PageEditSession> : layout(null);
+  if (!frame) return body;
+  /* The host's card draws in Read and in Edit alike, so switching keeps it
+     mounted. Its link reads the one edit state the caption's link reads. */
+  const editLink = <button type="button" ref={headLink} className="factory-panel-card__action"
+    disabled={!editing && (!page || !!files.readOnlyReason)}
+    onClick={() => editing ? editHandle.current && void done(editHandle.current, 'head') : page && void startEditing(page)}>
+    {t(editing ? 'descriptionEdit.done' : 'descriptionEdit.headEdit')}</button>;
+  return frame({ editLink, body, editing: editing !== null });
 }
 
 /* The Description's History link, in the board's link color: cyan in dark,
@@ -470,7 +522,7 @@ export function LibraryPage({
 }: LibraryPageProps) {
   const { t } = useTranslation('factoryLibrary');
   const { t: tReader } = useTranslation('factory');
-  const { page, error, retry } = usePage(initial.page_id, refreshRead, initial, opened, onMissing);
+  const { page, error, retry, loadedAt } = usePage(initial.page_id, refreshRead, initial, opened, onMissing);
   const stopped = watcherStopped === undefined ? page?.watcher_stopped : watcherStopped;
   const [firstVersion] = useState(initial.head_version);
   const summary = listed || !page ? initial : page;
@@ -605,7 +657,8 @@ export function LibraryPage({
   const { requestResume, popover } = useAgentResume();
   const tray = useLibraryTray({
     requestResume,
-    pageId: initial.page_id, connected, changed: trayChanged, snapshot: inbox, onStalePage: retry,
+    pageId: initial.page_id, projectId: initial.project_id, connected, changed: trayChanged, snapshot: inbox, onStalePage: retry,
+    writerContext: page?.writer_context,
     pageWriter: { sessionId: summary.writer_session_id, label: agent || null },
     panelOpen, onShowPanel: () => setChosenPanel(true),
   });
@@ -852,13 +905,21 @@ export function LibraryPage({
       </>;
     }
 
-    /* The editor's column is 700px wide at most, on the main column's 22px
-       edge. The editor fills its height, down to 20px over its bottom, and
-       the lines about the last save follow it. */
+    /* The editor's column takes Read's text column, so the text keeps its
+       place as the page switches between Read and Edit, and the outline of
+       the editor's headings sits beside it where Read's does. The editor
+       fills its height, down to 20px over its bottom, and the lines about
+       the last save follow it. */
     function editColumn(editView: PageEditView): ReactNode {
       const pageLines = watcherNotice || files.lines || copyFailed || error;
-      return <div className="flex min-h-0 flex-1 flex-col px-[22px] pt-3.5 pb-5">
-        <div className="flex min-h-0 w-full max-w-[700px] flex-1 flex-col">
+      const outline = editView.outline;
+      return <div className="library-reader-layout">
+        {/* The 2 px top and the body's 12 px margin put the editor's box 14 px
+            into the column, where Read's text starts (R8-Editor-Wide-v2). */}
+        {/* A text with no heading has no outline, so the box takes the
+            outline's room too, as Read's text does. */}
+        <div className="library-page-edit flex min-h-0 flex-col pt-0.5 pb-5"
+          data-outline={outline && outline.headings.length === 0 ? 'none' : undefined}>
           <div className="shrink-0">{editView.statusText}</div>
           {pageLines && <div className="mt-3 grid shrink-0 gap-2 select-text">
             {watcherNotice}
@@ -872,6 +933,9 @@ export function LibraryPage({
             <StatusRegion className="mt-2.5 shrink-0" lines={editView.afterBody} />
           </div>
         </div>
+        {outline && <PageOutline current={outline.current === null ? null : String(outline.current)}
+          entries={outline.headings.map(heading => ({ key: String(heading.line), level: heading.level, label: heading.label, line: heading.line }))}
+          onJump={entry => outline.reveal(entry.line)} />}
       </div>;
     }
 
@@ -910,7 +974,7 @@ export function LibraryPage({
         <div className="library-page-lines select-text">{markError}</div>
         <PillsRow label={t('pageView.views')} actions={<button ref={panelToggle} type="button" className="factory-panel-toggle"
           aria-expanded={panelOpen} aria-controls={panelOpen ? panelId : undefined} aria-label={panelLabel} title={panelLabel} onClick={togglePanel}>
-          <Icon of={PanelRight} size={16} />
+          <Icon of={Info} size={16} />
         </button>}>
           <ViewPill value="page">{t('pageView.page')}</ViewPill>
           <ViewPill value="activity">{t('pageView.activity')}</ViewPill>
@@ -933,12 +997,18 @@ export function LibraryPage({
       </div>
     </article>
     {panelOpen && <PagePanel id={panelId} summary={summary} writer={writer || null} agent={agent || null} versions={versionList}
+      writerContext={page && summary.writer_session_id && (page.writer_context !== undefined || error) ? <>
+        {!connected ? t('trayDelivery.reconnecting', { time: clockTime(loadedAt) })
+          : error || !page?.writer_context || page.writer_context === 'unknown'
+          ? <>{t('trayDelivery.unknown')} <button type="button" className="library-props__link" onClick={retry}>{t('retry')}</button></>
+          : t('trayDelivery.' + page.writer_context, { agent: agent || writer })}
+      </> : null}
       onSeeAll={seeAllVersions} onClose={closePanel}
       comments={edit ? null : {
         noteCount: tray.noteCount,
         /* Open the thread shows the send in the text and keeps the panel
            open, so the user can go on to the next send. */
-        tray: <TrayCardBody tray={tray} path={summary.path}
+        tray: <TrayCardBody key={summary.page_id} tray={tray} path={summary.path} project={summary.project_name || summary.project_id} workItem={summary.work_item_title || summary.work_item_id}
           onOpenThread={sendId => {
             showView('page');
             showThread(sendId);

@@ -355,14 +355,14 @@
     "topUpBalance": "残高をチャージしてください",
     "modelPausedBalanceOff": "{model}は{time}まで一時停止中です。引き続き使用するには{link}。",
     "modelPausedBalanceOffMember": "{model}は{time}まで一時停止中です。組織のオーナーに残高の利用をオンにするよう依頼してください。",
-    "modelPausedBalanceOffNoTime": "{model}はプランの利用枠がリセットされるまで一時停止中です。引き続き使用するには{link}。",
-    "modelPausedBalanceOffNoTimeMember": "{model}はプランの利用枠がリセットされるまで一時停止中です。組織のオーナーに残高の利用をオンにするよう依頼してください。",
+    "modelPausedBalanceOffNoTime": "{model}はプランの上限に空きが出るまで一時停止中です。引き続き使用するには{link}。",
+    "modelPausedBalanceOffNoTimeMember": "{model}はプランの上限に空きが出るまで一時停止中です。組織のオーナーに残高の利用をオンにするよう依頼してください。",
     "modelNotInPlanBalanceOff": "{model}はご利用のプランに含まれていません。残高で使用するには{link}。",
     "modelNotInPlanBalanceOffMember": "{model}はご利用のプランに含まれていません。組織のオーナーに残高の利用をオンにするよう依頼してください。",
     "modelPausedBalanceOffFunds": "{model}は{time}まで一時停止中で、残高もありません。引き続き使用するには{link}、{funds}。",
     "modelPausedBalanceOffFundsMember": "{model}は{time}まで一時停止中で、残高もありません。組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
-    "modelPausedBalanceOffNoTimeFunds": "{model}はプランの利用枠がリセットされるまで一時停止中で、残高もありません。引き続き使用するには{link}、{funds}。",
-    "modelPausedBalanceOffNoTimeFundsMember": "{model}はプランの利用枠がリセットされるまで一時停止中で、残高もありません。組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
+    "modelPausedBalanceOffNoTimeFunds": "{model}はプランの上限に空きが出るまで一時停止中で、残高もありません。引き続き使用するには{link}、{funds}。",
+    "modelPausedBalanceOffNoTimeFundsMember": "{model}はプランの上限に空きが出るまで一時停止中で、残高もありません。組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
     "modelNotInPlanBalanceOffFunds": "{model}はご利用のプランに含まれておらず、残高もありません。残高で使用するには{link}、{funds}。",
     "modelNotInPlanBalanceOffFundsMember": "{model}はご利用のプランに含まれておらず、残高もありません。組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
     "turnOnBalanceUse": "残高の利用をオンにする",
@@ -585,6 +585,20 @@
         "retry": "再試行",
         "saveFailed": "コーディネーターの設定を保存できませんでした。もう一度お試しください。"
       }
+    },
+    "howWorkRuns": {
+      "title": "作業の進め方",
+      "suggestPicks": {
+        "label": "各エージェントが設定を提案する",
+        "description": "各エージェントは引き継ぎ時に次のエージェントのハーネス、モデル、推論の強度を提案し、プランはビルドの推論の強度と Ultracode を提案します。開始前にどれでも変更できます。"
+      },
+      "mode": {
+        "label": "新しい作業項目のモード",
+        "description": "手動では、各質問であなたを待ちます。自動では、次の各エージェントを提案された選択で開始し、Build、Debug、Review のプランを承認してその作業を承認し、質問にはエージェントが提案するオプションで回答します。作業開始の下書き、他の人に届く操作、ルールで対応できない質問、失敗のときはあなたを待ちます。自動は MindsHub でのみ動作します。自分の Claude または ChatGPT のサインインではエージェントを開始せず、そのようなエージェントの質問には何も回答しません。"
+      },
+      "readFailed": "作業の設定を読み込めませんでした。",
+      "retry": "再試行",
+      "saveFailed": "この設定を保存できませんでした。もう一度お試しください。"
     }
   },
   "zdrUnknownSubtitle": "現在ご利用いただけません。しばらくしてからもう一度お試しください。"

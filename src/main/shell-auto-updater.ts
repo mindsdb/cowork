@@ -593,6 +593,7 @@ export interface NativeMacUpdater {
 
 function defaultNativeMacUpdater(): NativeMacUpdater | null {
   if (process.platform !== 'darwin') return null;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy so this module loads in tests without Electron
   const electron = require('electron') as typeof import('electron');
   return electron.autoUpdater ?? null;
 }
@@ -624,7 +625,7 @@ export function adaptElectronUpdater(
     try {
       return await request(options, token, data);
     } catch (error) {
-      if (timedOut) throw new Error(`shell update check timed out after ${checkTimeoutMs}ms`);
+      if (timedOut) throw new Error(`shell update check timed out after ${checkTimeoutMs}ms`, { cause: error });
       throw error;
     } finally {
       clearTimeout(timer);
@@ -684,6 +685,7 @@ export function adaptElectronUpdater(
       // BaseUpdater emits `before-quit-for-update` on Electron's native
       // autoUpdater right before app.quit(); Squirrel.Mac emits the same event
       // natively. `before-quit` is the fallback for either path.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy so this module loads in tests without Electron
       const electron = require('electron') as typeof import('electron');
       electron.autoUpdater?.on?.('before-quit-for-update', listener);
       electron.app?.once?.('before-quit', listener);

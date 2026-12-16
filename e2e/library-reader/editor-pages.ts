@@ -1,4 +1,4 @@
-/* Six pages for the Library's Markdown editor in a real browser.
+/* Seven pages for the Library's Markdown editor in a real browser.
    `?editor=findings` opens Clock test, a findings page Build saved last, at
    version 5. `?editor=note` opens a work item's note at version 2.
    `?editor=crlf` opens Line endings, 200 lines whose file starts with a byte
@@ -7,7 +7,9 @@
    the user saved last, at version 5, with the canvas boards' text and
    version history. `?editor=plan` opens Retry the sync job, a plan page
    with a Mermaid diagram, at version 1. `?editor=image` opens Screens from
-   the CI run, a findings page with a screenshot, at version 1. The page,
+   the CI run, a findings page with a screenshot, at version 1.
+   `?editor=blocks` opens Retry timings, a findings page with a table, a
+   code block and a small image, at version 1. The page,
    version list, version and save routes answer here as the sidecar does,
    main.tsx answers the page-file route from images-pages.ts, and
    `?proof=missing` answers every save as the sidecar answers a window
@@ -227,9 +229,27 @@ function imagePage(): FixturePage {
   };
 }
 
+/* A finding with the blocks that a wide column lays out on their own
+   terms: a table and a code block, which run the column's width, and an
+   image, which keeps its own size. */
+function blocksPage(): FixturePage {
+  const table = ['| Attempt | Wait | Result |', '| --- | --- | --- |', '| 1 | 1 s | 503 |', '| 2 | 2 s | timeout |', '| 3 | 4 s | ok |'].join('\n');
+  const code = ['```ts', 'await retry(fetchRows, { attempts: 3, backoff: [1_000, 2_000, 4_000] });', '```'].join('\n');
+  return {
+    summary: {
+      ...LISTED, page_id: 'page-retry-timings', kind: 'findings', title: 'Retry timings', path: 'findings/retry-timings.md',
+      writer_session_id: 'build-12a', writer_flow_agent: 'build', work_item_id: null, work_item_title: null,
+    },
+    versions: [{
+      actor: BUILD, minutesAgo: HOUR,
+      body: markdown('# Retry timings', table, code, '![CI trace](../images/small.png)'),
+    }],
+  };
+}
+
 const PAGES = new Map<string, () => FixturePage>([
   ['findings', findingsPage], ['note', notePage], ['crlf', lineEndingsPage], ['login', loginPage], ['plan', planPage],
-  ['image', imagePage],
+  ['image', imagePage], ['blocks', blocksPage],
 ]);
 
 /* The body with a sentence added to its last paragraph, keeping its line breaks. */

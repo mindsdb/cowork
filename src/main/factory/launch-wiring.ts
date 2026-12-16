@@ -28,16 +28,18 @@ import { app, ipcMain, utilityProcess, type BrowserWindow } from 'electron';
 
 import { diagnostic } from '../../shared/diagnostics';
 import {
-  ASK_ID_MAX_CHARS, CODEX_CONVERSATION_ID_PATTERN, COWORK_TOOLS, FLOW_AGENTS, HOSTED_HARNESSES, isOneOf, LAUNCH_FAILED_REASONS,
+  ASK_ID_MAX_CHARS, CODEX_CONVERSATION_ID_PATTERN, COWORK_TOOLS, FLOW_AGENTS, HOSTED_HARNESSES, isOneOf, isServiceHarness, LAUNCH_FAILED_REASONS,
   PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN, type HostedHarness, type SendRecordState,
 } from '../../shared/factory-contract';
 import type { BranchCheckAnswer } from '../../shared/factory-branch';
+import type { ChatDraftRead } from '../../shared/factory-chat-drafts';
+import type { NotificationSession } from '../../shared/factory-notifications';
 import {
   CODEX_CHECKOUTS_MAX, hostedAgentsRun, isCheckoutPath, START_AGAIN_INTENTS, type CodexCheckout, type EndAgentResult, type ExtraFolderUnavailable,
-  type LaunchOptions, type LaunchResult, type QuitAskAgent, type QuitAskAgents, type RestoreCard, type ResumeResult, type StartAgainRow,
-  type StoppedLaunch,
+  type LaunchOptions, type LaunchResult, type PlanRestartOutcome, type PlanRestartRequest, type QuitAskAgent, type QuitAskAgents, type RestoreCard,
+  type ResumeResult, type StartAgainRow, type StoppedLaunch,
 } from '../../shared/factory-launch';
-import type { TrayRetryOutcome, TraySendOutcome } from '../../shared/factory-tray';
+import type { AntonTrayHandoff, TrayRetryOutcome, TraySendOutcome } from '../../shared/factory-tray';
 import {
   readSendQueueAction, readSendTypeRequest, type SendQueueActionOutcome, type SendQueueSnapshot, type SendTypeOutcome,
 } from '../../shared/factory-send-queue';
@@ -61,6 +63,7 @@ import {
   type FactoryEditScope,
 } from '../server-process';
 import { createFactoryBranch, parseBranchTarget } from './branch';
+import { ChatDraftStore, dropStoreChatDrafts } from './chat-drafts';
 import { findClaudeOnPath, readClaudeVersion } from './claude-cli';
 import { readCodexCheckoutTrust, readCodexLaunchConfig } from './codex-config';
 import { writeCodexRules } from './codex-rules';
@@ -79,23 +82,24 @@ import { buildTabEnv } from './launch-env';
 import { createFactoryLauncher, TYPING_CLOCK, type FactoryLauncher, type LauncherEvent, type LaunchRecovery, type PtyHost, type PtyHostMessage, type PtyHostRequest, type PtyStartRequest } from './launcher';
 import { readFactoryMemory } from './memory-reading';
 import { readClaudeEditorMode } from './editor-mode';
-import { claudeConfigLocations, readClaudePermissionKeys } from './permission-keys';
-import { parsePermissionReadRequest, readPermissionReading } from './permission-reading';
+import { claudeConfigLocations, factoryPluginDisabled, readClaudePermissionKeys } from './permission-keys';
+import { parsePermissionReadRequest, readAskClaudeKeys, readPermissionReading } from './permission-reading';
 import { terminalInputCounter } from './redirects';
 import { listenToClaudeHooks } from './hook-taps';
 import { runClaudeAgents, wireAgentList, type AgentList } from './agent-list';
 import { createAgentResume } from './agent-resume';
+import { createPlanRestart, HELD_GO_HOOK_WAIT_MS, type PlanRestart } from './plan-restart';
 import { deliverNonterminalResume, launchNoteContinuation } from './resume-delivery';
 import { isCoordinatorReplacement, isResumeEdits, type ContinueResult, type ResumePreview } from '../../shared/factory-resume';
 import { validStopSessionId, type AgentStops, type ClaudeAgentRead, type StopConnection } from './agent-stop';
 import { fromMainWindowTopFrame } from './sender-frame';
 import { createFactoryRestore, stopPreviousAgent, type FactoryRestore } from './restore';
 import { coworkMcpPath, mintCapabilityTokens, rewriteSessionFolder, writeSessionFolder } from './session-files';
-import { readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE } from './telemetry-choice';
+import { hostedTelemetryEnvironment, readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE } from './telemetry-choice';
 import { lastPermissionMode, missingClaudeTranscript } from './transcript-mode';
 import { factoryAgentEnv, readLoginShellEnv } from './login-shell-env';
 import type { TerminalWriteReceipt } from './terminal-typing';
-import { createTrayTyping, createTypingTurns, isRecord, readTrayRetryRequest, readTraySendRequest, type TrayRetrier, type TraySender } from './tray-send';
+import { createTrayTyping, createTypingTurns, isRecord, readTrayTransferRequest, readTrayRetryRequest, readTraySendRequest, type TrayRetrier, type TraySender } from './tray-send';
 import { createSendQueue, createSendQueueSidecar, newReleaseAttemptId, newSendRecordId, type SendQueue, type SendQueueClock } from './send-queue';
 import { factoryQuitting, postToSidecar, prepareFactoryWorktrees, releaseFactoryWorktrees, restoreFactoryWorktrees } from './worktrees';
 import { createSideloadDelivery, runClaude, trackedSkillFolders } from './worktree-sideload';
@@ -199,21 +203,26 @@ const claudeVersions = createClaudeVersionCache(readTabClaudeVersion);
    holds only the line's reading, never the user's rules. */
 export async function readAskPermission(request: PermissionReadRequest): Promise<PermissionReading | null> {
   if (!hostedAgentsRun(process.platform, process.arch)) return null;
+  const sources = await askPermissionSources(request.launchMode === 'mindshub' ? request.projectId : undefined);
+  return sources ? readPermissionReading(request, sources) : null;
+}
+
+async function askPermissionSources(projectId?: string) {
   let env = buildTabEnv(await readLoginShellEnv()).env;
-  if (request.launchMode === 'mindshub') {
+  if (projectId !== undefined) {
     const home = activeAccountDataRoot();
     try {
-      const dir = home && hostedClaudeConfigDir(home, request.projectId);
+      const dir = home && hostedClaudeConfigDir(home, projectId);
       if (!dir) return null;
       env = { ...env, CLAUDE_CONFIG_DIR: dir };
     } catch {
       return null;
     }
   }
-  return readPermissionReading(request, {
+  return {
     env, homeDir: homedir(), managedDir: managedSettingsDir(), mainCheckoutRoot, readGitBlob,
-    claudeVersion: (tabEnv) => claudeVersions.get(tabEnv),
-  });
+    claudeVersion: (tabEnv: Readonly<Record<string, string>>) => claudeVersions.get(tabEnv),
+  };
 }
 
 /* The answer a pty host gives a terminal tab's close check. */
@@ -451,6 +460,14 @@ export function forkFactoryPtyHost(): PtyHost {
   };
 }
 
+async function checkFactoryPlugin(context: LaunchCheckContext): Promise<boolean> {
+  const sources = await askPermissionSources(context.launchMode === 'mindshub' ? context.projectId : undefined);
+  if (!sources) return false;
+  const [checkout] = expandCheckouts(context.checkouts ?? [], homedir());
+  const { keys } = await readAskClaudeKeys({ workingFolder: checkout?.path ?? null, baseRef: checkout?.baseRef ?? null }, sources);
+  return factoryPluginDisabled(keys.settings);
+}
+
 function preflight(
   repairMcpShim: NonNullable<LaunchPreflightDeps['repairMcpShim']>, sideload: LaunchPreflightDeps['sideload'], harness: HostedHarness = 'claude_code',
   context?: LaunchCheckContext,
@@ -458,7 +475,7 @@ function preflight(
   const accountHome = activeAccountDataRoot();
   if (!accountHome) return Promise.resolve({ checks: [{ code: 'sidecar_waiting', level: 'wait' }], harnessVersion: null, launch: null });
   return runLaunchPreflight({
-    coworkHome: accountHome, repairMcpShim, sideload,
+    coworkHome: accountHome, repairMcpShim, sideload, pluginDisabled: checkFactoryPlugin,
     sidecarHealthy: () => launchSidecarTarget() !== null,
     reinstallHookShim: (home) => {
       if (app.isPackaged && !factoryRunEnabled()) return;
@@ -491,6 +508,10 @@ function record(value: unknown): value is Record<string, unknown> {
 
 /* The longest project id the window's checks may name. */
 const PROJECT_ID_MAX_CHARS = 255;
+
+function validProjectId(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= PROJECT_ID_MAX_CHARS;
+}
 
 /* An ask id the sidecar takes: a non-empty string within ASK_ID_MAX_CHARS. */
 function isAskId(value: unknown): value is string {
@@ -552,29 +573,47 @@ function expandCheckouts(checkouts: readonly CodexCheckout[], home: string): Cod
 /* The project and agent the window's checks run for, or null when either is
    malformed. */
 export function parseLaunchCheckContext(value: unknown): LaunchCheckContext | null {
-  if (!record(value) || typeof value.projectId !== 'string' || value.projectId === '' || value.projectId.length > PROJECT_ID_MAX_CHARS) return null;
+  if (!record(value) || !validProjectId(value.projectId)) return null;
   if (!isOneOf(FLOW_AGENTS, value.flowAgent)) return null;
-  return { projectId: value.projectId, flowAgent: value.flowAgent };
+  if (value.harness !== undefined && !isOneOf(HOSTED_HARNESSES, value.harness)) return null;
+  if (value.checkouts !== undefined && !validCheckouts(value.checkouts)) return null;
+  if (value.skillDependencies !== undefined && value.skillDependencies !== true) return null;
+  if (value.hasSkillRepository !== undefined && typeof value.hasSkillRepository !== 'boolean') return null;
+  if (value.launchMode !== undefined && value.launchMode !== 'mindshub' && value.launchMode !== 'own_login') return null;
+  return {
+    projectId: value.projectId, flowAgent: value.flowAgent,
+    ...(isOneOf(HOSTED_HARNESSES, value.harness) && { harness: value.harness }),
+    ...(validCheckouts(value.checkouts) && { checkouts: value.checkouts }),
+    ...(value.skillDependencies === true && { skillDependencies: true }),
+    ...(typeof value.hasSkillRepository === 'boolean' && { hasSkillRepository: value.hasSkillRepository }),
+    ...((value.launchMode === 'mindshub' || value.launchMode === 'own_login') && { launchMode: value.launchMode }),
+  };
 }
 
 function isLaunchOptions(value: unknown): value is LaunchOptions {
   if (!record(value)) return false;
-  const { expectedOpenedSeq, acknowledgedWarnings, engineWorkItemId, branch, branchApproval } = value;
+  const { expectedOpenedSeq, acknowledgedWarnings, engineWorkItemId, antonWorkItemId, branch, branchApproval } = value;
+  if (engineWorkItemId !== undefined && antonWorkItemId !== undefined) return false;
+  const serviceItem = antonWorkItemId !== undefined ? antonWorkItemId : engineWorkItemId;
+  const serviceHarness = antonWorkItemId !== undefined ? 'anton' : 'codex_engine';
   const target = parseBranchTarget(branch);
-  return (value.harness === undefined || (isOneOf(HOSTED_HARNESSES, value.harness) && engineWorkItemId === undefined))
+  return (value.harness === undefined || (isOneOf(HOSTED_HARNESSES, value.harness) && serviceItem === undefined))
     && (value.codexCheckouts === undefined || (value.harness === 'codex_tab' && validCheckouts(value.codexCheckouts)))
     && (value.worktree === undefined || parseWorktreeTarget(value.worktree) !== null)
+    && (value.hostedProjectId === undefined || validProjectId(value.hostedProjectId))
     && (value.checkContext === undefined || parseLaunchCheckContext(value.checkContext) !== null)
+    && (value.uiLocale === undefined || typeof value.uiLocale === 'string')
     && (branch === undefined || target !== null)
     && (branchApproval === undefined || (target !== null && expectedOpenedSeq !== undefined
-      && (engineWorkItemId === undefined || engineWorkItemId === target.workItemId)
+      && (serviceItem === undefined || serviceItem === target.workItemId)
       && (branchApproval === 'approved' || (record(branchApproval) && branchApproval.decision === 'start'
         && branchApproval.opened_seq === expectedOpenedSeq && record(branchApproval.pick)
-        && (branchApproval.pick.harness === 'codex_engine') === (engineWorkItemId !== undefined)
+        && (serviceItem === undefined ? !isServiceHarness(branchApproval.pick.harness) : branchApproval.pick.harness === serviceHarness)
         && (branchApproval.start_line === undefined || typeof branchApproval.start_line === 'string')
-        && (branchApproval.coordinator_proposal === undefined || isCoordinatorProposalLink(branchApproval.coordinator_proposal))))))
+        && (branchApproval.coordinator_proposal === undefined || isCoordinatorProposalLink(branchApproval.coordinator_proposal))
+        && (branchApproval.by_auto === undefined || branchApproval.by_auto === true)))))
     && (expectedOpenedSeq === undefined || (typeof expectedOpenedSeq === 'number' && Number.isSafeInteger(expectedOpenedSeq) && expectedOpenedSeq > 0))
-    && (engineWorkItemId === undefined || (typeof engineWorkItemId === 'string' && WORK_ITEM_ID_PATTERN.test(engineWorkItemId) && expectedOpenedSeq !== undefined))
+    && (serviceItem === undefined || (typeof serviceItem === 'string' && WORK_ITEM_ID_PATTERN.test(serviceItem) && expectedOpenedSeq !== undefined))
     && (acknowledgedWarnings === undefined || (Array.isArray(acknowledgedWarnings) && acknowledgedWarnings.length <= LAUNCH_CHECK_CODES.length
       && acknowledgedWarnings.every(warning => record(warning) && warning.level === 'warning' && (LAUNCH_CHECK_CODES as readonly unknown[]).includes(warning.code))));
 }
@@ -591,7 +630,8 @@ function isStartAgainRow(value: unknown): value is StartAgainRow {
 
 /* The window's StoppedLaunch: a launch seq and a hosted harness. */
 function isStoppedLaunch(value: unknown): value is StoppedLaunch {
-  return record(value) && positive(value.launchSeq) && isOneOf(HOSTED_HARNESSES, value.harness);
+  return record(value) && positive(value.launchSeq) && isOneOf(HOSTED_HARNESSES, value.harness)
+    && (value.hostedProjectId === undefined || (value.harness === 'claude_code' && validProjectId(value.hostedProjectId)));
 }
 
 /* An optional private config directory as the sidecar's HostedTabSpawned takes it:
@@ -608,7 +648,7 @@ function recoveryRecord(value: unknown): value is LaunchRecovery {
   const nullableText = (s: unknown) => s === null || typeof s === 'string';
   switch (op.kind) {
     case 'unconfirmed': return isAskId(op.askId) && positive(op.openedSeq) && (op.seq === undefined || positive(op.seq));
-    case 'release': return op.seq === undefined || positive(op.seq);
+    case 'release': return (op.seq === undefined || positive(op.seq)) && isConfigDir(op.codexWorktree);
     case 'revoke': return positive(op.seq);
     case 'failure': return (LAUNCH_FAILED_REASONS as readonly unknown[]).includes(op.reason) &&
       (op.expectedOpenedSeq === undefined || positive(op.expectedOpenedSeq)) &&
@@ -629,6 +669,7 @@ function recoveryRecord(value: unknown): value is LaunchRecovery {
           CODEX_CONVERSATION_ID_PATTERN.test(spawn.harness_session_id))) && positive(spawn.pid) && typeof spawn.cwd === 'string' &&
           nullableText(spawn.worktree) && Array.isArray(spawn.extra_dirs) && spawn.extra_dirs.every(dir => typeof dir === 'string') &&
           nullableText(spawn.resume_effort) && (spawn.permission_pick === null || (PERMISSION_MODE_FLAGS as readonly unknown[]).includes(spawn.permission_pick)) &&
+          (spawn.project_skills_off === undefined || spawn.project_skills_off === true) &&
           isOneOf(COWORK_TOOLS, spawn.cowork_tools) && isConfigDir(spawn.codex_home) && isConfigDir(spawn.claude_config_dir ?? undefined) &&
           (spawn.bypass_available == null || typeof spawn.bypass_available === 'boolean') &&
           (spawn.trust_step === undefined || typeof spawn.trust_step === 'boolean')));
@@ -752,6 +793,7 @@ export function createAppFactoryLauncher(
   return createFactoryLauncher({
     client,
     recovery: launchRecoveryStore(app.getPath('userData')),
+    heldPlanGo: (start) => { void planRestart?.heldGoStarted(start); },
     currentScope,
     generation: () => launchSidecarTarget()?.generation ?? null,
     preflight: (harness, context) => {
@@ -766,7 +808,7 @@ export function createAppFactoryLauncher(
       installShellHelper: (accountHome) => installCodexShellHelper(accountHome, process.execPath, app.isPackaged && factoryRunEnabled() ? PACKAGED_HOOK_SWITCH : undefined),
       writeRules: writeCodexRules,
     },
-    projectChecks: (context) => projectLaunchChecks({ sideload: sideloadFor(currentScope()) }, context),
+    projectChecks: (context) => projectLaunchChecks({ sideload: sideloadFor(currentScope()), pluginDisabled: checkFactoryPlugin }, context),
     accountHome: runningAccountHome,
     sidecarPort: runningServerPort,
     branch: createFactoryBranch({ sidecar: launchSidecarTarget, send: (post) => postToSidecar(post), agentEnv: () => factoryAgentEnv() }),
@@ -789,12 +831,18 @@ export function createAppFactoryLauncher(
       mainCheckoutRoot: root,
       managedDir: managedSettingsDir(),
     }),
-    telemetryChoice: async (env) => {
-      const read = await readTelemetryChoice({
-        tabEnv: env,
-        configDir: claudeConfigLocations(env, homedir()).configDir,
-        managedDir: managedSettingsDir(),
-      });
+    telemetryChoice: async (env, projectId) => {
+      const sources = { tabEnv: env, configDir: claudeConfigLocations(env, homedir()).configDir, managedDir: managedSettingsDir() };
+      if (projectId) {
+        try {
+          const home = activeAccountDataRoot();
+          const dir = home && hostedClaudeConfigDir(home, projectId);
+          return dir ? (await hostedTelemetryEnvironment(sources, dir)).choice : TELEMETRY_WHEN_UNREADABLE;
+        } catch {
+          return TELEMETRY_WHEN_UNREADABLE;
+        }
+      }
+      const read = await readTelemetryChoice(sources);
       return read.ok ? read.choice : TELEMETRY_WHEN_UNREADABLE;
     },
     writeFolder: writeSessionFolder,
@@ -822,11 +870,14 @@ export function createAppFactoryLauncher(
       if (!home || !projectId) throw new MindsHubLaunchError('The project is unavailable.');
       const proxyPort = hosted.proxyPort();
       if (await claudeLoginPinned({ projectDir: cwd, proxyPort })) throw new MindsHubLaunchError('Claude Code settings require a specific sign-in or provider.');
-      const configDir = await prepareMindsHubConfig(home, projectId, cwd, claudeConfigLocations(env, homedir()).configDir, proxyPort);
+      const personalDir = claudeConfigLocations(env, homedir()).configDir;
+      const configDir = await prepareMindsHubConfig(home, projectId, cwd, personalDir, proxyPort);
+      const { env: hostedEnv, choice: telemetryChoice } = await hostedTelemetryEnvironment({
+        tabEnv: env, configDir: personalDir, managedDir: managedSettingsDir(),
+      }, configDir);
       const lease = await hosted.mint(sessionId, sessionId, proxyPort);
-      const hostedEnv = { ...env };
       applyMindsHubEnvironment(hostedEnv, lease, configDir, true);
-      return { lease, env: hostedEnv };
+      return { lease, env: hostedEnv, telemetryChoice };
     },
     newUuid: randomUUID,
     forkPtyHost: forkFactoryPtyHost,
@@ -849,7 +900,10 @@ export function createAppFactoryLauncher(
     }),
     quitting: factoryQuitting,
     emit: emitTo(mainWindow),
-    agentEnded: (sessionId, resumable) => { void sendQueue?.agentEnded(sessionId, resumable); },
+    agentEnded: (sessionId, resumable, comesBack) => {
+      void sendQueue?.agentEnded(sessionId, resumable);
+      if (!comesBack) dropFactoryChatDraft(sessionId);
+    },
     claudeProcessesChanged,
   });
 }
@@ -1115,7 +1169,9 @@ export function registerFactoryLaunchHandlers(
     if (!isStoppedLaunch(launch)) return { ok: false, reason: 'not_found' };
     const window = mainWindow()!;
     const origin = documents.get(window);
-    const result = await launcher.resumeStopped(sessionId, { launchSeq: launch.launchSeq, harness: launch.harness });
+    const result = await launcher.resumeStopped(sessionId, {
+      launchSeq: launch.launchSeq, harness: launch.harness, ...(launch.hostedProjectId && { hostedProjectId: launch.hostedProjectId }),
+    });
     return trusted(event) && documents.get(window) === origin ? result : notMain;
   });
   ipcMain.handle(IPC.FACTORY_RESTORE_CARD, (event): RestoreCard | null => {
@@ -1140,6 +1196,27 @@ export function registerFactoryLaunchHandlers(
      the list: the restore pass runs again and never rejects. */
   ipcMain.handle(IPC.FACTORY_EXTRA_FOLDERS_RETRY, async (event): Promise<void> => {
     if (trusted(event)) await restoreAgain();
+  });
+}
+
+/* The window's request to start an agent again for its plan's held
+   approval: the agent and the launch its row named, or null for one out of
+   shape. */
+export function parsePlanRestartRequest(value: unknown): PlanRestartRequest | null {
+  if (!record(value) || typeof value.sessionId !== 'string' || !SESSION_ID_PATTERN.test(value.sessionId)
+    || !positive(value.launchSeq)) return null;
+  return { sessionId: value.sessionId, launchSeq: value.launchSeq };
+}
+
+/* Only the main window's top frame, on a document that can reach the
+   store, asks for a plan's restart. */
+export function registerFactoryPlanRestartHandler(
+  restart: PlanRestart, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess,
+): void {
+  const trusted = trustedCaller(mainWindow, canAccess);
+  ipcMain.handle(IPC.FACTORY_PLAN_RESTART, (event, value: unknown): Promise<PlanRestartOutcome> | PlanRestartOutcome => {
+    const request = trusted(event) ? parsePlanRestartRequest(value) : null;
+    return request ? restart.request(request) : { kind: 'refused' };
   });
 }
 
@@ -1179,7 +1256,7 @@ export function registerFactoryResumeHandlers(
 export function registerFactoryTrayHandler(send: TraySender, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess): void {
   const trusted = trustedCaller(mainWindow, canAccess);
   const notMainFrame: TraySendOutcome = { kind: 'failed', failure: 'not_main_frame' };
-  ipcMain.handle(IPC.FACTORY_TRAY_SEND, async (event, request: unknown): Promise<TraySendOutcome> => {
+  ipcMain.handle(IPC.FACTORY_TRAY_SEND, async (event, request: unknown): Promise<TraySendOutcome | AntonTrayHandoff> => {
     if (!trusted(event)) return notMainFrame;
     const read = readTraySendRequest(request);
     if (!read) return { kind: 'failed', failure: 'unavailable' };
@@ -1197,7 +1274,7 @@ export function registerFactoryTrayHandler(send: TraySender, mainWindow: () => B
 export function registerFactoryTrayRetryHandler(retry: TrayRetrier, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess): void {
   const trusted = trustedCaller(mainWindow, canAccess);
   const notMainFrame: TraySendOutcome = { kind: 'failed', failure: 'not_main_frame' };
-  ipcMain.handle(IPC.FACTORY_TRAY_RETRY, async (event, request: unknown): Promise<TrayRetryOutcome> => {
+  ipcMain.handle(IPC.FACTORY_TRAY_RETRY, async (event, request: unknown): Promise<TrayRetryOutcome | AntonTrayHandoff> => {
     if (!trusted(event)) return notMainFrame;
     const read = readTrayRetryRequest(request);
     if (!read) return { kind: 'failed', failure: 'unavailable' };
@@ -1244,6 +1321,41 @@ export function registerFactorySendQueueHandlers(
   ));
 }
 
+/* A hosted agent's unsent Chat text (chat-drafts.ts), read and written only
+   by the main window's top frame, on a document that still matches the
+   running store. A read that fails, or a caller that may not ask, answers
+   `failed`, and the window then writes nothing over the file. A write keeps
+   nothing for an agent this run saw end for good (`endedForGood`, the
+   launcher's): its text went with its end, and a write the window sent
+   before it heard of the end must not bring it back. */
+export function registerFactoryChatDraftHandlers(
+  store: Pick<ChatDraftStore, 'read' | 'write'>, mainWindow: () => BrowserWindow | null,
+  endedForGood: (sessionId: string) => boolean, canAccess = documentCanAccess,
+): void {
+  const trusted = trustedCaller(mainWindow, canAccess);
+  const failed = { kind: 'failed' } as const;
+  ipcMain.handle(IPC.FACTORY_CHAT_DRAFT_READ, (event, sessionId: unknown): ChatDraftRead => {
+    if (!trusted(event) || typeof sessionId !== 'string' || !SESSION_ID_PATTERN.test(sessionId)) return failed;
+    try {
+      return { kind: 'read', text: store.read(sessionId) };
+    } catch (error) {
+      diagnostic('main.factory.chat_drafts', 'WARNING', 'factory_chat_draft_read_failed', error);
+      return failed;
+    }
+  });
+  ipcMain.handle(IPC.FACTORY_CHAT_DRAFT_WRITE, (event, sessionId: unknown, text: unknown): boolean => {
+    if (!trusted(event) || typeof sessionId !== 'string' || !SESSION_ID_PATTERN.test(sessionId) || typeof text !== 'string') return false;
+    if (endedForGood(sessionId)) return false;
+    try {
+      store.write(sessionId, text);
+      return true;
+    } catch (error) {
+      diagnostic('main.factory.chat_drafts', 'WARNING', 'factory_chat_draft_write_failed', error);
+      return false;
+    }
+  });
+}
+
 /* The send queue's snapshot, pushed to the main window while its document
    belongs to the current store. */
 export function pushSendQueue(mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess): (snapshot: SendQueueSnapshot) => void {
@@ -1274,6 +1386,10 @@ let restore: FactoryRestore | undefined;
 let agentStops: AgentStops | undefined;
 let agentList: AgentList | undefined;
 let sendQueue: SendQueue | undefined;
+/* The start again of a writer whose plan's approval the sidecar holds. */
+let planRestart: PlanRestart | undefined;
+/* The signed-in store's unsent Chat text. */
+const chatDrafts = new ChatDraftStore(() => factoryEditScope()?.storeRoot ?? null);
 
 /* The protected sidecar, for the store whose document the main window shows.
    The connection stops being current when the window, its document, the store
@@ -1349,6 +1465,12 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
       launchNoteContinuation(connection, target, currentLauncher, preview, startLine, fetch, replacement),
   });
   registerFactoryResumeHandlers(resume, mainWindow);
+  planRestart = createPlanRestart({
+    restart: (sessionId, launchSeq) => currentLauncher.restartAgent(sessionId, launchSeq),
+    typeWhenReady: (sessionId, launchSeq, text) => resume.typeWhenReady(sessionId, launchSeq, text, HELD_GO_HOOK_WAIT_MS),
+    untyped: (sessionId, launchSeq, text) => currentLauncher.planGoUntyped(sessionId, launchSeq, text),
+  });
+  registerFactoryPlanRestartHandler(planRestart, mainWindow);
   const typing = createTrayTyping({
     fetch: (url, init) => fetch(url, init),
     sidecar: launchSidecarTarget,
@@ -1379,7 +1501,23 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
   sendQueue = queue;
   registerFactoryTrayHandler(typing.send, mainWindow);
   registerFactoryTrayRetryHandler(typing.retry, mainWindow);
+  const trayCaller = trustedCaller(mainWindow, documentCanAccess);
+  ipcMain.handle(IPC.FACTORY_TRAY_TRANSFER, async (event, request: unknown) => {
+    if (!trayCaller(event)) return { kind: 'failed', failure: 'not_main_frame' };
+    const read = readTrayTransferRequest(request);
+    if (!read) return { kind: 'failed', failure: 'unavailable' };
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const outcome = await typing.transfer(read);
+    return trayCaller(event) && documents.get(window) === origin ? outcome : { kind: 'failed', failure: 'not_main_frame' };
+  });
+  ipcMain.handle(IPC.FACTORY_TRAY_ANTON_RECEIPT, async (event, receipt: unknown) => {
+    if (!trayCaller(event) || !isRecord(receipt) || typeof receipt.sendId !== 'string'
+      || typeof receipt.sessionId !== 'string' || typeof receipt.attemptId !== 'string' || (receipt.result !== 'written' && receipt.result !== 'not_delivered')) return;
+    await typing.antonReceipt({ attemptId: receipt.attemptId, sendId: receipt.sendId, sessionId: receipt.sessionId, result: receipt.result });
+  });
   registerFactorySendQueueHandlers(queue, mainWindow);
+  registerFactoryChatDraftHandlers(chatDrafts, mainWindow, (sessionId) => currentLauncher.endedForGood(sessionId));
 }
 
 /* A send record's new state, from the `send_record.changed` event: the send
@@ -1430,6 +1568,35 @@ export async function restoreFactoryAgents(): Promise<void> {
    Delete records… (FactoryLauncher's forgetExitedTerminals). */
 export function forgetExitedFactoryTerminals(sessionId: string): void {
   launcher?.forgetExitedTerminals(sessionId);
+}
+
+/* Drops one agent's unsent Chat text in the current store: when it ended for
+   good, and once the sidecar deleted its records. A failure leaves the
+   text, with a diagnostic. */
+export function dropFactoryChatDraft(sessionId: string): void {
+  try {
+    chatDrafts.drop(sessionId);
+  } catch (error) {
+    diagnostic('main.factory.chat_drafts', 'WARNING', 'factory_chat_draft_drop_failed', error);
+  }
+}
+
+/* The stores whose Done agents' unsent Chat text this run dropped. */
+const doneChatDraftsDropped = new Set<string>();
+
+/* Drops the unsent Chat text of each agent whose row is Done in the store at
+   `storeRoot`, at the store's first snapshot in this run, since an agent can
+   reach Done without this run seeing it end, as when a restore gives up or
+   the agent ended in an earlier run. A failure leaves the text, with a
+   diagnostic, and the store's next snapshot tries again. */
+export function dropDoneFactoryChatDrafts(storeRoot: string, sessions: readonly NotificationSession[]): void {
+  if (doneChatDraftsDropped.has(storeRoot)) return;
+  try {
+    dropStoreChatDrafts(storeRoot, new Set(sessions.filter((session) => session.state === 'done').map((session) => session.session_id)));
+    doneChatDraftsDropped.add(storeRoot);
+  } catch (error) {
+    diagnostic('main.factory.chat_drafts', 'WARNING', 'factory_chat_drafts_done_drop_failed', error);
+  }
 }
 
 /* Drops the kept Terminal output of each of `owner`'s exited Claude Code tabs

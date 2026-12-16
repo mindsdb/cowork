@@ -8,22 +8,25 @@ import {
   isHeldRefusal, type CodexCheckout, type HeldSetup, type FactoryAgentInfo, type LaunchAnswer, type LaunchResult, type SetupAction,
 } from '../../../../shared/factory-launch';
 import { settingsStopStart } from '../../../../shared/factory-permission';
-import { hasOpeningSequence, type AskAgentFolder, type AskAnswer, type FactoryAsk, type SelectedRepository } from '../asks/types';
+import { antonApprovalGap, hasOpeningSequence, type AskAgentFolder, type AskAnswer, type FactoryAsk, type SelectedRepository } from '../asks/types';
 import { AskAnswerRefused } from '../asks/useFactoryAsks';
 import type { StartCatalog } from './StartPicks';
 import { copyText } from '../../lib/clipboard';
 import Button from '../../components/ui/Button';
-import { launchHarness, menuPick, readFirstStart, readLaunchOpening, samePick, type LaunchOpening } from './firstStart';
+import { launchHarness, menuPick, proposalPick, readFirstStart, readLaunchOpening, samePick, type LaunchOpening } from './firstStart';
 import { StartRequestError } from './startRequest';
-import { writesCode, type WorktreeTarget } from '../../../../shared/factory-worktree';
+import { startWorktreeTarget, writesCode, type WorktreeTarget } from '../../../../shared/factory-worktree';
 import { WorktreeCheck, useWorktreePreview } from './WorktreeCheck';
 import { BranchLine } from './BranchLine';
 import { StartLine } from './StartLine';
 import { HostedStartComposer, type StartDetails } from './HostedStartComposer';
 import type { ShownChecks } from './useHostedPreflight';
-import { PermissionLine, usePermissionView, type PermissionTarget } from './PermissionLine';
+import { AntonWriteApprovalLine, CheckRow, PermissionLine, usePermissionView, type PermissionTarget } from './PermissionLine';
 import { useBranchLine } from './useBranchLine';
-import { dropSpawnChecks, keepSpawnChecks, useSpawnChecks } from './spawnChecks';
+import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } from './spawnChecks';
+import { skillLines } from '../skills/skillLayerLabels';
+import { useSkillDependenciesSupported } from '../skills/skillDependencies';
+import { useSkillLayers } from '../skills/useSkillLayers';
 
 export interface ProposalRecovery {
   record: LaunchOpening;
@@ -47,7 +50,7 @@ export type AnswerAsk = (askId: string, body: AskAnswer, shownChecks?: ShownChec
   codexCheckouts?: readonly CodexCheckout[]) => Promise<void | LaunchResult>;
 
 export function ProposalStart({ ask, proposal, startable: offeredStart, route, projectId, ready, onAnswer, onStarted, onStartRefused, onOutcome, onNotNow,
-  recovery, refusalNote, models, modelMeta, details }: StartCatalog & {
+  recovery, refusalNote, startOff, models, modelMeta, details }: StartCatalog & {
   ask?: FactoryAsk;
   proposal: Omit<FactoryStartPick, 'harness'> & { flow_agent: FlowAgent; work_kind?: WorkKind; part_label?: string; harness?: string; start_line?: string;
     start_line_heads?: StartLineHeads; repositories?: readonly SelectedRepository[] };
@@ -71,6 +74,9 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   /** The card's note on why the reopened ask's last Start didn't start its
    * agent. The card hides a config_unreadable one once its cause is fixed. */
   refusalNote?: ReactNode;
+  /** Keeps Start off for a reason the caller shows, such as a work item
+   * page's stale line while the Inbox's stream is down. */
+  startOff?: boolean;
   /** The card in Details: the checks go in the Before tab and the action row
    * at the popup's foot (HostedStartComposer). */
   details?: StartDetails;
@@ -104,12 +110,9 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   const handoffGo = later || routed;
   const startable = offeredStart || routed;
   /* The harness the proposal's line is for, which the card opens on. */
-  const proposedHarness: StartHarness = proposal.harness === 'codex_engine' || proposal.harness === 'codex_tab' ? proposal.harness : 'claude_code';
-  const picked: FactoryStartPick = edited ?? {
-    model: proposal.model, effort: proposal.effort, ultracode: proposal.ultracode,
-    ...(proposedHarness !== 'claude_code' && { harness: proposedHarness }),
-    ...(proposal.launch_mode === 'mindshub' && { launch_mode: proposal.launch_mode }),
-  };
+  const opened = proposalPick(proposal);
+  const proposedHarness: StartHarness = opened.harness ?? 'claude_code';
+  const picked: FactoryStartPick = edited ?? opened;
   const pickedHarness = picked.harness ?? 'claude_code';
   /* "Ask in the Inbox for this agent" on the harness the card shows: the
      user's click on that harness, else on for Claude Code, and off for a
@@ -149,13 +152,21 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
     }
     setEdited(menuPick(next));
   };
-  const permissionTarget: PermissionTarget | null = !startable || !ask ? null
+  const permissionTarget: PermissionTarget | null = !startable || !ask || shownHarness === 'anton' ? null
     : engine ? { harness: 'codex_engine', permission: ask.permission ?? null }
       : shownHarness === 'codex_tab' ? { harness: 'codex_tab' } : { harness: 'claude_code', launchMode: pick.launch_mode ?? 'own_login', projectId };
   const permissionAsk = routed ? route : ask;
   const needsAutoClick = pick.launch_mode === 'mindshub' && permissionAsk && permissionAsk.claude_mindshub_skips_asks !== false;
+  /* Auto starts an Anton agent that writes code only while Anton's write
+     approval holds every write (auto_answer in cowork-server's
+     cowork/factory/auto_mode.py), so its card says why Auto won't. */
+  const antonGap = startable && permissionAsk && shownHarness === 'anton' && writesCode(proposal.flow_agent)
+    ? antonApprovalGap(permissionAsk.anton_write_approval ?? null) : null;
   const hostedPermissionChanged = ask?.launch_failure_reason === 'permission_changed' && ask.proposal?.launch_mode === 'mindshub';
   const agent = writer('writers.' + proposal.flow_agent);
+  /* The picks an open hand-off's agent suggested, from its proposal's
+     `recommended_*` fields, never from the ask's prefill. */
+  const suggested = ask?.handoff?.kind === 'next' ? ask.proposal?.suggestion?.pick : undefined;
   const claimed = approved?.state === 'approved' && Boolean(approved.session_id);
   const recoverable = approved?.state === 'approved' || Boolean(recovery?.held);
   const shown = ask?.state === 'open' || launching || held || recoverable;
@@ -167,6 +178,14 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   const workKind = approved?.work_kind ?? proposal.work_kind ?? null;
   const takesBranch = makesBranch(proposal.flow_agent, workKind);
   const branch = useBranchLine(approved?.work_item_id ?? ask?.work_item_id, proposal.flow_agent, workKind, shown && startable);
+  /* A hand-off's skill lines: one for each of the agent's skills, the work
+     item's kind's and then its own, that isn't the built-in in the ask's
+     Project. None on a harness the skills don't reach, such as a Codex tab,
+     and none until the read answers. */
+  const hasDependencies = useSkillDependenciesSupported();
+  const skillLayers = useSkillLayers({ projectId, enabled: later && shown && startable });
+  const agentSkills = later && !hasDependencies && skillLayers.load.status === 'ready'
+    ? skillLines(skillLayers.load.layers, projectId, proposal.flow_agent, workKind, shownHarness) : [];
   /* This card's config_unreadable launch refusals, counted, so each new one
      reads the settings again. */
   const [settingsRefusals, setSettingsRefusals] = useState(0);
@@ -193,16 +212,16 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   const writerOpening = opening !== null;
   const preview = useWorktreePreview(opening);
   const previewed = preview.call?.kind === 'ok' ? preview.call.value : null;
-  const worktree: WorktreeTarget | undefined = opening && previewed && (previewed.holder_session_id || opening.part_label)
-    ? { workItemId: opening.work_item_id, flowAgent: opening.flow_agent, expectedHolder: previewed.holder_session_id,
-      ...(opening.part_label && { partLabel: opening.part_label }) }
-    : undefined;
+  const worktree: WorktreeTarget | undefined = opening && previewed ? startWorktreeTarget(opening, previewed) : undefined;
   const askId = ask?.ask_id;
   const answered = ask !== undefined && ask.state !== 'open';
   /* The checks a Codex tab's spawn refused after the ask's last go, which
      every card of the ask the sidecar reopened for that spawn failure shows
      until a Retry. */
   const spawnChecks = useSpawnChecks(ask?.state === 'open' && ask.launch_failure_reason === 'spawn_failed' ? ask.ask_id : null);
+  /* Anton's refusal of the ask's last go, which every card of the ask the
+     sidecar reopened for it shows until a pick off Anton or the next go. */
+  const antonRefusal = useAntonRefusal(ask?.state === 'open' ? ask.ask_id : null, ask?.launch_failure_reason);
   /* The branch refusal desktop main still holds for this ask, when the card
      mounts after its answer: the card shows it and offers Start again. */
   const heldRefusal = useEffectEvent((refusal: BranchRefusal) => {
@@ -247,8 +266,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
           if (actual.state === 'approved' && actual.session_id && !action) throw new StartRequestError(t('startBox.preparing'));
         }
         signal.throwIfAborted();
-        result = await factoryLaunch.launch(id, action, { expectedOpenedSeq: seq, ...shownChecks, ...launchHarness(finalPick, codexCheckouts),
-          ...(finalPick.harness === 'codex_engine' && workItemId && { engineWorkItemId: workItemId }),
+        result = await factoryLaunch.launch(id, action, { expectedOpenedSeq: seq, ...shownChecks, ...launchHarness(finalPick, codexCheckouts, workItemId),
           ...(worktree && { worktree }), ...(branch.target && { branch: branch.target, ...(handoffGo && { branchApproval: 'approved' as const }) }) });
       } else {
         if (!ready || !ask || (ask.expires_at && Date.parse(ask.expires_at) <= Date.now())
@@ -274,7 +292,8 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
       if (!result) throw new StartRequestError(t('startBox.answerFailed'));
       /* A fold or a replacement snapshot can unmount the card while desktop
          finishes. Its work-item owner still receives the outcome for this
-         visit, and the reopened ask's cards the checks its spawn refused. */
+         visit, and the reopened ask's cards the checks its spawn refused, or
+         Anton's refusal. */
       keepSpawnChecks(id, result);
       onOutcome?.(result);
       if (!result.ok && result.refusal.code === 'branch_refused') branch.refused(result.refusal.refusal);
@@ -295,9 +314,10 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
       }
       /* The go check closes a coordinator's proposal whose work item changed
          after the click, so no card stays to click Start again. Say what the
-         closed card says rather than ask for another click. */
-      if (!later && ask?.proposal?.proposed_by_session_id && !result.ok && result.refusal.code === 'go_refused'
-        && result.refusal.go === 'go_changed') {
+         closed card says rather than ask for another click. The branch route's
+         refusal of a proposal that changed reads the same. */
+      if (!later && ask?.proposal?.proposed_by_session_id && !result.ok
+        && ((result.refusal.code === 'go_refused' && result.refusal.go === 'go_changed') || result.refusal.code === 'start_answer_refused')) {
         throw new StartRequestError(t('asks.states.workItemChanged'));
       }
       return result;
@@ -328,14 +348,14 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
         repository change updates on the hand-off alone. */}
     <HostedStartComposer projectId={projectId} repositories={(routed ? route?.proposal?.repositories : undefined) ?? offered?.repositories ?? proposal.repositories}
       agentFolder={(target ? target.agent_folder : ask?.agent_folder) ?? null}
-      agent={agent} flowAgent={proposal.flow_agent} startable={startable}
+      agent={agent} flowAgent={proposal.flow_agent} workKind={workKind} startable={startable}
       claudeOnly={!later && Boolean(offered?.proposed_by_session_id)}
       ready={startable && (!handoffGo || Boolean(line.trim())) && (held || recoverable || (ready && Boolean(ask?.opened_seq)))}
       startLine={routed ? line : undefined}
-      startOff={branch.startOff || claimed || settingsStop || (writerOpening && (!previewed || previewed.holder_busy))}
+      startOff={startOff || branch.startOff || claimed || settingsStop || (writerOpening && (!previewed || previewed.holder_busy))}
       settingsFixed={settingsFixed}
       pick={pick} onPick={choosePick} freezePick={held || Boolean(approved)} savedPick={held || approved ? 'approval' : undefined} onStart={start}
-      handoff={later ? { flowAgent: proposal.flow_agent, startLine: line, onNotNow, canDefer: ready } : undefined}
+      handoff={later ? { flowAgent: proposal.flow_agent, startLine: line, onNotNow, canDefer: ready, suggested } : undefined}
       details={details}
       summary={!startable ? <>{details && lead}<p role="note">{t('asks.laterAgentWaits', { agent })}</p></> : <>
         {details && lead}
@@ -348,6 +368,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
         {/* Keyed by harness, so a switch drops the other line's open copies and
             copy state. A saved go shows the pick it recorded, which holds
             ask_first only when it was on. */}
+        {shown && antonGap && <AntonWriteApprovalLine gap={antonGap} />}
         {permission && <PermissionLine key={permission.kind === 'engine' ? 'engine' : permission.reading.harness} view={permission}
           flowAgent={proposal.flow_agent} agent={agent} askFirst={approved ? approved.pick.ask_first === true : askFirst} onAskFirst={keepAskFirst}
           disabled={Boolean(approved || held || launching)} />}
@@ -362,8 +383,11 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
           }}>{t('turnActions.copy', { ns: 'chat' })}</Button>
           {copyStatus && <span role="status">{t('turnActions.' + copyStatus, { ns: 'chat' })}</span>}
         </div>}
+        {agentSkills.length > 0 && <ul className="factory-launch-checks">
+          {agentSkills.map(line => <CheckRow key={line.skill} icon="info">{line.text}</CheckRow>)}
+        </ul>}
       </>}
-      models={models} modelMeta={modelMeta} heldRefusal={recovery?.held ?? spawnChecks
+      models={models} modelMeta={modelMeta} heldRefusal={recovery?.held ?? spawnChecks ?? antonRefusal
         ?? (pick.launch_mode === 'mindshub' && ask?.launch_failure_reason === 'mindshub_cost_records_pending'
           ? { code: 'go_refused', go: 'mindshub_cost_records_pending' } : null)}
       onReread={askId ? () => dropSpawnChecks(askId) : undefined} onPendingConfirmed={onStarted}

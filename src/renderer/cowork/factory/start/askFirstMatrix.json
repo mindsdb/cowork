@@ -48,6 +48,10 @@
     { "id": "start_box/codex_tab/none/none", "surface": "start_box", "harness": "codex_tab", "setting": "none", "action": "none",
       "expected": { "shown": "none", "detail": false, "sent": false } },
     { "id": "start_box/codex_engine/none/none", "surface": "start_box", "harness": "codex_engine", "setting": "none", "action": "none",
+      "expected": { "shown": "none", "detail": false, "sent": false } },
+    { "id": "card/anton/none/none", "surface": "card", "harness": "anton", "setting": "none", "action": "none",
+      "expected": { "shown": "none", "detail": false, "sent": false } },
+    { "id": "start_box/anton/none/none", "surface": "start_box", "harness": "anton", "setting": "none", "action": "none",
       "expected": { "shown": "none", "detail": false, "sent": false } }
   ]
 }

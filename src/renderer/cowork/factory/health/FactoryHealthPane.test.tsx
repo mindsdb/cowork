@@ -19,6 +19,10 @@ vi.mock('../../api', () => ({
 }));
 
 const { cliVersions } = vi.hoisted(() => ({ cliVersions: vi.fn() }));
+const { downloadBlob } = vi.hoisted(() => ({ downloadBlob: vi.fn(() => true) }));
+vi.mock('../../lib/browserDownload', async (importActual) => ({
+  ...await importActual<typeof import('../../lib/browserDownload')>(), downloadBlob,
+}));
 vi.mock('../../../platform/host', () => ({
   host: { factoryHealth: { cliVersions } },
 }));
@@ -52,10 +56,10 @@ const STATE = {
 const COVERAGE = {
   groups: [{
     agent: 'claude_code', user_id: 'u-1', launch_path: 'claude_own_login', harness_version: '2.1.322', source: 'hook',
-    turns: 10, turns_with_requests: 9, incomplete_turns: 1, requests_by_maker: { session: 31, subagent: 6 },
+    turns: 10, turns_with_requests: 9, incomplete_turns: 1, requests_by_maker: { session: 31, subagent: 6 }, priced_requests: 0,
   }, {
     agent: 'claude_code', user_id: 'u-2', launch_path: 'claude_own_login', harness_version: '2.1.322', source: 'hook',
-    turns: 4, turns_with_requests: 0, incomplete_turns: 1, requests_by_maker: {},
+    turns: 4, turns_with_requests: 0, incomplete_turns: 1, requests_by_maker: {}, priced_requests: 0,
   }],
   engineers: [{ harness: 'codex', engineers: 1, per_path: { codex_engine: 1, codex_tab: 0 } }],
   sessions: [{ session_id: 's-1', hook_turn_share: 0.98, telemetry: 'off_user_exporter' }],
@@ -65,7 +69,7 @@ const CLI: FactoryCliVersions = {
   codex: { kind: 'version', version: '0.170.0' },
 };
 
-type Routes = Partial<Record<'version' | 'state' | 'coverage', () => Response | Promise<Response>>>;
+type Routes = Partial<Record<'version' | 'state' | 'coverage' | 'usageSummary', () => Response | Promise<Response>>>;
 
 function serve(routes: Routes = {}) {
   vi.mocked(authFetch).mockImplementation(async (url: string) => {
@@ -73,6 +77,9 @@ function serve(routes: Routes = {}) {
     if (path === '/factory/version') return (routes.version ?? (() => json(versionBody())))();
     if (path === '/factory/state') return (routes.state ?? (() => json(STATE)))();
     if (path === '/factory/coverage') return (routes.coverage ?? (() => json(COVERAGE)))();
+    if (path.split('?')[0] === '/factory/usage-summary') {
+      return (routes.usageSummary ?? (() => new Response(new Uint8Array([0x50, 0x4b]), { status: 200 })))();
+    }
     throw new Error(`unexpected request to ${url}`);
   });
 }
@@ -82,7 +89,7 @@ beforeEach(() => {
   vi.mocked(fetchHealth).mockResolvedValue({ status: 'ok', server_version: '0.9.4', anton_version: '2.0.7' });
   cliVersions.mockResolvedValue(CLI);
 });
-afterEach(() => { vi.useRealTimers(); vi.resetAllMocks(); });
+afterEach(() => { vi.useRealTimers(); vi.resetAllMocks(); vi.unstubAllGlobals(); });
 
 function stateReads(): number {
   return vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).endsWith('/factory/state')).length;
@@ -92,6 +99,17 @@ function stateReads(): number {
    clock themselves; a short step lets the first read settle. */
 async function settle(ms = 100) {
   await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+}
+
+/* The pane's as-of line: the status outside the usage summary card, whose
+   own status line stays mounted. */
+function asOfLine(): HTMLElement | null {
+  const card = screen.getByRole('region', { name: 'Usage summary' });
+  return screen.queryAllByRole('status').find((line) => !card.contains(line)) ?? null;
+}
+
+function exportButton(): HTMLElement {
+  return within(screen.getByRole('region', { name: 'Usage summary' })).getByRole('button', { name: 'Export…' });
 }
 
 function rowOf(label: string): HTMLElement {
@@ -317,6 +335,23 @@ describe('Open agents and coverage', () => {
     expect(screen.queryByText('Couldn’t load Factory health.')).toBeNull();
   });
 
+  it('leaves out coverage, and still shows Open agents, while the window is signed out', async () => {
+    serve({ coverage: () => json({ detail: 'signed_in_account_required' }, 401) });
+    render(<FactoryHealthPane connected />);
+
+    const agents = await screen.findByRole('region', { name: 'Open agents' });
+    expect(agents.textContent).not.toContain('telemetry');
+    expect(screen.queryByRole('region', { name: 'Coverage' })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('reads any other refusal of the coverage route as a failed read', async () => {
+    serve({ coverage: () => json({ detail: 'forbidden' }, 403) });
+    render(<FactoryHealthPane connected />);
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Couldn’t load Factory health.');
+  });
+
   it('leaves out Open agents when the snapshot has no sessions part', async () => {
     serve({ state: () => json({ as_of_seq: 4, epoch: 1 }) });
     render(<FactoryHealthPane connected />);
@@ -375,7 +410,9 @@ describe('the load states', () => {
     await screen.findByRole('region', { name: 'Open agents' });
 
     view.rerender(<FactoryHealthPane connected={false} />);
-    expect(screen.getByRole('status').textContent).toMatch(/^Reconnecting… as of /);
+    const [asOf, exportWait] = screen.getAllByRole('status');
+    expect(asOf.textContent).toMatch(/^Reconnecting… as of /);
+    expect(exportWait).toHaveTextContent('The export waits until Cowork reconnects.');
     expect(screen.getByRole('region', { name: 'Open agents' })).toBeTruthy();
   });
 
@@ -400,17 +437,17 @@ describe('the load states', () => {
     render(<FactoryHealthPane connected />);
     await settle();
     expect(screen.getByRole('region', { name: 'Open agents' })).toBeTruthy();
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(asOfLine()).toBeNull();
 
     state = () => json({ detail: 'boom' }, 500);
     await settle(HEALTH_REFRESH_MS);
-    expect(screen.getByRole('status').textContent).toMatch(/^Couldn’t refresh\. As of .+\.$/);
+    expect(asOfLine()?.textContent).toMatch(/^Couldn’t refresh\. As of .+\.$/);
     expect(screen.getByRole('region', { name: 'Open agents' })).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
 
     state = () => json(STATE);
     await settle(HEALTH_REFRESH_MS);
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(asOfLine()).toBeNull();
   });
 });
 
@@ -449,5 +486,47 @@ describe('the read-only rule', () => {
       expect((options?.method ?? 'GET').toUpperCase()).toBe('GET');
       expect(options?.body).toBeUndefined();
     }
+  });
+
+  it('exports the usage summary with a GET that sends the versions the pane read', async () => {
+    /* A release build's app version. */
+    vi.stubGlobal('__APP_VERSION__', '2.26.12.14.1');
+    serve();
+    render(<FactoryHealthPane connected />);
+    await screen.findByRole('region', { name: 'Coverage' });
+    await waitFor(() => expect(exportButton()).toBeEnabled());
+    await userEvent.click(exportButton());
+    await waitFor(() => expect(downloadBlob).toHaveBeenCalledTimes(1));
+
+    const exports = vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).includes('/factory/usage-summary'));
+    expect(exports).toHaveLength(1);
+    const [url, options] = exports[0];
+    expect((options?.method ?? 'GET').toUpperCase()).toBe('GET');
+    expect(options?.body).toBeUndefined();
+    const query = new URL(String(url)).searchParams;
+    expect(query.get('app_version')).toBe('2.26.12.14.1');
+    expect(query.get('claude_version')).toBe('2.1.322');
+    expect(query.get('codex_version')).toBe('0.170.0');
+  });
+
+  it('keeps Export off until the CLI versions are read, so the file never leaves them out', async () => {
+    /* A dev or staging build's app version, which `git describe` gives. */
+    vi.stubGlobal('__APP_VERSION__', '2.26.12.14.1-817-ge6a0d15f8');
+    let answer: (versions: FactoryCliVersions) => void = () => {};
+    cliVersions.mockReturnValue(new Promise<FactoryCliVersions>((resolve) => { answer = resolve; }));
+    serve();
+    render(<FactoryHealthPane connected />);
+    await screen.findByRole('region', { name: 'Coverage' });
+    expect(exportButton()).toBeDisabled();
+
+    await act(async () => { answer({ claude: { kind: 'version', version: '2.1.322' }, codex: { kind: 'not_installed' } }); });
+    expect(exportButton()).toBeEnabled();
+    await userEvent.click(exportButton());
+    await waitFor(() => expect(downloadBlob).toHaveBeenCalledTimes(1));
+    const [url] = vi.mocked(authFetch).mock.calls.find(([called]) => String(called).includes('/factory/usage-summary'))!;
+    const query = new URL(String(url)).searchParams;
+    expect(query.get('app_version')).toBe('2.26.12.14.1-817-ge6a0d15f8');
+    expect(query.get('claude_version')).toBe('2.1.322');
+    expect(query.has('codex_version')).toBe(false);
   });
 });

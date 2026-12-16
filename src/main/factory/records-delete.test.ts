@@ -71,6 +71,7 @@ function deps(overrides: Partial<RecordsDeleteDeps> = {}) {
     return new Response(null, { status: 204 });
   });
   const forgetExitedTerminals = vi.fn(() => { order.push('forget'); });
+  const dropChatDrafts = vi.fn(() => { order.push('drop drafts'); });
   const base: RecordsDeleteDeps = {
     exclusive: vi.fn(async (work) => {
       order.push('lock');
@@ -87,10 +88,11 @@ function deps(overrides: Partial<RecordsDeleteDeps> = {}) {
     noOtherServerLeft: async () => true,
     organizationIds: async () => null,
     forgetExitedTerminals,
+    dropChatDrafts,
     fetch: fetch as unknown as typeof globalThis.fetch,
     now: () => NOW,
   };
-  return { deps: { ...base, ...overrides }, fetch, order, forgetExitedTerminals };
+  return { deps: { ...base, ...overrides }, fetch, order, forgetExitedTerminals, dropChatDrafts };
 }
 
 describe('deleteAllRecords', () => {
@@ -105,7 +107,7 @@ describe('deleteAllRecords', () => {
     expect(init.method).toBe('DELETE');
     expect(init.redirect).toBe('error');
     expect(init.headers).toEqual({ ...SIDECAR.headers, [FACTORY_SIGNED_IN_HEADER]: '1' });
-    expect(order).toEqual(['lock', 'fetch', 'forget', 'other marked', 'unlock']);
+    expect(order).toEqual(['lock', 'fetch', 'forget', 'drop drafts', 'other marked', 'unlock']);
 
     expect(fs.readFileSync(path.join(other, PENDING_RECORDS_DELETE_MARKER), 'utf-8')).toBe(pendingRecordsDeleteJson('user-1', NOW, true));
     expect(fs.existsSync(path.join(other, 'cowork.db.factory-backup'))).toBe(false);
@@ -391,18 +393,20 @@ describe('deleteAllRecords', () => {
     );
   });
 
-  it('drops the Terminal output of the owner’s exited tabs in every store only once the delete committed', async () => {
-    const { deps: committed, forgetExitedTerminals } = deps();
+  it('drops the Terminal output of the owner’s exited tabs and the account’s unsent Chat text only once the delete committed', async () => {
+    const { deps: committed, forgetExitedTerminals, dropChatDrafts } = deps();
     await deleteAllRecords(committed, () => true);
     expect(forgetExitedTerminals).toHaveBeenCalledExactlyOnceWith('user-1');
+    expect(dropChatDrafts).toHaveBeenCalledExactlyOnceWith(accountRoot);
 
     for (const overrides of [
       { fetch: answer(409) }, { fetch: vi.fn(async () => { throw new TypeError('fetch failed'); }) as unknown as typeof fetch },
       { sidecar: () => null },
     ]) {
-      const { deps: records, forgetExitedTerminals: forget } = deps(overrides);
+      const { deps: records, forgetExitedTerminals: forget, dropChatDrafts: drop } = deps(overrides);
       await deleteAllRecords(records, () => true);
       expect(forget).not.toHaveBeenCalled();
+      expect(drop).not.toHaveBeenCalled();
     }
   });
 

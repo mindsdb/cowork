@@ -7,7 +7,7 @@ import { codingApi, codingErrorCode, type EngineCommand, type InputReference, ty
 import { ApprovalCard } from '../../code/ApprovalCard';
 import { PromptQueue } from '../../code/ComposerMenus';
 import { writesCode } from '../../../../shared/factory-worktree';
-import { ReclaimWorktree, useWorktreeAuthority } from '../start/WorktreeCheck';
+import { ReclaimWorktree, type useWorktreeAuthority } from '../start/WorktreeCheck';
 import { useQueuedInstructionResume } from '../../code/useQueuedInstructionResume';
 import { CodeComposer } from '../../code/CodeComposer';
 import { EventTimeline } from '../../code/EventTimeline';
@@ -15,7 +15,7 @@ import { QuestionCard } from '../../code/QuestionCard';
 import { isActiveStatus } from '../../code/presentation';
 import { useCodingSession } from '../../code/useCodingSession';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
-import { isAgentQuestion, isPageQuestion } from '../asks/types';
+import { isAgentQuestion, isDraftPrAsk, isPageQuestion } from '../asks/types';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import { openFactoryAgentTerminal } from './agentPage';
@@ -31,8 +31,11 @@ export function EngineAgentRecordsDeleted() {
   return <p role="status" className="m-0 px-4 py-3 text-ink-2">{t('line.recordsDeleted')}</p>;
 }
 
-export function EngineAgentChat({ agent, inbox, active = true, announce = true, onOpenTerminal = openFactoryAgentTerminal, onOpenPage, onOutcome, models, modelMeta }: StartCatalog & {
+export function EngineAgentChat({ agent, inbox, authority, active = true, announce = true, onOpenTerminal = openFactoryAgentTerminal, onOpenPage, onOutcome, models, modelMeta }: StartCatalog & {
   agent: EngineAgentInfo;
+  /* Who holds a writer's branch's folder, as the agent's page reads it once
+     for its Chat and its Continue. */
+  authority: ReturnType<typeof useWorktreeAuthority>;
   inbox?: Pick<FactoryInbox, 'asks' | 'answer' | 'latest'> & Partial<Pick<FactoryInbox, 'showItem'>>;
   active?: boolean;
   announce?: boolean;
@@ -96,10 +99,9 @@ export function EngineAgentChat({ agent, inbox, active = true, announce = true, 
   const owned = session?.id === agent.sessionId && session.factory_owned === true;
   /* The agent's open asks; its page's History keeps the closed ones. */
   const cards = inbox?.asks.filter(ask => ask.state === 'open' && (ask.handoff || (isAgentQuestion(ask) && ask.harness === 'codex_engine')
-    || isPageQuestion(ask))
+    || isPageQuestion(ask) || isDraftPrAsk(ask))
     && ask.session_id === agent.sessionId && ask.project_id === session?.project_id && ask.work_item_id === agent.workItemId);
   const writing = writesCode(agent.flowAgent);
-  const authority = useWorktreeAuthority(active && owned && writing ? agent.sessionId : null);
   const mayWrite = !writing || (authority.call?.kind === 'ok' && authority.call.value.authorized);
   useQueuedInstructionResume(active && owned && mayWrite ? session : null, detail.refresh, setError);
   const unavailable = !session && !detail.loading;

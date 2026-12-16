@@ -14,9 +14,10 @@
 // - `onText(delta, fresh)` gets each piece of transcript; `fresh` is true for
 //   the first piece after a pause, so the composer can start a new sentence.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import { startVoiceSession } from '../../api';
 import { closeAbandoned, voiceStartFailure } from './useVoiceCall';
+import { isVoiceZdrOff, onVoiceZdrOff } from './zdrVoice';
 
 const CHANNEL = 'oai-events';
 // How long after the last word a new one starts a new utterance.
@@ -42,8 +43,11 @@ export function useDictation({ onText }) {
   const [phase, setPhase] = useState('idle');
   const [error, setError] = useState('');
   const session = useRef(null);
+  const stopRef = useRef(null);
   const onTextRef = useRef(onText);
-  onTextRef.current = onText;
+  useInsertionEffect(() => {
+    onTextRef.current = onText;
+  });
 
   const cleanup = useCallback((owner) => {
     const current = owner || session.current;
@@ -61,7 +65,11 @@ export function useDictation({ onText }) {
   const onEvent = useCallback((owner, event) => {
     switch (event?.type) {
       case 'session.started':
-        if (session.current === owner && !owner.finishing) setPhase('listening');
+        if (session.current === owner && !owner.finishing) {
+          setPhase('listening');
+          // ZDR came on while it started: it stops as soon as it can.
+          if (isVoiceZdrOff()) stopRef.current?.();
+        }
         break;
       case 'session.input_transcript.delta': {
         const delta = String(event.delta || '');
@@ -148,6 +156,12 @@ export function useDictation({ onText }) {
     if (session.current && !session.current.finishing) stop();
     else if (!session.current) void start();
   }, [start, stop]);
+
+  // ZDR known on (or refused) stops it once open; one still starting stops when it opens (ENG-5272).
+  useEffect(() => { stopRef.current = stop; }, [stop]);
+  useEffect(() => onVoiceZdrOff(() => {
+    if (session.current?.channel?.readyState === 'open') stop();
+  }), [stop]);
 
   // Leaving the composer ends dictation and frees the microphone.
   useEffect(() => () => {

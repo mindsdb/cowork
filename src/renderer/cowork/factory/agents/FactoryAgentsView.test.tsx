@@ -1,8 +1,9 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EndAgentResult } from '../../../../shared/factory-launch';
-import { authFetch } from '../../api';
+import { authFetch, fetchArtifactsStrict } from '../../api';
+import type { ArtifactViewerArtifact } from '../../components/artifact';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { onOpenFactoryAgentPage } from '../agent/agentPage';
 import { agent, ask, minutesAgo, NOW, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
@@ -12,7 +13,7 @@ import { useFactoryInbox } from '../inbox/useFactoryInbox';
 import type { AgentsPreferences } from './agentsModel';
 import { FactoryAgentsView, todayTotal } from './FactoryAgentsView';
 
-vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: 'http://localhost/api/v1' }));
+vi.mock('../../api', () => ({ authFetch: vi.fn(), fetchArtifactsStrict: vi.fn(), BASE: 'http://localhost/api/v1' }));
 const launch = vi.hoisted(() => ({
   endAgent: vi.fn<(sessionId: string, askIds: readonly string[] | null) => Promise<EndAgentResult>>(
     async () => ({ ok: true })),
@@ -79,7 +80,7 @@ function board(): InboxSnapshot {
     session_costs: [cost('n1'), cost('n2', { usd_priced: 840_000, working_seconds: 2940, served_by: ['claude-sonnet-5-5'] }),
       cost('w1', { usd_priced: 60_000, working_seconds: 180, unpriced_requests: 2, usd_list: null }),
       cost('w2', { usd_priced: 210_000, working_seconds: 180 }), cost('s1', { cost_unavailable: true })],
-    today: { since: minutesAgo(720), usd_priced: 4_210_000, unpriced_requests: 0, working_seconds: 7500 },
+    today: { since: minutesAgo(720), usd_priced: 4_210_000, unpriced_requests: 0, working_seconds: 7500, agents_without_cost: 0 },
   });
 }
 
@@ -116,6 +117,7 @@ beforeEach(() => {
   launch.endAgent.mockClear().mockImplementation(async () => ({ ok: true }));
   launch.stopAll.mockClear().mockImplementation(async () => true);
   launch.stopAllNow.mockClear().mockImplementation(async () => true);
+  vi.mocked(fetchArtifactsStrict).mockResolvedValue([]);
   vi.mocked(authFetch).mockImplementation(async (url: RequestInfo | URL, init?: RequestInit) => {
     const path = String(url);
     if (path.endsWith('/factory/state')) return json(state, stateStatus);
@@ -151,17 +153,29 @@ beforeEach(() => {
 afterEach(() => { vi.resetAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 const onOpenCoordinator = vi.fn();
+const onOpenWorkItem = vi.fn();
+const onOpenPage = vi.fn();
+const onOpenArtifact = vi.fn();
 
-function Window({ storeKey = 'account-1', canOpenCoordinator, revealAgent, models, serverOnline = true, harnessFilter }: {
+function Window({ storeKey = 'account-1', canOpenCoordinator, revealAgent, models, serverOnline = true, harnessFilter, linked = false }: {
   storeKey?: string; canOpenCoordinator?: (projectId: string) => boolean; revealAgent?: { id: string };
   models?: ModelPickerSource[]; serverOnline?: boolean; harnessFilter?: { harness: AgentHarness };
+  /* Whether the host can show a work item's page, which makes each work item's title a link. */
+  linked?: boolean;
 }) {
   const { load } = useFactoryInbox({ enabled: true, storeKey, onOpen: () => {} });
   return <FactoryAgentsView load={load} storeKey={storeKey} serverOnline={serverOnline} onOpenCoordinator={onOpenCoordinator}
-    canOpenCoordinator={canOpenCoordinator} revealAgent={revealAgent} projectName={id => (id === 'p1' ? 'general' : undefined)}
+    onOpenPage={onOpenPage} onOpenArtifact={onOpenArtifact} onOpenWorkItem={linked ? onOpenWorkItem : undefined} canOpenCoordinator={canOpenCoordinator} revealAgent={revealAgent} projectName={id => (id === 'p1' ? 'general' : undefined)}
     models={models} harnessFilter={harnessFilter} />;
 }
 
+/* The fixture's work items, as their groups' lists are named: the title, then
+   where the work item stands. */
+const LOGIN = 'Fix the flaky login test, Needs you';
+const UPLOADER = 'Add retry to the uploader, Needs you';
+const NOTES = 'Ship the release notes, In progress';
+/* The first work item's list, wherever it stands. */
+const LOGIN_ANY = /^Fix the flaky login test, /;
 /* A group's rows sit in a list named after the group, under its group bar. */
 const group = (name: string) => screen.getByRole('list', { name });
 const names = (name: string) => [...group(name).querySelectorAll('[data-session-id]')]
@@ -173,8 +187,11 @@ const groupNames = () => screen.queryAllByRole('list').map(list => list.getAttri
 const groupBar = (name: string, shown: number, total: number) =>
   screen.getByRole('button', { name: shown === total ? `${name} ${total}` : `${name} ${shown} of ${total} shown` });
 const row = (sessionId: string) => document.querySelector<HTMLElement>(`[data-session-id="${sessionId}"]`)!;
-/* A row's time column: an icon, the value it shows, and the words a screen reader hears. */
-const timeOf = (sessionId: string) => row(sessionId).querySelector<HTMLElement>('.factory-row__time')!;
+/* A work item's bar says where it stands in its count's place, and a bar that is one button goes on with its step. */
+const itemBar = (title: string, standing: string) => screen.getByRole('button', { name: new RegExp(`^${title} ${standing}( |$)`) });
+/* A row's state column: its state's word, then its one time. */
+const stateOf = (sessionId: string) => row(sessionId).querySelector<HTMLElement>('.factory-agents__state')!;
+const stepOf = (sessionId: string) => row(sessionId).querySelector<HTMLElement>('.factory-agents__step')!;
 const costOf = (sessionId: string) => row(sessionId).querySelector<HTMLElement>('.factory-agents__cost');
 const total = () => document.querySelector<HTMLElement>('.factory-agents__total');
 const pill = (name: RegExp) => screen.getByRole('tab', { name });
@@ -183,7 +200,7 @@ const filterBar = () => screen.getByRole('group', { name: 'Filters' });
 const clock = (at: string) => new Intl.DateTimeFormat('en', { timeStyle: 'short' }).format(Date.parse(at));
 
 /* Renders the list and waits until its first group shows and the saved view can take a change. */
-async function loaded(firstGroup = 'Needs you') {
+async function loaded(firstGroup = 'Coordinator') {
   render(<Window />);
   await screen.findByRole('list', { name: firstGroup });
   await waitFor(() => expect(displayOptions()).not.toHaveAttribute('data-disabled'));
@@ -225,7 +242,7 @@ async function showCostItem() {
 }
 
 describe('the Agents list', () => {
-  it("shows the skeleton on the first load, then the Open view's pills, the coordinator's group and the state groups with counts", async () => {
+  it("shows the skeleton on the first load, then the Open view's pills, the coordinator's group and a group per work item", async () => {
     let answer!: () => void;
     const held = new Promise<void>(done => { answer = done; });
     const answerState = vi.mocked(authFetch).getMockImplementation()!;
@@ -237,7 +254,7 @@ describe('the Agents list', () => {
     expect(await screen.findByRole('region', { name: 'Loading' })).toHaveAttribute('aria-busy', 'true');
     answer();
 
-    await screen.findByRole('list', { name: 'Needs you' });
+    await screen.findByRole('list', { name: LOGIN });
     /* The pills count the agents each view holds; the coordinator counts in none. */
     expect(screen.getByRole('tablist', { name: 'Agent views' })).toBeVisible();
     expect(pill(/^Open\s*7$/)).toHaveAttribute('aria-selected', 'true');
@@ -251,23 +268,27 @@ describe('the Agents list', () => {
     const coordinator = row('coord');
     expect(group('Coordinator')).toContainElement(coordinator);
     expect(groupBar('Coordinator', 1, 1)).toHaveAttribute('aria-expanded', 'true');
-    expect(coordinator.querySelector('.factory-row__context')).toHaveTextContent(/^The general project$/);
+    expect(stepOf('coord')).toHaveTextContent(/^The general project$/);
     expect(within(coordinator).getByText('Claude Code · Opus 5.5')).toBeVisible();
-    expect(coordinator.querySelector('.factory-agents__standing')).toHaveTextContent(/^open 2 h 40 min$/);
-    expect(within(coordinator).getByText('Needs you')).toHaveClass('sr-only');
-    expect(coordinator.querySelector('.factory-row__time')).toBeEmptyDOMElement();
-    await userEvent.click(within(coordinator).getByRole('button', {
-      name: 'Open the coordinator: The general project · Claude Code · Opus 5.5' }));
+    expect(stateOf('coord')).toHaveTextContent(/^Waiting on you · /);
+    expect(coordinator).not.toHaveTextContent(/open 2 h/);
+    await userEvent.click(within(coordinator).getByRole('button', { name: /^Open the coordinator: Waiting on you · .+ · The general project · Claude Code · Opus 5.5$/ }));
     expect(onOpenCoordinator).toHaveBeenCalledExactlyOnceWith('coord');
 
-    expect(groupNames()).toEqual(['Coordinator', 'Needs you', 'Working', 'Idle', 'Stopped']);
-    for (const [name, count] of [['Needs you', 2], ['Working', 2], ['Idle', 2], ['Stopped', 1]] as const) {
-      expect(groupBar(name, count, count)).toHaveAttribute('aria-expanded', 'true');
-    }
-    expect(screen.queryByRole('list', { name: 'Ended' })).toBeNull();
-    expect(names('Needs you')).not.toContain('coord');
+    /* The work items come in the side bar's order: the ones that need the
+       user by the longest wait, then the ones in progress. */
+    expect(groupNames()).toEqual(['Coordinator', LOGIN, UPLOADER, NOTES]);
+    expect(itemBar('Fix the flaky login test', 'Needs you')).toHaveAttribute('aria-expanded', 'true');
+    expect(itemBar('Add retry to the uploader', 'Needs you')).toHaveAttribute('aria-expanded', 'true');
+    expect(itemBar('Ship the release notes', 'In progress')).toHaveAttribute('aria-expanded', 'true');
+    /* Each work item's agents in its kind's step order, then the agents that are no step. */
+    expect(names(LOGIN)).toEqual(['n1', 'w2']);
+    expect(names(UPLOADER)).toEqual(['n2', 'i1']);
+    expect(names(NOTES)).toEqual(['i2', 'w1', 's1']);
+    /* The default view lists no ended agent. */
+    expect(row('e1')).toBeNull();
     await userEvent.click(pill(/^Ended\s*1$/));
-    expect(within(group('Ended')).getByText('Start work')).toBeVisible();
+    expect(within(group(NOTES)).getByText('Start work')).toBeVisible();
     /* An ended agent asks nothing: its row says only what Cowork can't see. */
     expect(row('e1')).toHaveTextContent('chat view unavailable');
     expect(row('e1')).not.toHaveTextContent('Asks show in its terminal');
@@ -277,27 +298,29 @@ describe('the Agents list', () => {
     await loaded();
     await userEvent.click(pill(/^Ended\s*1$/));
     expect(pill(/^Ended\s*1$/)).toHaveAttribute('aria-selected', 'true');
-    expect(groupNames()).toEqual(['Ended']);
-    expect(groupBar('Ended', 1, 1)).toBeVisible();
-    expect(names('Ended')).toEqual(['e1']);
+    expect(groupNames()).toEqual([NOTES]);
+    expect(itemBar('Ship the release notes', 'In progress')).toBeVisible();
+    expect(names(NOTES)).toEqual(['e1']);
     expect(row('coord')).toBeNull();
     expect(row('n1')).toBeNull();
 
     await userEvent.click(pill(/^All\s*8$/));
-    expect(groupNames()).toEqual(['Coordinator', 'Needs you', 'Working', 'Idle', 'Stopped', 'Ended']);
+    expect(groupNames()).toEqual(['Coordinator', LOGIN, UPLOADER, NOTES]);
+    expect(names(NOTES)).toEqual(['e1', 'i2', 'w1', 's1']);
     for (const id of ['coord', 'n1', 'n2', 'w1', 'w2', 'i1', 'i2', 's1', 'e1']) {
       expect(document.querySelectorAll(`[data-session-id="${id}"]`)).toHaveLength(1);
     }
 
     await userEvent.click(pill(/^Open\s*7$/));
-    expect(groupNames()).toEqual(['Coordinator', 'Needs you', 'Working', 'Idle', 'Stopped']);
+    expect(groupNames()).toEqual(['Coordinator', LOGIN, UPLOADER, NOTES]);
+    expect(row('e1')).toBeNull();
   });
 
   it('says so on a view with no agents, and shows no bar for a group with no rows', async () => {
-    state.sessions = state.sessions.filter(session => session.group !== 'ended' && session.group !== 'stopped');
+    state.sessions = state.sessions.filter(session => session.group !== 'ended' && session.work_item_id !== workItemUuid(3));
     await loaded();
-    expect(screen.queryByRole('button', { name: /^Stopped / })).toBeNull();
-    expect(screen.queryByRole('list', { name: 'Stopped' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Ship the release notes / })).toBeNull();
+    expect(screen.queryByRole('list', { name: NOTES })).toBeNull();
     await userEvent.click(pill(/^Ended\s*0$/));
     expect(screen.getByText('No ended agents.')).toBeVisible();
     expect(groupNames()).toEqual([]);
@@ -305,25 +328,26 @@ describe('the Agents list', () => {
 
   it('folds a group under its bar and unfolds it again', async () => {
     await loaded();
-    await userEvent.click(groupBar('Working', 2, 2));
-    expect(groupBar('Working', 2, 2)).toHaveAttribute('aria-expanded', 'false');
-    expect(row('w1')).toBeNull();
+    await userEvent.click(itemBar('Fix the flaky login test', 'Needs you'));
+    expect(itemBar('Fix the flaky login test', 'Needs you')).toHaveAttribute('aria-expanded', 'false');
+    expect(row('n1')).toBeNull();
     expect(row('w2')).toBeNull();
+    expect(row('n2')).not.toBeNull();
     /* A folded group still counts toward its view. */
     expect(pill(/^Open\s*7$/)).toBeVisible();
-    await userEvent.click(groupBar('Working', 2, 2));
-    expect(names('Working')).toEqual(expect.arrayContaining(['w1', 'w2']));
+    await userEvent.click(itemBar('Fix the flaky login test', 'Needs you'));
+    expect(names(LOGIN)).toEqual(['n1', 'w2']);
   });
 
   it('keeps the last state and drops live Codex watch while the sidecar is disconnected', async () => {
     state.sessions = [
       agent('codex', '00000001-0000-4000-8000-000000000001', { harness: 'codex_tab' }),
-      agent('stopped', '00000001-0000-4000-8000-000000000001', { harness: 'codex_tab', state: 'stopped', line_code: 'stopped', group: 'stopped' }),
-      agent('ended', '00000001-0000-4000-8000-000000000001', { harness: 'codex_tab', state: 'done', line_code: 'done', group: 'ended' }),
+      agent('stopped', '00000001-0000-4000-8000-000000000001', { harness: 'codex_tab', flow_agent: 'review', state: 'stopped', line_code: 'stopped', group: 'stopped' }),
+      agent('ended', '00000001-0000-4000-8000-000000000001', { harness: 'codex_tab', flow_agent: 'start_work', state: 'done', line_code: 'done', group: 'ended' }),
       agent('claude', '00000001-0000-4000-8000-000000000001'),
     ];
     const view = render(<Window />);
-    await screen.findByRole('list', { name: 'Working' });
+    await screen.findByRole('list', { name: LOGIN_ANY });
     await openStream();
     await userEvent.click(pill(/^All\s*4$/));
     const unavailable = 'Asks show in its terminal · chat view and cost unavailable';
@@ -333,7 +357,7 @@ describe('the Agents list', () => {
     view.rerender(<Window serverOnline={false} />);
     expect(row('codex')).toHaveTextContent(unavailable);
     expect(within(row('codex')).getByRole('button', { name: 'Open Terminal' })).toBeVisible();
-    expect(group('Working')).toContainElement(row('codex'));
+    expect(stateOf('codex')).toHaveTextContent(/^Working · /);
     for (const id of ['claude', 'stopped', 'ended']) expect(row(id)).not.toHaveTextContent('cost unavailable');
 
     stateStatus = 200;
@@ -343,7 +367,7 @@ describe('the Agents list', () => {
       ? { ...agent, state: 'idle', group: 'idle', line_code: 'idle' } : agent) };
     await waitFor(() => expect(Stream.instances[1]).toBeDefined(), { timeout: 2_000 });
     await openStream(1);
-    expect(group('Idle')).toContainElement(row('codex'));
+    expect(stateOf('codex')).toHaveTextContent(/^Idle · /);
     expect(row('codex')).not.toHaveTextContent(unavailable);
   });
 
@@ -364,15 +388,15 @@ describe('the Agents list', () => {
       }),
     ];
     render(<Window />);
-    await screen.findByRole('list', { name: 'Needs you' });
+    await screen.findByRole('list', { name: LOGIN_ANY });
 
-    expect(group('Needs you')).toContainElement(row('trust'));
+    expect(stateOf('trust')).toHaveTextContent(/^Waiting on you · /);
     expect(within(row('trust')).getByText('Answer the trust prompt in its terminal')).toBeVisible();
     expect(row('trust')).not.toHaveTextContent('Asks show in its terminal');
-    expect(group('Working')).toContainElement(row('telemetry'));
+    expect(stateOf('telemetry')).toHaveTextContent(/^Working · /);
     expect(within(row('telemetry')).getByText('Asks show in its terminal: Codex doesn’t trust Cowork’s hooks yet; '
       + 'trust them in /hooks · chat view and cost unavailable')).toBeVisible();
-    expect(group('Stopped')).toContainElement(row('exited'));
+    expect(stateOf('exited')).toHaveTextContent(/^Failed · /);
     expect(within(row('exited')).getByText('Failed: it exited with code 1')).toBeVisible();
     expect(row('exited')).not.toHaveTextContent('/hooks');
     for (const id of ['trust', 'telemetry', 'exited']) {
@@ -380,80 +404,108 @@ describe('the Agents list', () => {
     }
   });
 
-  it("shows each row's kind over its work item, its chips, its state line and its time", async () => {
+  it('shows and clears missing Codex telemetry on the affected rows while Show cost is off', async () => {
+    const message = 'Codex telemetry not arriving';
+    state.sessions = [
+      agent('coord', null, { flow_agent: 'coordinator', harness: 'codex_tab' }),
+      agent('build', workItemUuid(1), { harness: 'codex_tab', group: 'idle', state: 'idle', line_code: null }),
+      agent('other', workItemUuid(2), { harness: 'codex_tab' }),
+    ];
+    await loaded();
+    await openStream();
+    expect(saved.show_cost).toBe(false);
+    expect(screen.queryByText(message)).toBeNull();
+
+    // The sidecar notifies the window when the deadline expires, even if the quiet tab sends no further hook.
+    state.sessions = state.sessions.map(agent => ({ ...agent, codex_telemetry_missing: agent.session_id !== 'other' }));
+    await act(async () => { Stream.instances[0].dispatchEvent(new Event('factory-state-changed')); });
+    expect(await within(row('coord')).findByText(message)).toBeVisible();
+    expect(within(row('build')).getByText(message)).toBeVisible();
+    expect(within(row('other')).queryByText(message)).toBeNull();
+
+    state.sessions = state.sessions.map(agent => ({ ...agent, codex_telemetry_missing: false }));
+    await act(async () => { Stream.instances[0].dispatchEvent(new Event('factory-state-changed')); });
+    await waitFor(() => expect(screen.queryByText(message)).toBeNull());
+  });
+
+  it("shows each row's kind, its state and one time, its step, its chips and its state line, and never its work item", async () => {
     state.open_asks = [ask('a1', { session_id: 'n1' }), ask('a2', { session_id: 'n1' }),
       ask('a3', { session_id: 'n2', state: 'answered' })];
     await loaded();
     expect(row('n1')).toHaveTextContent('Build');
     expect(row('n1')).not.toHaveTextContent('build-1');
-    expect(row('n1').querySelector('.factory-row__context')).toHaveTextContent(/^Fix the flaky login test$/);
+    /* The group's bar names the work item, so the row doesn't. */
+    expect(row('n1')).not.toHaveTextContent('Fix the flaky login test');
+    expect(stepOf('n1')).toHaveTextContent(/^Plan$/);
+    /* An agent that is no step of its work item's kind has no step to show. */
+    expect(stepOf('w2')).toHaveTextContent(/^$/);
     expect(within(row('n1')).getByText('Claude Code · Opus 5.5')).toBeVisible();
     expect(row('n1')).toHaveTextContent('High');
     /* The snapshot's open asks give a row its asks chip; an answered ask counts in none. */
     expect(within(row('n1')).getByText('2 asks')).toBeVisible();
     expect(row('n2')).not.toHaveTextContent(/\d asks?\b/);
-    expect(within(timeOf('n1')).getByText('17 min')).toHaveAttribute('aria-hidden', 'true');
-    expect(within(timeOf('n1')).getByText('Waiting 17 min')).toHaveClass('sr-only');
+    expect(stateOf('n1')).toHaveTextContent(/^Waiting on you · 17 min$/);
     expect(row('n2')).toHaveTextContent('Ultracode');
-    expect(timeOf('n2')).toHaveTextContent('Waiting 2 min');
+    expect(stateOf('n2')).toHaveTextContent(/^Waiting on you · 2 min$/);
     expect(row('w1')).toHaveTextContent('Review');
     expect(within(row('w1')).getByText('Codex · GPT-6.1 Sol')).toBeVisible();
     expect(row('w1')).toHaveTextContent('High');
     expect(row('w1')).toHaveTextContent('Full access');
-    expect(timeOf('w1')).toHaveTextContent('Running 49 min');
+    expect(stateOf('w1')).toHaveTextContent(/^Working · 49 min$/);
     expect(row('i1')).toHaveTextContent('Waits for CI on PR #815 · up to 10 min');
-    expect(timeOf('i1')).toHaveTextContent('Waiting 3 h');
-    expect(timeOf('s1')).toHaveTextContent(`Stopped ${clock(minutesAgo(60))}`);
+    expect(stateOf('i1')).toHaveTextContent(/^Waiting · 3 h$/);
+    /* A stopped row says how long ago it stopped, as every row does, and no clock time. */
+    expect(stateOf('s1')).toHaveTextContent(/^Stopped · 1 h$/);
+    expect(row('s1')).not.toHaveTextContent(clock(minutesAgo(60)));
     expect(row('w2')).toHaveTextContent(
       'Asks show in its terminal: managed settings block Cowork’s hooks · chat view unavailable');
     expect(row('n1')).not.toHaveTextContent('managed settings');
     expect(within(row('n1')).queryByRole('button', { name: 'Open Terminal' })).toBeNull();
     expect(row('s1')).toHaveTextContent('Asks show in its terminal: Cowork restarted while it ran · chat view unavailable');
-    /* A wait that ended shows the clock time it ended, not its time idle. */
+    /* A wait that ended says so on its second line, and its time is its time idle. */
     expect(row('i2')).toHaveTextContent('Its wait ended: CI on PR #809');
-    expect(within(timeOf('i2')).getByText(clock(minutesAgo(5)))).toHaveAttribute('aria-hidden', 'true');
-    expect(row('i2')).not.toHaveTextContent(/idle \d+ (min|h)\b/i);
+    expect(stateOf('i2')).toHaveTextContent(/^Idle · 5 min$/);
+    expect(row('i2')).not.toHaveTextContent(clock(minutesAgo(5)));
     expect(row('n1')).not.toHaveTextContent('Full access');
 
     const opened = vi.fn();
     const stop = onOpenFactoryAgentPage(opened);
     await userEvent.click(within(row('w2')).getByRole('button', { name: 'Open Terminal' }));
-    await userEvent.click(within(row('n1')).getByRole('button', { name: 'Build · Fix the flaky login test' }));
+    await userEvent.click(within(row('n1')).getByRole('button', { name: 'Build · Waiting on you · 17 min · Plan · Claude Code · Opus 5.5' }));
     stop();
     expect(opened.mock.calls).toEqual([['w2'], ['n1']]);
   });
 
-  it('shows the day a wait ended when it ended before today', async () => {
+  it('shows the day an agent entered its state once a day has passed, with the full date and time on hover', async () => {
     const ended = minutesAgo(3 * 24 * 60);
     state = snapshot({ sessions: [agent('i2', null, { name: 'build-3', group: 'idle', state: 'idle', state_since: ended,
       line_code: 'wait_ended', line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: 'CI', until: null, cause: null } })] });
     render(<Window />);
-    await screen.findByRole('list', { name: 'Idle' });
-    expect(row('i2')).toHaveTextContent(new Date(ended).toLocaleDateString('en', { weekday: 'short' }));
+    await screen.findByRole('list', { name: 'No work item' });
+    expect(stateOf('i2')).toHaveTextContent(new RegExp(`^Idle · ${new Date(ended).toLocaleDateString('en', { weekday: 'short' })}`));
+    expect(stateOf('i2')).toHaveAttribute('title', new Intl.DateTimeFormat('en', { dateStyle: 'full', timeStyle: 'short' }).format(Date.parse(ended)));
     expect(row('i2')).not.toHaveTextContent(clock(ended));
   });
 
-  it("leaves out the coordinator's open time when it never launched or has ended", async () => {
+  it("says a coordinator's state and time as any row's, whether or not it ever launched, and never its time open", async () => {
     const coordinator = (fields: Partial<InboxAgent>) => agent('coord', null, {
-      name: 'coordinator', flow_agent: 'coordinator', pick: { model: 'claude-opus-5-5' }, ...fields,
+      name: 'coordinator', flow_agent: 'coordinator', pick: { model: 'claude-opus-5-5' }, state_since: minutesAgo(6), ...fields,
     });
     state = snapshot({ sessions: [coordinator({ launched_at: null })] });
     const view = render(<Window />);
     await screen.findByRole('list', { name: 'Coordinator' });
-    expect(row('coord').querySelector('.factory-row__context')).toHaveTextContent(/^The general project$/);
+    expect(stepOf('coord')).toHaveTextContent(/^The general project$/);
     expect(within(row('coord')).getByText('Claude Code · Opus 5.5')).toBeVisible();
-    expect(row('coord').querySelector('.factory-agents__standing')).toBeNull();
+    expect(stateOf('coord')).toHaveTextContent(/^Working · 6 min$/);
     expect(row('coord')).not.toHaveTextContent(/open \d/);
     view.unmount();
 
     state = snapshot({ sessions: [coordinator({ launched_at: minutesAgo(160), group: 'ended', state: 'done', line_code: 'done' })] });
     render(<Window />);
     await screen.findByRole('list', { name: 'Coordinator' });
-    expect(row('coord').querySelector('.factory-row__context')).toHaveTextContent(/^The general project$/);
-    expect(within(row('coord')).getByText('Claude Code · Opus 5.5')).toBeVisible();
-    expect(row('coord').querySelector('.factory-agents__standing')).toBeNull();
+    expect(stepOf('coord')).toHaveTextContent(/^The general project$/);
+    expect(stateOf('coord')).toHaveTextContent(/^Ended · 6 min$/);
     expect(row('coord')).not.toHaveTextContent(/open \d/);
-    expect(within(row('coord')).getByText('Ended')).toHaveClass('sr-only');
   });
 
   it("offers no Open on a coordinator whose project can't open its panel", async () => {
@@ -484,7 +536,7 @@ describe('the Agents list', () => {
     expect(screen.getByText('No agents match these filters.')).toBeVisible();
     expect(group('Coordinator')).toBeVisible();
     await userEvent.click(clear);
-    expect(await screen.findByRole('list', { name: 'Needs you' })).toBeVisible();
+    expect(await screen.findByRole('list', { name: LOGIN })).toBeVisible();
     expect(patches).toEqual([{ work_item_id: null, harness: null }]);
     expect(screen.queryByRole('group', { name: 'Filters' })).toBeNull();
   });
@@ -532,7 +584,9 @@ describe('the Agents list', () => {
       sessions: [agent('b1', workItemUuid(1), { name: 'build-00000001' }), agent('b2', workItemUuid(2), { name: 'build-00000002' }),
         agent('b3', workItemUuid(3), { name: 'build-00000003' })],
     });
-    await loaded('Working');
+    await loaded('Other, In progress');
+    /* The bars tell the two apart as the filter does. */
+    expect(groupNames().sort()).toEqual(['Fix login · 00000001, In progress', 'Fix login · 00000002, In progress', 'Other, In progress']);
     const values = await filterValues('Work item');
     expect(valueRows(values)).toEqual([
       ['Fix login · 00000001', '1', 'false'], ['Fix login · 00000002', '1', 'false'], ['Other', '1', 'false']]);
@@ -551,7 +605,7 @@ describe('the Agents list', () => {
     expect(document.querySelector('.factory-agents__alerts')).toContainElement(screen.getByRole('alert'));
     stateStatus = 200;
     await userEvent.click(retry);
-    expect(await screen.findByRole('list', { name: 'Needs you' })).toBeVisible();
+    expect(await screen.findByRole('list', { name: LOGIN })).toBeVisible();
     expect(screen.queryByText('Couldn’t load your agents.')).toBeNull();
   });
 
@@ -561,12 +615,12 @@ describe('the Agents list', () => {
     await act(async () => { Stream.instances[0].onerror?.(); });
     expect(await screen.findByText(/^Reconnecting… states as of /)).toBeVisible();
     expect(screen.getByText('Each row keeps its last state.')).toBeVisible();
-    /* ST-Lists: the first line sits in a filled bar behind a gray dot, and
-       the rows line sits under the bar as plain text. */
+    /* ST-Lists: the first line sits in a filled bar behind a dot in the
+       Idle dot's muted ink, and the rows line sits under the bar as plain text. */
     const bar = screen.getByRole('status');
     expect(bar).toHaveTextContent(/^Reconnecting… states as of /);
     expect(bar).toHaveClass('rounded-[7px]', 'px-2', 'py-[5px]', 'text-[11.5px]', 'text-ink-3');
-    expect(bar.querySelector('span[aria-hidden="true"]')).toHaveClass('h-[7px]', 'w-[7px]', 'rounded-full', 'bg-ink-4');
+    expect(bar.querySelector('span[aria-hidden="true"]')).toHaveClass('h-[7px]', 'w-[7px]', 'rounded-full', 'bg-[color:var(--factory-ink-idle)]');
     expect(bar).not.toHaveTextContent('Each row keeps its last state.');
     expect(screen.getByText('Each row keeps its last state.')).toHaveClass('text-[12px]', 'text-ink-3');
     expect(document.querySelector('.factory-agents__alerts')).toContainElement(bar);
@@ -574,7 +628,7 @@ describe('the Agents list', () => {
     expect(row('coord')).toBeVisible();
   });
 
-  it('replaces the rows on a reload: no duplicates, a removed row goes, and a new state moves its row', async () => {
+  it('replaces the rows on a reload: no duplicates, a removed row goes, and a new state moves its work item', async () => {
     await loaded();
     await openStream();
     const next = board();
@@ -583,12 +637,15 @@ describe('the Agents list', () => {
     next.sessions[1] = { ...next.sessions[1], group: 'working', state: 'working', line_code: 'working', state_since: minutesAgo(0) };
     await frame(next);
     await waitFor(() => expect(row('w1')).toBeNull());
-    expect(names('Needs you')).toEqual(['n2']);
-    expect(names('Working')).toEqual(['w2', 'n1']);
+    /* The first work item no longer needs the user, so the one that does leads. */
+    expect(groupNames().slice(0, 2)).toEqual(['Coordinator', UPLOADER]);
+    expect(names(UPLOADER)).toEqual(['n2', 'i1']);
+    expect(names('Fix the flaky login test, In progress')).toEqual(['n1', 'w2']);
+    expect(stateOf('n1')).toHaveTextContent(/^Working · just now$/);
     expect(document.querySelectorAll('[data-session-id="n1"]')).toHaveLength(1);
     expect(pill(/^Open\s*6$/)).toBeVisible();
-    expect(groupBar('Needs you', 1, 1)).toBeVisible();
-    expect(groupBar('Working', 2, 2)).toBeVisible();
+    expect(itemBar('Add retry to the uploader', 'Needs you')).toBeVisible();
+    expect(itemBar('Fix the flaky login test', 'In progress')).toBeVisible();
   });
 
   it('after the sidecar restarts, shows every row once, with the states the restarted sidecar holds', async () => {
@@ -614,15 +671,299 @@ describe('the Agents list', () => {
     await openStream(1);
 
     await waitFor(() => expect(screen.queryByText(/^Reconnecting…/)).toBeNull());
-    expect(names('Needs you')).toEqual(['n2']);
-    expect(names('Working')).toEqual(['w2', 'n1']);
+    expect(names(UPLOADER)).toEqual(['n2', 'i1']);
+    expect(names('Fix the flaky login test, In progress')).toEqual(['n1', 'w2']);
     expect(pill(/^Ended\s*2$/)).toBeVisible();
     expect(pill(/^Open\s*6$/)).toBeVisible();
     expect(row('w1')).toBeNull();
     for (const id of ['coord', 'n1', 'n2', 'w2', 'i1', 'i2', 's1']) {
       expect(document.querySelectorAll(`[data-session-id="${id}"]`)).toHaveLength(1);
     }
-    expect(timeOf('n1')).toHaveTextContent('Running 1 min');
+    expect(stateOf('n1')).toHaveTextContent(/^Working · 1 min$/);
+  });
+});
+
+describe("the Agents list's work item bars", () => {
+  it('shows each work item\'s state dot, its title as the link to its page, and where it stands in words', async () => {
+    render(<Window linked />);
+    await screen.findByRole('list', { name: LOGIN });
+    const open = screen.getByRole('button', { name: 'Open the work item Fix the flaky login test' });
+    const bar = open.closest<HTMLElement>('.factory-group-bar')!;
+    expect(bar.querySelector('.factory-dot')).toHaveAttribute('data-state', 'needs_you');
+    expect(within(bar).getByText('Needs you')).toHaveClass('factory-group-bar__status', 'factory-group-bar__status--attention');
+    expect(bar.querySelector('.factory-group-bar__count')).toBeNull();
+    await userEvent.click(open);
+    expect(onOpenWorkItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(1));
+    expect(row('n1')).not.toBeNull();
+
+    /* A work item in progress reads so in the plain ink, with the working dot. */
+    const notes = screen.getByRole('button', { name: 'Open the work item Ship the release notes' }).closest<HTMLElement>('.factory-group-bar')!;
+    expect(notes.querySelector('.factory-dot')).toHaveAttribute('data-state', 'working');
+    expect(within(notes).getByText('In progress')).not.toHaveClass('factory-group-bar__status--attention');
+
+    /* The bar ends with a mark per step of the work item's kind and its current step in words, as its side bar row has
+       them, then the "+" in the rows' menu column. */
+    const end = bar.querySelector<HTMLElement>('.factory-group-bar__end')!;
+    expect(end.nextElementSibling).toBe(bar.lastElementChild);
+    expect(within(bar.lastElementChild as HTMLElement).getByRole('button', { name: 'Start an agent on Fix the flaky login test' })).toBeVisible();
+    expect(within(end).getByRole('img', { name: 'Start work done, Build waits on you, Review next' })).toBeVisible();
+    expect([...end.querySelectorAll('.factory-progress-bar > i')].map(mark => mark.getAttribute('data-state'))).toEqual(['done', 'waiting', 'next']);
+    expect(end).toHaveTextContent(/^Build · Plan$/);
+    expect(within(notes).getByRole('img', { name: 'Start work done, Build idle, Review next' })).toBeVisible();
+
+    /* The caret alone folds a linked bar. */
+    await userEvent.click(screen.getByRole('button', { name: 'Fix the flaky login test Needs you' }));
+    expect(row('n1')).toBeNull();
+    expect(onOpenWorkItem).toHaveBeenCalledOnce();
+  });
+
+  it('draws no step marks for a work item that names no step', async () => {
+    state.work_items[0] = { ...state.work_items[0], flow_step: null, agent_step: null };
+    render(<Window linked />);
+    await screen.findByRole('list', { name: LOGIN_ANY });
+    const bar = screen.getByRole('button', { name: 'Open the work item Fix the flaky login test' }).closest<HTMLElement>('.factory-group-bar')!;
+    expect(bar.querySelector('.factory-group-bar__end')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open the work item Ship the release notes' }).closest('.factory-group-bar')!
+      .querySelector('.factory-group-bar__end')).not.toBeNull();
+  });
+
+  it('names a work item the snapshot does not list as another account\'s, with a count and no link', async () => {
+    state.sessions.push(agent('o1', workItemUuid(9), { name: 'build-9' }));
+    render(<Window linked />);
+    await screen.findByRole('list', { name: 'Another account’s work item · 00000009' });
+    expect(groupNames()).toEqual(['Coordinator', LOGIN, UPLOADER, NOTES, 'Another account’s work item · 00000009']);
+    expect(groupBar('Another account’s work item · 00000009', 1, 1)).toHaveClass('factory-group-bar');
+    expect(screen.queryByRole('button', { name: /^Open the work item Another account/ })).toBeNull();
+    expect(stepOf('o1')).toHaveTextContent(/^$/);
+  });
+});
+
+describe("the Agents list's steps and their earlier attempts", () => {
+  /* Build ran three times on the first work item: twice to an end, and the
+     third waits on the user. Review sent the second one back with a note. */
+  function reruns() {
+    state.sessions.splice(1, 0,
+      agent('b1', workItemUuid(1), { name: 'build-1a', group: 'ended', state: 'done', line_code: 'done', state_since: minutesAgo(200) }),
+      agent('b2', workItemUuid(1), { name: 'build-1b', group: 'ended', state: 'done', line_code: 'done', state_since: minutesAgo(90) }));
+    state.session_costs.push(cost('b2', { usd_priced: 410_000 }));
+  }
+  const closed = (id: string, sessionId: string, seq: number, kind: 'sign_off' | 'next' | 'ended', decision: string, extra: object = {}) => ask(id, {
+    kind: kind === 'sign_off' ? 'sign_off' : 'next_agent', session_id: sessionId, work_item_id: workItemUuid(1), state: 'answered',
+    decision, opened_seq: seq, opened_at: minutesAgo(300 - seq), answered_at: minutesAgo(299 - seq), closed_at: minutesAgo(299 - seq),
+    handoff: { kind, flow_agent: 'build', report_written: true, ...extra },
+  });
+  const history = [
+    closed('h1', 'b1', 1, 'ended', 'rerun'),
+    closed('h2', 'b2', 2, 'sign_off', 'sign_off'),
+    closed('h3', 'r0', 3, 'sign_off', 'send_back', { flow_agent: 'review', note: 'Keep the slow tests in their own job.' }),
+    closed('h4', 'r0', 4, 'next', 'start', { flow_agent: 'review', redo_of: 'b2' }),
+  ];
+  /* `firstPage` is how many of the newest answers the first page holds. */
+  let answers: { status: number; pages: number };
+  function serveHistory(status = 200, firstPage = 2) {
+    answers = { status, pages: 0 };
+    const rest = vi.mocked(authFetch).getMockImplementation()!;
+    vi.mocked(authFetch).mockImplementation(async (url, init) => {
+      const path = String(url);
+      if (!path.includes('/factory/answers?')) return rest(url, init);
+      answers.pages += 1;
+      if (answers.status !== 200) return json({ detail: 'failed' }, answers.status);
+      expect(path).toContain(`work_item_id=${workItemUuid(1)}`);
+      /* Two pages: the newer answers first, then the older ones. */
+      return path.includes('before=') ? json({ asks: history.slice(0, history.length - firstPage), next_before: null })
+        : json({ asks: history.slice(history.length - firstPage), next_before: 'cursor-1' });
+    });
+  }
+  const attemptsButton = (name: string) => within(row('n1')).getByRole('button', { name });
+
+  it('keeps an earlier Codex attempt’s telemetry warning on its own row when Show cost is off', async () => {
+    reruns();
+    serveHistory();
+    const message = 'Codex telemetry not arriving';
+    state.sessions = state.sessions.map(agent => agent.session_id === 'b2'
+      ? { ...agent, harness: 'codex_tab', codex_telemetry_missing: true } : agent);
+    await loaded();
+    await openStream();
+    expect(saved.show_cost).toBe(false);
+    expect(screen.queryByText(message)).toBeNull();
+    await userEvent.click(attemptsButton('2 earlier attempts'));
+    expect(within(row('b2')).getByText(message)).toBeVisible();
+    expect(within(row('n1')).queryByText(message)).toBeNull();
+    expect(within(row('b1')).queryByText(message)).toBeNull();
+
+    state.sessions = state.sessions.map(agent => ({ ...agent, codex_telemetry_missing: false }));
+    await act(async () => { Stream.instances[0].dispatchEvent(new Event('factory-state-changed')); });
+    await waitFor(() => expect(screen.queryByText(message)).toBeNull());
+  });
+
+  it('shows one row for a step that ran three times, with its earlier attempts behind a button that starts closed', async () => {
+    reruns();
+    serveHistory();
+    await loaded();
+    /* One Build row, for the newest Build; the ended ones count under Ended. */
+    expect(names(LOGIN)).toEqual(['n1', 'w2']);
+    expect(pill(/^Open\s*7$/)).toBeVisible();
+    expect(pill(/^Ended\s*3$/)).toBeVisible();
+    expect(attemptsButton('2 earlier attempts')).toHaveAttribute('aria-expanded', 'false');
+    expect(row('b1')).toBeNull();
+    expect(row('b2')).toBeNull();
+    /* Nothing reads the history before the user asks for the attempts. */
+    expect(answers.pages).toBe(0);
+    /* A step that ran once offers no button. */
+    expect(within(row('n2')).queryByRole('button', { name: /earlier attempt/ })).toBeNull();
+  });
+
+  it('lists the attempts under the row, newest first, each with why it was replaced, and closes them again', async () => {
+    reruns();
+    saved = { ...saved, show_cost: true };
+    serveHistory();
+    await loaded();
+    await userEvent.click(attemptsButton('2 earlier attempts'));
+    expect(attemptsButton('2 earlier attempts')).toHaveAttribute('aria-expanded', 'true');
+    expect(names(LOGIN)).toEqual(['n1', 'b2', 'b1', 'w2']);
+    expect(row('b2')).toHaveClass('factory-agents__attempt');
+    expect(within(row('b2')).getByRole('button', { name: /^Build · Attempt 2 · / })).toHaveTextContent(/^Attempt 2$/);
+    expect(within(row('b1')).getByRole('button', { name: /^Build · Attempt 1 · / })).toHaveTextContent(/^Attempt 1$/);
+    expect(stateOf('b2')).toHaveTextContent(/^Ended · 1 h$/);
+    /* The reason of the older attempt is on the history's second page, which the list reads for it. */
+    await waitFor(() => expect(stepOf('b1')).toHaveTextContent(/^No hand-off$/));
+    expect(stepOf('b2')).toHaveTextContent(/^Sent back with a note“Keep the slow tests in their own job.”$/);
+    expect(answers.pages).toBe(2);
+    expect(costOf('b2')).toHaveTextContent(/^\$0\.41$/);
+    expect(costOf('b1')).toBeEmptyDOMElement();
+
+    const opened = vi.fn();
+    const stop = onOpenFactoryAgentPage(opened);
+    await userEvent.click(within(row('b2')).getByRole('button', { name: 'Open attempt 2 of Build, read-only' }));
+    stop();
+    expect(opened.mock.calls).toEqual([['b2']]);
+
+    await userEvent.click(attemptsButton('2 earlier attempts'));
+    expect(row('b2')).toBeNull();
+    expect(row('b1')).toBeNull();
+  });
+
+  it('reads no older page of the history once the first one names every attempt\'s reason', async () => {
+    reruns();
+    serveHistory(200, history.length);
+    await loaded();
+    await userEvent.click(attemptsButton('2 earlier attempts'));
+    await waitFor(() => expect(stepOf('b1')).toHaveTextContent(/^No hand-off$/));
+    expect(stepOf('b2')).toHaveTextContent(/^Sent back with a note/);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    expect(answers.pages).toBe(1);
+  });
+
+  it('shows the newest ended attempt as the row on Ended, with the older one under it, and no ended agent on Open', async () => {
+    reruns();
+    serveHistory();
+    await loaded();
+    for (const id of ['b1', 'b2', 'e1']) expect(row(id)).toBeNull();
+    await userEvent.click(pill(/^Ended\s*3$/));
+    expect(groupNames()).toEqual([LOGIN, NOTES]);
+    expect(names(LOGIN)).toEqual(['b2']);
+    expect(row('b2')).not.toHaveClass('factory-agents__attempt');
+    await userEvent.click(within(row('b2')).getByRole('button', { name: '1 earlier attempt' }));
+    expect(names(LOGIN)).toEqual(['b2', 'b1']);
+    expect(row('b1')).toHaveClass('factory-agents__attempt');
+  });
+
+  it('keeps an earlier agent of a step that still waits on the user as a row of its own, never under the button', async () => {
+    state.sessions.splice(1, 0, agent('b0', workItemUuid(1), { name: 'build-1a', group: 'needs_you', state: 'needs_you',
+      line_code: 'needs_you', state_since: minutesAgo(40) }));
+    await loaded();
+    expect(names(LOGIN)).toEqual(['b0', 'n1', 'w2']);
+    expect(row('b0')).not.toHaveClass('factory-agents__attempt');
+    expect(within(row('n1')).queryByRole('button', { name: /earlier attempt/ })).toBeNull();
+    expect(pill(/^Open\s*8$/)).toBeVisible();
+  });
+
+  it('says so under the attempts when their history does not load, and Try again reads it', async () => {
+    reruns();
+    serveHistory(500);
+    await loaded();
+    await userEvent.click(attemptsButton('2 earlier attempts'));
+    const failed = await screen.findByText('Couldn’t load why these attempts ended.');
+    expect(failed).toHaveAttribute('role', 'alert');
+    expect(group(LOGIN)).toContainElement(failed);
+    expect(stepOf('b2')).toHaveTextContent(/^$/);
+    answers.status = 200;
+    await userEvent.click(within(failed.parentElement!).getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(stepOf('b2')).toHaveTextContent(/^Sent back with a note/));
+    expect(screen.queryByText('Couldn’t load why these attempts ended.')).toBeNull();
+  });
+
+  it('opens a step\'s attempts for a search visit to one of them, and focuses it', async () => {
+    reruns();
+    serveHistory();
+    const view = render(<Window />);
+    await screen.findByRole('list', { name: LOGIN });
+    view.rerender(<Window revealAgent={{ id: 'b1' }} />);
+    await waitFor(() => expect(row('b1')?.querySelector('[data-item-activator]')).toHaveFocus());
+    expect(pill(/^Ended/)).toHaveAttribute('aria-selected', 'true');
+    expect(names(LOGIN)).toEqual(['b2', 'b1']);
+    expect(within(row('b2')).getByRole('button', { name: '1 earlier attempt' })).toHaveAttribute('aria-expanded', 'true');
+  });
+});
+
+describe("the Agents list's keys", () => {
+  const nameOf = (sessionId: string) => row(sessionId).querySelector<HTMLElement>('[data-item-activator]')!;
+
+  it('moves the focus row by row with Down and Up, across the groups, and opens the focused agent with Enter', async () => {
+    await loaded();
+    const opened = vi.fn();
+    const stop = onOpenFactoryAgentPage(opened);
+    nameOf('n1').focus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(nameOf('w2')).toHaveFocus();
+    /* The next row is the next work item's first. */
+    await userEvent.keyboard('{ArrowDown}');
+    expect(nameOf('n2')).toHaveFocus();
+    await userEvent.keyboard('{ArrowUp}{ArrowUp}{ArrowUp}');
+    expect(nameOf('coord')).toHaveFocus();
+    /* The first row keeps the focus on Up, and the last on Down. */
+    await userEvent.keyboard('{ArrowUp}');
+    expect(nameOf('coord')).toHaveFocus();
+    nameOf('s1').focus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(nameOf('s1')).toHaveFocus();
+    await userEvent.keyboard('{ArrowUp}{Enter}');
+    stop();
+    expect(opened.mock.calls).toEqual([['w1']]);
+  });
+
+  it('moves on from a button in a row, and skips the rows of a folded group', async () => {
+    state.sessions = state.sessions.map(session => (session.session_id === 's1' ? { ...session, action_code: 'resume' } : session));
+    await loaded();
+    await userEvent.click(itemBar('Add retry to the uploader', 'Needs you'));
+    nameOf('w2').focus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(nameOf('i2')).toHaveFocus();
+    within(row('s1')).getByRole('button', { name: 'Resume PR review' }).focus();
+    await userEvent.keyboard('{ArrowUp}');
+    expect(nameOf('w1')).toHaveFocus();
+  });
+
+  it('leaves Down to a row\'s menu button, and a key pressed with a modifier to its own meaning', async () => {
+    await loaded();
+    /* The list moves no focus for a key from the menu's button, or from a text field in a row. */
+    const moved = vi.spyOn(nameOf('w2'), 'focus');
+    const field = row('n1').appendChild(document.createElement('input'));
+    for (const control of [within(row('n1')).getByRole('button', { name: 'More for Build' }), field]) {
+      control.focus();
+      act(() => { control.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })); });
+    }
+    expect(moved).not.toHaveBeenCalled();
+    field.remove();
+    await userEvent.keyboard('{Escape}');
+
+    nameOf('n1').focus();
+    for (const modifier of ['Alt', 'Control', 'Meta', 'Shift']) {
+      await userEvent.keyboard(`{${modifier}>}{ArrowDown}{/${modifier}}`);
+      expect(nameOf('n1')).toHaveFocus();
+    }
+    await userEvent.keyboard('{ArrowDown}');
+    expect(nameOf('w2')).toHaveFocus();
   });
 });
 
@@ -655,7 +996,7 @@ describe("the Agents list's cost", () => {
     expect(await showCostItem()).toHaveAttribute('aria-checked', 'false');
   });
 
-  it("puts each row's cost in its column after its time, with its notes under its lines, and today's total under the pills", async () => {
+  it("puts each row's cost alone in its column after its state, with its notes under its lines, and today's total under the pills", async () => {
     saved = { ...saved, show_cost: true };
     await loaded();
     await waitFor(() => expect(total()).toHaveTextContent(/^Today \$4\.21 and 2 h 5 min$/));
@@ -663,33 +1004,33 @@ describe("the Agents list's cost", () => {
     expect(within(total()!).getByText('$4.21').tagName).toBe('B');
     expect(total()!.querySelectorAll('b')).toHaveLength(1);
     expect(screen.getByRole('tablist').compareDocumentPosition(total()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    /* Each row keeps the time in state it shows with Show cost off, and its
-       cost names the time the agent worked for it, in the column after it. */
-    expect(timeOf('n1')).toHaveTextContent('Waiting 17 min');
-    expect(costOf('n1')).toHaveTextContent(/^\$3\.10 · 42 min$/);
-    expect(timeOf('n1').compareDocumentPosition(costOf('n1')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(row('n1')).not.toHaveTextContent(/conversations|served by|no price/);
-    expect(timeOf('n2')).toHaveTextContent('Waiting 2 min');
-    expect(costOf('n2')).toHaveTextContent(/^\$0\.84 · 49 min$/);
+    /* Each row keeps the one time it shows with Show cost off, its time in
+       its state, and its cost stands alone in the column after it. */
+    expect(stateOf('n1')).toHaveTextContent(/^Waiting on you · 17 min$/);
+    expect(costOf('n1')).toHaveTextContent(/^\$3\.10$/);
+    expect(stateOf('n1').compareDocumentPosition(costOf('n1')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(row('n1')).not.toHaveTextContent(/conversations|served by|no price|42 min/);
+    expect(stateOf('n2')).toHaveTextContent(/^Waiting on you · 2 min$/);
+    expect(costOf('n2')).toHaveTextContent(/^\$0\.84$/);
     expect(within(row('n2')).getByText('2 conversations')).toBeVisible();
     expect(within(row('n2')).getByText('served by Sonnet 5.5')).toBeVisible();
-    expect(timeOf('w1')).toHaveTextContent('Running 49 min');
-    expect(costOf('w1')).toHaveTextContent(/^\$0\.06 · 3 min$/);
+    expect(stateOf('w1')).toHaveTextContent(/^Working · 49 min$/);
+    expect(costOf('w1')).toHaveTextContent(/^\$0\.06$/);
     expect(within(row('w1')).getByText('2 requests have no price')).toBeVisible();
-    /* No cost entry, or a cost Cowork can't count, keeps the time in state. */
-    expect(timeOf('i1')).toHaveTextContent('Waiting 3 h');
+    /* No cost entry, or a cost Cowork can't count, leaves the cost column empty. */
+    expect(stateOf('i1')).toHaveTextContent(/^Waiting · 3 h$/);
     expect(row('i1')).not.toHaveTextContent('$');
     expect(within(row('s1')).getByText('cost unavailable')).toBeVisible();
     expect(costOf('s1')).toBeEmptyDOMElement();
-    expect(timeOf('s1')).toHaveTextContent(`Stopped ${clock(minutesAgo(60))}`);
+    expect(stateOf('s1')).toHaveTextContent(/^Stopped · 1 h$/);
     expect(row('w2')).not.toHaveTextContent('cost unavailable');
-    expect(costOf('w2')).toHaveTextContent(/^\$0\.21 · 3 min$/);
-    expect(timeOf('w2')).toHaveTextContent('Running 3 min');
+    expect(costOf('w2')).toHaveTextContent(/^\$0\.21$/);
+    expect(stateOf('w2')).toHaveTextContent(/^Working · 3 min$/);
   });
 
   it("names today's unpriced requests beside today's total", async () => {
     saved = { ...saved, show_cost: true };
-    state.today = { since: minutesAgo(720), usd_priced: 4_210_000, unpriced_requests: 2, working_seconds: 7500 };
+    state.today = { since: minutesAgo(720), usd_priced: 4_210_000, unpriced_requests: 2, working_seconds: 7500, agents_without_cost: 0 };
     await loaded();
     await waitFor(() => expect(total()).toHaveTextContent(/^Today \$4\.21 and 2 h 5 min · 2 requests have no price$/));
     /* Only the cost is white: the unpriced count keeps the line's gray. */
@@ -697,11 +1038,20 @@ describe("the Agents list's cost", () => {
     expect(within(total()!).getByText('$4.21').tagName).toBe('B');
   });
 
+  it.each([
+    [1, '1 agent has no cost'], [2, '2 agents have no cost'],
+  ])("names today's %i agents with no cost beside today's total", async (count, words) => {
+    saved = { ...saved, show_cost: true };
+    state.today = { since: minutesAgo(720), usd_priced: 4_210_000, unpriced_requests: 0, working_seconds: 7500, agents_without_cost: count };
+    await loaded();
+    await waitFor(() => expect(total()).toHaveTextContent(new RegExp(`^Today \\$4\\.21 and 2 h 5 min · ${words}$`)));
+  });
+
   it("leaves out totals that count from an earlier midnight, since they aren't today's", async () => {
     saved = { ...saved, show_cost: true };
-    state.today = { since: minutesAgo(720 + 24 * 60), usd_priced: 4_210_000, unpriced_requests: 0, working_seconds: 7500 };
+    state.today = { since: minutesAgo(720 + 24 * 60), usd_priced: 4_210_000, unpriced_requests: 0, working_seconds: 7500, agents_without_cost: 0 };
     await loaded();
-    await waitFor(() => expect(costOf('n1')).toHaveTextContent('$3.10 · 42 min'));
+    await waitFor(() => expect(costOf('n1')).toHaveTextContent(/^\$3\.10$/));
     expect(total()).toBeNull();
     expect(screen.queryByText(/today/i)).toBeNull();
   });
@@ -713,15 +1063,15 @@ describe("the Agents list's cost", () => {
     /* Let the read that turning Show cost on makes finish first, so only the
        frame below can read the new cost. */
     await act(async () => { await new Promise(resolve => setTimeout(resolve, INBOX_FRAME_READ_MS * 2)); });
-    expect(within(row('n1')).getByText('$3.10 · 42 min')).toBeVisible();
+    expect(within(row('n1')).getByText('$3.10')).toBeVisible();
     const next = board();
     next.as_of_seq = 41;
     next.session_costs = next.session_costs.map(entry => (entry.session_id === 'n1'
       ? { ...entry, usd_priced: 4_000_000, working_seconds: 2700 } : entry));
     state = next;
     await act(async () => { Stream.instances[0].frame('usage.request', 41); });
-    await waitFor(() => expect(within(row('n1')).getByText('$4.00 · 45 min')).toBeVisible(), { timeout: 2_000 });
-    expect(timeOf('n1')).toHaveTextContent('Waiting 17 min');
+    await waitFor(() => expect(within(row('n1')).getByText('$4.00')).toBeVisible(), { timeout: 2_000 });
+    expect(stateOf('n1')).toHaveTextContent(/^Waiting on you · 17 min$/);
   });
 
   it('turns Show cost on and off from the display options, and saves each change', async () => {
@@ -731,7 +1081,7 @@ describe("the Agents list's cost", () => {
     /* The item keeps the menu open, and the button says Show cost is on. */
     expect(screen.getByRole('menuitemcheckbox', { name: 'Show cost' })).toHaveAttribute('aria-checked', 'true');
     expect(displayOptions()).toHaveAccessibleName('Display options: Show cost is on');
-    await waitFor(() => expect(costOf('n1')).toHaveTextContent('$3.10 · 42 min'));
+    await waitFor(() => expect(costOf('n1')).toHaveTextContent(/^\$3\.10$/));
     expect(total()).toHaveTextContent('Today $4.21 and 2 h 5 min');
 
     await userEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Show cost' }));
@@ -752,13 +1102,13 @@ describe("the Agents list's saved view", () => {
     view.rerender(<Window revealAgent={{ id: 'e1' }} />);
     await waitFor(() => expect(row('e1')?.querySelector('[data-item-activator]')).toHaveFocus());
     expect(pill(/^Ended/)).toHaveAttribute('aria-selected', 'true');
-    expect(within(group('Ended')).getByText('Start work')).toBeVisible();
+    expect(within(group(NOTES)).getByText('Start work')).toBeVisible();
     expect(within(filterBar()).getByRole('button', { name: 'Work item is Fix the flaky login test' })).toBeVisible();
     expect(within(filterBar()).getByRole('button', { name: 'Harness is Codex' })).toBeVisible();
     expect(row('w1')).toBeNull();
 
     /* Folding the group the search opened ends the visit, and the view goes back to the one picked. */
-    await userEvent.click(screen.getByRole('button', { name: /^Ended \d+( of \d+ shown)?$/ }));
+    await userEvent.click(itemBar('Ship the release notes', 'In progress'));
     expect(row('e1')).toBeNull();
     expect(pill(/^Open/)).toHaveAttribute('aria-selected', 'true');
     view.rerender(<Window revealAgent={{ id: 'e1' }} />);
@@ -771,11 +1121,11 @@ describe("the Agents list's saved view", () => {
 
   it('shows Ended for a search visit to an ended agent, and Open for a visit to an open one while Ended is picked', async () => {
     const view = render(<Window />);
-    await screen.findByRole('list', { name: 'Needs you' });
+    await screen.findByRole('list', { name: LOGIN });
     view.rerender(<Window revealAgent={{ id: 'e1' }} />);
     await waitFor(() => expect(row('e1')?.querySelector('[data-item-activator]')).toHaveFocus());
     expect(pill(/^Ended\s*1$/)).toHaveAttribute('aria-selected', 'true');
-    expect(groupNames()).toEqual(['Ended']);
+    expect(groupNames()).toEqual([NOTES]);
 
     /* Picking a view ends the visit. */
     await userEvent.click(pill(/^Open\s*7$/));
@@ -786,18 +1136,18 @@ describe("the Agents list's saved view", () => {
     view.rerender(<Window revealAgent={{ id: 'w1' }} />);
     await waitFor(() => expect(row('w1')?.querySelector('[data-item-activator]')).toHaveFocus());
     expect(pill(/^Open\s*7$/)).toHaveAttribute('aria-selected', 'true');
-    expect(group('Working')).toContainElement(row('w1'));
+    expect(group(NOTES)).toContainElement(row('w1'));
   });
 
   it('loads the saved filters and Show cost, saves only the field that changed, and reads them back on a remount', async () => {
     saved = { work_item_id: workItemUuid(1), harness: null, show_cost: true };
     const view = render(<Window />);
-    await screen.findByRole('list', { name: 'Needs you' });
+    await screen.findByRole('list', { name: LOGIN });
     expect(within(filterBar()).getByRole('button', { name: 'Work item is Fix the flaky login test' })).toBeVisible();
     expect(within(filterBar()).queryByRole('button', { name: 'Remove filter: Harness' })).toBeNull();
     expect(displayOptions()).toHaveAccessibleName('Display options: Show cost is on');
     expect(row('n2')).toBeNull();
-    expect(costOf('n1')).toHaveTextContent('$3.10 · 42 min');
+    expect(costOf('n1')).toHaveTextContent(/^\$3\.10$/);
 
     const values = await filterValues('Harness');
     /* The engine and the user's own Codex each have their own name, and Anton
@@ -830,7 +1180,8 @@ describe("the Agents list's saved view", () => {
     await waitFor(() => expect(patches).toEqual([{ work_item_id: workItemUuid(1) }]));
     expect(within(values).getByRole('checkbox', { name: 'Fix the flaky login test' })).toHaveAttribute('aria-checked', 'true');
     await waitFor(() => expect(row('n2')).toBeNull());
-    expect(names('Needs you')).toEqual(['n1']);
+    expect(groupNames()).toEqual(['Coordinator', LOGIN]);
+    expect(names(LOGIN)).toEqual(['n1', 'w2']);
     expect(within(filterBar()).getByRole('button', { name: 'Work item is Fix the flaky login test' })).toBeVisible();
 
     /* The saved view holds one work item, so checking another picks it in place of the first. */
@@ -839,26 +1190,25 @@ describe("the Agents list's saved view", () => {
     expect(valueRows(values).map(([label, , checked]) => [label, checked])).toEqual([
       ['Add retry to the uploader', 'true'], ['Fix the flaky login test', 'false'], ['Ship the release notes', 'false']]);
     await waitFor(() => expect(row('n1')).toBeNull());
-    expect(names('Needs you')).toEqual(['n2']);
+    expect(groupNames()).toEqual(['Coordinator', UPLOADER]);
+    expect(names(UPLOADER)).toEqual(['n2', 'i1']);
 
     await userEvent.click(within(values).getByRole('checkbox', { name: 'Add retry to the uploader' }));
     await waitFor(() => expect(patches).toEqual([
       { work_item_id: workItemUuid(1) }, { work_item_id: workItemUuid(2) }, { work_item_id: null }]));
     await closeMenu();
     expect(screen.queryByRole('group', { name: 'Filters' })).toBeNull();
-    expect(names('Needs you')).toEqual(['n1', 'n2']);
+    expect(groupNames()).toEqual(['Coordinator', LOGIN, UPLOADER, NOTES]);
   });
 
-  it("counts each view's agents under the filters, with each group's shown and total rows", async () => {
+  it("counts each view's agents under the filters, and a group that shows a count says how many of its rows show", async () => {
     saved = { work_item_id: workItemUuid(3), harness: null, show_cost: false };
-    await loaded('Working');
+    await loaded(NOTES);
     expect(pill(/^Open\s*3$/)).toBeVisible();
     expect(pill(/^Ended\s*1$/)).toBeVisible();
     expect(pill(/^All\s*4$/)).toBeVisible();
-    expect(groupBar('Working', 1, 2)).toBeVisible();
-    expect(groupBar('Idle', 1, 2)).toBeVisible();
-    expect(groupBar('Stopped', 1, 1)).toBeVisible();
-    expect(screen.queryByRole('list', { name: 'Needs you' })).toBeNull();
+    expect(groupNames()).toEqual(['Coordinator', NOTES]);
+    expect(names(NOTES)).toEqual(['i2', 'w1', 's1']);
     expect(groupBar('Coordinator', 1, 1)).toBeVisible();
 
     const values = await filterValues('Harness');
@@ -867,18 +1217,37 @@ describe("the Agents list's saved view", () => {
     await waitFor(() => expect(pill(/^Open\s*1$/)).toBeVisible());
     expect(pill(/^Ended\s*0$/)).toBeVisible();
     expect(pill(/^All\s*1$/)).toBeVisible();
-    expect(groupNames()).toEqual(['Coordinator', 'Working']);
-    expect(groupBar('Working', 1, 2)).toBeVisible();
-    expect(names('Working')).toEqual(['w1']);
+    expect(groupNames()).toEqual(['Coordinator', NOTES]);
+    expect(names(NOTES)).toEqual(['w1']);
+  });
+
+  it('counts the agents with no work item on their bar, out of all of them once a filter hides some', async () => {
+    state.sessions.push(agent('x1', null, { name: 'answer-x1', flow_agent: 'answer', launched_at: minutesAgo(30) }),
+      agent('x2', null, { name: 'answer-x2', flow_agent: 'answer', harness: 'codex_engine', launched_at: minutesAgo(20) }));
+    await loaded('No work item');
+    /* The group comes last, its agents oldest first, and its bar draws no state dot. */
+    expect(groupNames()).toEqual(['Coordinator', LOGIN, UPLOADER, NOTES, 'No work item']);
+    expect(names('No work item')).toEqual(['x1', 'x2']);
+    expect(groupBar('No work item', 2, 2).querySelector('.factory-dot')).toBeNull();
+    expect(group('No work item')).toHaveClass('factory-agents__list--no-dot');
+    expect(group(LOGIN)).not.toHaveClass('factory-agents__list--no-dot');
+    expect(stepOf('x1')).toHaveTextContent(/^$/);
+
+    const values = await filterValues('Harness');
+    await userEvent.click(within(values).getByRole('checkbox', { name: 'Codex' }));
+    await closeMenu();
+    await waitFor(() => expect(row('x1')).toBeNull());
+    expect(groupBar('No work item', 1, 2)).toBeVisible();
+    expect(names('No work item')).toEqual(['x2']);
   });
 
   it("removes one filter from its chip's ×, and Clear in the filter bar clears both", async () => {
     saved = { work_item_id: workItemUuid(3), harness: 'codex_engine', show_cost: false };
-    await loaded('Working');
+    await loaded(NOTES);
     expect(filterBar()).toHaveTextContent('Work item');
     expect(within(filterBar()).getByRole('button', { name: 'Work item is Ship the release notes' })).toBeVisible();
     expect(within(filterBar()).getByRole('button', { name: 'Harness is Codex' })).toBeVisible();
-    expect(names('Working')).toEqual(['w1']);
+    expect(names(NOTES)).toEqual(['w1']);
 
     await userEvent.click(within(filterBar()).getByRole('button', { name: 'Remove filter: Harness' }));
     await waitFor(() => expect(patches).toEqual([{ harness: null }]));
@@ -898,12 +1267,11 @@ describe("the Agents list's saved view", () => {
     state.sessions.push(agent('a1', workItemUuid(2), { name: 'answer-2b', flow_agent: 'answer', harness: 'anton', group: 'idle',
       state: 'idle', line_code: 'idle', state_since: minutesAgo(180), pick: { model: 'claude-sonnet-5-5', effort: null } }));
     await loaded();
-    /* The Anton agent has idled as long as answer-2, so the two keep their ids' order. */
-    expect(names('Idle')).toEqual(['a1', 'i1', 'i2']);
+    /* Neither Answer is a step of its work item's kind, so both follow its steps, in the order they joined. */
+    expect(names(UPLOADER)).toEqual(['n2', 'i1', 'a1']);
     expect(row('a1')).toHaveTextContent('Answer');
-    expect(row('a1')).toHaveTextContent('Add retry to the uploader');
     expect(within(row('a1')).getByText('Anton · Sonnet 5.5')).toBeVisible();
-    expect(timeOf('a1')).toHaveTextContent('Idle 3 h');
+    expect(stateOf('a1')).toHaveTextContent(/^Idle · 3 h$/);
 
     const values = await filterValues('Harness');
     expect(valueRows(values).map(([label]) => label)).toEqual(expect.arrayContaining(['Claude Code', 'Codex', 'Anton']));
@@ -911,8 +1279,8 @@ describe("the Agents list's saved view", () => {
     await waitFor(() => expect(patches).toEqual([{ harness: 'anton' }]));
     await closeMenu();
     await waitFor(() => expect(row('n1')).toBeNull());
-    expect(names('Idle')).toEqual(['a1']);
-    expect(screen.queryByRole('list', { name: 'Needs you' })).toBeNull();
+    expect(names(UPLOADER)).toEqual(['a1']);
+    expect(screen.queryByRole('list', { name: LOGIN })).toBeNull();
     expect(within(filterBar()).getByRole('button', { name: 'Harness is Anton' })).toBeVisible();
   });
 
@@ -932,7 +1300,7 @@ describe("the Agents list's saved view", () => {
     })] });
     render(<Window models={[{ id: 'sonnet-5-5', name: 'Claude Sonnet 5.5' }, { id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }]} />);
     await screen.findByRole('list', { name: 'Coordinator' });
-    expect(row('coord').querySelector('.factory-row__context')).toHaveTextContent(/^The general project$/);
+    expect(stepOf('coord')).toHaveTextContent(/^The general project$/);
     expect(within(row('coord')).getByText('Anton · GPT-6.1 Sol')).toBeVisible();
   });
 
@@ -957,9 +1325,9 @@ describe("the Agents list's saved view", () => {
     expect(screen.getByRole('button', { name: 'Filter' })).toBeDisabled();
 
     answer();
-    await screen.findByRole('list', { name: 'Needs you' });
+    await screen.findByRole('list', { name: LOGIN });
     expect(row('n2')).toBeNull();
-    expect(costOf('n1')).toHaveTextContent('$3.10 · 42 min');
+    expect(costOf('n1')).toHaveTextContent(/^\$3\.10$/);
     expect(screen.getByRole('tab', { name: /^Open/ })).toHaveTextContent(/^Open\s*\d+$/);
     expect(screen.getByRole('button', { name: 'Filter' })).toBeEnabled();
   });
@@ -967,7 +1335,7 @@ describe("the Agents list's saved view", () => {
   it("keeps the saved filters' chips while Cowork's service is offline, and takes no change to them", async () => {
     saved = { work_item_id: workItemUuid(1), harness: null, show_cost: false };
     const view = render(<Window />);
-    await screen.findByRole('list', { name: 'Needs you' });
+    await screen.findByRole('list', { name: LOGIN });
     const chips = () => document.querySelector<HTMLElement>('.factory-filter-bar')!;
     expect(chips()).toBeVisible();
     view.rerender(<Window serverOnline={false} />);
@@ -980,7 +1348,7 @@ describe("the Agents list's saved view", () => {
     render(<Window />);
     expect(await screen.findByText('Couldn’t load or save your filters.')).toBeVisible();
     expect(document.querySelector('.factory-agents__alerts')).toHaveTextContent('Couldn’t load or save your filters.');
-    expect(await screen.findByRole('list', { name: 'Needs you' })).toBeVisible();
+    expect(await screen.findByRole('list', { name: LOGIN })).toBeVisible();
     expect(row('n2')).toBeVisible();
   });
 
@@ -1048,7 +1416,7 @@ describe("the Agents list's row menu", () => {
         line_code: 'idle', state_since: minutesAgo(180), pick: { model: 'claude-sonnet-5-5', effort: null } })],
     });
     render(<Window />);
-    await screen.findByRole('list', { name: 'Idle' });
+    await screen.findByRole('list', { name: /^Add retry to the sync job, / });
     await userEvent.click(within(row('a1')).getByRole('button', { name: 'More for Answer' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'End agent' }));
     const dialog = within(await screen.findByRole('dialog', { name: 'End Answer?' }));
@@ -1064,7 +1432,7 @@ describe("the Agents list's row menu", () => {
 
   it("deletes a stopped agent's records behind their confirm, and its row then says so without waiting for a frame", async () => {
     await loaded();
-    expect(timeOf('s1')).toHaveTextContent(`Stopped ${clock(minutesAgo(60))}`);
+    expect(stateOf('s1')).toHaveTextContent(/^Stopped · 1 h$/);
     await userEvent.click(within(row('s1')).getByRole('button', { name: 'More for PR review' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete records…' }));
     const dialog = await screen.findByRole('dialog', { name: 'Delete PR review’s records?' });
@@ -1072,7 +1440,7 @@ describe("the Agents list's row menu", () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(deletedRecords).toEqual(['s1']);
     expect(await within(row('s1')).findByText('Records deleted · its findings and PRs stay')).toBeVisible();
-    expect(timeOf('s1')).toHaveTextContent(/^records deleted$/);
+    expect(stateOf('s1')).toHaveTextContent(/^Stopped · records deleted$/);
     expect(row('s1')).not.toHaveTextContent(clock(minutesAgo(60)));
     expect(launch.endAgent).not.toHaveBeenCalled();
   });
@@ -1257,7 +1625,7 @@ describe("the Agents list's row menu", () => {
     deleteAnswers = new Promise(done => { answer = done; });
     deleteFails = 'Internal Server Error';
     const view = render(<Window />);
-    await screen.findByRole('list', { name: 'Needs you' });
+    await screen.findByRole('list', { name: LOGIN });
     await waitFor(() => expect(displayOptions()).not.toHaveAttribute('data-disabled'));
     await openStream();
     await userEvent.click(within(row('s1')).getByRole('button', { name: 'More for PR review' }));
@@ -1277,9 +1645,10 @@ describe("the Agents list's row menu", () => {
     expect(failure.compareDocumentPosition(stale) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(stale.compareDocumentPosition(row('coord')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(row('s1')).not.toHaveTextContent('Records deleted');
-    /* A failed agent keeps its state line's tone above its records line. */
+    /* A failed agent says so once, as its state in the failure ink, above its records line. */
     const failed = within(row('i2')).getByText('Failed');
     expect(failed).toHaveClass('text-danger');
+    expect(stateOf('i2')).toContainElement(failed);
     expect(failed.compareDocumentPosition(within(row('i2')).getByText('Records deleted · its findings and PRs stay'))
       & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
@@ -1288,7 +1657,7 @@ describe("the Agents list's row menu", () => {
     await waitFor(() => expect(row('e1')?.querySelector('[data-item-activator]')).toHaveFocus());
     expect(pill(/^Ended/)).toHaveAttribute('aria-selected', 'true');
     expect(within(row('e1')).getByText('Records deleted · its findings and PRs stay')).toHaveClass('text-ink-2');
-    expect(timeOf('e1')).toHaveTextContent(/^records deleted$/);
+    expect(stateOf('e1')).toHaveTextContent(/^Ended · records deleted$/);
     expect(screen.getByRole('alert')).toBe(failure);
     expect(stale.compareDocumentPosition(row('e1')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
@@ -1300,7 +1669,7 @@ describe("the Agents list's row menu", () => {
       sessions: [agent('sw', workItemUuid(12), { name: 'start-work-12b', flow_agent: 'start_work' })],
     });
     render(<Window />);
-    await screen.findByRole('list', { name: 'Working' });
+    await screen.findByRole('list', { name: /^Document the Library tray, / });
     expect(row('sw')).toHaveTextContent('Start work');
     expect(row('sw')).not.toHaveTextContent('start-work-12b');
     await userEvent.click(within(row('sw')).getByRole('button', { name: 'More for Start work' }));
@@ -1308,5 +1677,299 @@ describe("the Agents list's row menu", () => {
     const dialog = await screen.findByRole('dialog', { name: 'End Start work?' });
     expect(within(dialog).getByText(/start a new Start work from its page/)).toBeVisible();
     expect(await within(dialog).findByText('start-work-12b is mid-turn.')).toBeVisible();
+  });
+});
+
+describe("the Agents list's links to an Anton agent's Live Artifacts", () => {
+  const card = (n: number, title: string, chat: string): ArtifactViewerArtifact => ({
+    id: n.toString(16).padStart(32, '0'), path: `/general/.anton/artifacts/${n}/index.html`, title, type: 'html-app',
+    originConversationId: chat,
+  });
+  const dashboard = card(1, 'Sync dashboard', 'a1');
+  const report = card(2, 'Retry report', 'a2');
+  /* The user's own artifacts from other chats, one older than provenance, and
+     one a Claude Code agent's session names. */
+  const others = [card(3, 'Q3 plan', 'chat-from-last-week'), card(4, 'Old notes', ''), card(5, 'Login notes', 'n1')];
+  const anton = (sessionId: string, workItem: number, fields: Partial<InboxAgent> = {}) => agent(sessionId, workItemUuid(workItem), {
+    name: 'answer-' + sessionId, flow_agent: 'answer', harness: 'anton', pick: { model: 'claude-sonnet-5-5' }, ...fields,
+  });
+  /* A row's artifacts line: the line that holds its links. */
+  const links = (sessionId: string) => row(sessionId).querySelector('.factory-agents__link')?.closest('.factory-agents__line') ?? null;
+
+  it("links only each Anton agent's own artifacts, reads its project's list once, and opens a link in Cowork's Artifacts view", async () => {
+    state = board();
+    state.sessions.push(anton('a1', 2), anton('a2', 3, { group: 'idle', state: 'idle', line_code: 'idle' }));
+    vi.mocked(fetchArtifactsStrict).mockResolvedValue([others[0], dashboard, others[1], report, others[2]]);
+    await loaded();
+    await waitFor(() => expect(within(row('a1')).getByRole('button', { name: 'Sync dashboard' })).toBeVisible());
+    expect(links('a1')).toHaveTextContent(/^Artifacts: Sync dashboard$/);
+    expect(links('a2')).toHaveTextContent(/^Artifacts: Retry report$/);
+    expect(links('n1')).toBeNull();
+    expect(document.querySelector('.factory-agents')).not.toHaveTextContent(/Q3 plan|Old notes|Login notes/);
+    expect(fetchArtifactsStrict).toHaveBeenCalledExactlyOnceWith({ projectId: 'p1' });
+
+    await userEvent.click(within(row('a1')).getByRole('button', { name: 'Sync dashboard' }));
+    expect(onOpenArtifact).toHaveBeenCalledExactlyOnceWith(dashboard);
+  });
+
+  it('reads no list without an Anton agent, and none for an Anton coordinator', async () => {
+    state = board();
+    state.sessions[0] = { ...state.sessions[0], harness: 'anton' };
+    await loaded();
+    expect(fetchArtifactsStrict).not.toHaveBeenCalled();
+  });
+
+  it("reads the list again when an Anton agent changes state, never on another agent's change, and keeps it when a read fails", async () => {
+    state = board();
+    state.sessions.push(anton('a1', 2));
+    vi.mocked(fetchArtifactsStrict).mockResolvedValue([dashboard]);
+    await loaded();
+    await openStream();
+    await waitFor(() => expect(links('a1')).toHaveTextContent('Artifacts: Sync dashboard'));
+
+    await frame({ ...state, as_of_seq: 41, sessions: state.sessions.map(session => (session.session_id === 'n1'
+      ? { ...session, group: 'working', state: 'working', line_code: 'working' } : session)) });
+    await waitFor(() => expect(stateOf('n1')).toHaveTextContent(/^Working · /));
+    expect(fetchArtifactsStrict).toHaveBeenCalledTimes(1);
+
+    vi.mocked(fetchArtifactsStrict).mockRejectedValueOnce(new Error('offline'));
+    await frame({ ...state, as_of_seq: 42, sessions: state.sessions.map(session => (session.session_id === 'a1'
+      ? { ...session, group: 'idle', state: 'idle', line_code: 'idle' } : session)) });
+    await waitFor(() => expect(fetchArtifactsStrict).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(stateOf('a1')).toHaveTextContent(/^Idle · /));
+    expect(links('a1')).toHaveTextContent('Artifacts: Sync dashboard');
+
+    vi.mocked(fetchArtifactsStrict).mockResolvedValueOnce([dashboard, report, card(6, 'Retry chart', 'a1')]);
+    await frame({ ...state, as_of_seq: 43, sessions: state.sessions.map(session => (session.session_id === 'a1'
+      ? { ...session, group: 'working', state: 'working', line_code: 'working' } : session)) });
+    await waitFor(() => expect(links('a1')).toHaveTextContent(/^Artifacts: Sync dashboard · Retry chart$/));
+  });
+
+  it('reads the list again once the service answers again after a read failed, though no Anton agent changed state', async () => {
+    state = board();
+    state.sessions.push(anton('a1', 2));
+    vi.mocked(fetchArtifactsStrict).mockRejectedValueOnce(new Error('offline')).mockResolvedValue([dashboard]);
+    const view = render(<Window />);
+    await screen.findByRole('list', { name: LOGIN });
+    await waitFor(() => expect(fetchArtifactsStrict).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+    expect(links('a1')).toBeNull();
+
+    view.rerender(<Window serverOnline={false} />);
+    expect(fetchArtifactsStrict).toHaveBeenCalledTimes(1);
+    view.rerender(<Window />);
+    await waitFor(() => expect(links('a1')).toHaveTextContent(/^Artifacts: Sync dashboard$/));
+    expect(fetchArtifactsStrict).toHaveBeenCalledTimes(2);
+  });
+
+  it("lists an Anton row's artifact links as one list a screen reader names", async () => {
+    state = board();
+    state.sessions.push(anton('a1', 2));
+    vi.mocked(fetchArtifactsStrict).mockResolvedValue([dashboard, card(6, 'Retry chart', 'a1')]);
+    await loaded();
+    const list = await waitFor(() => within(row('a1')).getByRole('list', { name: 'Artifacts:' }));
+    expect(within(list).getAllByRole('listitem').map(item => within(item).getByRole('button').textContent))
+      .toEqual(['Sync dashboard', 'Retry chart']);
+    expect(links('a1')).toHaveTextContent(/^Artifacts: Sync dashboard · Retry chart$/);
+  });
+
+  it("opens the page an Anton agent wrote from its row's line", async () => {
+    state = board();
+    state.sessions.push(anton('a1', 2, { latest_page: { page_id: 'page-7', title: 'Retry limits in our other jobs' } }));
+    await loaded();
+    expect(row('a1')).toHaveTextContent('Wrote a page: Retry limits in our other jobs · Open');
+    await userEvent.click(within(row('a1')).getByRole('button', { name: 'Open Retry limits in our other jobs' }));
+    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'page-7', title: 'Retry limits in our other jobs', projectId: 'p1' }, false);
+  });
+});
+
+describe('the "+" on a work item\'s bar', () => {
+  /* The calls the "+" made, in order: the history reads and the next-agent
+     posts, with the agent each post named. */
+  let calls: string[];
+  /* The work item's history the events route answers with. */
+  let events: unknown[];
+  /* The next-agent route's answer: its status and body. */
+  let next: { status: number; body: unknown };
+
+  beforeEach(() => {
+    calls = [];
+    events = [];
+    next = { status: 201, body: { ask_id: 'start-ask' } };
+    launch.endAgent.mockImplementation(async (sessionId) => { calls.push('end ' + sessionId); return { ok: true }; });
+    const rest = vi.mocked(authFetch).getMockImplementation()!;
+    vi.mocked(authFetch).mockImplementation(async (url, init) => {
+      const path = new URL(String(url), 'http://localhost').pathname;
+      if (/\/factory\/work-items\/[^/]+\/events$/.test(path)) {
+        calls.push('history');
+        return json({ items: events, as_of_seq: 40, epoch: 1, more: false });
+      }
+      if (/\/factory\/work-items\/[^/]+\/next-agent$/.test(path) && init?.method === 'POST') {
+        calls.push('post ' + (JSON.parse(String(init.body)) as { flow_agent: string }).flow_agent);
+        return json(next.body, next.status);
+      }
+      return rest(url, init);
+    });
+  });
+
+  const plus = (title: string) => screen.getByRole('button', { name: `Start an agent on ${title}` });
+  async function openMenu(title: string) {
+    await userEvent.click(plus(title));
+    return within(await screen.findByRole('menu'));
+  }
+  async function linked() {
+    render(<Window linked />);
+    await screen.findByRole('list', { name: LOGIN });
+    await openStream();
+  }
+  /* Build's Sign off, as the events route lists it. */
+  const signedOff = (sessionId: string) => [
+    { seq: 1, kind: 'ask.opened', at: minutesAgo(9), session_id: sessionId, work_item_id: workItemUuid(3), harness: 'claude_code', source: 'window',
+      data: { ask_id: 'so-1', kind: 'sign_off' } },
+    { seq: 2, kind: 'ask.answered', at: minutesAgo(8), session_id: sessionId, work_item_id: workItemUuid(3), harness: 'claude_code', source: 'window',
+      data: { ask_id: 'so-1', decision: 'sign_off' } },
+  ];
+
+  it("offers the next step, off until Build's sign-off, and Build again, and starts nothing else", async () => {
+    await linked();
+    const menu = await openMenu('Fix the flaky login test');
+    await waitFor(() => expect(calls).toEqual(['history']));
+    const items = menu.getAllByRole('menuitem');
+    expect(items.map(item => item.textContent)).toEqual(['Start ReviewAfter Build’s sign-off', 'Run Build againReplaces Build’s row']);
+    expect(items[0]).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(items[0]);
+    expect(calls).toEqual(['history']);
+    expect(onOpenWorkItem).not.toHaveBeenCalled();
+  });
+
+  it("says the next step waits for Build's hand-off once Build is signed off but still runs", async () => {
+    events = signedOff('n1');
+    await linked();
+    const menu = await openMenu('Fix the flaky login test');
+    const start = await menu.findByRole('menuitem', { name: /^Start Review/ });
+    await waitFor(() => expect(start).toHaveTextContent('Start ReviewAfter Build’s hand-off'));
+    expect(start).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it("posts the next step once Build is signed off and opens the work item's page at its Start ask, ending nothing", async () => {
+    events = signedOff('i2');
+    await linked();
+    const menu = await openMenu('Ship the release notes');
+    const start = await menu.findByRole('menuitem', { name: 'Start Review' });
+    await waitFor(() => expect(start).not.toHaveAttribute('aria-disabled'));
+    await userEvent.click(start);
+    await waitFor(() => expect(onOpenWorkItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(3), 'start-ask'));
+    expect(calls).toEqual(['history', 'post review']);
+    expect(launch.endAgent).not.toHaveBeenCalled();
+  });
+
+  it('runs one call at a time: every "+" turns off until the route answers', async () => {
+    events = signedOff('i2');
+    let answer!: () => void;
+    const answered = new Promise<void>(resolve => { answer = resolve; });
+    const rest = vi.mocked(authFetch).getMockImplementation()!;
+    vi.mocked(authFetch).mockImplementation(async (url, init) => {
+      if (String(url).endsWith('/next-agent')) await answered;
+      return rest(url, init);
+    });
+    await linked();
+    const menu = await openMenu('Ship the release notes');
+    const start = await menu.findByRole('menuitem', { name: 'Start Review' });
+    await waitFor(() => expect(start).not.toHaveAttribute('aria-disabled'));
+    await userEvent.click(start);
+    await waitFor(() => expect(plus('Ship the release notes')).toHaveAttribute('aria-disabled', 'true'));
+    expect(plus('Fix the flaky login test')).toHaveAttribute('aria-disabled', 'true');
+    await act(async () => { answer(); });
+    await waitFor(() => expect(onOpenWorkItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(3), 'start-ask'));
+    await waitFor(() => expect(plus('Ship the release notes')).not.toHaveAttribute('aria-disabled', 'true'));
+    expect(calls).toEqual(['history', 'post review']);
+  });
+
+  it('opens the Start ask already open for that agent', async () => {
+    events = signedOff('i2');
+    next = { status: 409, body: { error: 'ask_open', ask_id: 'open-ask' } };
+    await linked();
+    const menu = await openMenu('Ship the release notes');
+    const start = await menu.findByRole('menuitem', { name: 'Start Review' });
+    await waitFor(() => expect(start).not.toHaveAttribute('aria-disabled'));
+    await userEvent.click(start);
+    await waitFor(() => expect(onOpenWorkItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(3), 'open-ask'));
+  });
+
+  it("runs Build again behind End agent's confirm: Cancel ends and posts nothing, and the confirm ends Build and then posts", async () => {
+    await linked();
+    let menu = await openMenu('Fix the flaky login test');
+    await userEvent.click(menu.getByRole('menuitem', { name: /^Run Build again/ }));
+    let dialog = within(await screen.findByRole('dialog', { name: 'End Build?' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(calls).toEqual(['history']);
+
+    menu = await openMenu('Fix the flaky login test');
+    await userEvent.click(menu.getByRole('menuitem', { name: /^Run Build again/ }));
+    dialog = within(await screen.findByRole('dialog', { name: 'End Build?' }));
+    /* The body says what comes after the end, not End agent's "start a new
+       Build from its page". */
+    expect(dialog.getByText(/the work item's page opens at the new Build's Start/)).toBeInTheDocument();
+    expect(dialog.queryByText(/You can start a new Build from its page/)).toBeNull();
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'End and run again' })).toBeEnabled());
+    await userEvent.click(dialog.getByRole('button', { name: 'End and run again' }));
+    await waitFor(() => expect(onOpenWorkItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(1), 'start-ask'));
+    expect(calls).toEqual(['history', 'history', 'end n1', 'post build']);
+  });
+
+  it('posts nothing when the end fails', async () => {
+    launch.endAgent.mockImplementation(async (sessionId) => { calls.push('end ' + sessionId); return { ok: false, reason: 'failed' }; });
+    await linked();
+    const menu = await openMenu('Fix the flaky login test');
+    await userEvent.click(menu.getByRole('menuitem', { name: /^Run Build again/ }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'End Build?' }));
+    await waitFor(() => expect(dialog.getByRole('button', { name: 'End and run again' })).toBeEnabled());
+    await userEvent.click(dialog.getByRole('button', { name: 'End and run again' }));
+    await waitFor(() => expect(calls).toEqual(['history', 'end n1']));
+    expect(onOpenWorkItem).not.toHaveBeenCalled();
+  });
+
+  it("runs an ended Build again with no confirm, and says why when the route refuses, in the work item page's words", async () => {
+    state = { ...state, sessions: state.sessions.map(row => (row.session_id === 'i2' ? { ...row, group: 'ended', state: 'done' } : row)) };
+    next = { status: 409, body: { error: 'redo_session_unavailable' } };
+    await linked();
+    const menu = await openMenu('Ship the release notes');
+    await userEvent.click(menu.getByRole('menuitem', { name: /^Run Build again/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Build can’t run again: its last session’s records were deleted.');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(calls).toEqual(['history', 'post build']);
+    expect(launch.endAgent).not.toHaveBeenCalled();
+    expect(onOpenWorkItem).not.toHaveBeenCalled();
+  });
+
+  it('offers no "+" on a finished work item, nor where the host shows no work item page', async () => {
+    state = { ...state, work_items: state.work_items.map(item => (item.id === workItemUuid(3) ? { ...item, state: 'done' as const } : item)) };
+    await linked();
+    expect(screen.queryByRole('button', { name: 'Start an agent on Ship the release notes' })).toBeNull();
+    expect(plus('Fix the flaky login test')).toBeVisible();
+    cleanup();
+    render(<Window />);
+    await screen.findByRole('list', { name: LOGIN });
+    expect(screen.queryByRole('button', { name: /^Start an agent on / })).toBeNull();
+  });
+});
+
+describe("All's quiet rows", () => {
+  it('draws an ended agent in All with its name and state in the muted ink, no chips, no Open Terminal and no Resume, and in full on Ended', async () => {
+    /* Its Terminal still opens, which its Ended row offers. */
+    state = { ...state, sessions: state.sessions.map(row => (row.session_id === 'e1' ? { ...row, watch_action_code: 'open_terminal' as const } : row)) };
+    await loaded();
+    expect(row('e1')).toBeNull();
+    await userEvent.click(pill(/^All\s*8$/));
+    const quiet = row('e1');
+    expect(quiet).toHaveClass('factory-agents__row--quiet');
+    expect(quiet.querySelector('.factory-row__chips')?.children ?? []).toHaveLength(0);
+    expect(within(quiet).queryByRole('button', { name: /Open Terminal|Resume/ })).toBeNull();
+    expect(within(quiet).getByRole('button', { name: 'More for Start work' })).toBeVisible();
+    expect(row('i2')).not.toHaveClass('factory-agents__row--quiet');
+    await userEvent.click(pill(/^Ended\s*1$/));
+    expect(row('e1')).not.toHaveClass('factory-agents__row--quiet');
+    expect(within(row('e1')).getByRole('button', { name: /Open Terminal/ })).toBeVisible();
   });
 });

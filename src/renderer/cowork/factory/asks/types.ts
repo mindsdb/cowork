@@ -1,12 +1,16 @@
 import type { LaunchAnswer } from '../../../../shared/factory-launch';
 import {
-  ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, START_HARNESSES, WORK_KINDS, harnessOffers,
-  proposesFirstAgent, type AnsweredPick, type EnginePermissionMode, type HarnessEffort,
-  type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent, type ProposalLaunchMode, type StandardKind, type StartHarness, type WorkKind,
+  CLAUDE_EFFORT_LEVELS, ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, START_HARNESSES, WORK_KINDS, harnessOffers,
+  isServiceHarness, proposesFirstAgent, readDraftPr, type AnswerRefusal, type AnsweredPick, type AntonReopenReason, type ClaudeEffortLevel, type DraftPr,
+  type EnginePermissionMode, type HarnessEffort, type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent, type MemoryLevel,
+  type ProposalLaunchMode, type StandardKind, type StartHarness, type WorkKind, type WorkItemChangeOutcome, type WorkItemChangeRefusal,
 } from '../../../../shared/factory-contract';
+import type { SendReturnCause, SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import type { StartLineHeads } from '../../../../shared/factory-start-line';
 import { HARNESSES } from '../health/coverage';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
+import type { WorkItem } from '../workItems';
+import type { SuggestedPick } from '../start/suggestedPick';
 
 /** The card's fields from the sidecar's open_asks projection. */
 export type AskKind = 'permission' | 'question' | 'plan_review' | 'next_agent' | 'sign_off'
@@ -15,16 +19,25 @@ export type AskState = 'open' | 'answered' | 'answered_in_tab' | 'withdrawn' | '
 /** Mirrored in cowork-server's cowork/factory/ask_records.py as
  * TerminalReason. Why an open ask still needs the agent's Terminal.
  * `still_asks`: Claude Code ignored an Inbox allow and still asks in its own
- * Terminal. */
+ * Terminal, or asks there whatever the hook answers: an MCP tool whose
+ * PermissionRequest carries an empty `permission_suggestions` list reads as
+ * a requiresUserInteraction tool, whose hook allow Claude Code ignores, so
+ * its ask opens for the Terminal alone (cowork-server's
+ * cowork/factory/claude_permission_asks.py). */
 export const ASK_TERMINAL_REASONS = ['still_asks'] as const;
 export type AskTerminalReason = typeof ASK_TERMINAL_REASONS[number];
 /** Why the sidecar reopened a next-agent ask, for the reasons its card
  * names: a launch that ended after its go (LAUNCH_FAILED_REASONS, which
- * stays paired with the launch failures desktop main posts), or an unused
+ * stays paired with the launch failures desktop main posts), an unused
  * "Codex · MindsHub" go whose Code Project's permission mode changed after
- * the ask showed it. The sidecar sends the reason as free text and reopens
- * an ask for other reasons too, which the card doesn't name. */
-export const ASK_REOPEN_REASONS = [...LAUNCH_FAILED_REASONS, 'permission_changed', 'mindshub_cost_records_pending'] as const;
+ * the ask showed it, or an unused go Auto recorded whose harness came to run
+ * on the person's own sign-in or provider key (`own_login_changed`, one of
+ * cowork-server's NotStartedReason in cowork/factory/auto_mode.py). The
+ * sidecar sends the reason as free text and reopens an ask for other reasons
+ * too, which the card doesn't name, Anton's refusals of an unused go among
+ * them (ANTON_REOPEN_REASONS): the card shows the launch's own refusal for
+ * those. */
+export const ASK_REOPEN_REASONS = [...LAUNCH_FAILED_REASONS, 'permission_changed', 'own_login_changed', 'mindshub_cost_records_pending'] as const;
 export type AskReopenReason = typeof ASK_REOPEN_REASONS[number];
 
 /** Mirrored in cowork-server's cowork/factory/ask_records.py as
@@ -51,6 +64,17 @@ export interface AskQuestion {
   multi_select: boolean;
   /** False when the asker takes only its own options, never typed text, so the card offers no text box. */
   is_other: boolean;
+  /** The label of the option the agent would pick, which only an agent's
+   * `ask_user` question carries: the card marks it Suggested, and Auto
+   * answers with it. Missing when the question names none, or names one
+   * that isn't among its options. */
+  suggested?: string;
+}
+
+/** A question's suggested option, read from the snapshot: a label among its
+ * options, else absent. */
+export function suggestedOption(value: unknown, options: readonly AskOption[]): { suggested?: string } {
+  return typeof value === 'string' && options.some(option => option.label === value) ? { suggested: value } : {};
 }
 
 export const RULE_KINDS = ['always', 'never', 'when'] as const;
@@ -132,6 +156,41 @@ interface MemoryChangeFields {
   changed_at?: string | null;
 }
 
+/** Mirrored as WorkItemChange's `action` in cowork-server's cowork/factory/ask_records.py. */
+export const WORK_ITEM_CHANGE_ACTIONS = ['set_kind', 'set_priority', 'combine', 'split'] as const;
+export type WorkItemChangeAction = typeof WORK_ITEM_CHANGE_ACTIONS[number];
+
+/* The fields every row of a change card carries. The answer fills
+   `outcome`, `refusal` and `undo`; until then they are null, null and false. */
+interface WorkItemChangeFields {
+  work_item_id: string;
+  /** The coordinator's reason, which stays on the record; the card doesn't show it. */
+  reason: string;
+  /** Whether the row starts ticked. */
+  selected: boolean;
+  /** The work item's title as the coordinator named it at the call. */
+  title: string | null;
+  outcome: WorkItemChangeOutcome | null;
+  /** Why a refused row didn't apply; null on any other row, and for a code this build doesn't know. */
+  refusal: WorkItemChangeRefusal | null;
+  /** Whether the apply offers Undo: a priority, and a kind the apply left unfixed. */
+  undo: boolean;
+}
+
+/** One row of the coordinator's change card. Mirrored as WorkItemChange in
+    cowork-server's cowork/factory/ask_records.py. `before` is the field's
+    value before the apply, which Undo sends back; a kind's null is "no
+    kind". Only a combine names a target, and only a priority or a kind row
+    applies today, so only those carry `before`. */
+export type WorkItemChange = WorkItemChangeFields & (
+  | { action: 'set_priority'; value: WorkItemPriority; target_id: null; target_title: null; before: WorkItemPriority | null }
+  | { action: 'set_kind'; value: WorkKind; target_id: null; target_title: null; before: WorkKind | null }
+  | { action: 'combine'; value: null; target_id: string; target_title: string | null; before: null }
+  | { action: 'split'; value: number; target_id: null; target_title: null; before: null }
+);
+
+export type WorkItemPriority = WorkItem['priority'];
+
 export interface FactoryAsk {
   ask_id: string;
   /** The durable opening's position, available for stores with structural event correlation. */
@@ -162,6 +221,11 @@ export interface FactoryAsk {
   /** Whether the project's hosted Claude settings skip Inbox asks. An unreadable
    * setting is absent or null, so Auto needs an explicit false to proceed. */
   claude_mindshub_skips_asks?: boolean | null;
+  /** A next-agent ask's Anton write approval: how Anton holds an Anton
+   * agent's writes for a card the person approves, whatever harness the
+   * proposal names. Absent or null on a next-agent ask means the setting
+   * can't be read; absent on every other ask. */
+  anton_write_approval?: AntonWriteApproval | null;
   /** A next-agent ask's folder: where its agent would work first on Claude
    * Code, whose Claude settings apply to it, whatever harness the proposal
    * names. null for any other ask, and where the sidecar can't name the
@@ -178,17 +242,35 @@ export interface FactoryAsk {
   /** The pick the user started the agent with, on a next-agent ask whose
    * Start recorded a go. Only the answers route sends it. */
   go_pick?: AnsweredPick | null;
-  launch_failure_reason?: AskReopenReason | null;
+  launch_failure_reason?: AskReopenReason | AntonReopenReason | null;
   plan?: string | null;
+  /** The latest estimate wording on this plan ask. Older sidecars omit it. */
+  estimate_text?: string | null;
   parts?: { label: string; behavior: string; repository_ids: string[]; low_hours: number; high_hours: number; effort?: string | null }[];
   questions: AskQuestion[];
   rules?: RuleItem[];
   memory_change?: MemoryChange | null;
+  /** The coordinator's change card's rows, each with its result once the card is answered. */
+  changes?: WorkItemChange[];
+  /** On a card in the snapshot's `recent_change_cards`: the indexes of the
+      applied rows whose field still holds the applied value, whose Undo shows. */
+  undo_available?: number[];
+  /** A draft PR ask's push and PR (isDraftPrAsk); missing on every other ask. */
+  draft_pr?: DraftPr | null;
   messages_unchecked?: boolean;
   rule_publication_pending?: boolean;
   answered_at?: string | null;
-  /** Where the answer came from: the Inbox, the agent's own Terminal or chat, or Auto. */
+  /** Where the answer came from: the Inbox, the agent's own Terminal or chat,
+   * or Auto. An open ask reads `auto` while Auto's sent answer waits on the
+   * agent's harness. */
   answered_in?: 'inbox' | 'tab' | 'auto' | null;
+  /** A Claude Code writer's own open plan only: what its Effort and
+   * Ultracode rows show (parsePlanPicks). Missing on every other ask. */
+  plan_picks?: PlanPicks;
+  /** The answer Auto gives this open ask, which the window's Auto sender
+   * sends marked `by_auto` (useAutoAnswers). Missing for an ask that waits on
+   * the user. The window never decides this itself. */
+  auto?: AutoAnswer;
   /** A typed answer's length. The sidecar keeps the length, never the words. */
   answer_chars?: number | null;
   undoAvailable?: boolean;
@@ -227,6 +309,11 @@ export interface FactoryAsk {
   /** The sidecar refused an answer to this open ask as moved_on: the agent's
       own view answered first. The store keeps the mark until the ask closes. */
   movedOn?: boolean;
+  /** The input the user added to Approve plan on a Claude Code plan, when
+      it never reached the agent's Terminal, for any UntypedNoteOutcome.
+      Every view of the window reads it from one store (untypedNotes.ts), so
+      every copy of the card says so and shows the words. */
+  untypedNote?: UntypedNote;
   disconnected?: boolean;
   /** Restore starts another stream epoch, which may reuse opening sequences. */
   storeEpoch?: number;
@@ -234,6 +321,87 @@ export interface FactoryAsk {
       `minuteDeadline` is the deadline whose last minute was announced, so a
       deadline that More time moved gets its own. */
   announcementState?: { opened: boolean; minute: boolean; minuteDeadline?: string };
+}
+
+/** The effort and Ultracode an approved plan's build runs at, where they
+ * differ from what the agent's process runs at. Mirrored as PlanRestart in
+ * cowork-server's cowork/factory/ask_records.py. */
+export interface PlanRestart {
+  readonly effort: ClaudeEffortLevel;
+  readonly ultracode: boolean;
+}
+
+/** What a Claude Code writer's own plan shows in its Effort and Ultracode
+ * rows: the level and Ultracode its process runs at (a null level when its
+ * launch passed none and no turn reported one), and the plan's own
+ * suggestion, both null while the plan names none or "Suggest each agent's
+ * picks" is off. Mirrored as PlanPicks in cowork-server's
+ * cowork/factory/ask_records.py. */
+export interface PlanPicks {
+  readonly running_effort: ClaudeEffortLevel | null;
+  readonly running_ultracode: boolean;
+  readonly suggested_effort: ClaudeEffortLevel | null;
+  readonly suggested_ultracode: boolean | null;
+}
+
+/** Mirrored as AutoAnswer's `decision` in cowork-server's
+ * cowork/factory/ask_records.py. */
+export const AUTO_DECISIONS = ['start', 'sign_off', 'plan_accepted', 'approve_review_edits', 'answer'] as const;
+export type AutoDecision = typeof AUTO_DECISIONS[number];
+
+/** The answer Auto gives one open ask. Mirrored as AutoAnswer in
+ * cowork-server's cowork/factory/ask_records.py: `restart` rides only on
+ * `plan_accepted`, with the effort and Ultracode the plan suggested where the
+ * process runs at others, and `option` only on `answer`. */
+export type AutoAnswer =
+  | { readonly decision: 'start' | 'sign_off' | 'approve_review_edits' }
+  | { readonly decision: 'plan_accepted'; readonly restart?: PlanRestart }
+  | { readonly decision: 'answer'; readonly option: string };
+
+/* A JSON object's fields, or null for any other value. */
+function fields(value: unknown): Record<string, unknown> | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? { ...value } : null;
+}
+
+/* A Claude effort level, null for none, or undefined for a value this build doesn't know. */
+function effortOrNull(value: unknown): ClaudeEffortLevel | null | undefined {
+  if (value === null || value === undefined) return null;
+  return CLAUDE_EFFORT_LEVELS.find(level => level === value);
+}
+
+function planRestart(value: unknown): PlanRestart | undefined {
+  const row = fields(value);
+  const effort = row ? CLAUDE_EFFORT_LEVELS.find(level => level === row.effort) : undefined;
+  return row && effort && typeof row.ultracode === 'boolean' ? { effort, ultracode: row.ultracode } : undefined;
+}
+
+/** An open ask's `plan_picks`, or undefined for an ask that carries none or
+ * carries them out of shape, so a value this build can't read shows no rows
+ * rather than fail the Inbox read. */
+export function parsePlanPicks(value: unknown): PlanPicks | undefined {
+  const row = fields(value);
+  if (!row) return undefined;
+  const running = effortOrNull(row.running_effort);
+  const suggested = effortOrNull(row.suggested_effort);
+  const suggestedUltracode = row.suggested_ultracode ?? null;
+  if (running === undefined || suggested === undefined || typeof row.running_ultracode !== 'boolean'
+    || (suggestedUltracode !== null && typeof suggestedUltracode !== 'boolean')) return undefined;
+  return { running_effort: running, running_ultracode: row.running_ultracode, suggested_effort: suggested, suggested_ultracode: suggestedUltracode };
+}
+
+/** An open ask's `auto`, or undefined for an ask that waits on the user: one
+ * that carries none, a decision this build doesn't know, a restart out of
+ * shape, or an answer that names no option. Auto then sends nothing, and the
+ * ask waits for a click. */
+export function parseAutoAnswer(value: unknown): AutoAnswer | undefined {
+  const row = fields(value);
+  const decision = row ? AUTO_DECISIONS.find(known => known === row.decision) : undefined;
+  if (!row || decision === undefined) return undefined;
+  if (decision === 'answer') return typeof row.option === 'string' && row.option ? { decision, option: row.option } : undefined;
+  if (decision !== 'plan_accepted') return { decision };
+  if (row.restart === undefined || row.restart === null) return { decision };
+  const restart = planRestart(row.restart);
+  return restart ? { decision, restart } : undefined;
 }
 
 /** A next-agent ask's suggested picks, which the user keeps or changes before Start. */
@@ -262,7 +430,19 @@ export type AskProposal = HarnessEffort & {
    * such as coord-auth; both null for Cowork's own. */
   proposed_by_session_id: string | null;
   proposed_by_name: string | null;
+  /** The agent whose hand-off suggested the picks the card opens on, from
+   * the proposal's `suggested_by`, and those picks, from its `recommended_*`
+   * fields. Missing when nothing was suggested: with "Suggest each agent's
+   * picks" off, when the agent suggested nothing, and on a coordinator's
+   * proposal. */
+  suggestion?: ProposalSuggestion;
 };
+
+/** Who suggested a proposal's picks, and the picks. */
+export interface ProposalSuggestion {
+  readonly by: FlowAgent;
+  readonly pick: SuggestedPick;
+}
 
 /** The Code Project's permission mode a "Codex · MindsHub" agent runs in,
  * read by the sidecar when it projects the ask, and whether that mode skips
@@ -279,6 +459,46 @@ export function parseAskPermission(value: unknown): AskPermission | null {
   const row = record(value);
   if (typeof row.skips_asks !== 'boolean') throw new MalformedBody();
   return { engine_mode: oneOf(ENGINE_PERMISSION_MODES, row.engine_mode), skips_asks: row.skips_asks };
+}
+
+/** How Anton's write approval holds an Anton agent's writes for a card the
+ * person approves: `on` is ANTON_WRITE_APPROVAL, and `unchecked` is
+ * ANTON_WRITE_APPROVAL_UNCHECKED, which says which writes whose code the
+ * check can't read wait on a card, or null for an Anton without that
+ * setting. Mirrored in cowork-server's cowork/factory/permission_contracts.py
+ * as AntonWriteApproval. */
+export const ANTON_UNCHECKED_MODES = ['all', 'own', 'off'] as const;
+export type AntonUncheckedMode = typeof ANTON_UNCHECKED_MODES[number];
+export interface AntonWriteApproval {
+  readonly on: boolean;
+  readonly unchecked: AntonUncheckedMode | null;
+}
+
+/** A next-agent ask's Anton write approval, or null where the ask carries
+ * none or one this build can't read, which the card reads as a setting that
+ * can't be read. */
+export function parseAntonWriteApproval(value: unknown): AntonWriteApproval | null {
+  const row = fields(value);
+  if (!row || typeof row.on !== 'boolean') return null;
+  if (row.unchecked === null || row.unchecked === undefined) return { on: row.on, unchecked: null };
+  const unchecked = ANTON_UNCHECKED_MODES.find(mode => mode === row.unchecked);
+  return unchecked === undefined ? null : { on: row.on, unchecked };
+}
+
+/** Why Auto won't start an Anton agent that writes code, as the sidecar
+ * decides it (`AntonWriteApproval.holds_every_write` in cowork-server):
+ * `off`, the write approval is off; `unchecked`, some writes whose code the
+ * check can't read run with no card (`own`, `off`, or an Anton without the
+ * setting); `unread`, the setting can't be read. Null while the approval
+ * holds every write. */
+export type AntonApprovalGap = 'off' | 'unchecked' | 'unread';
+export function antonApprovalGap(approval: AntonWriteApproval | null): AntonApprovalGap | null {
+  if (approval === null) return 'unread';
+  if (!approval.on) return 'off';
+  /* An Anton that names no unchecked setting can't say which writes it
+     leaves unchecked, so the card reads it as unread rather than claim it. */
+  if (approval.unchecked === null) return 'unread';
+  return approval.unchecked === 'all' ? null : 'unchecked';
 }
 
 /** A repository a work item's opening selected, and the base branch the go
@@ -314,6 +534,24 @@ export function parseAskAgentFolder(value: unknown): AskAgentFolder | null {
   const baseRef = stringOrNull(row.base_ref);
   if (baseRef !== null && path === null) throw new MalformedBody();
   return { path, base_ref: baseRef };
+}
+
+/** A draft PR ask: a `reaches_people` ask that carries its push and PR. */
+export type DraftPrAsk = FactoryAsk & { kind: 'reaches_people'; draft_pr: DraftPr };
+
+export function isDraftPrAsk(ask: FactoryAsk): ask is DraftPrAsk {
+  return ask.kind === 'reaches_people' && ask.draft_pr != null;
+}
+
+/** A sidecar answer's draft PR, or null for an ask that carries none. A
+ * draft PR of another shape (readDraftPr) throws MalformedBody, so a
+ * contract drift shows as a load error, never as a card whose Allow once
+ * pushes what it doesn't show. */
+export function parseDraftPr(value: unknown): DraftPr | null {
+  if (value === null || value === undefined) return null;
+  const draft = readDraftPr(value);
+  if (!draft) throw new MalformedBody();
+  return draft;
 }
 
 /** A proposal for Claude Code. */
@@ -358,6 +596,24 @@ function proposalHeads(value: unknown): { start_line_heads?: StartLineHeads } {
   return { start_line_heads: heads };
 }
 
+/* The proposal's suggestion, read only with its `suggested_by`. */
+function proposalSuggestion(row: Record<string, unknown>): { suggestion?: ProposalSuggestion } {
+  if (row.suggested_by === undefined || row.suggested_by === null) return {};
+  const ultracode = row.recommended_ultracode ?? null;
+  if (ultracode !== null && typeof ultracode !== 'boolean') throw new MalformedBody();
+  return {
+    suggestion: {
+      by: oneOf(FLOW_AGENTS, row.suggested_by),
+      pick: {
+        harness: row.recommended_harness == null ? null : oneOf(HARNESSES, row.recommended_harness),
+        model: stringOrNull(row.recommended_model ?? null),
+        effort: stringOrNull(row.recommended_effort ?? null),
+        ultracode,
+      },
+    },
+  };
+}
+
 function proposalRepositories(value: unknown): { repositories?: readonly SelectedRepository[] } {
   if (value === undefined) return {};
   if (!Array.isArray(value)) throw new MalformedBody();
@@ -391,6 +647,7 @@ export function parseAskProposal(value: unknown): AskProposal | null {
     ...(row.replaces !== undefined && { replaces: stringOrNull(row.replaces) }),
     proposed_by_session_id: stringOrNull(row.proposed_by_session_id),
     proposed_by_name: stringOrNull(row.proposed_by_name),
+    ...proposalSuggestion(row),
   };
 }
 
@@ -403,8 +660,8 @@ export function agentProposal(ask: FactoryAsk): AgentProposal | null {
   const proposal = ask.proposal;
   if (ask.kind !== 'next_agent' || !proposal || proposal.flow_agent === 'coordinator') return null;
   const claude = proposal.harness === 'claude_code' && proposal.launch_mode !== null;
-  const codex = (proposal.harness === 'codex_engine' || proposal.harness === 'codex_tab') && proposal.launch_mode === null;
-  if (!claude && !codex) return null;
+  const supported = (isServiceHarness(proposal.harness) || proposal.harness === 'codex_tab') && proposal.launch_mode === null;
+  if (!claude && !supported) return null;
   if (ask.handoff) return ask.handoff.kind === 'next' && proposal.start_line.trim() ? { proposal, startable: true } : null;
   if (proposesFirstAgent(proposal.flow_agent, proposal.work_kind)) return { proposal, startable: true };
   return claude && proposal.proposed_by_session_id ? { proposal, startable: false } : null;
@@ -440,6 +697,10 @@ export function isAgentQuestion(ask: FactoryAsk): boolean {
   return ask.source === 'mcp' && ask.kind === 'question' && ask.expiry_effect === 'no_answer';
 }
 
+/** A Codex tab's Plan mode question, which desktop main's ask notifier reads
+    by the same shared check. */
+export { isCodexTabQuestion } from '../../../../shared/factory-notifications';
+
 /** An approval or question from a Codex · MindsHub agent's own broker. Its
     Chat shows the same ask on the engine's native card. */
 export function isEngineAsk(ask: FactoryAsk): boolean {
@@ -462,9 +723,30 @@ export function isPageQuestion(ask: FactoryAsk): boolean {
   return ask.kind === 'question' && ask.page_id != null;
 }
 
+/** A Claude Code agent's own plan, its ExitPlanMode, which its hook opened.
+ * Cowork's own plan asks carry a hand-off. Mirrors _plan_opening, and
+ * hook_plan on the stored row, in cowork-server's
+ * cowork/factory/ask_answers.py. */
+export function isHookPlan(ask: FactoryAsk): boolean {
+  return ask.kind === 'plan_review' && ask.harness === 'claude_code' && !ask.handoff;
+}
+
+/** A Claude Code agent's own question, its AskUserQuestion or an MCP
+ * server's form, which its hook opened. */
+export function isHookQuestion(ask: FactoryAsk): boolean {
+  return ask.kind === 'question' && ask.source === 'hook' && ask.harness === 'claude_code';
+}
+
+/** An agent's ended card: the hand-off ask the sidecar opens when the work
+ * item's current agent ends without a hand-off, with Rerun (agent_ended in
+ * cowork-server's cowork/factory/handoffs.py). */
+export function isEndedCard(ask: FactoryAsk): boolean {
+  return ask.handoff?.kind === 'ended';
+}
+
 export function isWorkItemCard(ask: FactoryAsk): boolean {
   return Boolean(ask.handoff) || isAgentQuestion(ask) || isPageQuestion(ask) || isEngineAsk(ask) || isAntonAsk(ask)
-    || Boolean(agentProposal(ask));
+    || Boolean(agentProposal(ask)) || isDraftPrAsk(ask);
 }
 
 export function isOpenMemoryChange(ask: FactoryAsk): ask is FactoryAsk & { memory_change: MemoryChange } {
@@ -491,8 +773,70 @@ export interface QuestionReply {
 }
 
 export type { LaunchAnswer } from '../../../../shared/factory-launch';
-export type HandoffDecision = { decision: 'not_now' | 'sign_off' | 'rerun' | 'start' | 'approve_review_edits'; opened_seq: number }
+/** A hand-off ask's answer, mirrored as HandoffAnswer and FactoryPlanAnswer
+    in cowork-server's cowork/factory/handoff_answers.py. A next-agent ask's
+    Not now, and an ended card's Start and Rerun, carry the memory pressure
+    the window read, as a proposal's Start does, so the usage summary counts
+    each answer at its level. The level is null when the window had no
+    reading. `by_auto` marks the window's Auto sender's Sign off and plan
+    approval (useAutoAnswers), which the sidecar checks against the answer
+    Auto gives the ask. */
+export type HandoffDecision = { decision: 'not_now' | 'start' | 'rerun'; opened_seq: number; memory_level: MemoryLevel | null }
+  | { decision: 'sign_off' | 'approve_review_edits'; opened_seq: number; by_auto?: true }
   | { decision: 'send_back'; opened_seq: number; note: string };
+
+/** The answer to a Claude Code agent's own plan (isHookPlan): Approve plan
+    (`plan_accepted`), or Keep planning (`send_back`). Mirrors PlanAnswer in
+    cowork-server's cowork/factory/ask_answers.py. */
+export interface PlanAnswer {
+  decision: 'plan_accepted' | 'send_back';
+  /** The input the user added: some words, at most PLAN_NOTE_MAX_CHARS code
+      points, with no NUL. Keep planning hands it to the agent with the deny.
+      After Approve plan's receipt, desktop main types it into the agent's
+      Terminal as the user's own words, since the hook's allow carries none.
+      An approval with `restart` types none: the sidecar keeps the input for
+      the agent's start again (HeldPlanGo.note). */
+  note?: string;
+  /** Approve plan only: the effort and Ultracode the build runs at, where
+      they differ from what the agent's process runs at (planRestart). The
+      receipt then says `restart`, the sidecar holds the approval, and the
+      agent's row says `plan_go_held`, which starts the agent again on them
+      (usePlanRestarts). */
+  restart?: PlanRestart;
+  /** Approve plan only: the window's Auto sender's approval, which carries no note. */
+  by_auto?: true;
+}
+
+/** A question's answer: one reply to each question. `by_auto` marks the
+ * window's Auto sender's answer, one option of a lone question (QuestionAnswer
+ * in cowork-server's cowork/factory/ask_answers.py). */
+export interface QuestionAnswer {
+  answers: QuestionReply[];
+  by_auto?: true;
+}
+
+/** Why Cowork didn't type the input added to Approve plan. `refused` and
+    `failed` are desktop main's answer to the type, which typed and queued
+    nothing (SendTypeOutcome). `returned` is input the tab's queue gave back
+    unsent, with the queue's SendReturnCause. `answer_refused` is an Approve
+    plan the sidecar refused because the agent no longer waits on the card
+    (AnswerRefusal), and `answer_failed` one that failed in any other way, so
+    Cowork typed nothing, though the sidecar may have taken the approval. */
+export type UntypedNoteOutcome =
+  | Extract<SendTypeOutcome, { kind: 'refused' | 'failed' }>
+  | { readonly kind: 'returned'; readonly cause: SendReturnCause }
+  | { readonly kind: 'answer_refused'; readonly refusal: AnswerRefusal }
+  /* `restart`: the approval would have restarted the agent at other picks,
+     whose restart types the input once the sidecar took the approval, so
+     the note only refills the open plan's field. */
+  | { readonly kind: 'answer_failed'; readonly restart?: true };
+
+/** The input added to Approve plan that never reached the agent's
+    Terminal: the words, and why. */
+export interface UntypedNote {
+  note: string;
+  outcome: UntypedNoteOutcome;
+}
 
 /** An Anton ask's More time: the sidecar moves the ask's deadline, and
     Anton's own, by five minutes. It goes through the views' answer function,
@@ -500,12 +844,42 @@ export type HandoffDecision = { decision: 'not_now' | 'sign_off' | 'rerun' | 'st
     never goes to the Factory's answer route. */
 export interface MoreTimeRequest { more_time: true }
 
+/** One row of a change card's answer. Mirrored as ChangeChoice in
+    cowork-server's cowork/factory/change_decisions.py. */
+export interface ChangeChoice {
+  index: number;
+  apply: boolean;
+}
+
+/** A change card's answer: every row's index exactly once. Apply selected
+    sends the ticked rows with `apply` true, and Dismiss sends every row with
+    `apply` false. Mirrored as ChangeAnswer in cowork-server's
+    cowork/factory/change_decisions.py. */
+export interface ChangeAnswer {
+  items: ChangeChoice[];
+}
+
+/** A draft PR ask's answer: Allow once pushes and opens the PR, and Deny
+ * refuses it. It carries no rule and no note. Mirrors ReachesPeopleAnswer in
+ * cowork-server's cowork/factory/ask_answers.py, whose validate_answer
+ * refuses send_back and a note on a draft PR ask. */
+export interface DraftPrAnswer { decision: 'allow_once' | 'deny' }
+
 /** What the Factory's answer route takes. */
 export type FactoryAnswerBody = { decision: 'allow_once' | 'deny' | 'allow_rule'; rule: string | null }
-  | { answers: QuestionReply[] } | LaunchAnswer | HandoffDecision
+  | DraftPrAnswer
+  | QuestionAnswer | LaunchAnswer | HandoffDecision | PlanAnswer
   | { decision: 'keep' | 'revert'; external_version_id: string }
   | { retry: true }
-  | { items: { index: number; decision: 'save' | 'drop'; text?: string; rule_kind?: RuleKind }[] };
+  | { items: { index: number; decision: 'save' | 'drop'; text?: string; rule_kind?: RuleKind }[] }
+  | ChangeAnswer;
+
+/** A change card's answer, told from a rule card's by its rows' `apply`. */
+export function isChangeAnswer(body: AskAnswer): body is ChangeAnswer {
+  if (!('items' in body)) return false;
+  const items: readonly object[] = body.items;
+  return items.some(item => 'apply' in item);
+}
 
 export type AskAnswer = FactoryAnswerBody | MoreTimeRequest;
 
@@ -519,4 +893,9 @@ export interface FactoryAskSnapshot {
       `closed_at` and `withdrawal_reason` (FactoryState in cowork-server's cowork/factory/schemas.py). */
   recent_restarted_asks?: FactoryAsk[];
   recent_rule_saves?: FactoryAsk[];
+  /** The owner's answered change cards with an applied or refused row: every
+      one answered in the last 24 hours, and every older one with an Undo
+      still available, newest first, at most 20 (FactoryState in
+      cowork-server's cowork/factory/schemas.py). */
+  recent_change_cards?: FactoryAsk[];
 }

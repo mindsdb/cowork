@@ -10,6 +10,7 @@ import { FactoryProjectKindsRow } from '../../factory/projectSettings/FactoryPro
 import { RailCard } from '../rail/RailCard';
 import { Alert, Button } from '../ui';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../ui/Modal';
+import { isStaleSettingsRefusal } from '../../code/projectSettingsConflict';
 import { rowsMissingBranch } from './repositoryRules';
 
 const COMMAND_PHASES = ['setup', 'validate', 'run'];
@@ -31,7 +32,10 @@ function unparsedCommand(resources, drafts) {
   return null;
 }
 
-export default function ProjectRepositories({ project, connections, onNavigateToConnectors, onOpenProjectKinds, suspended = false }) {
+/* onOpenProjectSettings, when given, opens Factory's Project settings in this
+   card's place and calls back once it closes, so the card reads the project
+   again; without it, the card's own dialog edits the repositories. */
+export default function ProjectRepositories({ project, connections, onNavigateToConnectors, onOpenProjectKinds, onOpenProjectSettings, suspended = false }) {
   const { t } = useTranslation('code');
   const { t: tFactory } = useTranslation('factory');
   const [resourceProject, setResourceProject] = useState(null);
@@ -118,7 +122,7 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
       window.dispatchEvent(new Event('anton:projects-changed'));
       close();
     } catch (reason) {
-      if (draftRevision && reason.status === 409) {
+      if (draftRevision && isStaleSettingsRefusal(reason)) {
         setSettingsConflict(true);
         setError(tFactory('repositories.dialog.settingsChanged'));
         setRevision((value) => value + 1);
@@ -159,7 +163,9 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
           })}
         </ul>}
         {loadError && <Alert variant="danger">{loadError}</Alert>}
-        {resources && <Button size="sm" variant="subtle" disabled={connectionsSaving || resourcesRevision !== revision} onClick={() => startDraft(resourceProject)}>{t('projectSettings.title')}</Button>}
+        {resources && <Button size="sm" variant="subtle" disabled={connectionsSaving || resourcesRevision !== revision} onClick={() => (onOpenProjectSettings
+          ? onOpenProjectSettings(() => setRevision((value) => value + 1))
+          : startDraft(resourceProject))}>{t('projectSettings.title')}</Button>}
         {loadError && <Button size="sm" variant="subtle" onClick={() => {
           setLoadError(''); setRevision((value) => value + 1);
         }}>{t('repositoryPicker.tryAgain')}</Button>}

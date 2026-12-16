@@ -1,10 +1,13 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
+import { publishedBody, readDraftPr } from '../../../../shared/factory-contract';
 import { MalformedBody } from '../health/parseHelpers';
 import {
-  agentProposal, coordinatorRoute, isAntonAsk, isWorkItemCard, optionValue, parseAskProposal, RULE_SCOPES, type AskProposal, type FactoryAsk,
-  type QuotedRuleItem, type RepositoryFactItem, type RuleItem,
+  agentProposal, antonApprovalGap, coordinatorRoute, isAntonAsk, isDraftPrAsk, isWorkItemCard, optionValue, parseAntonWriteApproval, parseAskProposal,
+  parseAutoAnswer, parseDraftPr, parsePlanPicks,
+  RULE_SCOPES, type AskProposal, type AskQuestion, type AutoAnswer, type FactoryAsk, type PlanPicks, type QuotedRuleItem, type RepositoryFactItem, type RuleItem,
 } from './types';
-import { ask } from '../inbox/inboxFixtures';
+import { ask, DRAFT_PR, draftPrAsk } from '../inbox/inboxFixtures';
+import { parseInboxSnapshot } from '../inbox/inboxModel';
 
 /* A copy of a coordinator's proposal as cowork-server's Proposal model
    dumps it into the snapshot, with the fields the card doesn't read. The
@@ -37,6 +40,24 @@ describe("a next-agent ask's proposal", () => {
     expect(parseAskProposal(undefined)).toBeNull();
   });
 
+  /* A hand-off's proposal with the setting on names the agent that
+     suggested its picks, and holds the picks in its recommended_* fields. */
+  it('reads who suggested the picks and the picks, and no suggestion without suggested_by', () => {
+    const suggested = { ...stored, proposed_by_session_id: null, proposed_by_name: null, suggested_by: 'start_work',
+      recommended_harness: 'claude_code', recommended_model: 'claude-opus-5-5', recommended_effort: 'high', recommended_ultracode: false };
+    expect(parseAskProposal(suggested)?.suggestion).toEqual({
+      by: 'start_work', pick: { harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: false },
+    });
+    expect(parseAskProposal({ ...suggested, recommended_model: null, recommended_effort: null, recommended_ultracode: null })?.suggestion)
+      .toEqual({ by: 'start_work', pick: { harness: 'claude_code', model: null, effort: null, ultracode: null } });
+    expect(parseAskProposal({ ...suggested, suggested_by: null })).not.toHaveProperty('suggestion');
+    expect(parseAskProposal({ ...suggested, suggested_by: undefined })).not.toHaveProperty('suggestion');
+    expect(parseAskProposal(stored)).not.toHaveProperty('suggestion');
+    for (const fields of [{ suggested_by: 'planner' }, { recommended_harness: 'cursor' }, { recommended_effort: 7 }, { recommended_ultracode: 'yes' }]) {
+      expect(() => parseAskProposal({ ...suggested, ...fields })).toThrow(MalformedBody);
+    }
+  });
+
   it('keeps the base branch each selected repository names, which the go makes its worktree at', () => {
     const repositories = [
       { resource_id: 'res_web', repo: 'acme/web', base_branch: 'release/2.1', branch_created_at: null },
@@ -64,14 +85,14 @@ describe("a next-agent ask's proposal", () => {
     ["an effort outside a Codex tab's set that an engine model takes", { harness: 'codex_tab', effort: 'none' }],
     ['an engine effort that is no level name', { harness: 'codex_engine', effort: 'High!' }],
     ['an engine effort that is no text', { harness: 'codex_engine', effort: 7 }],
-    ['an effort for Anton, which takes none', { harness: 'anton', effort: 'high' }],
+    ['an invalid Anton effort', { harness: 'anton', effort: 'High!' }],
     ['a model that is no text', { model: 7 }],
     ['an Ultracode that is no switch', { ultracode: 'yes' }],
     ['repositories that are no list', { repositories: 'repo-1' }],
     ['a repository with no resource id', { repositories: [{ repo: 'mindsdb/cowork' }] }],
     ['a base branch that is no text', { repositories: [{ resource_id: 'res_web', base_branch: 7 }] }],
     ['opening words that are no map', { start_line_heads: ['Answer.'] }],
-    ['opening words for a harness the card never picks', { start_line_heads: { anton: 'Answer.' } }],
+    ['opening words for a harness the card never picks', { start_line_heads: { unknown: 'Answer.' } }],
     ['opening words that are no text', { start_line_heads: { codex_tab: 7 } }],
     ['empty opening words', { start_line_heads: { codex_tab: '' } }],
   ])('refuses a proposal with %s', (_label, fields) => {
@@ -83,7 +104,7 @@ describe("a next-agent ask's proposal", () => {
      Codex engine proposal takes any level its model advertises, such as
      none. */
   it.each([
-    ['codex_tab', 'ultra'], ['codex_engine', 'ultra'], ['codex_engine', 'none'], ['codex_tab', 'low'], ['anton', null],
+    ['codex_tab', 'ultra'], ['codex_engine', 'ultra'], ['codex_engine', 'none'], ['codex_tab', 'low'], ['anton', null], ['anton', 'medium'],
   ] as const)('reads a %s proposal with the effort %s', (harness, effort) => {
     expect(parseAskProposal({ ...stored, harness, effort })).toMatchObject({ harness, effort });
   });
@@ -119,6 +140,7 @@ describe("a next-agent ask's proposal", () => {
      only as a hand-off, so without one it shows no card. */
   it.each([
     ['a hand-off of Build', { kind: 'next' }, {}, true],
+    ['an Anton hand-off of Build', { kind: 'next' }, { harness: 'anton', launch_mode: null, effort: 'medium' }, true],
     ['a Codex engine hand-off of Build', { kind: 'next' }, { harness: 'codex_engine', launch_mode: null, effort: 'ultra' }, true],
     ['a hand-off with no start line', { kind: 'next' }, { start_line: ' ' }, null],
     ['an ended agent', { kind: 'ended' }, {}, null],
@@ -154,6 +176,45 @@ describe("a next-agent ask's proposal", () => {
 
 /* A coordinator's proposal of a later agent starts through its work item's
    open hand-off to the same agent, which names that agent in its proposal. */
+/* Anton's write approval on a next-agent ask, as cowork-server's
+   AntonWriteApproval dumps it. Auto starts an Anton writer only while it
+   holds every write: on, with every write it can't check carded too. */
+describe("a next-agent ask's Anton write approval", () => {
+  it.each([
+    ['on, carding every write', { on: true, unchecked: 'all' }, null],
+    ['off', { on: false, unchecked: 'all' }, 'off'],
+    ['on, with its own unchecked writes uncarded', { on: true, unchecked: 'own' }, 'unchecked'],
+    ['on, with every unchecked write uncarded', { on: true, unchecked: 'off' }, 'unchecked'],
+    ['on, in an Anton without the unchecked setting', { on: true, unchecked: null }, 'unread'],
+  ] as const)('reads an approval that is %s, and says what keeps Auto from an Anton writer', (_label, value, gap) => {
+    expect(parseAntonWriteApproval(value)).toEqual(value);
+    expect(antonApprovalGap(parseAntonWriteApproval(value))).toBe(gap);
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['null', null],
+    ['an unchecked mode this build does not know', { on: true, unchecked: 'some' }],
+    ['an on that is not a boolean', { on: 'yes', unchecked: 'all' }],
+    ['a list', [true, 'all']],
+  ])('reads an approval that is %s as one that can’t be read', (_label, value) => {
+    expect(parseAntonWriteApproval(value)).toBeNull();
+    expect(antonApprovalGap(parseAntonWriteApproval(value))).toBe('unread');
+  });
+
+  it("is read from the snapshot's ask, and left out where the ask carries none or one this build can't read", () => {
+    const snapshotOf = (...asks: unknown[]) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, open_asks: asks });
+    const [held, unknown, none] = snapshotOf(
+      ask('held', { kind: 'next_agent', anton_write_approval: { on: true, unchecked: 'all' } }),
+      { ...ask('unknown', { kind: 'next_agent' }), anton_write_approval: { on: true, unchecked: 'some' } },
+      ask('none', { kind: 'next_agent' }),
+    ).open_asks;
+    expect(held.anton_write_approval).toEqual({ on: true, unchecked: 'all' });
+    expect(unknown).not.toHaveProperty('anton_write_approval');
+    expect(none).not.toHaveProperty('anton_write_approval');
+  });
+});
+
 describe("a coordinator's later-agent proposal's route", () => {
   const coordinator = {
     ask_id: 'ask-proposal', kind: 'next_agent', state: 'open', project_id: 'p1', work_item_id: '00000013-0000-4000-8000-000000000013', opened_seq: 5,
@@ -218,6 +279,68 @@ describe('an Anton ask', () => {
   });
 });
 
+describe("a draft PR ask's push and PR", () => {
+  it('reads every field, with no merge_after as none to wait on', () => {
+    const merging = { ...DRAFT_PR, merge_after: ['mindsdb/cowork-server#12'], agent: 'review' };
+    expect(parseDraftPr(merging)).toEqual(merging);
+    expect(parseDraftPr({ ...DRAFT_PR, merge_after: undefined })).toEqual({ ...DRAFT_PR, merge_after: [] });
+    /* The sidecar's model takes an empty body, so the card shows none. */
+    expect(parseDraftPr({ ...DRAFT_PR, body: '' })?.body).toBe('');
+  });
+
+  it('reads the Depends-On lines the sidecar adds after the body, and none when it leaves the key off', () => {
+    const tail = '\n\nDepends-On: https://github.com/mindsdb/cowork-server/pull/12';
+    const draft = parseDraftPr({ ...DRAFT_PR, published_body_tail: tail });
+    expect(draft).toEqual({ ...DRAFT_PR, published_body_tail: tail });
+    expect(publishedBody(draft!)).toBe(DRAFT_PR.body + tail);
+    expect(parseDraftPr(DRAFT_PR)).not.toHaveProperty('published_body_tail');
+    expect(publishedBody(DRAFT_PR)).toBe(DRAFT_PR.body);
+  });
+
+  it('reads a missing draft PR as none', () => {
+    expect(parseDraftPr(undefined)).toBeNull();
+    expect(parseDraftPr(null)).toBeNull();
+  });
+
+  it.each([
+    ['a list', [DRAFT_PR]],
+    ['a string', 'mindsdb/cowork'],
+    ['no repo', { ...DRAFT_PR, repo: undefined }],
+    ['a numeric head', { ...DRAFT_PR, head: 7 }],
+    ['no base', { ...DRAFT_PR, base: null }],
+    ['no title', { ...DRAFT_PR, title: undefined }],
+    ['no body', { ...DRAFT_PR, body: null }],
+    ['merge_after as one string', { ...DRAFT_PR, merge_after: 'mindsdb/cowork#12' }],
+    ['merge_after with a number', { ...DRAFT_PR, merge_after: [12] }],
+    ['merge_after as null', { ...DRAFT_PR, merge_after: null }],
+    ['an unknown agent', { ...DRAFT_PR, agent: 'deploy' }],
+    ['an agent that never calls the tool', { ...DRAFT_PR, agent: 'answer' }],
+    ['no agent', { ...DRAFT_PR, agent: undefined }],
+    ['a numeric tail', { ...DRAFT_PR, published_body_tail: 12 }],
+    ['a null tail', { ...DRAFT_PR, published_body_tail: null }],
+  ])('refuses a draft PR with %s', (_label, value) => {
+    expect(() => parseDraftPr(value)).toThrow(MalformedBody);
+    expect(readDraftPr(value)).toBeNull();
+  });
+
+  it("is read from the snapshot's ask, refuses a malformed one there, and is absent on every other ask", () => {
+    const snapshotOf = (...asks: unknown[]) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, open_asks: asks });
+    const [draft, permission, people] = snapshotOf(draftPrAsk('draft'), ask('permission'), ask('people', { kind: 'reaches_people' })).open_asks;
+    expect(draft.draft_pr).toEqual(DRAFT_PR);
+    expect(isDraftPrAsk(draft)).toBe(true);
+    expect(isWorkItemCard(draft)).toBe(true);
+    expect(permission).not.toHaveProperty('draft_pr');
+    expect(isDraftPrAsk(permission)).toBe(false);
+    expect(people).not.toHaveProperty('draft_pr');
+    expect(isDraftPrAsk(people)).toBe(false);
+    expect(() => snapshotOf(draftPrAsk('draft', {}, { agent: 'deploy' as never }))).toThrow(MalformedBody);
+  });
+
+  it('is a draft PR ask only on a reaches_people ask', () => {
+    expect(isDraftPrAsk({ ...draftPrAsk('draft'), kind: 'permission' })).toBe(false);
+  });
+});
+
 describe("a rule card's item", () => {
   it('reads a repository fact: its scope, repository, short name and command, with no quote or kind', () => {
     expect(RULE_SCOPES).toEqual(['global', 'project', 'repository']);
@@ -249,5 +372,76 @@ describe("a rule card's item", () => {
     expectTypeOf<QuotedRuleItem['scope']>().toEqualTypeOf<'global' | 'project'>();
     expectTypeOf<QuotedRuleItem['repo']>().toEqualTypeOf<undefined>();
     expectTypeOf<QuotedRuleItem['repo_name']>().toEqualTypeOf<undefined>();
+  });
+});
+
+describe("an open ask's plan picks, Auto answer and suggested option", () => {
+  const snapshotOf = (...asks: unknown[]) => parseInboxSnapshot({ epoch: 1, as_of_seq: 3, open_asks: asks }).open_asks;
+  const picks = { running_effort: 'high', running_ultracode: false, suggested_effort: 'max', suggested_ultracode: true };
+
+  it('reads plan_picks, with a missing suggestion as none', () => {
+    expect(parsePlanPicks(picks)).toEqual(picks);
+    expect(parsePlanPicks({ running_effort: null, running_ultracode: true })).toEqual({
+      running_effort: null, running_ultracode: true, suggested_effort: null, suggested_ultracode: null,
+    } satisfies PlanPicks);
+    expect(parsePlanPicks(undefined)).toBeUndefined();
+    expect(parsePlanPicks(null)).toBeUndefined();
+  });
+
+  it.each([
+    ['a level no Claude Code effort names', { ...picks, running_effort: 'ultra' }],
+    ['a running Ultracode out of type', { ...picks, running_ultracode: 'yes' }],
+    ['a suggested level no Claude Code effort names', { ...picks, suggested_effort: 'ultra' }],
+    ['a suggested Ultracode out of type', { ...picks, suggested_ultracode: 1 }],
+    ['a list', [picks]],
+    ['a string', 'high'],
+  ])('reads plan_picks with %s as none, and the ask still reads', (_case, value) => {
+    expect(parsePlanPicks(value)).toBeUndefined();
+    const [row] = snapshotOf(ask('plan', { kind: 'plan_review', plan_picks: value as PlanPicks }));
+    expect(row.ask_id).toBe('plan');
+    expect(row).not.toHaveProperty('plan_picks');
+  });
+
+  it("reads each Auto decision, with a plan's restart and an answer's option", () => {
+    expect(parseAutoAnswer({ decision: 'start' })).toEqual({ decision: 'start' });
+    expect(parseAutoAnswer({ decision: 'sign_off' })).toEqual({ decision: 'sign_off' });
+    expect(parseAutoAnswer({ decision: 'approve_review_edits', option: 'ignored' })).toEqual({ decision: 'approve_review_edits' });
+    expect(parseAutoAnswer({ decision: 'plan_accepted' })).toEqual({ decision: 'plan_accepted' });
+    expect(parseAutoAnswer({ decision: 'plan_accepted', restart: null })).toEqual({ decision: 'plan_accepted' });
+    expect(parseAutoAnswer({ decision: 'plan_accepted', restart: { effort: 'max', ultracode: true } }))
+      .toEqual({ decision: 'plan_accepted', restart: { effort: 'max', ultracode: true } });
+    expect(parseAutoAnswer({ decision: 'answer', option: 'Streaming' })).toEqual({ decision: 'answer', option: 'Streaming' });
+  });
+
+  it.each([
+    ['no field', undefined],
+    ['null', null],
+    ['a decision this build does not know', { decision: 'send_back' }],
+    ['no decision', { option: 'Streaming' }],
+    ['an answer that names no option', { decision: 'answer' }],
+    ['an answer whose option is empty', { decision: 'answer', option: '' }],
+    ['a restart at a level no Claude Code effort names', { decision: 'plan_accepted', restart: { effort: 'ultra', ultracode: false } }],
+    ['a restart with no Ultracode', { decision: 'plan_accepted', restart: { effort: 'high' } }],
+  ])('reads %s as no Auto answer, and the ask waits on the user', (_case, value) => {
+    expect(parseAutoAnswer(value)).toBeUndefined();
+    const [row] = snapshotOf(ask('auto', { kind: 'sign_off', auto: value as AutoAnswer }));
+    expect(row.ask_id).toBe('auto');
+    expect(row).not.toHaveProperty('auto');
+  });
+
+  it('keeps a suggested option only when it names one of the options', () => {
+    const question = (suggested: unknown) => ({
+      text: 'Which parser?', options: [{ label: 'peg', description: null }, { label: 'regex', description: null }], multi_select: false, is_other: false, suggested,
+    });
+    const [named, unknown, typed, none] = snapshotOf(
+      ask('a', { kind: 'question', questions: [question('regex') as AskQuestion] }),
+      ask('b', { kind: 'question', questions: [question('lalr') as AskQuestion] }),
+      ask('c', { kind: 'question', questions: [question(3) as AskQuestion] }),
+      ask('d', { kind: 'question', questions: [question(undefined) as AskQuestion] }),
+    );
+    expect(named.questions[0].suggested).toBe('regex');
+    expect(unknown.questions[0]).not.toHaveProperty('suggested');
+    expect(typed.questions[0]).not.toHaveProperty('suggested');
+    expect(none.questions[0]).not.toHaveProperty('suggested');
   });
 });

@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import { projectLabel } from '../lib/projectLabel';
 import Ico from './Icons';
 import { ComposerFrame } from './chat/ComposerFrame';
-import { Spinner, Tooltip } from './ui';
+import { Button, Spinner, Tooltip } from './ui';
 import { ChatHarnessMenu, chatHarnessPickerEnabled } from '../factory/harness/ChatHarnessMenu';
 import ProjectPicker from './ProjectPicker';
 import {
@@ -30,7 +30,6 @@ import { useSkillNames, useSkills } from '../lib/skillsStore';
 import { useDraft } from '../hooks/useDraft';
 import { joinDictated, useDictation } from '../lib/voice/useDictation';
 import { PLATFORM_UI } from '../../lib/deployment';
-import { useOrgMode } from '../../lib/orgMode';
 import { modelPickerMode, operatorEffortLevels } from '../../lib/modelPicker';
 import UsageBar from './UsageBar';
 import { HubUsageContext } from '../lib/hubUsageContext';
@@ -41,7 +40,9 @@ import { ConnectionLabel } from './connector/ConnectionCard';
 import { useTranslation } from '../../lib/i18n';
 import { useDocsEnabled } from '../../lib/docsEnabled';
 import { useFitTextarea } from './chat/useFitTextarea';
-import { plainEnterSends } from '../lib/enterKey';
+import { plainEnterSends, typesOnTouchKeyboard } from '../lib/enterKey';
+import StartAttach from './taskmodes/StartAttach';
+import { imageRefNumbers, imageRefNumbersForAdded, insertImageRefs, removeImageRef } from '../lib/imageRefs';
 
 // Marks where an inline element (a link) sits inside a translated sentence.
 const INLINE_SLOT = '\u2063';
@@ -174,6 +175,11 @@ export default function Composer({
   /** In the model picker's place: New task in Compare's two pickers
       (ENG-5106). Null keeps the composer's own model and effort pills. */
   modelControl = null,
+  /** Words for a labeled primary button in Send's place, on a surface whose
+      box starts something before it can send (Factory's coordinator panel
+      with no coordinator). The button follows `canSend` and runs `onSend`,
+      as Send does, and so does Enter once the box holds text. Null keeps Send. */
+  sendLabel = null,
   /** Shows the dictate mic beside Send (ENG-4630): it fills the box with what
       the person says, through the voice call's lane. */
   dictationAvailable = false,
@@ -203,6 +209,7 @@ export default function Composer({
   /** Leaves out the usage bar above the box, for a surface that does not
       spend the Cowork chat's usage (Factory's coordinator panel). */
   hideUsage = false,
+  hideProjectPicker = false,
   // Quiet text beside the fixed project pill, such as the project page's
   // "· Created by you · <date>". Only the read-only pill takes it.
   metaTrailing = null,
@@ -232,12 +239,22 @@ export default function Composer({
   // (and the matching placeholder); `onClearTaskMode` removes it.
   taskMode = null,
   onClearTaskMode,
+  // A use case start that begins from the person's file (one with `attach`):
+  // its attach area is drawn inside the box above the text and attaches
+  // through the box's own attach.
+  startAttach = null,
+  // A count that changes when the caller wants the text box focused.
+  focusRequest = 0,
   // Names the surface this composer's unsent text belongs to, so a draft
   // survives navigation (every composer unmounts on route change) and doesn't
   // leak between surfaces. Defaults to the conversation for in-chat replies
   // and to the shared "new task" surface otherwise; the project view passes
   // its own so a per-project draft is separate from the home one.
   draftKey = null,
+  // Where the unsent text lives, `{ get(key), set(key, text) }`: the window's
+  // own draft store by default (lib/draftStore.js). A hosted agent's Chat
+  // passes the store whose text desktop main keeps (factory/agent/chatDrafts.ts).
+  draftStore = undefined,
   // Coding mode (MVP, ENG-1656 follow-up): when true, show a harness pill
   // (Anton / Claude Code) independent of `metaReadOnly` (which only locks
   // the project pill). Model selection is separate and requires platform UI;
@@ -271,10 +288,9 @@ export default function Composer({
   harnessClaudeCodeEnabled = true,
 }) {
   const { t } = useTranslation('chat');
-  const orgMode = useOrgMode();
   const placeholder = placeholderProp === undefined ? t('composer.placeholder') : placeholderProp;
   const surface = draftKey || conversationId || 'new';
-  const [value, setValue] = useDraft(surface);
+  const [value, setValue] = useDraft(surface, draftStore);
   const [focused, setFocused] = useState(false);
   const [openMenu, setOpenMenu] = useState(null);
   // Output: Doc — the next message asks for its answer as a doc. Held as the
@@ -301,9 +317,13 @@ export default function Composer({
   const [connectorsOpen, setConnectorsOpen] = useState(false);
   const [gdrivePickerBusy, setGdrivePickerBusy] = useState(false);
   const [notionPickerBusy, setNotionPickerBusy] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [updatingConnector, setUpdatingConnector] = useState(false);
+  // ChatView reuses this composer across conversations. Guard synchronously
+  // against repeat presses, and render pending state for this draft only.
+  const sendsInFlightRef = useRef(new Set());
+  const [pendingSends, setPendingSends] = useState(() => new Set());
+  const busy = updatingConnector || pendingSends.has(surface);
   const [error, setError] = useState('');
-  const [listening, setListening] = useState(false);
   /** True when the caret is currently inside a fenced block. The boolean
       changes much less often than the caret itself, so we track caret
       position in a ref and only set state on the derived flag. */
@@ -433,15 +453,19 @@ export default function Composer({
   // pill always shows the level the task will run at: the explicit pick,
   // else the effort saved beside the planning model in Settings, else the
   // model's own default. The middle step mirrors the server: an empty pick
-  // sends no effort, and providers.build_llm_client then applies the saved
-  // planning effort to the turn, whichever model was picked here. Without it
-  // a saved High would run while the pill said Medium.
+  // sends no effort, and the server then applies the saved planning effort
+  // only when the picked model is the saved planning model; any other model
+  // runs at its own default.
   const effortLevels = useMemo(
     () => effortLevelsFor(model?.id, modelMeta?.modelEfforts),
     [model?.id, modelMeta?.modelEfforts],
   );
+  const savedEffortApplies = Boolean(model?.id)
+    && modelMeta?.planningModelStored !== false
+    && model.id === modelMeta?.planningModel;
   const resolvedEffort = effortLevels
-    ? (resolveEffort(effort, modelMeta?.planningReasoningEffort, effortLevels) ?? effortLevels.levels[0])
+    ? (resolveEffort(effort, savedEffortApplies ? modelMeta?.planningReasoningEffort : null, effortLevels)
+      ?? effortLevels.levels[0])
     : '';
 
   // With platform UI off, the operator's picker (lib/modelPicker) also sets
@@ -545,7 +569,7 @@ export default function Composer({
         maker: 'mindshub',
         title: t('composer.model.routerTitle'),
         // What it will run: the pill's one line, and the row's note.
-        ...routerDetailFields(modelRouterStatus(models, modelMeta, effort, null, { savedEffortApplies: !orgMode })),
+        ...routerDetailFields(modelRouterStatus(models, modelMeta, effort)),
         // stopPropagation: a plain click on this row would otherwise also
         // fire Base UI's Combobox.Item select handler (it listens on the
         // row itself), selecting Model Router as a side effect of opening
@@ -573,7 +597,7 @@ export default function Composer({
       },
       ...catalogOptions,
     ];
-  }, [models, modelMeta, effort, orgMode, isClaudeCode, onOpenSettings, operatorPicker, operatorModels, t]);
+  }, [models, modelMeta, effort, isClaudeCode, onOpenSettings, operatorPicker, operatorModels, t]);
 
   // True once the picked model isn't valid for Claude Code — nothing
   // picked yet, or still Model Router (hidden from the picker once this
@@ -779,6 +803,10 @@ export default function Composer({
     taRef.current?.focus();
   }, [taskMode]);
 
+  useEffect(() => {
+    if (focusRequest) taRef.current?.focus();
+  }, [focusRequest]);
+
   const pendingSendRef = useRef(null);
   const [sendTick, setSendTick] = useState(0);
   // Edit-and-resend: when ChatView bumps `prefill`, drop the supplied
@@ -884,11 +912,51 @@ export default function Composer({
     updateAttachPlacement();
   }, [openMenu, connectorsOpen, busy, disabled]);
 
+  // `[image N]` for each image just attached, at the caret (lib/imageRefs).
+  // A caller whose onAttachFiles returns nothing gets no references.
+  const insertRefsForAdded = (numbers) => {
+    if (!numbers.length) return;
+    const ta = taRef.current;
+    const current = ta ? ta.value : value;
+    const caret = ta ? ta.selectionEnd : current.length;
+    const next = insertImageRefs(current, caret, numbers);
+    if (ta) {
+      if (document.activeElement !== ta) ta.focus();
+      try { ta.setSelectionRange(caret, caret); } catch { /* noop */ }
+    }
+    const inserted = next.text.slice(caret, caret + next.text.length - current.length);
+    if (!insertTextWithUndo(inserted, next.caret)) {
+      pendingCaretRef.current = next.caret;
+      setValue(next.text);
+    }
+  };
+
+  // Removing an image renumbers the later ones, so the text's references are
+  // rewritten to match and the removed image's own are dropped. References
+  // the person deleted by hand never remove an image.
+  const removeAttachment = onRemoveAttachment ? (id) => {
+    const removed = imageRefNumbers(attachments).get(id);
+    if (removed != null) {
+      const ta = taRef.current;
+      const caret = ta ? ta.selectionStart : value.length;
+      const next = removeImageRef(value, removed, caret);
+      if (next.text !== value) {
+        pendingCaretRef.current = next.caret;
+        setValue(next.text);
+      }
+    }
+    onRemoveAttachment(id);
+  } : undefined;
+
   async function handleAttachFiles(files) {
     if (!files?.length || !onAttachFiles) return;
     setError('');
+    // The draft before these files joined it, so the new images are
+    // numbered after the ones already there.
+    const before = attachments;
     try {
-      await Promise.resolve(onAttachFiles(files));
+      const added = await Promise.resolve(onAttachFiles(files));
+      insertRefsForAdded(imageRefNumbersForAdded(before, added));
       setOpenMenu(null);
       // The picker's menu item unmounts with the menu, which leaves focus on
       // the page, so Enter would do nothing until the reader clicks back in.
@@ -960,14 +1028,14 @@ export default function Composer({
 
   async function setConnectorUseInChat(connector, useInChat) {
     if (!canMuteConnectors) return;
-    setBusy(true);
+    setUpdatingConnector(true);
     setError('');
     try {
       await Promise.resolve(onUpdateConnectorMute(connector, useInChat));
     } catch (err) {
       setError(err?.message || t('composer.errors.updateDatasource'));
     } finally {
-      setBusy(false);
+      setUpdatingConnector(false);
     }
   }
 
@@ -976,16 +1044,24 @@ export default function Composer({
   // as ChatGPT's does; a call running with nothing to click shows no button
   // (its card ends it), as the old launcher did.
   const voiceCallShown = Boolean(voiceCall && !(voiceCall.live && !voiceCall.onClick));
+  // Each image's number, shown on its chip as in the text's `[image N]`.
+  const imageRefs = useMemo(() => imageRefNumbers(attachments), [attachments]);
   const showsVoice = voiceCallShown && !value.trim() && !(attachments?.length);
   useEffect(() => {
     onValueChange?.(value);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
+  // A labeled button in Send's place starts something even from an empty
+  // box, but only on a click: Enter in an empty box does nothing, as it does
+  // under Send.
+  const keySends = () => !sendLabel || Boolean(value.trim());
   const handleSend = async () => {
+    if (sendsInFlightRef.current.has(surface)) return;
     // What is sent is what is in the box: dictation stops with it.
     if (dictation.active) dictation.stop();
     if (disabled || !sendable) return;
-    setBusy(true);
+    sendsInFlightRef.current.add(surface);
+    setPendingSends(new Set(sendsInFlightRef.current));
     try {
       // Model selection always rides along (it applies to Anton too, not
       // just coding mode); harness only matters once coding mode is on —
@@ -1004,7 +1080,8 @@ export default function Composer({
         ? onSend(value.trim(), { harness: effectiveHarness, model: effectiveModelId, ...output })
         : output ? onSend(value.trim(), null, output) : onSend(value.trim());
       await Promise.resolve(result);
-      setValue('');
+      // A slow upload or queue check may outlive the draft it submitted.
+      setValue((current) => current === value ? '' : current);
       setDocOutput(false);
       // Clear the error only AFTER a successful send. Clearing it up
       // front meant a user hammering Send/Enter on a failing send wiped
@@ -1015,7 +1092,8 @@ export default function Composer({
     } catch (err) {
       setError(err?.message || t('composer.errors.send'));
     } finally {
-      setBusy(false);
+      sendsInFlightRef.current.delete(surface);
+      setPendingSends(new Set(sendsInFlightRef.current));
     }
   };
 
@@ -1132,10 +1210,18 @@ export default function Composer({
               })}
             </div>
           )}
+          {startAttach && (
+            <StartAttach start={startAttach} onAttachFiles={handleAttachFiles} disabled={disabled || busy || !onAttachFiles} />
+          )}
           {attachments.length > 0 && (
             <div className="attachment-strip">
               {attachments.map((attachment) => (
-                <AttachmentChip key={attachment.id} attachment={attachment} onRemove={onRemoveAttachment} />
+                <AttachmentChip
+                  key={attachment.id}
+                  attachment={attachment}
+                  imageRef={imageRefs.get(attachment.id)}
+                  onRemove={removeAttachment}
+                />
               ))}
             </div>
           )}
@@ -1186,6 +1272,7 @@ export default function Composer({
                 // inside a fence and even with Shift held.
                 if (e.metaKey || e.ctrlKey) {
                   e.preventDefault();
+                  if (!keySends()) return;
                   handleSend();
                   return;
                 }
@@ -1247,6 +1334,7 @@ export default function Composer({
 
                 // Default: send.
                 e.preventDefault();
+                if (!keySends()) return;
                 handleSend();
                 return;
               }
@@ -1668,6 +1756,20 @@ export default function Composer({
                 </button>
               </Tooltip>
             )}
+            {/* Touch Enter inserts a newline. Keep Stop in its usual position
+                and offer Send beside it for a follow-up (ENG-5258). */}
+            {streaming && onStop && sendable && typesOnTouchKeyboard() && (
+              <button
+                type="button"
+                className="send-btn"
+                disabled={disabled || busy}
+                aria-busy={pendingSends.has(surface)}
+                onClick={handleSend}
+                aria-label={t('composer.send')}
+              >
+                {Ico.send(16)}
+              </button>
+            )}
             {streaming && onStop ? (
               <Tooltip content={t('composer.stop')}>
               <button
@@ -1706,6 +1808,11 @@ export default function Composer({
                 {Ico.stop(14)}
               </button>
               </Tooltip>
+            ) : sendLabel ? (
+              /* As tall as Send, whose place it takes. */
+              <Button variant="primary" size="sm" className="!h-[30px] shrink-0 !px-3" disabled={disabled || !sendable || busy} onClick={handleSend}>
+                {sendLabel}
+              </Button>
             ) : (
               /* Send, or with nothing written yet, the voice call: one slot,
                  the two cross-fading as the box fills or empties (ENG-5106).
@@ -1757,7 +1864,7 @@ export default function Composer({
                 {metaTrailing}
               </span>
             </>
-          ) : (
+          ) : hideProjectPicker ? null : (
             <>
               {/* Wrap the pill in its own relative anchor so the
                   menu (position: absolute) measures against the pill,

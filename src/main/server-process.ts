@@ -28,6 +28,8 @@ import {
 } from './account-data';
 import { accountDataRoot, coworkHome, buildKind, readEnvFile } from './cowork-home';
 import { factorySessionAccountId } from './token-store';
+import { takeConnectorSecrets } from '../shared/connector-credentials';
+import { DEFAULT_SERVER_PORT } from '../shared/server-port';
 import { loadBundledServerCredentials } from './credential-provisioning';
 import { MINDS_API_HOST, MINDS_AUTH_HOST, MINDS_ENV_SLUG } from './minds-urls';
 import { analyticsEnv, antonDotenvNames, usageEventsOn } from './analytics-env';
@@ -97,7 +99,7 @@ import {
   type ServerState,
 } from '../shared/server-status';
 
-const DEFAULT_PORT = 26866; // legacy port (ANTON on T9 keypad)
+const DEFAULT_PORT = DEFAULT_SERVER_PORT; // legacy port (ANTON on T9 keypad)
 
 // The three bounded phases of a sidecar stop (see stopServer). Exported as one
 // worst-case sum so the callers that race a stop against a ceiling (the quit
@@ -950,6 +952,7 @@ type HealthProbe = {
   clearsPendingCredentials: boolean;
   /** Whether /health listed STDIN_WATCH_CAPABILITY. */
   watchesStdin: boolean;
+  readsConnectorSecrets: boolean;
   /** `app_secret_protocol` and `app_secret_proof` as /health sent them. */
   appSecretProtocol?: unknown;
   appSecretProof?: unknown;
@@ -960,7 +963,7 @@ type HealthProbe = {
   customMcp?: unknown;
 };
 
-const UNREACHABLE: HealthProbe = { state: 'unreachable', clearsPendingCredentials: false, watchesStdin: false };
+const UNREACHABLE: HealthProbe = { state: 'unreachable', clearsPendingCredentials: false, watchesStdin: false, readsConnectorSecrets: false };
 
 /** The /health fields a start reads, as the server sent them. */
 interface HealthBody {
@@ -1006,6 +1009,7 @@ function probeHealthOnce(port: number, timeoutMs: number, challenge?: string): P
             state: compatible ? 'compatible' : 'incompatible',
             clearsPendingCredentials: capabilities.includes(PENDING_CLEAR_CAPABILITY),
             watchesStdin: capabilities.includes(STDIN_WATCH_CAPABILITY),
+            readsConnectorSecrets: capabilities.includes('connector-secrets-stdin'),
             appSecretProtocol,
             appSecretProof: payload?.app_secret_proof,
             serverPid: payload?.server_pid,
@@ -1670,9 +1674,9 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       ANTON_HTML_LINT_BROWSER: process.execPath,
       // The agent's code runs under macOS Seatbelt or a Windows AppContainer,
       // kept from Cowork's data, the OS credential store and the server's
-      // environment. Non-prod builds first; launching the app with
+      // environment, in every build. Launching the app with
       // COWORK_DESKTOP_SANDBOX=off is the support switch.
-      ...((process.platform === 'darwin' || process.platform === 'win32') && kind !== 'prod' && process.env.COWORK_DESKTOP_SANDBOX !== 'off'
+      ...((process.platform === 'darwin' || process.platform === 'win32') && process.env.COWORK_DESKTOP_SANDBOX !== 'off'
         ? { COWORK_DESKTOP_SANDBOX: 'on' }
         : {}),
       ...(kind !== 'prod' ? { COWORK_HOME: dataHome } : {}),
@@ -1732,7 +1736,12 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
        the server proves the app secret, and are published just before the
        start reports ready. */
     const launch = newServerCredentials();
-    const handoff: LaunchHandoff = { appSecret: newAppSecret(), ...launch, mindsApiOrigin: MINDS_API_HOST };
+    const secrets = process.platform === 'darwin' ? takeConnectorSecrets(env) : {};
+    const sendsConnectorSecrets = Object.keys(secrets).length > 0;
+    const handoff: LaunchHandoff = {
+      appSecret: newAppSecret(), ...launch, mindsApiOrigin: MINDS_API_HOST,
+      ...(sendsConnectorSecrets && { connectorSecrets: secrets }),
+    };
     const factoryStart = await prepareFactoryStart(env);
     if (factoryStart.unfinishedRestore) { lastStartError = UNFINISHED_RESTORE_ERROR; lastStartErrorKind = null; clearFactoryStartState(); return { ok: false, reason: lastStartError, port: serverPort }; }
     const child = spawn(spawnCmd, spawnArgs, {
@@ -1892,9 +1901,10 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
          request listener and authHeader() just before the started hook runs.
          That hook hands over the MindsHub credential and the in-app browser's
          key. */
+      const missingConnectorHandoff = probe.state === 'compatible' && sendsConnectorSecrets && !probe.readsConnectorSecrets;
       step = decideStartWait({
-        healthy: probe.state === 'compatible',
-        incompatible: probe.state === 'incompatible',
+        healthy: probe.state === 'compatible' && !missingConnectorHandoff,
+        incompatible: probe.state === 'incompatible' || missingConnectorHandoff,
         spawnError,
         exited: childExited,
         elapsedMs: Date.now() - waitStartedAt,

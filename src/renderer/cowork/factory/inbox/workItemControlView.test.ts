@@ -1,0 +1,496 @@
+import { describe, expect, it } from 'vitest';
+import type { FlowAgent, WorkItemEvent } from '../../../../shared/factory-contract';
+import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from './inboxFixtures';
+import { buildEntries, type InboxAgent, type InboxWorkItem } from './inboxModel';
+import {
+  continueAsk, draftPrDue, endedWithoutHandoff, goPending, showsDraftFrame, signedOff, signedOffAt, signOffAgent, startCard, type ContinueAgent,
+} from './workItemControlView';
+import type { FactoryAsk } from '../asks/types';
+
+const ID = workItemUuid(12);
+
+function entry(fields: Partial<InboxWorkItem>, sessions: InboxAgent[], openAsks: FactoryAsk[] = []) {
+  return buildEntries(snapshot({
+    work_items: [workItem(12, { session_ids: sessions.map(row => row.session_id), ...fields })], sessions, open_asks: openAsks,
+  }))[0];
+}
+
+const startWork = agent('start', ID, { name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done' });
+const idleBuild = agent('build', ID, { group: 'idle', state: 'idle' });
+const doneBuild = agent('build', ID, { group: 'ended', state: 'done' });
+
+let seq = 0;
+function event(kind: string, sessionId: string, data: Record<string, unknown>): WorkItemEvent {
+  seq += 1;
+  return { seq, kind, at: minutesAgo(60 - seq), session_id: sessionId, work_item_id: ID, harness: 'claude_code', source: 'window', data };
+}
+/* A sign-off ask of `sessionId`, answered `decision`. `continueLine` marks
+   the answer as the sidecar marks a Sign off whose agent's own work goes on
+   after it, such as a writer's draft PR (`continue_line` on the
+   ask.answered event, which carries it only when set). */
+function signOff(sessionId: string, askId: string, decision: string, continueLine = false): WorkItemEvent[] {
+  return [event('ask.opened', sessionId, { ask_id: askId, kind: 'sign_off' }),
+    event('ask.answered', sessionId, { ask_id: askId, decision, ...(continueLine ? { continue_line: true } : {}) })];
+}
+/* A newer sign-off ask of `sessionId` that closed with no answer, as when
+   its agent was interrupted and the ask was withdrawn, or that still waits. */
+function unanswered(sessionId: string, askId: string, closed: 'ask.withdrawn' | 'ask.expired' | null): WorkItemEvent[] {
+  const opened = event('ask.opened', sessionId, { ask_id: askId, kind: 'sign_off' });
+  return closed === null ? [opened] : [opened, event(closed, sessionId, { ask_id: askId, ...(closed === 'ask.withdrawn' ? { reason: 'interrupted' } : {}) })];
+}
+/* A next-agent ask of Build's `sessionId` opened, with the hand-off its
+   ask.opened carries (handoffs._open in cowork-server), then answered. A
+   Start that recorded a go carries its pick, as
+   go_records.record_go_in_transaction settles it; an ended card's Start and
+   Run again carry none. */
+const PICK = { harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: false, mode: 'manual' };
+function nextAsk(sessionId: string, askId: string, decision: string | null, pick: unknown = decision === 'start' ? PICK : null): WorkItemEvent[] {
+  const opened = event('ask.opened', sessionId, { ask_id: askId, kind: 'next_agent',
+    handoff: { kind: 'next', flow_agent: 'build', report_written: true, redo_of: null } });
+  return decision === null ? [opened] : [opened, event('ask.answered', sessionId, { ask_id: askId, decision, pick })];
+}
+function launching(sessionId: string, flowAgent: string): WorkItemEvent {
+  return event('session.launching', sessionId, { name: flowAgent, flow_agent: flowAgent, mode: 'manual' });
+}
+/* A hand-off ask of `sessionId`, as cowork-server's handoffs._open writes its
+   ask.opened event: the card of an agent that ended without a hand-off
+   (`ended`), or a next-agent ask, which names the session a run again redoes
+   (`redo_of`). Answered `decision`, or still open with null. */
+function handoffAsk(sessionId: string, askId: string, flowAgent: string, handoff: 'ended' | 'next', redoOf: string | null,
+  decision: string | null): WorkItemEvent[] {
+  const opened = event('ask.opened', sessionId, { ask_id: askId, kind: 'next_agent', session_id: sessionId, work_item_id: ID,
+    summary: '', handoff: { kind: handoff, flow_agent: flowAgent, report_written: false, redo_of: redoOf } });
+  return decision === null ? [opened] : [opened, event('ask.answered', sessionId, { ask_id: askId, decision, pick: null })];
+}
+/* `sessionId`'s launch, its end, and the card the sidecar opened for an end
+   with no hand-off (agent_ended in cowork-server's handoffs.py), answered
+   `decision` or still open. */
+function endedWithNoHandoff(sessionId: string, flowAgent: string, decision: string | null, askId = 'ended-' + sessionId): WorkItemEvent[] {
+  return [launching(sessionId, flowAgent), event('session.ended', sessionId, { reason: 'prompt_input_exit' }),
+    ...handoffAsk(sessionId, askId, flowAgent, 'ended', null, decision)];
+}
+
+describe('signedOff', () => {
+  it("reads the answer to the agent's newest sign-off ask, and no other agent's or ask's", () => {
+    expect(signedOff(signOff('build', 'so-1', 'sign_off'), 'build')).toBe(true);
+    expect(signedOff([...signOff('build', 'so-1', 'sign_off'), ...signOff('build', 'so-2', 'send_back')], 'build')).toBe(false);
+    expect(signedOff([...signOff('build', 'so-1', 'send_back'), ...signOff('build', 'so-2', 'sign_off')], 'build')).toBe(true);
+    expect(signedOff(signOff('review', 'so-3', 'sign_off'), 'build')).toBe(false);
+    expect(signedOff([event('ask.opened', 'build', { ask_id: 'next-1', kind: 'next_agent' }),
+      event('ask.answered', 'build', { ask_id: 'next-1', decision: 'sign_off' })], 'build')).toBe(false);
+    expect(signedOff([], 'build')).toBe(false);
+  });
+
+  /* latest_sign_off in cowork-server reads the newest sign-off ask alone, for
+     a second sign-off (signed_off) and for Start work's next agent
+     (sign_off_required). */
+  it('reads a newer sign-off ask that waits or closed with no answer as not signed off', () => {
+    const first = signOff('build', 'so-1', 'sign_off', true);
+    expect(signedOff([...first, ...unanswered('build', 'so-2', null)], 'build')).toBe(false);
+    expect(signedOff([...first, ...unanswered('build', 'so-2', 'ask.withdrawn')], 'build')).toBe(false);
+    expect(signedOff([...first, ...unanswered('build', 'so-2', 'ask.expired')], 'build')).toBe(false);
+    expect(signedOff([...first, ...unanswered('build', 'so-2', 'ask.withdrawn'), ...signOff('build', 'so-3', 'sign_off')], 'build')).toBe(true);
+  });
+});
+
+describe('draftPrDue', () => {
+  /* Build's Sign off opened no next-agent ask and marked continue_line, as
+     when its draft PR is due (handoffs.sign_off_successor in cowork-server). */
+  const signed = signOff('build', 'so-1', 'sign_off', true);
+
+  it("holds from the agent's Sign off until a next-agent or final ask of the agent opens", () => {
+    expect(draftPrDue(signed, 'build')).toBe(true);
+    /* Build hands off itself once its PR is open, whatever the user answers then. */
+    expect(draftPrDue([...signed, ...handoffAsk('build', 'next-1', 'build', 'next', null, null)], 'build')).toBe(false);
+    expect(draftPrDue([...signed, ...handoffAsk('build', 'next-1', 'build', 'next', null, 'not_now')], 'build')).toBe(false);
+    const final = event('ask.opened', 'build', { ask_id: 'final-1', kind: 'next_agent', session_id: 'build',
+      handoff: { kind: 'final', flow_agent: 'build', report_written: true, redo_of: null } });
+    expect(draftPrDue([...signed, final], 'build')).toBe(false);
+    /* A run again's next-agent ask hands off too (hand_off_due_after_sign_off counts every next ask). */
+    expect(draftPrDue([...signed, ...handoffAsk('build', 'next-2', 'build', 'next', 'build', 'not_now')], 'build')).toBe(false);
+  });
+
+  it('holds for no answer but a Sign off the sidecar marked continue_line, and for no other agent', () => {
+    expect(draftPrDue([], 'build')).toBe(false);
+    expect(draftPrDue(signOff('build', 'so-1', 'send_back'), 'build')).toBe(false);
+    expect(draftPrDue([...signed, ...signOff('build', 'so-2', 'send_back')], 'build')).toBe(false);
+    expect(draftPrDue(signed, 'review')).toBe(false);
+    /* A Sign off that offered the next agent marks nothing, as an Anton writer's does. */
+    expect(draftPrDue(signOff('build', 'so-1', 'sign_off'), 'build')).toBe(false);
+  });
+
+  /* The writer opened sign-off B after the user signed A off, and B was
+     withdrawn when the writer was interrupted: hand_off_due_after_sign_off
+     reads B alone, so the route accepts Review. */
+  it('holds for no newer sign-off ask that waits or closed with no answer', () => {
+    expect(draftPrDue([...signed, ...unanswered('build', 'so-2', 'ask.withdrawn')], 'build')).toBe(false);
+    expect(draftPrDue([...signed, ...unanswered('build', 'so-2', 'ask.expired')], 'build')).toBe(false);
+    expect(draftPrDue([...signed, ...unanswered('build', 'so-2', null)], 'build')).toBe(false);
+  });
+
+  it("reads only hand-offs of the agent's own that opened after its newest sign-off ask", () => {
+    /* A hand-off before the sign-off, another agent's, an ended card's, or a
+       next-agent ask with no hand-off, such as a coordinator's proposal,
+       hands nothing on after it. */
+    const before = handoffAsk('build', 'next-0', 'build', 'next', null, 'not_now');
+    expect(draftPrDue([...before, ...signOff('build', 'so-1', 'sign_off', true)], 'build')).toBe(true);
+    expect(draftPrDue([...signed, ...handoffAsk('review', 'next-1', 'review', 'next', null, null)], 'build')).toBe(true);
+    expect(draftPrDue([...signed, ...handoffAsk('build', 'ended-1', 'build', 'ended', null, 'not_now')], 'build')).toBe(true);
+    expect(draftPrDue([...signed, event('ask.opened', 'build', { ask_id: 'p-1', kind: 'next_agent' })], 'build')).toBe(true);
+    /* A Sign off after a hand-off counts from its own sign-off ask. */
+    const again = [...signed, ...handoffAsk('build', 'next-1', 'build', 'next', 'build', 'not_now'), ...signOff('build', 'so-2', 'sign_off', true)];
+    expect(draftPrDue(again, 'build')).toBe(true);
+  });
+});
+
+describe('goPending', () => {
+  it("holds from a Start that recorded a go until another session launches", () => {
+    const go = nextAsk('build', 'next-1', 'start');
+    expect(goPending(go, 'build')).toBe(true);
+    expect(goPending([...go, launching('review', 'review')], 'build')).toBe(false);
+    /* The agent's own launch event, such as a relaunch on its conversation, uses no go. */
+    expect(goPending([...go, launching('build', 'build')], 'build')).toBe(true);
+    expect(goPending(go, 'review')).toBe(false);
+  });
+
+  it('holds for no other answer, an ended card\'s own Start, or an ask a failed launch opened again', () => {
+    expect(goPending(nextAsk('build', 'next-1', 'not_now'), 'build')).toBe(false);
+    expect(goPending(nextAsk('build', 'ended-1', 'start', null), 'build')).toBe(false);
+    expect(goPending(nextAsk('build', 'next-1', null), 'build')).toBe(false);
+    const reopened = [...nextAsk('build', 'next-1', 'start'), event('ask.opened', 'build', { ask_id: 'next-1', kind: 'next_agent' })];
+    expect(goPending(reopened, 'build')).toBe(false);
+    expect(goPending([...reopened, event('ask.answered', 'build', { ask_id: 'next-1', decision: 'not_now', pick: null })], 'build')).toBe(false);
+    expect(goPending([...reopened, event('ask.answered', 'build', { ask_id: 'next-1', decision: 'start', pick: PICK })], 'build')).toBe(true);
+    expect(goPending([...nextAsk('build', 'next-1', 'start'), event('ask.withdrawn', 'build', { ask_id: 'next-1', reason: 'gone' })], 'build'))
+      .toBe(false);
+    /* A sign-off answered after the go leaves it waiting. */
+    expect(goPending([...nextAsk('build', 'next-1', 'start'), ...signOff('build', 'so-1', 'sign_off')], 'build')).toBe(true);
+  });
+});
+
+describe('startCard', () => {
+  const pr: InboxWorkItem['prs'][number] = {
+    repo: 'northwind/app', number: 812, branch: 'b', session_id: 'build', linked_by: 'branch', merge_after: [], state: 'draft', ci: 'passing',
+  };
+  /* Build's Sign off, then the hand-off after it: Review's next-agent ask,
+     which the user answered Not now. */
+  const handedOn = [...signOff('build', 'so-1', 'sign_off'), ...handoffAsk('build', 'next-1', 'build', 'next', null, 'not_now')];
+
+  it('offers the next agent once the current one is signed off and idle, with its PR', () => {
+    const view = startCard(entry({ prs: [pr] }, [startWork, idleBuild]), handedOn);
+    expect(view).toEqual({ kind: 'next', current: expect.objectContaining({ session_id: 'build' }), start: 'review', signedOff: true, pr: 812 });
+  });
+
+  /* Build's Sign off left its draft PR due, so the route refuses Review as
+     draft_pr_due until Build hands off itself. */
+  it("offers nothing while the current agent's draft PR is due after its Sign off, and the next agent once it handed off", () => {
+    const signed = signOff('build', 'so-1', 'sign_off', true);
+    expect(startCard(entry({ prs: [pr] }, [startWork, idleBuild]), signed)).toBeNull();
+    expect(startCard(entry({}, [startWork, doneBuild]), signed)).toBeNull();
+    for (const state of ['stopped', 'failed', 'interrupted'] as const) {
+      expect(startCard(entry({}, [startWork, agent('build', ID, { group: 'stopped', state })]), signed)).toBeNull();
+    }
+    const handedOff = [...signed, ...handoffAsk('build', 'next-1', 'build', 'next', null, 'not_now')];
+    expect(startCard(entry({ prs: [pr] }, [startWork, idleBuild]), handedOff))
+      .toEqual(expect.objectContaining({ kind: 'next', start: 'review', signedOff: true, pr: 812 }));
+  });
+
+  /* The user signed sign-off A off, Build opened sign-off B, and B was
+     withdrawn when Build was interrupted. The sidecar reads B alone: no draft
+     PR is due, so the route accepts Review, and Build isn't signed off, so a
+     sign-off by hand may open again. */
+  it("offers the next agent once a done agent's newest sign-off ask closed with no answer after an older Sign off", () => {
+    const history = [...signOff('build', 'so-1', 'sign_off', true), ...unanswered('build', 'so-2', 'ask.withdrawn')];
+    expect(startCard(entry({}, [startWork, doneBuild]), history))
+      .toEqual({ kind: 'next', current: expect.objectContaining({ session_id: 'build' }), start: 'review', signedOff: false, pr: null });
+    /* An interrupted Build that isn't signed off waits, as one never signed off does. */
+    expect(startCard(entry({}, [startWork, agent('build', ID, { group: 'stopped', state: 'interrupted' })]), history)).toBeNull();
+  });
+
+  /* Build ended before it opened its PR, and its ended card closed with
+     nothing handed off: the route still refuses Review as draft_pr_due, and
+     runs Build again. */
+  it('starts the current agent again once it ended without a hand-off while its draft PR is due', () => {
+    const history = [launching('build', 'build'), ...signOff('build', 'so-1', 'sign_off', true),
+      event('session.ended', 'build', { reason: 'prompt_input_exit' }), ...handoffAsk('build', 'ended-1', 'build', 'ended', null, null),
+      event('ask.withdrawn', 'build', { ask_id: 'ended-1', reason: 'gone' })];
+    expect(startCard(entry({}, [startWork, doneBuild]), history))
+      .toEqual({ kind: 'again', current: expect.objectContaining({ session_id: 'build' }), start: 'build' });
+  });
+
+  it('offers the next agent once the current one is done, signed off or not', () => {
+    expect(startCard(entry({}, [startWork, doneBuild]), [])).toEqual(expect.objectContaining({ kind: 'next', start: 'review', signedOff: false, pr: null }));
+    expect(startCard(entry({ work_kind: 'general', flow_step: 'start_work' }, [startWork]), []))
+      .toEqual(expect.objectContaining({ kind: 'next', start: 'answer' }));
+  });
+
+  it('offers nothing while the current agent works, waits, or sits idle unsigned', () => {
+    const signed = signOff('build', 'so-1', 'sign_off');
+    expect(startCard(entry({}, [startWork, agent('build', ID)]), signed)).toBeNull();
+    expect(startCard(entry({}, [startWork, agent('build', ID, { group: 'needs_you', state: 'needs_you' })]), signed)).toBeNull();
+    expect(startCard(entry({}, [startWork, idleBuild]), [])).toBeNull();
+    expect(startCard(entry({}, [startWork, idleBuild]), signOff('build', 'so-1', 'send_back'))).toBeNull();
+  });
+
+  it('offers the next agent once a signed-off current agent stopped, failed or was interrupted, and not before it is signed off', () => {
+    for (const state of ['stopped', 'failed', 'interrupted'] as const) {
+      const stopped = agent('build', ID, { group: 'stopped', state });
+      expect(startCard(entry({}, [startWork, stopped]), handedOn)).toEqual(expect.objectContaining({ kind: 'next', start: 'review', signedOff: true }));
+      expect(startCard(entry({}, [startWork, stopped]), [])).toBeNull();
+    }
+  });
+
+  /* The user answered Start on Review's ask: the sidecar refuses a second
+     Start as go_pending until Review's launch uses the go, and the page shows
+     that go's saved Start row meanwhile. */
+  it('offers nothing while a Start the user gave waits for its launch, and offers it again once that launch failed and Not now answered', () => {
+    const signed = signOff('build', 'so-1', 'sign_off');
+    const go = nextAsk('build', 'next-1', 'start');
+    expect(startCard(entry({}, [startWork, idleBuild]), [...signed, ...go])).toBeNull();
+    expect(startCard(entry({}, [startWork, doneBuild]), go)).toBeNull();
+    const reopened = event('ask.opened', 'build', { ask_id: 'next-1', kind: 'next_agent' });
+    const notNow = event('ask.answered', 'build', { ask_id: 'next-1', decision: 'not_now', pick: null });
+    expect(startCard(entry({}, [startWork, idleBuild]), [...signed, ...go, reopened, notNow])).toEqual(expect.objectContaining({ kind: 'next', start: 'review' }));
+  });
+
+  /* An ended card's Run again opens Build's next ask with redo_of, and the
+     user's Start on it records a go: Build runs again, so Review waits. */
+  it("offers nothing after an ended card's Run again and the Start that follows it, until the new Build joins", () => {
+    const history = [...nextAsk('build', 'ended-1', 'rerun', null), ...nextAsk('build', 'next-2', 'start')];
+    expect(startCard(entry({}, [startWork, doneBuild]), history)).toBeNull();
+    const again = agent('build-2', ID, { group: 'working', state: 'starting' });
+    expect(startCard(entry({}, [startWork, doneBuild, again]), [...history, launching('build-2', 'build')])).toBeNull();
+  });
+
+  it('offers nothing once the next agent joined, or while a hand-off ask of the current agent waits', () => {
+    const review = agent('review', ID, { name: 'Review', flow_agent: 'review', group: 'working', state: 'starting' });
+    expect(startCard(entry({}, [startWork, doneBuild, review]), [])).toBeNull();
+    const next = ask('next-1', { kind: 'next_agent', session_id: 'build', work_item_id: ID, opened_seq: 9,
+      handoff: { kind: 'next', flow_agent: 'build', report_written: true, note: null } });
+    expect(startCard(entry({}, [startWork, doneBuild], [next]), [])).toBeNull();
+    /* Another agent's question leaves the card. */
+    const question = ask('q-1', { kind: 'question', session_id: 'anton', work_item_id: ID });
+    expect(startCard(entry({}, [startWork, doneBuild], [question]), [])).not.toBeNull();
+  });
+
+  it("offers nothing after the flow's last agent, or with no current agent", () => {
+    const review = agent('review', ID, { name: 'Review', flow_agent: 'review', group: 'ended', state: 'done' });
+    expect(startCard(entry({ flow_step: 'review' }, [startWork, doneBuild, review]), [])).toBeNull();
+    expect(startCard(entry({}, [startWork]), [])).toBeNull();
+  });
+
+  it.each(['done', 'dropped', 'combined', 'draft'] as const)('offers nothing on a %s work item', state => {
+    expect(startCard(entry({ state }, [startWork, doneBuild]), signOff('build', 'so-1', 'sign_off'))).toBeNull();
+    expect(startCard(entry({ state }, [startWork, doneBuild]), endedWithNoHandoff('build', 'build', 'rerun'))).toBeNull();
+  });
+});
+
+describe('endedWithoutHandoff', () => {
+  it("reads the sidecar's ended card after the session's latest launch, and no hand-off since but a run again's", () => {
+    expect(endedWithoutHandoff(endedWithNoHandoff('build', 'build', null), 'build')).toBe(true);
+    expect(endedWithoutHandoff(endedWithNoHandoff('build', 'build', 'rerun'), 'build')).toBe(true);
+    const rerun = [...endedWithNoHandoff('build', 'build', 'rerun'), ...handoffAsk('build', 'next-2', 'build', 'next', 'build', 'not_now')];
+    expect(endedWithoutHandoff(rerun, 'build')).toBe(true);
+    /* The card's Start opened the next agent's ask, which hands off, whatever its answer. */
+    const onward = [...endedWithNoHandoff('build', 'build', 'start'), ...handoffAsk('build', 'next-3', 'build', 'next', null, 'not_now')];
+    expect(endedWithoutHandoff(onward, 'build')).toBe(false);
+  });
+
+  it("reads no end without a hand-off for another session, a card before the latest launch, or an end with no card", () => {
+    expect(endedWithoutHandoff(endedWithNoHandoff('build', 'build', null), 'review')).toBe(false);
+    expect(endedWithoutHandoff([...endedWithNoHandoff('build', 'build', 'rerun'), launching('build', 'build')], 'build')).toBe(false);
+    expect(endedWithoutHandoff([launching('build', 'build'), event('session.ended', 'build', { reason: 'prompt_input_exit' })], 'build'))
+      .toBe(false);
+    /* A next-agent ask with no hand-off, such as a coordinator's proposal, names no end. */
+    expect(endedWithoutHandoff([launching('build', 'build'), event('ask.opened', 'build', { ask_id: 'p-1', kind: 'next_agent' })], 'build'))
+      .toBe(false);
+  });
+});
+
+describe("the Start card's run again", () => {
+  const doneReview = agent('review', ID, { name: 'Review', flow_agent: 'review', group: 'ended', state: 'done' });
+  const reviewing = (sessions: InboxAgent[], openAsks: FactoryAsk[] = []) => entry({ flow_step: 'review' }, sessions, openAsks);
+  const endedCard = (sessionId: string, flowAgent: FlowAgent) => ask('ended-' + sessionId, { kind: 'next_agent', session_id: sessionId,
+    work_item_id: ID, opened_seq: 40, summary: 'Review ended without a hand-off.',
+    handoff: { kind: 'ended', flow_agent: flowAgent, report_written: false, note: null } });
+
+  it('starts the last agent again once it ended without a hand-off and its card closed with nothing handed off', () => {
+    const history = [...endedWithNoHandoff('review', 'review', 'rerun'), ...handoffAsk('review', 'next-2', 'review', 'next', 'review', 'not_now')];
+    expect(startCard(reviewing([startWork, doneBuild, doneReview]), history))
+      .toEqual({ kind: 'again', current: expect.objectContaining({ session_id: 'review' }), start: 'review' });
+    const withdrawn = [...endedWithNoHandoff('review', 'review', null), event('ask.withdrawn', 'review', { ask_id: 'ended-review', reason: 'gone' })];
+    expect(startCard(reviewing([startWork, doneBuild, doneReview]), withdrawn)).toEqual(expect.objectContaining({ kind: 'again', start: 'review' }));
+  });
+
+  /* The ended card offered Rerun and Start Review. Once it closed with
+     nothing handed off, the page keeps the agent after it, which the route
+     accepts, so Review stays reachable without running Build again. */
+  it('offers Review once Build is done, though Build ended without a hand-off and its card closed with nothing handed off', () => {
+    const history = [...endedWithNoHandoff('build', 'build', 'rerun'), ...handoffAsk('build', 'next-2', 'build', 'next', 'build', 'not_now')];
+    expect(startCard(entry({}, [startWork, doneBuild]), history))
+      .toEqual({ kind: 'next', current: expect.objectContaining({ session_id: 'build' }), start: 'review', signedOff: false, pr: null });
+    const onward = [...endedWithNoHandoff('build', 'build', 'start'), ...handoffAsk('build', 'next-3', 'build', 'next', null, 'not_now')];
+    expect(startCard(entry({}, [startWork, doneBuild]), onward)).toEqual(expect.objectContaining({ kind: 'next', start: 'review' }));
+  });
+
+  it('starts an agent again that ended without a hand-off when it is neither done nor signed off', () => {
+    const stopped = agent('build', ID, { group: 'stopped', state: 'stopped' });
+    /* The sign-off comes first: a draft PR due counts the hand-offs after it. */
+    const signed = signOff('build', 'so-1', 'sign_off');
+    const history = [...endedWithNoHandoff('build', 'build', 'rerun'), ...handoffAsk('build', 'next-2', 'build', 'next', 'build', 'not_now')];
+    expect(startCard(entry({}, [startWork, stopped]), history))
+      .toEqual({ kind: 'again', current: expect.objectContaining({ session_id: 'build' }), start: 'build' });
+    expect(startCard(entry({}, [startWork, stopped]), [...signed, ...history]))
+      .toEqual(expect.objectContaining({ kind: 'next', start: 'review', signedOff: true }));
+  });
+
+  /* Start work's ended card offers Rerun alone until the user signs its
+     draft off (agent_ended in cowork-server's handoffs.py), and the route
+     refuses Build as sign_off_required, so the page offers Start work again. */
+  it("starts Start work again once it ended without a hand-off before its draft was signed off, and offers Build once it was", () => {
+    const starting = (sessions: InboxAgent[]) => entry({ flow_step: 'start_work' }, sessions);
+    const signed = signOff('start', 'so-1', 'sign_off');
+    const history = [...endedWithNoHandoff('start', 'start_work', 'rerun'),
+      ...handoffAsk('start', 'next-2', 'start_work', 'next', 'start', 'not_now')];
+    expect(startCard(starting([startWork]), history))
+      .toEqual({ kind: 'again', current: expect.objectContaining({ session_id: 'start' }), start: 'start_work' });
+    expect(startCard(starting([startWork]), [...signed, ...history]))
+      .toEqual(expect.objectContaining({ kind: 'next', start: 'build', signedOff: true }));
+    /* With no end without a hand-off, a done Start work offers Build as before. */
+    expect(startCard(starting([startWork]), [])).toEqual(expect.objectContaining({ kind: 'next', start: 'build', signedOff: false }));
+  });
+
+  /* The ended card offers Run again, and the next agent when one follows, so
+     it stays the page's one Start while it is open. */
+  it('offers nothing while the ended card is open, or while the run again it opened waits', () => {
+    expect(startCard(reviewing([startWork, doneBuild, doneReview], [endedCard('review', 'review')]),
+      endedWithNoHandoff('review', 'review', null))).toBeNull();
+    const rerun = handoffAsk('review', 'next-2', 'review', 'next', 'review', null);
+    const waiting = ask('next-2', { kind: 'next_agent', session_id: 'review', work_item_id: ID, opened_seq: 41,
+      handoff: { kind: 'next', flow_agent: 'review', report_written: false, note: null, redo_of: 'review' } });
+    expect(startCard(reviewing([startWork, doneBuild, doneReview], [waiting]), [...endedWithNoHandoff('review', 'review', 'rerun'), ...rerun]))
+      .toBeNull();
+    /* The user's Start on the run again recorded a go: Review waits for its launch. */
+    const go = [...endedWithNoHandoff('review', 'review', 'rerun'), rerun[0],
+      event('ask.answered', 'review', { ask_id: 'next-2', decision: 'start', pick: PICK })];
+    expect(startCard(reviewing([startWork, doneBuild, doneReview]), go)).toBeNull();
+  });
+
+  it('offers nothing while the agent runs again, or once a newer agent of the step joined', () => {
+    const history = endedWithNoHandoff('review', 'review', 'rerun');
+    expect(startCard(reviewing([startWork, doneBuild, agent('review', ID, { name: 'Review', flow_agent: 'review' })]), history)).toBeNull();
+    const again = agent('review-2', ID, { name: 'Review', flow_agent: 'review', group: 'idle', state: 'idle' });
+    expect(startCard(reviewing([startWork, doneBuild, doneReview, again]), history)).toBeNull();
+  });
+
+  it("starts Start work again on a work item with no kind, which has no agent after it", () => {
+    const kindless = (sessions: InboxAgent[]) => entry({ work_kind: null, flow_step: 'start_work' }, sessions);
+    expect(startCard(kindless([startWork]), [...endedWithNoHandoff('start', 'start_work', 'rerun'),
+      ...handoffAsk('start', 'next-2', 'start_work', 'next', 'start', 'not_now')]))
+      .toEqual({ kind: 'again', current: expect.objectContaining({ session_id: 'start' }), start: 'start_work' });
+    expect(startCard(kindless([startWork]), [])).toBeNull();
+    expect(startCard(kindless([startWork]), signOff('start', 'so-1', 'sign_off'))).toBeNull();
+  });
+});
+
+describe('signOffAgent', () => {
+  it("names the current agent while it runs, the newest of its step", () => {
+    const old = agent('build-1', ID, { group: 'ended', state: 'done' });
+    const running = agent('build-2', ID, { group: 'needs_you', state: 'needs_you' });
+    expect(signOffAgent(entry({}, [startWork, old, running]), [])?.session_id).toBe('build-2');
+    expect(signOffAgent(entry({}, [startWork, agent('build', ID)]), [])?.session_id).toBe('build');
+  });
+
+  it('names none once the user signed the running agent off, since the gate refuses a second sign-off', () => {
+    const running = agent('build', ID);
+    expect(signOffAgent(entry({}, [startWork, running]), signOff('build', 'so-1', 'sign_off'))).toBeNull();
+    expect(signOffAgent(entry({}, [startWork, running]), signOff('build', 'so-1', 'send_back'))?.session_id).toBe('build');
+    expect(signOffAgent(entry({}, [startWork, running]), signOff('review', 'so-2', 'sign_off'))?.session_id).toBe('build');
+    /* A newer sign-off ask that closed with no answer leaves Build not signed off, and the gate opens one again. */
+    const withdrawn = [...signOff('build', 'so-1', 'sign_off', true), ...unanswered('build', 'so-3', 'ask.withdrawn')];
+    expect(signOffAgent(entry({}, [startWork, running]), withdrawn)?.session_id).toBe('build');
+  });
+
+  it('names none for an idle or ended current agent, or on a step with no sign-off', () => {
+    expect(signOffAgent(entry({}, [startWork, idleBuild]), [])).toBeNull();
+    expect(signOffAgent(entry({}, [startWork, doneBuild]), [])).toBeNull();
+    const answer = agent('anton', ID, { name: 'Answer', flow_agent: 'answer' });
+    expect(signOffAgent(entry({ work_kind: 'general', flow_step: 'answer' }, [startWork, answer]), [])).toBeNull();
+  });
+
+  it("names Start work only while it has Cowork's tools", () => {
+    const withTools = agent('start', ID, { name: 'Start work', flow_agent: 'start_work' });
+    expect(signOffAgent(entry({ flow_step: 'start_work' }, [withTools]), [])?.session_id).toBe('start');
+    expect(signOffAgent(entry({ flow_step: 'start_work' }, [{ ...withTools, tools_cause: 'sideload_flags' }]), [])).toBeNull();
+    const build = agent('build', ID, { tools_cause: 'sideload_flags' });
+    expect(signOffAgent(entry({}, [startWork, build]), [])?.session_id).toBe('build');
+  });
+
+  it.each(['done', 'dropped', 'combined', 'draft'] as const)('names none on a %s work item', state => {
+    expect(signOffAgent(entry({ state }, [startWork, agent('build', ID)]), [])).toBeNull();
+  });
+});
+
+describe('showsDraftFrame', () => {
+  it('shows the frame on a Draft work item no agent has joined', () => {
+    expect(showsDraftFrame(entry({ state: 'draft' }, []))).toBe(true);
+    /* A first start that failed to launch, or a change of kind, opens its ask again, whose row has its own Start. */
+    const first = ask('first-1', { kind: 'next_agent', work_item_id: ID, opened_seq: 3, summary: 'Start Start work?' });
+    expect(showsDraftFrame(entry({ state: 'draft' }, [], [first]))).toBe(false);
+    expect(showsDraftFrame(entry({ state: 'draft' }, [], [{ ...first, state: 'answered' }]))).toBe(true);
+    expect(showsDraftFrame(entry({ state: 'draft' }, [], [ask('q-1', { kind: 'question', work_item_id: ID })]))).toBe(true);
+    expect(showsDraftFrame(entry({ state: 'draft' }, [agent('start', ID, { flow_agent: 'start_work', state: 'starting' })]))).toBe(false);
+    expect(showsDraftFrame(entry({ state: 'in_progress' }, []))).toBe(false);
+    expect(showsDraftFrame(entry({ state: 'draft', item_type: 'todo' }, []))).toBe(false);
+    for (const state of ['done', 'dropped', 'combined'] as const) expect(showsDraftFrame(entry({ state }, []))).toBe(false);
+  });
+});
+
+describe("a signed-off agent's time and its Continue", () => {
+  const review: ContinueAgent = { session_id: 'review', harness: 'claude_code', state: 'idle' };
+
+  it('gives the time of the answer that signed the agent off, and null while it is not signed off', () => {
+    const events = signOff('review', 'so-1', 'sign_off');
+    expect(signedOffAt(events, 'review')).toBe(events[1].at);
+    expect(signedOffAt([...events, ...unanswered('review', 'so-2', null)], 'review')).toBeNull();
+    expect(signedOffAt(signOff('review', 'so-3', 'send_back'), 'review')).toBeNull();
+  });
+
+  it('offers Continue on the answered ask to an idle agent at its signed-off step whose work goes on, on every harness with a sender', () => {
+    expect(continueAsk(signOff('review', 'so-1', 'sign_off', true), review, 'sign_off', [])).toBe('so-1');
+    expect(continueAsk(signOff('review', 'so-1', 'sign_off', true), { ...review, harness: 'codex_tab' }, 'sign_off', [])).toBe('so-1');
+    expect(continueAsk(signOff('review', 'so-1', 'sign_off', true), { ...review, harness: 'codex_engine' }, 'sign_off', [])).toBe('so-1');
+    expect(continueAsk(signOff('build', 'so-2', 'sign_off', true), { ...review, session_id: 'build' }, 'sign_off', [])).toBe('so-2');
+  });
+
+  /* Only the sidecar's `continue_line` says the agent's own work goes on
+     after its Sign off, Review's and PR review's included. */
+  it('offers it to no agent whose answer the sidecar did not mark continue_line', () => {
+    expect(continueAsk(signOff('review', 'so-1', 'sign_off'), review, 'sign_off', [])).toBeNull();
+    expect(continueAsk(signOff('pr', 'so-2', 'sign_off'), { ...review, session_id: 'pr' }, 'sign_off', [])).toBeNull();
+    expect(continueAsk(signOff('build', 'so-3', 'sign_off'), { ...review, session_id: 'build' }, 'sign_off', [])).toBeNull();
+  });
+
+  it('never offers it before the sign-off, while a sign-off ask waits, or after a Send back', () => {
+    expect(continueAsk([], review, 'sign_off', [])).toBeNull();
+    expect(continueAsk(unanswered('review', 'so-1', null), review, 'sign_off', [])).toBeNull();
+    expect(continueAsk(signOff('review', 'so-2', 'send_back'), review, 'sign_off', [])).toBeNull();
+    const events = signOff('review', 'so-3', 'sign_off', true);
+    const waiting = ask('so-4', { kind: 'sign_off', session_id: 'review', work_item_id: ID });
+    expect(continueAsk(events, review, 'sign_off', [waiting])).toBeNull();
+    expect(continueAsk(events, review, 'sign_off', [{ ...waiting, state: 'answered' }])).toBe('so-3');
+    expect(continueAsk(events, review, 'sign_off', [{ ...waiting, session_id: 'other' }])).toBe('so-3');
+  });
+
+  it('never offers it to a working, waiting or stopped agent, one past its Sign-off step, or an Anton agent', () => {
+    const events = signOff('review', 'so-1', 'sign_off', true);
+    expect(continueAsk(events, { ...review, state: 'working' }, 'sign_off', [])).toBeNull();
+    expect(continueAsk(events, { ...review, state: 'needs_you' }, 'sign_off', [])).toBeNull();
+    expect(continueAsk(events, { ...review, state: 'stopped' }, 'sign_off', [])).toBeNull();
+    expect(continueAsk(events, { ...review, state: null }, 'sign_off', [])).toBeNull();
+    expect(continueAsk(events, review, 'ask_for_reviews', [])).toBeNull();
+    expect(continueAsk(events, review, null, [])).toBeNull();
+    expect(continueAsk(events, { ...review, harness: 'anton' }, 'sign_off', [])).toBeNull();
+    expect(continueAsk(events, { ...review, harness: null }, 'sign_off', [])).toBeNull();
+  });
+});

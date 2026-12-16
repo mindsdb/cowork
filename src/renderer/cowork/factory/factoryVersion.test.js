@@ -17,7 +17,7 @@ vi.mock('../../platform/host', async (importOriginal) => ({
 vi.mock('../lib/analytics', () => ({ setAntonInstallId: vi.fn() }));
 
 import {
-  fetchFactoryVersion, compareFactoryApiMarkers, servesFactoryApiVersion, isFactoryApiMarker,
+  fetchFactoryVersion, compareFactoryApiMarkers, servesFactoryApiMarker, servesFactoryApiVersion, isFactoryApiMarker,
   BRANCH_MAX_CHARS, FACTORY_API_MARKERS, FACTORY_API_MARKER_MAX_CHARS, FACTORY_API_MARKER_PATTERN,
 } from './factoryVersion';
 import { SHORT_REQUEST_TIMEOUT_MS } from '../api';
@@ -97,6 +97,19 @@ describe('servesFactoryApiVersion', () => {
     ['no read yet', null, 2, false],
   ])('answers %s', (_label, result, version, expected) => {
     expect(servesFactoryApiVersion(result, version)).toBe(expected);
+  });
+});
+
+describe('servesFactoryApiMarker', () => {
+  it.each([
+    ['a sidecar that lists the marker', read(), 'factory-api-110', true],
+    ['a sidecar that lacks the marker', read(), 'skill-layers', false],
+    ['an older, integer sidecar', { ...read(), version: '110', markers: null }, 'factory-api-110', false],
+    ['a missing Factory route', { kind: 'missing' }, 'factory-api-110', false],
+    ['a failed read', { kind: 'failed' }, 'factory-api-110', false],
+    ['no read yet', null, 'factory-api-110', false],
+  ])('answers %s', (_label, result, marker, expected) => {
+    expect(servesFactoryApiMarker(result, marker)).toBe(expected);
   });
 });
 

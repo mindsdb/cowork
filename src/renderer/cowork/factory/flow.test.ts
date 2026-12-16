@@ -11,6 +11,7 @@ describe('flowFor', () => {
     ['general', ['start_work', 'answer']],
     ['debug', ['start_work', 'debug', 'review']],
     ['feature', ['start_work', 'build', 'review']],
+    [null, ['start_work']],
   ] as const)('runs %s as %j', (kind, agents) => {
     expect(flowFor(kind)).toEqual(agents);
   });
@@ -24,7 +25,7 @@ describe('flowFor', () => {
   it("gives Fix my PR's agent the writers' permission", () => {
     const [agent] = flowFor('pr_fix');
     expect(writesCode(agent)).toBe(true);
-    expect(claudeRecommendation(agent)).toEqual({ harness: 'claude_code', start: 'plan', afterPlanGo: 'acceptEdits' });
+    expect(claudeRecommendation(agent)).toEqual({ harness: 'claude_code', start: 'plan', afterPlanGo: 'default' });
     expect(claudeRecommendation(agent)).toEqual(claudeRecommendation('build'));
   });
 });

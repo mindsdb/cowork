@@ -14,7 +14,7 @@ export function NewWorkCoordinatorGroup() {
   const { t } = useTranslation('settings');
   const { state, retry } = useNewWorkCoordinator();
   if (state.status === 'failed') {
-    return <p role="alert" className="font-body text-sm text-ink-3 m-0">
+    return <p role="alert" className="font-body text-sm text-ink-3 m-0 mb-3.5">
       {t('factoryWork.newWork.coordinator.readFailed')}{' '}
       <Button type="button" variant="subtle" size="xs" onClick={retry}>{t('factoryWork.newWork.coordinator.retry')}</Button>
     </p>;

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { copyText } from '../../lib/clipboard';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
-import type { AskProposal, ClaudeAskProposal, FactoryAsk } from '../asks/types';
+import type { AntonWriteApproval, AskProposal, ClaudeAskProposal, FactoryAsk } from '../asks/types';
 import { AskAnswerRefused } from '../asks/useFactoryAsks';
 import type { LaunchResult } from '../../../../shared/factory-launch';
 import { readFirstStart } from './firstStart';
@@ -14,6 +14,7 @@ const host = vi.hoisted(() => ({
     held_by: null, holder_session_id: null, holder_busy: false, holder_background: false, holder_state_since: null, uncommitted: [], ports: {},
   } })),
   mindshubNotices: vi.fn(async () => []), supportsEngine: vi.fn(), supportsHostedClaude: vi.fn(), preflight: vi.fn(), readMemory: vi.fn(), readPermission: vi.fn(), launch: vi.fn(),
+  checkBranch: vi.fn(),
 }));
 const fetchProject = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform/host', async importActual => ({
@@ -23,6 +24,9 @@ vi.mock('../../code/api', () => ({
   codingApi: { project: fetchProject, models: async () => ({ items: ['gpt-example'] }) }, projectResources: (project: { resources: unknown[] }) => project.resources,
 }));
 vi.mock('../../lib/clipboard', () => ({ copyText: vi.fn() }));
+vi.mock('../projectSettings/FactoryProjectSettings', async importActual => ({
+  ...await importActual<typeof import('../projectSettings/FactoryProjectSettings')>(), useOpenBackendSettings: () => undefined,
+}));
 vi.mock('./firstStart', async importActual => ({
   ...await importActual<typeof import('./firstStart')>(), readFirstStart: vi.fn(),
 }));
@@ -138,7 +142,7 @@ describe("a next agent's proposal", () => {
     onAnswer.mockResolvedValue(undefined);
     render(cards(fromCoordinator(agent)));
     await userEvent.click(screen.getByRole('button', { name: 'Not now' }));
-    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('ask12', { decision: 'not_now', opened_seq: 37 });
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('ask12', { decision: 'not_now', opened_seq: 37, memory_level: 'normal' });
     expect(host.launch).not.toHaveBeenCalled();
   });
 
@@ -190,10 +194,15 @@ describe("a next agent's proposal", () => {
   });
 
   /* The go check closes a coordinator's proposal whose work item changed
-     after the click. The card says so before and after it closes, rather than
-     ask for another Start. Cowork's own card keeps the line that asks for one. */
-  it("says a coordinator's Start found its work item changed, and keeps the reason once the card closes", async () => {
-    onAnswer.mockResolvedValue({ ok: false, refusal: { code: 'go_refused', go: 'go_changed' } });
+     after the click, and the branch route refuses one whose ask changed. The
+     card says so before and after it closes, rather than ask for another
+     Start. Cowork's own card keeps the line that asks for one. */
+  const changedGo = [
+    ['the go check', { code: 'go_refused', go: 'go_changed' }],
+    ['the branch route', { code: 'start_answer_refused', reason: 'ask_changed' }],
+  ] as const;
+  it.each(changedGo)("says a coordinator's Start found its work item changed at %s, and keeps the reason once the card closes", async (_at, refusal) => {
+    onAnswer.mockResolvedValue({ ok: false, refusal });
     const view = render(cards(fromCoordinator('start_work')));
     await waitFor(() => expect(start()).toBeEnabled());
     await userEvent.click(start());
@@ -205,8 +214,8 @@ describe("a next agent's proposal", () => {
     expect(screen.queryByRole('button', { name: /^Start$/ })).toBeNull();
   });
 
-  it("asks for another Start when Cowork's own proposal changed before its go check", async () => {
-    onAnswer.mockResolvedValue({ ok: false, refusal: { code: 'go_refused', go: 'go_changed' } });
+  it.each(changedGo)("asks for another Start when Cowork's own proposal changed, refused at %s", async (_at, refusal) => {
+    onAnswer.mockResolvedValue({ ok: false, refusal });
     render(cards(proposed('start_work')));
     await waitFor(() => expect(start()).toBeEnabled());
     await userEvent.click(start());
@@ -542,17 +551,19 @@ describe("a next agent's proposal", () => {
     expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent('High');
   });
 
-  /* Start stays off on a later agent's card, so the card reads no memory,
-     runs no checks and reads no project. A first agent's card runs all three. */
+  /* Start stays off on a later agent's card, so the card runs no checks and
+     reads no project. A first agent's card runs both. Both cards read memory,
+     since both offer Not now, which carries the reading. */
   it.each([
     ['a first agent', 'pr_review', true], ['a later agent', 'build', false],
   ] as const)("runs the start checks only on %s's card", async (_label, agent, runs) => {
     render(cards(fromCoordinator(agent)));
     await screen.findByRole('button', { name: /^Start$/ });
     await new Promise(resolve => setTimeout(resolve, 0));
-    for (const read of [host.readMemory, host.preflight, fetchProject]) {
+    for (const read of [host.preflight, fetchProject]) {
       expect(read.mock.calls.length > 0).toBe(runs);
     }
+    expect(host.readMemory).toHaveBeenCalled();
   });
 
   it.each([
@@ -764,5 +775,151 @@ describe("the checks a Codex tab's spawn refused after the go", () => {
     await readsAnswered();
     await waitFor(() => expect(start()).toBeEnabled());
     expect(screen.queryByText(reserved)).toBeNull();
+  });
+});
+
+describe("a hand-off's suggested picks on the card", () => {
+  const suggestion = { by: 'build', pick: { harness: 'claude_code', model: null, effort: 'high', ultracode: false } } as const;
+  const handoff = (fields: Partial<ClaudeAskProposal> = {}): FactoryAsk => ({
+    ...proposed('review'), ask_id: 'ask-handoff', summary: 'Build is done.',
+    handoff: { kind: 'next', flow_agent: 'build', report_written: true },
+    proposal: { ...proposal, flow_agent: 'review', effort: 'high', start_line: 'Review work item 12.', ...fields },
+  });
+
+  it('names the suggesting agent beside the title and tags the effort pill', () => {
+    render(cards(handoff({ suggestion })));
+    const title = screen.getByRole('heading', { name: 'Start Review?' });
+    expect(title.parentElement).toHaveTextContent(/^Start Review\?Build suggests these picks$/);
+    expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^HighSuggested$/);
+  });
+
+  it('shows neither without a suggestion, nor on a coordinator’s proposal', () => {
+    const { unmount } = render(cards(handoff()));
+    expect(screen.queryByText(/suggests these picks/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent(/^High$/);
+    unmount();
+    render(cards(proposed('start_work', { ...coordinator, start_line: 'Fix the flaky login test.', effort: 'high', suggestion })));
+    expect(screen.queryByText(/suggests these picks/)).toBeNull();
+    expect(screen.queryByText('Suggested')).toBeNull();
+  });
+});
+
+/* Auto starts an Anton agent that writes code only while Anton's write
+   approval holds every write, so that agent's card says why Auto won't, in
+   one warning row, as the Codex · MindsHub line warns. An agent that writes
+   no code needs no write approval. */
+describe("an Anton hand-off's line on Anton's write approval", () => {
+  const line = 'Start on work item 00000012.';
+  const antonHandoff = (flowAgent: AskProposal['flow_agent'], approval?: AntonWriteApproval): FactoryAsk => ({
+    ...proposed(flowAgent), ask_id: 'gate-12', session_id: 'start-12', agent_name: 'Start work', opened_seq: 41, summary: 'Start work is done.',
+    answerable_in: ['inbox', 'tab'], handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+    proposal: { ...proposal, flow_agent: flowAgent, harness: 'anton', launch_mode: null, start_line: line,
+      start_line_heads: { claude_code: line, codex_engine: line, codex_tab: line, anton: line } },
+    ...(approval && { anton_write_approval: approval }),
+  });
+  const OFF = 'Anton’s write approval (ANTON_WRITE_APPROVAL) is off, so this agent’s writes run with no card in the Inbox, and Auto won’t start it.';
+  const UNCHECKED = 'Anton’s write approval lets some writes it can’t check run with no card (ANTON_WRITE_APPROVAL_UNCHECKED isn’t all), '
+    + 'so Auto won’t start this agent.';
+  const UNREAD = 'Cowork can’t read Anton’s write approval, so Auto won’t start this agent.';
+  const HOLDS: AntonWriteApproval = { on: true, unchecked: 'all' };
+  const warnings = () => [...document.querySelectorAll('[data-factory-permission] [data-level="warning"]')].map(row => row.textContent);
+
+  /* A writer's card checks its branch name; an unanswered check leaves Start on. */
+  beforeEach(() => {
+    host.supportsEngine.mockReturnValue(true);
+    host.checkBranch.mockResolvedValue({ ok: false, error: 'unavailable' });
+  });
+
+  /* The settings the line names show as code. */
+  it.each([
+    ['Build', 'is off', 'build', { on: false, unchecked: 'all' }, OFF, ['ANTON_WRITE_APPROVAL']],
+    ['Review', 'is off', 'review', { on: false, unchecked: 'all' }, OFF, ['ANTON_WRITE_APPROVAL']],
+    ['Build', 'leaves its own unchecked writes uncarded', 'build', { on: true, unchecked: 'own' }, UNCHECKED, ['ANTON_WRITE_APPROVAL_UNCHECKED', 'all']],
+    ['Debug', 'leaves every unchecked write uncarded', 'debug', { on: true, unchecked: 'off' }, UNCHECKED, ['ANTON_WRITE_APPROVAL_UNCHECKED', 'all']],
+    ['Build', "can't be read", 'build', undefined, UNREAD, []],
+    ['Review', "can't be read", 'review', undefined, UNREAD, []],
+  ] as const)("says on %s's card why Auto won't start it while the write approval %s", async (_agent, _state, flowAgent, approval, text, code) => {
+    render(cards(antonHandoff(flowAgent, approval)));
+    await waitFor(() => expect(warnings()).toEqual([text]));
+    expect([...document.querySelectorAll('[data-factory-permission] code')].map(element => element.textContent)).toEqual(code);
+  });
+
+  it.each([
+    ["Build's card while the write approval holds every write", 'build', HOLDS],
+    ["Review's card while the write approval holds every write", 'review', HOLDS],
+    ["Answer's card, which writes no code, with the write approval off", 'answer', { on: false, unchecked: 'off' }],
+    ["PR review's card, which writes no code, while it can't be read", 'pr_review', undefined],
+  ] as const)('shows no line on %s', async (_case, flowAgent, approval) => {
+    render(cards(antonHandoff(flowAgent, approval)));
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(warnings()).toEqual([]);
+    expect(screen.queryByText(/Auto won’t start/)).toBeNull();
+  });
+});
+
+/* Anton's refusal of a go for the sidecar's Anton or the Project meets the
+   same go again, so the sidecar reopens its ask at a new opened_seq, and the
+   user can start the agent on another harness. */
+describe("a hand-off's go that Anton refused", () => {
+  const line = 'Answer on work item 00000012.';
+  const handoff = (fields: Partial<FactoryAsk> = {}): FactoryAsk => ({
+    ...proposed('answer'), ask_id: 'gate-12', session_id: 'start-12', agent_name: 'Start work', opened_seq: 41, summary: 'Start work is done.',
+    answerable_in: ['inbox', 'tab'], handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+    proposal: { ...proposal, flow_agent: 'answer', harness: 'anton', launch_mode: null, start_line: line,
+      start_line_heads: { claude_code: line, codex_engine: line, codex_tab: line, anton: line } },
+    ...fields,
+  });
+  const inbox = (ask: FactoryAsk) => <FactoryAskCards retainStarts asks={[ask]} onAnswer={onAnswer} onOpenTerminal={vi.fn()} />;
+
+  it.each([
+    ['anton_too_old', { code: 'anton_too_old', problem: 'too_old', installed: '2.26.12.10.1rc4', required: '2.26.12.10.1rc5.dev0' },
+      'Anton 2.26.12.10.1rc4 is too old for Factory'],
+    ['anton_git_source_unwritable', { code: 'go_refused', go: 'anton_git_source_unwritable' },
+      'Anton can’t stage changes in a repository outside this Project. Open that repository as the Project folder, then start again.'],
+    ['anton_port_name_not_supported', { code: 'anton_port_name_not_supported', port: 'web-ui' },
+      'Anton can’t pass the port web-ui to its cells. Rename it in Project settings, then start again.'],
+  ] as const)('shows %s on the reopened card, and starts it on Claude Code', async (reason, refusal, text) => {
+    host.supportsEngine.mockReturnValue(true);
+    onAnswer.mockResolvedValueOnce({ ok: false, refusal });
+    const view = render(inbox(handoff()));
+    await waitFor(() => expect(start()).toBeEnabled());
+    await userEvent.click(start());
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledOnce());
+    expect(onAnswer.mock.calls[0][1].pick.harness).toBe('anton');
+    /* The sidecar reopened the ask with the go's Anton pick. */
+    view.rerender(inbox(handoff({ state: 'answered', decision: 'start' })));
+    view.rerender(inbox(handoff({ opened_seq: 42, launch_failure_reason: reason })));
+    const card = () => within(document.querySelector<HTMLElement>('[data-factory-opening="seq:42"]')!);
+    expect(await card().findByText(text)).toBeVisible();
+    await userEvent.click(card().getByRole('button', { name: 'Agents Anton' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude · your sign-in' }));
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(screen.queryByText(text)).toBeNull();
+    onAnswer.mockResolvedValueOnce(success);
+    await userEvent.click(start());
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(2));
+    expect(onAnswer.mock.calls[1][0]).toBe('gate-12');
+    expect(onAnswer.mock.calls[1][1]).toMatchObject({ decision: 'start', opened_seq: 42, start_line: line });
+    expect(onAnswer.mock.calls[1][1].pick.harness ?? 'claude_code').toBe('claude_code');
+  });
+
+  /* A reload empties the refusals the window kept, so the reopened card
+     names the refusal from its launch_failure_reason alone. */
+  it.each([
+    ['anton_too_old', 'The Anton in Cowork’s service can’t run Factory agents. Update it in Settings › Backend, then start again.'],
+    ['anton_git_source_unwritable',
+      'Anton can’t stage changes in a repository outside this Project. Open that repository as the Project folder, then start again.'],
+    ['anton_port_name_not_supported',
+      'Anton can’t pass a configured port to its cells. Rename the port in Project settings, then start again.'],
+  ] as const)('names %s on the reopened card after a reload, until a pick off Anton', async (reason, text) => {
+    host.supportsEngine.mockReturnValue(true);
+    render(inbox(handoff({ opened_seq: 42, launch_failure_reason: reason })));
+    const card = () => within(document.querySelector<HTMLElement>('[data-factory-opening="seq:42"]')!);
+    expect(await card().findByText(text)).toBeVisible();
+    expect(card().getAllByText(text)).toHaveLength(1);
+    await userEvent.click(card().getByRole('button', { name: 'Agents Anton' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Claude · your sign-in' }));
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(screen.queryByText(text)).toBeNull();
   });
 });

@@ -355,14 +355,14 @@
     "topUpBalance": "Top up your balance",
     "modelPausedBalanceOff": "{model} is paused until {time}. {link} to keep using it.",
     "modelPausedBalanceOffMember": "{model} is paused until {time}. Ask an owner of your organization to turn on balance use.",
-    "modelPausedBalanceOffNoTime": "{model} is paused until your plan allowance resets. {link} to keep using it.",
-    "modelPausedBalanceOffNoTimeMember": "{model} is paused until your plan allowance resets. Ask an owner of your organization to turn on balance use.",
+    "modelPausedBalanceOffNoTime": "{model} is paused until more of your plan limit is available. {link} to keep using it.",
+    "modelPausedBalanceOffNoTimeMember": "{model} is paused until more of your plan limit is available. Ask an owner of your organization to turn on balance use.",
     "modelNotInPlanBalanceOff": "{model} isn't in your plan. {link} to use it from your balance.",
     "modelNotInPlanBalanceOffMember": "{model} isn't in your plan. Ask an owner of your organization to turn on balance use.",
     "modelPausedBalanceOffFunds": "{model} is paused until {time}, and your balance is empty. {link} and {funds} to keep using it.",
     "modelPausedBalanceOffFundsMember": "{model} is paused until {time}, and your balance is empty. Ask an owner of your organization to turn on balance use and add funds.",
-    "modelPausedBalanceOffNoTimeFunds": "{model} is paused until your plan allowance resets, and your balance is empty. {link} and {funds} to keep using it.",
-    "modelPausedBalanceOffNoTimeFundsMember": "{model} is paused until your plan allowance resets, and your balance is empty. Ask an owner of your organization to turn on balance use and add funds.",
+    "modelPausedBalanceOffNoTimeFunds": "{model} is paused until more of your plan limit is available, and your balance is empty. {link} and {funds} to keep using it.",
+    "modelPausedBalanceOffNoTimeFundsMember": "{model} is paused until more of your plan limit is available, and your balance is empty. Ask an owner of your organization to turn on balance use and add funds.",
     "modelNotInPlanBalanceOffFunds": "{model} isn't in your plan, and your balance is empty. {link} and {funds} to use it from your balance.",
     "modelNotInPlanBalanceOffFundsMember": "{model} isn't in your plan, and your balance is empty. Ask an owner of your organization to turn on balance use and add funds.",
     "turnOnBalanceUse": "Turn on balance use",
@@ -585,6 +585,20 @@
         "retry": "Try again",
         "saveFailed": "Couldn’t save the coordinator setting. Try again."
       }
+    },
+    "howWorkRuns": {
+      "title": "How work runs",
+      "suggestPicks": {
+        "label": "Suggest each agent’s picks",
+        "description": "Each agent suggests the next agent’s harness, model and effort when it hands off, and its plan suggests the effort and Ultracode for the build. You can change any of them before you start."
+      },
+      "mode": {
+        "label": "Mode for new work items",
+        "description": "Manual waits on you at every ask. Auto starts each next agent on its suggested picks, approves the plans of Build, Debug and Review and signs off their work, and answers a question with the option its agent suggests. It waits on you for Start work’s draft, for what reaches other people, for an ask its rules don’t cover, and for a failure. Auto works only on MindsHub: it starts no agent on your own Claude or ChatGPT sign-in, and it answers nothing such an agent asks."
+      },
+      "readFailed": "Couldn’t read the work settings.",
+      "retry": "Try again",
+      "saveFailed": "Couldn’t save this setting. Try again."
     }
   },
   "zdrUnknownSubtitle": "Unavailable right now. Try again in a moment."

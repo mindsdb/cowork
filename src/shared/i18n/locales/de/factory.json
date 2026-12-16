@@ -111,6 +111,7 @@
     "invalidStartLine": "Bearbeiten Sie die Startzeile, bevor Sie diesen Agenten starten.",
     "ended": "{agent} wurde ohne Übergabe beendet.",
     "startNext": "{agent} starten?",
+    "suggests": "{agent} schlägt diese Auswahl vor",
     "startedOn": "{agent} wurde auf {harness} gestartet.",
     "openStarted": "{agent} öffnen",
     "runsOn": "{agent} läuft mit",
@@ -124,6 +125,7 @@
     "worktreeUnavailable": "Der Arbeitsbaum für diesen Agenten ist nicht verfügbar. Sobald er bereit ist, können Sie erneut auf „Starten“ klicken."
   },
   "startBox": {
+    "suggested": "Vorgeschlagen",
     "prefillSource": {
       "kind_of_work_table": "Vorgaben für diese Arbeitsart",
       "project_default": "Vorgaben aus den Code-Einstellungen dieses Projekts",
@@ -142,8 +144,8 @@
     "noKindName": "Art: „Arbeit starten“ wählt",
     "noKindLead": "Ohne gewählte Art schlägt „Arbeit starten“ bei der Übergabe eine vor, und Sie können sie auf der Seite des Arbeitselements ändern.",
     "offReasons": {
-      "project": "Wählen Sie ein Projekt",
-      "text": "Beschreiben Sie die Arbeit"
+      "project": "Wählen Sie ein Projekt, um zu starten.",
+      "text": "Beschreiben Sie die Arbeit, um zu starten."
     },
     "model": "Modell",
     "effort": "Aufwand",
@@ -160,22 +162,8 @@
     "projectReadFailedBody": "„Starten“ bleibt aus, bis Cowork sie lesen kann.",
     "preparing": "Wird vorbereitet",
     "start": "Starten",
+    "runsOn": "Läuft mit",
     "retry": "Erneut versuchen",
-    "flows": {
-      "feature": "Drei Agenten für eine Funktion",
-      "small_fix": "Drei Agenten für eine kleine Korrektur",
-      "debug": "Drei Agenten für die Fehlersuche",
-      "pr_review": "Ein Agent für ein PR-Review",
-      "pr_fix": "Ein Agent, um Ihren PR zu korrigieren",
-      "refactor": "Drei Agenten für ein Refactoring",
-      "tests": "Drei Agenten für Tests",
-      "docs": "Drei Agenten für Dokumentation",
-      "dependency_update": "Drei Agenten für eine Abhängigkeitsaktualisierung",
-      "security": "Drei Agenten für Sicherheitsarbeit",
-      "ops": "Drei Agenten für Betriebsarbeit",
-      "architecture": "Drei Agenten für Architekturarbeit",
-      "general": "Zwei Agenten für eine allgemeine Frage"
-    },
     "createFailed": "Dieser Arbeitsauftrag konnte nicht gestartet werden. Versuchen Sie es erneut.",
     "answerFailed": "Dieser Agent konnte nicht gestartet werden. Versuchen Sie es erneut.",
     "kindLabels": {
@@ -200,7 +188,9 @@
       "invalidInput": "Prüfen Sie die Beschreibung und die Repository-Einstellungen des Projekts und versuchen Sie es erneut.",
       "existingItem": "Diese Anfrage gehört bereits zu einem Arbeitselement. Öffnen Sie es im Posteingang.",
       "updatePageNotFound": "Diese Seite ist nicht mehr in der Bibliothek. Entfernen Sie ihre Adresse, um ohne sie zu starten.",
-      "updatePageNotInText": "Die Adresse der Seite steht nicht mehr im Text, daher würde der Agent ohne sie starten. Starten Sie erneut."
+      "updatePageNotInText": "Die Adresse der Seite steht nicht mehr im Text, daher würde der Agent ohne sie starten. Starten Sie erneut.",
+      "notADraftTodo": "Dieses To-do wurde bereits gestartet oder geschlossen.",
+      "todoGone": "Dieses To-do gibt es nicht mehr."
     },
     "prFixRefusals": {
       "pr_link_missing": "Fügen Sie einen Link zu Ihrem PR ein, um „Meinen PR korrigieren“ zu verwenden.",
@@ -209,6 +199,19 @@
       "pr_not_open": "Dieser PR ist geschlossen. „Meinen PR korrigieren“ arbeitet mit einem offenen PR.",
       "pr_head_in_fork": "Der Branch dieses PRs liegt in einem Fork. „Meinen PR korrigieren“ pusht nur auf einen Branch im Repository von {project}.",
       "pr_not_yours": "Dieser PR gehört jemand anderem: Verwenden Sie PR-Review."
+    },
+    "todoNoteRefusals": {
+      "page_file_link": "Die Notiz dieses To-dos kann nicht gespeichert werden: die Datei der Seite ist ein symbolischer Link.",
+      "page_file_unreadable": "Die Notiz dieses To-dos kann nicht gespeichert werden: Cowork kann die Datei der Seite nicht lesen.",
+      "page_file_not_text": "Die Notiz dieses To-dos kann nicht gespeichert werden: die Datei der Seite ist kein gültiger UTF-8-Text.",
+      "page_file_too_large": "Die Notiz dieses To-dos kann nicht gespeichert werden: die Datei der Seite ist zu groß.",
+      "invalid_argument": "Die Notiz dieses To-dos kann nicht gespeichert werden: die Bibliothek hat den Text abgelehnt."
+    },
+    "todo": {
+      "starts": "Startet To-do: {title}",
+      "drop": "Ohne dieses To-do starten",
+      "open": "Öffnen",
+      "noteUnreadable": "Die Notiz dieses To-dos konnte nicht gelesen werden. Versuchen Sie es erneut."
     },
     "editInSkills": "In Skills bearbeiten",
     "forThisProject": "für dieses Projekt",
@@ -291,7 +294,8 @@
       "details": "Details",
       "startOff": "Start ist aus",
       "error": "Fehler",
-      "retry": "Erneut versuchen"
+      "retry": "Erneut versuchen",
+      "answer": "Antworten"
     },
     "details": {
       "handoff": "Übergabe",
@@ -314,8 +318,8 @@
     "refused": "Eine Antwort kam von außerhalb dieses Fensters. Cowork hat sie abgelehnt.",
     "planRefused": "Eine Genehmigung für diesen Plan kam von außerhalb dieses Fensters. Cowork hat sie abgelehnt. Der Plan wartet weiter auf Sie.",
     "openAgent": "Agenten öffnen",
-    "expiredAt": "Um {time} abgelaufen",
-    "engineDenied": "Um {time} abgelaufen · die Engine hat sie selbst abgelehnt",
+    "expiredAt": "Abgelaufen {time}",
+    "engineDenied": "Abgelaufen {time} · die Engine hat sie selbst abgelehnt",
     "engineAskedToRun": "Codex wollte {command} ausführen",
     "hunksUnavailable": "Keine Konfliktabschnitte verfügbar.",
     "hunksIncomplete": "Die Konfliktvorschau ist unvollständig.",
@@ -333,10 +337,16 @@
       "memory_change": "Speicheränderung",
       "session_close": "Agent beenden"
     },
+    "draftPr": {
+      "question": "{head} pushen und auf {repo} einen PR-Entwurf nach {base} öffnen?",
+      "mergesAfter": "Wird nach {prs} gemergt",
+      "agentLine": "{agent} hat seine Aufgaben abgeschlossen, und die Tests bestehen. Nichts erreicht GitHub, bevor Sie es erlauben."
+    },
     "states": {
       "open": "Offen",
       "sent": "Gesendet",
       "answered": "Beantwortet",
+      "answeredByAuto": "Von Auto beantwortet",
       "allowed": "Von Ihnen einmal erlaubt",
       "answered_in_tab": "Der Agent meldet, dass er fortgefahren ist",
       "answeredInChat": "Im Chat des Agenten beantwortet",
@@ -345,6 +355,7 @@
       "restarted": "Cowork wurde neu gestartet",
       "expired": "Abgelaufen",
       "terminal": "Im Terminal des Agenten antworten",
+      "draftPrTerminal": "Lassen Sie den Aufruf im Terminal des Agenten zu; nichts erreicht GitHub, bevor Sie hier „Einmal erlauben“ wählen.",
       "denied": "Von Ihnen abgelehnt",
       "remembered": "Regel von Ihnen genehmigt",
       "timeUp": "Zeit abgelaufen",
@@ -359,6 +370,7 @@
       "engineWithdrew": "Die Engine hat die Anfrage zurückgezogen",
       "engineFailed": "Cowork konnte die Genehmigung nicht starten",
       "questionCanceled": "Die Engine hat die Frage abgebrochen",
+      "superseded": "Durch eine neuere Anfrage ersetzt",
       "planRevised": "Plan überarbeitet",
       "conversationChanged": "Unterhaltung gewechselt",
       "notStarted": "Nicht gestartet",
@@ -377,6 +389,11 @@
       "toolOn": "{tool} für {values} verwenden?"
     },
     "stillAsksInTerminal": "Claude Code fragt in seinem Terminal weiterhin nach.",
+    "codexOutsideSandbox": "Codex führt den Befehl möglicherweise außerhalb seiner Sandbox aus.",
+    "codexTabQuestion": "Codex stellt in seinem Terminal eine Frage",
+    "claudeTabQuestion": "Claude Code stellt in seinem Terminal eine Frage",
+    "earlierAskFirst": "Beantworten Sie zuerst die frühere Anfrage von {agent}.",
+    "earlierAskFirstUnknown": "Beantworten Sie zuerst die frühere Anfrage des Agenten.",
     "reconnecting": "Die Verbindung zu Cowork wird wiederhergestellt…",
     "expiry": {
       "model_told": "Nach Ablauf der Zeit erfährt der Agent, dass keine Antwort eingegangen ist.",
@@ -415,8 +432,63 @@
       "waitsApproval": "Anton wartet noch {minutes, plural, one {# Min.} other {# Min.}} und macht dann ohne die Änderung weiter · Mehr Zeit fügt 5 Minuten hinzu",
       "moreTime": "Mehr Zeit",
       "moreTimeFailed": "Cowork konnte keine zusätzliche Zeit hinzufügen.",
-      "expiredQuestion": "Um {time} abgelaufen · Anton hat erfahren, dass keine Antwort kam",
-      "expiredApproval": "Um {time} abgelaufen · Anton hat ohne die Änderung weitergemacht"
+      "expiredQuestion": "Abgelaufen {time} · Anton hat erfahren, dass keine Antwort kam",
+      "expiredApproval": "Abgelaufen {time} · Anton hat ohne die Änderung weitergemacht"
+    },
+    "questionCount": "{count, plural, one {# Frage} other {# Fragen}}",
+    "plan": {
+      "keepPlanning": "Weiter planen",
+      "approveFix": "Korrekturplan genehmigen",
+      "approveBuild": "Build-Plan genehmigen",
+      "fixQuestion": "Korrekturplan von {agent} genehmigen?",
+      "questionNoAgent": "Plan genehmigen?",
+      "ready": "Der Plan von {agent} ist fertig",
+      "fixReady": "Der Korrekturplan von {agent} ist fertig",
+      "readyNoAgent": "Ein Plan ist fertig",
+      "effort": "Aufwand für den Build: {effort}",
+      "effortRow": "Aufwand für den Build",
+      "ultracodeRow": "Ultracode für den Build",
+      "on": "An",
+      "off": "Aus",
+      "defaultEffort": "seinem Standardaufwand",
+      "restart": "{agent} läuft mit {running} {runningUltracode, select, on {und mit Ultracode} other {und ohne Ultracode}}. Genehmigen startet ihn in derselben Unterhaltung mit {effort} {ultracode, select, on {und mit Ultracode} other {und ohne Ultracode}} neu.",
+      "restartNote": "Genehmigen startet {agent} mit {effort} {ultracode, select, on {und mit Ultracode} other {und ohne Ultracode}} neu",
+      "picksUnavailable": "Die Auswahl für den Build ließ sich nicht anwenden, daher ist der Plan nicht genehmigt. Versuchen Sie es erneut.",
+      "estimate": "Schätzung: {text}",
+      "input": "Ihre Ergänzung (optional)",
+      "keys": "Mit Tab wechseln Sie zwischen den Schaltflächen · Esc schließt es ohne Antwort",
+      "openPlan": "Plan öffnen",
+      "waiting": "Wartet seit {time}",
+      "noteNotTyped": "{agent} hat Ihre Freigabe für den Plan, aber Cowork hat Ihre Ergänzung nicht in sein Terminal eingegeben.",
+      "yourInput": "Ihre Ergänzung",
+      "withInput": "Mit Ihrer Ergänzung",
+      "untyped": {
+        "refused": {
+          "command": "Cowork gibt keine Zeile ein, die mit / oder ! beginnt. Geben Sie Ihre Ergänzung selbst im Terminal von {agent} ein.",
+          "empty": "Cowork hat keinen Text zum Eingeben gefunden. Für eine Ergänzung geben Sie sie im Terminal von {agent} ein.",
+          "too_long": "Ihre Ergänzung ist zu lang, als dass Cowork sie eingeben könnte. Geben Sie sie selbst im Terminal von {agent} ein.",
+          "no_agent": "{agent} läuft in keinem Cowork-Tab. Geben Sie Ihre Ergänzung in seinem Terminal ein, sobald es wieder läuft.",
+          "dialog_open": "Im Terminal von {agent} war ein Dialog offen. Beantworten Sie ihn dort und geben Sie dann Ihre Ergänzung selbst ein.",
+          "not_queued": "Ihre Ergänzung hat die Warteschlange von {agent} verlassen, bevor Cowork sie eingab. Geben Sie sie selbst in seinem Terminal ein."
+        },
+        "failed": {
+          "not_main_frame": "Cowork gibt nur aus seinem eigenen Fenster ein. Geben Sie Ihre Ergänzung selbst im Terminal von {agent} ein.",
+          "unavailable": "Cowork hat das Terminal von {agent} nicht erreicht. Geben Sie Ihre Ergänzung dort selbst ein.",
+          "not_delivered": "{agent} wurde gestoppt, als Cowork tippte, daher ist ein Teil Ihrer Ergänzung vielleicht in seiner Eingabe. Drücken Sie in seinem Terminal Ctrl+U, bis die Eingabe leer ist, und geben Sie dann Ihre Ergänzung selbst ein."
+        },
+        "returned": {
+          "removed_by_user": "Sie haben Ihre Ergänzung aus der Warteschlange von {agent} entfernt. Um sie zu senden, geben Sie sie selbst in seinem Terminal ein.",
+          "restarted": "Cowork wurde neu gestartet, bevor es Ihre Ergänzung eingab. Geben Sie sie selbst im Terminal von {agent} ein.",
+          "switched_accounts": "Cowork hat das Konto gewechselt, bevor es Ihre Ergänzung eingab. Geben Sie sie selbst im Terminal von {agent} ein.",
+          "agent_ended": "{agent} wurde beendet, bevor Cowork Ihre Ergänzung eingab. Wenn Sie es fortsetzen, geben Sie Ihre Ergänzung selbst in seinem Terminal ein.",
+          "not_delivered": "{agent} wurde gestoppt, als Cowork tippte, daher ist ein Teil Ihrer Ergänzung vielleicht in seiner Eingabe. Drücken Sie in seinem Terminal Ctrl+U, bis die Eingabe leer ist, und geben Sie dann Ihre Ergänzung selbst ein."
+        },
+        "answerRefused": {
+          "moved_on": "Der Plan von {agent} wurde zuerst in seinem Terminal beantwortet, daher hat Cowork Ihre Ergänzung nicht eingegeben. Geben Sie sie dort selbst ein.",
+          "hold_lost": "Der Plan von {agent} wartet jetzt in seinem Terminal, daher hat Cowork Ihre Ergänzung nicht eingegeben. Beantworten Sie den Plan dort und geben Sie dann Ihre Ergänzung selbst ein."
+        },
+        "answerFailed": "Cowork konnte nicht bestätigen, dass {agent} Ihre Freigabe für den Plan hat, daher hat es Ihre Ergänzung nicht eingegeben. Sobald {agent} Ihre Freigabe hat, geben Sie Ihre Ergänzung selbst in seinem Terminal ein."
+      }
     }
   },
   "reader": {
@@ -503,6 +575,42 @@
         "overlaps_project_folder": "{folder} ist, enthält oder liegt in einem Projektordner oder dem Worktree-Ordner von Cowork. Agenten arbeiten dort in ihren eigenen Worktrees. Wählen Sie einen anderen Ordner.",
         "unsupported_characters": "{folder} enthält ein Zeichen, das Cowork nicht an seine Agenten übergeben kann: * ? [ ] oder \". Benennen Sie den Ordner um oder wählen Sie einen anderen."
       }
+    },
+    "teamSources": {
+      "title": "Teamquellen",
+      "loading": "Teamquellen werden geladen…",
+      "none": "Noch keine Teamquellen.",
+      "revision": "Revision {revision}",
+      "unversioned": "Ohne Version",
+      "showChanges": "Änderungen anzeigen",
+      "apply": "Anwenden",
+      "applying": "Wird angewendet…",
+      "appliesEverywhere": "Aktualisiert jedes Projekt, das {source} verwendet",
+      "checkFailed": "Die Suche nach Updates ist fehlgeschlagen: {reason}",
+      "applyFailed": "Das Update konnte nicht angewendet werden: {reason}",
+      "changesLoading": "Änderungen werden geladen…",
+      "changesFailed": "Die Änderungen konnten nicht geladen werden.",
+      "changesIn": "Änderungen in {path}",
+      "revisionChange": "{from} → {to}",
+      "noChanges": "Zwischen diesen Revisionen hat sich keine Datei geändert.",
+      "truncated": "Dieses Update ist zu lang, um es vollständig anzuzeigen. Die Änderungen enden hier.",
+      "refusals": {
+        "skill_source_not_found": "Cowork findet diese Quelle nicht mehr. Schließen Sie die Projekteinstellungen und öffnen Sie sie erneut.",
+        "skill_source_unavailable": "Die Kopie dieser Quelle auf diesem Computer fehlt. Verbinden Sie sie in der Skills-Bibliothek des Code-Modus neu.",
+        "team_sources_unreadable": "Cowork kann die Liste der Teamquellen nicht lesen. Prüfen Sie sie in der Skills-Bibliothek des Code-Modus."
+      },
+      "skillInProject": "{skill} in {project}",
+      "add": "Quelle hinzufügen",
+      "addTitle": "Quelle hinzufügen",
+      "addLead": "Ein Git-Repository oder ein Git-Ordner auf diesem Computer mit den Skills Ihres Teams. Danach kann jedes Projekt seine Skills einschalten.",
+      "repository": "Git-URL oder Ordner",
+      "chooseFolder": "Ordner auswählen…",
+      "name": "Name",
+      "nameHelp": "Skills aus dieser Quelle zeigen diesen Namen in ihrer Kennzeichnung. Lassen Sie das Feld leer, um den Namen des Repositorys zu verwenden.",
+      "branch": "Branch",
+      "addAction": "Quelle hinzufügen",
+      "adding": "Wird hinzugefügt…",
+      "addFailed": "Die Quelle konnte nicht hinzugefügt werden."
     }
   },
   "health": {
@@ -597,6 +705,18 @@
         "anton": "Anton"
       }
     },
+    "export": {
+      "heading": "Nutzungsübersicht",
+      "title": "Nutzungsübersicht exportieren",
+      "line": "Eine .zip-Datei Ihrer Factory-Aufzeichnungen für jeden bisherigen Tag: Zeit, Kosten, Rückfragen und Antworten. Keine Transkripte und kein Code.",
+      "button": "Exportieren…",
+      "exporting": "Wird exportiert…",
+      "waits": "Der Export wartet, bis Cowork wieder verbunden ist.",
+      "failed": "Die Nutzungsübersicht konnte nicht exportiert werden. Versuchen Sie es erneut.",
+      "missing": "Dieser Cowork-Dienst kann noch keine Nutzungsübersicht exportieren.",
+      "signedOut": "Melden Sie sich an, um eine Nutzungsübersicht zu exportieren.",
+      "unavailable": "Diese App kann keine Dateien speichern. Exportieren Sie aus Cowork auf Ihrem Computer."
+    },
     "states": {
       "reconnecting": "Verbindung wird wiederhergestellt… Stand {time}",
       "stale": "Aktualisierung fehlgeschlagen. Stand {time}.",
@@ -607,11 +727,26 @@
   },
   "agent": {
     "position": "Agent {position} von {total}",
+    "signOffStep": {
+      "open": "Freigabe, wartet auf Sie. Freigabe öffnen.",
+      "signedOff": "Freigegeben {time}"
+    },
+    "continue": {
+      "label": "Mit {agent} fortfahren",
+      "head": "Sie haben freigegeben ({time}), und {agent} hat seinen nächsten Zug noch nicht begonnen.",
+      "line": "Fortfahren sendet {agent} die Zeile, die eine Freigabe sendet, damit sein nächster Zug beginnt.",
+      "button": "Fortfahren",
+      "failed": "Fortfahren hat {agent} nicht erreicht. Versuchen Sie es erneut.",
+      "notDue": "{agent} hat nach Ihrer Freigabe bereits weitergemacht, daher hat Fortfahren nichts zu senden.",
+      "onItsWay": "Die Freigabezeile ist unterwegs zu {agent}. Wenn {agent} nicht bald beginnt, versuchen Sie es erneut.",
+      "queued": "Die Freigabezeile wartet in der Warteschlange von {agent}, unter seinem Terminal."
+    },
     "messages": "Nachrichten",
     "terminalUnavailable": "Das Terminal dieses Agenten ist nicht verfügbar.",
     "openFailed": "Dieser Agent konnte nicht geöffnet werden.",
     "backgroundOff": "Hintergrundsitzungen sind in Cowork-Tabs aus, und /fork startet einen Subagenten.",
     "messagesUnchecked": "Nachrichten Ihrer anderen Agenten kommen hier ungeprüft an.",
+    "antonNoTerminal": "Anton läuft im Dienst von Cowork, daher hat dieser Tab Chat und Nachrichten, aber kein Terminal.",
     "ownCodex": "Das eigene Codex von {agent}, mit Ihrer Anmeldung, ausgeführt in Cowork. Der Chat zeigt dieselbe Sitzung in den Worten von Cowork.",
     "chat": "Chat",
     "terminal": "Terminal",
@@ -647,6 +782,7 @@
     "startAgainNotListed": "Die Hooks von Codex sind noch ausgeschaltet oder nicht geladen. Schalten Sie sie in der config.toml von Codex ein und starten Sie dann erneut.",
     "startAgainUnread": "Cowork konnte Codex nicht fragen, ob es den Hooks von Cowork vertraut. Versuchen Sie es erneut.",
     "pickHint": "In der Auswahl von Codex ist die Unterhaltung dieses Agents die, die mit dieser Zeile beginnt. Beginnt keine so, wurde die Startzeile dieses Agents nie ausgeführt: Drücken Sie Esc und fügen Sie sie ein.",
+    "planGoNotTyped": "Cowork hat {agent} mit der Freigabe für seinen Plan neu gestartet, die Freigabe aber nicht in sein Terminal eingegeben. Wartet {agent} noch an seiner Eingabeaufforderung, fügen Sie diese Zeile dort ein.",
     "claudeCode": "Claude Code",
     "claudeCodeVersion": "Claude Code {version}",
     "codex": "Codex",
@@ -666,7 +802,61 @@
     "resumeSkillUnavailableYours": "Fortsetzen nicht möglich: {skill}, ein Skill in Ihrer Skills-Bibliothek, ist größer als 8 MB oder kann nicht gelesen werden. Korrigieren oder deaktivieren Sie ihn in der Skills-Bibliothek und setzen Sie den Agenten dann fort.",
     "resumeSkillUnavailableTeam": "Fortsetzen nicht möglich: {skill}, ein Skill aus der Teamquelle {source}, ist größer als 8 MB oder kann nicht gelesen werden. Korrigieren Sie ihn in dieser Quelle oder nehmen Sie ihn in der Skills-Bibliothek des Code-Modus aus diesem Projekt heraus, und setzen Sie den Agenten dann fort.",
     "resumeSkillUnavailableManaged": "Fortsetzen nicht möglich: {skill}, einer der verwalteten Skills Ihrer Organisation, ist größer als 8 MB oder kann nicht gelesen werden, oder der Ordner der verwalteten Skills kann nicht gelesen werden. Bitten Sie Ihren Administrator, das zu korrigieren, oder deaktivieren Sie den Skill für sich in der Skills-Bibliothek, und setzen Sie den Agenten dann fort.",
-    "resumeTeamSourcesUnreadable": "Fortsetzen nicht möglich: Cowork kann die Liste der Teamquellen nicht lesen. Prüfen Sie sie in der Skills-Bibliothek des Code-Modus und setzen Sie den Agenten dann fort."
+    "resumeTeamSourcesUnreadable": "Fortsetzen nicht möglich: Cowork kann die Liste der Teamquellen nicht lesen. Prüfen Sie sie in der Skills-Bibliothek des Code-Modus und setzen Sie den Agenten dann fort.",
+    "chatView": {
+      "loading": "Chat dieses Agenten wird geladen…",
+      "loadFailed": "Der Chat dieses Agenten konnte nicht geladen werden.",
+      "empty": "Noch keine Prompts. Was Sie im Terminal eingeben, erscheint hier.",
+      "trustQuestion": "Wenn Claude Code fragt, ob Sie diesem Ordner vertrauen, steht die Frage im Terminal.",
+      "reconnecting": "Verbindung wird wiederhergestellt… dieser Chat mit Stand {time}",
+      "degraded": {
+        "agentView": "Chatansicht nicht verfügbar: Beobachtung über die Agentenansicht von Claude Code",
+        "telemetry": "Chatansicht nicht verfügbar: Beobachtung über Telemetrie"
+      },
+      "lines": {
+        "wrapUp": "Stopp hat {agent} gebeten, seine Notiz zu schreiben",
+        "unseenPrompt": "Ein Durchlauf, den Cowork ohne seinen Prompt gesehen hat",
+        "mail": "Eine Mail hat diesen Durchlauf gestartet",
+        "peerMessage": "Die Nachricht eines anderen Agenten hat diesen Durchlauf gestartet",
+        "taskNotification": "Eine Aufgabenbenachrichtigung hat diesen Durchlauf gestartet",
+        "resume": "Das Fortsetzen der Sitzung hat diesen Durchlauf gestartet"
+      },
+      "tray": "Aus der Ablage der Bibliothek",
+      "subagent": "Subagent",
+      "searchIn": "{pattern} in {path}",
+      "terminalReply": "Antworten erscheinen im Terminal",
+      "compacted": "Kontext komprimiert",
+      "newConversation": "Neue Unterhaltung",
+      "outline": {
+        "title": "Prompts"
+      },
+      "reply": "Antwort von {agent}",
+      "notes": {
+        "outputCut": "Angezeigt werden die ersten 8 KiB dieser Ausgabe, geschwärzt. Die vollständige Ausgabe steht im Terminal: Drücken Sie dort Strg+O.",
+        "inputCut": "Angezeigt wird der Anfang dieser Eingabe. Der Rest steht im Terminal: Drücken Sie dort Strg+O.",
+        "promptCut": "Angezeigt werden die ersten 8.192 Zeichen dieses Prompts. Der Rest steht im Terminal: Drücken Sie dort Strg+O.",
+        "replyCut": "Angezeigt werden die ersten 8.192 Zeichen dieser Antwort. Der Rest steht im Terminal: Drücken Sie dort Strg+O.",
+        "answerLength": "Cowork speichert nur die Länge der Antwort. Die Antwort steht im Terminal.",
+        "commandNotStored": "Cowork hat diesen Befehl und seine Ausgabe nicht gespeichert. Beides steht im Terminal."
+      },
+      "codexNotes": {
+        "outputCut": "Angezeigt werden die ersten 8 KiB dieser Ausgabe, geschwärzt. Die vollständige Ausgabe steht im Terminal.",
+        "inputCut": "Angezeigt wird der Anfang dieser Eingabe. Der Rest steht im Terminal.",
+        "promptCut": "Angezeigt werden die ersten 8.192 Zeichen dieses Prompts. Der Rest steht im Terminal.",
+        "replyCut": "Angezeigt werden die ersten 8.192 Zeichen dieser Antwort. Der Rest steht im Terminal."
+      },
+      "composer": {
+        "placeholder": "Nachricht an {agent}",
+        "nextResume": "{agent} übernimmt dies beim nächsten Fortsetzen.",
+        "picksFailed": "Die Auswahl für {agent} konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+        "picksLocked": "Cowork kann Modell und Aufwand von {agent} nicht ändern.",
+        "picksHeld": "{agent} behält Modell und Aufwand bei, solange es läuft.",
+        "picksEffortRequired": "Wählen Sie einen Aufwand, um Ultracode zu nutzen.",
+        "picksNotFound": "Die Auswahl für {agent} konnte nicht gespeichert werden: Cowork findet diesen Agenten in diesem Konto nicht.",
+        "picksRefused": "Die Auswahl für {agent} konnte nicht gespeichert werden: Claude Code akzeptiert dieses Modell oder diesen Aufwand nicht.",
+        "draftUnread": "Ihr nicht gesendeter Text für {agent} konnte nicht geladen werden. Was Sie hier eingeben, behält Cowork nach einem Neustart nicht."
+      }
+    }
   },
   "quitDialog": {
     "title": "Cowork beenden?",
@@ -684,6 +874,10 @@
     "showError": "Fehler anzeigen",
     "hideError": "Fehler ausblenden",
     "checks": {
+      "factory_plugin_disabled": "Die Projektfähigkeiten sind deaktiviert. {agent} startet nur mit den Fähigkeiten von Claude Code.",
+      "codexSkillsNeedRepository": "Fügen Sie diesem Projekt ein Repository hinzu",
+      "codexSkillsNeedRepositoryBody": "{agent} benötigt ein Repository für die Codex-Fähigkeiten.",
+      "codexSkillsNoRepository": "{agent} startet ohne die Projektfähigkeiten, weil dieses Projekt kein Repository hat.",
       "cli_missing": "Claude Code ist auf diesem Computer nicht installiert",
       "cliMissingBody": "Installieren Sie Claude Code und versuchen Sie es dann erneut. „Starten“ bleibt aus, bis Cowork es im PATH Ihrer Shell findet.",
       "codex_missing": "Die Codex-CLI ist auf diesem Computer nicht installiert",
@@ -731,13 +925,27 @@
       "go_cancelled": "Dieser Start wurde abgebrochen.",
       "not_main_frame": "Starten geht nur im Hauptfenster von Cowork.",
       "launch_running": "{agent} startet bereits.",
+      "antonTooOld": "Anton {installed} ist für Factory zu alt",
+      "antonUpdate": "Factory benötigt Anton {required} oder neuer. Aktualisieren Sie Anton unter Einstellungen › Backend und starten Sie ihn dann erneut.",
+      "antonNotInstalled": "Anton ist im Dienst von Cowork nicht installiert",
+      "antonMissingSupport": "Anton {installed} bietet nicht die Worktree-Unterstützung, die Factory benötigt",
+      "antonInstallSupported": "Installieren Sie {required} oder einen späteren Build, der sie bietet.",
+      "anton_start_failed": "Anton konnte nicht starten. Versuchen Sie es erneut.",
+      "anton_git_source_unwritable": "Anton kann Änderungen in einem Repository außerhalb dieses Projekts nicht zum Commit vormerken. Öffnen Sie das Repository als Projektordner und starten Sie erneut.",
+      "anton_port_name_not_supported": "Anton kann einen konfigurierten Port nicht an seine Zellen weitergeben. Benennen Sie den Port in den Projekteinstellungen um und starten Sie erneut.",
+      "anton_too_old": "Anton im Dienst von Cowork kann keine Factory-Agenten ausführen. Aktualisieren Sie Anton unter Einstellungen › Backend und starten Sie dann erneut.",
+      "antonPortName": "Anton kann den Port {port} nicht an seine Zellen weitergeben. Benennen Sie ihn in den Projekteinstellungen um und starten Sie erneut.",
+      "anton_start_unconfirmed": "Cowork konnte nicht bestätigen, ob Anton gestartet ist. Versuchen Sie es erneut, um diesen Start zu prüfen.",
+      "anton_worktree_not_ready": "Der Arbeitsbaum des Agenten ist noch nicht bereit. Versuchen Sie es erneut.",
       "engine_start_failed": "Die Engine konnte nicht starten. Versuchen Sie es erneut.",
       "engine_worktree_not_ready": "Der Arbeitsbaum des Agenten ist noch nicht bereit. Versuchen Sie es erneut.",
       "folder_busy": "Ein anderer Agent arbeitet in diesem Ordner. Versuchen Sie es erneut, wenn er fertig ist.",
       "go_not_found": "Cowork hat für diese Frage keinen Start gespeichert.",
       "go_used": "Dieser Start hat {agent} bereits gestartet.",
       "go_auto_skips_asks": "Auto kann Claude über MindsHub erst starten, wenn Cowork bestätigen kann, dass die Projekteinstellungen Rückfragen im Posteingang erlauben.",
+      "goAutoSkipsAsksAnton": "Auto kann {agent} über Anton erst starten, wenn die Schreibfreigabe von Anton jeden Schreibvorgang für eine Karte im Posteingang zurückhält.",
       "go_auto_own_login": "Auto startet keinen Agenten mit Ihrer eigenen Claude-Anmeldung. Klicken Sie auf „Starten“, um {agent} zu starten.",
+      "goAutoOwnLoginAnton": "Auto startet keinen Agenten auf Anton mit Ihrem eigenen Anbieterschlüssel. Klicken Sie auf „Starten“, um {agent} zu starten.",
       "go_unsupported": "Dieser Build startet nur Claude mit Ihrer eigenen Anmeldung in einem Cowork-Tab.",
       "go_unanswered": "Der Dienst von Cowork hat nicht geantwortet, daher ist {agent} nicht gestartet.",
       "sidecar_outdated": "Der Dienst von Cowork ist älter als diese App. Beenden Sie Cowork und öffnen Sie es erneut, um ihn zu aktualisieren, und starten Sie den Agenten dann erneut.",
@@ -771,13 +979,14 @@
       "branch_missing": "Cowork hat den Branch des Arbeitselements vor diesem Start nicht angelegt",
       "port_name_reserved": "ein Port-Name des Projekts würde eine Variable ersetzen, die der Agent braucht",
       "permission_changed": "der Berechtigungsmodus des Code-Projekts hat sich geändert, nachdem diese Karte ihn angezeigt hat",
+      "own_login_changed": "seine Laufzeitumgebung läuft jetzt mit Ihrer eigenen Anmeldung oder Ihrem eigenen Schlüssel, und dort startet Auto keinen Agenten. Starten Sie ihn selbst",
       "sideload_unconfirmed": "er würde ohne Skills und die Werkzeuge von Cowork starten, und dieser Start hat nicht gezeigt, warum. Starten Sie erneut, um die Warnung zu sehen",
       "extra_folder_unavailable": "einer der zusätzlichen Ordner des Projekts fehlt, wurde verschoben oder ist nicht lesbar"
     },
     "projectSettings": "Projekteinstellungen"
   },
   "workspace": {
-    "splitRight": "Nach rechts teilen",
+    "splitView": "Geteilte Ansicht",
     "inboxOptions": "Posteingang-Optionen",
     "closeSplit": "Geteilte Ansicht schließen",
     "resizePanes": "Bereichsgröße ändern",
@@ -807,8 +1016,7 @@
     "history": "Verlauf",
     "whereYouAre": "Aktueller Ort",
     "welcome": "Willkommen",
-    "welcomeTitle": "Starten Sie Ihr erstes Arbeitselement",
-    "welcomeLead": "Sagen Sie, was erledigt werden soll. Factory plant es, lässt Agenten daran arbeiten und fragt Sie, wenn eine Entscheidung nötig ist."
+    "welcomeTitle": "Starten Sie Ihr erstes Arbeitselement"
   },
   "parts": {
     "asks": "{count, plural, one {# Frage} other {# Fragen}}",
@@ -876,7 +1084,7 @@
       "stop_wrap_up_waits_draft": "Der Abschluss wartet auf Ihren nicht gesendeten Text im Terminal des Agenten",
       "stop_wrap_up_typed_not_sent": "Abschluss eingegeben, nicht gesendet. Drücken Sie Enter im Terminal des Agenten oder nutzen Sie „Jetzt stoppen“.",
       "stop_wrap_up_waits_outside": "Schreibt seine Notiz und stoppt, wenn seine Wartezeit endet",
-      "stopped_wrote_note": "Um {time} gestoppt · hat seine Notiz geschrieben",
+      "stopped_wrote_note": "Gestoppt {time} · hat seine Notiz geschrieben",
       "stopped_no_note": "Gestoppt, keine Notiz"
     },
     "wrapUpCauses": {
@@ -895,6 +1103,8 @@
     "retry": "Erneut versuchen",
     "reconnecting": "Verbindung wird wiederhergestellt… Ihre Notizen mit Stand {time}",
     "sendWaits": "Senden ist möglich, sobald Cowork wieder verbunden ist.",
+    "makeTodo": "To-do erstellen",
+    "makeTodoLabel": "To-do aus Notiz {number} erstellen",
     "remove": "Entfernen",
     "removeLabel": "Notiz {number} entfernen",
     "held": {
@@ -917,6 +1127,10 @@
       "laterHarness": "Ablage-Sendungen an diese Umgebung kommen in einer späteren Version"
     },
     "reasons": {
+      "no_coordinator": "Für dieses Cowork-Projekt läuft kein Koordinator.",
+      "message_too_long": "Die formatierte Nachricht ist für den Empfänger zu lang. Kürzen Sie die Notizen und versuchen Sie es erneut.",
+      "queue_full": "Die Engine hat bereits 20 Anweisungen in der Warteschlange. Ihre Notizen sind wieder in der Ablage.",
+      "engine_unavailable": "Die Engine konnte die Notizen nicht annehmen. Versuchen Sie es erneut.",
       "needs_you": "Nicht gesendet: {agent} braucht Sie. Beantworten Sie seine Anfrage und senden Sie die Notizen dann neu.",
       "unsent_text": "{agent} hat vielleicht Ihren nicht gesendeten Text oder ein offenes Menü",
       "input_not_clear": "Nicht gesendet: Schließen Sie in {agent} Menüs und Dialoge, leeren Sie die Eingabe mit mindestens einem Ctrl+U, einmal Rücktaste, und schicken Sie eine Nachricht, in vim alles nach G und A im Einfügemodus. Neu senden.",
@@ -982,7 +1196,13 @@
         "answered": "Beantwortet",
         "resolved": "Erledigt",
         "queued": "In der Warteschlange",
-        "queuedWhy": "In der Warteschlange: {reason}"
+        "queuedWhy": "In der Warteschlange: {reason}",
+        "queuedReasons": {
+          "needs_you": "wartet auf Ihre Antwort in {agent}",
+          "no_input_state": "wartet, bis {agent} Text annehmen kann",
+          "stopped": "wartet, bis {agent} fortgesetzt wird",
+          "writer_paused": "wartet, solange Factory {agent} pausiert"
+        }
       },
       "notDelivered": "{agent} hat Coworks Nachricht vielleicht nicht gelesen: Die Sitzung endete oder startete neu, oder Cowork verlor die Sendung aus den Augen. Ihre Notizen sind wieder in der Ablage.",
       "resolve": "Erledigen",
@@ -1003,7 +1223,8 @@
     "toolbar": {
       "label": "Auswahl",
       "highlight": "Hervorheben",
-      "note": "Notiz"
+      "note": "Notiz",
+      "todo": "To-do"
     }
   },
   "sendQueue": {
@@ -1072,7 +1293,7 @@
     "contextFull": "Wenn er feststeckt oder sein Kontext voll ist",
     "waitsOnYou": "Koordinator wartet auf Sie",
     "restartTitle": "Koordinator anhand seiner Notiz neu starten?",
-    "restartBody": "Er hat um {time} angehalten und seinen Stand notiert. Beim Neustart macht er anhand dieser Notiz weiter.",
+    "restartBody": "Er hat angehalten ({time}) und seinen Stand notiert. Beim Neustart macht er anhand dieser Notiz weiter.",
     "replaceTitle": "Koordinator ersetzen?",
     "replaceBody": "Ein neuer Koordinator startet anhand der Notiz des bisherigen Koordinators. Dieser wird beendet. Ihre Arbeitselemente bleiben unverändert.",
     "replace": "Ersetzen",
@@ -1093,6 +1314,7 @@
     "checkRepositories": "Prüfen Sie die Repository-Einstellungen des Projekts und versuchen Sie es erneut.",
     "placeholder": "Frag den Koordinator",
     "noMessages": "Noch keine Nachrichten.",
+    "terminalWaits": "Das Terminal des Koordinators erscheint hier, sobald er startet.",
     "started": "{agent} für {title} gestartet, nach Ihrer Zustimmung",
     "messages": "Nachrichten",
     "replyFrom": "{sender} · {time}",
@@ -1283,7 +1505,6 @@
     "intro": "Jede Arbeitsart ist ein Skill. Ihre Zeile legt mit denselben Menüs wie im Startdialog die Auswahl für „Arbeit starten“ fest. Sie bestimmt auch den Startmodus neuer Arbeitselemente.",
     "projectPriority": "Die Zeile für dieses Projekt hat hier Vorrang vor Ihrer projektübergreifenden Zeile.",
     "enginePriority": "Eine Zeile hier hat Vorrang vor den Code-Modus-Vorgaben des Projekts.",
-    "addSkill": "+ Arbeitsart hinzufügen: zugehörigen Skill in Skills erstellen",
     "kind": "Art",
     "skill": "Skill",
     "startPicks": "Agentenprogramm, Modell und Aufwand für „Arbeit starten“",
@@ -1376,6 +1597,9 @@
     "codexFullAccess": "Dieser Agent läuft ohne die Anfragen von Codex, daher erhält der Posteingang keine von ihm. Seine Linear- und GitHub-Tools laufen ohne Anfrage, und Codex verweigert {push} und Schreibvorgänge von {gh}.",
     "engineSkipsAsks": "Dieser Agent läuft ohne die Anfragen von Codex, daher erhält der Posteingang keine von ihm. Seine Befehle {gh} und {push} laufen ohne Anfrage.",
     "engineReviewer": "Stattdessen erlaubt oder verweigert der Prüfagent von Codex jede Anfrage.",
+    "antonApprovalOff": "Die Schreibfreigabe von Anton ({approval}) ist aus, daher laufen die Schreibvorgänge dieses Agenten ohne Karte im Posteingang, und Auto startet ihn nicht.",
+    "antonApprovalUnchecked": "Die Schreibfreigabe von Anton lässt einige Schreibvorgänge, die sie nicht prüfen kann, ohne Karte laufen ({unchecked} ist nicht {all}), daher startet Auto diesen Agenten nicht.",
+    "antonApprovalUnread": "Cowork kann die Schreibfreigabe von Anton nicht lesen, daher startet Auto diesen Agenten nicht.",
     "untrusted": "Codex unterstützt {setting} nicht mehr und startet damit nicht. Entfernen Sie es aus {file}.",
     "untrustedSystem": "Codex unterstützt {setting} nicht mehr, das {file} festlegt, und startet damit nicht. Legen Sie {key} in {userFile} fest, das Vorrang vor dieser Datei hat.",
     "untrustedManaged": "Codex unterstützt {setting} nicht mehr, das {file} festlegt, und startet damit nicht. Nur ein Administrator kann diese Datei ändern.",
@@ -1396,8 +1620,6 @@
   "coordinatorPage": {
     "views": "Koordinator-Ansichten",
     "details": "Details",
-    "showDetails": "Details einblenden",
-    "hideDetails": "Details ausblenden",
     "load": {
       "title": "Auslastung",
       "headline": "{count, plural, one {# Agent läuft} other {# Agents laufen}}",
@@ -1423,7 +1645,7 @@
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub konnte nicht starten",
-    "costPending": "Claude · MindsHub ist verfügbar, sobald Cowork das Modell und die Kosten jeder Anfrage erfassen kann.",
+    "costPending": "Beim letzten Versuch konnte Cowork das Modell und die Kosten nicht für jede Anfrage erfassen. Beim erneuten Versuch werden die Kosten dem ausgewählten Konto berechnet.",
     "nothingRan": "Es wurde kein Agent gestartet. Es wurde kein Schlüssel im Terminal hinterlegt.",
     "updateDesktop": "Aktualisiere die Cowork-Desktop-App, um Claude über MindsHub zu starten.",
     "ownSignIn": "Eigene Anmeldung verwenden"
@@ -1454,6 +1676,7 @@
       "not_now": "Nicht jetzt",
       "sign_off": "Freigegeben",
       "send_back": "Zurückgeschickt",
+      "plan_accepted": "Plan genehmigt",
       "rerun": "Erneut ausgeführt",
       "approve_review_edits": "Änderungen genehmigt",
       "keep": "Behalten",
@@ -1463,6 +1686,76 @@
       "save": "Gespeichert",
       "edit": "Bearbeitet und gespeichert",
       "drop": "Verworfen"
+    }
+  },
+  "skillLayers": {
+    "badge": {
+      "builtIn": "Integriert",
+      "managed": "Verwaltet",
+      "yours": "Eigene",
+      "yoursReplacesBuiltIn": "Eigene · ersetzt die integrierte Version",
+      "team": "Team · {source}",
+      "teamReplacesBuiltIn": "Team · {source} · ersetzt die integrierte Version",
+      "unavailable": "{layer, select, managed {Verwaltet · kann nicht gelesen werden} yours {Eigene · kann nicht gelesen werden} team {Team · {source} · kann nicht gelesen werden} other {Integriert · kann nicht gelesen werden}}"
+    },
+    "library": {
+      "yoursInProjects": "Eigene · {projects}",
+      "replacedByYours": "Durch Ihre Version ersetzt",
+      "replacedByManaged": "Durch die Version Ihrer Organisation ersetzt",
+      "openYours": "Ihre Version öffnen"
+    },
+    "startLine": "{layer, select, yours {{agent} führt Ihren Skill {skill} aus (ersetzt die integrierte Version).} team {{agent} führt den Skill {skill} des Teams aus (ersetzt die integrierte Version).} other {{agent} führt den Skill {skill} Ihrer Organisation aus (ersetzt die integrierte Version).}}",
+    "readerSource": "{skill} · {label}"
+  },
+  "capture": {
+    "title": "To-do erfassen",
+    "titleField": "Titel des To-dos",
+    "placeholder": "Was ist zu tun?",
+    "escHint": "Esc behält Ihre Eingabe für das nächste Mal",
+    "startWork": "Arbeit starten",
+    "add": "Hinzufügen",
+    "priority": "Priorität",
+    "due": "Fällig",
+    "dueOn": "Fällig {day}",
+    "project": "Projekt",
+    "projectIs": "Projekt: {project}",
+    "noProject": "Kein Projekt",
+    "source": {
+      "chat": "Aus dem Chat von {agent}",
+      "pages": {
+        "findings": "Aus der Erkenntnis {title}",
+        "plans": "Aus dem Plan {title}",
+        "answers": "Aus der Antwort {title}",
+        "projectNotes": "Aus der Projektnotiz {title}",
+        "sources": "Aus der Quelle {title}",
+        "other": "Aus der Seite {title}"
+      },
+      "onWorkItem": "{source} · zu {workItem}"
+    },
+    "errors": {
+      "failed": "Das To-do konnte nicht hinzugefügt werden. Ihr Text bleibt erhalten, versuchen Sie es mit Hinzufügen erneut.",
+      "originPageUnknown": "Die Seite, aus der dieser Text stammt, gibt es nicht mehr. Das To-do behält den Text daher ohne Link. Fügen Sie es erneut hinzu, um es zu speichern.",
+      "signIn": "Melden Sie sich bei Cowork an und fügen Sie das To-do dann erneut hinzu.",
+      "reopen": "Öffnen Sie „To-do erfassen“ erneut im Cowork-Fenster und versuchen Sie es noch einmal.",
+      "invalid": "Cowork kann dieses To-do so nicht hinzufügen. Prüfen Sie es und fügen Sie es dann erneut hinzu.",
+      "invalidField": "Cowork kann dieses To-do so nicht hinzufügen. Prüfen Sie dieses Feld: {field}. Fügen Sie es dann erneut hinzu."
+    },
+    "fields": {
+      "title": "Titel",
+      "project_id": "Projekt",
+      "note": "Notiz",
+      "quote": "zitierter Text",
+      "origin": "Quelle",
+      "priority": "Priorität",
+      "due": "Fälligkeitsdatum",
+      "ticket_refs": "Ticket"
+    },
+    "toast": {
+      "added": "To-do hinzugefügt: {title}",
+      "open": "Öffnen",
+      "undo": "Rückgängig",
+      "undoRefused": "Dieses To-do hat sich seit dem Hinzufügen geändert und bleibt daher bestehen.",
+      "undoFailed": "Rückgängig machen ist fehlgeschlagen. Das To-do ist weiterhin im Posteingang."
     }
   },
   "sendRecord": {

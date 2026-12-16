@@ -48,6 +48,61 @@ export function writesCode(role: string): role is WriterRole {
   return role === 'build' || role === 'debug' || role === 'review';
 }
 
+/* What agentStep reads of a work item in cowork-server's Factory snapshot:
+   the flow agent it is at, that agent's step, and each part's agent and
+   step. */
+export interface StepItem {
+  readonly flow_step?: string | null;
+  readonly agent_step?: string | null;
+  readonly parts?: readonly { readonly session_id?: string | null; readonly agent_step?: string | null }[];
+}
+
+/* What agentStep reads of an agent: its session and its kind. */
+export interface StepAgent {
+  readonly session_id: string;
+  readonly flow_agent?: string;
+}
+
+/* A work item's agents in its order: the sessions it lists, oldest first,
+   then the agents that name it but that it doesn't list. */
+export function workItemAgents<Agent extends StepAgent>(item: { readonly session_ids: readonly string[] },
+  agentsById: ReadonlyMap<string, Agent>, naming: readonly Agent[]): Agent[] {
+  const joined = new Set(item.session_ids);
+  return [
+    ...item.session_ids.flatMap(id => agentsById.get(id) ?? []),
+    ...naming.filter(agent => !joined.has(agent.session_id)),
+  ];
+}
+
+/* The newest of `agents` that runs `flowStep`: with the work item's agents
+   in its order (workItemAgents) and its `flow_step`, the work item's current
+   agent, which runs the step now or ran it last. Undefined with no step, or
+   when no agent has run it. agentStep and the work item page's controls
+   both read it here. */
+export function newestAgentOfStep<Agent extends Pick<StepAgent, 'flow_agent'>>(agents: readonly Agent[],
+  flowStep: string | null | undefined): Agent | undefined {
+  return flowStep ? agents.filter(agent => agent.flow_agent === flowStep).at(-1) : undefined;
+}
+
+/* The step `agent` is at on `item`: its part's step, else the work item's
+   own step while the agent is the newest one of the work item's current
+   flow agent. `agents` is the work item's agents in its order
+   (workItemAgents). Null when neither names one. The agent's row on the work
+   item's page, its own page, its plan's row and card, and its plan's banner
+   all read it here. */
+export function agentStep(item: StepItem, agents: readonly StepAgent[], agent: StepAgent): string | null {
+  const part = item.parts?.find(candidate => candidate.session_id === agent.session_id);
+  if (part?.agent_step) return part.agent_step;
+  if (!agent.flow_agent || agent.flow_agent !== item.flow_step) return null;
+  return newestAgentOfStep(agents, item.flow_step)?.session_id === agent.session_id ? item.agent_step ?? null : null;
+}
+
+/* Whether a Claude Code agent's own plan is a fix plan: Review's, at its Fix
+   plan step. A plan at any other step, or with no step known, is a plan. */
+export function plansAFix(flowAgent: string, step: string | null | undefined): boolean {
+  return flowAgent === 'review' && step === 'fix_plan';
+}
+
 export function validPartLabel(value: unknown): value is string {
   if (typeof value !== 'string') return false;
   const length = [...value].length;
@@ -150,6 +205,8 @@ export const REFUSAL_CODES = [
   'agent_writes_code',
   'no_repository_selected',
   'no_remote_repository',
+  'anton_git_source_unwritable',
+  'anton_port_name_not_supported',
   'work_item_not_found',
   'session_not_found',
   ...HELD_CODES,
@@ -202,12 +259,28 @@ export interface WorktreeTarget {
   readonly partLabel?: string;
 }
 
+/* The writer's folder a Start names to desktop main: the folder's holder as
+   the preview read it, or the part the opening follows. None when the folder
+   is new and the opening follows no part. */
+export function startWorktreeTarget(opening: WorktreeOpening, preview: WorktreePreview): WorktreeTarget | undefined {
+  return preview.holder_session_id || opening.part_label
+    ? { workItemId: opening.work_item_id, flowAgent: opening.flow_agent, expectedHolder: preview.holder_session_id,
+      ...(opening.part_label && { partLabel: opening.part_label }) }
+    : undefined;
+}
+
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function nullableText(value: unknown): value is string | null {
   return value === null || typeof value === 'string';
+}
+
+/* A port refusal can come from the go's HTTP header or the prepare route's
+   JSON body. Show the configured name only when it is a single identifier. */
+export function refusedPortName(value: unknown): string | null {
+  return typeof value === 'string' && /^\p{L}[\p{L}\p{N}_]{0,127}$/u.test(value) ? value : null;
 }
 
 export function validPorts(value: unknown): value is Record<string, number> {

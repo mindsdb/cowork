@@ -33,6 +33,13 @@ const fixtures: Record<string, FactoryAsk> = {
   readPath: { ...base, summary: 'Read', grant: grant({ type: 'other', command: null, tool_name: 'Read', paths: ['/repo/README.md'] }) },
   longCommand: { ...base, grant: grant({ command: longCommand }) },
   codexEngine: { ...base, harness: 'codex_engine', grant: grant({ command: 'pnpm test --filter sync' }) },
+  /* A Codex tab's permission as the sidecar opens it from Codex's hook: held
+     for the Inbox for 30 seconds, then left to Codex's Terminal. The sidecar
+     strips any rule from it (prepare_opening in cowork-server's
+     cowork/factory/ask_answers.py), so the Inbox allows it once or denies it. */
+  codexTab: { ...base, harness: 'codex_tab', source: 'hook', answerable_in: ['inbox'], expiry_effect: 'tab_dialog',
+    expires_at: new Date(Date.now() + 30_000).toISOString(), grant: grant({ command: 'curl -sI https://api.github.com' }) },
+  codexTabTerminal: { ...base, harness: 'codex_tab', source: 'hook', answerable_in: ['tab'], grant: grant({ command: 'curl -sI https://api.github.com' }) },
   tabOnly: { ...base, answerable_in: ['tab'] },
   secret: { ...base, secret: true },
   noGrant: { ...base, grant: null },
@@ -72,11 +79,39 @@ const fixtures: Record<string, FactoryAsk> = {
   antonSent: { ...antonQuestion, sent_at: base.opened_at },
   antonDisconnected: { ...antonQuestion, disconnected: true },
   antonExpired: { ...antonQuestion, state: 'expired', closed_at: '2026-12-01T10:29:30Z' },
+  /* As cowork-server's Claude Code hooks open them: AskUserQuestion's
+     questions and ExitPlanMode's plan, answerable in the Inbox on a Claude
+     Code that takes an answer from it, and in the Terminal alone otherwise
+     or after the sidecar restarts. */
+  ...hookFixtures(),
 };
+
+function hookFixtures(): Record<string, FactoryAsk> {
+  const hookQuestion: FactoryAsk = { ...base, kind: 'question', source: 'hook', grant: null, summary: 'AskUserQuestion',
+    questions: [{ text: 'Back off exponentially, or retry every 30 seconds?', options: options('Exponential', 'Every 30 s'),
+      multi_select: false, is_other: true }] };
+  const hookPlan: FactoryAsk = { ...base, kind: 'plan_review', source: 'hook', grant: null, summary: 'ExitPlanMode', handoff: null,
+    plan: '# Retry the sync job\n\n- Wait 1, 2 and 4 s between three tries.' };
+  const coordinatorPlan: FactoryAsk = { ...hookPlan, work_item_id: null, session_id: 'coordinator-1' };
+  return {
+    hookQuestion,
+    hookQuestionTabOnly: { ...hookQuestion, answerable_in: ['tab'] },
+    hookMultiQuestion: { ...hookQuestion, questions: [hookQuestion.questions[0],
+      { text: 'Which branches?', options: options('main', 'release'), multi_select: true, is_other: true }] },
+    hookQuestionSent: { ...hookQuestion, sent_at: base.opened_at },
+    hookPlan,
+    hookPlanTabOnly: { ...hookPlan, answerable_in: ['tab'] },
+    hookPlanSent: { ...hookPlan, sent_at: base.opened_at },
+    hookPlanDisconnected: { ...hookPlan, disconnected: true },
+    hookPlanAccepted: { ...hookPlan, state: 'answered', decision: 'plan_accepted' },
+    coordinatorPlan,
+    coordinatorQuestion: { ...hookQuestion, work_item_id: null, session_id: 'coordinator-1' },
+  };
+}
 
 const ANSWERS = ['Allow once', 'Deny', 'Allow and remember', 'Send answer', 'Exponential', 'Every 30 s', 'left', 'right',
   'Approve plan', 'Sign off', 'Send back', 'Rerun', 'Start', 'Not now', 'Open Terminal', 'Open the agent',
-  'Postgres', 'MySQL', 'Approve', 'More time'];
+  'Postgres', 'MySQL', 'Approve', 'More time', 'Keep planning', 'Open the plan', 'Approve fix plan', 'Approve build plan'];
 
 /* Each offered answer, with "off" when it shows but can't be clicked. */
 function answers(ask: FactoryAsk): string[] {
@@ -98,6 +133,8 @@ describe('the answers each ask card offers', () => {
     readPath: ['Allow once', 'Deny', 'Open Terminal'],
     longCommand: ['Allow once', 'Deny', 'Open Terminal'],
     codexEngine: ['Allow once', 'Deny'],
+    codexTab: ['Allow once', 'Deny'],
+    codexTabTerminal: ['Open Terminal'],
     tabOnly: ['Open Terminal'],
     secret: ['Open Terminal'],
     noGrant: ['Open Terminal'],
@@ -110,8 +147,8 @@ describe('the answers each ask card offers', () => {
     question: ['Send answer (off)'],
     agentQuestion: ['Send answer (off)', 'left', 'right'],
     multiQuestion: ['Send answer (off)'],
-    plan: ['Approve plan'],
-    codexPlan: ['Approve plan', 'Open the agent'],
+    plan: ['Approve build plan'],
+    codexPlan: ['Open the agent', 'Approve fix plan'],
     signOff: ['Sign off', 'Send back'],
     ended: ['Rerun', 'Start'],
     final: [],
@@ -120,6 +157,17 @@ describe('the answers each ask card offers', () => {
     antonSent: ['Send answer (off)', 'More time (off)'],
     antonDisconnected: ['Send answer (off)', 'Postgres (off)', 'MySQL (off)', 'More time (off)'],
     antonExpired: ['Open the agent'],
+    hookQuestion: ['Send answer (off)', 'Exponential', 'Every 30 s'],
+    hookQuestionTabOnly: ['Open Terminal'],
+    hookMultiQuestion: ['Send answer (off)'],
+    hookQuestionSent: ['Send answer (off)'],
+    hookPlan: ['Approve plan', 'Open the agent', 'Keep planning'],
+    hookPlanTabOnly: ['Open Terminal'],
+    hookPlanSent: ['Approve plan (off)', 'Open the agent', 'Keep planning (off)'],
+    hookPlanDisconnected: ['Approve plan (off)', 'Open the agent', 'Keep planning (off)'],
+    hookPlanAccepted: [],
+    coordinatorPlan: ['Approve plan', 'Open the agent', 'Keep planning'],
+    coordinatorQuestion: ['Send answer (off)', 'Exponential', 'Every 30 s'],
   }))('%s', (name, expected) => {
     expect(answers(fixtures[name])).toEqual(expected);
   });

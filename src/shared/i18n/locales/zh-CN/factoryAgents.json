@@ -19,7 +19,6 @@
     "asked": "{sender} 询问了 {receiver}",
     "wakeDetail": "这条消息唤醒了 {agent}。",
     "openChat": "打开 {agent} 的聊天",
-    "openTerminal": "打开 {agent} 的终端",
     "stopped": "{count, plural, other {# 条消息等待恢复后送达}}",
     "unchecked": "这些消息来自其他智能体，送达时未经核验。",
     "blocked": "{count, plural, other {# 条消息已暂缓 · 规则阻止了唤醒}}",
@@ -63,36 +62,48 @@
     "idle": "空闲",
     "stopped": "已停止",
     "ended": "已结束",
-    "coordinator": "协调者"
+    "coordinator": "协调者",
+    "none": "无工作项",
+    "openWorkItem": "打开工作项 {title}",
+    "barLabel": "{title}，{state}"
   },
   "coordinator": {
     "openLabel": "打开协调员：{details}",
-    "open": "已打开 {time}",
     "project": "{name} 项目"
   },
   "row": {
     "open": "打开",
+    "openPage": "打开 {title}",
+    "artifacts": "产物：",
+    "separator": " · ",
     "menu": "{agent} 的更多操作",
     "actions": "智能体操作",
     "tabLater": "Factory 支持标签页后，此智能体将在其智能体标签页中打开。",
     "deleteRecords": "删除记录…",
     "deleteRecordsOnceStopped": "删除记录…（停止后）",
     "stop": "停止",
-    "stopHint": "先写一条备注说明进展，然后停止。你可以随时恢复它。"
+    "stopHint": "先写一条备注说明进展，然后停止。你可以随时恢复它。",
+    "signedOff": "已签核",
+    "sentBack": "已退回"
   },
   "time": {
-    "waiting": "已等待 {time}",
-    "running": "已运行 {time}",
-    "idle": "已空闲 {time}",
-    "stopped": "{day} 停止",
-    "ended": "{day} 结束",
     "noNewsSince": "自 {day} 起无新消息",
     "recordsDeleted": "记录已删除"
+  },
+  "state": {
+    "needs_you": "等待你处理",
+    "working": "工作中",
+    "waiting": "等待中",
+    "idle": "空闲",
+    "stopped": "已停止",
+    "ended": "已结束",
+    "failed": "失败"
   },
   "line": {
     "codexMayRetry": "模型请求失败，Codex 可能会重试",
     "endedByUser": "已结束",
     "starting": "正在启动…",
+    "wrotePage": "撰写了页面：{title}",
     "waitingOnTrust": "请在其终端中回应信任提示",
     "waitingOnApproval": "请在其终端中批准你所在组织的托管设置",
     "waitingOutside": "正在等待 {reason}",
@@ -136,11 +147,24 @@
     }
   },
   "cost": {
-    "line": "{cost} · {time}",
     "conversations": "{count, plural, other {# 个对话}}",
     "servedBy": "响应模型：{models}",
     "unpriced": "{count, plural, other {# 个请求没有价格}}",
+    "noCost": "{count, plural, other {# 个智能体没有费用}}",
     "unavailable": "费用不可用"
+  },
+  "attempts": {
+    "button": "{count, plural, other {# 次先前尝试}}",
+    "name": "第 {number} 次尝试",
+    "open": "打开",
+    "openLabel": "打开 {agent} 的第 {number} 次尝试（只读）",
+    "reasons": {
+      "sent_back": "已附备注退回",
+      "no_handoff": "未交接",
+      "run_again": "已重新运行"
+    },
+    "note": "“{note}”",
+    "loadFailed": "无法加载这些尝试结束的原因。"
   },
   "end": {
     "title": "结束 {name}？",
@@ -149,6 +173,7 @@
     "stopsNowAskCloses": "{count, plural, other {它会立即停止，不写备注，其待答复请求也会关闭。它的发现会保留在此工作项中。}}",
     "stopsNowAnyAskCloses": "它会立即停止，不写备注，任何待答复请求也会关闭。它的发现会保留在此工作项中。",
     "keepsGoing": "工作项会继续进行。你可以从工作项页面启动新的 {name}。如需停止并稍后恢复，请改用“停止”。",
+    "runsAgain": "工作项会继续进行：工作项页面会打开新 {name} 的“开始”，你点击后新的 {name} 才会开始。如需停止并稍后恢复，请改用“停止”。",
     "coordinatorStopsNow": "它会立即停止，不写备注。",
     "coordinatorStopsNowAskCloses": "{count, plural, other {它会立即停止，不写备注，其待答复请求也会关闭。}}",
     "coordinatorStopsNowAnyAskCloses": "它会立即停止，不写备注，任何待答复请求也会关闭。",
@@ -244,5 +269,19 @@
     "wrongWriter": "写下此页面的智能体已无法接收这些笔记。",
     "replacement": "会话记录已丢失。请在此工作项的同一步骤启动新智能体。",
     "loading": "正在读取恢复笔记…"
+  },
+  "add": {
+    "label": "在 {title} 上启动代理",
+    "title": "在此工作项上启动代理",
+    "next": "启动 {agent}",
+    "after": "在 {agent} 签核之后",
+    "afterHandoff": "在 {agent} 交接之后",
+    "starting": "正在启动…",
+    "checking": "正在检查…",
+    "checkFailed": "无法检查",
+    "again": "再次运行 {agent}",
+    "replaces": "替换 {agent} 的行",
+    "reconnecting": "Cowork 重新连接后才能启动 {agent}。请届时再试。",
+    "endAndRunAgain": "结束并再次运行"
   }
 }

@@ -7,6 +7,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+/* A Factory sidecar's version read, in the shape fetchFactoryVersion gives:
+   its digest and markers, with no checkout named. */
+const SIDECAR = vi.hoisted(() => ({
+  kind: 'version', version: '0123456789ab', markers: ['factory-api-110'], branch: null, commit: null,
+}));
+
 const spies = vi.hoisted(() => ({
   codeModeEnabled: true,
   /* The agents main's launch registry holds, as Electron answers them. */
@@ -15,7 +21,7 @@ const spies = vi.hoisted(() => ({
   organization: null,
   readWorkspace: vi.fn(),
   saveWorkspace: vi.fn(),
-  factoryVersion: { kind: 'version' },
+  factoryVersion: SIDECAR,
   fetchSessions: vi.fn(),
   fetchSessionResult: vi.fn(),
   fetchProjects: vi.fn(),
@@ -245,7 +251,7 @@ beforeEach(() => {
   spies.readWorkspace.mockReset();
   spies.saveWorkspace.mockReset().mockResolvedValue(undefined);
   spies.codeModeEnabled = true;
-  spies.factoryVersion = { kind: 'version' };
+  spies.factoryVersion = SIDECAR;
   spies.fetchSessions.mockReset().mockResolvedValue([task]);
   spies.fetchSessionResult.mockReset().mockResolvedValue({ status: 'ok', task });
   spies.fetchProjects.mockReset().mockResolvedValue([general, other]);
@@ -263,7 +269,12 @@ beforeEach(() => {
   spies.stopNow.mockReset();
   spies.stopAllNow.mockReset();
   window.localStorage.clear();
-  vi.stubGlobal('EventSource', class extends EventTarget { close() {} });
+  /* The window's stream opens on a later tick, as a connected Cowork's does,
+     so Close and Drop can start. A test of a down stream installs its own. */
+  vi.stubGlobal('EventSource', class extends EventTarget {
+    constructor() { super(); setTimeout(() => this.onopen?.(), 0); }
+    close() {}
+  });
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
@@ -278,7 +289,7 @@ describe('Factory on the switch', { timeout: 30_000 }, () => {
     const view = render(<App />);
     await waitFor(() => expect(spies.readWorkspace).toHaveBeenCalled());
     expect(factoryPanel()).toBeNull();
-    spies.factoryVersion = { kind: 'version' };
+    spies.factoryVersion = SIDECAR;
     view.rerender(<App />);
     expect(await screen.findByRole('region', { name: 'Saved work' })).toBeVisible();
     expect(document.documentElement.dataset.workspace).toBe('factory');
@@ -347,7 +358,7 @@ describe('Factory on the switch', { timeout: 30_000 }, () => {
     view.rerender(<App />);
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Factory/ })).toBeNull());
 
-    spies.factoryVersion = { kind: 'version' };
+    spies.factoryVersion = SIDECAR;
     spies.codeModeEnabled = false;
     view.rerender(<App />);
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Factory/ })).toBeNull());
@@ -796,7 +807,7 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
       await user.type(field, 'Updated import');
       expect(field).toHaveValue('Updated import');
       expect(screen.queryByRole('menuitemradio')).toBeNull();
-      expect(pane.queryByLabelText('Due')).toBeNull();
+      expect(screen.queryByRole('dialog', { name: 'Due date' })).toBeNull();
       await user.keyboard('{Enter}');
       const renamed = await pane.findByRole('heading', { name: 'Updated import' });
       expect(patches).toEqual([[workItemUuid(2), { title: 'Updated import' }]]);
@@ -810,7 +821,8 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
       await user.keyboard('{Escape}');
       act(() => within(renamed).getByRole('button').focus());
       await user.keyboard('d');
-      expect(pane.getByLabelText('Due')).toBeVisible();
+      /* The Due calendar opens in a popover, which renders outside the pane. */
+      await waitFor(() => expect(screen.getByRole('dialog', { name: 'Due date' })).toBeVisible());
       expect(pane.getByTitle('Set priority (P)')).toBeVisible();
       expect(pane.getByTitle('Set due date (D)')).toBeVisible();
       expect(pane.getByTitle('Rename (F2)')).toBeVisible();
@@ -826,19 +838,99 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
       }
       const titleButton = within(renamed).getByRole('button');
       await checkLifecycleKeys(titleButton);
-      for (const key of ['z', 's']) expect(fireEvent.keyDown(titleButton, { key })).toBe(true);
+      // Z on the page opens Remind me later for this work item; S stays unbound.
+      expect(fireEvent.keyDown(titleButton, { key: 'z' })).toBe(false);
+      expect(await screen.findByRole('menu', { name: 'Remind me later' })).toBeVisible();
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('menu', { name: 'Remind me later' })).toBeNull());
+      expect(fireEvent.keyDown(titleButton, { key: 's' })).toBe(true);
 
       fireEvent.click(inboxRow());
       const list = within(await screen.findByTestId('factory-work-items'));
       const row = await list.findByRole('button', { name: 'Updated import' });
       act(() => row.focus());
-      for (const key of ['F2', 'p', 'd', 'z', 's']) {
+      for (const key of ['F2', 'p', 'd', 's']) {
         expect(fireEvent.keyDown(row, { key })).toBe(true);
       }
       expect(row).toHaveFocus();
+      // Z on a focused row opens Remind me later for that work item.
+      expect(fireEvent.keyDown(row, { key: 'z' })).toBe(false);
+      expect(await screen.findByRole('menu', { name: 'Remind me later' })).toBeVisible();
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('menu', { name: 'Remind me later' })).toBeNull());
       await checkLifecycleKeys(row);
       expect(lifecycleRequests).toEqual(['done', 'drop', 'done', 'drop'].map(action =>
         ['/api/v1/factory/work-items/' + itemId + '/' + action, { operation_id: expect.any(String) }]));
+    });
+  });
+
+  it('starts no Close or Drop from E or X while the stream is down or open without a fresh read, and starts them once it is live', async () => {
+    const streams = [];
+    vi.stubGlobal('EventSource', class extends EventTarget {
+      constructor() { super(); streams.push(this); }
+      close() {}
+    });
+    const user = userEvent.setup();
+    const { authFetch } = await import('../../api');
+    const normalRead = authFetch.getMockImplementation();
+    const lifecycleRequests = [];
+    /* The read that follows the open waits until the test releases it, so
+       the stream is open but not yet live in between. */
+    let holdRead = false;
+    let releaseRead;
+    spies.inboxState = fourGroups();
+    const itemId = spies.inboxState.work_items[0].id;
+    await authFetch.withImplementation(async (url, options) => {
+      const path = new URL(url, 'http://localhost').pathname;
+      if (holdRead && path.endsWith('/factory/state')) {
+        holdRead = false;
+        const read = answer(spies.inboxState);
+        return new Promise(resolve => { releaseRead = () => resolve(read); });
+      }
+      if (options?.method === 'POST' && ['/done', '/drop'].some(action => path.endsWith('/factory/work-items/' + itemId + action))) {
+        lifecycleRequests.push(path);
+        return answer({
+          kind: 'transition', needs_confirm: true, closed: false, dropped: false, results: [], open_asks: [],
+          running_agents: [{ work_item_id: itemId, session_id: 'a1', name: 'Build', harness: 'claude_code', launch_seq: 1, stop_capability: 'graceful' }],
+          uncommitted_files: [], unpushed_branches: [], unavailable: [], confirmation_token: 'checked-a', undo_token: null,
+        });
+      }
+      return normalRead(url, options);
+    }, async () => {
+      render(<App />);
+      fireEvent.click(await factorySwitch());
+      fireEvent.click(inboxRow());
+      const row = await within(await screen.findByTestId('factory-work-items')).findByRole('button', { name: 'A asks' });
+      await waitFor(() => expect(streams.length).toBeGreaterThan(0));
+
+      for (const key of ['e', 'x']) {
+        act(() => row.focus());
+        fireEvent.keyDown(row, { key });
+      }
+      await act(async () => {});
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(lifecycleRequests).toEqual([]);
+
+      holdRead = true;
+      await act(async () => { for (const stream of streams) stream.onopen?.(); });
+      await waitFor(() => expect(releaseRead).toBeTypeOf('function'));
+      for (const key of ['e', 'x']) {
+        act(() => row.focus());
+        fireEvent.keyDown(row, { key });
+      }
+      await act(async () => {});
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(lifecycleRequests).toEqual([]);
+
+      await act(async () => { releaseRead(); });
+      for (const [key, action] of [['e', 'Close'], ['x', 'Drop']]) {
+        act(() => row.focus());
+        fireEvent.keyDown(row, { key });
+        const dialog = await screen.findByRole('dialog', { name: action + ' A asks?' });
+        await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      }
+      expect(lifecycleRequests).toEqual(['done', 'drop'].map(action => '/api/v1/factory/work-items/' + itemId + '/' + action));
     });
   });
 
@@ -958,8 +1050,9 @@ describe('Factory\'s side bar in the window', { timeout: 30_000 }, () => {
     render(<App />);
     await user.click(await factorySwitch());
     await user.click(await within(groups()).findByRole('button', { name: /^B runs/ }));
-    const agents = await within(groups()).findByRole('group', { name: 'Agents on B runs' });
-    await user.click(within(agents).getByRole('button', { name: /^Build/ }));
+    /* The side bar lists work items only, so the agent opens from its work item's page. */
+    await screen.findByRole('heading', { name: 'B runs' });
+    await user.click(within(shownView('B runs')).getByRole('button', { name: /^Build/ }));
     await waitFor(() => expect(breadcrumb()).toHaveTextContent('B runs›Build'));
 
     await user.click(within(groups()).getByRole('button', { name: /A asks/ }));
@@ -1019,8 +1112,9 @@ describe('Start work in Factory', { timeout: 30_000 }, () => {
     const title = within(panel).getByRole('heading', { level: 1, name: 'Start work' });
     const column = title.parentElement;
     expect(column).toHaveClass('factory-start-column');
-    expect(within(column).getByText(/^Say what you want done\./)).toHaveClass('factory-start-column__lead');
-    expect(column).toContainElement(box);
+    /* The heading, then the box, with no lead line between them. */
+    expect(title.nextElementSibling).toContainElement(box);
+    expect(within(column).queryByText(/^Say what you want done\./)).toBeNull();
   });
 
   it('asks the Start box to take the caret each time Start work runs', async () => {
@@ -1067,12 +1161,15 @@ describe('Start work in Factory', { timeout: 30_000 }, () => {
     expect(projects.map((project) => project.id)).toEqual(['general-id', 'other-id']);
     spies.hostedAgents = [launched];
     act(() => onStarted(workItemUuid(2), launched));
-    /* The new agent opens on its Terminal, after its work item, so Back from it shows the work item's page. */
-    expect(await screen.findByText('Terminal session-2')).toBeVisible();
+    /* The new agent opens on its Chat, after its work item, so Back from it shows the work item's page. */
+    expect(await screen.findByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('heading', { name: 'Start in other-id' })).toBeNull();
     expect(breadcrumb()).toHaveTextContent(/^B runs›/);
-    expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.queryByRole('tab', { name: 'Chat' })).toBeNull();
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Chat', 'Terminal', 'Messages', 'History']);
+    /* This sidecar serves no events route, so the Chat says it isn't on this build. */
+    expect(await screen.findByText('Chat: not on this build yet')).toBeVisible();
+    await user.click(screen.getByRole('tab', { name: 'Terminal' }));
+    expect(await screen.findByText('Terminal session-2')).toBeVisible();
     await user.click(paneBack());
     expect(shownView('B runs')).toBeVisible();
   });
@@ -1415,7 +1512,7 @@ describe('a notification click', { timeout: 30_000 }, () => {
     expect(await within(page).findByRole('heading', { name: 'Start a coordinator for general?' })).toBeVisible();
   });
 
-  it('reveals the item behind its open Terminal and shows one first-agent proposal', async () => {
+  it('reveals the item behind its open agent and shows one first-agent proposal', async () => {
     spies.inboxState = withAsks(
       ask('proposal', { kind: 'next_agent', opened_seq: 38, work_item_id: workItemUuid(2), summary: 'Review this change',
         proposal: { flow_agent: 'pr_review', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
@@ -1428,8 +1525,8 @@ describe('a notification click', { timeout: 30_000 }, () => {
     await screen.findByRole('heading', { name: /Start in/ });
     spies.hostedAgents = [launched];
     act(() => spies.startBox.mock.lastCall[0].onStarted(workItemUuid(2), launched));
-    const terminal = await screen.findByRole('tab', { name: 'Terminal' });
-    expect(terminal).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'false');
 
     act(() => spies.openNotification({ kind: 'work-item', workItemId: workItemUuid(2), askId: 'proposal', openedSeq: 38 }));
 
@@ -1441,7 +1538,7 @@ describe('a notification click', { timeout: 30_000 }, () => {
     act(() => spies.openNotification({ kind: 'agent', workItemId: workItemUuid(2), sessionId: 'b1', askId: 'permission', openedSeq: 39 }));
     expect(await screen.findByRole('group', { name: /Run this check\?$/ })).toBeVisible();
     expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.queryByRole('tab', { name: 'Chat' })).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'false');
     expect(breadcrumb()).toHaveTextContent(/^B runs›/);
   });
 

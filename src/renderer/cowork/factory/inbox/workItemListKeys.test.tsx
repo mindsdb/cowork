@@ -1,13 +1,12 @@
 import { useState } from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkItemActionsProvider, type WorkItemActions } from '../keys/workItemActions';
 import { patchWorkItem } from '../workItems';
 import { InboxSidebarSection } from './InboxSidebarSection';
 import { WorkItemsList } from './WorkItemsList';
-import { dayLabel } from './inboxLabels';
-import { ask, fourGroups, snapshot, workItem, workItemUuid } from './inboxFixtures';
+import { ask, fourGroups, NOW, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxSnapshot } from './inboxModel';
 import type { FactoryInbox } from './useFactoryInbox';
 
@@ -16,9 +15,9 @@ vi.mock('../workItems', () => ({ patchWorkItem: vi.fn() }));
 function inbox(data = fourGroups()): FactoryInbox {
   const entries = buildEntries(data);
   return {
-    chips: [], setChips: vi.fn(), openAskCount: data.open_asks.length, newAskCount: 0, markAsksSeen: vi.fn(), showNotification: vi.fn(),
+    chips: [], setChips: vi.fn(), openAskCount: data.open_asks.length, newAskCount: 0, markAsksSeen: vi.fn(), showNotification: vi.fn(), markRead: vi.fn(),
     entries, latest: entries, asks: data.open_asks, answer: vi.fn(), undoRuleSave: vi.fn(), pendingUpdates: 0, applyUpdates: vi.fn(), showItem: vi.fn(), showList: vi.fn(), showTab: vi.fn(),
-    load: { snapshot: data, stale: false, failed: false, loading: false, syncedAt: null, retry: vi.fn() },
+    load: { snapshot: data, stale: false, failed: false, live: true, loading: false, syncedAt: null, retry: vi.fn() },
     view: { kind: 'list', tab: 'open' }, releaseList: vi.fn(),
     holdHandlers: () => ({ onFocus: vi.fn(), onBlur: vi.fn(), onPointerEnter: vi.fn(), onPointerLeave: vi.fn() }),
   };
@@ -48,7 +47,23 @@ describe('Factory work item list shortcuts', () => {
     press('k');
     expect(document.activeElement).toHaveAttribute('data-work-item-id', workItemUuid(1));
     press('Enter');
-    expect(model.showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(1));
+    expect(model.showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(1), 'work_item');
+  });
+
+  it('opens a to-do’s row as a to-do, from a click or Enter, in the list and the side bar', async () => {
+    const data = fourGroups();
+    data.work_items[3].item_type = 'todo';
+    const model = inbox(data);
+    const view = render(list(model));
+    await userEvent.click(screen.getByRole('button', { name: 'D to-do' }));
+    expect(model.showItem).toHaveBeenLastCalledWith(workItemUuid(4), 'todo');
+    row('D to-do').focus();
+    press('Enter');
+    expect(model.showItem).toHaveBeenLastCalledWith(workItemUuid(4), 'todo');
+    view.unmount();
+    render(<InboxSidebarSection inbox={model} active envLines={[]} />);
+    await userEvent.click(screen.getByRole('button', { name: /D to-do/ }));
+    expect(model.showItem).toHaveBeenLastCalledWith(workItemUuid(4), 'todo');
   });
 
   it('sends the focused ID to Drop when the list order changes, and the selected IDs in the new order', () => {
@@ -70,7 +85,23 @@ describe('Factory work item list shortcuts', () => {
     expect(drop).toHaveBeenLastCalledWith([workItemUuid(2), workItemUuid(1)]);
   });
 
-  it('disables the whole mixed selection for toolbar and keyboard actions', () => {
+  it('disables Close for the whole mixed selection, toolbar and keys, while a Draft work item is in it', () => {
+    const close = vi.fn(), drop = vi.fn();
+    render(list(inbox(fourGroups()), { close, drop }));
+    fireEvent.click(row('B runs'));
+    press('a', { metaKey: true });
+    const bar = within(screen.getByRole('group', { name: '4 selected' }));
+    expect(bar.getByRole('button', { name: /^Close/ })).toBeDisabled();
+    expect(bar.getByRole('button', { name: /^Close/ })).toHaveAttribute('title', 'Close is unavailable for D to-do.');
+    expect(bar.getByRole('button', { name: /^Drop/ })).toBeEnabled();
+    expect(screen.getByText('Close is unavailable for D to-do.')).toHaveAttribute('role', 'status');
+    press('e');
+    expect(close).not.toHaveBeenCalled();
+    press('x');
+    expect(drop).toHaveBeenCalledOnce();
+  });
+
+  it('moves a Draft to-do with the rest of the selection, since a to-do closes and drops from Draft', () => {
     const data = fourGroups();
     data.work_items[3].item_type = 'todo';
     const close = vi.fn(), drop = vi.fn();
@@ -78,14 +109,53 @@ describe('Factory work item list shortcuts', () => {
     fireEvent.click(row('B runs'));
     press('a', { metaKey: true });
     const bar = within(screen.getByRole('group', { name: '4 selected' }));
-    expect(bar.getByRole('button', { name: /^Close/ })).toBeDisabled();
-    expect(bar.getByRole('button', { name: /^Drop/ })).toBeDisabled();
-    expect(bar.getByRole('button', { name: /^Close/ })).toHaveAttribute('title', 'Close is unavailable for D to-do.');
-    expect(screen.getByText('Close and Drop are unavailable for D to-do.')).toHaveAttribute('role', 'status');
+    expect(bar.getByRole('button', { name: /^Close/ })).toBeEnabled();
+    expect(bar.getByRole('button', { name: /^Drop/ })).toBeEnabled();
+    expect(screen.queryByRole('status')).toBeNull();
     press('e');
-    press('x');
-    expect(close).not.toHaveBeenCalled();
-    expect(drop).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledOnce();
+    expect(close.mock.calls[0][0]).toHaveLength(4);
+  });
+
+  it('names Close Mark done when every selected item is a to-do, and keeps Close for a mixed selection', () => {
+    const data = fourGroups();
+    data.work_items[3].item_type = 'todo';
+    data.work_items.push(workItem(5, { title: 'E to-do', item_type: 'todo', state: 'draft', flow_step: 'start_work', agent_step: null, work_kind: null }));
+    const close = vi.fn();
+    render(list(inbox(data), { close, drop: vi.fn() }));
+    fireEvent.click(row('D to-do'));
+    press('J', { shiftKey: true });
+    const bar = within(screen.getByRole('group', { name: '2 selected' }));
+    expect(bar.getByRole('button', { name: 'Mark done' })).toHaveTextContent('Mark done (E)');
+    expect(bar.queryByRole('button', { name: /^Close/ })).toBeNull();
+    press('e');
+    expect(close).toHaveBeenCalledExactlyOnceWith([workItemUuid(4), workItemUuid(5)]);
+    press('a', { metaKey: true });
+    const all = within(screen.getByRole('group', { name: '5 selected' }));
+    expect(all.getByRole('button', { name: 'Close' })).toHaveTextContent('Close (E)');
+    expect(all.queryByRole('button', { name: 'Mark done' })).toBeNull();
+  });
+
+  it('skips Z on a closed work item, and turns Remind me later off for a selection that holds one', () => {
+    const data = fourGroups();
+    data.work_items.push(workItem(5, { title: 'E done', state: 'done', closed_reason: 'done' }));
+    const model = inbox(data);
+    model.view = { kind: 'list', tab: 'all' };
+    const remind = vi.fn();
+    render(list(model, { remind }));
+    fireEvent.click(row('E done'));
+    press('z');
+    expect(remind).not.toHaveBeenCalled();
+    press('a', { metaKey: true });
+    const bar = within(screen.getByRole('group', { name: '5 selected' }));
+    expect(bar.getByRole('button', { name: /Remind me later/ })).toBeDisabled();
+    expect(bar.getByRole('button', { name: /Remind me later/ })).toHaveAttribute('title', 'Remind me later is unavailable for E done.');
+    press('z');
+    expect(remind).not.toHaveBeenCalled();
+    press('Escape');
+    fireEvent.click(row('B runs'));
+    press('z');
+    expect(remind).toHaveBeenCalledExactlyOnceWith([workItemUuid(2)]);
   });
 
   it('restores focus by ID after React remounts a sidebar row in another group', () => {
@@ -151,8 +221,8 @@ describe('Factory work item list shortcuts', () => {
     fireEvent.click(row(/A asks/, sidebar));
     fireEvent.click(screen.getByRole('button', { name: /B runs/ }), { metaKey: true });
     fireEvent.click(screen.getByRole('button', { name: /D to-do/ }), { shiftKey: true });
-    expect(model.showItem).toHaveBeenNthCalledWith(1, workItemUuid(2));
-    expect(model.showItem).toHaveBeenLastCalledWith(workItemUuid(4));
+    expect(model.showItem).toHaveBeenNthCalledWith(1, workItemUuid(2), 'work_item');
+    expect(model.showItem).toHaveBeenLastCalledWith(workItemUuid(4), 'work_item');
     row(/A asks/, sidebar).focus();
     expect(fireEvent.keyDown(document.activeElement!, { key: 'J', shiftKey: true })).toBe(true);
     expect(row(/A asks/, sidebar)).toHaveFocus();
@@ -167,7 +237,7 @@ describe('Factory work item list shortcuts', () => {
     expect(drop).toHaveBeenCalledExactlyOnceWith([workItemUuid(1)]);
     vi.mocked(model.showItem).mockClear();
     press('Enter');
-    expect(model.showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(1));
+    expect(model.showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(1), 'work_item');
   });
 
   it('supports keyboard ranges, toggles, Shift-click, select all, and Escape without opening a row', () => {
@@ -469,7 +539,7 @@ describe('Factory work item list shortcuts', () => {
 describe('the work items list notice', () => {
   it('shows above the pills, with the stale bar and the children inside the tab panel', () => {
     const model = inbox();
-    const stale = { ...model, load: { ...model.load, stale: true, syncedAt: Date.now() } };
+    const stale = { ...model, load: { ...model.load, stale: true, live: false, syncedAt: Date.now() } };
     render(<WorkItemActionsProvider value={{}}>
       <WorkItemsList inbox={stale} notice={<section aria-label="Notice" />}><p>Below the rows</p></WorkItemsList>
     </WorkItemActionsProvider>);
@@ -482,15 +552,36 @@ describe('the work items list notice', () => {
   });
 });
 
-it('lets the Done row’s Reopen button handle Enter without opening the page', async () => {
-  const finished = '2026-11-22T12:00:00Z';
-  const model = inbox(snapshot({ work_items: [workItem(12, { state: 'done', closed_reason: 'done', finished_at: finished })] }));
-  model.view = { kind: 'list', tab: 'done' };
-  const reopen = vi.fn();
-  render(list(model, { reopen }));
-  expect(screen.getByText(dayLabel(finished, Date.now(), 'en'))).toBeVisible();
-  screen.getByRole('button', { name: 'Reopen' }).focus();
-  await userEvent.keyboard('{Enter}');
-  expect(reopen).toHaveBeenCalledExactlyOnceWith(workItemUuid(12));
-  expect(model.showItem).not.toHaveBeenCalled();
+/* NOW is Friday 4 December 2026 at noon. */
+describe('the rows’ times', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('lets the Done row’s Reopen button handle Enter without opening the page', async () => {
+    const finished = '2026-11-22T12:00:00Z';
+    const model = inbox(snapshot({ work_items: [workItem(12, { state: 'done', closed_reason: 'done', finished_at: finished })] }));
+    model.view = { kind: 'list', tab: 'done' };
+    const reopen = vi.fn();
+    render(list(model, { reopen }));
+    expect(screen.getByText('Nov 22')).toBeVisible();
+    screen.getByRole('button', { name: 'Reopen' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(reopen).toHaveBeenCalledExactlyOnceWith(workItemUuid(12));
+    expect(model.showItem).not.toHaveBeenCalled();
+  });
+
+  it('gives each side bar row’s time, a to-do’s words too, the full date and time on hover', () => {
+    render(<InboxSidebarSection inbox={inbox()} active envLines={[]} />);
+    const time = (name: RegExp) => row(name).querySelector('.factory-time');
+    const value = (name: RegExp) => time(name)?.querySelector(':scope > span[aria-hidden="true"]');
+    expect(value(/A asks/)).toHaveTextContent(/^2 min$/);
+    expect(time(/A asks/)?.getAttribute('title')).toMatch(/^Friday, December 4, 2026(?:,| at) 11:58\sAM$/);
+    expect(value(/C stopped/)).toHaveTextContent(/^today, 10:30\sAM$/);
+    expect(time(/C stopped/)?.getAttribute('title')).toMatch(/^Friday, December 4, 2026(?:,| at) 10:30\sAM$/);
+    expect(time(/D to-do/)).toHaveTextContent(/^added today, 2:00\sAM$/);
+    expect(time(/D to-do/)?.getAttribute('title')).toMatch(/^Friday, December 4, 2026(?:,| at) 2:00\sAM$/);
+  });
 });

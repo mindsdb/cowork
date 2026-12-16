@@ -16,7 +16,7 @@ import { INBOX_FRAME_READ_MS } from '../asks/useFactoryAsks';
 import { LibraryPage, type OpenLibraryTab } from '../library/LibraryPage';
 import type { PageSummary } from '../library/pages';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
-import type { AskProposal, FactoryAsk } from '../asks/types';
+import { askProjectionKey, type AskProposal, type AskQuestion, type FactoryAsk } from '../asks/types';
 import { factoryCountsOf } from '../workspace/counts';
 import agentWords from '../../../../shared/i18n/locales/en/factoryAgents.json';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
@@ -27,9 +27,14 @@ import { buildEntries, type InboxSnapshot } from './inboxModel';
 import type { SideBarSelection } from './InboxSidebarSection';
 import { notificationOpensAgent } from './useFactoryInbox';
 import { WorkItemPage } from './WorkItemPage';
-import { WorkItemActionsProvider } from '../keys/workItemActions';
+import { FactoryKeysHost } from '../keys/FactoryKeysHost';
+import { FactoryWorkItemActions, WorkItemActionsProvider } from '../keys/workItemActions';
+import { WorkItemLifecycleHost } from './WorkItemLifecycleHost';
+import { WorkItemRemindHost } from './WorkItemRemindHost';
 
-vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), BASE: 'http://localhost/api/v1' }));
+/* The work item page's account line reads the Project's connections (useAccountLine); here the read waits. */
+vi.mock('../../api', () => ({ authFetch: vi.fn(), submitAnswer: vi.fn(), fetchFactoryProjectConnections: vi.fn(() => new Promise(() => {})),
+  BASE: 'http://localhost/api/v1' }));
 vi.mock('../agent/AgentTerminal', () => ({
   AgentTerminal: ({ sessionId }: { sessionId: string }) => <div data-testid="terminal">{sessionId}</div>,
 }));
@@ -71,11 +76,13 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); vi.resetAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 function Window({ onOpen = () => {}, storeKey = 'account-1', projectName = id => id === 'p1' ? 'Engineering' : undefined,
-  inboxEnabled = true, showInbox = true, sidebar = true, visible = true, notificationsUnavailable, target, onOpenPage, models }: {
+  inboxEnabled = true, showInbox = true, sidebar = true, visible = true, notificationsUnavailable, target, onOpenPage, models, openTodo }: {
   onOpen?: (next: Parameters<Parameters<typeof useFactoryInbox>[0]['onOpen']>[0]) => void; storeKey?: string; projectName?: (id: string) => string | undefined;
   inboxEnabled?: boolean; showInbox?: boolean; sidebar?: boolean; visible?: boolean;
   notificationsUnavailable?: boolean; target?: FactoryNotificationTarget; onOpenPage?: OpenLibraryTab;
   models?: ModelPickerSource[];
+  /* A to-do Capture's Open opens, by its ID, as a to-do. */
+  openTodo?: string;
 }) {
   const inbox = useFactoryInbox({ enabled: inboxEnabled, storeKey, onOpen });
   const lines = useIgnoredEnvLines(true, true);
@@ -83,6 +90,7 @@ function Window({ onOpen = () => {}, storeKey = 'account-1', projectName = id =>
     <nav aria-label="Test sidebar">
       <button type="button" onClick={inbox.showList}>Inbox</button>
       {target && <button type="button" onClick={() => inbox.showNotification(target)}>Notification</button>}
+      {openTodo && <button type="button" onClick={() => inbox.showItem(openTodo, 'todo')}>Open captured to-do</button>}
       {sidebar && <InboxSidebarSection inbox={inbox} active visible={visible} envLines={lines}
         notificationsUnavailable={notificationsUnavailable} />}
     </nav>
@@ -172,6 +180,190 @@ describe('the side bar', () => {
     expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
   });
 
+  describe("a Start that Auto sent and whose launch started no agent", () => {
+    const pick = { model: null, effort: null, ultracode: false };
+    const offer = ask('offer', { kind: 'next_agent', work_item_id: workItemUuid(1), session_id: 'a1', opened_seq: 39,
+      summary: 'Ready for Answer', handoff: { kind: 'next', flow_agent: 'start_work', report_written: true }, auto: { decision: 'start' },
+      proposal: { flow_agent: 'answer', harness: 'claude_code', launch_mode: 'own_login', ...pick, start_line: 'Inspect parser.', repositories: [],
+        proposed_by_session_id: null, proposed_by_name: null } });
+    const setupFailed = { code: 'setup_failed', output: 'Checkout needs attention.', timedOut: false } as const;
+    /* The go as the sidecar saved it for Auto's Start, with the line it recorded for the pick. */
+    const savedGo = { work_item_id: workItemUuid(1), ask_id: 'offer', opened_seq: 39, original_opening: false, state: 'approved', pick,
+      work_kind: 'general', flow_agent: 'answer', start_line: 'Inspect parser.', session_id: null };
+
+    /* The sidecar takes Auto's Start and closes the ask, and answers the
+       saved go's read with `go`, or 404 for null. */
+    function sidecar(go: () => object | null) {
+      state.open_asks = [offer];
+      const posted: unknown[] = [];
+      const prior = vi.mocked(authFetch).getMockImplementation()!;
+      vi.mocked(authFetch).mockImplementation(async (url, init) => {
+        if (url.endsWith('/factory/asks/offer/answer') && init?.method === 'POST') {
+          posted.push(JSON.parse(String(init.body)));
+          state.open_asks = [];
+          return json({ ask_id: 'offer', state: 'answered' });
+        }
+        if (String(url).includes('/launch-opening?ask_id=offer')) {
+          const saved = go();
+          return saved ? json(saved) : json({ detail: 'not_found' }, 404);
+        }
+        return prior(url, init);
+      });
+      vi.spyOn(factoryLaunch, 'supportsHostedClaude').mockReturnValue(true);
+      vi.spyOn(factoryLaunch, 'preflight').mockResolvedValue([]);
+      return posted;
+    }
+
+    it('stays in the Inbox as a click’s kept Start does, over the go the sidecar saved, and its Retry launches that go', async () => {
+      const posted = sidecar(() => savedGo);
+      vi.spyOn(factoryLaunch, 'heldSetup').mockResolvedValue(setupFailed);
+      const started = { sessionId: 'b7', name: 'answer-1', workItemId: workItemUuid(1), flowAgent: 'answer', cliVersion: '2.1.322',
+        model: null, effort: null, ultracode: false, permissionMode: 'default', cwd: '/work', commit: null, running: true, exitCode: null };
+      const launch = vi.spyOn(factoryLaunch, 'launch').mockResolvedValueOnce({ ok: false, refusal: setupFailed })
+        .mockResolvedValue({ ok: true, agent: started });
+      render(<Window storeKey="test" />);
+      await openStream();
+      /* No click: Auto's Start goes once the view is live, and its launch ends on the failed setup. */
+      await waitFor(() => expect(launch).toHaveBeenCalledOnce());
+      expect(posted).toEqual([{ decision: 'start', opened_seq: 39, pick, memory_level: null, by_auto: true }]);
+      expect(launch.mock.calls[0].slice(0, 2)).toEqual(['offer', undefined]);
+      expect(await screen.findByText('Checkout needs attention.')).toBeVisible();
+      const retry = screen.getByRole('button', { name: 'Retry' });
+      await waitFor(() => expect(retry).toBeEnabled());
+      await userEvent.click(retry);
+      await waitFor(() => expect(launch).toHaveBeenCalledTimes(2));
+      expect(launch.mock.calls[1].slice(0, 2)).toEqual(['offer', 'retry']);
+      expect(launch.mock.calls[1][2]).toMatchObject({ expectedOpenedSeq: 39 });
+      expect(posted).toHaveLength(1);
+      /* The Retry started the agent, so the kept Start leaves. */
+      await waitFor(() => expect(screen.queryByText('Checkout needs attention.')).toBeNull());
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    });
+
+    it.each([
+      ['the sidecar holds no go for the ask, as when it closed another way', null],
+      ['the go is for another opening of the ask', { ...savedGo, opened_seq: 40 }],
+      ["the go's agent started", { ...savedGo, state: 'used', session_id: 'b7' }],
+    ])('leaves the list once %s', async (_case, go) => {
+      vi.mocked(authFetch).mockImplementation(async url => (
+        go && String(url).includes('/launch-opening?ask_id=offer') ? json(go) : json({ detail: 'not_found' }, 404)));
+      vi.spyOn(factoryLaunch, 'heldSetup').mockResolvedValue(null);
+      const started = vi.fn();
+      const kept = new Map([[askProjectionKey(offer), { ask: offer, refusal: { code: 'worktree_busy' } as const }]]);
+      render(<FactoryAskCards asks={[]} retainStarts autoStarts={{ kept, answered: vi.fn(), started }} onAnswer={async () => undefined}
+        onOpenTerminal={() => {}} />);
+      await waitFor(() => expect(started).toHaveBeenCalledOnce());
+      expect(started.mock.calls[0][0]).toMatchObject({ ask_id: 'offer', opened_seq: 39 });
+      expect(screen.queryByRole('article')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Open work item' })).toBeNull();
+    });
+
+    /* The sidecar declined Auto's Start and recorded no go: the ask waits on
+       the user's own Start, as in Manual. The user's Start elsewhere then
+       closes it with a go the sidecar holds, which no card of Auto's shows. */
+    /* A kept Start's failure, under its card (startBox.answerFailed). */
+    const ANSWER_FAILED = 'Couldn’t start this agent. Try again.';
+    async function userStartsElsewhere(launches: number) {
+      await waitFor(() => expect(factoryLaunch.launch).toHaveBeenCalledTimes(launches));
+      await frame({ ...state, open_asks: [], as_of_seq: state.as_of_seq + 1 }, 'ask.answered', { ask_id: 'offer', opened_seq: 39, decision: 'start' });
+      await act(async () => { await new Promise(resolve => { setTimeout(resolve, 50); }); });
+    }
+
+    it('keeps nothing of a Start whose answer the sidecar declined with 409 auto_declined, and shows no alert', async () => {
+      state.open_asks = [offer];
+      const posted: unknown[] = [];
+      const prior = vi.mocked(authFetch).getMockImplementation()!;
+      vi.mocked(authFetch).mockImplementation(async (url, init) => {
+        if (url.endsWith('/factory/asks/offer/answer') && init?.method === 'POST') {
+          posted.push(JSON.parse(String(init.body)));
+          return json({ reason: 'auto_declined' }, 409);
+        }
+        /* No go of Auto's: its read finds the opening still open, and after the user's Start, the user's go. */
+        if (String(url).includes('/launch-opening?ask_id=offer')) return json(posted.length && !state.open_asks.length ? savedGo : { ...savedGo, state: 'open' });
+        return prior(url, init);
+      });
+      vi.spyOn(factoryLaunch, 'supportsHostedClaude').mockReturnValue(true);
+      vi.spyOn(factoryLaunch, 'preflight').mockResolvedValue([]);
+      vi.spyOn(factoryLaunch, 'heldSetup').mockResolvedValue(null);
+      vi.spyOn(factoryLaunch, 'launch').mockResolvedValue({ ok: false, refusal: setupFailed });
+      render(<Window storeKey="test" />);
+      await openStream();
+      await waitFor(() => expect(posted).toEqual([{ decision: 'start', opened_seq: 39, pick, memory_level: null, by_auto: true }]));
+      await userStartsElsewhere(0);
+      expect(screen.queryByText(ANSWER_FAILED)).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Open work item' })).toBeNull();
+    });
+
+    it("keeps nothing of a Start whose answer the branch route declined with auto_declined, and shows no alert", async () => {
+      const build = { ...offer, proposal: { ...offer.proposal!, flow_agent: 'build' as const, work_kind: 'feature' as const } };
+      state.open_asks = [build];
+      vi.mocked(authFetch).mockImplementation(async (url) => {
+        const path = String(url);
+        if (path.endsWith('/factory/state')) return json(state);
+        if (path.includes('/launch-opening?ask_id=offer')) return json({ ...savedGo, flow_agent: 'build', work_kind: 'feature' });
+        return json({ detail: 'not_found' }, 404);
+      });
+      vi.spyOn(factoryLaunch, 'supportsHostedClaude').mockReturnValue(true);
+      vi.spyOn(factoryLaunch, 'preflight').mockResolvedValue([]);
+      vi.spyOn(factoryLaunch, 'heldSetup').mockResolvedValue(null);
+      vi.spyOn(factoryLaunch, 'previewWorktree').mockResolvedValue({ kind: 'ok', value: {
+        held_by: null, holder_session_id: null, holder_busy: false, holder_background: false, holder_state_since: null, uncommitted: [], ports: {},
+      } });
+      const launch = vi.spyOn(factoryLaunch, 'launch').mockResolvedValue({ ok: false, refusal: { code: 'start_answer_refused', reason: 'auto_declined' } });
+      render(<Window storeKey="test" />);
+      await openStream();
+      await userStartsElsewhere(1);
+      expect(launch.mock.calls[0][2]).toMatchObject({ branchApproval: { decision: 'start', opened_seq: 39, by_auto: true },
+        branch: { workItemId: workItemUuid(1), flowAgent: 'build', workKind: 'feature', name: null } });
+      expect(screen.queryByText('The launch request changed. Check the picks and click Start to try again.')).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Open work item' })).toBeNull();
+    });
+
+    /* The sidecar took Auto's Start, and the launch call after it failed: the
+       go stands, so its card stays with the failure and a Start that launches it. */
+    it('keeps a Start that failed after the sidecar took its answer, with the alert and a Start for its go', async () => {
+      sidecar(() => savedGo);
+      vi.spyOn(factoryLaunch, 'heldSetup').mockResolvedValue(null);
+      vi.spyOn(factoryLaunch, 'launch').mockRejectedValueOnce(new Error('launch IPC failed'));
+      render(<Window storeKey="test" />);
+      await openStream();
+      expect(await screen.findByText(ANSWER_FAILED)).toHaveAttribute('role', 'alert');
+      expect(screen.getByRole('button', { name: 'Open work item' })).toBeVisible();
+      await waitFor(() => expect(screen.getByRole('button', { name: /^Start$/ })).toBeEnabled());
+    });
+
+    /* No composer ran Auto's launch, so the kept Start's note names a held
+       refusal that only a launching composer holds. */
+    it.each([
+      ['a busy folder', { code: 'worktree_busy' }, /Another agent is working in this branch/],
+      ['an unconfirmed Anton start', { code: 'anton_start_unconfirmed' }, /Cowork couldn’t confirm whether Anton started/],
+    ] as const)("shows the launch's refusal under the kept Start while the sidecar holds its go: %s", async (_case, refusal, text) => {
+      sidecar(() => savedGo);
+      vi.spyOn(factoryLaunch, 'heldSetup').mockResolvedValue(null);
+      vi.spyOn(factoryLaunch, 'launch').mockResolvedValue({ ok: false, refusal });
+      render(<Window storeKey="test" />);
+      await openStream();
+      expect(await screen.findByText(text)).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Open work item' })).toBeVisible();
+      /* The Done tab lists none of the work item, so it shows none of its kept Start either. */
+      await userEvent.click(screen.getByRole('tab', { name: /^Done/ }));
+      expect(screen.queryByText(text)).toBeNull();
+      await userEvent.click(screen.getByRole('tab', { name: /^Open/ }));
+      expect(await screen.findByText(text)).toBeVisible();
+      /* A restored store starts a new epoch, whose list keeps nothing of the
+         old one. A restore reaches the stream as a state change. */
+      state = { ...state, epoch: state.epoch + 1, as_of_seq: 5 };
+      await act(async () => { Stream.instances[0].dispatchEvent(new MessageEvent('factory-state-changed', { data: '{}' })); });
+      await waitFor(() => expect(Stream.instances[1]).toBeDefined());
+      await waitFor(() => expect(screen.queryByText(text)).toBeNull());
+      await act(async () => { Stream.instances[1].onopen?.(); });
+      expect(screen.queryByText(text)).toBeNull();
+    });
+  });
+
   it('shares one snapshot and stream across the list and cards and releases them when Factory closes', async () => {
     const view = render(<Window inboxEnabled={false} />);
     const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => url.endsWith('/factory/state'));
@@ -219,6 +411,47 @@ describe('the side bar', () => {
     expect(screen.queryByRole('button', { name: 'Sign off' })).toBeNull();
     const posts = calls.mock.calls.filter(([, init]) => init?.method === 'POST');
     expect(posts.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([{ decision: 'sign_off', opened_seq: 39 }]);
+  });
+
+  it('leaves a sign-off unanswered by plain keys after a close check opened over its row is cancelled', async () => {
+    const handoff = ask('signoff', { kind: 'sign_off', session_id: 'a1', work_item_id: workItemUuid(1), opened_seq: 39,
+      summary: 'Review the parser change.', handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true } });
+    state.open_asks = [handoff];
+    const calls = vi.mocked(authFetch);
+    const original = calls.getMockImplementation()!;
+    calls.mockImplementation(async (url, init) => {
+      if (url.endsWith(`/factory/work-items/${workItemUuid(1)}/done`) && init?.method === 'POST') {
+        return json({ kind: 'transition', closed: false, dropped: false, needs_confirm: true, results: [],
+          open_asks: [{ work_item_id: workItemUuid(1), ask_id: 'signoff', summary: 'Review the parser change.' }], running_agents: [],
+          uncommitted_files: [], unpushed_branches: [], unavailable: [], confirmation_token: 'confirm-1', undo_token: null });
+      }
+      return original(url, init);
+    });
+    /* The page with the app's work item shortcuts and close check. */
+    function WithKeys() {
+      const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+      return <>
+        <main data-factory-key-view=""><FactoryInboxMain inbox={inbox} storeKey="account-1" /></main>
+        {inbox.load.snapshot && <WorkItemLifecycleHost storeKey="account-1" inbox={inbox} showPending />}
+        <FactoryKeysHost inbox={inbox} pageVisible />
+      </>;
+    }
+    render(<ToastProvider><FactoryWorkItemActions><WithKeys /></FactoryWorkItemActions></ToastProvider>);
+    await openStream();
+    await userEvent.click((await screen.findAllByRole('button', { name: /A asks/ }))[0]);
+    await screen.findByRole('button', { name: 'Sign off' });
+    /* A moves to the sign-off's row, and E opens the close's check over it. */
+    await userEvent.keyboard('a');
+    const row = document.querySelector<HTMLElement>('[data-factory-ask="signoff"]')!;
+    expect(row).toHaveFocus();
+    await userEvent.keyboard('e');
+    expect(await screen.findByRole('dialog')).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(row).toHaveFocus());
+    await userEvent.keyboard('{Enter} ');
+    expect(calls.mock.calls.filter(([url]) => String(url).endsWith('/answer'))).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Sign off' })).toBeEnabled();
   });
 
   it('refreshes the open description after an outside edit at the same event cursor', async () => {
@@ -296,6 +529,42 @@ describe('the side bar', () => {
     expect(JSON.parse(String(posts[0][1]?.body))).toEqual({ answers: [{ index: 0, values: [], text: 'Compile → verify' }] });
   });
 
+  it("shows a Claude Code coordinator's own plan in full in its project, and answers it there", async () => {
+    const plan = ask('coordinator-plan', {
+      kind: 'plan_review', source: 'hook', harness: 'claude_code', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
+      agent_name: 'coordinator-1', summary: 'ExitPlanMode', handoff: null, plan: '## Split the epic\n\nOne item per service.',
+      answerable_in: ['inbox', 'tab'],
+    });
+    const question = ask('coordinator-hook-question', {
+      kind: 'question', source: 'hook', harness: 'claude_code', session_id: 'coordinator-1', work_item_id: null, opened_seq: 41,
+      summary: 'AskUserQuestion', answerable_in: ['inbox', 'tab'],
+      questions: [{ text: 'Which milestone comes first?', options: [{ label: 'Compile', description: null },
+        { label: 'Verify', description: null }], multi_select: false, is_other: true }],
+    });
+    state = snapshot({ open_asks: [plan, question], sessions: [agent('coordinator-1', null,
+      { harness: 'claude_code', flow_agent: 'coordinator', name: 'coordinator-1' })] });
+    const original = vi.mocked(authFetch).getMockImplementation()!;
+    vi.mocked(authFetch).mockImplementation(async (url, init) => {
+      if (String(url).endsWith('/factory/asks/coordinator-plan/answer') && init?.method === 'POST') {
+        state.open_asks = state.open_asks.filter(row => row.ask_id !== plan.ask_id);
+        return json({ ask_id: plan.ask_id, state: 'answered' });
+      }
+      return original(url, init);
+    });
+    render(<Window storeKey="account-1" projectName={id => id === 'p1' ? 'Compiler' : undefined} />);
+    await openStream();
+    const section = within(await screen.findByRole('region', { name: 'Compiler' }));
+    expect(await section.findByRole('heading', { name: 'Approve Coordinator’s plan?' })).toBeVisible();
+    expect(section.getByRole('heading', { name: 'Split the epic' })).toBeVisible();
+    expect(section.getByRole('button', { name: 'Compile' })).toBeVisible();
+    const approve = section.getByRole('button', { name: 'Approve plan' });
+    await waitFor(() => expect(approve).toBeEnabled());
+    await userEvent.click(section.getByRole('button', { name: 'Keep planning' }));
+    const posts = vi.mocked(authFetch).mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(posts.map(([url, init]) => [url, JSON.parse(String(init?.body))])).toEqual([
+      ['http://localhost/api/v1/factory/asks/coordinator-plan/answer', { decision: 'send_back' }]]);
+  });
+
   it("keeps the coordinator's question under a Kind chip, narrows it by Project, and hides it under Rules", async () => {
     state = snapshot({ open_asks: [ask('coordinator-question', {
       kind: 'question', harness: 'codex_engine', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
@@ -322,6 +591,36 @@ describe('the side bar', () => {
     expect(main.queryByRole('region', { name: 'Compiler' })).toBeNull();
     await userEvent.click(main.getByRole('button', { name: 'Clear' }));
     expect(main.getByRole('region', { name: 'Compiler' })).toBeVisible();
+    await filterRules();
+    expect(main.queryByRole('region', { name: 'Compiler' })).toBeNull();
+  });
+
+  it("keeps a Claude Code coordinator's own plan and question under a Kind chip, and hides them under Rules", async () => {
+    const hook: Partial<FactoryAsk> = { source: 'hook', harness: 'claude_code', session_id: 'coordinator-1', work_item_id: null,
+      answerable_in: ['inbox', 'tab'] };
+    state = snapshot({ open_asks: [
+      ask('coordinator-plan', { ...hook, kind: 'plan_review', opened_seq: 40, summary: 'ExitPlanMode', handoff: null,
+        plan: '## Split the epic' }),
+      ask('coordinator-hook-question', { ...hook, kind: 'question', opened_seq: 41, summary: 'AskUserQuestion',
+        questions: [{ text: 'Which milestone comes first?', options: [{ label: 'Compile', description: null },
+          { label: 'Verify', description: null }], multi_select: false, is_other: true }] }),
+    ], work_items: [workItem(1, { work_kind: 'feature' })],
+    sessions: [agent('coordinator-1', null, { harness: 'claude_code', flow_agent: 'coordinator', name: 'coordinator-1' })] });
+    render(<Window storeKey="account-1" projectName={id => id === 'p1' ? 'Compiler' : undefined} />);
+    await openStream();
+    const main = within(screen.getByRole('main'));
+    const section = within(await main.findByRole('region', { name: 'Compiler' }));
+    expect(await section.findByRole('heading', { name: 'Approve Coordinator’s plan?' })).toBeVisible();
+    await userEvent.click(main.getByRole('button', { name: 'Filter' }));
+    const menu = within(await screen.findByRole('dialog', { name: 'Filter' }));
+    await userEvent.click(menu.getByRole('button', { name: 'Kind' }));
+    await userEvent.click(menu.getByRole('checkbox', { name: 'Small fix' }));
+    await userEvent.keyboard('{Escape}');
+    expect(main.queryByRole('button', { name: 'Work item 1' })).toBeNull();
+    const kept = within(main.getByRole('region', { name: 'Compiler' }));
+    expect(kept.getByRole('heading', { name: 'Approve Coordinator’s plan?' })).toBeVisible();
+    expect(kept.getByRole('button', { name: 'Compile' })).toBeVisible();
+    await userEvent.click(main.getByRole('button', { name: 'Clear' }));
     await filterRules();
     expect(main.queryByRole('region', { name: 'Compiler' })).toBeNull();
   });
@@ -367,6 +666,24 @@ describe('the side bar', () => {
 
   /* An Anton coordinator's question stays in its Chat, so the Inbox gains no
      row for it, unlike an MCP coordinator's question (above). */
+  it('leaves the asks of a work item reminded later out of the open-ask count', async () => {
+    state = snapshot({
+      work_items: [workItem(1, { id: workItemUuid(1), snoozed_until: new Date(NOW + 3_600_000).toISOString() }),
+        workItem(2, { id: workItemUuid(2) })],
+      open_asks: [ask('reminded', { work_item_id: workItemUuid(1), opened_seq: 40 }),
+        ask('shown', { work_item_id: workItemUuid(2), opened_seq: 41 })],
+    });
+    let openAskCount: number | undefined;
+    function Counted() {
+      const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+      useEffect(() => { openAskCount = inbox.openAskCount; });
+      return null;
+    }
+    render(<Counted />);
+    await openStream();
+    await waitFor(() => expect(openAskCount).toBe(1));
+  });
+
   it("lists no card for an Anton coordinator's question, and still counts it as open", async () => {
     state = snapshot({ open_asks: [ask('anton-coordinator', {
       kind: 'question', harness: 'anton', source: 'anton_stream', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
@@ -516,7 +833,7 @@ describe('the side bar', () => {
     await openStream();
     const needsYou = await screen.findByRole('list', { name: 'Needs you' });
     await userEvent.click(within(needsYou).getByRole('button', { name: /A asks/ }));
-    const details = await openDetails();
+    const details = await openDetails(/Merge conflict/);
     expect(await screen.findByText('src/auth.ts')).toBeVisible();
     expect(screen.getByText('auth')).toBeVisible();
     expect(details.getByText(/(^|· )A asks$/)).toBeVisible();
@@ -546,7 +863,7 @@ describe('the side bar', () => {
     await openStream();
     const needsYou = await screen.findByRole('list', { name: 'Needs you' });
     await userEvent.click(within(needsYou).getByRole('button', { name: /A asks/ }));
-    await openDetails();
+    await openDetails(/Which database\?/);
     const choice = await screen.findByRole('button', { name: 'Postgres' });
     await waitFor(() => expect(choice).toBeEnabled());
     await userEvent.click(choice);
@@ -685,7 +1002,7 @@ describe('the side bar', () => {
     expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg_plan', title: 'Release plan', projectId: 'p1', line: 9 }, false);
   });
 
-  it.each(['claude_code', 'codex_engine'] as const)("opens a %s agent's ask notification where that agent answers", async harness => {
+  it.each(['claude_code', 'codex_tab', 'codex_engine'] as const)("opens a %s agent's ask notification where that agent answers", async harness => {
     state.sessions = state.sessions.map(row => row.session_id === 'b1' ? { ...row, harness } : row);
     state.open_asks.push(ask('permission', { session_id: 'b1', opened_seq: 39, work_item_id: workItemUuid(2), summary: 'Run this check?' }));
     const target = { kind: 'agent' as const, workItemId: workItemUuid(2), sessionId: 'b1', askId: 'permission', openedSeq: 39, storeEpoch: 1 };
@@ -693,8 +1010,9 @@ describe('the side bar', () => {
     render(<Window target={target} onOpen={onOpen} />);
     await openStream();
     fireEvent.click(screen.getByRole('button', { name: 'Notification' }));
-    /* Claude Code opens the agent on its Terminal; the engine's ask stays on the work item's page. */
-    if (harness === 'claude_code') {
+    /* A hosted agent, Claude Code's or a Codex tab's, opens on its page above
+       its Terminal; the engine's ask stays on the work item's page. */
+    if (harness !== 'codex_engine') {
       expect(onOpen).toHaveBeenCalledExactlyOnceWith({ kind: 'agent', sessionId: 'b1', workItemId: workItemUuid(2), notification: target });
       /* The Inbox's own view stays on its list. */
       expect(screen.getByRole('tablist', { name: 'Work items' })).toBeVisible();
@@ -716,11 +1034,20 @@ describe('the side bar', () => {
       expect(notificationOpensAgent(target, known(), [clicked({ kind: 'reaches_people' })])).toBe(false);
     });
 
-    it("opens the work item's page before the first snapshot, for another harness, and when the agent's work item is gone", () => {
-      expect(notificationOpensAgent(target, null, [clicked()])).toBe(false);
+    it("opens a Codex tab agent for a held or tab-only permission its page shows, and the work item's page for its agent question", () => {
       const codex = known();
       codex.sessions = codex.sessions.map(row => row.session_id === 'b1' ? { ...row, harness: 'codex_tab' } : row);
-      expect(notificationOpensAgent(target, codex, [clicked()])).toBe(false);
+      const hook = { harness: 'codex_tab', source: 'hook' } as const;
+      expect(notificationOpensAgent(target, codex, [clicked({ ...hook, answerable_in: ['inbox'] })])).toBe(true);
+      expect(notificationOpensAgent(target, codex, [clicked({ ...hook, answerable_in: ['tab'] })])).toBe(true);
+      expect(notificationOpensAgent(target, codex, [clicked({ kind: 'question', source: 'mcp', expiry_effect: 'no_answer' })])).toBe(false);
+    });
+
+    it("opens the work item's page before the first snapshot, for another harness, and when the agent's work item is gone", () => {
+      expect(notificationOpensAgent(target, null, [clicked()])).toBe(false);
+      const engine = known();
+      engine.sessions = engine.sessions.map(row => row.session_id === 'b1' ? { ...row, harness: 'codex_engine' } : row);
+      expect(notificationOpensAgent(target, engine, [clicked()])).toBe(false);
       const gone = known();
       gone.work_items = gone.work_items.filter(item => item.id !== workItemUuid(2));
       expect(notificationOpensAgent(target, gone, [clicked()])).toBe(false);
@@ -783,6 +1110,22 @@ describe('the side bar', () => {
     expect(performance.now() - started).toBeLessThan(1_000);
     /* The user's answer is the user's last action on A, so A, changed last, leads. */
     expect(rowTitles('In progress')).toEqual([expect.stringContaining('A asks'), expect.stringContaining('B runs')]);
+  });
+
+  it("puts a New row's cyan dot in its state dot's place and its line under the title, and leaves a reminded item out", async () => {
+    state.unread = [{ entry_key: workItemUuid(1), last_read_seq: 2, marked_seq: 39, unread_reason: 'ask.permission.command',
+      unread_params: { agent: 'build', target: 'npm test' } }];
+    state.work_items[2] = { ...state.work_items[2], snoozed_until: new Date(NOW + 3_600_000).toISOString() };
+    render(<Window />);
+    const needs = await waitFor(() => within(group('Needs you')).getByRole('button'));
+    expect(within(needs).getByRole('img', { name: 'New' })).toHaveClass('factory-new-dot');
+    expect(needs.querySelector('.factory-dot')).toBeNull();
+    expect(within(needs).getByText('Build asks to run npm test')).toHaveClass('factory-new-line');
+    expect(needs.querySelector('[data-wait-line]')).toBeNull();
+    expect(within(needs).getByText('Waiting 2 min')).toBeInTheDocument();
+    const running = within(group('In progress')).getByRole('button');
+    expect(within(running).queryByRole('img', { name: 'New' })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Idle' })).toBeNull();
   });
 
   it("shows a row's title and its dot, then its bar, what it waits for or its step, and its time", async () => {
@@ -919,6 +1262,9 @@ describe('the side bar', () => {
     await userEvent.click(await sidebar.findByRole('button', { name: /A asks/ }));
     await act(async () => { Stream.instances[0].onerror?.(); });
     expect(await sidebar.findByText(/^Reconnecting… showing the Inbox as of /)).toBeVisible();
+    /* The page says when it last loaded and what waits, as ST-Pages' work item cell does. */
+    const page = within(screen.getByRole('article', { name: 'A asks' }));
+    expect(page.getByText(/^Reconnecting… as of .+\. Answers wait until Cowork reconnects\.$/)).toBeVisible();
     expect(sidebar.getByRole('list', { name: 'Needs you' }).parentElement).toHaveClass('opacity-[.55]');
     expect(sidebar.getByText('Reconnecting to Cowork…')).toBeVisible();
     await waitFor(() => expect(Stream.instances[1]).toBeDefined(), { timeout: 2_000 });
@@ -1030,7 +1376,7 @@ describe('the Needs you line', () => {
     expect(within(sideBarRow(workItemUuid(14))).getByText('Waiting 9 min')).toBeInTheDocument();
   });
 
-  it('names the step on the wait line of a row with no bar, such as a step outside its kind', async () => {
+  it("names the step on the wait line of a row with no bar, such as a step outside its kind, with a stored picks step as the agent's first", async () => {
     state = snapshot({
       work_items: [workItem(20, { work_kind: 'pr_review', flow_step: 'start_work', agent_step: 'picks', session_ids: ['start-20'] })],
       sessions: [agent('start-20', workItemUuid(20), { name: 'Start work', state: 'needs_you', group: 'needs_you', line_code: 'needs_you' })],
@@ -1043,9 +1389,27 @@ describe('the Needs you line', () => {
     await waitFor(() => expect(waitLine(workItemUuid(20))?.textContent).toBe('Run git status?'));
     expect(sideBarRow(workItemUuid(20)).querySelector('.factory-progress-bar')).toBeNull();
     /* With no bar to hover, the line's tooltip and a screen reader name the step before the wait. */
-    expect(waitLine(workItemUuid(20))).toHaveAttribute('title', 'Start work · Picks. Run git status?');
+    expect(waitLine(workItemUuid(20))).toHaveAttribute('title', 'Start work · Draft. Run git status?');
     expect(waitLine(workItemUuid(20))).toHaveAttribute('aria-hidden', 'true');
-    expect(within(sideBarRow(workItemUuid(20))).getByText('Start work · Picks. Run git status?', { selector: '.sr-only' })).toBeInTheDocument();
+    expect(within(sideBarRow(workItemUuid(20))).getByText('Start work · Draft. Run git status?', { selector: '.sr-only' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['fix_plan', 'Review’s fix plan is ready'],
+    ['verify', 'Review’s plan is ready'],
+  ])("reads Review's own plan as its card does, by the step Review is at (%s)", async (step, words) => {
+    state = snapshot({
+      work_items: [workItem(21, { flow_step: 'review', agent_step: step, session_ids: ['review-21'] })],
+      sessions: [agent('review-21', workItemUuid(21), {
+        name: 'review-21', flow_agent: 'review', state: 'needs_you', group: 'needs_you', line_code: 'needs_you',
+      })],
+      open_asks: [ask('plan-21', {
+        kind: 'plan_review', source: 'hook', harness: 'claude_code', session_id: 'review-21', work_item_id: workItemUuid(21),
+        summary: 'ExitPlanMode', handoff: null, plan: '## Handle the empty header', answerable_in: ['inbox', 'tab'],
+      })],
+    });
+    render(<Window />);
+    await waitFor(() => expect(waitLine(workItemUuid(21))?.textContent).toBe(words));
   });
 
   it("names the trust prompt of a row whose joined agent has waited longer on another work item's ask", async () => {
@@ -1125,6 +1489,47 @@ describe('the Needs you line', () => {
     expect(waitLine(workItemUuid(16))?.textContent).toBe('Merge into 16?');
   });
 
+  it("makes no row for the coordinator's change card, while it counts and lights the coordinator", async () => {
+    state = snapshot({
+      sessions: [agent('coord-1', null, { name: 'alpha coordinator', flow_agent: 'coordinator' })],
+      open_asks: [ask('change', { kind: 'work_item_change', session_id: 'coord-1', work_item_id: null, summary: 'Plan',
+        answerable_in: ['inbox'], opened_seq: 40, changes: [] })],
+    });
+    let counts: ReturnType<typeof factoryCountsOf> | undefined;
+    function Counted() {
+      const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+      useEffect(() => { counts = factoryCountsOf(inbox, 'p1'); });
+      return <>
+        <InboxSidebarSection inbox={inbox} active visible envLines={[]} />
+        <FactoryInboxMain inbox={inbox} storeKey="account-1" projectName={() => 'Engineering'} />
+      </>;
+    }
+    render(<Counted />);
+    await waitFor(() => expect(counts?.coordinatorWaiting).toBe(true));
+    expect(counts?.openAsks).toBe(1);
+    expect(screen.queryByRole('region', { name: 'Engineering' })).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Needs you' })).toBeNull();
+  });
+
+  it("shows Undo for a change card's applied row on its work item's page", async () => {
+    state = snapshot({
+      work_items: [workItem(2, { title: 'Fix the flaky login test', priority: 2 })],
+      recent_change_cards: [ask('change', {
+        kind: 'work_item_change', session_id: 'coord-1', work_item_id: null, summary: 'Plan', answerable_in: ['inbox'],
+        state: 'answered', answered_at: minutesAgo(3), opened_seq: 30, undo_available: [0],
+        changes: [{ action: 'set_priority', work_item_id: workItemUuid(2), target_id: null, value: 2, reason: 'It blocks the release.',
+          selected: true, title: 'Fix the flaky login test', target_title: null, outcome: 'applied', refusal: null, before: 3, undo: true }],
+      })],
+    });
+    const target = { kind: 'work-item' as const, workItemId: workItemUuid(2), askId: 'change', openedSeq: 30, storeEpoch: 1 };
+    render(<Window target={target} />);
+    await openStream();
+    fireEvent.click(screen.getByRole('button', { name: 'Notification' }));
+    const receipt = await screen.findByRole('group', { name: 'The coordinator’s change' });
+    expect(receipt).toHaveTextContent('The coordinator made this high priorityApplied 3 min ago · Undo');
+    expect(within(receipt).getByRole('button', { name: 'Undo: The coordinator made this high priority' })).toBeVisible();
+  });
+
   it('counts only open asks on the Inbox and the switch while a trust wait adds a Needs you row', async () => {
     state = trustAndPermission();
     let openAsks: number | null | undefined;
@@ -1134,8 +1539,10 @@ describe('the Needs you line', () => {
       return <InboxSidebarSection inbox={inbox} active visible envLines={[]} />;
     }
     render(<Counted />);
-    await waitFor(() => expect(rowTitles('Needs you')).toHaveLength(2));
-    expect(openAsks).toBe(1);
+    await waitFor(() => {
+      expect(rowTitles('Needs you')).toHaveLength(2);
+      expect(openAsks).toBe(1);
+    });
   });
 });
 
@@ -1192,7 +1599,7 @@ describe('Work items and the work item page', () => {
     });
     const view = render(<Window />);
     const main = within(screen.getByRole('main'));
-    const header = await main.findByText(/^Cowork closed unexpectedly at .+\. 1 agent was open\.$/);
+    const header = await main.findByText(/^Cowork closed unexpectedly today, .+\. 1 agent was open\.$/);
     expect(header.compareDocumentPosition(await main.findByRole('tablist')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(read).toHaveBeenCalledOnce();
     view.rerender(<Window storeKey="account-2" />);
@@ -1316,8 +1723,42 @@ describe('Work items and the work item page', () => {
     const page = await openFirstItem();
     expect(await page.findByRole('button', { name: 'Allow once' })).toBeEnabled();
     act(() => Stream.instances[0].onerror?.());
-    expect(page.getByText(/^Reconnecting… showing the Inbox/)).toBeVisible();
+    expect(page.getByText(/^Reconnecting… as .+ Answers wait until Cowork reconnects\.$/)).toBeVisible();
     expect(page.getByRole('button', { name: 'Allow once' })).toBeDisabled();
+  });
+
+  /* The open asks' cards sit in the right half on every view, once. The
+     Activity timeline says once that Review ended, and draws no card. */
+  it("keeps the open asks' cards in the right half on Activity and Overview, and draws none in the timeline", async () => {
+    state.work_items[0] = workItem(1, { title: 'A asks', session_ids: ['a1', 'r1'], work_kind: 'feature', flow_step: 'review' });
+    state.sessions.push(agent('r1', workItemUuid(1), { name: 'Review', flow_agent: 'review', state: 'done', group: 'ended',
+      state_since: minutesAgo(9) }));
+    const ended = ask('ended-review', { kind: 'next_agent', session_id: 'r1', agent_name: 'Review', work_item_id: workItemUuid(1),
+      opened_seq: 38, opened_at: minutesAgo(9), summary: 'Review ended without a hand-off.',
+      handoff: { kind: 'ended', flow_agent: 'review', report_written: false } });
+    const question = ask('agent-question', {
+      kind: 'question', summary: 'Which task comes first?', session_id: 'a1', work_item_id: workItemUuid(1), opened_seq: 35,
+      source: 'mcp', expiry_effect: 'no_answer', harness: 'claude_code', answerable_in: ['inbox'],
+      questions: [{ text: 'Which task comes first?', options: [{ label: 'Run tests', description: null }], multi_select: false, is_other: true }],
+    });
+    state.open_asks = [ended, question];
+    render(<Window />);
+    await openStream();
+    const page = await openFirstItem();
+    expect(await page.findByRole('button', { name: 'Rerun' })).toBeVisible();
+    await userEvent.click(page.getByRole('tab', { name: 'Activity' }));
+    const view = page.getByRole('tabpanel');
+    /* The end entry says it once, and no card heads itself with it. */
+    expect(view.textContent?.match(/Review ended without a hand-off/g)).toHaveLength(1);
+    expect(Array.from(view.querySelectorAll('.factory-wi-event__text'), node => node.textContent)
+      .filter(text => text?.includes('ended without a hand-off'))).toEqual(['Review ended without a hand-off']);
+    expect(within(view).queryByRole('button', { name: 'Rerun' })).toBeNull();
+    expect(within(view).queryByRole('group', { name: /Which task comes first\?/ })).toBeNull();
+    const right = page.getByRole('region', { name: 'What waits on you' });
+    expect(within(right).getByRole('button', { name: 'Rerun' })).toBeVisible();
+    expect(within(right).getAllByRole('group', { name: /Which task comes first\?/ })).toHaveLength(1);
+    await userEvent.click(page.getByRole('tab', { name: 'Overview' }));
+    expect(page.getAllByRole('button', { name: 'Rerun' })).toHaveLength(1);
   });
 
   it('opens the requesting agent’s Terminal, and the work-item card leaves once the agent answers in its tab', async () => {
@@ -1351,6 +1792,63 @@ describe('Work items and the work item page', () => {
     expect(vi.mocked(authFetch).mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
   });
 
+  it.each([
+    ['fix_plan', 'Plan Review’s fix plan is ready', 'Approve fix plan'],
+    ['verify', 'Plan Review’s plan is ready', 'Approve plan'],
+  ])("names Review's own plan on its work item's page by the step Review is at (%s)", async (step, name, approve) => {
+    state.work_items[0] = { ...state.work_items[0], flow_step: 'review', agent_step: step };
+    state.sessions[0] = { ...state.sessions[0], flow_agent: 'review', name: 'review-1' };
+    state.open_asks = [ask('plan', {
+      kind: 'plan_review', source: 'hook', harness: 'claude_code', session_id: 'a1', work_item_id: workItemUuid(1), opened_seq: 37,
+      summary: 'ExitPlanMode', handoff: null, plan: '## Handle the empty header', answerable_in: ['inbox', 'tab'],
+    })];
+    render(<Window />);
+    await openStream();
+    const page = await openFirstItem();
+    const row = await page.findByRole('group', { name });
+    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual([approve + 'Ctrl↵', 'Details']);
+  });
+
+  it("gives the work item's Fix plan step to its newest Review alone, so an older Review's plan reads as a plan", async () => {
+    state.work_items[0] = { ...state.work_items[0], flow_step: 'review', agent_step: 'fix_plan', session_ids: ['a1', 'a2'] };
+    state.sessions = [{ ...state.sessions[0], flow_agent: 'review', name: 'review-1' },
+      agent('a2', workItemUuid(1), { flow_agent: 'review', name: 'review-2' }), ...state.sessions.slice(1)];
+    state.open_asks = [ask('plan', {
+      kind: 'plan_review', source: 'hook', harness: 'claude_code', session_id: 'a1', work_item_id: workItemUuid(1), opened_seq: 37,
+      summary: 'ExitPlanMode', handoff: null, plan: '## Handle the empty header', answerable_in: ['inbox', 'tab'],
+    })];
+    render(<Window />);
+    await openStream();
+    const line = () => document.querySelector(`[data-factory-inbox-sidebar] [data-work-item-id="${workItemUuid(1)}"] [data-wait-line]`);
+    await waitFor(() => expect(line()?.textContent).toBe('Review’s plan is ready'));
+    const page = await openFirstItem();
+    const row = await page.findByRole('group', { name: 'Plan Review’s plan is ready' });
+    expect(within(row).getAllByRole('button').map(button => button.textContent)).toEqual(['Approve planCtrl↵', 'Details']);
+  });
+
+  it("shows Build's own plan and question as rows beside an outside edit's card on its work item's page", async () => {
+    const hook: Partial<FactoryAsk> = { source: 'hook', harness: 'claude_code', session_id: 'a1', work_item_id: workItemUuid(1),
+      handoff: null, answerable_in: ['inbox', 'tab'] };
+    state.open_asks = [
+      ask('plan', { ...hook, kind: 'plan_review', opened_seq: 37, summary: 'ExitPlanMode', plan: '## Retry the sync job' }),
+      ask('question', { ...hook, kind: 'question', opened_seq: 38, summary: 'AskUserQuestion', questions: [{
+        text: 'Which parser?', multi_select: false, is_other: true,
+        options: [{ label: 'Streaming', description: null }, { label: 'Batch', description: null }],
+      }] }),
+      ask('mem1', { kind: 'memory_change', work_item_id: null, session_id: null, opened_seq: 39,
+        memory_change: { scope: 'project', slot: 'rules', external_version_id: '2', diff: '+rule', initial_snapshot: false } }),
+    ];
+    render(<Window />);
+    await openStream();
+    const page = await openFirstItem();
+    const plan = await page.findByRole('group', { name: 'Plan Build’s plan is ready' });
+    expect(within(plan).getAllByRole('button').map(button => button.textContent)).toEqual(['Approve build planCtrl↵', 'Details']);
+    const question = page.getByRole('group', { name: /Which parser\?$/ });
+    expect(within(question).getAllByRole('button').map(button => button.textContent)).toEqual(['Streaming', 'Batch', 'Details']);
+    expect(page.getByRole('heading', { name: 'Your rules changed outside Cowork' })).toBeVisible();
+    expect(page.getByRole('button', { name: 'Keep' })).toBeEnabled();
+  });
+
   it('offers only Open Terminal when Claude Code keeps its own question', async () => {
     state.open_asks = [ask('question', {
       kind: 'question', harness: 'claude_code', work_item_id: workItemUuid(1), session_id: 'a1',
@@ -1363,6 +1861,76 @@ describe('Work items and the work item page', () => {
     expect(page.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
     expect(page.queryByRole('button', { name: 'Send answer' })).toBeNull();
     expect(page.queryByRole('button', { name: 'Allow once' })).toBeNull();
+  });
+
+  /* An AskUserQuestion whose multi-select option label holds ", " is one the
+     Inbox can't answer, so the sidecar leaves it to the tab and keeps its
+     questions for display; a blank text keeps its place too. */
+  it('reads a Claude Code question only its tab can answer by its text on its Needs you line and its row, never the tool', async () => {
+    const checks = { text: 'Which checks run?', multi_select: true, is_other: false,
+      options: [{ label: 'Lint, format', description: null }, { label: 'Unit tests', description: null }] };
+    const question = (questions: AskQuestion[]) => ask('question', {
+      kind: 'question', source: 'hook', harness: 'claude_code', work_item_id: workItemUuid(1), session_id: 'a1', opened_seq: 37,
+      summary: 'AskUserQuestion', answerable_in: ['tab'], questions,
+    });
+    state.open_asks = [question([checks])];
+    const view = render(<Window />);
+    await openStream();
+    const line = () => document.querySelector(`[data-factory-inbox-sidebar] [data-work-item-id="${workItemUuid(1)}"] [data-wait-line]`);
+    await waitFor(() => expect(line()?.textContent).toBe('Which checks run?'));
+    const page = await openFirstItem();
+    expect(await page.findByRole('group', { name: /Which checks run\?$/ })).toBeVisible();
+    expect(page.getByRole('button', { name: 'Open Terminal' })).toBeEnabled();
+    expect(document.body).not.toHaveTextContent('AskUserQuestion');
+    view.unmount();
+    state.open_asks = [question([{ ...checks, text: '' }])];
+    render(<Window />);
+    await openStream();
+    await waitFor(() => expect(line()?.textContent).toBe('Claude Code asks a question in its Terminal'));
+    expect(document.body).not.toHaveTextContent('AskUserQuestion');
+  });
+
+  /* Z on a row that J reached, and a pick from the keyboard: the menu puts
+     focus back on the row, whose list holds what it showed before the write. */
+  it('takes a row reminded from the keyboard out of the list once the snapshot holds the reminder', async () => {
+    const reminded = workItemUuid(1);
+    const prior = vi.mocked(authFetch).getMockImplementation()!;
+    /* The PUT answers when the test lets it, so focus is checked while the write is in flight. */
+    let answer!: () => void;
+    const answered = new Promise<void>(resolve => { answer = resolve; });
+    vi.mocked(authFetch).mockImplementation(async (url, init) => {
+      if (String(url).endsWith(`/factory/work-items/${reminded}/snooze`) && init?.method === 'PUT') {
+        await answered;
+        const { until } = JSON.parse(String(init.body)) as { until: string };
+        const updated = { ...state.work_items[0], snoozed_until: until, updated_at: new Date(NOW).toISOString() };
+        state = { ...state, as_of_seq: state.as_of_seq + 1, work_items: [updated, ...state.work_items.slice(1)] };
+        return json(updated);
+      }
+      return prior(url, init);
+    });
+    function RemindWindow() {
+      const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
+      return <ToastProvider><FactoryWorkItemActions>
+        <main><FactoryInboxMain inbox={inbox} storeKey="account-1" /></main>
+        {inbox.load.snapshot && <WorkItemRemindHost inbox={inbox} />}
+      </FactoryWorkItemActions></ToastProvider>;
+    }
+    render(<RemindWindow />);
+    const main = screen.getByRole('main');
+    await within(main).findByRole('button', { name: 'A asks' });
+    await openStream();
+    const list = main.querySelector<HTMLElement>('[data-work-item-list-focus]')!;
+    await act(async () => { list.focus(); });
+    await userEvent.keyboard('j');
+    expect(document.activeElement).toHaveAttribute('data-work-item-id', reminded);
+    await userEvent.keyboard('z');
+    await screen.findByRole('menu', { name: 'Remind me later' });
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    /* The pick puts focus back on the row, so the list holds what it showed. */
+    expect(document.activeElement?.closest('[data-work-item-id]')).toHaveAttribute('data-work-item-id', reminded);
+    answer();
+    await waitFor(() => expect(state.work_items[0].snoozed_until).toBe(new Date(NOW + 6 * 3_600_000).toISOString()));
+    await waitFor(() => expect(within(main).queryByRole('button', { name: 'A asks' })).toBeNull());
   });
 
   it('opens on Open, counts each tab, and lists a done work item under Done and All but not Open', async () => {
@@ -1560,6 +2128,8 @@ it("says the Inbox is loading, or failed with Retry, for a page opened before th
   expect(screen.getByRole('heading', { name: 'Loading the Inbox…' })).toBeVisible();
   rerender(<WorkItemPage entry={undefined} load={{ loading: false, failed: true, snapshot: null, retry }}
     titleOf={() => undefined} models={undefined} />);
+  expect(screen.getByRole('heading', { name: 'Couldn’t load this work item.' })).toBeVisible();
+  expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load this work item.');
   await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
   expect(retry).toHaveBeenCalledOnce();
   rerender(<WorkItemPage entry={undefined} load={{ loading: false, failed: false, snapshot: snapshot(), retry }}
@@ -1583,7 +2153,7 @@ it('shows no breadcrumb while loading or after a failed load, and no empty box o
   expect(screen.getByRole('button', { name: 'Due: Set due date' })).toBeVisible();
   expect(screen.queryByRole('region', { name: 'Description' })).toBeNull();
   expect(screen.queryByRole('button', { name: /^Agents/ })).toBeNull();
-  expect(screen.getByRole('button', { name: /^Details/ })).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByRole('button', { name: /^Details ID, sources/ })).toHaveAttribute('aria-expanded', 'false');
 });
 
 it("shows where a captured work item came from beside its times", async () => {
@@ -1591,7 +2161,7 @@ it("shows where a captured work item came from beside its times", async () => {
     origin: { page_id: null, session_id: null, url: 'https://github.com/example/repo/issues/7', line: null },
   })] }));
   render(<WorkItemPage entry={entries[0]} titleOf={() => undefined} models={undefined} />);
-  await userEvent.click(screen.getByRole('button', { name: /^Details/ }));
+  await userEvent.click(screen.getByRole('button', { name: /^Details ID, sources/ }));
   expect(screen.getByText('Captured from')).toBeVisible();
   expect(screen.getByRole('link', { name: 'https://github.com/example/repo/issues/7' })).toBeVisible();
 });
@@ -1602,7 +2172,7 @@ it("links a source only when its address is http or https", async () => {
     { provider: 'github', ref: 'PR 2', url: 'javascript:alert(1)' },
   ] })] }));
   render(<WorkItemPage entry={entries[0]} titleOf={() => undefined} models={undefined} />);
-  const toggle = screen.getByRole('button', { name: /^Details/ });
+  const toggle = screen.getByRole('button', { name: /^Details ID, sources/ });
   await userEvent.click(toggle);
   const details = within(toggle.closest('[data-open]') as HTMLElement);
   expect(details.getByRole('link', { name: 'ENG-1' })).toHaveAttribute('href', 'https://linear.app/example/issue/ENG-1');
@@ -1740,8 +2310,8 @@ describe("the side bar's work item in view", () => {
   const pages = [
     finding('f1', workItemUuid(2), '2026-12-03T09:00:00Z'), finding('f2', workItemUuid(2), '2026-12-03T12:00:00Z'),
     finding('f3', workItemUuid(2), '2026-12-03T10:00:00Z'), finding('f4', workItemUuid(2), '2026-12-03T11:00:00Z'),
-    finding('other', workItemUuid(1), '2026-12-03T13:00:00Z'),
   ];
+  /* The Library answers with B runs' findings, so a side bar that read them would have them to draw. */
   beforeEach(() => {
     const original = vi.mocked(authFetch).getMockImplementation()!;
     vi.mocked(authFetch).mockImplementation(async (url, init) =>
@@ -1751,56 +2321,215 @@ describe("the side bar's work item in view", () => {
   function SideBar({ selection, onOpen }: { selection: SideBarSelection; onOpen: () => void }) {
     const inbox = useFactoryInbox({ enabled: true, storeKey: 'account-1', onOpen: () => {} });
     return <nav aria-label="Test sidebar">
-      <InboxSidebarSection inbox={inbox} active visible envLines={[]} selection={selection} onOpen={onOpen} online />
+      <InboxSidebarSection inbox={inbox} active visible envLines={[]} selection={selection} onOpen={onOpen} />
     </nav>;
   }
-  const row = (name: RegExp) => within(screen.getByRole('navigation', { name: 'Test sidebar' })).getByRole('button', { name });
+  const sideBar = () => within(screen.getByRole('navigation', { name: 'Test sidebar' }));
+  const row = (name: RegExp) => sideBar().getByRole('button', { name });
   const otherPaneClick = usesMacShortcuts() ? { metaKey: true } : { ctrlKey: true };
 
-  it('expands with its agents, then its three newest findings, and Show all opens its Library list', async () => {
-    const onOpen = vi.fn();
-    render(<SideBar selection={{ workItemId: workItemUuid(2) }} onOpen={onOpen} />);
+  /* B runs has a working Build agent and four findings. The side bar draws no row for any of them, no group
+     for either kind and no "Show all", and never reads the Library's pages. */
+  function expectNoChildRows() {
+    expect(sideBar().queryByRole('group', { name: /^Agents on / })).toBeNull();
+    expect(sideBar().queryByRole('group', { name: /^Findings from / })).toBeNull();
+    expect(sideBar().queryByRole('button', { name: /^Build/ })).toBeNull();
+    expect(sideBar().queryByText(/^Finding /)).toBeNull();
+    expect(sideBar().queryByRole('button', { name: 'Show all' })).toBeNull();
+    expect(within(row(/^B runs/).closest('li')!).getAllByRole('button')).toHaveLength(1);
+    expect(vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).includes('/factory/library/pages?'))).toEqual([]);
+  }
+
+  it('marks the open work item and draws no agent, finding or Show all under it', async () => {
+    render(<SideBar selection={{ workItemId: workItemUuid(2) }} onOpen={vi.fn()} />);
     await openStream();
     expect(row(/^B runs/)).toHaveAttribute('aria-current', 'page');
-    const agents = await screen.findByRole('group', { name: 'Agents on B runs' });
-    expect(within(agents).getByRole('button')).toHaveTextContent(/Build.*working/);
-    const findings = await screen.findByRole('group', { name: 'Findings from B runs' });
-    expect(within(findings).getAllByRole('button').map(button => button.textContent))
-      .toEqual(['Finding f2', 'Finding f4', 'Finding f3', 'Show all']);
-    expect(screen.queryByRole('group', { name: 'Agents on A asks' })).toBeNull();
     expect(row(/A asks/)).not.toHaveAttribute('aria-current');
-    await userEvent.click(within(findings).getByRole('button', { name: 'Show all' }));
-    expect(onOpen).toHaveBeenCalledWith({ kind: 'library', projectId: 'p1', workItemId: workItemUuid(2) }, { otherPane: false });
-    await userEvent.click(within(agents).getByRole('button'));
-    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'agent', id: 'b1' }, { otherPane: false });
+    expectNoChildRows();
   });
 
-  it('lists three or fewer findings with no Show all', async () => {
-    render(<SideBar selection={{ workItemId: workItemUuid(1) }} onOpen={vi.fn()} />);
-    await openStream();
-    const findings = await screen.findByRole('group', { name: 'Findings from A asks' });
-    expect(within(findings).getAllByRole('button').map(button => button.textContent)).toEqual(['Finding other']);
-  });
-
-  it("marks the agent in view, and its work item's row as the current work item", async () => {
-    render(<SideBar selection={{ workItemId: workItemUuid(2), agentId: 'b1' }} onOpen={vi.fn()} />);
+  it('keeps the mark on the work item whose agent or finding is in view, with no row for either', async () => {
+    const view = render(<SideBar selection={{ workItemId: workItemUuid(2), agentId: 'b1' }} onOpen={vi.fn()} />);
     await openStream();
     expect(row(/^B runs/)).toHaveAttribute('aria-current', 'true');
-    const agents = await screen.findByRole('group', { name: 'Agents on B runs' });
-    expect(within(agents).getByRole('button')).toHaveAttribute('aria-current', 'page');
+    expectNoChildRows();
+    view.rerender(<SideBar selection={{ workItemId: workItemUuid(2), pageId: 'f2' }} onOpen={vi.fn()} />);
+    expect(row(/^B runs/)).toHaveAttribute('aria-current', 'true');
+    expect(row(/A asks/)).not.toHaveAttribute('aria-current');
+    expectNoChildRows();
   });
 
-  it('opens a row, an agent or a finding in the other pane on a modifier click, and from the right-click menu', async () => {
+  it('moves J and K from the open work item to the next work item and back, and Tab to the next group', async () => {
+    render(<SideBar selection={{ workItemId: workItemUuid(2) }} onOpen={vi.fn()} />);
+    await openStream();
+    const open = row(/^B runs/);
+    await act(async () => { open.focus(); });
+    await userEvent.keyboard('j');
+    expect(document.activeElement).toHaveAttribute('data-work-item-id', workItemUuid(3));
+    await userEvent.keyboard('k');
+    expect(document.activeElement).toHaveAttribute('data-work-item-id', workItemUuid(2));
+    /* Nothing under the open row takes Tab: it goes on to the next group's heading. */
+    await act(async () => { open.focus(); });
+    await userEvent.tab();
+    expect(sideBar().getByRole('button', { name: /^Idle\s*1$/ })).toHaveFocus();
+  });
+
+  it('opens a row in the other pane on a modifier click, and from the right-click menu', async () => {
     const onOpen = vi.fn();
     render(<SideBar selection={{ workItemId: workItemUuid(2) }} onOpen={onOpen} />);
     await openStream();
-    const findings = await screen.findByRole('group', { name: 'Findings from B runs' });
-    fireEvent.click(within(findings).getByRole('button', { name: 'Finding f2' }), otherPaneClick);
-    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'page', id: 'f2', workItemId: workItemUuid(2) }, { otherPane: true });
     fireEvent.click(row(/A asks/), otherPaneClick);
     expect(onOpen).toHaveBeenLastCalledWith({ kind: 'workItem', id: workItemUuid(1) }, { otherPane: true });
-    fireEvent.contextMenu(within(screen.getByRole('group', { name: 'Agents on B runs' })).getByRole('button'));
+    fireEvent.contextMenu(row(/^B runs/));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Open in split view' }));
-    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'agent', id: 'b1' }, { otherPane: true });
+    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'workItem', id: workItemUuid(2) }, { otherPane: true });
+  });
+});
+
+describe("a to-do's page", () => {
+  it("opens a to-do on its own page, reads its comments again when one is added, and shows no Mark done on a work item's page", async () => {
+    state = fourGroups();
+    const todo = state.work_items.findIndex(item => item.title === 'D to-do');
+    state.work_items[todo] = { ...state.work_items[todo], item_type: 'todo', state: 'draft' };
+    const todoId = state.work_items[todo].id;
+    const comments = [{ id: 'c1', work_item_id: todoId, body: 'Seen twice on CI.', created_at: minutesAgo(30) }];
+    const original = vi.mocked(authFetch).getMockImplementation()!;
+    vi.mocked(authFetch).mockImplementation(async (url, init) => String(url).endsWith(`/factory/work-items/${todoId}/comments`)
+      ? json({ comments }) : original(url, init));
+    render(<Window />);
+    await openStream();
+    await userEvent.click(within(group('To-dos')).getByRole('button', { name: /D to-do/ }));
+    const main = within(screen.getByRole('main'));
+    expect(await main.findByRole('article', { name: 'D to-do' })).toHaveTextContent('To-do · Engineering · added ');
+    expect(main.getByRole('button', { name: 'Mark done' })).toBeInTheDocument();
+    expect(await main.findByText('Seen twice on CI.')).toBeInTheDocument();
+
+    comments.push({ id: 'c2', work_item_id: todoId, body: 'Fails on Linux only.', created_at: minutesAgo(1) });
+    state = { ...state, as_of_seq: state.as_of_seq + 1 };
+    await act(async () => {
+      for (const stream of Stream.instances) stream.dispatchEvent(new MessageEvent('factory-event', { data: JSON.stringify({
+        kind: 'work_item.comment_added', seq: state.as_of_seq, work_item_id: todoId, project_id: 'p1', data: { comment_id: 'c2' },
+      }) }));
+    });
+    expect(await main.findByText('Fails on Linux only.')).toBeInTheDocument();
+
+    await userEvent.click(within(group('In progress')).getByRole('button', { name: /B runs/ }));
+    expect(await main.findByRole('heading', { name: 'B runs' })).toBeVisible();
+    expect(main.queryByRole('button', { name: 'Mark done' })).toBeNull();
+    expect(main.queryByRole('button', { name: 'Start work' })).toBeNull();
+  });
+
+  it('keeps a to-do opened from its row on its to-do page when the Inbox drops it, and says it isn’t in the Inbox', async () => {
+    state = fourGroups();
+    const todo = state.work_items.findIndex(item => item.title === 'D to-do');
+    state.work_items[todo] = { ...state.work_items[todo], item_type: 'todo', state: 'draft' };
+    const todoId = state.work_items[todo].id;
+    render(<Window />);
+    await openStream();
+    await userEvent.click(within(group('To-dos')).getByRole('button', { name: /D to-do/ }));
+    const main = within(screen.getByRole('main'));
+    expect(await main.findByRole('article', { name: 'D to-do' })).toBeVisible();
+    await frame({ ...state, as_of_seq: state.as_of_seq + 1, work_items: state.work_items.filter(item => item.id !== todoId) },
+      'work_item.deleted');
+    expect(await main.findByText('This to-do isn’t in the Inbox.')).toBeVisible();
+    expect(main.queryByText(/This work item isn’t in the Inbox/)).toBeNull();
+  });
+
+  it("shows the work item's page once Start turns the open to-do into a work item", async () => {
+    state = fourGroups();
+    const todo = state.work_items.findIndex(item => item.title === 'D to-do');
+    state.work_items[todo] = { ...state.work_items[todo], item_type: 'todo', state: 'draft' };
+    render(<Window />);
+    await openStream();
+    await userEvent.click(within(group('To-dos')).getByRole('button', { name: /D to-do/ }));
+    const main = within(screen.getByRole('main'));
+    expect(await main.findByRole('article', { name: 'D to-do' })).toHaveTextContent('To-do · Engineering · added ');
+    expect(main.getByRole('button', { name: 'Mark done' })).toBeInTheDocument();
+    const started = state.work_items.map((item, index) => index === todo
+      ? { ...item, item_type: 'work_item' as const, state: 'in_progress' as const } : item);
+    await frame({ ...state, as_of_seq: state.as_of_seq + 1, work_items: started }, 'work_item.changed');
+    await waitFor(() => expect(main.queryByRole('button', { name: 'Mark done' })).toBeNull());
+    expect(main.getByRole('heading', { name: 'D to-do' })).toBeVisible();
+    expect(main.queryByText(/^To-do · /)).toBeNull();
+  });
+
+  /* A to-do's comments stay on the record when Start makes it a work item
+     (cowork-server's cowork/factory/todos.py), and the work item's page lists
+     them with its history. */
+  it("lists the to-do's comments in the work item's Activity once Start makes it a work item, and reads them again on a comment frame", async () => {
+    state = fourGroups();
+    const todo = state.work_items.findIndex(item => item.title === 'D to-do');
+    state.work_items[todo] = { ...state.work_items[todo], item_type: 'todo', state: 'draft' };
+    const todoId = state.work_items[todo].id;
+    const comments = [
+      { id: 'c1', work_item_id: todoId, body: 'Seen twice on CI.', created_at: minutesAgo(30) },
+      { id: 'c2', work_item_id: todoId, body: 'Fails on Linux only.', created_at: minutesAgo(20) },
+    ];
+    const original = vi.mocked(authFetch).getMockImplementation()!;
+    vi.mocked(authFetch).mockImplementation(async (url, init) => {
+      const { pathname, searchParams } = new URL(String(url));
+      if (pathname.endsWith(`/factory/work-items/${todoId}/comments`)) return json({ comments });
+      if (pathname.endsWith(`/factory/work-items/${todoId}/events`)) {
+        return json({ items: [], as_of_seq: state.as_of_seq, epoch: Number(searchParams.get('epoch')), more: false });
+      }
+      if (searchParams.get('work_item_id') === todoId) return json({ sends: [] });
+      return original(url, init);
+    });
+    render(<Window />);
+    await openStream();
+    await userEvent.click(within(group('To-dos')).getByRole('button', { name: /D to-do/ }));
+    const main = within(screen.getByRole('main'));
+    expect(await main.findByText('Fails on Linux only.')).toBeInTheDocument();
+
+    const started = state.work_items.map((item, index) => index === todo
+      ? { ...item, item_type: 'work_item' as const, state: 'in_progress' as const } : item);
+    await frame({ ...state, as_of_seq: state.as_of_seq + 1, work_items: started }, 'work_item.changed');
+    /* The panel's Activity card: each comment one line, newest first, with no words. */
+    const panel = await main.findByRole('complementary');
+    const cardLines = () => Array.from(panel.querySelectorAll('[data-type="todoComment"] .factory-wi-event__text'), row => row.textContent);
+    await waitFor(() => expect(cardLines()).toEqual(['You commented · 20 min ago', 'You commented · 30 min ago']));
+    expect(panel.querySelector('.factory-wi-event__body')).toBeNull();
+    await userEvent.click(main.getByRole('tab', { name: 'Activity' }));
+    const view = main.getByRole('tabpanel');
+    const bodies = () => Array.from(view.querySelectorAll('[data-type="todoComment"] .factory-wi-event__body'), row => row.textContent);
+    expect(bodies()).toEqual(['Fails on Linux only.', 'Seen twice on CI.']);
+    expect(view).not.toHaveTextContent('Couldn’t load this work item’s activity.');
+
+    /* A comment another window added just before Start reaches this window after it. */
+    comments.push({ id: 'c3', work_item_id: todoId, body: 'Pinned the seed.', created_at: minutesAgo(10) });
+    state = { ...state, as_of_seq: state.as_of_seq + 1 };
+    await act(async () => {
+      for (const stream of Stream.instances) stream.dispatchEvent(new MessageEvent('factory-event', { data: JSON.stringify({
+        kind: 'work_item.comment_added', seq: state.as_of_seq, work_item_id: todoId, project_id: 'p1', data: { comment_id: 'c3' },
+      }) }));
+    });
+    await waitFor(() => expect(bodies()).toEqual(['Pinned the seed.', 'Fails on Linux only.', 'Seen twice on CI.']));
+  });
+
+  it("opens Capture's to-do as a to-do before the Inbox lists it, and shows it once the Inbox reads it", async () => {
+    const todoId = workItemUuid(30);
+    render(<Window openTodo={todoId} />);
+    await openStream();
+    await waitFor(() => expect(rowTitles('In progress')).toHaveLength(1));
+    await userEvent.click(screen.getByRole('button', { name: 'Open captured to-do' }));
+    const main = within(screen.getByRole('main'));
+    expect(main.getByText('Loading the Inbox…')).toBeVisible();
+    expect(main.queryByText(/isn’t in the Inbox/)).toBeNull();
+    await frame({ ...state, as_of_seq: state.as_of_seq + 1,
+      work_items: [...state.work_items, workItem(30, { item_type: 'todo', state: 'draft', title: 'Captured note' })] }, 'work_item.created');
+    expect(await main.findByRole('article', { name: 'Captured note' })).toBeVisible();
+  });
+
+  it("says a to-do Capture opened couldn't load when the Inbox fails, and Retry shows it", async () => {
+    stateStatus = 503;
+    const todoId = workItemUuid(30);
+    render(<Window openTodo={todoId} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Open captured to-do' }));
+    const main = within(screen.getByRole('main'));
+    expect(await main.findByRole('alert')).toHaveTextContent('Couldn’t load this to-do.');
+    stateStatus = 200;
+    state = { ...state, work_items: [...state.work_items, workItem(30, { item_type: 'todo', state: 'draft', title: 'Captured note' })] };
+    await userEvent.click(main.getByRole('button', { name: 'Retry' }));
+    expect(await main.findByRole('article', { name: 'Captured note' })).toBeVisible();
   });
 });

@@ -4,6 +4,7 @@ import { authFetch } from '../../api';
 import { MalformedBody } from '../health/parseHelpers';
 import { RECORDS_DELETE_CLEANUP_FAILED, SESSION_RECORDS_PATH } from '../../../../shared/factory-contract';
 import { FACTORY_READ_TIMEOUT_MS } from '../factoryRead';
+import { onRecordsDelete, type RecordsDelete } from '../records/recordsDeletes';
 import {
   AgentsRequestFailed, closeCheckPath, deleteRecords, endAgent, keepRunning, keepRunningPath, readAgentsPreferences, readCloseCheck,
   recordsPath, RECORDS_DELETE_TIMEOUT_MS, saveAgentsPreferences,
@@ -43,11 +44,23 @@ describe("the Agents list's session routes", () => {
     expect(vi.mocked(authFetch).mock.calls[0][0]).toBe('http://localhost/api/v1/factory/sessions/s1/close-check');
   });
 
+  /* The sidecar sends a Claude Code agent's own question's texts, and leaves
+     the key off every other ask, as it does a draft PR's. */
+  it("reads a Claude Code question's texts, and an ask whose texts are null as one without them", async () => {
+    const question = { ask_id: 'q1', kind: 'question', summary: 'AskUserQuestion', question_texts: ['Which checks run?', ''] };
+    answer({ ...check, open_asks: [question, { ...check.open_asks[0], question_texts: null }] });
+    const read = await readCloseCheck('s1', new AbortController().signal);
+    expect(read.open_asks).toEqual([question, check.open_asks[0]]);
+    expect(read.open_asks[1]).not.toHaveProperty('question_texts');
+  });
+
   it.each([
     ['no pending wakeups', { ...check, pending_wakeups: undefined }],
     ['negative pending wakeups', { ...check, pending_wakeups: -1 }],
     ['fractional pending wakeups', { ...check, pending_wakeups: 1.5 }],
     ['an ask that is not an object', { ...check, open_asks: ['a1'] }],
+    ["a question's texts that are not a list", { ...check, open_asks: [{ ...check.open_asks[0], question_texts: 'Which checks run?' }] }],
+    ["a question's text that is not a string", { ...check, open_asks: [{ ...check.open_asks[0], question_texts: ['Which checks run?', 2] }] }],
     ['a list for a body', [check]],
     ['null for a body', null],
   ])('refuses a close check with %s', async (_name, body) => {
@@ -140,6 +153,34 @@ describe('Delete records…', () => {
     await expect(deleteRecords('s1')).resolves.toEqual({ ok: false, reason: 'failed' });
     vi.mocked(authFetch).mockRejectedValueOnce(new DOMException('The operation timed out.', 'TimeoutError'));
     await expect(deleteRecords('s1')).resolves.toEqual({ ok: false, reason: 'failed' });
+  });
+
+  /* A delete that failed or timed out may still have removed the rows, so
+     the agent's Chat reads its history again whatever the answer. It says
+     the delete committed on the answers that tell desktop main to drop the
+     agent's unsent text: a 204, and the 500 that names
+     RECORDS_DELETE_CLEANUP_FAILED. */
+  it("tells the agent's Chat once the delete answers, deleted or not, and whether it committed", async () => {
+    const heard: RecordsDelete[] = [];
+    const stop = onRecordsDelete(scope => heard.push(scope));
+    vi.mocked(authFetch).mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await deleteRecords('s1');
+    answer({ detail: 'agent_running' }, 409);
+    await deleteRecords('s2');
+    vi.mocked(authFetch).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await deleteRecords('s3');
+    answer({ detail: RECORDS_DELETE_CLEANUP_FAILED }, 500);
+    await deleteRecords('s4');
+    answer({ detail: 'boom' }, 500);
+    await deleteRecords('s5');
+    vi.mocked(authFetch).mockRejectedValueOnce(new DOMException('The operation timed out.', 'TimeoutError'));
+    await deleteRecords('s6');
+    stop();
+    expect(heard).toEqual([
+      { kind: 'agent', sessionId: 's1', committed: true }, { kind: 'agent', sessionId: 's2', committed: false },
+      { kind: 'agent', sessionId: 's3', committed: false }, { kind: 'agent', sessionId: 's4', committed: true },
+      { kind: 'agent', sessionId: 's5', committed: false }, { kind: 'agent', sessionId: 's6', committed: false },
+    ]);
   });
 });
 

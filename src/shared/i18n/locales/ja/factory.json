@@ -22,7 +22,6 @@
     "intro": "作業の種類ごとにスキルがあります。各行では、開始ボックスと同じメニューで、作業開始時の選択と、新しい作業項目の開始モードを設定します。",
     "projectPriority": "このプロジェクトに設定した行が、全プロジェクト用の行より優先されます。",
     "enginePriority": "この行は、プロジェクトのコードモードの既定値より優先されます。",
-    "addSkill": "+ 種類を追加：スキルで専用のスキルを作成",
     "kind": "種類",
     "skill": "スキル",
     "startPicks": "作業開始時のハーネス、モデル、推論の強度",
@@ -176,6 +175,7 @@
     "invalidStartLine": "このエージェントを開始する前に開始行を編集してください。",
     "ended": "{agent} は引き継ぎを行わずに終了しました。",
     "startNext": "{agent}を開始しますか？",
+    "suggests": "{agent} がこの設定を提案しています",
     "startedOn": "{agent}を{harness}で開始しました。",
     "openStarted": "{agent}を開く",
     "runsOn": "{agent} の実行環境",
@@ -189,6 +189,7 @@
     "worktreeUnavailable": "このエージェントの作業ツリーは利用できません。準備ができたら、もう一度開始できます。"
   },
   "startBox": {
+    "suggested": "おすすめ",
     "editInSkills": "スキルで編集",
     "forThisProject": "このプロジェクト用",
     "prefillSource": {
@@ -209,8 +210,8 @@
     "noKindName": "種類：作業開始が選択",
     "noKindLead": "種類を選ばない場合は、作業開始が引き継ぎ時に種類を提案します。提案された種類は作業項目のページで変更できます。",
     "offReasons": {
-      "project": "プロジェクトを選択してください",
-      "text": "作業内容を入力してください"
+      "project": "開始するにはプロジェクトを選択してください。",
+      "text": "開始するには作業内容を入力してください。"
     },
     "model": "モデル",
     "effort": "推論の強度",
@@ -227,22 +228,8 @@
     "projectReadFailedBody": "Coworkがリポジトリを読み込めるまで開始できません。",
     "preparing": "準備中",
     "start": "開始",
+    "runsOn": "実行環境",
     "retry": "再試行",
-    "flows": {
-      "feature": "機能開発を担当する3つのエージェント",
-      "small_fix": "小規模な修正を担当する3つのエージェント",
-      "debug": "デバッグを担当する3つのエージェント",
-      "pr_review": "PRレビューを担当する1つのエージェント",
-      "pr_fix": "自分のPRを修正する1つのエージェント",
-      "refactor": "リファクタリングを担当する3つのエージェント",
-      "tests": "テストを担当する3つのエージェント",
-      "docs": "ドキュメントを担当する3つのエージェント",
-      "dependency_update": "依存関係の更新を担当する3つのエージェント",
-      "security": "セキュリティ作業を担当する3つのエージェント",
-      "ops": "運用作業を担当する3つのエージェント",
-      "architecture": "アーキテクチャ作業を担当する3つのエージェント",
-      "general": "一般的な質問を担当する2つのエージェント"
-    },
     "createFailed": "この作業項目を開始できませんでした。もう一度お試しください。",
     "answerFailed": "このエージェントを開始できませんでした。もう一度お試しください。",
     "kindLabels": {
@@ -267,7 +254,9 @@
       "invalidInput": "説明とプロジェクトのリポジトリ設定を確認して、もう一度お試しください。",
       "existingItem": "このリクエストにはすでに作業項目が関連付けられています。受信トレイから開いてください。",
       "updatePageNotFound": "このページはもうライブラリにありません。ページなしで開始するには、ページのアドレスを削除してください。",
-      "updatePageNotInText": "ページのアドレスがテキストにないため、エージェントはこのページなしで開始されます。もう一度開始してください。"
+      "updatePageNotInText": "ページのアドレスがテキストにないため、エージェントはこのページなしで開始されます。もう一度開始してください。",
+      "notADraftTodo": "このToDoはすでに開始されたか閉じられています。",
+      "todoGone": "このToDoはもうありません。"
     },
     "prFixRefusals": {
       "pr_link_missing": "「自分のPRを修正」を使うには、自分のPRへのリンクを貼り付けてください。",
@@ -276,6 +265,19 @@
       "pr_not_open": "このPRはクローズされています。「自分のPRを修正」はオープンなPRで動作します。",
       "pr_head_in_fork": "このPRのブランチはフォークにあります。「自分のPRを修正」は {project} のリポジトリ内のブランチにのみプッシュします。",
       "pr_not_yours": "このPRは他の人のものです。PRレビューを使ってください。"
+    },
+    "todoNoteRefusals": {
+      "page_file_link": "このToDoのメモを保存できません（ページのファイルがシンボリックリンクです）。",
+      "page_file_unreadable": "このToDoのメモを保存できません（Coworkがページのファイルを読み込めません）。",
+      "page_file_not_text": "このToDoのメモを保存できません（ページのファイルが有効なUTF-8テキストではありません）。",
+      "page_file_too_large": "このToDoのメモを保存できません（ページのファイルが大きすぎます）。",
+      "invalid_argument": "このToDoのメモを保存できません（ライブラリがテキストを受け付けませんでした）。"
+    },
+    "todo": {
+      "starts": "ToDoを開始: {title}",
+      "drop": "このToDoなしで開始",
+      "open": "開く",
+      "noteUnreadable": "このToDoのメモを読み込めませんでした。もう一度お試しください。"
     },
     "coordinator": {
       "starts": "「開始」は {project} のコーディネーターも起動します。",
@@ -356,7 +358,8 @@
       "details": "詳細",
       "startOff": "開始できません",
       "error": "エラー",
-      "retry": "再試行"
+      "retry": "再試行",
+      "answer": "回答"
     },
     "details": {
       "handoff": "引き継ぎ",
@@ -398,10 +401,16 @@
       "memory_change": "メモリの変更",
       "session_close": "エージェントを終了"
     },
+    "draftPr": {
+      "question": "{head} をプッシュし、{repo} で {base} への下書き PR を作成しますか？",
+      "mergesAfter": "{prs} の後にマージされます",
+      "agentLine": "{agent}はタスクを完了し、テストは成功しています。許可するまで GitHub には何も送られません。"
+    },
     "states": {
       "open": "未回答",
       "sent": "送信済み",
       "answered": "回答済み",
+      "answeredByAuto": "Auto が回答済み",
       "allowed": "あなたが今回のみ許可",
       "answered_in_tab": "エージェントは次の処理に進んだと報告しています",
       "answeredInChat": "エージェントのチャットで回答済み",
@@ -410,6 +419,7 @@
       "restarted": "Coworkが再起動しました",
       "expired": "期限切れ",
       "terminal": "エージェントのターミナルで回答",
+      "draftPrTerminal": "エージェントのターミナルで呼び出しを通してください。ここで「今回のみ許可」を選ぶまで、GitHub には何も送られません。",
       "denied": "あなたが拒否しました",
       "remembered": "あなたがルールを承認しました",
       "timeUp": "時間切れ",
@@ -424,6 +434,7 @@
       "engineWithdrew": "エンジンがリクエストを取り下げました",
       "engineFailed": "Coworkが承認を開始できませんでした",
       "questionCanceled": "エンジンが質問をキャンセルしました",
+      "superseded": "新しいリクエストに置き換えられました",
       "planRevised": "プランが修正されました",
       "conversationChanged": "会話が切り替わりました",
       "notStarted": "未開始",
@@ -442,6 +453,11 @@
       "toolOn": "{values} に {tool} を使用しますか？"
     },
     "stillAsksInTerminal": "Claude Codeは引き続き自身のターミナルで確認を求めています。",
+    "codexOutsideSandbox": "Codex はこのコマンドをサンドボックスの外で実行する場合があります。",
+    "codexTabQuestion": "Codex が自身のターミナルで質問しています",
+    "claudeTabQuestion": "Claude Code が自身のターミナルで質問しています",
+    "earlierAskFirst": "先に{agent}の以前のリクエストに回答してください。",
+    "earlierAskFirstUnknown": "先にエージェントの以前のリクエストに回答してください。",
     "reconnecting": "Coworkに再接続しています…",
     "expiry": {
       "model_told": "時間切れになると、回答がなかったことがエージェントに通知されます。",
@@ -482,6 +498,61 @@
       "moreTimeFailed": "Coworkは時間を延長できませんでした。",
       "expiredQuestion": "{time}に期限切れ · Antonに回答がなかったことが通知されました",
       "expiredApproval": "{time}に期限切れ · Antonは変更なしで続行しました"
+    },
+    "questionCount": "{count, plural, other {# 件の質問}}",
+    "plan": {
+      "keepPlanning": "計画を続ける",
+      "approveFix": "修正プランを承認",
+      "approveBuild": "ビルドプランを承認",
+      "fixQuestion": "{agent}の修正プランを承認しますか？",
+      "questionNoAgent": "プランを承認しますか？",
+      "ready": "{agent}のプランができました",
+      "fixReady": "{agent}の修正プランができました",
+      "readyNoAgent": "プランができました",
+      "effort": "ビルドの推論の強度: {effort}",
+      "effortRow": "ビルドの推論の強度",
+      "ultracodeRow": "ビルドの Ultracode",
+      "on": "オン",
+      "off": "オフ",
+      "defaultEffort": "既定の強度",
+      "restart": "{agent} は {running}、Ultracode {runningUltracode, select, on {オン} other {オフ}} で実行中です。承認すると、同じ会話のまま {effort}、Ultracode {ultracode, select, on {オン} other {オフ}} で再起動します。",
+      "restartNote": "承認すると {agent} を {effort}、Ultracode {ultracode, select, on {オン} other {オフ}} で再起動します",
+      "picksUnavailable": "ビルドの選択を適用できなかったため、プランは承認されていません。もう一度お試しください。",
+      "estimate": "見積もり：{text}",
+      "input": "補足を入力（任意）",
+      "keys": "Tab でボタン間を移動 · Esc で回答せずに閉じます",
+      "openPlan": "プランを開く",
+      "waiting": "{time} 待機中",
+      "noteNotTyped": "{agent}はプランの承認を受け取りましたが、Cowork は補足をターミナルに入力しませんでした。",
+      "yourInput": "あなたの補足",
+      "withInput": "補足あり",
+      "untyped": {
+        "refused": {
+          "command": "Cowork は / や ! で始まる行を入力しません。補足は {agent} のターミナルにご自身で入力してください。",
+          "empty": "Cowork が入力する文字が見つかりませんでした。補足を加えるには {agent} のターミナルに入力してください。",
+          "too_long": "補足が長すぎて Cowork は入力できません。{agent} のターミナルにご自身で入力してください。",
+          "no_agent": "{agent} は Cowork のタブで実行されていません。再び実行されたら、そのターミナルに補足を入力してください。",
+          "dialog_open": "{agent} のターミナルでダイアログが開いていました。そこで回答してから、補足をご自身で入力してください。",
+          "not_queued": "Cowork が入力する前に、補足が {agent} のキューから外れました。そのターミナルにご自身で入力してください。"
+        },
+        "failed": {
+          "not_main_frame": "Cowork は自分のウィンドウからのみ入力します。補足は {agent} のターミナルにご自身で入力してください。",
+          "unavailable": "Cowork は {agent} のターミナルに接続できませんでした。補足はそこにご自身で入力してください。",
+          "not_delivered": "Cowork の入力中に {agent} が停止されたため、補足の一部が入力に残っているかもしれません。そのターミナルで入力が空になるまで Ctrl+U を押してから、補足をご自身で入力してください。"
+        },
+        "returned": {
+          "removed_by_user": "補足を {agent} のキューから削除しました。送るには、そのターミナルにご自身で入力してください。",
+          "restarted": "Cowork が補足を入力する前に再起動しました。{agent} のターミナルにご自身で入力してください。",
+          "switched_accounts": "Cowork が補足を入力する前にアカウントを切り替えました。{agent} のターミナルにご自身で入力してください。",
+          "agent_ended": "Cowork が補足を入力する前に {agent} が終了しました。再開したら、そのターミナルに補足をご自身で入力してください。",
+          "not_delivered": "Cowork の入力中に {agent} が停止されたため、補足の一部が入力に残っているかもしれません。そのターミナルで入力が空になるまで Ctrl+U を押してから、補足をご自身で入力してください。"
+        },
+        "answerRefused": {
+          "moved_on": "{agent} のプランは先にそのターミナルで回答されたため、Cowork は補足を入力しませんでした。そこでご自身で入力してください。",
+          "hold_lost": "{agent} のプランは現在そのターミナルで待機しているため、Cowork は補足を入力しませんでした。そこでプランに回答してから、補足をご自身で入力してください。"
+        },
+        "answerFailed": "{agent} がプランの承認を受け取ったことを Cowork が確認できなかったため、補足は入力されていません。{agent} が承認を受け取ったら、そのターミナルに補足をご自身で入力してください。"
+      }
     }
   },
   "reader": {
@@ -568,6 +639,42 @@
         "overlaps_project_folder": "{folder}は、プロジェクトのフォルダまたはCoworkのワークツリーフォルダそのものか、それを含むか、その中にあります。エージェントはそこで自分のワークツリーを使って作業します。別のフォルダを選んでください。",
         "unsupported_characters": "{folder}には、Coworkがエージェントに渡せない文字（* ? [ ] または \"）が含まれています。フォルダ名を変更するか、別のフォルダを選んでください。"
       }
+    },
+    "teamSources": {
+      "title": "チームのソース",
+      "loading": "チームのソースを読み込んでいます…",
+      "none": "チームのソースはまだありません。",
+      "revision": "リビジョン {revision}",
+      "unversioned": "バージョンなし",
+      "showChanges": "変更を表示",
+      "apply": "適用",
+      "applying": "適用中…",
+      "appliesEverywhere": "{source}を使うすべてのプロジェクトを更新します",
+      "checkFailed": "アップデートを確認できませんでした: {reason}",
+      "applyFailed": "アップデートを適用できませんでした: {reason}",
+      "changesLoading": "変更を読み込んでいます…",
+      "changesFailed": "変更を読み込めませんでした。",
+      "changesIn": "{path}の変更",
+      "revisionChange": "{from} → {to}",
+      "noChanges": "これらのリビジョンの間で変更されたファイルはありません。",
+      "truncated": "このアップデートは長すぎて全体を表示できないため、変更はここまでです。",
+      "refusals": {
+        "skill_source_not_found": "Coworkがこのソースを見つけられなくなりました。プロジェクト設定を閉じて、もう一度開いてください。",
+        "skill_source_unavailable": "このコンピュータ上のこのソースのコピーがなくなっています。コードモードのスキルライブラリで再接続してください。",
+        "team_sources_unreadable": "Coworkがチームのソースの一覧を読み取れません。コードモードのスキルライブラリで確認してください。"
+      },
+      "skillInProject": "{project}の{skill}",
+      "add": "ソースを追加",
+      "addTitle": "ソースを追加",
+      "addLead": "チームのスキルを含むGitリポジトリ、またはこのコンピュータ上のGitフォルダです。追加すると、各プロジェクトでそのスキルをオンにできます。",
+      "repository": "Git URLまたはフォルダ",
+      "chooseFolder": "フォルダを選択…",
+      "name": "名前",
+      "nameHelp": "このソースのスキルのラベルにこの名前が表示されます。空欄にするとリポジトリ名を使います。",
+      "branch": "ブランチ",
+      "addAction": "ソースを追加",
+      "adding": "追加中…",
+      "addFailed": "ソースを追加できませんでした。"
     }
   },
   "health": {
@@ -662,6 +769,18 @@
         "anton": "Anton"
       }
     },
+    "export": {
+      "heading": "使用量サマリー",
+      "title": "使用量サマリーを書き出す",
+      "line": "これまでの毎日の Factory の記録を .zip にまとめます: 時間、コスト、確認と回答。トランスクリプトとコードは含みません。",
+      "button": "書き出す…",
+      "exporting": "書き出し中…",
+      "waits": "Cowork が再接続するまで書き出しは待機します。",
+      "failed": "使用量サマリーを書き出せませんでした。もう一度お試しください。",
+      "missing": "この Cowork サービスはまだ使用量サマリーを書き出せません。",
+      "signedOut": "使用量サマリーを書き出すにはサインインしてください。",
+      "unavailable": "このアプリではファイルを保存できません。お使いのコンピューターの Cowork から書き出してください。"
+    },
     "states": {
       "reconnecting": "再接続中… {time}時点",
       "stale": "更新できませんでした。{time}時点のデータです。",
@@ -672,11 +791,26 @@
   },
   "agent": {
     "position": "エージェント {position} / {total}",
+    "signOffStep": {
+      "open": "承認、あなたの対応待ち。承認を開きます。",
+      "signedOff": "承認済み {time}"
+    },
+    "continue": {
+      "label": "{agent} を続行",
+      "head": "{time} に承認しましたが、{agent} はまだ次のターンを始めていません。",
+      "line": "続行すると、承認時に送られる行を {agent} に送り、次のターンを始めさせます。",
+      "button": "続行",
+      "failed": "続行が {agent} に届きませんでした。もう一度お試しください。",
+      "notDue": "{agent} は承認後すでに先へ進んでいるため、続行で送るものはありません。",
+      "onItsWay": "承認の行は {agent} に届く途中です。{agent} がまもなく始めない場合は、もう一度お試しください。",
+      "queued": "承認の行は {agent} のキューで待っています。キューはターミナルの下にあります。"
+    },
     "messages": "メッセージ",
     "terminalUnavailable": "このエージェントのターミナルは利用できません。",
     "openFailed": "このエージェントを開けませんでした。",
     "backgroundOff": "Coworkのタブではバックグラウンドセッションはオフです。/forkはサブエージェントを起動します。",
     "messagesUnchecked": "ほかのエージェントからのメッセージは、ここでは確認されずに届きます。",
+    "antonNoTerminal": "Anton は Cowork のサービス内で動作するため、このタブにはチャットとメッセージがあり、ターミナルはありません。",
     "ownCodex": "自分のアカウントで動く{agent}専用のCodexがCoworkで実行されています。チャットには同じセッションがCoworkの言葉で表示されます。",
     "chat": "チャット",
     "terminal": "ターミナル",
@@ -712,6 +846,7 @@
     "startAgainNotListed": "Codexのフックはまだオフになっているか、読み込まれていません。Codexのconfig.tomlでオンにしてから、もう一度開始してください。",
     "startAgainUnread": "CodexがCoworkのフックを信頼しているかどうかを確認できませんでした。もう一度お試しください。",
     "pickHint": "Codexの選択画面では、この行で始まる会話がこのエージェントの会話です。該当する会話がない場合、このエージェントの開始行は実行されていません。Escキーを押してから貼り付けてください。",
+    "planGoNotTyped": "Cowork はプランの承認を受けて{agent}を再開しましたが、承認の行をターミナルに入力しませんでした。{agent}がまだプロンプトで待機している場合は、この行を貼り付けてください。",
     "claudeCode": "Claude Code",
     "claudeCodeVersion": "Claude Code {version}",
     "codex": "Codex",
@@ -731,7 +866,61 @@
     "resumeSkillUnavailableYours": "再開できませんでした: スキルライブラリのスキル「{skill}」が8 MBを超えているか、読み取れません。スキルライブラリで修正するかオフにしてから、再開してください。",
     "resumeSkillUnavailableTeam": "再開できませんでした: チームのソース「{source}」のスキル「{skill}」が8 MBを超えているか、読み取れません。そのソースで修正するか、コードモードのスキルライブラリでこのプロジェクトから外してから、再開してください。",
     "resumeSkillUnavailableManaged": "再開できませんでした: 所属組織の管理スキル「{skill}」が8 MBを超えているか読み取れない、または管理スキルのフォルダーを読み取れません。管理者に修正を依頼するか、スキルライブラリでそのスキルを自分だけオフにしてから、再開してください。",
-    "resumeTeamSourcesUnreadable": "再開できませんでした: Coworkがチームのソースの一覧を読み取れません。コードモードのスキルライブラリで確認してから、再開してください。"
+    "resumeTeamSourcesUnreadable": "再開できませんでした: Coworkがチームのソースの一覧を読み取れません。コードモードのスキルライブラリで確認してから、再開してください。",
+    "chatView": {
+      "loading": "このエージェントのチャットを読み込み中…",
+      "loadFailed": "このエージェントのチャットを読み込めませんでした。",
+      "empty": "まだプロンプトはありません。ターミナルに入力した内容がここに表示されます。",
+      "trustQuestion": "Claude Codeがこのフォルダーを信頼するかどうかを尋ねる場合、その質問はターミナルに表示されます。",
+      "reconnecting": "再接続中… {time}時点のチャット",
+      "degraded": {
+        "agentView": "チャットビューは利用不可: Claude Codeのエージェントビューから監視しています",
+        "telemetry": "チャットビューは利用不可: テレメトリから監視しています"
+      },
+      "lines": {
+        "wrapUp": "停止により{agent}にメモの作成を依頼しました",
+        "unseenPrompt": "Coworkがプロンプトなしで検知したターン",
+        "mail": "メールがこのターンを開始しました",
+        "peerMessage": "別のエージェントのメッセージがこのターンを開始しました",
+        "taskNotification": "タスク通知がこのターンを開始しました",
+        "resume": "セッションの再開がこのターンを開始しました"
+      },
+      "tray": "ライブラリのトレイから",
+      "subagent": "サブエージェント",
+      "searchIn": "{path} 内の {pattern}",
+      "terminalReply": "返答はターミナルに表示されます",
+      "compacted": "コンテキストを圧縮しました",
+      "newConversation": "新しい会話",
+      "outline": {
+        "title": "プロンプト"
+      },
+      "reply": "{agent}の返答",
+      "notes": {
+        "outputCut": "この出力の最初の8 KiBを、伏せ字にして表示しています。出力全体はターミナルにあります。ターミナルでCtrl+Oを押してください。",
+        "inputCut": "この入力の冒頭を表示しています。残りはターミナルにあります。ターミナルでCtrl+Oを押してください。",
+        "promptCut": "このプロンプトの最初の8,192文字を表示しています。残りはターミナルにあります。ターミナルでCtrl+Oを押してください。",
+        "replyCut": "この返答の最初の8,192文字を表示しています。残りはターミナルにあります。ターミナルでCtrl+Oを押してください。",
+        "answerLength": "Coworkは回答の長さだけを保存しています。回答はターミナルにあります。",
+        "commandNotStored": "Coworkはこのコマンドとその出力を保存していません。どちらもターミナルにあります。"
+      },
+      "codexNotes": {
+        "outputCut": "この出力の最初の8 KiBを、伏せ字にして表示しています。出力全体はターミナルにあります。",
+        "inputCut": "この入力の冒頭を表示しています。残りはターミナルにあります。",
+        "promptCut": "このプロンプトの最初の8,192文字を表示しています。残りはターミナルにあります。",
+        "replyCut": "この返答の最初の8,192文字を表示しています。残りはターミナルにあります。"
+      },
+      "composer": {
+        "placeholder": "{agent}にメッセージ",
+        "nextResume": "{agent}は次回の再開時にこれを適用します。",
+        "picksFailed": "{agent}の選択を保存できませんでした。もう一度お試しください。",
+        "picksLocked": "Coworkは{agent}のモデルと推論の強度を変更できません。",
+        "picksHeld": "{agent}の実行中は、モデルと推論の強度は変わりません。",
+        "picksEffortRequired": "Ultracodeを使うには推論の強度を選んでください。",
+        "picksNotFound": "{agent}の選択を保存できませんでした。Coworkはこのアカウントでこのエージェントを見つけられません。",
+        "picksRefused": "{agent}の選択を保存できませんでした。Claude Codeはこのモデルまたは推論の強度に対応していません。",
+        "draftUnread": "{agent}への未送信のテキストを読み込めませんでした。ここに入力した内容は、再起動後には保持されません。"
+      }
+    }
   },
   "quitDialog": {
     "title": "Coworkを終了しますか？",
@@ -749,6 +938,10 @@
     "showError": "エラーを表示",
     "hideError": "エラーを隠す",
     "checks": {
+      "factory_plugin_disabled": "プロジェクトのスキルは無効です。{agent} は Claude Code のスキルのみで起動します。",
+      "codexSkillsNeedRepository": "このプロジェクトにリポジトリを追加してください",
+      "codexSkillsNeedRepositoryBody": "{agent} の Codex スキルにはリポジトリが必要です。",
+      "codexSkillsNoRepository": "このプロジェクトにはリポジトリがないため、{agent} はプロジェクトのスキルなしで起動します。",
       "cli_missing": "このコンピューターにClaude Codeがインストールされていません",
       "cliMissingBody": "Claude Codeをインストールしてから再試行してください。CoworkがシェルのPATHでClaude Codeを見つけるまで開始できません。",
       "codex_missing": "このコンピューターにCodex CLIがインストールされていません",
@@ -796,13 +989,27 @@
       "go_cancelled": "この起動はキャンセルされました。",
       "not_main_frame": "開始はCoworkのメインウィンドウでのみ使えます。",
       "launch_running": "{agent}はすでに開始しています。",
+      "antonTooOld": "Anton {installed} は古いため Factory で使用できません",
+      "antonUpdate": "Factory には Anton {required} 以降が必要です。設定 › バックエンドで更新してから、もう一度開始してください。",
+      "antonNotInstalled": "Anton が Cowork のサービスにインストールされていません",
+      "antonMissingSupport": "Anton {installed} には Factory に必要なワークツリーのサポートがありません",
+      "antonInstallSupported": "{required}、またはこのサポートを含むそれ以降のビルドをインストールしてください。",
+      "anton_start_failed": "Anton を開始できませんでした。もう一度お試しください。",
+      "anton_git_source_unwritable": "Anton はこのプロジェクト外のリポジトリで変更をステージできません。そのリポジトリをプロジェクトフォルダーとして開き、もう一度開始してください。",
+      "anton_port_name_not_supported": "設定されたポートを Anton のセルに渡せません。プロジェクト設定でポート名を変更し、もう一度開始してください。",
+      "anton_too_old": "Cowork のサービスの Anton では Factory のエージェントを実行できません。設定 › バックエンドで更新してから、もう一度開始してください。",
+      "antonPortName": "ポート {port} を Anton のセルに渡せません。プロジェクト設定で名前を変更し、もう一度開始してください。",
+      "anton_start_unconfirmed": "Cowork は Anton が開始したか確認できませんでした。再試行すると、今回の起動状況を確認できます。",
+      "anton_worktree_not_ready": "エージェントの作業ツリーの準備ができていません。もう一度お試しください。",
       "engine_start_failed": "エンジンを開始できませんでした。もう一度お試しください。",
       "engine_worktree_not_ready": "エージェントの作業ツリーの準備ができていません。もう一度お試しください。",
       "folder_busy": "別のエージェントがこのフォルダで作業中です。終了してからもう一度お試しください。",
       "go_not_found": "この確認に記録された開始がCoworkにありません。",
       "go_used": "この開始ではすでに{agent}を起動しました。",
       "go_auto_skips_asks": "プロジェクト設定で受信トレイへの確認が許可されていることを Cowork が確認できると、自動モードで MindsHub の Claude を起動できます。",
+      "goAutoSkipsAsksAnton": "Anton の書き込み承認がすべての書き込みを受信トレイのカードで保留するようになると、自動モードで Anton の {agent} を起動できます。",
       "go_auto_own_login": "Autoはあなた自身のClaudeのサインインでエージェントを開始しません。{agent}を起動するには開始をクリックしてください。",
+      "goAutoOwnLoginAnton": "Autoはご自身のプロバイダーキーを使うAntonでエージェントを開始しません。{agent}を起動するには開始をクリックしてください。",
       "go_unsupported": "このビルドがCoworkのタブで起動するのは、あなた自身のサインインのClaudeだけです。",
       "go_unanswered": "Coworkのサービスが応答しなかったため、{agent}は開始しませんでした。",
       "sidecar_outdated": "Coworkのサービスがこのアプリより古いバージョンです。サービスを更新するには、Coworkを終了してもう一度開いてください。その後、エージェントをもう一度開始してください。",
@@ -836,13 +1043,14 @@
       "branch_missing": "Coworkはこの開始の前に作業項目のブランチを作成しませんでした",
       "port_name_reserved": "プロジェクトのポート名が、エージェントに必要な変数を置き換えてしまいます",
       "permission_changed": "このカードの表示後に、コードプロジェクトの権限モードが変更されました",
+      "own_login_changed": "その実行環境があなた自身のサインインまたはキーで動作するようになり、Auto はそこでエージェントを起動しません。ご自身で開始してください",
       "sideload_unconfirmed": "スキルとCoworkのツールなしで開始されるところでしたが、この開始ではその理由が表示されていませんでした。もう一度開始すると警告が表示されます",
       "extra_folder_unavailable": "プロジェクトの追加フォルダのいずれかが見つからないか、移動されたか、読み取れません"
     },
     "projectSettings": "プロジェクト設定"
   },
   "workspace": {
-    "splitRight": "右に分割",
+    "splitView": "分割表示",
     "inboxOptions": "受信トレイのオプション",
     "closeSplit": "分割表示を閉じる",
     "resizePanes": "ペインのサイズを変更",
@@ -872,8 +1080,7 @@
     "history": "履歴",
     "whereYouAre": "現在の場所",
     "welcome": "ようこそ",
-    "welcomeTitle": "最初の作業項目を始めましょう",
-    "welcomeLead": "やりたいことを入力してください。Factoryが計画を立て、エージェントに作業させ、判断が必要なときに確認します。"
+    "welcomeTitle": "最初の作業項目を始めましょう"
   },
   "parts": {
     "asks": "{count, plural, other {質問 #件}}",
@@ -960,6 +1167,8 @@
     "retry": "再試行",
     "reconnecting": "再接続中… {time} 時点のメモ",
     "sendWaits": "Cowork が再接続されると送信できます。",
+    "makeTodo": "ToDoを作成",
+    "makeTodoLabel": "メモ {number} からToDoを作成",
     "remove": "削除",
     "removeLabel": "メモ {number} を削除",
     "held": {
@@ -982,6 +1191,10 @@
       "laterHarness": "この環境へのトレイ送信は今後のビルドで対応します"
     },
     "reasons": {
+      "no_coordinator": "この Cowork プロジェクトではコーディネーターが起動していません。",
+      "message_too_long": "整形後のメッセージが送信先の上限を超えています。メモを短くして再試行してください。",
+      "queue_full": "エンジンのキューにはすでに 20 件の指示があります。メモをトレイに戻しました。",
+      "engine_unavailable": "エンジンはメモを受信できませんでした。再試行してください。",
       "needs_you": "未送信: {agent}が応答を待っています。リクエストに回答してから、メモを送り直してください。",
       "unsent_text": "{agent} に未送信のテキストか開いたメニューがある可能性があります",
       "input_not_clear": "未送信: {agent} でメニューやダイアログを閉じ、Ctrl+U を 1 回以上、入力が空になるまで押し、Backspace を 1 回押して、メッセージを送ってください。vim では G、A の後すべて挿入モードで行います。その後メモを送り直してください。",
@@ -1047,7 +1260,13 @@
         "answered": "回答済み",
         "resolved": "解決済み",
         "queued": "送信待ち",
-        "queuedWhy": "送信待ち：{reason}"
+        "queuedWhy": "送信待ち：{reason}",
+        "queuedReasons": {
+          "needs_you": "{agent} であなたの応答を待っています",
+          "no_input_state": "{agent} がテキストを受け取れるようになるまで待ちます",
+          "stopped": "{agent} が再開するまで待ちます",
+          "writer_paused": "Factory が {agent} を一時停止している間は待ちます"
+        }
       },
       "notDelivered": "{agent} は Cowork のメッセージを読んでいない可能性があります。セッションが終了または再起動したか、Cowork がこの送信を見失いました。メモはトレイに戻りました。",
       "resolve": "解決済みにする",
@@ -1068,7 +1287,8 @@
     "toolbar": {
       "label": "選択範囲",
       "highlight": "ハイライト",
-      "note": "メモ"
+      "note": "メモ",
+      "todo": "ToDo"
     }
   },
   "sendQueue": {
@@ -1158,6 +1378,7 @@
     "checkRepositories": "プロジェクトのリポジトリ設定を確認して、もう一度お試しください。",
     "placeholder": "コーディネーターに質問",
     "noMessages": "メッセージはまだありません。",
+    "terminalWaits": "コーディネーターを開始すると、そのターミナルがここに表示されます。",
     "started": "あなたの許可を受けて、{title}で{agent}を開始しました",
     "messages": "メッセージ",
     "replyFrom": "{sender} · {time}",
@@ -1376,6 +1597,9 @@
     "codexFullAccess": "このエージェントは Codex の確認なしで実行されるため、受信トレイにリクエストは届きません。Linear と GitHub のツールは確認なしで実行され、Codex は {push} と {gh} の書き込みを拒否します。",
     "engineSkipsAsks": "このエージェントは Codex の確認なしで実行されるため、受信トレイにリクエストは届きません。{gh} と {push} は確認なしで実行されます。",
     "engineReviewer": "代わりに Codex のレビュー担当エージェントが各リクエストを許可または拒否します。",
+    "antonApprovalOff": "Anton の書き込み承認（{approval}）がオフのため、このエージェントの書き込みは受信トレイのカードなしで実行されます。そのため Auto はこのエージェントを起動しません。",
+    "antonApprovalUnchecked": "Anton の書き込み承認は、確認できない一部の書き込みをカードなしで実行させます（{unchecked} が {all} ではありません）。そのため Auto はこのエージェントを起動しません。",
+    "antonApprovalUnread": "Cowork は Anton の書き込み承認を読み取れないため、Auto はこのエージェントを起動しません。",
     "untrusted": "Codex は {setting} をサポートしなくなったため、これがあると起動しません。{file} から削除してください。",
     "untrustedSystem": "Codex は {file} が設定している {setting} をサポートしなくなったため、これがあると起動しません。そのファイルより優先される {userFile} で {key} を設定してください。",
     "untrustedManaged": "Codex は {file} が設定している {setting} をサポートしなくなったため、これがあると起動しません。そのファイルを変更できるのは管理者だけです。",
@@ -1396,8 +1620,6 @@
   "coordinatorPage": {
     "views": "コーディネーターの表示",
     "details": "詳細",
-    "showDetails": "詳細を表示",
-    "hideDetails": "詳細を隠す",
     "load": {
       "title": "負荷",
       "headline": "{count, plural, other {# 個のエージェントが実行中}}",
@@ -1423,7 +1645,7 @@
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub を起動できませんでした",
-    "costPending": "Cowork が各リクエストのモデルと費用を記録できるようになると、Claude · MindsHub を利用できます。",
+    "costPending": "前回の試行では、Cowork はリクエストごとのモデルと費用を記録できませんでした。再試行には選択した請求先が使われます。",
     "nothingRan": "エージェントは起動していません。ターミナルにキーは設定されていません。",
     "updateDesktop": "MindsHub で Claude を起動するには Cowork デスクトップアプリを更新してください。",
     "ownSignIn": "自分のアカウントでサインイン"
@@ -1454,6 +1676,7 @@
       "not_now": "後で",
       "sign_off": "承認済み",
       "send_back": "差し戻し",
+      "plan_accepted": "プランを承認済み",
       "rerun": "再実行",
       "approve_review_edits": "変更を承認",
       "keep": "保持",
@@ -1463,6 +1686,76 @@
       "save": "保存済み",
       "edit": "編集して保存",
       "drop": "破棄"
+    }
+  },
+  "skillLayers": {
+    "badge": {
+      "builtIn": "組み込み",
+      "managed": "管理",
+      "yours": "自分",
+      "yoursReplacesBuiltIn": "自分 · 組み込み版を置き換え",
+      "team": "チーム · {source}",
+      "teamReplacesBuiltIn": "チーム · {source} · 組み込み版を置き換え",
+      "unavailable": "{layer, select, managed {管理 · 読み取れません} yours {自分 · 読み取れません} team {チーム · {source} · 読み取れません} other {組み込み · 読み取れません}}"
+    },
+    "library": {
+      "yoursInProjects": "自分 · {projects}",
+      "replacedByYours": "自分の版に置き換え済み",
+      "replacedByManaged": "所属組織の版に置き換え済み",
+      "openYours": "自分の版を開く"
+    },
+    "startLine": "{layer, select, yours {{agent}はあなたのスキル「{skill}」を実行します（組み込み版を置き換えます）。} team {{agent}はチームのスキル「{skill}」を実行します（組み込み版を置き換えます）。} other {{agent}は所属組織のスキル「{skill}」を実行します（組み込み版を置き換えます）。}}",
+    "readerSource": "{skill} · {label}"
+  },
+  "capture": {
+    "title": "ToDoを記録",
+    "titleField": "ToDoのタイトル",
+    "placeholder": "何をする必要がありますか？",
+    "escHint": "Escを押すと、入力した内容が次回のために残ります",
+    "startWork": "作業開始",
+    "add": "追加",
+    "priority": "優先度",
+    "due": "期限",
+    "dueOn": "期限 {day}",
+    "project": "プロジェクト",
+    "projectIs": "プロジェクト: {project}",
+    "noProject": "プロジェクトなし",
+    "source": {
+      "chat": "{agent}のチャットから",
+      "pages": {
+        "findings": "調査結果「{title}」から",
+        "plans": "計画「{title}」から",
+        "answers": "回答「{title}」から",
+        "projectNotes": "プロジェクトノート「{title}」から",
+        "sources": "資料「{title}」から",
+        "other": "ページ「{title}」から"
+      },
+      "onWorkItem": "{source} · 作業項目: {workItem}"
+    },
+    "errors": {
+      "failed": "ToDoを追加できませんでした。入力したテキストは残っているので、もう一度追加をお試しください。",
+      "originPageUnknown": "このテキストの元のページはもう存在しないため、ToDoにはリンクなしでテキストが保存されます。もう一度追加して保存してください。",
+      "signIn": "Coworkにサインインしてから、もう一度ToDoを追加してください。",
+      "reopen": "CoworkのウィンドウでToDoの記録を開き直して、もう一度お試しください。",
+      "invalid": "このままではToDoを追加できません。内容を確認してから、もう一度追加してください。",
+      "invalidField": "このままではToDoを追加できません。{field}を確認してから、もう一度追加してください。"
+    },
+    "fields": {
+      "title": "タイトル",
+      "project_id": "プロジェクト",
+      "note": "メモ",
+      "quote": "引用したテキスト",
+      "origin": "出典",
+      "priority": "優先度",
+      "due": "期限",
+      "ticket_refs": "チケット"
+    },
+    "toast": {
+      "added": "ToDoを追加しました: {title}",
+      "open": "開く",
+      "undo": "元に戻す",
+      "undoRefused": "このToDoは追加後に変更されたため、そのまま残ります。",
+      "undoFailed": "元に戻せませんでした。ToDoは受信トレイに残っています。"
     }
   },
   "sendRecord": {

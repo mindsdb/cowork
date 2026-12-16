@@ -355,14 +355,14 @@
     "topUpBalance": "Recarga tu saldo",
     "modelPausedBalanceOff": "{model} está en pausa hasta las {time}. {link} para seguir usándolo.",
     "modelPausedBalanceOffMember": "{model} está en pausa hasta las {time}. Pide a un propietario de tu organización que active el uso del saldo.",
-    "modelPausedBalanceOffNoTime": "{model} está en pausa hasta que se renueve la asignación de tu plan. {link} para seguir usándolo.",
-    "modelPausedBalanceOffNoTimeMember": "{model} está en pausa hasta que se renueve la asignación de tu plan. Pide a un propietario de tu organización que active el uso del saldo.",
+    "modelPausedBalanceOffNoTime": "{model} está en pausa hasta que haya más disponible en el límite de tu plan. {link} para seguir usándolo.",
+    "modelPausedBalanceOffNoTimeMember": "{model} está en pausa hasta que haya más disponible en el límite de tu plan. Pide a un propietario de tu organización que active el uso del saldo.",
     "modelNotInPlanBalanceOff": "{model} no está incluido en tu plan. {link} para usarlo con tu saldo.",
     "modelNotInPlanBalanceOffMember": "{model} no está incluido en tu plan. Pide a un propietario de tu organización que active el uso del saldo.",
     "modelPausedBalanceOffFunds": "{model} está en pausa hasta las {time} y tu saldo está vacío. {link} y {funds} para seguir usándolo.",
     "modelPausedBalanceOffFundsMember": "{model} está en pausa hasta las {time} y tu saldo está vacío. Pide a un propietario de tu organización que active el uso del saldo y agregue fondos.",
-    "modelPausedBalanceOffNoTimeFunds": "{model} está en pausa hasta que se renueve la asignación de tu plan y tu saldo está vacío. {link} y {funds} para seguir usándolo.",
-    "modelPausedBalanceOffNoTimeFundsMember": "{model} está en pausa hasta que se renueve la asignación de tu plan y tu saldo está vacío. Pide a un propietario de tu organización que active el uso del saldo y agregue fondos.",
+    "modelPausedBalanceOffNoTimeFunds": "{model} está en pausa hasta que haya más disponible en el límite de tu plan y tu saldo está vacío. {link} y {funds} para seguir usándolo.",
+    "modelPausedBalanceOffNoTimeFundsMember": "{model} está en pausa hasta que haya más disponible en el límite de tu plan y tu saldo está vacío. Pide a un propietario de tu organización que active el uso del saldo y agregue fondos.",
     "modelNotInPlanBalanceOffFunds": "{model} no está incluido en tu plan y tu saldo está vacío. {link} y {funds} para usarlo con tu saldo.",
     "modelNotInPlanBalanceOffFundsMember": "{model} no está incluido en tu plan y tu saldo está vacío. Pide a un propietario de tu organización que active el uso del saldo y agregue fondos.",
     "turnOnBalanceUse": "Activar uso del saldo",
@@ -585,6 +585,20 @@
         "retry": "Reintentar",
         "saveFailed": "No se pudo guardar el ajuste del coordinador. Inténtalo de nuevo."
       }
+    },
+    "howWorkRuns": {
+      "title": "Cómo avanza el trabajo",
+      "suggestPicks": {
+        "label": "Sugerir la selección de cada agente",
+        "description": "Cada agente sugiere el harness, el modelo y el esfuerzo del siguiente agente al hacer el traspaso, y su plan sugiere el esfuerzo y Ultracode para la compilación. Puedes cambiar cualquiera de ellos antes de empezar."
+      },
+      "mode": {
+        "label": "Modo para nuevos elementos de trabajo",
+        "description": "Manual te espera en cada solicitud. Automático inicia cada siguiente agente con sus opciones sugeridas, aprueba los planes de Build, Debug y Review y da el visto bueno a su trabajo, y responde una pregunta con la opción que sugiere su agente. Te espera para el borrador de Iniciar trabajo, para lo que llega a otras personas, para una solicitud que sus reglas no cubren y ante un fallo. Automático solo funciona en MindsHub: no inicia ningún agente con tu propio inicio de sesión de Claude o ChatGPT y no responde nada de lo que pregunte un agente así."
+      },
+      "readFailed": "No se pudieron leer los ajustes de trabajo.",
+      "retry": "Reintentar",
+      "saveFailed": "No se pudo guardar este ajuste. Inténtalo de nuevo."
     }
   },
   "zdrUnknownSubtitle": "No disponible en este momento. Vuelve a intentarlo en un momento."

@@ -19,7 +19,6 @@
     "asked": "{sender} preguntó a {receiver}",
     "wakeDetail": "Este mensaje activó a {agent}.",
     "openChat": "Abrir el chat de {agent}",
-    "openTerminal": "Abrir el terminal de {agent}",
     "stopped": "{count, plural, one {# mensaje retenido hasta que se reanude} other {# mensajes retenidos hasta que se reanude}}",
     "unchecked": "Los mensajes llegan sin verificar desde tus otros agentes.",
     "blocked": "{count, plural, one {# mensaje retenido · una regla impidió la activación} other {# mensajes retenidos · una regla impidió la activación}}",
@@ -63,36 +62,48 @@
     "idle": "Inactivos",
     "stopped": "Detenidos",
     "ended": "Finalizados",
-    "coordinator": "Coordinador"
+    "coordinator": "Coordinador",
+    "none": "Sin elemento de trabajo",
+    "openWorkItem": "Abrir el elemento de trabajo {title}",
+    "barLabel": "{title}, {state}"
   },
   "coordinator": {
     "openLabel": "Abrir la coordinación: {details}",
-    "open": "abierto {time}",
     "project": "El proyecto {name}"
   },
   "row": {
     "open": "Abrir",
+    "openPage": "Abrir {title}",
+    "artifacts": "Artefactos:",
+    "separator": " · ",
     "menu": "Más acciones para {agent}",
     "actions": "Acciones del agente",
     "tabLater": "Este agente se abrirá en su pestaña de agente cuando Factory tenga pestañas.",
     "deleteRecords": "Eliminar registros…",
     "deleteRecordsOnceStopped": "Eliminar registros… (cuando se detenga)",
     "stop": "Detener",
-    "stopHint": "Escribe una nota sobre dónde está y luego se detiene. Puedes reanudarlo cuando quieras."
+    "stopHint": "Escribe una nota sobre dónde está y luego se detiene. Puedes reanudarlo cuando quieras.",
+    "signedOff": "Aprobado",
+    "sentBack": "Devuelto"
   },
   "time": {
-    "waiting": "esperando {time}",
-    "running": "en ejecución {time}",
-    "idle": "inactivo {time}",
-    "stopped": "detenido {day}",
-    "ended": "finalizado {day}",
     "noNewsSince": "sin novedades desde {day}",
     "recordsDeleted": "registros eliminados"
+  },
+  "state": {
+    "needs_you": "Esperándote",
+    "working": "Trabajando",
+    "waiting": "Esperando",
+    "idle": "Inactivo",
+    "stopped": "Detenido",
+    "ended": "Finalizado",
+    "failed": "Fallido"
   },
   "line": {
     "codexMayRetry": "Falló la solicitud al modelo, puede que Codex vuelva a intentarlo",
     "endedByUser": "Finalizado",
     "starting": "Iniciando…",
+    "wrotePage": "Escribió una página: {title}",
     "waitingOnTrust": "Responde a la solicitud de confianza en su terminal",
     "waitingOnApproval": "Aprueba la configuración administrada de tu organización en su terminal",
     "waitingOutside": "Espera {reason}",
@@ -136,11 +147,24 @@
     }
   },
   "cost": {
-    "line": "{cost} · {time}",
     "conversations": "{count, plural, one {# conversación} other {# conversaciones}}",
     "servedBy": "atendido por {models}",
     "unpriced": "{count, plural, one {# solicitud no tiene precio} other {# solicitudes no tienen precio}}",
+    "noCost": "{count, plural, one {# agente no tiene costo} other {# agentes no tienen costo}}",
     "unavailable": "costo no disponible"
+  },
+  "attempts": {
+    "button": "{count, plural, one {# intento anterior} other {# intentos anteriores}}",
+    "name": "Intento {number}",
+    "open": "Abrir",
+    "openLabel": "Abrir el intento {number} de {agent}, solo lectura",
+    "reasons": {
+      "sent_back": "Devuelto con una nota",
+      "no_handoff": "Sin traspaso",
+      "run_again": "Ejecutado de nuevo"
+    },
+    "note": "«{note}»",
+    "loadFailed": "No se pudo cargar por qué terminaron estos intentos."
   },
   "end": {
     "title": "¿Finalizar {name}?",
@@ -149,6 +173,7 @@
     "stopsNowAskCloses": "{count, plural, one {Se detiene ahora, sin escribir una nota, y su solicitud abierta se cierra. Sus hallazgos se quedan en este elemento de trabajo.} other {Se detiene ahora, sin escribir una nota, y sus solicitudes abiertas se cierran. Sus hallazgos se quedan en este elemento de trabajo.}}",
     "stopsNowAnyAskCloses": "Se detiene ahora, sin escribir una nota, y cualquier solicitud abierta se cierra. Sus hallazgos se quedan en este elemento de trabajo.",
     "keepsGoing": "El elemento de trabajo continúa. Puedes iniciar un nuevo {name} desde su página. Para detenerlo y reanudarlo más tarde, usa Detener.",
+    "runsAgain": "El elemento de trabajo continúa: su página se abre en el Iniciar del nuevo {name}, y el nuevo {name} empieza cuando lo pulsas. Para detenerlo y reanudarlo más tarde, usa Detener.",
     "coordinatorStopsNow": "Se detiene ahora, sin escribir una nota.",
     "coordinatorStopsNowAskCloses": "{count, plural, one {Se detiene ahora, sin escribir una nota, y su solicitud abierta se cierra.} other {Se detiene ahora, sin escribir una nota, y sus solicitudes abiertas se cierran.}}",
     "coordinatorStopsNowAnyAskCloses": "Se detiene ahora, sin escribir una nota, y cualquier solicitud abierta se cierra.",
@@ -215,10 +240,10 @@
     "today": "Hoy {cost} y {time}"
   },
   "resumeNote": {
-    "stopped": "{agent} se detuvo a las {time}",
-    "coordinatorStopped": "El coordinador se detuvo a las {time}",
-    "interrupted": "{agent} se interrumpió a las {time}",
-    "ended": "{agent} terminó a las {time}",
+    "stopped": "{agent} se detuvo ({time})",
+    "coordinatorStopped": "El coordinador se detuvo ({time})",
+    "interrupted": "{agent} se interrumpió ({time})",
+    "ended": "{agent} terminó ({time})",
     "writtenBy": "Escrita por {writer}",
     "outside": "Editada fuera de Cowork",
     "byYou": "Editada por ti",
@@ -244,5 +269,19 @@
     "wrongWriter": "El agente que escribió esta página ya no puede recibir estas notas.",
     "replacement": "Ya no está la transcripción. Inicia un agente nuevo en este mismo paso del elemento de trabajo.",
     "loading": "Leyendo la nota de reanudación…"
+  },
+  "add": {
+    "label": "Iniciar un agente en {title}",
+    "title": "Iniciar un agente en este elemento de trabajo",
+    "next": "Iniciar {agent}",
+    "after": "Tras la aprobación de {agent}",
+    "afterHandoff": "Tras el traspaso de {agent}",
+    "starting": "Iniciando…",
+    "checking": "Comprobando…",
+    "checkFailed": "No se pudo comprobar",
+    "again": "Ejecutar {agent} de nuevo",
+    "replaces": "Sustituye la fila de {agent}",
+    "reconnecting": "{agent} se inicia cuando Cowork se vuelva a conectar. Inténtalo de nuevo entonces.",
+    "endAndRunAgain": "Finalizar y volver a ejecutar"
   }
 }

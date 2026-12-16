@@ -9,7 +9,6 @@
     "changesTitle": "Supprimer les modifications locales ?",
     "changesHelp": "Factory retire l’arbre de travail géré et conserve ses fichiers dans le dossier de récupération retained-worktrees. Le nettoyage peut supprimer la branche locale même si elle contient des commits non poussés. Il ne modifie jamais les branches distantes.",
     "stopAgent": "Arrêter {name}",
-    "stopNowAgent": "Arrêter {name} maintenant",
     "keep": "Laisser en cours d’exécution",
     "closeAnyway": "Fermer quand même",
     "dropAnyway": "Abandonner quand même",
@@ -18,11 +17,13 @@
     "reopen": "Rouvrir",
     "undo": "Annuler",
     "closed": "Fermé : {titles}",
+    "markedDone": "Marqué comme terminé : {titles}",
     "stopUnavailable": "{name} ne peut pas être arrêté à cette étape et continue de fonctionner.",
     "dropped": "Abandon effectué : {titles}",
     "retry": "Réessayer",
     "changed": "Les résultats des vérifications ont changé. Vérifiez-les à nouveau.",
     "failure": "Impossible de mettre à jour l’élément de travail. Vérifiez son état actuel et réessayez.",
+    "todoFailure": "Impossible de mettre à jour l’élément à faire. Vérifiez son état actuel et réessayez.",
     "stopFailed": "Impossible d’arrêter {name}. Ouvrez l’agent pour réessayer.",
     "closedRunning": "{count, plural, one {Fermé, # agent est toujours en cours d’exécution} other {Fermé, # agents sont toujours en cours d’exécution}}",
     "droppedRunning": "{count, plural, one {Abandonné, # agent est toujours en cours d’exécution} other {Abandonné, # agents sont toujours en cours d’exécution}}",
@@ -33,7 +34,9 @@
     "stopHelp": "L’agent écrit une note sur son avancement, puis s’arrête.",
     "keepHelp": "L’élément de travail reste dans « En cours » jusqu’à la fin de l’agent.",
     "closeHelp": "La fermeture retire les demandes ouvertes. L’élément de travail passe dans « Terminé » et vous pouvez le rouvrir.",
-    "dropHelp": "L’élément de travail est abandonné. Vous pouvez annuler cet abandon."
+    "dropHelp": "L’élément de travail est abandonné. Vous pouvez annuler cet abandon.",
+    "closeWaits": "La fermeture attend que Cowork se reconnecte.",
+    "dropWaits": "L’abandon attend que Cowork se reconnecte."
   },
   "keys": {
     "title": "Raccourcis clavier",
@@ -49,7 +52,7 @@
     "captureText": "Capturer le texte sélectionné",
     "highlight": "Surligner le texte sélectionné",
     "note": "Annoter le texte sélectionné",
-    "togglePanel": "Ouvrir ou fermer le panneau de droite",
+    "togglePanel": "Afficher ou masquer les détails",
     "sendTray": "Envoyer les notes du panier",
     "oldestAsk": "Ouvrir la demande la plus ancienne",
     "hideSidebar": "Masquer la barre latérale",
@@ -70,7 +73,7 @@
     "back": "Précédent",
     "forward": "Suivant",
     "closePane": "Fermer la vue scindée",
-    "split": "Scinder vers la droite",
+    "split": "Vue scindée",
     "otherPane": "Ouvrir un lien dans l’autre volet",
     "toggleTerminal": "Afficher ou masquer le terminal",
     "newTerminal": "Nouvel onglet de terminal",
@@ -79,8 +82,11 @@
   },
   "selection": {
     "cannotClose": "L’action Fermer est indisponible pour {titles}.",
+    "cannotMarkDone": "L’action Marquer comme terminé est indisponible pour {titles}.",
     "cannotDrop": "L’action Abandonner est indisponible pour {titles}.",
     "cannotCloseOrDrop": "Les actions Fermer et Abandonner sont indisponibles pour {titles}.",
+    "cannotMarkDoneOrDrop": "Les actions Marquer comme terminé et Abandonner sont indisponibles pour {titles}.",
+    "cannotRemind": "L’action Me le rappeler plus tard est indisponible pour {titles}.",
     "row": "Sélectionner {title}",
     "all": "Sélection : {selected} sur {total}",
     "count": "Sélection : {count}",
@@ -90,6 +96,7 @@
     "remind": "Me le rappeler plus tard (Z)",
     "combine": "Combiner…",
     "close": "Fermer (E)",
+    "markDone": "Marquer comme terminé (E)",
     "drop": "Abandonner (X)",
     "clear": "Effacer la sélection",
     "apply": "Appliquer",
@@ -102,10 +109,6 @@
   },
   "inbox": "Boîte de réception",
   "sidebar": {
-    "agentsOn": "Agents de {title}",
-    "findings": "Constats",
-    "findingsFrom": "Constats de {title}",
-    "showAll": "Tout afficher",
     "openInSplit": "Ouvrir en vue scindée"
   },
   "workItems": "Éléments de travail",
@@ -129,6 +132,8 @@
     "many": "{count} mises à jour · les afficher"
   },
   "row": {
+    "took": "Terminé · durée : {took}",
+    "tookWithEstimate": "Terminé · durée : {took}, estimation : {estimate}",
     "waitsOnYou": "Vous attend",
     "waiting": "en attente depuis {time}",
     "running": "en cours depuis {time}",
@@ -147,14 +152,17 @@
     "inProgressFor": "En cours · {time}",
     "todo": "À faire",
     "done": "Terminé",
+    "markedDone": "Terminé · marqué comme terminé",
     "dropped": "Abandonné",
     "combined": "Combiné"
   },
   "time": {
     "minutes": "{count} min",
-    "hours": "{count} h",
+    "hours": "{count, number} h",
+    "lessThanHours": "moins de {count, number} h",
     "days": "{count} j",
-    "hoursMinutes": "{hours} h {minutes} min"
+    "hoursMinutes": "{hours} h {minutes} min",
+    "todayAt": "aujourd’hui, {time}"
   },
   "load": {
     "loading": "Chargement de la boîte de réception…",
@@ -168,7 +176,9 @@
     "stale": "Reconnexion… Affichage de la boîte de réception dans son dernier état chargé",
     "staleAsOf": "Reconnexion… Affichage de la boîte de réception telle qu’elle était à {time}",
     "listStale": "Reconnexion… Affichage de la liste dans son dernier état chargé. Les réponses attendent que Cowork se reconnecte.",
-    "listStaleAsOf": "Reconnexion… Affichage de la liste telle qu’elle était à {time}. Les réponses attendent que Cowork se reconnecte."
+    "listStaleAsOf": "Reconnexion… Affichage de la liste telle qu’elle était à {time}. Les réponses attendent que Cowork se reconnecte.",
+    "pageStale": "Reconnexion… Les réponses attendent que Cowork se reconnecte.",
+    "pageStaleAsOf": "Reconnexion… état à {time}. Les réponses attendent que Cowork se reconnecte."
   },
   "envNotice": {
     "title": "Cowork a ignoré une ligne de .env",
@@ -178,7 +188,7 @@
     "whyText": "Cowork définit les commutateurs de sécurité de son serveur local au démarrage du serveur, donc un commutateur de sécurité écrit dans .env ne les modifie pas. Cowork a démarré normalement. Supprimez la ligne de .env."
   },
   "restoreCard": {
-    "header": "Cowork s’est fermé de façon inattendue à {time}. {count, plural, one {# agent était ouvert.} other {# agents étaient ouverts.}}",
+    "header": "Cowork s’est fermé de façon inattendue ({time}). {count, plural, one {# agent était ouvert.} other {# agents étaient ouverts.}}",
     "dismiss": "Ignorer",
     "back": "De retour",
     "backIdle": "De retour, inactif",
@@ -225,7 +235,6 @@
     "coordinator": "Coordination"
   },
   "steps": {
-    "picks": "Choix",
     "draft": "Brouillon",
     "ticket_draft": "Brouillon du ticket",
     "sign_off": "Ta validation",
@@ -293,21 +302,6 @@
     "failed": "Échec",
     "done": "Terminé"
   },
-  "sideBarAgentStates": {
-    "starting": "démarrage",
-    "waiting_on_trust": "en attente de confiance",
-    "waiting_on_approval": "en attente d’approbation",
-    "working": "au travail",
-    "needs_you": "a besoin de vous",
-    "waiting_outside": "en attente externe",
-    "limit_reached": "limite d’utilisation",
-    "idle": "inactif",
-    "stopping": "arrêt en cours",
-    "stopped": "arrêté",
-    "interrupted": "interrompu",
-    "failed": "échec",
-    "done": "terminé"
-  },
   "partStates": {
     "proposed": "Proposée",
     "running": "En cours",
@@ -337,7 +331,8 @@
       "idle": "{agent} inactif",
       "next": "{agent} ensuite"
     },
-    "barWithStep": "{step}. {states}"
+    "barWithStep": "{step}. {states}",
+    "signedOff": "Validé"
   },
   "rules": {
     "itemRules": "{count, plural, one {# règle} other {# règles}}",
@@ -441,11 +436,13 @@
     "agentCount": "{count, plural, one {# agent} other {# agents}}",
     "views": "Vues de l’élément de travail",
     "overview": "Aperçu",
-    "panel": "Panneau de l’élément de travail",
-    "panelToggle": "Panneau latéral",
-    "today": "aujourd’hui",
+    "rightHalf": "Les agents, les constats et les détails",
+    "waits": "Ce qui attend votre avis",
+    "cardsToggle": "Détails",
     "findingsFailed": "Impossible de charger les constats de cet élément de travail.",
     "descriptionFailed": "Impossible de charger l’historique de la description.",
+    "loadError": "Impossible de charger cet élément de travail.",
+    "activityFailed": "Impossible de charger l’activité de cet élément de travail.",
     "detailsSummary": "ID, sources, dépôts, parties",
     "standing": {
       "todo": "À faire"
@@ -453,9 +450,16 @@
     "groupDone": "Terminé",
     "cards": {
       "description": "Description",
+      "findings": "Constats",
       "properties": "Propriétés",
       "steps": "Étapes",
       "cost": "Temps et coût"
+    },
+    "findings": {
+      "list": "Pages, les plus récentes d’abord",
+      "rowBy": "{title}, par {agent}, {date}",
+      "row": "{title}, {date}",
+      "count": "{count, plural, one {# page} other {# pages}}"
     },
     "properties": {
       "due": "Échéance",
@@ -493,6 +497,7 @@
         "asks": "Demandes",
         "agents": "Agents",
         "findings": "Constats",
+        "comments": "Commentaires",
         "description": "Description"
       },
       "today": "Aujourd’hui",
@@ -501,8 +506,16 @@
       "anAgent": "Un agent",
       "started": "{agent} a démarré",
       "finished": "{agent} a terminé",
+      "stopped": "{agent} s’est arrêté",
+      "youStopped": "Vous avez arrêté {agent}",
+      "youStoppedAnAgent": "Vous avez arrêté un agent",
+      "endedWithoutHandoff": "{agent} a terminé sans passer le relais",
       "wrote": "{agent} a écrit {title}",
       "description": "{agent} a ajouté une note à la description",
+      "commented": "Vous avez commenté {title}",
+      "commentedOnDescription": "Vous avez commenté la description",
+      "commentedOnPage": "Vous avez commenté une page",
+      "youCommented": "Vous avez commenté",
       "created": "Vous avez créé l’élément de travail",
       "createdBy": "{agent} a créé l’élément de travail",
       "ask": {
@@ -512,9 +525,89 @@
         "question": "{agent} vous pose une question",
         "permission": "{agent} demande votre autorisation",
         "reachesPeople": "{agent} demande avant de contacter des personnes",
+        "draftPr": "{agent} demande à pousser {head} et à ouvrir une PR brouillon sur {repo}",
         "sessionClose": "{agent} demande à s’arrêter",
         "other": "{agent} vous demande"
       }
+    },
+    "description": {
+      "addedBy": "{agent}, {time} :",
+      "none": "Pas encore de description."
+    },
+    "controls": {
+      "notOpen": "Cet élément de travail n’est pas en cours.",
+      "gone": "Cet élément de travail n’existe plus."
+    },
+    "start": {
+      "label": "Agent suivant",
+      "lineSignedOffPr": "{agent} a ouvert la PR #{number}, et vous l’avez validée. Démarrez {next} quand vous êtes prêt.",
+      "lineSignedOff": "{agent} est validé. Démarrez {next} quand vous êtes prêt.",
+      "linePr": "{agent} a ouvert la PR #{number}. Démarrez {next} quand vous êtes prêt.",
+      "line": "Démarrez {next} quand vous êtes prêt.",
+      "lineAgain": "Redémarrez {agent} quand vous êtes prêt.",
+      "lineAgainStartWork": "Redémarrez quand vous êtes prêt.",
+      "button": "Démarrer {agent}",
+      "failed": "Impossible de démarrer {agent}.",
+      "notNext": "{agent} n’est pas l’agent suivant de cet élément de travail.",
+      "redoUnavailable": "{agent} ne peut pas être relancé : les données de sa dernière session ont été supprimées.",
+      "goPending": "{agent} est déjà en train de démarrer.",
+      "running": "{agent} est toujours en cours d’exécution.",
+      "signOffRequired": "Validez le brouillon de {first} avant que {agent} ne démarre.",
+      "draftPrDue": "{agent} ouvre d’abord sa PR brouillon.",
+      "refused": "Cowork n’a pas démarré {agent}."
+    },
+    "signOff": {
+      "open": "Ouvrir la validation de {agent}",
+      "failed": "Impossible d’ouvrir la validation de {agent}.",
+      "signedOff": "{agent} est déjà validé.",
+      "notCurrent": "{agent} n’est pas l’agent actuel de cet élément de travail.",
+      "noStep": "{agent} n’a pas d’étape de validation.",
+      "nextStarting": "L’agent qui suit {agent} est déjà en train de démarrer."
+    },
+    "draft": {
+      "title": "Aucun agent pour l’instant.",
+      "description": "Démarrer affiche d’abord les choix de {agent}.",
+      "starting": "{agent} est en train de démarrer.",
+      "none": "Cowork ne trouve pas le premier démarrage de cet élément de travail.",
+      "failed": "Impossible d’ouvrir les choix de {agent}."
+    },
+    "more": {
+      "label": "Plus d’options pour cet élément de travail",
+      "tooltip": "Plus",
+      "combine": "Combiner avec un autre élément de travail…"
+    },
+    "account": {
+      "line": "{repo} n’a aucune connexion GitHub.",
+      "pick": "En choisir une dans les paramètres du projet"
+    },
+    "mode": {
+      "autoNote": "Automatique ne répond qu’à ce qui s’ouvre à partir de maintenant. Avec votre propre compte Claude ou ChatGPT, il vous attend toujours."
+    }
+  },
+  "todoPage": {
+    "markDone": "Marquer comme terminé",
+    "markDoneWaits": "Le marquage comme terminé attend que Cowork se reconnecte.",
+    "meta": "À faire · {project} · ajouté {day}",
+    "startWork": "Démarrer le travail",
+    "more": "Plus d’actions",
+    "note": "Note",
+    "comments": "Commentaires",
+    "commentsCount": "Commentaires {count}",
+    "addComment": "Ajouter un commentaire",
+    "commentFailed": "Impossible d’ajouter le commentaire. Votre texte est toujours là.",
+    "commentsFailed": "Impossible de charger les commentaires.",
+    "hint": "Un élément à faire ne lance aucun agent. Démarrer le travail ouvre la zone de démarrage avec cette note déjà remplie, et vous y choisissez le type de travail.",
+    "loadError": "Impossible de charger cet élément à faire.",
+    "missing": "Cet élément à faire n’est pas dans la boîte de réception.",
+    "stale": "Reconnexion… Affichage de l’élément à faire tel qu’il a été chargé en dernier",
+    "staleAsOf": "Reconnexion… état à {time}",
+    "source": {
+      "key": "Capturé avec C, {day}",
+      "from": "Capturé depuis {source}, {day}",
+      "fromLine": "Capturé depuis {source}, ligne {line}, {day}",
+      "chat": "Capturé depuis le chat de {source}, {day}",
+      "aPage": "une page de la bibliothèque",
+      "anAgent": "un agent"
     }
   },
   "filters": {
@@ -546,5 +639,137 @@
     "clear": "Effacer les filtres",
     "noMatch": "Aucun élément de travail ne correspond à ces filtres.",
     "hidden": "{count, plural, one {# élément de travail masqué par les filtres} other {# éléments de travail masqués par les filtres}}"
+  },
+  "calendar": {
+    "previousMonth": "Mois précédent",
+    "nextMonth": "Mois suivant"
+  },
+  "changes": {
+    "label": "Modifications proposées par le coordinateur",
+    "appliedLabel": "Modifications appliquées",
+    "heading": "Plan · vous attend",
+    "applied": "Appliquées : {applied} sur {total}",
+    "dismiss": "Ignorer",
+    "apply": "Appliquer la sélection",
+    "ended": "Le coordinateur a terminé. Vous pouvez encore appliquer ces modifications.",
+    "changed": "Le coordinateur a ajouté une modification depuis votre dernière lecture. Vérifiez la liste, puis appliquez à nouveau.",
+    "skipped": "Ignorée",
+    "appliedJustNow": "Appliquée à l’instant",
+    "appliedAgo": "Appliquée il y a {time}",
+    "undo": "Annuler",
+    "undoLabel": "Annuler : {change}",
+    "undoFailed": "Impossible d’annuler. Réessayez.",
+    "undoRefused": "Impossible d’annuler.",
+    "propose": {
+      "set_priority": "{priority, select, urgent {Rendre {title} urgent} high {Donner une priorité haute à {title}} medium {Donner une priorité moyenne à {title}} low {Donner une priorité basse à {title}} other {Retirer la priorité de {title}}}",
+      "set_kind": "Changer {title} en {kind}",
+      "combine": "Fusionner {title} dans {target}",
+      "split": "{count, plural, one {Diviser {title} en # partie} other {Diviser {title} en # parties}}"
+    },
+    "made": {
+      "set_priority": "{priority, select, urgent {{title} rendu urgent} high {Priorité haute donnée à {title}} medium {Priorité moyenne donnée à {title}} low {Priorité basse donnée à {title}} other {Priorité retirée de {title}}}",
+      "set_kind": "{title} changé en {kind}",
+      "combine": "{title} fusionné dans {target}",
+      "split": "{count, plural, one {{title} divisé en # partie} other {{title} divisé en # parties}}"
+    },
+    "couldnt": {
+      "set_priority": "{priority, select, urgent {Impossible de rendre {title} urgent} high {Impossible de donner une priorité haute à {title}} medium {Impossible de donner une priorité moyenne à {title}} low {Impossible de donner une priorité basse à {title}} other {Impossible de retirer la priorité de {title}}}",
+      "set_kind": "Impossible de changer {title} en {kind}",
+      "combine": "Impossible de fusionner {title} dans {target}",
+      "split": "{count, plural, one {Impossible de diviser {title} en # partie} other {Impossible de diviser {title} en # parties}}"
+    },
+    "effect": {
+      "top": "Il passe en tête de {group}.",
+      "up": "Il monte dans {group}.",
+      "down": "Il descend dans {group}.",
+      "same": "Il garde sa place dans {group}.",
+      "set_kind": "Ses prochains agents suivent le flux {kind}.",
+      "combine": "Ses notes, agents et PR sont transférés.",
+      "split": "{count, plural, one {La réalisation le planifie en # partie au plus.} other {La réalisation le planifie en # parties au plus.}}"
+    },
+    "refusals": {
+      "combine_unavailable": "La fusion n’est pas encore disponible.",
+      "split_unavailable": "La division n’est pas encore disponible.",
+      "unknown": "Cowork n’a pas pu appliquer cette modification."
+    },
+    "receiptLabel": "La modification du coordinateur",
+    "receipt": {
+      "set_priority": "{priority, select, urgent {Le coordinateur l’a rendu urgent} high {Le coordinateur lui a donné une priorité haute} medium {Le coordinateur lui a donné une priorité moyenne} low {Le coordinateur lui a donné une priorité basse} other {Le coordinateur a retiré sa priorité}}",
+      "set_kind": "Le coordinateur l’a changé en {kind}"
+    },
+    "undoneLine": {
+      "set_priority": "{ago, select, now {Annulé à l’instant.} other {Annulé il y a {time}.}} {priority, select, urgent {Il est de nouveau urgent.} high {Il a de nouveau une priorité haute.} medium {Il a de nouveau une priorité moyenne.} low {Il a de nouveau une priorité basse.} other {Il n’a de nouveau aucune priorité.}}",
+      "set_kind": "{ago, select, now {Annulé à l’instant.} other {Annulé il y a {time}.}} Il est de nouveau de type {kind}.",
+      "no_kind": "{ago, select, now {Annulé à l’instant.} other {Annulé il y a {time}.}} Il n’a de nouveau aucun type."
+    }
+  },
+  "newLine": {
+    "label": "Nouveau",
+    "ask": {
+      "permission": {
+        "command": "{agent} demande à exécuter {target}",
+        "file_write": "{agent} demande à modifier {target}",
+        "network": "{agent} demande à joindre {target}",
+        "tool": "{agent} demande à utiliser {target}"
+      },
+      "question": "{agent} vous pose une question",
+      "plan_review": "Le plan de {agent} est prêt",
+      "next_agent": "{agent} a terminé. {other_agent} prend la suite.",
+      "next_agent_final": "{agent} a terminé",
+      "next_agent_ended": "{agent} a terminé sans passer le relais",
+      "sign_off": "{agent} demande votre validation",
+      "reaches_people": "{agent} demande à : {target}",
+      "draft_pr": "{agent} demande à pousser {target} et à ouvrir une PR brouillon sur {repo}"
+    },
+    "trust_pending": "Répondez à la demande de confiance dans le terminal de {agent}",
+    "waiting": "{agent} vous attend",
+    "report": {
+      "findings": "Nouveau constat : {summary}",
+      "plan": "Nouveau plan : {summary}",
+      "answer": "Nouvelle réponse : {summary}"
+    },
+    "pr": {
+      "opened": "PR #{number} ouverte",
+      "merged": "PR #{number} fusionnée",
+      "closed": "PR #{number} fermée"
+    },
+    "ci": {
+      "failing": "CI en échec : {checks}",
+      "passing_again": "La CI passe à nouveau"
+    },
+    "part": {
+      "done": "Partie {part} terminée",
+      "failed": "Partie {part} en échec"
+    },
+    "failed": "{agent} a échoué",
+    "interrupted": "{agent} a été interrompu",
+    "resume_needed": "{agent} peut reprendre, ouvrez son onglet",
+    "mail": {
+      "stopped": "{agent} : {count, plural, one {# message retenu jusqu’à sa reprise} other {# messages retenus jusqu’à sa reprise}}",
+      "loop_stopped": "{agent} et {other_agent} se sont écrit {count, plural, one {# fois} other {# fois}} de suite, leurs messages ont donc été arrêtés",
+      "permission_class": "{agent} : {count, plural, one {# message retenu} other {# messages retenus}} · une règle a bloqué le réveil"
+    },
+    "notes_answered": "{agent} a répondu à vos notes",
+    "reminder_due": "Votre rappel est arrivé à échéance",
+    "unnamed": {
+      "permission": "{agent} demande une autorisation",
+      "reachesPeople": "{agent} demande à contacter d’autres personnes",
+      "findings": "Nouveau constat",
+      "plan": "Nouveau plan",
+      "answer": "Nouvelle réponse",
+      "ciFailing": "CI en échec",
+      "trustPending": "Répondez à la demande de confiance dans le terminal de l’agent",
+      "loopStopped": "{agent} et un autre agent se sont écrit {count, plural, one {# fois} other {# fois}} de suite, leurs messages ont donc été arrêtés"
+    }
+  },
+  "reminder": {
+    "today": "Aujourd’hui, {time}",
+    "tomorrow": "Demain, {time}",
+    "chip": "Rappel programmé · {time}",
+    "clear": "Supprimer le rappel",
+    "failed": "Impossible de programmer le rappel. Réessayez.",
+    "clearFailed": "Impossible de supprimer le rappel. Réessayez.",
+    "closed": "Impossible de programmer le rappel : {count, plural, one {{titles} est fermé} other {{titles} sont fermés}}.",
+    "outOfRange": "Impossible de programmer le rappel : choisissez une heure entre maintenant et dans un an."
   }
 }

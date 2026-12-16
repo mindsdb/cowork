@@ -4,15 +4,15 @@ import { diagnostic } from '../shared/diagnostics';
 // then starts the crash reporter so a native crash while the rest loads leaves
 // a minidump.
 import './app-identity';
-import { app, autoUpdater, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, powerMonitor, session, shell } from 'electron';
+import { app, autoUpdater, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, session, shell } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
-import * as os from 'os';
 import { httpRequest } from './http-request';
 import * as inspector from 'node:inspector';
 import { pathToFileURL } from 'node:url';
 import { installHideOnClose, shouldQuitWhenAllWindowsClosed } from './window-close';
 import { IPC } from '../shared/ipc-channels';
+import { devServerPort } from '../shared/server-port';
 import { checkInstallStatus, runInstaller } from './installer';
 import { canEditFactoryStore, factoryEditScope, ensureSidecarOnCurrentAccountRoot, placeSidecarOnCurrentAccountRoot, startServer, stopServer, forceReapServer, isServerRunning, isServerStarting, getServerPort, getServerDiagnostics, getServerLogPath, resolveServerPort, fetchServerVersions, setServerStartedHook, activeStoreRoot, activeAccountDataRoot, runningServerPort, serverClearsPendingCredentials, SERVER_STOP_CEILING_MS, untilServerStartSettles, serverState, setServerStateListener, endServerSupervision, holdServerSupervision, serverRestartPending, startServerForWindow, stopServerForPerson, setServerStoreMoveHook } from './server-process';
 import { markStoresForSignOut, storesToClearAtSignOut } from './pending-credential-clear';
@@ -22,7 +22,7 @@ import { registerKeepAwakeHandlers } from './keep-awake';
 import { bindWorkspaceClose, registerWorkspaceIpc } from './factory/workspace';
 import { registerFactoryNotifications } from './factory/notification-wiring';
 import { registerFactoryDraftIpc, registerFactoryHealthIpc, registerFactoryRecordsIpc, registerFactoryStartIpc } from './factory/ipc';
-import { bindFactoryLaunchDocument, captureFactoryLaunchDocument, factoryAgentsRunning, factoryQuitAskAgents, factoryScopeKey, factoryWorkspaceAccount, forgetExitedFactoryTerminals, registerFactoryLaunchIpc, reregisterFactoryAgentTokens, reregisterFactoryInference, revokeFactoryInferenceAccess, restoreFactoryAgents, restoreFactoryAgentsAgain, stopFactoryAgents, stopFactoryAgentsKeepingRows } from './factory/launch-wiring';
+import { bindFactoryLaunchDocument, captureFactoryLaunchDocument, factoryAgentsRunning, factoryQuitAskAgents, factoryScopeKey, factoryWorkspaceAccount, dropFactoryChatDraft, forgetExitedFactoryTerminals, registerFactoryLaunchIpc, reregisterFactoryAgentTokens, reregisterFactoryInference, revokeFactoryInferenceAccess, restoreFactoryAgents, restoreFactoryAgentsAgain, stopFactoryAgents, stopFactoryAgentsKeepingRows } from './factory/launch-wiring';
 import { clearCloseMarker, startCloseMarker } from './factory/close-marker';
 import { createQuitConfirm } from './factory/quit-confirm';
 import { resetUserTerminalAvailable } from './factory/user-terminal-keys';
@@ -39,7 +39,7 @@ import { installQuitSignalHandlers, quitSignalled } from './quit-signals';
 import { awaitUpdateMaintenanceIdle } from './update-maintenance';
 import { oauthConnect, cancelCurrentOAuth, relayRedirectUri } from './oauth-service';
 import { filterExtraFields } from './oauth-extra-fields';
-import { signInMethodForSpec } from './oauth-sign-in-method';
+import { signInMethodForSpec, type SignInMethod, type SpecOAuthBlock } from './oauth-sign-in-method';
 import { hasRequiredTokens } from './oauth-connect-result';
 import { setRefreshToken, deleteRefreshToken, getRefreshToken as getOAuthRefreshToken } from './keychain-service';
 import { serverMayReceiveTokens, serverTrust } from './app-secret';
@@ -48,7 +48,7 @@ import { publishWithApproval as publishWithApprovalInMain } from './publish-appr
 import { forgetAccessMode, handOverAfterConnect, isAccessMode, setConnectionAccessMode, syncAppHeldMcpConnections } from './mcp-app-held';
 import { cancelCustomMcpConnects, connectCustomMcp } from './custom-mcp-connect';
 import { customMcpAvailable, customSummary, disconnectCustom, listCustomTools, reconnectCustom, setCustomTools } from './custom-mcp-manage';
-import { stopAllCustomRefreshLoops } from './custom-mcp-refresh';
+import { checkCustomMcpRefreshesAfterResume, stopAllCustomRefreshLoops } from './custom-mcp-refresh';
 import { CUSTOM_MCP_ENGINE } from './custom-mcp-routes';
 import { OAUTH_CREDENTIALS, SCOPE_SEPARATORS } from './credentials';
 import { startRefreshLoop, stopRefreshLoop, stopAllRefreshLoops, revokedConnections, refreshLoopKey, getPickerAccess } from './token-refresh';
@@ -58,7 +58,7 @@ import { openDrivePickerFlow, cancelCurrentDrivePicker, isValidDriveFileIds } fr
 import { getPickedFiles, savePickedFiles, verifyPickedFiles, type PickedFile } from './picked-files';
 import { saveTokens, getAccessToken, getRefreshToken, clearTokens, initTokenStore } from './token-store';
 import { holdQuitWriters, runQuitFlushes } from './quit-flush';
-import { signedInAccountId, refreshTokensOnly, refreshMindsCredentialAfterResume, handOffMindsCredentialToStartedSidecar, beginMindsCredentialSignOut, endMindsCredentialSignOut, commitMindsSignIn, selectEntitledOrg, scheduleRefresh, cancelScheduledRefresh, revokeDeviceKeyAndEndSession, getRevokeToken, freshAccessToken, listMindsOrgs, switchMindsOrg, setOrgSwitchAgentSteps, KEYCLOAK_AUTH_URL, KEYCLOAK_REGISTRATION_URL, KEYCLOAK_TOKEN_URL, SIGNUP_CALLBACK_TIMEOUT_MS } from './minds-auth';
+import { refreshTokensOnly, refreshMindsCredentialAfterResume, handOffMindsCredentialToStartedSidecar, beginMindsCredentialSignOut, endMindsCredentialSignOut, commitMindsSignIn, selectEntitledOrg, scheduleRefresh, cancelScheduledRefresh, revokeDeviceKeyAndEndSession, holdKeycloakLogout, startPendingKeycloakLogoutRetries, getRevokeToken, freshAccessToken, listMindsOrgs, switchMindsOrg, setOrgSwitchAgentSteps, KEYCLOAK_AUTH_URL, KEYCLOAK_REGISTRATION_URL, KEYCLOAK_TOKEN_URL, SIGNUP_CALLBACK_TIMEOUT_MS } from './minds-auth';
 import { clearUserSuppliedMindsKey, establishMindsCredential, forgetMindsCredential, hasUserSuppliedMindsCredential, setUserSuppliedMindsKey } from './minds-credential';
 import { isMindsResumeCredentialGateActive, resetMindsResumeCredentialGate, settleMindsResumeCredentialGate, waitForMindsResumeCredential } from './minds-resume-gate';
 import {
@@ -84,8 +84,7 @@ import {
   validateOpenAICompatible,
 } from './provider-validation';
 import { sendEvent } from './analytics';
-import { resolveRendererLoad, resolveBundledRendererLoad, checkForUIUpdate, applyUIUpdate, hasInternet, getCachedVersion, rollbackUI } from './ui-updater';
-import type { UpdateCheckResult } from './ui-updater';
+import { resolveRendererLoad, resolveBundledRendererLoad, getCachedVersion, rollbackUI } from './ui-updater';
 import { registerUiFileProtocol } from './ui-file-protocol';
 import { loadRendererUrl, reloadFocusedPage } from './renderer-reload';
 import { isPackagedRun } from './launch-guard';
@@ -634,7 +633,7 @@ function createWindow() {
   // from it.
   const viteDevPort = source.kind === 'dev-server' ? source.port : null;
   // The port Vite's /api proxy forwards to, as src/renderer/vite.config.ts reads it.
-  const viteProxyPort = viteDevPort !== null ? Number(process.env.COWORK_SERVER_PORT || 26866) : null;
+  const viteProxyPort = viteDevPort !== null ? devServerPort(process.env) : null;
 
   mainWindow = new BrowserWindow({
     width: 1200,
@@ -732,12 +731,15 @@ function createWindow() {
      500 that says its cleanup failed after the commit, the kept Terminal
      output of that agent's exited Claude Code tab goes too, since it can
      replay what the records held (sessionRecordsDeleted in
-     server-token-listener.ts). A tab still running keeps its output. */
+     server-token-listener.ts). A tab still running keeps its output. The
+     agent's unsent Chat text goes with its records. */
   mainWindow.webContents.session.webRequest.onCompleted(
     { urls: ['http://127.0.0.1/*', 'http://localhost/*'] },
     (details) => {
       const sessionId = sessionRecordsDeleted(details, { serverPort: getServerPort, viteDevPort, viteProxyPort });
-      if (sessionId !== null) forgetExitedFactoryTerminals(sessionId);
+      if (sessionId === null) return;
+      forgetExitedFactoryTerminals(sessionId);
+      dropFactoryChatDraft(sessionId);
     },
   );
 
@@ -906,6 +908,7 @@ function mindsSignOutDeps(): SignOutDeps {
     getRevokeToken,
     getRefreshToken,
     revokeDeviceKeyAndEndSession,
+    holdKeycloakLogout,
     cancelScheduledRefresh,
     cancelCurrentOAuth,
     clearTokens,
@@ -1072,16 +1075,16 @@ function setupIPC() {
         return { ok: false, reason: `Could not fetch OAuth credentials for "${engine}".` };
       }
 
-      let oauthBlock: Record<string, any>;
+      let oauthBlock: SpecOAuthBlock;
       let oauthMethodId: string;
-      let declaredFieldNames: string[] = [];
+      let declaredFieldNames: string[];
       try {
         const specRes = await fetch(
           `http://127.0.0.1:${getServerPort()}/api/v1/connectors/specs/${engine}`,
           { headers: authHeader() },
         );
         if (!specRes.ok) throw new Error(`HTTP ${specRes.status}`);
-        const spec = await specRes.json() as Record<string, any>;
+        const spec: unknown = await specRes.json();
         // 'mcp' (HubSpot, ENG-487) drives this identical PKCE flow under a
         // different method id — it authenticates against a provider's MCP
         // server rather than its REST API, same OAuth 2.1 + PKCE shape as
@@ -1097,7 +1100,7 @@ function setupIPC() {
           return { ok: false, reason: `Connector spec for "${engine}" is missing OAuth configuration.` };
         }
         declaredFieldNames = (builtinMethod?.fields || [])
-          .map((f: any) => f?.name)
+          .map((f) => f?.name)
           .filter((name: unknown): name is string => typeof name === 'string');
       } catch {
         return { ok: false, reason: `Could not load connector spec for "${engine}".` };
@@ -1319,9 +1322,9 @@ function setupIPC() {
           { headers: authHeader() },
         );
         if (specRes.ok) {
-          const spec = await specRes.json() as Record<string, any>;
+          const spec = await specRes.json() as { form?: { methods?: SignInMethod[] } } | null;
           const builtinMethod = spec?.form?.methods?.find(
-            (m: any) => m.id === 'browser_oauth_builtin' || m.id === 'mcp',
+            (m) => m.id === 'browser_oauth_builtin' || m.id === 'mcp',
           );
           const oauthBlock = builtinMethod?.oauth;
           if (oauthBlock?.supports_revoke !== false && oauthBlock?.revoke_url) {
@@ -1541,9 +1544,9 @@ function setupIPC() {
           else win.webContents.reload();
         }
       }
-    } catch (err: any) {
+    } catch (err) {
       diagnostic("main.app", "ERROR", "mindshub_finalize_commitmindssignin_failed", '[mindshub:finalize] commitMindsSignIn failed:', err);
-      return { ok: false, reason: `Failed to save MindsHub settings: ${err?.message || err}` };
+      return { ok: false, reason: `Failed to save MindsHub settings: ${(err as Error | null)?.message || err}` };
     }
     // The organization the presented token names. The ranking asks for one and
     // the entitlement hunt can still move it — but never past an explicit
@@ -1611,9 +1614,9 @@ function setupIPC() {
         return { ok: false, reason: 'Saved the key, but the local server did not take it. Try again in a moment.' };
       }
       return { ok: true };
-    } catch (err: any) {
+    } catch (err) {
       diagnostic("main.app", "ERROR", "mindshub_set_user_key_failed", '[mindshub:set-user-key] failed:', err);
-      return { ok: false, reason: err?.message || 'Could not save the MindsHub key.' };
+      return { ok: false, reason: (err as Error | null)?.message || 'Could not save the MindsHub key.' };
     }
   });
 
@@ -1754,7 +1757,6 @@ function setupIPC() {
   });
 
   ipcMain.handle(IPC.SETTINGS_SAVE, async (_event, content: string) => {
-    const homeDir = coworkHome();
     ensureAccountDataRoot();
     const envPath = coworkEnvPath();
     const existing = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf-8') : '';
@@ -1853,8 +1855,8 @@ function setupIPC() {
       // shell.openPath returns '' on success, or an error string.
       if (result) return { ok: false, reason: result };
       return { ok: true };
-    } catch (e: any) {
-      return { ok: false, reason: e?.message || String(e) };
+    } catch (e) {
+      return { ok: false, reason: (e as Error | null)?.message || String(e) };
     }
   });
 
@@ -1867,8 +1869,8 @@ function setupIPC() {
       if (!fs.existsSync(target)) return { ok: false, reason: 'file not found' };
       shell.showItemInFolder(target);
       return { ok: true };
-    } catch (e: any) {
-      return { ok: false, reason: e?.message || String(e) };
+    } catch (e) {
+      return { ok: false, reason: (e as Error | null)?.message || String(e) };
     }
   });
 
@@ -2044,6 +2046,7 @@ app.whenReady().then(async () => {
   // signed out"). powerMonitor is only usable after app ready.
   powerMonitor.on('resume', () => {
     void refreshMindsCredentialAfterResume();
+    checkCustomMcpRefreshesAfterResume();
   });
   /* The system restarts, shuts down or logs out, so its quit skips the
      hosted agents' question (quit-confirm.ts). On macOS, Electron's
@@ -2055,6 +2058,10 @@ app.whenReady().then(async () => {
      hold ends. Another app can still cancel the logout or shutdown, and then
      Cowork keeps running, so the restarts come back. */
   powerMonitor.on('shutdown', holdServerSupervision);
+
+  // Sign-outs whose Keycloak session end was never confirmed are sent again
+  // until it is. In the background: it must not hold boot.
+  startPendingKeycloakLogoutRetries();
 
   diagnostic("main.app", "INFO", "boot_uv_isolation", '[boot] uv isolation');
   // Isolate this channel's uv tool install (cowork-server binary + venv) so

@@ -5,7 +5,7 @@ import { FACTORY_MAIL_DELIVERY_TEXT } from '../../../../shared/factory-send-queu
 import { changeLocale } from '../../../lib/i18n';
 import { deliverFactoryMail } from '../../../platform/host';
 import { readFactoryRoute } from '../factoryRead';
-import { agent, snapshot } from '../inbox/inboxFixtures';
+import { agent, minutesAgo, NOW, snapshot } from '../inbox/inboxFixtures';
 import { parseInboxSnapshot } from '../inbox/inboxModel';
 import { AgentMailBadge } from './AgentMailBadge';
 import { AgentMessages } from './AgentMessages';
@@ -16,7 +16,7 @@ vi.mock('../../../platform/host', async actual => ({
 }));
 const read = vi.mocked(readFactoryRoute);
 const send = vi.mocked(deliverFactoryMail);
-const props = { sessionId: 'build', name: 'Build', active: true, chatIsTerminal: false, openConversation: vi.fn() };
+const props = { sessionId: 'build', name: 'Build', active: true, openConversation: vi.fn() };
 const message = {
   id: 'm1', from_session: 'review', from_name: 'Review', to_session: 'build', to_name: 'Build', kind: 'agent_message',
   subject: 'Retry limit?', body: '<strong>Only retry once.</strong>', created_at: '2026-12-13T03:00:00Z',
@@ -27,6 +27,8 @@ const reply = { ...message, id: 'm2', from_session: 'build', from_name: 'Build',
 const result = (messages: unknown[], meta: {
   revision?: string; unchanged?: boolean; next_cursor?: string | null; loop_sender?: { name: string | null } | null;
 } = {}) => ({ kind: 'body' as const, body: { messages, revision: 'first', unchanged: false, next_cursor: null, loop_sender: null, ...meta } });
+/* The clock time on the test runner's clock, since its time zone varies: "6:56 AM". */
+const clock = (at: string) => new Date(at).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' });
 afterEach(() => { vi.clearAllMocks(); });
 
 describe('the Messages tab', () => {
@@ -60,6 +62,32 @@ describe('the Messages tab', () => {
     expect(read).toHaveBeenCalledExactlyOnceWith('/factory/sessions/build/messages', expect.any(AbortSignal));
     expect(send).not.toHaveBeenCalled();
     expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
+  it('dates each message in the list and the open message by its day, with the full date and time on hover', async () => {
+    /* The clock reads the fixtures' NOW, Friday, December 4, 2026, so the reply is from today and the question from Tuesday. */
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    try {
+      const today = { ...reply, created_at: minutesAgo(4) };
+      const tuesday = { ...message, created_at: '2026-12-01T12:00:00Z' };
+      read.mockResolvedValue(result([tuesday, today]));
+      render(<AgentMessages {...props} />);
+      const todayTime = (await screen.findByRole('button', { name: /To Review.*The plan/ })).querySelector('time');
+      const tuesdayTime = screen.getByRole('button', { name: /From Review.*Retry limit/ }).querySelector('time');
+      const openTime = () => screen.getByRole('article').querySelector('time');
+      expect(todayTime?.textContent).toBe('today, ' + clock(today.created_at));
+      expect(todayTime).toHaveAttribute('title', expect.stringMatching(new RegExp(`^Friday, December 4, 2026(?:,| at) ${clock(today.created_at)}$`)));
+      expect(tuesdayTime?.textContent).toBe('Tue, Dec 1');
+      expect(tuesdayTime).toHaveAttribute('title', expect.stringMatching(new RegExp(`^Tuesday, December 1, 2026(?:,| at) ${clock(tuesday.created_at)}$`)));
+      expect(openTime()?.textContent).toBe('today, ' + clock(today.created_at));
+      expect(openTime()).toHaveAttribute('title', todayTime?.title);
+      await userEvent.click(screen.getByRole('button', { name: /From Review.*Retry limit/ }));
+      expect(openTime()?.textContent).toBe('Tue, Dec 1');
+      expect(openTime()).toHaveAttribute('title', tuesdayTime?.title);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('shows a retry on first failure, the empty state on recovery, and cached mail on a later failure', async () => {

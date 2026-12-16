@@ -9,6 +9,7 @@
 // Pure — no fs, no electron, no network. Tested directly.
 
 import { STOCK_PRODUCT_NAME } from './product-name';
+import { DEFAULT_SERVER_PORT } from './server-port';
 import { sourceTranslator, type Translate } from './i18n/translate';
 import appSource from './i18n/locales/en/app.json';
 
@@ -189,7 +190,7 @@ export function backendFailureCopy(input: {
   port: number | null;
   portHolderPid: number | null;
 }, t: Translate = english): BackendFailureCopy {
-  const port = input.port ?? 26866;
+  const port = input.port ?? DEFAULT_SERVER_PORT;
   const hints: string[] = [];
 
   let headline: string;

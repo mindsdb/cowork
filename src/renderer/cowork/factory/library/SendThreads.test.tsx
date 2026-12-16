@@ -18,7 +18,8 @@ const send: TraySendRow = {
   send_id: 's1', page_id: 'page', project_id: 'project', session_id: 'build', agent_name: 'Build',
   state: 'answered', reason: null, note_count: 2, created_at: '2026-12-01T10:00:00Z', updated_at: '2026-12-01T10:02:00Z',
   read_at: null, answered_at: '2026-12-01T10:02:00Z', resolved_at: null, closed: false,
-  reply: 'We checked the fixture.', answered_version: 4, notes: [], passages: [first, second],
+  reply: 'We checked the fixture.', answered_version: 4, notes: [], passages: [first, second], work_item_id: null, sent_notes: [],
+  sent_message: null,
 };
 const text = 'Please reset the clock.\n\nThis is the other flake.';
 const noPage = () => Promise.resolve(null);
@@ -155,6 +156,63 @@ describe('a send in the Library reader', () => {
     fireEvent.click(fold);
     expect(fold).toHaveAttribute('aria-expanded', 'false');
     scroll.mockRestore();
+  });
+
+  it('keeps a target thread in the middle of the reader’s own scroller while the page lays out, until the user scrolls', () => {
+    const observers = new Set<() => void>();
+    const watched = new Map<() => void, Element[]>();
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private readonly fire: () => void) { observers.add(fire); watched.set(fire, []); }
+      observe(target: Element) { watched.get(this.fire)!.push(target); }
+      disconnect() { observers.delete(this.fire); }
+    });
+    const frame = document.body.appendChild(document.createElement('div'));
+    frame.style.overflow = 'hidden';
+    const scroller = frame.appendChild(document.createElement('div'));
+    scroller.style.overflowY = 'auto';
+    const tops = { frame: 0, scroller: 0 };
+    for (const [name, node] of [['frame', frame], ['scroller', scroller]] as const) {
+      Object.defineProperty(node, 'scrollTop', { get: () => tops[name], set: (value: number) => { tops[name] = value; } });
+    }
+    Object.defineProperty(scroller, 'clientHeight', { value: 800 });
+    vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ y: 100, height: 800 }));
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+    const store = tray([send]);
+    const { container, rerender } = render(reader(store), { container: scroller });
+    const card = container.querySelector<HTMLElement>('[data-send-thread="s1"]')!;
+    let cardHeight = 200;
+    Object.defineProperty(card, 'offsetHeight', { get: () => cardHeight });
+    let cardY = 1500;
+    vi.spyOn(card, 'getBoundingClientRect').mockImplementation(() => DOMRect.fromRect({ y: cardY - tops.scroller, height: 200 }));
+    rerender(reader({ ...store, threadTarget: { sendId: 's1', seq: 1 } }));
+    // The card's top sits 300 px from the scroller's top, the middle of its 800 px.
+    expect(tops.scroller).toBe(1100);
+    /* The pin watches the card's own column too: the margins that place the
+       threads move the card without resizing the scroller's children. */
+    const pin = Array.from(watched.values()).at(-1)!;
+    expect(pin).toContain(card.closest('.library-thread-stack'));
+    expect(card).toHaveFocus();
+    // The page above the card grows as it lays out; the card stays in the middle.
+    cardY = 2700;
+    observers.forEach(fire => fire());
+    expect(tops.scroller).toBe(2300);
+    // A card taller than the scroller shows from its top.
+    cardHeight = 1200;
+    observers.forEach(fire => fire());
+    expect(tops.scroller).toBe(2600);
+    cardHeight = 200;
+    observers.forEach(fire => fire());
+    // Only the reader's scroller moves, never the window's clipped frame.
+    expect(tops.frame).toBe(0);
+    expect(scroll).not.toHaveBeenCalled();
+    // Once the user scrolls, the reader stays where the user put it.
+    fireEvent.wheel(scroller);
+    cardY = 3900;
+    observers.forEach(fire => fire());
+    expect(tops.scroller).toBe(2300);
+    scroll.mockRestore();
+    vi.unstubAllGlobals();
+    frame.remove();
   });
 
   it('folds away a target thread the user resolves', () => {

@@ -111,6 +111,7 @@
     "invalidStartLine": "请先编辑启动提示，再启动此代理。",
     "ended": "{agent} 已结束，未进行交接。",
     "startNext": "启动{agent}？",
+    "suggests": "{agent} 建议使用这些选项",
     "startedOn": "{agent}已在{harness}上启动。",
     "openStarted": "打开{agent}",
     "runsOn": "{agent} 运行于",
@@ -124,6 +125,7 @@
     "worktreeUnavailable": "此智能体的工作树不可用。工作树准备就绪后，你可以再次点击“启动”。"
   },
   "startBox": {
+    "suggested": "建议",
     "prefillSource": {
       "kind_of_work_table": "此工作类型的默认设置",
       "project_default": "此项目代码模式的默认设置",
@@ -142,8 +144,8 @@
     "noKindName": "类型：由开始工作选择",
     "noKindLead": "未选择类型时，开始工作会在交接时提议一个类型，你可以在工作项页面上更改。",
     "offReasons": {
-      "project": "选择一个项目",
-      "text": "描述工作内容"
+      "project": "选择一个项目以开始。",
+      "text": "描述工作内容以开始。"
     },
     "model": "模型",
     "effort": "推理强度",
@@ -160,22 +162,8 @@
     "projectReadFailedBody": "在 Cowork 读取这些仓库之前，开始按钮保持关闭。",
     "preparing": "正在准备",
     "start": "开始",
+    "runsOn": "运行于",
     "retry": "重试",
-    "flows": {
-      "feature": "功能开发由三个智能体完成",
-      "small_fix": "小修复由三个智能体完成",
-      "debug": "调试由三个智能体完成",
-      "pr_review": "一个智能体负责 PR 审查",
-      "pr_fix": "一个智能体负责修复你的 PR",
-      "refactor": "重构由三个智能体完成",
-      "tests": "测试由三个智能体完成",
-      "docs": "文档由三个智能体完成",
-      "dependency_update": "依赖更新由三个智能体完成",
-      "security": "安全工作由三个智能体完成",
-      "ops": "运维工作由三个智能体完成",
-      "architecture": "架构工作由三个智能体完成",
-      "general": "一般问题由两个智能体完成"
-    },
     "createFailed": "无法开始此工作项。请重试。",
     "answerFailed": "无法启动此智能体。请重试。",
     "kindLabels": {
@@ -200,7 +188,9 @@
       "invalidInput": "请检查描述和项目的代码仓库设置，然后重试。",
       "existingItem": "此请求已关联到一个工作项。请从收件箱打开它。",
       "updatePageNotFound": "此页面已不在资料库中。删除页面地址即可在没有该页面的情况下开始。",
-      "updatePageNotInText": "页面地址已不在文本中，智能体将在没有该页面的情况下开始。请重新开始。"
+      "updatePageNotInText": "页面地址已不在文本中，智能体将在没有该页面的情况下开始。请重新开始。",
+      "notADraftTodo": "此待办事项已开始或已关闭。",
+      "todoGone": "此待办事项已不存在。"
     },
     "prFixRefusals": {
       "pr_link_missing": "粘贴你的 PR 链接，即可使用“修复我的 PR”。",
@@ -209,6 +199,19 @@
       "pr_not_open": "此 PR 已关闭。“修复我的 PR”只处理打开状态的 PR。",
       "pr_head_in_fork": "此 PR 的分支在复刻仓库中。“修复我的 PR”只推送到 {project} 仓库中的分支。",
       "pr_not_yours": "此 PR 属于其他人：请使用 PR 审查。"
+    },
+    "todoNoteRefusals": {
+      "page_file_link": "无法保存此待办事项的笔记：页面的文件是符号链接。",
+      "page_file_unreadable": "无法保存此待办事项的笔记：Cowork 无法读取页面的文件。",
+      "page_file_not_text": "无法保存此待办事项的笔记：页面的文件不是有效的 UTF-8 文本。",
+      "page_file_too_large": "无法保存此待办事项的笔记：页面的文件过大。",
+      "invalid_argument": "无法保存此待办事项的笔记：资料库拒绝了该文本。"
+    },
+    "todo": {
+      "starts": "开始待办事项：{title}",
+      "drop": "不带此待办事项开始",
+      "open": "打开",
+      "noteUnreadable": "无法读取此待办事项的笔记。请重试。"
     },
     "editInSkills": "在“技能”中编辑",
     "forThisProject": "仅限此项目",
@@ -291,7 +294,8 @@
       "details": "详情",
       "startOff": "无法开始",
       "error": "错误",
-      "retry": "重试"
+      "retry": "重试",
+      "answer": "答复"
     },
     "details": {
       "handoff": "交接",
@@ -333,10 +337,16 @@
       "memory_change": "记忆变更",
       "session_close": "结束智能体"
     },
+    "draftPr": {
+      "question": "推送 {head} 并在 {repo} 上创建合并到 {base} 的草稿 PR？",
+      "mergesAfter": "在 {prs} 之后合并",
+      "agentLine": "{agent} 已完成任务，测试已通过。在你允许之前，不会有任何内容发送到 GitHub。"
+    },
     "states": {
       "open": "待处理",
       "sent": "已发送",
       "answered": "已答复",
+      "answeredByAuto": "已由 Auto 回答",
       "allowed": "你已允许一次",
       "answered_in_tab": "智能体报告已继续执行",
       "answeredInChat": "已在智能体的聊天中答复",
@@ -345,6 +355,7 @@
       "restarted": "Cowork 已重启",
       "expired": "已过期",
       "terminal": "请在智能体的终端中答复",
+      "draftPrTerminal": "请在智能体的终端中放行这次调用；在你于此处选择“允许一次”之前，不会有任何内容发送到 GitHub。",
       "denied": "你已拒绝",
       "remembered": "你已批准此规则",
       "timeUp": "时间已到",
@@ -359,6 +370,7 @@
       "engineWithdrew": "引擎已撤回请求",
       "engineFailed": "Cowork 无法启动审批",
       "questionCanceled": "引擎已取消问题",
+      "superseded": "已被较新的请求取代",
       "planRevised": "计划已修订",
       "conversationChanged": "对话已切换",
       "notStarted": "未启动",
@@ -377,6 +389,11 @@
       "toolOn": "对 {values} 使用 {tool}？"
     },
     "stillAsksInTerminal": "Claude Code 仍在其终端中询问。",
+    "codexOutsideSandbox": "Codex 可能会在其沙盒之外运行该命令。",
+    "codexTabQuestion": "Codex 正在其终端中提问",
+    "claudeTabQuestion": "Claude Code 正在其终端中提问",
+    "earlierAskFirst": "请先答复 {agent} 之前的请求。",
+    "earlierAskFirstUnknown": "请先答复该智能体之前的请求。",
     "reconnecting": "正在重新连接 Cowork…",
     "expiry": {
       "model_told": "超时后，智能体将收到未获答复的通知。",
@@ -417,6 +434,61 @@
       "moreTimeFailed": "Cowork 无法延长时间。",
       "expiredQuestion": "已于 {time} 过期 · Anton 已收到未获答复的通知",
       "expiredApproval": "已于 {time} 过期 · Anton 未做此更改并继续"
+    },
+    "questionCount": "{count, plural, other {# 个问题}}",
+    "plan": {
+      "keepPlanning": "继续规划",
+      "approveFix": "批准修复计划",
+      "approveBuild": "批准构建计划",
+      "fixQuestion": "批准{agent}的修复计划？",
+      "questionNoAgent": "批准该计划？",
+      "ready": "{agent}的计划已就绪",
+      "fixReady": "{agent}的修复计划已就绪",
+      "readyNoAgent": "有计划已就绪",
+      "effort": "构建的推理强度：{effort}",
+      "effortRow": "构建的推理强度",
+      "ultracodeRow": "构建的 Ultracode",
+      "on": "开启",
+      "off": "关闭",
+      "defaultEffort": "默认推理强度",
+      "restart": "{agent} 正以 {running}、Ultracode {runningUltracode, select, on {开启} other {关闭}} 运行。批准后会在同一对话中以 {effort}、Ultracode {ultracode, select, on {开启} other {关闭}} 重新启动。",
+      "restartNote": "批准后会以 {effort}、Ultracode {ultracode, select, on {开启} other {关闭}} 重新启动 {agent}",
+      "picksUnavailable": "无法应用构建的选择，因此计划未获批准。请重试。",
+      "estimate": "预计用时：{text}",
+      "input": "添加补充说明（可选）",
+      "keys": "按 Tab 在按钮间切换 · 按 Esc 关闭且不作答",
+      "openPlan": "打开计划",
+      "waiting": "已等待 {time}",
+      "noteNotTyped": "{agent}已收到你对计划的批准，但 Cowork 未将你的补充说明输入其终端。",
+      "yourInput": "你的补充说明",
+      "withInput": "附带你的补充说明",
+      "untyped": {
+        "refused": {
+          "command": "Cowork 不会输入以 / 或 ! 开头的行。请自己在 {agent} 的终端中输入补充说明。",
+          "empty": "Cowork 没有找到要输入的文字。如需补充说明，请在 {agent} 的终端中输入。",
+          "too_long": "你的补充说明太长，Cowork 无法输入。请自己在 {agent} 的终端中输入。",
+          "no_agent": "{agent} 没有在 Cowork 标签页中运行。等它再次运行后，请在其终端中输入补充说明。",
+          "dialog_open": "{agent} 的终端中有一个对话框处于打开状态。请先在那里作答，然后自己输入补充说明。",
+          "not_queued": "在 Cowork 输入之前，你的补充说明已离开 {agent} 的队列。请自己在其终端中输入。"
+        },
+        "failed": {
+          "not_main_frame": "Cowork 只从自己的窗口输入。请自己在 {agent} 的终端中输入补充说明。",
+          "unavailable": "Cowork 无法连接到 {agent} 的终端。请自己在那里输入补充说明。",
+          "not_delivered": "Cowork 输入时 {agent} 被停止了，你的补充说明可能有一部分留在它的输入中。请在其终端中按 Ctrl+U 直到输入为空，然后自己输入补充说明。"
+        },
+        "returned": {
+          "removed_by_user": "你已将补充说明从 {agent} 的队列中移除。如需发送，请自己在其终端中输入。",
+          "restarted": "在输入你的补充说明之前 Cowork 已重启。请自己在 {agent} 的终端中输入。",
+          "switched_accounts": "在输入你的补充说明之前 Cowork 已切换账户。请自己在 {agent} 的终端中输入。",
+          "agent_ended": "在 Cowork 输入你的补充说明之前 {agent} 已结束。如果你恢复它，请自己在其终端中输入补充说明。",
+          "not_delivered": "Cowork 输入时 {agent} 被停止了，你的补充说明可能有一部分留在它的输入中。请在其终端中按 Ctrl+U 直到输入为空，然后自己输入补充说明。"
+        },
+        "answerRefused": {
+          "moved_on": "{agent} 的计划已先在其终端中得到答复，因此 Cowork 未输入你的补充说明。请自己在那里输入。",
+          "hold_lost": "{agent} 的计划现在在其终端中等待，因此 Cowork 未输入你的补充说明。请在那里答复计划，然后自己输入补充说明。"
+        },
+        "answerFailed": "Cowork 无法确认 {agent} 已收到你对计划的批准，因此未输入你的补充说明。{agent} 收到批准后，请自己在其终端中输入补充说明。"
+      }
     }
   },
   "reader": {
@@ -503,6 +575,42 @@
         "overlaps_project_folder": "{folder} 是某个项目的文件夹或 Cowork 的工作树文件夹，或包含它，或位于其中。智能体在那里使用各自的工作树工作。请选择其他文件夹。",
         "unsupported_characters": "{folder} 包含 Cowork 无法传给智能体的字符：* ? [ ] 或 \"。请重命名该文件夹，或选择其他文件夹。"
       }
+    },
+    "teamSources": {
+      "title": "团队来源",
+      "loading": "正在加载团队来源…",
+      "none": "还没有团队来源。",
+      "revision": "修订版本 {revision}",
+      "unversioned": "无版本",
+      "showChanges": "显示更改",
+      "apply": "应用",
+      "applying": "正在应用…",
+      "appliesEverywhere": "会更新所有使用 {source} 的项目",
+      "checkFailed": "无法检查更新：{reason}",
+      "applyFailed": "无法应用更新：{reason}",
+      "changesLoading": "正在加载更改…",
+      "changesFailed": "无法加载更改。",
+      "changesIn": "{path} 中的更改",
+      "revisionChange": "{from} → {to}",
+      "noChanges": "这两个修订版本之间没有文件更改。",
+      "truncated": "此更新太长，无法完整显示，更改只显示到这里。",
+      "refusals": {
+        "skill_source_not_found": "Cowork 已找不到此来源。请关闭项目设置后重新打开。",
+        "skill_source_unavailable": "此来源在这台电脑上的副本已不存在。请在代码模式的技能库中重新连接它。",
+        "team_sources_unreadable": "Cowork 无法读取团队来源列表。请在代码模式的技能库中检查这些来源。"
+      },
+      "skillInProject": "{project} 中的 {skill}",
+      "add": "添加来源",
+      "addTitle": "添加来源",
+      "addLead": "包含团队技能的 Git 仓库，或这台电脑上的 Git 文件夹。添加后，每个项目都可以开启其中的技能。",
+      "repository": "Git URL 或文件夹",
+      "chooseFolder": "选择文件夹…",
+      "name": "名称",
+      "nameHelp": "此来源的技能会在标签中显示这个名称。留空则使用仓库名称。",
+      "branch": "分支",
+      "addAction": "添加来源",
+      "adding": "正在添加…",
+      "addFailed": "无法添加该来源。"
     }
   },
   "health": {
@@ -597,6 +705,18 @@
         "anton": "Anton"
       }
     },
+    "export": {
+      "heading": "用量摘要",
+      "title": "导出用量摘要",
+      "line": "一个 .zip 文件，包含你到目前为止每天的 Factory 记录：时间、费用、询问和回答。不含对话记录，也不含代码。",
+      "button": "导出…",
+      "exporting": "正在导出…",
+      "waits": "导出会等到 Cowork 重新连接。",
+      "failed": "无法导出用量摘要。请重试。",
+      "missing": "此 Cowork 服务暂时无法导出用量摘要。",
+      "signedOut": "请登录后导出用量摘要。",
+      "unavailable": "此应用无法保存文件。请在电脑上的 Cowork 中导出。"
+    },
     "states": {
       "reconnecting": "正在重新连接… 截至 {time}",
       "stale": "无法刷新。截至 {time}。",
@@ -607,11 +727,26 @@
   },
   "agent": {
     "position": "第 {position} 个智能体，共 {total} 个",
+    "signOffStep": {
+      "open": "签核，等待你处理。打开签核。",
+      "signedOff": "已签核 {time}"
+    },
+    "continue": {
+      "label": "继续 {agent}",
+      "head": "你在 {time} 签核了，{agent} 还没有开始下一轮。",
+      "line": "继续会向 {agent} 发送签核时发送的那一行，让它开始下一轮。",
+      "button": "继续",
+      "failed": "继续没有送达 {agent}。请重试。",
+      "notDue": "{agent} 在你签核后已经继续了，所以继续没有可发送的内容。",
+      "onItsWay": "签核那一行正在送往 {agent}。如果 {agent} 没有很快开始，请重试。",
+      "queued": "签核那一行正在 {agent} 的队列中等待，队列在其终端下方。"
+    },
     "messages": "消息",
     "terminalUnavailable": "此智能体的终端不可用。",
     "openFailed": "无法打开此智能体。",
     "backgroundOff": "Cowork 标签页中的后台会话已关闭，/fork 会启动一个子智能体。",
     "messagesUnchecked": "来自其他智能体的消息在这里未经检查。",
+    "antonNoTerminal": "Anton 在 Cowork 的服务中运行，因此此标签页有聊天和消息，没有终端。",
     "ownCodex": "{agent} 自己的 Codex，使用你的账号，在 Cowork 中运行。聊天以 Cowork 的语言显示同一会话。",
     "chat": "聊天",
     "terminal": "终端",
@@ -647,6 +782,7 @@
     "startAgainNotListed": "Codex 的钩子仍处于关闭或未加载状态。请在 Codex 的 config.toml 中开启钩子，然后重新开始。",
     "startAgainUnread": "Cowork 无法询问 Codex 是否信任 Cowork 的钩子。请重试。",
     "pickHint": "在 Codex 的选择器中，以这一行开头的对话就是此智能体的对话。如果没有这样的对话，说明此智能体的开始行从未运行：请按 Esc，然后粘贴这一行。",
+    "planGoNotTyped": "Cowork 已按计划的批准重新启动{agent}，但未将批准内容输入其终端。如果{agent}仍在提示符处等待，请将这一行粘贴到那里。",
     "claudeCode": "Claude Code",
     "claudeCodeVersion": "Claude Code {version}",
     "codex": "Codex",
@@ -666,7 +802,61 @@
     "resumeSkillUnavailableYours": "无法恢复：你的技能库中的技能 {skill} 超过了 8 MB 或无法读取。请在技能库中修复或关闭它，然后恢复。",
     "resumeSkillUnavailableTeam": "无法恢复：团队来源 {source} 中的技能 {skill} 超过了 8 MB 或无法读取。请在该来源中修复它，或在代码模式的技能库中将它从此项目移除，然后恢复。",
     "resumeSkillUnavailableManaged": "无法恢复：你所在组织的托管技能 {skill} 超过了 8 MB 或无法读取，或者托管技能文件夹无法读取。请让管理员修复，或在技能库中为自己关闭该技能，然后恢复。",
-    "resumeTeamSourcesUnreadable": "无法恢复：Cowork 无法读取团队来源列表。请在代码模式的技能库中检查这些来源，然后恢复。"
+    "resumeTeamSourcesUnreadable": "无法恢复：Cowork 无法读取团队来源列表。请在代码模式的技能库中检查这些来源，然后恢复。",
+    "chatView": {
+      "loading": "正在加载此智能体的聊天…",
+      "loadFailed": "无法加载此智能体的聊天。",
+      "empty": "还没有提示词。你在终端中输入的内容会显示在这里。",
+      "trustQuestion": "如果 Claude Code 询问是否信任此文件夹，该问题会显示在终端中。",
+      "reconnecting": "正在重新连接… 聊天截至 {time}",
+      "degraded": {
+        "agentView": "聊天视图不可用：正通过 Claude Code 的智能体视图查看",
+        "telemetry": "聊天视图不可用：正通过遥测查看"
+      },
+      "lines": {
+        "wrapUp": "“停止”已让 {agent} 写下它的笔记",
+        "unseenPrompt": "Cowork 看到了这一轮，但没有看到它的提示词",
+        "mail": "一封邮件开启了这一轮",
+        "peerMessage": "另一个智能体的消息开启了这一轮",
+        "taskNotification": "一条任务通知开启了这一轮",
+        "resume": "恢复会话开启了这一轮"
+      },
+      "tray": "来自资料库托盘",
+      "subagent": "子智能体",
+      "searchIn": "{path} 中的 {pattern}",
+      "terminalReply": "回复显示在终端中",
+      "compacted": "上下文已压缩",
+      "newConversation": "新对话",
+      "outline": {
+        "title": "提示词"
+      },
+      "reply": "{agent} 的回复",
+      "notes": {
+        "outputCut": "显示此输出的前 8 KiB，已脱敏。完整输出在终端中：在终端中按 Ctrl+O。",
+        "inputCut": "显示此输入的开头。其余内容在终端中：在终端中按 Ctrl+O。",
+        "promptCut": "显示此提示词的前 8,192 个字符。其余内容在终端中：在终端中按 Ctrl+O。",
+        "replyCut": "显示此回复的前 8,192 个字符。其余内容在终端中：在终端中按 Ctrl+O。",
+        "answerLength": "Cowork 只保存回答的长度。回答在终端中。",
+        "commandNotStored": "Cowork 没有保存此命令及其输出。它们在终端中。"
+      },
+      "codexNotes": {
+        "outputCut": "显示此输出的前 8 KiB，已脱敏。完整输出在终端中。",
+        "inputCut": "显示此输入的开头。其余内容在终端中。",
+        "promptCut": "显示此提示词的前 8,192 个字符。其余内容在终端中。",
+        "replyCut": "显示此回复的前 8,192 个字符。其余内容在终端中。"
+      },
+      "composer": {
+        "placeholder": "给 {agent} 发消息",
+        "nextResume": "{agent} 会在下次恢复时采用这些设置。",
+        "picksFailed": "无法保存 {agent} 的选择。请重试。",
+        "picksLocked": "Cowork 无法更改 {agent} 的模型或推理强度。",
+        "picksHeld": "{agent} 运行期间，模型和推理强度保持不变。",
+        "picksEffortRequired": "请选择推理强度以使用 Ultracode。",
+        "picksNotFound": "无法保存 {agent} 的选择：Cowork 在此账户中找不到这个代理。",
+        "picksRefused": "无法保存 {agent} 的选择：Claude Code 不支持此模型或推理强度。",
+        "draftUnread": "无法加载你给 {agent} 的未发送文本。重启后，Cowork 不会保留你在这里输入的内容。"
+      }
+    }
   },
   "quitDialog": {
     "title": "退出 Cowork？",
@@ -684,6 +874,10 @@
     "showError": "显示错误",
     "hideError": "隐藏错误",
     "checks": {
+      "factory_plugin_disabled": "项目技能已关闭。{agent} 将仅使用 Claude Code 自带的技能启动。",
+      "codexSkillsNeedRepository": "请为此项目添加仓库",
+      "codexSkillsNeedRepositoryBody": "{agent} 需要仓库才能加载 Codex 技能。",
+      "codexSkillsNoRepository": "此项目没有仓库，{agent} 将不加载项目技能直接启动。",
       "cli_missing": "这台电脑没有安装 Claude Code",
       "cliMissingBody": "请安装 Claude Code，然后重试。在 Cowork 从你的 shell 的 PATH 中找到它之前，开始按钮保持关闭。",
       "codex_missing": "这台电脑没有安装 Codex CLI",
@@ -731,13 +925,27 @@
       "go_cancelled": "此次启动已取消。",
       "not_main_frame": "只能在 Cowork 主窗口中启动。",
       "launch_running": "{agent} 已在启动中。",
+      "antonTooOld": "Anton {installed} 版本过低，无法用于 Factory",
+      "antonUpdate": "Factory 需要 Anton {required} 或更高版本。请在设置 › 后端中更新，然后重新启动。",
+      "antonNotInstalled": "Cowork 的服务中未安装 Anton",
+      "antonMissingSupport": "Anton {installed} 不具备 Factory 所需的工作树支持",
+      "antonInstallSupported": "请安装 {required} 或包含此支持的更新版本。",
+      "anton_start_failed": "无法启动 Anton。请重试。",
+      "anton_git_source_unwritable": "Anton 无法在此项目以外的仓库中暂存更改。请将该仓库作为项目文件夹打开，然后重新启动。",
+      "anton_port_name_not_supported": "Anton 无法将配置的端口传递给其单元。请在项目设置中重命名该端口，然后重新启动。",
+      "anton_too_old": "Cowork 服务中的 Anton 无法运行 Factory 智能体。请在设置 › 后端中更新，然后重新启动。",
+      "antonPortName": "Anton 无法将端口 {port} 传递给其单元。请在项目设置中重命名该端口，然后重新启动。",
+      "anton_start_unconfirmed": "Cowork 无法确认 Anton 是否已启动。请重试以检查此次启动的状态。",
+      "anton_worktree_not_ready": "智能体的工作树尚未就绪。请重试。",
       "engine_start_failed": "无法启动引擎。请重试。",
       "engine_worktree_not_ready": "智能体的工作树尚未就绪。请重试。",
       "folder_busy": "另一个代理正在此文件夹中工作。请在它完成后重试。",
       "go_not_found": "Cowork 没有为这个请求记录启动。",
       "go_used": "这次启动已经运行了 {agent}。",
       "go_auto_skips_asks": "Cowork 确认项目设置允许在收件箱中提出确认请求后，自动模式才能在 MindsHub 上启动 Claude。",
+      "goAutoSkipsAsksAnton": "Anton 的写入审批让每次写入都在收件箱中等待卡片后，自动模式才能在 Anton 上启动 {agent}。",
       "go_auto_own_login": "Auto 不会用你自己的 Claude 登录启动智能体。点击启动来运行 {agent}。",
+      "goAutoOwnLoginAnton": "Auto 不会在使用你自己的提供商密钥的 Anton 上启动智能体。点击启动来运行 {agent}。",
       "go_unsupported": "此版本只在 Cowork 标签页中用你自己的登录运行 Claude。",
       "go_unanswered": "Cowork 的服务没有响应，所以 {agent} 没有启动。",
       "sidecar_outdated": "Cowork 的服务版本比此应用旧。请退出 Cowork 并重新打开以更新它，然后再次启动智能体。",
@@ -771,13 +979,14 @@
       "branch_missing": "Cowork 在这次启动前没有创建工作项的分支",
       "port_name_reserved": "项目的端口名称会替换代理所需的变量",
       "permission_changed": "此卡片显示后，代码项目的权限模式已更改",
+      "own_login_changed": "它的运行环境现在使用你自己的登录或密钥，Auto 不会在那里启动智能体。请自行启动",
       "sideload_unconfirmed": "它会在没有技能和 Cowork 工具的情况下启动，而这次启动没有显示原因。请重新启动以查看警告",
       "extra_folder_unavailable": "项目的某个额外文件夹缺失、已移动或无法读取"
     },
     "projectSettings": "项目设置"
   },
   "workspace": {
-    "splitRight": "向右拆分",
+    "splitView": "拆分视图",
     "inboxOptions": "收件箱选项",
     "closeSplit": "关闭拆分视图",
     "resizePanes": "调整窗格大小",
@@ -807,8 +1016,7 @@
     "history": "历史记录",
     "whereYouAre": "当前位置",
     "welcome": "欢迎",
-    "welcomeTitle": "开始你的第一个工作项",
-    "welcomeLead": "说出你想完成的事。Factory 会制定计划、让智能体去做，并在需要决定时询问你。"
+    "welcomeTitle": "开始你的第一个工作项"
   },
   "parts": {
     "asks": "{count, plural, other {# 个问题}}",
@@ -895,6 +1103,8 @@
     "retry": "重试",
     "reconnecting": "正在重新连接… 笔记截至 {time}",
     "sendWaits": "Cowork 重新连接后才能发送。",
+    "makeTodo": "创建待办事项",
+    "makeTodoLabel": "从笔记 {number} 创建待办事项",
     "remove": "移除",
     "removeLabel": "移除笔记 {number}",
     "held": {
@@ -917,6 +1127,10 @@
       "laterHarness": "向此环境发送托盘的功能将在后续版本中提供"
     },
     "reasons": {
+      "no_coordinator": "此 Cowork 项目没有正在运行的协调员。",
+      "message_too_long": "格式化后的消息超过接收方的长度限制。请缩短笔记后重试。",
+      "queue_full": "引擎的队列中已有 20 条指令。笔记已退回托盘。",
+      "engine_unavailable": "引擎未能接收笔记。请重试。",
       "needs_you": "未发送：{agent} 正在等你回应。请先答复它的请求，再重新发送你的笔记。",
       "unsent_text": "{agent} 可能有你未发送的文本或打开的菜单",
       "input_not_clear": "未发送：请在 {agent} 中关闭菜单或对话框，按 Ctrl+U 至少一次、直到输入为空，再按一次 Backspace 键，然后发一条消息。在 vim 中，先按 G 再按 A，全程保持插入模式。之后再发送你的笔记。",
@@ -982,7 +1196,13 @@
         "answered": "已回答",
         "resolved": "已解决",
         "queued": "排队中",
-        "queuedWhy": "排队中：{reason}"
+        "queuedWhy": "排队中：{reason}",
+        "queuedReasons": {
+          "needs_you": "等待你在 {agent} 中回应",
+          "no_input_state": "等待 {agent} 可以接收文本",
+          "stopped": "等待 {agent} 恢复",
+          "writer_paused": "Factory 暂停 {agent} 期间等待"
+        }
       },
       "notDelivered": "{agent} 可能没有读到 Cowork 的消息：它的会话先结束或重启了，或者 Cowork 跟丢了这次发送。你的笔记已回到托盘。",
       "resolve": "标为已解决",
@@ -1003,7 +1223,8 @@
     "toolbar": {
       "label": "选中内容",
       "highlight": "高亮",
-      "note": "笔记"
+      "note": "笔记",
+      "todo": "待办"
     }
   },
   "sendQueue": {
@@ -1093,6 +1314,7 @@
     "checkRepositories": "请检查项目的代码仓库设置，然后重试。",
     "placeholder": "向协调者提问",
     "noMessages": "还没有消息。",
+    "terminalWaits": "协调者启动后，其终端会显示在这里。",
     "started": "经你同意，已在 {title} 上启动 {agent}",
     "messages": "消息",
     "replyFrom": "{sender} · {time}",
@@ -1283,7 +1505,6 @@
     "intro": "每种工作类型都对应一项技能。你可以在对应行使用与启动框相同的菜单，设置“开始工作”的启动选项，以及新工作项的初始模式。",
     "projectPriority": "此项目的设置优先于你为所有项目设置的同类型选项。",
     "enginePriority": "此处的设置优先于项目的代码模式默认设置。",
-    "addSkill": "+ 添加类型：在“技能”中创建对应的技能",
     "kind": "类型",
     "skill": "技能",
     "startPicks": "“开始工作”的运行环境、模型和推理强度",
@@ -1376,6 +1597,9 @@
     "codexFullAccess": "此智能体在没有 Codex 请求的情况下运行，因此收件箱不会收到它的请求。它的 Linear 和 GitHub 工具会直接运行而不请求，Codex 会拒绝 {push} 和 {gh} 的写入。",
     "engineSkipsAsks": "此智能体在没有 Codex 请求的情况下运行，因此收件箱不会收到它的请求。它的 {gh} 和 {push} 会直接运行而不请求。",
     "engineReviewer": "改由 Codex 的审核智能体允许或拒绝每个请求。",
+    "antonApprovalOff": "Anton 的写入审批（{approval}）已关闭，因此此智能体的写入会在收件箱中没有卡片的情况下运行，Auto 不会启动它。",
+    "antonApprovalUnchecked": "Anton 的写入审批会让一些它无法检查的写入在没有卡片的情况下运行（{unchecked} 不是 {all}），因此 Auto 不会启动此智能体。",
+    "antonApprovalUnread": "Cowork 无法读取 Anton 的写入审批，因此 Auto 不会启动此智能体。",
     "untrusted": "Codex 不再支持 {setting}，有它时无法启动。请将其从 {file} 中删除。",
     "untrustedSystem": "Codex 不再支持 {file} 设置的 {setting}，有它时无法启动。请在 {userFile} 中设置 {key}，它的优先级高于该文件。",
     "untrustedManaged": "Codex 不再支持 {file} 设置的 {setting}，有它时无法启动。只有管理员可以更改该文件。",
@@ -1396,8 +1620,6 @@
   "coordinatorPage": {
     "views": "协调者视图",
     "details": "详细信息",
-    "showDetails": "显示详细信息",
-    "hideDetails": "隐藏详细信息",
     "load": {
       "title": "负载",
       "headline": "{count, plural, other {# 个智能体正在运行}}",
@@ -1423,7 +1645,7 @@
   },
   "mindsHubLaunch": {
     "title": "无法启动 Claude · MindsHub",
-    "costPending": "当 Cowork 能够记录每个请求的模型和费用时，即可使用 Claude · MindsHub。",
+    "costPending": "上次尝试时，Cowork 无法记录每个请求的模型和费用。重试时将使用所选的付款账户。",
     "nothingRan": "没有启动任何智能体，也没有向终端写入任何密钥。",
     "updateDesktop": "请更新 Cowork 桌面应用，以在 MindsHub 上启动 Claude。",
     "ownSignIn": "使用自己的账号登录"
@@ -1454,6 +1676,7 @@
       "not_now": "暂不",
       "sign_off": "已签核",
       "send_back": "已退回",
+      "plan_accepted": "已批准计划",
       "rerun": "已重新运行",
       "approve_review_edits": "修改已批准",
       "keep": "已保留",
@@ -1463,6 +1686,76 @@
       "save": "已保存",
       "edit": "已编辑并保存",
       "drop": "已丢弃"
+    }
+  },
+  "skillLayers": {
+    "badge": {
+      "builtIn": "内置",
+      "managed": "托管",
+      "yours": "我的",
+      "yoursReplacesBuiltIn": "我的 · 替换内置版本",
+      "team": "团队 · {source}",
+      "teamReplacesBuiltIn": "团队 · {source} · 替换内置版本",
+      "unavailable": "{layer, select, managed {托管 · 无法读取} yours {我的 · 无法读取} team {团队 · {source} · 无法读取} other {内置 · 无法读取}}"
+    },
+    "library": {
+      "yoursInProjects": "我的 · {projects}",
+      "replacedByYours": "已被你的版本替换",
+      "replacedByManaged": "已被你所在组织的版本替换",
+      "openYours": "打开你的版本"
+    },
+    "startLine": "{layer, select, yours {{agent} 运行你的 {skill}（替换内置版本）。} team {{agent} 运行团队的 {skill}（替换内置版本）。} other {{agent} 运行你所在组织的 {skill}（替换内置版本）。}}",
+    "readerSource": "{skill} · {label}"
+  },
+  "capture": {
+    "title": "记录待办事项",
+    "titleField": "待办事项标题",
+    "placeholder": "需要做什么？",
+    "escHint": "按 Esc 会保留你输入的内容，供下次使用",
+    "startWork": "开始工作",
+    "add": "添加",
+    "priority": "优先级",
+    "due": "截止",
+    "dueOn": "截止 {day}",
+    "project": "项目",
+    "projectIs": "项目：{project}",
+    "noProject": "无项目",
+    "source": {
+      "chat": "来自 {agent} 的聊天",
+      "pages": {
+        "findings": "来自调查结果 {title}",
+        "plans": "来自计划 {title}",
+        "answers": "来自回答 {title}",
+        "projectNotes": "来自项目笔记 {title}",
+        "sources": "来自来源 {title}",
+        "other": "来自页面 {title}"
+      },
+      "onWorkItem": "{source} · 工作项：{workItem}"
+    },
+    "errors": {
+      "failed": "无法添加待办事项。你的文本仍在这里，可以再次点击添加。",
+      "originPageUnknown": "这段文本来源的页面已不存在，因此待办事项会保留文本，但不带链接。请再次添加以保存。",
+      "signIn": "请登录 Cowork，然后再次添加待办事项。",
+      "reopen": "请在 Cowork 窗口中重新打开“记录待办事项”，然后重试。",
+      "invalid": "无法按当前内容添加此待办事项。请检查后再次添加。",
+      "invalidField": "无法按当前内容添加此待办事项。请检查{field}，然后再次添加。"
+    },
+    "fields": {
+      "title": "标题",
+      "project_id": "项目",
+      "note": "笔记",
+      "quote": "引用的文本",
+      "origin": "来源",
+      "priority": "优先级",
+      "due": "截止日期",
+      "ticket_refs": "工单"
+    },
+    "toast": {
+      "added": "已添加待办事项：{title}",
+      "open": "打开",
+      "undo": "撤销",
+      "undoRefused": "此待办事项在添加后已更改，因此会保留。",
+      "undoFailed": "无法撤销。待办事项仍在收件箱中。"
     }
   },
   "sendRecord": {

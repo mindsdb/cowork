@@ -465,7 +465,9 @@
     "reloadPreview": "重新加载预览",
     "close": "关闭",
     "unsharedChangesHint": "分享链接显示的是较早的版本。请在“分享”中使用“更新”来发布这些更改。",
-    "reviewUnsharedHint": "查看并发布共享链接中尚未显示的更改"
+    "reviewUnsharedHint": "查看并发布共享链接中尚未显示的更改",
+    "renameArtifact": "重命名工件：{title}",
+    "artifactName": "工件名称"
   },
   "body": {
     "previewWatermark": "预览",
@@ -547,7 +549,11 @@
     "frontendInsteadOfLive": "此预览显示的是用创建时数据生成的应用。",
     "openLiveApp": "打开实时应用",
     "publishedRevisionNote": "已发布。已发布的页面现在显示修订版 {number}。",
-    "publishedNote": "已发布。已发布的页面已是最新。"
+    "publishedNote": "已发布。已发布的页面已是最新。",
+    "renameLinkFailed": "名称已保存，但无法更新共享链接的标题。",
+    "renameLinkUnsupported": "名称已保存。此发布方会在共享链接上保留页面自身的标题。",
+    "renameRetry": "重试",
+    "renameFailed": "无法重命名工件：{message}"
   },
   "artifactsView": {
     "sort": {
@@ -747,8 +753,7 @@
     "placeholderChat": "询问或修改此产物…",
     "openInChat": "在聊天中打开",
     "needsAnswer": "需要你在聊天中回答",
-    "workingInChat": "正在聊天中处理…",
-    "sentToChat": "已发送到聊天。",
+    "workingOnIt": "正在处理…",
     "chatStopped": "聊天轮次在回答前停止了。",
     "resolveThread": {
       "question": "将评论标记为已解决？",
@@ -922,6 +927,9 @@
     "sourceHint": "修改页面上的文字和布局",
     "commentsHint": "留下并查看反馈",
     "statsHint": "谁看过以及看了多久",
+    "askChange": "编辑",
+    "askChangeHint": "请求修改",
+    "voiceHint": "用语音请求修改",
     "commentsOpen": "评论，{count} 条待处理",
     "openChat": "打开聊天",
     "openChatHint": "关闭预览并前往创建它的聊天",

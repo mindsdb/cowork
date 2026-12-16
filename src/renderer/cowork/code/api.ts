@@ -7,13 +7,11 @@ import { workspaceReasonText } from './workspaceMode';
 import type {
   CodeComputer,
   ComputerStatus,
-  ProjectCommand,
   ProjectFolder,
   ProjectResource,
   ProjectResourceState,
   RepositoryCloneRequest,
   RepositoryCloneStop,
-  ResourceAvailability,
   TaskRunStatus,
 } from './resourceModels';
 
@@ -832,7 +830,7 @@ export async function requestJson<T>(path: string, init?: RequestInit, policy: R
     // the server may have committed one before the connection dropped.
     if (!isElectron || (method !== 'GET' && method !== 'HEAD')) throw error;
     const recovered = await serverStart();
-    if (!recovered.running) throw new Error(serviceDownText(recovered));
+    if (!recovered.running) throw new Error(serviceDownText(recovered), { cause: error });
     response = await fetch(url, request);
   }
   if (!response.ok) {

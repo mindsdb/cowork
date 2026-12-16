@@ -1077,6 +1077,35 @@ describe('what the prompt holds for a tray send', () => {
     expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual({ kind: 'not_clear', cause: 'paused' });
   });
 
+  /* The folder trust dialog comes before Claude Code's SessionStart, and no
+     hook reports it: Down moves its selection, and Enter answers it. */
+  it("reads the keys that answered the trust dialog as gone once the launch started and the screen shows the box clear while the writer is idle", async () => {
+    const { counter, typeChunks } = harness();
+    const idleClear = { ...PROMPT_CONTEXT, screenIdleClear: true };
+    await typeChunks('s1', DOWN);
+    await typeChunks('s1', '\r');
+    expect(counter.promptInput('s1', idleClear)).toEqual({ kind: 'not_clear', cause: 'recalled' });
+    counter.claudeHook('s1', hookSeen('SessionStart', null, { source: 'startup' }));
+    expect(counter.promptInput('s1', PROMPT_CONTEXT)).toEqual({ kind: 'not_clear', cause: 'recalled' });
+    expect(counter.promptInput('s1', idleClear)).toEqual({ kind: 'clear' });
+    /* Keys after the start still count, whatever the screen read. */
+    await typeChunks('s1', 'draft');
+    expect(counter.promptInput('s1', idleClear)).toEqual({ kind: 'draft' });
+    await typeChunks('s1', '\x15' + UP);
+    expect(counter.promptInput('s1', idleClear)).toEqual({ kind: 'not_clear', cause: 'recalled' });
+  });
+
+  it.each([
+    ['a /clear', { source: 'clear' }],
+    ['a /compact', { source: 'compact' }],
+    ["an agent's", { source: 'startup', agentId: 'agent-1' }],
+  ])('keeps the keys before %s SessionStart standing when the screen reads the box clear', async (_name, more) => {
+    const { counter, typeChunks } = harness();
+    await typeChunks('s1', UP);
+    counter.claudeHook('s1', hookSeen('SessionStart', null, more));
+    expect(counter.promptInput('s1', { ...PROMPT_CONTEXT, screenIdleClear: true })).toEqual({ kind: 'not_clear', cause: 'recalled' });
+  });
+
   it('keeps the keys that reached the pty before the pause standing when the screen reads the box clear', async () => {
     const { counter, typeChunks } = harness();
     await typeChunks('s1', 'draft');

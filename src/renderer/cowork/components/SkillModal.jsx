@@ -16,6 +16,7 @@ import Ico from './Icons';
 import { Alert, Button, Field, Select, Input, Textarea } from './ui';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from './ui/Modal';
 import SkillAudienceFields from './SkillAudienceFields';
+import { FactorySkillReferences, skillReferenceFields } from './FactorySkillReferences';
 import { AudienceList } from './RecipientRows';
 import { adaptSkillAndSync, saveSkillAndSync, setSkillAccessAndSync, setSkillSharingAndSync } from '../lib/skillsStore';
 import { adaptStartBody, builtinSkillName, thinBodyProblem } from '../lib/skillAdaptContract';
@@ -75,7 +76,7 @@ const SKILL_MODAL_HEIGHT = 'min(680px, 88vh)';
 /* `adapt` is null, or the form ('thin' | 'copy') the Adapt dialog picked for
    the built-in in `initial`. `finalFocus` is where focus goes when the dialog
    closes (Modal's finalFocus). */
-export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, initial = null, adapt = null, projects = [], canShare = false, capabilities = null, orgName = null, finalFocus }) {
+export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, initial = null, adapt = null, projects = [], canShare = false, capabilities = null, orgName = null, finalFocus, factoryReferences = false }) {
   const { t } = useTranslation('library');
   const isEdit = initial !== null;
   const isAdapt = isEdit && adapt !== null;
@@ -86,6 +87,12 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
   const thinProblemId = useId();
   const [draft, setDraft] = useState({ label: '', description: '', declarative: '', project: ALL_PROJECTS, sharing: SKILL_SHARING_PRIVATE });
   const [busy, setBusy] = useState(false);
+  const [referenceEdits, setReferenceEdits] = useState({});
+  const [referenceErrors, setReferenceErrors] = useState({});
+  const references = factoryReferences && !isAdapt && (!isEdit || canUseSharedResource(initial, 'canEdit'))
+    ? skillReferenceFields(initial, draft.label, referenceEdits) : null;
+  const invalidReferences = references && (references.requiresInvalid || references.rows.some(row => row.invalid)
+    || referenceErrors.factoryAgents || referenceErrors.factoryRequires);
   /* Sharing inside the org: both a create and an edit show who can use the
      skill with the Share dialog's audience controls, and apply the answer
      through PUT /skills/{slug}/sharing once the skill is saved: a create's
@@ -125,6 +132,8 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
     setAudiencePending(false);
     setRetrySlug(null);
     setInlineError('');
+    setReferenceEdits({});
+    setReferenceErrors({});
   }, [open]);
 
   const setField = (key, value) =>
@@ -152,7 +161,7 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
   };
 
   const submit = async () => {
-    if (thinProblem) return;
+    if (thinProblem || invalidReferences) return;
     if (isAdapt) {
       await submitAdapt();
       return;
@@ -197,7 +206,7 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
     }
     try {
       const scopedProject = draft.project && draft.project !== ALL_PROJECTS ? [draft.project] : [];
-      const payload = { label, description: draft.description, declarative: draft.declarative, projects: scopedProject };
+      const payload = { label, description: draft.description, declarative: draft.declarative, projects: scopedProject, ...references?.changes };
       const sharedChoice = sharedFromValue(draft.sharing);
       /* A create sends the sharing choice inline. The edit PUT never carries
          it, so an edit applies a changed choice through the sharing route. */
@@ -217,13 +226,21 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
         stoppedSharing: sharingChanged && !sharedChoice,
       });
     } catch (err) {
-      onError?.(err?.message || t('skillCard.saveFailed'));
+      const errors = {};
+      if (references && err?.status === 422 && Array.isArray(err.body?.detail)) {
+        for (const issue of err.body.detail) {
+          const field = issue?.loc?.[1];
+          if (field === 'factoryRequires' || (field === 'factoryAgents' && references.rows.length)) errors[field] = true;
+        }
+      }
+      if (Object.keys(errors).length) setReferenceErrors(errors);
+      else onError?.(err?.message || t('skillCard.saveFailed'));
     } finally {
       setBusy(false);
     }
   };
 
-  const canSubmit = draft.label.trim() && draft.declarative.trim() && !busy && !(editsAudience && audiencePending) && !thinProblem;
+  const canSubmit = draft.label.trim() && draft.declarative.trim() && !busy && !(editsAudience && audiencePending) && !thinProblem && !invalidReferences;
   const describedBy = [(isThin || isAdapt) && editorHintId, thinProblem && thinProblemId].filter(Boolean).join(' ') || undefined;
 
   return (
@@ -368,6 +385,11 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
                 />
               </Field>
             )}
+            {references && <FactorySkillReferences fields={references} inputStyle={skillFieldStyle} serverErrors={referenceErrors}
+              onChange={(field, value) => {
+                setReferenceEdits(previous => ({ ...previous, [field]: value }));
+                setReferenceErrors(previous => ({ ...previous, [field === 'factoryRequires' ? field : 'factoryAgents']: false }));
+              }} />}
           </aside>}
         </div>
       </ModalBody>

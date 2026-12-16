@@ -15,7 +15,7 @@ import { downloadUnavailableMessage } from '../../lib/browserDownload';
 // popover, backed by the usePublish state machine — so this component is
 // just chrome + preview.
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useInsertionEffect } from 'react';
 import {
   allocateConversationId,
   sendablePicks,
@@ -36,7 +36,9 @@ import {
   createDraftLink,
   loadArtifactDraftText,
   loadArtifactRevisions,
+  renameArtifact,
 } from '../../lib/artifactWorkspaceApi';
+import { noteArtifactRenamed, onArtifactRenamed } from '../../lib/artifactsStore';
 import { threadImageFiles } from '../../lib/commentImages';
 import { isOpenThread } from '../../lib/commentsReducer';
 import { commentFixMessage } from '../../lib/commentFixRequest';
@@ -94,13 +96,14 @@ import { MODEL_ROUTER } from '../../lib/modelCatalog';
 import { useArtifactStats } from './stats/useArtifactStats';
 import { canPreviewDocument, documentPreviewType } from '../../preview/kinds';
 import { useTranslation } from '../../../lib/i18n';
+import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { htmlText, showArtifactOnScreen } from '../../lib/voice/screenArtifacts';
+import { useVoiceCallContext } from '../../lib/voice/voiceCallContext';
 import { showWidgetOnScreen } from '../../lib/voice/screenWidgets';
 import './artifactWorkspace.css';
 import {
   artifactExtension,
   countCsvRows,
-  draftNavigationIsAuthorized,
   draftPreviewErrorMessage,
   isTextArtifact,
   isAbsoluteArtifactPreviewUrl,
@@ -169,7 +172,6 @@ export function ArtifactViewer({
   const orgMode = useOrgMode();
   const liveApps = useLiveApps();
   const actionPath = artifact?.canonicalPath || artifact?.file_path || artifact?.path || '';
-  const displayPath = artifact?.displayPath || actionPath;
   const disabledReason = artifact?.actionDisabledReason || '';
   const hasActionPath = !!actionPath && !disabledReason;
   const draftPreviewUrl = artifact?.draftUrl || '';
@@ -256,7 +258,9 @@ export function ArtifactViewer({
   // The Comments panel controls keep their boolean interface. Opening the panel
   // replaces Stats; closing it leaves Stats alone.
   const sidePanelRef = useRef(sidePanel);
-  sidePanelRef.current = sidePanel;
+  useInsertionEffect(() => {
+    sidePanelRef.current = sidePanel;
+  });
   const setLayerRef = useRef(null);
   const setCommentsPanelOpen = useCallback((next) => {
     const value = typeof next === 'function' ? next(sidePanelRef.current === 'comments') : next;
@@ -298,11 +302,86 @@ export function ArtifactViewer({
   // a late report would reopen a closed viewer or swap the one on screen
   // (ENG-3070). Refs are written during render so a close is seen immediately.
   const openRef = useRef(open);
-  openRef.current = open;
+  useInsertionEffect(() => {
+    openRef.current = open;
+  });
   const artifactRef = useRef(artifact);
-  artifactRef.current = artifact;
+  useInsertionEffect(() => {
+    artifactRef.current = artifact;
+  });
   const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
+  useInsertionEffect(() => {
+    onChangeRef.current = onChange;
+  });
+  // A name shown before the lists catch up — a rename here or one made
+  // elsewhere — for this artifact and the title its props had then. A new
+  // title in props (the lists caught up) or another artifact drops it.
+  const [renamed, setRenamed] = useState(null); // { id, base, title }
+  const [renameNotice, setRenameNotice] = useState(null); // { id, kind, ... }
+  const viewerId = artifactIdentity(artifact);
+  const shownTitle = renamed && renamed.id === viewerId && renamed.base === (artifact?.title ?? null)
+    ? renamed.title : null;
+  // Kept across a new title in props, so a Retry stays offered.
+  const notice = renameNotice?.id === viewerId ? renameNotice : null;
+  // Closing drops the notice, so a reopened viewer never shows an old error.
+  const [seenOpen, setSeenOpen] = useState(open);
+  if (seenOpen !== open) {
+    setSeenOpen(open);
+    if (!open) setRenameNotice(null);
+  }
+  // Only the latest rename request may apply its response.
+  const renameSeqRef = useRef(0);
+  const failedSeqRef = useRef(0);
+  // The last name the server is known to have, in `renamed`'s shape: a failed
+  // rename shows it again, since the title in props may predate it. `seq` orders
+  // it against responses still on the way; `noted` says whether the lists have it.
+  const confirmedRef = useRef(null); // { id, base, title, seq, noted }
+  const applyConfirmed = useCallback(() => {
+    const confirmed = confirmedRef.current;
+    setRenamed(confirmed && { id: confirmed.id, base: confirmed.base, title: confirmed.title });
+    if (confirmed && !confirmed.noted) {
+      confirmed.noted = true;
+      noteArtifactRenamed(confirmed.id, confirmed.title);
+    }
+  }, []);
+  useEffect(() => onArtifactRenamed(({ id, title: name }) => {
+    if (id && id === artifactIdentity(artifactRef.current)) {
+      const base = artifactRef.current?.title ?? null;
+      confirmedRef.current = { id, base, title: name, seq: renameSeqRef.current, noted: true };
+      setRenamed({ id, base, title: name });
+    }
+  }), []);
+  const handleRename = useCallback(async (name) => {
+    const current = artifactRef.current;
+    const id = artifactIdentity(current);
+    const base = current?.title ?? null;
+    const seq = ++renameSeqRef.current;
+    setRenamed({ id, base, title: name });
+    setRenameNotice(null);
+    try {
+      const result = await renameArtifact(current, name);
+      if (seq !== renameSeqRef.current) {
+        // A newer request owns the header, but this name is saved: it is the
+        // one to fall back to if the newer request fails.
+        if (seq > (confirmedRef.current?.seq ?? 0)) {
+          confirmedRef.current = { id, base, title: result.name, seq, noted: false };
+          if (failedSeqRef.current === renameSeqRef.current) applyConfirmed();
+        }
+        return;
+      }
+      confirmedRef.current = { id, base, title: result.name, seq, noted: true };
+      setRenamed({ id, base, title: result.name });
+      noteArtifactRenamed(id, result.name);
+      if (!openRef.current) return;
+      if (result.linkTitle === 'failed') setRenameNotice({ id, kind: 'linkFailed' });
+      else if (result.linkTitle === 'unsupported') setRenameNotice({ id, kind: 'linkUnsupported' });
+    } catch (err) {
+      if (seq !== renameSeqRef.current) return;
+      failedSeqRef.current = seq;
+      applyConfirmed();
+      if (openRef.current) setRenameNotice({ id, kind: 'error', message: String(err?.message || err) });
+    }
+  }, [applyConfirmed]);
   const reportChange = useCallback((updated) => {
     if (!openRef.current || !isSameArtifact(updated, artifactRef.current)) return;
     onChangeRef.current?.(updated);
@@ -327,7 +406,9 @@ export function ArtifactViewer({
   // editor), Comments and Stats, each a tab on the panel rail with its own
   // side panel; Live edit and Comments are remembered on this device.
   const { layers, setLayer, restoreLayers } = useViewerLayers();
-  setLayerRef.current = setLayer;
+  useInsertionEffect(() => {
+    setLayerRef.current = setLayer;
+  });
   // Comments asked for from outside: on for this open only, not remembered.
   // Closing puts the remembered layers back for the next open.
   useEffect(() => {
@@ -336,12 +417,22 @@ export function ArtifactViewer({
   useEffect(() => {
     if (!open) restoreLayers();
   }, [open, restoreLayers]);
+  // A phone or a narrow window edits by chatting (the bar at the bottom)
+  // only: Live edit's in-page editing and pinning comments onto the page
+  // don't fit there, so neither is offered. The rail's Edit tab takes the
+  // person to the bar instead.
+  const { isNarrow: compact, isMobile: phone } = useBreakpoint();
+  // The voice call's button, with every rule the app's other call buttons
+  // keep, and its card while a call is up: the viewer covers the floating one.
+  const { shortcut: callShortcut, card: callCard } = useVoiceCallContext();
   const sidePanelId = useId();
   const { layout, toggle: toggleLayout, modalProps } = useViewerModal(open);
   // The bar takes the caret when the viewer opens (QuickEditBar), once per open.
   const [barFocusRequest, setBarFocusRequest] = useState(0);
   const barFocusUsed = useRef(0);
-  useEffect(() => { if (open) setBarFocusRequest((n) => n + 1); }, [open, artifact?.id]);
+  // Not when compact, where on a phone the caret brings the keyboard up over
+  // the artifact before the person has seen it.
+  useEffect(() => { if (open && !compact) setBarFocusRequest((n) => n + 1); }, [open, artifact?.id, compact]);
   const [sourceOffPrompt, setSourceOffPrompt] = useState(false);
   // Fallback target for a repair: a brand-new chat. Used when the viewer has no
   // host chat (opened from the artifacts list) and the host either offers no
@@ -378,20 +469,22 @@ export function ArtifactViewer({
   const artifactKey = artifact?.artifactKey
     || pub.artifactKey
     || artifactCommentsKey(artifactIdentity(artifact));
-  const commentsEnabled = !documentType && !!artifactKey && (
+  const commentsEnabled = !compact && !documentType && !!artifactKey && (
     workspace.commentsReady
     || (!!pub.publishedUrl && pub.accessMode === 'restricted')
   );
   // Injecting the inert marker bridge only needs the stable comment identity;
   // it does not need to wait for the comments transport to finish provisioning.
   // Waiting used to remount the whole HTML artifact as commentsReady flipped.
-  const commentLayerRequested = !documentType && !!artifactKey;
+  const commentLayerRequested = !compact && !documentType && !!artifactKey;
   // Read by the load effect below rather than listed as its dependency. The key
   // can arrive from the status refresh after the preview painted — late on a
   // slow connection — and swapping `src` then reloads the page the user is
   // looking at just to add an inert bridge (ENG-3070).
   const commentLayerRequestedRef = useRef(commentLayerRequested);
-  commentLayerRequestedRef.current = commentLayerRequested;
+  useInsertionEffect(() => {
+    commentLayerRequestedRef.current = commentLayerRequested;
+  });
   // Whether the mounted preview was loaded with the bridge.
   const commentLayerMountedRef = useRef(false);
   // Where the editor was when Live edit went off, for a comment-layer reload
@@ -440,9 +533,13 @@ export function ArtifactViewer({
   // diagnostics above. Its Submit goes to the chat (onInlineSubmit), and
   // the viewer closes so the reply is in sight.
   const onInlineSubmitRef = useRef(onInlineSubmit);
-  onInlineSubmitRef.current = onInlineSubmit;
+  useInsertionEffect(() => {
+    onInlineSubmitRef.current = onInlineSubmit;
+  });
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  useInsertionEffect(() => {
+    onCloseRef.current = onClose;
+  });
   const submitFromViewer = useCallback((submission) => {
     if (!onInlineSubmitRef.current) return;
     onInlineSubmitRef.current(artifactRef.current, submission);
@@ -735,7 +832,12 @@ export function ArtifactViewer({
      (lib/voice/screenArtifacts.js): its title, its type and the text it
      shows, read when the operator asks. */
   const onScreenRef = useRef(null);
-  onScreenRef.current = { artifact, textPreview, previewDoc, textExt };
+  useInsertionEffect(() => {
+    onScreenRef.current = { artifact, textPreview, previewDoc, textExt };
+  });
+  // What a change asked for by voice needs (set where the ask bar's
+  // controller is made, below): the call asks the way the bar does.
+  const voiceChangeRef = useRef(null);
   useEffect(() => {
     if (!open || !artifact) return undefined;
     return showArtifactOnScreen(() => {
@@ -750,6 +852,15 @@ export function ArtifactViewer({
       if (source) visible = htmlText(source.html);
       const type = shown.type || (ext || artifactExtension(shown.path || '')).replace(/^\./, '');
       return { title: shown.title || shown.path?.split('/').pop() || '', type, text: visible, reading: Boolean(source?.reading) };
+    }, (request) => {
+      const change = voiceChangeRef.current;
+      if (!change?.can) return null;
+      // Unsaved Live edit text: a change would land on top of it, which the
+      // bar asks about first. The call can't, so it says so.
+      if (change.dirty) throw new Error('This artifact has unsaved edits. Ask the user to save or discard them first.');
+      change.send(request);
+      return `Asked for the change to "${change.title}". Tell the user in a few words that it is being made, `
+        + 'and they will see it in the preview.';
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, artifact?.path]);
@@ -1160,11 +1271,15 @@ export function ArtifactViewer({
   const [agentChatId, setAgentChatId] = useState(null);
   useEffect(() => { setAgentChatId(null); }, [open, artifact?.id]);
   const agentChatIdRef = useRef(agentChatId);
-  agentChatIdRef.current = agentChatId;
+  useInsertionEffect(() => {
+    agentChatIdRef.current = agentChatId;
+  });
   const handedOffTranscript = useConversationTranscript(inChatTranscript ? null : agentChatId);
   const transcripts = useConversationTranscripts();
   const transcriptsRef = useRef(transcripts);
-  transcriptsRef.current = transcripts;
+  useInsertionEffect(() => {
+    transcriptsRef.current = transcripts;
+  });
   // Follow chat `id` from here on; the returned function puts back the one
   // followed before, for a send that did not start.
   const followAgentChat = (id) => {
@@ -1203,7 +1318,9 @@ export function ArtifactViewer({
   const handedOffRef = useRef(false);
   useEffect(() => { handedOffRef.current = false; }, [open, artifact?.id]);
   const latestRef = useRef({});
-  latestRef.current = { workspace, artifact, pub, reviewsPublish };
+  useInsertionEffect(() => {
+    latestRef.current = { workspace, artifact, pub, reviewsPublish };
+  });
   useEffect(() => {
     const watch = turnWatchRef.current;
     if (!open) {
@@ -1216,7 +1333,7 @@ export function ArtifactViewer({
       const handedOff = handedOffRef.current;
       handedOffRef.current = false;
       void (async () => {
-        let head = null;
+        let head;
         try {
           const { workspace: ws, artifact: card } = latestRef.current;
           const data = await loadArtifactRevisions(card, ws.source?.path || null);
@@ -1359,6 +1476,12 @@ export function ArtifactViewer({
       void setCommentStatus(threadId, 'open');
     },
   });
+  const voiceChangeTitle = artifact?.title || artifact?.path?.split('/').pop() || '';
+  const quickEditSend = quickEdit.send;
+  const workspaceDirty = !!workspace.dirty;
+  useEffect(() => {
+    voiceChangeRef.current = { can: canQuickEdit, dirty: workspaceDirty, send: quickEditSend, title: voiceChangeTitle };
+  }, [canQuickEdit, workspaceDirty, quickEditSend, voiceChangeTitle]);
 
   // The publish review's choices (ENG-4409). Publish this change re-publishes
   // the draft to the same link with the same access (usePublish update), then
@@ -1463,10 +1586,12 @@ export function ArtifactViewer({
   // width. Turning it off with unsaved text asks first.
   // A document (ENG-4687) has no text to edit: its source is binary, and a
   // text file an older server sends beside it isn't the document.
-  const canSource = !!workspace.source && !workspace.source.binary && !documentType
+  const canSource = !compact && !!workspace.source && !workspace.source.binary && !documentType
     && workspace.capabilities?.canEdit !== false;
   const sourceOn = layers.source && canSource;
-  sourceOnRef.current = sourceOn;
+  useInsertionEffect(() => {
+    sourceOnRef.current = sourceOn;
+  });
   // Leaving Live edit for Comments, Stats or the plain preview (ENG-4455):
   // the preview goes to where the editor was, so the user stays on the slide
   // they were working on. The preview can only take a place as it loads, so
@@ -1536,7 +1661,7 @@ export function ArtifactViewer({
 
   if (!open || !artifact) return null;
 
-  const title = artifact.title || artifact.path?.split('/').pop();
+  const title = shownTitle || artifact.title || artifact.path?.split('/').pop();
   const isPublished = !!pub.publishedUrl;
 
   // Open the local file only when the file is actually on this machine
@@ -1745,6 +1870,14 @@ export function ArtifactViewer({
   // Resolved and dismissed ones are done with.
   const openCommentCount = (comments.threads || []).filter(isOpenThread).length;
   const railTabs = [
+    compact && canQuickEdit && {
+      id: 'ask',
+      icon: Ico.edit(16),
+      label: t('rail.askChange'),
+      description: t('rail.askChangeHint'),
+      pressed: false,
+      onSelect: () => setBarFocusRequest((n) => n + 1),
+    },
     canSource && {
       id: 'source',
       icon: Ico.edit(16),
@@ -1918,7 +2051,9 @@ export function ArtifactViewer({
     setTextSelection,
   };
 
-  const headerLayout = {
+  // A phone's viewer is always full screen (a sheet, ui/Modal), so it offers
+  // no maximize or restore.
+  const headerLayout = phone ? null : {
     ...layout,
     onToggle: toggleLayout,
   };
@@ -1941,6 +2076,7 @@ export function ArtifactViewer({
         address={addressModel}
         layout={headerLayout}
         onClose={requestClose}
+        onRename={workspace.capabilities?.canRename && !workspace.comparison ? handleRename : null}
       />
 
       {workspace.currentRevision && (
@@ -1968,6 +2104,20 @@ export function ArtifactViewer({
       )}
       {tabError && (
         <div className="artifact-workspace-notice" role="alert">{tabError}</div>
+      )}
+      {notice && (notice.kind !== 'linkUnsupported' || isPublished) && (
+        <div className="artifact-workspace-notice" role={notice.kind === 'linkUnsupported' ? 'status' : 'alert'}>
+          {notice.kind === 'error' && t('viewer.renameFailed', { message: notice.message })}
+          {notice.kind === 'linkUnsupported' && t('viewer.renameLinkUnsupported')}
+          {notice.kind === 'linkFailed' && (
+            <>
+              {t('viewer.renameLinkFailed')}{' '}
+              <button type="button" className="underline" onClick={() => handleRename(title)}>
+                {t('viewer.renameRetry')}
+              </button>
+            </>
+          )}
+        </div>
       )}
       {changedElsewhere && (
         <button type="button" className="artifact-feedback-notice" onClick={reloadChangedElsewhere}>
@@ -2113,10 +2263,21 @@ export function ArtifactViewer({
         <ViewerModeRail
           label={t('rail.ariaLabel')}
           tabs={railTabs}
+          tools={callShortcut ? [{
+            id: 'voice',
+            icon: Ico.voice(16),
+            label: callShortcut.label,
+            description: callShortcut.onClick && !callShortcut.live ? t('rail.voiceHint') : '',
+            live: Boolean(callShortcut.live),
+            disabled: Boolean(callShortcut.disabled),
+            onSelect: callShortcut.onClick,
+          }] : []}
           actions={openChatAction ? [openChatAction] : []}
           panelId={sidePanelId}
         />
       </div>
+
+      {callCard && <div className="artifact-viewer-call">{callCard}</div>}
 
       {canQuickEdit && (
         <QuickEditBar

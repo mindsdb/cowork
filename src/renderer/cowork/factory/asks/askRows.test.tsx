@@ -4,13 +4,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { ask, minutesAgo } from '../inbox/inboxFixtures';
 import { askRow, checksTab, closeDetails, openDetails } from './askRowsTesting';
+import { isRowKey } from './AskRow';
 import { FactoryAskCards, type FactoryAskCardsProps } from './FactoryAskCards';
 import type { FactoryAsk } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
+import { forgetSpawnChecks } from '../start/spawnChecks';
 
 const project = vi.hoisted(() => vi.fn(async (): Promise<{ resources: unknown[] }> => ({ resources: [] })));
 const openSettings = vi.hoisted(() => vi.fn());
-vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => openSettings }));
+vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => openSettings, useOpenBackendSettings: () => vi.fn() }));
 vi.mock('../../code/api', () => ({
   codingApi: { project, models: async () => ({ items: [] }) },
   projectResources: (read: { resources: unknown[] }) => read.resources,
@@ -198,7 +200,7 @@ describe("a row's Details", () => {
     expect([...foot.querySelectorAll('button')].slice(-2)).toEqual([notNow, start]);
     await waitFor(() => expect(notNow).toBeEnabled());
     await userEvent.click(notNow);
-    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('handoff', { decision: 'not_now', opened_seq: 7 });
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('handoff', { decision: 'not_now', opened_seq: 7, memory_level: null });
     expect(details.getByRole('tab', { name: 'Hand-off' })).toBeVisible();
   });
 
@@ -221,5 +223,75 @@ describe("a row's Details", () => {
     const card = details.getByRole('note');
     expect(card).toHaveTextContent(/Clone this project's repository/);
     expect(within(card).queryByRole('button', { name: 'Project settings' })).toBeNull();
+  });
+});
+
+/* Starting again on Anton meets Anton's refusal again, so the row names the
+   refusal, as the Start box does, where any other failure asks for a Retry. */
+describe("a kept Start's failure on its row", () => {
+  it.each([
+    [{ code: 'anton_too_old', problem: 'too_old', installed: '2.26.12.10.1rc4', required: '2.26.12.10.1rc5.dev0' },
+      'Anton 2.26.12.10.1rc4 is too old for Factory', false],
+    [{ code: 'go_refused', go: 'anton_git_source_unwritable' },
+      'Anton can’t stage changes in a repository outside this Project. Open that repository as the Project folder, then start again.', false],
+    [{ code: 'anton_port_name_not_supported', port: 'web-ui' },
+      'Anton can’t pass the port web-ui to its cells. Rename it in Project settings, then start again.', false],
+    [{ code: 'go_refused', go: 'anton_port_name_not_supported' },
+      'Anton can’t pass a configured port to its cells. Rename the port in Project settings, then start again.', false],
+    [{ code: 'go_refused', go: 'anton_start_failed' }, 'Couldn’t start this agent. Try again.', true],
+  ] as const)('shows %o as "%s", with Retry: %s', async (refusal, text, retry) => {
+    const anton = handoff({ proposal: { ...handoff().proposal!, harness: 'anton', launch_mode: null } });
+    const onAnswer = vi.fn(async () => ({ ok: false, refusal }) as const);
+    const kept = (ask: FactoryAsk) =>
+      <FactoryAskCards layout="rows" retainStarts asks={[ask]} onAnswer={onAnswer} onOpenTerminal={vi.fn()} />;
+    const view = render(kept(anton));
+    const row = () => within(document.querySelector<HTMLElement>('.factory-ask-row[data-factory-ask="handoff"]')!);
+    await waitFor(() => expect(row().getByRole('button', { name: /^Start/ })).toBeEnabled());
+    await userEvent.click(row().getByRole('button', { name: /^Start/ }));
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledOnce());
+    /* The go closed the ask. */
+    view.rerender(kept({ ...anton, state: 'answered', decision: 'start' }));
+    expect(await row().findByText(text)).toBeVisible();
+    expect(row().queryByRole('button', { name: 'Retry' }) !== null).toBe(retry);
+    expect(row().getByRole('button', { name: 'Details Error ' + text })).toBeVisible();
+  });
+
+  /* A reload empties the refusals the window kept: the row of the ask the
+     sidecar reopened for Anton's refusal names it from the reason alone. */
+  it.each([
+    ['anton_too_old', 'The Anton in Cowork’s service can’t run Factory agents. Update it in Settings › Backend, then start again.'],
+    ['anton_git_source_unwritable',
+      'Anton can’t stage changes in a repository outside this Project. Open that repository as the Project folder, then start again.'],
+    ['anton_port_name_not_supported',
+      'Anton can’t pass a configured port to its cells. Rename the port in Project settings, then start again.'],
+  ] as const)('names a reopened ask\'s %s after a reload, with no Retry', async (reason, text) => {
+    forgetSpawnChecks();
+    render(rows([handoff({
+      opened_seq: 8, launch_failure_reason: reason, proposal: { ...handoff().proposal!, harness: 'anton', launch_mode: null },
+    })]));
+    const row = () => within(document.querySelector<HTMLElement>('.factory-ask-row[data-factory-ask="handoff"]')!);
+    expect(await row().findByText(text)).toBeVisible();
+    expect(row().queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(row().getByRole('button', { name: 'Details Error ' + text })).toBeVisible();
+  });
+});
+
+describe("a row's chord", () => {
+  it.each([
+    [true, { metaKey: true }, true],
+    [true, { ctrlKey: true }, false],
+    [true, { metaKey: true, ctrlKey: true }, false],
+    [false, { ctrlKey: true }, true],
+    [false, { metaKey: true }, false],
+    [false, { ctrlKey: true, shiftKey: true }, false],
+    [false, { ctrlKey: true, altKey: true }, false],
+    [false, { ctrlKey: true, repeat: true }, false],
+  ])('takes Enter on macOS (%s) with %o: %s', (mac, keys, taken) => {
+    const seen: boolean[] = [];
+    /* A row's wrapper takes its keys, as AskRow's does. */
+    render(<div role="presentation" data-testid="row" onKeyDown={event => { seen.push(isRowKey(event, mac)); }} />);
+    fireEvent.keyDown(screen.getByTestId('row'), { key: 'Enter', ...keys });
+    fireEvent.keyDown(screen.getByTestId('row'), { key: 'a', ...keys });
+    expect(seen).toEqual([taken, false]);
   });
 });

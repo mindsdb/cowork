@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { WorkItemActionsProvider } from '../keys/workItemActions';
+import { WorkItemActionsProvider, type WorkItemActions } from '../keys/workItemActions';
 import { WorkItemsList } from './WorkItemsList';
 import { ask, fourGroups, NOW, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxSnapshot, type WorkItemsTab } from './inboxModel';
@@ -33,19 +33,22 @@ function inboxData(): InboxSnapshot {
 }
 
 /* The list with its own chips, as useFactoryInbox keeps them. */
-function List({ tab = 'open', showItem = vi.fn(), initial = [] }: { tab?: WorkItemsTab; showItem?: (id: string) => void; initial?: FilterChip[] }) {
-  const data = inboxData();
+function List({ tab = 'open', showItem = vi.fn(), initial = [], data = inboxData(), actions = {}, edit }: {
+  tab?: WorkItemsTab; showItem?: (id: string) => void; initial?: FilterChip[]; data?: InboxSnapshot; actions?: WorkItemActions;
+  edit?: (data: InboxSnapshot) => void;
+}) {
+  edit?.(data);
   const entries = buildEntries(data);
   const [chips, setChips] = useState<FilterChip[]>(initial);
   const inbox: FactoryInbox = {
-    chips, setChips, openAskCount: data.open_asks.length, newAskCount: 0, markAsksSeen: vi.fn(), showNotification: vi.fn(),
+    chips, setChips, openAskCount: data.open_asks.length, newAskCount: 0, markAsksSeen: vi.fn(), showNotification: vi.fn(), markRead: vi.fn(),
     entries, latest: entries, asks: data.open_asks, answer: vi.fn(), undoRuleSave: vi.fn(), pendingUpdates: 0, applyUpdates: vi.fn(),
     showItem, showList: vi.fn(), showTab: vi.fn(),
-    load: { snapshot: data, stale: false, failed: false, loading: false, syncedAt: null, retry: vi.fn() },
+    load: { snapshot: data, stale: false, failed: false, live: true, loading: false, syncedAt: null, retry: vi.fn() },
     view: { kind: 'list', tab }, releaseList: vi.fn(),
     holdHandlers: () => ({ onFocus: vi.fn(), onBlur: vi.fn(), onPointerEnter: vi.fn(), onPointerLeave: vi.fn() }),
   };
-  return <WorkItemActionsProvider value={{}}>
+  return <WorkItemActionsProvider value={actions}>
     <WorkItemsList inbox={inbox} projectName={id => (id === 'p1' ? 'Compiler' : undefined)} />
   </WorkItemActionsProvider>;
 }
@@ -72,15 +75,54 @@ describe('the Work items list', () => {
     expect(titles('Combined')).toEqual(['G combined']);
   });
 
-  it("times a closed work item from its record's last change, with its own mark", () => {
+  it('shows Took and the first upper bound, Took alone, or the existing date for an older item', () => {
+    const data = inboxData();
+    data.work_items.push(
+      workItem(8, { title: 'With estimate', state: 'done', took_hours: 4 + 1 / 6, first_estimate_high_hours: 3 }),
+      workItem(9, { title: 'Without estimate', state: 'done', took_hours: 0, first_estimate_high_hours: null }),
+    );
+    render(<List data={data} tab="done" />);
+    expect(within(row('With estimate')).getByText('Done · took 4.167 h, estimate 3 h')).toBeVisible();
+    expect(within(row('Without estimate')).getByText('Done · took 0 h')).toBeVisible();
+    expect(row('Without estimate')).not.toHaveTextContent('estimate 0 h');
+    expect(row('E done')).not.toHaveTextContent('took');
+    expect(within(row('E done')).getByText('Done Tue, Dec 1')).toBeInTheDocument();
+  });
+
+  it("times a closed work item from its record's last change, with its own mark and the full date on hover", () => {
     render(<List tab="all" />);
-    expect(within(row('E done')).getByText('Done Tue')).toHaveClass('sr-only');
+    expect(within(row('E done')).getByText('Done Tue, Dec 1')).toHaveClass('sr-only');
     expect(row('E done').querySelector('.factory-row__time svg')).toHaveClass('lucide-check');
-    expect(within(row('F dropped')).getByText('Dropped Tue')).toHaveClass('sr-only');
-    expect(within(row('G combined')).getByText('Combined Tue')).toHaveClass('sr-only');
+    expect(row('E done').querySelector('.factory-time')?.getAttribute('title')).toMatch(/^Tuesday, December 1, 2026(?:,| at) 10:00\sAM$/);
+    expect(within(row('F dropped')).getByText('Dropped Tue, Dec 1')).toHaveClass('sr-only');
+    expect(within(row('G combined')).getByText('Combined Tue, Dec 1')).toHaveClass('sr-only');
     expect(row('G combined').querySelector('.factory-row__time svg')).toHaveClass('lucide-git-merge');
     expect(row('F dropped').querySelector('.factory-work-step')).toBeNull();
     expect(row('G combined').querySelector('.factory-work-step')).toBeNull();
+  });
+
+  it('distinguishes brief work from zero with and without an estimate', () => {
+    const data = inboxData();
+    const brief = 0.056315 / 3600;
+    data.work_items.push(
+      workItem(8, { title: 'Brief', state: 'done', took_hours: brief }),
+      workItem(9, { title: 'Brief, estimated', state: 'done', took_hours: brief, first_estimate_high_hours: 4 }),
+      workItem(10, { title: 'Zero', state: 'done', took_hours: 0 }),
+      workItem(11, { title: 'Zero, estimated', state: 'done', took_hours: 0, first_estimate_high_hours: brief }),
+    );
+    render(<List data={data} tab="done" />);
+    expect(within(row('Brief')).getByText('Done · took less than 0.001 h')).toBeVisible();
+    expect(within(row('Brief, estimated')).getByText('Done · took less than 0.001 h, estimate 4 h')).toBeVisible();
+    expect(within(row('Zero')).getByText('Done · took 0 h')).toBeVisible();
+    expect(within(row('Zero, estimated')).getByText('Done · took 0 h, estimate less than 0.001 h')).toBeVisible();
+  });
+
+  it.each(['done', 'all'] as const)('shows measured hours on %s after an item closes before its reminder', tab => {
+    const data = inboxData();
+    const snoozed_until = new Date(NOW + 86_400_000).toISOString();
+    data.work_items.push(workItem(8, { title: 'Closed early', state: 'done', snoozed_until, took_hours: 2, first_estimate_high_hours: 3 }));
+    render(<List data={data} tab={tab} />);
+    expect(within(row('Closed early')).getByText('Done · took 2 h, estimate 3 h')).toBeVisible();
   });
 
   it('gives a row its kind, step, asks and PR chips, its due day and its rule count', async () => {
@@ -96,8 +138,34 @@ describe('the Work items list', () => {
     expect(b.getByText('2 PRs')).toBeVisible();
     expect(b.getByText('PRs #806, #811')).toHaveClass('sr-only');
     await userEvent.click(b.getByRole('button', { name: '1 rule to review' }));
-    expect(showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(2));
+    expect(showItem).toHaveBeenCalledExactlyOnceWith(workItemUuid(2), 'work_item');
     expect(within(row('D to-do')).getByText('To-do')).toHaveClass('factory-chip');
+  });
+
+  it('marks a New row after its title with the dot, its line and the accent edge, and leaves the others plain', () => {
+    render(<List edit={data => {
+      data.unread.push({ entry_key: workItemUuid(2), last_read_seq: 3, marked_seq: 9, unread_reason: 'ci.failing',
+        unread_params: { checks: ['unit', 'lint'] } });
+    }} />);
+    const b = row('B runs');
+    expect(b).toHaveAttribute('data-new');
+    const mark = b.querySelector('.factory-row__context .factory-work-new')!;
+    expect(within(mark as HTMLElement).getByRole('img', { name: 'New' })).toHaveClass('factory-new-dot');
+    expect(mark).toHaveTextContent('CI failing: unit, lint');
+    expect(row('A asks')).not.toHaveAttribute('data-new');
+    expect(row('A asks').querySelector('.factory-new-dot')).toBeNull();
+  });
+
+  it('keeps a reminded work item off Open and shows it on All as Reminded later', () => {
+    const remind = (data: InboxSnapshot) => {
+      data.work_items[2] = { ...data.work_items[2], snoozed_until: new Date(NOW + 86_400_000).toISOString() };
+    };
+    const { unmount } = render(<List edit={remind} />);
+    expect(screen.queryByRole('button', { name: 'C stopped' })).toBeNull();
+    expect(screen.getAllByRole('tab')[0]).toHaveTextContent('Open 3');
+    unmount();
+    render(<List tab="all" edit={remind} />);
+    expect(within(row('C stopped')).getByText('Reminded later')).toBeVisible();
   });
 
   it('folds a group under its bar', async () => {
@@ -140,5 +208,17 @@ describe('the Work items list', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(titles('Needs you')).toEqual(['A asks']);
     expect(screen.getByRole('button', { name: 'Filter' })).toHaveFocus();
+  });
+
+  it('says a to-do Mark done ended was marked done, and offers Reopen on it as on a done work item', async () => {
+    const reopen = vi.fn();
+    const data = inboxData();
+    data.work_items.push(workItem(8, { item_type: 'todo', title: 'H marked done', state: 'done', closed_reason: 'done', updated_at: TUESDAY }));
+    render(<List tab="done" data={data} actions={{ reopen }} />);
+    expect(row('H marked done')).toHaveTextContent('Done · marked done');
+    expect(row('E done')).not.toHaveTextContent('marked done');
+    await userEvent.click(within(row('H marked done')).getByRole('button', { name: 'Reopen' }));
+    expect(reopen).toHaveBeenCalledExactlyOnceWith(workItemUuid(8));
+    expect(within(row('E done')).getByRole('button', { name: 'Reopen' })).toBeVisible();
   });
 });

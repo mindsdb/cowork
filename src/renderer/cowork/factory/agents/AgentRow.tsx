@@ -1,39 +1,56 @@
 /*
- * One agent in the Agents list, as Factory's dense row: its state dot, its
- * kind's name and its work item's title on the left, then its chips (the
- * harness and model, the effort meter, Ultracode, a Codex agent's access mode
- * and its open asks), Open Terminal while it waits on a prompt in its
- * terminal, its time as an icon and a value, its cost with Show cost on, and
- * its "⋮" menu. The row grows a second line only for what the chips can't
- * say: what Cowork can't see of the agent, what it started without, its
- * state's own line with Stop now or Force stop beside it, or "Working on
- * your notes, from the tray · 3 min" in a plain line's place while a tray
- * send to the agent is `read` (trayReadingSince), its records line,
- * the cost's notes, a stop request's answer and what waits to be typed into
- * its tab. Once the user deleted its records, "records deleted" stands in
- * place of its time and cost.
+ * One agent in the Agents list, as Factory's dense row on one set of columns:
+ * its state dot and its kind's name, its state in a word with one time
+ * ("Waiting on you · 34 min", and the date once a day has passed), its step,
+ * then its chips (the harness and model, the effort meter, Ultracode, a Codex
+ * agent's access mode and its open asks), Open Terminal while it waits on a
+ * prompt in its terminal, Resume, its cost with Show cost on, and its "⋮"
+ * menu. The row's work item is its group's bar, so the row doesn't name it.
+ * The row grows a second line only for what the columns can't say: what
+ * Cowork can't see of the agent, what it started without, its state's own
+ * line with Stop now or Force stop beside it, or "Working on your notes,
+ * from the tray · 3 min" in a plain line's place while a tray send to the
+ * agent is `read` (trayReadingSince), its records line, the cost's notes, a
+ * stop request's answer and what waits to be typed into its tab.
+ *
+ * A step that ran more than once has one row, for its newest agent, and a
+ * small button after its step, "2 earlier attempts". Open, it lists each
+ * earlier attempt under the row, newest first, as a nested row: "Attempt 2",
+ * its state and time, why it was replaced with a Send back's note, Open and
+ * its cost. An attempt has no chips and no menu.
+ *
+ * An Anton agent that works or idles names the latest Library page its
+ * session wrote in place of its state's line, "Wrote a page: Retry limits in
+ * our other jobs · Open", in the progress tone, and Open shows the page in
+ * the Library. Under it, its own line lists a link to each Live Artifact its
+ * chat made, "Artifacts: Sync dashboard", and a link opens that artifact in
+ * Cowork's Artifacts view.
  *
  * The name opens the agent's page, and so does a press on the row outside its
  * buttons. The menu offers Open, Stop, Stop now, End agent and Delete
  * records…, which stays off while the agent runs. Stop's item says on hover
  * that the agent writes a note on where it is, then stops, and keyboard and
- * screen-reader users get the same words as its description. An Anton
- * agent's menu offers Stop now but not Stop, and a row that already took Stop
- * offers no second one.
+ * screen-reader users get the same words as its description. A row that
+ * already took Stop offers no second one.
  *
- * The coordinator's row is one line in the coordinator's group: "Coordinator",
- * its project, its harness and model, its effort meter, "open 2 h 40 min" in
- * words, its state and Open, which shows its page. Its dot shows its state,
- * and it draws no box, as R9-Agents-Linear-v5 draws it.
+ * The coordinator's row is one line in the coordinator's group on the same
+ * columns: "Coordinator", its state and time, its project where a step
+ * would read, its harness and model, its effort meter and Open, which shows
+ * its page and sits at the row's end, since the row has no cost and no menu.
+ * A stopped coordinator says how it stopped on a second line. Its dot shows
+ * its state, and it draws no box.
  */
 import { useId, type MouseEvent, type ReactNode, type Ref } from 'react';
-import { Terminal } from 'lucide-react';
+import { ChevronDown, ChevronRight, Terminal } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { cn } from '../../lib/cn';
+import type { ArtifactViewerArtifact } from '../../components/artifact';
+import { displayTitle } from '../../components/artifacts/ArtifactIcon';
 import type { StatusTone } from '../../components/collection/StatusDot';
 import { OverflowMenu } from '../../components/OverflowMenu';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
+import { Icon } from '../../components/ui/Icon';
 import { Tooltip } from '../../components/ui/Tooltip';
 import type { MenuItem } from '../../components/ui/Menu';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
@@ -41,21 +58,24 @@ import { MindsHubAccessNotice, type MindsHubAccess } from '../agent/MindsHubAcce
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { useAgentResume } from '../resume/AgentResume';
 import { useRelaunch } from '../agent/useRelaunch';
-import type { AgentGroup, InboxAgent, LineCode, SessionCost } from '../inbox/inboxModel';
+import type { AgentLatestPage } from '../../../../shared/factory-contract';
+import { isWaitingChangeCard } from '../../../../shared/factory-notifications';
+import type { FactoryAsk } from '../asks/types';
+import type { AgentGroup, InboxAgent, SessionCost } from '../inbox/inboxModel';
 import { AgentMailBadge, hasMailStatus } from '../agent/AgentMailBadge';
-import { duration, hoursAndMinutes } from '../inbox/inboxLabels';
-import {
-  AccessChip, AttentionChip, DenseRow, EffortChip, PartTime, PropertyChip, UltracodeChip, type DotState, type RowChips,
-} from '../parts';
+import { duration } from '../inbox/inboxLabels';
+import type { OpenLibraryTab } from '../library/LibraryPage';
+import { AccessChip, AttentionChip, DenseRow, EffortChip, PropertyChip, UltracodeChip, type DotState, type RowChips } from '../parts';
 import { trayReadingSince, useOpenTraySends } from '../library/openTraySends';
 import { queueOf, useSendQueue } from '../queue/sendQueueStore';
 import { SendQueueList } from '../queue/SendQueueList';
 import { StopNowResult, useStopRequests, type StopNowOptions } from '../useStopNow';
 import {
-  agentTitle, costCell, harnessModel, lineTone, offersStop, offersStopNow, recordsLine, rowTime, stateLine, timeInState, toolsLine,
-  watchLine, type CostCell, type LineTone,
+  agentTitle, costAlone, costCell, harnessModel, lineTone, offersStop, offersStopNow, recordsLine, rowLabel, rowStateTime, stateLine,
+  stateWord, stepText, toolsLine, watchLine, writtenPage, type CostCell, type LineTone, type StateTime,
 } from './agentsLabels';
-import { canDeleteRecords } from './agentsModel';
+import { canDeleteRecords, coordinatorOf, type AgentsAttempt, type RowStep } from './agentsModel';
+import type { AttemptEnd } from './attemptReasons';
 import './agents-list.css';
 
 export const GROUP_TONES: Record<AgentGroup, StatusTone> = {
@@ -73,7 +93,7 @@ const TONE_INK: Record<LineTone, string> = {
 };
 
 /* Each group's dot, as its group bar shows it. */
-export const GROUP_DOTS: Record<AgentGroup, DotState> = {
+const GROUP_DOTS: Record<AgentGroup, DotState> = {
   needs_you: 'needs_you', working: 'working', idle: 'idle', stopped: 'stopped', ended: 'done',
 };
 
@@ -83,11 +103,30 @@ export function agentDot(agent: InboxAgent): DotState {
   return agent.state === 'failed' ? 'failed' : GROUP_DOTS[agent.group];
 }
 
+/* The coordinators whose change card waits on the user, by session: each
+   project's coordinator (coordinatorOf), the live one or else the last to
+   end, since the card stays after its coordinator ends. The card blocks no
+   agent, so the sidecar's own state for the coordinator never reads needs
+   you for it. */
+export function changeCardCoordinators(rows: readonly InboxAgent[], asks: readonly FactoryAsk[]): ReadonlySet<string> {
+  const lit = new Set<string>();
+  for (const ask of asks) {
+    const coordinator = isWaitingChangeCard(ask) ? coordinatorOf(rows, ask.project_id) : undefined;
+    if (coordinator) lit.add(coordinator.session_id);
+  }
+  return lit;
+}
+
+/* A coordinator row's dot: needs you while its change card waits, else its own. */
+function coordinatorDot(agent: InboxAgent, changeWaits: boolean): DotState {
+  return changeWaits ? 'needs_you' : agentDot(agent);
+}
+
 /* The Coordinator group bar's dot, from its coordinators: needs you when any
    needs the user, else working when any works, else the first one's. So a
    second project's coordinator that waits on the user shows on the bar. */
-export function coordinatorsDot(coordinators: readonly InboxAgent[]): DotState {
-  const dots = coordinators.map(agentDot);
+export function coordinatorsDot(coordinators: readonly InboxAgent[], changeWaits: ReadonlySet<string> = new Set()): DotState {
+  const dots = coordinators.map(agent => coordinatorDot(agent, changeWaits.has(agent.session_id)));
   return dots.includes('needs_you') ? 'needs_you' : dots.includes('working') ? 'working' : dots[0];
 }
 
@@ -127,11 +166,90 @@ function costNotesShow(cell: CostCell): boolean {
   return cell.kind === 'cost' && (cell.conversations !== null || cell.servedBy.length > 0 || cell.unpriced > 0);
 }
 
+interface PageLineProps {
+  page: AgentLatestPage;
+  projectId: string;
+  onOpenPage: OpenLibraryTab;
+}
+
+/* An Anton row's line for the latest Library page its session wrote, in the
+   progress tone: "Wrote a page: Retry limits in our other jobs · Open". Open
+   shows the page in the Library, or in the other pane with Cmd or Ctrl held,
+   as a finding's link on the work item page does. */
+function PageLine({ page, projectId, onOpenPage }: PageLineProps) {
+  const { t } = useTranslation('factoryAgents');
+  return <span className={cn('factory-agents__line', TONE_INK.progress)}>
+    {t('line.wrotePage', { title: page.title })}{t('row.separator')}
+    <button type="button" className="factory-agents__link" aria-label={t('row.openPage', { title: page.title })}
+      onClick={event => onOpenPage({ id: page.page_id, title: page.title, projectId }, event.metaKey || event.ctrlKey)}>
+      {t('row.open')}
+    </button>
+  </span>;
+}
+
+interface ArtifactLinksProps {
+  artifacts: readonly ArtifactViewerArtifact[];
+  onOpenArtifact: (artifact: ArtifactViewerArtifact) => void;
+}
+
+/* An Anton row's links to the Live Artifacts its chat made, on a line of
+   their own so the state's line keeps its shape: "Artifacts: Sync dashboard ·
+   Retry report". The links are one named list, and a screen reader skips the
+   separators between them. A link opens its artifact in Cowork's Artifacts
+   view. */
+function ArtifactLinks({ artifacts, onOpenArtifact }: ArtifactLinksProps) {
+  const { t } = useTranslation('factoryAgents');
+  return <span className="factory-agents__line text-ink-2">
+    {t('row.artifacts')}{' '}
+    <span role="list" aria-label={t('row.artifacts')}>
+      {artifacts.map((artifact, index) => <span role="listitem" key={artifact.path ?? index}>
+        {index > 0 && <span aria-hidden="true">{t('row.separator')}</span>}
+        <button type="button" className="factory-agents__link" onClick={() => onOpenArtifact(artifact)}>{displayTitle(artifact)}</button>
+      </span>)}
+    </span>
+  </span>;
+}
+
+/* A state word's ink: amber while the agent waits on the user, the progress
+   ink while it works, red once it failed, and the second ink otherwise. */
+function stateInk(agent: InboxAgent, needsYou = agent.group === 'needs_you'): string {
+  if (needsYou) return 'text-warning-text';
+  if (agent.state === 'failed') return 'text-danger';
+  return agent.group === 'working' ? TONE_INK.progress : 'text-ink-2';
+}
+
+/* The state column: the state's word, then the one time, with the full date
+   and time on hover. The word is a span, since the dark theme draws every
+   <b> in the first ink, whatever its class. */
+function StateCell({ state, ink }: { state: StateTime; ink: string }) {
+  const { t } = useTranslation('factoryAgents');
+  return <span className="factory-agents__state" title={state.title}>
+    <span className={cn('factory-agents__word', ink)}>{state.word}</span>{t('row.separator')}{state.time}
+  </span>;
+}
+
+/* The ids an earlier attempt's row and a head row's button share, so the
+   button names the rows it shows. */
+export function attemptRowId(listId: string, sessionId: string): string {
+  return `${listId}-attempt-${sessionId}`;
+}
+
 export interface AgentRowProps {
   mindsHubAccess?: MindsHubAccess;
   rowRef?: Ref<HTMLDivElement>;
   agent: InboxAgent;
-  workItemTitle: string | null;
+  /* What the step column says (workItemGroups). */
+  step: RowStep;
+  /* The step's earlier attempts, which the row's button counts. */
+  attempts: readonly AgentsAttempt[];
+  /* An ended agent in the All view: its name and state in the muted ink,
+     with no chips, no Open Terminal and no Resume (workItemGroups). */
+  quiet?: boolean;
+  /* Whether the attempts show under the row. */
+  attemptsOpen: boolean;
+  onToggleAttempts: () => void;
+  /* The id of the list the row and its attempts sit in. */
+  listId: string;
   cost: SessionCost | undefined;
   showCost: boolean;
   /* The agent's open asks (openAsksBySession). */
@@ -140,13 +258,21 @@ export interface AgentRowProps {
   /* Cowork's composer catalog, which names an Anton agent's model
      (pickParts), or undefined when the host has none. */
   models: readonly ModelPickerSource[] | undefined;
+  /* The Live Artifacts the agent's own chat made (agentArtifacts), which an
+     Anton row links to. */
+  artifacts: readonly ArtifactViewerArtifact[];
   onOpenAgent?: (id: string, terminalOnly?: boolean) => void;
+  /* Shows a Library page, for an Anton row's "Wrote a page" line. */
+  onOpenPage: OpenLibraryTab;
+  /* Opens an artifact in Cowork's Artifacts view. */
+  onOpenArtifact: (artifact: ArtifactViewerArtifact) => void;
   onEnd: (agent: InboxAgent) => void;
   onDeleteRecords: (agent: InboxAgent) => void;
 }
 
 export function AgentRow({
-  rowRef, agent, mindsHubAccess, workItemTitle, cost, showCost, asks, now, models, onEnd, onDeleteRecords, onOpenAgent,
+  rowRef, agent, mindsHubAccess, step, attempts, quiet = false, attemptsOpen, onToggleAttempts, listId, cost, showCost, asks, now, models,
+  artifacts, onEnd, onDeleteRecords, onOpenAgent, onOpenPage, onOpenArtifact,
 }: AgentRowProps) {
   const { t, i18n } = useTranslation('factoryAgents');
   const { t: inbox } = useTranslation('factoryInbox');
@@ -159,14 +285,20 @@ export function AgentRow({
      since each asks more of the user than the tray line does. */
   const reading = trayReadingSince(useOpenTraySends(), agent.session_id);
   const readingSince = reading && lineTone(agent.line_code) === 'plain' ? reading : null;
-  const line = readingSince ? t('line.trayWorking', { time: duration(inbox, readingSince, now) })
+  const state = rowStateTime(t, inbox, agent, now, i18n.language);
+  const ownLine = readingSince ? t('line.trayWorking', { time: duration(inbox, readingSince, now) })
     : stateLine(t, inbox, agent, now, i18n.language);
+  /* A line that only repeats the state's word, as a plain "Failed" does, adds nothing under it. */
+  const line = ownLine === state.word ? null : ownLine;
   const tone: LineTone = readingSince ? 'progress' : lineTone(agent.line_code);
+  /* The tray line, about the user's own send, wins over the page an Anton
+     agent wrote last. */
+  const page = readingSince ? null : writtenPage(agent);
   const records = recordsLine(t, agent);
-  const cell: CostCell = showCost ? costCell(t, inbox, agent, cost) : { kind: 'none' };
+  const cell: CostCell = showCost ? costCell(agent, cost) : { kind: 'none' };
   const watch = watchLine(t, agent);
   const tools = toolsLine(t, agent);
-  const terminal = opensTerminal(agent);
+  const terminal = !quiet && opensTerminal(agent);
   const open = () => (onOpenAgent ?? openFactoryAgentPage)(agent.session_id);
   const terminalAction = () => onOpenAgent ? onOpenAgent(agent.session_id, true) : openFactoryAgentTerminal(agent.session_id);
   const { state: stopState, stop, stopNow } = useStopRequests(agent.session_id);
@@ -190,10 +322,11 @@ export function AgentRow({
       : agent.action_code === 'force_stop' ? { label: factoryT('stop.actions.force_stop'), options: { force: true } }
         : null;
 
-  const time = rowTime(t, inbox, agent, now, i18n.language);
+  const stepWords = stepText(t, step);
+  const picks = harnessModel(t, agent, models);
   const chips = [
     <NarrowDrops key="harness" step={3}>
-      <PropertyChip icon={Terminal}>{harnessModel(t, agent, models)}</PropertyChip>
+      <PropertyChip icon={Terminal}>{picks}</PropertyChip>
     </NarrowDrops>,
     <NarrowDrops key="effort" step={2}><EffortChip harness={agent.harness} level={agent.pick?.effort} /></NarrowDrops>,
     <NarrowDrops key="mode" step={1}>{agent.harness === 'codex_engine'
@@ -202,7 +335,7 @@ export function AgentRow({
     <AttentionChip key="asks" count={asks} />,
   ] as const satisfies RowChips;
 
-  const resumable = agent.action_code === 'resume' && !agent.records_deleted;
+  const resumable = !quiet && agent.action_code === 'resume' && !agent.records_deleted;
   const noteResume = agent.state === 'stopped' || agent.state === 'interrupted'
     || agent.line_code === 'interrupted_step' || agent.line_code === 'transcript_missing';
   const resume = useAgentResume();
@@ -211,17 +344,20 @@ export function AgentRow({
 
   const queued = queueOf(queues, agent.session_id) !== null;
   const stopAnswered = stopState === 'accepted' || stopState === 'failed';
-  const second = Boolean(watch || mindsHubAccess || tools || line || resumeFailed || records || costNotesShow(cell) || stopAnswered
-    || hasMailStatus(agent) || queued);
+  const second = Boolean(agent.codex_telemetry_missing || watch || mindsHubAccess || tools || line || page || artifacts.length > 0 || resumeFailed || records
+    || costNotesShow(cell) || stopAnswered || hasMailStatus(agent) || queued);
   const detail = second ? <>
+    {agent.codex_telemetry_missing && <CodexTelemetryWarning />}
     {watch && <span className="factory-agents__line text-ink-2">{watch}</span>}
     {mindsHubAccess && <MindsHubAccessNotice sessionId={agent.session_id} access={mindsHubAccess} />}
     {tools && <span className="factory-agents__line text-ink-2">{tools}</span>}
-    {line && <span className="inline-flex min-w-0 max-w-full items-center gap-2">
-      <span className={cn('factory-agents__line', TONE_INK[tone])} data-tray-reading={readingSince ? '' : undefined}>{line}</span>
-      {lineAction && <Button size="xs" disabled={stopState === 'sending'}
-        onClick={() => { void stopNow(lineAction.options); }}>{lineAction.label}</Button>}
-    </span>}
+    {page ? <PageLine page={page} projectId={agent.project_id} onOpenPage={onOpenPage} />
+      : line && <span className="inline-flex min-w-0 max-w-full items-center gap-2">
+        <span className={cn('factory-agents__line', TONE_INK[tone])} data-tray-reading={readingSince ? '' : undefined}>{line}</span>
+        {lineAction && <Button size="xs" disabled={stopState === 'sending'}
+          onClick={() => { void stopNow(lineAction.options); }}>{lineAction.label}</Button>}
+      </span>}
+    {artifacts.length > 0 && <ArtifactLinks artifacts={artifacts} onOpenArtifact={onOpenArtifact} />}
     {resumeFailed && <span className="factory-agents__line text-danger" role="alert">{factoryT('agent.resumeFailed')}</span>}
     {records && <span className="factory-agents__line text-ink-2">{records}</span>}
     <CostNotes cell={cell} />
@@ -232,21 +368,29 @@ export function AgentRow({
 
   return <><DenseRow
     ref={rowRef} role="listitem" tabIndex={rowRef ? -1 : undefined}
-    className="factory-agents__row"
+    className={cn('factory-agents__row', quiet && 'factory-agents__row--quiet')}
     data-session-id={agent.session_id}
     onClick={event => { if (!fromControl(event)) open(); }}
     state={agentDot(agent)}
-    name={<button type="button" data-item-activator className="factory-agents__name" onClick={open}
-      aria-label={[title, workItemTitle].filter(Boolean).join(' · ')}>{title}</button>}
-    context={workItemTitle ?? undefined}
-    chips={chips}
-    action={terminal ? <Button size="xs" onClick={terminalAction}>{factoryT('asks.openTerminal')}</Button> : undefined}
-    time={agent.records_deleted
-      ? <span className="factory-agents__time-text">{t('time.recordsDeleted')}</span>
-      : time.kind === null ? <span className="factory-agents__time-text">{time.text}</span> : <PartTime kind={time.kind} value={time.value} />}
+    name={<button type="button" data-item-activator className="factory-agents__name" onClick={open} title={title}
+      aria-label={rowLabel({ title, state, step: stepWords, picks })}>{title}</button>}
+    context={<>
+      <StateCell state={state} ink={quiet ? 'text-ink-3' : stateInk(agent)} />
+      <span className="factory-agents__step">
+        {stepWords && <span className="factory-agents__step-text">{stepWords}</span>}
+        {attempts.length > 0 && <Button size="xs" className="factory-agents__attempts" aria-expanded={attemptsOpen}
+          aria-controls={attemptsOpen ? attempts.map(attempt => attemptRowId(listId, attempt.agent.session_id)).join(' ') : undefined}
+          onClick={onToggleAttempts}>
+          {t('attempts.button', { count: attempts.length })}
+          <Icon of={attemptsOpen ? ChevronDown : ChevronRight} size={12} />
+        </Button>}
+      </span>
+    </>}
+    chips={quiet ? [] : chips}
+    time={null}
     trailing={<>
-      {showCost && <span className="factory-agents__cost">{!agent.records_deleted && cell.kind === 'cost' ? cell.line : null}</span>}
-      <span className="factory-agents__menu">
+      <span className="factory-agents__buttons">
+        {terminal && <Button size="xs" onClick={terminalAction}>{factoryT('asks.openTerminal')}</Button>}
         {resumable && <Button size="xs" disabled={noteResume ? resume.pending : exitResume.pending}
           aria-label={agent.line_code === 'transcript_missing' ? t('resumeNote.startAgent') : factoryT('agent.resumeAgent', { agent: title })}
           onClick={event => {
@@ -254,6 +398,9 @@ export function AgentRow({
             if (noteResume) void resume.requestResume(agent.session_id, { origin: 'agents', anchor: event.currentTarget });
             else void exitResume.relaunch();
           }}>{agent.line_code === 'transcript_missing' ? t('resumeNote.startAgent') : factoryT('agent.resume')}</Button>}
+      </span>
+      {showCost && <span className="factory-agents__cost">{!agent.records_deleted && cell.kind === 'cost' ? cell.line : null}</span>}
+      <span className="factory-agents__menu">
         <OverflowMenu items={items} label={t('row.menu', { agent: title })} ariaLabel={t('row.actions')} />
         {stoppable && <span id={stopHintId} hidden>{t('row.stopHint')}</span>}
       </span>
@@ -269,10 +416,68 @@ function NarrowDrops({ step, children }: { step: 1 | 2 | 3; children: ReactNode 
   return <span className="factory-agents__drops" data-drop={step}>{children}</span>;
 }
 
+function CodexTelemetryWarning() {
+  const { t } = useTranslation('factory');
+  return <span className="factory-agents__line text-warning-text">{t('health.telemetry.codex_not_arriving')}</span>;
+}
+
+export interface AttemptRowProps {
+  rowRef?: Ref<HTMLDivElement>;
+  attempt: AgentsAttempt;
+  /* The step's name, such as "Build". */
+  stepTitle: string;
+  /* Why the attempt was replaced, or null while the history hasn't said. */
+  end: AttemptEnd | null;
+  listId: string;
+  cost: SessionCost | undefined;
+  showCost: boolean;
+  now: number;
+  onOpenAgent?: (id: string) => void;
+}
+
+/* One earlier attempt of a step, nested under the step's row on its columns:
+   "Attempt 2", its state and time, why it was replaced with a Send back's
+   note, Open, which shows the attempt's page, and its cost. */
+export function AttemptRow({ rowRef, attempt, stepTitle, end, listId, cost, showCost, now, onOpenAgent }: AttemptRowProps) {
+  const { t, i18n } = useTranslation('factoryAgents');
+  const { t: inbox } = useTranslation('factoryInbox');
+  const { agent, number } = attempt;
+  const open = () => (onOpenAgent ?? openFactoryAgentPage)(agent.session_id);
+  const state = rowStateTime(t, inbox, agent, now, i18n.language);
+  const name = t('attempts.name', { number });
+  const reason = end ? t('attempts.reasons.' + end.reason) : null;
+  const price = showCost && cost && !cost.cost_unavailable && !agent.records_deleted ? costAlone(cost) : null;
+  return <DenseRow
+    ref={rowRef} id={attemptRowId(listId, agent.session_id)} role="listitem" tabIndex={rowRef ? -1 : undefined}
+    className="factory-agents__row factory-agents__attempt"
+    data-session-id={agent.session_id}
+    onClick={event => { if (!fromControl(event)) open(); }}
+    name={<button type="button" data-item-activator className="factory-agents__name" onClick={open}
+      aria-label={[stepTitle, rowLabel({ title: name, state, step: reason, picks: null }), price].filter(Boolean).join(' · ')}>{name}</button>}
+    context={<>
+      <StateCell state={state} ink={stateInk(agent)} />
+      <span className="factory-agents__step">
+        {reason && <span className="factory-agents__reason">{reason}</span>}
+        {end?.note && <span className="factory-agents__step-text">{t('attempts.note', { note: end.note })}</span>}
+      </span>
+    </>}
+    detail={agent.codex_telemetry_missing && <CodexTelemetryWarning />}
+    time={null}
+    trailing={<>
+      <span className="factory-agents__buttons">
+        <Button size="xs" aria-label={t('attempts.openLabel', { number, agent: stepTitle })} onClick={open}>{t('attempts.open')}</Button>
+      </span>
+      {showCost && <span className="factory-agents__cost">{price}</span>}
+      <span className="factory-agents__menu" aria-hidden="true" />
+    </>} />;
+}
+
 export interface CoordinatorRowProps {
   mindsHubAccess?: MindsHubAccess;
   rowRef?: Ref<HTMLDivElement>;
   agent: InboxAgent;
+  /* Its change card waits on the user, so the row reads Waiting on you (changeCardCoordinators). */
+  changeWaits?: boolean;
   projectName?: (projectId: string) => string | undefined;
   now: number;
   /* Cowork's composer catalog, which names an Anton coordinator's model
@@ -284,32 +489,9 @@ export interface CoordinatorRowProps {
   onOpenAgent?: (id: string, terminalOnly?: boolean) => void;
 }
 
-/* The lines of a coordinator that stopped through Stop. */
-const WRAP_UP_STOPPED: ReadonlySet<LineCode> = new Set(['stopped_wrote_note', 'stopped_no_note']);
-
-/* What stands in the coordinator's time place. Its time open counts only
-   while it runs: a stopped coordinator shows its state's own line, or when it
-   stopped, instead. An ended coordinator, or one never launched, says
-   neither. Once the user deleted its records, as Delete all does, "records
-   deleted" stands in place of its time. */
-function coordinatorStanding(t: (key: string, vars?: Record<string, unknown>) => string,
-  inbox: (key: string, vars?: Record<string, unknown>) => string, agent: InboxAgent, now: number, locale: string): string | null {
-  const deleted = agent.records_deleted ? t('time.recordsDeleted') : null;
-  if (agent.group === 'stopped') {
-    const line = stateLine(t, inbox, agent, now, locale);
-    /* A stop's own line reads beside "open 2 h 40 min" and "stopped 11:40",
-       so it starts in lower case as they do. */
-    const quiet = line && agent.line_code !== null && WRAP_UP_STOPPED.has(agent.line_code)
-      ? line.charAt(0).toLocaleLowerCase(locale) + line.slice(1) : line;
-    return quiet ?? deleted ?? timeInState(t, inbox, agent, now, locale);
-  }
-  if (agent.launched_at && agent.group !== 'ended') {
-    return deleted ?? t('coordinator.open', { time: hoursAndMinutes(inbox, (now - Date.parse(agent.launched_at)) / 1000) });
-  }
-  return null;
-}
-
-export function CoordinatorRow({ rowRef, agent, mindsHubAccess, projectName, now, models, onOpen, onOpenAgent }: CoordinatorRowProps) {
+export function CoordinatorRow({
+  rowRef, agent, changeWaits = false, mindsHubAccess, projectName, now, models, onOpen, onOpenAgent,
+}: CoordinatorRowProps) {
   const { t, i18n } = useTranslation('factoryAgents');
   const { t: inbox } = useTranslation('factoryInbox');
   const { t: factoryT } = useTranslation('factory');
@@ -320,47 +502,55 @@ export function CoordinatorRow({ rowRef, agent, mindsHubAccess, projectName, now
     && (agent.state === 'stopped' || agent.state === 'interrupted' || agent.line_code === 'interrupted_step' || agent.line_code === 'transcript_missing');
   const terminal = opensTerminal(agent);
   const terminalAction = () => onOpenAgent ? onOpenAgent(agent.session_id, true) : openFactoryAgentTerminal(agent.session_id);
-  const standing = coordinatorStanding(t, inbox, agent, now, i18n.language);
+  /* A coordinator whose change card waits reads as one that waits on the user, as its dot shows. */
+  const time = rowStateTime(t, inbox, agent, now, i18n.language);
+  const state: StateTime = changeWaits ? { ...time, word: stateWord(t, { state: agent.state, group: 'needs_you' }) } : time;
+  /* A stopped coordinator's own line, such as how it was interrupted or that
+     it wrote its note, which its state's word alone doesn't say. */
+  const line = agent.group === 'stopped' ? stateLine(t, inbox, agent, now, i18n.language) : null;
   const records = recordsLine(t, agent);
   const project = projectName?.(agent.project_id);
+  const projectWords = project ? t('coordinator.project', { name: project }) : null;
   const picks = harnessModel(t, agent, models);
-  const group = t('groups.' + agent.group);
-  const second = Boolean(watch || mindsHubAccess || records || hasMailStatus(agent) || queueOf(queues, agent.session_id) !== null);
+  const title = inbox('agents.coordinator');
+  const second = Boolean(agent.codex_telemetry_missing || watch || mindsHubAccess || line || records || hasMailStatus(agent) || queueOf(queues, agent.session_id) !== null);
   return <><DenseRow
     ref={rowRef} role="listitem" tabIndex={rowRef ? -1 : undefined}
     className="factory-agents__row factory-agents__coordinator"
     data-session-id={agent.session_id}
     onClick={event => { if (onOpen && !fromControl(event)) onOpen(agent.session_id); }}
-    state={agentDot(agent)}
+    state={coordinatorDot(agent, changeWaits)}
     name={onOpen
       ? <button type="button" data-item-activator className="factory-agents__name" onClick={() => onOpen(agent.session_id)}
-        aria-label={t('coordinator.openLabel', { details: [project ? t('coordinator.project', { name: project }) : null, picks].filter(Boolean).join(' · ') || agent.name })}>
-        {inbox('agents.coordinator')}
+        aria-label={t('coordinator.openLabel', { details: [state.word, state.time, projectWords, picks].filter(Boolean).join(' · ') })}>
+        {title}
       </button>
-      : <span data-item-activator tabIndex={-1}>{inbox('agents.coordinator')}</span>}
-    context={project ? t('coordinator.project', { name: project }) : undefined}
+      : <span data-item-activator tabIndex={-1}>{title}</span>}
+    context={<>
+      <StateCell state={state} ink={stateInk(agent, changeWaits || agent.group === 'needs_you')} />
+      <span className="factory-agents__step">
+        {projectWords && <span className="factory-agents__step-text">{projectWords}</span>}
+      </span>
+    </>}
     chips={[
       <NarrowDrops key="harness" step={3}><PropertyChip icon={Terminal}>{picks}</PropertyChip></NarrowDrops>,
       <NarrowDrops key="effort" step={2}><EffortChip harness={agent.harness} level={agent.pick?.effort} /></NarrowDrops>,
     ]}
-    due={<>
-      {standing && <span className="factory-agents__standing">{standing}</span>}
-      {/* The dot shows the state; a screen reader hears its word. */}
-      <span className="sr-only">{group}</span>
-    </>}
-    action={terminal ? <Button size="xs" onClick={terminalAction}>{factoryT('asks.openTerminal')}</Button> : undefined}
     time={null}
-    trailing={(onOpen || resumable) && <span className="factory-agents__menu">
-      {resumable && <Button size="xs" disabled={resume.pending}
-        aria-label={agent.line_code === 'transcript_missing' ? t('resumeNote.startAgent') : factoryT('agent.resumeAgent', { agent: inbox('agents.coordinator') })}
-        onClick={event => { event.stopPropagation(); void resume.requestResume(agent.session_id, { origin: 'agents', anchor: event.currentTarget }); }}>
-        {agent.line_code === 'transcript_missing' ? t('resumeNote.startAgent') : factoryT('agent.resume')}
-      </Button>}
-      {onOpen && <Button size="xs" onClick={() => onOpen(agent.session_id)}>{t('row.open')}</Button>}
-    </span>}
+    trailing={<span className="factory-agents__buttons factory-agents__buttons--end">
+        {terminal && <Button size="xs" onClick={terminalAction}>{factoryT('asks.openTerminal')}</Button>}
+        {resumable && <Button size="xs" disabled={resume.pending}
+          aria-label={agent.line_code === 'transcript_missing' ? t('resumeNote.startAgent') : factoryT('agent.resumeAgent', { agent: title })}
+          onClick={event => { event.stopPropagation(); void resume.requestResume(agent.session_id, { origin: 'agents', anchor: event.currentTarget }); }}>
+          {agent.line_code === 'transcript_missing' ? t('resumeNote.startAgent') : factoryT('agent.resume')}
+        </Button>}
+        {onOpen && <Button size="xs" onClick={() => onOpen(agent.session_id)}>{t('row.open')}</Button>}
+      </span>}
     detail={second ? <>
+      {agent.codex_telemetry_missing && <CodexTelemetryWarning />}
       {watch && <span className="factory-agents__line text-ink-2">{watch}</span>}
       {mindsHubAccess && <MindsHubAccessNotice sessionId={agent.session_id} access={mindsHubAccess} />}
+      {line && <span className={cn('factory-agents__line', TONE_INK[lineTone(agent.line_code)])}>{line}</span>}
       {records && <span className="factory-agents__line text-ink-2">{records}</span>}
       <AgentMailBadge agent={agent} />
       <SendQueueList sessionId={agent.session_id} session={agent} className="factory-agents__queue" />

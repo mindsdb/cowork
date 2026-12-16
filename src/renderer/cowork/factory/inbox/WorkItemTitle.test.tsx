@@ -1,9 +1,10 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { createRef } from 'react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { patchWorkItem } from '../workItems';
 import { workItem, workItemUuid } from './inboxFixtures';
-import { WorkItemTitle } from './WorkItemTitle';
+import { WorkItemTitle, type WorkItemTitleHandle } from './WorkItemTitle';
 
 vi.mock('../workItems', () => ({ patchWorkItem: vi.fn() }));
 afterEach(() => vi.resetAllMocks());
@@ -65,4 +66,18 @@ it('keeps the typed draft across a refreshed snapshot and cancels back to the la
   expect(patchWorkItem).not.toHaveBeenCalled();
   await user.keyboard('{Escape}');
   expect(screen.getByRole('heading', { name: 'Rename from another window' })).toBeVisible();
+});
+
+it("draws its actions at the row's end, leaves them out of the field's row, and opens the field from its handle", async () => {
+  const handle = createRef<WorkItemTitleHandle>();
+  render(<WorkItemTitle ref={handle} item={workItem(12, { title: 'Fix import' })} meta={<span>NW-1</span>}
+    actions={<button type="button">More</button>} />);
+  const more = screen.getByRole('button', { name: 'More' });
+  expect(more.parentElement).toHaveClass('factory-wi-title__actions');
+  expect(more.parentElement?.previousElementSibling).toHaveTextContent('NW-1');
+  act(() => handle.current?.rename());
+  const field = screen.getByRole('textbox', { name: 'Work item title' });
+  expect(field).toHaveFocus();
+  expect(field).toHaveValue('Fix import');
+  expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
 });

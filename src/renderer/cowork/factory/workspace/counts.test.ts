@@ -6,7 +6,9 @@ import { factoryCountsOf, hasCount } from './counts';
 
 const inbox = (openAskCount: number, loaded: InboxSnapshot | null) => ({
   openAskCount,
-  load: { snapshot: loaded, loading: false, failed: false, stale: false, syncedAt: null, fileRead: 0, retry: () => {}, followUsage: () => () => {} },
+  load: {
+    snapshot: loaded, loading: false, failed: false, stale: false, live: true, syncedAt: null, fileRead: 0, retry: () => {}, followUsage: () => () => {},
+  },
 });
 
 describe('Factory counts', () => {
@@ -33,6 +35,14 @@ describe('Factory counts', () => {
     const loaded = inbox(1, snapshot({ open_asks: [card] }));
     expect(factoryCountsOf(loaded, 'auth').coordinatorWaiting).toBe(true);
     expect(factoryCountsOf(loaded, 'other').coordinatorWaiting).toBeUndefined();
+  });
+
+  it("lights the project's coordinator while its change card waits, and not once it is answered", () => {
+    const card = ask('change', { kind: 'work_item_change', project_id: 'auth', session_id: 'coord', work_item_id: null });
+    expect(factoryCountsOf(inbox(1, snapshot({ open_asks: [card] })), 'auth').coordinatorWaiting).toBe(true);
+    expect(factoryCountsOf(inbox(1, snapshot({ open_asks: [card] })), 'other').coordinatorWaiting).toBeUndefined();
+    const answered = { ...card, state: 'answered' as const };
+    expect(factoryCountsOf(inbox(0, snapshot({ open_asks: [answered] })), 'auth').coordinatorWaiting).toBeUndefined();
   });
 
   it('clears the project dot while its note is being written', () => {

@@ -704,7 +704,7 @@ describe('electron mode (bridge present)', () => {
     };
     /** A shell with UPDATE_STATE; `push` delivers a state from main. */
     const newerShell = (over: Record<string, unknown> = {}) => {
-      const ctl = { push: (_s: unknown) => {}, off: vi.fn() };
+      const ctl: { push: (s: unknown) => void; off: Fn } = { push: () => {}, off: vi.fn() };
       const bridge = setBridge({
         getUpdateState: vi.fn(async () => ({ action: null })),
         onUpdateState: vi.fn((cb: (s: unknown) => void) => { ctl.push = cb; return ctl.off; }),
@@ -1055,7 +1055,7 @@ describe('electron mode (bridge present)', () => {
   });
 
   it('a picked file is persisted to the connection before the pick reports success', async () => {
-    const { built, cleanup } = installFakeGooglePicker();
+    const { built } = installFakeGooglePicker();
     const calls = stubPickerFetch();
     const host = await importHost();
 
@@ -1383,6 +1383,22 @@ describe('electron mode (bridge present)', () => {
     };
     host = await importHost();
     await expect(host.getVersionInfo()).resolves.toMatchObject({ buildKind: null });
+  });
+
+  /* Desktop main tells the sidecar the language a launch names, so an Anton
+     agent's first turn answers in the language the app shows. */
+  it("names the app's language on each Factory launch", async () => {
+    const launch = vi.fn(async () => ({ ok: true }));
+    (window as unknown as Record<string, unknown>).antontron = { factoryLaunch: { launch } };
+    const host = await importHost();
+    const { changeLocale } = await import('../lib/i18n');
+    await changeLocale('pt-BR');
+    try {
+      await host.factoryLaunch.launch('ask_1', undefined, { expectedOpenedSeq: 3 });
+    } finally {
+      await changeLocale('en');
+    }
+    expect(launch).toHaveBeenCalledWith('ask_1', undefined, { expectedOpenedSeq: 3, uiLocale: 'pt-BR' });
   });
 });
 

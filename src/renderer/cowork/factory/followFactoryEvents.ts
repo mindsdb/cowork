@@ -14,11 +14,12 @@ import { readCursor } from './library/pages';
 
 export const RECONNECT_MS = 1_000;
 
-/* The parts of an event frame these views read: its kind, and the session
-   and data its envelope names. */
+/* The parts of an event frame these views read: its kind, and the session,
+   work item and data its envelope names. */
 export interface FollowedFrame {
   readonly kind: string;
   readonly sessionId: string | null;
+  readonly workItemId: string | null;
   readonly data: Readonly<Record<string, unknown>>;
 }
 
@@ -36,11 +37,12 @@ function frameOf(message: string): FollowedFrame | null {
   try {
     const frame: unknown = JSON.parse(message);
     if (typeof frame !== 'object' || frame === null) return null;
-    const { kind, session_id: sessionId, data } = frame as Record<string, unknown>;
+    const { kind, session_id: sessionId, work_item_id: workItemId, data } = frame as Record<string, unknown>;
     if (typeof kind !== 'string') return null;
     return {
       kind,
       sessionId: typeof sessionId === 'string' ? sessionId : null,
+      workItemId: typeof workItemId === 'string' ? workItemId : null,
       data: typeof data === 'object' && data !== null && !Array.isArray(data) ? data as Record<string, unknown> : {},
     };
   } catch {

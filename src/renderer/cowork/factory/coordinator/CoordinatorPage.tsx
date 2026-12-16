@@ -4,20 +4,22 @@
  * chat (CoordinatorPanel). Terminal is the coordinator's own Terminal, which
  * the agent page keeps mounted once it showed, so this page is the one place
  * it draws: every open of the coordinator's agent lands here
- * (coordinatorRoute). The right panel holds the Load card and Properties.
+ * (coordinatorRoute). Before a start, Terminal shows with one line that says
+ * when it fills. The right panel holds the Load card and Properties.
  */
 import { useState, type ComponentProps } from 'react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
-import { PanelRight } from 'lucide-react';
+import { Info } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { AgentMessages } from '../agent/AgentMessages';
 import { FactoryAgentTab } from '../agent/FactoryAgentTab';
+import { isWaitingChangeCard } from '../../../../shared/factory-notifications';
 import { coordinatorOf } from '../agents/agentsModel';
 import { harnessModel } from '../agents/agentsLabels';
-import type { AgentHarness } from '../inbox/inboxModel';
+import type { AgentGroup, AgentHarness } from '../inbox/inboxModel';
 import { hoursAndMinutes } from '../inbox/inboxLabels';
 import { useNow } from '../inbox/useNow';
-import { EffortChip, PillsRow, StateDot, ViewPill } from '../parts';
+import { EffortChip, PillsRow, StateDot, ViewPill, type DotState } from '../parts';
 import { agentDot } from '../agents/AgentRow';
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
@@ -45,6 +47,13 @@ export interface CoordinatorPageProps extends Omit<CoordinatorPanelProps, 'proje
 
 export { coordinatorOf } from '../agents/agentsModel';
 
+/* The header's state: the coordinator's group, its dot and its word. */
+interface HeaderState {
+  group: AgentGroup;
+  dot: DotState;
+  text: string;
+}
+
 export function CoordinatorPage({ route, projectId, projectName, inbox, active, focused, onOpenHarness, onBack, onOutcome,
   ...chat }: CoordinatorPageProps) {
   const { t } = useTranslation('factory');
@@ -65,10 +74,19 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
   const coordinator = owner ? rows.find(row => row.session_id === owner.session_id && row.project_id === projectId)
     : view.load.status === 'loaded' ? coordinatorOf(rows.filter(row => row.group === 'ended'), projectId) : undefined;
   const hasTerminal = coordinator?.harness === 'claude_code' || coordinator?.harness === 'codex_tab';
-  const section: Section = !coordinator || (picked === 'terminal' && !hasTerminal) ? 'chat' : picked;
+  /* The project has no coordinator, and none that ended left a Terminal. */
+  const terminalWaits = view.load.status === 'loaded' && !owner && !hasTerminal;
+  const section: Section = (picked === 'terminal' && !hasTerminal && !terminalWaits) || (picked === 'messages' && !coordinator) ? 'chat' : picked;
   const project = projectName ?? projectId;
-  const state = coordinator && coordinator.group !== 'ended'
-    ? coordinator.state ? inboxT('agentStates.' + coordinator.state) : agents('groups.' + coordinator.group) : null;
+  /* A change card waits on the user without blocking the coordinator, so the
+     sidecar's state for it reads on; the header reads Needs you meanwhile,
+     after the coordinator ends too. */
+  const changeWaits = inbox.load.snapshot?.open_asks.some(ask => ask.project_id === projectId && isWaitingChangeCard(ask)) ?? false;
+  const header: HeaderState | null = changeWaits ? { group: 'needs_you', dot: 'needs_you', text: agents('groups.needs_you') }
+    : coordinator && coordinator.group !== 'ended' ? {
+      group: coordinator.group, dot: agentDot(coordinator),
+      text: coordinator.state ? inboxT('agentStates.' + coordinator.state) : agents('groups.' + coordinator.group),
+    } : null;
   const openFor = coordinator?.launched_at && coordinator.group !== 'ended' && coordinator.group !== 'stopped'
     ? hoursAndMinutes(inboxT, (now - Date.parse(coordinator.launched_at)) / 1000) : null;
 
@@ -77,32 +95,36 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
       <header className="factory-coordinator-page__title">
         <h1>{t('workspace.coordinator')}</h1>
         <span className="factory-coordinator-page__project" title={project}>{agents('coordinator.project', { name: project })}</span>
-        {coordinator && state && <span role="status" className="factory-coordinator-page__state" data-group={coordinator.group}>
-          <StateDot state={agentDot(coordinator)} />{state}
+        {header && <span role="status" className="factory-coordinator-page__state" data-group={header.group}>
+          <StateDot state={header.dot} />{header.text}
         </span>}
       </header>
       <BaseTabs.Root value={section} onValueChange={value => setPicked(value as Section)} className="factory-coordinator-page__tabs">
         <PillsRow label={t('coordinatorPage.views')} actions={<button type="button" className="factory-coordinator-page__toggle"
-          aria-pressed={details} aria-label={details ? t('coordinatorPage.hideDetails') : t('coordinatorPage.showDetails')}
+          aria-pressed={details} aria-label={t('coordinatorPage.details')} title={t('coordinatorPage.details')}
           onClick={() => setDetails(open => !open)}>
-          <PanelRight aria-hidden="true" size={15} />
+          <Info aria-hidden="true" size={15} />
         </button>}>
           <ViewPill value="chat">{t('agent.chat')}</ViewPill>
-          {hasTerminal && <ViewPill value="terminal">{t('agent.terminal')}</ViewPill>}
+          {(hasTerminal || terminalWaits) && <ViewPill value="terminal">{t('agent.terminal')}</ViewPill>}
           {coordinator && <ViewPill value="messages" count={coordinator.unread_mail || undefined}>{t('agent.messages')}</ViewPill>}
         </PillsRow>
         <BaseTabs.Panel value="chat" keepMounted className="factory-coordinator-page__panel">
-          <CoordinatorChat key={JSON.stringify([chat.storeKey, projectId])} view={view} projectId={projectId} projectName={project} {...chat} />
+          <CoordinatorChat key={JSON.stringify([chat.storeKey, projectId])} view={view} projectId={projectId} projectName={project} {...chat}
+            active={active && section === 'chat'} />
         </BaseTabs.Panel>
         {hasTerminal && coordinator && <BaseTabs.Panel value="terminal" keepMounted className="factory-coordinator-page__panel">
           <FactoryAgentTab terminalAlone sessionId={coordinator.session_id} section="terminal" navigation={route}
             notification={route.notification} active={active && section === 'terminal'} focused={focused && section === 'terminal'}
             inbox={inbox} models={chat.models} modelMeta={chat.modelMeta} onOpenPage={chat.onOpenPage} onBack={onBack} onOutcome={onOutcome} />
         </BaseTabs.Panel>}
+        {terminalWaits && <BaseTabs.Panel value="terminal" className="factory-coordinator-page__panel">
+          <p role="status" className="factory-coordinator-page__empty">{t('coordinator.terminalWaits')}</p>
+        </BaseTabs.Panel>}
         {coordinator && <BaseTabs.Panel value="messages" className="factory-coordinator-page__panel factory-mail-panel">
           <AgentMessages key={JSON.stringify([chat.storeKey, projectId, inbox.load.snapshot?.epoch, coordinator.session_id])}
             sessionId={coordinator.session_id} name={coordinator.name} agent={coordinator}
-            active={active && section === 'messages'} chatIsTerminal={false} openConversation={() => setPicked('chat')} />
+            active={active && section === 'messages'} openConversation={() => setPicked('chat')} />
         </BaseTabs.Panel>}
       </BaseTabs.Root>
     </div>

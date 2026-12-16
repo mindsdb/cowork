@@ -5,7 +5,7 @@ import type { BeforeSendResponse, OnBeforeSendHeadersListenerDetails } from 'ele
 import yaml from 'js-yaml';
 import { describe, expect, it, vi } from 'vitest';
 
-import { PREVIEW_FRAME_NAME } from '../shared/document-preview';
+import { PREVIEW_FRAME_NAME, PROJECT_HTML_PREVIEW_FRAME_NAME } from '../shared/document-preview';
 import { ERROR_CODE_HEADER, FACTORY_RECORDS_PATH, RECORDS_DELETE_CLEANUP_FAILED, SESSION_RECORDS_PATH } from '../shared/factory-contract';
 import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../shared/server-launch';
 import { guardDocumentPreviewFrames, type DocumentPreviewGuard, type GuardedFrame } from './document-preview-guard';
@@ -247,7 +247,10 @@ describe('the server token listener', () => {
       ['POST', 'work-items/bulk'], ['POST', 'work-items/bulk/undo'],
       ...['done', 'drop', 'reopen'].map(action => ['POST', 'work-items/00000001-0000-4000-8000-000000000001/' + action]),
       ['POST', 'work-items'], ['POST', 'coordinator'], ['POST', 'asks/~YXNrLzE/answer?id_encoding=base64url'],
+      ['POST', 'work-items/todos'], ['DELETE', 'work-items/00000001-0000-4000-8000-000000000001'],
+      ['POST', 'work-items/00000001-0000-4000-8000-000000000001/comments'],
       ['GET', '/api/v1/search/factory?q=login'], ['GET', 'work-items/00000001-0000-4000-8000-000000000001/first-start'], ['POST', 'work-items/00000001-0000-4000-8000-000000000001/gate'],
+      ['POST', 'work-items/00000001-0000-4000-8000-000000000001/next-agent'],
       ['GET', 'work-items/00000001-0000-4000-8000-000000000001/launch-opening?ask_id=ask-1'],
       ['GET', 'asks/~YXNrLzE/memory-change/diff?id_encoding=base64url&external_version_id=2'],
       ['GET', 'asks/~YXNrLzE/hunks?id_encoding=base64url'], ['GET', 'asks/~YXNrLzE/rules/0/source?id_encoding=base64url'],
@@ -259,6 +262,9 @@ describe('the server token listener', () => {
       ['PUT', 'standards/coding'], ['DELETE', 'standards/review'], ['PUT', 'memory-folder'],
       ['DELETE', 'memory-folder?project_id=alpha'],
       ['GET', 'memory/repositories'], ['POST', 'memory/repositories/remove'], ['PUT', 'projects/p1/extra-folders'],
+      ['POST', 'work-items/00000001-0000-4000-8000-000000000001/read'],
+      ['PUT', 'work-items/00000001-0000-4000-8000-000000000001/snooze'], ['PUT', 'inbox/in-view'],
+      ['PUT', 'sessions/s1/picks'], ['POST', 'sessions/s1/continue'],
     ])('attests %s %s for the document’s account alone', (method, path) => {
       const { guard, main, subframe } = guardedFrames();
       const gate = vi.fn<RequestGate>(() => true);
@@ -306,6 +312,11 @@ describe('the server token listener', () => {
       ['GET', 'projects/p1/extra-folders'], ['PUT', 'projects/p1/extra-folders/more'], ['PUT', 'projects/p1/connections'],
       ['POST', 'memory/repositories'], ['GET', 'memory/repositories/remove'], ['POST', 'memory/repositories/remove/x'],
       ['GET', 'memory/repositories/x'],
+      ['DELETE', 'work-items/todos'], ['DELETE', 'work-items/bulk'], ['DELETE', 'work-items/search'], ['DELETE', 'work-items/i1'],
+      ['DELETE', 'work-items/i1/comments'], ['GET', 'work-items/i1/comments'],
+      ['POST', 'work-items/i1/comments/x'], ['GET', 'work-items/todos'],
+      ['GET', 'sessions/s1/picks'], ['POST', 'sessions/s1/picks'], ['PUT', 'sessions/s1/picks/more'], ['PUT', 'sessions/picks'],
+      ['GET', 'sessions/s1/continue'], ['PUT', 'sessions/s1/continue'], ['POST', 'sessions/s1/continue/more'], ['POST', 'sessions/continue'],
     ])('does not attest %s %s', (method, path) => {
       const { guard, main } = guardedFrames();
       const listener = listenerWith({
@@ -472,6 +483,65 @@ describe('the server token listener', () => {
     const request = mainWindowFetch(main, { url: 'not a url', requestHeaders: { [WINDOW_PROOF_HEADER]: FORGED } });
 
     expect(send(listenerWith({ guard }), request)).toEqual([{ requestHeaders: { [WINDOW_PROOF_HEADER]: FORGED } }]);
+  });
+});
+
+describe('a request from the project HTML preview frame', () => {
+  const ASSET_URL = `http://127.0.0.1:${SERVER_PORT}/api/v1/projects/preview-asset/mount/report.html`;
+  const UPLOAD_URL = `http://127.0.0.1:${SERVER_PORT}/api/v1/projects/acme/files`;
+
+  /* The real guard with the main window's top-level frame, the project HTML
+     preview frame loaded from the preview-asset route, and a frame the
+     previewed page opened inside it. */
+  function projectPreviewFrames() {
+    const contents = new EventEmitter();
+    const guard = guardDocumentPreviewFrames(contents);
+    const main: GuardedFrame = { frameTreeNodeId: 1, name: '', url: 'file:///app/index.html', parent: null };
+    const projectPreview: GuardedFrame = { frameTreeNodeId: 4, name: PROJECT_HTML_PREVIEW_FRAME_NAME, url: ASSET_URL, parent: main };
+    const inside: GuardedFrame = { frameTreeNodeId: 5, name: '', url: 'about:blank', parent: projectPreview };
+    for (const frame of [main, projectPreview, inside]) contents.emit('frame-created', {}, { frame });
+    return { guard, main, projectPreview, inside };
+  }
+
+  function request(frame: GuardedFrame, method: string, url: string, resourceType: ResourceType = 'xhr'): TokenRequestDetails {
+    return { url, method, frame, resourceType, webContentsId: MAIN_CONTENTS_ID, requestHeaders: {} };
+  }
+
+  it.each([
+    ['an upload POST from the previewed page', 'projectPreview', 'POST', UPLOAD_URL],
+    ['a GET of another route from the previewed page', 'projectPreview', 'GET', `http://127.0.0.1:${SERVER_PORT}/api/v1/conversations`],
+    ['a POST to the preview-asset route', 'projectPreview', 'POST', ASSET_URL],
+    ['a dot-segment path that leaves the preview-asset route', 'projectPreview', 'GET', `http://127.0.0.1:${SERVER_PORT}/api/v1/projects/preview-asset/../acme/files-raw/secret.txt`],
+    ['an upload POST from a frame inside the preview', 'inside', 'POST', UPLOAD_URL],
+  ] as const)('goes without the token: %s', (_label, which, method, url) => {
+    const frames = projectPreviewFrames();
+    expect(send(listenerWith({ guard: frames.guard }), request(frames[which], method, url))).toEqual([withoutToken]);
+  });
+
+  it.each([
+    ['the previewed page itself', 'projectPreview', 'subFrame'],
+    ['a relative asset of the page', 'projectPreview', 'image'],
+    ['an asset loaded by a frame inside the preview', 'inside', 'script'],
+  ] as const)('gets the token, without the proof, to read the preview-asset route: %s', (_label, which, resourceType) => {
+    const frames = projectPreviewFrames();
+    expect(send(listenerWith({ guard: frames.guard }), request(frames[which], 'GET', ASSET_URL, resourceType))).toEqual([withToken(TOKEN)]);
+  });
+
+  it('leaves an ordinary main-window fetch its token and proof', () => {
+    const frames = projectPreviewFrames();
+    expect(send(listenerWith({ guard: frames.guard }), request(frames.main, 'POST', UPLOAD_URL))).toEqual([withToken(TOKEN, PROOF)]);
+  });
+
+  it('leaves the preview frame free to navigate within the preview-asset route', () => {
+    const contents = new EventEmitter();
+    guardDocumentPreviewFrames(contents);
+    const main: GuardedFrame = { frameTreeNodeId: 1, name: '', url: 'file:///app/index.html', parent: null };
+    const projectPreview: GuardedFrame = { frameTreeNodeId: 4, name: PROJECT_HTML_PREVIEW_FRAME_NAME, url: 'about:blank', parent: main };
+    for (const frame of [main, projectPreview]) contents.emit('frame-created', {}, { frame });
+    const preventDefault = vi.fn();
+    contents.emit('will-frame-navigate', { url: ASSET_URL, isMainFrame: false, frame: projectPreview, initiator: main, preventDefault });
+    contents.emit('will-frame-navigate', { url: ASSET_URL.replace('report.html', 'other.html'), isMainFrame: false, frame: projectPreview, initiator: projectPreview, preventDefault });
+    expect(preventDefault).not.toHaveBeenCalled();
   });
 });
 

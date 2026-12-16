@@ -1,5 +1,6 @@
 import type { IpcRenderer, IpcRendererEvent } from 'electron';
 import type { FactoryWorkspaceBridge } from '../../shared/factory-workspace';
+import type { FactoryChatDraftsBridge } from '../../shared/factory-chat-drafts';
 import type { FactoryNotificationBridge } from '../../shared/factory-notification-bridge';
 import type { FactoryHealthBridge } from '../../shared/factory-cli';
 import {
@@ -115,6 +116,7 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
       ipc.invoke(IPC.FACTORY_COORDINATOR_REPLACE, sessionId, revision, edits, replacement),
     continueStoppedAgent: (sessionId, revision, edits = []) => ipc.invoke(IPC.FACTORY_RESUME_CONTINUE, sessionId, revision, edits),
     resumeAgent: (sessionId, mode) => ipc.invoke(IPC.FACTORY_RESUME_AGENT, sessionId, ...(mode ? [mode] : [])),
+    restartForPlan: (request) => ipc.invoke(IPC.FACTORY_PLAN_RESTART, request),
     mindshubNotices: () => ipc.invoke(IPC.FACTORY_MINDSHUB_NOTICES),
     startAgain: (sessionId, row) => ipc.invoke(IPC.FACTORY_START_AGAIN, sessionId, ...(row === undefined ? [] : [row])),
     resumeStopped: (sessionId, launch) => ipc.invoke(IPC.FACTORY_RESUME_STOPPED, sessionId, launch),
@@ -139,7 +141,19 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
 export function factoryTrayBridge(ipc: Pick<IpcRenderer, 'invoke'>): FactoryTrayBridge {
   return {
     send: (request) => ipc.invoke(IPC.FACTORY_TRAY_SEND, request),
+    transfer: (request) => ipc.invoke(IPC.FACTORY_TRAY_TRANSFER, request),
+    antonAdmission: true,
+    antonReceipt: (receipt) => ipc.invoke(IPC.FACTORY_TRAY_ANTON_RECEIPT, receipt),
     retry: (request) => ipc.invoke(IPC.FACTORY_TRAY_RETRY, request),
+  };
+}
+
+/* The preload's `factoryChatDrafts` member (preload.ts): a hosted agent's
+   unsent Chat text, which desktop main keeps per session. */
+export function factoryChatDraftsBridge(ipc: Pick<IpcRenderer, 'invoke'>): FactoryChatDraftsBridge {
+  return {
+    read: (sessionId) => ipc.invoke(IPC.FACTORY_CHAT_DRAFT_READ, sessionId),
+    write: (sessionId, text) => ipc.invoke(IPC.FACTORY_CHAT_DRAFT_WRITE, sessionId, text),
   };
 }
 

@@ -135,6 +135,17 @@
     "addInstructions": "Aggiungi istruzioni"
   },
   "skillModal": {
+    "factory": {
+      "title": "Competenze caricate",
+      "agents": "Competenza di ogni agente",
+      "agentsHelp": "Ogni agente carica questa competenza e quella indicata accanto al suo nome. Se la riga è vuota, carica la sua competenza integrata.",
+      "requires": "Carica insieme",
+      "requiresHelp": "Ogni agente che carica questa competenza carica anche le seguenti. Separa i nomi con virgole.",
+      "none": "Nessuna",
+      "invalidName": "Usa al massimo 64 lettere minuscole, cifre o trattini. Inizia con una lettera o una cifra.",
+      "invalidAgents": "Controlla i nomi delle competenze assegnate agli agenti.",
+      "invalidRequires": "Separa i nomi validi con virgole. Ogni nome deve iniziare con una lettera minuscola o una cifra e contenere al massimo 64 lettere minuscole, cifre o trattini."
+    },
     "noEditPermission": "Non hai l’autorizzazione per modificare questa competenza condivisa.",
     "unknownError": "errore sconosciuto",
     "shareUpdateFailed": "Competenza salvata, ma non è stato possibile aggiornare la condivisione: {reason}.",
@@ -179,6 +190,7 @@
       "ownSharedHint": "{label}. Attivarla o disattivarla la cambia per tutte le persone con cui è condivisa."
     },
     "updatedAge": "Aggiornata {age}",
+    "replacedRowName": "{name}, {line}",
     "sharedBy": "Condivisa da {email}",
     "sharedByPrefix": "Condivisa da {email}. ",
     "upload": {

@@ -5,10 +5,11 @@
  *
  * Each part shows from the build that carries it: a snapshot with no
  * `sessions` part leaves out Open agents, one with no `work_items` part names
- * each agent alone, and a 404 from the coverage route leaves out the coverage
- * line and each row's share and telemetry state. None of these is an error.
+ * each agent alone, and a 404 from the coverage route, or its 401 while the
+ * window is signed out, leaves out the coverage line and each row's share and
+ * telemetry state. None of these is an error.
  */
-import { useId, type ReactNode } from 'react';
+import { useId } from 'react';
 
 import Button from '../../components/ui/Button';
 import { dateLocale } from '../../lib/scheduleWhen';
@@ -20,13 +21,18 @@ import {
   MIN_RECORDED_CLAUDE_CODE_VERSION,
   MIN_RECORDED_CODEX_VERSION,
   type CliVersionRead,
+  type FactoryCliVersions,
 } from '../../../../shared/factory-cli';
 import { compareFactoryApiMarkers, type FactoryVersionResult } from '../factoryVersion';
 import { useFactoryVersion } from '../useFactoryVersion';
 import { useCliVersions } from '../useCliVersions';
+import { host } from '../../../platform/host';
+import { Card } from './Card';
 import type { FactoryCoverage, SessionCoverage, TelemetryState } from './coverage';
 import type { OpenAgentRow } from './snapshot';
 import { useFactoryHealth, type HealthReading } from './useFactoryHealth';
+import { UsageSummaryCard } from './UsageSummaryCard';
+import type { WindowVersions } from './usageSummary';
 
 const DASH = '—';
 const SHORT_COMMIT = 7;
@@ -79,16 +85,6 @@ function Row({ label, value, status, detail }: { label: string; value: string; s
   );
 }
 
-function Card({ title, children }: { title: string; children: ReactNode }) {
-  const titleId = useId();
-  return (
-    <section aria-labelledby={titleId} className="rounded-card border border-solid border-line bg-surface px-[18px] py-0.5">
-      <h3 id={titleId} className="font-body text-base font-semibold text-ink mb-0.5 mt-3.5">{title}</h3>
-      {children}
-    </section>
-  );
-}
-
 function cliRow(t: Translate, read: CliVersionRead | undefined, minimum: string): { value: string; status: Status } {
   if (!read) return { value: DASH, status: NO_STATUS };
   if (read.kind === 'not_installed') return { value: DASH, status: { text: t('health.versions.notInstalled'), tone: 'warning' } };
@@ -119,10 +115,9 @@ function apiStatus(t: Translate, result: Extract<FactoryVersionResult, { kind: '
   return { status: { text: t('health.versions.current'), tone: 'ok' } };
 }
 
-function Versions({ t, connected }: { t: Translate; connected: boolean }) {
+function Versions({ t, connected, cli }: { t: Translate; connected: boolean; cli: FactoryCliVersions | null }) {
   const { result } = useFactoryVersion();
   const backend = useBackendVersions(connected);
-  const cli = useCliVersions();
   /* The service's and Anton's values come from the same read and assembly
      Settings, Updates and the copied diagnostics use, so every readout
      agrees. */
@@ -320,11 +315,24 @@ function Coverage({ t, coverage }: { t: Translate; coverage: FactoryCoverage }) 
   );
 }
 
+/* The versions only the window reads, for the usage summary, or null while
+   desktop main still reads the CLIs' versions, so an early export can't leave
+   them out. A CLI that isn't installed or couldn't be read sends nothing, and
+   so does a shell with no bridge to read them. */
+function windowVersions(cli: FactoryCliVersions | null): WindowVersions | null {
+  if (host.factoryHealth && cli === null) return null;
+  const read = (value: CliVersionRead | undefined) => (value?.kind === 'version' ? value.version : null);
+  const app = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '';
+  return { app: app || null, claude: read(cli?.claude), codex: read(cli?.codex) };
+}
+
 /** The Health pane. `connected` is whether Cowork's service answers now. */
 export function FactoryHealthPane({ connected = true }: { connected?: boolean }) {
   const { t } = useTranslation('factory');
   const titleId = useId();
   const { load, retry } = useFactoryHealth(connected);
+  /* Read once here, so the Versions card and the export send the same values. */
+  const cli = useCliVersions();
   const reading = load.kind === 'ready' ? load.reading : null;
   /* An older reading on screen says how old it is: while the service is
      down, and after a refresh that failed while it was up. */
@@ -341,7 +349,7 @@ export function FactoryHealthPane({ connected = true }: { connected?: boolean })
           <p role="status" className="font-body text-xs text-ink-3 m-0 mt-1">{asOfLine}</p>
         ) : null}
       </div>
-      <Versions t={t} connected={connected} />
+      <Versions t={t} connected={connected} cli={cli} />
       {load.kind === 'failed' ? (
         <div role="alert" className="flex flex-col items-start gap-2">
           <p className="font-body text-sm font-medium text-danger m-0">{t('health.states.failed')}</p>
@@ -353,6 +361,7 @@ export function FactoryHealthPane({ connected = true }: { connected?: boolean })
       ) : null}
       {reading ? <OpenAgents t={t} reading={reading} /> : null}
       {reading?.coverage ? <Coverage t={t} coverage={reading.coverage} /> : null}
+      <UsageSummaryCard connected={connected} versions={windowVersions(cli)} />
     </section>
   );
 }

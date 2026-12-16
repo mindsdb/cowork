@@ -1,8 +1,10 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EndAgentResult } from '../../../../shared/factory-launch';
+import { changeLocale } from '../../../lib/i18n';
 import { authFetch } from '../../api';
+import { DRAFT_PR } from '../inbox/inboxFixtures';
 import type { CloseCheck } from './agentsRequests';
 import { EndAgentConfirm } from './EndAgentConfirm';
 
@@ -70,6 +72,22 @@ describe("End agent's confirm", () => {
     expect(dialog.getAllByText('A scheduled wakeup is still pending.')).toHaveLength(1);
   });
 
+  it("asks a draft PR ask's question from its push and PR, with the branch as code, in the window's language", async () => {
+    checks.s1 = () => json({ ...quiet, open_asks: [{ ask_id: 'd1', kind: 'reaches_people',
+      summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?', draft_pr: DRAFT_PR }] });
+    const { dialog } = await shown();
+    const item = within(dialog.getByRole('list', { name: 'Open asks' })).getByRole('listitem');
+    expect(item).toHaveTextContent(/^Push jdoe\/ENG-123-login-flake and open a draft PR on mindsdb\/cowork into staging\?$/);
+    expect(within(item).getByText(DRAFT_PR.head).tagName).toBe('CODE');
+    await act(() => changeLocale('de'));
+    try {
+      expect(item).toHaveTextContent(/^jdoe\/ENG-123-login-flake pushen und auf mindsdb\/cowork einen PR-Entwurf nach staging öffnen\?$/);
+      expect(within(item).getByText(DRAFT_PR.head).tagName).toBe('CODE');
+    } finally {
+      await act(() => changeLocale('en'));
+    }
+  });
+
   it("leaves a coordinator's work item out of every line, since it works on none", async () => {
     checks.s1 = () => json({
       ...quiet, open_asks: [{ ask_id: 'a1', kind: 'question', summary: 'Which branch?' }, { ask_id: 'a2', kind: 'permission', summary: 'Push?' }],
@@ -91,6 +109,30 @@ describe("End agent's confirm", () => {
     checks.s1 = () => json({ detail: 'boom' }, 500);
     render(<EndAgentConfirm sessionId="s1" name="Coordinator" handle="coord-general" coordinator onClose={onClose} />);
     expect(await screen.findByText('It stops now, without writing a note, and any open ask closes.')).toBeVisible();
+  });
+
+  /* The close check carries no harness, and the sidecar gives a Codex tab's
+     Plan mode question the tool's name as its summary. */
+  it("names a Codex tab's Plan mode question as its card does, not by its tool's name", async () => {
+    checks.s1 = () => json({ ...quiet, open_asks: [{ ask_id: 'q1', kind: 'question', summary: 'request_user_input' }] });
+    const { dialog } = await shown();
+    expect(within(dialog.getByRole('list', { name: 'Open asks' })).getByText('Codex asks a question in its Terminal')).toBeVisible();
+    expect(dialog.queryByText('request_user_input')).toBeNull();
+  });
+
+  /* The sidecar sends a Claude Code agent's own question's texts, since its
+     summary is AskUserQuestion, the tool's name; its option label holding
+     ", " leaves the answer to its tab. */
+  it("names a Claude Code agent's own question by its text, or their count, not by its tool's name", async () => {
+    checks.s1 = () => json({ ...quiet, open_asks: [
+      { ask_id: 'q1', kind: 'question', summary: 'AskUserQuestion', question_texts: ['Which checks run?'] },
+      { ask_id: 'q2', kind: 'question', summary: 'AskUserQuestion', question_texts: ['Which checks run?', 'Which branch?'] },
+    ] });
+    const { dialog } = await shown();
+    const asks = within(dialog.getByRole('list', { name: 'Open asks' }));
+    expect(asks.getByText('Which checks run?')).toBeVisible();
+    expect(asks.getByText('2 questions')).toBeVisible();
+    expect(dialog.queryByText('AskUserQuestion')).toBeNull();
   });
 
   it('names a one-shot scheduled wakeup, which the recurring count leaves out', async () => {

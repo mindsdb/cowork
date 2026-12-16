@@ -6,6 +6,7 @@
  */
 import type { FlowAgent } from '../../../../shared/factory-contract';
 import type { FactoryAsk } from '../asks/types';
+import { shownStep } from '../agentSteps';
 import { flowFor } from '../flow';
 import type { InboxAgent, InboxWorkItem } from './inboxModel';
 
@@ -59,7 +60,7 @@ function currentState(agent: FlowAgent, asks: readonly FactoryAsk[], agents: rea
    its kind's flow shows no bar. */
 function segmentsOf(item: InboxWorkItem, asks: readonly FactoryAsk[], agents: readonly InboxAgent[]): ProgressSegment[] {
   if (item.item_type !== 'work_item' || item.state === 'draft' || !item.flow_step) return [];
-  const flow: readonly FlowAgent[] = item.work_kind ? flowFor(item.work_kind) : ['start_work'];
+  const flow = flowFor(item.work_kind);
   const current = flow.indexOf(item.flow_step);
   if (current < 0) return [];
   return flow.map((agent, index) => ({
@@ -88,10 +89,11 @@ export function progressAgent(item: Pick<InboxWorkItem, 'item_type' | 'state' | 
 /** `asks` are the work item's open blocking asks; `agents` every agent on
  * it, in the order they joined. */
 export function progressOf(item: InboxWorkItem, asks: readonly FactoryAsk[], agents: readonly InboxAgent[]): ProgressLine {
+  const agent = progressAgent(item);
   return {
     segments: segmentsOf(item, asks, agents),
-    agent: progressAgent(item),
-    step: item.agent_step,
+    agent,
+    step: shownStep(agent, item.work_kind, item.agent_step),
     parts: partsOf(item),
   };
 }

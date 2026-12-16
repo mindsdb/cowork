@@ -355,14 +355,14 @@
     "topUpBalance": "充值余额",
     "modelPausedBalanceOff": "{model} 已暂停，{time} 恢复。{link}即可继续使用。",
     "modelPausedBalanceOffMember": "{model} 已暂停，{time} 恢复。请让你组织的所有者开启余额使用。",
-    "modelPausedBalanceOffNoTime": "{model} 已暂停，待你的套餐额度重置后恢复。{link}即可继续使用。",
-    "modelPausedBalanceOffNoTimeMember": "{model} 已暂停，待你的套餐额度重置后恢复。请让你组织的所有者开启余额使用。",
+    "modelPausedBalanceOffNoTime": "{model} 已暂停，待你的套餐限额有更多可用后恢复。{link}即可继续使用。",
+    "modelPausedBalanceOffNoTimeMember": "{model} 已暂停，待你的套餐限额有更多可用后恢复。请让你组织的所有者开启余额使用。",
     "modelNotInPlanBalanceOff": "{model} 不在你的套餐内。{link}即可用余额使用。",
     "modelNotInPlanBalanceOffMember": "{model} 不在你的套餐内。请让你组织的所有者开启余额使用。",
     "modelPausedBalanceOffFunds": "{model} 已暂停，{time} 恢复，且你的余额为空。{link}并{funds}即可继续使用。",
     "modelPausedBalanceOffFundsMember": "{model} 已暂停，{time} 恢复，且你的余额为空。请让你组织的所有者开启余额使用并充值。",
-    "modelPausedBalanceOffNoTimeFunds": "{model} 已暂停，待你的套餐额度重置后恢复，且你的余额为空。{link}并{funds}即可继续使用。",
-    "modelPausedBalanceOffNoTimeFundsMember": "{model} 已暂停，待你的套餐额度重置后恢复，且你的余额为空。请让你组织的所有者开启余额使用并充值。",
+    "modelPausedBalanceOffNoTimeFunds": "{model} 已暂停，待你的套餐限额有更多可用后恢复，且你的余额为空。{link}并{funds}即可继续使用。",
+    "modelPausedBalanceOffNoTimeFundsMember": "{model} 已暂停，待你的套餐限额有更多可用后恢复，且你的余额为空。请让你组织的所有者开启余额使用并充值。",
     "modelNotInPlanBalanceOffFunds": "{model} 不在你的套餐内，且你的余额为空。{link}并{funds}即可用余额使用。",
     "modelNotInPlanBalanceOffFundsMember": "{model} 不在你的套餐内，且你的余额为空。请让你组织的所有者开启余额使用并充值。",
     "turnOnBalanceUse": "开启余额使用",
@@ -585,6 +585,20 @@
         "retry": "重试",
         "saveFailed": "无法保存协调者设置。请重试。"
       }
+    },
+    "howWorkRuns": {
+      "title": "工作如何进行",
+      "suggestPicks": {
+        "label": "由每个智能体建议选项",
+        "description": "每个智能体在交接时建议下一个智能体的运行环境、模型和推理强度，其计划会建议构建的推理强度和 Ultracode。开始前你可以更改其中任何一项。"
+      },
+      "mode": {
+        "label": "新工作项的模式",
+        "description": "手动模式在每个请求处都会等你。自动模式会用建议的选择启动每个下一个智能体，批准 Build、Debug 和 Review 的计划并签核它们的工作，并用智能体建议的选项回答问题。遇到“开始工作”的草稿、会影响他人的操作、其规则未涵盖的请求或失败时，它会等你。自动模式仅在 MindsHub 上运行：它不会用你自己的 Claude 或 ChatGPT 登录启动任何智能体，也不会回答此类智能体提出的任何请求。"
+      },
+      "readFailed": "无法读取工作设置。",
+      "retry": "重试",
+      "saveFailed": "无法保存此设置。请重试。"
     }
   },
   "zdrUnknownSubtitle": "暂时不可用，请稍后再试。"

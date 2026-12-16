@@ -6,11 +6,14 @@
  * always read alike.
  */
 import { Fragment, type ReactNode } from 'react';
+import { CLAUDE_QUESTION_TOOL, CODEX_QUESTION_TOOL, type DraftPr } from '../../../../shared/factory-contract';
+import { claudeQuestionHeading } from '../../../../shared/factory-notifications';
 import { currentLocale } from '../../../lib/i18n';
+import { agentStep, plansAFix, writesCode } from '../../../../shared/factory-worktree';
 import { agentTitle } from '../agents/agentsLabels';
-import type { InboxAgent } from '../inbox/inboxModel';
+import type { InboxAgent, InboxEntry } from '../inbox/inboxModel';
 import type { Translate } from '../inbox/inboxLabels';
-import { isAntonAsk, type FactoryAsk } from './types';
+import { isAntonAsk, isCodexTabQuestion, isDraftPrAsk, isHookPlan, isHookQuestion, type FactoryAsk } from './types';
 
 function usableDetails(values: string[]) {
   return values.length > 0 && values.every(value => value.trim() && !value.includes('[redacted]') && !value.includes('[truncated]'));
@@ -83,11 +86,27 @@ function grantQuestion(grant: Grant, t: Translate): ReactNode {
   return withSlots(t('asks.grantQuestion.' + grant.type, { values: slot('values') }), { values: codeList(values) });
 }
 
+/* A draft PR ask's question, built from the push and PR its Allow once runs,
+   with the branch as code, as the D-DraftPR board draws it. The card, its
+   History row, the work item's close dialog and End agent's confirm all ask
+   it in the window's language, since the sidecar's summary holds the same
+   question in English only. */
+export function draftPrQuestion(draft: DraftPr, t: Translate): ReactNode {
+  return withSlots(t('asks.draftPr.question', { ns: 'factory', head: slot('head'), repo: draft.repo, base: draft.base }),
+    { head: <code>{draft.head}</code> });
+}
+
+/* The same question as plain text, for a title. */
+export function draftPrQuestionText(draft: DraftPr, t: Translate): string {
+  return t('asks.draftPr.question', { ns: 'factory', head: draft.head, repo: draft.repo, base: draft.base });
+}
+
 export interface AskHeadings {
   /* "Build ended without a hand-off." on a hand-off whose agent ended; null
      on any other ask. */
   ended: string | null;
-  /* The summary, or the ended line in its place. */
+  /* The summary, or the ended line in its place. A Codex tab's Plan mode
+     question reads "Codex asks a question in its Terminal". */
   summary: string;
   /* What the ask asks in its own words: its summary, else its first
      question's text; null when it has neither. */
@@ -102,9 +121,72 @@ export interface AskHeadings {
   /* "Start Review?", over the question, on a hand-off that proposes its
      next agent. */
   next: string | null;
-  /* The question the card asks: the grant's, Approve plan's while the plan
-     shows, or Anton's, else the summary. */
+  /* The question the card asks: the grant's, a draft PR's, Approve plan's
+     while the plan shows or on a Claude Code agent's own plan, Anton's, a
+     Claude Code agent's own question, else the summary. */
   question: ReactNode;
+}
+
+/* What a card reads of its agent's row: its kind, which names a request to
+   end and a plan's buttons, its picks, whose effort a plan's card shows, and
+   the step it is at on its work item (agentStep), which tells Review's fix
+   plan from a plan at another step. */
+export type AskAgentRow = Pick<InboxAgent, 'name' | 'flow_agent'> & { pick?: InboxAgent['pick']; step?: string | null };
+
+/* What a card reads of `agent`, with the step it is at on the work item of
+   `entry` (agentStep, which reads the entry's agents to find the newest one
+   of each kind). */
+export function askAgentRow(agent: InboxAgent, entry: Pick<InboxEntry, 'item' | 'agents'> | undefined): AskAgentRow {
+  return { name: agent.name, flow_agent: agent.flow_agent, pick: agent.pick, step: entry ? agentStep(entry.item, entry.agents, agent) : null };
+}
+
+/* The words of a Claude Code agent's own plan (isHookPlan), by the asking
+   agent's row. Review's ExitPlanMode at its Fix plan step reads as a fix
+   plan; a plan at any other step, or with no step known, reads as a plan.
+   Without the row they name no agent. */
+export interface HookPlanWords {
+  /* "Build's plan is ready": the work item's line, and the Needs you row. */
+  ready: string;
+  /* "Approve Build's plan?": the full card's question. */
+  question: string;
+  /* "Approve build plan", "Approve fix plan" or "Approve plan" (approvePlanLabel). */
+  approve: string;
+}
+
+/* The agents that write code once the user approves their plan (writesCode),
+   so their plan card says the effort the build runs at. */
+export function buildsAfterPlan(agent: AskAgentRow | undefined): boolean {
+  return Boolean(agent && writesCode(agent.flow_agent));
+}
+
+/* Approve plan's label, by the plan its agent's step makes: Build's plan
+   step makes the build plan, Debug's ("Plan the fix") and Review's Fix plan
+   step a fix plan, and any other plan, or one whose agent is unknown, reads
+   as a plan. */
+export function approvePlanLabel(t: Translate, flowAgent: string | undefined, step: string | null | undefined): string {
+  if (flowAgent === 'build') return t('asks.plan.approveBuild');
+  if (flowAgent === 'debug' || (flowAgent && plansAFix(flowAgent, step))) return t('asks.plan.approveFix');
+  return t('handoff.approvePlan');
+}
+
+export function hookPlanWords(t: Translate, agent: AskAgentRow | undefined): HookPlanWords {
+  if (!agent) return { ready: t('asks.plan.readyNoAgent'), question: t('asks.plan.questionNoAgent'), approve: t('handoff.approvePlan') };
+  const name = agentTitle(t, agent);
+  const fix = plansAFix(agent.flow_agent, agent.step);
+  return {
+    ready: t(fix ? 'asks.plan.fixReady' : 'asks.plan.ready', { agent: name }),
+    question: t(fix ? 'asks.plan.fixQuestion' : 'handoff.approvePlanQuestion', { agent: name }),
+    approve: approvePlanLabel(t, agent.flow_agent, agent.step),
+  };
+}
+
+/* A Claude Code agent's own question names its tool in the summary, so the
+   card and its row ask its one question's text, count several, or say it
+   asks in its Terminal (claudeQuestionHeading). A form an MCP server asks
+   for holds no questions and keeps the summary, which names the server. */
+export function hookQuestionHeading(ask: FactoryAsk, t: Translate): string | null {
+  if (!isHookQuestion(ask) || (ask.questions.length === 0 && ask.summary !== CLAUDE_QUESTION_TOOL)) return null;
+  return claudeQuestionHeading(ask.questions.map(question => question.text), t);
 }
 
 /**
@@ -112,46 +194,81 @@ export interface AskHeadings {
  * the Inbox row that repeats the card's first heading (`next`, else
  * `question`) reads what the card shows.
  */
-export function askHeadings(ask: FactoryAsk, t: Translate): AskHeadings {
+export function askHeadings(ask: FactoryAsk, t: Translate, agent?: AskAgentRow): AskHeadings {
   const writer = (flowAgent: string) => t('writers.' + flowAgent, { ns: 'factoryLibrary' });
   const handoff = ask.handoff;
   const ended = handoff?.kind === 'ended' ? t('handoff.ended', { agent: writer(handoff.flow_agent) }) : null;
-  const summary = ended ?? ask.summary;
-  const asked = ask.summary || ask.questions[0]?.text || null;
+  /* A Codex tab's Plan mode question carries only its tool's name, so its
+     card says the question waits in the Terminal. */
+  const own = isCodexTabQuestion(ask) ? t('asks.codexTabQuestion') : ask.summary;
+  const summary = ended ?? own;
+  const asked = own || ask.questions[0]?.text || null;
   const anton = isAntonAsk(ask) && asked ? t(ask.state === 'open' ? 'asks.anton.asks' : 'asks.anton.asked', { question: asked }) : null;
   const grant = ask.kind === 'permission' && ask.grant ? grantQuestion(ask.grant, t) : null;
+  const draftPr = isDraftPrAsk(ask) ? draftPrQuestion(ask.draft_pr, t) : null;
   const proposed = handoff?.kind === 'next' ? ask.proposal : null;
   return {
     ended, summary, asked, anton, grant,
     next: proposed ? t('handoff.startNext', { agent: writer(proposed.flow_agent) }) : null,
-    question: grant || (handoff && showsPlan(ask) ? t('handoff.approvePlanQuestion', { agent: writer(handoff.flow_agent) }) : anton ?? summary),
+    question: grant || draftPr
+      || (handoff && showsPlan(ask) ? t('handoff.approvePlanQuestion', { agent: writer(handoff.flow_agent) })
+        : isHookPlan(ask) ? hookPlanWords(t, agent).question : anton ?? hookQuestionHeading(ask, t) ?? summary),
   };
 }
 
-/* What a request to end an agent reads of the agent's row to name it. */
-export type SessionCloseAgent = Pick<InboxAgent, 'name' | 'flow_agent'>;
-
 /* The agent a request to end names: by its kind when the caller knows its
    row, else by the ask's agent_name. */
-export function sessionCloseName(t: Translate, ask: FactoryAsk, agent: SessionCloseAgent | undefined): string {
+export function sessionCloseName(t: Translate, ask: FactoryAsk, agent: AskAgentRow | undefined): string {
   return agent ? agentTitle(t, agent) : ask.agent_name ?? '';
 }
 
 /* End agent's question on an agent's request to end, "End Build?". */
-export function sessionCloseTitle(t: Translate, ask: FactoryAsk, agent: SessionCloseAgent | undefined): string {
+export function sessionCloseTitle(t: Translate, ask: FactoryAsk, agent: AskAgentRow | undefined): string {
   return t('end.title', { ns: 'factoryAgents', name: sessionCloseName(t, ask, agent) });
 }
 
 /**
  * The first heading of `ask`'s card: End agent's question on a request to end
- * an agent (SessionCloseCard), else "Start Review?" over a proposed next
- * agent, else the question (FactoryAskCard). FactoryAskCards picks the card by
- * the same kind, so a kind that gets its own card changes both.
+ * an agent (SessionCloseCard), "Build's plan is ready" on a Claude Code
+ * agent's own plan, as the work item's line reads, else "Start Review?" over a
+ * proposed next agent, else the question (FactoryAskCard). FactoryAskCards
+ * picks the card by the same kind, so a kind that gets its own card changes both.
  */
-export function askCardHeading(ask: FactoryAsk, agent: SessionCloseAgent | undefined, t: Translate): ReactNode {
+export function askCardHeading(ask: FactoryAsk, agent: AskAgentRow | undefined, t: Translate): ReactNode {
   if (ask.kind === 'session_close') return sessionCloseTitle(t, ask, agent);
-  const { next, question } = askHeadings(ask, t);
+  if (isHookPlan(ask)) return hookPlanWords(t, agent).ready;
+  const { next, question } = askHeadings(ask, t, agent);
   return next ?? question;
+}
+
+/* An open ask as End agent's confirm and the work item's Done dialog list
+   it. `kind` is absent on the Done dialog's rows. */
+export interface CloseCheckAskRow {
+  kind?: string;
+  summary: string;
+  draft_pr?: DraftPr;
+  question_texts?: string[];
+}
+
+/**
+ * An open ask's line in End agent's confirm and in the work item's Done
+ * dialog, which list asks from the sidecar's close checks. The Drop dialog
+ * lists none, since the sidecar's Drop check names no ask (_findings in
+ * cowork-server's cowork/factory/work_item_lifecycle.py). A draft PR ask
+ * reads its question (draftPrQuestion), as its card does. A Claude Code
+ * agent's own question reads its `question_texts` as its card does
+ * (claudeQuestionHeading). Those rows carry no harness or source for
+ * isHookQuestion or isCodexTabQuestion, so a question without texts is told
+ * by its summary, the name of the tool its agent asks it with: a Claude Code
+ * one (CLAUDE_QUESTION_TOOL) says it asks in its Terminal, and a Codex tab's
+ * Plan mode question (CODEX_QUESTION_TOOL) reads as its card does.
+ */
+export function closeCheckAskLine(ask: CloseCheckAskRow, t: Translate): ReactNode {
+  if (ask.draft_pr) return draftPrQuestion(ask.draft_pr, t);
+  if (ask.question_texts) return claudeQuestionHeading(ask.question_texts, t);
+  if (ask.kind !== undefined && ask.kind !== 'question') return ask.summary;
+  if (ask.summary === CLAUDE_QUESTION_TOOL) return claudeQuestionHeading([], t);
+  return ask.summary === CODEX_QUESTION_TOOL ? t('asks.codexTabQuestion', { ns: 'factory' }) : ask.summary;
 }
 
 /* A summary's `TLDR;` line, the way agents open a hand-off. The label ends

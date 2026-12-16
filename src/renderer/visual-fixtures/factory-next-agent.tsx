@@ -5,24 +5,40 @@ import { createRoot } from 'react-dom/client';
 import '../cowork/styles/globals.css';
 import '../styles.css';
 import '../cowork/styles/tailwind.css';
-import { ask as openAsk } from '../cowork/factory/inbox/inboxFixtures';
+import { draftPrAsk, ask as openAsk } from '../cowork/factory/inbox/inboxFixtures';
 import { FactoryAskCards } from '../cowork/factory/asks/FactoryAskCards';
+import { FactoryProjectSettingsProvider } from '../cowork/factory/projectSettings/FactoryProjectSettings';
 import { WorkItemStartAsks } from '../cowork/factory/start/WorkItemStartAsks';
 import { changeLocale, type AppLocale } from '../lib/i18n';
 import { LOGIN_TEST_ID, SYNC_JOB_ID } from './factory-sample-ids';
 import { shortWorkItemId } from '../../shared/factory-worktree';
+import { AUTH, skillLayerRoute } from './skill-layers-scenario';
 
 /* The next-agent card an agent's hand-off opens: Start work hands off to
-   Build, as the D-NextMore board draws it, and Build hands off to Review, as
+   Build and suggests its picks, Opus 5.5 at Xhigh, as the D-NextMore board
+   draws it, and Build hands off to Review, as
    R7-Asks draws it. Open with `npm run dev:renderer` at
    /factory-next-agent-fixture.html; ?case=review shows Build to Review,
    ?case=launch Start work to Build on the sync job, R13-Launch's build side,
    ?theme=dark the dark pass in the Normal style, and ?lng=de another language.
+   ?case=card draws the hand-off as the Inbox's card, the way D-NextMore
+   draws it, rather than as the work item page's row.
    ?case=rows gives the hand-off a Markdown summary, and ?case=five opens five
    permission asks on an agent, as the agent page lists them, so the rows
-   scroll. */
+   scroll. ?layers puts the ask in the project auth on a Feature work item,
+   in the ENG-5314 boards' scenario (skill-layers-scenario.ts), so the
+   card's Before Build starts (Details, then that tab) lists Build's skill
+   lines; with ?case=launch it draws D-NextMore-Line-eng5314's state, where
+   the bridge reads the user's Claude Code settings as dontAsk and Build's
+   worktree folder is known.
+   ?case=draft-pr shows Build's draft PR ask, as the D-DraftPR board
+   draws it, and ?case=draft-pr-review Review's, with a PR that merges first
+   and the Depends-On line the sidecar adds under the body for it. */
 
 const params = new URLSearchParams(window.location.search);
+const layers = params.has('layers');
+/* The ask's Project: auth with ?layers. */
+const projectId = layers ? AUTH.id : 'p-1';
 const theme = params.get('theme') === 'dark' ? 'dark' : 'light';
 document.body.dataset.theme = theme;
 document.body.dataset.skin = 'normal';
@@ -40,6 +56,8 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.includes('/coding/projects/')) return Response.json({ resources: [] });
   /* No first start and no hand-off opening yet: the agent hasn't started. */
   if (url.includes('/first-start') || url.includes('/launch-opening')) return new Response(null, { status: 404 });
+  const scenario = layers ? skillLayerRoute(new URL(url, window.location.href)) : undefined;
+  if (scenario !== undefined) return Response.json(scenario);
   return originalFetch(input, init);
 };
 
@@ -62,16 +80,19 @@ const BUILD_LINE = `Build on work item ${shortWorkItemId(LOGIN_TEST_ID)} (featur
 /* R13-Launch's line: the head alone, for the sync job, a feature with no ticket. */
 const LAUNCH_LINE = `Build on work item ${shortWorkItemId(SYNC_JOB_ID)} (feature). Read it with work_item_get for ${SYNC_JOB_ID}.`;
 const ask = openAsk('handoff', {
-  kind: 'next_agent', opened_seq: 7, agent_name: review ? 'Build' : 'Start work', project_id: 'p-1',
+  kind: 'next_agent', opened_seq: 7, agent_name: review ? 'Build' : 'Start work', project_id: projectId,
   opened_at: new Date(Date.now() - 60_000).toISOString(),
   work_item_id: workItemId, session_id: review ? 'build-3f9a1c2e' : launch ? 'start-work-3f9a1c2e' : 'start-work-8b2d4e6f',
+  /* The folder Build starts in, so the permission line reads its settings. */
+  ...(layers && { agent_folder: { path: '/Users/alex/.cowork/worktrees/auth/feat-add-retry-sync-job', base_ref: 'main' } }),
   summary: review ? 'Ready for review' : 'Ready to build', questions: [],
   handoff: { kind: 'next', flow_agent: review ? 'build' : 'start_work', report_written: true },
   proposal: {
-    flow_agent: review ? 'review' : 'build', harness: 'claude_code', launch_mode: 'own_login', model: OPUS,
+    flow_agent: review ? 'review' : 'build', ...(layers && { work_kind: 'feature' as const }), harness: 'claude_code', launch_mode: 'own_login', model: OPUS,
     effort: review ? 'high' : 'xhigh', ultracode: false, proposed_by_session_id: null, proposed_by_name: null,
     start_line: review ? 'Review the retry change on the sync job, then save your findings with library_write.'
       : launch ? LAUNCH_LINE : BUILD_LINE,
+    ...(!review && !launch && { suggestion: { by: 'start_work' as const, pick: { harness: 'claude_code' as const, model: OPUS, effort: 'xhigh', ultracode: false } } }),
   },
 });
 
@@ -93,6 +114,17 @@ const permission = (id: string, command: string, minutes: number) => openAsk(id,
   grant: { type: 'command', command, paths: [], hosts: [], remember: null },
 });
 const five = ['npm test', 'pytest -q', 'git status', 'ls -la', 'make lint'].map((command, index) => permission(`perm-${index}`, command, index + 1));
+/* The draft PR ask an agent's pr_create_draft call opens, with a deadline
+   30 seconds inside the call's 10-minute tool timeout. */
+const draftReview = rowsCase === 'draft-pr-review';
+const draftPr = draftPrAsk('draft-pr', {
+  opened_seq: 9, agent_name: draftReview ? 'Review' : 'Build', project_id: 'p-1', work_item_id: LOGIN_TEST_ID,
+  session_id: draftReview ? 'review-8b2d4e6f' : 'build-8b2d4e6f', opened_at: new Date(Date.now() - 60_000).toISOString(),
+  expires_at: new Date(Date.now() + 9 * 60_000).toISOString(), expiry_effect: 'no_answer',
+}, draftReview ? {
+  agent: 'review', merge_after: ['mindsdb/cowork-server#418'],
+  published_body_tail: '\n\nDepends-On: https://github.com/mindsdb/cowork-server/pull/418',
+} : {});
 
 function Fixture() {
   const [ready, setReady] = useState(false);
@@ -100,9 +132,17 @@ function Fixture() {
   if (!ready) return null;
   return <main style={{ maxWidth: 1040, margin: '0 auto', padding: '24px' }}>
     {rowsCase === 'five' ? <FactoryAskCards layout="rows" inAgentView asks={five} onAnswer={async () => {}} onOpenTerminal={() => {}} /> :
-    <WorkItemStartAsks asks={[rowsCase === 'rows' ? { ...ask, summary: HANDOFF } : ask]} workItemId={workItemId} storeKey="fixture" projectId="p-1"
+    rowsCase === 'card' ? <FactoryAskCards asks={[ask]} onAnswer={async () => {}} onOpenTerminal={() => {}} models={MODELS} modelMeta={MODEL_META} /> :
+    rowsCase === 'draft-pr' || draftReview ? <WorkItemStartAsks asks={[draftPr]} workItemId={LOGIN_TEST_ID} storeKey="fixture" projectId="p-1"
+      answer={async () => {}} models={MODELS} modelMeta={MODEL_META} /> :
+    <WorkItemStartAsks asks={[rowsCase === 'rows' ? { ...ask, summary: HANDOFF } : ask]} workItemId={workItemId} storeKey="fixture" projectId={projectId}
       answer={async () => {}} models={MODELS} modelMeta={MODEL_META} />}
   </main>;
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode><Fixture /></StrictMode>);
+createRoot(document.getElementById('root')!).render(<StrictMode>
+  <FactoryProjectSettingsProvider connections={[]} defaultEngineId="" defaultModel="" models={MODELS} modelMeta={MODEL_META}
+    skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}}>
+    <Fixture />
+  </FactoryProjectSettingsProvider>
+</StrictMode>);

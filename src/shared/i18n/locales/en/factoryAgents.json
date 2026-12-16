@@ -19,7 +19,6 @@
     "asked": "{sender} asked {receiver}",
     "wakeDetail": "This message woke {agent}.",
     "openChat": "Open {agent}’s chat",
-    "openTerminal": "Open {agent}’s terminal",
     "stopped": "{count, plural, one {# message held until it resumes} other {# messages held until it resumes}}",
     "unchecked": "They arrive unchecked: from your other agents.",
     "blocked": "{count, plural, one {# message held · a rule blocked the wake} other {# messages held · a rule blocked the wake}}",
@@ -63,36 +62,48 @@
     "idle": "Idle",
     "stopped": "Stopped",
     "ended": "Ended",
-    "coordinator": "Coordinator"
+    "coordinator": "Coordinator",
+    "none": "No work item",
+    "openWorkItem": "Open the work item {title}",
+    "barLabel": "{title}, {state}"
   },
   "coordinator": {
     "openLabel": "Open the coordinator: {details}",
-    "open": "open {time}",
     "project": "The {name} project"
   },
   "row": {
     "open": "Open",
+    "openPage": "Open {title}",
+    "artifacts": "Artifacts:",
+    "separator": " · ",
     "menu": "More for {agent}",
     "actions": "Agent actions",
     "tabLater": "This agent opens in its agent tab once Factory has tabs.",
     "deleteRecords": "Delete records…",
     "deleteRecordsOnceStopped": "Delete records… (once it stops)",
     "stop": "Stop",
-    "stopHint": "Writes a note on where it is, then stops. You can resume it any time."
+    "stopHint": "Writes a note on where it is, then stops. You can resume it any time.",
+    "signedOff": "Signed off",
+    "sentBack": "Sent back"
   },
   "time": {
-    "waiting": "waiting {time}",
-    "running": "running {time}",
-    "idle": "idle {time}",
-    "stopped": "stopped {day}",
-    "ended": "ended {day}",
     "noNewsSince": "no news since {day}",
     "recordsDeleted": "records deleted"
+  },
+  "state": {
+    "needs_you": "Waiting on you",
+    "working": "Working",
+    "waiting": "Waiting",
+    "idle": "Idle",
+    "stopped": "Stopped",
+    "ended": "Ended",
+    "failed": "Failed"
   },
   "line": {
     "codexMayRetry": "Model request failed, Codex may retry",
     "endedByUser": "Ended",
     "starting": "Starting…",
+    "wrotePage": "Wrote a page: {title}",
     "waitingOnTrust": "Answer the trust prompt in its terminal",
     "waitingOnApproval": "Approve your organization’s managed settings in its terminal",
     "waitingOutside": "Waits for {reason}",
@@ -136,11 +147,24 @@
     }
   },
   "cost": {
-    "line": "{cost} · {time}",
     "conversations": "{count, plural, one {# conversation} other {# conversations}}",
     "servedBy": "served by {models}",
     "unpriced": "{count, plural, one {# request has no price} other {# requests have no price}}",
+    "noCost": "{count, plural, one {# agent has no cost} other {# agents have no cost}}",
     "unavailable": "cost unavailable"
+  },
+  "attempts": {
+    "button": "{count, plural, one {# earlier attempt} other {# earlier attempts}}",
+    "name": "Attempt {number}",
+    "open": "Open",
+    "openLabel": "Open attempt {number} of {agent}, read-only",
+    "reasons": {
+      "sent_back": "Sent back with a note",
+      "no_handoff": "No hand-off",
+      "run_again": "Run again"
+    },
+    "note": "“{note}”",
+    "loadFailed": "Couldn’t load why these attempts ended."
   },
   "end": {
     "title": "End {name}?",
@@ -149,6 +173,7 @@
     "stopsNowAskCloses": "{count, plural, one {It stops now, without writing a note, and its open ask closes. Its findings stay on this work item.} other {It stops now, without writing a note, and its open asks close. Its findings stay on this work item.}}",
     "stopsNowAnyAskCloses": "It stops now, without writing a note, and any open ask closes. Its findings stay on this work item.",
     "keepsGoing": "The work item keeps going. You can start a new {name} from its page. To stop it and resume it later, use Stop instead.",
+    "runsAgain": "The work item keeps going: the work item's page opens at the new {name}'s Start, and the new {name} begins when you press it. To stop it and resume it later, use Stop instead.",
     "coordinatorStopsNow": "It stops now, without writing a note.",
     "coordinatorStopsNowAskCloses": "{count, plural, one {It stops now, without writing a note, and its open ask closes.} other {It stops now, without writing a note, and its open asks close.}}",
     "coordinatorStopsNowAnyAskCloses": "It stops now, without writing a note, and any open ask closes.",
@@ -215,10 +240,10 @@
     "today": "Today {cost} and {time}"
   },
   "resumeNote": {
-    "stopped": "{agent} stopped at {time}",
-    "coordinatorStopped": "The coordinator stopped at {time}",
-    "interrupted": "{agent} was interrupted at {time}",
-    "ended": "{agent} ended at {time}",
+    "stopped": "{agent} stopped {time}",
+    "coordinatorStopped": "The coordinator stopped {time}",
+    "interrupted": "{agent} was interrupted {time}",
+    "ended": "{agent} ended {time}",
     "writtenBy": "Written by {writer}",
     "outside": "Edited outside Cowork",
     "byYou": "Edited by you",
@@ -244,5 +269,19 @@
     "wrongWriter": "This page’s writer can no longer receive these notes.",
     "replacement": "The transcript is gone. Start a new agent on this work item and step.",
     "loading": "Reading the resume note…"
+  },
+  "add": {
+    "label": "Start an agent on {title}",
+    "title": "Start an agent on this work item",
+    "next": "Start {agent}",
+    "after": "After {agent}’s sign-off",
+    "afterHandoff": "After {agent}’s hand-off",
+    "starting": "Starting…",
+    "checking": "Checking…",
+    "checkFailed": "Couldn’t check",
+    "again": "Run {agent} again",
+    "replaces": "Replaces {agent}’s row",
+    "reconnecting": "{agent} starts once Cowork reconnects. Try again then.",
+    "endAndRunAgain": "End and run again"
   }
 }

@@ -137,7 +137,7 @@ test('a group bar is 36px with its caret on the 22px edge, and its rows are 40px
   const row = list.locator('.factory-row').first();
   expect((await box(row)).height).toBe(40);
   expect((await box(row.locator('.factory-dot'))).x - (await box(row)).x).toBe(EDGE);
-  expect((await box(row.locator('.factory-row__time'))).width).toBe(86);
+  expect((await box(row.locator('.factory-row__time'))).width).toBe(112);
   await expect(row.locator('.factory-row__chips > *')).toHaveCount(4);
   /* One line between the groups, open or folded: a folded group's own bottom
      line is the line, so the next bar draws no top line on it. */
@@ -214,7 +214,7 @@ test('the Inbox’s breadcrumb draws its 14px glyph, its name and a 26px "Inbox 
   expect((await box(more)).x - ((await box(name)).x + (await box(name)).width)).toBeCloseTo(4, 0);
   await more.click();
   const menu = page.getByRole('menu', { name: 'Inbox options' });
-  await expect(menu.getByRole('menuitem')).toHaveText([/^Start work/, /^Split to the right/]);
+  await expect(menu.getByRole('menuitem')).toHaveText([/^Start work/, /^Split view/]);
   await shot(page, 'bar-inbox-menu', page.locator('body'));
   expect(await axeViolations(page, '.factory-workspace__crumb', '[role="menu"]')).toEqual([]);
   await page.keyboard.press('Escape');
@@ -288,5 +288,285 @@ test.describe('the side bar rows', () => {
   test('the side bar rows have no accessibility violations', async ({ page }) => {
     await open(page, '?view=sidebar');
     expect(await axeViolations(page, '[data-testid="sidebar"]')).toEqual([]);
+  });
+});
+
+/* A Claude Code agent's own plan and question on the hosted agent's visual
+   fixture (agent.html), at 850px tall, about what a 1440 by 900 screen leaves
+   the window: the plan box is the card's only scroller, the frame around it
+   draws the focus ring its fade would clip, on the agent's page the plan
+   waits as one row whose Details holds the plan, and a question's Your
+   answer is the plan input's box. */
+test.describe("a Claude Code agent's own plan and question", () => {
+  const LONG_PLAN = '6 · Coordinator panel: a long plan';
+
+  async function openAgent(page: Page, query: string) {
+    await page.setViewportSize({ width: 1440, height: 850 });
+    await page.goto('/agent.html' + query);
+  }
+
+  async function planCard(page: Page, frame: string) {
+    await openAgent(page, '?case=plan-cards');
+    const card = page.locator(`[data-state="${frame}"] .factory-ask--plan`);
+    await expect(card).toBeVisible();
+    return card;
+  }
+
+  /* The share of the pixels in `clip` within 48 of `color` on each channel,
+     read from a screenshot the page draws on a canvas. */
+  async function shareOf(page: Page, clip: { x: number; y: number; width: number; height: number }, color: string) {
+    const png = await page.screenshot({ clip });
+    return page.evaluate(async ({ data, rgb }) => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + data;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let near = 0;
+      for (let at = 0; at < pixels.length; at += 4) {
+        if ([0, 1, 2].every(channel => Math.abs(pixels[at + channel] - rgb[channel]) <= 48)) near += 1;
+      }
+      return near / (pixels.length / 4);
+    }, { data: png.toString('base64'), rgb: color.match(/\d+/g)!.slice(0, 3).map(Number) });
+  }
+
+  test('a focused, scrolled plan box draws its focus ring above and below its fade', async ({ page }) => {
+    const card = await planCard(page, LONG_PLAN);
+    const plan = card.getByRole('region', { name: 'Plan', exact: true });
+    const frame = card.locator('.factory-ask__plan-frame');
+    await card.scrollIntoViewIfNeeded();
+    await plan.evaluate(element => { element.scrollTop = (element.scrollHeight - element.clientHeight) / 2; });
+    await expect(plan).toHaveClass(/is-cut-start/);
+    await expect(plan).toHaveClass(/is-cut-end/);
+    const edges = async () => {
+      const { x, y, width, height } = await box(frame);
+      /* The ring's 2px line, 2px outside the frame. */
+      return [{ x: x + 16, y: y - 4, width: width - 32, height: 2 }, { x: x + 16, y: y + height + 2, width: width - 32, height: 2 }];
+    };
+    const accent = await page.evaluate(() => {
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--accent)';
+      document.body.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
+    for (const edge of await edges()) expect(await shareOf(page, edge, accent)).toBeLessThan(0.1);
+    /* Tab walks the card's stops from the card, as it does in the panel: the
+       box is one of them, once, and draws its ring while it holds focus. */
+    await card.focus();
+    let visits = 0;
+    for (let presses = 0; presses < 12; presses += 1) {
+      await page.keyboard.press('Tab');
+      const focus = await card.evaluate(element => ({ inCard: element.contains(document.activeElement),
+        onPlan: document.activeElement?.matches('.factory-ask__plan:focus-visible') === true && document.activeElement.scrollTop > 0 }));
+      if (!focus.inCard) break;
+      if (!focus.onPlan) continue;
+      visits += 1;
+      for (const edge of await edges()) expect(await shareOf(page, edge, accent)).toBeGreaterThan(0.9);
+    }
+    expect(visits).toBe(1);
+  });
+
+  test('a long coordinator plan keeps Keep planning and Approve plan in view at 850px, its box the only scroller', async ({ page }) => {
+    const card = await planCard(page, LONG_PLAN);
+    const plan = card.getByRole('region', { name: 'Plan', exact: true });
+    expect(await plan.evaluate(element => element.scrollHeight > element.clientHeight + 1)).toBe(true);
+    const tray = card.locator(':scope > .code-decision-tray');
+    expect(await tray.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
+    await card.evaluate(element => element.scrollIntoView({ block: 'start' }));
+    expect((await box(card)).height).toBeLessThanOrEqual(850);
+    for (const name of ['Keep planning', 'Approve plan']) await expect(card.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+  });
+
+  test("Build's plan waits as one row above its Terminal, and Details holds the plan with both answers in view", async ({ page }) => {
+    await openAgent(page, '?case=plan');
+    const row = page.getByRole('group', { name: 'Plan Build’s plan is ready' });
+    await expect(row).toBeVisible();
+    const estimate = 'Estimate: 3 to 6 h of build after the go';
+    await expect(row.getByText(estimate)).toBeVisible();
+    await expect(row).toHaveAccessibleDescription(estimate);
+    await expect(row.getByRole('button')).toHaveText([/^Approve build plan/, 'Details']);
+    const rowBox = await box(row);
+    expect(rowBox.height).toBeLessThanOrEqual(48);
+    for (const button of await row.getByRole('button').all()) {
+      const { y, height } = await box(button);
+      expect(y).toBeGreaterThanOrEqual(rowBox.y);
+      expect(y + height).toBeLessThanOrEqual(rowBox.y + rowBox.height);
+    }
+    expect(rowBox.y + rowBox.height).toBeLessThanOrEqual((await box(page.getByRole('tabpanel', { name: 'Terminal' }))).y);
+    await row.getByRole('button', { name: 'Details' }).click();
+    const details = page.getByRole('dialog', { name: 'Build · Plan' });
+    await expect(details.getByText(estimate)).toBeVisible();
+    await expect(details.getByRole('heading', { name: 'Retry the sync job on network errors' })).toBeVisible();
+    await expect(details.getByText('Effort for the build: Xhigh')).toBeVisible();
+    await expect(details.getByRole('textbox', { name: 'Add your input (optional)' })).toBeVisible();
+    for (const name of ['Keep planning', 'Approve build plan']) await expect(details.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+  });
+
+  /* MarkdownContent gives a ## heading a 1.3 line, so Details sets each
+     heading on the text's own line. */
+  test("Details sets the plan's headings on its text's line", async ({ page }) => {
+    await openAgent(page, '?case=plan');
+    await page.getByRole('group', { name: 'Plan Build’s plan is ready' }).getByRole('button', { name: 'Details' }).click();
+    const text = page.getByRole('dialog', { name: 'Build · Plan' }).locator('.factory-ask-details__text');
+    const body = await style(text.getByText(/^The sync job fails the whole run/), 'line-height');
+    expect(parseFloat(body)).toBeCloseTo(13.5 * 1.55, 1);
+    await expect(text.getByRole('heading').first()).toHaveText('Retry the sync job on network errors');
+    for (const heading of await text.getByRole('heading').all()) expect(await style(heading, 'line-height')).toBe(body);
+  });
+
+  /* A question's Your answer takes the box of the plan's input
+     (R7-PlanAsk): 8px corners, no grip, 12.5px type, the --line border and
+     8 by 10 padding, under the board's 12px label on an 18px line, in a
+     lone question's Details and in a set's. */
+  test("every Your answer box in a question's Details is the plan input's box", async ({ page }) => {
+    const BOX = ['border-radius', 'resize', 'font-size', 'border-color', 'padding'];
+    const boxOf = (input: Locator) => input.evaluate((element, names) => {
+      const computed = getComputedStyle(element);
+      return Object.fromEntries(names.map(name => [name, computed.getPropertyValue(name)]));
+    }, BOX);
+    /* The color --line gives beside a box. */
+    const lineBeside = (input: Locator) => input.evaluate(element => {
+      const probe = element.parentElement!.appendChild(document.createElement('span'));
+      probe.style.color = 'var(--line)';
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    });
+    /* Opens a frame's row's Details, with neither the pointer nor the focus on a box. */
+    const details = async (frame: string, name: string) => {
+      await page.locator(`[data-state="${frame}"] .factory-ask-row`).getByRole('button', { name: /^Details / }).click();
+      const dialog = page.getByRole('dialog', { name });
+      await expect(dialog).toBeVisible();
+      await page.mouse.move(0, 0);
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      return dialog;
+    };
+    await openAgent(page, '?case=plan-cards');
+    const input = (await details('1 · Agent page: the plan as its row', 'Build · Plan'))
+      .getByRole('textbox', { name: 'Add your input (optional)' });
+    const plan = await boxOf(input);
+    expect(plan).toEqual({ 'border-radius': '8px', resize: 'none', 'font-size': '12.5px', 'border-color': await lineBeside(input), padding: '8px 10px' });
+    await page.keyboard.press('Escape');
+    const labels: Record<string, string>[] = [];
+    for (const [frame, count] of [['10 · A question: one click answers', 1], ['11 · Two questions: Answer opens Details', 2]] as const) {
+      const answers = (await details(frame, 'Build · Question')).getByRole('textbox', { name: 'Your answer' });
+      await expect(answers).toHaveCount(count);
+      for (const answer of await answers.all()) {
+        expect.soft(await boxOf(answer), frame).toEqual(plan);
+        labels.push(await answer.evaluate(element => {
+          const computed = getComputedStyle(element.closest('label')!);
+          return { 'font-size': computed.fontSize, 'line-height': computed.lineHeight, color: computed.color };
+        }));
+      }
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+    expect(labels[0]).toMatchObject({ 'font-size': '12px', 'line-height': '18px' });
+    for (const label of labels) expect.soft(label).toEqual(labels[0]);
+  });
+
+  test('both plan controls fit a 300px row with or without an estimate', async ({ page }) => {
+    await openAgent(page, '?case=plan-cards');
+    for (const state of ['4 · Narrowest: the row', '16 · Narrowest: plan without an estimate']) {
+      const row = page.locator(`[data-state="${state}"] .factory-ask-row`);
+      const bounds = await box(row);
+      for (const name of [/^Approve build plan/, 'Details']) {
+        const button = row.getByRole('button', { name });
+        await expect(button).toBeVisible();
+        const { x, width } = await box(button);
+        expect(x).toBeGreaterThanOrEqual(bounds.x);
+        expect(x + width).toBeLessThanOrEqual(bounds.x + bounds.width);
+      }
+    }
+  });
+
+  test('the plan cards and rows have no accessibility violations', async ({ page }) => {
+    await planCard(page, LONG_PLAN);
+    const plans = await page.locator('[data-shot="plan-cards"] > section').evaluateAll(frames => frames
+      .filter(frame => frame.querySelector('[data-factory-ask^="plan-"]'))
+      .map(frame => `[data-state="${frame.getAttribute('data-state')}"]`));
+    expect(plans).toHaveLength(12);
+    for (const state of ['14 · Build plan with estimate', '15 · Split Build plan with estimate']) {
+      const selector = `[data-state="${state}"]`;
+      expect(plans).toContain(selector);
+      await expect(page.locator(selector).getByText('Estimate: 2 to 3 h')).toBeVisible();
+    }
+    expect(await axeViolations(page, ...plans)).toEqual([]);
+  });
+});
+
+/* Review's page while its sign-off waits and once you signed it off
+   (R14-AgentTerm-k3-Waiting and -SignedOff, drawn dark): the waiting chip's
+   6% warning fill, a step not started in the surface fill and the ink, the
+   page's 22px gutter, Continue right under the agent line with no row
+   between them, 10px under an open ask's row, and 10px over the Terminal. */
+test.describe("an agent's sign-off on its page", () => {
+  async function openSignOff(page: Page, query: string) {
+    await page.setViewportSize({ width: 1440, height: 850 });
+    await page.goto('/agent.html' + query);
+  }
+
+  /* A computed color's channels from 0 to 255 and its alpha, from rgb(),
+     rgba() or the color(srgb …) a color-mix() computes to. */
+  function channels(color: string): [number, number, number, number] {
+    const srgb = /^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)$/.exec(color);
+    if (srgb) {
+      const [red, green, blue] = srgb.slice(1, 4).map(part => Math.round(Number(part) * 255));
+      return [red, green, blue, Number(srgb[4] ?? 1)];
+    }
+    const rgb = /^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/.exec(color);
+    if (!rgb) throw new Error(`unread color ${color}`);
+    return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3]), Number(rgb[4] ?? 1)];
+  }
+
+  /* How far `locator` starts from the page's left edge. */
+  const inset = async (page: Page, locator: Locator) => (await box(locator)).x - (await box(page.locator('section.factory-agent-tab'))).x;
+
+  test('the waiting Sign-off step has the 6% warning fill, and a step not started the surface fill and the ink', async ({ page }) => {
+    await openSignOff(page, '?case=sign-off-waiting');
+    const waiting = page.getByRole('button', { name: 'Sign-off, waiting on you. Open the sign-off.' });
+    await expect(waiting).toBeVisible();
+    const [red, green, blue, alpha] = channels(await style(waiting, 'background-color'));
+    expect([red, green, blue]).toEqual([251, 191, 36]);
+    expect(alpha).toBeCloseTo(0.06, 3);
+    const later = page.locator('.factory-agent-tab__steps li').last().locator('.factory-agent-tab__step');
+    await expect(later).toHaveText('Ask for reviews');
+    expect(await style(later, 'background-color')).toBe('rgb(14, 22, 38)');
+    expect(await style(later, 'color')).toBe('rgb(242, 246, 255)');
+    expect(await inset(page, page.locator('.factory-agent-tab__cards'))).toBe(EDGE);
+  });
+
+  test('the page keeps the 22px gutter, and Continue sits 10px over the Terminal', async ({ page }) => {
+    await openSignOff(page, '?case=signed-off');
+    const continueCard = page.locator('.factory-agent-continue');
+    await expect(continueCard.getByRole('group', { name: 'Continue Review' })).toBeVisible();
+    const terminal = page.locator('.factory-agent__terminal');
+    await expect(terminal).toBeVisible();
+    for (const part of [page.locator('.factory-agent-tab__title'), page.locator('.factory-agent-tab__steps li').first(),
+      page.locator('.factory-agent__line'), continueCard, terminal]) {
+      expect.soft(await inset(page, part)).toBe(EDGE);
+    }
+    const above = await box(continueCard);
+    expect((await box(terminal)).y - (above.y + above.height)).toBe(10);
+    /* The cards' box stays in the page with no row in it, and adds nothing. */
+    const line = page.locator('.factory-agent__line');
+    const lineBox = await box(line);
+    expect(above.y - (lineBox.y + lineBox.height)).toBeCloseTo(parseFloat(await style(line, 'margin-bottom')), 1);
+    await expect(page.getByText(/^Signed off today, \d/)).toBeVisible();
+  });
+
+  test("Continue sits 10px under an open ask's row", async ({ page }) => {
+    await openSignOff(page, '?case=signed-off&ask=page-question');
+    await expect(page.getByRole('region', { name: '1 waiting on you' })).toBeVisible();
+    const continueCard = page.locator('.factory-agent-continue');
+    await expect(continueCard.getByRole('group', { name: 'Continue Review' })).toBeVisible();
+    const cards = await box(page.locator('.factory-agent-tab__cards'));
+    expect((await box(continueCard)).y - (cards.y + cards.height)).toBeCloseTo(10, 1);
   });
 });

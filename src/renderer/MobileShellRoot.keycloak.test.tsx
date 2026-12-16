@@ -13,7 +13,7 @@ afterEach(() => {
 
 it('waits for a sign-in tap with the real provider and Keycloak client', async () => {
   const client = new Keycloak({ url: 'https://auth.example/auth', realm: 'mindsdb', clientId: 'cowork-mobile' });
-  const authenticate = vi.fn(async (_options: { url: string; callbackScheme: string }) => {
+  const authenticate = vi.fn<(options: { url: string; callbackScheme: string }) => Promise<never>>(async () => {
     throw Object.assign(new Error('cancelled'), { code: 'CANCELLED' });
   });
   const adapter = createMobileShellAdapter({

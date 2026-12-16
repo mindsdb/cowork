@@ -19,7 +19,6 @@
     "asked": "{sender} fragte {receiver}",
     "wakeDetail": "Diese Nachricht hat {agent} geweckt.",
     "openChat": "Chat von {agent} öffnen",
-    "openTerminal": "Terminal von {agent} öffnen",
     "stopped": "{count, plural, one {# Nachricht wartet auf die Fortsetzung} other {# Nachrichten warten auf die Fortsetzung}}",
     "unchecked": "Die Nachrichten kommen ungeprüft von deinen anderen Agenten.",
     "blocked": "{count, plural, one {# Nachricht zurückgehalten · eine Regel hat das Aufwecken verhindert} other {# Nachrichten zurückgehalten · eine Regel hat das Aufwecken verhindert}}",
@@ -63,36 +62,48 @@
     "idle": "Inaktiv",
     "stopped": "Gestoppt",
     "ended": "Beendet",
-    "coordinator": "Koordinator"
+    "coordinator": "Koordinator",
+    "none": "Kein Arbeitselement",
+    "openWorkItem": "Arbeitselement {title} öffnen",
+    "barLabel": "{title}, {state}"
   },
   "coordinator": {
     "openLabel": "Koordination öffnen: {details}",
-    "open": "geöffnet seit {time}",
     "project": "Das Projekt {name}"
   },
   "row": {
     "open": "Öffnen",
+    "openPage": "{title} öffnen",
+    "artifacts": "Artefakte:",
+    "separator": " · ",
     "menu": "Weitere Aktionen für {agent}",
     "actions": "Agentenaktionen",
     "tabLater": "Dieser Agent öffnet sich in seinem Agenten-Tab, sobald Factory Tabs hat.",
     "deleteRecords": "Einträge löschen…",
     "deleteRecordsOnceStopped": "Einträge löschen… (sobald er gestoppt ist)",
     "stop": "Stoppen",
-    "stopHint": "Schreibt eine Notiz zum aktuellen Stand und stoppt dann. Sie können ihn jederzeit fortsetzen."
+    "stopHint": "Schreibt eine Notiz zum aktuellen Stand und stoppt dann. Sie können ihn jederzeit fortsetzen.",
+    "signedOff": "Freigegeben",
+    "sentBack": "Zurückgeschickt"
   },
   "time": {
-    "waiting": "wartet seit {time}",
-    "running": "läuft seit {time}",
-    "idle": "inaktiv seit {time}",
-    "stopped": "gestoppt {day}",
-    "ended": "beendet {day}",
     "noNewsSince": "keine Neuigkeiten seit {day}",
     "recordsDeleted": "Einträge gelöscht"
+  },
+  "state": {
+    "needs_you": "Wartet auf Sie",
+    "working": "Arbeitet",
+    "waiting": "Wartet",
+    "idle": "Inaktiv",
+    "stopped": "Gestoppt",
+    "ended": "Beendet",
+    "failed": "Fehlgeschlagen"
   },
   "line": {
     "codexMayRetry": "Modellanfrage fehlgeschlagen, Codex versucht es möglicherweise erneut",
     "endedByUser": "Beendet",
     "starting": "Startet…",
+    "wrotePage": "Hat eine Seite geschrieben: {title}",
     "waitingOnTrust": "Beantworten Sie die Vertrauensabfrage in seinem Terminal",
     "waitingOnApproval": "Genehmigen Sie die verwalteten Einstellungen Ihrer Organisation in seinem Terminal",
     "waitingOutside": "Wartet auf {reason}",
@@ -136,11 +147,24 @@
     }
   },
   "cost": {
-    "line": "{cost} · {time}",
     "conversations": "{count, plural, one {# Unterhaltung} other {# Unterhaltungen}}",
     "servedBy": "bedient von {models}",
     "unpriced": "{count, plural, one {# Anfrage hat keinen Preis} other {# Anfragen haben keinen Preis}}",
+    "noCost": "{count, plural, one {# Agent hat keine Kosten} other {# Agenten haben keine Kosten}}",
     "unavailable": "Kosten nicht verfügbar"
+  },
+  "attempts": {
+    "button": "{count, plural, one {# früherer Versuch} other {# frühere Versuche}}",
+    "name": "Versuch {number}",
+    "open": "Öffnen",
+    "openLabel": "Versuch {number} von {agent} öffnen, schreibgeschützt",
+    "reasons": {
+      "sent_back": "Mit Notiz zurückgeschickt",
+      "no_handoff": "Keine Übergabe",
+      "run_again": "Erneut ausgeführt"
+    },
+    "note": "„{note}“",
+    "loadFailed": "Es konnte nicht geladen werden, warum diese Versuche endeten."
   },
   "end": {
     "title": "{name} beenden?",
@@ -149,6 +173,7 @@
     "stopsNowAskCloses": "{count, plural, one {Er stoppt sofort, ohne eine Notiz zu schreiben, und seine offene Anfrage wird geschlossen. Seine Ergebnisse bleiben bei diesem Arbeitselement.} other {Er stoppt sofort, ohne eine Notiz zu schreiben, und seine offenen Anfragen werden geschlossen. Seine Ergebnisse bleiben bei diesem Arbeitselement.}}",
     "stopsNowAnyAskCloses": "Er stoppt sofort, ohne eine Notiz zu schreiben, und jede offene Anfrage wird geschlossen. Seine Ergebnisse bleiben bei diesem Arbeitselement.",
     "keepsGoing": "Das Arbeitselement läuft weiter. Sie können auf seiner Seite einen neuen {name}-Agenten starten. Um ihn zu stoppen und später fortzusetzen, verwenden Sie stattdessen Stoppen.",
+    "runsAgain": "Das Arbeitselement läuft weiter: Seine Seite öffnet sich beim Start des neuen {name}-Agenten, und der neue {name}-Agent beginnt, wenn Sie darauf klicken. Um ihn zu stoppen und später fortzusetzen, verwenden Sie stattdessen Stoppen.",
     "coordinatorStopsNow": "Er stoppt sofort, ohne eine Notiz zu schreiben.",
     "coordinatorStopsNowAskCloses": "{count, plural, one {Er stoppt sofort, ohne eine Notiz zu schreiben, und seine offene Anfrage wird geschlossen.} other {Er stoppt sofort, ohne eine Notiz zu schreiben, und seine offenen Anfragen werden geschlossen.}}",
     "coordinatorStopsNowAnyAskCloses": "Er stoppt sofort, ohne eine Notiz zu schreiben, und jede offene Anfrage wird geschlossen.",
@@ -215,10 +240,10 @@
     "today": "Heute {cost} und {time}"
   },
   "resumeNote": {
-    "stopped": "{agent} wurde um {time} gestoppt",
-    "coordinatorStopped": "Der Koordinator wurde um {time} gestoppt",
-    "interrupted": "{agent} wurde um {time} unterbrochen",
-    "ended": "{agent} wurde um {time} beendet",
+    "stopped": "{agent} wurde gestoppt ({time})",
+    "coordinatorStopped": "Der Koordinator wurde gestoppt ({time})",
+    "interrupted": "{agent} wurde unterbrochen ({time})",
+    "ended": "{agent} wurde beendet ({time})",
     "writtenBy": "Geschrieben von {writer}",
     "outside": "Außerhalb von Cowork bearbeitet",
     "byYou": "Von Ihnen bearbeitet",
@@ -244,5 +269,19 @@
     "wrongWriter": "Der Agent, der diese Seite geschrieben hat, kann diese Notizen nicht mehr empfangen.",
     "replacement": "Das Protokoll fehlt. Starten Sie für diesen Schritt dieses Arbeitselements einen neuen Agenten.",
     "loading": "Notiz zum Fortsetzen wird gelesen…"
+  },
+  "add": {
+    "label": "Einen Agenten für {title} starten",
+    "title": "Einen Agenten für dieses Arbeitselement starten",
+    "next": "{agent} starten",
+    "after": "Nach der Freigabe von {agent}",
+    "afterHandoff": "Nach der Übergabe von {agent}",
+    "starting": "Wird gestartet…",
+    "checking": "Wird geprüft…",
+    "checkFailed": "Prüfung fehlgeschlagen",
+    "again": "{agent} erneut ausführen",
+    "replaces": "Ersetzt die Zeile von {agent}",
+    "reconnecting": "{agent} startet, sobald Cowork wieder verbunden ist. Versuchen Sie es dann erneut.",
+    "endAndRunAgain": "Beenden und erneut ausführen"
   }
 }

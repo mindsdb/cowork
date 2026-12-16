@@ -81,7 +81,7 @@
         "airHasRoom": "{hasModel, select, true {{scope, select, org {オーナーまたは管理者が「予算」で上限を引き上げるまで、{model} は実行できません。ほかのモデルは引き続き使えます。} other {管理者が「予算」で上限を引き上げるまで、{model} は実行できません。ほかのモデルは引き続き使えます。}}} other {{scope, select, org {オーナーまたは管理者が「予算」で上限を引き上げるまで、有料モデルは実行できません。MindsHub Airは無料枠が残っている間は引き続き利用できます。} other {管理者が「予算」で上限を引き上げるまで、有料モデルは実行できません。MindsHub Airは無料枠が残っている間は引き続き利用できます。}}}}"
       },
       "window": {
-        "usedUpTitle": "{window, select, 7d {週間の利用枠を使い切りました} other {5時間の利用枠を使い切りました}}",
+        "usedUpTitle": "{window, select, 7d {週間の上限に達しました} other {セッションの上限に達しました}}",
         "onWallet": "さらに利用可能になるまで、API 料金で残高から続行します。",
         "onWalletIfOn": "請求で残高の利用をオンにしている場合、タスクは API 料金で残高から続行します。それ以外の場合は、さらに利用可能になるまで一時停止します。",
         "onWalletWithTime": "{time}にさらに利用可能になるまで、API 料金で残高から続行します。",
@@ -100,7 +100,7 @@
         "pausedBalanceOffFundsMember": "さらに利用可能になるまで、プランのタスクは一時停止しています。組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
         "pausedBalanceOffFundsWithTime": "{time} まで、プランのタスクは一時停止しています。API 料金で続けるには、請求で残高の利用をオンにして残高を追加してください。",
         "pausedBalanceOffFundsWithTimeMember": "{time}まで、プランでのタスクは一時停止します。組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
-        "lowTitle": "{window, select, 7d {週間} other {5時間}}の利用枠の残り {percent}",
+        "lowTitle": "{window, select, 7d {週間} other {セッション}}の上限の残り {percent}",
         "lowThenWallet": "その後は、さらに利用可能になるまでタスクは API 料金で残高から続行します。",
         "lowThenWalletIfOn": "その後は、請求で残高の利用をオンにしている場合、タスクは API 料金で残高から続行します。それ以外の場合は、さらに利用可能になるまで一時停止します。",
         "lowThenWalletWithTime": "その後は、{time}にさらに利用可能になるまでタスクは API 料金で残高から続行します。",
@@ -110,6 +110,7 @@
         "rolling": "{window, select, 7d {利用分は7日後にカウントされなくなるため、決まった曜日にリセットされることはありません。} other {利用分は5時間後にカウントされなくなります。}}"
       },
       "resetsAt": "{time}にさらに利用可能になります。",
+      "resetDateTime": "{date}, {time}",
       "notInPlan": {
         "title": "このモデルはご利用のプランに含まれていません",
         "balanceOff": "API料金で使用するには、請求で残高の利用をオンにしてください。",
@@ -529,7 +530,8 @@
       "requestTooLarge": "リクエストのサイズが上限を超えています。送信する内容を減らしてみてください。"
     },
     "projectUploads": {
-      "notUploaded": "アップロードされなかったファイル：{files}。"
+      "notUploaded": "アップロードされなかったファイル：{files}。",
+      "unsupportedType": "アップロードされなかったファイル：{files}。アーカイブ、実行ファイル、SVG 画像には対応していません。"
     },
     "fileDrop": {
       "uploading": "アップロード中…"
@@ -618,13 +620,8 @@
       "switchStyle": "{style}スタイルに切り替え"
     },
     "conversationHistory": {
-      "thinkingDots": "考え中...",
       "thinking": "考え中…",
       "runningTask": "タスクを実行中…",
-      "finishedReasoning": "推論が完了しました",
-      "updatedContext": "コンテキストを更新しました",
-      "agentPhase": "{agent}：{phase}",
-      "agentWorking": "{agent}が作業中",
       "unexpectedError": "予期しないエラーが発生しました。"
     },
     "cloudConnector": {

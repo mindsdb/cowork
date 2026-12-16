@@ -14,6 +14,9 @@ vi.mock('./api', async importOriginal => ({
   listDefaultPicks: vi.fn(), saveDefaultPick: vi.fn(), removeDefaultPick: vi.fn(),
 }));
 vi.mock('../../code/api', () => ({ codingApi: { models: async () => ({ items: ['gpt-sol-6-1'] }) } }));
+/* Without the skill layer read the Skill column keeps its plain slugs; FactoryKindsPane.test.tsx covers the read. */
+vi.mock('../skills/useSkillLayers', () => ({ useSkillLayers: () => ({ load: { status: 'unavailable' }, reload: () => {} }) }));
+vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactorySkill: () => () => {} }));
 
 const projects = [{ id: 'alpha', name: 'Alpha' }, { id: 'beta', name: 'Beta' }];
 const models = [{ id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5' }, { id: 'claude-opus-5-5', name: 'Claude Opus 5.5' }];
@@ -58,8 +61,8 @@ it('keeps all twelve kinds after removing a user row and offers only its shipped
   await user.click(await screen.findByRole('menuitem', { name: /Reset to the shipped picks/ }));
   expect(await refactor.findByRole('combobox', { name: 'Model' })).toHaveTextContent('Opus 5.5');
   await user.click(screen.getByRole('button', { name: 'Edit in Skills' }));
-  await user.click(screen.getByRole('button', { name: /Add a kind/ }));
-  expect(kindsProps.onOpenSkills).toHaveBeenCalledTimes(2);
+  expect(kindsProps.onOpenSkills).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('button', { name: /Add a kind/ })).toBeNull();
   expect(host.launch).not.toHaveBeenCalled();
 });
 
@@ -82,7 +85,7 @@ it('removes only the project override and creates one again by editing the inher
   expect(refactor.getByRole('combobox', { name: 'Starts in' })).toHaveTextContent('Auto');
 });
 
-it('ignores a late project read and shows a skipped harness with a working replacement menu', async () => {
+it('ignores a late project read and lets General switch from Anton to the Codex engine', async () => {
   const user = userEvent.setup();
   let finish!: (rows: KindPickRow[]) => void;
   vi.mocked(api.listKindPicks).mockImplementation(async project => project === 'alpha'
@@ -90,7 +93,7 @@ it('ignores a late project read and shows a skipped harness with a working repla
     : [{ ...shipped, work_kind: 'general', harness: 'anton', launch_mode: null }]);
   const view = render(<FactoryKindsPane {...kindsProps} initialProjectId="alpha" />);
   view.rerender(<FactoryKindsPane {...kindsProps} initialProjectId="beta" />);
-  expect(await screen.findByText('Skipped on this build')).toBeVisible();
+  expect(await screen.findByRole('button', { name: 'Anton' })).toBeVisible();
   await act(() => finish([override]));
   expect(kindRow('Refactor').getByText('Your defaults')).toBeVisible();
   const general = kindRow('General');
@@ -137,7 +140,7 @@ it("edits the own Codex's default on its own line, with Codex's efforts, apart f
   render(<FactoryDefaultsPane models={models} />);
   await screen.findByRole('group', { name: 'Claude Code' });
   expect(screen.getAllByRole('group').map(group => group.getAttribute('aria-label')))
-    .toEqual(['Claude Code', 'Codex · MindsHub', 'Codex · your sign-in']);
+    .toEqual(['Claude Code', 'Codex · MindsHub', 'Codex · your sign-in', 'Anton']);
   const engine = within(screen.getByRole('group', { name: 'Codex · MindsHub' }));
   expect(engine.getByRole('combobox', { name: 'Model' })).toHaveTextContent('gpt');
   const own = within(screen.getByRole('group', { name: 'Codex · your sign-in' }));
@@ -226,7 +229,7 @@ it('lets engine-only builds save an effort with the harness default model', asyn
   host.supportsHostedClaude.mockReturnValue(false);
   render(<FactoryDefaultsPane />);
   const codex = within(await screen.findByRole('group', { name: 'Codex · MindsHub' }));
-  expect(screen.getAllByRole('group')).toHaveLength(1);
+  expect(screen.getAllByRole('group').map(group => group.getAttribute('aria-label'))).toEqual(['Codex · MindsHub', 'Anton']);
   expect(codex.getByText('When a kind of work sets no picks.')).toBeVisible();
   await user.click(codex.getByRole('button', { name: 'Effort' }));
   expect(screen.queryByRole('menuitemradio', { name: 'Max' })).toBeNull();

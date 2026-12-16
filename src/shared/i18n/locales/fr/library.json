@@ -135,6 +135,17 @@
     "addInstructions": "Ajouter des instructions"
   },
   "skillModal": {
+    "factory": {
+      "title": "Compétences chargées",
+      "agents": "Compétence de chaque agent",
+      "agentsHelp": "Chaque agent charge cette compétence et celle indiquée à côté de son nom. Si la ligne est vide, il charge sa compétence intégrée.",
+      "requires": "Chargées avec elle",
+      "requiresHelp": "Tout agent qui charge cette compétence charge aussi les suivantes. Séparez les noms par des virgules.",
+      "none": "Aucune",
+      "invalidName": "Utilisez au plus 64 lettres minuscules, chiffres ou traits d’union. Commencez par une lettre ou un chiffre.",
+      "invalidAgents": "Vérifiez les noms des compétences attribuées aux agents.",
+      "invalidRequires": "Séparez les noms valides par des virgules. Chaque nom doit commencer par une lettre minuscule ou un chiffre et contenir au plus 64 lettres minuscules, chiffres ou traits d’union."
+    },
     "noEditPermission": "Vous n’êtes pas autorisé à modifier cette compétence partagée.",
     "unknownError": "erreur inconnue",
     "shareUpdateFailed": "Compétence enregistrée, mais le partage n’a pas pu être mis à jour : {reason}.",
@@ -179,6 +190,7 @@
       "ownSharedHint": "{label}. L’activer ou la désactiver s’applique à toutes les personnes avec qui elle est partagée."
     },
     "updatedAge": "Mise à jour {age}",
+    "replacedRowName": "{name}, {line}",
     "sharedBy": "Partagée par {email}",
     "sharedByPrefix": "Partagée par {email}. ",
     "upload": {

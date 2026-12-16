@@ -18,7 +18,7 @@ interface AntonTronAPI {
   startInstall: () => Promise<boolean>;
   cancelInstall: () => Promise<boolean>;
   onInstallLog: (cb: (msg: string) => void) => () => void;
-  onInstallProgress: (cb: (steps: any[]) => void) => () => void;
+  onInstallProgress: (cb: (steps: import('./platform/host').InstallStep[]) => void) => () => void;
   onInstallDone: (cb: () => void) => () => void;
   onInstallError: (cb: (err: string) => void) => () => void;
   onInstallCancelled: (cb: () => void) => () => void;
@@ -39,6 +39,7 @@ interface AntonTronAPI {
   factoryTray?: import('../shared/factory-tray').FactoryTrayBridge;
   /** The send queue: text sends to a hosted tab and the actions on queued items; absent on older shells. */
   factorySendQueue?: import('../shared/factory-send-queue').FactorySendQueueBridge;
+  factoryChatDrafts?: import('../shared/factory-chat-drafts').FactoryChatDraftsBridge;
   /** The user's own terminal tabs; null off Apple silicon, absent on older shells. */
   userTerminal?: import('../shared/user-terminal').UserTerminalBridge | null;
   checkConfigured: () => Promise<{ configured: boolean; provider: string }>;

@@ -1,4 +1,4 @@
-import { createContext, useContext, useId, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { ConnectorConnection } from '../../api';
 import { codingApi } from '../../code/api';
@@ -22,79 +22,174 @@ export interface FactoryProjectSettingsSources {
   models: ModelPickerSource[];
   modelMeta: ModelPickerMeta;
   skillScopeKey: string;
+  onOpenBackendSettings?: () => void;
   onOpenConnectors: () => void;
   /** Opens Cowork's Skills page, on the skill with this label when one is
    *  given, and with its Adapt dialog open when `adapt` asks. */
   onOpenSkills: (label?: string, options?: SkillsLibraryRequestOptions) => void;
   onOpenProjectKinds?: (projectId: string) => void;
+  /** Closes Settings and shows Factory. The skill view waits while either
+   *  covers it (App's `suspended`), so opening a skill from Settings' Kinds
+   *  of work calls this first. */
+  onShowFactory?: () => void;
+}
+
+export interface OpenFactorySkillOptions {
+  /** The Project whose winning skill the view names, or null for the one a
+   *  new Project gets. */
+  projectId: string | null;
+  /** Where the view shows: Factory, which it brings forward, unless the
+   *  Project settings it opens from show in Cowork. */
+  workspace?: ProjectSettingsWorkspace;
+}
+
+/** Opens a Factory skill, by its bare name, in Factory's read-only view. */
+export type OpenFactorySkill = (slug: string, options: OpenFactorySkillOptions) => void;
+
+/** The workspace Project settings shows in: Factory's views open it in
+ *  Factory, and Cowork's project page opens it in Cowork. */
+export type ProjectSettingsWorkspace = 'factory' | 'cowork';
+
+export interface OpenProjectSettingsOptions {
+  /** Where it shows; Factory when not given. */
+  workspace?: ProjectSettingsWorkspace;
+  /** Called once the dialog closes, or another opening replaces it, so the
+   *  view that opened it can read the project again. */
+  onClose?: () => void;
+  /** A repository resource's id: its GitHub account picker scrolls into view and takes the focus. */
+  repositoryId?: string;
 }
 
 interface FactoryProjectSettingsOpeners {
-  openProjectSettings: (projectId: string) => void;
-  openSkill: (label: string, projectId: string) => void;
+  openBackendSettings?: () => void;
+  openProjectSettings: (projectId: string, options?: OpenProjectSettingsOptions) => void;
+  openSkill: OpenFactorySkill;
+  openSkillsLibrary: () => void;
+}
+
+/* One project's open settings: where they show, the repository whose
+   account picker opens in view, and who to tell when they close. */
+interface OpenSettings {
+  projectId: string;
+  workspace: ProjectSettingsWorkspace;
+  repositoryId: string | null;
+  onClose?: () => void;
 }
 
 const OpenProjectSettingsContext = createContext<FactoryProjectSettingsOpeners | null>(null);
 
-/* A skill open read only, and the project whose settings it came from. */
+/* A skill open read only, and the project whose layers it shows; null
+   shows what a new Project gets. */
 interface OpenSkill {
   label: string;
-  projectId: string;
+  projectId: string | null;
+  workspace: ProjectSettingsWorkspace;
 }
 
 /* Holds which project Factory's views have open and draws its Project
-   settings, and the read-only view of a skill picked there. App mounts one at
-   its root, so a Factory view opens either with one call and mounts none of
-   its own. Nothing loads until a view asks. The skill view takes the place of
-   Project settings while it shows: that project's settings stay mounted but
-   suspended, as for Code mode's Connectors detour, so the "Project settings"
-   link brings them back with any unsaved edits. */
+   settings, and the read-only view of a skill picked there or in Settings'
+   Kinds of work. App mounts one at its root, so a Factory view opens either
+   with one call and mounts none of its own. Nothing loads until a view asks.
+   The skill view takes the place of Project settings while it shows: that
+   project's settings stay mounted but suspended, as for Code mode's
+   Connectors detour, so the "Project settings" link brings them back with
+   any unsaved edits. */
 export function FactoryProjectSettingsProvider({
   children,
   suspended = false,
+  workspace,
   ...sources
-}: FactoryProjectSettingsSources & { children: ReactNode; suspended?: boolean }) {
-  const [projectId, setProjectId] = useState<string | null>(null);
+}: FactoryProjectSettingsSources & {
+  children: ReactNode;
+  /* True while Settings covers the window. */
+  suspended?: boolean;
+  /* The workspace on screen. Project settings shows only in the workspace
+     that opened it, and the skill view only in Factory. Not given, as in a
+     visual fixture, both show wherever they are. */
+  workspace?: string;
+}) {
+  const [opened, setOpened] = useState<OpenSettings | null>(null);
+  const projectId = opened?.projectId ?? null;
   const [skill, setSkill] = useState<OpenSkill | null>(null);
   const [dialogScope, setDialogScope] = useState(sources.skillScopeKey);
   if (dialogScope !== sources.skillScopeKey) {
     setDialogScope(sources.skillScopeKey);
-    setProjectId(null);
+    setOpened(null);
     setSkill(null);
   }
-  const [openers] = useState<FactoryProjectSettingsOpeners>(() => ({
-    openProjectSettings: (id) => {
+  /* Keep the openers stable when App updates its Factory and Skills callbacks. */
+  const showFactory = useRef(sources.onShowFactory);
+  useEffect(() => { showFactory.current = sources.onShowFactory; });
+  const libraryOpener = useRef(sources.onOpenSkills);
+  useEffect(() => { libraryOpener.current = sources.onOpenSkills; });
+  const openers = useMemo<FactoryProjectSettingsOpeners>(() => ({
+    openBackendSettings: sources.onOpenBackendSettings,
+    openProjectSettings: (id, options = {}) => {
       setSkill(null);
-      setProjectId(id);
+      setOpened({
+        projectId: id,
+        workspace: options.workspace ?? 'factory',
+        repositoryId: options.repositoryId ?? null,
+        onClose: options.onClose,
+      });
     },
-    openSkill: (label, id) => {
-      // Only that project's open settings stay behind it; any other closes.
-      setProjectId((open) => (open === id ? open : null));
-      setSkill({ label, projectId: id });
+    openSkillsLibrary: () => {
+      setSkill(null);
+      setOpened(null);
+      libraryOpener.current();
     },
-  }));
+    openSkill: (label, { projectId: id, workspace: where = 'factory' }) => {
+      if (where === 'factory') showFactory.current?.();
+      /* Only that project's settings, open in the same workspace, stay
+         behind it; any other closes. */
+      setOpened((open) => (open?.projectId === id && open.workspace === where ? open : null));
+      setSkill({ label, projectId: id, workspace: where });
+    },
+  }), [sources.onOpenBackendSettings]);
+  /* Settings that close, or that another opening or an account change
+     replaces, tell their opener once. The effect compares with the settings it
+     saw last, so a repeated run calls nothing twice. */
+  const shownSettings = useRef<OpenSettings | null>(null);
+  useEffect(() => {
+    const before = shownSettings.current;
+    shownSettings.current = opened;
+    if (before !== null && before !== opened) before.onClose?.();
+  }, [opened]);
+  const closeSettings = () => setOpened(null);
   const closeAll = () => {
     setSkill(null);
-    setProjectId(null);
+    closeSettings();
   };
+  const settingsAway = workspace !== undefined && opened !== null && opened.workspace !== workspace;
+  const skillAway = workspace !== undefined && skill !== null && skill.workspace !== workspace;
+  const skillProjectId = skill?.projectId ?? null;
   return (
     <OpenProjectSettingsContext.Provider value={openers}>
       {children}
       {projectId && (
-        <FactoryProjectSettingsDialog key={projectId} projectId={projectId} suspended={suspended || skill !== null}
-          onClose={() => setProjectId(null)} {...sources} />
+        <FactoryProjectSettingsDialog key={projectId} projectId={projectId} repositoryId={opened?.repositoryId ?? null}
+          suspended={suspended || settingsAway || skill !== null}
+          onClose={closeSettings} onOpenSkill={(slug, id) => openers.openSkill(slug, { projectId: id, workspace: opened?.workspace })} {...sources} />
       )}
-      {skill && !suspended && (
-        <FactorySkillDialog
-          key={skill.label}
-          label={skill.label}
-          onClose={closeAll}
-          onBack={() => openers.openProjectSettings(skill.projectId)}
-          onEditInSkillsLibrary={(label: string, options?: SkillsLibraryRequestOptions) => {
-            closeAll();
-            sources.onOpenSkills(label, options);
-          }}
-        />
+      {skill && !suspended && !skillAway && (
+        /* The view reads a team skill through Code mode's skill library,
+           whose cache is keyed by the account, as Project settings' is. */
+        <SkillScopeContext.Provider value={sources.skillScopeKey}>
+          <FactorySkillDialog
+            key={skill.label}
+            label={skill.label}
+            projectId={skillProjectId}
+            onClose={closeAll}
+            /* Back to the Project settings the skill was opened from. Opened
+               from elsewhere, as from Kinds of work, the view has no back
+               link, since openSkill closed any other project's settings. */
+            onBack={projectId !== null && projectId === skillProjectId ? () => setSkill(null) : undefined}
+            onEditInSkillsLibrary={(label: string, options?: SkillsLibraryRequestOptions) => {
+              closeAll();
+              sources.onOpenSkills(label, options);
+            }}
+          />
+        </SkillScopeContext.Provider>
       )}
     </OpenProjectSettingsContext.Provider>
   );
@@ -106,22 +201,42 @@ function useOpeners(hook: string): FactoryProjectSettingsOpeners {
   return openers;
 }
 
-/** Opens Project settings for a Cowork project by id. */
-export function useOpenFactoryProjectSettings(): (projectId: string) => void {
+export function useOpenBackendSettings() {
+  return useOpeners('useOpenBackendSettings').openBackendSettings;
+}
+
+/** Opens Project settings for a Cowork project by id, with a repository's GitHub account picker in view and focused when the options name one. */
+export function useOpenFactoryProjectSettings(): FactoryProjectSettingsOpeners['openProjectSettings'] {
   return useOpeners('useOpenFactoryProjectSettings').openProjectSettings;
 }
 
+/** The same opener for a Cowork view, such as a project's page, or null
+ *  where no provider sits above it, as in a test of that view alone. */
+export function useOpenFactoryProjectSettingsIfMounted(): FactoryProjectSettingsOpeners['openProjectSettings'] | null {
+  return useContext(OpenProjectSettingsContext)?.openProjectSettings ?? null;
+}
+
 /**
- * Opens a skill from Cowork's Skills library read only, by its label, in place
- * of the Project settings of `projectId`, which its back link brings back
- * with any unsaved edits.
+ * Opens a skill read only, by its label, with the layer that wins it for
+ * `projectId` (or, with null, for a new Project), and the team source's own
+ * text when a team skill wins. It closes Settings and shows Factory first,
+ * through App's onShowFactory, so Settings' Kinds of work and Project
+ * settings' Team sources rows both call it. When the settings of
+ * `projectId` are open, the view takes their place and its back link brings
+ * them back with any unsaved edits; opened from anywhere else it has no back
+ * link.
  */
-export function useOpenFactorySkill(): (label: string, projectId: string) => void {
+export function useOpenFactorySkill(): OpenFactorySkill {
   return useOpeners('useOpenFactorySkill').openSkill;
+}
+
+export function useOpenFactorySkillsLibrary() {
+  return useOpeners('useOpenFactorySkillsLibrary').openSkillsLibrary;
 }
 
 function FactoryProjectSettingsDialog({
   projectId,
+  repositoryId,
   suspended = false,
   onClose,
   connections,
@@ -133,11 +248,16 @@ function FactoryProjectSettingsDialog({
   onOpenConnectors,
   onOpenSkills,
   onOpenProjectKinds,
+  onOpenSkill,
 }: FactoryProjectSettingsSources & {
   projectId: string;
+  /** The repository whose GitHub account picker opens in view, with the focus. */
+  repositoryId: string | null;
   /** Hidden while a skill opened from it shows, keeping its draft. */
   suspended?: boolean;
   onClose: () => void;
+  /** Opens a team skill named in Team sources in Factory's reader, by its slug. */
+  onOpenSkill?: (slug: string, projectId: string) => void;
 }) {
   const { t } = useTranslation('code');
   const { t: tFactory } = useTranslation('factory');
@@ -168,6 +288,7 @@ function FactoryProjectSettingsDialog({
         requireBaseBranch
         cloneRepositories
         baseBranchPlaceholder={tFactory('repositories.baseBranchPlaceholder')}
+        repositoryAccounts={{ inView: repositoryId }}
         unified={projects.unified}
         project={project}
         connections={connections}
@@ -191,14 +312,12 @@ function FactoryProjectSettingsDialog({
           projects.replace(await codingApi.project(project.id));
         }}
         onOpenProjectKinds={onOpenProjectKinds}
-        /* Opening Connectors or Skills leaves the project settings. */
+        onOpenSkills={() => { onClose(); onOpenSkills(); }}
+        teamSources={{ onOpenSkill }}
+        /* Opening Connectors leaves the project settings. */
         onOpenConnectors={() => {
           onClose();
           onOpenConnectors();
-        }}
-        onOpenSkills={() => {
-          onClose();
-          onOpenSkills();
         }}
       />
     </SkillScopeContext.Provider>

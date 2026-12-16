@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import type { TraySendRow, TraySendRowNote, WorkItemComment, WorkItemEvent } from '../../../../shared/factory-contract';
+import { agentStep, newestAgentOfStep } from '../../../../shared/factory-worktree';
+import type { FactoryAsk } from '../asks/types';
 import type { PageSummary, PageVersion } from '../library/pages';
 import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxEntry, type SessionCost } from './inboxModel';
 import {
-  activityEntries, agentGroups, agentStep, costSummary, creatorAgent, firstAddedLine, inFilter, plainLine, stepRows, ticketSource, wholeCents,
-  wholeShares, workItemFindings,
+  ACTIVITY_FILTERS, activityEntries, addedBlocks, agentGroups, costSummary, creatorAgent, inFilter, labelBlocks, otherPane, pageAgent,
+  plainLine, stepRows, ticketSource, versionAgent, wholeCents, wholeShares, workItemFindings, type ActivityEntry,
 } from './workItemView';
 
 const ID = workItemUuid(12);
@@ -34,28 +37,52 @@ function page(id: string, writer: string | null, updatedMinutesAgo: number, fiel
     file_missing: false, ...fields };
 }
 
+/* The open asks as the Inbox snapshot holds them. */
+const asksIn = (asks: FactoryAsk[]) => snapshot({ open_asks: asks });
+
+/* Build's sign-off at `answeredMinutesAgo`, as the work item's events hold it. */
+function signOffEvents(sessionId: string, answeredMinutesAgo: number): WorkItemEvent[] {
+  return [
+    { seq: 1, kind: 'ask.opened', at: minutesAgo(answeredMinutesAgo + 1), session_id: sessionId, work_item_id: ID, harness: 'claude_code',
+      source: 'sidecar', data: { ask_id: 'so-' + sessionId, kind: 'sign_off' } },
+    { seq: 2, kind: 'ask.answered', at: minutesAgo(answeredMinutesAgo), session_id: sessionId, work_item_id: ID, harness: 'claude_code',
+      source: 'window', data: { ask_id: 'so-' + sessionId, decision: 'sign_off' } },
+  ];
+}
+
 describe('the agents grouped by state', () => {
   it('shows one group per state with agents, in the Agents list order, with ended read as Done', () => {
-    const groups = agentGroups(entryOf(), [planAsk], []);
+    const groups = agentGroups(entryOf(), asksIn([planAsk]), []);
     expect(groups.map(group => [group.group, group.dot])).toEqual([['needs_you', 'needs_you'], ['idle', 'idle'], ['ended', 'done']]);
     expect(groups.map(group => group.rows.map(row => row.agent.session_id))).toEqual([['build'], ['anton'], ['start']]);
   });
 
-  it('gives each row its time kind, its step and its open asks', () => {
-    const rows = agentGroups(entryOf(), [planAsk, ask('other', { kind: 'rule_proposal', session_id: 'build' })], []).flatMap(group => group.rows);
-    expect(rows.map(row => [row.agent.session_id, row.time, row.step, row.asks])).toEqual([
-      ['build', 'waiting', 'plan', 1], ['anton', 'idle', null, 0], ['start', 'done', null, 0],
+  it('gives each row its time kind and its open asks, and no step', () => {
+    const rows = agentGroups(entryOf(), asksIn([planAsk, ask('other', { kind: 'rule_proposal', session_id: 'build' })]), [])
+      .flatMap(group => group.rows);
+    expect(rows.map(row => [row.agent.session_id, row.time, row.asks])).toEqual([
+      ['build', 'waiting', 1], ['anton', 'idle', 0], ['start', 'done', 0],
     ]);
+    expect(rows.every(row => !('step' in row))).toBe(true);
   });
 
   it('times a running, a stopped and a failed agent with their own icons', () => {
     const running = agent('r', ID, { group: 'working', state: 'working' });
-    const stopped = agent('s', ID, { group: 'stopped', state: 'stopped' });
-    const failed = agent('f', ID, { group: 'stopped', state: 'failed' });
-    const rows = agentGroups(entryOf([running, stopped, failed], []), [], []).flatMap(group => group.rows);
+    const stopped = agent('s', ID, { group: 'stopped', state: 'stopped', state_since: minutesAgo(20) });
+    const failed = agent('f', ID, { group: 'stopped', state: 'failed', state_since: minutesAgo(10) });
+    const rows = agentGroups(entryOf([running, failed, stopped], []), null, []).flatMap(group => group.rows);
     expect(rows.map(row => [row.agent.session_id, row.time, row.dot])).toEqual([
       ['r', 'running', 'working'], ['s', 'stopped', 'stopped'], ['f', 'failed', 'failed'],
     ]);
+  });
+
+  it('sorts each group as the Agents list does: the longest wait first, and the latest end first in Done', () => {
+    const planDone = agent('plan', ID, { flow_agent: 'plan', group: 'ended', state: 'done', state_since: minutesAgo(400) });
+    const buildDone = agent('built', ID, { group: 'ended', state: 'done', state_since: minutesAgo(140) });
+    const older = agent('older', ID, { group: 'idle', state: 'idle', state_since: minutesAgo(50) });
+    const newer = agent('newer', ID, { group: 'idle', state: 'idle', state_since: minutesAgo(5) });
+    const groups = agentGroups(entryOf([planDone, newer, buildDone, older], []), null, []);
+    expect(groups.map(group => group.rows.map(row => row.agent.session_id))).toEqual([['older', 'newer'], ['built', 'plan']]);
   });
 
   it("takes a part's step first, and the work item's step only for the newest agent of its current flow agent", () => {
@@ -68,15 +95,132 @@ describe('the agents grouped by state', () => {
     expect(agentStep(withPart, entry.agents, older)).toBe('code');
   });
 
-  it("nests each finding under its writer, newest first, and leaves out the description and a page with no writer here", () => {
+  it('names the newest agent of a flow step as its current agent, and none with no step or no agent of it', () => {
+    const older = agent('old-build', ID, { group: 'ended', state: 'done' });
+    expect(newestAgentOfStep([startWork, older, build], 'build')).toBe(build);
+    expect(newestAgentOfStep([startWork, build, older], 'build')).toBe(older);
+    expect(newestAgentOfStep([startWork, build], 'review')).toBeUndefined();
+    expect(newestAgentOfStep([startWork, build], null)).toBeUndefined();
+  });
+
+  it('lists every page of the work item but its description, newest first, whoever wrote it', () => {
     const pages = [page('a', 'build', 30), page('b', 'start', 50), page('c', 'build', 5), page('note', 'build', 1, { kind: 'note' }),
-      page('d', null, 2), page('other', 'build', 1, { work_item_id: workItemUuid(13) })];
+      page('d', null, 2), page('other', 'build', 1, { work_item_id: workItemUuid(13) }), page('gone', 'build', 1, { trashed_at: minutesAgo(1) })];
     const findings = workItemFindings(entryOf(), pages);
     expect(findings.map(row => row.page_id)).toEqual(['d', 'c', 'a', 'b']);
-    const rows = agentGroups(entryOf(), [], findings).flatMap(group => group.rows);
-    expect(rows.map(row => [row.agent.session_id, row.findings.map(finding => finding.page_id)])).toEqual([
-      ['build', ['c', 'a']], ['anton', []], ['start', ['b']],
-    ]);
+  });
+
+  it("reads each row's state: waiting on you, waiting elsewhere, working, failed, stopped, signed off with its time, then Done or Idle", () => {
+    const working = agent('w', ID, { group: 'working', state: 'working' });
+    const signed = agent('signed', ID, { flow_agent: 'build', group: 'ended', state: 'done' });
+    const idle = agent('i', ID, { flow_agent: 'answer', group: 'idle', state: 'idle' });
+    const stopped = agent('s', ID, { group: 'stopped', state: 'stopped' });
+    const failed = agent('f', ID, { group: 'stopped', state: 'failed' });
+    /* The sidecar files an agent at its usage limit under Working, and one
+       that waits outside Cowork, as for CI, under Idle. */
+    const limit = agent('l', ID, { group: 'working', state: 'limit_reached' });
+    const outside = agent('o', ID, { group: 'idle', state: 'waiting_outside' });
+    const events = signOffEvents('signed', 5);
+    const rows = agentGroups(entryOf([build, working, signed, idle, stopped, failed, startWork, limit, outside]), asksIn([planAsk]), events)
+      .flatMap(group => group.rows);
+    expect(Object.fromEntries(rows.map(row => [row.agent.session_id, row.state]))).toEqual({
+      build: { kind: 'waiting' }, w: { kind: 'working' }, signed: { kind: 'signed_off', at: minutesAgo(5) }, i: { kind: 'idle' },
+      s: { kind: 'stopped' }, f: { kind: 'failed' }, start: { kind: 'done' }, l: { kind: 'waiting_elsewhere' }, o: { kind: 'waiting_elsewhere' },
+    });
+  });
+
+  it('reads Failed or Stopped, not Signed off, for an agent that failed or stopped after its sign-off', () => {
+    const failed = agent('f', ID, { flow_agent: 'review', group: 'ended', state: 'failed' });
+    const stopped = agent('s', ID, { flow_agent: 'review', group: 'stopped', state: 'stopped' });
+    const events = [...signOffEvents('f', 9), ...signOffEvents('s', 8)];
+    const rows = agentGroups(entryOf([failed, stopped], []), null, events).flatMap(group => group.rows);
+    expect(Object.fromEntries(rows.map(row => [row.agent.session_id, row.state.kind]))).toEqual({ f: 'failed', s: 'stopped' });
+  });
+
+  it('reads no sign-off, Done or Idle before the history has loaded, and the rest as it does after', () => {
+    const signed = agent('signed', ID, { flow_agent: 'build', group: 'ended', state: 'done' });
+    const failed = agent('f', ID, { group: 'stopped', state: 'failed' });
+    const rows = agentGroups(entryOf([build, signed, anton, failed], [planAsk]), asksIn([planAsk]), null).flatMap(group => group.rows);
+    expect(Object.fromEntries(rows.map(row => [row.agent.session_id, row.state.kind]))).toEqual({
+      build: 'waiting', anton: 'unknown', signed: 'unknown', f: 'failed',
+    });
+  });
+
+  it('reads Waiting on you for an agent with an open question or sign-off before its row moves to Needs you', () => {
+    const working = agent('w', ID, { group: 'working', state: 'working' });
+    const review = agent('r', ID, { flow_agent: 'review', group: 'idle', state: 'idle' });
+    const question = ask('q', { kind: 'question', session_id: 'w', work_item_id: ID });
+    const signOff = ask('so', { kind: 'sign_off', session_id: 'r', work_item_id: ID,
+      handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true } });
+    const rows = agentGroups(entryOf([working, review], [question, signOff]), asksIn([question, signOff]), [])
+      .flatMap(group => group.rows);
+    expect(rows.map(row => [row.agent.session_id, row.state, row.asks])).toEqual([['w', { kind: 'waiting' }, 1], ['r', { kind: 'waiting' }, 1]]);
+  });
+
+  /* The sidecar holds an agent only for an open permission, question, plan
+     review, sign-off or reaches-people ask with no page and no proposal. */
+  it("reads an agent's own state while its open asks don't hold it: an ended card, a next agent's card, a request to end or a page's question", () => {
+    const review = agent('review', ID, { flow_agent: 'review', group: 'ended', state: 'done' });
+    const signed = agent('signed', ID, { flow_agent: 'build', group: 'ended', state: 'done' });
+    const closing = agent('closing', ID, { group: 'idle', state: 'idle' });
+    const writer = agent('writer', ID, { group: 'working', state: 'working' });
+    const asks = [
+      ask('ended', { kind: 'next_agent', session_id: 'review', work_item_id: ID, handoff: { kind: 'ended', flow_agent: 'review', report_written: false } }),
+      ask('next', { kind: 'next_agent', session_id: 'signed', work_item_id: ID, handoff: { kind: 'next', flow_agent: 'build', report_written: true } }),
+      ask('close', { kind: 'session_close', session_id: 'closing', work_item_id: ID }),
+      ask('page-question', { kind: 'question', session_id: 'writer', work_item_id: ID, page_id: 'pr-812' }),
+    ];
+    const rows = agentGroups(entryOf([review, signed, closing, writer], asks), asksIn(asks), signOffEvents('signed', 4))
+      .flatMap(group => group.rows);
+    expect(Object.fromEntries(rows.map(row => [row.agent.session_id, row.state.kind]))).toEqual({
+      review: 'done', signed: 'signed_off', closing: 'idle', writer: 'working',
+    });
+  });
+
+  /* The sidecar keeps a Start work's draft sign-off open when its process
+     ends or fails, and holds no agent in an inactive state. */
+  it('reads Done or Failed for a Start work that ended or failed with its draft sign-off still open', () => {
+    const ended = agent('ended', ID, { flow_agent: 'start_work', group: 'ended', state: 'done' });
+    const failed = agent('failed', ID, { flow_agent: 'start_work', group: 'stopped', state: 'failed' });
+    const drafts = ['ended', 'failed'].map(sessionId => ask('draft-' + sessionId, {
+      kind: 'sign_off', session_id: sessionId, work_item_id: ID, handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false },
+    }));
+    const rows = agentGroups(entryOf([ended, failed], drafts), asksIn(drafts), []).flatMap(group => group.rows);
+    expect(Object.fromEntries(rows.map(row => [row.agent.session_id, row.state.kind]))).toEqual({ ended: 'done', failed: 'failed' });
+  });
+
+  it('times a row that waits elsewhere as a wait, whichever group the sidecar files it in', () => {
+    const limit = agent('l', ID, { group: 'working', state: 'limit_reached' });
+    const outside = agent('o', ID, { group: 'idle', state: 'waiting_outside' });
+    const working = agent('w', ID, { group: 'working', state: 'working' });
+    const rows = agentGroups(entryOf([limit, outside, working], []), null, []).flatMap(group => group.rows);
+    expect(Object.fromEntries(rows.map(row => [row.agent.session_id, row.time]))).toEqual({ l: 'waiting', o: 'waiting', w: 'running' });
+  });
+});
+
+describe("a page's writer", () => {
+  it('is its agent while the snapshot lists the session, else the name and flow agent the page recorded, else no one', () => {
+    const agents = new Map([[build.session_id, build]]);
+    expect(pageAgent(page('a', 'build', 1, { writer_name: 'build-2', writer_flow_agent: 'build' }), agents)).toBe(build);
+    expect(pageAgent(page('b', 'gone', 1, { writer_name: 'review-12', writer_flow_agent: 'review' }), agents))
+      .toEqual({ name: 'review-12', flow_agent: 'review' });
+    expect(pageAgent(page('c', 'gone', 1, { writer_name: null, writer_flow_agent: 'review' }), agents))
+      .toEqual({ name: 'review', flow_agent: 'review' });
+    expect(pageAgent(page('d', 'gone', 1, { writer_name: 'Ask about retry limits', writer_flow_agent: null }), agents)).toBeUndefined();
+  });
+
+  it("names a finding's Activity entry by the same writer", () => {
+    const gone = page('b', 'gone', 1, { writer_name: 'review-12', writer_flow_agent: 'review' });
+    const entries = activityEntries(entryOf(), [gone], []);
+    expect(entries.find(row => row.type === 'finding')?.agent).toEqual({ name: 'review-12', flow_agent: 'review' });
+  });
+});
+
+describe('the other pane', () => {
+  it('takes an open with ⌘ or Ctrl, and keeps a plain one in this pane', () => {
+    expect(otherPane({ metaKey: true, ctrlKey: false })).toBe(true);
+    expect(otherPane({ metaKey: false, ctrlKey: true })).toBe(true);
+    expect(otherPane({ metaKey: false, ctrlKey: false })).toBe(false);
   });
 });
 
@@ -139,20 +283,214 @@ describe('the Activity timeline', () => {
 
   it('lists asks, launches, a finish, findings, agent description notes and the creation, newest first', () => {
     const entries = activityEntries(entryOf(), [page('c', 'build', 5)],
-      [{ version: version(2, { kind: 'session', id: 'build' }, 12), added: 'The API client already has a timeout.' }]);
+      [{ version: version(2, { kind: 'session', id: 'build' }, 12), blocks: ['The API client already has a timeout.'] }]);
     expect(entries.map(row => row.key)).toEqual([
       'ask:plan', 'finding:c', 'launch:anton', 'description:2', 'finish:start', 'launch:build', 'launch:start', 'created',
     ]);
   });
 
   it('shows only its kind of entry under each filter, and every entry under All', () => {
-    const entries = activityEntries(entryOf(), [page('c', 'build', 5)], [{ version: version(2, { kind: 'session', id: 'build' }, 12), added: null }]);
+    const entries = activityEntries(entryOf(), [page('c', 'build', 5)], [{ version: version(2, { kind: 'session', id: 'build' }, 12), blocks: [] }],
+      undefined, { events: [launching(1, 'gone', 70, 'Review'), stopped(2, 'gone', 60), ended(3, 'gone', 59)], sends: [send('s1', 'build', 4)],
+        comments: [todoComment('c1', 95)] });
     const kinds = (filter: Parameters<typeof inFilter>[1]) => entries.filter(row => inFilter(row, filter)).map(row => row.type);
+    expect(ACTIVITY_FILTERS).toEqual(['all', 'asks', 'agents', 'findings', 'description', 'comments']);
     expect(kinds('asks')).toEqual(['ask']);
-    expect(kinds('agents')).toEqual(['launch', 'finish', 'launch', 'launch']);
+    expect(kinds('agents')).toEqual(['launch', 'finish', 'launch', 'finish', 'stop', 'launch', 'launch']);
     expect(kinds('findings')).toEqual(['finding']);
+    expect(kinds('comments')).toEqual(['comment', 'todoComment']);
     expect(kinds('description')).toEqual(['description']);
     expect(kinds('all')).toHaveLength(entries.length);
+  });
+
+  it("adds each launch, Stop and end from the work item's events, with the end's agent ended without a hand-off", () => {
+    const events = [
+      launching(1, 'review', 70, 'Review', { model: 'gpt-5.5', effort: 'high' }, 'codex_engine'),
+      stopped(2, 'review', 65),
+      ended(3, 'review', 64),
+      endedHandoff(4, 'review', 64),
+      launching(5, 'review', 50, 'Review'),
+      ended(6, 'review', 45),
+    ];
+    const entries = activityEntries(entryOf([], []), [], [], undefined, { events, sends: [], comments: [] });
+    expect(entries.map(row => [row.type, row.key, 'agent' in row ? row.agent?.name : null])).toEqual([
+      ['finish', 'end:6', 'Review'], ['launch', 'launch:5', 'Review'], ['end', 'end:3', 'Review'], ['stop', 'stop:2', 'Review'],
+      ['launch', 'launch:1', 'Review'], ['created', 'created', undefined],
+    ]);
+    const first = entries.find(row => row.key === 'launch:1') as Extract<ActivityEntry, { type: 'launch' }>;
+    expect(first.launched).toEqual({ harness: 'codex_engine', pick: { model: 'gpt-5.5', effort: 'high' } });
+  });
+
+  it("counts one end per launch, and none for a conversation /clear, /resume or a fork starts again", () => {
+    const events = [
+      launching(1, 'build', 30, 'Build'), ended(2, 'build', 29, 'clear'), ended(3, 'build', 28, 'resume'), ended(4, 'build', 27, 'fork'),
+      ended(5, 'build', 20), ended(6, 'build', 20, 'launcher_exit'), endedHandoff(7, 'build', 20),
+    ];
+    const entries = activityEntries(entryOf([], []), [], [], undefined, { events, sends: [], comments: [] });
+    expect(entries.filter(row => row.type !== 'created').map(row => [row.type, row.key])).toEqual([['end', 'end:5'], ['launch', 'launch:1']]);
+  });
+
+  /* The launcher ends a launch that failed before its agent ran with a
+     LaunchFailedReason, which cowork-server's agent_ended skips and
+     session_state files as failed. */
+  it('counts no finish for a launch that failed to start, and still counts a launcher end of an agent that ran', () => {
+    const failed = { ...ended(2, 'build', 29, 'spawn_failed'), source: 'launcher' };
+    const events = [launching(1, 'build', 30, 'Build'), failed, launching(3, 'build', 20, 'Build'), ended(4, 'build', 10, 'launcher_exit')];
+    const entries = activityEntries(entryOf([], []), [], [], undefined, { events, sends: [], comments: [] });
+    expect(entries.filter(row => row.type !== 'created').map(row => [row.type, row.key])).toEqual([
+      ['finish', 'end:4'], ['launch', 'launch:3'], ['launch', 'launch:1'],
+    ]);
+    const failedAgent = agent('failed', ID, { name: 'Build', flow_agent: 'build', group: 'ended', state: 'failed',
+      launched_at: minutesAgo(30), state_since: minutesAgo(29) });
+    const fromSnapshot = activityEntries(entryOf([failedAgent], []), [], [], undefined,
+      { events: [launching(1, 'failed', 30, 'Build'), { ...ended(2, 'failed', 29, 'worktree_failed'), source: 'launcher' }], sends: [], comments: [] });
+    expect(fromSnapshot.map(row => row.key)).toEqual(['launch:1', 'created']);
+  });
+
+  /* ENG-5416's History lists the answered asks; Activity shows an ask only
+     while it is open. */
+  it("adds no entry for an answered ask's own events, a next agent's or a sign-off's", () => {
+    const opened = (seq: number, kind: string, handoff: string) =>
+      event(seq, 'ask.opened', 'build', 20, { kind, ask_id: 'ask-' + seq, handoff: { kind: handoff, session_id: 'build' } });
+    const events = [
+      launching(1, 'build', 30, 'Build'),
+      opened(2, 'sign_off', 'sign_off'), event(3, 'ask.answered', 'build', 19, { ask_id: 'ask-2', decision: 'sign_off' }),
+      opened(4, 'next_agent', 'next'), event(5, 'ask.answered', 'build', 18, { ask_id: 'ask-4', decision: 'start' }),
+    ];
+    const entries = activityEntries(entryOf([], []), [], [], undefined, { events, sends: [], comments: [] });
+    expect(entries.map(row => row.key)).toEqual(['launch:1', 'created']);
+  });
+
+  /* An open ended card's own line would say again what its agent's end
+     entry says, "Review ended without a hand-off", so Activity leaves the
+     card out and keeps every other open ask. */
+  describe('an open ended card', () => {
+    const review = agent('review', ID, { name: 'Review', flow_agent: 'review', group: 'ended', state: 'done',
+      launched_at: minutesAgo(30), state_since: minutesAgo(9) });
+    const handoffAsk = (askId: string, sessionId: string, handoff: NonNullable<FactoryAsk['handoff']>['kind'], minutes: number) =>
+      ask(askId, { kind: handoff === 'sign_off' ? 'sign_off' : handoff === 'plan' ? 'plan_review' : 'next_agent', session_id: sessionId,
+        work_item_id: ID, opened_at: minutesAgo(minutes), handoff: { kind: handoff, flow_agent: 'review', report_written: false } });
+    const endedCard = handoffAsk('ended-review', 'review', 'ended', 9);
+    const others = [planAsk, handoffAsk('next', 'start', 'next', 3), handoffAsk('sign-off', 'build', 'sign_off', 4),
+      handoffAsk('plan-handoff', 'build', 'plan', 5), handoffAsk('final', 'anton', 'final', 6)];
+    const sessions = [startWork, build, anton, review];
+    const askKeys = (entries: ActivityEntry[]) => entries.flatMap(row => (row.type === 'ask' ? [row.key] : []));
+
+    it("is left out, and the agent's end without a hand-off and every other open ask stay", () => {
+      const events = [launching(1, 'review', 30, 'Review'), ended(2, 'review', 9), endedHandoff(3, 'review', 9)];
+      const entries = activityEntries(entryOf(sessions, [endedCard, ...others]), [], [], undefined, { events, sends: [], comments: [] });
+      expect(askKeys(entries)).toEqual(['ask:plan', 'ask:next', 'ask:sign-off', 'ask:plan-handoff', 'ask:final']);
+      const end = entries.find(row => row.key === 'end:2');
+      expect(end && end.type === 'end' && end.agent).toBe(review);
+      expect(entries.filter(row => row.type === 'end' || row.type === 'finish').map(row => [row.type, row.key]))
+        .toEqual([['end', 'end:2'], ['finish', 'finish:start']]);
+      expect(entries.filter(row => inFilter(row, 'asks'))).toHaveLength(others.length);
+    });
+
+    /* Before the history's first read answers, or when it fails, the
+       snapshot's finish of the done agent is the end the card names. */
+    it("reads the snapshot's finish of its agent as the end without a hand-off until the history holds the end", () => {
+      const entries = activityEntries(entryOf(sessions, [endedCard, ...others]), [], []);
+      expect(askKeys(entries)).toEqual(['ask:plan', 'ask:next', 'ask:sign-off', 'ask:plan-handoff', 'ask:final']);
+      expect(entries.filter(row => row.type === 'end' || row.type === 'finish').map(row => [row.type, row.key]))
+        .toEqual([['end', 'finish:review'], ['finish', 'finish:start']]);
+      /* With no ended card open, the same done agent reads as finished. */
+      const finished = activityEntries(entryOf(sessions, others), [], []);
+      expect(finished.filter(row => row.type === 'end' || row.type === 'finish').map(row => [row.type, row.key]))
+        .toEqual([['finish', 'finish:review'], ['finish', 'finish:start']]);
+    });
+
+    /* A Failed or Interrupted row stays so when its session ends, and the
+       sidecar still opens its ended card, so the card says the agent ended,
+       at the card's opening, and the row's state stays out of it. */
+    it.each(['failed', 'interrupted'] as const)("reads an open ended card as the end of its %s agent until the history holds the end", state => {
+      const stalled = { ...review, state, group: 'stopped' as const, state_since: minutesAgo(20) };
+      const entries = activityEntries(entryOf([startWork, build, anton, stalled], [endedCard, ...others]), [], []);
+      expect(askKeys(entries)).toEqual(['ask:plan', 'ask:next', 'ask:sign-off', 'ask:plan-handoff', 'ask:final']);
+      const end = entries.find(row => row.key === 'finish:review');
+      expect(end).toEqual({ type: 'end', key: 'finish:review', at: endedCard.opened_at, agent: stalled });
+      /* With no ended card open, the snapshot adds no end for it. */
+      const open = activityEntries(entryOf([startWork, build, anton, stalled], others), [], []);
+      expect(open.some(row => row.key === 'finish:review')).toBe(false);
+    });
+  });
+
+  it("names a description version's agent by its flow agent when the snapshot no longer lists it, else by its launch name", () => {
+    const gone = { ...version(2, { kind: 'session', id: 'gone' }, 12), actor_name: 'review-3f9a', actor_flow_agent: 'review' as const };
+    const agents = new Map([[build.session_id, build]]);
+    expect(versionAgent(gone, agents)).toEqual({ name: 'review-3f9a', flow_agent: 'review' });
+    expect(versionAgent(version(3, { kind: 'session', id: 'build' }, 5), agents)).toBe(build);
+    expect(versionAgent({ ...version(4, { kind: 'session', id: 'gone' }, 5), actor_name: 'review-3f9a' }, agents)).toBeUndefined();
+    const entries = activityEntries(entryOf([], []), [], [{ version: gone, blocks: ['Added.'] }]);
+    const description = entries.find(row => row.type === 'description');
+    expect(description && description.type === 'description' && description.agent).toEqual({ name: 'review-3f9a', flow_agent: 'review' });
+  });
+
+  it("takes an agent's launches and finish from its events once they hold them, and from the snapshot until then", () => {
+    const events = [launching(1, 'start', 80, 'Start work'), ended(2, 'start', 42)];
+    const entries = activityEntries(entryOf(), [], [], undefined, { events, sends: [], comments: [] });
+    expect(entries.map(row => row.key)).toEqual(['ask:plan', 'launch:anton', 'launch:build', 'end:2', 'launch:1', 'created']);
+    const named = entries.find(row => row.key === 'end:2');
+    expect(named && named.type === 'finish' && named.agent).toBe(startWork);
+  });
+
+  /* The comments route answers oldest first, by time and then id
+     (list_comments in cowork-server's cowork/factory/todos.py), and only a
+     to-do takes a comment, so a work item's comments predate its Start. */
+  it("places each comment a to-do kept among the timeline's entries by its own time, and keeps the route's order at the same time", () => {
+    const comments = [todoComment('c1', 95), todoComment('c2', 85), todoComment('c3', 85)];
+    const entries = activityEntries(entryOf(), [], [], undefined, { events: [], sends: [send('s1', 'build', 4)], comments });
+    expect(entries.map(row => row.key)).toEqual([
+      'ask:plan', 'comment:s1', 'launch:anton', 'finish:start', 'launch:build', 'launch:start',
+      'todoComment:c2', 'todoComment:c3', 'todoComment:c1', 'created',
+    ]);
+    const first = entries.find(row => row.key === 'todoComment:c1');
+    expect(first && first.type === 'todoComment' && [first.at, first.comment]).toEqual([at(95), comments[0]]);
+  });
+
+  it("lists each send from the work item's pages as one comment by its agent, at the time it was sent", () => {
+    const entries = activityEntries(entryOf(), [], [], undefined, { events: [], sends: [send('s1', 'build', 4), send('s2', 'gone', 6)], comments: [] });
+    const comments = entries.filter(row => row.type === 'comment');
+    expect(comments.map(row => [row.key, row.at, row.agent?.name])).toEqual([
+      ['comment:s1', minutesAgo(4), 'Build'], ['comment:s2', minutesAgo(6), undefined],
+    ]);
+  });
+
+  /* The window's Stop writes `stop.requested` from the window, and the
+     `stopped` event's source says only when the Stop took. */
+  const stops = (events: WorkItemEvent[]) => activityEntries(entryOf([], []), [], [], undefined, { events, sends: [], comments: [] })
+    .flatMap(row => (row.type === 'stop' ? [[row.key, row.byYou]] : []));
+
+  it("marks a Stop the window asked for as the user's, whether it took at once or the sidecar held it until the turn ended", () => {
+    expect(stops([launching(1, 'build', 30, 'Build'), stopRequested(2, 'build', 26, 'a1'), stopped(3, 'build', 25, 'window', 'a1')]))
+      .toEqual([['stop:3', true]]);
+    /* A Stop held while the agent waited on an ask, or a Stop's wrap-up, ends with a `stopped` from the sidecar. */
+    expect(stops([launching(1, 'build', 30, 'Build'), stopRequested(2, 'build', 26, 'a1'), stopped(3, 'build', 20, 'sidecar', 'a1')]))
+      .toEqual([['stop:3', true]]);
+  });
+
+  it('marks no Stop as the user\'s without a window request for its own attempt and session', () => {
+    expect(stops([launching(1, 'build', 30, 'Build'), stopped(2, 'build', 25, 'window', 'a1'), stopped(3, 'build', 20, 'sidecar', 'a2')]))
+      .toEqual([['stop:3', false], ['stop:2', false]]);
+    expect(stops([stopRequested(1, 'build', 26, 'a1', 'sidecar'), stopped(2, 'build', 25, 'sidecar', 'a1')])).toEqual([['stop:2', false]]);
+    /* Another agent's go took an idle Build's branch folders: the sidecar
+       asked for the Stop (_stop_and_transfer in cowork-server's
+       branch_worktrees.py), and the Stop took at once, from the window. */
+    expect(stops([stopRequested(1, 'build', 26, 'a1', 'sidecar'), stopped(2, 'build', 26, 'window', 'a1')])).toEqual([['stop:2', false]]);
+    expect(stops([stopRequested(1, 'build', 26, 'a1'), stopped(2, 'build', 25, 'sidecar', 'a2')])).toEqual([['stop:2', false]]);
+    expect(stops([stopRequested(1, 'review', 26, 'a1'), stopped(2, 'build', 25, 'sidecar', 'a1')])).toEqual([['stop:2', false]]);
+  });
+
+  it('names the page each comment was made on: a page the work item lists by its title, the description, or neither', () => {
+    const findings = workItemFindings(entryOf(), [page('c', 'build', 5), page('t', 'build', 3, { trashed_at: minutesAgo(1) }),
+      page('note', null, 2, { kind: 'note', title: 'Add retry to the sync job' })]);
+    const sends = [{ ...send('s1', 'build', 4), page_id: 'c' }, send('s2', 'build', 5), { ...send('s3', 'build', 6), page_id: 't' },
+      { ...send('s4', 'build', 7), page_id: 'elsewhere' }];
+    const entries = activityEntries(entryOf(), findings, [], undefined, { events: [], sends, comments: [] });
+    expect(entries.flatMap(row => (row.type === 'comment' ? [[row.key, row.page]] : []))).toEqual([
+      ['comment:s1', { on: 'page', title: 'Page c' }], ['comment:s2', { on: 'description' }],
+      ['comment:s3', { on: 'other' }], ['comment:s4', { on: 'other' }],
+    ]);
   });
 
   it('names the agent that captured the work item, and no one when the user created it', () => {
@@ -165,9 +503,23 @@ describe('the Activity timeline', () => {
     expect(created && created.type === 'created' && created.agent?.session_id).toBe('start');
   });
 
-  it("names the first line a version added that the version before it didn't hold", () => {
-    expect(firstAddedLine('Retry the sync job.\n', 'Retry the sync job.\n\n- Build: keep the timeout.\n')).toBe('- Build: keep the timeout.');
-    expect(firstAddedLine('Same.', 'Same.')).toBeNull();
+  it("names the first line of each block a version added that the version before it didn't hold", () => {
+    expect(addedBlocks('Retry the sync job.\n', 'Retry the sync job.\n\n- Build: keep the timeout.\n')).toEqual(['- Build: keep the timeout.']);
+    expect(addedBlocks('Same.', 'Same.')).toEqual([]);
+    expect(addedBlocks('One.\n\nTwo.', 'Added first.\nIts second line.\n\nMore of it.\n\nOne.\n\nTwo.\n\nAdded last.'))
+      .toEqual(['Added first.', 'Added last.']);
+  });
+
+  it('names the first line of an added block that a label can go before, past a heading, a table, a fence or a task box', () => {
+    const before = 'Retry the sync job.';
+    expect(addedBlocks(before, before + '\n\n## Review notes\n\nThe API retries twice.')).toEqual(['The API retries twice.']);
+    expect(addedBlocks(before, before + '\n\n| a | b |\n| - | - |\n\n- [ ] Check it\n- Keep the timeout.')).toEqual(['- Keep the timeout.']);
+    expect(addedBlocks(before, before + '\n\n```\nretry()\n```\n\nIt waits a second.')).toEqual(['It waits a second.']);
+    /* A block with no such line keeps its first line, which takes no label. */
+    expect(addedBlocks(before, before + '\n\n## Only a heading')).toEqual(['## Only a heading']);
+    const after = before + '\n\n## Review notes\n\nThe API retries twice.';
+    const labeled = labelBlocks(after, addedBlocks(before, after).map(line => ({ line, label: 'Build, 2 h ago:' })));
+    expect(labeled.split('\n')).toEqual(['Retry the sync job.', '', '## Review notes', '', '**Build, 2 h ago:** The API retries twice.']);
   });
 
   it("quotes an added line as its words, without Markdown marks or the label the entry already says", () => {
@@ -188,5 +540,72 @@ describe('the ticket', () => {
     expect(ticketSource({ sources: [pr, issue] })).toBe(issue);
     expect(ticketSource({ sources: [pr] })).toBeUndefined();
     expect(ticketSource({ sources: [] })).toBeUndefined();
+  });
+});
+
+const at = (minutes: number) => minutesAgo(minutes);
+function event(seq: number, kind: string, sessionId: string, minutes: number, data: Record<string, unknown> = {},
+  harness: string | null = 'claude_code'): WorkItemEvent {
+  return { seq, kind, at: at(minutes), session_id: sessionId, work_item_id: ID, harness, source: 'launcher', data };
+}
+function launching(seq: number, sessionId: string, minutes: number, name: string, pick: Record<string, unknown> = {},
+  harness = 'claude_code'): WorkItemEvent {
+  return event(seq, 'session.launching', sessionId, minutes, { name, flow_agent: name.toLowerCase(), mode: 'manual', ...pick }, harness);
+}
+/* A Stop's `stop.requested` event, as claim_stop in cowork-server's
+   stop_commands.py writes it for the window's Stop: from the window, with the
+   attempt's id. */
+function stopRequested(seq: number, sessionId: string, minutes: number, attempt: string, source: 'window' | 'sidecar' = 'window'): WorkItemEvent {
+  return { ...event(seq, 'stop.requested', sessionId, minutes, { attempt_id: attempt, how: 'now', interrupt_pending: false }), source };
+}
+/* A `stopped` event as cowork-server's stop_commands and session_stops write
+   it: from the window when the Stop took at once, from the sidecar when the
+   sidecar held the Stop until the turn ended, with its attempt's id. */
+function stopped(seq: number, sessionId: string, minutes: number, source: 'window' | 'sidecar' = 'window', attempt = 'a' + seq): WorkItemEvent {
+  return { ...event(seq, 'stopped', sessionId, minutes, { attempt_id: attempt, how: 'now', wrote_note: false }), source };
+}
+function ended(seq: number, sessionId: string, minutes: number, reason = 'prompt_input_exit'): WorkItemEvent {
+  return event(seq, 'session.ended', sessionId, minutes, { reason });
+}
+function endedHandoff(seq: number, sessionId: string, minutes: number): WorkItemEvent {
+  return event(seq, 'ask.opened', sessionId, minutes, { kind: 'next_agent', handoff: { kind: 'ended', session_id: sessionId } });
+}
+/* A comment the user wrote on the work item while it was a to-do, as the
+   comments route serves it: no page and no writer. */
+function todoComment(id: string, minutes: number): WorkItemComment {
+  return { id, work_item_id: ID, body: 'Comment ' + id, created_at: at(minutes) };
+}
+function send(id: string, sessionId: string, minutes: number, notes: TraySendRowNote[] = []): TraySendRow {
+  return {
+    send_id: id, page_id: 'note', project_id: 'p1', session_id: sessionId, agent_name: 'build-1', state: 'answered', reason: null,
+    note_count: notes.length, created_at: at(minutes), updated_at: at(minutes), read_at: null, answered_at: null, resolved_at: null,
+    reply: null, answered_version: null, closed: false, notes: [], work_item_id: ID, sent_notes: notes, sent_message: null,
+  };
+}
+
+describe("the description's block labels", () => {
+  const label = (line: string) => ({ line, label: 'Build, 12 min ago:' });
+
+  it('puts each label in bold at the start of its block, after the list and quote marks, on the same line', () => {
+    const body = 'Retry the sync job.\n\n- Keep the timeout.\n\n> 1. Log each wait.\n\n  Indented words.';
+    const labeled = labelBlocks(body, [label('- Keep the timeout.'), label('> 1. Log each wait.'), label('Indented words.')]);
+    expect(labeled.split('\n')).toEqual([
+      'Retry the sync job.', '', '- **Build, 12 min ago:** Keep the timeout.', '', '> 1. **Build, 12 min ago:** Log each wait.', '',
+      '  **Build, 12 min ago:** Indented words.',
+    ]);
+    expect(labeled.split('\n')).toHaveLength(body.split('\n').length);
+  });
+
+  it("escapes the label's Markdown, so an agent's name reads as its words", () => {
+    expect(labelBlocks('Added.', [{ line: 'Added.', label: '*Build* [x](y), 2 h ago:' }]))
+      .toBe('**\\*Build\\* \\[x\\]\\(y\\), 2 h ago:** Added.');
+  });
+
+  it('labels a line once, outside a fenced block, and never a heading, a table, HTML, a task box, a rule or code', () => {
+    const body = ['```', 'Added.', '```', 'Added.', 'Added.', '## Heading', '| a | b |', '<div>', '- [ ] Task', '---', '    Code.'].join('\n');
+    const labels = ['Added.', '## Heading', '| a | b |', '<div>', '- [ ] Task', '---', 'Code.'].map(label);
+    expect(labelBlocks(body, labels).split('\n')).toEqual(
+      ['```', 'Added.', '```', '**Build, 12 min ago:** Added.', 'Added.', '## Heading', '| a | b |', '<div>', '- [ ] Task', '---', '    Code.']);
+    expect(labelBlocks(body, [])).toBe(body);
   });
 });

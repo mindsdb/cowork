@@ -1,7 +1,9 @@
 /*
  * The coverage route's body, as Factory health reads it. This file mirrors
  * cowork-server: HARNESSES mirrors Harness in cowork/factory/ask_records.py,
- * and FACTORY_COVERAGE_PATH, the other literals and the models (FactoryCoverage,
+ * UNPRICED_REASONS mirrors CountedUnpricedReason in cowork/factory/schemas.py
+ * (UnpricedReason in cowork/factory/prices.py plus `unknown`), and
+ * FACTORY_COVERAGE_PATH, the other literals and the models (FactoryCoverage,
  * CoverageGroup, EngineerCount, SessionCoverage) mirror
  * cowork/factory/schemas.py. parsers.test.ts pins the values. Change both
  * sides together.
@@ -33,6 +35,18 @@ export type TurnSource = typeof TURN_SOURCES[number];
 export const MAKERS = ['session', 'subagent', 'workflow'] as const;
 export type Maker = typeof MAKERS[number];
 
+/* Why a request has no list price. `served_unknown` and `not_proxied` are
+   the proxy's misses, and `unknown` is a stored reason that is NULL or
+   outside the rest of this list. */
+export const UNPRICED_REASONS = [
+  'no_row', 'price_ambiguous', 'fast_tier', 'tier_unknown', 'served_unknown', 'not_proxied', 'unknown',
+] as const;
+export type UnpricedReason = typeof UNPRICED_REASONS[number];
+
+/* Every Anton agent runs on MindsHub until key-paid calls are recorded. */
+export const ANTON_PAYERS = ['mindshub'] as const;
+export type AntonPayer = typeof ANTON_PAYERS[number];
+
 export const ENGINEER_HARNESSES = ['claude_code', 'codex', 'anton'] as const;
 export type EngineerHarness = typeof ENGINEER_HARNESSES[number];
 
@@ -50,7 +64,13 @@ export interface CoverageGroup {
   turns_with_requests: number;
   /* Turns with `complete` false, counted apart. */
   incomplete_turns: number;
+  /* The requests of the group's turns, complete or not; the counts below
+     cover the same requests. */
   requests_by_maker: Partial<Record<Maker, number>>;
+  priced_requests: number;
+  unpriced_requests_by_reason: Partial<Record<UnpricedReason, number>>;
+  /* An Anton group's requests by payer; empty for every other harness. */
+  anton_requests_by_payer: Partial<Record<AntonPayer, number>>;
 }
 
 export interface EngineerCount {
@@ -104,6 +124,9 @@ function group(value: unknown): CoverageGroup {
     turns_with_requests: count(body.turns_with_requests),
     incomplete_turns: count(body.incomplete_turns),
     requests_by_maker: counts(MAKERS, body.requests_by_maker),
+    priced_requests: count(body.priced_requests),
+    unpriced_requests_by_reason: counts(UNPRICED_REASONS, body.unpriced_requests_by_reason),
+    anton_requests_by_payer: counts(ANTON_PAYERS, body.anton_requests_by_payer),
   };
 }
 

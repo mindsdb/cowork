@@ -3,9 +3,15 @@ import { StrictMode, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { WorkItemLifecycleHost } from '../cowork/factory/inbox/WorkItemLifecycleHost';
 import { FactoryWorkItemActions, useWorkItemActions } from '../cowork/factory/keys/workItemActions';
-import { CLOSE_BOARDS, closeResponse, doneSamples, dropSample } from './factory-close';
+import { CLOSE_BOARDS, closeResponse, doneSamples, dropSample, markedDoneSamples } from './factory-close';
 import { SYNC_JOB_ID } from './factory-sample-ids';
-import { FACTORY_START_PREFILL_PATH, type StartPrefill } from '../../shared/factory-contract';
+import {
+  FACTORY_START_PREFILL_PATH, FACTORY_TODOS_PATH, FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_SENDS_PATH, type StartPrefill, type TodoCapture,
+  type TraySendList, type WorkItemComment, type WorkItemEventsPage,
+} from '../../shared/factory-contract';
+import { CaptureDialog } from '../cowork/factory/capture/CaptureDialog';
+import { openCapture } from '../cowork/factory/capture/captureStore';
+import { useTodoAddedToast } from '../cowork/factory/capture/todoAddedToast';
 
 import '../cowork/styles/globals.css';
 import '../styles.css';
@@ -15,9 +21,13 @@ import Sidebar from '../cowork/components/Sidebar';
 import { ToastProvider } from '../cowork/components/ui/Toast';
 import { WorkspaceModeSwitch, type WorkspaceMode } from '../cowork/components/WorkspaceModeSwitch';
 import { InboxSidebarSection, useFactoryInbox, useIgnoredEnvLines } from '../cowork/factory/inbox/FactoryInbox';
-import { agent, fourGroups, snapshot } from '../cowork/factory/inbox/inboxFixtures';
+import { agent, fourGroups, snapshot, workItem } from '../cowork/factory/inbox/inboxFixtures';
 import { FactoryStartBox } from '../cowork/factory/start/FactoryStartBox';
-import { FactoryProjectSettingsProvider } from '../cowork/factory/projectSettings/FactoryProjectSettings';
+import {
+  FactoryProjectSettingsProvider, useOpenFactoryProjectSettings, useOpenFactorySkill,
+} from '../cowork/factory/projectSettings/FactoryProjectSettings';
+import type { CodeProject } from '../cowork/code/api';
+import { AUTH, AUTH_SKILL_SOURCES, skillLayerRoute } from './skill-layers-scenario';
 import { FactoryRail } from '../cowork/factory/workspace/FactoryRail';
 import { factoryCountsOf, hasCount } from '../cowork/factory/workspace/counts';
 import { FactorySideBar, START_WORK_SHORTCUT } from '../cowork/factory/workspace/FactorySideBar';
@@ -26,10 +36,12 @@ import { defaultPreferences } from '../cowork/factory/library/pages';
 import { useWorkspaceItems } from '../cowork/factory/workspace/useWorkspaceItems';
 import { useWorkspaceRestore } from '../cowork/factory/workspace/useWorkspaceRestore';
 import { FactoryViewContent } from '../cowork/factory/workspace/FactoryViewContent';
-import { useTranslation } from '../lib/i18n';
-import { agentsSnapshot, mailHistory, type AgentsCase } from './factory-agents-snapshot';
-import { boardLayout, boardSample, detailsSample, LINEAR_BOARDS, linearAnswers, linearPages, linearSample, linearVersionBody, linearVersions, navigationPages,
-  samplePages, SIDE_BAR_BOARDS, workspaceSample } from './factory-workspace-samples';
+import { changeLocale, useTranslation, type AppLocale } from '../lib/i18n';
+import { agentsSnapshot, mailHistory, stepsAnswers, type AgentsCase } from './factory-agents-snapshot';
+import { boardLayout, boardSample, CAPTURE_QUOTE, CAPTURE_SOURCE, CAPTURE_TITLE, capturedTodo, changedSample, CODEX_ASK_CASES, codexAsk,
+  codexSample, type CodexAskCase, deployKeyTodo, detailsSample, LINEAR_BOARDS, linearAnswers, linearPages, linearSample, linearVersionBody,
+  linearVersions, navigationPages, samplePages, SIDE_BAR_BOARDS, TODO_BOARDS, todoBoardSample, todoPages, workspaceSample } from './factory-workspace-samples';
+import { FactoryAskCards } from '../cowork/factory/asks/FactoryAskCards';
 import { useWorkspacePanes } from '../cowork/factory/workspace/useWorkspacePanes';
 import { activeView } from '../cowork/factory/workspace/workspaceModel';
 import { FactoryWorkspace } from '../cowork/factory/workspace/FactoryWorkspace';
@@ -42,7 +54,8 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    ?board=WI-Linear-a-Activity the same page on its Activity view,
    ?board=WI-Linear-a-History on its History view, and ?board=RT2-History
    Build's page on its History tab. Add ?picked to a Linear board to show
-   the sync job's kind as Start work's pick.
+   the sync job's kind as Start work's pick, and ?change to show the
+   coordinator's change that made it high priority, with its Undo.
    Open with `npm run dev:renderer` at /factory-workspace-fixture.html;
    ?case=cowork shows Cowork with Factory on the switch, ?collapsed the rail,
    ?dot the amber dot of an open ask, ?items an Inbox with work items in its
@@ -53,6 +66,9 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    kept asking in its Terminal past an Inbox allow, ?view=agents an empty
    Agents view in the pane, ?agents=list the Agents list with R9-Agents' rows,
    ?agents=deleted D-Delete's rows, one of them with its records deleted,
+   ?agents=steps the list by work item in the Normal style, with R9-Agents-
+   Linear-v9's rows, costs and earlier attempts,
+   ?agents=codex-cost the Codex row of D-Cost after telemetry stops arriving,
    ?agents=mail the held-message rows. Open Build's or Anton's Messages, or
    add &mail=empty, &mail=error or &mail=stale for the history's load states.
    ?restore the Inbox's list with the card after an unexpected close at 9:41
@@ -61,7 +77,30 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    ?stopped for one agent that stays stopped), ?folder the coordinator kept
    back by a missing extra folder (alone, as after a quit and a reopen, or on
    the card with ?restore), and ?theme=dark the dark pass. The bridge
-   supplies the card, the notice and the quit ask. */
+   supplies the card, the notice and the quit ask. The to-do boards
+   (TODO_BOARDS) draw Capture and a to-do's page: ?board=R10-Todo the deploy
+   key's to-do page, ?board=ST-Pages-Todo&load=error the same page when the
+   Inbox can't load and &load=stale while Cowork reconnects, ?board=R11-Capture
+   Capture on the finding's passage with the title typed over it,
+   ?board=R8-Reader the passage selected under the selection toolbar, and
+   ?board=C-Done-Todo the Done list with a to-do that Mark done ended, under
+   the "To-do added" toast.
+   ?layers draws the ENG-5314 boards in their scenario (skill-layers-scenario.ts),
+   with the project auth: ?layers=start the Start box draft with Feature
+   picked and its skill line under it (C-StartBox-coord-eng5314; add
+   ?hosted for its picks), ?layers=project auth's Project settings scrolled
+   to the Skills group's Team sources with factory-skills' Show changes open
+   (R12-Project-TeamSources-eng5314), and ?layers=reader the team's
+   kickoff-ticket in Factory's reader, opened from those settings
+   (E-Skill-v2-eng5314).
+   ?codex=held opens the sync job's page in the Normal style, filling the
+   window, with its Codex tab's shell permission held for the Inbox;
+   ?codex=tab the same ask left to the Terminal, and ?codex=plan a Plan mode
+   question. Add &layout=card for the ask's card alone, 358 px wide as
+   R7-Asks-v4 draws it, and ?lng=de for another language. ?startbox draws the
+   Start box as C-StartBox-k7 does, in the Normal style with Claude on the
+   user's sign-in, Opus 5.5 and Medium picked in the project cowork-server:
+   ?startbox=480 sets the box's width in px, and &project= names the project. */
 
 const params = new URLSearchParams(window.location.search);
 document.body.dataset.theme = params.get('theme') === 'dark' ? 'dark' : 'light';
@@ -72,67 +111,149 @@ const collapsed = params.has('collapsed');
 const before = params.has('before');
 const openAsks = params.has('dot') ? 2 : null;
 const agentsParam = params.get('agents');
-const agentsCase: AgentsCase | null = agentsParam === 'list' || agentsParam === 'deleted' || agentsParam === 'mail' ? agentsParam : null;
+const agentsCase: AgentsCase | null = agentsParam === 'list' || agentsParam === 'deleted' || agentsParam === 'mail'
+  || agentsParam === 'steps' || agentsParam === 'codex-cost'
+  ? agentsParam : null;
 const viewParam = agentsCase ? 'agents' : params.get('view');
 const restoreCard = params.has('restore');
 const folderNotice = params.has('folder');
 const quitAsk = params.has('quit');
 // ?restore opens on the Inbox's list, where the card shows.
 const startView: FactoryView = viewParam === 'inbox' || viewParam === 'agents' ? viewParam : restoreCard || folderNotice ? 'inbox' : 'welcome';
+const layersParam = params.get('layers');
+const layersCase = layersParam === 'start' || layersParam === 'project' || layersParam === 'reader' ? layersParam : null;
+
+// The Start box's width in px with ?startbox: the board's 680 unless the value names another.
+const startBoxWidth = params.has('startbox') ? Number(params.get('startbox')) || 680 : null;
+const board = params.get('board');
+const linear = board !== null && LINEAR_BOARDS.includes(board);
+const todoBoard = board !== null && TODO_BOARDS.includes(board);
+const loadCase = todoBoard ? params.get('load') : null;
+// The preview Project has three configured kind rows and uses the harness
+// default for the rest. The Linear and to-do boards name it "general", as
+// they draw it, and ?layers names it auth.
+const project = layersCase ? { ...AUTH, resources: [] }
+  : { id: 'p1', name: startBoxWidth ? params.get('project') ?? 'cowork-server' : linear || todoBoard ? 'general' : 'engineering', resources: [] };
+/* auth as Code's project list holds it, with factory-skills' kickoff-ticket switched on. */
+const codeProject: CodeProject = {
+  schema_version: 1, settings_revision: 'rev-1', id: AUTH.id, name: AUTH.name, resources: [], folders: [],
+  skill_sources: AUTH_SKILL_SOURCES, connections: [], environment: { variables: {}, port_names: [] },
+  default_engine_id: 'claude_code', default_model: '', permission_mode: 'workspace',
+  created_at: '2026-12-01T09:00:00Z', updated_at: '2026-12-12T09:00:00Z',
+};
+
 // ?draft fills the Start box as the canvas's first-open board draws it.
-if (params.has('draft')) {
+if (params.has('draft') || layersCase === 'start') {
   sessionStorage.setItem('factory.startBox.fixture', JSON.stringify({
-    projectId: 'p1', text: 'Fix the flaky login test', kind: 'feature',
+    projectId: project.id, text: 'Fix the flaky login test', kind: 'feature',
     pick: { model: null, effort: null, ultracode: false }, request: null, receipt: null,
+  }));
+} else if (startBoxWidth) {
+  /* The Welcome box and the Start work tab hold the same draft. */
+  const draft = JSON.stringify({
+    projectId: project.id, text: 'Fix the flaky login test in the auth service', kind: null,
+    pick: { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'medium', ultracode: false }, request: null, receipt: null,
+  });
+  sessionStorage.setItem('factory.startBox.fixture', draft);
+  sessionStorage.setItem('factory.startTab.fixture', draft);
+  /* The column holds the box between its two 24px gutters. */
+  document.head.append(Object.assign(document.createElement('style'), {
+    textContent: `.factory-start-column { max-width: ${startBoxWidth + 48}px; }`,
   }));
 } else {
   sessionStorage.removeItem('factory.startBox.fixture');
 }
 
-const board = params.get('board');
 /* ?picked with a Linear board leaves the sync job's kind as Start work's
    pick, so its Kind row is the editor that changes it. */
 function pickedSample(sample: typeof linearSample): typeof linearSample {
   return { ...sample, work_items: sample.work_items.map(item => ({ ...item, work_kind_fixed: false })) };
 }
-const linear = board !== null && LINEAR_BOARDS.includes(board);
-// The preview Project has three configured kind rows and uses the harness
-// default for the rest. The Linear boards name it "general", as they draw it.
-const project = { id: 'p1', name: linear ? 'general' : 'engineering', resources: [] };
 const picks = new Map([
   ['feature', { model: 'claude-opus-5-5', effort: 'high' }],
   ['small_fix', { model: 'claude-sonnet-5-5', effort: 'medium' }],
   ['docs', { model: 'claude-sonnet-5-5', effort: 'low' }],
 ]);
-const lifecycleBoard = board && CLOSE_BOARDS.includes(board);
+// A to-do's Mark done, Start work, Drop and Reopen run the lifecycle host's actions.
+const lifecycleBoard = board && (CLOSE_BOARDS.includes(board) || todoBoard);
 const populated = board && board !== 'Main' && board !== 'Terminal';
 const askCase = params.get('ask');
 const navigation = board !== null && SIDE_BAR_BOARDS.includes(board);
-// The Linear boards draw in the Normal style.
-if (linear) document.body.dataset.skin = 'normal';
-const plain = agentsCase ? agentsSnapshot(agentsCase) : navigation || lifecycleBoard ? boardSample(board) : board === 'C-Details' ? detailsSample
-  : linear ? (params.has('picked') ? pickedSample(linearSample) : linearSample)
+const codexParam = params.get('codex');
+const codexCase = CODEX_ASK_CASES.find(name => name === codexParam) ?? null;
+const codexCard = params.get('layout') === 'card' ? codexCase : null;
+/* The Codex ask opened a moment before the page loaded, so a held one shows
+   most of its 30 seconds. */
+const codexOpenedAt = Date.now() - 2_000;
+// The Linear boards, the to-do boards, the Codex asks, the Agents list by work item and the Start box draw in the Normal style.
+if (linear || todoBoard || codexCase || agentsCase === 'steps' || agentsCase === 'codex-cost' || startBoxWidth) document.body.dataset.skin = 'normal';
+const linearPicked = params.has('picked') ? pickedSample(linearSample) : linearSample;
+const plain = codexCase ? codexSample(codexCase, codexOpenedAt) : agentsCase ? agentsSnapshot(agentsCase) : todoBoard ? todoBoardSample(board)
+  : navigation || lifecycleBoard ? boardSample(board) : board === 'C-Details' ? detailsSample
+  : linear ? (params.has('change') ? changedSample(linearPicked) : linearPicked)
   : populated ? workspaceSample : params.has('items') ? fourGroups() : snapshot();
 // ?folder lists the auth project's coordinator, whom the notice names.
 if (lifecycleBoard) {
-  plain.work_items.push(...doneSamples);
+  plain.work_items.push(...(board === 'C-Done-Todo' ? markedDoneSamples : doneSamples));
   plain.sessions = plain.sessions.map((row, index) => ({ ...row, launch_seq: index + 1 }));
 }
 if (board === 'R10-All') plain.work_items.push(dropSample);
 const groups = folderNotice ? { ...plain, sessions: [...plain.sessions, agent('coord-1', null, {
   name: 'coord-auth', flow_agent: 'coordinator', project_id: 'p-auth', group: 'idle', state: 'idle',
 })] } : plain;
-const pages = navigation ? navigationPages : linear ? linearPages : samplePages;
+const pages = navigation ? navigationPages : linear ? linearPages : todoBoard ? [...samplePages, ...todoPages] : samplePages;
 const state = askCase === 'tab' || askCase === 'still'
   ? { ...groups, open_asks: groups.open_asks.map(open => ({
     ...open, answerable_in: ['tab' as const], terminal_reason: askCase === 'still' ? 'still_asks' as const : null,
   })) }
   : groups;
 const answer = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+/* The to-do boards' routes: Capture's Add, which lists the new Draft to-do
+   on the next read, the toast's Undo, a to-do's comments, and the tray's
+   empty lists, which attach it to the reader. ?load=error answers the
+   Inbox's read with a 503. */
+const comments = new Map<string, WorkItemComment[]>();
+function todoResponse(path: string, init: RequestInit | undefined): Response | null {
+  const method = init?.method ?? 'GET';
+  if (loadCase === 'error' && path.endsWith('/factory/state')) return new Response(null, { status: 503 });
+  if (path.endsWith(FACTORY_TODOS_PATH) && method === 'POST') {
+    const capture = JSON.parse(String(init?.body)) as TodoCapture;
+    const item = workItem(70 + state.work_items.length, {
+      title: capture.title, item_type: 'todo', state: 'draft', flow_step: null, agent_step: null, project_id: capture.project_id,
+      priority: capture.priority, due: capture.due, origin: capture.origin, created_at: new Date().toISOString(),
+      changed_seq: ++state.as_of_seq,
+    });
+    state.work_items.push(item);
+    return Response.json(item);
+  }
+  const commented = /\/factory\/work-items\/([^/]+)\/comments$/.exec(path);
+  if (commented) {
+    const id = decodeURIComponent(commented[1]);
+    const list = comments.get(id) ?? [];
+    if (method !== 'POST') return Response.json({ comments: list });
+    const comment = { id: 'comment-' + list.length, work_item_id: id, body: JSON.parse(String(init?.body)).body,
+      created_at: new Date().toISOString() };
+    comments.set(id, [...list, comment]);
+    return Response.json(comment);
+  }
+  if (method === 'DELETE' && /\/factory\/work-items\/[^/]+$/.test(path)) return new Response(null, { status: 204 });
+  if (path.endsWith(FACTORY_TRAY_NOTES_PATH)) return Response.json({ notes: [], writer: null, returned: null });
+  if (path.endsWith(FACTORY_TRAY_SENDS_PATH)) return Response.json({ sends: [] });
+  return null;
+}
 let firstMailRead: number | null = null;
 window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(input instanceof Request ? input.url : input, window.location.href);
   const path = url.pathname;
+  if (board === 'G-AntonTab') {
+    if (path.endsWith('/conversations/answer')) return answer({ id: 'answer', projectId: project.id, project: project.name,
+      harness: 'anton', model: 'claude-sonnet-5-5', reasoningEffort: 'medium' });
+    if (path.endsWith('/conversations/answer/items')) return answer({ items: [
+      { id: 'question', role: 'user', content: 'Do API tokens live in the same table?' },
+      { id: 'response', role: 'assistant', harness: 'anton', content: 'No. A browser session is a row in the sessions table, keyed by the id in its cookie, and it expires after 14 days without use. API tokens live hashed in api_tokens, and nothing expires them on their own.' },
+    ], hasMore: false });
+    if (path.endsWith('/responses/in-flight')) return answer({ in_flight: false });
+  }
   const history = /^\/api\/v1\/factory\/sessions\/([^/]+)\/messages$/.exec(path);
   if (history && agentsCase === 'mail') {
     firstMailRead ??= Date.now();
@@ -146,6 +267,10 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     return answer({ messages: unchanged ? [] : messages, unchanged, revision: 'fixture', next_cursor: null,
       loop_sender: loop ? { name: loop.from_name } : null });
   }
+  if (todoBoard) {
+    const response = todoResponse(path, init);
+    if (response) return Promise.resolve(response);
+  }
   if (lifecycleBoard) {
     const response = closeResponse(path, init, state, params.has('dirty'));
     if (response) return Promise.resolve(response);
@@ -158,7 +283,18 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   const version = linear ? /\/factory\/library\/pages\/note\/versions\/(\d+)$/.exec(path) : null;
   if (version) return answer({ ...linearVersions.find(row => row.version === Number(version[1])), body_markdown: linearVersionBody(Number(version[1])) });
   if (path.endsWith('/factory/library/versions') || path.endsWith('/versions')) return answer({ versions: linear ? linearVersions : [] });
-  if (path.endsWith('/projects/p1')) return answer(project);
+  if (path.endsWith('/projects/' + project.id)) return answer(layersCase ? codeProject : project);
+  if (layersCase) {
+    /* Unified projects, as Factory's server answers, so Project settings names Repositories. */
+    if (path.endsWith('/coding/projects')) return answer({ items: [codeProject], unified_projects: true });
+    /* The Factory group under Skills: auth keeps every kind's picks, the
+       default memory folder and no extra folders. */
+    if (path.endsWith('/factory/kind-of-work')) return answer([]);
+    if (path.endsWith('/factory/memory-folder')) return answer({ default: null, project: null, effective: null });
+    if (path.endsWith(`/factory/projects/${project.id}/extra-folders`)) return answer({ project_id: project.id, folders: [] });
+    const scenario = skillLayerRoute(url);
+    if (scenario !== undefined) return answer(scenario);
+  }
   if (path === FACTORY_START_PREFILL_PATH) {
     const row = picks.get(url.searchParams.get('work_kind') ?? '');
     return answer({
@@ -167,13 +303,22 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
       prefill_source: row ? 'kind_of_work_table' : 'harness_default',
     } satisfies StartPrefill);
   }
-  if (path.endsWith('/factory/agents/preferences')) return answer({ work_item_id: null, harness: null, show_cost: false });
+  if (path.endsWith('/factory/agents/preferences')) return answer({ work_item_id: null, harness: null, show_cost: agentsCase === 'steps' || agentsCase === 'codex-cost' });
   if (path.endsWith('/factory/state')) return answer(state);
+  /* No work item has history beyond the snapshot's: its page's Activity
+     shows the snapshot's launches and finishes. */
+  if (/\/factory\/work-items\/[^/]+\/events$/.test(path)) {
+    return answer({ items: [], as_of_seq: 0, epoch: state.epoch, more: false } satisfies WorkItemEventsPage);
+  }
+  if (path === FACTORY_TRAY_SENDS_PATH && url.searchParams.has('work_item_id')) return answer({ sends: [] } satisfies TraySendList);
+  /* Outside the to-do boards, no work item has comments. */
+  if (/\/factory\/work-items\/[^/]+\/comments$/.test(path)) return answer({ comments: [] });
   if (path.endsWith('/factory/answers')) {
     const sessionId = url.searchParams.get('session_id');
     const workItemId = url.searchParams.get('work_item_id');
-    return answer({ asks: linear ? linearAnswers.filter(row => (sessionId ? row.session_id === sessionId : row.work_item_id === workItemId)) : [],
-      next_before: null });
+    const asks = linear ? linearAnswers.filter(row => (sessionId ? row.session_id === sessionId : row.work_item_id === workItemId))
+      : agentsCase === 'steps' && workItemId ? stepsAnswers(workItemId) : [];
+    return answer({ asks, next_before: null });
   }
   if (path.endsWith('/security/events')) return answer({ events: [] });
   return Promise.resolve(new Response('{}', { status: 404 }));
@@ -186,7 +331,7 @@ window.EventSource = class extends EventTarget {
     super();
     this.timer = setTimeout(() => {
       this.onopen?.();
-      if (board === 'W-Conn') this.timer = setTimeout(() => this.onerror?.(), 200);
+      if (board === 'W-Conn' || loadCase === 'stale') this.timer = setTimeout(() => this.onerror?.(), 200);
     }, 10);
   }
   close() { clearTimeout(this.timer); }
@@ -229,6 +374,59 @@ function OpenLifecycleBoard({ ready }: { ready: boolean }) {
   return null;
 }
 
+/* R11-Capture types the board's title over the quote Capture filled in, as
+   the user does, once the box shows. */
+if (board === 'R11-Capture') {
+  const type = new MutationObserver(() => {
+    const field = document.querySelector<HTMLInputElement>('.factory-capture__field');
+    if (!field) return;
+    type.disconnect();
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, CAPTURE_TITLE);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  type.observe(document.body, { childList: true, subtree: true });
+}
+/* R8-Reader selects the passage once the reader attaches its tray, which
+   shows the selection toolbar over it. */
+if (board === 'R8-Reader') {
+  const select = new MutationObserver(() => {
+    const reader = document.querySelector('[data-reader-tray]');
+    const walker = reader && document.createTreeWalker(reader, NodeFilter.SHOW_TEXT);
+    for (let node = walker?.nextNode(); node; node = walker?.nextNode()) {
+      const start = node.textContent?.indexOf(CAPTURE_QUOTE) ?? -1;
+      if (start < 0) continue;
+      select.disconnect();
+      const range = document.createRange();
+      range.setStart(node, start);
+      range.setEnd(node, start + CAPTURE_QUOTE.length);
+      window.getSelection()?.removeAllRanges();
+      window.getSelection()?.addRange(range);
+      return;
+    }
+  });
+  select.observe(document.body, { childList: true, subtree: true, characterData: true });
+}
+
+/* The to-do boards' first step once the Inbox has read: R10-Todo and
+   ST-Pages-Todo open the to-do as its side bar row does, R11-Capture opens
+   Capture on the finding's passage, and C-Done-Todo shows the toast Capture's
+   Add shows. ST-Pages-Todo's load error opens the to-do once the read fails. */
+function OpenTodoBoard({ inbox }: { inbox: ReturnType<typeof useFactoryInbox> }) {
+  const shown = useRef(false);
+  const showAdded = useTodoAddedToast('fixture', id => inbox.showItem(id, 'todo'));
+  const ready = Boolean(inbox.load.snapshot) || inbox.load.failed;
+  useEffect(() => {
+    if (!ready || shown.current) return;
+    shown.current = true;
+    if (board === 'R10-Todo' || board === 'ST-Pages-Todo') inbox.showItem(deployKeyTodo.id, 'todo');
+    if (board === 'R11-Capture') {
+      openCapture({ quote: CAPTURE_QUOTE, sourceLabel: CAPTURE_SOURCE, origin: { page_id: 'flake', session_id: null, url: null, line: 11 } });
+    }
+    if (board === 'C-Done-Todo') showAdded(capturedTodo);
+  }, [ready, inbox, showAdded]);
+  return null;
+}
+
 /* WI-Linear-a-Activity and WI-Linear-a-History draw the page on that view,
    and RT2-History Build's page on its History tab: the fixture picks the
    pill or the tab once it renders, with its count. */
@@ -244,6 +442,46 @@ if (pickedView) {
   pick.observe(document.body, { childList: true, subtree: true });
 }
 
+/* ?layers=project opens auth's Project settings once the page mounts, and
+   ?layers=reader opens the team's kickoff-ticket from them, so the reader
+   has its back link. */
+function OpenLayersBoard() {
+  const openProjectSettings = useOpenFactoryProjectSettings();
+  const openSkill = useOpenFactorySkill();
+  useEffect(() => {
+    openProjectSettings(AUTH.id);
+    if (layersCase === 'reader') openSkill('kickoff-ticket', { projectId: AUTH.id });
+  }, [openProjectSettings, openSkill]);
+  return null;
+}
+
+/* ?layers=project opens factory-skills' changes once its row shows, then
+   scrolls the dialog's body to the Skills group, 13 px under the body's top
+   edge, as R12-Project-TeamSources-eng5314 draws it. */
+if (layersCase === 'project') {
+  const showChanges = new MutationObserver(() => {
+    const button = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button[aria-expanded="false"]'))
+      .find(candidate => candidate.textContent === 'Show changes');
+    if (!button) return;
+    showChanges.disconnect();
+    button.click();
+  });
+  showChanges.observe(document.body, { childList: true, subtree: true });
+  const scroll = new MutationObserver(() => {
+    const diff = document.querySelector('[role="dialog"] .factory-team-source__changes .code-diff-file');
+    const group = diff?.closest('fieldset');
+    /* The dialog's body is the group's nearest ancestor that scrolls. */
+    let body = group?.parentElement ?? null;
+    while (body && getComputedStyle(body).overflowY !== 'auto') body = body.parentElement;
+    if (!group || !body) return;
+    scroll.disconnect();
+    body.scrollTop += group.getBoundingClientRect().top - body.getBoundingClientRect().top - 13;
+  });
+  scroll.observe(document.body, { childList: true, subtree: true });
+  markShot('[role="dialog"]', 'project-settings');
+}
+if (layersCase === 'reader') markShot('[role="dialog"]', 'reader');
+
 function Fixture() {
   const [workspace, setWorkspace] = useState<WorkspaceMode>(params.get('case') === 'cowork' || before ? 'cowork' : 'factory');
   const panes = useWorkspacePanes('fixture');
@@ -254,6 +492,8 @@ function Fixture() {
     layout: panes.layout, replaceLayout });
   useEffect(() => {
     if (board && board !== 'R14-Relaunch') replaceLayout(boardLayout(board));
+    // The Codex asks show on the sync job's page alone, as C-Details opens it.
+    else if (codexCase) replaceLayout(boardLayout('C-Details'));
     else if (startView !== 'welcome') open({ kind: startView });
   }, [open, replaceLayout]);
   const route = panes.route;
@@ -278,18 +518,20 @@ function Fixture() {
     onOpenCoordinator: navigation ? () => {} : undefined,
     onStartWork: () => { setStartFocus({}); open({ kind: 'start' }); },
     groups: <InboxSidebarSection inbox={inbox} active={view === 'inbox'} keysActive envLines={envLines} startShortcut={START_WORK_SHORTCUT}
-      selection={selection} onOpen={open} online={!inbox.load.stale} />,
+      selection={selection} onOpen={open} />,
   };
   const startProps = (sourceKey: string, focusRequest: object | null = null) => ({ embedded: true, projects: [project], storeKey: 'fixture',
-    initialProjectId: project.id, focusRequest, onStarted: items.started.bind(null, sourceKey) });
+    initialProjectId: project.id, focusRequest, onStarted: items.started.bind(null, sourceKey),
+    ...(startBoxWidth && { models: [{ id: 'claude-opus-5-5', name: 'Opus 5.5' }] }) });
   const startBox = <FactoryStartBox {...startProps('welcome')} />;
   const modeSwitch = collapsed ? (
     <WorkspaceModeSwitch iconOnly withFactory factoryDot={hasCount(counts.openAsks)} value="factory" onChange={setWorkspace} />
   ) : null;
   return (
-    <div style={{ display: 'flex', overflow: 'hidden', padding: 9, gap: 9, ...(linear
-      /* The Linear boards fill the viewport as the app fills its window,
-         so a 1440 by 900 shot holds the main column a 1440 px window does. */
+    <div style={{ display: 'flex', overflow: 'hidden', padding: 9, gap: 9, ...(linear || codexCase
+      /* The Linear boards and the Codex asks fill the viewport as the app
+         fills its window, so a 1440 by 900 shot holds the main column a
+         1440 px window does. */
       ? { width: '100vw', height: '100vh' }
       : { width: 'calc(100vw - 32px)', height: 'calc(100vh - 32px)', margin: 16 }) }} data-shot="window">
       <Sidebar
@@ -313,28 +555,45 @@ function Fixture() {
             renderRoute={(shown, context) => <FactoryViewContent route={shown} context={context} inbox={inbox} keysActive
               storeKey="fixture" serverOnline={!inbox.load.stale} requests={requests} loadProjects={async () => [project]}
               startProps={startProps(context.viewKey, shown.kind === 'start' ? startFocus : null)} models={undefined} modelMeta={undefined} projectName={id => (id === 'p-auth' ? 'auth' : project.name)}
-              onOpenMemories={() => {}} onOutcome={items.report} />}
+              onOpenMemories={() => {}} onOpenArtifact={() => {}} onOutcome={items.report} />}
             modeSwitch={modeSwitch} startBox={startBox} onStartWork={sideBar.onStartWork} keysActive />
         )}
       </main>
       {lifecycleBoard && <>
         <WorkItemLifecycleHost storeKey={JSON.stringify([board, inbox.load.snapshot?.epoch])} inbox={inbox} showPending />
-        <OpenLifecycleBoard ready={Boolean(inbox.load.snapshot)} />
+        <OpenLifecycleBoard ready={inbox.load.live} />
+      </>}
+      {todoBoard && <>
+        <CaptureDialog storeKey="fixture" projects={[project]} defaultProjectId={project.id} onOpenItem={id => inbox.showItem(id, 'todo')} />
+        <OpenTodoBoard inbox={inbox} />
       </>}
       {quitAsk && <QuitConfirmHost />}
     </div>
   );
 }
 
-createRoot(document.getElementById('root')!).render(
+/* The Codex ask's card alone, at the width of R7-Asks-v4's card, naming its
+   agent and work item as an Inbox card does. */
+function CodexCard({ shown }: { shown: CodexAskCase }) {
+  return <main style={{ width: 358, padding: 24, boxSizing: 'content-box' }} data-shot="codex-card">
+    <FactoryAskCards asks={[codexAsk(shown, codexOpenedAt)]} onAnswer={async () => {}} onOpenTerminal={() => {}}
+      workItemTitle={() => state.work_items[0]?.title} />
+  </main>;
+}
+
+const locale = params.get('lng');
+void (locale ? changeLocale(locale as AppLocale) : Promise.resolve()).then(() => createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ToastProvider>
-      {folderNotice ? (
+      {codexCard ? <CodexCard shown={codexCard} /> : folderNotice || layersCase ? (
         <FactoryProjectSettingsProvider connections={[]} defaultEngineId="" defaultModel="" models={[]} modelMeta={{}}
-          skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}}>
+          skillScopeKey="fixture" onOpenConnectors={() => {}} onOpenSkills={() => {}}
+          /* As App passes it wherever Factory is available, so the Factory group follows Skills. */
+          onOpenProjectKinds={layersCase ? () => {} : undefined}>
           <Fixture />
+          {(layersCase === 'project' || layersCase === 'reader') && <OpenLayersBoard />}
         </FactoryProjectSettingsProvider>
       ) : lifecycleBoard ? <FactoryWorkItemActions><Fixture /></FactoryWorkItemActions> : <Fixture />}
     </ToastProvider>
   </StrictMode>,
-);
+));

@@ -12,7 +12,7 @@ import {
 } from '../../../../shared/factory-permission';
 import { PERMISSION_LABELS } from '../../code/permissions';
 import { copyText } from '../../lib/clipboard';
-import type { AskAgentFolder, AskPermission } from '../asks/types';
+import type { AntonApprovalGap, AskAgentFolder, AskPermission } from '../asks/types';
 import { usePanelLook } from '../workspace/panelVisible';
 import '../launch/launch-checks.css';
 import './permission-line.css';
@@ -297,13 +297,37 @@ function engineLines(t: TFunction, shown: AskPermission | null, flowAgent: FlowA
   };
 }
 
-function Row({ level, icon, children, action }: { level?: 'warning'; icon: 'info' | 'warning'; children: ReactNode; action?: ReactNode }) {
+/* One row of the "Before <agent> starts" list, as D-NextMore draws it: an
+   info or warning icon, the text, and an action at the row's right end. It
+   goes in a `factory-launch-checks` list, such as the agent's skill lines'.
+   The work item page's account line draws its warning rows with it too. */
+export function CheckRow({ level, icon, children, action }: { level?: 'warning'; icon: 'info' | 'warning'; children: ReactNode; action?: ReactNode }) {
   const Icon = icon === 'warning' ? TriangleAlert : Info;
   return <li className="factory-launch-checks__check factory-permission__row" data-level={level}>
     <Icon className="factory-permission__icon" aria-hidden="true" size={14} />
     <span className="factory-permission__text">{children}</span>
     {action}
   </li>;
+}
+
+/* The words for each gap in Anton's write approval (antonApprovalGap). */
+const ANTON_APPROVAL_LINES = {
+  off: 'permission.antonApprovalOff',
+  unchecked: 'permission.antonApprovalUnchecked',
+  unread: 'permission.antonApprovalUnread',
+} as const satisfies Record<AntonApprovalGap, string>;
+
+/* Why Auto won't start an Anton agent that writes code: one warning row of
+   the "Before <agent> starts" list, as the Codex · MindsHub line warns that
+   the Inbox gets no asks from its agent. Anton's write approval is the
+   server's own setting, so the row offers no pick and no copy. */
+export function AntonWriteApprovalLine({ gap }: { gap: AntonApprovalGap }) {
+  const { t } = useTranslation('factory');
+  return <ul className="factory-launch-checks" data-factory-permission="">
+    <CheckRow level="warning" icon="warning">
+      {withCode(t, ANTON_APPROVAL_LINES[gap], {}, { approval: 'ANTON_WRITE_APPROVAL', unchecked: 'ANTON_WRITE_APPROVAL_UNCHECKED', all: 'all' })}
+    </CheckRow>
+  </ul>;
 }
 
 /* A row that names a settings file keeping Start off draws as a warning; any
@@ -391,14 +415,14 @@ export function PermissionLine({ view, flowAgent, agent, askFirst, onAskFirst, d
   const detailShown = claude ? askFirst : Boolean(lines.warning) && warns;
   return <>
     <ul className="factory-launch-checks" data-factory-permission="">
-      <Row {...stopRow(lines.lineStopsStart)} action={copies.length > 0 && <button type="button" className="factory-launch-checks__action factory-permission__action"
+      <CheckRow {...stopRow(lines.lineStopsStart)} action={copies.length > 0 && <button type="button" className="factory-launch-checks__action factory-permission__action"
         aria-describedby={open ? pasteId(0) : undefined} onClick={async () => { setOpen(true); await copy(copies[0].text); }}>
         {t('permission.copySetting')}</button>}>
         {lines.line}
-      </Row>
-      {lines.sources.map(row => <Row key={row.key} {...stopRow(row.stopsStart === true)}>{row.text}</Row>)}
-      {recommended && <Row icon="info">{withCode(t, recommended.after ? 'permission.recommendedUntilGo' : 'permission.recommended', { agent },
-        recommended.after ? { setting: recommended.start, after: recommended.after } : { setting: recommended.start })}</Row>}
+      </CheckRow>
+      {lines.sources.map(row => <CheckRow key={row.key} {...stopRow(row.stopsStart === true)}>{row.text}</CheckRow>)}
+      {recommended && <CheckRow icon="info">{withCode(t, recommended.after ? 'permission.recommendedUntilGo' : 'permission.recommended', { agent },
+        recommended.after ? { setting: recommended.start, after: recommended.after } : { setting: recommended.start })}</CheckRow>}
       {reading && open && copies.map((entry, index) => <li key={`${entry.kind}:${entry.file}`} className="factory-permission__copy">
         <span className="factory-permission__copy-head">
           <span id={pasteId(index)} className="factory-permission__paste">{pasteText(t, entry, reading)}</span>
@@ -407,15 +431,15 @@ export function PermissionLine({ view, flowAgent, agent, askFirst, onAskFirst, d
         </span>
         <pre className="factory-launch-checks__error">{entry.text}</pre>
       </li>)}
-      {open && lines.copyNote && <Row icon="info">{lines.copyNote}</Row>}
-      {lines.notes.map(row => <Row key={row.key} icon="info">{row.text}</Row>)}
-      {lines.warning && <Row level="warning" icon="warning" action={warns && askInInbox}>
+      {open && lines.copyNote && <CheckRow icon="info">{lines.copyNote}</CheckRow>}
+      {lines.notes.map(row => <CheckRow key={row.key} icon="info">{row.text}</CheckRow>)}
+      {lines.warning && <CheckRow level="warning" icon="warning" action={warns && askInInbox}>
         {lines.warning}
-      </Row>}
+      </CheckRow>}
       {/* A Claude Code line with no warning holds the pick in a row of its own,
           where the warning's row would be. */}
       {claude && !lines.warning && <li className="factory-launch-checks__check factory-permission__pick">{askInInbox}</li>}
-      {lines.warningDetail && <Row icon="info">{lines.warningDetail}</Row>}
+      {lines.warningDetail && <CheckRow icon="info">{lines.warningDetail}</CheckRow>}
       {detailShown && <li className="factory-launch-checks__check factory-permission__detail">{t(keepKey, {
         agent, ...(view.kind === 'engine' && { mode: PERMISSION_LABELS.supervised }),
       })}</li>}

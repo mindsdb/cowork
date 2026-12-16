@@ -412,6 +412,7 @@
     },
     "closeMenu": "Chiudi menu",
     "openMenu": "Apri menu",
+    "taskMenu": "Menu dell’attività: {title}",
     "switchToLight": "Passa alla modalità chiara",
     "switchToDark": "Passa alla modalità scura",
     "inProject": "in {project}",
@@ -436,16 +437,6 @@
     "seeAllCount": "Vedi tutti ({count})",
     "signedIn": "Accesso effettuato",
     "logOut": "Esci"
-  },
-  "dispatch": {
-    "qrAriaLabel": "Codice di abbinamento decorativo",
-    "defaultAgent": "l’agente",
-    "title": "Dispatch",
-    "heading": "Abbina l’app {product} Mobile",
-    "body": "Usa l’app mobile per parlare con {agent} mentre lavora dal tuo computer. Scansiona il codice per scaricarla sul telefono.",
-    "signedIn": "Ho effettuato l’accesso sul telefono",
-    "comingSoon": "Presto disponibile",
-    "later": "Configura più tardi"
   },
   "tasks": {
     "sort": {
@@ -547,9 +538,13 @@
     "tryItNote": "Lo esegue subito con dati di esempio, come una nuova attività.",
     "ownFile": "Usa il mio file",
     "makeSomethingNew": "Crea qualcosa di nuovo",
-    "showingMode": "Caso d'uso: {mode}",
-    "clearMode": "Mostra tutti i casi d'uso, non solo {mode}",
-    "modeIntro": "Idee per iniziare con {mode}."
+    "howToStart": "Come vuoi iniziare?",
+    "seeFinished": "Guardane uno finito",
+    "fromPrompt": "Oppure parti da un prompt",
+    "useCases": "Casi d'uso",
+    "backToUseCases": "Torna ai casi d'uso",
+    "useCaseStarts": "{count, plural, one {# modo per iniziare} other {# modi per iniziare}}",
+    "useCaseExamples": "{count, plural, one {# esempio completo} other {# esempi completi}}"
   },
   "usageGauge": {
     "window": {
@@ -581,7 +576,9 @@
       "outsidePlan": "Questo modello non è incluso nel tuo piano",
       "outsideFree": "Questo modello non è incluso nella quota gratuita",
       "limitSpent": "La tua quota è esaurita per ora",
-      "limitSpentAt": "La tua quota: altro disponibile alle {time}"
+      "limitSpentAt": "La tua quota: altro disponibile alle {time}",
+      "planLimitSpent": "Il limite del piano è esaurito per ora",
+      "planLimitSpentAt": "Limite del piano: altro disponibile alle {time}"
     },
     "pausedUntil": "Le attività sono in pausa fino alle {time}.",
     "paused": "Le attività sono in pausa per ora.",

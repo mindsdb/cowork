@@ -5,15 +5,14 @@ import {
   ENGINE_RECORDS_DELETED,
   ERROR_CODE_HEADER,
   ERROR_FOLDER_HEADER,
-  ERROR_SKILL_HEADER,
-  ERROR_SKILL_LAYER_HEADER,
-  ERROR_SKILL_SOURCE_HEADER,
+  FACTORY_SESSION_SKILL_FILES_PATH,
   EXTRA_FOLDERS_MAX,
   FLOW_AGENTS,
   GO_CHECK_PATH,
   GO_CHECK_TIMEOUT_SECONDS,
-  GO_REFUSALS,
-  HOSTED_HARNESSES,
+  GO_REFUSALS, ANTON_START_UNCONFIRMED, parseAntonTooOld, isServiceHarness, type AntonTooOld, type ServiceHarness,
+  HELD_PLAN_GO_MODES,
+  HOSTED_HARNESSES, START_HARNESSES,
   HOSTED_TAB_EXIT_PATH,
   HOSTED_TAB_PATH,
   HOSTED_TAB_RELAUNCH_PATH,
@@ -24,13 +23,12 @@ import {
   SESSION_ID_PATTERN,
   LAUNCH_FAILED_PATH,
   SESSION_END_PATH,
-  KNOWN_EXIT_HEADER, LAUNCH_SEQ_HEADER, REPLACED_SESSION_HEADER,
+  KNOWN_EXIT_HEADER, LAUNCH_SEQ_HEADER, PROJECT_SKILLS_OFF_HEADER, REPLACED_SESSION_HEADER,
   NEWEST_LAUNCH_SEQ_HEADER,
   PERMISSION_MODE_FLAGS,
   PLUGIN_SKILL_NAME_PATTERN,
   PLUGIN_SKILLS_MAX,
   pluginSkillFilesRefusal,
-  REFUSED_SKILL_LAYERS,
   RELAUNCH_REFUSALS,
   SESSION_STATES,
   harnessOffers,
@@ -42,6 +40,7 @@ import {
   type GoCheckAnswer,
   type GoCheckRequest,
   type GoRefusal,
+  type HeldPlanGo,
   type HostedTabExit,
   type HostedTabSpawned,
   type LaunchFailedReason,
@@ -57,11 +56,15 @@ import {
 } from '../../shared/factory-contract';
 import {
   WORKTREE_AUTHORITY_PATH, WORKTREE_PREVIEW_PATH, WORKTREE_REACQUIRE_PATH, WORKTREE_RECORDS_DELETED, WORKTREE_UNREACHABLE, parseHeld, validAuthority,
-  validPorts, validPreview, writesCode, type WorktreeAuthority, type WorktreeCall, type WorktreeOpening, type WorktreePreview,
+  refusedPortName, validPorts, validPreview, writesCode, type WorktreeAuthority, type WorktreeCall, type WorktreeOpening, type WorktreePreview,
 } from '../../shared/factory-worktree';
-import type { EndAgentResult, RelaunchNoReason, WriteUnansweredReason, WriteUnavailableReason } from '../../shared/factory-launch';
+import {
+  decodedHeader, refusedSkill, refusedSkillDependency, type EndAgentResult, type RelaunchNoReason, type WriteUnansweredReason, type WriteUnavailableReason,
+} from '../../shared/factory-launch';
+export { refusedSkill } from '../../shared/factory-launch';
 import { SESSION_RESUME_MISSING_TRANSCRIPT_PATH } from '../../shared/factory-resume';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
+import { UI_LOCALE_HEADER, type SupportedLocale } from '../../shared/i18n/locales';
 
 /*
  * Desktop main's calls to the sidecar for a Claude Code launch. Every call goes
@@ -95,11 +98,19 @@ export interface LaunchClientDeps {
    A skill_unavailable refusal names the skill the same way. The folder and
    the skill go only to the window, never into a log. */
 export type GoCheckNo =
-  | { readonly kind: 'refused'; readonly code: Exclude<GoRefusal, 'extra_folder_unavailable' | 'skill_unavailable'> }
+  | { readonly kind: 'refused'; readonly code: Exclude<GoRefusal,
+    'extra_folder_unavailable' | 'skill_unavailable' | 'skill_missing' | 'skill_cycle' | 'anton_too_old' | 'anton_port_name_not_supported'> }
   | { readonly kind: 'refused'; readonly code: 'extra_folder_unavailable'; readonly folder: string | null }
   | { readonly kind: 'refused'; readonly code: 'skill_unavailable'; readonly skill: RefusedSkill | null }
+  | { readonly kind: 'refused'; readonly code: 'skill_missing' | 'skill_cycle'; readonly slug: string | null; readonly chain: readonly string[] }
+  | { readonly kind: 'refused'; readonly code: 'anton_port_name_not_supported'; readonly port: string | null }
+  | { readonly kind: 'refused'; readonly code: 'anton_too_old'; readonly refusal: AntonTooOld }
   | { readonly kind: 'app_secret_required' }
   | { readonly kind: 'sidecar_untrusted' }
+  /* The Anton go was written, and a later step failed with an error that
+     isn't a refusal, so the sidecar can't say whether its first turn started
+     (503 ANTON_START_UNCONFIRMED). */
+  | { readonly kind: 'anton_start_unconfirmed' }
   /* The yes may have been written: the caller ends that launch. */
   | { readonly kind: 'unanswered'; readonly reason: WriteUnansweredReason; readonly status: number | null }
   /* Nothing was written. */
@@ -125,7 +136,8 @@ export type RestorableTabsResult =
    as the go check's do: the first may have written the new launch, the
    second wrote nothing. */
 export type RelaunchNo =
-  | { readonly kind: 'refused'; readonly code: Exclude<RelaunchRefusal, 'extra_folder_unavailable' | 'skill_unavailable'>; readonly status: number }
+  | { readonly kind: 'refused'; readonly code: Exclude<RelaunchRefusal, 'extra_folder_unavailable' | 'skill_unavailable' | 'skill_missing' | 'skill_cycle'>; readonly status: number }
+  | { readonly kind: 'refused'; readonly code: 'skill_missing' | 'skill_cycle'; readonly status: number; readonly slug?: string | null; readonly chain?: readonly string[] }
   | { readonly kind: 'refused'; readonly code: 'extra_folder_unavailable'; readonly status: number; readonly folder: string | null }
   | { readonly kind: 'refused'; readonly code: 'skill_unavailable'; readonly status: number; readonly skill: RefusedSkill | null }
   | { readonly kind: 'stale_launch'; readonly status: number; readonly newestSeq: number | null }
@@ -173,8 +185,10 @@ export interface LaunchClient {
   previewWorktree(opening: WorktreeOpening): Promise<WorktreeCall<WorktreePreview>>;
   worktreeAuthority(sessionId: string): Promise<WorktreeCall<WorktreeAuthority>>;
   reacquireWorktree(sessionId: string, expectedHolder: string | null): Promise<WorktreeCall<true>>;
-  engineOpening(workItemId: string, askId: string, openedSeq: number): Promise<EngineOpening | null>;
-  goCheck(request: GoCheckRequest): Promise<GoCheckResult>;
+  engineOpening(workItemId: string, askId: string, openedSeq: number, harness?: ServiceHarness): Promise<EngineOpening | null>;
+  /* `uiLocale` names the app's language to the sidecar in UI_LOCALE_HEADER,
+     and null sends no header. */
+  goCheck(request: GoCheckRequest, uiLocale?: SupportedLocale | null): Promise<GoCheckResult>;
   registerTokens(sessionId: string, launchSeq: number, hashes: TokenHashes): Promise<CallResult>;
   repairMcpShim(helper: 'cowork-mcp' | 'cowork-mail'): Promise<CallResult>;
   /* Whether the user's last managed settings lock the sideload flags, and
@@ -251,40 +265,12 @@ function parseExtraFolders(value: unknown): string[] | null {
   return [...value];
 }
 
-/* A refusal header's value, which the sidecar percent-encodes with
-   quote(value, safe=""). null when the header is absent or isn't valid
-   percent-encoding. */
-function decodedHeader(headers: Headers, name: string): string | null {
-  const encoded = headers.get(name);
-  if (encoded === null) return null;
-  try {
-    return decodeURIComponent(encoded);
-  } catch {
-    return null;
-  }
-}
-
 /* The folder a refusal names in ERROR_FOLDER_HEADER. null when the header
    is absent, isn't valid percent-encoding, or decodes to anything but an
    absolute, NUL-free path. */
 export function refusedFolder(headers: Headers): string | null {
   const folder = decodedHeader(headers, ERROR_FOLDER_HEADER);
   return folder !== null && isAbsolutePath(folder) ? folder : null;
-}
-
-/* The skill a 409 skill_unavailable names in ERROR_SKILL_HEADER and
-   ERROR_SKILL_LAYER_HEADER, with a team skill's source in
-   ERROR_SKILL_SOURCE_HEADER. null, so the card names every place a skill can
-   come from, when a sidecar from before the headers sends none, or when one
-   can't be read: a name that is no plugin skill name, a layer outside
-   REFUSED_SKILL_LAYERS, or a team skill without a source name. */
-export function refusedSkill(headers: Headers): RefusedSkill | null {
-  const name = decodedHeader(headers, ERROR_SKILL_HEADER);
-  const layer = decodedHeader(headers, ERROR_SKILL_LAYER_HEADER);
-  if (name === null || !PLUGIN_SKILL_NAME_PATTERN.test(name) || !isOneOf(REFUSED_SKILL_LAYERS, layer)) return null;
-  if (layer !== 'team') return { name, layer };
-  const source = decodedHeader(headers, ERROR_SKILL_SOURCE_HEADER);
-  return source !== null && source.trim() !== '' && !source.includes('\0') ? { name, layer, source } : null;
 }
 
 /* The server names of a UNC root that Python's pathlib reads as Windows's
@@ -331,7 +317,7 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
   const workItem = agentWorkItem(b.flow_agent, b.work_item_id);
   if (!workItem) return null;
   /* The coordinator runs in a hosted tab alone, so a Codex engine start always has a work item. */
-  if (harness === 'codex_engine' && workItem.work_item_id === null) return null;
+  if (isServiceHarness(harness) && workItem.work_item_id === null) return null;
   const launchMode = b.launch_mode === undefined && harness === 'claude_code' ? 'own_login' : b.launch_mode;
   if (launchMode !== null && launchMode !== 'own_login' && launchMode !== 'mindshub') return null;
   if (b.harness !== harness || (harness === 'claude_code') !== (launchMode !== null)) return null;
@@ -345,6 +331,8 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
   if (b.ask_first !== undefined && typeof b.ask_first !== 'boolean') return null;
   const pluginSkills = parsePluginSkills(b.plugin_skills);
   if (!pluginSkills || typeof b.sideload_locked !== 'boolean') return null;
+  if (b.factory_plugin_enabled != null && typeof b.factory_plugin_enabled !== 'boolean') return null;
+  if (b.plugin_skills_next != null && (b.plugin_skills_next !== pluginSkills.length || pluginSkills.length === 0)) return null;
   const extraFolders = parseExtraFolders(b.extra_folders);
   if (!extraFolders) return null;
   return {
@@ -365,6 +353,8 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
     memory_md: b.memory_md,
     auto_memory_directory: b.auto_memory_directory,
     plugin_skills: pluginSkills,
+    ...(typeof b.plugin_skills_next === 'number' && { plugin_skills_next: b.plugin_skills_next }),
+    ...(typeof b.factory_plugin_enabled === 'boolean' && { factory_plugin_enabled: b.factory_plugin_enabled }),
     sideload_locked: b.sideload_locked,
     extra_folders: extraFolders,
   };
@@ -382,11 +372,15 @@ function parseRestorableTab(row: unknown): RestorableTab | null {
   if (row.conversation_empty !== undefined && typeof row.conversation_empty !== 'boolean') return null;
   if (row.claude_config_dir != null && (typeof row.claude_config_dir !== 'string' || !sidecarTakesConfigDir(row.claude_config_dir))) return null;
   if (row.inspect_only !== undefined && typeof row.inspect_only !== 'boolean') return null;
+  if (row.cwd != null && !isAbsolutePath(row.cwd)) return null;
+  if (row.worktree != null && (typeof row.worktree !== 'string' || !row.worktree)) return null;
   if (row.interrupted_step !== undefined && typeof row.interrupted_step !== 'boolean') return null;
   if (row.pid !== null && !isPositiveInteger(row.pid)) return null;
   if (!isOneOf(HOSTED_HARNESSES, row.harness) || !conversationIdOrNull(row.harness, row.harness_session_id)) return null;
   return {
     session_id: row.session_id,
+    ...(row.cwd !== undefined && { cwd: row.cwd }),
+    ...(row.worktree !== undefined && { worktree: row.worktree }),
     launch_seq: row.launch_seq,
     name: row.name,
     flow_agent: row.flow_agent,
@@ -427,6 +421,20 @@ export function parseRestorableTabs(body: unknown): RestorableTab[] | null {
   return tabs;
 }
 
+/* A Claude Code relaunch answer's held approval of the agent's plan: a mode
+   the go starts in, a line with no NUL to type, and the approval's note,
+   also with no NUL, or null. A note a sidecar from before it leaves out
+   reads as null, as a blank one does. Any other value reads as none, so the
+   relaunch starts as one without it would, and types nothing. */
+export function parseHeldPlanGo(value: unknown): HeldPlanGo | undefined {
+  if (!isRecord(value) || !isOneOf(HELD_PLAN_GO_MODES, value.permission_mode)) return undefined;
+  const { line } = value;
+  const note = value.note ?? null;
+  if (typeof line !== 'string' || line.trim() === '' || line.includes('\0')) return undefined;
+  if (note !== null && (typeof note !== 'string' || note.includes('\0'))) return undefined;
+  return { permission_mode: value.permission_mode, line, note: note !== null && note.trim() !== '' ? note : null };
+}
+
 /* The relaunch's yes, only when every field has the contract's type and it
    names the session the request named. The folders are absolute, the
    conversation id is its harness's form and the name holds no NUL, since
@@ -455,6 +463,8 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   if (!memoryFolderOrNull(b.auto_memory_directory)) return null;
   const pluginSkills = parsePluginSkills(b.plugin_skills);
   if (!pluginSkills || typeof b.sideload_locked !== 'boolean') return null;
+  if (b.factory_plugin_enabled != null && typeof b.factory_plugin_enabled !== 'boolean') return null;
+  if (b.plugin_skills_next != null && (b.plugin_skills_next !== pluginSkills.length || pluginSkills.length === 0)) return null;
   const extraFolders = parseExtraFolders(b.extra_folders);
   if (!extraFolders) return null;
   const startLine = b.start_line ?? null;
@@ -466,7 +476,10 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   const fields = {
     session_id: sessionId, launch_seq: b.launch_seq, name: b.name, ...workItem, cwd: b.cwd, worktree: b.worktree,
     extra_dirs: [...b.extra_dirs], extra_folders: extraFolders, model: b.model, conversation_empty: b.conversation_empty,
-    memory_md: b.memory_md, auto_memory_directory: b.auto_memory_directory, plugin_skills: pluginSkills, sideload_locked: b.sideload_locked,
+    memory_md: b.memory_md, auto_memory_directory: b.auto_memory_directory, plugin_skills: pluginSkills,
+    ...(typeof b.plugin_skills_next === 'number' && { plugin_skills_next: b.plugin_skills_next }),
+    ...(typeof b.factory_plugin_enabled === 'boolean' && { factory_plugin_enabled: b.factory_plugin_enabled }),
+    sideload_locked: b.sideload_locked,
     tab_open: b.tab_open, ports: { ...b.ports },
   };
   const oneOrNull = <T extends string>(values: readonly T[], value: unknown): value is T | null => value === null || isOneOf(values, value);
@@ -481,12 +494,14 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
     if (!harnessOffers(effort) || !harnessOffers(resumeEffort)) return null;
     if (!oneOrNull(PERMISSION_MODE_FLAGS, b.permission_pick) || !oneOrNull(PERMISSION_MODE_FLAGS, b.permission_mode)) return null;
     if (startLine !== null || trustStep || askFirst || planApproved || pickHint !== null) return null;
+    const heldPlanGo = parseHeldPlanGo(b.held_plan_go);
     return {
       ...fields, harness: 'claude_code', ...(b.launch_mode != null && { launch_mode: launchMode }),
       ...(typeof b.claude_config_dir === 'string' && { claude_config_dir: b.claude_config_dir }),
       ...(typeof b.project_id === 'string' && { project_id: b.project_id }), harness_session_id: b.harness_session_id, effort: effort.effort, ultracode: b.ultracode,
       resume_effort: resumeEffort.effort, resume_model: b.resume_model, permission_pick: b.permission_pick,
-      permission_mode: b.permission_mode, start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null,
+      permission_mode: b.permission_mode, ...(heldPlanGo && { held_plan_go: heldPlanGo }),
+      start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null,
     };
   }
   if (b.harness !== 'codex_tab' || !conversationIdOrNull(b.harness, b.harness_session_id)) return null;
@@ -507,7 +522,11 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
 
 export function parseSideloadAnswer(body: unknown): SideloadAnswer | null {
   if (!isRecord(body) || typeof body.sideload_locked !== 'boolean' || typeof body.project_folder !== 'boolean') return null;
-  return { sideload_locked: body.sideload_locked, project_folder: body.project_folder };
+  if (body.factory_plugin_enabled != null && typeof body.factory_plugin_enabled !== 'boolean') return null;
+  return {
+    sideload_locked: body.sideload_locked, project_folder: body.project_folder,
+    ...(typeof body.factory_plugin_enabled === 'boolean' && { factory_plugin_enabled: body.factory_plugin_enabled }),
+  };
 }
 
 /* Each skill becomes a folder under plugin/skills, so a name is one lowercase
@@ -707,6 +726,35 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
     return response.ok ? { ok: true } : { ok: false, status: response.status };
   }
 
+  /* Each page must advance by exactly the number of skills it carries, and
+     every page must come from the same proven sidecar as the launch. */
+  async function completeBundle<T extends GoCheckAnswer | RelaunchAnswer>(answer: T, target: SidecarTarget): Promise<T | null> {
+    if (answer.plugin_skills_next == null) return answer;
+    const skills = [...answer.plugin_skills];
+    const names = new Set(skills.map(skill => skill.name));
+    let next: number | null = answer.plugin_skills_next;
+    const path = sessionPath(FACTORY_SESSION_SKILL_FILES_PATH, answer.session_id);
+    while (next !== null) {
+      if (deps.sidecar()?.generation !== target.generation) return null;
+      const receipt = await callSidecar(deps, {
+        method: 'GET', path: path + '?offset=' + next + (answer.harness === 'claude_code' && !answer.sideload_locked ? '&namespace_requires=true' : ''),
+        headers: launchHeaders(answer.launch_seq), timeoutMs: callTimeoutMs,
+      });
+      if (receipt.kind !== 'response' || receipt.target.generation !== target.generation || !receipt.response.ok) return null;
+      const page = await readJson(receipt.response);
+      if (!isRecord(page) || deps.sidecar()?.generation !== target.generation) return null;
+      const entries = parsePluginSkills(page.skills);
+      if (!entries?.length || (page.next !== null && page.next !== next + entries.length)) return null;
+      for (const skill of entries) {
+        if (names.has(skill.name)) return null;
+        names.add(skill.name);
+        skills.push(skill);
+      }
+      next = page.next === null ? null : next + entries.length;
+    }
+    return { ...answer, plugin_skills: skills, plugin_skills_next: null };
+  }
+
   async function readRefusal(response: Response): Promise<Refusal> {
     const json = await readJson(response);
     return { status: response.status, detail: isRecord(json) && typeof json.detail === 'string' ? json.detail : null };
@@ -723,7 +771,7 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
       const call = await worktreeCall(await send('POST', WORKTREE_REACQUIRE_PATH, reacquireBody(session_id, expected_holder_session_id)), acquired);
       return call.kind === 'ok' ? { kind: 'ok', value: true } : call;
     },
-    async engineOpening(workItemId, askId, openedSeq) {
+    async engineOpening(workItemId, askId, openedSeq, harness = 'codex_engine') {
       const target = deps.sidecar();
       if (!target) throw new Error('Sidecar unavailable');
       const url = target.origin + '/api/v1/factory/work-items/' + encodeURIComponent(workItemId)
@@ -731,18 +779,32 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
       const response = await deps.fetch(url, {
         headers: { ...target.headers, [FACTORY_SIGNED_IN_HEADER]: '1' }, redirect: 'error', signal: AbortSignal.timeout(callTimeoutMs),
       });
-      if (response.status === 404) return null;
-      if (!response.ok) throw new Error('Launch opening unavailable');
+      /* Any other harness reads every 404 as no opening, even from a sidecar
+         that restarted during the read, so the launcher refuses go_changed. */
+      if (response.status === 404 && harness !== 'anton') return null;
       const row = await readJson(response);
       if (deps.sidecar()?.generation !== target.generation) throw new Error('Sidecar changed');
-      if (!isRecord(row) || row.work_item_id !== workItemId || row.ask_id !== askId || row.opened_seq !== openedSeq
-        || !isRecord(row.pick) || row.pick.harness !== 'codex_engine' || !isOneOf(FLOW_AGENTS, row.flow_agent) || row.flow_agent === 'coordinator') return null;
+      if (response.status === 404 && isRecord(row) && row.detail === 'launch_opening_not_found') return null;
+      if (!response.ok) throw new Error('Launch opening unavailable');
+      // Only a confirmed missing or superseded opening lets recovery release
+      // an Anton worktree. An unreadable reply may hide a committed first turn.
+      if (!isRecord(row) || row.work_item_id !== workItemId || row.ask_id !== askId || !isPositiveInteger(row.opened_seq)
+        || !isRecord(row.pick) || !isOneOf(START_HARNESSES, row.pick.harness)
+        || !isOneOf(FLOW_AGENTS, row.flow_agent) || row.flow_agent === 'coordinator') {
+        if (harness === 'anton') throw new Error('Unreadable launch opening');
+        return null;
+      }
+      if (row.opened_seq !== openedSeq || row.pick.harness !== harness) return null;
       if (row.state === 'approved' && row.session_id === null) return { flowAgent: row.flow_agent, sessionId: null };
-      if (row.state === 'used' && typeof row.session_id === 'string' && SESSION_ID_PATTERN.test(row.session_id)) return { flowAgent: row.flow_agent, sessionId: row.session_id };
+      if (row.state === 'used' && isSessionId(row.session_id)) return { flowAgent: row.flow_agent, sessionId: row.session_id };
+      if (harness === 'anton') throw new Error('Unreadable launch opening');
       return null;
     },
-    async goCheck(request) {
-      const sent = await callSidecar(deps, { method: 'POST', path: GO_CHECK_PATH, body: request, timeoutMs: goCheckTimeoutMs });
+    async goCheck(request, uiLocale = null) {
+      const sent = await callSidecar(deps, {
+        method: 'POST', path: GO_CHECK_PATH, body: request, timeoutMs: goCheckTimeoutMs,
+        headers: uiLocale === null ? {} : { [UI_LOCALE_HEADER]: uiLocale },
+      });
       if (sent.kind === 'no_sidecar') return { ok: false, no: { kind: 'sidecar_untrusted' } };
       if (sent.kind === 'failed') return { ok: false, no: writeNotAnswered(sent.error) };
       const { response, target } = sent;
@@ -753,6 +815,22 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
           return { ok: false, no: { kind: 'app_secret_required' } };
         }
         if ((response.status === 404 || response.status === 409) && isOneOf(GO_REFUSALS, detail)) {
+          if (detail === 'skill_missing' || detail === 'skill_cycle') {
+            if (response.status !== 409) return { ok: false, no: { kind: 'unavailable', reason: 'status', status: response.status } };
+            return { ok: false, no: refusedSkillDependency(detail, response.headers) };
+          }
+          if (detail === 'anton_port_name_not_supported') {
+            let port: string | null = null;
+            try {
+              port = refusedPortName(decodeURIComponent(response.headers.get('X-Cowork-Port-Name') ?? ''));
+            } catch { /* Keep the generic port refusal for an unreadable name. */ }
+            return { ok: false, no: { kind: 'refused', code: detail, port } };
+          }
+          if (detail === 'anton_too_old') {
+            const refusal = parseAntonTooOld((name) => response.headers.get(name));
+            if (!refusal) return { ok: false, no: { kind: 'unavailable', reason: 'status', status: response.status } };
+            return { ok: false, no: { kind: 'refused', code: detail, refusal } };
+          }
           if (detail === 'extra_folder_unavailable') {
             return { ok: false, no: { kind: 'refused', code: detail, folder: refusedFolder(response.headers) } };
           }
@@ -761,6 +839,7 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
           }
           return { ok: false, no: { kind: 'refused', code: detail } };
         }
+        if (response.status === 503 && detail === ANTON_START_UNCONFIRMED) return { ok: false, no: { kind: 'anton_start_unconfirmed' } };
         /* A 5xx can follow a committed yes. */
         if (response.status >= 500) {
           return { ok: false, no: { kind: 'unanswered', reason: 'server_error', status: response.status } };
@@ -772,7 +851,9 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
       }
       const answer = parseGoCheckAnswer(json, request.session_id, request.harness);
       if (!answer) return { ok: false, no: { kind: 'unanswered', reason: unusableAnswer(json), status: response.status } };
-      return { ok: true, answer, target };
+      const complete = await completeBundle(answer, target);
+      return complete ? { ok: true, answer: complete, target }
+        : { ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: response.status } };
     },
     registerTokens: (sessionId, launchSeq, hashes) =>
       call('PUT', `/api/v1/factory/sessions/${encodeURIComponent(sessionId)}/tokens`, hashes, launchHeaders(launchSeq)),
@@ -789,8 +870,9 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
     launchFailed: (sessionId, reason, askId, expectedOpenedSeq) => call('POST', sessionPath(LAUNCH_FAILED_PATH, sessionId), {
       reason, ask_id: askId, expected_opened_seq: expectedOpenedSeq,
     }),
-    async putHostedTab(sessionId, { knownExit, ...body }, seq) {
+    async putHostedTab(sessionId, { knownExit, project_skills_off, ...body }, seq) {
       const headers = launchHeaders(seq);
+      if (project_skills_off === true) headers[PROJECT_SKILLS_OFF_HEADER] = '1';
       if (knownExit) headers[KNOWN_EXIT_HEADER] = JSON.stringify(knownExit);
       const response = await send('PUT', sessionPath(HOSTED_TAB_PATH, sessionId), body, headers);
       if (!response) return { ok: false, status: null, launchEnded: false };
@@ -841,6 +923,10 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
         const detail = isRecord(json) ? json.detail : undefined;
         if (status === 404 && detail === 'session_not_found') return { ok: false, no: { kind: 'refused', code: detail, status } };
         if (status === 409 && isOneOf(RELAUNCH_REFUSALS, detail)) {
+          if (detail === 'skill_missing' || detail === 'skill_cycle') {
+            const no = refusedSkillDependency(detail, response.headers);
+            return { ok: false, no: no.slug || no.chain.length ? { ...no, status } : { kind: 'refused', code: detail, status } };
+          }
           if (detail === 'extra_folder_unavailable') {
             return { ok: false, no: { kind: 'refused', code: detail, status, folder: refusedFolder(response.headers) } };
           }
@@ -867,7 +953,9 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
       if (body.launch_mode && (answer.harness !== 'claude_code' || answer.launch_mode !== body.launch_mode)) {
         return { ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: response.status } };
       }
-      return { ok: true, answer };
+      const complete = await completeBundle(answer, target);
+      return complete ? { ok: true, answer: complete }
+        : { ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: response.status } };
     },
   };
 }

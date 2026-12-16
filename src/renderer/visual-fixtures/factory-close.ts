@@ -5,9 +5,15 @@ import type { CloseCheck } from '../cowork/factory/inbox/workItemLifecycle';
 export const CLOSE_BOARDS = ['R10-Close', 'R10-All', 'C-Done', 'R10-Select'];
 export const dropSample = workItem(51, { title: 'Try a second login provider' });
 export const doneSamples = ([
-  ['Upgrade Electron to 39', 'dependency_update'], ['Renew the staging TLS certificate', 'ops'],
-  ['Show the build’s version in Settings', 'small_fix'], ['Speed up the docs build', 'refactor'],
-] as const).map(([title, kind], index) => workItem(52 + index, { title, work_kind: kind, state: 'done', closed_reason: 'done' }));
+  ['Upgrade Electron to 39', 'dependency_update', 6, null], ['Renew the staging TLS certificate', 'ops', null, null],
+  ['Show the build’s version in Settings', 'small_fix', 2, 2], ['Speed up the docs build', 'refactor', 5, 4],
+] as const).map(([title, kind, took_hours, first_estimate_high_hours], index) => workItem(52 + index, {
+  title, work_kind: kind, state: 'done', closed_reason: 'done', took_hours, first_estimate_high_hours,
+}));
+/* C-Done-Todo's TLS certificate is a Low to-do that Mark done ended from
+   Draft, so it never had a kind, as the sidecar stores one. */
+export const markedDoneSamples = doneSamples.map(item => (item.title === 'Renew the staging TLS certificate'
+  ? { ...item, item_type: 'todo' as const, work_kind: null, flow_step: null, agent_step: null, priority: 4 as const } : item));
 
 const undo = new Map<string, InboxSnapshot['work_items']>();
 const receipts = new Map<string, CloseCheck>();
@@ -36,7 +42,12 @@ export function closeResponse(path: string, init: RequestInit | undefined, snaps
   if (!Array.isArray(ids)) return new Response(null, { status: 422 });
   const selected = snapshot.work_items.filter(item => ids.includes(item.id));
   if (action === 'reopen') {
-    selected.forEach(item => { item.state = 'in_progress'; item.closed_reason = null; item.changed_seq = ++snapshot.as_of_seq; });
+    /* Reopen sends a to-do back to Draft, as the sidecar does, and a work item to In progress. */
+    selected.forEach(item => {
+      item.state = item.item_type === 'todo' ? 'draft' : 'in_progress';
+      item.closed_reason = null;
+      item.changed_seq = ++snapshot.as_of_seq;
+    });
     return Response.json({ results: selected });
   }
   if (action !== 'done' && action !== 'drop') return null;
@@ -56,8 +67,7 @@ export function closeResponse(path: string, init: RequestInit | undefined, snaps
       agent.state && !INACTIVE_SESSION_STATES.has(agent.state)).map(agent => ({
         session_id: agent.session_id, work_item_id: item.id, name: agent.flow_agent === 'build' ? 'Build' : agent.name,
         harness: agent.harness ?? 'claude_code', launch_seq: agent.launch_seq,
-        stop_capability: agent.launch_seq && agent.state && stopStates.has(agent.state)
-          ? (agent.harness === 'anton' ? 'now' : 'graceful') : null,
+        stop_capability: agent.launch_seq && agent.state && stopStates.has(agent.state) ? 'graceful' : null,
       }))),
     uncommitted_files: dirty && selected.length ? ['retry-sync', 'retry-sync-part-2'].map(branch => ({
       work_item_id: selected[0].id, repo: 'sync', branch, path: 'scratch.txt',

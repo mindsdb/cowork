@@ -14,7 +14,10 @@
 // project. So cowork-server also sends `generated_images: [{path}]` on the
 // event, each path already mapped to the project-relative one the files route
 // serves, and that list wins whenever it is there. Only an older server (the
-// desktop, where the workspace is the project folder) leaves it out.
+// desktop, where the workspace is the project folder) leaves it out. In a
+// Factory agent's turn, the list names an image the agent saved in one of its
+// working folders, outside the project, by its absolute path, which the agent
+// tab reads through the session's worktree file route.
 
 /** The tool's name on the wire (`tool_name` on its result event). */
 export const GENERATE_IMAGE_TOOL = 'generate_image';
@@ -59,9 +62,10 @@ export function parseGeneratedImageResult(content) {
  * The images one `generate_image` result event shows, in order; [] for none.
  *
  * Each image's `path` is the one to read it by: the event's
- * `generated_images[i].path` (project-relative, mapped by cowork-server) when
- * the event carries that list, else the tool result's own `path`. A list that
- * is present but empty means the server placed no image in the project, so the
+ * `generated_images[i].path` (project-relative, mapped by cowork-server, or
+ * absolute for a Factory agent's working folder) when the event carries that
+ * list, else the tool result's own `path`. A list that is present but empty
+ * means the server placed no image where the chat can read it, so the
  * workspace path is not tried in its stead. The tool result still supplies the
  * size, type and model where an entry doesn't carry its own.
  *
@@ -116,4 +120,25 @@ export function projectRelativeImagePath(path, projectPath = '') {
   const parts = rel.split('/').filter((segment) => segment !== '' && segment !== '.');
   if (parts.length === 0 || parts.includes('..')) return null;
   return parts.join('/');
+}
+
+/**
+ * `path` as an absolute path a Factory agent tab reads through its session's
+ * worktree file route, for an image the agent saved in its checkout, outside
+ * the project. Null for a relative path and for one with a `..` segment,
+ * which the route refuses. The route serves a file in a folder the session
+ * was given that Cowork hasn't removed: the session's own folders and each
+ * branch folder it leased, after the agent ends or another agent takes the
+ * branch folder too.
+ *
+ * @param {string} path the path the tool returned
+ * @returns {string | null}
+ */
+export function absoluteImagePath(path) {
+  if (typeof path !== 'string') return null;
+  const trimmed = path.trim();
+  const posix = trimmed.replace(/\\/g, '/');
+  if (!posix.startsWith('/') && !/^[a-zA-Z]:\//.test(posix)) return null;
+  if (posix.split('/').includes('..')) return null;
+  return trimmed;
 }

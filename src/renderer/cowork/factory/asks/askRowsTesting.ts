@@ -10,11 +10,30 @@ export function askRow(name: string | RegExp): HTMLElement {
   return screen.getByRole('group', { name });
 }
 
+/* A row's Details button, whose name carries the row's kind and line after
+   "Details" (AskRow). */
+const DETAILS = /^Details /;
+
+/* An element's accessible name, as a screen reader reads it. */
+function nameOf(element: HTMLElement, role: 'group' | 'button'): string {
+  let name = '';
+  within(element.parentElement as HTMLElement).getByRole(role, { name: (accessible, candidate) => {
+    if (candidate === element) name = accessible;
+    return candidate === element;
+  } });
+  return name;
+}
+
 /** Opens the row's Details, or the only row's with no name, and returns
- * queries inside the popup. */
+ * queries inside the popup. The button's name must be "Details" and the
+ * whole of its row's name, so no two buttons on a page share it. */
 export async function openDetails(name?: string | RegExp) {
-  fireEvent.click(name === undefined ? await screen.findByRole('button', { name: 'Details' })
-    : within(await screen.findByRole('group', { name })).getByRole('button', { name: 'Details' }));
+  const button = name === undefined ? await screen.findByRole('button', { name: DETAILS })
+    : within(await screen.findByRole('group', { name })).getByRole('button', { name: DETAILS });
+  const row = button.closest<HTMLElement>('.factory-ask-row');
+  expect(row).not.toBeNull();
+  expect(nameOf(button, 'button')).toBe('Details ' + nameOf(row as HTMLElement, 'group'));
+  fireEvent.click(button);
   return within(await screen.findByRole('dialog'));
 }
 

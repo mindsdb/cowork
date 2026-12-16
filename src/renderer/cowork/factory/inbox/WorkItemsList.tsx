@@ -13,7 +13,7 @@
  */
 import { useId, type ReactNode } from 'react';
 import {
-  CalendarX, CircleAlert, Folder, GitPullRequest, ListChecks, ScrollText, Shapes, SignalHigh, X,
+  CalendarX, Check, CircleAlert, Folder, GitPullRequest, ListChecks, ScrollText, Shapes, SignalHigh, X,
 } from 'lucide-react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { useWorkItemActions, WorkItemBulkBar } from '../keys/workItemActions';
@@ -32,21 +32,19 @@ import {
 } from '../parts';
 import { CalendarGlyph } from '../parts/glyphs';
 import { WORK_ITEMS_TABS, type EntryStanding, type InboxEntry, type InboxWorkItem, type WorkItemsTab } from './inboxModel';
-import { calendarDate, dayLabel, dueDayLabel, duration, priorityLabel, retainedLabel, reviewCountLabel, type Translate } from './inboxLabels';
-import { staleLine, type StaleKeys } from './InboxLoadState';
+import { calendarDate, closedLabel, dateTitle, dayLabel, dueDayLabel, duration, priorityLabel, reviewCountLabel, type Translate } from './inboxLabels';
+import { LIST_STALE, staleLine } from './InboxLoadState';
 import { StaleBar } from '../StaleBar';
 import { ProgressLine, showsProgress } from './ProgressLine';
 import { useNow } from './useNow';
 import { useHoldHandlers, type FactoryInbox } from './useFactoryInbox';
 import { PriorityMark } from './PriorityMark';
-import type { WorkKind } from '../workItems';
+import { NewDot, NewLineText, useNewLineText } from './NewMark';
+import type { WorkItem, WorkKind } from '../workItems';
 import {
   FILTER_PROPERTIES, clearChips, pillCounts, removeChip, setFlagChip, toggleChipValue, valueCounts, workItemsList,
   type ChipValue, type DueWindow, type FilterProperty, type StepValue,
 } from './workItemFilters';
-
-/* The list's own stale words, as W-Conn writes them. */
-const LIST_STALE: StaleKeys = { asOf: 'load.listStaleAsOf', lastLoaded: 'load.listStale' };
 
 const TAB_KEYS: Record<WorkItemsTab, string> = {
   open: 'tabs.open', done: 'tabs.done', dropped: 'tabs.dropped', all: 'tabs.all',
@@ -65,20 +63,45 @@ const DUE_ICONS: Readonly<Record<DueWindow, typeof CalendarGlyph>> = {
   overdue: CircleAlert, today: CalendarGlyph, thisWeek: CalendarGlyph, none: CalendarX,
 };
 
-/* What a row's time column says: how long it has waited or run, the day it
-   went idle, was added or closed. Older work items use the last
-   update when the snapshot has no recorded finish time. */
+/* The ICU number format shows up to three decimal places. Keep a positive
+   duration below half the smallest displayed unit distinguishable from zero. */
+function measuredHours(t: Translate, hours: number): string {
+  const smallestDisplayedHour = 0.001;
+  if (hours > 0 && hours < smallestDisplayedHour / 2) {
+    return t('time.lessThanHours', { count: smallestDisplayedHour });
+  }
+  return t('time.hours', { count: hours });
+}
+
+/* The time column shows a closed work item's working hours and first estimate
+   when available. Older items use their finish date or last update. */
 function RowTime({ entry, now }: { entry: InboxEntry; now: number }) {
   const { t, i18n } = useTranslation('factoryInbox');
   const day = (at: string) => dayLabel(at, now, i18n.language);
+  /* The full date and time, on the time's hover. */
+  const title = (at: string) => dateTitle(at, i18n.language);
+  /* A reminded work item shows on All alone, and says why it left Open. */
+  if (entry.remindedUntil && entry.standing !== 'done') return <span className="factory-time">{t('search.reminded', { ns: 'factory' })}</span>;
   switch (entry.standing) {
-    case 'needs_you': return <PartTime kind="waiting" value={duration(t, entry.since, now)} />;
-    case 'in_progress': return <PartTime kind="running" value={duration(t, entry.since, now)} />;
-    case 'idle': return <PartTime kind="idle" value={day(entry.since)} />;
-    case 'todos': return <span className="factory-time">{t('row.added', { day: day(entry.since) })}</span>;
-    case 'done': return <PartTime kind="done" value={day(entry.item.finished_at ?? entry.item.updated_at)} />;
-    case 'dropped': return <PartTime kind="dropped" value={day(entry.item.updated_at)} />;
-    case 'combined': return <PartTime kind="combined" value={day(entry.item.updated_at)} />;
+    case 'needs_you': return <PartTime kind="waiting" value={duration(t, entry.since, now)} title={title(entry.since)} />;
+    case 'in_progress': return <PartTime kind="running" value={duration(t, entry.since, now)} title={title(entry.since)} />;
+    case 'idle': return <PartTime kind="idle" value={day(entry.since)} title={title(entry.since)} />;
+    case 'todos': return <span className="factory-time factory-time--words" title={title(entry.since)}>{t('row.added', { day: day(entry.since) })}</span>;
+    case 'done': {
+      const { item_type, took_hours, first_estimate_high_hours } = entry.item;
+      const finishedAt = entry.item.finished_at ?? entry.item.updated_at;
+      const finish = day(finishedAt);
+      if (item_type === 'todo' || took_hours == null) return <PartTime kind="done" value={finish} title={title(finishedAt)} />;
+      const took = measuredHours(t, took_hours);
+      const label = first_estimate_high_hours == null
+        ? t('row.took', { took })
+        : t('row.tookWithEstimate', { took, estimate: measuredHours(t, first_estimate_high_hours) });
+      return <span className="factory-time factory-work-took" title={label + ' · ' + title(finishedAt)}>
+        <Icon of={Check} size={12} className="factory-time__icon" /><span>{label}</span>
+      </span>;
+    }
+    case 'dropped': return <PartTime kind="dropped" value={day(entry.item.updated_at)} title={title(entry.item.updated_at)} />;
+    case 'combined': return <PartTime kind="combined" value={day(entry.item.updated_at)} title={title(entry.item.updated_at)} />;
   }
 }
 
@@ -98,14 +121,17 @@ function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
   const { t, i18n } = useTranslation('factoryInbox');
   const { item } = entry;
   const { reopen } = useWorkItemActions();
-  const canReopen = showReopen && item.item_type === 'work_item' && reopen;
-  const retained = retainedLabel(t, entry);
+  /* Reopen returns a done work item or a done to-do to where it was. */
+  const canReopen = showReopen && reopen;
+  const closed = closedLabel(t, entry);
   const selected = keys.isSelected(item.id);
+  const newLine = useNewLineText(entry);
   const review = reviewCountLabel(t, entry);
   /* A dropped or combined work item stopped short of its flow, so its row draws no step chip. */
   const step = entry.standing === 'todos' ? <Chip>{t('state.todo')}</Chip>
     : entry.standing !== 'dropped' && entry.standing !== 'combined' && showsProgress(t, entry) ? <Chip className="factory-work-step"><ProgressLine entry={entry} /></Chip> : null;
   return <DenseRow role="listitem" className="factory-work-row" data-work-item-id={item.id} data-selected={selected || undefined}
+    data-new={entry.newLine ? '' : undefined}
     // A click on the row focuses it for the keys; the title opens the work item.
     tabIndex={-1} onClickCapture={event => keys.onRowClick(event, item.id)}
     lead={<>
@@ -116,7 +142,8 @@ function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
     state={standingDot(entry.standing)}
     name={<button type="button" className="factory-work-title" title={item.title} onClick={onOpen}>{item.title}</button>}
     context={<>
-      {retained}
+      {entry.newLine && <span className="factory-work-new"><NewDot />{newLine && <NewLineText text={newLine} />}</span>}
+      {closed}
       {review && <button type="button" className="factory-work-rules" onClick={onOpen}>{review}</button>}
     </>}
     chips={[
@@ -126,14 +153,15 @@ function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
       item.prs.length > 0 && <PrChip prs={item.prs} />,
     ]}
     due={item.due ? <PartTime kind={item.due === calendarDate(now) ? 'dueToday' : 'due'} value={dueDayLabel(t, item.due, now, i18n.language)} /> : null}
-    time={<span className="inline-flex items-center gap-2"><RowTime entry={entry} now={now} />
+    time={<span className="factory-work-row-time inline-flex items-center gap-2"><RowTime entry={entry} now={now} />
       {canReopen && <Button size="sm" onClick={() => reopen(item.id)}>{t('lifecycle.reopen')}</Button>}
     </span>}
   />;
 }
 
 function WorkItemGroups({ list, onOpen, now, stale, showReopen }: {
-  list: ReturnType<typeof workItemsList>; onOpen: (id: string) => void; now: number; stale: boolean; showReopen: boolean;
+  list: ReturnType<typeof workItemsList>; onOpen: (id: string, itemType?: WorkItem['item_type']) => void; now: number; stale: boolean;
+  showReopen: boolean;
 }) {
   const { t } = useTranslation('factoryInbox');
   const folds = useGroupFolds<EntryStanding>();
@@ -160,12 +188,13 @@ function WorkItemGroups({ list, onOpen, now, stale, showReopen }: {
             folded={folded} onToggle={() => folds.toggle(group.key)} controls={region} />
           <div id={region} role="list" hidden={folded}>
             {!folded && group.rows.map(entry => <Row key={entry.item.id} entry={entry} keys={keys} selecting={selecting} now={now} showReopen={showReopen}
-              onOpen={() => onOpen(entry.item.id)} />)}
+              onOpen={() => onOpen(entry.item.id, entry.item.item_type)} />)}
           </div>
         </section>;
       })}
     </div>
-    <WorkItemBulkBar blockedTitles={keys.blockedTitles} ids={keys.selectedIds} onClear={keys.clearSelection} titleOf={keys.titleOf} />
+    <WorkItemBulkBar blockedTitles={keys.blockedTitles} ids={keys.selectedIds} onClear={keys.clearSelection} titleOf={keys.titleOf}
+      todos={keys.selectedIds.length > 0 && keys.selectedIds.every(id => keys.itemTypeOf(id) === 'todo')} />
   </div>;
 }
 

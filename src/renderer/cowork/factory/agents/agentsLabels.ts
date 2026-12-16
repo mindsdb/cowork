@@ -1,7 +1,8 @@
 /*
- * The words an Agents row shows: its title, its picks, its state's own line,
- * what Cowork can't see of it, what it started without, whether its records
- * were deleted, its time in its state, and its cost. `t` is
+ * The words an Agents row shows: its title, its picks, its state as a word
+ * with one time, its step, its state's own line, what Cowork can't see of
+ * it, what it started without, whether its records were deleted, and its
+ * cost. `t` is
  * the `factoryAgents` translator and `inbox` the `factoryInbox` one, whose
  * time units, harness names and Ultracode tag the Inbox already shows.
  */
@@ -10,16 +11,16 @@ import { effortLabel } from '../../code/reasoning';
 import { formatResetTime, formatUsd } from '../../lib/usageWarnings';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { modelName } from '../agent/agentPage';
-import type { SessionState } from '../../../../shared/factory-contract';
+import type { AgentLatestPage, SessionState } from '../../../../shared/factory-contract';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
 import type { InboxAgent, LineCode, SessionCost, WatchCode } from '../inbox/inboxModel';
-import { ANTON_NAME, clockTime, dayLabel, duration, hoursAndMinutes, pickParts, type Translate } from '../inbox/inboxLabels';
-import type { PartTimeKind } from '../parts/PartTime';
-import type { WorkItemOption } from './agentsModel';
+import { ANTON_NAME, dateTitle, dayLabel, duration, hoursAndMinutes, pickParts, stepWords, waitsElsewhere, type Translate } from '../inbox/inboxLabels';
+import type { RowStep, WorkItemOption } from './agentsModel';
 
 const MICRO_USD = 1_000_000;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 
 /* "$3.10" for 3_100_000 micro-USD. */
 export function dollars(microUsd: number): string {
@@ -108,7 +109,7 @@ export function harnessModel(t: Translate, agent: InboxAgent, models: readonly M
  * or "Dec 8, 11:30 PM" on another local day. A reset the sidecar doesn't
  * know, or one already past, leaves the line without a time. An agent that
  * wrote its note at Stop names when it stopped, its state_since, as a clock
- * time in `locale`: "Stopped at 9:41 PM · wrote its note". A wrap-up that
+ * time in `locale`, as dayLabel writes it: "Stopped today, 9:41 PM · wrote its note". A wrap-up that
  * didn't finish names what kept it, from line_args.cause.
  */
 export function stateLine(t: Translate, inbox: Translate, agent: InboxAgent, now: number, locale: string): string | null {
@@ -117,8 +118,8 @@ export function stateLine(t: Translate, inbox: Translate, agent: InboxAgent, now
     case 'starting': return t('line.starting');
     case 'model_request_failed': return t('line.codexMayRetry');
     case 'ended_by_user': return t('line.endedByUser');
-    case 'waiting_on_trust': return t('line.waitingOnTrust');
-    case 'waiting_on_approval': return t('line.waitingOnApproval');
+    case 'waiting_on_trust':
+    case 'waiting_on_approval': return terminalPromptLine(t, agent.line_code);
     case 'waiting_outside': {
       if (!args.reason) return null;
       const left = args.until ? (Date.parse(args.until) - now) / 1000 : 0;
@@ -143,7 +144,7 @@ export function stateLine(t: Translate, inbox: Translate, agent: InboxAgent, now
         ? t('stop.wrapUpCauses.' + args.cause, { ns: 'factory' })
         : t('stop.lines.stop_wrap_up_unfinished', { ns: 'factory' });
     case 'stopped_wrote_note':
-      return t('stop.lines.stopped_wrote_note', { ns: 'factory', time: clockTime(agent.state_since, locale) });
+      return t('stop.lines.stopped_wrote_note', { ns: 'factory', time: dayLabel(agent.state_since, now, locale) });
     case 'transcript_missing': return t('resumeNote.replacement');
     case 'interrupted': case 'interrupted_step': return t('line.interrupted');
     case 'turn_cut': return t('line.turnCut');
@@ -185,16 +186,43 @@ export function offersStopNow(agent: InboxAgent): boolean {
     && !(agent.line_code !== null && STOP_UNDER_WAY_LINES.has(agent.line_code));
 }
 
-/* Whether the row's menu offers Stop. An Anton agent can't write its note
-   yet, so its row offers Stop now alone, and the sidecar's Stop route
-   (STOP_NOW_PATH) refuses its wrap-up. */
+/* Whether the row's menu offers Stop, which has the agent write its note,
+   then stop. Every harness writes one: the sidecar sends an Anton agent's
+   wrap-up into its chat itself (deliver_anton_wrap_ups in cowork-server's
+   cowork/factory/anton_wrap_up.py), as it queues an engine agent's, and
+   desktop main types a terminal agent's (wrapUp in src/main/factory/agent-stop.ts). */
 export function offersStop(agent: InboxAgent): boolean {
-  return offersStopNow(agent) && agent.harness !== 'anton'
-    && !(agent.line_code !== null && STOP_TAKEN_LINES.has(agent.line_code));
+  return offersStopNow(agent) && !(agent.line_code !== null && STOP_TAKEN_LINES.has(agent.line_code));
+}
+
+/* The lines an Anton row's "Wrote a page" line stands in for: a working or
+   an idle agent's, which say nothing the group doesn't. Every other line
+   keeps its place: one that needs the user, a start, a wait, a stop or its
+   wrap-up, a failure, an interruption or an end. */
+const PAGE_LINE_CODES: ReadonlySet<LineCode> = new Set(['working', 'idle']);
+
+/* The Library page an Anton row names in place of its state's line, "Wrote a
+   page: Retry limits in our other jobs · Open": the latest page its session
+   wrote, while the agent works or idles. Any other row, and an Anton row
+   whose session wrote no page, names none. */
+export function writtenPage(agent: InboxAgent): AgentLatestPage | null {
+  return agent.harness === 'anton' && agent.line_code !== null && PAGE_LINE_CODES.has(agent.line_code)
+    ? agent.latest_page : null;
 }
 
 /* The lines that send the user to a prompt in the agent's terminal. */
 const TERMINAL_PROMPT_LINES: ReadonlySet<LineCode> = new Set(['waiting_on_trust', 'waiting_on_approval']);
+
+/* The state line of an agent that waits on a prompt in its terminal that
+   opens no ask, as the Agents row and the agent's Chat show it; null for any
+   other line. `t` is the `factoryAgents` translator. */
+export function terminalPromptLine(t: Translate, lineCode: LineCode | null): string | null {
+  switch (lineCode) {
+    case 'waiting_on_trust': return t('line.waitingOnTrust');
+    case 'waiting_on_approval': return t('line.waitingOnApproval');
+    default: return null;
+  }
+}
 
 /* The lines of an agent that can't run until something changes. */
 const FAILURE_LINES: ReadonlySet<LineCode> = new Set([
@@ -265,71 +293,73 @@ export function recordsLine(t: Translate, agent: InboxAgent): string | null {
   return agent.records_deleted ? t('line.recordsDeleted') : null;
 }
 
-/* Under a minute in its state, a row says "just now". */
-function justEntered(agent: InboxAgent, now: number): boolean {
-  return now - Date.parse(agent.state_since) < MINUTE;
+/* A row's state as one word: "Waiting on you", "Working", "Idle", "Stopped"
+   or "Ended". A failed agent reads "Failed" in whichever group the sidecar
+   files it, and one that waits on something other than the user reads
+   "Waiting" (waitsElsewhere). */
+export function stateWord(t: Translate, agent: Pick<InboxAgent, 'state' | 'group'>): string {
+  if (agent.state === 'failed') return t('state.failed');
+  if (waitsElsewhere(agent)) return t('state.waiting');
+  return t('state.' + agent.group);
 }
 
-/* How long a needs-you, working or idle row has been in its state: "31 min",
-   or "just now". Null for a row that shows a day or a clock time instead: a
-   stopped or ended row, or one whose wait ended. */
-function spanInState(inbox: Translate, agent: InboxAgent, now: number): string | null {
-  if (agent.line_code === 'wait_ended' || agent.group === 'stopped' || agent.group === 'ended') return null;
-  return justEntered(agent, now) ? inbox('common.justNow', { ns: 'app' }) : duration(inbox, agent.state_since, now);
+/* A row's state and its one time, "Waiting on you · 34 min": the word, how
+   long the agent has been in that state, and the full date and time the
+   state began, which the time shows on hover. */
+export interface StateTime {
+  word: string;
+  time: string;
+  title: string;
 }
 
-/* "waiting 2 min", "running 31 min", "idle 3 h", "just now", "stopped Mon"
-   or "ended Mon". An idle agent waiting outside Cowork, as for CI, reads as
-   waiting. A stopped or ended row whose own line says how it stopped, or why
-   its wait ended, shows only when: "10:20 PM" today, else its day. An agent at
-   a usage limit sends nothing until it goes on, so its row reads as waiting,
-   "waiting 12 min", until an hour has passed with no news, and then says when
-   it last sent anything: "no news since 9:40 PM". */
-export function timeInState(t: Translate, inbox: Translate, agent: InboxAgent, now: number, locale: string): string {
-  if (agent.line_code === 'limit_reached') {
-    const lastNews = agent.last_signal_at ?? agent.state_since;
-    if (now - Date.parse(lastNews) >= HOUR) return t('time.noNewsSince', { day: dayLabel(lastNews, now, locale) });
+/* The time means the same on every row: how long the agent has been in its
+   state, "just now" under a minute, "34 min" or "3 h" under a day, and from
+   24 hours on the day the state began (dayLabel). Two rows say something
+   else in its place: one whose records the user deleted reads "records
+   deleted", and an agent at a usage limit that sent nothing for an hour says
+   when it last did, "no news since today, 9:40 PM", and hovers that time. */
+export function rowStateTime(t: Translate, inbox: Translate, agent: InboxAgent, now: number, locale: string): StateTime {
+  const since = agent.state_since;
+  const word = stateWord(t, agent);
+  const elapsed = now - Date.parse(since);
+  const lastNews = agent.last_signal_at ?? since;
+  if (agent.line_code === 'limit_reached' && !agent.records_deleted && now - Date.parse(lastNews) >= HOUR) {
+    return { word, time: t('time.noNewsSince', { day: dayLabel(lastNews, now, locale) }), title: dateTitle(lastNews, locale) };
   }
-  const time = spanInState(inbox, agent, now);
-  if (time === null) {
-    const day = dayLabel(agent.state_since, now, locale);
-    if (stateLine(t, inbox, agent, now, locale) !== null) return day;
-    return agent.group === 'stopped' ? t('time.stopped', { day }) : t('time.ended', { day });
-  }
-  if (justEntered(agent, now)) return time;
-  if (agent.group === 'needs_you' || agent.line_code === 'limit_reached') return t('time.waiting', { time });
-  if (agent.group === 'working') return t('time.running', { time });
-  return agent.state === 'waiting_outside' ? t('time.waiting', { time }) : t('time.idle', { time });
+  let time: string;
+  if (agent.records_deleted) time = t('time.recordsDeleted');
+  else if (elapsed < MINUTE) time = inbox('common.justNow', { ns: 'app' });
+  else time = elapsed < DAY ? duration(inbox, since, now) : dayLabel(since, now, locale);
+  return { word, time, title: dateTitle(since, locale) };
 }
 
-/* A row's time as the time column shows it: an icon and a value with no
-   word, "34 min" with an hourglass while the agent waits on the user, a
-   spinner while it works, a moon while it is idle, a square and its day once
-   it stopped, and a check, or a failure's circle, with its end time once it
-   ended. Its word stays for screen readers (PartTime). An agent at a usage
-   limit waits, and after an hour with no news its words say when it last
-   sent anything: that text has no icon. */
-export type RowTime = { kind: PartTimeKind; value: string } | { kind: null; text: string };
-
-export function rowTime(t: Translate, inbox: Translate, agent: InboxAgent, now: number, locale: string): RowTime {
-  if (agent.line_code === 'limit_reached') {
-    const lastNews = agent.last_signal_at ?? agent.state_since;
-    if (now - Date.parse(lastNews) >= HOUR) return { kind: null, text: t('time.noNewsSince', { day: dayLabel(lastNews, now, locale) }) };
-  }
-  const value = spanInState(inbox, agent, now) ?? dayLabel(agent.state_since, now, locale);
-  if (agent.group === 'ended') return { kind: agent.state === 'failed' ? 'failed' : 'done', value };
-  if (agent.group === 'stopped') return { kind: 'stopped', value };
-  if (agent.group === 'needs_you' || agent.line_code === 'limit_reached' || agent.state === 'waiting_outside') {
-    return { kind: 'waiting', value };
-  }
-  return { kind: agent.group === 'working' ? 'running' : 'idle', value };
+/* The step column's words: the agent's step, such as "Fix plan", in the
+   Inbox's step words, "Signed off" for a step the work item has moved past,
+   or "Sent back" for a step the work item went back before. Null for an
+   agent that names no step. */
+export function stepText(t: Translate, step: RowStep): string | null {
+  if (step === null) return null;
+  if (step.kind === 'signed_off') return t('row.signedOff');
+  if (step.kind === 'sent_back') return t('row.sentBack');
+  return t('steps.' + step.step, { ns: 'factoryInbox', defaultValue: stepWords(step.step) });
 }
 
-/* What a row's cost shows with Show cost on. `line` ("$3.10 · 42 min") is the
-   cost and the time the agent worked for it, as a work item's page shows it
-   per agent; it sits beside the row's time in state,
-   which stays as it reads with Show cost off. The rest are notes under the
-   row's lines. A row with no cost entry shows none. A cost Cowork can't count says
+/* A row's name for a screen reader: the agent, its state and time, its step
+   and its picks, such as "Review · Waiting on you · 34 min · Fix plan ·
+   Claude Code · Opus 5.5". */
+export function rowLabel(parts: { title: string; state: StateTime; step: string | null; picks: string | null }): string {
+  return [parts.title, parts.state.word, parts.state.time, parts.step, parts.picks].filter(Boolean).join(' · ');
+}
+
+/* "$1.33": an agent's cost alone, as the cost column shows it, so a row has
+   one time. */
+export function costAlone(cost: Pick<SessionCost, 'usd_priced'>): string {
+  return dollars(cost.usd_priced);
+}
+
+/* What a row's cost shows with Show cost on. `line` ("$3.10") is the cost
+   alone, in its own column (costAlone). The rest are notes under the row's
+   lines. A row with no cost entry shows none. A cost Cowork can't count says
    so once: in the watch line when that line names it, else on its own line. A
    row whose records the user deleted shows none either, even the empty
    record the sidecar starts again for a live agent: its cell reads "records
@@ -339,14 +369,14 @@ export type CostCell =
   | { kind: 'unavailable' }
   | { kind: 'cost'; line: string; conversations: number | null; servedBy: string[]; unpriced: number };
 
-export function costCell(t: Translate, inbox: Translate, agent: InboxAgent, cost: SessionCost | undefined): CostCell {
+export function costCell(agent: InboxAgent, cost: SessionCost | undefined): CostCell {
   if (!cost || agent.records_deleted || shownWatchCodes(agent).has('cost_unavailable')) {
     return { kind: 'none' };
   }
   if (cost.cost_unavailable) return { kind: 'unavailable' };
   return {
     kind: 'cost',
-    line: t('cost.line', { cost: dollars(cost.usd_priced), time: hoursAndMinutes(inbox, cost.working_seconds) }),
+    line: costAlone(cost),
     conversations: agent.conversation_count >= 2 ? agent.conversation_count : null,
     servedBy: cost.served_by.map(modelName),
     unpriced: cost.unpriced_requests,

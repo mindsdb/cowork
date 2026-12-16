@@ -239,7 +239,7 @@ function isSurrogatePair(value: string, index: number): boolean {
 }
 
 /* The index `count` code points after `from`, or the end of `value`. */
-function codePointsAfter(value: string, from: number, count: number): number {
+export function codePointsAfter(value: string, from: number, count: number): number {
   let at = from;
   for (let n = 0; n < count && at < value.length; n += 1) at += isSurrogatePair(value, at) ? 2 : 1;
   return at;

@@ -2,9 +2,10 @@
  * The Inbox's main area: every work item, or one work item's page. A second
  * click on a row that is already open shows the same page again, since the
  * view holds one work item id, never a stack of copies. A work item's page
- * shows its first agent's proposal, its agents' questions, Claude Code's
- * prompts and the agents' requests to end. The list shows the coordinator's
- * questions and requests to end, which belong to no work item.
+ * shows its first agent's proposal, its agents' questions, the prompts of
+ * its Claude Code and Codex tabs, and the agents' requests to end. The list
+ * shows the coordinator's questions, plans and requests to end, which belong
+ * to no work item.
  */
 import { useRef } from 'react';
 import type { OpenLibraryTab } from '../library/LibraryPage';
@@ -14,20 +15,23 @@ import { ANSWER_SOURCE_INBOX } from '../../../../shared/factory-contract';
 import type { FactoryAgentInfo } from '../../../../shared/factory-launch';
 import { useTranslation } from '../../../lib/i18n';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
+import { askAgentRow } from '../asks/askHeading';
+import { WorkItemChangeReceipts } from '../asks/CoordinatorChangeCard';
 import { MemoryChangeCard } from '../asks/MemoryChangeCard';
 import { RuleCard } from '../asks/RuleCard';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
-import { askProjectionKey, isAgentQuestion, isPageQuestion, type FactoryAsk } from '../asks/types';
+import { askProjectionKey, isAgentQuestion, isHookPlan, isHookQuestion, isPageQuestion, type FactoryAsk } from '../asks/types';
 import type { StartCatalog } from '../start/StartPicks';
 import { useLaunchOutcome } from '../start/HostedStartComposer';
 import type { AnswerAsk } from '../start/ProposalStart';
 import { WorkItemStartAsks } from '../start/WorkItemStartAsks';
 import { RestoreCard } from './RestoreCard';
 import { reviewCountLabel } from './inboxLabels';
+import { TodoPage } from './TodoPage';
 import { WorkItemPage, type WorkItemPageProps } from './WorkItemPage';
 import { WorkItemsList } from './WorkItemsList';
 import type { FactoryInbox } from './useFactoryInbox';
-import { InboxLoadLine } from './InboxLoadState';
+import { InboxLoadLine, PAGE_STALE } from './InboxLoadState';
 import { askWorkItemId, inWorkItemsTab, isOpenSlotChange, outsideEditBelongsTo, terminalPrompts } from './inboxModel';
 import { useNow } from './useNow';
 import { matchesChips, showsProjectQuestions } from './workItemFilters';
@@ -64,19 +68,23 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     if (agent.workItemId) onStarted?.(agent.workItemId, agent);
   });
   if (inbox.view.kind === 'list') {
-    // Only the coordinator can open an agent question or a request to end
-    // without a work item. A question on a page with no work item lists here
-    // too, under its project.
+    // Only the coordinator can open an agent question, its own Claude Code
+    // question or plan, or a request to end without a work item. A question
+    // on a page with no work item lists here too, under its project.
     const byProject = new Map<string, FactoryAsk[]>();
     const tab = inbox.view.tab;
     const visible = inbox.entries.filter(entry => inWorkItemsTab(entry, tab) && matchesChips(entry, inbox.chips, now));
     const handoffs = asks.filter(ask => ask.handoff && ask.state === 'open' && visible.some(entry =>
       entry.item.id === ask.work_item_id && entry.item.project_id === ask.project_id));
+    /* Auto's kept Starts of this store's work items that the tab shows. */
+    const epoch = load.snapshot?.epoch;
+    const autoStarts = inbox.autoStarts && { ...inbox.autoStarts, kept: new Map([...inbox.autoStarts.kept].filter(([, { ask }]) =>
+      ask.storeEpoch === epoch && visible.some(entry => entry.item.id === ask.work_item_id && entry.item.project_id === ask.project_id))) };
     const lifecycleAsks = (load.snapshot?.open_asks ?? []).filter(isActionableCoordinatorAsk);
     for (const ask of lifecycleAsks) byProject.set(ask.project_id, []);
     for (const ask of asks) {
-      if (ask.work_item_id !== null
-        || !(isPageQuestion(ask) || (ask.session_id && (isAgentQuestion(ask) || ask.kind === 'session_close')))) continue;
+      if (ask.work_item_id !== null || !(isPageQuestion(ask) || (ask.session_id
+        && (isAgentQuestion(ask) || isHookQuestion(ask) || isHookPlan(ask) || ask.kind === 'session_close')))) continue;
       const group = byProject.get(ask.project_id);
       if (group) group.push(ask);
       else byProject.set(ask.project_id, [ask]);
@@ -90,7 +98,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
         projectLabel: projectName?.(agent.project_id) ?? null, projectId: agent.project_id, state: agent.state };
     };
     return <WorkItemsList inbox={inbox} projectName={projectName} notice={storeKey !== undefined && <RestoreCard key={storeKey} noticeAgent={noticeAgent} />}>
-      {storeKey !== undefined && <FactoryAskCards key={JSON.stringify([storeKey, load.snapshot?.epoch, tab, inbox.chips])} retainStarts onOpenWorkItem={inbox.showItem} asks={handoffs} onAnswer={answer}
+      {storeKey !== undefined && <FactoryAskCards key={JSON.stringify([storeKey, load.snapshot?.epoch, tab, inbox.chips])} retainStarts autoStarts={autoStarts} onOpenWorkItem={inbox.showItem} asks={handoffs} onAnswer={answer}
         workItemTitle={(id, projectId) => inbox.latest.find(entry => entry.item.id === id && entry.item.project_id === projectId)?.item.title}
         models={models} modelMeta={modelMeta} onOutcome={onLaunchOutcome}
         onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal} />}
@@ -111,10 +119,12 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
       })}
     </WorkItemsList>;
   }
-  const { id, notification: target } = inbox.view;
+  const { id, notification: target, itemType } = inbox.view;
   /* The page reads the latest entry, held lists or not: a held row keeps its
      place, but the page it opens is current. */
   const entry = inbox.latest.find(candidate => candidate.item.id === id);
+  if ((entry?.item.item_type ?? itemType) === 'todo') return <TodoPage key={id} entry={entry} load={load} projectName={projectName}
+    onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} navigationActive={navigationActive} visible={visible} connected={connected} />;
   // A card names a repository by as much of its key as tells it from the work item's other repositories.
   const repositoryKeys = entry?.item.repositories.flatMap(row => row.tier_key ? [row.tier_key] : []) ?? [];
   const review = entry ? reviewCountLabel(t, entry) : null;
@@ -127,21 +137,32 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
      counts it, and its card names the agent by its kind, from its row. */
   const closeRequests = asks.filter(ask => ask.kind === 'session_close'
     && askWorkItemId(ask, ask.session_id ? agents.get(ask.session_id) : undefined) === id);
-  const agentRow = (sessionId: string) => agents.get(sessionId);
+  /* An agent's row, with the step it is at on this work item, so Review's
+     plan at its Fix plan step reads as a fix plan. */
+  const agentRow = (sessionId: string) => {
+    const agent = agents.get(sessionId);
+    return agent && askAgentRow(agent, entry);
+  };
+  /* The open asks' cards, which the page's right half draws on every view. */
+  const askCards = <>
+    {/* Undo for a change card's row on this work item, above its asks: the same Undo as the card's in the coordinator's panel. */}
+    <WorkItemChangeReceipts cards={load.snapshot?.recent_change_cards ?? []} workItemId={id} />
+    {storeKey !== undefined
+      ? <WorkItemStartAsks storeKey={storeKey} workItemId={id} workItemTitle={entry?.item.title} projectId={entry?.item.project_id} repositories={entry?.item.repositories} asks={asks} notification={target}
+          answer={answer} prompts={prompts} agentName={agentName} closeRequests={closeRequests} agentRow={agentRow} onOpenPage={onOpenPage}
+          models={models} modelMeta={modelMeta} onStarted={onStarted} />
+      : prompts.length + closeRequests.length > 0 && <FactoryAskCards layout="rows" asks={[...prompts, ...closeRequests]} onAnswer={answer}
+          agentName={agentName} agentRow={agentRow} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal}
+          onOpenPage={onOpenPage} />}
+  </>;
   return <>
     {target?.kind === 'work-item' && target.changeLine && <p role="status" className="px-8 text-sm text-ink">{target.changeLine}</p>}
     <WorkItemPage key={id} entry={entry} load={load} projectName={projectName} modelMeta={modelMeta}
       windowAsks={asks.filter(ask => askWorkItemId(ask, ask.session_id ? agents.get(ask.session_id) : undefined) === id)}
       titleOf={other => inbox.latest.find(candidate => candidate.item.id === other)?.item.title}
       onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} navigationActive={navigationActive} visible={visible} connected={connected} models={models}
-      asks={storeKey !== undefined
-        ? <WorkItemStartAsks storeKey={storeKey} workItemId={id} workItemTitle={entry?.item.title} projectId={entry?.item.project_id} repositories={entry?.item.repositories} asks={asks} notification={target}
-            answer={answer} prompts={prompts} agentName={agentName} closeRequests={closeRequests} agentRow={agentRow} onOpenPage={onOpenPage}
-            models={models} modelMeta={modelMeta} onStarted={onStarted} />
-        : prompts.length + closeRequests.length > 0 && <FactoryAskCards layout="rows" asks={[...prompts, ...closeRequests]} onAnswer={answer}
-            agentName={agentName} agentRow={agentRow} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal}
-            onOpenPage={onOpenPage} />}
-      notice={load.stale && <InboxLoadLine load={load} hasEntries />}>
+      asks={askCards}
+      notice={load.stale && <InboxLoadLine load={load} hasEntries staleKeys={PAGE_STALE} />}>
       {review && <button type="button" className="factory-rule-count"
         onClick={() => rulesRef.current?.querySelector<HTMLElement>('article')?.focus()}>{review}</button>}
       <div ref={rulesRef} className="grid gap-3 empty:hidden">

@@ -135,6 +135,17 @@
     "addInstructions": "Agregar instrucciones"
   },
   "skillModal": {
+    "factory": {
+      "title": "Habilidades que carga",
+      "agents": "Habilidad de cada agente",
+      "agentsHelp": "Cada agente carga esta habilidad y la que aparece a su lado. Si dejas una fila vacía, ese agente cargará su habilidad integrada.",
+      "requires": "Se cargan con ella",
+      "requiresHelp": "Cada agente que carga esta habilidad también carga las siguientes. Separa los nombres con comas.",
+      "none": "Ninguna",
+      "invalidName": "Usa hasta 64 letras minúsculas, dígitos o guiones. Empieza con una letra o un dígito.",
+      "invalidAgents": "Revisa los nombres de las habilidades asignadas a los agentes.",
+      "invalidRequires": "Separa los nombres válidos con comas. Cada nombre debe empezar con una letra minúscula o un dígito y contener hasta 64 letras minúsculas, dígitos o guiones."
+    },
     "noEditPermission": "No tienes permiso para editar esta habilidad compartida.",
     "unknownError": "error desconocido",
     "shareUpdateFailed": "Se guardó la habilidad, pero no se pudo actualizar cómo se comparte: {reason}.",
@@ -179,6 +190,7 @@
       "ownSharedHint": "{label}. Activarla o desactivarla la cambia para todos con quienes se comparte."
     },
     "updatedAge": "Actualizada {age}",
+    "replacedRowName": "{name}, {line}",
     "sharedBy": "Compartida por {email}",
     "sharedByPrefix": "Compartida por {email}. ",
     "upload": {

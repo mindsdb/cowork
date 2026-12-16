@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
 /* vitest builds with the platform UI on; a self-hosted web build has it off. */
@@ -55,4 +55,40 @@ it("leaves out the operator's effort picker too, on a self-hosted build with the
   rerender(<Composer {...props} modelControl={<button type="button">Claude · your sign-in</button>} />);
   expect(screen.getByRole('button', { name: 'Claude · your sign-in' })).toBeInTheDocument();
   expect(screen.queryByRole('combobox', { name: 'Reasoning effort' })).not.toBeInTheDocument();
+});
+
+it("draws a labeled button in Send's place that follows canSend and runs onSend, as Enter does", async () => {
+  const onSend = vi.fn();
+  const canSend = vi.fn(() => true);
+  const { rerender } = render(<Composer {...props} onSend={onSend} canSend={canSend} sendLabel="Start the coordinator" />);
+  expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Start the coordinator' }));
+  await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
+  expect(onSend).toHaveBeenCalledWith('');
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'What waits on me?' } });
+  fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+  await waitFor(() => expect(onSend).toHaveBeenCalledTimes(2));
+  expect(onSend).toHaveBeenLastCalledWith('What waits on me?');
+
+  canSend.mockReturnValue(false);
+  rerender(<Composer {...props} onSend={onSend} canSend={canSend} sendLabel="Start the coordinator" />);
+  expect(screen.getByRole('button', { name: 'Start the coordinator' })).toBeDisabled();
+
+  rerender(<Composer {...props} onSend={onSend} canSend={canSend} />);
+  expect(screen.queryByRole('button', { name: 'Start the coordinator' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument();
+});
+
+it('runs the labeled button on Enter only with text in the box: an empty box starts from a click alone', async () => {
+  const onSend = vi.fn();
+  render(<Composer {...props} onSend={onSend} canSend={() => true} sendLabel="Start the coordinator" />);
+  const box = screen.getByRole('textbox');
+  fireEvent.keyDown(box, { key: 'Enter' });
+  fireEvent.keyDown(box, { key: 'Enter', metaKey: true });
+  fireEvent.change(box, { target: { value: '   ' } });
+  fireEvent.keyDown(box, { key: 'Enter' });
+  await Promise.resolve();
+  expect(onSend).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Start the coordinator' }));
+  await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
 });

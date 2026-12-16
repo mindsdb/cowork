@@ -15,11 +15,12 @@
 // Comments opened from the rail start in comment mode (the Comment / Edit
 // switch over the page): the page is read-only to the person, and a click on a
 // block comments on it. The agent's writes still land and show.
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useInsertionEffect } from 'react';
 import { ArrowUpRight, ChevronDown, FilePlus, FileText, Maximize2, Minimize2, X } from 'lucide-react';
 import { Icon } from '../ui/Icon';
 import { Button, Menu, Spinner, Tooltip } from '../ui';
-import DocAskBar from './DocAskBar';
+import { useDocAsk } from './useDocAsk';
+import { QuickEditBar } from '../artifact/quickEdit/QuickEditBar';
 import DocCommentModeSwitch from './DocCommentModeSwitch';
 import DocCanvas from './DocCanvas';
 import { elementOf } from './crossEdit';
@@ -132,6 +133,8 @@ export default function DocPane({
   onToggleExpand, maximized = false, onToggleMaximized, onClose, onAskAgent, onViewChange,
   // The preview rail's actions below its tabs (DocModal's Open chat).
   railActions = [],
+  // `(conversationId)`: the preview's bar opens the chat it sent to.
+  onOpenChat,
   // The tab to open on (a doc docked from its preview keeps the tab it showed).
   initialTab = null,
 }) {
@@ -211,7 +214,9 @@ export default function DocPane({
   // Every edit from the page and the tabs comes through here: a deletion,
   // once it lands, offers its undo.
   const docRef = useRef(doc);
-  docRef.current = doc;
+  useInsertionEffect(() => {
+    docRef.current = doc;
+  });
   const apply = useCallback((ops, opts = {}) => {
     const what = deletionNotice(docRef.current, ops, opts.tab);
     const sent = applyOps(ops, opts);
@@ -343,20 +348,30 @@ export default function DocPane({
     setCommentsOpen(true);
     return createComment({ selector: docCommentSelector({ tab: tabId, blockIds, quote }), text, kind: commentKind });
   }, [createComment, commentKind]);
+  const viewedTabId = tab?.id || null;
+  // In the preview every ask goes through its bar, which shows the agent's
+  // reply above the input (useDocAsk).
+  const asksThroughBar = preview && !!askAgent;
+  const docTitleForBar = doc?.title;
+  const barArtifact = useMemo(
+    () => card || { id: artifactId, title: docTitleForBar },
+    [card, artifactId, docTitleForBar],
+  );
+  const bar = useDocAsk({ artifact: barArtifact, enabled: asksThroughBar, tabId: viewedTabId, onAskAgent: askAgent });
+  const askHere = asksThroughBar ? bar.ask : askAgent;
   // A comment sent to the agent goes the way "Edit with agent" goes, on the
   // blocks it was made on, with the thread's words and images.
-  const viewedTabId = tab?.id || null;
   const addressWithAgent = useCallback(async (thread) => {
-    if (!askAgent) return;
+    if (!askHere) return;
     const where = locations.get(thread.id);
     const files = await threadImageFiles(thread, loadCommentImage);
-    askAgent({
+    askHere({
       blockIds: where?.blockIds || [],
       request: commentFixMessage(thread, { doc: true }),
       tabId: where?.tabId || viewedTabId,
       attachments: files.map(imageAttachment),
     });
-  }, [askAgent, locations, viewedTabId, loadCommentImage]);
+  }, [askHere, locations, viewedTabId, loadCommentImage]);
   const openComments = threads.filter(isOpenThread).length;
   const railTabs = !preview || !doc ? [] : [
     editable && !version && {
@@ -739,7 +754,7 @@ export default function DocPane({
                         changed={changed}
                         agentLive={live}
                         locked={version ? NO_BLOCKS : locked}
-                        onAskAgent={version ? undefined : askAgent}
+                        onAskAgent={version ? undefined : askHere}
                         onSelectionChange={onSelectionChange}
                         onAddTab={addOnPage}
                         nameTitle={naming === shownTab.id}
@@ -772,7 +787,7 @@ export default function DocPane({
                   viewer={commentViewer}
                   capabilities={comments.capabilities}
                   onStatus={onCommentStatus}
-                  onAddressWithAgent={askAgent ? addressWithAgent : undefined}
+                  onAddressWithAgent={askHere && !version ? addressWithAgent : undefined}
                   onDeleteThread={comments.deleteThread}
                   onEditThread={comments.editThread}
                   onCreate={createComment}
@@ -797,8 +812,12 @@ export default function DocPane({
         )}
       </div>
       {/* The preview's "Ask for a change" bar, as the artifact viewer has. */}
-      {preview && doc && askAgent && !version && (
-        <DocAskBar artifact={card || { id: artifactId, title: doc.title }} tabId={tab?.id || null} onAskAgent={askAgent} />
+      {asksThroughBar && doc && !version && (
+        <QuickEditBar
+          controller={bar.controller}
+          chatMessages={bar.chatMessages}
+          onOpenChat={bar.chatId && onOpenChat ? () => onOpenChat(bar.chatId) : undefined}
+        />
       )}
       {version && <RestoreDialog history={history} shared={!!pub.publishedUrl} agentWriting={live} />}
       <RestoredNote history={history} />
