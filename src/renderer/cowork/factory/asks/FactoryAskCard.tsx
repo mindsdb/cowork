@@ -17,6 +17,7 @@ import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import Button from '../../components/ui/Button';
 import { Textarea } from '../../components/ui/Input';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
+import { oneLineText, textUnderOneLine } from '../../../../shared/factory-one-line';
 import { LIBRARY_MAX_BODY_BYTES, PLAN_NOTE_MAX_CHARS, PLAN_RESTART_UNAVAILABLE, type WorkItemMode } from '../../../../shared/factory-contract';
 import {
   agentProposal, answerableNow, ASK_REOPEN_REASONS, askProjectionKey, hasOpeningSequence, isAgentQuestion, isAntonAsk, isDraftPrAsk, isEngineAsk,
@@ -30,8 +31,8 @@ import { formatMegabytes } from '../library/sourcePages';
 import { AskAnswerRefused, startDraftRefusal } from './useFactoryAsks';
 import { QuestionHunks } from './QuestionHunks';
 import {
-  approvePlanLabel, askHeadings, askTabOnly, buildsAfterPlan, draftPrQuestionText, hookPlanWords, hookQuestionHeading, oneLine, oneLineText, showsPlan,
-  type AskAgentRow,
+  approvePlanLabel, askHeadings, askTabOnly, buildsAfterPlan, draftPrQuestionText, hookPlanWords, hookQuestionHeading, oneLine, shortLine, showsPlan,
+  type AskAgentRow, type AskHeadings,
 } from './askHeading';
 import {
   answerChord, AskDetails, AskRow, AskRowActions, AskRowIcon, clickKeptStart, DetailsActions, isRowKey, isRowStartKey, RowStartButton, StartOffNote,
@@ -438,31 +439,33 @@ function overLimit(text: string, max: number): boolean {
   return text.length > max && Array.from(text).length > max;
 }
 
-/* A hand-off's or a plan's text as Markdown, with its line breaks as
-   written: in a row's Details, in History's, and on the card under a
-   hand-off's one line. Sign off adds the text to the work item's
-   description as written, so the words Markdown would hide show as text
-   (MarkdownContent's asWritten): raw HTML, link definitions, footnotes,
-   images, link targets and titles, code fence labels, every table cell
-   and formulas as text. A code line past the box's edge is marked.
+/* A hand-off's, a plan's or a question's text as Markdown, with its line
+   breaks as written: in a row's Details, in History's, and on the card under
+   the one line of a hand-off or a question. Sign off adds a hand-off's text to
+   the work item's description as written, so the words Markdown would hide
+   show as text (MarkdownContent's asWritten): raw HTML, link definitions,
+   footnotes, images, link targets and titles, code fence labels, every table
+   cell and formulas as text. A code line past the box's edge is marked.
    `headingShift` moves the text's headings under the view's own: 3 on the
-   card, under its h3 question, and 1 in a Details popup, under its h2
-   title. */
+   card, under its h3 question, and 1 in a Details popup, under its h2 title.
+   */
 function AskText({ text, headingShift }: { text: string; headingShift: number }) {
   return <MarkdownContent text={text} softBreaks neutralizeLoopback enableForms={false} enableCharts={false}
     asWritten codeOverflowCue headingShift={headingShift} />;
 }
 
-/* A hand-off's text on its card, under the question or in its fold, in a
-   box named Hand-off that scrolls on its own (ScrollBox). In the window's
-   smallest size the box is about 96 px tall, so while it cuts the text, a
-   Details link under it opens the whole summary in a popup, as a row's
-   Details does. The link is named after the card's question, whose id is
+/* A hand-off's or a question's text on its card, under the heading or in a
+   hand-off's fold, in a box named `label` that scrolls on its own (ScrollBox).
+   In the window's smallest size the box is about 96 px tall, so while it cuts
+   the text, a Details link under it opens the whole summary in a popup, as a
+   row's Details does. The link is named after the card's question, whose id is
    `questionId`, as a row's Details is named after its row. */
-function HandoffBox({ text, id, questionId, onDetails }: { text: string; id?: string; questionId: string; onDetails: () => void }) {
+function SummaryBox({ label, text, id, questionId, onDetails }: {
+  label: string; text: string; id?: string; questionId: string; onDetails: () => void;
+}) {
   const { t } = useTranslation('factory');
   const detailsId = useId();
-  return <ScrollBox label={t('asks.details.handoff')} className="factory-ask__summary factory-ask-details__text"
+  return <ScrollBox label={label} className="factory-ask__summary factory-ask-details__text"
     frameClassName="factory-ask__summary-frame" id={id} text={text}
     more={<button type="button" id={detailsId} className="factory-ask__link factory-ask__read-whole" aria-haspopup="dialog"
       aria-labelledby={`${detailsId} ${questionId}`} onClick={onDetails}>{t('asks.rows.details')}</button>}>
@@ -473,7 +476,7 @@ function HandoffBox({ text, id, questionId, onDetails }: { text: string; id?: st
 /* A hand-off's summary on a card that proposes its next agent, under the
    card's Start box: a Hand-off disclosure, open until the user closes it,
    which shows the summary as Markdown, without the line the card's question
-   says, in the box a sign-off card's text scrolls in (HandoffBox). The
+   says, in the box a sign-off card's text scrolls in (SummaryBox). The
    boards draw a next-agent card's summary open, so the fold starts open.
    Start stays above it, so closing it never moves Start. */
 function HandoffFold({ text, questionId, onDetails }: { text: string; questionId: string; onDetails: () => void }) {
@@ -485,8 +488,26 @@ function HandoffFold({ text, questionId, onDetails }: { text: string; questionId
       onClick={() => setOpen(shown => !shown)}>
       <ChevronDown aria-hidden="true" size={13} className="factory-ask__fold-chevron" />{t('asks.details.handoff')}
     </button>
-    {open && <HandoffBox text={text} id={textId} questionId={questionId} onDetails={onDetails} />}
+    {open && <SummaryBox label={t('asks.details.handoff')} text={text} id={textId} questionId={questionId} onDetails={onDetails} />}
   </div>;
+}
+
+/* An ask's question in a Details popup, with the text of a question of more
+   than one line under it. The popup scrolls, so the text takes no box of its
+   own. `id` names the question for the choices under it. */
+function DetailsQuestion({ headings, id }: { headings: AskHeadings; id?: string }) {
+  if (!headings.question) return null;
+  return <>
+    <h3 id={id} className="code-decision-tray__question">{headings.question}</h3>
+    {headings.questionText && <div className="factory-ask-details__text"><AskText text={headings.questionText} headingShift={3} /></div>}
+  </>;
+}
+
+/* The text under the legend of one question in a set, as the card draws it
+   under its own heading. Null when the legend says all of it. */
+function LegendText({ text }: { text: string }) {
+  const under = textUnderOneLine(text);
+  return under && <div className="factory-ask-details__text"><AskText text={under} headingShift={3} /></div>;
 }
 
 /* The input added to a Claude Code plan as Approve plan and Keep planning
@@ -1027,7 +1048,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
       <div className="min-w-0">
         <h3 className="code-decision-tray__question">{command
           ? <>{before}<code>{commandLine}</code>{moreLines && ' …'}{after}</>
-          : antonHeading ?? (asked || kind)}</h3>
+          : antonHeading ?? (asked ? shortLine(asked) : kind)}</h3>
         {expiredAt
           ? <PastTime at={expiredAt}
             words={time => t(antonLines?.expired ?? (ask.kind === 'permission' ? 'asks.engineDenied' : 'asks.expiredAt'), { time })} />
@@ -1097,7 +1118,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     return <article {...cardIdentity} ref={cardElement} tabIndex={-1} aria-label={[label, workItem].filter(Boolean).join(' · ')}
       className="factory-ask factory-ask--answered-line">
       <p className="min-w-0"><span className="factory-ask__answered">{t('asks.states.answered')}</span>{' · '}
-        <strong>{summary}</strong>{' '}{answeredLine}</p>
+        <strong>{shortLine(summary)}</strong>{' '}{answeredLine}</p>
     </article>;
   }
   /* An answered next-agent ask whose go started its agent folds into one
@@ -1202,7 +1223,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
                 const sendsOnPick = ask.questions.length === 1;
                 return <fieldset key={index} className="factory-ask__question" disabled={!canAnswer}
                   aria-labelledby={samePrompt ? radioGroupId + '-summary' : undefined}>
-                  {!samePrompt && <legend>{question.text}</legend>}
+                  {!samePrompt && <><legend>{shortLine(question.text)}</legend><LegendText text={question.text} /></>}
                   {question.options.length > 0 && <div className="factory-ask__choices">{question.options.map((option, optionIndex) => {
                     const picked = !sendsOnPick && reply.values.includes(optionValue(option));
                     const optionId = `${radioGroupId}-${index}-${optionIndex}`;
@@ -1220,9 +1241,11 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
                   </label>}
                 </fieldset>;
               }
+              const headed = samePrompt || question.text === ask.summary;
               return <fieldset key={index} disabled={!canAnswer} className="code-question">
                 {/* The card's heading already shows a lone question's text. */}
-                <legend className={samePrompt || question.text === ask.summary ? 'sr-only' : undefined}>{question.text}</legend>
+                <legend className={headed ? 'sr-only' : undefined}>{shortLine(question.text)}</legend>
+                {!headed && <LegendText text={question.text} />}
                 {question.options.map((option, optionIndex) => {
                   const optionId = `${radioGroupId}-${index}-${optionIndex}`;
                   const suggested = question.suggested === option.label;
@@ -1286,9 +1309,9 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     const chip = <span className={'factory-answer__chip factory-answer__chip--' + answer.tone}>{answer.text}</span>;
     const note = sentBackNote ? <p className="factory-answer__note">{t('history.note', { note: sentBackNote })}</p> : null;
     /* Details opens only on an ask with more than its one line to read: a
-       hand-off, a plan, or several questions. A
+       hand-off, a plan, several questions, or one of more than one line. A
        permission or a Start's picks says all of it in the row. */
-    const hasDetails = Boolean(ask.handoff || ask.plan || estimate || ask.questions.length > 1);
+    const hasDetails = Boolean(ask.handoff || ask.plan || estimate || ask.questions.length > 1 || headings.questionText);
     return <>
       <div {...cardIdentity} ref={rowElement} className="factory-answer" role="listitem">
         <PastTime className="factory-answer__time" at={at} />
@@ -1313,7 +1336,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
           <div className="factory-ask-details__panel">
             {shownText ? <div className="factory-ask-details__text">
               <AskText text={shownText} headingShift={1} />
-            </div> : headings.question && <h3 className="code-decision-tray__question">{headings.question}</h3>}
+            </div> : <DetailsQuestion headings={headings} />}
             <div className="factory-ask__rest">{restContent}</div>
             {startLine && <div className="code-decision-tray__detail">
               <p className="text-xs text-ink-3">{t('asks.startLine')}</p>
@@ -1458,7 +1481,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
                 <div className="factory-ask__rest">{restContent}</div>
               </> }} /> : <>
               <div className="factory-ask-details__panel">
-                {textTab ? textPanel : headings.question && <h3 id={radioGroupId + '-summary'} className="code-decision-tray__question">{headings.question}</h3>}
+                {textTab ? textPanel : <DetailsQuestion headings={headings} id={radioGroupId + '-summary'} />}
                 <div className="factory-ask__rest">{restContent}</div>
                 {answerBelow && <p className="factory-ask__answer-below">{t('asks.answerBelow')}</p>}
               </div>
@@ -1480,6 +1503,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
      plain text. */
   const cardClass = draftPr ? 'factory-ask factory-ask--draft-pr' : anton && !open ? 'factory-ask factory-ask--closed'
     : planLive || planOpenText ? 'factory-ask factory-ask--plan' : 'factory-ask';
+  const textUnder = headings.handoffText ?? headings.questionText;
   return (<>
     <div role="presentation" className="contents"
       onFocus={event => { if (event.target === cardElement.current) setFolded(false); }}
@@ -1498,10 +1522,11 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
             <h3 className="code-decision-tray__question factory-ask__next">{headings.next}</h3>{suggester}
           </div>}
           {headings.question && <h3 id={radioGroupId + '-summary'} className="code-decision-tray__question">{headings.question}</h3>}
-          {/* The text of a hand-off's summary of more than one line, under
-              the one line that names it. A folded card keeps the line. */}
-          {headings.handoffText && !folded && <HandoffBox text={headings.handoffText} questionId={radioGroupId + '-summary'}
-            onDetails={() => setDetailsOpen(true)} />}
+          {/* The text of a hand-off's summary or a question of more than
+              one line, under the one line that names it. A folded card keeps
+              the line. */}
+          {textUnder && !folded && <SummaryBox label={t(headings.handoffText ? 'asks.details.handoff' : 'asks.kinds.question')}
+            text={textUnder} questionId={radioGroupId + '-summary'} onDetails={() => setDetailsOpen(true)} />}
           {folded && estimate && <p className="factory-ask__estimate">{estimate}</p>}
           {(!folded || (proposal && (open || !recovery))) && <div className="factory-ask__rest" hidden={folded}>{restContent}</div>}
           {/* The words Cowork didn't type stay in view, folded or closed. */}
@@ -1520,14 +1545,15 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     </article>
     {answerBelow && <p className="factory-ask__answer-below">{t('asks.answerBelow')}</p>}
     </div>
-    {/* The whole summary, from the Details under a box that cuts it
-        (HandoffBox), to read: the card keeps its answers. It sits outside
+    {/* The whole summary or question, from the Details under a box that cuts
+        it (SummaryBox), to read: the card keeps its answers. It sits outside
         the card's wrapper, so Escape in it closes it and never folds the
         card. It holds nothing to keep, so it renders only while open. */}
     {detailsOpen && <AskDetails open onClose={() => setDetailsOpen(false)} title={headings.next ?? label} subtitle={line} content={detailsContent}>
       <article className="factory-ask factory-ask--details" tabIndex={-1}>
         <div className="factory-ask-details__panel">
-          <div className="factory-ask-details__text"><AskText text={summary} headingShift={1} /></div>
+          {headings.questionText ? <DetailsQuestion headings={headings} />
+            : <div className="factory-ask-details__text"><AskText text={summary} headingShift={1} /></div>}
         </div>
       </article>
     </AskDetails>}

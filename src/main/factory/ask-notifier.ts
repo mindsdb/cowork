@@ -5,6 +5,7 @@ import {
   type FactoryNotificationEvent, type FactoryNotificationSnapshot, type FactoryNotificationTarget,
   type NotificationAsk, type NotificationSession, type NotificationWorkItem,
 } from '../../shared/factory-notifications';
+import { shortText } from '../../shared/factory-one-line';
 import { agentTitle } from './activity-notifier';
 import { agentStep, plansAFix, shortWorkItemId, workItemAgents } from '../../shared/factory-worktree';
 
@@ -219,12 +220,15 @@ export class FactoryAskNotifier {
            asks/types.ts). Cowork's own plan asks carry a hand-off. */
         body = this.hookPlanReady(session, item);
       } else if (question) {
-        body = t('notifications.banner.summary', { agent, summary: question });
+        body = t('notifications.banner.summary', { agent, summary: shortText(question) });
       } else if (typeof summary === 'string' && summary.trim()) {
-        /* The sidecar opens some summaries with the agent's session name, as
-           in "build-3f9a1c2e proposes 2 changes to your work items". */
-        const opener = [handle, agent].find(name => name && [' ', '’', "'"].some(next => summary.startsWith(name + next)));
-        body = opener ? agent + summary.slice(opener.length) : t('notifications.banner.summary', { agent, summary });
+        /* A banner is plain text, so a summary or a question of many lines
+           of Markdown reads by the one line its card's heading reads. The
+           sidecar opens some summaries with the agent's session name, as in
+           "build-3f9a1c2e proposes 2 changes to your work items". */
+        const line = shortText(summary);
+        const opener = [handle, agent].find(name => name && [' ', '’', "'"].some(next => line.startsWith(name + next)));
+        body = opener ? agent + line.slice(opener.length) : t('notifications.banner.summary', { agent, summary: line });
       }
     }
 
