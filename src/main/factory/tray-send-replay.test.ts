@@ -7,6 +7,8 @@ vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:2
 import {
   fixtureScreen, fixtureScreens, takeBackKeyScreens, type TakeBackKeyName, type TakeBackKeyScreens,
 } from '../../../tests/helpers/claudeScreens';
+import { codexComposerShowing, codexFixtureScreen, codexPastedText } from '../../../tests/helpers/codexScreens';
+import { readCodexTurn } from './codex-screen';
 import { promptDigest } from '../../shared/claude-submit-text';
 import {
   FACTORY_TRAY_NOTES_PATH,
@@ -467,6 +469,7 @@ function isReplayCase(value: unknown, table: ReplayGroups): value is ReplayCase 
 
 /* The recorded screens a case may name. */
 const SCREENS: ReadonlyMap<string, ScreenSnapshot> = new Map((await fixtureScreens()).map((screen) => [screen.label, screen.screen]));
+
 const SCREEN_LABELS: ReadonlySet<string> = new Set(SCREENS.keys());
 
 const FIXTURE = join(__dirname, '__fixtures__', 'tray-send-replay.json');
@@ -875,6 +878,13 @@ function typedScreen(typed: ScreenSnapshot, before: ScreenSnapshot, writes: read
 async function screensFor(replay: ReplayCase): Promise<ReplayScreens> {
   const vim = replay.editor_mode === 'vim';
   const working = replay.sidecar.answer === 'to_type' && replay.sidecar.writer_state === 'working';
+  /* A Codex case's tab shows Codex 0.178.0's recorded empty composer, idle
+     or in a turn, until Cowork's paste, and then that composer with the
+     paste in it (ReplayTerminal's screen). */
+  if (replay.harness === 'codex_tab') {
+    const empty = (await codexFixtureScreen(working ? 'main-120x40.ansi#working-empty' : 'main-120x40.ansi#idle-empty')).screen;
+    return { before: empty, typed: empty };
+  }
   const before = replay.screen ?? (vim ? 'vim-insert-empty' : working ? 'running-empty' : 'idle-empty');
   const typed = replay.screen_typed ?? (vim ? 'vim-insert-draft' : 'typed-message');
   return { before: (await fixtureScreen(before)).screen, typed: (await fixtureScreen(typed)).screen };
@@ -900,8 +910,8 @@ class ReplayTerminal implements TypingTerminal {
   private afterKey: readonly ScreenSnapshot[] = [];
   private keyAt: number | null = null;
   constructor(
-    /* The case's harness: a Codex case's tab is a Codex tab, whose screen
-       desktop main doesn't read. */
+    /* The case's harness: a Codex case's tab is a Codex tab, which shows
+       Codex's recorded screens (screensFor). */
     readonly harness: TypingHarness,
     private readonly counter: RedirectCounter,
     private readonly during: ReplayCase['during'],
@@ -925,6 +935,10 @@ class ReplayTerminal implements TypingTerminal {
     const steps = this.keyAt === null ? 0 : Math.floor((this.clock.now() - this.keyAt) / KEY_SCREEN_STEP_MS);
     if (this.afterKey.length > 0 && steps >= 1) return { kind: 'read', screen: this.afterKey[Math.min(steps, this.afterKey.length) - 1] };
     const sinceEnter = this.written.slice(this.written.lastIndexOf(KEYS.Enter) + 1);
+    if (this.harness === 'codex_tab') {
+      const pasted = codexPastedText(this.written);
+      return { kind: 'read', screen: pasted ? codexComposerShowing(this.screens.before, pasted) : this.screens.before };
+    }
     return { kind: 'read', screen: sinceEnter.length > 0 ? typedScreen(this.screens.typed, this.screens.before, sinceEnter) : this.screens.before };
   }
 
@@ -1832,7 +1846,7 @@ for (const { name, cases, ruleFalseHolds, ruleHoldReasons } of TABLES) {
           return;
         }
         expect(outcome).toMatchObject({ kind: 'typed', state: sidecar.writerState === 'working' ? 'next_step' : 'typed' });
-        const turn = replay.harness === 'claude_code' ? readScreenTurn(screen, mode) : null;
+        const turn = replay.harness === 'claude_code' ? readScreenTurn(screen, mode) : readCodexTurn(screen);
         expect(request?.screen).toEqual(turn && { session_id: SESSION, turn });
         expect(terminal.written.at(-1)).toBe(KEYS.Enter);
         for (const write of terminal.written.filter((data) => data.startsWith(PASTE_START))) {

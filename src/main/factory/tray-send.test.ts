@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:26866' }));
 
 import { fixtureScreen, inputScreen, takeBackKeyScreens, transcriptScreen } from '../../../tests/helpers/claudeScreens';
+import { codexComposerShowing, codexFixtureScreen, codexPastedText } from '../../../tests/helpers/codexScreens';
 
 import {
   FACTORY_TRAY_NOTES_PATH,
@@ -1408,35 +1409,72 @@ describe("a released item's typing", () => {
     expect(harness.terminal?.written).toEqual([]);
   });
 
-  /* Codex tabs don't type for users yet, so a fake Codex target stands in. */
+  /* A Codex tab's screens are Codex 0.178.0's own (codex-screens.json):
+     the recorded idle composer until Cowork's paste, then that composer
+     showing the paste, unless a test draws another. */
   describe('a Codex tab', () => {
-    function codex() {
+    async function codex(after: (written: readonly string[]) => ScreenSnapshot | null = () => null) {
+      const idle = (await codexFixtureScreen('main-120x40.ansi#idle-empty')).screen;
       const terminal = new FakeTerminal();
       terminal.harness = 'codex_tab';
-      terminal.screenFor = () => null;
+      terminal.screenFor = (written) => {
+        const pasted = codexPastedText(written);
+        return pasted ? after(written) ?? codexComposerShowing(idle, pasted) : idle;
+      };
       return terminal;
     }
 
-    it('types a released tray send and a text send with no screen or agent-list read', async () => {
-      const tray = sidecar({ terminal: codex() });
+    it("types a released tray send and a text send as one paste, by Codex's screen and no agent list", async () => {
+      const tray = sidecar({ terminal: await codex() });
       expect(await release(tray, { harness: 'codex_tab' })).toEqual(typedAs('typed'));
-      expect(tray.terminal?.screenReads).toEqual([]);
+      expect(tray.terminal?.written).toEqual([`${PASTE_START}Notes on the intro (ts_1):the intro${PASTE_END}`, '\r']);
+      expect(tray.terminal?.screenReads.length).toBeGreaterThan(0);
       expect(tray.agentReads).toEqual([]);
-      const typed = sidecar({ terminal: codex() });
+      const typed = sidecar({ terminal: await codex() });
       expect(await text(typed, { harness: 'codex_tab' })).toEqual({ kind: 'typed', state: 'typed', enteredAt: ENTERED });
-      expect(typed.terminal?.written).toEqual(['run the tests again', '\r']);
+      expect(typed.terminal?.written).toEqual([`${PASTE_START}run the tests again${PASTE_END}`, '\r']);
+      expect(typed.terminal?.contexts).toEqual([]);
       expect(typed.agentReads).toEqual([]);
     });
 
-    it.each<[string, (terminal: FakeTerminal) => void, 'unsent_text' | 'input_not_clear' | 'writer_paused']>([
-      ['a draft', (terminal) => { terminal.prompt = { kind: 'draft' }; }, 'unsent_text'],
-      ['an input that is not clear', (terminal) => { terminal.prompt = { kind: 'not_clear', cause: 'menu' }; }, 'input_not_clear'],
-      ['a paused writer', (terminal) => { terminal.held = 'writer_paused'; }, 'writer_paused'],
-    ])('holds a text send for %s', async (_name, arrange, reason) => {
-      const terminal = codex();
-      arrange(terminal);
-      expect(await text(sidecar({ terminal }), { harness: 'codex_tab' })).toEqual({ kind: 'held', reason });
+    it.each<[string, string, TextTypingResult]>([
+      ["the user's draft", 'main-120x40.ansi#draft', { kind: 'held', reason: 'unsent_text' }],
+      ["a command's approval", 'main-120x40.ansi#exec-approval', { kind: 'held', reason: 'input_not_clear', screen: 'dialog' }],
+      ["an MCP tool's approval", 'main-120x40.ansi#mcp-approval', { kind: 'held', reason: 'input_not_clear', screen: 'dialog' }],
+      ['the model menu', 'main-120x40.ansi#model-menu', { kind: 'held', reason: 'input_not_clear', screen: 'menu' }],
+      ['the slash command list', 'main-120x40.ansi#slash-popup', { kind: 'held', reason: 'input_not_clear', screen: 'menu' }],
+      ['shell mode', 'main-120x40.ansi#shell-mode', { kind: 'held', reason: 'input_not_clear', screen: 'mode' }],
+      ['the trust prompt', 'trust-120x40.ansi#trust-prompt', { kind: 'held', reason: 'input_not_clear', screen: 'unrecognized' }],
+    ])('holds a text send for %s, typing nothing', async (_name, label, held) => {
+      const shown = (await codexFixtureScreen(label)).screen;
+      const terminal = await codex();
+      terminal.screenFor = () => shown;
+      expect(await text(sidecar({ terminal }), { harness: 'codex_tab' })).toEqual(held);
       expect(terminal.written).toEqual([]);
+    });
+
+    it('holds a text send for a paused writer', async () => {
+      const terminal = await codex();
+      terminal.held = 'writer_paused';
+      expect(await text(sidecar({ terminal }), { harness: 'codex_tab' })).toEqual({ kind: 'held', reason: 'writer_paused' });
+      expect(terminal.written).toEqual([]);
+    });
+
+    it('types into a Codex tab mid-turn, whose message joins the running turn', async () => {
+      const working = (await codexFixtureScreen('main-120x40.ansi#working-empty')).screen;
+      const terminal = await codex();
+      terminal.screenFor = (written) => (codexPastedText(written) ? codexComposerShowing(working, codexPastedText(written)) : working);
+      const typed = sidecar({ terminal, delivery: () => json(200, { state: 'next_step', reason: null }) });
+      expect(await release(typed, { harness: 'codex_tab', writer_state: 'working' })).toEqual(typedAs('next_step'));
+      expect(terminal.written.at(-1)).toBe('\r');
+    });
+
+    it("presses no Enter when an approval opened over Cowork's paste, and says its words may sit in the composer", async () => {
+      const approval = (await codexFixtureScreen('main-120x40.ansi#exec-approval')).screen;
+      const terminal = await codex(() => approval);
+      expect(await release(sidecar({ terminal }), { harness: 'codex_tab' }))
+        .toMatchObject({ kind: 'returned', reason: 'input_not_clear', detail: 'screen', screen: 'dialog', leftover: true });
+      expect(terminal.written).not.toContain('\r');
     });
 
     it('says tab_gone once the Codex tab is gone', async () => {
@@ -2063,36 +2101,19 @@ describe("the screen check on a Claude Code writer's screen", () => {
     expect(terminal.written).toEqual(['Notes on the intro (ts_1):']);
   });
 
-  it("never reads a Codex tab's screen, which isn't Claude Code's", async () => {
+  /* A Codex tab's screen gives the send its turn from Codex's own state. */
+  it("reads a Codex writer's turn from its screen for the send, and types the paste", async () => {
+    const idle = (await codexFixtureScreen('main-120x40.ansi#idle-empty')).screen;
     const terminal = new FakeTerminal();
     terminal.harness = 'codex_tab';
-    terminal.screenFor = () => null;
+    terminal.screenFor = (written) => (codexPastedText(written) ? codexComposerShowing(idle, codexPastedText(written)) : idle);
     const codexWriter = { ...NOTES_LIST, writer: { ...NOTES_LIST.writer, harness: 'codex_tab' } };
-    const { send, agentReads } = sidecar({
+    const { send, agentReads, calls } = sidecar({
       terminal, send: () => json(200, answer({ harness: 'codex_tab' })), notes: () => json(200, codexWriter),
     });
     expect(await send(REQUEST)).toEqual(typedAs('typed'));
-    expect(terminal.screenReads).toEqual([]);
-    expect(agentReads).toEqual([]);
-  });
-
-  /* A Codex tab has no screen or agent list to read a turn or an ask from,
-     so a new send to one that works with no ask open types at once. */
-  it('types a new send to a Codex tab mid-turn with no ask open at once, answers next_step and never queues it', async () => {
-    const terminal = new FakeTerminal();
-    terminal.harness = 'codex_tab';
-    terminal.screenFor = () => null;
-    const codexWriter = { ...NOTES_LIST, writer: { ...NOTES_LIST.writer, harness: 'codex_tab' } };
-    const { send, deliveries, joined, agentReads } = sidecar({
-      terminal,
-      notes: () => json(200, codexWriter),
-      send: () => json(200, answer({ harness: 'codex_tab', writer_state: 'working', asked_since_prompt: false })),
-      delivery: () => json(200, { state: 'next_step', reason: null }),
-    });
-    expect(await send(REQUEST)).toEqual(typedAs('next_step'));
+    expect((calls[0].body as Record<string, unknown>).screen).toEqual({ session_id: SESSION, turn: 'idle' });
     expect(terminal.written.at(-1)).toBe('\r');
-    expect(deliveries()).toEqual([{ result: 'written', reason: null, at: null, entered_at: ENTERED, evidence: null }]);
-    expect(joined).toEqual([]);
     expect(agentReads).toEqual([]);
   });
 

@@ -193,6 +193,9 @@ export type RestoreWatchUpdate =
 /* The program the pty runs: an agent's claude or codex, or a terminal tab's
    shell. */
 export interface PtyStartRequest {
+  /* An agent tab's harness, whose screen reader checks Cowork's Enter
+     (pty-host-screen.ts). The user's own shell names none. */
+  readonly harness?: HostedHarness;
   readonly cliPath: string;
   readonly args: readonly string[];
   readonly cwd: string;
@@ -205,7 +208,7 @@ export interface PtyStartRequest {
 export type PtyHostRequest =
   /* `screen` asks the host to mirror the screen (claude-screen.ts). Only an
      agent's start asks, never a terminal tab's. */
-  | ({ readonly type: 'start'; readonly screen?: true } & PtyStartRequest)
+  | ({ readonly type: 'start'; readonly screen?: HostedHarness } & PtyStartRequest)
   | { readonly type: 'write'; readonly data: string }
   /* `restore` arms the restore watch of the message this write starts
      typing, once the pty took it (restore-watch.ts). `enter` marks Cowork's
@@ -1965,7 +1968,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     });
     host.onGone(() => onExit(null));
     const started = waitForStart(host);
-    host.start({ cliPath: spawn.cliPath, args: spawn.args, cwd: spawn.info.cwd, env: spawn.env, cols: INITIAL_COLS, rows: INITIAL_ROWS });
+    host.start({
+      harness: spawn.info.harness ?? 'claude_code', cliPath: spawn.cliPath, args: spawn.args, cwd: spawn.info.cwd, env: spawn.env,
+      cols: INITIAL_COLS, rows: INITIAL_ROWS,
+    });
     const pid = await started;
     /* A saved key may change between fork and the child's started receipt. */
     if (registration.hostedProjectId && !registration.inference) {
@@ -3472,7 +3478,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     typingTerminal(sessionId, confirmationCurrent = () => true) {
       const tab = tabs.get(sessionId);
       const host = tab?.host;
-      if (!tab || !host) return null;
+      /* A Codex trust step runs a setup Codex with no task, which only asks
+         the user to trust Cowork's hooks: nothing Cowork types belongs there. */
+      if (!tab || !host || tab.info.trustStep === true) return null;
       const running = () => confirmationCurrent() && tabs.get(sessionId) === tab && tab.host === host && !tab.exit
         && tab.rowState !== 'superseded' && tab.scope === deps.currentScope();
       if (!running()) return null;
@@ -3485,8 +3493,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       /* The restore watch the next write this terminal writes arms. */
       let nextArm: RestoreArm | undefined;
       return {
-        /* Every tab spawnTab starts runs Claude Code. */
-        harness: 'claude_code',
+        harness: tab.info.harness ?? 'claude_code',
         running,
         async inputHold() {
           const held = (): InputHold | null => (frozen() ? 'writer_paused' : tab.pendingInput !== undefined ? 'keys_waiting' : null);

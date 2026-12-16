@@ -4,6 +4,7 @@ import {
   type StopRequest, type TrayPrompt,
 } from '../../shared/factory-contract';
 import { checkTypedBox, readScreenVerdict, screenOf } from './claude-screen';
+import { checkCodexComposer, readCodexVerdict } from './codex-screen';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import { launchHeaders, type SidecarTarget } from './launch-client';
 import type { TypingTerminal } from './launcher';
@@ -213,7 +214,9 @@ function promptScreenStep(terminal: StopPromptTerminal, editorMode: EditorMode, 
  * nothing while factory-m0 holds the input, while the window may hold an
  * Enter of the user's, or while the prompt holds anything of the user's
  * (redirects.ts's promptInput); in a Claude Code tab, only into an empty box
- * that nothing blocks. A box that shows text, a prompt that isn't clear and
+ * that nothing blocks, and in a Codex tab only into an empty composer that
+ * nothing covers, whose Enter waits for the composer to show the line
+ * (codex-screen.ts). A box that shows text, a prompt that isn't clear and
  * a key of the user's during the typing read as the user's draft; a hold, a
  * held Enter or a box something else blocks don't. When the typing stopped
  * with some of the text written, Cowork presses its words back out of a
@@ -229,14 +232,16 @@ export async function typeStopPrompt(
      typing before its first write. */
   const mark = terminal.inputMark();
   const claude = harness === 'claude_code';
-  const verdict = claude ? readScreenVerdict(screenOf(await terminal.screen()), editorMode) : null;
-  if (verdict && verdict.kind !== 'clear') return verdict.kind === 'text' ? STOP_PROMPT_DRAFT : STOP_PROMPT_NOT_TYPED;
-  const input = terminal.promptInput({ ...prompt, editorMode, screenIdleClear: verdict?.kind === 'clear' });
-  if (input.kind !== 'clear') return STOP_PROMPT_DRAFT;
+  const codexVerdict = async () => readCodexVerdict(screenOf(await terminal.screen()));
+  const verdict = claude ? readScreenVerdict(screenOf(await terminal.screen()), editorMode) : await codexVerdict();
+  if (verdict.kind !== 'clear') return verdict.kind === 'text' ? STOP_PROMPT_DRAFT : STOP_PROMPT_NOT_TYPED;
+  /* A Codex tab's composer, which read empty, stands for its prompt
+     (tray-send.ts, step 4). */
+  if (claude && terminal.promptInput({ ...prompt, editorMode, screenIdleClear: true }).kind !== 'clear') return STOP_PROMPT_DRAFT;
   const holdEnterUntil = clock.now() + PROMPT_ENTER_HOLD_MS;
   const result = await typeMessage({
     parts: [{ kind: 'typed', text }], harness, target: terminal, clock, mark,
-    screenAllows: claude ? promptScreenStep(terminal, editorMode, clock) : () => Promise.resolve(true),
+    screenAllows: claude ? promptScreenStep(terminal, editorMode, clock) : async () => (await checkCodexComposer(codexVerdict, clock)).answer,
     holdEnterUntil,
   });
   if (result.kind === 'submitted') return { kind: 'entered', writtenAt: result.confirmed ? result.enteredAt : null };

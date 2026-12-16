@@ -157,7 +157,7 @@ describe('coding-pty-host', () => {
     it('answers with every chunk it got so far parsed, dim cells marked, and at the size of the last resize', async () => {
       const proc = fakePty();
       spawnMock.mockReturnValue(proc);
-      parentPort.send({ ...START, screen: true });
+      parentPort.send({ ...START, screen: 'claude_code' });
       await vi.waitFor(() => expect(parentPort.postMessage).toHaveBeenCalledWith({ type: 'started', pid: 4242 }));
       proc.emitData('one\r\n\x1b[2mdim\x1b[22m two');
       const first = await readScreen('r1');
@@ -174,7 +174,7 @@ describe('coding-pty-host', () => {
     it('answers a read that comes while a frame is open once the chunk that closes the frame parsed', async () => {
       const proc = fakePty();
       spawnMock.mockReturnValue(proc);
-      parentPort.send({ ...START, screen: true });
+      parentPort.send({ ...START, screen: 'claude_code' });
       await vi.waitFor(() => expect(parentPort.postMessage).toHaveBeenCalledWith({ type: 'started', pid: 4242 }));
       proc.emitData('\x1b[?2026hone\x1b[?2026l');
       expect(rowsOf((await readScreen('r1')).screen)).toEqual(['one', '', '', '']);
@@ -207,7 +207,7 @@ describe('coding-pty-host', () => {
       async function started(screen: boolean) {
         const proc = fakePty();
         spawnMock.mockReturnValue(proc);
-        parentPort.send({ ...START, cols: COLS, rows: 8, ...(screen && { screen: true }) });
+        parentPort.send({ ...START, cols: COLS, rows: 8, ...(screen && { screen: 'claude_code' }) });
         await vi.waitFor(() => expect(parentPort.postMessage).toHaveBeenCalledWith({ type: 'started', pid: 4242 }));
         return proc;
       }
@@ -236,6 +236,60 @@ describe('coding-pty-host', () => {
         expect(proc.write.mock.calls).toEqual([['\r'], ['a'], ['b']]);
       });
 
+      /* main-120x40.ansi, Codex 0.178.0's own output (codex-screens.json),
+         cut at a recorded state's offset. Claude Code's check finds no input
+         box on any Codex screen, so it refused Cowork's Enter on each. */
+      describe('in a Codex tab', () => {
+        const manifest = JSON.parse(readFileSync(join(__dirname, 'factory', '__fixtures__', 'codex-screens.json'), 'utf8')) as {
+          sessions: Array<{ file: string; states: Array<{ label: string; offset: number }> }>;
+        };
+        const main = manifest.sessions.find((session) => session.file === 'main-120x40.ansi')!;
+        const raw = readFileSync(join(__dirname, 'factory', '__fixtures__', 'codex-screens', main.file));
+        const upTo = (label: string) => raw.subarray(0, main.states.find((state) => state.label === label)!.offset).toString('utf8');
+
+        async function codexStarted() {
+          const proc = fakePty();
+          spawnMock.mockReturnValue(proc);
+          parentPort.send({ ...START, cliPath: '/bin/codex', cols: 120, rows: 40, screen: 'codex_tab' });
+          await vi.waitFor(() => expect(parentPort.postMessage).toHaveBeenCalledWith({ type: 'started', pid: 4242 }));
+          return proc;
+        }
+
+        it("writes Cowork's Enter once the recorded composer shows the pasted words", async () => {
+          const proc = await codexStarted();
+          proc.emitData(upTo('idle-empty'));
+          parentPort.send({ type: 'write', data: '\x1b[200~hello there\x1b[201~' });
+          proc.emitData(upTo('draft').slice(upTo('idle-empty').length));
+          parentPort.send(enter('e1'));
+          await vi.waitFor(() => expect(receiptOf('e1')).toBeDefined());
+          expect(receiptOf('e1').writtenAt).toEqual(expect.any(String));
+          expect(proc.write.mock.calls).toEqual([['\x1b[200~hello there\x1b[201~'], ['\r']]);
+        });
+
+        it.each([
+          ['an empty composer', 'idle-empty'],
+          ["a command's approval", 'exec-approval'],
+          ["an MCP tool's approval", 'mcp-approval'],
+          ['the model menu', 'model-menu'],
+          ['the slash command list', 'slash-popup'],
+        ])("refuses Cowork's Enter on %s, writing nothing", async (_name, label) => {
+          const proc = await codexStarted();
+          proc.emitData(upTo(label));
+          parentPort.send(enter('e1'));
+          await vi.waitFor(() => expect(receiptOf('e1')).toBeDefined());
+          expect(receiptOf('e1').writtenAt).toBe(false);
+          expect(proc.write).not.toHaveBeenCalled();
+        });
+
+        it("gives Codex's status and the cursor with each read", async () => {
+          const proc = await codexStarted();
+          proc.emitData(upTo('exec-approval'));
+          const read = await readScreen('r1');
+          expect(read.screen.status).toEqual({ state: 'blocked', kind: 'permission' });
+          expect(read.screen.cursor.shown).toBe(false);
+        });
+      });
+
       /* dialogs.ansi's Bash dialog over Cowork's typed words, its one render
          pass framed as Claude Code 2.1.337 frames it under the tab's
          CLAUDE_CODE_FORCE_SYNC_OUTPUT (launch-env.ts), and cut where the
@@ -248,7 +302,7 @@ describe('coding-pty-host', () => {
         expect(dialogShows(await renderScreen(100, 30, raw.subarray(0, end)))).toBe(true);
         const proc = fakePty();
         spawnMock.mockReturnValue(proc);
-        parentPort.send({ ...START, cols: 100, rows: 30, screen: true });
+        parentPort.send({ ...START, cols: 100, rows: 30, screen: 'claude_code' });
         await vi.waitFor(() => expect(parentPort.postMessage).toHaveBeenCalledWith({ type: 'started', pid: 4242 }));
         proc.emitData(raw.subarray(0, start).toString('utf8'));
         proc.emitData(`\x1b[?2026h${raw.subarray(start, cut).toString('utf8')}`);
@@ -378,7 +432,7 @@ describe('coding-pty-host', () => {
       const disposed = vi.fn();
       vi.doMock('@xterm/headless', () => ({
         Terminal: class {
-          parser = { registerCsiHandler: () => ({ dispose() {} }) };
+          parser = { registerCsiHandler: () => ({ dispose() {} }), registerOscHandler: () => ({ dispose() {} }) };
           write(data: string) { if (data === 'too much') throw new Error('write data discarded'); }
           resize() {}
           dispose() { disposed(); }
@@ -391,7 +445,7 @@ describe('coding-pty-host', () => {
         await import('./coding-pty-host');
         const proc = fakePty();
         spawnMock.mockReturnValue(proc);
-        parentPort.send({ ...START, screen: true });
+        parentPort.send({ ...START, screen: 'claude_code' });
         await vi.waitFor(() => expect(parentPort.postMessage).toHaveBeenCalledWith({ type: 'started', pid: 4242 }));
         proc.emitData('too much');
         proc.emitData('after');
@@ -410,7 +464,7 @@ describe('coding-pty-host', () => {
     it("keeps the mirror's size when the pty's resize throws, and drops a mirror whose resize throws", async () => {
       const proc = fakePty();
       spawnMock.mockReturnValue(proc);
-      parentPort.send({ ...START, screen: true });
+      parentPort.send({ ...START, screen: 'claude_code' });
       await vi.waitFor(() => expect(parentPort.postMessage).toHaveBeenCalledWith({ type: 'started', pid: 4242 }));
       proc.resize.mockImplementationOnce(() => { throw new Error('ioctl(2) failed, EBADF'); });
       parentPort.send({ type: 'resize', cols: 30, rows: 3 });
@@ -420,7 +474,7 @@ describe('coding-pty-host', () => {
       const disposed = vi.fn();
       vi.doMock('@xterm/headless', () => ({
         Terminal: class {
-          parser = { registerCsiHandler: () => ({ dispose() {} }) };
+          parser = { registerCsiHandler: () => ({ dispose() {} }), registerOscHandler: () => ({ dispose() {} }) };
           write(_data: string, parsed?: () => void) { parsed?.(); }
           resize() { throw new Error('resize failed'); }
           dispose() { disposed(); }
@@ -433,7 +487,7 @@ describe('coding-pty-host', () => {
         await import('./coding-pty-host');
         const next = fakePty();
         spawnMock.mockReturnValue(next);
-        parentPort.send({ ...START, screen: true });
+        parentPort.send({ ...START, screen: 'claude_code' });
         await vi.waitFor(() => expect(parentPort.postMessage).toHaveBeenCalledWith({ type: 'started', pid: 4242 }));
         parentPort.send({ type: 'resize', cols: 30, rows: 3 });
         expect(next.resize).toHaveBeenCalledWith(30, 3);
@@ -460,7 +514,7 @@ describe('coding-pty-host', () => {
       const parsed = () => readScreen(`p${Math.random()}`);
 
       async function typedAt(proc: ReturnType<typeof fakePty>, restore: unknown = ARM, expiresAt = Date.now() + 10_000) {
-        parentPort.send({ ...BOX_START, screen: true });
+        parentPort.send({ ...BOX_START, screen: 'claude_code' });
         await vi.waitFor(() => expect(parentPort.postMessage).toHaveBeenCalledWith({ type: 'started', pid: 4242 }));
         proc.emitData(EMPTY);
         parentPort.send({ type: 'write', data: 'snd_a', receiptId: 'w1', expiresAt, restore });
@@ -559,7 +613,7 @@ describe('coding-pty-host', () => {
         await import('./coding-pty-host');
         const proc = fakePty();
         spawnMock.mockReturnValue(proc);
-        parentPort.send({ ...START, screen: true });
+        parentPort.send({ ...START, screen: 'claude_code' });
         await vi.waitFor(() => expect(parentPort.postMessage).toHaveBeenCalledWith({ type: 'started', pid: 4242 }));
         proc.emitData('one');
         expect(parentPort.postMessage).toHaveBeenCalledWith({ type: 'data', data: 'one', cols: 20, rows: 4 });
