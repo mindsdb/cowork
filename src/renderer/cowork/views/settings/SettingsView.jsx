@@ -916,7 +916,7 @@ export default function SettingsView({
      page (App closes Settings as it opens the page). */
   factoryProjects = [],
   factoryAccountKey,
-  factoryKindsProjectId = null,
+  factoryKindsEntry = null,
   factoryModels,
   factoryModelMeta,
   onOpenFactorySkills,
@@ -2531,10 +2531,10 @@ export default function SettingsView({
 
   const renderFactoryKindsSection = () => (
     <SettingsSectionPanel>
-      <FactoryKindsPane key={JSON.stringify([factoryAccountKey, factoryKindsProjectId])}
+      <FactoryKindsPane key={JSON.stringify([factoryAccountKey, factoryKindsEntry?.projectId, factoryKindsEntry?.focusKind])}
         projects={factoryProjects.filter(project => project.id && canRunProject(project))
           .map(project => ({ id: project.id, name: projectLabel(project) }))}
-        initialProjectId={factoryKindsProjectId} onOpenSkills={onOpenFactorySkills}
+        initialProjectId={factoryKindsEntry?.projectId} initialFocusKind={factoryKindsEntry?.focusKind} onOpenSkills={onOpenFactorySkills}
         models={factoryModels} modelMeta={factoryModelMeta} />
     </SettingsSectionPanel>
   );

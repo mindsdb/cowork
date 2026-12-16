@@ -580,7 +580,7 @@
       "pick": "In den Projekteinstellungen eine auswählen"
     },
     "mode": {
-      "autoNote": "Automatisch beantwortet nur, was ab jetzt geöffnet wird. Mit Ihrer eigenen Claude- oder ChatGPT-Anmeldung wartet es weiterhin auf Sie."
+      "autoNote": "Auto beantwortet nur Anfragen, die sich ab jetzt öffnen. Auto startet den nächsten Agenten nur, wenn der Vorschlag und die Zeile der Arbeitsart beide einen Agententyp auf MindsHub vorsehen. Ist die Zeile nicht verfügbar, gilt die Standardauswahl. Für Agenten auf MindsHub kann Auto weiterhin Pläne genehmigen, Arbeit abnehmen und Fragen mit einer vorgeschlagenen Option beantworten."
     },
     "startCard": {
       "kind": "Art",

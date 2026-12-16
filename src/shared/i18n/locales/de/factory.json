@@ -973,6 +973,11 @@
       "shim_missing": "{helpers} fehlt im bin-Ordner von Cowork, daher läuft {agent} ohne einige Hooks und Werkzeuge von Cowork.",
       "sideload_no_worktree": "Skills und die Werkzeuge von Cowork können nicht geladen werden: Ihre Organisation schaltet die Sideload-Flags von Claude Code aus, und dieses Projekt hat kein Repository, aus dem sie geladen werden könnten. {agent} startet ohne sie."
     },
+    "autoStartHold": {
+      "kind_own_login": "Auto wartet mit dem Start von {agent}. Bei dieser Übergabe war der Agententyp für {kind} auf Ihre eigene Anmeldung eingestellt.",
+      "kind_anton_outside_mindshub": "Auto wartet mit dem Start von {agent}. In der Zeile für {kind} war Anton ausgewählt. Anton läuft derzeit außerhalb von MindsHub.",
+      "openKind": "Agenteneinstellungen für {kind} öffnen"
+    },
     "refusals": {
       "row_pending": "Der Agent wurde gestartet. Cowork speichert seinen Tab.",
       "setup_timed_out": "Die Zeit für die Einrichtung des Repositorys ist abgelaufen.",
@@ -1003,7 +1008,7 @@
       "go_auto_skips_asks": "Auto kann Claude über MindsHub erst starten, wenn Cowork bestätigen kann, dass die Projekteinstellungen Rückfragen im Posteingang erlauben.",
       "goAutoSkipsAsksAnton": "Auto kann {agent} über Anton erst starten, wenn die Schreibfreigabe von Anton jeden Schreibvorgang für eine Karte im Posteingang zurückhält.",
       "go_auto_own_login": "Auto startet keinen Agenten mit Ihrer eigenen Claude-Anmeldung. Klicken Sie auf „Starten“, um {agent} zu starten.",
-      "goAutoOwnLoginAnton": "Auto startet keinen Agenten auf Anton mit Ihrem eigenen Anbieterschlüssel. Klicken Sie auf „Starten“, um {agent} zu starten.",
+      "goAutoOwnLoginAnton": "Anton läuft derzeit außerhalb von MindsHub. Klicken Sie auf „Starten“, um {agent} zu starten.",
       "go_unsupported": "Dieser Build startet nur Claude mit Ihrer eigenen Anmeldung in einem Cowork-Tab.",
       "go_unanswered": "Der Dienst von Cowork hat nicht geantwortet, daher ist {agent} nicht gestartet.",
       "sidecar_outdated": "Der Dienst von Cowork ist älter als diese App. Beenden Sie Cowork und öffnen Sie es erneut, um ihn zu aktualisieren, und starten Sie den Agenten dann erneut.",
@@ -1041,7 +1046,7 @@
       "branch_missing": "Cowork hat den Branch des Arbeitselements vor diesem Start nicht angelegt",
       "port_name_reserved": "ein Port-Name des Projekts würde eine Variable ersetzen, die der Agent braucht",
       "permission_changed": "der Berechtigungsmodus des Code-Projekts hat sich geändert, nachdem diese Karte ihn angezeigt hat",
-      "own_login_changed": "seine Laufzeitumgebung läuft jetzt mit Ihrer eigenen Anmeldung oder Ihrem eigenen Schlüssel, und dort startet Auto keinen Agenten. Starten Sie ihn selbst",
+      "own_login_changed": "seine Laufzeitumgebung läuft jetzt außerhalb von MindsHub. Klicken Sie auf „Starten“, um ihn zu starten",
       "sideload_unconfirmed": "er würde ohne Skills und die Werkzeuge von Cowork starten, und dieser Start hat nicht gezeigt, warum. Klicken Sie auf „Starten“, um die Warnung zu sehen",
       "extra_folder_unavailable": "einer der zusätzlichen Ordner des Projekts fehlt, wurde verschoben oder ist nicht lesbar"
     },

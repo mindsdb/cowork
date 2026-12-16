@@ -973,6 +973,11 @@
       "shim_missing": "{helpers} manque dans le dossier bin de Cowork, donc {agent} tourne sans certains hooks et outils de Cowork.",
       "sideload_no_worktree": "Les compétences et les outils de Cowork ne peuvent pas se charger : votre organisation désactive les options de sideload de Claude Code, et ce projet n’a aucun dépôt d’où les charger. {agent} démarre sans eux."
     },
+    "autoStartHold": {
+      "kind_own_login": "Auto attend avant de démarrer {agent}. Au moment du transfert, l’environnement de {kind} utilisait votre compte personnel.",
+      "kind_anton_outside_mindshub": "Auto attend avant de démarrer {agent}. La ligne de {kind} indiquait Anton, qui s’exécute actuellement en dehors de MindsHub.",
+      "openKind": "Ouvrir les réglages de l’environnement pour {kind}"
+    },
     "refusals": {
       "row_pending": "L’agent a démarré. Cowork enregistre son onglet.",
       "setup_timed_out": "Le délai de configuration du dépôt a expiré.",
@@ -1003,7 +1008,7 @@
       "go_auto_skips_asks": "Le mode Auto pourra lancer Claude sur MindsHub lorsque Cowork aura vérifié que les paramètres du projet autorisent les demandes dans la boîte de réception.",
       "goAutoSkipsAsksAnton": "Le mode Auto pourra lancer {agent} sur Anton lorsque l’approbation des écritures d’Anton retiendra chaque écriture pour une carte dans la boîte de réception.",
       "go_auto_own_login": "Auto ne démarre pas d’agent avec votre propre connexion Claude. Cliquez sur Démarrer pour lancer {agent}.",
-      "goAutoOwnLoginAnton": "Auto ne démarre pas d’agent sur Anton avec votre propre clé de fournisseur. Cliquez sur Démarrer pour lancer {agent}.",
+      "goAutoOwnLoginAnton": "Anton s’exécute actuellement en dehors de MindsHub. Cliquez sur Démarrer pour lancer {agent}.",
       "go_unsupported": "Cette version ne lance que Claude avec votre propre connexion dans un onglet Cowork.",
       "go_unanswered": "Le service de Cowork n’a pas répondu, donc {agent} n’a pas démarré.",
       "sidecar_outdated": "Le service de Cowork est plus ancien que cette application. Quittez Cowork et rouvrez-le pour le mettre à jour, puis redémarrez l’agent.",
@@ -1041,7 +1046,7 @@
       "branch_missing": "Cowork n’a pas créé la branche de l’élément de travail avant ce démarrage",
       "port_name_reserved": "un nom de port du projet remplacerait une variable dont l’agent a besoin",
       "permission_changed": "le mode d’autorisation du projet Code a changé après que cette carte l’a affiché",
-      "own_login_changed": "son environnement d’exécution utilise désormais votre propre connexion ou clé, et Auto n’y lance pas d’agent. Lancez-le vous-même",
+      "own_login_changed": "son environnement d’exécution est désormais en dehors de MindsHub. Cliquez sur Démarrer pour le lancer",
       "sideload_unconfirmed": "il démarrerait sans les compétences ni les outils de Cowork, et ce démarrage n’a pas indiqué pourquoi. Cliquez sur Démarrer pour voir l’avertissement",
       "extra_folder_unavailable": "l’un des dossiers supplémentaires du projet est introuvable, a été déplacé ou est illisible"
     },

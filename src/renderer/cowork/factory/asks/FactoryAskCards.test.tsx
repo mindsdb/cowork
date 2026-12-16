@@ -125,11 +125,11 @@ describe('Factory ask cards', () => {
   });
 
   /* Auto recorded the go, and before it launched, its harness came to run on
-     the person's own sign-in or provider key, where Auto starts nothing. */
-  it('says the harness now runs on the person’s own sign-in or key on a go of Auto’s the sidecar reopened', () => {
+     a harness outside MindsHub, where Auto waits for a manual start. */
+  it('explains that the harness moved outside MindsHub when an automatic start reopens', () => {
     render(list([{ ...base, kind: 'next_agent', launch_failure_reason: 'own_login_changed' }]));
     expect(screen.getByRole('alert')).toHaveTextContent(
-      "didn't start: its harness now runs on your own sign-in or key, and Auto doesn't start an agent there. Start it yourself.");
+      "didn't start: its harness now runs outside MindsHub. Click Start to launch it.");
   });
 
   /* The sidecar reopens an ask for other reasons too, whose card names none. */
