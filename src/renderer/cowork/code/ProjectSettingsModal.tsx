@@ -10,6 +10,7 @@ import { Collapsible } from '../components/ui/Collapsible';
 import type { PendingExtraFoldersSave } from '../factory/projectSettings/FactoryProjectExtraFoldersRow';
 import type { PendingLibraryFolder } from '../factory/projectSettings/FactoryProjectLibraryFolderRow';
 import { FactoryProjectKindsRow } from '../factory/projectSettings/FactoryProjectKindsRow';
+import { useSharedContextDraft } from '../factory/projectSettings/FactoryProjectSharedContextRow';
 import { FactoryProjectSkillList } from '../factory/projectSettings/FactoryProjectSkillList';
 import { FactoryTeamSources, type TeamSourcesOptions } from '../factory/projectSettings/FactoryTeamSources';
 import { useRepositoryAccounts } from '../factory/projectSettings/useRepositoryAccounts';
@@ -231,8 +232,11 @@ export function ProjectSettingsModal({
     return [...items.values()];
   }, [connections, project]);
 
+  /* The Shared context switch's unsaved position, kept while a page this dialog opened covers it. */
+  const sharedContext = useSharedContextDraft(project?.id ?? null);
   const fillForm = useEffectEvent(() => {
     setName(project?.name || '');
+    sharedContext.set(null);
     const nextResources = project?.resources || (project?.folders || []).map((folder) => ({
       kind: 'local_folder' as const,
       id: folder.id,
@@ -423,6 +427,11 @@ export function ProjectSettingsModal({
         if (saved.settings_revision) setInitialRevision(saved.settings_revision);
         return;
       }
+      /* A failed save shows on its row, and the dialog stays open with the rest saved. */
+      if (sharedContext.pendingSaveRef.current && !await sharedContext.pendingSaveRef.current()) {
+        if (saved.settings_revision) setInitialRevision(saved.settings_revision);
+        return;
+      }
       /* A Library folder's Save can't be undone, so only its row's own Save
          saves a picked folder. The dialog stays open with the rest saved, and
          the row asks for that Save or a discard. */
@@ -568,7 +577,7 @@ export function ProjectSettingsModal({
               )}
             </FieldSet>
 
-            {open && onOpenProjectKinds && <FactoryProjectKindsRow key={JSON.stringify([accountScope, project.id])} projectId={project.id} onEdit={onOpenProjectKinds} disabled={busy || skillsSaving || cloning} pendingExtraFoldersRef={pendingExtraFoldersRef} pendingLibraryFolderRef={pendingLibraryFolderRef} />}
+            {open && onOpenProjectKinds && <FactoryProjectKindsRow key={JSON.stringify([accountScope, project.id])} projectId={project.id} onEdit={onOpenProjectKinds} disabled={busy || skillsSaving || cloning} pendingExtraFoldersRef={pendingExtraFoldersRef} pendingLibraryFolderRef={pendingLibraryFolderRef} sharedContext={sharedContext} />}
 
             {project.playbook && (
               <FieldSet legend={t('projectSettings.teamSetup.title')}>

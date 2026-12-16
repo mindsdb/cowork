@@ -27,6 +27,13 @@ function event(kind: string, data: Record<string, unknown>): WorkItemEvent {
 /* Build's Sign off, answered. */
 const signedOff = [event('ask.opened', { ask_id: 'so-1', kind: 'sign_off' }), event('ask.answered', { ask_id: 'so-1', decision: 'sign_off' })];
 
+/* Plan, idle after its Sign off, whose answer carries `marks`. */
+const idlePlan = agent('plan', ID, { name: 'Start work', flow_agent: 'start_work', group: 'idle', state: 'idle' });
+function planSignedOff(marks: Record<string, unknown> = {}): WorkItemEvent[] {
+  return [event('ask.opened', { ask_id: 'so-plan', kind: 'sign_off' }), event('ask.answered', { ask_id: 'so-plan', decision: 'sign_off', ...marks })]
+    .map(row => ({ ...row, session_id: 'plan' }));
+}
+
 /* Build's open hand-off ask that proposes `flowAgent`, as the sidecar's
    "Review is next" card carries it. */
 function handoff(flowAgent: 'review' | 'build'): FactoryAsk {
@@ -84,6 +91,18 @@ describe('addEntries', () => {
     expect(addEntries(entry({}, [startWork, idleBuild]), 'loading')[0]).toEqual(expect.objectContaining({ state: 'checking', waits: null }));
   });
 
+  it("says that Build waits for the Linear ticket, not for Plan's hand-off, while the ticket is due after Plan's sign-off", () => {
+    const next = (takesTicket: boolean, history: WorkItemEvent[], plan = idlePlan) =>
+      addEntries(entry({ flow_step: 'start_work', takes_linear_ticket: takesTicket }, [plan]), history)[0];
+    const due = planSignedOff({ continue_line: true, linear_ticket_due: true });
+    expect(next(true, due)).toEqual(expect.objectContaining({ agent: 'build', state: 'off', waits: 'ticket' }));
+    expect(next(true, due, agent('plan', ID, { name: 'Start work', flow_agent: 'start_work' })))
+      .toEqual(expect.objectContaining({ state: 'off', waits: 'ticket' }));
+    /* The same Plan with no ticket due, or whose ticket is recorded or can no longer be created, holds nothing. */
+    expect(next(true, planSignedOff())).toEqual(expect.objectContaining({ state: 'on', waits: null }));
+    expect(next(false, due)).toEqual(expect.objectContaining({ state: 'on', waits: null }));
+  });
+
   it("turns the next step on while Build's hand-off already proposes it, before the history loads", () => {
     const waiting = entry({}, [startWork, idleBuild], [handoff('review')]);
     expect(addEntries(waiting, 'loading')[0]).toEqual(expect.objectContaining({ kind: 'next', state: 'on' }));
@@ -123,6 +142,9 @@ describe('addEntries', () => {
       ['"Review is next" open', entry({}, [startWork, idleBuild], [handoff('review')]), signedOff],
       ['Review\'s Start given, launch pending', entry({}, [startWork, idleBuild]), started],
       ['ended without a hand-off', entry({}, [startWork, endedBuild]), []],
+      ['Plan signed off, Linear ticket due', entry({ flow_step: 'start_work', takes_linear_ticket: true }, [idlePlan]),
+        planSignedOff({ linear_ticket_due: true })],
+      ['Plan signed off, Linear ticket recorded', entry({ flow_step: 'start_work' }, [idlePlan]), planSignedOff({ linear_ticket_due: true })],
     ];
     for (const [name, source, history] of states) {
       const next = addEntries(source, history).find(item => item.kind === 'next');

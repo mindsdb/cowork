@@ -565,6 +565,40 @@ export const CLAUDE_QUESTION_TOOL = 'AskUserQuestion';
    fails when one of its tools can write outside Cowork and is missing here. */
 export const COWORK_WRITE_TOOLS = ['pr_create_draft', 'linear_issue_create', 'linear_issue_update'] as const;
 
+/* Mirrored in cowork-server's cowork/factory/linear_contracts.py as
+   LinearWriteKind. What a Linear ask writes: the work item's ticket, a
+   sub-issue for each approved part, or one issue's update. An ask's
+   `linear_write` and a close check's `linear_kind` name it. */
+export const LINEAR_WRITE_KINDS = ['ticket', 'sub_issues', 'update'] as const;
+export type LinearWriteKind = (typeof LINEAR_WRITE_KINDS)[number];
+
+/* The decision the sidecar records when the user approves each Linear write:
+   LINEAR_DECISIONS in cowork-server's cowork/factory/linear_contracts.py. */
+export const LINEAR_DECISIONS = {
+  ticket: 'create_ticket', sub_issues: 'create_sub_issues', update: 'update_issue',
+} as const satisfies Record<LinearWriteKind, string>;
+
+/* Mirrored in cowork-server's cowork/factory/linear_contracts.py as the
+   labels of LinearTextChange (status and description) and
+   LinearRelationChange (relation). What one row of an update's card
+   changes. */
+export const LINEAR_CHANGE_LABELS = ['status', 'description', 'relation'] as const;
+
+/* Mirrored in cowork-server's cowork/factory/linear_contracts.py. The most of
+   a title and a description Linear takes, counted in code points, as Python's
+   len() counts them. */
+export const LINEAR_TITLE_MAX_CHARS = 255;
+export const LINEAR_DESCRIPTION_MAX_CHARS = 65_536;
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. Why the answer
+   route refuses a Linear card, as the body's `reason`. `linear_changed`, a
+   409: the Project's team or connection, or the work item's priority, changed
+   since the card opened. `linear_text_refused`, a 422: the title or the
+   description is blank, past its limit, or holds text Cowork hides as a
+   credential. The card stays open after both. */
+export const LINEAR_ANSWER_REFUSALS = ['linear_changed', 'linear_text_refused'] as const;
+export type LinearAnswerRefusal = (typeof LINEAR_ANSWER_REFUSALS)[number];
+
 /* Mirrored in cowork-server's cowork/factory/contract.py. Where a hosted
    session's OTLP exporter sends; the exporter adds /v1/logs and /v1/metrics. */
 export const OTLP_PATH = '/api/v1/factory/otlp';
@@ -3315,12 +3349,13 @@ export interface NextAgentReceipt {
    session's records were deleted (redo_session_unavailable), a recorded go
    isn't used yet (go_pending), the current agent still runs
    (agent_running), Start work's draft isn't signed off, so the agent
-   after it can't start (sign_off_required), or the current agent was
-   signed off with its draft PR due and hasn't handed off since, so the
-   agent after it waits for that hand-off (draft_pr_due). Plan also waits for its
-   approved Linear ticket to be created (linear_ticket_due). Mirrored as the
-   Literal NextAgentRefusalCode in cowork-server's
-   cowork/factory/contract.py, in the same order, which types
+   after it can't start (sign_off_required), the current agent was signed
+   off with its draft PR due and hasn't handed off since, so the agent after
+   it waits for that hand-off (draft_pr_due), or Plan was signed off with the
+   work item's Linear ticket due and the ticket can still be created
+   (SnapshotWorkItem.takes_linear_ticket), so Build waits for the ticket
+   (linear_ticket_due). Mirrored as the Literal NextAgentRefusalCode in
+   cowork-server's cowork/factory/contract.py, in the same order, which types
    NextAgentRefusal's `error`: the route answers the gate's and the ended
    card's own refusals as one of these codes. */
 export const NEXT_AGENT_REFUSALS = [
@@ -3368,7 +3403,7 @@ export type SignOffRefusalCode = (typeof SIGN_OFF_REFUSALS)[number];
 export const INBOX_NEW_LINE_CODES = [
   'ask.permission.command', 'ask.permission.file_write', 'ask.permission.network', 'ask.permission.tool',
   'ask.question', 'ask.plan_review', 'ask.next_agent', 'ask.next_agent_final', 'ask.next_agent_ended', 'ask.sign_off', 'ask.reaches_people',
-  'ask.draft_pr',
+  'ask.draft_pr', 'ask.linear_ticket', 'ask.linear_sub_issues', 'ask.linear_update',
   'trust_pending', 'waiting', 'report.findings', 'report.plan', 'report.answer',
   'pr.opened', 'pr.merged', 'pr.closed', 'ci.failing', 'ci.passing_again', 'part.done', 'part.failed',
   'failed', 'interrupted', 'resume_needed', 'mail.stopped', 'mail.loop_stopped', 'mail.permission_class',
@@ -3383,7 +3418,8 @@ export interface InboxNewLineParams {
   readonly agent?: FlowAgent;
   readonly other_agent?: FlowAgent;
   /* A permission's command, path, host or tool, a Reaches other people
-     ask's action, or the branch a draft PR ask pushes. */
+     ask's action, the branch a draft PR ask pushes, or the Linear issue a
+     sub-issues ask adds to or an update ask changes. */
   readonly target?: string;
   /* The repository, as owner/name, that a draft PR ask opens its PR on. */
   readonly repo?: string;
@@ -3450,6 +3486,24 @@ export function isWorkItemSnoozeRefusal(value: unknown): value is WorkItemSnooze
    may read and write, and PUT (Save) replaces the whole list. The go check
    and the relaunch hand them to desktop main as `extra_folders`. */
 export const FACTORY_PROJECT_EXTRA_FOLDERS_PATH = '/api/v1/factory/projects/{project_id}/extra-folders';
+/* Mirrored in cowork-server's cowork/factory/contract.py. GET reads a
+   Project's Shared context setting, and PATCH turns it on or off. While it
+   is on, every agent of the Project reads the Project's README, Context and
+   State pages and the other agents' notes and findings
+   (cowork/factory/shared_context.py). */
+export const FACTORY_PROJECT_SHARED_CONTEXT_PATH = '/api/v1/factory/projects/{project_id}/shared-context';
+
+/* Mirrored as SharedContext and SharedContextWrite in cowork-server's
+   cowork/factory/shared_context.py. */
+export interface ProjectSharedContext {
+  readonly project_id: string;
+  readonly enabled: boolean;
+}
+
+export interface ProjectSharedContextWrite {
+  readonly enabled: boolean;
+}
+
 /* Mirrored in cowork-server's cowork/factory/contract.py. The most extra
    folders one Project lists, and the longest path one may have. */
 export const EXTRA_FOLDERS_MAX = 16;
@@ -3955,6 +4009,18 @@ export const PR_FIX_REFUSALS = [
 ] as const;
 export type PrFixRefusal = (typeof PR_FIX_REFUSALS)[number];
 
+/* Mirrored as StartOwnPicks in cowork-server's cowork/factory/ask_records.py.
+   Which of a Start's picks the user made in the Start box. The picks also
+   hold the defaults the box filled in, so their values can't say. */
+export interface StartOwnPicks {
+  /** The harness, with Claude Code's sign-in. */
+  readonly harness: boolean;
+  /** The model, which comes from its harness's menu, so it goes with `harness`. */
+  readonly model: boolean;
+  /** The effort, with Ultracode. */
+  readonly effort: boolean;
+}
+
 export interface FactoryStartRequest {
   readonly request_id: string;
   readonly project_id: string;
@@ -3985,6 +4051,10 @@ export interface FactoryStartRequest {
    *  records the click as the go, and Start work starts at once. A request
    *  saved before the field reads as false. */
   readonly coordinator_prepares?: boolean;
+  /** Which of `pick`'s picks the user made. Start work's card opens on them
+   *  and keeps them over the coordinator's suggestion. Sent only with
+   *  `coordinator_prepares`, and only when the user made one. */
+  readonly own_picks?: StartOwnPicks;
 }
 
 /* Mirrored as Origin in cowork-server's cowork/factory/work_item_contracts.py.

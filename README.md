@@ -535,7 +535,7 @@ When a memory slot changes outside Cowork, open Memories or the project’s Rule
 
 An open work-item description refreshes when its Library note changes. The Factory Library refreshes an open page after an outside edit. Versions shows the suspected agent when one can be identified. [Library reader and watcher notices](FACTORY-DEV.md#factory-library)
 
-Plan shows the Linear team, priority, and complete ticket draft before creating an issue. Edit the draft on the card, then click **Create the ticket** to publish the text shown. Build asks once for the listed sub-issues. A later change to a linked issue shows the status, description, or relations it would change. These writes wait for a click in Cowork in both Manual and Auto.
+Plan shows the Linear team, priority, and complete ticket draft before creating an issue. Edit the draft on the card, then click **Create the ticket** to publish the text shown. After **Not now**, Build waits for the ticket, and Plan shows the card again when you ask for it. When the ticket can't be created any more, such as after the project's Linear team is removed, Build can start without it. A later change to a linked issue shows only the status, the passage of the description, or the relations it would change. One card for a split's sub-issues opens once a split writes its parts, which no released version does yet. These writes wait for a click in Cowork in both Manual and Auto.
 
 ### When macOS notifications are off for Factory
 

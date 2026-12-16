@@ -353,26 +353,40 @@
   "asks": {
     "linear": {
       "heading": {
-        "ticket": "Visível para outras pessoas · rascunho do tíquete",
-        "sub_issues": "Criar os subtíquetes das partes no Linear?",
+        "ticket": "Chega a outras pessoas · rascunho do ticket",
+        "sub_issues": "Criar os subtickets das partes no Linear?",
         "update": "Aplicar estas alterações no Linear?"
       },
       "action": {
-        "ticket": "Criar o tíquete",
-        "sub_issues": "Criar os subtíquetes",
-        "update": "Atualizar o tíquete"
+        "ticket": "Criar o ticket",
+        "sub_issues": "Criar os subtickets",
+        "update": "Atualizar o ticket"
       },
       "edit": "Editar o rascunho",
+      "agentDraft": "Usar o rascunho do agente",
       "title": "Título",
+      "titleLimit": "Use no máximo {limit, number} caracteres no título.",
       "description": "Descrição",
+      "descriptionLimit": "Use no máximo {limit, number} caracteres na descrição.",
       "status": "Status",
       "relation": "Relação",
+      "relations": {
+        "blocks": "{left} bloqueia {right}",
+        "related": "{left} se relaciona com {right}"
+      },
       "before": "Antes",
       "after": "Depois",
-      "empty": "Nenhum",
+      "added": "Adição",
+      "removed": "Remoção",
+      "empty": "Nenhuma",
       "teamPriority": "Equipe: {team} · Prioridade: {priority}",
-      "target": "Equipe: {team} · Tíquete: {issue}",
-      "waits": "O tíquete ficará visível para outras pessoas no Linear. A criação aguarda sua aprovação mesmo no modo automático."
+      "target": "Equipe: {team} · Ticket: {issue}",
+      "parent": "Ticket principal: {issue}",
+      "waits": "O ticket ficará visível para outras pessoas no Linear. A criação aguarda sua aprovação mesmo no modo automático.",
+      "refusals": {
+        "linear_changed": "Este cartão está desatualizado. Escolha “Agora não” e depois peça ao agente para mostrá-lo novamente.",
+        "linear_text_refused": "O Cowork não pode enviar este texto ao Linear. Encurte-o ou remova tudo o que pareça uma senha ou uma chave de acesso e tente novamente."
+      }
     },
     "rows": {
       "waiting": "{count, plural, one {# aguardando você} other {# aguardando você}}",
@@ -453,6 +467,10 @@
       "terminal": "Responda no terminal do agente",
       "draftPrTerminal": "Deixe a chamada passar no terminal do agente; nada chega ao GitHub até você escolher “Permitir uma vez” aqui.",
       "denied": "Negado por você",
+      "create_ticket": "Ticket aprovado por você",
+      "create_sub_issues": "Subtickets aprovados por você",
+      "update_issue": "Atualização aprovada por você",
+      "not_now": "Você escolheu “Agora não”",
       "remembered": "Regra aprovada por você",
       "timeUp": "Tempo esgotado",
       "conversationEnded": "Conversa encerrada",
@@ -463,6 +481,7 @@
       "holdLost": "O agente parou de aguardar",
       "pageSuperseded": "Há uma versão mais recente da página",
       "onAgentPage": "Responda na página do agente",
+      "agentWithdrew": "O agente retirou a solicitação",
       "engineWithdrew": "O mecanismo retirou a solicitação",
       "engineFailed": "O Cowork não conseguiu iniciar a aprovação",
       "questionCanceled": "O mecanismo cancelou a pergunta",
@@ -730,6 +749,13 @@
         "link": "Esta pasta agora é um link. Substitua o link pela pasta e procure arquivos novos outra vez.",
         "unreadable": "O Cowork não consegue abrir esta pasta. Verifique se o Cowork tem permissão para lê-la e procure arquivos novos outra vez."
       }
+    },
+    "sharedContext": {
+      "title": "Contexto compartilhado",
+      "lead": "Os agentes podem ler as páginas deste projeto e as notas e descobertas dos outros agentes.",
+      "loading": "Carregando o contexto compartilhado…",
+      "loadFailed": "Não foi possível carregar a configuração Contexto compartilhado deste projeto.",
+      "saveFailed": "Não foi possível salvar Contexto compartilhado. Tente novamente."
     },
     "teamSources": {
       "title": "Fontes da equipe",
@@ -1864,7 +1890,10 @@
       "keep_running": "Continua rodando",
       "save": "Salvo",
       "edit": "Editado e salvo",
-      "drop": "Descartado"
+      "drop": "Descartado",
+      "create_ticket": "Ticket aprovado",
+      "create_sub_issues": "Subtickets aprovados",
+      "update_issue": "Atualização aprovada"
     }
   },
   "skillLayers": {

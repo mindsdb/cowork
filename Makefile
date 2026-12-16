@@ -158,6 +158,8 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/test_claude_tab_access.py tests/factory/test_factory_credentials.py tests/test_capability_tokens.py \
 	  tests/test_runtime_credential.py tests/test_coding_anthropic_proxy.py tests/test_coding_inference_auth_wiring.py \
 	  tests/factory/test_note_continuation.py tests/factory/test_note_continuation_worktree.py tests/factory/test_session_resume.py \
+	  tests/factory/test_shared_context.py tests/factory/test_shared_context_reads.py tests/factory/test_shared_context_matrix.py \
+	  tests/factory/test_library_links.py \
 	  tests/factory/test_hosted_tab_relaunch.py tests/factory/test_hosted_tab_restorable.py tests/factory/test_stop_effort.py \
 	  tests/factory/test_codex_tab.py tests/factory/test_codex_hook_adapter.py tests/factory/test_codex_tab_handoffs.py \
 	  tests/factory/test_codex_permission_asks.py tests/factory/test_codex_tab_telemetry_asks.py \

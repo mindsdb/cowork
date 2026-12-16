@@ -6,7 +6,7 @@
  * always read alike.
  */
 import { Fragment, type ReactNode } from 'react';
-import { CLAUDE_QUESTION_TOOL, CODEX_QUESTION_TOOL, type DraftPr } from '../../../../shared/factory-contract';
+import { CLAUDE_QUESTION_TOOL, CODEX_QUESTION_TOOL, type DraftPr, type LinearWriteKind } from '../../../../shared/factory-contract';
 import { claudeQuestionHeading } from '../../../../shared/factory-notifications';
 import { isLongText, oneLineParts, oneLineText, shortText, textUnderOneLine } from '../../../../shared/factory-one-line';
 import { currentLocale } from '../../../lib/i18n';
@@ -286,6 +286,7 @@ export interface CloseCheckAskRow {
   kind?: string;
   summary: string;
   draft_pr?: DraftPr;
+  linear_kind?: LinearWriteKind;
   question_texts?: string[];
 }
 
@@ -294,7 +295,8 @@ export interface CloseCheckAskRow {
  * dialog, which list asks from the sidecar's close checks. The Drop dialog
  * lists none, since the sidecar's Drop check names no ask (_findings in
  * cowork-server's cowork/factory/work_item_lifecycle.py). A draft PR ask
- * reads its question (draftPrQuestion), as its card does. A Claude Code
+ * reads its question (draftPrQuestion), and a Linear ask its card's heading,
+ * as their cards do. A Claude Code
  * agent's own question reads its `question_texts` as its card does
  * (claudeQuestionHeading). Those rows carry no harness or source for
  * isHookQuestion or isCodexTabQuestion, so a question without texts is told
@@ -308,6 +310,7 @@ export interface CloseCheckAskRow {
  */
 export function closeCheckAskLine(ask: CloseCheckAskRow, t: Translate): ReactNode {
   if (ask.draft_pr) return draftPrQuestion(ask.draft_pr, t);
+  if (ask.linear_kind) return t('asks.linear.heading.' + ask.linear_kind, { ns: 'factory' });
   if (ask.question_texts) return shortLine(claudeQuestionHeading(ask.question_texts, t));
   const summaryLine = oneLineText(ask.summary) ? oneLine(ask.summary) : ask.summary;
   if (ask.kind !== undefined && ask.kind !== 'question') return summaryLine;

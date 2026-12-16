@@ -25,6 +25,12 @@ vi.mock('../../factory/projectSettings/libraryFolder', async importOriginal => (
     file_limit: 10_000, entry_limit: 200_000,
   })),
 }));
+/* The Factory card's Shared context row reads its own setting; its tests live beside it. */
+vi.mock('../../factory/projectSettings/sharedContext', async importOriginal => ({
+  ...await importOriginal(),
+  readSharedContext: vi.fn(async ({ projectId }) => ({ project_id: projectId, enabled: false })),
+  saveSharedContext: vi.fn(async ({ projectId, enabled }) => ({ project_id: projectId, enabled })),
+}));
 vi.mock('../../code/api', () => ({ codingApi }));
 vi.mock('../../factory/workPicks/api', async importOriginal => ({
   ...await importOriginal(), listKindPicks: vi.fn(),
@@ -44,6 +50,7 @@ import { host } from '../../../platform/host';
 import { FACTORY_PROJECT_EXTRA_FOLDERS_PATH } from '../../../../shared/factory-contract';
 import { listKindPicks } from '../../factory/workPicks/api';
 import { FACTORY_API_MARKERS, fetchFactoryVersion } from '../../factory/factoryVersion';
+import { saveSharedContext } from '../../factory/projectSettings/sharedContext';
 
 /* What a sidecar that predates API markers answers: its integer version. */
 const olderSidecar = (version) => ({ kind: 'version', version, markers: null, branch: null, commit: null });
@@ -575,6 +582,30 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
     } finally {
       fetchSpy.mockRestore();
     }
+  });
+
+  it("saves a changed Shared context switch with the dialog's Save changes, after the repositories, and clears it on Cancel", async () => {
+    const user = userEvent.setup({ delay: null });
+    listKindPicks.mockResolvedValue([]);
+    vi.mocked(saveSharedContext).mockClear();
+    render(<ProjectRepositories project={project} connections={[]} onOpenProjectKinds={vi.fn()} />);
+    let dialog = await openDialog(user);
+    let shared = await within(dialog).findByRole('switch', { name: 'Shared context' });
+    await waitFor(() => expect(shared).not.toHaveAttribute('aria-disabled', 'true'));
+    await user.click(shared);
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    dialog = await openDialog(user);
+    shared = await within(dialog).findByRole('switch', { name: 'Shared context' });
+    await waitFor(() => expect(shared).not.toHaveAttribute('aria-disabled', 'true'));
+    expect(shared).not.toBeChecked();
+    await user.click(shared);
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(codingApi.updateProject).toHaveBeenCalledTimes(1);
+    expect(saveSharedContext).toHaveBeenCalledExactlyOnceWith({ projectId: project.id, enabled: true });
+    expect(codingApi.updateProject.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(saveSharedContext).mock.invocationCallOrder[0]);
   });
 
   /* A Library folder's Save can't be undone, so only the row's own Save

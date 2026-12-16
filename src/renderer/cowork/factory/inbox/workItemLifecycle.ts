@@ -1,7 +1,7 @@
-import type { DraftPr } from '../../../../shared/factory-contract';
+import { LINEAR_WRITE_KINDS, type DraftPr, type LinearWriteKind } from '../../../../shared/factory-contract';
 import { authFetch, BASE } from '../../api';
 import { parseDraftPr } from '../asks/types';
-import { MalformedBody, record, text } from '../health/parseHelpers';
+import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import { optionalTexts } from './inboxModel';
 
 import type { LifecycleOperation } from './workItemLifecycleJournal';
@@ -17,6 +17,9 @@ export interface CheckedAsk extends ScopedFinding {
   /* A draft PR ask's push and PR, from which the close dialog words the
      ask's question in the window's language; missing on every other ask. */
   draft_pr?: DraftPr;
+  /* What a Linear ask writes, from which the close dialog words it as its
+     card's heading does; missing on every other ask. */
+  linear_kind?: LinearWriteKind;
   /* A Claude Code agent's own question's texts, from which the close dialog
      words it as its card does, since its summary is only its tool's name;
      missing on every other ask. */
@@ -53,11 +56,13 @@ function resultItems(body: Record<string, unknown>) {
 function checkedAsks(value: unknown): CheckedAsk[] {
   if (!Array.isArray(value)) throw new MalformedBody();
   return value.map(entry => {
-    const { work_item_id, ask_id, summary, draft_pr, question_texts } = record(entry);
+    const { work_item_id, ask_id, summary, draft_pr, linear_kind, question_texts } = record(entry);
     if (typeof work_item_id !== 'string' || typeof ask_id !== 'string' || typeof summary !== 'string') throw new MalformedBody();
     const draftPr = parseDraftPr(draft_pr);
+    const linearKind = linear_kind == null ? null : oneOf(LINEAR_WRITE_KINDS, linear_kind);
     const questionTexts = optionalTexts(question_texts);
-    return { work_item_id, ask_id, summary, ...(draftPr && { draft_pr: draftPr }), ...(questionTexts && { question_texts: questionTexts }) };
+    return { work_item_id, ask_id, summary, ...(draftPr && { draft_pr: draftPr }), ...(linearKind && { linear_kind: linearKind }),
+      ...(questionTexts && { question_texts: questionTexts }) };
   });
 }
 

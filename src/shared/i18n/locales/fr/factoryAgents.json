@@ -276,6 +276,7 @@
     "title": "Démarrer un agent sur cet élément de travail",
     "next": "Démarrer {agent}",
     "after": "Après la validation de {agent}",
+    "afterTicket": "Après le ticket Linear",
     "afterHandoff": "Après le passage de relais de {agent}",
     "starting": "Démarrage…",
     "checking": "Vérification…",

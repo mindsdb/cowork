@@ -171,6 +171,10 @@ it('sends work_item_id only for a to-do’s draft, and update_page_id only for a
     work_kind: 'small_fix', pick: draft.pick, opening: null, memory_level: 'warning',
   });
   expect(startRequestBody({ ...draft, coordinatorPrepares: true })).toMatchObject({ coordinator_prepares: true });
+  /* The sidecar refuses `own_picks` on a Start that waits on no card. */
+  const ownPicks = { harness: true, model: false, effort: false };
+  expect(startRequestBody({ ...draft, coordinatorPrepares: true, ownPicks })).toMatchObject({ coordinator_prepares: true, own_picks: ownPicks });
+  expect(startRequestBody({ ...draft, ownPicks })).not.toHaveProperty('own_picks');
   expect(plain).not.toHaveProperty('work_item_id');
   expect(plain).not.toHaveProperty('update_page_id');
   const todo = startRequestBody({ ...draft, workItemId: receipt.id, noteBaseVersion: 3 });

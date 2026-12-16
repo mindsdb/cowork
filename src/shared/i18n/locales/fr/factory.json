@@ -363,16 +363,30 @@
         "update": "Mettre à jour le ticket"
       },
       "edit": "Modifier le brouillon",
+      "agentDraft": "Utiliser le brouillon de l’agent",
       "title": "Titre",
+      "titleLimit": "Utilisez au maximum {limit, number} caractères dans le titre.",
       "description": "Description",
+      "descriptionLimit": "Utilisez au maximum {limit, number} caractères dans la description.",
       "status": "Statut",
       "relation": "Relation",
+      "relations": {
+        "blocks": "{left} bloque {right}",
+        "related": "{left} est lié à {right}"
+      },
       "before": "Avant",
       "after": "Après",
-      "empty": "Aucun",
+      "added": "Ajout",
+      "removed": "Suppression",
+      "empty": "Aucune",
       "teamPriority": "Équipe : {team} · Priorité : {priority}",
       "target": "Équipe : {team} · Ticket : {issue}",
-      "waits": "Le ticket sera visible par les autres dans Linear. Même en mode Auto, cliquez sur « Créer le ticket » pour le publier."
+      "parent": "Ticket parent : {issue}",
+      "waits": "Le ticket sera visible par les autres dans Linear. Même en mode Auto, cliquez sur « Créer le ticket » pour le publier.",
+      "refusals": {
+        "linear_changed": "Cette carte n’est plus à jour. Choisissez « Pas maintenant », puis demandez à l’agent de l’afficher à nouveau.",
+        "linear_text_refused": "Cowork ne peut pas envoyer ce texte à Linear. Raccourcissez-le ou retirez tout ce qui ressemble à un mot de passe ou à une clé d’accès, puis réessayez."
+      }
     },
     "rows": {
       "waiting": "{count, plural, one {# en attente de vous} other {# en attente de vous}}",
@@ -453,6 +467,10 @@
       "terminal": "Répondez dans son terminal",
       "draftPrTerminal": "Laissez passer l’appel dans son terminal ; rien n’atteint GitHub tant que vous ne choisissez pas « Autoriser une fois » ici.",
       "denied": "Refusé par vous",
+      "create_ticket": "Ticket approuvé par vous",
+      "create_sub_issues": "Sous-tickets approuvés par vous",
+      "update_issue": "Mise à jour approuvée par vous",
+      "not_now": "Vous avez choisi « Pas maintenant »",
       "remembered": "Règle approuvée par vous",
       "timeUp": "Délai écoulé",
       "conversationEnded": "Conversation terminée",
@@ -463,6 +481,7 @@
       "holdLost": "L’agent n’attend plus",
       "pageSuperseded": "Une version plus récente de la page est disponible",
       "onAgentPage": "Répondez sur la page de l’agent",
+      "agentWithdrew": "L’agent a retiré la demande",
       "engineWithdrew": "Le moteur a retiré la demande",
       "engineFailed": "Cowork n’a pas pu lancer l’approbation",
       "questionCanceled": "Le moteur a annulé la question",
@@ -730,6 +749,13 @@
         "link": "Ce dossier est désormais un lien. Remplacez le lien par le dossier, puis relancez la recherche de nouveaux fichiers.",
         "unreadable": "Cowork ne peut pas ouvrir ce dossier. Vérifiez que Cowork a le droit de le lire, puis relancez la recherche de nouveaux fichiers."
       }
+    },
+    "sharedContext": {
+      "title": "Contexte partagé",
+      "lead": "Les agents peuvent lire les pages de ce projet ainsi que les notes et résultats de ses autres agents.",
+      "loading": "Chargement du contexte partagé…",
+      "loadFailed": "Impossible de charger le paramètre Contexte partagé de ce projet.",
+      "saveFailed": "Impossible d’enregistrer Contexte partagé. Réessayez."
     },
     "teamSources": {
       "title": "Sources d’équipe",
@@ -1864,7 +1890,10 @@
       "keep_running": "Continue",
       "save": "Enregistré",
       "edit": "Modifié et enregistré",
-      "drop": "Abandonné"
+      "drop": "Abandonné",
+      "create_ticket": "Ticket approuvé",
+      "create_sub_issues": "Sous-tickets approuvés",
+      "update_issue": "Mise à jour approuvée"
     }
   },
   "skillLayers": {
