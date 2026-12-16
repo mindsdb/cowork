@@ -8,17 +8,19 @@ import { sampleLabel } from './taskModes';
 // sample's FULL prompt (the visible label is just the list text) via
 // onPick; it never sends — the user edits first.
 //
+// `className` sets the space above, for a caller with its own heading.
+//
 // Styling notes: Tailwind utilities (no globals.css entries). Hover rules
 // are gated behind (hover:hover) and (pointer:fine) via arbitrary variants;
 // the stagger delay rides a --stagger CSS var built from the motion tokens,
 // so reduced motion (tokens zeroed) makes the entrance instant. Card/row class strings stay whole
 // literals in each ternary branch — Tailwind's scanner can't see through
 // interpolation.
-export default function TaskModeSamples({ mode, onPick }) {
+export default function TaskModeSamples({ mode, onPick, className = 'mt-[28px]' }) {
   const { t } = useTranslation('chat');
   const isCards = mode.samplesVariant === 'cards';
   return (
-    <div className="mt-[28px] w-full max-w-[var(--composer-max-width,640px)]">
+    <div className={`${className} w-full max-w-[var(--composer-max-width,640px)]`}>
       {isCards && (
         <div className="mx-[2px] mb-3 text-[13px] font-semibold text-[var(--text-strong)] opacity-0 [animation:fadein-up_var(--dur-layout)_var(--ease-out)_var(--dur-stagger)_both]">
           {t('taskModes.samplePrompts')}
