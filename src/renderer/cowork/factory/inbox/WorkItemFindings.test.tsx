@@ -39,6 +39,8 @@ describe("the work item page's Findings card", () => {
     render(<WorkItemFindings pages={PAGES} agents={[review]} onOpenFinding={vi.fn()} />);
     const card = screen.getByRole('group', { name: 'Findings' });
     expect(card.querySelector('.factory-panel-card__count')).toHaveTextContent(/^3$/);
+    /* A screen reader hears what the count counts, not "Findings3". */
+    expect(within(card).getByRole('button', { expanded: true })).toHaveAccessibleName('Findings 3 pages');
     const rows = within(card).getAllByRole('button').filter(button => button.classList.contains('factory-wi-findings__row'));
     expect(rows.map(row => [row.querySelector('.factory-wi-findings__title')?.textContent, row.querySelector('.factory-wi-findings__meta')?.textContent]))
       .toEqual([
@@ -46,8 +48,11 @@ describe("the work item page's Findings card", () => {
         ['Where the sync job calls the API', `Build·today, ${clock(minutesAgo(40))}`],
         ['A note with no writer', `today, ${clock(minutesAgo(90))}`],
       ]);
-    expect(rows[0]).toHaveAccessibleName(`PR #812: the backoff had no upper wait, a findings note by Review, today, ${clock(minutesAgo(3))}`);
-    expect(rows[2]).toHaveAccessibleName(`A note with no writer, a findings note, today, ${clock(minutesAgo(90))}`);
+    /* A row's name says no kind, since a work item's pages are plans and
+       answers as well as findings. */
+    expect(rows[0]).toHaveAccessibleName(`PR #812: the backoff had no upper wait, by Review, today, ${clock(minutesAgo(3))}`);
+    expect(rows[2]).toHaveAccessibleName(`A note with no writer, today, ${clock(minutesAgo(90))}`);
+    expect(within(card).getByRole('list')).toHaveAccessibleName('Pages, newest first');
     const time = rows[0].querySelector('time');
     expect(time).toHaveAttribute('datetime', minutesAgo(3));
     expect(time).toHaveAttribute('title', new Date(minutesAgo(3)).toLocaleString('en', { dateStyle: 'full', timeStyle: 'short' }));

@@ -740,9 +740,7 @@
   },
   "agent": {
     "position": "Agent {position} of {total}",
-    "waitingOnYou": "Waiting on you",
     "signOffStep": {
-      "name": "Sign-off",
       "open": "Sign-off, waiting on you. Open the sign-off.",
       "signedOff": "Signed off {time}"
     },
@@ -751,7 +749,10 @@
       "head": "You signed off {time}, and {agent} has not started its next turn.",
       "line": "Continue sends {agent} the line that a sign-off sends, so its next turn starts.",
       "button": "Continue",
-      "failed": "Continue didn’t reach {agent}. Try again."
+      "failed": "Continue didn’t reach {agent}. Try again.",
+      "notDue": "{agent} already went on after your sign-off, so Continue has nothing to send.",
+      "onItsWay": "The sign-off line is on its way to {agent}. If {agent} doesn’t start soon, try again.",
+      "queued": "The sign-off line waits in {agent}’s queue, under its Terminal."
     },
     "messages": "Messages",
     "terminalUnavailable": "This agent’s Terminal is unavailable.",

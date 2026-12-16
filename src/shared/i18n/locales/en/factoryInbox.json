@@ -435,7 +435,8 @@
     "agentCount": "{count, plural, one {# agent} other {# agents}}",
     "views": "Work item views",
     "overview": "Overview",
-    "rightHalf": "What waits on you, the agents, the findings and the details",
+    "rightHalf": "The agents, the findings and the details",
+    "waits": "What waits on you",
     "cardsToggle": "Details",
     "findingsFailed": "Couldn’t load this work item’s findings.",
     "descriptionFailed": "Couldn’t load the description’s history.",
@@ -446,15 +447,6 @@
       "todo": "To-do"
     },
     "groupDone": "Done",
-    "rowState": {
-      "waiting": "Waiting on you",
-      "working": "Working",
-      "signed_off": "Signed off {time}",
-      "idle": "Idle",
-      "done": "Done",
-      "stopped": "Stopped",
-      "failed": "Failed"
-    },
     "cards": {
       "description": "Description",
       "findings": "Findings",
@@ -463,9 +455,10 @@
       "cost": "Time and cost"
     },
     "findings": {
-      "list": "Findings notes, newest first",
-      "rowBy": "{title}, a findings note by {agent}, {date}",
-      "row": "{title}, a findings note, {date}"
+      "list": "Pages, newest first",
+      "rowBy": "{title}, by {agent}, {date}",
+      "row": "{title}, {date}",
+      "count": "{count, plural, one {# page} other {# pages}}"
     },
     "properties": {
       "due": "Due",
@@ -481,8 +474,8 @@
       "none": "No steps yet.",
       "done": "Done",
       "notStarted": "Not started",
-      "waitsOnYou": "waits on you",
-      "waitsOnYouStep": "{step} · waits on you",
+      "waitsOnYou": "waiting on you",
+      "waitsOnYouStep": "{step} · waiting on you",
       "current": "In progress"
     },
     "cost": {
@@ -537,7 +530,8 @@
       }
     },
     "description": {
-      "addedBy": "{agent}, {time}:"
+      "addedBy": "{agent}, {time}:",
+      "none": "No description yet."
     },
     "controls": {
       "notOpen": "This work item isn’t in progress.",

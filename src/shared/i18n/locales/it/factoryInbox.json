@@ -435,7 +435,8 @@
     "agentCount": "{count, plural, one {# agente} other {# agenti}}",
     "views": "Viste dell’elemento di lavoro",
     "overview": "Panoramica",
-    "rightHalf": "Ciò che attende te, gli agenti, i risultati e i dettagli",
+    "rightHalf": "Gli agenti, i risultati e i dettagli",
+    "waits": "Ciò che attende te",
     "cardsToggle": "Dettagli",
     "findingsFailed": "Impossibile caricare i risultati di questo elemento di lavoro.",
     "descriptionFailed": "Impossibile caricare la cronologia della descrizione.",
@@ -446,15 +447,6 @@
       "todo": "Da fare"
     },
     "groupDone": "Fatto",
-    "rowState": {
-      "waiting": "In attesa di te",
-      "working": "Al lavoro",
-      "signed_off": "Approvato {time}",
-      "idle": "Inattivo",
-      "done": "Completato",
-      "stopped": "Arrestato",
-      "failed": "Non riuscito"
-    },
     "cards": {
       "description": "Descrizione",
       "findings": "Risultati",
@@ -463,9 +455,10 @@
       "cost": "Tempo e costo"
     },
     "findings": {
-      "list": "Note dei risultati, dalla più recente",
-      "rowBy": "{title}, una nota dei risultati di {agent}, {date}",
-      "row": "{title}, una nota dei risultati, {date}"
+      "list": "Pagine, dalla più recente",
+      "rowBy": "{title}, di {agent}, {date}",
+      "row": "{title}, {date}",
+      "count": "{count, plural, one {# pagina} other {# pagine}}"
     },
     "properties": {
       "due": "Scadenza",
@@ -537,7 +530,8 @@
       }
     },
     "description": {
-      "addedBy": "{agent}, {time}:"
+      "addedBy": "{agent}, {time}:",
+      "none": "Ancora nessuna descrizione."
     },
     "controls": {
       "notOpen": "Questo elemento di lavoro non è in corso.",

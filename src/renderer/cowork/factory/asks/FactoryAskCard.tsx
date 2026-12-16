@@ -1283,7 +1283,10 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
       {planParts}
       {noReport}
     </div>;
-    const rowKind = errorMessage !== null ? t('asks.rows.error') : headings.next ?? kind;
+    /* The row's kind column reads a sign-off as Sign-off, as History's does
+       and the boards draw it. */
+    const rowKind = errorMessage !== null ? t('asks.rows.error')
+      : headings.next ?? (ask.kind === 'sign_off' ? t('history.kinds.sign_off') : kind);
     /* A Claude Code agent's own plan and question name their tool in the
        summary, so the row says what is ready, or asks the question. */
     const hookLine = planWords ? planWords.ready : hookQuestion ? hookQuestionHeading(ask, t) ?? summary : null;

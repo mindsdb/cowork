@@ -500,3 +500,73 @@ test.describe("a Claude Code agent's own plan and question", () => {
     expect(await axeViolations(page, ...plans)).toEqual([]);
   });
 });
+
+/* Review's page while its sign-off waits and once you signed it off
+   (R14-AgentTerm-k3-Waiting and -SignedOff, drawn dark): the waiting chip's
+   6% warning fill, a step not started in the surface fill and the ink, the
+   page's 22px gutter, Continue right under the agent line with no row
+   between them, 10px under an open ask's row, and 10px over the Terminal. */
+test.describe("an agent's sign-off on its page", () => {
+  async function openSignOff(page: Page, query: string) {
+    await page.setViewportSize({ width: 1440, height: 850 });
+    await page.goto('/agent.html' + query);
+  }
+
+  /* A computed color's channels from 0 to 255 and its alpha, from rgb(),
+     rgba() or the color(srgb …) a color-mix() computes to. */
+  function channels(color: string): [number, number, number, number] {
+    const srgb = /^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)$/.exec(color);
+    if (srgb) {
+      const [red, green, blue] = srgb.slice(1, 4).map(part => Math.round(Number(part) * 255));
+      return [red, green, blue, Number(srgb[4] ?? 1)];
+    }
+    const rgb = /^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/.exec(color);
+    if (!rgb) throw new Error(`unread color ${color}`);
+    return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3]), Number(rgb[4] ?? 1)];
+  }
+
+  /* How far `locator` starts from the page's left edge. */
+  const inset = async (page: Page, locator: Locator) => (await box(locator)).x - (await box(page.locator('section.factory-agent-tab'))).x;
+
+  test('the waiting Sign-off step has the 6% warning fill, and a step not started the surface fill and the ink', async ({ page }) => {
+    await openSignOff(page, '?case=sign-off-waiting');
+    const waiting = page.getByRole('button', { name: 'Sign-off, waiting on you. Open the sign-off.' });
+    await expect(waiting).toBeVisible();
+    const [red, green, blue, alpha] = channels(await style(waiting, 'background-color'));
+    expect([red, green, blue]).toEqual([251, 191, 36]);
+    expect(alpha).toBeCloseTo(0.06, 3);
+    const later = page.locator('.factory-agent-tab__steps li').last().locator('.factory-agent-tab__step');
+    await expect(later).toHaveText('Ask for reviews');
+    expect(await style(later, 'background-color')).toBe('rgb(14, 22, 38)');
+    expect(await style(later, 'color')).toBe('rgb(242, 246, 255)');
+    expect(await inset(page, page.locator('.factory-agent-tab__cards'))).toBe(EDGE);
+  });
+
+  test('the page keeps the 22px gutter, and Continue sits 10px over the Terminal', async ({ page }) => {
+    await openSignOff(page, '?case=signed-off');
+    const continueCard = page.locator('.factory-agent-continue');
+    await expect(continueCard.getByRole('group', { name: 'Continue Review' })).toBeVisible();
+    const terminal = page.locator('.factory-agent__terminal');
+    await expect(terminal).toBeVisible();
+    for (const part of [page.locator('.factory-agent-tab__title'), page.locator('.factory-agent-tab__steps li').first(),
+      page.locator('.factory-agent__line'), continueCard, terminal]) {
+      expect.soft(await inset(page, part)).toBe(EDGE);
+    }
+    const above = await box(continueCard);
+    expect((await box(terminal)).y - (above.y + above.height)).toBe(10);
+    /* The cards' box stays in the page with no row in it, and adds nothing. */
+    const line = page.locator('.factory-agent__line');
+    const lineBox = await box(line);
+    expect(above.y - (lineBox.y + lineBox.height)).toBeCloseTo(parseFloat(await style(line, 'margin-bottom')), 1);
+    await expect(page.getByText(/^Signed off today, \d/)).toBeVisible();
+  });
+
+  test("Continue sits 10px under an open ask's row", async ({ page }) => {
+    await openSignOff(page, '?case=signed-off&ask=page-question');
+    await expect(page.getByRole('region', { name: '1 waiting on you' })).toBeVisible();
+    const continueCard = page.locator('.factory-agent-continue');
+    await expect(continueCard.getByRole('group', { name: 'Continue Review' })).toBeVisible();
+    const cards = await box(page.locator('.factory-agent-tab__cards'));
+    expect((await box(continueCard)).y - (cards.y + cards.height)).toBeCloseTo(10, 1);
+  });
+});
