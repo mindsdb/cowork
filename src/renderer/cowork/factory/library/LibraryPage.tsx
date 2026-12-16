@@ -43,7 +43,7 @@ import { useAgentResume } from '../resume/AgentResume';
 import { useLibraryTray } from './useLibraryTray';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { updatePageItems } from './updatePageAction';
-import { labelBlocks, type BlockLabel } from '../inbox/workItemView';
+import { blockLabelLines, labelBlocks, type BlockLabel } from '../inbox/workItemView';
 import { acceptsFactoryShortcut, dialogOwnsFactoryKeys } from '../keys/factoryKeys';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { useElementWidthOf } from '../../hooks/useElementWidth';
@@ -290,7 +290,8 @@ interface WorkItemDescriptionProps {
   /** False for a to-do, which runs no agents: its edit line names the user alone. */
   agentsEdit?: boolean;
   /* Labels the reader draws at the start of the blocks agents added, such
-     as "Build, 12 min ago:" (labelBlocks). */
+     as "Build, 12 min ago:", in the Markdown (labelBlocks) or before a
+     block that has no place for one (blockLabelLines). */
   blockLabels?: readonly BlockLabel[];
   /* In Edit, the editor fills the height its container gives it, as the
      work item page's left half does. Read keeps its own height. */
@@ -324,6 +325,7 @@ function Description({
   const { page, error, retry } = usePage(pageId, fileRead);
   const pageBody = page?.body_markdown;
   const labeledBody = useMemo(() => pageBody === undefined || !blockLabels ? null : labelBlocks(pageBody, blockLabels), [pageBody, blockLabels]);
+  const lineLabels = useMemo(() => pageBody === undefined || !blockLabels ? null : blockLabelLines(pageBody, blockLabels), [pageBody, blockLabels]);
   const box = useRef<HTMLElement>(null);
   const headingId = useId();
   const links = useRef<AbortController | null>(null);
@@ -427,7 +429,8 @@ function Description({
               <div className={diff ? 'hidden' : fills ? 'flex min-h-32 flex-1 flex-col' : 'flex min-h-32 max-h-[60vh] flex-col'}>{edit.body}</div>
               <StatusRegion lines={edit.afterBody} />
             </> : !diff && (page
-              ? onOpenPage ? <MarkdownContent text={labeledBody ?? page.body_markdown} reader readerPageId={pageId} onLibraryLink={openNoteLink} />
+              ? onOpenPage ? <MarkdownContent text={labeledBody ?? page.body_markdown} reader readerPageId={pageId} onLibraryLink={openNoteLink}
+                lineLabels={lineLabels} />
                 : <p className="m-0 whitespace-pre-wrap break-words select-text">{page.body_markdown}</p>
               : !error && <span role="status">{t('loading')}</span>)}
             {diff && <VersionDiff pageId={pageId} {...diff} agent={null} writerSessionId={null}

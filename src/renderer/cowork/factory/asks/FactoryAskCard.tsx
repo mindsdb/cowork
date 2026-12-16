@@ -38,6 +38,7 @@ import {
   useKeptContent,
 } from './AskRow';
 import { PlanBox, PlanLineWait, planFirstLine, PlanPickRows, planRestartLine, UntypedNoteAlert } from './PlanAsk';
+import { ScrollBox } from './ScrollBox';
 import { useAskDraft, usePlanRowsDraft } from './askDrafts';
 import { openingPlanRows, planRestart } from './planRestart';
 import { openFactoryAgentPage } from '../agent/agentPage';
@@ -439,26 +440,52 @@ function overLimit(text: string, max: number): boolean {
 
 /* A hand-off's or a plan's text as Markdown, with its line breaks as
    written: in a row's Details, in History's, and on the card under a
-   hand-off's one line. */
-function AskText({ text }: { text: string }) {
-  return <MarkdownContent text={text} softBreaks neutralizeLoopback enableForms={false} enableCharts={false} />;
+   hand-off's one line. Sign off adds the text to the work item's
+   description as written, so the words Markdown would hide show as text
+   (MarkdownContent's asWritten): raw HTML, link definitions, footnotes,
+   images, link targets and titles, code fence labels, every table cell
+   and formulas as text. A code line past the box's edge is marked.
+   `headingShift` moves the text's headings under the view's own: 3 on the
+   card, under its h3 question, and 1 in a Details popup, under its h2
+   title. */
+function AskText({ text, headingShift }: { text: string; headingShift: number }) {
+  return <MarkdownContent text={text} softBreaks neutralizeLoopback enableForms={false} enableCharts={false}
+    asWritten codeOverflowCue headingShift={headingShift} />;
+}
+
+/* A hand-off's text on its card, under the question or in its fold, in a
+   box named Hand-off that scrolls on its own (ScrollBox). In the window's
+   smallest size the box is about 96 px tall, so while it cuts the text, a
+   Details link under it opens the whole summary in a popup, as a row's
+   Details does. The link is named after the card's question, whose id is
+   `questionId`, as a row's Details is named after its row. */
+function HandoffBox({ text, id, questionId, onDetails }: { text: string; id?: string; questionId: string; onDetails: () => void }) {
+  const { t } = useTranslation('factory');
+  const detailsId = useId();
+  return <ScrollBox label={t('asks.details.handoff')} className="factory-ask__summary factory-ask-details__text"
+    frameClassName="factory-ask__summary-frame" id={id} text={text}
+    more={<button type="button" id={detailsId} className="factory-ask__link factory-ask__read-whole" aria-haspopup="dialog"
+      aria-labelledby={`${detailsId} ${questionId}`} onClick={onDetails}>{t('asks.rows.details')}</button>}>
+    <AskText text={text} headingShift={3} />
+  </ScrollBox>;
 }
 
 /* A hand-off's summary on a card that proposes its next agent, under the
-   card's Start box: a Hand-off disclosure, closed until the user opens it,
-   which opens the summary as Markdown, without the line the card's question
-   says, in the box a sign-off card's text scrolls in (.factory-ask__summary).
-   Start stays above it, so opening it never moves Start. */
-function HandoffFold({ text }: { text: string }) {
+   card's Start box: a Hand-off disclosure, open until the user closes it,
+   which shows the summary as Markdown, without the line the card's question
+   says, in the box a sign-off card's text scrolls in (HandoffBox). The
+   boards draw a next-agent card's summary open, so the fold starts open.
+   Start stays above it, so closing it never moves Start. */
+function HandoffFold({ text, questionId, onDetails }: { text: string; questionId: string; onDetails: () => void }) {
   const { t } = useTranslation('factory');
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const textId = useId();
   return <div className="factory-ask__fold">
     <button type="button" className="factory-ask__fold-toggle" aria-expanded={open} aria-controls={open ? textId : undefined}
       onClick={() => setOpen(shown => !shown)}>
       <ChevronDown aria-hidden="true" size={13} className="factory-ask__fold-chevron" />{t('asks.details.handoff')}
     </button>
-    {open && <div id={textId} className="factory-ask__summary factory-ask-details__text"><AskText text={text} /></div>}
+    {open && <HandoffBox text={text} id={textId} questionId={questionId} onDetails={onDetails} />}
   </div>;
 }
 
@@ -1148,7 +1175,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
             {proposalShown && !row && <ProposalStart ask={ask} proposal={proposal.proposal} startable={proposal.startable} route={route ?? undefined}
               refusalNote={launchNote} onAnswer={onAnswer} onOutcome={onOutcome} onStarted={onStarted} onStartRefused={() => setStartRefused(true)}
               ready={startReady} projectId={ask.project_id} recovery={recovery} models={models} modelMeta={modelMeta} onNotNow={notNow}
-              underStart={headings.handoffFold && <HandoffFold text={headings.handoffFold} />} />}
+              underStart={headings.handoffFold && <HandoffFold text={headings.handoffFold} questionId={radioGroupId + '-summary'}
+                onDetails={() => setDetailsOpen(true)} />} />}
             {/* A draft PR card's question and lines already say what Allow
                 once runs, so the tool grant that every draft PR ask carries
                 draws no box of its own. */}
@@ -1282,7 +1310,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
         <article ref={cardElement} className="factory-ask factory-ask--details factory-ask--history" tabIndex={-1}>
           <div className="factory-ask-details__panel">
             {shownText ? <div className="factory-ask-details__text">
-              <AskText text={shownText} />
+              <AskText text={shownText} headingShift={1} />
             </div> : headings.question && <h3 className="code-decision-tray__question">{headings.question}</h3>}
             <div className="factory-ask__rest">{restContent}</div>
             {startLine && <div className="code-decision-tray__detail">
@@ -1310,7 +1338,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     const tabs: DetailsTab[] = [...(textTab ? ['text' as const] : []), ...(checksTab ? ['checks' as const] : [])];
     const tab = tabs.includes(detailsTab) ? detailsTab : tabs[0];
     const textPanel = <div className="factory-ask-details__text">
-      {detailsText && <AskText text={detailsText} />}
+      {detailsText && <AskText text={detailsText} headingShift={1} />}
       {planParts}
       {noReport}
     </div>;
@@ -1334,9 +1362,12 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     /* A row carries the answers that need nothing typed: a question's fields,
        a send-back's note and Remember's rule wait in Details. A Claude Code
        agent's plan offers Approve plan, with the input the user typed in
-       Details, and Keep planning waits in Details. */
+       Details, and Keep planning waits in Details. Plan's draft offers no
+       Sign off on its row: Sign off adds the whole draft to the work item's
+       description, so the user signs off in Details, where the draft shows. */
     const typed = pageQuestion || ask.kind === 'question';
-    const showPrimary = !typed && !proposalShown;
+    const planDraft = handoff?.kind === 'sign_off' && handoff.flow_agent === 'start_work';
+    const showPrimary = !typed && !proposalShown && !planDraft;
     const showSecondary = !sendsBack && ask.kind !== 'question' && !hookPlan;
     /* A Claude Code agent's own question of one choice among a few takes a
        click on the row. Any other waits in Details, which the row's Answer
@@ -1446,7 +1477,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
      plain text. */
   const cardClass = draftPr ? 'factory-ask factory-ask--draft-pr' : anton && !open ? 'factory-ask factory-ask--closed'
     : planLive ? 'factory-ask factory-ask--plan' : 'factory-ask';
-  return (
+  return (<>
     <div role="presentation" className="contents"
       onFocus={event => { if (event.target === cardElement.current) setFolded(false); }}
       onKeyDown={folded ? undefined : keyDown}>
@@ -1466,9 +1497,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
           {headings.question && <h3 id={radioGroupId + '-summary'} className="code-decision-tray__question">{headings.question}</h3>}
           {/* The text of a hand-off's summary of more than one line, under
               the one line that names it. A folded card keeps the line. */}
-          {headings.handoffText && !folded && <div className="factory-ask__summary factory-ask-details__text">
-            <AskText text={headings.handoffText} />
-          </div>}
+          {headings.handoffText && !folded && <HandoffBox text={headings.handoffText} questionId={radioGroupId + '-summary'}
+            onDetails={() => setDetailsOpen(true)} />}
           {folded && estimate && <p className="factory-ask__estimate">{estimate}</p>}
           {(!folded || (proposal && (open || !recovery))) && <div className="factory-ask__rest" hidden={folded}>{restContent}</div>}
           {/* The words Cowork didn't type stay in view, folded or closed. */}
@@ -1487,5 +1517,16 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     </article>
     {answerBelow && <p className="factory-ask__answer-below">{t('asks.answerBelow')}</p>}
     </div>
-  );
+    {/* The whole summary, from the Details under a box that cuts it
+        (HandoffBox), to read: the card keeps its answers. It sits outside
+        the card's wrapper, so Escape in it closes it and never folds the
+        card. It holds nothing to keep, so it renders only while open. */}
+    {detailsOpen && <AskDetails open onClose={() => setDetailsOpen(false)} title={headings.next ?? label} subtitle={line} content={detailsContent}>
+      <article className="factory-ask factory-ask--details" tabIndex={-1}>
+        <div className="factory-ask-details__panel">
+          <div className="factory-ask-details__text"><AskText text={summary} headingShift={1} /></div>
+        </div>
+      </article>
+    </AskDetails>}
+  </>);
 }

@@ -64,7 +64,7 @@ import {
 } from './inboxModel';
 import { duration, remindedWhen, retainedLabel } from './inboxLabels';
 import { REMIND_ANCHOR_ATTRIBUTE } from './WorkItemRemindHost';
-import { workItemFileRead, type InboxLoad } from './useFactoryInbox';
+import { workItemFileRead, workItemPagesRead, type InboxLoad } from './useFactoryInbox';
 import { WorkItemAgents, type OpenAgent } from './WorkItemAgents';
 import { WorkItemFindings, type OpenFinding } from './WorkItemFindings';
 import { ActivityList, ActivityView, agentName } from './WorkItemActivity';
@@ -214,10 +214,10 @@ export function WorkItemPage({ entry, load, ...rest }: WorkItemPageProps) {
   return <LoadedWorkItemPage entry={entry} load={load} {...rest} />;
 }
 
-/* The description card's labels: "Build, 12 min ago:" over each block an
-   agent's version added, by that version's agent and its age, which reads
-   in minutes, hours or days. It keeps the clock here, so the page doesn't
-   render again each time the labels' ages move. */
+/* The description card's labels: "Build, 12 min ago:" at the spot of each
+   block an agent's version added (addedBlocks), by that version's agent and
+   its age, which reads in minutes, hours or days. It keeps the clock here,
+   so the page doesn't render again each time the labels' ages move. */
 function LabeledDescription({ changes, agents, ...props }: Parameters<typeof WorkItemDescription>[0] & {
   changes: readonly DescriptionChange[]; agents: readonly InboxAgent[];
 }) {
@@ -230,7 +230,7 @@ function LabeledDescription({ changes, agents, ...props }: Parameters<typeof Wor
         agent: agentName(t, versionAgent(version, byId), version.actor_name ?? version.actor.name),
         time: t('workItemPage.activity.ago', { time: duration(t, version.created_at, now) }),
       });
-      return blocks.map(line => ({ line, label }));
+      return blocks.map(({ spot }) => ({ ...spot, label }));
     });
   }, [changes, agents, t, now]);
   return <WorkItemDescription {...props} blockLabels={blockLabels} />;
@@ -280,10 +280,11 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   };
   usePageAction('priority', item.id, navigationActive, () => edit('priority'));
   usePageAction('due', item.id, navigationActive, () => edit('due'));
-  /* The page list, the description and its versions read again for a change to any Library file, or a version saved for this work item or to its note.
-     The page list also reads again for a version saved to a page it shows. */
+  /* The page list, the description and its versions read again for a change to any Library file, or a version saved for this work item.
+     The description and its versions also read again for a version saved to its note, which the page list leaves out, and the page list for a
+     version saved to a page it shows. */
   const fileRead = workItemFileRead(load, item.id, item.notes_page_id);
-  const pages = useWorkItemPages(item.project_id, item.id, fileRead, load?.libraryWrites?.pages);
+  const pages = useWorkItemPages(item.project_id, item.id, workItemPagesRead(load, item.id), load?.libraryWrites?.pages);
   const description = useDescriptionChanges(item.notes_page_id, fileRead);
   const change = useWorkItemFrameCounts(load?.workItemChanges, item.id);
   const timeline = useWorkItemHistory(item.id, snapshot?.epoch, load?.live ?? false, change);

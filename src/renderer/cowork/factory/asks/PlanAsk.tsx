@@ -6,7 +6,7 @@
  * also shows input that the send queue gave back after the plan's card
  * closed (ReturnedPlanInputs).
  */
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId } from 'react';
 import { Hourglass } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import { CLAUDE_EFFORT_LEVELS, type AnswerRefusal, type ClaudeEffortLevel } from '../../../../shared/factory-contract';
@@ -23,6 +23,7 @@ import { returnedTo, useSendQueue } from '../queue/sendQueueStore';
 import { EffortPill } from '../start/StartPicks';
 import { oneLineText } from './askHeading';
 import { planRestart, type PlanRows } from './planRestart';
+import { ScrollBox } from './ScrollBox';
 import type { PlanPicks, UntypedNote, UntypedNoteOutcome } from './types';
 
 /* A markdown block's own marks at the start of a line: a heading's #, a
@@ -53,41 +54,14 @@ export function planFirstLine(plan: string): string {
 }
 
 /* The plan as the agent wrote it, its markdown drawn, in a box that scrolls
-   once the plan runs long. An overlay scrollbar shows nothing until the user
-   scrolls, so each edge with more of the plan past it fades, as the
-   Terminal's tab strip does.
-   While the box scrolls, it is a tab stop, so the keyboard can scroll it,
-   as axe's scrollable-region-focusable asks; a plan that fits takes none.
-   The fade's mask clips the box's own outline, so the frame around it draws
-   the focus ring (ask-cards.css). */
+   once the plan runs long, with a fade at each edge that cuts it (ScrollBox).
+   The user approves the plan as written, so the words Markdown would hide
+   show as text (MarkdownContent's asWritten), as the row's Details shows
+   them, and a code line that runs past the box's edge is marked. */
 export function PlanBox({ plan, label }: { plan: string; label: string }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [cut, setCut] = useState({ start: false, end: false });
-  useEffect(() => {
-    const node = box.current;
-    if (!node) return undefined;
-    const measure = () => {
-      const start = node.scrollTop > 0;
-      const end = node.scrollTop + node.clientHeight < node.scrollHeight - 1;
-      setCut(now => (now.start === start && now.end === end ? now : { start, end }));
-    };
-    measure();
-    node.addEventListener('scroll', measure, { passive: true });
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    if (node.firstElementChild) observer.observe(node.firstElementChild);
-    return () => {
-      node.removeEventListener('scroll', measure);
-      observer.disconnect();
-    };
-  }, [plan]);
-  const className = ['factory-ask__plan', cut.start && 'is-cut-start', cut.end && 'is-cut-end'].filter(Boolean).join(' ');
-  const tabStop = cut.start || cut.end ? 0 : undefined;
-  return <div className="factory-ask__plan-frame">
-    <div ref={box} className={className} role="region" aria-label={label} tabIndex={tabStop}>
-      <MarkdownContent reader text={plan} size="dense" />
-    </div>
-  </div>;
+  return <ScrollBox label={label} className="factory-ask__plan" frameClassName="factory-ask__plan-frame" text={plan}>
+    <MarkdownContent reader text={plan} size="dense" asWritten codeOverflowCue />
+  </ScrollBox>;
 }
 
 /* The line under the plan's Effort and Ultracode rows while Approve would

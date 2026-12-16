@@ -460,7 +460,7 @@ describe('LibraryImage in the Library reader', () => {
     ['a link to its own file', `[${SHOT}](${TRACE})`],
     ['a link to a file that is not a page', `[${SHOT}](../images/ci-trace-full.png)`],
     ['a link the reader blocks', `[${SHOT}](?x=1)`],
-    ['a malformed fragment', `[${SHOT}](#%FF)`],
+    ['a fragment with a malformed escape', `[${SHOT}](#%FF)`],
   ])('keeps zoom for an image inside %s, which opens nothing', async (_label, text) => {
     render(reader(text));
     const img = await loadedImage();
@@ -468,6 +468,18 @@ describe('LibraryImage in the Library reader', () => {
     fireEvent.click(img);
     expect(await screen.findByRole('dialog', { name: 'trace' })).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('follows a linked image to a heading named by its words', async () => {
+    render(reader(`## Intro\n\n[${SHOT}](#two%20words)\n\n## Two words`));
+    const img = await loadedImage();
+    fireEvent.click(screen.getByRole('button', { name: 'Intro' }));
+    const target = screen.getByRole('button', { name: 'Two words' });
+    expect(screen.queryByRole('button', { name: 'Zoom trace' })).toBeNull();
+    expect(target).not.toHaveAttribute('aria-current', 'location');
+    fireEvent.click(img);
+    expect(target).toHaveAttribute('aria-current', 'location');
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it.each([

@@ -446,7 +446,7 @@
       "page_file_too_large": "O arquivo da descrição deste item de trabalho tem mais de {limit} MB, então Aprovar não consegue adicionar o rascunho a ela. Encurte a descrição e aprove novamente.",
       "invalid_argument": "Com o rascunho, a descrição deste item de trabalho passaria de {limit} MB, então Aprovar não consegue adicionar o rascunho a ela. Encurte a descrição e aprove novamente, ou devolva o rascunho para receber uma versão mais curta.",
       "page_file_unreadable": "O Cowork não consegue ler o arquivo da descrição deste item de trabalho, então Aprovar não consegue adicionar o rascunho a ela. Corrija as permissões do arquivo ou substitua-o e aprove novamente.",
-      "not_found": "Este item de trabalho não tem uma página de descrição, então Aprovar não consegue adicionar o rascunho."
+      "not_found": "Este item de trabalho não tem uma página de descrição, então Aprovar não consegue adicionar o rascunho. Copie o rascunho e comece um novo item de trabalho com ele."
     },
     "anton": {
       "asks": "Anton pergunta: {question}",

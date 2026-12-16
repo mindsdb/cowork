@@ -7,7 +7,7 @@ import type { PageSummary, PageVersion } from '../library/pages';
 import { agent, minutesAgo, NOW, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxEntry } from './inboxModel';
 import { ActivityList, ActivityView } from './WorkItemActivity';
-import { activityEntries, workItemFindings, type ActivityHistory, type DescriptionChange } from './workItemView';
+import { activityEntries, addedBlocks, workItemFindings, type ActivityHistory, type DescriptionChange } from './workItemView';
 
 const ID = workItemUuid(12);
 const TITLE = 'Add retry to the sync job';
@@ -227,10 +227,21 @@ describe("a description note in the panel's card", () => {
   const added = 'The API client already has a timeout setting, so the retry wraps the call and keeps that timeout.';
 
   it('puts the quote in its own row under the words, as the view does', () => {
-    const root = card(entries({}, [{ version, blocks: [added] }]));
+    const root = card(entries({}, [{ version, blocks: [{ quote: added, spot: { line: added, occurrence: 0, place: 'line' } }] }]));
     const row = root.querySelector('[data-type="description"]') as HTMLElement;
     expect(Array.from(row.children, child => child.className)).toEqual(['factory-wi-event__icon', 'factory-wi-event__text', 'factory-wi-event__more']);
     expect(row.querySelector('.factory-wi-event__more > q')?.textContent).toBe(added);
+  });
+
+  /* Activity quotes a block by its words: a task's line without its box,
+     and a code block by its first line of code, not its fence. */
+  it.each([
+    ['a checklist', '- [ ] Check it\n- Keep the timeout.', 'Check it'],
+    ['a code block', '```ts\nretry(3);\n```', 'retry(3);'],
+  ])("quotes %s by its words", (_what, appended, quote) => {
+    const before = 'Para.';
+    const root = card(entries({}, [{ version, blocks: addedBlocks(before, before + '\n\n' + appended) }]));
+    expect(root.querySelector('[data-type="description"] q')?.textContent).toBe(quote);
   });
 
   /* The card and the view draw an entry with the same grid, so what an

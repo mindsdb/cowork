@@ -446,7 +446,7 @@
       "page_file_too_large": "Il file della descrizione di questa attività supera {limit} MB, quindi Approva non può aggiungervi la bozza. Accorcia la descrizione, poi approva di nuovo.",
       "invalid_argument": "Con la bozza aggiunta, la descrizione di questa attività supererebbe {limit} MB, quindi Approva non può aggiungervi la bozza. Accorcia la descrizione e approva di nuovo, oppure rimanda indietro la bozza per averne una più breve.",
       "page_file_unreadable": "Cowork non riesce a leggere il file della descrizione di questa attività, quindi Approva non può aggiungervi la bozza. Correggi i permessi del file o sostituiscilo, poi approva di nuovo.",
-      "not_found": "Questa attività non ha una pagina di descrizione, quindi Approva non può aggiungervi la bozza."
+      "not_found": "Questa attività non ha una pagina di descrizione, quindi Approva non può aggiungervi la bozza. Copia la bozza, poi avvia una nuova attività con essa."
     },
     "anton": {
       "asks": "Anton chiede: {question}",

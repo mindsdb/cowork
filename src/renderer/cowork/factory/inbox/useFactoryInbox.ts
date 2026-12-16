@@ -42,8 +42,9 @@ export interface InboxLoad {
      follows a change with no event (useFactoryAsks). */
   fileRead?: number;
   /* Counts the reads after a `report.written` event, such as an agent's
-     append to a work item's description, by the work item and the Library
-     page it named (workItemFileRead). Absent on a fixture load. */
+     append to a work item's description, by the work item it named for a
+     page other than a note, and by the Library page it named
+     (workItemPagesRead, workItemFileRead). Absent on a fixture load. */
   libraryWrites?: LibraryWrites;
   retry: () => void;
   /* Makes each `usage.request` frame read the snapshot again, for a view that
@@ -59,17 +60,29 @@ export interface InboxLoad {
   streamOpens?: number;
 }
 
-/* The count a work item's page, a to-do's included, reads its Library files
-   again on: its page list, its description and the description's versions.
-   It moves with each read after which any Library file may differ
-   (`fileRead`), and with each read after a `report.written` event that named
-   `workItemId` or the note page `notesPageId` (`libraryWrites`), and with no
-   other. Undefined when the load counts no reads, as a fixture's doesn't. */
+/* The count a work item's page list reads again on. It moves with each read
+   after which any Library file may differ (`fileRead`), and with each read
+   after a `report.written` event that named `workItemId` for a page other
+   than a note (`libraryWrites`), such as an agent's new finding. An append
+   to the work item's note moves no count here, since the list leaves notes
+   out. Undefined when the load counts no reads, as a fixture's doesn't. */
+export function workItemPagesRead(load: Pick<InboxLoad, 'fileRead' | 'libraryWrites'> | undefined,
+  workItemId: string): number | undefined {
+  if (load?.fileRead === undefined) return undefined;
+  return load.fileRead + (load.libraryWrites?.workItems.get(workItemId) ?? 0);
+}
+
+/* The count a work item's page, a to-do's included, reads its description
+   and the description's versions again on: the page list's count
+   (workItemPagesRead), moved also with each read after a `report.written`
+   event that named the note page `notesPageId` (`libraryWrites`), such as
+   an agent's append to the description, and with no other. Undefined when
+   the load counts no reads, as a fixture's doesn't. */
 export function workItemFileRead(load: Pick<InboxLoad, 'fileRead' | 'libraryWrites'> | undefined, workItemId: string,
   notesPageId: string | null): number | undefined {
-  if (load?.fileRead === undefined) return undefined;
-  const writes = load.libraryWrites;
-  return load.fileRead + (writes?.workItems.get(workItemId) ?? 0) + (notesPageId === null ? 0 : writes?.pages.get(notesPageId) ?? 0);
+  const pagesRead = workItemPagesRead(load, workItemId);
+  if (pagesRead === undefined) return undefined;
+  return pagesRead + (notesPageId === null ? 0 : load?.libraryWrites?.pages.get(notesPageId) ?? 0);
 }
 
 export type InboxView =

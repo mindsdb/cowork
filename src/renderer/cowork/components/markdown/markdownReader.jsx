@@ -74,6 +74,37 @@ export function rehypeSourceLines() {
   return walk;
 }
 
+/* Parents a paragraph can't sit in. */
+const _NO_PARAGRAPH = new Set(['ul', 'ol', 'table', 'thead', 'tbody', 'tr']);
+
+/* rehype plugin: draw each of `labels`, a label by the number of its line,
+   in bold as a paragraph of its own right before the outermost element that
+   starts on that line, once. A paragraph can't sit in a list or a table, so
+   there the label goes inside the child that starts on its line. The
+   paragraph has no line of its own, so it takes no `data-line`. */
+export function rehypeLineLabels({ labels = null } = {}) {
+  return (tree) => {
+    if (!labels?.size) return;
+    const pending = new Map(labels);
+    const walk = (node) => {
+      const next = [];
+      for (const child of node.children || []) {
+        const line = child.type === 'element' ? child.position?.start?.line : undefined;
+        if (line && pending.has(line) && !_NO_PARAGRAPH.has(node.tagName)) {
+          next.push({ type: 'element', tagName: 'p', properties: {}, children: [
+            { type: 'element', tagName: 'strong', properties: {}, children: [{ type: 'text', value: pending.get(line) }] },
+          ] });
+          pending.delete(line);
+        }
+        if (child.type === 'element') walk(child);
+        next.push(child);
+      }
+      node.children = next;
+    };
+    walk(tree);
+  };
+}
+
 /* rehype plugin: mark an image that is its paragraph's only content, so it
    keeps a block's spacing, while an image in a sentence keeps the sentence's
    line height. */
@@ -94,7 +125,12 @@ export function rehypeStandaloneImages() {
 // Slugging here gives each Markdown document its own namespace and duplicate
 // counter. The shared renderer inserts these steps immediately after sanitize.
 // The Needs your word section goes first, so each block's passage label reads as drawn.
-export const readerPlugins = [rehypeNeedsYourWord, rehypeSourceLines, rehypeStandaloneImages, [rehypeSlug, { prefix: 'doc-' }]];
+// `lineLabels` holds the labels rehypeLineLabels draws before blocks.
+export function readerPlugins(lineLabels = null, asWritten = false) {
+  /* The findings view removes question keys. An approval keeps them. */
+  return [...(asWritten ? [] : [rehypeNeedsYourWord]), [rehypeLineLabels, { labels: lineLabels }], rehypeSourceLines, rehypeStandaloneImages,
+    [rehypeSlug, { prefix: 'doc-' }]];
+}
 
 const _PROJECT_FILE_SCHEME = 'project-file:';
 

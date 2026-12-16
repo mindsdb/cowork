@@ -623,6 +623,102 @@ function remarkHtmlComments() {
   return walk;
 }
 
+/* The text a node was written as, from the parsed source, else `fallback`
+   for a node with no place in it. */
+function _sourceOf(node, source, fallback) {
+  const start = node.position?.start?.offset;
+  const end = node.position?.end?.offset;
+  return start != null && end != null ? source.slice(start, end) : fallback;
+}
+
+/* remark plugin (`asWritten`): show the words the page would hide as text,
+   for text the user approves word for word. Without it, the page hides
+   words that a reader of the source sees:
+   - Raw HTML, a comment included, which the sanitizer drops, so a
+     `<token>`, a `<!-- note -->` or a `<details>` block vanishes. An HTML
+     node in a line becomes its text, and one that is a block of its own
+     becomes a paragraph of its text.
+   - A link reference definition, which draws nothing. A paragraph of its
+     text follows it, and it stays in the tree, so a link that names it
+     still resolves.
+   - A footnote, whose definition draws nothing unless a reference names it.
+     Both the reference and the definition show as written, including
+     any links in the definition.
+   - An image, whose alt text shows only until the image loads. It becomes
+     its text.
+   - A link's destination and title, which may show only on hover.
+   - A code fence's information string, which highlighting can discard.
+   - A table cell past the header's columns, which the table drops. The
+     table takes as many columns as its widest row.
+   MarkdownContent also leaves math off with it. Runs before
+   remarkHtmlComments, which then finds no comment. */
+function remarkAsWritten() {
+  return (tree, file) => {
+    const source = String(file.value ?? '');
+    const text = (value, node) => ({ type: 'text', value, position: node.position });
+    const walk = (node) => {
+      if (!Array.isArray(node.children)) return;
+      if (node.type === 'table') {
+        const columns = Math.max(0, ...node.children.map((row) => row.children?.length ?? 0));
+        node.align = Array.from({ length: columns }, (_, index) => node.align?.[index] ?? null);
+      }
+      const next = [];
+      for (const child of node.children) {
+        if (child.type === 'text') {
+          /* CommonMark consumes the backslashes in \( and \[ even with math
+             off. Keep the source of text with those delimiters. */
+          const written = _sourceOf(child, source, child.value);
+          next.push(/\\[()[\]]/.test(written) ? text(written, child) : child);
+        } else if (child.type === 'html') {
+          const shown = text(child.value, child);
+          next.push(_FLOW_PARENTS.has(node.type) ? { type: 'paragraph', children: [shown], position: child.position } : shown);
+        } else if (child.type === 'definition') {
+          const written = `[${child.label ?? child.identifier}]: ${child.url}${child.title ? ` "${child.title}"` : ''}`;
+          next.push(child, { type: 'paragraph', children: [text(_sourceOf(child, source, written), child)], position: child.position });
+        } else if (child.type === 'footnoteReference') {
+          next.push(text(_sourceOf(child, source, `[^${child.label ?? child.identifier}]`), child));
+        } else if (child.type === 'footnoteDefinition') {
+          const written = _sourceOf(child, source, null);
+          if (written === null) {
+            walk(child);
+            next.push(...child.children);
+          } else {
+            next.push({ type: 'paragraph', children: [text(written, child)], position: child.position });
+          }
+        } else if (child.type === 'code' && child.lang) {
+          /* Keep the original info string visible, even for an unknown
+             language. Copy still copies only the code itself. */
+          const info = [child.lang, child.meta].filter(Boolean).join(' ');
+          next.push({ type: 'paragraph', children: [text(info, child)] }, { ...child, lang: null, meta: null });
+        } else if (child.type === 'image' || child.type === 'imageReference') {
+          const written = child.type === 'image' ? `![${child.alt ?? ''}](${child.url})` : `![${child.alt ?? ''}][${child.label ?? child.identifier}]`;
+          next.push(text(_sourceOf(child, source, written), child));
+        } else {
+          walk(child);
+          next.push(child);
+          if (child.type === 'link') {
+            const label = child.children.length === 1 ? child.children[0].value : null;
+            if (child.url && child.url !== label) next.push(text(` (${child.url})`, child));
+            if (child.title) next.push(text(` "${child.title}"`, child));
+          }
+        }
+      }
+      node.children = next;
+    };
+    walk(tree);
+  };
+}
+
+/* remark plugin (`headingShift`): move every heading `shift` levels down, to
+   h6 at most, for text drawn under a view's own headings. */
+function remarkShiftHeadings(shift) {
+  const walk = (node) => {
+    if (node.type === 'heading') node.depth = Math.min(6, node.depth + shift);
+    if (Array.isArray(node.children)) node.children.forEach(walk);
+  };
+  return (tree) => walk(tree);
+}
+
 /* react-markdown empties a link to any scheme but http(s), irc(s), mailto and
  * xmpp before the `a` override sees it, so the `engram:` links
  * remarkHtmlComments writes would arrive empty and show as plain text.
@@ -754,6 +850,13 @@ export const MarkdownContent = memo(function MarkdownContent({
   // the assistant-only inline-code rewrite (the ask_user prompt) sets it
   // on its own.
   neutralizeLoopback = isAssistant,
+  /* Show the words the page would hide as text (remarkAsWritten), and draw
+     no math, so dollar signs and a formula's words show as text. A Factory
+     ask turns it on for text the user approves word for word. */
+  asWritten = false,
+  /* Levels to move every heading down (remarkShiftHeadings), for text drawn
+     under the view's own headings. */
+  headingShift = 0,
   /* Where each figure in a finished answer came from, each source joined to
      its step (linkFigureSteps in lib/figureSources). Null, an empty list, or
      figures that all come from the question render the text exactly as
@@ -781,6 +884,10 @@ export const MarkdownContent = memo(function MarkdownContent({
   reader = false,
   readerPageId,
   onLibraryLink = null,
+  /* With `reader`, a label for the block that starts on a line, by the
+     line's number: the reader draws it in bold as a paragraph of its own
+     right before that block (rehypeLineLabels). */
+  lineLabels = null,
 }) {
   const rootRef = useRef(null);
   /* Read at click time, so a parent passing fresh callbacks every render
@@ -808,7 +915,9 @@ export const MarkdownContent = memo(function MarkdownContent({
   // `isAssistant` so only LLM output gets that fix-up.
   const normalized = useMemo(
     () => {
-      // The reader parses the page as written, so each line stays the file's.
+      /* Approval text keeps its original lines and delimiters, including
+         consecutive inline code spans that chat would merge into a fence. */
+      if (asWritten) return text;
       if (reader) return _normalizeMathDelimiters(text, { keepLines: true });
       // User turns are pasted/typed: strip a uniform copied-in indent so
       // CommonMark doesn't promote pasted prose to an indented code block.
@@ -819,7 +928,7 @@ export const MarkdownContent = memo(function MarkdownContent({
       // renders too — not just assistant output.
       return _normalizeMathDelimiters(formNormalized);
     },
-    [text, formsOn, isAssistant, variant, reader],
+    [text, formsOn, isAssistant, variant, reader, asWritten],
   );
   const sz = _SIZES[size] || _SIZES.default;
 
@@ -834,8 +943,10 @@ export const MarkdownContent = memo(function MarkdownContent({
     // (pandoc-guarded) $…$ inline math into the `$$…$$` form parsed here.
     () => [
       remarkGfm,
-      [remarkMath, { singleDollarTextMath: false }],
+      ...(asWritten ? [] : [[remarkMath, { singleDollarTextMath: false }]]),
       ...(markFigures ? [[remarkFigureSources, { figures: figureSources, text }]] : []),
+      ...(asWritten ? [remarkAsWritten] : []),
+      ...(headingShift > 0 ? [[remarkShiftHeadings, headingShift]] : []),
       remarkHtmlComments,
       [remarkSkillMentions, skillNames],
       // Loopback neutralisation is scoped to AGENT output on web —
@@ -849,7 +960,7 @@ export const MarkdownContent = memo(function MarkdownContent({
       // Last, so every transform above sees the unchanged tree.
       ...(softBreaks ? [remarkSoftBreaks] : []),
     ],
-    [skillNames, neutralizeLoopback, softBreaks, markFigures, figureSources, text],
+    [skillNames, neutralizeLoopback, softBreaks, markFigures, figureSources, text, asWritten, headingShift],
   );
 
   // Delegated click listener — every anton-code-block ships a [data-copy-code]
@@ -1125,8 +1236,8 @@ export const MarkdownContent = memo(function MarkdownContent({
         // source) so it deliberately isn't re-sanitized.
         rehypePlugins={[
           [rehypeSanitize, sanitizeSchema],
-          ...(reader ? readerPlugins : []),
-          [rehypeKatex, _KATEX_OPTIONS],
+          ...(reader ? readerPlugins(lineLabels, asWritten) : []),
+          ...(asWritten ? [] : [[rehypeKatex, _KATEX_OPTIONS]]),
         ]}
         components={shownComponents}
         urlTransform={_markdownUrlTransform}

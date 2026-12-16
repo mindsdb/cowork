@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { PLAN_NOTE_MAX_CHARS, PLAN_RESTART_UNAVAILABLE, type FlowAgent } from '../../../../shared/factory-contract';
@@ -117,6 +117,34 @@ describe("a Claude Code agent's own plan", () => {
     expect(within(region).getByText('4xx').tagName).toBe('STRONG');
     expect(planFirstLine(plan.plan!)).toBe('Retry the sync job on network errors');
     expect(planFirstLine('\n\n> - **Use** `retry()`\nmore')).toBe('Use retry()');
+  });
+
+  it('keeps question keys and diagram source visible on an approval', () => {
+    agentPage({ ...plan, plan: '## Needs your word\n\n- [q1] Keep the table?\n\n```mermaid\nflowchart LR\n%% Keep the backup\nA --> B\n```' });
+    const region = screen.getByRole('region', { name: 'Plan approval' });
+    expect(region).toHaveTextContent('[q1] Keep the table?');
+    expect(region.querySelector('code')).toHaveTextContent('%% Keep the backup');
+    expect(region.querySelector('[data-line="5"]')).toBeInTheDocument();
+  });
+
+  /* The user approves the plan as written, so the card shows what the row's
+     Details shows: a comment and a placeholder in angle brackets as their
+     text, each on its own source line. */
+  it("shows the plan's comments and placeholders as written, as the row's Details does", async () => {
+    const written = { ...plan, plan: '## Retry\n\n<!-- Delete the old table first. -->\n\nRename <old> to <new>.\n\nPay $a$ now.' };
+    agentPage(written);
+    const region = screen.getByRole('region', { name: 'Plan approval' });
+    expect(region).toHaveTextContent('<!-- Delete the old table first. -->');
+    expect(region).toHaveTextContent('Rename <old> to <new>.');
+    expect(region).toHaveTextContent('Pay $a$ now.');
+    expect(region.querySelector('.katex')).toBeNull();
+    expect([...region.querySelectorAll('[data-line]')].map(block => [block.getAttribute('data-line'), block.textContent]))
+      .toEqual([['1', 'Retry'], ['3', '<!-- Delete the old table first. -->'], ['5', 'Rename <old> to <new>.'], ['7', 'Pay $a$ now.']]);
+    cleanup();
+    render(cards([written], { layout: 'rows', inAgentView: true }));
+    const details = await openDetails('Plan approval Build’s plan is ready');
+    expect(details.getByText('<!-- Delete the old table first. -->')).toBeVisible();
+    expect(details.getByText('Rename <old> to <new>.')).toBeVisible();
   });
 
   it('takes the first line with words outside code blocks and past rules, without task boxes or link syntax', () => {
