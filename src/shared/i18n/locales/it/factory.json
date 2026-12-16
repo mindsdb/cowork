@@ -223,7 +223,8 @@
       "resumes": "Avvia riprende anche il coordinatore di {project}.",
       "missed": "Il coordinatore di {project} non si è avviato.",
       "openPage": "Apri la sua pagina per avviarlo.",
-      "changed": "Il coordinatore di {project} è cambiato. Controlla la riga sotto Avvia, poi fai clic su Avvia.",
+      "changed": "Il coordinatore di {project} è cambiato. Controlla il suggerimento di Avvia, poi fai clic su Avvia.",
+      "unprepared": "Il coordinatore di {project} non ha ricevuto il nuovo lavoro. Puoi comunque avviare Pianificazione.",
       "prepares": "Il coordinatore di {project} prepara il nuovo lavoro prima che parta Pianificazione.",
       "suggests": "Il coordinatore di {project} suggerisce queste scelte."
     }

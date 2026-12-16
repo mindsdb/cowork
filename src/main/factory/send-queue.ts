@@ -1538,7 +1538,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     if (!deps.terminal(record.sessionId) && !deps.resumable(record.sessionId)) return { kind: 'refused', refusal: 'no_agent' };
     /* A fixed line offers no Retry (recordWritten keeps none). */
     const { box } = record;
-    if (box === 'mail_delivery' || box === 'sign_off_delivery' || box === 'coordinator_prepare' || box === 'coordinator_suggest') return NOT_OPEN;
+    if (isOneOf(FIXED_LINE_BOXES, box)) return NOT_OPEN;
     const request: SendTypeRequest = { box, sessionId: record.sessionId, text: record.text };
     const since = fence();
     let closed = false;

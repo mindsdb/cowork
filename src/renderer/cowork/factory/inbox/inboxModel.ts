@@ -24,9 +24,12 @@ import {
 import type { StartAgainRow } from '../../../../shared/factory-launch';
 import { isRemindedLater } from '../../../../shared/factory-notifications';
 import { workItemAgents } from '../../../../shared/factory-worktree';
+import { diagnostic } from '../../../../shared/diagnostics';
 import type { WorkItem, WorkItemRepository } from '../workItems';
 import { progressOf, type ProgressLine } from './progress';
 import { parseSuggestion } from '../start/coordinatorSuggestion';
+
+const LOGGER = 'renderer.factory';
 
 /* The seven ask kinds that put a work item under Needs you. An agent's own
    request to end (`session_close`) counts, so its work item waits on the
@@ -449,8 +452,19 @@ function workItem(value: unknown): InboxWorkItem {
   /* A sidecar from before `suggestion` sends none, which reads as no suggestion. */
   return {
     ...(row as unknown as WorkItem), repositories, changed_seq: changed,
-    ...(row.suggestion !== undefined && { suggestion: parseSuggestion(row.suggestion) }),
+    ...(row.suggestion !== undefined && { suggestion: readSuggestion(row.suggestion) }),
   };
+}
+
+/* A suggestion this build can't read, such as one with a depth a newer
+   sidecar added, shows as none, so it never costs the user the whole Inbox. */
+function readSuggestion(value: unknown): WorkItemSuggestion | null {
+  try {
+    return parseSuggestion(value);
+  } catch {
+    diagnostic(LOGGER, 'WARNING', 'factory_suggestion_unreadable');
+    return null;
+  }
 }
 
 function number(value: unknown): number {

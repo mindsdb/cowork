@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FactorySkillPreview, WorkItemSuggestion, WorkKind } from '../../../../shared/factory-contract';
+import { WORK_KINDS, type FactorySkillPreview, type WorkItemSuggestion, type WorkKind } from '../../../../shared/factory-contract';
 import type { LaunchResult } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import type { ClaudePermissionReading } from '../../../../shared/factory-permission';
@@ -358,6 +358,62 @@ describe('Start work’s card on a prepared work item', () => {
     /* The reopened ask is still the card, never a row beside it. */
     expect(card()).toBeVisible();
     expect(screen.queryByRole('group', { name: /Start work on the work item/ })).toBeNull();
+  });
+
+  /* Each kind the card lists, suggested for a work item with none, on a page
+     opened directly and from the ask's own notification. Start saves the kind,
+     which reopens the ask, and the go must reach that opening every time. */
+  describe.each([['directly', undefined], ['from its notification', { kind: 'work-item', askId: 'start-1', openedSeq: 12 }]] as const)('opened %s', (_entry, target) => {
+    const notification = target && { ...target, workItemId: WORK_ITEM, projectId: 'p1' } as never;
+    const page = (asks: FactoryAsk[], kind: WorkKind | null, held: WorkItemSuggestion) => <WorkItemStartAsks asks={asks} answer={answer} storeKey="store-a"
+      workItemId={WORK_ITEM} projectId="p1" models={MODELS} notification={notification}
+      workItem={{ id: WORK_ITEM, project_id: 'p1', work_kind: kind, suggestion: held }} live />;
+    const reopenedOn = (kind: WorkKind) => {
+      const opening = firstStart(kind, { opened_seq: 13, launch_failure_reason: 'work_kind_changed' });
+      return { ...opening, proposal: { ...opening.proposal!, flow_agent: kind === 'pr_review' ? 'pr_review' as const : 'start_work' as const } };
+    };
+
+    it.each(WORK_KINDS.filter(kind => kind !== 'pr_fix'))('sends the go for a suggested %s to the ask its kind reopened', async kind => {
+      vi.mocked(readStartPrefill).mockResolvedValue(row('claude-opus-5-5', 'high'));
+      const held = suggestion({ work_kind: kind, depth: null });
+      const view = render(page([firstStart(null)], null, held));
+      const region = () => screen.getByRole('region', { name: kind === 'pr_review' ? 'PR review' : 'Plan' });
+      const button = () => within(region()).getByRole('button', { name: 'Start work' });
+      await waitFor(() => expect(button()).toBeEnabled());
+      await userEvent.click(button());
+      await waitFor(() => expect(patchWorkItem).toHaveBeenCalledExactlyOnceWith(WORK_ITEM, { work_kind: kind }));
+      view.rerender(page([reopenedOn(kind)], kind, held));
+      await waitFor(() => expect(answer).toHaveBeenCalledExactlyOnceWith('start-1', expect.objectContaining({ decision: 'start', opened_seq: 13 }), expect.anything()));
+      expect(region()).toBeVisible();
+    });
+
+    it('keeps the card and says why when the reopened ask’s go is refused', async () => {
+      vi.mocked(readStartPrefill).mockResolvedValue(row('claude-opus-5-5', 'high'));
+      answer.mockRejectedValue(new Error('offline'));
+      const held = suggestion({ work_kind: 'pr_review', depth: null });
+      const view = render(page([firstStart(null)], null, held));
+      const button = () => within(screen.getByRole('region', { name: 'PR review' })).getByRole('button', { name: 'Start work' });
+      await waitFor(() => expect(button()).toBeEnabled());
+      await userEvent.click(button());
+      await waitFor(() => expect(patchWorkItem).toHaveBeenCalled());
+      view.rerender(page([reopenedOn('pr_review')], 'pr_review', held));
+      expect(await within(screen.getByRole('region', { name: 'PR review' })).findByRole('alert')).toBeVisible();
+      await waitFor(() => expect(button()).toBeEnabled());
+    });
+  });
+
+  it('scrolls to the card when the page opens from its notification', async () => {
+    const scroll = vi.fn();
+    const before = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      render(<WorkItemStartAsks asks={[firstStart('small_fix')]} answer={answer} storeKey="store-a" workItemId={WORK_ITEM} projectId="p1" models={MODELS}
+        notification={{ kind: 'work-item', askId: 'start-1', openedSeq: 12, workItemId: WORK_ITEM, projectId: 'p1' } as never}
+        workItem={{ id: WORK_ITEM, project_id: 'p1', work_kind: 'small_fix', suggestion: null }} live />);
+      await waitFor(() => expect(scroll.mock.contexts).toContain(card()));
+    } finally {
+      Element.prototype.scrollIntoView = before;
+    }
   });
 
   /* Start work picks the kind as it hands off, so "Start work picks" clears

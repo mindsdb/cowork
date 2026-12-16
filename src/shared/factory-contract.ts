@@ -3669,7 +3669,9 @@ export type AntonReopenReason = (typeof ANTON_REOPEN_REASONS)[number];
 export const KIND_CHANGED_REOPEN = 'work_kind_changed';
 /* Reasons the sidecar reopens a next-agent ask for the person's own edit of
    its card, such as a new kind or new repositories. They are not launch
-   failures, so no surface words them as one. */
+   failures, so no surface words them as one. An approval an older build
+   recorded reopens with `repositories_changed` too, when its checkouts no
+   longer match the work item's. */
 export const EDIT_REOPEN_REASONS = [KIND_CHANGED_REOPEN, 'repositories_changed'] as const;
 
 export function isEditReopenReason(value: string | null | undefined): boolean {

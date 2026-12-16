@@ -1,7 +1,11 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { FactoryStartPick } from '../../../../shared/factory-contract';
 import { MalformedBody } from '../health/parseHelpers';
-import { depthEffort, parseSuggestion, suggestedPick, suggestionHolds } from './coordinatorSuggestion';
+import suggestedPicks from './__fixtures__/suggested-picks.json';
+import { changedPicks, depthEffort, layeredPick, parseSuggestion, suggestedPick, suggestionHolds } from './coordinatorSuggestion';
+import { startEffortLevels, supportedStartPick, type StartCatalog } from './StartPicks';
 
 const ALL = ['low', 'medium', 'high', 'xhigh', 'max'];
 /* The shipped Small fix row: Sonnet 5.5 at Medium, and Debug's: Opus 5.5 at Xhigh with Ultracode. */
@@ -54,30 +58,71 @@ describe('suggestedPick', () => {
   });
 });
 
-/* A model whose catalog entry lists no efforts: the sidecar maps the depth
-   on the harness's own levels (`_levels` in cowork-server's
-   cowork/factory/coordinator_suggestions.py), so the window does too, and
-   the start's `recommended` reads the same on both sides. The engine's
-   levels come from its own catalog on both sides, so its empty list stays. */
+/* A model the window lists with no levels runs on its default effort, and the
+   sidecar records none for it. A Codex tab and Anton take every Codex level
+   where the window doesn't know their model. */
 describe('a depth on a model with no known efforts', () => {
   const none = () => [];
   const codexTab: FactoryStartPick = { harness: 'codex_tab', launch_mode: null, model: 'gpt-sol-6-1', effort: 'ultra', ultracode: false };
   const engine: FactoryStartPick = { harness: 'codex_engine', launch_mode: null, model: 'gpt-other', effort: 'high', ultracode: false };
   it.each([
-    ['Lean on Claude Code', SMALL_FIX, 'lean', { effort: 'low', ultracode: false }],
-    ['Thorough on Claude Code', DEBUG, 'thorough', { effort: 'xhigh', ultracode: true }],
+    ['Lean on Claude Code', SMALL_FIX, 'lean', { effort: null, ultracode: false }],
+    ['Thorough on Claude Code', DEBUG, 'thorough', { effort: null, ultracode: true }],
     ['Lean on a Codex tab', codexTab, 'lean', { effort: 'low', ultracode: false }],
     ['Thorough on a Codex tab', codexTab, 'thorough', { effort: 'ultra', ultracode: false }],
     ['Lean on Anton', { ...codexTab, harness: 'anton' }, 'lean', { effort: 'low', ultracode: false }],
     ['Lean on the engine', engine, 'lean', { effort: null, ultracode: false }],
-  ] as const)('maps %s on the harness’s own levels', (_label, row, depth, expected) => {
-    const pick = suggestedPick(row, { model: null, depth }, none);
-    expect(pick).toEqual({ ...row, ...expected });
-    expect(suggestionHolds(pick, row, { model: null, depth }, none).effort).toBe(true);
+  ] as const)('maps %s', (_label, row, depth, expected) => {
+    expect(suggestedPick(row, { model: null, depth }, none)).toEqual({ ...row, ...expected });
+  });
+});
+
+/* The sidecar records the same picks for the same cases
+   (tests/factory/test_coordinator_prepares.py in cowork-server). */
+describe('the picks a start opens on, as the sidecar records them', () => {
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('are the cases the paired sidecar checks', () => {
+    const paired = path.join(process.env.FACTORY_SIDECAR_CHECKOUT!, 'tests', 'factory', 'fixtures', 'suggested_picks.json');
+    expect(suggestedPicks).toEqual(JSON.parse(fs.readFileSync(paired, 'utf8')));
+  });
+
+  it.each(suggestedPicks.cases)('$case', ({ row, levels: takes, suggested, opens }) => {
+    const model = opens.model ?? 'gpt-sol-6-1';
+    const meta: StartCatalog['modelMeta'] = {
+      modelEfforts: { [model]: { efforts: takes } }, engineCatalog: { defaultModel: 'gpt-sol-6-1', models: [] },
+    };
+    const opened = suggestedPick(row as FactoryStartPick, suggested as Parameters<typeof suggestedPick>[1], pick => startEffortLevels(pick, meta));
+    const { effort, ultracode } = supportedStartPick(opened, meta, true);
+    expect({ model: opened.model, effort, ultracode }).toEqual(opens);
+  });
+});
+
+describe('the user’s own picks under a suggestion', () => {
+  const lean = { model: null, depth: 'lean' } as const;
+
+  /* Haiku takes no Xhigh, so the model menu moves the effort with the model. */
+  it('counts an effort that moved with a new model as the model’s, so a later Lean still fills it', () => {
+    const next = { ...DEBUG, model: 'claude-haiku-5', effort: null, ultracode: false };
+    const own = changedPicks(DEBUG, next, undefined);
+    expect(own).toEqual({ model: true });
+    expect(layeredPick(DEBUG, lean, own, next, levels)).toEqual({ ...DEBUG, model: 'claude-haiku-5', effort: 'medium', ultracode: false });
+  });
+
+  it('keeps an effort the user set under a later Lean, and an effort set before a new model', () => {
+    const next = { ...SMALL_FIX, effort: 'high' };
+    const own = changedPicks(SMALL_FIX, next, undefined);
+    expect(own).toEqual({ effort: true });
+    expect(layeredPick(SMALL_FIX, lean, own, next, levels)).toEqual(next);
+    expect(changedPicks(next, { ...next, model: 'claude-opus-5-5' }, own)).toEqual({ model: true, effort: true });
   });
 });
 
 describe('suggestionHolds', () => {
+  it('marks no pick that equals the kind’s row', () => {
+    expect(suggestionHolds(SMALL_FIX, SMALL_FIX, { model: 'claude-sonnet-5-5', depth: 'thorough' }, levels)).toEqual({ model: false, effort: false });
+    const docs = { ...SMALL_FIX, effort: 'low' };
+    expect(suggestionHolds(docs, docs, { model: null, depth: 'lean' }, levels)).toEqual({ model: false, effort: false });
+  });
+
   it('marks the effort and not the model when only a depth was suggested', () => {
     const pick = suggestedPick(SMALL_FIX, { model: null, depth: 'lean' }, levels);
     expect(suggestionHolds(pick, SMALL_FIX, { model: null, depth: 'lean' }, levels)).toEqual({ model: false, effort: true });

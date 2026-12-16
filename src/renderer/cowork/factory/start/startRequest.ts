@@ -73,12 +73,14 @@ export interface StartDraftRequest {
 /** The body a draft's Start sends, with a new request id. It carries
     `update_page_id` only for a page's grant, and `work_item_id` only for a
     to-do's Start, which turns that to-do into the work item in place, with
-    the note version the draft read as `note_base_version`. It always
-    carries `coordinator_prepares`. */
+    the note version the draft read as `note_base_version`. It carries
+    `coordinator_prepares` only when the project's coordinator prepares the
+    work item. */
 export function startRequestBody(draft: StartDraftRequest): FactoryStartRequest {
   return {
     request_id: crypto.randomUUID(), project_id: draft.projectId, text: draft.text, work_kind: draft.kind,
-    pick: draft.pick, opening: draft.opening, memory_level: draft.memoryLevel, coordinator_prepares: draft.coordinatorPrepares ?? false,
+    pick: draft.pick, opening: draft.opening, memory_level: draft.memoryLevel,
+    ...(draft.coordinatorPrepares && { coordinator_prepares: true }),
     ...(draft.updatePageId !== undefined && { update_page_id: draft.updatePageId }),
     ...(draft.workItemId !== undefined && { work_item_id: draft.workItemId }),
     ...(draft.workItemId !== undefined && draft.noteBaseVersion !== undefined && { note_base_version: draft.noteBaseVersion }),
@@ -88,7 +90,8 @@ export function startRequestBody(draft: StartDraftRequest): FactoryStartRequest 
 /** The same Start as `request` with no wait for the coordinator: a new
     request id, so the sidecar takes it as a new click, and the go recorded. */
 export function withoutPreparing(request: FactoryStartRequest): FactoryStartRequest {
-  return { ...request, request_id: crypto.randomUUID(), coordinator_prepares: false };
+  const { coordinator_prepares: _prepares, ...rest } = request;
+  return { ...rest, request_id: crypto.randomUUID() };
 }
 
 /* With no kind, cowork-server's `resolve_start_prefill` skips the

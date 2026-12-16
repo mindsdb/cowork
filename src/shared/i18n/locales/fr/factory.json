@@ -223,7 +223,8 @@
       "resumes": "Démarrer reprend aussi le coordinateur de {project}.",
       "missed": "Le coordinateur de {project} n’a pas démarré.",
       "openPage": "Ouvrez sa page pour le démarrer.",
-      "changed": "Le coordinateur de {project} a changé. Vérifiez la ligne sous Démarrer, puis cliquez sur Démarrer.",
+      "changed": "Le coordinateur de {project} a changé. Vérifiez l’info-bulle de Démarrer, puis cliquez sur Démarrer.",
+      "unprepared": "Le coordinateur de {project} n’a pas reçu le nouveau travail. Vous pouvez toujours démarrer « Planification ».",
       "prepares": "Le coordinateur de {project} prépare le nouveau travail avant que « Planification » ne démarre.",
       "suggests": "Le coordinateur de {project} suggère ces choix."
     }

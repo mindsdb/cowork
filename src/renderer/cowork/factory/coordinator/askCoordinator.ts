@@ -109,6 +109,8 @@ export function useCaptureCoordinatorLine(projectId: string | null): {
     try {
       return sameCaptureLine(await readCaptureCoordinatorLine(projectId, watchLevel, new AbortController().signal), shown);
     } catch {
+      /* Capture said it would ask the coordinator, so the log says why no line went. */
+      diagnostic(LOGGER, 'WARNING', 'factory_coordinator_line_unconfirmed');
       return false;
     }
   };

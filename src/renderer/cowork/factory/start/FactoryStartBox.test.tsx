@@ -60,7 +60,7 @@ vi.mock('../library/pages', async actual => ({ ...await actual<typeof import('..
 vi.mock('../workItems', async actual => ({ ...await actual<typeof import('../workItems')>(), markWorkItemRead: vi.fn() }));
 vi.mock('../coordinator/coordinatorApi', () => ({ readCoordinator: vi.fn(), startCoordinator: vi.fn() }));
 vi.mock('../coordinator/askCoordinator', async actual => ({
-  ...await actual<typeof import('../coordinator/askCoordinator')>(), askCoordinator: vi.fn(),
+  ...await actual<typeof import('../coordinator/askCoordinator')>(), askCoordinator: vi.fn(async () => ({ kind: 'typed', id: 'rec_1', agentName: 'coord-alpha', state: 'typed' })),
 }));
 vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => vi.fn(), useOpenBackendSettings: () => vi.fn() }));
 vi.mock('../../components/ProjectPicker', () => ({ default: ({ project, projects, onChange }: {
@@ -216,7 +216,7 @@ describe('Factory Start', () => {
     await waitFor(() => expect(onStarted).toHaveBeenCalledWith(WORK_ITEM_ID, success.agent));
     expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith({
       request_id: expect.any(String), project_id: alpha.id, text: title, work_kind: 'small_fix',
-      pick: { model: null, effort: null, ultracode: false, ask_first: true }, opening: harnessDefault, memory_level: 'warning', coordinator_prepares: false,
+      pick: { model: null, effort: null, ultracode: false, ask_first: true }, opening: harnessDefault, memory_level: 'warning',
     }, expect.any(AbortSignal), 'alpha');
     expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, options(3));
     expect(description()).toHaveValue('');
@@ -1328,7 +1328,7 @@ describe('A Start with no kind', () => {
     await waitFor(() => expect(onStarted).toHaveBeenCalledWith(WORK_ITEM_ID, success.agent));
     expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith({
       request_id: expect.any(String), project_id: alpha.id, text: 'Fix the export', work_kind: null,
-      pick: { model: null, effort: null, ultracode: false, ask_first: true }, opening: userDefault, memory_level: 'warning', coordinator_prepares: false,
+      pick: { model: null, effort: null, ultracode: false, ask_first: true }, opening: userDefault, memory_level: 'warning',
     }, expect.any(AbortSignal), 'alpha');
     expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, options(3));
     expect(description()).toHaveValue('');
@@ -1679,7 +1679,7 @@ describe('Update it with an agent', () => {
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(createStartWorkItem).toHaveBeenCalledExactlyOnceWith({
       request_id: expect.any(String), project_id: beta.id, text: target.address, work_kind: 'docs',
-      pick: { model: null, effort: null, ultracode: false, ask_first: true }, opening: harnessDefault, memory_level: 'warning', coordinator_prepares: false,
+      pick: { model: null, effort: null, ultracode: false, ask_first: true }, opening: harnessDefault, memory_level: 'warning',
       update_page_id: pageId,
     }, expect.any(AbortSignal), 'beta');
   });
@@ -2452,7 +2452,7 @@ describe('the Start box and the project’s coordinator', () => {
     expect(startTip()).not.toContain(starts);
     vi.mocked(readCoordinator).mockResolvedValueOnce(coordinatorRead(null));
     await userEvent.click(start());
-    expect(await screen.findByText('alpha’s coordinator changed. Check the line under Start, then click Start.')).toBeVisible();
+    expect(await screen.findByText('alpha’s coordinator changed. Check Start’s tooltip, then click Start.')).toBeVisible();
     expect(startTip()).toContain(starts);
     expect(createStartWorkItem).not.toHaveBeenCalled();
     expect(host.launch).not.toHaveBeenCalled();
@@ -2534,7 +2534,7 @@ describe('Start while the project’s coordinator prepares new work', () => {
   /* Start work starts at once, and nothing is typed. */
   async function expectStartedAtOnce() {
     await waitFor(() => expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.anything()));
-    expect(sentBody()).toMatchObject({ coordinator_prepares: false });
+    expect(sentBody()).not.toHaveProperty('coordinator_prepares');
     expect(askCoordinator).not.toHaveBeenCalled();
     expect(openItem).not.toHaveBeenCalled();
   }
@@ -2634,7 +2634,8 @@ describe('Start while the project’s coordinator prepares new work', () => {
     const [refused, sent] = vi.mocked(createStartWorkItem).mock.calls.map(([body]) => body);
     expect(createStartWorkItem).toHaveBeenCalledTimes(2);
     expect(refused).toMatchObject({ coordinator_prepares: true });
-    expect(sent).toEqual({ ...refused, request_id: expect.any(String), coordinator_prepares: false });
+    const { coordinator_prepares: _prepares, ...plain } = refused;
+    expect(sent).toEqual({ ...plain, request_id: expect.any(String) });
     expect(sent.request_id).not.toBe(refused.request_id);
     expect(askCoordinator).not.toHaveBeenCalled();
     expect(openItem).not.toHaveBeenCalled();
@@ -2709,6 +2710,41 @@ describe('Start while the project’s coordinator prepares new work', () => {
     expect(askCoordinator).toHaveBeenCalledOnce();
     expect(createStartWorkItem).toHaveBeenCalledOnce();
     expect(host.launch).not.toHaveBeenCalledWith('ask12', expect.anything(), expect.anything());
+  });
+
+  it.each([
+    ['refused', { kind: 'refused', refusal: 'not_found' }],
+    ['failed', { kind: 'failed', failure: 'unavailable' }],
+  ] as const)('says the coordinator didn’t get the new work when its line is %s, and still opens the item', async (_label, outcome) => {
+    coordinatorOn(idle);
+    vi.mocked(askCoordinator).mockResolvedValueOnce(outcome as never);
+    /* The box leaves as the item opens, before the line's answer comes. */
+    function Window() {
+      const [opened, setOpened] = useState(false);
+      return opened ? null : <InboxSnapshotProvider value={null}><FactoryStartBox {...props} onOpenItem={() => setOpened(true)} /></InboxSnapshotProvider>;
+    }
+    render(<Window />, { wrapper: ToastProvider });
+    await fill('Fix the flaky login test');
+    await waitFor(() => expect(startTip()).toContain(prepares));
+    await userEvent.click(start());
+    expect(await screen.findByText('alpha’s coordinator didn’t get the new work. You can still start Plan.', { selector: 'h2' })).toBeVisible();
+    expect(document.querySelector('[data-factory-start]')).toBeNull();
+  });
+
+  /* The user stopped the coordinator between the two clicks. */
+  it('types nothing into a coordinator stopped since the click that lost its read, and says so', async () => {
+    coordinatorOn(idle);
+    vi.mocked(readFirstStart).mockRejectedValueOnce(new Error('offline'));
+    renderBox();
+    await fill('Fix the flaky login test');
+    await waitFor(() => expect(startTip()).toContain(prepares));
+    await userEvent.click(start());
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t start this work item. Try again.');
+    vi.mocked(readCoordinator).mockResolvedValue(coordinatorRead(stopped));
+    await userEvent.click(start());
+    await waitFor(() => expect(openItem).toHaveBeenCalledExactlyOnceWith(WORK_ITEM_ID));
+    expect(askCoordinator).not.toHaveBeenCalled();
+    expect(await screen.findByText(/^alpha’s coordinator didn’t get the new work/, { selector: 'h2' })).toBeVisible();
   });
 
   it('types nothing more when the box opens again or the window reloads after a prepared Start', async () => {
@@ -2803,7 +2839,7 @@ describe('The Start box on a to-do the coordinator suggested picks for', () => {
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.anything()));
     expect(sentBody()).toMatchObject({
-      work_kind: 'small_fix', work_item_id: todo.id, coordinator_prepares: false, opening: smallFixRow,
+      work_kind: 'small_fix', work_item_id: todo.id, opening: smallFixRow,
       pick: { model: 'claude-sonnet-5-5', effort: 'low', ultracode: false },
     });
     expect(askCoordinator).not.toHaveBeenCalled();
@@ -2824,7 +2860,7 @@ describe('The Start box on a to-do the coordinator suggested picks for', () => {
     fireEvent.click(start());
     await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
     expect(sentBody()).toMatchObject({
-      work_kind: 'small_fix', coordinator_prepares: false, pick: { model: 'claude-opus-5-5', effort: 'low', ultracode: false },
+      work_kind: 'small_fix', pick: { model: 'claude-opus-5-5', effort: 'low', ultracode: false },
     });
   });
 

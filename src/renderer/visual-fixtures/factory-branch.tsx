@@ -44,7 +44,6 @@ const WORK_ROUTES: Readonly<Record<string, Record<string, unknown> | unknown[]>>
   '/factory/branch-prefix': { branch_prefix: 'alex' },
   '/factory/work-settings': { suggest_picks: true, new_work_item_mode: 'manual' },
   '/factory/worktrees-folder': { folder: folderCase ? '/Users/alex/Projects/mindsdb-worktrees' : null, default_folder: null },
-  '/factory/new-work-coordinator': { use_coordinator: true },
   '/factory/default-picks': [
     { harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: false },
     { harness: 'codex', model: 'gpt-sol-6-1', effort: 'medium', ultracode: false },

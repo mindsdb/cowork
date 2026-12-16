@@ -18,7 +18,7 @@
  * start on the picks the box opened on reads as the suggestion taken.
  */
 import {
-  CLAUDE_EFFORT_LEVELS, CODEX_EFFORT_LEVELS, CODEX_START_EFFORTS, MODEL_ID_PATTERN, SUGGESTION_DEPTHS, WORK_KINDS, type FactoryStartPick,
+  CODEX_EFFORT_LEVELS, CODEX_START_EFFORTS, MODEL_ID_PATTERN, SUGGESTION_DEPTHS, WORK_KINDS, type FactoryStartPick,
   type StartHarness, type SuggestionDepth, type WorkItemSuggestion,
 } from '../../../../shared/factory-contract';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
@@ -63,16 +63,15 @@ export function depthEffort(depth: SuggestionDepth, levels: readonly string[], r
 }
 
 /* The levels a depth maps onto for `pick`: the ones the effort menu offers
-   its model, or, where the window knows none for the model, the harness's
-   own, as the sidecar maps them (`_levels` in cowork-server's
-   cowork/factory/coordinator_suggestions.py): every Claude level for Claude
-   Code, and every Codex level for a Codex tab and Anton. The engine's levels
-   come from its own catalog on both sides, so its empty list stays. */
+   its model, or, for a Codex tab or Anton whose model the window doesn't
+   know, every Codex level. A Claude or engine model the window lists with no
+   levels gives none, so a depth leaves it on its default effort, as the
+   sidecar records it (`_levels` in cowork-server's
+   cowork/factory/coordinator_suggestions.py). */
 function depthLevels(pick: FactoryStartPick, levelsFor: (pick: FactoryStartPick) => readonly string[]): readonly string[] {
   const levels = levelsFor(pick);
   const harness = pick.harness ?? 'claude_code';
-  if (levels.length > 0 || harness === 'codex_engine') return levels;
-  return harness === 'claude_code' ? CLAUDE_EFFORT_LEVELS : CODEX_EFFORT_LEVELS;
+  return levels.length > 0 || harness === 'codex_engine' || harness === 'claude_code' ? levels : CODEX_EFFORT_LEVELS;
 }
 
 /* The picks a start opens on: the kind's row with the suggested model and
@@ -87,10 +86,38 @@ export function suggestedPick(row: FactoryStartPick, suggestion: Pick<WorkItemSu
   return { ...pick, ...depthEffort(suggestion.depth ?? 'thorough', depthLevels(pick, levelsFor), row) };
 }
 
+/* The picks the user set on a start: the model, and the effort with
+   Ultracode. */
+export interface OwnPicks {
+  readonly model?: boolean;
+  readonly effort?: boolean;
+}
+
+/* The user's own picks once the box or the card goes from `shown` to `next`.
+   Each menu sets one pick, so an effort that moves with a new model is the
+   one that model takes, not the user's, and a later suggestion still fills
+   it. */
+export function changedPicks(shown: FactoryStartPick, next: FactoryStartPick, before: OwnPicks | undefined): OwnPicks {
+  if (next.model !== shown.model) return { ...before, model: true };
+  return next.effort !== shown.effort || next.ultracode !== shown.ultracode ? { ...before, effort: true } : { ...before };
+}
+
+/* The picks a start shows on the row's harness: the kind's row, the user's
+   own model, the suggestion over the rest with its depth mapped on the model
+   the start shows, then the user's own effort. `picked` holds the user's
+   picks, which `own` names. */
+export function layeredPick(row: FactoryStartPick, suggestion: Pick<WorkItemSuggestion, 'model' | 'depth'> | null, own: OwnPicks | undefined,
+  picked: FactoryStartPick | undefined, levelsFor: (pick: FactoryStartPick) => readonly string[]): FactoryStartPick {
+  const ownModel = own?.model === true && picked !== undefined;
+  const base = ownModel ? { ...row, model: picked.model } : row;
+  const suggested = suggestion ? suggestedPick(base, ownModel ? { ...suggestion, model: null } : suggestion, levelsFor) : base;
+  return own?.effort && picked ? { ...suggested, effort: picked.effort, ultracode: picked.ultracode } : suggested;
+}
+
 /* Which of a start's picks still hold the suggestion, for their "Suggested"
    tags: the model while it is the suggested one, and the effort while it and
    Ultracode are what the depth gives the pick's model. A pick the suggestion
-   left to the kind's row holds nothing. */
+   left to the kind's row, or one that equals the row's, holds nothing. */
 export interface SuggestionHolds {
   readonly model: boolean;
   readonly effort: boolean;
@@ -101,7 +128,8 @@ export function suggestionHolds(pick: FactoryStartPick, row: FactoryStartPick, s
   const onMenu = (pick.harness ?? 'claude_code') === SUGGESTION_HARNESS;
   const depth = suggestion.depth ? depthEffort(suggestion.depth, depthLevels(pick, levelsFor), row) : null;
   return {
-    model: suggestion.model !== null && onMenu && pick.model === suggestion.model,
-    effort: depth !== null && pick.effort === depth.effort && pick.ultracode === depth.ultracode,
+    model: suggestion.model !== null && onMenu && pick.model === suggestion.model && suggestion.model !== row.model,
+    effort: depth !== null && pick.effort === depth.effort && pick.ultracode === depth.ultracode
+      && (depth.effort !== row.effort || depth.ultracode !== row.ultracode),
   };
 }

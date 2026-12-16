@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { diagnostic } from '../../../../shared/diagnostics';
 import type { CodexCheckout, FactoryAgentInfo, SetupAction } from '../../../../shared/factory-launch';
 import { makesBranch } from '../../../../shared/factory-branch';
@@ -35,7 +35,7 @@ import {
   createStartWorkItem, NoCoordinatorRefused, PrFixRefused, StartCreateRefused, startRequestBody, StartRequestError, withoutPreparing,
 } from './startRequest';
 import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } from './spawnChecks';
-import { suggestedPick, suggestionHolds } from './coordinatorSuggestion';
+import { changedPicks, layeredPick, suggestionHolds, type OwnPicks } from './coordinatorSuggestion';
 import { DEFAULT_START_PICK, startEffortLevels, SuggestedTag, type CoordinatorTags, type StartCatalog } from './StartPicks';
 import { TrySample } from './TrySample';
 
@@ -84,21 +84,6 @@ interface StartDraft {
    *  saves this right before the line goes, and drops the draft right after,
    *  so a draft that still holds it can't say whether the line went. */
   prepareTyped?: boolean;
-}
-
-interface OwnPicks {
-  readonly model?: boolean;
-  readonly effort?: boolean;
-}
-
-/* The picks the user changed from `shown` to `next`: the model, and the
-   effort with Ultracode. */
-function changedPicks(shown: FactoryStartPick, next: FactoryStartPick, before: OwnPicks | undefined): OwnPicks {
-  return {
-    ...before,
-    ...(next.model !== shown.model && { model: true }),
-    ...((next.effort !== shown.effort || next.ultracode !== shown.ultracode) && { effort: true }),
-  };
 }
 
 /* The pick an opening's row puts in the box, on the Claude path the user
@@ -359,10 +344,13 @@ export type StartFocusRequest = object;
 const NO_KIND = 'no-kind';
 
 /* The session of the project's coordinator as the sidecar has it now, as
-   after Start started one, or null when it has none or the read fails. */
-async function coordinatorSession(projectId: string, signal: AbortSignal): Promise<string | null> {
+   after Start started one, or null when it has none, it takes no typed line,
+   as after the user stopped it, or the read fails. */
+async function coordinatorSession(projectId: string, watchLevel: (sessionId: string | undefined) => string | null,
+  signal: AbortSignal): Promise<string | null> {
   try {
-    return (await readCoordinator(projectId, signal)).coordinator?.session_id ?? null;
+    const { coordinator } = await readCoordinator(projectId, signal);
+    return coordinatorTakesLine({ step: null, coordinator }, watchLevel(coordinator?.session_id)) ? coordinator?.session_id ?? null : null;
   } catch {
     return null;
   }
@@ -370,6 +358,18 @@ async function coordinatorSession(projectId: string, signal: AbortSignal): Promi
 
 export function FactoryStartBox(props: FactoryStartBoxProps) {
   return <StartDraftForm key={`${props.storeKey}:${props.pageUpdate?.number ?? 0}`} {...props} />;
+}
+
+type AddToast = ReturnType<typeof useToastManager>['add'];
+
+/* Hands the app's toast manager to a Start the coordinator prepares: the box
+   leaves as the work item opens, and the prepare line's answer comes after.
+   It mounts once Start's tooltip says the coordinator prepares the work, so
+   a Start box rendered without the app's ToastProvider needs one only then. */
+function ToastHandle({ handleRef }: { handleRef: RefObject<AddToast | null> }) {
+  const { add } = useToastManager();
+  useLayoutEffect(() => { handleRef.current = add; }, [add, handleRef]);
+  return null;
 }
 
 interface CoordinatorMissed {
@@ -462,6 +462,8 @@ function StartDraftForm({
      user hasn't changed. Once Start sends its request, the request holds
      what the box showed. */
   const snapshot = useInboxSnapshot();
+  const addToast = useRef<AddToast | null>(null);
+  const [preparing, setPreparing] = useState(false);
   const todo = draft.workItemId !== undefined ? snapshot?.work_items.find(item => item.id === draft.workItemId) : undefined;
   const suggestion = draft.request ? null : todo?.suggestion ?? null;
   const suggestedKind = suggestion?.work_kind && draft.kind === null && !draft.kindPicked ? suggestion.work_kind : null;
@@ -525,13 +527,7 @@ function StartDraftForm({
   if (draft.request && !draft.receipt) shownPick = draft.request.pick;
   else if (opening && !editedCurrentOpening) shownPick = opening.pick;
   else if (suggestion && rowPick) {
-    /* The kind's row, the user's own model, the suggestion over the rest,
-       with the depth mapped on the model the box shows, then the user's own
-       effort. */
-    const own = draft.ownPicks;
-    const base = own?.model ? { ...rowPick, model: draft.pick.model } : rowPick;
-    const suggested = suggestedPick(base, own?.model ? { ...suggestion, model: null } : suggestion, levelsFor);
-    shownPick = startBoxPick({ ...suggested, ...(own?.effort && { effort: draft.pick.effort, ultracode: draft.pick.ultracode }) });
+    shownPick = startBoxPick(layeredPick(rowPick, suggestion, draft.ownPicks, draft.pick, levelsFor));
   }
   else if (draft.request || manualOpening) shownPick = startBoxPick(draft.pick);
   else if (rowPick) shownPick = startBoxPick(rowPick);
@@ -652,7 +648,7 @@ function StartDraftForm({
 
   /* The coordinator prepares the work item: Start work's card waits on its
      page, and the box opens a new draft. */
-  function prepared(workItemId: string) {
+  function openPrepared(workItemId: string) {
     const intent = current.current;
     if (!intent.receipt || intent.receipt.id !== workItemId) return;
     resetDraft(intent.projectId);
@@ -695,7 +691,8 @@ function StartDraftForm({
        first agent starts at once. */
     const prepares = confirmed !== null && brought && startsStartWork && suggestion === null
       && coordinatorTakesLine(confirmed, watchLevelOf(confirmed.coordinator?.session_id));
-    const prepareTo = prepares ? confirmed.coordinator?.session_id ?? await coordinatorSession(projectId, signal) : null;
+    if (prepares || latest.request?.coordinator_prepares) setPreparing(true);
+    const prepareTo = prepares ? confirmed.coordinator?.session_id ?? await coordinatorSession(projectId, watchLevelOf, signal) : null;
     signal.throwIfAborted();
     let request = latest.request ?? startRequestBody({
       projectId, text: latest.text, kind: draftKind, pick, opening: draftOpening, memoryLevel: memory_level,
@@ -762,7 +759,7 @@ function StartDraftForm({
       // A request the coordinator prepares records no go, so its card waits either way.
       if (replay && !request.coordinator_prepares) throw new StartRequestError(t('startBox.proposalChanged'));
     }
-    const preparing = request.coordinator_prepares === true;
+    const prepared = request.coordinator_prepares === true;
     try {
       const actual = await readFirstStart(receipt.id, signal);
       signal.throwIfAborted();
@@ -781,14 +778,21 @@ function StartDraftForm({
          types nothing. A card whose go the work item's page recorded since
          needs no line either. On a first click, an answered ask means the
          sidecar recorded the go, so the first agent starts here. */
-      if (preparing && (actual.state === 'open' || replay)) {
+      if (prepared && (actual.state === 'open' || replay)) {
         if (actual.state === 'open' && !current.current.prepareTyped) {
-          const sessionId = prepareTo ?? await coordinatorSession(projectId, signal);
+          const sessionId = prepareTo ?? await coordinatorSession(projectId, watchLevelOf, signal);
           signal.throwIfAborted();
           save({ ...current.current, prepareTyped: true });
-          if (sessionId) void askCoordinator({ sessionId, box: 'coordinator_prepare', workItemId: receipt.id });
+          /* With no line typed, nothing prepares the work item, so the box
+             says so as it opens the card, whose Start still works. */
+          const unprepared = () => addToast.current?.({ title: t('startBox.coordinator.unprepared', { project: projectLabel }), type: 'warning' });
+          if (!sessionId) unprepared();
+          else {
+            void askCoordinator({ sessionId, box: 'coordinator_prepare', workItemId: receipt.id })
+              .then(({ kind }) => { if (kind === 'refused' || kind === 'failed') unprepared(); });
+          }
         }
-        prepared(receipt.id);
+        openPrepared(receipt.id);
         return null;
       }
       if (actual.state === 'open') {
@@ -896,6 +900,7 @@ function StartDraftForm({
     {!embedded && <h1 className="m-0 text-2xl font-semibold text-ink">{t('startBox.title')}</h1>}
     {/* Outside the composer, which a launch remounts with a new draft: the
         toast shows once per failure. */}
+    {(preparing || prepareLine !== null) && <ToastHandle handleRef={addToast} />}
     {coordinatorMissed !== null && <CoordinatorMissedToast missed={coordinatorMissed} onOpenCoordinator={onOpenCoordinator} />}
     <HostedStartComposer key={generation} projectId={project?.id ?? null} agent={writer('writers.' + firstAgent)} flowAgent={firstAgent} workKind={shownKind}
       startOff={branch.startOff || Boolean(prRefused) || Boolean(todoRefused)}

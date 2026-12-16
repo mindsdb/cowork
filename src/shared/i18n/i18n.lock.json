@@ -151505,36 +151505,36 @@
   },
   "factory:startBox.coordinator.changed": {
     "de": {
-      "from": "ca31d980f668",
-      "text": "3e3b5c2b8e73"
+      "from": "d1d592c0c06c",
+      "text": "fee34c109e51"
     },
     "es": {
-      "from": "ca31d980f668",
-      "text": "3d898e73aeca"
+      "from": "d1d592c0c06c",
+      "text": "21a84682d860"
     },
     "fr": {
-      "from": "ca31d980f668",
-      "text": "40e270458a1b"
+      "from": "d1d592c0c06c",
+      "text": "438f640adea0"
     },
     "it": {
-      "from": "ca31d980f668",
-      "text": "1e8b6a798248"
+      "from": "d1d592c0c06c",
+      "text": "9817f6aa970a"
     },
     "ja": {
-      "from": "ca31d980f668",
-      "text": "f6fd4850a116"
+      "from": "d1d592c0c06c",
+      "text": "2935e0611441"
     },
     "ko": {
-      "from": "ca31d980f668",
-      "text": "5ce3c1a3339e"
+      "from": "d1d592c0c06c",
+      "text": "6d9b8a58d0ea"
     },
     "pt-BR": {
-      "from": "ca31d980f668",
-      "text": "946724608bc4"
+      "from": "d1d592c0c06c",
+      "text": "f6b2d49ef545"
     },
     "zh-CN": {
-      "from": "ca31d980f668",
-      "text": "966ec44088e5"
+      "from": "d1d592c0c06c",
+      "text": "60dd0ee2b5a3"
     }
   },
   "factory:startBox.coordinator.missed": {
@@ -151739,6 +151739,40 @@
     "zh-CN": {
       "from": "6eb8f096f22b",
       "text": "2b5c49ffb1c8"
+    }
+  },
+  "factory:startBox.coordinator.unprepared": {
+    "de": {
+      "from": "c56229def371",
+      "text": "b5a1a804e8f1"
+    },
+    "es": {
+      "from": "c56229def371",
+      "text": "2aeb8193ae30"
+    },
+    "fr": {
+      "from": "c56229def371",
+      "text": "2af42540136e"
+    },
+    "it": {
+      "from": "c56229def371",
+      "text": "181e38f47323"
+    },
+    "ja": {
+      "from": "c56229def371",
+      "text": "89444a123564"
+    },
+    "ko": {
+      "from": "c56229def371",
+      "text": "fe2ccd5bf906"
+    },
+    "pt-BR": {
+      "from": "c56229def371",
+      "text": "72e66553c331"
+    },
+    "zh-CN": {
+      "from": "c56229def371",
+      "text": "edfc31c2363f"
     }
   },
   "factory:startBox.createFailed": {

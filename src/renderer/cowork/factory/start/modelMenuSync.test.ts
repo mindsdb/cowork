@@ -131,6 +131,22 @@ describe('the model menu sync', () => {
     }
   });
 
+  it('tries a menu the sidecar refused again, and stops once it is stored', async () => {
+    vi.useFakeTimers();
+    try {
+      api.authFetch.mockResolvedValueOnce(new Response(null, { status: 503 }));
+      renderHook(() => useModelMenuSync({ enabled: true, models: CATALOG, streamOpens: 1 }));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(api.authFetch).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(api.authFetch).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(api.authFetch).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("sends Claude Code's own aliases while the catalog holds no Claude model, as the menu lists them", async () => {
     renderHook(() => useModelMenuSync({ enabled: true, models: [], streamOpens: 1 }));
     await vi.waitFor(() => expect(puts()).toEqual([{ harness: 'claude_code', models: [

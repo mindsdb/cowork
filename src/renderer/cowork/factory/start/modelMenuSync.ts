@@ -11,7 +11,7 @@
  * or changes, and again each time the event stream opens, since the stream
  * may open on a sidecar that restarted.
  */
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { FACTORY_MODEL_MENU_PATH, type FactoryModelMenu } from '../../../../shared/factory-contract';
 import { diagnostic } from '../../../../shared/diagnostics';
 import { factoryLaunch } from '../../../platform/host';
@@ -38,9 +38,12 @@ export function modelMenu(models: readonly ModelPickerSource[], meta: StartCatal
    PUT the sidecar never answers doesn't hold every later menu. */
 export const MODEL_MENU_PUT_TIMEOUT_MS = 30_000;
 
+/* The waits before each new try of a menu the sidecar didn't store. After
+   them, the next catalog change or stream open sends it again. */
+const RETRY_MS = [5_000, 30_000];
+
 /* True when the sidecar stored the menu (204). A refusal, a failed send or
-   one with no answer in time is logged, and the next catalog change or
-   stream open sends it again. */
+   one with no answer in time is logged. */
 export async function putModelMenu(menu: FactoryModelMenu): Promise<boolean> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), MODEL_MENU_PUT_TIMEOUT_MS);
@@ -70,10 +73,24 @@ export function useModelMenuSync({ enabled, models, modelMeta, streamOpens }: St
   enabled: boolean;
   streamOpens: number | undefined;
 }): void {
-  const body = enabled && factoryLaunch.supportsHostedClaude() ? JSON.stringify(modelMenu(models ?? [], modelMeta)) : null;
+  const on = enabled && factoryLaunch.supportsHostedClaude();
+  const body = useMemo(() => on ? JSON.stringify(modelMenu(models ?? [], modelMeta)) : null, [on, models, modelMeta]);
   useEffect(() => {
     if (body === null) return;
     const menu = JSON.parse(body) as FactoryModelMenu;
-    sending = sending.then(() => putModelMenu(menu));
+    /* A newer menu ends the older one's tries. */
+    let newest = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    function send(tries: number) {
+      sending = sending.then(async () => {
+        if (await putModelMenu(menu) || !newest || tries >= RETRY_MS.length) return;
+        retry = setTimeout(() => send(tries + 1), RETRY_MS[tries]);
+      });
+    }
+    send(0);
+    return () => {
+      newest = false;
+      clearTimeout(retry);
+    };
   }, [body, streamOpens]);
 }

@@ -29,7 +29,7 @@
  */
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import {
-  WORK_KINDS, type FactoryStartPick, type MemoryLevel, type WorkKind,
+  WORK_KINDS, type FactoryStartPick, type FlowAgent, type MemoryLevel, type WorkKind,
 } from '../../../../shared/factory-contract';
 import type { CodexCheckout, LaunchAnswer, LaunchResult } from '../../../../shared/factory-launch';
 import { settingsStopStart } from '../../../../shared/factory-permission';
@@ -39,7 +39,7 @@ import Button from '../../components/ui/Button';
 import Select from '../../components/ui/Select';
 import type { FactoryAsk } from '../asks/types';
 import { hasOpeningSequence, KIND_CHANGED_REOPEN } from '../asks/types';
-import { suggestedPick, suggestionHolds } from '../start/coordinatorSuggestion';
+import { changedPicks, layeredPick, suggestionHolds, type OwnPicks } from '../start/coordinatorSuggestion';
 import { menuPick } from '../start/firstStart';
 import { keepSpawnChecks } from '../start/spawnChecks';
 import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
@@ -73,26 +73,47 @@ const NO_KIND = 'no-kind';
 /* Only the Start box makes a Fix my PR work item. */
 const CARD_KINDS = WORK_KINDS.filter(kind => kind !== 'pr_fix');
 
-interface OwnPicks {
+interface CardPicks extends OwnPicks {
   readonly kind?: WorkKind | null;
   readonly pick?: FactoryStartPick;
-  readonly model?: boolean;
-  readonly effort?: boolean;
+}
+
+/* The ask a card's Start waits for: `askId` reopened after `afterSeq` on the
+   kind the click set. */
+export interface AwaitedReopen {
+  readonly askId: string;
+  readonly afterSeq: number;
+  readonly kind: WorkKind | null;
+}
+
+/* Whether `ask` is the reopen a card's Start waits for, whichever agent the
+   kind starts: PR review's card reopens for the PR review agent. A reopen
+   after a failed launch keeps its row, as in isPreparedStart. */
+export function isAwaitedReopen(ask: FactoryAsk, awaited: AwaitedReopen): boolean {
+  return ask.ask_id === awaited.askId && ask.state === 'open' && hasOpeningSequence(ask.opened_seq)
+    && ask.opened_seq > awaited.afterSeq && ask.launch_failure_reason === KIND_CHANGED_REOPEN
+    && (ask.proposal?.work_kind ?? null) === awaited.kind;
 }
 
 /* The go a kind change waits to send once the ask reopens on that kind, or
    with none. */
 interface HeldGo {
-  readonly afterSeq: number;
-  readonly kind: WorkKind | null;
+  readonly awaited: AwaitedReopen;
   readonly send: (reopened: FactoryAsk) => void;
 }
 
-export function PreparedStartCard({ ask, item, live, onAnswer, onOutcome, models, modelMeta }: StartCatalog & {
+export function PreparedStartCard({ ask, item, live, revealed = false, onAwaitReopen, onAnswer, onOutcome, models, modelMeta }: StartCatalog & {
   ask: FactoryAsk;
   item: Pick<InboxWorkItem, 'id' | 'project_id' | 'work_kind' | 'suggestion'>;
   /* The Inbox's stream runs, so an answer can go. */
   live: boolean;
+  /* The notification the user opened the page from names this ask, so the
+     card scrolls into view. */
+  revealed?: boolean;
+  /* The reopen this card's Start waits for, and null when no reopen comes.
+     The page keeps the card for that opening, since a card that leaves drops
+     its Start and the refusal it shows. */
+  onAwaitReopen: (awaited: AwaitedReopen | null) => void;
   onAnswer: AnswerAsk;
   /* The launch's result, which opens Start work's page once it starts. */
   onOutcome?: (result: LaunchResult) => void;
@@ -101,13 +122,15 @@ export function PreparedStartCard({ ask, item, live, onAnswer, onOutcome, models
   const { t: factory } = useTranslation('factory');
   const { t: writer } = useTranslation('factoryLibrary');
   const kindTagId = useId();
-  const agent = writer('writers.start_work');
   const suggestion = item.suggestion ?? null;
-  const [own, setOwn] = useState<OwnPicks>({});
+  const [own, setOwn] = useState<CardPicks>({});
   const held = useRef<HeldGo | null>(null);
   /* A kind picked in the Start box stays; with none, the suggested kind takes its place until the user picks one here. */
   const suggestedKind = item.work_kind === null && own.kind === undefined ? suggestion?.work_kind ?? null : null;
   const kind = own.kind !== undefined ? own.kind : item.work_kind ?? suggestedKind;
+  /* PR review starts its own agent, whose name and checks the card shows. */
+  const flowAgent: FlowAgent = kind === 'pr_review' ? 'pr_review' : 'start_work';
+  const agent = writer('writers.' + flowAgent);
   const claude = factoryLaunch.supportsHostedClaude();
   const engine = factoryLaunch.supportsEngine?.() === true;
   const row = useStartPrefill(item.project_id, kind, engine ? undefined : 'claude_code', engine && !claude).opening;
@@ -124,9 +147,7 @@ export function PreparedStartCard({ ask, item, live, onAnswer, onOutcome, models
   let pick: FactoryStartPick | null = null;
   if (rowPick) {
     const userPick = own.pick;
-    const base = own.model && userPick ? { ...rowPick, model: userPick.model } : rowPick;
-    const suggested = suggestion ? suggestedPick(base, own.model ? { ...suggestion, model: null } : suggestion, levelsFor) : base;
-    pick = own.effort && userPick ? { ...suggested, effort: userPick.effort, ultracode: userPick.ultracode } : suggested;
+    pick = layeredPick(rowPick, suggestion, own, userPick, levelsFor);
     if (userPick && (userPick.harness ?? 'claude_code') !== (rowPick.harness ?? 'claude_code')) pick = userPick;
     else if (userPick) pick = menuPick({ ...pick, launch_mode: userPick.launch_mode });
   }
@@ -147,7 +168,7 @@ export function PreparedStartCard({ ask, item, live, onAnswer, onOutcome, models
      card shows. Until the kind's row answers, the card shows no picks and
      Start stays off. */
   const start = useHostedStart({
-    projectId: item.project_id, flowAgent: 'start_work', workKind: kind, repositories: ask.proposal?.repositories,
+    projectId: item.project_id, flowAgent, workKind: kind, repositories: ask.proposal?.repositories,
     agentFolder: ask.agent_folder ?? null, pick: goPick ?? DEFAULT_START_PICK, modelMeta, ready: live && goPick !== null,
     startOff: settingsStop, failureMessage: t('workItemPage.startCard.failed'), onStart: go,
   });
@@ -163,7 +184,7 @@ export function PreparedStartCard({ ask, item, live, onAnswer, onOutcome, models
     shownChecks: ShownChecks, codexCheckouts?: readonly CodexCheckout[]): Promise<LaunchResult | null> {
     let target = ask;
     if (kind !== item.work_kind) {
-      const reopened = reopenedAsk(ask.opened_seq!, kind, signal);
+      const reopened = reopenedAsk({ askId: ask.ask_id, afterSeq: ask.opened_seq!, kind }, signal);
       /* After a failed patch nothing awaits the wait, so its abort at
          unmount must not surface as an unhandled rejection. */
       void reopened.catch(() => undefined);
@@ -171,6 +192,7 @@ export function PreparedStartCard({ ask, item, live, onAnswer, onOutcome, models
         await patchWorkItem(item.id, { work_kind: kind });
       } catch (cause) {
         held.current = null;
+        onAwaitReopen(null);
         throw cause;
       }
       target = await reopened;
@@ -188,13 +210,14 @@ export function PreparedStartCard({ ask, item, live, onAnswer, onOutcome, models
     return result;
   }
 
-  /* The ask once it reopens on `kind`, or with no kind, after `afterSeq`, or
-     the abort of the card's Start. */
-  function reopenedAsk(afterSeq: number, kind: WorkKind | null, signal: AbortSignal): Promise<FactoryAsk> {
+  /* The ask once it reopens as `awaited`, or the abort of the card's Start. */
+  function reopenedAsk(awaited: AwaitedReopen, signal: AbortSignal): Promise<FactoryAsk> {
     return new Promise((resolve, reject) => {
-      held.current = { afterSeq, kind, send: resolve };
+      held.current = { awaited, send: resolve };
+      onAwaitReopen(awaited);
       signal.addEventListener('abort', () => {
         held.current = null;
+        onAwaitReopen(null);
         reject(signal.reason);
       }, { once: true });
     });
@@ -203,8 +226,7 @@ export function PreparedStartCard({ ask, item, live, onAnswer, onOutcome, models
   /* The ask reopened on the kind the click set: the held go goes to it. */
   const sendHeld = useEffectEvent((target: FactoryAsk) => {
     const waiting = held.current;
-    if (!waiting || !hasOpeningSequence(target.opened_seq) || target.opened_seq <= waiting.afterSeq
-      || (target.proposal?.work_kind ?? null) !== waiting.kind) return;
+    if (!waiting || !isAwaitedReopen(target, waiting.awaited)) return;
     held.current = null;
     waiting.send(target);
   });
@@ -215,14 +237,13 @@ export function PreparedStartCard({ ask, item, live, onAnswer, onOutcome, models
     /* A switch of harness or launch mode drops the ask-first click, so each
        shows its own default again, as on the next-agent card. */
     if ((next.harness ?? 'claude_code') !== harness || next.launch_mode !== shownPick.launch_mode) forgetAskFirst();
-    setOwn(current => ({
-      ...current, pick: menuPick(next),
-      model: current.model || next.model !== shownPick.model,
-      effort: current.effort || next.effort !== shownPick.effort || next.ultracode !== shownPick.ultracode,
-    }));
+    setOwn(current => ({ ...current, pick: menuPick(next), ...changedPicks(shownPick, next, current) }));
   }
 
-  return <section className="factory-wi-prepared" aria-label={agent}>
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => { if (revealed) card.current?.scrollIntoView?.({ block: 'nearest' }); }, [revealed]);
+
+  return <section ref={card} className="factory-wi-prepared" aria-label={agent}>
     <div className="factory-wi-prepared__head">
       <div className="factory-wi-prepared__title">
         <h3 className="factory-wi-prepared__name">{agent}</h3>
@@ -252,7 +273,7 @@ export function PreparedStartCard({ ask, item, live, onAnswer, onOutcome, models
     <div className="factory-wi-prepared__notes">
       {autoClick && <p role="note">{factory('launch.refusals.go_auto_skips_asks')}</p>}
       {permission && permissionShown && <PermissionLine key={permission.kind === 'engine' ? 'engine' : permission.reading.harness} view={permission}
-        flowAgent="start_work" agent={agent} askFirst={askFirst} onAskFirst={keepAskFirst} disabled={start.busy} />}
+        flowAgent={flowAgent} agent={agent} askFirst={askFirst} onAskFirst={keepAskFirst} disabled={start.busy} />}
       <HostedStartNotes start={start} agent={agent} />
     </div>
   </section>;

@@ -134,7 +134,6 @@
   line-height: 1.5;
 }
 
-.factory-todo__source,
 /* The coordinator's suggestion, 8px under the title (the page's 14px gap
    less 6px), with 2px between its lines, as the to-do page's board draws it. */
 .factory-todo__suggestion {
@@ -157,6 +156,8 @@
   line-height: 1.45;
   color: var(--ink-3);
 }
+
+.factory-todo__source,
 .factory-todo__hint {
   margin: 0;
   color: var(--ink-3);

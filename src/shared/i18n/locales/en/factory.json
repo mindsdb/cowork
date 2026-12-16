@@ -223,7 +223,8 @@
       "resumes": "Start also resumes {project}’s coordinator.",
       "missed": "{project}’s coordinator didn’t start.",
       "openPage": "Open its page to start it.",
-      "changed": "{project}’s coordinator changed. Check the line under Start, then click Start.",
+      "changed": "{project}’s coordinator changed. Check Start’s tooltip, then click Start.",
+      "unprepared": "{project}’s coordinator didn’t get the new work. You can still start Plan.",
       "prepares": "{project}’s coordinator prepares new work before Plan starts.",
       "suggests": "{project}’s coordinator suggests these picks."
     }

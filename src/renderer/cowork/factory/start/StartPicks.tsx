@@ -157,9 +157,15 @@ function effortLevels(pick: FactoryStartPick, meta: StartCatalog['modelMeta'], c
   return ['opus', 'sonnet', 'claude-opus-5-5', 'claude-sonnet-5-5'].includes(id) ? CLAUDE_EFFORT_LEVELS : [];
 }
 
-/** The levels the Start box's effort menu offers for `pick`. */
+/** The levels a Start can run `pick` at: the ones the Start box's effort menu
+ * offers, and for an engine pick with no model, the ones its configured
+ * default model takes, as the sidecar checks them (EngineStartEfforts in
+ * cowork-server's cowork/factory/kind_of_work.py). */
 export function startEffortLevels(pick: FactoryStartPick, meta: StartCatalog['modelMeta']): readonly string[] {
-  return effortLevels(pick, meta, 'start');
+  if (pick.harness !== 'codex_engine' || pick.model) return effortLevels(pick, meta, 'start');
+  const model = canonicalCodingModel(meta?.engineCatalog?.defaultModel ?? DEFAULT_CODING_AGENT_MODEL);
+  if (!effortLevelsFor(model, meta?.modelEfforts)) return uncataloguedEngineEfforts;
+  return effortLevels({ ...pick, model }, meta, 'start');
 }
 
 /** The ids the Start box's model menu lists for Claude Code: the newest
@@ -187,12 +193,28 @@ const TAG_TIP_PLACEMENT = { side: 'flip', fallbackAxisSide: 'start' } as const;
 const TAG_TIP_GAP = 36;
 
 /** The "Suggested" tag inside a pill, between its text and its chevron. Its
- * tooltip, when it has one, opens beside it. The pill names the tag and the
- * tooltip in its own description, so the tag is hidden from a screen reader. */
+ * tooltip, when it has one, opens beside it, on hover and while the keyboard
+ * focuses the pill. The pill names the tag and the tooltip in its own
+ * description, so the tag is hidden from a screen reader. */
 export function SuggestedTag({ tip }: { tip?: string }) {
   const { t } = useTranslation('factory');
-  const tag = <span className="factory-start__suggested" aria-hidden>{t('startBox.suggested')}</span>;
-  return tip ? <Tooltip content={tip} side="right" sideOffset={TAG_TIP_GAP} collisionAvoidance={TAG_TIP_PLACEMENT}>{tag}</Tooltip> : tag;
+  const tag = useRef<HTMLSpanElement>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const pill = tip ? tag.current?.closest('button') : null;
+    if (!pill) return;
+    const focus = () => setOpen(pill.matches(':focus-visible'));
+    const blur = () => setOpen(false);
+    pill.addEventListener('focus', focus);
+    pill.addEventListener('blur', blur);
+    return () => {
+      pill.removeEventListener('focus', focus);
+      pill.removeEventListener('blur', blur);
+    };
+  }, [tip]);
+  const label = <span ref={tag} className="factory-start__suggested" aria-hidden>{t('startBox.suggested')}</span>;
+  return tip ? <Tooltip content={tip} side="right" sideOffset={TAG_TIP_GAP} collisionAvoidance={TAG_TIP_PLACEMENT}
+    open={open} onOpenChange={setOpen}>{label}</Tooltip> : label;
 }
 
 /** The Claude Code levels `model` takes, as a running agent's composer

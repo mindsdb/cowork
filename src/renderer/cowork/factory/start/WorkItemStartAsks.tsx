@@ -7,7 +7,7 @@ import type { FactoryNotificationTarget } from '../../../../shared/factory-notif
 import { useTranslation } from '../../../lib/i18n';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { FactoryAskCards, type ExtraAskRow, type FactoryAskCardsProps } from '../asks/FactoryAskCards';
-import { agentProposal, isWorkItemCard, type FactoryAsk, type SelectedRepository } from '../asks/types';
+import { agentProposal, isWorkItemCard, KIND_CHANGED_REOPEN, type FactoryAsk, type SelectedRepository } from '../asks/types';
 import { matchesNotificationOpening } from '../inbox/NotificationAsk';
 import { usePendingAgent, type StartState } from './HostedStartComposer';
 import { ProposalStart, type AnswerAsk, type ProposalRecovery } from './ProposalStart';
@@ -15,7 +15,7 @@ import type { StartCatalog } from './StartPicks';
 import { readLaunchOpening } from './firstStart';
 import { useSavedStartFrame, type SavedStartFrame } from '../inbox/savedStartFrame';
 import { useOpening, useFirstStart } from './useFirstStart';
-import { isPreparedStart, PreparedStartCard } from '../inbox/PreparedStartCard';
+import { isAwaitedReopen, isPreparedStart, PreparedStartCard, type AwaitedReopen } from '../inbox/PreparedStartCard';
 import type { InboxWorkItem } from '../inbox/inboxModel';
 
 interface WorkItemStartProps extends StartCatalog {
@@ -56,11 +56,16 @@ function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeReques
     && (projectId === undefined || ask.project_id === projectId)
     && (notification.kind !== 'agent' || ask.session_id === notification.sessionId)
     && (ask.work_item_id === workItemId || ask.work_item_id === null)) : undefined;
+  /* The reopen a prepared card's Start waits for, so the card stays for it. */
+  const [awaited, setAwaited] = useState<AwaitedReopen | null>(null);
   const nativePrompts = new Set(prompts);
   const closing = new Set(closeRequests);
   const cards = asks.filter(ask => {
     if (notification?.storeEpoch !== undefined && notification.storeEpoch !== ask.storeEpoch) return false;
-    if (notification && ask.ask_id === notification.askId && !matchesNotificationOpening(ask, notification)) return false;
+    /* A newer opening of the notified ask is another ask to answer, except
+       the one a new kind made of a first start, as the card's own Start does. */
+    if (notification && ask.ask_id === notification.askId && !matchesNotificationOpening(ask, notification)
+      && !(isPreparedStart(ask) && ask.launch_failure_reason === KIND_CHANGED_REOPEN) && !(awaited && isAwaitedReopen(ask, awaited))) return false;
     return ask === notifiedAsk || nativePrompts.has(ask) || closing.has(ask) || (ask.work_item_id === workItemId
       && (projectId === undefined || ask.project_id === projectId) && isWorkItemCard(ask));
   });
@@ -129,10 +134,13 @@ function WorkItemStartPanel({ asks, answer, prompts = [], agentName, closeReques
     ...(frame ? [] : saved.map((row, index) => ({ error: savedErrors.has(missing[index].record.opened_seq), row }))),
   ];
   /* Start work's first start, open with no go while the coordinator
-     prepares the work item, shows as its own card, not a row. */
-  const prepared = workItem?.id === workItemId ? cards.find(isPreparedStart) : undefined;
+     prepares the work item, shows as its own card, not a row, and so does
+     the opening that card's own Start waits for. */
+  const prepared = workItem?.id === workItemId
+    ? cards.find(ask => isPreparedStart(ask) || (awaited !== null && isAwaitedReopen(ask, awaited))) : undefined;
   return <>
-    {prepared && workItem && <PreparedStartCard key={prepared.ask_id} ask={prepared} item={workItem} live={live} onAnswer={answerAndRefresh}
+    {prepared && workItem && <PreparedStartCard key={prepared.ask_id} ask={prepared} item={workItem} live={live} revealed={prepared === notifiedAsk}
+      onAwaitReopen={setAwaited} onAnswer={answerAndRefresh}
       onOutcome={outcome} models={models} modelMeta={modelMeta} />}
     <FactoryAskCards layout="rows" asks={prepared ? cards.filter(ask => ask !== prepared) : cards} revealedAsk={notifiedAsk}
       onAnswer={answerAndRefresh} agentName={agentName} agentRow={agentRow}

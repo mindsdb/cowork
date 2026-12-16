@@ -223,7 +223,8 @@
       "resumes": "Iniciar también reanuda el coordinador de {project}.",
       "missed": "El coordinador de {project} no se inició.",
       "openPage": "Abre su página para iniciarlo.",
-      "changed": "El coordinador de {project} ha cambiado. Revisa la línea bajo Iniciar y haz clic en Iniciar.",
+      "changed": "El coordinador de {project} ha cambiado. Revisa la descripción emergente de Iniciar y haz clic en Iniciar.",
+      "unprepared": "El coordinador de {project} no recibió el trabajo nuevo. Aún puedes iniciar Planificación.",
       "prepares": "El coordinador de {project} prepara el trabajo nuevo antes de que empiece Planificación.",
       "suggests": "El coordinador de {project} sugiere esta selección."
     }
