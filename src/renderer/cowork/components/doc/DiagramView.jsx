@@ -20,9 +20,9 @@ export const DocThemeContext = createContext(null);
 
 const SYSTEM_FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 
-// The last pictures shown. A block is created anew when the doc stops or starts
-// being editable and when its tab is opened; its picture must be there at once,
-// or the page would jump while every diagram draws again.
+// The last pictures shown. A block is created anew when its tab or a version of
+// the doc is opened; its picture must be there at once, or the page would jump
+// while every diagram draws again.
 const KEPT = 50;
 const pictures = new Map();
 
