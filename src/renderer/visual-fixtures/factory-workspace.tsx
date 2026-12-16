@@ -141,6 +141,15 @@ const layersCase = layersParam === 'start' || layersParam === 'project' || layer
 
 // The Start box's width in px with ?startbox: the board's 680 unless the value names another.
 const startBoxWidth = params.has('startbox') ? Number(params.get('startbox')) || 680 : null;
+/* MindsHub's catalog for the Start box: Claude Code and Codex · MindsHub both run its Claude models. */
+const START_BOX_MODELS = [{ id: 'opus-5-5', name: 'Claude Opus 5.5' }, { id: 'sonnet-5-5', name: 'Claude Sonnet 5.5' }, { id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }];
+const START_BOX_EFFORTS = { efforts: ['low', 'medium', 'high', 'xhigh', 'max'] };
+const START_BOX_CATALOG = {
+  modelProviders: { 'opus-5-5': 'anthropic', 'sonnet-5-5': 'anthropic', 'gpt-sol-6-1': 'openai' },
+  modelFamilies: { 'opus-5-5': 'opus', 'sonnet-5-5': 'sonnet', 'gpt-sol-6-1': 'gpt-sol' },
+  modelEfforts: { 'opus-5-5': START_BOX_EFFORTS, 'sonnet-5-5': START_BOX_EFFORTS, 'gpt-sol-6-1': START_BOX_EFFORTS },
+  engineCatalog: { defaultModel: 'gpt-sol-6-1', models: START_BOX_MODELS, source: 'live' as const },
+};
 /* The project's coordinator's cases: its read, the to-do the Start box opens on, and its suggestion. */
 const coordinatorCase = params.get('coordinator');
 const suggestedCase = params.get('suggested');
@@ -608,8 +617,7 @@ function Fixture() {
   };
   const startProps = (sourceKey: string, focusRequest: object | null = null) => ({ embedded: true, projects: [project], storeKey: 'fixture',
     initialProjectId: project.id, focusRequest, onStarted: items.started.bind(null, sourceKey),
-    ...(startBoxWidth && { models: [{ id: 'claude-opus-5-5', name: 'Opus 5.5' }, { id: 'claude-sonnet-5-5', name: 'Sonnet 5.5' },
-      { id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }] }) });
+    ...(startBoxWidth && { models: START_BOX_MODELS, modelMeta: START_BOX_CATALOG }) });
   /* The Start box reads the to-do's suggestion and the coordinator's watch level from the Inbox snapshot. */
   const startBox = <InboxSnapshotProvider value={inbox.load.snapshot}><FactoryStartBox {...startProps('welcome')} /></InboxSnapshotProvider>;
   const modeSwitch = collapsed ? (

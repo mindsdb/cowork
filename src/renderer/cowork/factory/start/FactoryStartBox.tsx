@@ -84,9 +84,10 @@ interface StartDraft {
   /** The user picked from the kind menu in this box, so a kind the project's
    *  coordinator suggested for the to-do no longer takes the menu's place. */
   kindPicked?: boolean;
-  /** The picks the user changed in this box, which the coordinator's
-   *  suggestion for the to-do leaves as they are, even one that arrives
-   *  while the box is open. */
+  /** The picks the user changed in this box, or kept through a change of
+   *  harness. The new harness's opening, and the coordinator's suggestion for
+   *  the to-do, leave them as they are, even one that arrives while the box
+   *  is open. */
   ownPicks?: OwnPicks;
   /** The box is typing the prepare line for the receipt's work item: it
    *  saves this right before the line goes, and drops the draft right after,
@@ -294,7 +295,7 @@ function checkedDraft(value: unknown): StartDraft | null {
       // selected harness default, even when they match today's kind row.
       let manualOpening = validStartPrefill(draft.manualOpening) ? draft.manualOpening : undefined;
       const legacyHarness = draft.pick.harness ?? 'claude_code';
-      if (!validRequest && !manualOpening && !samePick(draft.pick, { ...DEFAULT_START_PICK, harness: legacyHarness })) {
+      if (!validRequest && !manualOpening && !draft.ownPicks && !samePick(draft.pick, { ...DEFAULT_START_PICK, harness: legacyHarness })) {
         manualOpening = {
           prefill_source: 'harness_default',
           prefill: { ...DEFAULT_START_PICK, harness: legacyHarness, launch_mode: legacyHarness === 'claude_code' ? 'own_login' : null, mode: 'manual' },
@@ -547,17 +548,19 @@ function StartDraftForm({
      opening shows the sidecar's record. Any other pick is the one a Start box
      start sends. */
   const initialHarness = harness ?? (!claude && engine ? 'codex_engine' : 'claude_code');
-  let shownPick: FactoryStartPick = startBoxPick({ ...DEFAULT_START_PICK, ...(initialHarness !== 'claude_code' && { harness: initialHarness }),
-    ...(harness === 'claude_code' && draft.selectedClaudeMode === 'mindshub' && { launch_mode: 'mindshub' }) });
   const levelsFor = (pick: FactoryStartPick) => startEffortLevels(pick, modelMeta);
+  /* A harness's opening with the user's own picks for that harness over it,
+     and the suggestion over the rest. */
+  const layered = (row: FactoryStartPick) => startBoxPick(layeredPick(row, suggestion,
+    (draft.pick.harness ?? 'claude_code') === (row.harness ?? 'claude_code') ? draft.ownPicks : undefined, draft.pick, levelsFor));
+  let shownPick: FactoryStartPick = layered({ ...DEFAULT_START_PICK, ...(initialHarness !== 'claude_code' && { harness: initialHarness }),
+    ...(harness === 'claude_code' && draft.selectedClaudeMode === 'mindshub' && { launch_mode: 'mindshub' }) });
   const rowPick = draftOpening ? openingPick(draftOpening, draft.selectedClaudeMode) : null;
   if (draft.request && !draft.receipt) shownPick = draft.request.pick;
   else if (opening && !editedCurrentOpening) shownPick = opening.pick;
-  else if (suggestion && rowPick) {
-    shownPick = startBoxPick(layeredPick(rowPick, suggestion, draft.ownPicks, draft.pick, levelsFor));
-  }
+  else if (suggestion && rowPick) shownPick = layered(rowPick);
   else if (draft.request || manualOpening) shownPick = startBoxPick(draft.pick);
-  else if (rowPick) shownPick = startBoxPick(rowPick);
+  else if (rowPick) shownPick = layered(rowPick);
   /* The "Suggested" tags: on the kind the box opened on for the
      suggestion, and on each pick that still holds the suggestion. Their
      tooltip names who suggested them. */
@@ -635,9 +638,12 @@ function StartDraftForm({
         const selectedHarness = changes.pick.harness ?? 'claude_code';
         const sameHarnessOpening = selectedHarness === (shownPick.harness ?? 'claude_code') ? draftOpening : null;
         /* A switch of sign-in keeps the harness and the picks, so the model
-           and the effort the user picked stay over a suggestion. */
-        if (available(selectedHarness)) save({ ...before, pick: sameHarnessOpening ? changes.pick : DEFAULT_START_PICK,
-          manualOpening: sameHarnessOpening ?? undefined, selectedHarness, ownPicks: sameHarnessOpening ? before.ownPicks : undefined,
+           and the effort the user picked stay over a suggestion. Another
+           harness reads its own opening, under the model it offers too and
+           that model's effort. */
+        const keptPicks = changes.pick.model ? { model: true, effort: true } : undefined;
+        if (available(selectedHarness)) save({ ...before, pick: sameHarnessOpening || keptPicks ? changes.pick : DEFAULT_START_PICK,
+          manualOpening: sameHarnessOpening ?? undefined, selectedHarness, ownPicks: sameHarnessOpening ? before.ownPicks : keptPicks,
           selectedClaudeMode: selectedHarness === 'claude_code' ? changes.pick.launch_mode ?? 'own_login' : undefined });
       } else if (changes.pick && draftOpening) {
         save({ ...before, ...changes, projectId: project?.id ?? before.projectId, manualOpening: draftOpening,

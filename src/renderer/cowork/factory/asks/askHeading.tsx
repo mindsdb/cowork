@@ -42,10 +42,10 @@ export function askTabOnly(ask: FactoryAsk): boolean {
     && (!completeGrant || ask.secret || (ask.answerable_in.includes('tab') && !ask.answerable_in.includes('inbox')));
 }
 
-/* A plan card asks the question Approve plan answers and shows the plan
-   under it, unless only the agent's tab takes the answer. */
+/* A hand-off's plan shows its text, a secret one's aside, whoever takes the
+   answer. */
 export function showsPlan(ask: FactoryAsk): boolean {
-  return ask.handoff?.kind === 'plan' && ask.kind === 'plan_review' && !askTabOnly(ask) && !ask.secret;
+  return ask.handoff?.kind === 'plan' && ask.kind === 'plan_review' && !ask.secret;
 }
 
 /* Stands in for a value in a translated question, so the value renders as
@@ -228,7 +228,7 @@ export function askHeadings(ask: FactoryAsk, t: Translate, agent?: AskAgentRow):
   const draftPr = isDraftPrAsk(ask) ? draftPrQuestion(ask.draft_pr, t) : null;
   const proposed = handoff?.kind === 'next' ? ask.proposal : null;
   const question = grant || draftPr
-    || (handoff && showsPlan(ask) ? t('handoff.approvePlanQuestion', { agent: writer(handoff.flow_agent) })
+    || (handoff && showsPlan(ask) && !askTabOnly(ask) ? t('handoff.approvePlanQuestion', { agent: writer(handoff.flow_agent) })
       : isHookPlan(ask) ? hookPlanWords(t, agent).question : anton ?? hookQuestionHeading(ask, t) ?? summary);
   /* A hand-off that asks its summary, in more lines than one, asks its one line. */
   const named = Boolean(handoff) && question === summary && wordLines(summary).length > 1 && oneLineText(summary) !== '';

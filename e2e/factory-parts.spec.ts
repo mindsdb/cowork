@@ -530,6 +530,42 @@ test.describe("a Claude Code agent's own plan and question", () => {
     }
   });
 
+  /* The tag, the state and the buttons once took the whole row in Auto, and
+     the words of the ask, the only part that shrinks, were gone. */
+  for (const width of [520, 300]) {
+    test(`an Auto row at ${width}px shows the start of what it asks beside its tag, and keeps every control inside it`, async ({ page }) => {
+      await openAgent(page, '?case=auto-rows');
+      const rows = page.locator(`[data-state="auto ${width}"] .factory-ask-row`);
+      await expect(rows).toHaveCount(5);
+      for (const row of await rows.all()) {
+        const bounds = await box(row);
+        const text = row.locator('.factory-ask-row__text');
+        const words = await box(text);
+        const name = await text.innerText();
+        const whole = await text.evaluate(element => element.scrollWidth);
+        expect.soft(words.width, name).toBeGreaterThanOrEqual(Math.min(whole, 72));
+        const tag = await box(row.getByText('Waits on you', { exact: true }));
+        expect.soft(tag.x, name).toBeGreaterThanOrEqual(words.x + words.width);
+        expect.soft(tag.y + tag.height / 2, name).toBeCloseTo(words.y + words.height / 2, 0);
+        for (const button of await row.getByRole('button').all()) {
+          const { x, width: wide } = await box(button);
+          expect.soft(x, name).toBeGreaterThanOrEqual(bounds.x);
+          expect.soft(x + wide, name).toBeLessThanOrEqual(bounds.x + bounds.width);
+        }
+        await expect.soft(text).toHaveAttribute('title', /\S/);
+      }
+      await shot(page, `auto-rows-${width}`, page.locator(`[data-state="auto ${width}"]`));
+    });
+  }
+
+  test('a Manual row keeps one 44px line', async ({ page }) => {
+    await openAgent(page, '?case=auto-rows');
+    const rows = page.locator('[data-state="manual 520"] .factory-ask-row:not([data-plan-row])');
+    await expect(rows).toHaveCount(4);
+    await expect(page.locator('[data-state^="manual"]').getByText('Waits on you')).toHaveCount(0);
+    for (const row of await rows.all()) expect((await box(row)).height).toBe(44);
+  });
+
   test('the plan cards and rows have no accessibility violations', async ({ page }) => {
     await planCard(page, LONG_PLAN);
     const plans = await page.locator('[data-shot="plan-cards"] > section').evaluateAll(frames => frames
