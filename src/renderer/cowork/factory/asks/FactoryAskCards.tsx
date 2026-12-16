@@ -3,6 +3,7 @@ import { COORDINATOR_LIFECYCLE_KINDS, isOneOf, type WorkItemMode } from '../../.
 import { isAntonRefusal, isHeldRefusal, type LaunchRefusal, type LaunchResult } from '../../../../shared/factory-launch';
 import { LaunchRefusalNote, refusalFailsStart } from '../launch/LaunchChecks';
 import { useTranslation } from '../../../lib/i18n';
+import Button from '../../components/ui/Button';
 import { SessionCloseCard } from '../agents/SessionCloseCard';
 import type { AskAgentRow } from './askHeading';
 import { BLOCKING_ASK_KINDS } from '../inbox/inboxModel';
@@ -99,9 +100,8 @@ function StopRepeatedAgent({ sessionId, disconnected }: { sessionId: string; dis
   const { t } = useTranslation('factory');
   const { state, stop } = useStopNow(sessionId);
   return <>
-    <button type="button" className="factory-ask__link" disabled={disconnected || state === 'sending'}
-      onClick={() => stop()}>{t('stop.actions.stop_now')}</button>
-    <StopNowResult state={state} />
+    <Button size="sm" disabled={disconnected || state === 'sending'} onClick={() => stop()}>{t('stop.actions.stop_now')}</Button>
+    <StopNowResult state={state} className="factory-asks__stop-result" />
   </>;
 }
 
@@ -209,6 +209,11 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     return Boolean(group && representatives.get(group) !== ask && ask !== revealedAsk);
   };
 
+  /* How many open asks of this ask's agent the list holds, the folded ones
+     included. */
+  const openAsksOf = (ask: FactoryAsk) => sorted.filter(other => other.state === 'open'
+    && other.project_id === ask.project_id && other.session_id === ask.session_id).length;
+
   function render(ask: FactoryAsk, asRow: boolean) {
     const group = repeatedGroup(ask);
     const representsGroup = Boolean(group && representatives.get(group) === ask);
@@ -272,11 +277,15 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     // The same parent and key preserve input and focus when a rate spike regroups cards.
     return <div key={JSON.stringify([ask.storeEpoch, key])} ref={ask.ask_id === showing ? show : ask === revealedAsk ? reveal : undefined}
       className={representsGroup ? 'factory-asks__repeated' : savedGo ? 'empty:hidden' : undefined}>
-      {representsGroup && <h3>{agent ? t('asks.repeated', { agent }) : t('asks.repeatedUnknown')}</h3>}
-      {representsGroup && sessionId && <div className="factory-asks__agent-actions">
-        {onOpenAgent && <button type="button" className="factory-ask__link"
-          onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</button>}
-        <StopRepeatedAgent sessionId={sessionId} disconnected={ask.disconnected} />
+      {representsGroup && sessionId && <div className="factory-asks__repeated-head">
+        <div className="factory-asks__repeated-title">
+          <h3>{agent ? t('asks.repeated', { agent }) : t('asks.repeatedUnknown')}</h3>
+          <p>{t('asks.repeatedWaiting', { count: openAsksOf(ask) })}</p>
+        </div>
+        <div className="factory-asks__agent-actions">
+          {onOpenAgent && <Button size="sm" onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</Button>}
+          <StopRepeatedAgent sessionId={sessionId} disconnected={ask.disconnected} />
+        </div>
       </div>}
       {ask.kind === 'session_close' ? <SessionCloseCard ask={ask} workItem={workItem} workItemMode={mode} announce={announce} layout={asRow ? 'row' : 'card'} agent={row} />
         : savedGo ? <SavedGoCard {...card} note={!asRow && keptFailure ? keptNote : null} onDone={() => autoStarts?.started(ask)} />

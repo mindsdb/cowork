@@ -352,6 +352,9 @@ it('offers a retry when history is available but the requested session still can
   });
   render(<Chat agent={agent} />);
   expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t open this agent.');
+  /* Cowork's alert and small button, on the page's 22px margin. */
+  expect(screen.getByRole('alert')).toHaveClass('mx-[22px]', 'bg-danger-bg');
+  expect(screen.getByRole('button', { name: 'Try again' })).toHaveClass('btn', 'sm');
   await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
   expect(refresh).toHaveBeenCalledOnce();
 });
@@ -360,6 +363,7 @@ it.each([false, undefined])('exposes no composer for a session whose Factory own
   show({ factory_owned });
   expect(screen.queryByRole('textbox', { name: 'Follow-up instruction' })).toBeNull();
   expect(screen.getByRole('alert')).toBeVisible();
+  expect(screen.getByRole('alert')).toHaveClass('mx-[22px]', 'bg-danger-bg');
 });
 
 const queued = [{ id: 'q1', prompt: 'Recheck this change', created_at: '2026-12-01T10:01:00Z' }];

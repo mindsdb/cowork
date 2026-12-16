@@ -170,6 +170,7 @@
     "approvePlan": "계획 승인",
     "approvePlanQuestion": "{agent}의 계획을 승인할까요?",
     "estimate": "{low}~{high}시간",
+    "estimateOne": "{hours, plural, other {#시간}}",
     "noteLimit": "4,000자 이내로 입력하세요.",
     "openWorkItem": "작업 항목 열기",
     "invalidStartLine": "이 에이전트를 시작하기 전에 시작 문구를 수정하세요.",
@@ -468,6 +469,7 @@
     "hunksIncomplete": "충돌 미리보기의 일부만 표시됩니다.",
     "answerFailed": "Cowork가 답변을 보내지 못했습니다.",
     "repeated": "{agent} 에이전트가 반복적으로 요청하고 있습니다",
+    "repeatedWaiting": "{count, plural, other {요청 #개가 기다리고 있습니다. 요청마다 하나씩 따로 답변해야 합니다.}}",
     "kinds": {
       "permission": "권한",
       "question": "질문",

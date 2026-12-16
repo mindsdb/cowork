@@ -718,21 +718,21 @@ test('Edit\'s box keeps Read\'s width on a page with no heading, which draws no 
   expect(editColumn.width).toBe(column.width);
 });
 
-/* In Read, the title row holds the title, which ends in an ellipsis, the
-   page's kind 10 px after it, and Mark unread, the switch and More, 10 px
-   apart, at the row's end, as R8-Reader-Linear-v3 draws it, all inside the
-   main column's 22 px insets. In a pane wide enough, it holds one line,
-   beside the right panel. Where the title and the kind would get less than
-   200 px, the controls take a line of their own under them: in French
+/* In Read, the title row holds the whole title, which wraps when it is longer
+   than its room, the page's kind 10 px after it, and Mark unread, the switch
+   and More, 10 px apart, at the row's end, all inside the main column's 22 px
+   insets. In a pane wide enough, the controls sit beside the title, with the
+   right panel open. Where the title and the kind would get less than 360 px,
+   the controls take a line of their own under them: in English and French
    beside the panel in an 885 px pane, and with the panel closed in German
    in a 440 px pane and in Japanese in a 300 px one. Nothing in the row runs
    past the main column, so the page never scrolls sideways. */
-for (const { locale, library, shell, frame, panelOpen, oneLine } of [
-  { locale: 'en', library: enLibrary, shell: enShell, frame: 1280, panelOpen: true, oneLine: true },
-  { locale: 'en', library: enLibrary, shell: enShell, frame: 885, panelOpen: true, oneLine: true },
-  { locale: 'fr', library: frLibrary, shell: frShell, frame: 885, panelOpen: true, oneLine: false },
-  { locale: 'de', library: deLibrary, shell: deShell, frame: 440, panelOpen: false, oneLine: false },
-  { locale: 'ja', library: jaLibrary, shell: jaShell, frame: 300, panelOpen: false, oneLine: false },
+for (const { locale, library, shell, frame, panelOpen, beside } of [
+  { locale: 'en', library: enLibrary, shell: enShell, frame: 1280, panelOpen: true, beside: true },
+  { locale: 'en', library: enLibrary, shell: enShell, frame: 885, panelOpen: true, beside: false },
+  { locale: 'fr', library: frLibrary, shell: frShell, frame: 885, panelOpen: true, beside: false },
+  { locale: 'de', library: deLibrary, shell: deShell, frame: 440, panelOpen: false, beside: false },
+  { locale: 'ja', library: jaLibrary, shell: jaShell, frame: 300, panelOpen: false, beside: false },
 ] as const) {
   const pane = `a ${frame} px pane${panelOpen ? ' beside the right panel' : ''}`;
   test(`Read lines up the ${locale} title row inside the main column, in ${pane}`, async ({ page }) => {
@@ -750,9 +750,10 @@ for (const { locale, library, shell, frame, panelOpen, oneLine } of [
     ];
     const [unreadBox, switchBox, moreBox] = controls;
 
-    /* The title starts on the 22 px edge and ends in an ellipsis, and the kind follows it. */
+    /* The title starts on the 22 px edge and shows whole, and the kind follows it. */
     expect(titleBox.x - main.x).toBeCloseTo(22, 0);
-    expect(await title.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
+    expect(await title.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    expect(await title.evaluate(element => getComputedStyle(element).textOverflow)).toBe('clip');
     expect(chip.x - right(titleBox)).toBeCloseTo(10, 0);
     expect(Math.abs(center(chip) - center(titleBox))).toBeLessThanOrEqual(1);
     /* The controls center on one line, 10 px apart, and More ends 22 px
@@ -766,7 +767,7 @@ for (const { locale, library, shell, frame, panelOpen, oneLine } of [
     expect(rowEnd).toBeLessThanOrEqual(right(main) + 0.5);
     expect(await page.locator('.library-page').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
 
-    if (oneLine) {
+    if (beside) {
       expect(Math.abs(center(unreadBox) - center(titleBox))).toBeLessThanOrEqual(1);
       expect(unreadBox.x - right(chip)).toBeCloseTo(20, 0);
     } else {

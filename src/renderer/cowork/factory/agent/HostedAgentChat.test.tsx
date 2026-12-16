@@ -96,6 +96,23 @@ describe("a hosted agent's Chat", () => {
     expect(screen.queryByText(/Reconnecting/)).toBeNull();
   });
 
+  /* happy-dom does no layout, so the rule is locked as written. */
+  it.each([
+    ['a failed read', { loaded: false, error: true }, '.factory-chat__failed'],
+    ['the first read', { loaded: false }, '.factory-chat__placeholders'],
+    ['a missing route', { loaded: false, unavailable: true }, '.factory-agent-tab__empty'],
+  ] as const)('fills the room over the composer through %s, so the composer stays at the foot', (_state, read, stand) => {
+    history(read);
+    const view = render(<HostedAgentChat {...props} footer={<footer data-testid="composer" />} />);
+    const fill = '.factory-hosted-chat__main > :is(.factory-chat__failed, .factory-chat__placeholders, .factory-agent-tab__empty)';
+    const body = view.container.querySelector(fill);
+    expect(body).toBe(view.container.querySelector(stand));
+    expect(body?.nextElementSibling).toBe(screen.getByTestId('composer'));
+    expect(rule(fill)).toMatch(/flex: 1 1 auto;\s+min-height: 0;\s+overflow-y: auto;/);
+    /* A grid that fills would otherwise stretch its rows apart. */
+    expect(rule('.factory-chat__placeholders')).toMatch(/align-content: start;/);
+  });
+
   it('keeps the history it holds through a failed read, with the time it was last current', () => {
     history({ error: true, syncedAt: Date.parse(AT), events: [started(1, { prompt: 'Fix the flake' })] });
     render(<HostedAgentChat {...props} />);
@@ -410,6 +427,18 @@ describe("a hosted agent's Prompts rail", () => {
 
   it('is 260px beside a wide Chat and narrows to about a fifth of a split pane, as the Library rail does', () => {
     expect(rule('.factory-chat-outline')).toMatch(/(^|\s)width: clamp\(112px, 21%, 260px\);/);
+  });
+
+  /* The entry's two parts share one line in a wide pane. */
+  it("puts a prompt's time under its line in a narrow rail, where the time would leave the line no room", () => {
+    expect(rule('.factory-chat-outline')).toMatch(/container: factory-chat-outline \/ inline-size;/);
+    expect(rule('.factory-chat-outline__entry')).not.toMatch(/flex-wrap/);
+    const narrow = /\n@container factory-chat-outline \(max-width: 180px\) \{([\s\S]*?)\n\}/.exec(css);
+    expect(narrow?.[1]).toMatch(/\.factory-chat-outline__entry \{\s+flex-wrap: wrap;/);
+    expect(narrow?.[1]).toMatch(/\.factory-chat-outline__line \{\s+flex-basis: 100%;/);
+    expect(narrow?.[1]).toMatch(/\.factory-chat-outline__time \{\s+flex: 0 1 auto;\s+min-width: 0;/);
+    /* The same specificity as the wide rules, so it wins only by coming after them. */
+    for (const part of ['entry', 'line', 'time']) expect(narrow?.index).toBeGreaterThan(css.indexOf(`\n.factory-chat-outline__${part} {`));
   });
 
   /* The view hides the rail on its own state, whatever the feed holds. */

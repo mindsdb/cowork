@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +11,7 @@ import { ListGroup } from '../../components/collection';
 import { onFactoryAgentPageSelection, onOpenFactoryAgentPage } from '../agent/agentPage';
 import type { FactoryAsk } from '../asks/types';
 import { agent, ask, minutesAgo, NOW } from '../inbox/inboxFixtures';
+import { dateTitle } from '../inbox/inboxLabels';
 import type { InboxAgent, SessionCost } from '../inbox/inboxModel';
 import { OpenTraySendsProvider } from '../library/openTraySends';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
@@ -54,6 +57,39 @@ const MENU_NAME = 'More for Build';
 const BUILD_NAME = /^Build · /;
 const REVIEW_NAME = /^Review · /;
 const stateOf = (sessionId: string) => document.querySelector<HTMLElement>(`[data-session-id="${sessionId}"] .factory-agents__state`);
+
+/* The declarations of agents-list.css's top-level rule for `selector`. */
+const css = readFileSync(resolve(process.cwd(), 'src/renderer/cowork/factory/agents/agents-list.css'), 'utf8');
+const rule = (selector: string) => new RegExp(`(^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`).exec(css)?.[2] ?? '';
+
+describe("a state column's room", () => {
+  const LIMITED = 'factory-agents__state--limited';
+
+  it("marks the state of an agent at a usage limit, whose time can outgrow the column, and no other row's", () => {
+    const limited: InboxAgent = { ...build, state: 'limit_reached', line_code: 'limit_reached', state_since: minutesAgo(300), last_signal_at: minutesAgo(90) };
+    const view = render(rowOf(limited));
+    expect(stateOf('n1')).toHaveTextContent(/^Waiting on you · no news since /);
+    expect(stateOf('n1')).toHaveClass(LIMITED);
+    expect(stateOf('n1')).toHaveAttribute('title', dateTitle(minutesAgo(90), 'en'));
+    view.rerender(rowOf(build));
+    expect(stateOf('n1')).not.toHaveClass(LIMITED);
+  });
+
+  /* happy-dom does no layout, so the rules are locked as written. */
+  it("lets that state grow past the column into the step's room, and keeps every other state at 190 px", () => {
+    expect(rule('.factory-agents__state')).toMatch(/flex: none;\s+width: 190px;/);
+    const limited = rule('.' + LIMITED);
+    expect(limited).toMatch(/flex: 0 1 auto;/);
+    expect(limited).toMatch(/(^|\s)width: auto;/);
+    expect(limited).toMatch(/min-width: 190px;/);
+    /* One class each, so the wider rule wins only by coming later. */
+    expect(css.indexOf(`\n.${LIMITED} {`)).toBeGreaterThan(css.indexOf('\n.factory-agents__state {'));
+    /* The step gives way, down to the earlier attempts' button. */
+    expect(rule('.factory-agents__step')).toMatch(/flex: 1 1 0;/);
+    expect(rule(`.${LIMITED} + .factory-agents__step`)).toMatch(/min-width: min-content;/);
+    expect(rule(`.${LIMITED} + .factory-agents__step > .factory-agents__step-text`)).toMatch(/flex: 1 1 0;\s+width: 0;\s+max-width: max-content;/);
+  });
+});
 
 describe('an Agents row', () => {
   it.each(['agent', 'coordinator'] as const)('shows mail as the only second line on a quiet %s', kind => {

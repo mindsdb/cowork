@@ -11,6 +11,7 @@ import { useTranslation } from '../../../lib/i18n';
 import { DecisionTray } from '../../code/DecisionTray';
 import type { WorkItemMode } from '../../../../shared/factory-contract';
 import type { ActionBarProps } from '../../components/ui/ActionBar';
+import { AskRefusal, AskRowRefusal } from '../asks/AskRefusal';
 import { AskDetails, AskRow, AskRowActions, AskRowIcon, DetailsActions, useKeptContent } from '../asks/AskRow';
 import { sessionCloseName, sessionCloseTitle, type AskAgentRow } from '../asks/askHeading';
 import { AutoTag, autoTagKind, TaggedLine } from '../asks/AutoTag';
@@ -131,10 +132,11 @@ export function SessionCloseCard({ ask, agent, workItem, workItemMode, announce 
       onDetails={() => setDetailsOpen(true)} live={<div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />}>
       <AskRowActions actions={actions} primary secondary />
     </AskRow>
+    {!detailsOpen && <AskRowRefusal ask={ask} />}
     <AskDetails open={detailsOpen} onClose={() => setDetailsOpen(false)} title={title}
       subtitle={tag ? <TaggedLine kind={tag}><span>{line}</span></TaggedLine> : line} content={detailsContent}>
       <article className="factory-ask factory-ask--details">
-        <div className="factory-ask-details__panel">{body}</div>
+        <div className="factory-ask-details__panel">{body}{detailsOpen && <AskRefusal ask={ask} />}</div>
         <DetailsActions actions={actions} />
       </article>
     </AskDetails>
@@ -147,6 +149,7 @@ export function SessionCloseCard({ ask, agent, workItem, workItemMode, announce 
         <TaggedLine kind={tag}><p className="factory-ask__line">{line}</p></TaggedLine>
         <h3 className="code-decision-tray__question">{title}</h3>
         {body}
+        <AskRefusal ask={ask} />
       </div>
     </DecisionTray> : <p className="factory-ask__line">{line}</p>}
   </article>;

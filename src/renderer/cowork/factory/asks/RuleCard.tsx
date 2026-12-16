@@ -10,6 +10,7 @@ import { readFactoryRoute } from '../factoryRead';
 import { record, text } from '../health/parseHelpers';
 import { useNow } from '../inbox/useNow';
 import type { AnswerAsk } from '../start/ProposalStart';
+import { AskRefusal } from './AskRefusal';
 import { askRoute } from './askRoute';
 import { repositoryName } from './repositoryName';
 import { NO_RULE_ITEMS, addRuleItems, ruleItemKind, ruleItemTotal, ruleItemsPhrase } from './ruleItemCounts';
@@ -239,6 +240,7 @@ export function RuleCard({ ask, agentName, agentEnded, onAnswer, onUndo, onOpenM
           </div>
         </div>;
       })}
+      <AskRefusal ask={ask} />
       {failure && <p role="alert">{failureMessage('rules.answerFailed')}</p>}
     </DecisionTray>
     {source && sourceIndex !== null && <QuotedTurn askId={ask.ask_id} index={sourceIndex} rule={source} agent={agent} onClose={() => setSourceIndex(null)} />}

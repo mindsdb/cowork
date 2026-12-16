@@ -1243,93 +1243,96 @@ export default function Sidebar({
             the problem is immediately visible. */}
         <div className="anton-sidebar__footer">
           {factoryRoute && factoryFooterNotice && <p role="status" className="px-2 text-xs text-ink-3">{factoryFooterNotice}</p>}
-          {/* The status-pill variant is Electron-only — on web the FastAPI
-              process IS the host, so there is no local server lifecycle to
-              report on. But Settings itself must be reachable on web
-              (ENG-932): it holds the reasoning-effort control, which is the
-              only user-side workaround for a turn that burns its whole
-              output budget and returns nothing (ENG-1042). So web always
-              gets the plain Settings row; only the pill is gated. */}
-          {showsStatusPill ? (
-              <>
-                <Tooltip content={t('sidebar.status.details')}>
-                  <button
-                    type="button"
-                    className={
-                      'backend-status-control is-clickable flex-1 [-webkit-app-region:no-drag]' +
-                      (serverBusy ? ' is-busy' : '')
-                    }
-                    onClick={onShowServerHelp}
-                    aria-label={t('sidebar.status.details')}
-                  >
-                    <span className={'status-dot' + (serverBusy ? ' busy' : ' offline')} />
-                    <span className="status-text">
-                      <span className="status-text__faded">{t('sidebar.status.backend')}</span>{' '}
-                      {serverBusy ? (
-                        <>
-                          <span className="status-text__live">{serverBusyKind === 'stopping' ? t('sidebar.status.stopping')
-                            : serverBusyKind === 'starting' ? t('sidebar.status.starting')
-                            : serverBusyKind}</span>{' '}
-                          <Spinner />
-                        </>
-                      ) : (
-                        <span className="status-text__faded">{t('sidebar.status.offline')}</span>
-                      )}
-                    </span>
-                  </button>
-                </Tooltip>
-                <Tooltip content={t('sidebar.settings')}>
-                  <button
-                    ref={workspaceReturnFocusRef}
-                    className={'chrome-btn--small shrink-0 [-webkit-app-region:no-drag]' + (settingsActive ? ' is-on' : '')}
-                    onClick={() => onNavigate('settings:backend')}
-                    aria-label={t('sidebar.settings')}
-                  >
-                    {Ico.settings(14)}
-                  </button>
-                </Tooltip>
-              </>
-            ) : showsUserMenu ? (
-              // Signed in: the account row + user menu (ENG-1408), curated to
-              // the account destinations (Settings, Billing & Usage, Members,
-              // Help & Feedback, Logout).
-              <>
-                <UserMenu
-                  user={accountUser}
-                  onOpenSettings={() => onNavigate('settings')}
-                  onOpenAppearance={onOpenDisplaySettings}
-                />
-                {/* Quick shortcut — kept visible even with the user menu
-                    present, so Settings stays one click away rather than
-                    buried behind opening the menu first. The status-pill
-                    and signed-out states already show a Settings button
-                    directly, so this only adds value here. Display
-                    settings (theme/8-bit/coding mode) moved to the
-                    floating corner button — see App.jsx. */}
-                <Tooltip content={t('sidebar.settings')}>
-                  <button
-                    ref={workspaceReturnFocusRef}
-                    // Level with the account row's 36px, not centred on the plan line under it.
-                    className="chrome-btn--small shrink-0 ml-auto self-start mt-[7px] [-webkit-app-region:no-drag]"
-                    onClick={() => onNavigate('settings')}
-                    aria-label={t('sidebar.openSettings')}
-                  >
-                    {Ico.settings(16)}
-                  </button>
-                </Tooltip>
-              </>
-            ) : (
-              <button
-                ref={workspaceReturnFocusRef}
-                className={'anton-sidebar__footer-settings flex-1 min-w-0 [-webkit-app-region:no-drag]' + (settingsActive ? ' is-on' : '')}
-                onClick={() => onNavigate('settings')}
-                aria-label={t('sidebar.settings')}
-              >
-                <span className="inline-flex shrink-0">{Ico.settings(14)}</span>
-                <span>{t('sidebar.settings')}</span>
-              </button>
-            )}
-          {terminalToggle && <UserTerminalToggle />}
+          {/* The controls keep one row of their own, so the notice over them takes none of its width. */}
+          <div className="anton-sidebar__footer-row">
+            {/* The status-pill variant is Electron-only — on web the FastAPI
+                process IS the host, so there is no local server lifecycle to
+                report on. But Settings itself must be reachable on web
+                (ENG-932): it holds the reasoning-effort control, which is the
+                only user-side workaround for a turn that burns its whole
+                output budget and returns nothing (ENG-1042). So web always
+                gets the plain Settings row; only the pill is gated. */}
+            {showsStatusPill ? (
+                <>
+                  <Tooltip content={t('sidebar.status.details')}>
+                    <button
+                      type="button"
+                      className={
+                        'backend-status-control is-clickable flex-1 [-webkit-app-region:no-drag]' +
+                        (serverBusy ? ' is-busy' : '')
+                      }
+                      onClick={onShowServerHelp}
+                      aria-label={t('sidebar.status.details')}
+                    >
+                      <span className={'status-dot' + (serverBusy ? ' busy' : ' offline')} />
+                      <span className="status-text">
+                        <span className="status-text__faded">{t('sidebar.status.backend')}</span>{' '}
+                        {serverBusy ? (
+                          <>
+                            <span className="status-text__live">{serverBusyKind === 'stopping' ? t('sidebar.status.stopping')
+                              : serverBusyKind === 'starting' ? t('sidebar.status.starting')
+                              : serverBusyKind}</span>{' '}
+                            <Spinner />
+                          </>
+                        ) : (
+                          <span className="status-text__faded">{t('sidebar.status.offline')}</span>
+                        )}
+                      </span>
+                    </button>
+                  </Tooltip>
+                  <Tooltip content={t('sidebar.settings')}>
+                    <button
+                      ref={workspaceReturnFocusRef}
+                      className={'chrome-btn--small shrink-0 [-webkit-app-region:no-drag]' + (settingsActive ? ' is-on' : '')}
+                      onClick={() => onNavigate('settings:backend')}
+                      aria-label={t('sidebar.settings')}
+                    >
+                      {Ico.settings(14)}
+                    </button>
+                  </Tooltip>
+                </>
+              ) : showsUserMenu ? (
+                // Signed in: the account row + user menu (ENG-1408), curated to
+                // the account destinations (Settings, Billing & Usage, Members,
+                // Help & Feedback, Logout).
+                <>
+                  <UserMenu
+                    user={accountUser}
+                    onOpenSettings={() => onNavigate('settings')}
+                    onOpenAppearance={onOpenDisplaySettings}
+                  />
+                  {/* Quick shortcut — kept visible even with the user menu
+                      present, so Settings stays one click away rather than
+                      buried behind opening the menu first. The status-pill
+                      and signed-out states already show a Settings button
+                      directly, so this only adds value here. Display
+                      settings (theme/8-bit/coding mode) moved to the
+                      floating corner button — see App.jsx. */}
+                  <Tooltip content={t('sidebar.settings')}>
+                    <button
+                      ref={workspaceReturnFocusRef}
+                      // Level with the account row's 36px, not centred on the plan line under it.
+                      className="chrome-btn--small shrink-0 ml-auto self-start mt-[7px] [-webkit-app-region:no-drag]"
+                      onClick={() => onNavigate('settings')}
+                      aria-label={t('sidebar.openSettings')}
+                    >
+                      {Ico.settings(16)}
+                    </button>
+                  </Tooltip>
+                </>
+              ) : (
+                <button
+                  ref={workspaceReturnFocusRef}
+                  className={'anton-sidebar__footer-settings flex-1 min-w-0 [-webkit-app-region:no-drag]' + (settingsActive ? ' is-on' : '')}
+                  onClick={() => onNavigate('settings')}
+                  aria-label={t('sidebar.settings')}
+                >
+                  <span className="inline-flex shrink-0">{Ico.settings(14)}</span>
+                  <span>{t('sidebar.settings')}</span>
+                </button>
+              )}
+            {terminalToggle && <UserTerminalToggle />}
+          </div>
         </div>
 
         {/* Version is shown on the Settings page — no need to repeat here. */}

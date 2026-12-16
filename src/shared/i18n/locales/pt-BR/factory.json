@@ -106,6 +106,7 @@
     "approvePlan": "Aprovar plano",
     "approvePlanQuestion": "Aprovar o plano de {agent}?",
     "estimate": "{low} a {high} horas",
+    "estimateOne": "{hours, plural, one {# hora} other {# horas}}",
     "noteLimit": "Use no máximo 4.000 caracteres.",
     "openWorkItem": "Abrir item de trabalho",
     "invalidStartLine": "Edite a linha de início antes de iniciar este agente.",
@@ -404,6 +405,7 @@
     "hunksIncomplete": "A prévia do conflito está incompleta.",
     "answerFailed": "O Cowork não conseguiu enviar sua resposta.",
     "repeated": "{agent} está fazendo solicitações repetidas",
+    "repeatedWaiting": "{count, plural, one {# solicitação está aguardando. Ela ainda precisa da própria resposta.} other {# solicitações estão aguardando. Cada uma ainda precisa da própria resposta, uma de cada vez.}}",
     "kinds": {
       "permission": "Permissão",
       "question": "Pergunta",

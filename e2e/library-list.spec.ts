@@ -121,6 +121,17 @@ test('an archived row shows Restore and Delete before its chip, and no unread do
   await expect(row.locator('.factory-library-row__dot')).toHaveCount(0);
 });
 
+test('Delete names the file it leaves, and a long path wraps inside the dialog', async ({ page }) => {
+  await open(page, '?archived=1&folder=1');
+  await page.getByRole('button', { name: 'Delete · An archived source' }).click();
+  const dialog = page.getByRole('dialog');
+  const path = dialog.getByText(/^archive\/2025\/q4\/old\/drafts\/.*n10\.md$/);
+  await expect(path).toBeVisible();
+  expect(await path.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const [pathBox, dialogBox] = await Promise.all([path.boundingBox(), dialog.boundingBox()]);
+  expect(pathBox!.x + pathBox!.width).toBeLessThanOrEqual(dialogBox!.x + dialogBox!.width);
+});
+
 test('a read row\'s dimmer title lines up with an unread row\'s title, in the dark theme', async ({ page }) => {
   await open(page, '?theme=dark');
   const unread = page.locator('[data-page-id]', { hasText: 'Sync retries: two things to fix before review' })

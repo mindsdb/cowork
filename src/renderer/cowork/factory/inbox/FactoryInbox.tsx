@@ -7,7 +7,7 @@
  * shows the coordinator's questions, plans and requests to end, which belong
  * to no work item.
  */
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { isActionableCoordinatorAsk } from '../../../../shared/factory-notifications';
 import Button from '../../components/ui/Button';
@@ -16,12 +16,12 @@ import type { FactoryAgentInfo } from '../../../../shared/factory-launch';
 import { useTranslation } from '../../../lib/i18n';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { agentNameOf, agentNamesTogether } from '../agents/agentNames';
-import { askAgentRow } from '../asks/askHeading';
+import { askAgentRow, askCardHeading } from '../asks/askHeading';
 import { WorkItemChangeReceipts } from '../asks/CoordinatorChangeCard';
 import { MemoryChangeCard } from '../asks/MemoryChangeCard';
 import { RuleCard } from '../asks/RuleCard';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
-import { askProjectionKey, isAgentQuestion, isHookPlan, isHookQuestion, isPageQuestion, type FactoryAsk } from '../asks/types';
+import { askProjectionKey, coordinatorAskTarget, isAgentQuestion, isHookPlan, isHookQuestion, isPageQuestion, type FactoryAsk } from '../asks/types';
 import type { StartCatalog } from '../start/StartPicks';
 import { useLaunchOutcome } from '../start/HostedStartComposer';
 import type { AnswerAsk } from '../start/ProposalStart';
@@ -44,13 +44,14 @@ export { useFactoryInbox } from './useFactoryInbox';
 export { WorkItemOpenerProvider } from './workItemOpener';
 export { InboxEntriesProvider, InboxSnapshotProvider } from './inboxSnapshot';
 
-export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, models, modelMeta, onOpenMemories, onOpenPage, onOpenAgent, navigationActive, visible, connected }: StartCatalog & {
+export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, models, modelMeta, onOpenMemories, onOpenPage, onOpenAgent, onBack, navigationActive, visible, connected }: StartCatalog & {
   inbox: FactoryInbox;
   storeKey?: string;
   onStarted?: (id: string, agent: FactoryAgentInfo) => void;
   onOpenMemories?: () => void;
   onOpenPage?: OpenLibraryTab;
   onOpenAgent?: WorkItemPageProps['onOpenAgent'];
+  onBack?: WorkItemPageProps['onBack'];
   navigationActive?: boolean;
   visible?: boolean;
   connected?: boolean;
@@ -69,22 +70,23 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     if (agent.workItemId) onStarted?.(agent.workItemId, agent);
   });
   if (inbox.view.kind === 'list') {
-    // Only the coordinator can open an agent question, its own Claude Code
-    // question or plan, or a request to end without a work item. A question
-    // on a page with no work item lists here too, under its project.
+    /* Only the coordinator can open an agent question, its own Claude Code
+       question or plan, a request to end or a page question without a work
+       item. With no row to carry it, each one open gets a line under its
+       project, which opens the coordinator's Chat, where its card answers. */
     const byProject = new Map<string, FactoryAsk[]>();
     const tab = inbox.view.tab;
     const visible = inbox.entries.filter(entry => inWorkItemsTab(entry, tab) && matchesChips(entry, inbox.chips, now));
-    const handoffs = asks.filter(ask => ask.handoff && ask.state === 'open' && visible.some(entry =>
-      entry.item.id === ask.work_item_id && entry.item.project_id === ask.project_id));
-    /* Auto's kept Starts of this store's work items that the tab shows. */
+    /* Auto's kept Starts of this store's work items that the tab shows, once
+       their asks close. An open ask is its row's alone: a click on the row
+       opens the work item's page, whose card starts it by hand. */
     const epoch = load.snapshot?.epoch;
     const autoStarts = inbox.autoStarts && { ...inbox.autoStarts, kept: new Map([...inbox.autoStarts.kept].filter(([, { ask }]) =>
-      ask.storeEpoch === epoch && visible.some(entry => entry.item.id === ask.work_item_id && entry.item.project_id === ask.project_id))) };
+      ask.storeEpoch === epoch && !asks.some(row => row.ask_id === ask.ask_id && row.state === 'open') && visible.some(entry => entry.item.id === ask.work_item_id && entry.item.project_id === ask.project_id))) };
     const lifecycleAsks = (load.snapshot?.open_asks ?? []).filter(isActionableCoordinatorAsk);
     for (const ask of lifecycleAsks) byProject.set(ask.project_id, []);
     for (const ask of asks) {
-      if (ask.work_item_id !== null || !(isPageQuestion(ask) || (ask.session_id
+      if (ask.state !== 'open' || ask.work_item_id !== null || !(isPageQuestion(ask) || (ask.session_id
         && (isAgentQuestion(ask) || isHookQuestion(ask) || isHookPlan(ask) || ask.kind === 'session_close')))) continue;
       const group = byProject.get(ask.project_id);
       if (group) group.push(ask);
@@ -100,24 +102,27 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     };
     const latestItem = (id: string, projectId: string) =>
       inbox.latest.find(entry => entry.item.id === id && entry.item.project_id === projectId)?.item;
+    const askName = (ask: FactoryAsk) => askCardHeading(ask, load.snapshot?.sessions.find(agent => agent.session_id === ask.session_id),
+      (key, options) => t(key, { ns: 'factory', ...options }));
+    const projectAsk = (ask: FactoryAsk, name: ReactNode) => <li key={ask.ask_id}>
+      <Button size="sm" variant="subtle" title={typeof name === 'string' ? name : ask.summary}
+        onClick={() => inbox.showNotification(coordinatorAskTarget(ask, epoch))}><span>{name}</span></Button>
+    </li>;
     return <WorkItemsList inbox={inbox} projectName={projectName} notice={storeKey !== undefined && <RestoreCard key={storeKey} noticeAgent={noticeAgent} />}>
-      {storeKey !== undefined && <FactoryAskCards key={JSON.stringify([storeKey, load.snapshot?.epoch, tab, inbox.chips])} retainStarts autoStarts={autoStarts} onOpenWorkItem={inbox.showItem} asks={handoffs} onAnswer={answer}
+      {storeKey !== undefined && <FactoryAskCards key={JSON.stringify([storeKey, load.snapshot?.epoch, tab, inbox.chips])} retainStarts autoStarts={autoStarts} onOpenWorkItem={inbox.showItem} asks={[]} onAnswer={answer}
         workItemTitle={(id, projectId) => latestItem(id, projectId)?.title} workItemMode={(id, projectId) => latestItem(id, projectId)?.mode}
         models={models} modelMeta={modelMeta} onOutcome={onLaunchOutcome}
         onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal} />}
       {storeKey !== undefined && (tab === 'open' || tab === 'all') && Array.from(byProject)
         .filter(([projectId]) => showsProjectQuestions(inbox.chips, projectId)).map(([projectId, coordinatorAsks]) => {
         const title = projectName?.(projectId) ?? projectId;
-        return <section key={projectId} aria-label={title} className="mb-3">
-          <h2 className="mb-2 text-base font-semibold">{title}</h2>
-          {lifecycleAsks.filter(ask => ask.project_id === projectId).map(ask =>
-            <Button key={ask.ask_id} size="sm" variant="subtle" onClick={() => inbox.showNotification({
-              kind: 'coordinator', projectId, section: 'chat', askId: ask.ask_id, storeEpoch: load.snapshot?.epoch,
-              openedSeq: ask.opened_seq ?? undefined,
-            })}>{t(ask.kind === 'coordinator_replace' ? 'coordinator.replaceTitle' : 'coordinator.restartTitle', { ns: 'factory' })}</Button>)}
-          <FactoryAskCards asks={coordinatorAsks} agentName={() => t('writers.coordinator', { ns: 'factoryLibrary' })} onAnswer={answer}
-            agentRow={sessionId => load.snapshot?.sessions.find(agent => agent.session_id === sessionId)}
-            onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal} onOpenPage={onOpenPage} />
+        return <section key={projectId} aria-label={title} className="factory-project-asks">
+          <h2>{title}</h2>
+          <ul>
+            {lifecycleAsks.filter(ask => ask.project_id === projectId).map(ask => projectAsk(ask,
+              t(ask.kind === 'coordinator_replace' ? 'coordinator.replaceTitle' : 'coordinator.restartTitle', { ns: 'factory' })))}
+            {coordinatorAsks.map(ask => projectAsk(ask, askName(ask)))}
+          </ul>
         </section>;
       })}
     </WorkItemsList>;
@@ -127,7 +132,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
      place, but the page it opens is current. */
   const entry = inbox.latest.find(candidate => candidate.item.id === id);
   if ((entry?.item.item_type ?? itemType) === 'todo') return <TodoPage key={id} entry={entry} load={load} projectName={projectName}
-    onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} navigationActive={navigationActive} visible={visible} connected={connected} />;
+    onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} onBack={onBack} navigationActive={navigationActive} visible={visible} connected={connected} />;
   // A card names a repository by as much of its key as tells it from the work item's other repositories.
   const repositoryKeys = entry?.item.repositories.flatMap(row => row.tier_key ? [row.tier_key] : []) ?? [];
   const review = entry ? reviewCountLabel(t, entry) : null;
@@ -169,7 +174,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     <WorkItemPage key={id} entry={entry} load={load} projectName={projectName} modelMeta={modelMeta}
       windowAsks={asks.filter(ask => askWorkItemId(ask, ask.session_id ? agents.get(ask.session_id) : undefined) === id)}
       titleOf={other => inbox.latest.find(candidate => candidate.item.id === other)?.item.title}
-      onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} navigationActive={navigationActive} visible={visible} connected={connected} models={models}
+      onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} onBack={onBack} navigationActive={navigationActive} visible={visible} connected={connected} models={models}
       asks={askCards}
       notice={load.stale && <InboxLoadLine load={load} hasEntries staleKeys={PAGE_STALE} />}>
       {review && <button type="button" className="factory-rule-count"

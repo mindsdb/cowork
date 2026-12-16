@@ -189,7 +189,7 @@
   outline-offset: 2px;
 }
 
-/* A failed read: the red line, then Retry, in the card ST-Pages draws a
+/* A failed read: the red line, then Retry and Back, in the card ST-Pages draws a
    page's load error in. */
 .factory-todo__failed-card {
   display: flex;
@@ -207,6 +207,11 @@
   color: var(--danger);
   font-size: 12.5px;
   font-weight: 500;
+}
+.factory-todo__failed-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 /* "Comments 2", the comments, then the field that adds one. */

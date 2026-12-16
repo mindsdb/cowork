@@ -604,6 +604,75 @@ it("keeps an ended coordinator's replies over the start card", async () => {
   expect(lines.compareDocumentPosition(cardTitle()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
+describe("the coordinator's rule request", () => {
+  const request = ask('rule/1', { kind: 'rule_proposal', session_id: 'coord-1', agent_name: 'alpha coordinator', summary: 'Remember a rule',
+    answerable_in: ['inbox'], storeEpoch: 1, rules: [{ slot: 'rules', rule_kind: 'always', text: 'Log retries.', quote: 'please log each retry',
+      quote_turn_id: 't1', scope: 'project', replaces: null, learned_by_anton: false }] });
+  const lead = (fields: Partial<InboxAgent> = {}) => agent('coord-1', null, { name: 'alpha coordinator', flow_agent: 'coordinator', ...fields });
+  /* The asks' stream with these agents, whose answer and Undo the test reads. */
+  function withRules(sessions: InboxAgent[]) {
+    const answer = vi.fn().mockResolvedValue(undefined);
+    const undoRuleSave = vi.fn().mockResolvedValue(undefined);
+    const inbox = snapshot({ sessions });
+    vi.mocked(useFactoryAsks).mockImplementation(() => ({
+      ...asksState, loading: false, answer, undoRuleSave, syncedAt: null, fileRead: 0, libraryWrites: { workItems: new Map(), pages: new Map() }, streamOpens: 0, retry: vi.fn(),
+      followUsage: vi.fn(() => () => {}), snapshot: inbox, live: true, epoch: inbox.epoch, workItemChanges: new WorkItemFrameCounter(),
+    }));
+    return { answer, undoRuleSave };
+  }
+
+  it("shows the rule's text with Save and Drop in the chat, and answers it there", async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    asksState.asks = [request];
+    const { answer } = withRules([lead()]);
+    const onOpenMemories = vi.fn();
+    render(<CoordinatorPanel {...props} onOpenMemories={onOpenMemories} />);
+    const card = within((await screen.findByRole('heading', { name: 'Coordinator wants to remember 1 rule' })).closest('article')!);
+    expect(card.getByText('Log retries.')).toBeVisible();
+    expect(card.getByRole('button', { name: 'Drop all' })).toBeEnabled();
+    expect(card.queryByText(/has ended/)).toBeNull();
+    /* One card, and the chat doesn't read as empty over it. */
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(screen.queryByText('No messages yet.')).toBeNull();
+    await userEvent.click(card.getByRole('button', { name: 'Edit rules in Memories' }));
+    expect(onOpenMemories).toHaveBeenCalledOnce();
+    await userEvent.click(card.getByRole('button', { name: 'Save selected' }));
+    expect(answer).toHaveBeenCalledExactlyOnceWith('rule/1', { items: [{ index: 0, decision: 'save' }] });
+  });
+
+  it('offers Undo after a save while it holds, and shows nothing of a save it no longer holds', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    const saved = { ...request, state: 'answered' as const, answered_at: new Date().toISOString(),
+      rules: [{ ...request.rules![0], decision: 'save' as const }] };
+    asksState.asks = [{ ...saved, undoAvailable: true }];
+    const { undoRuleSave } = withRules([lead()]);
+    const view = render(<CoordinatorPanel {...props} />);
+    const undo = await screen.findByRole('button', { name: /^Undo/ });
+    expect(undo.closest('[role="status"]')).toHaveTextContent('Rule saved. Log retries. (This project)');
+    expect(screen.queryByText('No messages yet.')).toBeNull();
+    await userEvent.click(undo);
+    expect(undoRuleSave).toHaveBeenCalledExactlyOnceWith('rule/1');
+    view.unmount();
+    asksState.asks = [saved];
+    withRules([lead()]);
+    render(<CoordinatorPanel {...props} />);
+    await runs();
+    expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
+  });
+
+  it('keeps the request after its coordinator ended, and leaves out other agents’, other projects’ and an earlier store’s', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(none);
+    const other = (id: string, fields: Partial<FactoryAsk>) => ({ ...request, ask_id: id, rules: [{ ...request.rules![0], text: id }], ...fields });
+    asksState.asks = [request, other('from build', { session_id: 'b1' }), other('from p2', { project_id: 'p2' }), other('from epoch 0', { storeEpoch: 0 })];
+    withRules([lead({ group: 'ended', state: 'done' }), agent('b1', workItemUuid(1))]);
+    render(<CoordinatorPanel {...props} />);
+    expect(await screen.findByText('Coordinator has ended. You can still review these rules.')).toBeVisible();
+    expect(screen.getByText('Log retries.')).toBeVisible();
+    expect(screen.queryByText(/^from /, { selector: '.factory-rule-item *' })).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Save selected' })).toHaveLength(1);
+  });
+});
+
 describe("the coordinator's change card", () => {
   const LOGIN = workItemUuid(12);
   const raise = {
@@ -756,6 +825,21 @@ describe('with a running coordinator', () => {
     expect(await screen.findByText(/^From the finding Release plan · Needs your word/)).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'Open the finding' }));
     expect(onOpenPage).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'pg_plan', title: 'Release plan', line: 7 }), false);
+  });
+
+  it("answers a page question left by a coordinator that ended, and leaves out another project's and one on a work item", async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(none);
+    const left = (id: string, fields: Partial<FactoryAsk> = {}): FactoryAsk => ({
+      ...ask(id), kind: 'question', grant: null, session_id: 'coord-ended', work_item_id: null, state: 'open', summary: `Question ${id}?`,
+      answerable_in: ['inbox'], questions: [{ text: `Question ${id}?`, options: [], multi_select: false, is_other: true }],
+      page_id: 'pg_plan', line: 7, item_key: 'q1', page_title: 'Release plan', ...fields });
+    asksState.asks = [left('mine'), left('other', { project_id: 'p-other' }), left('item', { work_item_id: 'w1' }),
+      left('answered', { state: 'answered' })];
+    render(<CoordinatorPanel {...props} />);
+    expect(await screen.findByRole('heading', { name: 'Question mine?' })).toBeVisible();
+    expect(screen.getByRole('textbox', { name: 'Your answer' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Answer' })).toBeVisible();
+    for (const id of ['other', 'item', 'answered']) expect(screen.queryByText(`Question ${id}?`)).toBeNull();
   });
 
   it("shows an Anton coordinator's question as its own Anton card, and answers it on Anton's route with no Inbox source", async () => {

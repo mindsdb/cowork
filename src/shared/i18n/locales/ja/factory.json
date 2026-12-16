@@ -170,6 +170,7 @@
     "approvePlan": "プランを承認",
     "approvePlanQuestion": "{agent}のプランを承認しますか？",
     "estimate": "{low}～{high} 時間",
+    "estimateOne": "{hours, plural, other {# 時間}}",
     "noteLimit": "4,000 文字以内で入力してください。",
     "openWorkItem": "作業項目を開く",
     "invalidStartLine": "このエージェントを開始する前に開始行を編集してください。",
@@ -468,6 +469,7 @@
     "hunksIncomplete": "競合のプレビューは一部のみ表示されています。",
     "answerFailed": "Coworkは回答を送信できませんでした。",
     "repeated": "{agent}が繰り返しリクエストしています",
+    "repeatedWaiting": "{count, plural, other {# 件の依頼が待っています。それぞれに 1 件ずつ回答する必要があります。}}",
     "kinds": {
       "permission": "権限",
       "question": "質問",

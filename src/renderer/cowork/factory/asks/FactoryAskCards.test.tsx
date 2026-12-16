@@ -295,6 +295,21 @@ describe('Factory ask cards', () => {
     expect(screen.getByText(question(waits ? olderQuestion : 'Run touch probe-1.txt?'))).toBeVisible();
   });
 
+  it("counts the agent's open asks under a repeated agent's heading, beside two small buttons", () => {
+    const more = (id: string, fields: Partial<FactoryAsk> = {}) => ({ ...base, ask_id: id, repeatedly_asking: true, ...fields });
+    const onOpenAgent = vi.fn();
+    const cards = (asks: FactoryAsk[]) => <FactoryAskCards asks={asks} onAnswer={onAnswer} onOpenAgent={onOpenAgent} onOpenTerminal={onOpenTerminal} />;
+    const view = render(cards([more('first'), more('second'), more('third'), more('done', { state: 'answered', decision: 'deny' }),
+      more('elsewhere', { project_id: 'another-project' }), more('other-agent', { session_id: 'build-1', agent_name: 'Build' })]));
+    const head = () => screen.getAllByRole('heading', { name: 'Start work is asking repeatedly' })[0].closest<HTMLElement>('.factory-asks__repeated-head')!;
+    expect(head()).toHaveTextContent('3 asks are waiting. Each one still takes its own answer, one at a time.');
+    for (const name of ['Open the agent', 'Stop now']) {
+      expect(within(head()).getByRole('button', { name })).toHaveClass('btn', 'default', 'sm');
+    }
+    view.rerender(cards([more('first')]));
+    expect(head()).toHaveTextContent('1 ask is waiting. It still takes its own answer.');
+  });
+
   it('keeps repeated sessions with the same id in different projects separate', () => {
     render(list([
       { ...base, repeatedly_asking: true },
@@ -465,6 +480,33 @@ describe('shared ask outcomes and controls', () => {
     expect(screen.queryByText(/· Withdrawn$/)).toBeNull();
     view.rerender(list([{ ...refused, state: 'withdrawn', withdrawal_reason: 'Unknown reason' }]));
     expect(screen.getByText(/· Withdrawn$/)).toBeVisible();
+  });
+
+  it.each([
+    ['plan_review', 'An approval for this plan came from outside this window. Cowork refused it, and the plan still waits for you.'],
+    ['permission', 'An answer came from outside this window. Cowork refused it.'],
+    ['question', 'An answer came from outside this window. Cowork refused it.'],
+    ['sign_off', 'An answer came from outside this window. Cowork refused it.'],
+  ] as const)("shows a %s's refused answer once: under its row, and in Details while that is open", async (kind, text) => {
+    const refused: FactoryAsk = { ...base, kind, refused_at: base.opened_at };
+    const asks = (ask: FactoryAsk) => <FactoryAskCards layout="rows" asks={[ask]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />;
+    const view = render(asks(refused));
+    const line = screen.getByRole('note');
+    expect(line).toHaveTextContent(text);
+    expect(line).toHaveClass('factory-ask-refused');
+    expect(line.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getAllByText(text)).toHaveLength(1);
+    const details = await openDetails();
+    expect(details.getByText(text)).toBeVisible();
+    expect(screen.getAllByText(text)).toHaveLength(1);
+    await closeDetails();
+    expect(screen.getByRole('note')).toHaveClass('factory-ask-refused');
+    expect(screen.getAllByText(text)).toHaveLength(1);
+    /* An answer on its way, and an ask no answer was refused on, show none. */
+    view.rerender(asks({ ...refused, sent_at: base.opened_at }));
+    expect(screen.queryByText(text)).toBeNull();
+    view.rerender(asks({ ...refused, refused_at: null }));
+    expect(screen.queryByText(text)).toBeNull();
   });
 
   it('disables a decision at its deadline and describes what timeout does', () => {
@@ -1357,6 +1399,11 @@ it('approves the exact Build plan after showing the parts under review', async (
   expect(screen.getByText('Proposed rollout')).toBeVisible();
   expect(screen.getByText('Parse the new syntax.')).toBeVisible();
   expect(screen.getByText('1–3 hours')).toBeVisible();
+  /* An estimate whose ends are equal reads as one number. */
+  view.rerender(list([{ ...plan, parts: [{ ...planPart, low_hours: 2, high_hours: 2 }, { ...planPart, label: 'Docs', low_hours: 1, high_hours: 1, effort: 'low' }] }]));
+  expect(screen.getByText('2 hours')).toBeVisible();
+  expect(screen.getByText('1 hour · low')).toBeVisible();
+  view.rerender(list([plan]));
   await userEvent.click(screen.getByRole('button', { name: 'Approve build plan' }));
   expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'approve_review_edits', opened_seq: 21 });
   view.rerender(list([{ ...plan, handoff: null, opened_seq: 22 }]));
@@ -1939,6 +1986,8 @@ describe('a History row', () => {
       rules: decisions.map(decision => ({ ...rule, decision })) }));
     expect(answer).toHaveTextContent(new RegExp(`^${text}$`));
     expect(answer).toHaveClass('factory-answer__chip--' + tone);
+    /* A long answer is cut, so hover shows it whole. */
+    expect(answer).toHaveAttribute('title', answer.textContent);
   });
 
   const hookPlan = closed({ kind: 'plan_review', grant: null, source: 'hook', harness: 'claude_code', handoff: null,

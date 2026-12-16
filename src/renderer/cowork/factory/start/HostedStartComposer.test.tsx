@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CodexCheckout, HostedAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
 import type { LaunchCheck, LaunchCheckContext } from '../../../../shared/factory-launch-checks';
 import { validHandoffStartLine } from '../../../../shared/factory-start-line';
+import { RefusalCard } from '../launch/LaunchChecks';
 import { HostedStartComposer } from './HostedStartComposer';
 import { DEFAULT_START_PICK } from './StartPicks';
 import { StartRequestError } from './startRequest';
@@ -62,6 +63,37 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.useRealTimers());
+
+describe("the fixes in Details' action row", () => {
+  const onState = vi.fn();
+  type Refusal = { title: string; label: string; onClick: () => void };
+  const composer = (refusals: Refusal[]) => <HostedStartComposer {...props} onStart={async () => pending}
+    details={{ showChecks: true, lead: null, onState }}
+    summary={refusals.map(({ title, ...action }) => <RefusalCard key={title} title={title} body="Why." action={action} />)} />;
+  const fixes = () => [...document.querySelectorAll('.factory-ask-details__fix')].map(button => button.textContent);
+
+  it('shows one button for two refusals that share a fix, and runs the newest action', async () => {
+    const [first, second, newest, other] = [vi.fn(), vi.fn(), vi.fn(), vi.fn()];
+    const clone = { title: 'No clone', label: 'Project settings', onClick: first };
+    const folder = { title: 'No folder', label: 'Project settings', onClick: second };
+    const view = render(composer([clone, folder, { title: 'No CLI', label: 'Retry now', onClick: other }]));
+    await waitFor(() => expect(onState).toHaveBeenLastCalledWith(expect.objectContaining({ refused: 3 })));
+    expect(fixes()).toEqual(['Project settings', 'Retry now']);
+    const button = screen.getByRole('button', { name: 'Project settings' });
+    fireEvent.click(button);
+    expect([first, second].map(action => action.mock.calls.length)).toEqual([0, 1]);
+    view.rerender(composer([clone, { ...folder, onClick: newest }]));
+    fireEvent.click(button);
+    expect(newest).toHaveBeenCalledOnce();
+    /* The button stays, with its focus, for the refusal that is left. */
+    button.focus();
+    view.rerender(composer([clone]));
+    expect(button).toHaveFocus();
+    fireEvent.click(button);
+    expect(first).toHaveBeenCalledOnce();
+    expect(second).toHaveBeenCalledOnce();
+  });
+});
 
 describe('HostedStartComposer', () => {
   it.each([
