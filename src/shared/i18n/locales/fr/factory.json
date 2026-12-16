@@ -389,9 +389,6 @@
     "minute": "Il reste environ une minute pour {ask}",
     "allow": "Autoriser une fois",
     "deny": "Refuser",
-    "remember": "Autoriser et mémoriser",
-    "confirmRule": "Confirmer cette règle",
-    "cancelRule": "Annuler la règle",
     "sendAnswer": "Envoyer la réponse",
     "yourAnswer": "Votre réponse",
     "timeLeft": "Temps restant : {time}",
@@ -438,7 +435,7 @@
       "terminal": "Répondez dans son terminal",
       "draftPrTerminal": "Laissez passer l’appel dans son terminal ; rien n’atteint GitHub tant que vous ne choisissez pas « Autoriser une fois » ici.",
       "denied": "Refusé par vous",
-      "remembered": "Règle approuvée par vous",
+      "remembered": "Autorisé désormais par vous",
       "timeUp": "Délai écoulé",
       "conversationEnded": "Conversation terminée",
       "agentEnded": "L’agent a terminé",
@@ -582,6 +579,43 @@
     "autoTag": {
       "answers": "Auto répond à celle-ci",
       "waits": "Vous attend"
+    },
+    "permission": {
+      "lasting": "Autoriser désormais",
+      "scope": {
+        "session": "Jusqu’à la fin de la session de cet agent, pour lui et ses agents d’appoint, comme dans son terminal.",
+        "task": "Pour le reste de cette tâche."
+      },
+      "codexTab": "Codex continue après un refus. Ses choix durables sont dans son terminal.",
+      "choices": {
+        "allow_rule": "Ne plus demander pour {values}",
+        "allow_session": "Toujours autoriser les commandes qui commencent par {values}",
+        "allow_reads": "Autoriser la lecture de {values}",
+        "allow_folder": "Autoriser l’accès à {values}",
+        "allow_edits": "Accepter toutes les modifications",
+        "allow_edits_folder": "Accepter toutes les modifications et autoriser {values}",
+        "allow_auto": "Passer en mode automatique, qui répond à ces demandes pour vous"
+      },
+      "and": " et ",
+      "confirm": "Cliquez à nouveau pour autoriser",
+      "warnings": {
+        "any_code": "L’agent pourra exécuter n’importe quel code, pas seulement cette commande.",
+        "editable_scripts": "Cela exécute des scripts que l’agent peut modifier, donc il peut exécuter n’importe quel code par ce biais.",
+        "whole_disk": "C’est tout votre disque.",
+        "home_folder": "C’est tout votre dossier personnel."
+      },
+      "withheld": {
+        "credential": "Cette commande contient peut-être un mot de passe, donc la carte la masque.",
+        "credentialProgram": "Cette commande exécute {program} et contient peut-être un mot de passe, donc la carte masque le reste.",
+        "too_long": "Cette demande est trop longue pour s’afficher ici.",
+        "too_longProgram": "Cette commande {program} est trop longue pour s’afficher ici.",
+        "unprintable": "Cette demande contient des caractères que la carte ne peut pas afficher.",
+        "unprintableProgram": "Cette commande {program} contient des caractères que la carte ne peut pas afficher."
+      },
+      "patch": "Correctif",
+      "denyWithNote": "Refuser avec une note",
+      "sendNote": "Refuser et envoyer la note",
+      "note": "Dites à l’agent quoi faire à la place"
     }
   },
   "reader": {
@@ -1834,7 +1868,7 @@
       "allow": "Autorisé",
       "own": "Votre propre réponse",
       "allow_once": "Autorisé une fois",
-      "allow_rule": "Toujours autorisé",
+      "allow_rule": "Plus demandé",
       "deny": "Refusé",
       "start": "Démarré",
       "not_now": "Pas maintenant",
@@ -1849,7 +1883,14 @@
       "keep_running": "Continue",
       "save": "Enregistré",
       "edit": "Modifié et enregistré",
-      "drop": "Abandonné"
+      "drop": "Abandonné",
+      "allow_session": "Toujours autorisé dans cette tâche",
+      "allow_reads": "Lecture autorisée",
+      "allow_folder": "Dossier autorisé",
+      "allow_edits": "Modifications acceptées",
+      "allow_edits_folder": "Modifications et dossier autorisés",
+      "allow_auto": "Mode automatique activé",
+      "denyWithNote": "Refusé avec une note"
     }
   },
   "skillLayers": {

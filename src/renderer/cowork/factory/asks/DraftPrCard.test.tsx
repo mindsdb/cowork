@@ -138,7 +138,7 @@ describe('a draft PR card', () => {
 
   it('stays a whole card where the other open asks are rows', () => {
     const { container } = render(list([draftPrAsk('draft'), draftPrAsk('other', { kind: 'permission', draft_pr: undefined, summary: 'Run npm test?',
-      grant: { type: 'command', command: 'npm test', paths: [], hosts: [], remember: null } })], 'rows'));
+      grant: { type: 'command', command: 'npm test', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } })], 'rows'));
     expect(container.querySelector('.factory-ask__pr-body')).toBeVisible();
     expect(paragraphsOf(container)).toEqual(BODY_PARAGRAPHS);
     expect(screen.getByText(AGENT_LINE)).toBeVisible();
@@ -157,7 +157,7 @@ describe('a draft PR card', () => {
   it("links to its agent's earlier ask while that ask holds it, and its buttons point at that line", async () => {
     const EARLIER = 'Answer Build’s earlier ask first.';
     const permission = ask('permission', { session_id: 'b1', opened_at: minutesAgo(3),
-      grant: { type: 'command', command: 'npm test', paths: [], hosts: [], remember: null } });
+      grant: { type: 'command', command: 'npm test', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } });
     const queued = draftPrAsk('draft', { session_id: 'b1', opened_at: minutesAgo(1), queue_blocked: true });
     const holder = () => document.querySelector('[data-factory-ask="permission"]');
     const draftCard = () => document.querySelector<HTMLElement>('[data-factory-ask="draft"]')!;
@@ -179,7 +179,7 @@ describe('a draft PR card', () => {
   it("puts the notification's draft PR card first, ahead of the rows, though it is the older one", () => {
     const older = draftPrAsk('older', { opened_at: minutesAgo(10) }, { repo: 'mindsdb/cowork-server', head: 'jdoe/ENG-123-server' });
     const newer = draftPrAsk('newer', { opened_at: minutesAgo(1) });
-    const permission = ask('permission', { grant: { type: 'command', command: 'npm test', paths: [], hosts: [], remember: null } });
+    const permission = ask('permission', { grant: { type: 'command', command: 'npm test', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } });
     const questions = () => screen.getAllByRole('article').map(card => card.querySelector('h3')?.textContent);
     const olderQuestion = 'Push jdoe/ENG-123-server and open a draft PR on mindsdb/cowork-server into staging?';
     const { rerender } = render(list([older, permission, newer], 'rows'));

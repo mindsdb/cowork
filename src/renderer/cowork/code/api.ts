@@ -200,6 +200,12 @@ export interface PendingApproval {
   risk: string;
   scope: string;
   allow_session: boolean;
+  /** The words Always allow keeps: commands that start with them run without asking for the rest of the task.
+      Set whenever allow_session is. */
+  session_rule: string | null;
+  /** Why Always allow keeps more than its words say, as cowork-server's command_warning names it. The card asks a
+      second click for it. */
+  session_warning: 'any_code' | 'editable_scripts' | null;
 }
 
 export interface ResolvedSkill {

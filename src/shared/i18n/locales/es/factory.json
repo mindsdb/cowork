@@ -389,9 +389,6 @@
     "minute": "Queda aproximadamente un minuto para {ask}",
     "allow": "Permitir una vez",
     "deny": "Denegar",
-    "remember": "Permitir y recordar",
-    "confirmRule": "Confirmar esta regla",
-    "cancelRule": "Cancelar regla",
     "sendAnswer": "Enviar respuesta",
     "yourAnswer": "Tu respuesta",
     "timeLeft": "Tiempo restante: {time}",
@@ -438,7 +435,7 @@
       "terminal": "Responde en su terminal",
       "draftPrTerminal": "Deja pasar la llamada en su terminal; nada llega a GitHub hasta que elijas «Permitir una vez» aquí.",
       "denied": "Rechazado por ti",
-      "remembered": "Regla aprobada por ti",
+      "remembered": "Permitido desde ahora por ti",
       "timeUp": "Se acabó el tiempo",
       "conversationEnded": "La conversación terminó",
       "agentEnded": "El agente ha finalizado",
@@ -582,6 +579,43 @@
     "autoTag": {
       "answers": "Auto responde esta",
       "waits": "Te espera"
+    },
+    "permission": {
+      "lasting": "Permitir desde ahora",
+      "scope": {
+        "session": "Hasta que termine la sesión de este agente, para él y sus agentes auxiliares, como en su Terminal.",
+        "task": "Durante el resto de esta tarea."
+      },
+      "codexTab": "Codex sigue tras una denegación. Sus opciones duraderas están en su Terminal.",
+      "choices": {
+        "allow_rule": "No volver a preguntar por {values}",
+        "allow_session": "Permitir siempre los comandos que empiezan por {values}",
+        "allow_reads": "Permitir leer de {values}",
+        "allow_folder": "Permitir el acceso a {values}",
+        "allow_edits": "Aceptar todas las ediciones",
+        "allow_edits_folder": "Aceptar todas las ediciones y permitir {values}",
+        "allow_auto": "Cambiar al modo automático, que responde a estas preguntas por ti"
+      },
+      "and": " y ",
+      "confirm": "Haz clic de nuevo para permitir",
+      "warnings": {
+        "any_code": "Esto permite al agente ejecutar cualquier código, no solo este comando.",
+        "editable_scripts": "Esto ejecuta scripts que el agente puede editar, así que puede ejecutar cualquier código con ellos.",
+        "whole_disk": "Es todo tu disco.",
+        "home_folder": "Es toda tu carpeta personal."
+      },
+      "withheld": {
+        "credential": "Puede que este comando contenga una contraseña, así que la tarjeta lo oculta.",
+        "credentialProgram": "Este comando ejecuta {program} y puede que contenga una contraseña, así que la tarjeta oculta el resto.",
+        "too_long": "Esta solicitud es demasiado larga para mostrarla aquí.",
+        "too_longProgram": "Este comando de {program} es demasiado largo para mostrarlo aquí.",
+        "unprintable": "Esta solicitud contiene caracteres que la tarjeta no puede mostrar.",
+        "unprintableProgram": "Este comando de {program} contiene caracteres que la tarjeta no puede mostrar."
+      },
+      "patch": "Parche",
+      "denyWithNote": "Denegar con una nota",
+      "sendNote": "Denegar y enviar la nota",
+      "note": "Dile al agente qué hacer en su lugar"
     }
   },
   "reader": {
@@ -1834,7 +1868,7 @@
       "allow": "Permitido",
       "own": "Tu propia respuesta",
       "allow_once": "Permitido una vez",
-      "allow_rule": "Siempre permitido",
+      "allow_rule": "Sin volver a preguntar",
       "deny": "Denegado",
       "start": "Iniciado",
       "not_now": "Ahora no",
@@ -1849,7 +1883,14 @@
       "keep_running": "Sigue en marcha",
       "save": "Guardado",
       "edit": "Editado y guardado",
-      "drop": "Descartado"
+      "drop": "Descartado",
+      "allow_session": "Siempre permitido en esta tarea",
+      "allow_reads": "Lectura permitida",
+      "allow_folder": "Carpeta permitida",
+      "allow_edits": "Ediciones aceptadas",
+      "allow_edits_folder": "Ediciones y carpeta permitidas",
+      "allow_auto": "Modo automático activado",
+      "denyWithNote": "Denegado con una nota"
     }
   },
   "skillLayers": {

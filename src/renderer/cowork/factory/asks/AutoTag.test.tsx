@@ -55,7 +55,7 @@ const question = (fields: Partial<FactoryAsk> = {}) => ask('question', {
 /* A permission, which Auto leaves to the agent's rules: no answer for Auto. */
 const permission = () => ask('permission', {
   work_item_id: WORK_ITEM, session_id: 'build-13', summary: 'Run make deploy?',
-  grant: { type: 'command', command: 'make deploy', paths: [], hosts: [], remember: null },
+  grant: { type: 'command', command: 'make deploy', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] },
 });
 /* Build's own plan in its Claude Code tab, which the sidecar marks for Auto. */
 const hookPlan = () => ask('plan', {

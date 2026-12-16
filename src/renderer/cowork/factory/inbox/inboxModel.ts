@@ -9,10 +9,10 @@
  * groups never mix an ask from one moment with a work item from another.
  */
 import {
-  ASK_TERMINAL_REASONS, AUTO_START_HOLDS, askSource, isAgentQuestion, isExternalWriteAsk, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion,
+  ASK_TERMINAL_REASONS, AUTO_START_HOLDS, CHOICE_WARNINGS, LASTING_ALLOWS, WITHHELD_REASONS, askSource, isAgentQuestion, isExternalWriteAsk, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion,
   parseAntonWriteApproval, parseAskAgentFolder, parseAskPermission, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks, parseReopenReason, suggestedOption, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES,
   WORK_ITEM_CHANGE_ACTIONS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type MemoryChange,
-  type WorkItemChange, type WorkItemPriority, type LinearWrite,
+  type PermissionGrant, type WorkItemChange, type WorkItemPriority, type LinearWrite,
 } from '../asks/types';
 import { NO_RULE_ITEMS, addRuleItems, ruleItemTotal, type RuleItemCounts } from '../asks/ruleItemCounts';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
@@ -791,6 +791,34 @@ function changeCard(row: Record<string, unknown>): Pick<FactoryAsk, 'changes' | 
   return { changes, undo_available: undo };
 }
 
+/* What a permission's Allow lets run. A choice this build doesn't know is
+   left out, so the card offers only what it can name, and Allow once and Deny
+   stay. A warning or a hidden-request reason it doesn't know fails the read:
+   dropping either would show a wide choice with no warning, or a request that
+   hides part of itself as whole. */
+function permissionGrant(value: unknown): PermissionGrant {
+  const grant = record(value);
+  stringFields(grant, ['type']);
+  return {
+    type: text(grant.type), tool_name: optionalText(grant.tool_name), command: optionalText(grant.command),
+    paths: texts(grant.paths), hosts: texts(grant.hosts),
+    arguments: list(grant.arguments).map(item => {
+      const argument = record(item);
+      stringFields(argument, ['name', 'value']);
+      return { name: argument.name as string, value: argument.value as string };
+    }),
+    patch: optionalText(grant.patch), program: optionalText(grant.program),
+    withheld: grant.withheld == null ? null : oneOf(WITHHELD_REASONS, grant.withheld),
+    choices: list(grant.choices).map(record).flatMap(choice => {
+      const decision = known(LASTING_ALLOWS, typeof choice.decision === 'string' ? choice.decision : null);
+      return decision ? [{
+        decision, keeps: texts(choice.keeps),
+        warning: choice.warning == null ? null : oneOf(CHOICE_WARNINGS, choice.warning),
+      }] : [];
+    }),
+  };
+}
+
 function ask(value: unknown): FactoryAsk {
   const row = record(value);
   text(row.ask_id);
@@ -825,13 +853,7 @@ function ask(value: unknown): FactoryAsk {
   }
   if (row.answered_at != null) stamp(row.answered_at);
   if (row.closed_at != null) stamp(row.closed_at);
-  if (row.grant != null) {
-    const grant = record(row.grant);
-    stringFields(grant, ['type']);
-    for (const key of ['command', 'tool_name', 'remember']) optionalText(grant[key]);
-    texts(grant.paths);
-    texts(grant.hosts);
-  }
+  const grant = row.grant == null ? null : permissionGrant(row.grant);
   const terminalReason = known(ASK_TERMINAL_REASONS, optionalText(row.terminal_reason));
   /* A page question's card names its page and opens it at the item's line,
      counted from 1. An Anton ask names the chat and question its answer goes to,
@@ -856,7 +878,7 @@ function ask(value: unknown): FactoryAsk {
      leaves out one it can't read. */
   const writeApproval = parseAntonWriteApproval(approval);
   return {
-    ...(rest as unknown as FactoryAsk), questions, proposal: parseAskProposal(row.proposal), permission: parseAskPermission(row.permission),
+    ...(rest as unknown as FactoryAsk), grant, questions, proposal: parseAskProposal(row.proposal), permission: parseAskPermission(row.permission),
     agent_folder: parseAskAgentFolder(row.agent_folder),
     ...(writeApproval && { anton_write_approval: writeApproval }),
     ...(shownPicks && { plan_picks: shownPicks }),

@@ -389,9 +389,6 @@
     "minute": "About a minute remains for {ask}",
     "allow": "Allow once",
     "deny": "Deny",
-    "remember": "Allow and remember",
-    "confirmRule": "Confirm this rule",
-    "cancelRule": "Cancel rule",
     "sendAnswer": "Send answer",
     "yourAnswer": "Your answer",
     "timeLeft": "Time left: {time}",
@@ -438,7 +435,7 @@
       "terminal": "Answer in its terminal",
       "draftPrTerminal": "Let the call through in its Terminal; nothing reaches GitHub until you Allow once here.",
       "denied": "Denied by you",
-      "remembered": "Rule approved by you",
+      "remembered": "Allowed from now on by you",
       "timeUp": "Time is up",
       "conversationEnded": "Conversation ended",
       "agentEnded": "Agent ended",
@@ -582,6 +579,43 @@
     "autoTag": {
       "answers": "Auto answers this",
       "waits": "Waits on you"
+    },
+    "permission": {
+      "lasting": "Allow from now on",
+      "scope": {
+        "session": "Until this agent’s session ends, for it and its helper agents, as in its Terminal.",
+        "task": "For the rest of this task."
+      },
+      "codexTab": "Codex goes on after a Deny. Its lasting choices are in its Terminal.",
+      "choices": {
+        "allow_rule": "Don’t ask again for {values}",
+        "allow_session": "Always allow commands that start with {values}",
+        "allow_reads": "Allow reading from {values}",
+        "allow_folder": "Allow access to {values}",
+        "allow_edits": "Accept all edits",
+        "allow_edits_folder": "Accept all edits, and allow {values}",
+        "allow_auto": "Switch to auto mode, which answers these prompts for you"
+      },
+      "and": " and ",
+      "confirm": "Click again to allow",
+      "warnings": {
+        "any_code": "This lets the agent run any code, not only this command.",
+        "editable_scripts": "This runs scripts the agent can edit, so the agent can run any code through it.",
+        "whole_disk": "This is your whole disk.",
+        "home_folder": "This is your whole home folder."
+      },
+      "withheld": {
+        "credential": "This command may hold a password, so the card hides it.",
+        "credentialProgram": "This command runs {program} and may hold a password, so the card hides the rest.",
+        "too_long": "This request is too long to show here.",
+        "too_longProgram": "This {program} command is too long to show here.",
+        "unprintable": "This request holds characters the card can’t show.",
+        "unprintableProgram": "This {program} command holds characters the card can’t show."
+      },
+      "patch": "Patch",
+      "denyWithNote": "Deny with a note",
+      "sendNote": "Deny and send the note",
+      "note": "Tell the agent what to do instead"
     }
   },
   "reader": {
@@ -1834,7 +1868,7 @@
       "allow": "Allowed",
       "own": "Your own answer",
       "allow_once": "Allowed once",
-      "allow_rule": "Always allowed",
+      "allow_rule": "Not asked again",
       "deny": "Denied",
       "start": "Started",
       "not_now": "Not now",
@@ -1849,7 +1883,14 @@
       "keep_running": "Kept running",
       "save": "Saved",
       "edit": "Edited and saved",
-      "drop": "Dropped"
+      "drop": "Dropped",
+      "allow_session": "Always allowed in this task",
+      "allow_reads": "Reads allowed",
+      "allow_folder": "Folder allowed",
+      "allow_edits": "Edits accepted",
+      "allow_edits_folder": "Edits and folder allowed",
+      "allow_auto": "Auto mode on",
+      "denyWithNote": "Denied with a note"
     }
   },
   "skillLayers": {

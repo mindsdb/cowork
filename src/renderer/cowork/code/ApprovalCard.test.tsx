@@ -13,6 +13,8 @@ const approval = {
   risk: 'This command may modify files.',
   scope: 'This task only',
   allow_session: true,
+  session_rule: 'npm test',
+  session_warning: null,
 };
 
 
@@ -30,8 +32,26 @@ describe('ApprovalCard', () => {
   });
 
   it('does not offer a session-wide decision without an engine policy amendment', () => {
-    render(<ApprovalCard approval={{ ...approval, allow_session: false }} busy={false} onDecision={vi.fn()} />);
+    render(<ApprovalCard approval={{ ...approval, allow_session: false, session_rule: null }} busy={false} onDecision={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'Always allow' })).toBeNull();
+  });
+
+  it('names the words Always allow keeps before the click', () => {
+    render(<ApprovalCard approval={approval} busy={false} onDecision={vi.fn()} />);
+    expect(screen.getByText(/Always allow allows every command that starts with:/)).toHaveTextContent(/with: npm test$/);
+    expect(screen.getByText('npm test', { selector: 'code' })).toBeInTheDocument();
+  });
+
+  it('asks a second click to always allow an interpreter, and says why', () => {
+    const onDecision = vi.fn();
+    render(<ApprovalCard approval={{ ...approval, detail: 'python -m pytest', session_rule: 'python -m pytest', session_warning: 'any_code' }}
+      busy={false} onDecision={onDecision} />);
+    const always = screen.getByRole('button', { name: 'Always allow' });
+    expect(always).toHaveAccessibleDescription('This lets the agent run any code, not only this command.');
+    fireEvent.click(always);
+    expect(onDecision).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Always allow · Click again to allow' }));
+    expect(onDecision).toHaveBeenCalledExactlyOnceWith('approve_session');
   });
 
   it('takes focus when it appears so Enter allows once and Escape denies', () => {

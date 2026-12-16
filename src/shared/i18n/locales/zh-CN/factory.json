@@ -389,9 +389,6 @@
     "minute": "{ask} 还剩约一分钟",
     "allow": "允许一次",
     "deny": "拒绝",
-    "remember": "允许并记住",
-    "confirmRule": "确认此规则",
-    "cancelRule": "取消规则",
     "sendAnswer": "发送答复",
     "yourAnswer": "你的答复",
     "timeLeft": "剩余时间：{time}",
@@ -438,7 +435,7 @@
       "terminal": "请在智能体的终端中答复",
       "draftPrTerminal": "请在智能体的终端中放行这次调用；在你于此处选择“允许一次”之前，不会有任何内容发送到 GitHub。",
       "denied": "你已拒绝",
-      "remembered": "你已批准此规则",
+      "remembered": "你已允许从现在起执行",
       "timeUp": "时间已到",
       "conversationEnded": "对话已结束",
       "agentEnded": "智能体已结束运行",
@@ -582,6 +579,43 @@
     "autoTag": {
       "answers": "由 Auto 回答",
       "waits": "等待你处理"
+    },
+    "permission": {
+      "lasting": "从现在起允许",
+      "scope": {
+        "session": "直到此代理的会话结束，对它及其辅助代理有效，与其终端中的选择相同。",
+        "task": "在此任务剩余时间内有效。"
+      },
+      "codexTab": "拒绝后 Codex 会继续。持久的选项在它的终端中。",
+      "choices": {
+        "allow_rule": "不再询问 {values}",
+        "allow_session": "始终允许以 {values} 开头的命令",
+        "allow_reads": "允许从 {values} 读取",
+        "allow_folder": "允许访问 {values}",
+        "allow_edits": "接受所有编辑",
+        "allow_edits_folder": "接受所有编辑，并允许 {values}",
+        "allow_auto": "切换到自动模式，由它替你回答这些询问"
+      },
+      "and": "和",
+      "confirm": "再次点击以允许",
+      "warnings": {
+        "any_code": "这会让代理运行任何代码，而不仅是此命令。",
+        "editable_scripts": "这会运行代理可以编辑的脚本，因此代理可以借此运行任何代码。",
+        "whole_disk": "这是你的整个磁盘。",
+        "home_folder": "这是你的整个主文件夹。"
+      },
+      "withheld": {
+        "credential": "此命令可能包含密码，因此卡片将其隐藏。",
+        "credentialProgram": "此命令运行 {program}，可能包含密码，因此卡片隐藏了其余部分。",
+        "too_long": "此请求太长，无法在此显示。",
+        "too_longProgram": "此 {program} 命令太长，无法在此显示。",
+        "unprintable": "此请求包含卡片无法显示的字符。",
+        "unprintableProgram": "此 {program} 命令包含卡片无法显示的字符。"
+      },
+      "patch": "补丁",
+      "denyWithNote": "附注拒绝",
+      "sendNote": "拒绝并发送备注",
+      "note": "告诉代理改做什么"
     }
   },
   "reader": {
@@ -1834,7 +1868,7 @@
       "allow": "已允许",
       "own": "你自己的回答",
       "allow_once": "允许一次",
-      "allow_rule": "始终允许",
+      "allow_rule": "不再询问",
       "deny": "已拒绝",
       "start": "已启动",
       "not_now": "暂不",
@@ -1849,7 +1883,14 @@
       "keep_running": "继续运行",
       "save": "已保存",
       "edit": "已编辑并保存",
-      "drop": "已丢弃"
+      "drop": "已丢弃",
+      "allow_session": "在此任务中始终允许",
+      "allow_reads": "已允许读取",
+      "allow_folder": "已允许文件夹",
+      "allow_edits": "已接受编辑",
+      "allow_edits_folder": "已允许编辑和文件夹",
+      "allow_auto": "自动模式已开启",
+      "denyWithNote": "附注拒绝"
     }
   },
   "skillLayers": {

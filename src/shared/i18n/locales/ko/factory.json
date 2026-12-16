@@ -453,9 +453,6 @@
     "minute": "{ask}의 남은 시간은 약 1분입니다",
     "allow": "한 번 허용",
     "deny": "거부",
-    "remember": "허용하고 기억",
-    "confirmRule": "이 규칙 확인",
-    "cancelRule": "규칙 취소",
     "sendAnswer": "답변 보내기",
     "yourAnswer": "내 답변",
     "timeLeft": "남은 시간: {time}",
@@ -502,7 +499,7 @@
       "terminal": "에이전트의 터미널에서 답변",
       "draftPrTerminal": "에이전트의 터미널에서 호출을 통과시키세요. 여기에서 \"한 번 허용\"을 선택하기 전에는 GitHub에 아무것도 전달되지 않습니다.",
       "denied": "내가 거부함",
-      "remembered": "내가 규칙을 승인함",
+      "remembered": "내가 지금부터 허용함",
       "timeUp": "시간 만료",
       "conversationEnded": "대화가 종료됨",
       "agentEnded": "에이전트 종료됨",
@@ -646,6 +643,43 @@
     "autoTag": {
       "answers": "Auto가 답변합니다",
       "waits": "내 응답 대기 중"
+    },
+    "permission": {
+      "lasting": "지금부터 허용",
+      "scope": {
+        "session": "이 에이전트의 세션이 끝날 때까지 에이전트와 보조 에이전트에 적용됩니다. 터미널과 같습니다.",
+        "task": "이 작업이 끝날 때까지 적용됩니다."
+      },
+      "codexTab": "거부해도 Codex는 계속 진행합니다. 지속되는 선택지는 Codex의 터미널에 있습니다.",
+      "choices": {
+        "allow_rule": "{values}에 대해 다시 묻지 않기",
+        "allow_session": "{values}(으)로 시작하는 명령을 항상 허용",
+        "allow_reads": "{values}에서 읽기 허용",
+        "allow_folder": "{values}에 대한 접근 허용",
+        "allow_edits": "모든 편집 수락",
+        "allow_edits_folder": "모든 편집을 수락하고 {values} 허용",
+        "allow_auto": "자동 모드로 전환해 이 확인에 대신 답하게 하기"
+      },
+      "and": ", ",
+      "confirm": "다시 클릭해 허용",
+      "warnings": {
+        "any_code": "이 명령뿐 아니라 에이전트가 어떤 코드든 실행할 수 있게 됩니다.",
+        "editable_scripts": "에이전트가 편집할 수 있는 스크립트를 실행하므로, 에이전트가 이를 통해 어떤 코드든 실행할 수 있습니다.",
+        "whole_disk": "디스크 전체입니다.",
+        "home_folder": "홈 폴더 전체입니다."
+      },
+      "withheld": {
+        "credential": "이 명령에 비밀번호가 들어 있을 수 있어 카드에서 숨깁니다.",
+        "credentialProgram": "이 명령은 {program}을(를) 실행하며 비밀번호가 들어 있을 수 있어 카드에서 나머지를 숨깁니다.",
+        "too_long": "이 요청은 너무 길어 여기에 표시할 수 없습니다.",
+        "too_longProgram": "이 {program} 명령은 너무 길어 여기에 표시할 수 없습니다.",
+        "unprintable": "이 요청에는 카드에서 표시할 수 없는 문자가 있습니다.",
+        "unprintableProgram": "이 {program} 명령에는 카드에서 표시할 수 없는 문자가 있습니다."
+      },
+      "patch": "패치",
+      "denyWithNote": "메모와 함께 거부",
+      "sendNote": "거부하고 메모 보내기",
+      "note": "대신 무엇을 할지 에이전트에게 알려 주세요"
     }
   },
   "reader": {
@@ -1834,7 +1868,7 @@
       "allow": "허용",
       "own": "직접 입력한 답변",
       "allow_once": "한 번 허용",
-      "allow_rule": "항상 허용",
+      "allow_rule": "다시 묻지 않음",
       "deny": "거부",
       "start": "시작함",
       "not_now": "나중에",
@@ -1849,7 +1883,14 @@
       "keep_running": "계속 실행",
       "save": "저장함",
       "edit": "수정 후 저장",
-      "drop": "버림"
+      "drop": "버림",
+      "allow_session": "이 작업에서 항상 허용",
+      "allow_reads": "읽기 허용",
+      "allow_folder": "폴더 허용",
+      "allow_edits": "편집 수락",
+      "allow_edits_folder": "편집과 폴더 허용",
+      "allow_auto": "자동 모드 켜짐",
+      "denyWithNote": "메모와 함께 거부"
     }
   },
   "skillLayers": {

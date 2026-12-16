@@ -389,9 +389,6 @@
     "minute": "Für {ask} bleibt etwa eine Minute",
     "allow": "Einmal erlauben",
     "deny": "Ablehnen",
-    "remember": "Erlauben und merken",
-    "confirmRule": "Diese Regel bestätigen",
-    "cancelRule": "Regel abbrechen",
     "sendAnswer": "Antwort senden",
     "yourAnswer": "Ihre Antwort",
     "timeLeft": "Verbleibende Zeit: {time}",
@@ -438,7 +435,7 @@
       "terminal": "Im Terminal des Agenten antworten",
       "draftPrTerminal": "Lassen Sie den Aufruf im Terminal des Agenten zu; nichts erreicht GitHub, bevor Sie hier „Einmal erlauben“ wählen.",
       "denied": "Von Ihnen abgelehnt",
-      "remembered": "Regel von Ihnen genehmigt",
+      "remembered": "Von Ihnen ab jetzt erlaubt",
       "timeUp": "Zeit abgelaufen",
       "conversationEnded": "Unterhaltung beendet",
       "agentEnded": "Agent beendet",
@@ -582,6 +579,43 @@
     "autoTag": {
       "answers": "Auto beantwortet dies",
       "waits": "Wartet auf Sie"
+    },
+    "permission": {
+      "lasting": "Ab jetzt erlauben",
+      "scope": {
+        "session": "Bis die Sitzung dieses Agenten endet, für ihn und seine Hilfsagenten, wie in seinem Terminal.",
+        "task": "Für den Rest dieser Aufgabe."
+      },
+      "codexTab": "Codex macht nach einer Ablehnung weiter. Dauerhafte Optionen gibt es in seinem Terminal.",
+      "choices": {
+        "allow_rule": "Für {values} nicht mehr fragen",
+        "allow_session": "Befehle, die mit {values} beginnen, immer erlauben",
+        "allow_reads": "Lesen aus {values} erlauben",
+        "allow_folder": "Zugriff auf {values} erlauben",
+        "allow_edits": "Alle Änderungen annehmen",
+        "allow_edits_folder": "Alle Änderungen annehmen und {values} erlauben",
+        "allow_auto": "Zum automatischen Modus wechseln, der diese Fragen für Sie beantwortet"
+      },
+      "and": " und ",
+      "confirm": "Zum Erlauben erneut klicken",
+      "warnings": {
+        "any_code": "Damit kann der Agent beliebigen Code ausführen, nicht nur diesen Befehl.",
+        "editable_scripts": "Damit laufen Skripte, die der Agent bearbeiten kann, also kann er darüber beliebigen Code ausführen.",
+        "whole_disk": "Das ist Ihr gesamtes Laufwerk.",
+        "home_folder": "Das ist Ihr gesamter Benutzerordner."
+      },
+      "withheld": {
+        "credential": "Dieser Befehl enthält möglicherweise ein Passwort, daher blendet die Karte ihn aus.",
+        "credentialProgram": "Dieser Befehl führt {program} aus und enthält möglicherweise ein Passwort, daher blendet die Karte den Rest aus.",
+        "too_long": "Diese Anfrage ist zu lang, um sie hier anzuzeigen.",
+        "too_longProgram": "Dieser {program}-Befehl ist zu lang, um ihn hier anzuzeigen.",
+        "unprintable": "Diese Anfrage enthält Zeichen, die die Karte nicht anzeigen kann.",
+        "unprintableProgram": "Dieser {program}-Befehl enthält Zeichen, die die Karte nicht anzeigen kann."
+      },
+      "patch": "Patch",
+      "denyWithNote": "Mit Hinweis ablehnen",
+      "sendNote": "Ablehnen und Hinweis senden",
+      "note": "Sagen Sie dem Agenten, was er stattdessen tun soll"
     }
   },
   "reader": {
@@ -1834,7 +1868,7 @@
       "allow": "Erlaubt",
       "own": "Ihre eigene Antwort",
       "allow_once": "Einmal erlaubt",
-      "allow_rule": "Immer erlaubt",
+      "allow_rule": "Nicht mehr fragen",
       "deny": "Abgelehnt",
       "start": "Gestartet",
       "not_now": "Nicht jetzt",
@@ -1849,7 +1883,14 @@
       "keep_running": "Läuft weiter",
       "save": "Gespeichert",
       "edit": "Bearbeitet und gespeichert",
-      "drop": "Verworfen"
+      "drop": "Verworfen",
+      "allow_session": "In dieser Aufgabe immer erlaubt",
+      "allow_reads": "Lesen erlaubt",
+      "allow_folder": "Ordner erlaubt",
+      "allow_edits": "Änderungen angenommen",
+      "allow_edits_folder": "Änderungen und Ordner erlaubt",
+      "allow_auto": "Automatischer Modus an",
+      "denyWithNote": "Mit Hinweis abgelehnt"
     }
   },
   "skillLayers": {

@@ -217,7 +217,7 @@ describe('scoped Factory shortcuts', () => {
     proposal,
     question: { ...proposal, kind: 'question', source: 'mcp', expiry_effect: 'no_answer', proposal: null },
     'engine permission': { ...proposal, kind: 'permission', source: 'engine', harness: 'codex_engine', session_id: 'engine-12',
-      expiry_effect: 'deny', proposal: null, grant: { type: 'command', command: 'curl -sI https://example.com', paths: [], hosts: [], remember: null } },
+      expiry_effect: 'deny', proposal: null, grant: { type: 'command', command: 'curl -sI https://example.com', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } },
     'engine question': { ...proposal, kind: 'question', source: 'engine', harness: 'codex_engine', session_id: 'engine-12',
       expiry_effect: 'no_answer', proposal: null },
   };
@@ -313,7 +313,7 @@ describe('scoped Factory shortcuts', () => {
   });
 
   it.each([1, undefined])('unfolds and focuses the current card and leaves the decision on Cmd+Enter (mounted epoch %s)', async storeEpoch => {
-    const oldest = ask('one', { work_item_id: workItemUuid(12), grant: { type: 'command', command: 'make test', paths: [], hosts: [], remember: null } });
+    const oldest = ask('one', { work_item_id: workItemUuid(12), grant: { type: 'command', command: 'make test', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } });
     const onAnswer = vi.fn(async () => {});
     render(fixture({ state: snapshot({ open_asks: [oldest] }), children: <>
       <button>Content</button>
@@ -328,7 +328,7 @@ describe('scoped Factory shortcuts', () => {
     fireEvent.keyDown(card, { key: 'Enter' });
     expect(onAnswer).not.toHaveBeenCalled();
     await act(async () => { fireEvent.keyDown(card, { key: 'Enter', metaKey: true }); });
-    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('one', { decision: 'allow_once', rule: null });
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('one', { decision: 'allow_once' });
   });
 });
 

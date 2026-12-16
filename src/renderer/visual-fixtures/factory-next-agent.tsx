@@ -169,7 +169,7 @@ const HANDOFF = [
 const permission = (id: string, command: string, minutes: number) => openAsk(id, {
   kind: 'permission', opened_seq: 8 + minutes, agent_name: 'Start work', project_id: 'p-1', work_item_id: LOGIN_TEST_ID,
   session_id: 'start-14', summary: 'Bash', opened_at: new Date(Date.now() - minutes * 60_000).toISOString(),
-  grant: { type: 'command', command, paths: [], hosts: [], remember: null },
+  grant: { type: 'command', command, paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] },
 });
 const five = ['npm test', 'pytest -q', 'git status', 'ls -la', 'make lint'].map((command, index) => permission(`perm-${index}`, command, index + 1));
 /* The draft PR ask an agent's pr_create_draft call opens, with a deadline
@@ -204,7 +204,7 @@ const AUTO_CARDS: FactoryAsk[] = [
       options: [{ label: 'Exponential', description: 'Waits 1 s, 2 s, then 4 s' }, { label: 'Every 30 s', description: '30 s between tries' }] }],
     auto: { decision: 'answer', option: 'Exponential' },
   }),
-  autoAsk('permission', 3, { kind: 'permission', summary: 'Bash', grant: { type: 'command', command: 'make deploy', paths: [], hosts: [], remember: null } }),
+  autoAsk('permission', 3, { kind: 'permission', summary: 'Bash', grant: { type: 'command', command: 'make deploy', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } }),
   autoAsk('sign-off', 4, {
     kind: 'sign_off', summary: 'Build opened PR #812. Sign it off, or send it back with a note.',
     handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true },
