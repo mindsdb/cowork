@@ -290,9 +290,11 @@ export default function DocPane({
   const [commentsOpen, setCommentsOpen] = useState(false);
   const sidePanelId = useId();
   const commentsPanelOpen = commentsOpen && commentsEnabled;
-  useEffect(() => {
+  const [commentsPanelWasOpen, setCommentsPanelWasOpen] = useState(commentsPanelOpen);
+  if (commentsPanelWasOpen !== commentsPanelOpen) {
+    setCommentsPanelWasOpen(commentsPanelOpen);
     if (!commentsPanelOpen) setCommentMode(false);
-  }, [commentsPanelOpen]);
+  }
   const toggleComments = () => {
     setCommentsOpen(!commentsPanelOpen);
     setCommentMode(!commentsPanelOpen);
@@ -394,17 +396,18 @@ export default function DocPane({
   ].filter(Boolean);
 
   // A tab the agent writes into while the person reads another gets a dot.
-  const prevFlash = useRef(flash);
-  useEffect(() => {
-    if (!doc || flash === prevFlash.current) return;
-    prevFlash.current = flash;
+  const [prevFlash, setPrevFlash] = useState(flash);
+  if (doc && flash !== prevFlash) {
+    setPrevFlash(flash);
     const ids = new Set(Object.keys(flash));
     const touchedTabs = doc.tabs.filter((t) => t.blocks.some((b) => ids.has(b.id))).map((t) => t.id);
     if (touchedTabs.length) setUnseen((s) => new Set([...s, ...touchedTabs]));
-  }, [flash, doc]);
-  useEffect(() => {
+  }
+  const [prevTabId, setPrevTabId] = useState(tab?.id);
+  if (prevTabId !== tab?.id) {
+    setPrevTabId(tab?.id);
     if (tab?.id) setUnseen((s) => { if (!s.has(tab.id)) return s; const n = new Set(s); n.delete(tab.id); return n; });
-  }, [tab?.id]);
+  }
 
   // What the chat sends with the next message.
   const reportView = useCallback(() => {

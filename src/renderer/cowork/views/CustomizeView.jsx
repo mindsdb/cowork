@@ -136,17 +136,27 @@ function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePo
   // local state via the stale closure over `setSaved`.
   const accessModeAttemptRef = useRef(0);
 
+  const connEngine = connection?.engine;
+  const connName = connection?.name;
+  // The panel starts over for each connection it is shown.
+  const [seen, setSeen] = useState({ connEngine, connName });
+  if (seen.connEngine !== connEngine || seen.connName !== connName) {
+    setSeen({ connEngine, connName });
+    if (connection) {
+      setLoading(true);
+      setSpec(null);
+      setSaved(null);
+      setPickerState({ status: 'idle' });
+      setAccessModeState({ status: 'idle' });
+    }
+  }
+  const shown = !!connection;
   useEffect(() => {
-    if (!connection) return;
-    setLoading(true);
-    setSpec(null);
-    setSaved(null);
-    setPickerState({ status: 'idle' });
-    setAccessModeState({ status: 'idle' });
+    if (!shown) return;
     accessModeAttemptRef.current++; // invalidate any in-flight PATCH from the connection we're leaving
     Promise.all([
-      fetchConnector(connection.engine).catch(() => null),
-      fetchSavedConnection(connection.engine, connection.name).catch(() => null),
+      fetchConnector(connEngine).catch(() => null),
+      fetchSavedConnection(connEngine, connName).catch(() => null),
     ]).then(([connSpec, savedData]) => {
       setSpec(connSpec);
       setSaved(savedData);
@@ -161,7 +171,7 @@ function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePo
         }
       }
     });
-  }, [connection?.engine, connection?.name]);
+  }, [shown, connEngine, connName]);
 
   if (!connection) return null;
 
@@ -525,8 +535,10 @@ export const connectionKey = (connection) => `${connection.engine}-${connection.
 // How long a connection just made glows on the page (the CSS animation's length).
 const JUST_CONNECTED_MS = 3200;
 
+const NO_CONNECTORS = [];
+
 export default function CustomizeView({
-  connectors: initialConnectors = [],
+  connectors: initialConnectors = NO_CONNECTORS,
   onConnectNew,
   /** Opens the cloud connect form against an existing database connection. */
   onEditDatasource,
@@ -625,9 +637,11 @@ export default function CustomizeView({
 
   // Keep local mirror in sync with prop changes — refresh after add /
   // remove flips the App-level state.
-  useEffect(() => {
+  const [seenConnectors, setSeenConnectors] = useState(initialConnectors);
+  if (seenConnectors !== initialConnectors) {
+    setSeenConnectors(initialConnectors);
     setList(Array.isArray(initialConnectors) ? initialConnectors : []);
-  }, [initialConnectors]);
+  }
 
   const handleConnectNew = () => {
     // App.jsx's onConnectNew (handleStartConnectChat) opens the connector

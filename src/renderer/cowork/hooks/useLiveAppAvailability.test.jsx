@@ -302,15 +302,15 @@ describe('live-app availability notices', () => {
 describe('LiveAppAvailabilityWatcher', () => {
   it('shows a notice without re-rendering the component that mounts it', async () => {
     fetchLiveAppAvailability.mockResolvedValue(available);
-    let renders = 0;
+    const rendered = vi.fn();
     function Root() {
-      renders += 1;
+      rendered();
       return <LiveAppAvailabilityWatcher accountScope="proxy-session" />;
     }
     render(<ToastProvider><Root /></ToastProvider>);
     await settle();
 
     expect(screen.getByText(MESSAGE)).toBeTruthy();
-    expect(renders).toBe(1);
+    expect(rendered).toHaveBeenCalledTimes(1);
   });
 });

@@ -332,7 +332,11 @@ function ProjectDetail({
   const [railOpen, setRailOpen] = useState(true);
   const [shareOpen, setShareOpen] = useState(false);
   // The Share panel belongs to the project it was opened on.
-  useEffect(() => { setShareOpen(false); }, [project.id]);
+  const [shareProjectId, setShareProjectId] = useState(project.id);
+  if (shareProjectId !== project.id) {
+    setShareProjectId(project.id);
+    setShareOpen(false);
+  }
   const access = sharing ? readProjectAccess(project) : null;
   const [menuRect, setMenuRect] = useState(null);
   const [actionFocused, setActionFocused] = useState(false);

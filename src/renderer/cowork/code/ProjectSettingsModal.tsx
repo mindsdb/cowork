@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
 import Ico from '../components/Icons';
 import ModelSelect from '../components/ModelSelect';
@@ -50,9 +50,10 @@ import { ProjectSkillSelector } from './ProjectSkillSelector';
 import { openCodePath, openCodeRepository } from './shellLinks';
 import { useCodingCatalog, type CodingCatalog } from './useCodingCatalog';
 import { SkillScopeContext, useSkillLibrary } from './useSkillLibrary';
-import { useTranslation } from '../../lib/i18n';
+import i18n, { useTranslation } from '../../lib/i18n';
 
 const supportedProviders = new Set(['github', 'linear']);
+const NO_MODEL_IDS: string[] = [];
 
 type CommandPhase = ProjectCommand['phase'];
 
@@ -121,6 +122,7 @@ export function ProjectSettingsModal({
   const accountScope = useContext(SkillScopeContext);
   const localCatalog = useCodingCatalog(catalog === undefined);
   const codingCatalog = catalog || localCatalog;
+  const { loadModels: loadEngineModels, revision: catalogRevision } = codingCatalog;
   const [name, setName] = useState('');
   const [resources, setResources] = useState<ProjectResource[]>([]);
   // A running clone holds Save, Cancel and dismissal until its row lands.
@@ -224,34 +226,7 @@ export function ProjectSettingsModal({
     return [...items.values()];
   }, [connections, project]);
 
-  useEffect(() => {
-    if (!open) {
-      if (suspended) {
-        resumeWithoutReset.current = true;
-        scrollBack.current = bodyScroll.current;
-        return;
-      }
-      initializedProjectId.current = undefined;
-      resumeWithoutReset.current = false;
-      scrollBack.current = null;
-      checkedTeamSources.clear();
-      return;
-    }
-    const nextProjectId = project?.id || null;
-    if (resumeWithoutReset.current) {
-      resumeWithoutReset.current = false;
-      initializedProjectId.current = nextProjectId;
-      // An account attached during this editor's Connectors detour is already in the draft.
-      if (connectorWrite && connectorWrite.projectId === nextProjectId && connectorWrite.from === initialRevision.current) {
-        initialRevision.current = connectorWrite.to;
-      }
-      return;
-    }
-    const projectWasJustCreated = initializedProjectId.current === null && nextProjectId !== null;
-    initializedProjectId.current = nextProjectId;
-    initialRevision.current = project?.settings_revision;
-    setSettingsConflict(false);
-    if (projectWasJustCreated) return;
+  const fillForm = useEffectEvent(() => {
     setName(project?.name || '');
     const nextResources = project?.resources || (project?.folders || []).map((folder) => ({
       kind: 'local_folder' as const,
@@ -285,6 +260,36 @@ export function ProjectSettingsModal({
         setError(reason instanceof Error ? reason.message : t('projectSettings.errors.inspectPlaybook'));
       });
     }
+  });
+  useEffect(() => {
+    if (!open) {
+      if (suspended) {
+        resumeWithoutReset.current = true;
+        scrollBack.current = bodyScroll.current;
+        return;
+      }
+      initializedProjectId.current = undefined;
+      resumeWithoutReset.current = false;
+      scrollBack.current = null;
+      checkedTeamSources.clear();
+      return;
+    }
+    const nextProjectId = project?.id || null;
+    if (resumeWithoutReset.current) {
+      resumeWithoutReset.current = false;
+      initializedProjectId.current = nextProjectId;
+      // An account attached during this editor's Connectors detour is already in the draft.
+      if (connectorWrite && connectorWrite.projectId === nextProjectId && connectorWrite.from === initialRevision.current) {
+        initialRevision.current = connectorWrite.to;
+      }
+      return;
+    }
+    const projectWasJustCreated = initializedProjectId.current === null && nextProjectId !== null;
+    initializedProjectId.current = nextProjectId;
+    initialRevision.current = project?.settings_revision;
+    setSettingsConflict(false);
+    if (projectWasJustCreated) return;
+    fillForm();
   // Initialize when the editor changes identity. Saving updates the selected
   // project object before slower playbook work finishes; depending on the full
   // object here would erase the in-progress playbook fields on a recoverable
@@ -321,25 +326,25 @@ export function ProjectSettingsModal({
     let active = true;
     Promise.all([
       codingApi.computers(),
-      project ? codingApi.projectResources(project.id) : Promise.resolve({ items: [] }),
+      projectIdForModes ? codingApi.projectResources(projectIdForModes) : Promise.resolve({ items: [] }),
     ]).then(([computerPage, resourcePage]) => {
       if (!active) return;
       setComputers(computerPage.items);
       setAvailability(resourcePage.items.map((item) => item.availability));
     }).catch((reason) => {
-      if (active) setError(reason instanceof Error ? reason.message : t('projectSettings.errors.checkAvailability'));
+      if (active) setError(reason instanceof Error ? reason.message : i18n.t('projectSettings.errors.checkAvailability', { ns: 'code' }));
     });
     return () => { active = false; };
-  }, [open, project?.id]);
+  }, [open, projectIdForModes]);
 
   useEffect(() => {
     if (!open || !projectEngineId) return undefined;
-    void codingCatalog.loadModels(projectEngineId);
+    void loadEngineModels(projectEngineId);
     return undefined;
-  }, [codingCatalog.loadModels, codingCatalog.revision, open, projectEngineId]);
+  }, [loadEngineModels, catalogRevision, open, projectEngineId]);
 
   const engines = codingCatalog.engines;
-  const engineModelIds = codingCatalog.modelIds(projectEngineId) || [];
+  const engineModelIds = codingCatalog.modelIds(projectEngineId) || NO_MODEL_IDS;
   const projectModel = engineModelIds.length
     ? preferredCodingModel(projectModelChoice, engineModelIds, defaultModel)
     : projectModelChoice;
@@ -355,9 +360,11 @@ export function ProjectSettingsModal({
   // A project default only makes sense among the levels its default model
   // advertises; changing the model drops a default the new one lacks.
   const projectEffortLevels = useMemo(() => effortLevelsFor(projectModel, modelMeta.modelEfforts), [modelMeta.modelEfforts, projectModel]);
-  useEffect(() => {
-    setProjectReasoningEffort((current) => (current && projectEffortLevels?.levels.includes(current) ? current : null));
-  }, [projectEffortLevels]);
+  const [clampedLevels, setClampedLevels] = useState(projectEffortLevels);
+  if (clampedLevels !== projectEffortLevels) {
+    setClampedLevels(projectEffortLevels);
+    if (projectReasoningEffort && !projectEffortLevels?.levels.includes(projectReasoningEffort)) setProjectReasoningEffort(null);
+  }
 
   const availableEngines = engines.filter((engine) => engine.available);
   const missingBranch = requireBaseBranch ? rowsMissingBranch(resources) : [];

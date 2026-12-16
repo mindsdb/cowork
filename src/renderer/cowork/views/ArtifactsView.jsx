@@ -843,7 +843,6 @@ export default function ArtifactsView({
   const orgName = useSharingOrgName(sectionsOn);
   const teamsState = useMindsHubTeams(sectionsOn);
   const teams = teamsState?.teams || NO_TEAMS;
-  const audienceChoiceOf = (a) => artifactAudienceChoice(a, { orgMode, teams });
   const liveApps = useLiveApps();
   // App hands down a new list after each turn, so the states re-read with it.
   const liveAppStates = useLiveAppStates(liveApps, list);
@@ -1093,8 +1092,7 @@ export default function ArtifactsView({
   // Access (ENG-4647): who can open it, as its badge says.
   const [accessFilter, setAccessFilter] = useState('all');
   const accessChoices = useMemo(
-    () => ARTIFACT_AUDIENCE_ORDER.filter((choice) => (list || []).some((a) => audienceChoiceOf(a) === choice)),
-    // audienceChoiceOf reads orgMode and teams.
+    () => ARTIFACT_AUDIENCE_ORDER.filter((choice) => (list || []).some((a) => artifactAudienceChoice(a, { orgMode, teams }) === choice)),
     [list, orgMode, teams],
   );
   const [ownerFilter, setOwnerFilter] = useState('all');
@@ -1107,10 +1105,10 @@ export default function ArtifactsView({
   const { people: owners } = useKnownPeople(colleagueIds);
   const ownerName = (id) => ownerDisplayName(owners.find((p) => p.id === id), t('artifactsView.filter.anotherMember'));
   // A filter on a value the list no longer has would hide everything.
-  useEffect(() => { if (typeFilter !== 'all' && !kinds.includes(typeFilter)) setTypeFilter('all'); }, [kinds, typeFilter]);
-  useEffect(() => { if (ownerFilter !== 'all' && !ownerKeys.includes(ownerFilter)) setOwnerFilter('all'); }, [ownerKeys, ownerFilter]);
-  useEffect(() => { if (statusFilter !== 'all' && !statuses.includes(statusFilter)) setStatusFilter('all'); }, [statuses, statusFilter]);
-  useEffect(() => { if (accessFilter !== 'all' && !accessChoices.includes(accessFilter)) setAccessFilter('all'); }, [accessChoices, accessFilter]);
+  if (typeFilter !== 'all' && !kinds.includes(typeFilter)) setTypeFilter('all');
+  if (ownerFilter !== 'all' && !ownerKeys.includes(ownerFilter)) setOwnerFilter('all');
+  if (statusFilter !== 'all' && !statuses.includes(statusFilter)) setStatusFilter('all');
+  if (accessFilter !== 'all' && !accessChoices.includes(accessFilter)) setAccessFilter('all');
   const STATUS_LABELS = {
     shared: t('publish.shared'),
     not_shared: t('status.notShared'),
@@ -1172,7 +1170,7 @@ export default function ArtifactsView({
     let out = (list || []).slice();
     if (typeFilter !== 'all') out = out.filter((a) => kindOf(a) === typeFilter);
     if (statusFilter !== 'all') out = out.filter((a) => statusOf(a) === statusFilter);
-    if (accessFilter !== 'all') out = out.filter((a) => audienceChoiceOf(a) === accessFilter);
+    if (accessFilter !== 'all') out = out.filter((a) => artifactAudienceChoice(a, { orgMode, teams }) === accessFilter);
     if (ownerFilter !== 'all') out = out.filter((a) => ownerKeyOf(a) === ownerFilter);
     if (q) out = out.filter((a) =>
       (a.title || '').toLowerCase().includes(q)
@@ -1197,7 +1195,6 @@ export default function ArtifactsView({
       }
     });
     return out;
-    // audienceChoiceOf reads orgMode and teams.
   }, [list, search, sort, typeFilter, statusFilter, accessFilter, ownerFilter, orgMode, teams]);
 
   // Select mode (ENG-4937): only artifacts the person can delete take part,
@@ -1241,9 +1238,7 @@ export default function ArtifactsView({
   const groupingSettled = !orgMode || sharingState.status !== LOAD_STATUS.LOADING;
   const [shownOnce, setShownOnce] = useState(false);
   const bodyReady = !loading && (shownOnce || groupingSettled);
-  useEffect(() => {
-    if (bodyReady && !shownOnce) setShownOnce(true);
-  }, [bodyReady, shownOnce]);
+  if (bodyReady && !shownOnce) setShownOnce(true);
   useEffect(() => {
     if (loading || shownOnce) return undefined;
     const timer = setTimeout(() => setShownOnce(true), GROUPING_WAIT_MS);
