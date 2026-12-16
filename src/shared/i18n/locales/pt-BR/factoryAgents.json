@@ -173,6 +173,7 @@
     "stopsNowAskCloses": "{count, plural, one {Ele para agora, sem escrever uma nota, e a solicitação aberta é fechada. As descobertas ficam neste item de trabalho.} other {Ele para agora, sem escrever uma nota, e as solicitações abertas são fechadas. As descobertas ficam neste item de trabalho.}}",
     "stopsNowAnyAskCloses": "Ele para agora, sem escrever uma nota, e qualquer solicitação aberta é fechada. As descobertas ficam neste item de trabalho.",
     "keepsGoing": "O item de trabalho continua. Você pode iniciar um novo {name} na página dele. Para parar e retomar depois, use Parar.",
+    "runsAgain": "O item de trabalho continua: a página dele abre no Iniciar do novo {name}, e o novo {name} começa quando você o pressiona. Para parar e retomar depois, use Parar.",
     "coordinatorStopsNow": "Ele para agora, sem escrever uma nota.",
     "coordinatorStopsNowAskCloses": "{count, plural, one {Ele para agora, sem escrever uma nota, e a solicitação aberta é fechada.} other {Ele para agora, sem escrever uma nota, e as solicitações abertas são fechadas.}}",
     "coordinatorStopsNowAnyAskCloses": "Ele para agora, sem escrever uma nota, e qualquer solicitação aberta é fechada.",
@@ -268,5 +269,19 @@
     "wrongWriter": "O agente que escreveu esta página não pode mais receber estas notas.",
     "replacement": "A transcrição não está mais disponível. Inicie um novo agente nesta etapa do mesmo item de trabalho.",
     "loading": "Lendo a nota de retomada…"
+  },
+  "add": {
+    "label": "Iniciar um agente em {title}",
+    "title": "Iniciar um agente neste item de trabalho",
+    "next": "Iniciar {agent}",
+    "after": "Após a aprovação de {agent}",
+    "afterHandoff": "Após o repasse de {agent}",
+    "starting": "Iniciando…",
+    "checking": "Verificando…",
+    "checkFailed": "Não foi possível verificar",
+    "again": "Executar {agent} novamente",
+    "replaces": "Substitui a linha de {agent}",
+    "reconnecting": "{agent} inicia quando o Cowork reconectar. Tente novamente depois.",
+    "endAndRunAgain": "Encerrar e executar novamente"
   }
 }

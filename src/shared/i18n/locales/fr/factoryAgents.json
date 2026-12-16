@@ -173,6 +173,7 @@
     "stopsNowAskCloses": "{count, plural, one {Il s’arrête maintenant, sans écrire de note, et sa demande ouverte se ferme. Ses résultats restent sur cet élément de travail.} other {Il s’arrête maintenant, sans écrire de note, et ses demandes ouvertes se ferment. Ses résultats restent sur cet élément de travail.}}",
     "stopsNowAnyAskCloses": "Il s’arrête maintenant, sans écrire de note, et toute demande ouverte se ferme. Ses résultats restent sur cet élément de travail.",
     "keepsGoing": "L’élément de travail continue. Vous pouvez lancer un nouveau {name} depuis sa page. Pour l’arrêter et le reprendre plus tard, utilisez plutôt Arrêter.",
+    "runsAgain": "L’élément de travail continue : sa page s’ouvre sur le Démarrer du nouveau {name}, et le nouveau {name} commence quand vous cliquez dessus. Pour l’arrêter et le reprendre plus tard, utilisez plutôt Arrêter.",
     "coordinatorStopsNow": "Il s’arrête maintenant, sans écrire de note.",
     "coordinatorStopsNowAskCloses": "{count, plural, one {Il s’arrête maintenant, sans écrire de note, et sa demande ouverte se ferme.} other {Il s’arrête maintenant, sans écrire de note, et ses demandes ouvertes se ferment.}}",
     "coordinatorStopsNowAnyAskCloses": "Il s’arrête maintenant, sans écrire de note, et toute demande ouverte se ferme.",
@@ -268,5 +269,19 @@
     "wrongWriter": "L’agent qui a écrit cette page ne peut plus recevoir ces notes.",
     "replacement": "La transcription est introuvable. Démarrez un nouvel agent à cette étape de l’élément de travail.",
     "loading": "Lecture de la note de reprise…"
+  },
+  "add": {
+    "label": "Démarrer un agent sur {title}",
+    "title": "Démarrer un agent sur cet élément de travail",
+    "next": "Démarrer {agent}",
+    "after": "Après la validation de {agent}",
+    "afterHandoff": "Après le passage de relais de {agent}",
+    "starting": "Démarrage…",
+    "checking": "Vérification…",
+    "checkFailed": "Vérification impossible",
+    "again": "Relancer {agent}",
+    "replaces": "Remplace la ligne de {agent}",
+    "reconnecting": "{agent} démarrera quand Cowork sera reconnecté. Réessayez à ce moment-là.",
+    "endAndRunAgain": "Terminer et relancer"
   }
 }
