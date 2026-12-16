@@ -17,6 +17,7 @@ import {
   type RefusedSkill,
   type RelaunchIntent,
   type TelemetryChoice,
+  type TrayRetryNote,
 } from '../../shared/factory-contract';
 import { makesBranch, type BranchCheckAnswer, type BranchTarget } from '../../shared/factory-branch';
 import { codexRecommendation, effectiveClaudeMode, type PermissionAgent } from '../../shared/factory-permission';
@@ -547,8 +548,9 @@ export interface FactoryLauncher {
      launch, `seq`. Refused while the session has a live process or a start
      under way, and while Cowork quits or stops its agents. */
   relaunch(sessionId: string, options: RelaunchOptions): Promise<ResumeResult>;
-  /* The conversation of the current scope's Claude Code tab of the session
-     that exited, or null when this run holds none, as after a restart. */
+  /* The launch and config folders of the current scope's Claude Code or
+     Codex tab of the session that exited, or null when this run holds
+     none, as after a restart. */
   heldConversation(sessionId: string): HeldConversation | null;
   /* A Codex tab's trust step's Start or Resume: once Codex trusts Cowork's
      hooks, stops the trust process, keeping its worktrees, and starts the
@@ -574,6 +576,9 @@ export interface FactoryLauncher {
   /* Whether this run holds a live process, or a start under way, for the
      session. */
   holdsSession(sessionId: string): boolean;
+  /* Whether a tab of this run holds the session's live process, with no
+     start under way counted. */
+  liveTab(sessionId: string): boolean;
   /* Stops every running agent, as Cowork quits. `keepRows` stops them as a
      quit does while Cowork keeps running (a sign-out, or an account or
      organization switch): the exit receipts say quitting, the worktrees stay,
@@ -605,9 +610,10 @@ export interface RelaunchOptions {
   readonly seq: number;
   /* The user's Reopen of an ended writer with a Proposed tray send's notes
      (intent `reopen`): the relaunch posts HOSTED_TAB_REOPEN_PATH with the
-     send's id in place of the relaunch route. The writer starts with the
-     send's message as its prompt, after `--` for Claude Code and behind the
-     conversation's id for `codex resume`. */
+     send's id and the notes the reader found again in place of the
+     relaunch route. The writer starts with the send's message as its
+     prompt, after `--` for Claude Code and behind the conversation's id for
+     `codex resume`. */
   readonly reopen?: ReopenWith;
   /* The restore pass this relaunch belongs to (restore.ts), which reads the
      login shell again at most once (launchPreflight). */
@@ -624,15 +630,21 @@ export interface RestorePass {
 
 export interface ReopenWith {
   readonly sendId: string;
+  /* The send's notes the reader found again at the user's Reopen
+     (TrayReopenRequest.notes). */
+  readonly notes: readonly TrayRetryNote[];
 }
 
-/* The conversation this run's tab of a Claude Code session last ran, for the
-   transcript check before a reopen: the launch, the conversation id the tab
-   started with, and the Claude profile the sidecar recorded for it. */
+/* Where this run's exited tab of a Claude Code or Codex tab session kept
+   its conversation, for the transcript check before a reopen: the launch,
+   the Claude profile the sidecar recorded for a Claude Code tab, and the
+   Codex home of a Codex tab (HostedTabSpawned.codex_home). The check takes
+   the conversation id from the sidecar's resume preview, since the tab's
+   own id is the one it started with, which a `/clear` changes. */
 export interface HeldConversation {
   readonly launchSeq: number;
-  readonly harnessSessionId: string;
   readonly claudeConfigDir: string | null;
+  readonly codexHome: string | null;
 }
 
 /* The prompt a reopened writer of `harness` starts with: the message of the
@@ -2835,16 +2847,19 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     };
     /* `folder` is the extra folder that stopped the relaunch, and `skill`
        the skill the sidecar refused, which only the window hears, each null
-       when the sidecar's refusal named none. Only a restore keeps a folder
-       notice: a Resume or a reopen answers the agent's page, which shows the
-       refusal itself. */
+       when the sidecar's refusal named none. `staleNoteIds` are the notes a
+       reopen's stale_passage named. Only a restore keeps a folder notice: a
+       Resume or a reopen answers the agent's page, which shows the refusal
+       itself. */
     const no = (
       reason: RelaunchFailure, status: number | null = null, folder: string | null = null,
       skill: RefusedSkill | null = null, dependency?: { readonly slug?: string | null; readonly chain?: readonly string[] },
+      staleNoteIds: readonly string[] = [],
     ): ResumeResult => {
       logNo(reason, status);
       if (reason === 'skill_unavailable') return { ok: false, reason, skill };
       if (reason === 'skill_missing' || reason === 'skill_cycle') return { ok: false, reason, ...dependency };
+      if (reason === 'stale_passage') return { ok: false, reason, staleNoteIds };
       if (reason !== 'extra_folder_unavailable') return { ok: false, reason };
       if (folder !== null && options.intent === 'restore') restoreStopped(scope, { sessionId, folder });
       return { ok: false, reason, folder };
@@ -2885,6 +2900,12 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         return refused(start.refusal.code === 'launch_failed' ? start.refusal.reason : start.refusal.code === 'checks' ? 'checks' : 'unavailable');
       }
       codexRead = start.start;
+      /* A tray send's reopen while Codex doesn't trust Cowork's hooks would
+         open the trust step, whose Codex never gets the send's message as
+         its prompt. It stops here, before the reopen route uses the go, so
+         the user can trust the hooks and Reopen again. */
+      const hooks = codexRead.hooks ?? 'unread';
+      if (options.reopen && hooks !== 'trusted') return refused(START_AGAIN_REFUSALS[hooks]);
     }
     /* A trust step's Start (`start_again`) waits for Codex to trust Cowork's
        hooks. Until then it asks for a resume, which the sidecar answers for
@@ -2898,7 +2919,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const ask = async (seq: number): Promise<ReopenResult> => (reopen
       ? deps.client.reopen(sessionId, {
         send_id: reopen.sendId, harness_version: preflight.harnessVersion, telemetry: telemetryChoice,
-        ...(shellEffortOverride && { shell_effort_override: shellEffortOverride }),
+        ...(shellEffortOverride && { shell_effort_override: shellEffortOverride }), notes: reopen.notes,
       }, seq)
       : deps.client.relaunch(sessionId, {
         intent, harness_version: preflight.harnessVersion, telemetry: telemetryChoice,
@@ -2907,6 +2928,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       }, seq).then(result => (result.ok ? { ...result, send: undefined } : result)));
     let seq = options.seq;
     let relaunched = await ask(seq);
+    /* A reopen whose answer was lost may have used the go, and the window
+       offers no Reopen on a used go. Asking once more at the same launch
+       meets the newer launch the lost write made, if it made one, and the
+       ask below names that launch, where the sidecar resumes the reopen. */
+    if (reopen && !relaunched.ok && relaunched.no.kind === 'unanswered' && active()) relaunched = await ask(seq);
     /* A relaunch whose answer was lost may have written a newer launch,
        which this run never closes: the next start's restore pass lists it.
        A later relaunch names the older launch, and the sidecar's refusal
@@ -2933,6 +2959,12 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     if (!relaunched.ok && relaunched.no.kind === 'refused' && relaunched.no.code === 'skill_unavailable' && !endedNow()) {
       return no(relaunched.no.code, null, null, relaunched.no.skill);
     }
+    /* The reopen route returned the send to the tray for a note still on an
+       older version than the page's head, and used no go. The send's row
+       marks the notes its body named. */
+    if (!relaunched.ok && relaunched.no.kind === 'refused' && relaunched.no.code === 'stale_passage' && !endedNow()) {
+      return no(relaunched.no.code, relaunched.no.status, null, null, undefined, relaunched.no.staleNoteIds);
+    }
     if (!relaunched.ok) {
       if (relaunched.no.kind === 'refused' && relaunched.no.code === 'mindshub_cost_records_pending' && !endedNow()) {
         const reason = relaunched.no.code;
@@ -2943,8 +2975,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       return refused(relaunchNoReason(relaunched.no));
     }
     const { answer } = relaunched;
-    /* A reopen's send: a Claude Code writer's stays `proposed` with the
-       message its prompt carries, and a Codex tab's is `queued`. */
+    /* A reopen's send stays `proposed` for either harness, and its message
+       is the writer's prompt. */
     const reopenSend = reopen ? parseTraySendAnswer(relaunched.send) : null;
     closedRelaunchSeqs.delete(sessionId);
     /* A relaunch with no tab in this run, as a restore after Cowork
@@ -3617,12 +3649,12 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       await reconcile();
     },
     holdsSession: holds,
+    liveTab,
     relaunch,
     heldConversation(sessionId) {
       const tab = tabs.get(sessionId);
-      if (!tab || tab.scope !== deps.currentScope() || tab.info.harness === 'codex_tab' || tab.exit === null
-        || !tab.row.harness_session_id) return null;
-      return { launchSeq: tab.launchSeq, harnessSessionId: tab.row.harness_session_id, claudeConfigDir: tab.row.claude_config_dir ?? null };
+      if (!tab || tab.scope !== deps.currentScope() || tab.exit === null) return null;
+      return { launchSeq: tab.launchSeq, claudeConfigDir: tab.row.claude_config_dir ?? null, codexHome: tab.row.codex_home ?? null };
     },
     async startAgain(sessionId, row) {
       const scope = deps.currentScope();

@@ -45,12 +45,13 @@ import {
   type TrayTakeBackEvidence,
   type TrayWriterHarness,
 } from '../../shared/factory-contract';
-import type {
-  AntonTrayHandoff, AntonTrayReceipt, TrayReopenSendIpcRequest, TrayReopenSendOutcome, TrayTransferIpcRequest, ScreenBlocker,
-  TrayRetryIpcRequest, TrayRetryOutcome, TraySendIpcRequest, TraySendOutcome,
+import {
+  TRAY_SEND_REFUSALS,
+  type AntonTrayHandoff, type AntonTrayReceipt, type TrayReopenSendIpcRequest, type TrayReopenSendOutcome, type TrayTransferIpcRequest,
+  type ScreenBlocker, type TrayRetryIpcRequest, type TrayRetryOutcome, type TraySendIpcRequest, type TraySendOutcome,
 } from '../../shared/factory-tray';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
-import { callSidecar, readJson, type SidecarTarget } from './launch-client';
+import { callSidecar, readJson, staleNoteIds, type SidecarTarget } from './launch-client';
 import type { ClaudeAgentRead } from './agent-stop';
 import {
   TYPED_BOX_POLL_MS, boxStartOf, checkTypedBox, dialogHoldsSend, dialogShows, promptHooksShow, readBoxMessage, readBoxWords, readInputArea, readScreenTurn,
@@ -538,8 +539,6 @@ const LOGGER = 'main.factory.tray-send';
 /* An ISO time with its offset, as the sidecar's aware datetimes read. */
 const AWARE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 const REASON_HEADER = 'X-Cowork-Reason';
-/* The send's refusals, which made no send and type nothing. */
-const SEND_REFUSALS = ['stale_passage', 'no_writer', 'harness_not_supported', 'no_coordinator', 'message_too_long', 'queue_full', 'engine_unavailable'] as const satisfies readonly TrayReason[];
 const UNAVAILABLE: TraySendOutcome = { kind: 'failed', failure: 'unavailable' };
 const PAGE_CHECK_FAILED: TraySendOutcome = { kind: 'failed', failure: 'page_check_failed' };
 /* How often a send looks again for an Enter the window holds while it
@@ -667,11 +666,11 @@ export function readTrayRetryRequest(value: unknown): TrayRetryIpcRequest | null
 }
 
 /* The window's send of a Proposed send's notes, read as a Retry's request
-   with no notes: desktop main sends the reopen route an empty list. */
+   with the notes the reader found again at the user's Reopen. */
 export function readTrayReopenSendRequest(value: unknown): TrayReopenSendIpcRequest | null {
   if (!isRecord(value) || !(value.harness === undefined || isOneOf(TRAY_WRITER_HARNESSES, value.harness))) return null;
-  const request = readTrayRetryRequest({ ...value, notes: [] });
-  return request && { harness: value.harness, sendId: request.sendId, sessionId: request.sessionId, pageId: request.pageId, noteCount: request.noteCount };
+  const request = readTrayRetryRequest(value);
+  return request && { harness: value.harness, ...request };
 }
 
 /* A new release attempt id (TRAY_RELEASE_ATTEMPT_ID_PATTERN), for a queued
@@ -723,8 +722,12 @@ export function recentPromptsOf(prompts: readonly TrayPrompt[]): RecentPrompt[] 
    contract's type. */
 export function readTrayReopen(value: unknown): TrayReopen | null {
   if (!isRecord(value) || !nonEmptyString(value.ask_id) || !positiveInteger(value.opened_seq)
-    || !isOneOf(TRAY_REOPEN_GOS, value.go) || !(value.off == null || isOneOf(TRAY_REOPEN_OFFS, value.off))) return null;
-  return { ask_id: value.ask_id, opened_seq: value.opened_seq, go: value.go, ...(value.off != null && { off: value.off }) };
+    || !isOneOf(TRAY_REOPEN_GOS, value.go) || !(value.off == null || isOneOf(TRAY_REOPEN_OFFS, value.off))
+    || !(value.held_by == null || nonEmptyString(value.held_by))) return null;
+  return {
+    ask_id: value.ask_id, opened_seq: value.opened_seq, go: value.go, ...(value.off != null && { off: value.off }),
+    ...(value.held_by != null && { held_by: value.held_by }),
+  };
 }
 
 /* A `proposed` answer as the window's outcome, or null when it isn't one or
@@ -792,14 +795,6 @@ function nativeHandoff(body: Record<string, unknown>, pageId: string): TraySendO
     || !nonEmptyString(body.anton_attempt_id) || !TRAY_RELEASE_ATTEMPT_ID_PATTERN.test(body.anton_attempt_id)) return UNAVAILABLE;
   return { kind: 'anton', ...named, pageId, projectId: body.project_id, conversationId: body.session_id,
     text: parts.map(part => part.text).join(''), attemptId: body.anton_attempt_id };
-}
-
-/* The ids of the notes a stale_passage refusal names. The body is
-   TrayStaleNotes, read at the top or under FastAPI's `detail`. */
-function staleNoteIds(body: unknown): string[] | null {
-  const stale = isRecord(body) && Array.isArray(body.notes) ? body : isRecord(body) && isRecord(body.detail) ? body.detail : null;
-  const notes = stale?.notes;
-  return Array.isArray(notes) && notes.every(nonEmptyString) ? notes : null;
 }
 
 /* The refusal code under FastAPI's `detail`, or null. */
@@ -1955,7 +1950,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     if (!response.ok && refusalOf(json) === 'page_check_failed') return PAGE_CHECK_FAILED;
     if (response.status !== 422) return UNAVAILABLE;
     const reason = response.headers.get(REASON_HEADER);
-    if (!isOneOf(SEND_REFUSALS, reason)) return UNAVAILABLE;
+    if (!isOneOf(TRAY_SEND_REFUSALS, reason)) return UNAVAILABLE;
     const stale = reason === 'stale_passage' ? staleNoteIds(json) : [];
     if (!stale) return UNAVAILABLE;
     return { kind: 'returned', sendId, agentName: null, reason, staleNoteIds: stale };
@@ -2028,7 +2023,8 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
       return { kind: 'not_retryable' };
     }
     if (route.kind === 'reopen' && sent.response.status === 409
-      && (refusal === 'reopen_unavailable' || refusal === 'go_used' || refusal === 'branch_not_held')) {
+      && (refusal === 'reopen_unavailable' || refusal === 'go_used' || refusal === 'branch_not_held'
+        || refusal === 'skill_unavailable' || refusal === 'team_sources_unreadable')) {
       return { kind: 'reopen_refused', reason: refusal };
     }
     const forRetry: SendFor = { pageId: request.pageId, noteCount: request.noteCount, sendAnyway: false };
@@ -2055,7 +2051,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     send,
     retry: request => notReopen(retryOrTransfer(request, { kind: 'retry', sessionId: request.sessionId })),
     transfer,
-    reopenSend: request => retryOrTransfer({ ...request, notes: [] }, { kind: 'reopen', sessionId: request.sessionId }),
+    reopenSend: request => retryOrTransfer(request, { kind: 'reopen', sessionId: request.sessionId }),
     async antonReceipt(receipt) {
       const grant = antonReceipts.get(receipt.sendId);
       if (!grant || grant.reporting || grant.sessionId !== receipt.sessionId || grant.attemptId !== receipt.attemptId

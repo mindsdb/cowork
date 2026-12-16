@@ -177,6 +177,7 @@ export function trayFixture(params: URLSearchParams): TrayFixture | null {
       retry: async () => ({ kind: 'not_retryable' }),
       reopen: async () => ({ kind: 'reopen_refused', reason: 'reopen_unavailable' }),
       reopenSend: async () => ({ kind: 'reopen_refused', reason: 'reopen_unavailable' }),
+      reopenCheck: async () => ({ kind: 'checked' }),
     };
   }
   if (thread) {

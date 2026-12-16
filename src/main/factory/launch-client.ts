@@ -138,8 +138,16 @@ export type RestorableTabsResult =
    as the go check's do: the first may have written the new launch, the
    second wrote nothing. */
 export type RelaunchNo =
-  | { readonly kind: 'refused'; readonly code: Exclude<RelaunchRefusal, 'extra_folder_unavailable' | 'skill_unavailable' | 'skill_missing' | 'skill_cycle'>; readonly status: number }
+  | {
+    readonly kind: 'refused';
+    readonly code: Exclude<RelaunchRefusal, 'extra_folder_unavailable' | 'skill_unavailable' | 'skill_missing' | 'skill_cycle' | 'stale_passage'>;
+    readonly status: number;
+  }
   | { readonly kind: 'refused'; readonly code: 'skill_missing' | 'skill_cycle'; readonly status: number; readonly slug?: string | null; readonly chain?: readonly string[] }
+  /* A tray send's reopen whose note is still on an older version than the
+     page's head. `staleNoteIds` are the notes its body names, absent when
+     the body named none desktop main could read. */
+  | { readonly kind: 'refused'; readonly code: 'stale_passage'; readonly status: number; readonly staleNoteIds?: readonly string[] }
   | { readonly kind: 'refused'; readonly code: 'extra_folder_unavailable'; readonly status: number; readonly folder: string | null }
   | { readonly kind: 'refused'; readonly code: 'skill_unavailable'; readonly status: number; readonly skill: RefusedSkill | null }
   | { readonly kind: 'stale_launch'; readonly status: number; readonly newestSeq: number | null }
@@ -228,6 +236,16 @@ const CALL_TIMEOUT_MS = 10_000;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/* The ids of the notes a stale_passage refusal names: the tray send
+   route's 422 body (TrayStaleNotes), read at the top or under FastAPI's
+   `detail`, and the hosted reopen's 409, whose `notes` sit beside its
+   `detail`. Null when the body names none. */
+export function staleNoteIds(body: unknown): string[] | null {
+  const stale = isRecord(body) && Array.isArray(body.notes) ? body : isRecord(body) && isRecord(body.detail) ? body.detail : null;
+  const notes = stale?.notes;
+  return Array.isArray(notes) && notes.every(note => typeof note === 'string' && note.length > 0) ? notes : null;
 }
 
 function stringOrNull(value: unknown): value is string | null {
@@ -989,6 +1007,10 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
         }
         if (detail === 'skill_unavailable') {
           return { ok: false, no: { kind: 'refused', code: detail, status, skill: refusedSkill(response.headers) } };
+        }
+        if (detail === 'stale_passage') {
+          const stale = staleNoteIds(json);
+          return { ok: false, no: stale ? { kind: 'refused', code: detail, status, staleNoteIds: stale } : { kind: 'refused', code: detail, status } };
         }
         return { ok: false, no: { kind: 'refused', code: detail, status } };
       }

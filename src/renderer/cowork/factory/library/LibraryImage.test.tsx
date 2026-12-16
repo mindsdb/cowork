@@ -486,6 +486,7 @@ describe('LibraryImage in the Library reader', () => {
     ['a link to another page', `[${SHOT}](../plan/2026-12-03-plan-pg_${'a'.repeat(32)}.md)`],
     ['a link to a passage', `[${SHOT}](#L1)`],
     ['a link to a heading by its slug', `[${SHOT}](#nothing-here)`],
+    ['a link to a heading by its words', `[${SHOT}](#two%20words)`],
     ['a web address', `[${SHOT}](https://example.com/trace)`],
   ])('offers no zoom for an image inside %s, whose click follows the link', async (_label, text) => {
     render(reader(text));

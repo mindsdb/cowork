@@ -8,6 +8,7 @@ import {
   type TrayNote,
   type TrayNoteCreate,
   type TrayReason,
+  type TrayReopenOff,
   type TrayReturned,
   type TraySendRow,
   type TraySendState,
@@ -15,8 +16,8 @@ import {
 } from '../../../../shared/factory-contract';
 import type { FactorySendQueueBridge, SendQueueSnapshot } from '../../../../shared/factory-send-queue';
 import type {
-  ScreenBlocker, TrayReopenIpcRequest, TrayReopenOutcome, TrayReopenSendIpcRequest, TrayReopenSendOutcome, TrayRetryIpcRequest, TrayRetryOutcome,
-  TraySendIpcRequest, TraySendOutcome, TrayTransferIpcRequest,
+  ScreenBlocker, TrayReopenCheckIpcRequest, TrayReopenCheckOutcome, TrayReopenIpcRequest, TrayReopenOutcome, TrayReopenSendIpcRequest,
+  TrayReopenSendOutcome, TrayRetryIpcRequest, TrayRetryOutcome, TraySendIpcRequest, TraySendOutcome, TrayTransferIpcRequest,
 } from '../../../../shared/factory-tray';
 import { WORKTREE_UNREACHABLE, type WorktreeAuthority, type WorktreeCall } from '../../../../shared/factory-worktree';
 import { SUPPORTED_LOCALES, type SupportedLocale } from '../../../../shared/i18n/locales';
@@ -39,6 +40,9 @@ const traySend = vi.hoisted(() => vi.fn<(request: TraySendIpcRequest) => Promise
 const trayRetry = vi.hoisted(() => vi.fn<(request: TrayRetryIpcRequest) => Promise<TrayRetryOutcome>>());
 const trayReopen = vi.hoisted(() => vi.fn<(request: TrayReopenIpcRequest) => Promise<TrayReopenOutcome>>());
 const trayReopenSend = vi.hoisted(() => vi.fn<(request: TrayReopenSendIpcRequest) => Promise<TrayReopenSendOutcome>>());
+/* Desktop main's check of a writer's conversation before a Reopen's go,
+   which finds it unless a test says otherwise. */
+const trayReopenCheck = vi.hoisted(() => vi.fn<(request: TrayReopenCheckIpcRequest) => Promise<TrayReopenCheckOutcome>>());
 /* factory-m0's folder authority read, which the tray makes for a writer that
    writes code. Each test starts with Cowork unreachable, which pauses no
    writer, as the window outside Electron answers it. */
@@ -48,7 +52,9 @@ const health = vi.hoisted(() => ({ bridge: null as FactoryHealthBridge | null })
 vi.mock('../../../platform/host', async importOriginal => {
   const host = await importOriginal<typeof import('../../../platform/host')>();
   return {
-    ...host, host: { ...host.host, get factoryHealth() { return health.bridge; } }, factoryTray: { send: traySend, retry: trayRetry, transfer: trayTransfer, reopen: trayReopen, reopenSend: trayReopenSend },
+    ...host, host: { ...host.host, get factoryHealth() { return health.bridge; } }, factoryTray: {
+      send: traySend, retry: trayRetry, transfer: trayTransfer, reopen: trayReopen, reopenSend: trayReopenSend, reopenCheck: trayReopenCheck,
+    },
     factoryLaunch: { ...host.factoryLaunch, worktreeAuthority },
   };
 });
@@ -69,7 +75,7 @@ import { TRAY_MARK } from './trayMarks';
 import { onOpenFactoryAgentPage } from '../agent/agentPage';
 import { readComposerDraft, resetComposerDrafts, writeComposerDraft } from '../../code/composerDrafts';
 import { clearDraft, getDraft, setDraft } from '../../lib/draftStore';
-import { resetTrayReopenDrafts, trayReopenDraft } from './trayReopenDrafts';
+import { forgetTrayReopenDraftsInMemory, resetTrayReopenDrafts, trayReopenDraft } from './trayReopenDrafts';
 
 const MINUTE = 60_000;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -298,7 +304,8 @@ function sidecar(seed: Partial<Sidecar> = {}): Sidecar {
     if (resolving && method === 'POST') {
       const id = decodeURIComponent(resolving[1]);
       state.resolved.push(id);
-      state.sends = state.sends.map(row => row.send_id === id ? { ...row, state: 'resolved', resolved_at: new Date().toISOString() } : row);
+      state.sends = state.sends.map(row => row.send_id === id ? { ...row, state: 'resolved', closed: true,
+        reopen: undefined, reopen_message: undefined, resolved_at: new Date().toISOString() } : row);
       return json({}, 200);
     }
     /* take_back_send: an open send desktop main is done with comes back to
@@ -317,7 +324,7 @@ function sidecar(seed: Partial<Sidecar> = {}): Sidecar {
       state.notes = [...state.notes, ...(state.carried[id] ?? [])];
       state.returned = { send_id: id, agent_name: row.agent_name, reason: 'taken_back_by_user', returned_at: at, note_count: row.note_count };
       state.sends = state.sends.map(send => send.send_id === id
-        ? { ...send, state: 'returned', reason: 'taken_back_by_user', closed: true, updated_at: at } : send);
+        ? { ...send, state: 'returned', reason: 'taken_back_by_user', closed: true, reopen: undefined, reopen_message: undefined, updated_at: at } : send);
       return json({}, 200);
     }
     const reading = path.match(/\/factory\/library\/pages\/([^/]+)$/);
@@ -466,11 +473,13 @@ beforeEach(() => {
   traySend.mockReset();
   trayRetry.mockReset();
   trayTransfer.mockReset();
+  trayReopenCheck.mockReset().mockResolvedValue({ kind: 'checked' });
   worktreeAuthority.mockReset();
   worktreeAuthority.mockResolvedValue(WORKTREE_UNREACHABLE);
 });
 afterEach(() => {
   vi.resetAllMocks();
+  health.bridge = null;
   window.getSelection()?.removeAllRanges();
 });
 
@@ -1343,10 +1352,24 @@ describe('the page’s writer', () => {
     expect(traySend).toHaveBeenCalledWith(expect.objectContaining({ to: 'coordinator' }));
   });
 
+  it('skips CLI lookups in the send menu and Sent when the writer is live and no send waits to reopen it', async () => {
+    const cliVersions = vi.fn(async () => ({ claude: { kind: 'failed' }, codex: { kind: 'failed' } }));
+    health.bridge = { cliVersions } as unknown as FactoryHealthBridge;
+    sidecar({ notes: [RUNS], sends: [sendRow('s1', 'typed', 1, { harness: 'claude_code' })] });
+    await show({ inbox: snapshot('idle') });
+    const panel = await openTray();
+    fireEvent.click(panel.getByText('Recipient', { selector: 'summary' }));
+    fireEvent.click(panel.getByRole('button', { name: 'Sent 1' }));
+    await settle();
+    expect(panel.getByText('Typed into Build')).toBeInTheDocument();
+    expect(cliVersions).not.toHaveBeenCalled();
+  });
+
+  const HARNESS_MISSING = 'Build’s harness isn’t on this laptop, so it can’t reopen.';
   it.each([
     ['claude_code', 'claude', true], ['codex_tab', 'codex', true], ['claude_code', 'codex', false], ['codex_engine', 'codex', false],
     ['anton', 'claude', false],
-  ] as const)("says an ended %s writer's notes wait for the go, and that its harness isn't on this laptop when %s isn't (%s)",
+  ] as const)("says an ended %s writer's notes wait for the approval, or in its place that it can't reopen while %s isn't on this laptop (%s)",
     async (harness, missing, says) => {
       const read = { kind: 'version', version: '1.0.0', path: '/usr/local/bin/cli' } as const;
       health.bridge = { cliVersions: vi.fn(async () => ({ claude: read, codex: read, [missing]: { kind: 'not_installed' } })) } as unknown as FactoryHealthBridge;
@@ -1355,12 +1378,28 @@ describe('the page’s writer', () => {
       const panel = await openTray();
       fireEvent.click(panel.getByText('Recipient', { selector: 'summary' }));
       const writer = panel.getByRole('radio', { name: /^Build/ }).closest('label')!;
-      await waitFor(() => expect(writer).toHaveTextContent('Ended. Your notes wait for your approval to reopen it.'));
       await settle();
-      if (says) expect(writer).toHaveTextContent('Ended. Your notes wait for your approval to reopen it. Its harness isn’t on this laptop.');
-      else expect(writer).not.toHaveTextContent('Its harness isn’t on this laptop.');
-      health.bridge = null;
+      if (says) {
+        await waitFor(() => expect(writer).toHaveTextContent(`${HARNESS_MISSING} Send your notes to the coordinator.`));
+        expect(writer).not.toHaveTextContent('wait for your approval');
+      } else {
+        expect(writer).toHaveTextContent('Ended. Your notes wait for your approval to reopen it.');
+        expect(writer).not.toHaveTextContent('harness isn’t on this laptop');
+      }
     });
+
+  it("says an ended writer can't reopen while its CLI isn't on this laptop, naming no coordinator in a project that has none", async () => {
+    const read = { kind: 'version', version: '1.0.0', path: '/usr/local/bin/cli' } as const;
+    health.bridge = { cliVersions: vi.fn(async () => ({ claude: { kind: 'not_installed' }, codex: read })) } as unknown as FactoryHealthBridge;
+    sidecar({ notes: [RUNS], writer: { ...START_WORK, state: 'done' } });
+    await show({ inbox: snapshot('done') });
+    const panel = await openTray();
+    fireEvent.click(panel.getByText('Recipient', { selector: 'summary' }));
+    const writer = panel.getByRole('radio', { name: /^Build/ }).closest('label')!;
+    await waitFor(() => expect(writer).toHaveTextContent(HARNESS_MISSING));
+    expect(writer).not.toHaveTextContent(/coordinator/i);
+    expect(writer).not.toHaveTextContent('wait for your approval');
+  });
 
   it.each([
     ['same', 'Same context'],
@@ -3058,7 +3097,12 @@ describe('the German tray’s address', () => {
     const catalog = (await import('../../../../shared/i18n/locales/de/factory.json')).default as Record<string, unknown>;
     const strings = (node: unknown, at: string): [string, string][] => typeof node === 'string' ? [[at, node]]
       : Object.entries(node as Record<string, unknown>).flatMap(([key, value]) => strings(value, `${at}.${key}`));
-    const said = strings(catalog, 'factory');
+    const library = (await import('../../../../shared/i18n/locales/de/factoryLibrary.json')).default;
+    const said = [
+      ...strings(catalog, 'factory'),
+      ...strings(library.traySent, 'factoryLibrary.traySent'),
+      ...strings(library.trayDelivery, 'factoryLibrary.trayDelivery'),
+    ];
     expect(said.filter(([at]) => /^factory\.(?:tray|worktree|launch\.refusals)\./.test(at)).length).toBeGreaterThan(140);
     expect(said.filter(([, words]) => GERMAN_DU.test(words))).toEqual([]);
   });
@@ -4690,6 +4734,7 @@ describe('a send that stalled after it left the tray', () => {
     ['writer_limited', 'Build hit a usage limit'],
     ['turn_error', 'Build’s turn ended with an error'],
     ['writer_ended', 'Build ended'],
+    ['reopen_unconfirmed', 'Build reopened but didn’t read your notes'],
   ])('reads "Needs attention" with its %s words, in the amber tone, and offers Retry, Resolve and Back to tray', async (reason, words) => {
     const { panel } = await sentTab({ sends: [sendRow('s1', 'needs_attention', 1, { reason })] });
     const row = rowOf(panel, 's1');
@@ -4863,6 +4908,9 @@ describe('a Proposed send, whose writer ended', () => {
   const REOPEN = { ask_id: 'ask-reopen', opened_seq: 3, go: 'open' } as const;
   const COORDINATOR = { session_id: 'coord-auth', harness: 'anton', agent_name: 'Coordinator', state: 'idle' } as const;
   const PROPOSED = 'Proposed: Build ended, so your notes wait for your approval to reopen it';
+  /* The message a Codex · MindsHub or Anton writer's composer Send delivers
+     (TraySendRow.reopen_message). */
+  const REOPEN_MESSAGE = 'Notes on Login flake (s1):\n> runs passed\nIs this only on staging?\n\nReply here.';
   const rowOf = (panel: ReturnType<typeof tray>, id: string) =>
     panel.getAllByRole('listitem').find(row => row.dataset.sendId === id) as HTMLElement;
   const buttonsOf = (row: HTMLElement) => within(row).queryAllByRole('button').map(button => button.textContent);
@@ -4873,7 +4921,7 @@ describe('a Proposed send, whose writer ended', () => {
   }
   /* The go's route, which answers each post with `reply`, beside the
      sidecar's other routes. */
-  function goRoute(reply: () => Response = () => json({ ask_id: REOPEN.ask_id, state: 'answered', sent_at: new Date().toISOString() })) {
+  function goRoute(reply: () => Response | Promise<Response> = () => json({ ask_id: REOPEN.ask_id, state: 'answered', sent_at: new Date().toISOString() })) {
     const base = vi.mocked(authFetch).getMockImplementation()!;
     const posted: unknown[] = [];
     vi.mocked(authFetch).mockImplementation(async (input, options = {}) => {
@@ -4897,6 +4945,35 @@ describe('a Proposed send, whose writer ended', () => {
     resetComposerDrafts();
   });
 
+  it('moves focus to Sent when Send proposes reopening the writer', async () => {
+    const state = sidecar({ notes: [RUNS], writer: { ...START_WORK, state: 'done' } });
+    traySend.mockImplementationOnce(async () => {
+      state.notes = [];
+      state.sends = [sendRow('s1', 'proposed', 0, { reopen: REOPEN, harness: 'claude_code', note_count: 1 })];
+      return { kind: 'proposed', sendId: 's1', agentName: 'build-1', harness: 'claude_code', reopen: REOPEN };
+    });
+    await show({ inbox: ended() });
+    const panel = await openTray();
+    const user = userEvent.setup();
+    await user.click(panel.getByText('Recipient', { selector: 'summary' }));
+    await user.click(panel.getByRole('radio', { name: /^Build/ }));
+    const send = panel.getByRole('button', { name: 'Send to Build' });
+    await waitFor(() => expect(send).toBeEnabled());
+    await user.click(send);
+    await waitFor(() => expect(panel.getByRole('button', { name: 'Sent 1' })).toHaveFocus());
+    expect(rowOf(panel, 's1')).toHaveTextContent(PROPOSED);
+  });
+
+  it('moves focus from Retry to Reopen when the writer ended before the retry', async () => {
+    const { state, panel } = await sentTab({ sends: [sendRow('s1', 'needs_attention', 1, { reason: 'typed_not_sent' })] });
+    trayRetry.mockImplementationOnce(async () => {
+      state.sends = [sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness: 'claude_code' })];
+      return { kind: 'proposed', sendId: 's1', agentName: 'build-1', harness: 'claude_code', reopen: REOPEN };
+    });
+    await userEvent.setup().click(panel.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(panel.getByRole('button', { name: 'Reopen Build' })).toHaveFocus());
+  });
+
   it('reads "Proposed: ..." in the amber tone with the attention border, and offers Reopen <agent>, Send to the coordinator, Resolve and Back to tray', async () => {
     const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: REOPEN })] });
     const row = rowOf(panel, 's1');
@@ -4907,12 +4984,173 @@ describe('a Proposed send, whose writer ended', () => {
     expect(panel.getByRole('button', { name: 'Sent 1' })).toBeInTheDocument();
   });
 
-  it("turns Reopen off with its reason while the writer's transcript is gone, and keeps Send to the coordinator", async () => {
-    const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: { ...REOPEN, off: 'transcript_missing' } })] });
+  it.each(['Resolve', 'Back to tray'])('%s closes a Proposed send without approval, reopen or transfer', async action => {
+    const { state, panel } = await sentTab({
+      sends: [sendRow('s1', 'proposed', 1, { reopen: REOPEN, note_count: 1 })], carried: { s1: [RUNS] },
+    });
+    const posted = goRoute();
+    fireEvent.click(within(rowOf(panel, 's1')).getByRole('button', { name: action }));
+    await waitFor(() => expect(action === 'Resolve' ? state.resolved : state.takenBack).toEqual(['s1']));
+    await settle();
+    expect(document.querySelector('[data-open-sends] [data-send-id="s1"]')).toBeNull();
+    expect(panel.queryByText(PROPOSED)).toBeNull();
+    expect(posted).toEqual([]);
+    expect(trayReopenCheck).not.toHaveBeenCalled();
+    expect(trayReopen).not.toHaveBeenCalled();
+    expect(trayReopenSend).not.toHaveBeenCalled();
+    expect(trayTransfer).not.toHaveBeenCalled();
+  });
+
+  it('posts one go and reopens once when two clicks arrive before the go answers', async () => {
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness: 'claude_code' })] });
+    const go = later<Response>();
+    const posted = goRoute(() => go.promise);
+    trayReopen.mockResolvedValueOnce({ kind: 'reopened' });
+    const reopen = panel.getByRole('button', { name: 'Reopen Build' });
+    act(() => {
+      reopen.click();
+      reopen.click();
+    });
+    await waitFor(() => expect(posted).toHaveLength(1));
+    expect(trayReopen).not.toHaveBeenCalled();
+    await act(async () => { go.settle(json({ ask_id: REOPEN.ask_id, state: 'answered', sent_at: new Date().toISOString() })); });
+    await waitFor(() => expect(trayReopen).toHaveBeenCalledTimes(1));
+    expect(posted).toEqual([{ decision: 'reopen', opened_seq: 3 }]);
+    expect(trayReopenCheck).toHaveBeenCalledTimes(1);
+  });
+
+  it('says which Anton needs updating when the go is refused before opening the composer', async () => {
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness: 'anton' })] }, ended('anton'));
+    const posted = goRoute(() => json({ detail: 'anton_too_old' }, 409));
+    fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
+    expect(await within(rowOf(panel, 's1')).findByRole('alert')).toHaveTextContent(
+      'The Anton in Cowork’s service can’t run Factory agents. Update it in Settings › Backend, then try again.');
+    expect(posted).toHaveLength(1);
+    expect(trayReopenDraft('build-1')).toBeNull();
+    expect(trayReopenSend).not.toHaveBeenCalled();
+  });
+
+  const TRANSCRIPT_GONE = 'Build’s transcript is gone. Reopen checks again once it’s back, or send your notes to the coordinator.';
+  it("keeps Reopen on beside its reason while the sidecar marked the writer's transcript gone, so Reopen checks it again, and keeps Send to the coordinator",
+    async () => {
+      const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: { ...REOPEN, off: 'transcript_missing' } })] });
+      const row = rowOf(panel, 's1');
+      expect(within(row).getByRole('button', { name: 'Reopen Build' })).toBeEnabled();
+      expect(within(row).getByText(TRANSCRIPT_GONE)).toHaveAttribute('data-reopen-off', 'transcript_missing');
+      expect(within(row).getByRole('button', { name: 'Send to the coordinator' })).toBeEnabled();
+    });
+
+  it('offers only Resolve and Back to tray as alternatives to Reopen when the project has no coordinator', async () => {
+    const { panel } = await sentTab({
+      coordinator: null, sends: [sendRow('s1', 'proposed', 1, { reopen: { ...REOPEN, off: 'transcript_missing' }, harness: 'claude_code' })],
+    });
+    const row = rowOf(panel, 's1');
+    expect(row).toHaveTextContent('Build’s transcript is gone. Reopen checks again once it’s back. Resolve it, or bring its notes back to the tray.');
+    expect(row).not.toHaveTextContent(/coordinator/i);
+    expect(row.querySelector('[data-transfer]')).toBeNull();
+    goRoute(() => json({ reason: 'moved_on' }, 409));
+    fireEvent.click(within(row).getByRole('button', { name: 'Reopen Build' }));
+    expect(await within(row).findByRole('alert')).toHaveTextContent('This send can’t reopen Build. Resolve it, or bring its notes back to the tray.');
+    expect(row).not.toHaveTextContent(/coordinator/i);
+    expect(row.querySelector('[data-transfer]')).toBeNull();
+  });
+
+  it('shows the missing transcript without an alert when it disappeared after the check and the go', async () => {
+    const { state, panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness: 'claude_code' })] });
+    const posted = goRoute();
+    trayReopen.mockImplementationOnce(async () => {
+      state.sends = [sendRow('s1', 'proposed', 1, {
+        reopen: { ...REOPEN, go: 'recorded', off: 'transcript_missing' }, harness: 'claude_code',
+      })];
+      return { kind: 'transcript_missing' };
+    });
+    panel.getByRole('button', { name: 'Reopen Build' }).focus();
+    await userEvent.setup().keyboard('{Enter}');
+    await waitFor(() => expect(rowOf(panel, 's1')).toHaveTextContent(TRANSCRIPT_GONE));
+    expect(posted).toHaveLength(1);
+    const row = within(rowOf(panel, 's1'));
+    expect(row.queryByRole('alert')).toBeNull();
+    expect(row.getByRole('button', { name: 'Reopen Build' })).toBeEnabled();
+    expect(row.getByRole('button', { name: 'Send to the coordinator' })).toBeEnabled();
+    await waitFor(() => expect(row.getByRole('button', { name: 'Resolve' })).toHaveFocus());
+  });
+
+  it("turns Reopen off for a writer whose CLI isn't on this laptop, over a transcript the sidecar marked gone", async () => {
+    const read = { kind: 'version', version: '1.0.0', path: '/usr/local/bin/cli' } as const;
+    health.bridge = { cliVersions: vi.fn(async () => ({ claude: { kind: 'not_installed' }, codex: read })) } as unknown as FactoryHealthBridge;
+    const { panel } = await sentTab({
+      sends: [sendRow('s1', 'proposed', 1, { reopen: { ...REOPEN, off: 'transcript_missing' }, harness: 'claude_code' })],
+    });
+    const row = rowOf(panel, 's1');
+    await settle();
+    await waitFor(() => expect(within(row).getByRole('button', { name: 'Reopen Build' })).toBeDisabled());
+    expect(row).toHaveTextContent('Build’s harness isn’t on this laptop, so it can’t reopen.');
+    expect(row).not.toHaveTextContent(TRANSCRIPT_GONE);
+  });
+
+  it("checks the writer's transcript before the go, and records no go while it's gone, so the row shows why", async () => {
+    const { state, panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness: 'claude_code' })] });
+    const posted = goRoute();
+    trayReopenCheck.mockImplementationOnce(async () => {
+      state.sends = [sendRow('s1', 'proposed', 1, { reopen: { ...REOPEN, off: 'transcript_missing' }, harness: 'claude_code' })];
+      return { kind: 'transcript_missing' };
+    });
+    fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
+    await waitFor(() => expect(rowOf(panel, 's1')).toHaveTextContent(TRANSCRIPT_GONE));
+    expect(trayReopenCheck).toHaveBeenCalledExactlyOnceWith({ harness: 'claude_code', sessionId: 'build-1', launchSeq: 41 });
+    expect(posted).toEqual([]);
+    expect(trayReopen).not.toHaveBeenCalled();
+    expect(within(rowOf(panel, 's1')).queryByRole('alert')).toBeNull();
+    expect(within(rowOf(panel, 's1')).getByRole('button', { name: 'Reopen Build' })).toBeEnabled();
+  });
+
+  it("records no go and says to try again when the check got no answer", async () => {
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness: 'claude_code' })] });
+    const posted = goRoute();
+    trayReopenCheck.mockResolvedValueOnce({ kind: 'not_reopened', reason: 'unavailable' });
+    fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
+    expect(await within(rowOf(panel, 's1')).findByRole('alert')).toHaveTextContent('Couldn’t reopen Build. Try again in a moment.');
+    expect(posted).toEqual([]);
+    expect(trayReopen).not.toHaveBeenCalled();
+    expect(within(rowOf(panel, 's1')).getByRole('button', { name: 'Reopen Build' })).toBeEnabled();
+  });
+
+  it("records the go again once the check finds a transcript the sidecar marked gone, which clears the mark, then reopens", async () => {
+    const reopen = { ...REOPEN, go: 'recorded', off: 'transcript_missing' } as const;
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen, harness: 'claude_code' })] });
+    const posted = goRoute();
+    const postedAt: Record<string, number> = {};
+    trayReopenCheck.mockImplementationOnce(async () => { postedAt.check = posted.length; return { kind: 'checked' }; });
+    trayReopen.mockImplementationOnce(async () => { postedAt.reopen = posted.length; return { kind: 'reopened' }; });
+    fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
+    await waitFor(() => expect(trayReopen).toHaveBeenCalledTimes(1));
+    expect(postedAt).toEqual({ check: 0, reopen: 1 });
+    expect(posted).toEqual([{ decision: 'reopen', opened_seq: 3 }]);
+  });
+
+  it.each<[TrayReopenOff, string]>([
+    ['work_item_closed', 'Its work item is closed, so Build can’t reopen.'],
+    ['task_deleted', 'Build’s Code task was deleted, so it can’t reopen.'],
+    ['chat_deleted', 'Build’s chat was deleted, so it can’t reopen.'],
+    ['coordinator_replaced', 'A newer coordinator replaced Build, so it can’t reopen.'],
+    ['conversation_unknown', 'Cowork never learned Build’s Codex conversation, so it can’t reopen.'],
+    ['branch_folder_removed', 'Build’s branch folder was removed, so it can’t reopen.'],
+    ['branch_held', 'Review holds Build’s branch, so Build can’t reopen.'],
+  ])("turns Reopen off with its reason while the sidecar says %s, and keeps Send to the coordinator", async (off, words) => {
+    const reopen = { ...REOPEN, go: 'recorded', off, ...(off === 'branch_held' && { held_by: 'Review' }) } as const;
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen })] });
     const row = rowOf(panel, 's1');
     expect(within(row).getByRole('button', { name: 'Reopen Build' })).toBeDisabled();
-    expect(row).toHaveTextContent('Build’s transcript is gone, so it can’t reopen. Send your notes to the coordinator.');
+    expect(within(row).getByText(`${words} Send your notes to the coordinator.`)).toHaveAttribute('data-reopen-off', off);
     expect(within(row).getByRole('button', { name: 'Send to the coordinator' })).toBeEnabled();
+  });
+
+  it("says another agent holds the writer's branch when the sidecar names no holder", async () => {
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: { ...REOPEN, go: 'recorded', off: 'branch_held', held_by: null } })] });
+    const row = rowOf(panel, 's1');
+    expect(within(row).getByRole('button', { name: 'Reopen Build' })).toBeDisabled();
+    expect(row).toHaveTextContent('Another agent holds Build’s branch, so Build can’t reopen. Send your notes to the coordinator.');
+    expect(row).not.toHaveTextContent('Review');
   });
 
   it.each([
@@ -4933,30 +5171,74 @@ describe('a Proposed send, whose writer ended', () => {
         expect(row).not.toHaveTextContent(words);
       }
       expect(within(row).getByRole('button', { name: 'Send to the coordinator' })).toBeEnabled();
-      health.bridge = null;
     });
 
-  it('reads "Reopening <agent>…" with no Reopen once a reopen used the go', async () => {
+  it('reads "Reopening <agent>…" with no Reopen and no Send to the coordinator once a reopen used the go', async () => {
     const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: { ...REOPEN, go: 'used' } })] });
     const row = rowOf(panel, 's1');
     expect(row).toHaveTextContent('Reopening Build…');
     expect(row).not.toHaveTextContent(PROPOSED);
-    expect(buttonsOf(row)).toEqual(['Send to the coordinator', 'Resolve', 'Back to tray']);
+    expect(buttonsOf(row)).toEqual(['Resolve', 'Back to tray']);
   });
 
-  it("posts the go, then reopens a Claude Code writer through desktop main on its newest launch", async () => {
+  it("says the send can't reopen, not to try again, when the reopen's answer was lost after it used the go", async () => {
     const { state, panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness: 'claude_code' })] });
-    const posted = goRoute();
-    trayReopen.mockImplementation(async () => {
+    goRoute();
+    trayReopen.mockImplementationOnce(async () => {
       state.sends = [sendRow('s1', 'proposed', 1, { reopen: { ...REOPEN, go: 'used' }, harness: 'claude_code' })];
-      return { kind: 'reopened' };
+      return { kind: 'not_reopened', reason: 'relaunch_unanswered_timeout' };
     });
     fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
     await waitFor(() => expect(rowOf(panel, 's1')).toHaveTextContent('Reopening Build…'));
+    const alert = await within(rowOf(panel, 's1')).findByRole('alert');
+    expect(alert).toHaveTextContent('This send can’t reopen Build.');
+    expect(alert).not.toHaveTextContent('Try again in a moment.');
+    expect(within(rowOf(panel, 's1')).queryByRole('button', { name: 'Reopen Build' })).toBeNull();
+  });
+
+  it("posts the go, then reopens a Claude Code writer through desktop main on its newest launch, with each passage where the reader finds it",
+    async () => {
+    /* The send carried "Part b" from version 2's line 3; the reader shows version 3, where it sits on line 5. */
+    const passage = { note_id: 'n2', number: 1, resolved_version: 2, line: 3, anchor: anchor('Part b', 3, { version: 2 }) };
+    const { state, panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness: 'claude_code', passages: [passage] })] });
+    const posted = goRoute();
+    let postedAtReopen = 0;
+    trayReopen.mockImplementation(async () => {
+      postedAtReopen = posted.length;
+      state.sends = [sendRow('s1', 'proposed', 1, { reopen: { ...REOPEN, go: 'used' }, harness: 'claude_code' })];
+      return { kind: 'reopened' };
+    });
+    panel.getByRole('button', { name: 'Reopen Build' }).focus();
+    await userEvent.setup().keyboard('{Enter}');
+    await waitFor(() => expect(rowOf(panel, 's1')).toHaveTextContent('Reopening Build…'));
+    expect(trayReopenCheck).toHaveBeenCalledExactlyOnceWith({ harness: 'claude_code', sessionId: 'build-1', launchSeq: 41 });
+    expect(postedAtReopen).toBe(1);
+    await waitFor(() => expect(within(rowOf(panel, 's1')).getByRole('button', { name: 'Resolve' })).toHaveFocus());
     expect(posted).toEqual([{ decision: 'reopen', opened_seq: 3 }]);
     expect(trayReopen).toHaveBeenCalledExactlyOnceWith({
-      harness: 'claude_code', sendId: 's1', sessionId: 'build-1', pageId: 'pg', noteCount: 2, launchSeq: 41,
+      harness: 'claude_code', sendId: 's1', sessionId: 'build-1', pageId: 'pg', noteCount: 2, notes: [{ note_id: 'n2', resolved_version: 3, line: 5 }],
+      launchSeq: 41,
     });
+  });
+
+  /* The page changed after the reader found the notes again, so the
+     reopen route returned the send to the tray with the notes it named,
+     and used no go. */
+  it("marks the notes the hosted reopen named stale when the sidecar returned the send to the tray", async () => {
+    const passage = { note_id: 'n1', number: 1, resolved_version: 3, line: 3, anchor: RUNS.anchor };
+    const { state, panel } = await sentTab({
+      sends: [sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness: 'claude_code', note_count: 1, passages: [passage] })],
+    });
+    goRoute();
+    trayReopen.mockImplementationOnce(async () => {
+      state.sends = [sendRow('s1', 'returned', 1, { reason: 'stale_passage', harness: 'claude_code', note_count: 1 })];
+      state.notes = [RUNS];
+      return { kind: 'returned', sendId: 's1', agentName: null, reason: 'stale_passage', staleNoteIds: ['n1'] };
+    });
+    fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
+    await waitFor(() => expect(panel.getAllByRole('listitem')[0])
+      .toHaveTextContent('The page changed after you sent. Check this passage, then send again.'));
+    expect(trayReopen.mock.calls[0][0].notes).toEqual([{ note_id: 'n1', resolved_version: 3, line: 3 }]);
   });
 
   it('shows the notes typed into a writer whose tab is live again, which takes them as a Retry does', async () => {
@@ -4972,14 +5254,15 @@ describe('a Proposed send, whose writer ended', () => {
     expect(within(rowOf(panel, 's1')).queryByRole('alert')).toBeNull();
   });
 
-  it('posts no go again while the go is recorded and unused, as after a reopen whose launch failed', async () => {
+  it('posts the recorded go again after the check, as after a reopen whose launch failed', async () => {
     const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: { ...REOPEN, go: 'recorded' }, harness: 'codex_tab' })] },
       ended('codex_tab'));
     const posted = goRoute();
     trayReopen.mockResolvedValue({ kind: 'reopened' });
     fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
     await waitFor(() => expect(trayReopen).toHaveBeenCalledTimes(1));
-    expect(posted).toEqual([]);
+    expect(trayReopenCheck).toHaveBeenCalledExactlyOnceWith({ harness: 'codex_tab', sessionId: 'build-1', launchSeq: 41 });
+    expect(posted).toEqual([{ decision: 'reopen', opened_seq: 3 }]);
     expect(trayReopen.mock.calls[0][0]).toMatchObject({ harness: 'codex_tab', launchSeq: 41 });
   });
 
@@ -4987,15 +5270,89 @@ describe('a Proposed send, whose writer ended', () => {
     const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness: 'claude_code' })] });
     goRoute();
     trayReopen.mockResolvedValueOnce({ kind: 'not_reopened', reason: 'restore_checkout_failed' });
-    fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
+    const user = userEvent.setup();
+    panel.getByRole('button', { name: 'Reopen Build' }).focus();
+    await user.keyboard('{Enter}');
     expect(await within(rowOf(panel, 's1')).findByRole('alert')).toHaveTextContent('Couldn’t reopen Build. Try again in a moment.');
     expect(within(rowOf(panel, 's1')).getByRole('button', { name: 'Reopen Build' })).toBeEnabled();
+    await waitFor(() => expect(within(rowOf(panel, 's1')).getByRole('button', { name: 'Reopen Build' })).toHaveFocus());
     goRoute(() => json({ reason: 'moved_on' }, 409));
-    fireEvent.click(within(rowOf(panel, 's1')).getByRole('button', { name: 'Reopen Build' }));
+    await user.keyboard('{Enter}');
     await waitFor(() => expect(within(rowOf(panel, 's1')).getByRole('alert')).toHaveTextContent(
       'This send can’t reopen Build. Send it to the coordinator, resolve it, or bring its notes back to the tray.'));
     expect(within(rowOf(panel, 's1')).queryByRole('button', { name: 'Reopen Build' })).toBeNull();
+    await waitFor(() => expect(within(rowOf(panel, 's1')).getByRole('button', { name: 'Resolve' })).toHaveFocus());
     expect(trayReopen).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['reopen_unavailable', 'go_used', 'branch_not_held'] as const)(
+    "takes the row's Reopen away with an alert when desktop main's reopen was refused with %s, and keeps Send to the coordinator",
+    async reason => {
+      const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness: 'claude_code' })] });
+      const posted = goRoute();
+      trayReopen.mockResolvedValueOnce({ kind: 'reopen_refused', reason });
+      fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
+      expect(await within(rowOf(panel, 's1')).findByRole('alert')).toHaveTextContent(
+        'This send can’t reopen Build. Send it to the coordinator, resolve it, or bring its notes back to the tray.');
+      const row = rowOf(panel, 's1');
+      expect(within(row).queryByRole('button', { name: 'Reopen Build' })).toBeNull();
+      expect(within(row).getByRole('button', { name: 'Send to the coordinator' })).toBeEnabled();
+      expect(posted).toEqual([{ decision: 'reopen', opened_seq: 3 }]);
+      expect(trayReopen).toHaveBeenCalledTimes(1);
+    });
+
+  it.each([
+    ['hooks_untrusted', 'Codex doesn’t trust Cowork’s hooks yet, so Build didn’t reopen. Trust them in Codex’s /hooks, then click Reopen Build again.'],
+    ['hooks_not_listed', 'Codex’s hooks are turned off or not loaded, so Build didn’t reopen.'],
+    ['hooks_unread', 'Cowork couldn’t ask Codex whether it trusts Cowork’s hooks, so Build didn’t reopen.'],
+  ] as const)("says to trust Cowork's hooks and keeps Reopen when a Codex tab's reopen stopped with %s", async (reason, words) => {
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness: 'codex_tab' })] }, ended('codex_tab'));
+    goRoute();
+    trayReopen.mockResolvedValueOnce({ kind: 'not_reopened', reason });
+    fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
+    const alert = await within(rowOf(panel, 's1')).findByRole('alert');
+    expect(alert).toHaveTextContent(words);
+    expect(alert).toHaveTextContent('/hooks');
+    expect(alert).not.toHaveTextContent('Try again in a moment.');
+    expect(within(rowOf(panel, 's1')).getByRole('button', { name: 'Reopen Build' })).toBeEnabled();
+  });
+
+  it("names the window's proof and keeps Reopen when the go's route refused it", async () => {
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness: 'claude_code' })] });
+    goRoute(() => json({ detail: 'window_proof_required' }, 403));
+    fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
+    const alert = await within(rowOf(panel, 's1')).findByRole('alert');
+    expect(alert).toHaveTextContent('Couldn’t reopen Build: this window can’t prove it may write.');
+    expect(alert).not.toHaveTextContent('Try again in a moment.');
+    expect(within(rowOf(panel, 's1')).getByRole('button', { name: 'Reopen Build' })).toBeEnabled();
+    expect(trayReopen).not.toHaveBeenCalled();
+  });
+
+  it("takes the row's Reopen away when the go's route no longer knows the ask", async () => {
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness: 'claude_code' })] });
+    goRoute(() => json({ detail: 'Ask not found' }, 404));
+    fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
+    expect(await within(rowOf(panel, 's1')).findByRole('alert')).toHaveTextContent('This send can’t reopen Build.');
+    expect(within(rowOf(panel, 's1')).queryByRole('button', { name: 'Reopen Build' })).toBeNull();
+    expect(trayReopen).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an extra folder', { kind: 'not_reopened', reason: 'extra_folder_unavailable', folder: '/Users/me/factory-notes' },
+      ['An extra folder isn’t available: /Users/me/factory-notes', 'Build can’t start while this folder is missing or can’t be used.']],
+    ['a missing skill', { kind: 'not_reopened', reason: 'skill_missing', slug: 'review-rules', chain: ['findings-format', 'review-rules'] },
+      ['A required skill is missing: review-rules', 'Build’s skill requires review-rules, and this project’s Skills library doesn’t have it.']],
+    ['a skill the reopen send route refused', { kind: 'reopen_refused', reason: 'skill_unavailable' },
+      ['Build can\'t start: a skill it uses from your Skills library']],
+  ] as const)("names %s that stopped the reopen with the agent page's words, and keeps Reopen", async (_, outcome, words) => {
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness: 'claude_code' })] });
+    goRoute();
+    trayReopen.mockResolvedValueOnce(outcome);
+    fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
+    const alert = await within(rowOf(panel, 's1')).findByRole('alert');
+    for (const line of words) expect(alert).toHaveTextContent(line);
+    expect(alert).not.toHaveTextContent('Try again in a moment.');
+    expect(within(rowOf(panel, 's1')).getByRole('button', { name: 'Reopen Build' })).toBeEnabled();
   });
 
   /* The writer's Claude Code config folder sits inside a Project's Library
@@ -5029,11 +5386,14 @@ describe('a Proposed send, whose writer ended', () => {
     });
 
   it.each(['codex_engine', 'anton'] as const)(
-    "opens a %s writer on its Chat with the notes bound to its composer after the go, and sends nothing",
+    "opens a %s writer on its Chat with the message its Send delivers bound to its composer after the go, and sends nothing",
     async (harness) => {
       const opened: unknown[] = [];
       const stop = onOpenFactoryAgentPage(target => { opened.push(target); });
-      const sent = sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness, note_count: 1, sent_notes: [{ ...RUNS, line: 3 }] });
+      const passage = { note_id: 'n1', number: 1, resolved_version: 3, line: 3, anchor: RUNS.anchor };
+      const sent = sendRow('s1', 'proposed', 1, {
+        reopen: REOPEN, harness, note_count: 1, sent_notes: [{ ...RUNS, line: 3 }], passages: [passage], reopen_message: REOPEN_MESSAGE,
+      });
       const { panel } = await sentTab({ sends: [sent] }, ended(harness));
       const posted = goRoute();
       fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
@@ -5041,12 +5401,15 @@ describe('a Proposed send, whose writer ended', () => {
       stop();
       expect(posted).toEqual([{ decision: 'reopen', opened_seq: 3 }]);
       const bound = trayReopenDraft('build-1');
-      expect(bound).toMatchObject({ sessionId: 'build-1', sendId: 's1', pageId: 'pg', noteCount: 1, harness });
-      expect(bound?.text).toContain('> runs passed');
-      expect(bound?.text).toContain('Is this only on staging?');
-      if (harness === 'codex_engine') expect(readComposerDraft('build-1')?.prompt).toBe(bound?.text);
+      expect(bound).toMatchObject({
+        sessionId: 'build-1', sendId: 's1', pageId: 'pg', noteCount: 1, harness, text: REOPEN_MESSAGE,
+        notes: [{ note_id: 'n1', resolved_version: 3, line: 3 }],
+      });
+      if (harness === 'codex_engine') expect(readComposerDraft('build-1')?.prompt).toBe(REOPEN_MESSAGE);
+      else expect(getDraft('build-1')).toBe(REOPEN_MESSAGE);
       expect(trayReopen).not.toHaveBeenCalled();
       expect(trayReopenSend).not.toHaveBeenCalled();
+      expect(trayReopenCheck).not.toHaveBeenCalled();
     },
   );
 
@@ -5080,6 +5443,110 @@ describe('a Proposed send, whose writer ended', () => {
       clearDraft('build-1');
     },
   );
+
+  it.each([
+    ['codex_engine', 'Resolve'], ['codex_engine', 'Back to tray'], ['codex_engine', 'Send to the coordinator'],
+    ['anton', 'Resolve'], ['anton', 'Back to tray'], ['anton', 'Send to the coordinator'],
+  ] as const)("takes the bound notes out of the composer of the writer (%s) once %s moved the send", async (harness, action) => {
+    const stop = onOpenFactoryAgentPage(() => {});
+    const sent = sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness, note_count: 1, sent_notes: [{ ...RUNS, line: 3 }] });
+    const { state, panel } = await sentTab({ sends: [sent] }, ended(harness));
+    goRoute();
+    trayTransfer.mockImplementation(async () => {
+      state.sends = [sendRow('s1', 'read', 0, { to: 'coordinator', session_id: 'coord-auth' })];
+      return { kind: 'typed', sendId: 's1', agentName: 'Coordinator', state: 'read' };
+    });
+    const draft = () => (harness === 'codex_engine' ? readComposerDraft('build-1')?.prompt ?? '' : getDraft('build-1'));
+    fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
+    await waitFor(() => expect(trayReopenDraft('build-1')).not.toBeNull());
+    stop();
+    expect(draft()).toBe(trayReopenDraft('build-1')?.text);
+    fireEvent.click(within(rowOf(panel, 's1')).getByRole('button', { name: action }));
+    await waitFor(() => expect(trayReopenDraft('build-1')).toBeNull());
+    expect(draft()).toBe('');
+  });
+
+  it.each(['codex_engine', 'anton'] as const)(
+    "keeps the bound notes in the composer of the writer (%s) when the sidecar refuses Send to the coordinator and the send stays Proposed",
+    async (harness) => {
+      const stop = onOpenFactoryAgentPage(() => {});
+      const sent = sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness, note_count: 1, sent_notes: [{ ...RUNS, line: 3 }] });
+      const { panel } = await sentTab({ sends: [sent] }, ended(harness));
+      goRoute();
+      trayTransfer.mockResolvedValue({ kind: 'returned', sendId: 's1', agentName: null, reason: 'no_coordinator', staleNoteIds: [] });
+      const draft = () => (harness === 'codex_engine' ? readComposerDraft('build-1')?.prompt ?? '' : getDraft('build-1'));
+      fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
+      await waitFor(() => expect(trayReopenDraft('build-1')).not.toBeNull());
+      stop();
+      const bound = trayReopenDraft('build-1')?.text;
+      fireEvent.click(within(rowOf(panel, 's1')).getByRole('button', { name: 'Send to the coordinator' }));
+      await waitFor(() => expect(trayTransfer).toHaveBeenCalledOnce());
+      // The outcome shows in the Notes tab, after the release would have run.
+      await waitFor(() => expect(panel.getByRole('button', { name: /^Sent/ })).toHaveAttribute('aria-expanded', 'false'));
+      expect(trayReopenDraft('build-1')).toMatchObject({ sendId: 's1', text: bound });
+      expect(draft()).toBe(bound);
+      clearDraft('build-1');
+    },
+  );
+
+  /* Send to the coordinator moved the send, so it names the coordinator's
+     session, and its answer came after: the Codex · MindsHub coordinator's
+     queue was full, which returns the send in a return the Sent tab doesn't
+     list, or desktop main got no answer. */
+  const MOVED: readonly [string, TraySendRow, TrayRetryOutcome][] = [
+    ['queue_full', sendRow('s1', 'returned', 1, { to: 'coordinator', session_id: 'coord-auth', reason: 'queue_full' }),
+      { kind: 'returned', sendId: 's1', agentName: null, reason: 'queue_full', staleNoteIds: [] }],
+    ['no answer', sendRow('s1', 'queued', 1, { to: 'coordinator', session_id: 'coord-auth' }), { kind: 'failed', failure: 'unavailable' }],
+  ];
+  it.each((['codex_engine', 'anton'] as const).flatMap(harness => MOVED.map(([answer, moved, outcome]) => [harness, answer, moved, outcome] as const)))(
+    "takes the bound notes out of the composer of the writer (%s) once the next sends read no longer lists the send as Proposed, after a Send to the coordinator that moved it answered %s",
+    async (harness, _answer, moved, outcome) => {
+      const stop = onOpenFactoryAgentPage(() => {});
+      const sent = sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness, note_count: 1, sent_notes: [{ ...RUNS, line: 3 }] });
+      const { state, panel } = await sentTab({ sends: [sent] }, ended(harness));
+      goRoute();
+      trayTransfer.mockImplementation(async () => {
+        state.sends = [moved];
+        return outcome;
+      });
+      const draft = () => (harness === 'codex_engine' ? readComposerDraft('build-1')?.prompt ?? '' : getDraft('build-1'));
+      fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
+      await waitFor(() => expect(trayReopenDraft('build-1')).not.toBeNull());
+      stop();
+      expect(draft()).toBe(trayReopenDraft('build-1')?.text);
+      const reads = state.reads.sends;
+      fireEvent.click(within(rowOf(panel, 's1')).getByRole('button', { name: 'Send to the coordinator' }));
+      await waitFor(() => expect(trayReopenDraft('build-1')).toBeNull());
+      expect(state.reads.sends).toBeGreaterThan(reads);
+      expect(draft()).toBe('');
+    },
+  );
+
+  it("takes the bound notes out of the writer's composer once a sends read shows the send moved to the coordinator, after a reload kept only the draft store",
+    async () => {
+      const stop = onOpenFactoryAgentPage(() => {});
+      const sent = sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness: 'anton', note_count: 1, sent_notes: [{ ...RUNS, line: 3 }] });
+      const state = sidecar({ coordinator: COORDINATOR, sends: [sent] });
+      const view = await show({ inbox: ended('anton') });
+      const panel = await openTray();
+      fireEvent.click(panel.getByRole('button', { name: /^Sent/ }));
+      goRoute();
+      fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
+      await waitFor(() => expect(trayReopenDraft('build-1')).not.toBeNull());
+      stop();
+      expect(getDraft('build-1')).toBe(trayReopenDraft('build-1')?.text);
+      forgetTrayReopenDraftsInMemory();
+      /* Another window sent the notes to the coordinator, and its tray_send.changed reaches the page. */
+      state.sends = [sendRow('s1', 'read', 1, { to: 'coordinator', session_id: 'coord-auth' })];
+      view.again({ changed: 1 });
+      await waitFor(() => expect(getDraft('build-1')).toBe(''));
+      expect(trayReopenDraft('build-1')).toBeNull();
+    });
+
+  it('shows the load error for a reopen message on a send that is not Proposed', async () => {
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'typed', 1, { reopen_message: REOPEN_MESSAGE })] });
+    expect(panel.getByRole('alert')).toHaveTextContent('Couldn’t load your sends.');
+  });
 
   it('sends a Proposed send to the coordinator on its explicit action', async () => {
     const { state, panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: REOPEN })] });

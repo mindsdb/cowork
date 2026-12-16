@@ -98,6 +98,27 @@ describe('stateLine for an agent whose chat was deleted', () => {
   });
 });
 
+describe('stateLine for an agent whose transcript is gone', () => {
+  /* As cowork-server marks an Ended row after a tray Reopen found its
+     transcript gone: done, with no action. */
+  const gone = agent('a1', '00000001-0000-4000-8000-000000000001', {
+    group: 'ended', state: 'done', line_code: 'transcript_missing', action_code: null,
+  });
+
+  it("says an Ended row with no action can't reopen, and offers no new start it doesn't show", () => {
+    const line = stateLine(t, inbox, gone, NOW, 'en');
+    expect(line).toBe('Build’s transcript is gone, so it can’t reopen.');
+    expect(line).not.toContain('Start a new agent');
+  });
+
+  it('keeps the new start on a row that offers one', () => {
+    expect(stateLine(t, inbox, { ...gone, action_code: 'resume' }, NOW, 'en'))
+      .toBe('The transcript is gone. Start a new agent on this work item and step.');
+    expect(stateLine(t, inbox, { ...gone, state: 'stopped', group: 'stopped' }, NOW, 'en'))
+      .toBe('The transcript is gone. Start a new agent on this work item and step.');
+  });
+});
+
 describe('stateLine for an Anton agent whose turn was cut off', () => {
   /* As cowork-server's session_state.py ends a cut turn: the row is
      interrupted, in the stopped group, with the turn_cut line. */

@@ -272,6 +272,42 @@ function skillUnavailableBody(skill: RefusedSkill, agent: string, t: Translate):
   return t(`launch.refusals.${key}`, { agent, skill: skill.name });
 }
 
+/* A launch refusal that names the extra folder or the skill to fix, or
+   names the kind of each when the sidecar's refusal named none, in the
+   shape LaunchRefusalNote takes. */
+export type NamedLaunchRefusal =
+  | Extract<LaunchRefusal, { readonly code: 'extra_folder_unavailable' | 'skill_unavailable' }>
+  | {
+    readonly code: 'go_refused';
+    readonly go: Extract<GoRefusal, 'extra_folder_unavailable' | 'skill_unavailable' | 'skill_missing' | 'skill_cycle' | 'team_sources_unreadable'>;
+    readonly slug?: string | null;
+    readonly chain?: readonly string[];
+  };
+
+/* The words LaunchRefusalNote's card shows for such a refusal, for a line
+   outside a card, as a tray send's Reopen alert: the card's title where
+   the body alone doesn't name the folder or the skill, and its body. */
+export function namedRefusalWords(refusal: NamedLaunchRefusal, agent: string, t: Translate): { readonly title: string | null; readonly body: string } {
+  if (refusal.code === 'extra_folder_unavailable') {
+    return {
+      title: t('launch.refusals.extraFolderTitle', { folder: displayFolder(refusal.folder, host.homeDir) }),
+      body: t('launch.refusals.extraFolderBody', { agent }),
+    };
+  }
+  if (refusal.code === 'skill_unavailable') return { title: null, body: skillUnavailableBody(refusal.skill, agent, t) };
+  if (refusal.go === 'skill_missing' || refusal.go === 'skill_cycle') {
+    const name = refusal.slug ?? '';
+    const missing = refusal.go === 'skill_missing';
+    return {
+      title: t(missing ? 'dependencies.missing' : 'dependencies.cycle', { ns: 'factorySkills', name }),
+      body: t(missing ? 'dependencies.missingBody' : 'dependencies.cycleBody', {
+        ns: 'factorySkills', name, agent, chain: (refusal.chain ?? []).join(' → '),
+      }),
+    };
+  }
+  return { title: null, body: t(`launch.refusals.${refusal.go}`, { agent }) };
+}
+
 /* A launch that one of the Project's extra folders stopped, with Project
    settings beside its Retry, where the user takes the folder off the list.
    `folder` is null when the refusal came from the sidecar's reopened ask,

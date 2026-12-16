@@ -27,7 +27,10 @@ export function TraySendOptions({ tray, project, workItem }: { tray: LibraryTray
   const { t } = useTranslation('factoryLibrary');
   const { t: factory } = useTranslation('factory');
   const snapshot = useInboxSnapshot();
-  const cli = useCliVersions();
+  /* Only an ended writer's line can say its harness is missing, so a page
+     with a live writer reads no CLI versions. */
+  const writer = tray.to === 'writer' ? tray.recipient : tray.writer;
+  const cli = useCliVersions(writer.kind === 'writer' && writer.state === 'tab_gone');
   const id = useId();
   const name = tray.writer.kind === 'none' ? '' : trayAgentName(factory, snapshot, tray.writer.sessionId, tray.writer.name);
   const label = tray.to === 'writer' ? name : t('writers.coordinator');
@@ -45,10 +48,14 @@ export function TraySendOptions({ tray, project, workItem }: { tray: LibraryTray
             ? workItem ? t('trayDelivery.writer', { workItem }) : t('trayDelivery.pageWriter')
             : t('trayDelivery.coordinator', { project });
           const harness = to === 'writer' ? tray.writerHarness : tray.coordinatorHarness;
+          /* An ended writer whose harness is missing can't reopen, so its
+             line says so in place of the Ended line, and names the
+             coordinator only when the project has one. */
           const status = who.kind === 'writer' && who.state === 'paused'
             ? factory('tray.reasons.writer_paused', { agent: title })
-            : t('trayDelivery.' + stateLine(who, harness))
-              + (to === 'writer' && harnessMissing(who, harness, cli) ? ' ' + t('trayDelivery.harnessMissing') : '');
+            : to === 'writer' && harnessMissing(who, harness, cli)
+              ? t(tray.coordinator.kind === 'none' ? 'trayDelivery.harnessMissing' : 'traySent.reopenOff.harness_missing', { agent: title })
+              : t('trayDelivery.' + stateLine(who, harness));
           const labelId = id + '-' + to;
           return <label key={to} aria-labelledby={labelId}>
             <input type="radio" name={id + '-recipient'} checked={tray.to === to} disabled={who.kind === 'none' || (to === 'writer' && tray.writerUnavailable)}

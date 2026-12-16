@@ -67,14 +67,17 @@
  * user's config, so a resume by id passes none of them. A resume through the
  * picker passes the row's resume_effort while it is set, with the agent's
  * current model as -m beside it. The tray's reopen of an ended writer adds
- * `-C <the tab's folder>` before the id, and its send waits in the writer's
- * send queue rather than riding the command line.
+ * `-C <the tab's folder>` before the id.
  *
  * Codex's `--` ends its options, so a start line after it is never an
  * option. A start line is refused when Codex couldn't receive it as written,
  * and when it starts with `!`, which Codex's TUI runs as a shell command
  * instead of sending it to the model (isRefusedCodexStartLine() in
- * factory-start-line.ts).
+ * factory-start-line.ts). A tray reopen's prompt gets the same check, and
+ * one over TRAY_CODEX_TAB_PROMPT_MAX_BYTES of UTF-8 is refused too, since
+ * macOS caps a process's arguments and environment together at 1 MiB. The
+ * sidecar already stores a longer send in its tray_read form, so this is
+ * the last guard before the spawn.
  */
 
 import { isAbsolute } from 'node:path';
@@ -90,6 +93,7 @@ import {
   MAX_HOOK_BYTES,
   MODEL_ID_PATTERN,
   OTLP_PATH,
+  TRAY_CODEX_TAB_PROMPT_MAX_BYTES,
 } from '../../shared/factory-contract';
 import type { CodexSetting } from '../../shared/factory-permission';
 import { isRefusedCodexStartLine, LONE_SURROGATE } from '../../shared/factory-start-line';
@@ -546,6 +550,8 @@ export function buildCodexArgs(input: CodexLaunchInput): CodexArgsResult {
 }
 
 export function buildCodexResumeArgs(input: CodexResumeInput): CodexArgsResult {
+  if (input.prompt !== undefined && (isRefusedCodexStartLine(input.prompt)
+    || Buffer.byteLength(input.prompt, 'utf8') > TRAY_CODEX_TAB_PROMPT_MAX_BYTES)) return { ok: false, refused: 'start_line' };
   const id = input.harnessSessionId;
   if (id !== null && !CODEX_CONVERSATION_ID_PATTERN.test(id)) throw new Error('A Codex conversation id must be a lowercase UUID');
   /* The model and the effort go together or not at all (the comment at
