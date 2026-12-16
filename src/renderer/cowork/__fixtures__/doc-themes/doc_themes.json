@@ -1,0 +1,52 @@
+{
+  "builtins": [
+    {"name": "Default", "font": "inter", "text": null, "background": null, "pageWidth": 760, "tabs": "left"},
+    {"name": "Light", "font": "inter", "text": "#1f2328", "background": "#ffffff", "pageWidth": 760, "tabs": "left"},
+    {"name": "Dark", "font": "inter", "text": "#e6e6e6", "background": "#1e1f22", "pageWidth": 760, "tabs": "left"}
+  ],
+  "fonts": ["inter", "nunito", "sans", "mono"],
+  "tabs": ["left", "right", "top"],
+  "pageWidth": {"min": 480, "max": 1600, "full": 0},
+  "widthPresets": {"narrow": 640, "normal": 760, "wide": 1000, "full": 0},
+  "name": {"maxLength": 40, "reserved": ["Default", "Light", "Dark", "Custom"]},
+  "savedThemesLimit": 50,
+  "nameKey": {
+    "rule": "trim, then fold case: Python name.strip().casefold(), JavaScript name.trim().toLowerCase()",
+    "cases": [["  Ocean  ", "ocean"], ["DARK", "dark"], ["Été", "été"], ["ÉTÉ", "été"]]
+  },
+  "scheme": {
+    "rule": "dark when the WCAG relative luminance of text is greater than that of background, else light; null when both colours are null",
+    "cases": [
+      {"text": "#e6e6e6", "background": "#1e1f22", "scheme": "dark"},
+      {"text": "#1f2328", "background": "#ffffff", "scheme": "light"},
+      {"text": "#ffffff", "background": "#000000", "scheme": "dark"},
+      {"text": "#ff0000", "background": "#0000ff", "scheme": "dark"},
+      {"text": "#777777", "background": "#777777", "scheme": "light"},
+      {"text": null, "background": null, "scheme": null}
+    ]
+  },
+  "tokens": {
+    "rule": "each token is color-mix(in srgb, text N%, background) with N its mix; 0 is the background itself and 100 the text itself",
+    "mix": {
+      "--surface": 0,
+      "--surface-2": 4,
+      "--surface-3": 8,
+      "--ink": 100,
+      "--ink-2": 85,
+      "--ink-3": 62,
+      "--ink-4": 45,
+      "--ink-5": 30,
+      "--line": 12,
+      "--line-2": 18
+    },
+    "page": {
+      "--surface": ["--bg", "--surface"],
+      "--surface-2": ["--surface-2"],
+      "--ink": ["--ink"],
+      "--ink-2": ["--ink-2"],
+      "--ink-3": ["--ink-3"],
+      "--ink-4": ["--ink-4"],
+      "--line": ["--line"]
+    }
+  }
+}

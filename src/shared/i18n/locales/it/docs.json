@@ -93,7 +93,9 @@
     "rename": "Rinomina",
     "moveUp": "Sposta su",
     "moveDown": "Sposta giù",
-    "delete": "Elimina scheda"
+    "delete": "Elimina scheda",
+    "moveLeft": "Sposta a sinistra",
+    "moveRight": "Sposta a destra"
   },
   "block": {
     "kind": {
@@ -107,6 +109,7 @@
       "chart": "Grafico",
       "metrics": "Metriche",
       "code": "Codice",
+      "diagram": "Diagramma",
       "image": "Immagine",
       "divider": "Separatore",
       "pending": "Sezione da scrivere",
@@ -160,6 +163,7 @@
       "callout": "Riquadro",
       "table": "Tabella",
       "chart": "Grafico",
+      "mermaid": "Diagramma",
       "metrics": "Metriche",
       "code": "Codice",
       "divider": "Separatore",
@@ -226,6 +230,17 @@
     "tableOption": "Tabella {number}: {columns}",
     "total": "Totale",
     "totalUnit": "Totale ({unit})"
+  },
+  "diagram": {
+    "label": "Diagramma",
+    "loading": "Disegno del diagramma…",
+    "failed": "Impossibile disegnare questo diagramma.",
+    "failedReason": "Impossibile disegnare questo diagramma: {reason}",
+    "view": {
+      "label": "Vista",
+      "diagram": "Diagramma",
+      "code": "Codice"
+    }
   },
   "table": {
     "kind": {
@@ -318,5 +333,63 @@
     "justNow": "proprio ora",
     "minutesAgo": "{count, plural, other {# min fa}}",
     "hoursAgo": "{count, plural, one {# ora fa} other {# ore fa}}"
+  },
+  "appearance": {
+    "button": "Aspetto",
+    "bar": "Aspetto del documento",
+    "themes": "Tema",
+    "close": "Chiudi il pannello dell’aspetto",
+    "builtin": {
+      "default": "Predefinito",
+      "light": "Chiaro",
+      "dark": "Scuro"
+    },
+    "sample": "Ag",
+    "font": {
+      "label": "Carattere",
+      "inter": "Inter",
+      "nunito": "Nunito",
+      "sans": "Sans",
+      "mono": "Mono"
+    },
+    "textColor": "Colore del testo",
+    "background": "Sfondo",
+    "auto": "Auto",
+    "lowContrast": "Contrasto basso: il testo potrebbe essere difficile da leggere.",
+    "width": {
+      "label": "Larghezza pagina",
+      "narrow": "Stretta",
+      "normal": "Normale",
+      "wide": "Ampia",
+      "full": "Intera"
+    },
+    "tabs": {
+      "label": "Schede",
+      "left": "Sinistra",
+      "right": "Destra",
+      "top": "In alto"
+    },
+    "name": "Nome del tema",
+    "namePlaceholder": "Tema personalizzato",
+    "nameReserved": "Questo nome è riservato. Scegline un altro.",
+    "nameTaken": "Hai già un tema con questo nome.",
+    "replaces": "Il salvataggio sostituisce il tuo tema “{name}”.",
+    "save": "Salva tema",
+    "delete": "Elimina",
+    "builtinNote": "I temi predefiniti non possono essere sovrascritti o eliminati.",
+    "deleteTitle": "Eliminare il tema “{name}”?",
+    "deleteLead": "I documenti che lo usano mantengono il loro aspetto.",
+    "cancel": "Annulla",
+    "deleteConfirm": "Elimina tema",
+    "saveFailed": "Impossibile salvare il tema.",
+    "deleteFailed": "Impossibile eliminare il tema.",
+    "errors": {
+      "name_taken": "Hai già un tema con questo nome.",
+      "name_reserved": "Questo nome è riservato. Scegline un altro.",
+      "limit_reached": "Puoi salvare fino a {limit} temi. Eliminane uno per salvarne un altro.",
+      "no_person": "Accedi per salvare i temi.",
+      "not_found": "Questo tema non esiste più.",
+      "invalid_theme": "Questo tema contiene un valore che non può essere salvato."
+    }
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildModelPickerOptions, modelRouterDetail, modelRouterStatus, offeredModelId, offeredModels, sendableModelPick, shownModelPick, splitRouterOptions, withModelPickerFallback, zdrBlockedPick } from './modelPickerOptions';
+import { buildModelPickerOptions, modelRouterDetail, modelRouterModelId, modelRouterStatus, offeredModelId, offeredModels, sendableModelPick, shownModelPick, splitRouterOptions, withModelPickerFallback, zdrBlockedPick } from './modelPickerOptions';
 import { host } from '../../platform/host';
 import { MODEL_ROUTER_ID } from './modelCatalog';
 
@@ -207,6 +207,29 @@ describe('zdrBlockedPick', () => {
     expect(zdrBlockedPick('opus-5-5', { modelEnabled: { 'opus-5-5': false }, modelDisabledReasons: { 'opus-5-5': 'zdr_restricted' } })).toBe(true);
     expect(zdrBlockedPick('opus-5-5', { modelEnabled: { 'opus-5-5': true } })).toBe(false);
     expect(zdrBlockedPick(null, {})).toBe(false);
+  });
+});
+
+describe('modelRouterModelId', () => {
+  const astra = { id: 'gpt-6-astra', name: 'GPT-6 Astra' };
+  const air = { id: 'mindshub_air', name: 'MindsHub Air' };
+  const models = [air, astra];
+  const meta = { planningProvider: 'minds-cloud', planningModel: astra.id };
+
+  it('is the planning model while it can run', () => {
+    expect(modelRouterModelId(models, { ...meta, modelEnabled: { [air.id]: true, [astra.id]: true } })).toBe(astra.id);
+    expect(modelRouterModelId(models, { ...meta, planningModel: `latest:${astra.id}` })).toBe(astra.id);
+  });
+
+  it('is the model that answers instead when the planning model is locked or not served', () => {
+    expect(modelRouterModelId(models, { ...meta, modelEnabled: { [astra.id]: false, [air.id]: true } })).toBe(air.id);
+    expect(modelRouterModelId(models, { ...meta, modelEnabled: { [air.id]: true } })).toBe(air.id);
+  });
+
+  it('is nothing when no model can run, or none is known yet', () => {
+    expect(modelRouterModelId(models, { ...meta, modelEnabled: { [astra.id]: false, [air.id]: false } })).toBeNull();
+    expect(modelRouterModelId([], meta)).toBeNull();
+    expect(modelRouterModelId(models, {})).toBeNull();
   });
 });
 

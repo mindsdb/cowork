@@ -929,7 +929,7 @@ export function trackArtifactCopyWarningAnswered({ choice, copiedFrom = 'viewer_
 
 export function trackArtifactDownloaded({ kind = 'file', format = '', ...ref } = {}) {
   const props = { ...artifactProps(ref), kind };
-  if (kind === 'export' && format) props.format = format;
+  if ((kind === 'export' || kind === 'deck_export') && format) props.format = format;
   capture(EVENTS.ARTIFACT_DOWNLOADED, props);
 }
 
@@ -1521,14 +1521,12 @@ export function trackFirstQuery() {
 // React send handlers (ENG-736):
 //   - failed turn → error (wire code, else config_required for auth, else unknown)
 //   - no completion observed → null: outcome unknown, let the next query settle it
-//   - completed with a config error in the body → error
-//   - any other completed turn → success (empty body is fine, e.g. artifact-only)
+//   - completed turn → success, whatever its text (empty is fine, e.g. artifact-only)
 export function classifyFirstResponse({ failed = false, completed = false, code, isConfigError = false } = {}) {
   if (failed) {
     return { outcome: 'error', reason: code || (isConfigError ? 'config_required' : 'unknown') };
   }
   if (!completed) return null;
-  if (isConfigError) return { outcome: 'error', reason: 'config_required' };
   return { outcome: 'success', reason: undefined };
 }
 

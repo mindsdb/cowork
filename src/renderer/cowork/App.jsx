@@ -1,6 +1,7 @@
 import ProjectPicker from './components/ProjectPicker';
 import { diagnostic } from '../../shared/diagnostics';
 import { planFailureFields } from './lib/subscriptionPlan';
+import { deckCopyLineKey, parseDeckCopyPrompt } from './lib/deckExport';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import Ico from './components/Icons';
@@ -156,7 +157,7 @@ import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessio
          deleteAttachment, searchCowork, fetchPins, pinTask, unpinTask,
          recordTaskVisit,
          runScheduleNow, fetchScheduleRuns, fetchDatasources,
-         renameConversation, deleteConversation, deleteConversationTurn, moveTaskToProject,
+         renameConversation, fetchConversationTitle, deleteConversation, deleteConversationTurn, moveTaskToProject,
          deleteProject, cancelScratchpad, cancelResponse, fetchConnector,
          deleteDatasource,
          fetchInFlightStatus, tailInFlight, fetchInFlightList, submitAnswer,
@@ -190,7 +191,7 @@ import { useAddons } from './hooks/useAddons';
 import { classifyStart } from './components/onboarding/completion';
 import { useWorkspaceAttribute } from './lib/useWorkspaceAttribute';
 import { MODEL_ROUTER_ID, MODEL_ROUTER, MINDSHUB_AIR_MODEL_ID, isClaudeCodeModel, isModelLocked, withoutRouterModelEntries } from './lib/modelCatalog';
-import { sendableModelPick, shownModelPick } from './lib/modelPickerOptions';
+import { modelRouterModelId, sendableModelPick, shownModelPick } from './lib/modelPickerOptions';
 import { compareAvailable } from './lib/compareSides';
 import { modelPickerMode } from '../lib/modelPicker';
 import { PLATFORM_UI } from '../lib/deployment';
@@ -254,6 +255,17 @@ const CONNECT_FOLLOWUPS = [
 
 /* Translate in the `app` namespace at the moment the text is needed. */
 const tApp = (key, vars) => i18n.t(key, { ns: 'app', ...vars });
+
+/**
+ * Renames a chat the server has just titled from `sent`. A chat whose title
+ * is anything else (an older chat the message joined) keeps it. A failed read
+ * or rename leaves the server's title.
+ */
+async function retitleNewChat(id, sent, title) {
+  const current = await fetchConversationTitle(id);
+  if (!current || !sent.startsWith(current.replace(/…$/, '').trim().slice(0, 40))) return;
+  await renameConversation(id, title).catch(() => {});
+}
 
 /* A translated sentence with one value shown in bold. The value goes in as a
    marker, so each language keeps its own word order around it. */
@@ -3206,16 +3218,15 @@ function AppCore() {
            narration this message dropped before a tool call. */
         const finalFigureSources = rebaseFigureSources(streamState.figureSources, streamState.answerText, finalContent, streamState.bodyTextMap);
         // The persisted row's real id, off response.completed/
-        // failed — absent for an empty/config-error turn (nothing persisted).
+        // failed — absent for an empty turn (nothing persisted).
         const finalAssistantMessageId = streamState.assistantMessageId;
         const finalIncompleteReason = streamState.incompleteReason;
-        const configErrorInBody = finalContent && isAntonConfigError(finalContent, null);
-        // Activation gate (ENG-736): a completed turn (status 'done') is a real
-        // answer (success), unless a config error was wrapped into its 200 body.
-        // A reconnect that saw no completion records nothing.
+        // A completed turn (status 'done') is a real answer. Its text is never
+        // read as a provider error: answers can quote those strings, and real
+        // provider failures arrive as response.failed. A reconnect that saw no
+        // completion records nothing.
         fireFirstResponse(classifyFirstResponse({
           completed: streamState.status === 'done' && finalIncompleteReason !== 'user_stopped',
-          isConfigError: !!configErrorInBody,
         }));
         setTasks((prev) => prev.map((t) => {
           if (t.id !== taskId) return t;
@@ -3223,9 +3234,6 @@ function AppCore() {
           // finished message instead of vanishing with the live row (ENG-3554).
           const leavingTake = t.messages.find((m) => m.role === '_streaming')?.firstTake?.text || '';
           const msgs = markActivityDone(removeThinkingPlaceholder(stripStreaming(t.messages)));
-          if (configErrorInBody) {
-            return { ...t, status: 'idle', messages: [...msgs, { role: 'provider_required', _replyToUserId: questionId }] };
-          }
           return finalContent || keepsTurnWithoutText(finalIncompleteReason, finalSteps)
             ? { ...t, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
@@ -3246,7 +3254,7 @@ function AppCore() {
               }] }
             : { ...t, status: 'idle', messages: msgs };
         }));
-        if (finalContent && !configErrorInBody) {
+        if (finalContent) {
           persistTurnState(taskId, finalAssistantMessageId, finalSteps, finalStartedAt);
           // Open the side panel if the agent streamed a connect form.
           openStreamedForm(taskId, finalContent);
@@ -4114,8 +4122,9 @@ function AppCore() {
   // and management screens, which keep the last task selected (as the
   // sidebar's highlight accounts for). In chat it is the open task's model on
   // a task, and the composer's own pick everywhere else (Home, Projects).
+  // Model Router counts as the model it will run, which may be a paid one.
   const gaugeCodeTaskOnScreen = effectiveWorkspaceMode === 'code' && !!activeCodingSessionId && !codeNewTask && !codeManagementRoute;
-  const gaugeModel = gaugeModelId({
+  const gaugePick = gaugeModelId({
     code: effectiveWorkspaceMode === 'code',
     codeTaskOnScreen: gaugeCodeTaskOnScreen,
     codeTaskModel: gaugeCodeTaskOnScreen ? codingSessions.find((s) => s.id === activeCodingSessionId)?.model : null,
@@ -4124,6 +4133,8 @@ function AppCore() {
     taskModel: currentTaskModel,
     composerModel: selectedModel,
   });
+  const gaugeViaRouter = effectiveWorkspaceMode !== 'code' && (!gaugePick || gaugePick === MODEL_ROUTER_ID);
+  const gaugeModel = gaugeViaRouter ? modelRouterModelId(models, modelMeta) : gaugePick;
   const gaugeCoveredByTier = gaugeModel ? settings.modelCoveredByTier?.[gaugeModel] ?? null : null;
   // A comparison on screen runs two models; CompareView reports them here so
   // the gauge reads both instead of the composer's pick.
@@ -4139,6 +4150,7 @@ function AppCore() {
     refresh: refreshHubUsage,
     model: gaugeModel,
     coveredByTier: gaugeCoveredByTier,
+    viaRouter: gaugeViaRouter,
     models: gaugeModels,
     setCompareModels: setGaugeCompareModels,
     modelLabels: settings.modelLabels,
@@ -4148,7 +4160,7 @@ function AppCore() {
     // Known before any usage read answers (the poll waits for this account), so
     // per-organization dismissals never fall back to the shared key on mount.
     organizationId: codeAccountUser?.orgId ?? null,
-  }), [hubUsage, settings.planningProvider, refreshHubUsage, gaugeModel, gaugeCoveredByTier, gaugeModels, settings.modelLabels, effectiveWorkspaceMode, codeAccountUser?.orgId]);
+  }), [hubUsage, settings.planningProvider, refreshHubUsage, gaugeModel, gaugeCoveredByTier, gaugeViaRouter, gaugeModels, settings.modelLabels, effectiveWorkspaceMode, codeAccountUser?.orgId]);
   // A finished turn spent allowance the cached usage predates, so it reads
   // past the sidecar's cache. A Code turn spends the same allowance and balance.
   const refreshUsageAfterTurn = useCallback(() => refreshHubUsage({ fresh: true }), [refreshHubUsage]);
@@ -4536,7 +4548,7 @@ function AppCore() {
         || null;
       setTasks((prev) => [{
         id: taskId,
-        title: text.length > 60 ? text.slice(0, 57) + '…' : text,
+        title: meta?.title || (text.length > 60 ? text.slice(0, 57) + '…' : text),
         subtitle: tApp('common.justNow'),
         status: 'idle',
         messages: [
@@ -4625,7 +4637,7 @@ function AppCore() {
     //      handleSendInTask.
     const newT = {
       id: taskId,
-      title: text.length > 60 ? text.slice(0, 57) + '…' : text,
+      title: meta?.title || (text.length > 60 ? text.slice(0, 57) + '…' : text),
       subtitle: tApp('common.justNow'),
       status: 'active',
       messages: [],
@@ -4665,6 +4677,7 @@ function AppCore() {
     offerMobileTaskNotifications();
 
     let resolvedId = taskId;
+    let retitled = false;
     /*
      * Server mints the canonical id on `response.created` for tmp- tasks.
      * adoptServerId renames the task, which is the id Stop cancels, and
@@ -4770,6 +4783,12 @@ function AppCore() {
         if (!isCurrentStream(resolvedId, sessionCtrl)) return;
         const sid = ev?.conversation_id || ev?.response?.conversation_id;
         if (sid) adoptServerId(sid);
+        // The server titles a new chat from its first message; a caller's own
+        // title replaces that once the chat exists.
+        if (sid && meta?.title && !retitled) {
+          retitled = true;
+          void retitleNewChat(sid, text, meta.title);
+        }
         // A preview check is answered here and left out of the steps.
         handleArtifactCheckEvent(ev);
         streamState = reduceStream(streamState, ev);
@@ -4822,20 +4841,15 @@ function AppCore() {
            narration this message dropped before a tool call. */
         const finalFigureSources = rebaseFigureSources(streamState.figureSources, streamState.answerText, finalContent, streamState.bodyTextMap);
         // The persisted row's real id, off response.completed/
-        // failed — absent for an empty/config-error turn (nothing persisted).
+        // failed — absent for an empty turn (nothing persisted).
         const finalAssistantMessageId = streamState.assistantMessageId;
         const finalIncompleteReason = streamState.incompleteReason;
-        // Anton sometimes wraps auth failures into a 200 stream that
-        // emits the error as plain assistant text. Detect that case
-        // and replace the assistant turn with the provider_required
-        // card instead of rendering the raw SDK message.
-        const configErrorInBody = finalContent && isAntonConfigError(finalContent, null);
-        // Activation gate (ENG-736): a completed turn (status 'done') is a real
-        // answer (success), unless a config error was wrapped into its 200 body.
-        // A reconnect that saw no completion records nothing.
+        // A completed turn (status 'done') is a real answer. Its text is never
+        // read as a provider error: answers can quote those strings, and real
+        // provider failures arrive as response.failed. A reconnect that saw no
+        // completion records nothing.
         fireFirstResponse(classifyFirstResponse({
           completed: streamState.status === 'done' && finalIncompleteReason !== 'user_stopped',
-          isConfigError: !!configErrorInBody,
         }));
         setTasks((prev) => prev.map((t) => {
           if (t.id !== finalId && t.id !== resolvedId && t.id !== taskId) return t;
@@ -4843,9 +4857,6 @@ function AppCore() {
           // finished message instead of vanishing with the live row (ENG-3554).
           const leavingTake = t.messages.find((m) => m.role === '_streaming')?.firstTake?.text || '';
           const msgs = markActivityDone(removeThinkingPlaceholder(stripStreaming(t.messages)));
-          if (configErrorInBody) {
-            return { ...t, id: finalId, renamedFrom: t.id, status: 'idle', messages: [...msgs, { role: 'provider_required' }] };
-          }
           return finalContent || keepsTurnWithoutText(finalIncompleteReason, finalSteps)
             ? { ...t, id: finalId, renamedFrom: t.id, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
@@ -4873,7 +4884,7 @@ function AppCore() {
         // inline artifact cards, and scratchpad tabs. Anton's own
         // history file doesn't carry step metadata, so this is a
         // sidecar in localStorage.
-        if (finalContent && !configErrorInBody) {
+        if (finalContent) {
           persistTurnState(finalId, finalAssistantMessageId, finalSteps, finalStartedAt);
           // If the agent streamed a connect form, open the side panel
           // now (keyed to the resolved conversation id the panel reads).
@@ -5386,16 +5397,15 @@ function AppCore() {
            narration this message dropped before a tool call. */
         const finalFigureSources = rebaseFigureSources(streamState.figureSources, streamState.answerText, finalContent, streamState.bodyTextMap);
         // The persisted row's real id, off response.completed/
-        // failed — absent for an empty/config-error turn (nothing persisted).
+        // failed — absent for an empty turn (nothing persisted).
         const finalAssistantMessageId = streamState.assistantMessageId;
         const finalIncompleteReason = streamState.incompleteReason;
-        const configErrorInBody = finalContent && isAntonConfigError(finalContent, null);
-        // Activation gate (ENG-736): a completed turn (status 'done') is a real
-        // answer (success), unless a config error was wrapped into its 200 body.
-        // A reconnect that saw no completion records nothing.
+        // A completed turn (status 'done') is a real answer. Its text is never
+        // read as a provider error: answers can quote those strings, and real
+        // provider failures arrive as response.failed. A reconnect that saw no
+        // completion records nothing.
         fireFirstResponse(classifyFirstResponse({
           completed: streamState.status === 'done' && finalIncompleteReason !== 'user_stopped',
-          isConfigError: !!configErrorInBody,
         }));
         setTasks((prev) => prev.map((t) => {
           if (t.id !== id && t.id !== resolvedId) return t;
@@ -5403,9 +5413,6 @@ function AppCore() {
           // finished message instead of vanishing with the live row (ENG-3554).
           const leavingTake = t.messages.find((m) => m.role === '_streaming')?.firstTake?.text || '';
           const msgs = markActivityDone(removeThinkingPlaceholder(stripStreaming(t.messages)));
-          if (configErrorInBody) {
-            return { ...t, status: 'idle', messages: [...msgs, { role: 'provider_required' }] };
-          }
           return finalContent || keepsTurnWithoutText(finalIncompleteReason, finalSteps)
             ? { ...t, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
@@ -5425,7 +5432,7 @@ function AppCore() {
               }] }
             : { ...t, status: 'idle', messages: msgs };
         }));
-        if (finalContent && !configErrorInBody) {
+        if (finalContent) {
           // Sidecar — see persistTurnState comment for the full schema.
           persistTurnState(resolvedId, finalAssistantMessageId, finalSteps, finalStartedAt);
           openStreamedForm(resolvedId, finalContent);
@@ -6077,12 +6084,15 @@ function AppCore() {
     // the id the viewer minted for it when that one is new.
     if (!target || !id || target.id !== id) {
       // A new chat owes nothing to the composer of the chat that was open last.
+      // Export's copy request is titled by its short line, as its turn shows it.
+      const deckCopy = parseDeckCopyPrompt(prompt);
       return sendFromApp(prompt, {
         project,
         conversationId: namesChat(id, artifact) ? null : id || null,
         disabledConnections: [],
         attachments,
         background: inBackground,
+        title: deckCopy ? i18n.t(deckCopyLineKey(deckCopy.format), { ns: 'chat' }) : undefined,
       });
     }
     const targetTask = tasksRef.current.find((t) => String(t.id || '') === target.id) || target.task;

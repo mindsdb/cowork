@@ -224,6 +224,53 @@ function firstRunnableModel(
   return null;
 }
 
+interface RouterRun {
+  id: string;
+  name: string;
+  /** Why the planning model can't run as it is; `tag` is empty when it can. */
+  lock: { tag?: string; locked?: boolean; budgetReached?: boolean; restricted?: boolean; unserved?: boolean };
+  /** The model that answers instead, when there is one. */
+  fallback: ModelPickerSource | null;
+}
+
+/* The planning model as the server would run it. Null when none is known or
+   the catalog hasn't loaded. */
+function routerRun(models: ModelPickerSource[] = [], modelMeta: ModelPickerMeta = {}): RouterRun | null {
+  const stored = modelMeta?.planningModel;
+  const list = (models || []).filter(Boolean);
+  // Before the catalog loads, a raw id would flash in place of the name.
+  if (!stored || list.length === 0) return null;
+  // Login-era pins carry a retired "latest:" prefix; the server probes them bare.
+  const id = stored.replace(/^latest:/, '');
+  const name = list.find((model) => model.id === id)?.name || id;
+  const enabledMap = modelMeta.modelEnabled || {};
+  // On MindsHub the server treats an id missing from a non-empty availability
+  // map as not served (a stale or foreign pin) and answers with another model.
+  const notServed = modelMeta.planningProvider === 'minds-cloud'
+    && Object.keys(enabledMap).length > 0 && !(id in enabledMap);
+  // The availability map and the server's fallback are MindsHub's alone: a
+  // model on one's own key runs, or fails, as itself.
+  const onOwnKey = !!modelMeta.planningProvider && modelMeta.planningProvider !== 'minds-cloud';
+  const lock: RouterRun['lock'] = onOwnKey ? {}
+    : notServed
+      ? { tag: i18n.t('picker.unavailable', { ns: 'models' }), unserved: true }
+      : unavailableModelFields(enabledMap, modelMeta.modelDisabledReasons, id, modelMeta.modelCoveredByTier);
+  // The server doesn't refuse a Model Router send on a model that can't run:
+  // it answers with the first model in the availability map that can
+  // (cowork-server `_resolved_model`, wallet_aware).
+  return { id, name, lock, fallback: lock.tag ? firstRunnableModel(list, modelMeta) : null };
+}
+
+/**
+ * The id of the model a send on Model Router runs: the planning model, or the
+ * one that answers in its place. Null when nothing can run, or it isn't known yet.
+ */
+export function modelRouterModelId(models: ModelPickerSource[] = [], modelMeta: ModelPickerMeta = {}): string | null {
+  const run = routerRun(models, modelMeta);
+  if (!run) return null;
+  return run.lock.tag ? run.fallback?.id ?? null : run.id;
+}
+
 /** Model Router's line, and whether it warns: the Settings model can't run
     as it is (another model answers, or none can). */
 export interface ModelRouterStatus {
@@ -258,41 +305,20 @@ export function modelRouterStatus(
   pickedEffort: string | null = null,
   requestDefault: string | null = null,
 ): ModelRouterStatus | null {
-  const stored = modelMeta?.planningModel;
-  const list = (models || []).filter(Boolean);
-  // Before the catalog loads, a raw id would flash in place of the name.
-  if (!stored || list.length === 0) return null;
-  // Login-era pins carry a retired "latest:" prefix; the server probes them bare.
-  const id = stored.replace(/^latest:/, '');
-  const name = list.find((model) => model.id === id)?.name || id;
-  const enabledMap = modelMeta.modelEnabled || {};
-  // On MindsHub the server treats an id missing from a non-empty availability
-  // map as not served (a stale or foreign pin) and answers with another model.
-  const notServed = modelMeta.planningProvider === 'minds-cloud'
-    && Object.keys(enabledMap).length > 0 && !(id in enabledMap);
-  // The availability map and the server's fallback are MindsHub's alone: a
-  // model on one's own key runs, or fails, as itself.
-  const onOwnKey = !!modelMeta.planningProvider && modelMeta.planningProvider !== 'minds-cloud';
-  const lock = (onOwnKey ? {}
-    : notServed
-      ? { tag: i18n.t('picker.unavailable', { ns: 'models' }), unserved: true }
-      : unavailableModelFields(enabledMap, modelMeta.modelDisabledReasons, id, modelMeta.modelCoveredByTier)
-  ) as { tag?: string; locked?: boolean; budgetReached?: boolean; restricted?: boolean; unserved?: boolean };
+  const run = routerRun(models, modelMeta);
+  if (!run) return null;
+  const { id, name, lock, fallback } = run;
   if (lock.tag) {
     // The mobile app names no purchase, as on the picker row.
     const unbillable = !offersBilling() && (lock.locked || lock.budgetReached);
-    // The server doesn't refuse a Model Router send on a model that can't run:
-    // it answers with the first model in the availability map that can
-    // (cowork-server `_resolved_model`, wallet_aware), so name that one.
-    const running = firstRunnableModel(list, modelMeta);
-    if (running) {
+    if (fallback) {
       const reason = lock.restricted ? 'restricted'
         : (unbillable || lock.unserved) ? 'unavailable'
         : lock.budgetReached ? 'budget'
         : 'credits';
       return {
         text: i18n.t('messages.modelCatalog.modelRouter.fallback', {
-          ns: 'projects', running: running.name, model: name, reason,
+          ns: 'projects', running: fallback.name, model: name, reason,
         }),
         warning: true,
       };

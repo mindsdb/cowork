@@ -8,6 +8,7 @@
 // `inlineToHtml` / `htmlToInline` translate it for contentEditable.
 
 import { currentLocale, sharedTranslator } from '../../../lib/i18n';
+import { validateTheme } from './docTheme';
 
 const tr = sharedTranslator('docs');
 
@@ -482,8 +483,7 @@ export function chartSourceTable(block, tab) {
   const blocks = tab?.blocks || [];
   const byId = blocks.find((b) => b.id === src.table && b.type === 'table');
   if (byId) return byId;
-  const wanted = [src.x, ...(src.y || [])].map(normName).filter(Boolean);
-  if (!wanted.length) return null;
+  const wanted = [src.x, ...(src.y || [])].map(normName);
   const at = blocks.findIndex((b) => b.id === block.id);
   const above = blocks.slice(0, at < 0 ? blocks.length : at).filter((b) => b.type === 'table').reverse();
   const rest = blocks.filter((b) => b.type === 'table' && !above.includes(b));
@@ -500,19 +500,71 @@ export function sourceForTable(table) {
   return { table: table.id, x: x.name, y: y.length ? y : table.columns.filter((c) => c !== x).slice(0, 1).map((c) => c.name) };
 }
 
+/** The label column and the value columns of a chart's `source` that `table` has. */
+function chartColumns(table, src) {
+  const byName = new Map(table.columns.map((c) => [normName(c.name), c]));
+  return { xcol: byName.get(normName(src.x)), ycols: (src.y || []).map((name) => byName.get(normName(name))).filter(Boolean) };
+}
+
 /** A chart's labels and series, from its own data or live from its source table (`columns`: the ones it draws). */
 export function chartData(block, tab) {
   const src = block.source;
   if (!src) return { labels: block.x || [], series: block.series || [], table: null };
   const table = chartSourceTable(block, tab);
   if (!table) return { labels: [], series: [], table: null, missing: 'table' };
-  const byName = new Map(table.columns.map((c) => [normName(c.name), c]));
-  const xcol = byName.get(normName(src.x));
+  const { xcol, ycols } = chartColumns(table, src);
   if (!xcol) return { labels: [], series: [], table, missing: 'x' };
-  const labels = table.rows.map((r) => inlineToPlain(r.cells[xcol.id] || ''));
-  const ycols = (src.y || []).map((name) => byName.get(normName(name))).filter(Boolean);
+  const labels = table.rows.map((r) => inlineToPlain((r.cells[xcol.id] || '').replace(/\n/g, ' ')));
   const series = ycols.map((c) => ({ name: c.name, values: table.rows.map((r) => toNumber(r.cells[c.id])) }));
   return { labels, series, table, columns: [...new Set([xcol, ...ycols])] };
+}
+
+/**
+ * Gives a chart the numbers it drew in `before` as its own (in place, in
+ * `after`) when an edit took its table, its label column or all its value
+ * columns. It moves to another table with its columns only when that table is
+ * new or holds the same data: one already there with other numbers would
+ * silently take the chart's place. Mirrors what the server does to a person's
+ * edit (cowork-server docs/ops.py, _repair_chart_sources).
+ */
+function keepChartData(before, after) {
+  const canDraw = (table, src) => {
+    const { xcol, ycols } = chartColumns(table, src);
+    return !!xcol && ycols.length > 0;
+  };
+  // A column the chart drew is gone, and its name now finds another one that was
+  // there (the editor names each new column "Column"). A column with a new id
+  // counts as the same one written again.
+  const takesNamesake = (was, now, src) => {
+    const idsOf = (table) => { const { xcol, ycols } = chartColumns(table, src); return [xcol, ...ycols].filter(Boolean).map((c) => c.id); };
+    const has = (table, id) => table.columns.some((c) => c.id === id);
+    const drew = idsOf(was);
+    return drew.some((id) => !has(now, id)) && idsOf(now).some((id) => !drew.includes(id) && has(was, id));
+  };
+  for (const tab of after.tabs) {
+    const wasTab = before.tabs.find((t) => t.id === tab.id);
+    if (!wasTab) continue;
+    for (const b of tab.blocks) {
+      if (b.type !== 'chart' || !b.source) continue;
+      const own = tab.blocks.find((t) => t.id === b.source.table && t.type === 'table');
+      const wasOwn = own && wasTab.blocks.find((x) => x.id === own.id);
+      if (own && canDraw(own, b.source) && !(wasOwn && takesNamesake(wasOwn, own, b.source))) continue;
+      const old = wasTab.blocks.find((x) => x.id === b.id);
+      // A source this edit wrote is the person's own choice, whatever it draws.
+      if (!old || !sameValue(old.source, b.source)) continue;
+      const drewFrom = chartSourceTable(old, wasTab);
+      if (!drewFrom || !canDraw(drewFrom, old.source)) continue;
+      const found = own ? null : chartSourceTable(b, tab);
+      if (found && (found.id === drewFrom.id || !wasTab.blocks.some((x) => x.id === found.id))) continue;
+      const { labels, series } = chartData(old, wasTab);
+      if (found) {
+        const now = chartData(b, tab);
+        if (sameValue([labels, series], [now.labels, now.series])) continue;
+      }
+      delete b.source;
+      Object.assign(b, { x: labels, series: series.map((s) => ({ ...s, name: s.name || 'Series' })), by: 'user' });
+    }
+  }
 }
 
 // ─── Local ops (optimistic) ─────────────────────────────────────────────
@@ -567,6 +619,9 @@ export const positionOf = (index, length) => (index > 0 ? Math.min(length, index
 
 export function applyLocal(doc, ops, { tab: tabId } = {}) {
   const work = structuredClone(doc);
+  // Only set_theme changes the theme, which is never edited in place: keeping
+  // the object lets the page's style and the appearance panel skip other edits.
+  if (doc.theme) work.theme = doc.theme;
   // The person's edit, as the server marks it.
   const mark = (b) => { b.by = 'user'; };
   for (const op of ops) {
@@ -697,10 +752,23 @@ export function applyLocal(doc, ops, { tab: tabId } = {}) {
       }
       case 'add_tab':
         break; // the server mints the tab
+      case 'set_theme': {
+        if (!Object.hasOwn(op, 'theme')) return null;
+        // No theme is the key gone, never `theme: null`.
+        if (op.theme === null) {
+          delete work.theme;
+          break;
+        }
+        const { theme } = validateTheme(op.theme);
+        if (!theme) return null;
+        work.theme = theme;
+        break;
+      }
       default:
         return null;
     }
   }
+  keepChartData(doc, work);
   return work;
 }
 
@@ -800,12 +868,23 @@ export function undoStillApplies(doc, { ops, after }) {
       case 'add_tab': return tabTitle(doc, op.id) === undefined;
       case 'rename_tab': return tabTitle(doc, op.tab) === tabTitle(after, op.tab);
       case 'rename_doc': return doc.title === after.title;
+      // Another window may have changed the theme since; undoing would take that with it.
+      case 'set_theme': return sameValue(doc.theme ?? null, after.theme ?? null);
       default: return true;
     }
   });
 }
 
 // ─── Block factories (editor-created blocks) ────────────────────────────
+
+/** Whether a block is a Mermaid diagram: code in that language. The doc's page has the same rule (cowork-server, docs/diagram.py). */
+export const isDiagram = (b) => b?.type === 'code' && (b.language || '').trim().toLowerCase() === 'mermaid';
+
+const NEW_DIAGRAM = `flowchart LR
+  A[Start] --> B{Ready?}
+  B -->|Yes| C[Ship it]
+  B -->|No| D[Fix it]
+  D --> B`;
 
 export function makeBlock(type, extra = {}) {
   const id = newId('b_');
@@ -816,6 +895,8 @@ export function makeBlock(type, extra = {}) {
     case 'task': return { id, type, text: '', indent: 0, done: false, ...extra };
     case 'callout': return { id, type, tone: 'info', text: '', ...extra };
     case 'code': return { id, type, language: '', code: '', ...extra };
+    // A menu kind only: in the doc a diagram is a code block.
+    case 'mermaid': return { id, type: 'code', language: 'mermaid', code: NEW_DIAGRAM, ...extra };
     case 'divider': return { id, type, ...extra };
     case 'table': {
       const cols = [

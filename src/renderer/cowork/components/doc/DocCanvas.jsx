@@ -449,12 +449,14 @@ export default function DocCanvas({
       );
     }
     const content = renderOther(b, canEdit);
-    if (!editable || !content) return content;
+    if (!content) return null;
     // Not text: the root's editing stops here, and a table's cells or a code
-    // block's text are editables of their own again.
+    // block's text are editables of their own again. A page that can't be edited
+    // has the same elements, so a block keeps its state (a chart's data view, a
+    // diagram's code) when comment mode starts and ends.
     return (
       <EditRootContext.Provider value={null}>
-        <div className="doc-island" contentEditable={false}>{content}</div>
+        <div className="doc-island" contentEditable={editable ? false : undefined}>{content}</div>
       </EditRootContext.Provider>
     );
   };
