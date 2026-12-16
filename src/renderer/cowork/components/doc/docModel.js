@@ -807,6 +807,9 @@ export function undoStillApplies(doc, { ops, after }) {
 
 // ─── Block factories (editor-created blocks) ────────────────────────────
 
+/** Whether a block is a Mermaid diagram: code in that language. The doc's page has the same rule (cowork-server, docs/diagram.py). */
+export const isDiagram = (b) => b?.type === 'code' && (b.language || '').trim().toLowerCase() === 'mermaid';
+
 export function makeBlock(type, extra = {}) {
   const id = newId('b_');
   switch (type) {
