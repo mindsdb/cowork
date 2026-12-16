@@ -2848,7 +2848,7 @@ describe('The Start box on a to-do the coordinator suggested picks for', () => {
   it('keeps the user’s Opus 5.5 when the suggestion arrives after it, and fills only the kind and the effort', async () => {
     const user = userEvent.setup();
     await openOn(null);
-    expect(kindPill()).toHaveTextContent(/^Auto$/);
+    expect(kindPill()).toHaveTextContent(/^Kind: auto$/);
     await user.click(model());
     await user.click(screen.getByRole('option', { name: 'Opus 5.5' }));
     expect(model()).toHaveTextContent(/^Opus 5\.5$/);
@@ -2939,7 +2939,7 @@ describe('The Start box on a to-do the coordinator suggested picks for', () => {
 
   it('opens with no suggestion and no tag while the sidecar serves none, as with “Suggest each agent’s picks” off', async () => {
     await openOn(null);
-    expect(kindPill()).toHaveTextContent(/^Auto$/);
+    expect(kindPill()).toHaveTextContent(/^Kind: auto$/);
     expect(document.querySelectorAll('.factory-start__suggested')).toHaveLength(0);
   });
 });
