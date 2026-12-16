@@ -1,8 +1,4 @@
-/* What the renderer may ask of the native dialog that picks a code folder.
-   Main keeps a text only when it is a string of at most
-   CODE_FOLDER_PICK_TEXT_MAX characters, and `parent` only when it is a
-   boolean, and ignores anything else (`folderPickOptions` in
-   src/main/folder-picker.ts). */
+/* Options accepted by the native directory picker. */
 export interface CodeFolderPickOptions {
   title?: string;
   buttonLabel?: string;
@@ -10,6 +6,16 @@ export interface CodeFolderPickOptions {
   message?: string;
   /* The pick is a parent folder that a new folder goes inside, as a clone's is. */
   parent?: boolean;
+  /* Request a grant for importing the selected folder into this Factory project. */
+  repositoryImportProjectId?: string;
+}
+
+export interface CodeFolderPickResult {
+  ok: boolean;
+  path?: string;
+  folderGrant?: string;
+  cancelled?: boolean;
+  reason?: string;
 }
 
 export const CODE_FOLDER_PICK_TEXT_MAX = 200;

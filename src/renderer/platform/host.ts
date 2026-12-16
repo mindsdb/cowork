@@ -25,7 +25,7 @@ import type { FactoryHealthBridge } from '../../shared/factory-cli';
 import type { FactoryRecordsBridge } from '../../shared/factory-records';
 import type { CoordinatorLineBox } from '../../shared/factory-send-queue';
 import type { UserTerminalBridge } from '../../shared/user-terminal';
-import type { CodeFolderPickOptions } from '../../shared/code-folder-pick';
+import type { CodeFolderPickOptions, CodeFolderPickResult } from '../../shared/code-folder-pick';
 import type {
   ServerControlResult, ServerCrash, ServerDiagnostics, ServerStartOptions, ServerState,
 } from '../../shared/server-status';
@@ -411,12 +411,7 @@ export async function showItemInFolder(path: string): Promise<{ ok: boolean; rea
 }
 
 /* A shell older than the options ignores them and shows its plain dialog. */
-export async function pickCodeFolder(options?: CodeFolderPickOptions): Promise<{
-  ok: boolean;
-  path?: string;
-  cancelled?: boolean;
-  reason?: string;
-}> {
+export async function pickCodeFolder(options?: CodeFolderPickOptions): Promise<CodeFolderPickResult> {
   if (isElectron && typeof bridge.pickCodeFolder === 'function') {
     return bridge.pickCodeFolder(options);
   }

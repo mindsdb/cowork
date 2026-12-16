@@ -279,6 +279,30 @@
     "linear": "Linear"
   },
   "repositories": {
+    "import": {
+      "in_draft": "Ajout en attente d’enregistrement",
+      "action": "Ajouter depuis un dossier…",
+      "add": "Ajouter",
+      "empty": "Ce dossier ne contient aucun sous-dossier.",
+      "scanning": "Lecture des dépôts locaux…",
+      "failed": "Impossible de lire les dépôts. Réessayez.",
+      "addFailed": "Impossible d’ajouter les dépôts. Réessayez.",
+      "capacity": "Un projet peut contenir jusqu’à {limit} dépôts et dossiers au total. Sélectionnez-en moins pour continuer.",
+      "selection_changed": "Le dossier a changé. Sélectionnez-le à nouveau pour vérifier les dépôts locaux.",
+      "added": "Déjà ajouté",
+      "not_checkout": "Ce dossier n’est pas une copie de travail Git",
+      "no_remote": "Aucun dépôt distant",
+      "no_default_branch": "Branche par défaut du dépôt distant indisponible",
+      "unavailable": "Copie de travail indisponible",
+      "other_checkout": "Ce dépôt utilise une autre copie de travail",
+      "unsupported_layout": "Structure de copie de travail non prise en charge",
+      "uninspected_config": "La configuration Git incluse peut définir d’autres dépôts distants",
+      "invalid_identity": "Identité du dépôt non valide",
+      "sibling_selected": "Une autre copie de ce dépôt est sélectionnée",
+      "duplicate_checkout": "Sélectionnez une seule copie de travail par dépôt.",
+      "extra_folder_overlap": "Une copie sélectionnée chevauche le dossier supplémentaire {folder}.",
+      "unconfirmed": "Le serveur n’a pas confirmé l’importation. Réessayez avec la même sélection ou fermez la fenêtre et actualisez les paramètres du projet."
+    },
     "dialog": {
       "missingBranch": "Définissez une branche de base pour {names} avant d’enregistrer.",
       "commandError": "{name} : {message}",

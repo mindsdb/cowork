@@ -36,7 +36,7 @@ vi.mock('../../factory/factoryVersion', async importOriginal => ({
 vi.mock('../../../platform/host', () => ({
   getApiOrigin: () => 'http://sidecar.test',
   getAccessToken: () => Promise.resolve(null),
-  host: { getApiOrigin: () => 'http://sidecar.test', openExternal: vi.fn(), openPath: vi.fn(), pickCodeFolder: vi.fn() },
+  host: { get isElectron() { return false; }, getApiOrigin: () => 'http://sidecar.test', openExternal: vi.fn(), openPath: vi.fn(), pickCodeFolder: vi.fn() },
 }));
 
 import ProjectRepositories from './ProjectRepositories';
@@ -143,6 +143,46 @@ function card() {
 // Each test types into several fields of a full dialog; on a loaded machine
 // that outruns Vitest's 5-second default.
 describe('ProjectRepositories', { timeout: 20_000 }, () => {
+  it('keeps unsaved branches on the fallback settings dialog after Add from a folder', async () => {
+    const revision = 'a'.repeat(64);
+    const afterImport = 'b'.repeat(64);
+    vi.mocked(host.pickCodeFolder).mockResolvedValue({ ok: true, path: PICKED, folderGrant: 'grant' });
+    const existing = repository('api');
+    const added = repository('client', { default_branch: 'release' });
+    stored = [existing];
+    let savedRevision = revision;
+    codingApi.project.mockImplementation(async () => ({ id: 'p1', resources: stored, settings_revision: savedRevision }));
+    vi.spyOn(host, 'isElectron', 'get').mockReturnValue(true);
+    vi.mocked(fetchFactoryVersion).mockResolvedValue({ kind: 'version', version: '123456789012', markers: ['project-repository-folder-import'] });
+    const previousFetch = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+      const path = String(url);
+      if (path.endsWith('/repository-import/preview')) return Response.json({
+        preview_revision: 'c'.repeat(64), rows: [{ name: 'client', remote: added.source_url, status: 'available', revision: 'd'.repeat(64), default_branch: 'release' }],
+      });
+      if (path.endsWith('/repository-import/add')) {
+        expect(JSON.parse(init.body).expected_settings_revision).toBe(revision);
+        savedRevision = afterImport;
+        stored = [existing, added];
+        return Response.json(await codingApi.project());
+      }
+      return previousFetch(url, init);
+    };
+    const user = userEvent.setup({ delay: null });
+    render(<ProjectRepositories project={project} connections={[]} allowRepositoryImport />);
+    const dialog = await openDialog(user);
+    await setBranch(user, dialog, 'api', 'staging');
+    await user.click(await within(dialog).findByRole('button', { name: 'Add from a folder…' }));
+    const picker = await screen.findByRole('dialog', { name: 'Add from a folder…' });
+    await user.click(await within(picker).findByRole('checkbox', { name: /^client\b/ }));
+    await user.click(within(picker).getByRole('button', { name: 'Add' }));
+    await within(dialog).findByRole('button', { name: /^client\b/ });
+    expect(codingApi.updateProject).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    expect(codingApi.updateProject).toHaveBeenCalledWith('p1', { expected_settings_revision: afterImport,
+      resources: [{ ...existing, default_branch: 'staging' }, added] });
+  });
+
   it('opens Kinds for the Cowork project, keeps its unsaved branch, and refreshes the count on return', async () => {
     const user = userEvent.setup({ delay: null });
     stored = [repository('api')];
@@ -806,30 +846,31 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
     expect(within(dialog).getByRole('button', { name: 'Save changes' })).toBeEnabled();
   });
 
-  it.each([24, 25])('allows new resources when the persisted count of %i permits a replacement', async (count) => {
+  it.each([64, 65])('allows new resources when the persisted count of %i permits a replacement', async (count) => {
     const user = userEvent.setup({ delay: null });
     stored = Array.from({ length: count }, (_, i) => repository('repo-' + i));
+    codingApi.project.mockImplementation(async () => ({ id: 'p1', resources: stored, max_project_resources: 64 }));
     render(<ProjectRepositories project={project} connections={[]} />);
     let dialog = await openDialog(user);
-    for (let i = 23; i < count; i++) {
+    for (let i = 63; i < count; i++) {
       await user.click(within(dialog).getByRole('button', { name: 'Remove repo-' + i }));
     }
-    if (count > 24) {
+    if (count > 64) {
       expect(within(dialog).getByRole('button', { name: 'Add repository' })).toBeDisabled();
       expect(within(dialog).getByRole('button', { name: 'Add folder' })).toBeDisabled();
       expect(within(dialog).getByText('Save your removals before adding another folder or repository.')).toBeVisible();
       await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-      expect(stored).toHaveLength(23);
+      expect(stored).toHaveLength(63);
       dialog = await openDialog(user);
     }
     expect(within(dialog).getByRole('button', { name: 'Add repository' })).toBeEnabled();
     expect(within(dialog).getByRole('button', { name: 'Add folder' })).toBeEnabled();
   });
 
-  it("keeps each row's id when a row's base branch changes", async () => {
+  it("keeps each row's id and clears only the changed branch’s remote pin", async () => {
     const user = userEvent.setup({ delay: null });
-    stored = [repository('api'), repository('web')];
+    stored = [repository('api', { default_branch_remote: 'upstream' }), repository('web', { default_branch_remote: 'origin' })];
     render(<ProjectRepositories project={project} connections={[]} />);
     const dialog = await openDialog(user);
 
@@ -838,9 +879,9 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const sent = codingApi.updateProject.mock.calls[0][1].resources;
-    expect(sent.map((resource) => [resource.id, resource.default_branch])).toEqual([
-      ['api-1a2b3c4d', 'staging'],
-      ['web-1a2b3c4d', 'main'],
+    expect(sent.map((resource) => [resource.id, resource.default_branch, resource.default_branch_remote])).toEqual([
+      ['api-1a2b3c4d', 'staging', null],
+      ['web-1a2b3c4d', 'main', 'origin'],
     ]);
   });
 
@@ -871,14 +912,14 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
   it("shows the server's refusal and keeps showing the stored rows on the card", async () => {
     const user = userEvent.setup({ delay: null });
     stored = [repository('api')];
-    codingApi.updateProject.mockRejectedValue(new Error('A project holds at most 24 repositories and folders'));
+    codingApi.updateProject.mockRejectedValue(new Error('A project holds at most 64 repositories and folders'));
     render(<ProjectRepositories project={project} connections={[]} />);
     const dialog = await openDialog(user);
 
     await setBranch(user, dialog, 'api', 'staging');
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
 
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('A project holds at most 24 repositories and folders');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('A project holds at most 64 repositories and folders');
     expect(within(card()).getByText('main')).toBeInTheDocument();
     expect(within(card()).queryByText('staging')).toBeNull();
   });

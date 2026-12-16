@@ -60,6 +60,14 @@ export function getWindowProof(): string | null {
   return credentials?.windowProof ?? null;
 }
 
+/* The local sidecar checks the same HMAC on preview and add. The renderer
+   can reuse the selected folder for this project while this launch is live. */
+export function repositoryFolderGrant(projectId: string, pickedFolder: string): string | null {
+  if (!credentials) return null;
+  return crypto.createHmac('sha256', credentials.windowProof)
+    .update(`repository-folder-import\0${projectId}\0${pickedFolder}`, 'utf8').digest('hex');
+}
+
 export function authHeader(): Record<string, string> {
   return credentials
     ? { Authorization: `Bearer ${credentials.authToken}`, [WINDOW_PROOF_HEADER]: credentials.windowProof }

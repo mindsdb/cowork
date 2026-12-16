@@ -262,9 +262,9 @@ describe("a Codex tab's repository trust", () => {
     expect(start).toHaveBeenLastCalledWith(codex, null, expect.any(AbortSignal), undefined, { acknowledgedWarnings: [unknown] }, [{ path: '/work/c', baseRef: null, includeCopy: false }]);
   });
 
-  it('names the base branch the opening selects for a checkout with a remote, else its default branch, with the include copy', async () => {
+  it.each([null, 'upstream'])('reads the same base ref as the worktree when the imported default names remote %s', async (remote) => {
     project.mockResolvedValue({ resources: [
-      { id: 'app', kind: 'repository', local_path: '/work/app', repository: 'acme/app', source_url: 'https://github.com/acme/app.git', default_branch: 'main' },
+      { id: 'app', kind: 'repository', local_path: '/work/app', repository: 'acme/app', source_url: 'https://github.com/acme/app.git', default_branch: 'main', default_branch_remote: remote },
     ] });
     const start = vi.fn(async (): Promise<LaunchResult> => ({ ok: true, agent }));
     const view = render(<HostedStartComposer {...props} pick={codex} repositories={[{ resource_id: 'app', base_branch: 'release/2.1' }]} onStart={start} />);
@@ -273,7 +273,7 @@ describe("a Codex tab's repository trust", () => {
     expect(host.preflight).toHaveBeenLastCalledWith('codex_tab', [atRelease]);
     expect(start).toHaveBeenLastCalledWith(codex, null, expect.any(AbortSignal), undefined, {}, [atRelease]);
     view.rerender(<HostedStartComposer {...props} pick={codex} onStart={start} />);
-    const atMain: CodexCheckout = { path: '/work/app', baseRef: 'main', includeCopy: true };
+    const atMain: CodexCheckout = { path: '/work/app', baseRef: remote ? 'refs/remotes/upstream/main' : 'main', includeCopy: true };
     await waitFor(() => expect(host.preflight).toHaveBeenLastCalledWith('codex_tab', [atMain]));
     await clickStart();
     await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
