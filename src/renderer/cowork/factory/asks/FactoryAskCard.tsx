@@ -662,6 +662,9 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
   const hookQuestion = isHookQuestion(ask);
   const planWords = hookPlan ? hookPlanWords(t, agentRow) : null;
   const planLive = hookPlan && open && !tabOnly && !ask.secret;
+  /* The plan's text shows while it waits, also where only the agent's
+     Terminal takes the answer. */
+  const planOpenText = hookPlan && open && !ask.secret && ask.plan ? ask.plan : null;
   /* A card shows the plan in full, and Escape or the summary button folds it
      into its line. Where asks show as rows, the row is the line, and its
      Details holds the full plan. */
@@ -998,9 +1001,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
      and again at the end of its Details' subtitle. */
   const tag = autoTagKind(ask, workItemMode);
   const subtitle = tag ? <TaggedLine kind={tag}><span>{line}</span></TaggedLine> : line;
-  /* A plan card asks the question Approve plan answers, and shows the plan
-     under it with its line breaks: the plan as the agent wrote it, or the
-     summary when the ask carries no plan. */
+  /* A plan card shows the plan under its question with its line breaks: the
+     plan as the agent wrote it, or the summary when the ask carries no plan. */
   const planShown = showsPlan(ask);
   const planText = ask.plan || summary;
   const estimate = (open || history) && !ask.secret && (ask.kind === 'plan_review' || anton) && ask.estimate_text
@@ -1171,7 +1173,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
               {planParts}
             </>}
             {/* Details shows the plan as its text, above. */}
-            {!row && planLive && ask.plan && <PlanBox plan={ask.plan} label={t('asks.kinds.plan_review')} />}
+            {!row && planOpenText && <PlanBox plan={planOpenText} label={t('asks.kinds.plan_review')} />}
             {estimate && <p className="factory-ask__estimate">{estimate}</p>}
             {codexWriterPlan && effortLine}
             {planLive && <>
@@ -1355,7 +1357,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     /* The text the popup's first tab shows: the hand-off, the plan, a Claude
        Code agent's own plan while it waits, or a proposal's summary, as
        Markdown with its line breaks as written. */
-    const detailsText = planShown ? planText : planLive && ask.plan ? ask.plan : handoff || proposalShown ? summary : null;
+    const detailsText = planShown ? planText : planOpenText ?? (handoff || proposalShown ? summary : null);
     const textTab = detailsText !== null || Boolean(planParts);
     const checksTab = proposalShown;
     const tabs: DetailsTab[] = [...(textTab ? ['text' as const] : []), ...(checksTab ? ['checks' as const] : [])];
@@ -1443,7 +1445,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
       <AskRow tone={errorMessage !== null ? 'error' : 'ask'} icon={<AskRowIcon kind={ask.kind} tone={errorMessage !== null ? 'error' : 'ask'} pageQuestion={pageQuestion} />}
         kind={rowKind} text={rowText} title={rowTitle} description={estimate} note={<>{tag && <AutoTag kind={tag} />}{rowNote}</>}
         supplement={autoHold} onDetails={openDetails} rowRef={rowElement} onKeyDown={rowKey}
-        data={{ ...cardIdentity, 'data-factory-ask-kind': ask.kind, 'data-plan-row': ask.kind === 'plan_review' || estimate ? '' : undefined }}
+        data={{ ...cardIdentity, 'data-factory-ask-kind': ask.kind, 'data-plan-row': ask.kind === 'plan_review' || estimate ? '' : undefined,
+          'data-tagged': tag ? '' : undefined }}
         live={<div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />}>
         {buttons}
       </AskRow>
@@ -1499,7 +1502,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
      tag, as the Auto line board draws it. It never folds, and its line is
      plain text. */
   const cardClass = draftPr ? 'factory-ask factory-ask--draft-pr' : anton && !open ? 'factory-ask factory-ask--closed'
-    : planLive ? 'factory-ask factory-ask--plan' : 'factory-ask';
+    : planLive || planOpenText ? 'factory-ask factory-ask--plan' : 'factory-ask';
   const textUnder = headings.handoffText ?? headings.questionText;
   return (<>
     <div role="presentation" className="contents"

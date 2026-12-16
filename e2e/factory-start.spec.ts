@@ -51,6 +51,22 @@ async function expectWholePicks(frame: Locator, project: string) {
   expect(start.y + start.height).toBeLessThanOrEqual(outer.y + outer.height);
 }
 
+test('a change of harness in the Start box keeps the model and the effort, there and back', async ({ page }) => {
+  const frame = await openStartBox(page, 680);
+  const model = frame.getByRole('combobox', { name: 'Model' });
+  const effort = frame.getByRole('button', { name: 'Effort' });
+  await effort.click();
+  await page.getByRole('menuitemradio', { name: 'High', exact: true }).click();
+  for (const [from, to] of [['Claude · your sign-in', 'Codex · MindsHub'], ['Codex · MindsHub', 'Claude · your sign-in']]) {
+    await frame.getByRole('button', { name: new RegExp(from) }).click();
+    await page.getByRole('menuitemradio', { name: to }).click();
+    await expect(frame.getByRole('button', { name: new RegExp(to) })).toBeVisible();
+    await expect(model).toContainText('Opus 5.5');
+    await expect(effort).toContainText('High');
+    if (to === 'Codex · MindsHub') await shot('start-box-codex', page.locator('.factory-start-column'));
+  }
+});
+
 test('a 680px Start box shows every pick whole: the project and the kind under the text, the rest in the foot after Runs on', async ({ page }) => {
   const frame = await openStartBox(page, 680);
   await shot('start-box-680', page.locator('.factory-start-column'));

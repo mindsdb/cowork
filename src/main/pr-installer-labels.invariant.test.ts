@@ -94,7 +94,7 @@ describe('every PR installer platform is gated by a label', () => {
   });
 });
 
-it('pairs Factory previews with the Factory sidecar and other previews with the staging PyPI stream', () => {
+it('pairs Factory previews with the Factory sidecar and Anton, and other previews with staging', () => {
   // A PR onto factory-m0, and factory-m0's own PR onto staging, are Factory previews.
   const workflow = yaml.load(readFileSync(CALLER, 'utf8')) as {
     jobs: { 'build-installers': { with: Record<string, string> } };
@@ -103,7 +103,7 @@ it('pairs Factory previews with the Factory sidecar and other previews with the 
   const factory = "(github.base_ref == 'factory-m0' || github.head_ref == 'factory-m0')";
   expect(inputs.server_ref).toBe(`\${{ ${factory} && 'factory-m0' || 'staging' }}`);
   expect(inputs.server_channel).toBe(`\${{ ${factory} && 'git' || 'pypi' }}`);
-  expect(inputs.anton_ref).toBe('staging');
+  expect(inputs.anton_ref).toBe(`\${{ ${factory} && 'factory-m0' || 'staging' }}`);
 });
 
 

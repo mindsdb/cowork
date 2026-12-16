@@ -609,6 +609,79 @@ describe('Factory Start', () => {
     });
   });
 
+  it('reads the saved default again after a reload when a switch had no model to keep', async () => {
+    host.supportsEngine.mockReturnValue(true);
+    const saved: ResolvedStartPrefill = { ...docsRow, prefill: { ...docsRow.prefill, launch_mode: 'mindshub' }, prefill_source: 'user_default' };
+    const codex: ResolvedStartPrefill = { ...testsRow, prefill: { ...testsRow.prefill, model: null, effort: null } };
+    vi.mocked(readStartPrefill).mockImplementation(async (_project, _kind, _signal, harness) => harness === 'claude_code' ? saved : codex);
+    const view = render(<FactoryStartBox {...props} />);
+    await fill('Answer the question', 'General');
+    await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Claude · MindsHub' }));
+    await expectPickSource(t('startBox.prefillSource.user_default'));
+    view.unmount();
+    render(<FactoryStartBox {...props} />);
+    await expectPickSource(t('startBox.prefillSource.user_default'));
+    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Sonnet 5.5');
+  });
+
+  it('keeps the model and effort over the new harness\u2019s saved default on a switch, through a reload and into the start, and back again', async () => {
+    host.supportsEngine.mockReturnValue(true);
+    const saved: ResolvedStartPrefill = { prefill: { ...testsRow.prefill, effort: 'medium' }, prefill_source: 'user_default' };
+    vi.mocked(readStartPrefill).mockImplementation(async (_project, _kind, _signal, harness) =>
+      harness === 'codex_engine' ? saved : harnessDefault);
+    const efforts = { efforts: ['low', 'medium', 'high'] };
+    const hub = [{ id: 'opus-5-5', name: 'Claude Opus 5.5' }, { id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }];
+    const catalog = { models: hub, modelMeta: {
+      modelProviders: { 'opus-5-5': 'anthropic', 'gpt-sol-6-1': 'openai' }, modelFamilies: { 'opus-5-5': 'opus', 'gpt-sol-6-1': 'gpt-sol' },
+      modelEfforts: { 'opus-5-5': efforts, 'gpt-sol-6-1': efforts }, engineCatalog: { defaultModel: 'gpt-sol-6-1', models: hub, source: 'live' as const },
+    } };
+    const view = render(<FactoryStartBox {...props} {...catalog} />);
+    await fill('Answer the question', 'General');
+    const pickModel = async (name: string) => {
+      await userEvent.click(screen.getByRole('combobox', { name: 'Model' }));
+      await userEvent.click(screen.getByRole('option', { name }));
+    };
+    const selectHarness = async (name: string) => {
+      await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
+      await userEvent.click(screen.getByRole('menuitemradio', { name }));
+      await waitFor(() => expectTurnedOn(start()));
+    };
+    const expectPicks = () => {
+      expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Opus 5.5');
+      expect(screen.getByRole('button', { name: 'Effort' })).toHaveTextContent('High');
+    };
+    await pickModel('Opus 5.5');
+    await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'High' }));
+    await selectHarness('Codex · MindsHub');
+    expectPicks();
+    await selectHarness('Claude · your sign-in');
+    expectPicks();
+    await selectHarness('Codex · MindsHub');
+    view.unmount();
+    render(<FactoryStartBox {...props} {...catalog} />);
+    await waitFor(() => expectTurnedOn(start()));
+    expect(screen.getByRole('button', { name: 'Agents Codex · MindsHub' })).toBeVisible();
+    expectPicks();
+    fireEvent.click(start());
+    await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledOnce());
+    expect(vi.mocked(createStartWorkItem).mock.calls[0][0]).toMatchObject({
+      opening: saved, pick: { harness: 'codex_engine', model: 'opus-5-5', effort: 'high', ultracode: false },
+    });
+  });
+
+  it('leaves a model kept for the engine out of a build without the engine', async () => {
+    const draft = { projectId: alpha.id, text: 'Answer the question', kind: 'general', selectedHarness: 'codex_engine', request: null, receipt: null,
+      pick: { harness: 'codex_engine', model: 'opus-5-5', effort: 'high', ultracode: false }, ownPicks: { model: true, effort: true } };
+    sessionStorage.setItem('factory.startBox.' + props.storeKey, JSON.stringify(draft));
+    host.supportsEngine.mockReturnValue(false);
+    vi.mocked(readStartPrefill).mockResolvedValue(docsRow);
+    render(<FactoryStartBox {...props} />);
+    await waitFor(() => expectTurnedOn(start()));
+    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Sonnet 5.5');
+  });
+
   it("names each kind's agents in the kind menu, under the kind, and draws no flow under the box", async () => {
     const user = userEvent.setup();
     render(<FactoryStartBox {...props} />);
