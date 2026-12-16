@@ -6,7 +6,7 @@
 import { createContext, useCallback, useContext, useId, useLayoutEffect, useRef, useState } from 'react';
 
 /** `(key, pending)`: each editable says when its typed text starts and stops waiting. */
-export const PendingEdits = createContext(null);
+export const PendingEdits = createContext(/** @type {((key: string, pending: boolean) => void) | null} */ (null));
 
 /**
  * An editable's side of PendingEdits: `dirty` holds whether it has typed text
