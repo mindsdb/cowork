@@ -733,9 +733,9 @@ describe('the quiet wait', () => {
   });
 
   /* Starts a quiet request; the getter tells how it ended so far. */
-  function startQuiet(): () => QuietResult | 'waiting' {
+  function startQuiet(again = false): () => QuietResult | 'waiting' {
     let outcome: QuietResult | 'waiting' = 'waiting';
-    void (pageWorld(document, freshWorld(), { kind: 'quiet' }) as Promise<QuietResult>).then((result) => { outcome = result; });
+    void (pageWorld(document, freshWorld(), { kind: 'quiet', again }) as Promise<QuietResult>).then((result) => { outcome = result; });
     return () => outcome;
   }
 
@@ -743,6 +743,15 @@ describe('the quiet wait', () => {
     vi.useFakeTimers();
     const outcome = startQuiet();
     await vi.advanceTimersByTimeAsync(499);
+    expect(outcome()).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(outcome()).toEqual({ capped: false });
+  });
+
+  it('asked again in the same wait, ends after 300 ms unchanged with no 500 ms minimum', async () => {
+    vi.useFakeTimers();
+    const outcome = startQuiet(true);
+    await vi.advanceTimersByTimeAsync(299);
     expect(outcome()).toBe('waiting');
     await vi.advanceTimersByTimeAsync(1);
     expect(outcome()).toEqual({ capped: false });

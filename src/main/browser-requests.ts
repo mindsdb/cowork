@@ -38,13 +38,13 @@ export class PageRequests {
     ses.webRequest.onErrorOccurred(ended);
   }
 
-  /** How many of the page's requests that started at `since` or later are
+  /** How many of the page's requests that started from `from` to `until` are
       still in flight, leaving out those in flight for `maxAgeMs` or longer. */
-  pending(contents: number, since: number, maxAgeMs: number): number {
+  pending(contents: number, from: number, until: number, maxAgeMs: number): number {
     const now = this.now();
     let count = 0;
     for (const request of this.inFlight.values()) {
-      if (request.contents === contents && request.startedAt >= since && now - request.startedAt < maxAgeMs) count += 1;
+      if (request.contents === contents && request.startedAt >= from && request.startedAt <= until && now - request.startedAt < maxAgeMs) count += 1;
     }
     return count;
   }

@@ -651,7 +651,54 @@ describe('the wait after a step', () => {
     expect(ended()).toBe(false);
     net.done({ id: 1 });
     await vi.advanceTimersByTimeAsync(0);
+    const quiets = worldCalls(contents, 'quiet');
+    expect(quiets).toHaveLength(2);
+    // Only the first round keeps the minimum for a debounced fetch.
+    expect(quiets[0][1][0].code).toContain('"again":false');
+    expect(quiets[1][1][0].code).toContain('"again":true');
+    expect(ended()).toBe(true);
+  });
+
+  it('counts no request that starts after the page first went quiet, such as tracking after a redraw', async () => {
+    const { tab, contents, net } = setup();
+    quietWith(contents, () => new Promise((resolve) => setTimeout(() => resolve({ capped: false }), 300)));
+    vi.useFakeTimers();
+    await step(tab);
+    net.send({ id: 1, webContentsId: 7, resourceType: 'xhr' });
+    const ended = settle(tab);
+    // The first quiet ends at 450 ms: 150 ms for a navigation, then 300 ms.
+    await vi.advanceTimersByTimeAsync(500);
+    net.send({ id: 2, webContentsId: 7, resourceType: 'xhr' });
+    net.done({ id: 1 });
+    await vi.advanceTimersByTimeAsync(299);
+    expect(ended()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
     expect(worldCalls(contents, 'quiet')).toHaveLength(2);
+    expect(ended()).toBe(true);
+  });
+
+  it('counts the requests of a new document from its own start to its own first quiet', async () => {
+    const { tab, contents, net } = setup();
+    quietWith(contents, () => new Promise((resolve) => setTimeout(() => resolve({ capped: false }), 300)));
+    vi.useFakeTimers();
+    await step(tab);
+    net.send({ id: 1, webContentsId: 7, resourceType: 'xhr' });
+    const ended = settle(tab);
+    // The first document went quiet at 450 ms, held by request 1.
+    await vi.advanceTimersByTimeAsync(500);
+    startNavigation(contents);
+    // A new document ends the old one's requests.
+    net.done({ id: 1 });
+    await vi.advanceTimersByTimeAsync(100);
+    net.send({ id: 2, webContentsId: 7, resourceType: 'xhr' });
+    domReady(contents);
+    await vi.advanceTimersByTimeAsync(300);
+    const quiets = worldCalls(contents, 'quiet');
+    expect(quiets).toHaveLength(2);
+    expect(quiets[1][1][0].code).toContain('"again":false');
+    expect(ended()).toBe(false);
+    net.done({ id: 2 });
+    await vi.advanceTimersByTimeAsync(300);
     expect(ended()).toBe(true);
   });
 

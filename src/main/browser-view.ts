@@ -62,9 +62,9 @@ const NAVIGATION_START_MS = 150;
 /* Main's own limit on a quiet request: Electron holds isolated-world scripts
    while the main frame loads, so the page's own limit may never get to run. */
 export const QUIET_HOLD_MS = 3_500;
-/** A request the step started stops holding the wait after this long: a
-    long poll or a hung call would hold every step. */
-export const STEP_REQUEST_MS = 3_000;
+/** A request the step started stops holding the wait after this long:
+    telemetry, a long poll or a hung call would hold every step. */
+export const STEP_REQUEST_MS = 1_000;
 /* How often the wait for requests looks again, so one that stops counting
    by age ends it. */
 const REQUEST_RECHECK_MS = 250;
@@ -428,7 +428,9 @@ export class ElectronTab implements TabView {
 
   /** Waits for the page to react to the step that just ran: a new main-frame
       document it started until DOMContentLoaded, then a quiet page; with
-      none started within NAVIGATION_START_MS, a quiet page. Never throws,
+      none started within NAVIGATION_START_MS, a quiet page. Requests count
+      only from the step to the document's first quiet: later ones follow
+      the redraw (tracking, experiments), not the step. Never throws,
       and never runs past POST_STEP_WAIT_MS or STEP_TIMEOUT_MS from the
       step's start; abortInput ends it. */
   async settleAfterStep(): Promise<void> {
@@ -441,19 +443,22 @@ export class ElectronTab implements TabView {
     const signal = settling.signal;
     const requests = this.ctx.requests();
     const contentsId = this.contents.id;
-    const pending = () => requests?.pending(contentsId, watch.startedAt, STEP_REQUEST_MS) ?? 0;
+    let firstQuiet = null as { starts: number; at: number } | null;
+    const pending = () => requests?.pending(contentsId, watch.startedAt, firstQuiet?.at ?? Infinity, STEP_REQUEST_MS) ?? 0;
     const stopWatching = requests?.watch(contentsId, () => watch.poke());
     try {
       await watch.until(() => watch.starts > 0, Math.min(NAVIGATION_START_MS, left()), signal);
       while (left() > 0 && !signal.aborted) {
         if (watch.starts > 0 && !(await watch.until(() => watch.ready, left(), signal))) return;
         const starts = watch.starts;
+        const again = firstQuiet?.starts === starts;
         const outcome = await Promise.race([
-          this.runInWorld<QuietResult>({ kind: 'quiet' }),
+          this.runInWorld<QuietResult>({ kind: 'quiet', again }),
           watch.until(() => watch.starts !== starts, Math.min(QUIET_HOLD_MS, left()), signal),
         ]);
         // A new document started while the page was settling: wait for it instead.
         if (watch.starts !== starts) continue;
+        if (!again) firstQuiet = { starts, at: Date.now() };
         /* Quiet, but a fetch the step started may still bring what it asked
            for: wait for it, then for the page to go quiet again. */
         if (pending() > 0) {

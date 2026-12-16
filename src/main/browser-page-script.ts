@@ -87,8 +87,10 @@ export type PageWorldRequest =
   /* The control a click at this point of the viewport lands on. */
   | { kind: 'atPoint'; x: number; y: number }
   | { kind: 'watch' }
-  /* Resolves once the page's nodes and text stop changing (QuietResult). */
-  | { kind: 'quiet' };
+  /* Resolves once the page's nodes and text stop changing (QuietResult).
+     `again`: the page went quiet once already in this wait, so the minimum
+     for a debounced fetch has passed. */
+  | { kind: 'quiet'; again: boolean };
 
 export interface RawSnapshot {
   url: string;
@@ -170,8 +172,8 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   const MAX_VALUE_CHARS = 200;
   const NOT_TEXT_INPUTS = new Set(['button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit']);
   /* `quiet`: this long without a node or text change, never sooner than the
-     minimum (a debounced fetch, such as suggestions, gets time to land), never
-     later than the maximum. */
+     minimum (a debounced fetch, such as suggestions, gets time to land) unless
+     asked again in the same wait, never later than the maximum. */
   const QUIET_SILENCE_MS = 300;
   const QUIET_MIN_MS = 500;
   const QUIET_MAX_MS = 3_000;
@@ -658,8 +660,9 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   /* Attribute changes don't count: CSS and style-only animations would hold
      every step. Open shadow roots count, those added on the way too: a
      component renders its results there. */
-  const quiet = (): Promise<QuietResult> => new Promise((resolve) => {
+  const quiet = (again: boolean): Promise<QuietResult> => new Promise((resolve) => {
     const started = Date.now();
+    const minMs = again ? 0 : QUIET_MIN_MS;
     let last = started;
     const observed = new WeakSet<Node>();
     /* Whether `root` is new to the wait. */
@@ -689,15 +692,15 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
          mutation record: one found now is a change. */
       if (observeShadows(doc)) last = now;
       const capped = now - started >= QUIET_MAX_MS;
-      if (capped || (now - started >= QUIET_MIN_MS && now - last >= QUIET_SILENCE_MS)) {
+      if (capped || (now - started >= minMs && now - last >= QUIET_SILENCE_MS)) {
         observer.disconnect();
         resolve({ capped });
         return;
       }
-      const next = Math.min(Math.max(started + QUIET_MIN_MS, last + QUIET_SILENCE_MS), started + QUIET_MAX_MS);
+      const next = Math.min(Math.max(started + minMs, last + QUIET_SILENCE_MS), started + QUIET_MAX_MS);
       setTimeout(check, next - now);
     };
-    setTimeout(check, QUIET_MIN_MS);
+    setTimeout(check, Math.max(minMs, QUIET_SILENCE_MS));
   });
 
   switch (request.kind) {
@@ -781,7 +784,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       markSecrets(doc);
       return { ok: true };
     case 'quiet':
-      return quiet();
+      return quiet(request.again);
   }
 }
 
