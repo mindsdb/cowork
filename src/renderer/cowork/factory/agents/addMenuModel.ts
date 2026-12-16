@@ -12,7 +12,7 @@ import type { FlowAgent, WorkItemEvent } from '../../../../shared/factory-contra
 import { flowFor } from '../flow';
 import type { FactoryAsk } from '../asks/types';
 import type { InboxAgent, InboxEntry } from '../inbox/inboxModel';
-import { currentAgent, goPending, signedOff, startCard } from '../inbox/workItemControlView';
+import { currentAgent, externalWriteDue, goPending, signedOff, startCard } from '../inbox/workItemControlView';
 
 type AddEntrySource = Pick<InboxEntry, 'item' | 'agents' | 'asks'>;
 
@@ -22,10 +22,11 @@ type AddEntrySource = Pick<InboxEntry, 'item' | 'agents' | 'asks'>;
 export type NextState = 'on' | 'off' | 'checking';
 
 /* What an `off` next step waits for, which its hint says: the current
-   agent's sign-off; its hand-off, once it is signed off but still runs or
-   its draft PR is due; the launch of a Start the user already gave; or a
-   history read that works, after one failed. */
-export type NextWait = 'sign_off' | 'handoff' | 'start' | 'check';
+   agent's sign-off; the work item's Linear ticket, once Plan is signed off
+   with the ticket due; the current agent's hand-off, once it is signed off
+   but still runs or its draft PR is due; the launch of a Start the user
+   already gave; or a history read that works, after one failed. */
+export type NextWait = 'sign_off' | 'ticket' | 'handoff' | 'start' | 'check';
 
 /* Each entry names the work item's current agent, `current`, which a
    refusal's words can name. */
@@ -56,11 +57,13 @@ function waitingStart(asks: readonly FactoryAsk[], current: InboxAgent, next: Fl
 
 /* What an off next step waits for. A Start the user gave that waits for its
    launch holds the step (goPending). Past the current agent's sign-off, the
-   Start card waits for its hand-off: the agent still runs, or its draft PR
-   is due (externalWriteDue needs the sign-off too). Else it waits for the
-   sign-off. */
-function offWait(history: readonly WorkItemEvent[], current: InboxAgent): NextWait {
+   Start card waits for the Linear ticket while that is due
+   (externalWriteDue, which needs the sign-off too), and else for the
+   agent's hand-off: it still runs, or its draft PR is due. Before the
+   sign-off, it waits for that. */
+function offWait(history: readonly WorkItemEvent[], current: InboxAgent, takesTicket: boolean): NextWait {
   if (goPending(history, current.session_id)) return 'start';
+  if (externalWriteDue(history, current.session_id, takesTicket) === 'ticket') return 'ticket';
   return signedOff(history, current.session_id) ? 'handoff' : 'sign_off';
 }
 
@@ -98,7 +101,7 @@ export function addEntries(entry: AddEntrySource, history: AddHistory): AddEntry
     } else {
       const card = startCard(entry, history);
       state = card?.kind === 'next' && card.start === next ? 'on' : 'off';
-      if (state === 'off') waits = offWait(history, current);
+      if (state === 'off') waits = offWait(history, current, entry.item.takes_linear_ticket);
     }
     entries.push({ kind: 'next', agent: next, current, state, waits });
   }

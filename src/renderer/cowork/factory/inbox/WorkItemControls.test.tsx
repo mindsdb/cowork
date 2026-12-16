@@ -244,7 +244,8 @@ describe('the Start card', () => {
     /* The page's card waits while the draft PR is due (externalWriteDue), so only a
        Start that crossed Build's Sign off gets this. */
     [409, { error: 'draft_pr_due' }, 'Build is opening its draft PR first.'],
-    [409, { error: 'linear_ticket_due' }, 'Create the Linear ticket before starting the next agent.'],
+    [409, { error: 'linear_ticket_due' },
+      'Review waits for the Linear ticket. Ask Plan to show the ticket again, in its tab or chat, or run Plan again.'],
     [409, { error: 'not_open' }, 'This work item isn’t in progress.'],
     [404, { detail: 'work_item_not_found' }, 'This work item is gone.'],
     [409, { error: 'go_changed' }, 'Cowork didn’t start Review.'],
@@ -290,6 +291,49 @@ describe('the Start card', () => {
     again({ ...signedOff, item: { prs: [PR], state }, sessions: [startWork, runningBuild] });
     await user.click(screen.getByRole('button', { name: 'More for this work item' }));
     expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['RenameF2']);
+  });
+});
+
+describe("the line in the Start card's place while the Linear ticket is due", () => {
+  const LINE = 'Build waits for the Linear ticket. Ask Plan to show the ticket again, in its tab or chat, or run Plan again.';
+  const idlePlan = agent('plan', ID, { name: 'plan-3f9a', flow_agent: 'start_work', group: 'idle', state: 'idle' });
+  /* Plan's Sign off, whose answer left the ticket due. */
+  const signed = [event('ask.opened', 'plan', { ask_id: 'so-plan', kind: 'sign_off' }),
+    event('ask.answered', 'plan', { ask_id: 'so-plan', decision: 'sign_off', continue_line: true, linear_ticket_due: true })];
+  const due: Scene = { item: { flow_step: 'start_work', takes_linear_ticket: true }, sessions: [idlePlan], events: signed };
+  const ticketAsk = ask('ticket-1', { kind: 'reaches_people', session_id: 'plan', work_item_id: ID, summary: 'Create the Linear ticket',
+    linear_write: { kind: 'ticket', team: 'ENG', priority: 0, title: 'Add retry', description: '' } });
+
+  it('says that Build waits for the ticket and how to bring its card back, with no button', () => {
+    page(due);
+    const line = within(overview()).getByText(LINE);
+    expect(line).toHaveClass('factory-wi-empty');
+    expect(line).not.toHaveAttribute('role');
+    expect(screen.queryByRole('group', { name: 'Next agent' })).toBeNull();
+    expect(within(overview()).queryByRole('button')).toBeNull();
+  });
+
+  it('waits for the history, and leaves the words to the open ticket card and to a Plan that still runs', () => {
+    const { again } = page({ ...due, unread: true });
+    expect(screen.queryByText(LINE)).toBeNull();
+    again({ ...due, openAsks: [ticketAsk] });
+    expect(screen.queryByText(LINE)).toBeNull();
+    again({ ...due, sessions: [{ ...idlePlan, group: 'working', state: 'working' }] });
+    expect(screen.queryByText(LINE)).toBeNull();
+    /* The user answered the card Not now. */
+    again(due);
+    expect(within(overview()).getByText(LINE)).toBeVisible();
+  });
+
+  it('gives its place to Start Build once the ticket is recorded, or once the work item can no longer take one', () => {
+    const { again } = page(due);
+    again({ ...due, item: { flow_step: 'start_work', takes_linear_ticket: false,
+      sources: [{ provider: 'linear', ref: 'ENG-12', url: 'https://linear.app/example/issue/ENG-12' }] } });
+    expect(screen.queryByText(LINE)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Start Build' })).toBeEnabled();
+    again({ ...due, item: { flow_step: 'start_work', takes_linear_ticket: false } });
+    expect(screen.queryByText(LINE)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Start Build' })).toBeEnabled();
   });
 });
 

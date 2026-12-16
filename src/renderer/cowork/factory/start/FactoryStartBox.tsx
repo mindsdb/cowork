@@ -5,8 +5,8 @@ import type { CodexCheckout, FactoryAgentInfo, SetupAction } from '../../../../s
 import { makesBranch } from '../../../../shared/factory-branch';
 import {
   isOneOf, isServiceHarness, keptUpdatePage, START_HARNESSES, START_REFUSALS as UPDATE_PAGE_REFUSALS, WORK_ITEM_MODES, WORK_KINDS,
-  type FactoryStartPick, type FactoryStartReceipt, type FactoryStartRequest, type MemoryLevel, type StartHarness, type WorkItemMode,
-  type WorkKind,
+  type FactoryStartPick, type FactoryStartReceipt, type FactoryStartRequest, type MemoryLevel, type StartHarness, type StartOwnPicks,
+  type WorkItemMode, type WorkKind,
 } from '../../../../shared/factory-contract';
 import { factoryLaunch, isWeb } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
@@ -37,9 +37,10 @@ import {
   createStartWorkItem, NoCoordinatorRefused, PrFixRefused, StartCreateRefused, startRequestBody, StartRequestError, withoutPreparing,
 } from './startRequest';
 import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } from './spawnChecks';
-import { changedPicks, layeredPick, suggestionHolds, switchedPicks, type OwnPicks } from './coordinatorSuggestion';
+import { changedPicks, heldPicks, layeredPick, suggestionHolds, switchedPicks, type OwnPicks } from './coordinatorSuggestion';
 import { DEFAULT_START_PICK, startEffortLevels, SuggestedTag, type CoordinatorTags, type StartCatalog } from './StartPicks';
 import { ModePill } from './ModePill';
+import { hasLinearIssueLink, LinearConnectionNotice } from './LinearConnectionNotice';
 import { SampleStarts } from './SampleStarts';
 import type { StarterExample } from './starterExamples';
 
@@ -86,9 +87,9 @@ interface StartDraft {
    *  coordinator suggested for the to-do no longer takes the menu's place. */
   kindPicked?: boolean;
   /** The picks the user changed in this box, or kept through a change of
-   *  harness. The new harness's opening, and the coordinator's suggestion for
-   *  the to-do, leave them as they are, even one that arrives while the box
-   *  is open. */
+   *  harness. The opening of a new harness or project, and the coordinator's
+   *  suggestion for the to-do, leave them as they are, even one that arrives
+   *  while the box is open. */
   ownPicks?: OwnPicks;
   /** The box is typing the prepare line for the receipt's work item: it
    *  saves this right before the line goes, and drops the draft right after,
@@ -311,7 +312,8 @@ function checkedDraft(value: unknown): StartDraft | null {
         seedText: workItemId !== undefined && typeof draft.seedText === 'string' ? draft.seedText : undefined,
         manualOpening,
         selectedClaudeMode: draft.selectedClaudeMode === 'mindshub' || draft.selectedClaudeMode === 'own_login' ? draft.selectedClaudeMode : undefined,
-        selectedHarness: isOneOf(START_HARNESSES, draft.selectedHarness) ? draft.selectedHarness : draft.pick.harness,
+        /* A draft that names its own picks says itself whether the user picked the harness. */
+        selectedHarness: isOneOf(START_HARNESSES, draft.selectedHarness) ? draft.selectedHarness : draft.ownPicks ? undefined : draft.pick.harness,
         mode: isOneOf(WORK_ITEM_MODES, draft.mode) ? draft.mode : undefined,
         request: validRequest ? request : null,
         editedOpening: Number.isSafeInteger(draft.editedOpening) && draft.editedOpening! > 0 ? draft.editedOpening : undefined,
@@ -334,6 +336,8 @@ export interface FactoryStartBoxProps extends StartCatalog {
   /** A standalone Start tab and the Welcome composer can both stay mounted. */
   standalone?: boolean;
   onOpenSkills?: () => void;
+  onOpenConnectors?: () => void;
+  onOpenProjectConnections?: (project: ProjectChoice) => void;
   /** Opens the project's coordinator panel, from the line that says its coordinator didn't start. */
   onOpenCoordinator?: (projectId: string) => void;
   /** Opens a work item's page, from the line that says the to-do this box
@@ -431,6 +435,7 @@ function CoordinatorMissedToast({ missed, onOpenCoordinator }: {
 
 function StartDraftForm({
   projects, initialProjectId = null, storeKey, models, modelMeta, onStarted, onOpenSkills, onOpenCoordinator, onOpenItem, embedded = false,
+  onOpenConnectors, onOpenProjectConnections,
   standalone = false, pageUpdate = null, focusRequest = null,
 }: FactoryStartBoxProps) {
   const { t } = useTranslation('factory');
@@ -552,8 +557,7 @@ function StartDraftForm({
   const levelsFor = (pick: FactoryStartPick) => startEffortLevels(pick, modelMeta);
   /* A harness's opening with the user's own picks for that harness over it,
      and the suggestion over the rest. */
-  const layered = (row: FactoryStartPick) => startBoxPick(layeredPick(row, suggestion,
-    (draft.pick.harness ?? 'claude_code') === (row.harness ?? 'claude_code') ? draft.ownPicks : undefined, draft.pick, levelsFor));
+  const layered = (row: FactoryStartPick) => startBoxPick(layeredPick(row, suggestion, heldPicks(row, draft.ownPicks, draft.pick), draft.pick, levelsFor));
   let shownPick: FactoryStartPick = layered({ ...DEFAULT_START_PICK, ...(initialHarness !== 'claude_code' && { harness: initialHarness }),
     ...(harness === 'claude_code' && draft.selectedClaudeMode === 'mindshub' && { launch_mode: 'mindshub' }) });
   const rowPick = draftOpening ? openingPick(draftOpening, draft.selectedClaudeMode) : null;
@@ -562,6 +566,10 @@ function StartDraftForm({
   else if (suggestion && rowPick) shownPick = layered(rowPick);
   else if (draft.request || manualOpening) shownPick = startBoxPick(draft.pick);
   else if (rowPick) shownPick = layered(rowPick);
+  /* Which of the shown picks the user made, for a Start the coordinator
+     prepares. A picked model names its harness, whose menu it came from. */
+  const held = heldPicks(shownPick, draft.ownPicks, draft.pick);
+  const ownPicks: StartOwnPicks = { harness: selected !== undefined || held?.model === true, model: held?.model === true, effort: held?.effort === true };
   /* The "Suggested" tags: on the kind the box opened on for the
      suggestion, and on each pick that still holds the suggestion. Their
      tooltip names who suggested them. */
@@ -626,14 +634,18 @@ function StartDraftForm({
     if (!before.request) {
       const projectChanged = changes.projectId !== undefined && changes.projectId !== before.projectId;
       const kindChanged = changes.kind !== undefined && changes.kind !== before.kind;
-      if (projectChanged || (kindChanged && !(before.kind === null && before.manualOpening))) {
-        const replacingContext = (projectChanged && before.projectId !== null) || (kindChanged && before.kind !== null);
-        const next = { ...before, ...changes, pick: DEFAULT_START_PICK, manualOpening: undefined, ownPicks: undefined,
-          kindPicked: before.kindPicked || changes.kind !== undefined || undefined,
+      if (projectChanged) {
+        /* The user's own picks stay, since every harness this shell runs
+           starts in every project, and the new project's opening fills the
+           rest. A picked model keeps the harness whose menu it came from. */
+        save(withoutTodo({ ...before, ...changes, pick: before.ownPicks ? before.pick : DEFAULT_START_PICK, manualOpening: undefined,
+          selectedHarness: before.selectedHarness ?? (before.ownPicks?.model ? before.pick.harness ?? 'claude_code' : undefined),
+          updatePageId: undefined }));
+      } else if (kindChanged && !(before.kind === null && before.manualOpening)) {
+        const replacingContext = before.kind !== null;
+        save({ ...before, ...changes, pick: DEFAULT_START_PICK, manualOpening: undefined, ownPicks: undefined, kindPicked: true,
           selectedHarness: replacingContext ? undefined : before.selectedHarness,
-          selectedClaudeMode: replacingContext ? undefined : before.selectedClaudeMode,
-          updatePageId: projectChanged ? undefined : before.updatePageId };
-        save(projectChanged ? withoutTodo(next) : next);
+          selectedClaudeMode: replacingContext ? undefined : before.selectedClaudeMode });
       } else if (changes.pick && ((changes.pick.harness ?? 'claude_code') !== (shownPick.harness ?? 'claude_code')
         || (changes.pick.launch_mode ?? 'own_login') !== (shownPick.launch_mode ?? 'own_login'))) {
         const selectedHarness = changes.pick.harness ?? 'claude_code';
@@ -734,7 +746,7 @@ function StartDraftForm({
       ...startRequestBody({
         projectId, text: latest.text, kind: draftKind, pick, opening: draftOpening, memoryLevel: memory_level,
         updatePageId: latest.updatePageId, workItemId: latest.workItemId, noteBaseVersion: latest.noteBaseVersion,
-        coordinatorPrepares: prepareTo !== null,
+        coordinatorPrepares: prepareTo !== null, ownPicks: ownPicks.harness || ownPicks.effort ? ownPicks : undefined,
       }),
       ...(latest.mode && { mode: latest.mode }),
     };
@@ -1012,6 +1024,9 @@ function StartDraftForm({
           edit({ text: event.target.value }, wholeTextSelected.current);
           wholeTextSelected.current = false;
         }} />
+      {!draft.request && project && onOpenConnectors && onOpenProjectConnections && hasLinearIssueLink(draft.text) &&
+        <LinearConnectionNotice key={project.id} projectId={project.id}
+          onConnect={onOpenConnectors} onSelect={() => onOpenProjectConnections(project)} />}
     </HostedStartComposer>
     {branchRefused && branch.active && project
       && <BranchLine line={branch} agent={writer('writers.' + firstAgent)} projectId={project.id} launching={false} />}

@@ -195,6 +195,8 @@ vi.mock('../inbox/useNotificationClicks', () => ({
 }));
 
 import App from '../../App';
+import { FACTORY_SEARCH_PATH } from '../../../../shared/factory-contract';
+import { authFetch } from '../../api';
 import { notifyOrganizationChanged } from '../../lib/organizationChanges';
 import { initialWorkspace, workspaceReducer } from './workspaceModel';
 import { __resetDraftsForTests } from '../../lib/draftStore';
@@ -309,10 +311,14 @@ describe('Factory on the switch', { timeout: 30_000 }, () => {
   // A fresh home has no saved Factory window yet.
   it('opens a fresh home on Cowork, and Factory\'s first open on Welcome with the Start box on General', async () => {
     spies.account = 'alice';
-    spies.readWorkspace.mockResolvedValue({ scope: 'alice-store', layout: null });
+    let finishRead;
+    spies.readWorkspace.mockImplementation(() => new Promise(resolve => { finishRead = resolve; }));
     render(<App />);
     const toFactory = await factorySwitch();
-    await waitFor(() => expect(document.documentElement.dataset.workspace).toBe('cowork'), BOOT);
+    await waitFor(() => expect(spies.readWorkspace).toHaveBeenCalled());
+    // The window starts on Cowork, so only the finished read shows where a fresh home opens.
+    await act(async () => finishRead({ scope: 'alice-store', layout: null }));
+    expect(document.documentElement.dataset.workspace).toBe('cowork');
     expect(factoryPanel()).toBeNull();
     // Nothing changed, so nothing is written until the user moves.
     expect(spies.saveWorkspace).not.toHaveBeenCalled();
@@ -676,6 +682,25 @@ describe('the takeover of the interim Factory hooks', { timeout: 30_000 }, () =>
     expect(await within(groups()).findByText('A asks')).toBeVisible();
     expect(within(factoryNav()).getByRole('button', { name: 'Inbox, 1 open ask' })).toHaveTextContent('1');
     expect(screen.queryAllByRole('img', { name: 'Something waits on you' })).toHaveLength(1);
+  });
+
+  it('names an agent by its kind in search, from the agents the Inbox lists', async () => {
+    spies.inboxState = fourGroups();
+    spies.inboxState.sessions = spies.inboxState.sessions.map(row => row.session_id === 'b1' ? { ...row, name: 'build-8cb51212' } : row);
+    const base = vi.mocked(authFetch).getMockImplementation();
+    vi.mocked(authFetch).mockImplementation(async (url, init) => new URL(String(url), 'http://localhost').pathname.endsWith(FACTORY_SEARCH_PATH)
+      ? answer({ results: [{ type: 'agent', id: 'b1', title: 'build-8cb51212', work_item_title: 'B runs', harness: 'claude_code',
+        model: null, effort: null, state: 'working', group: 'working' }] }) : base(url, init));
+    try {
+      render(<App />);
+      fireEvent.click(await factorySwitch());
+      expect(await within(groups()).findByText('B runs')).toBeVisible();
+      fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+      fireEvent.change(await screen.findByRole('combobox', { name: 'Search Factory' }), { target: { value: 'runs' } });
+      const agents = await screen.findByRole('group', { name: 'Agents' }, BOOT);
+      expect(within(agents).getByRole('option')).toHaveTextContent(/^Build/);
+      expect(agents).not.toHaveTextContent('build-8cb51212');
+    } finally { vi.mocked(authFetch).mockImplementation(base); }
   });
 
   it('opens Work items and a work item inside Factory, and Inbox returns to Open', async () => {

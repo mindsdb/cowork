@@ -8,7 +8,7 @@ import { clockTime, dateTitle, dayLabel } from '../inbox/inboxLabels';
 import { useNow } from '../inbox/useNow';
 import type { InboxAgent } from '../inbox/inboxModel';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
-import { agentNameOf, agentNamesTogether, type AgentRef } from '../agents/agentNames';
+import { agentNamesTogether, type AgentRef } from '../agents/agentNames';
 import { AgentMailBadge } from './AgentMailBadge';
 import './agent-messages.css';
 
@@ -131,6 +131,16 @@ export function AgentMessages({ sessionId, name, agent, active, openConversation
     add(message.to_session, message.to_name);
     if (message.wake_recipient) add(message.wake_recipient.session_id, message.wake_recipient.name);
   }
+  /* A stopped loop's sender comes by its name alone, and its message can be on
+     an older page. It is the one other agent the list names so, or one more. */
+  const loop = agent?.mail_badge === 'loop_stopped' && reading?.pages[0]?.loopSender;
+  let loopKey: string | null = null;
+  if (loop && loop.name !== null) {
+    const { name: sender } = loop;
+    const listed = [...people].filter(([id, person]) => id !== sessionId && person.name === sender);
+    loopKey = listed.length === 1 ? listed[0][0] : sender;
+    if (listed.length !== 1) people.set(loopKey, { name: sender, projectId: agent?.project_id });
+  }
   const labels = agentNamesTogether(t, snapshot, [...people.values()]);
   const shown = new Map([...people.keys()].map((id, index) => [id, labels[index]]));
   const nameOf = (id: string, handle: string) => shown.get(id) ?? handle;
@@ -139,7 +149,6 @@ export function AgentMessages({ sessionId, name, agent, active, openConversation
     ? nameOf(message.from_session, message.from_name) : t('mail.claude_session');
   const toName = (message: Message) => nameOf(message.to_session, message.to_name);
   const selected = messages.find(message => message.id === selection) ?? messages[0];
-  const loop = agent?.mail_badge === 'loop_stopped' && reading?.pages[0]?.loopSender;
   return <section className="factory-mail">
     <div className="factory-mail__list">
       <h2>{t('mail.heading', { agent: own })}</h2>
@@ -149,8 +158,8 @@ export function AgentMessages({ sessionId, name, agent, active, openConversation
       </div>}
       {!reading && !failed && <p role="status">{t('loading', { ns: 'factoryLibrary' })}</p>}
       {reading && !messages.length && <div className="factory-mail__empty"><h3>{t('mail.empty')}</h3><p>{t('mail.emptyDescription', { agent: own })}</p></div>}
-      {agent && loop && <div className="factory-mail__loop"><AgentMailBadge agent={agent} loopSender={loop.name === null ? t('mail.claude_session')
-        : agentNameOf(t, snapshot?.sessions ?? [], { name: loop.name, projectId: agent.project_id })} /></div>}
+      {agent && loop && <div className="factory-mail__loop"><AgentMailBadge agent={agent}
+        loop={{ agent: own, sender: loopKey === null ? t('mail.claude_session') : nameOf(loopKey, loopKey) }} /></div>}
       <ul>
         {messages.map(message => {
           // A successor can receive a peer's message addressed to its predecessor.

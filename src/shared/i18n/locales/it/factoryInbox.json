@@ -552,7 +552,7 @@
       "goPending": "{agent} si sta già avviando.",
       "running": "{agent} è ancora in esecuzione.",
       "signOffRequired": "Dai il benestare alla bozza di {first} prima che {agent} si avvii.",
-      "linearTicketDue": "Crea il ticket Linear prima di avviare il prossimo agente.",
+      "linearTicketDue": "{agent} attende il ticket Linear. Chiedi a {first} di mostrare di nuovo il ticket, nella sua scheda o chat, oppure esegui di nuovo {first}.",
       "draftPrDue": "{agent} sta aprendo prima la sua bozza di PR.",
       "refused": "Cowork non ha avviato {agent}."
     },
@@ -732,7 +732,10 @@
       "next_agent_ended": "{agent} ha terminato senza passare il lavoro",
       "sign_off": "{agent} chiede il tuo benestare",
       "reaches_people": "{agent} chiede di: {target}",
-      "draft_pr": "{agent} chiede di eseguire il push di {target} e aprire una bozza di PR su {repo}"
+      "draft_pr": "{agent} chiede di eseguire il push di {target} e aprire una bozza di PR su {repo}",
+      "linear_ticket": "{agent} chiede di creare il ticket Linear di questo elemento di lavoro",
+      "linear_sub_issues": "{agent} chiede di creare i sottoticket di {target} in Linear",
+      "linear_update": "{agent} chiede di aggiornare {target} in Linear"
     },
     "trust_pending": "Rispondi alla richiesta di fiducia nel terminale di {agent}",
     "waiting": "{agent} ti sta aspettando",

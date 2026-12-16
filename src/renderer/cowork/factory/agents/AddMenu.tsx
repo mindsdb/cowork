@@ -42,11 +42,13 @@ export interface AddNotice {
 type RunAgain = Extract<AddEntry, { kind: 'again' }>;
 
 /* An off next step's hint, by what it waits for: "After Build’s sign-off",
-   "After Build’s hand-off" once Build is signed off, "Starting…" while a
-   Start the user gave waits for its launch, or "Couldn’t check" after the
-   history read failed. */
+   "After the Linear ticket" while Plan's ticket is due, "After Build’s
+   hand-off" once Build is signed off, "Starting…" while a Start the user
+   gave waits for its launch, or "Couldn’t check" after the history read
+   failed. */
 const OFF_HINTS: Readonly<Record<NextWait, string>> = {
   sign_off: 'add.after',
+  ticket: 'add.afterTicket',
   handoff: 'add.afterHandoff',
   start: 'add.starting',
   check: 'add.checkFailed',

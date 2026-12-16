@@ -54,6 +54,15 @@ describe("the Agents list's session routes", () => {
     expect(read.open_asks[1]).not.toHaveProperty('question_texts');
   });
 
+  it('reads what a Linear ask writes, and leaves it off every other ask', async () => {
+    const linear = (['ticket', 'sub_issues', 'update'] as const).map(kind => (
+      { ask_id: kind, kind: 'reaches_people', summary: 'Write to Linear', linear_kind: kind }));
+    answer({ ...check, open_asks: [...linear, { ...check.open_asks[0], linear_kind: null }] });
+    const read = await readCloseCheck('s1', new AbortController().signal);
+    expect(read.open_asks).toEqual([...linear, check.open_asks[0]]);
+    expect(read.open_asks[3]).not.toHaveProperty('linear_kind');
+  });
+
   it.each([
     ['no pending wakeups', { ...check, pending_wakeups: undefined }],
     ['negative pending wakeups', { ...check, pending_wakeups: -1 }],
@@ -61,6 +70,7 @@ describe("the Agents list's session routes", () => {
     ['an ask that is not an object', { ...check, open_asks: ['a1'] }],
     ["a question's texts that are not a list", { ...check, open_asks: [{ ...check.open_asks[0], question_texts: 'Which checks run?' }] }],
     ["a question's text that is not a string", { ...check, open_asks: [{ ...check.open_asks[0], question_texts: ['Which checks run?', 2] }] }],
+    ['a Linear ask that writes something else', { ...check, open_asks: [{ ...check.open_asks[0], linear_kind: 'comment' }] }],
     ['a list for a body', [check]],
     ['null for a body', null],
   ])('refuses a close check with %s', async (_name, body) => {

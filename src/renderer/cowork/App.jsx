@@ -7939,6 +7939,7 @@ function AppCore() {
   };
   const startProps = (projectId, sourceView, pageUpdate = null, focusRequest = null) => ({
     embedded: true, projects: runnableProjects, storeKey: codeSkillScopeKey, onOpenSkills: openFactorySkills, focusRequest,
+    onOpenConnectors: openFactoryConnectors, onOpenProjectConnections: openFactoryProject,
     onOpenCoordinator: openFactoryCoordinatorFor, onOpenItem: (id) => factoryInbox.showItem(id),
     initialProjectId: projectId ?? findDefaultProject(runnableProjects)?.id ?? null,
     models: factoryModels, modelMeta: factoryModelMeta, onStarted: (id, agent) => workspaceItems.started(sourceView, id, agent), pageUpdate,

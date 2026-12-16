@@ -26,7 +26,7 @@ The first run installs dependencies and takes about five minutes. Sign in to Min
 
 ## Your first agent
 
-After you sign in, the app opens on Cowork the first time. Click "Factory" in the **Cowork | Code | Factory** switch, and Factory opens on its Welcome view. The quickest first agent runs on a sample repository:
+After you sign in, the app opens on Cowork the first time, with its side bar folded. Press ⌘B to open the side bar, click "Factory" in the **Cowork | Code | Factory** switch, and Factory opens on its Welcome view. The quickest first agent runs on a sample repository:
 
 1. Under the Start box, click "Try it" on the "Try it on a sample" card. Cowork clones the public `mindsdb/factory-sample` repository into `~/factory-sample`, makes a `factory-sample` Project on it, and fills the Start box with a small fix: `Fix slugify in sample.py so that python3 -m unittest passes.` Nothing starts yet. Once that Project exists, "Open the sample project" takes the card's place whenever the Start box is on another Project. It picks the sample Project again, and clones the sample back into `~/factory-sample` if you removed it.
 2. Keep "Claude · your sign-in", and click "Start".

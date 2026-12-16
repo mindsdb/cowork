@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { FactoryStartPick } from '../../../../shared/factory-contract';
 import { MalformedBody } from '../health/parseHelpers';
 import suggestedPicks from './__fixtures__/suggested-picks.json';
-import { changedPicks, depthEffort, layeredPick, parseSuggestion, suggestedPick, suggestionHolds } from './coordinatorSuggestion';
+import { changedPicks, depthEffort, heldPicks, layeredPick, parseSuggestion, suggestedPick, suggestionHolds } from './coordinatorSuggestion';
 import { startEffortLevels, supportedStartPick, type StartCatalog } from './StartPicks';
 
 const ALL = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -113,6 +113,26 @@ describe('the user’s own picks under a suggestion', () => {
     expect(own).toEqual({ effort: true });
     expect(layeredPick(SMALL_FIX, lean, own, next, levels)).toEqual(next);
     expect(changedPicks(next, { ...next, model: 'claude-opus-5-5' }, own)).toEqual({ model: true, effort: true });
+  });
+
+  /* Haiku takes Medium and High alone. */
+  it.each([
+    ['leaves the row’s model where the suggested one can’t run at the user’s effort', 'max', 'claude-sonnet-5-5'],
+    ['takes the suggested model where it runs at the user’s effort', 'high', 'claude-haiku-5'],
+    ['takes the suggested model on the user’s pick of its default effort', null, 'claude-haiku-5'],
+  ])('%s', (_label, effort, model) => {
+    const picked = { ...SMALL_FIX, effort };
+    expect(layeredPick(SMALL_FIX, { model: 'claude-haiku-5', depth: 'lean' }, { effort: true }, picked, levels)).toEqual({ ...picked, model });
+  });
+
+  const CODEX: FactoryStartPick = { harness: 'codex_tab', model: null, effort: null, ultracode: false };
+  it.each<[string, FactoryStartPick, FactoryStartPick, ReturnType<typeof heldPicks>]>([
+    ['every pick on the harness it was made on', SMALL_FIX, { ...SMALL_FIX, effort: 'max' }, { model: true, effort: true }],
+    ['an effort alone on another harness that offers it', CODEX, { ...SMALL_FIX, effort: 'high' }, { effort: true }],
+    ['nothing on a harness that lacks the effort', SMALL_FIX, { ...CODEX, effort: 'ultra' }, undefined],
+    ['nothing where Ultracode would leave Claude Code', CODEX, { ...SMALL_FIX, effort: 'xhigh', ultracode: true }, undefined],
+  ])('holds %s', (_label, row, picked, held) => {
+    expect(heldPicks(row, { model: true, effort: true }, picked)).toEqual(held);
   });
 });
 

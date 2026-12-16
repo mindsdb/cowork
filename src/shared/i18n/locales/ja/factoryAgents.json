@@ -276,6 +276,7 @@
     "title": "この作業項目でエージェントを開始",
     "next": "{agent} を開始",
     "after": "{agent} の最終承認後",
+    "afterTicket": "Linear チケットの作成後",
     "afterHandoff": "{agent} の引き継ぎ後",
     "starting": "開始中…",
     "checking": "確認中…",

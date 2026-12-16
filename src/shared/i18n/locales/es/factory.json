@@ -126,6 +126,12 @@
     "worktreeUnavailable": "El árbol de trabajo de este agente no está disponible. Cuando esté listo, puedes volver a pulsar Iniciar."
   },
   "startBox": {
+    "linearSetup": {
+      "noAccount": "Linear no está conectado. Conéctalo en «{apps}». Luego selecciona la cuenta e introduce la clave del equipo en «{connections}» de este proyecto.",
+      "noSelection": "Para leer este ticket, selecciona tu cuenta de Linear e introduce la clave del equipo en «{connections}» de este proyecto.",
+      "connect": "Conectar Linear",
+      "select": "Abrir las conexiones del proyecto"
+    },
     "suggested": "Sugerido",
     "suggestedTip": "Sugerido. {tip}",
     "selectedSuggested": "Seleccionado: {level} · Sugerido",
@@ -347,7 +353,7 @@
   "asks": {
     "linear": {
       "heading": {
-        "ticket": "Visible para otras personas · borrador del ticket",
+        "ticket": "Llega a otras personas · borrador del ticket",
         "sub_issues": "¿Crear las subtareas de las partes en Linear?",
         "update": "¿Aplicar estos cambios en Linear?"
       },
@@ -357,16 +363,30 @@
         "update": "Actualizar el ticket"
       },
       "edit": "Editar el borrador",
+      "agentDraft": "Usar el borrador del agente",
       "title": "Título",
+      "titleLimit": "Usa {limit, number} caracteres como máximo en el título.",
       "description": "Descripción",
+      "descriptionLimit": "Usa {limit, number} caracteres como máximo en la descripción.",
       "status": "Estado",
       "relation": "Relación",
+      "relations": {
+        "blocks": "{left} bloquea {right}",
+        "related": "{left} se relaciona con {right}"
+      },
       "before": "Antes",
       "after": "Después",
-      "empty": "Ninguno",
+      "added": "Se añade",
+      "removed": "Se quita",
+      "empty": "Ninguna",
       "teamPriority": "Equipo: {team} · Prioridad: {priority}",
       "target": "Equipo: {team} · Ticket: {issue}",
-      "waits": "Otras personas verán el ticket en Linear, así que también se espera tu aprobación en modo automático."
+      "parent": "Ticket principal: {issue}",
+      "waits": "Otras personas verán el ticket en Linear, así que también se espera tu aprobación en modo automático.",
+      "refusals": {
+        "linear_changed": "Esta tarjeta está desactualizada. Elige «Ahora no» y luego pídele al agente que vuelva a mostrarla.",
+        "linear_text_refused": "Cowork no puede enviar este texto a Linear. Acórtalo o quita todo lo que parezca una contraseña o una clave de acceso, y vuelve a intentarlo."
+      }
     },
     "rows": {
       "waiting": "{count, plural, one {# espera tu respuesta} other {# esperan tu respuesta}}",
@@ -421,7 +441,16 @@
     "draftPr": {
       "question": "¿Hacer push de {head} y abrir una PR en borrador en {repo} hacia {base}?",
       "mergesAfter": "Se fusiona después de {prs}",
-      "agentLine": "{agent} terminó sus tareas y las pruebas pasan. Nada llega a GitHub hasta que lo permitas."
+      "agentLine": "{agent} terminó sus tareas y las pruebas pasan. Nada llega a GitHub hasta que lo permitas.",
+      "failed": {
+        "connection": "No se abrió ninguna PR: {repo} no tiene ninguna conexión de GitHub. Elige una en Configuración del proyecto.",
+        "sign_in": "No se abrió ninguna PR: GitHub ya no acepta la conexión de GitHub de este proyecto. Vuelve a conectar GitHub en Conectar apps y datos.",
+        "contents": "No se hizo push: la conexión de GitHub de este proyecto no puede hacer push a {repo}. Su cuenta necesita acceso de escritura al repositorio y su token necesita Contents: Read and write, o el scope repo.",
+        "workflow": "No se hizo push: la conexión de GitHub de este proyecto no puede cambiar archivos de workflow de GitHub Actions en {repo}. Su token necesita Workflows: Read and write, o el scope workflow.",
+        "pull_requests": "Se hizo push, pero no se abrió ninguna PR: la conexión de GitHub de este proyecto no puede abrir una PR en {repo}. Su token necesita Pull requests: Read and write, o el scope repo.",
+        "organization": "No se abrió ninguna PR: la organización {owner} en GitHub no ha permitido la conexión de GitHub de este proyecto. Un propietario de {owner} puede aprobarla en GitHub.",
+        "other": "No se abrió ninguna PR: {reason}"
+      }
     },
     "states": {
       "open": "Abierta",
@@ -438,6 +467,10 @@
       "terminal": "Responde en su terminal",
       "draftPrTerminal": "Deja pasar la llamada en su terminal; nada llega a GitHub hasta que elijas «Permitir una vez» aquí.",
       "denied": "Rechazado por ti",
+      "create_ticket": "Ticket aprobado por ti",
+      "create_sub_issues": "Subtareas aprobadas por ti",
+      "update_issue": "Actualización aprobada por ti",
+      "not_now": "Elegiste «Ahora no»",
       "remembered": "Regla aprobada por ti",
       "timeUp": "Se acabó el tiempo",
       "conversationEnded": "La conversación terminó",
@@ -448,6 +481,7 @@
       "holdLost": "El agente ha dejado de esperar",
       "pageSuperseded": "Hay una versión más reciente de la página",
       "onAgentPage": "Responde a esto en la página del agente",
+      "agentWithdrew": "El agente retiró la solicitud",
       "engineWithdrew": "El motor retiró la solicitud",
       "engineFailed": "Cowork no pudo iniciar la aprobación",
       "questionCanceled": "El motor canceló la pregunta",
@@ -1856,7 +1890,10 @@
       "keep_running": "Sigue en marcha",
       "save": "Guardado",
       "edit": "Editado y guardado",
-      "drop": "Descartado"
+      "drop": "Descartado",
+      "create_ticket": "Ticket aprobado",
+      "create_sub_issues": "Subtareas aprobadas",
+      "update_issue": "Actualización aprobada"
     }
   },
   "skillLayers": {

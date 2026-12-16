@@ -276,6 +276,7 @@
     "title": "이 작업 항목에서 에이전트 시작",
     "next": "{agent} 시작",
     "after": "{agent} 최종 승인 후",
+    "afterTicket": "Linear 티켓 생성 후",
     "afterHandoff": "{agent} 인계 후",
     "starting": "시작 중…",
     "checking": "확인 중…",

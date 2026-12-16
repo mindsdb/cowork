@@ -4,7 +4,7 @@
  * that project, and nothing starts until the user clicks Start.
  */
 
-import { createProject } from '../../api';
+import { createProject, fetchDatasources, fetchFactoryProjectConnections, updateFactoryProjectConnections } from '../../api';
 import { codingApi } from '../../code/api';
 import { repositoryKey } from '../../code/RepositoryPicker';
 import type { ProjectResource } from '../../code/resourceModels';
@@ -55,19 +55,45 @@ function cloneSample(parent: string): Promise<ProjectResource> {
   });
 }
 
+/* Gives a sample project with no GitHub account the user's own one, so its
+   agents can push and open PRs. With several accounts the user picks, and an
+   account that needs a reconnect, or that someone else provides, is never
+   picked for them. A failure stops nothing: the work item's account line
+   then asks for a pick. */
+async function attachOnlyAccount(projectId: string): Promise<void> {
+  try {
+    const { connections } = await fetchFactoryProjectConnections(projectId);
+    if (connections.some(connection => connection.provider === 'github')) return;
+    const usable = (await fetchDatasources()).connections
+      .filter(account => account.engine === 'github' && account.status !== 'missing' && account.status !== 'needs_reconnect');
+    if (usable.length !== 1 || usable[0].managed) return;
+    await updateFactoryProjectConnections(projectId, {
+      connections: [...connections, { provider: 'github', name: usable[0].name }],
+      // The sidecar refuses a connections save that doesn't name the Linear account it read.
+      expected_linear_connection: connections.find(connection => connection.provider === 'linear')?.name ?? null,
+    });
+  } catch (error) {
+    console.warn('The sample project got no GitHub account', error);
+  }
+}
+
 /**
  * The sample project's id. An existing sample project answers, and its
  * checkout comes back in the same place when it was removed. Otherwise the
  * sample is cloned into `~/factory-sample` and a new project is made from the
- * clone's row. A failed clone makes no project.
+ * clone's row. A failed clone makes no project. Either project gets the
+ * user's only GitHub account when it has none.
  */
 export async function setUpSampleProject(projects: readonly ProjectChoice[]): Promise<string> {
   const [existing] = await findSampleProjects(projects);
   if (!existing) {
     const cloned = await cloneSample(SAMPLE_PARENT);
-    return (await createProject(SAMPLE_NAME, undefined, [cloned])).id;
+    const { id } = await createProject(SAMPLE_NAME, undefined, [cloned]);
+    await attachOnlyAccount(id);
+    return id;
   }
   const parent = checkoutParent(existing.checkout);
   if (parent) await cloneSample(parent);
+  await attachOnlyAccount(existing.id);
   return existing.id;
 }
