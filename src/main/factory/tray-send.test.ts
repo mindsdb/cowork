@@ -1432,8 +1432,8 @@ describe("a released item's typing", () => {
      the recorded idle composer until Cowork's paste, then that composer
      showing the paste, unless a test draws another. */
   describe('a Codex tab', () => {
-    async function codex(after: (written: readonly string[]) => ScreenSnapshot | null = () => null) {
-      const idle = (await codexFixtureScreen('main-120x40.ansi#idle-empty')).screen;
+    async function codex(after: (written: readonly string[]) => ScreenSnapshot | null = () => null, label = 'main-120x40.ansi#idle-empty') {
+      const idle = (await codexFixtureScreen(label)).screen;
       const terminal = new FakeTerminal();
       terminal.harness = 'codex_tab';
       terminal.screenFor = (written) => {
@@ -1462,6 +1462,7 @@ describe("a released item's typing", () => {
       ["an MCP tool's approval", 'main-120x40.ansi#mcp-approval', { kind: 'held', reason: 'input_not_clear', screen: 'dialog' }],
       ['the model menu', 'main-120x40.ansi#model-menu', { kind: 'held', reason: 'input_not_clear', screen: 'menu' }],
       ['the slash command list', 'main-120x40.ansi#slash-popup', { kind: 'held', reason: 'input_not_clear', screen: 'menu' }],
+      ['the slash command list over the usage warning', 'usage-120x40.ansi#notice-slash-popup', { kind: 'held', reason: 'input_not_clear', screen: 'menu' }],
       ['shell mode', 'main-120x40.ansi#shell-mode', { kind: 'held', reason: 'input_not_clear', screen: 'mode' }],
       ['the trust prompt', 'trust-120x40.ansi#trust-prompt', { kind: 'held', reason: 'input_not_clear', screen: 'unrecognized' }],
     ])('holds a text send for %s, typing nothing', async (_name, label, held) => {
@@ -1486,6 +1487,16 @@ describe("a released item's typing", () => {
       const typed = sidecar({ terminal, delivery: () => json(200, { state: 'next_step', reason: null }) });
       expect(await release(typed, { harness: 'codex_tab', writer_state: 'working' })).toEqual(typedAs('next_step'));
       expect(terminal.written.at(-1)).toBe('\r');
+    });
+
+    it("types under the usage warning Codex shows over its composer, idle and mid-turn, as no menu", async () => {
+      const idle = await codex(undefined, 'usage-120x40.ansi#notice-done');
+      expect(await release(sidecar({ terminal: idle }), { harness: 'codex_tab' })).toEqual(typedAs('typed'));
+      expect(idle.written).toEqual([`${PASTE_START}Notes on the intro (ts_1):the intro${PASTE_END}`, '\r']);
+      const working = await codex(undefined, 'usage-80x24.ansi#notice-working');
+      const typed = sidecar({ terminal: working, delivery: () => json(200, { state: 'next_step', reason: null }) });
+      expect(await release(typed, { harness: 'codex_tab', writer_state: 'working' })).toEqual(typedAs('next_step'));
+      expect(working.written.at(-1)).toBe('\r');
     });
 
     it("presses no Enter when an approval opened over Cowork's paste, and says its words may sit in the composer", async () => {

@@ -35,13 +35,18 @@ import type { TypingClock } from './terminal-typing';
  *   reads as empty, and an attachment ("[Image #1]") or a long paste's
  *   placeholder ("[Pasted Content 1500 chars]") reads as text.
  * - Codex draws a list of suggestions (`/`, `@`, `$`) and the shortcuts
- *   help over the composer, down to the row two above its glyph row. In
- *   every other screen recorded, from a fresh start through a running and
- *   an interrupted turn to a reconnect, those two rows are blank. So a row
- *   of text there reads as a menu (`overlayShows`). The shortcuts help is
- *   such a row too, though a paste still lands under it: the check holds a
- *   send there until the user closes it, which costs a wait and never a
- *   wrong key.
+ *   help over the composer, from the left margin down to the row two above
+ *   its glyph row. While no list or menu is open, Codex uses that row, its
+ *   composer gap, for its own notices. One is the usage warning that a
+ *   sign-in near its quota shows, right-aligned, such as "⚠ weekly limit:
+ *   19% left". So a row of text there reads as a menu (`overlayShows`),
+ *   unless it starts past the left margin with "⚠ ". In every other screen
+ *   recorded, from a fresh start through a running and an interrupted turn
+ *   to a reconnect, the row is blank. The gap's other notices (a mouse
+ *   copy's result for 5 seconds, and "↓ Back to bottom" while the user
+ *   reads back) and the shortcuts help, though a paste still lands under
+ *   it, read as a menu too. The check holds a send there until they close,
+ *   which costs a wait and never a wrong key.
  *
  * Cowork types into a Codex tab only as one bracketed paste
  * (terminal-typing.ts): Codex ignores a paste in an approval or a menu,
@@ -57,6 +62,10 @@ import type { TypingClock } from './terminal-typing';
 const COMPOSER_GLYPHS: ReadonlySet<string> = new Set(['›', '»']);
 const SHELL_GLYPH = '!';
 const CONTINUED = /^ {2}/u;
+/* The columns where Codex's lists and the shortcuts help start their rows,
+   and the mark that starts its usage warning (overlayShows). */
+const OVERLAY_MARGIN = 4;
+const USAGE_WARNING = '⚠ ';
 
 const STATES: ReadonlySet<string> = new Set<ProgramStatus['state']>(['idle', 'working', 'blocked', 'done', 'error']);
 const KINDS: ReadonlySet<string> = new Set(['permission', 'question', 'auth']);
@@ -135,10 +144,22 @@ function isGlyphRow(text: string): boolean {
 }
 
 /* Whether a list or the shortcuts help shows over the composer: a row of
-   text two rows over its glyph row (module header). */
+   text two rows over its glyph row that isn't Codex's usage warning
+   (module header). */
 function overlayShows(screen: ScreenSnapshot, composer: CodexComposer): boolean {
   const row = screen.rows[composer.top - 2];
-  return row !== undefined && plain(row) !== '';
+  if (row === undefined) return false;
+  const text = plain(row);
+  return text !== '' && !isUsageWarning(text);
+}
+
+/* Whether a composer-gap row is Codex's usage warning: its text starts with
+   "⚠ " past the left margin. Codex's lists and help start their rows in that
+   margin, the selected row's `›` at the first column and the others at the
+   third. */
+function isUsageWarning(text: string): boolean {
+  const notice = text.trimStart();
+  return text.length - notice.length >= OVERLAY_MARGIN && notice.startsWith(USAGE_WARNING);
 }
 
 /* What the screen says for Cowork's typing into a Codex tab, as

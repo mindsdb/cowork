@@ -541,6 +541,144 @@
           "turn": "idle"
         }
       ]
+    },
+    {
+      "file": "usage-120x40.ansi",
+      "cols": 120,
+      "rows": 40,
+      "states": [
+        {
+          "label": "notice-done",
+          "offset": 24857,
+          "clear": true,
+          "ready": false,
+          "note": "the turn ended and the weekly limit notice shows over the composer",
+          "turn": "idle"
+        },
+        {
+          "label": "notice-working",
+          "offset": 32294,
+          "clear": true,
+          "ready": false,
+          "note": "a long turn runs under the limit notice",
+          "turn": "working"
+        },
+        {
+          "label": "notice-working-draft",
+          "offset": 33449,
+          "clear": false,
+          "ready": true,
+          "note": "a message pasted while the turn runs",
+          "turn": "working"
+        },
+        {
+          "label": "notice-interrupted",
+          "offset": 34650,
+          "clear": true,
+          "ready": false,
+          "note": "Ctrl+C emptied the composer and Esc interrupted the turn",
+          "turn": "idle"
+        },
+        {
+          "label": "notice-slash-popup",
+          "offset": 35611,
+          "clear": false,
+          "ready": false,
+          "note": "/ opened the command list over the limit notice"
+        },
+        {
+          "label": "notice-slash-closed",
+          "offset": 36268,
+          "clear": true,
+          "ready": false,
+          "note": "Backspace closed the command list",
+          "turn": "idle"
+        },
+        {
+          "label": "notice-at-popup",
+          "offset": 37269,
+          "clear": false,
+          "ready": false,
+          "note": "an @ token opened the file list"
+        },
+        {
+          "label": "notice-at-cleared",
+          "offset": 38002,
+          "clear": true,
+          "ready": false,
+          "note": "Ctrl+C emptied the composer",
+          "turn": "idle"
+        }
+      ]
+    },
+    {
+      "file": "usage-80x24.ansi",
+      "cols": 80,
+      "rows": 24,
+      "states": [
+        {
+          "label": "notice-done",
+          "offset": 14533,
+          "clear": true,
+          "ready": false,
+          "note": "the turn ended and the weekly limit notice shows over the composer",
+          "turn": "idle"
+        },
+        {
+          "label": "notice-working",
+          "offset": 22831,
+          "clear": true,
+          "ready": false,
+          "note": "a long turn runs under the limit notice",
+          "turn": "working"
+        },
+        {
+          "label": "notice-working-draft",
+          "offset": 23944,
+          "clear": false,
+          "ready": true,
+          "note": "a message pasted while the turn runs",
+          "turn": "working"
+        },
+        {
+          "label": "notice-interrupted",
+          "offset": 25849,
+          "clear": true,
+          "ready": false,
+          "note": "Ctrl+C emptied the composer and Esc interrupted the turn",
+          "turn": "idle"
+        },
+        {
+          "label": "notice-slash-popup",
+          "offset": 26908,
+          "clear": false,
+          "ready": false,
+          "note": "/ opened the command list over the limit notice"
+        },
+        {
+          "label": "notice-slash-closed",
+          "offset": 28030,
+          "clear": true,
+          "ready": false,
+          "note": "Backspace closed the command list",
+          "turn": "idle"
+        },
+        {
+          "label": "notice-at-popup",
+          "offset": 29163,
+          "clear": false,
+          "ready": false,
+          "note": "an @ token opened the file list"
+        },
+        {
+          "label": "notice-at-cleared",
+          "offset": 30672,
+          "clear": true,
+          "ready": false,
+          "note": "Ctrl+C emptied the composer",
+          "turn": "idle"
+        }
+      ]
     }
   ]
 }

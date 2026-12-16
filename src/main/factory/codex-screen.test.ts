@@ -22,6 +22,7 @@ describe('the Codex screen check on Codex 0.178.0 fixtures', () => {
       'main-120x40.ansi#question-mark', 'main-120x40.ansi#model-menu', 'main-120x40.ansi#interrupted', 'trust-120x40.ansi#trust-prompt',
       'resume-120x40.ansi#resumed-mcp-starting', 'resume-120x40.ansi#working-reconnecting', 'narrow-80x24.ansi#draft-wrapped',
       'narrow-80x24.ansi#exec-approval', 'permissions-120x40.ansi#permissions-applied', 'spaces-120x40.ansi#permissions-line-space',
+      'usage-120x40.ansi#notice-done', 'usage-120x40.ansi#notice-working', 'usage-120x40.ansi#notice-slash-popup', 'usage-80x24.ansi#notice-done',
     ]));
   });
 
@@ -32,11 +33,11 @@ describe('the Codex screen check on Codex 0.178.0 fixtures', () => {
     expect(wrong).toEqual([]);
   });
 
-  it('measures both ways: no false clear and no false ready in 60 states, and holds only under the shortcuts help or a list', async () => {
+  it('measures both ways: no false clear and no false ready in 76 states, and holds only under the shortcuts help or a list', async () => {
     const replayed = (await REPLAYED).map((r) => ({
       label: r.label, truth: r.truth, clear: codexScreenClear(r.screen), ready: codexReadyForEnter(r.screen),
     }));
-    expect(replayed).toHaveLength(60);
+    expect(replayed).toHaveLength(76);
     expect(replayed.filter((r) => r.clear && !r.truth.clear).map((r) => r.label)).toEqual([]);
     expect(replayed.filter((r) => r.ready && !r.truth.ready).map((r) => r.label)).toEqual([]);
     expect(replayed.filter((r) => (r.truth.clear && !r.clear) || (r.truth.ready && !r.ready)).map((r) => r.label)).toEqual([
@@ -58,10 +59,22 @@ describe('the Codex screen check on Codex 0.178.0 fixtures', () => {
     ['main-120x40.ansi#model-menu', 'menu'],
     ['main-120x40.ansi#slash-popup', 'menu'],
     ['main-120x40.ansi#at-popup', 'menu'],
+    ['usage-120x40.ansi#notice-slash-popup', 'menu'],
+    ['usage-80x24.ansi#notice-at-popup', 'menu'],
     ['main-120x40.ansi#shell-mode', 'mode'],
     ['trust-120x40.ansi#trust-prompt', 'unrecognized'],
   ])('blocks %s with %s', async (label, blocker) => {
     expect(readCodexVerdict((await codexFixtureScreen(label)).screen)).toEqual({ kind: 'blocked', blocker });
+  });
+
+  it("reads Codex's usage warning over the composer as no menu, and a row in the left margin there as one", async () => {
+    expect(readCodexVerdict((await codexFixtureScreen('usage-120x40.ansi#notice-done')).screen)).toEqual({ kind: 'clear' });
+    expect(readCodexVerdict((await codexFixtureScreen('usage-80x24.ansi#notice-working')).screen)).toEqual({ kind: 'clear' });
+    expect(readCodexVerdict((await codexFixtureScreen('usage-120x40.ansi#notice-working-draft')).screen)).toEqual({ kind: 'text', glyphShown: true });
+    const gap = (row: string) => `\x1b]7501;state=idle:app=codex\x1b\\\r\n${row}\r\n\r\n› \x1b[2mAsk Codex to do anything\x1b[22m\x1b[4;3H`;
+    expect(readCodexVerdict(await renderCodexScreen(40, 6, gap('            ⚠ weekly limit: 19% left')))).toEqual({ kind: 'clear' });
+    expect(readCodexVerdict(await renderCodexScreen(40, 6, gap('  ⚠ weekly limit: 19% left')))).toEqual({ kind: 'blocked', blocker: 'menu' });
+    expect(readCodexVerdict(await renderCodexScreen(40, 6, gap('          ↓ Back to bottom')))).toEqual({ kind: 'blocked', blocker: 'menu' });
   });
 
   it("reads the composer's text, not its dim placeholder, an attachment and a long paste's placeholder as text", async () => {
