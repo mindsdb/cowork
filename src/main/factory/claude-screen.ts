@@ -97,7 +97,12 @@ export type { ScreenBlocker };
  *   rule row count. The transcript over the box, the user's draft and
  *   Cowork's typed message in it never count, since a quoted passage can
  *   hold the same words. Some of these dialogs hold a submitted message
- *   until the user chooses (dialogHoldsSend).
+ *   until the user chooses (dialogHoldsSend). Claude Code 2.1.348 draws a
+ *   permission dialog over a box that holds text, with "Send or clear your
+ *   message to answer" as the last row over the box (DIALOG_OVER_TEXT): the
+ *   dialog takes no answer until the box is sent or cleared, and takes the
+ *   box's place once the box is empty. That row over a box that holds text
+ *   reads as `dialog` too.
  * - `menu`: Ctrl+R's history search ("search prompts:" in the footer, or
  *   "no matching prompt:" when nothing matches), or more than
  *   FOOTER_ROWS_MAX rows of text below the box, as for the slash command
@@ -248,6 +253,9 @@ const TRAILING_BLANKS = /[\s\u00a0]+$/u;
 const FOOTER_ROWS_MAX = 3;
 const VIM_INSERT = '-- INSERT --';
 const ESC_HINT = /esc again to clear/iu;
+/* The row Claude Code 2.1.348 draws right over the input box while a
+   dialog shows over a box that holds text (module header, `dialog`). */
+const DIALOG_OVER_TEXT = /^\s*Send or clear your message to answer\b/u;
 /* Ctrl+R's history search, which Claude Code 2.1.337 shows in the footer,
    and its words when no prompt matches what the user typed. */
 const HISTORY_SEARCH = /search prompts:|no matching prompt:/iu;
@@ -563,11 +571,25 @@ function showsHooklessDialog(rows: readonly string[]): boolean {
   return rows.some((row) => row !== '' && HOOKLESS_DIALOGS.some((marker) => marker.test(row)));
 }
 
-/* Whether the screen shows a dialog that a lone Enter would answer, under
+/* Whether a dialog shows over the input box, which holds text: the box's
+   last row over it is DIALOG_OVER_TEXT (module header, `dialog`). */
+function dialogOverText(area: InputArea): boolean {
+  const last = [...area.above].reverse().find((row) => row !== '');
+  return area.text !== '' && last !== undefined && DIALOG_OVER_TEXT.test(last);
+}
+
+/* Whether the screen shows a dialog over an input box that holds text, as
+   Claude Code 2.1.348 draws one (DIALOG_OVER_TEXT). */
+export function dialogOverTextShows(screen: ScreenSnapshot | null): boolean {
+  const area = screen ? readInputArea(screen) : null;
+  return area !== null && dialogOverText(area);
+}
+
+/* Whether the screen shows a dialog that a lone Enter would reach, under
    the module header's rules: no input box, or a `dialog` blocker. */
 export function dialogShows(screen: ScreenSnapshot): boolean {
   const area = readInputArea(screen);
-  if (!area || showsHooklessDialog(dialogRows(screen, area))) return true;
+  if (!area || showsHooklessDialog(dialogRows(screen, area)) || dialogOverText(area)) return true;
   return area.below.some((row) => isRule(row, screen.cols) || DIALOG_MARKERS.some((marker) => marker.test(row)));
 }
 
@@ -612,6 +634,7 @@ function verdictOf(area: InputArea, cols: number, editorMode: EditorMode): Scree
     return { kind: 'blocked', blocker: 'menu' };
   }
   if (area.glyph !== null && area.glyph !== PROMPT_GLYPH) return { kind: 'blocked', blocker: 'mode' };
+  if (dialogOverText(area)) return { kind: 'blocked', blocker: 'dialog' };
   if (area.below.some((row) => isRule(row, cols))) return { kind: 'blocked', blocker: 'dialog' };
   if (area.below.some((row) => DIALOG_MARKERS.some((marker) => marker.test(row)))) return { kind: 'blocked', blocker: 'dialog' };
   if (area.below.some((row) => HISTORY_SEARCH.test(row))) return { kind: 'blocked', blocker: 'menu' };

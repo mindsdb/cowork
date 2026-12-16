@@ -49,6 +49,9 @@ import type { TrayScreenTurn } from '../../src/shared/factory-contract';
  * held the message again 2.5 s after the key, by tmux's capture, or null
  * where a second key came too soon to tell what the first did.
  *
+ * ask-over-text-2.1.348.ansi holds Claude Code 2.1.348's permission dialog
+ * over a box that holds text, which 2.1.337 never drew (askOverTextScreen).
+ *
  * The .txt fixtures are tmux's captured text from round 6's live runs, for
  * layouts the recording didn't reach in its time: a teammate's dialog, a
  * labeled top rule, a recalled prompt, a question's review, vim's normal mode
@@ -195,6 +198,20 @@ export async function fixtureScreen(label: string): Promise<FixtureScreen> {
   const found = (await fixtureScreens()).find((screen) => screen.label === label);
   if (!found) throw new Error(`no Claude Code screen fixture ${label}`);
   return found;
+}
+
+/* Claude Code 2.1.348's permission dialog over a box that holds text
+   (askOverTextScreen), from one launch recorded at 120x32 through a Python
+   pty, in a default permission mode launch with the same flags: `words`, the
+   user's ASK_OVER_TEXT_WORDS typed while a Bash call was on its way to its
+   ask, and `cleared`, the screen after one Ctrl+U, where the dialog took
+   the box's place. ask-over-text-2.1.348.ansi is cut after `cleared`. */
+export const ASK_OVER_TEXT_WORDS = 'Reply with the single word QUEUED.';
+const ASK_OVER_TEXT_OFFSETS = { words: 6953, cleared: 7641 } as const;
+
+export function askOverTextScreen(state: keyof typeof ASK_OVER_TEXT_OFFSETS): Promise<ScreenSnapshot> {
+  const raw = readFileSync(join(DIR, 'claude-screens', 'ask-over-text-2.1.348.ansi'));
+  return renderScreen(120, 32, raw.subarray(0, ASK_OVER_TEXT_OFFSETS[state]));
 }
 
 /* A take-back key round 10 recorded, replayed: the screen right before it
