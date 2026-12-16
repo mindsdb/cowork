@@ -530,6 +530,7 @@
       "expired": "만료됨",
       "terminal": "에이전트의 터미널에서 답변",
       "draftPrTerminal": "에이전트의 터미널에서 호출을 통과시키세요. 여기에서 \"한 번 허용\"을 선택하기 전에는 GitHub에 아무것도 전달되지 않습니다.",
+      "linearTerminal": "에이전트의 터미널에서 호출을 통과시키세요. 여기에서 승인하기 전에는 Linear에 아무것도 전달되지 않습니다.",
       "denied": "내가 거부함",
       "create_ticket": "내가 티켓을 승인함",
       "create_sub_issues": "내가 하위 이슈를 승인함",

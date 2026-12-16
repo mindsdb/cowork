@@ -466,6 +466,7 @@
       "expired": "已过期",
       "terminal": "请在智能体的终端中答复",
       "draftPrTerminal": "请在智能体的终端中放行这次调用；在你于此处选择“允许一次”之前，不会有任何内容发送到 GitHub。",
+      "linearTerminal": "请在智能体的终端中放行这次调用；在你于此处批准之前，不会有任何内容发送到 Linear。",
       "denied": "你已拒绝",
       "create_ticket": "你已批准此工单",
       "create_sub_issues": "你已批准这些子议题",

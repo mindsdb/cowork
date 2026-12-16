@@ -466,6 +466,7 @@
       "expired": "Expirée",
       "terminal": "Répondez dans son terminal",
       "draftPrTerminal": "Laissez passer l’appel dans son terminal ; rien n’atteint GitHub tant que vous ne choisissez pas « Autoriser une fois » ici.",
+      "linearTerminal": "Laissez passer l’appel dans son terminal ; rien n’atteint Linear tant que vous ne l’approuvez pas ici.",
       "denied": "Refusé par vous",
       "create_ticket": "Ticket approuvé par vous",
       "create_sub_issues": "Sous-tickets approuvés par vous",

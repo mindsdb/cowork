@@ -9,13 +9,16 @@
  * its projection key (askProjectionKey), and lives while a copy of its card
  * is mounted, as a card's own state would.
  *
- * A ticket's draft outlives its card. The ask can close while the user still
- * writes, as when the agent's tool call runs out of time, and the agent then
- * asks again under a new opening. So the draft belongs to the agent's
- * session, its work item and the words the agent proposed (ticketKey), and
- * the next card that proposes the same words opens on it. It lives until
- * Create the ticket or Not now is accepted, or the user goes back to the
- * agent's draft, and otherwise until the window closes or reloads.
+ * A ticket's draft outlives its card and every answer to it. The ask can
+ * close while the user still writes, as when the agent's tool call runs out
+ * of time, and the agent then asks again under a new opening. Linear can
+ * still refuse a create the sidecar accepted, and a card that changed under
+ * the user (linear_changed) asks for Not now and a new card. A Plan that runs
+ * again proposes the draft the user signed from a session of its own. So the
+ * draft belongs to its work item, which has one ticket, and the words the
+ * agent proposed (ticketKey), and the next card that proposes the same words
+ * opens on it, whichever session asks. It lives until the user goes back to
+ * the agent's draft, and otherwise until the window closes or reloads.
  */
 import { useCallback, useSyncExternalStore } from 'react';
 import type { PlanRows } from './planRestart';
@@ -39,10 +42,11 @@ function draftKey(ask: Pick<FactoryAsk, 'project_id' | 'storeEpoch' | 'ask_id' |
 
 /* What a ticket's draft belongs to, through every opening of the same
    proposal. The priority stays out, since the sidecar changes it on an open
-   card when the work item's changes. */
+   card when the work item's changes, and so does the session, since a Plan
+   that runs again proposes the same words. */
 function ticketKey(ask: FactoryAsk): string {
   const ticket = ask.linear_write?.kind === 'ticket' ? ask.linear_write : null;
-  return JSON.stringify([ask.project_id, ask.storeEpoch ?? null, ask.work_item_id, ask.session_id, ticket?.title, ticket?.description]);
+  return JSON.stringify([ask.project_id, ask.storeEpoch ?? null, ask.work_item_id, ticket?.title, ticket?.description]);
 }
 
 /* The draft under `key` in `store`, undefined until a copy sets one, and the

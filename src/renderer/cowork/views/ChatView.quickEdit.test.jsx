@@ -36,6 +36,7 @@ vi.mock('../components/artifact/ArtifactViewer', () => ({
 import { setOrgMode } from '../../lib/orgMode';
 import * as api from '../api';
 import ChatView from './ChatView';
+import { deckCopyPrompt } from '../lib/deckExport';
 
 const PROMPT = 'hi\n\n(About the artifact `mindshub-explainer-a8c2272e`.)';
 const taskWith = (messages) => ({ id: 'conv-qe', title: 'Chat', status: 'idle', messages });
@@ -72,6 +73,31 @@ describe('ChatView quick edits', () => {
     expect(screen.queryByText(/"budget"/)).toBeNull();
     await user.click(screen.getByRole('button', { name: /Submitted data/ }));
     expect(await screen.findByText(/"budget": 1200/)).toBeInTheDocument();
+  });
+
+  // Export's PowerPoint and Google Slides requests are written for the agent:
+  // the turn shows a short line with the deck as the same pill.
+  it.each([
+    ['pptx', 'Make an editable PowerPoint copy of this deck.'],
+    ['google-slides', 'Make a Google Slides copy of this deck.'],
+  ])('shows an Export %s request as a short line with the deck as a pill', async (format, line) => {
+    const user = userEvent.setup();
+    render(<ChatView task={taskWith([{ id: 'u1', role: 'user', content: deckCopyPrompt(CARD, format) }])} />);
+
+    expect(screen.getByText(line)).toBeInTheDocument();
+    expect(screen.queryByText(/font size per character/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Open MindsHub explainer' }));
+    expect(screen.getByRole('dialog', { name: 'Viewer for MindsHub explainer' })).toBeInTheDocument();
+  });
+
+  it("offers no Edit on Export's request, which Export asks again, but keeps it on the bar's messages", () => {
+    const label = 'Edit and resend this message';
+    const { unmount } = render(<ChatView task={taskWith([{ id: 'u1', role: 'user', content: deckCopyPrompt(CARD, 'pptx') }])} />);
+    expect(screen.getByText('Make an editable PowerPoint copy of this deck.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: label })).toBeNull();
+    unmount();
+    render(<ChatView task={taskWith([{ id: 'u1', role: 'user', content: PROMPT }])} />);
+    expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
   });
 
   it('names an unknown artifact by its slug, without opening anything', () => {
