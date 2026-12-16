@@ -367,6 +367,46 @@
 .factory-wi-agent__state[data-state="waiting"] {
   color: var(--warning-text);
 }
+/* From 660px of list, the chips sit beside the name while both fit, and move
+   under it when they don't, so the name always shows whole. The fit is the
+   row's own, not a width, because the names and the chips are far wider in
+   some languages. Wrapped chips can run on under the state and the time,
+   which hold the first line alone. Every part on that line is 22px tall, a
+   chip's height, so they stay level, and a row on one line stays 40px. */
+@container factory-wi-agents (width >= 660px) {
+  .factory-row.factory-wi-agent {
+    height: auto;
+  }
+  .factory-wi-agent > .factory-row__line {
+    align-items: flex-start;
+    height: auto;
+    padding-top: 9px;
+    padding-bottom: 9px;
+  }
+  /* The line between two rows is part of the lower row's 40px. */
+  .factory-wi-agent + .factory-wi-agent > .factory-row__line {
+    padding-top: 8.5px;
+    padding-bottom: 8.5px;
+  }
+  .factory-wi-agent .factory-dot {
+    margin-top: 7.5px;
+  }
+  .factory-wi-agent .factory-row__main {
+    display: flex;
+    flex: 1 1 0;
+    flex-wrap: wrap;
+    gap: 7px 10px;
+    min-width: 0;
+  }
+  .factory-wi-agent .factory-row__name,
+  .factory-wi-agent__state {
+    line-height: 22px;
+  }
+  .factory-wi-agent .factory-row__time {
+    align-items: center;
+    height: 22px;
+  }
+}
 /* Under 660px of list, the chips move to a line of their own under the
    name, past the dot's 7px and the 10px gap. */
 @container factory-wi-agents (width < 660px) {

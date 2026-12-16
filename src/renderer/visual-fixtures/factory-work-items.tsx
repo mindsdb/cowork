@@ -43,6 +43,7 @@ import { FINDING_ID, isScene, LOGIN_ID, PROJECT_ID, SCENE_REPOSITORY, sceneOf } 
    due, account, activity, project, rerun, or library for ENG-5501's
    Library page, where &page=long draws R8-Reader-UltraWide's longer page
    and &comment=none leaves out the comment whose thread takes a margin.
+   On findings, &chips=full gives Plan, Build and Review all four chips.
    Remind me later comes from the app's own host (WorkItemRemindHost), and
    ?actions=later adds the Combine action that the app's providers don't
    offer yet.
@@ -56,7 +57,8 @@ import { FINDING_ID, isScene, LOGIN_ID, PROJECT_ID, SCENE_REPOSITORY, sceneOf } 
 const params = new URLSearchParams(window.location.search);
 const sceneName = params.get('scene');
 if (!isScene(sceneName)) throw new Error(`?scene must name a board's scene, not ${sceneName}`);
-const scene = sceneOf(sceneName, { longPage: params.get('page') === 'long', noComment: params.get('comment') === 'none' });
+const scene = sceneOf(sceneName, { longPage: params.get('page') === 'long', noComment: params.get('comment') === 'none',
+  fullChips: params.get('chips') === 'full' });
 document.body.dataset.theme = 'dark';
 document.body.dataset.skin = 'normal';
 document.body.classList.add('gf-theme-dark');
