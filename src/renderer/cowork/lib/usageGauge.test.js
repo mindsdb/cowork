@@ -176,7 +176,24 @@ describe('deriveUsageGauge: the balance paying', () => {
     expect(g.balancePays).toBe(false);
   });
 
-  it('the router and no pick run on the allowance first', () => {
+  it("the router is read as the model it runs: the balance pays for one outside the allowance", () => {
+    const usage = read({ plan: plan('free', 10, 10), freeTokens: free(0.9), balance: balance(19) });
+    const g = gauge(usage, { model: 'gpt-6-astra', coveredByTier: 'pro', viaRouter: true });
+    expect(g).toMatchObject({ reason: 'outside_plan', balancePays: true, source: 'balance', paidModels: ['gpt-6-astra'] });
+    expect(gauge(usage, { model: 'mindshub_air', coveredByTier: 'free', viaRouter: true })).toMatchObject({ reason: null, balancePays: false, source: 'free' });
+  });
+
+  it('the router falls back to the allowance once the balance cannot pay, where an explicit pick stops', () => {
+    const usage = read({ plan: plan('free', 10, 10), freeTokens: free(0.9), balance: balance(0) });
+    const pick = { model: 'gpt-6-astra', coveredByTier: 'pro' };
+    expect(gauge(usage, { ...pick, viaRouter: true })).toMatchObject({ reason: null, willStop: false, source: 'free' });
+    expect(gauge(usage, pick)).toMatchObject({ reason: 'outside_plan', willStop: true });
+    const off = read({ plan: { ...plan('plus', 10, 10), useBalanceBeyondPlan: false }, balance: balance(10) });
+    expect(gauge(off, { ...pick, viaRouter: true })).toMatchObject({ reason: null, willStop: false, source: 'plan' });
+  });
+
+  it('the router with no model known, and no pick, run on the allowance first', () => {
+    expect(gauge(read({ plan: plan('plus', 10, 10), balance: balance(10) }), { model: null, viaRouter: true }).balancePays).toBe(false);
     expect(gauge(read({ plan: plan('plus', 10, 10), balance: balance(10) }), { model: 'model-router' }).balancePays).toBe(false);
     expect(gauge(read({ plan: plan('plus', 10, 10), balance: balance(10) })).balancePays).toBe(false);
   });

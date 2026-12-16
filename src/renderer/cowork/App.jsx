@@ -190,7 +190,7 @@ import { useAddons } from './hooks/useAddons';
 import { classifyStart } from './components/onboarding/completion';
 import { useWorkspaceAttribute } from './lib/useWorkspaceAttribute';
 import { MODEL_ROUTER_ID, MODEL_ROUTER, MINDSHUB_AIR_MODEL_ID, isModelLocked } from './lib/modelCatalog';
-import { sendableModelPick, shownModelPick } from './lib/modelPickerOptions';
+import { modelRouterModelId, sendableModelPick, shownModelPick } from './lib/modelPickerOptions';
 import { compareAvailable } from './lib/compareSides';
 import { modelPickerMode } from '../lib/modelPicker';
 import { PLATFORM_UI } from '../lib/deployment';
@@ -4107,8 +4107,9 @@ function AppCore() {
   // and management screens, which keep the last task selected (as the
   // sidebar's highlight accounts for). In chat it is the open task's model on
   // a task, and the composer's own pick everywhere else (Home, Projects).
+  // Model Router counts as the model it will run, which may be a paid one.
   const gaugeCodeTaskOnScreen = effectiveWorkspaceMode === 'code' && !!activeCodingSessionId && !codeNewTask && !codeManagementRoute;
-  const gaugeModel = gaugeModelId({
+  const gaugePick = gaugeModelId({
     code: effectiveWorkspaceMode === 'code',
     codeTaskOnScreen: gaugeCodeTaskOnScreen,
     codeTaskModel: gaugeCodeTaskOnScreen ? codingSessions.find((s) => s.id === activeCodingSessionId)?.model : null,
@@ -4117,6 +4118,8 @@ function AppCore() {
     taskModel: currentTaskModel,
     composerModel: selectedModel,
   });
+  const gaugeViaRouter = effectiveWorkspaceMode !== 'code' && (!gaugePick || gaugePick === MODEL_ROUTER_ID);
+  const gaugeModel = gaugeViaRouter ? modelRouterModelId(models, modelMeta) : gaugePick;
   const gaugeCoveredByTier = gaugeModel ? settings.modelCoveredByTier?.[gaugeModel] ?? null : null;
   // A comparison on screen runs two models; CompareView reports them here so
   // the gauge reads both instead of the composer's pick.
@@ -4132,6 +4135,7 @@ function AppCore() {
     refresh: refreshHubUsage,
     model: gaugeModel,
     coveredByTier: gaugeCoveredByTier,
+    viaRouter: gaugeViaRouter,
     models: gaugeModels,
     setCompareModels: setGaugeCompareModels,
     modelLabels: settings.modelLabels,
@@ -4141,7 +4145,7 @@ function AppCore() {
     // Known before any usage read answers (the poll waits for this account), so
     // per-organization dismissals never fall back to the shared key on mount.
     organizationId: codeAccountUser?.orgId ?? null,
-  }), [hubUsage, settings.planningProvider, refreshHubUsage, gaugeModel, gaugeCoveredByTier, gaugeModels, settings.modelLabels, effectiveWorkspaceMode, codeAccountUser?.orgId]);
+  }), [hubUsage, settings.planningProvider, refreshHubUsage, gaugeModel, gaugeCoveredByTier, gaugeViaRouter, gaugeModels, settings.modelLabels, effectiveWorkspaceMode, codeAccountUser?.orgId]);
   // A finished turn spent allowance the cached usage predates, so it reads
   // past the sidecar's cache. A Code turn spends the same allowance and balance.
   const refreshUsageAfterTurn = useCallback(() => refreshHubUsage({ fresh: true }), [refreshHubUsage]);
