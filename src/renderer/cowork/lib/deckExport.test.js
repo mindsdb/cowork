@@ -40,7 +40,8 @@ describe('deckCopyPrompt', () => {
   it('asks for Google Slides through a .pptx in Drive', () => {
     const prompt = deckCopyPrompt({ slug: 'retro' }, 'google-slides');
     expect(prompt).toContain('Google Slides copy of the web presentation `retro`');
-    expect(prompt).toContain('put it in my Drive as Google Slides');
+    expect(prompt).toContain('upload it with the Google Drive connection');
+    expect(prompt).toContain('application/vnd.google-apps.presentation');
   });
 
   it('marks only the copies as agent work', () => {
