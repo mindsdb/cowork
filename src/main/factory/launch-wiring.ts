@@ -409,12 +409,13 @@ function askPtyHost<T>(pty: PtyChild, question: HostQuestion<T>): Promise<T> {
 }
 
 /* The same pty host Code mode's Terminal runs, one per agent. Each start asks
-   it to mirror the screen for the tray send's screen check; a terminal tab's
-   start (forkPtyChild) never does. */
+   it to mirror the screen for the tray send's screen check, naming the
+   harness whose reader checks Cowork's Enter; a terminal tab's start
+   (forkPtyChild) never does. */
 export function forkFactoryPtyHost(): PtyHost {
   const pty = forkPtyChild();
   return {
-    start: (request) => { pty.send({ type: 'start', ...request, args: [...request.args], screen: true }); },
+    start: (request) => { pty.send({ type: 'start', ...request, args: [...request.args], screen: request.harness }); },
     write: pty.write,
     /* The host writes only while its process runs and the receipt hasn't
        expired, and answers when it wrote, false, or null for a write that

@@ -1015,6 +1015,11 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       return { kind: 'held', reason: entry.reason, screen: entry.screen };
     }
     if (screen.clear) return null;
+    /* A Codex tab's composer stands for its prompt: a screen that reads
+       neither clear nor blocked shows the user's text (tray-send.ts, step 4). */
+    if (terminal.harness === 'codex_tab') {
+      return screen.blocker === null ? { kind: 'held', reason: 'unsent_text', screen: null } : { kind: 'held', reason: 'input_not_clear', screen: screen.blocker };
+    }
     const input = terminal.promptInput({
       askedSincePrompt: false, editorMode: await terminal.editorMode(), screenIdleClear: false, screenGated: true, recentPrompts: [],
     });
@@ -1417,8 +1422,8 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
            types nothing into a tab whose terminal is gone. */
         const terminal = deps.terminal(entry.sessionId);
         if (entry.reason !== 'no_input_state' || !terminal) return stillQueued(entry);
-        /* Neither the screen nor the agent list sees another harness's
-           dialogs, and no answer says the sidecar watches the tab in full. */
+        /* The agent list sees no other harness's dialogs, and no answer
+           says the sidecar watches the tab in full. */
         if (terminal.harness !== 'claude_code') return DIALOG_OPEN;
         return actionOutcome(await release(entry, 'send_now'));
       }
