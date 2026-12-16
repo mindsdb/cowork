@@ -2,7 +2,7 @@
 // names (canvasOps keeps the kinds and tones themselves as data and decisions).
 import {
   ChartColumn, CircleCheck, Code, Gauge, Heading1, Heading2, Heading3, Image, Info, List, ListOrdered, ListTodo, Minus,
-  OctagonAlert, Pilcrow, Quote, Sparkles, StickyNote, Table2, TriangleAlert,
+  OctagonAlert, Pilcrow, Quote, Sparkles, StickyNote, Table2, TriangleAlert, Workflow,
 } from 'lucide-react';
 
 /** A block kind's icon, by its menu key (TURN_INTO, INSERTABLE and the agent's item). */
@@ -18,6 +18,7 @@ export const BLOCK_ICONS = {
   callout: Info,
   table: Table2,
   chart: ChartColumn,
+  mermaid: Workflow,
   metrics: Gauge,
   code: Code,
   divider: Minus,

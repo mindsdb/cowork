@@ -146,6 +146,7 @@ import {
   setServerStartedHook,
   ensureSidecarOnCurrentAccountRoot,
   sidecarIsOnCurrentStores,
+  sidecarIsStartingOnCurrentStores,
   getRunningSidecarOrgId,
   serverClearsPendingCredentials,
   forgetServerCapability,
@@ -1625,6 +1626,41 @@ describe('the sidecar account root', () => {
 
     await stopServer();
     expect(activeAccountDataRoot()).toBeNull();
+  });
+
+  it('says whether a start in flight is on this account\'s roots, and only during the start', async () => {
+    const SECOND = '/tmp/cowork-test-home/accounts/second-account';
+    accountState.root = 'second-account';
+    accountState.dataRoot = SECOND;
+    const child = makeChild();
+    let comeUp: () => void = () => {};
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      comeUp = () => { healthUp = true; };
+      return child as never;
+    }) as never);
+    expect(sidecarIsStartingOnCurrentStores()).toBe(false);
+
+    const started = startServer({ port: PORT, readyTimeoutMs: 60_000 });
+    try {
+      await vi.waitFor(() => expect(cp.spawn).toHaveBeenCalled());
+      expect(sidecarIsStartingOnCurrentStores()).toBe(true);
+      // A sign-in records another account while the start is still coming up.
+      accountState.root = 'third-account';
+      accountState.dataRoot = '/tmp/cowork-test-home/accounts/third-account';
+      expect(sidecarIsStartingOnCurrentStores()).toBe(false);
+      accountState.root = 'second-account';
+      accountState.dataRoot = SECOND;
+      // An organization switch keeps the account but moves the stores.
+      accountState.orgStoreRoot = `${SECOND}/orgs/org-b`;
+      expect(sidecarIsStartingOnCurrentStores()).toBe(false);
+      accountState.orgStoreRoot = null;
+      expect(sidecarIsStartingOnCurrentStores()).toBe(true);
+    } finally {
+      // A start left pending would hold up every later test.
+      comeUp();
+    }
+    expect((await started).ok).toBe(true);
+    expect(sidecarIsStartingOnCurrentStores()).toBe(false);
   });
 });
 

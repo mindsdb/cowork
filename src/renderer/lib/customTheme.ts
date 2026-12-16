@@ -65,7 +65,7 @@ import { STOCK_THEME_SURFACES } from './stockThemeTokens';
 type RGB = [number, number, number];
 type ThemeName = 'light' | 'dark';
 
-function hexToRgb(hex: string): RGB | null {
+export function hexToRgb(hex: string): RGB | null {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
   if (!m) return null;
   const n = parseInt(m[1], 16);

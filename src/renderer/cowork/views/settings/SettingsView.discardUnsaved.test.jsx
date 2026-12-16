@@ -31,7 +31,7 @@ vi.mock('../../lib/analytics', () => ({
   resetDeviceIdentity: vi.fn(),
 }));
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import SettingsView from './SettingsView';
 
 afterEach(() => {
@@ -45,7 +45,7 @@ afterEach(() => {
 
 const SERVER = { maxToolRounds: '50', maxContinuations: '5', maxTurnTokens: '1250000' };
 
-function Harness({ onSave, latest, initial = SERVER, onAppearancePreview, refresh }) {
+function Harness({ onSave, latest: latestRef, initial = SERVER, onAppearancePreview, refresh: refreshRef }) {
   const [settings, setSettings] = useState(initial);
   const [open, setOpen] = useState(true);
   const [section, setSection] = useState('agent');
@@ -54,9 +54,11 @@ function Harness({ onSave, latest, initial = SERVER, onAppearancePreview, refres
     setSettings((prev) => ({ ...prev, ...(result?.settings || patch) }));
     return result;
   };
-  latest.current = settings;
-  // Stands in for App.refreshData merging a settings read into App state.
-  if (refresh) refresh.current = (data) => setSettings((prev) => ({ ...prev, ...data }));
+  useEffect(() => {
+    latestRef.current = settings;
+    // Stands in for App.refreshData merging a settings read into App state.
+    if (refreshRef) refreshRef.current = (data) => setSettings((prev) => ({ ...prev, ...data }));
+  });
   return (
     <>
       <button type="button" onClick={() => setOpen((o) => !o)}>toggle</button>

@@ -47,6 +47,7 @@ import { blockPlainText, isListBlock, isTextBlock, makeBlock } from './docModel'
 import { useTranslation } from '../../../lib/i18n';
 
 const NO_ITEMS = [];
+const NO_BLOCKS = [];
 const NO_CHANGES = new Set();
 
 const IMAGE_TYPES = /^image\/(png|jpeg|gif|webp)$/;
@@ -86,14 +87,14 @@ export default function DocCanvas({
   // keeps its items while it animates out.
   const [menu, setMenu] = useState({ id: null, open: false });
   const focusBlock = useFocusAfterCommit(handles);
-  const blocks = tab?.blocks || [];
+  const blocks = tab?.blocks || NO_BLOCKS;
   const numbers = useMemo(() => listNumbers(blocks), [blocks]);
   const single = doc.tabs.length === 1;
 
   // An edit of a locked block answers false: a field's commit is then refused
   // (EditableText keeps it while the caret is there and puts it back after).
   const run = useCallback(
-    (ops) => (touchesLocked(ops, locked) ? false : apply(ops, { tab: tab.id })),
+    (ops) => (touchesLocked(ops, locked) ? false : apply(ops, { tab: tab?.id })),
     [apply, tab?.id, locked],
   );
   const handle = (id) => handles.current.get(id);
@@ -448,12 +449,14 @@ export default function DocCanvas({
       );
     }
     const content = renderOther(b, canEdit);
-    if (!editable || !content) return content;
+    if (!content) return null;
     // Not text: the root's editing stops here, and a table's cells or a code
-    // block's text are editables of their own again.
+    // block's text are editables of their own again. A page that can't be edited
+    // has the same elements, so a block keeps its state (a chart's data view, a
+    // diagram's code) when comment mode starts and ends.
     return (
       <EditRootContext.Provider value={null}>
-        <div className="doc-island" contentEditable={false}>{content}</div>
+        <div className="doc-island" contentEditable={editable ? false : undefined}>{content}</div>
       </EditRootContext.Provider>
     );
   };

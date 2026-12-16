@@ -247,6 +247,12 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
   const [analyzing, setAnalyzing] = useState(false);
   const analyzingRef = useRef(false);
   const analyzeTimer = useRef(null);
+  // The latest of the callbacks declared further down, for the ones above them.
+  const startRef = useRef(null);
+  const endRef = useRef(null);
+  const afterLineRef = useRef(null);
+  const foldAndEndRef = useRef(null);
+  const goodbyeRef = useRef(null);
   useInsertionEffect(() => {
     contextRef.current = context;
   });
@@ -368,7 +374,7 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
           send({ type: 'session.instructions.append', event_id: eventId('announce'), delegation_id: null, content });
         });
         if (current) current.pending = [];
-        if (kind === 'preview') void afterLine(current).then(() => foldAndEnd(current));
+        if (kind === 'preview') void afterLineRef.current?.(current).then(() => foldAndEndRef.current?.(current));
         if (analyzingRef.current) {
           clearTimeout(analyzeTimer.current);
           analyzeTimer.current = setTimeout(() => { if (call.current === current) stopAnalyzing(); }, ANALYZE_MAX_MS);
@@ -442,14 +448,9 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
     setTimeout(tick, 150);
   }), []);
 
-  const startRef = useRef(null);
-  const endRef = useRef(null);
-  const afterLineRef = useRef(afterLine);
   useInsertionEffect(() => {
     afterLineRef.current = afterLine;
   });
-  const foldAndEndRef = useRef(null);
-  const goodbyeRef = useRef(null);
   // Folds the card, then hangs up `owner`: a call that replaced it since (a
   // voice switch) is not this one's to end.
   const foldAndEnd = useCallback(async (owner) => {

@@ -496,10 +496,10 @@ describe('classifyFirstResponse outcome mapping (ENG-736)', () => {
     expect(classifyFirstResponse({ completed: true })).toEqual({ outcome: 'success', reason: undefined });
   });
 
-  it('maps a config/auth error wrapped into a completed 200 body to error/config_required', async () => {
+  it('counts a completed turn as success even when its text looks like a config error', async () => {
     const { classifyFirstResponse } = await importAnalytics();
     expect(classifyFirstResponse({ completed: true, isConfigError: true }))
-      .toEqual({ outcome: 'error', reason: 'config_required' });
+      .toEqual({ outcome: 'success', reason: undefined });
   });
 
   it('records nothing (null) when no completion was observed — e.g. a reconnect whose buffer was evicted', async () => {
