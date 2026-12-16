@@ -11,7 +11,7 @@ import { libraryFolderOverlapText } from '../launch/LaunchChecks';
 import { StartLine } from '../start/StartLine';
 import { ReclaimWorktree, useWorktreeAuthority } from '../start/WorktreeCheck';
 import { AgentTerminal } from './AgentTerminal';
-import { agentFolderLine, agentTopLine } from './agentPage';
+import { agentFolderLine, agentTopLine, planRestartingLine } from './agentPage';
 import type { Relaunch } from './useRelaunch';
 import { useSessionEvents } from './useSessionEvents';
 import './agent-page.css';
@@ -129,6 +129,11 @@ export function HostedAgentTerminal({ agent, startAgain, focused }: { agent: Hos
      words, ends the held go (ClaudeRelaunchAnswer.held_plan_go). The
      Terminal reads the agent's events only while such a go shows. */
   const untypedGo = agent.running && agent.untypedPlanGo ? agent.untypedPlanGo : null;
+  /* Desktop main is starting the agent again for its plan: from before it
+     ends the process until the new launch's go typed. The Terminal sends
+     none of the user's keys meanwhile, so nothing the user types lands in
+     the process that ends, or ahead of the go in the one that starts. */
+  const restarting = agent.planRestart ? planRestartingLine(t, name, agent.planRestart) : null;
   const { launchSeq } = agent;
   const events = useSessionEvents(agent.sessionId, { active: untypedGo !== null && launchSeq !== undefined, recordsDeleted: null, store: null });
   const prompted = launchSeq !== undefined && events.events.some(event => event.kind === 'turn.started' && event.seq > launchSeq);
@@ -139,6 +144,7 @@ export function HostedAgentTerminal({ agent, startAgain, focused }: { agent: Hos
     {codex && <p className="factory-agent__note">{t('agent.ownCodex', { agent: name })}</p>}
     {/* The picker shows only while Codex runs. */}
     {codex && agent.running && agent.pickHint && <PickHint line={agent.pickHint} />}
+    {restarting !== null && <p className="factory-agent__note" role="status">{restarting}</p>}
     {untypedGo !== null && !prompted && <UntypedPlanGo agent={name} line={untypedGo} />}
     {agent.projectSkillsOff && <p className="factory-agent__top-line">{t('agent.messagesUnchecked')}</p>}
     {(codex || agent.setupOutput) && <div className="factory-agent__lines">
@@ -155,6 +161,7 @@ export function HostedAgentTerminal({ agent, startAgain, focused }: { agent: Hos
     {/* While Cowork can't answer, keys stay on: desktop main holds them until it does. */}
     <AgentTerminal key={agent.launchSeq} sessionId={agent.sessionId} launchSeq={agent.launchSeq} focused={focused}
       findable={(agent.harness ?? 'claude_code') === 'claude_code'}
-      readOnly={writer && state.call?.kind !== 'unreachable' && !(state.call?.kind === 'ok' && state.call.value.authorized)} />
+      readOnly={writer && state.call?.kind !== 'unreachable' && !(state.call?.kind === 'ok' && state.call.value.authorized)}
+      keysOff={restarting !== null} />
   </>;
 }

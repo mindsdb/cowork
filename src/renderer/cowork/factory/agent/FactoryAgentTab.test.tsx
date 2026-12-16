@@ -1747,6 +1747,47 @@ describe("the Terminal's lines", () => {
     await waitFor(() => expect(untypedGo()).toBeNull());
   });
 
+  const RESTART_LINE = 'Restarting Build on effort high with Ultracode off.';
+  const restartChip = () => screen.queryByTitle(RESTART_LINE);
+
+  /* Desktop main puts the picks on the launch it ends before the end, and
+     on the launch that takes the go, until the go typed. */
+  it("read Restarting in the accent tone, with the restart line as its title, in place of Ended while main starts the agent again for its plan", async () => {
+    await shown({ ...AGENT, launchSeq: 2 });
+    expect(restartChip()).toBeNull();
+    const picks = { effort: 'high', ultracode: false } as const;
+    launch.agents.mockResolvedValue([{ ...AGENT, launchSeq: 2, running: false, exitCode: null, planRestart: picks }]);
+    await relaunched(AGENT.sessionId);
+    const chip = await waitFor(() => restartChip()!);
+    expect(chip).toHaveAttribute('role', 'status');
+    expect(chip).toHaveTextContent('Restarting');
+    expect(chip).not.toHaveTextContent('Ended');
+    expect(within(chip).getByText('Restarting')).toHaveClass('text-ink-3');
+    expect(chip.querySelector('.bg-accent')).not.toBeNull();
+    /* The Terminal names the restart above its output, and nothing reads as a failure. */
+    const note = screen.getByText(RESTART_LINE);
+    expect(note).toHaveClass('factory-agent__note');
+    expect(note.compareDocumentPosition(screen.getByTestId('terminal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText(/Error|Denied|Interrupted/)).toBeNull();
+    /* The launch that takes the go keeps it, then the go typed. */
+    const reads = launch.agents.mock.calls.length;
+    launch.agents.mockResolvedValue([{ ...AGENT, launchSeq: 3, planRestart: picks }]);
+    await relaunched(AGENT.sessionId);
+    await waitFor(() => expect(launch.agents.mock.calls.length).toBeGreaterThan(reads));
+    await act(async () => { await Promise.resolve(); });
+    expect(restartChip()).toHaveTextContent('Restarting');
+    launch.agents.mockResolvedValue([{ ...AGENT, launchSeq: 3, planRestart: null }]);
+    await relaunched(AGENT.sessionId);
+    await waitFor(() => expect(restartChip()).toBeNull());
+    expect(screen.queryByText(RESTART_LINE)).toBeNull();
+  });
+
+  it('read Ended, not Restarting, once main took a failed restart\'s picks off', async () => {
+    await shown({ ...AGENT, launchSeq: 2, running: false, exitCode: null, planRestart: null });
+    expect(restartChip()).toBeNull();
+    expect(screen.getByText('Ended')).toBeVisible();
+  });
+
   it.each([
     ['an agent whose go typed', { ...AGENT, untypedPlanGo: null }],
     ['an agent whose process exited', { ...AGENT, untypedPlanGo: GO, running: false, exitCode: 1 }],

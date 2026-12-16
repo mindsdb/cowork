@@ -200,8 +200,9 @@ static NSString *hook_event(NSData *body) {
 }
 
 /* Sends the hook's frame on `fd` and prints what the hook may print: a
-   Claude PermissionRequest's decision, or a Codex SessionStart's
-   additionalContext, which the relay alone keeps of the sidecar's answer.
+   Claude PermissionRequest's decision or PostToolUse's answer, or a Codex
+   SessionStart's additionalContext, which the relay alone keeps of the
+   sidecar's answer (src/main/factory/cowork-hook.ts's ANSWERED_HOOKS).
    `key` is a Claude hook's session folder or a Codex hook's credential.
    `wall_start` goes in the frame, so the relay stamps the hook with this
    client's start rather than its own accept. Returns true when the relay
@@ -232,7 +233,8 @@ static bool forward_hook(int fd, Harness harness, const char *key, NSData *body,
     // Keep the write side open until the answer arrives: closing it signals
     // cancellation to Electron. EOF from the worker completes the response.
     NSData *answer = read_answer(fd, deadline, permission);
-    bool prints = harness == ClaudeHook ? permission : [event isEqualToString:@"SessionStart"];
+    bool prints = harness == ClaudeHook ? permission || [event isEqualToString:@"PostToolUse"]
+        : [event isEqualToString:@"SessionStart"];
     if (prints && json_object(answer) && nonblocking(STDOUT_FILENO)) {
         write_all(STDOUT_FILENO, answer.bytes, answer.length, deadline);
     }

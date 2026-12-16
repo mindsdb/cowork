@@ -791,6 +791,35 @@ describe("the plan's Effort and Ultracode rows", () => {
     expect(screen.getByText(RESTART_HIGH)).toBeVisible();
   });
 
+  /* The hint names only what the plan suggested, never what the agent runs
+     at in a row the plan left open, and Use the suggestion moves only that
+     row. */
+  it("names only the effort where the plan names only the effort, and Use the suggestion keeps Ultracode as it is", async () => {
+    agentPage({ ...plan, plan_picks: { ...RUNS, suggested_effort: 'high', suggested_ultracode: null } });
+    expect(screen.getByText('Build’s plan suggests High.')).toBeVisible();
+    expect(screen.queryByText(/Ultracode o(n|ff)\./)).toBeNull();
+    await userEvent.click(useSuggestion());
+    expect(effortPill()).toHaveTextContent(/^HighSuggested$/);
+    expect(ultracodeSwitch()).toBeChecked();
+    expect(ultracodeSwitch()).not.toHaveAccessibleDescription('Suggested');
+    noSuggestion();
+    await userEvent.click(screen.getByRole('button', { name: 'Approve build plan' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(plan.ask_id, { decision: 'plan_accepted', restart: { effort: 'high', ultracode: true } });
+  });
+
+  it("names only Ultracode where the plan names only Ultracode, and Use the suggestion keeps the effort as it is", async () => {
+    agentPage({ ...plan, plan_picks: { ...RUNS, suggested_effort: null, suggested_ultracode: false } });
+    expect(screen.getByText('Build’s plan suggests Ultracode off.')).toBeVisible();
+    await pickEffort('Medium');
+    expect(screen.getByText('Build’s plan suggests Ultracode off.')).toBeVisible();
+    await userEvent.click(useSuggestion());
+    expect(effortPill()).toHaveTextContent(/^Medium$/);
+    expect(ultracodeSwitch()).not.toBeChecked();
+    expect(ultracodeSwitch()).toHaveAccessibleDescription('Suggested');
+    await userEvent.click(screen.getByRole('button', { name: 'Approve build plan' }));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(plan.ask_id, { decision: 'plan_accepted', restart: { effort: 'medium', ultracode: false } });
+  });
+
   it('keeps Use the suggestion off while an earlier ask holds the plan, as the rows are', () => {
     agentPage({ ...suggestsHigh, queue_blocked: true });
     expect(useSuggestion()).toBeDisabled();

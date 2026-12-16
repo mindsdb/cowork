@@ -29,7 +29,7 @@ import { app, ipcMain, utilityProcess, type BrowserWindow } from 'electron';
 import { diagnostic } from '../../shared/diagnostics';
 import {
   ASK_ID_MAX_CHARS, CODEX_CONVERSATION_ID_PATTERN, COWORK_TOOLS, FLOW_AGENTS, HOSTED_HARNESSES, isOneOf, isServiceHarness, LAUNCH_FAILED_REASONS,
-  PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN, type HostedHarness, type SendRecordState,
+  parsePlanRestart, PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN, type HostedHarness, type SendRecordState,
 } from '../../shared/factory-contract';
 import type { BranchCheckAnswer } from '../../shared/factory-branch';
 import type { ChatDraftRead } from '../../shared/factory-chat-drafts';
@@ -1276,12 +1276,13 @@ export function registerFactoryLaunchHandlers(
 }
 
 /* The window's request to start an agent again for its plan's held
-   approval: the agent and the launch its row named, or null for one out of
-   shape. */
+   approval: the agent, the launch its row named and the picks the row's
+   plan_restart named, or null for one out of shape. */
 export function parsePlanRestartRequest(value: unknown): PlanRestartRequest | null {
   if (!record(value) || typeof value.sessionId !== 'string' || !SESSION_ID_PATTERN.test(value.sessionId)
     || !positive(value.launchSeq)) return null;
-  return { sessionId: value.sessionId, launchSeq: value.launchSeq };
+  const picks = parsePlanRestart(value);
+  return picks ? { sessionId: value.sessionId, launchSeq: value.launchSeq, effort: picks.effort, ultracode: picks.ultracode } : null;
 }
 
 /* Only the main window's top frame, on a document that can reach the
@@ -1522,8 +1523,9 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
   });
   registerFactoryResumeHandlers(resume, mainWindow);
   planRestart = createPlanRestart({
-    restart: (sessionId, launchSeq) => currentLauncher.restartAgent(sessionId, launchSeq),
+    restart: (request) => currentLauncher.restartAgent(request.sessionId, request.launchSeq, { effort: request.effort, ultracode: request.ultracode }),
     typeWhenReady: (sessionId, launchSeq, text) => resume.typeWhenReady(sessionId, launchSeq, text, HELD_GO_HOOK_WAIT_MS),
+    typed: (sessionId, launchSeq) => currentLauncher.planGoTyped(sessionId, launchSeq),
     untyped: (sessionId, launchSeq, text) => currentLauncher.planGoUntyped(sessionId, launchSeq, text),
   });
   registerFactoryPlanRestartHandler(planRestart, mainWindow);

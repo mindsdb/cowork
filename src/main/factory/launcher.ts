@@ -13,6 +13,7 @@ import {
   type HostedTraySendAnswer,
   type CoworkTools,
   type LaunchFailedReason,
+  type PlanRestart,
   type PluginSkill,
   type RefusedSkill,
   type RelaunchIntent,
@@ -538,15 +539,21 @@ export interface FactoryLauncher {
   /* Ends the running Claude Code process of this store's agent with no
      ended card, as the MindsHub resume does, and resumes its conversation,
      with no page opened. A held approval of the agent's plan starts it again
-     this way (plan-restart.ts). Only while the agent's tab runs the launch
-     `launchSeq`: any other answers not_found and ends nothing. A relaunch
-     that starts no process leaves the tab as one whose process exited
-     alone, so its page offers Resume. The answer says whether it ended the
+     this way (plan-restart.ts), on `picks`, which the agent's page shows as
+     its restart line from before the end (HostedAgentInfo.planRestart), and
+     the relaunch carries over while its answer holds the plan's go. Only
+     while the agent's tab runs the launch `launchSeq`: any other answers
+     not_found and ends nothing. A relaunch that starts no process takes the
+     restart line off and leaves the tab as one whose process exited alone,
+     so its page offers Resume. The answer says whether it ended the
      process, and it throws only once it began to end it. */
-  restartAgent(sessionId: string, launchSeq: number): Promise<AgentRestart>;
+  restartAgent(sessionId: string, launchSeq: number, picks: PlanRestart): Promise<AgentRestart>;
+  /* Takes the restart line off the agent's page once the plan's go typed
+     into the launch `launchSeq`. */
+  planGoTyped(sessionId: string, launchSeq: number): void;
   /* Shows `text` on the agent's page as the plan's go that Cowork didn't
-     type into the launch `launchSeq` (HostedAgentInfo.untypedPlanGo), while
-     that launch runs. */
+     type into the launch `launchSeq` (HostedAgentInfo.untypedPlanGo), in
+     place of the restart line, while that launch runs. */
   planGoUntyped(sessionId: string, launchSeq: number, text: string): void;
   /* Starts the session's agent again from its row in the session's newest
      launch, `seq`. Refused while the session has a live process or a start
@@ -622,6 +629,9 @@ export interface RelaunchOptions {
   /* The restore pass this relaunch belongs to (restore.ts), which reads the
      login shell again at most once (launchPreflight). */
   readonly restorePass?: RestorePass;
+  /* A plan's restart (restartAgent): its picks, which the new launch shows
+     as its restart line while the answer carries the plan's go. */
+  readonly planRestart?: PlanRestart;
 }
 
 /* One restore pass, which relaunches its agents one at a time. The first of
@@ -1563,6 +1573,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const trustStep = tab.info.trustStep === true;
     const resumable = !trustStep && cause === 'alone' && current && !quitting && exitCode !== 0;
     tab.keptForStartAgain = trustStep && cause === 'alone' && current && !quitting;
+    /* The launch a plan's restart ends keeps its restart line until the
+       relaunch carries it on; any other end, as the resumed launch's exit
+       before its go, takes it off. The page hears that before the exit. */
+    if (cause !== 'relaunch') markPlanRestart(tab, null);
     tab.info = { ...tab.info, running: false, exitCode, resumable };
     if (current && tab.rowState === 'confirmed' && deps.currentScope() === tab.scope) deps.emit({ type: 'exit', sessionId, exitCode, resumable });
     if (current && !quitting) deps.agentEnded?.(sessionId, resumable, comesBack(tab));
@@ -3170,7 +3184,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         info: {
           sessionId, launchSeq: answer.launch_seq, name: answer.name, flowAgent: answer.flow_agent, workItemId: answer.work_item_id,
           cliVersion: preflight.harnessVersion, model: answer.model, effort, ultracode: answer.ultracode,
-          permissionMode, cwd: answer.cwd, commit, untypedPlanGo: answer.untyped_plan_go ?? null, ...(pluginDisabled && { projectSkillsOff: true }),
+          permissionMode, cwd: answer.cwd, commit, untypedPlanGo: null,
+          /* A plan's restart carries its line onto the launch that takes the go. */
+          planRestart: answer.held_plan_go && options.planRestart ? options.planRestart : null,
+          ...(pluginDisabled && { projectSkillsOff: true }),
         },
         row: { harness_session_id: built.harnessSessionId, bypass_available: claudeBypassAvailable(built.args, permissionMode), cwd: answer.cwd, worktree: answer.worktree,
           extra_dirs: answer.extra_dirs, resume_effort: resumeEffort, permission_pick: answer.permission_pick, cowork_tools: coworkTools,
@@ -3258,6 +3275,24 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   async function endForRelaunch(tab: HostedTab, scope: string): Promise<boolean> {
     if (tab.host && !tab.exit) await ended(tab, null, 'relaunch');
     return deps.currentScope() === scope;
+  }
+
+  /* Sets or takes off a tab's restart line (HostedAgentInfo.planRestart),
+     and tells a page that shows the tab to read it again. */
+  function markPlanRestart(tab: HostedTab, picks: PlanRestart | null): void {
+    if ((tab.info.planRestart ?? null) === picks) return;
+    tab.info = { ...tab.info, planRestart: picks };
+    const { sessionId } = tab.info;
+    if (tabs.get(sessionId) === tab && tab.rowState === 'confirmed' && deps.currentScope() === tab.scope) deps.emit({ type: 'relaunched', sessionId });
+  }
+
+  /* Takes the restart line off the tab a plan's restart ended and off the
+     session's current tab, once the restart started nothing that takes the
+     go. */
+  function endPlanRestart(tab: HostedTab): void {
+    markPlanRestart(tab, null);
+    const current = tabs.get(tab.info.sessionId);
+    if (current && current !== tab) markPlanRestart(current, null);
   }
 
   /* Leaves a tab that endForRelaunch ended, and whose relaunch started no
@@ -3614,7 +3649,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         hostedProjectId: currentNotice?.hostedProjectId ?? tab?.hostedProjectId,
       });
     },
-    async restartAgent(sessionId, launchSeq) {
+    async restartAgent(sessionId, launchSeq, picks) {
       const scope = deps.currentScope();
       if (!scope || stopping || deps.quitting()) return { ended: false, result: { ok: false, reason: 'unavailable' } };
       const tab = currentTab(sessionId);
@@ -3623,22 +3658,33 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       if (!tab || tab.launchSeq !== launchSeq || !tab.host || tab.exit || (tab.info.harness ?? 'claude_code') !== 'claude_code') {
         return { ended: false, result: { ok: false, reason: 'not_found' } };
       }
+      /* The page reads Restarting from here, so the end never reads Ended. */
+      const planRestart = { effort: picks.effort, ultracode: picks.ultracode };
+      markPlanRestart(tab, planRestart);
       let result: ResumeResult;
       try {
         result = await endForRelaunch(tab, scope) ? await relaunch(sessionId, {
-          intent: 'resume', harness: 'claude_code', announce: false, seq: tab.launchSeq, hostedProjectId: tab.hostedProjectId,
+          intent: 'resume', harness: 'claude_code', announce: false, seq: tab.launchSeq, hostedProjectId: tab.hostedProjectId, planRestart,
         }) : { ok: false, reason: 'unavailable' };
       } catch (error) {
+        endPlanRestart(tab);
         offerResume(tab);
         throw error;
       }
-      if (!result.ok) offerResume(tab);
+      if (!result.ok) {
+        endPlanRestart(tab);
+        offerResume(tab);
+      }
       return { ended: true, result };
+    },
+    planGoTyped(sessionId, launchSeq) {
+      const tab = currentTab(sessionId);
+      if (tab?.launchSeq === launchSeq) markPlanRestart(tab, null);
     },
     planGoUntyped(sessionId, launchSeq, text) {
       const tab = currentTab(sessionId);
       if (!tab || tab.launchSeq !== launchSeq || !tab.host || tab.exit) return;
-      tab.info = { ...tab.info, untypedPlanGo: text };
+      tab.info = { ...tab.info, untypedPlanGo: text, planRestart: null };
       deps.emit({ type: 'relaunched', sessionId });
     },
     async reregisterTokens(beforeCredentialHandoff = false) {

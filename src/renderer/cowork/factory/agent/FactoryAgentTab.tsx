@@ -12,6 +12,7 @@ import { Tab, TabList, TabPanel, Tabs } from '../../components/ui/Tabs';
 import { GROUP_TONES } from '../agents/AgentRow';
 import { EndAgentAction } from '../agents/EndAgentConfirm';
 import { agentTitle, terminalPromptLine } from '../agents/agentsLabels';
+import { planRestartingLine } from './agentPage';
 import { agentStep, workItemAgents, writesCode } from '../../../../shared/factory-worktree';
 import { shownStep, stepsFor } from '../agentSteps';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
@@ -164,7 +165,8 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
     };
   }, [running, sessionId]);
   /* While the agent runs, main says `relaunched` when it changed what the
-     page shows of the running launch, such as a plan's go it didn't type
+     page shows of the running launch, such as a plan's restart
+     (HostedAgentInfo.planRestart) or a plan's go it didn't type
      (HostedAgentInfo.untypedPlanGo), and the tab reads the registry again. */
   useEffect(() => {
     if (!running) return;
@@ -292,7 +294,12 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   /* The agent runs or can come back: End agent shows, and the Chat's
      composer sends and keeps its unsent text. */
   const live = (!ends || exitedAlone) && row?.group !== 'ended';
-  const state = row?.line_code === 'ended_by_user' ? t('agent.ended')
+  /* While desktop main starts the agent again for its plan, from before it
+     ends the process until the new launch's go typed
+     (HostedAgentInfo.planRestart), the chip reads Restarting in place of
+     Ended, with the restart line as its title. */
+  const restarting = hosted?.planRestart ? planRestartingLine(t, title, hosted.planRestart) : null;
+  const state = restarting !== null ? t('agent.restarting') : row?.line_code === 'ended_by_user' ? t('agent.ended')
     : ends ? (hosted.exitCode === null ? t('agent.ended') : t('agent.exited', { code: hosted.exitCode }))
     : row?.state === 'needs_you' ? translateAgents('state.needs_you') : row?.state ? translateInbox('agentStates.' + row.state)
       : row ? t('groups.' + row.group, { ns: 'factoryAgents' }) : t('agent.running');
@@ -338,7 +345,9 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       {!terminalAlone && <h1 className="factory-agent-tab__title">{title}</h1>}
       {!terminalAlone && harness === 'anton' && <span className="factory-agent-tab__harness">{t('harnessMenu.anton')}</span>}
       {!terminalAlone && position >= 0 && <span className="factory-agent-tab__position">{t('agent.position', { position: position + 1, total })}</span>}
-      {!terminalAlone && <span role="status"><StatusDot tone={ends ? (exitedAlone ? 'warning' : 'muted') : row ? GROUP_TONES[row.group] : 'accent'}>{state}</StatusDot></span>}
+      {!terminalAlone && <span role="status" title={restarting ?? undefined}>
+        <StatusDot tone={restarting !== null ? 'accent' : ends ? (exitedAlone ? 'warning' : 'muted') : row ? GROUP_TONES[row.group] : 'accent'}>{state}</StatusDot>
+      </span>}
       <div className="factory-agent-tab__actions">
         {item && <span className="factory-agent-tab__mode">{translateInbox('modes.' + item.mode)}</span>}
         {resumable && resume.failed && !resume.dependency && <span className="factory-agent-tab__resume-failed" role="alert">{resumeFailedLine(resume, t)}</span>}

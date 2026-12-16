@@ -17,9 +17,9 @@ import {
 import { NO_RULE_ITEMS, addRuleItems, ruleItemTotal, type RuleItemCounts } from '../asks/ruleItemCounts';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import {
-  FLOW_AGENTS, HOSTED_HARNESSES, INBOX_NEW_LINE_CODES, LINEAR_CHANGE_LABELS, LINEAR_WRITE_KINDS, isOneOf, SESSION_STATES, STANDARD_KINDS, START_HARNESSES,
+  FLOW_AGENTS, HOSTED_HARNESSES, INBOX_NEW_LINE_CODES, LINEAR_CHANGE_LABELS, LINEAR_WRITE_KINDS, isOneOf, parsePlanRestart, SESSION_STATES, STANDARD_KINDS, START_HARNESSES,
   WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KINDS, type AgentLatestPage, type AnsweredPick, type FlowAgent,
-  type InboxNewLineCode, type InboxNewLineParams, type SessionState, type StartSignOff, type WorkItemSuggestion,
+  type InboxNewLineCode, type InboxNewLineParams, type PlanRestart, type SessionState, type StartSignOff, type WorkItemSuggestion,
 } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
 import { isRemindedLater } from '../../../../shared/factory-notifications';
@@ -162,19 +162,20 @@ export interface InboxAgent {
      (stoppedStartAgain()). */
   owes_start_line: boolean;
   /* An approval of the agent's own plan holds the process of the launch
-     `launch_seq` names (SnapshotSessionRow.plan_go_held): the newest plan
+     `launch_seq` names (SnapshotSessionRow.plan_restart): the newest plan
      ask the agent opened since that launch closed as answered with a held
-     approval. The window asks desktop main to end that process and start
-     the agent again when it turns true, and again at each change of the
-     agent's state while it stays true and no answer ended the process
-     (usePlanRestarts). False once a
-     later launch is on record, whether or not that launch carried the go
-     out: every relaunch of the conversation carries the go until a prompt
-     starts a turn (ClaudeRelaunchAnswer.held_plan_go). False too once that
-     launch closed, as after End agent or its process's own exit, while a
-     quit leaves it open; when the hold was discarded or the Terminal's
-     answer won; and on every row of a sidecar from before the field. */
-  plan_go_held: boolean;
+     approval, whose effort and Ultracode the agent starts again on. The
+     window asks desktop main to end that process and start the agent again
+     when it turns set, and again at each change of the agent's state while
+     it stays set and no answer ended the process (usePlanRestarts). null
+     once a later launch is on record, whether or not that launch carried
+     the go out: every relaunch of the conversation carries the go until a
+     prompt starts a turn (ClaudeRelaunchAnswer.held_plan_go). null too once
+     that launch closed, as after End agent or its process's own exit, while
+     a quit leaves it open; when the hold was discarded or the Terminal's
+     answer won; for picks out of shape; and on every row of a sidecar from
+     before the field. */
+  plan_restart: PlanRestart | null;
   watch_level: string;
   watch_cause: WatchCause | null;
   /* The sidecar has a Codex request hook whose telemetry did not arrive in time. */
@@ -593,7 +594,7 @@ function agent(value: unknown): InboxAgent {
     launch_seq: row.launch_seq === undefined || row.launch_seq === null ? null : count(row.launch_seq),
     trust_step: row.trust_step === true,
     owes_start_line: row.owes_start_line === true,
-    plan_go_held: row.plan_go_held === true,
+    plan_restart: parsePlanRestart(row.plan_restart) ?? null,
     watch_level: optionalText(row.watch_level) ?? '',
     watch_cause: known(WATCH_CAUSES, optionalText(row.watch_cause)),
     codex_telemetry_missing: row.codex_telemetry_missing === true,

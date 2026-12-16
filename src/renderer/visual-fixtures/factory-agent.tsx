@@ -30,6 +30,9 @@ import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFix
    ?case=checks the checks and refusals, a missing extra folder's included,
    ?case=extra-folders Project settings' Extra folders row in each state of
    R12-ExtraFolders (a capture picks, removes and saves to reach them),
+   ?case=plan-restart Build's page while Cowork starts it again on the rows
+   its plan's approval changed: the Restarting chip, whose title is the
+   restart line, and the Terminal's note,
    ?case=plan Build's own plan as its row above its Terminal (R14-AgentTerm),
    whose Details holds the plan in full, ?case=fix-plan Review's fix plan
    there, ?case=plan-cards a Claude Code agent's own plan and question alone:
@@ -548,7 +551,7 @@ function SuggestionUsed({ ask: used, children }: { ask: FactoryAsk; children: Re
   const [, setRows] = usePlanRowsDraft(used);
   useEffect(() => {
     const suggestion = used.plan_picks ? planSuggestion(used.plan_picks, openingPlanRows(used.plan_picks)) : null;
-    if (suggestion) setRows(suggestion);
+    if (suggestion) setRows(suggestion.rows);
   }, [used, setRows]);
   return children;
 }
@@ -682,6 +685,7 @@ const page = params.get('case') === 'plan-cards' ? <PlanCards /> : params.get('c
   </main>
 ) : (
   <main data-shot={params.get('case') === 'exited-alone' ? 'agent-exited-alone' : params.get('case') === 'codex-trust' ? 'agent-codex-trust'
+    : params.get('case') === 'plan-restart' ? 'agent-plan-restart'
     : planPage || signOffPage ? 'agent-' + params.get('case') : chatCase ? 'agent-chat' : 'agent-page'}
     style={{ height: planPage || signOffPage ? '100vh' : 620, width: 1100, display: 'flex', border: '1px solid var(--line)' }}>
     <FactoryAgentTab sessionId={fixtureAgent.sessionId} section={chatCase ? 'chat' : 'terminal'} active receipt={fixtureAgent}

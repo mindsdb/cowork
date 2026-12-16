@@ -149,6 +149,14 @@ const TOOL_NAME_HOOKS = new Set(['PreToolUse', 'PermissionRequest']);
    nothing and answer with no output, on the relay and on the cold path. */
 const TAP_ONLY_HOOKS = new Set(['PreToolUse', 'PermissionDenied']);
 
+/* The Claude hooks whose answer from the sidecar Claude Code reads on the
+   hook's stdout: a PermissionRequest's decision, and a PostToolUse's, which
+   stops the agent with `continue: false` and a stopReason after a plan
+   approval that restarts it (cowork-server's PostToolUse answer). Every
+   other hook prints nothing. scripts/factory-hook-relay-client.m prints the
+   same two. */
+const ANSWERED_HOOKS = new Set(['PermissionRequest', 'PostToolUse']);
+
 /* What a hook's observer may answer: a wait the hook's answer follows, as
    for a PreToolUse while Cowork's Enter is on its way to the pty
    (hook-relay.ts), or nothing. */
@@ -277,13 +285,16 @@ export async function runClaudeHook(
     if (remaining <= 0) return;
     const timeout = AbortSignal.timeout(remaining);
     const response = await postHook(socketPath, token, posted, disconnect ? AbortSignal.any([timeout, disconnect]) : timeout);
-    if (response.statusCode !== 200 || event.hook_event_name !== 'PermissionRequest') {
+    if (response.statusCode !== 200 || !ANSWERED_HOOKS.has(event.hook_event_name)) {
       response.destroy();
       return;
     }
     const answer = (await readBounded(response)).toString('utf8');
     const parsed: unknown = JSON.parse(answer);
-    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) return answer;
+    /* A PostToolUse the sidecar has nothing to say to answers {}, which
+       prints nothing, so Claude Code's transcript shows no hook output. */
+    if (!isRecord(parsed) || (event.hook_event_name === 'PostToolUse' && Object.keys(parsed).length === 0)) return;
+    return answer;
   } catch {
     // The Claude hook is observational. A missing or unresponsive sidecar must
     // let the CLI carry on, including its native dialog for a permission ask.

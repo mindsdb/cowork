@@ -212,7 +212,7 @@ export async function autoAnswerCall(ask: FactoryAsk, auto: AutoAnswer): Promise
     case 'approve_review_edits':
       return hasOpeningSequence(ask.opened_seq) ? { body: { decision: auto.decision, opened_seq: ask.opened_seq, by_auto: true } } : 'unsendable';
     case 'plan_accepted':
-      return { body: { decision: 'plan_accepted', by_auto: true, ...(auto.restart && { restart: auto.restart }) } };
+      return { body: { decision: 'plan_accepted', by_auto: true } };
     case 'answer':
       return { body: { answers: [{ index: 0, values: [auto.option], text: null }], by_auto: true } };
   }

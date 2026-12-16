@@ -130,6 +130,26 @@ describe.skipIf(process.platform === 'win32')('the Claude hook helper', () => {
     expect(reply).toBe('{"hookSpecificOutput":{"decision":{"behavior":"allow"}}}');
   });
 
+  /* A plan approval that restarts the agent stops it at the plan's
+     PostToolUse: Claude Code reads the stop from the hook's stdout
+     (cowork-server's PostToolUse answer). */
+  it("returns a PostToolUse's answer for Claude Code to read, and nothing for an empty one or another observational hook's", async () => {
+    const stop = '{"continue":false,"stopReason":"Restarting Build on effort high with Ultracode off."}';
+    let answer = stop;
+    await listen(join(factory, 'cowork.sock'), async (req, res) => {
+      for await (const _chunk of req) { /* Read the whole body. */ }
+      res.end(answer);
+    });
+    const postToolUse = JSON.stringify({ hook_event_name: 'PostToolUse', tool_name: 'ExitPlanMode', tool_use_id: 'toolu_1', tool_input: {}, tool_response: {} });
+    expect(await runClaudeHook(folder, Readable.from([postToolUse]))).toBe(stop);
+    expect(await runClaudeHook(folder, Readable.from(['{"hook_event_name":"Stop"}']))).toBeUndefined();
+    expect(await runClaudeHook(folder, Readable.from(['{"hook_event_name":"PostToolUseFailure"}']))).toBeUndefined();
+    for (const quiet of ['{}', '[]', 'null', 'not json']) {
+      answer = quiet;
+      expect(await runClaudeHook(folder, Readable.from([postToolUse]))).toBeUndefined();
+    }
+  });
+
   it('stays silent on missing listeners, refused credentials, and invalid input', async () => {
     const input = '{"hook_event_name":"PermissionRequest"}';
     expect(await runClaudeHook(folder, Readable.from([input]))).toBeUndefined();
@@ -254,7 +274,8 @@ describe.skipIf(process.platform === 'win32')('the Claude hook helper', () => {
     ];
     const answers = [];
     for (const hook of hooks) answers.push(await runClaudeHook(folder, Readable.from([JSON.stringify(hook)]), undefined, undefined, tap));
-    expect(answers).toEqual([undefined, undefined, undefined, undefined]);
+    /* The PostToolUse goes to the sidecar, whose answer Claude Code reads. */
+    expect(answers).toEqual([undefined, undefined, undefined, '{"hookSpecificOutput":{"permissionDecision":"deny"}}']);
     expect(received.map((body) => JSON.parse(body).hook_event_name)).toEqual(['PostToolUse']);
     expect(seen.map((hook) => [hook.event, hook.toolUseId, hook.agentId])).toEqual([
       ['PreToolUse', 'toolu_1', null], ['PreToolUse', null, 'a1'], ['PermissionDenied', 'toolu_1', null], ['PostToolUse', 'toolu_2', null],

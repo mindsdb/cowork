@@ -326,7 +326,7 @@ import {
   type FactorySkillLayers, type SkillLayer, type SkillLayerAnswer, type SkillLayerState, type SkillLayerUnavailable,
   type SkillLayerWinner, type SkillSourceUpdate, type SkillSourceUpdateRefusal, type WorkKind,
   CARD_CHANGED, DRAFT_PR_AGENTS, DRAFT_PR_MISSING, publishedBody, readDraftPr, WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KIND_FIXED,
-  type DraftPr, type WorkItemChangeRefusal,
+  type DraftPr, type WorkItemChangeRefusal, parsePlanRestart,
 } from './factory-contract';
 import { parseLibraryFolder, parseLibraryFolderListing, parseRefusal } from '../renderer/cowork/factory/projectSettings/libraryFolder';
 import {
@@ -854,16 +854,14 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       'import json',
       'from datetime import UTC, datetime',
       'from typing import get_args',
-      'from cowork.factory.ask_records import AutoAnswer, OpenAsk, PlanPicks, PlanRestart',
+      'from cowork.factory.ask_records import AutoAnswer, OpenAsk, PlanPicks',
       'from cowork.factory.events import HarnessPick',
       'from cowork.factory.handoffs import Suggestion, _proposal',
       'from cowork.factory.kind_pick_contract import StartPrefill',
       'from cowork.factory.schemas import FactoryState, TodayTotals',
       'from cowork.factory.work_item_contracts import WorkItem',
       'answers = [AutoAnswer(decision="start"), AutoAnswer(decision="sign_off"), AutoAnswer(decision="approve_review_edits"),',
-      '           AutoAnswer(decision="plan_accepted"),',
-      '           AutoAnswer(decision="plan_accepted", restart=PlanRestart(effort="max", ultracode=True)),',
-      '           AutoAnswer(decision="answer", option="peg")]',
+      '           AutoAnswer(decision="plan_accepted"), AutoAnswer(decision="answer", option="peg")]',
       'picks = [PlanPicks(running_effort="high", running_ultracode=False, suggested_effort="max", suggested_ultracode=True),',
       '         PlanPicks(running_effort=None, running_ultracode=True)]',
       'decisions = get_args(AutoAnswer.model_fields["decision"].annotation)',
@@ -883,7 +881,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       '              queue_blocked=False, opened_at=at)',
       'plan = OpenAsk(ask_id="plan", kind="plan_review", session_id="build", source="hook", agent_name="Build",',
       '               summary="ExitPlanMode", harness="claude_code", answerable_in=["inbox", "tab"], plan_picks=picks[0],',
-      '               auto=answers[4], **common)',
+      '               auto=answers[3], **common)',
       'handoff = OpenAsk(ask_id="next", kind="next_agent", source="sidecar", agent_name=None, summary="Start Answer",',
       '                  answerable_in=["inbox"], proposal=proposal, auto=answers[0], **common)',
       'state = FactoryState(as_of_seq=2, epoch=1, open_asks=[plan, handoff], today=TodayTotals(since=at))',
@@ -895,7 +893,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     for (const answer of answers) expect(parseAutoAnswer(answer)).toEqual(answer);
     for (const shown of picks) expect(parsePlanPicks(shown)).toEqual(shown);
     const [plan, handoff] = parseInboxSnapshot(state).open_asks;
-    expect([plan.plan_picks, plan.auto, handoff.auto]).toEqual([picks[0], answers[4], answers[0]]);
+    expect([plan.plan_picks, plan.auto, handoff.auto]).toEqual([picks[0], answers[3], answers[0]]);
     expect(handoff.proposal?.suggestion).toEqual({
       by: 'start_work', pick: { harness: 'claude_code', model: 'opus', effort: 'max', ultracode: true },
     } satisfies ProposalSuggestion);
@@ -1354,10 +1352,7 @@ describe('the factory launch contract with the sidecar', () => {
       { ...codexResume, harness_session_id: null, trust_step: true, ask_first: false },
     ] satisfies CodexRelaunchAnswer[];
     const held = { ...answer, permission_mode: 'plan', held_plan_go: { permission_mode: 'acceptEdits', line: 'Your plan is approved. Go on to Code.', note: 'Keep the old flag.' } } satisfies ClaudeRelaunchAnswer;
-    /* Auto's held approval on the person's own sign-in: the approval line the
-       page shows, untyped, with the process left in plan mode. */
-    const untyped = { ...answer, permission_mode: 'plan', untyped_plan_go: 'Your plan is approved. Go on to Code.' } satisfies ClaudeRelaunchAnswer;
-    const answers: RelaunchAnswer[] = [answer, held, untyped, ...codexAnswers];
+    const answers: RelaunchAnswer[] = [answer, held, ...codexAnswers];
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from typing import Literal, get_args, get_origin',
@@ -1378,7 +1373,7 @@ describe('the factory launch contract with the sidecar', () => {
       '    model = ClaudeRelaunchAnswer if body["harness"] == "claude_code" else CodexRelaunchAnswer',
       '    parsed = relaunch.validate_python(body)',
       '    assert type(parsed) is model, (body["harness"], type(parsed).__name__)',
-      '    plan_goes = {"held_plan_go", "untyped_plan_go"}',
+      '    plan_goes = {"held_plan_go"}',
       '    assert set(body) - plan_goes == set(model.model_fields) - plan_goes, (model.__name__, tuple(body), tuple(model.model_fields))',
       '    dumps.append(relaunch.dump_python(parsed, mode="json"))',
       'def values(annotation):',
@@ -1388,11 +1383,11 @@ describe('the factory launch contract with the sidecar', () => {
       'claude, codex = ClaudeRelaunchAnswer.model_fields, CodexRelaunchAnswer.model_fields',
       'print(json.dumps([HOSTED_TABS_RESTORABLE_PATH, HOSTED_TAB_RELAUNCH_PATH, HOSTED_TAB_REOPEN_PATH, NEWEST_LAUNCH_SEQ_HEADER, values(RelaunchIntent), values(RelaunchRefusal),',
       '    values(RestorableTab.model_fields["state"].annotation), [values(fields[name].annotation) for fields in (claude, codex) for name in ("effort", "resume_effort")],',
-      '    values(claude["permission_pick"].annotation), values(claude["permission_mode"].annotation), set(claude) - set(codex) == {"project_id", "launch_mode", "claude_config_dir", "held_plan_go", "untyped_plan_go"} and not set(codex) - set(claude),',
+      '    values(claude["permission_pick"].annotation), values(claude["permission_mode"].annotation), set(claude) - set(codex) == {"project_id", "launch_mode", "claude_config_dir", "held_plan_go"} and not set(codex) - set(claude),',
       '    RestorableTabs.model_validate(listed).model_dump(mode="json"), dumps,',
       '    [values(HeldPlanGo.model_fields["permission_mode"].annotation), sorted(HeldPlanGo.model_fields), "held_plan_go" in claude]]))',
     ].join('\n')], { input: JSON.stringify([list, request, bare, hostedRestore, [{ ...answer, project_id: null }, { ...held, project_id: null },
-      { ...untyped, project_id: null }, ...codexAnswers.map(body => ({ ...body, memory_without_plugin: null }))]]), encoding: 'utf8', timeout: 25_000 });
+      ...codexAnswers.map(body => ({ ...body, memory_without_plugin: null }))]]), encoding: 'utf8', timeout: 25_000 });
     const [listPath, relaunchPath, reopenPath, newestHeader, intents, refusals, states, efforts, picks, modes, sameFields, listDump, answerDumps, heldGo] = JSON.parse(output);
     /* A held approval's go: the modes it starts in, and its fields. Its line
        is the sidecar's own, which the desktop types as it comes. */
@@ -2977,15 +2972,16 @@ describe('the factory launch contract with the sidecar', () => {
     const plans = [
       { decision: 'plan_accepted' }, { decision: 'plan_accepted', note: 'Run the migration first.' },
       { decision: 'plan_accepted', restart: { effort: 'max', ultracode: true } }, { decision: 'plan_accepted', by_auto: true },
-      { decision: 'plan_accepted', by_auto: true, restart: { effort: 'low', ultracode: false } },
       { decision: 'send_back' }, { decision: 'send_back', note: 'Split the parser change out.' },
       { decision: 'send_back', note: emoji.repeat(PLAN_NOTE_MAX_CHARS) },
     ] satisfies PlanAnswer[];
     const refused = [
       { decision: 'send_back', note: emoji.repeat(PLAN_NOTE_MAX_CHARS + 1) }, { decision: 'plan_accepted', note: '   ' },
       { decision: 'plan_accepted', note: 'a\u0000b' },
-      /* Only an approval restarts the agent, and Auto only approves. */
+      /* Only an approval restarts the agent, and Auto only approves. Auto
+         approves a plan as shown, so its approval restarts nothing. */
       { decision: 'send_back', restart: { effort: 'high', ultracode: false } }, { decision: 'send_back', by_auto: true },
+      { decision: 'plan_accepted', by_auto: true, restart: { effort: 'low', ultracode: false } },
     ] satisfies PlanAnswer[];
     const replies: QuestionReply[] = [{ index: 0, values: ['streaming'], text: null }, { index: 1, values: [], text: 'typed answer' },
       { index: 2, values: ['a', 'b'], text: null }];
@@ -4489,22 +4485,31 @@ describe('the Agents list contract with the sidecar', () => {
     expect(rows).toBe('#/$defs/SnapshotSessionRow');
   }, 30_000);
 
-  /* The window starts an agent again while its row says plan_go_held
-     (usePlanRestarts). A field the sidecar renamed or dropped would read as
-     false on every row, and an agent whose plan's approval the sidecar holds
-     would wait in plan mode with nothing to start it again. */
-  it.skipIf(!sidecar)('reads the held plan go the paired sidecar puts on an agent row', () => {
-    const field = 'plan_go_held' satisfies keyof InboxAgent;
+  /* The window starts an agent again while its row says plan_restart
+     (usePlanRestarts), on the picks it names, which the agent's page shows
+     while it restarts. A field the sidecar renamed or dropped, or picks
+     dumped in another shape, would read as null on every row, and an agent
+     whose plan's approval the sidecar holds would wait with nothing to start
+     it again. The dumps are the sidecar's own SnapshotSessionRow's. */
+  it.skipIf(!sidecar)("reads the plan restart the paired sidecar puts on an agent row", () => {
+    const field = 'plan_restart' satisfies keyof InboxAgent;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
+      'from cowork.factory.ask_records import PlanRestart',
       'from cowork.factory.schemas import SnapshotSessionRow',
-      'print(json.dumps(SnapshotSessionRow.model_json_schema()["properties"].get(sys.argv[1])))',
+      'schema = SnapshotSessionRow.model_json_schema()',
+      'field = schema["properties"].get(sys.argv[1])',
+      'restart = PlanRestart(effort="xhigh", ultracode=True).model_dump(mode="json")',
+      'print(json.dumps([field is not None and field.get("default", "missing") is None, sys.argv[1] in schema.get("required", []),',
+      '                  sorted(PlanRestart.model_fields), restart]))',
     ].join('\n'), field], { encoding: 'utf8', timeout: 25_000 });
-    expect(JSON.parse(output)).toMatchObject({ type: 'boolean', default: false });
+    const [defaultsToNull, required, fields, restart] = JSON.parse(output);
+    expect([defaultsToNull, required, fields]).toEqual([true, false, ['effort', 'ultracode']]);
     const [held, free, older] = parseInboxSnapshot(snapshot({
-      sessions: [agent('s1', null, { plan_go_held: true }), agent('s2', null, { plan_go_held: false }), agent('s3', null)],
+      sessions: [agent('s1', null, { plan_restart: restart }), agent('s2', null, { plan_restart: null }), agent('s3', null)],
     })).sessions;
-    expect([held.plan_go_held, free.plan_go_held, older.plan_go_held]).toEqual([true, false, false]);
+    expect([held.plan_restart, free.plan_restart, older.plan_restart]).toEqual([{ effort: 'xhigh', ultracode: true }, null, null]);
+    expect(parsePlanRestart(restart)).toEqual({ effort: 'xhigh', ultracode: true });
   }, 30_000);
 
   /* Start again with no tab of the agent reads the row's action, state and
@@ -4999,12 +5004,21 @@ it.skipIf(!markerSidecar)('holds the same Factory API markers as the paired side
     + 'add each marker file to the side that lacks it').toEqual({ sidecarLacks: [], desktopLacks: [] });
 });
 
-/* The suggested picks and Auto marker says the same on each side, byte for
-   byte, so a change to its text on one side shows here. */
-it.skipIf(!markerSidecar)("holds the suggested picks and Auto marker's text byte for byte as the paired sidecar", () => {
-  const name = 'suggested-picks-and-auto.md';
-  const theirs = fs.readFileSync(path.join(markerSidecar!, 'cowork', 'factory', 'api_markers', name));
-  expect(fs.readFileSync(path.join(__dirname, '..', 'renderer', 'cowork', 'factory', 'api-markers', name))).toEqual(theirs);
+/* The suggested picks and Auto marker, and the plan approval as shown
+   marker, say the same on each side, byte for byte, so a change to their
+   text on one side shows here. */
+it.skipIf(!markerSidecar).each(['suggested-picks-and-auto.md', 'plan-approval-as-shown.md'])(
+  "holds the %s marker's text byte for byte as the paired sidecar", (name) => {
+    const theirs = fs.readFileSync(path.join(markerSidecar!, 'cowork', 'factory', 'api_markers', name));
+    expect(fs.readFileSync(path.join(__dirname, '..', 'renderer', 'cowork', 'factory', 'api-markers', name))).toEqual(theirs);
+  });
+
+/* This build approves a writer's plan as shown and restarts a changed row
+   through the sidecar's PostToolUse stop: its marker says so, so a sidecar
+   without the change reads as one this build is not written against
+   (factoryVersion.js). */
+it('names the plan approval as shown marker among the Factory API markers this build is written against', () => {
+  expect(FACTORY_API_MARKERS).toContain('plan-approval-as-shown');
 });
 
 /* Capture's bodies, a to-do's comments, their limits, routes and refusal

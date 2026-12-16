@@ -446,6 +446,22 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
       expect(existsSync(join(coldOut, 'stdin'))).toBe(false);
     });
 
+    /* A plan approval that restarts the agent stops it at the plan's
+       PostToolUse, which Claude Code reads from this client's stdout. */
+    it("prints a PostToolUse's answer from the warm relay, and nothing for another observational hook's", async ctx => {
+      if (compilerMissing) ctx.skip(compilerMissing);
+      const stop = '{"continue":false,"stopReason":"Restarting Build on effort high with Ultracode off."}';
+      sidecar.on('request', async (req, res) => {
+        for await (const _chunk of req) { /* Read the whole body. */ }
+        res.end(stop);
+      });
+      const postToolUse = JSON.stringify({ hook_event_name: 'PostToolUse', tool_name: 'ExitPlanMode', tool_input: {}, tool_response: {} });
+      expect(await runClient(peerChecker, args(relay.socketPath), postToolUse)).toMatchObject({ stdout: stop, code: 0 });
+      expect(await runClient(peerChecker, args(relay.socketPath), JSON.stringify({ hook_event_name: 'Stop' })))
+        .toMatchObject({ stdout: '', code: 0 });
+      expect(existsSync(join(coldOut, 'stdin'))).toBe(false);
+    });
+
     it('runs the hook cold with its whole body when the warm relay refuses the frame', async ctx => {
       if (compilerMissing) ctx.skip(compilerMissing);
       await relay.stop();

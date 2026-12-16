@@ -7,9 +7,12 @@
  *   cowork-hook.ts with those two arguments). Hook entries merge with the
  *   user's own. Observational hooks time out after 3 seconds and SessionEnd
  *   after 1.5; PermissionRequest waits up to a day for an answer from the
- *   tab or the Inbox. PostModelSwitch goes in only from Claude Code 2.1.251,
- *   and Interrupt, which a stopping Esc or Ctrl+C fires in place of Stop,
- *   only from 2.1.337.
+ *   tab or the Inbox. PostToolUse keeps the 3 seconds: the sidecar answers
+ *   it at once, and the hook prints that answer, which stops the agent after
+ *   a plan approval that restarts it (cowork-hook.ts's ANSWERED_HOOKS).
+ *   PostModelSwitch goes in only from Claude Code 2.1.251, and Interrupt,
+ *   which a stopping Esc or Ctrl+C fires in place of Stop, only from
+ *   2.1.337.
  * - The tool gate: PreToolUse for every tool, and from Claude Code 2.1.337
  *   PermissionDenied, each with TOOL_GATE_HOOK_TIMEOUT_SECONDS. A lone Enter
  *   that reaches a permission dialog approves it, and Claude Code 2.1.337
