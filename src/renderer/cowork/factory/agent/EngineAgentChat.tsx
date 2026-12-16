@@ -161,6 +161,8 @@ export function EngineAgentChat({ agent, inbox, authority, active = true, announ
           {inbox && cards && <FactoryAskCards retainStarts inAgentView announce={announce} onOpenWorkItem={inbox.showItem} asks={cards} onAnswer={inbox.answer} onOutcome={onOutcome} models={models} modelMeta={modelMeta}
             agentName={() => name} workItemTitle={(id, project) =>
               inbox.latest.find(entry => entry.item.id === id && entry.item.project_id === project)?.item.title}
+            workItemMode={(id, project) =>
+              inbox.latest.find(entry => entry.item.id === id && entry.item.project_id === project)?.item.mode}
             onOpenTerminal={onOpenTerminal} onOpenPage={onOpenPage} />}
           {session.pending_question && <QuestionCard key={session.pending_question.id} pending={session.pending_question} busy={answering}
             onAnswer={answers => perform(() => codingApi.answerQuestion(session.id, session.pending_question!.id, answers), true)} />}

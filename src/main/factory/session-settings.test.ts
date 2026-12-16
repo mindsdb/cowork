@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { realpath, stat } from 'node:fs/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildAskRules } from './ask-rules';
 import {
@@ -12,6 +13,7 @@ import {
   PERMISSION_REQUEST_TIMEOUT_SECONDS,
   SESSION_END_HOOK_TIMEOUT_SECONDS,
   TOOL_GATE_HOOK_TIMEOUT_SECONDS,
+  agentConfigCheck,
   buildSessionSettings,
   folderReachesAgentConfig,
   hookCommand,
@@ -19,6 +21,12 @@ import {
   realPathOfNearest,
   type SessionSettingsInput,
 } from './session-settings';
+
+/* The comparison's reads, counted where a test asks. */
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return { ...actual, realpath: vi.fn(actual.realpath), stat: vi.fn(actual.stat) };
+});
 
 const HOME = '/Users/tester/Library/Application Support/MindsHub Cowork/accounts/a1';
 const FOLDER = `${HOME}/factory/sessions/9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23`;
@@ -199,8 +207,8 @@ describe('memoryFolderReachesConfig', () => {
     `${ME}/.claude-memory`,
     `${ME}/.agents-notes`,
     `${ME}/.codexes`,
-  ])('keeps %s with the default folders', (folder) => {
-    expect(memoryFolderReachesConfig(folder, PLAIN, ME, 'linux')).toBe(false);
+  ])('keeps %s with the default folders', async (folder) => {
+    expect(await memoryFolderReachesConfig(folder, PLAIN, ME, 'linux')).toBe(false);
   });
 
   it.each([
@@ -225,76 +233,76 @@ describe('memoryFolderReachesConfig', () => {
     `${ME}/.agents`,
     `${ME}/.agents/skills`,
     `${ME}/.agents/skills/review`,
-  ])('drops %s with the default folders', (folder) => {
-    expect(memoryFolderReachesConfig(folder, PLAIN, ME, 'linux')).toBe(true);
+  ])('drops %s with the default folders', async (folder) => {
+    expect(await memoryFolderReachesConfig(folder, PLAIN, ME, 'linux')).toBe(true);
   });
 
-  it('reads the folders the tab environment moves', () => {
+  it('reads the folders the tab environment moves', async () => {
     const reaches = (folder: string) => memoryFolderReachesConfig(folder, MOVED, ME, 'linux');
-    expect(reaches(`${ME}/claude-config`)).toBe(true);
-    expect(reaches(`${ME}/claude-config/agents`)).toBe(true);
-    expect(reaches(`${ME}/claude-config/projects`)).toBe(true);
-    expect(reaches(`${ME}/claude-config/projects/-Users-me-src-repo/memory`)).toBe(false);
-    expect(reaches(`${ME}/plugin-cache`)).toBe(true);
-    expect(reaches(`${ME}/plugin-cache/some-plugin/skills`)).toBe(true);
-    expect(reaches(`${ME}/codex-home`)).toBe(true);
-    expect(reaches(`${ME}/codex-home/prompts`)).toBe(true);
-    expect(reaches(`${ME}/.agents/skills`)).toBe(true);
-    expect(reaches(`${ME}/notes/claude-memory`)).toBe(false);
+    expect(await reaches(`${ME}/claude-config`)).toBe(true);
+    expect(await reaches(`${ME}/claude-config/agents`)).toBe(true);
+    expect(await reaches(`${ME}/claude-config/projects`)).toBe(true);
+    expect(await reaches(`${ME}/claude-config/projects/-Users-me-src-repo/memory`)).toBe(false);
+    expect(await reaches(`${ME}/plugin-cache`)).toBe(true);
+    expect(await reaches(`${ME}/plugin-cache/some-plugin/skills`)).toBe(true);
+    expect(await reaches(`${ME}/codex-home`)).toBe(true);
+    expect(await reaches(`${ME}/codex-home/prompts`)).toBe(true);
+    expect(await reaches(`${ME}/.agents/skills`)).toBe(true);
+    expect(await reaches(`${ME}/notes/claude-memory`)).toBe(false);
   });
 
   /* The sidecar reads its own environment, which it inherits from desktop
      main, so the check must read the tab's alone. */
-  it("reads the tab's environment, never this process's", () => {
+  it("reads the tab's environment, never this process's", async () => {
     vi.stubEnv('HOME', '/Users/someone-else');
     vi.stubEnv('CLAUDE_CONFIG_DIR', `${ME}/.claude`);
     vi.stubEnv('CODEX_HOME', `${ME}/.codex`);
-    expect(memoryFolderReachesConfig(`${ME}/claude-config/agents`, MOVED, ME, 'linux')).toBe(true);
-    expect(memoryFolderReachesConfig(`${ME}/codex-home/prompts`, MOVED, ME, 'linux')).toBe(true);
-    expect(memoryFolderReachesConfig(`${ME}/claude-config/projects/-Users-me-src-repo`, MOVED, ME, 'linux')).toBe(false);
+    expect(await memoryFolderReachesConfig(`${ME}/claude-config/agents`, MOVED, ME, 'linux')).toBe(true);
+    expect(await memoryFolderReachesConfig(`${ME}/codex-home/prompts`, MOVED, ME, 'linux')).toBe(true);
+    expect(await memoryFolderReachesConfig(`${ME}/claude-config/projects/-Users-me-src-repo`, MOVED, ME, 'linux')).toBe(false);
   });
 
-  it('takes the given home folder when the environment names none', () => {
-    expect(memoryFolderReachesConfig(`${ME}/.claude/agents`, {}, ME, 'linux')).toBe(true);
-    expect(memoryFolderReachesConfig(`${ME}/.codex`, { HOME: 'relative/home' }, ME, 'linux')).toBe(true);
-    expect(memoryFolderReachesConfig(`${ME}/notes`, {}, ME, 'linux')).toBe(false);
+  it('takes the given home folder when the environment names none', async () => {
+    expect(await memoryFolderReachesConfig(`${ME}/.claude/agents`, {}, ME, 'linux')).toBe(true);
+    expect(await memoryFolderReachesConfig(`${ME}/.codex`, { HOME: 'relative/home' }, ME, 'linux')).toBe(true);
+    expect(await memoryFolderReachesConfig(`${ME}/notes`, {}, ME, 'linux')).toBe(false);
   });
 
-  it('ignores a relative CLAUDE_CONFIG_DIR or CODEX_HOME, as Claude Code and Codex do', () => {
+  it('ignores a relative CLAUDE_CONFIG_DIR or CODEX_HOME, as Claude Code and Codex do', async () => {
     const relative = { HOME: ME, CLAUDE_CONFIG_DIR: 'claude-config', CODEX_HOME: 'codex-home' };
-    expect(memoryFolderReachesConfig(`${ME}/.claude/agents`, relative, ME, 'linux')).toBe(true);
-    expect(memoryFolderReachesConfig(`${ME}/.codex/prompts`, relative, ME, 'linux')).toBe(true);
+    expect(await memoryFolderReachesConfig(`${ME}/.claude/agents`, relative, ME, 'linux')).toBe(true);
+    expect(await memoryFolderReachesConfig(`${ME}/.codex/prompts`, relative, ME, 'linux')).toBe(true);
   });
 
   /* Windows makes a link only with a privilege CI's user lacks. */
-  it.skipIf(process.platform === 'win32')('follows a link to a config folder on this computer, and keeps names that do not exist yet', () => {
+  it.skipIf(process.platform === 'win32')('follows a link to a config folder on this computer, and keeps names that do not exist yet', async () => {
     const home = realpathSync(mkdtempSync(join(tmpdir(), 'memory-folder-')));
     try {
       const config = join(home, 'claude-config');
       mkdirSync(join(config, 'projects', 'repo'), { recursive: true });
       symlinkSync(config, join(home, 'dotfiles'));
       const env = { HOME: home, CLAUDE_CONFIG_DIR: config };
-      expect(memoryFolderReachesConfig(join(home, 'dotfiles', 'agents'), env, home)).toBe(true);
-      expect(memoryFolderReachesConfig(join(home, 'dotfiles'), env, home)).toBe(true);
-      expect(memoryFolderReachesConfig(join(home, 'dotfiles', 'projects', 'repo', 'memory'), env, home)).toBe(false);
-      expect(realPathOfNearest(join(home, 'dotfiles', 'new', 'memory'))).toBe(join(config, 'new', 'memory'));
-      expect(memoryFolderReachesConfig(join(home, 'notes'), env, home)).toBe(false);
+      expect(await memoryFolderReachesConfig(join(home, 'dotfiles', 'agents'), env, home)).toBe(true);
+      expect(await memoryFolderReachesConfig(join(home, 'dotfiles'), env, home)).toBe(true);
+      expect(await memoryFolderReachesConfig(join(home, 'dotfiles', 'projects', 'repo', 'memory'), env, home)).toBe(false);
+      expect(await realPathOfNearest(join(home, 'dotfiles', 'new', 'memory'))).toBe(join(config, 'new', 'memory'));
+      expect(await memoryFolderReachesConfig(join(home, 'notes'), env, home)).toBe(false);
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
   });
 
-  it('folds case and the Unicode form on macOS, folds case on Windows, and folds neither on Linux', () => {
-    expect(memoryFolderReachesConfig(`${ME}/.CLAUDE/Agents`, PLAIN, ME, 'darwin')).toBe(true);
-    expect(memoryFolderReachesConfig(`${ME}/.Codex`, PLAIN, ME, 'darwin')).toBe(true);
-    expect(memoryFolderReachesConfig(`${ME}/.CLAUDE/Projects/-Users-me-src-repo`, PLAIN, ME, 'darwin')).toBe(false);
-    expect(memoryFolderReachesConfig(`${ME}/.CLAUDE/agents`, PLAIN, ME, 'linux')).toBe(false);
+  it('folds case and the Unicode form on macOS, folds case on Windows, and folds neither on Linux', async () => {
+    expect(await memoryFolderReachesConfig(`${ME}/.CLAUDE/Agents`, PLAIN, ME, 'darwin')).toBe(true);
+    expect(await memoryFolderReachesConfig(`${ME}/.Codex`, PLAIN, ME, 'darwin')).toBe(true);
+    expect(await memoryFolderReachesConfig(`${ME}/.CLAUDE/Projects/-Users-me-src-repo`, PLAIN, ME, 'darwin')).toBe(false);
+    expect(await memoryFolderReachesConfig(`${ME}/.CLAUDE/agents`, PLAIN, ME, 'linux')).toBe(false);
     /* é composed in HOME and decomposed in the folder. */
     const composed = { HOME: '/Users/zo\u00e9' };
-    expect(memoryFolderReachesConfig('/Users/zoe\u0301/.claude/agents', composed, ME, 'darwin')).toBe(true);
-    expect(memoryFolderReachesConfig('/Users/zoe\u0301/.claude/agents', composed, ME, 'linux')).toBe(false);
-    expect(memoryFolderReachesConfig('c:\\users\\ME\\.Claude\\agents', {}, 'C:\\Users\\me', 'win32')).toBe(true);
-    expect(memoryFolderReachesConfig('C:\\Users\\me\\.claude\\projects\\C--src-repo', {}, 'C:\\Users\\me', 'win32')).toBe(false);
+    expect(await memoryFolderReachesConfig('/Users/zoe\u0301/.claude/agents', composed, ME, 'darwin')).toBe(true);
+    expect(await memoryFolderReachesConfig('/Users/zoe\u0301/.claude/agents', composed, ME, 'linux')).toBe(false);
+    expect(await memoryFolderReachesConfig('c:\\users\\ME\\.Claude\\agents', {}, 'C:\\Users\\me', 'win32')).toBe(true);
+    expect(await memoryFolderReachesConfig('C:\\Users\\me\\.claude\\projects\\C--src-repo', {}, 'C:\\Users\\me', 'win32')).toBe(false);
   });
 });
 
@@ -334,8 +342,8 @@ describe('folderReachesAgentConfig', () => {
     [`${ME}/.agents/skills`, MOVED, 'agent_config', `${ME}/.agents`],
     /* Claude Code's config folder answers first. */
     [`${ME}/dotfiles`, { ...MOVED, CODEX_HOME: `${ME}/dotfiles/codex` }, 'claude_config', `${ME}/dotfiles/claude`],
-  ] as const)('answers %s, with the environment %o, as %s for %s', (folder, env, reach, configFolder) => {
-    expect(folderReachesAgentConfig(folder, env, ME, 'linux')).toEqual({ reach, configFolder });
+  ] as const)('answers %s, with the environment %o, as %s for %s', async (folder, env, reach, configFolder) => {
+    expect(await folderReachesAgentConfig(folder, env, ME, 'linux')).toEqual({ reach, configFolder });
   });
 
   it.each([
@@ -346,32 +354,32 @@ describe('folderReachesAgentConfig', () => {
     `${ME}/.claude-notes`,
     `${ME}/.codex-notes`,
     `${ME}/.agents notes`,
-  ])('lets %s beside the config folders through', (folder) => {
-    expect(folderReachesAgentConfig(folder, PLAIN, ME, 'linux')).toBeNull();
+  ])('lets %s beside the config folders through', async (folder) => {
+    expect(await folderReachesAgentConfig(folder, PLAIN, ME, 'linux')).toBeNull();
   });
 
-  it("reads the tab's environment, never this process's", () => {
+  it("reads the tab's environment, never this process's", async () => {
     vi.stubEnv('HOME', '/Users/someone-else');
     vi.stubEnv('CLAUDE_CONFIG_DIR', `${ME}/.claude`);
     try {
-      expect(folderReachesAgentConfig(`${ME}/dotfiles`, MOVED, ME, 'linux')?.reach).toBe('claude_config');
+      expect((await folderReachesAgentConfig(`${ME}/dotfiles`, MOVED, ME, 'linux'))?.reach).toBe('claude_config');
       /* ~/.claude is no config folder of a tab whose shell moves it. */
-      expect(folderReachesAgentConfig(`${ME}/.claude/projects`, MOVED, ME, 'linux')).toBeNull();
+      expect(await folderReachesAgentConfig(`${ME}/.claude/projects`, MOVED, ME, 'linux')).toBeNull();
     } finally {
       vi.unstubAllEnvs();
     }
   });
 
-  it('folds case and the Unicode form on macOS, folds case on Windows, and folds neither on Linux', () => {
-    expect(folderReachesAgentConfig(`${ME}/.CLAUDE`, PLAIN, ME, 'darwin')?.reach).toBe('claude_config');
-    expect(folderReachesAgentConfig(`${ME}/.Codex/Prompts`, PLAIN, ME, 'darwin')?.reach).toBe('agent_config');
-    expect(folderReachesAgentConfig(`${ME}/.CLAUDE`, PLAIN, ME, 'linux')).toBeNull();
-    expect(folderReachesAgentConfig('/Users/zoe\u0301/.claude', { HOME: '/Users/zo\u00e9' }, ME, 'darwin')?.reach).toBe('claude_config');
-    expect(folderReachesAgentConfig('c:\\users\\ME\\.Claude', {}, 'C:\\Users\\me', 'win32')?.reach).toBe('claude_config');
+  it('folds case and the Unicode form on macOS, folds case on Windows, and folds neither on Linux', async () => {
+    expect((await folderReachesAgentConfig(`${ME}/.CLAUDE`, PLAIN, ME, 'darwin'))?.reach).toBe('claude_config');
+    expect((await folderReachesAgentConfig(`${ME}/.Codex/Prompts`, PLAIN, ME, 'darwin'))?.reach).toBe('agent_config');
+    expect(await folderReachesAgentConfig(`${ME}/.CLAUDE`, PLAIN, ME, 'linux')).toBeNull();
+    expect((await folderReachesAgentConfig('/Users/zoe\u0301/.claude', { HOME: '/Users/zo\u00e9' }, ME, 'darwin'))?.reach).toBe('claude_config');
+    expect((await folderReachesAgentConfig('c:\\users\\ME\\.Claude', {}, 'C:\\Users\\me', 'win32'))?.reach).toBe('claude_config');
   });
 
   /* Windows makes a link only with a privilege CI's user lacks. */
-  it.skipIf(process.platform === 'win32')('follows a link both ways on this computer', () => {
+  it.skipIf(process.platform === 'win32')('follows a link both ways on this computer', async () => {
     const home = realpathSync(mkdtempSync(join(tmpdir(), 'library-config-')));
     try {
       const config = join(home, 'dotfiles', 'claude');
@@ -382,12 +390,32 @@ describe('folderReachesAgentConfig', () => {
       symlinkSync(join(home, 'notes', 'claude'), join(home, 'config-in-notes'));
       const env = { HOME: home, CLAUDE_CONFIG_DIR: config };
       /* A Library folder that links to the config folder, or to a folder that holds it. */
-      expect(folderReachesAgentConfig(join(home, 'linked-config'), env, home)?.reach).toBe('claude_config');
-      expect(folderReachesAgentConfig(join(home, 'linked-dotfiles'), env, home)?.reach).toBe('claude_config');
+      expect((await folderReachesAgentConfig(join(home, 'linked-config'), env, home))?.reach).toBe('claude_config');
+      expect((await folderReachesAgentConfig(join(home, 'linked-dotfiles'), env, home))?.reach).toBe('claude_config');
       /* A config folder the shell names through a link into the Library folder. */
-      expect(folderReachesAgentConfig(join(home, 'notes'), { HOME: home, CLAUDE_CONFIG_DIR: join(home, 'config-in-notes') }, home)?.reach)
+      expect((await folderReachesAgentConfig(join(home, 'notes'), { HOME: home, CLAUDE_CONFIG_DIR: join(home, 'config-in-notes') }, home))?.reach)
         .toBe('claude_config');
-      expect(folderReachesAgentConfig(join(home, 'notes'), env, home)).toBeNull();
+      expect(await folderReachesAgentConfig(join(home, 'notes'), env, home)).toBeNull();
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  /* Claude Code writes only where the link points, and the sidecar's listing
+     skips links, so nothing it writes would list. cowork-server's
+     codex_config.within walks the resolved path's folders too. */
+  it.skipIf(process.platform === 'win32')('lets a Library folder through when the config folder only links out of it', async () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'library-config-')));
+    try {
+      const config = join(home, 'dotfiles', 'claude');
+      mkdirSync(config, { recursive: true });
+      mkdirSync(join(home, 'notes'));
+      symlinkSync(config, join(home, 'notes', 'claude'));
+      const env = { HOME: home, CLAUDE_CONFIG_DIR: join(home, 'notes', 'claude') };
+      expect(await folderReachesAgentConfig(join(home, 'notes'), env, home)).toBeNull();
+      expect(await memoryFolderReachesConfig(join(home, 'notes'), env, home)).toBe(false);
+      /* The folder the link points to still counts. */
+      expect((await folderReachesAgentConfig(join(home, 'dotfiles'), env, home))?.reach).toBe('claude_config');
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
@@ -396,7 +424,7 @@ describe('folderReachesAgentConfig', () => {
   /* macOS reaches every folder of the Data volume at /System/Volumes/Data
      too, a spelling no link resolves, so the folder's identity decides. */
   it.skipIf(process.platform !== 'darwin' || !existsSync('/System/Volumes/Data'))(
-    "counts the Data volume's path to a config folder as that folder, both ways, and in the memory folder check", () => {
+    "counts the Data volume's path to a config folder as that folder, both ways, and in the memory folder check", async () => {
       const home = realpathSync(mkdtempSync(join(tmpdir(), 'library-config-')));
       const data = `/System/Volumes/Data${home}`;
       try {
@@ -405,21 +433,77 @@ describe('folderReachesAgentConfig', () => {
         mkdirSync(join(home, 'notes'));
         const env = { HOME: home };
         expect(existsSync(join(data, '.claude'))).toBe(true);
-        expect(folderReachesAgentConfig(join(data, '.claude'), env, home)?.reach).toBe('claude_config');
-        expect(folderReachesAgentConfig(data, env, home)?.reach).toBe('claude_config');
-        expect(folderReachesAgentConfig(join(data, '.codex', 'prompts'), env, home)?.reach).toBe('agent_config');
-        expect(folderReachesAgentConfig(join(home, '.claude'), { HOME: home, CLAUDE_CONFIG_DIR: join(data, '.claude') }, home)?.reach)
+        expect((await folderReachesAgentConfig(join(data, '.claude'), env, home))?.reach).toBe('claude_config');
+        expect((await folderReachesAgentConfig(data, env, home))?.reach).toBe('claude_config');
+        expect((await folderReachesAgentConfig(join(data, '.codex', 'prompts'), env, home))?.reach).toBe('agent_config');
+        expect((await folderReachesAgentConfig(join(home, '.claude'), { HOME: home, CLAUDE_CONFIG_DIR: join(data, '.claude') }, home))?.reach)
           .toBe('claude_config');
-        expect(folderReachesAgentConfig(join(data, 'notes'), env, home)).toBeNull();
-        expect(memoryFolderReachesConfig(join(data, '.claude', 'agents'), env, home)).toBe(true);
-        expect(memoryFolderReachesConfig(join(data, '.claude', 'projects'), env, home)).toBe(true);
-        expect(memoryFolderReachesConfig(join(data, '.claude', 'projects', 'repo', 'memory'), env, home)).toBe(false);
-        expect(memoryFolderReachesConfig(join(data, 'notes'), env, home)).toBe(false);
+        expect(await folderReachesAgentConfig(join(data, 'notes'), env, home)).toBeNull();
+        expect(await memoryFolderReachesConfig(join(data, '.claude', 'agents'), env, home)).toBe(true);
+        expect(await memoryFolderReachesConfig(join(data, '.claude', 'projects'), env, home)).toBe(true);
+        expect(await memoryFolderReachesConfig(join(data, '.claude', 'projects', 'repo', 'memory'), env, home)).toBe(false);
+        expect(await memoryFolderReachesConfig(join(data, 'notes'), env, home)).toBe(false);
       } finally {
         rmSync(home, { recursive: true, force: true });
       }
     },
   );
+});
+
+describe('agentConfigCheck', () => {
+  const ME = '/Users/me';
+  /* A login shell that moves every folder the check reads. */
+  const MOVED = {
+    HOME: ME,
+    CLAUDE_CONFIG_DIR: `${ME}/dotfiles/claude`,
+    CLAUDE_CODE_PLUGIN_CACHE_DIR: `${ME}/plugin-cache`,
+    CODEX_HOME: `${ME}/codex-home`,
+  };
+  const CLAUDE_CONFIG = { reach: 'claude_config', configFolder: `${ME}/dotfiles/claude` } as const;
+  const PLUGINS = { reach: 'agent_config', configFolder: `${ME}/plugin-cache` } as const;
+  const CODEX_HOME = { reach: 'agent_config', configFolder: `${ME}/codex-home` } as const;
+  const AGENTS = { reach: 'agent_config', configFolder: `${ME}/.agents` } as const;
+
+  /* Each harness's tab loads its own config folders, and a folder any tab
+     may meet, as the Library folder row's Save asks, is checked against
+     every one of them. */
+  it.each([
+    [`${ME}/dotfiles`, { claude_code: CLAUDE_CONFIG, codex_tab: null, every_harness: CLAUDE_CONFIG }],
+    [`${ME}/plugin-cache/some-plugin`, { claude_code: PLUGINS, codex_tab: null, every_harness: PLUGINS }],
+    [`${ME}/codex-home/prompts`, { claude_code: null, codex_tab: CODEX_HOME, every_harness: CODEX_HOME }],
+    [`${ME}/.agents`, { claude_code: null, codex_tab: AGENTS, every_harness: AGENTS }],
+    [`${ME}/notes`, { claude_code: null, codex_tab: null, every_harness: null }],
+  ] as const)('checks %s against the folders each harness loads', async (folder, answers) => {
+    for (const harness of ['claude_code', 'codex_tab', 'every_harness'] as const) {
+      expect(await agentConfigCheck(MOVED, ME, harness, 'linux')(folder)).toEqual(answers[harness]);
+    }
+  });
+
+  /* Each folder's links and identity are read once per check, however many
+     folders it compares, so a slow volume costs one wait per path. */
+  it.skipIf(process.platform === 'win32')('reads each path once per check', async () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'library-config-')));
+    try {
+      mkdirSync(join(home, '.claude'), { recursive: true });
+      const env = { HOME: home };
+      const folders = [join(home, 'notes'), join(home, 'notes'), join(home, 'papers'), join(home, 'work', 'notes')];
+      vi.mocked(realpath).mockClear();
+      vi.mocked(stat).mockClear();
+      const reaches = agentConfigCheck(env, home, 'every_harness');
+      for (const folder of folders) expect(await reaches(folder)).toBeNull();
+      const counts = (calls: readonly (readonly unknown[])[]) => {
+        const seen = new Map<string, number>();
+        for (const [path] of calls) seen.set(String(path), (seen.get(String(path)) ?? 0) + 1);
+        return [...seen.values()];
+      };
+      expect(vi.mocked(realpath).mock.calls.length).toBeGreaterThan(0);
+      expect(vi.mocked(stat).mock.calls.length).toBeGreaterThan(0);
+      expect(counts(vi.mocked(realpath).mock.calls).every((count) => count === 1)).toBe(true);
+      expect(counts(vi.mocked(stat).mock.calls).every((count) => count === 1)).toBe(true);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('hookCommand', () => {

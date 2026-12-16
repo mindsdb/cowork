@@ -97,9 +97,11 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
       return { name: agent.name, flowAgent: agent.flow_agent, workItemTitle: workItem?.item.title ?? null,
         projectLabel: projectName?.(agent.project_id) ?? null, projectId: agent.project_id, state: agent.state };
     };
+    const latestItem = (id: string, projectId: string) =>
+      inbox.latest.find(entry => entry.item.id === id && entry.item.project_id === projectId)?.item;
     return <WorkItemsList inbox={inbox} projectName={projectName} notice={storeKey !== undefined && <RestoreCard key={storeKey} noticeAgent={noticeAgent} />}>
       {storeKey !== undefined && <FactoryAskCards key={JSON.stringify([storeKey, load.snapshot?.epoch, tab, inbox.chips])} retainStarts autoStarts={autoStarts} onOpenWorkItem={inbox.showItem} asks={handoffs} onAnswer={answer}
-        workItemTitle={(id, projectId) => inbox.latest.find(entry => entry.item.id === id && entry.item.project_id === projectId)?.item.title}
+        workItemTitle={(id, projectId) => latestItem(id, projectId)?.title} workItemMode={(id, projectId) => latestItem(id, projectId)?.mode}
         models={models} modelMeta={modelMeta} onOutcome={onLaunchOutcome}
         onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal} />}
       {storeKey !== undefined && (tab === 'open' || tab === 'all') && Array.from(byProject)
@@ -148,11 +150,11 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     {/* Undo for a change card's row on this work item, above its asks: the same Undo as the card's in the coordinator's panel. */}
     <WorkItemChangeReceipts cards={load.snapshot?.recent_change_cards ?? []} workItemId={id} />
     {storeKey !== undefined
-      ? <WorkItemStartAsks storeKey={storeKey} workItemId={id} workItemTitle={entry?.item.title} projectId={entry?.item.project_id} repositories={entry?.item.repositories} asks={asks} notification={target}
+      ? <WorkItemStartAsks storeKey={storeKey} workItemId={id} workItemTitle={entry?.item.title} workItemMode={entry?.item.mode} projectId={entry?.item.project_id} repositories={entry?.item.repositories} asks={asks} notification={target}
           answer={answer} prompts={prompts} agentName={agentName} closeRequests={closeRequests} agentRow={agentRow} onOpenPage={onOpenPage}
           models={models} modelMeta={modelMeta} onStarted={onStarted} workItem={entry?.item} live={load.live} />
       : prompts.length + closeRequests.length > 0 && <FactoryAskCards layout="rows" asks={[...prompts, ...closeRequests]} onAnswer={answer}
-          agentName={agentName} agentRow={agentRow} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal}
+          workItemMode={() => entry?.item.mode} agentName={agentName} agentRow={agentRow} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal}
           onOpenPage={onOpenPage} />}
   </>;
   return <>

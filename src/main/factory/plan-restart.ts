@@ -1,6 +1,6 @@
 import { diagnostic } from '../../shared/diagnostics';
 import type { HeldPlanGo } from '../../shared/factory-contract';
-import { planRestartEnded, type PlanRestartOutcome, type PlanRestartRequest, type ResumeResult } from '../../shared/factory-launch';
+import { planRestartEnded, planRestartKey, type PlanRestartOutcome, type PlanRestartRequest, type ResumeResult } from '../../shared/factory-launch';
 
 /*
  * The start again of a Claude Code writer whose own plan was approved with
@@ -74,10 +74,6 @@ export function heldGoText(go: HeldPlanGo, note: string | null): string {
   return note ? go.line + '\n\n' + note : go.line;
 }
 
-function launchKey(sessionId: string, launchSeq: number): string {
-  return sessionId + ':' + launchSeq;
-}
-
 export function createPlanRestart(deps: PlanRestartDeps): PlanRestart {
   /* Each start again this run began, by agent and launch, with its outcome:
      while it runs, and after it once it ended the launch's process. */
@@ -85,8 +81,8 @@ export function createPlanRestart(deps: PlanRestartDeps): PlanRestart {
   /* Each launch whose go's line this run typed, by agent and launch. */
   const typed = new Set<string>();
   /* Each launch this run logged as not_found, by agent and launch. Every
-     window asks again for such a launch at each change of its row, and each
-     answer ends nothing, so the launch logs once. */
+     window asks again for such a launch at each change of the agent's
+     state, and each answer ends nothing, so the launch logs once. */
   const loggedNotFound = new Set<string>();
 
   /* A restart that threw answers `unavailable`, so the outcome a second
@@ -102,7 +98,7 @@ export function createPlanRestart(deps: PlanRestartDeps): PlanRestart {
     }
     const { ended, result } = restarted;
     if (result.ok) return { kind: 'restarted' };
-    const key = launchKey(sessionId, launchSeq);
+    const key = planRestartKey({ sessionId, launchSeq });
     if (result.reason !== 'not_found' || !loggedNotFound.has(key)) {
       if (result.reason === 'not_found') loggedNotFound.add(key);
       diagnostic(LOGGER, 'WARNING', 'factory_plan_restart_failed', { session_id: sessionId, relaunch_reason: result.reason, ended });
@@ -117,7 +113,7 @@ export function createPlanRestart(deps: PlanRestartDeps): PlanRestart {
        before the launch's tab was ready, leaves no outcome, so a later
        request tries again. */
     request(request) {
-      const key = launchKey(request.sessionId, request.launchSeq);
+      const key = planRestartKey(request);
       const begun = restarts.get(key);
       if (begun) return begun;
       const outcome = restart(request);
@@ -128,7 +124,7 @@ export function createPlanRestart(deps: PlanRestartDeps): PlanRestart {
       return outcome;
     },
     async heldGoStarted({ sessionId, launchSeq, go }) {
-      const key = launchKey(sessionId, launchSeq);
+      const key = planRestartKey({ sessionId, launchSeq });
       if (typed.has(key)) return;
       typed.add(key);
       const text = heldGoText(go, go.note);

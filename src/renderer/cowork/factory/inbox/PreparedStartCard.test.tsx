@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { WORK_KINDS, type FactorySkillPreview, type WorkItemSuggestion, type WorkKind } from '../../../../shared/factory-contract';
+import { WORK_KINDS, type FactorySkillPreview, type WorkItemMode, type WorkItemSuggestion, type WorkKind } from '../../../../shared/factory-contract';
 import type { LaunchResult } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import type { ClaudePermissionReading } from '../../../../shared/factory-permission';
@@ -153,6 +153,21 @@ describe('Start work’s card on a prepared work item', () => {
     expect(model()).toHaveTextContent(/^Sonnet 5\.5$/);
     expect(card().querySelectorAll('.factory-start__suggested')).toHaveLength(0);
     expect(line()).toBeNull();
+  });
+
+  /* The sidecar gives a first start no answer for Auto, so in an Auto work
+     item the card waits on you, as the row it stands in for would say. */
+  it('ends its head with "Waits on you" beside Start in an Auto work item, and shows no tag in a Manual one', async () => {
+    const page = (mode: WorkItemMode) => <WorkItemStartAsks asks={[firstStart('small_fix')]} answer={answer} storeKey="store-a" workItemId={WORK_ITEM}
+      projectId="p1" models={MODELS} workItemMode={mode} workItem={{ id: WORK_ITEM, project_id: 'p1', work_kind: 'small_fix', suggestion: null }} live />;
+    const view = render(page('auto'));
+    await waitFor(() => expect(effort()).toHaveTextContent(/^Medium$/));
+    const tag = within(card()).getByText('Waits on you');
+    expect(tag).toHaveClass('factory-ask__auto-tag--you');
+    expect(tag.nextElementSibling).toBe(startButton());
+    view.rerender(page('manual'));
+    expect(within(card()).queryByText('Waits on you')).toBeNull();
+    expect(card().querySelector('.factory-ask__auto-tag')).toBeNull();
   });
 
   it('marks only the model when the suggestion names only a model', async () => {
@@ -416,15 +431,15 @@ describe('Start work’s card on a prepared work item', () => {
     }
   });
 
-  /* Start work picks the kind as it hands off, so "Start work picks" clears
-     the kind the Start box set before the go, and the go waits for the ask
-     the sidecar reopens with no kind. */
+  /* Plan picks the kind as it hands off, so "Plan decides" clears the kind
+     the Start box set before the go, and the go waits for the ask the
+     sidecar reopens with no kind. */
   it('clears the work item’s kind when the user picks no kind, and sends the go to the ask that reopened with none', async () => {
     const user = userEvent.setup();
     const view = show('debug', null);
     await waitFor(() => expect(effort()).toHaveTextContent(/^Xhigh$/));
     await user.click(kindPill());
-    await user.click(await screen.findByRole('option', { name: 'Auto' }));
+    await user.click(await screen.findByRole('option', { name: 'Plan decides' }));
     await waitFor(() => expect(effort()).toHaveTextContent(/^High$/));
     await waitFor(() => expect(startButton()).toBeEnabled());
     await user.click(startButton());

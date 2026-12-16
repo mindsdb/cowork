@@ -18,7 +18,7 @@ import { PageHeader } from '../../components/collection';
 import { LibraryKindChip, PillsRow, ViewPill } from '../parts';
 import { WorkspaceBarMenu } from '../workspace/WorkspaceBarMenu';
 import {
-  isDeletable, pageGroup, readPage, readRelativeLinkPage, type PageDetail, type PageSummary, type WatcherStopped, type WrittenVersion,
+  isDeletable, pageGroup, readPage, readRelativeLinkPage, type PageDetail, type PageSummary, type WrittenVersion,
 } from './pages';
 import { usePageFileLines, WatcherStoppedNotice } from './PageFileLines';
 import { LibraryReader, readerTopLine, type LibraryPageText } from './LibraryReader';
@@ -101,10 +101,10 @@ function usePage(pageId: string, refreshRead?: number, summary?: PageSummary, op
 }
 
 /* Reads the page a link on the shown page names: by id, or a relative link's
-   target, which must be the project's page at the target's path. A newer
-   read, another page, closing the page or leaving its pane's navigation
-   aborts the read before. */
-function useLinkTarget(pageId: string, projectId: string, navigationActive: boolean) {
+   target, which must be the project's page at the target's path, found in
+   `listed` before a read of the project's list. A newer read, another page,
+   closing the page or leaving its pane's navigation aborts the read before. */
+function useLinkTarget(pageId: string, projectId: string, navigationActive: boolean, listed?: readonly PageSummary[]) {
   const linkLoad = useRef<AbortController | null>(null);
   useLayoutEffect(() => () => linkLoad.current?.abort(), [pageId]);
   useLayoutEffect(() => {
@@ -115,7 +115,7 @@ function useLinkTarget(pageId: string, projectId: string, navigationActive: bool
     const controller = new AbortController();
     linkLoad.current = controller;
     const detail = typeof target === 'string' ? await readPage(target, controller.signal)
-      : await readRelativeLinkPage(projectId, target, controller.signal);
+      : await readRelativeLinkPage(projectId, target, controller.signal, listed);
     if (controller.signal.aborted || !detail) return null;
     return {
       pageId: detail.page_id, text: detail.body_markdown, path: detail.path, version: detail.version, detail,
@@ -489,6 +489,10 @@ interface LibraryPageProps {
   visible?: boolean;
   summary: PageSummary;
   listed: boolean;
+  /* The page's project's listed and reminded pages as the Library list last
+     read them, which a relative link looks for its page in before it reads
+     the list again. */
+  listedPages?: readonly PageSummary[];
   /* False while the sidecar is unreachable and the Library shows its last list. */
   connected: boolean;
   written?: WrittenVersion | null;
@@ -512,9 +516,6 @@ interface LibraryPageProps {
   onRemind?: (page: PageSummary, anchor: HTMLElement | null) => void;
   remindDisabled?: boolean;
   markError: ReactNode;
-  /* The home project's list owns its notice. A page reached across projects
-     reads its own project's notice from the detail response. */
-  watcherStopped?: WatcherStopped | null;
   /* Archives the shown page. Without it, the page offers no Archive or
      Remove from the Library. */
   onMoveToTrash?: (page: PageSummary) => void;
@@ -525,16 +526,16 @@ interface LibraryPageProps {
 }
 
 export function LibraryPage({
-  summary: initial, line, heading, fallbackHeading, sendId, onOpenPage, navigation, navigationActive = true, visible = true, listed, connected, written,
+  summary: initial, line, heading, fallbackHeading, sendId, onOpenPage, navigation, navigationActive = true, visible = true, listed, listedPages, connected, written,
   trayChanged = 0,
   openedVersion, opened, refreshRead, initialScrollTop,
   onList, onBack, onLinkedPage, onDisplayed, onMarkUnread, markDisabled, markError, onMoveToTrash, trashDisabled = false,
-  onFileRestored, watcherStopped, onRemind, remindDisabled = false, onScrollPosition, onMissing,
+  onFileRestored, onRemind, remindDisabled = false, onScrollPosition, onMissing,
 }: LibraryPageProps) {
   const { t } = useTranslation('factoryLibrary');
   const { t: tReader } = useTranslation('factory');
   const { page, error, retry, loadedAt } = usePage(initial.page_id, refreshRead, initial, opened, onMissing);
-  const stopped = watcherStopped === undefined ? page?.watcher_stopped : watcherStopped;
+  const stopped = page?.watcher_stopped;
   const [firstVersion] = useState(initial.head_version);
   const summary = listed || !page ? initial : page;
   useEffect(() => { if (page) onDisplayed(page); }, [page, onDisplayed]);
@@ -542,7 +543,7 @@ export function LibraryPage({
   /* The More menu's wrapper, whose button the reminder picker opens under.
      Read and Edit each draw their own, so the page holds the one shown. */
   const [menu, setMenu] = useState<HTMLSpanElement | null>(null);
-  const loadTarget = useLinkTarget(summary.page_id, summary.project_id, navigationActive);
+  const loadTarget = useLinkTarget(summary.page_id, summary.project_id, navigationActive, listedPages);
   const focusOnOpen = useRef(navigationActive);
   useLayoutEffect(() => { focusOnOpen.current = navigationActive; }, [navigationActive]);
   useLayoutEffect(() => {

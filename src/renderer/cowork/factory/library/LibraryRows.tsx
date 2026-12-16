@@ -10,15 +10,21 @@ import type { PageSummary } from './pages';
    layout, such as happy-dom's, gives the virtualizer no height to fill. */
 export const DRAW_EVERY_ROW_UP_TO = 100;
 const OVERSCAN = 8;
-/* A dense row's one 40px line, until the row is measured. A row with a gray
-   second line measures taller. */
+/* A dense row's one 40px line, until the row is measured. */
 export const ESTIMATED_ROW_PX = 40;
-const estimateRow = () => ESTIMATED_ROW_PX;
+/* A row with a gray second line, until it is measured: library-list.css
+   gives `.factory-library-row--two` a 56px minimum height. */
+export const ESTIMATED_TWO_LINE_ROW_PX = 56;
 
-/* What a row spreads onto its element: the id of the page it shows, and in a
-   windowed list the index and ref that measure it. */
+/* What a row spreads onto its element: the id of the page it shows, its
+   place among the group's rows, and in a windowed list the index and ref
+   that measure it. A windowed list holds only the rows it draws, so the set
+   size and position tell assistive tech where a row stands in the whole
+   group. A full list says the same, so both read alike. */
 export interface RowProps {
   'data-page-id': string;
+  'aria-setsize': number;
+  'aria-posinset': number;
   'data-index'?: number;
   ref?: (node: HTMLElement | null) => void;
 }
@@ -37,6 +43,10 @@ interface LibraryRowsProps extends Omit<ComponentProps<'div'>, 'children' | 'ref
      DRAW_EVERY_ROW_UP_TO rows. */
   windowed: boolean;
   renderRow: (page: PageSummary, row: RowProps) => ReactElement;
+  /* A row's height before the list measures it, such as
+     ESTIMATED_TWO_LINE_ROW_PX for a row with a second line. A close guess
+     keeps the list's height, and so the scroll bar, steady while rows draw. */
+  estimateRowPx: (page: PageSummary) => number;
   /* The element that scrolls the list. The parent holds it as state, not a
      ref: a parent's ref attaches after this list's first layout effects, so
      only a render can hand the virtualizer an element that mounts with it. */
@@ -53,11 +63,32 @@ function rowIn(box: HTMLElement | null, pageId: string): HTMLElement | null {
   return box?.querySelector<HTMLElement>(`[data-page-id="${CSS.escape(pageId)}"]`) ?? null;
 }
 
-/* The rows in view, plus the rows the list keeps drawn, in index order. */
-function rowsToDraw(range: Range, kept: readonly number[]): number[] {
-  const drawn = defaultRangeExtractor(range);
+/* The rows the list draws wherever it scrolls, in index order, each once:
+   the row that holds focus with the row on each side of it, so Tab and
+   Shift+Tab from it reach the rows a full list would, and the row a reveal
+   asked for. */
+function keptRows(count: number, focused: number | undefined, revealed: number | undefined): number[] {
+  const kept = new Set<number>();
+  if (focused !== undefined) {
+    for (const index of [focused - 1, focused, focused + 1]) if (index >= 0 && index < count) kept.add(index);
+  }
+  if (revealed !== undefined) kept.add(revealed);
+  return [...kept].sort((a, b) => a - b);
+}
+
+/* The rows in view, or none when the group lies away from the view, plus the
+   rows the list keeps drawn, in index order. */
+function rowsToDraw(range: Range | null, kept: readonly number[]): number[] {
+  const drawn = range ? defaultRangeExtractor(range) : [];
   const missing = kept.filter(index => !drawn.includes(index));
   return missing.length ? [...drawn, ...missing].sort((a, b) => a - b) : drawn;
+}
+
+/* Whether a group's rows, from `start` to `end` in the scroll element's
+   content, meet its view or lie within OVERSCAN rows of it. */
+function inReachOfView(scroller: HTMLElement, start: number, end: number): boolean {
+  const reach = OVERSCAN * ESTIMATED_ROW_PX;
+  return end > scroller.scrollTop - reach && start < scroller.scrollTop + scroller.clientHeight + reach;
 }
 
 /* Holds the height of the rows the list doesn't draw. Each row's own hairline
@@ -68,23 +99,27 @@ function Gap({ height }: { height: number }) {
 
 /* A group's rows in the Library list, as a list. A long list draws only the
    rows in view, measured, so a row that grows (a "You asked" line, a folder
-   page's path) moves the rows below it. Gaps stand in for the rows it skips,
-   so the rows it draws stay the list's own children. The row that holds focus
-   stays drawn while it scrolls away, and while the list grows into windowing,
-   so focus isn't lost with it. */
-export function LibraryRows({ pages, windowed, renderRow, scroller, ref, ...list }: LibraryRowsProps) {
+   page's path) moves the rows below it. A group that lies wholly away from
+   the view draws none of them. Gaps stand in for the rows it skips, so the
+   rows it draws stay the list's own children. The row that holds focus, and
+   the row on each side of it, stay drawn while it scrolls away, and while the
+   list grows into windowing, so focus isn't lost with it, until focus moves
+   to another part of the scroll element. */
+export function LibraryRows({ pages, windowed, renderRow, estimateRowPx, scroller, ref, ...list }: LibraryRowsProps) {
   const box = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   /* Where the list starts in the scroll element's content, under the
      notices, the groups above it and its own group's bar. */
   const [scrollMargin, setScrollMargin] = useState(0);
+  /* Whether the group lies near enough to the view to draw the rows in view. */
+  const [inReach, setInReach] = useState(true);
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [revealing, setRevealing] = useState<Reveal | null>(null);
   const indexOf = useMemo(() => new Map(pages.map((page, index) => [page.page_id, index])), [pages]);
-  const kept = [focusedId, revealing?.pageId].flatMap(id => {
-    const index = id ? indexOf.get(id) : undefined;
-    return index === undefined ? [] : [index];
-  });
+  const kept = keptRows(pages.length, focusedId === null ? undefined : indexOf.get(focusedId),
+    revealing ? indexOf.get(revealing.pageId) : undefined);
   const getItemKey = useCallback((index: number) => pages[index].page_id, [pages]);
+  const estimateSize = useCallback((index: number) => estimateRowPx(pages[index]), [pages, estimateRowPx]);
   /* The compiler skips this component, as the virtualizer needs: the instance
      keeps state that memoized reads of it would hide. Rows read nothing from it
      but their measuring ref. */
@@ -104,27 +139,39 @@ export function LibraryRows({ pages, windowed, renderRow, scroller, ref, ...list
        turns windowing on, as a list grows past DRAW_EVERY_ROW_UP_TO, has no
        range and draws no row, so the row that holds focus unmounts. */
     initialRect: scroller ? { width: scroller.clientWidth, height: scroller.clientHeight } : undefined,
-    estimateSize: estimateRow,
+    estimateSize,
     getItemKey,
     overscan: OVERSCAN,
     scrollMargin,
-    rangeExtractor: range => rowsToDraw(range, kept),
+    rangeExtractor: range => rowsToDraw(inReach ? range : null, kept),
   });
   const drawn = virtualizer.getVirtualItems();
 
-  /* The first drawn row sits under the gap that stands for the rows above it,
-     so its place in the scroll element, less that gap, is where the list
-     starts. `drawn` is a new list on each render, since the range extractor
-     is, so this measures again after every render: a notice that appears
-     above the list renders the list too. */
+  /* The list's own top in the scroll element is where its rows start, even
+     while it draws none. `drawn` is a new list on each render, since the
+     range extractor is, so this measures again after every render: a notice
+     that appears above the list renders the list too. */
   useLayoutEffect(() => {
-    const first = drawn[0];
-    const row = first && virtualizer.elementsCache.get(first.key);
-    if (!windowed || !scroller || !row) return;
-    const top = row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - scroller.clientTop + scroller.scrollTop;
-    const margin = Math.round(top - (first.start - scrollMargin));
+    const element = listRef.current;
+    if (!windowed || !scroller || !element || !pages.length) return;
+    const top = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top - scroller.clientTop + scroller.scrollTop;
+    const margin = Math.round(top);
     if (margin !== scrollMargin) setScrollMargin(margin);
-  }, [scroller, drawn, virtualizer, windowed, scrollMargin]);
+  }, [windowed, scroller, pages.length, scrollMargin, drawn]);
+  /* The virtualizer keeps a group that lies wholly above the view at its own
+     end, so without this the group would draw its last screenful of rows, and
+     a group below the view its first rows. It renders again only when its
+     range or its scrolling state changes, so a scroll that carries the group
+     into reach or out of it renders the list here. Read again after every
+     render, through `drawn`, as rows measured or a margin moved change the
+     group's span. */
+  useLayoutEffect(() => {
+    if (!windowed || !scroller) return;
+    const check = () => setInReach(inReachOfView(scroller, scrollMargin, scrollMargin + virtualizer.getTotalSize()));
+    check();
+    scroller.addEventListener('scroll', check, { passive: true });
+    return () => scroller.removeEventListener('scroll', check);
+  }, [windowed, scroller, scrollMargin, virtualizer, drawn]);
 
   useImperativeHandle(ref, () => ({
     reveal(pageId, then) {
@@ -147,25 +194,37 @@ export function LibraryRows({ pages, windowed, renderRow, scroller, ref, ...list
   }, [revealing, drawn, virtualizer]);
 
   let rows: ReactElement[];
-  if (!windowed) rows = pages.map(page => renderRow(page, { 'data-page-id': page.page_id }));
-  else {
+  if (!windowed) {
+    rows = pages.map((page, index) => renderRow(page, {
+      'data-page-id': page.page_id, 'aria-setsize': pages.length, 'aria-posinset': index + 1,
+    }));
+  } else {
     rows = [];
     let end = scrollMargin;
     for (const item of drawn) {
       if (item.start > end) rows.push(<Gap key={'gap:' + item.key} height={item.start - end} />);
       const page = pages[item.index];
-      rows.push(renderRow(page, { 'data-page-id': page.page_id, 'data-index': item.index, ref: virtualizer.measureElement }));
+      rows.push(renderRow(page, {
+        'data-page-id': page.page_id, 'aria-setsize': pages.length, 'aria-posinset': item.index + 1,
+        'data-index': item.index, ref: virtualizer.measureElement,
+      }));
       end = item.end;
     }
     const listEnd = scrollMargin + virtualizer.getTotalSize();
     if (listEnd > end) rows.push(<Gap key="gap:end" height={listEnd - end} />);
   }
   /* Recorded in a short list too, so the row keeps focus when the list grows
-     past DRAW_EVERY_ROW_UP_TO. */
+     past DRAW_EVERY_ROW_UP_TO. Focus that moves elsewhere in the scroll
+     element, such as to another group's rows or a group bar, lets the row
+     go. Focus that leaves for a menu or a dialog the row opened, which draw
+     outside the scroll element, keeps it, so focus can come back to it. */
   return <div ref={box} onFocus={event => {
     const id = event.target.closest<HTMLElement>('[data-page-id]')?.dataset.pageId;
     if (id && id !== focusedId) setFocusedId(id);
+  }} onBlur={event => {
+    const next = event.relatedTarget;
+    if (focusedId !== null && next instanceof Node && scroller?.contains(next) && !box.current?.contains(next)) setFocusedId(null);
   }}>
-    <div role="list" {...list}>{rows}</div>
+    <div ref={listRef} role="list" {...list}>{rows}</div>
   </div>;
 }

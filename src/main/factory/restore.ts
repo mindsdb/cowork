@@ -26,7 +26,10 @@
  * launcher's own check, is the exception: the agent stays restorable, so the
  * next start or the notice's Retry tries it again, and the launcher tells the
  * window which folder is missing (factory:extra-folder-unavailable) and keeps
- * that notice for a window that opens later. A stop that lands during the
+ * that notice for a window that opens later. One that the Library folder
+ * check stopped is the same, and its notice names the Library folder and the
+ * config folder. The pass's relaunches share one RestorePass, so at most one
+ * of them reads the login shell again, fresh. A stop that lands during the
  * pass (a sign-out, or an account or organization switch) ends it before its
  * next relaunch.
  *
@@ -48,7 +51,7 @@ import type { RestoreCard, RestoreCardBack, ResumeResult } from '../../shared/fa
 import type { UnexpectedClose } from './close-marker';
 import type { RestorableTabsResult } from './launch-client';
 import { codexSessionArg } from './codex-args';
-import type { RelaunchOptions } from './launcher';
+import type { RelaunchOptions, RestorePass } from './launcher';
 import { sessionFilePaths, sessionFolderPath } from './session-files';
 
 /* How long a stale `claude` or `codex` gets to exit after SIGHUP before SIGKILL. */
@@ -184,6 +187,7 @@ export function createFactoryRestore(deps: FactoryRestoreDeps): FactoryRestore {
     }
     const back = new Map<string, boolean>();
     let retryMissing = false;
+    const restorePass: RestorePass = { shellRead: false };
     for (const row of listed.tabs) {
       if (cut()) return 'cut';
       if (deps.holdsSession(row.session_id)) {
@@ -214,7 +218,7 @@ export function createFactoryRestore(deps: FactoryRestoreDeps): FactoryRestore {
       }
       if (row.inspect_only) continue;
       const result = await deps.relaunch(row.session_id, {
-        intent: 'restore', harness: row.harness, announce: false, seq: row.launch_seq,
+        intent: 'restore', harness: row.harness, announce: false, seq: row.launch_seq, restorePass,
         ...(row.launch_mode === 'mindshub' && row.project_id && { hostedProjectId: row.project_id }),
       });
       back.set(row.session_id, result.ok);

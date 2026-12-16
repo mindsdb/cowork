@@ -8,7 +8,7 @@ import { countKindOverrides, listKindPicks } from '../workPicks/api';
 import { usePickRows } from '../workPicks/pickSettings';
 import { FactoryProjectMemoryFolderRow } from './FactoryProjectMemoryFolderRow';
 import { FactoryProjectExtraFoldersRow, type PendingExtraFoldersSave } from './FactoryProjectExtraFoldersRow';
-import { FactoryProjectLibraryFolderRow } from './FactoryProjectLibraryFolderRow';
+import { FactoryProjectLibraryFolderRow, type PendingLibraryFolder } from './FactoryProjectLibraryFolderRow';
 
 interface ProjectKindsProps {
   projectId: string;
@@ -16,9 +16,12 @@ interface ProjectKindsProps {
   disabled?: boolean;
   /* Set while the Extra folders list is unsaved, for the dialog's Save. */
   pendingExtraFoldersRef?: PendingExtraFoldersSave;
+  /* Set while the Library folder row holds a picked folder it hasn't saved,
+     for the dialog's Save. */
+  pendingLibraryFolderRef?: PendingLibraryFolder;
 }
 
-export function FactoryProjectKindsRow({ projectId, onEdit, disabled, pendingExtraFoldersRef }: ProjectKindsProps) {
+export function FactoryProjectKindsRow({ projectId, onEdit, disabled, pendingExtraFoldersRef, pendingLibraryFolderRef }: ProjectKindsProps) {
   const { t } = useTranslation('factory');
   const { t: settings } = useTranslation('settings');
   const read = useCallback((signal: AbortSignal) => listKindPicks(projectId, signal), [projectId]);
@@ -40,7 +43,8 @@ export function FactoryProjectKindsRow({ projectId, onEdit, disabled, pendingExt
       <FactoryProjectMemoryFolderRow projectId={projectId} disabled={disabled} />
       <WorktreesFolderSetting projectId={projectId} disabled={disabled} />
       <FactoryProjectExtraFoldersRow key={projectId} projectId={projectId} disabled={disabled} pendingSaveRef={pendingExtraFoldersRef} />
-      <FactoryProjectLibraryFolderRow key={`${projectId}:library-folder`} projectId={projectId} disabled={disabled} />
+      <FactoryProjectLibraryFolderRow key={`${projectId}:library-folder`} projectId={projectId} disabled={disabled}
+        pendingRef={pendingLibraryFolderRef} />
     </div>
   </FieldSet>;
 }

@@ -43,6 +43,7 @@ function harness(agent = target('worker'), coordinator: ResumeTarget | null = nu
     } as HostedAgentInfo, relaunched: false });
   }
   const connection = { origin: 'http://127.0.0.1:26866', headers: {}, generation: 'one', storeKey: 'u/o', current: () => current };
+  const confirmations: unknown[] = [];
   const fetcher: typeof fetch = async (input, init) => {
     const url = new URL(input.toString());
     const [, id, suffix = ''] = /\/sessions\/([^/]+)\/resume\/?(.*)/.exec(url.pathname)!;
@@ -57,6 +58,7 @@ function harness(agent = target('worker'), coordinator: ResumeTarget | null = nu
       if (preview.coordinator && (id === coordinator?.session_id || id === 'new-coord') && status === 204) preview = { ...preview, revision: 'after-coord', coordinator: null };
       return new Response(null, { status });
     }
+    if (suffix === 'confirm') confirmations.push(JSON.parse(String(init?.body)));
     if (suffix === 'confirm' && JSON.parse(String(init?.body)).revision !== preview.revision) return new Response(null, { status: 409 });
     if (suffix === '' && id === agent.session_id && agent.state === 'done'
       && !url.searchParams.has('missing_transcript') && url.searchParams.get('reopen') !== 'true') return new Response(null, { status: 409 });
@@ -85,7 +87,7 @@ function harness(agent = target('worker'), coordinator: ResumeTarget | null = nu
   });
   const resume = createAgentResume(deps);
   return {
-    ...resume, deps, receipts, onReceipt, events, processes, signals, typingContext, relaunch,
+    ...resume, deps, receipts, confirmations, onReceipt, events, processes, signals, typingContext, relaunch,
     setPreview: (newValue: ResumePreview) => { preview = newValue; },
     disconnect: () => { current = false; },
     click: () => resume.continueStoppedAgent(agent.session_id, 'v1', []),
@@ -111,6 +113,13 @@ describe("the hosted reopen's resume preview", () => {
 });
 
 describe('explicit resume from a note', () => {
+  it.each([false, true])('reports whether the user reviewed the revision (%s)', async reviewed => {
+    const h = harness(target('worker'));
+    await h.previewStoppedAgent('worker');
+    await h.continueStoppedAgent('worker', 'v1', [], undefined, reviewed);
+    expect(h.confirmations).toMatchObject([{ revision: 'v1', reviewed }]);
+  });
+
   it('confirms Replace against the stopped coordinator then launches exactly one successor with the separate start line', async () => {
     const old = target('old', { flow_agent: 'coordinator', work_item_id: null });
     const h = harness(old);
@@ -121,6 +130,7 @@ describe('explicit resume from a note', () => {
     expect(await h.replaceCoordinator('old', 'old-revision', [], choice)).toMatchObject({ reason: 'stale' });
     expect(h.events.filter(event => event.endsWith('/confirm'))).toEqual([]);
     expect(await h.replaceCoordinator('old', 'v1', [], choice)).toEqual({ ok: true });
+    expect(h.confirmations).toMatchObject([{ reviewed: true }]);
     expect(h.deps.launchContinuation).toHaveBeenCalledExactlyOnceWith(expect.anything(), old, review, choice.start_line, choice);
     expect(typeStopPrompt).not.toHaveBeenCalled();
     expect(await h.replaceCoordinator('old', 'v1', [], choice)).toMatchObject({ reason: 'stale' });
@@ -471,8 +481,26 @@ describe("a held plan's go typed after the start again", () => {
     const h = harness();
     h.signals.set('worker', { ...h.signals.get('worker')!, launch_seq: 14 });
     await expect(h.typeWhenReady('worker', 13, 'Go.', 5_000)).resolves.toBe(false);
-    h.signals.set('worker', { ...h.signals.get('worker')!, launch_seq: 13, hook_ready: false });
+    h.signals.set('worker', { ...h.signals.get('worker')!, launch_seq: 13, turn_seq: 0, hook_ready: false });
     await expect(h.typeWhenReady('worker', 13, 'Go.', 5_000)).resolves.toBe(false);
+    expect(typeStopPrompt).not.toHaveBeenCalled();
+  });
+
+  it('types nothing into a launch where a turn started before its hooks reported ready, as a Chat send that settled first', async () => {
+    const h = harness();
+    h.signals.set('worker', { ...h.signals.get('worker')!, launch_seq: 13, turn_seq: 1, hook_ready: true });
+    await expect(h.typeWhenReady('worker', 13, 'Your plan is approved. Go on to Code.', 5_000)).resolves.toBe(false);
+    expect(h.typingContext).not.toHaveBeenCalled();
+    expect(typeStopPrompt).not.toHaveBeenCalled();
+  });
+
+  it('types nothing once a turn started after the hooks reported ready, as a Chat send that settled before the turn lock', async () => {
+    const h = harness();
+    h.signals.set('worker', { ...h.signals.get('worker')!, launch_seq: 13, turn_seq: 0 });
+    /* The read under the turn lock sees the turn that send started. */
+    h.typingContext.mockImplementation(() => ({ asked_since_prompt: false, recent_prompts: [], turn_seq: 1 }));
+    await expect(h.typeWhenReady('worker', 13, 'Your plan is approved. Go on to Code.', 5_000)).resolves.toBe(false);
+    expect(h.typingContext).toHaveBeenCalledOnce();
     expect(typeStopPrompt).not.toHaveBeenCalled();
   });
 });

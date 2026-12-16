@@ -1,13 +1,17 @@
 import type { TFunction } from 'i18next';
 import { CircleAlert, TriangleAlert } from 'lucide-react';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 
-import { useTranslation } from '../../../lib/i18n';
+import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { factoryLaunch, host } from '../../../platform/host';
-import type { LibraryFolderLimit, LibraryFolderRefused, ProjectLibraryFolder } from '../../../../shared/factory-contract';
+import {
+  LIBRARY_MAX_BODY_BYTES, type LibraryFolderLimit, type LibraryFolderRefused, type ProjectLibraryFolder,
+  type ProjectLibraryFolderListing,
+} from '../../../../shared/factory-contract';
 import Button from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { displayFolder } from '../../terminal/userTerminalLabels';
+import { formatMegabytes } from '../library/sourcePages';
 import {
   libraryFolderFailure, lookForNewFiles, readLibraryFolder, saveLibraryFolder, shortPagePath, type LibraryFolderFailure,
 } from './libraryFolder';
@@ -23,6 +27,15 @@ type Loaded =
 type Problem =
   | { readonly action: 'pick' }
   | { readonly action: 'save' | 'look'; readonly failure: LibraryFolderFailure };
+
+/* What a Save's or a Look's listing found and couldn't list. */
+type Skipped = Pick<ProjectLibraryFolderListing, 'unlisted_files' | 'unread_folders'>;
+
+/* Set while the row holds a picked folder it hasn't saved, for the dialog's
+   own Save changes. A Library folder's Save can't be undone, so the dialog
+   never saves it: it saves its other fields, stays open, and calls this,
+   and the row asks for its own Save or a discard. */
+export type PendingLibraryFolder = MutableRefObject<(() => void) | null>;
 
 const LINE = 'm-0 mt-1 text-xs text-ink-3';
 const ICON_LINE = 'm-0 mt-1 flex items-start gap-1.5 text-xs';
@@ -111,6 +124,43 @@ function failureText({ t, action, failure }: { t: TFunction; action: 'read' | 's
   }
 }
 
+function WarningLine({ children }: { children: ReactNode }) {
+  return <p className={`${ICON_LINE} text-warning-text`}>
+    <Icon of={TriangleAlert} size={14} className="mt-px shrink-0" />
+    <span>{children}</span>
+  </p>;
+}
+
+/* The lines under the row for the files and folders a listing skipped, each
+   only while its count is above 0. The page size limit is the one a page's
+   file view names (useReadOnlyReason in ../library/PageFileLines.tsx). */
+function SkippedLines({ skipped }: { skipped: Skipped }) {
+  const { t } = useTranslation('factory');
+  const limit = formatMegabytes(LIBRARY_MAX_BODY_BYTES, 1024 * 1024, currentLocale());
+  return <>
+    {skipped.unlisted_files > 0 && <WarningLine>
+      {t('projectSettings.libraryFolder.unlistedFiles', { count: skipped.unlisted_files, limit })}
+    </WarningLine>}
+    {skipped.unread_folders > 0 && <WarningLine>
+      {t('projectSettings.libraryFolder.unreadFolders', { count: skipped.unread_folders })}
+    </WarningLine>}
+  </>;
+}
+
+/* The line under the row while the dialog's Save changes found a picked
+   folder unsaved, in a field error's type and color. Each new ask scrolls it
+   into the dialog's view, since the row may sit below a short dialog's
+   fold. */
+function UnsavedLine({ id, asked }: { id: string; asked: number }) {
+  const { t } = useTranslation('factory');
+  const line = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { line.current?.scrollIntoView?.({ block: 'nearest' }); }, [asked]);
+  return <p ref={line} id={id} role="alert" className={`${ICON_LINE} text-danger-text`}>
+    <Icon of={CircleAlert} size={14} className="mt-px shrink-0" />
+    <span>{t('projectSettings.libraryFolder.saveFirst')}</span>
+  </p>;
+}
+
 /* The error line under the row, in a field error's type and color
    (Field.tsx). The button the problem is about names it by `id`. */
 function ProblemLine({ id, problem }: { id: string; problem: Problem }) {
@@ -132,13 +182,21 @@ function ProblemLine({ id, problem }: { id: string; problem: Problem }) {
  * sidecar copies the project's earlier pages into it and lists its Markdown
  * files as pages. Once saved, the folder can't change here, and Look for new files
  * lists it again and says how many files it listed. A refusal keeps the
- * picked folder, says why on the row, and leaves Save on. Save and Look for
+ * picked folder, says why on the row, and leaves Save on. A refusal because
+ * the project already has a folder instead drops the pick, reads the setting
+ * again, and shows that folder with the refusal's line. Save and Look for
  * new files keep focus while they run. When the control that holds focus
  * leaves, as Save changes does once the folder is saved and Try again does
  * while the setting is read again, focus moves to the first control the row
- * draws next.
+ * draws next. A Save or a Look whose listing skipped files or folders it
+ * couldn't read says how many. While a picked folder is unsaved, the
+ * dialog's own Save changes leaves it to this row (pendingRef).
  */
-export function FactoryProjectLibraryFolderRow({ projectId, disabled }: { projectId: string; disabled?: boolean }) {
+export function FactoryProjectLibraryFolderRow({ projectId, disabled, pendingRef }: {
+  projectId: string;
+  disabled?: boolean;
+  pendingRef?: PendingLibraryFolder;
+}) {
   const { t } = useTranslation('factory');
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -147,8 +205,16 @@ export function FactoryProjectLibraryFolderRow({ projectId, disabled }: { projec
   /* How many files the last Look for new files listed, until the next one
      starts. A row that read the setting or saved the folder shows no count. */
   const [listed, setListed] = useState<number | null>(null);
+  /* Keep the last listing's warnings until a new listing replaces them or
+     the dialog closes. A failed Look has no new counts. */
+  const [skipped, setSkipped] = useState<Skipped | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
+  /* How many times the dialog's Save changes found the picked folder
+     unsaved, until the next pick or Save. Above 0, the row says so while the
+     folder is still picked. */
+  const [unsavedAsks, setUnsavedAsks] = useState(0);
   const problemId = useId();
+  const unsavedId = useId();
   const controls = useRef<HTMLDivElement>(null);
   /* Set when a control in the row held focus as the row moved to a state
      that draws other controls, so focus moves to the first control the row
@@ -164,6 +230,12 @@ export function FactoryProjectLibraryFolderRow({ projectId, disabled }: { projec
     );
     return () => controller.abort();
   }, [projectId, attempt]);
+
+  useEffect(() => {
+    if (!pendingRef) return undefined;
+    pendingRef.current = picked === null ? null : () => setUnsavedAsks((asks) => asks + 1);
+    return () => { pendingRef.current = null; };
+  }, [pendingRef, picked]);
 
   useLayoutEffect(() => {
     if (loaded.kind === 'loading' || !refocus.current) return;
@@ -182,6 +254,7 @@ export function FactoryProjectLibraryFolderRow({ projectId, disabled }: { projec
       if (result.ok && result.path) {
         setPicked(result.path);
         setProblem(null);
+        setUnsavedAsks(0);
       } else if (!result.cancelled) {
         setProblem({ action: 'pick' });
       }
@@ -193,20 +266,30 @@ export function FactoryProjectLibraryFolderRow({ projectId, disabled }: { projec
   const save = async ({ folder }: { folder: string }) => {
     setBusy('saving');
     setProblem(null);
+    setUnsavedAsks(0);
     try {
       /* Desktop main first checks the folder against the agent config
          folders the login shell names, which the sidecar's own check can't
-         see. Its refusal reads as the sidecar's would, and no Save goes. */
+         see. Its refusal reads as the sidecar's would, and no Save goes. A
+         shell whose preload predates the check, which an updated renderer
+         can run on, answers null, as NO_FACTORY_LAUNCH's stub does
+         (src/renderer/platform/factory-launch.ts). The Save then goes, and
+         the sidecar's own check against its own environment decides it
+         (_refuse_overlaps in cowork-server's cowork/factory/library_folder.py).
+         That shell's launcher has no Library folder stop either, so refusing
+         the Save there would block every Library folder and guard no
+         launch. */
       const refused = await factoryLaunch.checkLibraryFolder?.(folder) ?? null;
       if (refused !== null) {
         setProblem({ action: 'save', failure: { kind: 'refused', refusal: { error: refused } } });
         return;
       }
-      /* The saved row shows no count, so the listing's is left unread. Only a
-         Look for new files says how many files it listed. */
-      const saved: ProjectLibraryFolder = await saveLibraryFolder({ projectId, folder });
+      /* The saved row shows no count of listed files, so the listing's is left
+         unread. Only a Look for new files says how many files it listed. */
+      const { unlisted_files, unread_folders, ...saved } = await saveLibraryFolder({ projectId, folder });
       keepFocusInRow();
       setLoaded({ kind: 'read', saved });
+      setSkipped({ unlisted_files, unread_folders });
       setPicked(null);
     } catch (error) {
       const failure = libraryFolderFailure(error);
@@ -229,9 +312,10 @@ export function FactoryProjectLibraryFolderRow({ projectId, disabled }: { projec
     setProblem(null);
     setListed(null);
     try {
-      const { listed: count, ...saved } = await lookForNewFiles({ projectId });
+      const { listed: count, unlisted_files, unread_folders, ...saved } = await lookForNewFiles({ projectId });
       setLoaded({ kind: 'read', saved });
       setListed(count);
+      setSkipped({ unlisted_files, unread_folders });
     } catch (error) {
       setProblem({ action: 'look', failure: libraryFolderFailure(error) });
     } finally {
@@ -252,11 +336,14 @@ export function FactoryProjectLibraryFolderRow({ projectId, disabled }: { projec
   if (loaded.kind === 'loading') status = <p className={LINE}>{t('projectSettings.libraryFolder.loading')}</p>;
   else if (loaded.kind === 'unread') status = <p className={LINE}>{failureText({ t, action: 'read', failure: loaded.failure })}</p>;
   else if (loaded.saved.folder !== null && loaded.saved.over_limit !== null) {
-    status = <p className={`${ICON_LINE} text-warning-text`}>
-      <Icon of={TriangleAlert} size={14} className="mt-px shrink-0" />
-      <span>{overLimitText({ t, over: loaded.saved.over_limit, saved: loaded.saved })}</span>
-    </p>;
+    status = <WarningLine>{overLimitText({ t, over: loaded.saved.over_limit, saved: loaded.saved })}</WarningLine>;
   } else if (listed !== null) status = <p className={LINE}>{t('projectSettings.libraryFolder.listed', { count: listed })}</p>;
+
+  /* Closing cannot cancel a Save already in flight. Never promise to discard it. */
+  const unsaved = picked !== null && busy !== 'saving' && unsavedAsks > 0;
+  /* Save changes names the refusal of its last Save and the unsaved line. */
+  const saveDescription = [problem?.action === 'save' ? problemId : null, unsaved ? unsavedId : null]
+    .filter((id) => id !== null).join(' ') || undefined;
 
   let actions: ReactNode = null;
   if (loaded.kind === 'unread' && loaded.failure.kind !== 'gone') {
@@ -271,7 +358,7 @@ export function FactoryProjectLibraryFolderRow({ projectId, disabled }: { projec
         {t('projectSettings.libraryFolder.change')}
       </button>
       {picked !== null && <Button size="sm" variant="primary" disabled={disabled || busy !== null} focusableWhenDisabled
-        aria-label={named(saveLabel)} aria-describedby={problem?.action === 'save' ? problemId : undefined} onClick={() => void save({ folder: picked })}>
+        aria-label={named(saveLabel)} aria-describedby={saveDescription} onClick={() => void save({ folder: picked })}>
         {saveLabel}
       </Button>}
     </>;
@@ -294,9 +381,11 @@ export function FactoryProjectLibraryFolderRow({ projectId, disabled }: { projec
       {saved && <FolderLine folder={picked ?? saved.folder} />}
       {saved && saved.folder !== null && <p className={LINE}>{t('projectSettings.libraryFolder.hint')}</p>}
       {/* The live region stays in the document, so the read's progress, a
-          Look's count and the over-limit line are read out when they change. */}
-      <div role="status">{status}</div>
+          Look's count, the over-limit line and the skipped files' lines are
+          read out when they change. */}
+      <div role="status">{status}{skipped && <SkippedLines skipped={skipped} />}</div>
       {problem && <ProblemLine id={problemId} problem={problem} />}
+      {unsaved && <UnsavedLine id={unsavedId} asked={unsavedAsks} />}
     </div>
     <div ref={controls} className="flex basis-[300px] items-center justify-end gap-1.5">{actions}</div>
   </div>;

@@ -1,7 +1,7 @@
 import { authFetch, BASE } from '../../api';
 import type { FlowAgent, TrayWriterContext } from '../../../../shared/factory-contract';
 import { shortWorkItemId } from '../../../../shared/factory-worktree';
-import { samePagePath, type RelativePageTarget } from './relativePage';
+import { pagePathKey, samePagePath, type RelativePageTarget } from './relativePage';
 
 // The five Library tabs group the stored kinds. Some pages belong only to
 // their work item or session and are absent from the Library list.
@@ -54,8 +54,9 @@ export type PageFileState = (typeof PAGE_FILE_STATES)[number];
 
 /* Who made the page's file, as the sidecar's `PageFileOrigin` names it
    (cowork-server, cowork/factory/models.py). `cowork`: Cowork wrote it.
-   `folder`: the file was already in the project's own Library folder, and the
-   listing made it a page. Only a `folder` page's row shows its path. */
+   `folder` means the file is the person's, whether listing made it a page
+   or Save found it at an earlier page's path in the project's own Library
+   folder. Only a `folder` page's row shows its path. */
 export const PAGE_FILE_ORIGINS = ['cowork', 'folder'] as const;
 export type PageFileOrigin = (typeof PAGE_FILE_ORIGINS)[number];
 
@@ -90,11 +91,12 @@ export interface PageSummary {
      predates a Project's own Library folder and lists only Cowork's pages. */
   file_origin?: PageFileOrigin;
   /* For an archived page in a list read: whether Delete for good leaves a
-     file at the page's path, as it does for a page listed from the project's
-     own Library folder and for a page Cowork made there whose file the
-     person changed. The Delete dialog says so, and the delete sends it back
-     as `keep_file` (ArchivedPageDelete). A page the window hasn't read
-     archived yet doesn't have it. */
+     file at the page's path. In a project's own Library folder, Delete
+     keeps the person's files and those whose file or folder can't be read.
+     It also keeps a file matching no session or window save, including one
+     matching only an outside edit or automatic log entry. The dialog says
+     which, and the delete sends it back as `keep_file` (ArchivedPageDelete).
+     A page the window hasn't read archived yet doesn't have it. */
   delete_keeps_file?: boolean;
 }
 
@@ -321,10 +323,11 @@ export async function readCursor(signal: AbortSignal): Promise<FactoryCursor> {
   return { epoch, as_of_seq };
 }
 
-/* The stopped watch of this project's page folder with the most direct
-   entries, from the sidecar's PageList.watcher_stopped. Older sidecars omit
-   it. The sidecar stops watching a folder once it holds more than
-   LIBRARY_WATCH_ENTRY_LIMIT direct entries, and keeps watching the others. */
+/* PageList.watcher_stopped names the project's stopped folder with the
+   most direct entries. PageDetail.watcher_stopped names only the page's own
+   folder, and only if its watch stopped. Older sidecars omit the field.
+   The sidecar stops watching each folder that holds more than
+   LIBRARY_WATCH_ENTRY_LIMIT direct entries. */
 export interface WatcherStopped {
   entries: number;
   /* The stopped folder's path relative to the project's Library folder,
@@ -353,41 +356,51 @@ export async function listWorkItemPages(projectId: string, workItemId: string, s
   return (await readPageList(projectId, params, signal)).pages.filter(page => page.work_item_id === workItemId);
 }
 
-/* The id of the page the project lists at `path`, as for a file the listing
+/* The id of the page `pages` holds at `path`, as for a file the listing
    found in the project's own Library folder. The sidecar keys that folder's
    pages by how its volume compares names, so on a volume that tells case
    apart, `Both.md` and `both.md` are two pages. A page at exactly that path
    comes first, then the one page whose path shares the path's folded key
-   (samePagePath), as a link spelled in another case or Unicode normalization
-   names on a volume that folds them. Reminded pages count, since a link still
-   opens one. Null when the project lists no page there, or two pages that
-   match only by the folded key, such as `Both.md` and `both.md` for a link to
-   `BOTH.md`, since the link can't say which one it means. */
-async function listedPageId(projectId: string, path: string, signal: AbortSignal): Promise<string | null> {
-  const { pages } = await readPageList(projectId, new URLSearchParams({ project_id: projectId, include_reminded: 'true' }), signal);
+   (pagePathKey), as a link spelled in another case or Unicode normalization
+   names on a volume that folds them. Null when `pages` holds no page there,
+   or two pages that match only by the folded key, such as `Both.md` and
+   `both.md` for a link to `BOTH.md`, since the link can't say which one it
+   means. */
+function pageIdAt(pages: readonly PageSummary[], path: string): string | null {
   const exact = pages.find(page => page.path === path);
   if (exact) return exact.page_id;
-  const matches = pages.filter(page => samePagePath(page.path, path));
+  const key = pagePathKey(path);
+  const matches = pages.filter(page => pagePathKey(page.path) === key);
   return matches.length === 1 ? matches[0].page_id : null;
 }
 
-/* The project's page a relative link names, read: the page whose id the
-   file's name carries when that page sits at the link's path, else the page
-   the project lists there (listedPageId). The sidecar takes an id from a
-   file's name only at a path Cowork wrote (cowork-server's created_page_id,
-   cowork/factory/library_contracts.py), so it lists a user's move or copy of
-   Cowork's file as a page of its own under a new id. Null when neither page
-   is the project's page at that path. */
+/* The project's page a relative link names, read. The page whose id the
+   file's name carries comes first when it sits at exactly the link's path.
+   Otherwise the link opens the page the project lists there (pageIdAt):
+   from `listed`, the project's listed and reminded pages as its Library
+   list last read them, else from a read of that list, as when `listed` is
+   missing, holds no page there, or names a page gone since. Reminded pages
+   count, since a link still opens one. The page the id names opens last,
+   when the list holds no page there and its path shares the link's folded
+   key. The sidecar takes an id from a file's name only at a path Cowork
+   wrote (cowork-server's created_page_id, cowork/factory/library_contracts.py),
+   so it lists a user's move or copy of Cowork's file as a page of its own
+   under a new id. On a volume that tells case apart, a copy at `Findings/`
+   beside Cowork's `findings/` is the page a link to `Findings/` opens. Null
+   when no page of the project is at that path. */
 export async function readRelativeLinkPage(
-  projectId: string, target: RelativePageTarget, signal: AbortSignal,
+  projectId: string, target: RelativePageTarget, signal: AbortSignal, listed?: readonly PageSummary[],
 ): Promise<PageDetail | null> {
-  if (target.id) {
-    const named = await readPage(target.id, signal, projectId);
-    if (named && samePagePath(named.path, target.path)) return named;
+  const named = target.id ? await readPage(target.id, signal, projectId) : null;
+  if (named?.path === target.path) return named;
+  async function readListedAt(pages: readonly PageSummary[]): Promise<PageDetail | null> {
+    const id = pageIdAt(pages, target.path);
+    const page = !id ? null : id === named?.page_id ? named : await readPage(id, signal, projectId);
+    return page && samePagePath(page.path, target.path) ? page : null;
   }
-  const id = await listedPageId(projectId, target.path, signal);
-  const listed = id && await readPage(id, signal, projectId);
-  return listed && samePagePath(listed.path, target.path) ? listed : null;
+  const page = (listed && await readListedAt(listed)) || await readListedAt((await readPageList(projectId,
+    new URLSearchParams({ project_id: projectId, include_reminded: 'true' }), signal)).pages);
+  return page ?? (named && samePagePath(named.path, target.path) ? named : null);
 }
 
 /* The project's listed pages and its archived pages, in one read. Only the

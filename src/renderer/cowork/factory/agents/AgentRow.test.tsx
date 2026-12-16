@@ -449,6 +449,21 @@ describe("an Agents row's Stop now and Force stop", () => {
     expect(screen.queryByRole('button', { name: 'Resume Build' })).toBeNull();
   });
 
+  /* The row says why its Resume launched nothing, as the agent's page does
+     (resumeFailedLine), so a Library folder over the agent's config folder
+     names both folders here too. */
+  it("says why an exited agent's Resume launched nothing", async () => {
+    const overlap = { libraryFolder: '/Users/alex/notes', configFolder: '/Users/alex/notes/claude' };
+    const resume = vi.spyOn(factoryLaunch, 'resumeAgent').mockResolvedValue({ ok: false, reason: 'library_folder_overlaps_config', overlap });
+    render(rowOf({ ...build, group: 'stopped', state: 'failed', line_code: 'failed_exit', action_code: 'resume', launch_seq: 4 }));
+    await userEvent.click(screen.getByRole('button', { name: 'Resume Build' }));
+    expect(resume).toHaveBeenCalledExactlyOnceWith('n1');
+    const line = await screen.findByRole('alert');
+    expect(line).toHaveTextContent('An agent keeps its settings in');
+    expect(line).toHaveTextContent('notes/claude, which is, holds or sits inside');
+    expect(line).not.toHaveTextContent('Couldn’t resume this agent.');
+  });
+
   it('stops a working agent of either harness from its menu', async () => {
     const stop = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
     const view = render(rowOf({ ...build, group: 'working', state: 'working', line_code: 'working' }));

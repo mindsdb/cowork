@@ -50,6 +50,8 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
   const [saving, setSaving] = useState(false);
   /* The Extra folders row's Save while its list is unsaved, so Save changes saves it too. */
   const pendingExtraFoldersRef = useRef(null);
+  /* Set while the Library folder row holds a picked folder it hasn't saved. */
+  const pendingLibraryFolderRef = useRef(null);
   const [cloning, setCloning] = useState(false);
   const [revision, setRevision] = useState(0);
   const [resourcesRevision, setResourcesRevision] = useState(-1);
@@ -120,6 +122,15 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
       });
       setResourceProject(result);
       window.dispatchEvent(new Event('anton:projects-changed'));
+      /* A Library folder's Save can't be undone, so only its row's own Save
+         saves a picked folder. The dialog stays open with the rest saved, and
+         the row asks for that Save or a discard. The next Save checks
+         against the revision this one saved. */
+      if (pendingLibraryFolderRef.current) {
+        if (result.settings_revision) setDraftRevision(result.settings_revision);
+        pendingLibraryFolderRef.current();
+        return;
+      }
       close();
     } catch (reason) {
       if (draftRevision && isStaleSettingsRefusal(reason)) {
@@ -186,7 +197,7 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
             onBusyChange={setCloning}
           />
           {/* Editing kinds suspends this dialog, so it waits for a running clone. */}
-          {onOpenProjectKinds && <FactoryProjectKindsRow projectId={project.id} onEdit={onOpenProjectKinds} disabled={saving || cloning} pendingExtraFoldersRef={pendingExtraFoldersRef} />}
+          {onOpenProjectKinds && <FactoryProjectKindsRow projectId={project.id} onEdit={onOpenProjectKinds} disabled={saving || cloning} pendingExtraFoldersRef={pendingExtraFoldersRef} pendingLibraryFolderRef={pendingLibraryFolderRef} />}
           {missingBranch.length > 0 && (
             <p className="text-sm text-ink-3" role="status">
               {tFactory('repositories.dialog.missingBranch', { names: missingBranch.map((resource) => resource.name).join(', ') })}

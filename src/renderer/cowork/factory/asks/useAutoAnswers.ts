@@ -9,11 +9,13 @@
  *
  * A Start goes only while the repositories, the checks and the skill
  * preview its card reads before a Start are ready and clear
- * (readRepositoryCheck, readStartChecks, readSkillPreview): a repository
- * that needs a clone, or a check or skill that needs the user's review,
- * leaves the ask to the user's own Start, on the card that shows it. A launch
- * that starts no agent is kept as a card's own Start keeps it
- * (launchAnswered).
+ * (readRepositoryCheck, readStartChecks, readSkillPreview), and while the
+ * start gate that keeps the card's Start off holds nothing (startHold): a
+ * repository that needs a clone, or a check or skill that needs the user's
+ * review, leaves the ask to the user's own Start, on the card that shows it,
+ * and a busy writer's folder waits for Auto's next try, for as long as its
+ * holder stays busy. A launch that starts no agent is kept as a card's own
+ * Start keeps it (launchAnswered).
  *
  * The sidecar checks each answer again when it lands, and refuses one that no
  * longer holds with 409 `auto_declined`. An opening is done once the sidecar
@@ -22,14 +24,16 @@
  * the sidecar declined keeps nothing (startDeclined). A send that reached no
  * sidecar goes again: after a network failure at most AUTO_RETRIES times in a
  * row, and for any send this window didn't make or finish, on a timer, after
- * each wait of AUTO_LOCAL_RETRY_MS in turn.
+ * each wait of AUTO_LOCAL_RETRY_MS in turn. A Start a busy holder's folder
+ * keeps back goes on after the last wait, at that wait, until the holder
+ * frees it.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { makesBranch, type BranchTarget } from '../../../../shared/factory-branch';
 import { diagnostic } from '../../../../shared/diagnostics';
-import { isServiceHarness, type HostedHarness } from '../../../../shared/factory-contract';
+import { isServiceHarness, type HostedHarness, type MemoryLevel } from '../../../../shared/factory-contract';
 import type { CodexCheckout, LaunchAnswer, LaunchResult } from '../../../../shared/factory-launch';
-import { startWorktreeTarget, writesCode, type WorktreeTarget } from '../../../../shared/factory-worktree';
+import { startWorktreeTarget, writesCode, type WorktreePreview, type WorktreeTarget } from '../../../../shared/factory-worktree';
 import { factoryLaunch } from '../../../platform/host';
 import { launchGate, type LaunchGate } from '../launch/LaunchChecks';
 import { skillPreviewGate } from '../skills/DependencyChecks';
@@ -37,6 +41,7 @@ import { readSkillPreview, skillDependenciesServed } from '../skills/skillDepend
 import { proposalPick } from '../start/firstStart';
 import { codexTrustCheckouts, readRepositoryCheck } from '../start/HostedStartComposer';
 import { keepSpawnChecks } from '../start/spawnChecks';
+import { shellRunsLaunchMode, startHold, type StartHold } from '../start/startGate';
 import { readStartChecks, setHostedChecks, shownStartChecks, startCheckContext, type ShownChecks } from '../start/useHostedPreflight';
 import { NO_KEPT_STARTS, startAnswered, startDone, startFailed, startSent, withoutSuperseded, type KeptStarts } from './keptStarts';
 import { hasOpeningSequence, type AutoAnswer, type FactoryAnswerBody, type FactoryAsk } from './types';
@@ -80,27 +85,55 @@ export type AnswerPath = (askId: string, body: FactoryAnswerBody, shownChecks?: 
    `not_sent` are this window's own: it couldn't make the answer now, such as
    a Start whose Project or folder it can't read, or whose checks need the
    user's review, or the answer reached no sidecar. A later try may send
-   those. */
-export type AutoSendOutcome = 'sent' | 'refused' | 'waits' | 'unsendable' | 'not_sent';
+   those. `busy` is a Start whose writer's folder a busy agent holds: a later
+   try sends it once the holder frees the folder, so the tries go on for as
+   long as the holder stays busy. */
+export type AutoSendOutcome = 'sent' | 'refused' | 'waits' | 'unsendable' | 'busy' | 'not_sent';
 
 /* No answer this window can send now: `waits` for one only the user can
-   make, `unsendable` for one a later try may make. */
-type NoCall = 'waits' | 'unsendable';
+   make, `unsendable` for one a later try may make, and `busy` for a Start a
+   busy holder's folder keeps back. */
+type NoCall = 'waits' | 'unsendable' | 'busy';
+
+/* What a try makes of each hold of the start gate. This desktop's shell
+   doesn't change while it runs, so only the user's own pick or update starts
+   that agent. A busy holder frees its folder once it goes idle or ends, and
+   the other holds may read clear on a later try. */
+const HOLD_OUTCOMES = {
+  shell: 'waits', folder_unread: 'unsendable', holder_busy: 'busy', settings_unknown: 'unsendable',
+} as const satisfies Record<StartHold, NoCall>;
 
 /* The key Auto sends once for: the ask and the opening it answers. */
 export function autoKey(ask: Pick<FactoryAsk, 'ask_id' | 'opened_seq'>): string {
   return `${ask.ask_id}:${ask.opened_seq ?? ''}`;
 }
 
+/* The memory reading a card's Start sends with its answer
+   (useFactoryMemorySample), read once. A read that fails sends none, as a
+   card's missing reading does, and never holds the Start. */
+async function memoryLevel(): Promise<MemoryLevel | null> {
+  try {
+    return (await factoryLaunch.readMemory())?.level ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /* The Start Auto sends for a next-agent ask: the proposal's picks as they
    are, with no ask-first and no start line, which the sidecar compares to the
-   pick it chose. An engine pick carries the Code Project's mode, as the card's
-   does. `waits` while a repository the card's Start reads needs a clone,
-   which keeps the card's Start off until the user acts. `unsendable` while
-   the Project can't be read, which a later read may, and while the checks
-   or the skill preview the card's Start reads hold a check: a warning is the
-   user's to start past, and a refusal or a wait keeps the card's Start off
-   too. A writer's folder follows the preview the card's Start reads. */
+   pick it chose, and the memory reading the card's Start sends. An engine
+   pick carries the Code Project's mode, as the card's does. `waits` while a
+   repository the card's Start reads needs a clone, which keeps the card's
+   Start off until the user acts. `unsendable` while the Project can't be
+   read, which a later read may, and while the checks or the skill preview
+   the card's Start reads hold a check: a warning is the user's to start past,
+   and a refusal or a wait keeps the card's Start off too. While the start
+   gate the card's Start reads holds (startHold), the try answers by the hold
+   (HOLD_OUTCOMES): `waits` while this desktop can't launch the pick's
+   harness, or a MindsHub pick on a shell without the MindsHub launch, which a
+   click's submit refuses too, `busy` while the writer's folder is busy, and
+   `unsendable` for the rest. A writer's folder follows the preview the card's
+   Start reads. */
 async function startCall(ask: FactoryAsk): Promise<AutoAnswerCall | NoCall> {
   const proposal = ask.proposal;
   if (!proposal || !hasOpeningSequence(ask.opened_seq)) return 'unsendable';
@@ -108,7 +141,6 @@ async function startCall(ask: FactoryAsk): Promise<AutoAnswerCall | NoCall> {
   const engine = opened.harness === 'codex_engine';
   if (engine && !ask.permission) return 'unsendable';
   const pick = { ...opened, ...(engine && ask.permission && { engine_permission_mode: ask.permission.engine_mode }) };
-  const body: LaunchAnswer = { decision: 'start', opened_seq: ask.opened_seq, pick, memory_level: null, by_auto: true };
   /* The card's Start reads the opening's repositories first, for every
      harness (HostedStartComposer's useRepositoryCheck). */
   const repositories = await readRepositoryCheck(ask.project_id, proposal.repositories);
@@ -140,14 +172,30 @@ async function startCall(ask: FactoryAsk): Promise<AutoAnswerCall | NoCall> {
   const branch: BranchTarget | undefined = workItemId && makesBranch(proposal.flow_agent, workKind)
     ? { workItemId, flowAgent: proposal.flow_agent, ...(workKind && { workKind }), name: null }
     : undefined;
+  const writer = Boolean(workItemId) && writesCode(proposal.flow_agent);
+  let preview: WorktreePreview | null = null;
   let worktree: WorktreeTarget | undefined;
   if (workItemId && writesCode(proposal.flow_agent)) {
     const opening = { ask_id: ask.ask_id, opened_seq: ask.opened_seq, work_item_id: workItemId, flow_agent: proposal.flow_agent,
       ...(proposal.part_label && { part_label: proposal.part_label }) };
-    const preview = await factoryLaunch.previewWorktree(opening);
-    if (preview.kind !== 'ok') return 'unsendable';
-    worktree = startWorktreeTarget(opening, preview.value);
+    const call = await factoryLaunch.previewWorktree(opening);
+    if (call.kind === 'ok') {
+      preview = call.value;
+      worktree = startWorktreeTarget(opening, call.value);
+    }
   }
+  /* The card's permission line reads the user's own Claude Code settings for
+     the folder the ask names (usePermissionView). A read that fails sends
+     nothing, as any read the answer needs. */
+  const folder = ask.agent_folder ?? null;
+  const reading = hosted === 'claude_code' ? await factoryLaunch.readPermission({ harness: 'claude_code', workingFolder: folder?.path ?? null,
+    baseRef: folder?.base_ref ?? null, ...(opened.launch_mode === 'mindshub' && { launchMode: 'mindshub', projectId: ask.project_id }) }) : null;
+  const hold = startHold({ pick: opened, writer, preview, reading }) ?? (shellRunsLaunchMode(opened.launch_mode) ? null : 'shell');
+  if (hold !== null) {
+    diagnostic(LOGGER, 'INFO', 'factory_auto_start_waits_on_gate', { hold });
+    return HOLD_OUTCOMES[hold];
+  }
+  const body: LaunchAnswer = { decision: 'start', opened_seq: ask.opened_seq, pick, memory_level: await memoryLevel(), by_auto: true };
   /* No check is left to start past, so the Start acknowledges none. */
   const shownChecks = shownStartChecks(context, opened.launch_mode, []);
   return { body, shownChecks, ...(hosted && { hosted }), ...(codexCheckouts.length > 0 && { codexCheckouts }),
@@ -232,7 +280,7 @@ export async function sendAutoAnswer(ask: FactoryAsk, auto: AutoAnswer, deps: Au
       diagnostic(LOGGER, 'INFO', 'factory_auto_answer_not_sent', { decision: auto.decision, reason: 'read_failed' });
       return 'unsendable';
     }
-    if (call === 'waits' || call === 'unsendable') return call;
+    if (call === 'waits' || call === 'unsendable' || call === 'busy') return call;
     const start = auto.decision === 'start';
     try {
       const result = await deps.answer(ask.ask_id, call.body, call.shownChecks, call.branch, call.worktree,
@@ -299,10 +347,14 @@ interface OpeningTries {
    couldn't make, or that reached no sidecar, goes again on a timer, after
    each wait of AUTO_LOCAL_RETRY_MS in turn, whatever renders happen in
    between; after the last, and after a `waits`, the opening waits on the
-   user. A render spends no try. */
+   user. A Start a busy holder keeps back (`busy`) goes again after the last
+   wait too, at that wait, until a try finds the folder free. A render spends
+   no try. */
 export function useAutoAnswers(asks: readonly FactoryAsk[], answer: AnswerPath, live: boolean): AutoStarts {
-  /* Each opening Auto tried, by autoKey. An opening that is done keeps its
-     row, with nothing due, so no later render tries it again. */
+  /* Each opening Auto tried, by autoKey, while the window's asks list it. An
+     opening that is done keeps its row, with nothing due, so no later render
+     tries it again. An opening the asks no longer list loses its row and its
+     timer once no try of it is out. */
   const openings = useRef(new Map<string, OpeningTries>());
   /* The window unmounted the sender, so no try goes again. */
   const stopped = useRef(false);
@@ -323,6 +375,12 @@ export function useAutoAnswers(asks: readonly FactoryAsk[], answer: AnswerPath, 
   }, []);
   useEffect(() => {
     if (!live) return;
+    const listed = new Set(asks.map(autoKey));
+    for (const [key, opening] of openings.current) {
+      if (listed.has(key) || opening.sending) continue;
+      if (opening.timer) clearTimeout(opening.timer);
+      openings.current.delete(key);
+    }
     for (const ask of asks) {
       if (!ask.auto || ask.state !== 'open') continue;
       const key = autoKey(ask);
@@ -333,8 +391,8 @@ export function useAutoAnswers(asks: readonly FactoryAsk[], answer: AnswerPath, 
       opening.sending = true;
       void sendAutoAnswer(ask, ask.auto, { answer, wait, keep: setKept }).then((outcome) => {
         opening.sending = false;
-        if (outcome !== 'unsendable' && outcome !== 'not_sent') return;
-        const delay = AUTO_LOCAL_RETRY_MS[opening.retries];
+        if (outcome !== 'unsendable' && outcome !== 'not_sent' && outcome !== 'busy') return;
+        const delay = AUTO_LOCAL_RETRY_MS[opening.retries] ?? (outcome === 'busy' ? AUTO_LOCAL_RETRY_MS.at(-1) : undefined);
         if (delay === undefined || stopped.current) return;
         opening.retries += 1;
         opening.timer = setTimeout(() => {

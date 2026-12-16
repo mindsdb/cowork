@@ -580,7 +580,7 @@
       "pick": "En choisir une dans les paramètres du projet"
     },
     "mode": {
-      "autoNote": "Auto répond uniquement aux demandes qui s’ouvrent à partir de maintenant. Auto démarre l’agent suivant uniquement si la proposition et la ligne du type de travail prévoient toutes deux un environnement sur MindsHub. Si cette ligne est indisponible, le choix par défaut s’applique. Pour les agents sur MindsHub, Auto peut toujours approuver les plans, valider le travail et répondre aux questions avec une option suggérée."
+      "autoNote": "Automatique ne répond qu’à ce qui s’ouvre à partir de maintenant, et seulement sur MindsHub. Avec votre propre compte ou votre propre clé, il vous attend toujours. Automatique démarre l’agent suivant uniquement si la proposition et la ligne du type de travail prévoient toutes deux un environnement sur MindsHub. Si cette ligne est indisponible, le choix par défaut s’applique. Pour les agents sur MindsHub, Automatique peut toujours approuver les plans, valider le travail et répondre aux questions avec une option suggérée."
     },
     "startCard": {
       "kind": "Type",

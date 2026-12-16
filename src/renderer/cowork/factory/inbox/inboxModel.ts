@@ -161,13 +161,19 @@ export interface InboxAgent {
      group is stopped, Start again starts the agent on launch_seq
      (stoppedStartAgain()). */
   owes_start_line: boolean;
-  /* An approval of the agent's own plan is held for its start again
-     (SnapshotSessionRow.plan_go_held): the newest plan ask the agent opened
-     since the launch `launch_seq` names closed as answered with a held
-     approval, so a relaunch that names that launch answers the go. The
-     window asks desktop main to start the agent again while it reads true
-     (usePlanRestarts). False once a start again carried the go out, and on
-     every row of a sidecar from before the field. */
+  /* An approval of the agent's own plan holds the process of the launch
+     `launch_seq` names (SnapshotSessionRow.plan_go_held): the newest plan
+     ask the agent opened since that launch closed as answered with a held
+     approval. The window asks desktop main to end that process and start
+     the agent again when it turns true, and again at each change of the
+     agent's state while it stays true and no answer ended the process
+     (usePlanRestarts). False once a
+     later launch is on record, whether or not that launch carried the go
+     out: every relaunch of the conversation carries the go until a prompt
+     starts a turn (ClaudeRelaunchAnswer.held_plan_go). False too once that
+     launch closed, as after End agent or its process's own exit, while a
+     quit leaves it open; when the hold was discarded or the Terminal's
+     answer won; and on every row of a sidecar from before the field. */
   plan_go_held: boolean;
   watch_level: string;
   watch_cause: WatchCause | null;
