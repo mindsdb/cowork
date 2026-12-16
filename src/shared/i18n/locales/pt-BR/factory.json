@@ -1320,7 +1320,20 @@
     },
     "thread": {
       "changed": "Texto alterado desde então",
-      "resolved": "Resolvidos ({count})"
+      "resolved": "Resolvidos ({count})",
+      "replyRemoved": "Você removeu esta resposta da fila.",
+      "replyWithdrawn": "Você retirou esta resposta. {agent} pode já ter lido a mensagem.",
+      "replyUnconfirmed": "A entrega não foi confirmada. Verifique com {agent} antes de enviar esta resposta novamente.",
+      "replyStopped": "Um hook interrompeu {agent} antes de responder. A mensagem continua disponível e ainda pode ser processada.",
+      "replyPassageChanged": "O trecho mudou antes do envio desta resposta.",
+      "replyQueueFull": "A fila do destinatário está cheia. Esta resposta não foi enviada.",
+      "replyNeedsYou": "A resposta não foi enviada. {agent} precisa da sua ajuda. Responda à pergunta e depois envie sua resposta novamente.",
+      "replyTooLong": "Esta resposta excede o limite de mensagens do destinatário. Encurte o texto e tente novamente.",
+      "replyEngineUnavailable": "O mecanismo não conseguiu aceitar sua resposta. Tente novamente.",
+      "replyInputNotClear": "A resposta não foi enviada. Feche os menus ou diálogos abertos no terminal de {agent} e limpe o campo de entrada. Depois, tente novamente.",
+      "replyInputUnavailable": "{agent} não pode receber uma resposta agora. Tente novamente quando estiver ocioso.",
+      "replyWriterPaused": "{agent} aguarda acesso à pasta de trabalho. Retome o agente ou aguarde a reconexão e envie sua resposta.",
+      "replyOpenLimit": "{agent} tem muitos envios em aberto. Resolva um envio concluído em Enviados e tente novamente."
     },
     "noteBox": {
       "label": "Nota sobre a seleção",

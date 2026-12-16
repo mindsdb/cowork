@@ -135,7 +135,7 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	@cd "$(CHECKOUT)" && npm run test:e2e -- --config playwright.skill-reader.config.ts
 	@cd "$(SERVER_CHECKOUT)" && "$(TEST_VENV)/bin/python" -m pytest -q \
 	  tests/factory/test_search.py tests/factory/test_notifier_cursor.py \
-	  tests/factory/test_library_pages.py tests/factory/test_library_versions.py \
+	  tests/factory/test_library_pages.py tests/factory/test_library_versions.py tests/factory/test_library_threads.py tests/factory/test_thread_dispatch.py \
 	  tests/factory/test_library_read_state.py tests/factory/test_library_actions.py tests/factory/test_library_reminders.py \
 	  tests/factory/test_library_trash.py tests/factory/test_library_file_state.py \
 	  tests/factory/test_library_page_files.py tests/factory/test_library_pasted_images.py \

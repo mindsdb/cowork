@@ -265,7 +265,7 @@ function sendRecordId(value: unknown): value is string {
    a lone one matches. */
 const LONE_SURROGATE = /\p{Cs}/u;
 
-function wellFormedText(value: unknown): value is string {
+export function wellFormedText(value: unknown): value is string {
   return typeof value === 'string' && !LONE_SURROGATE.test(value);
 }
 

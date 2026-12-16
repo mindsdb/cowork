@@ -2,6 +2,7 @@ import { diagnostic } from '../../../shared/diagnostics';
 import { clearDraftsForOrganizationSwitch } from './draftStore';
 import { clearCachedSettings } from './settingsCache';
 import { clearCachedOrgBranding } from './orgBrandingCache';
+import { resetDocThemes } from './docThemesCache';
 import {
   DOCUMENT_ORGANIZATION_EPOCH,
   DOCUMENT_ORGANIZATION_TRANSITION,
@@ -211,6 +212,7 @@ export function prepareForOrganizationReload({
     clearCachedSettings();
     clearCachedOrgBranding();
     clearDraftsForOrganizationSwitch();
+    resetDocThemes();
   }
   if (!consumeReloadBudget()) {
     diagnostic("renderer.cowork.lib.organizationTransition", "WARNING", "organization_too_many_reloads_in_a_row_staying_put_and_refusing_tokens", '[organization] too many reloads in a row; staying put and refusing tokens');
@@ -244,6 +246,7 @@ function publishReload(id, applyLocally) {
     clearCachedSettings();
     clearCachedOrgBranding();
     clearDraftsForOrganizationSwitch();
+    resetDocThemes();
   }
   if (ownedPendingId === id) ownedPendingId = null;
 }

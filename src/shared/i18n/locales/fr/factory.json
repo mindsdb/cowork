@@ -1320,7 +1320,20 @@
     },
     "thread": {
       "changed": "Texte modifié depuis",
-      "resolved": "Résolus ({count})"
+      "resolved": "Résolus ({count})",
+      "replyRemoved": "Vous avez retiré cette réponse de la file d’attente.",
+      "replyWithdrawn": "Vous avez retiré cette réponse. {agent} l’a peut-être déjà lue.",
+      "replyUnconfirmed": "La livraison reste à confirmer. Vérifiez auprès de {agent} avant de renvoyer cette réponse.",
+      "replyStopped": "Un hook a arrêté {agent} avant sa réponse. Votre message lui reste accessible et peut encore être traité.",
+      "replyPassageChanged": "Le passage a changé avant l’envoi de cette réponse.",
+      "replyQueueFull": "La file d’attente du destinataire est pleine. Cette réponse n’a pas été envoyée.",
+      "replyNeedsYou": "La réponse n’a pas été envoyée. {agent} a besoin de vous. Répondez à sa question, puis renvoyez votre réponse.",
+      "replyTooLong": "Cette réponse dépasse la taille autorisée par le destinataire. Raccourcissez-la et réessayez.",
+      "replyEngineUnavailable": "Le moteur n’a pas pu accepter votre réponse. Réessayez.",
+      "replyInputNotClear": "La réponse n’a pas été envoyée. Fermez les menus ou les boîtes de dialogue du terminal de {agent} et videz le champ de saisie. Réessayez ensuite.",
+      "replyInputUnavailable": "{agent} ne peut pas recevoir de réponse pour le moment. Réessayez lorsqu’il sera inactif.",
+      "replyWriterPaused": "{agent} attend de pouvoir accéder à son dossier de travail. Relancez l’agent ou attendez sa reconnexion, puis envoyez votre réponse.",
+      "replyOpenLimit": "{agent} a trop d’envois ouverts. Clôturez un envoi terminé dans les envois, puis réessayez."
     },
     "noteBox": {
       "label": "Note sur la sélection",

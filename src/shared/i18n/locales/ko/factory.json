@@ -1384,7 +1384,20 @@
     },
     "thread": {
       "changed": "이후 변경된 텍스트",
-      "resolved": "해결됨 ({count})"
+      "resolved": "해결됨 ({count})",
+      "replyRemoved": "대기열에서 이 답글을 삭제했습니다.",
+      "replyWithdrawn": "이 답글을 회수했습니다. {agent}에서 이미 읽었을 수 있습니다.",
+      "replyUnconfirmed": "전달 여부가 확인되지 않았습니다. 다시 보내기 전에 {agent}에서 확인하세요.",
+      "replyStopped": "응답하기 전에 훅이 {agent}의 실행을 중단했습니다. 답글은 이미 전달되었으며 처리될 수 있습니다.",
+      "replyPassageChanged": "답글을 보내기 전에 구절이 변경되었습니다.",
+      "replyQueueFull": "받는 사람의 대기열이 가득 차서 이 답글을 보내지 못했습니다.",
+      "replyNeedsYou": "답글을 보내지 못했습니다. {agent}의 질문에 답한 후 답글을 다시 보내세요.",
+      "replyTooLong": "답글이 수신자의 메시지 길이 제한을 초과합니다. 내용을 줄이고 다시 시도하세요.",
+      "replyEngineUnavailable": "엔진이 답글을 받지 못했습니다. 다시 시도하세요.",
+      "replyInputNotClear": "답글을 보내지 못했습니다. {agent}의 터미널에서 열린 메뉴나 대화 상자를 닫고 입력란을 비운 다음 다시 시도하세요.",
+      "replyInputUnavailable": "{agent}에서 지금은 답글을 받을 수 없습니다. 유휴 상태일 때 다시 시도하세요.",
+      "replyWriterPaused": "{agent}에서 작업 폴더에 접근하기를 기다리는 중입니다. 에이전트를 재개하거나 다시 연결될 때까지 기다린 후 답글을 보내세요.",
+      "replyOpenLimit": "{agent}에 열린 전송이 너무 많습니다. 보낸 항목에서 끝난 전송을 해결한 후 답글을 다시 보내세요."
     },
     "noteBox": {
       "label": "선택 영역 메모",

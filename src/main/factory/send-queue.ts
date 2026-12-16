@@ -1176,6 +1176,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
          that waits on the user's go to reopen its writer leaves it too. */
       case 'attention':
       case 'proposed':
+      case 'already_dispatched':
         leave(entry);
         return LEFT;
       case 'failed':
