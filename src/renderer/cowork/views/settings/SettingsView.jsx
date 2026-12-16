@@ -36,7 +36,6 @@ import UsageSection from './UsageSection';
 import { SettingsGroup, SettingsLayoutContext, Section, SettingsSectionPanel } from './settingsLayout';
 import CodingAgentSettingsSection from './CodingAgentSettingsSection';
 import OrgBrandingFields from './OrgBrandingFields';
-import OrgConnectionSharingField from './OrgConnectionSharingField';
 import BrowserSettingsSection from './BrowserSettingsSection';
 import DecisionModelSettingsGroup from './DecisionModelSettingsGroup';
 import VoiceSettingsSection from './VoiceSettingsSection';
@@ -2861,7 +2860,6 @@ export default function SettingsView({
       >
         <OrgBrandingFields branding={orgBranding} onSaved={onOrgBrandingSaved} onDraftChange={onOrgBrandingDraft} />
       </SettingsGroup>
-      {orgMode && <OrgConnectionSharingField />}
     </SettingsSectionPanel>
   ) : null);
   const renderDesktopSection = () => (

@@ -546,14 +546,5 @@
     "voiceHelp": "선택하면 들어 볼 수 있습니다. 새 음성마다 {agent}이(가) 짧은 문장을 말합니다.",
     "zdrSubtitle": "데이터 무보존이 켜져 있는 동안에는 꺼져 있습니다."
   },
-  "zdrUnknownSubtitle": "지금은 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.",
-  "connectionSharing": {
-    "groupTitle": "데이터베이스 연결",
-    "title": "멤버가 데이터베이스 연결을 공유할 수 있음",
-    "subtitle": "멤버는 자신이 만든 데이터베이스 연결을 조직의 다른 사람이 사용하도록 허용할 수 있습니다. 관리자가 공유한 연결에는 영향이 없습니다.",
-    "confirmTitle": "멤버 공유를 끌까요?",
-    "confirmMessage": "{count, plural, other {멤버가 공유한 연결 #개는 이 설정을 다시 켤 때까지 공유되지 않습니다.}}",
-    "confirmLabel": "끄기",
-    "failed": "이 설정을 변경하지 못했습니다. 다시 시도하세요."
-  }
+  "zdrUnknownSubtitle": "지금은 사용할 수 없습니다. 잠시 후 다시 시도해 주세요."
 }

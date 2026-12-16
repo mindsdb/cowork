@@ -546,14 +546,5 @@
     "voiceHelp": "Pick one to hear it. {agent} says a short line in each new voice.",
     "zdrSubtitle": "Off while zero data retention is on."
   },
-  "zdrUnknownSubtitle": "Unavailable right now. Try again in a moment.",
-  "connectionSharing": {
-    "groupTitle": "Database connections",
-    "title": "Members can share database connections",
-    "subtitle": "Members can let others in your organization use a database connection they made. Connections admins share are not affected.",
-    "confirmTitle": "Turn off member sharing?",
-    "confirmMessage": "{count, plural, one {# connection members shared will stop being shared until you turn this back on.} other {# connections members shared will stop being shared until you turn this back on.}}",
-    "confirmLabel": "Turn off",
-    "failed": "Couldn't change this setting. Try again."
-  }
+  "zdrUnknownSubtitle": "Unavailable right now. Try again in a moment."
 }

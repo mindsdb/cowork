@@ -546,14 +546,5 @@
     "voiceHelp": "Scegline una per ascoltarla. {agent} dice una breve frase con ogni nuova voce.",
     "zdrSubtitle": "Disattivato finché la conservazione zero dei dati è attiva."
   },
-  "zdrUnknownSubtitle": "Non disponibile al momento. Riprova tra poco.",
-  "connectionSharing": {
-    "groupTitle": "Connessioni ai database",
-    "title": "I membri possono condividere connessioni ai database",
-    "subtitle": "I membri possono consentire ad altre persone della tua organizzazione di usare una connessione a un database che hanno creato. Le connessioni condivise dagli amministratori non sono interessate.",
-    "confirmTitle": "Disattivare la condivisione dei membri?",
-    "confirmMessage": "{count, plural, one {# connessione condivisa dai membri non sarà più condivisa finché non riattivi questa opzione.} other {# connessioni condivise dai membri non saranno più condivise finché non riattivi questa opzione.}}",
-    "confirmLabel": "Disattiva",
-    "failed": "Impossibile modificare questa impostazione. Riprova."
-  }
+  "zdrUnknownSubtitle": "Non disponibile al momento. Riprova tra poco."
 }

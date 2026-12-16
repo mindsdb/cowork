@@ -530,19 +530,6 @@ function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePo
 // One connection among all three lists, as the page keys its cards.
 export const connectionKey = (connection) => `${connection.engine}-${connection.name}`;
 
-/**
- * Whether a member's own connection is shared but on hold: their organization
- * turned member sharing off, so nobody else can use it until an admin turns it
- * back on. Never said with no answer from auth, nor for an admin, whose
- * connections are the organization's.
- */
-export function memberSharingOnHold(row, sharing) {
-  if (!sharing || sharing.members_can_share !== false || sharing.shares_to_admins) return false;
-  if (row?.managedBy === 'org_admins' || !row?.audience) return false;
-  const { orgAllowed, allowedTeamIds, allowedUserIds } = row.audience;
-  return orgAllowed || allowedTeamIds.length > 0 || allowedUserIds.length > 0;
-}
-
 // How long a connection just made glows on the page (the CSS animation's length).
 const JUST_CONNECTED_MS = 3200;
 
@@ -874,10 +861,9 @@ export default function CustomizeView({
   );
   // Asked only while a pill can show, so a page without sharing asks MindsHub nothing.
   const orgName = useSharingOrgName(sharedDatasources.length > 0 || datasources.some((row) => row.audience));
-  // What sharing adds to one card: the Share button and the on-hold note.
+  // What sharing adds to one card: the Share button.
   const sharingProps = (c) => (isDatasourceRow(c) && !isSharedWithYouRow(c) ? {
     onShare: sharing?.can_share ? setSharingDatasource : undefined,
-    sharingOff: memberSharingOnHold(c, sharing),
   } : {});
   const renderCard = (c) => (
     <ConnectionCard key={connectionKey(c)} connection={c} justConnected={isJustConnected(c)} onDelete={handleDelete} onModify={modifyHandler(c)} orgName={orgName} {...sharingProps(c)} />
@@ -1004,7 +990,6 @@ export default function CustomizeView({
       {sharingDatasource && sharing && (
         <DatasourceShareDialog
           connection={sharingDatasource}
-          sharing={sharing}
           orgName={orgName}
           onClose={() => setSharingDatasource(null)}
           onShared={() => {

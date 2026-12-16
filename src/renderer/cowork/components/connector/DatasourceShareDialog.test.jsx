@@ -16,14 +16,12 @@ import DatasourceShareDialog from './DatasourceShareDialog';
 
 const NOBODY = { orgAllowed: false, allowedTeamIds: [], allowedUserIds: [] };
 const CONNECTION = { datasourceId: 80, name: 'Sales', description: '', audience: NOBODY };
-const MEMBER = { can_share: true, shares_to_admins: false, members_can_share: true };
-const ADMIN = { ...MEMBER, shares_to_admins: true };
 
 afterEach(() => vi.clearAllMocks());
 
-function renderDialog({ connection = CONNECTION, sharing = MEMBER } = {}) {
+function renderDialog({ connection = CONNECTION } = {}) {
   const onShared = vi.fn();
-  render(<DatasourceShareDialog connection={connection} sharing={sharing} orgName="Acme" onClose={vi.fn()} onShared={onShared} />);
+  render(<DatasourceShareDialog connection={connection} orgName="Acme" onClose={vi.fn()} onShared={onShared} />);
   return { dialog: screen.getByRole('dialog'), onShared };
 }
 
@@ -59,18 +57,20 @@ describe('sharing a database connection', () => {
     expect(within(dialog).getByRole('button', { name: 'Share' })).toBeDisabled();
   });
 
-  it('tells an admin the organization will manage it', async () => {
-    const { dialog } = renderDialog({ sharing: ADMIN });
-    await toReview(dialog);
-
-    expect(within(dialog).getByText('Admins of Acme will manage this connection.')).toBeInTheDocument();
-  });
-
-  it('says nothing about admins to a member', async () => {
+  it('says nothing about who will manage it: it stays its owner\'s', async () => {
     const { dialog } = renderDialog();
     await toReview(dialog);
 
     expect(within(dialog).queryByText(/will manage this connection/)).toBeNull();
+  });
+
+  it('saves "Only me" on a connection nobody shares as one empty audience, and nothing else', async () => {
+    const { dialog, onShared } = renderDialog();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(api.shareDatasourceConnection).toHaveBeenCalledTimes(1);
+    expect(api.shareDatasourceConnection).toHaveBeenCalledWith(80, { orgAllowed: false, allowedTeamIds: [], allowedUserIds: [] });
+    expect(onShared).toHaveBeenCalled();
   });
 
   it('stops sharing without a review: nobody else will see anything', async () => {
@@ -82,23 +82,14 @@ describe('sharing a database connection', () => {
     expect(onShared).toHaveBeenCalled();
   });
 
-  it('says why when the organization has member sharing off', async () => {
-    api.shareDatasourceConnection.mockRejectedValueOnce(Object.assign(new Error('forbidden'), { code: 'sharing_disabled' }));
+  it('shows any other refusal in its own words', async () => {
+    api.shareDatasourceConnection.mockRejectedValueOnce(new Error('That name is taken.'));
     const { dialog, onShared } = renderDialog();
     await toReview(dialog);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Share' }));
 
-    expect(await within(dialog).findByText(/doesn't let members share connections/)).toBeInTheDocument();
-    expect(onShared).not.toHaveBeenCalled();
-  });
-
-  it('shows any other refusal in its own words', async () => {
-    api.shareDatasourceConnection.mockRejectedValueOnce(new Error('That name is taken.'));
-    const { dialog } = renderDialog();
-    await toReview(dialog);
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Share' }));
-
     expect(await within(dialog).findByText('That name is taken.')).toBeInTheDocument();
+    expect(onShared).not.toHaveBeenCalled();
   });
 
   it('never offers outside emails: a connection reaches only people in the org', async () => {

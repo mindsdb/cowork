@@ -5,15 +5,15 @@
 // outside emails: a connection reaches only people in the org). Then a review
 // with the name and description they will see, both editable, and what they
 // will not see. Choosing "Only you" saves without the review: nobody else
-// will see anything. Auth decides who may share; a member whose organization
-// turned member sharing off is refused, and the dialog says why.
+// will see anything. Auth decides who may share, and a refusal is shown in
+// its own words.
 
 import { useState } from 'react';
 import { Alert, Button, Field, Input, Textarea } from '../ui';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../ui/Modal';
 import { SkillAudienceFields } from '../SkillAudienceFields';
 import { shareDatasourceConnection } from '../../api';
-import { SHARED_KIND, orgNameOrGeneric } from '../../lib/orgSharing';
+import { SHARED_KIND } from '../../lib/orgSharing';
 import { useTranslation } from '../../../lib/i18n';
 
 const NAME_MAX = 128;
@@ -23,23 +23,16 @@ const NOBODY = { orgAllowed: false, allowedTeamIds: [], allowedUserIds: [] };
 const isNobody = (audience) => !audience.orgAllowed
   && audience.allowedTeamIds.length === 0 && audience.allowedUserIds.length === 0;
 
-/** The words for a refused share: auth's own for anything but member sharing being off. */
-function shareErrorText(error, t) {
-  if (error?.code === 'sharing_disabled') return t('datasourceShare.sharingDisabled');
-  return error?.message || t('datasource.failed');
-}
-
 /**
  * @param {{
  *   connection: { datasourceId: number, name: string, description?: string,
  *     audience: { orgAllowed: boolean, allowedTeamIds: string[], allowedUserIds: string[] } | null },
- *   sharing: { can_share: boolean, shares_to_admins: boolean, members_can_share: boolean },
  *   orgName?: string | null,
  *   onClose: () => void,
  *   onShared: () => void,
  * }} props
  */
-export default function DatasourceShareDialog({ connection, sharing, orgName = null, onClose, onShared }) {
+export default function DatasourceShareDialog({ connection, orgName = null, onClose, onShared }) {
   const { t } = useTranslation('library');
   const [audience, setAudience] = useState(() => ({ ...(connection.audience || NOBODY), alwaysOn: false }));
   const [pending, setPending] = useState(false);
@@ -61,7 +54,7 @@ export default function DatasourceShareDialog({ connection, sharing, orgName = n
       });
       onShared();
     } catch (e) {
-      setError(shareErrorText(e, t));
+      setError(e?.message || t('datasource.failed'));
     } finally {
       setBusy(false);
     }
@@ -98,9 +91,6 @@ export default function DatasourceShareDialog({ connection, sharing, orgName = n
                 />
               </Field>
               <p className="text-[12.5px] leading-[1.6] text-ink-3">{t('datasourceShare.whatTheySee')}</p>
-              {sharing.shares_to_admins && (
-                <Alert variant="info">{t('datasourceShare.adminNote', { org: orgNameOrGeneric(orgName) })}</Alert>
-              )}
             </>
           ) : (
             <SkillAudienceFields

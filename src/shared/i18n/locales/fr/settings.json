@@ -546,14 +546,5 @@
     "voiceHelp": "Choisissez-en une pour l’écouter. {agent} dit une courte phrase avec chaque nouvelle voix.",
     "zdrSubtitle": "Désactivé tant que la conservation zéro des données est activée."
   },
-  "zdrUnknownSubtitle": "Indisponible pour le moment. Réessayez dans un instant.",
-  "connectionSharing": {
-    "groupTitle": "Connexions aux bases de données",
-    "title": "Les membres peuvent partager des connexions aux bases de données",
-    "subtitle": "Les membres peuvent permettre à d'autres personnes de votre organisation d'utiliser une connexion à une base de données qu'ils ont créée. Les connexions partagées par les administrateurs ne sont pas concernées.",
-    "confirmTitle": "Désactiver le partage par les membres ?",
-    "confirmMessage": "{count, plural, one {# connexion partagée par des membres ne sera plus partagée tant que vous ne réactiverez pas ce paramètre.} other {# connexions partagées par des membres ne seront plus partagées tant que vous ne réactiverez pas ce paramètre.}}",
-    "confirmLabel": "Désactiver",
-    "failed": "Impossible de modifier ce paramètre. Réessayez."
-  }
+  "zdrUnknownSubtitle": "Indisponible pour le moment. Réessayez dans un instant."
 }

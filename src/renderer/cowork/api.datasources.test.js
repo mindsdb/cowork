@@ -24,8 +24,6 @@ import {
   listDatasourceConnections,
   listSharedDatasourceConnections,
   shareDatasourceConnection,
-  fetchOrgConnectionSharing,
-  setOrgConnectionSharing,
   createDatasourceConnection,
   getDatasourceConnection,
   editDatasourceConnection,
@@ -175,7 +173,7 @@ describe('the relay error shape', () => {
 });
 
 describe('the connections shared with the caller', () => {
-  const ABILITY = { can_share: true, shares_to_admins: false, members_can_share: true };
+  const ABILITY = { can_share: true };
 
   it('reads the shared route and whether the caller may share', async () => {
     const item = { id: 69, connector_id: 'postgres', name: 'Sales', status: 'verified' };
@@ -229,33 +227,5 @@ describe('sharing a connection', () => {
     const error = await shareDatasourceConnection(7, { orgAllowed: true, allowedTeamIds: [], allowedUserIds: [] })
       .catch((e) => e);
     expect(error.code).toBe('sharing_disabled');
-  });
-});
-
-describe('the organization switch', () => {
-  it('reads the switch and how many connections it would stop', async () => {
-    global.fetch = vi.fn(async () => res({ members_can_share_connections: true, member_shared_connections: 4 }));
-
-    expect(await fetchOrgConnectionSharing()).toEqual({ membersCanShare: true, memberSharedConnections: 4 });
-    expect(lastCall().url).toBe('http://127.0.0.1:26866/api/v1/connectors/datasources/org-sharing');
-  });
-
-  it.each([
-    ['a 404 (no switch)', () => res({ detail: 'Not Found' }, { ok: false, status: 404 })],
-    ['a 403 (not an admin)', () => res({ detail: 'Forbidden' }, { ok: false, status: 403 })],
-    ['an answer without the switch', () => res({})],
-  ])('reads %s as no switch to show', async (_, answer) => {
-    global.fetch = vi.fn(async () => answer());
-
-    expect(await fetchOrgConnectionSharing()).toBeNull();
-  });
-
-  it('sets the switch', async () => {
-    await setOrgConnectionSharing(false);
-
-    const { url, init, body } = lastCall();
-    expect(url).toBe('http://127.0.0.1:26866/api/v1/connectors/datasources/org-sharing');
-    expect(init.method).toBe('PUT');
-    expect(body).toEqual({ members_can_share_connections: false });
   });
 });

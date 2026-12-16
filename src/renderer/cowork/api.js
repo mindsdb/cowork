@@ -2903,8 +2903,7 @@ export async function listDatasourceConnections() {
  * may share. Never throws: a server without the route (404), sharing off, or
  * any failure reads as nothing shared and no Share button.
  *
- * @returns {Promise<{ sharedWithYou: object[], sharing: { can_share: boolean,
- *   shares_to_admins: boolean, members_can_share: boolean } | null }>}
+ * @returns {Promise<{ sharedWithYou: object[], sharing: { can_share: boolean } | null }>}
  */
 export async function listSharedDatasourceConnections() {
   if (!getOrgMode()) return { sharedWithYou: [], sharing: null };
@@ -2948,8 +2947,7 @@ export async function deleteDatasourceConnection(connectionId) {
 
 /**
  * Who besides its managers may use a connection, replaced whole, with the
- * name and description they see. Auth decides who may share; a member whose
- * organization has member sharing off is refused with code `sharing_disabled`.
+ * name and description they see. Auth decides who may share.
  *
  * @param {number} connectionId
  * @param {{ orgAllowed: boolean, allowedTeamIds: string[], allowedUserIds: string[],
@@ -2962,38 +2960,6 @@ export async function shareDatasourceConnection(connectionId, { orgAllowed, allo
     org_allowed: orgAllowed, allowed_team_ids: allowedTeamIds, allowed_user_ids: allowedUserIds, name, description,
   };
   return req(`${DATASOURCES}${encodeURIComponent(connectionId)}/sharing`, { method: 'PUT', body: JSON.stringify(body) });
-}
-
-/**
- * The organization's switch for members sharing their database connections,
- * and how many connections turning it off would stop sharing. Null when the
- * caller may not change it or the server has no switch (404, sharing off):
- * Settings then shows nothing.
- *
- * @returns {Promise<{ membersCanShare: boolean, memberSharedConnections: number } | null>}
- */
-export async function fetchOrgConnectionSharing() {
-  if (!getOrgMode()) return null;
-  try {
-    const body = await req(`${DATASOURCES}org-sharing`);
-    if (typeof body?.members_can_share_connections !== 'boolean') return null;
-    const count = body.member_shared_connections;
-    return {
-      membersCanShare: body.members_can_share_connections,
-      memberSharedConnections: Number.isSafeInteger(count) && count > 0 ? count : 0,
-    };
-  } catch {
-    return null;
-  }
-}
-
-/** Turns member sharing of database connections on or off for the organization. */
-export async function setOrgConnectionSharing(enabled) {
-  requireOrgMode('Member sharing of database connections');
-  return req(`${DATASOURCES}org-sharing`, {
-    method: 'PUT',
-    body: JSON.stringify({ members_can_share_connections: enabled }),
-  });
 }
 
 export async function retryDatasourceValidation(connectionId) {

@@ -72,10 +72,9 @@ export function disconnectPrompt({ engine, name, shared }) {
 }
 
 /* `onShare` puts a Share button on the card (a database connection the caller
-   manages, while auth says they may share); `sharingOff` says its sharing is
-   on hold because the organization turned member sharing off. */
+   manages, while auth says they may share). */
 function useConnectionSlots({
-  connection, onDelete, onModify, justConnected = false, orgName = null, onShare, sharingOff = false,
+  connection, onDelete, onModify, justConnected = false, orgName = null, onShare,
 }) {
   const { t } = useTranslation('library');
   const [busy, setBusy] = useState(false);
@@ -155,10 +154,9 @@ function useConnectionSlots({
       </>
     ) : undefined,
     description: subtitle,
-    children: legacy || sharingOff ? (
+    children: legacy ? (
       <>
         {legacy && <span className="text-xs text-ink-4">{t('connectionCard.legacy')}</span>}
-        {sharingOff && <span className="text-xs text-ink-4" data-testid="sharing-off">{t('datasourceShare.sharingOff')}</span>}
       </>
     ) : undefined,
     onActivate: openDetails,

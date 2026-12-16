@@ -546,14 +546,5 @@
     "voiceHelp": "选择一个即可试听。每换一种新语音，{agent} 都会说一句简短的话。",
     "zdrSubtitle": "零数据保留开启期间此项关闭。"
   },
-  "zdrUnknownSubtitle": "暂时不可用，请稍后再试。",
-  "connectionSharing": {
-    "groupTitle": "数据库连接",
-    "title": "成员可以共享数据库连接",
-    "subtitle": "成员可以允许组织中的其他人使用自己创建的数据库连接。管理员共享的连接不受影响。",
-    "confirmTitle": "关闭成员共享？",
-    "confirmMessage": "{count, plural, other {在你重新开启此设置之前，成员共享的 # 个连接将停止共享。}}",
-    "confirmLabel": "关闭",
-    "failed": "无法更改此设置，请重试。"
-  }
+  "zdrUnknownSubtitle": "暂时不可用，请稍后再试。"
 }
