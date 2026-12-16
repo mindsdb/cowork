@@ -200,9 +200,9 @@ export function validateMermaidSource(text, { maxNodes = MERMAID_LIMITS.maxNodes
   if (byteLength(source) > MERMAID_LIMITS.maxBytes) {
     return chartError('tooLarge', { limit: Math.round(MERMAID_LIMITS.maxBytes / 1000) });
   }
-  const nodes = estimateMermaidNodes(source);
-  if (nodes > maxNodes) {
-    return chartError('tooManyNodes', { count: nodes, limit: maxNodes });
+  if (Number.isFinite(maxNodes)) {
+    const nodes = estimateMermaidNodes(source);
+    if (nodes > maxNodes) return chartError('tooManyNodes', { count: nodes, limit: maxNodes });
   }
   return { source };
 }
@@ -322,8 +322,8 @@ export function applyChartTheme(config, theme) {
 
 /**
  * Mermaid `base` theme variables from the same tokens. A doc's page draws the
- * same diagrams with the same mapping and settings (cowork-server,
- * cowork/docs/diagram.py): change both together.
+ * same diagrams with the same mapping (cowork-server, cowork/docs/diagram.py):
+ * __fixtures__/docs-diagram/contract.json pins both.
  */
 export function mermaidThemeVariables(theme) {
   return {
@@ -357,6 +357,11 @@ export function mermaidThemeVariables(theme) {
 
 const EXPORT_PADDING = 16;
 
+/** An SVG element as an image's address. */
+export function svgDataUrl(svgEl) {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(svgEl))}`;
+}
+
 function loadSvgImage(svgEl) {
   const rect = svgEl.getBoundingClientRect();
   const width = Math.max(1, Math.round(rect.width));
@@ -366,11 +371,10 @@ function loadSvgImage(svgEl) {
   clone.setAttribute('width', String(width));
   clone.setAttribute('height', String(height));
   clone.style.maxWidth = 'none';
-  const xml = new XMLSerializer().serializeToString(clone);
   const img = new Image();
   img.width = width;
   img.height = height;
-  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(xml)}`;
+  img.src = svgDataUrl(clone);
   return img.decode().then(() => ({ image: img, width, height }));
 }
 

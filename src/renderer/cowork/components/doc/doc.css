@@ -444,7 +444,6 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 .doc-code[data-view="code"] .doc-code__lang { margin-right: 180px; }
 .doc-diagram { min-height: 36px; }
 .doc-diagram img { display: block; max-width: 100%; height: auto; margin: 0 auto; }
-.doc-diagram__loading { padding: 30px 0; text-align: center; color: var(--ink-3); font-size: var(--text-sm); }
 .doc-diagram__error { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--doc-code-bg); padding: 12px 14px; }
 .doc-diagram__error p { margin: 0; padding-right: 180px; color: var(--danger-text); font-size: var(--text-sm); }
 .doc-diagram__error pre { margin: 10px 0 0; overflow-x: auto; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.6; color: var(--ink); }
@@ -564,7 +563,7 @@ body[data-theme="dark"] .doc-themed:not([data-scheme="light"]),
 .doc-chart__swatch--line { height: 2px; width: 14px; border-radius: 2px; }
 .doc-chart svg { display: block; overflow: visible; }
 .doc-chart text { font-family: var(--font-body); }
-.doc-chart__empty { padding: 30px 0; text-align: center; color: var(--ink-3); font-size: var(--text-sm); }
+.doc-chart__empty, .doc-diagram__loading { padding: 30px 0; text-align: center; color: var(--ink-3); font-size: var(--text-sm); }
 .doc-tooltip {
   position: absolute;
   pointer-events: none;

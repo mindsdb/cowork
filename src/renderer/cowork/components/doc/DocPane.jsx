@@ -299,6 +299,7 @@ export default function DocPane({
   const shownTab = version ? shown.tabs.find((t) => t.id === activeTab) || shown.tabs[0] : tab;
   // A version looked at is drawn in its own theme: the one restoring it brings back.
   const pageTheme = version ? version.doc.theme : doc?.theme;
+  const diagramTheme = useMemo(() => JSON.stringify(pageTheme), [pageTheme]);
   const tabsAt = pageTheme?.tabs || 'left';
   const pageThemeProps = useMemo(() => themedProps(pageTheme), [pageTheme]);
   // The theme React last drew on the page: painting it back leaves the element
@@ -824,7 +825,7 @@ export default function DocPane({
                     <div {...(tabbed ? { role: 'tabpanel', id: `${tabsId}-panel`, 'aria-labelledby': tabElementId(tabsId, shownTab.id) } : {})}>
                       <PendingEdits.Provider value={onPendingChange}>
                         <DocImageLoader.Provider value={loadImage}>
-                        <DocThemeContext.Provider value={pageTheme}>
+                        <DocThemeContext.Provider value={diagramTheme}>
                         <DocCanvas
                           key={version ? `${shownTab.id}@${version.entry.rev}` : shownTab.id}
                           doc={shown}

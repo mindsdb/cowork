@@ -114,7 +114,7 @@ export function CodeBlock({ block, editable, onOps }) {
   const [view, setView] = useState(() => (diagram && (block.code || '').trim() ? 'diagram' : 'code'));
   // Not a diagram any more: forget the picture, so a block that turns back into one stays on its code.
   if (!diagram && view === 'diagram') setView('code');
-  const drawn = diagram && view === 'diagram';
+  const drawn = view === 'diagram';
   // The language being typed colours the code at once, before it is saved.
   const language = lang ?? block.language ?? '';
   const markup = useMemo(

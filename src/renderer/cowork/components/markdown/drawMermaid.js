@@ -5,10 +5,10 @@
 // the SVG. Labels render as SVG text (htmlLabels off) rather than
 // <foreignObject>, which also keeps the SVG drawable onto a canvas.
 
-import { MERMAID_LIMITS, mermaidThemeVariables } from './utils';
+import { MERMAID_LIMITS, mermaidThemeVariables, svgDataUrl } from './utils';
 
-// The page of a doc draws with the same two settings (cowork-server,
-// cowork/docs/diagram.py).
+// A doc's page draws with the same settings (cowork-server,
+// cowork/docs/diagram.py): __fixtures__/docs-diagram/contract.json pins both.
 const DOC_CONFIG = {
   // The doc column's default width. A gantt chart otherwise takes the window's,
   // and scaled down to the column its text is too small to read.
@@ -29,7 +29,7 @@ let seq = 0;
  * The SVG of `source`, as text; rejects when it does not parse. `forDoc` draws
  * it as a doc does. A call whose `signal` is aborted before its turn is skipped.
  */
-export function drawMermaid(source, { theme, forDoc = false, signal } = {}) {
+export function drawMermaid(source, { theme, forDoc = false, signal }) {
   const turn = queue.then(async () => {
     signal?.throwIfAborted();
     const { default: mermaid } = await import('mermaid');
@@ -70,5 +70,5 @@ export function svgImage(svg) {
   const size = width > 0 && height > 0 ? { width: Math.ceil(width), height: Math.ceil(height) } : {};
   for (const [name, value] of Object.entries(size)) el.setAttribute(name, String(value));
   el.style.maxWidth = '';
-  return { src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(el))}`, ...size };
+  return { src: svgDataUrl(el), ...size };
 }

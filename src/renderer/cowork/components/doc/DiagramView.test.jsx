@@ -7,6 +7,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 const draw = vi.hoisted(() => ({ drawMermaid: vi.fn() }));
 vi.mock('../markdown/drawMermaid', async (importOriginal) => ({ ...(await importOriginal()), drawMermaid: draw.drawMermaid }));
 
+import contract from '../../__fixtures__/docs-diagram/contract.json';
 import DiagramView, { DocThemeContext } from './DiagramView';
 
 const svg = (name) => `<svg viewBox="0 0 40 20"><text>${name}</text></svg>`;
@@ -26,7 +27,7 @@ describe('DiagramView', () => {
   it('shows a loading line, then the picture as an image', async () => {
     const { container } = render(<DiagramView source="flow one" />);
     expect(screen.getByRole('status')).toHaveTextContent('Drawing diagram…');
-    expect(calls[0].opts).toMatchObject({ forDoc: true, theme: { fontBody: expect.stringContaining('BlinkMacSystemFont') } });
+    expect(calls[0].opts).toMatchObject({ forDoc: true, theme: { fontBody: contract.config.fontFamily } });
     await calls[0].resolve();
     expect(picture()).toContain('flow one');
     expect(screen.getByRole('img')).toHaveAttribute('width', '40');
@@ -62,17 +63,15 @@ describe('DiagramView', () => {
     expect(calls[1].opts.theme.dark).toBe(true);
   });
 
-  it('draws again when the doc\'s saved theme changes, and only then', async () => {
+  it('draws again when the doc\'s saved theme changes', async () => {
     const at = (theme, scheme) => (
       <div data-scheme={scheme}>
         <DocThemeContext.Provider value={theme}><DiagramView source="doc theme" /></DocThemeContext.Provider>
       </div>
     );
-    const { rerender } = render(at({ background: '#ffffff' }, 'light'));
-    rerender(at({ background: '#ffffff' }, 'light')); // a save returns an equal theme in a new object
-    expect(calls).toHaveLength(1);
+    const { rerender } = render(at('light theme', 'light'));
     await calls[0].resolve();
-    rerender(at({ background: '#101010' }, 'dark'));
+    rerender(at('dark theme', 'dark'));
     expect(calls).toHaveLength(2);
     expect(calls[1].opts.theme.dark).toBe(true);
   });

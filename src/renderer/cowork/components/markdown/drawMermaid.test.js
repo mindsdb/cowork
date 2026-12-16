@@ -1,6 +1,9 @@
 // Drawing is serial because Mermaid's configuration is global; the rest is
 // what an <img> needs from its SVG. Mermaid itself needs a browser: the
 // doc-canvas browser tests draw for real.
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mermaid = vi.hoisted(() => ({ initialize: vi.fn(), render: vi.fn() }));
@@ -8,6 +11,11 @@ vi.mock('mermaid', () => ({ default: mermaid }));
 
 import { drawMermaid, svgImage } from './drawMermaid';
 import { readChartTheme } from './utils';
+
+const BYTES = readFileSync(resolve(__dirname, '../../__fixtures__/docs-diagram/contract.json'));
+// The same digest is pinned in cowork-server's tests/test_docs_diagram.py.
+const SHA256 = 'f5078aa3060b1c55bf36805b14cb28b8e962bc084f8a3537fcc002b94cbdba0c';
+const contract = JSON.parse(BYTES);
 
 const theme = { ...readChartTheme(null), fontBody: 'System' };
 
@@ -56,19 +64,35 @@ describe('drawMermaid', () => {
     expect(mermaid.render).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps chat as it was, and lets no source restyle a doc', async () => {
+  it('keeps chat as it was', async () => {
     await drawMermaid('a', { theme });
-    expect(mermaid.initialize.mock.calls[0][0]).toMatchObject({ securityLevel: 'strict', htmlLabels: false, flowchart: { htmlLabels: false } });
-    expect(mermaid.initialize.mock.calls[0][0]).not.toHaveProperty('secure');
-    await drawMermaid('a', { theme, forDoc: true });
-    const doc = mermaid.initialize.mock.calls[1][0];
-    expect(doc.gantt).toEqual({ useWidth: 648 });
-    expect(doc.secure).toEqual([
-      'secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering', 'maxEdges',
-      'theme', 'themeVariables', 'themeCSS', 'fontFamily', 'htmlLabels', 'flowchart',
-    ]);
-    // Both name the font, and Mermaid takes the theme's: one value, so the two agree.
-    expect([doc.fontFamily, doc.themeVariables.fontFamily]).toEqual(['System', 'System']);
+    const chat = mermaid.initialize.mock.calls[0][0];
+    expect(chat).toMatchObject({ securityLevel: 'strict', htmlLabels: false, flowchart: { htmlLabels: false } });
+    expect(chat).not.toHaveProperty('secure');
+  });
+});
+
+describe('what a doc and its page draw alike', () => {
+  it('pins the fixture cowork-server pins', () => {
+    expect(createHash('sha256').update(BYTES).digest('hex')).toBe(SHA256);
+  });
+
+  it('is Mermaid of one version', () => {
+    const lock = JSON.parse(readFileSync(resolve(process.cwd(), 'package-lock.json'), 'utf8'));
+    // A new version goes into the contract, and with its hash into cowork-server's cowork/docs/diagram.py.
+    expect(lock.packages['node_modules/mermaid'].version).toBe(contract.mermaid_version);
+  });
+
+  it('is the settings and the colours', async () => {
+    const tokens = {
+      ink: '--ink', ink2: '--ink-2', ink3: '--ink-3', line: '--line', surface: '--surface', surface2: '--surface-2',
+      accent: '--accent', dark: true, fontBody: contract.config.fontFamily,
+    };
+    await drawMermaid('a', { theme: tokens, forDoc: true });
+    expect(mermaid.initialize.mock.calls[0][0]).toEqual({
+      ...contract.config,
+      themeVariables: { ...contract.theme_variables, darkMode: true, fontFamily: contract.config.fontFamily },
+    });
   });
 });
 

@@ -107,7 +107,7 @@ const start = docs[query.get('doc') ?? ''] ?? initial;
 if (query.get('theme') === 'dark') document.body.setAttribute('data-theme', 'dark');
 
 function Live() {
-  const [doc, setDoc] = useState<typeof start>(start);
+  const [doc, setDoc] = useState(start);
   const [theme, setTheme] = useState<Record<string, unknown> | null>(null);
   const locked = useLockedBlocks(initial.id);
   // The newest copy, as useDoc holds it ahead of the render.
@@ -136,7 +136,7 @@ function Live() {
     <div className="doc-root" style={{ height: '100vh', display: 'flex' }}>
       <div className="doc-themed" {...themedProps(theme)}>
         <div className="doc-scroll">
-          <DocThemeContext.Provider value={theme}>
+          <DocThemeContext.Provider value={JSON.stringify(theme)}>
             <DocCanvas doc={doc} tab={doc.tabs[0]} editable apply={apply} onCopyBlocks={copyBlocks} onAskAgent={askAgent}
               locked={locked} />
           </DocThemeContext.Provider>
