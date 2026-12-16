@@ -410,6 +410,11 @@ body[data-theme="dark"] .factory-row + .factory-row {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
+/* The name, the context and the chips: no box, so each is the line's own
+   flex item. */
+.factory-row__main {
+  display: contents;
+}
 /* In a narrow pane the context gives up its room first, then the name ends
    in an ellipsis, so the chips and the time stay in the row. */
 .factory-row__name {

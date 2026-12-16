@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { sharedTranslator } from '../../../lib/i18n';
 import type { TraySendRow } from '../../../../shared/factory-contract';
+import { agent, snapshot } from '../inbox/inboxFixtures';
+import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { LibraryReader } from './LibraryReader';
 import { readRenderedSegments } from './anchorResolver';
 import type { LibraryThread, ReaderThreads } from './threadModel';
@@ -312,6 +314,20 @@ describe('passage comments and replies in the Library margin', () => {
     rerender(reader({ ...store, pageId: 'elsewhere' }, 'Different', 5));
     expect(api.change).not.toHaveBeenCalled();
     expect(screen.queryByRole('article')).toBeNull();
+  });
+
+  it('names the agent of a reply, its saved version and a returned send by kind, never by session name', () => {
+    const name = 'build-8cb51212';
+    const answered = { ...send, agent_name: name, state: 'answered' as const, reply: 'Login.', answered_version: 4 };
+    const row: LibraryThread = { ...comment, send_ids: [send.send_id, 'snd_two'],
+      entries: [saved, { author: name, text: answered.reply, created_at: at, send_id: send.send_id }],
+      returned: [{ send_id: 'snd_two', request_id: null, reason: 'taken_back_by_user', agent_name: name }] };
+    const { container } = render(<InboxSnapshotProvider value={snapshot({ sessions: [agent('build', null, { name })] })}>
+      {reader(tray(actions([row]), { sends: [answered] }))}
+    </InboxSnapshotProvider>);
+    expect(button('Build saved version 4')).toBeVisible();
+    expect(container).toHaveTextContent(/Build/);
+    expect(container).not.toHaveTextContent(name);
   });
 
   it('shares the fold, reopens without resending and accepts every send address for the same card', async () => {

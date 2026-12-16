@@ -285,6 +285,8 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 .factory-ask--expired h3 { margin-bottom: 2px; color: var(--ink); font-size: 13.5px; font-weight: 500; }
 .factory-ask--expired h3 code { font-family: var(--font-mono); font-size: 12px; }
 .factory-ask--expired .btn { flex-shrink: 0; }
+/* When it expired, then a longer question's Details, which wraps under it. */
+.factory-ask__expired-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
 /* An answered page question, folded into one line beside Open the finding. */
 .factory-ask--answered-line {
   display: flex;
@@ -421,6 +423,20 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 .factory-ask--draft-pr .factory-ask__line { cursor: auto; }
 .factory-ask--draft-pr .code-decision-tray__actions { gap: 8px; }
 .factory-ask--draft-pr .btn.sm { height: 30px; padding: 0 12px; gap: 0; }
+.factory-ask--linear > .code-decision-tray { max-height: none; overflow: visible; }
+.factory-ask--linear .factory-ask__body { flex-basis: 100%; }
+.factory-ask--linear .factory-ask__linear-preview {
+  max-height: max(8rem, 52vh - 6rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 3px;
+  margin: -3px;
+}
+/* The editor already scrolls its own text. Keep the field's border and the
+   helper below it visible when the window is short. */
+.factory-ask--linear .factory-ask__linear-preview:has(textarea) { max-height: none; overflow: visible; }
+.factory-ask--linear .factory-ask__linear-preview textarea { max-height: max(6rem, 28vh); }
+.factory-ask--linear .factory-ask__linear-preview ul { list-style: none; margin: 0; padding: 0; }
 .factory-ask__key { margin-left: 6px; font: inherit; font-size: 11px; opacity: 0.75; }
 .factory-ask__pr-title { color: var(--ink-2); font-size: 12px; overflow-wrap: anywhere; }
 .factory-ask__pr-body,
@@ -758,8 +774,11 @@ button.factory-ask-row__note:focus-visible { outline: 2px solid var(--accent); o
 .factory-ask-details__notes:empty { display: none; }
 .factory-ask-details__notes > .factory-ask__link { justify-self: start; }
 .factory-ask-details__start { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+/* Its one column takes no width from its words, so a long code line scrolls
+   in its own block and never pushes the text past the popup's edge. */
 .factory-ask-details__panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   flex: 1 1 auto;
   align-content: start;
   gap: 10px;

@@ -248,7 +248,24 @@
     "button": "Prova",
     "cloningButton": "Clonazione",
     "retry": "Riprova",
-    "task": "Correggi slugify in sample.py in modo che python3 -m unittest passi."
+    "task": "Correggi slugify in sample.py in modo che python3 -m unittest passi.",
+    "open": "Apri il progetto di esempio",
+    "openFailed": "Impossibile preparare il progetto di esempio.",
+    "preparing": "Preparazione dell’esempio…",
+    "examples": {
+      "title": "Esempi per iniziare",
+      "smallFix": "Correggi un piccolo bug",
+      "feature": "Aggiungi una funzionalità",
+      "general": "Fai una domanda",
+      "prReview": "Revisiona una pull request",
+      "debug": "Esegui il debug di un test che fallisce"
+    },
+    "tasks": {
+      "feature": "Aggiungi a notes.py un comando search che elenchi le note contenenti una parola, in maiuscolo o in minuscolo.",
+      "general": "Cosa fa slugify in sample.py con le lettere accentate, come la é di Café? Mostra la riga che lo decide.",
+      "prReview": "Revisiona https://github.com/mindsdb/factory-sample/pull/3, che aggiunge un comando delete a notes.py.",
+      "debug": "python3 -m unittest discover reading_time fallisce. Trova la causa e correggila."
+    }
   },
   "start": {
     "couldNotStartTitle": "Cowork non è riuscito ad avviare questa build",
@@ -328,6 +345,29 @@
     "openAriaLabel": "Apri {name}"
   },
   "asks": {
+    "linear": {
+      "heading": {
+        "ticket": "Visibile agli altri · bozza del ticket",
+        "sub_issues": "Creare i sottoticket delle parti in Linear?",
+        "update": "Applicare queste modifiche in Linear?"
+      },
+      "action": {
+        "ticket": "Crea il ticket",
+        "sub_issues": "Crea i sottoticket",
+        "update": "Aggiorna il ticket"
+      },
+      "edit": "Modifica la bozza",
+      "title": "Titolo",
+      "description": "Descrizione",
+      "status": "Stato",
+      "relation": "Relazione",
+      "before": "Prima",
+      "after": "Dopo",
+      "empty": "Nessuno",
+      "teamPriority": "Team: {team} · Priorità: {priority}",
+      "target": "Team: {team} · Ticket: {issue}",
+      "waits": "Il ticket sarà visibile agli altri in Linear. Anche in modalità Auto, seleziona «Crea il ticket» per pubblicarlo."
+    },
     "rows": {
       "waiting": "{count, plural, one {# in attesa di te} other {# in attesa di te}}",
       "order": "· prima gli errori, poi le richieste, dalla più recente",

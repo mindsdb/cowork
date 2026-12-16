@@ -405,8 +405,8 @@ describe('Capture and the project’s coordinator', () => {
     session_id: '5d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d', name: 'coord-general', state: 'idle',
     launched_at: '2026-12-13T01:00:00Z', launch_seq: 7, harness: 'claude_code',
   };
-  const asks = 'Add also asks coord-general to suggest its kind of work, model and depth.';
-  const queues = 'coord-general takes no typed text yet. The request waits in its send queue.';
+  const asks = 'Add also asks Coordinator to suggest its kind of work, model and depth.';
+  const queues = 'Coordinator takes no typed text yet. The request waits in its send queue.';
   const coordinatorIs = (coordinator: FactoryCoordinatorSession | null) => vi.mocked(readCoordinator).mockResolvedValue({
     project_id: general.id, name: 'coord-general', coordinator, replies: [], started: [],
   });

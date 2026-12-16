@@ -57,7 +57,7 @@ function waitingStart(asks: readonly FactoryAsk[], current: InboxAgent, next: Fl
 /* What an off next step waits for. A Start the user gave that waits for its
    launch holds the step (goPending). Past the current agent's sign-off, the
    Start card waits for its hand-off: the agent still runs, or its draft PR
-   is due (draftPrDue needs the sign-off too). Else it waits for the
+   is due (externalWriteDue needs the sign-off too). Else it waits for the
    sign-off. */
 function offWait(history: readonly WorkItemEvent[], current: InboxAgent): NextWait {
   if (goPending(history, current.session_id)) return 'start';

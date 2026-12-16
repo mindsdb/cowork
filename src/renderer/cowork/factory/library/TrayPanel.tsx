@@ -654,7 +654,7 @@ function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTra
   const { t } = useTranslation('factory');
   const { t: library } = useTranslation('factoryLibrary');
   const returned = returnWords(tray, send);
-  const { agent, now, proposed, off, reopenBlocked, stalled, typing, waits, shownState, reason, why, state } = useSendStatus(send, cli, returned);
+  const { agent, holder, now, proposed, off, reopenBlocked, stalled, typing, waits, shownState, reason, why, state } = useSendStatus(send, cli, returned);
   /* The row offers no Send to the coordinator, so its words name none. */
   const alone = !tray.canTransfer(send);
   const retryError = tray.retryError(send.send_id);
@@ -674,7 +674,7 @@ function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTra
     <p className={`${STATE_LINE} ${tone}`} data-reason={why ? reason ?? undefined : undefined}>{state}</p>
     {off && <p className={`${STATE_LINE} text-ink-2`} data-reopen-off={off}>
       {library((alone ? 'traySent.reopenOffAlone.' : 'traySent.reopenOff.')
-        + (off === 'branch_held' && !proposed?.held_by ? 'branch_held_unnamed' : off), { agent, holder: proposed?.held_by })}
+        + (off === 'branch_held' && !proposed?.held_by ? 'branch_held_unnamed' : off), { agent, holder })}
     </p>}
     {!returned && send.harness === 'anton' && send.state === 'read' && <p className={STATE_LINE}>{library('trayDelivery.typedChat')}</p>}
     {(waits || typing) && onQueueAct && <QueuedSend send={send} act={onQueueAct} typing={typing} />}

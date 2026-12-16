@@ -248,7 +248,7 @@ describe('Factory ask notifications in desktop main', () => {
       d.advance(15_000);
       d.notifier.onSnapshot(named(seq, [people]));
       d.notifier.onEvent(opened(people, { grant: null, draft_pr: refused }));
-      expect(d.banners.at(-1)?.body).toBe('build-3f9a1c2e: Post to the team channel?');
+      expect(d.banners.at(-1)?.body).toBe('Build: Post to the team channel?');
     }
     expect(d.banners).toHaveLength(4);
   });
@@ -321,12 +321,12 @@ describe('Factory ask notifications in desktop main', () => {
     it('keeps the summary of Cowork’s own plan, which carries a hand-off', () => {
       const plan = ask(1, { kind: 'plan_review', summary: 'Build’s plan', ...hook, source: 'window' });
       expect(banner(plan, { handoff: { kind: 'plan', flow_agent: 'build', report_written: false } }, 'build'))
-        .toBe('build-12: Build’s plan');
+        .toBe('Build’s plan');
     });
 
     it.each([
-      ['its one question’s text', [parser], 'build-12: Which parser?'],
-      ['a count of several questions', [parser, parts], 'build-12: 2 questions'],
+      ['its one question’s text', [parser], 'Build: Which parser?'],
+      ['a count of several questions', [parser, parts], 'Build: 2 questions'],
     ])('reads %s, never AskUserQuestion', (_, questions, body) => {
       const question = ask(1, { kind: 'question', summary: 'AskUserQuestion', ...hook });
       expect(banner(question, { questions }, 'build')).toBe(body);
@@ -337,25 +337,30 @@ describe('Factory ask notifications in desktop main', () => {
        questions for display, a blank text included. */
     const checks = { text: 'Which checks run?', options: [{ label: 'Lint, format' }, { label: 'Unit tests' }], multi_select: true, is_other: false };
     it.each([
-      ['a question only its tab can answer by its text', { questions: [checks] }, 'build-12: Which checks run?'],
+      ['a question only its tab can answer by its text', { questions: [checks] }, 'Build: Which checks run?'],
       ['a question with a blank text as asked in its Terminal', { questions: [{ ...checks, text: ' ' }] },
-        'build-12: Claude Code asks a question in its Terminal'],
+        'Build: Claude Code asks a question in its Terminal'],
       ['a question its preview carries no question for as asked in its Terminal', {},
-        'build-12: Claude Code asks a question in its Terminal'],
+        'Build: Claude Code asks a question in its Terminal'],
     ])('reads %s, never AskUserQuestion', (_, data, body) => {
       const question = ask(1, { kind: 'question', summary: 'AskUserQuestion', ...hook });
       expect(banner(question, data, 'build')).toBe(body);
     });
 
+    it('names the agent by its kind where the summary opens with its session name', () => {
+      const changes = ask(1, { kind: 'work_item_change', summary: 'build-12 proposes 2 changes to your work items', ...hook });
+      expect(banner(changes, {}, 'build')).toBe('Build proposes 2 changes to your work items');
+    });
+
     it('reads a question of more than one line by its first line, in plain text', () => {
       const long = 'Add **this** initiative to `Context`?\n\n### First-time setup\n\n- **Outcome:** Run it once.';
       const own = ask(1, { kind: 'question', summary: 'AskUserQuestion', ...hook });
-      expect(banner(own, { questions: [{ ...parser, text: long }] }, 'build')).toBe('build-12: Add this initiative to Context?');
+      expect(banner(own, { questions: [{ ...parser, text: long }] }, 'build')).toBe('Build: Add this initiative to Context?');
       const asked = ask(1, { kind: 'question', summary: long, ...hook, source: 'mcp' });
-      expect(banner(asked, {}, 'build')).toBe('build-12: Add this initiative to Context?');
+      expect(banner(asked, {}, 'build')).toBe('Build: Add this initiative to Context?');
     });
 
-    it('words the Terminal line in the window’s language', () => {
+    it('words the Terminal line in the window’s language, and keeps the session name of an agent the snapshot doesn’t list', () => {
       const d = desktop('de');
       const question = ask(1, { kind: 'question', summary: 'AskUserQuestion', ...hook });
       d.notifier.onSnapshot(state(1, [question]));
@@ -365,14 +370,14 @@ describe('Factory ask notifications in desktop main', () => {
 
     it('keeps the summary of a form an MCP server asks for, which names the server', () => {
       const form = ask(1, { kind: 'question', summary: 'github asks for a reviewer', ...hook });
-      expect(banner(form, { questions: [] }, 'build')).toBe('build-12: github asks for a reviewer');
+      expect(banner(form, { questions: [] }, 'build')).toBe('Build: github asks for a reviewer');
     });
 
     it.each([
       ['plan', { kind: 'plan_review', summary: 'ExitPlanMode' }, { plan: '# Plan' }],
       ['question', { kind: 'question', summary: 'AskUserQuestion' }, { questions: [parser] }],
     ] as const)('shows only who needs the user on a secret %s', (_, fields, data) => {
-      expect(banner(ask(1, { ...fields, ...hook, secret: true }), data, 'build')).toBe('build-12 needs you');
+      expect(banner(ask(1, { ...fields, ...hook, secret: true }), data, 'build')).toBe('Build needs you');
     });
   });
 
@@ -460,7 +465,7 @@ describe('Factory ask notifications in desktop main', () => {
 
     d.notifier.onSnapshot(snapshot(1, [later]));
     d.notifier.onEvent(opened(later, { proposal: { ...proposal, flow_agent: 'build', proposed_by_name: 'coord-alpha' } }));
-    expect(d.banners[0]).toMatchObject({ title: 'Retry sync', body: 'coord-alpha proposes Build' });
+    expect(d.banners[0]).toMatchObject({ title: 'Retry sync', body: 'Coordinator proposes Build' });
     d.banners[0].click();
     expect(d.open).toHaveBeenLastCalledWith({ kind: 'work-item', workItemId: 'w1', storeEpoch: 1, openedSeq: 1, askId: 'propose-build' });
     expect(d.setBadge).toHaveBeenLastCalledWith(1);
@@ -468,14 +473,14 @@ describe('Factory ask notifications in desktop main', () => {
     d.advance(10_001);
     d.notifier.onSnapshot(snapshot(2, [later, first]));
     d.notifier.onEvent(opened(first, { proposal: { ...proposal, flow_agent: 'start_work', proposed_by_name: 'coord-alpha' } }));
-    expect(d.banners[1]).toMatchObject({ title: 'Repair login', body: 'coord-alpha proposes Plan' });
+    expect(d.banners[1]).toMatchObject({ title: 'Repair login', body: 'Coordinator proposes Plan' });
     expect(d.setBadge).toHaveBeenLastCalledWith(2);
 
-    /* With no launch name, the coordinator's session names it. */
+    /* The launch name may be missing; the coordinator's kind still names it. */
     d.advance(10_001);
     d.notifier.onSnapshot(snapshot(3, [later, first, unnamed]));
     d.notifier.onEvent(opened(unnamed, { proposal: { ...proposal, flow_agent: 'review', proposed_by_name: null } }));
-    expect(d.banners[2].body).toBe('alpha coordinator proposes Review');
+    expect(d.banners[2].body).toBe('Coordinator proposes Review');
     expect(d.setBadge).toHaveBeenLastCalledWith(3);
   });
 

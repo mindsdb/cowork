@@ -229,7 +229,8 @@ function expectKindChip(pageId: string, kind: string) {
   expect(within(chips).getByText('Kind: ' + kind)).toHaveClass('sr-only');
   expect(chips.querySelector('.factory-chip svg')).not.toBeNull();
   expect(chips.querySelector('.factory-chip__dot')).toBeNull();
-  expect(row.querySelector('.factory-row__chips + .factory-row__time')).not.toBeNull();
+  expect(chips.nextElementSibling).toBeNull();
+  expect(chips.parentElement!.nextElementSibling).toHaveClass('factory-row__time');
 }
 
 it('shows each page’s kind as a chip with its icon in one column after the title, and no writer chip', async () => {
@@ -269,7 +270,7 @@ it('names the work item alone on a row, and the writer only in the open page\'s 
   expect(screen.queryByText(new RegExp(FIX_LOGIN.slice(0, 8)))).toBeNull();
   expect(screen.queryByText(/Build [12]/)).toBeNull();
   fireEvent.click(screen.getAllByRole('button', { name: summary.title })[1]);
-  expect(writtenBy()).toBe('Written by Build 2 on Fix login');
+  expect(writtenBy()).toBe('Written by Build on Fix login');
 });
 
 it('retains just the stream position from the Factory snapshot', async () => {

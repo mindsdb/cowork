@@ -40,7 +40,8 @@ import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } fro
 import { changedPicks, layeredPick, suggestionHolds, switchedPicks, type OwnPicks } from './coordinatorSuggestion';
 import { DEFAULT_START_PICK, startEffortLevels, SuggestedTag, type CoordinatorTags, type StartCatalog } from './StartPicks';
 import { ModePill } from './ModePill';
-import { TrySample } from './TrySample';
+import { SampleStarts } from './SampleStarts';
+import type { StarterExample } from './starterExamples';
 
 const LOGGER = 'renderer.factory';
 
@@ -663,12 +664,12 @@ function StartDraftForm({
     if (!before.request) save(withoutTodo(before));
   }
 
-  /* Try it fills the box with the sample's small fix on its project, unless
-     a start is already under way. Start stays the user's click. */
-  function fillSample(projectId: string) {
+  /* Try it and the starter examples fill the box with work on the sample
+     project, unless a start is already under way. Start stays the user's click. */
+  function fillExample(projectId: string, example: StarterExample) {
     if (current.current.request) return;
     interaction.current++;
-    save({ ...freshDraft(projectId), text: t('trySample.task'), kind: 'small_fix' });
+    save({ ...freshDraft(projectId), text: t(example.task), kind: example.kind });
     setGeneration(value => value + 1);
   }
 
@@ -1017,7 +1018,8 @@ function StartDraftForm({
     {draft.receipt && recovery && (!opening || recovery.failed) && <p role="alert">{t('startBox.answerFailed')}{' '}
       <button type="button" className="factory-ask__link" onClick={() => setRefresh(value => value + 1)}>{t('startBox.retry')}</button></p>}
     {/* The sample clones into the home folder, which only the desktop has. */}
-    {embedded && !isWeb && !draft.request && <TrySample projects={projects} onReady={fillSample} />}
+    {embedded && !isWeb && !draft.request && <SampleStarts projects={projects} pickedId={draft.projectId ?? initialProjectId}
+      onOpen={projectId => edit({ projectId })} onExample={fillExample} />}
   </Frame>;
 }
 

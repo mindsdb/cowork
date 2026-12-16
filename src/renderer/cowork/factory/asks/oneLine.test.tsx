@@ -23,6 +23,15 @@ describe("a row's one line", () => {
     expect(oneLineText('')).toBe('');
   });
 
+  it('passes over fenced code to the first line of words, and names a text of code alone by its first line of code', () => {
+    expect(oneLineText('```sh\nmake dev\n```\nRun this?')).toBe('Run this?');
+    expect(oneLineText('~~~~\nTLDR; not this\n~~~\nnor this\n~~~~\n\nRun this?')).toBe('Run this?');
+    expect(oneLineText('```sh\nmake dev\n```')).toBe('make dev');
+    expect(oneLineText('```sh\nmake dev')).toBe('make dev');
+    /* Three backticks around words on one line are inline code, not a fence. */
+    expect(oneLineText('```make dev``` starts it?\nIt takes a minute.')).toContain('starts it?');
+  });
+
   it('keeps a link’s words and drops emphasis marks, but leaves snake_case, lone stars and a strike’s tildes alone', () => {
     expect(oneLineText('See [the PR](https://example.com/pr/1) and ![a shot](shot.png).')).toBe('See the PR and a shot.');
     expect(oneLineText('Run fix_the_parser now, __really__ _now_, ~~later~~.')).toBe('Run fix_the_parser now, really now, ~~later~~.');

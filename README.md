@@ -525,13 +525,15 @@ A Claude Code agent's permission ask offers "Allow once" and "Deny" in the Inbox
 
 A Claude Code question that the Inbox can't answer, such as one whose multi-select option label holds ", ", still shows its question's text on its card, its rows and the macOS banner, and in End agent's and Done's lists, and you answer it only in its Terminal.
 
-A question of more than one line, from any agent or the coordinator, names itself by its first line, as plain text, on its card's heading, its rows, the macOS banner and those lists. A `TLDR;` line with words names it instead. The card and its Details draw the rest as Markdown under the heading.
+A question of more than one line, from any agent or the coordinator, names itself by its first line, as plain text, on its card's heading, its rows, the macOS banner and those lists. A `TLDR;` line with words names it instead. The card and its Details draw the rest as Markdown under the heading. Once it expires, its card keeps that one line, with a Details that opens the rest.
 
 Factory's side bar groups and its Work items list read one snapshot of `GET /api/v1/factory/state`, then reread it on each event-stream frame (`src/renderer/cowork/factory/inbox/useFactoryInbox.ts`). Each work item's row carries a progress line: one bar segment per agent of its kind of work, then the current agent and its step, as "Build · Plan". Three segments mean Start work, then Build (Debug for a Debug), then Review; General has Start work and Answer, a PR review has one, and a Fix my PR has one, Review (`src/renderer/cowork/factory/flow.ts`). Each segment reads done, waiting on the user, running, or plain for an idle or not-yet-started agent (`src/renderer/cowork/factory/inbox/progress.ts`). While Build runs parts, the label adds "N of M parts done", or "N failed" while a part has failed. A to-do and a draft show no bar: in Work items, their step column reads "To-do", their kind column their kind of work, and their state column the day each was added, as "added Mon". While the pointer or keyboard focus is on a list, rows keep their place and the "N updates · show them" line counts the changes that would move or rewrite one. Each held row's progress line still changes in place.
 
 When a memory slot changes outside Cowork, open Memories or the project’s Rules filter to review the change. Every open work item in the project shows the same card. Keep records the edit. Revert restores the previous Cowork version, or the initial snapshot before the first save. A removed file opens the same card, and its Revert writes the file back. Managed slots offer Keep only.
 
 An open work-item description refreshes when its Library note changes. The Factory Library refreshes an open page after an outside edit. Versions shows the suspected agent when one can be identified. [Library reader and watcher notices](FACTORY-DEV.md#factory-library)
+
+Plan shows the Linear team, priority, and complete ticket draft before creating an issue. Edit the draft on the card, then click **Create the ticket** to publish the text shown. Build asks once for the listed sub-issues. A later change to a linked issue shows the status, description, or relations it would change. These writes wait for a click in Cowork in both Manual and Auto.
 
 ### When macOS notifications are off for Factory
 

@@ -242,9 +242,12 @@ async function relaunch(taskId: string, opts: Partial<CodingTerminalOptions> = {
   forkMock.mockReturnValue(child);
   const sender = fakeSender();
   const pending = startCodingTerminal(taskId, { ...opts, projectPath: opts.projectPath ?? project, projectId: opts.projectId ?? 'project-1' }, 80, 24, sender, hosted);
+  /* A refused start answers and never forks. */
+  let answered = false;
+  void pending.then(() => { answered = true; }, () => { answered = true; });
   await vi.waitFor(() => {
-    if (!forkMock.mock.calls.length) throw new Error('not forked yet');
-  }).catch(() => undefined);
+    if (!answered && !forkMock.mock.calls.length) throw new Error('neither answered nor forked yet');
+  }, { timeout: 10_000 });
   if (forkMock.mock.calls.length) {
     await vi.waitFor(() => expect(startMessage(child)).toBeTruthy());
     child.emit('message', { type: 'started' });
@@ -280,7 +283,8 @@ afterEach(async () => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-describe('relaunching a saved Claude Code task on the user\'s own sign-in', () => {
+// Each test loads the module afresh, which takes seconds on a loaded runner.
+describe('relaunching a saved Claude Code task on the user\'s own sign-in', { timeout: 15_000 }, () => {
   it("runs the user's own claude with no MindsHub credential, base URL, config folder or model flag of Cowork's", async () => {
     const worktree = savedTask('task-1');
     process.env.ANTHROPIC_MODEL = 'the-users-own-model';

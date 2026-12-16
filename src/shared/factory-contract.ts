@@ -537,7 +537,7 @@ export const CLAUDE_QUESTION_TOOL = 'AskUserQuestion';
    that write outside Cowork, to GitHub or Linear: a hosted session asks
    before each one and allows every other Cowork tool. The sidecar's test
    fails when one of its tools can write outside Cowork and is missing here. */
-export const COWORK_WRITE_TOOLS = ['pr_create_draft', 'linear_issue_create'] as const;
+export const COWORK_WRITE_TOOLS = ['pr_create_draft', 'linear_issue_create', 'linear_issue_update'] as const;
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. Where a hosted
    session's OTLP exporter sends; the exporter adds /v1/logs and /v1/metrics. */
@@ -3291,14 +3291,15 @@ export interface NextAgentReceipt {
    (agent_running), Start work's draft isn't signed off, so the agent
    after it can't start (sign_off_required), or the current agent was
    signed off with its draft PR due and hasn't handed off since, so the
-   agent after it waits for that hand-off (draft_pr_due). Mirrored as the
+   agent after it waits for that hand-off (draft_pr_due). Plan also waits for its
+   approved Linear ticket to be created (linear_ticket_due). Mirrored as the
    Literal NextAgentRefusalCode in cowork-server's
    cowork/factory/contract.py, in the same order, which types
    NextAgentRefusal's `error`: the route answers the gate's and the ended
    card's own refusals as one of these codes. */
 export const NEXT_AGENT_REFUSALS = [
   'not_open', 'invalid_agent', 'wrong_agent', 'ask_open', 'redo_session_unavailable', 'go_pending', 'agent_running',
-  'sign_off_required', 'draft_pr_due',
+  'sign_off_required', 'draft_pr_due', 'linear_ticket_due',
 ] as const;
 export type NextAgentRefusalCode = (typeof NEXT_AGENT_REFUSALS)[number];
 

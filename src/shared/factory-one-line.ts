@@ -32,25 +32,50 @@ const KEEPS_ITS_MARKS = /\[[^\]]*\]|<[a-z][a-z0-9+.-]*:|\b(?:https?:\/\/|www\.)|
 const HEADING_UNDERLINE = /^\s{0,3}(?:=+|-+)\s*$/;
 /* A letter or a digit, which a line needs to name the text. */
 const WORD = /[\p{L}\p{N}]/u;
+/* The marks that open a code fence. A backtick fence's label holds no
+   backtick, so ```code``` on one line is inline code. */
+const FENCE = /^(?:`{3,}(?=[^`]*$)|~{3,})/;
 
 /* The lines of `text` that hold words, each trimmed. */
 function wordLines(text: string): string[] {
   return text.split(LINE_END).map(line => line.trim()).filter(Boolean);
 }
 
+/* Trimmed `lines` as the prose and the fenced code they hold, without the
+   fences. A fence closes on a line of its own mark alone, at least as long
+   as the one that opened it, and one that never closes runs to the end. */
+function splitFences(lines: string[]): { prose: string[]; code: string[] } {
+  const prose: string[] = [];
+  const code: string[] = [];
+  let fence = '';
+  for (const line of lines) {
+    if (!fence) {
+      fence = FENCE.exec(line)?.[0] ?? '';
+      if (!fence) prose.push(line);
+    } else if (line.startsWith(fence) && !line.replaceAll(fence[0], '')) {
+      fence = '';
+    } else {
+      code.push(line);
+    }
+  }
+  return { prose, code };
+}
+
 /**
  * What a row says an ask asks, in one line: the summary's `TLDR;` line
  * without its label, where words follow the label, else its first line that
  * holds a letter or a digit past any such label, so neither a label alone,
- * a rule nor a math block's `$$` names it, else its first line. It is plain
- * text without a `TLDR;` label, with each `code` span kept apart, so the row
- * draws it as code.
+ * a rule nor a math block's `$$` names it, else its first line. Fenced code
+ * names it only when no line outside the code holds words, and a fence never
+ * does. It is plain text without a `TLDR;` label, with each `code` span kept
+ * apart, so the row draws it as code.
  */
 export function oneLineParts(text: string): { text: string; code: boolean }[] {
   const lines = wordLines(text);
   const named = (line: string) => WORD.test(line.replace(TLDR_LINE, ''));
-  const tldr = lines.find(line => TLDR_LINE.test(line) && named(line));
-  const line = (tldr ?? lines.find(named) ?? lines[0] ?? '').replace(TLDR_LINE, '').replace(BLOCK_MARK, '');
+  const { prose, code } = splitFences(lines);
+  const tldr = prose.find(line => TLDR_LINE.test(line) && named(line));
+  const line = (tldr ?? prose.find(named) ?? code.find(named) ?? lines[0] ?? '').replace(TLDR_LINE, '').replace(BLOCK_MARK, '');
   return line.split(/(`[^`]+`)/).filter(Boolean).map(part => part.startsWith('`') && part.endsWith('`') && part.length > 1
     ? { text: part.slice(1, -1), code: true }
     : { text: part.replace(LINK, '$1').replace(EMPHASIS, '$2').replace(UNDERSCORE_EMPHASIS, '$2'), code: false });
@@ -77,11 +102,11 @@ export function shortText(text: string): string {
  * without its first line that holds words when the one line says that line,
  * so the card says it once. A heading's line goes and so does a paragraph's
  * first line, each with any `TLDR;` label, and a row of = or - right under
- * the line goes with it. A `TLDR;` label alone on the lines above it goes too. Every line stays when a later `TLDR;` line or a later
- * line with words names the text, when the first line keeps its place
- * (KEEPS_ITS_LINE), and when it holds what the one line drops
- * (KEEPS_ITS_MARKS). Null when nothing is left to draw, as on a text that
- * isn't long.
+ * the line goes with it. A `TLDR;` label alone on the lines above it goes
+ * too. Every line stays when a later `TLDR;` line or a later line with words
+ * names the text, when the first line keeps its place (KEEPS_ITS_LINE), and
+ * when it holds what the one line drops (KEEPS_ITS_MARKS). Null when nothing
+ * is left to draw, as on a text that isn't long.
  */
 export function textUnderOneLine(text: string): string | null {
   if (!isLongText(text)) return null;

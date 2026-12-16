@@ -44,6 +44,7 @@ import { TrayCardBody } from './TrayPanel';
 import { clockTime } from './versionLabels';
 import { useAgentResume } from '../resume/AgentResume';
 import { useLibraryTray } from './useLibraryTray';
+import { agentNameOf } from '../agents/agentNames';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { updatePageItems } from './updatePageAction';
 import { blockLabelLines, labelBlocks, type BlockLabel } from '../inbox/workItemView';
@@ -634,14 +635,17 @@ export function LibraryPage({
     const copied = await copyText(libraryMarkdownAddress(summary.page_id, summary.title));
     setCopyFailedFor(copied ? null : summary.page_id);
   }
+  const inbox = useInboxSnapshot();
   // The list also refreshes when a work item is renamed without a new report version.
-  const writer = summary.writer_name || (summary.writer_flow_agent && t('writers.' + summary.writer_flow_agent)) || summary.writer_session_id;
-  const agent = (summary.writer_flow_agent && t('writers.' + summary.writer_flow_agent)) || writer;
+  const writer = agentNameOf(t, inbox?.sessions ?? [], {
+    sessionId: summary.writer_session_id, name: summary.writer_name ?? '', flowAgent: summary.writer_flow_agent, projectId: summary.project_id,
+  }) || summary.writer_session_id;
+  const agent = writer;
   const saved = written && page && written.version > (openedVersion ?? firstVersion) && page.version === written.version
     ? written : null;
   function versionLine(version: WrittenVersion): string {
     // An agent started to update the page saves it under its own name.
-    const saver = version.actor_name || agent;
+    const saver = version.actor_name ? agentNameOf(t, inbox?.sessions ?? [], { name: version.actor_name, projectId: summary.project_id }) : agent;
     if (version.concurrent_with === null) return t('versions.saved', { writer: saver, version: version.version });
     if (version.concurrent_actor === 'external') {
       return t('versions.afterOutsideEdit', { writer: saver, version: version.version, earlier: version.concurrent_with });
@@ -650,7 +654,6 @@ export function LibraryPage({
   }
   const group = pageGroup(summary.kind);
   const shownDiff = diff?.pageId === summary.page_id ? diff : null;
-  const inbox = useInboxSnapshot();
   /* The page's box, which fills its pane. Read and Edit each draw it anew,
      so the callback ref keeps the box that shows, and its width follows that
      box. The pane is narrow under NARROW_PANE. A width of 0 says nothing:

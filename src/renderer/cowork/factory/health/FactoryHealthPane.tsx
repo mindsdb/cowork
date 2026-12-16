@@ -29,6 +29,7 @@ import { useCliVersions } from '../useCliVersions';
 import { host } from '../../../platform/host';
 import { Card } from './Card';
 import type { FactoryCoverage, SessionCoverage, TelemetryState } from './coverage';
+import { agentNameOf } from '../agents/agentNames';
 import type { OpenAgentRow } from './snapshot';
 import { useFactoryHealth, type HealthReading } from './useFactoryHealth';
 import { UsageSummaryCard } from './UsageSummaryCard';
@@ -196,7 +197,8 @@ function AgentRow({ t, agent, title, coverage }: {
   title: string | undefined;
   coverage: SessionCoverage | undefined;
 }) {
-  const name = title ? t('health.agents.nameWithWorkItem', { agent: agent.name, workItem: title }) : agent.name;
+  const handle = { name: agent.name, flowAgent: agent.flow_agent };
+  const name = title ? t('health.agents.nameWithWorkItem', { agent: agentNameOf(t, [], handle), workItem: title }) : agentNameOf(t, [], handle);
   const seen = t('health.agents.harnessWatch', {
     harness: t(`health.harness.${agent.harness}`),
     watch: t(`health.watch.${agent.watch_level}`),

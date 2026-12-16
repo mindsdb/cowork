@@ -7,8 +7,8 @@ import { ToastProvider } from '../../components/ui/Toast';
 import { FactoryWorkItemActions, useWorkItemActions, WorkItemBulkBar } from '../keys/workItemActions';
 import { requestTodoStart } from '../start/todoStart';
 import { WorkItemLifecycleHost } from './WorkItemLifecycleHost';
-import { buildEntries } from './inboxModel';
-import { DRAFT_PR, minutesAgo, snapshot, workItem } from './inboxFixtures';
+import { buildEntries, type InboxSnapshot } from './inboxModel';
+import { agent, DRAFT_PR, minutesAgo, snapshot, workItem } from './inboxFixtures';
 import type { CloseCheck } from './workItemLifecycle';
 
 vi.mock('../../api', () => ({ BASE: '/api/v1', authFetch: vi.fn() }));
@@ -47,10 +47,10 @@ function Single() {
   const actions = useWorkItemActions();
   return <><button onClick={() => actions.drop?.([ids[0]])}>Drop first</button><button onClick={() => actions.reopen?.(ids[0])}>Reopen item</button></>;
 }
-function host(entries = latest, showPending = false, storeKey = 'account-a', live = true) {
+function host(entries = latest, showPending = false, storeKey = 'account-a', live = true, inboxSnapshot: InboxSnapshot | null = null) {
   return <ToastProvider><FactoryWorkItemActions>
     <WorkItemBulkBar ids={ids} onClear={vi.fn()} /><Single />
-    <WorkItemLifecycleHost storeKey={storeKey} inbox={{ latest: entries, applyUpdates, load: { retry, stale: false, failed: false, live } }}
+    <WorkItemLifecycleHost storeKey={storeKey} inbox={{ latest: entries, applyUpdates, load: { retry, stale: false, failed: false, live, snapshot: inboxSnapshot } }}
       showPending={showPending} />
   </FactoryWorkItemActions></ToastProvider>;
 }
@@ -62,6 +62,20 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(factoryLaunch.stop).mockResolvedValue(true);
   vi.mocked(factoryLaunch.stopNow).mockResolvedValue(true);
+});
+
+it('names each running agent by its kind, and tells two Builds on one work item apart', async () => {
+  const sessions = [agent('b1', ids[0], { name: 'build-8cb51212' }), agent('b2', ids[0], { name: 'build-8cb51212-b' })];
+  reply({ ...findings, running_agents: sessions.map((row, index) => ({ work_item_id: ids[0], session_id: row.session_id, name: row.name,
+    harness: 'claude_code' as const, launch_seq: 40 + index, stop_capability: 'graceful' as const })) });
+  render(host(latest, false, 'account-a', true, snapshot({ work_items: items, sessions })));
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).getAllByRole('radiogroup').map(group => group.getAttribute('aria-label'))).toEqual([
+    expect.stringMatching(/^Build(?! 2)/), expect.stringMatching(/^Build 2/),
+  ]);
+  expect(screen.getByRole('radio', { name: /Stop Build 2/ })).toBeChecked();
+  expect(dialog).not.toHaveTextContent('build-8cb51212');
 });
 
 it('cancels the whole selection at the file warning before any Stop, and rereads the checks on a second Close', async () => {
@@ -528,7 +542,7 @@ function TodoButtons({ id = todo.id }: { id?: string }) {
 function todoHost(entries = buildEntries(snapshot({ work_items: [todo, items[0]] })), id = todo.id) {
   return <ToastProvider><FactoryWorkItemActions>
     <TodoButtons id={id} />
-    <WorkItemLifecycleHost storeKey="account-a" inbox={{ latest: entries, applyUpdates, load: { retry, stale: false, failed: false, live: true } }} showPending={false} />
+    <WorkItemLifecycleHost storeKey="account-a" inbox={{ latest: entries, applyUpdates, load: { retry, stale: false, failed: false, live: true, snapshot: null } }} showPending={false} />
   </FactoryWorkItemActions></ToastProvider>;
 }
 const urls = () => vi.mocked(authFetch).mock.calls.map(([url]) => url);

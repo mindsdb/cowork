@@ -1,16 +1,40 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildEntries } from '../inbox/inboxModel';
-import { snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
-import { useInboxEntries } from '../inbox/inboxSnapshot';
+import { agent, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
+import { useInboxEntries, useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { FactoryViewContent } from './FactoryViewContent';
 
 const agentsView = vi.hoisted(() => vi.fn<(props: { models?: unknown }) => null>(() => null));
-vi.mock('../agents/FactoryAgentsView', () => ({ FactoryAgentsView: agentsView }));
+/* The snapshot each view reads, which turns a session name into a kind. */
+const viewSnapshot = vi.hoisted(() => vi.fn<(value: unknown) => void>());
+vi.mock('../agents/FactoryAgentsView', () => ({
+  FactoryAgentsView: (props: { models?: unknown }) => {
+    viewSnapshot(useInboxSnapshot());
+    return agentsView(props);
+  },
+}));
+function ReadsSnapshot() {
+  viewSnapshot(useInboxSnapshot());
+  return null;
+}
+vi.mock('../agent/FactoryAgentTab', () => ({ FactoryAgentTab: () => <ReadsSnapshot /> }));
 const coordinatorPage = vi.hoisted(() => vi.fn<(props: { onOpenMemories?: () => void }) => null>(() => null));
-vi.mock('../coordinator/CoordinatorPage', () => ({ CoordinatorPage: coordinatorPage }));
+vi.mock('../coordinator/CoordinatorPage', () => ({
+  CoordinatorPage: (props: { onOpenMemories?: () => void }) => {
+    viewSnapshot(useInboxSnapshot());
+    return coordinatorPage(props);
+  },
+}));
+/* The Inbox draws only where a test reads its page. */
+const inboxDraws = vi.hoisted(() => ({ current: false }));
+vi.mock('../inbox/FactoryInbox', async actual => {
+  const { FactoryInboxMain, ...rest } = await actual<typeof import('../inbox/FactoryInbox')>();
+  return { ...rest, FactoryInboxMain: (props: ComponentProps<typeof FactoryInboxMain>) =>
+    inboxDraws.current ? <FactoryInboxMain {...props} /> : <ReadsSnapshot /> };
+});
 /* The Library list, which reads the Inbox's entries for its group bars' dots. */
 const libraryEntries = vi.hoisted(() => vi.fn<(entries: unknown) => void>());
 /* A Library page, which reads the send whose thread it opens in view. */
@@ -19,6 +43,7 @@ vi.mock('../library/FactoryLibrary', () => ({
   ProjectLibrary: projectLibrary,
   FactoryLibraryWindow: () => {
     libraryEntries(useInboxEntries());
+    viewSnapshot(useInboxSnapshot());
     return null;
   },
 }));
@@ -70,6 +95,8 @@ it('hands the coordinator its way to Memories, which its rule cards open', () =>
 });
 
 describe("a work item's or a to-do's page with no item to show", () => {
+  beforeEach(() => { inboxDraws.current = true; });
+  afterEach(() => { inboxDraws.current = false; });
   const ID = workItemUuid(1);
   function show(load: object, itemType?: 'todo') {
     const back = vi.fn();
@@ -110,4 +137,19 @@ describe("a work item's or a to-do's page with no item to show", () => {
     expect(container.children).toHaveLength(1);
     expect(onOutcome).toHaveBeenCalledWith(route, { outcome: 'missing' });
   });
+});
+
+it.each([
+  { kind: 'inbox' }, { kind: 'workItem', id: 'wi_1' }, { kind: 'agents' }, { kind: 'agent', id: 'review' },
+  { kind: 'coordinator', projectId: 'auth' }, { kind: 'library' },
+])('hands the $kind view the Inbox snapshot, which names an agent by its kind', route => {
+  const current = snapshot({ sessions: [agent('build', null, { name: 'build-8cb51212' })] });
+  const props = {
+    route, context: { viewKey: route.kind, visible: true, active: true, back: vi.fn(), open: vi.fn() },
+    inbox: { latest: [], view: { kind: 'list' }, load: { snapshot: current } }, keysActive: true, storeKey: 'one', serverOnline: true,
+    projectName: () => undefined, startProps: {}, onOutcome: vi.fn(),
+  } as unknown as ComponentProps<typeof FactoryViewContent>;
+  viewSnapshot.mockClear();
+  render(<FactoryViewContent {...props} />);
+  expect(viewSnapshot).toHaveBeenLastCalledWith(current);
 });

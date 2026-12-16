@@ -15,10 +15,11 @@ import { EventTimeline } from '../../code/EventTimeline';
 import { QuestionCard } from '../../code/QuestionCard';
 import { isActiveStatus } from '../../code/presentation';
 import { useCodingSession } from '../../code/useCodingSession';
+import { agentTitle } from '../agents/agentsLabels';
 import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
-import { isAgentQuestion, isDraftPrAsk, isPageQuestion } from '../asks/types';
+import { isAgentQuestion, isExternalWriteAsk, isPageQuestion } from '../asks/types';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import {
@@ -68,7 +69,7 @@ export function EngineAgentChat({ agent, inbox, authority, active = true, announ
      Its next send must see picks made since the composer last rendered. */
   const latest = useRef({ pick, session });
   useLayoutEffect(() => { latest.current = { pick, session }; });
-  const name = agent.name ?? writer('writers.' + agent.flowAgent);
+  const name = agentTitle(writer, { name: agent.name ?? '', flow_agent: agent.flowAgent });
   /* A Proposed tray send whose Reopen opened this Chat put its notes in the
      composer. Their Send reopens the agent (trayReopenDrafts.ts), and an
      edit makes them a normal draft. The reopen takes the branch back
@@ -142,7 +143,7 @@ export function EngineAgentChat({ agent, inbox, authority, active = true, announ
   const owned = session?.id === agent.sessionId && session.factory_owned === true;
   /* The agent's open asks; its page's History keeps the closed ones. */
   const cards = inbox?.asks.filter(ask => ask.state === 'open' && (ask.handoff || (isAgentQuestion(ask) && ask.harness === 'codex_engine')
-    || isPageQuestion(ask) || isDraftPrAsk(ask))
+    || isPageQuestion(ask) || isExternalWriteAsk(ask))
     && ask.session_id === agent.sessionId && ask.project_id === session?.project_id && ask.work_item_id === agent.workItemId);
   const writing = writesCode(agent.flowAgent);
   const mayWrite = !writing || (authority.call?.kind === 'ok' && authority.call.value.authorized);

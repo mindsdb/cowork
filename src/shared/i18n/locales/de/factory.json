@@ -248,7 +248,24 @@
     "button": "Ausprobieren",
     "cloningButton": "Wird geklont",
     "retry": "Erneut versuchen",
-    "task": "Korrigieren Sie slugify in sample.py, damit python3 -m unittest erfolgreich durchläuft."
+    "task": "Korrigieren Sie slugify in sample.py, damit python3 -m unittest erfolgreich durchläuft.",
+    "open": "Beispielprojekt öffnen",
+    "openFailed": "Das Beispielprojekt konnte nicht vorbereitet werden.",
+    "preparing": "Das Beispiel wird vorbereitet…",
+    "examples": {
+      "title": "Beispiele für den Einstieg",
+      "smallFix": "Einen kleinen Fehler beheben",
+      "feature": "Eine Funktion hinzufügen",
+      "general": "Eine Frage stellen",
+      "prReview": "Einen Pull Request prüfen",
+      "debug": "Einen fehlschlagenden Test debuggen"
+    },
+    "tasks": {
+      "feature": "Fügen Sie notes.py einen Befehl search hinzu, der die Notizen mit einem bestimmten Wort auflistet, unabhängig von Groß- und Kleinschreibung.",
+      "general": "Was macht slugify in sample.py mit Buchstaben mit Akzent, etwa dem é in Café? Zeigen Sie die Zeile, die das bestimmt.",
+      "prReview": "Prüfen Sie https://github.com/mindsdb/factory-sample/pull/3. Der Pull Request fügt notes.py einen Befehl delete hinzu.",
+      "debug": "python3 -m unittest discover reading_time schlägt fehl. Finden Sie die Ursache und beheben Sie sie."
+    }
   },
   "start": {
     "couldNotStartTitle": "Cowork konnte diesen Build nicht starten",
@@ -328,6 +345,29 @@
     "openAriaLabel": "{name} öffnen"
   },
   "asks": {
+    "linear": {
+      "heading": {
+        "ticket": "Für andere sichtbar · Ticketentwurf",
+        "sub_issues": "Linear-Unteraufgaben für die Teile erstellen?",
+        "update": "Diese Änderungen in Linear übernehmen?"
+      },
+      "action": {
+        "ticket": "Ticket erstellen",
+        "sub_issues": "Unteraufgaben erstellen",
+        "update": "Ticket aktualisieren"
+      },
+      "edit": "Entwurf bearbeiten",
+      "title": "Titel",
+      "description": "Beschreibung",
+      "status": "Status",
+      "relation": "Beziehung",
+      "before": "Vorher",
+      "after": "Nachher",
+      "empty": "Keine",
+      "teamPriority": "Team: {team} · Priorität: {priority}",
+      "target": "Team: {team} · Ticket: {issue}",
+      "waits": "Das Ticket ist in Linear für andere sichtbar. Wählen Sie auch im Auto-Modus „Ticket erstellen“, um es zu veröffentlichen."
+    },
     "rows": {
       "waiting": "{count, plural, one {# wartet auf Sie} other {# warten auf Sie}}",
       "order": "· Fehler zuerst, dann Fragen, neueste zuerst",

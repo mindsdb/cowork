@@ -9,6 +9,8 @@ import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPa
 import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
 import { DEFAULT_START_PICK } from '../start/StartPicks';
 import { dateTitle, dayLabel } from '../inbox/inboxLabels';
+import { agentNameOf } from '../agents/agentNames';
+import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { useNow } from '../inbox/useNow';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import '../resume/resume-note.css';
@@ -109,6 +111,7 @@ function ReplacementReview({ card, note, projectId, agentName, harness, storeKey
   Omit<Props, 'onOpenPage'> & { note: ResumeNote }) {
   const { t } = useTranslation('factory');
   const { t: agents } = useTranslation('factoryAgents');
+  const snapshot = useInboxSnapshot();
   const [markdown, setMarkdown] = useState(note.markdown);
   const draftKey = JSON.stringify(['coordinator-replacement', storeKey, projectId, card.session_id, card.ask_id, note.page_id]);
   const [customLine, setCustomLine] = useState<string | null>(() => getDraft(draftKey) || null);
@@ -148,7 +151,8 @@ function ReplacementReview({ card, note, projectId, agentName, harness, storeKey
   const inactive = disabled || start.busy;
   return <>
     <p className="m-0 text-xs text-ink-3">{note.writer_kind === 'external' ? agents('resumeNote.outside')
-      : note.writer_kind === 'user' ? agents('resumeNote.byYou') : agents('resumeNote.writtenBy', { writer: note.writer_name ?? agentName })}
+      : note.writer_kind === 'user' ? agents('resumeNote.byYou') : agents('resumeNote.writtenBy', { writer: note.writer_name
+        ? agentNameOf(agents, snapshot?.sessions ?? [], { name: note.writer_name, projectId }) : agentName })}
       {' · '}<time dateTime={note.written_at}>{new Date(note.written_at).toLocaleString(currentLocale())}</time></p>
     {noteChanged && <p role="status" className="m-0 text-xs text-warning-text">{agents('resumeNote.stale')}</p>}
     <label className="flex flex-col gap-1 text-xs">{agents('resumeNote.note')}

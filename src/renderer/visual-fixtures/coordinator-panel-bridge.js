@@ -73,6 +73,7 @@ const LONG_QUESTION = { ...QUESTION, summary: LONG_QUESTION_TEXT, source: 'mcp',
   questions: [{ text: LONG_QUESTION_TEXT, multi_select: false, is_other: true, suggested: 'Add it now', options: [
     { label: 'Add it now', description: null }, { label: 'Change it first', description: null }, { label: 'Not now', description: null },
   ] }] };
+const EXPIRED_QUESTION = { ...LONG_QUESTION, state: 'expired', opened_seq: 39, opened_at: minutesAgo(12), expires_at: minutesAgo(2), closed_at: minutesAgo(2) };
 const incumbent = { ...SESSION, project_id: 'p1', flow_agent: 'coordinator', work_item_id: null, harness: 'claude_code',
   pick: { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false },
   state: ended ? 'done' : lifecycle?.stopped_at ? 'stopped' : SESSION.state,
@@ -113,6 +114,7 @@ const SNAPSHOT = {
   work_items: changeCase ? WORK_ITEMS.map(item => answered && item.id === LOGIN_TEST_ID ? { ...item, priority: 2 } : item) : [],
   open_asks: fixtureCase === 'asks' ? [QUESTION] : fixtureCase === 'asks-long' ? [LONG_QUESTION] : changeCase && !answered ? [OPEN_CHANGE] : [],
   recent_change_cards: answered ? [ANSWERED_CHANGE] : [],
+  recent_expired_asks: fixtureCase === 'asks-expired' ? [EXPIRED_QUESTION] : [],
 };
 
 /* The coordinator's stored session events, oldest first. */

@@ -26,12 +26,14 @@ The first run installs dependencies and takes about five minutes. Sign in to Min
 
 ## Your first agent
 
-After you sign in, Cowork opens on Factory's Welcome view the first time. The quickest first agent runs on a sample repository:
+After you sign in, the app opens on Cowork the first time. Click "Factory" in the **Cowork | Code | Factory** switch, and Factory opens on its Welcome view. The quickest first agent runs on a sample repository:
 
-1. Under the Start box, click "Try it" on the "Try it on a sample" card. Cowork clones the public `mindsdb/factory-sample` repository into `~/factory-sample`, makes a `factory-sample` Project on it, and fills the Start box with a small fix: `Fix slugify in sample.py so that python3 -m unittest passes.` Nothing starts yet. A second click reuses that Project, and clones the sample back into `~/factory-sample` if you removed it.
+1. Under the Start box, click "Try it" on the "Try it on a sample" card. Cowork clones the public `mindsdb/factory-sample` repository into `~/factory-sample`, makes a `factory-sample` Project on it, and fills the Start box with a small fix: `Fix slugify in sample.py so that python3 -m unittest passes.` Nothing starts yet. Once that Project exists, "Open the sample project" takes the card's place whenever the Start box is on another Project. It picks the sample Project again, and clones the sample back into `~/factory-sample` if you removed it.
 2. Keep "Claude · your sign-in", and click "Start".
 3. The agent opens on its Chat, inside the work item's tab, under "<work item> › Start work". Claude Code's folder question waits in the Terminal, and the Chat says so, with an Open Terminal link. Click it, and answer "Yes, I trust this folder". A permission Claude Code asks for shows as a card under the tabs, above the Chat or the Terminal: answer it on the card or in the Terminal, and the first answer counts. Back shows the work item's page.
-4. When the agent finishes, open the Inbox and answer what the agent left there. The "Start Build?" card starts the next agent, which writes the fix on its own branch, and "Not now" leaves it there. You can't push to `mindsdb/factory-sample`, so decline an ask to push a branch or open a pull request: the fix stays on its branch in `~/factory-sample`.
+4. When the agent finishes, open the Inbox and answer what the agent left there. The "Start Build?" card starts the next agent, which writes the fix on its own branch, and "Not now" leaves it there. Unless you are a MindsDB member, you can't push to `mindsdb/factory-sample`, so decline an ask to push a branch or open a pull request: the fix stays on its branch in `~/factory-sample`.
+
+While the sample Project is picked, the Start box lists five starter examples under it: a small fix, a feature, a question, a pull request review, and a failing test to debug. Each one fills the box with its kind of work and its text, and starts nothing until you click "Start".
 
 To start on your own code, make a Project. Click Projects in the side bar, then "New project". Name it, click "Choose a folder", and pick a checkout of a GitHub repository you know. Open the repository's row, type its base branch, such as `main`, and click "Create". Build needs a repository with a GitHub remote, so a local-only folder stops at the hand-off. Then pick your Project and a kind of work in the Start box, such as Docs with `Write a one-page overview of this repository for a new engineer`, and click "Start". When the agent finishes, the Library holds the page it wrote.
 

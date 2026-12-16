@@ -18,7 +18,8 @@ import { LOGIN_TEST_ID } from './factory-sample-ids';
    supplied by the fixture's bridge.
    Open with `npm run dev:renderer` at /coordinator-panel-fixture.html for a
    running coordinator with one reply; ?case=asks adds its own ask, and
-   ?case=asks-long one whose question is many lines of Markdown;
+   ?case=asks-long one whose question is many lines of Markdown, which
+   ?case=asks-expired draws once its wait ran out;
    ?case=none shows the start card, ?case=states the first load, the start
    card, the load error and Reconnecting side by side, and ?theme=light the
    light pass. ?width=1440 sets the panel's width in px, where 440 is the

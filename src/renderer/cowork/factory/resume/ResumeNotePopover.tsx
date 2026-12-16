@@ -5,8 +5,10 @@ import type { ResumeEdit, ResumePreview, ResumeTarget } from '../../../../shared
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import { useNativeOverlay } from '../../lib/nativeOverlay';
+import { agentNameOf } from '../agents/agentNames';
 import { agentTitle } from '../agents/agentsLabels';
 import { dateTitle, dayLabel } from '../inbox/inboxLabels';
+import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { useNow } from '../inbox/useNow';
 import { editedMarkdown, noteFields } from './resumeNoteFields';
 import './resume-note.css';
@@ -27,6 +29,7 @@ function TargetNote({ target, first, markdown, staged, editing, canEdit, busy, o
 }) {
   const { t, i18n } = useTranslation('factoryAgents');
   const now = useNow();
+  const snapshot = useInboxSnapshot();
   const name = agentTitle(t, target);
   const note = target.note;
   const heading = useId();
@@ -53,7 +56,8 @@ function TargetNote({ target, first, markdown, staged, editing, canEdit, busy, o
     {note ? <>
       <p className="resume-note__byline" title={note.writer_kind === 'session' ? note.writer_name ?? undefined : undefined}>
         {note.writer_kind === 'external' ? t('resumeNote.outside') : note.writer_kind === 'user' ? t('resumeNote.byYou')
-          : t('resumeNote.writtenBy', { writer: !note.writer_name || note.writer_name === target.name ? name : note.writer_name })}
+          : t('resumeNote.writtenBy', { writer: !note.writer_name || note.writer_name === target.name ? name
+            : agentNameOf(t, snapshot?.sessions ?? [], { name: note.writer_name }) })}
         {' · '}<time dateTime={note.written_at} title={dateTitle(note.written_at, i18n.language)}>
           {dayLabel(note.written_at, now, i18n.language)}
         </time>{' · '}{t('resumeNote.version', { version: note.version })}

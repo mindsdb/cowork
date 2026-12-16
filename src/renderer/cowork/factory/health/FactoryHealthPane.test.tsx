@@ -39,7 +39,7 @@ const versionBody = (markers: readonly string[] = FACTORY_API_MARKERS) => ({
 const SESSION = {
   session_id: 's-1',
   harness: 'claude_code',
-  name: 'Start work',
+  name: 'start-work-8cb51212',
   flow_agent: 'start_work',
   work_item_id: 'wi-1',
   state: 'working',
@@ -232,7 +232,7 @@ describe('Open agents and coverage', () => {
     expect(rows).toHaveLength(1);
     const cells = Array.from(rows[0].children) as HTMLElement[];
     expect(cells).toHaveLength(4);
-    expect(cells[0].textContent).toBe('Start work · Add retry to the sync job');
+    expect(cells[0].textContent).toBe('Plan · Add retry to the sync job');
     expect(cells[1].textContent).toMatch(/^Claude Code · hooks seen · last hook \d/);
     expect(cells[2].textContent).toBe('98% of turns');
     expect(cells[3].textContent).toBe('telemetry off: your own collector');
@@ -365,7 +365,7 @@ describe('Open agents and coverage', () => {
     render(<FactoryHealthPane connected />);
 
     const agents = await screen.findByRole('region', { name: 'Open agents' });
-    expect(within(agents).getByText('Start work')).toBeTruthy();
+    expect(within(agents).getByText('Plan')).toBeTruthy();
   });
 
   it('says so when no agent is open', async () => {

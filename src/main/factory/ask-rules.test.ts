@@ -189,7 +189,7 @@ describe('buildAskRules', () => {
 
   it('starts with the fixed entries and then each Linear or GitHub server, sorted and once', () => {
     const rules = buildAskRules(['linear', 'github-enterprise', 'linear', 'plugin_tools_linear']);
-    expect(rules.slice(0, 8)).toEqual([
+    expect(rules.slice(0, 9)).toEqual([
       ...COWORK_WRITE_TOOL_RULES,
       ...CLAUDE_AI_CONNECTOR_RULES,
       'mcp__github-enterprise__*',
@@ -200,6 +200,7 @@ describe('buildAskRules', () => {
     expect(rules).toEqual([
       'mcp__cowork__pr_create_draft',
       'mcp__cowork__linear_issue_create',
+      'mcp__cowork__linear_issue_update',
       'mcp__claude_ai_Linear__*',
       'mcp__claude_ai_GitHub__*',
       'mcp__github-enterprise__*',

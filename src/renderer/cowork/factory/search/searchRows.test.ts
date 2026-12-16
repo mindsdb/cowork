@@ -2,6 +2,8 @@ import { expect, it } from 'vitest';
 import i18n, { changeLocale } from '../../../lib/i18n';
 import type { FactoryAgentHit, FactoryMessageHit, FactoryPageHit, FactorySearchHit, FactoryWorkItemHit } from '../../../../shared/factory-contract';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
+import { agent, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
+import type { InboxSnapshot } from '../inbox/inboxModel';
 import { searchGroups } from './searchRows';
 import { parseFactorySearchResponse } from './searchResponse';
 
@@ -17,8 +19,8 @@ const message: FactoryMessageHit = {
   type: 'message', id: 'msg1', title: 'Status', sender_id: 's1', sender_name: 'Build', recipient_name: 'user',
   work_item_title: null, created_at: item.created_at,
 };
-function rows(hits: FactorySearchHit[], locale = 'en', models?: ModelPickerSource[]) {
-  return searchGroups(hits, i18n.getFixedT(locale, 'factory'), locale, models).flatMap(group => group.items);
+function rows(hits: FactorySearchHit[], locale = 'en', models?: ModelPickerSource[], inbox: InboxSnapshot | null = null) {
+  return searchGroups(hits, i18n.getFixedT(locale, 'factory'), locale, models, inbox).flatMap(group => group.items);
 }
 
 it('shares the Inbox standing and first-agent rules for idle and draft work', () => {
@@ -32,15 +34,29 @@ it.each(['done', 'combined', 'dropped'] as const)('shows %s without treating the
   expect(rows([{ ...item, state, updated_at: '2026-12-07T18:30:00Z' }])[0].subtitle).toBe(before);
 });
 
-it('identifies the actual Library writer, using the role only when a name was unavailable', () => {
+it('names a Library writer by its kind, and one whose kind is unknown by its session name', () => {
   const finding: FactoryPageHit = { ...page, kind: 'findings', writer: 'build', work_item_title: item.title };
   expect(rows([
-    { ...finding, writer_name: 'Build 1' }, { ...finding, id: 'pg2', writer_name: 'Build 2' }, finding,
+    { ...finding, writer_name: 'build-8cb51212' }, { ...finding, id: 'pg2', writer: null, writer_name: 'newer-8cb51212' },
     { ...page, writer_is_user: true },
   ]).map(row => row.subtitle)).toEqual([
-    'Finding · Build 1 · Restore tests', 'Finding · Build 2 · Restore tests',
-    'Finding · Build · Restore tests', 'Source · You',
+    'Finding · Build · Restore tests', 'Finding · newer-8cb51212 · Restore tests', 'Source · You',
   ]);
+});
+
+it('names agents, writers and message senders by kind, and tells two Builds on one work item apart', () => {
+  const inbox = snapshot({ work_items: [workItem(1, { title: item.title })], sessions: [
+    agent('b1', workItemUuid(1), { name: 'build-8cb51212' }), agent('b2', workItemUuid(1), { name: 'build-8cb51212-b' }),
+    agent('r1', workItemUuid(1), { name: 'review-8cb51212', flow_agent: 'review' }),
+  ] });
+  const hit: FactoryAgentHit = { type: 'agent', id: 'b1', title: 'build-8cb51212', work_item_title: item.title, harness: 'claude_code',
+    model: null, effort: null, state: 'idle', group: 'idle' };
+  const titles = (hits: FactorySearchHit[]) => rows(hits, 'en', undefined, inbox).map(row => row.title);
+  expect(titles([hit])).toEqual(['Build']);
+  expect(titles([hit, { ...hit, id: 'b2', title: 'build-8cb51212-b' }])).toEqual(['Build', 'Build 2']);
+  expect(titles([{ ...hit, id: 'gone', title: 'newer-8cb51212' }])).toEqual(['newer-8cb51212']);
+  expect(titles([{ ...message, sender_id: 'b1', sender_name: 'build-8cb51212', recipient_name: 'review-8cb51212' }]))
+    .toEqual(['Build to Review: Status']);
 });
 
 it('adds project labels only to otherwise indistinguishable results, including projects with a shared name', () => {
@@ -79,7 +95,7 @@ it('dates a to-do and a message as every Factory date reads, with the full date 
   const now = Date.parse('2026-12-04T22:41:00Z');
   const todo: FactoryWorkItemHit = { ...item, item_type: 'todo', state: 'draft' };
   const reminded: FactoryWorkItemHit = { ...todo, id: 'reminded', title: 'Later', snoozed_until: '2026-12-10T00:00:00Z' };
-  const [todoRow, remindedRow, messageRow] = searchGroups([todo, reminded, message], i18n.getFixedT('en', 'factory'), 'en', undefined, now)
+  const [todoRow, remindedRow, messageRow] = searchGroups([todo, reminded, message], i18n.getFixedT('en', 'factory'), 'en', undefined, null, now)
     .flatMap(group => group.items);
   const full = /^Tuesday, December 1, 2026(?:,| at) 12:00\sPM$/;
   expect(todoRow.subtitle).toBe('To-do · added Tue, Dec 1');
