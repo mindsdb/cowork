@@ -78,6 +78,9 @@ const elementShape = shape(
     context: str,
     in_dialog: bool,
     options: list(str),
+    // A grid cell's: what it shows, and where it sits.
+    text: str,
+    cell: shape({ grid: int, row: int, col: int }),
   },
 );
 
@@ -88,6 +91,7 @@ export const pageShape = shape(
     truncated: bool,
     scroll: nullable(shape({ y: int, height: int, viewport: int })),
     challenges: list(shape({ host: str, kind: str })),
+    grids: list(shape({ id: int }, { label: str, columns: list(str) })),
   },
 );
 

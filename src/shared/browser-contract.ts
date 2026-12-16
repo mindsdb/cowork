@@ -144,6 +144,18 @@ export interface PageElement {
   disabled?: true;
   offscreen?: true;
   options?: string[];
+  /** What a grid cell shows, when that differs from its name ("4" for "Monday, 4 January 2027"). */
+  text?: string;
+  /** Its place in one of the page's grids. */
+  cell?: { grid: number; row: number; col: number };
+}
+
+/** A grid of cells the model reads drawn as a grid: a date picker's month. */
+export interface PageGrid {
+  id: number;
+  label: string;
+  /** The header row's text, one per column. */
+  columns: string[];
 }
 
 /** A check frame the person can see. */
@@ -167,6 +179,8 @@ export interface PageSnapshot {
   text: string;
   truncated: boolean;
   challenges: Challenge[];
+  /** Sent only when the page has one. */
+  grids?: PageGrid[];
 }
 
 /** POST /sessions/{id}/action. */

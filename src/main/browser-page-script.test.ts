@@ -510,6 +510,49 @@ describe('the isolated-world page read', () => {
   });
 });
 
+describe('grids', () => {
+  /* A date picker's month as Booking marks it up: a role=grid table named by
+     the heading before it, weekdays in an aria-hidden head, one checkbox per
+     day showing the day's number. January 2027 starts on a Friday. */
+  const day = (n: number, disabled = false) => {
+    const weekday = ['Friday', 'Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'][(n - 1) % 7];
+    return `<td role="gridcell"><span data-box="30x30" role="checkbox" aria-checked="false" aria-disabled="${disabled}" aria-label="${weekday}, ${n} January 2027"><span>${n}</span></span></td>`;
+  };
+  const MONTH = `
+    <h3 id="jan">January 2027</h3>
+    <table role="grid" aria-labelledby="jan">
+      <thead aria-hidden="true"><tr>${['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((d) => `<th>${d}</th>`).join('')}</tr></thead>
+      <tbody>
+        <tr><td aria-hidden="true"></td><td></td><td></td><td></td>${day(1, true)}${day(2)}${day(3)}</tr>
+        <tr>${[4, 5, 6, 7, 8, 9, 10].map((n) => day(n)).join('')}</tr>
+      </tbody>
+    </table>`;
+
+  it('marks the days of a month as cells of a grid with its label and weekdays', () => {
+    document.body.innerHTML = MONTH;
+    layout();
+    const page = snapshot(freshWorld());
+    expect(page.grids).toEqual([{ id: 1, label: 'January 2027', columns: ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'] }]);
+    const first = page.elements.find((e) => e.name === 'Friday, 1 January 2027')!;
+    expect(first).toMatchObject({ role: 'checkbox', text: '1', disabled: true, cell: { grid: 1, row: 0, col: 4 } });
+    expect(page.elements.find((e) => e.name === 'Monday, 4 January 2027')).toMatchObject({ text: '4', cell: { grid: 1, row: 1, col: 0 } });
+    expect(pageAnswer(page, []).grids).toEqual(page.grids);
+  });
+
+  it('leaves as a list a layout table with long cells, and a table with fewer than 4 controls', () => {
+    const long = (n: number) => `<td><a data-box href="/hotel/${n}">Hotel number ${n} in the old town, near the sea</a></td>`;
+    const short = (n: number) => `<td><button data-box>${n}</button></td>`;
+    document.body.innerHTML = `
+      <table><tr>${long(1)}${long(2)}</tr><tr>${long(3)}${long(4)}</tr></table>
+      <table><tr>${short(1)}${short(2)}</tr><tr>${short(3)}<td></td></tr></table>`;
+    layout();
+    const page = snapshot(freshWorld());
+    expect(page.grids).toEqual([]);
+    expect(page.elements.every((e) => e.cell === undefined && e.text === undefined)).toBe(true);
+    expect(pageAnswer(page, [])).not.toHaveProperty('grids');
+  });
+});
+
 describe('covered elements', () => {
   /* The test DOM lays nothing out, so the hit test is faked: the last of
      `stack` whose box holds the point is on top. A shadow root answers for

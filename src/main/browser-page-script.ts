@@ -37,7 +37,7 @@
  * a check frame with no element in the DOM by its presence.
  */
 
-import type { Challenge, PageElement, PageScroll, PageSnapshot } from '../shared/browser-contract';
+import type { Challenge, PageElement, PageGrid, PageScroll, PageSnapshot } from '../shared/browser-contract';
 
 /** The isolated world every read runs in: not 0 (the page's) and not 999 (Electron's preload world). */
 export const PAGE_WORLD_ID = 1031;
@@ -103,6 +103,7 @@ export interface RawSnapshot {
   /** Boxes of the numbered elements a person sees (in the viewport, not
       covered), in CSS pixels, for screenshot labels. */
   boxes: ElementBox[];
+  grids: PageGrid[];
   viewport: { width: number; height: number };
 }
 
@@ -436,6 +437,80 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     return text;
   };
 
+  /* Grids the model reads drawn as grids (a date picker's month): a table
+     with role grid, or a data table (not role presentation or none), of at
+     least 2 rows and 2 columns. A listed control is a cell of it when its
+     cell holds no other listed element and shows a short text; a grid of
+     fewer than MIN_GRID_CELLS such cells is left as a list. Grids built of
+     divs are not read. */
+  const GRID_CELL_ROLES = new Set([
+    'button', 'link', 'checkbox', 'radio', 'switch', 'option', 'tab', 'menuitem', 'menuitemcheckbox', 'menuitemradio',
+    'treeitem', 'clickable',
+  ]);
+  const MAX_CELL_TEXT = 20;
+  const MIN_GRID_CELLS = 4;
+  const headerRows = (table: HTMLTableElement): HTMLTableRowElement[] => {
+    const rows = Array.from(table.rows);
+    const head = rows.filter((row) => row.parentElement !== null && tagOf(row.parentElement) === 'thead');
+    if (head.length) return head;
+    const first = rows[0];
+    return first && first.cells.length && Array.from(first.cells).every((cell) => tagOf(cell) === 'th') ? [first] : [];
+  };
+  const gridLabel = (table: HTMLTableElement): string => {
+    const aria = clean(table.getAttribute('aria-label'), 120);
+    if (aria) return aria;
+    const labelledBy = table.getAttribute('aria-labelledby');
+    const byIds = labelledBy ? clean(labelledBy.split(/\s+/).map((id) => doc.getElementById(id)?.textContent || '').join(' '), 120) : '';
+    if (byIds) return byIds;
+    const caption = clean(table.caption?.textContent, 120);
+    if (caption) return caption;
+    const before = table.previousElementSibling;
+    return before && /^h[1-6]$/.test(tagOf(before)) ? clean(before.textContent, 120) : '';
+  };
+  const markGrids = (listed: Element[], entries: Record<string, unknown>[]): PageGrid[] => {
+    const cellOf = new Map<Element, HTMLTableCellElement>();
+    const inCell = new Map<HTMLTableCellElement, number>();
+    for (const el of listed) {
+      const cell = el.closest('td, th') as HTMLTableCellElement | null;
+      if (!cell) continue;
+      cellOf.set(el, cell);
+      inCell.set(cell, (inCell.get(cell) ?? 0) + 1);
+    }
+    const byTable = new Map<HTMLTableElement, number[]>();
+    listed.forEach((el, index) => {
+      const cell = cellOf.get(el);
+      if (!cell || inCell.get(cell) !== 1 || !GRID_CELL_ROLES.has(String(entries[index].role))) return;
+      const table = cell.closest('table');
+      const tableRole = (table?.getAttribute('role') || '').toLowerCase();
+      if (!table || tableRole === 'presentation' || tableRole === 'none') return;
+      if (clean(textOf(cell), MAX_CELL_TEXT + 1).length > MAX_CELL_TEXT) return;
+      byTable.set(table, [...(byTable.get(table) ?? []), index]);
+    });
+    const grids: PageGrid[] = [];
+    for (const [table, indexes] of byTable) {
+      const header = headerRows(table);
+      const rows = Array.from(table.rows).filter((row) => !header.includes(row));
+      const width = Math.max(0, ...rows.map((row) => row.cells.length));
+      if (indexes.length < MIN_GRID_CELLS || rows.length < 2 || width < 2) continue;
+      const id = grids.length + 1;
+      const columns = header.length ? Array.from(header[header.length - 1].cells).map((cell) => clean(textOf(cell), MAX_CELL_TEXT)) : [];
+      grids.push({ id, label: gridLabel(table), columns });
+      for (const index of indexes) {
+        const cell = cellOf.get(listed[index]) as HTMLTableCellElement;
+        const row = cell.parentElement as HTMLTableRowElement;
+        let col = 0;
+        for (const other of Array.from(row.cells)) {
+          if (other === cell) break;
+          col += other.colSpan || 1;
+        }
+        entries[index].cell = { grid: id, row: rows.indexOf(row), col };
+        const shows = clean(textOf(cell), MAX_CELL_TEXT);
+        if (shows && shows !== entries[index].name) entries[index].text = shows;
+      }
+    }
+    return grids;
+  };
+
   const snapshot = (maxText: number, maxElements: number) => {
     for (const [id, el] of world.ids) {
       if (!el.isConnected) {
@@ -465,10 +540,12 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     }
     const elements: Record<string, unknown>[] = [];
     const boxes: ElementBox[] = [];
+    const listedEls: Element[] = [];
     for (const [index, { el, role, box }] of onScreen.concat(offScreen).slice(0, maxElements).entries()) {
       const seen = index < onScreen.length;
       const id = idOf(el);
       elements.push(describe(el, id, role, !seen));
+      listedEls.push(el);
       if (seen) {
         boxes.push({
           id,
@@ -479,6 +556,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
         });
       }
     }
+    const grids = markGrids(listedEls, elements);
     const fullText = (doc.body ? screenText(doc.body) : '').replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
     const scroller = doc.scrollingElement || doc.documentElement;
     return {
@@ -495,6 +573,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       truncated: onScreen.length + offScreen.length > maxElements,
       frames,
       boxes,
+      grids,
       viewport,
     };
   };
@@ -716,6 +795,7 @@ export function pageAnswer(raw: RawSnapshot, challenges: Challenge[]): PageSnaps
     text: raw.text,
     truncated: raw.truncated,
     challenges,
+    ...(raw.grids.length ? { grids: raw.grids } : {}),
   };
 }
 
