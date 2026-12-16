@@ -584,7 +584,7 @@
     "startCard": {
       "kind": "Type",
       "start": "Démarrer le travail",
-      "failed": "Impossible de lancer Démarrer le travail. Réessayez."
+      "failed": "Impossible de lancer « Planification ». Réessayez."
     }
   },
   "todoPage": {

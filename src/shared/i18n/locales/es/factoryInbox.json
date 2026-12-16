@@ -584,7 +584,7 @@
     "startCard": {
       "kind": "Tipo",
       "start": "Iniciar trabajo",
-      "failed": "No se pudo iniciar Iniciar trabajo. Inténtalo de nuevo."
+      "failed": "No se pudo iniciar Planificación. Inténtalo de nuevo."
     }
   },
   "todoPage": {

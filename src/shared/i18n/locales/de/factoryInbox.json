@@ -584,7 +584,7 @@
     "startCard": {
       "kind": "Art",
       "start": "Arbeit starten",
-      "failed": "„Arbeit starten“ konnte nicht starten. Versuchen Sie es erneut."
+      "failed": "„Planung“ konnte nicht starten. Versuchen Sie es erneut."
     }
   },
   "todoPage": {

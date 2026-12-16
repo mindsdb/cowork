@@ -501,8 +501,8 @@ describe('the type IPC', () => {
   }
 
   it.each([
-    ['coordinator_prepare', '3f9a1c2e-7b4d-4e21-9a0c-5d6e7f8a9b0c', 'Prepare work item 3f9a1c2e for Start work'],
-    ['coordinator_prepare', '8c41d0b7-2e5a-4f93-b1c6-0d7e9a2f4b58', 'Prepare work item 8c41d0b7 for Start work'],
+    ['coordinator_prepare', '3f9a1c2e-7b4d-4e21-9a0c-5d6e7f8a9b0c', 'Prepare work item 3f9a1c2e for Plan'],
+    ['coordinator_prepare', '8c41d0b7-2e5a-4f93-b1c6-0d7e9a2f4b58', 'Prepare work item 8c41d0b7 for Plan'],
     ['coordinator_suggest', '8c41d0b7-2e5a-4f93-b1c6-0d7e9a2f4b58', 'Suggest a kind of work, a model and a depth for to-do 8c41d0b7'],
     ['coordinator_suggest', '3f9a1c2e-7b4d-4e21-9a0c-5d6e7f8a9b0c', 'Suggest a kind of work, a model and a depth for to-do 3f9a1c2e'],
   ] as const)('types the %s line for %s, with the work item on its record', async (box, workItemId, line) => {

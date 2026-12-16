@@ -437,7 +437,7 @@ describe('Start work’s card on a prepared work item', () => {
     const view = show(null, suggestion());
     await waitFor(() => expect(startButton()).toBeEnabled());
     await userEvent.click(startButton());
-    expect(await within(card()).findByRole('alert')).toHaveTextContent('Couldn’t start Start work. Try again.');
+    expect(await within(card()).findByRole('alert')).toHaveTextContent('Couldn’t start Plan. Try again.');
     await waitFor(() => expect(startButton()).toBeEnabled());
     /* The page closes, which ends the card's Start: the wait for a reopened ask that never came goes quietly. */
     view.unmount();

@@ -191829,36 +191829,36 @@
   },
   "factoryInbox:workItemPage.startCard.failed": {
     "de": {
-      "from": "bac785e95309",
-      "text": "c148e0a4c097"
+      "from": "9cb47e9f5cb5",
+      "text": "bb46fc750d89"
     },
     "es": {
-      "from": "bac785e95309",
-      "text": "ff28163440ba"
+      "from": "9cb47e9f5cb5",
+      "text": "28f8b64c43e8"
     },
     "fr": {
-      "from": "bac785e95309",
-      "text": "b900287802dc"
+      "from": "9cb47e9f5cb5",
+      "text": "c6ff595ceca9"
     },
     "it": {
-      "from": "bac785e95309",
-      "text": "97111eda7849"
+      "from": "9cb47e9f5cb5",
+      "text": "55955cd103d4"
     },
     "ja": {
-      "from": "bac785e95309",
-      "text": "b29e93c5f750"
+      "from": "9cb47e9f5cb5",
+      "text": "f5f33244ebf5"
     },
     "ko": {
-      "from": "bac785e95309",
-      "text": "7f95d225ac66"
+      "from": "9cb47e9f5cb5",
+      "text": "312e4ecc5082"
     },
     "pt-BR": {
-      "from": "bac785e95309",
-      "text": "975413a1bf47"
+      "from": "9cb47e9f5cb5",
+      "text": "ef11756cfaf5"
     },
     "zh-CN": {
-      "from": "bac785e95309",
-      "text": "db8f8083cbcb"
+      "from": "9cb47e9f5cb5",
+      "text": "58d9542785a0"
     }
   },
   "factoryInbox:workItemPage.startCard.kind": {

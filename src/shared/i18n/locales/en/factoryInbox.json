@@ -584,7 +584,7 @@
     "startCard": {
       "kind": "Kind",
       "start": "Start work",
-      "failed": "Couldn’t start Start work. Try again."
+      "failed": "Couldn’t start Plan. Try again."
     }
   },
   "todoPage": {

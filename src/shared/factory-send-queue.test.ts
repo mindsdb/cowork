@@ -57,14 +57,14 @@ describe('readSendTypeRequest for a line to the coordinator', () => {
   const TODO = '8c41d0b7-2e5a-4f93-b1c6-0d7e9a2f4b58';
 
   it('pins the two lines the sidecar mirrors', () => {
-    expect(COORDINATOR_PREPARE_LINE).toBe('Prepare work item {short_id} for Start work');
+    expect(COORDINATOR_PREPARE_LINE).toBe('Prepare work item {short_id} for Plan');
     expect(COORDINATOR_SUGGEST_LINE).toBe('Suggest a kind of work, a model and a depth for to-do {short_id}');
   });
 
   /* Desktop main builds each line from the id alone, with its first eight characters. */
   it.each([
-    ['coordinator_prepare', WORK_ITEM, 'Prepare work item 3f9a1c2e for Start work'],
-    ['coordinator_prepare', TODO, 'Prepare work item 8c41d0b7 for Start work'],
+    ['coordinator_prepare', WORK_ITEM, 'Prepare work item 3f9a1c2e for Plan'],
+    ['coordinator_prepare', TODO, 'Prepare work item 8c41d0b7 for Plan'],
     ['coordinator_suggest', TODO, 'Suggest a kind of work, a model and a depth for to-do 8c41d0b7'],
     ['coordinator_suggest', WORK_ITEM, 'Suggest a kind of work, a model and a depth for to-do 3f9a1c2e'],
   ] as const)('reads %s for %s as its fixed line', (box, workItemId, line) => {

@@ -584,7 +584,7 @@
     "startCard": {
       "kind": "Tipo",
       "start": "Avvia lavoro",
-      "failed": "Impossibile avviare Avvia lavoro. Riprova."
+      "failed": "Impossibile avviare Pianificazione. Riprova."
     }
   },
   "todoPage": {

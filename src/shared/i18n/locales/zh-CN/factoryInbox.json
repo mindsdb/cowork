@@ -584,7 +584,7 @@
     "startCard": {
       "kind": "类型",
       "start": "开始工作",
-      "failed": "无法启动“开始工作”。请重试。"
+      "failed": "无法启动“规划”。请重试。"
     }
   },
   "todoPage": {

@@ -304,7 +304,7 @@ describe('factorySendQueueBridge', () => {
   /* The window names the box and the work item alone; desktop main's reader
      builds the line from the id, so no title or note can ride along. */
   it.each([
-    ['coordinator_prepare', '3f9a1c2e-7b4d-4e21-9a0c-5d6e7f8a9b0c', 'Prepare work item 3f9a1c2e for Start work'],
+    ['coordinator_prepare', '3f9a1c2e-7b4d-4e21-9a0c-5d6e7f8a9b0c', 'Prepare work item 3f9a1c2e for Plan'],
     ['coordinator_suggest', '8c41d0b7-2e5a-4f93-b1c6-0d7e9a2f4b58', 'Suggest a kind of work, a model and a depth for to-do 8c41d0b7'],
   ] as const)('carries a %s ask as its box and work item, which desktop main reads as the fixed line', async (box, workItemId, line) => {
     const ipc = fakeIpc();
