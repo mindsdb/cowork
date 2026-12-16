@@ -1,0 +1,94 @@
+/*
+ * The one line that names a text of many, such as a hand-off's summary or an
+ * agent's question. The window's ask cards, rows and dialogs and desktop
+ * main's notification banners all read it here, so one ask reads the same in
+ * each of them.
+ */
+
+/* A summary's `TLDR;` line, the way agents open a hand-off. The label ends
+   where a letter or digit can't follow it, so "TLDRs" is a word, not a label. */
+const TLDR_LINE = /^(?:[*_]{1,2})?TLDR(?![a-z0-9])(?:[*_]{1,2})?[;:]?(?:[*_]{1,2})?\s*/i;
+/* Inline Markdown a one-line row reads as plain text: links keep their
+   words, emphasis loses its marks, and a heading or list loses its marker.
+   A strike keeps its tildes, so struck words never read as kept ones. */
+const LINK = /!?\[([^\]]*)\]\([^)]*\)/g;
+const EMPHASIS = /(\*\*|\*)(?=\S)([^\n]*?\S)\1/g;
+/* Underscores mark emphasis only at a word's edge, so snake_case keeps them. */
+const UNDERSCORE_EMPHASIS = /(?<!\w)(__|_)(?=\S)([^\n]*?\S)\1(?!\w)/g;
+const BLOCK_MARK = /^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/;
+
+const LINE_END = /\r\n|\r|\n/;
+/* A trimmed line that stays in the text under the one line that says it: a
+   quote or a list item, which its mark draws, and a line that opens a code
+   fence, a math block or an HTML block, draws a rule or holds a table's |,
+   each of which loses its shape without it. */
+const KEEPS_ITS_LINE = /^(?:>|[-*+]\s|\d+[.)]\s|`{3,}|~{3,}|\$\$|(?:-{3,}|\*{3,}|_{3,})\s*$|<|.*\|)/;
+/* What the one line draws as plain text and the card can't lose: a link or
+   an image, inline, by reference or as an autolink, whose address or link
+   the one line leaves out, and struck words, whose strike it doesn't draw.
+   Not global, so `test` keeps no place. */
+const KEEPS_ITS_MARKS = /\[[^\]]*\]|<[a-z][a-z0-9+.-]*:|\b(?:https?:\/\/|www\.)|~.*~/i;
+/* A row of = or -, which draws the line of text right over it as a heading. */
+const HEADING_UNDERLINE = /^\s{0,3}(?:=+|-+)\s*$/;
+/* A letter or a digit, which a line needs to name the text. */
+const WORD = /[\p{L}\p{N}]/u;
+
+/* The lines of `text` that hold words, each trimmed. */
+function wordLines(text: string): string[] {
+  return text.split(LINE_END).map(line => line.trim()).filter(Boolean);
+}
+
+/**
+ * What a row says an ask asks, in one line: the summary's `TLDR;` line
+ * without its label, where words follow the label, else its first line that
+ * holds a letter or a digit past any such label, so neither a label alone,
+ * a rule nor a math block's `$$` names it, else its first line. It is plain
+ * text without a `TLDR;` label, with each `code` span kept apart, so the row
+ * draws it as code.
+ */
+export function oneLineParts(text: string): { text: string; code: boolean }[] {
+  const lines = wordLines(text);
+  const named = (line: string) => WORD.test(line.replace(TLDR_LINE, ''));
+  const tldr = lines.find(line => TLDR_LINE.test(line) && named(line));
+  const line = (tldr ?? lines.find(named) ?? lines[0] ?? '').replace(TLDR_LINE, '').replace(BLOCK_MARK, '');
+  return line.split(/(`[^`]+`)/).filter(Boolean).map(part => part.startsWith('`') && part.endsWith('`') && part.length > 1
+    ? { text: part.slice(1, -1), code: true }
+    : { text: part.replace(LINK, '$1').replace(EMPHASIS, '$2').replace(UNDERSCORE_EMPHASIS, '$2'), code: false });
+}
+
+/** The one line as plain text, for a title or an accessible name. */
+export function oneLineText(text: string): string {
+  return oneLineParts(text).map(part => part.text).join('');
+}
+
+/** Whether `text` runs past the one line that names it. A text whose one line
+ * holds no words doesn't, so it keeps reading as written. */
+export function isLongText(text: string): boolean {
+  return wordLines(text).length > 1 && oneLineText(text) !== '';
+}
+
+/** What names `text` in plain text: its one line when the text is long, else
+ * the text as written. */
+export function shortText(text: string): string {
+  return isLongText(text) ? oneLineText(text) : text;
+}
+
+/** The text a card draws under the one line that names `text`: all of `text`,
+ * without its first line that holds words when the one line says that line,
+ * so the card says it once. A heading's line goes and so does a paragraph's
+ * first line, each with any `TLDR;` label, and a row of = or - right under
+ * the line goes with it. A `TLDR;` label alone on the lines above it goes too. Every line stays when a later `TLDR;` line or a later
+ * line with words names the text, when the first line keeps its place
+ * (KEEPS_ITS_LINE), and when it holds what the one line drops
+ * (KEEPS_ITS_MARKS). Null when nothing is left to draw, as on a text that
+ * isn't long.
+ */
+export function textUnderOneLine(text: string): string | null {
+  if (!isLongText(text)) return null;
+  const lines = text.split(LINE_END);
+  const at = lines.findIndex(line => line.trim() && line.trim().replace(TLDR_LINE, ''));
+  const first = (lines[at] ?? '').trim();
+  if (KEEPS_ITS_LINE.test(first) || KEEPS_ITS_MARKS.test(first) || oneLineText(first) !== oneLineText(text)) return text;
+  const under = lines.slice(at + (HEADING_UNDERLINE.test(lines[at + 1] ?? '') ? 2 : 1)).join('\n');
+  return under.trim() ? under : null;
+}

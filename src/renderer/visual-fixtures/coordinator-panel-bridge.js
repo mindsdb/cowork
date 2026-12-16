@@ -53,6 +53,26 @@ const QUESTION = {
   expires_at: null, sent_at: null, refused_at: null, answerable_in: ['inbox', 'tab'], decision: null,
   repeatedly_asking: false, repeatedly_asking_until: null, queue_blocked: false,
 };
+/* A coordinator's ask as its rules have it write one: every open item in
+   full, its choices and the recommendation, as Markdown. */
+const LONG_QUESTION_TEXT = [
+  'Add **First-time contributor setup** to the Context page?', '',
+  '### First-time contributor setup', '',
+  '- **Outcome:** A first-time contributor can run the app and its tests from `make dev` alone.',
+  '- **Owner:** You, with Build on the parts in `cowork-server`.',
+  '- **Read first:** [the setup guide](https://example.com/setup) and the notes at [the desk](http://127.0.0.1:8765/).', '',
+  '### What changes', '',
+  '1. The page gets one more initiative, under **Now**.',
+  '2. New work items can name it, so their agents read it.',
+  '3. Nothing moves on the initiatives already there.', '',
+  '```sh', 'make dev && npx vitest run --maxWorkers=2 src/renderer/cowork/factory/asks/FactoryAskCards.test.tsx', '```', '',
+  '### What I recommend', '',
+  'Add it now. Two open work items already wait on the same setup steps, and <b>raw</b> marks stay as typed.',
+].join('\n');
+const LONG_QUESTION = { ...QUESTION, summary: LONG_QUESTION_TEXT, source: 'mcp', harness: 'claude_code', expiry_effect: 'no_answer',
+  questions: [{ text: LONG_QUESTION_TEXT, multi_select: false, is_other: true, suggested: 'Add it now', options: [
+    { label: 'Add it now', description: null }, { label: 'Change it first', description: null }, { label: 'Not now', description: null },
+  ] }] };
 const incumbent = { ...SESSION, project_id: 'p1', flow_agent: 'coordinator', work_item_id: null, harness: 'claude_code',
   pick: { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false },
   state: ended ? 'done' : lifecycle?.stopped_at ? 'stopped' : SESSION.state,
@@ -91,7 +111,7 @@ const answered = ['change-applied', 'change-kind', 'change-undone'].includes(fix
 const SNAPSHOT = {
   epoch: 1, as_of_seq: 40, sessions: changeCase ? [incumbent, ...BUILDS] : [incumbent],
   work_items: changeCase ? WORK_ITEMS.map(item => answered && item.id === LOGIN_TEST_ID ? { ...item, priority: 2 } : item) : [],
-  open_asks: fixtureCase === 'asks' ? [QUESTION] : changeCase && !answered ? [OPEN_CHANGE] : [],
+  open_asks: fixtureCase === 'asks' ? [QUESTION] : fixtureCase === 'asks-long' ? [LONG_QUESTION] : changeCase && !answered ? [OPEN_CHANGE] : [],
   recent_change_cards: answered ? [ANSWERED_CHANGE] : [],
 };
 
