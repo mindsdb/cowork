@@ -9,7 +9,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { MAX_INPUT_SPANS, type WindowSpan } from './factory-input';
 import {
-  MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES, WORK_ITEM_CHANGE_ACTIONS, type AskAnswer, type AskOption, type AskQuestion,
+  AUTO_START_HOLDS, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES, WORK_ITEM_CHANGE_ACTIONS, type AskAnswer, type AskOption, type AskQuestion,
   type ChangeAnswer, type PlanAnswer, type QuestionReply, type RuleItem, type MemoryChange, type MemoryChangeScope, type WorkItemChange,
 } from '../renderer/cowork/factory/asks/types';
 import { CHANGE_REFUSAL_KEYS, changeRefusalText } from '../renderer/cowork/factory/asks/changeCard';
@@ -2870,6 +2870,37 @@ describe('the factory launch contract with the sidecar', () => {
     const scopes: MemoryChangeScope[] = [...MEMORY_CHANGE_SCOPES];
     expect(JSON.parse(output).sort()).toEqual(scopes.sort());
   }, 30_000);
+
+  it.skipIf(!sidecar)('matches the paired sidecar’s open-ask Auto hold values', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from typing import get_args',
+      'from cowork.factory.ask_records import AutoStartHold, OpenAsk',
+      'field = OpenAsk.model_fields["auto_start_hold"]',
+      'assert field.default is None and set(get_args(field.annotation)) == {AutoStartHold, type(None)}',
+      'scope = OpenAsk.model_fields["auto_start_hold_personal_row"]',
+      'assert scope.annotation is bool and scope.default is False',
+      'print(json.dumps(get_args(AutoStartHold)))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const reasons: string[] = JSON.parse(output);
+    expect(new Set(reasons)).toEqual(new Set(AUTO_START_HOLDS));
+  }, 30_000);
+
+  it('reads known hold reasons and routes to the personal row only for an explicit true', () => {
+    const next = ask('start', { kind: 'next_agent' });
+    const open_asks = [
+      ...AUTO_START_HOLDS.map(reason => ({ ...next, ask_id: reason, auto_start_hold: reason, auto_start_hold_personal_row: true })),
+      { ...next, ask_id: 'older' },
+      { ...next, ask_id: 'newer', auto_start_hold: 'future_reason', auto_start_hold_personal_row: true },
+      { ...next, ask_id: 'project', auto_start_hold: 'kind_own_login' },
+      { ...next, ask_id: 'unrecognized-scope', auto_start_hold: 'kind_own_login', auto_start_hold_personal_row: 'true' },
+    ];
+    const parsed = parseInboxSnapshot({ ...snapshot(), open_asks }).open_asks;
+    expect(parsed.map(row => [row.auto_start_hold, row.auto_start_hold_personal_row])).toEqual([
+      ...AUTO_START_HOLDS.map(reason => [reason, true]), [undefined, undefined], [undefined, undefined],
+      ['kind_own_login', undefined], ['kind_own_login', undefined],
+    ]);
+  });
 
   it.skipIf(!sidecar)('matches the paired sidecar’s question and option fields', () => {
     const option = { label: 'peg', description: null, value: null } satisfies AskOption;

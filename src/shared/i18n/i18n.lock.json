@@ -133177,6 +133177,108 @@
       "text": "9c3afc49653b"
     }
   },
+  "factory:launch.autoStartHold.kind_anton_outside_mindshub": {
+    "de": {
+      "from": "10b5e44218e9",
+      "text": "d787e6873434"
+    },
+    "es": {
+      "from": "10b5e44218e9",
+      "text": "f27783b67d87"
+    },
+    "fr": {
+      "from": "10b5e44218e9",
+      "text": "43de86e2f413"
+    },
+    "it": {
+      "from": "10b5e44218e9",
+      "text": "c1c40acaf440"
+    },
+    "ja": {
+      "from": "10b5e44218e9",
+      "text": "a9775bbbd8de"
+    },
+    "ko": {
+      "from": "10b5e44218e9",
+      "text": "4c1eb89b6b80"
+    },
+    "pt-BR": {
+      "from": "10b5e44218e9",
+      "text": "886b6ba2fb7f"
+    },
+    "zh-CN": {
+      "from": "10b5e44218e9",
+      "text": "ce590123a7b3"
+    }
+  },
+  "factory:launch.autoStartHold.kind_own_login": {
+    "de": {
+      "from": "3454fe92e5f6",
+      "text": "b39ad9a25676"
+    },
+    "es": {
+      "from": "3454fe92e5f6",
+      "text": "74d661f7560a"
+    },
+    "fr": {
+      "from": "3454fe92e5f6",
+      "text": "7d1dbcd6e187"
+    },
+    "it": {
+      "from": "3454fe92e5f6",
+      "text": "c69006cc6f53"
+    },
+    "ja": {
+      "from": "3454fe92e5f6",
+      "text": "2d141c237904"
+    },
+    "ko": {
+      "from": "3454fe92e5f6",
+      "text": "5d6ac7638793"
+    },
+    "pt-BR": {
+      "from": "3454fe92e5f6",
+      "text": "c496cdc5b780"
+    },
+    "zh-CN": {
+      "from": "3454fe92e5f6",
+      "text": "7d5242e682dc"
+    }
+  },
+  "factory:launch.autoStartHold.openKind": {
+    "de": {
+      "from": "cf2da1ba4cf8",
+      "text": "f6657de16a2f"
+    },
+    "es": {
+      "from": "cf2da1ba4cf8",
+      "text": "7ad01cb61448"
+    },
+    "fr": {
+      "from": "cf2da1ba4cf8",
+      "text": "13f31fae34fa"
+    },
+    "it": {
+      "from": "cf2da1ba4cf8",
+      "text": "b52a02158a67"
+    },
+    "ja": {
+      "from": "cf2da1ba4cf8",
+      "text": "6b21bdaace9e"
+    },
+    "ko": {
+      "from": "cf2da1ba4cf8",
+      "text": "43ce5b53bf0a"
+    },
+    "pt-BR": {
+      "from": "cf2da1ba4cf8",
+      "text": "506f6f721dde"
+    },
+    "zh-CN": {
+      "from": "cf2da1ba4cf8",
+      "text": "bde350633ced"
+    }
+  },
   "factory:launch.before": {
     "de": {
       "from": "c944c022e1ed",
@@ -134913,36 +135015,36 @@
   },
   "factory:launch.failed.own_login_changed": {
     "de": {
-      "from": "d57c724ec76b",
-      "text": "446affc4832b"
+      "from": "7c8c50c52a52",
+      "text": "3ef3d0267eaa"
     },
     "es": {
-      "from": "d57c724ec76b",
-      "text": "966574a51969"
+      "from": "7c8c50c52a52",
+      "text": "dec359fcd3fd"
     },
     "fr": {
-      "from": "d57c724ec76b",
-      "text": "9b45d97ac2a3"
+      "from": "7c8c50c52a52",
+      "text": "e4238648f1d6"
     },
     "it": {
-      "from": "d57c724ec76b",
-      "text": "18ae9e4d14c2"
+      "from": "7c8c50c52a52",
+      "text": "869b60331f99"
     },
     "ja": {
-      "from": "d57c724ec76b",
-      "text": "2336a24686df"
+      "from": "7c8c50c52a52",
+      "text": "15bb74635926"
     },
     "ko": {
-      "from": "d57c724ec76b",
-      "text": "bd66ae0b4ae0"
+      "from": "7c8c50c52a52",
+      "text": "264dc0348b0d"
     },
     "pt-BR": {
-      "from": "d57c724ec76b",
-      "text": "9ea3d3d19452"
+      "from": "7c8c50c52a52",
+      "text": "fa352eeb2d42"
     },
     "zh-CN": {
-      "from": "d57c724ec76b",
-      "text": "f4d6b9512fb7"
+      "from": "7c8c50c52a52",
+      "text": "a77ee34bcdbb"
     }
   },
   "factory:launch.failed.permission_changed": {
@@ -135933,36 +136035,36 @@
   },
   "factory:launch.refusals.goAutoOwnLoginAnton": {
     "de": {
-      "from": "6ace68bad582",
-      "text": "25bed52b8890"
+      "from": "72fb523bf973",
+      "text": "c1c3365159b5"
     },
     "es": {
-      "from": "6ace68bad582",
-      "text": "3be7d6c7c408"
+      "from": "72fb523bf973",
+      "text": "1010b3aff5e9"
     },
     "fr": {
-      "from": "6ace68bad582",
-      "text": "8ed0c913983b"
+      "from": "72fb523bf973",
+      "text": "a14c9f9eefc5"
     },
     "it": {
-      "from": "6ace68bad582",
-      "text": "4c42fd06c781"
+      "from": "72fb523bf973",
+      "text": "6814b0c2835f"
     },
     "ja": {
-      "from": "6ace68bad582",
-      "text": "6f921ffef29f"
+      "from": "72fb523bf973",
+      "text": "c4695368b3c4"
     },
     "ko": {
-      "from": "6ace68bad582",
-      "text": "eb7ea8dbfb13"
+      "from": "72fb523bf973",
+      "text": "19e73eb85c6b"
     },
     "pt-BR": {
-      "from": "6ace68bad582",
-      "text": "6875e118e93d"
+      "from": "72fb523bf973",
+      "text": "be5335be18d8"
     },
     "zh-CN": {
-      "from": "6ace68bad582",
-      "text": "1dd67e244153"
+      "from": "72fb523bf973",
+      "text": "fdbd4cd57f10"
     }
   },
   "factory:launch.refusals.goAutoSkipsAsksAnton": {
@@ -192339,36 +192441,36 @@
   },
   "factoryInbox:workItemPage.mode.autoNote": {
     "de": {
-      "from": "11d10b9834b8",
-      "text": "90d56c2a6423"
+      "from": "a17d5f0c6a69",
+      "text": "452b8157ae25"
     },
     "es": {
-      "from": "11d10b9834b8",
-      "text": "7c83871abd6a"
+      "from": "a17d5f0c6a69",
+      "text": "1cca2291a054"
     },
     "fr": {
-      "from": "11d10b9834b8",
-      "text": "e77320d9c95b"
+      "from": "a17d5f0c6a69",
+      "text": "65431dece23c"
     },
     "it": {
-      "from": "11d10b9834b8",
-      "text": "6aad8efded83"
+      "from": "a17d5f0c6a69",
+      "text": "2c69f47ca284"
     },
     "ja": {
-      "from": "11d10b9834b8",
-      "text": "621809c509b4"
+      "from": "a17d5f0c6a69",
+      "text": "4df40d55e721"
     },
     "ko": {
-      "from": "11d10b9834b8",
-      "text": "263e3c871cb7"
+      "from": "a17d5f0c6a69",
+      "text": "2c22846568fc"
     },
     "pt-BR": {
-      "from": "11d10b9834b8",
-      "text": "ac7e03e6043d"
+      "from": "a17d5f0c6a69",
+      "text": "2a5d116bbd9c"
     },
     "zh-CN": {
-      "from": "11d10b9834b8",
-      "text": "c0e662eda06f"
+      "from": "a17d5f0c6a69",
+      "text": "18e2e80ef169"
     }
   },
   "factoryInbox:workItemPage.more.combine": {

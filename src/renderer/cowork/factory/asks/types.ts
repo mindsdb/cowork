@@ -292,6 +292,10 @@ export interface FactoryAsk {
    * sends marked `by_auto` (useAutoAnswers). Missing for an ask that waits on
    * the user. The window never decides this itself. */
   auto?: AutoAnswer;
+  /** Why the next agent's kind row holds this Auto start. Display only. */
+  auto_start_hold?: AutoStartHold;
+  /** True when a skipped project override would hide the personal row that supplied the pick. */
+  auto_start_hold_personal_row?: boolean;
   /** A typed answer's length. The sidecar keeps the length, never the words. */
   answer_chars?: number | null;
   undoAvailable?: boolean;
@@ -364,6 +368,10 @@ export interface PlanPicks {
   readonly suggested_effort: ClaudeEffortLevel | null;
   readonly suggested_ultracode: boolean | null;
 }
+
+/* Mirrored as AutoStartHold in cowork-server's cowork/factory/ask_records.py. */
+export const AUTO_START_HOLDS = ['kind_own_login', 'kind_anton_outside_mindshub'] as const;
+export type AutoStartHold = typeof AUTO_START_HOLDS[number];
 
 /** Mirrored as AutoAnswer's `decision` in cowork-server's
  * cowork/factory/ask_records.py. */

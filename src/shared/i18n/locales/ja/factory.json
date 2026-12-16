@@ -1050,6 +1050,11 @@
       "shim_missing": "Coworkのbinフォルダーに{helpers}がないため、{agent}はCoworkのフックとツールの一部なしで動作します。",
       "sideload_no_worktree": "組織がClaude Codeのsideloadフラグをオフにしていて、このプロジェクトには読み込み元のリポジトリがないため、スキルとCoworkのツールを読み込めません。{agent}はこれらなしで開始します。"
     },
+    "autoStartHold": {
+      "kind_own_login": "自動モードは {agent} の起動を保留しています。この引き継ぎが開かれたとき、{kind} の実行環境は個人のアカウントを使う設定でした。",
+      "kind_anton_outside_mindshub": "自動モードは {agent} の起動を保留しています。{kind} の行で選択された Anton は、現在 MindsHub の外部で動作しています。",
+      "openKind": "{kind} の実行環境の設定を開く"
+    },
     "refusals": {
       "row_pending": "エージェントが起動しました。Coworkがタブを保存しています。",
       "setup_timed_out": "リポジトリのセットアップがタイムアウトしました。",
@@ -1080,7 +1085,7 @@
       "go_auto_skips_asks": "プロジェクト設定で受信トレイへの確認が許可されていることを Cowork が確認できると、自動モードで MindsHub の Claude を起動できます。",
       "goAutoSkipsAsksAnton": "Anton の書き込み承認がすべての書き込みを受信トレイのカードで保留するようになると、自動モードで Anton の {agent} を起動できます。",
       "go_auto_own_login": "Autoはあなた自身のClaudeのサインインでエージェントを開始しません。{agent}を起動するには開始をクリックしてください。",
-      "goAutoOwnLoginAnton": "Autoはご自身のプロバイダーキーを使うAntonでエージェントを開始しません。{agent}を起動するには開始をクリックしてください。",
+      "goAutoOwnLoginAnton": "Anton は現在 MindsHub の外で動作しています。{agent} を起動するには「開始」をクリックしてください。",
       "go_unsupported": "このビルドがCoworkのタブで起動するのは、あなた自身のサインインのClaudeだけです。",
       "go_unanswered": "Coworkのサービスが応答しなかったため、{agent}は開始しませんでした。",
       "sidecar_outdated": "Coworkのサービスがこのアプリより古いバージョンです。サービスを更新するには、Coworkを終了してもう一度開いてください。その後、エージェントをもう一度開始してください。",
@@ -1118,7 +1123,7 @@
       "branch_missing": "Coworkはこの開始の前に作業項目のブランチを作成しませんでした",
       "port_name_reserved": "プロジェクトのポート名が、エージェントに必要な変数を置き換えてしまいます",
       "permission_changed": "このカードの表示後に、コードプロジェクトの権限モードが変更されました",
-      "own_login_changed": "その実行環境があなた自身のサインインまたはキーで動作するようになり、Auto はそこでエージェントを起動しません。ご自身で開始してください",
+      "own_login_changed": "実行環境が現在 MindsHub の外にあります。「開始」をクリックして起動してください",
       "sideload_unconfirmed": "スキルとCoworkのツールなしで開始されるところでしたが、この開始ではその理由が表示されていませんでした。「開始」をクリックすると警告が表示されます",
       "extra_folder_unavailable": "プロジェクトの追加フォルダのいずれかが見つからないか、移動されたか、読み取れません"
     },

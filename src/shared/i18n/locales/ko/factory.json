@@ -1050,6 +1050,11 @@
       "shim_missing": "Cowork의 bin 폴더에 {helpers}이(가) 없어 {agent}은(는) Cowork의 일부 훅과 도구 없이 실행됩니다.",
       "sideload_no_worktree": "조직에서 Claude Code의 sideload 플래그를 꺼 두었고 이 프로젝트에는 불러올 저장소가 없어서 스킬과 Cowork의 도구를 불러올 수 없습니다. {agent}은(는) 이것들 없이 시작합니다."
     },
+    "autoStartHold": {
+      "kind_own_login": "자동 모드에서 {agent}의 시작을 보류했습니다. 이 인수인계가 열렸을 때 {kind}의 실행 환경은 개인 계정을 사용하도록 설정되어 있었습니다.",
+      "kind_anton_outside_mindshub": "자동 모드에서 {agent}의 시작을 보류했습니다. {kind} 행에서 선택한 Anton은 현재 MindsHub 외부에서 실행됩니다.",
+      "openKind": "{kind}의 실행 환경 설정 열기"
+    },
     "refusals": {
       "row_pending": "에이전트가 시작되었습니다. Cowork에서 탭을 저장하고 있습니다.",
       "setup_timed_out": "저장소 설정 시간이 초과되었습니다.",
@@ -1080,7 +1085,7 @@
       "go_auto_skips_asks": "Cowork가 이 프로젝트 설정에서 받은 편지함의 확인 요청을 허용하는지 확인하면 자동 모드에서 MindsHub의 Claude를 시작할 수 있습니다.",
       "goAutoSkipsAsksAnton": "Anton의 쓰기 승인이 모든 쓰기를 받은 편지함의 카드로 보류하면 자동 모드에서 Anton의 {agent}을(를) 시작할 수 있습니다.",
       "go_auto_own_login": "Auto는 내 Claude 로그인으로 에이전트를 시작하지 않습니다. {agent}을(를) 실행하려면 시작을 클릭하세요.",
-      "goAutoOwnLoginAnton": "Auto는 내 제공업체 키를 사용하는 Anton에서 에이전트를 시작하지 않습니다. {agent}을(를) 실행하려면 시작을 클릭하세요.",
+      "goAutoOwnLoginAnton": "Anton은 현재 MindsHub 외부에서 실행됩니다. {agent}을(를) 실행하려면 시작을 클릭하세요.",
       "go_unsupported": "이 빌드는 Cowork 탭에서 내 로그인으로 Claude만 실행합니다.",
       "go_unanswered": "Cowork 서비스가 응답하지 않아 {agent}이(가) 시작되지 않았습니다.",
       "sidecar_outdated": "Cowork 서비스가 이 앱보다 오래된 버전입니다. Cowork를 종료하고 다시 열어 업데이트한 다음 에이전트를 다시 시작하세요.",
@@ -1118,7 +1123,7 @@
       "branch_missing": "Cowork가 이번 시작 전에 작업 항목의 브랜치를 만들지 않았습니다",
       "port_name_reserved": "프로젝트 포트 이름이 에이전트에 필요한 변수를 대체하게 됩니다",
       "permission_changed": "이 카드가 표시된 뒤 코드 프로젝트의 권한 모드가 바뀌었습니다",
-      "own_login_changed": "이제 실행 환경이 내 로그인 또는 키로 실행되며 Auto는 그곳에서 에이전트를 시작하지 않습니다. 직접 시작하세요",
+      "own_login_changed": "실행 환경이 현재 MindsHub 외부에 있습니다. 시작을 클릭해 실행하세요",
       "sideload_unconfirmed": "스킬과 Cowork의 도구 없이 시작될 예정이었지만 이번 시작에서 그 이유가 표시되지 않았습니다. 경고를 보려면 시작을 클릭하세요",
       "extra_folder_unavailable": "프로젝트의 추가 폴더 중 하나가 없거나, 이동되었거나, 읽을 수 없습니다"
     },

@@ -55,6 +55,8 @@ Build, Debug, and Review share a worktree for each repository on the work item's
 
 In Factory Settings, open **Kinds of work** to set the harness, model, effort, and starting mode for any of the thirteen kinds. Choose a project in **For** to override your all-projects row there. **Remove project override** brings the all-projects row back into effect. **Reset to the shipped picks** restores Factory’s original settings for the kind in the selected scope.
 
+On a work item in **Auto**, a held next-agent row explains when its kind selected a personal sign-in or Anton running outside MindsHub. Its settings action focuses the kind’s harness picker in **Settings › Factory › Kinds of work**. Edits apply to the work item’s project unless Auto skipped an unusable project override. In that case the action opens the all-projects row that supplied the pick. New hand-offs use the saved picks.
+
 Under **Work → Your default picks**, set one preference per available harness for all your projects. Start uses these preferences when it finds no usable kind row. For the MindsHub Codex engine, the Code Project’s own default takes precedence over the personal Codex preference. Editing picks starts no agent.
 
 ## Environments

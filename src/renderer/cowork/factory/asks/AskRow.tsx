@@ -48,6 +48,8 @@ export interface AskRowProps {
   description?: string;
   /* A short state beside the buttons, such as "Start is off". */
   note?: ReactNode;
+  /** A full-width explanation with its action, such as a held start's settings link. */
+  supplement?: ReactNode;
   /* The row's main buttons. */
   children?: ReactNode;
   onDetails?: () => void;
@@ -59,7 +61,7 @@ export interface AskRowProps {
   live?: ReactNode;
 }
 
-export function AskRow({ tone, icon, kind, text, title, description, note, children, onDetails, rowRef, onKeyDown, data, live }: AskRowProps) {
+export function AskRow({ tone, icon, kind, text, title, description, note, supplement, children, onDetails, rowRef, onKeyDown, data, live }: AskRowProps) {
   const { t } = useTranslation('factory');
   /* The row reads as its kind and its line, such as "Permission Run touch
      probe.txt?", so rows of one kind stay apart. */
@@ -71,10 +73,11 @@ export function AskRow({ tone, icon, kind, text, title, description, note, child
     const element = textElement.current;
     if (element && title === undefined && element.title !== (element.textContent ?? '')) element.title = element.textContent ?? '';
   });
+  const describedBy = [description && id + '-description', supplement && id + '-supplement'].filter(Boolean).join(' ');
   /* The wrapper takes the keys of the row and its buttons, such as ⌘↵, as
      the card's wrapper does. */
   return <div role="presentation" onKeyDown={onKeyDown}>
-    <div ref={rowRef} role="group" aria-labelledby={`${id}-kind ${id}-text`} aria-describedby={description ? `${id}-description` : undefined} tabIndex={-1} data-tone={tone} className="factory-ask-row" {...data}>
+    <div ref={rowRef} role="group" aria-labelledby={`${id}-kind ${id}-text`} aria-describedby={describedBy || undefined} tabIndex={-1} data-tone={tone} data-has-supplement={supplement ? '' : undefined} className="factory-ask-row" {...data}>
       {live}
       {icon}
       <span id={`${id}-kind`} className="factory-ask-row__kind">{kind}</span>
@@ -89,6 +92,7 @@ export function AskRow({ tone, icon, kind, text, title, description, note, child
         {onDetails && <Button id={`${id}-details`} size="sm" className="factory-ask-row__details" onClick={onDetails}
           aria-labelledby={`${id}-details ${id}-kind ${id}-text`}>{t('asks.rows.details')}</Button>}
       </div>
+      {supplement && <div id={`${id}-supplement`} className="factory-ask-row__supplement">{supplement}</div>}
     </div>
   </div>;
 }

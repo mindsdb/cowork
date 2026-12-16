@@ -986,6 +986,11 @@
       "shim_missing": "Cowork 的 bin 文件夹缺少 {helpers}，所以 {agent} 运行时缺少部分 Cowork 钩子和工具。",
       "sideload_no_worktree": "你的组织关闭了 Claude Code 的 sideload 参数，而此项目没有可从中加载的仓库，所以技能和 Cowork 的工具无法加载。{agent} 会在没有它们的情况下启动。"
     },
+    "autoStartHold": {
+      "kind_own_login": "自动模式正在等待启动 {agent}。发起此次交接时，{kind} 的运行环境使用的是你的个人账号。",
+      "kind_anton_outside_mindshub": "自动模式正在等待启动 {agent}。{kind} 对应的设置行选中了 Anton。Anton 目前在 MindsHub 之外运行。",
+      "openKind": "打开 {kind} 的运行环境设置"
+    },
     "refusals": {
       "row_pending": "代理已启动。Cowork 正在保存其标签页。",
       "setup_timed_out": "仓库设置超时。",
@@ -1016,7 +1021,7 @@
       "go_auto_skips_asks": "Cowork 确认项目设置允许在收件箱中提出确认请求后，自动模式才能在 MindsHub 上启动 Claude。",
       "goAutoSkipsAsksAnton": "Anton 的写入审批让每次写入都在收件箱中等待卡片后，自动模式才能在 Anton 上启动 {agent}。",
       "go_auto_own_login": "Auto 不会用你自己的 Claude 登录启动智能体。点击启动来运行 {agent}。",
-      "goAutoOwnLoginAnton": "Auto 不会在使用你自己的提供商密钥的 Anton 上启动智能体。点击启动来运行 {agent}。",
+      "goAutoOwnLoginAnton": "Anton 当前在 MindsHub 之外运行。点击“启动”以运行 {agent}。",
       "go_unsupported": "此版本只在 Cowork 标签页中用你自己的登录运行 Claude。",
       "go_unanswered": "Cowork 的服务没有响应，所以 {agent} 没有启动。",
       "sidecar_outdated": "Cowork 的服务版本比此应用旧。请退出 Cowork 并重新打开以更新它，然后再次启动智能体。",
@@ -1054,7 +1059,7 @@
       "branch_missing": "Cowork 在这次启动前没有创建工作项的分支",
       "port_name_reserved": "项目的端口名称会替换代理所需的变量",
       "permission_changed": "此卡片显示后，代码项目的权限模式已更改",
-      "own_login_changed": "它的运行环境现在使用你自己的登录或密钥，Auto 不会在那里启动智能体。请自行启动",
+      "own_login_changed": "其运行环境现在位于 MindsHub 之外。点击“启动”即可运行",
       "sideload_unconfirmed": "它会在没有技能和 Cowork 工具的情况下启动，而这次启动没有显示原因。请点击“启动”以查看警告",
       "extra_folder_unavailable": "项目的某个额外文件夹缺失、已移动或无法读取"
     },
