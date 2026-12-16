@@ -538,3 +538,141 @@ test.describe('a chart\'s data', () => {
     expect((await ops(page)).flat()).toEqual([{ op: 'update_column', table: 'tbl', col: 'c_r', name: 'Cost 2' }]);
   });
 });
+
+test.describe('a Mermaid diagram', () => {
+  const picture = (page: Page, id: string) => block(page, id).getByRole('img', { name: 'Diagram' });
+  const open = async (page: Page, theme = 'light') => {
+    await page.goto(`/?doc=diagrams&theme=${theme}`);
+    await expect(picture(page, 'er')).toBeVisible();
+  };
+  const switchTo = async (page: Page, id: string, name: 'Diagram' | 'Code') => {
+    await block(page, id).hover();
+    await block(page, id).getByRole('button', { name, exact: true }).click();
+  };
+
+  test('shows as an image of its own size, never as markup', async ({ page }) => {
+    await open(page);
+    const size = await picture(page, 'flow').evaluate((el: HTMLImageElement) => ({ natural: el.naturalWidth, width: el.width, height: el.height }));
+    expect(size.natural).toBeGreaterThan(200);
+    expect(size.width).toBe(size.natural);
+    expect(size.height).toBeGreaterThan(80);
+    expect(await block(page, 'flow').locator('.doc-diagram svg').count()).toBe(0);
+  });
+
+  test('the switch shows on hover, and the code has its full height', async ({ page }) => {
+    await open(page);
+    const tools = block(page, 'flow').locator('.doc-code__switch');
+    await expect(tools).toHaveCSS('opacity', '0');
+    await expect(block(page, 'flow').locator('.doc-code__bar')).toBeHidden();
+    await block(page, 'flow').hover();
+    await expect(tools).toHaveCSS('opacity', '1');
+    await expect(tools).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await switchTo(page, 'flow', 'Code');
+    const code = block(page, 'flow').getByRole('textbox', { name: 'Code' });
+    const box = await code.evaluate((el: HTMLTextAreaElement) => ({ shown: el.clientHeight, needed: el.scrollHeight }));
+    expect(box.shown).toBeGreaterThan(90);
+    expect(box.shown).toBeGreaterThanOrEqual(box.needed);
+    await expect(block(page, 'flow').getByRole('button', { name: 'Code', exact: true })).toBeFocused();
+  });
+
+  test('the switch shows when a key brings the focus to it', async ({ page }) => {
+    await open(page);
+    await page.mouse.move(0, 0);
+    const tools = block(page, 'flow').locator('.doc-code__switch');
+    await expect(tools).toHaveCSS('opacity', '0');
+    await block(page, 'flow').getByRole('button', { name: 'Diagram', exact: true }).focus();
+    await expect(tools).toHaveCSS('opacity', '1');
+  });
+
+  test('a picture wider than the column is scaled, not cut or squeezed', async ({ page }) => {
+    await page.setViewportSize({ width: 400, height: 800 });
+    await open(page);
+    const size = await picture(page, 'flow').evaluate((el: HTMLImageElement) => ({
+      shown: el.width / el.height, natural: el.naturalWidth / el.naturalHeight,
+      width: el.width, full: el.naturalWidth, room: el.parentElement!.clientWidth,
+    }));
+    expect(size.full).toBeGreaterThan(size.room);
+    expect(size.width).toBeLessThanOrEqual(size.room);
+    expect(size.shown).toBeCloseTo(size.natural, 1);
+  });
+
+  test('in a narrow pane the switch leaves room for the language and the error', async ({ page }) => {
+    await page.setViewportSize({ width: 400, height: 800 });
+    await open(page);
+    const error = (await block(page, 'bad').getByRole('status').boundingBox())!;
+    expect(error.width).toBeGreaterThan(150);
+    await switchTo(page, 'flow', 'Code');
+    const language = block(page, 'flow').getByRole('combobox', { name: 'Code language' });
+    expect(await language.evaluate((el: HTMLInputElement) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  });
+
+  test('an edit of the code changes the picture', async ({ page }) => {
+    await open(page);
+    const before = await picture(page, 'flow').getAttribute('src');
+    await switchTo(page, 'flow', 'Code');
+    await block(page, 'flow').getByRole('textbox', { name: 'Code' }).fill('flowchart LR\n  A[Replaced]');
+    await switchTo(page, 'flow', 'Diagram');
+    await expect(picture(page, 'flow')).not.toHaveAttribute('src', before!);
+    expect(decodeURIComponent((await picture(page, 'flow').getAttribute('src'))!)).toContain('Replaced');
+    expect((await ops(page)).at(-1)).toEqual([{ op: 'update', id: 'flow', set: { code: 'flowchart LR\n  A[Replaced]' } }]);
+  });
+
+  test('a mistake shows its place and the code, with the switch in sight', async ({ page }) => {
+    await open(page);
+    await expect(block(page, 'bad').getByRole('status')).toContainText('Parse error on line 2');
+    await expect(block(page, 'bad').locator('pre')).toContainText('A[Start --> ((');
+    await page.mouse.move(0, 0);
+    await expect(block(page, 'bad').locator('.doc-code__switch')).toHaveCSS('opacity', '1');
+  });
+
+  test('settings inside a source reach no other host', async ({ page }) => {
+    const outside: string[] = [];
+    page.on('request', (r) => { if (r.url().includes('outside.test')) outside.push(r.url()); });
+    await open(page);
+    await expect(picture(page, 'init')).toBeVisible();
+    expect(outside).toEqual([]);
+  });
+
+  test('inserted from the menu it draws at once', async ({ page }) => {
+    await open(page);
+    await leaf(page, 'b_2').click();
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('/diagram');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('img', { name: 'Diagram' })).toHaveCount(4);
+  });
+
+  test('a dark diagram is drawn dark', async ({ page }) => {
+    await open(page, 'dark');
+    const row = await picture(page, 'er').evaluate(async (el: HTMLImageElement) => {
+      const svg = new DOMParser().parseFromString(decodeURIComponent(el.src.slice(el.src.indexOf(',') + 1)), 'image/svg+xml');
+      return [...svg.querySelectorAll('.row-rect-odd path, .row-rect-even path')].map((p) => p.getAttribute('fill')).filter((f) => f && f !== 'none');
+    });
+    expect(row.length).toBeGreaterThan(0);
+    for (const fill of row) {
+      const light = Number(/hsl\([^,]+,[^,]+,\s*([\d.]+)%/.exec(fill!)?.[1] ?? 0);
+      expect(light).toBeLessThan(40);
+    }
+    await page.screenshot({ path: test.info().outputPath('dark.png'), fullPage: true });
+  });
+
+  type Themes = { setDocTheme: (theme: Record<string, unknown> | null) => void };
+  const setDocTheme = (page: Page, theme: Record<string, unknown> | null) => page.evaluate(
+    (t) => (window as unknown as Themes).setDocTheme(t), theme,
+  );
+
+  test('a theme given to the doc redraws its diagrams in the theme\'s colours', async ({ page }) => {
+    await open(page);
+    const source = async () => decodeURIComponent((await picture(page, 'flow').getAttribute('src'))!);
+    expect(await source()).not.toContain('rgb(30, 31, 34)');
+    await setDocTheme(page, { name: 'Custom', font: 'inter', text: '#ffcc00', background: '#1e1f22', pageWidth: 760, tabs: 'left' });
+    await expect.poll(source).toContain('rgb(30, 31, 34)'); // a box is filled with the page's background
+    expect(await source()).toContain('rgb(255, 204, 0)');
+    expect(await source()).not.toContain('color(srgb');
+    await expect(picture(page, 'er')).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath('doc-theme.png'), fullPage: true });
+    await setDocTheme(page, null);
+    await expect.poll(source).not.toContain('rgb(30, 31, 34)');
+  });
+});

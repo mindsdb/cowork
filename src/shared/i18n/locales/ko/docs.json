@@ -109,6 +109,7 @@
       "chart": "차트",
       "metrics": "지표",
       "code": "코드",
+      "diagram": "다이어그램",
       "image": "이미지",
       "divider": "구분선",
       "pending": "작성할 섹션",
@@ -162,6 +163,7 @@
       "callout": "콜아웃",
       "table": "표",
       "chart": "차트",
+      "mermaid": "다이어그램",
       "metrics": "지표",
       "code": "코드",
       "divider": "구분선",
@@ -228,6 +230,17 @@
     "tableOption": "표 {number}: {columns}",
     "total": "합계",
     "totalUnit": "합계({unit})"
+  },
+  "diagram": {
+    "label": "다이어그램",
+    "loading": "다이어그램을 그리는 중…",
+    "failed": "이 다이어그램을 그릴 수 없습니다.",
+    "failedReason": "이 다이어그램을 그릴 수 없습니다: {reason}",
+    "view": {
+      "label": "보기",
+      "diagram": "다이어그램",
+      "code": "코드"
+    }
   },
   "table": {
     "kind": {

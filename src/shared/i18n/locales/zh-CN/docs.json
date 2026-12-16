@@ -109,6 +109,7 @@
       "chart": "图表",
       "metrics": "指标",
       "code": "代码",
+      "diagram": "示意图",
       "image": "图片",
       "divider": "分隔线",
       "pending": "待撰写的部分",
@@ -162,6 +163,7 @@
       "callout": "标注",
       "table": "表格",
       "chart": "图表",
+      "mermaid": "示意图",
       "metrics": "指标",
       "code": "代码",
       "divider": "分隔线",
@@ -228,6 +230,17 @@
     "tableOption": "表格 {number}：{columns}",
     "total": "总计",
     "totalUnit": "总计（{unit}）"
+  },
+  "diagram": {
+    "label": "示意图",
+    "loading": "正在绘制示意图…",
+    "failed": "无法绘制此示意图。",
+    "failedReason": "无法绘制此示意图：{reason}",
+    "view": {
+      "label": "视图",
+      "diagram": "示意图",
+      "code": "代码"
+    }
   },
   "table": {
     "kind": {
