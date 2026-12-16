@@ -1118,9 +1118,7 @@ it.each<[string, 'build' | 'debug' | 'review', string]>([
   expect(onAnswer).toHaveBeenCalledExactlyOnceWith('first', { decision: 'approve_review_edits', opened_seq: 23 });
 });
 
-it.each([
-  ['build', 'Approve build plan'], ['debug', 'Approve fix plan'], ['review', 'Approve fix plan'],
-] as const)('approves the current hosted Codex %s plan', async (role, approve) => {
+it.each(['build', 'debug', 'review'] as const)('approves the current hosted Codex %s plan', async (role) => {
   render(list([{ ...codexPlan(role), harness: 'codex_tab' }]));
   expect(planBody(codexPlanText)).toBeVisible();
   await userEvent.click(screen.getByRole('button', { name: APPROVE[role] }));
