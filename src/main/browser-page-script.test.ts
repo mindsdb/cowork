@@ -630,6 +630,40 @@ describe('zones', () => {
     expect(page.elements.filter((e) => e.name.startsWith('Filter')).every((e) => e.card === undefined)).toBe(true);
   });
 
+  it('keeps filter groups out of cards and takes far hotels that list only a "Compare" into the hotels', () => {
+    const group = (g: number) => `<div class="group"><fieldset><legend>Group ${g}</legend><h2 class="dup">Group ${g}</h2>${
+      [1, 2, 3].map((n) => `<input type="checkbox" class="filter" aria-label="Filter ${g}.${n}">`).join('')}</fieldset></div>`;
+    const hotel = (n: number) => `<div class="card hotel"><h3><a class="title" href="/h/${n}">Hotel ${n}</a></h3><a class="map" href="/map/${n}">Show on map</a><input type="checkbox" class="compare" aria-label="Compare"></div>`;
+    document.body.innerHTML = `
+      <aside><div id="filters">${Array.from({ length: 15 }, (_, i) => group(i + 1)).join('')}</div></aside>
+      <main><h2 id="results">Search results</h2><button id="sort">Sort</button>
+        <div id="list">${Array.from({ length: 25 }, (_, i) => hotel(i + 1)).join('')}</div></main>`;
+    place(document.body, 0, 0, 800, 40 * vh());
+    placeAt('#results', 0);
+    placeAt('#sort', 30);
+    placeAt('legend, .dup, .filter', vh() + 10);
+    // The 10 nearest hotels list their title, map link and "Compare"; the far ones only their "Compare".
+    document.querySelectorAll('.card').forEach((card, i) => {
+      const y = 20 * vh() + i * 200;
+      place(card.querySelector('h3')!, 10, y, 100, 20);
+      place(card.querySelector('.compare')!, 10, y + 60, 20, 20);
+      if (i < 10) {
+        place(card.querySelector('.title')!, 10, y, 100, 20);
+        place(card.querySelector('.map')!, 10, y + 30, 100, 20);
+      }
+    });
+    const page = pageWorld(document, freshWorld(), { kind: 'snapshot', maxText: 0, maxElements: 70 }) as RawSnapshot;
+    const titles = new Map(page.sections.map((section) => [section.id, section.title]));
+    expect([...titles.values()].sort()).toEqual([...Array.from({ length: 15 }, (_, i) => `Group ${i + 1}`), 'Search results'].sort());
+    expect(page.cards).toEqual([{ group: 1, titles: Array.from({ length: 25 }, (_, i) => `Hotel ${i + 1}`), section: [...titles].find(([, t]) => t === 'Search results')![0] }]);
+    const filters = page.elements.filter((e) => e.name.startsWith('Filter'));
+    expect(filters).toHaveLength(45);
+    expect(filters.every((e) => e.card === undefined && titles.get(e.section!)?.startsWith('Group'))).toBe(true);
+    const compare = page.elements.filter((e) => e.name === 'Compare');
+    expect(compare).toHaveLength(25);
+    expect(compare.map((e) => e.card?.item)).toEqual(Array.from({ length: 25 }, (_, i) => i));
+  });
+
   it('never makes cards of the rows of a table drawn as a grid', () => {
     const cell = (n: number) => `<td><button>${n}</button></td>`;
     document.body.innerHTML = `<table>${[0, 1, 2].map((r) => `<tr>${[1, 2, 3].map((c) => cell(r * 3 + c)).join('')}</tr>`).join('')}</table>`;

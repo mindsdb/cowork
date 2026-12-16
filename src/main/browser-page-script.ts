@@ -581,9 +581,13 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   const signature = (el: Element): string => `${tagOf(el)}.${Array.from(el.classList).sort().join('.')}`;
 
   /* Repeated blocks, such as a results list's hotels: siblings of one tag and
-     class set, at least MIN_CARDS of them holding 2 listed elements each. An
-     element's card is the largest such group around it, the outer one on a
-     tie. Grid cells are never in cards: a month's rows would look like them. */
+     class set, at least MIN_CARDS of them holding 2 listed elements each,
+     at least half of those with a link (a card's title). A filter panel's
+     groups (a heading and check boxes) have none, so their controls keep
+     their numbers. A group found takes every such sibling, a far one whose
+     only listed element is a "Compare" too. An element's card is the
+     largest group around it, the outer one on a tie. Grid cells are never
+     in cards: a month's rows would look like them. */
   const findCards = (listed: Element[], entries: Record<string, unknown>[]) => {
     const holds = new Map<Element, number>();
     listed.forEach((el, index) => {
@@ -591,20 +595,25 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       let up = el.parentElement;
       for (let depth = 0; up && depth < CARD_DEPTH; depth += 1, up = up.parentElement) holds.set(up, (holds.get(up) ?? 0) + 1);
     });
-    const siblings = new Map<Element, Map<string, Element[]>>();
-    const itemsOf = (block: Element): Element[] => {
+    const groupsByParent = new Map<Element, Map<string, Element[] | null>>();
+    const groupOf = (block: Element): Element[] | null => {
       const parent = block.parentElement as Element;
-      let bySignature = siblings.get(parent);
+      let bySignature = groupsByParent.get(parent);
       if (!bySignature) {
-        bySignature = new Map();
+        const all = new Map<string, Element[]>();
         for (const child of Array.from(parent.children)) {
-          if ((holds.get(child) ?? 0) < 2) continue;
           const key = signature(child);
-          bySignature.set(key, [...(bySignature.get(key) ?? []), child]);
+          all.set(key, [...(all.get(key) ?? []), child]);
         }
-        siblings.set(parent, bySignature);
+        bySignature = new Map();
+        for (const [key, items] of all) {
+          const full = items.filter((item) => (holds.get(item) ?? 0) >= 2);
+          const linked = full.filter((item) => item.querySelector('a[href]')).length;
+          bySignature.set(key, full.length >= MIN_CARDS && 2 * linked >= full.length ? items : null);
+        }
+        groupsByParent.set(parent, bySignature);
       }
-      return bySignature.get(signature(block)) ?? [];
+      return bySignature.get(signature(block)) ?? null;
     };
     const cardOf = new Map<Element, Element[]>();
     listed.forEach((el, index) => {
@@ -612,9 +621,9 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       let best: Element[] | null = null;
       let up = el.parentElement;
       for (let depth = 0; up && depth < CARD_DEPTH; depth += 1, up = up.parentElement) {
-        if (!up.parentElement || (holds.get(up) ?? 0) < 2) continue;
-        const items = itemsOf(up);
-        if (items.length >= MIN_CARDS && (!best || items.length >= best.length)) best = items;
+        if (!up.parentElement || !holds.has(up)) continue;
+        const items = groupOf(up);
+        if (items && (!best || items.length >= best.length)) best = items;
       }
       if (best) cardOf.set(el, best);
     });
