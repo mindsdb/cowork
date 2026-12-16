@@ -61,7 +61,10 @@ export function codexTrustCheckouts(checkouts: readonly CodexCheckout[] | null, 
 function repositoryCheckout(row: RepositoryResource, path: string, baseBranch: string | null, includeCopy: boolean): CodexCheckout {
   if (!hasRemoteIdentity(row)) return { path, baseRef: null, includeCopy: false };
   const defaultBranch = row.default_branch ?? '';
-  const baseRef = baseBranch || (defaultBranch.trim() ? defaultBranch : null);
+  const branch = baseBranch || (defaultBranch.trim() ? defaultBranch : null);
+  const baseRef = branch && branch === defaultBranch && row.default_branch_remote
+    ? 'refs/remotes/' + row.default_branch_remote + '/' + branch
+    : branch;
   return { path, baseRef, includeCopy: baseRef !== null && includeCopy };
 }
 
@@ -568,8 +571,10 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
   freezePick, waitingForPrefill, savedPick, children, contextPills, summary, startTip, pickSource, coordinatorTags, handoff, underStart, startLine, models, modelMeta,
   failureMessage, onStart, onNewDraft, onPendingConfirmed, heldRefusal, onReread, settingsFixed, details }: HostedStartProps) {
   const { t } = useTranslation('factory');
+  /* A change of harness waits for Codex's models, and Start waits for it. */
+  const [switching, setSwitching] = useState(false);
   const start = useHostedStart({
-    projectId, flowAgent, workKind, repositories, agentFolder, pick, modelMeta, savedPick, ready, startOff, startable, startLine: handoff?.startLine ?? startLine, failureMessage, heldRefusal,
+    projectId, flowAgent, workKind, repositories, agentFolder, pick, modelMeta, savedPick, ready, startOff: startOff || switching, startable, startLine: handoff?.startLine ?? startLine, failureMessage, heldRefusal,
     onReread, settingsFixed, onPendingConfirmed, onStart,
   });
   const { supported, engineSupported, busy, gate, canStart, refusal, error, submit } = start;
@@ -606,7 +611,7 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
       start.reread();
       onPick({ ...start.shownPick, launch_mode: 'own_login' });
     } : undefined} />;
-  const startPicks = <StartPicks agent={agent} pick={start.shownPick} onChange={onPick} supported={supported} engineSupported={!claudeOnly && engineSupported}
+  const startPicks = <StartPicks agent={agent} pick={start.shownPick} onChange={onPick} onSwitching={setSwitching} supported={supported} engineSupported={!claudeOnly && engineSupported}
     codexTab={!claudeOnly} disabled={busy || Boolean(freezePick)} waitingForPrefill={waitingForPrefill} flexibleUltracode={start.flexibleUltracode}
     models={models} modelMeta={modelMeta} suggested={handoff?.suggested} coordinatorTags={coordinatorTags} />;
   if (details) return <RefusalRegistryContext value={registry}>

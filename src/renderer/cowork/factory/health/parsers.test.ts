@@ -130,7 +130,7 @@ describe('the state snapshot parts', () => {
     });
 
     expect(parsed?.agents).toEqual([{
-      session_id: 's-1', harness: 'claude_code', name: 'Start work', work_item_id: 'wi-1',
+      session_id: 's-1', harness: 'claude_code', flow_agent: 'start_work', name: 'Start work', work_item_id: 'wi-1',
       state: 'working', watch_level: 'full', last_signal_at: '2026-12-08T15:42:00Z',
     }]);
     expect(parsed?.workItemTitles?.get('wi-1')).toBe('Add retry to the sync job');

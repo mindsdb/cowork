@@ -21,11 +21,11 @@ const styles = {
 };
 
 /* The query lives in App's search store, so each pane bar's search field shows it and every way in opens the same search. */
-function FactorySearchModal({ open, onClose, openView, models, searchStore }) {
+function FactorySearchModal({ open, onClose, openView, models, snapshot, searchStore }) {
   const [query, onQueryChange] = useFactorySearchQuery(searchStore);
   const { t, i18n } = useTranslation('factory');
   const { results, busy, error, complete } = useSearchLookup(open, query, searchFactory);
-  const groups = useMemo(() => searchGroups(results, t, i18n.language, models), [results, t, i18n.language, models]);
+  const groups = useMemo(() => searchGroups(results, t, i18n.language, models, snapshot), [results, t, i18n.language, models, snapshot]);
   const selected = useRef(null);
   useEffect(() => { if (open) selected.current = null; }, [open]);
   function finalFocus() {
@@ -77,9 +77,9 @@ function FactorySearchModal({ open, onClose, openView, models, searchStore }) {
   );
 }
 
-export function WorkspaceSearchModal({ factory, accountKey, openView, factoryModels, searchStore, ...props }) {
+export function WorkspaceSearchModal({ factory, accountKey, openView, factoryModels, factorySnapshot, searchStore, ...props }) {
   /* A palette belongs to one workspace and account, even when an earlier query is still in flight. */
   return factory ? <FactorySearchModal key={accountKey} open={props.open} onClose={props.onClose} openView={openView} models={factoryModels}
-    searchStore={searchStore} />
+    snapshot={factorySnapshot} searchStore={searchStore} />
     : <SearchModal key={accountKey} {...props} />;
 }

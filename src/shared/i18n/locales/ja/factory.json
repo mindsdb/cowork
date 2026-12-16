@@ -311,7 +311,24 @@
     "button": "試す",
     "cloningButton": "クローン中",
     "retry": "再試行",
-    "task": "python3 -m unittest が成功するように sample.py の slugify を修正してください。"
+    "task": "python3 -m unittest が成功するように sample.py の slugify を修正してください。",
+    "open": "サンプルプロジェクトを開く",
+    "openFailed": "サンプルプロジェクトを準備できませんでした。",
+    "preparing": "サンプルを準備しています…",
+    "examples": {
+      "title": "はじめての作業例",
+      "smallFix": "小さなバグを修正する",
+      "feature": "機能を追加する",
+      "general": "質問する",
+      "prReview": "プルリクエストをレビューする",
+      "debug": "失敗するテストをデバッグする"
+    },
+    "tasks": {
+      "feature": "notes.py に、指定した単語を含むメモを大文字と小文字を区別せずに一覧表示する search コマンドを追加してください。",
+      "general": "sample.py の slugify は、Café の é のようなアクセント付き文字をどう処理しますか？それを決めている行を示してください。",
+      "prReview": "notes.py に delete コマンドを追加する https://github.com/mindsdb/factory-sample/pull/3 をレビューしてください。",
+      "debug": "python3 -m unittest discover reading_time が失敗します。原因を見つけて修正してください。"
+    }
   },
   "start": {
     "couldNotStartTitle": "Coworkはこのビルドを起動できませんでした",
@@ -343,6 +360,30 @@
     "linear": "Linear"
   },
   "repositories": {
+    "import": {
+      "in_draft": "未保存の変更に含まれています",
+      "action": "フォルダーから追加…",
+      "add": "追加",
+      "empty": "このフォルダーにサブフォルダーはありません。",
+      "scanning": "チェックアウトを読み込み中…",
+      "failed": "リポジトリを読み込めませんでした。もう一度お試しください。",
+      "addFailed": "リポジトリを追加できませんでした。もう一度お試しください。",
+      "capacity": "1つのプロジェクトに追加できるリポジトリとフォルダーは合計{limit}個までです。選択数を減らしてください。",
+      "selection_changed": "フォルダーの内容が変わりました。もう一度選択してチェックアウトを確認してください。",
+      "added": "追加済み",
+      "not_checkout": "Git の作業コピーではありません",
+      "no_remote": "リモートがありません",
+      "no_default_branch": "リモートのデフォルトブランチを取得できません",
+      "unavailable": "チェックアウトを利用できません",
+      "other_checkout": "このリポジトリは別のチェックアウトを使用しています",
+      "unsupported_layout": "サポートされていないチェックアウト構成です",
+      "uninspected_config": "読み込まれる Git 設定に別のリモートが定義されている可能性があります",
+      "invalid_identity": "リポジトリの識別情報が無効です",
+      "sibling_selected": "このリポジトリの別のチェックアウトが選択されています",
+      "duplicate_checkout": "リポジトリごとにチェックアウトを 1 つだけ選択してください。",
+      "extra_folder_overlap": "選択したチェックアウトが追加フォルダー {folder} と重複しています。",
+      "unconfirmed": "サーバーからインポートの確認がありません。同じ選択で再試行するか、閉じてプロジェクト設定を更新してください。"
+    },
     "dialog": {
       "missingBranch": "保存する前に、{names}のベースブランチを設定してください。",
       "commandError": "{name}：{message}",
@@ -367,6 +408,29 @@
     "openAriaLabel": "{name}を開く"
   },
   "asks": {
+    "linear": {
+      "heading": {
+        "ticket": "他の人に公開 · チケットの下書き",
+        "sub_issues": "各パートのサブ課題を Linear に作成しますか？",
+        "update": "これらの変更を Linear に適用しますか？"
+      },
+      "action": {
+        "ticket": "チケットを作成",
+        "sub_issues": "サブ課題を作成",
+        "update": "課題を更新"
+      },
+      "edit": "下書きを編集",
+      "title": "タイトル",
+      "description": "説明",
+      "status": "ステータス",
+      "relation": "関連付け",
+      "before": "変更前",
+      "after": "変更後",
+      "empty": "なし",
+      "teamPriority": "チーム：{team} · 優先度：{priority}",
+      "target": "チーム：{team} · 課題：{issue}",
+      "waits": "Linear で作成すると他の人に公開されるため、自動モードでも承認が必要です。"
+    },
     "rows": {
       "waiting": "{count, plural, other {#件があなたの対応待ち}}",
       "order": "· エラーが先、次に質問、新しい順",

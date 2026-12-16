@@ -247,7 +247,24 @@
     "button": "Try it",
     "cloningButton": "Cloning",
     "retry": "Try again",
-    "task": "Fix slugify in sample.py so that python3 -m unittest passes."
+    "task": "Fix slugify in sample.py so that python3 -m unittest passes.",
+    "open": "Open the sample project",
+    "openFailed": "Couldn’t get the sample project ready.",
+    "preparing": "Getting the sample ready…",
+    "examples": {
+      "title": "Starter examples",
+      "smallFix": "Fix a small bug",
+      "feature": "Add a feature",
+      "general": "Ask a question",
+      "prReview": "Review a pull request",
+      "debug": "Debug a failing test"
+    },
+    "tasks": {
+      "feature": "Add a search command to notes.py that lists the notes holding a word, in upper or lower case.",
+      "general": "What does slugify in sample.py do with accented letters, such as the é in Café? Show the line that decides it.",
+      "prReview": "Review https://github.com/mindsdb/factory-sample/pull/3, which adds a delete command to notes.py.",
+      "debug": "python3 -m unittest discover reading_time fails. Find the cause and fix it."
+    }
   },
   "start": {
     "couldNotStartTitle": "Cowork couldn't start this build",
@@ -279,6 +296,30 @@
     "linear": "Linear"
   },
   "repositories": {
+    "import": {
+      "in_draft": "In unsaved changes",
+      "action": "Add from a folder…",
+      "add": "Add",
+      "empty": "This folder contains no folders.",
+      "scanning": "Reading checkouts…",
+      "failed": "Couldn’t read the repositories. Try again.",
+      "addFailed": "Couldn’t add the repositories. Try again.",
+      "capacity": "A project can hold up to {limit} repositories and folders. Select fewer to continue.",
+      "selection_changed": "The folder changed. Choose it again to review the checkouts.",
+      "added": "Already added",
+      "not_checkout": "Not a Git checkout",
+      "no_remote": "No remote",
+      "no_default_branch": "Remote default branch unavailable",
+      "unavailable": "Checkout unavailable",
+      "other_checkout": "This repository uses another checkout",
+      "unsupported_layout": "Unsupported checkout layout",
+      "uninspected_config": "Git includes may define additional remotes",
+      "invalid_identity": "Invalid repository identity",
+      "sibling_selected": "Another checkout of this repository is selected",
+      "duplicate_checkout": "Choose only one checkout per repository.",
+      "extra_folder_overlap": "A selected checkout overlaps the extra folder {folder}.",
+      "unconfirmed": "The server did not confirm the import. Retry the same selection or close and refresh project settings."
+    },
     "dialog": {
       "missingBranch": "Set a base branch for {names} before you save.",
       "commandError": "{name}: {message}",
@@ -303,6 +344,29 @@
     "openAriaLabel": "Open {name}"
   },
   "asks": {
+    "linear": {
+      "heading": {
+        "ticket": "Reaches other people · the ticket draft",
+        "sub_issues": "Create the parts’ Linear sub-issues?",
+        "update": "Apply these changes in Linear?"
+      },
+      "action": {
+        "ticket": "Create the ticket",
+        "sub_issues": "Create the sub-issues",
+        "update": "Update the issue"
+      },
+      "edit": "Edit the draft",
+      "title": "Title",
+      "description": "Description",
+      "status": "Status",
+      "relation": "Relation",
+      "before": "Before",
+      "after": "After",
+      "empty": "None",
+      "teamPriority": "Team: {team} · Priority: {priority}",
+      "target": "Team: {team} · Issue: {issue}",
+      "waits": "Creating it in Linear reaches other people, so it waits on you in Auto too."
+    },
     "agentKind": "{agent} · {kind}",
     "rows": {
       "waiting": "{count, plural, one {# waiting on you} other {# waiting on you}}",

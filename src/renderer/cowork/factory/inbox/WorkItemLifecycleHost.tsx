@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { formatList, useTranslation } from '../../../lib/i18n';
 import { factoryLaunch } from '../../../platform/host';
+import { agentNamesTogether } from '../agents/agentNames';
 import { useToastManager } from '../../components/ui/Toast';
 import { useWorkItemActions, type LifecycleActions } from '../keys/workItemActions';
 import { requestTodoStart } from '../start/todoStart';
@@ -16,7 +17,7 @@ const hasLocalChanges = (check: CloseCheck) => Boolean(check.uncommitted_files.l
 /* Mounted once per account and snapshot epoch. Losing the store cancels dialogs,
    pending fetches, Undo callbacks, and stop dispatches belonging to that store. */
 type LifecycleInbox = Pick<FactoryInbox, 'latest' | 'applyUpdates'> & {
-  load: Pick<FactoryInbox['load'], 'retry' | 'stale' | 'failed' | 'live'>;
+  load: Pick<FactoryInbox['load'], 'retry' | 'stale' | 'failed' | 'live' | 'snapshot'>;
 };
 export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
   inbox: LifecycleInbox; showPending: boolean; storeKey: string;
@@ -190,6 +191,7 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
       // Keep the user's original choices until the window acknowledges its last dispatch.
       // Server replay checks the exact operation and launch, even after Undo or relaunch.
       const remaining = new Set(operation.stops);
+      const stopNames = agentNamesTogether(t, inbox.load.snapshot, operation.stops.map(stop => ({ sessionId: stop.session_id, name: stop.name })));
       await Promise.all(operation.stops.map(async stop => {
         const eligible = check.running_agents.some(agent => agent.session_id === stop.session_id &&
           agent.work_item_id === stop.work_item_id && agent.launch_seq === stop.launch_seq && agent.harness === stop.harness &&
@@ -197,7 +199,8 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
         const stopped = eligible && await factoryLaunch.stop(stop.session_id, stop.launch_seq, stop.work_item_id, operation.operation_id)
           .catch(() => false);
         if (signal.aborted) return;
-        if (!stopped && !replayOnly) toast.add({ type: 'danger', title: t('lifecycle.stopFailed', { name: stop.name }) });
+        if (!stopped && !replayOnly) toast.add({ type: 'danger', title: t('lifecycle.stopFailed', {
+          name: stopNames[operation.stops.indexOf(stop)] }) });
         if (stopped || !eligible) {
           remaining.delete(stop);
           journal.save({ ...operation, stops: [...remaining] });
@@ -266,7 +269,7 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
   }, [journal, inbox.latest, inbox.load.stale, inbox.load.failed, inbox.load.live, showPending, dialog, busy, wake]);
 
   if (!dialog) return null;
-  return <WorkItemCloseDialog state={dialog} busy={busy} live={inbox.load.live} titleOf={titleOf}
+  return <WorkItemCloseDialog state={dialog} busy={busy} live={inbox.load.live} snapshot={inbox.load.snapshot} titleOf={titleOf}
     cancel={() => { if (!inFlight.current) setDialog(null); }}
     choose={(id, choice) => setDialog({ ...dialog, choices: { ...dialog.choices, [id]: choice } })}
     proceed={() => {

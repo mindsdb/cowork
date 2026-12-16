@@ -12,6 +12,7 @@ import {
   type TrayWriter,
 } from '../../../../shared/factory-contract';
 import { writesCode, type WorktreeAuthority, type WorktreeCall } from '../../../../shared/factory-worktree';
+import { agentNameOf } from '../agents/agentNames';
 import { agentTitle } from '../agents/agentsLabels';
 import { coordinatorOf } from '../agents/agentsModel';
 import type { FactoryAsk } from '../asks/types';
@@ -342,15 +343,15 @@ export function trayRecipient(page: PageWriter, listed: TrayWriter | null | unde
 
 /* The name the tray gives an agent: its title, as its tab, its Agents row
    and End agent's confirm name it (agentTitle), such as "Build", while the
-   Inbox snapshot lists `sessionId`, and else `handle`, the name the sidecar
-   gives it, such as build-3f9a1c2e. The title alone doesn't tell two agents of one
+   Inbox snapshot lists `sessionId` or an agent named `handle`, the name the
+   sidecar gives it, such as build-3f9a1c2e, and else `handle` itself. The title alone doesn't tell two agents of one
    kind apart: a tab adds its work item's title ("Build · Fix the flaky
    login test"). A page keeps the writer that
    made it (writer_session_id in cowork-server's cowork/factory/library.py),
    so every send from a page goes to that one agent. */
 export function trayAgentName(t: Translate, snapshot: InboxSnapshot | null, sessionId: string | null, handle: string): string {
   const session = writerSession(snapshot, sessionId);
-  return session ? agentTitle(t, session) : handle;
+  return session ? agentTitle(t, session) : agentNameOf(t, snapshot?.sessions ?? [], { sessionId, name: handle });
 }
 
 /* The session of the agent that a send's answer or a return the notes list

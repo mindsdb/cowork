@@ -530,14 +530,14 @@ test.describe("a Claude Code agent's own plan and question", () => {
     }
   });
 
-  /* The tag, the state and the buttons once took the whole row in Auto, and
-     the words of the ask, the only part that shrinks, were gone. */
-  for (const [width, font] of [[520, ''], [300, ''], [300, 'monospace']] as const) {
-    // A wide font too, since a row that just fits in macOS's font wraps in Linux's or the 8-Bit look's.
-    test(`an Auto row at ${width}px${font && ` in ${font}`} shows the start of what it asks beside its tag, and keeps every control inside it`, async ({ page }) => {
+  /* The tag, the state and the buttons once took the whole row, and the words
+     of the ask, the only part that shrinks, were gone. A wide font, as the
+     8-Bit look's and Linux's, leaves them the least room. */
+  for (const mode of ['auto', 'manual']) for (const width of [520, 300]) for (const font of ['its own', 'a wide']) {
+    test(`a row in ${mode} at ${width}px in ${font} font shows the start of what it asks, and keeps every control inside it`, async ({ page }) => {
       await openAgent(page, '?case=auto-rows');
-      if (font) await page.addStyleTag({ content: `.factory-ask-row, .factory-ask-row * { font-family: ${font} !important; }` });
-      const rows = page.locator(`[data-state="auto ${width}"] .factory-ask-row`);
+      if (font === 'a wide') await page.addStyleTag({ content: '* { font-family: monospace !important; }' });
+      const rows = page.locator(`[data-state="${mode} ${width}"] .factory-ask-row`);
       await expect(rows).toHaveCount(5);
       for (const row of await rows.all()) {
         const bounds = await box(row);
@@ -546,9 +546,13 @@ test.describe("a Claude Code agent's own plan and question", () => {
         const name = await text.innerText();
         const whole = await text.evaluate(element => element.scrollWidth);
         expect.soft(words.width, name).toBeGreaterThanOrEqual(Math.min(whole, 72));
-        const tag = await box(row.getByText('Waits on you', { exact: true }));
-        expect.soft(tag.x, name).toBeGreaterThanOrEqual(words.x + words.width);
-        expect.soft(tag.y + tag.height / 2, name).toBeCloseTo(words.y + words.height / 2, 0);
+        const tag = row.getByText('Waits on you', { exact: true });
+        await expect(tag).toHaveCount(mode === 'auto' ? 1 : 0);
+        if (mode === 'auto') {
+          const tagged = await box(tag);
+          expect.soft(tagged.x, name).toBeGreaterThanOrEqual(words.x + words.width);
+          expect.soft(tagged.y + tagged.height / 2, name).toBeCloseTo(words.y + words.height / 2, 0);
+        }
         for (const button of await row.getByRole('button').all()) {
           const { x, width: wide } = await box(button);
           expect.soft(x, name).toBeGreaterThanOrEqual(bounds.x);
@@ -556,16 +560,21 @@ test.describe("a Claude Code agent's own plan and question", () => {
         }
         await expect.soft(text).toHaveAttribute('title', /\S/);
       }
-      await shot(page, `auto-rows-${width}${font && `-${font}`}`, page.locator(`[data-state="auto ${width}"]`));
+      if (font === 'its own') await shot(page, `${mode}-rows-${width}`, page.locator(`[data-state="${mode} ${width}"]`));
     });
   }
 
-  test('a Manual row keeps one 44px line', async ({ page }) => {
+  test('a Manual row with room for its words keeps one 44px line, with its buttons at the end', async ({ page }) => {
     await openAgent(page, '?case=auto-rows');
-    const rows = page.locator('[data-state="manual 520"] .factory-ask-row:not([data-plan-row])');
-    await expect(rows).toHaveCount(4);
+    const rows = page.locator('[data-state="manual 900"] .factory-ask-row');
+    await expect(rows).toHaveCount(5);
     await expect(page.locator('[data-state^="manual"]').getByText('Waits on you')).toHaveCount(0);
-    for (const row of await rows.all()) expect((await box(row)).height).toBe(44);
+    for (const row of await rows.all()) {
+      const bounds = await box(row);
+      expect(bounds.height).toBe(44);
+      const last = await box(row.getByRole('button').last());
+      expect(last.x + last.width).toBeCloseTo(bounds.x + bounds.width - 12, 0);
+    }
   });
 
   test('the plan cards and rows have no accessibility violations', async ({ page }) => {

@@ -14,7 +14,7 @@ import { useOpening } from '../start/useFirstStart';
 import { FactoryAskCard, type AskCardProps } from './FactoryAskCard';
 import { AskRows } from './AskRow';
 import { NO_KEPT_STARTS, startAnswered, startFailed, startSent, withoutSuperseded, type KeptStarts } from './keptStarts';
-import { askProjectionKey, coordinatorRoute, hasOpeningSequence, isDraftPrAsk, isPageQuestion, type FactoryAsk } from './types';
+import { askProjectionKey, coordinatorRoute, hasOpeningSequence, isExternalWriteAsk, isPageQuestion, type FactoryAsk } from './types';
 import type { AutoStarts } from './useAutoAnswers';
 
 export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'onOpenTerminal' | 'onStarted' | 'onOutcome' | 'announce' | 'models' | 'modelMeta' | 'onOpenPage' | 'inAgentView' | 'terminalBelow'> {
@@ -295,7 +295,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
      the card shows in full the push and the PR that Allow once may open
      (DraftPrLines), which a row can't hold, and the agent's call waits on
      it. */
-  const isRow = (ask: FactoryAsk) => !isDraftPrAsk(ask) && (ask.state === 'open' || pending.has(askProjectionKey(ask))
+  const isRow = (ask: FactoryAsk) => !isExternalWriteAsk(ask) && (ask.state === 'open' || pending.has(askProjectionKey(ask))
     || Boolean(recoveries?.some(({ record, held }) => record.ask_id === ask.ask_id && record.opened_seq === ask.opened_seq
       && (Boolean(held) || (record.state === 'approved' && !record.session_id)))));
   const newestFirst = (a: FactoryAsk, b: FactoryAsk) => {
@@ -313,7 +313,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
      remounting. */
   const listed = [...extraRows.filter(extra => extra.error).map(extra => extra.row), ...shown,
     ...extraRows.filter(extra => !extra.error).map(extra => extra.row)];
-  const cards = sorted.filter(ask => isDraftPrAsk(ask) && ask.state === 'open').sort(newestFirst).map(ask => render(ask, false));
+  const cards = sorted.filter(ask => isExternalWriteAsk(ask) && ask.state === 'open').sort(newestFirst).map(ask => render(ask, false));
   /* A closed plan whose input Cowork didn't type stays a card under the rows,
      outside the count, so the user's words stay in reach: History holds the
      answer, not the words. */

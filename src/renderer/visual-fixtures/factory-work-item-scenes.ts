@@ -49,10 +49,12 @@ export interface Scene {
 /* What a scene draws besides its name, for the library scene: the long page
    R8-Reader-UltraWide draws with a diagram, a list, a code block and a table,
    and the page without your answered comment, whose thread the reader draws
-   in a margin beside the text. */
+   in a margin beside the text. For the findings scene: Plan, Build and Review
+   each with every chip a row can hold, which no board draws. */
 export interface SceneOptions {
   longPage?: boolean;
   noComment?: boolean;
+  fullChips?: boolean;
 }
 
 /* A wall-clock time in the page's own time zone: `day` 0 is Tue 1 Dec 2026,
@@ -501,6 +503,25 @@ function findingsScene(): Scene {
   };
 }
 
+/* The findings scene with a row's most chips on Plan, Build and Review: the
+   harness and model, Xhigh, Ultracode and four open asks each. */
+function fullChipsScene(): Scene {
+  const base = findingsScene();
+  const full = ['retry-start', 'build', 'review-12'];
+  const asks = full.flatMap(id => [1, 2, 3, 4].map(n => ask(`${id}-ask-${n}`, {
+    kind: 'question', session_id: id, work_item_id: retry.id, opened_at: tue(16, 39),
+  })));
+  return {
+    ...base,
+    snapshot: {
+      ...base.snapshot,
+      sessions: base.snapshot.sessions.map(session => full.includes(session.session_id)
+        ? { ...session, pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true } } : session),
+      open_asks: [...base.snapshot.open_asks.filter(row => !full.includes(row.session_id ?? '')), ...asks],
+    },
+  };
+}
+
 /* A wall-clock time in December, in the page's own time zone. */
 function december(day: number, hours: number, minutes: number, year = 2026): string {
   return new Date(year, 11, day, hours, minutes).toISOString();
@@ -637,7 +658,7 @@ export function sceneOf(name: SceneName, options: SceneOptions = {}): Scene {
     case 'activity': return activityScene();
     case 'more':
     case 'due': return baseScene();
-    case 'findings': return findingsScene();
+    case 'findings': return options.fullChips ? fullChipsScene() : findingsScene();
   }
 }
 

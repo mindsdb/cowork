@@ -4,7 +4,10 @@ import { useTranslation } from '../../../lib/i18n';
 import { deliverFactoryMail } from '../../../platform/host';
 import Badge from '../../components/ui/Badge';
 import Button from '../../components/ui/Button';
+import { agentNameOf } from '../agents/agentNames';
+import { agentTitle } from '../agents/agentsLabels';
 import type { InboxAgent } from '../inbox/inboxModel';
+import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { queueOf, useSendQueue } from '../queue/sendQueueStore';
 
 export function hasMailStatus(agent: InboxAgent): boolean {
@@ -16,6 +19,7 @@ export function hasMailStatus(agent: InboxAgent): boolean {
 export function AgentMailBadge({ agent, loopSender }: { agent: InboxAgent; loopSender?: string }) {
   const { t } = useTranslation('factoryAgents');
   const { state } = useSendQueue();
+  const snapshot = useInboxSnapshot();
   const [outcome, setOutcome] = useState<{ batch: string; session: string; result: SendTypeOutcome } | null>(null);
   const [sending, setSending] = useState(false);
   const inFlight = useRef(false);
@@ -26,13 +30,13 @@ export function AgentMailBadge({ agent, loopSender }: { agent: InboxAgent; loopS
   const blocked = agent.mail_badge && count > 0;
   const rule = blocked && (agent.mail_badge === 'loop_stopped' || agent.mail_badge === 'permission_class');
   const canDeliver = rule && batch !== null && agent.group !== 'stopped' && agent.group !== 'ended' && agent.harness === 'claude_code';
-  const firstSender = agent.woken_by || (agent.woken_by_fallback ? t('mail.' + agent.woken_by_fallback) : null);
+  const firstSender = (agent.woken_by && agentNameOf(t, snapshot?.sessions ?? [], { name: agent.woken_by, projectId: agent.project_id })) || (agent.woken_by_fallback ? t('mail.' + agent.woken_by_fallback) : null);
   const wakeSender = firstSender && agent.woken_by_others > 0
     ? t('mail.withOthers', { sender: firstSender, count: agent.woken_by_others }) : firstSender;
   // A hold describes a subset of unread mail. Show the total when the hold does not already count it.
   const showUnread = !loopSender && agent.unread_mail > 0 && (!blocked || count !== agent.unread_mail);
   const text = loopSender
-    ? t('mail.loop', { agent: agent.name, sender: loopSender })
+    ? t('mail.loop', { agent: agentTitle(t, agent), sender: loopSender })
     : blocked ? t('mail.' + (rule ? 'blocked' : agent.mail_badge), { count })
       : wakeSender ? t('mail.wokenBy', { sender: wakeSender }) : null;
 
@@ -53,7 +57,7 @@ export function AgentMailBadge({ agent, loopSender }: { agent: InboxAgent; loopS
 
   const current = outcome?.batch === batch && outcome?.session === agent.session_id ? outcome?.result : null;
   const feedback = queued ? t('tray.sent.states.queued', { ns: 'factory' })
-    : current?.kind === 'typed' ? t('tray.sent.states.' + current.state, { ns: 'factory', agent: agent.name })
+    : current?.kind === 'typed' ? t('tray.sent.states.' + current.state, { ns: 'factory', agent: agentTitle(t, agent) })
       : current?.kind === 'failed' || current?.kind === 'refused' ? t('mail.deliveryFailed') : null;
   if (!text && !feedback && !showUnread) return null;
   return <div className="relative z-10 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-2">

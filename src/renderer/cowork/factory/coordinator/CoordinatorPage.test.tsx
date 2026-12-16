@@ -117,7 +117,7 @@ describe("the coordinator's page", () => {
     page({ route: { kind: 'coordinator', projectId: 'p1', section: 'messages' },
       rows: board(coordinator({ harness: 'anton', unread_mail: 2 })) });
     expect(screen.getByRole('tab', { name: 'Messages 2' })).toHaveAttribute('aria-selected', 'true');
-    await user.click(screen.getByRole('button', { name: 'Peer history of coordinator' }));
+    await user.click(screen.getByRole('button', { name: 'Peer history of Coordinator' }));
     expect(screen.getByText('Chat for general')).toBeVisible();
   });
 

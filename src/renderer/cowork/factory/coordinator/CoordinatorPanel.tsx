@@ -371,9 +371,11 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
     }
   };
 
+  /* A change of harness waits for Codex's models, and Start waits for it. */
+  const [switching, setSwitching] = useState(false);
   // The coordinator's worktrees, at each repository's default branch, get no include copy.
   const launcher = useHostedStart({
-    projectId, flowAgent: 'coordinator', includeCopy: false, pick, modelMeta, ready: !reconnecting, startable, failureMessage, onStart: start,
+    projectId, flowAgent: 'coordinator', includeCopy: false, pick, modelMeta, ready: !reconnecting, startOff: switching, startable, failureMessage, onStart: start,
   });
   /* The picks start a coordinator. While one runs they are off and show
      what it runs, as its row says, or the panel's own pick before the row
@@ -438,7 +440,7 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
       </div>}
       {session && loaded?.lifecycle && <CoordinatorLifecycleCard
         key={[loaded.lifecycle.ask_id, loaded.lifecycle.stage, loaded.lifecycle.note?.page_id].join('/')}
-        card={loaded.lifecycle} storeKey={storeKey} harness={hosted} projectId={projectId} agentName={session.name} onOpenPage={onOpenPage}
+        card={loaded.lifecycle} storeKey={storeKey} harness={hosted} projectId={projectId} agentName={agent} onOpenPage={onOpenPage}
         disabled={reconnecting} onChanged={view.reload} />}
       {/* An ended coordinator's lines stay, over the start card. */}
       {session && hosted
@@ -470,7 +472,7 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
       <Composer placeholder={t('coordinator.placeholder')} canSend={canSend} onSend={send} prefill={prefill} hideMeta hideUsage
         draftKey={draftKey} sendLabel={startable ? startLabel : null}
         modelControl={<span className="factory-coordinator-picks">
-          <StartPicks agent={agent} pick={shownPick} onChange={changePick}
+          <StartPicks agent={agent} pick={shownPick} onChange={changePick} onSwitching={setSwitching}
             supported={factoryLaunch.supportsHostedClaude()} flexibleUltracode={launcher.flexibleUltracode}
             harnessLocked={Boolean(session)} disabled={starting || held !== null || Boolean(session)} models={models} modelMeta={modelMeta} />
         </span>} />

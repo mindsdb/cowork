@@ -488,7 +488,7 @@ it("reveals a coordinator's proposal that its notification opened, beside the wo
     expect(scrolled[0]).not.toContainElement(startWork);
     const details = await openDetails(/ Build$/);
     checksTab();
-    expect(details.getByText('Proposed by coord-alpha')).toBeVisible();
+    expect(details.getByText('Proposed by Coordinator')).toBeVisible();
   } finally {
     scroll.mockRestore();
   }

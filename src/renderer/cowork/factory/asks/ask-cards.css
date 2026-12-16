@@ -285,6 +285,8 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 .factory-ask--expired h3 { margin-bottom: 2px; color: var(--ink); font-size: 13.5px; font-weight: 500; }
 .factory-ask--expired h3 code { font-family: var(--font-mono); font-size: 12px; }
 .factory-ask--expired .btn { flex-shrink: 0; }
+/* When it expired, then a longer question's Details, which wraps under it. */
+.factory-ask__expired-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
 /* An answered page question, folded into one line beside Open the finding. */
 .factory-ask--answered-line {
   display: flex;
@@ -395,6 +397,20 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
 .factory-ask--draft-pr .factory-ask__line { cursor: auto; }
 .factory-ask--draft-pr .code-decision-tray__actions { gap: 8px; }
 .factory-ask--draft-pr .btn.sm { height: 30px; padding: 0 12px; gap: 0; }
+.factory-ask--linear > .code-decision-tray { max-height: none; overflow: visible; }
+.factory-ask--linear .factory-ask__body { flex-basis: 100%; }
+.factory-ask--linear .factory-ask__linear-preview {
+  max-height: max(8rem, 52vh - 6rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 3px;
+  margin: -3px;
+}
+/* The editor already scrolls its own text. Keep the field's border and the
+   helper below it visible when the window is short. */
+.factory-ask--linear .factory-ask__linear-preview:has(textarea) { max-height: none; overflow: visible; }
+.factory-ask--linear .factory-ask__linear-preview textarea { max-height: max(6rem, 28vh); }
+.factory-ask--linear .factory-ask__linear-preview ul { list-style: none; margin: 0; padding: 0; }
 .factory-ask__key { margin-left: 6px; font: inherit; font-size: 11px; opacity: 0.75; }
 .factory-ask__pr-title { color: var(--ink-2); font-size: 12px; overflow-wrap: anywhere; }
 .factory-ask__pr-body,
@@ -606,20 +622,26 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
   }
   .factory-ask-row__description { flex: 1 0 100%; max-width: none; padding-inline-start: 25px; box-sizing: border-box; }
 }
-/* An Auto work item's row holds a tag too, which can leave the line no room.
-   The line keeps about 5rem beside its tag, and the buttons move as one
-   group to a second line when the row can't hold both. */
-.factory-ask-row[data-tagged] { flex-wrap: wrap; row-gap: 4px; }
-.factory-ask-row[data-tagged] .factory-ask-row__text { flex: 999 1 5rem; max-width: max-content; }
-.factory-ask-row[data-tagged] .factory-ask-row__note { flex-grow: 1; }
-.factory-ask-row[data-tagged] .factory-ask-row__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; max-width: 100%; }
+/* The buttons, and an Auto work item's tag, can leave a row's line no room.
+   The line keeps 80px, and the buttons move as one group to a second
+   line when the row can't hold both. The line fills the row, so the buttons
+   stay at its end; beside a tag or a note it stops at its own length, and the
+   note takes the rest. */
+:where(.factory-ask-rows) .factory-ask-row { flex-wrap: wrap; row-gap: 4px; }
+:where(.factory-ask-rows) .factory-ask-row__text { flex: 999 1 80px; }
+:where(.factory-ask-rows) .factory-ask-row__text:has(~ :is(.factory-ask__auto-tag, .factory-ask-row__note)) { max-width: max-content; }
+:where(.factory-ask-rows) .factory-ask-row:not([data-tagged]) .factory-ask-row__note { margin-inline-end: auto; }
+.factory-ask-rows .factory-ask-row .factory-ask-row__note { flex-grow: 1; }
+:where(.factory-ask-rows) .factory-ask-row__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; max-width: 100%; }
 @container factory-ask-rows (max-width: 639px) {
   .factory-ask-row[data-tagged] { column-gap: 8px; }
   .factory-ask-row[data-tagged] .factory-ask-row__kind { width: auto; max-width: 84px; }
-  .factory-ask-row[data-tagged] .factory-ask-row__text { flex-basis: 4.5rem; }
+  .factory-ask-row[data-tagged] .factory-ask-row__text { flex-basis: 72px; }
   /* "Plan approval" is the longest kind. The plan's line and its tag stay together in a wider font too. */
   .factory-ask-row[data-tagged][data-plan-row] .factory-ask-row__kind { max-width: 72px; }
   .factory-ask-row[data-tagged][data-plan-row] .factory-ask-row__text { flex-basis: 3.5rem; }
+  /* A Manual plan's line takes its own line before it is cut. */
+  .factory-ask-row[data-plan-row]:not([data-tagged]) .factory-ask-row__text { flex: 1 1 auto; }
   /* A plan's estimate takes its own line, under the line and its tag. */
   .factory-ask-row[data-tagged] .factory-ask-row__description { order: 1; padding-inline-start: 23px; }
   .factory-ask-row[data-tagged] .factory-ask-row__controls { order: 2; }
@@ -717,8 +739,11 @@ button.factory-ask-row__note:focus-visible { outline: 2px solid var(--accent); o
 .factory-ask-details__tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .factory-ask-details__refused { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: 6px; color: var(--danger-text); font-size: 11.5px; }
 .factory-ask-details__start { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+/* Its one column takes no width from its words, so a long code line scrolls
+   in its own block and never pushes the text past the popup's edge. */
 .factory-ask-details__panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   flex: 1 1 auto;
   align-content: start;
   gap: 10px;

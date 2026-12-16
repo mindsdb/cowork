@@ -33,16 +33,17 @@ function isClaudeSettings(settings: CapturedFolderWrite['settings']): settings i
   return Boolean(settings.hooks);
 }
 
-/* The recorded base predates the mail wait. Pin the single added command on
-   every Claude launch and resume while retaining the original settings comparison. */
-function withMailWait(writes: readonly CapturedFolderWrite[]): CapturedFolderWrite[] {
+/* Add the mail wait and the Linear update approval introduced since this recording. */
+function withCurrentSettings(writes: readonly CapturedFolderWrite[]): CapturedFolderWrite[] {
   return writes.map((write) => {
     const settings = write.settings;
     if (!isClaudeSettings(settings)) return write; // Codex writes an empty settings file.
     const stop = settings.hooks.Stop!;
     const mail = { type: 'command' as const, command: '<root>/account/bin/cowork-mail',
       args: ['wait', '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'], asyncRewake: true as const, timeout: 86_400 };
-    return { ...write, settings: { ...settings, hooks: { ...settings.hooks, Stop: [{ hooks: [...stop[0].hooks, mail] }] } } };
+    const ask = settings.permissions.ask.flatMap(rule => rule === 'mcp__cowork__linear_issue_create'
+      ? [rule, 'mcp__cowork__linear_issue_update'] : [rule]);
+    return { ...write, settings: { ...settings, permissions: { ...settings.permissions, ask }, hooks: { ...settings.hooks, Stop: [{ hooks: [...stop[0].hooks, mail] }] } } };
   });
 }
 
@@ -68,16 +69,16 @@ describe('Claude Code’s memory folder in settings.json, both ways', () => {
     }
   });
 
-  it('adds the mail wait to the recorded Claude settings when no folder is in effect', () => {
+  it('adds the mail wait and the Linear update approval to the recorded Claude settings when no folder is in effect', () => {
     for (const shape of SETTINGS_SHAPES) {
       expect(find(head, shape, 'none').result).toBe('launched');
-      expect(texts(find(head, shape, 'none').writes)).toEqual(texts(withMailWait(find(base, shape, 'none').writes)));
+      expect(texts(find(head, shape, 'none').writes)).toEqual(texts(withCurrentSettings(find(base, shape, 'none').writes)));
     }
   });
 
   it('adds only autoMemoryDirectory, last, to a Claude Code agent’s settings.json when a folder is in effect, and keeps a Codex tab’s empty', () => {
     for (const shape of SETTINGS_SHAPES) {
-      const before = withMailWait(find(base, shape, 'folder').writes);
+      const before = withCurrentSettings(find(base, shape, 'folder').writes);
       const after = find(head, shape, 'folder');
       const codex = shape.startsWith('codex_');
       expect(after.result).toBe('launched');

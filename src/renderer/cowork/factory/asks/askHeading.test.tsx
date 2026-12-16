@@ -166,7 +166,7 @@ describe("a hand-off's question", () => {
     ['the first line is a list item', '- The job retries three times.\n- Each wait is logged.', 'The job retries three times.'],
     ['the first line is a numbered item', '1. Add the retry.\n2. Log each wait.', 'Add the retry.'],
     ['the first line is a quote', '> The job fails on the first try.\nIt should retry.', 'The job fails on the first try.'],
-    ['the first line opens a code fence', '```python\nretry(3)\n```', '```python'],
+    ['the first line opens a code fence', '```python\nretry(3)\n```', 'retry(3)'],
     ['the first line opens a table', '| Step | Owner |\n| --- | --- |\n| Build | Ada |', '| Step | Owner |'],
     ['the first line opens a table with no | at its edges', 'Step | Owner\n--- | ---\nBuild | Ada', 'Step | Owner'],
     /* The card draws these lines as written, not as HTML (FactoryAskCards.test.tsx, a draft's every character). */

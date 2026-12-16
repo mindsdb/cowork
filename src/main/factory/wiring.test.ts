@@ -538,15 +538,15 @@ describe('the hosted agent page in the renderer', () => {
     // Start work and ⌘N give the Start view's box a new focus request; the Welcome box gets none.
     expect(app).toContain("    setStartFocus({});\n    workspacePanes.open({ kind: 'start', projectId: factorySourceProjectId() ?? undefined });");
     // The seed goes to the Start view's draft, which only a standalone box reads.
-    expect(content).toContain("case 'start':\n      return <FactoryStartColumn title={t('workspace.startWork')}><InboxSnapshotProvider value={load.snapshot}><InboxEntriesProvider value={inbox.latest}>\n"
-      + "        <FactoryStartBox key={route.projectId} {...startProps} standalone />\n      </InboxEntriesProvider></InboxSnapshotProvider></FactoryStartColumn>;");
+    expect(content).toContain("case 'start':\n      return <FactoryStartColumn title={t('workspace.startWork')}><InboxEntriesProvider value={inbox.latest}>\n"
+      + "        <FactoryStartBox key={route.projectId} {...startProps} standalone />\n      </InboxEntriesProvider></FactoryStartColumn>;");
   });
 
-  it("gives the Library list and page views the Inbox snapshot, so the tray's Send menu reads its writer's state, and the list its entries, so a group bar shows its work item's standing", () => {
+  it("gives every view the Inbox snapshot, so each names an agent by its kind and the tray's Send menu reads its writer's state, and the Library list its entries, so a group bar shows its work item's standing", () => {
     expect(content).toMatch(/^import \{[^}]*\bInboxSnapshotProvider\b[^}]*\} from '\.\.\/inbox\/FactoryInbox';$/m);
     expect(content).toMatch(/^import \{[^}]*\bInboxEntriesProvider\b[^}]*\} from '\.\.\/inbox\/FactoryInbox';$/m);
-    expect(content).toMatch(/<InboxSnapshotProvider value=\{load\.snapshot\}><InboxEntriesProvider value=\{inbox\.latest\}>\s*<FactoryLibraryWindow\b[^>]*\/>\s*<\/InboxEntriesProvider><\/InboxSnapshotProvider>/);
-    expect(content).toMatch(/<InboxSnapshotProvider value=\{load\.snapshot\}>\s*<FactoryLibraryTab\b[^>]*\/>\s*<\/InboxSnapshotProvider>/);
+    expect(content).toContain('return <InboxSnapshotProvider value={props.inbox.load.snapshot}><RouteView {...props} /></InboxSnapshotProvider>;');
+    expect(content).toMatch(/<InboxEntriesProvider value=\{inbox\.latest\}>\s*<FactoryLibraryWindow\b[^>]*\/>\s*<\/InboxEntriesProvider>/);
   });
 });
 

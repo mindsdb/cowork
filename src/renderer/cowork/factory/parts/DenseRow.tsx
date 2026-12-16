@@ -7,11 +7,17 @@
  * such as Open Terminal, the time column, then anything that follows the time,
  * such as a cost column and the row's menu.
  *
- * A row grows a second line only when it has a detail: what the chips can't
- * say, such as a prompt that waits in the agent's terminal. The detail starts
- * under the name and the row grows to fit it; a row with no detail stays 40px.
+ * A row grows a second line when it has a detail: what the chips can't say,
+ * such as a prompt that waits in the agent's terminal. The detail starts under
+ * the name and the row grows to fit it; a row with no detail stays 40px, unless
+ * its screen wraps the group below.
  * The first line keeps its elements when a detail comes or goes, so a button
  * in it that has focus, such as Resume when its failure shows, keeps it.
+ *
+ * The name, the context and the chips sit in one group, which draws no box of
+ * its own, so they line up with the row's other parts. A screen whose rows
+ * hold more than a line can give the group a box and wrap it, as a work
+ * item's agents do.
  *
  * The row is a div, never a button, because a chip in it can take focus.
  * Every other prop (onClick, role, tabIndex, aria-*) goes onto that div, so
@@ -53,13 +59,15 @@ export function DenseRow({ lead, state, name, context, chips = [], due, action, 
   const line = <>
     {lead}
     {state && <StateDot state={state} />}
-    <span className="factory-row__name">{name}</span>
-    <span className="factory-row__context">{context}</span>
-    {shown.length > 0 && (
-      <span className="factory-row__chips">
-        {shown.map((chip, slot) => <Fragment key={slot}>{chip}</Fragment>)}
-      </span>
-    )}
+    <span className="factory-row__main">
+      <span className="factory-row__name">{name}</span>
+      <span className="factory-row__context">{context}</span>
+      {shown.length > 0 && (
+        <span className="factory-row__chips">
+          {shown.map((chip, slot) => <Fragment key={slot}>{chip}</Fragment>)}
+        </span>
+      )}
+    </span>
     {due !== undefined && <span className="factory-row__due">{due}</span>}
     {action !== undefined && <span className="factory-row__action">{action}</span>}
     <span className="factory-row__time">{time}</span>

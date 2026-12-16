@@ -99,9 +99,9 @@ export interface CodexAdminFiles {
 
 export const CODEX_ADMIN_FILES: CodexAdminFiles = { system: '/etc/codex/config.toml', managed: '/etc/codex/managed_config.toml' };
 const WORKING_FOLDER_MAX_CHARS = 4096;
-/* The longest base ref read: a Build part's `refs/heads/<work item's
-   branch>`, whose branch name takes up to BRANCH_NAME_MAX_CHARS. */
 const BASE_REF_MAX_CHARS = 'refs/heads/'.length + BRANCH_NAME_MAX_CHARS;
+// A folder import can select a remote and its default branch of up to 255 characters each.
+const TRACKING_REF_MAX_CHARS = 'refs/remotes/'.length + BRANCH_NAME_MAX_CHARS + 1 + BRANCH_NAME_MAX_CHARS;
 /* What no Git ref name holds (git check-ref-format): a control character, a
    space, any of ~^:?*[\, "..", or "@{". The sidecar's is_valid_branch_name
    refuses the same. */
@@ -141,7 +141,10 @@ export interface PermissionReadingSources {
    not HEAD, and no empty part, part that starts with "." or part that ends
    in ".lock". A full commit hash passes too. */
 export function validBaseRef(value: string): boolean {
-  return value.length <= BASE_REF_MAX_CHARS && value !== 'HEAD' && !value.startsWith('-') && !value.endsWith('.')
+  const withinLimit = value.startsWith('refs/remotes/')
+    ? [...value].length <= TRACKING_REF_MAX_CHARS
+    : value.length <= BASE_REF_MAX_CHARS;
+  return withinLimit && value !== 'HEAD' && !value.startsWith('-') && !value.endsWith('.')
     && !REF_FORBIDDEN.test(value) && value.split('/').every((part) => part !== '' && !part.startsWith('.') && !part.endsWith('.lock'));
 }
 

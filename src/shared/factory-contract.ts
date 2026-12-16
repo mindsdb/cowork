@@ -563,7 +563,7 @@ export const CLAUDE_QUESTION_TOOL = 'AskUserQuestion';
    that write outside Cowork, to GitHub or Linear: a hosted session asks
    before each one and allows every other Cowork tool. The sidecar's test
    fails when one of its tools can write outside Cowork and is missing here. */
-export const COWORK_WRITE_TOOLS = ['pr_create_draft', 'linear_issue_create'] as const;
+export const COWORK_WRITE_TOOLS = ['pr_create_draft', 'linear_issue_create', 'linear_issue_update'] as const;
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. Where a hosted
    session's OTLP exporter sends; the exporter adds /v1/logs and /v1/metrics. */
@@ -3317,14 +3317,15 @@ export interface NextAgentReceipt {
    (agent_running), Start work's draft isn't signed off, so the agent
    after it can't start (sign_off_required), or the current agent was
    signed off with its draft PR due and hasn't handed off since, so the
-   agent after it waits for that hand-off (draft_pr_due). Mirrored as the
+   agent after it waits for that hand-off (draft_pr_due). Plan also waits for its
+   approved Linear ticket to be created (linear_ticket_due). Mirrored as the
    Literal NextAgentRefusalCode in cowork-server's
    cowork/factory/contract.py, in the same order, which types
    NextAgentRefusal's `error`: the route answers the gate's and the ended
    card's own refusals as one of these codes. */
 export const NEXT_AGENT_REFUSALS = [
   'not_open', 'invalid_agent', 'wrong_agent', 'ask_open', 'redo_session_unavailable', 'go_pending', 'agent_running',
-  'sign_off_required', 'draft_pr_due',
+  'sign_off_required', 'draft_pr_due', 'linear_ticket_due',
 ] as const;
 export type NextAgentRefusalCode = (typeof NEXT_AGENT_REFUSALS)[number];
 
@@ -3475,6 +3476,43 @@ export const EXTRA_FOLDER_REFUSAL_CODES = [
   'user_config_folder', 'overlaps_project_folder', 'overlaps_library_folder', 'unsupported_characters',
 ] as const;
 export type ExtraFolderRefusalCode = (typeof EXTRA_FOLDER_REFUSAL_CODES)[number];
+
+/* Shared by Code and Factory projects. Mirrored in cowork-server's cowork/coding/project_models.py. */
+export const MAX_PROJECT_RESOURCES = 64;
+
+/* Mirrored by cowork-server's cowork/factory/repository_import_contract.py. */
+export const REPOSITORY_IMPORT_PREVIEW_PATH = '/api/v1/factory/projects/{project_id}/repository-import/preview';
+export const REPOSITORY_IMPORT_ADD_PATH = '/api/v1/factory/projects/{project_id}/repository-import/add';
+export const REPOSITORY_IMPORT_STATUSES = [
+  'available', 'added', 'not_checkout', 'no_remote', 'no_default_branch', 'unavailable',
+  'other_checkout', 'unsupported_layout', 'uninspected_config', 'invalid_identity',
+] as const;
+export const REPOSITORY_IMPORT_FOLDER_REFUSALS = [
+  'folder_not_absolute', 'folder_missing', 'not_a_folder', 'inside_private_storage', 'contains_private_storage',
+  'user_config_folder', 'overlaps_project_folder',
+] as const satisfies readonly ExtraFolderRefusalCode[];
+export const REPOSITORY_IMPORT_SELECTION_REFUSALS = ['capacity', 'selection_changed', 'duplicate_checkout', 'extra_folder_overlap'] as const;
+export type RepositoryImportStatus = (typeof REPOSITORY_IMPORT_STATUSES)[number];
+export interface RepositoryImportRow {
+  revision: string;
+  name: string;
+  remote: string | null;
+  default_branch: string | null;
+  status: RepositoryImportStatus;
+}
+export interface RepositoryImportFolder {
+  folder: string;
+}
+export interface RepositoryImportPreview {
+  rows: RepositoryImportRow[];
+  preview_revision: string;
+}
+export interface RepositoryImportSelection extends RepositoryImportFolder {
+  names: string[];
+  row_revisions: Record<string, string>;
+  expected_settings_revision: string;
+  preview_revision: string;
+}
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. The 422 `detail`
    of a Save that refused a folder, which also names the code in

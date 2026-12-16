@@ -247,7 +247,24 @@
     "button": "Essayer",
     "cloningButton": "Clonage",
     "retry": "Réessayer",
-    "task": "Corrigez slugify dans sample.py pour que python3 -m unittest réussisse."
+    "task": "Corrigez slugify dans sample.py pour que python3 -m unittest réussisse.",
+    "open": "Ouvrir le projet d’exemple",
+    "openFailed": "Impossible de préparer le projet d’exemple.",
+    "preparing": "Préparation de l’exemple…",
+    "examples": {
+      "title": "Exemples pour démarrer",
+      "smallFix": "Corriger un petit bug",
+      "feature": "Ajouter une fonctionnalité",
+      "general": "Poser une question",
+      "prReview": "Relire une pull request",
+      "debug": "Déboguer un test qui échoue"
+    },
+    "tasks": {
+      "feature": "Ajoutez à notes.py une commande search qui liste les notes contenant un mot, en majuscules ou en minuscules.",
+      "general": "Que fait slugify dans sample.py avec les lettres accentuées, comme le é de Café ? Montrez la ligne qui en décide.",
+      "prReview": "Relisez https://github.com/mindsdb/factory-sample/pull/3, qui ajoute une commande delete à notes.py.",
+      "debug": "python3 -m unittest discover reading_time échoue. Trouvez la cause et corrigez-la."
+    }
   },
   "start": {
     "couldNotStartTitle": "Cowork n’a pas pu démarrer ce build",
@@ -279,6 +296,30 @@
     "linear": "Linear"
   },
   "repositories": {
+    "import": {
+      "in_draft": "Ajout en attente d’enregistrement",
+      "action": "Ajouter depuis un dossier…",
+      "add": "Ajouter",
+      "empty": "Ce dossier ne contient aucun sous-dossier.",
+      "scanning": "Lecture des dépôts locaux…",
+      "failed": "Impossible de lire les dépôts. Réessayez.",
+      "addFailed": "Impossible d’ajouter les dépôts. Réessayez.",
+      "capacity": "Un projet peut contenir jusqu’à {limit} dépôts et dossiers au total. Sélectionnez-en moins pour continuer.",
+      "selection_changed": "Le dossier a changé. Sélectionnez-le à nouveau pour vérifier les dépôts locaux.",
+      "added": "Déjà ajouté",
+      "not_checkout": "Ce dossier n’est pas une copie de travail Git",
+      "no_remote": "Aucun dépôt distant",
+      "no_default_branch": "Branche par défaut du dépôt distant indisponible",
+      "unavailable": "Copie de travail indisponible",
+      "other_checkout": "Ce dépôt utilise une autre copie de travail",
+      "unsupported_layout": "Structure de copie de travail non prise en charge",
+      "uninspected_config": "La configuration Git incluse peut définir d’autres dépôts distants",
+      "invalid_identity": "Identité du dépôt non valide",
+      "sibling_selected": "Une autre copie de ce dépôt est sélectionnée",
+      "duplicate_checkout": "Sélectionnez une seule copie de travail par dépôt.",
+      "extra_folder_overlap": "Une copie sélectionnée chevauche le dossier supplémentaire {folder}.",
+      "unconfirmed": "Le serveur n’a pas confirmé l’importation. Réessayez avec la même sélection ou fermez la fenêtre et actualisez les paramètres du projet."
+    },
     "dialog": {
       "missingBranch": "Définissez une branche de base pour {names} avant d’enregistrer.",
       "commandError": "{name} : {message}",
@@ -303,6 +344,29 @@
     "openAriaLabel": "Ouvrir {name}"
   },
   "asks": {
+    "linear": {
+      "heading": {
+        "ticket": "Visible par les autres · brouillon du ticket",
+        "sub_issues": "Créer les sous-tickets des parties dans Linear ?",
+        "update": "Appliquer ces modifications dans Linear ?"
+      },
+      "action": {
+        "ticket": "Créer le ticket",
+        "sub_issues": "Créer les sous-tickets",
+        "update": "Mettre à jour le ticket"
+      },
+      "edit": "Modifier le brouillon",
+      "title": "Titre",
+      "description": "Description",
+      "status": "Statut",
+      "relation": "Relation",
+      "before": "Avant",
+      "after": "Après",
+      "empty": "Aucun",
+      "teamPriority": "Équipe : {team} · Priorité : {priority}",
+      "target": "Équipe : {team} · Ticket : {issue}",
+      "waits": "Le ticket sera visible par les autres dans Linear. Même en mode Auto, cliquez sur « Créer le ticket » pour le publier."
+    },
     "rows": {
       "waiting": "{count, plural, one {# en attente de vous} other {# en attente de vous}}",
       "order": "· erreurs d’abord, puis demandes, les plus récentes en premier",

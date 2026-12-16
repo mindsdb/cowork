@@ -4,7 +4,9 @@ import Alert from '../../components/ui/Alert';
 import Button from '../../components/ui/Button';
 import { Radio, RadioGroup } from '../../components/ui/RadioGroup';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../components/ui/Modal';
+import { agentNamesTogether } from '../agents/agentNames';
 import { closeCheckAskLine } from '../asks/askHeading';
+import type { InboxSnapshot } from './inboxModel';
 import type { LifecycleOperation } from './workItemLifecycleJournal';
 import type { CloseCheck, CheckedAgent } from './workItemLifecycle';
 
@@ -23,8 +25,8 @@ export interface CloseDialogState {
 
 /* `live` is false while the Inbox's stream is down: Proceed waits until
    Cowork reconnects, and the dialog says so. */
-export function WorkItemCloseDialog({ state, busy, live, titleOf, choose, cancel, proceed }: {
-  state: CloseDialogState; busy: boolean; live: boolean; titleOf: (id: string) => string;
+export function WorkItemCloseDialog({ state, busy, live, snapshot, titleOf, choose, cancel, proceed }: {
+  state: CloseDialogState; busy: boolean; live: boolean; snapshot: InboxSnapshot | null; titleOf: (id: string) => string;
   choose: (id: string, choice: StopChoice) => void; cancel: () => void; proceed: () => void;
 }) {
   const { t } = useTranslation('factoryInbox');
@@ -56,6 +58,7 @@ export function WorkItemCloseDialog({ state, busy, live, titleOf, choose, cancel
         {ids.map(id => {
           const asks = check.open_asks.filter(row => row.work_item_id === id);
           const agents = check.running_agents.filter(row => row.work_item_id === id);
+          const names = agentNamesTogether(t, snapshot, agents.map(agent => ({ sessionId: agent.session_id, name: agent.name })));
           const files = check.uncommitted_files.filter(row => row.work_item_id === id);
           const branches = check.unpushed_branches.filter(row => row.work_item_id === id);
           if (changes ? !files.length && !branches.length : !asks.length && !agents.length) return null;
@@ -67,18 +70,19 @@ export function WorkItemCloseDialog({ state, busy, live, titleOf, choose, cancel
             </ul> : <>
               {(asks.length > 0 || agents.length > 0) && <ul className="m-0 grid list-disc gap-1 ps-5">
                 {asks.map(ask => <li key={ask.ask_id}>{closeCheckAskLine(ask, t) || ask.ask_id}</li>)}
-                {agents.map(agent => <li key={agent.session_id}>{t('lifecycle.running', { name: agent.name })}</li>)}
+                {agents.map((agent, index) => <li key={agent.session_id}>{t('lifecycle.running', { name: names[index] })}</li>)}
               </ul>}
-              {agents.map(agent => {
+              {agents.map((agent, index) => {
+                const name = names[index];
                 if (agent.stop_capability === null || agent.launch_seq === null) return <p key={agent.session_id} className="m-0 text-ink-3">
-                  {t('lifecycle.stopUnavailable', { name: agent.name })}
+                  {t('lifecycle.stopUnavailable', { name })}
                 </p>;
                 const choice = choices[agent.session_id] ?? initialChoice(agent);
-                return <RadioGroup key={agent.session_id} name={agent.session_id} aria-label={t('lifecycle.running', { name: agent.name })}
+                return <RadioGroup key={agent.session_id} name={agent.session_id} aria-label={t('lifecycle.running', { name })}
                   value={choice} onValueChange={value => choose(agent.session_id, value === 'keep' ? 'keep' : 'stop')} disabled={busy}
                   className="grid gap-1.5 rounded-lg border border-solid border-line bg-bg px-3 py-2.5 text-[13px]">
                   <Radio value="stop" size="sm" className="flex items-start gap-2">
-                    <span>{t('lifecycle.stopAgent', { name: agent.name })}
+                    <span>{t('lifecycle.stopAgent', { name })}
                       <small className="block text-[12px] text-ink-3">{t('lifecycle.stopHelp')}</small></span>
                   </Radio>
                   <Radio value="keep" size="sm" className="flex items-start gap-2">

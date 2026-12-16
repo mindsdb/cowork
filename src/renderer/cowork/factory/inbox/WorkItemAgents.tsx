@@ -5,9 +5,10 @@
  * and its open asks as chips, then its state in words ("Waiting on you",
  * "Signed off 2:16 PM") in one column on every row, and its time in state.
  * The agent's step stays on the Steps card, and its findings on the Findings
- * card (WorkItemFindings). Under 660px of list the chips move to a line of
- * their own under the name. A row opens the agent's page, on its Terminal
- * for a Claude Code agent; with ⌘ or Ctrl it opens in the other pane.
+ * card (WorkItemFindings). The chips move to a line of their own under the
+ * name when the row can't hold both, and on every row under 660px of list,
+ * so the name shows whole. A row opens the agent's page, on its Terminal for
+ * a Claude Code agent; with ⌘ or Ctrl it opens in the other pane.
  */
 import type { KeyboardEvent, MouseEvent } from 'react';
 import { useId } from 'react';

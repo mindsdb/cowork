@@ -552,6 +552,7 @@
       "goPending": "{agent} ya se está iniciando.",
       "running": "{agent} sigue en ejecución.",
       "signOffRequired": "Da el visto bueno al borrador de {first} antes de que se inicie {agent}.",
+      "linearTicketDue": "Crea el ticket de Linear antes de iniciar el siguiente agente.",
       "draftPrDue": "{agent} está abriendo primero su PR en borrador.",
       "refused": "Cowork no inició {agent}."
     },

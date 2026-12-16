@@ -247,7 +247,24 @@
     "button": "Ausprobieren",
     "cloningButton": "Wird geklont",
     "retry": "Erneut versuchen",
-    "task": "Korrigieren Sie slugify in sample.py, damit python3 -m unittest erfolgreich durchläuft."
+    "task": "Korrigieren Sie slugify in sample.py, damit python3 -m unittest erfolgreich durchläuft.",
+    "open": "Beispielprojekt öffnen",
+    "openFailed": "Das Beispielprojekt konnte nicht vorbereitet werden.",
+    "preparing": "Das Beispiel wird vorbereitet…",
+    "examples": {
+      "title": "Beispiele für den Einstieg",
+      "smallFix": "Einen kleinen Fehler beheben",
+      "feature": "Eine Funktion hinzufügen",
+      "general": "Eine Frage stellen",
+      "prReview": "Einen Pull Request prüfen",
+      "debug": "Einen fehlschlagenden Test debuggen"
+    },
+    "tasks": {
+      "feature": "Fügen Sie notes.py einen Befehl search hinzu, der die Notizen mit einem bestimmten Wort auflistet, unabhängig von Groß- und Kleinschreibung.",
+      "general": "Was macht slugify in sample.py mit Buchstaben mit Akzent, etwa dem é in Café? Zeigen Sie die Zeile, die das bestimmt.",
+      "prReview": "Prüfen Sie https://github.com/mindsdb/factory-sample/pull/3. Der Pull Request fügt notes.py einen Befehl delete hinzu.",
+      "debug": "python3 -m unittest discover reading_time schlägt fehl. Finden Sie die Ursache und beheben Sie sie."
+    }
   },
   "start": {
     "couldNotStartTitle": "Cowork konnte diesen Build nicht starten",
@@ -279,6 +296,30 @@
     "linear": "Linear"
   },
   "repositories": {
+    "import": {
+      "in_draft": "In ungespeicherten Änderungen",
+      "action": "Aus einem Ordner hinzufügen…",
+      "add": "Hinzufügen",
+      "empty": "Dieser Ordner enthält keine Unterordner.",
+      "scanning": "Lokale Git-Repositories werden gelesen…",
+      "failed": "Die Repositories konnten nicht gelesen werden. Versuchen Sie es erneut.",
+      "addFailed": "Die Repositories konnten nicht hinzugefügt werden. Versuchen Sie es erneut.",
+      "capacity": "Ein Projekt kann insgesamt bis zu {limit} Repositories und Ordner enthalten. Wählen Sie weniger aus, um fortzufahren.",
+      "selection_changed": "Der Ordner hat sich geändert. Wählen Sie ihn erneut aus, um die lokalen Repositories zu prüfen.",
+      "added": "Bereits hinzugefügt",
+      "not_checkout": "Kein Git-Checkout",
+      "no_remote": "Kein Remote-Repository",
+      "no_default_branch": "Standardbranch des Remote-Repositories nicht verfügbar",
+      "unavailable": "Checkout nicht verfügbar",
+      "other_checkout": "Dieses Repository verwendet einen anderen Checkout",
+      "unsupported_layout": "Nicht unterstützte Checkout-Struktur",
+      "uninspected_config": "Eingebundene Git-Konfigurationen können weitere Remotes festlegen",
+      "invalid_identity": "Ungültige Repository-Identität",
+      "sibling_selected": "Ein anderer Checkout dieses Repositorys ist ausgewählt",
+      "duplicate_checkout": "Wählen Sie nur einen Checkout pro Repository.",
+      "extra_folder_overlap": "Ein ausgewählter Checkout überschneidet sich mit dem zusätzlichen Ordner {folder}.",
+      "unconfirmed": "Der Server hat den Import nicht bestätigt. Versuchen Sie dieselbe Auswahl erneut oder schließen Sie das Fenster und aktualisieren Sie die Projekteinstellungen."
+    },
     "dialog": {
       "missingBranch": "Legen Sie vor dem Speichern einen Basis-Branch für {names} fest.",
       "commandError": "{name}: {message}",
@@ -303,6 +344,29 @@
     "openAriaLabel": "{name} öffnen"
   },
   "asks": {
+    "linear": {
+      "heading": {
+        "ticket": "Für andere sichtbar · Ticketentwurf",
+        "sub_issues": "Linear-Unteraufgaben für die Teile erstellen?",
+        "update": "Diese Änderungen in Linear übernehmen?"
+      },
+      "action": {
+        "ticket": "Ticket erstellen",
+        "sub_issues": "Unteraufgaben erstellen",
+        "update": "Ticket aktualisieren"
+      },
+      "edit": "Entwurf bearbeiten",
+      "title": "Titel",
+      "description": "Beschreibung",
+      "status": "Status",
+      "relation": "Beziehung",
+      "before": "Vorher",
+      "after": "Nachher",
+      "empty": "Keine",
+      "teamPriority": "Team: {team} · Priorität: {priority}",
+      "target": "Team: {team} · Ticket: {issue}",
+      "waits": "Das Ticket ist in Linear für andere sichtbar. Wählen Sie auch im Auto-Modus „Ticket erstellen“, um es zu veröffentlichen."
+    },
     "rows": {
       "waiting": "{count, plural, one {# wartet auf Sie} other {# warten auf Sie}}",
       "order": "· Fehler zuerst, dann Fragen, neueste zuerst",

@@ -6,7 +6,10 @@ import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import Button from '../../components/ui/Button';
 import Collapsible from '../../components/ui/Collapsible';
 import { requestTrayStart } from '../start/pageUpdateStart';
+import { agentNameOf } from '../agents/agentNames';
+import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { stalledLine, threadReturnKey } from './sendStateWords';
+import { trayAgentName } from './trayModel';
 import type { ReaderTray } from './trayReader';
 import type { FactoryCliVersions } from '../../../../shared/factory-cli';
 import { clockTime, dateTitle } from '../inbox/inboxLabels';
@@ -106,14 +109,15 @@ function SendThread({ thread: { send, first, top }, tray }: { thread: PlacedSend
       setResolving(false);
     }
   }
+  const writer = trayAgentName(t, useInboxSnapshot(), send.session_id, send.agent_name);
   return <SendThreadCard sendId={send.send_id} passages={[{ note_id: first.note_id, anchor: first.anchor, note: null }]}
-    writer={send.agent_name} reply={send.reply}
+    writer={writer} reply={send.reply}
     status={(send.state === 'needs_attention' || send.state === 'finished_unanswered') &&
       <p data-stalled="" className={send.state === 'needs_attention' ? 'text-warning-text' : undefined}>
-        {stalledLine(library, send, send.agent_name)}
+        {stalledLine(library, send, writer)}
       </p>}>
     <TrayStartAction send={send} />
-    <SavedVersion version={send.answered_version} writer={send.agent_name} onOpen={tray.onOpenVersion} />
+    <SavedVersion version={send.answered_version} writer={writer} onOpen={tray.onOpenVersion} />
     {top === null && <button type="button" className="library-thread-version" onClick={() => tray.onOpenVersion?.(first.resolved_version)}>
       {library('history.version', { version: first.resolved_version })}
     </button>}
@@ -150,8 +154,9 @@ function isResolved(row: PlacedThread) {
 
 function ThreadEntry({ entry }: { entry: LibraryThread['entries'][number] }) {
   const { t } = useTranslation('factoryLibrary');
+  const sessions = useInboxSnapshot()?.sessions ?? [];
   const user = entry.author === 'user';
-  const name = user ? t('margin.you') : entry.author;
+  const name = user ? t('margin.you') : agentNameOf(t, sessions, { name: entry.author });
   return <div className="library-thread-entry">
     <span className="library-thread-avatar" data-agent={user ? undefined : ''} aria-hidden="true">
       {Array.from(name)[0]}
@@ -178,14 +183,14 @@ interface DeliveryProps {
 
 function ThreadDelivery({ send, actions, disabled, cli, run }: DeliveryProps) {
   const { t } = useTranslation('factoryLibrary');
-  const { agent, proposed, off, reopenBlocked, state } = useSendStatus(send, cli);
+  const { agent, holder, proposed, off, reopenBlocked, state } = useSendStatus(send, cli);
   const ended = proposed || actions.canTransfer?.(send) || (send.state === 'needs_attention' && send.reason === 'writer_ended');
   return <>
     <p role="status" className="m-0 text-xs text-ink-2">{state}</p>
     {ended && send.to !== 'coordinator' && proposed?.go !== 'used' && <>
       <p className="m-0 text-warning-text">{t('margin.moved', { agent })}</p>
       {off && <p className="m-0">{t((actions.coordinatorName ? 'traySent.reopenOff.' : 'traySent.reopenOffAlone.')
-        + (off === 'branch_held' && !proposed?.held_by ? 'branch_held_unnamed' : off), { agent, holder: proposed?.held_by })}</p>}
+        + (off === 'branch_held' && !proposed?.held_by ? 'branch_held_unnamed' : off), { agent, holder })}</p>}
       <div className="library-thread-actions library-thread-delivery-actions">
         {proposed && <Button size="xs" disabled={disabled || reopenBlocked}
           onClick={() => run(() => actions.reopenWriter(send.send_id))}>{t('traySent.reopen', { agent })}</Button>}
@@ -208,6 +213,7 @@ interface CommentCardProps extends ThreadPicker {
 function CommentCard({ drafts, placed, tray, actions, sends, cli, picking, onPick }: CommentCardProps) {
   const { t } = useTranslation('factoryLibrary');
   const { t: factory } = useTranslation('factory');
+  const snapshot = useInboxSnapshot();
   const { thread, version, line, current } = placed;
   const { thread_id: id, anchor } = thread;
   const [busy, setBusy] = useState(false);
@@ -251,10 +257,11 @@ function CommentCard({ drafts, placed, tray, actions, sends, cli, picking, onPic
   return <SendThreadCard sendId={id} passages={[{ note_id: id, anchor, note: null }]} writer="" reply={null}>
     {thread.entries.map((entry, index) => <ThreadEntry key={entry.created_at + ':' + index} entry={entry} />)}
     {thread.returned?.map(item => <p key={item.send_id} role="status" className="m-0 text-xs text-warning-text">
-      {factory(item.send_id === id ? 'tray.reasons.' + item.reason : threadReturnKey(item.reason), { agent: item.agent_name })}
+      {factory(item.send_id === id ? 'tray.reasons.' + item.reason : threadReturnKey(item.reason),
+        { agent: trayAgentName(factory, snapshot, sends.get(item.send_id)?.session_id ?? null, item.agent_name) })}
     </p>)}
     {deliveries.map(send => <Fragment key={send.send_id}>
-      <SavedVersion version={send.answered_version} writer={send.agent_name} onOpen={tray.onOpenVersion} />
+      <SavedVersion version={send.answered_version} writer={trayAgentName(factory, snapshot, send.session_id, send.agent_name)} onOpen={tray.onOpenVersion} />
       <TrayStartAction send={send} />
       {!resolved && send.state !== 'resolved' && send.state !== 'answered' && send.state !== 'returned' &&
         <ThreadDelivery send={send} actions={actions} cli={cli} disabled={disabled || orphaned} run={run} />}

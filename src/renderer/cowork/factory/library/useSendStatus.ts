@@ -3,6 +3,7 @@ import type { SendHoldReason } from '../../../../shared/factory-send-queue';
 import type { FactoryCliVersions } from '../../../../shared/factory-cli';
 import { useTranslation } from '../../../lib/i18n';
 import { duration } from '../inbox/inboxLabels';
+import { holderNames } from '../agents/agentNames';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { useNow } from '../inbox/useNow';
 import { useReasonWords } from '../queue/QueuedItem';
@@ -63,5 +64,7 @@ export function useSendStatus(send: TraySendRow, cli: FactoryCliVersions | null,
     : send.state === 'read' && session?.group === 'working'
       ? t('tray.sent.states.working', { agent, time: duration(tInbox, send.read_at ?? send.updated_at, now) })
       : t('tray.sent.states.' + shownState, { agent });
-  return { agent, now, proposed, off, reopenBlocked, stalled, typing, waits, shownState, reason, why, state };
+  /* The agents that hold the branch a Reopen needs. */
+  const holder = proposed?.held_by && holderNames(t, snapshot?.sessions ?? [], proposed.held_by);
+  return { holder, agent, now, proposed, off, reopenBlocked, stalled, typing, waits, shownState, reason, why, state };
 }

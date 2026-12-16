@@ -45,6 +45,7 @@ import { DEFAULT_WORKSPACE_MODE_VALUE, isWorkspaceMode, projectWorkspaceModeOpti
 import { MODEL_DEFAULT_VALUE, effortLevelsFor, projectEffortOptions } from './reasoning';
 import { parseEnvironmentVariables, parsePortNames } from './projectDefaults';
 import { ProjectConnectedTools } from './ProjectConnectedTools';
+import { withImportedResources, type ImportedProject } from '../factory/projectSettings/repositoryImport';
 import { applyCommandDrafts, ProjectResourcesEditor } from './ProjectResourcesEditor';
 import { isStaleSettingsRefusal } from './projectSettingsConflict';
 import { ProjectSkillSelector } from './ProjectSkillSelector';
@@ -84,6 +85,7 @@ export function ProjectSettingsModal({
   catalog,
   requireBaseBranch = false,
   cloneRepositories = false,
+  onRepositoriesImported,
   baseBranchPlaceholder,
   repositoryAccounts,
   teamSources,
@@ -110,6 +112,7 @@ export function ProjectSettingsModal({
   requireBaseBranch?: boolean;
   /** Clone a repository added by URL into a folder the user picks, as Factory needs a checkout on this computer. */
   cloneRepositories?: boolean;
+  onRepositoriesImported?: (project: ImportedProject) => void;
   baseBranchPlaceholder?: string;
   /** Draw the Projects view's GitHub account picker on a line under each repository's row, as Factory needs.
    *  `inView` names the repository whose line scrolls into view and whose picker takes the focus. */
@@ -149,7 +152,8 @@ export function ProjectSettingsModal({
   const [error, setError] = useState('');
   const [settingsConflict, setSettingsConflict] = useState(false);
   const [reloadCount, setReloadCount] = useState(0);
-  const initialRevision = useRef<string | undefined>(undefined);
+  const savedResources = useRef<ProjectResource[]>([]);
+  const [initialRevision, setInitialRevision] = useState<string>();
   const [playbookBusy, setPlaybookBusy] = useState(false);
   const [playbookStatus, setPlaybookStatus] = useState<PlaybookStatus | null>(null);
   const initializedProjectId = useRef<string | null | undefined>(undefined);
@@ -237,6 +241,7 @@ export function ProjectSettingsModal({
       computer_id: 'local',
       commands: folder.commands,
     }));
+    savedResources.current = nextResources;
     setResources(nextResources);
     setCommandDrafts({});
     setSelectedConnections((project?.connections || []).map((item) => `${item.provider}:${item.name}`));
@@ -265,8 +270,8 @@ export function ProjectSettingsModal({
   // The Connectors write and the saved revision are read when the editor
   // opens or resumes; a change to either is no reason to reset the draft.
   const carryConnectorWrite = useEffectEvent((projectId: string | null) => {
-    if (connectorWrite && connectorWrite.projectId === projectId && connectorWrite.from === initialRevision.current) {
-      initialRevision.current = connectorWrite.to;
+    if (connectorWrite && connectorWrite.projectId === projectId && connectorWrite.from === initialRevision) {
+      setInitialRevision(connectorWrite.to);
     }
   });
   const savedRevision = useEffectEvent(() => project?.settings_revision);
@@ -293,7 +298,7 @@ export function ProjectSettingsModal({
     }
     const projectWasJustCreated = initializedProjectId.current === null && nextProjectId !== null;
     initializedProjectId.current = nextProjectId;
-    initialRevision.current = savedRevision();
+    setInitialRevision(savedRevision());
     setSettingsConflict(false);
     if (projectWasJustCreated) return;
     fillForm();
@@ -399,7 +404,7 @@ export function ProjectSettingsModal({
       /* A refused list shows on its row, and the dialog stays open with nothing else saved. */
       if (pendingExtraFoldersRef.current && !await pendingExtraFoldersRef.current()) return;
       const saved = await onSave({
-        ...(project && initialRevision.current ? { expected_settings_revision: initialRevision.current } : {}),
+        ...(project && initialRevision ? { expected_settings_revision: initialRevision } : {}),
         name: name.trim(), resources: normalizedResources, connections: projectConnections,
         environment: { variables, port_names: parsedPortNames },
         skill_sources: selectedSkillSources,
@@ -409,19 +414,20 @@ export function ProjectSettingsModal({
         permission_mode: projectPermission,
         default_workspace_mode: projectWorkspaceMode,
       });
+      savedResources.current = saved.resources;
       /* The repositories' accounts save after the project, so an account the
          Connections card attached in this edit is attached when a pick names
          it. A refused pick keeps the dialog open, and its next Save checks
          against the revision this one saved. */
       if (!await accounts.save()) {
-        if (saved.settings_revision) initialRevision.current = saved.settings_revision;
+        if (saved.settings_revision) setInitialRevision(saved.settings_revision);
         return;
       }
       /* A Library folder's Save can't be undone, so only its row's own Save
          saves a picked folder. The dialog stays open with the rest saved, and
          the row asks for that Save or a discard. */
       if (pendingLibraryFolderRef.current) {
-        if (saved.settings_revision) initialRevision.current = saved.settings_revision;
+        if (saved.settings_revision) setInitialRevision(saved.settings_revision);
         pendingLibraryFolderRef.current();
         return;
       }
@@ -430,7 +436,7 @@ export function ProjectSettingsModal({
       /* Only the stale-revision refusal reads as "settings changed". Any
          other 409, such as two team skills of one name, shows its own detail
          and leaves Save on. */
-      if (initialRevision.current && isStaleSettingsRefusal(reason)) {
+      if (initialRevision && isStaleSettingsRefusal(reason)) {
         setSettingsConflict(true);
         setError(t('factory:repositories.dialog.settingsChanged'));
         window.dispatchEvent(new Event('anton:projects-changed'));
@@ -494,10 +500,27 @@ export function ProjectSettingsModal({
             title={unified ? t('projectMerge.repositories') : undefined}
             allowMultiple={!!project}
             savedResourceCount={project?.resources?.length}
+            resourceLimit={project?.max_project_resources}
             checkout={cloneRepositories ? { updateResources: setResources } : undefined}
             baseBranchPlaceholder={baseBranchPlaceholder}
             onBusyChange={setCloning}
             repositoryLine={repositoryAccounts ? accounts.line : undefined}
+            repositoryImport={project && onRepositoriesImported && initialRevision && !settingsConflict ? {
+              projectId: project.id,
+              revision: initialRevision,
+              onImported: (saved) => {
+                const before = savedResources.current;
+                setResources(current => withImportedResources(current, before, saved.resources));
+                savedResources.current = saved.resources;
+                setInitialRevision(saved.settings_revision);
+                onRepositoriesImported(saved);
+              },
+              onStale: () => {
+                setSettingsConflict(true);
+                setError(t('factory:repositories.dialog.settingsChanged'));
+                window.dispatchEvent(new Event('anton:projects-changed'));
+              },
+            } : undefined}
           />
           {accounts.notice}
 

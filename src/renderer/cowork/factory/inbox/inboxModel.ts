@@ -9,10 +9,10 @@
  * groups never mix an ask from one moment with a work item from another.
  */
 import {
-  ASK_TERMINAL_REASONS, AUTO_START_HOLDS, askSource, isAgentQuestion, isDraftPrAsk, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion,
+  ASK_TERMINAL_REASONS, AUTO_START_HOLDS, askSource, isAgentQuestion, isExternalWriteAsk, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion,
   parseAntonWriteApproval, parseAskAgentFolder, parseAskPermission, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks, parseReopenReason, suggestedOption, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES,
   WORK_ITEM_CHANGE_ACTIONS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type MemoryChange,
-  type WorkItemChange, type WorkItemPriority,
+  type WorkItemChange, type WorkItemPriority, type LinearWrite,
 } from '../asks/types';
 import { NO_RULE_ITEMS, addRuleItems, ruleItemTotal, type RuleItemCounts } from '../asks/ruleItemCounts';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
@@ -724,6 +724,34 @@ function priority(value: unknown): WorkItemPriority {
   return level;
 }
 
+/** A card only offers an outside write when it can display the entire change. */
+export function parseLinearWrite(value: unknown): LinearWrite | undefined {
+  if (value == null) return undefined;
+  const row = record(value);
+  const team = text(row.team);
+  const kind = oneOf(['ticket', 'sub_issues', 'update'] as const, row.kind);
+  function description(value: unknown): string {
+    if (typeof value !== 'string') throw new MalformedBody();
+    return value;
+  }
+  if (kind === 'ticket') return { kind, team, priority: priority(row.priority), title: text(row.title), description: description(row.description) };
+  if (kind === 'sub_issues') {
+    const parts = list(row.parts).map(value => {
+      const part = record(value);
+      return { label: text(part.label), title: text(part.title), description: description(part.description) };
+    });
+    if (!parts.length) throw new MalformedBody();
+    return { kind, team, parent: text(row.parent), parts };
+  }
+  const changes = list(row.changes).map(value => {
+    const change = record(value);
+    return { label: oneOf(['status', 'description', 'relation'] as const, change.label),
+      before: description(change.before), after: description(change.after) };
+  });
+  if (!changes.length) throw new MalformedBody();
+  return { kind, team, issue: text(row.issue), changes };
+}
+
 /* One row of a change card, read as the branch its action names. The
    answer's fields are missing or null until the card is answered. A refusal
    this build doesn't know reads as null, so the row still says it couldn't
@@ -812,6 +840,8 @@ function ask(value: unknown): FactoryAsk {
   if (row.line != null && count(row.line) === 0) throw new MalformedBody();
   /* Only a draft PR ask carries `draft_pr`; the sidecar leaves the key off every other ask. */
   const draftPr = parseDraftPr(row.draft_pr);
+  const linearWrite = parseLinearWrite(row.linear_write);
+  if (linearWrite && (draftPr || row.kind !== 'reaches_people')) throw new MalformedBody();
   /* The producer decides which card renders the ask. A sidecar from before
      `source` names none, and a newer one may name a producer this build
      doesn't know, so neither the MCP question card nor the engine card
@@ -835,6 +865,7 @@ function ask(value: unknown): FactoryAsk {
       auto_start_hold: startHold, ...(personalRow === true && { auto_start_hold_personal_row: true }),
     }),
     ...(draftPr && { draft_pr: draftPr }),
+    ...(linearWrite && { linear_write: linearWrite }),
     /* Why the sidecar reopened the ask, read as the reasons this build
        names, and any other as `other`. */
     ...(reopenReason !== undefined && { launch_failure_reason: parseReopenReason(reopenReason) }),
@@ -1041,7 +1072,7 @@ export function agentPageAsks(asks: readonly FactoryAsk[], scope: AgentPageScope
     projectId, workItemId, epoch, agent: id => (id === sessionId ? agent : undefined),
   }).filter(ask => ask.session_id === sessionId) : [];
   const own = asks.filter(ask => ((ask.handoff && ask.state === 'open') || isPageQuestion(ask)
-    || (hostedClaude && isAgentQuestion(ask) && ask.state === 'open') || (isDraftPrAsk(ask) && ask.state === 'open'))
+    || (hostedClaude && isAgentQuestion(ask) && ask.state === 'open') || (isExternalWriteAsk(ask) && ask.state === 'open'))
     && ask.project_id === projectId && ask.work_item_id === workItemId && ask.session_id === sessionId);
   return { prompts, cards: [...prompts, ...own.filter(ask => !prompts.includes(ask))] };
 }

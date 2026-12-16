@@ -247,7 +247,24 @@
     "button": "试一试",
     "cloningButton": "正在克隆",
     "retry": "重试",
-    "task": "修复 sample.py 中的 slugify，使 python3 -m unittest 通过。"
+    "task": "修复 sample.py 中的 slugify，使 python3 -m unittest 通过。",
+    "open": "打开示例项目",
+    "openFailed": "无法准备好示例项目。",
+    "preparing": "正在准备示例…",
+    "examples": {
+      "title": "入门示例",
+      "smallFix": "修复一个小错误",
+      "feature": "添加一项功能",
+      "general": "提一个问题",
+      "prReview": "审查一个拉取请求",
+      "debug": "调试一个失败的测试"
+    },
+    "tasks": {
+      "feature": "为 notes.py 添加一个 search 命令，列出包含某个词的笔记，不区分大小写。",
+      "general": "sample.py 中的 slugify 如何处理带重音符号的字母，例如 Café 中的 é？请指出决定该行为的那一行代码。",
+      "prReview": "审查 https://github.com/mindsdb/factory-sample/pull/3，它为 notes.py 添加了一个 delete 命令。",
+      "debug": "python3 -m unittest discover reading_time 运行失败。请找出原因并修复。"
+    }
   },
   "start": {
     "couldNotStartTitle": "Cowork 无法启动此构建",
@@ -279,6 +296,30 @@
     "linear": "Linear"
   },
   "repositories": {
+    "import": {
+      "in_draft": "在未保存的更改中",
+      "action": "从文件夹添加…",
+      "add": "添加",
+      "empty": "此文件夹中没有子文件夹。",
+      "scanning": "正在读取本地检出…",
+      "failed": "无法读取仓库。请重试。",
+      "addFailed": "无法添加仓库。请重试。",
+      "capacity": "每个项目最多可包含 {limit} 个仓库和文件夹。请减少所选数量后继续。",
+      "selection_changed": "文件夹内容已更改。请重新选择该文件夹以查看本地检出。",
+      "added": "已添加",
+      "not_checkout": "不是 Git 工作副本",
+      "no_remote": "没有远程仓库",
+      "no_default_branch": "远程仓库的默认分支不可用",
+      "unavailable": "工作副本不可用",
+      "other_checkout": "此仓库使用另一份工作副本",
+      "unsupported_layout": "不支持此工作副本的目录结构",
+      "uninspected_config": "引入的 Git 配置可能定义了其他远程仓库",
+      "invalid_identity": "仓库标识无效",
+      "sibling_selected": "已选择此仓库的另一份工作副本",
+      "duplicate_checkout": "每个仓库只能选择一份工作副本。",
+      "extra_folder_overlap": "所选工作副本与附加文件夹 {folder} 重叠。",
+      "unconfirmed": "服务器未确认导入。请重试相同的选择，或关闭并刷新项目设置。"
+    },
     "dialog": {
       "missingBranch": "保存前，请为 {names} 设置基础分支。",
       "commandError": "{name}：{message}",
@@ -303,6 +344,29 @@
     "openAriaLabel": "打开 {name}"
   },
   "asks": {
+    "linear": {
+      "heading": {
+        "ticket": "其他人可见 · 工单草稿",
+        "sub_issues": "在 Linear 中为各部分创建子问题吗？",
+        "update": "在 Linear 中应用这些更改吗？"
+      },
+      "action": {
+        "ticket": "创建工单",
+        "sub_issues": "创建子问题",
+        "update": "更新问题"
+      },
+      "edit": "编辑草稿",
+      "title": "标题",
+      "description": "描述",
+      "status": "状态",
+      "relation": "关联",
+      "before": "更改前",
+      "after": "更改后",
+      "empty": "无",
+      "teamPriority": "团队：{team} · 优先级：{priority}",
+      "target": "团队：{team} · 问题：{issue}",
+      "waits": "在 Linear 中创建工单后，其他人就能看到。因此即使在自动模式下也需要你确认。"
+    },
     "rows": {
       "waiting": "{count, plural, other {# 项等待你处理}}",
       "order": "· 错误优先，其次是请求，最新的在前",

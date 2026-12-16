@@ -73,7 +73,7 @@ interface AntonTronAPI {
   /* Writes the window's local storage to disk now, so a Library draft outlives a force-quit. */
   flushLibraryDrafts?: () => Promise<void>;
   showItemInFolder: (path: string) => Promise<{ ok: boolean; reason?: string }>;
-  pickCodeFolder: (options?: import('../shared/code-folder-pick').CodeFolderPickOptions) => Promise<{ ok: boolean; path?: string; cancelled?: boolean; reason?: string }>;
+  pickCodeFolder: (options?: import('../shared/code-folder-pick').CodeFolderPickOptions) => Promise<import('../shared/code-folder-pick').CodeFolderPickResult>;
   serverInfo: () => Promise<import('../shared/server-status').ServerState & { port: number; origin: string }>;
   serverStart: (opts?: import('../shared/server-status').ServerStartOptions) => Promise<import('../shared/server-status').ServerControlResult>;
   onServerState: (cb: (state: import('../shared/server-status').ServerState) => void) => () => void;

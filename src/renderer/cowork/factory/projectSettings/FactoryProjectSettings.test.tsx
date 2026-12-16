@@ -34,7 +34,7 @@ vi.mock('../../code/api', () => ({ codingApi }));
 vi.mock('../../../platform/host', () => ({
   getAccessToken: () => Promise.resolve(null),
   onMindsHubCredentialChanged: () => () => {},
-  host: { getApiOrigin: () => 'http://127.0.0.1:26866', openExternal: vi.fn(), openPath: vi.fn(), pickCodeFolder: vi.fn() },
+  host: { get isElectron() { return false; }, getApiOrigin: () => 'http://127.0.0.1:26866', openExternal: vi.fn(), openPath: vi.fn(), pickCodeFolder: vi.fn() },
 }));
 
 import { host } from '../../../platform/host';
@@ -521,6 +521,53 @@ describe('FactoryProjectSettingsProvider', { timeout: 20_000 }, () => {
     await user.click(screen.getByRole('button', { name: 'Project settings' }));
     await within(await screen.findByRole('dialog')).findByRole('button', { name: 'kickoff-ticket' });
     await waitFor(() => expect(codingApi.refreshSkillSource).toHaveBeenCalledTimes(2));
+  });
+
+  it.each([false, true])('adds the chosen checkouts, restores focus on first import, and saves the draft (empty: %s)', async (empty) => {
+    const revision = 'a'.repeat(64);
+    const next = 'b'.repeat(64);
+    const branch = repository('client', 'release');
+    const { resetFactoryVersionStoreForTests } = await import('../useFactoryVersion');
+    resetFactoryVersionStoreForTests();
+    onTestFinished(resetFactoryVersionStoreForTests);
+    vi.spyOn(host, 'isElectron', 'get').mockReturnValue(true);
+    vi.mocked(host.pickCodeFolder).mockResolvedValueOnce({ ok: true, path: '/code', folderGrant: 'grant' });
+    stored = { ...stored, resources: empty ? [] : stored.resources, settings_revision: revision, max_project_resources: 64 };
+    const otherRoutes = globalThis.fetch;
+    const writes: unknown[] = [];
+    globalThis.fetch = async (input, init) => {
+      const path = new URL(String(input), 'http://localhost').pathname;
+      if (path.endsWith('/factory/version')) return Response.json({
+        factory_api_markers: ['project-repository-folder-import'], factory_api_version: '0123456789ab',
+        branch: 'factory-m0', commit: 'a'.repeat(40),
+      });
+      if (path.endsWith('/repository-import/preview')) return Response.json({
+        rows: [{ name: branch.name, remote: branch.source_url, default_branch: branch.default_branch, status: 'available', revision: 'd'.repeat(64) }],
+        preview_revision: 'c'.repeat(64),
+      });
+      if (path.endsWith('/repository-import/add')) {
+        writes.push(JSON.parse(String(init?.body)));
+        stored = { ...stored, resources: [...stored.resources, branch], settings_revision: next };
+        return Response.json(stored);
+      }
+      return otherRoutes(input, init);
+    };
+    const user = userEvent.setup({ delay: null });
+    const dialog = await openFromFactoryView(user, undefined, { skillScopeKey: 'person:org' });
+    if (!empty) await setBranch(user, dialog, 'api', 'staging');
+    await user.click(await within(dialog).findByRole('button', { name: 'Add from a folder…' }));
+    const picker = await screen.findByRole('dialog', { name: 'Add from a folder…' });
+    await user.click(await within(picker).findByRole('checkbox', { name: /^client\b/ }));
+    await user.click(within(picker).getByRole('button', { name: 'Add' }));
+    await within(dialog).findByRole('button', { name: /^client\b/ });
+    expect(writes).toEqual([{ folder: '/code', names: ['client'], row_revisions: { client: 'd'.repeat(64) }, preview_revision: 'c'.repeat(64), expected_settings_revision: revision }]);
+    if (empty) await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Add from a folder…' })).toHaveFocus());
+    else expect(stored.resources[0]).toMatchObject({ default_branch: 'main' });
+    expect(codingApi.updateProject).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    expect(codingApi.updateProject).toHaveBeenCalledWith(stored.id, expect.objectContaining({
+      expected_settings_revision: next, resources: empty ? [branch] : [repository('api', 'staging'), branch],
+    }));
   });
 
   it('reads the project again on Refresh after a stale save, and then saves on the new revision', async () => {

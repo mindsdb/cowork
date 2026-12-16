@@ -247,7 +247,24 @@
     "button": "Experimentar",
     "cloningButton": "Clonando",
     "retry": "Tentar de novo",
-    "task": "Corrija slugify em sample.py para que python3 -m unittest passe."
+    "task": "Corrija slugify em sample.py para que python3 -m unittest passe.",
+    "open": "Abrir o projeto de exemplo",
+    "openFailed": "Não foi possível preparar o projeto de exemplo.",
+    "preparing": "Preparando o exemplo…",
+    "examples": {
+      "title": "Exemplos para começar",
+      "smallFix": "Corrigir um pequeno bug",
+      "feature": "Adicionar uma funcionalidade",
+      "general": "Fazer uma pergunta",
+      "prReview": "Revisar um pull request",
+      "debug": "Depurar um teste que falha"
+    },
+    "tasks": {
+      "feature": "Adicione a notes.py um comando search que liste as notas que contêm uma palavra, em maiúsculas ou minúsculas.",
+      "general": "O que slugify em sample.py faz com letras acentuadas, como o é de Café? Mostre a linha que decide isso.",
+      "prReview": "Revise https://github.com/mindsdb/factory-sample/pull/3, que adiciona um comando delete a notes.py.",
+      "debug": "python3 -m unittest discover reading_time falha. Encontre a causa e corrija-a."
+    }
   },
   "start": {
     "couldNotStartTitle": "O Cowork não conseguiu iniciar este build",
@@ -279,6 +296,30 @@
     "linear": "Linear"
   },
   "repositories": {
+    "import": {
+      "in_draft": "Nas alterações não salvas",
+      "action": "Adicionar de uma pasta…",
+      "add": "Adicionar",
+      "empty": "Esta pasta não contém subpastas.",
+      "scanning": "Lendo os repositórios locais…",
+      "failed": "Não foi possível ler os repositórios. Tente novamente.",
+      "addFailed": "Não foi possível adicionar os repositórios. Tente novamente.",
+      "capacity": "Um projeto pode ter até {limit} repositórios e pastas no total. Selecione menos itens para continuar.",
+      "selection_changed": "A pasta mudou. Selecione-a novamente para conferir os repositórios locais.",
+      "added": "Já adicionado",
+      "not_checkout": "Não é uma cópia de trabalho do Git",
+      "no_remote": "Sem repositório remoto",
+      "no_default_branch": "Branch padrão do repositório remoto indisponível",
+      "unavailable": "Cópia de trabalho indisponível",
+      "other_checkout": "Este repositório usa outra cópia de trabalho",
+      "unsupported_layout": "Estrutura de cópia de trabalho incompatível",
+      "uninspected_config": "A configuração incluída do Git pode definir outros repositórios remotos",
+      "invalid_identity": "Identidade de repositório inválida",
+      "sibling_selected": "Outra cópia deste repositório está selecionada",
+      "duplicate_checkout": "Escolha apenas uma cópia de trabalho por repositório.",
+      "extra_folder_overlap": "Uma cópia selecionada se sobrepõe à pasta extra {folder}.",
+      "unconfirmed": "O servidor não confirmou a importação. Tente novamente com a mesma seleção ou feche e atualize as configurações do projeto."
+    },
     "dialog": {
       "missingBranch": "Defina um branch base para {names} antes de salvar.",
       "commandError": "{name}: {message}",
@@ -303,6 +344,29 @@
     "openAriaLabel": "Abrir {name}"
   },
   "asks": {
+    "linear": {
+      "heading": {
+        "ticket": "Visível para outras pessoas · rascunho do tíquete",
+        "sub_issues": "Criar os subtíquetes das partes no Linear?",
+        "update": "Aplicar estas alterações no Linear?"
+      },
+      "action": {
+        "ticket": "Criar o tíquete",
+        "sub_issues": "Criar os subtíquetes",
+        "update": "Atualizar o tíquete"
+      },
+      "edit": "Editar o rascunho",
+      "title": "Título",
+      "description": "Descrição",
+      "status": "Status",
+      "relation": "Relação",
+      "before": "Antes",
+      "after": "Depois",
+      "empty": "Nenhum",
+      "teamPriority": "Equipe: {team} · Prioridade: {priority}",
+      "target": "Equipe: {team} · Tíquete: {issue}",
+      "waits": "O tíquete ficará visível para outras pessoas no Linear. A criação aguarda sua aprovação mesmo no modo automático."
+    },
     "rows": {
       "waiting": "{count, plural, one {# aguardando você} other {# aguardando você}}",
       "order": "· erros primeiro, depois pedidos, os mais recentes primeiro",

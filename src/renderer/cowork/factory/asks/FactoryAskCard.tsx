@@ -24,6 +24,7 @@ import {
   isHookPlan, isHookQuestion, isPageQuestion, optionValue, takesTypedAnswer, type AskAnswer, type AskOption, type AutoStartHold, type FactoryAsk, type PlanAnswer,
   type QuestionReply, type RuleItem,
 } from './types';
+import { LinearWritePreview } from './LinearWritePreview';
 import { DraftPrFailureText, DraftPrLines } from './DraftPrLines';
 import { AutoTag, autoTagKind, TaggedLine } from './AutoTag';
 import type { OpenLibraryTab } from '../library/LibraryPage';
@@ -40,7 +41,7 @@ import {
 } from './AskRow';
 import { PlanBox, PlanLineWait, planFirstLine, PlanPickRows, planRestartLine, UntypedNoteAlert } from './PlanAsk';
 import { ScrollBox } from './ScrollBox';
-import { useAskDraft, usePlanRowsDraft } from './askDrafts';
+import { useAskDraft, useLinearTicketDraft, usePlanRowsDraft } from './askDrafts';
 import { openingPlanRows, planRestart } from './planRestart';
 import { openFactoryAgentPage } from '../agent/agentPage';
 import { agentTitle } from '../agents/agentsLabels';
@@ -285,6 +286,7 @@ export function approvablePlan(ask: FactoryAsk, handoff: NonNullable<FactoryAsk[
 
 function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
   if (ask.state === 'withdrawn') return withdrawalLabels.get(ask.withdrawal_reason ?? '') ?? 'withdrawn';
+  if (ask.state === 'answered' && ask.linear_write) return ask.decision === 'not_now' || ask.decision === 'deny' ? 'denied' : 'allowed';
   if (ask.state === 'answered' && (ask.kind === 'permission' || isDraftPrAsk(ask))) {
     if (ask.decision === 'allow_once') return 'allowed';
     if (ask.decision === 'allow_rule') return 'remembered';
@@ -447,28 +449,33 @@ function overLimit(text: string, max: number): boolean {
    footnotes, images, link targets and titles, code fence labels, every table
    cell and formulas as text. A code line past the box's edge is marked.
    `headingShift` moves the text's headings under the view's own: 3 on the
-   card, under its h3 question, and 1 in a Details popup, under its h2 title.
-   */
+   card, under its h3 question, and 1 in a Details popup, under its h2
+   title. */
 function AskText({ text, headingShift }: { text: string; headingShift: number }) {
   return <MarkdownContent text={text} softBreaks neutralizeLoopback enableForms={false} enableCharts={false}
     asWritten codeOverflowCue headingShift={headingShift} />;
 }
 
+/* A card's link to its whole summary or question in a popup, as a row's
+   Details opens it. The link is named after the card's question, whose id is
+   `questionId`, as a row's Details is named after its row. */
+function DetailsLink({ questionId, onDetails }: { questionId: string; onDetails: () => void }) {
+  const { t } = useTranslation('factory');
+  const detailsId = useId();
+  return <button type="button" id={detailsId} className="factory-ask__link factory-ask__read-whole" aria-haspopup="dialog"
+    aria-labelledby={`${detailsId} ${questionId}`} onClick={onDetails}>{t('asks.rows.details')}</button>;
+}
+
 /* A hand-off's or a question's text on its card, under the heading or in a
    hand-off's fold, in a box named `label` that scrolls on its own (ScrollBox).
    In the window's smallest size the box is about 96 px tall, so while it cuts
-   the text, a Details link under it opens the whole summary in a popup, as a
-   row's Details does. The link is named after the card's question, whose id is
-   `questionId`, as a row's Details is named after its row. */
+   the text, a Details link under it opens the whole summary (DetailsLink). */
 function SummaryBox({ label, text, id, questionId, onDetails }: {
   label: string; text: string; id?: string; questionId: string; onDetails: () => void;
 }) {
-  const { t } = useTranslation('factory');
-  const detailsId = useId();
   return <ScrollBox label={label} className="factory-ask__summary factory-ask-details__text"
     frameClassName="factory-ask__summary-frame" id={id} text={text}
-    more={<button type="button" id={detailsId} className="factory-ask__link factory-ask__read-whole" aria-haspopup="dialog"
-      aria-labelledby={`${detailsId} ${questionId}`} onClick={onDetails}>{t('asks.rows.details')}</button>}>
+    more={<DetailsLink questionId={questionId} onDetails={onDetails} />}>
     <AskText text={text} headingShift={3} />
   </ScrollBox>;
 }
@@ -656,6 +663,15 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
   const memory = useFactoryMemorySample(open && ask.kind === 'next_agent' && !tabOnly && !ask.secret);
   const memoryLevel = memory?.level ?? null;
   /* A draft PR ask's push and PR, which its card shows in full (DraftPrLines). */
+  const linear = ask.kind === 'reaches_people' ? ask.linear_write : null;
+  const [editedTicket, setEditedTicket] = useLinearTicketDraft(ask);
+  const focusTicketEdit = useRef(false);
+  useLayoutEffect(() => {
+    if (!focusTicketEdit.current) return;
+    focusTicketEdit.current = false;
+    cardElement.current?.querySelector<HTMLInputElement>('.factory-ask__linear-preview input')?.focus();
+  }, [editedTicket]);
+  const ticket = linear?.kind === 'ticket' ? editedTicket ?? linear : null;
   const draftPr = isDraftPrAsk(ask) ? ask.draft_pr : null;
   /* A Claude Code agent's own plan and question, which its hook opened. */
   const hookPlan = isHookPlan(ask);
@@ -825,6 +841,18 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     if (rule) actions.tertiary = {
       label: t(remember ? 'asks.cancelRule' : 'asks.remember'), disabled: !canAnswer, onClick: () => setRemember(!remember),
     };
+  } else if (open && !tabOnly && !ask.secret && linear) {
+    const allow = () => void send(ticket ? { decision: 'allow_once', title: ticket.title, description: ticket.description } : { decision: 'allow_once' });
+    actions.primary = { label: <>{t('asks.linear.action.' + linear.kind)}<kbd aria-hidden="true" className="factory-ask__key">⌘↵</kbd></>,
+      shortcut: 'Meta+Enter', disabled: !canAnswer || (ticket !== null && !ticket.title.trim()), onClick: allow };
+    actions.secondary = { label: t('asks.notNow'), outlined: true, disabled: !canAnswer, onClick: () => void send({ decision: 'deny' }) };
+    if (ticket && !editedTicket) {
+      actions.tertiary = actions.secondary;
+      actions.secondary = { label: t('asks.linear.edit'), disabled: !canAnswer, onClick: () => {
+        focusTicketEdit.current = true;
+        setEditedTicket({ title: ticket.title, description: ticket.description });
+      } };
+    }
   } else if (open && !tabOnly && !ask.secret && draftPr) {
     /* A draft PR ask takes Allow once or Deny alone, with no rule and no
        note (ReachesPeopleAnswer in cowork-server's cowork/factory/ask_answers.py).
@@ -901,11 +929,16 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
   function keyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.defaultPrevented || event.nativeEvent.isComposing) return;
     const card = cardElement.current;
+    if (linear && event.key === 'Enter' && !event.metaKey && event.target instanceof HTMLElement
+      && event.target.closest('button[aria-keyshortcuts="Meta+Enter"]')) {
+      event.preventDefault();
+      return;
+    }
     if (event.key === 'Escape') {
       /* In Details, Esc closes the popup (Modal). A plan's line is the plan
          folded: Escape there has nothing to close. A draft PR card never
          folds: it has no line to fold under, and its PR always shows. */
-      if (row || planLine || draftPr) return;
+      if (row || planLine || draftPr || linear) return;
       event.preventDefault();
       event.stopPropagation();
       setFolded(true);
@@ -914,7 +947,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     } else if (event.key === 'Enter' && (chordAnywhere ? answerChord(event, mac) : event.metaKey && !event.ctrlKey)
       && !event.altKey && !event.shiftKey && !event.repeat && canAnswer) {
       if (actions.primary?.shortcut && !actions.primary.disabled
-        && (ask.kind === 'permission' || chordAnywhere || draftPr || event.target === card)) {
+        && (ask.kind === 'permission' || chordAnywhere || draftPr || linear || event.target === card)) {
         event.preventDefault();
         event.stopPropagation();
         actions.primary?.onClick?.();
@@ -1005,6 +1038,9 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
      plan as the agent wrote it, or the summary when the ask carries no plan. */
   const planShown = showsPlan(ask);
   const planText = ask.plan || summary;
+  /* A hand-off that only the terminal answers has the summary as its heading,
+     or in the box under it. */
+  const summaryShown = !ask.plan && (headings.question === summary || headings.handoffText !== null);
   const estimate = (open || history) && !ask.secret && (ask.kind === 'plan_review' || anton) && ask.estimate_text
     ? t('asks.plan.estimate', { text: ask.estimate_text }) : undefined;
   const sessionId = ask.session_id;
@@ -1036,28 +1072,50 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     'data-factory-ask': ask.ask_id, 'data-factory-opening': askProjectionKey(ask), 'data-factory-epoch': ask.storeEpoch,
     'data-factory-project': ask.project_id, 'data-factory-ask-state': ask.state,
   };
+  /* The whole summary or question, from the Details under a box that cuts
+     it (SummaryBox) or on an expired question's line, to read: the card keeps
+     its answers. It sits outside the card's wrapper, so Escape in it closes it
+     and never folds the card. It holds nothing to keep, so it renders only
+     while open. */
+  const wholeText = detailsOpen && <AskDetails open onClose={() => setDetailsOpen(false)} title={headings.next ?? label} subtitle={line} content={detailsContent}>
+    <article className="factory-ask factory-ask--details" tabIndex={-1}>
+      <div className="factory-ask-details__panel">
+        {headings.questionText ? <DetailsQuestion headings={headings} />
+          : <div className="factory-ask-details__text"><AskText text={summary} headingShift={1} /></div>}
+      </div>
+    </article>
+  </AskDetails>;
   /* An expired MCP question, an engine ask its engine's own record expired,
      and an Anton ask Anton stopped waiting on, close to one line with the
-     agent to open. Anton's line says when its wait ran out and what Anton did. */
+     agent to open. Anton's line says when its wait ran out and what Anton did.
+     A question of more than one line keeps its Details, since a coordinator's
+     page has no History to read it in. */
   if (!history && (expiredQuestion || expiredAt)) {
     const command = expiredAt && ask.kind === 'permission' ? ask.grant?.command : null;
     const [before, after = ''] = command ? t('asks.engineAskedToRun', { command: COMMAND_SLOT }).split(COMMAND_SLOT) : [];
     const [commandLine, moreLines] = command ? commandFirstLine(command) : ['', false];
-    return <article {...cardIdentity} ref={cardElement} tabIndex={-1} aria-label={[label, workItem].filter(Boolean).join(' · ')}
-      className="factory-ask factory-ask--expired">
-      <div className="min-w-0">
-        <h3 className="code-decision-tray__question">{command
-          ? <>{before}<code>{commandLine}</code>{moreLines && ' …'}{after}</>
-          : antonHeading ?? (asked ? shortLine(asked) : kind)}</h3>
-        {expiredAt
-          ? <PastTime at={expiredAt}
-            words={time => t(antonLines?.expired ?? (ask.kind === 'permission' ? 'asks.engineDenied' : 'asks.expiredAt'), { time })} />
-          : ask.expires_at
-            ? <PastTime at={ask.expires_at} words={time => t('asks.expiredAt', { time })} />
-            : <span>{t('asks.states.expired')}</span>}
-      </div>
-      {sessionId && <Button size="sm" onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</Button>}
-    </article>;
+    const questionId = radioGroupId + '-summary';
+    return <>
+      <article {...cardIdentity} ref={cardElement} tabIndex={-1} aria-label={[label, workItem].filter(Boolean).join(' · ')}
+        className="factory-ask factory-ask--expired">
+        <div className="min-w-0">
+          <h3 id={questionId} className="code-decision-tray__question">{command
+            ? <>{before}<code>{commandLine}</code>{moreLines && ' …'}{after}</>
+            : antonHeading ?? (asked ? shortLine(asked) : kind)}</h3>
+          <div className="factory-ask__expired-line">
+            {expiredAt
+              ? <PastTime at={expiredAt}
+                words={time => t(antonLines?.expired ?? (ask.kind === 'permission' ? 'asks.engineDenied' : 'asks.expiredAt'), { time })} />
+              : ask.expires_at
+                ? <PastTime at={ask.expires_at} words={time => t('asks.expiredAt', { time })} />
+                : <span>{t('asks.states.expired')}</span>}
+            {headings.questionText && <DetailsLink questionId={questionId} onDetails={() => setDetailsOpen(true)} />}
+          </div>
+        </div>
+        {sessionId && <Button size="sm" onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</Button>}
+      </article>
+      {headings.questionText && wholeText}
+    </>;
   }
   /* Only a writer's go starts a build, so only its plan says the build's
      effort: as the Effort and Ultracode rows where the plan carries
@@ -1148,6 +1206,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
   /* What the card holds under its headings. In a row's Details, the
      hand-off or plan text and the next agent's Start take their own places. */
   const restContent = <>
+            {linear && <LinearWritePreview write={linear} draft={editedTicket} disabled={!canAnswer} edit={setEditedTicket} />}
             {draftPr && <DraftPrLines draft={draftPr} />}
             {outsideSandbox && <p id={sandboxLineId} className="text-sm text-ink-2">{t('asks.codexOutsideSandbox')}</p>}
             {/* A cut title shows in full on hover, and assistive tech reads it in full. */}
@@ -1169,7 +1228,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
             {open && next && !proposal && <p role="note">{t('startBox.approvedPickUnavailable')}</p>}
             {!row && noReport}
             {!row && planShown && <>
-              {planText && <p className="whitespace-pre-wrap break-words">{planText}</p>}
+              {planText && !summaryShown && <p className="whitespace-pre-wrap break-words">{planText}</p>}
               {planParts}
             </>}
             {/* Details shows the plan as its text, above. */}
@@ -1203,7 +1262,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
             {/* A draft PR card's question and lines already say what Allow
                 once runs, so the tool grant that every draft PR ask carries
                 draws no box of its own. */}
-            {ask.grant && !headings.grant && !draftPr && <div className="code-decision-tray__detail">
+            {ask.grant && !headings.grant && !draftPr && !linear && <div className="code-decision-tray__detail">
               {[ask.grant.tool_name, ask.grant.command, ...ask.grant.paths, ...ask.grant.hosts].filter(Boolean).map((value, index) => <pre key={index}>{value}</pre>)}
             </div>}
             {remember && rule && <div className="code-decision-tray__detail"><code>{rule}</code></div>}
@@ -1502,7 +1561,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
      line names who asks. In an Auto work item it draws the line too, for its
      tag, as the Auto line board draws it. It never folds, and its line is
      plain text. */
-  const cardClass = draftPr ? 'factory-ask factory-ask--draft-pr' : anton && !open ? 'factory-ask factory-ask--closed'
+  const cardClass = linear ? 'factory-ask factory-ask--linear' : draftPr ? 'factory-ask factory-ask--draft-pr' : anton && !open ? 'factory-ask factory-ask--closed'
     : planLive || planOpenText ? 'factory-ask factory-ask--plan' : 'factory-ask';
   const textUnder = headings.handoffText ?? headings.questionText;
   return (<>
@@ -1514,7 +1573,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
       <DecisionTray focusOnMount={false} label={endedSummary ?? label} actions={folded ? undefined : actions}>
         <div className="factory-ask__body">
           {/* Folding a waiting plan draws its line, which takes the focus, as Escape's fold does. */}
-          {draftPr ? (status !== 'open' || tag) && <TaggedLine kind={tag}><p className="factory-ask__line">{line}</p></TaggedLine>
+          {(draftPr || linear) ? (status !== 'open' || tag) && <TaggedLine kind={tag}><p className="factory-ask__line">{line}</p></TaggedLine>
             : <TaggedLine kind={tag}><button type="button" ref={summaryButton} aria-expanded={!folded} onClick={() => {
               if (planLive && !folded) focusPlanCard.current = true;
               setFolded(!folded);
@@ -1546,17 +1605,6 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     </article>
     {answerBelow && <p className="factory-ask__answer-below">{t('asks.answerBelow')}</p>}
     </div>
-    {/* The whole summary or question, from the Details under a box that cuts
-        it (SummaryBox), to read: the card keeps its answers. It sits outside
-        the card's wrapper, so Escape in it closes it and never folds the
-        card. It holds nothing to keep, so it renders only while open. */}
-    {detailsOpen && <AskDetails open onClose={() => setDetailsOpen(false)} title={headings.next ?? label} subtitle={line} content={detailsContent}>
-      <article className="factory-ask factory-ask--details" tabIndex={-1}>
-        <div className="factory-ask-details__panel">
-          {headings.questionText ? <DetailsQuestion headings={headings} />
-            : <div className="factory-ask-details__text"><AskText text={summary} headingShift={1} /></div>}
-        </div>
-      </article>
-    </AskDetails>}
+    {wholeText}
   </>);
 }

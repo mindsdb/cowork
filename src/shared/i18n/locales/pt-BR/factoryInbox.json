@@ -552,6 +552,7 @@
       "goPending": "{agent} já está iniciando.",
       "running": "{agent} ainda está em execução.",
       "signOffRequired": "Valide o rascunho de {first} antes que {agent} inicie.",
+      "linearTicketDue": "Crie o tíquete no Linear antes de iniciar o próximo agente.",
       "draftPrDue": "{agent} está abrindo primeiro seu PR em rascunho.",
       "refused": "O Cowork não iniciou {agent}."
     },

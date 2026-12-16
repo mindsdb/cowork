@@ -15,7 +15,7 @@ import { AgentMessages } from '../agent/AgentMessages';
 import { FactoryAgentTab } from '../agent/FactoryAgentTab';
 import { isWaitingChangeCard } from '../../../../shared/factory-notifications';
 import { coordinatorOf } from '../agents/agentsModel';
-import { harnessModel } from '../agents/agentsLabels';
+import { agentTitle, harnessModel } from '../agents/agentsLabels';
 import type { AgentGroup, AgentHarness } from '../inbox/inboxModel';
 import { hoursAndMinutes } from '../inbox/inboxLabels';
 import { useNow } from '../inbox/useNow';
@@ -123,7 +123,7 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
         </BaseTabs.Panel>}
         {coordinator && <BaseTabs.Panel value="messages" className="factory-coordinator-page__panel factory-mail-panel">
           <AgentMessages key={JSON.stringify([chat.storeKey, projectId, inbox.load.snapshot?.epoch, coordinator.session_id])}
-            sessionId={coordinator.session_id} name={coordinator.name} agent={coordinator}
+            sessionId={coordinator.session_id} name={agentTitle(t, coordinator)} agent={coordinator}
             active={active && section === 'messages'} openConversation={() => setPicked('chat')} />
         </BaseTabs.Panel>}
       </BaseTabs.Root>
