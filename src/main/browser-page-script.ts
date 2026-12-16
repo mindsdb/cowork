@@ -530,16 +530,18 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
 
   /* What of an on-screen element the page text leaves out: the element, the
      label that draws a hidden check box, its label and aria-labelledby
-     elements, each only when its text is already in the element's line. A
-     card wrapped in a link keeps its price and description. */
+     elements, each only when every word of its text is in the element's
+     line ("Breakfast 57" next to "Breakfast: 57 stays"). A card wrapped in a
+     link keeps its price and description. */
   const shownInLine = (el: Element, entry: Record<string, unknown>): Element[] => {
-    const line = [entry.name, entry.text, entry.value].filter((part) => typeof part === 'string').join(' ').toLowerCase();
+    const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+    const line = new Set(wordsOf([entry.name, entry.text, entry.value].filter((part) => typeof part === 'string').join(' ')));
     const labelledBy = el.getAttribute('aria-labelledby');
     const sources = [el, drawnBy(el), labelOf(el), ...(labelledBy ? labelledBy.split(/\s+/).map((id) => doc.getElementById(id)) : [])];
     return sources.filter((source): source is Element => {
       if (!source) return false;
-      const words = clean(textOf(source), MAX_VALUE_CHARS + 1).toLowerCase();
-      return words.length <= MAX_VALUE_CHARS && line.includes(words);
+      const text = clean(textOf(source), MAX_VALUE_CHARS + 1);
+      return text.length <= MAX_VALUE_CHARS && wordsOf(text).every((word) => line.has(word));
     });
   };
 

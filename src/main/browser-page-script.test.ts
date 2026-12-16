@@ -315,6 +315,7 @@ describe('the isolated-world page read', () => {
       <p>Free cancellation</p>
       <button>Reserve</button>
       <input type="checkbox" id="excellent"><label for="excellent">Excellent: 9+</label>
+      <input type="checkbox" aria-label="Breakfast included: 57 stays" id="breakfast"><label for="breakfast">Breakfast included <span>57</span></label>
       <span id="sort-name">Sort by price</span><div role="button" tabindex="0" aria-labelledby="sort-name"></div>
       <a href="/hotel/sol" aria-label="Hotel Sol">Hotel Sol, €120 a night</a>
       <textarea>My note</textarea>`;
