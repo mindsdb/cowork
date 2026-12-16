@@ -57,6 +57,19 @@ describe('Combobox', () => {
     render(<Harness value="max" items={THREE} />);
     expect(screen.getByRole('combobox', { name: 'Effort' })).toHaveTextContent('max');
   });
+
+  it('shows an info icon in place of the native title on a row with info', async () => {
+    const user = userEvent.setup();
+    const items = [{ value: 'auto', label: 'Auto', info: 'Picks the best model' }, { value: 'low', label: 'low' }];
+    render(<Harness value="low" items={items} />);
+
+    await user.click(screen.getByRole('combobox', { name: 'Effort' }));
+    const auto = screen.getByRole('option', { name: /Auto/ });
+    expect(auto).not.toHaveAttribute('title');
+    expect(auto).toHaveAttribute('aria-description', 'Picks the best model');
+    expect(screen.getAllByTestId('combobox-item-info')).toHaveLength(1);
+    expect(screen.getByRole('option', { name: 'low' })).toHaveAttribute('title', 'low');
+  });
 });
 
 describe('Combobox over the desktop browser pane', () => {

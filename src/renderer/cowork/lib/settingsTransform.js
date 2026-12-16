@@ -18,7 +18,7 @@
 
 import { MINDS_API_BASE } from '../../lib/mindsUrls';
 import { mindsServesOpenAiCompatible, endpointHost, mindsApiRoot } from '../../../shared/minds-endpoint';
-import { isModelLocked, knownModelCoveredByTier, knownModelDisabledReasons, latestAliasIds, orderByFamily, unavailableModelFields } from './modelCatalog';
+import { isModelLocked, isRouterModel, knownModelCoveredByTier, knownModelDisabledReasons, latestAliasIds, orderByFamily, routerModelFields, routerModelsFirst, unavailableModelFields } from './modelCatalog';
 import i18n from '../../lib/i18n';
 
 /* User-facing copy, translated when it is read (never at import). */
@@ -417,6 +417,10 @@ export function mergeRecommendedModels(prev, rec, { keepOrder = false } = {}) {
     // Which gate decides turns now. Sent by servers with Jev routing; an older
     // server sends nothing, and the Settings page keeps its older layout.
     routing: (rec.routing && typeof rec.routing === 'object') ? rec.routing : (base.routing ?? null),
+    // Router model ids (MindsHub's `auto`). Moves with the MindsHub list; an older server sends none.
+    routerModels: mindsHubRead && Array.isArray(rec.routerModels)
+      ? rec.routerModels.filter((id) => typeof id === 'string' && id)
+      : (Array.isArray(base.routerModels) ? base.routerModels : []),
   };
 }
 
@@ -636,6 +640,7 @@ export function resolveModelPickerValue(curModel, modelList, allowOther, forceCu
  *   modelFamilies?: Record<string, string>,
  *   modelDisabledReasons?: Record<string, string>,
  *   modelCoveredByTier?: Record<string, string>,
+ *   routerModels?: string[],
  * }} meta picker metadata from the settings blob
  */
 export function buildModelOptions(
@@ -653,12 +658,15 @@ export function buildModelOptions(
 
   const {
     modelProviders = {}, modelFamilies = {}, modelDisabledReasons = {}, modelCoveredByTier = {},
+    routerModels,
   } = meta || {};
+  const routerMeta = { routerModels, modelProviders };
 
   // Display-only ordering: a frozen version is listed directly under the alias it
   // froze. Total by construction — see orderByFamily; a dropped id would give
   // `showStalePin === false` with no rendered option, the ENG-739 desync class.
-  const ordered = orderByFamily(list, modelFamilies);
+  // A router model leads, so it lists first in the MindsHub section.
+  const ordered = routerModelsFirst(orderByFamily(list, modelFamilies), routerMeta);
   const latest = latestAliasIds(list, modelFamilies);
 
   const modelOption = (m) => {
@@ -702,6 +710,7 @@ export function buildModelOptions(
       // MindsHub's authoritative serving-vendor field, which decides the picker
       // section. Absent for every BYOK provider, where it falls back to inference.
       ...(modelProviders[m] ? { provider: modelProviders[m] } : {}),
+      ...(isRouterModel(m, routerMeta) ? routerModelFields() : {}),
     };
   };
 
