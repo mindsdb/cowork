@@ -23,7 +23,7 @@ import { PLATFORM_UI } from '../../lib/deployment';
  * disable while a switch is in flight and a refusal gets a written response.
  */
 
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   ArrowUpRight,
   BookOpen,
@@ -170,7 +170,7 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
   const language = useLanguagePicker();
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const triggerRef = useRef(null);
+  const [triggerEl, setTriggerEl] = useState(null);
   const { loggingOut, waitNote, logout } = useLogout();
   const { orgs, activeOrg, switching, switchOrg } = useMindsOrgs(user);
   // Observe the source organization before landing can record a new intent.
@@ -406,7 +406,7 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
 
   const trigger = compact ? (
     <button
-      ref={triggerRef}
+      ref={setTriggerEl}
       type="button"
       aria-haspopup="menu"
       aria-expanded={menuOpen}
@@ -419,7 +419,7 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
     </button>
   ) : (
     <button
-      ref={triggerRef}
+      ref={setTriggerEl}
       type="button"
       aria-haspopup="menu"
       aria-expanded={menuOpen}
@@ -462,7 +462,7 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
       {trigger}
       <Menu
         open={menuOpen}
-        anchor={triggerRef.current}
+        anchor={triggerEl}
         onClose={() => setMenuOpen(false)}
         items={items}
         side={compact ? 'right' : 'top'}

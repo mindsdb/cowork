@@ -263,7 +263,7 @@ export default function BrowserSettingsSection({ settings, setSetting, agentLabe
 
   const testDecisions = async () => {
     setDecisionTest({ busy: true, passed: false, note: '' });
-    let answer = null;
+    let answer;
     try {
       // '***' is the stored key, which the server sends only to the stored endpoint.
       answer = await testDecisionModel({ url: decisionUrl, apiKey: decisionKey, model: (settings.decisionModel ?? '').trim() });

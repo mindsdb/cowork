@@ -6,26 +6,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 
 const spies = vi.hoisted(() => ({ customs: [], databases: [], connections: [] }));
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
-  fetchSessions: vi.fn(async () => []),
-  fetchSession: vi.fn(async () => ({ messages: [] })),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: vi.fn(async () => [{ id: 'general-id', name: 'general', path: '/projects/general' }]),
-  fetchArtifacts: vi.fn(async () => []),
-  fetchSettings: vi.fn(async () => ({})),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: spies.connections })),
-  listDatasourceConnections: vi.fn(async () => spies.databases),
-  listCustomConnections: vi.fn(async () => spies.customs),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: vi.fn(async () => []),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-}));
+vi.mock('./api');
 
 // The home screen stands in for the composer: it shows the toggles it is handed.
 vi.mock('./views/HomeView', () => ({
@@ -34,36 +15,17 @@ vi.mock('./views/HomeView', () => ({
   ),
 }));
 
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    host: {
-      ...actual.host,
-      isElectron: false,
-      isWeb: true,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: () => () => {},
-      onOAuthRefreshError: () => () => {},
-      onMindsHubAuthChanged: () => () => {},
-      getKeychainPref: vi.fn(async () => false),
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
-      removeCodingTask: vi.fn(async () => ({})),
-    },
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: false,
-  };
-});
+vi.mock('../platform/host');
 
 import App from './App';
-import { listCustomConnections, listDatasourceConnections } from './api';
+import { listCustomConnections, listDatasourceConnections, fetchProjects, fetchDatasources } from './api';
 import { setOrgMode } from '../lib/orgMode';
 import { PENDING_POLL_INTERVAL_MS } from './hooks/usePendingDatasourceRefresh';
+
+fetchProjects.mockImplementation(async () => [{ id: 'general-id', name: 'general', path: '/projects/general' }]);
+fetchDatasources.mockImplementation(async () => ({ connections: spies.connections }));
+listDatasourceConnections.mockImplementation(async () => spies.databases);
+listCustomConnections.mockImplementation(async () => spies.customs);
 
 const QUOTES = { id: 7, connector_id: 'acme_quotes', name: 'Acme Quotes', status: 'verified' };
 const RATES = { id: 8, connector_id: 'acme_rates', name: 'Rates', status: 'verified' };

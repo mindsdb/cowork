@@ -208,10 +208,16 @@
       "area": "Aire",
       "donut": "Anneau"
     },
+    "view": {
+      "label": "Affichage",
+      "chart": "Graphique",
+      "data": "Données"
+    },
+    "labelColumn": "Libellé",
     "inUnit": "En {unit}",
     "followsTable": "Se met à jour avec son tableau",
     "showTable": "Afficher le tableau",
-    "makeTable": "Convertir les données en tableau",
+    "editsTable": "Les modifications faites ici changent le tableau de ce document.",
     "tableGone": "Le tableau de ce graphique n’est plus dans cet onglet.",
     "noColumn": "Le tableau n’a pas de colonne « {column} ».",
     "noNumbers": "Aucun nombre à représenter pour l’instant.",

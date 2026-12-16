@@ -434,16 +434,6 @@
     "signedIn": "已登录",
     "logOut": "退出登录"
   },
-  "dispatch": {
-    "qrAriaLabel": "装饰性配对码",
-    "defaultAgent": "智能体",
-    "title": "Dispatch",
-    "heading": "与 {product} Mobile 应用配对",
-    "body": "{agent} 在你的电脑上工作时，你可以用移动应用与它对话。扫描二维码即可在手机上下载。",
-    "signedIn": "我已在手机上登录",
-    "comingSoon": "即将推出",
-    "later": "稍后设置"
-  },
   "tasks": {
     "sort": {
       "recent": "最近",
@@ -573,6 +563,7 @@
     "balanceShortPaying": "余额 · 支付中",
     "balanceEmpty": "余额已用完",
     "balanceUseOff": "余额使用已关闭",
+    "balanceUnknown": "无法确认余额",
     "useBalance": "使用余额",
     "noLimits": "无使用限额",
     "loading": "正在加载用量",
@@ -584,7 +575,12 @@
       "limitSpent": "你的额度暂时已用完",
       "limitSpentAt": "你的额度：{time} 有更多可用",
       "planLimitSpent": "你的套餐限额暂时已用完",
-      "planLimitSpentAt": "套餐限额：{time} 有更多可用"
+      "planLimitSpentAt": "套餐限额：{time} 有更多可用",
+      "outsideFreeNamed": "{count, plural, other {{models}不在免费额度中}}",
+      "outsidePlanNamed": "{count, plural, other {{models}不在你的{tier, select, plus {Plus 套餐} pro {Pro 套餐} other {套餐}}中}}",
+      "mixedFree": "{model}不在免费额度中，因此由余额支付",
+      "mixedPlan": "{model}不在你的套餐中，因此由余额支付",
+      "mixedBlocked": "{model}无法运行：余额无法支付"
     },
     "pausedUntil": "任务将暂停到 {time}。",
     "paused": "任务暂时已暂停。",
@@ -593,7 +589,9 @@
       "plan": "{tier, select, plus {你的 Plus 套餐} pro {你的 Pro 套餐} other {你的套餐}}",
       "free": "你的免费额度",
       "balance": "你的余额",
-      "orgBalance": "你所在组织的余额"
+      "orgBalance": "你所在组织的余额",
+      "freeAndBalance": "你的免费额度和余额",
+      "planAndBalance": "{tier, select, plus {你的 Plus 套餐} pro {你的 Pro 套餐} other {你的套餐}}和余额"
     },
     "balance": "余额",
     "askOwner": "请让你所在组织的管理员充值。",
@@ -605,6 +603,9 @@
       "title": "无法加载用量",
       "body": "能够读取后会再次显示用量。",
       "tryAgain": "重试"
-    }
+    },
+    "mixedBlockedNote": "充值前{model}无法运行。你仍可单独使用{other}。",
+    "mixedBlockedBalanceOffNote": "余额使用关闭期间{model}无法运行。你仍可单独使用{other}。",
+    "addFunds": "充值"
   }
 }

@@ -447,6 +447,7 @@
   },
   "header": {
     "showInFinder": "Mostrar en Finder",
+    "downloadPageOnly": "Descargar solo la página",
     "showInFolder": "Mostrar en la carpeta",
     "cannotEdit": "Este artefacto no se puede editar aquí",
     "refreshForEditing": "Actualiza el artefacto para cargar las herramientas de edición",
@@ -753,8 +754,7 @@
     "placeholderChat": "Pregunta sobre este artefacto o cámbialo…",
     "openInChat": "Abrir en el chat",
     "needsAnswer": "Necesita tu respuesta en el chat",
-    "workingInChat": "Trabajando en el chat…",
-    "sentToChat": "Enviado al chat.",
+    "workingOnIt": "Trabajando en ello…",
     "chatStopped": "El turno del chat se detuvo antes de responder.",
     "resolveThread": {
       "question": "¿Marcar el comentario como resuelto?",

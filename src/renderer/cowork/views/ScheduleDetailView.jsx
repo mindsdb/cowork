@@ -112,7 +112,7 @@ export default function ScheduleDetailView({
 }) {
   const { t } = useTranslation('projects');
   const [runs, setRuns] = useState([]);
-  const [loadingRuns, setLoadingRuns] = useState(false);
+  const [loadingRuns, setLoadingRuns] = useState(Boolean(task?.id));
   const [busy, setBusy] = useState(false);
   const toastManager = useToastManager();
   const [editOpen, setEditOpen] = useState(false);
@@ -128,14 +128,21 @@ export default function ScheduleDetailView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [taskId, autoPausedAt]);
 
+  const lastRunAt = task?.lastRunAt;
+  const running = task?.running;
+  // Each read of the runs shows as loading from the render that asks for it.
+  const [seenRead, setSeenRead] = useState({ taskId, lastRunAt, running });
+  if (seenRead.taskId !== taskId || seenRead.lastRunAt !== lastRunAt || seenRead.running !== running) {
+    setSeenRead({ taskId, lastRunAt, running });
+    if (taskId) setLoadingRuns(true);
+  }
   useEffect(() => {
     if (!taskId) return;
-    setLoadingRuns(true);
     fetchScheduleRuns(taskId, { limit: 100 })
       .then((data) => setRuns(Array.isArray(data?.runs) ? data.runs : []))
       .catch(() => setRuns([]))
       .finally(() => setLoadingRuns(false));
-  }, [taskId, task?.lastRunAt, task?.running]);  // refresh when a run starts or reaches a terminal state
+  }, [taskId, lastRunAt, running]);  // refresh when a run starts or reaches a terminal state
 
   // The server posts a run's result to Teams after the run ends, so its delivery
   // settles later: re-read quietly until it does, for a minute at most.
@@ -245,7 +252,7 @@ export default function ScheduleDetailView({
         )}
       />
 
-      <div className="px-8 pb-14 flex flex-col gap-6">
+      <div className="px-8 pb-14 flex flex-col gap-6 max-sm:px-3.5 max-sm:gap-4">
         <section className="flex flex-col gap-2" aria-label={t('scheduleDetail.scheduleAriaLabel')}>
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-ink-3">
             <span>{projectDisplay || t('scheduleCommon.noProject')}</span>

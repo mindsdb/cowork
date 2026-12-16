@@ -4,7 +4,7 @@
 // slides a panel out and another in. It slides in when the first opens and
 // out when the last closes (usePresence), still showing what it held.
 
-import { useRef } from 'react';
+import { useState } from 'react';
 import { usePresence } from './usePresence';
 
 /**
@@ -18,9 +18,9 @@ import { usePresence } from './usePresence';
 export function ViewerSidePanel({ id, mode, label, children }) {
   const presence = usePresence(!!mode);
   // While it slides out the panel keeps the content it was closed on.
-  const lastModeRef = useRef(mode);
-  if (mode) lastModeRef.current = mode;
-  const shown = mode || lastModeRef.current;
+  const [lastMode, setLastMode] = useState(mode);
+  if (mode && mode !== lastMode) setLastMode(mode);
+  const shown = mode || lastMode;
   if (!presence.mounted || !shown) return null;
   return (
     <aside
@@ -34,5 +34,3 @@ export function ViewerSidePanel({ id, mode, label, children }) {
     </aside>
   );
 }
-
-export default ViewerSidePanel;

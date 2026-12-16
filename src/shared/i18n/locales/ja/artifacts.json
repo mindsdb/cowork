@@ -447,6 +447,7 @@
   },
   "header": {
     "showInFinder": "Finderで表示",
+    "downloadPageOnly": "ページのみダウンロード",
     "showInFolder": "フォルダで表示",
     "cannotEdit": "このアーティファクトはここでは編集できません",
     "refreshForEditing": "編集ツールを読み込むには、アーティファクトを更新してください",
@@ -753,8 +754,7 @@
     "placeholderChat": "このアーティファクトについて質問または変更を依頼…",
     "openInChat": "チャットで開く",
     "needsAnswer": "チャットで回答が必要です",
-    "workingInChat": "チャットで処理中…",
-    "sentToChat": "チャットに送信しました。",
+    "workingOnIt": "作業中…",
     "chatStopped": "チャットのターンは回答前に停止しました。",
     "resolveThread": {
       "question": "コメントを解決済みにしますか？",

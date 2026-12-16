@@ -4,7 +4,7 @@
  * once a read that failed is asked again and answers yes (ENG-4138).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const spies = vi.hoisted(() => ({
@@ -19,74 +19,9 @@ const spies = vi.hoisted(() => ({
 
 const streams = [];
 
-vi.mock('./api', async (importOriginal) => ({
-  ...(await importOriginal()),
-  fetchHealth: vi.fn(async () => ({ status: 'ok', config_ready: true })),
-  fetchSessions: (...args) => spies.fetchSessions(...args),
-  fetchSession: vi.fn(async (id) => ({ id, messages: [], hasMoreMessages: false, messagesCursor: null })),
-  fetchSessionResult: (...args) => spies.fetchSessionResult(...args),
-  fetchOlderMessages: vi.fn(async () => ({ messages: [] })),
-  fetchConversationList: vi.fn(async () => []),
-  fetchProjects: vi.fn(async () => [{ name: 'general', path: '/tmp/general' }]),
-  fetchComparisons: vi.fn(async () => ({ comparisons: [], hasMore: false })),
-  fetchArtifacts: vi.fn(async () => []),
-  // The browser is off until turned on (Beta): these tests turn it on.
-  fetchSettings: vi.fn(async () => ({ configReady: true, browserEnabled: true })),
-  fetchPins: vi.fn(async () => ({ pins: [] })),
-  fetchSchedules: vi.fn(async () => []),
-  fetchDatasources: vi.fn(async () => ({ connections: [] })),
-  fetchInFlightList: vi.fn(async () => []),
-  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
-  fetchRecommendedModels: vi.fn(async () => null),
-  fetchConnector: vi.fn(async () => ({})),
-  fetchSavedConnection: vi.fn(async () => ({})),
-  fetchBrowseStatus: (...args) => spies.fetchBrowseStatus(...args),
-  provisionBrowser: (...args) => spies.provisionBrowser(...args),
-  embedBrowser: (...args) => spies.embedBrowser(...args),
-  openBrowserAt: (...args) => spies.openBrowserAt(...args),
-  fetchVoiceStatus: (...args) => spies.fetchVoiceStatus(...args),
-  startVoiceSession: vi.fn(async () => ({ session: { id: 'live_1' }, transport: { type: 'webrtc', sdp: 'answer-sdp' } })),
-  updateSettings: vi.fn(async () => ({})),
-  recordTaskVisit: vi.fn(async () => ({})),
-  cancelResponse: vi.fn(async () => ({})),
-  streamNewSession: (...args) => {
-    const handle = { kind: 'new', text: args[0], opts: args[args.length - 1], abort: vi.fn() };
-    streams.push(handle);
-    return handle;
-  },
-  streamMessage: (...args) => {
-    const handle = { kind: 'reply', opts: args[args.length - 1], abort: vi.fn() };
-    streams.push(handle);
-    return handle;
-  },
-}));
+vi.mock('./api');
 
-vi.mock('../platform/host', async (importOriginal) => {
-  const actual = await importOriginal();
-  return {
-    ...actual,
-    host: {
-      ...actual.host,
-      isElectron: false,
-      isWeb: true,
-      supportsInAppBrowser: false,
-      isMac: () => false,
-      getApiOrigin: () => 'http://localhost:1',
-      openPath: vi.fn(),
-      openExternal: vi.fn(),
-      onUpdateStatus: () => () => {},
-      onOAuthRefreshError: () => () => {},
-      onMindsHubAuthChanged: () => () => {},
-      getKeychainPref: vi.fn(async () => false),
-      serverDiagnostics: vi.fn(async () => ({})),
-      getShellUpdate: vi.fn(async () => null),
-      removeCodingTask: vi.fn(async () => ({})),
-    },
-    getAccessToken: vi.fn(async () => null),
-    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
-    isElectron: false,
-  };
-});
+vi.mock('../platform/host');
 
 vi.mock('./code/codeModeAccess', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -96,10 +31,32 @@ vi.mock('./code/CodeView', () => ({ default: () => null }));
 vi.mock('./code/useCodeModeLifecycle', () => ({ useCodeModeLifecycle: () => {} }));
 
 import App from './App';
-import { fetchHealth, fetchRecommendedModels, fetchSettings } from './api';
+import { fetchHealth, startVoiceSession, fetchSessions, fetchSession, fetchSessionResult, fetchSettings, fetchRecommendedModels, fetchBrowseStatus, provisionBrowser, embedBrowser, openBrowserAt, fetchVoiceStatus, streamNewSession, streamMessage } from './api';
 import { noteZdrRefusal, setVoiceZdrOff } from './lib/voice/zdrVoice';
 import { __resetDraftsForTests } from './lib/draftStore';
-import { browserStep } from './lib/browserSession';
+
+startVoiceSession.mockImplementation(async () => ({ session: { id: 'live_1' }, transport: { type: 'webrtc', sdp: 'answer-sdp' } }));
+fetchSessions.mockImplementation((...args) => spies.fetchSessions(...args));
+fetchSession.mockImplementation(async (id) => ({ id, messages: [], hasMoreMessages: false, messagesCursor: null }));
+fetchSessionResult.mockImplementation((...args) => spies.fetchSessionResult(...args));
+// The browser is off until turned on (Beta): these tests turn it on.
+fetchSettings.mockImplementation(async () => ({ configReady: true, browserEnabled: true }));
+fetchRecommendedModels.mockImplementation(async () => null);
+fetchBrowseStatus.mockImplementation((...args) => spies.fetchBrowseStatus(...args));
+provisionBrowser.mockImplementation((...args) => spies.provisionBrowser(...args));
+embedBrowser.mockImplementation((...args) => spies.embedBrowser(...args));
+openBrowserAt.mockImplementation((...args) => spies.openBrowserAt(...args));
+fetchVoiceStatus.mockImplementation((...args) => spies.fetchVoiceStatus(...args));
+streamNewSession.mockImplementation((...args) => {
+  const handle = { kind: 'new', text: args[0], opts: args[args.length - 1], abort: vi.fn() };
+  streams.push(handle);
+  return handle;
+});
+streamMessage.mockImplementation((...args) => {
+  const handle = { kind: 'reply', opts: args[args.length - 1], abort: vi.fn() };
+  streams.push(handle);
+  return handle;
+});
 
 const AVAILABLE = { enabled: true, available: true, status: 'none' };
 
@@ -124,7 +81,6 @@ class FakePeer {
   close() { this.closed = true; }
 }
 const track = { enabled: true, stop: vi.fn() };
-const NOT_ENTITLED = { enabled: true, available: false, status: 'not_entitled' };
 
 const width = window.innerWidth;
 let iframeLoading;
@@ -184,10 +140,6 @@ async function openHomeComposer(user) {
     if (!ta) throw new Error('composer not mounted');
     return ta;
   });
-}
-
-function pane() {
-  return screen.queryByRole('complementary', { name: 'Browser mode' });
 }
 
 // In Send's place while the box is empty (ENG-5106).

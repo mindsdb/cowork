@@ -28,16 +28,12 @@
       "servedModelAlso": "함께 사용: {models}"
     },
     "incomplete": {
-      "spendCeiling": "조기 중단됨: 이 작업이 토큰 예산에 도달했습니다.",
-      "roundCap": "조기 중단됨: 이 작업이 단계 한도에 도달했습니다.",
-      "handbackBudget": "조기 중단됨: 작업이 끝나기 전에 자동 계속 횟수를 모두 사용했습니다.",
-      "handbackVerifierFailure": "조기 중단됨: 에이전트가 작업 완료를 확인하지 못했습니다.",
-      "handbackStuck": "조기 중단됨: 에이전트가 작업이 막혔다고 판단했습니다.",
-      "retryExhausted": "조기 중단됨: 작업이 계속 실패했습니다.",
+      "spendCeiling": "이 작업의 토큰 한도에서 중단되었습니다. “계속”이라고 답장하면 멈춘 곳부터 이어서 진행합니다.",
+      "roundCap": "이 작업의 단계 한도에서 중단되었습니다. “계속”이라고 답장하면 멈춘 곳부터 이어서 진행합니다.",
+      "timeLimit": "이 작업의 시간 한도에서 중단되었습니다. “계속”이라고 답장하면 멈춘 곳부터 이어서 진행합니다.",
       "questionUnanswered": "조기 중단됨: 질문에 대한 답변이 없었습니다.",
-      "contentFilter": "조기 중단됨: 모델의 콘텐츠 필터가 응답을 차단했습니다.",
-      "userStopped": "중지되었습니다.",
-      "fallback": "완료되기 전에 중단되었습니다."
+      "contentFilter": "모델의 안전 필터가 이 응답의 일부를 차단했습니다. 요청을 다르게 표현해 보세요.",
+      "userStopped": "중지되었습니다."
     },
     "figureFile": {
       "attachedFile": "첨부 파일",
@@ -300,6 +296,7 @@
     "attachment": {
       "connector": "커넥터",
       "image": "이미지",
+      "imageRef": "이미지 {n}",
       "file": "파일",
       "queued": "대기 중",
       "remove": "첨부 파일 제거"
@@ -707,6 +704,8 @@
       "placeholder": "예제를 고르거나 직접 작업을 설명하세요"
     },
     "samplePrompts": "샘플 프롬프트",
+    "startNew": "새 작업 시작",
+    "allActions": "모든 작업",
     "pillsAriaLabel": "작업 유형",
     "own-work": {
       "chipLabel": "내 작업",

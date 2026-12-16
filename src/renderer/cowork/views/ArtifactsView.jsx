@@ -55,7 +55,7 @@ import { ArtifactViewer } from '../components/artifact';
 import DocModal from '../components/doc/DocModal';
 import { docPageTarget, isDocArtifact } from '../components/doc/docArtifact';
 import {
-  ARTIFACT_AUDIENCE_ORDER, AUDIENCE_CHOICE, artifactAudienceChoice, groupArtifactsBySection, isOrgSharingOn, canRemoveFromProject,
+  ARTIFACT_AUDIENCE_ORDER, artifactAudienceChoice, groupArtifactsBySection, isOrgSharingOn, canRemoveFromProject,
 } from '../lib/orgSharing';
 import { useArtifactAudiencesState } from '../hooks/useArtifactAudiences';
 import { useKnownPeople, useMindsHubTeams, useSharingCapabilities, useSharingOrgName } from '../hooks/useOrgSharing';
@@ -107,7 +107,8 @@ const EMPTY_ARTIFACTS = [];
 
 // Page padding of the row group, shared with its loading skeleton so loading
 // does not shift the layout.
-const LIST_CLASS = 'mx-8 mb-[60px]';
+const LIST_CLASS = 'mx-8 max-sm:mx-3.5 mb-[60px]';
+const GRID_INSETS = 'px-8 pb-[60px] max-sm:px-3.5 max-sm:pb-[calc(80px+env(safe-area-inset-bottom,0px))]';
 
 // How long the page waits for what decides its sections (sharing, teams, who
 // restricted artifacts reach) before showing anyway, so a slow or failing read
@@ -838,7 +839,6 @@ export default function ArtifactsView({
   const orgName = useSharingOrgName(sectionsOn);
   const teamsState = useMindsHubTeams(sectionsOn);
   const teams = teamsState?.teams || NO_TEAMS;
-  const audienceChoiceOf = (a) => artifactAudienceChoice(a, { orgMode, teams });
   const liveApps = useLiveApps();
   // App hands down a new list after each turn, so the states re-read with it.
   const liveAppStates = useLiveAppStates(liveApps, list);
@@ -1076,8 +1076,7 @@ export default function ArtifactsView({
   // Access (ENG-4647): who can open it, as its badge says.
   const [accessFilter, setAccessFilter] = useState('all');
   const accessChoices = useMemo(
-    () => ARTIFACT_AUDIENCE_ORDER.filter((choice) => (list || []).some((a) => audienceChoiceOf(a) === choice)),
-    // audienceChoiceOf reads orgMode and teams.
+    () => ARTIFACT_AUDIENCE_ORDER.filter((choice) => (list || []).some((a) => artifactAudienceChoice(a, { orgMode, teams }) === choice)),
     [list, orgMode, teams],
   );
   const [ownerFilter, setOwnerFilter] = useState('all');
@@ -1090,10 +1089,10 @@ export default function ArtifactsView({
   const { people: owners } = useKnownPeople(colleagueIds);
   const ownerName = (id) => ownerDisplayName(owners.find((p) => p.id === id), t('artifactsView.filter.anotherMember'));
   // A filter on a value the list no longer has would hide everything.
-  useEffect(() => { if (typeFilter !== 'all' && !kinds.includes(typeFilter)) setTypeFilter('all'); }, [kinds, typeFilter]);
-  useEffect(() => { if (ownerFilter !== 'all' && !ownerKeys.includes(ownerFilter)) setOwnerFilter('all'); }, [ownerKeys, ownerFilter]);
-  useEffect(() => { if (statusFilter !== 'all' && !statuses.includes(statusFilter)) setStatusFilter('all'); }, [statuses, statusFilter]);
-  useEffect(() => { if (accessFilter !== 'all' && !accessChoices.includes(accessFilter)) setAccessFilter('all'); }, [accessChoices, accessFilter]);
+  if (typeFilter !== 'all' && !kinds.includes(typeFilter)) setTypeFilter('all');
+  if (ownerFilter !== 'all' && !ownerKeys.includes(ownerFilter)) setOwnerFilter('all');
+  if (statusFilter !== 'all' && !statuses.includes(statusFilter)) setStatusFilter('all');
+  if (accessFilter !== 'all' && !accessChoices.includes(accessFilter)) setAccessFilter('all');
   const STATUS_LABELS = {
     shared: t('publish.shared'),
     not_shared: t('status.notShared'),
@@ -1155,7 +1154,7 @@ export default function ArtifactsView({
     let out = (list || []).slice();
     if (typeFilter !== 'all') out = out.filter((a) => kindOf(a) === typeFilter);
     if (statusFilter !== 'all') out = out.filter((a) => statusOf(a) === statusFilter);
-    if (accessFilter !== 'all') out = out.filter((a) => audienceChoiceOf(a) === accessFilter);
+    if (accessFilter !== 'all') out = out.filter((a) => artifactAudienceChoice(a, { orgMode, teams }) === accessFilter);
     if (ownerFilter !== 'all') out = out.filter((a) => ownerKeyOf(a) === ownerFilter);
     if (q) out = out.filter((a) =>
       (a.title || '').toLowerCase().includes(q)
@@ -1180,7 +1179,6 @@ export default function ArtifactsView({
       }
     });
     return out;
-    // audienceChoiceOf reads orgMode and teams.
   }, [list, search, sort, typeFilter, statusFilter, accessFilter, ownerFilter, orgMode, teams]);
 
   // Select mode (ENG-4937): only artifacts the person can delete take part,
@@ -1224,9 +1222,7 @@ export default function ArtifactsView({
   const groupingSettled = !orgMode || sharingState.status !== LOAD_STATUS.LOADING;
   const [shownOnce, setShownOnce] = useState(false);
   const bodyReady = !loading && (shownOnce || groupingSettled);
-  useEffect(() => {
-    if (bodyReady && !shownOnce) setShownOnce(true);
-  }, [bodyReady, shownOnce]);
+  if (bodyReady && !shownOnce) setShownOnce(true);
   useEffect(() => {
     if (loading || shownOnce) return undefined;
     const timer = setTimeout(() => setShownOnce(true), GROUPING_WAIT_MS);
@@ -1305,7 +1301,7 @@ export default function ArtifactsView({
           shrink-0: this is a flex child of the scroll column, so without it
           the spacer collapses whenever the body overflows (and by a different
           amount in grid vs list, since their heights differ). */}
-      <div className="h-5 shrink-0" />
+      <div className="h-5 shrink-0 max-sm:h-2" />
 
       {liveApps && generalProjectId && (
         <SharedLiveAppsSection
@@ -1316,7 +1312,7 @@ export default function ArtifactsView({
             showToast({ kind: 'ok', message: t('artifactsView.duplicated') });
             onRefreshArtifacts?.();
           }}
-          className="mx-8 mb-6"
+          className="mx-8 max-sm:mx-3.5 mb-6"
         />
       )}
 
@@ -1339,7 +1335,7 @@ export default function ArtifactsView({
       )}
 
       {selection.active && bodyReady && (
-        <SelectionBar selection={selection} actions={bulkActions} className="mx-8 mb-3" />
+        <SelectionBar selection={selection} actions={bulkActions} className="mx-8 max-sm:mx-3.5 mb-3" />
       )}
 
       {/* Every card's owner named in one lookup (ENG-4455), and the org's
@@ -1359,7 +1355,7 @@ export default function ArtifactsView({
         clearLabel={filters.length > 0 ? t('artifactsView.filter.clear') : undefined}
         // Each skeleton takes its loaded layout's own wrapper classes.
         skeleton={effectiveView === 'grid' ? 'cards' : 'group'}
-        skeletonClassName={effectiveView === 'grid' ? 'px-8 pb-[60px]' : LIST_CLASS}
+        skeletonClassName={effectiveView === 'grid' ? GRID_INSETS : LIST_CLASS}
         skeletonGridClassName="artifacts-grid"
         empty={{
           icon: Ico.fileStack(20),
@@ -1372,7 +1368,7 @@ export default function ArtifactsView({
               {artifactsNote && <span className="block mt-2 text-ink-4">{artifactsNote}</span>}
             </>
           ),
-          className: 'mx-8 mb-6',
+          className: 'mx-8 max-sm:mx-3.5 mb-6',
           // Shorter than other pages' empty state: the gallery's examples
           // sit under it (ENG-4923).
           style: starters ? { minHeight: 0, padding: '36px 24px' } : undefined,
@@ -1380,7 +1376,7 @@ export default function ArtifactsView({
       >
         {effectiveView === 'grid' ? (
           sections ? (
-            <div className="px-8 pb-[60px] flex flex-col gap-6">
+            <div className={`${GRID_INSETS} flex flex-col gap-6`}>
               {sections.map((section) => (
                 <section key={section.id} aria-label={section.title} className="flex flex-col gap-3">
                   <div className="flex items-center gap-2 font-body text-[13px] font-semibold text-ink">
@@ -1394,7 +1390,7 @@ export default function ArtifactsView({
               ))}
             </div>
           ) : (
-            <div className="artifacts-grid px-8 pb-[60px]">
+            <div className={`artifacts-grid ${GRID_INSETS}`}>
               {/* Grid layout (display + responsive columns + gap) lives in CSS
                   (.artifacts-grid in globals.css): 2 cols, 3 when wide, 1 on
                   mobile — pure CSS media queries, no JS resize listener. */}

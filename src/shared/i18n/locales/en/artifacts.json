@@ -447,6 +447,7 @@
   },
   "header": {
     "showInFinder": "Show in Finder",
+    "downloadPageOnly": "Download page only",
     "showInFolder": "Show in folder",
     "cannotEdit": "This artifact cannot be edited here",
     "refreshForEditing": "Refresh the artifact to load editing tools",
@@ -753,8 +754,7 @@
     "placeholderChat": "Ask about or change this artifact…",
     "openInChat": "Open in chat",
     "needsAnswer": "Needs your answer in the chat",
-    "workingInChat": "Working in the chat…",
-    "sentToChat": "Sent to the chat.",
+    "workingOnIt": "Working on it…",
     "chatStopped": "The chat turn stopped before it answered.",
     "resolveThread": {
       "question": "Mark the comment as resolved?",

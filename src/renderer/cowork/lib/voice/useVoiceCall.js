@@ -35,7 +35,7 @@
 //   with work still running (`busy`) it calls `onAway`, and the app calls
 //   back (`callBack`) when the work is done.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import { startVoiceSession } from '../../api';
 import i18n from '../../../lib/i18n';
 import { isGoodbye } from './goodbye';
@@ -223,12 +223,18 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
   const opening = useRef('call');
   const onAskRef = useRef(onAsk);
   const contextRef = useRef(context);
-  onAskRef.current = onAsk;
+  useInsertionEffect(() => {
+    onAskRef.current = onAsk;
+  });
   // Whether the call has work running outside a delegation (a queued request).
   const busyRef = useRef(busy);
-  busyRef.current = busy;
+  useInsertionEffect(() => {
+    busyRef.current = busy;
+  });
   const onAwayRef = useRef(onAway);
-  onAwayRef.current = onAway;
+  useInsertionEffect(() => {
+    onAwayRef.current = onAway;
+  });
   // What a call-back says first, and the last thing the call said before it hung up.
   const news = useRef('');
   // The call-back is about something Anton needs from the person, not a result.
@@ -241,7 +247,15 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
   const [analyzing, setAnalyzing] = useState(false);
   const analyzingRef = useRef(false);
   const analyzeTimer = useRef(null);
-  contextRef.current = context;
+  // The latest of the callbacks declared further down, for the ones above them.
+  const startRef = useRef(null);
+  const endRef = useRef(null);
+  const afterLineRef = useRef(null);
+  const foldAndEndRef = useRef(null);
+  const goodbyeRef = useRef(null);
+  useInsertionEffect(() => {
+    contextRef.current = context;
+  });
 
   const cleanup = useCallback(() => {
     const current = call.current;
@@ -360,7 +374,7 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
           send({ type: 'session.instructions.append', event_id: eventId('announce'), delegation_id: null, content });
         });
         if (current) current.pending = [];
-        if (kind === 'preview') void afterLine(current).then(() => foldAndEnd(current));
+        if (kind === 'preview') void afterLineRef.current?.(current).then(() => foldAndEndRef.current?.(current));
         if (analyzingRef.current) {
           clearTimeout(analyzeTimer.current);
           analyzeTimer.current = setTimeout(() => { if (call.current === current) stopAnalyzing(); }, ANALYZE_MAX_MS);
@@ -434,12 +448,9 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
     setTimeout(tick, 150);
   }), []);
 
-  const startRef = useRef(null);
-  const endRef = useRef(null);
-  const afterLineRef = useRef(afterLine);
-  afterLineRef.current = afterLine;
-  const foldAndEndRef = useRef(null);
-  const goodbyeRef = useRef(null);
+  useInsertionEffect(() => {
+    afterLineRef.current = afterLine;
+  });
   // Folds the card, then hangs up `owner`: a call that replaced it since (a
   // voice switch) is not this one's to end.
   const foldAndEnd = useCallback(async (owner) => {
@@ -450,7 +461,9 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
     if (call.current !== owner) return;
     await endRef.current?.();
   }, []);
-  foldAndEndRef.current = foldAndEnd;
+  useInsertionEffect(() => {
+    foldAndEndRef.current = foldAndEnd;
+  });
 
   const start = useCallback(async ({ voice: asked = null, kind = 'call', say = '', asks = false } = {}) => {
     if (call.current) return;
@@ -573,8 +586,10 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
       setPhase('idle');
     }
   }, [cleanup, send]);
-  startRef.current = start;
-  endRef.current = end;
+  useInsertionEffect(() => {
+    startRef.current = start;
+    endRef.current = end;
+  });
 
   // Ends the call at once, not by the person: the card stays on `reason` (ZDR turned on, ENG-5272).
   // The microphone stops now; the line closes once the session confirms the close.
@@ -632,7 +647,9 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
     await afterLine(owner);
     await foldAndEnd(owner);
   }, [afterLine, foldAndEnd, stopMicrophone]);
-  goodbyeRef.current = endOnGoodbye;
+  useInsertionEffect(() => {
+    goodbyeRef.current = endOnGoodbye;
+  });
 
   // Hangs up at once and starts again in `voice`, which says a short line
   // (`kind` 'switch' on a call, 'preview' with no call).

@@ -10,10 +10,12 @@ import { diagnostic } from '../../../shared/diagnostics';
    plus _streaming) and our real Composer + project/model state. Tokens come
    from CSS vars so the panel reads correctly in both light and dark themes. */
 
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useInsertionEffect } from 'react';
 import { retryDroppedTurnsNow } from '../lib/droppedTurn';
 import { projectLabel } from '../lib/projectLabel';
 import { cn } from '../lib/cn';
+import { Collapsible as BaseCollapsible } from '@base-ui/react/collapsible';
+import { planSummary } from '../lib/planSummary';
 import Ico from '../components/Icons';
 import { CircleAlert } from 'lucide-react';
 import { Icon } from '../components/ui/Icon';
@@ -26,6 +28,7 @@ import { planQuickEditCards } from '../lib/quickEditGroup';
 import { QuickEditGroupCard } from '../components/chat/QuickEditGroupCard';
 import { ArtifactRefPill } from '../components/artifacts/ArtifactRefPill';
 import Composer from '../components/Composer';
+import { ChatHeaderPlacement, MobileChatHeaderTarget } from '../components/MobileChatHeader';
 import CodingTerminal from '../components/CodingTerminal';
 import { ActionBar, Alert, Badge, Card, Collapsible, Tooltip } from '../components/ui';
 import { Modal, ModalBody } from '../components/ui/Modal';
@@ -88,7 +91,6 @@ import { nextScrollAnchor } from '../lib/scrollAnchor';
 import { host, isWeb } from '../../platform/host';
 import { PLATFORM_UI } from '../../lib/deployment';
 import { Crumb as CrumbButton, CrumbSep } from '../components/ui/Crumb';
-import { OPEN_TASK_MENU_EVENT } from '../components/MobileShell';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { useIntersection } from '../hooks/useIntersection';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
@@ -124,6 +126,7 @@ import { TurnActions } from '../components/chat/TurnActions';
 import { ServedModelLabel } from '../components/chat/ServedModelLabel';
 import { NextSteps } from '../components/chat/NextSteps';
 import { nextStepsFor, offersNextSteps, scheduledPromptFor } from '../lib/nextSteps';
+import { shownStopReason } from '../lib/stopReasons';
 import { UserTurn } from '../components/chat/UserTurn';
 import i18n, { currentLocale, useTranslation } from '../../lib/i18n';
 import { productName } from '../../lib/deploymentBrand';
@@ -458,16 +461,13 @@ const CHAT_ORB_SIZE = 22;
 // reading column of at least 640px, its 40px gutters, and the 320px rail.
 const RAIL_DOCK_MIN_PX = 640 + 40 * 2 + 320;
 
-// Why an answer stopped early, keyed by response.completed's incomplete_details.reason,
-// or user_stopped when the turn ended on response.cancelled (someone pressed Stop).
+// The line under an answer that stopped early, for the reasons shownStopReason
+// lets through (lib/stopReasons). user_stopped is a Stop (response.cancelled).
 // Values are chat-namespace keys, translated at render.
 const INCOMPLETE_REASON_KEYS = {
   spend_ceiling: 'chatView.incomplete.spendCeiling',
   round_cap: 'chatView.incomplete.roundCap',
-  handback_budget: 'chatView.incomplete.handbackBudget',
-  handback_verifier_failure: 'chatView.incomplete.handbackVerifierFailure',
-  handback_stuck: 'chatView.incomplete.handbackStuck',
-  retry_exhausted: 'chatView.incomplete.retryExhausted',
+  time_limit: 'chatView.incomplete.timeLimit',
   question_unanswered: 'chatView.incomplete.questionUnanswered',
   content_filter: 'chatView.incomplete.contentFilter',
   user_stopped: 'chatView.incomplete.userStopped',
@@ -488,7 +488,7 @@ function AnswerTurn({ state = 'done', time, children, showActions = true, copyTe
     >
       {children}
       {state !== 'thinking' && (
-        <div className="flex items-center gap-2">
+        <div className="answer-turn-footer flex items-center gap-2">
           {/* Before the actions, which are invisible but still take space on older turns. */}
           {served}
           {showActions && !deleting && (
@@ -733,24 +733,60 @@ const prefixId = (msgKey, stepId) => `${msgKey}::${stepId}`;
 // The page builder's plan (generate_artifact's brief): a card open while the
 // turn works, folded once its answer is done. A person's own open or close
 // wins from then on.
+//
+// Folded, it is a small card the width of its line: the plan icon, "Plan",
+// the plan's first line, and the chevron right after them, not across the
+// column. Open, it takes the column, with the plan under a hairline.
 const PLAN_TOOL = 'generate_artifact';
 function PlanCard({ markdown, id, conversationId, finished }) {
   const { t } = useTranslation('chat');
   const [chosen, setChosen] = useState(null);
   const open = chosen ?? !finished;
+  const summary = planSummary(markdown);
   return (
-    <div className="rounded-lg border border-[var(--line)] px-3 py-1" data-testid="plan-card">
-      <Collapsible open={open} onOpenChange={setChosen} title={t('chatView.turn.plan')}>
-        <MarkdownContent
-          text={markdown}
-          id={id}
-          complete
-          conversationId={conversationId}
-          isAssistant
-          enableForms={false}
-        />
-      </Collapsible>
-    </div>
+    <BaseCollapsible.Root
+      open={open}
+      onOpenChange={setChosen}
+      data-testid="plan-card"
+      className={cn(
+        'group/plan max-w-full overflow-hidden rounded-xl border border-[var(--line)]',
+        'bg-[color-mix(in_srgb,var(--ink)_2.5%,var(--surface))]',
+        'transition-[border-color,background-color] duration-[var(--dur-hover)]',
+        open ? 'w-full' : 'w-fit hover:border-[var(--line-2)]',
+      )}
+    >
+      <BaseCollapsible.Trigger
+        className="flex w-full min-w-0 cursor-pointer items-center gap-2.5 border-0 bg-transparent py-2 pl-2 pr-3 text-left text-[13px] text-ink-2 hover:text-ink"
+      >
+        <span
+          aria-hidden="true"
+          className="inline-flex h-6 w-6 flex-none items-center justify-center rounded-md text-accent bg-[color-mix(in_srgb,var(--accent)_12%,transparent)]"
+        >
+          {Ico.listChecks(14)}
+        </span>
+        <span className="flex-none font-medium text-ink">{t('chatView.turn.plan')}</span>
+        {summary && !open && (
+          <span className="min-w-0 max-w-[48ch] truncate text-ink-3">{summary}</span>
+        )}
+        <span className="inline-flex flex-none text-ink-4 transition-transform duration-layout group-data-[open]/plan:rotate-180">
+          {Ico.chevDown(14)}
+        </span>
+      </BaseCollapsible.Trigger>
+      <BaseCollapsible.Panel
+        className="h-[var(--collapsible-panel-height)] overflow-hidden transition-[height] duration-layout ease-out data-[starting-style]:h-0 data-[ending-style]:h-0"
+      >
+        <div className="border-t border-[var(--line)] px-3.5 pb-3 pt-2.5">
+          <MarkdownContent
+            text={markdown}
+            id={id}
+            complete
+            conversationId={conversationId}
+            isAssistant
+            enableForms={false}
+          />
+        </div>
+      </BaseCollapsible.Panel>
+    </BaseCollapsible.Root>
   );
 }
 
@@ -987,10 +1023,13 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
   const deleted = useArtifactLiveness(artifact, { live });
   const capabilities = artifact.capabilities || listedCard?.capabilities || null;
   const [status, setStatus] = useState(null);
-  const statusTimerRef = useRef(null);
-  useLayoutEffect(() => () => {
-    if (statusTimerRef.current) clearTimeout(statusTimerRef.current);
-  }, []);
+  // `note` reads like `ok` but stays as long as an error, since it is a sentence.
+  // Each status is a new object, so a second one restarts the clock.
+  useEffect(() => {
+    if (!status) return undefined;
+    const timer = setTimeout(() => setStatus(null), status.kind === 'ok' ? 1800 : 3200);
+    return () => clearTimeout(timer);
+  }, [status]);
 
   const path = artifact.canonicalPath || artifact.file_path || artifact.path;
   const displayPath = artifact.displayPath || path;
@@ -999,12 +1038,7 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
   const platform = host.getPlatform();
   const revealLabel = platform === 'darwin' ? t('chatView.artifactCard.showInFinder') : t('chatView.artifactCard.showInFolder');
 
-  // `note` reads like `ok` but stays as long as an error, since it is a sentence.
-  const showStatus = (kind, text) => {
-    if (statusTimerRef.current) clearTimeout(statusTimerRef.current);
-    setStatus({ kind, text });
-    statusTimerRef.current = setTimeout(() => setStatus(null), kind === 'ok' ? 1800 : 3200);
-  };
+  const showStatus = (kind, text) => setStatus({ kind, text });
 
   // An action that failed may have failed because the artifact is gone. Ask the
   // server rather than guess from the error: a 404 detail, an Electron bridge
@@ -1089,7 +1123,9 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
   const handleOpenPublished = async () => {
     try { await host.openExternal(artifact.publishedUrl); } catch {}
   };
-  const handleOpen = async () => {
+  // `view` is where the user is in a live inline page (its tab or slide,
+  // scroll, hash), for the viewer to open on the same place.
+  const openArtifact = async (view) => {
     /*
      * The branches that need no local file return before the `canAct` check, so
      * they would survive a deletion. Their buttons are not rendered in that
@@ -1105,9 +1141,6 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
        * The viewer reads the draft URL in org mode and the local bytes on
        * desktop, so it opens on either without a canonical path of its own.
        */
-      // A live inline page hands over where the user is in it (its tab or
-      // slide, scroll, hash), for the viewer to open on the same place.
-      const view = liveInline ? liveInlineViewRef.current : null;
       if (view) onOpen(artifact, { view });
       else onOpen(artifact);
       return;
@@ -1131,6 +1164,7 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
     }
     await openInDefaultApp();
   };
+  const handleOpen = () => openArtifact(null);
   const openInDefaultApp = async () => {
     if (!canAct) {
       showStatus('error', disabledReason || t('chatView.artifactCard.noPathAvailable'));
@@ -1152,7 +1186,7 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
       showStatus('error', disabledReason || t('chatView.artifactCard.noPathAvailable'));
       return;
     }
-    let bridgeError = null;
+    let bridgeError;
     try {
       const result = await host.showItemInFolder(path);
       if (result?.ok) {
@@ -1298,7 +1332,8 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
   const versionRevisionId = superseded ? cardRevisionId(artifact) : '';
   const [versionOpen, setVersionOpen] = useState(false);
   const framed = liveInline || (!!versionRevisionId && versionOpen);
-  // The live frame's latest view report (usePreviewView), read by handleOpen.
+  // The live frame's latest view report (usePreviewView), read when the title
+  // opens the viewer: a live card has no other way in.
   const liveInlineViewRef = useRef(null);
   const primaryDisabled = needsLocalPath && !canAct;
   const primaryReason = primaryDisabled ? (disabledReason || t('chatView.artifactCard.noFilePath')) : '';
@@ -1368,7 +1403,7 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
             go. Preflight is off, so the native button chrome is reset here. */}
         <button
           type="button"
-          onClick={(e) => { e.stopPropagation(); if (canActivate) handleOpen(); }}
+          onClick={(e) => { e.stopPropagation(); if (canActivate) openArtifact(liveInline ? liveInlineViewRef.current : null); }}
           disabled={!canActivate}
           title={deleted ? t('chatView.artifactCard.deletedTitle') : (canActivate ? t('chatView.artifactCard.actionTarget', { action: activateLabel, target: artifact.title }) : noDestinationReason)}
           className="m-0 block min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-base font-semibold text-ink underline-offset-[3px] enabled:hover:underline disabled:cursor-not-allowed disabled:opacity-70"
@@ -2590,6 +2625,27 @@ export function redirectForTask(redirects, taskId) {
 // Module-level so the per-task debounce survives switching tasks (ENG-3188).
 export const warmBrowser = createBrowserWarmUp(() => provisionBrowser());
 
+/* The browser pane's footer, overlay mode only: a live region, mounted whether
+   or not anything is waiting (so its first text change is heard, not its
+   first mount), plus the visible strip while something is. A hand-over
+   gets the message and no button (no `goLabel`): its whole instruction is to
+   work in the page, so a button whose only effect takes the page away is the
+   wrong offer; a plain question's button closes the pane it sits on (each
+   panel closes itself differently) and returns to the card. */
+function BrowserWaitFooter({ announcement, message, goLabel, onGo }) {
+  return (
+    <>
+      <div className="sr-only" role="status" aria-live="polite">{announcement}</div>
+      {message && (
+        <div className="browser-panel__wait-strip">
+          <p>{message}</p>
+          {goLabel && <Button size="sm" onClick={onGo}>{goLabel}</Button>}
+        </div>
+      )}
+    </>
+  );
+}
+
 // ─── Main view ───────────────────────────────────────────────────────────
 /** Sent for the person when they click Done after the turn that handed them the browser ended. */
 export const BROWSER_DONE_MESSAGE = 'Done: I handed the browser back to you. Carry on from where you stopped.';
@@ -2602,7 +2658,6 @@ export default function ChatView({
   health,
   onSend,
   onSwitchToAirAndResend,
-  onBack,
   project,
   model,
   onModelChange,
@@ -2812,11 +2867,12 @@ export default function ChatView({
   });
   // A doc the app brought this chat up for ("Edit with agent" or Open chat on
   // a doc from the library) opens beside it, once.
+  const openDocBeside = docSide.open;
   useEffect(() => {
     if (!dockDoc) return;
-    docSide.open(dockDoc.artifact, { tabId: dockDoc.tabId });
+    openDocBeside(dockDoc.artifact, { tabId: dockDoc.tabId });
     onDocDocked?.();
-  }, [dockDoc, docSide.open, onDocDocked]);
+  }, [dockDoc, openDocBeside, onDocDocked]);
   // A new object per Share click, so the viewer opens its panel once per click.
   const [previewShare, setPreviewShare] = useState(null);
   // Where a live inline page was when its Preview was clicked (a new object
@@ -2847,17 +2903,6 @@ export default function ChatView({
   const settingsBtnRef = useRef(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsAnchor, setSettingsAnchor] = useState(null);
-  // On a phone the task menu opens from the top bar's title (MobileShell),
-  // anchored under it. A Compare pane has no task menu of its own.
-  useEffect(() => {
-    if (!isMobile || pane) return undefined;
-    const onOpen = (e) => {
-      setSettingsAnchor(e.detail?.rect || null);
-      setSettingsOpen(true);
-    };
-    window.addEventListener(OPEN_TASK_MENU_EVENT, onOpen);
-    return () => window.removeEventListener(OPEN_TASK_MENU_EVENT, onOpen);
-  }, [isMobile, pane]);
   // Whether a data-vault form is currently active for this conversation.
   // useSyncExternalStore keeps this in sync without useEffect: React
   // re-reads the snapshot whenever the formStore notifies subscribers.
@@ -2907,7 +2952,9 @@ export default function ChatView({
   // the running turn already shows it as "Sending…", so the chip appears only
   // if that turn ends first.
   const shownQueue = queuedMessages.filter((q) => !(q.addonOffer && isStreaming));
-  const visibleMessages = task.messages.filter((m) => m.role !== '_streaming');
+  // Memoised so the transcript memos keyed on it hold between renders that
+  // leave the messages alone.
+  const visibleMessages = useMemo(() => task.messages.filter((m) => m.role !== '_streaming'), [task.messages]);
   // Usage state (ENG-1782): decides where "Add funds" lands and whether the
   // stopped-task cards offer auto top up. Null outside the provider (tests).
   const hubUsage = useHubUsageContext();
@@ -2937,12 +2984,11 @@ export default function ChatView({
   // when messages.length changes. Replacing `_streaming` with `assistant`
   // often leaves length unchanged, which previously skipped memory refresh.
   const contextRefreshKey = useMemo(() => {
-    const msgs = task?.messages ?? [];
+    const msgs = task.messages ?? [];
     const assistants = msgs.filter((m) => m.role === 'assistant').length;
-    return `${task?.status ?? 'idle'}:${assistants}:${msgs.length}`;
-  }, [task?.status, task?.messages]);
-  const dialogMessageCount = visibleMessages.filter((m) => ['user', 'assistant', 'error', 'provider_required'].includes(m.role)).length;
-  const streamingMsg = task.messages.find((m) => m.role === '_streaming');
+    return `${task.status ?? 'idle'}:${assistants}:${msgs.length}`;
+  }, [task.status, task.messages]);
+  const streamingMsg = useMemo(() => task.messages.find((m) => m.role === '_streaming'), [task.messages]);
   const artifactProjectPath = task.projectPath || project?.path || '';
   // Where an inline generated image (ENG-4024) is read from: the project the
   // chat runs in, whose folder is Anton's workspace. The project's slug
@@ -2960,7 +3006,6 @@ export default function ChatView({
   useEffect(() => {
     setArtifactsScope({ projectId: project?.id || '', projectPath: artifactProjectPath });
   }, [project?.id, artifactProjectPath]);
-  const taskAttachments = task.attachments || visibleMessages.flatMap((m) => m.attachments || []);
   /* The shared browser's pane shows one session: the live turn's, when its
      Browser step appears, or the one whose Browser step the person clicks.
      Past turns never open it on their own. Closing it sets null, so a pane
@@ -2973,7 +3018,9 @@ export default function ChatView({
      Browser step stays clickable, until that turn ends. */
   const [shownBrowserId, setShownBrowserId] = useState(null);
   const shownBrowserRef = useRef(null);
-  shownBrowserRef.current = shownBrowserId;
+  useInsertionEffect(() => {
+    shownBrowserRef.current = shownBrowserId;
+  });
   /* Bumped when a hand-back asks the pane to show its browser, so a pane
      that already gave up on its viewer asks again (BrowserPanel's
      `retrySignal`). */
@@ -3028,7 +3075,6 @@ export default function ChatView({
      tab it opened (`blankOpenedId`). */
   const [openingBrowser, setOpeningBrowser] = useState(false);
   const [blankOpenedId, setBlankOpenedId] = useState(null);
-  useEffect(() => { setOpeningBrowser(false); setBlankOpenedId(null); }, [task.id]);
   // A doc open beside the chat holds the right-hand column; the browser pane,
   // in any of its states, comes back when the doc closes.
   const docHoldsColumn = Boolean(docSide.doc);
@@ -3038,7 +3084,16 @@ export default function ChatView({
      not open: a blank page that asks where to go. The real pane takes its
      place as soon as the turn's Browser step arrives. */
   const [blankBrowser, setBlankBrowser] = useState(false);
-  useEffect(() => { setBlankBrowser(false); }, [task.id]);
+  // ChatView isn't keyed by task: a task change starts these three over, in
+  // the render that brings the new task, so its first paint has no pane left
+  // from the last one.
+  const [paneTaskId, setPaneTaskId] = useState(task.id);
+  if (paneTaskId !== task.id) {
+    setPaneTaskId(task.id);
+    setOpeningBrowser(false);
+    setBlankOpenedId(null);
+    setBlankBrowser(false);
+  }
   useEffect(() => { if (browserOpen) setBlankBrowser(false); }, [browserOpen]);
   const blankBrowserOpen = !pane && !docHoldsColumn && blankBrowser && !browserOpen && (host.isWeb || host.supportsInAppBrowser);
   const browserPaneOpen = browserOpen || blankBrowserOpen || openingBrowserOpen;
@@ -3072,8 +3127,10 @@ export default function ChatView({
   const heldThroughTurnRef = useRef(false);
   const stoppedFromCardRef = useRef(false);
   const streamingRef = useRef(isStreaming);
-  streamingRef.current = isStreaming;
-  if (browserHandoff && isStreaming && !stoppedFromCardRef.current) heldThroughTurnRef.current = true;
+  useInsertionEffect(() => {
+    streamingRef.current = isStreaming;
+    if (browserHandoff && isStreaming && !stoppedFromCardRef.current) heldThroughTurnRef.current = true;
+  });
   useEffect(() => { if (!isStreaming) stoppedFromCardRef.current = false; }, [isStreaming]);
   useEffect(() => {
     setBrowserHandoff(null);
@@ -3248,28 +3305,11 @@ export default function ChatView({
     setShownBrowserId(null);
   };
   const closeBlankBrowser = () => { openSeqRef.current += 1; setBlankBrowser(false); };
-  /* The pane's footer, overlay mode only: a live region, mounted whether or
-     not anything is waiting (so its first text change is heard, not its
-     first mount), plus the visible strip while something is. A hand-over
-     gets the message and no button: its whole instruction is to work in the
-     page, so a button whose only effect takes the page away is the wrong
-     offer; a plain question's button closes the pane it sits on (each panel
-     closes itself differently) and returns to the card. */
-  const browserWaitFooter = (closePane) => (browserPaneOverlay ? (
-    <>
-      <div className="sr-only" role="status" aria-live="polite">{browserWaitAnnouncement}</div>
-      {browserWaitMessage && (
-        <div className="browser-panel__wait-strip">
-          <p>{browserWaitMessage}</p>
-          {!browserWaitIsHandOver && (
-            <Button size="sm" onClick={() => { closePane(); scrollToBottom(); }}>
-              {tc('browser.overlayGoToQuestion')}
-            </Button>
-          )}
-        </div>
-      )}
-    </>
-  ) : null);
+  const browserWaitFooter = {
+    announcement: browserWaitAnnouncement,
+    message: browserWaitMessage,
+    goLabel: browserWaitIsHandOver ? null : tc('browser.overlayGoToQuestion'),
+  };
   const browserNode = (
     <>
       {(browserOpen || openingBrowserOpen) && (
@@ -3286,7 +3326,7 @@ export default function ChatView({
           onSend={onSend ? (text) => onSend(text) : undefined}
           onDraft={(text) => setComposerPrefill((prev) => ({ text, bump: (prev?.bump || 0) + 1, append: true }))}
           onOpenUrl={openUrlInTask}
-          footer={browserWaitFooter(closeBrowserPanel)}
+          footer={browserPaneOverlay ? <BrowserWaitFooter {...browserWaitFooter} onGo={() => { closeBrowserPanel(); scrollToBottom(); }} /> : null}
         />
       )}
       {blankBrowserOpen && (
@@ -3298,7 +3338,7 @@ export default function ChatView({
           onOpenUrl={openUrlInTask}
           onClose={closeBlankBrowser}
           dock={browserDock}
-          footer={browserWaitFooter(closeBlankBrowser)}
+          footer={browserPaneOverlay ? <BrowserWaitFooter {...browserWaitFooter} onGo={() => { closeBlankBrowser(); scrollToBottom(); }} /> : null}
         />
       )}
     </>
@@ -3349,12 +3389,9 @@ export default function ChatView({
   ) : null;
   // The floating Expand button's spot, when it shows; the icons sit beside it.
   const expandShown = !pane && !railHidden && !(effectiveRailOpen || railOverlayOpen);
-  // A phone's top bar already names the task, and its title opens the task
-  // menu (MobileShell's 'anton:open-task-menu'), so the chat starts with the
-  // conversation, not a second header. Rename edits the title in place, so
-  // the header comes back for as long as that takes.
-  const showHeader = !pane && (!isMobile || titleEditing);
-  const headerRows = showHeader
+  // The header takes a grid row only when it renders inside the chat.
+  const headerTarget = useContext(MobileChatHeaderTarget);
+  const headerRows = !pane && !headerTarget
     ? (phoneDock ? 'grid-rows-[auto_auto_1fr]' : 'grid-rows-[auto_1fr]')
     : (phoneDock ? 'grid-rows-[auto_1fr]' : 'grid-rows-[1fr]');
   /* The web browser takes a while to wake, so a task that used it starts it
@@ -3631,6 +3668,13 @@ export default function ChatView({
   // Quick edits from the artifact viewer, adjacent ones merged into one card.
   const quickEditPlan = planQuickEditCards(visibleMessages);
   const chatTranscript = useTaskTranscript(task);
+  const connectFormNavigation = formActive && task.messages?.some((m) => m?._kind === 'connect_intro');
+  const mobileNavigation = connectFormNavigation
+    ? [{ id: 'apps', label: t('chatView.header.connectAppsAndData'), onClick: onNavigateToConnectors }]
+    : [
+        project?.name && { id: 'project', label: t('chatView.header.openProject', { project: projectLabel(project) }), onClick: () => onOpenProject?.(project) },
+        { id: 'projects', label: t('chatView.header.allProjects'), onClick: onOpenProjectsList },
+      ].filter(Boolean);
 
   return (
     <ChatTranscriptContext.Provider value={chatTranscript}>
@@ -3667,7 +3711,7 @@ export default function ChatView({
         // for the "header + scrollable body" layout — the 1fr row pins
         // the scroll area to the column's available height, so the inner
         // overflowY can actually scroll.
-        className={`relative overflow-hidden grid ${pane ? 'grid-rows-[1fr]' : headerRows} min-w-0 min-h-0`}
+        className={`relative overflow-hidden grid ${headerRows} min-w-0 min-h-0`}
       >
         {/* Floating expand-rail button — appears on the right edge of
             the conv column when the rail is collapsed. Mirror of the
@@ -3712,12 +3756,12 @@ export default function ChatView({
             corner, staying left-aligned with the transcript below. `--titlebar-
             safe-top` is set on <main> by the shell and is 0 when the sidebar/
             rail covers the zone, so max() keeps the normal 14px padding then. */}
-        {showHeader && (<div
+        {!pane && (<ChatHeaderPlacement><div
           // Belt + suspenders: even if a flex child miscalculates by a
           // pixel, min-w-0 + overflow-hidden prevents the header from
           // visually pushing past the conv-col grid track (which is what
           // was making the icons appear to slide behind the right rail).
-          className="flex items-center justify-between pt-[max(14px,var(--titlebar-safe-top,0px))] pb-3.5 pr-7 pl-7 max-sm:pr-3.5 max-sm:pl-3.5 bg-transparent flex-shrink-0 min-w-0 overflow-hidden transition-[padding] duration-layout ease-out"
+          className="chat-route-header flex items-center justify-between pt-[max(14px,var(--titlebar-safe-top,0px))] pb-3.5 pr-7 pl-7 max-sm:pr-3.5 max-sm:pl-3.5 max-sm:py-0 bg-transparent flex-shrink-0 min-w-0 overflow-hidden transition-[padding] duration-layout ease-out"
         >
           {/* Left side: [Project] › [Task] for chat tasks, or
               [Apps] › [Task] for connect-data flows (Connect Gmail,
@@ -3727,7 +3771,8 @@ export default function ChatView({
               inject as the first assistant message — that's stable
               across the lifetime of the task whether or not the
               form is currently mounted in the rail. */}
-          <div className="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+          <div className="chat-route-heading flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
+            {!isMobile && <div className="chat-route-ancestors contents">
             {(() => {
               // The "Apps" crumb only makes sense while the form
               // panel is on screen — the user is mid-flow connecting
@@ -3736,11 +3781,10 @@ export default function ChatView({
               // pinned to a project, so the breadcrumb pivots to the
               // standard `Projects > <project>` shape and the Apps
               // context falls away.
-              const hasConnectIntro = Array.isArray(task?.messages)
-                && task.messages.some((m) => m && m._kind === 'connect_intro');
-              if (hasConnectIntro && formActive) {
+              if (connectFormNavigation) {
                 return (
                   <CrumbButton
+                    className="max-sm:min-h-11"
                     label={t('chatView.header.apps')}
                     onClick={() => onNavigateToConnectors?.()}
                     title={t('chatView.header.connectAppsAndData')}
@@ -3750,6 +3794,7 @@ export default function ChatView({
               return (
                 <>
                   <CrumbButton
+                    className="max-sm:min-h-11"
                     label={t('chatView.header.projects')}
                     onClick={() => onOpenProjectsList?.()}
                     title={t('chatView.header.allProjects')}
@@ -3758,6 +3803,7 @@ export default function ChatView({
                     <>
                       <CrumbSep />
                       <CrumbButton
+                        className="max-sm:min-h-11"
                         label={projectLabel(project)}
                         onClick={() => onOpenProject?.(project)}
                         title={t('chatView.header.openProject', { project: projectLabel(project) })}
@@ -3768,10 +3814,11 @@ export default function ChatView({
                 </>
               );
             })()}
-            <CrumbSep />
+            </div>}
+            {!isMobile && <CrumbSep />}
             <div
               {...titleHoverProps}
-              className="flex items-center gap-1 min-w-0 flex-1"
+              className="chat-route-title flex items-center gap-1 min-w-0 flex-1 max-sm:justify-end"
             >
               {titleEditing ? (
                 <input
@@ -3848,10 +3895,10 @@ export default function ChatView({
                     // inline — resting/hover background+color moved to className
                     // so hover: can win (see the rail-toggle button above for why).
                     style={{
-                      opacity: titleControlsShown ? 1 : 0,
-                      pointerEvents: titleControlsShown ? 'auto' : 'none',
+                      opacity: isMobile || titleControlsShown ? 1 : 0,
+                      pointerEvents: isMobile || titleControlsShown ? 'auto' : 'none',
                     }}
-                    className={`w-[22px] h-[22px] rounded-[5px] border-0 inline-grid place-items-center flex-shrink-0 cursor-pointer transition-[opacity,color,background] duration-hover ease-[ease] [-webkit-app-region:no-drag] text-ink-3 hover:text-ink hover:bg-surface-2 ${settingsOpen ? 'bg-surface-2' : 'bg-transparent'}`}
+                    className={`w-[22px] h-[22px] max-sm:w-11 max-sm:h-11 rounded-[5px] border-0 inline-grid place-items-center flex-shrink-0 cursor-pointer transition-[opacity,color,background] duration-hover ease-[ease] [-webkit-app-region:no-drag] text-ink-3 hover:text-ink hover:bg-surface-2 ${settingsOpen ? 'bg-surface-2' : 'bg-transparent'}`}
                   >
                     {Ico.moreVert(14)}
                   </button>
@@ -3865,13 +3912,14 @@ export default function ChatView({
               title now (above) so it stays visually attached to the
               task it acts on. */}
           <div className="flex items-center gap-1 flex-shrink-0" />
-        </div>)}
+        </div></ChatHeaderPlacement>)}
         {/* Task menu — anchored to the kebab next to the title.
             Items: Pin/Unpin · Rename · Delete. Move-to-project,
             Schedule and Turn-into-skill are intentionally excluded
             here — the focused three-action set matches the project
             detail header's pattern. */}
         <TaskMenu
+          navigationItems={isMobile ? mobileNavigation : undefined}
           task={task}
           projects={projects}
           agentLabel={agentLabel}
@@ -3916,7 +3964,7 @@ export default function ChatView({
           stick={stick}
           minimap={!pane}
           scrollProps={{ 'data-scroll': 'true' }}
-          className={`scroll-clean ${pane ? 'pt-4' : 'pt-8'} bg-transparent [-webkit-app-region:no-drag] select-text`}
+          className={`scroll-clean ${pane ? 'pt-4' : 'pt-8 max-sm:pt-4'} bg-transparent [-webkit-app-region:no-drag] select-text`}
         >
           <div className="chat-transcript-col chat-column flex flex-col gap-7">
             {task.hasMoreMessages && (
@@ -4722,7 +4770,7 @@ export default function ChatView({
                       />
                     );
                   })()}
-                  {m.incompleteReason && (
+                  {shownStopReason(m.incompleteReason) && (
                     // role="note": a saved answer's notice must not be announced again on every reload.
                     // A Stop is the person's own choice, so it reads as a plain note, not a warning.
                     <Alert
@@ -4732,7 +4780,7 @@ export default function ChatView({
                       className="mt-2"
                       data-testid="incomplete-reason"
                     >
-                      {t(INCOMPLETE_REASON_KEYS[m.incompleteReason] || 'chatView.incomplete.fallback')}
+                      {t(INCOMPLETE_REASON_KEYS[m.incompleteReason])}
                     </Alert>
                   )}
                 </AnswerTurn>

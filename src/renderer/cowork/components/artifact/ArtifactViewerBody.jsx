@@ -141,8 +141,6 @@ export function ArtifactViewerBody({
     open: commentsOpen,
     enabled: commentsEnabled,
     inboxOpen,
-    markersShown,
-    setMarkersShown,
     onToggle: toggleComments,
     userDir: commentUserDir,
     reportId: commentReportId,
@@ -181,12 +179,9 @@ export function ArtifactViewerBody({
   // Once the preview has painted, prepare the HTML editor during idle time.
   // The first Edit click is then a surface swap, not a second parse/download;
   // after visiting Edit we keep both iframes alive for instant mode changes.
+  if (editorKey && retainedEditorKey !== editorKey && showEditor) setRetainedEditorKey(editorKey);
   useEffect(() => {
-    if (!editorKey || retainedEditorKey === editorKey) return undefined;
-    if (showEditor) {
-      setRetainedEditorKey(editorKey);
-      return undefined;
-    }
+    if (!editorKey || retainedEditorKey === editorKey || showEditor) return undefined;
     if (!iframeReady) return undefined;
     const prepare = () => setRetainedEditorKey(editorKey);
     if (typeof window.requestIdleCallback === 'function') {

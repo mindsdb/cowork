@@ -28,16 +28,12 @@
       "servedModelAlso": "Ebenfalls verwendet: {models}"
     },
     "incomplete": {
-      "spendCeiling": "Vorzeitig beendet: Diese Aufgabe hat ihr Token-Budget erreicht.",
-      "roundCap": "Vorzeitig beendet: Diese Aufgabe hat ihr Schrittlimit erreicht.",
-      "handbackBudget": "Vorzeitig beendet: Die automatischen Fortsetzungen waren aufgebraucht, bevor die Aufgabe abgeschlossen war.",
-      "handbackVerifierFailure": "Vorzeitig beendet: Der Agent konnte nicht bestätigen, dass die Aufgabe abgeschlossen ist.",
-      "handbackStuck": "Vorzeitig beendet: Der Agent kam bei der Aufgabe nicht weiter.",
-      "retryExhausted": "Vorzeitig beendet: Die Aufgabe ist wiederholt fehlgeschlagen.",
+      "spendCeiling": "Beim Token-Limit dieser Aufgabe angehalten. Antworten Sie „weiter“, um dort fortzufahren, wo sie aufgehört hat.",
+      "roundCap": "Beim Schrittlimit dieser Aufgabe angehalten. Antworten Sie „weiter“, um dort fortzufahren, wo sie aufgehört hat.",
+      "timeLimit": "Beim Zeitlimit dieser Aufgabe angehalten. Antworten Sie „weiter“, um dort fortzufahren, wo sie aufgehört hat.",
       "questionUnanswered": "Vorzeitig beendet: Eine Frage wurde nicht beantwortet.",
-      "contentFilter": "Vorzeitig beendet: Der Inhaltsfilter des Modells hat eine Antwort blockiert.",
-      "userStopped": "Gestoppt.",
-      "fallback": "Vor dem Abschluss beendet."
+      "contentFilter": "Der Sicherheitsfilter des Modells hat einen Teil dieser Antwort blockiert. Formulieren Sie die Anfrage anders.",
+      "userStopped": "Gestoppt."
     },
     "figureFile": {
       "attachedFile": "Angehängte Datei",
@@ -300,6 +296,7 @@
     "attachment": {
       "connector": "Connector",
       "image": "Bild",
+      "imageRef": "Bild {n}",
       "file": "Datei",
       "queued": "In Warteschlange",
       "remove": "Anhang entfernen"
@@ -707,6 +704,8 @@
       "placeholder": "Wählen Sie ein Beispiel oder beschreiben Sie Ihre eigene Aufgabe"
     },
     "samplePrompts": "Beispiel-Prompts",
+    "startNew": "Etwas Neues starten",
+    "allActions": "Alle Aktionen",
     "pillsAriaLabel": "Aufgabentypen",
     "own-work": {
       "chipLabel": "Ihre Arbeit",

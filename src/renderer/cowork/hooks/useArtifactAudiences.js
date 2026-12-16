@@ -135,10 +135,3 @@ export function useArtifactAudiencesState(list, { enabled = true } = {}) {
   }, [enabled, list, version]);
   return { list: filled, settled: wanted.length === 0 };
 }
-
-/** `list` with each restricted card's audience filled in, once read. */
-export function useArtifactAudiences(list, options) {
-  return useArtifactAudiencesState(list, options).list;
-}
-
-export default useArtifactAudiences;

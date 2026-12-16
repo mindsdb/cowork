@@ -1,16 +1,18 @@
+import ProjectPicker from './components/ProjectPicker';
 import { diagnostic } from '../../shared/diagnostics';
 import { planFailureFields } from './lib/subscriptionPlan';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import Ico from './components/Icons';
 import MoveToProjectModal from './components/MoveToProjectModal';
-import { pickConnectWelcome } from './lib/connectWelcomes';
 import { connectSpecFor, desktopOnlyOffer, mayConnectThroughChat, toCustomConnectionRows } from './lib/customConnect';
 import { composerConnectorList } from './lib/composerConnectors';
 import { toDatasourceRows } from './lib/datasourceConnectionRows';
 import { buildCustomConnectorRequest } from './lib/customConnectorRequest';
 import { isAntonConfigError, normalizeAntonError } from './lib/antonErrors';
 import { mergeTasksFromServer } from './lib/mergeTasks';
+import { createTaskListRefresher, startedCids } from './lib/taskListRefresh';
+import { keepsTurnWithoutText } from './lib/stopReasons';
 import { resolveConversationLoadState } from './lib/conversationLoadingGate';
 import { mergeMessagePage, reconcilePaginationState, knownRowIds } from './lib/mergeMessagePage';
 import {
@@ -27,8 +29,8 @@ import ThemeModal from './components/ThemeModal';
 import AppShell from './components/AppShell';
 import { ConfirmModal } from './components/ConfirmModal';
 import { ProjectDeleteImpactNote, OTHERS_WORK, useProjectDeleteImpact } from './components/project/ProjectDeleteImpactNote';
-import { Modal, ModalHeader, ModalBody, ModalFooter } from './components/ui/Modal';
-import { Button, EmptyState, Tooltip } from './components/ui';
+import { Modal, ModalHeader, ModalBody } from './components/ui/Modal';
+import { EmptyState, Tooltip } from './components/ui';
 import { ToastProvider, useToastManager } from './components/ui/Toast';
 import HomeView from './views/HomeView';
 import GalleryColumn from './components/gallery/GalleryColumn';
@@ -98,6 +100,11 @@ import { getDocsEnabled } from '../lib/docsEnabled';
 import { clearDraft, getDraft, moveDraft, setDraft } from './lib/draftStore';
 import { carryToCode, codeDraftText } from './lib/modeSwitchDraft';
 import { takeDocContext } from './lib/docViewContext';
+import {
+  isPendingFileAttachment,
+  isReferenceOnlyAttachment,
+  resolveComposerAttachmentsForSend,
+} from './lib/resolveComposerAttachments';
 import { clearDraftAttachments, getDraftAttachments, reloadDraftAttachmentsAfterPurge, setDraftAttachments } from './lib/draftAttachments';
 import { useReturnToConnectors } from './hooks/useReturnToConnectors';
 import { useDraftAttachments } from './hooks/useDraftAttachments';
@@ -145,13 +152,13 @@ import { shouldKeepAwake } from './lib/scheduleKeepAwake';
 import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessionResult, fetchConversationStatus, fetchOlderMessages, fetchConversationList, fetchProjects, fetchArtifactsStrict, fetchSettings, fetchHealth,
          createProject, updateSettings, streamNewSession, streamMessage,
          streamDataVaultSubmission,
-         allocateConversationId, uploadAttachments, openBrowserAt,
+         allocateConversationId, openBrowserAt,
          deleteAttachment, searchCowork, fetchPins, pinTask, unpinTask,
          recordTaskVisit,
-         runScheduleNow, fetchScheduleRuns, fetchDatasources, MOCK_DATA,
-         renameConversation, deleteConversation, deleteConversationTurn, moveConversation, moveTaskToProject,
+         runScheduleNow, fetchScheduleRuns, fetchDatasources,
+         renameConversation, deleteConversation, deleteConversationTurn, moveTaskToProject,
          deleteProject, cancelScratchpad, cancelResponse, fetchConnector,
-         fetchSavedConnection, deleteDatasource, deletePickedFile,
+         deleteDatasource,
          fetchInFlightStatus, tailInFlight, fetchInFlightList, submitAnswer,
          fetchRecommendedModels, createConversation, revealInferenceKey,
          SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps} from './api';
@@ -161,13 +168,11 @@ import { rebaseFigureSources } from './lib/figureSources';
 import { frameScheduler } from './lib/frameScheduler';
 import {
   stripStreaming,
-  reconcileTaskMessages,
   removeThinkingPlaceholder,
   withThinkingPlaceholder,
   markActivityDone,
   applySessionMessages,
   persistTurnState,
-  mergeConvTurns,
   removeConvTurnsFor,
 } from './lib/conversationHistory';
 import { noteArtifactsFromSteps, onArtifactDeleted, onArtifactRenamed, revalidate as revalidateArtifactsStore } from './lib/artifactsStore';
@@ -179,7 +184,7 @@ import { isOrphanUser } from './lib/turnVisibility';
 import { isArtifactTipDismissed, dismissArtifactTip, dismissIfUntouched } from './components/onboarding/onboardingStore';
 import { recommendedModelOptions, providerValueToType,
          mergeRecommendedModels, routerPlanningModel, effectiveRoleModel, effectiveRoleProvider, jevOffForZdr } from './lib/settingsTransform';
-import { trackDataSourceConnected, trackArtifactBuilt, trackAgentSessionStarted, trackNewTaskMessageSent, sendWithStartVia, trackAppInstalled, trackFirstQuery, trackFirstResponse, classifyFirstResponse, trackTurnFailed, trackCodeViewOpened } from './lib/analytics';
+import { trackDataSourceConnected, trackAgentSessionStarted, trackNewTaskMessageSent, sendWithStartVia, trackAppInstalled, trackFirstQuery, trackFirstResponse, classifyFirstResponse, trackTurnFailed, trackCodeViewOpened } from './lib/analytics';
 import { addonEligibility } from './lib/addons';
 import { useAddons } from './hooks/useAddons';
 import { classifyStart } from './components/onboarding/completion';
@@ -306,20 +311,6 @@ function describeConnectFormState(state) {
     '[connect form state — Anton-only context, do not echo back]',
     ...lines,
   ].join('\n');
-}
-
-function isPendingFileAttachment(a) {
-  return !!(a && a.pendingFile instanceof File);
-}
-
-// Google-Drive-picked files aren't uploaded bytes — the agent reads them
-// directly via the connector's persisted `_picked_files` grant (see
-// cowork-server's harness integration_guidance), independent of any one
-// message. The chip is a visual confirmation only, so it must never be
-// resolved to an upload or sent as a real attachment id. Notion pages work the
-// same way: the agent reads them with its notion-fetch tool.
-function isReferenceOnlyAttachment(a) {
-  return !!(a && (a.source === 'gdrive' || a.source === 'notion'));
 }
 
 // Activation gate (ENG-736): fire from the chat send/reply terminal handlers,
@@ -524,32 +515,6 @@ export async function resolvePendingAnswer({ steps, conversationId, text, submit
   // later: release and send it, rather than silently swallowing the text.
   if (status) return { action: 'send', release: true, questionId: pending.question_id };
   return { action: 'consumed' };
-}
-
-async function resolveComposerAttachmentsForSend(projectName, sessionId, attachments) {
-  const list = Array.isArray(attachments) ? attachments : [];
-  const pending = list.filter(isPendingFileAttachment);
-  const reference = list.filter(isReferenceOnlyAttachment);
-  const rest = list.filter((a) => !isPendingFileAttachment(a) && !isReferenceOnlyAttachment(a));
-  if (pending.length) {
-    if (!projectName || !sessionId) {
-      throw new Error(tApp('attachments.needSavedConversation'));
-    }
-    if (String(sessionId).startsWith('tmp-')) {
-      throw new Error(tApp('attachments.waitForStart'));
-    }
-  }
-  let uploaded = [];
-  if (pending.length) {
-    const files = pending.map((p) => p.pendingFile);
-    uploaded = await uploadAttachments(files, { projectName, sessionId });
-  }
-  // `reference` chips ride along for display (so the sent message's chat
-  // history still shows which Drive files were relevant) but are excluded
-  // from attachmentIds — there is no backend attachment record for them.
-  const resolved = [...rest, ...uploaded];
-  const merged = [...resolved, ...reference];
-  return { merged, attachmentIds: resolved.map((x) => x.id), reference };
 }
 
 // Google-Drive-picked files carry no real attachment id (see
@@ -1339,6 +1304,18 @@ function AppCore() {
   // a stream that dies with no terminal pins the slot forever, so the in-flight
   // poll releases it once the server lists then stops listing the task.
   const staleReservationRef = useRef({ cid: null, misses: 0, seen: false, lastMissAt: 0 });
+  // Every stream site reserves its turn here. The tally above belongs to the
+  // turn before, and nothing cleared it when that turn ended: with no poll in
+  // between (the heartbeat stops once nothing is in flight), a follow-up in the
+  // same conversation inherited its `seen`. The poll then read this turn's
+  // registration lag as the previous turn vanishing, counted its events for
+  // nothing, and reaped the live stream at two misses: the indicator went, the
+  // next message started a second turn the server refused (ENG-5257).
+  const reserveStreamSlot = (cid) => {
+    activeStreamingTaskIdRef.current = cid;
+    activeStreamProducedRef.current = false; // fresh stream: no events yet
+    staleReservationRef.current = { cid: null, misses: 0, seen: false, lastMissAt: 0 };
+  };
 
   // Serializes refreshInFlightSet so overlapping interval/focus polls can't
   // double-count a miss (see the wrapper below).
@@ -1353,6 +1330,32 @@ function AppCore() {
   // Live steps per task, so handleSendInTask can see a pending question
   // without threading stream state through the composer.
   const liveStepsRef = useRef({});
+
+  // Drops any pending question these conversations were blocked on, so the
+  // composer stops redirecting typed text into a question nobody can answer
+  // any more. Called from every terminal path (done, error, cancel, Stop) —
+  // including for `cancelled`, which the stream call sites bail out on before
+  // handleStreamError ever runs.
+  const releaseLiveSteps = useCallback((ids) => {
+    (ids || []).forEach((tid) => { if (tid) delete liveStepsRef.current[tid]; });
+  }, []);
+
+  // Same, plus every alias of the conversation. Stop only knows the adopted
+  // id, but a stream that started on a `tmp-…` id wrote its steps under BOTH
+  // keys, and the pre-adoption one is unreachable by name once the task has
+  // been renamed — it would leak in the map forever. The aliases hold the
+  // identical steps array (the only writer is updateLiveStepsAndDrainQueue,
+  // which assigns the same reference to every id), so value identity is
+  // exactly the alias set.
+  const releaseLiveStepsWithAliases = useCallback((taskId) => {
+    if (!taskId) return;
+    const dying = liveStepsRef.current[taskId];
+    delete liveStepsRef.current[taskId];
+    if (!dying) return;
+    Object.keys(liveStepsRef.current).forEach((key) => {
+      if (liveStepsRef.current[key] === dying) delete liveStepsRef.current[key];
+    });
+  }, []);
 
   // question_id values we've already drained a pre-existing queue for.
   // Explicit one-shot guard rather than relying on "the queue is already
@@ -1439,8 +1442,19 @@ function AppCore() {
     refetchConversationMessages(cid);
   }), [hasLiveTurnHere, refetchConversationMessages]);
 
+  // The task list, refreshed in the background whenever someone is about to
+  // look at it, so work done in another window or on another device shows
+  // without waiting (ENG-5491). Throttled, one request at a time.
+  const refreshTaskList = useMemo(() => createTaskListRefresher(() => fetchSessions().then((data) => {
+    if (Array.isArray(data)) setTasks((prev) => mergeTasksFromServer(data, prev).filter((t) => !deletedTaskIdsRef.current.has(t.id)));
+  })), []);
+
   const reconcileInFlight = useCallback(async () => {
+    const reservationAtStart = staleReservationRef.current;
     const items = await fetchInFlightList();
+    // Polls are serialized. A new reservation replaces the tally even for the
+    // same conversation, so this snapshot could mark a later turn as seen.
+    if (reservationAtStart !== staleReservationRef.current) return;
     // A failed poll returns null, NOT [] — don't reconcile: treating it as "server
     // reports nothing" would clear inFlightSet and count a false miss, so two blips
     // could abort a healthy turn. Skip; the tally is preserved for the next poll.
@@ -1521,18 +1535,22 @@ function AppCore() {
       // refetch that conversation's messages so the UI catches up.
       const next = new Set(inFlightIds);
       const finished = finishedCids(prev, inFlightIds, activeStreamingTaskIdRef.current);
-      if (finished.length > 0) {
+      const started = startedCids(prev, inFlightIds);
+      if (finished.length > 0 || started.length > 0) {
         // Defer the refetch so we don't synchronously trigger a
         // re-render storm.
         setTimeout(() => {
           finished.forEach((cid) => {
             refetchConversationMessages(cid);
           });
+          // A turn that started or ended elsewhere moves its task in the list
+          // (or adds it, when it is new): refresh the list too (ENG-5491).
+          refreshTaskList({ force: true });
         }, 0);
       }
       return next;
     });
-  }, [abortStream, hasLiveTurnHere, refetchConversationMessages]);
+  }, [abortStream, refetchConversationMessages, refreshTaskList, releaseLiveStepsWithAliases]);
 
   const refreshInFlightSet = useCallback(async () => {
     // Coalesce overlapping polls (5s interval + focus refresh) so two concurrent
@@ -1572,10 +1590,18 @@ function AppCore() {
   // is evaluated at render time and would TDZ-throw otherwise.
   useEffect(() => {
     refreshInFlightSet();
-    const onFocus = () => { refreshInFlightSet(); };
+    // Coming back to the window (or to the tab, or to the phone app, where
+    // there is no window focus) is when work done elsewhere is looked for:
+    // refresh what is running and the task list (ENG-5491).
+    const onFocus = () => { refreshInFlightSet(); refreshTaskList(); };
+    const onVisible = () => { if (document.visibilityState === 'visible') onFocus(); };
     window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
-  }, [refreshInFlightSet]);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [refreshInFlightSet, refreshTaskList]);
 
   // Stray-drop guard: a file dropped OUTSIDE a registered dropzone would
   // otherwise make the (Electron) window navigate to / open the file.
@@ -1808,32 +1834,6 @@ function AppCore() {
       },
     }));
   };
-
-  // Drops any pending question these conversations were blocked on, so the
-  // composer stops redirecting typed text into a question nobody can answer
-  // any more. Called from every terminal path (done, error, cancel, Stop) —
-  // including for `cancelled`, which the stream call sites bail out on before
-  // handleStreamError ever runs.
-  const releaseLiveSteps = useCallback((ids) => {
-    (ids || []).forEach((tid) => { if (tid) delete liveStepsRef.current[tid]; });
-  }, []);
-
-  // Same, plus every alias of the conversation. Stop only knows the adopted
-  // id, but a stream that started on a `tmp-…` id wrote its steps under BOTH
-  // keys, and the pre-adoption one is unreachable by name once the task has
-  // been renamed — it would leak in the map forever. The aliases hold the
-  // identical steps array (the only writer is updateLiveStepsAndDrainQueue,
-  // which assigns the same reference to every id), so value identity is
-  // exactly the alias set.
-  const releaseLiveStepsWithAliases = useCallback((taskId) => {
-    if (!taskId) return;
-    const dying = liveStepsRef.current[taskId];
-    delete liveStepsRef.current[taskId];
-    if (!dying) return;
-    Object.keys(liveStepsRef.current).forEach((key) => {
-      if (liveStepsRef.current[key] === dying) delete liveStepsRef.current[key];
-    });
-  }, []);
 
   // Retires ONE question from the mirror (see retireQuestionFromSteps for why
   // granularity matters), leaving anything else the conversation is blocked on
@@ -2502,7 +2502,7 @@ function AppCore() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [setSidebarCollapsed]);
 
   // After a *mouse* click on a button, drop its keyboard focus so a later
   // stray Space/Enter doesn't re-trigger that button (e.g. clicking
@@ -2594,7 +2594,7 @@ function AppCore() {
       if (carried.trim() && !getDraft('new').trim()) setDraft('new', carried);
     }
     setWorkspaceMode(next);
-  }, [codeModeEnabled, sidebarPopout, workspaceMode]);
+  }, [codeModeEnabled, sidebarPopout, workspaceMode, setNavPopoutOpen]);
   const openCode = useCallback(() => changeWorkspace('code'), [changeWorkspace]);
   // Code owns a separate task history, but its route-specific navigation is
   // rendered by the canonical Cowork sidebar instead of a second nested rail.
@@ -2967,7 +2967,7 @@ function AppCore() {
   // the previous hand-rolled banner (these need action, not a fade-out).
   useEffect(() => {
     return host.onOAuthRefreshError((payload) => {
-      toastManager.add({
+      toastManagerRef.current?.add({
         type: payload.permanent ? 'danger' : 'warning',
         timeout: 0,
         title: withBold(
@@ -2992,7 +2992,7 @@ function AppCore() {
       setServerOnline(h.status === 'ok');
     });
     return result;
-  }, [noteZdrRead]);
+  }, [noteZdrRead, setServerOnline]);
   // A held step's card can turn Approve browser steps off (its Skip approvals).
   useEffect(() => setBrowserSettingSaver(saveSettings), [saveSettings]);
 
@@ -3158,8 +3158,7 @@ function AppCore() {
 
     const streamFlush = frameScheduler(() => flushSync(flushStreaming));
 
-    activeStreamingTaskIdRef.current = taskId;
-    activeStreamProducedRef.current = false; // fresh stream: no events yet
+    reserveStreamSlot(taskId);
     const ctrl = tailInFlight(taskId, {
       fromSeq: 0, // Replay from the start — the reducer is idempotent
                   // over text deltas, and from_seq=0 keeps the rebuild
@@ -3227,7 +3226,7 @@ function AppCore() {
           if (configErrorInBody) {
             return { ...t, status: 'idle', messages: [...msgs, { role: 'provider_required', _replyToUserId: questionId }] };
           }
-          return finalContent || (finalIncompleteReason === 'user_stopped' && finalSteps.length > 0)
+          return finalContent || keepsTurnWithoutText(finalIncompleteReason, finalSteps)
             ? { ...t, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
                 _replyToUserId: questionId,
@@ -3522,7 +3521,7 @@ function AppCore() {
       ? prev.map((t) => (t.id === id ? patch(t) : t))
       : [patch(fresh), ...prev]));
     if (cutCommitted) settleCut();
-  }, [reconnectInFlight, settingUpHere]);
+  }, [reconnectInFlight, settingUpHere, hasLiveTurnHere]);
 
   // Show the conversation the `/c/:id` route resolved, and hydrate it.
   const openConversation = useCallback((id, loaded) => {
@@ -3531,13 +3530,13 @@ function AppCore() {
     hydrateConversation(id, loaded);
   }, [hydrateConversation]);
 
-  const newTask = () => {
+  const newTask = useCallback(() => {
     if (sidebarPopout) setNavPopoutOpen(false);
     setWorkspaceMode('cowork');
     setActiveTaskId(null);
     setComposerPrefill(null);
     setRoute('home');
-  };
+  }, [sidebarPopout, setNavPopoutOpen]);
 
   const handleNavigateHomeWithPrefill = (text, projectName) => {
     setWorkspaceMode('cowork');
@@ -3572,220 +3571,6 @@ function AppCore() {
   const clearConnectorsHighlight = useCallback(() => setConnectorsHighlight(null), []);
   // Leaving Connectors ends it, so it never replays on the next visit.
   if (connectorsHighlight && route !== 'customize') setConnectorsHighlight(null);
-  // Modify-existing-connection flow: same chat-task + form shape as
-  // handleConnectorPicked, but skips the picker (engine is known)
-  // and pre-fills every field the renderer is allowed to see —
-  // non-secrets verbatim from the vault, secrets as the
-  // `ANTON_VAULT_KEEP` sentinel. Saving via the existing submission
-  // path runs the server-side merge: any field still carrying the
-  // sentinel resolves to its prior on-disk value, so the user only
-  // re-types what they actually want to change.
-  const handleModifyConnection = async (connection) => {
-    if (!connection?.engine) return;
-    // Connector spec + saved record fetched in parallel — both feed
-    // into the injected form. The spec gives us field shape (types,
-    // labels, descriptions, secret flags); the saved record gives
-    // us the values to pre-fill.
-    const [full, savedRaw] = await Promise.all([
-      fetchConnector(connection.engine).catch((e) => {
-        diagnostic("renderer.cowork.App", "WARNING", "connectors_failed_to_load_full_spec_for_modify", '[connectors] failed to load full spec for modify', e);
-        return null;
-      }),
-      fetchSavedConnection(connection.engine, connection.name).catch((e) => {
-        diagnostic("renderer.cowork.App", "WARNING", "connectors_failed_to_load_saved_connection_for_modify", '[connectors] failed to load saved connection for modify', e);
-        return null;
-      }),
-    ]);
-    const saved = savedRaw || { fields: {}, secureKeys: [] };
-    const savedFields = saved.fields || {};
-
-    const label = full?.label || connection.engine;
-    const tempId = 'tmp-modify-' + Date.now();
-    const hasLiteralForm = !!(full && full.form);
-
-    setTasks((prev) => [{
-      id: tempId,
-      title: tApp('modify.taskTitle', { name: connection.name || label }),
-      subtitle: tApp('common.justNow'),
-      status: hasLiteralForm ? 'idle' : 'active',
-      messages: hasLiteralForm
-        ? [
-            {
-              role: 'assistant',
-              _kind: 'connect_intro',
-              connector: {
-                id: full.id,
-                label,
-                logo: full.form?.logo || full.logo,
-                logo_color: full.form?.logo_color || full.logo_color,
-              },
-              content: tApp('modify.taskTitle', { name: connection.name || label }),
-              // Modify-specific metadata so ChatView can render the
-              // intro card with Cancel + Disconnect actions instead
-              // of the plain "fill out the form" affordance.
-              _modify: true,
-              _engine: connection.engine,
-              _existing_name: connection.name,
-              _client_only: true,
-            },
-            {
-              role: 'assistant',
-              content: tApp('modify.body', { name: connection.name }),
-              _client_only: true,
-            },
-          ]
-        : [
-            {
-              role: 'assistant',
-              content: tApp('modify.intro', { name: connection.name || label }),
-              _client_only: true,
-            },
-          ],
-      projectName: runnableSelectedProject?.name || 'general',
-      projectPath: runnableSelectedProject?.path || null,
-      model: selectedModel?.id || null,
-      reasoningEffort: selectedEffort || null,
-      attachments: [],
-    }, ...prev]);
-    setActiveTaskId(tempId);
-    setRoute('task');
-
-
-    if (hasLiteralForm) {
-      // Underscore-prefixed keys in the vault record are metadata
-      // stamps from previous saves (e.g. `_method`, `_connector_id`)
-      // — not user-typed inputs. Read what we need before filtering.
-      const savedMethodId = savedFields._method || null;
-      // Build the value map for actual user fields. Strip the meta
-      // stamps so they never render as form inputs.
-      const valueByName = Object.fromEntries(
-        Object.entries(savedFields).filter(([k]) => !k.startsWith('_'))
-      );
-
-      // Pure synthesis — the synthetic method's fields come from
-      // the saved record alone, with NO attribute borrowing from
-      // any spec method. The user's intent: "append a new option,
-      // not append to the attributes of an existing option". So we
-      // build each field from scratch using only what we know
-      // about the saved key — the key name (titlecased into a
-      // human label) and whether it was classified secret on save.
-      // The rendered form is exactly what's in the vault: same
-      // keys, no spec leakage, no surprise fields.
-      const niceLabel = (name) => String(name || '')
-        .replace(/_/g, ' ')
-        .replace(/\b\w/g, (c) => c.toUpperCase());
-
-      const syntheticFields = Object.keys(valueByName).map((k) => {
-        const isSecret = (saved.secureKeys || []).includes(k);
-        return {
-          name: k,
-          label: niceLabel(k),
-          type: isSecret ? 'password' : 'text',
-          secret: isSecret,
-          required: false,
-          default: valueByName[k],
-        };
-      });
-
-      const isMultiMethod = Array.isArray(full.form.methods) && full.form.methods.length > 0;
-      const matchedSpecMethod = isMultiMethod
-        ? (full.form.methods.find((m) => m && m.id === savedMethodId) || null)
-        : null;
-
-      let nextSpec;
-      if (isMultiMethod) {
-        // Synthesize a NEW method option with id `__edit_current__`.
-        // The original methods stay in the array untouched — the
-        // picker shows the synthetic *plus* every original, so the
-        // user can edit current values OR start fresh on any method.
-        //
-        // `_underlying_method` carries the saved method's real id
-        // through to submit. The form panel reads this and sends it
-        // as the `method` / `auth_method` to the server, so server-
-        // side validation accepts the submit (it sees a real id).
-        // OAuth submit_action / oauth metadata / actions are
-        // inherited from the matched original so the OAuth launch
-        // path still triggers when the original method was OAuth.
-        // When the saved method id no longer matches anything in
-        // the spec (renamed / removed in a connector update), we
-        // still publish the synthetic — `_underlying_method` is
-        // null and the submit falls through the agent's custom
-        // save path, which doesn't validate against the spec's
-        // method list.
-        const synthMethod = {
-          id: '__edit_current__',
-          label: tApp('modify.savedValuesLabel'),
-          description: tApp('modify.savedValuesDescription'),
-          fields: syntheticFields,
-          // No `submit_action` / `oauth` / `actions` inherited from
-          // any spec method — the synthetic stands on its own. The
-          // submit goes through the regular agent path; if the user
-          // wants to re-run OAuth (or any other launch flow), they
-          // click "Back to options" and pick the original method,
-          // which still has those affordances.
-          //
-          // Hidden marker — server-side validation rejects unknown
-          // method ids, so on submit the form panel sends the saved
-          // method's real id (resolved through `_underlying_method`)
-          // as the `method` / `auth_method`. Synthetic id stays
-          // local, used only for picker selection + state keying.
-          _underlying_method: matchedSpecMethod?.id || null,
-        };
-        nextSpec = {
-          ...full.form,
-          // ADD, don't replace. Synthetic at the front so the picker
-          // shows it first (and so `selected_method = __edit_current__`
-          // resolves to it on initial render).
-          methods: [synthMethod, ...full.form.methods],
-          selected_method: '__edit_current__',
-          engine: full.form.engine || full.id,
-          _connector_id: full.id,
-          // Saved before connection tests: the form shows the rebuild text, not fields.
-          _needs_rebuild: !!full.needs_rebuild,
-          _secure_keys: saved.secureKeys || [],
-          _modify: true,
-          _existing_name: connection.name,
-          name: connection.name,
-          user_label: saved.user_label || null,
-          logo: full.form.logo || full.logo,
-          logo_color: full.form.logo_color || full.logo_color,
-        };
-      } else {
-        // Single-method form — there's no method picker, so we just
-        // replace top-level fields with the synthetic ones. There's
-        // nothing to "go back to" anyway.
-        nextSpec = {
-          ...full.form,
-          fields: syntheticFields,
-          engine: full.form.engine || full.id,
-          _connector_id: full.id,
-          // Saved before connection tests: the form shows the rebuild text, not fields.
-          _needs_rebuild: !!full.needs_rebuild,
-          _secure_keys: saved.secureKeys || [],
-          _modify: true,
-          _existing_name: connection.name,
-          name: connection.name,
-          user_label: saved.user_label || null,
-          logo: full.form.logo || full.logo,
-          logo_color: full.form.logo_color || full.logo_color,
-        };
-      }
-      setDataVaultForm(tempId, nextSpec);
-      // Cache the spec on the connect_intro message so the bubble
-      // can re-publish it (re-open the panel) if the user closes
-      // the form and clicks the card.
-      setTasks((prev) => prev.map((t) => t.id !== tempId ? t : {
-        ...t,
-        messages: t.messages.map((m) =>
-          m && m._kind === 'connect_intro' ? { ...m, _form_spec: nextSpec } : m
-        ),
-      }));
-    } else {
-      // No registry entry — fall back to the chat-agent flow. Anton
-      // can still walk the user through the change.
-      Promise.resolve().then(() => sendFromApp(tApp('modify.chatRequest', { name: connection.name, label })));
-    }
-  };
   // Cancel a modify-flow task: drop the synthetic chat task we
   // just created and route back to the Connect Apps and Data page.
   // Modify tasks are always tmp- (we never persist them server-
@@ -4340,19 +4125,30 @@ function AppCore() {
     composerModel: selectedModel,
   });
   const gaugeCoveredByTier = gaugeModel ? settings.modelCoveredByTier?.[gaugeModel] ?? null : null;
+  // A comparison on screen runs two models; CompareView reports them here so
+  // the gauge reads both instead of the composer's pick.
+  const [gaugeCompareModels, setGaugeCompareModels] = useState(null);
+  const gaugeModels = useMemo(() => (
+    effectiveWorkspaceMode !== 'code' && gaugeCompareModels?.length
+      ? gaugeCompareModels.map((id) => ({ id, coveredByTier: settings.modelCoveredByTier?.[id] ?? null }))
+      : null
+  ), [effectiveWorkspaceMode, gaugeCompareModels, settings.modelCoveredByTier]);
   const hubUsageCtx = useMemo(() => ({
     usage: hubUsage,
     providerType: providerValueToType(settings.planningProvider) || 'minds-cloud',
     refresh: refreshHubUsage,
     model: gaugeModel,
     coveredByTier: gaugeCoveredByTier,
+    models: gaugeModels,
+    setCompareModels: setGaugeCompareModels,
+    modelLabels: settings.modelLabels,
     // Code tasks always run on MindsHub (Codex needs a MindsHub connection),
     // whatever provider chat uses, so in Code the gauge reads MindsHub usage.
     gaugeProviderType: effectiveWorkspaceMode === 'code' ? 'minds-cloud' : null,
     // Known before any usage read answers (the poll waits for this account), so
     // per-organization dismissals never fall back to the shared key on mount.
     organizationId: codeAccountUser?.orgId ?? null,
-  }), [hubUsage, settings.planningProvider, refreshHubUsage, gaugeModel, gaugeCoveredByTier, effectiveWorkspaceMode, codeAccountUser?.orgId]);
+  }), [hubUsage, settings.planningProvider, refreshHubUsage, gaugeModel, gaugeCoveredByTier, gaugeModels, settings.modelLabels, effectiveWorkspaceMode, codeAccountUser?.orgId]);
   // A finished turn spent allowance the cached usage predates, so it reads
   // past the sidecar's cache. A Code turn spends the same allowance and balance.
   const refreshUsageAfterTurn = useCallback(() => refreshHubUsage({ fresh: true }), [refreshHubUsage]);
@@ -4501,15 +4297,13 @@ function AppCore() {
     refreshSchedules().catch(() => {});
   }, [refreshSchedules]);
 
-  const attachmentProjectPath = currentTask?.projectPath || runnableSelectedProject?.path || null;
-  const attachmentProjectName = currentTask?.projectName || runnableSelectedProject?.name || null;
-  const attachmentSessionId = route === 'task' && currentTask && !String(currentTask.id).startsWith('tmp-') ? currentTask.id : null;
-
   const handleAttachFiles = (files) => {
     const { allowed, refused } = splitRefusedUploads(files);
     if (refused.length) toastManager.add({ type: 'danger', title: refusedUploadsSentence(refused) });
     const list = localFileAttachments(allowed);
     setComposerAttachments((prev) => [...prev, ...list]);
+    // The composer numbers the images among these (lib/imageRefs).
+    return list;
   };
 
   // Mutes for a chat that does not exist yet (Home, Projects).
@@ -4594,7 +4388,7 @@ function AppCore() {
       // Network blip — fall through to the cached value.
     }
     return health?.config_ready !== false;
-  }, [health]);
+  }, [health, setServerOnline]);
 
   // Coding mode (MVP, ENG-1656 follow-up): the task never goes through
   // anton/`/responses` — it's recorded (harness/model) via a direct
@@ -4952,8 +4746,7 @@ function AppCore() {
       registerStream(taskId, sessionCtrl);
       // Tag which task is mid-flight so reconcileTaskMessages can
       // tell legitimate running indicators from zombies on reload.
-      activeStreamingTaskIdRef.current = taskId;
-      activeStreamProducedRef.current = false; // fresh stream: no events yet
+      reserveStreamSlot(taskId);
       markInFlight(taskId);
     };
     // Before the session-start event, which clears the console attribution this reads.
@@ -5053,7 +4846,7 @@ function AppCore() {
           if (configErrorInBody) {
             return { ...t, id: finalId, renamedFrom: t.id, status: 'idle', messages: [...msgs, { role: 'provider_required' }] };
           }
-          return finalContent || (finalIncompleteReason === 'user_stopped' && finalSteps.length > 0)
+          return finalContent || keepsTurnWithoutText(finalIncompleteReason, finalSteps)
             ? { ...t, id: finalId, renamedFrom: t.id, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
                 content: finalContent,
@@ -5344,9 +5137,8 @@ function AppCore() {
     // before our awaits resolve sees us as "in flight." That check reads this
     // conversation's own entry: another conversation's send may take the
     // shared slot before this stream registers.
-    activeStreamingTaskIdRef.current = id;
+    reserveStreamSlot(id);
     settingUpRef.current.add(id);
-    activeStreamProducedRef.current = false; // fresh stream: no events yet
     // The next turn to end here is this message's own (sendForOwnTurn).
     opts.onStarting?.();
     // Cross-client cache: we know this conversation is about to be
@@ -5614,7 +5406,7 @@ function AppCore() {
           if (configErrorInBody) {
             return { ...t, status: 'idle', messages: [...msgs, { role: 'provider_required' }] };
           }
-          return finalContent || (finalIncompleteReason === 'user_stopped' && finalSteps.length > 0)
+          return finalContent || keepsTurnWithoutText(finalIncompleteReason, finalSteps)
             ? { ...t, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
                 content: finalContent,
@@ -6002,7 +5794,7 @@ function AppCore() {
       .filter((t) => (t.projectName || 'general') === project && /^[A-Za-z0-9_-]{1,64}$/.test(String(t.id)))
       .slice(0, 100)
       .map((t) => ({ id: t.id, title: t.title }));
-  }, [tasks, currentTask?.id, currentTask?.projectName]);
+  }, [tasks, currentTask]);
   /* Show browser from Home or Projects: the task view's pane, beside the page
      on a wide screen and over it otherwise, so the page stays usable. On the
      web it shows at once, with the start page, while the browser opens. */
@@ -6495,8 +6287,7 @@ function AppCore() {
       }));
     };
 
-    activeStreamingTaskIdRef.current = id;
-    activeStreamProducedRef.current = false; // fresh stream: no events yet
+    reserveStreamSlot(id);
     const streamFlush = frameScheduler(() => flushSync(flushStreaming));
     // Same superseded guard the other three stream sites carry, in the same
     // order: read → release → (`cancelled` bail, where the transport
@@ -6616,7 +6407,7 @@ function AppCore() {
           // finished message instead of vanishing with the live row (ENG-3554).
           const leavingTake = t.messages.find((m) => m.role === '_streaming')?.firstTake?.text || '';
           const msgs = markActivityDone(removeThinkingPlaceholder(stripStreaming(t.messages)));
-          return finalContent || (finalIncompleteReason === 'user_stopped' && finalSteps.length > 0)
+          return finalContent || keepsTurnWithoutText(finalIncompleteReason, finalSteps)
             ? { ...t, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
                 content: finalContent,
@@ -7737,9 +7528,16 @@ function AppCore() {
   // the phone breakpoint. Kept here (not in AppShell) because every handler
   // closes over App's navigation state.
   const mobileShellProps = {
+    // Opening the menu refreshes its chats in the background (ENG-5491).
+    onPeekTasks: refreshTaskList,
+    renderHomeProjectPicker: route === 'home' && !firstRun ? (closeDrawer) => (
+      <ProjectPicker projects={runnableProjects} project={runnableSelectedProject}
+        onChange={(project) => { setSelectedProject(project); closeDrawer(); }}
+        onCreateProject={(args) => handleCreateProject({ ...args, _inline: true })} />
+    ) : null,
     route,
     currentTask,
-    selectedProject,
+    selectedProject: route === 'home' ? runnableSelectedProject : selectedProject,
     tasks,
     projects,
     scheduled,
@@ -7779,22 +7577,6 @@ function AppCore() {
     navLogo: look.logo,
     navLogoWide: look.logoSource === 'org',
     navTitleHidden: look.navTitleHidden,
-    // Mobile has no room for the desktop floating-toggle-row (bottom-right,
-    // over the FAB) — the theme toggle moves into the top bar, opposite the
-    // hamburger, and the coding-mode toggle is dropped entirely rather than
-    // hunting for a second spot.
-    theme,
-    showThemeToggle: appearanceSettings.showThemeToggle !== false
-      && ['menu', 'theme'].includes(displayToggleMode(appearanceSettings, look.lockedByOrg)),
-    /* Opens Display settings only when the corner button would; otherwise it
-       flips the theme. */
-    onToggleTheme: () => {
-      if (displayToggleMode(appearanceSettings, look.lockedByOrg) === 'menu') {
-        setThemeModalOpen(true);
-      } else {
-        setTheme((t) => (t === 'dark' ? 'light' : 'dark'));
-      }
-    },
     // On a phone the voice button sits in the top bar, beside the browser's.
     callShortcut: voiceCallShortcut,
     callPays: walletCanPay(hubUsage),
@@ -7969,6 +7751,7 @@ function AppCore() {
           onRetryTasks={refreshData}
           pins={pins}
           inFlightIds={inFlightSet}
+          onPeekTasks={refreshTaskList}
           scheduledCount={scheduled.length}
           projectsCount={projects.length}
           artifactsCount={artifacts.length}
@@ -8130,7 +7913,7 @@ function AppCore() {
             onSelectTask={selectTask}
             onClearActive={clearHomeTasks}
             onSend={sendFromHomeComposer}
-            project={canRunProject(selectedProject) ? selectedProject : null}
+            project={runnableSelectedProject}
             onProjectChange={setSelectedProject}
             model={selectedModel}
             onModelChange={setSelectedModel}

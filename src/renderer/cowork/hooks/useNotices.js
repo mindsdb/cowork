@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useInsertionEffect, useRef, useState } from 'react';
 import {
   fetchNotices, markAllNoticesRead, markNoticeRead,
 } from '../api';
@@ -66,9 +66,8 @@ export function useNotices({
   const [listStatus, setListStatus] = useState('idle');
 
   const refs = useRef({});
-  Object.assign(refs.current, { onOpen, toast, closeToast, resolveSchedules, api });
   const announcedRef = useRef(new Set());
-  const sinceRef = useRef(Date.now() - CLOCK_SLACK_MS);
+  const [since] = useState(() => Date.now() - CLOCK_SLACK_MS);
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -81,7 +80,7 @@ export function useNotices({
 
   const announce = useCallback(async (list) => {
     const fresh = noticesToAnnounce(list, {
-      announced: announcedRef.current, since: sinceRef.current, now: Date.now(),
+      announced: announcedRef.current, since, now: Date.now(),
     });
     if (fresh.length === 0) return;
     for (const notice of fresh) announcedRef.current.add(notice.id);
@@ -117,7 +116,7 @@ export function useNotices({
         shown.close();
       };
     }
-  }, []);
+  }, [since]);
 
   const loadList = useCallback(async () => {
     setListStatus((s) => (s === 'ready' ? s : 'loading'));
@@ -199,7 +198,9 @@ export function useNotices({
     }
     open(notice);
   }, [open]);
-  refs.current.openNotice = openNotice;
+  useInsertionEffect(() => {
+    Object.assign(refs.current, { onOpen, toast, closeToast, resolveSchedules, api, openNotice });
+  });
 
   const markAllRead = useCallback(() => {
     const readAt = new Date().toISOString();

@@ -1391,10 +1391,6 @@
     "steer": "Réorienter",
     "removeAriaLabel": "Retirer l’instruction en file d’attente {position}"
   },
-  "slashMenu": {
-    "ariaLabel": "Commandes de Code",
-    "label": "Commandes"
-  },
   "mentionMenu": {
     "ariaLabel": "Fichiers de la tâche",
     "label": "Fichiers et dossiers de cette tâche"

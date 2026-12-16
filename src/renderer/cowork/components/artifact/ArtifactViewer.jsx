@@ -15,7 +15,7 @@ import { downloadUnavailableMessage } from '../../lib/browserDownload';
 // popover, backed by the usePublish state machine — so this component is
 // just chrome + preview.
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useInsertionEffect } from 'react';
 import {
   allocateConversationId,
   sendablePicks,
@@ -29,6 +29,7 @@ import Ico from '../Icons';
 import { deleteArtifactWithPage } from '../../lib/artifactDelete';
 import { useArtifactAuthorship } from '../../hooks/useArtifactAuthorship';
 import { downloadArtifactFile } from '../../lib/artifactDownload';
+import { useArtifactMultiFile } from './useArtifactMultiFile';
 import { fetchAuthenticatedResponse } from '../../lib/authenticatedResource';
 import {
   // Aliased: the component keeps its own `artifactRef` (a React ref).
@@ -104,7 +105,6 @@ import './artifactWorkspace.css';
 import {
   artifactExtension,
   countCsvRows,
-  draftNavigationIsAuthorized,
   draftPreviewErrorMessage,
   isTextArtifact,
   isAbsoluteArtifactPreviewUrl,
@@ -173,7 +173,6 @@ export function ArtifactViewer({
   const orgMode = useOrgMode();
   const liveApps = useLiveApps();
   const actionPath = artifact?.canonicalPath || artifact?.file_path || artifact?.path || '';
-  const displayPath = artifact?.displayPath || actionPath;
   const disabledReason = artifact?.actionDisabledReason || '';
   const hasActionPath = !!actionPath && !disabledReason;
   const draftPreviewUrl = artifact?.draftUrl || '';
@@ -226,7 +225,6 @@ export function ArtifactViewer({
   // "Open in a browser tab" failures: shown beside the preview, never in its
   // place, and cleared when another artifact opens.
   const [tabError, setTabError] = useState('');
-  useEffect(() => { setTabError(''); }, [open, artifact?.id]);
   // The preview's signed link has expired: pages and files the draft loads
   // from now on are refused until a reload asks for a new link.
   const [draftLinkExpired, setDraftLinkExpired] = useState(false);
@@ -260,7 +258,9 @@ export function ArtifactViewer({
   // The inbox controls keep their boolean interface. Opening the inbox
   // replaces Stats; closing it leaves Stats alone.
   const sidePanelRef = useRef(sidePanel);
-  sidePanelRef.current = sidePanel;
+  useInsertionEffect(() => {
+    sidePanelRef.current = sidePanel;
+  });
   const setLayerRef = useRef(null);
   const setInboxOpen = useCallback((next) => {
     const value = typeof next === 'function' ? next(sidePanelRef.current === 'comments') : next;
@@ -302,11 +302,17 @@ export function ArtifactViewer({
   // a late report would reopen a closed viewer or swap the one on screen
   // (ENG-3070). Refs are written during render so a close is seen immediately.
   const openRef = useRef(open);
-  openRef.current = open;
+  useInsertionEffect(() => {
+    openRef.current = open;
+  });
   const artifactRef = useRef(artifact);
-  artifactRef.current = artifact;
+  useInsertionEffect(() => {
+    artifactRef.current = artifact;
+  });
   const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
+  useInsertionEffect(() => {
+    onChangeRef.current = onChange;
+  });
   // A name shown before the lists catch up — a rename here or one made
   // elsewhere — for this artifact and the title its props had then. A new
   // title in props (the lists caught up) or another artifact drops it.
@@ -400,7 +406,9 @@ export function ArtifactViewer({
   // editor), Comments and Stats, each a tab on the panel rail with its own
   // side panel; Live edit and Comments are remembered on this device.
   const { layers, setLayer, restoreLayers } = useViewerLayers();
-  setLayerRef.current = setLayer;
+  useInsertionEffect(() => {
+    setLayerRef.current = setLayer;
+  });
   // Comments asked for from outside: on for this open only, not remembered.
   // Closing puts the remembered layers back for the next open.
   useEffect(() => {
@@ -420,11 +428,16 @@ export function ArtifactViewer({
   const sidePanelId = useId();
   const { layout, toggle: toggleLayout, modalProps } = useViewerModal(open);
   // The bar takes the caret when the viewer opens (QuickEditBar), once per open.
-  const [barFocusRequest, setBarFocusRequest] = useState(0);
-  const barFocusUsed = useRef(0);
   // Not when compact, where on a phone the caret brings the keyboard up over
   // the artifact before the person has seen it.
-  useEffect(() => { if (open && !compact) setBarFocusRequest((n) => n + 1); }, [open, artifact?.id, compact]);
+  const [barFocusRequest, setBarFocusRequest] = useState(open && !compact ? 1 : 0);
+  const barFocusUsed = useRef(0);
+  const barFocusKey = `${open}:${artifact?.id}:${compact}`;
+  const [barFocusKeySeen, setBarFocusKeySeen] = useState(barFocusKey);
+  if (barFocusKeySeen !== barFocusKey) {
+    setBarFocusKeySeen(barFocusKey);
+    if (open && !compact) setBarFocusRequest((n) => n + 1);
+  }
   const [sourceOffPrompt, setSourceOffPrompt] = useState(false);
   // Fallback target for a repair: a brand-new chat. Used when the viewer has no
   // host chat (opened from the artifacts list) and the host either offers no
@@ -436,19 +449,17 @@ export function ArtifactViewer({
     [artifact?.id, workspace.supported, conversationId, open],
   );
   // Both are per repair, and this component outlives an artifact switch.
-  useEffect(() => {
+  const repairKey = `${workspace.repair?.id}:${artifact?.id}`;
+  const [repairKeySeen, setRepairKeySeen] = useState(repairKey);
+  if (repairKeySeen !== repairKey) {
+    setRepairKeySeen(repairKey);
     setRepairNoticeError('');
     setBlockedBy(null);
-  }, [workspace.repair?.id, artifact?.id]);
-  /* Hides the unsaved-edit prompt when the host closes the viewer or switches
-     the artifact, since the workspace resets that draft on the same change. */
-  useEffect(() => {
-    setClosePrompt(null);
-  }, [open, artifact?.id]);
+  }
 
   const notifyUnreadFeedback = useCallback(() => {
     setFeedbackNotice(t('viewer.newFeedback'));
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     if (!feedbackNotice) return undefined;
@@ -474,7 +485,9 @@ export function ArtifactViewer({
   // slow connection — and swapping `src` then reloads the page the user is
   // looking at just to add an inert bridge (ENG-3070).
   const commentLayerRequestedRef = useRef(commentLayerRequested);
-  commentLayerRequestedRef.current = commentLayerRequested;
+  useInsertionEffect(() => {
+    commentLayerRequestedRef.current = commentLayerRequested;
+  });
   // Whether the mounted preview was loaded with the bridge.
   const commentLayerMountedRef = useRef(false);
   // Where the editor was when Live edit went off, for a comment-layer reload
@@ -523,9 +536,13 @@ export function ArtifactViewer({
   // diagnostics above. Its Submit goes to the chat (onInlineSubmit), and
   // the viewer closes so the reply is in sight.
   const onInlineSubmitRef = useRef(onInlineSubmit);
-  onInlineSubmitRef.current = onInlineSubmit;
+  useInsertionEffect(() => {
+    onInlineSubmitRef.current = onInlineSubmit;
+  });
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  useInsertionEffect(() => {
+    onCloseRef.current = onClose;
+  });
   const submitFromViewer = useCallback((submission) => {
     if (!onInlineSubmitRef.current) return;
     onInlineSubmitRef.current(artifactRef.current, submission);
@@ -550,7 +567,7 @@ export function ArtifactViewer({
   const blockedComment = useMemo(() => {
     if (!blockedBy?.commentThreadId) return '';
     const thread = (comments.threads || [])
-      .find((item) => item.id === blockedBy.commentThreadId);
+      .find((item) => item.id === blockedBy?.commentThreadId);
     const text = (thread?.payload?.text || '').trim();
     return text.length > 60 ? `${text.slice(0, 60)}…` : text;
   }, [blockedBy?.commentThreadId, comments.threads]);
@@ -638,6 +655,7 @@ export function ArtifactViewer({
     setLayer('stats', on);
   };
 
+  const { exitMode: exitCommentMode, enterModeWhenReady: enterCommentModeWhenReady } = layer;
   // The Comments layer drives the comments chrome. Turned on (or restored on
   // open, once comments are available) it opens with the inbox and markers;
   // turned off it leaves comment mode and closes the inbox.
@@ -649,23 +667,24 @@ export function ArtifactViewer({
       setSidePanel('comments');
       if (commentModeOnOpenRef.current) {
         commentModeOnOpenRef.current = false;
-        layer.enterModeWhenReady?.();
+        enterCommentModeWhenReady?.();
       }
       return;
     }
     commentModeOnOpenRef.current = false;
-    layer.exitMode();
+    exitCommentMode();
     setCommentsOpen(false);
     setSidePanel((current) => (current === 'comments' ? null : current));
     setTextSelection(null);
-  }, [open, layers.comments, commentsEnabled, layer.exitMode, layer.enterModeWhenReady]);
+  }, [open, layers.comments, commentsEnabled, exitCommentMode, enterCommentModeWhenReady]);
 
+  const { refreshRepair, save: saveSource } = workspace;
   useEffect(() => {
     if (!open || workspace.repair?.status !== 'queued') return undefined;
     let cancelled = false;
     const poll = async () => {
       try {
-        const detail = await workspace.refreshRepair();
+        const detail = await refreshRepair();
         if (!cancelled && detail?.repair?.status === 'queued') {
           timer = window.setTimeout(poll, 2500);
         }
@@ -675,11 +694,12 @@ export function ArtifactViewer({
     };
     let timer = window.setTimeout(poll, 1200);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [open, workspace.repair?.id, workspace.repair?.status, workspace.refreshRepair]);
+  }, [open, workspace.repair?.id, workspace.repair?.status, refreshRepair]);
 
+  const markCommentsRead = comments.markRead;
   useEffect(() => {
-    if (inboxOpen && comments.unreadCount > 0) comments.markRead();
-  }, [comments.markRead, comments.unreadCount, inboxOpen]);
+    if (inboxOpen && comments.unreadCount > 0) markCommentsRead();
+  }, [markCommentsRead, comments.unreadCount, inboxOpen]);
 
   const addressCommentWithAgent = async (thread) => {
     // With the "Ask for a change" bar, the comment is sent there as a message,
@@ -818,7 +838,9 @@ export function ArtifactViewer({
      (lib/voice/screenArtifacts.js): its title, its type and the text it
      shows, read when the operator asks. */
   const onScreenRef = useRef(null);
-  onScreenRef.current = { artifact, textPreview, previewDoc, textExt };
+  useInsertionEffect(() => {
+    onScreenRef.current = { artifact, textPreview, previewDoc, textExt };
+  });
   // What a change asked for by voice needs (set where the ask bar's
   // controller is made, below): the call asks the way the bar does.
   const voiceChangeRef = useRef(null);
@@ -901,13 +923,13 @@ export function ArtifactViewer({
   // and report it unasked. The comments inbox keeps its state across closes.
   useEffect(() => {
     if (open && layers.stats && statsAvailable) {
-      layer.exitMode();
+      exitCommentMode();
       setSidePanel('stats');
       return;
     }
     setSidePanel((current) => (current === 'stats' ? null : current));
     if (layers.stats) setLayer('stats', false);
-  }, [open, layers.stats, statsAvailable, layer.exitMode, setLayer]);
+  }, [open, layers.stats, statsAvailable, exitCommentMode, setLayer]);
   // One event per open and artifact, after its first successful load. The
   // viewer outlives an artifact switch, so the ref holds which artifact was
   // reported rather than a flag. The hook returns no data for an artifact it
@@ -936,6 +958,9 @@ export function ArtifactViewer({
   // cache-busting below. A Markdown document's own images key on the same
   // version (ArtifactViewerBody), so Reload fetches them again too.
   const contentVersion = `${artifact?.mtime ?? 0}.${reloadNonce}`;
+  // A page with files beside it downloads as a .zip; it also offers the page
+  // alone (ENG-5509).
+  const multiFile = useArtifactMultiFile(artifact, artifact?.mtime ?? 0);
   const isImage = isImageArtifact(artifact);
   // Hosted drafts are served by the authenticated drafts API. The serve
   // route is only available on desktop.
@@ -950,7 +975,11 @@ export function ArtifactViewer({
 
   // Reset the painted flag whenever the mounted preview changes so the
   // placeholder reappears for the new content.
-  useEffect(() => { setIframeReady(false); }, [previewUrl, previewDoc]);
+  const [paintedFor, setPaintedFor] = useState({ previewUrl, previewDoc });
+  if (paintedFor.previewUrl !== previewUrl || paintedFor.previewDoc !== previewDoc) {
+    setPaintedFor({ previewUrl, previewDoc });
+    setIframeReady(false);
+  }
 
   // Esc-to-close + portal + body-scroll lock all live in <Modal>.
 
@@ -1137,6 +1166,7 @@ export function ArtifactViewer({
     };
   }, [open]);
 
+  const { keepPlace, forgetPlace } = previewView;
   // Opening comments on a preview mounted before the key arrived is the one
   // time a reload is worth it: the user asked for the markers.
   useEffect(() => {
@@ -1144,19 +1174,19 @@ export function ArtifactViewer({
     if (!(previewUrl || previewDoc) || commentLayerMountedRef.current) return;
     // The page comes back on the slide the user was commenting on, or the
     // one they were editing when they came from Live edit.
-    previewView.keepPlace(leftEditorViewRef.current);
+    keepPlace(leftEditorViewRef.current);
     leftEditorViewRef.current = null;
     setReloadNonce((n) => n + 1);
-  }, [open, commentsOpen, commentLayerRequested, previewUrl, previewDoc, previewView.keepPlace]);
+  }, [open, commentsOpen, commentLayerRequested, previewUrl, previewDoc, keepPlace]);
 
   // Parse CSV → GFM pipe table once per loaded text. We cap at
   // CSV_PREVIEW_ROW_LIMIT data rows to keep the markdown renderer
   // snappy on large files.
   const csvPreview = useMemo(() => {
     if (!isText || textExt !== '.csv' || !textPreview?.content) return null;
-    return summarizeCsvPreview(textPreview.content, {
-      truncated: textPreview.truncated,
-      totalRows: textPreview.totalRows,
+    return summarizeCsvPreview(textPreview?.content, {
+      truncated: textPreview?.truncated,
+      totalRows: textPreview?.totalRows,
     });
   }, [isText, textExt, textPreview?.content, textPreview?.truncated, textPreview?.totalRows]);
 
@@ -1178,7 +1208,6 @@ export function ArtifactViewer({
   const onEditorView = useCallback((view) => { editorViewRef.current = view; }, []);
   useEffect(() => { editorViewRef.current = null; }, [open, artifact?.id, artifact?.path]);
   const sourceOnRef = useRef(false);
-  const { keepPlace, forgetPlace } = previewView;
   const keepPreviewPlace = useCallback(() => {
     keepPlace(sourceOnRef.current ? editorViewRef.current : null);
   }, [keepPlace]);
@@ -1211,10 +1240,10 @@ export function ArtifactViewer({
   }, [open, artifact?.id, artifact?.path, artifact?.mtime, keepPreviewPlace]);
 
   const saveWorkspace = useCallback(async (...args) => {
-    const saved = await workspace.save(...args);
+    const saved = await saveSource(...args);
     if (saved) reloadKeepingPlace();
     return saved;
-  }, [reloadKeepingPlace, workspace.save]);
+  }, [reloadKeepingPlace, saveSource]);
 
   // The agent's preview check (ENG-4207): while this viewer shows an iframe
   // preview, a check for its slug reloads it here and reports what it saw.
@@ -1231,9 +1260,10 @@ export function ArtifactViewer({
     iframeReady,
     hold: previewView.whenRestored,
   });
+  const reloadCovered = previewReload.reload;
   const reloadPreviewSmoothly = useCallback(() => {
-    void previewReload.reload(reloadKeepingPlace);
-  }, [reloadKeepingPlace, previewReload.reload]);
+    void reloadCovered(reloadKeepingPlace);
+  }, [reloadKeepingPlace, reloadCovered]);
   usePreviewCheckTarget({
     slug: artifact?.slug || artifactFolder.split(/[\\/]/).filter(Boolean).pop() || '',
     // A published app's frame sends no diagnostics, and a reload would only
@@ -1253,13 +1283,16 @@ export function ArtifactViewer({
   // message to the artifact's chat, and follows that chat's transcript from
   // the app's task state instead (ENG-4560).
   const [agentChatId, setAgentChatId] = useState(null);
-  useEffect(() => { setAgentChatId(null); }, [open, artifact?.id]);
   const agentChatIdRef = useRef(agentChatId);
-  agentChatIdRef.current = agentChatId;
+  useInsertionEffect(() => {
+    agentChatIdRef.current = agentChatId;
+  });
   const handedOffTranscript = useConversationTranscript(inChatTranscript ? null : agentChatId);
   const transcripts = useConversationTranscripts();
   const transcriptsRef = useRef(transcripts);
-  transcriptsRef.current = transcripts;
+  useInsertionEffect(() => {
+    transcriptsRef.current = transcripts;
+  });
   // Follow chat `id` from here on; the returned function puts back the one
   // followed before, for a send that did not start.
   const followAgentChat = (id) => {
@@ -1286,7 +1319,6 @@ export function ArtifactViewer({
   // nothing polls.
   const chatLive = !!chatMessages?.some((m) => m?.role === '_streaming');
   const [changedElsewhere, setChangedElsewhere] = useState(false);
-  useEffect(() => { setChangedElsewhere(false); }, [open, artifact?.id]);
   const turnWatchRef = useRef({ live: false, startHead: null });
   // A change to a published artifact from the bar is reviewed before it goes
   // live (ENG-4409): the comparison opens with Publish this change, Keep as
@@ -1298,7 +1330,9 @@ export function ArtifactViewer({
   const handedOffRef = useRef(false);
   useEffect(() => { handedOffRef.current = false; }, [open, artifact?.id]);
   const latestRef = useRef({});
-  latestRef.current = { workspace, artifact, pub, reviewsPublish };
+  useInsertionEffect(() => {
+    latestRef.current = { workspace, artifact, pub, reviewsPublish };
+  });
   useEffect(() => {
     const watch = turnWatchRef.current;
     if (!open) {
@@ -1311,7 +1345,7 @@ export function ArtifactViewer({
       const handedOff = handedOffRef.current;
       handedOffRef.current = false;
       void (async () => {
-        let head = null;
+        let head;
         try {
           const { workspace: ws, artifact: card } = latestRef.current;
           const data = await loadArtifactRevisions(card, ws.source?.path || null);
@@ -1469,8 +1503,24 @@ export function ArtifactViewer({
   const [publishReviewFailed, setPublishReviewFailed] = useState(false);
   const [changePublished, setChangePublished] = useState(false);
   const reviewingPublish = workspace.comparison?.kind === 'publish';
-  useEffect(() => { setPublishReviewFailed(false); }, [workspace.comparison]);
-  useEffect(() => { setChangePublished(false); }, [open, artifact?.id]);
+  const [comparisonSeen, setComparisonSeen] = useState(workspace.comparison);
+  if (comparisonSeen !== workspace.comparison) {
+    setComparisonSeen(workspace.comparison);
+    setPublishReviewFailed(false);
+  }
+  /* The viewer outlives a close and an artifact switch, and what belonged to
+     the artifact it showed goes with it. The unsaved-edit prompt too, since
+     the workspace resets that draft on the same change. */
+  const shownKey = `${open}:${artifact?.id}`;
+  const [shownKeySeen, setShownKeySeen] = useState(shownKey);
+  if (shownKeySeen !== shownKey) {
+    setShownKeySeen(shownKey);
+    setTabError('');
+    setClosePrompt(null);
+    setAgentChatId(null);
+    setChangedElsewhere(false);
+    setChangePublished(false);
+  }
   useEffect(() => {
     if (!changePublished) return undefined;
     const timer = setTimeout(() => setChangePublished(false), PUBLISHED_NOTICE_MS);
@@ -1567,7 +1617,9 @@ export function ArtifactViewer({
   const canSource = !compact && !!workspace.source && !workspace.source.binary && !documentType
     && workspace.capabilities?.canEdit !== false;
   const sourceOn = layers.source && canSource;
-  sourceOnRef.current = sourceOn;
+  useInsertionEffect(() => {
+    sourceOnRef.current = sourceOn;
+  });
   // Leaving Live edit for Comments, Stats or the plain preview (ENG-4455):
   // the preview goes to where the editor was, so the user stays on the slide
   // they were working on. The preview can only take a place as it loads, so
@@ -1808,6 +1860,11 @@ export function ArtifactViewer({
       setErr(downloadUnavailableMessage(disabledReason || t('viewer.noDownload')));
     }
   };
+  const onDownloadPageOnly = multiFile ? async () => {
+    if (!(await downloadArtifactFile(artifact, { actionPath, entry: 'viewer', pageOnly: true }))) {
+      setErr(downloadUnavailableMessage(disabledReason || t('viewer.noDownload')));
+    }
+  } : null;
 
   const onTrash = () => {
     if (pub.busy || deletion.busy) return;
@@ -1928,6 +1985,7 @@ export function ArtifactViewer({
     onOpenFolder,
     onOpenOS,
     onDownload,
+    onDownloadPageOnly,
     onTrash,
   };
   /* The document preview's plain source and callbacks. The draft URL is made

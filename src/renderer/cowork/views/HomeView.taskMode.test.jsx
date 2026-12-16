@@ -3,7 +3,7 @@
 // (instruction APPENDED so titles/search stay on the user's words), the mode
 // clears only on a successful send, and sample picks flow through onPrefill.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import HomeView from './HomeView';
 import { __resetDraftsForTests } from '../lib/draftStore';
@@ -154,9 +154,11 @@ describe('HomeView task modes (ENG-1594)', () => {
   });
 
   it('keeps the mode note on a send still in flight when a second Enter is refused', async () => {
-    // The app refuses a second Home send while the first is still loading
-    // (attachments can take seconds), so the note must belong to each send,
-    // not to state the refused one can clear.
+    // A second Enter while the first Home send is still loading (attachments
+    // can take seconds) is the same send asked for twice: the composer
+    // refuses it before it reaches the app (ENG-5258), and the app refuses
+    // one that does. Either way the note must belong to each send, not to
+    // state the refused one can clear.
     const user = userEvent.setup();
     let release;
     const onSend = vi.fn()
@@ -168,8 +170,9 @@ describe('HomeView task modes (ENG-1594)', () => {
     await user.keyboard('{Enter}');
     await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1));
     await user.keyboard('{Enter}');
-    await waitFor(() => expect(onSend).toHaveBeenCalledTimes(2));
-    release(true);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    expect(onSend).toHaveBeenCalledTimes(1);
+    await act(async () => { release(true); });
     expect(onSend.mock.calls[0][1].taskMode).toEqual({ task_mode: 'slides', mode_line: 'appended', example_placed: false });
   });
 
@@ -269,16 +272,30 @@ it('offers task notifications while the first prompt is still a draft', async ()
   expect(props.onSend).not.toHaveBeenCalled();
 });
 
-describe('HomeView on a phone', () => {
-  it('shows the box alone, without the use case bubbles', () => {
-    const wide = window.innerWidth;
-    act(() => { window.innerWidth = 390; window.dispatchEvent(new Event('resize')); });
-    try {
-      renderHome();
-      expect(screen.getByRole('textbox')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Create slides' })).toBeNull();
-    } finally {
-      act(() => { window.innerWidth = wide; window.dispatchEvent(new Event('resize')); });
+it('shows four Home tiles and offers every mode in a dismissible sheet', async () => {
+  const originalWidth = window.innerWidth;
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+  try {
+    renderHome();
+    const group = await screen.findByRole('group', { name: 'Task types' });
+    expect(within(group).getAllByRole('button')).toHaveLength(4);
+    const user = userEvent.setup();
+    const input = screen.getByRole('textbox');
+    await user.type(input, 'My draft');
+    const all = screen.getByRole('button', { name: 'All actions' });
+    await user.click(all);
+    let sheet = await screen.findByRole('dialog', { name: 'All actions' });
+    for (const mode of TASK_MODES) {
+      expect(within(sheet).getByRole('button', { name: mode.pillLabel })).toBeInTheDocument();
     }
-  });
+    await user.keyboard('{Escape}');
+    expect(input).toHaveValue('My draft');
+    await user.click(all);
+    sheet = await screen.findByRole('dialog', { name: 'All actions' });
+    await user.click(within(sheet).getByRole('button', { name: slides.pillLabel }));
+    expect(group).not.toBeInTheDocument();
+    expect(input).toHaveValue('My draft');
+  } finally {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
+  }
 });

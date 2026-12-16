@@ -13,6 +13,7 @@
 
 import { classifyStart } from '../components/onboarding/completion';
 import { exampleForMessage, exampleTakesOwnData } from '../components/taskmodes/taskModes';
+import { stoppedUnfinished } from './stopReasons';
 
 export const NEXT_STEP = Object.freeze({
   OWN_DATA: 'own_data',
@@ -181,7 +182,7 @@ export function nextStepsFor(turn, { canSchedule = true, canAttach = true } = {}
 export function offersNextSteps({ isLatest, inFlight, answer, followedByFailure = false }) {
   if (!isLatest || inFlight || followedByFailure) return false;
   if (!answer || answer.role !== 'assistant') return false;
-  if (answer.incompleteReason) return false;
+  if (stoppedUnfinished(answer.incompleteReason)) return false;
   if (!answer.content && !turnHasArtifact(answer)) return false;
   return !hasOpenQuestion(answer.steps);
 }

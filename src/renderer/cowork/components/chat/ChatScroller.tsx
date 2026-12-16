@@ -43,7 +43,7 @@ export function ChatScroller({
 }) {
   const { t } = useTranslation('chat');
   const contentRef = useRef<HTMLDivElement>(null);
-  const { isStuck, scrollToBottom, isAtBottom, isFar, updateReserve, releaseAnchor, pause, setSelecting } = stick;
+  const { scrollRef, reserveRef, onScroll, onWheel, isStuck, scrollToBottom, isAtBottom, isFar, updateReserve, releaseAnchor, pause, setSelecting } = stick;
   // Bumped when the content changes size or its nodes change, so the minimap
   // re-reads turns. Switching between two equally tall conversations swaps
   // the turns without a resize.
@@ -71,22 +71,22 @@ export function ChatScroller({
   // Stop following while the reader selects text in the transcript.
   useEffect(() => {
     const onSelection = () => {
-      const box = stick.scrollRef.current;
+      const box = scrollRef.current;
       const selection = document.getSelection();
       setSelecting(!!(box && selection && !selection.isCollapsed && selection.anchorNode && box.contains(selection.anchorNode)));
     };
     document.addEventListener('selectionchange', onSelection);
     return () => document.removeEventListener('selectionchange', onSelection);
-  }, [stick.scrollRef, setSelecting]);
+  }, [scrollRef, setSelecting]);
   return (
     <div className="chat-scroller relative flex flex-1 flex-col min-h-0 min-w-0">
       <div
         // A log: new entries are announced politely, as ai-elements does.
         role="log"
         {...scrollProps}
-        ref={stick.scrollRef}
-        onScroll={stick.onScroll}
-        onWheel={stick.onWheel}
+        ref={scrollRef}
+        onScroll={onScroll}
+        onWheel={onWheel}
         onTouchStart={releaseAnchor}
         // A press on the native scrollbar targets the box itself; a press on
         // the content targets something inside it.
@@ -106,7 +106,7 @@ export function ChatScroller({
           {children}
           {/* Room below a just-sent message, so it can rest at the top while
               the answer streams in (useStickToBottom.anchorLastTurn). */}
-          <div ref={stick.reserveRef} className="chat-scroller__reserve" aria-hidden="true" />
+          <div ref={reserveRef} className="chat-scroller__reserve" aria-hidden="true" />
         </div>
       </div>
       {!isAtBottom && isFar && (
@@ -123,7 +123,7 @@ export function ChatScroller({
           {Ico.arrowDown(16)}
         </button>
       )}
-      {minimap && <TurnMinimap scrollRef={stick.scrollRef} version={layoutVersion} />}
+      {minimap && <TurnMinimap scrollRef={scrollRef} version={layoutVersion} />}
       {overlay}
     </div>
   );

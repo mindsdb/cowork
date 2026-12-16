@@ -7,7 +7,7 @@
 // stream, one source of truth. Talks only to cowork-server, which attaches the
 // user's MindsHub creds and proxies to the inference backend.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import {
   addCommentReply,
   createCommentThread,
@@ -52,9 +52,13 @@ export function useArtifactComments(userDir, reportId, { enabled = true, onUnrea
   const [capabilities, setCapabilities] = useState(null);
   const [unreadCount, setUnreadCount] = useState(0);
   const viewerRef = useRef(null);
-  viewerRef.current = viewer;
+  useInsertionEffect(() => {
+    viewerRef.current = viewer;
+  });
   const onUnreadRef = useRef(onUnread);
-  onUnreadRef.current = onUnread;
+  useInsertionEffect(() => {
+    onUnreadRef.current = onUnread;
+  });
   const unreadRequestRef = useRef(0);
 
   const apply = useCallback((event) => {
@@ -232,23 +236,26 @@ export function useArtifactComments(userDir, reportId, { enabled = true, onUnrea
   }, [userDir, reportId, apply]);
 
   const markReadRetryRef = useRef({ timer: null, attempts: 0 });
-  const markRead = useCallback(async () => {
-    const retry = markReadRetryRef.current;
-    clearTimeout(retry.timer);
-    try {
-      await markCommentsRead(userDir, reportId);
-      retry.attempts = 0;
-      unreadRequestRef.current += 1;
-      setUnreadCount(0);
-    } catch (e) {
-      if (e && (e.status === 401 || e.status === 403)) { setExpired(true); return; }
-      if (retry.attempts < MARK_READ_RETRIES) {
-        retry.attempts += 1;
-        retry.timer = setTimeout(() => { markRead(); }, MARK_READ_RETRY_MS * retry.attempts);
-      } else {
+  const markRead = useCallback(() => {
+    const attempt = async () => {
+      const retry = markReadRetryRef.current;
+      clearTimeout(retry.timer);
+      try {
+        await markCommentsRead(userDir, reportId);
         retry.attempts = 0;
+        unreadRequestRef.current += 1;
+        setUnreadCount(0);
+      } catch (e) {
+        if (e && (e.status === 401 || e.status === 403)) { setExpired(true); return; }
+        if (retry.attempts < MARK_READ_RETRIES) {
+          retry.attempts += 1;
+          retry.timer = setTimeout(() => { attempt(); }, MARK_READ_RETRY_MS * retry.attempts);
+        } else {
+          retry.attempts = 0;
+        }
       }
-    }
+    };
+    return attempt();
   }, [userDir, reportId]);
   useEffect(() => () => clearTimeout(markReadRetryRef.current.timer), [userDir, reportId]);
 
@@ -264,5 +271,3 @@ export function useArtifactComments(userDir, reportId, { enabled = true, onUnrea
     editThread, deleteThread, editReply, deleteReply,
   };
 }
-
-export default useArtifactComments;

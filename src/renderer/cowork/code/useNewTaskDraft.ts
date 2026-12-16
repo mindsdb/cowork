@@ -1,7 +1,7 @@
 import { asksAdminForFunds, offersBilling } from '../lib/billingLinks';
 import { useHubUsageContext } from '../lib/hubUsageContext';
 import { noteCodeDraft, takeCarriedToCode } from '../lib/modeSwitchDraft';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useInsertionEffect } from 'react';
 
 import {
   buildModelPickerOptions,
@@ -132,6 +132,7 @@ export function useNewTaskDraft({
 }: NewTaskDraftOptions) {
   const localCatalog = useCodingCatalog(catalog === undefined);
   const codingCatalog = catalog || localCatalog;
+  const { loadModels: loadEngineModels, revision: catalogRevision } = codingCatalog;
   // Opens with what was typed in New task before switching to Code (ENG-5106).
   const [prompt, setPromptState] = useState('');
   const [catalogError, setCatalogError] = useState('');
@@ -178,7 +179,9 @@ export function useNewTaskDraft({
   const workspaceModeFolder = selectedProject ? undefined : standaloneFolderPath || undefined;
   const workspaceModeKey = JSON.stringify([selectedProjectKey, workspaceModeComputer, workspaceModeFolder]);
   const activeModeKey = useRef(workspaceModeKey);
-  activeModeKey.current = workspaceModeKey;
+  useInsertionEffect(() => {
+    activeModeKey.current = workspaceModeKey;
+  });
   const [modeResponse, setModeResponse] = useState<{
     key: string; options: WorkspaceModeOptions; known: boolean;
   } | null>(null);
@@ -223,7 +226,11 @@ export function useNewTaskDraft({
   const workspaceModeChoice = offersWorkspaceChoice(workspaceModeOptions);
   // A choice holds only for this project, computer and folder.
   const [explicitWorkspaceMode, setExplicitWorkspaceMode] = useState<{ key: string; mode: WorkspaceMode } | null>(null);
-  useEffect(() => { setExplicitWorkspaceMode(null); }, [workspaceModeKey]);
+  const [explicitModeScope, setExplicitModeScope] = useState(workspaceModeKey);
+  if (explicitModeScope !== workspaceModeKey) {
+    setExplicitModeScope(workspaceModeKey);
+    setExplicitWorkspaceMode(null);
+  }
   const workspaceMode = effectiveWorkspaceMode(workspaceModeOptions, {
     explicit: explicitWorkspaceMode?.key === workspaceModeKey ? explicitWorkspaceMode.mode : null,
     projectDefault: selectedProject?.default_workspace_mode ?? null,
@@ -291,7 +298,7 @@ export function useNewTaskDraft({
     }
   }, [defaultEngineId, engines]);
 
-  useEffect(() => { void codingCatalog.loadModels(engineId); }, [codingCatalog.loadModels, codingCatalog.revision, engineId]);
+  useEffect(() => { void loadEngineModels(engineId); }, [loadEngineModels, catalogRevision, engineId]);
 
   /* A project's folders can be renamed away and back while this composer is
      open, so one answer per project load goes stale in both directions. A
@@ -314,7 +321,8 @@ export function useNewTaskDraft({
     folderChecksPending.current += 1;
     try {
       const { items } = await codingApi.projectFolders(selectedProject.id);
-      const issue = await projectFolderIssue(selectedProject.id, items.filter(item => resourceIds.includes(item.folder.id)), repositorySetup, workspaceMode);
+      const scopedIds = JSON.parse(resourceScopeKey) as string[];
+      const issue = await projectFolderIssue(selectedProject.id, items.filter(item => scopedIds.includes(item.folder.id)), repositorySetup, workspaceMode);
       if (seq === folderCheckSeq.current) setFolderIssue(issue);
       return issue;
     } catch (reason) {
@@ -472,7 +480,7 @@ export function useNewTaskDraft({
 
   useEffect(() => {
     setSourceContexts([]);
-  }, [selectedProjectId]);
+  }, [selectedProjectId, setSourceContexts]);
   const selectedModelOption = modelOptions.find((option) => option.value === model);
   const selectedModelValid = !!selectedModelOption && !selectedModelOption.disabled;
   const selectedEngine = engines.find((engine) => engine.id === engineId);

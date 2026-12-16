@@ -447,6 +447,7 @@
   },
   "header": {
     "showInFinder": "Finder에서 보기",
+    "downloadPageOnly": "페이지만 다운로드",
     "showInFolder": "폴더에서 보기",
     "cannotEdit": "이 아티팩트는 여기서 편집할 수 없습니다",
     "refreshForEditing": "편집 도구를 불러오려면 아티팩트를 새로 고치세요",
@@ -753,8 +754,7 @@
     "placeholderChat": "이 아티팩트에 대해 묻거나 변경 요청…",
     "openInChat": "채팅에서 열기",
     "needsAnswer": "채팅에서 답변이 필요합니다",
-    "workingInChat": "채팅에서 작업 중…",
-    "sentToChat": "채팅으로 보냈습니다.",
+    "workingOnIt": "작업 중…",
     "chatStopped": "채팅 턴이 답변 전에 중단되었습니다.",
     "resolveThread": {
       "question": "댓글을 해결됨으로 표시할까요?",

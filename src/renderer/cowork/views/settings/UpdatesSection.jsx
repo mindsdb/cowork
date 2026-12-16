@@ -103,13 +103,16 @@ export default function UpdatesSection({
   // its own, and the effect never ran again. Now a read that fails or exceeds
   // the bound marks the rows unavailable and tries again a few seconds later,
   // until one answers.
+  // A stopped backend has no versions to read. Say so, rather than leaving
+  // the rows on the initial "Loading…" for as long as it is down.
+  const offline = !serverOnline;
+  const [seenOffline, setSeenOffline] = useState(false);
+  if (seenOffline !== offline) {
+    setSeenOffline(offline);
+    if (offline) setBackendVersions((prev) => ({ ...prev, state: 'unavailable' }));
+  }
   useEffect(() => {
-    if (!serverOnline) {
-      // A stopped backend has no versions to read. Say so, rather than
-      // leaving the rows on the initial "Loading…" for as long as it is down.
-      setBackendVersions((prev) => ({ ...prev, state: 'unavailable' }));
-      return undefined;
-    }
+    if (!serverOnline) return undefined;
     let cancelled = false;
     let retry = null;
     const read = async () => {

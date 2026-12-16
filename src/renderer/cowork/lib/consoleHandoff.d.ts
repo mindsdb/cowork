@@ -11,3 +11,9 @@ export function captureConsoleHandoff(
   loc?: Pick<Location, 'search' | 'pathname' | 'hash'>,
   storage?: Storage | null,
 ): void;
+
+/** How long a held handoff stays usable: a login round trip. */
+export const HANDOFF_MAX_AGE_MS: number;
+
+/** The pending handoff, left in place, or null when there is none. */
+export function peekConsoleHandoff(storage?: Storage | null, now?: number): unknown;

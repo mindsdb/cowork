@@ -15,7 +15,7 @@
 // Comments opened from the rail start in comment mode (the Comment / Edit
 // switch over the page): the page is read-only to the person, and a click on a
 // block comments on it. The agent's writes still land and show.
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useInsertionEffect } from 'react';
 import { ArrowUpRight, ChevronDown, FilePlus, FileText, Maximize2, Minimize2, X } from 'lucide-react';
 import { Icon } from '../ui/Icon';
 import { Button, Menu, Spinner, Tooltip } from '../ui';
@@ -214,7 +214,9 @@ export default function DocPane({
   // Every edit from the page and the tabs comes through here: a deletion,
   // once it lands, offers its undo.
   const docRef = useRef(doc);
-  docRef.current = doc;
+  useInsertionEffect(() => {
+    docRef.current = doc;
+  });
   const apply = useCallback((ops, opts = {}) => {
     const what = deletionNotice(docRef.current, ops, opts.tab);
     const sent = applyOps(ops, opts);
@@ -288,9 +290,11 @@ export default function DocPane({
   const [commentsOpen, setCommentsOpen] = useState(false);
   const sidePanelId = useId();
   const inboxOpen = commentsOpen && commentsEnabled;
-  useEffect(() => {
+  const [inboxWasOpen, setInboxWasOpen] = useState(inboxOpen);
+  if (inboxWasOpen !== inboxOpen) {
+    setInboxWasOpen(inboxOpen);
     if (!inboxOpen) setCommentMode(false);
-  }, [inboxOpen]);
+  }
   const toggleComments = () => {
     setCommentsOpen(!inboxOpen);
     setCommentMode(!inboxOpen);
@@ -392,17 +396,18 @@ export default function DocPane({
   ].filter(Boolean);
 
   // A tab the agent writes into while the person reads another gets a dot.
-  const prevFlash = useRef(flash);
-  useEffect(() => {
-    if (!doc || flash === prevFlash.current) return;
-    prevFlash.current = flash;
+  const [prevFlash, setPrevFlash] = useState(flash);
+  if (doc && flash !== prevFlash) {
+    setPrevFlash(flash);
     const ids = new Set(Object.keys(flash));
     const touchedTabs = doc.tabs.filter((t) => t.blocks.some((b) => ids.has(b.id))).map((t) => t.id);
     if (touchedTabs.length) setUnseen((s) => new Set([...s, ...touchedTabs]));
-  }, [flash, doc]);
-  useEffect(() => {
+  }
+  const [prevTabId, setPrevTabId] = useState(tab?.id);
+  if (prevTabId !== tab?.id) {
+    setPrevTabId(tab?.id);
     if (tab?.id) setUnseen((s) => { if (!s.has(tab.id)) return s; const n = new Set(s); n.delete(tab.id); return n; });
-  }, [tab?.id]);
+  }
 
   // What the chat sends with the next message.
   const reportView = useCallback(() => {
