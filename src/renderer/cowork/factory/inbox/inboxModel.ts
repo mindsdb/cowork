@@ -77,7 +77,7 @@ export type WatchCode = typeof WATCH_CODES[number];
 
 /* The row's own line, with SessionRow.line_args. */
 export const LINE_CODES = [
-  'starting', 'waiting_on_trust', 'waiting_on_approval', 'working', 'needs_you', 'waiting_outside',
+  'starting', 'waiting_on_trust', 'waiting_on_setup', 'waiting_on_approval', 'working', 'needs_you', 'waiting_outside',
   'stopping_now', 'stop_no_row', 'stop_dialog', 'stop_force_offered', 'stop_unconfirmed',
   'stop_pending_ask', 'stop_pending_limit', 'stopped_then_sent', 'stop_codex_unconfirmed',
   'stopping_wrap_up', 'stop_wrap_up_waits_ask', 'stop_wrap_up_waits_limit', 'stop_wrap_up_unfinished',
@@ -308,7 +308,7 @@ export function isOpenSlotChange(ask: FactoryAsk): ask is FactoryAsk & { memory_
 /* The prompts in its terminal that an agent waits on with no ask, which the
    Agents list words in its line (stateLine): the sidecar's needs-you states
    other than `needs_you` itself. */
-export const TERMINAL_PROMPTS: ReadonlySet<LineCode> = new Set(['waiting_on_trust', 'waiting_on_approval']);
+export const TERMINAL_PROMPTS: ReadonlySet<LineCode> = new Set(['waiting_on_trust', 'waiting_on_setup', 'waiting_on_approval']);
 
 export interface InboxEntry {
   item: InboxWorkItem;

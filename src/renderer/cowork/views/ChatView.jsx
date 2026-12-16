@@ -3971,7 +3971,6 @@ export default function ChatView({
             key={task.id}
             taskId={task.id}
             projectPath={artifactProjectPath}
-            projectId={task.projectId ?? project?.id ?? null}
             model={task.model}
           />
         ) : (

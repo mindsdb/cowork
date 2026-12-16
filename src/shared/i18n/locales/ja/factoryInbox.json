@@ -291,6 +291,7 @@
   "agentStates": {
     "starting": "起動中",
     "waiting_on_trust": "信頼の確認待ち",
+    "waiting_on_setup": "セットアップ待ち",
     "waiting_on_approval": "承認待ち",
     "working": "作業中",
     "needs_you": "対応が必要",
@@ -741,6 +742,7 @@
       "linear_update": "{agent} が Linear での {target} の更新を求めています"
     },
     "trust_pending": "{agent} のターミナルで信頼の確認に答えてください",
+    "setup_pending": "{agent} のターミナルで Claude Code のセットアップを完了してください",
     "waiting": "{agent} があなたを待っています",
     "report": {
       "findings": "新しい調査結果: {summary}",
@@ -778,6 +780,7 @@
       "answer": "新しい回答",
       "ciFailing": "CI が失敗しています",
       "trustPending": "エージェントのターミナルで信頼の確認に答えてください",
+      "setupPending": "エージェントのターミナルで Claude Code のセットアップを完了してください",
       "loopStopped": "{agent} と別のエージェントが {count, plural, other {# 回}}続けてメッセージを送り合ったため、メッセージを停止しました"
     }
   },

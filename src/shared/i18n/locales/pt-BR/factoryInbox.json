@@ -291,6 +291,7 @@
   "agentStates": {
     "starting": "Iniciando",
     "waiting_on_trust": "Aguardando confiança",
+    "waiting_on_setup": "Aguardando configuração",
     "waiting_on_approval": "Aguardando aprovação",
     "working": "Trabalhando",
     "needs_you": "Precisa de você",
@@ -741,6 +742,7 @@
       "linear_update": "{agent} pede para atualizar {target} no Linear"
     },
     "trust_pending": "Responda à solicitação de confiança no terminal de {agent}",
+    "setup_pending": "Conclua a configuração do Claude Code no terminal de {agent}",
     "waiting": "{agent} está esperando por você",
     "report": {
       "findings": "Nova descoberta: {summary}",
@@ -778,6 +780,7 @@
       "answer": "Nova resposta",
       "ciFailing": "CI falhando",
       "trustPending": "Responda à solicitação de confiança no terminal do agente",
+      "setupPending": "Conclua a configuração do Claude Code no terminal do agente",
       "loopStopped": "{agent} e outro agente trocaram mensagens {count, plural, one {# vez} other {# vezes}} seguidas, então as mensagens deles foram interrompidas"
     }
   },

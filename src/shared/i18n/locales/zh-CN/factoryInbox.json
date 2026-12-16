@@ -291,6 +291,7 @@
   "agentStates": {
     "starting": "正在启动",
     "waiting_on_trust": "等待信任",
+    "waiting_on_setup": "等待设置",
     "waiting_on_approval": "等待批准",
     "working": "工作中",
     "needs_you": "需要你处理",
@@ -741,6 +742,7 @@
       "linear_update": "{agent} 请求在 Linear 中更新 {target}"
     },
     "trust_pending": "请在 {agent} 的终端中回应信任提示",
+    "setup_pending": "请在 {agent} 的终端中完成 Claude Code 的设置",
     "waiting": "{agent} 正在等你",
     "report": {
       "findings": "新发现：{summary}",
@@ -778,6 +780,7 @@
       "answer": "新回答",
       "ciFailing": "CI 失败",
       "trustPending": "请在智能体的终端中回应信任提示",
+      "setupPending": "请在智能体的终端中完成 Claude Code 的设置",
       "loopStopped": "{agent} 和另一个智能体连续互发了 {count, plural, other {# 次}}消息，因此它们的消息已停止"
     }
   },

@@ -224,6 +224,7 @@ type NamedValue = 'agent' | 'other_agent' | 'target' | 'summary' | 'checks';
    reads in its own words without it, since "An agent" starts a sentence. */
 const UNNAMED: Partial<Record<InboxNewLineCode, { needs: NamedValue; key: string }>> = {
   'trust_pending': { needs: 'agent', key: 'unnamed.trustPending' },
+  'setup_pending': { needs: 'agent', key: 'unnamed.setupPending' },
   'mail.loop_stopped': { needs: 'other_agent', key: 'unnamed.loopStopped' },
   'ask.permission.command': { needs: 'target', key: 'unnamed.permission' },
   'ask.permission.file_write': { needs: 'target', key: 'unnamed.permission' },

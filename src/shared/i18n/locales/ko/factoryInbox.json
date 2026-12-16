@@ -291,6 +291,7 @@
   "agentStates": {
     "starting": "시작 중",
     "waiting_on_trust": "신뢰 대기 중",
+    "waiting_on_setup": "설정 대기 중",
     "waiting_on_approval": "승인 대기 중",
     "working": "작업 중",
     "needs_you": "응답 필요",
@@ -741,6 +742,7 @@
       "linear_update": "{agent}이(가) Linear에서 {target} 업데이트를 요청합니다"
     },
     "trust_pending": "{agent}의 터미널에서 신뢰 확인에 답하세요",
+    "setup_pending": "{agent}의 터미널에서 Claude Code 설정을 완료하세요",
     "waiting": "{agent}이(가) 기다리고 있습니다",
     "report": {
       "findings": "새 발견: {summary}",
@@ -778,6 +780,7 @@
       "answer": "새 답변",
       "ciFailing": "CI 실패",
       "trustPending": "에이전트의 터미널에서 신뢰 확인에 답하세요",
+      "setupPending": "에이전트의 터미널에서 Claude Code 설정을 완료하세요",
       "loopStopped": "{agent}와(과) 다른 에이전트가 연속으로 {count, plural, other {#번}} 메시지를 주고받아 메시지가 중지되었습니다"
     }
   },
