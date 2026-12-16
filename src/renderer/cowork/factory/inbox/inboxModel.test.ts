@@ -6,7 +6,7 @@ import type { RuleItem } from '../asks/types';
 import { agent, ask, DRAFT_PR, fourGroups, minutesAgo, NOW, snapshot, trustAndPermission, workItem, workItemUuid } from './inboxFixtures';
 import { reviewCountLabel, sideBarTime, sideBarTimePart, stateLabel } from './inboxLabels';
 import {
-  agentPageAsks, buildEntries, canMoveWorkItem, canRemindWorkItem, countUpdates, isOpenSlotChange, isOpenStandardChange, isOpenWorkItem,
+  agentPageAsks, buildEntries, canMoveWorkItem, canRemindWorkItem, countUpdates, entrySignature, isOpenSlotChange, isOpenStandardChange, isOpenWorkItem,
   parseAnswerHistory, parseInboxSnapshot, parseLinearWrite, sideBarGroups,
   terminalPrompts, type InboxAgent, type InboxEntry, type WorkItemsTab,
 } from './inboxModel';
@@ -55,6 +55,56 @@ describe('the side bar groups', () => {
       expect(shown.sort()).toEqual([workItemUuid(1), workItemUuid(2), workItemUuid(3), workItemUuid(4)]);
       expect(pillRows(entries, 'open').map(entry => entry.item.id).sort()).toEqual([workItemUuid(1), workItemUuid(2), workItemUuid(3), workItemUuid(4)]);
     }
+  });
+
+  /* Plan signs off and hands off to Build, as the sidecar's snapshots show it
+     (ENG-5639): Plan works, then waits on its sign-off; the person signs off
+     and Starts Build, so for a moment no agent runs and no ask is open while
+     Build's go waits for its launch; then Build launches. */
+  it('keeps a work item In progress through a hand-off, from the answer until the next agent launches', () => {
+    const id = workItemUuid(1);
+    const plan = (fields: Partial<InboxAgent>) => agent('plan-1', id, { name: 'Plan', flow_agent: 'start_work', ...fields });
+    const idlePlan = plan({ state: 'idle', group: 'idle', line_code: 'idle', state_since: minutesAgo(3) });
+    const frame = (sessions: InboxAgent[], handoff: boolean, openAsks = [] as ReturnType<typeof ask>[]) => snapshot({
+      work_items: [workItem(1, { session_ids: sessions.map(row => row.session_id), handoff_under_way: handoff })],
+      sessions, open_asks: openAsks,
+    });
+    const frames = [
+      frame([plan({ state_since: minutesAgo(5) })], false),
+      frame([idlePlan], false, [ask('sign-off', { kind: 'sign_off', session_id: 'plan-1', work_item_id: id })]),
+      frame([idlePlan], true),
+      frame([idlePlan], true),
+      frame([idlePlan, agent('build-1', id, { state: 'starting', line_code: 'starting', state_since: minutesAgo(0) })], false),
+    ];
+    const entries = frames.map(shown => buildEntries(shown)[0]);
+    expect(entries.map(entry => entry.standing)).toEqual(['in_progress', 'needs_you', 'in_progress', 'in_progress', 'in_progress']);
+    for (const shown of frames) expect(sideBarGroups(buildEntries(shown)).idle).toEqual([]);
+    /* While the hand-off waits, the row keeps its place and time. */
+    expect(entrySignature(entries[3])).toEqual(entrySignature(entries[2]));
+    expect(entries[2].since).toEqual(idlePlan.state_since);
+  });
+
+  it('moves a work item to Idle once no agent of it runs, no ask is open and no hand-off is on its way', () => {
+    const id = workItemUuid(1);
+    const idle = agent('plan-1', id, { state: 'idle', group: 'idle', line_code: 'idle' });
+    const entry = buildEntries(snapshot({ work_items: [workItem(1, { session_ids: ['plan-1'] })], sessions: [idle] }))[0];
+    expect(entry.standing).toEqual('idle');
+  });
+
+  it("stands a Draft In progress while its first Start is on its way, and under To-dos otherwise", () => {
+    const standing = (handoff: boolean) => buildEntries(snapshot({
+      work_items: [workItem(1, { state: 'draft', flow_step: null, handoff_under_way: handoff })],
+    }))[0].standing;
+    expect([standing(true), standing(false)]).toEqual(['in_progress', 'todos']);
+  });
+
+  it('keeps an open ask ahead of a hand-off on its way', () => {
+    const id = workItemUuid(1);
+    const entry = buildEntries(snapshot({
+      work_items: [workItem(1, { handoff_under_way: true })],
+      open_asks: [ask('next', { kind: 'next_agent', work_item_id: id })],
+    }))[0];
+    expect(entry.standing).toEqual('needs_you');
   });
 
   it.each(['rule_proposal', 'memory_change', 'work_item_change'])(
@@ -642,6 +692,13 @@ describe('the snapshot', () => {
       .work_items[0].takes_linear_ticket;
     expect([read(true), read(false)]).toEqual([true, false]);
     for (const value of [undefined, null, 'true', 1]) expect(() => read(value), String(value)).toThrow(MalformedBody);
+  });
+
+  it('reads whether a hand-off on a work item is on its way, reads none from a sidecar that predates it, and rejects one out of shape', () => {
+    const read = (handoff: unknown) => parseInboxSnapshot({ ...fourGroups(), work_items: [{ ...workItem(1), handoff_under_way: handoff }] })
+      .work_items[0].handoff_under_way;
+    expect([read(true), read(false), read(undefined)]).toEqual([true, false, false]);
+    for (const value of [null, 'true', 1]) expect(() => read(value), String(value)).toThrow(MalformedBody);
   });
 
   it("reads the Sign off that counts for a work item's current Plan, or none, and rejects a work item that doesn't say", () => {

@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:26866' }));
 
 import { fixtureScreen, inputScreen, transcriptScreen } from '../../../tests/helpers/claudeScreens';
+import { codexComposerShowing, codexFixtureScreen, codexPastedText } from '../../../tests/helpers/codexScreens';
+import { PASTE_END, PASTE_START } from './terminal-typing';
 import {
   FACTORY_TRAY_SEND_PATH, STOP_NOW_PATH, STOP_ALL_NOW_PATH, STOP_OBSERVATION_PATH, STOP_READY_PATH, WRAP_UP_TEXT, type TrayDelivery,
   type TrayPrompt, type HostedTraySendAnswer as TraySendAnswer,
@@ -1030,8 +1032,7 @@ describe('typeStopPrompt', () => {
   });
 
   /* The user answered a permission dialog in the tab with Down and Enter.
-     The screen reads the box clear, so a wrap-up types; a Codex tab has no
-     screen to show it, so the prompt log holds it there. */
+     The screen reads the box clear, so a wrap-up types. */
   it('types after a dialog the user answered with Down and Enter, once the screen reads the box clear', async () => {
     const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000003';
     const counter = createRedirectCounter({
@@ -1050,10 +1051,6 @@ describe('typeStopPrompt', () => {
     const terminal = { ...claude.terminal, promptInput: (context: SendContext) => counter.promptInput(SESSION, { ...context, permissionMode: null }) };
     expect(await typeStopPrompt(terminal, 'claude_code', WRAP_UP_TEXT, claude.clock, NO_PROMPT)).toEqual({ kind: 'entered', writtenAt: expect.any(String) });
     expect(claude.write.mock.calls).toEqual([[WRAP_UP_TEXT], ['\r']]);
-    const codex = promptTerminal();
-    const codexTab = { ...codex.terminal, promptInput: (context: SendContext) => counter.promptInput(SESSION, { ...context, permissionMode: null }) };
-    await expect(typeStopPrompt(codexTab, 'codex_tab', WRAP_UP_TEXT, codex.clock, NO_PROMPT)).resolves.toEqual(DRAFT);
-    expect(codex.write).not.toHaveBeenCalled();
   });
 
   /* The user pressed Down in the tab, which recalled nothing the box shows.
@@ -1112,20 +1109,48 @@ describe('typeStopPrompt', () => {
     }
   });
 
-  it('types into a Codex tab without reading its screen', async () => {
-    const t = promptTerminal();
+  /* A Codex tab's screens are Codex 0.178.0's own (codex-screens.json). */
+  async function codexPrompt(label = 'main-120x40.ansi#idle-empty', enter = true) {
+    const t = promptTerminal({ enter });
+    /* The replay waits on the headless terminal's own timers. */
+    vi.useRealTimers();
+    const shown = (await codexFixtureScreen(label)).screen;
+    vi.useFakeTimers();
+    const written: string[] = [];
+    t.write.mockImplementation(async (data) => {
+      written.push(data);
+      return data === '\r' && !enter ? false : { writtenAt: TYPED_AT };
+    });
+    t.screen.mockImplementation(async () => {
+      const pasted = codexPastedText(written);
+      return { kind: 'read', screen: pasted && !written.includes('\r') ? codexComposerShowing(shown, pasted) : shown };
+    });
+    return t;
+  }
+
+  it("pastes the text into a Codex tab's empty composer, then Enter once the composer shows it", async () => {
+    const t = await codexPrompt();
     const typed = await typeStopPrompt(t.terminal, 'codex_tab', WRAP_UP_TEXT, t.clock, NO_PROMPT);
-    expect(t.write.mock.calls).toEqual([[WRAP_UP_TEXT], ['\r']]);
-    expect(t.screen).not.toHaveBeenCalled();
+    expect(t.write.mock.calls).toEqual([[`${PASTE_START}${WRAP_UP_TEXT}${PASTE_END}`], ['\r']]);
     expect(typed).toEqual({ kind: 'entered', writtenAt: expect.any(String) });
   });
 
-  /* Its screen isn't Claude Code's, so Cowork can't read its box to press its words out. */
+  it.each([
+    ["the user's draft", 'main-120x40.ansi#draft', DRAFT],
+    ["a command's approval", 'main-120x40.ansi#exec-approval', STOP_PROMPT_NOT_TYPED],
+    ['the model menu', 'main-120x40.ansi#model-menu', STOP_PROMPT_NOT_TYPED],
+  ])('types nothing into a Codex tab that shows %s', async (_name, label, result) => {
+    const t = await codexPrompt(label);
+    await expect(typeStopPrompt(t.terminal, 'codex_tab', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toEqual(result);
+    expect(t.write).not.toHaveBeenCalled();
+  });
+
+  /* Codex's Ctrl+C, which empties a composer, would stop a running turn, so
+     Cowork presses nothing to take its words back out. */
   it('answers typed_not_sent for a Codex tab that refused Enter, with no press', async () => {
-    const t = promptTerminal({ enter: false });
+    const t = await codexPrompt(undefined, false);
     await expect(typeStopPrompt(t.terminal, 'codex_tab', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toEqual(TYPED_NOT_SENT);
-    expect(t.write.mock.calls).toEqual([[WRAP_UP_TEXT], ['\r']]);
-    expect(t.screen).not.toHaveBeenCalled();
+    expect(t.write.mock.calls).toEqual([[`${PASTE_START}${WRAP_UP_TEXT}${PASTE_END}`], ['\r']]);
   });
 });
 

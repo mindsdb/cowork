@@ -29,9 +29,15 @@
  * read after any chunk.
  *
  * Cowork's Enter (a write with `enter: true`) goes to the pty only once the
- * mirror has parsed every chunk so far, no frame is open, and it shows no
- * dialog (claude-screen.ts's dialogShows), since a lone Enter there would
- * answer it. The host refuses it, with nothing written, when the mirror
+ * mirror has parsed every chunk so far, no frame is open, and the screen
+ * takes it, by the reader of the harness the start names: for Claude Code,
+ * the mirror shows no dialog (claude-screen.ts's dialogShows), since a lone
+ * Enter there would answer it; for Codex, Codex blocks on nothing and its
+ * composer, with nothing over it, holds text (codex-screen.ts's
+ * codexReadyForEnter). Codex 0.178.0 frames its draws with synchronized
+ * output on its own. The mirror follows the cursor's DECTCEM mode and
+ * Codex's own status records for that reader, and every snapshot gives
+ * both. The host refuses it, with nothing written, when the mirror
  * shows one, when the mirror went before the check or goes while it waits,
  * or when the Enter's receipt expires first, at the deadline the launcher
  * gave it. A tab that never had a mirror writes it at once: its screen check
@@ -42,7 +48,9 @@
  */
 import type { Terminal } from '@xterm/headless';
 
-import { SCREEN_TERMINAL_OPTIONS, dialogShows, snapshotOf, type BoxFrame, type ScreenSnapshot } from './claude-screen';
+import type { HostedHarness } from '../../shared/factory-contract';
+import { SCREEN_TERMINAL_OPTIONS, dialogShows, snapshotOf, type BoxFrame, type ScreenMarks, type ScreenSnapshot } from './claude-screen';
+import { codexReadyForEnter, followScreenMarks } from './codex-screen';
 import type { PtyHostMessage } from './launcher';
 import { createRestoreWatch, liveBoxReader, liveQueuedReader, liveRecallReader, readRestoreArm, type RestoreReport } from './restore-watch';
 
@@ -77,7 +85,8 @@ export interface PtyHostScreenDeps {
    fields as they came from desktop main and checks their types itself. */
 export interface PtyHostScreen {
   /* 'start': makes the mirror at the pty's size when the start asks for it
-     with `screen: true`. */
+     with `screen` naming the tab's harness, whose reader then checks
+     Cowork's Enter. */
   start(screen: unknown, cols: number, rows: number): Promise<void>;
   /* An output chunk of the pty, right after the host passed it to main. */
   output(data: string): void;
@@ -113,11 +122,25 @@ function readWrite(message: unknown): PtyHostWrite | null {
    open and close a frame of Claude Code's (module header). */
 const SYNCHRONIZED_OUTPUT = 2026;
 
+/* The harnesses whose screen the mirror reads, each with the check of
+   Cowork's Enter (module header). */
+const ENTER_CHECKS: Readonly<Record<HostedHarness, (screen: ScreenSnapshot) => boolean>> = {
+  claude_code: (screen) => !dialogShows(screen),
+  codex_tab: codexReadyForEnter,
+};
+
+function isHarness(value: unknown): value is HostedHarness {
+  return typeof value === 'string' && Object.hasOwn(ENTER_CHECKS, value);
+}
+
 /* The mirror of `@xterm/headless`, which tells `onFrame` each time a frame
-   opens or closes, or null when it can't load or can't follow frames. A
-   missing mirror only holds tray sends, so it never fails the start. The
-   mirror's own handling of each mode still runs. */
-async function screenMirror(cols: number, rows: number, onFrame: (open: boolean) => void): Promise<Terminal | null> {
+   opens or closes, with the parser's marks it follows, or null when it
+   can't load or can't follow frames. A missing mirror only holds tray
+   sends, so it never fails the start. The mirror's own handling of each
+   mode still runs. */
+async function screenMirror(
+  cols: number, rows: number, onFrame: (open: boolean) => void,
+): Promise<{ readonly mirror: Terminal; readonly marks: ScreenMarks } | null> {
   let mirror: Terminal | null = null;
   try {
     const headless = await import('@xterm/headless');
@@ -128,7 +151,7 @@ async function screenMirror(cols: number, rows: number, onFrame: (open: boolean)
     };
     mirror.parser.registerCsiHandler({ prefix: '?', final: 'h' }, mark(true));
     mirror.parser.registerCsiHandler({ prefix: '?', final: 'l' }, mark(false));
-    return mirror;
+    return { mirror, marks: followScreenMarks(mirror) };
   } catch {
     mirror?.dispose();
     return null;
@@ -144,6 +167,10 @@ export function createPtyHostScreen(deps: PtyHostScreenDeps): PtyHostScreen {
   // `mirrorDropped` says the last of these, which the read names.
   let screen: Terminal | null = null;
   let mirrorDropped = false;
+  // The parser's marks the mirror follows, and the check of Cowork's Enter
+  // for the harness the start named.
+  let marks: ScreenMarks | undefined;
+  let enterAllowed: (screen: ScreenSnapshot) => boolean = ENTER_CHECKS.claude_code;
   // The restore watch on the mirror's input box for each tray message Cowork
   // typed with its Enter here, the reader of the mirror's box it uses, and
   // the readers that say whether a history key on the box as it stands
@@ -283,7 +310,7 @@ export function createPtyHostScreen(deps: PtyHostScreenDeps): PtyHostScreen {
       return;
     }
     enterWaits = answer;
-    if (!atFrameEnd(mirror, () => answer(screen === mirror && !dialogShows(snapshotOf(mirror))))) answer(false);
+    if (!atFrameEnd(mirror, () => answer(screen === mirror && enterAllowed(snapshotOf(mirror, marks))))) answer(false);
   }
 
   /* Reads the box once more when a restore that waits for a later read is
@@ -307,9 +334,12 @@ export function createPtyHostScreen(deps: PtyHostScreenDeps): PtyHostScreen {
 
   return {
     async start(ask, cols, rows) {
-      if (ask !== true) return;
-      screen = await screenMirror(cols, rows, (open) => { frameOpen = open; });
-      if (!screen) return;
+      if (!isHarness(ask)) return;
+      enterAllowed = ENTER_CHECKS[ask];
+      const made = await screenMirror(cols, rows, (open) => { frameOpen = open; });
+      if (!made) return;
+      screen = made.mirror;
+      marks = made.marks;
       readBox = liveBoxReader(screen);
       readRecall = liveRecallReader(screen);
       readQueued = liveQueuedReader(screen);
@@ -358,7 +388,7 @@ export function createPtyHostScreen(deps: PtyHostScreenDeps): PtyHostScreen {
         unread: snapshot ? null : mirrorDropped ? 'mirror_dropped' : 'no_mirror',
       });
       const mirror = screen;
-      if (!mirror || !atFrameEnd(mirror, () => reply(screen === mirror ? snapshotOf(mirror) : null))) reply(null);
+      if (!mirror || !atFrameEnd(mirror, () => reply(screen === mirror ? snapshotOf(mirror, marks) : null))) reply(null);
     },
 
     unwatch(id) {

@@ -5,6 +5,7 @@ import {
   type StopRequest, type TrayPrompt,
 } from '../../shared/factory-contract';
 import { checkTypedBox, readScreenTurn, readScreenVerdict, screenOf } from './claude-screen';
+import { checkCodexComposer, readCodexVerdict } from './codex-screen';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import { launchHeaders, type SidecarTarget } from './launch-client';
 import type { TypingTerminal } from './launcher';
@@ -216,7 +217,9 @@ function promptScreenStep(terminal: StopPromptTerminal, editorMode: EditorMode, 
  * nothing while factory-m0 holds the input, while the window may hold an
  * Enter of the user's, or while the prompt holds anything of the user's
  * (redirects.ts's promptInput); in a Claude Code tab, only into an empty box
- * that nothing blocks. A box that shows text, a prompt that isn't clear and
+ * that nothing blocks, and in a Codex tab only into an empty composer that
+ * nothing covers, whose Enter waits for the composer to show the line
+ * (codex-screen.ts). A box that shows text, a prompt that isn't clear and
  * a key of the user's during the typing read as the user's draft; a hold, a
  * held Enter or a box something else blocks don't. When the typing stopped
  * with some of the text written, Cowork presses its words back out of a
@@ -234,18 +237,20 @@ export async function typeStopPrompt(
   const mark = terminal.inputMark();
   const markedAt = clock.now();
   const claude = harness === 'claude_code';
+  const codexVerdict = async () => readCodexVerdict(screenOf(await terminal.screen()));
   const screen = claude ? screenOf(await terminal.screen()) : null;
-  const verdict = claude ? readScreenVerdict(screen, editorMode) : null;
-  if (verdict && verdict.kind !== 'clear') return verdict.kind === 'text' ? STOP_PROMPT_DRAFT : STOP_PROMPT_NOT_TYPED;
-  /* The callers type only once the writer reads idle: the wrap-up after a
-     fresh read of the agent list (idleClaude), Continue once the relaunched
-     writer's hooks are ready (agent-resume.ts). A screen that shows a turn
-     running says the writer no longer is. */
-  const screenIdleClear = verdict?.kind === 'clear' && readScreenTurn(screen, editorMode) !== 'working';
-  const input = terminal.promptInput({
-    ...prompt, editorMode, screenIdleClear, screenGated: verdict !== null, sinceMarkMs: clock.now() - markedAt,
-  });
-  if (input.kind !== 'clear') {
+  const verdict = claude ? readScreenVerdict(screen, editorMode) : await codexVerdict();
+  if (verdict.kind !== 'clear') return verdict.kind === 'text' ? STOP_PROMPT_DRAFT : STOP_PROMPT_NOT_TYPED;
+  /* A Codex tab's composer, which read empty, stands for its prompt
+     (tray-send.ts, step 4). The callers type only once the writer reads
+     idle: the wrap-up after a fresh read of the agent list (idleClaude),
+     Continue once the relaunched writer's hooks are ready
+     (agent-resume.ts). A Claude Code screen that shows a turn running says
+     the writer no longer is. */
+  const input = claude ? terminal.promptInput({
+    ...prompt, editorMode, screenIdleClear: readScreenTurn(screen, editorMode) !== 'working', screenGated: true, sinceMarkMs: clock.now() - markedAt,
+  }) : null;
+  if (input && input.kind !== 'clear') {
     /* Logged at the default level, so a stop prompt the key log keeps
        holding names its cause. */
     if (input.kind === 'not_clear') diagnostic(LOGGER, 'WARNING', `factory_stop_prompt_input_not_clear_${input.cause}`);
@@ -254,7 +259,7 @@ export async function typeStopPrompt(
   const holdEnterUntil = clock.now() + PROMPT_ENTER_HOLD_MS;
   const result = await typeMessage({
     parts: [{ kind: 'typed', text }], harness, target: terminal, clock, mark,
-    screenAllows: claude ? promptScreenStep(terminal, editorMode, clock) : () => Promise.resolve(true),
+    screenAllows: claude ? promptScreenStep(terminal, editorMode, clock) : async () => (await checkCodexComposer(codexVerdict, clock)).answer,
     holdEnterUntil,
   });
   if (result.kind === 'submitted') return { kind: 'entered', writtenAt: result.confirmed ? result.enteredAt : null };

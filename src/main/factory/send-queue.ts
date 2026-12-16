@@ -1096,9 +1096,9 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
      SEND_QUEUE_INPUT_RECHECK_MS, or for input_not_clear until the prompt log
      reads clear on the screen read after `readFrom`; an input_not_clear
      hold takes that read's blocker and what keeps Send now off, so Send
-     now goes off under a menu that opened since. A tab whose screen isn't
-     checked reads clear (TabScreen), so only a checked screen gives a hold
-     the key counter's cause here. */
+     now goes off under a menu that opened since. A Codex tab's composer
+     stands for its prompt, so only a Claude Code tab's hold carries the key
+     counter's cause here. */
   async function localHold(entry: Entry, screen: TabScreen, readFrom: number): Promise<Extract<Released, { kind: 'held' }> | null> {
     const terminal = deps.terminal(entry.sessionId);
     if (!terminal) return null;
@@ -1115,6 +1115,13 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
         : { kind: 'held', reason: entry.reason, screen: entry.screen, cause: entry.cause, sendNowOff: null };
     }
     if (screen.clear) return null;
+    /* A Codex tab's composer stands for its prompt: a screen that reads
+       neither clear nor blocked shows the user's text (tray-send.ts, step 4). */
+    if (terminal.harness === 'codex_tab') {
+      return screen.blocker === null
+        ? { kind: 'held', reason: 'unsent_text', screen: null, cause: null, sendNowOff: null }
+        : { kind: 'held', reason: 'input_not_clear', screen: screen.blocker, cause: null, sendNowOff: null };
+    }
     const input = terminal.promptInput({
       askedSincePrompt: false, editorMode: await terminal.editorMode(), screenIdleClear: false, screenGated: true, sinceMarkMs: null,
       recentPrompts: [],
@@ -1560,8 +1567,8 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
         const terminal = deps.terminal(entry.sessionId);
         if (!terminal) return stillQueued(entry);
         if (entry.reason === 'no_input_state') {
-          /* Neither the screen nor the agent list sees another harness's
-             dialogs, and no answer says the sidecar watches the tab in full. */
+          /* The agent list sees no other harness's dialogs, and no answer
+             says the sidecar watches the tab in full. */
           if (terminal.harness !== 'claude_code') return DIALOG_OPEN;
           return actionOutcome(await release(entry, 'send_now'));
         }

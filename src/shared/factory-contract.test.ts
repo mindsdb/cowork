@@ -3203,6 +3203,7 @@ describe('the factory launch contract with the sidecar', () => {
      among them. The sidecar's general WorkItem refuses those fields. */
   const windowSnapshotWorkItem = {
     ...windowWorkItem, changed_seq: 12, takes_linear_ticket: true, start_sign_off: { session_id: 'plan-2', linear_ticket_due: true },
+    handoff_under_way: true,
     suggestion: { work_kind: 'small_fix', model: 'claude-sonnet-5-5', depth: 'lean', reason: 'One flaky test in one fixture.',
       coordinator_name: 'coord-auth', stored_at: '2026-12-04T11:00:00Z' },
   } satisfies Required<InboxWorkItem>;
@@ -3258,11 +3259,11 @@ describe('the factory launch contract with the sidecar', () => {
      take the window's snapshot work item, its suggestion and its Plan's Sign
      off with the same fields, and the window's snapshot parser reads back
      what the sidecar serves: whether the Linear ticket can still be created,
-     the Sign off that counts for the current Plan, and the suggestion, null
-     for a work item with none. */
+     the Sign off that counts for the current Plan, whether a hand-off is on
+     its way, and the suggestion, null for a work item with none. */
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads a snapshot work item and its coordinator's suggestion under the paired sidecar's field names", () => {
     const unsuggested = { ...windowSnapshotWorkItem, id: '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f', takes_linear_ticket: false,
-      start_sign_off: null, suggestion: null } satisfies Required<InboxWorkItem>;
+      start_sign_off: null, handoff_under_way: false, suggestion: null } satisfies Required<InboxWorkItem>;
     const signOff = windowSnapshotWorkItem.start_sign_off satisfies Required<StartSignOff>;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json, sys',
@@ -3281,9 +3282,10 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps([SnapshotWorkItem.model_validate(item).model_dump(mode="json") for item in items]))',
     ].join('\n')], { input: JSON.stringify([windowSnapshotWorkItem, unsuggested]), encoding: 'utf8', timeout: 25_000 });
     const served = parseInboxSnapshot({ epoch: 1, as_of_seq: windowSnapshotWorkItem.changed_seq, work_items: JSON.parse(output) });
-    expect(served.work_items.map(item => [item.id, item.changed_seq, item.takes_linear_ticket, item.start_sign_off, item.suggestion])).toEqual([
-      [windowSnapshotWorkItem.id, windowSnapshotWorkItem.changed_seq, true, signOff, windowSnapshotWorkItem.suggestion],
-      [unsuggested.id, unsuggested.changed_seq, false, null, null],
+    expect(served.work_items.map(item => [item.id, item.changed_seq, item.takes_linear_ticket, item.start_sign_off, item.handoff_under_way,
+      item.suggestion])).toEqual([
+      [windowSnapshotWorkItem.id, windowSnapshotWorkItem.changed_seq, true, signOff, true, windowSnapshotWorkItem.suggestion],
+      [unsuggested.id, unsuggested.changed_seq, false, null, false, null],
     ]);
   }, 30_000);
 });
