@@ -179,10 +179,37 @@ export interface ScreenRun {
 
 export type ScreenRow = readonly ScreenRun[];
 
-/* A terminal's visible rows, top to bottom. */
+/* Where the terminal's cursor sits, its column and row from 0, and whether
+   the program shows it (DECTCEM, CSI ? 25 h and l). */
+export interface ScreenCursor {
+  readonly x: number;
+  readonly y: number;
+  readonly shown: boolean;
+}
+
+/* The state Codex last wrote to its terminal for its own session (OSC 7501,
+   codex-screen.ts), with the kind of a blocked one. */
+export interface ProgramStatus {
+  readonly state: 'idle' | 'working' | 'blocked' | 'done' | 'error';
+  readonly kind: 'permission' | 'question' | 'auth' | null;
+}
+
+/* What the mirror's parser saw besides the cells: whether the cursor shows,
+   and Codex's last status, or null when it wrote none or cleared it. */
+export interface ScreenMarks {
+  readonly cursorShown: boolean;
+  readonly status: ProgramStatus | null;
+}
+
+/* A terminal's visible rows, top to bottom. A snapshot of a mirror that
+   follows the parser's marks (pty-host-screen.ts) also gives the cursor and
+   Codex's status, which codex-screen.ts reads; Claude Code's reading here
+   needs neither. */
 export interface ScreenSnapshot {
   readonly cols: number;
   readonly rows: readonly ScreenRow[];
+  readonly cursor?: ScreenCursor;
+  readonly status?: ProgramStatus | null;
 }
 
 /* Why a screen read gave no screen: no answer came in time (`timeout`),
@@ -352,8 +379,9 @@ export const HOOKLESS_DIALOGS: readonly RegExp[] = [
 ];
 
 /* The visible rows of a headless terminal, read after it parsed every chunk
-   written so far. A wide character's second cell is left out. */
-export function snapshotOf(terminal: Pick<Terminal, 'cols' | 'rows' | 'buffer'>): ScreenSnapshot {
+   written so far. A wide character's second cell is left out. With the
+   parser's `marks`, the snapshot also gives the cursor and Codex's status. */
+export function snapshotOf(terminal: Pick<Terminal, 'cols' | 'rows' | 'buffer'>, marks?: ScreenMarks): ScreenSnapshot {
   const buffer = terminal.buffer.active;
   const cell = buffer.getNullCell();
   const rows: ScreenRow[] = [];
@@ -371,7 +399,8 @@ export function snapshotOf(terminal: Pick<Terminal, 'cols' | 'rows' | 'buffer'>)
     }
     rows.push(runs);
   }
-  return { cols: terminal.cols, rows };
+  if (!marks) return { cols: terminal.cols, rows };
+  return { cols: terminal.cols, rows, cursor: { x: buffer.cursorX, y: buffer.cursorY, shown: marks.cursorShown }, status: marks.status };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -382,6 +411,17 @@ function isRun(value: unknown): value is ScreenRun {
   return isRecord(value) && typeof value.text === 'string' && typeof value.dim === 'boolean';
 }
 
+function isCursor(value: unknown): value is ScreenCursor {
+  return isRecord(value) && Number.isSafeInteger(value.x) && Number.isSafeInteger(value.y) && typeof value.shown === 'boolean';
+}
+
+const PROGRAM_STATES: ReadonlySet<unknown> = new Set<ProgramStatus['state']>(['idle', 'working', 'blocked', 'done', 'error']);
+const PROGRAM_KINDS: ReadonlySet<unknown> = new Set<ProgramStatus['kind']>(['permission', 'question', 'auth', null]);
+
+function isStatus(value: unknown): value is ProgramStatus {
+  return isRecord(value) && PROGRAM_STATES.has(value.state) && PROGRAM_KINDS.has(value.kind);
+}
+
 /* A snapshot the pty host posted, only when every field has its type. */
 export function readScreenSnapshot(value: unknown): ScreenSnapshot | null {
   if (!isRecord(value) || !Number.isSafeInteger(value.cols) || !Array.isArray(value.rows)) return null;
@@ -390,16 +430,22 @@ export function readScreenSnapshot(value: unknown): ScreenSnapshot | null {
     if (!Array.isArray(row) || !row.every(isRun)) return null;
     rows.push(row.map((run) => ({ text: run.text, dim: run.dim })));
   }
-  return { cols: value.cols as number, rows };
+  if (value.cursor === undefined && value.status === undefined) return { cols: value.cols as number, rows };
+  if (!isCursor(value.cursor) || !(value.status === null || isStatus(value.status))) return null;
+  const { x, y, shown } = value.cursor;
+  return {
+    cols: value.cols as number, rows, cursor: { x, y, shown },
+    status: value.status && { state: value.status.state, kind: value.status.kind },
+  };
 }
 
-function plain(row: ScreenRow): string {
+export function plain(row: ScreenRow): string {
   return row.map((run) => run.text).join('').replace(TRAILING_BLANKS, '');
 }
 
 /* The row's text from the column `from` on, with dim runs left out unless
    `dim` keeps them. */
-function shown(row: ScreenRow, from: number, dim = false): string {
+export function shown(row: ScreenRow, from: number, dim = false): string {
   let out = '';
   let column = 0;
   for (const run of row) {
