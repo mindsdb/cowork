@@ -143,8 +143,9 @@
     "description": "Descreva o trabalho ou cole o link de uma issue do Linear ou do GitHub",
     "placeholder": "Corrigir o teste de login instável",
     "kind": "Tipo de trabalho",
-    "noKind": "Automático",
-    "noKindName": "Tipo: automático",
+    "kindPill": "Tipo: {kind}",
+    "noKind": "Planejamento decide",
+    "noKindName": "Tipo: Planejamento decide",
     "noKindLead": "Sem um tipo escolhido, Planejamento propõe um ao passar o trabalho adiante, e você pode alterá-lo na página do item de trabalho.",
     "offReasons": {
       "project": "Escolha um projeto para iniciar.",
@@ -227,6 +228,14 @@
       "unprepared": "O coordenador de {project} não recebeu o trabalho novo. Você ainda pode iniciar Planejamento.",
       "prepares": "O coordenador de {project} prepara o trabalho novo antes de Planejamento começar.",
       "suggests": "O coordenador de {project} sugere estas escolhas."
+    },
+    "mode": {
+      "menu": "Modo deste item de trabalho",
+      "pill": "Modo: {mode}",
+      "notes": {
+        "manual": "Aguarda você em cada solicitação.",
+        "auto": "Responde às solicitações que pode para agentes no MindsHub. O que chega a outras pessoas aguarda você."
+      }
     }
   },
   "trySample": {
@@ -503,6 +512,10 @@
         },
         "answerFailed": "O Cowork não conseguiu confirmar que {agent} tem sua aprovação do plano, então não digitou seu comentário. Quando {agent} tiver sua aprovação, digite você mesmo seu comentário no terminal dele."
       }
+    },
+    "autoTag": {
+      "answers": "O Auto responde esta",
+      "waits": "Aguarda você"
     }
   },
   "reader": {

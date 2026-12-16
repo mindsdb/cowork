@@ -143,8 +143,9 @@
     "description": "Décrivez le travail ou collez le lien d’un ticket Linear ou GitHub",
     "placeholder": "Corriger le test de connexion instable",
     "kind": "Type de travail",
-    "noKind": "Automatique",
-    "noKindName": "Type : automatique",
+    "kindPill": "Type : {kind}",
+    "noKind": "Décidé par « Planification »",
+    "noKindName": "Type : décidé par « Planification »",
     "noKindLead": "Sans type choisi, « Planification » en propose un au moment du relais, et vous pouvez le modifier sur la page de l’élément de travail.",
     "offReasons": {
       "project": "Choisissez un projet pour démarrer.",
@@ -227,6 +228,14 @@
       "unprepared": "Le coordinateur de {project} n’a pas reçu le nouveau travail. Vous pouvez toujours démarrer « Planification ».",
       "prepares": "Le coordinateur de {project} prépare le nouveau travail avant que « Planification » ne démarre.",
       "suggests": "Le coordinateur de {project} suggère ces choix."
+    },
+    "mode": {
+      "menu": "Mode de cet élément de travail",
+      "pill": "Mode : {mode}",
+      "notes": {
+        "manual": "Vous attend à chaque demande.",
+        "auto": "Répond aux demandes qu’il peut pour les agents sur MindsHub. Ce qui atteint d’autres personnes vous attend."
+      }
     }
   },
   "trySample": {
@@ -503,6 +512,10 @@
         },
         "answerFailed": "Cowork n’a pas pu confirmer que {agent} a votre approbation du plan, donc il n’a pas saisi votre remarque. Une fois que {agent} a votre approbation, saisissez vous-même votre remarque dans son terminal."
       }
+    },
+    "autoTag": {
+      "answers": "Auto répond à celle-ci",
+      "waits": "Vous attend"
     }
   },
   "reader": {

@@ -143,8 +143,9 @@
     "description": "Arbeit beschreiben oder einen Link zu einem Linear- oder GitHub-Issue einfügen",
     "placeholder": "Den instabilen Login-Test reparieren",
     "kind": "Art der Arbeit",
-    "noKind": "Automatisch",
-    "noKindName": "Art: automatisch",
+    "kindPill": "Art: {kind}",
+    "noKind": "„Planung“ entscheidet",
+    "noKindName": "Art: „Planung“ entscheidet",
     "noKindLead": "Ohne gewählte Art schlägt „Planung“ bei der Übergabe eine vor, und Sie können sie auf der Seite des Arbeitselements ändern.",
     "offReasons": {
       "project": "Wählen Sie ein Projekt, um zu starten.",
@@ -227,6 +228,14 @@
       "unprepared": "Der Koordinator von {project} hat die neue Arbeit nicht erhalten. Sie können „Planung“ trotzdem starten.",
       "prepares": "Der Koordinator von {project} bereitet neue Arbeit vor, bevor „Planung“ beginnt.",
       "suggests": "Der Koordinator von {project} schlägt diese Auswahl vor."
+    },
+    "mode": {
+      "menu": "Modus für dieses Arbeitselement",
+      "pill": "Modus: {mode}",
+      "notes": {
+        "manual": "Wartet bei jeder Anfrage auf Sie.",
+        "auto": "Beantwortet die Anfragen, die es kann, für Agenten auf MindsHub. Was andere Personen erreicht, wartet auf Sie."
+      }
     }
   },
   "trySample": {
@@ -503,6 +512,10 @@
         },
         "answerFailed": "Cowork konnte nicht bestätigen, dass {agent} Ihre Genehmigung für den Plan hat, daher hat es Ihre Ergänzung nicht eingegeben. Sobald {agent} Ihre Genehmigung hat, geben Sie Ihre Ergänzung selbst in seinem Terminal ein."
       }
+    },
+    "autoTag": {
+      "answers": "Auto beantwortet dies",
+      "waits": "Wartet auf Sie"
     }
   },
   "reader": {

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { useEffect, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ASK_MORE_TIME_PATH, START_DRAFT_SIGN_OFF_REFUSALS, type AnswerReceipt } from '../../../../shared/factory-contract';
+import { ASK_MORE_TIME_PATH, PLAN_RESTART_UNAVAILABLE, START_DRAFT_SIGN_OFF_REFUSALS, type AnswerReceipt } from '../../../../shared/factory-contract';
 import { authFetch, submitAnswer } from '../../api';
 import { type FactoryAsk, type FactoryAskSnapshot, type UntypedNote } from './types';
 import {
@@ -2060,6 +2060,92 @@ describe("a Claude Code agent's own plan", () => {
       expect(screen.queryByText(TYPE_IT)).toBeNull();
       expect(screen.queryByRole('alert')).toBeNull();
     }
+    expect(bridge.type).not.toHaveBeenCalled();
+  });
+
+  /* A refusal says the sidecar took no approval of this answer, so no
+     restart types its input, however the plan closes after it. */
+  it.each([
+    ['its agent ended', 'ask.withdrawn', { reason: 'Agent ended' }],
+    ['another window approved it as written', 'ask.answered', { decision: 'plan_accepted', answered_in: 'inbox' }],
+  ] as const)('after an Approve plan that would restart the agent and that the sidecar refused, asks the user to type the input once the plan closes because %s', async (
+    _label, close, data,
+  ) => {
+    const { bridge, store } = queue();
+    let current = snapshot([plan]);
+    vi.mocked(authFetch).mockImplementation(async (_url, init) => {
+      if (init?.method !== 'POST') return json(current);
+      /* The agent's picks take no save now, so the sidecar holds no go. */
+      current = snapshot([], 13);
+      return json({ reason: PLAN_RESTART_UNAVAILABLE }, 409);
+    });
+    let answer!: ReturnType<typeof useFactoryAsks>['answer'];
+    render(<SendQueueStoreProvider value={store}><PlanView expose={next => { answer = next; }} /></SendQueueStoreProvider>);
+    await openStream();
+    await screen.findByRole('textbox', { name: 'Add your input (optional)' });
+    await act(async () => {
+      await answer(plan.ask_id, { decision: 'plan_accepted', note: NOTE, restart: RESTART }).catch(() => {});
+    });
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Add your input (optional)' })).toBeNull());
+    act(() => Stream.instances[0].frame(close, { ask_id: plan.ask_id, ...data }));
+    expect(await screen.findByText(TYPE_IT)).toHaveAttribute('role', 'alert');
+    expect(bridge.type).not.toHaveBeenCalled();
+  });
+
+  /* An approval whose response never came back may have reached the
+     sidecar, but only a plan that a window approved outside its tab took
+     it: a plan its agent's end withdrew, one its Terminal answered, or one
+     Auto approved took no approval of this answer, and no restart types its
+     input. */
+  it.each([
+    ['its agent ended', 'ask.withdrawn', { reason: 'Agent ended' }],
+    ['its Terminal approved it', 'ask.answered', { decision: 'plan_accepted', answered_in: 'tab' }],
+    ['Auto approved it', 'ask.answered', { decision: 'plan_accepted', answered_in: 'auto' }],
+  ] as const)('after an Approve plan that would restart the agent and lost its response, asks the user to type the input once the plan closes because %s', async (
+    _label, close, data,
+  ) => {
+    const { bridge, store } = queue();
+    let current = snapshot([plan]);
+    vi.mocked(authFetch).mockImplementation(async (_url, init) => {
+      if (init?.method !== 'POST') return json(current);
+      current = snapshot([], 13);
+      throw new TypeError('Failed to fetch');
+    });
+    let answer!: ReturnType<typeof useFactoryAsks>['answer'];
+    render(<SendQueueStoreProvider value={store}><PlanView expose={next => { answer = next; }} /></SendQueueStoreProvider>);
+    await openStream();
+    await screen.findByRole('textbox', { name: 'Add your input (optional)' });
+    await act(async () => {
+      await answer(plan.ask_id, { decision: 'plan_accepted', note: NOTE, restart: RESTART }).catch(() => {});
+    });
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Add your input (optional)' })).toBeNull());
+    act(() => Stream.instances[0].frame(close, { ask_id: plan.ask_id, ...data }));
+    expect(await screen.findByText(TYPE_IT)).toHaveAttribute('role', 'alert');
+    expect(bridge.type).not.toHaveBeenCalled();
+  });
+
+  /* A server error is no refusal the sidecar gave: the approval may have
+     reached it, as a lost response may have. */
+  it('after an Approve plan that would restart the agent and met a server error, asks nothing of the user once the plan closes approved outside its tab', async () => {
+    const { bridge, store } = queue();
+    let current = snapshot([plan]);
+    vi.mocked(authFetch).mockImplementation(async (_url, init) => {
+      if (init?.method !== 'POST') return json(current);
+      current = snapshot([], 13);
+      return json({}, 502);
+    });
+    let answer!: ReturnType<typeof useFactoryAsks>['answer'];
+    render(<SendQueueStoreProvider value={store}><PlanView expose={next => { answer = next; }} /></SendQueueStoreProvider>);
+    await openStream();
+    await screen.findByRole('textbox', { name: 'Add your input (optional)' });
+    await act(async () => {
+      await answer(plan.ask_id, { decision: 'plan_accepted', note: NOTE, restart: RESTART }).catch(() => {});
+    });
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Add your input (optional)' })).toBeNull());
+    act(() => Stream.instances[0].frame('ask.answered', { ask_id: plan.ask_id, decision: 'plan_accepted', answered_in: 'inbox' }));
+    await waitFor(() => expect(screen.queryAllByRole('article').length).toBeGreaterThan(0));
+    expect(screen.queryByText(TYPE_IT)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
     expect(bridge.type).not.toHaveBeenCalled();
   });
 

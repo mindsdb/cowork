@@ -40,6 +40,8 @@ const QUIT_ASK = {
    as a shell without the launcher, as before. */
 const START = hosted ? {
   supportsHostedClaude: () => true,
+  /* The Start box's Tests case runs on Codex · MindsHub, as the Mode board draws it. */
+  supportsEngine: () => true,
   heldSetup: async () => null,
   readMemory: async () => null,
   preflight: async () => [],

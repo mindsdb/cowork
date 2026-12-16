@@ -131,11 +131,13 @@ export function FactoryViewContent({ route, context, inbox, keysActive, storeKey
           epoch={load.snapshot?.epoch} onRemoved={context.removePage} onBack={back} onOutcome={reportPage} />
       </InboxSnapshotProvider></WorkItemOpenerProvider>;
     /* The Start box reads the coordinator's watch level and a to-do's
-       suggestion from the Inbox snapshot. */
+       suggestion from the Inbox snapshot. A sent Start's pill shows its work
+       item's mode from the Inbox's entries, so a switch on the work item's
+       page shows here too. */
     case 'start':
-      return <FactoryStartColumn title={t('workspace.startWork')}><InboxSnapshotProvider value={load.snapshot}>
+      return <FactoryStartColumn title={t('workspace.startWork')}><InboxSnapshotProvider value={load.snapshot}><InboxEntriesProvider value={inbox.latest}>
         <FactoryStartBox key={route.projectId} {...startProps} standalone />
-      </InboxSnapshotProvider></FactoryStartColumn>;
+      </InboxEntriesProvider></InboxSnapshotProvider></FactoryStartColumn>;
     default:
       return null;
   }

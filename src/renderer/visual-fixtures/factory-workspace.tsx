@@ -7,7 +7,7 @@ import { CLOSE_BOARDS, closeResponse, doneSamples, dropSample, markedDoneSamples
 import { SYNC_JOB_ID } from './factory-sample-ids';
 import {
   FACTORY_COORDINATOR_PATH, FACTORY_START_PREFILL_PATH, FACTORY_TODOS_PATH, FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_SENDS_PATH,
-  FACTORY_WORK_SETTINGS_PATH, type StartPrefill, type TodoCapture, type WorkItemSuggestion,
+  FACTORY_WORK_SETTINGS_PATH, isOneOf, WORK_ITEM_MODES, WORK_KINDS, type StartPrefill, type TodoCapture, type WorkItemSuggestion,
   type TraySendList, type WorkItemComment, type WorkItemEventsPage,
 } from '../../shared/factory-contract';
 import { CaptureDialog } from '../cowork/factory/capture/CaptureDialog';
@@ -110,9 +110,15 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    R7-Asks-v4 draws it, and ?lng=de for another language. ?startbox draws the
    Start box as C-StartBox-k7 does, in the Normal style with Claude on the
    user's sign-in, Opus 5.5 and Medium picked in the project cowork-server:
-   ?startbox=480 sets the box's width in px, and &project= names the project. */
+   ?startbox=480 sets the box's width in px, and &project= names the project.
+   &kind= picks the box's kind, such as tests, which opens the Mode pill on
+   Auto on Codex · MindsHub as the Mode board draws it, &mode= picks the pill's mode, and
+   &menu=mode opens the pill's menu. */
 
 const params = new URLSearchParams(window.location.search);
+/* The kinds whose shipped rows run on Codex · MindsHub, as the Mode board's
+   Tests case draws them. */
+const CODEX_KINDS = new Set(['tests', 'dependency_update']);
 document.body.dataset.theme = params.get('theme') === 'dark' ? 'dark' : 'light';
 document.body.classList.add(document.body.dataset.theme === 'dark' ? 'gf-theme-dark' : 'gf-theme-light');
 
@@ -169,17 +175,26 @@ if (params.has('draft') || layersCase === 'start') {
 } else if (startBoxWidth) {
   /* The Welcome box and the Start work tab hold the same draft. A suggested
      case starts the to-do coord-auth suggested picks for; case b after the
-     user picked Opus 5.5 there. */
+     user picked Opus 5.5 there. Otherwise &kind= picks the box's kind, and a
+     kind whose row runs Codex · MindsHub opens on it. &mode= picks the Mode
+     pill's mode in either. */
+  const kindParam = params.get('kind');
+  const modeParam = params.get('mode');
+  const codex = CODEX_KINDS.has(kindParam ?? '');
   const text = 'Fix the flaky login test in the auth service';
   const opus = { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'medium', ultracode: false };
+  const mode = isOneOf(WORK_ITEM_MODES, modeParam) ? { mode: modeParam } : {};
   const draft = JSON.stringify(suggestedCase === 'a' || suggestedCase === 'b' ? {
     projectId: project.id, text, kind: null, request: null, receipt: null, workItemId: SUGGESTED_TODO, todoTitle: text, seedText: text,
     ...(suggestedCase === 'b' ? { pick: opus, ownPicks: { model: true },
       manualOpening: { prefill_source: 'harness_default', prefill: { ...opus, model: null, effort: null, mode: 'manual' } } }
       : { pick: { model: null, effort: null, ultracode: false } }),
+    ...mode,
   } : {
-    projectId: project.id, text, kind: null,
-    pick: { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'medium', ultracode: false }, request: null, receipt: null,
+    projectId: project.id, text: codex ? 'Add tests for the retry in the sync job' : text,
+    kind: isOneOf(WORK_KINDS, kindParam) ? kindParam : null,
+    pick: codex ? { harness: 'codex_engine', launch_mode: null, model: 'gpt-sol-6-1', effort: 'medium', ultracode: false } : opus,
+    request: null, receipt: null, ...mode,
   });
   sessionStorage.setItem('factory.startBox.fixture', draft);
   sessionStorage.setItem('factory.startTab.fixture', draft);
@@ -200,7 +215,12 @@ const picks = new Map([
   ['feature', { model: 'claude-opus-5-5', effort: 'high' }],
   ['small_fix', { model: 'claude-sonnet-5-5', effort: 'medium' }],
   ['docs', { model: 'claude-sonnet-5-5', effort: 'low' }],
+  ['tests', { model: 'gpt-sol-6-1', effort: 'medium' }],
+  ['dependency_update', { model: 'gpt-sol-6-1', effort: 'low' }],
 ]);
+/* The kinds whose shipped rows start a work item in Auto (SHIPPED_PICKS in
+   cowork-server's cowork/factory/kind_of_work.py). */
+const AUTO_KINDS = new Set(['tests', 'docs', 'dependency_update']);
 // A to-do's Mark done, Start work, Drop and Reopen run the lifecycle host's actions.
 const lifecycleBoard = board && (CLOSE_BOARDS.includes(board) || todoBoard);
 const populated = board && board !== 'Main' && board !== 'Terminal';
@@ -337,10 +357,15 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     if (scenario !== undefined) return answer(scenario);
   }
   if (path === FACTORY_START_PREFILL_PATH) {
-    const row = picks.get(url.searchParams.get('work_kind') ?? '');
+    const kind = url.searchParams.get('work_kind') ?? '';
+    /* The kind's row runs Codex · MindsHub or Claude on the user's sign-in,
+       and a read for another harness gets that harness with no row's picks. */
+    const rowHarness = CODEX_KINDS.has(kind) ? 'codex_engine' : 'claude_code';
+    const harness = url.searchParams.get('harness') ?? rowHarness;
+    const row = harness === rowHarness ? picks.get(kind) : undefined;
     return answer({
-      prefill: { harness: 'claude_code', launch_mode: 'own_login', mode: 'manual', ultracode: false,
-        model: row?.model ?? null, effort: row?.effort ?? null },
+      prefill: { ...(harness === 'codex_engine' ? { harness: 'codex_engine', launch_mode: null } : { harness: 'claude_code', launch_mode: 'own_login' }),
+        mode: AUTO_KINDS.has(kind) ? 'auto' : 'manual', ultracode: false, model: row?.model ?? null, effort: row?.effort ?? null },
       prefill_source: row ? 'kind_of_work_table' : 'harness_default',
     } satisfies StartPrefill);
   }
@@ -490,6 +515,19 @@ if (pickedView) {
   pick.observe(document.body, { childList: true, subtree: true });
 }
 
+/* &menu=mode opens the Start box's Mode pill once it shows. Base UI opens a
+   Select on mousedown. */
+if (startBoxWidth && params.get('menu') === 'mode') {
+  const openMode = new MutationObserver(() => {
+    const pill = document.querySelector<HTMLElement>('.factory-start__mode');
+    if (!pill) return;
+    openMode.disconnect();
+    pill.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' }));
+    pill.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+  });
+  openMode.observe(document.body, { childList: true, subtree: true });
+}
+
 /* ?layers=project opens auth's Project settings once the page mounts, and
    ?layers=reader opens the team's kickoff-ticket from them, so the reader
    has its back link. */
@@ -570,7 +608,8 @@ function Fixture() {
   };
   const startProps = (sourceKey: string, focusRequest: object | null = null) => ({ embedded: true, projects: [project], storeKey: 'fixture',
     initialProjectId: project.id, focusRequest, onStarted: items.started.bind(null, sourceKey),
-    ...(startBoxWidth && { models: [{ id: 'claude-opus-5-5', name: 'Opus 5.5' }, { id: 'claude-sonnet-5-5', name: 'Sonnet 5.5' }] }) });
+    ...(startBoxWidth && { models: [{ id: 'claude-opus-5-5', name: 'Opus 5.5' }, { id: 'claude-sonnet-5-5', name: 'Sonnet 5.5' },
+      { id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }] }) });
   /* The Start box reads the to-do's suggestion and the coordinator's watch level from the Inbox snapshot. */
   const startBox = <InboxSnapshotProvider value={inbox.load.snapshot}><FactoryStartBox {...startProps('welcome')} /></InboxSnapshotProvider>;
   const modeSwitch = collapsed ? (

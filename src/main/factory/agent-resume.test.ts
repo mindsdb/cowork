@@ -471,8 +471,26 @@ describe("a held plan's go typed after the start again", () => {
     const h = harness();
     h.signals.set('worker', { ...h.signals.get('worker')!, launch_seq: 14 });
     await expect(h.typeWhenReady('worker', 13, 'Go.', 5_000)).resolves.toBe(false);
-    h.signals.set('worker', { ...h.signals.get('worker')!, launch_seq: 13, hook_ready: false });
+    h.signals.set('worker', { ...h.signals.get('worker')!, launch_seq: 13, turn_seq: 0, hook_ready: false });
     await expect(h.typeWhenReady('worker', 13, 'Go.', 5_000)).resolves.toBe(false);
+    expect(typeStopPrompt).not.toHaveBeenCalled();
+  });
+
+  it('types nothing into a launch where a turn started before its hooks reported ready, as a Chat send that settled first', async () => {
+    const h = harness();
+    h.signals.set('worker', { ...h.signals.get('worker')!, launch_seq: 13, turn_seq: 1, hook_ready: true });
+    await expect(h.typeWhenReady('worker', 13, 'Your plan is approved. Go on to Code.', 5_000)).resolves.toBe(false);
+    expect(h.typingContext).not.toHaveBeenCalled();
+    expect(typeStopPrompt).not.toHaveBeenCalled();
+  });
+
+  it('types nothing once a turn started after the hooks reported ready, as a Chat send that settled before the turn lock', async () => {
+    const h = harness();
+    h.signals.set('worker', { ...h.signals.get('worker')!, launch_seq: 13, turn_seq: 0 });
+    /* The read under the turn lock sees the turn that send started. */
+    h.typingContext.mockImplementation(() => ({ asked_since_prompt: false, recent_prompts: [], turn_seq: 1 }));
+    await expect(h.typeWhenReady('worker', 13, 'Your plan is approved. Go on to Code.', 5_000)).resolves.toBe(false);
+    expect(h.typingContext).toHaveBeenCalledOnce();
     expect(typeStopPrompt).not.toHaveBeenCalled();
   });
 });

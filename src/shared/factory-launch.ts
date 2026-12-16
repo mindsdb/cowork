@@ -296,11 +296,13 @@ export interface HostedAgentInfo {
      and on Claude Code. */
   readonly pickHint?: string | null;
   /* The go of a Claude Code agent's plan that desktop main didn't type into
-     this launch after it started the agent again for a held approval: the
-     go's line, with the approval's note after a blank line. The Terminal
-     shows it with Copy while the launch runs, for the user to paste. null on
-     a relaunch that typed its go or carried none, and absent on a go and on
-     Codex. */
+     this launch: the go's line, with the approval's note after a blank line,
+     when main started the agent again for a held approval and couldn't type
+     it, or the sidecar's untyped_plan_go when the start runs Auto's approval
+     on the person's own sign-in (ClaudeRelaunchAnswer). The Terminal shows it
+     with Copy while the launch runs and until its first prompt starts a
+     turn, for the user to paste. null on a relaunch that typed its go or
+     carried none, and absent on a go and on Codex. */
   readonly untypedPlanGo?: string | null;
   readonly sessionId: string;
   /* Older shells omit the launch sequence from their Terminal receipts. */
@@ -453,6 +455,11 @@ export type ResumeResult =
 export interface PlanRestartRequest {
   readonly sessionId: string;
   readonly launchSeq: number;
+}
+
+/* The key the window and desktop main each keep one held launch under. */
+export function planRestartKey(request: PlanRestartRequest): string {
+  return `${request.sessionId}:${request.launchSeq}`;
 }
 
 /* `not_restarted`: nothing started again, for `reason`. `ended` says whether

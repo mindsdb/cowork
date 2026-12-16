@@ -141,8 +141,9 @@
     "description": "Describe the work or paste a Linear or GitHub issue link",
     "placeholder": "Fix the flaky login test",
     "kind": "Kind of work",
-    "noKind": "Auto",
-    "noKindName": "Kind: auto",
+    "kindPill": "Kind: {kind}",
+    "noKind": "Plan decides",
+    "noKindName": "Kind: Plan decides",
     "noKindLead": "With no kind picked, Plan proposes one as it hands off, and you can change it on the work item’s page.",
     "offReasons": {
       "project": "Pick a project to start.",
@@ -227,6 +228,14 @@
       "unprepared": "{project}’s coordinator didn’t get the new work. You can still start Plan.",
       "prepares": "{project}’s coordinator prepares new work before Plan starts.",
       "suggests": "{project}’s coordinator suggests these picks."
+    },
+    "mode": {
+      "menu": "Mode for this work item",
+      "pill": "Mode: {mode}",
+      "notes": {
+        "manual": "Waits on you at every ask.",
+        "auto": "Answers the asks it can for agents on MindsHub. What reaches other people waits on you."
+      }
     }
   },
   "trySample": {
@@ -503,6 +512,10 @@
         },
         "answerFailed": "Cowork couldn’t confirm that {agent} has your approval of the plan, so it didn’t type your input. Once {agent} has your approval, type your input in its Terminal yourself."
       }
+    },
+    "autoTag": {
+      "answers": "Auto answers this",
+      "waits": "Waits on you"
     }
   },
   "reader": {

@@ -32,9 +32,11 @@ import { claudeRecommendation } from './factory-permission';
 import { startLineForHarness } from './factory-start-line';
 import { SHORT_WORK_ITEM_ID_CHARS, shortWorkItemId, WORK_ITEM_ID_PATTERN } from './factory-worktree';
 import {
-  ANTON_UNCHECKED_MODES, antonApprovalGap, ASK_REOPEN_REASONS, isHookPlan, parseAntonWriteApproval, parseAskAgentFolder, parseAskPermission,
-  parseAskProposal, parseDraftPr, parseReportWritten, type DraftPrAnswer, type FactoryAsk, type HandoffDecision,
+  ANTON_UNCHECKED_MODES, antonApprovalGap, ASK_REOPEN_REASONS, AUTO_DECISIONS, isHookPlan, parseAntonWriteApproval, parseAskAgentFolder,
+  parseAskPermission, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks, parseReportWritten, type DraftPrAnswer, type FactoryAsk,
+  type HandoffDecision, type ProposalSuggestion,
 } from '../renderer/cowork/factory/asks/types';
+import type { BranchCreateBody } from '../main/factory/branch';
 import { MAIL_BADGES, type AnswerHistoryPage } from '../renderer/cowork/factory/inbox/inboxModel';
 import { flowFor } from '../renderer/cowork/factory/flow';
 import { BRANCH_BLOCKED_ERRORS, BRANCH_CHECK_STATES, BRANCH_CREATE_STATES, makesBranch } from './factory-branch';
@@ -99,6 +101,7 @@ import {
   type FactoryFirstStart,
   type FactoryStartPick,
   type FactoryStartRequest,
+  type WorkItemMode,
   type FactoryStartReceipt,
   type FactoryProposalAnswer,
   type CoordinatorProposalLink,
@@ -824,6 +827,65 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expect(notStarted).toEqual(expect.arrayContaining(named));
   }, 30_000);
 
+  /* Auto's answer on an open ask and a Claude Code writer's plan rows, as the
+     sidecar's AutoAnswer and PlanPicks dump them into the snapshot's asks, and
+     a hand-off's proposal that opens on the picks its agent suggested, as the
+     sidecar's own _proposal stores it. The Inbox reads an `auto` or a
+     `plan_picks` it can't parse as absent, so a renamed field leaves the ask
+     waiting on the user and shows no rows, with no load error. The examples
+     name each decision and every field of both models. */
+  it.skipIf(!sidecar)("reads Auto's answers, a plan's rows and a hand-off's suggestion as the paired sidecar serves them", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from datetime import UTC, datetime',
+      'from typing import get_args',
+      'from cowork.factory.ask_records import AutoAnswer, OpenAsk, PlanPicks, PlanRestart',
+      'from cowork.factory.events import HarnessPick',
+      'from cowork.factory.handoffs import Suggestion, _proposal',
+      'from cowork.factory.kind_pick_contract import StartPrefill',
+      'from cowork.factory.schemas import FactoryState, TodayTotals',
+      'from cowork.factory.work_item_contracts import WorkItem',
+      'answers = [AutoAnswer(decision="start"), AutoAnswer(decision="sign_off"), AutoAnswer(decision="approve_review_edits"),',
+      '           AutoAnswer(decision="plan_accepted"),',
+      '           AutoAnswer(decision="plan_accepted", restart=PlanRestart(effort="max", ultracode=True)),',
+      '           AutoAnswer(decision="answer", option="peg")]',
+      'picks = [PlanPicks(running_effort="high", running_ultracode=False, suggested_effort="max", suggested_ultracode=True),',
+      '         PlanPicks(running_effort=None, running_ultracode=True)]',
+      'decisions = get_args(AutoAnswer.model_fields["decision"].annotation)',
+      'assert {answer.decision for answer in answers} == set(decisions), decisions',
+      'for model, rows in ((AutoAnswer, answers), (PlanPicks, picks)):',
+      '    assert set().union(*(row.model_dump(mode="json") for row in rows)) == set(model.model_fields), model.__name__',
+      'at = "2026-12-15T12:00:00Z"',
+      'now = datetime.now(UTC)',
+      'item = WorkItem(id="00000013-0000-4000-8000-000000000013", title="Answer it", project_id="p1", owner_user_id="u1",',
+      '                work_kind="general", created_at=now, updated_at=now)',
+      'opening = StartPrefill.model_validate({"prefill_source": "harness_default", "prefill": {"harness": "claude_code",',
+      '    "launch_mode": "own_login", "model": None, "effort": None, "mode": "auto"}})',
+      'suggested = HarnessPick(harness="claude_code", model="opus", launch_mode="mindshub", ultracode=True, mode="auto", effort="max")',
+      'proposal = _proposal(item=item, next_agent="answer", note=None, opening=opening, update_page_id=None,',
+      '                     suggestion=Suggestion(pick=suggested, by="start_work"))',
+      'common = dict(project_id="p1", work_item_id=item.id, repeatedly_asking=False, repeatedly_asking_until=None,',
+      '              queue_blocked=False, opened_at=at)',
+      'plan = OpenAsk(ask_id="plan", kind="plan_review", session_id="build", source="hook", agent_name="Build",',
+      '               summary="ExitPlanMode", harness="claude_code", answerable_in=["inbox", "tab"], plan_picks=picks[0],',
+      '               auto=answers[4], **common)',
+      'handoff = OpenAsk(ask_id="next", kind="next_agent", source="sidecar", agent_name=None, summary="Start Answer",',
+      '                  answerable_in=["inbox"], proposal=proposal, auto=answers[0], **common)',
+      'state = FactoryState(as_of_seq=2, epoch=1, open_asks=[plan, handoff], today=TodayTotals(since=at))',
+      'print(json.dumps([[row.model_dump(mode="json") for row in answers], [row.model_dump(mode="json") for row in picks],',
+      '                  list(decisions), json.loads(state.model_dump_json())]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [answers, picks, decisions, state] = JSON.parse(output) as [unknown[], unknown[], string[], unknown];
+    expect([...decisions].sort()).toEqual([...AUTO_DECISIONS].sort());
+    for (const answer of answers) expect(parseAutoAnswer(answer)).toEqual(answer);
+    for (const shown of picks) expect(parsePlanPicks(shown)).toEqual(shown);
+    const [plan, handoff] = parseInboxSnapshot(state).open_asks;
+    expect([plan.plan_picks, plan.auto, handoff.auto]).toEqual([picks[0], answers[4], answers[0]]);
+    expect(handoff.proposal?.suggestion).toEqual({
+      by: 'start_work', pick: { harness: 'claude_code', model: 'opus', effort: 'max', ultracode: true },
+    } satisfies ProposalSuggestion);
+  }, 30_000);
+
   /* A draft PR ask's push and PR, and the answers its card sends. The
      sidecar's own ask (draft_prs.py's _ask, run through the broker's
      prepare_opening) carries the mcp_tool grant the Claude Code hook's ask
@@ -1270,7 +1332,10 @@ describe('the factory launch contract with the sidecar', () => {
       { ...codexResume, harness_session_id: null, trust_step: true, ask_first: false },
     ] satisfies CodexRelaunchAnswer[];
     const held = { ...answer, permission_mode: 'plan', held_plan_go: { permission_mode: 'acceptEdits', line: 'Your plan is approved. Go on to Code.', note: 'Keep the old flag.' } } satisfies ClaudeRelaunchAnswer;
-    const answers: RelaunchAnswer[] = [answer, held, ...codexAnswers];
+    /* Auto's held approval on the person's own sign-in: the approval line the
+       page shows, untyped, with the process left in plan mode. */
+    const untyped = { ...answer, permission_mode: 'plan', untyped_plan_go: 'Your plan is approved. Go on to Code.' } satisfies ClaudeRelaunchAnswer;
+    const answers: RelaunchAnswer[] = [answer, held, untyped, ...codexAnswers];
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from typing import Literal, get_args, get_origin',
@@ -1291,7 +1356,8 @@ describe('the factory launch contract with the sidecar', () => {
       '    model = ClaudeRelaunchAnswer if body["harness"] == "claude_code" else CodexRelaunchAnswer',
       '    parsed = relaunch.validate_python(body)',
       '    assert type(parsed) is model, (body["harness"], type(parsed).__name__)',
-      '    assert set(body) - {"held_plan_go"} == set(model.model_fields) - {"held_plan_go"}, (model.__name__, tuple(body), tuple(model.model_fields))',
+      '    plan_goes = {"held_plan_go", "untyped_plan_go"}',
+      '    assert set(body) - plan_goes == set(model.model_fields) - plan_goes, (model.__name__, tuple(body), tuple(model.model_fields))',
       '    dumps.append(relaunch.dump_python(parsed, mode="json"))',
       'def values(annotation):',
       '    if get_origin(annotation) is Literal:',
@@ -1300,11 +1366,11 @@ describe('the factory launch contract with the sidecar', () => {
       'claude, codex = ClaudeRelaunchAnswer.model_fields, CodexRelaunchAnswer.model_fields',
       'print(json.dumps([HOSTED_TABS_RESTORABLE_PATH, HOSTED_TAB_RELAUNCH_PATH, HOSTED_TAB_REOPEN_PATH, NEWEST_LAUNCH_SEQ_HEADER, values(RelaunchIntent), values(RelaunchRefusal),',
       '    values(RestorableTab.model_fields["state"].annotation), [values(fields[name].annotation) for fields in (claude, codex) for name in ("effort", "resume_effort")],',
-      '    values(claude["permission_pick"].annotation), values(claude["permission_mode"].annotation), set(claude) - set(codex) == {"project_id", "launch_mode", "claude_config_dir", "held_plan_go"} and not set(codex) - set(claude),',
+      '    values(claude["permission_pick"].annotation), values(claude["permission_mode"].annotation), set(claude) - set(codex) == {"project_id", "launch_mode", "claude_config_dir", "held_plan_go", "untyped_plan_go"} and not set(codex) - set(claude),',
       '    RestorableTabs.model_validate(listed).model_dump(mode="json"), dumps,',
       '    [values(HeldPlanGo.model_fields["permission_mode"].annotation), sorted(HeldPlanGo.model_fields), "held_plan_go" in claude]]))',
     ].join('\n')], { input: JSON.stringify([list, request, bare, hostedRestore, [{ ...answer, project_id: null }, { ...held, project_id: null },
-      ...codexAnswers.map(body => ({ ...body, memory_without_plugin: null }))]]), encoding: 'utf8', timeout: 25_000 });
+      { ...untyped, project_id: null }, ...codexAnswers.map(body => ({ ...body, memory_without_plugin: null }))]]), encoding: 'utf8', timeout: 25_000 });
     const [listPath, relaunchPath, reopenPath, newestHeader, intents, refusals, states, efforts, picks, modes, sameFields, listDump, answerDumps, heldGo] = JSON.parse(output);
     /* A held approval's go: the modes it starts in, and its fields. Its line
        is the sidecar's own, which the desktop types as it comes. */
@@ -2065,7 +2131,7 @@ describe('the factory launch contract with the sidecar', () => {
       request_id: '8e705e74-90bd-4736-aaf6-785421a2f263', project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20',
       text: 'Fix the export', work_kind: 'small_fix', opening, pick, memory_level: 'normal',
       update_page_id: 'pg_0123456789abcdef0123456789abcdef', work_item_id: '00000031-0000-4000-8000-000000000031',
-      note_base_version: 3, coordinator_prepares: true,
+      note_base_version: 3, mode: 'auto', coordinator_prepares: true,
     } satisfies FactoryStartRequest;
     const receipt = { id: '00000012-0000-4000-8000-000000000012', proposal_ask_id: 'ask_12', last_seq: 12 } satisfies FactoryStartReceipt;
     const answer = { decision: 'start', opened_seq: 18, pick, memory_level: null } satisfies FactoryProposalAnswer;
@@ -2201,6 +2267,37 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps(len(answers)))',
     ].join('\n')], { input: JSON.stringify(answers), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toBe(answers.length);
+  }, 30_000);
+
+  /* The window's Auto sender (useAutoAnswers) marks its answers `by_auto`:
+     a hand-off's Sign off, the approval of a Codex or split plan, and the
+     Start of an agent that makes the branch, which desktop main posts to the
+     branch route with the pick the ask opened on and no start line. The
+     sidecar takes each as HandoffAnswer, FactoryPlanAnswer and
+     BranchCreateRequest's HandoffStart, which refuse a field they don't name,
+     so a renamed mark fails here. */
+  it.skipIf(!sidecar)("takes Auto's Sign off, plan approval and branch Start in the paired sidecar", () => {
+    const signOff = { decision: 'sign_off', opened_seq: 21, by_auto: true } satisfies HandoffDecision;
+    const approve = { decision: 'approve_review_edits', opened_seq: 22, by_auto: true } satisfies HandoffDecision;
+    const approval = {
+      decision: 'start', opened_seq: 23, memory_level: null, by_auto: true,
+      pick: { harness: 'claude_code', launch_mode: 'mindshub', model: 'sonnet', effort: 'high', ultracode: false },
+    } satisfies LaunchAnswer;
+    const branchStart = {
+      flow_agent: 'build', name: null, environment: { PATH: '/usr/bin', HOME: '/Users/me' }, ask_id: 'ask-next', approval,
+    } satisfies BranchCreateBody;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.branch_routes import BranchCreateRequest',
+      'from cowork.factory.handoff_answers import FactoryPlanAnswer, HandoffAnswer',
+      'sign_off, approve, branch_start = json.load(sys.stdin)',
+      'start = BranchCreateRequest.model_validate(branch_start).approval',
+      'assert start is not None, branch_start',
+      'print(json.dumps([HandoffAnswer.model_validate(sign_off).model_dump(mode="json", include=set(sign_off)),',
+      '                  FactoryPlanAnswer.model_validate(approve).model_dump(mode="json", include=set(approve)),',
+      '                  start.model_dump(mode="json", include={"decision", "opened_seq", "start_line", "by_auto"})]))',
+    ].join('\n')], { input: JSON.stringify([signOff, approve, branchStart]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([signOff, approve, { decision: 'start', opened_seq: 23, start_line: null, by_auto: true }]);
   }, 30_000);
 
   it("pins the standards and memory folder routes, a standard's sources, bound and refusals, and the memory folder's refusals", () => {
@@ -4798,6 +4895,7 @@ describe('the to-do contract with the sidecar', () => {
   it('sends the Start fields and routes the to-do requests use', () => {
     expectTypeOf<FactoryStartRequest['work_item_id']>().toEqualTypeOf<string | undefined>();
     expectTypeOf<FactoryStartRequest['note_base_version']>().toEqualTypeOf<number | undefined>();
+    expectTypeOf<FactoryStartRequest['mode']>().toEqualTypeOf<WorkItemMode | undefined>();
     expectTypeOf<TodoCapture['ticket_refs']>().toEqualTypeOf<readonly string[] | null>();
     expect(TODO_TICKET_REFS_MAX).toBe(3);
     expect(FACTORY_TODOS_PATH).toBe(FACTORY_WORK_ITEMS_PATH + '/todos');

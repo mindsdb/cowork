@@ -710,6 +710,17 @@ describe('Claude Code on MindsHub', () => {
     expect(heldPlanGo).not.toHaveBeenCalled();
   });
 
+  it("shows the go line Auto's held approval left untyped on the person's own sign-in, types nothing, and keeps plan mode", async () => {
+    const heldPlanGo = vi.fn();
+    const answer = relaunched({ launch_seq: 42, permission_mode: 'plan', untyped_plan_go: GO_LINE });
+    const h = harness({ relaunch: () => ({ ok: true, answer }), overrides: { heldPlanGo } });
+    const launcher = createFactoryLauncher(h.deps);
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', seq: 41, announce: false })).toEqual({ ok: true });
+    expect(flagValue(h.hosts[0].started[0].args, '--permission-mode')).toBe('plan');
+    expect(heldPlanGo).not.toHaveBeenCalled();
+    expect(launcher.agents()[0]).toMatchObject({ launchSeq: 42, running: true, untypedPlanGo: GO_LINE });
+  });
+
   it('refuses to restart an agent this store does not run, and a launch its tab is not on', async () => {
     const none = harness({});
     expect(await createFactoryLauncher(none.deps).restartAgent(SESSION, 41)).toEqual({ ended: false, result: { ok: false, reason: 'not_found' } });

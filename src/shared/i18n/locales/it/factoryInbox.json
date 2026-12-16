@@ -580,7 +580,7 @@
       "pick": "Scegline una nelle Impostazioni del progetto"
     },
     "mode": {
-      "autoNote": "Auto risponde solo alle richieste che si aprono da ora in poi. Auto avvia l’agente successivo solo se sia la proposta sia la riga del tipo di lavoro indicano un ambiente su MindsHub. Se la riga non è disponibile, si usa l’ambiente predefinito. Per gli agenti su MindsHub, Auto può comunque approvare i piani, confermare il lavoro e rispondere alle domande con un’opzione suggerita."
+      "autoNote": "Automatica risponde solo a ciò che si apre da ora in poi, e solo su MindsHub. Con il tuo accesso o la tua chiave personale, ti aspetta comunque. Automatica avvia l’agente successivo solo se sia la proposta sia la riga del tipo di lavoro indicano un ambiente su MindsHub. Se la riga non è disponibile, si usa l’ambiente predefinito. Per gli agenti su MindsHub, Automatica può comunque approvare i piani, confermare il lavoro e rispondere alle domande con un’opzione suggerita."
     },
     "startCard": {
       "kind": "Tipo",

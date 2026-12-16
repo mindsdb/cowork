@@ -143,8 +143,9 @@
     "description": "Descrivi il lavoro o incolla il link a un ticket di Linear o GitHub",
     "placeholder": "Correggere il test di accesso instabile",
     "kind": "Tipo di lavoro",
-    "noKind": "Automatico",
-    "noKindName": "Tipo: automatico",
+    "kindPill": "Tipo: {kind}",
+    "noKind": "Lo decide Pianificazione",
+    "noKindName": "Tipo: lo decide Pianificazione",
     "noKindLead": "Se non scegli un tipo, Pianificazione ne propone uno al passaggio di consegne, e puoi cambiarlo nella pagina dell’elemento di lavoro.",
     "offReasons": {
       "project": "Scegli un progetto per avviare.",
@@ -227,6 +228,14 @@
       "unprepared": "Il coordinatore di {project} non ha ricevuto il nuovo lavoro. Puoi comunque avviare Pianificazione.",
       "prepares": "Il coordinatore di {project} prepara il nuovo lavoro prima che parta Pianificazione.",
       "suggests": "Il coordinatore di {project} suggerisce queste scelte."
+    },
+    "mode": {
+      "menu": "Modalità di questo elemento di lavoro",
+      "pill": "Modalità: {mode}",
+      "notes": {
+        "manual": "Ti aspetta a ogni richiesta.",
+        "auto": "Risponde alle richieste che può per gli agenti su MindsHub. Ciò che raggiunge altre persone ti aspetta."
+      }
     }
   },
   "trySample": {
@@ -503,6 +512,10 @@
         },
         "answerFailed": "Cowork non è riuscito a confermare che {agent} abbia la tua approvazione del piano, quindi non ha digitato il tuo commento. Quando {agent} ha la tua approvazione, digita tu il commento nel suo terminale."
       }
+    },
+    "autoTag": {
+      "answers": "Auto risponde a questa",
+      "waits": "Ti aspetta"
     }
   },
   "reader": {
