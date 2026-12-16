@@ -267,7 +267,7 @@
       "debug": "Depurar una prueba que falla"
     },
     "tasks": {
-      "feature": "Añade a notes.py un comando search que muestre las notas que contienen una palabra, en mayúsculas o minúsculas.",
+      "feature": "Añade a notes.py un comando search que muestre las notas que contienen una palabra, sin distinguir entre mayúsculas y minúsculas.",
       "general": "¿Qué hace slugify en sample.py con las letras acentuadas, como la é de Café? Muestra la línea que lo decide.",
       "prReview": "Revisa https://github.com/mindsdb/factory-sample/pull/3, que añade un comando delete a notes.py.",
       "debug": "python3 -m unittest discover reading_time falla. Encuentra la causa y corrígela."

@@ -7938,7 +7938,7 @@ function AppCore() {
       onOpen={workspacePanes.open} />,
   };
   const startProps = (projectId, sourceView, pageUpdate = null, focusRequest = null) => ({
-    embedded: true, projects: runnableProjects, storeKey: codeSkillScopeKey, onOpenSkills: openFactorySkills, focusRequest,
+    embedded: true, projects: runnableProjects, projectsLoaded, storeKey: codeSkillScopeKey, onOpenSkills: openFactorySkills, focusRequest,
     onOpenConnectors: openFactoryConnectors, onOpenProjectConnections: openFactoryProject,
     onOpenCoordinator: openFactoryCoordinatorFor, onOpenItem: (id) => factoryInbox.showItem(id),
     initialProjectId: projectId ?? findDefaultProject(runnableProjects)?.id ?? null,
