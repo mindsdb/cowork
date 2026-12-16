@@ -232,9 +232,10 @@ export interface TodayTotals {
    last event that changes its Inbox entry (SnapshotWorkItem.changed_seq),
    whether its Linear ticket can still be created
    (SnapshotWorkItem.takes_linear_ticket), the Sign off that counts for its
-   current Plan (SnapshotWorkItem.start_sign_off), and the project's
-   coordinator's suggestion (SnapshotWorkItem.suggestion), which only the
-   snapshot's work item carries. */
+   current Plan (SnapshotWorkItem.start_sign_off), whether a hand-off on it is
+   on its way to an agent (SnapshotWorkItem.handoff_under_way), and the
+   project's coordinator's suggestion (SnapshotWorkItem.suggestion), which
+   only the snapshot's work item carries. */
 export interface InboxWorkItem extends WorkItem {
   changed_seq: number;
   /* True only while the work item is in progress at Plan, its kind creates a
@@ -247,6 +248,11 @@ export interface InboxWorkItem extends WorkItem {
      earlier Plan's draft left it, and whether Build waits for its Linear
      ticket; null off Plan and before that Sign off. */
   start_sign_off: StartSignOff | null;
+  /* True while a Start's go waits for its launch, or a Sign off's line waits
+     to start its agent's next turn, on a Draft or in-progress item. No agent
+     of the item runs then and no ask of it is open, so the item stands In
+     progress through the hand-off rather than Idle (buildEntries). */
+  handoff_under_way: boolean;
   /* The project's coordinator's suggestion of a kind, a model and a depth,
      or null: none stored, "Suggest each agent's picks" off, or a sidecar
      that predates the field. */
@@ -473,6 +479,9 @@ function workItem(value: unknown): InboxWorkItem {
   return {
     ...(row as unknown as WorkItem), repositories, changed_seq: changed, takes_linear_ticket: boolean(row.takes_linear_ticket),
     start_sign_off: startSignOff(row.start_sign_off),
+    /* A sidecar from before `handoff_under_way` sends none, which reads as no
+       hand-off under way. */
+    handoff_under_way: row.handoff_under_way === undefined ? false : boolean(row.handoff_under_way),
     ...(row.suggestion !== undefined && { suggestion: readSuggestion(row.suggestion) }),
   };
 }
@@ -1000,10 +1009,13 @@ export function compareAsks(a: FactoryAsk, b: FactoryAsk): number {
   return time(a.opened_at) - time(b.opened_at) || (a.opened_seq ?? 0) - (b.opened_seq ?? 0);
 }
 
+/* `running` holds while an agent of the item runs or a hand-off on it is on
+   its way to an agent, so a Draft whose first Start is on its way stands In
+   progress, as it does once that agent launches. */
 export function workItemStanding(item: Pick<InboxWorkItem, 'state' | 'item_type'>, needsYou: boolean, running: boolean): EntryStanding {
   if (item.state === 'done' || item.state === 'dropped' || item.state === 'combined') return item.state;
   if (needsYou) return 'needs_you';
-  if (item.state === 'draft' || item.item_type === 'todo') return 'todos';
+  if (item.item_type === 'todo' || (item.state === 'draft' && !running)) return 'todos';
   return running ? 'in_progress' : 'idle';
 }
 
@@ -1020,9 +1032,12 @@ function waitStart(wait: EntryWait): string {
 function sinceOf(standing: EntryStanding, item: InboxWorkItem, agents: InboxAgent[], wait: EntryWait | null): string {
   if (standing === 'needs_you' && wait) return waitStart(wait);
   if (standing === 'in_progress' && (item.state === 'done' || item.state === 'dropped')) return item.updated_at;
-  if (standing === 'in_progress') return earliest(agents.filter(agentRuns).map(a => a.state_since));
-  if (standing === 'idle') {
-    /* The last agent to stop: an edit to the item's own fields isn't activity. */
+  const running = agents.filter(agentRuns);
+  if (standing === 'in_progress' && running.length) return earliest(running.map(a => a.state_since));
+  /* An idle item, or one in progress through a hand-off while no agent of it
+     runs: the last agent to stop. An edit to the item's own fields isn't
+     activity. */
+  if (standing === 'idle' || standing === 'in_progress') {
     if (agents.length === 0) return item.updated_at;
     return agents.map(a => a.state_since).reduce((a, b) => (time(a) >= time(b) ? a : b));
   }
@@ -1184,7 +1199,8 @@ export function buildEntries(snapshot: InboxSnapshot, now = Date.now()): InboxEn
     const agents = workItemAgents(item, agentsById, agentsByItem.get(item.id) ?? []);
     /* An agent in the needs-you group runs (agentRuns); a stopped one never waits. */
     const waiting = agents.filter(a => a.group === 'needs_you');
-    const standing = retainedAgents({ item, agents }).length ? 'in_progress' : workItemStanding(item, asks.length > 0 || waiting.length > 0, agents.some(agentRuns));
+    const standing = retainedAgents({ item, agents }).length
+      ? 'in_progress' : workItemStanding(item, asks.length > 0 || waiting.length > 0, agents.some(agentRuns) || item.handoff_under_way);
     /* An agent with an open ask here waits through that ask, so only the
        other agents' waits compete with the oldest ask. */
     const asking = new Set(asks.map(open => open.session_id));

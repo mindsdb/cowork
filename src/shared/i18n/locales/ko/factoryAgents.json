@@ -115,6 +115,7 @@
     "limitReached": "사용 한도에 도달했습니다. 초기화되면 스스로 계속할 수 있습니다.",
     "limitReachedAt": "사용 한도에 도달했습니다. {time} 이후에 다시 시도하세요.",
     "interrupted": "Cowork가 닫힐 때 단계 도중에 중단되었습니다",
+    "interruptedIdle": "턴 도중이었습니다. 계속할까요?",
     "turnCut": "턴이 끝나기 전에 중단되었습니다. 계속하려면 메시지를 보내세요.",
     "failed": "실패",
     "failedExit": "실패: 코드 {code}(으)로 종료되었습니다",

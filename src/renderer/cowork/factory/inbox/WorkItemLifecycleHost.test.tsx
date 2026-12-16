@@ -439,13 +439,13 @@ it('preserves a Keep choice when only the checked files change', async () => {
   expect(factoryLaunch.stop).toHaveBeenCalledExactlyOnceWith('answer-14', 34, ids[1], expect.any(String));
 });
 
-it('keeps a checked session with no available Stop running', async () => {
+it('tells the user a checked session with no available Stop ends without a note, and sends it no Stop', async () => {
   const agent = { ...findings.running_agents![0], stop_capability: null };
   reply({ needs_confirm: true, confirmation_token: 'checked', running_agents: [agent] });
   reply({ running_agents: [agent] });
   mount();
   fireEvent.click(screen.getByTitle('Close (E)'));
-  expect(await screen.findByText('Build cannot stop at this stage and will keep running.')).toBeVisible();
+  expect(await screen.findByText('Build cannot write a note at this stage, so it ends without one.')).toBeVisible();
   expect(screen.queryByRole('radio')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Close anyway' }));
   await waitFor(() => expect(retry).toHaveBeenCalled());

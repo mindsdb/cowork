@@ -308,6 +308,7 @@ import {
   SEND_RECORD_RETRY_STATES, SEND_RECORD_TEXT_STATES, SEND_RECORD_ATTENTION_REASONS, type SendRecordChangedData,
   SEND_RECORD_AFTER_STATES,
   type QueuedSends, type SendRecordAnswer, type SendRecordList, type SendRecordRow, type SendRecordWrite,
+  type SessionCloseEnd,
   type SessionEndRequest,
   type AgentViewRequest,
   COWORK_TOOLS, SIDELOAD_PATH, type AgentLatestPage, type SideloadAnswer,
@@ -3200,6 +3201,7 @@ describe('the factory launch contract with the sidecar', () => {
      among them. The sidecar's general WorkItem refuses those fields. */
   const windowSnapshotWorkItem = {
     ...windowWorkItem, changed_seq: 12, takes_linear_ticket: true, start_sign_off: { session_id: 'plan-2', linear_ticket_due: true },
+    handoff_under_way: true,
     suggestion: { work_kind: 'small_fix', model: 'claude-sonnet-5-5', depth: 'lean', reason: 'One flaky test in one fixture.',
       coordinator_name: 'coord-auth', stored_at: '2026-12-04T11:00:00Z' },
   } satisfies Required<InboxWorkItem>;
@@ -3255,11 +3257,11 @@ describe('the factory launch contract with the sidecar', () => {
      take the window's snapshot work item, its suggestion and its Plan's Sign
      off with the same fields, and the window's snapshot parser reads back
      what the sidecar serves: whether the Linear ticket can still be created,
-     the Sign off that counts for the current Plan, and the suggestion, null
-     for a work item with none. */
+     the Sign off that counts for the current Plan, whether a hand-off is on
+     its way, and the suggestion, null for a work item with none. */
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads a snapshot work item and its coordinator's suggestion under the paired sidecar's field names", () => {
     const unsuggested = { ...windowSnapshotWorkItem, id: '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f', takes_linear_ticket: false,
-      start_sign_off: null, suggestion: null } satisfies Required<InboxWorkItem>;
+      start_sign_off: null, handoff_under_way: false, suggestion: null } satisfies Required<InboxWorkItem>;
     const signOff = windowSnapshotWorkItem.start_sign_off satisfies Required<StartSignOff>;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json, sys',
@@ -3278,9 +3280,10 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps([SnapshotWorkItem.model_validate(item).model_dump(mode="json") for item in items]))',
     ].join('\n')], { input: JSON.stringify([windowSnapshotWorkItem, unsuggested]), encoding: 'utf8', timeout: 25_000 });
     const served = parseInboxSnapshot({ epoch: 1, as_of_seq: windowSnapshotWorkItem.changed_seq, work_items: JSON.parse(output) });
-    expect(served.work_items.map(item => [item.id, item.changed_seq, item.takes_linear_ticket, item.start_sign_off, item.suggestion])).toEqual([
-      [windowSnapshotWorkItem.id, windowSnapshotWorkItem.changed_seq, true, signOff, windowSnapshotWorkItem.suggestion],
-      [unsuggested.id, unsuggested.changed_seq, false, null, null],
+    expect(served.work_items.map(item => [item.id, item.changed_seq, item.takes_linear_ticket, item.start_sign_off, item.handoff_under_way,
+      item.suggestion])).toEqual([
+      [windowSnapshotWorkItem.id, windowSnapshotWorkItem.changed_seq, true, signOff, true, windowSnapshotWorkItem.suggestion],
+      [unsuggested.id, unsuggested.changed_seq, false, null, false, null],
     ]);
   }, 30_000);
 });
@@ -4275,7 +4278,8 @@ const CLOSE_CHECK_FIELDS = [
 ] as const satisfies readonly (keyof CloseCheck)[];
 const CLOSE_CHECK_ASK_FIELDS = ['ask_id', 'kind', 'summary', 'draft_pr', 'linear_kind', 'question_texts'] as const satisfies readonly (keyof CloseCheckAsk)[];
 const AGENTS_PREFERENCES_FIELDS = ['work_item_id', 'harness', 'show_cost'] as const satisfies readonly (keyof AgentsPreferences)[];
-const SESSION_END_REQUEST_FIELDS = ['ask_ids'] as const satisfies readonly (keyof SessionEndRequest)[];
+const SESSION_END_REQUEST_FIELDS = ['ask_ids', 'close'] as const satisfies readonly (keyof SessionEndRequest)[];
+const SESSION_CLOSE_END_FIELDS = ['work_item_id', 'launch_seq'] as const satisfies readonly (keyof SessionCloseEnd)[];
 const LATEST_PAGE_FIELDS = ['page_id', 'title'] as const satisfies readonly (keyof AgentLatestPage)[];
 
 /* The Agents list reads these sidecar models and paths, which
@@ -4294,6 +4298,7 @@ describe('the Agents list contract with the sidecar', () => {
     expectTypeOf<(typeof CLOSE_CHECK_ASK_FIELDS)[number]>().toEqualTypeOf<keyof CloseCheckAsk>();
     expectTypeOf<(typeof AGENTS_PREFERENCES_FIELDS)[number]>().toEqualTypeOf<keyof AgentsPreferences>();
     expectTypeOf<(typeof SESSION_END_REQUEST_FIELDS)[number]>().toEqualTypeOf<keyof SessionEndRequest>();
+    expectTypeOf<(typeof SESSION_CLOSE_END_FIELDS)[number]>().toEqualTypeOf<keyof SessionCloseEnd>();
     expectTypeOf<(typeof LATEST_PAGE_FIELDS)[number]>().toEqualTypeOf<keyof AgentLatestPage>();
   });
 
@@ -4302,10 +4307,10 @@ describe('the Agents list contract with the sidecar', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json',
       'from cowork.factory.agents_preferences import AgentsPreferences',
-      'from cowork.factory.contract import SESSION_CLOSE_CHECK_PATH, SESSION_CLOSE_KEEP_PATH, SESSION_END_PATH, SessionEndRequest',
+      'from cowork.factory.contract import SESSION_CLOSE_CHECK_PATH, SESSION_CLOSE_KEEP_PATH, SESSION_END_PATH, SessionCloseEnd, SessionEndRequest',
       'from cowork.factory.schemas import SessionCost, TodayTotals',
       'from cowork.factory.session_end import CloseCheck, CloseCheckAsk',
-      'models = (SessionCost, TodayTotals, CloseCheck, CloseCheckAsk, AgentsPreferences, SessionEndRequest)',
+      'models = (SessionCost, TodayTotals, CloseCheck, CloseCheckAsk, AgentsPreferences, SessionEndRequest, SessionCloseEnd)',
       'print(json.dumps([[SESSION_END_PATH, SESSION_CLOSE_CHECK_PATH, SESSION_CLOSE_KEEP_PATH], {model.__name__: list(model.model_fields) for model in models}]))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
     const [paths, fields] = JSON.parse(output) as [string[], Record<string, string[]>];
@@ -4317,6 +4322,7 @@ describe('the Agents list contract with the sidecar', () => {
       CloseCheckAsk: CLOSE_CHECK_ASK_FIELDS,
       AgentsPreferences: AGENTS_PREFERENCES_FIELDS,
       SessionEndRequest: SESSION_END_REQUEST_FIELDS,
+      SessionCloseEnd: SESSION_CLOSE_END_FIELDS,
     };
     expect(Object.keys(fields).sort()).toEqual(Object.keys(windowFields).sort());
     for (const [model, names] of Object.entries(windowFields)) {

@@ -8,12 +8,20 @@ import { answeredSend, FactoryActivityNotifier, isActivityFailureCandidate, refr
 import { createNotificationAuthorizationReader, type NotificationAuthorization } from './notification-authorization';
 import { NotificationPreferencesStore, registerNotificationPreferencesIpc } from './notification-preferences';
 import { FactoryAskNotifier } from './ask-notifier';
-import { dropDoneFactoryChatDrafts, factorySendRecordChanged, launchSidecarTarget } from './launch-wiring';
+import { dropDoneFactoryChatDrafts, factorySendRecordChanged, factoryWorkItemClosed, launchSidecarTarget } from './launch-wiring';
 import { changedSendRecord } from './send-queue';
 import { notificationLanguage } from './notification-language';
 import { startFactoryNotifierStream } from './notifier-stream';
 import { fromMainWindowTopFrame } from './sender-frame';
 import { factoryRunEnabled } from './worktrees';
+
+/* cowork-server's work_items.WorkItemChanged: a change of `state` to one of
+   CLOSED_WORK_ITEM_STATES, every state but draft and in_progress. */
+export function closedWorkItem(event: { kind: string; data: Record<string, unknown> }): boolean {
+  const state = event.data.state;
+  return event.kind === 'work_item.changed' && typeof state === 'object' && state !== null && 'new' in state
+    && typeof state.new === 'string' && state.new !== 'draft' && state.new !== 'in_progress';
+}
 
 function activeTarget() {
   if (!factoryRunEnabled()) return null;
@@ -130,6 +138,7 @@ export function registerFactoryNotifications(
     onEvent: async (event, readBefore, readProjectLabel) => {
       const record = changedSendRecord(event);
       if (record) factorySendRecordChanged(record.recordId, record.state);
+      if (closedWorkItem(event)) factoryWorkItemClosed();
       project = undefined;
       if (!event.work_item_id && !window()?.isFocused() && (
         (event.kind === 'ask.opened' && settings.current().asks)

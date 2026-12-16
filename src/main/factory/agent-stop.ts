@@ -4,6 +4,7 @@ import {
   type StopRequest, type TrayPrompt,
 } from '../../shared/factory-contract';
 import { checkTypedBox, readScreenVerdict, screenOf } from './claude-screen';
+import { checkCodexComposer, readCodexVerdict } from './codex-screen';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import { launchHeaders, type SidecarTarget } from './launch-client';
 import type { TypingTerminal } from './launcher';
@@ -45,9 +46,18 @@ export interface CleanupHolder {
   harness: StopHarness;
 }
 
+/* A closed work item's agent whose end is due (cowork-server's
+   work_item_close_ends.ClosingAgent). */
+export interface ClosingAgent {
+  session_id: string;
+  work_item_id: string;
+  launch_seq: number;
+}
+
 interface StopBatch {
   commands: StopCommand[];
   cleanup_holders?: CleanupHolder[];
+  ending_agents?: ClosingAgent[];
   watches?: StopWatch[];
   pending: boolean;
 }
@@ -107,6 +117,8 @@ interface StopDependencies {
   typingTurns: TypingTurns;
   fetch: typeof fetch;
   releaseStoppedWriter(holder: CleanupHolder, release: () => Promise<boolean>): Promise<boolean>;
+  /** Ends a closed work item's agent through End agent's path (launcher.ts's end), with the close's body. */
+  endClosedAgent(agent: ClosingAgent): Promise<unknown>;
 }
 
 export function validStopSessionId(id: unknown): id is string {
@@ -145,11 +157,17 @@ function cleanupHolder(value: unknown): value is CleanupHolder {
     && STOP_HARNESSES.some(harness => harness === value.harness);
 }
 
+function closingAgent(value: unknown): value is ClosingAgent {
+  return record(value) && validStopSessionId(value.session_id) && validStopSessionId(value.work_item_id)
+    && typeof value.launch_seq === 'number' && Number.isSafeInteger(value.launch_seq) && value.launch_seq > 0;
+}
+
 function batch(v: unknown): v is StopBatch {
   return record(v) && typeof v.pending === 'boolean' && Array.isArray(v.commands)
     && v.commands.every(command) && new Set(v.commands.map(c => c.session_id)).size === v.commands.length
     && (v.watches === undefined || (Array.isArray(v.watches) && v.watches.every(watch)))
-    && (v.cleanup_holders === undefined || (Array.isArray(v.cleanup_holders) && v.cleanup_holders.every(cleanupHolder)));
+    && (v.cleanup_holders === undefined || (Array.isArray(v.cleanup_holders) && v.cleanup_holders.every(cleanupHolder)))
+    && (v.ending_agents === undefined || (Array.isArray(v.ending_agents) && v.ending_agents.every(closingAgent)));
 }
 
 /* cancel_response in cowork-server's cowork/api/v1/endpoints/responses.py,
@@ -213,7 +231,9 @@ function promptScreenStep(terminal: StopPromptTerminal, editorMode: EditorMode, 
  * nothing while factory-m0 holds the input, while the window may hold an
  * Enter of the user's, or while the prompt holds anything of the user's
  * (redirects.ts's promptInput); in a Claude Code tab, only into an empty box
- * that nothing blocks. A box that shows text, a prompt that isn't clear and
+ * that nothing blocks, and in a Codex tab only into an empty composer that
+ * nothing covers, whose Enter waits for the composer to show the line
+ * (codex-screen.ts). A box that shows text, a prompt that isn't clear and
  * a key of the user's during the typing read as the user's draft; a hold, a
  * held Enter or a box something else blocks don't. When the typing stopped
  * with some of the text written, Cowork presses its words back out of a
@@ -229,14 +249,16 @@ export async function typeStopPrompt(
      typing before its first write. */
   const mark = terminal.inputMark();
   const claude = harness === 'claude_code';
-  const verdict = claude ? readScreenVerdict(screenOf(await terminal.screen()), editorMode) : null;
-  if (verdict && verdict.kind !== 'clear') return verdict.kind === 'text' ? STOP_PROMPT_DRAFT : STOP_PROMPT_NOT_TYPED;
-  const input = terminal.promptInput({ ...prompt, editorMode, screenIdleClear: verdict?.kind === 'clear', screenGated: verdict !== null });
-  if (input.kind !== 'clear') return STOP_PROMPT_DRAFT;
+  const codexVerdict = async () => readCodexVerdict(screenOf(await terminal.screen()));
+  const verdict = claude ? readScreenVerdict(screenOf(await terminal.screen()), editorMode) : await codexVerdict();
+  if (verdict.kind !== 'clear') return verdict.kind === 'text' ? STOP_PROMPT_DRAFT : STOP_PROMPT_NOT_TYPED;
+  /* A Codex tab's composer, which read empty, stands for its prompt
+     (tray-send.ts, step 4). */
+  if (claude && terminal.promptInput({ ...prompt, editorMode, screenIdleClear: true, screenGated: true }).kind !== 'clear') return STOP_PROMPT_DRAFT;
   const holdEnterUntil = clock.now() + PROMPT_ENTER_HOLD_MS;
   const result = await typeMessage({
     parts: [{ kind: 'typed', text }], harness, target: terminal, clock, mark,
-    screenAllows: claude ? promptScreenStep(terminal, editorMode, clock) : () => Promise.resolve(true),
+    screenAllows: claude ? promptScreenStep(terminal, editorMode, clock) : async () => (await checkCodexComposer(codexVerdict, clock)).answer,
     holdEnterUntil,
   });
   if (result.kind === 'submitted') return { kind: 'entered', writtenAt: result.confirmed ? result.enteredAt : null };
@@ -278,6 +300,9 @@ export function createAgentStops(deps: StopDependencies) {
      left nothing in the box types again. */
   const wrapUpsTyped = new Set<string>();
   const wrapUpsInFlight = new Set<string>();
+  /* The closed items' agents whose end is underway, so a ready poll meanwhile
+     ends each one once. */
+  const closeEndsUnderway = new Set<string>();
   let readyTimer: NodeJS.Timeout | undefined;
   let holderRetryMs = pollMs;
   let generation = 0;
@@ -551,6 +576,14 @@ export function createAgentStops(deps: StopDependencies) {
     await report(connection, cmd, cmd.force ? 'forced' : 'dispatched', sentAt, { settled: settleReceipt });
   }
 
+  /* The sidecar lists the agent until its end commits, and the poll that
+     follows decides again after a refusal or a failure. */
+  function endClosed(agent: ClosingAgent) {
+    if (closeEndsUnderway.has(agent.session_id)) return;
+    closeEndsUnderway.add(agent.session_id);
+    void deps.endClosedAgent(agent).catch(() => undefined).finally(() => { closeEndsUnderway.delete(agent.session_id); });
+  }
+
   function pollReady(connection: StopConnection, delay = pollMs) {
     clearTimeout(readyTimer);
     readyTimer = setTimeout(() => {
@@ -607,6 +640,7 @@ export function createAgentStops(deps: StopDependencies) {
       }
     }
     const dispatched = Promise.allSettled(reply.commands.map(c => dispatch(connection, c)));
+    for (const agent of reply.ending_agents ?? []) endClosed(agent);
     let retryHolder = false;
     for (const holder of reply.cleanup_holders ?? []) {
       if (!await releaseHolder(connection, holder)) retryHolder = true;

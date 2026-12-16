@@ -711,11 +711,16 @@ describe('the other launch calls', () => {
     expect(JSON.parse(String(init.body))).toEqual({ ask_ids: ['ask_1', 'ask_2'] });
     const [, unchecked] = fetch.mock.calls[1] as unknown as [string, RequestInit];
     expect(JSON.parse(String(unchecked.body))).toEqual({ ask_ids: null });
+    const close = { work_item_id: 'wi_1', launch_seq: 3 };
+    expect(await client(fetch).endSession(SESSION, null, close)).toEqual({ ok: true });
+    const [, closing] = fetch.mock.calls[2] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(closing.body))).toEqual({ ask_ids: null, close });
   });
 
   it.each([
     [404, { detail: 'session_not_found' }, 'not_found'],
     [409, { detail: 'close_check_changed' }, 'close_check_changed'],
+    [409, { detail: 'close_end_not_due' }, 'failed'],
     [409, { detail: 'something_else' }, 'failed'],
     [422, { detail: [{ loc: ['body', 'ask_ids'] }] }, 'failed'],
     [500, { detail: 'boom' }, 'failed'],

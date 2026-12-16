@@ -8,6 +8,7 @@ import type { EndAgentResult, EngineAgentInfo, HostedAgentInfo, ResumeResult, St
 import type { QueuedText, ReturnedText, SendQueueActionOutcome, SendQueueSnapshot, SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import type { SessionContinue, WorkItemEvent } from '../../../../shared/factory-contract';
 import type { WorktreeAuthority, WorktreeCall } from '../../../../shared/factory-worktree';
+import type { ContinueResult, ResumeEdit, ResumePreview } from '../../../../shared/factory-resume';
 
 import { authFetch } from '../../api';
 import { resetFactoryVersionStoreForTests } from '../useFactoryVersion';
@@ -34,6 +35,10 @@ const launch = vi.hoisted(() => ({
   endAgent: vi.fn<(sessionId: string, askIds: readonly string[] | null) => Promise<EndAgentResult>>(async () => ({ ok: true })),
   resumeAgent: vi.fn<(sessionId: string) => Promise<ResumeResult>>(async () => ({ ok: true })),
   startAgain: vi.fn<(sessionId: string, row?: StartAgainRow) => Promise<ResumeResult>>(async () => ({ ok: true })),
+  /* The note Resume's preview and its confirmed continue. */
+  previewStoppedAgent: vi.fn<(sessionId: string) => Promise<ResumePreview | null>>(async () => null),
+  continueStoppedAgent: vi.fn<(sessionId: string, revision: string, edits: readonly ResumeEdit[], reviewed: boolean) => Promise<ContinueResult>>(
+    async () => ({ ok: true })),
   /* A writer holds its branch's folder, so its page shows no reclaim line. */
   worktreeAuthority: vi.fn<(sessionId: string) => Promise<WorktreeCall<WorktreeAuthority>>>(),
   /* Desktop main types a Sign off line into the agent's tab. */
@@ -54,6 +59,8 @@ vi.mock('../../../platform/host', async actual => ({
     endAgent: launch.endAgent,
     resumeAgent: launch.resumeAgent,
     startAgain: launch.startAgain,
+    previewStoppedAgent: launch.previewStoppedAgent,
+    continueStoppedAgent: launch.continueStoppedAgent,
     worktreeAuthority: launch.worktreeAuthority,
     onOpened: (listener: (agent: HostedAgentInfo) => void) => {
       launch.opened.add(listener);
@@ -2305,5 +2312,105 @@ describe("an agent's sign-off on its page", () => {
     await userEvent.click(go);
     expect(continuePosts()).toHaveLength(0);
     expect(launch.worktreeAuthority).toHaveBeenCalledExactlyOnceWith(AGENT.sessionId);
+  });
+});
+
+describe("the note Resume on an agent's page", () => {
+  const target = { session_id: AGENT.sessionId, work_item_id: item.id, project_id: agentRow.project_id, flow_agent: 'build',
+    harness: 'claude_code', state: 'stopped', launch_seq: 5, turn_seq: 4, name: AGENT.name, hook_ready: true, harness_session_id: 'same',
+    stopped_at: minutesAgo(10), pid: null, launch_mode: 'own_login', conversation_empty: false, input: 'continue', note: null } as const;
+  const preview = (agent: Partial<ResumePreview['agent']> = {}): ResumePreview => ({ revision: 'one', agent: { ...target, ...agent }, coordinator: null });
+  const stopped = { harness: 'claude_code', state: 'stopped', group: 'stopped', action_code: 'resume', line_code: null, launch_seq: 5 } as const;
+  /* The quit cut a step: the restored agent reads Idle, with Resume's action. */
+  const midTurn = { harness: 'claude_code', state: 'idle', group: 'idle', action_code: 'resume', line_code: 'interrupted_step', launch_seq: 5 } as const;
+  const resumes = () => screen.queryAllByRole('button', { name: /^Resume/ });
+  async function shown(row: Partial<InboxAgent>, hosted: HostedAgentInfo[] = [], extra: Partial<ComponentProps<typeof FactoryAgentTab>> = {}) {
+    launch.agents.mockResolvedValue(hosted);
+    render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, ...row }] }))} {...extra} />);
+    await act(async () => {});
+  }
+  beforeEach(() => {
+    launch.previewStoppedAgent.mockReset();
+    launch.previewStoppedAgent.mockResolvedValue(preview());
+    launch.continueStoppedAgent.mockReset();
+    launch.continueStoppedAgent.mockResolvedValue({ ok: true });
+  });
+
+  it("shows one Resume for a stopped agent that exited alone, which opens the note before it continues", async () => {
+    await shown(stopped, [{ ...AGENT, launchSeq: 5, running: false, exitCode: 137, resumable: true }]);
+    expect(resumes()).toEqual([screen.getByRole('button', { name: 'Resume Build' })]);
+    await userEvent.click(screen.getByRole('button', { name: 'Resume Build' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Resume Build' }));
+    expect(launch.previewStoppedAgent).toHaveBeenCalledExactlyOnceWith(AGENT.sessionId);
+    expect(launch.continueStoppedAgent).not.toHaveBeenCalled();
+    expect(launch.resumeAgent).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole('button', { name: 'Resume' }));
+    expect(launch.continueStoppedAgent).toHaveBeenCalledExactlyOnceWith(AGENT.sessionId, 'one', [], true);
+    expect(launch.resumeAgent).not.toHaveBeenCalled();
+  });
+
+  /* The Agents row continues an interrupted agent with no note on its first
+     click; the page always shows the note first. */
+  it('reviews an interrupted agent with no note before anything continues', async () => {
+    launch.previewStoppedAgent.mockResolvedValue(preview({ state: 'interrupted' }));
+    await shown({ ...stopped, state: 'interrupted' });
+    await userEvent.click(screen.getByRole('button', { name: 'Resume Build' }));
+    expect(await screen.findByRole('dialog', { name: 'Resume Build' })).toBeVisible();
+    expect(launch.continueStoppedAgent).not.toHaveBeenCalled();
+  });
+
+  it('shows one Resume for a restored agent that reads Idle after its quit cut a step', async () => {
+    launch.previewStoppedAgent.mockResolvedValue(preview({ state: 'interrupted' }));
+    await shown(midTurn, [{ ...AGENT, launchSeq: 5 }]);
+    expect(resumes()).toEqual([screen.getByRole('button', { name: 'Resume Build' })]);
+    await userEvent.click(screen.getByRole('button', { name: 'Resume Build' }));
+    expect(await screen.findByRole('dialog', { name: 'Resume Build' })).toBeVisible();
+    expect(launch.continueStoppedAgent).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an Idle row with no cut step', { ...midTurn, line_code: null }],
+    ['a row with no Resume action', { ...stopped, action_code: null }],
+    ['a row whose records were deleted', { ...stopped, records_deleted: true }],
+  ] as const)('offers no note Resume for %s', async (_, row) => {
+    await shown(row, [{ ...AGENT, launchSeq: 5 }]);
+    expect(resumes()).toEqual([]);
+  });
+
+  it("offers a Codex trust step's own Resume and no note Resume", async () => {
+    await shown({ ...stopped, harness: 'codex_tab', trust_step: true, launch_seq: 41 }, [], { section: 'terminal' });
+    expect(resumes()).toEqual([within(screen.getByRole('status', { name: RESUME_BAND })).getByRole('button', { name: 'Resume' })]);
+  });
+
+  it('offers no note Resume while a running Codex tab shows its trust step', async () => {
+    await shown({ ...stopped, harness: 'codex_tab', launch_seq: 41 }, [{ ...AGENT, harness: 'codex_tab', launchSeq: 41, trustStep: true }]);
+    expect(screen.queryByRole('button', { name: 'Resume Build' })).toBeNull();
+  });
+
+  it('offers no note Resume beside the Start of a Codex tab that still owes its start line', async () => {
+    await shown({ ...stopped, harness: 'codex_tab', owes_start_line: true, launch_seq: 41 }, [], { section: 'terminal' });
+    expect(screen.getByRole('button', { name: 'Start' })).toBeVisible();
+    expect(resumes()).toEqual([]);
+  });
+
+  it("offers Start new agent through the note for a row whose transcript is gone, and nothing once it ended", async () => {
+    launch.previewStoppedAgent.mockResolvedValue(preview({ replacement: true }));
+    const view = render(<FactoryAgentTab {...props} inbox={inboxWith(snapshot({ work_items: [item],
+      sessions: [{ ...agentRow, ...stopped, line_code: 'transcript_missing' }] }))} />);
+    await act(async () => {});
+    expect(resumes()).toEqual([]);
+    await userEvent.click(screen.getByRole('button', { name: 'Start new agent' }));
+    expect(await screen.findByRole('textbox', { name: 'Start line' })).toBeVisible();
+    expect(launch.continueStoppedAgent).not.toHaveBeenCalled();
+    view.unmount();
+    await shown({ ...stopped, state: 'done', group: 'ended', action_code: null, line_code: 'transcript_missing' });
+    expect(screen.queryByRole('button', { name: 'Start new agent' })).toBeNull();
+  });
+
+  it("leaves the note Resume to the coordinator page's title row when its Terminal shows alone", async () => {
+    await shown({ ...stopped, flow_agent: 'coordinator', work_item_id: null }, [{ ...AGENT, launchSeq: 5, running: false, exitCode: 137, resumable: true }],
+      { terminalAlone: true });
+    expect(resumes()).toEqual([]);
+    expect(launch.resumeAgent).not.toHaveBeenCalled();
   });
 });

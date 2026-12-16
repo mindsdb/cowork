@@ -17,6 +17,7 @@ import {
   type PluginSkill,
   type RefusedSkill,
   type RelaunchIntent,
+  type SessionCloseEnd,
   type TelemetryChoice,
   type TrayRetryNote,
 } from '../../shared/factory-contract';
@@ -37,6 +38,8 @@ import {
 import type { PtyHostForeground } from '../../shared/user-terminal';
 import { normalizeLocale, type SupportedLocale } from '../../shared/i18n/locales';
 import type { ClaudeProcess } from './agent-list';
+import type { ProcessRow } from '../server-os';
+import type { AgentProcesses } from './agent-processes';
 import { STOP_PROMPT_NOT_TYPED, typeStopPrompt, type CleanupHolder, type StopTerminal } from './agent-stop';
 import { buildAskRules } from './ask-rules';
 import type { FactoryBranch } from './branch';
@@ -194,6 +197,9 @@ export type RestoreWatchUpdate =
 /* The program the pty runs: an agent's claude or codex, or a terminal tab's
    shell. */
 export interface PtyStartRequest {
+  /* An agent tab's harness, whose screen reader checks Cowork's Enter
+     (pty-host-screen.ts). The user's own shell names none. */
+  readonly harness?: HostedHarness;
   readonly cliPath: string;
   readonly args: readonly string[];
   readonly cwd: string;
@@ -206,7 +212,7 @@ export interface PtyStartRequest {
 export type PtyHostRequest =
   /* `screen` asks the host to mirror the screen (claude-screen.ts). Only an
      agent's start asks, never a terminal tab's. */
-  | ({ readonly type: 'start'; readonly screen?: true } & PtyStartRequest)
+  | ({ readonly type: 'start'; readonly screen?: HostedHarness } & PtyStartRequest)
   | { readonly type: 'write'; readonly data: string }
   /* `restore` arms the restore watch of the message this write starts
      typing, once the pty took it (restore-watch.ts). `enter` marks Cowork's
@@ -380,12 +386,23 @@ export interface FactoryLauncherDeps {
   }) => Promise<void>;
   readonly newUuid: () => string;
   readonly forkPtyHost: () => PtyHost;
-  /* SIGSTOP or SIGCONT to a writer's process group, and whether it was sent. */
-  readonly signalWriter: (pid: number, signal: 'SIGSTOP' | 'SIGCONT') => boolean;
+  /* SIGSTOP or SIGCONT to a writer's process group and to the groups of the
+     commands it runs, and whether they were sent. */
+  readonly signalWriter: (pid: number, signal: 'SIGSTOP' | 'SIGCONT') => boolean | Promise<boolean>;
   readonly writerGroupStopped: (pid: number) => Promise<boolean | null>;
   /* SIGKILL to the process group `pid` leads. The pty host starts `claude` as
      its own session's leader, so the group holds claude and what it started. */
   readonly killProcessGroup: (pid: number) => void;
+  /* `pid` and every process descended from it, `pid` first, or null when
+     they can't be read (server-os.ts's processTree). Claude Code starts each
+     Bash command in a session of its own, which the group kill misses. */
+  readonly processTree?: (pid: number) => Promise<readonly ProcessRow[] | null>;
+  /* Ends a tree processTree read: SIGTERM, then SIGKILL past `graceMs`, or
+     SIGKILL at once without one (server-os.ts's endProcesses). */
+  readonly endProcesses?: (tree: readonly ProcessRow[], graceMs?: number) => Promise<void>;
+  /* The record of the CLIs this app starts, and the start's sweep of the
+     ones the last run left, which every spawn waits for. */
+  readonly agentProcesses?: Pick<AgentProcesses, 'sweep' | 'started' | 'exited'>;
   readonly redirects: Pick<RedirectCounter,
     'input' | 'forget' | 'pause' | 'promptInput' | 'inputMark' | 'keysSince' | 'stopKeysSince' | 'userKeysSince' | 'coworkEnterRefused' | 'watchTakeBack'
     | 'resize' | 'submitHeld' | 'toolPending' | 'coworkEnterSent'>;
@@ -507,8 +524,10 @@ export interface FactoryLauncher {
   setVisible(sessionId: string, visible: boolean): Promise<void>;
   /* Ends the agent for good after the user's confirm: the sidecar records the
      end first, then a hosted agent's process stops and its worktrees go.
-     `askIds` are the asks the confirm named, or null after a failed check. */
-  end(sessionId: string, askIds: readonly string[] | null): Promise<EndAgentResult>;
+     `askIds` are the asks the confirm named, or null after a failed check.
+     `close` ends it the same way for its work item's close, as the Stop
+     poll's ending_agents names it, with `askIds` null. */
+  end(sessionId: string, askIds: readonly string[] | null, close?: SessionCloseEnd): Promise<EndAgentResult>;
   page(sessionId: string, after: number): TerminalPage | null;
   /* Drops the Terminal output desktop main keeps for `sessionId`'s exited
      tabs in the current scope once the sidecar deleted that agent's records.
@@ -675,6 +694,8 @@ const START_TIMEOUT_MS = 15_000;
    claude's process group. Claude Code runs its SessionEnd hooks as it exits,
    for 1.5 s by default. */
 const CLAUDE_EXIT_WAIT_MS = 5_000;
+/* How long a command the stopped CLI left running gets for SIGTERM before SIGKILL. */
+const COMMAND_EXIT_WAIT_MS = 2_000;
 /* How long a recovered Anton start reads its opening for the saved first
    question, and how often. */
 const ANTON_RECOVERY_MS = 60_000;
@@ -1584,19 +1605,31 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     tab.host = null;
     tab.env = {};
     deps.claudeProcessesChanged?.();
-    /* A frozen holder can't take the hang-up, so a quit ends its process group. */
-    if (quitting && tab.frozen) deps.killProcessGroup(tab.row.pid);
+    /* A frozen holder can't take the hang-up, so a quit, or an end Cowork
+       asked for, kills it and the commands the freeze stopped with it. */
+    const killing = tab.frozen && (quitting || cause === 'asked') ? killFrozen(tab.row.pid) : null;
     /* A tab a newer launch superseded stops at once: the newer launch owns
        the session's worktrees, so nothing waits to release them. */
     if ((quitting && cause !== 'relaunch') || !current) host?.stop();
     if (current) deps.redirects.forget(sessionId);
     const r = registrations.get(sessionId);
     return Promise.allSettled([
+      killing,
       r?.launchSeq === tab.launchSeq && r.scope === tab.scope && revoke(sessionId, r),
       current && (!quitting || cause === 'relaunch') &&
-        trackStop(sessionId, stopThenRelease(tab, host, exitCode !== null, !quitting && !resumable && !tab.keptForStartAgain)),
+        trackStop(sessionId, stopThenRelease(tab, host, exitCode !== null, !quitting && !resumable && !tab.keptForStartAgain, killing)),
       persist(tab),
     ]).then(() => {});
+  }
+
+  /* SIGKILL to a frozen CLI and every process descended from it, which acts
+     on no other signal and must not run again. The tree is read first, since
+     a command in a session of its own loses the CLI as its parent when it
+     dies. */
+  async function killFrozen(pid: number): Promise<void> {
+    const tree = await deps.processTree?.(pid) ?? null;
+    deps.killProcessGroup(pid);
+    if (tree) await deps.endProcesses?.(tree);
   }
 
   /* Whether an exited tab's agent comes back: a tab that stopped for a quit,
@@ -1631,11 +1664,20 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
      so its CLI gets the whole wait, since the closed pty hung it up. A process
      that exited alone keeps its worktrees, and its CLI still gets the wait; a
      relaunch of the session waits for this stop (stopsBySession), so a Resume
-     never runs beside it. */
-  async function stopThenRelease(tab: HostedTab, host: PtyHost | null, exited: boolean, releaseAfter: boolean): Promise<void> {
-    if (host && !exited) {
+     never runs beside it. The commands the CLI started in sessions of their
+     own outlive the hang-up and the group kill, so the tree read before the
+     hang-up ends what is left of them once the CLI is gone. A frozen CLI
+     dies at once (`killing`). */
+  async function stopThenRelease(
+    tab: HostedTab, host: PtyHost | null, exited: boolean, releaseAfter: boolean, killing: Promise<void> | null,
+  ): Promise<void> {
+    if (host && !exited && killing) {
+      await killing;
+    } else if (host && !exited) {
+      const tree = await deps.processTree?.(tab.row.pid) ?? null;
       host.hangUp();
       if (!await exitWithin(tab.cliExited, claudeExitWaitMs)) deps.killProcessGroup(tab.row.pid);
+      if (tree) await deps.endProcesses?.(tree.slice(1), COMMAND_EXIT_WAIT_MS);
     }
     host?.stop();
     if (releaseAfter) await release(tab.info.sessionId, tab.scope, tab.launchSeq);
@@ -1958,6 +2000,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       throw new LaunchStepFailed('tokens_failed');
     }
     if (registration.hostedProjectId && !registration.inference) throw new MindsHubLaunchError('MindsHub access ended: your sign-in or organization changed.');
+    /* No CLI starts before the start's sweep ended the ones the last run left. */
+    await deps.agentProcesses?.sweep();
+    spawn.assertActive();
     const host = deps.forkPtyHost();
     spawn.forked(host);
     const buffer = new TerminalBuffer();
@@ -1972,6 +2017,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     host.onMessage((message) => {
       if (message.type === 'exit') {
         cliGone();
+        if (ownedTab) deps.agentProcesses?.exited(ownedTab.row.pid);
         // A shell reports a process a signal ended as 128 plus the signal.
         onExit(message.signal ? 128 + message.signal : message.exitCode);
       }
@@ -1983,7 +2029,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     });
     host.onGone(() => onExit(null));
     const started = waitForStart(host);
-    host.start({ cliPath: spawn.cliPath, args: spawn.args, cwd: spawn.info.cwd, env: spawn.env, cols: INITIAL_COLS, rows: INITIAL_ROWS });
+    host.start({
+      harness: spawn.info.harness ?? 'claude_code', cliPath: spawn.cliPath, args: spawn.args, cwd: spawn.info.cwd, env: spawn.env,
+      cols: INITIAL_COLS, rows: INITIAL_ROWS,
+    });
     const pid = await started;
     /* A saved key may change between fork and the child's started receipt. */
     if (registration.hostedProjectId && !registration.inference) {
@@ -2005,6 +2054,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     deps.redirects.forget(sessionId);
     deps.redirects.resize(sessionId, INITIAL_COLS);
     ownedTab = tab;
+    void deps.agentProcesses?.started(pid, sessionId);
     tabs.set(sessionId, tab);
     deps.claudeProcessesChanged?.();
     /* An end that lands while claude starts stops it here, past the last
@@ -2030,9 +2080,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return tab.lastEnterAt > Date.parse(since) && now() - tab.lastEnterAt < ENTER_SETTLE_MS;
   }
 
-  /* All hosted writes pass through the pty. Freeze its process group before the
-     sidecar checks and transfers the branch. This also holds background work
-     and already-buffered terminal input until a deliberate reacquisition.
+  /* All hosted writes pass through the pty or the commands claude runs.
+     Freeze the pty's process group and each command's own group before the
+     sidecar checks and transfers the branch. This also holds already-buffered
+     terminal input until a deliberate reacquisition.
      `since` is when the sidecar last saw the holder go idle: an Enter the
      user pressed after it thaws the holder and leaves its folder alone. */
   const transferring = new Set<string>();
@@ -2040,32 +2091,32 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const tab = holder && currentTab(holder);
     if (!tab || !tab.host) return run();
     if (transferring.has(tab.info.sessionId)) throw new LaunchStepFailed('worktree_failed');
-    if (!tab.frozen) {
-      if (!deps.signalWriter(tab.row.pid, 'SIGSTOP')) throw new LaunchStepFailed('worktree_failed');
-      if (enteredSince(tab, since)) {
-        if (!deps.signalWriter(tab.row.pid, 'SIGCONT')) tab.frozen = true;
-        throw new WorktreeBusy();
-      }
-    }
-    tab.frozen = true;
-    tab.pendingInput = undefined;
-    /* The writer's claude and its input box outlive the freeze, so the
-       counter reads its input as unknown until a confirmed submit rather
-       than as clear. */
-    deps.redirects.pause(tab.info.sessionId);
     transferring.add(tab.info.sessionId);
     try {
-      return await run();
-    } finally {
+      if (!tab.frozen) {
+        if (!await deps.signalWriter(tab.row.pid, 'SIGSTOP')) throw new LaunchStepFailed('worktree_failed');
+        if (enteredSince(tab, since)) {
+          if (!await deps.signalWriter(tab.row.pid, 'SIGCONT')) tab.frozen = true;
+          throw new WorktreeBusy();
+        }
+      }
+      tab.frozen = true;
+      tab.pendingInput = undefined;
+      /* The writer's claude and its input box outlive the freeze, so the
+         counter reads its input as unknown until a confirmed submit rather
+         than as clear. */
+      deps.redirects.pause(tab.info.sessionId);
       try {
+        return await run();
+      } finally {
         const state = await deps.client.worktreeAuthority(tab.info.sessionId);
         if (state.kind === 'ok' && state.value.authorized && currentTab(tab.info.sessionId) === tab && tab.host
-          && deps.signalWriter(tab.row.pid, 'SIGCONT')) {
+          && await deps.signalWriter(tab.row.pid, 'SIGCONT')) {
           tab.frozen = false;
         }
-      } finally {
-        transferring.delete(tab.info.sessionId);
       }
+    } finally {
+      transferring.delete(tab.info.sessionId);
     }
   }
 
@@ -2079,7 +2130,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const call = await deps.client.reacquireWorktree(holder, null);
     if (call.kind === 'ok') await deps.sideload.reclaim(holder);
     const tab = currentTab(holder);
-    if (call.kind === 'ok' && tab?.frozen && tab.host && deps.signalWriter(tab.row.pid, 'SIGCONT')) tab.frozen = false;
+    if (call.kind === 'ok' && tab?.frozen && tab.host && await deps.signalWriter(tab.row.pid, 'SIGCONT')) tab.frozen = false;
   }
 
   function sendTerminalInput(tab: HostedTab, data: string) {
@@ -2696,7 +2747,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       options.worktree, codex, options.acknowledgedWarnings ?? [], confirmationCurrent);
   }
 
-  async function endAgent(sessionId: string, askIds: readonly string[] | null, scope: string | null): Promise<EndAgentResult> {
+  async function endAgent(
+    sessionId: string, askIds: readonly string[] | null, scope: string | null, close?: SessionCloseEnd,
+  ): Promise<EndAgentResult> {
     if (!scope) return { ok: false, reason: 'failed' };
     /* The sidecar cleans the session's recorded worktree on End. Earlier
        sidecars need a local cleanup too when their restore list has the path. */
@@ -2707,10 +2760,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const row = result?.ok && result.tabs.find(tab => tab.session_id === sessionId && tab.harness === 'codex_tab');
       if (row && row.worktree && row.cwd) recoveredCodexWorktree = row.cwd;
     }
-    let recorded = await deps.client.endSession(sessionId, askIds);
+    let recorded = await deps.client.endSession(sessionId, askIds, close);
     // A post with no answer or a 5xx may still have ended the agent. A
     // second end writes nothing and answers 204, so asking again is safe.
-    if (!recorded.ok && (recorded.status === null || recorded.status >= 500)) recorded = await deps.client.endSession(sessionId, askIds);
+    if (!recorded.ok && (recorded.status === null || recorded.status >= 500)) recorded = await deps.client.endSession(sessionId, askIds, close);
     if (!recorded.ok) return { ok: false, reason: recorded.reason };
     await finishEnded(sessionId, scope, recoveredCodexWorktree);
     return { ok: true };
@@ -3419,7 +3472,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         if (!active()) return WORKTREE_UNREACHABLE;
         const tab = currentTab(sessionId);
         if (tab?.frozen && tab.host) {
-          if (!deps.signalWriter(tab.row.pid, 'SIGCONT')) return WORKTREE_UNREACHABLE;
+          if (!await deps.signalWriter(tab.row.pid, 'SIGCONT')) return WORKTREE_UNREACHABLE;
           tab.frozen = false;
         }
         return call;
@@ -3440,9 +3493,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     forgetAllExitedTerminals(inScope) {
       forgetExited((tab) => inScope(tab.scope));
     },
-    end(sessionId, askIds) {
+    end(sessionId, askIds, close) {
       const scope = deps.currentScope();
-      const ending = endAgent(sessionId, askIds, scope);
+      const ending = endAgent(sessionId, askIds, scope, close);
       endsUnderway.set(ending, { scope, sessionId });
       return ending.finally(() => { endsUnderway.delete(ending); });
     },
@@ -3511,7 +3564,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     typingTerminal(sessionId, confirmationCurrent = () => true) {
       const tab = tabs.get(sessionId);
       const host = tab?.host;
-      if (!tab || !host) return null;
+      /* A Codex trust step runs a setup Codex with no task, which only asks
+         the user to trust Cowork's hooks: nothing Cowork types belongs there. */
+      if (!tab || !host || tab.info.trustStep === true) return null;
       const running = () => confirmationCurrent() && tabs.get(sessionId) === tab && tab.host === host && !tab.exit
         && tab.rowState !== 'superseded' && tab.scope === deps.currentScope();
       if (!running()) return null;
@@ -3524,8 +3579,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       /* The restore watch the next write this terminal writes arms. */
       let nextArm: RestoreArm | undefined;
       return {
-        /* Every tab spawnTab starts runs Claude Code. */
-        harness: 'claude_code',
+        harness: tab.info.harness ?? 'claude_code',
         running,
         async inputHold() {
           const held = (): InputHold | null => (frozen() ? 'writer_paused' : tab.pendingInput !== undefined ? 'keys_waiting' : null);

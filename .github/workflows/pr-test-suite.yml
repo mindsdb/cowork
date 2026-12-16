@@ -92,6 +92,8 @@ jobs:
             --source-workflow staging-build-deploy.yml --promotion-wait-seconds 0 \
             --group 'run-unit-tests / windows-signing-contract' \
             --runner 'run-unit-tests / windows-signing-contract=windows-latest' \
+            --group 'run-unit-tests / macos-process-tree' \
+            --runner 'run-unit-tests / macos-process-tree=macos-latest' \
             --group 'run-unit-tests / locked-server-install' \
             --group 'run-unit-tests / typecheck' \
             --group 'run-unit-tests / unit-shard (1)' \

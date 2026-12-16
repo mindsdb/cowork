@@ -49,11 +49,21 @@ import type { TrayPart } from '../../shared/factory-contract';
  *   would pick an entry rather than submit the message, while Ctrl+J still
  *   adds a line. The space ends the token and closes the list, so "see #123"
  *   or "at :smile" goes as plain text.
+ * - In a Codex tab, the whole message goes as one bracketed paste: each
+ *   typed part's keys and each pasted part's text, in order. Codex 0.178.0
+ *   reads each typed letter as a key wherever its keys go, so a letter that
+ *   reaches an approval can answer it ("y" runs the command, "p" stops its
+ *   asking), and ignores a paste there, as in a menu. A paste lands only in
+ *   the composer, where it shows as typed text. The paste ends with a space
+ *   when its text ends on `\` or on a token that opens one of Codex's lists
+ *   at the cursor (ENDS_ON_CODEX_LIST_TOKEN: a token that holds `@`, the
+ *   file list, or `$`, the skill list), which would take the Enter; the
+ *   space closes the list, as a recording of a paste of "look at @READ "
+ *   shows.
  * - Enter (CR) goes as its own write, more than ENTER_GAP_MS after the last
  *   write, past Codex's window for reading a fast Enter as a new line. A space
  *   goes first when the message ends on `\`, which would turn Enter into a
- *   new line. For a Codex tab whose typed words end on a `$` token, a space
- *   goes first too, since Codex's skill picker would otherwise take the Enter.
+ *   new line.
  * - Before each write, and again before Enter, it asks the target whether the
  *   user pressed a key in the terminal since the caller's mark, taken before
  *   the caller's own checks, or since typing began. If so, it writes nothing
@@ -199,9 +209,10 @@ const LINE_BREAKS = /\r\n?/g;
 const TYPED_KEPT: ReadonlySet<string> = new Set([CTRL_J]);
 const PASTED_KEPT: ReadonlySet<string> = new Set([CTRL_J, '\t']);
 const LEADING_BLANKS = /^\s+/u;
-/* The text after the last `$` holds no blank, so the cursor sits on a `$`
-   token. */
-const ENDS_ON_DOLLAR_TOKEN = /\$\S*$/u;
+/* The text ends on `\`, or on a token for which Codex 0.178.0 shows a list
+   of suggestions at the cursor, which takes Enter: a token that holds `@`
+   (the file list) or `$` (the skill list). */
+const ENDS_ON_CODEX_LIST_TOKEN = /(?:\\|[@$]\S*)$/u;
 /* The text ends on a token for which Claude Code 2.1.337 may show a list of
    suggestions at the cursor, which takes Enter, Tab and Esc: a token that
    holds `@` (the file list), or, at the text's start or after a blank, a `:`
@@ -242,6 +253,7 @@ interface Chunk extends WrittenPart {
 }
 
 function chunksOf(parts: readonly TrayPart[], harness: TypingHarness): Chunk[] {
+  if (harness === 'codex_tab') return codexPaste(parts);
   const chunks: Chunk[] = [];
   for (const part of parts) {
     if (part.kind === 'typed') {
@@ -254,6 +266,14 @@ function chunksOf(parts: readonly TrayPart[], harness: TypingHarness): Chunk[] {
     }
   }
   return chunks;
+}
+
+/* A Codex tab's message as one bracketed paste (module header). */
+function codexPaste(parts: readonly TrayPart[]): Chunk[] {
+  const joined = parts.map((part) => (part.kind === 'typed' ? typedKeys(part.text) : pastedText(part.text))).join('');
+  if (!joined) return [];
+  const text = ENDS_ON_CODEX_LIST_TOKEN.test(joined) ? `${joined} ` : joined;
+  return [{ kind: 'pasted', text, data: PASTE_START + text + PASTE_END }];
 }
 
 /* Why a message can't be typed, or null when it can. The message is read as
@@ -307,12 +327,10 @@ function subWrites(keys: string): string[] {
   return pieces;
 }
 
-/* A space before Enter when the message ends on `\`, or for a Codex tab when
-   it ends on typed words whose last token starts at a `$`. */
+/* A space before Enter when the message ends on `\`. A Codex tab's paste
+   holds its own (codexPaste). */
 function spaceBeforeEnter(harness: TypingHarness, chunks: readonly Chunk[]): boolean {
-  const last = chunks.at(-1);
-  if (last?.text.endsWith('\\')) return true;
-  return harness === 'codex_tab' && last?.kind === 'typed' && ENDS_ON_DOLLAR_TOKEN.test(last.text);
+  return harness === 'claude_code' && chunks.at(-1)?.text.endsWith('\\') === true;
 }
 
 async function waitPast(clock: TypingClock, since: number): Promise<void> {

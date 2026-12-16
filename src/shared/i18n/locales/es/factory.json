@@ -1856,7 +1856,8 @@
       "harness": "Harness",
       "effort": "Esfuerzo",
       "openFor": "Abierto desde hace"
-    }
+    },
+    "pickProject": "Elige un proyecto para ver su coordinador."
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub no pudo iniciarse",

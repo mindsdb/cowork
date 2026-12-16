@@ -144,6 +144,7 @@ import { WorkItemLifecycleHost } from './factory/inbox/WorkItemLifecycleHost';
 import { WorkItemRemindHost } from './factory/inbox/WorkItemRemindHost';
 import { FactoryWorkItemActions } from './factory/keys/workItemActions';
 import { FactoryKeysHost } from './factory/keys/FactoryKeysHost';
+import { factorySourceProject, useFactoryProject } from './factory/factoryProject';
 import { skillScopeKey } from './lib/accountUser';
 import { legacyVerdictForSession, purgeStaleAccountState, shouldReloadForAccountChange } from './lib/accountLocalState';
 import { reset as resetOnboardingProgress } from './components/onboarding/onboardingStore';
@@ -218,7 +219,7 @@ import { addonEligibility } from './lib/addons';
 import { useAddons } from './hooks/useAddons';
 import { classifyStart } from './components/onboarding/completion';
 import { useWorkspaceAttribute } from './lib/useWorkspaceAttribute';
-import { MODEL_ROUTER_ID, MODEL_ROUTER, MINDSHUB_AIR_MODEL_ID, isModelLocked } from './lib/modelCatalog';
+import { MODEL_ROUTER_ID, MODEL_ROUTER, MINDSHUB_AIR_MODEL_ID, isClaudeCodeModel, isModelLocked, withoutRouterModelEntries } from './lib/modelCatalog';
 import { modelRouterModelId, sendableModelPick, shownModelPick } from './lib/modelPickerOptions';
 import { compareAvailable } from './lib/compareSides';
 import { modelPickerMode } from '../lib/modelPicker';
@@ -2321,6 +2322,10 @@ function AppCore() {
     recommendedModelOptions(settings.recommendedModels, 'minds-cloud', settings.modelLabels)
       .map((o) => ({ id: o.id, name: o.label }))
   ), [settings.recommendedModels, settings.modelLabels]);
+  // Code runs one fixed model, so it never offers a router model (MindsHub's `auto`).
+  const codeModels = useMemo(() => withoutRouterModelEntries(
+    mindsModels, { routerModels: settings.routerModels, modelProviders: settings.modelProviders },
+  ), [mindsModels, settings.routerModels, settings.modelProviders]);
   const models = useMemo(() => {
     const providerType = providerValueToType(settings.planningProvider) || 'minds-cloud';
     if (providerType === 'minds-cloud') return mindsModels;
@@ -3340,6 +3345,7 @@ function AppCore() {
                 endedAt: finalEndedAt,
                 harness: finalHarness,
                 ...(finalFigureSources ? { figureSources: finalFigureSources } : {}),
+                ...(streamState.servedModels ? { servedModels: streamState.servedModels } : {}),
                 ...(finalAssistantMessageId ? { id: finalAssistantMessageId } : {}),
                 ...(finalIncompleteReason ? { incompleteReason: finalIncompleteReason } : {}),
               }] }
@@ -4223,6 +4229,8 @@ function AppCore() {
     modelDisabledReasons: settings.modelDisabledReasons,
     // Which plan covers each model (ENG-4186), for the picker's tier tags.
     modelCoveredByTier: settings.modelCoveredByTier,
+    // Router model ids (MindsHub's `auto`): listed first, with a description.
+    routerModels: settings.routerModels,
     // Which models advertise reasoning-effort levels (ENG-1940) — same
     // settings key SettingsView's per-role effort picker reads, so
     // Composer's EffortSelect stays in lockstep with it.
@@ -4244,7 +4252,7 @@ function AppCore() {
     modelsLoading: mindsModelsLoading && !mindsModelsUnavailable,
     modelsUnavailable: mindsModelsLoading && mindsModelsUnavailable,
     onRetryModels: refreshMindsModels,
-  }), [settings.modelProviders, settings.modelFamilies, settings.modelEnabled, settings.modelDisabledReasons, settings.modelCoveredByTier, settings.modelEfforts, settings.planningReasoningEffort, planningModelId, planningProviderType, planningModelStored, refreshModelAvailability, mindsModelsLoading, mindsModelsUnavailable, refreshMindsModels]);
+  }), [settings.modelProviders, settings.routerModels, settings.modelFamilies, settings.modelEnabled, settings.modelDisabledReasons, settings.modelCoveredByTier, settings.modelEfforts, settings.planningReasoningEffort, planningModelId, planningProviderType, planningModelStored, refreshModelAvailability, mindsModelsLoading, mindsModelsUnavailable, refreshMindsModels]);
   // The composer's catalog and picker metadata for the artifact viewer's chat
   // bar (ENG-4227), the same ones the composer gets.
   const modelPickerCtx = useMemo(() => ({ models, modelMeta }), [models, modelMeta]);
@@ -4418,24 +4426,30 @@ function AppCore() {
     routerRef.current.navigate('/artifacts', { state: { openArtifact: { path: artifact.path, artifact } } });
     if (route === 'artifacts') reloadArtifacts();
   };
-  // The project of the place the user came to Factory from: the open work
-  // item's, else the Code task's or the Cowork task's, else Cowork's project.
-  const factorySourceProjectId = () => {
+  // Whether a coordinator's page can show this project: Cowork runs it.
+  const canRunProjectId = (id) => runnableProjects.some((project) => project.id === id);
+  // The project Factory's views open on (factorySourceProject): the open
+  // work item's or agent's, else the route's own, else the user's last pick
+  // in Factory, else the Code task's, the Cowork task's or Cowork's project.
+  const factoryPickedProjectId = useFactoryProject(codeSkillScopeKey);
+  const factoryOnScreenProjectId = () => {
     const itemProject = factoryItemId && factoryInbox.latest.find(({ item }) => item.id === factoryItemId)?.item.project_id;
     if (itemProject) return itemProject;
-    if (workspacePanes.route?.kind === 'agent') {
-      const session = factoryInbox.load.snapshot?.sessions.find(row => row.session_id === workspacePanes.route.id);
-      const workItemId = workspaceItems.receipts.get(workspacePanes.route.id)?.workItemId;
-      const project = session?.project_id ?? factoryInbox.latest.find(({ item }) => item.id === workItemId)?.item.project_id;
-      if (project) return project;
-    }
-    if (workspacePanes.route?.projectId && workspacePanes.route.kind !== 'library' && workspacePanes.route.kind !== 'start') return workspacePanes.route.projectId;
-    if (leftForFactory === 'code') {
-      return codingSessions.find((session) => session.id === activeCodingSessionId)?.project_id;
-    }
-    if (route === 'task') return currentTask?.projectId ?? currentTaskProject?.id ?? resolveTaskProject(currentTask, runnableProjects)?.id;
-    return selectedProject?.id;
+    if (workspacePanes.route?.kind !== 'agent') return null;
+    const session = factoryInbox.load.snapshot?.sessions.find(row => row.session_id === workspacePanes.route.id);
+    const workItemId = workspaceItems.receipts.get(workspacePanes.route.id)?.workItemId;
+    return session?.project_id ?? factoryInbox.latest.find(({ item }) => item.id === workItemId)?.item.project_id ?? null;
   };
+  const factorySourceProjectId = () => factorySourceProject({
+    onScreen: factoryOnScreenProjectId(),
+    route: workspacePanes.route?.kind !== 'library' && workspacePanes.route?.kind !== 'start' ? workspacePanes.route?.projectId : null,
+    picked: factoryPickedProjectId,
+    cowork: () => {
+      if (leftForFactory === 'code') return codingSessions.find((session) => session.id === activeCodingSessionId)?.project_id;
+      if (route === 'task') return currentTask?.projectId ?? currentTaskProject?.id ?? resolveTaskProject(currentTask, runnableProjects)?.id;
+      return selectedProject?.id;
+    },
+  }, canRunProjectId);
   // The project on screen, where New terminal opens (projectOnScreen).
   const factoryProjectIdOnScreen = effectiveWorkspaceMode === 'factory' ? factorySourceProjectId() ?? null : null;
   const codeSessionOnScreen = effectiveWorkspaceMode === 'code' && !codeNewTask && !codeManagementRoute
@@ -4476,8 +4490,6 @@ function AppCore() {
     if (view === 'inbox') factoryInbox.showList();
     else workspacePanes.open({ kind: view, projectId: view === 'library' ? factorySourceProjectId() ?? undefined : undefined });
   };
-  // Whether a coordinator's page can show this project: Cowork runs it.
-  const canRunProjectId = (id) => runnableProjects.some((project) => project.id === id);
   // Factory's Coordinator row opens the coordinator's page of the project
   // the user came from, or of the default project when Cowork can't run that one.
   const sourceProjectId = factorySourceProjectId();
@@ -4685,7 +4697,9 @@ function AppCore() {
     if (!effectiveProject?.path) {
       throw new Error(tApp('codeMode.needFolder'));
     }
-    if (!meta.model || meta.model === MODEL_ROUTER_ID) {
+    // Claude Code runs one fixed model, so Model Router and router models (`auto`) can't launch it.
+    const routerMeta = { routerModels: settings.routerModels, modelProviders: settings.modelProviders };
+    if (!isClaudeCodeModel(meta.model, routerMeta)) {
       throw new Error(tApp('codeMode.needModel'));
     }
     let authToken;
@@ -5137,6 +5151,7 @@ function AppCore() {
                 endedAt: finalEndedAt,
                 harness: finalHarness,
                 ...(finalFigureSources ? { figureSources: finalFigureSources } : {}),
+                ...(streamState.servedModels ? { servedModels: streamState.servedModels } : {}),
                 ...(finalAssistantMessageId ? { id: finalAssistantMessageId } : {}),
                 ...(finalIncompleteReason ? { incompleteReason: finalIncompleteReason } : {}),
               }] }
@@ -5692,6 +5707,7 @@ function AppCore() {
                 endedAt: finalEndedAt,
                 harness: finalHarness,
                 ...(finalFigureSources ? { figureSources: finalFigureSources } : {}),
+                ...(streamState.servedModels ? { servedModels: streamState.servedModels } : {}),
                 ...(finalAssistantMessageId ? { id: finalAssistantMessageId } : {}),
                 ...(finalIncompleteReason ? { incompleteReason: finalIncompleteReason } : {}),
               }] }
@@ -6695,6 +6711,7 @@ function AppCore() {
                 endedAt: finalEndedAt,
                 harness: finalHarness,
                 ...(finalFigureSources ? { figureSources: finalFigureSources } : {}),
+                ...(streamState.servedModels ? { servedModels: streamState.servedModels } : {}),
                 ...(finalAssistantMessageId ? { id: finalAssistantMessageId } : {}),
                 ...(finalIncompleteReason ? { incompleteReason: finalIncompleteReason } : {}),
               }] }
@@ -8775,7 +8792,7 @@ function AppCore() {
               defaultEngineId={settings.codingAgentEngine || DEFAULT_CODING_AGENT_ENGINE}
               defaultModel={settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL}
               onOpenUsage={() => openSettings('usage')}
-              models={mindsModels}
+              models={codeModels}
               modelLabels={settings.modelLabels}
               modelMeta={modelMeta}
               skillScopeKey={codeSkillScopeKey}

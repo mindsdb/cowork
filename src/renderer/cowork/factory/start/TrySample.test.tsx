@@ -69,6 +69,8 @@ beforeEach(() => {
   vi.resetAllMocks();
   platform.web = false;
   sessionStorage.clear();
+  /* A project a test picks stays Factory's project (factoryProject). */
+  localStorage.clear();
   host.supportsEngine.mockReturnValue(false);
   host.supportsHostedClaude.mockReturnValue(true);
   host.preflight.mockResolvedValue([]);

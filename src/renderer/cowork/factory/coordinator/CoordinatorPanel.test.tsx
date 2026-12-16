@@ -894,9 +894,8 @@ describe('with a running coordinator', () => {
     expect(screen.queryByRole('button', { name: 'Start the coordinator' })).toBeNull();
   });
 
-  it('says nothing about running picks once it has stopped', async () => {
-    const stopped = { ...running.coordinator!, state: 'stopped' as const };
-    vi.mocked(readCoordinator).mockResolvedValue({ ...running, coordinator: stopped });
+  it.each(['stopped', 'interrupted', 'failed', 'done'] as const)('says nothing about running picks once it is %s', async state => {
+    vi.mocked(readCoordinator).mockResolvedValue({ ...running, coordinator: { ...running.coordinator!, state } });
     render(<CoordinatorPanel {...props} />);
     await screen.findByText('No messages yet.');
     expect(screen.queryByText('Coordinator keeps its model and effort while it runs.')).toBeNull();
@@ -1190,6 +1189,21 @@ describe('with a running coordinator', () => {
     const list = await screen.findByRole('region', { name: 'Queued for Coordinator:' });
     expect(within(list).getByText(line)).toBeVisible();
     expect(within(list).getByRole('button', { name: 'Send now' })).toBeEnabled();
+  });
+
+  /* The Restart card restarts a stopped coordinator from its note, so a
+     held item's line offers no Resume beside it. */
+  it.each([true, false])("offers Resume beside a held item's line only with no Restart card (card %s)", async restartCard => {
+    const stopped = { ...running.coordinator!, state: 'stopped' as const };
+    vi.mocked(readCoordinator).mockResolvedValue({ ...running, coordinator: stopped, ...(restartCard && {
+      lifecycle: { ask_id: 'a', kind: 'coordinator_restart', stage: 'offer', session_id: stopped.session_id, note: null, stopped_at: stopped.launched_at },
+    }) });
+    withInbox(snapshot({ sessions: [agent('coord-1', null, { name: 'alpha coordinator', flow_agent: 'coordinator', group: 'stopped', state: 'stopped',
+      line_code: null, action_code: 'resume' })] }));
+    renderWith(fakeQueue(queuedSnapshot('stopped')));
+    const list = await screen.findByRole('region', { name: 'Queued for Coordinator:' });
+    expect(within(list).getByText('Waits until Coordinator resumes.')).toBeVisible();
+    expect(within(list).queryByRole('button', { name: 'Resume Coordinator' }) === null).toBe(restartCard);
   });
 
   /* Desktop main names the coordinator by its handle, as the sidecar's

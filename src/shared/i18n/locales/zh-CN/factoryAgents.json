@@ -115,6 +115,7 @@
     "limitReached": "已达到使用限额。重置时可能会自行继续。",
     "limitReachedAt": "已达到使用限额。请在 {time} 后重试。",
     "interrupted": "Cowork 关闭时，在某个步骤中途被中断",
+    "interruptedIdle": "本轮进行到一半。要继续吗？",
     "turnCut": "本轮在完成前被中断。发送消息即可继续。",
     "failed": "失败",
     "failedExit": "失败：以代码 {code} 退出",

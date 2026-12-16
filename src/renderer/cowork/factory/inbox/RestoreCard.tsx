@@ -27,6 +27,7 @@ import { useAgentResume } from '../resume/AgentResume';
 import { agentTitle } from '../agents/agentsLabels';
 import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
 import { dateTitle, dayLabel, type Translate } from './inboxLabels';
+import type { LineCode } from './inboxModel';
 import { useNow } from './useNow';
 import './RestoreCard.css';
 
@@ -136,6 +137,7 @@ export interface RestoreNoticeAgent {
   readonly projectLabel: string | null;
   readonly projectId: string;
   readonly state?: SessionState | null;
+  readonly lineCode?: LineCode | null;
 }
 
 /* The notice's Project settings. It reads App's Project settings opener, so
@@ -257,7 +259,8 @@ export function RestoreCard({ noticeAgent }: {
           <span className="factory-restore__name">{agentTitle(t, name)}</span>
           {detail && <span className="factory-restore__detail">· {detail}</span>}
           <RowEnd t={t} agent={agent} notice={noticeFor(sessionId)} projectId={listed?.projectId} retrying={retrying} onRetry={onRetry}
-            interrupted={agent?.back === 'back' && agent.interrupted === true && (!listed?.state || listed.state === 'interrupted')}
+            interrupted={agent?.back === 'back' && agent.interrupted === true && (!listed?.state || listed.state === 'interrupted'
+              || (listed.state === 'idle' && listed.lineCode === 'interrupted_step'))}
             onContinue={(id, anchor) => requestResume(id, { origin: 'restore', anchor })} />
         </li>;
       })}

@@ -286,7 +286,6 @@ describe('a message that ends on a backslash', () => {
   it.each<[string, boolean, TrayPart[], TypingHarness]>([
     ['typed words ending on \\', true, [typed('the path is C:\\temp\\')], 'claude_code'],
     ['a paste ending on \\', true, [typed('see '), pasted('line one \\')], 'claude_code'],
-    ['a Codex tab whose words end on \\', true, [typed('escape it with \\')], 'codex_tab'],
     ['a \\ inside the words', false, [typed('use \\n here')], 'claude_code'],
     ['words ending on \\ then a blank', false, [typed('end \\ ')], 'claude_code'],
   ])('%s: space before Enter is %s', async (_name, space, parts, harness) => {
@@ -297,21 +296,44 @@ describe('a message that ends on a backslash', () => {
   });
 });
 
-describe('the Codex skill picker', () => {
-  it.each<[string, boolean, TrayPart[], TypingHarness]>([
-    ['a Codex tab whose words end on a $ token', true, [typed('run $deploy')], 'codex_tab'],
-    ['a Codex tab whose words end on a bare $', true, [typed('it costs $')], 'codex_tab'],
-    ['a Codex tab whose words end on a $ amount', true, [typed('raise it to $40')], 'codex_tab'],
-    ['a Claude Code tab whose words end on a $ token', false, [typed('run $deploy')], 'claude_code'],
-    ['a Codex tab whose $ token has a blank after it', false, [typed('run $deploy now')], 'codex_tab'],
-    ['a Codex tab whose message ends on a paste', false, [typed('run $deploy'), pasted('the page')], 'codex_tab'],
-    ['a Codex tab whose words end on no $', false, [typed('fix the intro')], 'codex_tab'],
-  ])('%s: space before Enter is %s', async (_name, space, parts, harness) => {
-    const { target, run } = typing(parts, harness);
-    await run();
-    expect(target.data.at(-2) === ' ').toBe(space);
-    expect(target.data.at(-1)).toBe('\r');
+/* Codex 0.178.0 reads a typed letter as a key wherever its keys go, so one
+   that reaches an approval can answer it, and ignores a paste there. Its file
+   list (@) and skill list ($) take Enter. */
+describe('a Codex tab', () => {
+  const paste = (text: string) => `${PASTE_START}${text}${PASTE_END}`;
+  it.each<[string, TrayPart[], string[]]>([
+    ['typed words', [typed('fix the intro')], [paste('fix the intro'), '\r']],
+    ['typed words and a paste, as one paste', [typed('see '), pasted('the\tpage')], [paste('see the\tpage'), '\r']],
+    ['typed lines, their breaks kept', [typed('one\r\ntwo')], [paste('one\ntwo'), '\r']],
+    ['typed words with controls, which go as typed keys drop them', [typed('a\tb\x1b[201~c')], [paste('ab[201~c'), '\r']],
+    ['words that end on an @ token', [typed('see @src/ma')], [paste('see @src/ma '), '\r']],
+    ['words that end on a bare @', [typed('ask @')], [paste('ask @ '), '\r']],
+    ['a paste that ends on an address', [pasted('mail me@example.com')], [paste('mail me@example.com '), '\r']],
+    ['words that end on a $ token', [typed('run $deploy')], [paste('run $deploy '), '\r']],
+    ['words that end on a $ amount', [typed('raise it to $40')], [paste('raise it to $40 '), '\r']],
+    ['words that end on \\', [typed('escape it with \\')], [paste('escape it with \\ '), '\r']],
+    ['a $ token with a blank after it', [typed('run $deploy now')], [paste('run $deploy now'), '\r']],
+    ['words that end on a # token, which opens no list', [typed('see #123')], [paste('see #123'), '\r']],
+    ['words that end on a : token, which opens no list', [typed('at :smile')], [paste('at :smile'), '\r']],
+  ])('types %s', async (_name, parts, writes) => {
+    const { target, run } = typing(parts, 'codex_tab');
+    expect(await run()).toEqual(expect.objectContaining({ kind: 'submitted' }));
+    expect(target.data).toEqual(writes);
   });
+
+  it('names the one paste as what went in when the typing stops before Enter', async () => {
+    const { target, run } = typing([typed('see '), pasted('the page')], 'codex_tab');
+    target.receipts.push(RECEIPT, false);
+    expect(await run()).toEqual({ kind: 'stopped', cause: 'enter_refused', wrote: true, written: [{ kind: 'pasted', text: 'see the page' }] });
+  });
+
+  it.each([['a /', '/model'], ['a !', '!rm -rf .'], ['a / after a zero-width space', '\u200b/model']])(
+    'refuses a message that starts with %s, typing nothing', async (_name, text) => {
+      const { target, run } = typing([typed(text)], 'codex_tab');
+      expect(await run()).toEqual({ kind: 'refused', reason: 'command' });
+      expect(target.data).toEqual([]);
+    },
+  );
 });
 
 /* Claude Code 2.1.337 opens its file list for the @ token at the cursor, its
@@ -327,7 +349,6 @@ describe("Claude Code's file list", () => {
       'see @notes ', `${PASTE_START}the page${PASTE_END}`, '\r',
     ]],
     ['an @ token with a blank after it', [typed('see @notes now')], 'claude_code', ['see @notes now', '\r']],
-    ['a Codex tab whose words end on an @ token', [typed('see @src/ma')], 'codex_tab', ['see @src/ma', '\r']],
     ['a paste that ends on an @ token', [typed('see '), pasted('mail @')], 'claude_code', ['see ', `${PASTE_START}mail @${PASTE_END}`, '\r']],
     ['typed words that end on a # token', [typed('see #123')], 'claude_code', ['see #123 ', '\r']],
     ['typed words that end on a : token', [typed('at :smile')], 'claude_code', ['at :smile ', '\r']],
@@ -337,7 +358,6 @@ describe("Claude Code's file list", () => {
     ['typed words that end on C#', [typed('written in C#')], 'claude_code', ['written in C#', '\r']],
     ['typed words that end on :), which no emoji name matches', [typed('thanks :)')], 'claude_code', ['thanks :)', '\r']],
     ['typed words that end on a # no channel name follows', [typed('item #!')], 'claude_code', ['item #!', '\r']],
-    ['a Codex tab whose words end on a # token', [typed('see #123')], 'codex_tab', ['see #123', '\r']],
   ])('%s', async (_name, parts, harness, writes) => {
     const { target, run } = typing(parts, harness);
     await run();
