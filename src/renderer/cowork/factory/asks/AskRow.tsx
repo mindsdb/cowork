@@ -81,12 +81,14 @@ export function AskRow({ tone, icon, kind, text, title, description, note, child
       <span ref={textElement} id={`${id}-text`} className="factory-ask-row__text" title={title}>{text}</span>
       {description && <span id={`${id}-description`} className="factory-ask-row__description" title={description}>{description}</span>}
       {note}
-      {children}
-      {/* "Details" alone would name several buttons on a page, so its name
-          carries the row's kind and line, as "Details Permission Run touch
-          probe.txt?". */}
-      {onDetails && <Button id={`${id}-details`} size="sm" className="factory-ask-row__details" onClick={onDetails}
-        aria-labelledby={`${id}-details ${id}-kind ${id}-text`}>{t('asks.rows.details')}</Button>}
+      <div className="factory-ask-row__controls">
+        {children}
+        {/* "Details" alone would name several buttons on a page, so its name
+            carries the row's kind and line, as "Details Permission Run touch
+            probe.txt?". */}
+        {onDetails && <Button id={`${id}-details`} size="sm" className="factory-ask-row__details" onClick={onDetails}
+          aria-labelledby={`${id}-details ${id}-kind ${id}-text`}>{t('asks.rows.details')}</Button>}
+      </div>
     </div>
   </div>;
 }

@@ -495,7 +495,7 @@ Select a result to open and focus its destination. Selecting an ended agent reve
 
 ### Factory Inbox rows
 
-Build and Debug can give a plan an estimate. For a native Claude Code plan, open the work item from Inbox or view the agent tab to read the latest estimate. A plan submitted at handoff also shows its estimate directly in the Inbox list. Review reports how many findings it raised, confirmed, and refuted at handoff. When you close the work item, its Done row shows the agents’ total working hours and the upper bound of the first estimate. A work item with no estimate shows its working hours alone.
+Build and Debug can give a plan an estimate. Open the work item or the agent tab to read the estimate on a Claude Code or Anton plan approval. A plan submitted at handoff also shows its estimate directly in the Inbox list. After approval, History › Details shows the estimate saved with that version of the plan. Review reports how many findings it raised, confirmed, and refuted at handoff. When you close the work item, its Done row shows the agents’ total working hours and the upper bound of the first estimate. A work item with no estimate shows its working hours alone.
 
 From the work items list, press E to close or X to drop the focused item. Either action also works on a selection. Close checks the open asks, running agents, and local work for the whole selection. Drop checks the agents and local work. When Cowork lists uncommitted files or unpushed local branches, confirm the separate discard warning to remove them. Cancel at either warning keeps the work as it was.
 
