@@ -15,6 +15,7 @@ import { EventTimeline } from '../../code/EventTimeline';
 import { QuestionCard } from '../../code/QuestionCard';
 import { isActiveStatus } from '../../code/presentation';
 import { useCodingSession } from '../../code/useCodingSession';
+import { agentTitle } from '../agents/agentsLabels';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import { isAgentQuestion, isExternalWriteAsk, isPageQuestion } from '../asks/types';
 import type { OpenLibraryTab } from '../library/LibraryPage';
@@ -66,7 +67,7 @@ export function EngineAgentChat({ agent, inbox, authority, active = true, announ
      Its next send must see picks made since the composer last rendered. */
   const latest = useRef({ pick, session });
   useLayoutEffect(() => { latest.current = { pick, session }; });
-  const name = agent.name ?? writer('writers.' + agent.flowAgent);
+  const name = agentTitle(writer, { name: agent.name ?? '', flow_agent: agent.flowAgent });
   /* A Proposed tray send whose Reopen opened this Chat put its notes in the
      composer. Their Send reopens the agent (trayReopenDrafts.ts), and an
      edit makes them a normal draft. The reopen takes the branch back

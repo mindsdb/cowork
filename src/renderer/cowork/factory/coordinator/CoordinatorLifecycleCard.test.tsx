@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CoordinatorLifecycle } from '../../../../shared/factory-contract';
 import { __resetDraftsForTests } from '../../lib/draftStore';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
+import { agent, snapshot } from '../inbox/inboxFixtures';
+import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { CoordinatorLifecycleCard, restartCoordinator } from './CoordinatorLifecycleCard';
 
 const host = vi.hoisted(() => ({ coordinatorLifecycle: vi.fn(), replaceCoordinator: vi.fn(), continueStoppedAgent: vi.fn(),
@@ -51,8 +53,9 @@ describe('Coordinator lifecycle cards', () => {
   });
 
   it('stages independent note and start-line edits and spends the reviewed Start once', async () => {
-    show({ ...replace, stage: 'review', note });
-    expect(screen.getByText('Written by coord-auth', { exact: false })).toBeInTheDocument();
+    const coordinator = agent('old', null, { name: 'coord-auth', flow_agent: 'coordinator', project_id: 'auth' });
+    render(<InboxSnapshotProvider value={snapshot({ sessions: [coordinator] })}>{cardView({ ...replace, stage: 'review', note })}</InboxSnapshotProvider>);
+    expect(screen.getByText('Written by Coordinator', { exact: false })).toBeInTheDocument();
     const start = screen.getByRole('textbox', { name: 'Start line' });
     fireEvent.change(screen.getByRole('textbox', { name: 'Note' }), { target: { value: 'Updated note.' } });
     expect(start).toHaveValue('Updated note.');

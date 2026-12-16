@@ -55,8 +55,13 @@ interface Props {
   receipt?: ComponentProps<typeof FactoryAgentTab>['receipt'];
 }
 
-/** The view a pane shows for one step of its history. */
-export function FactoryViewContent({ route, context, inbox, keysActive, storeKey, serverOnline, requests, loadProjects,
+/** The view a pane shows for one step of its history. Every view reads the
+    Inbox snapshot: an agent named only by its session gets its kind there. */
+export function FactoryViewContent(props: Props) {
+  return <InboxSnapshotProvider value={props.inbox.load.snapshot}><RouteView {...props} /></InboxSnapshotProvider>;
+}
+
+function RouteView({ route, context, inbox, keysActive, storeKey, serverOnline, requests, loadProjects,
   models, modelMeta, projectName, startProps, onOpenMemories, canOpenCoordinator, onOpenArtifact, onOutcome, receipt }: Props) {
   const { t } = useTranslation('factory');
   const { visible, back, open } = context;
@@ -118,26 +123,26 @@ export function FactoryViewContent({ route, context, inbox, keysActive, storeKey
     // A Library page's tray reads its writer's state from the Inbox snapshot,
     // and the list's group bars each work item's standing from its entries.
     case 'library':
-      return <WorkItemOpenerProvider value={onItem}><InboxSnapshotProvider value={load.snapshot}><InboxEntriesProvider value={inbox.latest}>
+      return <WorkItemOpenerProvider value={onItem}><InboxEntriesProvider value={inbox.latest}>
         <FactoryLibraryWindow key={JSON.stringify([route.projectId, route.workItemId])} initialProjectId={route.projectId ?? null}
           initialWorkItemId={route.workItemId} requests={requests} loadProjects={loadProjects}
           serverOnline={serverOnline} onOpenPage={onPage} onRemoved={context.removePage} onOpenSearch={context.openSearch} />
-      </InboxEntriesProvider></InboxSnapshotProvider></WorkItemOpenerProvider>;
+      </InboxEntriesProvider></WorkItemOpenerProvider>;
     case 'page':
-      return route.id && <WorkItemOpenerProvider value={onItem}><InboxSnapshotProvider value={load.snapshot}>
+      return route.id && <WorkItemOpenerProvider value={onItem}>
         <FactoryLibraryTab pageId={route.id} navigation={route} readVisit={context.pageOpen} line={route.line} heading={route.heading}
           fallbackHeading={route.fallbackHeading} sendId={route.sendId}
           active={visible && keysActive} focused={context.active && keysActive} requests={requests} serverOnline={serverOnline} onOpenPage={onPage} onList={onList}
           epoch={load.snapshot?.epoch} onRemoved={context.removePage} onBack={back} onOutcome={reportPage} />
-      </InboxSnapshotProvider></WorkItemOpenerProvider>;
+      </WorkItemOpenerProvider>;
     /* The Start box reads the coordinator's watch level and a to-do's
        suggestion from the Inbox snapshot. A sent Start's pill shows its work
        item's mode from the Inbox's entries, so a switch on the work item's
        page shows here too. */
     case 'start':
-      return <FactoryStartColumn title={t('workspace.startWork')}><InboxSnapshotProvider value={load.snapshot}><InboxEntriesProvider value={inbox.latest}>
+      return <FactoryStartColumn title={t('workspace.startWork')}><InboxEntriesProvider value={inbox.latest}>
         <FactoryStartBox key={route.projectId} {...startProps} standalone />
-      </InboxEntriesProvider></InboxSnapshotProvider></FactoryStartColumn>;
+      </InboxEntriesProvider></FactoryStartColumn>;
     default:
       return null;
   }

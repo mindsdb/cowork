@@ -25,8 +25,10 @@ export type WatchLevel = typeof WATCH_LEVELS[number];
 export interface OpenAgentRow {
   session_id: string;
   harness: Harness;
-  /* The factory's stable name for the agent, such as "Start work". */
+  /* Its session name, such as build-3f9a1c2e. */
   name: string;
+  /* Its kind, such as build; empty from a sidecar that sends none. */
+  flow_agent: string;
   work_item_id: string | null;
   /* Never `done`: the pane lists open agents only. */
   state: SessionState;
@@ -59,6 +61,7 @@ function agent(value: unknown): OpenAgentRow | null {
     session_id: text(row.session_id),
     harness: oneOf(HARNESSES, row.harness),
     name: text(row.name),
+    flow_agent: typeof row.flow_agent === 'string' ? row.flow_agent : '',
     work_item_id: workItem || null,
     state,
     watch_level: oneOf(WATCH_LEVELS, row.watch_level),

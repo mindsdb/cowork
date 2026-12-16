@@ -15,6 +15,7 @@ import { ANSWER_SOURCE_INBOX } from '../../../../shared/factory-contract';
 import type { FactoryAgentInfo } from '../../../../shared/factory-launch';
 import { useTranslation } from '../../../lib/i18n';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
+import { agentNameOf, agentNamesTogether } from '../agents/agentNames';
 import { askAgentRow } from '../asks/askHeading';
 import { WorkItemChangeReceipts } from '../asks/CoordinatorChangeCard';
 import { MemoryChangeCard } from '../asks/MemoryChangeCard';
@@ -134,7 +135,13 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
   const prompts = entry ? terminalPrompts(asks, {
     projectId: entry.item.project_id, workItemId: id, epoch: inbox.load.snapshot?.epoch, agent: session => agents.get(session),
   }) : [];
-  const agentName = (sessionId: string) => agents.get(sessionId)?.name;
+  /* The cards name each agent by its kind, and tell two of one kind apart. */
+  const asking = entry?.agents.filter(agent => asks.some(ask => ask.session_id === agent.session_id)) ?? [];
+  const askingNames = agentNamesTogether(t, load.snapshot, asking.map(agent => ({ sessionId: agent.session_id, name: agent.name })));
+  const agentName = (sessionId: string) => {
+    const index = asking.findIndex(agent => agent.session_id === sessionId);
+    return index === -1 ? undefined : askingNames[index];
+  };
   /* An agent's request to end counts toward its work item as buildEntries
      counts it, and its card names the agent by its kind, from its row. */
   const closeRequests = asks.filter(ask => ask.kind === 'session_close'
@@ -175,7 +182,8 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
           && ask.storeEpoch === load.snapshot?.epoch).map(ask =>
           <RuleCard key={JSON.stringify([ask.storeEpoch, askProjectionKey(ask)])} ask={ask} onAnswer={answer}
             onUndo={inbox.undoRuleSave} onOpenMemories={onOpenMemories}
-            agentName={(ask.session_id && agentName(ask.session_id)) || ask.agent_name || undefined}
+            agentName={(ask.session_id && agentName(ask.session_id))
+              || agentNameOf(t, load.snapshot?.sessions ?? [], { sessionId: ask.session_id, name: ask.agent_name ?? '', projectId: ask.project_id }) || undefined}
             agentEnded={Boolean(ask.session_id && agents.get(ask.session_id)?.group === 'ended')}
             repositoryKeys={repositoryKeys} />)}
         {entry?.hasOutsideEdit && asks.filter(isOpenSlotChange)

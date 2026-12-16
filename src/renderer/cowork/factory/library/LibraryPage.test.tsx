@@ -755,6 +755,16 @@ it.each([
   expect(screen.getByRole('button', { name: 'Details' })).toHaveFocus();
 });
 
+it('names the writer and each version’s saver by kind in Properties, never by session name', async () => {
+  const page = { ...summary, writer_name: 'build-8cb51212', writer_flow_agent: 'build' as const };
+  sidecar(page, 'ok');
+  const opened = { ...page, file_state: 'ok' as const, version: page.head_version, body_markdown: 'Text.' };
+  render(<LibraryPage {...pageProps} summary={page} opened={opened} />);
+  const properties = screen.getByRole('group', { name: 'Properties' });
+  expect(within(properties).getByText('Written by').nextElementSibling).toHaveTextContent(/^Build$/);
+  expect(properties).not.toHaveTextContent('build-8cb51212');
+});
+
 it('lists the page\'s work item, kind, writer, version and update time in Properties, with links to the work item and the writer', async () => {
   const openItem = vi.fn();
   const page = { ...summary, work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', work_item_title: 'Add retry to the sync job' };

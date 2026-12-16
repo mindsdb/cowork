@@ -421,7 +421,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       </TabPanel>
       {!terminalAlone && <TabPanel value="messages" className="factory-mail-panel">
         <AgentMessages key={JSON.stringify([row?.project_id, load.snapshot?.epoch, sessionId])} sessionId={sessionId}
-          name={row?.name || title} agent={row} active={active && view === 'messages'}
+          name={title} agent={row} active={active && view === 'messages'}
           openConversation={() => setSelected('chat')} />
       </TabPanel>}
     </Tabs>

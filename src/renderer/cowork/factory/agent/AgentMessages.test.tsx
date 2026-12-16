@@ -7,6 +7,7 @@ import { deliverFactoryMail } from '../../../platform/host';
 import { readFactoryRoute } from '../factoryRead';
 import { agent, minutesAgo, NOW, snapshot } from '../inbox/inboxFixtures';
 import { parseInboxSnapshot } from '../inbox/inboxModel';
+import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { AgentMailBadge } from './AgentMailBadge';
 import { AgentMessages } from './AgentMessages';
 
@@ -45,6 +46,21 @@ describe('the Messages tab', () => {
     expect(await screen.findByRole('button', { name: /From Review.*Retry limit.*woke Build/ })).toBeVisible();
     expect(screen.getByText('This message woke Build.')).toBeVisible();
     expect(screen.getByText(/Review.*Previous coordinator/)).toBeVisible();
+  });
+
+  it('names both agents, the woken one and the loop’s sender by kind, never by session name', async () => {
+    const build = agent('build', null, { name: 'build-8cb51212', woken_by: 'review-8cb51212', unread_mail: 1 });
+    const review = agent('review', null, { name: 'review-8cb51212', flow_agent: 'review' });
+    read.mockResolvedValue(result([{ ...message, from_name: review.name, to_name: build.name },
+      { ...reply, from_name: build.name, to_name: review.name }]));
+    const { container } = render(<InboxSnapshotProvider value={snapshot({ sessions: [build, review] })}>
+      <AgentMessages {...props} name={build.name} agent={build} /><AgentMailBadge agent={build} />
+    </InboxSnapshotProvider>);
+    await userEvent.click(await screen.findByRole('button', { name: /From Review.*Retry limit.*woke Build/ }));
+    expect(screen.getByRole('button', { name: /To Review.*The plan/ })).toBeVisible();
+    expect(screen.getByText('This message woke Build.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Open Build’s chat' })).toBeVisible();
+    expect(container).not.toHaveTextContent('8cb51212');
   });
 
   it('reads in both directions, shows the selected body as text, and never marks a read', async () => {
@@ -132,6 +148,16 @@ describe('the Messages tab', () => {
     } finally {
       await act(async () => { await changeLocale('en'); });
     }
+  });
+
+  it('names both agents of a stopped loop by kind', async () => {
+    const build = agent('build', null, { name: 'build-8cb51212', unread_mail: 2, mail_badge: 'loop_stopped' });
+    const review = agent('review', null, { name: 'review-8cb51212', flow_agent: 'review' });
+    read.mockResolvedValue(result([message], { loop_sender: { name: review.name } }));
+    render(<InboxSnapshotProvider value={snapshot({ sessions: [build, review] })}>
+      <AgentMessages {...props} name={build.name} agent={build} />
+    </InboxSnapshotProvider>);
+    expect(await screen.findByText(/Build and Review messaged each other 3 times/)).toBeVisible();
   });
 
   it('keeps the current conversation separate from a late read of another session', async () => {

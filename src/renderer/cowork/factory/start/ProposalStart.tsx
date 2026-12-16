@@ -320,15 +320,15 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
      card shows the line for the harness it picks: a hand-off's to edit, any
      other proposal's read-only, and the coordinator that wrote it, by its
      launch name, when one did. A first agent's line is all the sidecar's
-     words, which the sidecar records for the picked harness at the go. A
-     coordinator's proposal that carries no name shows the role. */
+     words, which the sidecar records for the picked harness at the go. Only a
+     coordinator proposes an agent, so the line names it by its kind. */
   const offered = ask?.proposal;
   /* In Details they lead the Before tab, inside the composer. */
   const lead = <>
     {!hostedPermissionChanged && ask?.launch_failure_reason !== 'mindshub_cost_records_pending'
       && !(settingsFixed && ask?.launch_failure_reason === 'config_unreadable') && refusalNote}
     {offered?.proposed_by_session_id && !later && <p className="m-0 text-xs text-ink-3">
-      {t('asks.proposedBy', { agent: offered.proposed_by_name ?? writer('writers.coordinator') })}
+      {t('asks.proposedBy', { agent: writer('writers.coordinator') })}
     </p>}
   </>;
   return <>

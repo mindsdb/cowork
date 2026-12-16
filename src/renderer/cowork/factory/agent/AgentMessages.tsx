@@ -7,6 +7,8 @@ import { MalformedBody, record, text } from '../health/parseHelpers';
 import { clockTime, dateTitle, dayLabel } from '../inbox/inboxLabels';
 import { useNow } from '../inbox/useNow';
 import type { InboxAgent } from '../inbox/inboxModel';
+import { useInboxSnapshot } from '../inbox/inboxSnapshot';
+import { agentNameOf, agentNamesTogether, type AgentRef } from '../agents/agentNames';
 import { AgentMailBadge } from './AgentMailBadge';
 import './agent-messages.css';
 
@@ -80,6 +82,7 @@ interface Props {
 export function AgentMessages({ sessionId, name, agent, active, openConversation }: Props) {
   const { t, i18n } = useTranslation('factoryAgents');
   const now = useNow();
+  const snapshot = useInboxSnapshot();
   const previous = useRef<HistoryPage[]>([]);
   const [reading, setReading] = useState<{ pages: HistoryPage[]; asOf: string } | null>(null);
   const [pageCount, setPageCount] = useState(1);
@@ -119,25 +122,42 @@ export function AgentMessages({ sessionId, name, agent, active, openConversation
   }, [active, pageCount, retry, sessionId]);
 
   const messages = reading?.pages.flatMap(page => page.messages) ?? [];
-  const fromName = (message: Message) => message.from_name ?? t('mail.claude_session');
+  /* Each message names its agents as they were addressed. The tab shows them
+     by kind, this agent among them, and tells two of one kind apart. */
+  const people = new Map<string, AgentRef>([[sessionId, { sessionId, name: agent?.name ?? name, flowAgent: agent?.flow_agent }]]);
+  const add = (id: string, handle: string) => { if (!people.has(id)) people.set(id, { sessionId: id, name: handle, projectId: agent?.project_id }); };
+  for (const message of messages) {
+    if (message.from_session && message.from_name !== null) add(message.from_session, message.from_name);
+    add(message.to_session, message.to_name);
+    if (message.wake_recipient) add(message.wake_recipient.session_id, message.wake_recipient.name);
+  }
+  const labels = agentNamesTogether(t, snapshot, [...people.values()]);
+  const shown = new Map([...people.keys()].map((id, index) => [id, labels[index]]));
+  const nameOf = (id: string, handle: string) => shown.get(id) ?? handle;
+  const own = nameOf(sessionId, name);
+  const fromName = (message: Message) => message.from_session && message.from_name !== null
+    ? nameOf(message.from_session, message.from_name) : t('mail.claude_session');
+  const toName = (message: Message) => nameOf(message.to_session, message.to_name);
   const selected = messages.find(message => message.id === selection) ?? messages[0];
   const loop = agent?.mail_badge === 'loop_stopped' && reading?.pages[0]?.loopSender;
   return <section className="factory-mail">
     <div className="factory-mail__list">
-      <h2>{t('mail.heading', { agent: name })}</h2>
+      <h2>{t('mail.heading', { agent: own })}</h2>
       {failed && <div className={reading ? 'factory-mail__stale' : 'factory-mail__failed'} role={reading ? 'status' : 'alert'}>
-        <p>{reading ? t('mail.stale', { time: clockTime(reading.asOf, i18n.language) }) : t('mail.failed', { agent: name })}</p>
+        <p>{reading ? t('mail.stale', { time: clockTime(reading.asOf, i18n.language) }) : t('mail.failed', { agent: own })}</p>
         <Button size="xs" onClick={() => setRetry(value => value + 1)}>{t('load.retry')}</Button>
       </div>}
       {!reading && !failed && <p role="status">{t('loading', { ns: 'factoryLibrary' })}</p>}
-      {reading && !messages.length && <div className="factory-mail__empty"><h3>{t('mail.empty')}</h3><p>{t('mail.emptyDescription', { agent: name })}</p></div>}
-      {agent && loop && <div className="factory-mail__loop"><AgentMailBadge agent={agent} loopSender={loop.name ?? t('mail.claude_session')} /></div>}
+      {reading && !messages.length && <div className="factory-mail__empty"><h3>{t('mail.empty')}</h3><p>{t('mail.emptyDescription', { agent: own })}</p></div>}
+      {agent && loop && <div className="factory-mail__loop"><AgentMailBadge agent={agent} loopSender={loop.name === null ? t('mail.claude_session')
+        : agentNameOf(t, snapshot?.sessions ?? [], { name: loop.name, projectId: agent.project_id })} /></div>}
       <ul>
         {messages.map(message => {
           // A successor can receive a peer's message addressed to its predecessor.
           const incoming = message.to_session === sessionId || message.from_session !== sessionId;
-          const other = incoming ? fromName(message) : message.to_name;
-          const status = message.announced_at ? t('mail.woke', { agent: message.wake_recipient?.name ?? message.to_name })
+          const other = incoming ? fromName(message) : toName(message);
+          const status = message.announced_at ? t('mail.woke', { agent: message.wake_recipient
+            ? nameOf(message.wake_recipient.session_id, message.wake_recipient.name) : toName(message) })
             : message.read_at ? (incoming ? t('mail.read') : t('mail.readBy', { agent: other })) : null;
           return <li key={message.id}><button type="button" aria-pressed={message.id === selected?.id} onClick={() => setSelection(message.id)}>
             <span className="factory-mail__meta"><span className="factory-mail__direction">{t(incoming ? 'mail.from' : 'mail.to')}</span> {other}
@@ -155,12 +175,12 @@ export function AgentMessages({ sessionId, name, agent, active, openConversation
     </div>
     <div className="factory-mail__detail">
       {selected && <article>
-        <p className="factory-mail__meta"><span>{t('mail.asked', { sender: fromName(selected), receiver: selected.to_name })}</span>
+        <p className="factory-mail__meta"><span>{t('mail.asked', { sender: fromName(selected), receiver: toName(selected) })}</span>
           <time dateTime={selected.created_at} title={dateTitle(selected.created_at, i18n.language)}>{dayLabel(selected.created_at, now, i18n.language)}</time></p>
         <h3>{selected.subject}</h3><p className="factory-mail__body">{selected.body}</p>
         <div className="factory-mail__wake">
-          {selected.announced_at && (selected.wake_recipient?.session_id ?? selected.to_session) === sessionId && <p><Info size={14} aria-hidden />{t('mail.wakeDetail', { agent: name })}</p>}
-          <Button size="sm" onClick={openConversation}>{t('mail.openChat', { agent: name })}</Button>
+          {selected.announced_at && (selected.wake_recipient?.session_id ?? selected.to_session) === sessionId && <p><Info size={14} aria-hidden />{t('mail.wakeDetail', { agent: own })}</p>}
+          <Button size="sm" onClick={openConversation}>{t('mail.openChat', { agent: own })}</Button>
         </div>
       </article>}
       <p className="factory-mail__foot">{t('mail.foot')}</p>

@@ -1,5 +1,7 @@
 import { currentLocale, useTranslation } from '../../../lib/i18n';
-import { dayLabel } from '../inbox/inboxLabels';
+import { agentNameOf, type NamedSession } from '../agents/agentNames';
+import { dayLabel, type Translate } from '../inbox/inboxLabels';
+import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import type { PageVersion } from './pages';
 
 const MINUTE = 60_000;
@@ -43,10 +45,10 @@ export interface VersionLabelsPage {
 }
 
 /* The session an `external` version names as the suspect of the outside
-   edit: its name at capture, else its id. Null when the version names none. */
-export function suspectedWriter(version: PageVersion): string | null {
+   edit: by its kind, else its name at capture, else its id. Null when the version names none. */
+export function suspectedWriter(t: Translate, sessions: readonly NamedSession[], version: PageVersion): string | null {
   if (version.actor.kind !== 'external' || !version.actor.id) return null;
-  return version.actor.name || version.actor.id;
+  return agentNameOf(t, sessions, { sessionId: version.actor.id, name: version.actor.name ?? '' }) || version.actor.id;
 }
 
 /* The writer's `session` versions show the writer's name. Another agent's,
@@ -54,20 +56,21 @@ export function suspectedWriter(version: PageVersion): string | null {
    its description, show that agent's label, else its launch name. */
 export function useVersionLabels({ agent, writerSessionId, editBase }: VersionLabelsPage): VersionLabels {
   const { t } = useTranslation('factoryLibrary');
+  const sessions = useInboxSnapshot()?.sessions ?? [];
   function who(version: PageVersion): string {
     if (version.actor.kind === 'user') return t('history.you');
     if (version.actor.kind === 'external') return t('history.editor');
     if (version.actor.kind === 'auto') return t('history.auto');
     if (version.actor.id !== writerSessionId) {
-      return (version.actor_flow_agent && t('writers.' + version.actor_flow_agent))
-        || version.actor_name || version.actor.id || t('history.agent');
+      return agentNameOf(t, sessions, { sessionId: version.actor.id, name: version.actor_name ?? '', flowAgent: version.actor_flow_agent })
+        || version.actor.id || t('history.agent');
     }
     return agent || version.actor.id || t('history.agent');
   }
   function detail(version: PageVersion): string | null {
     if (version.restored_from !== null) return t('history.restored', { version: version.restored_from });
     if (version.actor.kind === 'external') {
-      const writer = suspectedWriter(version);
+      const writer = suspectedWriter(t, sessions, version);
       return writer ? t('history.outsideSuspected', { writer }) : t('history.outside');
     }
     return version.summary;
