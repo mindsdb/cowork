@@ -108,5 +108,15 @@ describe('Factory names', () => {
     expect(value(factory, 'agent.ended')).toBe(value(catalog(locale, 'factoryAgents'), 'state.ended'));
     // Review's and Debug's plan step.
     expect(value(inbox, 'steps.plan_fix')).toBe(value(inbox, 'steps.fix_plan'));
+    // The tray's closed-work-item line names a work item, not a task.
+    const library = catalog(locale, 'factoryLibrary');
+    for (const group of ['reopenOff', 'reopenOffAlone']) {
+      expect(value(library, `traySent.${group}.work_item_closed`).toLocaleLowerCase(locale))
+        .toContain(value(library, 'workItem').toLocaleLowerCase(locale));
+    }
+    const harness = value(catalog(locale, 'factoryAgents'), 'filters.harness').toLocaleLowerCase(locale);
+    for (const key of ['trayDelivery.harnessMissing', 'traySent.reopenOff.harness_missing', 'traySent.reopenOffAlone.harness_missing']) {
+      expect(value(library, key).toLocaleLowerCase(locale)).toContain(harness);
+    }
   });
 });

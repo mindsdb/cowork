@@ -18,7 +18,7 @@
 import { constants as fsConstants, type Stats } from 'node:fs';
 import { lstat, open, readdir } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
-import { SESSION_ID_PATTERN } from '../../shared/factory-contract';
+import { CODEX_CONVERSATION_ID_PATTERN, SESSION_ID_PATTERN } from '../../shared/factory-contract';
 import { diagnostic } from '../../shared/diagnostics';
 
 export const TRANSCRIPT_TAIL_BYTES = 4 * 1024 * 1024;
@@ -83,6 +83,45 @@ export async function missingClaudeTranscript(target: { claude_config_dir?: stri
   return !!target.claude_config_dir && !!target.harness_session_id && missingResumeTranscript({
     configDir: target.claude_config_dir, harnessSessionId: target.harness_session_id,
   });
+}
+
+/* Whether `folder`, or a folder below it at most `depth` levels down, holds
+   `named`. Throws on a link or on a named entry that isn't a file, since
+   neither can show that the file is absent, and on any failed read. */
+async function holdsFile(folder: string, named: (name: string) => boolean, depth: number): Promise<boolean> {
+  const entries = await readdir(folder, { withFileTypes: true });
+  if (entries.some(entry => entry.isSymbolicLink())) throw new Error('A rollout folder holds a link');
+  const match = entries.find(entry => named(entry.name));
+  if (match) {
+    if (!match.isFile()) throw new Error('The rollout entry is not a file');
+    return true;
+  }
+  if (depth === 0) return false;
+  const below = await Promise.all(entries.filter(entry => entry.isDirectory())
+    .map(entry => holdsFile(join(folder, entry.name), named, depth - 1)));
+  return below.includes(true);
+}
+
+/* Whether a Codex tab's conversation has no rollout under its Codex home.
+   Codex writes `rollout-<time>-<id>.jsonl` under `sessions/<YYYY>/<MM>/<DD>/`
+   and moves an archived one under `archived_sessions`, and either counts as
+   present. As for Claude Code, missing is positive evidence: it answers true
+   only when every folder read cleanly and none holds the file. A home that
+   isn't absolute, an id out of shape, a missing `sessions` folder, a link
+   or any failed read answers false. */
+export async function missingCodexRollout(target: { codex_home?: string | null; harness_session_id?: string | null }): Promise<boolean> {
+  const { codex_home: home, harness_session_id: id } = target;
+  if (!home || !isAbsolute(home) || !id || !CODEX_CONVERSATION_ID_PATTERN.test(id)) return false;
+  const named = (name: string) => name.startsWith('rollout-') && name.endsWith(`-${id}.jsonl`);
+  try {
+    if (!(await lstat(home)).isDirectory()) return false;
+    const sessions = await lstat(join(home, 'sessions'));
+    if (!sessions.isDirectory() || await holdsFile(join(home, 'sessions'), named, 3)) return false;
+    const archived = await lstatIfPresent(join(home, 'archived_sessions'));
+    return !archived || (archived.isDirectory() && !await holdsFile(join(home, 'archived_sessions'), named, 3));
+  } catch {
+    return false;
+  }
 }
 
 export async function missingResumeTranscript(query: TranscriptModeQuery): Promise<boolean> {

@@ -346,22 +346,52 @@
       "writer_failed": "{agent} ist fehlgeschlagen",
       "writer_limited": "{agent} hat ein Nutzungslimit erreicht",
       "turn_error": "Der Durchlauf von {agent} endete mit einem Fehler",
-      "writer_ended": "{agent} wurde beendet"
+      "writer_ended": "{agent} wurde beendet",
+      "reopen_unconfirmed": "{agent} wurde wieder geöffnet, hat Ihre Notizen aber nicht gelesen"
     },
     "retry": "Erneut versuchen",
     "askAgain": "Erneut fragen",
     "reopen": "{agent} wieder öffnen",
     "reopening": "{agent} wird wieder geöffnet…",
     "reopenOff": {
-      "transcript_missing": "Das Protokoll von {agent} fehlt, daher lässt es sich nicht wieder öffnen. Senden Sie Ihre Notizen an den Koordinator.",
-      "harness_missing": "Das Harness von {agent} ist auf diesem Laptop nicht installiert, daher lässt es sich nicht wieder öffnen. Senden Sie Ihre Notizen an den Koordinator."
+      "work_item_closed": "Das Arbeitselement ist geschlossen, daher lässt sich {agent} nicht wieder öffnen. Senden Sie Ihre Notizen an den Koordinator.",
+      "task_deleted": "Die Code-Aufgabe von {agent} wurde gelöscht, daher lässt sich {agent} nicht wieder öffnen. Senden Sie Ihre Notizen an den Koordinator.",
+      "chat_deleted": "Der Chat von {agent} wurde gelöscht, daher lässt sich {agent} nicht wieder öffnen. Senden Sie Ihre Notizen an den Koordinator.",
+      "coordinator_replaced": "Ein neuerer Koordinator hat {agent} ersetzt, daher lässt sich {agent} nicht wieder öffnen. Senden Sie Ihre Notizen an den Koordinator.",
+      "conversation_unknown": "Cowork kennt die Codex-Unterhaltung von {agent} nicht, daher lässt sich {agent} nicht wieder öffnen. Senden Sie Ihre Notizen an den Koordinator.",
+      "transcript_missing": "Das Protokoll von {agent} fehlt. Sobald es wieder da ist, prüft „{agent} wieder öffnen“ es erneut. Oder senden Sie Ihre Notizen an den Koordinator.",
+      "branch_folder_removed": "Der Branch-Ordner von {agent} wurde entfernt, daher lässt sich {agent} nicht wieder öffnen. Senden Sie Ihre Notizen an den Koordinator.",
+      "branch_held": "{holder} hält den Branch von {agent}, daher lässt sich {agent} nicht wieder öffnen. Senden Sie Ihre Notizen an den Koordinator.",
+      "branch_held_unnamed": "Ein anderer Agent hält den Branch von {agent}, daher lässt sich {agent} nicht wieder öffnen. Senden Sie Ihre Notizen an den Koordinator.",
+      "harness_missing": "Die Umgebung von {agent} ist auf diesem Laptop nicht installiert, daher lässt sich {agent} nicht wieder öffnen. Senden Sie Ihre Notizen an den Koordinator."
+    },
+    "reopenOffAlone": {
+      "work_item_closed": "Das Arbeitselement ist geschlossen, daher lässt sich {agent} nicht wieder öffnen. Markieren Sie die Sendung als erledigt oder holen Sie ihre Notizen zurück in die Ablage.",
+      "task_deleted": "Die Code-Aufgabe von {agent} wurde gelöscht, daher lässt sich {agent} nicht wieder öffnen. Markieren Sie die Sendung als erledigt oder holen Sie ihre Notizen zurück in die Ablage.",
+      "chat_deleted": "Der Chat von {agent} wurde gelöscht, daher lässt sich {agent} nicht wieder öffnen. Markieren Sie die Sendung als erledigt oder holen Sie ihre Notizen zurück in die Ablage.",
+      "coordinator_replaced": "Ein neuerer Koordinator hat {agent} ersetzt, daher lässt sich {agent} nicht wieder öffnen. Markieren Sie die Sendung als erledigt oder holen Sie ihre Notizen zurück in die Ablage.",
+      "conversation_unknown": "Cowork kennt die Codex-Unterhaltung von {agent} nicht, daher lässt sich {agent} nicht wieder öffnen. Markieren Sie die Sendung als erledigt oder holen Sie ihre Notizen zurück in die Ablage.",
+      "transcript_missing": "Das Protokoll von {agent} fehlt. Sobald es wieder da ist, prüft „{agent} wieder öffnen“ es erneut. Markieren Sie die Sendung als erledigt oder holen Sie ihre Notizen zurück in die Ablage.",
+      "branch_folder_removed": "Der Branch-Ordner von {agent} wurde entfernt, daher lässt sich {agent} nicht wieder öffnen. Markieren Sie die Sendung als erledigt oder holen Sie ihre Notizen zurück in die Ablage.",
+      "branch_held": "{holder} hält den Branch von {agent}, daher lässt sich {agent} nicht wieder öffnen. Markieren Sie die Sendung als erledigt oder holen Sie ihre Notizen zurück in die Ablage.",
+      "branch_held_unnamed": "Ein anderer Agent hält den Branch von {agent}, daher lässt sich {agent} nicht wieder öffnen. Markieren Sie die Sendung als erledigt oder holen Sie ihre Notizen zurück in die Ablage.",
+      "harness_missing": "Die Umgebung von {agent} ist auf diesem Laptop nicht installiert, daher lässt sich {agent} nicht wieder öffnen. Markieren Sie die Sendung als erledigt oder holen Sie ihre Notizen zurück in die Ablage."
     },
     "resolvedCount": "Erledigt ({count})",
-    "retryFailed": "Konnte nicht erneut gesendet werden. Versuche es gleich noch einmal.",
-    "retryRefused": "Diese Sendung kann nicht erneut gesendet werden. Markiere sie als erledigt oder hole ihre Notizen zurück in die Ablage.",
-    "reopenFailed": "{agent} konnte nicht wieder geöffnet werden. Versuche es gleich noch einmal.",
+    "retryFailed": "Konnte nicht erneut gesendet werden. Versuchen Sie es gleich noch einmal.",
+    "retryRefused": "Diese Sendung kann nicht erneut gesendet werden. Markieren Sie sie als erledigt oder holen Sie ihre Notizen zurück in die Ablage.",
+    "reopenFailed": "{agent} konnte nicht wieder geöffnet werden. Versuchen Sie es gleich noch einmal.",
     "reopenRefused": "Diese Sendung kann {agent} nicht wieder öffnen. Senden Sie sie an den Koordinator, markieren Sie sie als erledigt oder holen Sie ihre Notizen zurück in die Ablage.",
-    "reopenReturned": "{agent} hat Ihre Notizen nicht erhalten. Sie liegen wieder in der Ablage ihrer Seite."
+    "reopenRefusedAlone": "Diese Sendung kann {agent} nicht wieder öffnen. Markieren Sie sie als erledigt oder holen Sie ihre Notizen zurück in die Ablage.",
+    "reopenHooks": {
+      "hooks_untrusted": "Codex vertraut den Hooks von Cowork noch nicht, daher wurde {agent} nicht wieder geöffnet. Vertrauen Sie ihnen in /hooks von Codex und klicken Sie dann erneut auf „{agent} wieder öffnen“.",
+      "hooks_not_listed": "Die Hooks von Codex sind ausgeschaltet oder nicht geladen, daher wurde {agent} nicht wieder geöffnet. Schalten Sie sie in der config.toml von Codex ein, vertrauen Sie den Hooks von Cowork in /hooks und klicken Sie dann erneut auf „{agent} wieder öffnen“.",
+      "hooks_unread": "Cowork konnte Codex nicht fragen, ob es den Hooks von Cowork vertraut, daher wurde {agent} nicht wieder geöffnet. Prüfen Sie in /hooks, ob Codex ihnen vertraut, und klicken Sie dann erneut auf „{agent} wieder öffnen“."
+    },
+    "reopenNotRecorded": "{agent} konnte nicht wieder geöffnet werden: {reason}.",
+    "reopenReturned": "{agent} hat Ihre Notizen nicht erhalten. Sie liegen wieder in der Ablage ihrer Seite.",
+    "reopenSkillUnavailable": "{agent} lässt sich nicht wieder öffnen: Ein Skill, den der Agent nutzt, ist größer als 8 MB oder kann nicht gelesen werden. Korrigieren oder deaktivieren Sie diesen Skill und senden Sie dann erneut.",
+    "reopenTeamSourcesUnreadable": "{agent} lässt sich nicht wieder öffnen: Cowork kann die Liste der Teamquellen nicht lesen. Prüfen Sie sie in der Skills-Bibliothek des Code-Modus und senden Sie dann erneut."
   },
   "trayDelivery": {
     "recipient": "Empfänger",
@@ -382,7 +412,7 @@
     "resume": "Gestoppt. Senden setzt den Agenten mit den Notizen fort.",
     "resumeWithCoordinator": "Gestoppt. Senden setzt zuerst den Koordinator und dann den Autor fort.",
     "endedRecipient": "Beendet. Ihre Notizen warten auf Ihre Genehmigung zum Wiederöffnen.",
-    "harnessMissing": "Sein Harness ist auf diesem Laptop nicht installiert.",
+    "harnessMissing": "Die Umgebung von {agent} ist auf diesem Laptop nicht installiert, daher lässt sich {agent} nicht wieder öffnen.",
     "held": "Ihre Notizen warten, bis Eingaben möglich sind.",
     "oversize": "Die Nachricht enthält {length} Zeichen. Das Limit beträgt {limit}.",
     "previewFailed": "Die Nachrichtenlänge konnte nicht geprüft werden.",
