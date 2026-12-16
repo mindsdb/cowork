@@ -601,6 +601,7 @@
         "contains_private_storage": "{folder} contiene la cartella dati di Cowork, quindi gli agenti potrebbero modificare i dati di Cowork. Scegli una cartella più piccola.",
         "user_config_folder": "{folder} contiene le impostazioni o le chiavi dei tuoi agenti, quindi gli agenti potrebbero cambiare ciò che ogni sessione carica. Scegli un’altra cartella.",
         "overlaps_project_folder": "{folder} è, contiene o si trova nella cartella di un progetto o nella cartella degli alberi di lavoro di Cowork. Lì gli agenti lavorano nei propri alberi di lavoro. Scegli un’altra cartella.",
+        "overlaps_library_folder": "{folder} è, contiene o si trova nella cartella della libreria di un altro progetto, quindi gli agenti di qui modificherebbero le pagine di quel progetto. Scegli un’altra cartella.",
         "unsupported_characters": "{folder} contiene un carattere che Cowork non può passare ai suoi agenti: * ? [ ] o \". Rinomina la cartella o scegline un’altra."
       }
     },
@@ -613,25 +614,28 @@
       "look": "Cerca nuovi file",
       "looking": "Ricerca…",
       "listed": "{count, plural, =0 {Nessun nuovo file.} one {# nuovo file elencato.} other {# nuovi file elencati.}}",
+      "unlistedFiles": "{count, plural, one {# file Markdown non è stato elencato: non è testo UTF-8, supera {limit} MB o Cowork non riesce a leggerlo.} other {# file Markdown non sono stati elencati: non sono testo UTF-8, superano {limit} MB o Cowork non riesce a leggerli.}}",
+      "unreadFolders": "{count, plural, one {Impossibile aprire # cartella, quindi i suoi file non sono stati elencati.} other {Impossibile aprire # cartelle, quindi i loro file non sono stati elencati.}}",
       "overLimit": "Questa cartella ora contiene più di {limit, number} file Markdown, quindi Cowork ha smesso di elencare quelli nuovi.",
       "overEntryLimit": "Questa cartella ora contiene più di {limit, number} file e cartelle, quindi Cowork ha smesso di elencare quelli nuovi.",
       "loading": "Caricamento della cartella della libreria…",
       "loadFailed": "Impossibile caricare la cartella della libreria.",
       "lookFailed": "Impossibile cercare nuovi file. Riprova.",
+      "saveFirst": "Questa cartella non è ancora salvata. Salvala con il pulsante accanto oppure chiudi la finestra di dialogo per annullare la selezione.",
       "refusals": {
         "notFound": "Cowork non trova questa cartella. Scegli un’altra cartella.",
         "link": "Questa cartella è un collegamento. Scegli la cartella a cui punta.",
         "dataFolder": "Questa è la cartella dei dati di Cowork, una cartella al suo interno o una cartella che la contiene. Scegli una tua cartella.",
         "worktreesFolder": "Factory conserva i worktree in questa cartella, in una cartella al suo interno o in una cartella che la contiene. Scegli un’altra cartella.",
-        "memoryFolder": "La cartella della memoria di Claude Code è questa cartella, una cartella al suo interno o una cartella che la contiene, e gli agenti vi salvano file di memoria senza chiedere. Scegli un’altra cartella o cambia la cartella della memoria.",
+        "memoryFolder": "La cartella della memoria o la cartella delle impostazioni di Claude Code è questa cartella, una cartella al suo interno o una cartella che la contiene, e gli agenti vi salvano file senza chiedere. Scegli un’altra cartella.",
         "agentConfig": "La cartella delle impostazioni di un altro agente o strumento è questa cartella, una cartella al suo interno o una cartella che la contiene, e modificare pagine qui cambierebbe quelle impostazioni. Scegli un’altra cartella.",
-        "projectFolder": "Gli agenti di {project} modificano i file in questa cartella senza chiedere. Scegli una cartella al di fuori della cartella di ogni progetto, delle cartelle che elenca e dei suoi repository senza remoto.",
+        "projectFolder": "Gli agenti di {project} modificano i file in questa cartella senza chiedere. Scegli una cartella al di fuori della cartella di ogni progetto, delle cartelle che elenca, dei suoi repository senza remoto e delle cartelle aggiuntive degli altri progetti.",
         "inUse": "Un altro progetto, {project}, usa questa cartella, una cartella al suo interno o una cartella che la contiene. Scegli un’altra cartella.",
-        "tooLarge": "Questa cartella contiene più di {limit, number} file Markdown. Scegli una cartella più piccola, come le note di un solo progetto.",
+        "tooLarge": "Con le pagine precedenti del progetto, questa cartella conterrebbe più di {limit, number} file Markdown. Scegli una cartella più piccola, come le note di un solo progetto.",
         "fileExists": "Questa cartella contiene già {path}, dove Cowork copierebbe una pagina precedente. Sposta quel file o scegli un’altra cartella.",
         "alreadySet": "Questo progetto ha già una cartella della libreria.",
         "unreadable": "Cowork non riesce ad aprire questa cartella. Verifica che Cowork possa leggerla o scegli un’altra cartella.",
-        "unwritable": "Cowork non riesce a salvare file in questa cartella. Verifica che Cowork possa scriverci o scegli un’altra cartella.",
+        "unwritable": "Cowork non riesce a salvare file in questa cartella. Verifica che Cowork possa scriverci e che ci sia spazio sul disco o scegli un’altra cartella.",
         "tooManyEntries": "Questa cartella contiene più di {limit, number} file e cartelle. Scegli una cartella più piccola, come le note di un solo progetto.",
         "pageFileUnkept": "Cowork non riesce a leggere il file di una pagina precedente, {path}, per copiarlo qui. Apri quella pagina nella raccolta, poi riprova.",
         "imagesReadOnly": "Cowork non riesce a copiare le immagini incollate del progetto nella cartella images di questa cartella. Verifica che Cowork possa scriverci o scegli un’altra cartella.",
@@ -1124,8 +1128,8 @@
       "ended": "Terminato {value}"
     },
     "group": {
-      "count": "{shown} / {total}",
-      "countLabel": "{shown} su {total} mostrati",
+      "count": "{shown, number} / {total, number}",
+      "countLabel": "{shown, number} su {total, number} mostrati",
       "total": "{total, number}"
     },
     "filter": {

@@ -7,25 +7,40 @@ import { factoryLaunch } from '../../../platform/host';
 /* Each relaunch's call on desktop main, and the diagnostic a thrown call logs. */
 const FAILURE_CODES = { resumeAgent: 'resume_agent_failed', startAgain: 'start_again_failed' } as const;
 
-export interface Relaunch {
-  readonly pending: boolean;
-  readonly failed: boolean;
-  /* Why the last click launched nothing, as desktop main said, or null
-     when it said nothing, as for a call that threw. */
+/* Why a relaunch launched nothing, as desktop main said: the reason, or
+   null when it said none, as for a call that threw, and what the refusal
+   named. A refusal for a missing extra folder names the folder, one for a
+   Library folder over the tab's config folders names both folders, and one
+   for a skill names the skill. resumeFailedLine() words it. */
+export interface ResumeRefusal {
   readonly reason: ResumeFailure | null;
-  /* The Project's extra folder that stopped the last relaunch, when desktop
-     main named one, or null. */
   readonly missingFolder: string | null;
-  /* The Library folder and the agent config folder that stopped the last
-     relaunch, when one of the tab's config folders is, holds or sits inside
-     a Project's Library folder, or null. */
   readonly libraryOverlap: LibraryFolderOverlap | null;
-  /* The skill the sidecar refused the last relaunch for, when desktop main
-     named one, or null. */
   readonly refusedSkill: RefusedSkill | null;
   readonly dependency: FactorySkillPreview['refusal'];
+}
+
+/* A failed relaunch's answer as a ResumeRefusal. */
+export function resumeRefusal(result: Exclude<ResumeResult, { readonly ok: true }>): ResumeRefusal {
+  return {
+    reason: result.reason,
+    missingFolder: result.reason === 'extra_folder_unavailable' ? result.folder : null,
+    libraryOverlap: result.reason === 'library_folder_overlaps_config' ? result.overlap : null,
+    refusedSkill: result.reason === 'skill_unavailable' ? result.skill : null,
+    dependency: result.reason === 'skill_missing' || result.reason === 'skill_cycle'
+      ? { code: result.reason, name: result.slug ?? result.chain?.at(-1) ?? '', chain: result.chain ?? [] } : null,
+  };
+}
+
+/* The last click's ResumeRefusal holds why it launched nothing, with every
+   field null while no click failed. */
+export interface Relaunch extends ResumeRefusal {
+  readonly pending: boolean;
+  readonly failed: boolean;
   relaunch(): Promise<void>;
 }
+
+const NO_REFUSAL: ResumeRefusal = { reason: null, missingFolder: null, libraryOverlap: null, refusedSkill: null, dependency: null };
 
 /*
  * Resume relaunches an agent whose process exited without Cowork asking, and
@@ -46,7 +61,7 @@ export interface Relaunch {
 export function useRelaunch(sessionId: string, launchSeq: number | undefined, call: keyof typeof FAILURE_CODES,
   row: StartAgainRow | null = null): Relaunch {
   const [attempt, setAttempt] = useState<{
-    launchSeq: number | undefined; state: 'pending' | 'failed'; refusal: Extract<ResumeResult, { ok: false }> | null;
+    launchSeq: number | undefined; state: 'pending' | 'failed'; refusal: ResumeRefusal;
   } | null>(null);
   const sending = useRef(false);
   const current = attempt && attempt.launchSeq === launchSeq ? attempt : null;
@@ -54,26 +69,21 @@ export function useRelaunch(sessionId: string, launchSeq: number | undefined, ca
   async function relaunch() {
     if (sending.current || state === 'pending') return;
     sending.current = true;
-    setAttempt({ launchSeq, state: 'pending', refusal: null });
-    let result: ResumeResult | undefined;
+    setAttempt({ launchSeq, state: 'pending', refusal: NO_REFUSAL });
+    let ok = false;
+    let refusal = NO_REFUSAL;
     try {
       const sent = call === 'resumeAgent' ? factoryLaunch.resumeAgent?.(sessionId)
         : row ? factoryLaunch.startAgain?.(sessionId, row) : factoryLaunch.startAgain?.(sessionId);
-      result = await sent;
+      const result = await sent;
+      ok = result?.ok === true;
+      if (result && !result.ok) refusal = resumeRefusal(result);
     } catch (error) {
       diagnostic('renderer.factory', 'WARNING', FAILURE_CODES[call], error);
     }
     sending.current = false;
-    setAttempt({ launchSeq, state: result?.ok ? 'pending' : 'failed', refusal: result && !result.ok ? result : null });
+    setAttempt({ launchSeq, state: ok ? 'pending' : 'failed', refusal });
   }
-  const refusal = current?.refusal;
-  return {
-    pending: state === 'pending', failed: state === 'failed', reason: refusal?.reason ?? null,
-    missingFolder: refusal?.reason === 'extra_folder_unavailable' ? refusal.folder : null,
-    libraryOverlap: refusal?.reason === 'library_folder_overlaps_config' ? refusal.overlap : null,
-    refusedSkill: refusal?.reason === 'skill_unavailable' ? refusal.skill : null,
-    dependency: refusal?.reason === 'skill_missing' || refusal?.reason === 'skill_cycle'
-      ? { code: refusal.reason, name: refusal.slug ?? refusal.chain?.at(-1) ?? '', chain: refusal.chain ?? [] } : null,
-    relaunch,
-  };
+  const refusal = current?.state === 'failed' ? current.refusal : NO_REFUSAL;
+  return { ...refusal, pending: state === 'pending', failed: state === 'failed', relaunch };
 }

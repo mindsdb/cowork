@@ -44,15 +44,35 @@ it('reads a library: address\'s doc- fragment as the reader\'s id the app wrote,
   expect(parseLibraryHref('library:pg_setup#doc-')).toStrictEqual({ pageId: 'pg_setup', line: null, heading: 'doc-' });
 });
 
-it('names a heading the page then lacks for a fragment with characters no slug holds, and nothing for whitespace, "#" or a bad escape', () => {
-  for (const [fragment, heading] of [['Install', 'doc-Install'], ['a.b', 'doc-a.b'], ['a:b', 'doc-a:b'], ['a%22b', 'doc-a"b'],
-    ['100%25', 'doc-100%'], ['L12-L20', 'doc-L12-L20']]) {
-    expect(parseRelativeLibraryHref('setup.md#' + fragment)?.heading).toBe(heading);
-    expect(parseLibraryHref('#' + fragment, 'pg_setup')?.heading).toBe(heading);
+/* rehype-slug ids a heading by github-slugger's slug of its text: lowercase,
+   spaces as "-", punctuation dropped. */
+it('slugs a Markdown link\'s fragment as a heading\'s text, so a link written with the heading\'s words opens it', () => {
+  for (const [fragment, heading] of [['Install%20Steps', 'doc-install-steps'], ['Install', 'doc-install'],
+    ['Session%20store', 'doc-session-store'], ['a.b', 'doc-ab'], ['a:b', 'doc-ab'], ['a%22b', 'doc-ab'], ['a%23b', 'doc-ab'],
+    ['a%09b', 'doc-ab'], ['100%25', 'doc-100'], ['L12-L20', 'doc-l12-l20']]) {
+    expect(parseRelativeLibraryHref('setup.md#' + fragment)).toStrictEqual({ path: 'setup.md', line: null, heading });
+    expect(parseLibraryHref('#' + fragment, 'pg_setup')).toStrictEqual({ pageId: 'pg_setup', line: null, heading });
   }
-  for (const fragment of ['', 'two%20words', 'a%09b', 'a%0Ab', 'a%23b', '%FF', '%E2%82']) {
+  // A slug that starts with "doc-" keeps the reader's id as its second reading.
+  expect(parseRelativeLibraryHref('setup.md#Doc%20Tools')).toStrictEqual({
+    path: 'setup.md', line: null, heading: 'doc-doc-tools', fallbackHeading: 'doc-tools',
+  });
+  expect(parseLibraryHref('#doc-Tools', 'pg_setup')).toStrictEqual({
+    pageId: 'pg_setup', line: null, heading: 'doc-doc-tools', fallbackHeading: 'doc-tools',
+  });
+  // Only an empty fragment or a bad escape names nothing.
+  for (const fragment of ['', '%FF', '%E2%82']) {
     expect(parseRelativeLibraryHref('setup.md#' + fragment)).toBeNull();
     expect(parseLibraryHref('#' + fragment, 'pg_setup')).toBeNull();
+  }
+});
+
+it('reads a library: address\'s fragment as the app wrote it, and nothing for whitespace, "#" or a bad escape', () => {
+  for (const [fragment, heading] of [['Install', 'doc-Install'], ['a.b', 'doc-a.b'], ['a%22b', 'doc-a"b'], ['100%25', 'doc-100%'],
+    ['L12-L20', 'doc-L12-L20']]) {
+    expect(parseLibraryHref('library:pg_setup#' + fragment)).toStrictEqual({ pageId: 'pg_setup', line: null, heading });
+  }
+  for (const fragment of ['', 'two%20words', 'a%09b', 'a%0Ab', 'a%23b', '%FF', '%E2%82']) {
     expect(parseLibraryHref('library:pg_setup#' + fragment)).toBeNull();
   }
 });

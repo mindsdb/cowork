@@ -1494,7 +1494,7 @@ describe('the factory launch contract with the sidecar', () => {
     expect([EXTRA_FOLDERS_MAX, EXTRA_FOLDER_MAX_CHARS]).toEqual([16, 1024]);
     expect(EXTRA_FOLDER_REFUSAL_CODES).toEqual([
       'folder_not_absolute', 'folder_missing', 'not_a_folder', 'inside_private_storage', 'contains_private_storage',
-      'user_config_folder', 'overlaps_project_folder', 'unsupported_characters',
+      'user_config_folder', 'overlaps_project_folder', 'overlaps_library_folder', 'unsupported_characters',
     ]);
     expect(ERROR_FOLDER_HEADER).toBe('X-MindsHub-Error-Folder');
     for (const refusals of [GO_REFUSALS, RELAUNCH_REFUSALS, LAUNCH_FAILED_REASONS]) expect(refusals).toContain('extra_folder_unavailable');
@@ -4028,7 +4028,8 @@ describe('the Library folder contract with the sidecar', () => {
   it('keeps every field of each body the sidecar reads or writes', () => {
     expectTypeOf<keyof ProjectLibraryFolder>().toEqualTypeOf<
       'project_id' | 'folder' | 'saved_at' | 'listed_at' | 'over_limit_at' | 'over_limit' | 'file_limit' | 'entry_limit'>();
-    expectTypeOf<Exclude<keyof ProjectLibraryFolderListing, keyof ProjectLibraryFolder>>().toEqualTypeOf<'listed'>();
+    expectTypeOf<Exclude<keyof ProjectLibraryFolderListing, keyof ProjectLibraryFolder>>().toEqualTypeOf<
+      'listed' | 'unlisted_files' | 'unread_folders'>();
     expectTypeOf<keyof ProjectLibraryFolderSave>().toEqualTypeOf<'folder'>();
   });
 
@@ -4040,9 +4041,10 @@ describe('the Library folder contract with the sidecar', () => {
       entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT,
     } satisfies ProjectLibraryFolder;
     /* A listing that found the folder over the entry limit, so the sidecar
-       validates a named over-limit kind as well as none. */
+       validates a named over-limit kind as well as none, with counts of the
+       files and folders it skipped. */
     const listing = {
-      ...saved, over_limit_at: '2026-12-09T20:00:01Z', over_limit: 'entries', listed: 0,
+      ...saved, over_limit_at: '2026-12-09T20:00:01Z', over_limit: 'entries', listed: 0, unlisted_files: 2, unread_folders: 1,
     } satisfies ProjectLibraryFolderListing;
     const save = { folder: '/Users/me/notes' } satisfies ProjectLibraryFolderSave;
     const refusals = [
@@ -4069,7 +4071,7 @@ describe('the Library folder contract with the sidecar', () => {
       'from typing import get_args',
       'from cowork.factory import contract',
       'from cowork.factory.launch_routes import FACTORY_PREFIX',
-      'from cowork.factory.library_folder import (LibraryFolderRefused, ProjectLibraryFolder,',
+      'from cowork.factory.library_folder import (LIBRARY_FOLDER_REFUSED, ProjectLibraryFolder,',
       '    ProjectLibraryFolderListing, ProjectLibraryFolderSave)',
       'from cowork.factory.library_folder_routes import router',
       'saved, listing, save, refusals = json.load(sys.stdin)',
@@ -4083,7 +4085,7 @@ describe('the Library folder contract with the sidecar', () => {
       '  "saved": dump(ProjectLibraryFolder, saved),',
       '  "listing": dump(ProjectLibraryFolderListing, listing),',
       '  "save": dump(ProjectLibraryFolderSave, save),',
-      '  "refused": [dump(LibraryFolderRefused, body) for body in refusals],',
+      '  "refused": [LIBRARY_FOLDER_REFUSED.validate_python(body).model_dump(mode="json") for body in refusals],',
       '  "fields": {model.__name__: sorted(model.model_fields) for model in',
       '             (ProjectLibraryFolder, ProjectLibraryFolderListing, ProjectLibraryFolderSave)},',
       '}))',

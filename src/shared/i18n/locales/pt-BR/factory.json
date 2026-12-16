@@ -601,6 +601,7 @@
         "contains_private_storage": "{folder} contém a pasta de dados do Cowork, então os agentes poderiam alterar os dados do próprio Cowork. Escolha uma pasta menor.",
         "user_config_folder": "{folder} contém as configurações ou as chaves dos seus agentes, então os agentes poderiam mudar o que cada sessão carrega. Escolha outra pasta.",
         "overlaps_project_folder": "{folder} é, contém ou está dentro da pasta de um projeto ou da pasta de árvores de trabalho do Cowork. Os agentes trabalham ali nas próprias árvores de trabalho. Escolha outra pasta.",
+        "overlaps_library_folder": "{folder} é, contém ou está dentro da pasta da biblioteca de outro projeto, então os agentes daqui mudariam as páginas desse projeto. Escolha outra pasta.",
         "unsupported_characters": "{folder} tem um caractere que o Cowork não consegue passar aos agentes: * ? [ ] ou \". Renomeie a pasta ou escolha outra."
       }
     },
@@ -613,25 +614,28 @@
       "look": "Procurar arquivos novos",
       "looking": "Procurando…",
       "listed": "{count, plural, =0 {Nenhum arquivo novo.} one {# arquivo novo listado.} other {# arquivos novos listados.}}",
+      "unlistedFiles": "{count, plural, one {# arquivo Markdown não foi listado: não é texto UTF-8, tem mais de {limit} MB ou o Cowork não consegue lê-lo.} other {# arquivos Markdown não foram listados: não são texto UTF-8, têm mais de {limit} MB ou o Cowork não consegue lê-los.}}",
+      "unreadFolders": "{count, plural, one {Não foi possível abrir # pasta, então os arquivos dela não foram listados.} other {Não foi possível abrir # pastas, então os arquivos delas não foram listados.}}",
       "overLimit": "Esta pasta agora tem mais de {limit, number} arquivos Markdown, então o Cowork parou de listar os novos.",
       "overEntryLimit": "Esta pasta agora tem mais de {limit, number} arquivos e pastas, então o Cowork parou de listar os novos.",
       "loading": "Carregando a pasta da biblioteca…",
       "loadFailed": "Não foi possível carregar a pasta da biblioteca.",
       "lookFailed": "Não foi possível procurar arquivos novos. Tente novamente.",
+      "saveFirst": "Esta pasta ainda não foi salva. Use o botão ao lado para salvá-la ou feche a caixa de diálogo para descartar a seleção.",
       "refusals": {
         "notFound": "O Cowork não encontra esta pasta. Escolha outra pasta.",
         "link": "Esta pasta é um link. Escolha a pasta para a qual ele aponta.",
         "dataFolder": "Esta é a pasta de dados do Cowork, uma pasta dentro dela ou uma pasta que a contém. Escolha uma pasta sua.",
         "worktreesFolder": "O Factory mantém árvores de trabalho nesta pasta, em uma pasta dentro dela ou em uma pasta que a contém. Escolha outra pasta.",
-        "memoryFolder": "A pasta de memória do Claude Code é esta pasta, uma pasta dentro dela ou uma pasta que a contém, e os agentes salvam arquivos de memória lá sem perguntar. Escolha outra pasta ou altere a pasta de memória.",
+        "memoryFolder": "A pasta de memória ou a pasta de configurações do Claude Code é esta pasta, uma pasta dentro dela ou uma pasta que a contém, e os agentes salvam arquivos lá sem perguntar. Escolha outra pasta.",
         "agentConfig": "A pasta de configurações de outro agente ou ferramenta é esta pasta, uma pasta dentro dela ou uma pasta que a contém, e editar páginas aqui mudaria essas configurações. Escolha outra pasta.",
-        "projectFolder": "Os agentes de {project} editam os arquivos desta pasta sem perguntar. Escolha uma pasta fora da pasta própria de qualquer projeto, das pastas que ele lista e dos repositórios dele sem remoto.",
+        "projectFolder": "Os agentes de {project} editam os arquivos desta pasta sem perguntar. Escolha uma pasta fora da pasta própria de qualquer projeto, das pastas que ele lista, dos repositórios dele sem remoto e das pastas extras de outros projetos.",
         "inUse": "Outro projeto, {project}, usa esta pasta, uma pasta dentro dela ou uma pasta que a contém. Escolha outra pasta.",
-        "tooLarge": "Esta pasta tem mais de {limit, number} arquivos Markdown. Escolha uma pasta menor, como as notas de um projeto.",
+        "tooLarge": "Com as páginas anteriores do projeto, esta pasta teria mais de {limit, number} arquivos Markdown. Escolha uma pasta menor, como as notas de um projeto.",
         "fileExists": "Esta pasta já contém {path}, onde o Cowork copiaria uma página anterior. Mova esse arquivo ou escolha outra pasta.",
         "alreadySet": "Este projeto já tem uma pasta da biblioteca.",
         "unreadable": "O Cowork não consegue abrir esta pasta. Verifique se o Cowork tem permissão para lê-la ou escolha outra pasta.",
-        "unwritable": "O Cowork não consegue salvar arquivos nesta pasta. Verifique se o Cowork tem permissão para gravar nela ou escolha outra pasta.",
+        "unwritable": "O Cowork não consegue salvar arquivos nesta pasta. Verifique se o Cowork tem permissão para gravar nela e se há espaço no disco ou escolha outra pasta.",
         "tooManyEntries": "Esta pasta tem mais de {limit, number} arquivos e pastas. Escolha uma pasta menor, como as notas de um projeto.",
         "pageFileUnkept": "O Cowork não consegue ler o arquivo de uma página anterior, {path}, para copiá-lo aqui. Abra essa página na biblioteca e tente novamente.",
         "imagesReadOnly": "O Cowork não consegue copiar as imagens coladas do projeto para a pasta images desta pasta. Verifique se o Cowork tem permissão para gravar nela ou escolha outra pasta.",
@@ -1124,8 +1128,8 @@
       "ended": "Encerrado {value}"
     },
     "group": {
-      "count": "{shown} / {total}",
-      "countLabel": "{shown} de {total} exibidos",
+      "count": "{shown, number} / {total, number}",
+      "countLabel": "{shown, number} de {total, number} exibidos",
       "total": "{total, number}"
     },
     "filter": {

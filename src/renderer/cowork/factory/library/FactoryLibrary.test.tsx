@@ -7,7 +7,7 @@ import { FactoryLibrary, FactoryLibraryWindow } from './FactoryLibrary';
 import { LibraryPage, WorkItemDescription, type LibraryTabTarget } from './LibraryPage';
 import { FactoryLibraryTab } from './FactoryLibraryTab';
 import { LibraryRequests, useLibraryRequests } from './libraryRequests';
-import { DRAW_EVERY_ROW_UP_TO, ESTIMATED_ROW_PX } from './LibraryRows';
+import { DRAW_EVERY_ROW_UP_TO, ESTIMATED_ROW_PX, ESTIMATED_TWO_LINE_ROW_PX } from './LibraryRows';
 import { MISSING_LINES_UP_TO } from './PageFileLines';
 import { authFetch } from '../../api';
 import { snapshot as inboxSnapshot, workItem as inboxItem } from '../inbox/inboxFixtures';
@@ -82,6 +82,7 @@ function fixture(pages: PageSummary[]) {
     /* The page files the reader asked for, as `<page id>/<path>`. Every one answers 404. */
     pageFiles: [] as string[],
     stopped: new Map<string, WatcherStopped>(),
+    pageStops: new Map<string, WatcherStopped>(),
   };
   function update(id: string, changes: Partial<PageSummary>) {
     state.pages = state.pages.map(row => row.page_id === id ? { ...row, ...changes } : row);
@@ -168,7 +169,7 @@ function fixture(pages: PageSummary[]) {
     }
     return json({
       ...page, attachment: state.attachments.get(id), version: page.head_version,
-      watcher_stopped: state.stopped.get(page.project_id) ?? null,
+      watcher_stopped: state.pageStops.get(id) ?? null,
       body_markdown: state.bodies.get(id) ?? state.markdown, file_state: state.fileStates.get(id) ?? 'ok',
     });
   });
@@ -286,7 +287,9 @@ it('shows the watcher stop for this project, keeps it in the open reader, and cl
   const view = render(<FactoryLibrary {...props} />);
   await screen.findByText(summary.title);
   expect(screen.queryByText(/Cowork stopped watching/)).toBeNull();
-  state.stopped.set('auth', { entries: 10_001, largest_folder: 'findings' });
+  const stop = { entries: 10_001, largest_folder: 'findings' };
+  state.stopped.set('auth', stop);
+  state.pageStops.set(summary.page_id, stop);
   act(() => Stream.instances[0].event('auth', 8, 'library.watcher_stopped', {
     project_id: 'auth', entries: 10_001, largest_folder: 'findings',
   }));
@@ -299,8 +302,27 @@ it('shows the watcher stop for this project, keeps it in the open reader, and cl
   view.rerender(<FactoryLibrary {...props} serverOnline={false} />);
   expect(screen.getByText(warning)).toBeInTheDocument();
   state.stopped.delete('auth');
+  state.pageStops.delete(summary.page_id);
   view.rerender(<FactoryLibrary {...props} />);
   await waitFor(() => expect(screen.queryByText(warning)).toBeNull());
+});
+
+it('shows only the open page’s own stop and refreshes it when the set of stopped folders changes', async () => {
+  const state = fixture([summary]);
+  state.stopped.set('auth', { entries: 12_000, largest_folder: 'plans' });
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  expect(await screen.findByText(/^The folder plans\/ holds/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: summary.title }));
+  await screen.findByText('Initial body');
+  expect(screen.queryByText(/Cowork stopped watching/)).toBeNull();
+
+  const stop = { entries: 10_001, largest_folder: 'findings' };
+  state.pageStops.set(summary.page_id, stop);
+  act(() => Stream.instances[0].event('auth', 8, 'library.watcher_stopped', { project_id: 'auth', ...stop }));
+  expect(await screen.findByText(/^The folder findings\/ holds/)).toBeInTheDocument();
+  state.pageStops.delete(summary.page_id);
+  act(() => { Stream.instances[0].dispatchEvent(new Event('factory-state-changed')); });
+  await waitFor(() => expect(screen.queryByText(/Cowork stopped watching/)).toBeNull());
 });
 
 it('loads an existing watcher stop when the Library opens, even if the project has no listed pages', async () => {
@@ -1387,6 +1409,12 @@ it('opens a relative link to a file from the project\'s own Library folder whose
   fireEvent.click(await screen.findByRole('button', { name: 'Open runbook' }));
   expect(await screen.findByText('Runbook passage')).toBeInTheDocument();
   expect(screen.queryByRole('alert')).toBeNull();
+  // The list the window already holds names the page, so the link reads no list of its own.
+  const linkListReads = vi.mocked(authFetch).mock.calls.filter(([url]) => {
+    const { pathname, searchParams } = new URL(String(url));
+    return pathname.endsWith('/pages') && !searchParams.has('include_trashed');
+  });
+  expect(linkListReads).toEqual([]);
 });
 
 /* When two listed files' paths differ from the link's only in case, the link
@@ -1468,7 +1496,7 @@ it('shows the displayed project’s watcher status across links, stops and recon
   const props = { projects: [project], serverOnline: true };
   const stop = { entries: 10_001, largest_folder: 'findings' };
   state.stopped.set(summary.project_id, stop);
-  state.stopped.set(remote.project_id, { ...stop, largest_folder: 'plan' });
+  state.pageStops.set(remote.page_id, { ...stop, largest_folder: 'plan' });
   const view = render(<FactoryLibrary {...props} />);
   fireEvent.click(await screen.findByRole('button', { name: summary.title }));
   fireEvent.click(await screen.findByRole('button', { name: 'Other project' }));
@@ -1477,13 +1505,13 @@ it('shows the displayed project’s watcher status across links, stops and recon
 
   view.rerender(<FactoryLibrary {...props} serverOnline={false} />);
   expect(screen.getByText(/^The folder plan\/ holds/)).toBeInTheDocument();
-  state.stopped.delete(remote.project_id);
+  state.pageStops.delete(remote.page_id);
   view.rerender(<FactoryLibrary {...props} />);
   await waitFor(() => expect(screen.queryByText(/Cowork stopped watching/)).toBeNull());
 
-  state.stopped.set(remote.project_id, { ...stop, largest_folder: 'source' });
+  state.pageStops.set(remote.page_id, { ...stop, largest_folder: 'source' });
   act(() => Stream.instances.at(-1)!.event(remote.project_id, 8, 'library.watcher_stopped', {
-    project_id: remote.project_id, ...state.stopped.get(remote.project_id),
+    project_id: remote.project_id, ...state.pageStops.get(remote.page_id),
   }));
   expect(await screen.findByText(/^The folder source\/ holds/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Library' }));
@@ -3192,55 +3220,86 @@ it('names a folder page’s file on its gray line and its date in the time colum
 
 /* happy-dom has no layout. This gives the Library's scroll element a 600 px
    view and each drawn row the height the list estimates for a row it hasn't
-   measured. A group's rows stack from where the groups above it end, each
-   group as tall as its rows and the gaps that stand for the rows it doesn't
-   draw; a group bar takes no height. So each group's list draws the rows a
-   real window would, and each window below is exact. */
+   measured: 40 px, or 56 px for a row with a gray second line. A group's rows
+   stack from where the groups above it end, each group as tall as its rows
+   and the gaps that stand for the rows it doesn't draw; a group bar takes no
+   height. The scroll element's place stays within its content, as a
+   browser keeps it when the content shrinks. So each group's list draws the
+   rows a real window would, and each window below is exact. */
 const ROW_PX = ESTIMATED_ROW_PX;
+const TWO_LINE_PX = ESTIMATED_TWO_LINE_ROW_PX;
+const VIEW_PX = 600;
 function layOutRows() {
   const scroller = () => document.querySelector<HTMLElement>('.overflow-y-auto');
+  const lists = () => [...document.querySelectorAll<HTMLElement>('[role="tabpanel"] [role="list"]')];
   const rect = Element.prototype.getBoundingClientRect;
+  const rowHeight = (row: HTMLElement) => (row.classList.contains('factory-library-row--two') ? TWO_LINE_PX : ROW_PX);
+  const height = (child: Element) => child instanceof HTMLElement && child.dataset.pageId !== undefined
+    ? rowHeight(child) : parseFloat((child as HTMLElement).style.height) || 0;
+  const listHeight = (list: Element) => [...list.children].reduce((sum, child) => sum + height(child), 0);
   /* Where a list's first row starts in the scroll element's content: under every list above it. */
   function listTop(list: Element | null) {
     let top = 0;
-    for (const other of document.querySelectorAll<HTMLElement>('[role="tabpanel"] [role="list"]')) {
+    for (const other of lists()) {
       if (other === list) break;
-      for (const child of other.children) {
-        top += child instanceof HTMLElement && child.dataset.pageId ? ROW_PX : parseFloat((child as HTMLElement).style.height) || 0;
-      }
+      top += listHeight(other);
     }
     return top;
   }
+  /* Where a row starts: under its list's rows and gaps before it. */
+  function rowTop(row: Element) {
+    let top = listTop(row.parentElement);
+    for (let before = row.previousElementSibling; before; before = before.previousElementSibling) top += height(before);
+    return top;
+  }
+  /* Each element's scroll place, as happy-dom keeps it; the scroll element's within its content. */
+  const tops = new WeakMap<Element, number>();
+  const place = (element = scroller()) => {
+    const top = (element && tops.get(element)) ?? 0;
+    if (element !== scroller()) return top;
+    return Math.max(0, Math.min(top, lists().reduce((sum, list) => sum + listHeight(list), 0) - VIEW_PX));
+  };
   /* A windowed list's row carries its index. The tab panel that scrolls the
      list carries an index of its own, and isn't a row. */
-  const rowIndex = (element: Element) => element instanceof HTMLElement && element.dataset.pageId !== undefined
-    ? element.dataset.index : undefined;
+  const isRow = (element: Element) => element instanceof HTMLElement && element.dataset.pageId !== undefined
+    && element.dataset.index !== undefined;
+  const isList = (element: Element) => element.getAttribute('role') === 'list' && element.closest('[role="tabpanel"]') !== null;
   const spies = [
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
-      return this === scroller() ? 600 : 0;
+      return this === scroller() ? VIEW_PX : 0;
+    }),
+    vi.spyOn(HTMLElement.prototype, 'scrollTop', 'get').mockImplementation(function (this: HTMLElement) {
+      return place(this);
+    }),
+    vi.spyOn(HTMLElement.prototype, 'scrollTop', 'set').mockImplementation(function (this: HTMLElement, top: number) {
+      tops.set(this, top);
     }),
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
-      return rowIndex(this) === undefined ? 0 : ROW_PX;
+      return isRow(this) ? rowHeight(this) : 0;
     }),
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      const index = rowIndex(this);
-      if (index === undefined) return rect.call(this);
-      const top = listTop(this.closest('[role="list"]')) + Number(index) * ROW_PX;
-      return new DOMRect(0, top - (scroller()?.scrollTop ?? 0), 800, ROW_PX);
+      if (isList(this)) return new DOMRect(0, listTop(this) - place(), 800, listHeight(this));
+      if (!isRow(this)) return rect.call(this);
+      return new DOMRect(0, rowTop(this) - place(), 800, rowHeight(this as HTMLElement));
     }),
   ];
   onTestFinished(() => { for (const spy of spies) spy.mockRestore(); });
   return {
     drawn: () => [...document.querySelectorAll<HTMLElement>('[role="tabpanel"] [data-page-id]')].map(row => row.dataset.pageId),
     scrollTo(top: number) {
-      const element = scroller()!;
-      element.scrollTop = top;
-      fireEvent.scroll(element);
+      tops.set(scroller()!, top);
+      fireEvent.scroll(scroller()!);
     },
   };
 }
 const findings = (count: number, title = (n: number) => 'Finding ' + n) =>
   Array.from({ length: count }, (_, n) => ({ ...summary, page_id: 'f' + n, title: title(n) }));
+/* Two long groups in All: the work item's 150 findings, 40 px rows from the
+   top, then the project's 1,120 folder pages, 56 px rows from 6,000 px down. */
+const twoLongGroups = () => [
+  ...findings(150),
+  ...Array.from({ length: 1120 }, (_, n) => folderPage('s' + n, 'source', 'Note ' + n, `archive/2025/drafts/n${n}.md`)),
+];
 
 it('draws every row of a list that holds up to DRAW_EVERY_ROW_UP_TO pages, and only the rows in view of a longer one', async () => {
   const state = fixture(findings(DRAW_EVERY_ROW_UP_TO));
@@ -3269,17 +3328,15 @@ it('keeps focus on its row when the list grows past DRAW_EVERY_ROW_UP_TO pages',
   state.pages = findings(DRAW_EVERY_ROW_UP_TO + 1);
   act(() => Stream.instances[0].event('auth', 8));
   expect(await screen.findByRole('tab', { name: 'All 101' })).toBeInTheDocument();
-  expect(layout.drawn()).toEqual([...Array.from({ length: 23 }, (_, n) => 'f' + n), 'f95']);
+  // The focused row, and the row on each side of it, so Tab and Shift+Tab reach the rows a full list would.
+  expect(layout.drawn()).toEqual([...Array.from({ length: 23 }, (_, n) => 'f' + n), 'f94', 'f95', 'f96']);
   expect(focused, 'the row stayed in the document').toBeInTheDocument();
   expect(focused).toHaveFocus();
 });
 
 it('counts, switches pills and selects a range across rows two long groups haven’t drawn', async () => {
   const user = userEvent.setup();
-  fixture([
-    ...findings(150),
-    ...Array.from({ length: 1120 }, (_, n) => folderPage('s' + n, 'source', 'Note ' + n, `archive/2025/drafts/n${n}.md`)),
-  ]);
+  fixture(twoLongGroups());
   const layout = layOutRows();
   render(<FactoryLibrary projects={[project]} serverOnline />);
   // Counts take the locale's grouping, as the boards draw them.
@@ -3289,32 +3346,75 @@ it('counts, switches pills and selects a range across rows two long groups haven
   expect(bars().map(bar => bar.textContent)).toEqual(['Fix login 150', 'Auth 1,120']);
   /* The work item's group draws the fifteen rows in the 600 px view and 8
      past its bottom edge. The project's group starts 6,000 px down, under the
-     work item's 150 rows, and draws its first row and 8 past it. */
-  expect(layout.drawn()).toEqual([
-    ...Array.from({ length: 23 }, (_, n) => 'f' + n), ...Array.from({ length: 9 }, (_, n) => 's' + n),
-  ]);
-  expect(pageRow('s1119')).toBeNull();
+     work item's 150 rows, far past the view, so it draws none. */
+  expect(layout.drawn()).toEqual(Array.from({ length: 23 }, (_, n) => 'f' + n));
+  expect(pageRow('s0')).toBeNull();
 
-  // Shift-click picks every page between the two rows, drawn or not, and the first row keeps focus drawn.
+  /* Shift-click picks every page between the two rows, drawn or not, and the
+     first row keeps focus drawn. The work item's group lies wholly above the
+     view at the list's end, so it draws only that row and the one after it.
+     The project's 1,120 rows are 56 px each, as a folder page's path is a
+     second line, so the list ends 68,720 px down: the project's group draws
+     the eleven rows that meet the view and 8 above them. */
   fireEvent.click(screen.getByRole('button', { name: 'Finding 0' }), { metaKey: true });
   expect(pageRow('f0')).toHaveFocus();
-  layout.scrollTo(1270 * ROW_PX - 600);
-  expect(pageRow('f0')).not.toBeNull();
-  expect(pageRow('f60')).toBeNull();
-  expect(pageRow('s1119')).not.toBeNull();
+  layout.scrollTo(150 * ROW_PX + 1120 * TWO_LINE_PX - 600);
+  expect(layout.drawn()).toEqual(['f0', 'f1', ...Array.from({ length: 19 }, (_, n) => 's' + (n + 1101))]);
   fireEvent.click(screen.getByRole('button', { name: 'Note 1119' }), { shiftKey: true });
   expect(screen.getByRole('toolbar', { name: '1,270 selected' })).toBeInTheDocument();
+  // Focus moved to another group's row, so the work item's group lets its rows go.
+  expect(pageRow('f0')).toBeNull();
 
   await user.click(screen.getByRole('tab', { name: 'Sources 1,120' }));
   expect(screen.queryByRole('toolbar')).toBeNull();
-  /* The pill keeps the scroll element's place, past the shorter pill's end,
-     so it shows its last fifteen rows and 8 above them. The project's group
-     is the same list in both pills, so Note 1119's row, which last held
-     focus, stays drawn when the list scrolls back to its top. */
-  expect(layout.drawn()).toEqual(Array.from({ length: 23 }, (_, n) => 's' + (n + 1097)));
+  /* The scroll element keeps its place within the shorter pill's content, as
+     a browser does, so the pill shows its last eleven rows and 8 above them.
+     The project's group is the same list in both pills, and focus left it
+     for the pills, outside the scroll element, so Note 1119's row, which
+     last held focus, stays drawn with the row before it when the list
+     scrolls back to its top. */
+  expect(layout.drawn()).toEqual(Array.from({ length: 19 }, (_, n) => 's' + (n + 1101)));
   layout.scrollTo(0);
-  expect(layout.drawn()).toEqual([...Array.from({ length: 23 }, (_, n) => 's' + n), 's1119']);
+  expect(layout.drawn()).toEqual([...Array.from({ length: 19 }, (_, n) => 's' + n), 's1118', 's1119']);
   expect(within(pageRow('s0')!).getByText('archive/2025/drafts/n0.md')).toBeInTheDocument();
+});
+
+it('draws no row of a long group far from the view, and draws its rows again when a scroll brings it within reach', async () => {
+  fixture(twoLongGroups());
+  const layout = layOutRows();
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  expect(await screen.findByRole('tab', { name: 'All 1,270' })).toBeInTheDocument();
+  const findingRows = () => layout.drawn().filter(id => id?.startsWith('f'));
+  /* The virtualizer ends its scrolling state 150 ms after a scroll, and the
+     next scroll turns it on again and re-renders the group. Held timers keep
+     that state on between the scrolls however slowly the test runs, so only
+     the group's own scroll listener can redraw its rows. */
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  // At the end of All, the work item's group lies far above the view, so it draws none of its rows.
+  layout.scrollTo(150 * ROW_PX + 1120 * TWO_LINE_PX - 600);
+  expect(findingRows()).toEqual([]);
+  /* Where the group's last 200 px meet the view, it draws its last fifteen
+     rows and 8 above them. Its range is the one it held at the end of All,
+     so only the scroll itself tells the group it came back within reach. */
+  const lastRows = Array.from({ length: 23 }, (_, n) => 'f' + (n + 127));
+  layout.scrollTo(150 * ROW_PX - 200);
+  expect(findingRows()).toEqual(lastRows);
+  // 100 px past the group's end, within OVERSCAN rows of the view, it still draws them.
+  layout.scrollTo(150 * ROW_PX + 100);
+  expect(findingRows()).toEqual(lastRows);
+});
+
+it('draws the rows of a long group that folding the group above it brings to the top of the view', async () => {
+  fixture(twoLongGroups());
+  const layout = layOutRows();
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  expect(await screen.findByRole('tab', { name: 'All 1,270' })).toBeInTheDocument();
+  expect(layout.drawn()).toEqual(Array.from({ length: 23 }, (_, n) => 'f' + n));
+  /* The project's group drew no row 6,000 px down, so it knows where it
+     starts from its list's own top: the eleven 56 px rows that meet the
+     600 px view, and 8 past its bottom edge. */
+  fireEvent.click(bars()[0]);
+  expect(layout.drawn()).toEqual(Array.from({ length: 19 }, (_, n) => 's' + n));
 });
 
 it('draws a row the list scrolled away when focus returns to it from its page', async () => {
@@ -3329,6 +3429,58 @@ it('draws a row the list scrolled away when focus returns to it from its page', 
   fireEvent.click(screen.getByRole('button', { name: 'Library' }));
   expect(screen.getByRole('button', { name: 'Finding 205' })).toHaveFocus();
   expect(pageRow('f0')).not.toBeNull();
+});
+
+it('estimates a folder page\'s row at its two-line height, so a long folder list draws the rows where it scrolls to', async () => {
+  fixture(Array.from({ length: 300 }, (_, n) => folderPage('s' + n, 'source', 'Note ' + n, `notes/n${n}.md`)));
+  const layout = layOutRows();
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  expect(await screen.findByRole('tab', { name: 'All 300' })).toBeInTheDocument();
+  // The eleven 56 px rows that meet the 600 px view, and 8 past its bottom edge.
+  expect(layout.drawn()).toEqual(Array.from({ length: 19 }, (_, n) => 's' + n));
+  layout.scrollTo(200 * TWO_LINE_PX);
+  // Rows 200 to 210 meet the view; 8 rows past each edge.
+  expect(layout.drawn()).toEqual(Array.from({ length: 27 }, (_, n) => 's' + (n + 192)));
+});
+
+it('tells assistive tech each row\'s place in its whole group, in a full list and in one that draws only the rows in view', async () => {
+  const state = fixture(findings(3));
+  const layout = layOutRows();
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  expect(await screen.findByRole('tab', { name: 'All 3' })).toBeInTheDocument();
+  expect(['f0', 'f1', 'f2'].map(id => [pageRow(id)!.getAttribute('aria-posinset'), pageRow(id)!.getAttribute('aria-setsize')]))
+    .toEqual([['1', '3'], ['2', '3'], ['3', '3']]);
+  state.pages = findings(300);
+  act(() => Stream.instances[0].event('auth', 8));
+  expect(await screen.findByRole('tab', { name: 'All 300' })).toBeInTheDocument();
+  layout.scrollTo(200 * ROW_PX);
+  const row = pageRow('f200')!;
+  expect(row).toHaveAttribute('role', 'listitem');
+  expect([row.getAttribute('aria-posinset'), row.getAttribute('aria-setsize')]).toEqual(['201', '300']);
+  expect(screen.getAllByRole('listitem')).toHaveLength(31);
+});
+
+it('keeps the rows on each side of a focused row the list scrolled away, so Tab and Shift+Tab reach them, until focus moves elsewhere in the list', async () => {
+  const user = userEvent.setup();
+  fixture(findings(300));
+  const layout = layOutRows();
+  render(<FactoryLibrary projects={[project]} serverOnline />);
+  expect(await screen.findByRole('tab', { name: 'All 300' })).toBeInTheDocument();
+  act(() => screen.getByRole('button', { name: 'Finding 5' }).focus());
+  layout.scrollTo(200 * ROW_PX);
+  const inView = Array.from({ length: 31 }, (_, n) => 'f' + (n + 192));
+  expect(layout.drawn()).toEqual(['f4', 'f5', 'f6', ...inView]);
+  const focusedRow = () => (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-page-id]')?.dataset.pageId;
+  // Tab leaves Finding 5's row for Finding 6's, as in a full list, not for the first row in view.
+  while (focusedRow() === 'f5') await user.tab();
+  expect(focusedRow()).toBe('f6');
+  while (focusedRow() === 'f6') await user.tab({ shift: true });
+  expect(focusedRow()).toBe('f5');
+  while (focusedRow() === 'f5') await user.tab({ shift: true });
+  expect(focusedRow()).toBe('f4');
+  // Focus on another part of the scroll element, here the group's bar, lets the rows go.
+  act(() => bars()[0].focus());
+  expect(layout.drawn()).toEqual(inView);
 });
 
 it("leaves a folded group's rows out of a Shift-click range, and drops a selected row from the selection when its group folds", async () => {

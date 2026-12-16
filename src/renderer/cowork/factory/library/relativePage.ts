@@ -58,17 +58,21 @@ export function namesPageFile(path: string): boolean {
   }
 }
 
-/* The key two spellings of one stored page path share on a volume that folds
-   case and Unicode normalization, as the sidecar's path_key
+/* A stored page path's folded key, as the sidecar's path_key
    (cowork/factory/library_contracts.py) makes it: each part decomposed,
    case-folded, then composed. APFS by default opens a name in any case and
    any Unicode normalization, so a link typed `Reports/Résumé.md` in NFC names
    the file git wrote as `reports/Résumé.md` in NFD, and a listing stores that
-   file's name as the disk spells it. The sidecar keys the pages of a project's
-   own Library folder by how that folder's volume compares names, so on a
-   volume that tells case apart, `Both.md` and `both.md` are two pages that
-   share this key. The desktop therefore resolves a link by its exact path
-   first, and by this key only when one page matches it (pages.ts). */
+   file's name as the disk spells it. The key folds more than any volume
+   does: full case folding makes `Straße.md` and `Strasse.md` one key, and
+   `ﬁle.md` and `file.md` another, though no volume opens one name for the
+   other. So it is never a page's own key. The sidecar keys the pages of a
+   project's own Library folder by how that folder's volume compares names,
+   so on a volume that tells case apart, `Both.md` and `both.md` are two pages
+   that share this key. The desktop therefore resolves a link by its exact
+   path first, and by this key only to pick the one page that matches it
+   (pageIdAt in pages.ts), so a link to `Strasse.md` in a folder that holds
+   only `Straße.md` opens that page. */
 export function pagePathKey(path: string): string {
   return path.split('/')
     .map(part => Array.from(part.normalize('NFD'), foldCharacter).join('').normalize('NFC'))
@@ -82,11 +86,12 @@ export function samePagePath(first: string, second: string): boolean {
 }
 
 /* The page a relative link names: its stored path, and the id the file's name
-   carries, as each name Cowork writes does. The id names the page only when
-   that page sits at `path`. A file the listing found in a project's own
-   Library folder keeps its own name, even a user's copy of Cowork's file, and
-   is the page the project lists at `path` (readRelativeLinkPage in
-   pages.ts). */
+   carries, as each name Cowork writes does. The id names the page when that
+   page sits at exactly `path`, or when its path shares `path`'s folded key
+   and the project's list picks no other page there. A file the listing found in a
+   project's own Library folder keeps its own name, even a user's copy of
+   Cowork's file, and is the page the project lists at `path`
+   (readRelativeLinkPage in pages.ts). */
 export interface RelativePageTarget {
   id: string | null;
   path: string;

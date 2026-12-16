@@ -1,3 +1,5 @@
+import { slug } from 'github-slugger';
+
 /** Source lines are one-based. A bare page, and the reader's existing L0 link, open at the top.
  * A tray send's thread address, `#snd_<32 lowercase hex>`, names the send whose thread the page shows. */
 interface Passage {
@@ -32,18 +34,25 @@ type FragmentSource = 'address' | 'markdown';
 
 /* A fragment, decoded once, since Markdown encodes non-ASCII URL characters.
    `L<n>` is a line, and a tray send's id is the send whose thread the page
-   shows. Any other fragment names a heading, whose id in the reader's DOM
-   is "doc-" and the heading's slug. A fragment that doesn't start with
-   "doc-" is a slug. A `library:` address's `doc-…` fragment is
-   the reader's id as the app wrote it, including "doc-" for a heading that
-   holds only punctuation. A Markdown link's `doc-…` fragment is a slug
-   first, as GitHub reads it: `#doc-tools` opens "Doc tools", whose id is
-   "doc-doc-tools". When the page has no such heading, the reader opens the
-   heading whose id is the fragment itself, so a link written with the
-   reader's id still opens. An empty fragment, a malformed escape, or one
-   that holds whitespace or "#", which no heading id holds, names nothing.
-   Every other character only fails to match: the reader opens the page and
-   says the section isn't there. */
+   shows. Any other fragment names a heading, whose id in the reader's DOM is
+   "doc-" and the heading's slug, as rehype-slug makes it with github-slugger.
+
+   A `library:` address's fragment is as the app wrote it: a `doc-…` fragment
+   is the reader's id, including "doc-" for a heading that holds only
+   punctuation, and any other is a slug. An empty fragment, a malformed
+   escape, or one that holds whitespace or "#", which no id holds, names
+   nothing there.
+
+   A Markdown link's fragment is slugged as the heading's text, so a link
+   written with a heading's words opens it, as Obsidian writes them:
+   `#Install%20Steps` and `#install-steps` both open "Install steps". A
+   slug that starts with "doc-" is read as GitHub reads it first:
+   `#doc-tools` opens "Doc tools", whose id is "doc-doc-tools". When the
+   page has no such heading, the reader opens the heading whose id is the
+   slug itself, so a link written with the reader's id still opens. Only an
+   empty fragment or a malformed escape names nothing. A fragment that
+   matches no heading opens the page, and the reader says the section isn't
+   there. */
 function passage(fragment: string | undefined, source: FragmentSource): Passage | null {
   if (fragment === undefined) return { line: null };
   let id: string;
@@ -52,15 +61,16 @@ function passage(fragment: string | undefined, source: FragmentSource): Passage 
   } catch {
     return null;
   }
-  if (!/^[^\s#]+$/u.test(id)) return null;
+  if (!id || (source === 'address' && /[\s#]/u.test(id))) return null;
   if (/^L\d+$/.test(id)) {
     const line = Number(id.slice(1));
     return Number.isSafeInteger(line) ? { line: line || null } : null;
   }
   if (SEND_ID.test(id)) return { line: null, sendId: id };
-  if (!id.startsWith('doc-')) return { line: null, heading: 'doc-' + id };
-  if (source === 'address') return { line: null, heading: id };
-  return { line: null, heading: 'doc-' + id, fallbackHeading: id };
+  if (source === 'address') return { line: null, heading: id.startsWith('doc-') ? id : 'doc-' + id };
+  const slugged = slug(id);
+  if (!slugged.startsWith('doc-')) return { line: null, heading: 'doc-' + slugged };
+  return { line: null, heading: 'doc-' + slugged, fallbackHeading: slugged };
 }
 
 export function parseLibraryHref(href: unknown, currentPageId?: string): LibraryHref | null {

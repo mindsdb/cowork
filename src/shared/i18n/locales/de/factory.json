@@ -601,6 +601,7 @@
         "contains_private_storage": "{folder} enthält den Datenordner von Cowork, sodass Agenten die Daten von Cowork ändern könnten. Wählen Sie einen kleineren Ordner.",
         "user_config_folder": "{folder} enthält Ihre Agent-Einstellungen oder Schlüssel, sodass Agenten ändern könnten, was jede Sitzung lädt. Wählen Sie einen anderen Ordner.",
         "overlaps_project_folder": "{folder} ist, enthält oder liegt in einem Projektordner oder dem Worktree-Ordner von Cowork. Agenten arbeiten dort in ihren eigenen Worktrees. Wählen Sie einen anderen Ordner.",
+        "overlaps_library_folder": "{folder} ist, enthält oder liegt im Bibliotheksordner eines anderen Projekts, daher würden Agenten hier die Seiten dieses Projekts ändern. Wählen Sie einen anderen Ordner.",
         "unsupported_characters": "{folder} enthält ein Zeichen, das Cowork nicht an seine Agenten übergeben kann: * ? [ ] oder \". Benennen Sie den Ordner um oder wählen Sie einen anderen."
       }
     },
@@ -613,25 +614,28 @@
       "look": "Nach neuen Dateien suchen",
       "looking": "Suche läuft…",
       "listed": "{count, plural, =0 {Keine neuen Dateien.} one {# neue Datei aufgeführt.} other {# neue Dateien aufgeführt.}}",
+      "unlistedFiles": "{count, plural, one {# Markdown-Datei wurde nicht aufgeführt: Sie ist kein UTF-8-Text, ist größer als {limit} MB oder Cowork kann sie nicht lesen.} other {# Markdown-Dateien wurden nicht aufgeführt: Sie sind kein UTF-8-Text, sind größer als {limit} MB oder Cowork kann sie nicht lesen.}}",
+      "unreadFolders": "{count, plural, one {# Ordner konnte nicht geöffnet werden, daher wurden seine Dateien nicht aufgeführt.} other {# Ordner konnten nicht geöffnet werden, daher wurden ihre Dateien nicht aufgeführt.}}",
       "overLimit": "Dieser Ordner enthält jetzt mehr als {limit, number} Markdown-Dateien, daher führt Cowork keine neuen mehr auf.",
       "overEntryLimit": "Dieser Ordner enthält jetzt mehr als {limit, number} Dateien und Ordner, daher führt Cowork keine neuen mehr auf.",
       "loading": "Bibliotheksordner wird geladen…",
       "loadFailed": "Der Bibliotheksordner konnte nicht geladen werden.",
       "lookFailed": "Die Suche nach neuen Dateien ist fehlgeschlagen. Versuchen Sie es erneut.",
+      "saveFirst": "Dieser Ordner ist noch nicht gespeichert. Speichern Sie ihn mit der Schaltfläche daneben oder schließen Sie den Dialog, um die Auswahl zu verwerfen.",
       "refusals": {
         "notFound": "Cowork findet diesen Ordner nicht. Wählen Sie einen anderen Ordner.",
         "link": "Dieser Ordner ist ein Link. Wählen Sie den Ordner, auf den er verweist.",
         "dataFolder": "Dies ist der Datenordner von Cowork, ein Ordner darin oder ein Ordner, der ihn enthält. Wählen Sie einen eigenen Ordner.",
         "worktreesFolder": "Factory speichert Worktrees in diesem Ordner, einem Ordner darin oder einem Ordner, der ihn enthält. Wählen Sie einen anderen Ordner.",
-        "memoryFolder": "Der Gedächtnisordner von Claude Code ist dieser Ordner, ein Ordner darin oder ein Ordner, der ihn enthält, und Agenten speichern dort Gedächtnisdateien, ohne zu fragen. Wählen Sie einen anderen Ordner oder ändern Sie den Gedächtnisordner.",
+        "memoryFolder": "Der Gedächtnisordner oder Einstellungsordner von Claude Code ist dieser Ordner, ein Ordner darin oder ein Ordner, der ihn enthält, und Agenten speichern dort Dateien, ohne zu fragen. Wählen Sie einen anderen Ordner.",
         "agentConfig": "Der Einstellungsordner eines anderen Agenten oder Tools ist dieser Ordner, ein Ordner darin oder ein Ordner, der ihn enthält, und wenn Sie hier Seiten bearbeiten, ändern sich diese Einstellungen. Wählen Sie einen anderen Ordner.",
-        "projectFolder": "Agenten in {project} bearbeiten die Dateien in diesem Ordner, ohne zu fragen. Wählen Sie einen Ordner außerhalb des eigenen Ordners jedes Projekts, der Ordner, die es aufführt, und seiner Repositorys ohne Remote.",
+        "projectFolder": "Agenten in {project} bearbeiten die Dateien in diesem Ordner, ohne zu fragen. Wählen Sie einen Ordner außerhalb des eigenen Ordners jedes Projekts, der Ordner, die es aufführt, seiner Repositorys ohne Remote und der zusätzlichen Ordner anderer Projekte.",
         "inUse": "Ein anderes Projekt, {project}, verwendet diesen Ordner, einen Ordner darin oder einen Ordner, der ihn enthält. Wählen Sie einen anderen Ordner.",
-        "tooLarge": "Dieser Ordner enthält mehr als {limit, number} Markdown-Dateien. Wählen Sie einen kleineren Ordner, etwa die Notizen eines Projekts.",
+        "tooLarge": "Mit den bisherigen Seiten des Projekts würde dieser Ordner mehr als {limit, number} Markdown-Dateien enthalten. Wählen Sie einen kleineren Ordner, etwa die Notizen eines Projekts.",
         "fileExists": "Dieser Ordner enthält bereits {path}, wohin Cowork eine frühere Seite kopieren würde. Verschieben Sie diese Datei oder wählen Sie einen anderen Ordner.",
         "alreadySet": "Dieses Projekt hat bereits einen Bibliotheksordner.",
         "unreadable": "Cowork kann diesen Ordner nicht öffnen. Prüfen Sie, ob Cowork ihn lesen darf, oder wählen Sie einen anderen Ordner.",
-        "unwritable": "Cowork kann in diesem Ordner keine Dateien speichern. Prüfen Sie, ob Cowork darin schreiben darf, oder wählen Sie einen anderen Ordner.",
+        "unwritable": "Cowork kann in diesem Ordner keine Dateien speichern. Prüfen Sie, ob Cowork darin schreiben darf und ob auf dem Laufwerk Platz ist, oder wählen Sie einen anderen Ordner.",
         "tooManyEntries": "Dieser Ordner enthält mehr als {limit, number} Dateien und Ordner. Wählen Sie einen kleineren Ordner, etwa die Notizen eines Projekts.",
         "pageFileUnkept": "Cowork kann die Datei einer früheren Seite, {path}, nicht lesen, um sie hierher zu kopieren. Öffnen Sie diese Seite in der Bibliothek und versuchen Sie es dann erneut.",
         "imagesReadOnly": "Cowork kann die eingefügten Bilder des Projekts nicht in den Ordner images dieses Ordners kopieren. Prüfen Sie, ob Cowork darin schreiben darf, oder wählen Sie einen anderen Ordner.",
@@ -1124,8 +1128,8 @@
       "ended": "Beendet {value}"
     },
     "group": {
-      "count": "{shown} / {total}",
-      "countLabel": "{shown} von {total} angezeigt",
+      "count": "{shown, number} / {total, number}",
+      "countLabel": "{shown, number} von {total, number} angezeigt",
       "total": "{total, number}"
     },
     "filter": {

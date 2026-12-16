@@ -537,6 +537,46 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
     }
   });
 
+  /* A Library folder's Save can't be undone, so only the row's own Save
+     saves a picked folder. */
+  it("saves the repositories with the dialog's Save changes but stays open while a picked Library folder is unsaved", async () => {
+    const user = userEvent.setup({ delay: null });
+    listKindPicks.mockResolvedValue([]);
+    const extraRoute = 'http://sidecar.test' + FACTORY_PROJECT_EXTRA_FOLDERS_PATH.replace('{project_id}', project.id);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input) !== extraRoute) throw new Error(`Unexpected ${input}`);
+      return Response.json({ project_id: project.id, folders: [] });
+    });
+    codingApi.project.mockImplementation(async () => ({ id: 'p1', resources: stored, settings_revision: 'r1' }));
+    let revision = 1;
+    codingApi.updateProject.mockImplementation(async (_id, body) => {
+      stored = body.resources;
+      return { id: 'p1', resources: stored, settings_revision: `r${++revision}` };
+    });
+    vi.mocked(host.pickCodeFolder).mockResolvedValueOnce({ ok: true, path: '/work/notes' });
+    try {
+      render(<ProjectRepositories project={project} connections={[]} onOpenProjectKinds={vi.fn()} />);
+      const dialog = await openDialog(user);
+      await user.click(await within(dialog).findByRole('button', { name: 'Change folder… · Library folder' }));
+      expect(await within(dialog).findByText('/work/notes')).toBeVisible();
+
+      await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+      expect(await within(dialog).findByText('This folder isn’t saved yet. Save it with the button beside it, or close the dialog to drop it.')).toBeVisible();
+      expect(screen.getByRole('dialog')).toBe(dialog);
+      expect(codingApi.updateProject).toHaveBeenCalledTimes(1);
+      expect(codingApi.updateProject.mock.calls[0][1]).toMatchObject({ expected_settings_revision: 'r1' });
+
+      await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+      await waitFor(() => expect(codingApi.updateProject).toHaveBeenCalledTimes(2));
+      expect(codingApi.updateProject.mock.calls[1][1], 'the next Save checks against the revision this one saved')
+        .toMatchObject({ expected_settings_revision: 'r2' });
+      expect(screen.getByRole('dialog')).toBe(dialog);
+      expect(within(dialog).queryByText('Project settings changed', { exact: false })).toBeNull();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it('holds Cancel, Escape and the kinds editor while a clone runs, and lets them go once it lands', async () => {
     const user = userEvent.setup({ delay: null });
     listKindPicks.mockResolvedValueOnce([]);
