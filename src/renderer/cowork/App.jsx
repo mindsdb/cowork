@@ -1122,6 +1122,9 @@ function AppCore() {
   } = useSchedules();
   const [pins, setPins] = useState([]);
   const [connectors, setConnectors] = useState([]);
+  // False until a read of the list lands, so the Start box's Linear notice
+  // can tell an account list that is empty from one not read yet.
+  const [connectorsLoaded, setConnectorsLoaded] = useState(false);
   // Cloud database connections, held apart from `connectors`. That array is
   // the OAuth one and several paths replace it wholesale, so a datasource
   // merged into it would vanish the next time one ran — including on a visit
@@ -2509,7 +2512,7 @@ function AppCore() {
       .catch(() => setCustomConnectors([]));
   }, [orgMode]);
   const refreshConnectors = useCallback(() => fetchDatasources()
-    .then((data) => setConnectors(Array.isArray(data?.connections) ? data.connections : []))
+    .then((data) => { setConnectors(Array.isArray(data?.connections) ? data.connections : []); setConnectorsLoaded(true); })
     .catch(() => {}), []);
   // Connecting or removing a database happens in two other places — the
   // connect form's panel and the connections page — and both already announce
@@ -2976,7 +2979,7 @@ function AppCore() {
     fetchPins().then((data) => setPins(data.pins || []));
     refreshSchedules().catch(() => {});
     fetchDatasources()
-      .then((data) => setConnectors(Array.isArray(data?.connections) ? data.connections : []))
+      .then((data) => { setConnectors(Array.isArray(data?.connections) ? data.connections : []); setConnectorsLoaded(true); })
       .catch(() => setConnectors([]));
     refreshDatasourceConnectors();
     refreshCustomConnectors();
@@ -7966,6 +7969,7 @@ function AppCore() {
   const startProps = (projectId, sourceView, pageUpdate = null, focusRequest = null) => ({
     embedded: true, projects: runnableProjects, projectsLoaded, storeKey: codeSkillScopeKey, onOpenSkills: openFactorySkills, focusRequest,
     onOpenConnectors: openFactoryConnectors, onOpenProjectConnections: openFactoryProject,
+    connectors: connectorsLoaded ? connectors : null,
     onOpenCoordinator: openFactoryCoordinatorFor, onOpenItem: (id) => factoryInbox.showItem(id),
     initialProjectId: projectId ?? findDefaultProject(runnableProjects)?.id ?? null,
     models: factoryModels, modelMeta: factoryModelMeta, onStarted: (id, agent) => workspaceItems.started(sourceView, id, agent), pageUpdate,
