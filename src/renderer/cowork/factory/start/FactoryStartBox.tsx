@@ -37,7 +37,7 @@ import {
   createStartWorkItem, NoCoordinatorRefused, PrFixRefused, StartCreateRefused, startRequestBody, StartRequestError, withoutPreparing,
 } from './startRequest';
 import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } from './spawnChecks';
-import { changedPicks, layeredPick, suggestionHolds, type OwnPicks } from './coordinatorSuggestion';
+import { changedPicks, layeredPick, suggestionHolds, switchedPicks, type OwnPicks } from './coordinatorSuggestion';
 import { DEFAULT_START_PICK, startEffortLevels, SuggestedTag, type CoordinatorTags, type StartCatalog } from './StartPicks';
 import { ModePill } from './ModePill';
 import { TrySample } from './TrySample';
@@ -641,7 +641,7 @@ function StartDraftForm({
            and the effort the user picked stay over a suggestion. Another
            harness reads its own opening, under the model it offers too and
            that model's effort. */
-        const keptPicks = changes.pick.model ? { model: true, effort: true } : undefined;
+        const keptPicks = switchedPicks(changes.pick);
         if (available(selectedHarness)) save({ ...before, pick: sameHarnessOpening || keptPicks ? changes.pick : DEFAULT_START_PICK,
           manualOpening: sameHarnessOpening ?? undefined, selectedHarness, ownPicks: sameHarnessOpening ? before.ownPicks : keptPicks,
           selectedClaudeMode: selectedHarness === 'claude_code' ? changes.pick.launch_mode ?? 'own_login' : undefined });

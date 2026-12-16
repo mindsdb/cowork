@@ -109,6 +109,7 @@
       "chart": "Grafico",
       "metrics": "Metriche",
       "code": "Codice",
+      "diagram": "Diagramma",
       "image": "Immagine",
       "divider": "Separatore",
       "pending": "Sezione da scrivere",
@@ -162,6 +163,7 @@
       "callout": "Riquadro",
       "table": "Tabella",
       "chart": "Grafico",
+      "mermaid": "Diagramma",
       "metrics": "Metriche",
       "code": "Codice",
       "divider": "Separatore",
@@ -233,6 +235,17 @@
     "tableOption": "Tabella {number}: {columns}",
     "total": "Totale",
     "totalUnit": "Totale ({unit})"
+  },
+  "diagram": {
+    "label": "Diagramma",
+    "loading": "Disegno del diagramma…",
+    "failed": "Impossibile disegnare questo diagramma.",
+    "failedReason": "Impossibile disegnare questo diagramma: {reason}",
+    "view": {
+      "label": "Vista",
+      "diagram": "Diagramma",
+      "code": "Codice"
+    }
   },
   "table": {
     "kind": {

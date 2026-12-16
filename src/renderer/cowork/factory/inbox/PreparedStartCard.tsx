@@ -43,7 +43,7 @@ import Select from '../../components/ui/Select';
 import { AutoTag, autoTagKind } from '../asks/AutoTag';
 import type { FactoryAsk } from '../asks/types';
 import { hasOpeningSequence, KIND_CHANGED_REOPEN } from '../asks/types';
-import { changedPicks, layeredPick, suggestionHolds, type OwnPicks } from '../start/coordinatorSuggestion';
+import { changedPicks, layeredPick, suggestionHolds, switchedPicks, type OwnPicks } from '../start/coordinatorSuggestion';
 import { menuPick } from '../start/firstStart';
 import { keepSpawnChecks } from '../start/spawnChecks';
 import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
@@ -131,6 +131,8 @@ export function PreparedStartCard({ ask, item, workItemMode, live, revealed = fa
   const suggestion = item.suggestion ?? null;
   const [own, setOwn] = useState<CardPicks>({});
   const held = useRef<HeldGo | null>(null);
+  /* A change of harness waits for Codex's models, and Start waits for it. */
+  const [switching, setSwitching] = useState(false);
   /* A kind picked in the Start box stays; with none, the suggested kind takes its place until the user picks one here. */
   const suggestedKind = item.work_kind === null && own.kind === undefined ? suggestion?.work_kind ?? null : null;
   const kind = own.kind !== undefined ? own.kind : item.work_kind ?? suggestedKind;
@@ -176,7 +178,7 @@ export function PreparedStartCard({ ask, item, workItemMode, live, revealed = fa
   const start = useHostedStart({
     projectId: item.project_id, flowAgent, workKind: kind, repositories: ask.proposal?.repositories,
     agentFolder: ask.agent_folder ?? null, pick: goPick ?? DEFAULT_START_PICK, modelMeta, ready: live && goPick !== null,
-    startOff: settingsStop, failureMessage: t('workItemPage.startCard.failed'), onStart: go,
+    startOff: settingsStop || switching, failureMessage: t('workItemPage.startCard.failed'), onStart: go,
   });
   const shownPick = goPick && start.shownPick;
   const holds = suggestion && rowPick && shownPick ? suggestionHolds(shownPick, rowPick, suggestion, levelsFor) : null;
@@ -243,8 +245,10 @@ export function PreparedStartCard({ ask, item, workItemMode, live, revealed = fa
     if (!shownPick) return;
     /* A switch of harness or launch mode drops the ask-first click, so each
        shows its own default again, as on the next-agent card. */
-    if ((next.harness ?? 'claude_code') !== harness || next.launch_mode !== shownPick.launch_mode) forgetAskFirst();
-    setOwn(current => ({ ...current, pick: menuPick(next), ...changedPicks(shownPick, next, current) }));
+    const switched = (next.harness ?? 'claude_code') !== harness;
+    if (switched || next.launch_mode !== shownPick.launch_mode) forgetAskFirst();
+    setOwn(current => ({ kind: current.kind, pick: menuPick(next),
+      ...(switched ? switchedPicks(next) : changedPicks(shownPick, next, { model: current.model, effort: current.effort })) }));
   }
 
   const card = useRef<HTMLElement>(null);
@@ -273,7 +277,7 @@ export function PreparedStartCard({ ask, item, workItemMode, live, revealed = fa
           ...CARD_KINDS.map(entry => ({ value: entry, label: factory('startBox.kindLabels.' + entry) }))]} />
       {kindTagged && <span id={kindTagId} hidden>{factory('startBox.suggested')}</span>}
       <span className="factory-wi-prepared__label factory-wi-prepared__runs-on">{factory('startBox.runsOn')}</span>
-      {shownPick && <StartPicks agent={agent} pick={shownPick} onChange={changePick} supported={claude}
+      {shownPick && <StartPicks agent={agent} pick={shownPick} onChange={changePick} onSwitching={setSwitching} supported={claude}
         engineSupported={engine} disabled={start.busy} flexibleUltracode={start.flexibleUltracode} models={models} modelMeta={modelMeta}
         coordinatorTags={holds ?? undefined} />}
     </div>

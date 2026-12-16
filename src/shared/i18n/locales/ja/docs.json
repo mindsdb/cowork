@@ -109,6 +109,7 @@
       "chart": "グラフ",
       "metrics": "指標",
       "code": "コード",
+      "diagram": "図",
       "image": "画像",
       "divider": "区切り線",
       "pending": "作成予定のセクション",
@@ -162,6 +163,7 @@
       "callout": "コールアウト",
       "table": "表",
       "chart": "グラフ",
+      "mermaid": "図",
       "metrics": "指標",
       "code": "コード",
       "divider": "区切り線",
@@ -233,6 +235,17 @@
     "tableOption": "表{number}：{columns}",
     "total": "合計",
     "totalUnit": "合計（{unit}）"
+  },
+  "diagram": {
+    "label": "図",
+    "loading": "図を描画中…",
+    "failed": "この図を描画できません。",
+    "failedReason": "この図を描画できません：{reason}",
+    "view": {
+      "label": "表示",
+      "diagram": "図",
+      "code": "コード"
+    }
   },
   "table": {
     "kind": {
