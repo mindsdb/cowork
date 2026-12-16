@@ -3,10 +3,11 @@
  * account picked in Project settings. It joins the Project's connections
  * read (GET /projects/{project_id}/connections) to the work item's
  * repositories by the rule cowork-server's ProjectGitHubScope.connection
- * (cowork/factory/connector_reads.py) answers `connection_ambiguous` by: a
- * repository whose binding names no connection, in a Project with two or
- * more GitHub connections. A repository the read leaves out, such as a local
- * one, gets no line, and neither does one bound to a connection.
+ * (cowork/factory/connector_reads.py) answers `connection_missing` and
+ * `connection_ambiguous` by: a repository whose binding names no connection,
+ * unless the Project has exactly one GitHub connection, which it then uses,
+ * or whose binding names one the Project no longer has. A repository the
+ * read leaves out, such as a local one, gets no line.
  *
  * A 403 (a shared deployment) or a 404 (the Project is gone) shows no line,
  * never an error. Any other failure keeps the last answer, since the line is
@@ -20,12 +21,15 @@ import { fetchFactoryProjectConnections, type FactoryProjectConnections } from '
 import type { WorkItemRepository } from '../workItems';
 
 /* The work item's repositories that need an account picked, in their order. */
-export function ambiguousRepositories(connections: FactoryProjectConnections,
+export function unconnectedRepositories(connections: FactoryProjectConnections,
   repositories: readonly WorkItemRepository[]): WorkItemRepository[] {
   const github = new Set(connections.connections.filter(connection => connection.provider === 'github').map(connection => connection.name));
-  if (github.size < 2) return [];
   const bindings = connections.repository_connections;
-  return repositories.filter(repository => Object.hasOwn(bindings, repository.resource_id) && bindings[repository.resource_id] === null);
+  return repositories.filter(repository => {
+    if (!Object.hasOwn(bindings, repository.resource_id)) return false;
+    const account = bindings[repository.resource_id];
+    return account === null ? github.size !== 1 : !github.has(account);
+  });
 }
 
 /* The read's body when it has the two fields the join reads, else null, so
@@ -69,5 +73,5 @@ export function useAccountLine(projectId: string | null, repositories: readonly 
   }, [projectId, revision]);
 
   const connections = projectId !== null && read?.projectId === projectId ? read.connections : null;
-  return connections ? ambiguousRepositories(connections, repositories) : [];
+  return connections ? unconnectedRepositories(connections, repositories) : [];
 }

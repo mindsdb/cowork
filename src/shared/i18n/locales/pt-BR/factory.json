@@ -421,7 +421,16 @@
     "draftPr": {
       "question": "Fazer push de {head} e abrir um PR em rascunho em {repo} para {base}?",
       "mergesAfter": "É mesclado depois de {prs}",
-      "agentLine": "{agent} concluiu as tarefas e os testes passam. Nada chega ao GitHub até você permitir."
+      "agentLine": "{agent} concluiu as tarefas e os testes passam. Nada chega ao GitHub até você permitir.",
+      "failed": {
+        "connection": "Nenhum PR aberto: {repo} não tem nenhuma conexão com o GitHub. Escolha uma nas Configurações do projeto.",
+        "sign_in": "Nenhum PR aberto: o GitHub não aceita mais a conexão com o GitHub deste projeto. Reconecte o GitHub em Conectar apps e dados.",
+        "contents": "Push não realizado: a conexão com o GitHub deste projeto não pode fazer push para {repo}. A conta precisa de acesso de gravação ao repositório, e o token precisa de Contents: Read and write, ou do escopo repo.",
+        "workflow": "Push não realizado: a conexão com o GitHub deste projeto não pode alterar arquivos de workflow do GitHub Actions em {repo}. O token precisa de Workflows: Read and write, ou do escopo workflow.",
+        "pull_requests": "Push realizado, mas nenhum PR aberto: a conexão com o GitHub deste projeto não pode abrir um PR em {repo}. O token precisa de Pull requests: Read and write, ou do escopo repo.",
+        "organization": "Nenhum PR aberto: a organização {owner} no GitHub não permitiu a conexão com o GitHub deste projeto. Um proprietário de {owner} pode aprová-la no GitHub.",
+        "other": "Nenhum PR aberto: {reason}"
+      }
     },
     "states": {
       "open": "Aberta",
