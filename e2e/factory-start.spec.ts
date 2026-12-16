@@ -236,3 +236,31 @@ for (const { width, height } of [{ width: 440, height: 900 }, { width: 360, heig
     await expect(text).toContainText('<b>raw</b>');
   });
 }
+
+/* An expired question closes to one line, and its Details is the only place
+   the coordinator's panel shows the rest of it. */
+test('an expired long question in a 360px coordinator chat keeps Details and Open the agent inside its card, and Details keeps its text inside the popup', async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 900 });
+  await page.goto('/coordinator-panel-fixture.html?style=normal&width=360&case=asks-expired');
+  const card = page.locator('[data-factory-ask="ask-c1"]');
+  const details = card.getByRole('button', { name: /^Details/ });
+  await expect(details).toBeVisible();
+  await shot('coordinator-question-expired-360', card);
+  const outer = await box(card);
+  for (const button of await card.getByRole('button').all()) {
+    const own = await box(button);
+    expect(own.x).toBeGreaterThanOrEqual(outer.x);
+    expect(own.x + own.width).toBeLessThanOrEqual(outer.x + outer.width);
+  }
+  await details.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'What I recommend' })).toBeVisible();
+  /* In the app's smallest window a long code line scrolls in its own block, and the text stays inside the popup. */
+  await page.setViewportSize({ width: 640, height: 440 });
+  const panel = dialog.locator('.factory-ask-details__panel');
+  await expect.poll(() => panel.evaluate(node => node.scrollWidth - node.clientWidth)).toBe(0);
+  await shot('coordinator-question-expired-details', dialog);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(details).toBeFocused();
+});
