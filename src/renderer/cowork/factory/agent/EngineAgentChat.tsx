@@ -16,6 +16,8 @@ import { QuestionCard } from '../../code/QuestionCard';
 import { isActiveStatus } from '../../code/presentation';
 import { useCodingSession } from '../../code/useCodingSession';
 import { agentTitle } from '../agents/agentsLabels';
+import Alert from '../../components/ui/Alert';
+import Button from '../../components/ui/Button';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import { isAgentQuestion, isExternalWriteAsk, isPageQuestion } from '../asks/types';
 import type { OpenLibraryTab } from '../library/LibraryPage';
@@ -149,10 +151,11 @@ export function EngineAgentChat({ agent, inbox, authority, active = true, announ
   const unavailable = !session && !detail.loading;
   const loadError = detail.error || (unavailable ? t('agent.openFailed') : '');
   return <section className="factory-agent factory-engine-chat code-page" aria-label={name}>
-    {(error || loadError) && <div role="alert">{error || loadError}
-      {loadError && <button type="button" onClick={() => void detail.refresh()}>{t('startBox.retry')}</button>}
-    </div>}
-    {!owned && session && <p role="alert">{t('agent.openFailed')}</p>}
+    {(error || loadError) && <Alert role="alert" variant="danger" className="mx-[22px] mt-3"
+      actions={loadError && <Button size="sm" onClick={() => void detail.refresh()}>{t('startBox.retry')}</Button>}>
+      {error || loadError}
+    </Alert>}
+    {!owned && session && <Alert role="alert" variant="danger" className="mx-[22px] mt-3">{t('agent.openFailed')}</Alert>}
     {owned && <div className="code-workspace">
       <section className="code-conversation">
         <EventTimeline session={session} events={detail.events} latestEvents={detail.latestEvents} />

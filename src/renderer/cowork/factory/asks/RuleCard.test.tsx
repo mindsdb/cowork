@@ -309,3 +309,10 @@ it('keeps a rules-only heading and context line as they were', () => {
   expect(screen.getByText('from what you typed · blocks nothing')).toBeVisible();
   expect(screen.queryByText(/fact|commands it ran/)).toBeNull();
 });
+
+it('says that an answer from outside the window was refused, while the card still waits', () => {
+  const view = render(<RuleCard {...props()} ask={{ ...card, refused_at: minutesAgo(1) }} />);
+  expect(screen.getByRole('note')).toHaveTextContent(/came from outside/);
+  view.rerender(<RuleCard {...props()} ask={card} />);
+  expect(screen.queryByRole('note')).toBeNull();
+});

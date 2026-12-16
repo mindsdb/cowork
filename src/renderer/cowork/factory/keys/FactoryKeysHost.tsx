@@ -26,13 +26,15 @@ const pageShortcuts = new Map<string, PageShortcut>([
 interface ViewShortcuts {
   inbox: Pick<FactoryInbox, 'view' | 'latest'> & { load: Pick<InboxLoad, 'snapshot'> };
   pageVisible?: boolean;
+  /* A coordinator's page shows, whose Chat answers the asks with no work item. */
+  coordinatorVisible?: boolean;
   navigationKey?: string;
-  onOpenAsk?: (workItemId: string | null) => void;
+  onOpenAsk?: (ask: FactoryAsk) => void;
 }
 
 /** Only the displayed Factory view or the hosted agent above it owns keys.
     The underlying Cowork and Code panels stay mounted when covered. */
-export function FactoryKeysHost({ inbox, pageVisible = false, navigationKey, onOpenAsk }: ViewShortcuts) {
+export function FactoryKeysHost({ inbox, pageVisible = false, coordinatorVisible = false, navigationKey, onOpenAsk }: ViewShortcuts) {
   const visit = useMemo(() => ({ navigationKey }), [navigationKey]);
   const [sheetVisit, setSheetVisit] = useState<typeof visit | null>(null);
   const actions = useWorkItemActions();
@@ -45,8 +47,9 @@ export function FactoryKeysHost({ inbox, pageVisible = false, navigationKey, onO
     const { ask, epoch } = request;
     const snapshot = inbox.load.snapshot;
     const view = document.querySelector<HTMLElement>('[data-factory-key-view]');
-    const onTarget = inbox.view.kind === 'item' ? inbox.view.id === ask.work_item_id : ask.work_item_id === null;
-    if (!pageVisible || !onTarget || !view || (request.visit && request.visit !== visit) || snapshot?.epoch !== epoch ||
+    const onTarget = ask.work_item_id === null ? coordinatorVisible
+      : pageVisible && inbox.view.kind === 'item' && inbox.view.id === ask.work_item_id;
+    if (!onTarget || !view || (request.visit && request.visit !== visit) || snapshot?.epoch !== epoch ||
         !snapshot.open_asks.some(current => current.state === 'open' && current.ask_id === ask.ask_id &&
           current.opened_seq === ask.opened_seq && current.project_id === ask.project_id &&
           current.work_item_id === ask.work_item_id && isWorkItemCard(current))) {
@@ -59,7 +62,7 @@ export function FactoryKeysHost({ inbox, pageVisible = false, navigationKey, onO
     return focusAskOnceMounted(() => pending.current === request && focusAsk(view, ask, epoch, true), () => {
       if (pending.current === request) pending.current = null;
     });
-  }, [inbox, pageVisible, visit]);
+  }, [inbox, pageVisible, coordinatorVisible, visit]);
 
   useEffect(() => {
     function handle(event: KeyboardEvent) {
@@ -102,7 +105,7 @@ export function FactoryKeysHost({ inbox, pageVisible = false, navigationKey, onO
               ? inbox.latest.some(entry => entry.item.id === oldest.work_item_id && entry.item.project_id === oldest.project_id)
               : isPageQuestion(oldest) || (isAgentQuestion(oldest) && oldest.session_id))) {
             pending.current = { ask: oldest, epoch: snapshot.epoch };
-            onOpenAsk(oldest.work_item_id);
+            onOpenAsk(oldest);
           } else return;
         }
         event.preventDefault();

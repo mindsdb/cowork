@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -120,6 +122,50 @@ describe('Factory in the side bar', () => {
     } finally {
       hostMock.isWeb = true;
     }
+  });
+});
+
+describe('Factory in the side bar: the footer notice', () => {
+  const NOTICE = 'Reconnecting to Cowork’s service…';
+  const props = { ...baseProps, showFactory: true, activeWorkspace: 'factory', serverOnline: true, terminalToggle: true };
+
+  it('shows the notice above the row of controls, in the same footer, and the controls keep focus as it comes and goes', () => {
+    hostMock.isWeb = false;
+    try {
+      const view = render(<Sidebar {...props} />);
+      const settings = screen.getByRole('button', { name: 'Settings' });
+      settings.focus();
+      view.rerender(<Sidebar {...props} factoryFooterNotice={NOTICE} />);
+
+      const notice = screen.getByRole('status');
+      expect(notice).toHaveTextContent(NOTICE);
+      const row = notice.nextElementSibling;
+      expect(notice.parentElement).toHaveClass('anton-sidebar__footer');
+      expect(row).toHaveClass('anton-sidebar__footer-row');
+      expect(row).toContainElement(settings);
+      expect(row).toContainElement(screen.getByRole('button', { name: 'Terminal (⌘J)' }));
+      expect(settings).toHaveFocus();
+
+      view.rerender(<Sidebar {...props} />);
+      expect(screen.queryByRole('status')).toBeNull();
+      expect(settings).toHaveFocus();
+    } finally {
+      hostMock.isWeb = true;
+    }
+  });
+
+  it('draws no notice on the collapsed rail, or outside Factory', () => {
+    const view = render(<Sidebar {...props} collapsed factoryFooterNotice={NOTICE} />);
+    expect(screen.queryByText(NOTICE)).toBeNull();
+    view.rerender(<Sidebar {...props} activeWorkspace="cowork" factoryFooterNotice={NOTICE} />);
+    expect(screen.queryByText(NOTICE)).toBeNull();
+  });
+
+  /* happy-dom does no layout, so the rules are locked as written. */
+  it('stacks the footer and lays the controls in a row', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/renderer/cowork/styles/globals.css'), 'utf8');
+    expect(css).toMatch(/\n\.anton-sidebar__footer \{[^}]*flex-direction: column;/);
+    expect(css).toMatch(/\n\.anton-sidebar__footer-row \{\s+display: flex;\s+align-items: center;\s+gap: 6px;\s+\}/);
   });
 });
 

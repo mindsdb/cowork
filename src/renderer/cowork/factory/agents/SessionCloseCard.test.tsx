@@ -65,6 +65,18 @@ function deferred<T>() {
 const keepCalls = () => vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).endsWith('/close-request/keep'));
 
 describe("the Inbox card for an agent's request to end", () => {
+  it.each(['cards', 'rows'] as const)('says once that an answer from outside the window was refused, in %s', async (layout) => {
+    render(cards([{ ...close, refused_at: '2026-12-04T11:59:00Z' }], { layout }));
+    expect(await screen.findAllByRole('note')).toHaveLength(1);
+    expect(screen.getByRole('note')).toHaveTextContent('An answer came from outside this window. Cowork refused it.');
+    if (layout === 'cards') return;
+    /* The row's Details shows the line in place of the row's. */
+    await userEvent.click(screen.getByRole('button', { name: /Details/ }));
+    const details = within(await screen.findByRole('dialog'));
+    expect(details.getByRole('note')).toHaveTextContent('Cowork refused it.');
+    expect(document.querySelectorAll('[role="note"]')).toHaveLength(1);
+  });
+
   it("shows End agent's confirm for that agent, with its close check", async () => {
     const { tray } = await card();
     expect(screen.getByText('Build · Fix the flaky login test')).toBeVisible();

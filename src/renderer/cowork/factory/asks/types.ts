@@ -5,6 +5,7 @@ import {
   type EnginePermissionMode, type HarnessEffort, type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent, type MemoryLevel,
   type ProposalLaunchMode, type StandardKind, type StartHarness, type TrayReopenGoAnswer, type WorkKind, type WorkItemChangeOutcome, type WorkItemChangeRefusal,
 } from '../../../../shared/factory-contract';
+import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
 import type { SendReturnCause, SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import type { StartLineHeads } from '../../../../shared/factory-start-line';
 import { HARNESSES } from '../health/coverage';
@@ -777,6 +778,11 @@ export function coordinatorRoute(ask: FactoryAsk, asks: readonly FactoryAsk[]): 
     && row.project_id === ask.project_id && row.work_item_id === ask.work_item_id
     && hasOpeningSequence(row.opened_seq) && agentProposal(row)?.startable === true
     && row.proposal?.flow_agent === offered.proposal.flow_agent) ?? null;
+}
+
+/** Where an ask with no work item is answered: its project's coordinator, on the Chat. */
+export function coordinatorAskTarget(ask: FactoryAsk, storeEpoch: number | undefined): Extract<FactoryNotificationTarget, { kind: 'coordinator' }> {
+  return { kind: 'coordinator', projectId: ask.project_id, section: 'chat', askId: ask.ask_id, storeEpoch, openedSeq: ask.opened_seq ?? undefined };
 }
 
 /** Whether the window can answer this open ask now, as an ask card reads it. */

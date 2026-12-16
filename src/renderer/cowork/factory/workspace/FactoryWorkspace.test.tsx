@@ -212,7 +212,7 @@ describe('FactoryWorkspace', () => {
     }
     const bar = breadcrumbs()[0];
     expect(fireEvent.keyDown(bar, { key: 'a' })).toBe(false);
-    expect(onOpenAsk).toHaveBeenCalledExactlyOnceWith(null);
+    expect(onOpenAsk).toHaveBeenCalledExactlyOnceWith(state.open_asks[0]);
     expect(fireEvent.keyDown(bar, { key: '?' })).toBe(false);
     expect(screen.getByRole('dialog')).toBeVisible();
   });

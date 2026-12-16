@@ -567,6 +567,15 @@ function useRefusalRegistry(): [Map<string, RefusalAction | null>, RefusalRegist
   return [refusals, registry];
 }
 
+/* The fixes the popup's action row offers, one button per label, since two
+   refusals can share a fix, such as Project settings. The button runs the
+   action of the refusal that came last. */
+function refusalFixes(refusals: ReadonlyMap<string, RefusalAction | null>): RefusalAction[] {
+  const fixes = new Map<string, RefusalAction>();
+  for (const fix of refusals.values()) if (fix) fixes.set(fix.label, fix);
+  return [...fixes.values()];
+}
+
 export function HostedStartComposer({ projectId, repositories, agentFolder = null, agent, flowAgent, workKind, pick, onPick, ready, startOff, startable, claudeOnly = false, freezeContext,
   freezePick, waitingForPrefill, savedPick, children, contextPills, summary, startTip, pickSource, coordinatorTags, handoff, underStart, startLine, models, modelMeta,
   failureMessage, onStart, onNewDraft, onPendingConfirmed, heldRefusal, onReread, settingsFixed, details }: HostedStartProps) {
@@ -628,7 +637,7 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
           {startPicks}
         </div>
         <span className="factory-start__spacer" aria-hidden="true" />
-        {[...refusals].flatMap(([id, fix]) => fix ? [<Button key={id} type="button" size="sm" className="factory-ask-details__fix" onClick={fix.onClick}>{fix.label}</Button>] : [])}
+        {refusalFixes(refusals).map(fix => <Button key={fix.label} type="button" size="sm" className="factory-ask-details__fix" onClick={fix.onClick}>{fix.label}</Button>)}
         {handoff?.onNotNow && <Button type="button" size="sm" variant="subtle" className="factory-start__not-now" disabled={busy || !handoff.canDefer}
           onClick={handoff.onNotNow}>{t('handoff.notNow')}</Button>}
         {startButton}

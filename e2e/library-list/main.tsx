@@ -79,6 +79,7 @@ const FOLDER_PAGES: PageSummary[] = [
   folderPage('Login flake: the cookie parser throws', 'source', 'reports/2026-12-04-login-flake.md', '2026-12-04T12:00:00Z'),
   folderPage('Session store', 'source', 'design/Session store.md', '2026-12-02T12:00:00Z'),
   folderPage('Note 9', 'source', LONG_PATH, '2025-11-28T12:00:00Z'),
+  folderPage('An archived source', 'source', LONG_PATH.replace('n9', 'n10'), '2025-11-28T12:00:00Z', { trashed_at: MONDAY, delete_keeps_file: true }),
   folderPage('README', 'readme', 'README.md', '2026-12-03T12:00:00Z'),
   folderPage('Log', 'log', 'log.md', TODAY),
 ];

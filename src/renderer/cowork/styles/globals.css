@@ -2386,9 +2386,14 @@ body[data-skin="8bit"] .sidebar-rail__inbox { border-radius: 0; }
   border-top: 1px solid var(--line);
   padding: 8px 10px;
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: 6px;
   background: transparent;
+}
+.anton-sidebar__footer-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .backend-status-control {
   display: inline-flex;

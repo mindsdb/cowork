@@ -470,6 +470,18 @@ describe("a to-do's page", () => {
     expect(screen.queryByText('Couldn’t load this to-do.')).toBeNull();
   });
 
+  it('holds one Retry and one Back in the card of a failed load, and Back goes back', async () => {
+    sidecar();
+    const back = vi.fn();
+    render(<TodoPage entry={undefined} onBack={back}
+      load={{ snapshot: null, stale: false, failed: true, live: false, loading: false, syncedAt: null, retry } as InboxLoad} />);
+    const card = screen.getByRole('alert').parentElement!;
+    expect(within(card).getAllByRole('button').map(button => button.textContent)).toEqual(['Retry', 'Back']);
+    expect(screen.getAllByRole('button')).toHaveLength(2);
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(back).toHaveBeenCalledOnce();
+  });
+
   it('waits for a to-do the Inbox has yet to read, as after Capture opens it', () => {
     sidecar();
     const view = render(<Page state={snapshot({ work_items: [] })} />);
