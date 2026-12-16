@@ -212,6 +212,7 @@ class GridTerminal implements TypingTerminal {
   inputMark() { return 0; }
   typedSince() { return false; }
   stoppedSince() { return false; }
+  userKeysSince() { return false; }
   toolPending() { return false; }
   async inputHold() { return this.held; }
 }

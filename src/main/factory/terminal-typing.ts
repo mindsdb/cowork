@@ -109,7 +109,9 @@ export interface TypingTarget {
   toolPending(): boolean;
   /* A mark of the user's input so far, for typedSince. */
   inputMark(): number;
-  /* Whether the user pressed a key in this terminal after `mark`. */
+  /* Whether a key came to this terminal after `mark`: the user's, or for
+     the launcher's terminal also a dialog's open or close, which counts as
+     one (redirects.ts's keysSince). */
   typedSince(mark: number): boolean;
 }
 
@@ -127,7 +129,7 @@ export type TypingResult =
   | { readonly kind: 'submitted'; readonly confirmed: boolean; readonly enteredAt: string }
   /* Nothing was written. */
   | { readonly kind: 'refused'; readonly reason: 'empty' | 'command' }
-  /* Typing stopped before Enter: the user's key came, a write failed, the
+  /* Typing stopped before Enter: a key came (`user_input`, typedSince's), a write failed, the
      screen stopped allowing the next step, Enter held until holdEnterUntil
      (`enter_held`), or the pty host refused Enter (`enter_refused`). `wrote` says whether some of the message
      may be in the terminal's prompt, and `written` holds the parts that went

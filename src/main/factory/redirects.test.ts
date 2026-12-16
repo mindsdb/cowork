@@ -1622,6 +1622,26 @@ describe('keys since a mark', () => {
     expect(counter.stopKeysSince('s1', mark)).toBe(false);
   });
 
+  /* A send whose typing a dialog stopped tells the dialog from the user's
+     key by it (tray-send.ts). */
+  it("says the user pressed a key since a mark, and never for a dialog's open or close or Cowork's own keys", async () => {
+    const { counter, typeChunks } = harness();
+    const mark = counter.inputMark();
+    counter.claudeHook('s1', hookSeen('PermissionRequest', null, { toolName: 'AskUserQuestion' }));
+    counter.claudeHook('s1', hookSeen('PostToolUse'));
+    await counter.input('s1', 'fix the intro', { typedByCowork: true });
+    await counter.input('s1', ESC, { typedByCowork: true, asKey: true });
+    await typeChunks('s1', '\x1b[I');
+    expect(counter.keysSince('s1', mark)).toBe(true);
+    expect(counter.userKeysSince('s1', mark)).toBe(false);
+    await typeChunks('s1', 'a');
+    expect(counter.userKeysSince('s1', mark)).toBe(true);
+    expect(counter.userKeysSince('s2', mark)).toBe(false);
+    expect(counter.userKeysSince('s1', counter.inputMark())).toBe(false);
+    counter.forget('s1');
+    expect(counter.userKeysSince('s1', mark)).toBe(false);
+  });
+
   it.each<[string, string, string | null]>([
     ['a PermissionRequest hook', 'PermissionRequest', null],
     ['an Elicitation hook', 'Elicitation', null],

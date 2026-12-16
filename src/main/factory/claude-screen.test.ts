@@ -3,13 +3,15 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
-  SCREEN_MANIFEST, fixtureScreen, fixtureScreens, inputScreen, renderScreen, tallBoxScreen, transcriptScreen,
+  ASK_OVER_TEXT_WORDS, SCREEN_MANIFEST, askOverTextScreen, fixtureScreen, fixtureScreens, inputScreen, renderScreen, tallBoxScreen,
+  transcriptScreen,
 } from '../../../tests/helpers/claudeScreens';
 import {
   DIALOG_MARKERS,
   HOOKLESS_DIALOGS,
   boxStartOf,
   dialogHoldsSend,
+  dialogOverTextShows,
   dialogShows,
   findInputBox,
   historyKeyRecalls,
@@ -943,3 +945,40 @@ describe('the screen around a tool call that may ask', () => {
   });
 });
 
+
+/* Claude Code 2.1.348 draws a permission dialog over a box that holds text,
+   which takes no answer until the box is sent or cleared, and takes the
+   box's place once the box is empty. */
+describe("Claude Code 2.1.348's permission dialog over a box that holds text", () => {
+  const OVER_TEXT = '  Send or clear your message to answer · ctrl+s to stash';
+
+  it('reads the dialog over the words as a dialog, with the words in the box', async () => {
+    const screen = await askOverTextScreen('words');
+    expect(readInputArea(screen)?.text).toBe(ASK_OVER_TEXT_WORDS);
+    expect(readScreenVerdict(screen, 'normal')).toEqual({ kind: 'blocked', blocker: 'dialog' });
+    expect(dialogShows(screen)).toBe(true);
+    expect(dialogOverTextShows(screen)).toBe(true);
+    expect(readBoxWords(screen, [{ kind: 'typed', text: ASK_OVER_TEXT_WORDS }])).toBe('cowork');
+  });
+
+  it("reads the dialog that took the box's place after one Ctrl+U as a dialog with no box", async () => {
+    const screen = await askOverTextScreen('cleared');
+    expect(readScreenVerdict(screen, 'normal').kind).toBe('blocked');
+    expect(dialogShows(screen)).toBe(true);
+    expect(dialogOverTextShows(screen)).toBe(false);
+    expect(readBoxWords(screen, [{ kind: 'typed', text: ASK_OVER_TEXT_WORDS }])).toBe('other');
+  });
+
+  it('reads the row only as the last row over a box that holds text', () => {
+    const empty = transcriptScreen([OVER_TEXT, ''], '', 120);
+    expect(readScreenVerdict(empty, 'normal')).toEqual({ kind: 'clear' });
+    expect(dialogOverTextShows(empty)).toBe(false);
+    const quoted = transcriptScreen([OVER_TEXT, '⏺ Done.', ''], 'my draft', 120);
+    expect(readScreenVerdict(quoted, 'normal')).toEqual({ kind: 'text', glyphShown: true });
+    expect(dialogOverTextShows(quoted)).toBe(false);
+    expect(dialogShows(quoted)).toBe(false);
+    const drawn = transcriptScreen([OVER_TEXT, ''], 'my draft', 120);
+    expect(dialogOverTextShows(drawn)).toBe(true);
+    expect(dialogShows(drawn)).toBe(true);
+  });
+});

@@ -79,7 +79,7 @@
  * - Whether a key came alone in its chunk counts the chunk's keys, a
  *   terminal's own reports left out.
  *
- * Desktop main reads three more facts for a tray send (tray-send.ts):
+ * Desktop main reads these facts for a tray send (tray-send.ts):
  * - keysSince: the user pressed a key after a mark. Every key counts, a
  *   cursor key, Esc or a stop key Cowork pressed included, and so does a
  *   dialog a hook of the writer's opened (claudeHook). A terminal's own
@@ -90,6 +90,9 @@
  *   Cowork's Stop, and not the user, cut a send's typing short. Cowork's
  *   Ctrl+U, which then takes its own words back out, deletes in the prompt
  *   log as the user's does.
+ * - userKeysSince: the user's own key came after a mark, not Cowork's stop
+ *   key or a dialog's open or close, so a dialog, and not the user, cut a
+ *   send's typing short.
  * - watchTakeBack: each key in the session's terminal from Cowork's next
  *   Enter on, with the key's time, its kind and, for a key that may take
  *   Cowork's message back into the input, the screen right before it (the
@@ -584,8 +587,13 @@ export interface RedirectCounter {
   /* Whether Cowork's stop key (agent-stop.ts) went to the session's terminal
      after `mark`. keysSince counts it too. */
   stopKeysSince(sessionId: string, mark: number): boolean;
-  /* Whether the user pressed a key in the session's terminal after `mark`. */
+  /* Whether a key came to the session's terminal after `mark`: the user's,
+     Cowork's stop key, a dialog's open, or the close that counts as a key
+     (claudeHook). */
   keysSince(sessionId: string, mark: number): boolean;
+  /* Whether the user pressed a key in the session's terminal after `mark`,
+     not counting Cowork's stop key or a dialog's open or close. */
+  userKeysSince(sessionId: string, mark: number): boolean;
   /* The pty never took Cowork's latest Enter, or its receipt never came, so
      the Enter may not have submitted Cowork's words. */
   coworkEnterRefused(sessionId: string): void;
@@ -2322,6 +2330,8 @@ export function createRedirectCounter(deps: RedirectCounterDeps): RedirectCounte
   const lastKey = new Map<string, number>();
   /* For each session, the mark of Cowork's last stop key there. */
   const lastStopKey = new Map<string, number>();
+  /* The mark of each session's latest key of the user's, for userKeysSince. */
+  const lastUserKey = new Map<string, number>();
   /* Each session's take-back watches, oldest first. */
   const takeBackWatches = new Map<string, TakeBackWatch[]>();
   /* For each session whose window attests a submitted line, until when it
@@ -2529,7 +2539,10 @@ export function createRedirectCounter(deps: RedirectCounterDeps): RedirectCounte
       const keysBefore = state.keys;
       const logged = state.log.events.length;
       const submits = countSubmits(state, data);
-      if (state.keys !== keysBefore) lastKey.set(sessionId, ++marks);
+      if (state.keys !== keysBefore) {
+        lastKey.set(sessionId, ++marks);
+        lastUserKey.set(sessionId, marks);
+      }
       readEscScreens(state.log, Math.min(logged, state.log.events.length), keyScreen);
       readWatchKeys(sessionId, state.log, now, keyScreen, state.keys !== keysBefore);
       if (submits === 0) return [];
@@ -2546,6 +2559,7 @@ export function createRedirectCounter(deps: RedirectCounterDeps): RedirectCounte
       logs.delete(sessionId);
       lastKey.delete(sessionId);
       lastStopKey.delete(sessionId);
+      lastUserKey.delete(sessionId);
       takeBackWatches.delete(sessionId);
       heldSubmits.delete(sessionId);
       toolCalls.delete(sessionId);
@@ -2567,6 +2581,9 @@ export function createRedirectCounter(deps: RedirectCounterDeps): RedirectCounte
     },
     stopKeysSince(sessionId, mark) {
       return (lastStopKey.get(sessionId) ?? 0) > mark;
+    },
+    userKeysSince(sessionId, mark) {
+      return (lastUserKey.get(sessionId) ?? 0) > mark;
     },
     submitAttesting(sessionId) {
       heldSubmits.set(sessionId, deps.now().getTime() + SUBMIT_HELD_MS);

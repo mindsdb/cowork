@@ -124,7 +124,8 @@ import { holdReasonOf, isRecord, parseTraySendAnswer, readRecentPrompts, type Ta
  * follows the exit decides; with a terminal still running, its words go back
  * to their box (the returned list). A typing that stops after Cowork's first
  * key reached the terminal, or whose Enter may have gone in before the
- * terminal ended, never queues the item again: a tray send returns, and a
+ * terminal ended, never queues the item again, unless a dialog stopped it
+ * and Cowork emptied the box again (tray-send.ts, step 5): a tray send returns, and a
  * text send's record becomes `removed` with `not_delivered` and its words go
  * back to their box with that cause, since some of them may sit in the
  * agent's input. The type IPC's own typing closes the record the same way
