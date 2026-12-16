@@ -2489,6 +2489,11 @@ body[data-theme="dark"] .chrome-btn--small.is-on {
   right: 60px;
   bottom: auto;
 }
+/* New task has no panel button in that corner; its own actions sit there
+   (.home-upgrade-actions, HomeView.jsx). The row takes the corner on their
+   line and they start past it, so neither covers the other. */
+body:has(.home-upgrade-actions) .floating-toggle-row--top-right { top: 12px; right: 14px; }
+body:has(.floating-toggle-row--top-right) .home-upgrade-actions { right: 54px; }
 /* The new-task screens' Cowork | Compare | Code switch (ENG-4923). */
 .code-start-mode-row { display: flex; justify-content: flex-end; margin-top: -4px; }
 /* Switching mode fades the new view in rather than cutting to it. Opacity
