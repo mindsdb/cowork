@@ -216,6 +216,33 @@ describe('Factory Start', () => {
       expectTurnedOn(start());
     });
 
+    it('keeps the latest setup action when an earlier account lookup finishes late', async () => {
+      vi.mocked(fetchFactoryProjectConnections).mockResolvedValue(unselected);
+      let finishFirst!: (value: Awaited<ReturnType<typeof fetchDatasources>>) => void;
+      vi.mocked(fetchDatasources)
+        .mockImplementationOnce(() => new Promise(resolve => { finishFirst = resolve; }))
+        .mockResolvedValue({ connections: [{ engine: 'linear', name: 'work' }] });
+      render(<FactoryStartBox {...props} {...setup} />);
+      await fill(ticket);
+      await act(async () => { window.dispatchEvent(new Event('anton:connections-changed')); });
+      const select = await screen.findByRole('button', { name: 'Open project connections' });
+      await act(async () => finishFirst({ connections: [] }));
+      expect(select).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Connect Linear' })).toBeNull();
+    });
+
+    it('leaves a project with multiple saved Linear accounts to its existing ambiguity guidance', async () => {
+      vi.mocked(fetchFactoryProjectConnections).mockResolvedValue({
+        ...unselected, connections: [{ provider: 'linear', name: 'one' }, { provider: 'linear', name: 'two' }],
+      });
+      vi.mocked(fetchDatasources).mockResolvedValue({ connections: [] });
+      render(<FactoryStartBox {...props} {...setup} />);
+      await fill(ticket);
+      expect(fetchDatasources).toHaveBeenCalledOnce();
+      expect(screen.queryByRole('button', { name: /Connect Linear|Open project connections/ })).toBeNull();
+      expectTurnedOn(start());
+    });
+
     it('starts with the missing-connection notice showing', async () => {
       vi.mocked(fetchFactoryProjectConnections).mockResolvedValue(unselected);
       vi.mocked(fetchDatasources).mockResolvedValue({ connections: [] });
