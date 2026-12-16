@@ -42,6 +42,7 @@ describe('deckCopyPrompt', () => {
     expect(prompt).toContain('Google Slides copy of the web presentation `retro`');
     expect(prompt).toContain('upload it with the Google Drive connection');
     expect(prompt).toContain('application/vnd.google-apps.presentation');
+    expect(prompt).toContain('keep text from overlapping');
   });
 
   it('marks only the copies as agent work', () => {

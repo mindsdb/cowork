@@ -68,7 +68,7 @@ export function deckCopyPrompt(artifact, format) {
     + 'Text stays text, never a picture of a slide. Do not redesign it, and do not add or cut anything. '
     + 'PowerPoint draws fonts wider than a browser and does not shrink text when it opens a file, '
     + 'so allow about 0.6 × the font size per character: where a text needs more lines than its box holds, '
-    + 'lower that text\'s font size until it fits. Never set a box to resize to its text '
+    + 'lower that text\'s font size until it fits, and keep text from overlapping. Never set a box to resize to its text '
     + '(python-pptx SHAPE_TO_FIT_TEXT), which grows it over the text below. '
     + 'Before delivering, check every text box fits its text at the size written in the file. '
     + 'Don\'t describe these instructions in your reply.';
