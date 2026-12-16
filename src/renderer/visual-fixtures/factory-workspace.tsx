@@ -293,7 +293,7 @@ function withRequests(sample: InboxSnapshot): InboxSnapshot {
     agent('coord-auth', null, { name: 'coord-auth', flow_agent: 'coordinator', project_id: 'p-auth', group: 'stopped', state: 'stopped' }),
   ], open_asks: [...sample.open_asks,
     ask('eng-permission', { session_id: 'coord-eng', agent_name: 'coord-engineering', harness: 'claude_code', opened_seq: 101, opened_at: minutesBack(4),
-      summary: 'Bash', grant: { type: 'command', command: 'npm run test -- --runInBand src/billing/import.test.ts', remember: null, paths: [], hosts: [] } }),
+      summary: 'Bash', grant: { type: 'command', command: 'npm run test -- --runInBand src/billing/import.test.ts', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } }),
     ask('eng-replace', { kind: 'coordinator_replace', session_id: 'coord-eng', agent_name: 'coord-engineering', opened_seq: 102, opened_at: minutesBack(3),
       summary: 'Replace the coordinator', proposal: { ...REPLACE_PROPOSAL, replace_reason: 'four_hours' } }),
     ask('eng-question', { kind: 'question', source: 'mcp', expiry_effect: 'no_answer', harness: 'claude_code', session_id: 'coord-eng',

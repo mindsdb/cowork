@@ -2632,7 +2632,7 @@ describe("the coordinators' requests", () => {
   const coordinator = (sessionId: string, projectId = 'p1', fields: Partial<InboxAgent> = {}) =>
     agent(sessionId, null, { project_id: projectId, name: sessionId, flow_agent: 'coordinator', ...fields });
   const permission = (askId: string, command: string, fields: Partial<FactoryAsk> = {}) => ask(askId, {
-    session_id: 'coord-1', harness: 'claude_code', grant: { type: 'command', command, remember: null, paths: [], hosts: [] }, ...fields });
+    session_id: 'coord-1', harness: 'claude_code', grant: { type: 'command', command, paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] }, ...fields });
   const REPLACE: AskProposal = { harness: 'claude_code', effort: null, flow_agent: 'coordinator', launch_mode: 'own_login', model: null,
     ultracode: false, start_line: '', replaces: 'coord-1', proposed_by_session_id: null, proposed_by_name: null };
   const NOTE = { page_id: 'note-1', version: 2, markdown: 'Follow up with Build.', written_at: minutesAgo(31), writer_name: 'coord-1',
@@ -2688,7 +2688,7 @@ describe("the coordinators' requests", () => {
     expect(listed()).toEqual(['perm', 'terminal-only']);
     await userEvent.click(row.getByRole('button', { name: 'Allow once' }));
     expect(fetchMock()).toHaveBeenCalledWith('http://localhost/api/v1/factory/asks/perm/answer', expect.objectContaining({
-      method: 'POST', body: JSON.stringify({ decision: 'allow_once', rule: null }),
+      method: 'POST', body: JSON.stringify({ decision: 'allow_once' }),
     }));
   });
 
@@ -2730,7 +2730,7 @@ describe("the coordinators' requests", () => {
 
   const question = { kind: 'question' as const, questions: [{ text: 'Which milestone comes first?', options: [], multi_select: false, is_other: true }] };
   it.each<[string, Partial<FactoryAsk>, InboxAgent[]?]>([
-    ['a permission', { kind: 'permission', harness: 'claude_code', grant: { type: 'command', command: 'touch probe.txt', remember: null, paths: [], hosts: [] } }],
+    ['a permission', { kind: 'permission', harness: 'claude_code', grant: { type: 'command', command: 'touch probe.txt', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } }],
     ['an MCP question', { ...question, source: 'mcp', harness: 'codex_engine', expiry_effect: 'no_answer', summary: 'Which milestone comes first?' }],
     ['an Anton question', { ...question, harness: 'anton', source: 'anton_stream', conversation_id: 'coord-1', question_id: 'ask:1',
       expiry_effect: 'model_told', expires_at: minutesAgo(-10), summary: 'Which milestone comes first?' }],
@@ -2933,7 +2933,7 @@ describe("the coordinators' requests", () => {
     expect(within(requestRow(/touch a\.txt/)).getByRole('button', { name: 'Allow once' })).toBe(allowA);
     await userEvent.click(allowA);
     expect(fetchMock()).toHaveBeenCalledWith('http://localhost/api/v1/factory/asks/perm-a/answer', expect.objectContaining({
-      method: 'POST', body: JSON.stringify({ decision: 'allow_once', rule: null }),
+      method: 'POST', body: JSON.stringify({ decision: 'allow_once' }),
     }));
     expect(answers()).toEqual(['perm-a/answer']);
     leaveList();
@@ -3063,7 +3063,7 @@ describe("the coordinators' requests", () => {
     expect(billing.getByRole('button', { name: 'Coordinator · Billing' })).toBeVisible();
     await userEvent.click(billing.getByRole('button', { name: 'Deny' }));
     expect(fetchMock()).toHaveBeenCalledWith('http://localhost/api/v1/factory/asks/perm-2/answer', expect.objectContaining({
-      method: 'POST', body: JSON.stringify({ decision: 'deny', rule: null }),
+      method: 'POST', body: JSON.stringify({ decision: 'deny' }),
     }));
     await userEvent.click(within(requestRow('Which milestone comes first?')).getByRole('button', { name: 'Coordinator · Billing' }));
     expect(onOpen).toHaveBeenLastCalledWith({ kind: 'coordinator', notification: expect.objectContaining({ projectId: 'p2', askId: 'question-2' }) });
