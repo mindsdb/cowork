@@ -6,7 +6,7 @@ import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import type { WorktreeCall, WorktreePreview } from '../../../../shared/factory-worktree';
 import { readFirstStart, readLaunchOpening } from '../start/firstStart';
 import { WorkItemStartAsks } from '../start/WorkItemStartAsks';
-import { createSavedStartOpeners, SavedStartFrameContext } from './savedStartFrame';
+import { createSavedStartOpeners, SavedStartFrameContext, type SavedStartOpeners } from './savedStartFrame';
 import { workItemUuid } from './inboxFixtures';
 
 const host = vi.hoisted(() => ({
@@ -44,6 +44,13 @@ beforeEach(() => {
 
 const props = { asks: [], answer: vi.fn(), storeKey: 'owner', projectId: 'p1', workItemId: ID };
 
+/* The opener registers in an effect, which can run after the holder is on the page. */
+const openSavedStart = (openers: SavedStartOpeners) => waitFor(() => {
+  let opened = false;
+  act(() => { opened = openers.open('start-1', 10); });
+  expect(opened).toBe(true);
+});
+
 it('draws a saved first Start as its row when no frame stands in its place', async () => {
   render(<WorkItemStartAsks {...props} />);
   expect(await screen.findByRole('group', { name: /^Start Plan\?/ })).toBeVisible();
@@ -59,9 +66,7 @@ it("draws no row in the frame's place, and the frame opens its picks, whose Star
   await waitFor(() => expect(document.querySelector('.factory-ask-details__holder')).not.toBeNull());
   expect(screen.queryByRole('group', { name: /^Start Plan\?/ })).toBeNull();
   expect(frame.open('start-1', 9)).toBe(false);
-  let opened = false;
-  act(() => { opened = frame.open('start-1', 10); });
-  expect(opened).toBe(true);
+  await openSavedStart(frame);
   const details = within(await screen.findByRole('dialog'));
   const start = await details.findByRole('button', { name: 'Start' });
   await waitFor(() => expect(start).toBeEnabled());
@@ -80,7 +85,7 @@ it("keeps the Details' Start off while the stream is down, and turns it on once 
   </SavedStartFrameContext.Provider>;
   const { rerender } = render(tree(false));
   await waitFor(() => expect(document.querySelector('.factory-ask-details__holder')).not.toBeNull());
-  act(() => { openers.open('start-1', 10); });
+  await openSavedStart(openers);
   // A loaded runner can take past findBy's 1 s default to open the Details.
   const details = within(await screen.findByRole('dialog', {}, { timeout: 5000 }));
   const start = await details.findByRole('button', { name: 'Start' }, { timeout: 5000 });
