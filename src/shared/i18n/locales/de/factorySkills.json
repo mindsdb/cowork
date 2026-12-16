@@ -23,7 +23,7 @@
     "missing": "Eine erforderliche Fähigkeit fehlt: {name}",
     "cycle": "Eine Fähigkeit benötigt sich selbst",
     "missingBody": "{agent} benötigt {name}. Die Fähigkeit fehlt in der Bibliothek dieses Projekts. Start bleibt deaktiviert.",
-    "cycleBody": "{chain}. Korrigiere eine der Fähigkeiten in der Bibliothek und starte erneut.",
+    "cycleBody": "{chain}. Korrigieren Sie eine davon in der Fähigkeitenbibliothek und versuchen Sie es dann erneut.",
     "openLibrary": "Fähigkeitenbibliothek öffnen",
     "checkFailed": "Die Fähigkeiten für diesen Start konnten nicht geprüft werden",
     "skill_disabled": "{parent}: {name} ist in diesem Projekt deaktiviert.",

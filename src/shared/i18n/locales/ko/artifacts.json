@@ -447,6 +447,7 @@
   },
   "header": {
     "showInFinder": "Finder에서 보기",
+    "downloadPageOnly": "페이지만 다운로드",
     "showInFolder": "폴더에서 보기",
     "cannotEdit": "이 아티팩트는 여기서 편집할 수 없습니다",
     "refreshForEditing": "편집 도구를 불러오려면 아티팩트를 새로 고치세요",

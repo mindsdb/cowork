@@ -89,7 +89,7 @@ const SURFACES = {
     checksTab();
   },
 };
-const SUGGESTER = 'Start work suggests these picks';
+const SUGGESTER = 'Plan suggests these picks';
 const effortPill = () => screen.getByRole('button', { name: 'Effort' });
 
 describe.each(Object.entries(SURFACES))("a hand-off's suggested picks on %s", (_surface, show) => {

@@ -1,5 +1,5 @@
 import { diagnostic } from '../../../../shared/diagnostics';
-import { Fragment, useState, useEffect, useRef } from 'react';
+import { Fragment, useState, useEffect, useEffectEvent, useRef } from 'react';
 import { useId } from 'react';
 import Ico from '../../components/Icons';
 import { validateSettings, revealSettingKey, testProviders, fetchRecommendedModels } from '../../api';
@@ -406,10 +406,10 @@ function BudgetNumberField({ settingKey, value, savedValue, spec, label, setSett
   const locked = lockedValue != null;
   const showUnlimited = unlimitedLabel != null && spec.max != null;
   const isUnlimited = showUnlimited && isBudgetUnlimited(locked ? lockedValue : value, spec);
-  // The number to put back when the switch goes off. A ref, not state: it must
-  // survive re-renders without causing one, and it is read only on toggle.
-  const preToggle = useRef(null);
-  if (showUnlimited && !isUnlimited && value != null) preToggle.current = value;
+  // The number to put back when the switch goes off: the last value seen
+  // while it was off.
+  const [preToggle, setPreToggle] = useState(null);
+  if (showUnlimited && !isUnlimited && value != null && !Object.is(preToggle, value)) setPreToggle(value);
   // The input reads/writes in `spec.unitDivisor` units (millions, for
   // maxTurnTokens) — seven-digit token counts aren't something anyone wants
   // to type or read. Storage stays in natural units throughout; only the
@@ -438,7 +438,7 @@ function BudgetNumberField({ settingKey, value, savedValue, spec, label, setSett
             value={locked
               ? toDisplay(lockedValue)
               : isUnlimited
-                ? toDisplay(resolveBudgetRestore(preToggle.current, savedValue, spec))
+                ? toDisplay(resolveBudgetRestore(preToggle, savedValue, spec))
                 : toDisplay(value ?? String(fallback))}
             onChange={(e) => setSetting(settingKey, toNatural(e.target.value))}
             onBlur={(e) => {
@@ -484,7 +484,7 @@ function BudgetNumberField({ settingKey, value, savedValue, spec, label, setSett
                 settingKey,
                 on
                   ? String(spec.max)
-                  : resolveBudgetRestore(preToggle.current, savedValue, spec),
+                  : resolveBudgetRestore(preToggle, savedValue, spec),
               )}
               aria-label={unlimitedLabel}
             />
@@ -2422,8 +2422,9 @@ export default function SettingsView({
     }
   };
 
+  const endAppearancePreview = useEffectEvent(() => onAppearancePreview?.(null));
   useEffect(() => () => {
-    onAppearancePreview?.(null);
+    endAppearancePreview();
     Object.values(autoSaveTimersRef.current).forEach(clearTimeout);
     // Appearance promises automatic persistence, including when closed mid-debounce.
     Object.values(pendingAutoSavesRef.current).forEach((commit) => { commit(); });

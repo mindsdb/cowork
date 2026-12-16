@@ -162,9 +162,14 @@ export function LocalBrowserStage({
   const [squeezed, setSqueezed] = useState(false);
   const overlayOpen = useNativeOverlayOpen();
 
-  useEffect(() => {
+  // Another task's browser starts unknown until main reports it.
+  const [shownSession, setShownSession] = useState(sessionId);
+  if (shownSession !== sessionId) {
+    setShownSession(sessionId);
     setState(null);
     setExists(true);
+  }
+  useEffect(() => {
     return browser.onState((next) => {
       if (next.sessionId !== sessionId) return;
       setState(next);

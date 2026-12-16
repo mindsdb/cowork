@@ -15,7 +15,7 @@ import {
 
 const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55';
 /* The line a held plan's go carries, which is the sidecar's to word. */
-const GO_LINE = 'Your plan has the go. Go on to Code.';
+const GO_LINE = 'Your plan is approved. Go on to Code.';
 const TARGET: SidecarTarget = {
   origin: 'http://127.0.0.1:47311',
   headers: { Authorization: 'Bearer bearer-token', 'X-Cowork-App-Secret': 'secret-1', [WINDOW_PROOF_HEADER]: 'proof' },

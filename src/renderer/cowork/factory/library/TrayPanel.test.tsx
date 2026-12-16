@@ -1355,9 +1355,9 @@ describe('the page’s writer', () => {
       const panel = await openTray();
       fireEvent.click(panel.getByText('Recipient', { selector: 'summary' }));
       const writer = panel.getByRole('radio', { name: /^Build/ }).closest('label')!;
-      await waitFor(() => expect(writer).toHaveTextContent('Ended. Your notes wait for your go to reopen it.'));
+      await waitFor(() => expect(writer).toHaveTextContent('Ended. Your notes wait for your approval to reopen it.'));
       await settle();
-      if (says) expect(writer).toHaveTextContent('Ended. Your notes wait for your go to reopen it. Its harness isn’t on this laptop.');
+      if (says) expect(writer).toHaveTextContent('Ended. Your notes wait for your approval to reopen it. Its harness isn’t on this laptop.');
       else expect(writer).not.toHaveTextContent('Its harness isn’t on this laptop.');
       health.bridge = null;
     });
@@ -4860,7 +4860,7 @@ describe('a send that stalled after it left the tray', () => {
 describe('a Proposed send, whose writer ended', () => {
   const REOPEN = { ask_id: 'ask-reopen', opened_seq: 3, go: 'open' } as const;
   const COORDINATOR = { session_id: 'coord-auth', harness: 'anton', agent_name: 'Coordinator', state: 'idle' } as const;
-  const PROPOSED = 'Proposed: Build ended, so your notes wait for your go to reopen it';
+  const PROPOSED = 'Proposed: Build ended, so your notes wait for your approval to reopen it';
   const rowOf = (panel: ReturnType<typeof tray>, id: string) =>
     panel.getAllByRole('listitem').find(row => row.dataset.sendId === id) as HTMLElement;
   const buttonsOf = (row: HTMLElement) => within(row).queryAllByRole('button').map(button => button.textContent);

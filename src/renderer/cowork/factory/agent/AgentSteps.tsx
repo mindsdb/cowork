@@ -109,7 +109,7 @@ export function AgentSteps({ steps, current, signOff, onOpenAsk }: {
           onOpenAsk(waitingAsk);
           setFocusing({ ask: waitingAsk });
         }}>
-        <b>{t('history.kinds.sign_off')}</b>{translateAgents('state.needs_you')}<ChevronRight aria-hidden size={12} />
+        <b>{t('asks.kinds.sign_off')}</b>{translateAgents('state.needs_you')}<ChevronRight aria-hidden size={12} />
       </button>;
     }
     if (name === 'sign_off' && signedAt) {

@@ -263,6 +263,12 @@ describe('chartData', () => {
     expect(chartData({ type: 'chart', source: { table: 'b_gone', x: 'Region', y: ['Price'] } }, tab).missing).toBe('table');
     expect(chartData({ type: 'chart', source: { table: 'b_2', x: 'Nope', y: ['Price'] } }, tab).missing).toBe('x');
   });
+  it('names the columns it draws, the labels first, each once', () => {
+    const table = { id: 'b_t', type: 'table', rows: [], columns: [{ id: 'c_o', name: 'Owner' }, { id: 'c_p', name: 'Price' }, { id: 'c_v', name: 'Vendor' }] };
+    const drawn = (x, y) => chartData({ type: 'chart', source: { table: 'b_t', x, y } }, { blocks: [table] }).columns.map((c) => c.id);
+    expect(drawn('Vendor', ['price', 'Gone'])).toEqual(['c_v', 'c_p']);
+    expect(drawn('Price', ['Price'])).toEqual(['c_p']);
+  });
 });
 
 describe('ids and factories', () => {

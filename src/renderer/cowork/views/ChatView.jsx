@@ -125,6 +125,7 @@ import { ReportContentButton } from '../components/chat/ReportContentButton';
 import { TurnActions } from '../components/chat/TurnActions';
 import { NextSteps } from '../components/chat/NextSteps';
 import { nextStepsFor, offersNextSteps, scheduledPromptFor } from '../lib/nextSteps';
+import { shownStopReason } from '../lib/stopReasons';
 import { UserTurn } from '../components/chat/UserTurn';
 import i18n, { currentLocale, useTranslation } from '../../lib/i18n';
 import { productName } from '../../lib/deploymentBrand';
@@ -459,16 +460,13 @@ const CHAT_ORB_SIZE = 22;
 // reading column of at least 640px, its 40px gutters, and the 320px rail.
 const RAIL_DOCK_MIN_PX = 640 + 40 * 2 + 320;
 
-// Why an answer stopped early, keyed by response.completed's incomplete_details.reason,
-// or user_stopped when the turn ended on response.cancelled (someone pressed Stop).
+// The line under an answer that stopped early, for the reasons shownStopReason
+// lets through (lib/stopReasons). user_stopped is a Stop (response.cancelled).
 // Values are chat-namespace keys, translated at render.
 const INCOMPLETE_REASON_KEYS = {
   spend_ceiling: 'chatView.incomplete.spendCeiling',
   round_cap: 'chatView.incomplete.roundCap',
-  handback_budget: 'chatView.incomplete.handbackBudget',
-  handback_verifier_failure: 'chatView.incomplete.handbackVerifierFailure',
-  handback_stuck: 'chatView.incomplete.handbackStuck',
-  retry_exhausted: 'chatView.incomplete.retryExhausted',
+  time_limit: 'chatView.incomplete.timeLimit',
   question_unanswered: 'chatView.incomplete.questionUnanswered',
   content_filter: 'chatView.incomplete.contentFilter',
   user_stopped: 'chatView.incomplete.userStopped',
@@ -1026,10 +1024,13 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
   const deleted = useArtifactLiveness(artifact, { live });
   const capabilities = artifact.capabilities || listedCard?.capabilities || null;
   const [status, setStatus] = useState(null);
-  const statusTimerRef = useRef(null);
-  useLayoutEffect(() => () => {
-    if (statusTimerRef.current) clearTimeout(statusTimerRef.current);
-  }, []);
+  // `note` reads like `ok` but stays as long as an error, since it is a sentence.
+  // Each status is a new object, so a second one restarts the clock.
+  useEffect(() => {
+    if (!status) return undefined;
+    const timer = setTimeout(() => setStatus(null), status.kind === 'ok' ? 1800 : 3200);
+    return () => clearTimeout(timer);
+  }, [status]);
 
   const path = artifact.canonicalPath || artifact.file_path || artifact.path;
   const displayPath = artifact.displayPath || path;
@@ -1038,12 +1039,7 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
   const platform = host.getPlatform();
   const revealLabel = platform === 'darwin' ? t('chatView.artifactCard.showInFinder') : t('chatView.artifactCard.showInFolder');
 
-  // `note` reads like `ok` but stays as long as an error, since it is a sentence.
-  const showStatus = (kind, text) => {
-    if (statusTimerRef.current) clearTimeout(statusTimerRef.current);
-    setStatus({ kind, text });
-    statusTimerRef.current = setTimeout(() => setStatus(null), kind === 'ok' ? 1800 : 3200);
-  };
+  const showStatus = (kind, text) => setStatus({ kind, text });
 
   // An action that failed may have failed because the artifact is gone. Ask the
   // server rather than guess from the error: a 404 detail, an Electron bridge
@@ -1128,7 +1124,9 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
   const handleOpenPublished = async () => {
     try { await host.openExternal(artifact.publishedUrl); } catch {}
   };
-  const handleOpen = async () => {
+  // `view` is where the user is in a live inline page (its tab or slide,
+  // scroll, hash), for the viewer to open on the same place.
+  const openArtifact = async (view) => {
     /*
      * The branches that need no local file return before the `canAct` check, so
      * they would survive a deletion. Their buttons are not rendered in that
@@ -1144,9 +1142,6 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
        * The viewer reads the draft URL in org mode and the local bytes on
        * desktop, so it opens on either without a canonical path of its own.
        */
-      // A live inline page hands over where the user is in it (its tab or
-      // slide, scroll, hash), for the viewer to open on the same place.
-      const view = liveInline ? liveInlineViewRef.current : null;
       if (view) onOpen(artifact, { view });
       else onOpen(artifact);
       return;
@@ -1170,6 +1165,7 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
     }
     await openInDefaultApp();
   };
+  const handleOpen = () => openArtifact(null);
   const openInDefaultApp = async () => {
     if (!canAct) {
       showStatus('error', disabledReason || t('chatView.artifactCard.noPathAvailable'));
@@ -1337,7 +1333,8 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
   const versionRevisionId = superseded ? cardRevisionId(artifact) : '';
   const [versionOpen, setVersionOpen] = useState(false);
   const framed = liveInline || (!!versionRevisionId && versionOpen);
-  // The live frame's latest view report (usePreviewView), read by handleOpen.
+  // The live frame's latest view report (usePreviewView), read when the title
+  // opens the viewer: a live card has no other way in.
   const liveInlineViewRef = useRef(null);
   const primaryDisabled = needsLocalPath && !canAct;
   const primaryReason = primaryDisabled ? (disabledReason || t('chatView.artifactCard.noFilePath')) : '';
@@ -1407,7 +1404,7 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
             go. Preflight is off, so the native button chrome is reset here. */}
         <button
           type="button"
-          onClick={(e) => { e.stopPropagation(); if (canActivate) handleOpen(); }}
+          onClick={(e) => { e.stopPropagation(); if (canActivate) openArtifact(liveInline ? liveInlineViewRef.current : null); }}
           disabled={!canActivate}
           title={deleted ? t('chatView.artifactCard.deletedTitle') : (canActivate ? t('chatView.artifactCard.actionTarget', { action: activateLabel, target: artifact.title }) : noDestinationReason)}
           className="m-0 block min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-base font-semibold text-ink underline-offset-[3px] enabled:hover:underline disabled:cursor-not-allowed disabled:opacity-70"
@@ -2629,6 +2626,27 @@ export function redirectForTask(redirects, taskId) {
 // Module-level so the per-task debounce survives switching tasks (ENG-3188).
 export const warmBrowser = createBrowserWarmUp(() => provisionBrowser());
 
+/* The browser pane's footer, overlay mode only: a live region, mounted whether
+   or not anything is waiting (so its first text change is heard, not its
+   first mount), plus the visible strip while something is. A hand-over
+   gets the message and no button (no `goLabel`): its whole instruction is to
+   work in the page, so a button whose only effect takes the page away is the
+   wrong offer; a plain question's button closes the pane it sits on (each
+   panel closes itself differently) and returns to the card. */
+function BrowserWaitFooter({ announcement, message, goLabel, onGo }) {
+  return (
+    <>
+      <div className="sr-only" role="status" aria-live="polite">{announcement}</div>
+      {message && (
+        <div className="browser-panel__wait-strip">
+          <p>{message}</p>
+          {goLabel && <Button size="sm" onClick={onGo}>{goLabel}</Button>}
+        </div>
+      )}
+    </>
+  );
+}
+
 // ─── Main view ───────────────────────────────────────────────────────────
 /** Sent for the person when they click Done after the turn that handed them the browser ended. */
 export const BROWSER_DONE_MESSAGE = 'Done: I handed the browser back to you. Carry on from where you stopped.';
@@ -2855,11 +2873,12 @@ export default function ChatView({
   });
   // A doc the app brought this chat up for ("Edit with agent" or Open chat on
   // a doc from the library) opens beside it, once.
+  const openDocBeside = docSide.open;
   useEffect(() => {
     if (!dockDoc) return;
-    docSide.open(dockDoc.artifact, { tabId: dockDoc.tabId });
+    openDocBeside(dockDoc.artifact, { tabId: dockDoc.tabId });
     onDocDocked?.();
-  }, [dockDoc, docSide.open, onDocDocked]);
+  }, [dockDoc, openDocBeside, onDocDocked]);
   // A new object per Share click, so the viewer opens its panel once per click.
   const [previewShare, setPreviewShare] = useState(null);
   // Where a live inline page was when its Preview was clicked (a new object
@@ -2940,7 +2959,9 @@ export default function ChatView({
   // the running turn already shows it as "Sending…", so the chip appears only
   // if that turn ends first.
   const shownQueue = queuedMessages.filter((q) => !(q.addonOffer && isStreaming));
-  const visibleMessages = task.messages.filter((m) => m.role !== '_streaming');
+  // Memoised so the transcript memos keyed on it hold between renders that
+  // leave the messages alone.
+  const visibleMessages = useMemo(() => task.messages.filter((m) => m.role !== '_streaming'), [task.messages]);
   // Usage state (ENG-1782): decides where "Add funds" lands and whether the
   // stopped-task cards offer auto top up. Null outside the provider (tests).
   const hubUsage = useHubUsageContext();
@@ -2970,11 +2991,11 @@ export default function ChatView({
   // when messages.length changes. Replacing `_streaming` with `assistant`
   // often leaves length unchanged, which previously skipped memory refresh.
   const contextRefreshKey = useMemo(() => {
-    const msgs = task?.messages ?? [];
+    const msgs = task.messages ?? [];
     const assistants = msgs.filter((m) => m.role === 'assistant').length;
-    return `${task?.status ?? 'idle'}:${assistants}:${msgs.length}`;
-  }, [task?.status, task?.messages]);
-  const streamingMsg = task.messages.find((m) => m.role === '_streaming');
+    return `${task.status ?? 'idle'}:${assistants}:${msgs.length}`;
+  }, [task.status, task.messages]);
+  const streamingMsg = useMemo(() => task.messages.find((m) => m.role === '_streaming'), [task.messages]);
   const artifactProjectPath = task.projectPath || project?.path || '';
   // Where an inline generated image (ENG-4024) is read from: the project the
   // chat runs in, whose folder is Anton's workspace. The project's slug
@@ -3062,7 +3083,6 @@ export default function ChatView({
      tab it opened (`blankOpenedId`). */
   const [openingBrowser, setOpeningBrowser] = useState(false);
   const [blankOpenedId, setBlankOpenedId] = useState(null);
-  useEffect(() => { setOpeningBrowser(false); setBlankOpenedId(null); }, [task.id]);
   // A doc open beside the chat holds the right-hand column; the browser pane,
   // in any of its states, comes back when the doc closes.
   const docHoldsColumn = Boolean(docSide.doc);
@@ -3072,7 +3092,16 @@ export default function ChatView({
      not open: a blank page that asks where to go. The real pane takes its
      place as soon as the turn's Browser step arrives. */
   const [blankBrowser, setBlankBrowser] = useState(false);
-  useEffect(() => { setBlankBrowser(false); }, [task.id]);
+  // ChatView isn't keyed by task: a task change starts these three over, in
+  // the render that brings the new task, so its first paint has no pane left
+  // from the last one.
+  const [paneTaskId, setPaneTaskId] = useState(task.id);
+  if (paneTaskId !== task.id) {
+    setPaneTaskId(task.id);
+    setOpeningBrowser(false);
+    setBlankOpenedId(null);
+    setBlankBrowser(false);
+  }
   useEffect(() => { if (browserOpen) setBlankBrowser(false); }, [browserOpen]);
   const blankBrowserOpen = !pane && !docHoldsColumn && blankBrowser && !browserOpen && (host.isWeb || host.supportsInAppBrowser);
   const browserPaneOpen = browserOpen || blankBrowserOpen || openingBrowserOpen;
@@ -3108,8 +3137,8 @@ export default function ChatView({
   const streamingRef = useRef(isStreaming);
   useInsertionEffect(() => {
     streamingRef.current = isStreaming;
+    if (browserHandoff && isStreaming && !stoppedFromCardRef.current) heldThroughTurnRef.current = true;
   });
-  if (browserHandoff && isStreaming && !stoppedFromCardRef.current) heldThroughTurnRef.current = true;
   useEffect(() => { if (!isStreaming) stoppedFromCardRef.current = false; }, [isStreaming]);
   useEffect(() => {
     setBrowserHandoff(null);
@@ -3284,28 +3313,11 @@ export default function ChatView({
     setShownBrowserId(null);
   };
   const closeBlankBrowser = () => { openSeqRef.current += 1; setBlankBrowser(false); };
-  /* The pane's footer, overlay mode only: a live region, mounted whether or
-     not anything is waiting (so its first text change is heard, not its
-     first mount), plus the visible strip while something is. A hand-over
-     gets the message and no button: its whole instruction is to work in the
-     page, so a button whose only effect takes the page away is the wrong
-     offer; a plain question's button closes the pane it sits on (each panel
-     closes itself differently) and returns to the card. */
-  const browserWaitFooter = (closePane) => (browserPaneOverlay ? (
-    <>
-      <div className="sr-only" role="status" aria-live="polite">{browserWaitAnnouncement}</div>
-      {browserWaitMessage && (
-        <div className="browser-panel__wait-strip">
-          <p>{browserWaitMessage}</p>
-          {!browserWaitIsHandOver && (
-            <Button size="sm" onClick={() => { closePane(); scrollToBottom(); }}>
-              {tc('browser.overlayGoToQuestion')}
-            </Button>
-          )}
-        </div>
-      )}
-    </>
-  ) : null);
+  const browserWaitFooter = {
+    announcement: browserWaitAnnouncement,
+    message: browserWaitMessage,
+    goLabel: browserWaitIsHandOver ? null : tc('browser.overlayGoToQuestion'),
+  };
   const browserNode = (
     <>
       {(browserOpen || openingBrowserOpen) && (
@@ -3322,7 +3334,7 @@ export default function ChatView({
           onSend={onSend ? (text) => onSend(text) : undefined}
           onDraft={(text) => setComposerPrefill((prev) => ({ text, bump: (prev?.bump || 0) + 1, append: true }))}
           onOpenUrl={openUrlInTask}
-          footer={browserWaitFooter(closeBrowserPanel)}
+          footer={browserPaneOverlay ? <BrowserWaitFooter {...browserWaitFooter} onGo={() => { closeBrowserPanel(); scrollToBottom(); }} /> : null}
         />
       )}
       {blankBrowserOpen && (
@@ -3334,7 +3346,7 @@ export default function ChatView({
           onOpenUrl={openUrlInTask}
           onClose={closeBlankBrowser}
           dock={browserDock}
-          footer={browserWaitFooter(closeBlankBrowser)}
+          footer={browserPaneOverlay ? <BrowserWaitFooter {...browserWaitFooter} onGo={() => { closeBlankBrowser(); scrollToBottom(); }} /> : null}
         />
       )}
     </>
@@ -4769,7 +4781,7 @@ export default function ChatView({
                       />
                     );
                   })()}
-                  {m.incompleteReason && (
+                  {shownStopReason(m.incompleteReason) && (
                     // role="note": a saved answer's notice must not be announced again on every reload.
                     // A Stop is the person's own choice, so it reads as a plain note, not a warning.
                     <Alert
@@ -4779,7 +4791,7 @@ export default function ChatView({
                       className="mt-2"
                       data-testid="incomplete-reason"
                     >
-                      {t(INCOMPLETE_REASON_KEYS[m.incompleteReason] || 'chatView.incomplete.fallback')}
+                      {t(INCOMPLETE_REASON_KEYS[m.incompleteReason])}
                     </Alert>
                   )}
                 </AnswerTurn>

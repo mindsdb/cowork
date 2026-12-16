@@ -173,6 +173,7 @@
     "stopsNowAskCloses": "{count, plural, other {它会立即停止，不写备注，其待答复请求也会关闭。它的发现会保留在此工作项中。}}",
     "stopsNowAnyAskCloses": "它会立即停止，不写备注，任何待答复请求也会关闭。它的发现会保留在此工作项中。",
     "keepsGoing": "工作项会继续进行。你可以从工作项页面启动新的 {name}。如需停止并稍后恢复，请改用“停止”。",
+    "runsAgain": "工作项会继续进行：工作项页面会打开新 {name} 的“开始”，你点击后新的 {name} 才会开始。如需停止并稍后恢复，请改用“停止”。",
     "coordinatorStopsNow": "它会立即停止，不写备注。",
     "coordinatorStopsNowAskCloses": "{count, plural, other {它会立即停止，不写备注，其待答复请求也会关闭。}}",
     "coordinatorStopsNowAnyAskCloses": "它会立即停止，不写备注，任何待答复请求也会关闭。",
@@ -268,5 +269,19 @@
     "wrongWriter": "写下此页面的智能体已无法接收这些笔记。",
     "replacement": "会话记录已丢失。请在此工作项的同一步骤启动新智能体。",
     "loading": "正在读取恢复笔记…"
+  },
+  "add": {
+    "label": "在 {title} 上启动代理",
+    "title": "在此工作项上启动代理",
+    "next": "启动 {agent}",
+    "after": "在 {agent} 签核之后",
+    "afterHandoff": "在 {agent} 交接之后",
+    "starting": "正在启动…",
+    "checking": "正在检查…",
+    "checkFailed": "无法检查",
+    "again": "再次运行 {agent}",
+    "replaces": "替换 {agent} 的行",
+    "reconnecting": "Cowork 重新连接后才能启动 {agent}。请届时再试。",
+    "endAndRunAgain": "结束并再次运行"
   }
 }

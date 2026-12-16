@@ -67,7 +67,7 @@
     "sources": "Source"
   },
   "writers": {
-    "start_work": "Démarrer le travail",
+    "start_work": "Planification",
     "build": "Réalisation",
     "review": "Révision",
     "debug": "Débogage",
@@ -377,7 +377,7 @@
     "needs_you": "Il vous attend. Vos notes restent dans sa file d’envoi jusqu’à votre réponse.",
     "resume": "Il est arrêté. L’envoi le relance avec vos notes.",
     "resumeWithCoordinator": "Il est arrêté. L’envoi relance le coordinateur puis l’auteur.",
-    "endedRecipient": "Il a terminé. Vos notes attendent votre accord pour le rouvrir.",
+    "endedRecipient": "Il a terminé. Vos notes attendent votre approbation pour le rouvrir.",
     "harnessMissing": "Son harnais n’est pas installé sur cet ordinateur.",
     "held": "Vos notes attendent qu’il puisse les recevoir.",
     "oversize": "Le message contient {length} caractères. La limite est de {limit}.",

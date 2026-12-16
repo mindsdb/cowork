@@ -580,7 +580,7 @@
       "title": "Nouveau travail",
       "coordinator": {
         "label": "Utiliser un coordinateur pour le nouveau travail",
-        "description": "Démarrer lance aussi le coordinateur du projet, ou reprend un coordinateur arrêté, avant Start work.",
+        "description": "Démarrer lance aussi le coordinateur du projet, ou reprend un coordinateur arrêté, avant que « Planification » ne démarre.",
         "readFailed": "Impossible de lire le réglage du coordinateur.",
         "retry": "Réessayer",
         "saveFailed": "Impossible d’enregistrer le réglage du coordinateur. Réessayez."
@@ -594,7 +594,7 @@
       },
       "mode": {
         "label": "Mode des nouveaux éléments de travail",
-        "description": "Manuel vous attend à chaque demande. Automatique démarre chaque agent suivant avec ses choix suggérés, approuve les plans de Build, Debug et Review et valide leur travail, et répond à une question avec l’option que suggère son agent. Il vous attend pour le brouillon de Démarrer le travail, pour ce qui atteint d’autres personnes, pour une demande que ses règles ne couvrent pas, et en cas d’échec. Automatique ne fonctionne que sur MindsHub : il ne démarre aucun agent avec votre propre compte Claude ou ChatGPT, et ne répond à rien de ce qu’un tel agent demande."
+        "description": "Manuel vous attend à chaque demande. Automatique démarre chaque agent suivant avec ses choix suggérés, approuve les plans de Build, Debug et Review et valide leur travail, et répond à une question avec l’option que suggère son agent. Il vous attend pour le brouillon de « Planification », pour ce qui atteint d’autres personnes, pour une demande que ses règles ne couvrent pas, et en cas d’échec. Automatique ne fonctionne que sur MindsHub : il ne démarre aucun agent avec votre propre compte Claude ou ChatGPT, et ne répond à rien de ce qu’un tel agent demande."
       },
       "readFailed": "Impossible de lire les réglages de travail.",
       "retry": "Réessayer",

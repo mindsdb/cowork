@@ -3,7 +3,7 @@
 // the list says to send runs at once; one that can take the person's file
 // waits, editable, for them to press Send.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import HomeView from './HomeView';
@@ -29,8 +29,10 @@ let setPickDirectly;
 function Home({ onSend, onOpenGallery = null, ownWorkRequest = 0, attachments = [] }) {
   const [prefill, setPrefill] = useState(null);
   const [pick, setPick] = useState(null);
-  setPickDirectly = setPick;
-  pickFromGallery = (over = {}) => setPick({ entry: { ...entry, ...over }, send: over.start === 'send', bump: Date.now() });
+  useEffect(() => {
+    setPickDirectly = setPick;
+    pickFromGallery = (over = {}) => setPick({ entry: { ...entry, ...over }, send: over.start === 'send', bump: Date.now() });
+  }, []);
   return (
     <HomeView
       onSend={onSend}
@@ -63,7 +65,9 @@ let setHost;
 function Host({ onSend }) {
   const [state, setState] = useState({ pick: null, home: true, active: true, configReady: true, serverOnline: true, skipIntro: true });
   const [prefill, setPrefill] = useState(null);
-  setHost = (over) => setState((s) => ({ ...s, ...over }));
+  useEffect(() => {
+    setHost = (over) => setState((s) => ({ ...s, ...over }));
+  }, []);
   if (!state.home) return null;
   return (
     <HomeView

@@ -52,9 +52,9 @@ const WRITERS: WriterCase[] = [
     agent: 'Build', line: 'start-14 saved version 6 while you were editing.',
   },
   {
-    writer: 'another agent by its label, such as Start work on a work item\'s description',
+    writer: 'another agent by its label, such as Plan on a work item\'s description',
     newer: version({ kind: 'session', id: 'start-12' }, 6, 'start-12', 'start_work'),
-    agent: null, line: 'Start work saved version 6 while you were editing.',
+    agent: null, line: 'Plan saved version 6 while you were editing.',
   },
   {
     writer: 'an edit outside Cowork', newer: version({ kind: 'external', id: null }, 7), agent: 'Build',

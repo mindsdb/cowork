@@ -29,10 +29,10 @@ export function pollCustomMcpSignIn(
 ): Promise<CustomMcpWebAnswer>;
 export function customMcpFailure(status: number, body: unknown): CustomMcpWebFailure;
 export function connectedFrom(
-  data: any,
+  data: unknown,
   name: string,
 ): { ok: true; id: string; label: string; serverUrl: string; toolsOn: number; toolsUnavailable: boolean };
-export function toolsFrom(data: any): {
+export function toolsFrom(data: unknown): {
   ok: true;
   tools: Array<{ name: string; description: string; readOnly: boolean; allowed: boolean; usable: boolean; reason: string | null }>;
   revision: number | null;

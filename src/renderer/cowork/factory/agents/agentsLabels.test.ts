@@ -26,7 +26,7 @@ const ALL_WATCH_CODES: InboxAgent['watch_codes'] = ['asks_in_terminal', 'chat_un
 
 describe('agentTitle', () => {
   it('names an agent by its kind, never by its handle', () => {
-    expect(agentTitle(t, { name: 'start-work-3f9a1c2e', flow_agent: 'start_work' })).toBe('Start work');
+    expect(agentTitle(t, { name: 'start-work-3f9a1c2e', flow_agent: 'start_work' })).toBe('Plan');
     expect(agentTitle(t, { name: 'pr-review-3f9a1c2e', flow_agent: 'pr_review' })).toBe('PR review');
     /* A letter after the short ID marks another open launch of the same kind
        on the same work item, not a part, so the title adds none. */

@@ -440,7 +440,7 @@ const planAsk = (fields: Partial<FactoryAsk> = {}): FactoryAsk => ask('plan-12',
   agent_name: fixtureAgent.name, work_item_id: ITEM.id, summary: 'ExitPlanMode', plan: PLAN, opened_at: opened(2), opened_seq: 9,
   storeEpoch: 1, ...fields,
 });
-const estimatedPlan = () => planAsk({ estimate_text: '3 to 6 h of build after the go' });
+const estimatedPlan = () => planAsk({ estimate_text: '3 to 6 h of build after approval' });
 const splitPlan = () => planAsk({ source: 'sidecar', harness: 'codex_tab', estimate_text: '2 to 3 h',
   handoff: { kind: 'plan', flow_agent: 'build', report_written: true },
   parts: [{ label: 'Retry transient errors', behavior: 'Try the request again with backoff.', repository_ids: [], low_hours: 1, high_hours: 2 },

@@ -67,7 +67,7 @@
     "sources": "Fonte"
   },
   "writers": {
-    "start_work": "Avvia lavoro",
+    "start_work": "Pianificazione",
     "build": "Implementazione",
     "review": "Revisione",
     "debug": "Debug",
@@ -377,7 +377,7 @@
     "needs_you": "Ha bisogno di te. Le note restano nella coda di invio finché non rispondi.",
     "resume": "È fermo. L’invio lo riavvia con le note.",
     "resumeWithCoordinator": "È fermo. L’invio riavvia prima il coordinatore e poi l’autore.",
-    "endedRecipient": "Ha terminato. Le tue note aspettano il tuo consenso per riaprirlo.",
+    "endedRecipient": "Ha terminato. Le tue note aspettano la tua approvazione per riaprirlo.",
     "harnessMissing": "Il suo harness non è installato su questo portatile.",
     "held": "Le note attendono finché potrà riceverle.",
     "oversize": "Il messaggio contiene {length} caratteri. Il limite è {limit}.",

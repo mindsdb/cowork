@@ -12,7 +12,7 @@ afterEach(() => vi.resetAllMocks());
 
 /* The kind is the button that changes it, named for the Kind row, with Change as its tooltip. */
 const change = () => screen.getByRole('button', { name: /^Kind: / });
-/* Work item 4 at Start work, whose kind Start work picked, as the sidecar's
+/* Work item 4 at Plan, whose kind Plan picked, as the sidecar's
    `set_agent_kind_pick` leaves it. */
 const picked = (fields: Partial<InboxWorkItem> = {}) => workItem(4, { flow_step: 'start_work', work_kind_fixed: false, ...fields });
 
@@ -23,21 +23,21 @@ describe("a work item's kind of work", () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it("shows Start work's pick on a started work item as the button that changes it, with the project after it", () => {
+  it("shows Plan's pick on a started work item as the button that changes it, with the project after it", () => {
     render(<WorkItemKind item={picked({ work_kind: 'debug' })} project="general" />);
-    expect(change()).toHaveAccessibleName('Kind: Debug, picked by Start work');
+    expect(change()).toHaveAccessibleName('Kind: Debug, picked by Plan');
     expect(change()).toHaveAttribute('title', 'Change');
     expect(screen.getByText('· general')).toBeVisible();
   });
 
-  it("reads a started work item's kind as Start work's pick only when the sidecar says it isn't fixed", () => {
+  it("reads a started work item's kind as Plan's pick only when the sidecar says it isn't fixed", () => {
     const old = picked({ work_kind: 'debug' });
     delete old.work_kind_fixed;
     const { rerender } = render(<WorkItemKind item={old} project="general" />);
     expect(screen.getByText('Debug · general')).toBeVisible();
     expect(screen.queryByRole('button')).toBeNull();
     rerender(<WorkItemKind item={picked({ work_kind: 'debug' })} project="general" />);
-    expect(change()).toHaveAccessibleName('Kind: Debug, picked by Start work');
+    expect(change()).toHaveAccessibleName('Kind: Debug, picked by Plan');
     rerender(<WorkItemKind item={picked({ work_kind: 'debug', work_kind_fixed: true })} project="general" />);
     expect(screen.getByText('Debug · general')).toBeVisible();
     expect(screen.queryByRole('button')).toBeNull();
@@ -58,7 +58,7 @@ describe("a work item's kind of work", () => {
   it("shows a draft's kind as the button, with no agent's name", () => {
     render(<WorkItemKind item={workItem(4, { state: 'draft', work_kind: 'docs', work_kind_fixed: false })} />);
     expect(screen.getByText('Docs')).toBeVisible();
-    expect(screen.queryByText(/picked by Start work/)).toBeNull();
+    expect(screen.queryByText(/picked by Plan/)).toBeNull();
     expect(change()).toBeVisible();
   });
 
@@ -104,7 +104,7 @@ describe("a work item's kind of work", () => {
     await user.click(await screen.findByRole('menuitemradio', { name: 'Feature' }));
     expect(screen.queryByRole('menu')).toBeNull();
     expect(patchWorkItem).not.toHaveBeenCalled();
-    expect(change()).toHaveAccessibleName('Kind: Feature, picked by Start work');
+    expect(change()).toHaveAccessibleName('Kind: Feature, picked by Plan');
   });
 
   it('keeps Change focusable while a pick is sent, with every kind off', async () => {
@@ -132,7 +132,7 @@ describe("a work item's kind of work", () => {
     await user.click(change());
     await user.click(await screen.findByRole('menuitemradio', { name: 'Debug' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/^The kind of work can no longer change\.$/);
-    expect(screen.getByText('Feature, picked by Start work')).toBeVisible();
+    expect(screen.getByText('Feature, picked by Plan')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
