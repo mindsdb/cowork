@@ -12,7 +12,8 @@
  * After a click, type, press or select, the tab waits for the page to react
  * (settleAfterStep): a new main-frame document the step started is waited for
  * until its DOMContentLoaded, not until its resources load, then the page's
- * nodes and text must go quiet.
+ * nodes and text must go quiet with no document or fetch the step started
+ * still in flight (browser-requests.ts).
  *
  * Popups become tabs of the same task, keeping window.opener for sign-in
  * flows, and only right after an agent step or the person's own input. A
@@ -45,6 +46,7 @@ import {
   type TypingFocus,
 } from './browser-page-script';
 import { browserViewPreferences, guardNavigation, navigationAllowed, refusedDestination } from './browser-profile';
+import type { PageRequests } from './browser-requests';
 import { renderScreenshot, type Screenshot } from './browser-screenshot';
 import type { TabFactory, TabHooks, TabView, ViewBounds } from './browser-sessions';
 
@@ -59,7 +61,13 @@ export const POST_STEP_WAIT_MS = 6_000;
 const NAVIGATION_START_MS = 150;
 /* Main's own limit on a quiet request: Electron holds isolated-world scripts
    while the main frame loads, so the page's own limit may never get to run. */
-export const QUIET_HOLD_MS = 2_500;
+export const QUIET_HOLD_MS = 3_500;
+/** A request the step started stops holding the wait after this long: a
+    long poll or a hung call would hold every step. */
+export const STEP_REQUEST_MS = 3_000;
+/* How often the wait for requests looks again, so one that stops counting
+   by age ends it. */
+const REQUEST_RECHECK_MS = 250;
 
 function withTimeout<T>(work: Promise<T>, ms: number, onTimeout: () => Error): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
@@ -91,6 +99,11 @@ class StepWatch {
   navigationEnded(): void {
     if (!this.starts) return;
     this.ready = true;
+    this.wake();
+  }
+
+  /* Something a waiter checks changed: one of the step's requests ended. */
+  poke(): void {
     this.wake();
   }
 
@@ -175,6 +188,8 @@ export interface TabContext {
   session(): Session;
   /** Tells the host which tab owns a page, for downloads. */
   register(contents: WebContents, hooks: TabHooks): void;
+  /** The profile's requests in flight, by page. */
+  requests(): PageRequests | null;
 }
 
 export class ElectronTab implements TabView {
@@ -424,6 +439,10 @@ export class ElectronTab implements TabView {
     const end = Date.now() + Math.max(0, Math.min(POST_STEP_WAIT_MS, STEP_TIMEOUT_MS - (Date.now() - watch.startedAt)));
     const left = () => end - Date.now();
     const signal = settling.signal;
+    const requests = this.ctx.requests();
+    const contentsId = this.contents.id;
+    const pending = () => requests?.pending(contentsId, watch.startedAt, STEP_REQUEST_MS) ?? 0;
+    const stopWatching = requests?.watch(contentsId, () => watch.poke());
     try {
       await watch.until(() => watch.starts > 0, Math.min(NAVIGATION_START_MS, left()), signal);
       while (left() > 0 && !signal.aborted) {
@@ -435,12 +454,22 @@ export class ElectronTab implements TabView {
         ]);
         // A new document started while the page was settling: wait for it instead.
         if (watch.starts !== starts) continue;
+        /* Quiet, but a fetch the step started may still bring what it asked
+           for: wait for it, then for the page to go quiet again. */
+        if (pending() > 0) {
+          while (pending() > 0 && watch.starts === starts && left() > 0 && !signal.aborted) {
+            await watch.until(() => pending() === 0 || watch.starts !== starts, Math.min(REQUEST_RECHECK_MS, left()), signal);
+          }
+          if (pending() > 0 && watch.starts === starts) return;
+          continue;
+        }
         if (typeof outcome === 'object' && outcome.capped) diagnostic('main.browser-view', 'INFO', 'browser_view_quiet_cap');
         return;
       }
     } catch (error) {
       diagnostic('main.browser-view', 'INFO', 'browser_view_post_step_wait_failed', error);
     } finally {
+      stopWatching?.();
       if (this.settling === settling) this.settling = null;
       if (this.stepWatch === watch) this.stepWatch = null;
     }

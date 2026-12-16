@@ -761,14 +761,14 @@ describe('the quiet wait', () => {
     expect(outcome()).toEqual({ capped: false });
   });
 
-  it('ends at 2 s, capped, while the text keeps changing', async () => {
+  it('ends at 3 s, capped, while the text keeps changing', async () => {
     document.body.innerHTML = '<p>0</p>';
     const text = document.querySelector('p')!.firstChild as Text;
     vi.useFakeTimers();
     const ticking = setInterval(() => { text.data = String(Number(text.data) + 1); }, 100);
     try {
       const outcome = startQuiet();
-      await vi.advanceTimersByTimeAsync(1_999);
+      await vi.advanceTimersByTimeAsync(2_999);
       expect(outcome()).toBe('waiting');
       await vi.advanceTimersByTimeAsync(1);
       expect(outcome()).toEqual({ capped: true });

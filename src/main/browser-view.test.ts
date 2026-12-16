@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ANTON_REQUEST_TIMEOUT_MS, parseStepRequest, STEP_TIMEOUT_MS, type StepRequest } from '../shared/browser-contract';
 import type { TabHooks } from './browser-sessions';
 import { PAGE_READ_TIMEOUT_MS, PAGE_WORLD_ID } from './browser-page-script';
+import { PageRequests } from './browser-requests';
 
 /* A WebContentsView whose page answers the isolated-world reads the tab sends. */
 const electron = vi.hoisted(() => {
@@ -15,6 +16,7 @@ const electron = vi.hoisted(() => {
     destroyed = false;
     url = 'about:blank';
     world: unknown[] = [];
+    id = 7;
     mainFrame = { framesInSubtree: [] as unknown[] };
     navigationHistory = { canGoBack: () => false, canGoForward: () => false, goBack: vi.fn(), goForward: vi.fn() };
     debugger = {
@@ -80,7 +82,7 @@ vi.mock('electron', () => ({ WebContentsView: electron.WebContentsView, nativeIm
 const diagnostics = vi.hoisted(() => ({ diagnostic: vi.fn() }));
 vi.mock('../shared/diagnostics', () => diagnostics);
 
-const { ElectronTab, NAVIGATION_WAIT_MS, POST_STEP_WAIT_MS, QUIET_HOLD_MS } = await import('./browser-view');
+const { ElectronTab, NAVIGATION_WAIT_MS, POST_STEP_WAIT_MS, QUIET_HOLD_MS, STEP_REQUEST_MS } = await import('./browser-view');
 
 type Contents = InstanceType<typeof electron.FakeContents>;
 
@@ -116,10 +118,20 @@ function setup(popupAllowed = false) {
     personHolds: vi.fn(() => false),
     sessionId: vi.fn(() => 't-a'),
   };
-  const ctx = { window: () => window as unknown as BrowserWindow, session: () => ({}) as Session, register: vi.fn() };
+  /* The profile's request events, which the test sends itself. */
+  const net: Record<'send' | 'done' | 'fail', (details: object) => void> = { send: () => {}, done: () => {}, fail: () => {} };
+  const requestSession = {
+    webRequest: {
+      onSendHeaders: (listener: (details: object) => void) => { net.send = listener; },
+      onCompleted: (listener: (details: object) => void) => { net.done = listener; },
+      onErrorOccurred: (listener: (details: object) => void) => { net.fail = listener; },
+    },
+  };
+  const requests = new PageRequests(requestSession as unknown as Session);
+  const ctx = { window: () => window as unknown as BrowserWindow, session: () => ({}) as Session, register: vi.fn(), requests: () => requests };
   const tab = new ElectronTab(ctx, hooks, 'https://a.test/');
   const view = window.contentView.addChildView.mock.calls[0][0] as InstanceType<typeof electron.WebContentsView>;
-  return { tab, hooks, window, view, contents: view.webContents as Contents, ctx };
+  return { tab, hooks, window, view, contents: view.webContents as Contents, ctx, net };
 }
 
 describe('ElectronTab', () => {
@@ -625,6 +637,68 @@ describe('the wait after a step', () => {
     await vi.advanceTimersByTimeAsync(150);
     await expect(settling).resolves.toBeUndefined();
     expect(diagnostics.diagnostic).toHaveBeenCalledWith('main.browser-view', 'INFO', 'browser_view_post_step_wait_failed', expect.any(Error));
+  });
+
+  it('waits for a fetch the step started, then for the page to go quiet again', async () => {
+    const { tab, contents, net } = setup();
+    quietWith(contents, async () => ({ capped: false }));
+    vi.useFakeTimers();
+    await step(tab);
+    net.send({ id: 1, webContentsId: 7, resourceType: 'xhr' });
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(799);
+    expect(worldCalls(contents, 'quiet')).toHaveLength(1);
+    expect(ended()).toBe(false);
+    net.done({ id: 1 });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(worldCalls(contents, 'quiet')).toHaveLength(2);
+    expect(ended()).toBe(true);
+  });
+
+  it('stops waiting for a request that never answers once it is STEP_REQUEST_MS old', async () => {
+    const { tab, contents, net } = setup();
+    quietWith(contents, async () => ({ capped: false }));
+    vi.useFakeTimers();
+    await step(tab);
+    net.send({ id: 1, webContentsId: 7, resourceType: 'mainFrame' });
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(STEP_REQUEST_MS - 1);
+    expect(ended()).toBe(false);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(ended()).toBe(true);
+  });
+
+  it('counts no request from before the step, no ping and none of another tab', async () => {
+    const { tab, contents, net } = setup();
+    quietWith(contents, async () => ({ capped: false }));
+    vi.useFakeTimers();
+    net.send({ id: 1, webContentsId: 7, resourceType: 'xhr' });
+    await vi.advanceTimersByTimeAsync(1);
+    // A short step, so the request from before it is far from its age limit.
+    const running = tab.act(stepOf({ action: 'wait', ms: 1 }));
+    await vi.advanceTimersByTimeAsync(1);
+    await running;
+    net.send({ id: 2, webContentsId: 7, resourceType: 'ping' });
+    net.send({ id: 3, webContentsId: 8, resourceType: 'xhr' });
+    net.send({ id: 4, webContentsId: 7, resourceType: 'image' });
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(150);
+    expect(worldCalls(contents, 'quiet')).toHaveLength(1);
+    expect(ended()).toBe(true);
+  });
+
+  it('ends a wait for requests at once when the person takes over', async () => {
+    const { tab, contents, net } = setup();
+    quietWith(contents, async () => ({ capped: false }));
+    vi.useFakeTimers();
+    await step(tab);
+    net.send({ id: 1, webContentsId: 7, resourceType: 'xhr' });
+    const ended = settle(tab);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(ended()).toBe(false);
+    tab.abortInput();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ended()).toBe(true);
   });
 
   it('ends at once when the person takes over', async () => {

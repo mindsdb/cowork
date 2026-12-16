@@ -173,7 +173,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
      later than the maximum. */
   const QUIET_SILENCE_MS = 300;
   const QUIET_MIN_MS = 500;
-  const QUIET_MAX_MS = 2_000;
+  const QUIET_MAX_MS = 3_000;
   const viewport = { width: Math.round(win.innerWidth), height: Math.round(win.innerHeight) };
   const clean = (value: string | null | undefined, max: number): string =>
     (value || '').replace(/\s+/g, ' ').trim().slice(0, max);
