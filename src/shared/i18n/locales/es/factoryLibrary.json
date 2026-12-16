@@ -361,6 +361,7 @@
       "conversation_unknown": "Cowork nunca supo cuál es la conversación de Codex de {agent}, así que no se puede reabrir. Envía tus notas al coordinador.",
       "transcript_missing": "Ya no está la transcripción de {agent}. Reabrir vuelve a comprobarla cuando esté de vuelta, o envía tus notas al coordinador.",
       "branch_folder_removed": "Se eliminó la carpeta de la rama de {agent}, así que no se puede reabrir. Envía tus notas al coordinador.",
+      "checkout_unavailable": "La carpeta de trabajo guardada de {agent} no está disponible. Envía tus notas al coordinador.",
       "branch_held": "{holder} tiene la rama de {agent}, así que {agent} no se puede reabrir. Envía tus notas al coordinador.",
       "branch_held_unnamed": "Otro agente tiene la rama de {agent}, así que {agent} no se puede reabrir. Envía tus notas al coordinador.",
       "harness_missing": "El entorno de {agent} no está instalado en este portátil, así que no se puede reabrir. Envía tus notas al coordinador."
@@ -373,6 +374,7 @@
       "conversation_unknown": "Cowork nunca supo cuál es la conversación de Codex de {agent}, así que no se puede reabrir. Resuelve el envío o devuelve sus notas a la bandeja.",
       "transcript_missing": "Ya no está la transcripción de {agent}. Reabrir vuelve a comprobarla cuando esté de vuelta. Resuelve el envío o devuelve sus notas a la bandeja.",
       "branch_folder_removed": "Se eliminó la carpeta de la rama de {agent}, así que no se puede reabrir. Resuelve el envío o devuelve sus notas a la bandeja.",
+      "checkout_unavailable": "La carpeta de trabajo guardada de {agent} no está disponible. Resuelve el envío o devuelve sus notas a la bandeja.",
       "branch_held": "{holder} tiene la rama de {agent}, así que {agent} no se puede reabrir. Resuelve el envío o devuelve sus notas a la bandeja.",
       "branch_held_unnamed": "Otro agente tiene la rama de {agent}, así que {agent} no se puede reabrir. Resuelve el envío o devuelve sus notas a la bandeja.",
       "harness_missing": "El entorno de {agent} no está instalado en este portátil, así que no se puede reabrir. Resuelve el envío o devuelve sus notas a la bandeja."

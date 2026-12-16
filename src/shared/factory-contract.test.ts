@@ -1247,7 +1247,7 @@ describe('the factory launch contract with the sidecar', () => {
       'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
       'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable', 'extra_folder_unavailable',
       'mindshub_cost_records_pending', 'skill_unavailable', 'skill_missing', 'skill_cycle', 'skill_files_unsupported', 'skill_paging_required', 'team_sources_unreadable',
-      'reopen_unavailable', 'go_used', 'stale_passage', 'page_check_failed',
+      'reopen_unavailable', 'go_used', 'stale_passage', 'page_check_failed', 'checkout_unavailable',
     ]);
     expectTypeOf<keyof TrayReopenRequest>().toEqualTypeOf<'send_id' | 'harness_version' | 'telemetry' | 'shell_effort_override' | 'notes'>();
     expectTypeOf<TrayReopenRequest['notes']>().toEqualTypeOf<readonly TrayRetryNote[]>();
@@ -3495,11 +3495,12 @@ describe('the tray contract with the sidecar', () => {
     ]);
     expect(TRAY_HOLD_REASONS).toEqual(['needs_you', 'no_input_state', 'stopped', 'unsent_text', 'input_not_clear', 'writer_paused']);
     expect(TRAY_REMOVED_REASONS).toEqual(['removed_by_user', 'restarted', 'switched_accounts']);
-    expect(TRAY_REASONS.slice(-12, -9)).toEqual(['removed_by_user', 'restarted', 'switched_accounts']);
-    expect(TRAY_REASONS.slice(-9)).toEqual(TRAY_ATTENTION_REASONS.filter((reason) => reason !== 'tab_gone'));
-    expect(TRAY_REFUSALS.slice(-9)).toEqual([
+    expect(TRAY_REASONS.slice(-13, -10)).toEqual(['removed_by_user', 'restarted', 'switched_accounts']);
+    expect(TRAY_REASONS.at(-1)).toBe('checkout_unavailable');
+    expect(TRAY_REASONS.slice(-10, -1)).toEqual(TRAY_ATTENTION_REASONS.filter((reason) => reason !== 'tab_gone'));
+    expect(TRAY_REFUSALS.slice(-10)).toEqual([
       'send_queued', 'send_not_queued', 'send_not_retryable', 'work_item_not_found', 'reopen_unavailable', 'go_used', 'branch_not_held',
-      'skill_unavailable', 'team_sources_unreadable',
+      'skill_unavailable', 'team_sources_unreadable', 'checkout_unavailable',
     ]);
     expect(TRAY_DELIVERY_RESULTS).toEqual(['written', 'queued', 'tab_gone', 'taken_back', 'hooks_running', 'hooks_done', 'removed']);
     expect(TRAY_DELIVERED).toEqual(['to_type', 'queued', 'held', 'started', 'already_dispatched', 'proposed']);
@@ -3507,7 +3508,7 @@ describe('the tray contract with the sidecar', () => {
     /* The order is the sidecar's precedence: the first off that holds wins. */
     expect(TRAY_REOPEN_OFFS).toEqual([
       'work_item_closed', 'task_deleted', 'chat_deleted', 'coordinator_replaced', 'conversation_unknown', 'transcript_missing',
-      'branch_folder_removed', 'branch_held',
+      'branch_folder_removed', 'branch_held', 'checkout_unavailable',
     ]);
     /* The queued report keeps its members: `not_delivered` and
        `open_sends_limit` still return the send. `stopped` comes last, for a
@@ -3540,7 +3541,7 @@ describe('the tray contract with the sidecar', () => {
     expectTypeOf<NonNullable<TraySendRequest['thread_reply']>['handoff_attempt']>().toEqualTypeOf<string | undefined>();
     expectTypeOf<keyof TrayScreenRead>().toEqualTypeOf<'session_id' | 'turn'>();
     expectTypeOf<keyof TrayNoteList>().toEqualTypeOf<'notes' | 'writer' | 'coordinator' | 'returned'>();
-    expectTypeOf<keyof TrayWriter>().toEqualTypeOf<'session_id' | 'agent_name' | 'harness' | 'state'>();
+    expectTypeOf<keyof TrayWriter>().toEqualTypeOf<'session_id' | 'agent_name' | 'harness' | 'state' | 'closed_item_reopen'>();
     expectTypeOf<keyof TrayReturned>().toEqualTypeOf<'send_id' | 'agent_name' | 'reason' | 'returned_at' | 'note_count'>();
     expectTypeOf<keyof TrayRetry>().toEqualTypeOf<'screen' | 'attempt_id' | 'notes'>();
     expectTypeOf<keyof SendRecordChangedData>().toEqualTypeOf<'record_id' | 'box' | 'state' | 'reason'>();
@@ -3591,6 +3592,7 @@ describe('the tray contract with the sidecar', () => {
       '  "harnesses": list(get_args(tray.TrayWriterHarness)),',
       '  "note_list": sorted(tray.TrayNoteList.model_fields),',
       '  "writer": sorted(tray.TrayWriter.model_fields),',
+      '  "closed_item_reopen_default": tray.TrayWriter.model_fields["closed_item_reopen"].default,',
       '  "returned": sorted(tray.TrayReturned.model_fields),',
       '  "results": list(get_args(tray.TrayDeliveryResult)),',
       '  "delivered": list(get_args(tray.TrayDelivered)),',
@@ -3652,7 +3654,8 @@ describe('the tray contract with the sidecar', () => {
     expect(contract.refusals).toEqual([...TRAY_REFUSALS]);
     expect(contract.harnesses).toEqual([...TRAY_WRITER_HARNESSES]);
     expect(contract.note_list).toEqual(['coordinator', 'notes', 'returned', 'writer']);
-    expect(contract.writer).toEqual(['agent_name', 'harness', 'session_id', 'state']);
+    expect(contract.writer).toEqual(['agent_name', 'closed_item_reopen', 'harness', 'session_id', 'state']);
+    expect(contract.closed_item_reopen_default).toBe(false);
     expect(contract.returned).toEqual(['agent_name', 'note_count', 'reason', 'returned_at', 'send_id']);
     expect(contract.results).toEqual([...TRAY_DELIVERY_RESULTS]);
     expect(contract.delivered).toEqual([...TRAY_DELIVERED]);

@@ -361,6 +361,7 @@
       "conversation_unknown": "Cowork non conosce la conversazione Codex di {agent}, quindi non può essere riaperto. Invia le tue note al coordinatore.",
       "transcript_missing": "La trascrizione di {agent} non è più disponibile. Riapri la controlla di nuovo quando torna, oppure invia le tue note al coordinatore.",
       "branch_folder_removed": "La cartella del branch di {agent} è stata rimossa, quindi non può essere riaperto. Invia le tue note al coordinatore.",
+      "checkout_unavailable": "La cartella di lavoro salvata di {agent} non è disponibile. Invia le tue note al coordinatore.",
       "branch_held": "{holder} detiene il branch di {agent}, quindi {agent} non può essere riaperto. Invia le tue note al coordinatore.",
       "branch_held_unnamed": "Un altro agente detiene il branch di {agent}, quindi {agent} non può essere riaperto. Invia le tue note al coordinatore.",
       "harness_missing": "L’ambiente di {agent} non è installato su questo portatile, quindi {agent} non può essere riaperto. Invia le tue note al coordinatore."
@@ -373,6 +374,7 @@
       "conversation_unknown": "Cowork non conosce la conversazione Codex di {agent}, quindi non può essere riaperto. Risolvi l’invio o riporta le sue note nel vassoio.",
       "transcript_missing": "La trascrizione di {agent} non è più disponibile. Riapri la controlla di nuovo quando torna. Risolvi l’invio o riporta le sue note nel vassoio.",
       "branch_folder_removed": "La cartella del branch di {agent} è stata rimossa, quindi non può essere riaperto. Risolvi l’invio o riporta le sue note nel vassoio.",
+      "checkout_unavailable": "La cartella di lavoro salvata di {agent} non è disponibile. Risolvi l’invio o riporta le sue note nel vassoio.",
       "branch_held": "{holder} detiene il branch di {agent}, quindi {agent} non può essere riaperto. Risolvi l’invio o riporta le sue note nel vassoio.",
       "branch_held_unnamed": "Un altro agente detiene il branch di {agent}, quindi {agent} non può essere riaperto. Risolvi l’invio o riporta le sue note nel vassoio.",
       "harness_missing": "L’ambiente di {agent} non è installato su questo portatile, quindi {agent} non può essere riaperto. Risolvi l’invio o riporta le sue note nel vassoio."
