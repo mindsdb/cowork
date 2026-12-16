@@ -105,6 +105,18 @@ it('ignores a late project read and lets General switch from Anton to the Codex 
   await waitFor(() => expect(general.queryByText('Skipped on this build')).toBeNull());
 });
 
+it('keeps a kind\u2019s model and effort on a harness that offers them, under that harness\u2019s id', async () => {
+  const user = userEvent.setup();
+  render(<FactoryKindsPane {...kindsProps} modelMeta={{ modelEfforts: { 'opus-5-5': { efforts: ['low', 'high'] } },
+    engineCatalog: { defaultModel: 'gpt-sol-6-1', models: [{ id: 'opus-5-5', name: 'Claude Opus 5.5' }], source: 'live' } }} />);
+  await screen.findByRole('rowheader', { name: 'Refactor' });
+  await user.click(kindRow('Refactor').getByRole('button', { name: /^Claude/ }));
+  await user.click(await screen.findByRole('menuitemradio', { name: 'Codex · MindsHub' }));
+  await waitFor(() => expect(api.saveKindPick).toHaveBeenCalledExactlyOnceWith('refactor', null, {
+    harness: 'codex_engine', launch_mode: null, model: 'opus-5-5', effort: 'high', ultracode: false, mode: 'manual',
+  }));
+});
+
 it("switches a kind to the user's own Codex, which takes Codex's efforts and no Ultracode", async () => {
   const user = userEvent.setup();
   render(<FactoryKindsPane {...kindsProps} />);
