@@ -7,7 +7,7 @@
 export const BASE: string;
 
 /** A connection muted for one chat or task; a database is named by id, and one shared with the person says so. */
-export type DisabledConnection = { engine: string; name: string; datasource_id?: string; shared?: true };
+export type DisabledConnection = { engine: string; name: string; datasource_id?: number; shared?: true };
 
 /**
  * fetch() wrapper that attaches the Keycloak Bearer token in web mode (Electron
