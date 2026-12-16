@@ -344,7 +344,7 @@ describe('LaunchRefusalNote', () => {
   it.each([
     ['go_auto_skips_asks', 'anton', 'Auto can’t start Build on Anton until Anton’s write approval holds every write for a card in the Inbox.'],
     ['go_auto_skips_asks', 'claude_code', 'Auto can’t start Claude on MindsHub until Cowork can confirm this project’s settings allow Inbox asks.'],
-    ['go_auto_own_login', 'anton', "Auto doesn't start an agent on Anton with your own provider key. Click Start to launch Build."],
+    ['go_auto_own_login', 'anton', "Anton currently runs outside MindsHub. Click Start to launch Build."],
     ['go_auto_own_login', 'claude_code', "Auto doesn't start an agent on your own Claude sign-in. Click Start to launch Build."],
   ] as const)('words a %s go on %s by its harness', (go, harness, text) => {
     render(<LaunchRefusalNote agent="Build" harness={harness} refusal={{ code: 'go_refused', go }} />);

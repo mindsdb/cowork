@@ -580,7 +580,7 @@
       "pick": "Escolha uma nas Configurações do projeto"
     },
     "mode": {
-      "autoNote": "O Automático responde apenas ao que abrir daqui em diante. Com seu próprio login do Claude ou do ChatGPT, ele ainda espera por você."
+      "autoNote": "O modo Auto só responde às solicitações abertas a partir de agora. Ele só inicia o próximo agente se tanto a proposta quanto a linha do tipo de trabalho indicarem um ambiente do MindsHub. Se a linha estiver indisponível, vale a configuração padrão. Para agentes em execução no MindsHub, o modo Auto ainda pode aprovar planos, dar o aval ao trabalho e responder a perguntas com uma opção sugerida."
     },
     "startCard": {
       "kind": "Tipo",

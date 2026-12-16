@@ -4326,8 +4326,8 @@ function AppCore() {
   }, [isMobile]);
   const openBackendSettings = useCallback(() => openSettings('backend'), [openSettings]);
 
-  const openProjectKinds = useCallback((projectId) => {
-    setKindsEntry({ store: codeSkillScopeKey, projectId });
+  const openProjectKinds = useCallback((projectId, focusKind) => {
+    setKindsEntry({ store: codeSkillScopeKey, projectId, focusKind });
     setSettingsSection('factoryKinds');
     setSettingsOpen(true);
   }, [codeSkillScopeKey]);
@@ -8856,7 +8856,7 @@ function AppCore() {
               updateState={updateState}
               onUpdateAction={handleUpdateAction}
               factoryAccountKey={codeSkillScopeKey}
-              factoryKindsProjectId={kindsEntry?.store === codeSkillScopeKey ? kindsEntry.projectId : null}
+              factoryKindsEntry={kindsEntry?.store === codeSkillScopeKey ? kindsEntry : null}
               factoryModels={factoryModels}
               factoryModelMeta={factoryModelMeta}
               onOpenFactorySkills={() => openFactorySkills()}
@@ -8927,7 +8927,7 @@ function AppCore() {
                 updateState={updateState}
                 onUpdateAction={handleUpdateAction}
                 factoryAccountKey={codeSkillScopeKey}
-                factoryKindsProjectId={kindsEntry?.store === codeSkillScopeKey ? kindsEntry.projectId : null}
+                factoryKindsEntry={kindsEntry?.store === codeSkillScopeKey ? kindsEntry : null}
                 factoryModels={factoryModels}
                 factoryModelMeta={factoryModelMeta}
                 onOpenFactorySkills={() => openFactorySkills()}

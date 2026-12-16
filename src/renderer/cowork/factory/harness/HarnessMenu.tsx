@@ -1,4 +1,4 @@
-import { useId, useRef, type RefObject } from 'react';
+import { useEffect, useId, useRef, type RefObject } from 'react';
 import { Menu } from '@base-ui/react/menu';
 import { ChevronDown } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
@@ -20,6 +20,8 @@ interface HarnessMenuProps<Path extends HarnessPath> {
   agentsLabel?: 'visible' | 'hidden';
   /** Settings uses a row-sized trigger and anchors the menu to the button. */
   rowLabel?: string;
+  /** A Settings link brought the user to this row. */
+  focusOnMount?: boolean;
   /** Cowork chat puts its picker outside the frame, in the same wrapper. */
   composerWrapper?: RefObject<HTMLElement | null>;
 }
@@ -55,9 +57,15 @@ function HarnessRows<Path extends HarnessPath>({ options, value, onChange }: Pic
 }
 
 export function HarnessMenu<Path extends HarnessPath>({ availability, agent, value, onChange, disabled, compact = false,
-  agentsLabel = 'hidden', composerWrapper, rowLabel }: HarnessMenuProps<Path>) {
+  agentsLabel = 'hidden', composerWrapper, rowLabel, focusOnMount = false }: HarnessMenuProps<Path>) {
   const { t } = useTranslation('factory');
   const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const button = trigger.current;
+    if (!focusOnMount || !button || button.disabled) return;
+    button.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    button.focus({ preventScroll: true });
+  }, [focusOnMount]);
   const heading = useId();
   const options = harnessOptions(availability);
   const selected = options.find(row => row.path === value);
