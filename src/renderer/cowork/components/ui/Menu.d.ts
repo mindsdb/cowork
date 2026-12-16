@@ -35,7 +35,7 @@ export interface MenuProps {
   onOpenChange?: (open: boolean, details?: unknown) => void;
 }
 
-declare const Menu: ComponentType<MenuProps>;
+export const Menu: ComponentType<MenuProps>;
 export default Menu;
 
 /** Whether an anchored menu's fly-out stays open through this close reason. */

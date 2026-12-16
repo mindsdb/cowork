@@ -10,3 +10,12 @@ export function captureSignupWelcome(
   loc?: Pick<Location, 'search' | 'pathname' | 'hash'>,
   storage?: Storage | null,
 ): void;
+
+export const SIGNUP_FROM_DESKTOP: 'desktop';
+export const SIGNUP_FROM_WEB: 'web';
+
+/** Return the pending welcome and forget it, so it applies exactly once. */
+export function takeSignupWelcome(
+  storage?: Storage | null,
+  now?: number,
+): { from: 'desktop' | 'web' } | null;
