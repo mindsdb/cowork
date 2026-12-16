@@ -143,6 +143,17 @@ function useCreditNotices(modelIds, modelCoveredByTier = null) {
   return { notices, isBillingOwner: !!usage?.isBillingOwner, asksAdmin: asksAdminForFunds(usage), asksOwner: asksOwnerForPlan(usage) };
 }
 
+/** Tells the rail's usage gauge which models this comparison runs, while it is on screen. */
+function useGaugeCompareModels(active, a, b) {
+  const setCompareModels = useHubUsageContext()?.setCompareModels;
+  const key = active ? [a, b].filter(Boolean).join('\n') : '';
+  useEffect(() => {
+    if (!setCompareModels || !key) return undefined;
+    setCompareModels(key.split('\n'));
+    return () => setCompareModels(null);
+  }, [setCompareModels, key]);
+}
+
 function openBilling(action, isBillingOwner, trigger, consoleLink) {
   trackBillingOpened(trigger);
   host.openExternal(consoleLink(usageActionUrl(action, { isBillingOwner })));
@@ -624,6 +635,7 @@ export function useNewComparison(active, { models, modelMeta }) {
   const { t } = useTranslation('artifacts');
   const [sides, setSides] = useState(NO_SIDES);
   const credits = useCreditNotices(active ? [sides.a.model, sides.b.model] : [], modelMeta?.modelCoveredByTier);
+  useGaugeCompareModels(active, sides.a.model, sides.b.model);
   const creditNotice = active ? compareCreditNotice(credits.notices) : null;
   // A side that could not run at all would stop on its first step.
   const ready = Boolean(active && sides.a.model && sides.b.model && !creditNotice?.blocks);
@@ -990,6 +1002,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
   // side that happens to be free, which would make the two diverge.
   const names = namesFor(models, sides.a, sides.b);
   const credits = useCreditNotices([sides.a?.model, sides.b?.model], modelMeta?.modelCoveredByTier);
+  useGaugeCompareModels(true, sides.a?.model, sides.b?.model);
   const consoleLink = useConsoleLink();
   // A side whose state is unknown may still be mid-turn: its cost waits too.
   const holding = Object.fromEntries(SIDE_LABELS.map((label) => [label, !!busy[label] || !!unknown[label]]));

@@ -12,6 +12,7 @@ import { buildCustomConnectorRequest } from './lib/customConnectorRequest';
 import { isAntonConfigError, normalizeAntonError } from './lib/antonErrors';
 import { mergeTasksFromServer } from './lib/mergeTasks';
 import { createTaskListRefresher, startedCids } from './lib/taskListRefresh';
+import { keepsTurnWithoutText } from './lib/stopReasons';
 import { resolveConversationLoadState } from './lib/conversationLoadingGate';
 import { mergeMessagePage, reconcilePaginationState, knownRowIds } from './lib/mergeMessagePage';
 import {
@@ -3221,7 +3222,7 @@ function AppCore() {
           if (configErrorInBody) {
             return { ...t, status: 'idle', messages: [...msgs, { role: 'provider_required', _replyToUserId: questionId }] };
           }
-          return finalContent || (finalIncompleteReason === 'user_stopped' && finalSteps.length > 0)
+          return finalContent || keepsTurnWithoutText(finalIncompleteReason, finalSteps)
             ? { ...t, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
                 _replyToUserId: questionId,
@@ -4117,19 +4118,30 @@ function AppCore() {
     composerModel: selectedModel,
   });
   const gaugeCoveredByTier = gaugeModel ? settings.modelCoveredByTier?.[gaugeModel] ?? null : null;
+  // A comparison on screen runs two models; CompareView reports them here so
+  // the gauge reads both instead of the composer's pick.
+  const [gaugeCompareModels, setGaugeCompareModels] = useState(null);
+  const gaugeModels = useMemo(() => (
+    effectiveWorkspaceMode !== 'code' && gaugeCompareModels?.length
+      ? gaugeCompareModels.map((id) => ({ id, coveredByTier: settings.modelCoveredByTier?.[id] ?? null }))
+      : null
+  ), [effectiveWorkspaceMode, gaugeCompareModels, settings.modelCoveredByTier]);
   const hubUsageCtx = useMemo(() => ({
     usage: hubUsage,
     providerType: providerValueToType(settings.planningProvider) || 'minds-cloud',
     refresh: refreshHubUsage,
     model: gaugeModel,
     coveredByTier: gaugeCoveredByTier,
+    models: gaugeModels,
+    setCompareModels: setGaugeCompareModels,
+    modelLabels: settings.modelLabels,
     // Code tasks always run on MindsHub (Codex needs a MindsHub connection),
     // whatever provider chat uses, so in Code the gauge reads MindsHub usage.
     gaugeProviderType: effectiveWorkspaceMode === 'code' ? 'minds-cloud' : null,
     // Known before any usage read answers (the poll waits for this account), so
     // per-organization dismissals never fall back to the shared key on mount.
     organizationId: codeAccountUser?.orgId ?? null,
-  }), [hubUsage, settings.planningProvider, refreshHubUsage, gaugeModel, gaugeCoveredByTier, effectiveWorkspaceMode, codeAccountUser?.orgId]);
+  }), [hubUsage, settings.planningProvider, refreshHubUsage, gaugeModel, gaugeCoveredByTier, gaugeModels, settings.modelLabels, effectiveWorkspaceMode, codeAccountUser?.orgId]);
   // A finished turn spent allowance the cached usage predates, so it reads
   // past the sidecar's cache. A Code turn spends the same allowance and balance.
   const refreshUsageAfterTurn = useCallback(() => refreshHubUsage({ fresh: true }), [refreshHubUsage]);
@@ -4825,7 +4837,7 @@ function AppCore() {
           if (configErrorInBody) {
             return { ...t, id: finalId, renamedFrom: t.id, status: 'idle', messages: [...msgs, { role: 'provider_required' }] };
           }
-          return finalContent || (finalIncompleteReason === 'user_stopped' && finalSteps.length > 0)
+          return finalContent || keepsTurnWithoutText(finalIncompleteReason, finalSteps)
             ? { ...t, id: finalId, renamedFrom: t.id, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
                 content: finalContent,
@@ -5384,7 +5396,7 @@ function AppCore() {
           if (configErrorInBody) {
             return { ...t, status: 'idle', messages: [...msgs, { role: 'provider_required' }] };
           }
-          return finalContent || (finalIncompleteReason === 'user_stopped' && finalSteps.length > 0)
+          return finalContent || keepsTurnWithoutText(finalIncompleteReason, finalSteps)
             ? { ...t, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
                 content: finalContent,
@@ -6384,7 +6396,7 @@ function AppCore() {
           // finished message instead of vanishing with the live row (ENG-3554).
           const leavingTake = t.messages.find((m) => m.role === '_streaming')?.firstTake?.text || '';
           const msgs = markActivityDone(removeThinkingPlaceholder(stripStreaming(t.messages)));
-          return finalContent || (finalIncompleteReason === 'user_stopped' && finalSteps.length > 0)
+          return finalContent || keepsTurnWithoutText(finalIncompleteReason, finalSteps)
             ? { ...t, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
                 content: finalContent,
