@@ -57,7 +57,7 @@ export function AgentMailBadge({ agent, loopSender }: { agent: InboxAgent; loopS
 
   const current = outcome?.batch === batch && outcome?.session === agent.session_id ? outcome?.result : null;
   const feedback = queued ? t('tray.sent.states.queued', { ns: 'factory' })
-    : current?.kind === 'typed' ? t('tray.sent.states.' + current.state, { ns: 'factory', agent: agent.name })
+    : current?.kind === 'typed' ? t('tray.sent.states.' + current.state, { ns: 'factory', agent: agentTitle(t, agent) })
       : current?.kind === 'failed' || current?.kind === 'refused' ? t('mail.deliveryFailed') : null;
   if (!text && !feedback && !showUnread) return null;
   return <div className="relative z-10 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-2">

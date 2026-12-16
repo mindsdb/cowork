@@ -2217,24 +2217,33 @@ it('filters work items by open rules, shows their chip and opens the card on an 
   expect(within(main).getByRole('heading', { name: 'Build wants to remember 1 rule' })).toBeVisible();
 });
 
-it('names a rule card’s and an ended card’s agent by its kind, and opens the rule’s source as that agent’s', async () => {
+it.each(['rule', 'ended', 'plan'])('names the agent of a %s card by its kind, in its Details too', async card => {
   const handle = 'build-8cb51212';
   state.sessions = state.sessions.map(row => row.session_id === 'b1' ? { ...row, name: handle } : row);
   const item = state.sessions.find(row => row.session_id === 'b1')!.work_item_id;
-  state.open_asks = [
-    ask('rule-8', { kind: 'rule_proposal', session_id: 'b1', agent_name: handle, work_item_id: null,
+  const cards: Record<string, FactoryAsk> = {
+    rule: ask('rule-8', { kind: 'rule_proposal', session_id: 'b1', agent_name: handle, work_item_id: null,
       rules: [{ slot: 'rules', rule_kind: 'always', text: 'Log retries.', quote: 'please log each retry', quote_turn_id: 't1',
         scope: 'project', replaces: null, learned_by_anton: false }] }),
-    ask('ended-8', { kind: 'next_agent', session_id: 'b1', agent_name: handle, work_item_id: item, opened_seq: 38,
+    ended: ask('ended-8', { kind: 'next_agent', session_id: 'b1', agent_name: handle, work_item_id: item, opened_seq: 38,
       summary: 'Build ended without a hand-off.', handoff: { kind: 'ended', flow_agent: 'build', report_written: false } }),
-  ];
+    plan: ask('plan-8', { kind: 'plan_review', source: 'hook', harness: 'claude_code', session_id: 'b1', agent_name: handle, work_item_id: item,
+      opened_seq: 37, summary: 'ExitPlanMode', handoff: null, plan: '## Retry the sync job', answerable_in: ['inbox', 'tab'] }),
+  };
+  state.open_asks = [cards[card]];
   render(<Window />);
   await openStream();
   const main = screen.getByRole('main');
-  await userEvent.click(within(main).getByRole('button', { name: 'B runs' }));
-  expect(within(main).getByRole('heading', { name: 'Build wants to remember 1 rule' })).toBeVisible();
-  expect(within(main).getByRole('button', { name: /^You, to Build/ })).toBeVisible();
-  expect(main).not.toHaveTextContent(handle);
+  await userEvent.click(await within(main).findByRole('button', { name: /^B runs/ }));
+  if (card === 'rule') {
+    expect(within(main).getByRole('heading', { name: 'Build wants to remember 1 rule' })).toBeVisible();
+    expect(within(main).getByRole('button', { name: /^You, to Build/ })).toBeVisible();
+  } else {
+    const details = within(main).queryByRole('button', { name: 'Details' });
+    if (details) await userEvent.click(details);
+    expect(main).toHaveTextContent(/Build/);
+  }
+  expect(document.body.innerHTML.replaceAll(/data-[a-z-]+="[^"]*"/g, '')).not.toContain(handle);
 });
 
 it('projects one outside edit onto each open project item and closes every projection on the first answer', async () => {

@@ -13,6 +13,7 @@ import Button from '../../components/ui/Button';
 import Collapsible from '../../components/ui/Collapsible';
 import { shortcut } from '../../lib/shortcutLabel';
 import { dateTitle, dayLabel, duration } from '../inbox/inboxLabels';
+import { holderNames } from '../agents/agentNames';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { useNow } from '../inbox/useNow';
 import { acceptsFactoryShortcut } from '../keys/factoryKeys';
@@ -704,7 +705,7 @@ function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTra
     <p className={`${STATE_LINE} ${tone}`} data-reason={why ? reason ?? undefined : undefined}>{state}</p>
     {off && <p className={`${STATE_LINE} text-ink-2`} data-reopen-off={off}>
       {library((alone ? 'traySent.reopenOffAlone.' : 'traySent.reopenOff.')
-        + (off === 'branch_held' && !proposed?.held_by ? 'branch_held_unnamed' : off), { agent, holder: proposed?.held_by })}
+        + (off === 'branch_held' && !proposed?.held_by ? 'branch_held_unnamed' : off), { agent, holder: proposed?.held_by && holderNames(t, snapshot?.sessions ?? [], proposed.held_by) })}
     </p>}
     {!returned && send.harness === 'anton' && send.state === 'read' && <p className={STATE_LINE}>{library('trayDelivery.typedChat')}</p>}
     {(waits || typing) && onQueueAct && <QueuedSend send={send} act={onQueueAct} typing={typing} />}

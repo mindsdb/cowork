@@ -34,6 +34,7 @@ import { PRIORITIES } from '../keys/workItemActions';
 import { pageGroup, pageWorkItemLabel, readPage, type PageSummary } from '../library/pages';
 import { CalendarGlyph } from '../parts/glyphs';
 import { requestTodoStart } from '../start/todoStart';
+import { agentNameOf } from '../agents/agentNames';
 import { askCoordinator, useCaptureCoordinatorLine } from '../coordinator/askCoordinator';
 import { captureTodo, WorkItemRequestError } from '../workItems';
 import { parseCaptureTitle, type CaptureProjectName, type CaptureTitleWord, type ParsedCaptureTitle } from './captureTitle';
@@ -395,7 +396,8 @@ function CaptureForm({ opening, storeKey, projects, defaultProjectId, onOpenItem
         </Button>
       </div>
       {coordinator.line && <p className="factory-capture__coordinator">
-        {t(coordinator.line.kind === 'asks' ? 'capture.coordinator.asks' : 'capture.coordinator.queues', { coordinator: coordinator.line.name })}
+        {t(coordinator.line.kind === 'asks' ? 'capture.coordinator.asks' : 'capture.coordinator.queues', 
+          { coordinator: agentNameOf(t, [], { name: coordinator.line.name, flowAgent: 'coordinator' }) })}
       </p>}
     </div>
   </Modal>;

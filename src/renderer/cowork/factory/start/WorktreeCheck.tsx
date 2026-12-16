@@ -8,6 +8,7 @@ import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import { EndAgentConfirm } from '../agents/EndAgentConfirm';
+import { holderNames } from '../agents/agentNames';
 import { agentTitle } from '../agents/agentsLabels';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import '../launch/launch-checks.css';
@@ -107,20 +108,22 @@ export function WorktreeCheck({ call, agent, onHolderEnded }: {
 }) {
   const { t, i18n } = useTranslation('factory');
   const refusalText = useRefusalText();
+  const sessions = useInboxSnapshot()?.sessions ?? [];
   if (call === undefined) return null;
   if (call.kind === 'unreachable') return <p className="factory-launch-checks__check" data-level="warning" role="status">{t('worktree.checkFailed')}</p>;
   if (call.kind === 'refused') return <p className="factory-launch-checks__check" data-level="refusal" role="alert">{refusalText(call)}</p>;
   const preview = call.value;
   const list = new Intl.ListFormat(i18n.language, { type: 'conjunction' });
   const ports = Object.entries(preview.ports).map(([name, port]) => `${name} ${port}`);
+  const heldBy = preview.held_by && holderNames(t, sessions, preview.held_by);
   const holder = preview.held_by && (preview.holder_busy ? 'worktree.busy' : preview.holder_background ? 'worktree.background' : 'worktree.idle');
   return <div className="factory-launch-checks [overflow-wrap:anywhere]" aria-live="polite">
     {ports.length > 0 && <p className="factory-launch-checks__check">{t('worktree.ports', { ports: list.format(ports) })}</p>}
     {endsOnlyByEndAgent(preview) ? <p className="factory-launch-checks__check" data-level="warning">
-      {t('worktree.codexHolder', { holder: preview.held_by, agent })}
+      {t('worktree.codexHolder', { holder: heldBy, agent })}
       <EndHolder holder={preview} onEnded={onHolderEnded} />
     </p> : holder && <p className="factory-launch-checks__check" data-level={preview.holder_busy ? 'warning' : undefined}>
-      {t(holder, { agent: preview.held_by })}</p>}
+      {t(holder, { agent: heldBy })}</p>}
     {preview.uncommitted.map(({ repo, paths, more }) => <p key={repo} className="factory-launch-checks__check">
       {t('worktree.uncommitted', { repo, files: list.format(more > 0 ? [...paths, t('worktree.moreFiles', { count: more })] : paths) })}
     </p>)}
@@ -145,6 +148,7 @@ export function ReclaimWorktree({ sessionId, name, call, refresh }: {
   const { t } = useTranslation('factory');
   const { t: agents } = useTranslation('factoryAgents');
   const folderRefusalText = useRefusalText();
+  const sessions = useInboxSnapshot()?.sessions ?? [];
   const refusalText = (refusal: WorktreeCallRefused) => refusal.error === ENGINE_RECORDS_DELETED
     ? agents('chat.recordsDeleted', { name }) : folderRefusalText(refusal);
   const [pending, setPending] = useState(false);
@@ -153,12 +157,13 @@ export function ReclaimWorktree({ sessionId, name, call, refresh }: {
   if (call.kind === 'unreachable') return <p role="status">{t('worktree.reconnecting')}</p>;
   if (call.kind === 'refused') return <p role="alert">{refusalText(call)}</p>;
   const state = call.value;
+  const heldBy = state.held_by && holderNames(t, sessions, state.held_by);
   if (endsOnlyByEndAgent(state)) return <p>
-    <span role="status">{t('worktree.resumeCodexHolder', { holder: state.held_by })}</span>
+    <span role="status">{t('worktree.resumeCodexHolder', { holder: heldBy })}</span>
     <EndHolder holder={state} onEnded={refresh} />
   </p>;
   return <div>
-    <p role="status">{state.held_by ? t(state.holder_busy ? 'worktree.resumeBusy' : 'worktree.resumeHolder', { agent: state.held_by })
+    <p role="status">{heldBy ? t(state.holder_busy ? 'worktree.resumeBusy' : 'worktree.resumeHolder', { agent: heldBy })
       : t('worktree.resumeNeeded')}</p>
     <Button size="sm" disabled={pending || state.holder_busy} onClick={async () => {
       setPending(true);

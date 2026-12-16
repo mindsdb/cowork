@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { sharedTranslator } from '../../../lib/i18n';
 import { agent, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
-import { agentNameOf, agentNamesTogether, agentNumber } from './agentNames';
+import { agentNameOf, agentNamesTogether, agentNumber, holderNames } from './agentNames';
 
 const t = sharedTranslator('factory');
 const build = agent('b1', workItemUuid(1), { name: 'build-8cb51212' });
@@ -34,6 +34,10 @@ it.each([
   ['coord-docs', null], ['build-12', null],
 ])('reads the number of %s', (name, number) => {
   expect(agentNumber(name)).toBe(number);
+});
+
+it('names each holder of a folder by its kind, once for two of one kind', () => {
+  expect(holderNames(t, inbox.sessions, 'build-8cb51212, build-8cb51212-b, gone-99999999')).toBe('Build, gone-99999999');
 });
 
 describe('agentNamesTogether', () => {

@@ -150,6 +150,16 @@ describe('the Messages tab', () => {
     }
   });
 
+  it('names both agents of a stopped loop by kind', async () => {
+    const build = agent('build', null, { name: 'build-8cb51212', unread_mail: 2, mail_badge: 'loop_stopped' });
+    const review = agent('review', null, { name: 'review-8cb51212', flow_agent: 'review' });
+    read.mockResolvedValue(result([message], { loop_sender: { name: review.name } }));
+    render(<InboxSnapshotProvider value={snapshot({ sessions: [build, review] })}>
+      <AgentMessages {...props} name={build.name} agent={build} />
+    </InboxSnapshotProvider>);
+    expect(await screen.findByText(/Build and Review messaged each other 3 times/)).toBeVisible();
+  });
+
   it('keeps the current conversation separate from a late read of another session', async () => {
     let finish!: (answer: ReturnType<typeof result>) => void;
     read.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; })).mockResolvedValueOnce(result([]));

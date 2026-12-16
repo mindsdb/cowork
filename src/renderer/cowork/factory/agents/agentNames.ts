@@ -46,6 +46,13 @@ function titleOf(t: Translate, agent: { name: string; flow_agent: string }): str
   return agent.flow_agent ? agentTitle(t, agent) : agent.name;
 }
 
+/* The names of the agents that hold a branch's folder, which the sidecar
+   joins with ", " (held_by in cowork-server's
+   cowork/factory/branch_worktrees.py). */
+export function holderNames(t: Translate, sessions: readonly NamedSession[], heldBy: string): string {
+  return [...new Set(heldBy.split(', ').map(name => agentNameOf(t, sessions, { name })))].join(', ');
+}
+
 /* Which agent of its kind on its work item a session name says it is: 1 for
    build-3f9a1c2e, 2 for build-3f9a1c2e-b and 27 for build-3f9a1c2e-27. Null
    for a name of another shape, such as a coordinator's. */
