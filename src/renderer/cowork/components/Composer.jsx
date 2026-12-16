@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useInsertionEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { projectLabel } from '../lib/projectLabel';
 import Ico from './Icons';
 import { ComposerFrame } from './chat/ComposerFrame';
@@ -473,9 +473,10 @@ export default function Composer({
   // default" on both role models. The pill leads with "Default", which
   // sends no effort, so it never names a level the question won't run at.
   const operatorPicker = modelPickerMode() !== 'off';
+  const modelId = model?.id;
   const operatorLevels = useMemo(
-    () => (operatorPicker ? operatorEffortLevels(model?.id && model.id !== MODEL_ROUTER_ID ? model.id : null) : []),
-    [operatorPicker, model?.id],
+    () => (operatorPicker ? operatorEffortLevels(modelId && modelId !== MODEL_ROUTER_ID ? modelId : null) : []),
+    [operatorPicker, modelId],
   );
 
   // Drop a pick the current model does not offer, so the pill never names a
@@ -597,7 +598,7 @@ export default function Composer({
       },
       ...catalogOptions,
     ];
-  }, [models, modelMeta, effort, isClaudeCode, onOpenSettings, operatorPicker, operatorModels, t]);
+  }, [models, modelMeta, effort, isClaudeCode, onOpenSettings, operatorPicker, operatorModels, t, setModelMenuOpen]);
 
   // True once the picked model isn't valid for Claude Code — nothing
   // picked yet, or still Model Router (hidden from the picker once this
@@ -732,8 +733,7 @@ export default function Composer({
   const slashItems = useMemo(() => {
     if (!slashOpen) return [];
     const builtins = [
-      { id: 'add-files', label: 'add-files', hint: t('composer.slash.openFilePicker'), kind: 'action',
-        run: () => fileRef.current?.click() },
+      { id: 'add-files', label: 'add-files', hint: t('composer.slash.openFilePicker'), kind: 'action' },
     ];
     const currentProject = project?.name;
     const skillRows = (allSkills || [])
@@ -780,7 +780,8 @@ export default function Composer({
       const next = value.slice(0, start) + value.slice(caret);
       pendingCaretRef.current = start;
       setValue(next);
-      requestAnimationFrame(() => { try { item.run?.(); } catch { /* noop */ } });
+      // The one action row opens the file picker.
+      requestAnimationFrame(() => { try { fileRef.current?.click(); } catch { /* noop */ } });
       return;
     }
     const mention = '/' + item.name + ' ';
@@ -790,7 +791,7 @@ export default function Composer({
       pendingCaretRef.current = caretAfter;
       setValue(value.slice(0, start) + mention + value.slice(caret));
     }
-  }, [value]);
+  }, [value, setValue]);
 
   // Task-mode change (select from the pill row or clear via the chip) moves
   // focus into the textarea: the user's next act is typing, and for a screen
@@ -868,11 +869,12 @@ export default function Composer({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefill?.bump]);
+  // handleSend is declared further down; the ref holds this render's.
+  const handleSendRef = useRef(null);
   useEffect(() => {
     if (pendingSendRef.current === null || value !== pendingSendRef.current) return;
     pendingSendRef.current = null;
-    handleSend();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    handleSendRef.current();
   }, [value, sendTick]);
 
   // Close the open meta-pill menu on any press that isn't on the menu
@@ -1096,6 +1098,7 @@ export default function Composer({
       setPendingSends(new Set(sendsInFlightRef.current));
     }
   };
+  useInsertionEffect(() => { handleSendRef.current = handleSend; });
 
   useEffect(() => () => {
     const rec = recognitionRef.current;

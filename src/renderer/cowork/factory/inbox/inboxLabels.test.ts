@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { changeLocale, sharedTranslator } from '../../../lib/i18n';
 import {
-  calendarDate, closedLabel, dateTitle, dayLabel, dayTitle, dueDayLabel, newLineText, progressLabel, remindedWhen, stateLabel, type Translate,
+  calendarDate, closedLabel, dateTitle, dayLabel, dayTitle, dueDayLabel, newLineText, progressLabel, remindedWhen, stateLabel, stepLabel, type Translate,
 } from './inboxLabels';
 import { agent, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxWorkItem } from './inboxModel';
@@ -259,12 +259,40 @@ describe('remindedWhen', () => {
   });
 });
 
+describe('stepLabel', () => {
+  const inbox = sharedTranslator('factoryInbox') as Translate;
+  const label = (fields: Partial<InboxWorkItem>) => stepLabel(inbox, buildEntries(snapshot({ work_items: [workItem(1, fields)] }))[0]);
+
+  it('names the agent and its step', () => {
+    expect(label({ flow_step: 'build', agent_step: 'code' })).toBe('Build · Code');
+    expect(label({ flow_step: 'build', agent_step: null })).toBe('Build');
+  });
+
+  it("reads a step named as its agent once, as Answer's one step", () => {
+    expect(label({ work_kind: 'general', flow_step: 'answer', agent_step: 'answer' })).toBe('Answer');
+  });
+
+  it("says a done work item's last agent is signed off, whatever step it reported last", () => {
+    expect(label({ state: 'done', flow_step: 'review', agent_step: null, closed_reason: 'done' })).toBe('Review · Signed off');
+    expect(label({ state: 'done', flow_step: 'review', agent_step: 'fix_plan', closed_reason: 'done' })).toBe('Review · Signed off');
+    expect(label({ work_kind: 'general', state: 'done', flow_step: 'answer', agent_step: 'answer', closed_reason: 'done' }))
+      .toBe('Answer · Signed off');
+  });
+
+  it('keeps the reported step on a work item marked done before its last step, which nobody signed off', () => {
+    expect(label({ state: 'done', flow_step: 'build', agent_step: 'code', closed_reason: 'done' })).toBe('Build · Code');
+    expect(label({ state: 'done', flow_step: 'build', agent_step: null, closed_reason: 'done' })).toBe('Build');
+    /* Plan is a kindless work item's only step until it picks the kind. */
+    expect(label({ work_kind: null, state: 'done', flow_step: 'start_work', agent_step: null, closed_reason: 'done' })).toBe('Plan');
+  });
+});
+
 describe('progressLabel', () => {
   const inbox = sharedTranslator('factoryInbox');
   const label = (fields: Partial<InboxWorkItem>) => progressLabel(inbox, buildEntries(snapshot({ work_items: [workItem(12, fields)] }))[0]);
 
   it("never reads Picks: a stored picks step reads as the agent's first step", () => {
-    expect(label({ work_kind: 'feature', flow_step: 'build', agent_step: 'picks' })).toBe('Build · Plan');
+    expect(label({ work_kind: 'feature', flow_step: 'build', agent_step: 'picks' })).toBe('Build · Build plan');
     expect(label({ work_kind: 'debug', flow_step: 'review', agent_step: 'picks' })).toBe('Review · Verify');
     expect(label({ work_kind: 'feature', flow_step: 'build', agent_step: 'code' })).toBe('Build · Code');
   });

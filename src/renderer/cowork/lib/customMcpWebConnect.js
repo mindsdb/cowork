@@ -70,7 +70,7 @@ export function nudgeCustomMcpSignIns(Channel = globalThis.BroadcastChannel) {
  *   nextNudge: () => Promise<void>, keepPopup: boolean}}
  */
 export function beginCustomMcpSignIn(win = window, Channel = globalThis.BroadcastChannel) {
-  let popup = null;
+  let popup;
   try { popup = win.open('', '_blank'); } catch { popup = null; }
   if (popup) {
     try { popup.opener = null; } catch { /* a closed pop-up */ }

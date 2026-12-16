@@ -7,6 +7,7 @@
 import i18n, { currentLocale, formatList } from '../../../lib/i18n';
 import type { FlowAgent, InboxNewLineCode, InboxNewLineParams } from '../../../../shared/factory-contract';
 import { ruleItemsPhrase } from '../asks/ruleItemCounts';
+import { flowFor } from '../flow';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { catalogModelName, modelName } from '../agent/agentPage';
 import type { PartTimeKind } from '../parts/PartTime';
@@ -119,11 +120,19 @@ export function stepWords(step: string): string {
 }
 
 /* "Build · Plan" from the work item's flow_step and agent_step, or null
-   when it has neither. */
+   when it has neither. A work item done on the last step of its kind's flow
+   reads "Review · Signed off", whatever step it reported last. One the user
+   marked done on an earlier step, or before Start work picked its kind,
+   keeps the step its agent reported last, since nobody signed that agent
+   off. A step named as its agent is, as Answer's one step is, reads once:
+   "Answer". */
 export function stepLabel(t: Translate, entry: InboxEntry): string | null {
   const { agent, step } = entry.progress;
-  const parts = [agent && t('agents.' + agent), step && t('steps.' + step, { defaultValue: stepWords(step) })];
-  const shown = parts.filter((part): part is string => Boolean(part));
+  const { state, work_kind: kind } = entry.item;
+  const signedOff = state === 'done' && agent !== null && kind !== null && flowFor(kind).at(-1) === agent;
+  const stepText = signedOff ? t('progress.signedOff')
+    : step && step !== agent ? t('steps.' + step, { defaultValue: stepWords(step) }) : null;
+  const shown = [agent && t('agents.' + agent), stepText].filter((part): part is string => Boolean(part));
   return shown.length ? shown.join(' · ') : null;
 }
 

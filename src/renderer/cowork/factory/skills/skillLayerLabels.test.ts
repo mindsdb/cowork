@@ -133,7 +133,7 @@ describe('skillLines', () => {
       { skill: 'kickoff-ticket', layer: 'team', text: 'Build runs the team’s kickoff-ticket (replaces the built-in).' },
     ]);
     expect(skillLines(LAYERS, AUTH_PROJECT_ID, 'start_work', 'security', 'codex_engine')).toEqual([
-      { skill: 'security', layer: 'managed', text: 'Start work runs your organization’s security (replaces the built-in).' },
+      { skill: 'security', layer: 'managed', text: 'Plan runs your organization’s security (replaces the built-in).' },
     ]);
   });
 

@@ -42,7 +42,7 @@
       "notifyWhen": "Mich benachrichtigen, wenn",
       "dock": "Dock-Symbol",
       "asks": "Ein Agent braucht Sie",
-      "asksHelp": "Er hat eine Frage, wartet auf Ihre Freigabe oder hat einen Plan fertig.",
+      "asksHelp": "Er fragt Sie etwas, wartet auf Ihre Genehmigung oder sein Plan ist fertig.",
       "failures": "Etwas schlägt fehl",
       "failuresHelp": "Ein Agent bricht mit einem Fehler ab oder die CI für den PR einer Aufgabe schlägt fehl.",
       "notes": "Ein Agent antwortet auf Ihre Notizen",
@@ -140,9 +140,9 @@
     "description": "Arbeit beschreiben oder einen Link zu einem Linear- oder GitHub-Issue einfügen",
     "placeholder": "Den instabilen Login-Test reparieren",
     "kind": "Art der Arbeit",
-    "noKind": "„Arbeit starten“ wählt",
-    "noKindName": "Art: „Arbeit starten“ wählt",
-    "noKindLead": "Ohne gewählte Art schlägt „Arbeit starten“ bei der Übergabe eine vor, und Sie können sie auf der Seite des Arbeitselements ändern.",
+    "noKind": "Automatisch",
+    "noKindName": "Art: automatisch",
+    "noKindLead": "Ohne gewählte Art schlägt „Planung“ bei der Übergabe eine vor, und Sie können sie auf der Seite des Arbeitselements ändern.",
     "offReasons": {
       "project": "Wählen Sie ein Projekt, um zu starten.",
       "text": "Beschreiben Sie die Arbeit, um zu starten."
@@ -188,7 +188,7 @@
       "invalidInput": "Prüfen Sie die Beschreibung und die Repository-Einstellungen des Projekts und versuchen Sie es erneut.",
       "existingItem": "Diese Anfrage gehört bereits zu einem Arbeitselement. Öffnen Sie es im Posteingang.",
       "updatePageNotFound": "Diese Seite ist nicht mehr in der Bibliothek. Entfernen Sie ihre Adresse, um ohne sie zu starten.",
-      "updatePageNotInText": "Die Adresse der Seite steht nicht mehr im Text, daher würde der Agent ohne sie starten. Starten Sie erneut.",
+      "updatePageNotInText": "Die Adresse der Seite steht nicht mehr im Text, daher würde der Agent ohne sie starten. Fügen Sie sie wieder ein und klicken Sie dann auf „Starten“.",
       "notADraftTodo": "Dieses To-do wurde bereits gestartet oder geschlossen.",
       "todoGone": "Dieses To-do gibt es nicht mehr."
     },
@@ -220,7 +220,7 @@
       "resumes": "„Starten“ setzt auch den Koordinator von {project} fort.",
       "missed": "Der Koordinator von {project} wurde nicht gestartet.",
       "openPage": "Öffnen Sie seine Seite, um ihn zu starten.",
-      "changed": "Der Koordinator von {project} hat sich geändert. Prüfen Sie die Zeile unter „Starten“ und klicken Sie erneut auf „Starten“."
+      "changed": "Der Koordinator von {project} hat sich geändert. Prüfen Sie die Zeile unter „Starten“ und klicken Sie dann auf „Starten“."
     }
   },
   "trySample": {
@@ -328,9 +328,9 @@
     "kinds": {
       "permission": "Berechtigung",
       "question": "Frage",
-      "plan_review": "Plan",
+      "plan_review": "Plangenehmigung",
       "next_agent": "Nächster Agent",
-      "sign_off": "Ihre Freigabe",
+      "sign_off": "Freigabe",
       "reaches_people": "Erreicht andere Personen",
       "rule_proposal": "Regelvorschlag",
       "work_item_change": "Änderung am Arbeitselement",
@@ -439,7 +439,7 @@
     "plan": {
       "keepPlanning": "Weiter planen",
       "approveFix": "Korrekturplan genehmigen",
-      "approveBuild": "Build-Plan genehmigen",
+      "approveBuild": "Umsetzungsplan genehmigen",
       "fixQuestion": "Korrekturplan von {agent} genehmigen?",
       "questionNoAgent": "Plan genehmigen?",
       "ready": "Der Plan von {agent} ist fertig",
@@ -459,7 +459,7 @@
       "keys": "Mit Tab wechseln Sie zwischen den Schaltflächen · Esc schließt es ohne Antwort",
       "openPlan": "Plan öffnen",
       "waiting": "Wartet seit {time}",
-      "noteNotTyped": "{agent} hat Ihre Freigabe für den Plan, aber Cowork hat Ihre Ergänzung nicht in sein Terminal eingegeben.",
+      "noteNotTyped": "{agent} hat Ihre Genehmigung für den Plan, aber Cowork hat Ihre Ergänzung nicht in sein Terminal eingegeben.",
       "yourInput": "Ihre Ergänzung",
       "withInput": "Mit Ihrer Ergänzung",
       "untyped": {
@@ -487,7 +487,7 @@
           "moved_on": "Der Plan von {agent} wurde zuerst in seinem Terminal beantwortet, daher hat Cowork Ihre Ergänzung nicht eingegeben. Geben Sie sie dort selbst ein.",
           "hold_lost": "Der Plan von {agent} wartet jetzt in seinem Terminal, daher hat Cowork Ihre Ergänzung nicht eingegeben. Beantworten Sie den Plan dort und geben Sie dann Ihre Ergänzung selbst ein."
         },
-        "answerFailed": "Cowork konnte nicht bestätigen, dass {agent} Ihre Freigabe für den Plan hat, daher hat es Ihre Ergänzung nicht eingegeben. Sobald {agent} Ihre Freigabe hat, geben Sie Ihre Ergänzung selbst in seinem Terminal ein."
+        "answerFailed": "Cowork konnte nicht bestätigen, dass {agent} Ihre Genehmigung für den Plan hat, daher hat es Ihre Ergänzung nicht eingegeben. Sobald {agent} Ihre Genehmigung hat, geben Sie Ihre Ergänzung selbst in seinem Terminal ein."
       }
     }
   },
@@ -770,19 +770,18 @@
     "resume": "Fortsetzen",
     "resumeAgent": "{agent} fortsetzen",
     "resumeFailed": "Dieser Agent konnte nicht fortgesetzt werden.",
-    "trustHooks": "Codex fragt Sie vor jedem git push und jedem Schreibzugriff auf GitHub erst, wenn es den Hooks von Cowork vertraut. Wählen Sie in Codex „Trust all and continue“ oder vertrauen Sie ihnen in /hooks, und starten Sie dann erneut. Codex wurde ohne Startzeile geöffnet.",
-    "trustHooksResume": "Codex fragt Sie vor jedem git push und jedem Schreibzugriff auf GitHub erst, wenn es den Hooks von Cowork vertraut. Wählen Sie in Codex „Trust all and continue“ oder vertrauen Sie ihnen in /hooks, und starten Sie dann erneut. Erneut starten setzt seine Unterhaltung fort.",
-    "trustHooksNotListed": "Die Hooks von Codex sind ausgeschaltet oder nicht geladen: Codex führt keinen der Hooks von Cowork auf und kann Sie daher nicht vor einem git push oder einem Schreibzugriff auf GitHub fragen. Schalten Sie die Hooks in der config.toml von Codex ein und starten Sie dann erneut. Codex wurde ohne Startzeile geöffnet.",
-    "trustHooksNotListedResume": "Die Hooks von Codex sind ausgeschaltet oder nicht geladen: Codex führt keinen der Hooks von Cowork auf und kann Sie daher nicht vor einem git push oder einem Schreibzugriff auf GitHub fragen. Schalten Sie die Hooks in der config.toml von Codex ein und starten Sie dann erneut. Erneut starten setzt seine Unterhaltung fort.",
-    "trustHooksNoWriteAsks": "Codex führt die Hooks von Cowork erst aus, wenn es ihnen vertraut. Wählen Sie in Codex „Trust all and continue“ oder vertrauen Sie ihnen in /hooks, und starten Sie dann erneut. Cowork hat für diesen Agenten keinen Worktree angelegt, daher fragt Codex Sie hier nicht vor einem git push oder einem Schreibzugriff auf GitHub. Codex wurde ohne Startzeile geöffnet.",
-    "trustHooksNoWriteAsksResume": "Codex führt die Hooks von Cowork erst aus, wenn es ihnen vertraut. Wählen Sie in Codex „Trust all and continue“ oder vertrauen Sie ihnen in /hooks, und starten Sie dann erneut. Cowork hat für diesen Agenten keinen Worktree angelegt, daher fragt Codex Sie hier nicht vor einem git push oder einem Schreibzugriff auf GitHub. Erneut starten setzt seine Unterhaltung fort.",
-    "startAgain": "Erneut starten",
-    "startAgainFailed": "Dieser Agent konnte nicht erneut gestartet werden.",
-    "startAgainUntrusted": "Codex vertraut den Hooks von Cowork noch nicht. Vertrauen Sie ihnen in Codex und starten Sie dann erneut.",
-    "startAgainNotListed": "Die Hooks von Codex sind noch ausgeschaltet oder nicht geladen. Schalten Sie sie in der config.toml von Codex ein und starten Sie dann erneut.",
+    "trustHooks": "Codex fragt Sie vor jedem git push und jedem Schreibzugriff auf GitHub erst, wenn es den Hooks von Cowork vertraut. Wählen Sie in Codex „Trust all and continue“ oder vertrauen Sie ihnen in /hooks, und klicken Sie dann auf „Starten“. Codex wurde ohne Startzeile geöffnet.",
+    "trustHooksResume": "Codex fragt Sie vor jedem git push und jedem Schreibzugriff auf GitHub erst, wenn es den Hooks von Cowork vertraut. Wählen Sie in Codex „Trust all and continue“ oder vertrauen Sie ihnen in /hooks, und klicken Sie dann auf „Fortsetzen“. „Fortsetzen“ setzt seine Unterhaltung fort.",
+    "trustHooksNotListed": "Die Hooks von Codex sind ausgeschaltet oder nicht geladen: Codex führt keinen der Hooks von Cowork auf und kann Sie daher nicht vor einem git push oder einem Schreibzugriff auf GitHub fragen. Schalten Sie die Hooks in der config.toml von Codex ein und klicken Sie dann auf „Starten“. Codex wurde ohne Startzeile geöffnet.",
+    "trustHooksNotListedResume": "Die Hooks von Codex sind ausgeschaltet oder nicht geladen: Codex führt keinen der Hooks von Cowork auf und kann Sie daher nicht vor einem git push oder einem Schreibzugriff auf GitHub fragen. Schalten Sie die Hooks in der config.toml von Codex ein und klicken Sie dann auf „Fortsetzen“. „Fortsetzen“ setzt seine Unterhaltung fort.",
+    "trustHooksNoWriteAsks": "Codex führt die Hooks von Cowork erst aus, wenn es ihnen vertraut. Wählen Sie in Codex „Trust all and continue“ oder vertrauen Sie ihnen in /hooks, und klicken Sie dann auf „Starten“. Cowork hat für diesen Agenten keinen Worktree angelegt, daher fragt Codex Sie hier nicht vor einem git push oder einem Schreibzugriff auf GitHub. Codex wurde ohne Startzeile geöffnet.",
+    "trustHooksNoWriteAsksResume": "Codex führt die Hooks von Cowork erst aus, wenn es ihnen vertraut. Wählen Sie in Codex „Trust all and continue“ oder vertrauen Sie ihnen in /hooks, und klicken Sie dann auf „Fortsetzen“. Cowork hat für diesen Agenten keinen Worktree angelegt, daher fragt Codex Sie hier nicht vor einem git push oder einem Schreibzugriff auf GitHub. „Fortsetzen“ setzt seine Unterhaltung fort.",
+    "startAgainFailed": "Dieser Agent konnte nicht gestartet werden.",
+    "startAgainUntrusted": "Codex vertraut den Hooks von Cowork noch nicht. Vertrauen Sie ihnen in Codex und versuchen Sie es dann erneut.",
+    "startAgainNotListed": "Die Hooks von Codex sind noch ausgeschaltet oder nicht geladen. Schalten Sie sie in der config.toml von Codex ein und versuchen Sie es dann erneut.",
     "startAgainUnread": "Cowork konnte Codex nicht fragen, ob es den Hooks von Cowork vertraut. Versuchen Sie es erneut.",
     "pickHint": "In der Auswahl von Codex ist die Unterhaltung dieses Agents die, die mit dieser Zeile beginnt. Beginnt keine so, wurde die Startzeile dieses Agents nie ausgeführt: Drücken Sie Esc und fügen Sie sie ein.",
-    "planGoNotTyped": "Cowork hat {agent} mit der Freigabe für seinen Plan neu gestartet, die Freigabe aber nicht in sein Terminal eingegeben. Wartet {agent} noch an seiner Eingabeaufforderung, fügen Sie diese Zeile dort ein.",
+    "planGoNotTyped": "Cowork hat {agent} mit genehmigtem Plan erneut gestartet, die Genehmigung aber nicht in sein Terminal eingegeben. Wartet {agent} noch an seiner Eingabeaufforderung, fügen Sie diese Zeile dort ein.",
     "claudeCode": "Claude Code",
     "claudeCodeVersion": "Claude Code {version}",
     "codex": "Codex",
@@ -856,7 +855,9 @@
         "picksRefused": "Die Auswahl für {agent} konnte nicht gespeichert werden: Claude Code akzeptiert dieses Modell oder diesen Aufwand nicht.",
         "draftUnread": "Ihr nicht gesendeter Text für {agent} konnte nicht geladen werden. Was Sie hier eingeben, behält Cowork nach einem Neustart nicht."
       }
-    }
+    },
+    "trustStart": "Starten",
+    "trustResume": "Fortsetzen"
   },
   "quitDialog": {
     "title": "Cowork beenden?",
@@ -926,15 +927,15 @@
       "not_main_frame": "Starten geht nur im Hauptfenster von Cowork.",
       "launch_running": "{agent} startet bereits.",
       "antonTooOld": "Anton {installed} ist für Factory zu alt",
-      "antonUpdate": "Factory benötigt Anton {required} oder neuer. Aktualisieren Sie Anton unter Einstellungen › Backend und starten Sie ihn dann erneut.",
+      "antonUpdate": "Factory benötigt Anton {required} oder neuer. Aktualisieren Sie Anton unter Einstellungen › Backend und versuchen Sie es dann erneut.",
       "antonNotInstalled": "Anton ist im Dienst von Cowork nicht installiert",
       "antonMissingSupport": "Anton {installed} bietet nicht die Worktree-Unterstützung, die Factory benötigt",
       "antonInstallSupported": "Installieren Sie {required} oder einen späteren Build, der sie bietet.",
       "anton_start_failed": "Anton konnte nicht starten. Versuchen Sie es erneut.",
-      "anton_git_source_unwritable": "Anton kann Änderungen in einem Repository außerhalb dieses Projekts nicht zum Commit vormerken. Öffnen Sie das Repository als Projektordner und starten Sie erneut.",
-      "anton_port_name_not_supported": "Anton kann einen konfigurierten Port nicht an seine Zellen weitergeben. Benennen Sie den Port in den Projekteinstellungen um und starten Sie erneut.",
-      "anton_too_old": "Anton im Dienst von Cowork kann keine Factory-Agenten ausführen. Aktualisieren Sie Anton unter Einstellungen › Backend und starten Sie dann erneut.",
-      "antonPortName": "Anton kann den Port {port} nicht an seine Zellen weitergeben. Benennen Sie ihn in den Projekteinstellungen um und starten Sie erneut.",
+      "anton_git_source_unwritable": "Anton kann Änderungen in einem Repository außerhalb dieses Projekts nicht zum Commit vormerken. Öffnen Sie das Repository als Projektordner und versuchen Sie es dann erneut.",
+      "anton_port_name_not_supported": "Anton kann einen konfigurierten Port nicht an seine Zellen weitergeben. Benennen Sie den Port in den Projekteinstellungen um und versuchen Sie es dann erneut.",
+      "anton_too_old": "Anton im Dienst von Cowork kann keine Factory-Agenten ausführen. Aktualisieren Sie Anton unter Einstellungen › Backend und versuchen Sie es dann erneut.",
+      "antonPortName": "Anton kann den Port {port} nicht an seine Zellen weitergeben. Benennen Sie ihn in den Projekteinstellungen um und versuchen Sie es dann erneut.",
       "anton_start_unconfirmed": "Cowork konnte nicht bestätigen, ob Anton gestartet ist. Versuchen Sie es erneut, um diesen Start zu prüfen.",
       "anton_worktree_not_ready": "Der Arbeitsbaum des Agenten ist noch nicht bereit. Versuchen Sie es erneut.",
       "engine_start_failed": "Die Engine konnte nicht starten. Versuchen Sie es erneut.",
@@ -983,7 +984,7 @@
       "port_name_reserved": "ein Port-Name des Projekts würde eine Variable ersetzen, die der Agent braucht",
       "permission_changed": "der Berechtigungsmodus des Code-Projekts hat sich geändert, nachdem diese Karte ihn angezeigt hat",
       "own_login_changed": "seine Laufzeitumgebung läuft jetzt mit Ihrer eigenen Anmeldung oder Ihrem eigenen Schlüssel, und dort startet Auto keinen Agenten. Starten Sie ihn selbst",
-      "sideload_unconfirmed": "er würde ohne Skills und die Werkzeuge von Cowork starten, und dieser Start hat nicht gezeigt, warum. Starten Sie erneut, um die Warnung zu sehen",
+      "sideload_unconfirmed": "er würde ohne Skills und die Werkzeuge von Cowork starten, und dieser Start hat nicht gezeigt, warum. Klicken Sie auf „Starten“, um die Warnung zu sehen",
       "extra_folder_unavailable": "einer der zusätzlichen Ordner des Projekts fehlt, wurde verschoben oder ist nicht lesbar"
     },
     "projectSettings": "Projekteinstellungen"
@@ -1043,7 +1044,8 @@
       "done": "Fertig {value}",
       "failed": "Fehlgeschlagen {value}",
       "dropped": "Verworfen {value}",
-      "combined": "Zusammengeführt {value}"
+      "combined": "Zusammengeführt {value}",
+      "ended": "Beendet {value}"
     },
     "group": {
       "count": "{shown} / {total}",
@@ -1191,6 +1193,7 @@
       "minutesAgo": "vor {count} Min.",
       "hoursAgo": "vor {count} Std.",
       "states": {
+        "proposed": "Vorgeschlagen: {agent} wurde beendet, daher warten Ihre Notizen auf Ihre Genehmigung zum Wiederöffnen",
         "sending": "Wird gesendet…",
         "typed": "In {agent} eingegeben",
         "next_step": "{agent} liest sie bei seinem nächsten Schritt",
@@ -1312,13 +1315,13 @@
     "start": "Koordinator starten",
     "notNow": "Nicht jetzt",
     "cardTitle": "Einen Koordinator für {project} starten?",
-    "cardBody": "Er beobachtet die Arbeitselemente dieses Projekts, beantwortet Ihre Fragen und schlägt Änderungen vor. Ohne Ihre Zustimmung ändert er nichts.",
+    "cardBody": "Er beobachtet die Arbeitselemente dieses Projekts, beantwortet Ihre Fragen und schlägt Änderungen vor. Ohne Ihre Genehmigung ändert er nichts.",
     "startFailed": "Der Koordinator konnte nicht gestartet werden. Versuchen Sie es erneut.",
     "checkRepositories": "Prüfen Sie die Repository-Einstellungen des Projekts und versuchen Sie es erneut.",
     "placeholder": "Frag den Koordinator",
     "noMessages": "Noch keine Nachrichten.",
     "terminalWaits": "Das Terminal des Koordinators erscheint hier, sobald er startet.",
-    "started": "{agent} für {title} gestartet, nach Ihrer Zustimmung",
+    "started": "{agent} für {title} gestartet, nach Ihrer Genehmigung",
     "messages": "Nachrichten",
     "replyFrom": "{sender} · {time}",
     "reopen": "Öffnen Sie die Seite des Koordinators erneut im Cowork-Fenster und versuchen Sie es noch einmal."
@@ -1505,12 +1508,12 @@
     "for": "Für",
     "allProjects": "alle Ihre Projekte",
     "editSkills": "In Skills bearbeiten",
-    "intro": "Jede Arbeitsart ist ein Skill. Ihre Zeile legt mit denselben Menüs wie im Startdialog die Auswahl für „Arbeit starten“ fest. Sie bestimmt auch den Startmodus neuer Arbeitselemente.",
+    "intro": "Jede Arbeitsart ist ein Skill. Ihre Zeile legt mit denselben Menüs wie im Startdialog die Auswahl für „Planung“ fest. Sie bestimmt auch den Startmodus neuer Arbeitselemente.",
     "projectPriority": "Die Zeile für dieses Projekt hat hier Vorrang vor Ihrer projektübergreifenden Zeile.",
     "enginePriority": "Eine Zeile hier hat Vorrang vor den Code-Modus-Vorgaben des Projekts.",
     "kind": "Art",
     "skill": "Skill",
-    "startPicks": "Agentenprogramm, Modell und Aufwand für „Arbeit starten“",
+    "startPicks": "Agentenprogramm, Modell und Aufwand für „Planung“",
     "startsIn": "Startmodus",
     "manual": "Manuell",
     "auto": "Automatisch",
@@ -1565,7 +1568,7 @@
   },
   "permission": {
     "claudeLine": "Berechtigungen: {mode}, aus Ihren Claude-Code-Einstellungen.",
-    "claudeLineUntilGo": "Berechtigungen: {mode} bis zu Ihrer Freigabe des Plans, aus Ihren Claude-Code-Einstellungen.",
+    "claudeLineUntilGo": "Berechtigungen: {mode}, bis Sie den Plan genehmigen, aus Ihren Claude-Code-Einstellungen.",
     "claudeBuiltin": "Berechtigungen: die integrierte Standardeinstellung von Claude Code (Auto-Modus ab v2.1.283).",
     "claudeFallbackMode": "Berechtigungen: {mode}, da keine Ihrer Claude-Code-Einstellungsdateien einen Modus setzt, den Claude Code anwendet.",
     "claudeUnknownNotJson": "Berechtigungen: unbekannt, da {file} kein gültiges JSON ist. Claude Code überspringt diese Datei, daher kann der Agent erst starten, wenn Sie sie korrigieren.",
@@ -1584,13 +1587,13 @@
     "codexManaged": "{file}, das ein Administrator festlegt, hat für {keys} Vorrang vor {userFile}.",
     "codexManagedApproval": "{file}, das ein Administrator festlegt, hat für {keys} Vorrang vor {userFile}. Sein {setting} hat auch Vorrang vor „Für diesen Agenten im Posteingang fragen“.",
     "codexManagedProfile": "Mit „Für diesen Agenten im Posteingang fragen“ führt Codex {agent} weiterhin mit {setting} aus. {file}, das ein Administrator festlegt, hat Vorrang vor der Sandbox, die Cowork übergibt.",
-    "codexManagedProfileAfterGo": "Nach Ihrer Freigabe des Plans führt Codex {agent} weiterhin mit {setting} aus. {file}, das ein Administrator festlegt, hat Vorrang vor {after}.",
+    "codexManagedProfileAfterGo": "Nachdem Sie den Plan genehmigt haben, führt Codex {agent} weiterhin mit {setting} aus. {file}, das ein Administrator festlegt, hat Vorrang vor {after}.",
     "codexManagedSandbox": "Mit „Für diesen Agenten im Posteingang fragen“ führt Codex {agent} schreibgeschützt aus. Ein Administrator legt {setting} in {file} fest, und Codex führt dann jede andere Sandbox schreibgeschützt aus.",
-    "codexManagedSandboxAfterGo": "Nach Ihrer Freigabe des Plans führt Codex {agent} weiterhin schreibgeschützt aus. Ein Administrator legt {setting} in {file} fest, und Codex führt dann jede andere Sandbox schreibgeschützt aus.",
-    "engineLine": "Berechtigungen: {readOnly} (Planmodus) bis zu Ihrer Freigabe des Plans, danach {mode}, aus den Einstellungen des Code-Projekts.",
+    "codexManagedSandboxAfterGo": "Nachdem Sie den Plan genehmigt haben, führt Codex {agent} weiterhin schreibgeschützt aus. Ein Administrator legt {setting} in {file} fest, und Codex führt dann jede andere Sandbox schreibgeschützt aus.",
+    "engineLine": "Berechtigungen: {readOnly} (Planmodus), bis Sie den Plan genehmigen, danach {mode}, aus den Einstellungen des Code-Projekts.",
     "engineReadOnly": "Berechtigungen: {mode}, da {agent} keinen Code ändert.",
     "recommended": "Empfohlen für {agent}: {setting}.",
-    "recommendedUntilGo": "Empfohlen für {agent}: {setting}, dann {after} nach Ihrer Freigabe des Plans.",
+    "recommendedUntilGo": "Empfohlen für {agent}: {setting}, dann {after}, sobald Sie den Plan genehmigen.",
     "autoNote": "Im Auto-Berechtigungsmodus von Claude Code entscheidet ein Klassifikator, statt Sie zu fragen, daher zeigt der Posteingang von diesem Agenten wenige oder keine Berechtigungsanfragen.",
     "dontAsk": "Ihr Claude Code ist im dontAsk-Modus und lehnt daher alles ab, was eine Anfrage auslösen würde. Der Posteingang erhält keine Berechtigungsanfragen von {agent}.",
     "claudeSkipsAsks": "Dieser Agent läuft ohne die Anfragen von Claude Code, daher erhält der Posteingang keine von ihm, abgesehen von seinen Linear- und GitHub-Tools und {push}, die weiterhin zuerst fragen.",
@@ -1666,7 +1669,6 @@
     "note": "Ihre Notiz: „{note}“",
     "byAuto": "{answer} · durch Auto",
     "kinds": {
-      "sign_off": "Freigabe",
       "picks": "Auswahl"
     },
     "answers": {

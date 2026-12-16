@@ -23,7 +23,8 @@ import { useCodingCatalog } from './useCodingCatalog';
 
 function useConsumer(enabled = true) {
   const catalog = useCodingCatalog(enabled);
-  useEffect(() => { void catalog.loadModels('codex'); }, [catalog.loadModels, catalog.revision]);
+  const { loadModels, revision } = catalog;
+  useEffect(() => { void loadModels('codex'); }, [loadModels, revision]);
   return catalog;
 }
 

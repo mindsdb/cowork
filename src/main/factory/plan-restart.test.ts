@@ -15,7 +15,7 @@ const SESSION = '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23';
 const OTHER = '1b2c3d4e-5f60-4a71-8b82-9c0d1e2f3a45';
 const REQUEST = { sessionId: SESSION, launchSeq: 41 };
 /* The line a held go carries, which is the sidecar's to word. */
-const GO_LINE = 'Your plan has the go. Go on to Code.';
+const GO_LINE = 'Your plan is approved. Go on to Code.';
 const GO: HeldPlanGo = { permission_mode: 'acceptEdits', line: GO_LINE, note: null };
 
 /* The launcher's answer for a restart that ended the launch's process, and

@@ -302,7 +302,11 @@ export async function loadHtmlPreview({
  * One saved revision of the page, for a frame that shows the artifact as it
  * was (an earlier chat card, ENG-4684): the revision's source from the
  * workspace history, with its folder files inlined as the revision comparison
- * inlines them. Resolves to `{ doc }`; it never navigates.
+ * inlines them. The files are the revision's own (ENG-5509), so an earlier
+ * version shows the images it had; a server without the revision files
+ * route, or a revision saved before revisions kept their files, falls back
+ * to the current draft's, as before. Resolves to `{ doc }`; it never
+ * navigates.
  *
  * @param {{ artifact: object, revisionId: string, signal?: AbortSignal }} options
  */
@@ -315,6 +319,9 @@ export async function loadHtmlRevision({ artifact, revisionId, signal }) {
   }
   const content = typeof revision?.content === 'string' ? revision.content : '';
   if (!content) throw new HtmlPreviewError(tr('viewer.loadFailed'), { stage: 'revision' });
-  const html = await inlineArtifactFrameDocument(content, absoluteDraftUrl(artifact?.draftUrl || ''), { signal });
+  const html = await inlineArtifactFrameDocument(content, absoluteDraftUrl(artifact?.draftUrl || ''), {
+    signal,
+    revisionId: revision?.id || revisionId,
+  });
   return { doc: limitArtifactFrames(html) };
 }

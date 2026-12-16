@@ -190,10 +190,10 @@ describe("the work item page in Linear's layout", () => {
     for (const [before, after] of [[asks, overview], [overview, agents], [agents, findings], [findings, properties], [properties, details]]) {
       expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
-    expect(Array.from(right.querySelectorAll('.factory-group-bar__name'), node => node.textContent)).toEqual(['Needs you', 'Idle', 'Done']);
+    expect(Array.from(right.querySelectorAll('.factory-group-bar__name'), node => node.textContent)).toEqual(['Needs you', 'Idle', 'Ended']);
     expect(Array.from(right.querySelectorAll('.factory-row'), node => node.getAttribute('aria-label'))).toEqual([
       'Build · Claude Code · Opus 5.5 · Xhigh · Ultracode · 1 ask · Waiting on you · Waiting 2 min',
-      'Answer · Anton · Opus 5.5 · Idle · Idle 3 min', expect.stringMatching(/^Start work · Claude Code · Opus 5.5 · High · Done · Done today, 11:20\sAM$/),
+      'Answer · Anton · Opus 5.5 · Idle · Idle 3 min', expect.stringMatching(/^Plan · Claude Code · Opus 5.5 · High · Ended · Ended today, 11:20\sAM$/),
     ]);
     /* The finding shows once, in the card, never under its writer. */
     expect(within(agents).queryByRole('button', { name: /^Where the sync job retries/ })).toBeNull();
@@ -237,7 +237,7 @@ describe("the work item page in Linear's layout", () => {
     const states = Array.from(document.querySelectorAll('.factory-wi-agent__state'), node => node.textContent);
     const signedOff = new Date(minutesAgo(45)).toLocaleTimeString('en', { hour: 'numeric', minute: '2-digit' });
     expect(states).toEqual(['Waiting on you', 'Idle', 'Signed off today, ' + signedOff]);
-    expect(screen.getByRole('button', { name: /^Build · .* · Waiting on you · / })).not.toHaveTextContent('Plan');
+    expect(screen.getByRole('button', { name: /^Build · .* · Waiting on you · / })).not.toHaveTextContent('Build plan');
   });
 
   /* Until the history loads, nothing says whether an agent was signed off,
@@ -365,11 +365,11 @@ describe("the work item page in Linear's layout", () => {
     page({}, { origin: { page_id: null, session_id: 'start', url: null, line: null },
       sources: [{ provider: 'github', ref: 'northwind/app#2', url: 'https://github.com/northwind/app/pull/2' }] });
     const panel = screen.getByRole('complementary');
-    expect(within(panel).getByText(/, by Start work$/)).toBeVisible();
+    expect(within(panel).getByText(/, by Plan$/)).toBeVisible();
     expect(within(screen.getByRole('heading', { level: 1 }).parentElement as HTMLElement).getByText('3 agents')).toBeVisible();
     await user.click(screen.getByRole('tab', { name: 'Activity' }));
     const texts = Array.from(screen.getByRole('tabpanel').querySelectorAll('.factory-wi-event__text'), node => node.textContent);
-    expect(texts.at(-1)).toBe('Start work created the work item');
+    expect(texts.at(-1)).toBe('Plan created the work item');
   });
 
   it("opens the Activity view from See all, newest first, and narrows it with a filter", async () => {
@@ -436,7 +436,7 @@ describe("the work item page in Linear's layout", () => {
       ['stop', 'You stopped Review', expect.stringContaining('factory-stop')],
       ['launch', 'Review startedCodex · GPT-5.5 · High', expect.stringContaining('square-terminal')],
       ['launch', 'Build startedClaude Code · Opus 5.5 · Xhigh', expect.stringContaining('square-terminal')],
-      ['launch', 'Start work startedClaude Code · Opus 5.5 · High', expect.stringContaining('square-terminal')],
+      ['launch', 'Plan startedClaude Code · Opus 5.5 · High', expect.stringContaining('square-terminal')],
     ]);
     await user.click(within(view).getByRole('button', { name: 'Comments' }));
     expect(rows().map(([type, text]) => [type, text])).toEqual([['comment', 'You commented on Where the sync job retries']]);
@@ -667,7 +667,7 @@ describe('the History pill', () => {
     expect(rows[0]).toHaveTextContent('Build · Sign-off');
     expect(rows[0]).toHaveTextContent('Sent back');
     expect(rows[0]).toHaveTextContent('Your note: “Cover the retry limit.”');
-    expect(rows[1]).toHaveTextContent('Start work · Permission');
+    expect(rows[1]).toHaveTextContent('Plan · Permission');
     expect(rows[1]).toHaveTextContent('Denied');
   });
 

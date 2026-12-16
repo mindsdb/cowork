@@ -22,11 +22,9 @@ const NONE = new Map();
 
 export function useLiveAppStates(liveApps, refreshKey = null) {
   const [states, setStates] = useState(NONE);
+  if (!liveApps && states !== NONE) setStates(NONE);
   useEffect(() => {
-    if (!liveApps) {
-      setStates(NONE);
-      return undefined;
-    }
+    if (!liveApps) return undefined;
     let cancelled = false;
     const load = () => {
       fetchMyLiveApps()

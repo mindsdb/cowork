@@ -36,4 +36,21 @@ describe('a tray renderer on an older desktop shell', () => {
     expect(bridge.send).toHaveBeenCalledOnce();
     expect(bridge.retry).toHaveBeenCalledOnce();
   });
+
+  it("answers unavailable for a Reopen on a shell that has no reopen calls, and passes one through on a shell that has them", async () => {
+    const reopenRequest = { harness: 'claude_code', sendId: 'send', sessionId: 'writer', pageId: 'page', noteCount: 1, launchSeq: 41 } as const;
+    const sendRequest = { harness: 'codex_engine', sendId: 'send', sessionId: 'writer', pageId: 'page', noteCount: 1 } as const;
+    const failed = { kind: 'failed', failure: 'unavailable' };
+    const older = factoryTrayHost({ send: vi.fn<FactoryTrayBridge['send']>(), retry: vi.fn<FactoryTrayBridge['retry']>() });
+    expect(await older.reopen(reopenRequest)).toEqual(failed);
+    expect(await older.reopenSend(sendRequest)).toEqual(failed);
+    const bridge = { send: vi.fn<FactoryTrayBridge['send']>(), retry: vi.fn<FactoryTrayBridge['retry']>(), transfer: vi.fn<NonNullable<FactoryTrayBridge['transfer']>>(),
+      reopen: vi.fn<NonNullable<FactoryTrayBridge['reopen']>>().mockResolvedValue({ kind: 'reopened' }),
+      reopenSend: vi.fn<NonNullable<FactoryTrayBridge['reopenSend']>>().mockResolvedValue({ kind: 'reopen_refused', reason: 'go_used' }) };
+    const host = factoryTrayHost(bridge);
+    expect(await host.reopen(reopenRequest)).toEqual({ kind: 'reopened' });
+    expect(await host.reopenSend(sendRequest)).toEqual({ kind: 'reopen_refused', reason: 'go_used' });
+    expect(bridge.reopen).toHaveBeenCalledExactlyOnceWith(reopenRequest);
+    expect(bridge.reopenSend).toHaveBeenCalledExactlyOnceWith(sendRequest);
+  });
 });

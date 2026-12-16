@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AntonAgentChat } from './AntonAgentChat';
 import { createAntonTrayQueue } from '../library/antonTrayChat';
+import { factoryTray } from '../../../platform/host';
+import { bindTrayReopenDraft, resetTrayReopenDrafts, trayReopenDraft } from '../library/trayReopenDrafts';
 
 const api = vi.hoisted(() => ({
   fetchSessionResult: vi.fn(), fetchInFlightStatus: vi.fn(), fetchOlderMessages: vi.fn(),
@@ -275,5 +277,48 @@ describe("a Factory Anton agent's conversation", () => {
     await waitFor(() => expect(api.fetchSessionResult).toHaveBeenCalledTimes(4));
     expect(screen.getByText('Earlier request')).toBeVisible();
     expect(screen.queryByText('Send')).toBeNull();
+  });
+
+  describe("with a Proposed send's notes bound to its composer", () => {
+    const bind = () => bindTrayReopenDraft({ sessionId: 's-1', sendId: 'ts_1', pageId: 'pg', noteCount: 1, harness: 'anton', text: 'follow up' });
+
+    it('shows the composer of an ended agent for them, and sends them through the reopen send route rather than a turn', async () => {
+      const reopenSend = vi.spyOn(factoryTray, 'reopenSend').mockResolvedValue({ kind: 'typed', sendId: 'ts_1', agentName: 'Build', state: 'read' });
+      bind();
+      render(<AntonAgentChat {...props} ended />);
+      expect(await screen.findByText('Start work')).toBeVisible();
+      expect(screen.getByText('Send')).toBeEnabled();
+      fireEvent.click(screen.getByText('Send'));
+      await waitFor(() => expect(reopenSend).toHaveBeenCalledExactlyOnceWith({
+        harness: 'anton', sendId: 'ts_1', sessionId: 's-1', pageId: 'pg', noteCount: 1,
+      }));
+      expect(api.streamMessage).not.toHaveBeenCalled();
+      expect(trayReopenDraft('s-1')).toBeNull();
+      resetTrayReopenDrafts();
+      reopenSend.mockRestore();
+    });
+
+    it('makes them a normal draft once a file joins them, which sends as a turn with the file', async () => {
+      const reopenSend = vi.spyOn(factoryTray, 'reopenSend');
+      api.streamMessage.mockReturnValue({ abort: vi.fn() });
+      const file = new File(['note'], 'note.md');
+      api.uploadAttachments.mockResolvedValue([{ id: 'attachment-id', name: file.name }]);
+      bind();
+      render(<AntonAgentChat {...props} />);
+      fireEvent.change(await screen.findByLabelText('Attach'), { target: { files: [file] } });
+      fireEvent.click(screen.getByText('Send'));
+      await waitFor(() => expect(api.streamMessage).toHaveBeenCalledExactlyOnceWith('s-1', 'follow up', expect.objectContaining({
+        attachmentIds: ['attachment-id'],
+      })));
+      expect(reopenSend).not.toHaveBeenCalled();
+      expect(trayReopenDraft('s-1')).toBeNull();
+      reopenSend.mockRestore();
+    });
+
+    it('shows no composer for an ended agent with no notes bound', async () => {
+      render(<AntonAgentChat {...props} ended />);
+      expect(await screen.findByText('Start work')).toBeVisible();
+      expect(screen.queryByText('Send')).toBeNull();
+    });
   });
 });

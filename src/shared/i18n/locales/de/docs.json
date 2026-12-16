@@ -213,10 +213,16 @@
       "area": "Fläche",
       "donut": "Ring"
     },
+    "view": {
+      "label": "Ansicht",
+      "chart": "Diagramm",
+      "data": "Daten"
+    },
+    "labelColumn": "Beschriftung",
     "inUnit": "In {unit}",
     "followsTable": "Wird mit der Tabelle aktualisiert",
     "showTable": "Tabelle anzeigen",
-    "makeTable": "Daten in eine Tabelle umwandeln",
+    "editsTable": "Änderungen hier ändern die Tabelle in diesem Dokument.",
     "tableGone": "Die Tabelle dieses Diagramms ist nicht mehr in diesem Tab.",
     "noColumn": "Die Tabelle hat keine Spalte „{column}“.",
     "noNumbers": "Noch keine Zahlen zum Darstellen.",

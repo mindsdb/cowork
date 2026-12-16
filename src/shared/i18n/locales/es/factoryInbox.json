@@ -226,7 +226,7 @@
     "capturedFrom": "Capturado de"
   },
   "agents": {
-    "start_work": "Iniciar trabajo",
+    "start_work": "Planificación",
     "build": "Implementación",
     "review": "Revisión",
     "debug": "Depuración",
@@ -237,9 +237,9 @@
   "steps": {
     "draft": "Borrador",
     "ticket_draft": "Borrador del ticket",
-    "sign_off": "Tu aprobación",
+    "sign_off": "Visto bueno",
     "create_ticket": "Crear el ticket",
-    "plan": "Plan",
+    "plan": "Plan de implementación",
     "code": "Código",
     "fix_plan": "Plan de correcciones",
     "push_fixes": "Subir correcciones",
@@ -272,7 +272,7 @@
     "general": "General"
   },
   "kind": {
-    "pickedByStartWork": "{kind}, elegido por Iniciar trabajo",
+    "pickedByStartWork": "{kind}, elegido por Planificación",
     "change": "Cambiar",
     "named": "Tipo: {kind}",
     "fixed": "El tipo de trabajo ya no se puede cambiar."
@@ -300,7 +300,7 @@
     "stopped": "Detenido",
     "interrupted": "Interrumpido",
     "failed": "Fallido",
-    "done": "Hecho"
+    "done": "Finalizado"
   },
   "partStates": {
     "proposed": "Propuesta",
@@ -331,7 +331,8 @@
       "idle": "{agent} inactivo",
       "next": "{agent} a continuación"
     },
-    "barWithStep": "{step}. {states}"
+    "barWithStep": "{step}. {states}",
+    "signedOff": "Aprobado"
   },
   "rules": {
     "itemRules": "{count, plural, one {# regla} other {# reglas}}",
@@ -446,7 +447,6 @@
     "standing": {
       "todo": "Pendiente"
     },
-    "groupDone": "Hecho",
     "cards": {
       "description": "Descripción",
       "findings": "Hallazgos",
@@ -544,7 +544,6 @@
       "linePr": "{agent} abrió la PR #{number}. Inicia {next} cuando quieras.",
       "line": "Inicia {next} cuando quieras.",
       "lineAgain": "Vuelve a iniciar {agent} cuando quieras.",
-      "lineAgainStartWork": "Vuelve a iniciar cuando quieras.",
       "button": "Iniciar {agent}",
       "failed": "No se pudo iniciar {agent}.",
       "notNext": "{agent} no es el siguiente agente de este elemento de trabajo.",
