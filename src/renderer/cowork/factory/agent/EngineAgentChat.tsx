@@ -111,7 +111,7 @@ export function EngineAgentChat({ agent, inbox, authority, active = true, announ
       if (failure) {
         const message = writer('traySent.' + failure, { agent: name });
         setError(message);
-        if (failure === 'reopenReturned') return;
+        if (failure === 'reopenReturned' || failure === 'reopenOffAlone.checkout_unavailable') return;
         throw new Error(message);
       }
       await detail.refresh();

@@ -41,7 +41,7 @@ import { factoryLaunch } from '../../../platform/host';
 import { readMemoryFolders } from '../standards/standardsApi';
 import { readWorktreesFolder } from '../work/worktreesFolder';
 import { listKindPicks } from '../workPicks/api';
-import { FactoryProjectKindsRow } from './FactoryProjectKindsRow';
+import { KindsRow } from './factoryCardTesting';
 import { FactoryProjectLibraryFolderRow, type PendingLibraryFolder } from './FactoryProjectLibraryFolderRow';
 
 const FOLDER_URL = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_PATH.replace('{project_id}', 'alpha');
@@ -758,14 +758,14 @@ describe('the Library folder row', () => {
 });
 
 describe("the Factory group's rows", () => {
-  it('draws the Library folder row after the memory folder, Worktrees and Extra folders', async () => {
+  it('draws the Library folder row after the memory folder, Worktrees and Extra folders, and Shared context last', async () => {
     sidecar({ get: () => Response.json(setting()) });
-    const { container } = render(<FactoryProjectKindsRow projectId="alpha" onEdit={vi.fn()} />);
+    const { container } = render(<KindsRow projectId="alpha" onEdit={vi.fn()} />);
     await screen.findByText('Folder: Cowork’s data folder');
     expect((await screen.findByText('/worktrees')).parentElement).toHaveTextContent('Folder: /worktrees (the default)');
     await screen.findByText('No extra folders. Agents get only their worktrees.');
     expect([...container.querySelectorAll('strong')].map((title) => title.textContent))
-      .toEqual(['Kinds of work', 'Claude Code memory folder', 'Worktrees', 'Extra folders', 'Library folder']);
+      .toEqual(['Kinds of work', 'Claude Code memory folder', 'Worktrees', 'Extra folders', 'Library folder', 'Shared context']);
   });
 
   /* The memory folder and Worktrees rows are groups named by their titles,
@@ -776,7 +776,7 @@ describe("the Factory group's rows", () => {
 
   it("names the Library folder row's Change folder… apart from the memory folder and Worktrees rows'", async () => {
     sidecar({ get: () => Response.json(setting()) });
-    render(<FactoryProjectKindsRow projectId="alpha" onEdit={vi.fn()} />);
+    render(<KindsRow projectId="alpha" onEdit={vi.fn()} />);
     await screen.findByText('Folder: Cowork’s data folder');
     await screen.findByText('/worktrees');
     const buttons = screen.getAllByRole('button', { name: /^Change folder…/ });
@@ -791,16 +791,18 @@ describe("the Factory group's rows", () => {
     vi.mocked(readMemoryFolders).mockRejectedValueOnce(new Error('offline'));
     vi.mocked(readWorktreesFolder).mockRejectedValueOnce(new Error('offline'));
     sidecar({ get: () => Response.json({ detail: 'boom' }, { status: 500 }) });
-    render(<FactoryProjectKindsRow projectId="alpha" onEdit={vi.fn()} />);
+    render(<KindsRow projectId="alpha" onEdit={vi.fn()} />);
     await screen.findByText('Couldn’t load this project’s kinds of work.');
     await screen.findByText('Couldn’t load the memory folder.');
     await screen.findByText('Couldn’t read the worktrees folder.');
     await screen.findByText('Couldn’t load the Library folder.');
+    await screen.findByText('Couldn’t load this project’s Shared context setting.');
     const buttons = screen.getAllByRole('button', { name: /^Try again/ });
-    expect(buttons).toHaveLength(4);
+    expect(buttons).toHaveLength(5);
     expect(buttons[0]).toHaveAccessibleName('Try again');
     expect(buttons[1]).toBe(inRow('Claude Code memory folder', 'Try again'));
     expect(buttons[2]).toBe(inRow('Worktrees', 'Try again'));
     expect(buttons[3]).toHaveAccessibleName(RETRY);
+    expect(buttons[4]).toBe(inRow('Shared context', 'Try again'));
   });
 });

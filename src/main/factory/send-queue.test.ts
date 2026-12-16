@@ -2133,6 +2133,26 @@ describe("a head held by desktop main's own checks", () => {
     expect(items(h)).toEqual([]);
   });
 
+  /* A Codex tab's composer stands for its prompt: the key counter can't
+     follow keys Codex reads, so its log isn't asked. */
+  it("holds an unsent_text send to a Codex tab while its composer shows the user's text, and releases it once the composer reads empty", async () => {
+    const h = harness();
+    h.terminal.harness = 'codex_tab';
+    await queueItem(h, 'tray', 'unsent_text');
+    h.sidecar.calls.length = 0;
+    h.terminal.prompt = { kind: 'not_clear', cause: 'vim_keys' };
+    h.typing.screenWith = () => ({ ...CLEAR_SCREEN, clear: false, blocker: null });
+    await h.clock.advance(SEND_QUEUE_POLL_MS * 3);
+    expect(h.sidecar.of('release')).toEqual([]);
+    expect(items(h)).toEqual([expect.objectContaining({ reason: 'unsent_text' })]);
+    h.typing.screenWith = () => ({ ...CLEAR_SCREEN, clear: false, blocker: 'dialog' });
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(items(h)).toEqual([expect.objectContaining({ reason: 'input_not_clear', screen: 'dialog' })]);
+    h.typing.screenWith = () => CLEAR_SCREEN;
+    await h.clock.advance(SEND_QUEUE_POLL_MS);
+    expect(h.sidecar.of('release')).toHaveLength(1);
+  });
+
   it.each<[string, (h: Harness) => void, SendHoldReason, Record<string, unknown>]>([
     ['factory-m0 still pauses the writer', (h) => { h.terminal.held = 'writer_paused'; }, 'writer_paused', {}],
     ["the user's keys still wait for the folder's authority", (h) => { h.terminal.held = 'keys_waiting'; }, 'input_not_clear', {}],

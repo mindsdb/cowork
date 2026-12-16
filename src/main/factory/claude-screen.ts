@@ -97,7 +97,12 @@ export type { ScreenBlocker };
  *   rule row count. The transcript over the box, the user's draft and
  *   Cowork's typed message in it never count, since a quoted passage can
  *   hold the same words. Some of these dialogs hold a submitted message
- *   until the user chooses (dialogHoldsSend).
+ *   until the user chooses (dialogHoldsSend). Claude Code 2.1.348 draws a
+ *   permission dialog over a box that holds text, with "Send or clear your
+ *   message to answer" as the last row over the box (DIALOG_OVER_TEXT): the
+ *   dialog takes no answer until the box is sent or cleared, and takes the
+ *   box's place once the box is empty. That row over a box that holds text
+ *   reads as `dialog` too.
  * - `menu`: Ctrl+R's history search ("search prompts:" in the footer, or
  *   "no matching prompt:" when nothing matches), or more than
  *   FOOTER_ROWS_MAX rows of text below the box, as for the slash command
@@ -174,10 +179,37 @@ export interface ScreenRun {
 
 export type ScreenRow = readonly ScreenRun[];
 
-/* A terminal's visible rows, top to bottom. */
+/* Where the terminal's cursor sits, its column and row from 0, and whether
+   the program shows it (DECTCEM, CSI ? 25 h and l). */
+export interface ScreenCursor {
+  readonly x: number;
+  readonly y: number;
+  readonly shown: boolean;
+}
+
+/* The state Codex last wrote to its terminal for its own session (OSC 7501,
+   codex-screen.ts), with the kind of a blocked one. */
+export interface ProgramStatus {
+  readonly state: 'idle' | 'working' | 'blocked' | 'done' | 'error';
+  readonly kind: 'permission' | 'question' | 'auth' | null;
+}
+
+/* What the mirror's parser saw besides the cells: whether the cursor shows,
+   and Codex's last status, or null when it wrote none or cleared it. */
+export interface ScreenMarks {
+  readonly cursorShown: boolean;
+  readonly status: ProgramStatus | null;
+}
+
+/* A terminal's visible rows, top to bottom. A snapshot of a mirror that
+   follows the parser's marks (pty-host-screen.ts) also gives the cursor and
+   Codex's status, which codex-screen.ts reads; Claude Code's reading here
+   needs neither. */
 export interface ScreenSnapshot {
   readonly cols: number;
   readonly rows: readonly ScreenRow[];
+  readonly cursor?: ScreenCursor;
+  readonly status?: ProgramStatus | null;
 }
 
 /* Why a screen read gave no screen: no answer came in time (`timeout`),
@@ -248,6 +280,9 @@ const TRAILING_BLANKS = /[\s\u00a0]+$/u;
 const FOOTER_ROWS_MAX = 3;
 const VIM_INSERT = '-- INSERT --';
 const ESC_HINT = /esc again to clear/iu;
+/* The row Claude Code 2.1.348 draws right over the input box while a
+   dialog shows over a box that holds text (module header, `dialog`). */
+const DIALOG_OVER_TEXT = /^\s*Send or clear your message to answer\b/u;
 /* Ctrl+R's history search, which Claude Code 2.1.337 shows in the footer,
    and its words when no prompt matches what the user typed. */
 const HISTORY_SEARCH = /search prompts:|no matching prompt:/iu;
@@ -344,8 +379,9 @@ export const HOOKLESS_DIALOGS: readonly RegExp[] = [
 ];
 
 /* The visible rows of a headless terminal, read after it parsed every chunk
-   written so far. A wide character's second cell is left out. */
-export function snapshotOf(terminal: Pick<Terminal, 'cols' | 'rows' | 'buffer'>): ScreenSnapshot {
+   written so far. A wide character's second cell is left out. With the
+   parser's `marks`, the snapshot also gives the cursor and Codex's status. */
+export function snapshotOf(terminal: Pick<Terminal, 'cols' | 'rows' | 'buffer'>, marks?: ScreenMarks): ScreenSnapshot {
   const buffer = terminal.buffer.active;
   const cell = buffer.getNullCell();
   const rows: ScreenRow[] = [];
@@ -363,7 +399,8 @@ export function snapshotOf(terminal: Pick<Terminal, 'cols' | 'rows' | 'buffer'>)
     }
     rows.push(runs);
   }
-  return { cols: terminal.cols, rows };
+  if (!marks) return { cols: terminal.cols, rows };
+  return { cols: terminal.cols, rows, cursor: { x: buffer.cursorX, y: buffer.cursorY, shown: marks.cursorShown }, status: marks.status };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -374,6 +411,17 @@ function isRun(value: unknown): value is ScreenRun {
   return isRecord(value) && typeof value.text === 'string' && typeof value.dim === 'boolean';
 }
 
+function isCursor(value: unknown): value is ScreenCursor {
+  return isRecord(value) && Number.isSafeInteger(value.x) && Number.isSafeInteger(value.y) && typeof value.shown === 'boolean';
+}
+
+const PROGRAM_STATES: ReadonlySet<unknown> = new Set<ProgramStatus['state']>(['idle', 'working', 'blocked', 'done', 'error']);
+const PROGRAM_KINDS: ReadonlySet<unknown> = new Set<ProgramStatus['kind']>(['permission', 'question', 'auth', null]);
+
+function isStatus(value: unknown): value is ProgramStatus {
+  return isRecord(value) && PROGRAM_STATES.has(value.state) && PROGRAM_KINDS.has(value.kind);
+}
+
 /* A snapshot the pty host posted, only when every field has its type. */
 export function readScreenSnapshot(value: unknown): ScreenSnapshot | null {
   if (!isRecord(value) || !Number.isSafeInteger(value.cols) || !Array.isArray(value.rows)) return null;
@@ -382,16 +430,22 @@ export function readScreenSnapshot(value: unknown): ScreenSnapshot | null {
     if (!Array.isArray(row) || !row.every(isRun)) return null;
     rows.push(row.map((run) => ({ text: run.text, dim: run.dim })));
   }
-  return { cols: value.cols as number, rows };
+  if (value.cursor === undefined && value.status === undefined) return { cols: value.cols as number, rows };
+  if (!isCursor(value.cursor) || !(value.status === null || isStatus(value.status))) return null;
+  const { x, y, shown } = value.cursor;
+  return {
+    cols: value.cols as number, rows, cursor: { x, y, shown },
+    status: value.status && { state: value.status.state, kind: value.status.kind },
+  };
 }
 
-function plain(row: ScreenRow): string {
+export function plain(row: ScreenRow): string {
   return row.map((run) => run.text).join('').replace(TRAILING_BLANKS, '');
 }
 
 /* The row's text from the column `from` on, with dim runs left out unless
    `dim` keeps them. */
-function shown(row: ScreenRow, from: number, dim = false): string {
+export function shown(row: ScreenRow, from: number, dim = false): string {
   let out = '';
   let column = 0;
   for (const run of row) {
@@ -563,11 +617,25 @@ function showsHooklessDialog(rows: readonly string[]): boolean {
   return rows.some((row) => row !== '' && HOOKLESS_DIALOGS.some((marker) => marker.test(row)));
 }
 
-/* Whether the screen shows a dialog that a lone Enter would answer, under
+/* Whether a dialog shows over the input box, which holds text: the box's
+   last row over it is DIALOG_OVER_TEXT (module header, `dialog`). */
+function dialogOverText(area: InputArea): boolean {
+  const last = [...area.above].reverse().find((row) => row !== '');
+  return area.text !== '' && last !== undefined && DIALOG_OVER_TEXT.test(last);
+}
+
+/* Whether the screen shows a dialog over an input box that holds text, as
+   Claude Code 2.1.348 draws one (DIALOG_OVER_TEXT). */
+export function dialogOverTextShows(screen: ScreenSnapshot | null): boolean {
+  const area = screen ? readInputArea(screen) : null;
+  return area !== null && dialogOverText(area);
+}
+
+/* Whether the screen shows a dialog that a lone Enter would reach, under
    the module header's rules: no input box, or a `dialog` blocker. */
 export function dialogShows(screen: ScreenSnapshot): boolean {
   const area = readInputArea(screen);
-  if (!area || showsHooklessDialog(dialogRows(screen, area))) return true;
+  if (!area || showsHooklessDialog(dialogRows(screen, area)) || dialogOverText(area)) return true;
   return area.below.some((row) => isRule(row, screen.cols) || DIALOG_MARKERS.some((marker) => marker.test(row)));
 }
 
@@ -612,6 +680,7 @@ function verdictOf(area: InputArea, cols: number, editorMode: EditorMode): Scree
     return { kind: 'blocked', blocker: 'menu' };
   }
   if (area.glyph !== null && area.glyph !== PROMPT_GLYPH) return { kind: 'blocked', blocker: 'mode' };
+  if (dialogOverText(area)) return { kind: 'blocked', blocker: 'dialog' };
   if (area.below.some((row) => isRule(row, cols))) return { kind: 'blocked', blocker: 'dialog' };
   if (area.below.some((row) => DIALOG_MARKERS.some((marker) => marker.test(row)))) return { kind: 'blocked', blocker: 'dialog' };
   if (area.below.some((row) => HISTORY_SEARCH.test(row))) return { kind: 'blocked', blocker: 'menu' };

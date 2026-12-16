@@ -76,6 +76,15 @@ describe("a Proposed send's notes bound to its writer's composer", () => {
     expect(trayReopenDraft('engine-12')).toBeNull();
   });
 
+  it.each(['codex_engine', 'anton'] as const)('removes a %s draft from Chat when the saved checkout is unavailable', async harness => {
+    vi.spyOn(factoryTray, 'reopenSend').mockResolvedValueOnce({ kind: 'reopen_refused', reason: 'checkout_unavailable' });
+    bindTrayReopenDraft({ ...BOUND, harness });
+    await sendTrayReopenDraft(trayReopenDraft(BOUND.sessionId)!);
+    expect(trayReopenDraft(BOUND.sessionId)).toBeNull();
+    if (harness === 'anton') expect(getDraft(BOUND.sessionId)).toBe('');
+    else expect(readComposerDraft(BOUND.sessionId)).toBeUndefined();
+  });
+
   it("keeps the notes bound for the next Send when the send didn't go or desktop main threw", async () => {
     const reopenSend = vi.spyOn(factoryTray, 'reopenSend').mockResolvedValueOnce({ kind: 'failed', failure: 'unavailable' });
     bindTrayReopenDraft(BOUND);
@@ -99,6 +108,7 @@ describe("a Proposed send's notes bound to its writer's composer", () => {
     expect(reopenSendFailure({ kind: 'queued', sendId: 'ts_1', agentName: 'a', reason: 'needs_you' })).toBeNull();
     expect(reopenSendFailure({ kind: 'already_retried' })).toBeNull();
     expect(reopenSendFailure({ kind: 'returned', sendId: 'ts_1', agentName: 'a', reason: 'stale_passage', staleNoteIds: [] })).toBe('reopenReturned');
+    expect(reopenSendFailure({ kind: 'reopen_refused', reason: 'checkout_unavailable' })).toBe('reopenOffAlone.checkout_unavailable');
     expect(reopenSendFailure({ kind: 'reopen_refused', reason: 'branch_not_held' })).toBe('reopenRefused');
     expect(reopenSendFailure({ kind: 'reopen_refused', reason: 'skill_unavailable' })).toBe('reopenSkillUnavailable');
     expect(reopenSendFailure({ kind: 'reopen_refused', reason: 'team_sources_unreadable' })).toBe('reopenTeamSourcesUnreadable');

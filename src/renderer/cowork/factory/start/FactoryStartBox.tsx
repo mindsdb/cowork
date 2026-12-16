@@ -37,11 +37,12 @@ import {
   createStartWorkItem, NoCoordinatorRefused, PrFixRefused, StartCreateRefused, startRequestBody, StartRequestError, withoutPreparing,
 } from './startRequest';
 import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } from './spawnChecks';
-import { changedPicks, heldPicks, layeredPick, suggestionHolds, switchedPicks, type OwnPicks } from './coordinatorSuggestion';
+import { changedPicks, heldPicks, layeredPick, shownOwnPicks, suggestionHolds, switchedPicks, type OwnPicks } from './coordinatorSuggestion';
 import { DEFAULT_START_PICK, startEffortLevels, SuggestedTag, type CoordinatorTags, type StartCatalog } from './StartPicks';
 import { ModePill } from './ModePill';
+import type { ConnectorConnection } from '../../api';
 import { hasLinearIssueLink, LinearConnectionNotice } from './LinearConnectionNotice';
-import { SampleStarts } from './SampleStarts';
+import { SampleStarts, type AfterSampleSetUp } from './SampleStarts';
 import type { StarterExample } from './starterExamples';
 
 const LOGGER = 'renderer.factory';
@@ -312,8 +313,10 @@ function checkedDraft(value: unknown): StartDraft | null {
         seedText: workItemId !== undefined && typeof draft.seedText === 'string' ? draft.seedText : undefined,
         manualOpening,
         selectedClaudeMode: draft.selectedClaudeMode === 'mindshub' || draft.selectedClaudeMode === 'own_login' ? draft.selectedClaudeMode : undefined,
-        /* A draft that names its own picks says itself whether the user picked the harness. */
-        selectedHarness: isOneOf(START_HARNESSES, draft.selectedHarness) ? draft.selectedHarness : draft.ownPicks ? undefined : draft.pick.harness,
+        /* A draft that names its own picks says itself whether the user picked the harness. An older one
+           holds the user's harness only where it isn't the one a fresh draft opens on. */
+        selectedHarness: isOneOf(START_HARNESSES, draft.selectedHarness) ? draft.selectedHarness
+          : draft.ownPicks || draft.pick.harness === freshDraft(null).pick.harness ? undefined : draft.pick.harness,
         mode: isOneOf(WORK_ITEM_MODES, draft.mode) ? draft.mode : undefined,
         request: validRequest ? request : null,
         editedOpening: Number.isSafeInteger(draft.editedOpening) && draft.editedOpening! > 0 ? draft.editedOpening : undefined,
@@ -338,6 +341,8 @@ export interface FactoryStartBoxProps extends StartCatalog {
   onOpenSkills?: () => void;
   onOpenConnectors?: () => void;
   onOpenProjectConnections?: (project: ProjectChoice) => void;
+  /** The accounts in Connect Apps and Data, or null until they are read. The Linear notice checks a ticket's project against them. */
+  connectors?: ConnectorConnection[] | null;
   /** Opens the project's coordinator panel, from the line that says its coordinator didn't start. */
   onOpenCoordinator?: (projectId: string) => void;
   /** Opens a work item's page, from the line that says the to-do this box
@@ -352,6 +357,10 @@ export interface FactoryStartBoxProps extends StartCatalog {
   /** A new object each time Start work (⌘N) opens or focuses this tab: the box
    *  takes it once and moves the caret into its text. */
   focusRequest?: StartFocusRequest | null;
+  /** False until the window's first read of the projects answers. The
+   *  sample's offers wait for it, so Try it never shows for a project list
+   *  that hasn't loaded. */
+  projectsLoaded?: boolean;
 }
 
 export type StartFocusRequest = object;
@@ -435,8 +444,8 @@ function CoordinatorMissedToast({ missed, onOpenCoordinator }: {
 
 function StartDraftForm({
   projects, initialProjectId = null, storeKey, models, modelMeta, onStarted, onOpenSkills, onOpenCoordinator, onOpenItem, embedded = false,
-  onOpenConnectors, onOpenProjectConnections,
-  standalone = false, pageUpdate = null, focusRequest = null,
+  onOpenConnectors, onOpenProjectConnections, connectors = null,
+  standalone = false, pageUpdate = null, focusRequest = null, projectsLoaded = true,
 }: FactoryStartBoxProps) {
   const { t } = useTranslation('factory');
   const { t: writer } = useTranslation('factoryLibrary');
@@ -466,6 +475,17 @@ function StartDraftForm({
     takenFocusRequests.add(focusRequest);
     text.focus();
   }, [focusRequest]);
+  /* Set when the sample's offers changed the draft. The button the user
+     clicked turns off or leaves, so focus moves to the end of the text, in
+     the field a fill draws anew. */
+  const focusTextAfterSample = useRef(false);
+  useLayoutEffect(() => {
+    if (!focusTextAfterSample.current) return;
+    focusTextAfterSample.current = false;
+    const text = description.current;
+    text?.focus();
+    text?.setSelectionRange(text.value.length, text.value.length);
+  }, [draft]);
   const [generation, setGeneration] = useState(0);
   const [ambiguousRequest, setAmbiguousRequest] = useState<string | null>(draft.request && !draft.receipt ? draft.request.request_id : null);
   const [finishedReceipt, setFinishedReceipt] = useState<string | null>(null);
@@ -568,7 +588,7 @@ function StartDraftForm({
   else if (rowPick) shownPick = layered(rowPick);
   /* Which of the shown picks the user made, for a Start the coordinator
      prepares. A picked model names its harness, whose menu it came from. */
-  const held = heldPicks(shownPick, draft.ownPicks, draft.pick);
+  const held = shownOwnPicks(shownPick, draft.ownPicks, draft.pick, levelsFor);
   const ownPicks: StartOwnPicks = { harness: selected !== undefined || held?.model === true, model: held?.model === true, effort: held?.effort === true };
   /* The "Suggested" tags: on the kind the box opened on for the
      suggestion, and on each pick that still holds the suggestion. Their
@@ -676,14 +696,33 @@ function StartDraftForm({
     if (!before.request) save(withoutTodo(before));
   }
 
-  /* Try it and the starter examples fill the box with work on the sample
-     project, unless a start is already under way. Start stays the user's click. */
-  function fillExample(projectId: string, example: StarterExample) {
-    if (current.current.request) return;
-    interaction.current++;
-    save({ ...freshDraft(projectId), text: t(example.task), kind: example.kind });
-    setGeneration(value => value + 1);
+  /* Try it, "Open the sample project" and the starter examples set the
+     sample up before they change the box. Each takes the draft at its click,
+     and changes the box only while the draft is still that one and no start
+     is under way, so an edit or a project switch made meanwhile stays.
+     Start stays the user's click. */
+  function afterSampleSetUp(change: (before: StartDraft, projectId: string) => void): AfterSampleSetUp {
+    const before = current.current;
+    return projectId => {
+      if (current.current !== before || before.request) return false;
+      change(before, projectId);
+      focusTextAfterSample.current = true;
+      return true;
+    };
   }
+  const openSample = () => afterSampleSetUp((_, projectId) => edit({ projectId }));
+  /* An example replaces the draft with its text and kind on the sample
+     project. The user's mode stays, as through any change of kind or project,
+     and so do a picked harness and sign-in, which a change from another kind
+     drops, as in `edit`. */
+  const fillExample = (example: StarterExample) => afterSampleSetUp((before, projectId) => {
+    interaction.current++;
+    const replacingContext = before.kind !== null && before.kind !== example.kind;
+    save({ ...freshDraft(projectId), text: t(example.task), kind: example.kind, mode: before.mode,
+      selectedHarness: replacingContext ? undefined : before.selectedHarness,
+      selectedClaudeMode: replacingContext ? undefined : before.selectedClaudeMode });
+    setGeneration(value => value + 1);
+  });
 
   function started(agent: FactoryAgentInfo) {
     const intent = current.current;
@@ -1025,7 +1064,7 @@ function StartDraftForm({
           wholeTextSelected.current = false;
         }} />
       {!draft.request && project && onOpenConnectors && onOpenProjectConnections && hasLinearIssueLink(draft.text) &&
-        <LinearConnectionNotice key={project.id} projectId={project.id}
+        <LinearConnectionNotice key={project.id} projectId={project.id} inventory={connectors}
           onConnect={onOpenConnectors} onSelect={() => onOpenProjectConnections(project)} />}
     </HostedStartComposer>
     {branchRefused && branch.active && project
@@ -1033,8 +1072,8 @@ function StartDraftForm({
     {draft.receipt && recovery && (!opening || recovery.failed) && <p role="alert">{t('startBox.answerFailed')}{' '}
       <button type="button" className="factory-ask__link" onClick={() => setRefresh(value => value + 1)}>{t('startBox.retry')}</button></p>}
     {/* The sample clones into the home folder, which only the desktop has. */}
-    {embedded && !isWeb && !draft.request && <SampleStarts projects={projects} pickedId={draft.projectId ?? initialProjectId}
-      onOpen={projectId => edit({ projectId })} onExample={fillExample} />}
+    {embedded && !isWeb && !draft.request && projectsLoaded && <SampleStarts projects={projects} pickedId={draft.projectId ?? initialProjectId}
+      onOpen={openSample} onExample={fillExample} />}
   </Frame>;
 }
 

@@ -22,7 +22,12 @@
       "copyResponse": "Copia risposta",
       "agentFallback": "Agente",
       "submittedData": "Dati inviati",
-      "plan": "Piano"
+      "deckCopyPptx": "Crea una copia PowerPoint modificabile di questa presentazione.",
+      "deckCopyGoogleSlides": "Crea una copia di questa presentazione in Presentazioni Google.",
+      "plan": "Piano",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} ha inoltrato questa risposta a {model}",
+      "servedModelAlso": "Usati anche: {models}"
     },
     "incomplete": {
       "spendCeiling": "Interrotta al limite di token di questa attività. Rispondi «continua» per riprendere da dove si era fermata.",

@@ -7,6 +7,8 @@ vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:2
 import {
   fixtureScreen, fixtureScreens, takeBackKeyScreens, type TakeBackKeyName, type TakeBackKeyScreens,
 } from '../../../tests/helpers/claudeScreens';
+import { codexComposerShowing, codexFixtureScreen, codexPastedText } from '../../../tests/helpers/codexScreens';
+import { readCodexTurn } from './codex-screen';
 import { promptDigest } from '../../shared/claude-submit-text';
 import {
   FACTORY_TRAY_NOTES_PATH,
@@ -94,7 +96,8 @@ import { createTrayTyping, createTypingTurns } from './tray-send';
  *   between them, `/` and `!` drafts, shell mode, recalled and undone lines,
  *   words a stopped send left, vim mode, prompts queued before a menu or still
  *   queued at an Esc, lines Ctrl+S put aside, dialogs the writer's hooks
- *   opened and the hooks that close them, a digit that answered a dialog,
+ *   opened and the hooks that close them, the keys a dialog took once it
+ *   closes, a digit that answered a dialog,
  *   keys typed while a tool the user allowed runs, the transcript view,
  *   Shift+Tab and Ctrl+T, Esc while the writer's turn still runs and after an
  *   Esc stopped it, and a StopFailure, each with cases that must hold and
@@ -235,26 +238,10 @@ const RULE_FALSE_HOLDS: Readonly<Record<string, RuleReason>> = {
     reason: 'input_not_clear',
     why: 'Up recalls a line the counter never saw, with its entry\'s mode, which a double Esc may leave on',
   },
-  G3: {
-    reason: 'input_not_clear',
-    why: 'while the hooks say a dialog is open, a key other than a lone digit, Enter or Esc may have reached the input instead, since no hook says when the answer came; Down there moves the dialog\'s selection or steps through history',
-  },
 };
 
 /* The prompt states' false holds. */
 const PROMPT_RULE_FALSE_HOLDS: Readonly<Record<string, RuleReason>> = {
-  F3: {
-    reason: 'input_not_clear',
-    why: 'a / command\'s picker may take Esc as a pick, a step back or a close, which the counter can\'t see, and a command reports no prompt',
-  },
-  F4: {
-    reason: 'input_not_clear',
-    why: 'the rewind list Esc Esc opens may put an earlier prompt back in the input, and the counter can\'t see whether the third Esc closed it',
-  },
-  F5: {
-    reason: 'input_not_clear',
-    why: 'history search shows a match the counter never saw, and Ctrl+C may keep it or the line before the search',
-  },
   F14: {
     reason: 'input_not_clear',
     why: 'the counter doesn\'t follow shell mode, which a leading ! turns on and Backspace on the empty input turns off',
@@ -266,10 +253,6 @@ const PROMPT_RULE_FALSE_HOLDS: Readonly<Record<string, RuleReason>> = {
   F7: {
     reason: 'input_not_clear',
     why: 'Claude Code\'s word delete stops at punctuation, which the counter doesn\'t follow, so after Ctrl+W it can\'t tell what the line holds',
-  },
-  W4: {
-    reason: 'input_not_clear',
-    why: 'two Escs 400 ms to 1 s apart may be Claude Code\'s Esc Esc, whose 800 ms window the counter times only by when each chunk reached desktop main, so on an empty line the rewind list may be open',
   },
   TR5: {
     reason: 'unsent_text',
@@ -467,6 +450,7 @@ function isReplayCase(value: unknown, table: ReplayGroups): value is ReplayCase 
 
 /* The recorded screens a case may name. */
 const SCREENS: ReadonlyMap<string, ScreenSnapshot> = new Map((await fixtureScreens()).map((screen) => [screen.label, screen.screen]));
+
 const SCREEN_LABELS: ReadonlySet<string> = new Set(SCREENS.keys());
 
 const FIXTURE = join(__dirname, '__fixtures__', 'tray-send-replay.json');
@@ -875,6 +859,13 @@ function typedScreen(typed: ScreenSnapshot, before: ScreenSnapshot, writes: read
 async function screensFor(replay: ReplayCase): Promise<ReplayScreens> {
   const vim = replay.editor_mode === 'vim';
   const working = replay.sidecar.answer === 'to_type' && replay.sidecar.writer_state === 'working';
+  /* A Codex case's tab shows Codex 0.178.0's recorded empty composer, idle
+     or in a turn, until Cowork's paste, and then that composer with the
+     paste in it (ReplayTerminal's screen). */
+  if (replay.harness === 'codex_tab') {
+    const empty = (await codexFixtureScreen(working ? 'main-120x40.ansi#working-empty' : 'main-120x40.ansi#idle-empty')).screen;
+    return { before: empty, typed: empty };
+  }
   const before = replay.screen ?? (vim ? 'vim-insert-empty' : working ? 'running-empty' : 'idle-empty');
   const typed = replay.screen_typed ?? (vim ? 'vim-insert-draft' : 'typed-message');
   return { before: (await fixtureScreen(before)).screen, typed: (await fixtureScreen(typed)).screen };
@@ -900,8 +891,8 @@ class ReplayTerminal implements TypingTerminal {
   private afterKey: readonly ScreenSnapshot[] = [];
   private keyAt: number | null = null;
   constructor(
-    /* The case's harness: a Codex case's tab is a Codex tab, whose screen
-       desktop main doesn't read. */
+    /* The case's harness: a Codex case's tab is a Codex tab, which shows
+       Codex's recorded screens (screensFor). */
     readonly harness: TypingHarness,
     private readonly counter: RedirectCounter,
     private readonly during: ReplayCase['during'],
@@ -925,6 +916,10 @@ class ReplayTerminal implements TypingTerminal {
     const steps = this.keyAt === null ? 0 : Math.floor((this.clock.now() - this.keyAt) / KEY_SCREEN_STEP_MS);
     if (this.afterKey.length > 0 && steps >= 1) return { kind: 'read', screen: this.afterKey[Math.min(steps, this.afterKey.length) - 1] };
     const sinceEnter = this.written.slice(this.written.lastIndexOf(KEYS.Enter) + 1);
+    if (this.harness === 'codex_tab') {
+      const pasted = codexPastedText(this.written);
+      return { kind: 'read', screen: pasted ? codexComposerShowing(this.screens.before, pasted) : this.screens.before };
+    }
     return { kind: 'read', screen: sinceEnter.length > 0 ? typedScreen(this.screens.typed, this.screens.before, sinceEnter) : this.screens.before };
   }
 
@@ -962,6 +957,7 @@ class ReplayTerminal implements TypingTerminal {
   inputMark(): number { return this.counter.inputMark(); }
   typedSince(mark: number): boolean { return this.counter.keysSince(SESSION, mark); }
   stoppedSince(mark: number): boolean { return this.counter.stopKeysSince(SESSION, mark); }
+  userKeysSince(mark: number): boolean { return this.counter.userKeysSince(SESSION, mark); }
   toolPending(): boolean { return this.counter.toolPending(SESSION); }
   running(): boolean { return true; }
   async inputHold(): Promise<InputHold | null> { return null; }
@@ -1832,7 +1828,7 @@ for (const { name, cases, ruleFalseHolds, ruleHoldReasons } of TABLES) {
           return;
         }
         expect(outcome).toMatchObject({ kind: 'typed', state: sidecar.writerState === 'working' ? 'next_step' : 'typed' });
-        const turn = replay.harness === 'claude_code' ? readScreenTurn(screen, mode) : null;
+        const turn = replay.harness === 'claude_code' ? readScreenTurn(screen, mode) : readCodexTurn(screen);
         expect(request?.screen).toEqual(turn && { session_id: SESSION, turn });
         expect(terminal.written.at(-1)).toBe(KEYS.Enter);
         for (const write of terminal.written.filter((data) => data.startsWith(PASTE_START))) {

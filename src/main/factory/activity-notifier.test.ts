@@ -302,6 +302,26 @@ describe('Factory activity notifications', () => {
     expect(h.enabled).toHaveBeenCalledWith('notes');
   });
 
+  it('tells a finished flow once, with its closing note, though the note never waits in Needs you', async () => {
+    const h = harness();
+    const snapshot = state();
+    snapshot.sessions.push({ session_id: 'review', name: 'review-3f9a1c2e', work_item_id: 'wi', harness: 'claude_code', flow_agent: 'review' });
+    h.notifier.onSnapshot(snapshot, 10);
+    const note = (seq: number, summary: unknown, handoff: unknown = { kind: 'final', flow_agent: 'review' }) =>
+      ({ ...event('ask.opened', seq, { kind: 'next_agent', summary, handoff }), session_id: 'review' });
+    await h.emit(note(11, 'Review signed off.\nNo defects in 86a7e83.'));
+    await h.emit(note(12, ''));
+    /* A hand-off to a next agent is an open ask, which the ask notifier tells. */
+    await h.emit(note(13, 'Ready for review', { kind: 'next', flow_agent: 'build' }));
+    expect(h.post.mock.calls.map(([banner, target]) => [banner.title, banner.body, target.kind])).toEqual([
+      ['Fix login', 'summary Review Review signed off.', 'work-item'],
+      ['Fix login', 'Review is done', 'work-item'],
+    ]);
+    h.enabled.mockReturnValue(false);
+    await h.emit(note(14, 'Muted'));
+    expect(h.post).toHaveBeenCalledTimes(2);
+  });
+
   it('names an agent by its kind, as the Agents list does, and by its handle for a kind this build doesn’t name', async () => {
     const h = harness();
     const snapshot = state();

@@ -361,6 +361,7 @@
       "conversation_unknown": "Cowork가 {agent}의 Codex 대화를 알지 못해 다시 열 수 없습니다. 메모를 코디네이터에게 보내세요.",
       "transcript_missing": "{agent}의 대화 기록을 찾을 수 없습니다. 기록이 돌아오면 ‘{agent} 다시 열기’로 다시 확인할 수 있습니다. 아니면 메모를 코디네이터에게 보내세요.",
       "branch_folder_removed": "{agent}의 브랜치 폴더가 삭제되어 다시 열 수 없습니다. 메모를 코디네이터에게 보내세요.",
+      "checkout_unavailable": "{agent}의 저장된 작업 폴더를 사용할 수 없습니다. 메모를 코디네이터에게 보내세요.",
       "branch_held": "{holder}이(가) {agent}의 브랜치를 사용하고 있어 {agent}을(를) 다시 열 수 없습니다. 메모를 코디네이터에게 보내세요.",
       "branch_held_unnamed": "다른 에이전트가 {agent}의 브랜치를 사용하고 있어 {agent}을(를) 다시 열 수 없습니다. 메모를 코디네이터에게 보내세요.",
       "harness_missing": "이 노트북에 {agent}의 실행 환경이 없어 다시 열 수 없습니다. 메모를 코디네이터에게 보내세요."
@@ -373,6 +374,7 @@
       "conversation_unknown": "Cowork가 {agent}의 Codex 대화를 알지 못해 다시 열 수 없습니다. 이 전송을 해결하거나 메모를 트레이로 되돌리세요.",
       "transcript_missing": "{agent}의 대화 기록을 찾을 수 없습니다. 기록이 돌아오면 ‘{agent} 다시 열기’로 다시 확인할 수 있습니다. 아니면 이 전송을 해결하거나 메모를 트레이로 되돌리세요.",
       "branch_folder_removed": "{agent}의 브랜치 폴더가 삭제되어 다시 열 수 없습니다. 이 전송을 해결하거나 메모를 트레이로 되돌리세요.",
+      "checkout_unavailable": "{agent}의 저장된 작업 폴더를 사용할 수 없습니다. 이 전송을 해결하거나 메모를 트레이로 되돌리세요.",
       "branch_held": "{holder}이(가) {agent}의 브랜치를 사용하고 있어 {agent}을(를) 다시 열 수 없습니다. 이 전송을 해결하거나 메모를 트레이로 되돌리세요.",
       "branch_held_unnamed": "다른 에이전트가 {agent}의 브랜치를 사용하고 있어 {agent}을(를) 다시 열 수 없습니다. 이 전송을 해결하거나 메모를 트레이로 되돌리세요.",
       "harness_missing": "이 노트북에 {agent}의 실행 환경이 없어 다시 열 수 없습니다. 이 전송을 해결하거나 메모를 트레이로 되돌리세요."

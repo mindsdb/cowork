@@ -202,7 +202,7 @@ export function FolderSettingRow({
   if (actions === 'right') {
     return <div role="group" aria-labelledby={titleId} className={'flex items-center justify-between gap-3 py-3 ' + className}>
       <div className="min-w-0">
-        <strong id={titleId} className="font-body text-sm text-ink">{labels.title}</strong>{tag}
+        <strong id={titleId} className="font-body text-sm leading-6 text-ink">{labels.title}</strong>{tag}
         <p className="m-0 mt-1 text-xs text-ink-3">{labels.detail}</p>
         <p className="m-0 mt-1 break-all text-xs text-ink-3" role="status">{folderLine()}</p>
         {alert}
@@ -243,7 +243,7 @@ export function FolderSettingRow({
   }
   return <div role="group" aria-labelledby={titleId} className={'py-3 ' + className}>
     <div className="flex items-center gap-2.5">
-      <strong id={titleId} className="font-body text-sm text-ink">{labels.title}</strong>
+      <strong id={titleId} className="font-body text-sm leading-6 text-ink">{labels.title}</strong>
       {tag}
     </div>
     <p className="m-0 mt-1 text-xs text-ink-3">{labels.detail}</p>

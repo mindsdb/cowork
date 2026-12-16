@@ -311,9 +311,10 @@
   },
   "trySample": {
     "title": "샘플로 체험하기",
-    "body": "공개 저장소 mindsdb/factory-sample을 {folder}에 클론하고, 그 위에 샘플 프로젝트를 만든 뒤 Start 상자에 작은 수정 작업을 채웁니다. Start를 클릭하기 전에는 아무것도 시작되지 않습니다.",
+    "body": "공개 저장소 mindsdb/factory-sample을 {folder}에 클론하고, 그 위에 샘플 프로젝트를 만든 뒤 Start 상자에 작은 수정 작업을 채웁니다. github.com의 GitHub 계정이 하나뿐이면 그 계정도 샘플 프로젝트에 추가합니다. Start를 클릭하기 전에는 아무것도 시작되지 않습니다.",
     "cloning": "mindsdb/factory-sample을 {folder}에 클론하는 중…",
     "ready": "샘플이 {folder}에 있고, Start 상자에 해당 프로젝트의 작은 수정 작업이 들어 있습니다. 준비되면 Start를 클릭하세요.",
+    "account": "Cowork가 샘플 프로젝트에 GitHub 계정 {account}을(를) 추가했습니다. 프로젝트의 에이전트와 작업은 이 계정으로 GitHub에 접근합니다. 계정은 프로젝트 설정에서 변경할 수 있습니다.",
     "failed": "샘플을 준비하지 못했습니다. 프로젝트는 만들어지지 않았습니다.",
     "button": "체험하기",
     "cloningButton": "클론하는 중",
@@ -509,12 +510,11 @@
       "agentLine": "{agent}이(가) 작업을 마쳤고 테스트를 통과했습니다. 허용하기 전에는 GitHub에 아무것도 전달되지 않습니다.",
       "failed": {
         "connection": "PR이 열리지 않았습니다. {repo}에 GitHub 연결이 없습니다. 프로젝트 설정에서 선택하세요.",
-        "sign_in": "PR이 열리지 않았습니다. GitHub에서 이 프로젝트의 GitHub 연결을 더 이상 허용하지 않습니다. 앱 및 데이터 연결에서 GitHub를 다시 연결하세요.",
+        "sign_in": "PR이 열리지 않았습니다. GitHub에서 이 프로젝트의 GitHub 연결을 더 이상 허용하지 않습니다. {page}에서 GitHub를 다시 연결하세요.",
         "contents": "푸시되지 않았습니다. 이 프로젝트의 GitHub 연결로는 {repo}에 푸시할 수 없습니다. 계정에는 저장소 쓰기 권한이, 토큰에는 Contents: Read and write 또는 repo 범위가 필요합니다.",
         "workflow": "푸시되지 않았습니다. 이 프로젝트의 GitHub 연결로는 {repo}의 GitHub Actions 워크플로 파일을 변경할 수 없습니다. 토큰에는 Workflows: Read and write 또는 workflow 범위가 필요합니다.",
         "pull_requests": "푸시되었지만 PR이 열리지 않았습니다. 이 프로젝트의 GitHub 연결로는 {repo}에 PR을 열 수 없습니다. 토큰에는 Pull requests: Read and write 또는 repo 범위가 필요합니다.",
-        "organization": "PR이 열리지 않았습니다. GitHub의 {owner} 조직이 이 프로젝트의 GitHub 연결을 허용하지 않았습니다. {owner} 소유자가 GitHub에서 승인할 수 있습니다.",
-        "other": "PR이 열리지 않았습니다: {reason}"
+        "organization": "PR이 열리지 않았습니다. GitHub의 {owner} 조직이 이 프로젝트의 GitHub 연결을 허용하지 않았습니다. {owner} 소유자가 GitHub에서 승인할 수 있습니다. {owner}에서 Single Sign-On을 요구하는 경우, 직접 연결의 토큰을 {owner}에 대해 승인할 수도 있습니다."
       }
     },
     "states": {
@@ -531,6 +531,7 @@
       "expired": "만료됨",
       "terminal": "에이전트의 터미널에서 답변",
       "draftPrTerminal": "에이전트의 터미널에서 호출을 통과시키세요. 여기에서 \"한 번 허용\"을 선택하기 전에는 GitHub에 아무것도 전달되지 않습니다.",
+      "linearTerminal": "에이전트의 터미널에서 호출을 통과시키세요. 여기에서 승인하기 전에는 Linear에 아무것도 전달되지 않습니다.",
       "denied": "내가 거부함",
       "create_ticket": "내가 티켓을 승인함",
       "create_sub_issues": "내가 하위 이슈를 승인함",
@@ -553,6 +554,7 @@
       "superseded": "새 요청으로 대체되었습니다",
       "planRevised": "계획 수정됨",
       "conversationChanged": "대화가 전환됨",
+      "workDone": "완료",
       "notStarted": "시작 안 함",
       "workItemChanged": "시작 안 함: 작업 항목이 변경됨",
       "workItemClosed": "시작 안 함: 작업 항목이 종료됨",
@@ -842,6 +844,13 @@
         "link": "이 폴더는 이제 링크입니다. 링크를 폴더로 바꾼 다음 새 파일을 다시 찾으세요.",
         "unreadable": "Cowork에서 이 폴더를 열 수 없습니다. Cowork에 이 폴더를 읽을 권한이 있는지 확인한 다음 새 파일을 다시 찾으세요."
       }
+    },
+    "sharedContext": {
+      "title": "공유 컨텍스트",
+      "lead": "에이전트가 이 프로젝트의 페이지와 다른 에이전트의 메모 및 발견한 내용을 읽을 수 있습니다.",
+      "loading": "공유 컨텍스트를 불러오는 중…",
+      "loadFailed": "이 프로젝트의 공유 컨텍스트 설정을 불러오지 못했습니다.",
+      "saveFailed": "공유 컨텍스트를 저장할 수 없습니다. 다시 시도하세요."
     },
     "teamSources": {
       "title": "팀 소스",
@@ -1432,7 +1441,8 @@
       "open_sends_limit": "보내지 않음: {agent}에 열린 보낸 항목이 너무 많습니다. 보낸 페이지의 댓글과 메모에 있는 보냄에서 몇 개에 해결 또는 트레이로 되돌리기를 누른 뒤 메모를 다시 보내세요.",
       "removed_by_user": "대기열에서 제거했습니다. 메모가 트레이로 돌아왔습니다.",
       "restarted": "보내기 전에 Cowork가 다시 시작되었습니다.",
-      "switched_accounts": "보내기 전에 Cowork가 계정을 전환했습니다."
+      "switched_accounts": "보내기 전에 Cowork가 계정을 전환했습니다.",
+      "checkout_unavailable": "보내지 않음: {agent}의 저장된 작업 폴더를 사용할 수 없습니다. 메모를 코디네이터에게 보내세요."
     },
     "screen": {
       "menuOrDialog": "보내지 않음: Cowork가 {agent} 탭에서 메뉴나 대화 상자를 보았습니다. 닫고 입력이 빌 때까지 Ctrl+U를 누른 뒤 메모를 다시 보내세요. 아무것도 없다면 Cowork가 아직 이 탭을 읽을 수 없습니다.",

@@ -57,10 +57,11 @@ import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import { callSidecar, readJson, staleNoteIds, type SidecarTarget } from './launch-client';
 import type { ClaudeAgentRead } from './agent-stop';
 import {
-  TYPED_BOX_POLL_MS, boxStartOf, checkTypedBox, dialogHoldsSend, dialogShows, promptHooksShow, readBoxMessage, readBoxWords, readInputArea, readScreenTurn,
+  TYPED_BOX_POLL_MS, boxStartOf, checkTypedBox, dialogHoldsSend, dialogOverTextShows, dialogShows, promptHooksShow, readBoxMessage, readBoxWords, readInputArea, readScreenTurn,
   readScreenVerdict, readTakeBackScreen, screenMessage, screenOf, type ScreenMessage, type ScreenMessagePart, type ScreenRead, type ScreenSnapshot, type ScreenUnread, type ScreenVerdict,
   type TakeBackScreen,
 } from './claude-screen';
+import { checkCodexComposer, readCodexTurn, readCodexVerdict } from './codex-screen';
 import type { TypingTerminal } from './launcher';
 import type { EditorMode, RecentPrompt, TakeBackKey } from './redirects';
 import { RESTORE_WATCHES_MAX, type RestoreReportKind } from './restore-watch';
@@ -74,10 +75,11 @@ import {
  * each note as it resolved on the page's head, and whether the user picked
  * Send anyway. Desktop main:
  *
- * 0. Reads the page's writer from the notes list, and for a Claude Code
- *    writer whose tab this app hosts, what its screen says of its turn
- *    (claude-screen.ts's readScreenTurn), `working` or `idle` only on a
- *    positive sign. The send carries it as `screen`, with the session it
+ * 0. Reads the page's writer from the notes list, and for a Claude Code or
+ *    Codex writer whose tab this app hosts, what its screen says of its turn
+ *    (claude-screen.ts's readScreenTurn; codex-screen.ts's readCodexTurn,
+ *    from the state Codex reports), `working` or `idle` only on a positive
+ *    sign. The send carries it as `screen`, with the session it
  *    read, and carries none when the screen can't tell. The sidecar ignores
  *    a read of any session other than the writer it resolves, so a writer
  *    that changed in between takes nothing from it. The read waits first
@@ -171,8 +173,13 @@ import {
  *    that nothing blocks. Otherwise the send is held with
  *    `input_not_clear`, the window's answer carries the detail `screen` and
  *    the blocker when one blocked it, and the log names the screen's cause
- *    with no text. A Codex tab has neither check, since its screen isn't
- *    Claude Code's and the agent list doesn't hold it.
+ *    with no text. A Codex tab has no agent list, and its screen check is
+ *    Codex's own (codex-screen.ts's readCodexVerdict): the turn comes from
+ *    the state Codex reports, and the composer stands for the prompt of
+ *    step 3, since the counter can't follow keys Codex reads: text in it is
+ *    the user's draft, and an empty one that nothing covers reads clear.
+ *    Codex's approvals, questions, menus, lists and shell mode block. A
+ *    Codex screen with no state from Codex blocks as `unrecognized`.
  * 5. Types the parts under terminal-typing.ts's rules and reports `written`
  *    with `entered_at`, the time just before Cowork's Enter. Before each
  *    of them the box must hold what it held at the start (a Send anyway's
@@ -194,7 +201,13 @@ import {
  *    writes of at most that many characters, since Claude Code 2.1.337
  *    takes a long typed run written at once as pastes, and before each
  *    write after its first the box must show every part so far, read as
- *    before Enter (the `drawn` step).
+ *    before Enter (the `drawn` step). A Codex tab's message goes as one
+ *    paste (terminal-typing.ts), so its only check is before Enter: the
+ *    composer must show text that nothing covers, read again every
+ *    TYPED_BOX_POLL_MS while it still reads empty, for up to
+ *    TYPED_BOX_WAIT_MS (codex-screen.ts). Cowork takes no words back out of
+ *    a Codex composer: its Ctrl+C, which empties one, would stop a running
+ *    turn, so words that stayed say `leftover`.
  *    - The Enter holds while a tool call of the writer's may still open a
  *      permission dialog, since a lone Enter there would approve it: while
  *      the counter marks a tool pending (redirects.ts's toolPending, from
@@ -223,7 +236,11 @@ import {
  *    the start of the line and then the line break before it, taking a
  *    paste's placeholder whole, as Claude Code 2.1.337 did live, reading the
  *    box again after each press. Any other box, a key of the user's, or a
- *    write the pty refused stops the presses, and the words stay.
+ *    write the pty refused stops the presses, and the words stay. Claude
+ *    Code 2.1.348 draws a permission dialog over a box that holds text, and
+ *    the dialog takes the box's place once the box is empty, so a dialog
+ *    that took the box's place after a press over such a box reads as an
+ *    empty box (claude-screen.ts's dialogOverTextShows).
  *    - When Cowork's own Stop for the writer cut the typing short
  *      (stopKeysSince), it reads the box every TYPED_BOX_POLL_MS after
  *      the stop, since Claude Code can put the stopped turn's prompt back in
@@ -248,14 +265,27 @@ import {
  *    - When the pty host refused Cowork's Enter (terminal-typing.ts's
  *      `enter_refused`: its mirror showed a dialog, the mirror went, or the
  *      Enter's deadline passed), the user's next Enter would submit the
- *      words. A box the screen shows takes the presses at once, as above. A
- *      dialog hides the box until the user answers it, so the screen is
+ *      words. A box the screen shows takes the presses at once, as above,
+ *      under a dialog too. A dialog that hides the box, as Claude Code
+ *      2.1.337's do, hides it until the user answers it, so the screen is
  *      read every TYPED_BOX_POLL_MS until the dialog goes, up to the
  *      Enter's own bound, and the presses then count the user's keys from
- *      the read that showed the box again. The send holds with
- *      `input_not_clear`, the detail `screen` and the blocker the screen
- *      showed right after the refusal, with `leftover` when the words
- *      stayed.
+ *      the read that showed the box again (clearOnceBoxShows). The send
+ *      holds with `input_not_clear`, the detail `screen` and the blocker
+ *      the screen showed right after the refusal, with `leftover` when the
+ *      words stayed.
+ *    - When a dialog stopped the typing with no key of the user's since it
+ *      began (redirects.ts's userKeysSince), the words wait in the box while
+ *      the dialog shows, and the user's answer there could take them. The
+ *      stop is the dialog's open, or its close, which the counter counts as
+ *      a key, or the screen's `dialog` blocker where no hook came. It
+ *      presses as after a refused Enter, counting only the user's own keys.
+ *      A box it emptied holds the send with `input_not_clear` and the
+ *      detail `screen`, as a hold before Cowork's first key, so the send
+ *      queues again and types once the dialog closes, and so does a stop
+ *      before Cowork's first key, which no text of the user's caused. A box
+ *      it didn't empty reports as the typing's stop does below, with
+ *      `leftover`.
  *    Ctrl+C, which also empties the box, would stop a working writer's
  *    turn, and Esc Esc can open the rewind list, so neither is pressed.
  * 5a. After Enter, while the screen shows Cowork's message waiting in a
@@ -345,6 +375,8 @@ import {
  * may hold some of Cowork's words: it reports its hold as step 5 says, and
  * a hold reason there goes with `after_keys`, so the sidecar returns the send
  * with that reason. The window's answer keeps the reason and its `leftover`.
+ * A send a dialog stopped, whose box Cowork emptied again, holds as one held
+ * before Cowork's first key (step 5), so it queues.
  * `not_delivered` and `open_sends_limit` return the send as before. The
  * queue types a released send through steps 2 to 6
  * (typeTray), and a text send's text as one typed part, with no take-back
@@ -381,7 +413,7 @@ import {
  * sidecar that restarted after answering gives `unavailable`. Sends and a
  * stop's wrap-up type into one terminal one at a time (TypingTurns), and a
  * wrap-up whose typing stopped takes its words back out with the presses in
- * step 5 (clearCoworkWordsNow, clearAfterRefusedEnter).
+ * step 5 (clearCoworkWordsNow, clearOnceBoxShows).
  */
 
 export interface TraySenderDeps {
@@ -924,9 +956,27 @@ function verdictOf(read: ScreenRead, editorMode: EditorMode): ScreenVerdict {
   return read.kind === 'read' ? readScreenVerdict(read.screen, editorMode) : { kind: 'blocked', blocker: unreadBlocker(read.reason) };
 }
 
+/* What a Codex tab's screen read says for typing (codex-screen.ts), as
+   verdictOf. */
+function codexVerdictOf(read: ScreenRead): ScreenVerdict {
+  return read.kind === 'read' ? readCodexVerdict(read.screen) : { kind: 'blocked', blocker: unreadBlocker(read.reason) };
+}
+
 /* The parts of a typing terminal that taking Cowork's words back out of its
    box reads and writes. */
 export type PressOutTerminal = Pick<TypingTerminal, 'screen' | 'write' | 'typedSince' | 'inputMark'>;
+
+/* The terminal as the presses after a dialog's stop read it: only the
+   user's own keys stop them, since the dialog's open and close count as
+   keys for typedSince (redirects.ts's userKeysSince). */
+function userKeysOf(terminal: TypingTerminal): PressOutTerminal {
+  return {
+    screen: () => terminal.screen(),
+    write: (data) => terminal.write(data),
+    inputMark: () => terminal.inputMark(),
+    typedSince: (mark) => terminal.userKeysSince(mark),
+  };
+}
 
 /* The screen once its input box changed from `before`'s, read every
    TYPED_BOX_POLL_MS for up to CLEAR_REDRAW_WAIT_MS; the last read when
@@ -945,7 +995,10 @@ async function redrawnScreen(terminal: PressOutTerminal, clock: TypingClock, bef
 /* Presses Ctrl+U while the box holds only a start of what Cowork wrote
    (readBoxWords), reading it again after each press, and answers whether
    it ended empty. A key of the user's since `mark`, a write the pty
-   refused, or anything else in the box stops it. */
+   refused, or anything else in the box stops it. Claude Code 2.1.348 draws
+   a dialog's box under it only while the box holds text, so a dialog that
+   took the box's place after a press over such a box (dialogOverTextShows)
+   says the box is empty. */
 async function pressOutCoworkWords(
   terminal: PressOutTerminal, clock: TypingClock, mark: number, first: ScreenSnapshot | null, written: readonly WrittenPart[],
 ): Promise<boolean> {
@@ -958,7 +1011,9 @@ async function pressOutCoworkWords(
     if (words === 'other' || terminal.typedSince(mark) || presses === pressesMax) return false;
     const receipt = await terminal.write(CLEAR_LINE);
     if (receipt === false || receipt === 'unknown') return false;
+    const pressed = screen;
     screen = await redrawnScreen(terminal, clock, screen);
+    if (dialogOverTextShows(pressed) && screen !== null && dialogShows(screen) && !dialogOverTextShows(screen)) return true;
   }
   return false;
 }
@@ -976,23 +1031,26 @@ export async function clearCoworkWordsNow(
   return pressOutCoworkWords(terminal, clock, mark, screenOf(await readScreen(terminal)), written);
 }
 
-/* Takes Cowork's words back out of the box after the pty host refused
-   Cowork's Enter (enter_refused), for a tray send and a stop's wrap-up
-   alike, and answers whether the box ended empty with the verdict of the
-   screen right after the refusal, which names what refused it. A dialog
-   hides the box until the user answers it, so the screen is read every
-   TYPED_BOX_POLL_MS while one shows, until `until`. The user's keys while
-   it showed went to the dialog, so the presses then count the keys from the
-   read that showed the box again, after one more read, by which a key that
-   came just before it drew. A box no dialog hid takes the presses at once,
-   with no key of the user's since the typing began. */
-export async function clearAfterRefusedEnter(
+/* Takes Cowork's words back out of the box once a dialog no longer hides
+   it: after the pty host refused Cowork's Enter (enter_refused), for a tray
+   send and a stop's wrap-up alike, and after a dialog stopped a tray send's
+   typing (typeInto). Answers whether the box ended empty with the verdict
+   of the screen right after the stop, which names what stopped it. A
+   dialog, as Claude Code 2.1.337 draws them, hides the box until the user
+   answers it, so the screen is read every TYPED_BOX_POLL_MS while one
+   shows, until `until`. The user's keys while it showed went to the
+   dialog, so the presses then count the keys from the read that showed the
+   box again, after one more read, by which a key that came just before it
+   drew. A box no dialog hid, as under Claude Code 2.1.348's dialog over a
+   box that holds text, takes the presses at once, with no key of the
+   user's since the typing began. */
+export async function clearOnceBoxShows(
   terminal: PressOutTerminal, clock: TypingClock, editorMode: EditorMode, mark: number, start: string, written: readonly WrittenPart[],
   until: number,
 ): Promise<{ readonly cleared: boolean; readonly verdict: ScreenVerdict }> {
   let read = await readScreen(terminal);
   const verdict = verdictOf(read, editorMode);
-  const hidden = (shown: ScreenRead) => shown.kind === 'read' && dialogShows(shown.screen);
+  const hidden = (shown: ScreenRead) => shown.kind === 'read' && dialogShows(shown.screen) && !dialogOverTextShows(shown.screen);
   if (!mayClearBox(editorMode, start)) return { cleared: false, verdict };
   if (!hidden(read)) return { cleared: await pressOutCoworkWords(terminal, clock, mark, screenOf(read), written), verdict };
   let shownFrom = mark;
@@ -1515,18 +1573,29 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     });
     if (listed.kind !== 'response' || !listed.response.ok) return null;
     const writer = readWriter(await readJson(listed.response), to);
-    if (!writer || writer.harness !== 'claude_code') return null;
+    if (!writer || (writer.harness !== 'claude_code' && writer.harness !== 'codex_tab')) return null;
     return (await tabScreen(writer.sessionId, true)).turn;
   }
 
-  /* What the session's Claude Code tab shows (TabScreen). A tab this app
-     doesn't host, or that runs another harness, shows nothing. */
+  /* What the session's Claude Code or Codex tab shows (TabScreen). A tab
+     this app doesn't host shows nothing. */
   async function tabScreen(sessionId: string, logUnread: boolean): Promise<TabScreen> {
     const terminal = deps.terminal(sessionId);
-    if (!terminal || terminal.harness !== 'claude_code') return { turn: null, dialog: false, clear: true, blocker: null, unread: null };
+    if (!terminal) return { turn: null, dialog: false, clear: true, blocker: null, unread: null };
     /* A held Enter starts a turn the screen doesn't show yet. */
     await untilHeldSubmitLands(terminal);
     const read = await readScreen(terminal, logUnread);
+    if (terminal.harness === 'codex_tab') {
+      const turn = readCodexTurn(screenOf(read));
+      const verdict = codexVerdictOf(read);
+      return {
+        turn: turn && { session_id: sessionId, turn },
+        dialog: verdict.kind === 'blocked' && verdict.blocker === 'dialog',
+        clear: verdict.kind === 'clear',
+        blocker: verdict.kind === 'blocked' ? verdict.blocker : null,
+        unread: read.kind === 'unread' ? read.reason : null,
+      };
+    }
     const editorMode = await terminal.editorMode();
     const turn = readScreenTurn(screenOf(read), editorMode);
     const verdict = verdictOf(read, editorMode);
@@ -1591,6 +1660,20 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     };
   }
 
+  /* typeMessage's question before a Codex tab's Enter, the one step after
+     its single paste (codex-screen.ts's checkCodexComposer). `stopped` keeps
+     the verdict that stopped the typing. */
+  function codexStep(terminal: TypingTerminal, stopped: { verdict: ScreenVerdict | null }) {
+    return async (step: TypingStep): Promise<ScreenAnswer> => {
+      const check = await checkCodexComposer(async () => codexVerdictOf(await readScreen(terminal)), deps.clock);
+      if (!check.answer) {
+        stopped.verdict = check.verdict;
+        diagnostic(LOGGER, 'INFO', `factory_tray_codex_screen_stopped_${step}_${screenCause(check.verdict)}`);
+      }
+      return check.answer;
+    };
+  }
+
   async function typeInto(given: TypingJob, slot: TypingSlot): Promise<TraySendOutcome> {
     /* A typing the quit cut short before Enter reports nothing: the
        sidecar's quit receipt returns the send with `restarted`. */
@@ -1634,18 +1717,18 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     }
     const editorMode = await terminal.editorMode();
     if (restarted()) return notTyped(queued('not_delivered'));
-    const checksScreen = terminal.harness === 'claude_code';
+    const claude = terminal.harness === 'claude_code';
     /* Always a fresh read: a last poll can predate a dialog that opened
        since, or the answer that closed one, and the hooks can miss either. */
-    const agentRead = checksScreen ? await deps.readAgent(job.sessionId, true) : null;
+    const agentRead = claude ? await deps.readAgent(job.sessionId, true) : null;
     if (restarted()) return notTyped(queued('not_delivered'));
     /* The mark comes before the screen read, so a key during the read stops
        the typing before its first write. */
     const mark = terminal.inputMark();
-    const read = checksScreen ? await readScreenPastPromptHooks(terminal, editorMode) : null;
+    const read = claude ? await readScreenPastPromptHooks(terminal, editorMode) : await readScreen(terminal);
     if (restarted()) return notTyped(queued('not_delivered'));
     /* No await from here to typeMessage's first check of the mark. */
-    const turn = readScreenTurn(read && screenOf(read), editorMode);
+    const turn = claude ? readScreenTurn(screenOf(read), editorMode) : readCodexTurn(screenOf(read));
     /* An Enter of a send this one waited behind started a turn the
        sidecar's answer may not know of: the writer works. */
     const writerState = slot.afterEnter ? 'working' : job.writerState;
@@ -1656,36 +1739,38 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
       diagnostic(LOGGER, 'INFO', `factory_tray_agent_list_${held}`);
       return notTyped(queued(held));
     }
-    const screen = read ? verdictOf(read, editorMode) : null;
+    const screen = claude ? verdictOf(read, editorMode) : codexVerdictOf(read);
     /* The writer is idle: the screen reads the turn idle, or can't tell and
        the sidecar answered idle, as after an interrupted turn under a
        footer with no idle sign. */
     const idle = turn === 'idle' || (turn === null && writerState === 'idle');
-    const input = terminal.promptInput({
+    /* A Codex tab's composer stands for its prompt (step 4). */
+    const input = claude ? terminal.promptInput({
       askedSincePrompt: job.askedSincePrompt,
       editorMode,
-      screenIdleClear: screen?.kind === 'clear' && idle,
+      screenIdleClear: screen.kind === 'clear' && idle,
+      screenGated: true,
       recentPrompts: recentPromptsOf(job.recentPrompts),
-    });
+    }) : { kind: screen.kind === 'text' ? 'draft' as const : 'clear' as const };
     if (input.kind === 'not_clear') {
       diagnostic(LOGGER, 'INFO', `factory_tray_input_not_clear_${input.cause}`);
       return notTyped(queued('input_not_clear'));
     }
     if (input.kind === 'draft' && !job.sendAnyway) return notTyped(queued('unsent_text'));
-    if (screen && !screenAllowsStart(screen, job.sendAnyway)) {
+    if (!screenAllowsStart(screen, job.sendAnyway)) {
       diagnostic(LOGGER, 'INFO', `factory_tray_input_not_clear_screen_${screenCause(screen)}`);
       return withScreenDetail(await notTyped(queued('input_not_clear')), screen);
     }
     /* A drain took the item before its first key. */
     if (job.cancelled()) return notTyped(queued('no_input_state'));
     job.writing?.();
-    const message = checksScreen ? screenMessage(partsOnScreen(job.parts)) : null;
+    const message = claude ? screenMessage(partsOnScreen(job.parts)) : null;
     const takeBack = job.tray ? watchTakeBack(terminal, job.sessionId, job.tray.sendId, message) : null;
     const stopped: { verdict: ScreenVerdict | null } = { verdict: null };
     /* The box's text before the typing: a Send anyway's draft, or ''. */
-    const start = boxStartOf(read && screenOf(read));
+    const start = claude ? boxStartOf(screenOf(read)) : '';
     const holdEnterUntil = slot.postedAt + SIDECAR_SENDING_CLOCK_MS - ENTER_HOLD_MARGIN_MS;
-    const screenAllows = checksScreen ? screenStep(terminal, editorMode, start, stopped) : () => Promise.resolve<ScreenAnswer>(true);
+    const screenAllows = claude ? screenStep(terminal, editorMode, start, stopped) : codexStep(terminal, stopped);
     const result = await typeMessage({
       parts: job.parts, harness: terminal.harness, target: terminal, clock: deps.clock, mark, wallClock: deps.wallClock,
       /* A drain that took the item stops the typing before its next write
@@ -1705,7 +1790,25 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     const keyed = (result.kind === 'stopped' && result.wrote) || result.kind === 'submitted';
     if (result.kind === 'stopped' && terminal.stoppedSince(mark)) {
       takeBack?.drop();
-      return stoppedByCowork(job, terminal, editorMode, result, checksScreen ? start : null);
+      return stoppedByCowork(job, terminal, editorMode, result, claude ? start : null);
+    }
+    /* A dialog stopped the typing, with no key of the user's: its open or
+       close, which counts as a key, or the screen's `dialog` blocker. A
+       stop before Cowork's first key, or a box Cowork empties again, holds
+       the send as a menu does, so the send queues again (module header,
+       step 5). */
+    const byDialog = result.kind === 'stopped' && claude && !terminal.userKeysSince(mark)
+      && (result.cause === 'user_input' || (result.cause === 'screen' && stopped.verdict?.kind === 'blocked' && stopped.verdict.blocker === 'dialog'));
+    if (byDialog) {
+      const back = result.wrote
+        ? await clearOnceBoxShows(userKeysOf(terminal), deps.clock, editorMode, mark, start, result.written, holdEnterUntil) : null;
+      diagnostic(LOGGER, 'INFO', 'factory_tray_typing_stopped_by_dialog', { wrote: result.wrote, cleared: back?.cleared ?? false });
+      if (!back || back.cleared) {
+        takeBack?.drop();
+        const delivered = await job.deliver(queued('input_not_clear'), false);
+        const verdict = back ? back.verdict : stopped.verdict;
+        return verdict ? withScreenDetail(delivered, verdict) : delivered;
+      }
     }
     /* Responsive mode's "enter to interrupt and send" hint, which draws once
        Cowork's words are in the box of a working writer, stopped the typing:
@@ -1715,12 +1818,12 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
        submit them. */
     const interrupting = result.kind === 'stopped' && result.cause === 'screen'
       && stopped.verdict?.kind === 'blocked' && stopped.verdict.blocker === 'interrupting_enter';
-    const cleared = result.kind === 'stopped' && result.wrote && (interrupting || result.cause === 'enter_held')
+    const cleared = claude && result.kind === 'stopped' && result.wrote && (interrupting || result.cause === 'enter_held')
       && await clearCoworkWordsNow(terminal, deps.clock, editorMode, mark, start, result.written);
     /* The pty host refused the Enter, so the user's next Enter would submit
        the words: they come back out once no dialog hides the box. */
-    const refusedAt = result.kind === 'stopped' && result.cause === 'enter_refused' && checksScreen
-      ? await clearAfterRefusedEnter(terminal, deps.clock, editorMode, mark, start, result.written, holdEnterUntil) : null;
+    const refusedAt = result.kind === 'stopped' && result.cause === 'enter_refused' && claude
+      ? await clearOnceBoxShows(terminal, deps.clock, editorMode, mark, start, result.written, holdEnterUntil) : null;
     if (refusedAt) stopped.verdict = refusedAt.verdict;
     /* A writer whose input factory-m0 held while Cowork typed took none of
        the message, so the hold is why it holds. */
@@ -2094,7 +2197,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     }
     if (route.kind === 'reopen' && sent.response.status === 409
       && (refusal === 'reopen_unavailable' || refusal === 'go_used' || refusal === 'branch_not_held'
-        || refusal === 'skill_unavailable' || refusal === 'team_sources_unreadable')) {
+        || refusal === 'skill_unavailable' || refusal === 'team_sources_unreadable' || refusal === 'checkout_unavailable')) {
       return { kind: 'reopen_refused', reason: refusal };
     }
     const forRetry: SendFor = { pageId: request.pageId, noteCount: request.noteCount, sendAnyway: false };

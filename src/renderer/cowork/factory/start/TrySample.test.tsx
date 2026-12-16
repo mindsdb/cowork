@@ -1,12 +1,15 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProjectResource } from '../../code/resourceModels';
 import { sharedTranslator } from '../../../lib/i18n';
 import { FactoryStartBox } from './FactoryStartBox';
 import { readFirstStart } from './firstStart';
+import { setUpSampleProject } from './sampleProject';
 import { createStartWorkItem, readStartPrefill } from './startRequest';
 import { expectTurnedOn } from '../../../../../tests/helpers/turnedOff';
+import { diagnostic } from '../../../../shared/diagnostics';
+import { SHORT_REQUEST_TIMEOUT_MS } from '../../api';
 
 const host = vi.hoisted(() => ({
   supportsHostedClaude: vi.fn(), supportsEngine: vi.fn(), preflight: vi.fn(), projectChecks: vi.fn(), readMemory: vi.fn(), launch: vi.fn(),
@@ -16,7 +19,7 @@ const cliVersions = vi.hoisted(() => vi.fn());
 const platform = vi.hoisted(() => ({ web: false }));
 const api = vi.hoisted(() => ({
   cloneResource: vi.fn(), projects: vi.fn(), project: vi.fn(), createProject: vi.fn(),
-  fetchDatasources: vi.fn(), fetchFactoryProjectConnections: vi.fn(), updateFactoryProjectConnections: vi.fn(),
+  fetchDatasources: vi.fn(), fetchFactoryProjectConnections: vi.fn(), updateFactoryProjectConnections: vi.fn(), fetchSavedConnection: vi.fn(),
 }));
 // The card shows only on the desktop, whose sidecar clones into the home folder.
 vi.mock('../../../platform/host', async importOriginal => {
@@ -29,13 +32,24 @@ vi.mock('../../code/api', () => ({
 }));
 vi.mock('../../api', async importOriginal => ({ ...await importOriginal<typeof import('../../api')>(), createProject: api.createProject,
   fetchDatasources: api.fetchDatasources, fetchFactoryProjectConnections: api.fetchFactoryProjectConnections,
-  updateFactoryProjectConnections: api.updateFactoryProjectConnections }));
+  updateFactoryProjectConnections: api.updateFactoryProjectConnections, fetchSavedConnection: api.fetchSavedConnection }));
+vi.mock('../../../../shared/diagnostics', async importActual => ({
+  ...await importActual<typeof import('../../../../shared/diagnostics')>(), diagnostic: vi.fn(),
+}));
 vi.mock('./startRequest', async actual => ({ ...await actual<typeof import('./startRequest')>(), createStartWorkItem: vi.fn(), readStartPrefill: vi.fn() }));
 vi.mock('./firstStart', async actual => ({ ...await actual<typeof import('./firstStart')>(), readFirstStart: vi.fn() }));
 vi.mock('../asks/useFactoryAsks', () => ({ postFirstStartAnswer: vi.fn() }));
 vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => vi.fn() }));
-vi.mock('../../components/ProjectPicker', () => ({ default: ({ project }: { project: { name: string } | null }) =>
-  <span data-testid="project">{project?.name ?? 'none'}</span> }));
+/* The picker's name and a plain select that switches the project, as a pick in the real menu does. */
+vi.mock('../../components/ProjectPicker', () => ({ default: ({ project, projects, onChange }: {
+  project: { id: string; name: string } | null; projects: { id: string; name: string }[]; onChange: (next: { id: string; name: string } | null) => void;
+}) => <>
+  <span data-testid="project">{project?.name ?? 'none'}</span>
+  <select aria-label="Switch project" value={project?.id ?? ''} onChange={event => onChange(projects.find(row => row.id === event.target.value) ?? null)}>
+    <option value="">none</option>
+    {projects.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+  </select>
+</> }));
 
 const t = sharedTranslator('factory');
 const general = { id: 'general-id', name: 'general' };
@@ -66,6 +80,8 @@ beforeEach(() => {
   api.projects.mockResolvedValue({ items: [] });
   api.fetchFactoryProjectConnections.mockResolvedValue(noAccount);
   api.fetchDatasources.mockResolvedValue({ connections: [] });
+  // An account's saved fields name no base URL, so it is on github.com.
+  api.fetchSavedConnection.mockResolvedValue({ fields: {} });
   vi.mocked(readStartPrefill).mockResolvedValue(harnessDefault);
   vi.mocked(readFirstStart).mockResolvedValue(null as never);
 });
@@ -83,6 +99,17 @@ const pickExample = async (label: string) => userEvent.click(within(await exampl
 const description = () => screen.getByRole('textbox', { name: /describe the work/i });
 /* The kind pill: "Kind of work" with a kind picked, "Kind: Plan decides" with none. */
 const kind = () => screen.getByRole('combobox', { name: /^Kind/ });
+const modePill = () => screen.getByRole('combobox', { name: t('startBox.mode.menu') });
+const switchProject = (id: string) => userEvent.selectOptions(screen.getByRole('combobox', { name: 'Switch project' }), id);
+/* The status line that says the sample is being set up. */
+const waitLine = () => screen.getByText(t('trySample.preparing')).closest('[role="status"]');
+const setUpDone = () => waitFor(() => expect(screen.queryByText(t('trySample.preparing'))).toBeNull());
+/* A clone that answers only when the test says so. */
+function deferClone() {
+  let finish!: (row: ProjectResource) => void;
+  api.cloneResource.mockReturnValue(new Promise(done => { finish = done; }));
+  return (row: ProjectResource = clonedRow) => finish(row);
+}
 
 describe('Try it', () => {
   it('names the folder before anything is written', async () => {
@@ -163,6 +190,43 @@ describe('Try it', () => {
     await within(await card()).findByRole('status');
   });
 
+  it('leaves text typed while the clone runs as it is, and shows no Ready card', async () => {
+    const finish = deferClone();
+    api.createProject.mockResolvedValue({ id: sample.id, name: sample.name, path: '/projects/factory-sample' });
+    render(<FactoryStartBox {...props} projects={[general]} />);
+    await tryIt();
+    await userEvent.type(description(), 'My own work');
+    finish();
+    // The new project exists, so Open takes the card's place.
+    expect(await openSample()).toBeEnabled();
+    noCard();
+    expect(api.createProject).toHaveBeenCalledOnce();
+    expect(description()).toHaveValue('My own work');
+    expect(screen.getByTestId('project')).toHaveTextContent('general');
+  });
+
+  it('moves focus into the text once it fills the box', async () => {
+    api.cloneResource.mockResolvedValue(clonedRow);
+    api.createProject.mockResolvedValue({ id: sample.id, name: sample.name, path: '/projects/factory-sample' });
+    render(<FactoryStartBox {...props} projects={[general]} />);
+    await tryIt();
+    await within(await card()).findByRole('status');
+    expect(description()).toHaveFocus();
+  });
+
+  it("waits for the window's project list, so it never shows before the list loads", async () => {
+    holding([sample, clonedRow]);
+    api.cloneResource.mockResolvedValue(clonedRow);
+    const view = render(<FactoryStartBox {...props} projects={[]} projectsLoaded={false} />);
+    await act(() => new Promise(resolve => setTimeout(resolve, 0)));
+    noCard();
+    view.rerender(<FactoryStartBox {...props} projects={[general, sample]} projectsLoaded />);
+    await userEvent.click(await openSample());
+    await examples();
+    noCard();
+    expect(api.createProject).not.toHaveBeenCalled();
+  });
+
   it('shows on the Start tab too, and not in a box that is not embedded in a page', async () => {
     const view = render(<FactoryStartBox {...props} standalone projects={[general]} />);
     expect(await card()).toBeVisible();
@@ -196,13 +260,21 @@ describe('Try it', () => {
   });
 
   describe("the sample project's GitHub account", () => {
-    const work = { engine: 'github', name: 'work', status: 'connected' };
+    /* The server leaves `status` null on a healthy account. */
+    const work = { engine: 'github', name: 'work', status: null, display_name: 'alex-at-work' };
+    const personal = { engine: 'github', name: 'personal', status: null };
+    const named = (account: string) => t('trySample.account', { account });
+    const added = (connections: unknown[], repository_connections = {}, expected_linear_connection: string | null = null) =>
+      expect(api.updateFactoryProjectConnections).toHaveBeenCalledExactlyOnceWith(sample.id,
+        { connections, repository_connections, expected_linear_connection }, { signal: expect.any(AbortSignal) });
     const trySample = async () => {
       api.cloneResource.mockResolvedValue(clonedRow);
       api.createProject.mockResolvedValue({ id: sample.id, name: sample.name, path: '/projects/factory-sample' });
-      render(<FactoryStartBox {...props} projects={[general]} />);
+      const view = render(<FactoryStartBox {...props} projects={[general]} />);
       await tryIt();
       await within(await card()).findByRole('status');
+      holding([sample, clonedRow]);
+      view.rerender(<FactoryStartBox {...props} projects={[general, sample]} />);
     };
     const openExisting = async () => {
       holding([sample, clonedRow]);
@@ -212,52 +284,127 @@ describe('Try it', () => {
       await examples();
     };
 
-    it('is the only GitHub account, on a new project, so a Build there can push', async () => {
-      api.fetchDatasources.mockResolvedValue({ connections: [work, { engine: 'linear', name: 'issues', status: 'connected' }] });
+    it('is the only one on github.com, given to a new project so its agents reach GitHub with it, and the card names it', async () => {
+      api.fetchDatasources.mockResolvedValue({ connections: [work, { engine: 'linear', name: 'issues', status: null }] });
       await trySample();
-      expect(api.updateFactoryProjectConnections).toHaveBeenCalledExactlyOnceWith(sample.id, {
-        connections: [{ provider: 'github', name: 'work' }], expected_linear_connection: null,
-      });
+      added([{ provider: 'github', name: 'work' }]);
+      expect(api.fetchSavedConnection).toHaveBeenCalledExactlyOnceWith('github', 'work', { signal: expect.any(AbortSignal) });
+      expect(await card()).toHaveTextContent(named('alex-at-work'));
+      expect(named('alex-at-work')).toContain('Project settings');
+      expect(within(await examples()).queryByText(named('alex-at-work'))).toBeNull();
     });
 
-    it('is added to an existing sample project that has none, beside its Linear account', async () => {
+    it('is added to an existing sample project that has none, beside its Linear account, and named above the examples', async () => {
       const linear = { provider: 'linear', name: 'issues' };
       api.fetchFactoryProjectConnections.mockResolvedValue({ ...noAccount, connections: [linear] });
-      api.fetchDatasources.mockResolvedValue({ connections: [work] });
+      api.fetchDatasources.mockResolvedValue({ connections: [personal] });
       await openExisting();
       expect(api.createProject).not.toHaveBeenCalled();
-      expect(api.updateFactoryProjectConnections).toHaveBeenCalledExactlyOnceWith(sample.id, {
-        connections: [linear, { provider: 'github', name: 'work' }], expected_linear_connection: 'issues',
-      });
+      added([linear, { provider: 'github', name: 'personal' }], {}, 'issues');
+      expect(await within(await examples()).findByText(named('personal'))).toBeVisible();
     });
 
-    it('stays as it is when the project has one, with no read of the accounts', async () => {
-      api.fetchFactoryProjectConnections.mockResolvedValue({ ...noAccount, connections: [{ provider: 'github', name: 'personal' }] });
+    it('takes the place of an account that is gone from Connect Apps and Data, and frees the repository bound to it', async () => {
+      api.fetchFactoryProjectConnections.mockResolvedValue({
+        ...noAccount, connections: [{ provider: 'github', name: 'work' }], repository_connections: { [clonedRow.id]: 'work' },
+      });
+      api.fetchDatasources.mockResolvedValue({ connections: [personal] });
       await openExisting();
-      expect(api.fetchDatasources).not.toHaveBeenCalled();
+      added([{ provider: 'github', name: 'personal' }], { [clonedRow.id]: null });
+    });
+
+    it('stays as it is when the project has an account the user still has, even one that needs a reconnect', async () => {
+      api.fetchFactoryProjectConnections.mockResolvedValue({ ...noAccount, connections: [{ provider: 'github', name: 'work' }] });
+      api.fetchDatasources.mockResolvedValue({ connections: [{ ...work, status: 'needs_reconnect' }, personal] });
+      await openExisting();
+      expect(api.fetchDatasources).toHaveBeenCalledOnce();
+      expect(api.fetchSavedConnection).not.toHaveBeenCalled();
       expect(api.updateFactoryProjectConnections).not.toHaveBeenCalled();
+      expect(within(await examples()).queryByText(/^Cowork added/)).toBeNull();
+    });
+
+    /* Between the two setups the user changed the project's accounts in
+       Project settings, and connected a second account. */
+    it.each([
+      ['keeps naming it above the examples while the project still holds it', [{ provider: 'github', name: 'work' }], 1],
+      ['stops naming it once the project no longer holds it', [], 0],
+    ])('%s', async (_, connections, lines) => {
+      api.fetchDatasources.mockResolvedValue({ connections: [work] });
+      await trySample();
+      expect(await card()).toHaveTextContent(named('alex-at-work'));
+      api.fetchFactoryProjectConnections.mockResolvedValue({ ...noAccount, connections });
+      api.fetchDatasources.mockResolvedValue({ connections: [work, personal] });
+      await pickExample(t('trySample.examples.feature'));
+      await waitFor(() => expect(description()).toHaveValue(t('trySample.tasks.feature')));
+      expect(within(await examples()).queryAllByText(named('alex-at-work'))).toHaveLength(lines);
+      expect(api.updateFactoryProjectConnections).toHaveBeenCalledOnce();
     });
 
     it.each([
-      ['there is none', []],
-      ['there are two to pick from', [work, { ...work, name: 'personal' }]],
-      ['it needs a reconnect', [{ ...work, status: 'needs_reconnect' }]],
-      ['it is missing', [{ ...work, status: 'missing' }]],
-      ['someone else provides it', [{ ...work, managed: true, shared: true }]],
-    ])('is left for the user to pick when %s', async (_, connections) => {
+      ['there is none', [], {}],
+      ['there are two to pick from', [work, personal], {}],
+      ['it needs a reconnect', [{ ...work, status: 'needs_reconnect' }], {}],
+      ['it is missing', [{ ...work, status: 'missing' }], {}],
+      ['someone else provides it', [{ ...work, managed: true, shared: true }], {}],
+      ['it is on a GitHub Enterprise Server', [work], { base_url: 'https://github.acme.com/api/v3' }],
+      ['its base URL is not https', [work], { base_url: 'http://github.com' }],
+    ])('is left for the user to pick when %s', async (_, connections, fields) => {
       api.fetchDatasources.mockResolvedValue({ connections });
+      api.fetchSavedConnection.mockResolvedValue({ fields });
       await trySample();
+      expect(api.fetchDatasources).toHaveBeenCalledOnce();
       expect(api.updateFactoryProjectConnections).not.toHaveBeenCalled();
+      expect(await card()).not.toHaveTextContent(/Cowork added/);
     });
 
-    it('stops nothing when it could not be attached', async () => {
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    it('picks the one on github.com when another is on a GitHub Enterprise Server', async () => {
+      api.fetchDatasources.mockResolvedValue({ connections: [work, personal] });
+      api.fetchSavedConnection.mockImplementation(async (_engine: string, name: string) =>
+        ({ fields: name === 'work' ? { base_url: 'https://GitHub.acme.com' } : { url: 'https://github.com/' } }));
+      await trySample();
+      added([{ provider: 'github', name: 'personal' }]);
+    });
+
+    it('stops nothing when it could not be attached, and logs why', async () => {
+      const refused = new Error('Reload Project settings');
       api.fetchDatasources.mockResolvedValue({ connections: [work] });
-      api.updateFactoryProjectConnections.mockRejectedValue(new Error('Reload Project settings'));
+      api.updateFactoryProjectConnections.mockRejectedValue(refused);
       await trySample();
       expect(description()).toHaveValue(t('trySample.task'));
-      expect(warn).toHaveBeenCalledOnce();
-      warn.mockRestore();
+      expect(diagnostic).toHaveBeenCalledWith('renderer.factory', 'WARNING', 'factory_sample_account_not_attached', refused);
+      expect(await card()).not.toHaveTextContent(/Cowork added/);
+    });
+
+    it('names the account when the save failed after the sidecar kept it, as a fresh read shows', async () => {
+      api.fetchDatasources.mockResolvedValue({ connections: [work] });
+      api.updateFactoryProjectConnections.mockImplementation(async () => {
+        api.fetchFactoryProjectConnections.mockResolvedValue({ ...noAccount, connections: [{ provider: 'github', name: 'work' }] });
+        throw new DOMException('The deadline passed', 'AbortError');
+      });
+      await trySample();
+      expect(api.fetchFactoryProjectConnections).toHaveBeenCalledTimes(2);
+      expect(await card()).toHaveTextContent(named('alex-at-work'));
+      expect(diagnostic).not.toHaveBeenCalled();
+    });
+
+    it('gives up on the account when the server holds a read, and fills the box anyway', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        api.fetchDatasources.mockImplementation(({ signal }: { signal: AbortSignal }) => new Promise((_, reject) =>
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true })));
+        api.cloneResource.mockResolvedValue(clonedRow);
+        api.createProject.mockResolvedValue({ id: sample.id, name: sample.name, path: '/projects/factory-sample' });
+        render(<FactoryStartBox {...props} projects={[general]} />);
+        await tryIt();
+        await waitFor(() => expect(api.fetchDatasources).toHaveBeenCalledOnce());
+        expect(within(await card()).queryByRole('status')).toBeNull();
+        await vi.advanceTimersByTimeAsync(SHORT_REQUEST_TIMEOUT_MS);
+        expect(await within(await card()).findByRole('status')).toHaveTextContent(t('trySample.ready', { folder: '~/factory-sample' }));
+        expect(api.updateFactoryProjectConnections).not.toHaveBeenCalled();
+        expect(diagnostic).toHaveBeenCalledWith('renderer.factory', 'WARNING', 'factory_sample_account_not_attached', expect.anything());
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 
@@ -288,6 +435,40 @@ describe('Open the sample project', () => {
     });
     expect(api.createProject).not.toHaveBeenCalled();
     expect(createStartWorkItem).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['C:\\Users\\alex\\factory-sample'],
+    ['C:\\Users\\alex\\factory-sample\\'],
+  ])('brings back a Windows checkout, %s, in its own folder', async checkout => {
+    holding([sample, { ...clonedRow, local_path: checkout }]);
+    api.cloneResource.mockResolvedValue(clonedRow);
+    render(<FactoryStartBox {...props} projects={[general, sample]} />);
+    await userEvent.click(await openSample());
+    await examples();
+    expect(api.cloneResource).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ parent_path: 'C:\\Users\\alex' }));
+  });
+
+  it('stays on the project the user switched to while the sample comes back', async () => {
+    const work = { id: 'work-id', name: 'work' };
+    holding([sample, clonedRow]);
+    const finish = deferClone();
+    render(<FactoryStartBox {...props} projects={[general, sample, work]} />);
+    await userEvent.click(await openSample());
+    await switchProject(work.id);
+    finish();
+    await waitFor(() => expect(screen.getByRole('button', { name: t('trySample.open') })).toBeEnabled());
+    expect(screen.getByTestId('project')).toHaveTextContent('work');
+    noExamples();
+  });
+
+  it('moves focus into the text once it picks the sample', async () => {
+    holding([sample, clonedRow]);
+    api.cloneResource.mockResolvedValue(clonedRow);
+    render(<FactoryStartBox {...props} projects={[general, sample]} />);
+    await userEvent.click(await openSample());
+    await examples();
+    expect(description()).toHaveFocus();
   });
 
   it('finds the sample by its repository: a renamed project counts, and one that only has the name does not', async () => {
@@ -348,7 +529,7 @@ describe('the starter examples', () => {
 
   it.each([
     ['Fix a small bug', 'Small fix', 'Fix slugify in sample.py so that python3 -m unittest passes.'],
-    ['Add a feature', 'Feature', 'Add a search command to notes.py that lists the notes holding a word, in upper or lower case.'],
+    ['Add a feature', 'Feature', 'Add a search command to notes.py that lists the notes holding a word, whatever its case.'],
     ['Ask a question', 'General', 'What does slugify in sample.py do with accented letters, such as the é in Café? Show the line that decides it.'],
     ['Review a pull request', 'PR review', 'Review https://github.com/mindsdb/factory-sample/pull/3, which adds a delete command to notes.py.'],
     ['Debug a failing test', 'Debug', 'python3 -m unittest discover reading_time fails. Find the cause and fix it.'],
@@ -391,5 +572,86 @@ describe('the starter examples', () => {
     await pickExample('Add a feature');
     expect(await within(await examples()).findByRole('alert')).toHaveTextContent('Could not resolve host: github.com');
     expect(description()).toHaveValue('My own work');
+  });
+
+  it('keeps the mode the user picked in the Mode pill', async () => {
+    holding([sample, clonedRow]);
+    api.cloneResource.mockResolvedValue(clonedRow);
+    render(<FactoryStartBox {...onSample} projects={[general, sample]} />);
+    await userEvent.click(modePill());
+    await userEvent.click(screen.getByRole('option', { name: /^Auto/ }));
+    expect(modePill()).toHaveTextContent(/^Mode: Auto$/);
+    await pickExample('Add a feature');
+    await waitFor(() => expect(kind()).toHaveTextContent('Feature'));
+    expect(modePill()).toHaveTextContent(/^Mode: Auto$/);
+  });
+
+  it('leaves text typed while the sample comes back as it is', async () => {
+    holding([sample, clonedRow]);
+    const finish = deferClone();
+    render(<FactoryStartBox {...onSample} projects={[general, sample]} />);
+    await pickExample('Add a feature');
+    await userEvent.type(description(), 'My own work');
+    finish();
+    await setUpDone();
+    expect(description()).toHaveValue('My own work');
+    expect(kind()).not.toHaveTextContent('Feature');
+    expect(screen.getByTestId('project')).toHaveTextContent('factory-sample');
+  });
+
+  it('stays on the project the user switched to while the sample comes back, and says why Open is off meanwhile', async () => {
+    holding([sample, clonedRow]);
+    const finish = deferClone();
+    render(<FactoryStartBox {...onSample} projects={[general, sample]} />);
+    await pickExample('Add a feature');
+    await switchProject(general.id);
+    expect(await openSample()).toBeDisabled();
+    expect(waitLine()).not.toBeNull();
+    finish();
+    await setUpDone();
+    expect(await openSample()).toBeEnabled();
+    expect(screen.getByTestId('project')).toHaveTextContent('general');
+    expect(description()).toHaveValue('');
+    noExamples();
+  });
+
+  it('moves focus into the text once it fills the box', async () => {
+    holding([sample, clonedRow]);
+    api.cloneResource.mockResolvedValue(clonedRow);
+    render(<FactoryStartBox {...onSample} projects={[general, sample]} />);
+    await pickExample('Debug a failing test');
+    await waitFor(() => expect(kind()).toHaveTextContent('Debug'));
+    expect(description()).toHaveFocus();
+  });
+
+  it('keeps its status line in the page and changes only its text, under a title that names the list', async () => {
+    holding([sample, clonedRow]);
+    const finish = deferClone();
+    render(<FactoryStartBox {...onSample} projects={[general, sample]} />);
+    const list = await examples();
+    expect(list).not.toHaveAttribute('aria-label');
+    expect(document.getElementById(list.getAttribute('aria-labelledby') ?? '')).toHaveTextContent(t('trySample.examples.title'));
+    const line = within(list).getByRole('status');
+    expect(line).toBeEmptyDOMElement();
+    await pickExample('Add a feature');
+    expect(within(await examples()).getByRole('status')).toBe(line);
+    expect(line).toHaveTextContent(t('trySample.preparing'));
+    finish();
+    await waitFor(() => expect(line).toBeEmptyDOMElement());
+    expect(within(await examples()).getByRole('status')).toBe(line);
+  });
+});
+
+describe('setUpSampleProject', () => {
+  it("reuses a sample project the window's list lacks, from the same read of the projects", async () => {
+    api.projects.mockResolvedValue({ items: [
+      { id: general.id, name: general.name, resources: [] },
+      { id: sample.id, name: sample.name, resources: [clonedRow] },
+    ] });
+    api.cloneResource.mockResolvedValue(clonedRow);
+    await expect(setUpSampleProject([])).resolves.toMatchObject({ projectId: sample.id });
+    expect(api.projects).toHaveBeenCalledOnce();
+    expect(api.createProject).not.toHaveBeenCalled();
+    expect(api.cloneResource).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ parent_path: '/Users/alex' }));
   });
 });

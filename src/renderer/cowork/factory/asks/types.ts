@@ -677,6 +677,16 @@ export function isExternalWriteAsk(ask: FactoryAsk): boolean {
   return ask.kind === 'reaches_people' && (ask.linear_write != null || ask.draft_pr != null);
 }
 
+/** Whether Cowork itself opened this ask of other people before its agent
+ * waits on it: the sub-issues' card, which opens when the user approves
+ * Build's split. Build keeps working beside it, so it holds neither Build
+ * nor Build's later asks. Mirrors opened_ahead in cowork-server's
+ * cowork/factory/ask_records.py, which session_state's _ask and
+ * queues_inbox_answers read; sidecarContract.test.ts pairs the two. */
+export function openedAhead(ask: Pick<FactoryAsk, 'kind' | 'source'>): boolean {
+  return ask.kind === 'reaches_people' && ask.source === 'sidecar';
+}
+
 /** A draft PR ask: a `reaches_people` ask that carries its push and PR. */
 export type DraftPrAsk = FactoryAsk & { kind: 'reaches_people'; draft_pr: DraftPr };
 

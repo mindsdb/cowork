@@ -117,6 +117,7 @@ import {
   type FactoryModelMenu,
   type FactoryModelMenuEntry,
   type WorkItemSuggestion,
+  type StartSignOff,
   type FactoryWorkSettings,
   FACTORY_WORK_SETTINGS_PATH,
   WORK_ITEM_MODES,
@@ -178,6 +179,7 @@ import {
   KEPT_CUTS,
   KEPT_SHOWS,
   type KeptAnswerItem,
+  FINAL_HANDOFF_WITHDRAWAL,
   ERROR_CODE_HEADER,
   ERROR_FOLDER_HEADER,
   ERROR_SKILL_HEADER,
@@ -187,9 +189,12 @@ import {
   EXTRA_FOLDER_REFUSAL_CODES,
   EXTRA_FOLDERS_MAX,
   FACTORY_PROJECT_EXTRA_FOLDERS_PATH,
+  FACTORY_PROJECT_SHARED_CONTEXT_PATH,
   type ExtraFolderRefusalDetail,
   type ExtraFolders,
   type ExtraFoldersWrite,
+  type ProjectSharedContext,
+  type ProjectSharedContextWrite,
   type GoCheckPick,
   EVENT_SOURCES,
   CODE_FIRST_FLOW_AGENTS,
@@ -697,6 +702,10 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       'Cowork restarted', 'Hold lost', 'Agent ended', 'Agent relaunched', 'Agent failed', 'Superseded by a newer request',
       'Request canceled',
     ]);
+  });
+
+  it("pins the reason the sidecar closes a last agent's hand-off with as cowork/factory/contract.py's FINAL_HANDOFF_WITHDRAWAL names it", () => {
+    expect(FINAL_HANDOFF_WITHDRAWAL).toBe('Work done');
   });
 
   it("pins the agents whose first start makes the branch as cowork/factory/work_item_contracts.py's CODE_FIRST_AGENTS names them", () => {
@@ -1255,7 +1264,7 @@ describe('the factory launch contract with the sidecar', () => {
       'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
       'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable', 'extra_folder_unavailable',
       'mindshub_cost_records_pending', 'skill_unavailable', 'skill_missing', 'skill_cycle', 'skill_files_unsupported', 'skill_paging_required', 'team_sources_unreadable',
-      'reopen_unavailable', 'go_used', 'stale_passage', 'page_check_failed',
+      'reopen_unavailable', 'go_used', 'stale_passage', 'page_check_failed', 'checkout_unavailable',
     ]);
     expectTypeOf<keyof TrayReopenRequest>().toEqualTypeOf<'send_id' | 'harness_version' | 'telemetry' | 'shell_effort_override' | 'notes'>();
     expectTypeOf<TrayReopenRequest['notes']>().toEqualTypeOf<readonly TrayRetryNote[]>();
@@ -1514,6 +1523,10 @@ describe('the factory launch contract with the sidecar', () => {
     ]);
   }, 30_000);
 
+  it("pins the Project's Shared context route", () => {
+    expect(FACTORY_PROJECT_SHARED_CONTEXT_PATH).toBe('/api/v1/factory/projects/{project_id}/shared-context');
+  });
+
   it("pins the Project's extra folders: their route, bounds and Save's refusals, the header that names a refused folder, and the launch answers' field", () => {
     expect(FACTORY_PROJECT_EXTRA_FOLDERS_PATH).toBe('/api/v1/factory/projects/{project_id}/extra-folders');
     expect([EXTRA_FOLDERS_MAX, EXTRA_FOLDER_MAX_CHARS]).toEqual([16, 1024]);
@@ -1678,6 +1691,23 @@ describe('the factory launch contract with the sidecar', () => {
     ]);
   }, 30_000);
 
+  /* The setting's answer and the PATCH's body, each validated by the
+     sidecar model that takes it, with the route read from the paired sidecar. */
+  it.skipIf(!sidecar)("matches the paired sidecar's Shared context route and models", () => {
+    const read = { project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20', enabled: true } satisfies ProjectSharedContext;
+    const write = { enabled: false } satisfies ProjectSharedContextWrite;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory import contract, shared_context',
+      'read, write = json.load(sys.stdin)',
+      'for model, body in [(shared_context.SharedContext, read), (shared_context.SharedContextWrite, write)]:',
+      '    model.model_validate(body)',
+      '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
+      'print(json.dumps(contract.FACTORY_PROJECT_SHARED_CONTEXT_PATH))',
+    ].join('\n')], { input: JSON.stringify([read, write]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toBe(FACTORY_PROJECT_SHARED_CONTEXT_PATH);
+  }, 30_000);
+
   it.skipIf(!sidecar)('matches submitted input and rule decisions in the paired sidecar', () => {
     const origins = ['typed', 'pasted'] as const;
     const decisions = ['save', 'drop'] as const;
@@ -1779,7 +1809,7 @@ describe('the factory launch contract with the sidecar', () => {
       '    queue_blocked=False, answerable_in=["inbox", "tab"], opened_at=at)',
       'done = SnapshotWorkItem(id="closed", title="Retry the sync job", project_id="p1", owner_user_id="owner",',
       '    state="done", closed_reason="done", took_hours=4.5, first_estimate_high_hours=4,',
-      '    created_at=at, updated_at=at, changed_seq=2, takes_linear_ticket=False)',
+      '    created_at=at, updated_at=at, changed_seq=2, takes_linear_ticket=False, start_sign_off=None)',
       'print(FactoryState(as_of_seq=2, epoch=1, open_asks=[card], work_items=[done], today=TodayTotals(since=at)).model_dump_json())',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
     const state = parseInboxSnapshot(JSON.parse(output));
@@ -2856,6 +2886,15 @@ describe('the factory launch contract with the sidecar', () => {
     expect(ENGINE_WITHDRAWALS).toContain(sidecarWithdrawals.superseded);
   }, 30_000);
 
+  it.skipIf(!sidecar)('matches the paired sidecar’s final hand-off withdrawal', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.contract import FINAL_HANDOFF_WITHDRAWAL',
+      'print(json.dumps(FINAL_HANDOFF_WITHDRAWAL))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toBe(FINAL_HANDOFF_WITHDRAWAL);
+  }, 30_000);
+
   it.skipIf(!sidecar)('reads the paired outside-edit body, diff and answer for the displayed version', () => {
     const change = { scope: 'repository', repo: 'github.com/example-org/svc', slot: 'lessons', external_version_id: '2',
       diff: '+outside', initial_snapshot: true, removed: true, revert_pending: true, suspected_writer: null, changed_at: null,
@@ -3178,7 +3217,7 @@ describe('the factory launch contract with the sidecar', () => {
      the fields only SnapshotWorkItem adds, the coordinator's suggestion
      among them. The sidecar's general WorkItem refuses those fields. */
   const windowSnapshotWorkItem = {
-    ...windowWorkItem, changed_seq: 12, takes_linear_ticket: true,
+    ...windowWorkItem, changed_seq: 12, takes_linear_ticket: true, start_sign_off: { session_id: 'plan-2', linear_ticket_due: true },
     suggestion: { work_kind: 'small_fix', model: 'claude-sonnet-5-5', depth: 'lean', reason: 'One flaky test in one fixture.',
       coordinator_name: 'coord-auth', stored_at: '2026-12-04T11:00:00Z' },
   } satisfies Required<InboxWorkItem>;
@@ -3188,7 +3227,8 @@ describe('the factory launch contract with the sidecar', () => {
       kind: 'transition', closed: false, dropped: false, needs_confirm: true, confirmation_token: null, undo_token: null, results: [windowWorkItem],
       open_asks: [{ work_item_id, ask_id: 'plan', summary: 'Review the plan' },
         { work_item_id, ask_id: 'draft', summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?',
-          draft_pr: CHECKED_DRAFT_PR }],
+          draft_pr: CHECKED_DRAFT_PR },
+        { work_item_id, ask_id: 'linear', summary: 'Write to Linear', linear_kind: 'ticket' }],
       running_agents: [{ work_item_id, session_id: 'build', name: 'Build', harness: 'claude_code', launch_seq: 42, stop_capability: 'graceful' }],
       uncommitted_files: [{ work_item_id, repo: 'sync', branch: 'retry-sync', path: 'draft.txt' }],
       unpushed_branches: [{ work_item_id, repo: 'sync', branch: 'alex/fix' }],
@@ -3229,31 +3269,36 @@ describe('the factory launch contract with the sidecar', () => {
     expect(JSON.parse(output)).toEqual(Object.keys({ ...windowPageSummary, ...pageOnlySidecarFields }).sort());
   }, 30_000);
 
-  /* The sidecar's SnapshotWorkItem and CoordinatorSuggestion take the
-     window's snapshot work item and its suggestion with the same fields, and
-     the window's snapshot parser reads back what the sidecar serves: whether
-     the Linear ticket can still be created, and the suggestion, null for a
-     work item with none. */
+  /* The sidecar's SnapshotWorkItem, CoordinatorSuggestion and StartSignOff
+     take the window's snapshot work item, its suggestion and its Plan's Sign
+     off with the same fields, and the window's snapshot parser reads back
+     what the sidecar serves: whether the Linear ticket can still be created,
+     the Sign off that counts for the current Plan, and the suggestion, null
+     for a work item with none. */
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads a snapshot work item and its coordinator's suggestion under the paired sidecar's field names", () => {
     const unsuggested = { ...windowSnapshotWorkItem, id: '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f', takes_linear_ticket: false,
-      suggestion: null } satisfies Required<InboxWorkItem>;
+      start_sign_off: null, suggestion: null } satisfies Required<InboxWorkItem>;
+    const signOff = windowSnapshotWorkItem.start_sign_off satisfies Required<StartSignOff>;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json, sys',
-      'from cowork.factory.schemas import SnapshotWorkItem',
+      'from cowork.factory.schemas import SnapshotWorkItem, StartSignOff',
       'from cowork.factory.work_item_contracts import CoordinatorSuggestion',
       'items = json.load(sys.stdin)',
       'suggestion = items[0]["suggestion"]',
       'CoordinatorSuggestion.model_validate(suggestion)',
       'assert set(suggestion) == set(CoordinatorSuggestion.model_fields), (sorted(suggestion), sorted(CoordinatorSuggestion.model_fields))',
+      'sign_off = items[0]["start_sign_off"]',
+      'StartSignOff.model_validate(sign_off)',
+      'assert set(sign_off) == set(StartSignOff.model_fields), (sorted(sign_off), sorted(StartSignOff.model_fields))',
       'for item in items:',
       '    SnapshotWorkItem.model_validate(item)',
       '    assert set(item) == set(SnapshotWorkItem.model_fields), (sorted(item), sorted(SnapshotWorkItem.model_fields))',
       'print(json.dumps([SnapshotWorkItem.model_validate(item).model_dump(mode="json") for item in items]))',
     ].join('\n')], { input: JSON.stringify([windowSnapshotWorkItem, unsuggested]), encoding: 'utf8', timeout: 25_000 });
     const served = parseInboxSnapshot({ epoch: 1, as_of_seq: windowSnapshotWorkItem.changed_seq, work_items: JSON.parse(output) });
-    expect(served.work_items.map(item => [item.id, item.changed_seq, item.takes_linear_ticket, item.suggestion])).toEqual([
-      [windowSnapshotWorkItem.id, windowSnapshotWorkItem.changed_seq, true, windowSnapshotWorkItem.suggestion],
-      [unsuggested.id, unsuggested.changed_seq, false, null],
+    expect(served.work_items.map(item => [item.id, item.changed_seq, item.takes_linear_ticket, item.start_sign_off, item.suggestion])).toEqual([
+      [windowSnapshotWorkItem.id, windowSnapshotWorkItem.changed_seq, true, signOff, windowSnapshotWorkItem.suggestion],
+      [unsuggested.id, unsuggested.changed_seq, false, null, null],
     ]);
   }, 30_000);
 });
@@ -3486,11 +3531,12 @@ describe('the tray contract with the sidecar', () => {
     ]);
     expect(TRAY_HOLD_REASONS).toEqual(['needs_you', 'no_input_state', 'stopped', 'unsent_text', 'input_not_clear', 'writer_paused']);
     expect(TRAY_REMOVED_REASONS).toEqual(['removed_by_user', 'restarted', 'switched_accounts']);
-    expect(TRAY_REASONS.slice(-12, -9)).toEqual(['removed_by_user', 'restarted', 'switched_accounts']);
-    expect(TRAY_REASONS.slice(-9)).toEqual(TRAY_ATTENTION_REASONS.filter((reason) => reason !== 'tab_gone'));
-    expect(TRAY_REFUSALS.slice(-9)).toEqual([
+    expect(TRAY_REASONS.slice(-13, -10)).toEqual(['removed_by_user', 'restarted', 'switched_accounts']);
+    expect(TRAY_REASONS.at(-1)).toBe('checkout_unavailable');
+    expect(TRAY_REASONS.slice(-10, -1)).toEqual(TRAY_ATTENTION_REASONS.filter((reason) => reason !== 'tab_gone'));
+    expect(TRAY_REFUSALS.slice(-10)).toEqual([
       'send_queued', 'send_not_queued', 'send_not_retryable', 'work_item_not_found', 'reopen_unavailable', 'go_used', 'branch_not_held',
-      'skill_unavailable', 'team_sources_unreadable',
+      'skill_unavailable', 'team_sources_unreadable', 'checkout_unavailable',
     ]);
     expect(TRAY_DELIVERY_RESULTS).toEqual(['written', 'queued', 'tab_gone', 'taken_back', 'hooks_running', 'hooks_done', 'removed']);
     expect(TRAY_DELIVERED).toEqual(['to_type', 'queued', 'held', 'started', 'already_dispatched', 'proposed']);
@@ -3498,7 +3544,7 @@ describe('the tray contract with the sidecar', () => {
     /* The order is the sidecar's precedence: the first off that holds wins. */
     expect(TRAY_REOPEN_OFFS).toEqual([
       'work_item_closed', 'task_deleted', 'chat_deleted', 'coordinator_replaced', 'conversation_unknown', 'transcript_missing',
-      'branch_folder_removed', 'branch_held',
+      'branch_folder_removed', 'branch_held', 'checkout_unavailable',
     ]);
     /* The queued report keeps its members: `not_delivered` and
        `open_sends_limit` still return the send. `stopped` comes last, for a
@@ -3531,7 +3577,7 @@ describe('the tray contract with the sidecar', () => {
     expectTypeOf<NonNullable<TraySendRequest['thread_reply']>['handoff_attempt']>().toEqualTypeOf<string | undefined>();
     expectTypeOf<keyof TrayScreenRead>().toEqualTypeOf<'session_id' | 'turn'>();
     expectTypeOf<keyof TrayNoteList>().toEqualTypeOf<'notes' | 'writer' | 'coordinator' | 'returned'>();
-    expectTypeOf<keyof TrayWriter>().toEqualTypeOf<'session_id' | 'agent_name' | 'harness' | 'state'>();
+    expectTypeOf<keyof TrayWriter>().toEqualTypeOf<'session_id' | 'agent_name' | 'harness' | 'state' | 'closed_item_reopen'>();
     expectTypeOf<keyof TrayReturned>().toEqualTypeOf<'send_id' | 'agent_name' | 'reason' | 'returned_at' | 'note_count'>();
     expectTypeOf<keyof TrayRetry>().toEqualTypeOf<'screen' | 'attempt_id' | 'notes'>();
     expectTypeOf<keyof SendRecordChangedData>().toEqualTypeOf<'record_id' | 'box' | 'state' | 'reason'>();
@@ -3582,6 +3628,7 @@ describe('the tray contract with the sidecar', () => {
       '  "harnesses": list(get_args(tray.TrayWriterHarness)),',
       '  "note_list": sorted(tray.TrayNoteList.model_fields),',
       '  "writer": sorted(tray.TrayWriter.model_fields),',
+      '  "closed_item_reopen_default": tray.TrayWriter.model_fields["closed_item_reopen"].default,',
       '  "returned": sorted(tray.TrayReturned.model_fields),',
       '  "results": list(get_args(tray.TrayDeliveryResult)),',
       '  "delivered": list(get_args(tray.TrayDelivered)),',
@@ -3643,7 +3690,8 @@ describe('the tray contract with the sidecar', () => {
     expect(contract.refusals).toEqual([...TRAY_REFUSALS]);
     expect(contract.harnesses).toEqual([...TRAY_WRITER_HARNESSES]);
     expect(contract.note_list).toEqual(['coordinator', 'notes', 'returned', 'writer']);
-    expect(contract.writer).toEqual(['agent_name', 'harness', 'session_id', 'state']);
+    expect(contract.writer).toEqual(['agent_name', 'closed_item_reopen', 'harness', 'session_id', 'state']);
+    expect(contract.closed_item_reopen_default).toBe(false);
     expect(contract.returned).toEqual(['agent_name', 'note_count', 'reason', 'returned_at', 'send_id']);
     expect(contract.results).toEqual([...TRAY_DELIVERY_RESULTS]);
     expect(contract.delivered).toEqual([...TRAY_DELIVERED]);

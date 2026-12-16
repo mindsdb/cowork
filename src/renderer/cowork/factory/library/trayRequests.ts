@@ -50,7 +50,9 @@ function pageQuery(path: string, query: Record<string, string>): string {
 function writerOf(value: unknown): TrayWriter | null {
   if (value === null) return null;
   const row = record(value);
+  if (row.closed_item_reopen !== undefined && typeof row.closed_item_reopen !== 'boolean') throw new MalformedBody();
   return {
+    closed_item_reopen: row.closed_item_reopen ?? false,
     session_id: text(row.session_id),
     agent_name: text(row.agent_name),
     harness: oneOf(TRAY_WRITER_HARNESSES, row.harness),

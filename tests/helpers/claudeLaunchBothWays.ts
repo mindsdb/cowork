@@ -172,7 +172,7 @@ async function captureOne(shape: ClaudeLaunchShape, parent: string): Promise<Cla
     newUuid: () => `3b2f6a9e-1c44-4d5e-9e8a-${String(++uuid).padStart(12, '0')}`,
     redirects: {
       input: async () => [], forget: () => {}, pause: () => {}, promptInput: () => ({ kind: 'clear' }), inputMark: () => 0,
-      keysSince: () => false, stopKeysSince: () => false, coworkEnterRefused: () => {}, watchTakeBack: () => () => {},
+      keysSince: () => false, stopKeysSince: () => false, userKeysSince: () => false, coworkEnterRefused: () => {}, watchTakeBack: () => () => {},
       resize: () => {}, submitHeld: () => false, toolPending: () => false, coworkEnterSent: () => {},
     },
     readEditorMode: async () => 'normal',

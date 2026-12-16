@@ -247,9 +247,10 @@
   },
   "trySample": {
     "title": "Try it on a sample",
-    "body": "Clones the public mindsdb/factory-sample repository into {folder}, makes a sample project on it, and fills the Start box with a small fix. Nothing starts until you click Start.",
+    "body": "Clones the public mindsdb/factory-sample repository into {folder}, makes a sample project on it, and fills the Start box with a small fix. If you have only one GitHub account on github.com, the sample project gets it too. Nothing starts until you click Start.",
     "cloning": "Cloning mindsdb/factory-sample into {folder}…",
     "ready": "The sample is in {folder}, and the Start box holds a small fix on its project. Click Start when you’re ready.",
+    "account": "Cowork added your GitHub account {account} to the sample project, so its agents and tasks reach GitHub with it. You can change the account in Project settings.",
     "failed": "Couldn’t set up the sample. No project was made.",
     "button": "Try it",
     "cloningButton": "Cloning",
@@ -267,7 +268,7 @@
       "debug": "Debug a failing test"
     },
     "tasks": {
-      "feature": "Add a search command to notes.py that lists the notes holding a word, in upper or lower case.",
+      "feature": "Add a search command to notes.py that lists the notes holding a word, whatever its case.",
       "general": "What does slugify in sample.py do with accented letters, such as the é in Café? Show the line that decides it.",
       "prReview": "Review https://github.com/mindsdb/factory-sample/pull/3, which adds a delete command to notes.py.",
       "debug": "python3 -m unittest discover reading_time fails. Find the cause and fix it."
@@ -445,12 +446,11 @@
       "agentLine": "{agent} finished its tasks, and the tests pass. Nothing reaches GitHub until you allow it.",
       "failed": {
         "connection": "No PR opened: {repo} has no GitHub connection. Pick one in Project settings.",
-        "sign_in": "No PR opened: GitHub no longer accepts this project’s GitHub connection. Reconnect GitHub in Connect Apps and Data.",
+        "sign_in": "No PR opened: GitHub no longer accepts this project’s GitHub connection. Reconnect GitHub in {page}.",
         "contents": "Not pushed: this project’s GitHub connection can’t push to {repo}. Its account needs write access to the repository, and its token needs Contents: Read and write, or the repo scope.",
         "workflow": "Not pushed: this project’s GitHub connection can’t change GitHub Actions workflow files in {repo}. Its token needs Workflows: Read and write, or the workflow scope.",
         "pull_requests": "Pushed, but no PR opened: this project’s GitHub connection can’t open a PR on {repo}. Its token needs Pull requests: Read and write, or the repo scope.",
-        "organization": "No PR opened: the {owner} organization on GitHub hasn’t let this project’s GitHub connection in. An owner of {owner} can approve it on GitHub.",
-        "other": "No PR opened: {reason}"
+        "organization": "No PR opened: the {owner} organization on GitHub hasn’t let this project’s GitHub connection in. An owner of {owner} can approve it on GitHub. If {owner} requires single sign-on, you can also authorize the connection’s token for {owner} yourself."
       }
     },
     "states": {
@@ -467,6 +467,7 @@
       "expired": "Expired",
       "terminal": "Answer in its terminal",
       "draftPrTerminal": "Let the call through in its Terminal; nothing reaches GitHub until you Allow once here.",
+      "linearTerminal": "Let the call through in its Terminal; nothing reaches Linear until you approve it here.",
       "denied": "Denied by you",
       "create_ticket": "Ticket approved by you",
       "create_sub_issues": "Sub-issues approved by you",
@@ -489,6 +490,7 @@
       "superseded": "A newer request replaced it",
       "planRevised": "Plan revised",
       "conversationChanged": "Conversation changed",
+      "workDone": "Done",
       "notStarted": "Not started",
       "workItemChanged": "Not started: the work item changed",
       "workItemClosed": "Not started: the work item closed",
@@ -778,6 +780,13 @@
         "link": "This folder is now a link. Replace the link with the folder, then look for new files again.",
         "unreadable": "Cowork can’t open this folder. Check that Cowork may read it, then look for new files again."
       }
+    },
+    "sharedContext": {
+      "title": "Shared context",
+      "lead": "Agents can read this project’s pages and its other agents’ notes and findings.",
+      "loading": "Loading Shared context…",
+      "loadFailed": "Couldn’t load this project’s Shared context setting.",
+      "saveFailed": "Couldn’t save Shared context. Try again."
     },
     "teamSources": {
       "title": "Team sources",
@@ -1368,7 +1377,8 @@
       "open_sends_limit": "Not sent: {agent} has too many open sends. Under Sent in Comments and notes on the pages you sent them from, press Resolve or Back to tray on some, then send your notes again.",
       "removed_by_user": "Removed from the queue. Your notes are back in the tray.",
       "restarted": "Cowork restarted before this was sent.",
-      "switched_accounts": "Cowork switched accounts before this was sent."
+      "switched_accounts": "Cowork switched accounts before this was sent.",
+      "checkout_unavailable": "Not sent: {agent}’s saved working folder is unavailable. Send your notes to the coordinator."
     },
     "screen": {
       "menuOrDialog": "Not sent: Cowork saw a menu or dialog in {agent}’s tab. Close it, press Ctrl+U until the input is empty, then send your notes again. If none shows, Cowork can’t read this tab yet.",

@@ -159,8 +159,8 @@ describe('Factory terminal screen reads', () => {
       const child = Object.assign(new EventEmitter(), { postMessage: vi.fn() });
       vi.mocked(utilityProcess.fork).mockReturnValue(child as unknown as Electron.UtilityProcess);
       const host = forkFactoryPtyHost();
-      host.start({ cliPath: '/bin/claude', args: ['--x'], cwd: '/w', env: {}, cols: 100, rows: 30 });
-      expect(child.postMessage.mock.calls[0][0]).toMatchObject({ type: 'start', screen: true });
+      host.start({ harness: 'claude_code', cliPath: '/bin/claude', args: ['--x'], cwd: '/w', env: {}, cols: 100, rows: 30 });
+      expect(child.postMessage.mock.calls[0][0]).toMatchObject({ type: 'start', screen: 'claude_code' });
       const screen = { cols: 2, rows: [[{ text: '❯ ', dim: false }]] };
       const answered = host.readScreen();
       const request = child.postMessage.mock.calls[1][0];
@@ -2098,8 +2098,18 @@ describe('forkPtyChild', () => {
     expect(shellChild.postMessage.mock.calls).toEqual([[{ type: 'start', ...request }]]);
     const agentChild = Object.assign(new EventEmitter(), { postMessage: vi.fn(), kill: vi.fn() });
     vi.mocked(utilityProcess.fork).mockReturnValueOnce(agentChild as unknown as Electron.UtilityProcess);
-    forkFactoryPtyHost().start({ ...request, cliPath: '/bin/claude' });
-    expect(agentChild.postMessage.mock.calls).toEqual([[{ type: 'start', ...request, cliPath: '/bin/claude', screen: true }]]);
+    forkFactoryPtyHost().start({ ...request, harness: 'claude_code', cliPath: '/bin/claude' });
+    expect(agentChild.postMessage.mock.calls).toEqual([[{ type: 'start', ...request, harness: 'claude_code', cliPath: '/bin/claude', screen: 'claude_code' }]]);
+  });
+
+  /* A Codex tab's mirror checks Cowork's Enter with Codex's reader
+     (pty-host-screen.ts); a host told `true`, as before, read every Codex
+     screen with Claude Code's and refused each Enter. */
+  it("names a Codex tab's harness to its host, so its mirror reads Codex's screen", () => {
+    const child = Object.assign(new EventEmitter(), { postMessage: vi.fn(), kill: vi.fn() });
+    vi.mocked(utilityProcess.fork).mockReturnValueOnce(child as unknown as Electron.UtilityProcess);
+    forkFactoryPtyHost().start({ harness: 'codex_tab', cliPath: '/bin/codex', args: [], cwd: '/w', env: {}, cols: 100, rows: 30 });
+    expect(child.postMessage.mock.calls[0][0]).toMatchObject({ type: 'start', screen: 'codex_tab' });
   });
 
   it('ends a host stopped before it spawned as soon as it spawns', () => {

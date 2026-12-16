@@ -242,8 +242,9 @@ export async function sendTrayReopenDraft(draft: TrayReopenDraft): Promise<TrayR
   }
   const skillRefused = outcome.kind === 'reopen_refused'
     && (outcome.reason === 'skill_unavailable' || outcome.reason === 'team_sources_unreadable');
-  if (outcome.kind === 'returned') releaseTrayReopenDraft(draft.sessionId, draft.sendId);
-  else if (outcome.kind !== 'failed' && !skillRefused) unbindTrayReopenDraft(draft.sessionId, draft.sendId);
+  if (outcome.kind === 'returned' || (outcome.kind === 'reopen_refused' && outcome.reason === 'checkout_unavailable')) {
+    releaseTrayReopenDraft(draft.sessionId, draft.sendId);
+  } else if (outcome.kind !== 'failed' && !skillRefused) unbindTrayReopenDraft(draft.sessionId, draft.sendId);
   return outcome;
 }
 
@@ -252,11 +253,12 @@ export async function sendTrayReopenDraft(draft: TrayReopenDraft): Promise<TrayR
    to fix before the next Send. */
 export function reopenSendFailure(
   outcome: TrayReopenSendOutcome,
-): 'reopenFailed' | 'reopenRefused' | 'reopenReturned' | 'reopenSkillUnavailable' | 'reopenTeamSourcesUnreadable' | null {
+): 'reopenFailed' | 'reopenRefused' | 'reopenReturned' | 'reopenSkillUnavailable' | 'reopenTeamSourcesUnreadable' | 'reopenOffAlone.checkout_unavailable' | null {
   switch (outcome.kind) {
     case 'typed': case 'queued': case 'attention': case 'already_retried': case 'already_transferred': return null;
     case 'returned': return 'reopenReturned';
     case 'reopen_refused':
+      if (outcome.reason === 'checkout_unavailable') return 'reopenOffAlone.checkout_unavailable';
       if (outcome.reason === 'skill_unavailable') return 'reopenSkillUnavailable';
       if (outcome.reason === 'team_sources_unreadable') return 'reopenTeamSourcesUnreadable';
       return 'reopenRefused';

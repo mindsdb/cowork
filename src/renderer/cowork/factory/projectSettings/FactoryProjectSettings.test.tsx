@@ -47,11 +47,19 @@ vi.mock('../standards/standardsApi', async importOriginal => ({
   ...await importOriginal<typeof import('../standards/standardsApi')>(),
   readMemoryFolders: vi.fn(), setMemoryFolder: vi.fn(), clearMemoryFolder: vi.fn(),
 }));
+import { saveSharedContext, SharedContextError } from './sharedContext';
 import { clearMemoryFolder, readMemoryFolders, setMemoryFolder } from '../standards/standardsApi';
 /* The group's Extra folders row reads its own list; this suite reads none. */
 vi.mock('./extraFolders', async importOriginal => ({
   ...await importOriginal<typeof import('./extraFolders')>(),
   readExtraFolders: async ({ projectId }: { projectId: string }) => ({ project_id: projectId, folders: [] }),
+}));
+/* The Shared context row reads its own setting; its tests live beside it. */
+vi.mock('./sharedContext', async importOriginal => ({
+  ...await importOriginal<typeof import('./sharedContext')>(),
+  readSharedContext: vi.fn(async ({ projectId }: { projectId: string }) => ({ project_id: projectId, enabled: false })),
+  saveSharedContext: vi.fn(async ({ projectId, enabled }: { projectId: string; enabled: boolean }) => (
+    { project_id: projectId, enabled })),
 }));
 /* The Library folder row reads its own setting; its tests live beside it. */
 vi.mock('./libraryFolder', async importOriginal => ({
@@ -195,7 +203,8 @@ describe('FactoryProjectSettingsProvider', { timeout: 20_000 }, () => {
     expect(within(factory).getByText('Always on')).toBeVisible();
     expect((await within(factory).findByText('/worktrees')).parentElement).toHaveTextContent('Folder: /worktrees (the default)');
     expect(within(factory).getByText('Each agent that edits code works in its own worktree and branch. Cowork removes them when the work item closes.')).toBeVisible();
-    expect(within(factory).queryByRole('switch')).toBeNull();
+    // Worktrees are always on, so the group's one switch is Shared context's.
+    expect(within(factory).getAllByRole('switch')).toEqual([within(factory).getByRole('switch', { name: 'Shared context' })]);
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
   });
 
@@ -383,6 +392,62 @@ describe('FactoryProjectSettingsProvider', { timeout: 20_000 }, () => {
     await user.click(within(returned).getByRole('button', { name: 'Open Connectors' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("keeps an unsaved Shared context switch across a switch away and saves it with the dialog's Save, after the project", async () => {
+    const user = userEvent.setup({ delay: null });
+    const order: string[] = [];
+    codingApi.updateProject.mockImplementationOnce(async (_id: string, values: Partial<CodeProject>) => {
+      order.push('project');
+      stored = { ...stored, ...values } as CodeProject;
+      return stored;
+    });
+    vi.mocked(saveSharedContext).mockImplementationOnce(async ({ projectId, enabled }) => {
+      order.push('shared context');
+      return { project_id: projectId, enabled };
+    });
+    function StubProjectPage() {
+      const openProjectSettings = useOpenFactoryProjectSettings();
+      return <button type="button" onClick={() => openProjectSettings('alpha-id', { workspace: 'cowork' })}>Project settings</button>;
+    }
+    const view = (workspace: string) => <FactoryProjectSettingsProvider {...sources} workspace={workspace}>
+      <StubProjectPage />
+    </FactoryProjectSettingsProvider>;
+    const { rerender } = render(view('cowork'));
+    await user.click(screen.getByRole('button', { name: 'Project settings' }));
+    const dialog = await screen.findByRole('dialog');
+    const shared = await within(dialog).findByRole('switch', { name: 'Shared context' });
+    await waitFor(() => expect(shared).not.toHaveAttribute('aria-disabled', 'true'));
+    await user.click(shared);
+
+    rerender(view('factory'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    rerender(view('cowork'));
+    const returned = await screen.findByRole('dialog');
+    const back = await within(returned).findByRole('switch', { name: 'Shared context' });
+    await waitFor(() => expect(back).not.toHaveAttribute('aria-disabled', 'true'));
+    expect(back).toBeChecked();
+    expect(saveSharedContext).not.toHaveBeenCalled();
+
+    await user.click(within(returned).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(saveSharedContext).toHaveBeenCalledExactlyOnceWith({ projectId: 'alpha-id', enabled: true });
+    expect(order).toEqual(['project', 'shared context']);
+  });
+
+  it('stays open with the project saved when Shared context fails to save', async () => {
+    const user = userEvent.setup({ delay: null });
+    vi.mocked(saveSharedContext).mockRejectedValueOnce(new SharedContextError('failed'));
+    const dialog = await openFromFactoryView(user);
+    const shared = await within(dialog).findByRole('switch', { name: 'Shared context' });
+    await waitFor(() => expect(shared).not.toHaveAttribute('aria-disabled', 'true'));
+    await user.click(shared);
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    const row = within(dialog).getByRole('group', { name: 'Shared context' });
+    expect(await within(row).findByRole('alert')).toHaveTextContent('Couldn’t save Shared context. Try again.');
+    expect(codingApi.updateProject).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('dialog')).toBe(dialog);
+    expect(shared).toBeChecked();
   });
 
   it('tells a project page once when another opening, or an account change, replaces its settings', async () => {
@@ -736,6 +801,92 @@ describe("Project settings' GitHub account picker", { timeout: 20_000 }, () => {
       { repository_connections: { 'api-1a2b3c4d': 'personal-gh' } },
       { repository_connections: { 'api-1a2b3c4d': 'personal-gh' } },
     ]);
+  });
+
+  it("lists the user's usable accounts when the project has none, and a pick checks its account so Save attaches it", async () => {
+    stored = { ...twoAccountProject(), connections: [] };
+    const none = { ...savedAccounts, connections: [], repository_connections: { 'api-1a2b3c4d': null, 'web-1a2b3c4d': null } };
+    const { route, writes } = connectionsRoute({
+      read: () => Response.json(none),
+      write: (patch) => Response.json({ ...none, repository_connections: { ...none.repository_connections, ...patch.repository_connections } }),
+    });
+    /* The server leaves `status` null on a healthy account. */
+    const accounts = [
+      { engine: 'github', name: 'work-gh', display_name: 'Work', status: null },
+      { engine: 'github', name: 'personal-gh', display_name: 'Personal', status: null },
+      { engine: 'github', name: 'old-gh', display_name: 'Old', status: 'needs_reconnect' },
+    ];
+    const user = userEvent.setup({ delay: null });
+    const dialog = await openFromFactoryView(user, 'api-1a2b3c4d', { connections: accounts });
+
+    const api = await within(dialog).findByRole('combobox', { name: 'acme/api' });
+    expect(api).toBeEnabled();
+    expect(api).toHaveTextContent('Pick a GitHub connection');
+    expect(api.className).toContain('border-warning');
+    await waitFor(() => expect(api).toHaveFocus());
+    expect(within(dialog).getByRole('checkbox', { name: /^Personal/ })).not.toBeChecked();
+    await user.click(api);
+    expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual(['Pick a GitHub connection', 'Work', 'Personal']);
+    await user.click(screen.getByRole('option', { name: 'Personal' }));
+    expect(api).toHaveTextContent('Personal');
+    expect(within(dialog).getByRole('checkbox', { name: /^Personal/ })).toBeChecked();
+    expect(within(dialog).getByRole('checkbox', { name: /^Work/ })).not.toBeChecked();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const [, values] = codingApi.updateProject.mock.calls[0];
+    expect(values.connections).toEqual([expect.objectContaining({ provider: 'github', name: 'personal-gh' })]);
+    expect(writes).toEqual([{ repository_connections: { 'api-1a2b3c4d': 'personal-gh' } }]);
+    const write = route.mock.calls.findIndex(([, init]) => init?.method === 'PATCH');
+    expect(codingApi.updateProject.mock.invocationCallOrder[0]).toBeLessThan(route.mock.invocationCallOrder[write]);
+  });
+
+  it('keeps listing the usable accounts after a pick checks one, and a pick that moves on unchecks the account it checked', async () => {
+    const base = twoAccountProject();
+    stored = { ...base, connections: [], resources: base.resources.map((resource) => resource.kind === 'repository' ? { ...resource, connector_name: null } : resource) };
+    const none = { ...savedAccounts, connections: [], repository_connections: { 'api-1a2b3c4d': null, 'web-1a2b3c4d': null } };
+    const { writes } = connectionsRoute({
+      read: () => Response.json(none),
+      write: (patch) => Response.json({ ...none, repository_connections: { ...none.repository_connections, ...patch.repository_connections } }),
+    });
+    const accounts = [
+      { engine: 'github', name: 'work-gh', display_name: 'Work', status: null },
+      { engine: 'github', name: 'personal-gh', display_name: 'Personal', status: null },
+    ];
+    const user = userEvent.setup({ delay: null });
+    const dialog = await openFromFactoryView(user, 'api-1a2b3c4d', { connections: accounts });
+    const checkbox = (account: string) => within(dialog).getByRole('checkbox', { name: new RegExp(`^${account}`) });
+    /* Opens a repository's picker and answers what it lists; the list stays open for the next click. */
+    const listed = async (repository: string) => {
+      await user.click(await within(dialog).findByRole('combobox', { name: repository }));
+      return (await screen.findAllByRole('option')).map((option) => option.textContent);
+    };
+
+    await pick(user, dialog, 'acme/api', 'Personal');
+    expect(checkbox('Personal')).toBeChecked();
+    /* The other repository launches with the one checked account, and may take another. */
+    const web = within(dialog).getByRole('combobox', { name: 'acme/web' });
+    expect(web).toHaveTextContent('Use Personal');
+    expect(web.className).not.toContain('border-warning');
+    expect(await listed('acme/web')).toEqual(['Use Personal', 'Work', 'Personal']);
+    await user.click(screen.getByRole('option', { name: 'Use Personal' }));
+
+    expect(await listed('acme/api')).toEqual(['Use Personal', 'Work', 'Personal']);
+    await user.click(screen.getByRole('option', { name: 'Work' }));
+    expect(checkbox('Work')).toBeChecked();
+    expect(checkbox('Personal')).not.toBeChecked();
+
+    await pick(user, dialog, 'acme/api', 'Use Work');
+    expect(checkbox('Work')).not.toBeChecked();
+    const api = within(dialog).getByRole('combobox', { name: 'acme/api' });
+    expect(api).toHaveTextContent('Pick a GitHub connection');
+    expect(api.className).toContain('border-warning');
+    await pick(user, dialog, 'acme/api', 'Work');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(codingApi.updateProject.mock.calls[0][1].connections).toEqual([expect.objectContaining({ provider: 'github', name: 'work-gh' })]);
+    expect(writes).toEqual([{ repository_connections: { 'api-1a2b3c4d': 'work-gh' } }]);
   });
 
   it.each([403, 404])('draws no picker and no error when the connections read answers %i, and the dialog still saves', async (status) => {

@@ -380,7 +380,7 @@ function harness(options: HarnessOptions = {}): Harness {
       input: vi.fn(async () => []), forget: vi.fn(), pause: vi.fn(),
       promptInput: vi.fn(() => ({ kind: 'clear' as const })), inputMark: vi.fn(() => 0), keysSince: vi.fn(() => false),
       coworkEnterRefused: vi.fn(), watchTakeBack: vi.fn(() => () => {}), resize: vi.fn(), submitHeld: vi.fn(() => false),
-      stopKeysSince: vi.fn(() => false), toolPending: vi.fn(() => false), coworkEnterSent: vi.fn(),
+      stopKeysSince: vi.fn(() => false), userKeysSince: vi.fn(() => false), toolPending: vi.fn(() => false), coworkEnterSent: vi.fn(),
     },
     readEditorMode: vi.fn(async () => 'normal' as const),
     forkPtyHost: () => {
@@ -1472,7 +1472,7 @@ describe('a launch on a yes', () => {
     /* redirects.ts reads Shift+Tab as the bypass offer only in a launch that
        started in bypassPermissions (Reading.bypassLaunch). */
     it('hands the prompt reading the mode the launch started in, so only a bypassPermissions Claude Code applies reads as a bypass launch', async () => {
-      const context = { askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false } as const;
+      const context = { askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false, screenGated: false } as const;
       const handed = async (settings: ClaudePermissionKeys['settings'], harnessVersion: string | null = READY.harnessVersion) => {
         const h = harness({ keys: { ...NO_KEYS, settings }, preflight: { ...READY, harnessVersion } });
         const launcher = createFactoryLauncher(h.deps);
@@ -2700,10 +2700,11 @@ describe("a running agent's typing terminal", () => {
     return { h, launcher, host: h.hosts[0] };
   }
 
-  /* Every tab the launcher hosts runs Claude Code, so a tray send's screen
-     checks key on the tab's own harness, never on the sidecar's answer. */
-  it('names Claude Code as the harness of the tab it hosts', async () => {
-    const { launcher } = await running();
+  /* A tray send's screen checks key on the tab's own harness, never on the
+     sidecar's answer. */
+  it('names Claude Code as the harness of a Claude Code tab it hosts', async () => {
+    const { h, launcher } = await running();
+    expect(h.hosts[0].started[0].harness).toBe('claude_code');
     expect(launcher.typingTerminal(SESSION)?.harness).toBe('claude_code');
     expect(launcher.stopTerminal(SESSION)?.harness).toBe('claude_code');
   });
@@ -2813,7 +2814,7 @@ describe("a running agent's typing terminal", () => {
     const gated = new GatedHost(Promise.resolve());
     const { launcher, host } = await running({ host: () => gated, overrides: { redirects } });
     const typing = launcher.typingTerminal(SESSION);
-    const context = { askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false } as const;
+    const context = { askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false, screenGated: false } as const;
     await typing?.write('fix the intro');
     gated.gate = gate;
     const enter = typing?.write('\r');
@@ -2832,7 +2833,7 @@ describe("a running agent's typing terminal", () => {
     });
     const { launcher, host } = await running({ overrides: { redirects } });
     const typing = launcher.typingTerminal(SESSION);
-    const context = { askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false } as const;
+    const context = { askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false, screenGated: false } as const;
     await typing?.write('fix the intro');
     host.receipt = false;
     await expect(typing?.write('\r')).resolves.toBe(false);
@@ -2850,7 +2851,7 @@ describe("a running agent's typing terminal", () => {
     vi.mocked(h.deps.redirects.keysSince).mockImplementation((_sessionId, mark) => mark < 9);
     vi.mocked(h.deps.readEditorMode).mockResolvedValue('vim');
     const terminal = launcher.typingTerminal(SESSION);
-    const context = { askedSincePrompt: true, editorMode: 'vim', recentPrompts: [], screenIdleClear: false } as const;
+    const context = { askedSincePrompt: true, editorMode: 'vim', recentPrompts: [], screenIdleClear: false, screenGated: false } as const;
     expect(terminal?.promptInput(context)).toBe(draft);
     expect(h.deps.redirects.promptInput).toHaveBeenCalledWith(SESSION, { ...context, permissionMode: null });
     await expect(terminal?.editorMode()).resolves.toBe('vim');
@@ -2872,7 +2873,7 @@ describe("a running agent's typing terminal", () => {
     const unwatch = vi.fn();
     vi.mocked(h.deps.redirects.watchTakeBack).mockReturnValue(unwatch);
     const terminal = launcher.typingTerminal(SESSION);
-    const context = { askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false } as const;
+    const context = { askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false, screenGated: false } as const;
     terminal?.promptInput(context);
     expect(h.deps.redirects.promptInput).toHaveBeenCalledWith(SESSION, { ...context, permissionMode: 'bypassPermissions' });
     const onKey = vi.fn();
@@ -3011,11 +3012,13 @@ describe("a running agent's typing terminal", () => {
     await launcher.stopTerminal(SESSION)?.writeKey('interrupt');
     expect(typing?.typedSince(mark)).toBe(true);
     expect(typing?.stoppedSince(mark)).toBe(true);
+    expect(typing?.userKeysSince(mark)).toBe(false);
     const later = typing?.inputMark() ?? -1;
     launcher.write(SESSION, '\x1b');
     expect(typing?.typedSince(later)).toBe(true);
     expect(typing?.stoppedSince(later)).toBe(false);
-    expect(typing?.promptInput({ askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false })).toEqual({ kind: 'not_clear', cause: 'esc' });
+    expect(typing?.userKeysSince(later)).toBe(true);
+    expect(typing?.promptInput({ askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false, screenGated: false })).toEqual({ kind: 'not_clear', cause: 'esc' });
   });
 
   it("calls a take-back watch at each key from Cowork's Enter on, Up as up and Cowork's stop keys once the prompt's hook wait passed as other", async () => {
@@ -3359,7 +3362,7 @@ describe('a relaunch', () => {
       flagSettingsFile: `${ACCOUNT_HOME}/factory/sessions/${SESSION}/settings.json`,
     });
     expect(vi.mocked(h.deps.rewriteFolder).mock.calls[0][0].settings).toBe(`${ACCOUNT_HOME}/factory/sessions/${SESSION}/settings.json`);
-    const context = { askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false } as const;
+    const context = { askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false, screenGated: false } as const;
     typing.promptInput(context);
     expect(h.deps.redirects.promptInput).toHaveBeenLastCalledWith(SESSION, { ...context, permissionMode: 'plan' });
     const restored = vi.fn();
@@ -6300,6 +6303,24 @@ describe('a Codex tab', () => {
     expect(contents.tokens).toEqual({ hooks: 'h'.repeat(43), mcp: 'm'.repeat(43) });
     expect(h.deps.readPermissionKeys).not.toHaveBeenCalled();
     expect(launcher.agents()[0]).toMatchObject({ harness: 'codex_tab', trustStep: false, permissionMode: null });
+  });
+
+  /* A tray send's checks key on the tab's own harness: a Codex tab named
+     Claude Code refused each send as a harness mismatch, and its host read
+     its screen with Claude Code's reader, which refused each Enter. */
+  it("names Codex as the harness of a Codex tab, to its host and to Cowork's typing", async () => {
+    const { h, launcher } = codexHarness();
+    expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    expect(h.hosts[0].started[0].harness).toBe('codex_tab');
+    expect(launcher.typingTerminal(SESSION)?.harness).toBe('codex_tab');
+    expect(launcher.stopTerminal(SESSION)?.harness).toBe('codex_tab');
+  });
+
+  it('gives no terminal to type into while a Codex tab runs its trust step, which runs no agent', async () => {
+    const { h, launcher } = codexHarness({ codex: codexDeps({ hooks: 'untrusted' }) });
+    expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    expect(h.hosts[0].started[0].harness).toBe('codex_tab');
+    expect(launcher.typingTerminal(SESSION)).toBeNull();
   });
 
   /* Codex writes a conversation's rollout under its home, which the tab's

@@ -127,8 +127,8 @@
   },
   "startBox": {
     "linearSetup": {
-      "noAccount": "尚未连接 Linear。请在“{apps}”中连接 Linear，然后在此项目的“{connections}”中选择帐户并输入团队标识。",
-      "noSelection": "要读取此工单，请在此项目的“{connections}”中选择 Linear 帐户并输入团队标识。",
+      "noAccount": "尚未连接 Linear。请在“{apps}”中连接 Linear，然后在此项目的“{connections}”中选择账户并输入 Linear 团队标识符。",
+      "noSelection": "要读取此工单，请在此项目的“{connections}”中选择 Linear 账户并输入 Linear 团队标识符。",
       "connect": "连接 Linear",
       "select": "打开项目连接"
     },
@@ -247,9 +247,10 @@
   },
   "trySample": {
     "title": "用示例试一试",
-    "body": "将公开仓库 mindsdb/factory-sample 克隆到 {folder}，为它创建一个示例项目，并在 Start 框中填入一个小修复。在你点击 Start 之前不会开始任何工作。",
+    "body": "将公开仓库 mindsdb/factory-sample 克隆到 {folder}，为它创建一个示例项目，并在 Start 框中填入一个小修复。如果你在 github.com 上只有一个 GitHub 账户，示例项目也会获得该账户。在你点击 Start 之前不会开始任何工作。",
     "cloning": "正在将 mindsdb/factory-sample 克隆到 {folder}…",
     "ready": "示例位于 {folder}，Start 框中已填入该项目上的一个小修复。准备好后点击 Start。",
+    "account": "Cowork 已将你的 GitHub 账户 {account} 添加到示例项目，项目中的智能体和任务会用它访问 GitHub。你可以在项目设置中更改该账户。",
     "failed": "无法准备示例。未创建任何项目。",
     "button": "试一试",
     "cloningButton": "正在克隆",
@@ -445,12 +446,11 @@
       "agentLine": "{agent} 已完成任务，测试已通过。在你允许之前，不会有任何内容发送到 GitHub。",
       "failed": {
         "connection": "未创建 PR：{repo} 没有 GitHub 连接。请在项目设置中选择一个。",
-        "sign_in": "未创建 PR：GitHub 不再接受此项目的 GitHub 连接。请在“连接应用和数据”中重新连接 GitHub。",
+        "sign_in": "未创建 PR：GitHub 不再接受此项目的 GitHub 连接。请在“{page}”中重新连接 GitHub。",
         "contents": "未推送：此项目的 GitHub 连接无法推送到 {repo}。其账户需要该仓库的写入权限，其令牌需要 Contents: Read and write 或 repo 范围。",
         "workflow": "未推送：此项目的 GitHub 连接无法更改 {repo} 中的 GitHub Actions 工作流文件。其令牌需要 Workflows: Read and write 或 workflow 范围。",
         "pull_requests": "已推送，但未创建 PR：此项目的 GitHub 连接无法在 {repo} 上创建 PR。其令牌需要 Pull requests: Read and write 或 repo 范围。",
-        "organization": "未创建 PR：GitHub 上的 {owner} 组织尚未允许此项目的 GitHub 连接。{owner} 的所有者可以在 GitHub 上批准。",
-        "other": "未创建 PR：{reason}"
+        "organization": "未创建 PR：GitHub 上的 {owner} 组织尚未允许此项目的 GitHub 连接。{owner} 的所有者可以在 GitHub 上批准。如果 {owner} 要求单点登录，你也可以自行为 {owner} 授权该连接的令牌。"
       }
     },
     "states": {
@@ -467,6 +467,7 @@
       "expired": "已过期",
       "terminal": "请在智能体的终端中答复",
       "draftPrTerminal": "请在智能体的终端中放行这次调用；在你于此处选择“允许一次”之前，不会有任何内容发送到 GitHub。",
+      "linearTerminal": "请在智能体的终端中放行这次调用；在你于此处批准之前，不会有任何内容发送到 Linear。",
       "denied": "你已拒绝",
       "create_ticket": "你已批准此工单",
       "create_sub_issues": "你已批准这些子议题",
@@ -489,6 +490,7 @@
       "superseded": "已被较新的请求取代",
       "planRevised": "计划已修订",
       "conversationChanged": "对话已切换",
+      "workDone": "已完成",
       "notStarted": "未启动",
       "workItemChanged": "未启动：工作项已更改",
       "workItemClosed": "未启动：工作项已关闭",
@@ -778,6 +780,13 @@
         "link": "此文件夹现在是一个链接。请用文件夹替换该链接，然后再次查找新文件。",
         "unreadable": "Cowork 无法打开此文件夹。请检查 Cowork 是否有权读取它，然后再次查找新文件。"
       }
+    },
+    "sharedContext": {
+      "title": "共享上下文",
+      "lead": "智能体可以读取此项目的页面，以及其他智能体的备注和发现。",
+      "loading": "正在加载共享上下文…",
+      "loadFailed": "无法加载此项目的共享上下文设置。",
+      "saveFailed": "无法保存共享上下文，请重试。"
     },
     "teamSources": {
       "title": "团队来源",
@@ -1368,7 +1377,8 @@
       "open_sends_limit": "未发送：{agent} 的未结发送过多。请在发出它们的页面上，在“评论和笔记”中的“已发送”里，对其中一些点按“标为已解决”或“退回托盘”，然后重新发送你的笔记。",
       "removed_by_user": "已从队列中移除。你的笔记已回到托盘。",
       "restarted": "发送前 Cowork 已重启。",
-      "switched_accounts": "发送前 Cowork 已切换账户。"
+      "switched_accounts": "发送前 Cowork 已切换账户。",
+      "checkout_unavailable": "未发送：{agent} 保存的工作文件夹不可用。请把笔记发送给协调员。"
     },
     "screen": {
       "menuOrDialog": "未发送：Cowork 在 {agent} 的标签页中看到了菜单或对话框。请关闭它，反复按 Ctrl+U 直到输入为空，然后重新发送你的笔记。如果什么也没有显示，说明 Cowork 还读不懂这个标签页。",

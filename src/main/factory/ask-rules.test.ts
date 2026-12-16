@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -218,4 +219,18 @@ describe('buildAskRules', () => {
       expect(() => buildAskRules([server])).toThrow();
     }
   });
+});
+
+describe('the paired sidecar', () => {
+  /* The sidecar offers no "Allow and remember" on a command these rules ask
+     before, since an ask rule wins over the remembered allow. */
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('keeps the same commands that ask', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.contract import GH_ASK_GROUPS, GH_WRITE_COMMANDS, GIT_PUSH_COMMAND',
+      'print(json.dumps([GIT_PUSH_COMMAND, GH_ASK_GROUPS, GH_WRITE_COMMANDS]))',
+    ].join('\n')], { encoding: 'utf8' });
+    expect(JSON.parse(output)).toEqual([['git', 'push'], GH_ASK_GROUPS, GH_WRITE_COMMANDS]);
+    expect(GIT_PUSH_RULE).toBe('Bash(git push:*)');
+  }, 30_000);
 });

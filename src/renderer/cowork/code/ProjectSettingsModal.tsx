@@ -10,6 +10,7 @@ import { Collapsible } from '../components/ui/Collapsible';
 import type { PendingExtraFoldersSave } from '../factory/projectSettings/FactoryProjectExtraFoldersRow';
 import type { PendingLibraryFolder } from '../factory/projectSettings/FactoryProjectLibraryFolderRow';
 import { FactoryProjectKindsRow } from '../factory/projectSettings/FactoryProjectKindsRow';
+import { useSharedContextDraft } from '../factory/projectSettings/FactoryProjectSharedContextRow';
 import { FactoryProjectSkillList } from '../factory/projectSettings/FactoryProjectSkillList';
 import { FactoryTeamSources, type TeamSourcesOptions } from '../factory/projectSettings/FactoryTeamSources';
 import { useRepositoryAccounts } from '../factory/projectSettings/useRepositoryAccounts';
@@ -19,6 +20,7 @@ import Select from '../components/ui/Select';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../components/ui/Modal';
 import { rowsMissingBranch } from '../components/project/repositoryRules';
 import type { ConnectorConnection } from '../api';
+import { withoutRouterModels } from '../lib/modelCatalog';
 import {
   buildModelPickerOptions,
   withModelPickerFallback,
@@ -231,8 +233,11 @@ export function ProjectSettingsModal({
     return [...items.values()];
   }, [connections, project]);
 
+  /* The Shared context switch's unsaved position, kept while a page this dialog opened covers it. */
+  const sharedContext = useSharedContextDraft(project?.id ?? null);
   const fillForm = useEffectEvent(() => {
     setName(project?.name || '');
+    sharedContext.set(null);
     const nextResources = project?.resources || (project?.folders || []).map((folder) => ({
       kind: 'local_folder' as const,
       id: folder.id,
@@ -324,6 +329,10 @@ export function ProjectSettingsModal({
     if (added.length) setSelectedConnections((current) => [...new Set([...current, ...added])]);
   }, [project?.connections]);
 
+  /* Checks a GitHub account under Connectors, so Save attaches it to the project. */
+  const attachGitHub = (connectionName: string) => setSelectedConnections((current) => [...new Set([...current, `github:${connectionName}`])]);
+  /* Unchecks a GitHub account under Connectors that a repository's pick checked. */
+  const detachGitHub = (connectionName: string) => setSelectedConnections((current) => current.filter((key) => key !== `github:${connectionName}`));
   const accounts = useRepositoryAccounts({
     projectId: repositoryAccounts && project ? project.id : null,
     revision: reloadCount,
@@ -332,6 +341,8 @@ export function ProjectSettingsModal({
     selectedConnections,
     disabled: busy || skillsSaving,
     inView: repositoryAccounts?.inView ?? null,
+    onAttach: attachGitHub,
+    onDetach: detachGitHub,
     onError: setError,
   });
 
@@ -358,7 +369,9 @@ export function ProjectSettingsModal({
   }, [loadEngineModels, catalogRevision, open, projectEngineId]);
 
   const engines = codingCatalog.engines;
-  const engineModelIds = codingCatalog.modelIds(projectEngineId) || NO_MODEL_IDS;
+  const rawEngineModelIds = codingCatalog.modelIds(projectEngineId) || NO_MODEL_IDS;
+  // A router (Auto) picks a model per request; Code runs one coding model.
+  const engineModelIds = useMemo(() => withoutRouterModels(rawEngineModelIds, modelMeta), [rawEngineModelIds, modelMeta]);
   const projectModel = engineModelIds.length
     ? preferredCodingModel(projectModelChoice, engineModelIds, defaultModel)
     : projectModelChoice;
@@ -420,6 +433,11 @@ export function ProjectSettingsModal({
          it. A refused pick keeps the dialog open, and its next Save checks
          against the revision this one saved. */
       if (!await accounts.save()) {
+        if (saved.settings_revision) setInitialRevision(saved.settings_revision);
+        return;
+      }
+      /* A failed save shows on its row, and the dialog stays open with the rest saved. */
+      if (sharedContext.pendingSaveRef.current && !await sharedContext.pendingSaveRef.current()) {
         if (saved.settings_revision) setInitialRevision(saved.settings_revision);
         return;
       }
@@ -487,7 +505,7 @@ export function ProjectSettingsModal({
           <ProjectResourcesEditor
             connections={connections}
             onOpenConnectors={onOpenConnectors}
-            onRepositoryConnection={(connectionName) => setSelectedConnections((current) => [...new Set([...current, `github:${connectionName}`])])}
+            onRepositoryConnection={attachGitHub}
             resources={resources}
             computers={computers}
             availability={availability}
@@ -568,7 +586,7 @@ export function ProjectSettingsModal({
               )}
             </FieldSet>
 
-            {open && onOpenProjectKinds && <FactoryProjectKindsRow key={JSON.stringify([accountScope, project.id])} projectId={project.id} onEdit={onOpenProjectKinds} disabled={busy || skillsSaving || cloning} pendingExtraFoldersRef={pendingExtraFoldersRef} pendingLibraryFolderRef={pendingLibraryFolderRef} />}
+            {open && onOpenProjectKinds && <FactoryProjectKindsRow key={JSON.stringify([accountScope, project.id])} projectId={project.id} onEdit={onOpenProjectKinds} disabled={busy || skillsSaving || cloning} pendingExtraFoldersRef={pendingExtraFoldersRef} pendingLibraryFolderRef={pendingLibraryFolderRef} sharedContext={sharedContext} />}
 
             {project.playbook && (
               <FieldSet legend={t('projectSettings.teamSetup.title')}>

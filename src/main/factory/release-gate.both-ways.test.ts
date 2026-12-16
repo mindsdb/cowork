@@ -28,7 +28,9 @@ import { agentListHold, createTrayTyping, createTypingTurns, screenAllowsStart, 
  * is the same checks' run at f8d1bb394 (factory-m0 before the send queue),
  * in fixtures/release-gate-base-f8d1bb394.json, captured from that commit's
  * own createTraySender, agentListHold and screen check by a throwaway copy
- * of this grid in a checkout of it. The head runs its own functions over the
+ * of this grid in a checkout of it. The screen rows of the later
+ * pickers-2.1.349.ansi recording came the same way, from that commit's
+ * screen check over the recording's bytes. The head runs its own functions over the
  * same grid, and its composite rows run the real tray typing and the real
  * send queue. Every changed cell must have its reason in EXPLAINED, and no
  * row the base held for a dialog may type at the head.
@@ -212,6 +214,7 @@ class GridTerminal implements TypingTerminal {
   inputMark() { return 0; }
   typedSince() { return false; }
   stoppedSince() { return false; }
+  userKeysSince() { return false; }
   toolPending() { return false; }
   async inputHold() { return this.held; }
 }

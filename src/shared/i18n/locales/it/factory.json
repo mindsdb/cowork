@@ -247,9 +247,10 @@
   },
   "trySample": {
     "title": "Provalo su un esempio",
-    "body": "Clona il repository pubblico mindsdb/factory-sample in {folder}, crea un progetto di esempio e compila il riquadro Start con una piccola correzione. Non parte nulla finché non fai clic su Start.",
+    "body": "Clona il repository pubblico mindsdb/factory-sample in {folder}, crea un progetto di esempio e compila il riquadro Start con una piccola correzione. Se hai un solo account GitHub su github.com, il progetto di esempio riceve anche quello. Non parte nulla finché non fai clic su Start.",
     "cloning": "Clonazione di mindsdb/factory-sample in {folder}…",
     "ready": "L’esempio è in {folder} e il riquadro Start contiene una piccola correzione sul suo progetto. Fai clic su Start quando sei pronto.",
+    "account": "Cowork ha aggiunto il tuo account GitHub {account} al progetto di esempio, così i suoi agenti e le sue attività accedono a GitHub con questo account. Puoi cambiare l’account nelle Impostazioni del progetto.",
     "failed": "Impossibile preparare l’esempio. Non è stato creato alcun progetto.",
     "button": "Prova",
     "cloningButton": "Clonazione",
@@ -267,7 +268,7 @@
       "debug": "Esegui il debug di un test che fallisce"
     },
     "tasks": {
-      "feature": "Aggiungi a notes.py un comando search che elenchi le note contenenti una parola, in maiuscolo o in minuscolo.",
+      "feature": "Aggiungi a notes.py un comando search che elenchi le note contenenti una parola, senza distinguere tra maiuscole e minuscole.",
       "general": "Cosa fa slugify in sample.py con le lettere accentate, come la é di Café? Mostra la riga che lo decide.",
       "prReview": "Revisiona https://github.com/mindsdb/factory-sample/pull/3, che aggiunge un comando delete a notes.py.",
       "debug": "python3 -m unittest discover reading_time fallisce. Trova la causa e correggila."
@@ -445,12 +446,11 @@
       "agentLine": "{agent} ha completato le sue attività e i test passano. Nulla arriva su GitHub finché non lo consenti.",
       "failed": {
         "connection": "Nessuna PR aperta: {repo} non ha alcuna connessione GitHub. Scegline una nelle Impostazioni del progetto.",
-        "sign_in": "Nessuna PR aperta: GitHub non accetta più la connessione GitHub di questo progetto. Riconnetti GitHub in Connetti app e dati.",
+        "sign_in": "Nessuna PR aperta: GitHub non accetta più la connessione GitHub di questo progetto. Riconnetti GitHub in {page}.",
         "contents": "Push non eseguito: la connessione GitHub di questo progetto non può eseguire il push su {repo}. Il suo account deve avere accesso in scrittura al repository e il suo token deve avere Contents: Read and write, o lo scope repo.",
         "workflow": "Push non eseguito: la connessione GitHub di questo progetto non può modificare i file di workflow di GitHub Actions in {repo}. Il suo token deve avere Workflows: Read and write, o lo scope workflow.",
         "pull_requests": "Push eseguito, ma nessuna PR aperta: la connessione GitHub di questo progetto non può aprire una PR su {repo}. Il suo token deve avere Pull requests: Read and write, o lo scope repo.",
-        "organization": "Nessuna PR aperta: l’organizzazione {owner} su GitHub non ha autorizzato la connessione GitHub di questo progetto. Un proprietario di {owner} può approvarla su GitHub.",
-        "other": "Nessuna PR aperta: {reason}"
+        "organization": "Nessuna PR aperta: l’organizzazione {owner} su GitHub non ha autorizzato la connessione GitHub di questo progetto. Un proprietario di {owner} può approvarla su GitHub. Se {owner} richiede il Single Sign-On, puoi anche autorizzare tu stesso il token della connessione per {owner}."
       }
     },
     "states": {
@@ -467,6 +467,7 @@
       "expired": "Scaduta",
       "terminal": "Rispondi nel suo terminale",
       "draftPrTerminal": "Lascia passare la chiamata nel suo terminale; nulla arriva su GitHub finché non scegli «Consenti una volta» qui.",
+      "linearTerminal": "Lascia passare la chiamata nel suo terminale; nulla arriva su Linear finché non la approvi qui.",
       "denied": "Negato da te",
       "create_ticket": "Ticket approvato da te",
       "create_sub_issues": "Sottoticket approvati da te",
@@ -489,6 +490,7 @@
       "superseded": "Sostituita da una richiesta più recente",
       "planRevised": "Piano rivisto",
       "conversationChanged": "Conversazione cambiata",
+      "workDone": "Completato",
       "notStarted": "Non avviato",
       "workItemChanged": "Non avviato: l’attività è cambiata",
       "workItemClosed": "Non avviato: l’attività è stata chiusa",
@@ -778,6 +780,13 @@
         "link": "Questa cartella ora è un collegamento. Sostituisci il collegamento con la cartella, poi ripeti la ricerca di nuovi file.",
         "unreadable": "Cowork non riesce ad aprire questa cartella. Verifica che Cowork possa leggerla, poi ripeti la ricerca di nuovi file."
       }
+    },
+    "sharedContext": {
+      "title": "Contesto condiviso",
+      "lead": "Gli agenti possono leggere le pagine di questo progetto e le note e i risultati degli altri agenti.",
+      "loading": "Caricamento del contesto condiviso…",
+      "loadFailed": "Impossibile caricare l’impostazione Contesto condiviso di questo progetto.",
+      "saveFailed": "Impossibile salvare Contesto condiviso. Riprova."
     },
     "teamSources": {
       "title": "Origini del team",
@@ -1368,7 +1377,8 @@
       "open_sends_limit": "Non inviato: {agent} ha troppi invii aperti. In Inviati, dentro Commenti e note delle pagine da cui li hai inviati, premi Risolvi o Riporta nel vassoio su alcuni, poi reinvia le note.",
       "removed_by_user": "Rimosso dalla coda. Le tue note sono di nuovo nel vassoio.",
       "restarted": "Cowork si è riavviato prima dell’invio.",
-      "switched_accounts": "Cowork ha cambiato account prima dell’invio."
+      "switched_accounts": "Cowork ha cambiato account prima dell’invio.",
+      "checkout_unavailable": "Non inviato: la cartella di lavoro salvata di {agent} non è disponibile. Invia le tue note al coordinatore."
     },
     "screen": {
       "menuOrDialog": "Non inviato: Cowork ha visto un menu o un dialogo in {agent}. Chiudilo, premi Ctrl+U finché l’input è vuoto, poi reinvia le note. Se non ce n’è nessuno, Cowork non sa ancora leggere questa scheda.",

@@ -390,6 +390,13 @@ export const ENGINE_WITHDRAWALS = [
 ] as const;
 export type EngineWithdrawal = (typeof ENGINE_WITHDRAWALS)[number];
 
+/* Mirrored as FINAL_HANDOFF_WITHDRAWAL in cowork-server's cowork/factory/contract.py.
+   The reason the sidecar closes a flow's last agent's hand-off with, in the
+   same write that records it, so the closing note asks nothing and stays in
+   History. The ask card labels it (withdrawalLabels in
+   src/renderer/cowork/factory/asks/FactoryAskCard.tsx). */
+export const FINAL_HANDOFF_WITHDRAWAL = 'Work done';
+
 /* Mirrored as CODE_FIRST_AGENTS in cowork-server's cowork/factory/work_item_contracts.py.
    The agents whose first start makes the work item's branch: Build, and Debug
    in a Debug work item. Fix my PR's Review takes its PR's branch at its first
@@ -409,9 +416,11 @@ export const DRAFT_PR_MISSING = ['connection', 'sign_in', 'contents', 'workflow'
 export type DraftPrMissing = (typeof DRAFT_PR_MISSING)[number];
 
 /* Mirrored as DraftPrFailure in cowork-server's cowork/factory/ask_records.py.
-   Why an answered ask's Allow once opened no PR. `missing` is null for any
-   failure but a missing connection or permission, and then `reason`, in the
-   sidecar's words, is what the window shows. */
+   Why an answered ask's Allow once didn't finish: it pushed nothing, opened
+   no PR, or opened one Cowork couldn't link. `missing` is null for any
+   failure but a missing connection or permission. The window then shows
+   `reason` alone: a sentence the sidecar writes for the user, which can say
+   that the push landed or that a PR is open. */
 export interface DraftPrFailure {
   missing: DraftPrMissing | null;
   reason: string;
@@ -437,7 +446,7 @@ export interface DraftPr {
   /* The Depends-On lines the sidecar adds after `body`, after a blank line
      when `body` isn't empty. Missing when it adds none. */
   published_body_tail?: string;
-  /* Set on an answered ask whose Allow once opened no PR. */
+  /* Set on an answered ask whose Allow once didn't finish. */
   failure?: DraftPrFailure;
 }
 
@@ -458,7 +467,7 @@ function readDraftPrFailure(value: unknown): DraftPrFailure | null {
 /* `value` as a draft PR, or null when it has another shape. The sidecar's
    model takes any string in each text field, defaults `merge_after` to an
    empty list, and leaves `published_body_tail` off when it is empty and
-   `failure` off until an allow opened no PR. */
+   `failure` off until an allow didn't finish. */
 export function readDraftPr(value: unknown): DraftPr | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
   const { repo, head, base, title, body, agent, merge_after: mergeAfter = [], published_body_tail: tail, failure: failed } = value as Record<string, unknown>;
@@ -508,6 +517,20 @@ export type SessionState = (typeof SESSION_STATES)[number];
 export interface AgentLatestPage {
   readonly page_id: string;
   readonly title: string;
+}
+
+/* The Sign off that counts for a work item's current Plan, as the
+   next-agent route reads it: the Plan's own, or the one an earlier Plan's
+   draft left it when Plan runs again. Mirrors StartSignOff in
+   cowork-server's cowork/factory/schemas.py, which the snapshot's work item
+   carries as `start_sign_off`. */
+export interface StartSignOff {
+  /* The current Plan's session, which the Sign off counts for. */
+  readonly session_id: string;
+  /* Build waits for the signed draft's Linear ticket: the Sign off left it
+     due and the work item can still take it. The route refuses Build as
+     `linear_ticket_due` while this is true. */
+  readonly linear_ticket_due: boolean;
 }
 
 /* The coordinator works for its whole Cowork project, on no work item, and
@@ -1102,7 +1125,7 @@ export const RELAUNCH_REFUSALS = [
   'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
   'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable', 'extra_folder_unavailable',
   'mindshub_cost_records_pending', 'skill_unavailable', 'skill_missing', 'skill_cycle', 'skill_files_unsupported', 'skill_paging_required', 'team_sources_unreadable',
-  'reopen_unavailable', 'go_used', 'stale_passage', 'page_check_failed',
+  'reopen_unavailable', 'go_used', 'stale_passage', 'page_check_failed', 'checkout_unavailable',
 ] as const;
 export type RelaunchRefusal = (typeof RELAUNCH_REFUSALS)[number];
 
@@ -2361,7 +2384,7 @@ export const TRAY_REASONS = [
   'writer_paused', 'taken_back_by_user', 'stopped_by_hook', 'open_sends_limit',
   'removed_by_user', 'restarted', 'switched_accounts',
   'typed_not_sent', 'queued_too_long', 'writer_stopped', 'writer_interrupted', 'writer_failed', 'writer_limited',
-  'turn_error', 'writer_ended', 'reopen_unconfirmed',
+  'turn_error', 'writer_ended', 'reopen_unconfirmed', 'checkout_unavailable',
 ] as const;
 export type TrayReason = (typeof TRAY_REASONS)[number];
 /* Why a send is `needs_attention`. `typed_not_sent`: no prompt held the
@@ -2477,7 +2500,7 @@ export const TRAY_REFUSALS = [
   'not_found', 'request_conflict', 'note_not_in_tray', 'delivery_conflict', 'send_not_open',
   'delivery_pending', 'page_check_failed', 'invalid_argument', 'send_queued', 'send_not_queued',
   'send_not_retryable', 'work_item_not_found', 'reopen_unavailable', 'go_used', 'branch_not_held',
-  'skill_unavailable', 'team_sources_unreadable',
+  'skill_unavailable', 'team_sources_unreadable', 'checkout_unavailable',
 ] as const;
 export type TrayRefusal = (typeof TRAY_REFUSALS)[number];
 /* The harnesses a page's writer can run, as its launch names them. */
@@ -2536,7 +2559,7 @@ export type TrayReopenGo = (typeof TRAY_REOPEN_GOS)[number];
    never sends. */
 export const TRAY_REOPEN_OFFS = [
   'work_item_closed', 'task_deleted', 'chat_deleted', 'coordinator_replaced', 'conversation_unknown', 'transcript_missing',
-  'branch_folder_removed', 'branch_held',
+  'branch_folder_removed', 'branch_held', 'checkout_unavailable',
 ] as const;
 export type TrayReopenOff = (typeof TRAY_REOPEN_OFFS)[number];
 /* Mirrored as TrayReopen: a Proposed send's reopen of its ended writer. The
@@ -2595,6 +2618,9 @@ export interface TrayNote {
 /* Mirrored as TrayWriter: the page's writer, from the page record and its
    launch. */
 export interface TrayWriter {
+  /* A note to this original writer on its Done item takes the tray Reopen path.
+     Older sidecars omit the field. */
+  readonly closed_item_reopen?: boolean;
   readonly state?: SessionState | null;
   readonly session_id: string;
   readonly agent_name: string;
@@ -2658,8 +2684,8 @@ export interface TraySendRequest {
   readonly notes: readonly TraySendNote[];
   /** Main generates the transport attempt after validating the renderer's reply. */
   readonly thread_reply?: TrayThreadReply & { readonly handoff_attempt?: string };
-  /* Null when the screen can't tell: no mirror, a screen with no positive
-     sign of its turn, or a Codex tab. */
+  /* Null when the screen can't tell: no mirror, or a screen with no
+     positive sign of its turn. */
   readonly screen: TrayScreenRead | null;
 }
 
@@ -3554,6 +3580,24 @@ export function isWorkItemSnoozeRefusal(value: unknown): value is WorkItemSnooze
    may read and write, and PUT (Save) replaces the whole list. The go check
    and the relaunch hand them to desktop main as `extra_folders`. */
 export const FACTORY_PROJECT_EXTRA_FOLDERS_PATH = '/api/v1/factory/projects/{project_id}/extra-folders';
+/* Mirrored in cowork-server's cowork/factory/contract.py. GET reads a
+   Project's Shared context setting, and PATCH turns it on or off. While it
+   is on, every agent of the Project reads the Project's README, Context and
+   State pages and the other agents' notes and findings
+   (cowork/factory/shared_context.py). */
+export const FACTORY_PROJECT_SHARED_CONTEXT_PATH = '/api/v1/factory/projects/{project_id}/shared-context';
+
+/* Mirrored as SharedContext and SharedContextWrite in cowork-server's
+   cowork/factory/shared_context.py. */
+export interface ProjectSharedContext {
+  readonly project_id: string;
+  readonly enabled: boolean;
+}
+
+export interface ProjectSharedContextWrite {
+  readonly enabled: boolean;
+}
+
 /* Mirrored in cowork-server's cowork/factory/contract.py. The most extra
    folders one Project lists, and the longest path one may have. */
 export const EXTRA_FOLDERS_MAX = 16;
