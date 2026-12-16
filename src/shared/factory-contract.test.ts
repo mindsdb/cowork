@@ -391,7 +391,7 @@ describe('the factory contract with the sidecar', () => {
     expect(keptUpdatePage('library:' + id, undefined)).toBeUndefined();
   });
 
-  /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
+  /* Checked by `npm run typecheck:test`; the assertions do nothing when the tests run. */
   it("pins the flow agents as cowork/factory/work_item_contracts.py's FlowAgent names them", () => {
     expectTypeOf<FlowAgent>().toEqualTypeOf<'start_work' | 'build' | 'review' | 'debug' | 'answer' | 'pr_review' | 'coordinator'>();
   });
