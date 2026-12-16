@@ -1315,8 +1315,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
             </>}
             {editingNote && (sendsBack || deniesWithNote) && <>
               <label className="factory-ask__question">{t(deniesWithNote ? 'asks.permission.note' : 'handoff.note')}
-                <textarea ref={noteInput} rows={2} aria-invalid={noteTooLong} aria-describedby={noteTooLong ? radioGroupId + '-note-limit' : undefined}
-                  disabled={!canAnswer} value={note} onChange={event => setNote(event.target.value)} />
+                <Textarea ref={noteInput} className="text-sm" rows={2} aria-invalid={noteTooLong}
+                  aria-describedby={noteTooLong ? radioGroupId + '-note-limit' : undefined} disabled={!canAnswer} value={note} onChange={setNote} />
               </label>
               {noteTooLong && <p role="alert" id={radioGroupId + '-note-limit'}>{t('handoff.noteLimit')}</p>}
             </>}
