@@ -87,6 +87,10 @@ export interface FactoryRestoreDeps {
   /* Saves the store's card and tells the window. */
   readonly saveCard: (scope: string, card: RestoreCard) => void;
   readonly sleep?: (ms: number) => Promise<void>;
+  /* The start's sweep of the CLIs the last run left (agent-processes.ts),
+     which each pass waits for, so a leftover it ends doesn't read as one
+     still running. */
+  readonly swept?: () => Promise<void>;
 }
 
 export interface FactoryRestore {
@@ -111,12 +115,17 @@ export function namesConversation(commandLine: string, harnessSessionId: string)
    MCP server. The folder is matched as text, since the account data root can
    hold a space. */
 export function runsAgent(commandLine: string, row: Pick<RestorableTab, 'session_id' | 'harness_session_id' | 'harness'>, accountHome: string | null): boolean {
-  if (accountHome !== null) {
-    const folder = sessionFolderPath(accountHome, row.session_id);
-    const mark = row.harness === 'codex_tab' ? codexSessionArg(folder) : sessionFilePaths(folder).settings;
-    if (commandLine.includes(mark)) return true;
-  }
-  return row.harness_session_id !== null && namesConversation(commandLine, row.harness_session_id);
+  return marksAgent(commandLine, row, accountHome)
+    || (row.harness_session_id !== null && namesConversation(commandLine, row.harness_session_id));
+}
+
+/* Whether a command line names the session's folder, which only Cowork's
+   own launches of the session pass. A `claude --resume` the user runs on the
+   agent's conversation names the conversation alone. */
+function marksAgent(commandLine: string, row: Pick<RestorableTab, 'session_id' | 'harness'>, accountHome: string | null): boolean {
+  if (accountHome === null) return false;
+  const folder = sessionFolderPath(accountHome, row.session_id);
+  return commandLine.includes(row.harness === 'codex_tab' ? codexSessionArg(folder) : sessionFilePaths(folder).settings);
 }
 
 /* How a pass ended. `done`: it read the list, so it need not run again.
@@ -134,7 +143,12 @@ function cardBack(row: RestorableTab, back: boolean): RestoreCardBack {
 }
 
 /* A crash can leave the old process alive. Verify identity before each
-   signal and wait for exit before letting either restore or Resume spawn. */
+   signal and wait for exit before letting either restore or Resume spawn.
+   Only a process that names the session's folder gets a signal. One that
+   names the agent's conversation without it is the user's own, which keeps
+   running, and the agent waits for its Resume rather than share the
+   conversation with it: the answer is false, as for a process that outlives
+   both signals. */
 export async function stopPreviousAgent(
   row: Pick<RestorableTab, 'session_id' | 'harness_session_id' | 'harness' | 'pid'>,
   deps: Pick<FactoryRestoreDeps, 'commandLine' | 'accountHome' | 'signalGroup' | 'isAlive' | 'sleep'>,
@@ -147,7 +161,9 @@ export async function stopPreviousAgent(
     const command = await deps.commandLine(pid);
     if (!current()) return false;
     if (command === null) return !deps.isAlive(pid);
-    if (!runsAgent(command, row, deps.accountHome())) return true;
+    if (!marksAgent(command, row, deps.accountHome())) {
+      return row.harness_session_id === null || !namesConversation(command, row.harness_session_id);
+    }
     diagnostic(LOGGER, 'INFO', 'factory_restore_stale_process', { session_id: row.session_id, pid });
     deps.signalGroup(pid, signal);
     for (let waited = 0; waited < STALE_PROCESS_WAIT_MS && deps.isAlive(pid); waited += STALE_PROCESS_POLL_MS) {
@@ -170,6 +186,7 @@ export function createFactoryRestore(deps: FactoryRestoreDeps): FactoryRestore {
   let cardPassDone = false;
 
   async function pass(scope: string): Promise<PassEnd> {
+    await deps.swept?.();
     const stopsAtStart = deps.stops();
     const generation = deps.generation();
     const cut = () => deps.currentScope() !== scope || deps.stops() !== stopsAtStart || deps.generation() !== generation;

@@ -56,7 +56,10 @@ import { factoryInferenceIdentityReady } from '../minds-credential';
 import { hostedClaudeConfigDir, importHostedClaudeTranscript, managedSettingsDir, prepareMindsHubConfig } from '../coding-resume';
 import { accountDataRoot } from '../cowork-home';
 import { authHeader } from '../server-auth';
-import { isAlive, processIdentity, signalGroup, writerGroupStopped } from '../server-os';
+import {
+  descendantsStopped, endProcesses, isAlive, processIdentity, processStartedAt, processTree, signalGroup, signalWriterTree, writerGroupStopped,
+} from '../server-os';
+import { createAgentProcesses, type AgentProcesses } from './agent-processes';
 import {
   activeAccountDataRoot, canEditFactoryStore, factoryEditScope, getServerOrigin, isServerRunning, runningFactoryStore, runningServerPort,
   type FactoryEditScope,
@@ -795,6 +798,11 @@ export function createAppFactoryLauncher(
   /* The sidecar's sideload answer for a project, while the store `scope` names is the current one. */
   const sideloadFor = (scope: string | null) => async (projectId: string) =>
     (scope !== null && currentScope() === scope ? client.sideload(projectId) : null);
+  agentProcesses = createAgentProcesses({
+    file: path.join(app.getPath('userData'), 'factory-agent-processes.json'), startedAt: processStartedAt, processTree, endProcesses,
+  });
+  /* At start, before any spawn, whether or not one comes. */
+  void agentProcesses.sweep();
   return createFactoryLauncher({
     client,
     recovery: launchRecoveryStore(app.getPath('userData')),
@@ -888,15 +896,21 @@ export function createAppFactoryLauncher(
     },
     newUuid: randomUUID,
     forkPtyHost: forkFactoryPtyHost,
-    /* The group only, unlike signalGroup: a freeze that reached claude but
+    /* The pty session's members, then the commands claude started in
+       sessions of their own, since either could keep writing in the folder. */
+    writerGroupStopped: async pid => {
+      const session = await writerGroupStopped(pid, process.platform,
+        app.isPackaged ? path.join(process.resourcesPath, 'factory', 'writer-session') : undefined);
+      return session === true ? descendantsStopped(pid) : session;
+    },
+    /* The groups only, unlike signalGroup: a freeze that reached claude but
        not what it started would let a tool keep writing in the folder after
        the transfer, so a failed group signal fails the takeover. */
-    writerGroupStopped: pid => writerGroupStopped(pid, process.platform,
-      app.isPackaged ? path.join(process.resourcesPath, 'factory', 'writer-session') : undefined),
-    signalWriter: (pid, signal) => {
-      try { process.kill(-pid, signal); return true; } catch { return false; }
-    },
+    signalWriter: signalWriterTree,
     killProcessGroup: (pid) => signalGroup(pid, 'SIGKILL'),
+    processTree,
+    endProcesses,
+    agentProcesses,
     redirects: terminalInputCounter(),
     readEditorMode: ({ env, workingFolder, mainCheckoutRoot: root, flagSettingsFile }) => readClaudeEditorMode({
       ...claudeConfigLocations(env, homedir()),
@@ -1440,6 +1454,8 @@ let launcher: FactoryLauncher | null = null;
 let launchClient: LaunchClient | null = null;
 let restore: FactoryRestore | undefined;
 let agentStops: AgentStops | undefined;
+/* The CLIs this app starts, and the start's sweep of the ones the last run left. */
+let agentProcesses: AgentProcesses | undefined;
 let agentList: AgentList | undefined;
 let sendQueue: SendQueue | undefined;
 /* The start again of a writer whose plan's approval the sidecar holds. */
@@ -1479,6 +1495,7 @@ function createAppFactoryRestore(running: FactoryLauncher, client: LaunchClient,
     commandLine: async (pid) => (await processIdentity(pid))?.commandLine ?? null,
     signalGroup,
     isAlive,
+    swept: () => agentProcesses?.sweep() ?? Promise.resolve(),
     unexpectedClose: previousUnexpectedClose,
     saveCard: (scope, card) => {
       if (saveRestoreCard(scope, card) && factoryScopeKey() === scope) pushRestoreCard(mainWindow(), readRestoreCard(scope));
@@ -1513,9 +1530,12 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
     fetch: (url, init) => fetch(url, init),
     turns: typingTurns,
     missingTranscript: missingClaudeTranscript,
-    stopPrevious: (target, harness, current) => stopPreviousAgent({ ...target, harness }, {
-      accountHome: runningAccountHome, commandLine: async pid => (await processIdentity(pid))?.commandLine ?? null, signalGroup, isAlive,
-    }, current),
+    stopPrevious: async (target, harness, current) => {
+      await agentProcesses?.sweep();
+      return stopPreviousAgent({ ...target, harness }, {
+        accountHome: runningAccountHome, commandLine: async pid => (await processIdentity(pid))?.commandLine ?? null, signalGroup, isAlive,
+      }, current);
+    },
     deliverNonterminal: deliverNonterminalResume,
     launchContinuation: (connection, target, preview, startLine, replacement) =>
       launchNoteContinuation(connection, target, currentLauncher, preview, startLine, fetch, replacement),
@@ -1580,6 +1600,12 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
    `answered` or `resolved` (send-queue.ts's recordChanged). */
 export function factorySendRecordChanged(recordId: string, state: SendRecordState): void {
   sendQueue?.recordChanged(recordId, state);
+}
+
+/* A work item closed, in this window or in the sidecar alone after its PR
+   merged: the Stop poll learns which of its agents' ends fall due, and when. */
+export function factoryWorkItemClosed(): void {
+  void agentStops?.ready();
 }
 
 /* The newest agent-list read of a Claude Code agent this app launched, or

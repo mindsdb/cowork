@@ -8,7 +8,7 @@ import {
   type TrayPrompt, type HostedTraySendAnswer as TraySendAnswer,
 } from '../../shared/factory-contract';
 import {
-  STOP_PROMPT_NOT_TYPED, createAgentStops, typeStopPrompt, type ClaudeAgentRead, type CleanupHolder, type StopKeyReceipt, type StopPromptContext,
+  STOP_PROMPT_NOT_TYPED, createAgentStops, typeStopPrompt, type ClaudeAgentRead, type CleanupHolder, type ClosingAgent, type StopKeyReceipt, type StopPromptContext,
   type StopPromptResult, type StopPromptTerminal, type StopTerminal,
 } from './agent-stop';
 import type { ClaudeHookSeen } from './cowork-hook';
@@ -55,6 +55,7 @@ function harness(commands = [cmd]) {
   const claudeRow = vi.fn<(sessionId: string, fresh?: boolean) => ClaudeAgentRead | null>(() => row);
   const typingTurns = createTypingTurns();
   const releaseStoppedWriter = vi.fn(async (_holder: CleanupHolder, release: () => Promise<boolean>) => release());
+  const endClosedAgent = vi.fn<(agent: ClosingAgent) => Promise<unknown>>(async () => ({ ok: true }));
   const stops = createAgentStops({
     connect: () => {
       if (!connected) return null;
@@ -62,10 +63,10 @@ function harness(commands = [cmd]) {
       return { origin: 'http://localhost:1033', headers: { Authorization: 'test' }, generation: '1', storeKey,
         current: () => current && bound === document };
     },
-    fetch, claudeRow, terminal: () => terminal, typingTurns, releaseStoppedWriter,
+    fetch, claudeRow, terminal: () => terminal, typingTurns, releaseStoppedWriter, endClosedAgent,
   });
   return {
-    stops, releaseStoppedWriter, writeKey, typePrompt, calls, observe, commands, terminal, claudeRow, fetch, watches, cancel, typingTurns,
+    stops, releaseStoppedWriter, endClosedAgent, writeKey, typePrompt, calls, observe, commands, terminal, claudeRow, fetch, watches, cancel, typingTurns,
     changeStore: () => { current = false; },
     navigate: (newStore: string) => { document++; storeKey = newStore; connected = true; },
     disconnect: () => { document++; connected = false; },
@@ -133,6 +134,41 @@ describe('desktop main dispatches each claimed stop in the current store', () =>
     const checked = h.fetch.mock.calls.length;
     await vi.advanceTimersByTimeAsync(60_000);
     expect(h.fetch).toHaveBeenCalledTimes(checked);
+  });
+
+  it("ends each closed item's due agent once through End agent's path, and asks again while the sidecar still lists it", async () => {
+    const h = harness([]);
+    const agent = { session_id: id, work_item_id: 'wi1', launch_seq: 41 };
+    let finish: (value: unknown) => void = () => undefined;
+    h.endClosedAgent.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    h.fetch.mockImplementation(async () => Response.json({ commands: [], pending: true, ending_agents: [agent] }));
+    await h.stops.ready();
+    expect(h.endClosedAgent).toHaveBeenCalledExactlyOnceWith(agent);
+    // The next poll lists it while its end is underway, and ends nothing twice.
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.endClosedAgent).toHaveBeenCalledOnce();
+    finish({ ok: false, reason: 'failed' });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.endClosedAgent).toHaveBeenCalledTimes(2);
+    // Once the end committed, the sidecar lists nothing and stops the poll.
+    h.fetch.mockImplementation(async () => Response.json({ commands: [], pending: false }));
+    await vi.advanceTimersByTimeAsync(5_000);
+    const polls = h.fetch.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.fetch).toHaveBeenCalledTimes(polls);
+    expect(h.endClosedAgent).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    { session_id: '', work_item_id: 'wi1', launch_seq: 41 },
+    { session_id: id, work_item_id: 'wi1', launch_seq: 0 },
+    { session_id: id, work_item_id: 'wi1', launch_seq: 1.5 },
+    { session_id: id, launch_seq: 41 },
+  ])('ends nothing from a batch with an unreadable closing agent (%o)', async agent => {
+    const h = harness([]);
+    h.fetch.mockResolvedValueOnce(Response.json({ commands: [], pending: false, ending_agents: [agent] }));
+    await expect(h.stops.ready()).resolves.toBe(false);
+    expect(h.endClosedAgent).not.toHaveBeenCalled();
   });
 
   it('backs off an inconclusive writer observation and stops polling after it succeeds', async () => {

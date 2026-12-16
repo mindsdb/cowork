@@ -305,6 +305,7 @@ import {
   SEND_RECORD_RETRY_STATES, SEND_RECORD_TEXT_STATES, SEND_RECORD_ATTENTION_REASONS, type SendRecordChangedData,
   SEND_RECORD_AFTER_STATES,
   type QueuedSends, type SendRecordAnswer, type SendRecordList, type SendRecordRow, type SendRecordWrite,
+  type SessionCloseEnd,
   type SessionEndRequest,
   type AgentViewRequest,
   COWORK_TOOLS, SIDELOAD_PATH, type AgentLatestPage, type SideloadAnswer,
@@ -4257,7 +4258,8 @@ const CLOSE_CHECK_FIELDS = [
 ] as const satisfies readonly (keyof CloseCheck)[];
 const CLOSE_CHECK_ASK_FIELDS = ['ask_id', 'kind', 'summary', 'draft_pr', 'linear_kind', 'question_texts'] as const satisfies readonly (keyof CloseCheckAsk)[];
 const AGENTS_PREFERENCES_FIELDS = ['work_item_id', 'harness', 'show_cost'] as const satisfies readonly (keyof AgentsPreferences)[];
-const SESSION_END_REQUEST_FIELDS = ['ask_ids'] as const satisfies readonly (keyof SessionEndRequest)[];
+const SESSION_END_REQUEST_FIELDS = ['ask_ids', 'close'] as const satisfies readonly (keyof SessionEndRequest)[];
+const SESSION_CLOSE_END_FIELDS = ['work_item_id', 'launch_seq'] as const satisfies readonly (keyof SessionCloseEnd)[];
 const LATEST_PAGE_FIELDS = ['page_id', 'title'] as const satisfies readonly (keyof AgentLatestPage)[];
 
 /* The Agents list reads these sidecar models and paths, which
@@ -4276,6 +4278,7 @@ describe('the Agents list contract with the sidecar', () => {
     expectTypeOf<(typeof CLOSE_CHECK_ASK_FIELDS)[number]>().toEqualTypeOf<keyof CloseCheckAsk>();
     expectTypeOf<(typeof AGENTS_PREFERENCES_FIELDS)[number]>().toEqualTypeOf<keyof AgentsPreferences>();
     expectTypeOf<(typeof SESSION_END_REQUEST_FIELDS)[number]>().toEqualTypeOf<keyof SessionEndRequest>();
+    expectTypeOf<(typeof SESSION_CLOSE_END_FIELDS)[number]>().toEqualTypeOf<keyof SessionCloseEnd>();
     expectTypeOf<(typeof LATEST_PAGE_FIELDS)[number]>().toEqualTypeOf<keyof AgentLatestPage>();
   });
 
@@ -4284,10 +4287,10 @@ describe('the Agents list contract with the sidecar', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json',
       'from cowork.factory.agents_preferences import AgentsPreferences',
-      'from cowork.factory.contract import SESSION_CLOSE_CHECK_PATH, SESSION_CLOSE_KEEP_PATH, SESSION_END_PATH, SessionEndRequest',
+      'from cowork.factory.contract import SESSION_CLOSE_CHECK_PATH, SESSION_CLOSE_KEEP_PATH, SESSION_END_PATH, SessionCloseEnd, SessionEndRequest',
       'from cowork.factory.schemas import SessionCost, TodayTotals',
       'from cowork.factory.session_end import CloseCheck, CloseCheckAsk',
-      'models = (SessionCost, TodayTotals, CloseCheck, CloseCheckAsk, AgentsPreferences, SessionEndRequest)',
+      'models = (SessionCost, TodayTotals, CloseCheck, CloseCheckAsk, AgentsPreferences, SessionEndRequest, SessionCloseEnd)',
       'print(json.dumps([[SESSION_END_PATH, SESSION_CLOSE_CHECK_PATH, SESSION_CLOSE_KEEP_PATH], {model.__name__: list(model.model_fields) for model in models}]))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
     const [paths, fields] = JSON.parse(output) as [string[], Record<string, string[]>];
@@ -4299,6 +4302,7 @@ describe('the Agents list contract with the sidecar', () => {
       CloseCheckAsk: CLOSE_CHECK_ASK_FIELDS,
       AgentsPreferences: AGENTS_PREFERENCES_FIELDS,
       SessionEndRequest: SESSION_END_REQUEST_FIELDS,
+      SessionCloseEnd: SESSION_CLOSE_END_FIELDS,
     };
     expect(Object.keys(fields).sort()).toEqual(Object.keys(windowFields).sort());
     for (const [model, names] of Object.entries(windowFields)) {

@@ -185607,70 +185607,70 @@
   },
   "factoryInbox:lifecycle.stopHelp": {
     "de": {
-      "from": "6c048cf173a3",
-      "text": "a614e8ac6c2d"
+      "from": "d14448db681d",
+      "text": "4d5ffe81f9d8"
     },
     "es": {
-      "from": "6c048cf173a3",
-      "text": "18fffaa4bc57"
+      "from": "d14448db681d",
+      "text": "c9d76e4ed0b1"
     },
     "fr": {
-      "from": "6c048cf173a3",
-      "text": "a9fb50e1a4fe"
+      "from": "d14448db681d",
+      "text": "80c12c0fde91"
     },
     "it": {
-      "from": "6c048cf173a3",
-      "text": "8ec377bfc002"
+      "from": "d14448db681d",
+      "text": "5a8afe1dd287"
     },
     "ja": {
-      "from": "6c048cf173a3",
-      "text": "9de701cc4242"
+      "from": "d14448db681d",
+      "text": "aed5d0007608"
     },
     "ko": {
-      "from": "6c048cf173a3",
-      "text": "4bbb93c84ee0"
+      "from": "d14448db681d",
+      "text": "448fdaec9a17"
     },
     "pt-BR": {
-      "from": "6c048cf173a3",
-      "text": "dddc104e32c1"
+      "from": "d14448db681d",
+      "text": "89c2fb59eb63"
     },
     "zh-CN": {
-      "from": "6c048cf173a3",
-      "text": "e08c42773970"
+      "from": "d14448db681d",
+      "text": "42ab6d534293"
     }
   },
   "factoryInbox:lifecycle.stopUnavailable": {
     "de": {
-      "from": "a3c9067c91cd",
-      "text": "66d4470973de"
+      "from": "d3d1d0a5d173",
+      "text": "6cf89dddd89a"
     },
     "es": {
-      "from": "a3c9067c91cd",
-      "text": "43687399dfb8"
+      "from": "d3d1d0a5d173",
+      "text": "b757d7451792"
     },
     "fr": {
-      "from": "a3c9067c91cd",
-      "text": "afd92d70e4cf"
+      "from": "d3d1d0a5d173",
+      "text": "7b38b6efb1d8"
     },
     "it": {
-      "from": "a3c9067c91cd",
-      "text": "9caf05c98801"
+      "from": "d3d1d0a5d173",
+      "text": "1bbd409f0458"
     },
     "ja": {
-      "from": "a3c9067c91cd",
-      "text": "c4fed36731ba"
+      "from": "d3d1d0a5d173",
+      "text": "25d89814300a"
     },
     "ko": {
-      "from": "a3c9067c91cd",
-      "text": "0cddecb2672c"
+      "from": "d3d1d0a5d173",
+      "text": "94ca93236c61"
     },
     "pt-BR": {
-      "from": "a3c9067c91cd",
-      "text": "dd4e7f84abb1"
+      "from": "d3d1d0a5d173",
+      "text": "19209ad1bae0"
     },
     "zh-CN": {
-      "from": "a3c9067c91cd",
-      "text": "469468bb36f5"
+      "from": "d3d1d0a5d173",
+      "text": "0a061a6e8e11"
     }
   },
   "factoryInbox:lifecycle.todoFailure": {
