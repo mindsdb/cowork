@@ -237,7 +237,8 @@ export function askHeadings(ask: FactoryAsk, t: Translate, agent?: AskAgentRow):
   const proposed = handoff?.kind === 'next' ? ask.proposal : null;
   /* A question's own words: Anton's, a Claude Code agent's, else the summary. */
   const questionWords = ask.kind === 'question' && !handoff ? (anton ? asked : hookQuestionHeading(ask, t)) ?? summary : null;
-  const question = grant || draftPr
+  const linear = ask.linear_write;
+  const question = (linear && t('asks.linear.heading.' + linear.kind)) || grant || draftPr
     || (handoff && showsPlan(ask) && !askTabOnly(ask) ? t('handoff.approvePlanQuestion', { agent: writer(handoff.flow_agent) })
       : isHookPlan(ask) ? hookPlanWords(t, agent).question
         : anton ?? (questionWords !== null ? shortLine(questionWords) : summary));

@@ -327,6 +327,29 @@
     "openAriaLabel": "Open {name}"
   },
   "asks": {
+    "linear": {
+      "heading": {
+        "ticket": "Reaches other people · the ticket draft",
+        "sub_issues": "Create the parts’ Linear sub-issues?",
+        "update": "Apply these changes in Linear?"
+      },
+      "action": {
+        "ticket": "Create the ticket",
+        "sub_issues": "Create the sub-issues",
+        "update": "Update the issue"
+      },
+      "edit": "Edit the draft",
+      "title": "Title",
+      "description": "Description",
+      "status": "Status",
+      "relation": "Relation",
+      "before": "Before",
+      "after": "After",
+      "empty": "None",
+      "teamPriority": "Team: {team} · Priority: {priority}",
+      "target": "Team: {team} · Issue: {issue}",
+      "waits": "Creating it in Linear reaches other people, so it waits on you in Auto too."
+    },
     "agentKind": "{agent} · {kind}",
     "rows": {
       "waiting": "{count, plural, one {# waiting on you} other {# waiting on you}}",

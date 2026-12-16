@@ -533,6 +533,8 @@ When a memory slot changes outside Cowork, open Memories or the project’s Rule
 
 An open work-item description refreshes when its Library note changes. The Factory Library refreshes an open page after an outside edit. Versions shows the suspected agent when one can be identified. [Library reader and watcher notices](FACTORY-DEV.md#factory-library)
 
+Plan shows the Linear team, priority, and complete ticket draft before creating an issue. Edit the draft on the card, then click **Create the ticket** to publish the text shown. Build asks once for the listed sub-issues. A later change to a linked issue shows the status, description, or relations it would change. These writes wait for a click in Cowork in both Manual and Auto.
+
 ### When macOS notifications are off for Factory
 
 When macOS has notifications turned off for Cowork, the Factory Inbox shows "macOS shows no notifications from Cowork, so asks reach you only here." with an Open System Settings › Notifications button. Desktop main reads macOS's setting at launch and again each time the main window gains focus (`src/main/factory/notification-wiring.ts`). The read only checks the current setting: it never asks for permission and never posts a notification. A never-prompted install shows no notice, since macOS asks on the first post. A notification that fails later still shows the notice, and one that shows hides it.

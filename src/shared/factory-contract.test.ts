@@ -339,7 +339,7 @@ import { closeCheckAskLine } from '../renderer/cowork/factory/asks/askHeading';
 import { parseWorkItemCloseCheck } from '../renderer/cowork/factory/inbox/workItemLifecycle';
 import { sourceTranslator } from './i18n/translate';
 import {
-  AGENT_GROUPS, AGENT_HARNESSES, BLOCKING_ASK_KINDS, LINE_CODES, TERMINAL_PROMPTS, TOOLS_CAUSES, WATCH_CAUSES, WATCH_CODES, parseInboxSnapshot,
+  AGENT_GROUPS, AGENT_HARNESSES, BLOCKING_ASK_KINDS, LINE_CODES, TERMINAL_PROMPTS, TOOLS_CAUSES, WATCH_CAUSES, WATCH_CODES, parseInboxSnapshot, parseLinearWrite,
   stoppedStartAgain, WRAP_UP_CAUSES, type InboxAgent, type InboxWorkItem, type LineArgs, type SessionCost, type TodayTotals,
 } from '../renderer/cowork/factory/inbox/inboxModel';
 import { agent, ask, DRAFT_PR, DRAFT_PR_GRANT, snapshot } from '../renderer/cowork/factory/inbox/inboxFixtures';
@@ -3035,7 +3035,7 @@ describe('the factory launch contract with the sidecar', () => {
   it('pins the session files the sidecar reads, and the tools that ask', () => {
     expect([SESSION_TOKENS_FILE, MCP_TOKEN_KEY]).toEqual(['tokens.json', 'mcp']);
     expect(COWORK_MCP_SERVER).toBe('cowork');
-    expect(COWORK_WRITE_TOOLS).toEqual(['pr_create_draft', 'linear_issue_create']);
+    expect(COWORK_WRITE_TOOLS).toEqual(['pr_create_draft', 'linear_issue_create', 'linear_issue_update']);
     expect(OTLP_PATH).toBe('/api/v1/factory/otlp');
   });
 
@@ -4747,7 +4747,7 @@ describe("the work item page's reads and its next-agent route", () => {
     expectTypeOf<keyof NextAgentRefusal>().toEqualTypeOf<'error' | 'ask_id'>();
     expect(NEXT_AGENT_REFUSALS).toEqual([
       'not_open', 'invalid_agent', 'wrong_agent', 'ask_open', 'redo_session_unavailable', 'go_pending', 'agent_running',
-      'sign_off_required', 'draft_pr_due',
+      'sign_off_required', 'draft_pr_due', 'linear_ticket_due',
     ]);
     expect(WORK_ITEM_EVENTS_MAX_LIMIT).toBe(500);
     expect(WORK_ITEM_EVENTS_LEFT_OUT).toEqual([
@@ -4826,7 +4826,21 @@ describe("the work item page's reads and its next-agent route", () => {
     expect(Object.entries(contract.statuses).filter(([, status]) => status !== 409)).toEqual([['invalid_agent', 422]]);
   }, 30_000);
 
-  /* The page reads a draft PR due (draftPrDue in
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads every Linear write preview from the paired sidecar", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.linear_contracts import LinearTicketCard, LinearPartsCard, LinearUpdateCard, LinearPart, LinearChange',
+      'part = LinearPart(label="a", title="Retry", description="At most three times")',
+      'cards = [LinearTicketCard(team="SYS", priority=1, title="Fix the sync", description="Keep the cursor"),',
+      '         LinearPartsCard(team="SYS", parent="SYS-12", parts=[part]),',
+      '         LinearUpdateCard(team="SYS", issue="SYS-12", changes=[LinearChange(label="relation", before="", after="SYS-12 blocks SYS-13")])]',
+      'print(json.dumps([card.model_dump(mode="json") for card in cards]))',
+    ].join('\n')], { encoding: 'utf8' });
+    const cards = JSON.parse(output) as unknown[];
+    expect(cards.map(parseLinearWrite)).toEqual(cards);
+  }, 30_000);
+
+  /* The page reads a draft PR due (externalWriteDue in
      src/renderer/cowork/factory/inbox/workItemControlView.ts) from the
      `continue_line` an answered sign-off's ask.answered event carries, the
      mark handoffs.hand_off_due_after_sign_off reads from the hand-off. The
@@ -4837,10 +4851,12 @@ describe("the work item page's reads and its next-agent route", () => {
       'import json',
       'from cowork.factory.events import AskAnsweredData',
       'def data(**fields): return AskAnsweredData(ask_id="so-1", decision="sign_off", answered_in="inbox", **fields).model_dump(mode="json")',
-      'print(json.dumps({"marked": data(continue_line=True), "plain": data()}))',
+      'print(json.dumps({"marked": data(continue_line=True), "linear": data(linear_ticket_due=True), "plain": data()}))',
     ].join('\n')], { encoding: 'utf8' });
-    const { marked, plain } = JSON.parse(output) as Record<'marked' | 'plain', Record<string, unknown>>;
+    const { marked, linear, plain } = JSON.parse(output) as Record<'marked' | 'linear' | 'plain', Record<string, unknown>>;
     expect(marked.continue_line).toBe(true);
+    expect(linear.linear_ticket_due).toBe(true);
+    expect('linear_ticket_due' in plain).toBe(false);
     expect('continue_line' in plain).toBe(false);
   }, 30_000);
 

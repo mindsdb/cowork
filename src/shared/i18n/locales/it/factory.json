@@ -327,6 +327,29 @@
     "openAriaLabel": "Apri {name}"
   },
   "asks": {
+    "linear": {
+      "heading": {
+        "ticket": "Visibile agli altri · bozza del ticket",
+        "sub_issues": "Creare i sottoticket delle parti in Linear?",
+        "update": "Applicare queste modifiche in Linear?"
+      },
+      "action": {
+        "ticket": "Crea il ticket",
+        "sub_issues": "Crea i sottoticket",
+        "update": "Aggiorna il ticket"
+      },
+      "edit": "Modifica la bozza",
+      "title": "Titolo",
+      "description": "Descrizione",
+      "status": "Stato",
+      "relation": "Relazione",
+      "before": "Prima",
+      "after": "Dopo",
+      "empty": "Nessuno",
+      "teamPriority": "Team: {team} · Priorità: {priority}",
+      "target": "Team: {team} · Ticket: {issue}",
+      "waits": "Il ticket sarà visibile agli altri in Linear. Anche in modalità Auto, seleziona «Crea il ticket» per pubblicarlo."
+    },
     "rows": {
       "waiting": "{count, plural, one {# in attesa di te} other {# in attesa di te}}",
       "order": "· prima gli errori, poi le richieste, dalla più recente",

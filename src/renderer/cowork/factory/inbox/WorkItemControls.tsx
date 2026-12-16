@@ -66,6 +66,7 @@ const NEXT_AGENT_WORDS: Readonly<Record<NextAgentRefusal, string>> = {
   agent_running: 'workItemPage.start.running',
   sign_off_required: 'workItemPage.start.signOffRequired',
   draft_pr_due: 'workItemPage.start.draftPrDue',
+  linear_ticket_due: 'workItemPage.start.linearTicketDue',
   work_item_not_found: 'workItemPage.controls.gone',
   other: 'workItemPage.start.refused',
 };

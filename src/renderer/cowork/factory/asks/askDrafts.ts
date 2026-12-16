@@ -11,7 +11,7 @@
  */
 import { useCallback, useSyncExternalStore } from 'react';
 import type { PlanRows } from './planRestart';
-import { askProjectionKey, type FactoryAsk } from './types';
+import { askProjectionKey, type FactoryAsk, type LinearTicketDraft } from './types';
 
 /* One kind of draft, by its ask's key, with the mounted copies' listeners. */
 class DraftStore<T> {
@@ -19,6 +19,7 @@ class DraftStore<T> {
   readonly listeners = new Map<string, Set<() => void>>();
 }
 
+const ticketDrafts = new DraftStore<LinearTicketDraft>();
 const notes = new DraftStore<string>();
 const planRows = new DraftStore<PlanRows>();
 
@@ -49,6 +50,11 @@ function useDraft<T>(store: DraftStore<T>, ask: FactoryAsk): readonly [T | undef
     for (const listener of [...(store.listeners.get(key) ?? [])]) listener();
   }, [store, key]);
   return [value, setValue];
+}
+
+/** Edits made on one copy of a Linear ticket card are also shown and submitted by its other copies. */
+export function useLinearTicketDraft(ask: FactoryAsk) {
+  return useDraft(ticketDrafts, ask);
 }
 
 /* The ask's note, and the setter every mounted copy of its card shares. */

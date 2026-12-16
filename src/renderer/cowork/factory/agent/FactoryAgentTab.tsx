@@ -319,7 +319,8 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
      sidecar records them as answered in the agent's tab. */
   const antonQuestions = row?.harness === 'anton'
     ? inbox.asks.filter(isAntonAsk).filter(ask => ask.session_id === sessionId && ask.state === 'open') : [];
-  const antonCards = row?.harness === 'anton' && signOff.waitingAsk ? [...antonQuestions, signOff.waitingAsk] : antonQuestions;
+  const antonCards = row?.harness === 'anton'
+    ? [...antonQuestions, ...pageCards.filter(ask => ask.linear_write), ...(signOff.waitingAsk ? [signOff.waitingAsk] : [])] : [];
   const stepAsk = openedAsk ? [...(cards || []), ...antonCards].find(ask => ask.ask_id === openedAsk && ask.state === 'open') : undefined;
   const openTerminal = () => setSelected('terminal');
   /* The cards sit right above a hosted agent's Terminal while it shows, so

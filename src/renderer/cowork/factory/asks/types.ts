@@ -278,6 +278,7 @@ export interface FactoryAsk {
   undo_available?: number[];
   /** A draft PR ask's push and PR (isDraftPrAsk); missing on every other ask. */
   draft_pr?: DraftPr | null;
+  linear_write?: LinearWrite | null;
   messages_unchecked?: boolean;
   rule_publication_pending?: boolean;
   answered_at?: string | null;
@@ -565,6 +566,19 @@ export function parseAskAgentFolder(value: unknown): AskAgentFolder | null {
   return { path, base_ref: baseRef };
 }
 
+export interface LinearTicketDraft { title: string; description: string }
+export interface LinearPartDraft extends LinearTicketDraft { label: string }
+export interface LinearChange { label: 'status' | 'description' | 'relation'; before: string; after: string }
+export type LinearWrite =
+  | ({ kind: 'ticket'; team: string; priority: WorkItemPriority } & LinearTicketDraft)
+  | { kind: 'sub_issues'; team: string; parent: string; parts: LinearPartDraft[] }
+  | { kind: 'update'; team: string; issue: string; changes: LinearChange[] };
+
+/** These writes must show the whole preview on every surface that can approve them. */
+export function isExternalWriteAsk(ask: FactoryAsk): boolean {
+  return ask.kind === 'reaches_people' && (ask.linear_write != null || ask.draft_pr != null);
+}
+
 /** A draft PR ask: a `reaches_people` ask that carries its push and PR. */
 export type DraftPrAsk = FactoryAsk & { kind: 'reaches_people'; draft_pr: DraftPr };
 
@@ -825,7 +839,7 @@ export function isEndedCard(ask: FactoryAsk): boolean {
 
 export function isWorkItemCard(ask: FactoryAsk): boolean {
   return Boolean(ask.handoff) || isAgentQuestion(ask) || isPageQuestion(ask) || isEngineAsk(ask) || isAntonAsk(ask)
-    || Boolean(agentProposal(ask)) || isDraftPrAsk(ask);
+    || Boolean(agentProposal(ask)) || isExternalWriteAsk(ask);
 }
 
 export function isOpenMemoryChange(ask: FactoryAsk): ask is FactoryAsk & { memory_change: MemoryChange } {
@@ -949,7 +963,7 @@ export interface DraftPrAnswer { decision: 'allow_once' | 'deny' }
 
 /** What the Factory's answer route takes. */
 export type FactoryAnswerBody = { decision: 'allow_once' | 'deny' | 'allow_rule'; rule: string | null }
-  | DraftPrAnswer
+  | DraftPrAnswer | ({ decision: 'allow_once' } & LinearTicketDraft)
   | QuestionAnswer | LaunchAnswer | HandoffDecision | PlanAnswer
   | { decision: 'keep' | 'revert'; external_version_id: string }
   | { retry: true }

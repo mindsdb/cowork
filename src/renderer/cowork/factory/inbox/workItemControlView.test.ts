@@ -3,7 +3,7 @@ import type { FlowAgent, WorkItemEvent } from '../../../../shared/factory-contra
 import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxWorkItem } from './inboxModel';
 import {
-  continueAsk, draftPrDue, endedWithoutHandoff, goPending, showsDraftFrame, signedOff, signedOffAt, signOffAgent, startCard, type ContinueAgent,
+  continueAsk, externalWriteDue, endedWithoutHandoff, goPending, showsDraftFrame, signedOff, signedOffAt, signOffAgent, startCard, type ContinueAgent,
 } from './workItemControlView';
 import type { FactoryAsk } from '../asks/types';
 
@@ -93,39 +93,46 @@ describe('signedOff', () => {
   });
 });
 
-describe('draftPrDue', () => {
+describe('externalWriteDue', () => {
   /* Build's Sign off opened no next-agent ask and marked continue_line, as
      when its draft PR is due (handoffs.sign_off_successor in cowork-server). */
   const signed = signOff('build', 'so-1', 'sign_off', true);
 
   it("holds from the agent's Sign off until a next-agent or final ask of the agent opens", () => {
-    expect(draftPrDue(signed, 'build')).toBe(true);
+    expect(externalWriteDue(signed, 'build')).toBe(true);
     /* Build hands off itself once its PR is open, whatever the user answers then. */
-    expect(draftPrDue([...signed, ...handoffAsk('build', 'next-1', 'build', 'next', null, null)], 'build')).toBe(false);
-    expect(draftPrDue([...signed, ...handoffAsk('build', 'next-1', 'build', 'next', null, 'not_now')], 'build')).toBe(false);
+    expect(externalWriteDue([...signed, ...handoffAsk('build', 'next-1', 'build', 'next', null, null)], 'build')).toBe(false);
+    expect(externalWriteDue([...signed, ...handoffAsk('build', 'next-1', 'build', 'next', null, 'not_now')], 'build')).toBe(false);
     const final = event('ask.opened', 'build', { ask_id: 'final-1', kind: 'next_agent', session_id: 'build',
       handoff: { kind: 'final', flow_agent: 'build', report_written: true, redo_of: null } });
-    expect(draftPrDue([...signed, final], 'build')).toBe(false);
+    expect(externalWriteDue([...signed, final], 'build')).toBe(false);
     /* A run again's next-agent ask hands off too (hand_off_due_after_sign_off counts every next ask). */
-    expect(draftPrDue([...signed, ...handoffAsk('build', 'next-2', 'build', 'next', 'build', 'not_now')], 'build')).toBe(false);
+    expect(externalWriteDue([...signed, ...handoffAsk('build', 'next-2', 'build', 'next', 'build', 'not_now')], 'build')).toBe(false);
+  });
+
+  it("holds Plan's hand-off for its Linear ticket even when the sidecar continues the agent itself", () => {
+    const opened = event('ask.opened', 'plan', { ask_id: 'sign-plan', kind: 'sign_off' });
+    const answered = event('ask.answered', 'plan', { ask_id: 'sign-plan', decision: 'sign_off', linear_ticket_due: true });
+    expect(externalWriteDue([opened, answered], 'plan')).toBe(true);
+    expect(externalWriteDue([opened, answered, ...handoffAsk('plan', 'next-build', 'start_work', 'next', null, null)], 'plan')).toBe(false);
   });
 
   it('holds for no answer but a Sign off the sidecar marked continue_line, and for no other agent', () => {
-    expect(draftPrDue([], 'build')).toBe(false);
-    expect(draftPrDue(signOff('build', 'so-1', 'send_back'), 'build')).toBe(false);
-    expect(draftPrDue([...signed, ...signOff('build', 'so-2', 'send_back')], 'build')).toBe(false);
-    expect(draftPrDue(signed, 'review')).toBe(false);
+    expect(externalWriteDue([], 'build')).toBe(false);
+    expect(externalWriteDue(signOff('build', 'so-1', 'send_back'), 'build')).toBe(false);
+    expect(externalWriteDue([...signed, ...signOff('build', 'so-2', 'send_back')], 'build')).toBe(false);
+    expect(externalWriteDue(signed, 'review')).toBe(false);
     /* A Sign off that offered the next agent marks nothing, as an Anton writer's does. */
-    expect(draftPrDue(signOff('build', 'so-1', 'sign_off'), 'build')).toBe(false);
+    expect(externalWriteDue(signOff('build', 'so-1', 'sign_off'), 'build')).toBe(false);
   });
 
   /* The writer opened sign-off B after the user signed A off, and B was
      withdrawn when the writer was interrupted: hand_off_due_after_sign_off
      reads B alone, so the route accepts Review. */
   it('holds for no newer sign-off ask that waits or closed with no answer', () => {
-    expect(draftPrDue([...signed, ...unanswered('build', 'so-2', 'ask.withdrawn')], 'build')).toBe(false);
-    expect(draftPrDue([...signed, ...unanswered('build', 'so-2', 'ask.expired')], 'build')).toBe(false);
-    expect(draftPrDue([...signed, ...unanswered('build', 'so-2', null)], 'build')).toBe(false);
+    expect(externalWriteDue([...signed, ...unanswered('build', 'so-2', 'ask.withdrawn')], 'build')).toBe(false);
+    expect(externalWriteDue([...signed, ...unanswered('build', 'so-2', 'ask.expired')], 'build')).toBe(false);
+    expect(externalWriteDue([...signed, ...unanswered('build', 'so-2', null)], 'build')).toBe(false);
   });
 
   it("reads only hand-offs of the agent's own that opened after its newest sign-off ask", () => {
@@ -133,13 +140,13 @@ describe('draftPrDue', () => {
        next-agent ask with no hand-off, such as a coordinator's proposal,
        hands nothing on after it. */
     const before = handoffAsk('build', 'next-0', 'build', 'next', null, 'not_now');
-    expect(draftPrDue([...before, ...signOff('build', 'so-1', 'sign_off', true)], 'build')).toBe(true);
-    expect(draftPrDue([...signed, ...handoffAsk('review', 'next-1', 'review', 'next', null, null)], 'build')).toBe(true);
-    expect(draftPrDue([...signed, ...handoffAsk('build', 'ended-1', 'build', 'ended', null, 'not_now')], 'build')).toBe(true);
-    expect(draftPrDue([...signed, event('ask.opened', 'build', { ask_id: 'p-1', kind: 'next_agent' })], 'build')).toBe(true);
+    expect(externalWriteDue([...before, ...signOff('build', 'so-1', 'sign_off', true)], 'build')).toBe(true);
+    expect(externalWriteDue([...signed, ...handoffAsk('review', 'next-1', 'review', 'next', null, null)], 'build')).toBe(true);
+    expect(externalWriteDue([...signed, ...handoffAsk('build', 'ended-1', 'build', 'ended', null, 'not_now')], 'build')).toBe(true);
+    expect(externalWriteDue([...signed, event('ask.opened', 'build', { ask_id: 'p-1', kind: 'next_agent' })], 'build')).toBe(true);
     /* A Sign off after a hand-off counts from its own sign-off ask. */
     const again = [...signed, ...handoffAsk('build', 'next-1', 'build', 'next', 'build', 'not_now'), ...signOff('build', 'so-2', 'sign_off', true)];
-    expect(draftPrDue(again, 'build')).toBe(true);
+    expect(externalWriteDue(again, 'build')).toBe(true);
   });
 });
 

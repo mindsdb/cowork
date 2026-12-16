@@ -552,6 +552,7 @@
       "goPending": "{agent} est déjà en train de démarrer.",
       "running": "{agent} est toujours en cours d’exécution.",
       "signOffRequired": "Validez le brouillon de {first} avant que {agent} ne démarre.",
+      "linearTicketDue": "Créez le ticket Linear avant de démarrer l’agent suivant.",
       "draftPrDue": "{agent} ouvre d’abord sa PR brouillon.",
       "refused": "Cowork n’a pas démarré {agent}."
     },

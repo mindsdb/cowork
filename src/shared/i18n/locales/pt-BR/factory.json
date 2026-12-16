@@ -327,6 +327,29 @@
     "openAriaLabel": "Abrir {name}"
   },
   "asks": {
+    "linear": {
+      "heading": {
+        "ticket": "Visível para outras pessoas · rascunho do tíquete",
+        "sub_issues": "Criar os subtíquetes das partes no Linear?",
+        "update": "Aplicar estas alterações no Linear?"
+      },
+      "action": {
+        "ticket": "Criar o tíquete",
+        "sub_issues": "Criar os subtíquetes",
+        "update": "Atualizar o tíquete"
+      },
+      "edit": "Editar o rascunho",
+      "title": "Título",
+      "description": "Descrição",
+      "status": "Status",
+      "relation": "Relação",
+      "before": "Antes",
+      "after": "Depois",
+      "empty": "Nenhum",
+      "teamPriority": "Equipe: {team} · Prioridade: {priority}",
+      "target": "Equipe: {team} · Tíquete: {issue}",
+      "waits": "O tíquete ficará visível para outras pessoas no Linear. A criação aguarda sua aprovação mesmo no modo automático."
+    },
     "rows": {
       "waiting": "{count, plural, one {# aguardando você} other {# aguardando você}}",
       "order": "· erros primeiro, depois pedidos, os mais recentes primeiro",
