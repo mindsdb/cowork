@@ -160,9 +160,17 @@ describe('finishedSummary', () => {
       }
     });
 
-    it('says the task did not finish when an internal stop left no answer either', () => {
-      const reply = answer('', { incompleteReason: 'handback_stuck', steps: [card('Graphviz digraph', 0)] });
-      expect(finishedSummary(loaded([user('Draw it'), reply])).state).toBe(FINISHED_STATE.FAILED);
+    it.each([undefined, 'handback_stuck'])('says the task did not finish when there is no answer either (stop reason: %s)', (incompleteReason) => {
+      const onStep = answer('', { incompleteReason, steps: [card('Graphviz digraph', 0)] });
+      const onMessage = answer('', { incompleteReason, artifact: { title: 'Graphviz digraph', fileCount: 0 } });
+      for (const reply of [onStep, onMessage]) {
+        expect(finishedSummary(loaded([user('Draw it'), reply])).state).toBe(FINISHED_STATE.FAILED);
+      }
+    });
+
+    it('still says the person stopped it', () => {
+      const reply = answer('', { incompleteReason: 'user_stopped', steps: [card('Graphviz digraph', 0)] });
+      expect(finishedSummary(loaded([user('Draw it'), reply])).state).toBe(FINISHED_STATE.STOPPED);
     });
 
     it('names the file that was made when another was not', () => {

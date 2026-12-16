@@ -8,6 +8,7 @@
  * transcript the app already warms, never from the agent's own words.
  */
 
+import { madeArtifactOf } from './nextSteps';
 import { openQuestionOf } from './turnSegments';
 import { shownStopReason } from './stopReasons';
 
@@ -73,18 +74,6 @@ export function answerExcerpt(content, max = 240) {
   return plain.length > max ? `${plain.slice(0, max).trimEnd()}…` : plain;
 }
 
-// The agent registers an artifact before writing it, so a card can name a file
-// that was never made. A card with no count is from before the server sent one.
-const holdsFiles = (card) => card?.fileCount !== 0;
-
-/** The artifact the turn made, the latest if several, or null. */
-function madeArtifactOf(answer) {
-  const own = answer?.artifact;
-  if (own && holdsFiles(own)) return { title: own.title || own.name || '' };
-  const step = [...(answer?.steps || [])].reverse().find((s) => s?.badge === 'Artifact' && holdsFiles(s.data));
-  return step ? { title: step.data?.title || step.label || '' } : null;
-}
-
 /**
  * How a finished task ended, for its row, or null while its transcript
  * hasn't loaded (the row then shows the task's own subtitle).
@@ -109,11 +98,13 @@ export function finishedSummary(task) {
   }
   // A stop reason that stays internal reads as a finished answer here too, but
   // only when there is an answer to show: a hand-back can end with no text.
+  // So can a turn that registered a file and never made it.
   const stop = shownStopReason(answer?.incompleteReason);
   const made = madeArtifactOf(answer);
-  const emptyInternalStop = !!answer?.incompleteReason && !stop
-    && !made && !messageText(answer.content).trim();
-  if (!answer || failedAfter || unanswered || emptyInternalStop || (stop && stop !== 'user_stopped')) {
+  const registeredFile = !!answer?.artifact || !!answer?.steps?.some((s) => s?.badge === 'Artifact');
+  const nothingToShow = !stop && !made && (!!answer?.incompleteReason || registeredFile)
+    && !messageText(answer?.content).trim();
+  if (!answer || failedAfter || unanswered || nothingToShow || (stop && stop !== 'user_stopped')) {
     return { ...base, state: FINISHED_STATE.FAILED };
   }
   if (stop === 'user_stopped') return { ...base, state: FINISHED_STATE.STOPPED };
