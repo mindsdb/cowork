@@ -1037,6 +1037,12 @@ describe('with a running coordinator', () => {
     const restart = render(<CoordinatorPanel {...props} />);
     await waitFor(() => expect(cards()).toEqual(['Restart the coordinator from its note?']));
     restart.unmount();
+    /* A note that doesn't say who wrote it is this coordinator's own. */
+    vi.mocked(readCoordinator).mockResolvedValue({ ...running, lifecycle: { ask_id: 'c', kind: 'coordinator_replace',
+      stage: 'review', session_id: running.coordinator!.session_id, note: { ...note, writer_name: null }, stopped_at: null } });
+    const review = render(<CoordinatorPanel {...props} />);
+    expect(await screen.findByText(/^Written by Coordinator/)).toBeVisible();
+    review.unmount();
     vi.mocked(readCoordinator).mockResolvedValue({ ...running,
       lifecycle: { ask_id: 'b', kind: 'coordinator_replace', stage: 'offer', session_id: running.coordinator!.session_id, note: null, stopped_at: null } });
     const replace = render(<CoordinatorPanel {...props} />);

@@ -16,7 +16,7 @@ export function hasMailStatus(agent: InboxAgent): boolean {
 
 /* Both controls type the same fixed line. A held send lives in desktop main's
    queue, so removing it there makes the control available again here. */
-export function AgentMailBadge({ agent, loopSender }: { agent: InboxAgent; loopSender?: string }) {
+export function AgentMailBadge({ agent, loop }: { agent: InboxAgent; loop?: { agent: string; sender: string } }) {
   const { t } = useTranslation('factoryAgents');
   const { state } = useSendQueue();
   const snapshot = useInboxSnapshot();
@@ -34,9 +34,9 @@ export function AgentMailBadge({ agent, loopSender }: { agent: InboxAgent; loopS
   const wakeSender = firstSender && agent.woken_by_others > 0
     ? t('mail.withOthers', { sender: firstSender, count: agent.woken_by_others }) : firstSender;
   // A hold describes a subset of unread mail. Show the total when the hold does not already count it.
-  const showUnread = !loopSender && agent.unread_mail > 0 && (!blocked || count !== agent.unread_mail);
-  const text = loopSender
-    ? t('mail.loop', { agent: agentTitle(t, agent), sender: loopSender })
+  const showUnread = !loop && agent.unread_mail > 0 && (!blocked || count !== agent.unread_mail);
+  const text = loop
+    ? t('mail.loop', { agent: loop.agent, sender: loop.sender })
     : blocked ? t('mail.' + (rule ? 'blocked' : agent.mail_badge), { count })
       : wakeSender ? t('mail.wokenBy', { sender: wakeSender }) : null;
 
@@ -57,18 +57,18 @@ export function AgentMailBadge({ agent, loopSender }: { agent: InboxAgent; loopS
 
   const current = outcome?.batch === batch && outcome?.session === agent.session_id ? outcome?.result : null;
   const feedback = queued ? t('tray.sent.states.queued', { ns: 'factory' })
-    : current?.kind === 'typed' ? t('tray.sent.states.' + current.state, { ns: 'factory', agent: agentTitle(t, agent) })
+    : current?.kind === 'typed' ? t('tray.sent.states.' + current.state, { ns: 'factory', agent: loop?.agent ?? agentTitle(t, agent) })
       : current?.kind === 'failed' || current?.kind === 'refused' ? t('mail.deliveryFailed') : null;
   if (!text && !feedback && !showUnread) return null;
   return <div className="relative z-10 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-2">
     {showUnread && <span>{t('mail.unread', { count: agent.unread_mail })}</span>}
-    {text && (blocked && agent.mail_badge !== 'no_wait' && !loopSender
+    {text && (blocked && agent.mail_badge !== 'no_wait' && !loop
       ? <Badge className="h-auto max-w-full whitespace-normal py-0.5 text-[12px] leading-[1.5]" variant={rule ? 'warning' : 'accent'}>{text}</Badge>
       : <span className="min-w-0 [overflow-wrap:anywhere]">{text}</span>)}
     {blocked && agent.mail_badge === 'stopped' && <span>{t('mail.unchecked')}</span>}
     {canDeliver && !queued && <>
       <Button size="xs" disabled={sending} aria-describedby={preview} onClick={() => { void deliver(); }}>
-        {t(loopSender ? 'mail.continue' : 'mail.deliver')}
+        {t(loop ? 'mail.continue' : 'mail.deliver')}
       </Button>
       <code id={preview} className="min-w-0 font-mono text-xs text-ink-2 [overflow-wrap:anywhere]">{FACTORY_MAIL_DELIVERY_TEXT}</code>
     </>}

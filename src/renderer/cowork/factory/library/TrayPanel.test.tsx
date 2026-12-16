@@ -5270,6 +5270,13 @@ describe('a Proposed send, whose writer ended', () => {
     expect(within(row).getByRole('button', { name: 'Send to the coordinator' })).toBeEnabled();
   });
 
+  it('names the agent that holds the writer’s branch by its kind when the Inbox lists it', async () => {
+    const shown = ended();
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: { ...REOPEN, go: 'recorded', off: 'branch_held', held_by: 'review-8cb51212' } })] },
+      { ...shown, sessions: [...shown.sessions, { ...shown.sessions[0], session_id: 'review-1', name: 'review-8cb51212', flow_agent: 'review' }] });
+    expect(rowOf(panel, 's1')).toHaveTextContent('Review holds Build’s branch, so Build can’t reopen.');
+  });
+
   it("says another agent holds the writer's branch when the sidecar names no holder", async () => {
     const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: { ...REOPEN, go: 'recorded', off: 'branch_held', held_by: null } })] });
     const row = rowOf(panel, 's1');
