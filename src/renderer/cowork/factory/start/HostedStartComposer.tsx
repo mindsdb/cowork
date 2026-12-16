@@ -61,7 +61,10 @@ export function codexTrustCheckouts(checkouts: readonly CodexCheckout[] | null, 
 function repositoryCheckout(row: RepositoryResource, path: string, baseBranch: string | null, includeCopy: boolean): CodexCheckout {
   if (!hasRemoteIdentity(row)) return { path, baseRef: null, includeCopy: false };
   const defaultBranch = row.default_branch ?? '';
-  const baseRef = baseBranch || (defaultBranch.trim() ? defaultBranch : null);
+  const branch = baseBranch || (defaultBranch.trim() ? defaultBranch : null);
+  const baseRef = branch && branch === defaultBranch && row.default_branch_remote
+    ? 'refs/remotes/' + row.default_branch_remote + '/' + branch
+    : branch;
   return { path, baseRef, includeCopy: baseRef !== null && includeCopy };
 }
 

@@ -280,6 +280,30 @@
     "linear": "Linear"
   },
   "repositories": {
+    "import": {
+      "in_draft": "In attesa di salvataggio",
+      "action": "Aggiungi da una cartella…",
+      "add": "Aggiungi",
+      "empty": "Questa cartella non contiene sottocartelle.",
+      "scanning": "Lettura dei repository locali…",
+      "failed": "Impossibile leggere i repository. Riprova.",
+      "addFailed": "Impossibile aggiungere i repository. Riprova.",
+      "capacity": "Un progetto può contenere fino a {limit} repository e cartelle in totale. Selezionane meno per continuare.",
+      "selection_changed": "La cartella è cambiata. Selezionala di nuovo per controllare i repository locali.",
+      "added": "Già aggiunto",
+      "not_checkout": "Non è una copia di lavoro Git",
+      "no_remote": "Nessun repository remoto",
+      "no_default_branch": "Branch predefinito del repository remoto non disponibile",
+      "unavailable": "Copia di lavoro non disponibile",
+      "other_checkout": "Questo repository usa un’altra copia di lavoro",
+      "unsupported_layout": "Struttura della copia di lavoro non supportata",
+      "uninspected_config": "La configurazione Git inclusa può definire altri repository remoti",
+      "invalid_identity": "Identità del repository non valida",
+      "sibling_selected": "È selezionata un’altra copia di questo repository",
+      "duplicate_checkout": "Scegli una sola copia di lavoro per repository.",
+      "extra_folder_overlap": "Una copia selezionata si sovrappone alla cartella aggiuntiva {folder}.",
+      "unconfirmed": "Il server non ha confermato l’importazione. Riprova con la stessa selezione oppure chiudi e aggiorna le impostazioni del progetto."
+    },
     "dialog": {
       "missingBranch": "Imposta un branch di base per {names} prima di salvare.",
       "commandError": "{name}: {message}",

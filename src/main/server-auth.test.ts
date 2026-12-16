@@ -17,6 +17,7 @@ import {
   getWindowProof,
   newServerCredentials,
   publishServerCredentials,
+  repositoryFolderGrant,
 } from './server-auth';
 
 afterEach(() => {
@@ -24,6 +25,19 @@ afterEach(() => {
 });
 
 describe('the server credentials', () => {
+  it('binds a native folder pick to this launch, this project, and the original Unicode path', () => {
+    const project = '00000000-0000-4000-8000-000000000001';
+    const folder = '/checkouts/é';
+    expect(repositoryFolderGrant(project, folder)).toBeNull();
+    publishServerCredentials({ authToken: '22'.repeat(32), windowProof: '11'.repeat(32) });
+    // The sidecar verifies this vector in test_repository_import_grant.py.
+    const grant = '821e1b6092f258c1e175ef53f1c4ff7672e23804c18e3ceff860bee42c57da53';
+    expect(repositoryFolderGrant(project, folder)).toBe(grant);
+    expect(repositoryFolderGrant(project, folder + '/other')).not.toBe(grant);
+    publishServerCredentials(newServerCredentials());
+    expect(repositoryFolderGrant(project, folder)).not.toBe(grant);
+  });
+
   it('are none before a launch, even with a token in the dotenv', () => {
     expect(getServerAuthToken()).toBeNull();
     expect(getWindowProof()).toBeNull();

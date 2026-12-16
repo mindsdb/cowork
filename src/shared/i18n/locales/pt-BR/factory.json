@@ -280,6 +280,30 @@
     "linear": "Linear"
   },
   "repositories": {
+    "import": {
+      "in_draft": "Nas alterações não salvas",
+      "action": "Adicionar de uma pasta…",
+      "add": "Adicionar",
+      "empty": "Esta pasta não contém subpastas.",
+      "scanning": "Lendo os repositórios locais…",
+      "failed": "Não foi possível ler os repositórios. Tente novamente.",
+      "addFailed": "Não foi possível adicionar os repositórios. Tente novamente.",
+      "capacity": "Um projeto pode ter até {limit} repositórios e pastas no total. Selecione menos itens para continuar.",
+      "selection_changed": "A pasta mudou. Selecione-a novamente para conferir os repositórios locais.",
+      "added": "Já adicionado",
+      "not_checkout": "Não é uma cópia de trabalho do Git",
+      "no_remote": "Sem repositório remoto",
+      "no_default_branch": "Branch padrão do repositório remoto indisponível",
+      "unavailable": "Cópia de trabalho indisponível",
+      "other_checkout": "Este repositório usa outra cópia de trabalho",
+      "unsupported_layout": "Estrutura de cópia de trabalho incompatível",
+      "uninspected_config": "A configuração incluída do Git pode definir outros repositórios remotos",
+      "invalid_identity": "Identidade de repositório inválida",
+      "sibling_selected": "Outra cópia deste repositório está selecionada",
+      "duplicate_checkout": "Escolha apenas uma cópia de trabalho por repositório.",
+      "extra_folder_overlap": "Uma cópia selecionada se sobrepõe à pasta extra {folder}.",
+      "unconfirmed": "O servidor não confirmou a importação. Tente novamente com a mesma seleção ou feche e atualize as configurações do projeto."
+    },
     "dialog": {
       "missingBranch": "Defina um branch base para {names} antes de salvar.",
       "commandError": "{name}: {message}",
