@@ -578,6 +578,8 @@
       "defaultEffort": "默认推理强度",
       "restart": "{agent} 正以 {running}、Ultracode {runningUltracode, select, on {开启} other {关闭}} 运行。批准后会在同一对话中以 {effort}、Ultracode {ultracode, select, on {开启} other {关闭}} 重新启动。",
       "restartNote": "批准后会以 {effort}、Ultracode {ultracode, select, on {开启} other {关闭}} 重新启动 {agent}",
+      "suggestion": "{agent}的计划建议使用 {effort}、Ultracode {ultracode, select, on {开启} other {关闭}}。",
+      "useSuggestion": "使用建议",
       "picksUnavailable": "无法应用构建的选择，因此计划未获批准。请重试。",
       "estimate": "预计用时：{text}",
       "input": "添加补充说明（可选）",

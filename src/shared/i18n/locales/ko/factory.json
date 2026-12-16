@@ -642,6 +642,8 @@
       "defaultEffort": "기본 강도",
       "restart": "{agent}은(는) {running}, Ultracode {runningUltracode, select, on {켜짐} other {꺼짐}} 상태로 실행 중입니다. 승인하면 같은 대화에서 {effort}, Ultracode {ultracode, select, on {켜짐} other {꺼짐}} 상태로 다시 시작합니다.",
       "restartNote": "승인하면 {agent}을(를) {effort}, Ultracode {ultracode, select, on {켜짐} other {꺼짐}} 상태로 다시 시작합니다",
+      "suggestion": "{agent}의 계획은 {effort}, Ultracode {ultracode, select, on {켜짐} other {꺼짐}}을(를) 추천합니다.",
+      "useSuggestion": "추천 사용",
       "picksUnavailable": "빌드 선택을 적용하지 못해 계획이 승인되지 않았습니다. 다시 시도하세요.",
       "estimate": "예상 시간: {text}",
       "input": "의견 추가(선택)",

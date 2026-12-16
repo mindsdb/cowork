@@ -578,6 +578,8 @@
       "defaultEffort": "its default effort",
       "restart": "{agent} runs at {running} with Ultracode {runningUltracode, select, on {on} other {off}}. Approve restarts it at {effort} with Ultracode {ultracode, select, on {on} other {off}}, in the same conversation.",
       "restartNote": "Approve restarts {agent} at {effort}, Ultracode {ultracode, select, on {on} other {off}}",
+      "suggestion": "{agent}’s plan suggests {effort} with Ultracode {ultracode, select, on {on} other {off}}.",
+      "useSuggestion": "Use the suggestion",
       "picksUnavailable": "Couldn’t apply the picks for the build, so the plan isn’t approved. Try again.",
       "estimate": "Estimate: {text}",
       "input": "Add your input (optional)",

@@ -22,7 +22,7 @@ import type { SendFailure } from '../queue/queueModel';
 import { returnedTo, useSendQueue } from '../queue/sendQueueStore';
 import { EffortPill } from '../start/StartPicks';
 import { oneLineText } from '../../../../shared/factory-one-line';
-import { planRestart, type PlanRows } from './planRestart';
+import { planRestart, planSuggestion, type PlanRows } from './planRestart';
 import { ScrollBox } from './ScrollBox';
 import type { PlanPicks, UntypedNote, UntypedNoteOutcome } from './types';
 
@@ -82,9 +82,12 @@ export function planRestartLine(t: Translate, agent: string, picks: PlanPicks, r
    under its question: the Start box's effort pill, with the levels the
    agent's model takes (`levels`) and the ones the agent runs at and the plan
    suggests, and Ultracode's switch. Each row names its control and carries
-   the "Suggested" tag while it holds the plan's suggestion, and the line
-   under them says when Approve restarts the agent. Ultracode goes with an
-   effort level, so its switch is off while the effort row holds none. */
+   the "Suggested" tag while it holds the plan's suggestion. The rows open on
+   what the agent runs at, and a quiet line under them names the plan's
+   suggestion (planSuggestion) with Use the suggestion, which moves the rows
+   to it through `onChange`, so every copy of the card follows. The line
+   under them then says when Approve restarts the agent. Ultracode goes with
+   an effort level, so its switch is off while the effort row holds none. */
 export function PlanPickRows({ picks, rows, levels, agent, disabled, onChange }: {
   picks: PlanPicks;
   rows: PlanRows;
@@ -102,6 +105,7 @@ export function PlanPickRows({ picks, rows, levels, agent, disabled, onChange }:
   const offered = CLAUDE_EFFORT_LEVELS.filter(level => levels.includes(level) || level === picks.running_effort || level === picks.suggested_effort);
   const shown = rows.effort ? effortLabel(rows.effort) : t('startBox.defaultEffort');
   const restartLine = planRestartLine(t, agent, picks, rows);
+  const suggestion = planSuggestion(picks, rows);
   return <div className="factory-ask__plan-build">
     <div className="factory-ask__plan-picks">
       <div className="factory-ask__plan-pick">
@@ -124,6 +128,12 @@ export function PlanPickRows({ picks, rows, levels, agent, disabled, onChange }:
         </span>
       </div>
     </div>
+    {suggestion && <p className="factory-ask__plan-suggestion">
+      {t('asks.plan.suggestion', { agent, effort: effortLabel(suggestion.effort), ultracode: suggestion.ultracode ? 'on' : 'off' })}{' '}
+      <button type="button" className="factory-ask__link" disabled={disabled} onClick={() => onChange(suggestion)}>
+        {t('asks.plan.useSuggestion')}
+      </button>
+    </p>}
     {restartLine && <p className="factory-ask__plan-restart">{restartLine}</p>}
   </div>;
 }

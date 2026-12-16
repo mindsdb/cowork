@@ -578,6 +578,8 @@
       "defaultEffort": "seinem Standardaufwand",
       "restart": "{agent} läuft mit {running} {runningUltracode, select, on {und mit Ultracode} other {und ohne Ultracode}}. Genehmigen startet ihn in derselben Unterhaltung mit {effort} {ultracode, select, on {und mit Ultracode} other {und ohne Ultracode}} neu.",
       "restartNote": "Genehmigen startet {agent} mit {effort} {ultracode, select, on {und mit Ultracode} other {und ohne Ultracode}} neu",
+      "suggestion": "Der Plan von {agent} schlägt {effort} {ultracode, select, on {mit Ultracode} other {ohne Ultracode}} vor.",
+      "useSuggestion": "Vorschlag übernehmen",
       "picksUnavailable": "Die Auswahl für den Build ließ sich nicht anwenden, daher ist der Plan nicht genehmigt. Versuchen Sie es erneut.",
       "estimate": "Schätzung: {text}",
       "input": "Ihre Ergänzung (optional)",

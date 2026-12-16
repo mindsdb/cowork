@@ -578,6 +578,8 @@
       "defaultEffort": "seu esforço padrão",
       "restart": "{agent} roda com {running} e Ultracode {runningUltracode, select, on {ativado} other {desativado}}. Ao aprovar, ele reinicia com {effort} e Ultracode {ultracode, select, on {ativado} other {desativado}}, na mesma conversa.",
       "restartNote": "Ao aprovar, {agent} reinicia com {effort} e Ultracode {ultracode, select, on {ativado} other {desativado}}",
+      "suggestion": "O plano de {agent} sugere {effort} com Ultracode {ultracode, select, on {ativado} other {desativado}}.",
+      "useSuggestion": "Usar a sugestão",
       "picksUnavailable": "Não foi possível aplicar as escolhas para o build, então o plano não foi aprovado. Tente novamente.",
       "estimate": "Estimativa: {text}",
       "input": "Adicione seu comentário (opcional)",

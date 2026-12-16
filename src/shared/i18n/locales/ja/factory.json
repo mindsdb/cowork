@@ -642,6 +642,8 @@
       "defaultEffort": "既定の強度",
       "restart": "{agent} は {running}、Ultracode {runningUltracode, select, on {オン} other {オフ}} で実行中です。承認すると、同じ会話のまま {effort}、Ultracode {ultracode, select, on {オン} other {オフ}} で再起動します。",
       "restartNote": "承認すると {agent} を {effort}、Ultracode {ultracode, select, on {オン} other {オフ}} で再起動します",
+      "suggestion": "{agent}のプランは {effort}、Ultracode {ultracode, select, on {オン} other {オフ}} をおすすめしています。",
+      "useSuggestion": "おすすめを使う",
       "picksUnavailable": "ビルドの選択を適用できなかったため、プランは承認されていません。もう一度お試しください。",
       "estimate": "見積もり：{text}",
       "input": "補足を入力（任意）",
