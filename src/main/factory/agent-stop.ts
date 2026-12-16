@@ -231,7 +231,7 @@ export async function typeStopPrompt(
   const claude = harness === 'claude_code';
   const verdict = claude ? readScreenVerdict(screenOf(await terminal.screen()), editorMode) : null;
   if (verdict && verdict.kind !== 'clear') return verdict.kind === 'text' ? STOP_PROMPT_DRAFT : STOP_PROMPT_NOT_TYPED;
-  const input = terminal.promptInput({ ...prompt, editorMode, screenIdleClear: verdict?.kind === 'clear' });
+  const input = terminal.promptInput({ ...prompt, editorMode, screenIdleClear: verdict?.kind === 'clear', screenGated: verdict !== null });
   if (input.kind !== 'clear') return STOP_PROMPT_DRAFT;
   const holdEnterUntil = clock.now() + PROMPT_ENTER_HOLD_MS;
   const result = await typeMessage({
