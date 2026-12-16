@@ -7,9 +7,10 @@
  * such as Open Terminal, the time column, then anything that follows the time,
  * such as a cost column and the row's menu.
  *
- * A row grows a second line only when it has a detail: what the chips can't
- * say, such as a prompt that waits in the agent's terminal. The detail starts
- * under the name and the row grows to fit it; a row with no detail stays 40px.
+ * A row grows a second line when it has a detail: what the chips can't say,
+ * such as a prompt that waits in the agent's terminal. The detail starts under
+ * the name and the row grows to fit it; a row with no detail stays 40px, unless
+ * its screen wraps the group below.
  * The first line keeps its elements when a detail comes or goes, so a button
  * in it that has focus, such as Resume when its failure shows, keeps it.
  *

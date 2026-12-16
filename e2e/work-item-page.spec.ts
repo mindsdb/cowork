@@ -263,9 +263,8 @@ for (const width of [660, 785, 1000]) {
   });
 }
 
-/* Portuguese's "Implementação" and Italian's "Implementazione" are the
-   longest names, beside the longest chips. */
-for (const language of ['en', 'pt-BR', 'it']) {
+/* In every language, since the names and the chips are far wider in some. */
+for (const language of ['en', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'pt-BR', 'zh-CN']) {
   test(`keeps every agent's name whole at each list width in ${language}`, async ({ page }) => {
     await openFullChips(page, language);
     for (let width = 600; width <= 1100; width += 20) expectWholeRows(await agentRows(page, width), `${width}px`);
