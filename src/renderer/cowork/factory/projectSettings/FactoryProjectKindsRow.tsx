@@ -9,6 +9,7 @@ import { usePickRows } from '../workPicks/pickSettings';
 import { FactoryProjectMemoryFolderRow } from './FactoryProjectMemoryFolderRow';
 import { FactoryProjectExtraFoldersRow, type PendingExtraFoldersSave } from './FactoryProjectExtraFoldersRow';
 import { FactoryProjectLibraryFolderRow, type PendingLibraryFolder } from './FactoryProjectLibraryFolderRow';
+import { FactoryProjectSharedContextRow, type SharedContextDraft } from './FactoryProjectSharedContextRow';
 
 interface ProjectKindsProps {
   projectId: string;
@@ -19,9 +20,13 @@ interface ProjectKindsProps {
   /* Set while the Library folder row holds a picked folder it hasn't saved,
      for the dialog's Save. */
   pendingLibraryFolderRef?: PendingLibraryFolder;
+  /* The Shared context switch's unsaved position, which the dialog saves. */
+  sharedContext: SharedContextDraft;
 }
 
-export function FactoryProjectKindsRow({ projectId, onEdit, disabled, pendingExtraFoldersRef, pendingLibraryFolderRef }: ProjectKindsProps) {
+export function FactoryProjectKindsRow({
+  projectId, onEdit, disabled, pendingExtraFoldersRef, pendingLibraryFolderRef, sharedContext,
+}: ProjectKindsProps) {
   const { t } = useTranslation('factory');
   const { t: settings } = useTranslation('settings');
   const read = useCallback((signal: AbortSignal) => listKindPicks(projectId, signal), [projectId]);
@@ -45,6 +50,8 @@ export function FactoryProjectKindsRow({ projectId, onEdit, disabled, pendingExt
       <FactoryProjectExtraFoldersRow key={projectId} projectId={projectId} disabled={disabled} pendingSaveRef={pendingExtraFoldersRef} />
       <FactoryProjectLibraryFolderRow key={`${projectId}:library-folder`} projectId={projectId} disabled={disabled}
         pendingRef={pendingLibraryFolderRef} />
+      <FactoryProjectSharedContextRow key={`${projectId}:shared-context`} projectId={projectId} disabled={disabled}
+        draft={sharedContext} />
     </div>
   </FieldSet>;
 }

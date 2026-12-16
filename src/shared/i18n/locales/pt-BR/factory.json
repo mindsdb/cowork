@@ -716,6 +716,13 @@
         "unreadable": "O Cowork não consegue abrir esta pasta. Verifique se o Cowork tem permissão para lê-la e procure arquivos novos outra vez."
       }
     },
+    "sharedContext": {
+      "title": "Contexto compartilhado",
+      "lead": "Os agentes podem ler as páginas deste projeto e as notas e descobertas dos outros agentes.",
+      "loading": "Carregando o contexto compartilhado…",
+      "loadFailed": "Não foi possível carregar a configuração Contexto compartilhado deste projeto.",
+      "saveFailed": "Não foi possível salvar Contexto compartilhado. Tente novamente."
+    },
     "teamSources": {
       "title": "Fontes da equipe",
       "loading": "Carregando fontes da equipe…",

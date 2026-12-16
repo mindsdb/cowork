@@ -716,6 +716,13 @@
         "unreadable": "Cowork no puede abrir esta carpeta. Comprueba que Cowork pueda leerla y busca archivos nuevos otra vez."
       }
     },
+    "sharedContext": {
+      "title": "Contexto compartido",
+      "lead": "Los agentes pueden leer las páginas de este proyecto y las notas y hallazgos de sus otros agentes.",
+      "loading": "Cargando el contexto compartido…",
+      "loadFailed": "No se pudo cargar la opción Contexto compartido de este proyecto.",
+      "saveFailed": "No se pudo guardar Contexto compartido. Inténtalo de nuevo."
+    },
     "teamSources": {
       "title": "Fuentes del equipo",
       "loading": "Cargando fuentes del equipo…",

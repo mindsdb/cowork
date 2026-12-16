@@ -7,6 +7,7 @@ import { servesFactoryApiVersion } from '../../factory/factoryVersion';
 import { rereadFactoryVersion, useFactoryVersion } from '../../factory/useFactoryVersion';
 import { ProjectConnections } from '../../factory/projects/ProjectConnections';
 import { FactoryProjectKindsRow } from '../../factory/projectSettings/FactoryProjectKindsRow';
+import { useSharedContextDraft } from '../../factory/projectSettings/FactoryProjectSharedContextRow';
 import { RailCard } from '../rail/RailCard';
 import { Alert, Button } from '../ui';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../ui/Modal';
@@ -54,6 +55,8 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
   const pendingExtraFoldersRef = useRef(null);
   /* Set while the Library folder row holds a picked folder it hasn't saved. */
   const pendingLibraryFolderRef = useRef(null);
+  /* The Shared context switch's unsaved position, which Save changes saves. */
+  const sharedContext = useSharedContextDraft(project.id);
   const [cloning, setCloning] = useState(false);
   const [revision, setRevision] = useState(0);
   const [resourcesRevision, setResourcesRevision] = useState(-1);
@@ -107,7 +110,7 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
     setSettingsConflict(false);
     setError('');
   };
-  const close = () => { setDraft(null); setError(''); };
+  const close = () => { setDraft(null); setError(''); sharedContext.set(null); };
   const missingBranch = draft ? rowsMissingBranch(draft) : [];
   const save = async () => {
     const unparsed = unparsedCommand(draft, commands);
@@ -126,6 +129,11 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
       setResourceProject(result);
       savedResources.current = result.resources;
       window.dispatchEvent(new Event('anton:projects-changed'));
+      /* A failed save shows on its row, and the dialog stays open with the rest saved. */
+      if (sharedContext.pendingSaveRef.current && !await sharedContext.pendingSaveRef.current()) {
+        if (result.settings_revision) setDraftRevision(result.settings_revision);
+        return;
+      }
       /* A Library folder's Save can't be undone, so only its row's own Save
          saves a picked folder. The dialog stays open with the rest saved, and
          the row asks for that Save or a discard. The next Save checks
@@ -217,7 +225,7 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
             } : undefined}
           />
           {/* Editing kinds suspends this dialog, so it waits for a running clone. */}
-          {onOpenProjectKinds && <FactoryProjectKindsRow projectId={project.id} onEdit={onOpenProjectKinds} disabled={saving || cloning} pendingExtraFoldersRef={pendingExtraFoldersRef} pendingLibraryFolderRef={pendingLibraryFolderRef} />}
+          {onOpenProjectKinds && <FactoryProjectKindsRow projectId={project.id} onEdit={onOpenProjectKinds} disabled={saving || cloning} pendingExtraFoldersRef={pendingExtraFoldersRef} pendingLibraryFolderRef={pendingLibraryFolderRef} sharedContext={sharedContext} />}
           {missingBranch.length > 0 && (
             <p className="text-sm text-ink-3" role="status">
               {tFactory('repositories.dialog.missingBranch', { names: missingBranch.map((resource) => resource.name).join(', ') })}

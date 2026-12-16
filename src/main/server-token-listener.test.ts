@@ -7,7 +7,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { PREVIEW_FRAME_NAME, PROJECT_HTML_PREVIEW_FRAME_NAME } from '../shared/document-preview';
 import {
-  ERROR_CODE_HEADER, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_RECORDS_PATH,
+  ERROR_CODE_HEADER, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH,
+  FACTORY_PROJECT_SHARED_CONTEXT_PATH, FACTORY_RECORDS_PATH,
   RECORDS_DELETE_CLEANUP_FAILED, SESSION_RECORDS_PATH,
 } from '../shared/factory-contract';
 import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../shared/server-launch';
@@ -263,6 +264,23 @@ describe('the server token listener', () => {
     expect(request('POST', `http://127.0.0.1:${SERVER_PORT}/api/v1/factory/projects/a/b/library-folder/listing`))
       .toEqual([withToken(TOKEN, PROOF)]);
     expect(send(listener, mainWindowFetch(frames.subframe, { method: 'POST', url: listing }))).toEqual([withToken(TOKEN)]);
+  });
+
+  /* The sidecar checks the proof and the assertion on a Shared context
+     change, which opens a project's pages to every agent in it. */
+  it("attests the main window's Shared context change and nothing else's", () => {
+    const frames = guardedFrames();
+    const listener = listenerWith({
+      guard: frames.guard,
+      factoryEditScope: () => ({ owner: 'owner', orgId: null, storeRoot: '/store' }), canEditFactoryStore: () => true,
+    });
+    const shared = `http://127.0.0.1:${SERVER_PORT}${FACTORY_PROJECT_SHARED_CONTEXT_PATH.replace('{project_id}', 'p1')}`;
+    const attested = [{
+      requestHeaders: { Authorization: `Bearer ${TOKEN}`, [WINDOW_PROOF_HEADER]: PROOF, [FACTORY_SIGNED_IN_HEADER]: '1' },
+    }];
+    expect(send(listener, mainWindowFetch(frames.main, { method: 'PATCH', url: shared }))).toEqual(attested);
+    expect(send(listener, mainWindowFetch(frames.main, { method: 'GET', url: shared }))).toEqual([withToken(TOKEN, PROOF)]);
+    expect(send(listener, mainWindowFetch(frames.subframe, { method: 'PATCH', url: shared }))).toEqual([withToken(TOKEN)]);
   });
 
   /* The listing's project id is one path segment, as the sidecar's route

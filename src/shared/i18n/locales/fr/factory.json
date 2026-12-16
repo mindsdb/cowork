@@ -716,6 +716,13 @@
         "unreadable": "Cowork ne peut pas ouvrir ce dossier. Vérifiez que Cowork a le droit de le lire, puis relancez la recherche de nouveaux fichiers."
       }
     },
+    "sharedContext": {
+      "title": "Contexte partagé",
+      "lead": "Les agents peuvent lire les pages de ce projet ainsi que les notes et résultats de ses autres agents.",
+      "loading": "Chargement du contexte partagé…",
+      "loadFailed": "Impossible de charger le paramètre Contexte partagé de ce projet.",
+      "saveFailed": "Impossible d’enregistrer Contexte partagé. Réessayez."
+    },
     "teamSources": {
       "title": "Sources d’équipe",
       "loading": "Chargement des sources d’équipe…",

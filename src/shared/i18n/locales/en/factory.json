@@ -716,6 +716,13 @@
         "unreadable": "Cowork can’t open this folder. Check that Cowork may read it, then look for new files again."
       }
     },
+    "sharedContext": {
+      "title": "Shared context",
+      "lead": "Agents can read this project’s pages and its other agents’ notes and findings.",
+      "loading": "Loading Shared context…",
+      "loadFailed": "Couldn’t load this project’s Shared context setting.",
+      "saveFailed": "Couldn’t save Shared context. Try again."
+    },
     "teamSources": {
       "title": "Team sources",
       "loading": "Loading team sources…",

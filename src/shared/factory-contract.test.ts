@@ -176,9 +176,12 @@ import {
   EXTRA_FOLDER_REFUSAL_CODES,
   EXTRA_FOLDERS_MAX,
   FACTORY_PROJECT_EXTRA_FOLDERS_PATH,
+  FACTORY_PROJECT_SHARED_CONTEXT_PATH,
   type ExtraFolderRefusalDetail,
   type ExtraFolders,
   type ExtraFoldersWrite,
+  type ProjectSharedContext,
+  type ProjectSharedContextWrite,
   type GoCheckPick,
   EVENT_SOURCES,
   CODE_FIRST_FLOW_AGENTS,
@@ -1490,6 +1493,10 @@ describe('the factory launch contract with the sidecar', () => {
     ]);
   }, 30_000);
 
+  it("pins the Project's Shared context route", () => {
+    expect(FACTORY_PROJECT_SHARED_CONTEXT_PATH).toBe('/api/v1/factory/projects/{project_id}/shared-context');
+  });
+
   it("pins the Project's extra folders: their route, bounds and Save's refusals, the header that names a refused folder, and the launch answers' field", () => {
     expect(FACTORY_PROJECT_EXTRA_FOLDERS_PATH).toBe('/api/v1/factory/projects/{project_id}/extra-folders');
     expect([EXTRA_FOLDERS_MAX, EXTRA_FOLDER_MAX_CHARS]).toEqual([16, 1024]);
@@ -1652,6 +1659,23 @@ describe('the factory launch contract with the sidecar', () => {
     expect(JSON.parse(output)).toEqual([
       FACTORY_PROJECT_EXTRA_FOLDERS_PATH, EXTRA_FOLDERS_MAX, EXTRA_FOLDER_MAX_CHARS, [...EXTRA_FOLDER_REFUSAL_CODES], ERROR_FOLDER_HEADER,
     ]);
+  }, 30_000);
+
+  /* The setting's answer and the PATCH's body, each validated by the
+     sidecar model that takes it, with the route read from the paired sidecar. */
+  it.skipIf(!sidecar)("matches the paired sidecar's Shared context route and models", () => {
+    const read = { project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20', enabled: true } satisfies ProjectSharedContext;
+    const write = { enabled: false } satisfies ProjectSharedContextWrite;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory import contract, shared_context',
+      'read, write = json.load(sys.stdin)',
+      'for model, body in [(shared_context.SharedContext, read), (shared_context.SharedContextWrite, write)]:',
+      '    model.model_validate(body)',
+      '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
+      'print(json.dumps(contract.FACTORY_PROJECT_SHARED_CONTEXT_PATH))',
+    ].join('\n')], { input: JSON.stringify([read, write]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toBe(FACTORY_PROJECT_SHARED_CONTEXT_PATH);
   }, 30_000);
 
   it.skipIf(!sidecar)('matches submitted input and rule decisions in the paired sidecar', () => {
