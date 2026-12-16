@@ -606,20 +606,26 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
   }
   .factory-ask-row__description { flex: 1 0 100%; max-width: none; padding-inline-start: 25px; box-sizing: border-box; }
 }
-/* An Auto work item's row holds a tag too, which can leave the line no room.
-   The line keeps about 5rem beside its tag, and the buttons move as one
-   group to a second line when the row can't hold both. */
-.factory-ask-row[data-tagged] { flex-wrap: wrap; row-gap: 4px; }
-.factory-ask-row[data-tagged] .factory-ask-row__text { flex: 999 1 5rem; max-width: max-content; }
-.factory-ask-row[data-tagged] .factory-ask-row__note { flex-grow: 1; }
-.factory-ask-row[data-tagged] .factory-ask-row__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; max-width: 100%; }
+/* The buttons, and an Auto work item's tag, can leave a row's line no room.
+   The line keeps 80px, and the buttons move as one group to a second
+   line when the row can't hold both. The line fills the row, so the buttons
+   stay at its end; beside a tag or a note it stops at its own length, and the
+   note takes the rest. */
+:where(.factory-ask-rows) .factory-ask-row { flex-wrap: wrap; row-gap: 4px; }
+:where(.factory-ask-rows) .factory-ask-row__text { flex: 999 1 80px; }
+:where(.factory-ask-rows) .factory-ask-row__text:has(~ :is(.factory-ask__auto-tag, .factory-ask-row__note)) { max-width: max-content; }
+:where(.factory-ask-rows) .factory-ask-row:not([data-tagged]) .factory-ask-row__note { margin-inline-end: auto; }
+.factory-ask-rows .factory-ask-row .factory-ask-row__note { flex-grow: 1; }
+:where(.factory-ask-rows) .factory-ask-row__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; max-width: 100%; }
 @container factory-ask-rows (max-width: 639px) {
   .factory-ask-row[data-tagged] { column-gap: 8px; }
   .factory-ask-row[data-tagged] .factory-ask-row__kind { width: auto; max-width: 84px; }
-  .factory-ask-row[data-tagged] .factory-ask-row__text { flex-basis: 4.5rem; }
+  .factory-ask-row[data-tagged] .factory-ask-row__text { flex-basis: 72px; }
   /* "Plan approval" is the longest kind. The plan's line and its tag stay together in a wider font too. */
   .factory-ask-row[data-tagged][data-plan-row] .factory-ask-row__kind { max-width: 72px; }
   .factory-ask-row[data-tagged][data-plan-row] .factory-ask-row__text { flex-basis: 3.5rem; }
+  /* A Manual plan's line takes its own line before it is cut. */
+  .factory-ask-row[data-plan-row]:not([data-tagged]) .factory-ask-row__text { flex: 1 1 auto; }
   /* A plan's estimate takes its own line, under the line and its tag. */
   .factory-ask-row[data-tagged] .factory-ask-row__description { order: 1; padding-inline-start: 23px; }
   .factory-ask-row[data-tagged] .factory-ask-row__controls { order: 2; }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useId, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
 import {
@@ -311,14 +311,18 @@ function pickForPath(path: StartPath, current: FactoryStartPick, catalog: StartC
 /** The harness menu's side of a change of harness, which keeps the model and
  * the effort the new harness offers too. The user's own Codex lists its
  * models only through a read, which starts as the menu opens on a pick with
- * a model, so a change to it waits for that read. A later change, or a pick
- * that changed meanwhile, drops the waiting one. */
+ * a model, so a change to it waits for that read, and `waiting` says so. A
+ * later change, or a pick that changed meanwhile, drops the waiting one. */
 export function useHarnessSwitch(pick: FactoryStartPick, catalog: StartCatalog, context: 'start' | 'settings',
   onSwitch: (pick: FactoryStartPick) => void) {
   const read = useRef<Promise<CodexModels> | null>(null);
   const changes = useRef(0);
+  const [waiting, setWaiting] = useState(false);
+  /* A change that waited goes to the caller as it is by then. */
+  const latest = useRef(onSwitch);
+  useLayoutEffect(() => { latest.current = onSwitch; });
   const { harness, launch_mode: launchMode, model, effort, ultracode } = pick;
-  useEffect(() => () => { changes.current += 1; }, [harness, launchMode, model, effort, ultracode]);
+  useEffect(() => () => { changes.current += 1; setWaiting(false); }, [harness, launchMode, model, effort, ultracode]);
   function readCodexModels(): Promise<CodexModels> {
     read.current ??= (host.factoryHealth?.codexModels?.() ?? Promise.resolve(null))
       .then(answer => answer?.kind === 'models' ? answer.models : null, () => null);
@@ -331,21 +335,28 @@ export function useHarnessSwitch(pick: FactoryStartPick, catalog: StartCatalog, 
   function change(path: StartPath) {
     changes.current += 1;
     if (path !== 'codexOwn' || !model) {
+      setWaiting(false);
       onSwitch(pickForPath(path, pick, catalog, context, null));
       return;
     }
     const mine = changes.current;
+    setWaiting(true);
     void readCodexModels().then(codexModels => {
-      if (mine === changes.current) onSwitch(pickForPath(path, pick, catalog, context, codexModels));
+      if (mine !== changes.current) return;
+      setWaiting(false);
+      latest.current(pickForPath(path, pick, catalog, context, codexModels));
     });
   }
-  return { onOpenChange, change };
+  return { onOpenChange, change, waiting };
 }
 
-export function StartPicks({ agent, pick, onChange, supported, engineSupported = false, codexTab = true, fixedHarness, harnessLocked = false,
+export function StartPicks({ agent, pick, onChange, onSwitching, supported, engineSupported = false, codexTab = true, fixedHarness, harnessLocked = false,
   settings, disabled, waitingForPrefill = false, flexibleUltracode, compact = false, models = [], modelMeta, suggested, coordinatorTags }: StartCatalog & {
   pick: FactoryStartPick;
   onChange: (pick: FactoryStartPick) => void;
+  /* Told while a change of harness waits for Codex's models, so the surface
+     holds its Start until the pick lands. */
+  onSwitching?: (waiting: boolean) => void;
   /* Whether this shell runs terminal tabs, which both Claude Code and the
      user's own Codex run in. */
   supported: boolean;
@@ -447,6 +458,12 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
     onChange(supportedStartPick({ ...pick, model }, modelMeta, flexibleUltracode, context, codexModels));
   }
   const harnessSwitch = useHarnessSwitch(pick, { models, modelMeta }, settings ? 'settings' : 'start', onChange);
+  const { waiting } = harnessSwitch;
+  useLayoutEffect(() => {
+    if (!waiting || !onSwitching) return;
+    onSwitching(true);
+    return () => onSwitching(false);
+  }, [waiting, onSwitching]);
   return <>
     {harnessLocked && <span className={'meta-pill harness-menu-trigger' + (compact ? ' whitespace-nowrap' : '')}>
       <span className="sr-only">{t('composer.agents', { ns: 'chat' })}</span>{' '}

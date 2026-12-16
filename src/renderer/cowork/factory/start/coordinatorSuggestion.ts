@@ -102,6 +102,13 @@ export function changedPicks(shown: FactoryStartPick, next: FactoryStartPick, be
   return next.effort !== shown.effort || next.ultracode !== shown.ultracode ? { ...before, effort: true } : { ...before };
 }
 
+/* The user's own picks after a change of harness: the model the new harness
+   offers too, with its effort. With no model kept, the start opens on that
+   harness's own picks. */
+export function switchedPicks(next: FactoryStartPick): OwnPicks | undefined {
+  return next.model ? { model: true, effort: true } : undefined;
+}
+
 /* The picks a start shows on the row's harness: the kind's row, the user's
    own model, the suggestion over the rest with its depth mapped on the model
    the start shows, then the user's own effort. `picked` holds the user's
