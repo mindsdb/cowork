@@ -15,7 +15,7 @@ const pct = (share) => Math.round(share * 100);
  */
 function Resizer({ areaRef, share, resizing, onResizing, onShare }) {
   const { t } = useTranslation('docs');
-  const box = useRef(null); // the chat area, measured when the drag starts
+  const box = useRef(/** @type {DOMRect | null} */ (null)); // the chat area, measured when the drag starts
   const end = () => {
     if (!box.current) return;
     box.current = null;

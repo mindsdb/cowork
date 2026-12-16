@@ -21,9 +21,12 @@ export function selectionPick(root, sel = window.getSelection()) {
   return { range, blockIds, quote: sel.toString().replace(/\s+\n/g, '\n').slice(0, 2000) };
 }
 
+/** The selection the formatting bar is raised for; `editable` is the one field it sits in, if it sits in one.
+ * @typedef {{ rect: DOMRect, blockIds: string[], quote: string, editable: HTMLElement | null, mode: string, range: Range }} CanvasToolbar */
+
 /** `[toolbar, setToolbar]`; `onSelectionChange` hears `{ blockIds, quote }`, or null when it collapses in the page. */
 export function useCanvasSelection(rootRef, onSelectionChange) {
-  const [toolbar, setToolbar] = useState(null);
+  const [toolbar, setToolbar] = useState(/** @type {CanvasToolbar | null} */ (null));
   // Read through a ref: the pane's callback changes with every write, and the
   // listener should not be torn down and added again each time.
   const report = useRef(onSelectionChange);
@@ -69,5 +72,5 @@ export function useCanvasSelection(rootRef, onSelectionChange) {
     };
   }, [rootRef]);
 
-  return [toolbar, setToolbar];
+  return /** @type {const} */ ([toolbar, setToolbar]);
 }

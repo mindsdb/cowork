@@ -27,7 +27,7 @@ function EditedAgo({ at }) {
  */
 export default function PageHead({ title, editable, onCommit, onEnter, updatedAt, byAgent, onAddTab, nameNow = false, onNamed }) {
   const { t } = useTranslation('docs');
-  const titleRef = useRef(null);
+  const titleRef = useRef(/** @type {import('./EditableText').EditableHandle | null} */ (null));
   useEffect(() => {
     if (!nameNow) return;
     titleRef.current?.focus('all');

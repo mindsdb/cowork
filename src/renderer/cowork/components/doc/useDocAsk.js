@@ -32,7 +32,7 @@ import { useConversationTranscript } from '../../lib/chatTranscriptContext';
  *   attachments }`) as a bar message.
  */
 export function useDocAsk({ artifact, enabled, tabId = null, onAskAgent }) {
-  const [chatId, setChatId] = useState(null);
+  const [chatId, setChatId] = useState(/** @type {string | null} */ (null));
   const transcript = useConversationTranscript(chatId);
   const controller = useQuickEdit(artifact, {
     enabled,

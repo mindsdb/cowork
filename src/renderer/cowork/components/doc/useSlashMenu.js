@@ -3,11 +3,13 @@
 import { useCallback, useState } from 'react';
 import { slashAfterInput, slashItems } from './canvasOps';
 
+/** @typedef {{ blockId: string, query: string, index: number, rect?: DOMRect, fromButton?: boolean }} SlashState */
+
 const NONE = [];
 
 /** `onChoose(block, item)` acts on a pick; the menu has closed by then. */
 export function useSlashMenu({ canAsk, canImage = false, onChoose }) {
-  const [slash, setSlash] = useState(null); // {blockId, query, index, rect, fromButton}
+  const [slash, setSlash] = useState(/** @type {SlashState | null} */ (null));
   const items = slash ? slashItems(slash.query, canAsk, canImage) : NONE;
   // Stable: the canvas sets its scroll listener up with it.
   const close = useCallback(() => setSlash(null), []);
