@@ -309,6 +309,14 @@ describe('CodeBlock as a diagram', () => {
     expect(source()).not.toBeNull();
   });
 
+  it('keeps the code when the language comes back to mermaid', () => {
+    const { rerender } = render(<CodeBlock block={diagram()} editable onOps={() => {}} />);
+    rerender(<CodeBlock block={diagram({ language: 'js' })} editable onOps={() => {}} />);
+    rerender(<CodeBlock block={diagram()} editable onOps={() => {}} />);
+    expect(picture()).toBeNull();
+    expect(source()).not.toBeNull();
+  });
+
   it('switches in a doc that cannot be edited, where the code is read-only', () => {
     render(<CodeBlock block={diagram()} editable={false} onOps={() => {}} />);
     to('Code');

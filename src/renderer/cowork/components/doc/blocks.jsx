@@ -112,6 +112,8 @@ export function CodeBlock({ block, editable, onOps }) {
   // How this person looks at a diagram now; the doc doesn't keep it. A block
   // that becomes a diagram while it is being written stays code until they switch.
   const [view, setView] = useState(() => (diagram && (block.code || '').trim() ? 'diagram' : 'code'));
+  // Not a diagram any more: forget the picture, so a block that turns back into one stays on its code.
+  if (!diagram && view === 'diagram') setView('code');
   const drawn = diagram && view === 'diagram';
   // The language being typed colours the code at once, before it is saved.
   const language = lang ?? block.language ?? '';
