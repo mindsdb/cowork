@@ -318,6 +318,25 @@ test("a long coordinator chat opens with its Restart card in view, after an answ
   await shot('coordinator-restart-long', chat);
 });
 
+/* A coordinator's Replace card says why it opened, and Keep this one closes
+   the offer. Once the user's Replace is sent and the note is written, the
+   card shows the note to review before the new coordinator starts. */
+test("a coordinator's Replace card names why it opened, and shows the note at review", async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 900 });
+  await page.goto('/coordinator-panel-fixture.html?style=normal&width=440&height=640&case=replace');
+  const chat = page.getByRole('region', { name: 'Coordinator', exact: true });
+  const offer = chat.getByRole('region', { name: 'Replace the coordinator?' });
+  await expect(offer).toContainText('A second start found this project’s coordinator already running.');
+  await expect(offer.getByRole('button', { name: 'Replace' })).toBeInViewport({ ratio: 1 });
+  await expect(offer.getByRole('button', { name: 'Keep this one' })).toBeInViewport({ ratio: 1 });
+  await shot('coordinator-replace-offer', chat);
+  await page.goto('/coordinator-panel-fixture.html?style=normal&width=440&height=640&case=review');
+  const review = chat.getByRole('region', { name: 'Replace the coordinator?' });
+  await expect(review).toContainText('The sync retry is in review.');
+  await expect(review.getByRole('button', { name: 'Keep this one' })).toHaveCount(0);
+  await shot('coordinator-replace-review', chat);
+});
+
 /* The coordinators' requests in the Inbox's list, each a row of the Needs
    you group drawn as a work item's: a permission, a Replace, a Restart and a
    question. In every pane, from the widest to the narrowest, each row's

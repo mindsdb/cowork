@@ -57,6 +57,16 @@ const QUESTION = {
   expires_at: null, sent_at: null, refused_at: null, answerable_in: ['inbox', 'tab'], decision: null,
   repeatedly_asking: false, repeatedly_asking_until: null, queue_blocked: false,
 };
+/* The open Replace ask whose card ?case=replace and ?case=review draw: a
+   second start found this coordinator running. At review the user's Replace
+   is sent and the note is written. */
+const REPLACE_ASK = ['replace', 'review'].includes(fixtureCase) ? {
+  ...QUESTION, ask_id: 'coordinator-card', kind: 'coordinator_replace', summary: 'Replace the coordinator?', questions: [],
+  answerable_in: ['inbox'], opened_at: minutesAgo(6), sent_at: fixtureCase === 'review' ? minutesAgo(4) : null,
+  decision: fixtureCase === 'review' ? 'replace' : null,
+  proposal: { flow_agent: 'coordinator', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
+    start_line: '', replaces: SESSION.session_id, replace_reason: 'second_start', proposed_by_session_id: null, proposed_by_name: null },
+} : null;
 /* A coordinator's ask as its rules have it write one: every open item in
    full, its choices and the recommendation, as Markdown. */
 const LONG_QUESTION_TEXT = [
@@ -117,7 +127,7 @@ export const SNAPSHOT = {
   epoch: 1, as_of_seq: 40, sessions: changeCase ? [incumbent, ...BUILDS] : [incumbent],
   work_items: changeCase ? WORK_ITEMS.map(item => answered && item.id === LOGIN_TEST_ID ? { ...item, priority: 2 } : item) : [],
   open_asks: fixtureCase === 'asks' ? [QUESTION] : longCase ? [{ ...QUESTION, opened_at: minutesAgo(5) }] : fixtureCase === 'asks-long' ? [LONG_QUESTION]
-    : changeCase && !answered ? [OPEN_CHANGE] : [],
+    : changeCase && !answered ? [OPEN_CHANGE] : REPLACE_ASK ? [REPLACE_ASK] : [],
   recent_change_cards: answered ? [ANSWERED_CHANGE] : [],
   recent_expired_asks: fixtureCase === 'asks-expired' ? [EXPIRED_QUESTION] : [],
 };
