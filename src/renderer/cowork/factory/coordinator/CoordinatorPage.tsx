@@ -28,6 +28,7 @@ import type { WorkspaceRoute } from '../workspace/workspaceModel';
 import { CoordinatorChat, type CoordinatorPanelProps } from './CoordinatorPanel';
 import { useCoordinator } from './useCoordinator';
 import { FoldCard, LoadCard } from './LoadCard';
+import '../start/start-box.css';
 import './coordinator-page.css';
 
 type Section = NonNullable<WorkspaceRoute['section']>;
