@@ -73,7 +73,10 @@ export function FactoryViewContent({ route, context, inbox, keysActive, storeKey
     open(next, { otherPane });
   };
   const onAgent = (id: string, terminalOnly = false) => open({ kind: 'agent', id, ...(terminalOnly && { section: 'terminal' as const }) });
-  const onItem = (id: string) => open({ kind: 'workItem', id });
+  /* With an ask, the page opens with it in view, as a notification's click
+     opens it: the Agents list's "+" opens its new Start ask this way. */
+  const onItem = (id: string, askId?: string) =>
+    open({ kind: 'workItem', id, ...(askId && { notification: { kind: 'work-item' as const, workItemId: id, askId } }) });
   /* A coordinator row's Open shows its project's coordinator page. */
   const onCoordinator = (sessionId: string) => {
     const row = load.snapshot?.sessions.find(agent => agent.session_id === sessionId);
@@ -122,16 +125,19 @@ export function FactoryViewContent({ route, context, inbox, keysActive, storeKey
       </InboxEntriesProvider></InboxSnapshotProvider></WorkItemOpenerProvider>;
     case 'page':
       return route.id && <WorkItemOpenerProvider value={onItem}><InboxSnapshotProvider value={load.snapshot}>
-        <FactoryLibraryTab pageId={route.id} navigation={route} readVisit={context.pageOpen} line={route.line} heading={route.heading} sendId={route.sendId}
+        <FactoryLibraryTab pageId={route.id} navigation={route} readVisit={context.pageOpen} line={route.line} heading={route.heading}
+          fallbackHeading={route.fallbackHeading} sendId={route.sendId}
           active={visible && keysActive} focused={context.active && keysActive} requests={requests} serverOnline={serverOnline} onOpenPage={onPage} onList={onList}
           epoch={load.snapshot?.epoch} onRemoved={context.removePage} onBack={back} onOutcome={reportPage} />
       </InboxSnapshotProvider></WorkItemOpenerProvider>;
-    // A sent Start's pill shows its work item's mode from the Inbox's entries,
-    // so a switch on the work item's page shows here too.
+    /* The Start box reads the coordinator's watch level and a to-do's
+       suggestion from the Inbox snapshot. A sent Start's pill shows its work
+       item's mode from the Inbox's entries, so a switch on the work item's
+       page shows here too. */
     case 'start':
-      return <FactoryStartColumn title={t('workspace.startWork')}><InboxEntriesProvider value={inbox.latest}>
+      return <FactoryStartColumn title={t('workspace.startWork')}><InboxSnapshotProvider value={load.snapshot}><InboxEntriesProvider value={inbox.latest}>
         <FactoryStartBox key={route.projectId} {...startProps} standalone />
-      </InboxEntriesProvider></FactoryStartColumn>;
+      </InboxEntriesProvider></InboxSnapshotProvider></FactoryStartColumn>;
     default:
       return null;
   }

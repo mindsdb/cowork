@@ -115,6 +115,7 @@ describe('factoryLaunchBridge', () => {
     await bridge.projectChecks?.({ projectId: 'proj_alpha', flowAgent: 'start_work' });
     await bridge.readMemory();
     await bridge.readPermission({ harness: 'codex_tab', workingFolder: '/w/repo' });
+    await bridge.checkLibraryFolder?.('/Users/me/notes');
     await bridge.launch('ask_1');
     await bridge.launch('ask_1', 'retry');
     const options = { expectedOpenedSeq: 8 };
@@ -146,6 +147,7 @@ describe('factoryLaunchBridge', () => {
       [IPC.FACTORY_LAUNCH_PROJECT_CHECKS, { projectId: 'proj_alpha', flowAgent: 'start_work' }],
       [IPC.FACTORY_MEMORY_READ],
       [IPC.FACTORY_PERMISSION_READ, { harness: 'codex_tab', workingFolder: '/w/repo' }],
+      [IPC.FACTORY_LIBRARY_FOLDER_CHECK, '/Users/me/notes'],
       [IPC.FACTORY_LAUNCH, 'ask_1'],
       [IPC.FACTORY_LAUNCH, 'ask_1', 'retry'],
       [IPC.FACTORY_LAUNCH, 'ask_1', undefined, options],
@@ -299,6 +301,21 @@ describe('factorySendQueueBridge', () => {
     expect(ipc.invoke.mock.calls).toEqual([[IPC.FACTORY_SEND_TYPE, { sessionId: SESSION, askId: 'ask-1', box: 'sign_off_delivery' }]]);
     expect(readSendTypeRequest(ipc.invoke.mock.calls[0][1]))
       .toEqual({ sessionId: SESSION, box: 'sign_off_delivery', text: SIGN_OFF_LINE, askId: 'ask-1' });
+  });
+
+  /* The window names the box and the work item alone; desktop main's reader
+     builds the line from the id, so no title or note can ride along. */
+  it.each([
+    ['coordinator_prepare', '3f9a1c2e-7b4d-4e21-9a0c-5d6e7f8a9b0c', 'Prepare work item 3f9a1c2e for Plan'],
+    ['coordinator_suggest', '8c41d0b7-2e5a-4f93-b1c6-0d7e9a2f4b58', 'Suggest a kind of work, a model and a depth for to-do 8c41d0b7'],
+  ] as const)('carries a %s ask as its box and work item, which desktop main reads as the fixed line', async (box, workItemId, line) => {
+    const ipc = fakeIpc();
+    const bridge = factorySendQueueBridge(ipc as never);
+
+    await expect(bridge.askCoordinator!(SESSION, box, workItemId)).resolves.toBe(`answer from ${IPC.FACTORY_SEND_TYPE}`);
+
+    expect(ipc.invoke.mock.calls).toEqual([[IPC.FACTORY_SEND_TYPE, { sessionId: SESSION, workItemId, box }]]);
+    expect(readSendTypeRequest(ipc.invoke.mock.calls[0][1])).toEqual({ sessionId: SESSION, box, text: line, workItemId });
   });
 
   it('invokes one channel per call, with its argument', async () => {

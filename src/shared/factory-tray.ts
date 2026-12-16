@@ -7,7 +7,10 @@
  * src/renderer/platform/host.ts exposes.
  */
 
-import type { TrayAttentionReason, TrayIntent, TrayRecipientKind, TrayReason, TrayRetryNote, TraySendNote, TrayWriterHarness } from './factory-contract';
+import type {
+  TrayAttentionReason, TrayIntent, TrayRecipientKind, TrayReason, TrayReopen, TrayRetryNote, TraySendNote, TrayWriterHarness,
+} from './factory-contract';
+import type { LibraryFolderOverlap, ResumeFailure } from './factory-launch';
 import type { SendHoldReason } from './factory-send-queue';
 
 /* What desktop main's screen check (src/main/factory/claude-screen.ts) saw
@@ -136,6 +139,16 @@ export type TraySendOutcome =
     readonly agentName: string;
     readonly reason: TrayAttentionReason;
   }
+  /* The writer's Agents row is Ended, so nothing typed: the notes left the
+     tray with a send that waits, Proposed, for the user's go to reopen the
+     writer (TrayReopen), which the Sent row offers. */
+  | {
+    readonly kind: 'proposed';
+    readonly sendId: string;
+    readonly agentName: string;
+    readonly harness: TrayWriterHarness;
+    readonly reopen: TrayReopen;
+  }
   | { readonly kind: 'failed'; readonly failure: TraySendFailure };
 
 /* The user's Retry on a `needs_attention` send, or Ask again on a
@@ -167,6 +180,52 @@ export type TrayRetryOutcome = TraySendOutcome | { readonly kind: 'not_retryable
 
 export type TrayTransferIpcRequest = Omit<TrayRetryIpcRequest, 'sessionId'>;
 
+/* The send of a Proposed send's notes on its recorded go
+   (FACTORY_TRAY_REOPEN_PATH), which desktop main posts with an empty
+   `notes` list: the Send of a Codex · MindsHub or Anton writer's Chat
+   composer that holds them, and the fallback of a hosted reopen whose
+   writer's tab is live again. */
+export type TrayReopenSendIpcRequest = Omit<TrayRetryIpcRequest, 'notes'>;
+
+/* What such a send came to: a Retry's outcomes, or the sidecar's refusal
+   of the go: the send no longer waits on its writer's reopen or has no
+   recorded go (`reopen_unavailable`), an earlier send used the go
+   (`go_used`), or the writer's branch folders can't come back
+   (`branch_not_held`). */
+export type TrayReopenSendOutcome = TrayRetryOutcome
+  | { readonly kind: 'reopen_refused'; readonly reason: 'reopen_unavailable' | 'go_used' | 'branch_not_held' };
+
+/* The user's Reopen on a Proposed send to a Claude Code or Codex tab
+   writer, once the window recorded the go. Desktop main reopens the writer
+   with the send's notes (HOSTED_TAB_REOPEN_PATH). */
+export interface TrayReopenIpcRequest {
+  readonly harness: 'claude_code' | 'codex_tab';
+  readonly sendId: string;
+  readonly sessionId: string;
+  readonly pageId: string;
+  readonly noteCount: number;
+  /* The writer's newest launch, its Agents row's launch_seq, which the
+     reopen names in LAUNCH_SEQ_HEADER. */
+  readonly launchSeq: number;
+}
+
+/* What a hosted reopen came to. `reopened`: the writer's process started,
+   a Claude Code writer with the notes as its prompt and a Codex tab with
+   the send in its queue. `transcript_missing`: the writer's Claude Code
+   conversation is gone, which desktop main reported, so the sidecar turns
+   the send's Reopen off. `not_reopened`: nothing started, for `reason`,
+   and the go stays recorded for the next Reopen. A Library folder over one
+   of the tab's agent config folders stops it with `overlap`, which names
+   both folders for the send's row, as for a Resume (ResumeResult). That
+   stop keeps the writer restorable, so its quitting receipt moves the send
+   to Needs attention instead. A writer whose tab is live again gets the
+   notes as a Retry's (TrayReopenSendOutcome). */
+export type TrayReopenOutcome = TrayReopenSendOutcome
+  | { readonly kind: 'reopened' }
+  | { readonly kind: 'transcript_missing' }
+  | { readonly kind: 'not_reopened'; readonly reason: Exclude<ResumeFailure, 'library_folder_overlaps_config'> }
+  | { readonly kind: 'not_reopened'; readonly reason: 'library_folder_overlaps_config'; readonly overlap: LibraryFolderOverlap };
+
 /** The sidecar chose this private Factory chat for the window's send. */
 export interface AntonTrayHandoff {
   readonly kind: 'anton';
@@ -190,6 +249,8 @@ export interface FactoryTrayClient {
   send(request: TraySendIpcRequest): Promise<TraySendOutcome>;
   retry(request: TrayRetryIpcRequest): Promise<TrayRetryOutcome>;
   transfer(request: TrayTransferIpcRequest): Promise<TrayRetryOutcome>;
+  reopen(request: TrayReopenIpcRequest): Promise<TrayReopenOutcome>;
+  reopenSend(request: TrayReopenSendIpcRequest): Promise<TrayReopenSendOutcome>;
 }
 
 /* The preload's `factoryTray` member. */
@@ -199,4 +260,6 @@ export interface FactoryTrayBridge {
   transfer?(request: TrayTransferIpcRequest): Promise<TrayRetryOutcome | AntonTrayHandoff>;
   antonAdmission?: true;
   antonReceipt?(receipt: AntonTrayReceipt): Promise<void>;
+  reopen?(request: TrayReopenIpcRequest): Promise<TrayReopenOutcome | AntonTrayHandoff>;
+  reopenSend?(request: TrayReopenSendIpcRequest): Promise<TrayReopenSendOutcome | AntonTrayHandoff>;
 }

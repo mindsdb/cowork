@@ -23,6 +23,7 @@ import type { FactoryWorkspaceBridge } from '../../shared/factory-workspace';
 import type { FactoryNotificationBridge } from '../../shared/factory-notification-bridge';
 import type { FactoryHealthBridge } from '../../shared/factory-cli';
 import type { FactoryRecordsBridge } from '../../shared/factory-records';
+import type { CoordinatorLineBox } from '../../shared/factory-send-queue';
 import type { UserTerminalBridge } from '../../shared/user-terminal';
 import type { CodeFolderPickOptions } from '../../shared/code-folder-pick';
 import type {
@@ -867,6 +868,13 @@ export const factoryChatDrafts = factoryChatDraftsHost(isElectron ? bridge.facto
    person's Sign off on the answered sign-off `askId`. */
 export async function deliverFactorySignOff(sessionId: string, askId: string) {
   return factorySendQueue.deliverSignOff?.(sessionId, askId) ?? { kind: 'failed', failure: 'unavailable' } as const;
+}
+
+/* Types the coordinator line of `box` for the work item or to-do
+   `workItemId` into the coordinator's hosted tab of `sessionId`. Desktop main
+   builds the line from the id. */
+export async function askFactoryCoordinator(sessionId: string, box: CoordinatorLineBox, workItemId: string) {
+  return factorySendQueue.askCoordinator?.(sessionId, box, workItemId) ?? { kind: 'failed', failure: 'unavailable' } as const;
 }
 
 /* Desktop layout storage and native tab-close events, when supported by the shell. */
@@ -1715,7 +1723,7 @@ async function customMcpRequest(
     if (res.status !== 204) {
       try {
         data = await res.json();
-      } catch (err) {
+      } catch {
         // A success is only as good as its body; a refusal still has its status.
         if (res.ok) return { ok: false, code: controller.signal.aborted ? 'timeout' : 'unreadable_response', reason: '' };
       }

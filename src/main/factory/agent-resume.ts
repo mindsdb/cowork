@@ -456,5 +456,16 @@ export function createAgentResume(deps: ResumeDependencies) {
     finally { active.delete(key); }
   }
 
-  return { previewStoppedAgent, continueStoppedAgent, replaceCoordinator, typeWhenReady };
+  /* An Ended Claude Code agent's conversation while a tray send waits on
+     the go to reopen it, from its resume preview, so the hosted reopen can
+     check the transcript when this run holds no tab of it (tray-reopen.ts). */
+  async function reopenTarget(id: string): Promise<ResumeTarget | null> {
+    const connection = deps.connect();
+    if (!connection) return null;
+    try {
+      return (await readPreview(connection, id, '?reopen=true'))?.agent ?? null;
+    } catch { return null; }
+  }
+
+  return { previewStoppedAgent, continueStoppedAgent, replaceCoordinator, typeWhenReady, reopenTarget };
 }

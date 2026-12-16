@@ -23,7 +23,7 @@ const host = vi.hoisted(() => ({
   mindshubNotices: vi.fn(async () => []),
 }));
 /* The answer the box's skill layer read gives, and each read it asks for. */
-const skillLayers = vi.hoisted(() => ({ load: { status: 'unavailable' } as SkillLayersLoad, reads: [] as SkillLayersOptions[] }));
+const skillLayers = vi.hoisted(() => ({ dependencies: false, load: { status: 'unavailable' } as SkillLayersLoad, reads: [] as SkillLayersOptions[] }));
 vi.mock('../../../platform/host', async importOriginal => ({
   ...await importOriginal<typeof import('../../../platform/host')>(), factoryLaunch: host,
 }));
@@ -33,6 +33,10 @@ vi.mock('../../code/api', () => ({
 }));
 vi.mock('./startRequest', async actual => ({ ...await actual<typeof import('./startRequest')>(), createStartWorkItem: vi.fn(), readStartPrefill: vi.fn() }));
 vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => vi.fn() }));
+vi.mock('../skills/skillDependencies', async actual => ({
+  ...await actual<typeof import('../skills/skillDependencies')>(),
+  useSkillDependenciesSupported: () => skillLayers.dependencies,
+}));
 vi.mock('../skills/useSkillLayers', () => ({
   useSkillLayers: (options: SkillLayersOptions) => {
     skillLayers.reads.push(options);
@@ -81,6 +85,7 @@ beforeEach(() => {
   sessionStorage.clear();
   skillLayers.load = { status: 'unavailable' };
   skillLayers.reads = [];
+  skillLayers.dependencies = false;
   host.supportsHostedClaude.mockReturnValue(true);
   host.supportsEngine.mockReturnValue(true);
   host.preflight.mockResolvedValue([]);
@@ -93,10 +98,18 @@ beforeEach(() => {
 });
 
 describe("the Start box's skill lines", () => {
+  it('skips the legacy layer read when the sidecar serves dependency previews', async () => {
+    skillLayers.dependencies = true;
+    render(<FactoryStartBox {...props} />);
+    await screen.findByRole('textbox', { name: /describe the work/i });
+    expect(skillLayers.reads.length).toBeGreaterThan(0);
+    expect(skillLayers.reads.every(read => !read.enabled)).toBe(true);
+  });
+
   it.each([
-    ['your own', YOURS, 'Start work runs your feature (replaces the built-in).'],
-    ["the team's", TEAM, 'Start work runs the team’s feature (replaces the built-in).'],
-    ["the organization's", MANAGED, 'Start work runs your organization’s feature (replaces the built-in).'],
+    ['your own', YOURS, 'Plan runs your feature (replaces the built-in).'],
+    ["the team's", TEAM, 'Plan runs the team’s feature (replaces the built-in).'],
+    ["the organization's", MANAGED, 'Plan runs your organization’s feature (replaces the built-in).'],
   ])('names the kind’s skill when it is %s, read for the picked project', async (_layer, state, line) => {
     answer(authWith({ feature: state }));
     render(<FactoryStartBox {...props} />);
@@ -105,13 +118,13 @@ describe("the Start box's skill lines", () => {
     expect(skillLayers.reads.at(-1)).toEqual({ projectId: auth.id, enabled: true });
   });
 
-  it("names the kind's skill and then Start work's own, each that isn't the built-in", async () => {
+  it("names the kind's skill and then Plan's own, each that isn't the built-in", async () => {
     answer(authWith({ feature: YOURS, 'start-work': TEAM }));
     render(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test', 'Feature');
     expect(lines()).toEqual([
-      'Start work runs your feature (replaces the built-in).',
-      'Start work runs the team’s start-work (replaces the built-in).',
+      'Plan runs your feature (replaces the built-in).',
+      'Plan runs the team’s start-work (replaces the built-in).',
     ]);
   });
 
@@ -127,14 +140,14 @@ describe("the Start box's skill lines", () => {
     answer(authWith({ feature: YOURS }));
     render(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test', 'Feature');
-    expect(lines()).toEqual(['Start work runs your feature (replaces the built-in).']);
+    expect(lines()).toEqual(['Plan runs your feature (replaces the built-in).']);
     await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
     await userEvent.click(screen.getByRole('menuitemradio', { name: 'Codex · your sign-in' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Agents Codex · your sign-in' })).toBeVisible());
     expect(lines()).toEqual([]);
     await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
     await userEvent.click(screen.getByRole('menuitemradio', { name: 'Claude · your sign-in' }));
-    await waitFor(() => expect(lines()).toEqual(['Start work runs your feature (replaces the built-in).']));
+    await waitFor(() => expect(lines()).toEqual(['Plan runs your feature (replaces the built-in).']));
   });
 
   it.each([
@@ -156,7 +169,7 @@ describe("the Start box's skill lines", () => {
     expect(lines()).toEqual([]);
     expect(skillLayers.reads.at(-1)).toEqual({ projectId: null, enabled: false });
     fireEvent.change(screen.getByRole('combobox', { name: 'Project' }), { target: { value: auth.id } });
-    await waitFor(() => expect(lines()).toEqual(['Start work runs your feature (replaces the built-in).']));
+    await waitFor(() => expect(lines()).toEqual(['Plan runs your feature (replaces the built-in).']));
   });
 
   it('drops the line once Start sends the work', async () => {
@@ -164,7 +177,7 @@ describe("the Start box's skill lines", () => {
     vi.mocked(createStartWorkItem).mockReturnValue(new Promise(() => {}));
     render(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test', 'Feature');
-    expect(lines()).toEqual(['Start work runs your feature (replaces the built-in).']);
+    expect(lines()).toEqual(['Plan runs your feature (replaces the built-in).']);
     await userEvent.click(start());
     await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledOnce());
     expect(lines()).toEqual([]);

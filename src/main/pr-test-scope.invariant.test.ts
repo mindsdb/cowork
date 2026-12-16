@@ -449,44 +449,40 @@ describe('PR tests', () => {
 
 describe('paired Factory contract', () => {
   const steps = suite['factory-contract'].steps!;
-  const pick = steps.find(step => step.id === 'pair')!;
-  // Stands in for git: it answers the exact lookup the pairing step makes with
-  // LS_REMOTE's status, and any other call with 99, which fails the step.
-  const lsRemote =
-    'git() { [[ "$*" == "ls-remote --exit-code --heads https://github.com/mindsdb/cowork-server.git ' +
-    'refs/heads/$HEAD_REF" ]] || return 99; return "$LS_REMOTE"; }';
+  const named = (name: string) => steps.find(step => step.name === name)!;
 
-  it('checks out the cowork-server branch its pairing step picks', () => {
-    const checkout = steps.find(step => step.with?.repository === 'mindsdb/cowork-server')!;
-    expect(pick.env!.HEAD_REF).toBe('${{ github.head_ref }}');
-    expect(checkout.with!.ref).toBe('${{ steps.pair.outputs.ref }}');
+  it('runs the script from this PR\'s merge, so a PR that changes it runs its own copy', () => {
+    const checkout = steps.find(step => step.with?.path === 'tooling')!;
+    expect(checkout.uses).toMatch(/^actions\/checkout@/);
+    expect(checkout.with).not.toHaveProperty('ref');
+    expect(checkout.with!['sparse-checkout']).toBe('scripts/factory_paired_contract.py');
   });
 
-  it.skipIf(isWindows).each([
-    ['0', 'ci/paired-change'], // cowork-server has a branch of the same name
-    ['2', 'factory-m0'], // cowork-server has none
-  ] as const)('with ls-remote status %s, pairs with %s', (status, ref) => {
-    const run = runStep(pick.run!, { HEAD_REF: 'ci/paired-change', LS_REMOTE: status }, lsRemote);
-    expect(run.status).toBe(0);
-    expect(run.output).toBe(`ref=${ref}`);
-    expect(run.stdout).toBe(`Pairing with cowork-server ${ref}\n`);
+  it('merges both sides with their factory-m0 before it installs, then runs the paired tests', () => {
+    const merge = named('Merge each side with its factory-m0');
+    expect(merge.env).toEqual({ PR_HEAD: '${{ github.event.pull_request.head.sha }}', HEAD_REF: '${{ github.head_ref }}' });
+    expect(merge.run).toBe(
+      'python3 tooling/scripts/factory_paired_contract.py prepare --pr-side cowork --cowork-head "$PR_HEAD" --pair-branch "$HEAD_REF"',
+    );
+    expect(steps.map(step => step.name ?? step.uses!.split('@')[0])).toEqual([
+      'actions/checkout', 'Merge each side with its factory-m0', 'actions/setup-node', 'astral-sh/setup-uv', 'Run the paired Factory tests',
+    ]);
+    expect(named('Run the paired Factory tests').run).toBe('python3 tooling/scripts/factory_paired_contract.py test');
   });
 
-  it.skipIf(isWindows)('fails when it cannot list cowork-server\'s branches', () => {
-    const run = runStep(pick.run!, { HEAD_REF: 'ci/paired-change', LS_REMOTE: '128' }, lsRemote);
-    expect(run.status).toBe(128);
-    expect(run.output).toBe('');
+  it('cannot fail and leave PR tests green', () => {
+    const job = suite['factory-contract'];
+    expect(job.if).toBe("github.base_ref == 'factory-m0'");
+    expect(job).not.toHaveProperty('continue-on-error');
+    expect(job).not.toHaveProperty('permissions');
+    for (const step of steps) {
+      expect(step).not.toHaveProperty('continue-on-error');
+      expect(step).not.toHaveProperty('if');
+    }
   });
 
-  // The paired tests run after a failed contract step, so one drift never
-  // hides another, but not after a setup step failed and the contract never
-  // ran. A renamed id reads as null, which is never 'skipped', so the gate
-  // would pass after a setup failure too.
-  it('runs every paired test after the contract step ran, whether it passed or failed', () => {
-    const contract = steps.find(step => step.id === 'contract')!;
-    expect(contract.name).toBe('Run the paired Factory contract');
-    expect(contract.run).toContain('src/shared/factory-contract.test.ts');
-    const paired = steps.find(step => step.name === 'Run every paired Factory test')!;
-    expect(paired.if).toBe("${{ !cancelled() && steps.contract.outcome != 'skipped' }}");
+  it('verifies the script\'s merge rules on every PR', () => {
+    const typecheck = unit.typecheck.steps!.map(step => step.run);
+    expect(typecheck).toContain('python3 -m unittest discover -s scripts -p test_factory_paired_contract.py');
   });
 });

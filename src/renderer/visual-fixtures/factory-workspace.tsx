@@ -6,8 +6,9 @@ import { FactoryWorkItemActions, useWorkItemActions } from '../cowork/factory/ke
 import { CLOSE_BOARDS, closeResponse, doneSamples, dropSample, markedDoneSamples } from './factory-close';
 import { SYNC_JOB_ID } from './factory-sample-ids';
 import {
-  FACTORY_START_PREFILL_PATH, FACTORY_TODOS_PATH, FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_SENDS_PATH, isOneOf, WORK_ITEM_MODES, WORK_KINDS,
-  type StartPrefill, type TodoCapture, type TraySendList, type WorkItemComment, type WorkItemEventsPage,
+  FACTORY_COORDINATOR_PATH, FACTORY_START_PREFILL_PATH, FACTORY_TODOS_PATH, FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_SENDS_PATH,
+  FACTORY_WORK_SETTINGS_PATH, isOneOf, WORK_ITEM_MODES, WORK_KINDS, type StartPrefill, type TodoCapture, type WorkItemSuggestion,
+  type TraySendList, type WorkItemComment, type WorkItemEventsPage,
 } from '../../shared/factory-contract';
 import { CaptureDialog } from '../cowork/factory/capture/CaptureDialog';
 import { openCapture } from '../cowork/factory/capture/captureStore';
@@ -20,7 +21,7 @@ import QuitConfirmHost from '../QuitConfirmHost';
 import Sidebar from '../cowork/components/Sidebar';
 import { ToastProvider } from '../cowork/components/ui/Toast';
 import { WorkspaceModeSwitch, type WorkspaceMode } from '../cowork/components/WorkspaceModeSwitch';
-import { InboxSidebarSection, useFactoryInbox, useIgnoredEnvLines } from '../cowork/factory/inbox/FactoryInbox';
+import { InboxSidebarSection, InboxSnapshotProvider, useFactoryInbox, useIgnoredEnvLines } from '../cowork/factory/inbox/FactoryInbox';
 import { agent, fourGroups, snapshot, workItem } from '../cowork/factory/inbox/inboxFixtures';
 import { FactoryStartBox } from '../cowork/factory/start/FactoryStartBox';
 import {
@@ -67,7 +68,7 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    Agents view in the pane, ?agents=list the Agents list with R9-Agents' rows,
    ?agents=deleted D-Delete's rows, one of them with its records deleted,
    ?agents=steps the list by work item in the Normal style, with R9-Agents-
-   Linear-v8's rows, costs and earlier attempts,
+   Linear-v9's rows, costs and earlier attempts,
    ?agents=codex-cost the Codex row of D-Cost after telemetry stops arriving,
    ?agents=mail the held-message rows. Open Build's or Anton's Messages, or
    add &mail=empty, &mail=error or &mail=stale for the history's load states.
@@ -85,6 +86,15 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    ?board=R8-Reader the passage selected under the selection toolbar, and
    ?board=C-Done-Todo the Done list with a to-do that Mark done ended, under
    the "To-do added" toast.
+   The project's coordinator's boards: &suggested on R10-Todo
+   gives the deploy key's to-do coord-auth's suggestion of Ops and Lean;
+   &coordinator=asks on R11-Capture has coord-auth running, so Capture says
+   Add also asks it, &coordinator=queues has it a Codex tab Cowork watches
+   at telemetry, and &coordinator=none has none running (add ?hosted to each); ?startbox&suggested=a opens the Start box on a
+   to-do coord-auth suggested Small fix and Lean for, ?startbox&suggested=b
+   on the same to-do after the user picked Opus 5.5, and
+   ?startbox&coordinator=running on a new work item while the coordinator
+   runs, so Start's tooltip says it prepares new work.
    ?layers draws the ENG-5314 boards in their scenario (skill-layers-scenario.ts),
    with the project auth: ?layers=start the Start box draft with Feature
    picked and its skill line under it (C-StartBox-coord-eng5314; add
@@ -131,6 +141,14 @@ const layersCase = layersParam === 'start' || layersParam === 'project' || layer
 
 // The Start box's width in px with ?startbox: the board's 680 unless the value names another.
 const startBoxWidth = params.has('startbox') ? Number(params.get('startbox')) || 680 : null;
+/* The project's coordinator's cases: its read, the to-do the Start box opens on, and its suggestion. */
+const coordinatorCase = params.get('coordinator');
+const suggestedCase = params.get('suggested');
+const COORDINATOR_SESSION = '5d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+const SUGGESTED_TODO = '8c41d0b7-2e5a-4f93-b1c6-0d7e9a2f4b58';
+const suggestionOf = (fields: Partial<WorkItemSuggestion>): WorkItemSuggestion => ({
+  work_kind: null, model: null, depth: null, reason: '', coordinator_name: 'coord-auth', stored_at: new Date().toISOString(), ...fields,
+});
 const board = params.get('board');
 const linear = board !== null && LINEAR_BOARDS.includes(board);
 const todoBoard = board !== null && TODO_BOARDS.includes(board);
@@ -155,18 +173,28 @@ if (params.has('draft') || layersCase === 'start') {
     pick: { model: null, effort: null, ultracode: false }, request: null, receipt: null,
   }));
 } else if (startBoxWidth) {
-  /* The Welcome box and the Start work tab hold the same draft. */
+  /* The Welcome box and the Start work tab hold the same draft. A suggested
+     case starts the to-do coord-auth suggested picks for; case b after the
+     user picked Opus 5.5 there. Otherwise &kind= picks the box's kind, and a
+     kind whose row runs Codex · MindsHub opens on it. &mode= picks the Mode
+     pill's mode in either. */
   const kindParam = params.get('kind');
   const modeParam = params.get('mode');
   const codex = CODEX_KINDS.has(kindParam ?? '');
-  const draft = JSON.stringify({
-    projectId: project.id, text: codex ? 'Add tests for the retry in the sync job' : 'Fix the flaky login test in the auth service',
+  const text = 'Fix the flaky login test in the auth service';
+  const opus = { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'medium', ultracode: false };
+  const mode = isOneOf(WORK_ITEM_MODES, modeParam) ? { mode: modeParam } : {};
+  const draft = JSON.stringify(suggestedCase === 'a' || suggestedCase === 'b' ? {
+    projectId: project.id, text, kind: null, request: null, receipt: null, workItemId: SUGGESTED_TODO, todoTitle: text, seedText: text,
+    ...(suggestedCase === 'b' ? { pick: opus, ownPicks: { model: true },
+      manualOpening: { prefill_source: 'harness_default', prefill: { ...opus, model: null, effort: null, mode: 'manual' } } }
+      : { pick: { model: null, effort: null, ultracode: false } }),
+    ...mode,
+  } : {
+    projectId: project.id, text: codex ? 'Add tests for the retry in the sync job' : text,
     kind: isOneOf(WORK_KINDS, kindParam) ? kindParam : null,
-    pick: codex
-      ? { harness: 'codex_engine', launch_mode: null, model: 'gpt-sol-6-1', effort: 'medium', ultracode: false }
-      : { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'medium', ultracode: false },
-    request: null, receipt: null,
-    ...(isOneOf(WORK_ITEM_MODES, modeParam) && { mode: modeParam }),
+    pick: codex ? { harness: 'codex_engine', launch_mode: null, model: 'gpt-sol-6-1', effort: 'medium', ultracode: false } : opus,
+    request: null, receipt: null, ...mode,
   });
   sessionStorage.setItem('factory.startBox.fixture', draft);
   sessionStorage.setItem('factory.startTab.fixture', draft);
@@ -178,7 +206,7 @@ if (params.has('draft') || layersCase === 'start') {
   sessionStorage.removeItem('factory.startBox.fixture');
 }
 
-/* ?picked with a Linear board leaves the sync job's kind as Start work's
+/* ?picked with a Linear board leaves the sync job's kind as Plan's
    pick, so its Kind row is the editor that changes it. */
 function pickedSample(sample: typeof linearSample): typeof linearSample {
   return { ...sample, work_items: sample.work_items.map(item => ({ ...item, work_kind_fixed: false })) };
@@ -217,6 +245,20 @@ if (lifecycleBoard) {
   plain.sessions = plain.sessions.map((row, index) => ({ ...row, launch_seq: index + 1 }));
 }
 if (board === 'R10-All') plain.work_items.push(dropSample);
+if (params.has('suggested') && todoBoard) {
+  plain.work_items = plain.work_items.map(item => (item.id === deployKeyTodo.id
+    ? { ...item, suggestion: suggestionOf({ work_kind: 'ops', depth: 'lean', reason: 'One key to rotate and one CI secret to update.' }) } : item));
+}
+if (suggestedCase === 'a' || suggestedCase === 'b') {
+  plain.work_items.push(workItem(90, { id: SUGGESTED_TODO, item_type: 'todo', state: 'draft', title: 'Fix the flaky login test in the auth service',
+    project_id: project.id, flow_step: null, agent_step: null, work_kind: null, work_kind_fixed: false,
+    suggestion: suggestionOf({ work_kind: 'small_fix', depth: 'lean', reason: 'One flaky test in one fixture.' }) }));
+}
+/* A Codex tab coordinator Cowork watches at telemetry, which takes no typed text. */
+if (coordinatorCase === 'queues') {
+  plain.sessions = [...plain.sessions, agent(COORDINATOR_SESSION, null, { name: 'coord-auth', flow_agent: 'coordinator', project_id: project.id,
+    harness: 'codex_tab', watch_level: 'telemetry', group: 'idle', state: 'idle' })];
+}
 const groups = folderNotice ? { ...plain, sessions: [...plain.sessions, agent('coord-1', null, {
   name: 'coord-auth', flow_agent: 'coordinator', project_id: 'p-auth', group: 'idle', state: 'idle',
 })] } : plain;
@@ -327,6 +369,13 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
       prefill_source: row ? 'kind_of_work_table' : 'harness_default',
     } satisfies StartPrefill);
   }
+  if (coordinatorCase && path.endsWith(FACTORY_COORDINATOR_PATH)) {
+    /* &coordinator=none: the project has no coordinator running. */
+    return answer({ project_id: project.id, name: 'coord-auth', replies: [], started: [], coordinator: coordinatorCase === 'none' ? null : {
+      session_id: COORDINATOR_SESSION, name: 'coord-auth', state: 'idle', launched_at: new Date().toISOString(), launch_seq: 1,
+      harness: coordinatorCase === 'queues' ? 'codex_tab' : 'claude_code' } });
+  }
+  if (coordinatorCase && path.endsWith(FACTORY_WORK_SETTINGS_PATH)) return answer({ suggest_picks: true, new_work_item_mode: 'manual' });
   if (path.endsWith('/factory/agents/preferences')) return answer({ work_item_id: null, harness: null, show_cost: agentsCase === 'steps' || agentsCase === 'codex-cost' });
   if (path.endsWith('/factory/state')) return answer(state);
   /* No work item has history beyond the snapshot's: its page's Activity
@@ -559,8 +608,10 @@ function Fixture() {
   };
   const startProps = (sourceKey: string, focusRequest: object | null = null) => ({ embedded: true, projects: [project], storeKey: 'fixture',
     initialProjectId: project.id, focusRequest, onStarted: items.started.bind(null, sourceKey),
-    ...(startBoxWidth && { models: [{ id: 'claude-opus-5-5', name: 'Opus 5.5' }, { id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }] }) });
-  const startBox = <FactoryStartBox {...startProps('welcome')} />;
+    ...(startBoxWidth && { models: [{ id: 'claude-opus-5-5', name: 'Opus 5.5' }, { id: 'claude-sonnet-5-5', name: 'Sonnet 5.5' },
+      { id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }] }) });
+  /* The Start box reads the to-do's suggestion and the coordinator's watch level from the Inbox snapshot. */
+  const startBox = <InboxSnapshotProvider value={inbox.load.snapshot}><FactoryStartBox {...startProps('welcome')} /></InboxSnapshotProvider>;
   const modeSwitch = collapsed ? (
     <WorkspaceModeSwitch iconOnly withFactory factoryDot={hasCount(counts.openAsks)} value="factory" onChange={setWorkspace} />
   ) : null;
@@ -601,7 +652,9 @@ function Fixture() {
         <OpenLifecycleBoard ready={inbox.load.live} />
       </>}
       {todoBoard && <>
-        <CaptureDialog storeKey="fixture" projects={[project]} defaultProjectId={project.id} onOpenItem={id => inbox.showItem(id, 'todo')} />
+        <InboxSnapshotProvider value={inbox.load.snapshot}>
+          <CaptureDialog storeKey="fixture" projects={[project]} defaultProjectId={project.id} onOpenItem={id => inbox.showItem(id, 'todo')} />
+        </InboxSnapshotProvider>
         <OpenTodoBoard inbox={inbox} />
       </>}
       {quitAsk && <QuitConfirmHost />}

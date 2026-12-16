@@ -74,6 +74,9 @@ export const IPC = {
   FACTORY_MEMORY_READ: 'factory:memory-read',
   /* The next-agent ask's read of the user's own permission setting. */
   FACTORY_PERMISSION_READ: 'factory:permission-read',
+  /* The Project's Library folder row's check of a picked folder against the
+     agent config folders the login shell names, before its Save. */
+  FACTORY_LIBRARY_FOLDER_CHECK: 'factory:library-folder-check',
   FACTORY_LAUNCH: 'factory:launch',
   FACTORY_HELD_SETUP: 'factory:held-setup',
   FACTORY_BRANCH_CHECK: 'factory:branch-check',
@@ -103,6 +106,11 @@ export const IPC = {
   FACTORY_TRAY_TRANSFER: 'factory:tray-transfer',
   FACTORY_TRAY_ANTON_RECEIPT: 'factory:tray-anton-receipt',
   FACTORY_TRAY_RETRY: 'factory:tray-retry',
+  /* A Proposed send's Reopen of its ended Claude Code or Codex tab writer
+     (TrayReopenIpcRequest), and the send of its notes from an ended Codex ·
+     MindsHub or Anton writer's Chat composer (TrayReopenSendIpcRequest). */
+  FACTORY_TRAY_REOPEN: 'factory:tray-reopen',
+  FACTORY_TRAY_REOPEN_SEND: 'factory:tray-reopen-send',
   /* The send queue (src/shared/factory-send-queue.ts): the window's text
      send, its action on a queued item and its snapshot read, and the
      snapshot main pushes to the window at each change (CHANGED). */

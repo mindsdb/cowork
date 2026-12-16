@@ -11,7 +11,7 @@ import Ico from '../Icons';
 import { fetchSavedConnection, importSharePointFiles, listSharePointLibraries } from '../../api';
 import { SHAREPOINT_ENGINE } from './SharePointSetupModal';
 import { ROOT, useSharePointTree } from './useSharePointTree';
-import { useTranslation } from '../../../lib/i18n';
+import i18n, { useTranslation } from '../../../lib/i18n';
 
 export const MAX_PICKS = 100;
 export const PROJECT_FILES_CHANGED = 'anton:project-files-changed';
@@ -119,9 +119,9 @@ function ImportBody({ projectName, projectLabel, connections, busy, setBusy, onC
         const urls = String(saved?.fields?.site_urls || '').split('\n').map((line) => line.trim()).filter(Boolean);
         setSites(urls);
         setSite(urls[0] || null);
-        if (!urls.length) setBlocked(t('sharepoint.import.noSites'));
+        if (!urls.length) setBlocked(i18n.t('sharepoint.import.noSites', { ns: 'library' }));
       })
-      .catch((err) => { if (active) setBlocked(err?.message || t('sharepoint.import.connectionLoadFailed')); });
+      .catch((err) => { if (active) setBlocked(err?.message || i18n.t('sharepoint.import.connectionLoadFailed', { ns: 'library' })); });
     return () => { active = false; };
   }, [connection]);
 
@@ -138,17 +138,20 @@ function ImportBody({ projectName, projectLabel, connections, busy, setBusy, onC
         const list = Array.isArray(data?.libraries) ? data.libraries : [];
         setLibraries(list);
         setDriveId(list[0]?.id || null);
-        if (!list.length) setBlocked(t('sharepoint.import.noLibraries'));
+        if (!list.length) setBlocked(i18n.t('sharepoint.import.noLibraries', { ns: 'library' }));
       })
-      .catch((err) => { if (active) setBlocked(err?.message || t('sharepoint.import.librariesFailed')); });
+      .catch((err) => { if (active) setBlocked(err?.message || i18n.t('sharepoint.import.librariesFailed', { ns: 'library' })); });
     return () => { active = false; };
   }, [connection, site]);
 
   // Picks belong to one library: ids are only meaningful in the drive they came from.
-  useEffect(() => {
+  const library = `${connection}\n${site}\n${driveId}`;
+  const [pickedIn, setPickedIn] = useState(library);
+  if (pickedIn !== library) {
+    setPickedIn(library);
     setSelected(new Map());
     setError(null);
-  }, [connection, site, driveId]);
+  }
 
   const tree = useSharePointTree({ connection, site, driveId });
   const atCap = selected.size >= MAX_PICKS;

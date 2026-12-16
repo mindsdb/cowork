@@ -48,6 +48,7 @@
     "panes": "Cronologia, riquadri e terminale",
     "destinations": "Posta in arrivo, agenti e libreria",
     "searchAll": "Cerca ovunque",
+    "startWork": "Avvia lavoro",
     "capture": "Registra un elemento da fare",
     "captureText": "Registra il testo selezionato",
     "highlight": "Evidenzia il testo selezionato",
@@ -226,7 +227,7 @@
     "capturedFrom": "Acquisito da"
   },
   "agents": {
-    "start_work": "Avvia lavoro",
+    "start_work": "Pianificazione",
     "build": "Implementazione",
     "review": "Revisione",
     "debug": "Debug",
@@ -237,16 +238,16 @@
   "steps": {
     "draft": "Bozza",
     "ticket_draft": "Bozza del ticket",
-    "sign_off": "La tua approvazione",
+    "sign_off": "Benestare",
     "create_ticket": "Crea il ticket",
-    "plan": "Piano",
+    "plan": "Piano di implementazione",
     "code": "Codice",
     "fix_plan": "Piano delle correzioni",
     "push_fixes": "Invia le correzioni",
     "ask_for_reviews": "Chiedi revisioni",
     "reproduce": "Riproduci",
     "find_cause": "Trova la causa",
-    "plan_fix": "Pianifica la correzione",
+    "plan_fix": "Piano delle correzioni",
     "fix": "Correggi",
     "verify": "Verifica",
     "read_ask": "Leggi la richiesta",
@@ -272,7 +273,7 @@
     "general": "Generale"
   },
   "kind": {
-    "pickedByStartWork": "{kind}, scelto da Avvia lavoro",
+    "pickedByStartWork": "{kind}, scelto da Pianificazione",
     "change": "Cambia",
     "named": "Tipo: {kind}",
     "fixed": "Il tipo di lavoro non si può più cambiare."
@@ -300,7 +301,7 @@
     "stopped": "Arrestato",
     "interrupted": "Interrotto",
     "failed": "Non riuscito",
-    "done": "Completato"
+    "done": "Terminato"
   },
   "partStates": {
     "proposed": "Proposta",
@@ -331,7 +332,8 @@
       "idle": "{agent} inattivo",
       "next": "{agent} dopo"
     },
-    "barWithStep": "{step}. {states}"
+    "barWithStep": "{step}. {states}",
+    "signedOff": "Benestare dato"
   },
   "rules": {
     "itemRules": "{count, plural, one {# regola} other {# regole}}",
@@ -446,7 +448,6 @@
     "standing": {
       "todo": "Da fare"
     },
-    "groupDone": "Fatto",
     "cards": {
       "description": "Descrizione",
       "findings": "Risultati",
@@ -519,7 +520,7 @@
       "createdBy": "{agent} ha creato l’elemento di lavoro",
       "ask": {
         "planReview": "{agent} ti chiede di approvare il suo piano",
-        "signOff": "{agent} chiede la tua approvazione finale",
+        "signOff": "{agent} chiede il tuo benestare",
         "nextAgent": "{agent} ti chiede di avviare l’agente successivo",
         "question": "{agent} ti fa una domanda",
         "permission": "{agent} chiede il tuo permesso",
@@ -540,27 +541,26 @@
     "start": {
       "label": "Agente successivo",
       "lineSignedOffPr": "{agent} ha aperto la PR #{number} e l’hai approvata. Avvia {next} quando sei pronto.",
-      "lineSignedOff": "{agent} è approvato. Avvia {next} quando sei pronto.",
+      "lineSignedOff": "{agent} ha il tuo benestare. Avvia {next} quando sei pronto.",
       "linePr": "{agent} ha aperto la PR #{number}. Avvia {next} quando sei pronto.",
       "line": "Avvia {next} quando sei pronto.",
-      "lineAgain": "Avvia di nuovo {agent} quando sei pronto.",
-      "lineAgainStartWork": "Avvia di nuovo quando sei pronto.",
+      "lineAgain": "Esegui di nuovo {agent} quando sei pronto.",
       "button": "Avvia {agent}",
       "failed": "Impossibile avviare {agent}.",
       "notNext": "{agent} non è l’agente successivo di questo elemento di lavoro.",
       "redoUnavailable": "{agent} non può essere eseguito di nuovo: i dati della sua ultima sessione sono stati eliminati.",
       "goPending": "{agent} si sta già avviando.",
       "running": "{agent} è ancora in esecuzione.",
-      "signOffRequired": "Approva la bozza di {first} prima che {agent} si avvii.",
+      "signOffRequired": "Dai il benestare alla bozza di {first} prima che {agent} si avvii.",
       "draftPrDue": "{agent} sta aprendo prima la sua bozza di PR.",
       "refused": "Cowork non ha avviato {agent}."
     },
     "signOff": {
-      "open": "Apri l’approvazione di {agent}",
-      "failed": "Impossibile aprire l’approvazione di {agent}.",
-      "signedOff": "{agent} è già approvato.",
+      "open": "Apri il benestare di {agent}",
+      "failed": "Impossibile aprire il benestare di {agent}.",
+      "signedOff": "{agent} ha già il tuo benestare.",
       "notCurrent": "{agent} non è l’agente attuale di questo elemento di lavoro.",
-      "noStep": "{agent} non ha un passaggio di approvazione.",
+      "noStep": "{agent} non ha un passaggio di benestare.",
       "nextStarting": "L’agente dopo {agent} si sta già avviando."
     },
     "draft": {
@@ -581,6 +581,11 @@
     },
     "mode": {
       "autoNote": "Automatica risponde solo a ciò che si apre da ora in poi, e solo su MindsHub. Con il tuo accesso o la tua chiave personale, ti aspetta comunque."
+    },
+    "startCard": {
+      "kind": "Tipo",
+      "start": "Avvia lavoro",
+      "failed": "Impossibile avviare Pianificazione. Riprova."
     }
   },
   "todoPage": {
@@ -607,7 +612,15 @@
       "chat": "Acquisito dalla chat di {source}, {day}",
       "aPage": "una pagina della libreria",
       "anAgent": "un agente"
-    }
+    },
+    "suggestion": {
+      "by": "Suggerito da {coordinator}:",
+      "depths": {
+        "lean": "Leggero",
+        "thorough": "Approfondito"
+      }
+    },
+    "hintSuggested": "Un elemento da fare non avvia agenti. Avvia lavoro apre il riquadro di avvio con questa nota già compilata e le scelte suggerite da {coordinator}."
   },
   "filters": {
     "kind": {
@@ -716,7 +729,7 @@
       "next_agent": "{agent} ha finito. Tocca a {other_agent}.",
       "next_agent_final": "{agent} ha finito",
       "next_agent_ended": "{agent} ha terminato senza passare il lavoro",
-      "sign_off": "{agent} chiede la tua approvazione",
+      "sign_off": "{agent} chiede il tuo benestare",
       "reaches_people": "{agent} chiede di: {target}",
       "draft_pr": "{agent} chiede di eseguire il push di {target} e aprire una bozza di PR su {repo}"
     },

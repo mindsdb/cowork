@@ -1,4 +1,5 @@
 import type { ComponentType, CSSProperties, ReactNode } from 'react';
+import type { ClassValue } from 'clsx';
 
 export interface SelectOption {
   value?: string;
@@ -23,6 +24,9 @@ export interface SelectProps {
   variant?: 'field' | 'pill' | 'quiet' | 'unstyled';
   /** Icon before the value; quiet variant only. */
   leading?: ReactNode;
+  /** Drawn after the value, before the chevron. */
+  trailing?: ReactNode;
+  'aria-describedby'?: string;
   size?: 'md' | 'sm';
   disabled?: boolean;
   loading?: boolean;
@@ -49,5 +53,19 @@ export interface SelectProps {
   zIndex?: number;
 }
 
-declare const Select: ComponentType<SelectProps>;
+/**
+ * Class names for a Select trigger. Combobox uses it so its trigger looks the
+ * same. Only the field variant has a distinct `sm` size.
+ */
+export function triggerVariants(props?: {
+  variant?: 'field' | 'pill' | 'quiet' | null;
+  size?: 'md' | 'sm' | null;
+  class?: ClassValue;
+  className?: ClassValue;
+}): string;
+
+/** A heading row inside a picker popup; renders nothing without children. */
+export function PickerMenuHeading(props: { children?: ReactNode }): JSX.Element | null;
+
+export const Select: ComponentType<SelectProps>;
 export default Select;

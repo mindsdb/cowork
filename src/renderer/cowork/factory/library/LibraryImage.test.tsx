@@ -460,7 +460,7 @@ describe('LibraryImage in the Library reader', () => {
     ['a link to its own file', `[${SHOT}](${TRACE})`],
     ['a link to a file that is not a page', `[${SHOT}](../images/ci-trace-full.png)`],
     ['a link the reader blocks', `[${SHOT}](?x=1)`],
-    ['a fragment that names no passage', `[${SHOT}](#nothing-here)`],
+    ['a fragment that names no passage', `[${SHOT}](#two%20words)`],
   ])('keeps zoom for an image inside %s, which opens nothing', async (_label, text) => {
     render(reader(text));
     const img = await loadedImage();
@@ -473,6 +473,7 @@ describe('LibraryImage in the Library reader', () => {
   it.each([
     ['a link to another page', `[${SHOT}](../plan/2026-12-03-plan-pg_${'a'.repeat(32)}.md)`],
     ['a link to a passage', `[${SHOT}](#L1)`],
+    ['a link to a heading by its slug', `[${SHOT}](#nothing-here)`],
     ['a web address', `[${SHOT}](https://example.com/trace)`],
   ])('offers no zoom for an image inside %s, whose click follows the link', async (_label, text) => {
     render(reader(text));

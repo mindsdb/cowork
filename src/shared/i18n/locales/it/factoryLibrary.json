@@ -5,7 +5,8 @@
   "emptyDescription": "Qui compare una pagina quando un agente la scrive o quando ne aggiungi una.",
   "showAll": "Mostra tutte le pagine",
   "staleAsOf": "Riconnessione… pagine aggiornate alle {time}",
-  "watcherStopped": "Le cartelle della Raccolta di questo progetto contengono più di {limit} elementi. La cartella con più elementi è {folder}/. Cowork ha quindi smesso di controllare le modifiche esterne in queste cartelle. Ogni pagina viene ancora controllata quando la apri o la salvi. Rimuovi gli elementi che non ti servono e riavvia Cowork per riprendere il monitoraggio.",
+  "watcherStopped": "La cartella {folder}/ contiene più di {limit} elementi, quindi Cowork ha smesso di controllare le modifiche esterne al suo interno. Ogni pagina viene ancora controllata quando la apri o la salvi. Rimuovi gli elementi che non ti servono e riavvia Cowork per riprendere il monitoraggio.",
+  "watcherStoppedLibraryFolder": "La cartella della libreria di questo progetto contiene più di {limit} elementi, quindi Cowork ha smesso di controllare le modifiche esterne al suo interno. Ogni pagina viene ancora controllata quando la apri o la salvi. Rimuovi gli elementi che non ti servono e riavvia Cowork per riprendere il monitoraggio.",
   "loadError": "Impossibile caricare la raccolta.",
   "pageLoadError": "Impossibile caricare questa pagina.",
   "retry": "Riprova",
@@ -67,7 +68,7 @@
     "sources": "Fonte"
   },
   "writers": {
-    "start_work": "Avvia lavoro",
+    "start_work": "Pianificazione",
     "build": "Implementazione",
     "review": "Revisione",
     "debug": "Debug",
@@ -100,11 +101,13 @@
     "deleteKeepsFile": "Cowork rimuove la pagina e ogni versione. Il tuo file resta nella cartella. Non puoi annullare l’operazione.",
     "deleteFailed": "Impossibile eliminare «{title}».",
     "deleteFileFailed": "Impossibile eliminare «{title}» perché Cowork non è riuscito a rimuovere il file. La pagina resta in Archiviate.",
+    "deleteFileKept": "Impossibile eliminare «{title}» perché il file è cambiato e ora resta nella cartella. La pagina resta in Archiviate. Eliminala di nuovo per rimuovere solo la pagina.",
     "emptyTitle": "Nessuna pagina archiviata.",
     "emptyDescription": "Una pagina che archivi resta qui finché non la elimini."
   },
   "file": {
     "missing": "{title}: il suo file non si trova sul disco.",
+    "missingCount": "{count, plural, one {Il file di # pagina non si trova sul disco.} other {I file di # pagine non si trovano sul disco.}}",
     "restore": "Ripristina file",
     "remove": "Rimuovi dalla raccolta",
     "restoreFailed": "Impossibile ripristinare il file di «{title}».",
@@ -175,6 +178,7 @@
       "folderLink": "la cartella delle immagini del progetto è un collegamento simbolico",
       "folderReadOnly": "la cartella delle immagini del progetto è di sola lettura",
       "folderNotAFolder": "la cartella delle immagini del progetto è un file, non una cartella",
+      "folderMissing": "la cartella della libreria del progetto non c’è",
       "inCode": "Le immagini si possono incollare solo fuori dal codice.",
       "pasted": "{name} · incollata · {size}",
       "kilobytes": "{size} KB",
@@ -346,9 +350,18 @@
     },
     "retry": "Riprova",
     "askAgain": "Chiedi di nuovo",
+    "reopen": "Riapri {agent}",
+    "reopening": "Riapertura di {agent}…",
+    "reopenOff": {
+      "transcript_missing": "La trascrizione di {agent} non è più disponibile, quindi non può essere riaperto. Invia le tue note al coordinatore.",
+      "harness_missing": "L’harness di {agent} non è installato su questo portatile, quindi non può essere riaperto. Invia le tue note al coordinatore."
+    },
     "resolvedCount": "Risolti ({count})",
     "retryFailed": "Impossibile inviarlo di nuovo. Riprova tra un momento.",
-    "retryRefused": "Questo invio non può essere ripetuto. Risolvilo o riporta le sue note nel vassoio."
+    "retryRefused": "Questo invio non può essere ripetuto. Risolvilo o riporta le sue note nel vassoio.",
+    "reopenFailed": "Impossibile riaprire {agent}. Riprova tra un momento.",
+    "reopenRefused": "Questo invio non può riaprire {agent}. Invialo al coordinatore, risolvilo o riporta le sue note nel vassoio.",
+    "reopenReturned": "{agent} non ha ricevuto le tue note. Sono tornate nel vassoio della loro pagina."
   },
   "trayDelivery": {
     "recipient": "Destinatario",
@@ -366,9 +379,10 @@
     "idleChat": "È inattivo. Le note vanno nella chat.",
     "working": "Sta lavorando. Leggerà le note al prossimo passo.",
     "needs_you": "Ha bisogno di te. Le note restano nella coda di invio finché non rispondi.",
-    "resume": "È fermo. L’invio lo riavvia con le note.",
-    "resumeWithCoordinator": "È fermo. L’invio riavvia prima il coordinatore e poi l’autore.",
-    "endedRecipient": "Ha terminato. Per riaprirlo serve il tuo consenso.",
+    "resume": "È fermo. L’invio lo riprende con le note.",
+    "resumeWithCoordinator": "È fermo. L’invio riprende prima il coordinatore e poi l’autore.",
+    "endedRecipient": "Ha terminato. Le tue note aspettano la tua approvazione per riaprirlo.",
+    "harnessMissing": "Il suo harness non è installato su questo portatile.",
     "held": "Le note attendono finché potrà riceverle.",
     "oversize": "Il messaggio contiene {length} caratteri. Il limite è {limit}.",
     "previewFailed": "Impossibile controllare la lunghezza del messaggio.",
@@ -383,6 +397,7 @@
     "waitingAnswer": "In attesa della tua risposta in {agent}.",
     "unavailable": "Questo autore non è disponibile.",
     "replaceDraft": "Sostituire la bozza di avvio non inviata con questa risposta?",
+    "replaceReopenDraft": "Sostituire il tuo messaggio non inviato a {agent} con queste note?",
     "transfer": "Invia al coordinatore"
   }
 }

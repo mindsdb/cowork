@@ -377,6 +377,132 @@ it('opens a note link at its fragment in the requested pane and ignores it after
   expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
 });
 
+/* A file from the project's own Library folder, listed at `path`. */
+const folderSource = (page_id: string, title: string, path: string): PageSummary => ({
+  ...summary, page_id, kind: 'source', title, path, file_origin: 'folder', writer_session_id: null, writer_flow_agent: null,
+});
+
+/* A file the listing found in the project's own Library folder keeps its own
+   name, with no page id in it, so the note's link finds the page by its path
+   in the project's list. */
+it('opens a note link to a file from the project\'s own Library folder by its path in the project\'s list', async () => {
+  const open = vi.fn();
+  const note = { ...summary, kind: 'note', version: 1, path: 'note/2026-12-04-auth-p1.md',
+    body_markdown: '[Session store](../design/Session%20store.md#L2) [Gone](../design/gone.md)' } as const;
+  const folderPage = folderSource('pg_folder', 'Session store', 'design/Session store.md');
+  const target = { ...folderPage, version: 1, body_markdown: 'Store.' };
+  const lists: string[] = [];
+  vi.mocked(authFetch).mockImplementation(async url => {
+    const { pathname, searchParams } = new URL(url);
+    if (pathname.endsWith('/pages')) {
+      lists.push(searchParams.toString());
+      return json({ pages: [summary, folderPage], watcher_stopped: null });
+    }
+    return pathname.endsWith('/p1') ? json(note) : pathname.endsWith('/pg_folder') ? json(target) : json({}, 404);
+  });
+  render(<WorkItemDescription notesPageId="p1" onOpenPage={open} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Session store' }));
+  await waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith(
+    { id: 'pg_folder', title: 'Session store', projectId: 'auth', line: 2 }, false, target));
+  expect(lists).toEqual(['project_id=auth&include_reminded=true']);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Gone' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Page not found');
+  expect(open).toHaveBeenCalledTimes(1);
+});
+
+/* The sidecar takes a page id from a file's name only at a path in Cowork's
+   own pattern (created_page_id), so it lists a user's copy of Cowork's file
+   at another path as a page of its own under a new id. The note's link opens
+   the page the project lists at that path. */
+it('opens a note link to a file from the project\'s own Library folder whose name carries another page\'s id', async () => {
+  const open = vi.fn();
+  const id = 'pg_0123456789abcdef0123456789abcdef';
+  const original = { ...summary, page_id: id, path: `findings/2026-01-01-trace-${id}.md`, version: 1, body_markdown: 'Original.' };
+  const folderPage = folderSource('pg_folder', 'Trace', `archive/2026-01-01-trace-${id}.md`);
+  const target = { ...folderPage, version: 1, body_markdown: 'Archived.' };
+  const note = { ...summary, kind: 'note', version: 1, path: 'note/2026-12-04-auth-p1.md',
+    body_markdown: `[Trace](../${folderPage.path})` } as const;
+  vi.mocked(authFetch).mockImplementation(async url => {
+    const { pathname } = new URL(url);
+    if (pathname.endsWith('/pages')) return json({ pages: [summary, original, folderPage], watcher_stopped: null });
+    const read = [note, original, target].find(page => pathname.endsWith('/' + page.page_id));
+    return read ? json(read) : json({}, 404);
+  });
+  render(<WorkItemDescription notesPageId="p1" onOpenPage={open} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Trace' }));
+  await waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith(
+    { id: 'pg_folder', title: 'Trace', projectId: 'auth' }, false, target));
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+/* Git on macOS can write a file's name in NFD, and the listing stores the name
+   as the disk spells it, while a link typed on a keyboard is in NFC. APFS
+   opens either spelling, so the note's link opens the page. */
+it('opens a note link typed in NFC to a file from the project\'s own Library folder whose name is in NFD', async () => {
+  const open = vi.fn();
+  const note = { ...summary, kind: 'note', version: 1, path: 'note/2026-12-04-auth-p1.md',
+    body_markdown: '[Résumé](../reports/R%C3%A9sum%C3%A9.md)' } as const;
+  const folderPage = folderSource('pg_folder', 'Résumé', 'reports/Résumé.md');
+  const target = { ...folderPage, version: 1, body_markdown: 'Résumé.' };
+  vi.mocked(authFetch).mockImplementation(async url => {
+    const { pathname } = new URL(url);
+    if (pathname.endsWith('/pages')) return json({ pages: [summary, folderPage], watcher_stopped: null });
+    return pathname.endsWith('/p1') ? json(note) : pathname.endsWith('/pg_folder') ? json(target) : json({}, 404);
+  });
+  render(<WorkItemDescription notesPageId="p1" onOpenPage={open} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Résumé' }));
+  await waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith(
+    { id: 'pg_folder', title: 'Résumé', projectId: 'auth' }, false, target));
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+/* APFS by default opens a name in any case, so a note's link whose path
+   differs from the one listed file's only in case opens that page: no page
+   sits at the link's exact path, and one page shares its folded key
+   (samePagePath). */
+it('opens a note link to a file from the project\'s own Library folder whose path differs only in case', async () => {
+  const open = vi.fn();
+  const note = { ...summary, kind: 'note', version: 1, path: 'note/2026-12-04-auth-p1.md',
+    body_markdown: '[Runbook](../reports/runbook.md)' } as const;
+  const folderPage = folderSource('pg_folder', 'Runbook', 'Reports/Runbook.md');
+  const target = { ...folderPage, version: 1, body_markdown: 'Runbook.' };
+  vi.mocked(authFetch).mockImplementation(async url => {
+    const { pathname } = new URL(url);
+    if (pathname.endsWith('/pages')) return json({ pages: [summary, folderPage], watcher_stopped: null });
+    return pathname.endsWith('/p1') ? json(note) : pathname.endsWith('/pg_folder') ? json(target) : json({}, 404);
+  });
+  render(<WorkItemDescription notesPageId="p1" onOpenPage={open} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Runbook' }));
+  await waitFor(() => expect(open).toHaveBeenCalledExactlyOnceWith(
+    { id: 'pg_folder', title: 'Runbook', projectId: 'auth' }, false, target));
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+/* When two listed files' paths differ from the link's only in case, the link
+   can't say which one it means, so it opens neither. */
+it('shows Page not found for a note link whose path two listed files match only in case', async () => {
+  const open = vi.fn();
+  const note = { ...summary, kind: 'note', version: 1, path: 'note/2026-12-04-auth-p1.md',
+    body_markdown: '[Runbook](../reports/runbook.md)' } as const;
+  const pages = [
+    folderSource('pg_title', 'Title case', 'Reports/Runbook.md'), folderSource('pg_upper', 'Upper case', 'REPORTS/RUNBOOK.md'),
+  ];
+  const reads: string[] = [];
+  vi.mocked(authFetch).mockImplementation(async url => {
+    const { pathname } = new URL(url);
+    reads.push(pathname);
+    if (pathname.endsWith('/pages')) return json({ pages: [summary, ...pages], watcher_stopped: null });
+    const page = pages.find(listed => pathname.endsWith('/' + listed.page_id));
+    return pathname.endsWith('/p1') ? json(note) : page ? json({ ...page, version: 1, body_markdown: page.title }) : json({}, 404);
+  });
+  render(<WorkItemDescription notesPageId="p1" onOpenPage={open} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Runbook' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Page not found');
+  expect(open).not.toHaveBeenCalled();
+  expect(reads.filter(path => path.endsWith('/pg_title') || path.endsWith('/pg_upper'))).toEqual([]);
+});
+
 it.each([
   ['findings', 'Finding'], ['design', 'Plan'], ['how_to', 'Answer'], ['state', 'Project notes'], ['source', 'Source'],
 ] as const)('names a %s page\'s kind in the singular in a chip after the title, and draws no byline', (kind, word) => {

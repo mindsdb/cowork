@@ -278,8 +278,8 @@ describe('an Agents row', () => {
   it('shows its step after its state, and nothing there for an agent that is no step', () => {
     const view = render(rowOf(build, { step: { kind: 'step', step: 'plan' } }));
     const row = () => document.querySelector<HTMLElement>('[data-session-id="n1"]')!;
-    expect(row().querySelector('.factory-agents__step')).toHaveTextContent(/^Plan$/);
-    expect(within(row()).getByRole('button', { name: 'Build · Waiting on you · 17 min · Plan · Claude Code · Opus 5.5' })).toBeVisible();
+    expect(row().querySelector('.factory-agents__step')).toHaveTextContent(/^Build plan$/);
+    expect(within(row()).getByRole('button', { name: 'Build · Waiting on you · 17 min · Build plan · Claude Code · Opus 5.5' })).toBeVisible();
     view.rerender(rowOf(build, { step: { kind: 'signed_off' } }));
     expect(row().querySelector('.factory-agents__step')).toHaveTextContent(/^Signed off$/);
     view.rerender(rowOf(build, { step: null }));
@@ -795,7 +795,7 @@ describe("a step's earlier attempts", () => {
     expect(one).toHaveAttribute('aria-expanded', 'false');
     /* Closed, the rows aren't in the page, so the button names none. */
     expect(one).not.toHaveAttribute('aria-controls');
-    expect(one.closest('.factory-agents__step')).toHaveTextContent(/^Plan1 earlier attempt$/);
+    expect(one.closest('.factory-agents__step')).toHaveTextContent(/^Build plan1 earlier attempt$/);
     view.rerender(rowOf(build, { attempts, attemptsOpen: true }));
     const two = screen.getByRole('button', { name: '2 earlier attempts' });
     expect(two).toHaveAttribute('aria-expanded', 'true');

@@ -42,7 +42,7 @@
       "notifyWhen": "Me prévenir quand",
       "dock": "Icône du Dock",
       "asks": "Un agent a besoin de vous",
-      "asksHelp": "Il pose une question, attend votre accord ou a terminé son plan.",
+      "asksHelp": "Il vous pose une question, attend votre approbation ou son plan est prêt.",
       "failures": "Un échec se produit",
       "failuresHelp": "Un agent s’arrête sur une erreur ou la CI échoue sur la PR d’une tâche.",
       "notes": "Un agent répond à vos notes",
@@ -126,6 +126,9 @@
   },
   "startBox": {
     "suggested": "Suggéré",
+    "suggestedTip": "Suggéré. {tip}",
+    "selectedSuggested": "Sélection : {level} · Suggéré",
+    "selectedSuggestedTip": "Sélection : {level} · Suggéré. {tip}",
     "prefillSource": {
       "kind_of_work_table": "Réglages par défaut pour ce type de travail",
       "project_default": "Réglages par défaut du mode Code de ce projet",
@@ -140,10 +143,10 @@
     "description": "Décrivez le travail ou collez le lien d’un ticket Linear ou GitHub",
     "placeholder": "Corriger le test de connexion instable",
     "kind": "Type de travail",
-    "kindPill": "Type : {kind}",
-    "noKind": "Choisi par « Démarrer le travail »",
-    "noKindName": "Type : choisi par « Démarrer le travail »",
-    "noKindLead": "Sans type choisi, « Démarrer le travail » en propose un au moment du relais, et vous pouvez le modifier sur la page de l’élément de travail.",
+    "kindPill": "Type : {kind}",
+    "noKind": "Décidé par « Planification »",
+    "noKindName": "Type : décidé par « Planification »",
+    "noKindLead": "Sans type choisi, « Planification » en propose un au moment du relais, et vous pouvez le modifier sur la page de l’élément de travail.",
     "offReasons": {
       "project": "Choisissez un projet pour démarrer.",
       "text": "Décrivez le travail pour démarrer."
@@ -189,7 +192,7 @@
       "invalidInput": "Vérifiez la description et les paramètres des dépôts du projet, puis réessayez.",
       "existingItem": "Cette demande correspond déjà à un élément de travail. Ouvrez-le depuis la boîte de réception.",
       "updatePageNotFound": "Cette page n’est plus dans la bibliothèque. Retirez son adresse pour démarrer sans elle.",
-      "updatePageNotInText": "L’adresse de la page n’est plus dans le texte, donc l’agent démarrerait sans elle. Démarrez de nouveau.",
+      "updatePageNotInText": "L’adresse de la page n’est plus dans le texte, donc l’agent démarrerait sans elle. Rajoutez-la, puis cliquez sur Démarrer.",
       "notADraftTodo": "Cet élément à faire a déjà démarré ou est fermé.",
       "todoGone": "Cet élément à faire n’existe plus."
     },
@@ -221,11 +224,14 @@
       "resumes": "Démarrer reprend aussi le coordinateur de {project}.",
       "missed": "Le coordinateur de {project} n’a pas démarré.",
       "openPage": "Ouvrez sa page pour le démarrer.",
-      "changed": "Le coordinateur de {project} a changé. Vérifiez la ligne sous Démarrer, puis cliquez de nouveau sur Démarrer."
+      "changed": "Le coordinateur de {project} a changé. Vérifiez l’info-bulle de Démarrer, puis cliquez sur Démarrer.",
+      "unprepared": "Le coordinateur de {project} n’a pas reçu le nouveau travail. Vous pouvez toujours démarrer « Planification ».",
+      "prepares": "Le coordinateur de {project} prépare le nouveau travail avant que « Planification » ne démarre.",
+      "suggests": "Le coordinateur de {project} suggère ces choix."
     },
     "mode": {
       "menu": "Mode de cet élément de travail",
-      "pill": "Mode : {mode}",
+      "pill": "Mode : {mode}",
       "notes": {
         "manual": "Vous attend à chaque demande.",
         "auto": "Répond aux demandes qu’il peut pour les agents sur MindsHub. Ce qui atteint d’autres personnes vous attend."
@@ -337,9 +343,9 @@
     "kinds": {
       "permission": "Autorisation",
       "question": "Question",
-      "plan_review": "Plan",
+      "plan_review": "Approbation du plan",
       "next_agent": "Agent suivant",
-      "sign_off": "Votre validation",
+      "sign_off": "Validation",
       "reaches_people": "Action visible par d’autres personnes",
       "rule_proposal": "Règle proposée",
       "work_item_change": "Modification d’une tâche",
@@ -434,6 +440,14 @@
       "closed": "Cette question est déjà close.",
       "fileRefused": "Cowork ne peut pas écrire dans le fichier de ce constat. Ouvrez le constat pour le vérifier."
     },
+    "draftRefusals": {
+      "page_file_not_text": "Le fichier de la description de cet élément de travail n’est pas un texte UTF-8 valide : Valider ne peut donc pas y ajouter le brouillon. Corrigez ou remplacez le fichier, puis validez à nouveau.",
+      "page_file_link": "Le fichier de la description de cet élément de travail est un lien symbolique : Valider ne peut donc pas y ajouter le brouillon. Remplacez le lien par le fichier, puis validez à nouveau.",
+      "page_file_too_large": "Le fichier de la description de cet élément de travail dépasse {limit} MB : Valider ne peut donc pas y ajouter le brouillon. Raccourcissez la description, puis validez à nouveau.",
+      "invalid_argument": "Avec le brouillon, la description de cet élément de travail dépasserait {limit} MB : Valider ne peut donc pas y ajouter le brouillon. Raccourcissez la description et validez à nouveau, ou renvoyez le brouillon pour en obtenir une version plus courte.",
+      "page_file_unreadable": "Cowork ne peut pas lire le fichier de la description de cet élément de travail : Valider ne peut donc pas y ajouter le brouillon. Corrigez les autorisations du fichier ou remplacez-le, puis validez à nouveau.",
+      "not_found": "Cet élément de travail n’a pas de page de description : Valider ne peut donc pas y ajouter le brouillon."
+    },
     "anton": {
       "asks": "Anton demande : {question}",
       "asked": "Anton a demandé : {question}",
@@ -448,7 +462,7 @@
     "plan": {
       "keepPlanning": "Continuer la planification",
       "approveFix": "Approuver le plan de correction",
-      "approveBuild": "Approuver le plan de build",
+      "approveBuild": "Approuver le plan de réalisation",
       "fixQuestion": "Approuver le plan de correction de {agent} ?",
       "questionNoAgent": "Approuver le plan ?",
       "ready": "Le plan de {agent} est prêt",
@@ -468,7 +482,7 @@
       "keys": "Tab passe d’un bouton à l’autre · Échap le ferme sans répondre",
       "openPlan": "Ouvrir le plan",
       "waiting": "En attente depuis {time}",
-      "noteNotTyped": "{agent} a votre accord sur le plan, mais Cowork n’a pas saisi votre remarque dans son terminal.",
+      "noteNotTyped": "{agent} a votre approbation du plan, mais Cowork n’a pas saisi votre remarque dans son terminal.",
       "yourInput": "Votre remarque",
       "withInput": "Avec votre remarque",
       "untyped": {
@@ -496,7 +510,7 @@
           "moved_on": "Le plan de {agent} a d’abord reçu une réponse dans son terminal, donc Cowork n’a pas saisi votre remarque. Saisissez-la vous-même dans ce terminal.",
           "hold_lost": "Le plan de {agent} attend maintenant dans son terminal, donc Cowork n’a pas saisi votre remarque. Répondez au plan dans ce terminal, puis saisissez vous-même votre remarque."
         },
-        "answerFailed": "Cowork n’a pas pu confirmer que {agent} a votre accord sur le plan, donc il n’a pas saisi votre remarque. Une fois que {agent} a votre accord, saisissez vous-même votre remarque dans son terminal."
+        "answerFailed": "Cowork n’a pas pu confirmer que {agent} a votre approbation du plan, donc il n’a pas saisi votre remarque. Une fois que {agent} a votre approbation, saisissez vous-même votre remarque dans son terminal."
       }
     },
     "autoTag": {
@@ -541,6 +555,7 @@
     "git": "Choisissez un dossier en dehors d’une copie de travail Git. Un arbre de travail y apparaîtrait comme de nouveaux fichiers dans cette copie.",
     "unwritable": "Cowork ne peut pas écrire dans ce dossier. Choisissez un dossier qui vous appartient.",
     "overlap": "Choisissez un dossier pour les arbres de travail distinct des dossiers supplémentaires du projet.",
+    "library": "Choisissez un dossier pour les arbres de travail en dehors du dossier de la bibliothèque de chaque projet.",
     "readFailed": "Impossible de lire le dossier des arbres de travail.",
     "saveFailed": "Impossible d’enregistrer le dossier des arbres de travail. Réessayez.",
     "pickFailed": "Impossible d’ouvrir le sélecteur de dossiers.",
@@ -587,6 +602,48 @@
         "user_config_folder": "{folder} contient les réglages ou les clés de vos agents, donc les agents pourraient changer ce que chaque session charge. Choisissez un autre dossier.",
         "overlaps_project_folder": "{folder} est, contient ou se trouve dans le dossier d’un projet ou le dossier des arbres de travail de Cowork. Les agents y travaillent dans leurs propres arbres de travail. Choisissez un autre dossier.",
         "unsupported_characters": "{folder} contient un caractère que Cowork ne peut pas transmettre à ses agents : * ? [ ] ou \". Renommez le dossier, ou choisissez-en un autre."
+      }
+    },
+    "libraryFolder": {
+      "title": "Dossier de la bibliothèque",
+      "dataFolder": "Dossier : dossier de données de Cowork",
+      "folder": "Dossier : {path}",
+      "change": "Changer de dossier…",
+      "hint": "Cowork affiche les fichiers Markdown de ce dossier comme des pages et y enregistre les nouvelles pages. Il ne fait jamais de commit ni de push du dossier.",
+      "look": "Rechercher de nouveaux fichiers",
+      "looking": "Recherche…",
+      "listed": "{count, plural, =0 {Aucun nouveau fichier.} one {# nouveau fichier listé.} other {# nouveaux fichiers listés.}}",
+      "overLimit": "Ce dossier contient désormais plus de {limit, number} fichiers Markdown, Cowork a donc cessé d’en lister de nouveaux.",
+      "overEntryLimit": "Ce dossier contient désormais plus de {limit, number} fichiers et dossiers, Cowork a donc cessé d’en lister de nouveaux.",
+      "loading": "Chargement du dossier de la bibliothèque…",
+      "loadFailed": "Impossible de charger le dossier de la bibliothèque.",
+      "lookFailed": "Impossible de rechercher de nouveaux fichiers. Réessayez.",
+      "refusals": {
+        "notFound": "Cowork ne trouve pas ce dossier. Choisissez un autre dossier.",
+        "link": "Ce dossier est un lien. Choisissez le dossier vers lequel il pointe.",
+        "dataFolder": "Il s’agit du dossier de données de Cowork, d’un dossier qu’il contient ou d’un dossier qui le contient. Choisissez l’un de vos propres dossiers.",
+        "worktreesFolder": "Factory conserve des arbres de travail dans ce dossier, dans un dossier qu’il contient ou dans un dossier qui le contient. Choisissez un autre dossier.",
+        "memoryFolder": "Le dossier de mémoire de Claude Code est ce dossier, un dossier qu’il contient ou un dossier qui le contient, et les agents y enregistrent des fichiers de mémoire sans demander. Choisissez un autre dossier ou modifiez le dossier de mémoire.",
+        "agentConfig": "Le dossier de réglages d’un autre agent ou outil est ce dossier, un dossier qu’il contient ou un dossier qui le contient, et modifier des pages ici changerait ces réglages. Choisissez un autre dossier.",
+        "projectFolder": "Les agents de {project} modifient les fichiers de ce dossier sans demander. Choisissez un dossier en dehors du dossier propre à chaque projet, des dossiers qu’il liste et de ses dépôts sans distant.",
+        "inUse": "Un autre projet, {project}, utilise ce dossier, un dossier qu’il contient ou un dossier qui le contient. Choisissez un autre dossier.",
+        "tooLarge": "Ce dossier contient plus de {limit, number} fichiers Markdown. Choisissez un dossier plus petit, comme les notes d’un seul projet.",
+        "fileExists": "Ce dossier contient déjà {path}, où Cowork copierait une page antérieure. Déplacez ce fichier ou choisissez un autre dossier.",
+        "alreadySet": "Ce projet a déjà un dossier de la bibliothèque.",
+        "unreadable": "Cowork ne peut pas ouvrir ce dossier. Vérifiez que Cowork a le droit de le lire, ou choisissez un autre dossier.",
+        "unwritable": "Cowork ne peut pas enregistrer de fichiers dans ce dossier. Vérifiez que Cowork a le droit d’y écrire, ou choisissez un autre dossier.",
+        "tooManyEntries": "Ce dossier contient plus de {limit, number} fichiers et dossiers. Choisissez un dossier plus petit, comme les notes d’un seul projet.",
+        "pageFileUnkept": "Cowork ne peut pas lire le fichier d’une page antérieure, {path}, pour le copier ici. Ouvrez cette page dans la bibliothèque, puis réessayez.",
+        "imagesReadOnly": "Cowork ne peut pas copier les images collées du projet dans le dossier images de ce dossier. Vérifiez que Cowork a le droit d’y écrire, ou choisissez un autre dossier.",
+        "imagesLink": "Le dossier images de ce dossier, où Cowork copierait les images collées du projet, est un lien. Remplacez le lien par un dossier, ou choisissez un autre dossier.",
+        "imagesNotAFolder": "Ce dossier contient un fichier nommé images, où Cowork copierait les images collées du projet. Déplacez ce fichier ou choisissez un autre dossier.",
+        "imageExists": "Ce dossier contient déjà {path}, où Cowork copierait une image collée. Déplacez ce fichier ou choisissez un autre dossier.",
+        "imagesUnreadable": "Cowork ne peut pas lire les images collées de ce projet dans son propre dossier de données. Vérifiez que Cowork a le droit de lire son dossier de données, puis enregistrez de nouveau."
+      },
+      "lookRefusals": {
+        "notFound": "Cowork ne trouve pas ce dossier. Remettez-le à sa place, puis relancez la recherche de nouveaux fichiers.",
+        "link": "Ce dossier est désormais un lien. Remplacez le lien par le dossier, puis relancez la recherche de nouveaux fichiers.",
+        "unreadable": "Cowork ne peut pas ouvrir ce dossier. Vérifiez que Cowork a le droit de le lire, puis relancez la recherche de nouveaux fichiers."
       }
     },
     "teamSources": {
@@ -779,23 +836,22 @@
     "close": "Fermer la page de {agent}",
     "running": "En cours",
     "exited": "Terminé avec le code {code}",
-    "ended": "Terminé",
+    "ended": "Clôturé",
     "resume": "Reprendre",
     "resumeAgent": "Reprendre {agent}",
     "resumeFailed": "Impossible de reprendre cet agent.",
-    "trustHooks": "Codex ne vous demande avant chaque git push et chaque écriture sur GitHub qu’une fois qu’il approuve les hooks de Cowork. Choisissez « Trust all and continue » dans Codex, ou approuvez-les dans /hooks, puis redémarrez-le. Codex s’est ouvert sans ligne de départ.",
-    "trustHooksResume": "Codex ne vous demande avant chaque git push et chaque écriture sur GitHub qu’une fois qu’il approuve les hooks de Cowork. Choisissez « Trust all and continue » dans Codex, ou approuvez-les dans /hooks, puis redémarrez-le. Redémarrer reprend sa conversation.",
-    "trustHooksNotListed": "Les hooks de Codex sont désactivés ou non chargés : Codex n’affiche aucun des hooks de Cowork, il ne peut donc pas vous demander avant un git push ou une écriture sur GitHub. Activez les hooks dans le config.toml de Codex, puis redémarrez-le. Codex s’est ouvert sans ligne de départ.",
-    "trustHooksNotListedResume": "Les hooks de Codex sont désactivés ou non chargés : Codex n’affiche aucun des hooks de Cowork, il ne peut donc pas vous demander avant un git push ou une écriture sur GitHub. Activez les hooks dans le config.toml de Codex, puis redémarrez-le. Redémarrer reprend sa conversation.",
-    "trustHooksNoWriteAsks": "Codex n’exécute les hooks de Cowork qu’une fois qu’il les approuve. Choisissez « Trust all and continue » dans Codex, ou approuvez-les dans /hooks, puis redémarrez-le. Cowork n’a créé aucun worktree pour cet agent, donc Codex ne vous demandera rien ici avant un git push ou une écriture sur GitHub. Codex s’est ouvert sans ligne de départ.",
-    "trustHooksNoWriteAsksResume": "Codex n’exécute les hooks de Cowork qu’une fois qu’il les approuve. Choisissez « Trust all and continue » dans Codex, ou approuvez-les dans /hooks, puis redémarrez-le. Cowork n’a créé aucun worktree pour cet agent, donc Codex ne vous demandera rien ici avant un git push ou une écriture sur GitHub. Redémarrer reprend sa conversation.",
-    "startAgain": "Redémarrer",
-    "startAgainFailed": "Impossible de redémarrer cet agent.",
-    "startAgainUntrusted": "Codex n’approuve pas encore les hooks de Cowork. Approuvez-les dans Codex, puis redémarrez-le.",
-    "startAgainNotListed": "Les hooks de Codex sont toujours désactivés ou non chargés. Activez-les dans le config.toml de Codex, puis redémarrez-le.",
+    "trustHooks": "Codex ne vous demande avant chaque git push et chaque écriture sur GitHub qu’une fois qu’il approuve les hooks de Cowork. Choisissez « Trust all and continue » dans Codex, ou approuvez-les dans /hooks, puis cliquez sur Démarrer. Codex s’est ouvert sans ligne de départ.",
+    "trustHooksResume": "Codex ne vous demande avant chaque git push et chaque écriture sur GitHub qu’une fois qu’il approuve les hooks de Cowork. Choisissez « Trust all and continue » dans Codex, ou approuvez-les dans /hooks, puis cliquez sur Reprendre. Reprendre poursuit sa conversation.",
+    "trustHooksNotListed": "Les hooks de Codex sont désactivés ou non chargés : Codex n’affiche aucun des hooks de Cowork, il ne peut donc pas vous demander avant un git push ou une écriture sur GitHub. Activez les hooks dans le config.toml de Codex, puis cliquez sur Démarrer. Codex s’est ouvert sans ligne de départ.",
+    "trustHooksNotListedResume": "Les hooks de Codex sont désactivés ou non chargés : Codex n’affiche aucun des hooks de Cowork, il ne peut donc pas vous demander avant un git push ou une écriture sur GitHub. Activez les hooks dans le config.toml de Codex, puis cliquez sur Reprendre. Reprendre poursuit sa conversation.",
+    "trustHooksNoWriteAsks": "Codex n’exécute les hooks de Cowork qu’une fois qu’il les approuve. Choisissez « Trust all and continue » dans Codex, ou approuvez-les dans /hooks, puis cliquez sur Démarrer. Cowork n’a créé aucun worktree pour cet agent, donc Codex ne vous demandera rien ici avant un git push ou une écriture sur GitHub. Codex s’est ouvert sans ligne de départ.",
+    "trustHooksNoWriteAsksResume": "Codex n’exécute les hooks de Cowork qu’une fois qu’il les approuve. Choisissez « Trust all and continue » dans Codex, ou approuvez-les dans /hooks, puis cliquez sur Reprendre. Cowork n’a créé aucun worktree pour cet agent, donc Codex ne vous demandera rien ici avant un git push ou une écriture sur GitHub. Reprendre poursuit sa conversation.",
+    "startAgainFailed": "Impossible de démarrer cet agent.",
+    "startAgainUntrusted": "Codex n’approuve pas encore les hooks de Cowork. Approuvez-les dans Codex, puis réessayez.",
+    "startAgainNotListed": "Les hooks de Codex sont toujours désactivés ou non chargés. Activez-les dans le config.toml de Codex, puis réessayez.",
     "startAgainUnread": "Cowork n’a pas pu demander à Codex s’il approuve les hooks de Cowork. Réessayez.",
     "pickHint": "Dans le sélecteur de Codex, la conversation de cet agent est celle qui commence par cette ligne. Si aucune ne commence ainsi, la ligne de départ de cet agent n’a jamais été exécutée : appuyez sur Esc et collez-la.",
-    "planGoNotTyped": "Cowork a redémarré {agent} avec l’accord sur son plan, mais ne l’a pas saisi dans son terminal. Si {agent} attend encore à son invite, collez-y cette ligne.",
+    "planGoNotTyped": "Cowork a relancé {agent} avec son plan approuvé, mais n’a pas saisi l’approbation dans son terminal. Si {agent} attend encore à son invite, collez-y cette ligne.",
     "claudeCode": "Claude Code",
     "claudeCodeVersion": "Claude Code {version}",
     "codex": "Codex",
@@ -869,7 +925,9 @@
         "picksRefused": "Impossible d’enregistrer les choix de {agent} : Claude Code n’accepte pas ce modèle ou cet effort.",
         "draftUnread": "Impossible de charger votre texte non envoyé pour {agent}. Cowork ne conservera pas ce que vous tapez ici après un redémarrage."
       }
-    }
+    },
+    "trustStart": "Démarrer",
+    "trustResume": "Reprendre"
   },
   "quitDialog": {
     "title": "Quitter Cowork ?",
@@ -944,10 +1002,10 @@
       "antonMissingSupport": "Anton {installed} ne prend pas en charge les worktrees dont Factory a besoin",
       "antonInstallSupported": "Installez {required} ou une version ultérieure qui les prend en charge.",
       "anton_start_failed": "Impossible de démarrer Anton. Réessayez.",
-      "anton_git_source_unwritable": "Anton ne peut pas indexer les modifications dans un dépôt situé en dehors de ce projet. Ouvrez ce dépôt comme dossier du projet, puis relancez.",
-      "anton_port_name_not_supported": "Anton ne peut pas transmettre un port configuré à ses cellules. Renommez le port dans les paramètres du projet, puis relancez.",
+      "anton_git_source_unwritable": "Anton ne peut pas indexer les modifications dans un dépôt situé en dehors de ce projet. Ouvrez ce dépôt comme dossier du projet, puis réessayez.",
+      "anton_port_name_not_supported": "Anton ne peut pas transmettre un port configuré à ses cellules. Renommez le port dans les paramètres du projet, puis réessayez.",
       "anton_too_old": "L’Anton du service de Cowork ne peut pas exécuter les agents Factory. Mettez Anton à jour dans Paramètres › Backend, puis réessayez.",
-      "antonPortName": "Anton ne peut pas transmettre le port {port} à ses cellules. Renommez-le dans les paramètres du projet, puis relancez.",
+      "antonPortName": "Anton ne peut pas transmettre le port {port} à ses cellules. Renommez-le dans les paramètres du projet, puis réessayez.",
       "anton_start_unconfirmed": "Cowork n’a pas pu confirmer le démarrage d’Anton. Réessayez pour vérifier ce même démarrage.",
       "anton_worktree_not_ready": "L’arbre de travail de l’agent n’est pas prêt. Réessayez.",
       "engine_start_failed": "Le moteur n’a pas pu démarrer. Réessayez.",
@@ -966,6 +1024,9 @@
       "launch_failed": "{agent} n’a pas démarré : {reason}.",
       "project_not_found": "Ce projet Cowork n’existe plus, donc {agent} n’a pas démarré.",
       "coordinator_running": "{agent} est déjà en cours d’exécution pour ce projet.",
+      "skill_warnings_changed": "Les avertissements concernant les compétences ont changé. Consultez les avertissements mis à jour avant de relancer l’agent.",
+      "skill_files_unsupported": "Un onglet Codex peut copier jusqu’à 256 fichiers annexes UTF-8 par compétence, chacun à un chemin distinct pris en charge. Modifiez les fichiers de la compétence ou choisissez le moteur Codex.",
+      "skill_paging_required": "Mettez Cowork à jour pour charger toutes les compétences de cet agent.",
       "skill_unavailable": "{agent} ne peut pas démarrer : une compétence qu’il utilise, issue de votre bibliothèque de compétences, d’une source d’équipe dans la bibliothèque de compétences du mode Code ou des compétences gérées de votre organisation, dépasse 8 MB ou ne peut pas être lue. Corrigez ou désactivez cette compétence, puis réessayez.",
       "skillUnavailableYours": "{agent} ne peut pas démarrer : {skill}, une compétence de votre bibliothèque de compétences, dépasse 8 MB ou ne peut pas être lue. Corrigez-la ou désactivez-la dans la bibliothèque de compétences, puis réessayez.",
       "skillUnavailableTeam": "{agent} ne peut pas démarrer : {skill}, une compétence de la source d’équipe {source}, dépasse 8 MB ou ne peut pas être lue. Corrigez-la dans cette source, ou retirez-la de ce projet dans la bibliothèque de compétences du mode Code, puis réessayez.",
@@ -974,7 +1035,8 @@
       "worktree_busy": "Un autre agent travaille dans le dossier de cette branche. Démarrez quand il est inactif.",
       "extra_folder_unavailable": "L’un des dossiers supplémentaires de ce projet est introuvable, a été déplacé ou est illisible, donc {agent} n’a pas démarré.",
       "extraFolderTitle": "Un dossier supplémentaire n’est pas disponible : {folder}",
-      "extraFolderBody": "{agent} ne peut pas démarrer tant que ce dossier manque ou ne peut pas être utilisé. Remettez-le, ou retirez-le de la liste dans les paramètres du projet."
+      "extraFolderBody": "{agent} ne peut pas démarrer tant que ce dossier manque ou ne peut pas être utilisé. Remettez-le, ou retirez-le de la liste dans les paramètres du projet.",
+      "library_folder_overlaps_config": "Un agent conserve ses réglages dans {config}, qui est {folder}, le dossier de la bibliothèque d’un projet, un dossier qu’il contient ou un dossier qui le contient, donc l’agent y écrirait ses propres fichiers. Si votre shell règle CLAUDE_CONFIG_DIR, CLAUDE_CODE_PLUGIN_CACHE_DIR ou CODEX_HOME sur {config}, réglez cette variable sur un dossier situé hors de {folder} qui ne le contient pas non plus, puis réessayez. Sinon, supprimez le projet dont le dossier de la bibliothèque est {folder}."
     },
     "failed": {
       "config_unreadable": "Cowork n’a pas pu lire les paramètres d’autorisation de l’agent",
@@ -993,7 +1055,7 @@
       "port_name_reserved": "un nom de port du projet remplacerait une variable dont l’agent a besoin",
       "permission_changed": "le mode d’autorisation du projet Code a changé après que cette carte l’a affiché",
       "own_login_changed": "son environnement d’exécution utilise désormais votre propre connexion ou clé, et Auto n’y lance pas d’agent. Lancez-le vous-même",
-      "sideload_unconfirmed": "il démarrerait sans les compétences ni les outils de Cowork, et ce démarrage n’a pas indiqué pourquoi. Démarrez de nouveau pour voir l’avertissement",
+      "sideload_unconfirmed": "il démarrerait sans les compétences ni les outils de Cowork, et ce démarrage n’a pas indiqué pourquoi. Cliquez sur Démarrer pour voir l’avertissement",
       "extra_folder_unavailable": "l’un des dossiers supplémentaires du projet est introuvable, a été déplacé ou est illisible"
     },
     "projectSettings": "Paramètres du projet"
@@ -1053,7 +1115,8 @@
       "done": "Terminé {value}",
       "failed": "Échec {value}",
       "dropped": "Abandonné {value}",
-      "combined": "Fusionné {value}"
+      "combined": "Fusionné {value}",
+      "ended": "Clôturé {value}"
     },
     "group": {
       "count": "{shown} / {total}",
@@ -1201,6 +1264,7 @@
       "minutesAgo": "il y a {count} min",
       "hoursAgo": "il y a {count} h",
       "states": {
+        "proposed": "Proposé : {agent} a terminé, vos notes attendent donc votre approbation pour le rouvrir",
         "sending": "Envoi…",
         "typed": "Saisi dans {agent}",
         "next_step": "{agent} le lit à sa prochaine étape",
@@ -1320,15 +1384,14 @@
     "sendWaits": "L’envoi attend que Cowork se reconnecte.",
     "none": "Aucun coordinateur pour l’instant.",
     "start": "Démarrer le coordinateur",
-    "notNow": "Pas maintenant",
     "cardTitle": "Démarrer un coordinateur pour {project} ?",
-    "cardBody": "Il suit les éléments de travail de ce projet, répond à vos questions et propose des changements. Il ne change rien sans votre accord.",
+    "cardBody": "Il suit les éléments de travail de ce projet, répond à vos questions et propose des changements. Il ne change rien sans votre approbation.",
     "startFailed": "Impossible de démarrer le coordinateur. Réessayez.",
     "checkRepositories": "Vérifiez les paramètres des dépôts du projet, puis réessayez.",
     "placeholder": "Demandez au coordinateur",
     "noMessages": "Aucun message pour l’instant.",
     "terminalWaits": "Le terminal du coordinateur s’affiche ici dès qu’il démarre.",
-    "started": "{agent} démarré sur {title}, après votre accord",
+    "started": "{agent} démarré sur {title}, après votre approbation",
     "messages": "Messages",
     "replyFrom": "{sender} · {time}",
     "reopen": "Rouvrez la page du coordinateur dans la fenêtre Cowork, puis réessayez."
@@ -1496,7 +1559,8 @@
       "refused": {
         "invalid": "Choisissez un dossier sur cet ordinateur.",
         "private": "Choisissez un dossier en dehors des données de Cowork.",
-        "overlapsCode": "Choisissez un dossier en dehors de vos dépôts et des paramètres de vos agents, car les agents y enregistrent des fichiers de mémoire sans demander."
+        "overlapsCode": "Choisissez un dossier en dehors de vos dépôts et des paramètres de vos agents, car les agents y enregistrent des fichiers de mémoire sans demander.",
+        "overlapsLibrary": "Choisissez un dossier en dehors du dossier de la bibliothèque de chaque projet, car Cowork liste comme pages du projet les fichiers de mémoire que les agents y enregistrent."
       }
     },
     "dialog": {
@@ -1515,12 +1579,12 @@
     "for": "Pour",
     "allProjects": "tous vos projets",
     "editSkills": "Modifier dans Compétences",
-    "intro": "Chaque type de travail correspond à une compétence. Sa ligne définit les choix de « Démarrer le travail » avec les mêmes menus que la zone de démarrage, ainsi que le mode initial des nouveaux éléments de travail.",
+    "intro": "Chaque type de travail correspond à une compétence. Sa ligne définit les choix de « Planification » avec les mêmes menus que la zone de démarrage, ainsi que le mode initial des nouveaux éléments de travail.",
     "projectPriority": "La ligne propre à ce projet a priorité sur votre ligne commune à tous les projets.",
     "enginePriority": "Une ligne de ce tableau a priorité sur les réglages par défaut du mode Code du projet.",
     "kind": "Type",
     "skill": "Compétence",
-    "startPicks": "Programme de l’agent, modèle et effort pour « Démarrer le travail »",
+    "startPicks": "Programme de l’agent, modèle et effort pour « Planification »",
     "startsIn": "Mode initial",
     "manual": "Manuel",
     "auto": "Auto",
@@ -1575,7 +1639,7 @@
   },
   "permission": {
     "claudeLine": "Autorisations : {mode}, d’après vos paramètres Claude Code.",
-    "claudeLineUntilGo": "Autorisations : {mode} jusqu’à votre accord sur le plan, d’après vos paramètres Claude Code.",
+    "claudeLineUntilGo": "Autorisations : {mode} jusqu’à ce que vous approuviez le plan, d’après vos paramètres Claude Code.",
     "claudeBuiltin": "Autorisations : la valeur par défaut intégrée de Claude Code (mode auto à partir de la v2.1.283).",
     "claudeFallbackMode": "Autorisations : {mode}, car aucun de vos fichiers de paramètres Claude Code ne définit un mode que Claude Code applique.",
     "claudeUnknownNotJson": "Autorisations : inconnues, car {file} n’est pas un JSON valide. Claude Code ignore ce fichier, donc l’agent ne peut pas démarrer tant que vous ne l’avez pas corrigé.",
@@ -1594,13 +1658,13 @@
     "codexManaged": "{file}, que définit un administrateur, a priorité sur {userFile} pour {keys}.",
     "codexManagedApproval": "{file}, que définit un administrateur, a priorité sur {userFile} pour {keys}. Son {setting} a aussi priorité sur « Demander dans la boîte de réception pour cet agent ».",
     "codexManagedProfile": "Avec « Demander dans la boîte de réception pour cet agent », Codex exécute toujours {agent} avec {setting}. {file}, que définit un administrateur, a priorité sur le bac à sable que transmet Cowork.",
-    "codexManagedProfileAfterGo": "Après votre accord sur le plan, Codex exécute toujours {agent} avec {setting}. {file}, que définit un administrateur, a priorité sur {after}.",
+    "codexManagedProfileAfterGo": "Une fois que vous avez approuvé le plan, Codex exécute toujours {agent} avec {setting}. {file}, que définit un administrateur, a priorité sur {after}.",
     "codexManagedSandbox": "Avec « Demander dans la boîte de réception pour cet agent », Codex exécute {agent} en lecture seule. Un administrateur définit {setting} dans {file}, et Codex exécute alors tout autre bac à sable en lecture seule.",
-    "codexManagedSandboxAfterGo": "Après votre accord sur le plan, Codex exécute toujours {agent} en lecture seule. Un administrateur définit {setting} dans {file}, et Codex exécute alors tout autre bac à sable en lecture seule.",
-    "engineLine": "Autorisations : {readOnly} (mode plan) jusqu’à votre accord sur le plan, puis {mode}, d’après les paramètres du projet Code.",
+    "codexManagedSandboxAfterGo": "Une fois que vous avez approuvé le plan, Codex exécute toujours {agent} en lecture seule. Un administrateur définit {setting} dans {file}, et Codex exécute alors tout autre bac à sable en lecture seule.",
+    "engineLine": "Autorisations : {readOnly} (mode plan) jusqu’à ce que vous approuviez le plan, puis {mode}, d’après les paramètres du projet Code.",
     "engineReadOnly": "Autorisations : {mode}, car {agent} ne modifie pas de code.",
     "recommended": "Recommandé pour {agent} : {setting}.",
-    "recommendedUntilGo": "Recommandé pour {agent} : {setting}, puis {after} après votre accord sur le plan.",
+    "recommendedUntilGo": "Recommandé pour {agent} : {setting}, puis {after} une fois le plan approuvé.",
     "autoNote": "Dans le mode d’autorisation auto de Claude Code, un classificateur décide au lieu de vous demander, donc la boîte de réception affiche peu ou pas de demandes d’autorisation de cet agent.",
     "dontAsk": "Votre Claude Code est en mode dontAsk : il refuse tout ce qui demanderait une autorisation. La boîte de réception ne reçoit aucune demande d’autorisation de {agent}.",
     "claudeSkipsAsks": "Cet agent s’exécute sans les demandes de Claude Code, donc la boîte de réception n’en reçoit aucune de sa part, sauf pour ses outils Linear et GitHub et {push}, qui demandent toujours d’abord.",
@@ -1676,7 +1740,6 @@
     "note": "Votre note : « {note} »",
     "byAuto": "{answer} · par Auto",
     "kinds": {
-      "sign_off": "Validation",
       "picks": "Choix"
     },
     "answers": {
@@ -1689,7 +1752,7 @@
       "not_now": "Pas maintenant",
       "sign_off": "Validé",
       "send_back": "Renvoyé",
-      "plan_accepted": "Plan approuvé",
+      "plan_accepted": "Approuvé",
       "rerun": "Relancé",
       "approve_review_edits": "Modifications approuvées",
       "keep": "Conservé",
@@ -1769,6 +1832,10 @@
       "undo": "Annuler",
       "undoRefused": "Cet élément à faire a changé depuis que vous l’avez ajouté, donc il reste.",
       "undoFailed": "Impossible d’annuler. L’élément à faire est toujours dans la boîte de réception."
+    },
+    "coordinator": {
+      "asks": "Ajouter demande aussi à {coordinator} de suggérer son type de travail, son modèle et sa profondeur.",
+      "queues": "{coordinator} n’accepte pas encore de texte saisi. La demande attend dans sa file d’envoi."
     }
   },
   "sendRecord": {

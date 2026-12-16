@@ -10,6 +10,7 @@ import {
   type HostedHarness,
   type HostedTabSpawned,
   type HostedTabExit,
+  type HostedTraySendAnswer,
   type CoworkTools,
   type LaunchFailedReason,
   type PluginSkill,
@@ -21,7 +22,8 @@ import { makesBranch, type BranchCheckAnswer, type BranchTarget } from '../../sh
 import { codexRecommendation, effectiveClaudeMode, type PermissionAgent } from '../../shared/factory-permission';
 import type {
   CodexCheckout, EndAgentResult, ExtraFolderUnavailable, HeldBranch, HeldSetup, HostedAgentInfo, LaunchOptions, LaunchRefusal, LaunchResult,
-  MindsHubNotice, ResumeFailure, ResumeResult, SetupAction, StartAgainIntent, StartAgainRow, StoppedLaunch, TerminalChunk, TerminalPage,
+  LibraryFolderOverlap, MindsHubNotice, ResumeFailure, ResumeResult, SetupAction, StartAgainIntent, StartAgainRow, StoppedLaunch, TerminalChunk,
+  TerminalPage,
   TerminalSize,
 } from '../../shared/factory-launch';
 import type { LaunchCheck, LaunchCheckContext } from '../../shared/factory-launch-checks';
@@ -35,10 +37,11 @@ import type { ClaudeProcess } from './agent-list';
 import { STOP_PROMPT_NOT_TYPED, typeStopPrompt, type CleanupHolder, type StopTerminal } from './agent-stop';
 import { buildAskRules } from './ask-rules';
 import type { FactoryBranch } from './branch';
-import type { LaunchPreflight } from './launch-checks';
+import type { LaunchPreflight, ShellRead } from './launch-checks';
 import { MindsHubLaunchError, type TerminalToken } from '../coding-anthropic';
 import { TERMINAL_ENV, withWorktreePorts } from './launch-env';
-import { relaunchNoReason, sidecarTakesConfigDir, type CallResult, type GoCheckNo, type LaunchClient, type TokenHashes } from './launch-client';
+import { relaunchNoReason, sidecarTakesConfigDir, type CallResult, type GoCheckNo, type LaunchClient, type ReopenResult, type TokenHashes } from './launch-client';
+import { parseTraySendAnswer } from './tray-send';
 import { ARGS_REFUSAL_REASONS, buildClaudeArgs, claudeBypassAvailable, type ClaudeArgsInput, type UltracodeCarrier } from './launch-args';
 import {
   buildCodexArgs, buildCodexResumeArgs, codexAskFirstArgs, codexTrustArgs, type CodexArgsResult, type CodexSessionInput,
@@ -69,7 +72,7 @@ import { buildRelaunchArgs } from './resume-args';
 import type { AgentRestart, HeldGoStart } from './plan-restart';
 import type { TranscriptMode } from './transcript-mode';
 import { screenOf, type ScreenRead, type ScreenSnapshot, type ScreenUnread } from './claude-screen';
-import { buildSessionSettings, memoryFolderReachesConfig, type SessionTelemetry } from './session-settings';
+import { buildSessionSettings, folderReachesAgentConfig, memoryFolderReachesConfig, type SessionTelemetry } from './session-settings';
 import { TerminalBuffer } from './terminal-buffer';
 import { mayTakeBack, type EditorMode, type PromptInput, type RedirectCounter, type SendContext, type TakeBackKey } from './redirects';
 import { RESTORE_WATCHES_MAX, type RestoreArm, type RestoreReportKind } from './restore-watch';
@@ -318,8 +321,10 @@ export interface FactoryLauncherDeps {
   readonly currentScope: () => string | null;
   readonly generation: () => string | null;
   /* The launch checks for `harness`'s CLI, Claude Code when absent; with a
-     context, those that depend on the start's project and agent too. */
-  readonly preflight: (harness?: HostedHarness, context?: LaunchCheckContext) => Promise<LaunchPreflight>;
+     context, those that depend on the start's project and agent too. With
+     `fresh`, the login shell is read again rather than taken from the
+     cached read (runLaunchPreflight() in launch-checks.ts). */
+  readonly preflight: (harness?: HostedHarness, context?: LaunchCheckContext, shellRead?: ShellRead) => Promise<LaunchPreflight>;
   /* The checks that depend on the start's project and agent alone. */
   readonly projectChecks: (context: LaunchCheckContext) => Promise<readonly LaunchCheck[]>;
   /* Absent, a Codex go fails before anything is written. */
@@ -389,7 +394,7 @@ export interface FactoryLauncherDeps {
      agent, with both false, once the sidecar recorded the end. The send
      queue (send-queue.ts) keeps a resumable agent's items and drains the
      others. The Chat's unsent text (chat-drafts.ts) stays while the agent
-     comes back, as a trust step's Start again brings it back, and goes
+     comes back, as a trust step's Start or Resume brings it back, and goes
      otherwise. A call may repeat for one end. */
   readonly agentEnded?: (sessionId: string, resumable: boolean, comesBack: boolean) => void;
   /* Called when a `claude` spawns or exits, so the agent-list poll
@@ -539,7 +544,10 @@ export interface FactoryLauncher {
      launch, `seq`. Refused while the session has a live process or a start
      under way, and while Cowork quits or stops its agents. */
   relaunch(sessionId: string, options: RelaunchOptions): Promise<ResumeResult>;
-  /* Start again after a Codex tab's trust step: once Codex trusts Cowork's
+  /* The conversation of the current scope's Claude Code tab of the session
+     that exited, or null when this run holds none, as after a restart. */
+  heldConversation(sessionId: string): HeldConversation | null;
+  /* A Codex tab's trust step's Start or Resume: once Codex trusts Cowork's
      hooks, stops the trust process, keeping its worktrees, and starts the
      agent with its start line, or resumes it (HostedTab.afterTrust). When
      this run holds no tab of the agent, as after a restart, `row` names the
@@ -592,6 +600,33 @@ export interface RelaunchOptions {
   readonly announce: boolean;
   /* The session's newest launch, which the sidecar requires. */
   readonly seq: number;
+  /* The user's Reopen of an ended writer with a Proposed tray send's notes
+     (intent `reopen`): the relaunch posts HOSTED_TAB_REOPEN_PATH with the
+     send's id in place of the relaunch route. The writer starts with the
+     send's message as its prompt, after `--` for Claude Code and behind the
+     conversation's id for `codex resume`. */
+  readonly reopen?: ReopenWith;
+}
+
+export interface ReopenWith {
+  readonly sendId: string;
+}
+
+/* The conversation this run's tab of a Claude Code session last ran, for the
+   transcript check before a reopen: the launch, the conversation id the tab
+   started with, and the Claude profile the sidecar recorded for it. */
+export interface HeldConversation {
+  readonly launchSeq: number;
+  readonly harnessSessionId: string;
+  readonly claudeConfigDir: string | null;
+}
+
+/* The prompt a reopened writer of `harness` starts with: the message of the
+   send it reopens for, still `proposed`, or null when the answer names
+   another send or harness, or carries no message. */
+function reopenPrompt(send: HostedTraySendAnswer | null, sendId: string, harness: 'claude_code' | 'codex_tab'): string | null {
+  if (!send || send.send_id !== sendId || send.harness !== harness || send.delivered !== 'proposed' || !send.parts.length) return null;
+  return send.parts.map((part) => part.text).join('');
 }
 
 const LOGGER = 'main.factory.launch';
@@ -609,7 +644,8 @@ const ANTON_RECOVERY_POLL_MS = 750;
 const LAUNCH_ENDED: LaunchResult = { ok: false, refusal: { code: 'go_refused', go: 'go_cancelled' } };
 /* A screen read of a terminal that no longer runs. */
 const HOST_GONE: ScreenRead = { kind: 'unread', reason: 'host_gone' };
-/* What Start again answers while Codex doesn't trust Cowork's hooks. */
+/* What a trust step's Start or Resume answers while Codex doesn't trust
+   Cowork's hooks. */
 const START_AGAIN_REFUSALS = {
   untrusted: 'hooks_untrusted',
   not_listed: 'hooks_not_listed',
@@ -657,13 +693,13 @@ interface HostedTab {
   savedVisible: boolean;
   exit: HostedTabExit | null;
   exitSaved: boolean;
-  /* A Codex trust step that exited alone, whose worktrees wait for Start
-     again; End releases them. */
+  /* A Codex trust step that exited alone, whose worktrees wait for its
+     Start or Resume; End releases them. */
   keptForStartAgain?: boolean;
-  /* What a Codex trust step's Start again relaunches with: `start_again`
-     for a trust step that still owes the go's start line, `resume` for one
-     a relaunch opened in place of `codex resume` because Codex didn't trust
-     Cowork's hooks. */
+  /* What a Codex trust step's Start or Resume relaunches with: `start_again`
+     (Start) for a trust step that still owes the go's start line, `resume`
+     (Resume) for one a relaunch opened in place of `codex resume` because
+     Codex didn't trust Cowork's hooks. */
   afterTrust?: StartAgainIntent;
   row: HostedTabSpawned;
   /* Where `claude` reads its editor mode, or null for a Codex tab, which
@@ -737,6 +773,13 @@ interface SessionFilesRequest {
      for none. */
   readonly autoMemoryDirectory: string | null;
   readonly pluginSkills: readonly PluginSkill[];
+  /* Every Project's Library folder on this desktop, as the go or relaunch
+     answer names them (checkLibraryFolders). */
+  readonly libraryFolders: readonly string[];
+  /* The environment the tab's settings and permission reads take: `env`
+     before the worktree ports, with a hosted tab's own CLAUDE_CONFIG_DIR.
+     The Library folder check reads the tab's config folders from it. */
+  readonly settingsEnv: Readonly<Record<string, string>>;
 }
 
 /* What a Codex go decides before the go check. The spawn reads
@@ -771,7 +814,7 @@ interface CodexSpawn extends Omit<TabSpawn, 'telemetry' | 'cliPath' | 'args' | '
   readonly memoryMd: string;
   /* A relaunch rewrites the folder that is already there. */
   readonly rewrite: boolean;
-  /* What a trust step's Start again relaunches with (HostedTab.afterTrust). */
+  /* What a trust step's Start or Resume relaunches with (HostedTab.afterTrust). */
   readonly afterTrust: StartAgainIntent;
   /* The agent whose recommended setting an ask-first agent gets, or null. */
   readonly askFirstAgent: PermissionAgent | null;
@@ -779,16 +822,19 @@ interface CodexSpawn extends Omit<TabSpawn, 'telemetry' | 'cliPath' | 'args' | '
      restore or a Resume reopens by id (the relaunch answer's plan_approved,
      which parseRelaunchAnswer takes only for an ask-first agent that writes
      code). It gives the agent's after-approval setting, past a trust step
-     only: a trust step passes the starting setting. A go, a reopen and Start
-     again pass false. */
+     only: a trust step passes the starting setting. A go, a reopen and a
+     trust step's Start or Resume pass false. */
   readonly planApproved: boolean;
-  /* The arguments of a launch past its trust step: a go's or Start again's
-     start line, or a restore's resume. */
+  /* The arguments of a launch past its trust step: the start line of a go
+     or of a trust step's Start, or a restore's resume. */
   readonly args: (session: CodexSessionInput) => CodexArgsResult;
   /* The Project's extra folders the launcher checked, which follow the
      worktrees on the --add-dir line and in cowork.rules' push folders. The
      trust step passes no folder. */
   readonly extraFolders: readonly string[];
+  /* Every Project's Library folder on this desktop, as the go or relaunch
+     answer names them (checkLibraryFolders). */
+  readonly libraryFolders: readonly string[];
   /* Called once the session folder is written, so a failure removes it. */
   readonly written?: (folder: string) => void;
 }
@@ -846,12 +892,17 @@ type FoldersCheck =
   | { readonly kind: 'refused'; readonly failure: WorktreesFailure | null }
   | { readonly kind: 'unreachable'; readonly failure: WorktreesFailure };
 
+/* Why a relaunch launched nothing, as relaunchAgent's `no` answers it:
+   every reason but the two whose answer carries more than a folder or a
+   skill. */
+type RelaunchFailure = Exclude<ResumeFailure, 'mindshub_unavailable' | 'library_folder_overlaps_config'>;
+
 /* A relaunch's folders are not back. The reason names the restore route's
    error, as `restore_<error>`. */
 class FoldersNotBack extends Error {
-  readonly reason: Exclude<ResumeFailure, 'mindshub_unavailable'>;
+  readonly reason: RelaunchFailure;
   constructor(readonly check: Exclude<FoldersCheck, { readonly kind: 'back' }>) {
-    const reason: Exclude<ResumeFailure, 'mindshub_unavailable'> = check.failure ? `restore_${check.failure.error}` : 'worktree_failed';
+    const reason: RelaunchFailure = check.failure ? `restore_${check.failure.error}` : 'worktree_failed';
     super(reason);
     this.reason = reason;
   }
@@ -869,6 +920,35 @@ class ExtraFolderUnavailableError extends LaunchStepFailed {
   constructor(readonly folder: string) {
     super('extra_folder_unavailable');
   }
+}
+
+/* One of the tab's agent config folders is, holds or sits inside a
+   Project's Library folder, and `overlap` names both (checkLibraryFolders).
+   Nothing started. The sidecar hears spawn_failed, as for
+   SpawnChecksRefused, and reopens a go's ask, and the window hears
+   library_folder_overlaps_config with the folders. A relaunch it stops
+   leaves the agent restorable, as a missing extra folder does. */
+class LibraryFolderOverlapsConfig extends LaunchStepFailed {
+  constructor(readonly overlap: LibraryFolderOverlap) {
+    super('spawn_failed');
+  }
+}
+
+/* The first of `libraryFolders`, every Project's Library folder on this
+   desktop, that Claude Code's config folder, its plugins folder, Codex's
+   home or ~/.agents, as the tab's environment `env` names them, is, holds
+   or sits inside, with that config folder (folderReachesAgentConfig() in
+   session-settings.ts), or null when none does. The sidecar refuses such a
+   Library folder as its own environment names those folders, and the tab's
+   login shell can move them. Claude Code and Codex write their own files
+   there with no ask, a listing would add those as pages, and a page edit
+   would change the agent's settings. A folder beside them is fine. */
+function libraryFolderOverlap(libraryFolders: readonly string[], env: Readonly<Record<string, string>>): LibraryFolderOverlap | null {
+  for (const libraryFolder of libraryFolders) {
+    const reached = folderReachesAgentConfig(libraryFolder, env, homedir());
+    if (reached !== null) return { libraryFolder, configFolder: reached.configFolder };
+  }
+  return null;
 }
 
 /* The window's refusal for the go check's. A refused extra folder names
@@ -930,7 +1010,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     sessionId: string;
     refusal: HeldSetup;
     openedSeq?: number;
-    resume(action: SetupAction): Promise<LaunchResult>;
+    resume(action: SetupAction, skillWarningRevision?: string): Promise<LaunchResult>;
     cancel(): Promise<void>;
   }>();
   /* The last branch refusal of each ask's start, so a card that remounts
@@ -952,7 +1032,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   /* The Ends under way, from the post to the sidecar to the release. A quit
      waits for them too, so the release of a tab the quit stopped lands in the
      quit's own save. */
-  const endsUnderway = new Set<Promise<EndAgentResult>>();
+  const endsUnderway = new Map<Promise<EndAgentResult>, { scope: string | null; sessionId: string }>();
   const startTimeoutMs = deps.startTimeoutMs ?? START_TIMEOUT_MS;
   const claudeExitWaitMs = deps.claudeExitWaitMs ?? CLAUDE_EXIT_WAIT_MS;
   const recent: HostedTab[] = [];
@@ -978,6 +1058,14 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   /* How many stops have begun (stopCount). */
   let stopEpoch = 0;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  /* Whether the last Library folder check stopped its launch
+     (checkLibraryFolders). The check reads the tab's config folders from
+     the login shell's read, which desktop main caches, and the user moves a
+     config folder out of a Library folder in the shell's startup file. So
+     while it is set, a go's and a relaunch's preflight read the shell again,
+     fresh (launchPreflight), and the next try sees the change with no
+     restart. A launch the check lets through clears it. */
+  let libraryFolderStopped = false;
 
   function scheduleRetry(): void {
     if (retryTimer || deps.quitting()) return;
@@ -1425,10 +1513,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
      the page offers no Resume. It, and every other stop, releases the
      worktrees once claude is gone. A Codex trust step that exits alone, as
      the user quits Codex after trusting its hooks, keeps its worktrees for
-     Start again, and offers no Resume. Its receipt says what happened, as
-     any other's does: the sidecar reads the exit of a process whose spawn
-     record said trust_step as the trust step's, whatever its code, and
-     leaves the agent Stopped with its folders
+     its Start or Resume, and offers no other Resume. Its receipt says what
+     happened, as any other's does: the sidecar reads the exit of a process
+     whose spawn record said trust_step as the trust step's, whatever its
+     code, and leaves the agent Stopped with its folders
      (session_launches.runs_the_trust_step in cowork-server), and a quit
      leaves its launch open for the next start's restore. */
   function ended(tab: HostedTab, exitCode: number | null, cause: EndCause = 'asked'): Promise<void> {
@@ -1467,7 +1555,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   /* Whether an exited tab's agent comes back: a tab that stopped for a quit,
      a stop that keeps its row or a relaunch comes back with the next start,
      one whose process exited alone offers Resume, and a trust step that
-     exited alone offers Start again. */
+     exited alone offers its Start or Resume. */
   function comesBack(tab: HostedTab): boolean {
     return tab.exit?.quitting === true || tab.info.resumable === true || tab.keptForStartAgain === true;
   }
@@ -1520,12 +1608,36 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return { choice: 'cowork', sidecarPort: port, token: tokens.telemetry };
   }
 
+  /* Stops a launch when one of the tab's agent config folders, as its
+     environment `env` names them, is, holds or sits inside one of
+     `libraryFolders` (libraryFolderOverlap()). The warning names no path;
+     only the window hears the folders. */
+  function checkLibraryFolders(sessionId: string, libraryFolders: readonly string[], env: Readonly<Record<string, string>>): void {
+    const overlap = libraryFolderOverlap(libraryFolders, env);
+    libraryFolderStopped = overlap !== null;
+    if (overlap === null) return;
+    diagnostic(LOGGER, 'WARNING', 'factory_library_folder_overlaps_config', { session_id: sessionId });
+    throw new LibraryFolderOverlapsConfig(overlap);
+  }
+
+  /* A go's or a relaunch's checks and tab environment. After the Library
+     folder check stopped a launch, the login shell is read again, fresh
+     (libraryFolderStopped). The context goes only when set, as the
+     window's own read sends it. */
+  function launchPreflight(harness: HostedHarness, context?: LaunchCheckContext): Promise<LaunchPreflight> {
+    if (libraryFolderStopped) return deps.preflight(harness, context, { fresh: true });
+    return context ? deps.preflight(harness, context) : deps.preflight(harness);
+  }
+
   /* The settings and files a spawn writes into its session folder, for a go
      and every relaunch alike. The sidecar checks the memory folder against
      the config folders its own environment names, and the tab's environment
      may name others, so a folder that reaches the tab's agent config goes
-     from settings.json here, with a warning that names no path. */
+     from settings.json here, with a warning that names no path. For the
+     same reason a Library folder over the tab's agent config folders stops
+     the spawn here, before anything is written (checkLibraryFolders). */
   function sessionFiles(request: SessionFilesRequest): { telemetry: SessionTelemetry; contents: SessionFolderContents } {
+    checkLibraryFolders(request.sessionId, request.libraryFolders, request.settingsEnv);
     const telemetry = sessionTelemetry(request.telemetryChoice, request.tokens);
     const memoryFolder = request.autoMemoryDirectory;
     const reachesConfig = memoryFolder !== null && memoryFolderReachesConfig(memoryFolder, request.env, homedir());
@@ -1655,10 +1767,13 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
      worktree, the session folder for the bridge, the headers helper, the
      arguments, and the tokens in Codex's environment, which the commands
      Codex runs see blank. The trust step writes the rules and the folder
-     too, so Start again finds them. */
+     too, so its Start or Resume finds them. */
   async function spawnCodex(spawn: CodexSpawn): Promise<{ tab: HostedTab; registrationWrite: Promise<void> }> {
     const codexDeps = deps.codex;
     if (!codexDeps) throw new LaunchStepFailed('spawn_failed');
+    /* Before anything is written, the trust step's files too: Codex writes
+       in its home from its first start. */
+    checkLibraryFolders(spawn.info.sessionId, spawn.libraryFolders, spawn.env);
     const { accountHome, folder, tokens, codex } = spawn;
     /* The spawn reads Codex's config files once, here, for the launch's
        arguments and its ask-first flags. The folder exists now, so the same
@@ -2055,7 +2170,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           folder = sessionFolderPath(accountHome, sessionId);
           if (codex) {
             /* The full launch's arguments, the trust step's too, so a start
-               line Start again would refuse fails here. */
+               line the trust step's Start would refuse fails here. */
             const check = codexGoArgs(answer)({
               accountHome, sessionFolder: folder, askServers: codex.askServers, apps: codex.apps, telemetry: { choice: 'user_exporter' },
               extraDirs: [], extraFolders: [], askFirst: [],
@@ -2119,7 +2234,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
                Codex tab's ask-first agent is its flow agent, at the go as at
                every relaunch. */
             askFirstAgent: answer.ask_first ? flowAgent : null, planApproved: false,
-            args: codexGoArgs(answer), extraFolders, visible: true, announce: true, assertActive,
+            args: codexGoArgs(answer), extraFolders, libraryFolders: answer.library_folders, visible: true, announce: true, assertActive,
             forked: (host) => { pendingHost = host; },
             written: (path) => { writtenFolder = path; },
             info: {
@@ -2179,12 +2294,17 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         await checkExtraFolders(sessionId, answer.extra_folders);
         const extraFolders = await extraFoldersBeside(answer.extra_folders, [working.path, ...extraDirs]);
         assertActive();
-        const args = buildClaudeArgs({ ...argsInput(answer, harnessSessionId, folder, [...extraDirs, ...extraFolders], coworkTools), pluginDisabled });
+        const projectSkillsOff = pluginDisabled || coworkTools === 'none';
+        const startLine = projectSkillsOff ? answer.start_line_without_plugin ?? answer.start_line : answer.start_line;
+        const args = buildClaudeArgs({
+          ...argsInput(answer, harnessSessionId, folder, [...extraDirs, ...extraFolders], coworkTools), startLine, pluginDisabled,
+        });
         if (!args.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[args.refused]);
         const files = sessionFiles({
           sessionId, accountHome, folder, env: agentEnv, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
-          ultracode: args.ultracode, memoryMd: answer.memory_md, autoMemoryDirectory: answer.auto_memory_directory,
-          pluginSkills,
+          ultracode: args.ultracode, memoryMd: projectSkillsOff ? answer.memory_without_plugin ?? answer.memory_md : answer.memory_md,
+          autoMemoryDirectory: answer.auto_memory_directory,
+          pluginSkills, libraryFolders: answer.library_folders, settingsEnv,
         });
         const paths = sessionFilePaths(folder);
         const written = await deps.writeFolder(paths, files.contents);
@@ -2214,6 +2334,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         return launchResult(spawned.tab);
       } catch (error) {
         if (error instanceof ExtraFolderUnavailableError) return await fail(error.reason, { code: 'extra_folder_unavailable', folder: error.folder });
+        if (error instanceof LibraryFolderOverlapsConfig) {
+          return await fail(error.reason, { code: 'library_folder_overlaps_config', overlap: error.overlap });
+        }
         if (error instanceof MindsHubLaunchError) return await fail('tokens_failed', { code: 'mindshub_unavailable', reason: error.message });
         const failed = await fail(error instanceof LaunchStepFailed ? error.reason : 'spawn_failed');
         /* The sidecar reopened the ask, so its next Start makes a new go. */
@@ -2227,7 +2350,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   }
 
   async function launchService(harness: ServiceHarness, scope: string, askId: string, key: string, workItemId: string, openedSeq: number,
-    uiLocale: SupportedLocale | null, confirmationCurrent: () => boolean, branched?: BranchTarget, target?: WorktreeTarget): Promise<LaunchResult> {
+    uiLocale: SupportedLocale | null, confirmationCurrent: () => boolean, initialSkillWarningRevision?: string,
+    branched?: BranchTarget, target?: WorktreeTarget): Promise<LaunchResult> {
     /* A retry after a lost reply or a desktop restart must address the same
        prepared worktree. The opening is unique within its store. The worktree
        API accepts UUIDv4-shaped session IDs. */
@@ -2244,7 +2368,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       await release(sessionId, scope);
       if (tookFrom) await giveBack(tookFrom);
     }
-    async function proceed(action?: SetupAction): Promise<LaunchResult> {
+    async function proceed(action?: SetupAction, skillWarningRevision?: string): Promise<LaunchResult> {
       const generation = deps.generation();
       const active = () => confirmationCurrent() && generation !== null && deps.generation() === generation && deps.currentScope() === scope
         && !stopping && !deps.quitting() && !abort.signal.aborted;
@@ -2338,6 +2462,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         const go = await deps.client.goCheck({
           ask_id: askId, expected_opened_seq: openedSeq, session_id: sessionId,
           harness, harness_version: null, telemetry: 'cowork',
+          ...(skillWarningRevision && { skill_warning_revision: skillWarningRevision }),
           ...(setup && !setup.ok && action === 'start_anyway' && { allow_failed_setup: true }),
         }, uiLocale);
         if (!active()) return harness === 'anton' ? unconfirmed : unavailable;
@@ -2359,7 +2484,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         preparing.delete(sessionId);
       }
     }
-    return proceed();
+    return proceed(undefined, initialSkillWarningRevision);
   }
 
   async function run(scope: string, askId: string, key: string, action: SetupAction | undefined, options: LaunchOptions, confirmationCurrent: () => boolean): Promise<LaunchResult> {
@@ -2369,7 +2494,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const held = heldSetups.get(key);
     if (held) {
       if (expected !== undefined && expected !== held.openedSeq) return { ok: false, refusal: { code: 'go_refused', go: 'go_changed' } };
-      return action ? held.resume(action) : { ok: false, refusal: held.refusal };
+      return action ? held.resume(action, options.skillWarningRevision) : { ok: false, refusal: held.refusal };
     }
     if (action) return { ok: false, refusal: { code: 'go_refused', go: 'go_not_found' } };
     // A confirmed receipt belongs to one approval. A later opening on the
@@ -2419,11 +2544,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         if (refused) return refused;
       }
       return launchService(options.antonWorkItemId ? 'anton' : 'codex_engine', scope, askId, key, serviceItem, expected, uiLocale,
-        confirmationCurrent, branch, options.worktree);
+        confirmationCurrent, options.skillWarningRevision, branch, options.worktree);
     }
     const harness = options.harness ?? 'claude_code';
-    /* The context goes only when set, as the window's own read sends it. */
-    const preflight = await (options.checkContext ? deps.preflight(harness, options.checkContext) : deps.preflight(harness));
+    const preflight = await launchPreflight(harness, options.checkContext);
     if (needsReview(preflight.checks, options.acknowledgedWarnings ?? []) || !preflight.launch) {
       return { ok: false, refusal: { code: 'checks', checks: preflight.checks } };
     }
@@ -2463,6 +2587,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     }
     const go = await deps.client.goCheck({
       ask_id: askId, session_id: sessionId, telemetry, harness_version: preflight.harnessVersion,
+      ...(options.skillWarningRevision && { skill_warning_revision: options.skillWarningRevision }),
       ...(harness !== 'claude_code' && { harness }),
       ...(codex?.trustStep && { trust_step: true }),
       ...(shellEffortOverride && { shell_effort_override: shellEffortOverride }),
@@ -2486,17 +2611,16 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       options.worktree, codex, options.acknowledgedWarnings ?? [], confirmationCurrent);
   }
 
-  async function endAgent(sessionId: string, askIds: readonly string[] | null): Promise<EndAgentResult> {
-    const scope = deps.currentScope();
+  async function endAgent(sessionId: string, askIds: readonly string[] | null, scope: string | null): Promise<EndAgentResult> {
     if (!scope) return { ok: false, reason: 'failed' };
-    /* End removes the restorable row. Read it first when this app run never
-       saw the tab, so its ignored Codex folders go before releasing its lease. */
+    /* The sidecar cleans the session's recorded worktree on End. Earlier
+       sidecars need a local cleanup too when their restore list has the path. */
     let recoveredCodexWorktree: string | undefined;
     if (!tabs.has(sessionId) && !preparing.has(sessionId)) {
-      const result = await deps.client.restorableTabs(true);
-      if (!result.ok || deps.currentScope() !== scope) return { ok: false, reason: 'failed' };
-      const row = result.tabs.find(tab => tab.session_id === sessionId && tab.harness === 'codex_tab');
-      if (row?.worktree && row.cwd) recoveredCodexWorktree = row.cwd;
+      const result = await deps.client.restorableTabs(true).catch(() => null);
+      if (deps.currentScope() !== scope) return { ok: false, reason: 'failed' };
+      const row = result?.ok && result.tabs.find(tab => tab.session_id === sessionId && tab.harness === 'codex_tab');
+      if (row && row.worktree && row.cwd) recoveredCodexWorktree = row.cwd;
     }
     let recorded = await deps.client.endSession(sessionId, askIds);
     // A post with no answer or a 5xx may still have ended the agent. A
@@ -2533,10 +2657,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       await ended(tab, null);
       /* A tab that stopped for the quit kept its worktrees for a restore, one
          whose process exited alone kept them for a Resume, and a trust step
-         that exited alone kept them for Start again. The end rules all three
-         out, so they go. The release names no launch: a relaunch whose
-         answer was lost may have written a newer one than this run knows,
-         and the sidecar resolves the launch the end closed. */
+         that exited alone kept them for its Start or Resume. The end rules
+         all three out, so they go. The release names no launch: a relaunch
+         whose answer was lost may have written a newer one than this run
+         knows, and the sidecar resolves the launch the end closed. */
       if (comesBack(tab)) {
         tab.keptForStartAgain = false;
         clearResume(tab);
@@ -2649,17 +2773,21 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   }
 
   async function relaunchAgent(scope: string, sessionId: string, options: RelaunchOptions, abort: AbortController): Promise<ResumeResult> {
-    /* `status` is the restore route's, when its answer is the reason.
-       `folder` is the extra folder that stopped the relaunch, and `skill`
+    /* Logs why nothing relaunched. `status` is the restore route's, when
+       its answer is the reason. */
+    const logNo = (reason: Exclude<ResumeFailure, 'mindshub_unavailable'>, status: number | null): void => {
+      diagnostic(LOGGER, 'WARNING', 'factory_relaunch_failed', { session_id: sessionId, intent: options.intent, relaunch_reason: reason, status });
+    };
+    /* `folder` is the extra folder that stopped the relaunch, and `skill`
        the skill the sidecar refused, which only the window hears, each null
        when the sidecar's refusal named none. Only a restore keeps a folder
        notice: a Resume or a reopen answers the agent's page, which shows the
        refusal itself. */
     const no = (
-      reason: Exclude<ResumeFailure, 'mindshub_unavailable'>, status: number | null = null, folder: string | null = null,
+      reason: RelaunchFailure, status: number | null = null, folder: string | null = null,
       skill: RefusedSkill | null = null, dependency?: { readonly slug?: string | null; readonly chain?: readonly string[] },
     ): ResumeResult => {
-      diagnostic(LOGGER, 'WARNING', 'factory_relaunch_failed', { session_id: sessionId, intent: options.intent, relaunch_reason: reason, status });
+      logNo(reason, status);
       if (reason === 'skill_unavailable') return { ok: false, reason, skill };
       if (reason === 'skill_missing' || reason === 'skill_cycle') return { ok: false, reason, ...dependency };
       if (reason !== 'extra_folder_unavailable') return { ok: false, reason };
@@ -2672,7 +2800,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     /* Before the sidecar answers, an End that lands releases the worktrees
        here: End found a start under way, which owns them. The launch may
        have moved, so the release names none. */
-    const refused = async (reason: Exclude<ResumeFailure, 'mindshub_unavailable'>): Promise<ResumeResult> => {
+    const refused = async (reason: RelaunchFailure): Promise<ResumeResult> => {
       if (endedNow()) await release(sessionId, scope);
       return no(endedNow() ? 'ended' : reason);
     };
@@ -2682,7 +2810,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     if (!await flushSessionWrites(scope, sessionId)) return refused('cleanup_pending');
     if (!active()) return refused('unavailable');
     const harness = options.harness ?? 'claude_code';
-    const preflight = await deps.preflight(harness);
+    const preflight = await launchPreflight(harness);
     const launch = preflight.launch;
     if (!launch || preflight.checks.some((check) => check.level !== 'warning')) return refused('checks');
     const env: Readonly<Record<string, string>> = { ...launch.tabEnv.env, ...TERMINAL_ENV };
@@ -2693,28 +2821,35 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
        restarted holds none. */
     const heldCwd = tabs.get(sessionId)?.info.cwd ?? null;
     if (harness === 'codex_tab') {
-      /* A Start again or a Resume of this run's tab knows its folder before
-         the relaunch, so a folder Codex doesn't trust refuses it there and
-         the agent keeps its launch. Every relaunch asks whether Codex
-         trusts Cowork's hooks. */
+      /* A trust step's Start or Resume, or any other Resume, of this run's
+         tab knows its folder before the relaunch, so a folder Codex doesn't
+         trust refuses it there and the agent keeps its launch. Every
+         relaunch asks whether Codex trusts Cowork's hooks. */
       const start = await codexStart(env, { cwd: heldCwd, checkouts: [], acknowledged: [], codexPath: launch.cliPath });
       if (!start.ok) {
         return refused(start.refusal.code === 'launch_failed' ? start.refusal.reason : start.refusal.code === 'checks' ? 'checks' : 'unavailable');
       }
       codexRead = start.start;
     }
-    /* Start again waits for Codex to trust Cowork's hooks. Until then it
-       asks for a Resume, which the sidecar answers for a trust step with the
-       trust step again, so the go's start line stays owed. */
+    /* A trust step's Start (`start_again`) waits for Codex to trust Cowork's
+       hooks. Until then it asks for a resume, which the sidecar answers for
+       a trust step with the trust step again, so the go's start line stays
+       owed. */
     const intent = options.intent === 'start_again' && codexRead !== undefined && codexRead.hooks !== 'trusted' ? 'resume' : options.intent;
     const hostedProjectId = options.launchMode === 'own_login' ? undefined : options.hostedProjectId ?? currentTab(sessionId)?.hostedProjectId;
     const telemetryChoice = codexRead ? codexRead.telemetry : await launchTelemetry(env, hostedProjectId);
     if (!active()) return refused('unavailable');
-    const ask = (seq: number) => deps.client.relaunch(sessionId, {
-      intent, harness_version: preflight.harnessVersion, telemetry: telemetryChoice,
-      ...(options.launchMode && { launch_mode: options.launchMode }),
-      ...(shellEffortOverride && { shell_effort_override: shellEffortOverride }),
-    }, seq);
+    const { reopen } = options;
+    const ask = async (seq: number): Promise<ReopenResult> => (reopen
+      ? deps.client.reopen(sessionId, {
+        send_id: reopen.sendId, harness_version: preflight.harnessVersion, telemetry: telemetryChoice,
+        ...(shellEffortOverride && { shell_effort_override: shellEffortOverride }),
+      }, seq)
+      : deps.client.relaunch(sessionId, {
+        intent, harness_version: preflight.harnessVersion, telemetry: telemetryChoice,
+        ...(options.launchMode && { launch_mode: options.launchMode }),
+        ...(shellEffortOverride && { shell_effort_override: shellEffortOverride }),
+      }, seq).then(result => (result.ok ? { ...result, send: undefined } : result)));
     let seq = options.seq;
     let relaunched = await ask(seq);
     /* A relaunch whose answer was lost may have written a newer launch,
@@ -2753,6 +2888,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       return refused(relaunchNoReason(relaunched.no));
     }
     const { answer } = relaunched;
+    /* A reopen's send: a Claude Code writer's stays `proposed` with the
+       message its prompt carries, and a Codex tab's is `queued`. */
+    const reopenSend = reopen ? parseTraySendAnswer(relaunched.send) : null;
     closedRelaunchSeqs.delete(sessionId);
     /* A relaunch with no tab in this run, as a restore after Cowork
        restarted, learns the agent's folder from the answer alone. A folder
@@ -2816,16 +2954,21 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       if (answer.harness === 'codex_tab') {
         /* The checks above read the user's Codex config for a Codex tab. */
         if (!codexRead) throw new LaunchStepFailed('spawn_failed');
-        /* A relaunched trust step opens the trust step again; Start again
-           starts fresh with the go's start line; any other relaunch resumes.
-           While Codex doesn't trust Cowork's hooks, a resume opens the trust
-           step instead, with no picker and so no pick hint, and its Start
-           again resumes. No start line waits behind a trust step opened
-           here: until Codex trusts the hooks, Start again asks for a resume
-           (`intent` above), which the sidecar answers with trust_step for a
-           launch that still owes its start line. */
+        /* A relaunched trust step opens the trust step again; the trust
+           step's Start starts fresh with the go's start line; any other
+           relaunch resumes. While Codex doesn't trust Cowork's hooks, a
+           resume opens the trust step instead, with no picker and so no pick
+           hint, and its Resume resumes. No start line waits behind a trust
+           step opened here: until Codex trusts the hooks, the trust step's
+           Start asks for a resume (`intent` above), which the sidecar
+           answers with trust_step for a launch that still owes its start
+           line. */
         const trustStep = answer.trust_step || codexRead.hooks !== 'trusted';
         const startLine = answer.start_line;
+        /* A reopen's prompt is the send's message, which the sidecar answered
+           with its stored parts. */
+        const reopenMessage = reopen ? reopenPrompt(reopenSend, reopen.sendId, 'codex_tab') : null;
+        if (reopen && reopenMessage === null) throw new LaunchStepFailed('spawn_failed');
         const spawned = await spawnCodex({
           skills: answer.plugin_skills, skillWarnings: [{ code: 'codex_skills_no_repository', level: 'warning' }],
           scope, askId: null, launchSeq: answer.launch_seq, registration, accountHome, folder, tokens, env: withPorts.env,
@@ -2837,8 +2980,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
             ? codexGoArgs({ model: answer.model, effort: answer.effort, start_line: startLine })
             : (session) => buildCodexResumeArgs({
               ...session, harnessSessionId: answer.harness_session_id, resumeEffort: answer.resume_effort, model: answer.model,
+              ...(reopenMessage !== null && { cwd: answer.cwd, prompt: reopenMessage }),
             }),
-          extraFolders, visible: answer.tab_open, announce: options.announce, assertActive,
+          extraFolders, libraryFolders: answer.library_folders, visible: answer.tab_open, announce: options.announce, assertActive,
           forked: (host) => { pendingHost = host; },
           info: {
             harness: 'codex_tab', trustStep, ...(codexRead.hooks === 'not_listed' && { hooksNotListed: true }),
@@ -2889,14 +3033,21 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const coworkTools = await sideloadTools(sessionId, coworkToolsFor(answer.sideload_locked, answer.worktree),
         answer.worktree === null ? null : answer.cwd, pluginSkills, launch.cliPath, profileEnv);
       assertActive();
+      const projectSkillsOff = pluginDisabled || coworkTools === 'none';
+      /* A reopen's prompt is the send's message, which the sidecar answered
+         with its stored parts. */
+      const prompt = reopen ? reopenPrompt(reopenSend, reopen.sendId, 'claude_code') : undefined;
+      if (prompt === null) throw new LaunchStepFailed('spawn_failed');
       const built = buildRelaunchArgs({
         answer, extraFolders, sessionFolder: folder, transcriptMode, newHarnessSessionId: deps.newUuid(), coworkTools, pluginDisabled,
+        ...(prompt !== undefined && { prompt }),
       });
       if (!built.ok) throw new LaunchStepFailed(ARGS_REFUSAL_REASONS[built.refused]);
       const files = sessionFiles({
         sessionId, accountHome, folder, env: withPorts.env, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
-        ultracode: built.ultracode, memoryMd: answer.memory_md, autoMemoryDirectory: answer.auto_memory_directory,
-        pluginSkills,
+        ultracode: built.ultracode, memoryMd: projectSkillsOff ? answer.memory_without_plugin ?? answer.memory_md : answer.memory_md,
+        autoMemoryDirectory: answer.auto_memory_directory,
+        pluginSkills, libraryFolders: answer.library_folders, settingsEnv,
       });
       const paths = sessionFilePaths(folder);
       const rewritten = await deps.rewriteFolder(paths, files.contents);
@@ -2947,9 +3098,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const cut = stopping || deps.quitting() || deps.currentScope() !== scope || deps.generation() !== generation
         || notBack?.kind === 'unreachable';
       /* A missing extra folder is the user's to put back or take off the
-         list, so the agent stays restorable too. */
+         list, and a Library folder over the tab's config folders is the
+         user's to change, so the agent stays restorable too. */
       const unavailable = error instanceof ExtraFolderUnavailableError ? error.folder : null;
-      const end: RelaunchEnd = endedNow() ? 'ended' : cut || unavailable !== null || error instanceof MindsHubLaunchError ? 'kept' : 'down';
+      const userFixes = unavailable !== null || error instanceof LibraryFolderOverlapsConfig;
+      const end: RelaunchEnd = endedNow() ? 'ended' : cut || userFixes || error instanceof MindsHubLaunchError ? 'kept' : 'down';
       await closeRelaunch(scope, sessionId, answer.launch_seq, registration, end);
       if (end !== 'ended' && error instanceof MindsHubLaunchError) {
         mindsHubNotices.set(sessionId, {
@@ -2959,6 +3112,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         if (deps.currentScope() === scope) deps.emit({ type: 'relaunched', sessionId });
         return { ok: false, reason: 'mindshub_unavailable', detail: error.message };
       }
+      /* The agent's page names both folders beside Resume or Start. */
+      if (end !== 'ended' && error instanceof LibraryFolderOverlapsConfig) {
+        logNo('library_folder_overlaps_config', null);
+        return { ok: false, reason: 'library_folder_overlaps_config', overlap: error.overlap };
+      }
       return end === 'ended' ? no('ended') : no(reason, notBack?.failure?.status ?? null, unavailable);
     }
   }
@@ -2966,6 +3124,14 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   async function relaunch(sessionId: string, options: RelaunchOptions): Promise<ResumeResult> {
     const scope = deps.currentScope();
     if (!scope || stopping || deps.quitting()) return { ok: false, reason: 'unavailable' };
+    // A second window may see the sidecar's End before its reply reaches this process.
+    // Finish stopping and releasing that generation before reopening the same session.
+    const pendingEnds = [...endsUnderway].filter(([, owner]) => owner.scope === scope && owner.sessionId === sessionId);
+    if (pendingEnds.length) {
+      await Promise.allSettled(pendingEnds.map(([end]) => end));
+      if (deps.currentScope() !== scope) return { ok: false, reason: 'unavailable' };
+      return relaunch(sessionId, options);
+    }
     if (holds(sessionId)) return { ok: false, reason: 'running' };
     /* End agent marks the session for this run. A Resume or a reopen asks
        the sidecar again, which refuses an agent End rules out. */
@@ -3135,8 +3301,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       forgetExited((tab) => inScope(tab.scope));
     },
     end(sessionId, askIds) {
-      const ending = endAgent(sessionId, askIds);
-      endsUnderway.add(ending);
+      const scope = deps.currentScope();
+      const ending = endAgent(sessionId, askIds, scope);
+      endsUnderway.set(ending, { scope, sessionId });
       return ending.finally(() => { endsUnderway.delete(ending); });
     },
     async setVisible(sessionId, visible) {
@@ -3382,17 +3549,23 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     },
     holdsSession: holds,
     relaunch,
+    heldConversation(sessionId) {
+      const tab = tabs.get(sessionId);
+      if (!tab || tab.scope !== deps.currentScope() || tab.info.harness === 'codex_tab' || tab.exit === null
+        || !tab.row.harness_session_id) return null;
+      return { launchSeq: tab.launchSeq, harnessSessionId: tab.row.harness_session_id, claudeConfigDir: tab.row.claude_config_dir ?? null };
+    },
     async startAgain(sessionId, row) {
       const scope = deps.currentScope();
       if (!scope || stopping || deps.quitting()) return { ok: false, reason: 'unavailable' };
       const tab = currentTab(sessionId);
       if (!tab) {
         /* No tab of this run holds the agent, as after a restart that left
-           its trust step stopped: Start again names the launch the row read,
-           with the intent the row needs. The sidecar refuses `start_again`
-           on a launch that owes no start line. While Codex doesn't trust
-           Cowork's hooks, either intent opens the trust step again, as a
-           relaunch does. */
+           its trust step stopped: its Start or Resume names the launch the
+           row read, with the intent the row needs. The sidecar refuses
+           `start_again` on a launch that owes no start line. While Codex
+           doesn't trust Cowork's hooks, either intent opens the trust step
+           again, as a relaunch does. */
         if (row === undefined) return { ok: false, reason: 'not_found' };
         return relaunch(sessionId, { intent: row.intent, harness: 'codex_tab', announce: true, seq: row.launchSeq });
       }
@@ -3444,7 +3617,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       for (const abort of preparing.values()) abort.abort();
       const closed = [...tabs.values()].map((tab) => ended(tab, null, keepRows ? 'kept' : 'asked'));
       await Promise.allSettled([
-        ...closed, ...stopsUnderway, ...endsUnderway, ...launching.values(), ...relaunches.values(),
+        ...closed, ...stopsUnderway, ...endsUnderway.keys(), ...launching.values(), ...relaunches.values(),
         ...[...heldSetups.values()].map((held) => held.cancel()),
       ]);
       await reconcile();

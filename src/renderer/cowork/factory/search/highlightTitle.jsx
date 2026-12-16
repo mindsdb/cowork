@@ -1,15 +1,7 @@
-// Default Unicode case folding, as used by the sidecar's substring search. The
-// uppercase/lowercase round trip expands ligatures and folds final sigma. Unicode
-// keeps dotless i distinct, folds both sharp S forms to ss, and folds Cherokee up.
-function fold(character) {
-  if (character === 'ı') return character;
-  if (character === 'ẞ') return 'ss';
-  if (/\p{Script=Cherokee}/u.test(character)) return character.toUpperCase();
-  return character.toUpperCase().toLowerCase();
-}
+import { foldCharacter } from '../caseFold';
 
 export function highlightTitle(title, query) {
-  const term = Array.from(query.trim(), fold).join('');
+  const term = Array.from(query.trim(), foldCharacter).join('');
   if (!term) return title;
   let folded = '';
   let offset = 0;
@@ -17,7 +9,7 @@ export function highlightTitle(title, query) {
   // can belong to a single character in the title, for instance Straße's ß.
   const starts = [];
   for (const character of title) {
-    const part = fold(character);
+    const part = foldCharacter(character);
     for (let unit = 0; unit < part.length; unit++) starts.push(offset);
     folded += part;
     offset += character.length;

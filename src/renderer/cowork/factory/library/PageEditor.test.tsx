@@ -35,7 +35,7 @@ const IDLE_MS = 120_000;
 const MAC = /Mac/.test(navigator.platform);
 const CREATED = '2026-12-06T20:00:00Z';
 const BUILD: PageActor = { kind: 'session', id: 'build-12a' };
-/* Fix login's Start work, which writes the work item's note. */
+/* Fix login's Plan, which writes the work item's note. */
 const START: PageActor = { kind: 'session', id: 'start-12' };
 const YOU: PageActor = { kind: 'user', id: 'owner' };
 
@@ -418,7 +418,7 @@ it('keeps the watcher-stopped notice in Edit, among the page\'s lines between th
   const user = userEvent.setup();
   sidecar(findings, [PAGE_1]);
   render(<LibraryPage {...pageProps} summary={findings} watcherStopped={{ entries: 10_001, largest_folder: 'findings' }} />);
-  const warning = /the most in findings\/, so Cowork stopped watching them for outside edits\./;
+  const warning = /^The folder findings\/ holds over 10,000 items, so Cowork stopped watching it for outside edits\./;
   await screen.findByText('Version 1 of the page.');
   expect(screen.getByText(warning)).toBeInTheDocument();
 
@@ -1203,14 +1203,14 @@ it('opens a note page, names the agent\'s new version by its label, and Merge ke
   append(view, 'Check the logs.\n');
   agentSaves(state, NOTE_6, { actor: START, actorName: 'start-work-12', flowAgent: 'start_work' });
   page.rerender(<LibraryPage {...pageProps} summary={{ ...note, head_version: 6 }} />);
-  expect(await screen.findByText('Start work saved version 6 while you were editing.')).toBeInTheDocument();
+  expect(await screen.findByText('Plan saved version 6 while you were editing.')).toBeInTheDocument();
   /* The line takes no role of its own: the two regions are the page's. */
   expect(screen.getAllByRole('status')).toHaveLength(2);
-  expect(noticeRegion()).toHaveTextContent('Start work saved version 6 while you were editing.');
+  expect(noticeRegion()).toHaveTextContent('Plan saved version 6 while you were editing.');
 
   await user.click(screen.getByRole('button', { name: 'Show diff' }));
   expect(await screen.findByRole('heading', { name: 'Version 5 · you' })).toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: 'Version 6 · Start work' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Version 6 · Plan' })).toBeInTheDocument();
   /* The board draws the editor's diff with no close button: Show diff closes
      it again. */
   expect(screen.queryByRole('button', { name: 'Close the diff' })).toBeNull();
@@ -1223,7 +1223,7 @@ it('opens a note page, names the agent\'s new version by its label, and Merge ke
 
   await user.click(screen.getByRole('button', { name: 'Merge' }));
   await waitFor(() => expect(view.state.sliceDoc()).toBe(NOTE_6 + 'Check the logs.\n'));
-  await waitFor(() => expect(screen.queryByText('Start work saved version 6 while you were editing.')).toBeNull());
+  await waitFor(() => expect(screen.queryByText('Plan saved version 6 while you were editing.')).toBeNull());
   expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
   /* Merge's button went with the bar, and the editor has focus again, so
      the person's Cmd-S reaches it. */

@@ -246,12 +246,12 @@ describe("a next agent's proposal", () => {
   it.each([
     ["a coordinator's", false, fromCoordinator('start_work')],
     ["the Start box's own", true, proposed('start_work')],
-  ])('offers Codex on %s Start work proposal: %s', async (_label, offered, ask) => {
+  ])('offers Codex on %s Plan proposal: %s', async (_label, offered, ask) => {
     host.supportsEngine.mockReturnValue(true);
     render(cards(ask));
     await waitFor(() => expect(start()).toBeEnabled());
     await userEvent.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
-    const menu = await screen.findByRole('menu', { name: 'Who runs Start work' });
+    const menu = await screen.findByRole('menu', { name: 'Who runs Plan' });
     expect(within(menu).getByRole('menuitemradio', { name: 'Claude · your sign-in' })).toBeVisible();
     expect(within(menu).queryAllByRole('menuitemradio', { name: /^Codex/ }).map(row => row.getAttribute('aria-label')))
       .toEqual(offered ? ['Codex · MindsHub', 'Codex · your sign-in'] : []);
@@ -265,7 +265,7 @@ describe("a next agent's proposal", () => {
     await waitFor(() => expect(start()).toBeEnabled());
     await userEvent.click(start());
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Start work can’t start on this work item. It starts only on a Draft whose first agent is Start work. Choose Not now to close this proposal.',
+      'Plan can’t start on this work item. It starts only on a Draft whose first agent is Plan. Choose Not now to close this proposal.',
     );
     expect(screen.queryByText('Couldn’t start this agent. Try again.')).toBeNull();
     expect(screen.getByRole('button', { name: 'Not now' })).toBeEnabled();
@@ -876,9 +876,9 @@ describe("a hand-off's go that Anton refused", () => {
     ['anton_too_old', { code: 'anton_too_old', problem: 'too_old', installed: '2.26.12.10.1rc4', required: '2.26.12.10.1rc5.dev0' },
       'Anton 2.26.12.10.1rc4 is too old for Factory'],
     ['anton_git_source_unwritable', { code: 'go_refused', go: 'anton_git_source_unwritable' },
-      'Anton can’t stage changes in a repository outside this Project. Open that repository as the Project folder, then start again.'],
+      'Anton can’t stage changes in a repository outside this Project. Open that repository as the Project folder, then try again.'],
     ['anton_port_name_not_supported', { code: 'anton_port_name_not_supported', port: 'web-ui' },
-      'Anton can’t pass the port web-ui to its cells. Rename it in Project settings, then start again.'],
+      'Anton can’t pass the port web-ui to its cells. Rename it in Project settings, then try again.'],
   ] as const)('shows %s on the reopened card, and starts it on Claude Code', async (reason, refusal, text) => {
     host.supportsEngine.mockReturnValue(true);
     onAnswer.mockResolvedValueOnce({ ok: false, refusal });
@@ -907,11 +907,11 @@ describe("a hand-off's go that Anton refused", () => {
   /* A reload empties the refusals the window kept, so the reopened card
      names the refusal from its launch_failure_reason alone. */
   it.each([
-    ['anton_too_old', 'The Anton in Cowork’s service can’t run Factory agents. Update it in Settings › Backend, then start again.'],
+    ['anton_too_old', 'The Anton in Cowork’s service can’t run Factory agents. Update it in Settings › Backend, then try again.'],
     ['anton_git_source_unwritable',
-      'Anton can’t stage changes in a repository outside this Project. Open that repository as the Project folder, then start again.'],
+      'Anton can’t stage changes in a repository outside this Project. Open that repository as the Project folder, then try again.'],
     ['anton_port_name_not_supported',
-      'Anton can’t pass a configured port to its cells. Rename the port in Project settings, then start again.'],
+      'Anton can’t pass a configured port to its cells. Rename the port in Project settings, then try again.'],
   ] as const)('names %s on the reopened card after a reload, until a pick off Anton', async (reason, text) => {
     host.supportsEngine.mockReturnValue(true);
     render(inbox(handoff({ opened_seq: 42, launch_failure_reason: reason })));

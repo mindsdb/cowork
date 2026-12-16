@@ -189,7 +189,8 @@
     "patternPlaceholder": "patrón",
     "instructionsPlaceholder": "personalidad / tono para este chat",
     "save": "Guardar",
-    "removeRoute": "Quitar ruta"
+    "removeRoute": "Quitar ruta",
+    "lockedRoute": "Solo un administrador de la organización, o quien añadió esta ruta, puede cambiarla o eliminarla."
   },
   "decisionModel": {
     "title": "Modelo de decisión",

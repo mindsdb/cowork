@@ -16,6 +16,8 @@
 import type { CSSProperties, PointerEventHandler, ReactElement, ReactNode, RefObject } from 'react';
 import { Tooltip as BaseTooltip } from '@base-ui/react/tooltip';
 
+type CollisionAvoidance = BaseTooltip.Positioner.Props['collisionAvoidance'];
+
 // Used only until globals.css has loaded; the token sets the real delay.
 const DEFAULT_DELAY_MS = 0;
 
@@ -62,6 +64,8 @@ export interface TooltipProps {
   onOpenChange?: (open: boolean) => void;
   // Whether a click on the trigger closes the hint (Base UI's default: yes).
   closeOnClick?: boolean;
+  // Where the bubble goes when its side doesn't fit (Base UI's default: the opposite side).
+  collisionAvoidance?: CollisionAvoidance;
 }
 
 const POPUP_STYLE: CSSProperties = {
@@ -92,6 +96,7 @@ export interface TooltipBubbleProps {
   anchor?: RefObject<Element | null>;
   onPointerEnter?: PointerEventHandler<HTMLDivElement>;
   onPointerLeave?: PointerEventHandler<HTMLDivElement>;
+  collisionAvoidance?: CollisionAvoidance;
 }
 
 /* The bubble itself: the portal, positioner and popup in this skin. Tooltip
@@ -109,10 +114,12 @@ export function TooltipBubble({
   anchor,
   onPointerEnter,
   onPointerLeave,
+  collisionAvoidance,
 }: TooltipBubbleProps) {
   return (
     <BaseTooltip.Portal>
-      <BaseTooltip.Positioner anchor={anchor} side={side} sideOffset={sideOffset} align={align} alignOffset={alignOffset} style={{ zIndex: 2000 }}>
+      <BaseTooltip.Positioner anchor={anchor} side={side} sideOffset={sideOffset} align={align} alignOffset={alignOffset}
+        collisionAvoidance={collisionAvoidance} style={{ zIndex: 2000 }}>
         <BaseTooltip.Popup
           className={className}
           style={unstyled ? undefined : POPUP_STYLE}
@@ -139,6 +146,7 @@ export function Tooltip({
   open,
   onOpenChange,
   closeOnClick,
+  collisionAvoidance,
 }: TooltipProps) {
   // No content → render the trigger bare so callers can pass a
   // possibly-empty label without branching.
@@ -146,7 +154,8 @@ export function Tooltip({
   return (
     <BaseTooltip.Root open={open} onOpenChange={onOpenChange ? (next) => onOpenChange(next) : undefined}>
       <BaseTooltip.Trigger delay={delay ?? tokenDelay()} closeOnClick={closeOnClick} render={children} />
-      <TooltipBubble side={side} sideOffset={sideOffset} align={align} alignOffset={alignOffset} className={className} unstyled={unstyled}>
+      <TooltipBubble side={side} sideOffset={sideOffset} align={align} alignOffset={alignOffset} className={className} unstyled={unstyled}
+        collisionAvoidance={collisionAvoidance}>
         {content}
       </TooltipBubble>
     </BaseTooltip.Root>

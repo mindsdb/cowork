@@ -25,16 +25,12 @@
       "plan": "计划"
     },
     "incomplete": {
-      "spendCeiling": "已提前停止：此任务已达到 token 预算上限。",
-      "roundCap": "已提前停止：此任务已达到步骤上限。",
-      "handbackBudget": "已提前停止：任务完成前，自动继续的次数已用完。",
-      "handbackVerifierFailure": "已提前停止：智能体无法确认任务已完成。",
-      "handbackStuck": "已提前停止：智能体判断任务已陷入停滞。",
-      "retryExhausted": "已提前停止：任务反复失败。",
+      "spendCeiling": "已在此任务的 token 上限处停止。回复“继续”即可从中断处接着进行。",
+      "roundCap": "已在此任务的步骤上限处停止。回复“继续”即可从中断处接着进行。",
+      "timeLimit": "已在此任务的时间上限处停止。回复“继续”即可从中断处接着进行。",
       "questionUnanswered": "已提前停止：有问题未得到回答。",
-      "contentFilter": "已提前停止：模型的内容过滤器拦截了一条回复。",
-      "userStopped": "已停止。",
-      "fallback": "未完成即已停止。"
+      "contentFilter": "模型的安全过滤器拦截了这条回复的一部分。请尝试换一种方式表述请求。",
+      "userStopped": "已停止。"
     },
     "figureFile": {
       "attachedFile": "附件",

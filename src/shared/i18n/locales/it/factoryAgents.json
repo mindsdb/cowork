@@ -83,7 +83,7 @@
     "deleteRecordsOnceStopped": "Elimina record… (quando si ferma)",
     "stop": "Interrompi",
     "stopHint": "Scrive una nota sul punto in cui si trova, poi si ferma. Puoi riprenderlo in qualsiasi momento.",
-    "signedOff": "Approvato",
+    "signedOff": "Benestare dato",
     "sentBack": "Rimandato indietro"
   },
   "time": {
@@ -173,6 +173,7 @@
     "stopsNowAskCloses": "{count, plural, one {Si ferma subito, senza scrivere una nota, e la sua richiesta aperta si chiude. I suoi risultati restano su questo elemento di lavoro.} other {Si ferma subito, senza scrivere una nota, e le sue richieste aperte si chiudono. I suoi risultati restano su questo elemento di lavoro.}}",
     "stopsNowAnyAskCloses": "Si ferma subito, senza scrivere una nota, e qualsiasi richiesta aperta si chiude. I suoi risultati restano su questo elemento di lavoro.",
     "keepsGoing": "L’elemento di lavoro continua. Puoi avviare un nuovo {name} dalla sua pagina. Per fermarlo e riprenderlo più tardi, usa invece Arresta.",
+    "runsAgain": "L’elemento di lavoro continua: la sua pagina si apre sull’Avvia del nuovo {name}, e il nuovo {name} parte quando lo premi. Per fermarlo e riprenderlo più tardi, usa invece Arresta.",
     "coordinatorStopsNow": "Si ferma subito, senza scrivere una nota.",
     "coordinatorStopsNowAskCloses": "{count, plural, one {Si ferma subito, senza scrivere una nota, e la sua richiesta aperta si chiude.} other {Si ferma subito, senza scrivere una nota, e le sue richieste aperte si chiudono.}}",
     "coordinatorStopsNowAnyAskCloses": "Si ferma subito, senza scrivere una nota, e qualsiasi richiesta aperta si chiude.",
@@ -268,5 +269,19 @@
     "wrongWriter": "L’agente che ha scritto questa pagina non può più ricevere queste note.",
     "replacement": "La trascrizione non è più disponibile. Avvia un nuovo agente per questo passaggio dello stesso elemento di lavoro.",
     "loading": "Lettura della nota di ripresa…"
+  },
+  "add": {
+    "label": "Avvia un agente su {title}",
+    "title": "Avvia un agente su questo elemento di lavoro",
+    "next": "Avvia {agent}",
+    "after": "Dopo il benestare di {agent}",
+    "afterHandoff": "Dopo il passaggio di consegne di {agent}",
+    "starting": "Avvio in corso…",
+    "checking": "Verifica in corso…",
+    "checkFailed": "Verifica non riuscita",
+    "again": "Esegui di nuovo {agent}",
+    "replaces": "Sostituisce la riga di {agent}",
+    "reconnecting": "{agent} si avvia quando Cowork si riconnette. Riprova allora.",
+    "endAndRunAgain": "Termina ed esegui di nuovo"
   }
 }

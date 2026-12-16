@@ -897,6 +897,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       retry,
       ...(entry.box === 'mail_delivery' ? { mail_batch_id: entry.mailBatchId } : {}),
       ...(entry.box === 'sign_off_delivery' ? { ask_id: entry.askId } : {}),
+      ...(entry.box === 'coordinator_prepare' || entry.box === 'coordinator_suggest' ? { work_item_id: entry.workItemId } : {}),
     };
   }
 
@@ -920,7 +921,8 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     if (entry.box === 'mail_delivery' && deps.scope() === entry.scope) {
       lastMailDelivery.set(entry.sessionId, { scope: entry.scope, batch: entry.mailBatchId, result: { kind: 'typed', id: entry.id, agentName: entry.agentName, state } });
     }
-    /* A fixed line, a mail delivery's nudge or a Sign off's line, offers no Retry. */
+    /* A fixed line, a mail delivery's nudge, a Sign off's line or a line to
+       the coordinator about new work, offers no Retry. */
     if (!isOneOf(FIXED_LINE_BOXES, entry.box)) keep(entry);
     await persist('record_written', () => deps.storeSidecar(entry.scope).writeRecord(entry.id, closingWrite(entry, 'written', null, enteredAt, sendNow)));
   }
@@ -1131,9 +1133,10 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     entry.agentName = answer.agent_name;
     /* The writer's terminal is gone. The sidecar moved the send to
        `needs_attention`, with `writer_ended` or `tab_gone`, or it returned
-       the notes to the tray. Either way the item leaves the queue,
+       the notes to the tray, or it waits Proposed on the user's go to
+       reopen an ended writer. Either way the item leaves the queue,
        whatever the terminal reads now. */
-    if (answer.delivered === 'held') {
+    if (answer.delivered === 'held' || answer.delivered === 'proposed') {
       leave(entry);
       return LEFT;
     }
@@ -1169,8 +1172,10 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
         leave(entry);
         return LEFT;
       /* The sidecar flagged the send, as for a terminal gone while Cowork
-         typed: it leaves the queue, and the Sent row offers Retry. */
+         typed: it leaves the queue, and the Sent row offers Retry. A send
+         that waits on the user's go to reopen its writer leaves it too. */
       case 'attention':
+      case 'proposed':
         leave(entry);
         return LEFT;
       case 'failed':
@@ -1533,7 +1538,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     if (!deps.terminal(record.sessionId) && !deps.resumable(record.sessionId)) return { kind: 'refused', refusal: 'no_agent' };
     /* A fixed line offers no Retry (recordWritten keeps none). */
     const { box } = record;
-    if (box === 'mail_delivery' || box === 'sign_off_delivery') return NOT_OPEN;
+    if (isOneOf(FIXED_LINE_BOXES, box)) return NOT_OPEN;
     const request: SendTypeRequest = { box, sessionId: record.sessionId, text: record.text };
     const since = fence();
     let closed = false;

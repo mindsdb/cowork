@@ -57,6 +57,7 @@ import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { MindsHubAccessNotice, type MindsHubAccess } from '../agent/MindsHubAccess';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { useAgentResume } from '../resume/AgentResume';
+import { SkillRefusal } from '../launch/LaunchChecks';
 import { useRelaunch } from '../agent/useRelaunch';
 import type { AgentLatestPage } from '../../../../shared/factory-contract';
 import { isWaitingChangeCard } from '../../../../shared/factory-notifications';
@@ -242,6 +243,9 @@ export interface AgentRowProps {
   step: RowStep;
   /* The step's earlier attempts, which the row's button counts. */
   attempts: readonly AgentsAttempt[];
+  /* An ended agent in the All view: its name and state in the muted ink,
+     with no chips, no Open Terminal and no Resume (workItemGroups). */
+  quiet?: boolean;
   /* Whether the attempts show under the row. */
   attemptsOpen: boolean;
   onToggleAttempts: () => void;
@@ -268,8 +272,8 @@ export interface AgentRowProps {
 }
 
 export function AgentRow({
-  rowRef, agent, mindsHubAccess, step, attempts, attemptsOpen, onToggleAttempts, listId, cost, showCost, asks, now, models, artifacts,
-  onEnd, onDeleteRecords, onOpenAgent, onOpenPage, onOpenArtifact,
+  rowRef, agent, mindsHubAccess, step, attempts, quiet = false, attemptsOpen, onToggleAttempts, listId, cost, showCost, asks, now, models,
+  artifacts, onEnd, onDeleteRecords, onOpenAgent, onOpenPage, onOpenArtifact,
 }: AgentRowProps) {
   const { t, i18n } = useTranslation('factoryAgents');
   const { t: inbox } = useTranslation('factoryInbox');
@@ -295,7 +299,7 @@ export function AgentRow({
   const cell: CostCell = showCost ? costCell(agent, cost) : { kind: 'none' };
   const watch = watchLine(t, agent);
   const tools = toolsLine(t, agent);
-  const terminal = opensTerminal(agent);
+  const terminal = !quiet && opensTerminal(agent);
   const open = () => (onOpenAgent ?? openFactoryAgentPage)(agent.session_id);
   const terminalAction = () => onOpenAgent ? onOpenAgent(agent.session_id, true) : openFactoryAgentTerminal(agent.session_id);
   const { state: stopState, stop, stopNow } = useStopRequests(agent.session_id);
@@ -332,7 +336,7 @@ export function AgentRow({
     <AttentionChip key="asks" count={asks} />,
   ] as const satisfies RowChips;
 
-  const resumable = agent.action_code === 'resume' && !agent.records_deleted;
+  const resumable = !quiet && agent.action_code === 'resume' && !agent.records_deleted;
   const noteResume = agent.state === 'stopped' || agent.state === 'interrupted'
     || agent.line_code === 'interrupted_step' || agent.line_code === 'transcript_missing';
   const resume = useAgentResume();
@@ -355,7 +359,8 @@ export function AgentRow({
           onClick={() => { void stopNow(lineAction.options); }}>{lineAction.label}</Button>}
       </span>}
     {artifacts.length > 0 && <ArtifactLinks artifacts={artifacts} onOpenArtifact={onOpenArtifact} />}
-    {resumeFailed && <span className="factory-agents__line text-danger" role="alert">{factoryT('agent.resumeFailed')}</span>}
+    {resumeFailed && (exitResume.dependency ? <SkillRefusal {...exitResume.dependency} agent={title} />
+      : <span className="factory-agents__line text-danger" role="alert">{factoryT('agent.resumeFailed')}</span>)}
     {records && <span className="factory-agents__line text-ink-2">{records}</span>}
     <CostNotes cell={cell} />
     <StopNowResult state={stopState} className="factory-agents__line text-ink-3" />
@@ -365,14 +370,14 @@ export function AgentRow({
 
   return <><DenseRow
     ref={rowRef} role="listitem" tabIndex={rowRef ? -1 : undefined}
-    className="factory-agents__row"
+    className={cn('factory-agents__row', quiet && 'factory-agents__row--quiet')}
     data-session-id={agent.session_id}
     onClick={event => { if (!fromControl(event)) open(); }}
     state={agentDot(agent)}
     name={<button type="button" data-item-activator className="factory-agents__name" onClick={open} title={title}
       aria-label={rowLabel({ title, state, step: stepWords, picks })}>{title}</button>}
     context={<>
-      <StateCell state={state} ink={stateInk(agent)} />
+      <StateCell state={state} ink={quiet ? 'text-ink-3' : stateInk(agent)} />
       <span className="factory-agents__step">
         {stepWords && <span className="factory-agents__step-text">{stepWords}</span>}
         {attempts.length > 0 && <Button size="xs" className="factory-agents__attempts" aria-expanded={attemptsOpen}
@@ -383,7 +388,7 @@ export function AgentRow({
         </Button>}
       </span>
     </>}
-    chips={chips}
+    chips={quiet ? [] : chips}
     time={null}
     trailing={<>
       <span className="factory-agents__buttons">

@@ -2,7 +2,7 @@ import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import {
   CODEX_HOME_MAX_CHARS, ENGINE_RECORDS_DELETED, ERROR_CODE_HEADER, ERROR_FOLDER_HEADER, ERROR_SKILL_HEADER, ERROR_SKILL_LAYER_HEADER,
-  ERROR_SKILL_SOURCE_HEADER, GO_CHECK_PATH, NEWEST_LAUNCH_SEQ_HEADER, PLUGIN_SKILL_FILES_MAX, RELAUNCH_REFUSALS, type FlowAgent, type GoCheckAnswer, type GoCheckPick, type RelaunchRequest, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer,
+  ERROR_SKILL_SOURCE_HEADER, GO_CHECK_PATH, NEWEST_LAUNCH_SEQ_HEADER, PLUGIN_SKILL_FILES_MAX, RELAUNCH_REFUSALS, type TrayReopenRequest, type FlowAgent, type GoCheckAnswer, type GoCheckPick, type RelaunchRequest, type ClaudeRelaunchAnswer, type CodexRelaunchAnswer,
   type RestorableTab,
 } from '../../shared/factory-contract';
 import type { RelaunchNoReason, ResumeFailure, ResumeResult } from '../../shared/factory-launch';
@@ -15,7 +15,7 @@ import {
 
 const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55';
 /* The line a held plan's go carries, which is the sidecar's to word. */
-const GO_LINE = 'Your plan has the go. Go on to Code.';
+const GO_LINE = 'Your plan is approved. Go on to Code.';
 const TARGET: SidecarTarget = {
   origin: 'http://127.0.0.1:47311',
   headers: { Authorization: 'Bearer bearer-token', 'X-Cowork-App-Secret': 'secret-1', [WINDOW_PROOF_HEADER]: 'proof' },
@@ -46,6 +46,7 @@ function yes(overrides: GoCheckFields = {}): GoCheckAnswer {
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }],
     sideload_locked: false,
     extra_folders: [],
+    library_folders: [],
     ...overrides,
   } as GoCheckAnswer;
 }
@@ -205,9 +206,9 @@ describe('the go check', () => {
     await client(fetch).goCheck(request, null);
     await client(fetch).goCheck(request);
     const headers = fetch.mock.calls.map((call) => (call as unknown as [string, RequestInit])[1].headers as Record<string, string>);
-    expect(headers[0]).toEqual({ 'Content-Type': 'application/json', ...TARGET.headers, [UI_LOCALE_HEADER]: 'pt-BR' });
+    expect(headers[0]).toEqual({ 'Content-Type': 'application/json', ...TARGET.headers, 'X-Cowork-Skill-Paging': '1', [UI_LOCALE_HEADER]: 'pt-BR' });
     expect(UI_LOCALE_HEADER).toBe('X-Cowork-UI-Locale');
-    for (const sent of headers.slice(1)) expect(sent).toEqual({ 'Content-Type': 'application/json', ...TARGET.headers });
+    for (const sent of headers.slice(1)) expect(sent).toEqual({ 'Content-Type': 'application/json', ...TARGET.headers, 'X-Cowork-Skill-Paging': '1' });
   });
 
   it('asks nothing of a sidecar that is not protected or whose child exited', async () => {
@@ -328,14 +329,17 @@ describe('the go check', () => {
     expect(result).toEqual({ ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: 200 } });
   });
 
-  /* A sidecar older than this desktop sends no memory folder field, which
-     names the version mismatch; a field it sends wrong stays unreadable. */
+  /* A sidecar older than this desktop sends no Library folders field, the
+     newest one it requires, which names the version mismatch; a field it
+     sends wrong stays unreadable. */
   it('names a yes without a field this desktop requires a version mismatch', async () => {
     const older: Record<string, unknown> = { ...yes() };
-    delete older.auto_memory_directory;
+    delete older.library_folders;
     expect(await client(vi.fn(async () => json(200, older))).goCheck(request))
       .toEqual({ ok: false, no: { kind: 'unanswered', reason: 'version_mismatch', status: 200 } });
     expect(await client(vi.fn(async () => json(200, yes({ auto_memory_directory: 'memory' })))).goCheck(request))
+      .toEqual({ ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: 200 } });
+    expect(await client(vi.fn(async () => json(200, yes({ library_folders: ['notes'] })))).goCheck(request))
       .toEqual({ ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: 200 } });
   });
 
@@ -422,8 +426,20 @@ describe('parseGoCheckAnswer', () => {
     ['extra folder type', { extra_folders: [7] }],
     ['extra folders', { extra_folders: null }],
     ['extra folder count', { extra_folders: Array.from({ length: 17 }, (_, i) => `/Users/me/f${i}`) }],
+    ['Library folder', { library_folders: ['relative/notes'] }],
+    ['Library folder with a NUL', { library_folders: ['/Users/me/no\u0000tes'] }],
+    ['Library folder type', { library_folders: [7] }],
+    ['Library folders', { library_folders: null }],
+    ['missing library_folders', { library_folders: undefined }],
   ])('refuses a bad %s', (_field, override) => {
     expect(parseGoCheckAnswer({ ...yes(), ...override }, SESSION)).toBeNull();
+  });
+
+  it("takes every Project's Library folder on this desktop in the sidecar's order", () => {
+    const listed = yes({ library_folders: ['/Users/me/notes', '/Users/me/team/notes'] });
+    expect(parseGoCheckAnswer(listed, SESSION)).toEqual(listed);
+    const engine = yes({ harness: 'codex_engine', launch_mode: null, model: 'gpt-6-astra', effort: 'ultra' });
+    expect(parseGoCheckAnswer(engine, SESSION, 'codex_engine')?.library_folders).toEqual([]);
   });
 
   it.each(BAD_SKILL_FILES)('refuses a bad %s', (_field, override) => {
@@ -791,7 +807,7 @@ function relaunched(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaun
   return {
     session_id: SESSION, launch_seq: 42, name: 'build-12b', flow_agent: 'build', work_item_id: '00000012-0000-4000-8000-000000000012', harness: 'claude_code',
     harness_session_id: HARNESS_ID, cwd: '/Users/me/wt/00000012-0000-4000-8000-000000000012', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], extra_folders: [],
-    model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
+    library_folders: [], model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
     permission_mode: 'default', conversation_empty: false, memory_md: '# Memory\n', auto_memory_directory: null,
     plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [] }], sideload_locked: true, tab_open: false, ports: { PORT: 41000 },
     start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null, ...overrides,
@@ -863,6 +879,33 @@ describe('the restorable list', () => {
   });
 });
 
+describe("a tray send's hosted reopen", () => {
+  const reopenBody: TrayReopenRequest = { send_id: 'ts_1', harness_version: '2.1.336', telemetry: 'cowork' };
+  const send = { send_id: 'ts_1', delivered: 'proposed' };
+
+  it("posts the reopen route with the newest launch's seq, and reads the launch and the send it answers", async () => {
+    const fetch = vi.fn(async () => json(200, { launch: relaunched(), send }));
+    expect(await client(fetch).reopen(SESSION, reopenBody, 41)).toEqual({ ok: true, answer: relaunched(), send });
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`${TARGET.origin}/api/v1/factory/hosted-tabs/${SESSION}/reopen`);
+    expect(init).toMatchObject({ method: 'POST', redirect: 'error' });
+    expect(init.headers).toEqual({ 'Content-Type': 'application/json', ...TARGET.headers, 'X-Cowork-Skill-Paging': '1', 'X-Cowork-Launch-Seq': '41' });
+    expect(JSON.parse(String(init.body))).toEqual(reopenBody);
+  });
+
+  it.each(['not_reopenable', 'reopen_unavailable', 'go_used', 'branch_not_held'] as const)('reads a 409 %s as that refusal', async (code) => {
+    expect(await client(vi.fn(async () => json(409, { detail: code }))).reopen(SESSION, reopenBody, 41))
+      .toEqual({ ok: false, no: { kind: 'refused', code, status: 409 } });
+  });
+
+  it('reads an answer with no launch, or a launch for another session, as unanswered', async () => {
+    const unreadable = { ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: 200 } };
+    expect(await client(vi.fn(async () => json(200, relaunched()))).reopen(SESSION, reopenBody, 41)).toEqual(unreadable);
+    expect(await client(vi.fn(async () => json(200, { launch: relaunched({ session_id: '00000000-0000-4000-8000-000000000000' }), send })))
+      .reopen(SESSION, reopenBody, 41)).toEqual(unreadable);
+  });
+});
+
 describe('the relaunch', () => {
   it('finishes a managed sideload bundle with bare references, before returning its rewritten files', async () => {
     const first = relaunched({ plugin_skills_next: 1, sideload_locked: true });
@@ -897,7 +940,7 @@ describe('the relaunch', () => {
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe(`${TARGET.origin}/api/v1/factory/hosted-tabs/${SESSION}/relaunch`);
     expect(init).toMatchObject({ method: 'POST', redirect: 'error' });
-    expect(init.headers).toEqual({ 'Content-Type': 'application/json', ...TARGET.headers, 'X-Cowork-Launch-Seq': '41' });
+    expect(init.headers).toEqual({ 'Content-Type': 'application/json', ...TARGET.headers, 'X-Cowork-Skill-Paging': '1', 'X-Cowork-Launch-Seq': '41' });
     expect(JSON.parse(String(init.body))).toEqual(body);
   });
 
@@ -946,7 +989,7 @@ describe('the relaunch', () => {
   });
 
   it.each([
-    [409, { detail: 'go_used' }],
+    [409, { detail: 'not_a_refusal' }],
     [404, { detail: 'Not Found' }],
     [403, { detail: 'app_secret_required' }],
     [422, { detail: [{ loc: ['body', 'intent'] }] }],
@@ -982,7 +1025,7 @@ describe('the relaunch', () => {
 
   it('names an answer without a field this desktop requires a version mismatch, and says so in its reason', async () => {
     const older: Record<string, unknown> = { ...relaunched() };
-    delete older.auto_memory_directory;
+    delete older.library_folders;
     const result = await client(vi.fn(async () => json(200, older))).relaunch(SESSION, relaunchBody, 41);
     expect(result).toEqual({ ok: false, no: { kind: 'unanswered', reason: 'version_mismatch', status: 200 } });
     if (result.ok) throw new Error('the older answer launched');
@@ -1055,7 +1098,7 @@ describe('parseRelaunchAnswer', () => {
   });
 
   it("takes the go line Auto's held approval leaves untyped, and refuses one out of shape or beside a held go", () => {
-    const line = 'Your plan has the go. Go on to Code.';
+    const line = 'Your plan is approved. Go on to Code.';
     expect(parseRelaunchAnswer(relaunched({ permission_mode: 'plan', untyped_plan_go: line }), SESSION))
       .toMatchObject({ permission_mode: 'plan', untyped_plan_go: line });
     expect(parseRelaunchAnswer(relaunched(), SESSION)).not.toHaveProperty('untyped_plan_go');
@@ -1119,8 +1162,17 @@ describe('parseRelaunchAnswer', () => {
     ['extra folder with a NUL', { extra_folders: ['/Users/me/no\u0000tes'] }],
     ['extra folders', { extra_folders: 'not-a-list' }],
     ['extra folder count', { extra_folders: Array.from({ length: 17 }, (_, i) => `/Users/me/f${i}`) }],
+    ['Library folder', { library_folders: ['~/notes'] }],
+    ['Library folder with a NUL', { library_folders: ['/Users/me/no\u0000tes'] }],
+    ['Library folders', { library_folders: 'not-a-list' }],
+    ['missing library_folders', { library_folders: undefined }],
   ])('refuses a bad %s', (_field, override) => {
     expect(parseRelaunchAnswer({ ...relaunched(), ...override }, SESSION)).toBeNull();
+  });
+
+  it("takes every Project's Library folder on this desktop in the sidecar's order", () => {
+    const listed = relaunched({ library_folders: ['/Users/me/notes', '/Users/me/team/notes'] });
+    expect(parseRelaunchAnswer(listed, SESSION)).toEqual(listed);
   });
 
   it.each(BAD_SKILL_FILES)('refuses a bad %s', (_field, override) => {

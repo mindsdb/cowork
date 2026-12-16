@@ -48,6 +48,7 @@
     "panes": "Verlauf, Bereiche und Terminal",
     "destinations": "Posteingang, Agenten, Bibliothek",
     "searchAll": "Alles durchsuchen",
+    "startWork": "Arbeit starten",
     "capture": "To-do erfassen",
     "captureText": "Ausgewählten Text erfassen",
     "highlight": "Ausgewählten Text hervorheben",
@@ -226,7 +227,7 @@
     "capturedFrom": "Erfasst aus"
   },
   "agents": {
-    "start_work": "Arbeit starten",
+    "start_work": "Planung",
     "build": "Umsetzung",
     "review": "Prüfung",
     "debug": "Fehlersuche",
@@ -237,16 +238,16 @@
   "steps": {
     "draft": "Entwurf",
     "ticket_draft": "Ticketentwurf",
-    "sign_off": "Ihre Freigabe",
+    "sign_off": "Freigabe",
     "create_ticket": "Ticket erstellen",
-    "plan": "Plan",
+    "plan": "Umsetzungsplan",
     "code": "Code",
     "fix_plan": "Korrekturplan",
     "push_fixes": "Korrekturen pushen",
     "ask_for_reviews": "Reviews anfordern",
     "reproduce": "Reproduzieren",
     "find_cause": "Ursache finden",
-    "plan_fix": "Korrektur planen",
+    "plan_fix": "Korrekturplan",
     "fix": "Korrigieren",
     "verify": "Prüfen",
     "read_ask": "Anfrage lesen",
@@ -272,7 +273,7 @@
     "general": "Allgemein"
   },
   "kind": {
-    "pickedByStartWork": "{kind}, gewählt von „Arbeit starten“",
+    "pickedByStartWork": "{kind}, gewählt von „Planung“",
     "change": "Ändern",
     "named": "Art: {kind}",
     "fixed": "Die Art der Arbeit lässt sich nicht mehr ändern."
@@ -300,7 +301,7 @@
     "stopped": "Gestoppt",
     "interrupted": "Unterbrochen",
     "failed": "Fehlgeschlagen",
-    "done": "Erledigt"
+    "done": "Beendet"
   },
   "partStates": {
     "proposed": "Vorgeschlagen",
@@ -331,7 +332,8 @@
       "idle": "{agent} inaktiv",
       "next": "{agent} als Nächstes"
     },
-    "barWithStep": "{step}. {states}"
+    "barWithStep": "{step}. {states}",
+    "signedOff": "Freigegeben"
   },
   "rules": {
     "itemRules": "{count, plural, one {# Regel} other {# Regeln}}",
@@ -446,7 +448,6 @@
     "standing": {
       "todo": "To-do"
     },
-    "groupDone": "Fertig",
     "cards": {
       "description": "Beschreibung",
       "findings": "Erkenntnisse",
@@ -543,8 +544,7 @@
       "lineSignedOff": "{agent} ist freigegeben. Starten Sie {next}, wenn Sie bereit sind.",
       "linePr": "{agent} hat PR #{number} geöffnet. Starten Sie {next}, wenn Sie bereit sind.",
       "line": "Starten Sie {next}, wenn Sie bereit sind.",
-      "lineAgain": "Starten Sie {agent} erneut, wenn Sie bereit sind.",
-      "lineAgainStartWork": "Starten Sie erneut, wenn Sie bereit sind.",
+      "lineAgain": "Führen Sie {agent} erneut aus, wenn Sie bereit sind.",
       "button": "{agent} starten",
       "failed": "{agent} konnte nicht gestartet werden.",
       "notNext": "{agent} ist nicht der nächste Agent dieses Arbeitselements.",
@@ -581,6 +581,11 @@
     },
     "mode": {
       "autoNote": "Automatisch beantwortet nur, was ab jetzt geöffnet wird, und nur mit MindsHub. Mit Ihrer eigenen Anmeldung oder Ihrem eigenen Schlüssel wartet es weiterhin auf Sie."
+    },
+    "startCard": {
+      "kind": "Art",
+      "start": "Arbeit starten",
+      "failed": "„Planung“ konnte nicht starten. Versuchen Sie es erneut."
     }
   },
   "todoPage": {
@@ -607,7 +612,15 @@
       "chat": "Erfasst aus dem Chat von {source}, {day}",
       "aPage": "einer Bibliotheksseite",
       "anAgent": "einem Agenten"
-    }
+    },
+    "suggestion": {
+      "by": "Vorgeschlagen von {coordinator}:",
+      "depths": {
+        "lean": "Schlank",
+        "thorough": "Gründlich"
+      }
+    },
+    "hintSuggested": "Ein To-do startet keine Agenten. „Arbeit starten“ öffnet das Startfeld mit dieser Notiz und der Auswahl, die {coordinator} vorschlägt."
   },
   "filters": {
     "kind": {

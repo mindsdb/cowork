@@ -10,7 +10,7 @@
 // A thin version, made here or edited later, keeps cowork-server's thin
 // rule (thinBodyProblem): Save waits until the body meets it, and says why.
 
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { projectLabel } from '../lib/projectLabel';
 import Ico from './Icons';
 import { Alert, Button, Field, Select, Input, Textarea } from './ui';
@@ -118,23 +118,27 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
      MindsHub mode replaces this select. */
   const asksSharing = !asksAudience && (isEdit ? canShareSkill(initial) : canShare);
 
-  useEffect(() => {
-    if (!open) return;
-    if (initial && adapt) {
-      setDraft({ label: builtinSkillName(initial.label), description: initial.description || '', declarative: adaptStartBody(adapt, initial), project: ALL_PROJECTS, sharing: SKILL_SHARING_PRIVATE });
-    } else if (initial) {
-      setDraft({ label: initial.label || '', description: initial.description || '', declarative: initial.declarative || '', project: initial.projects?.[0] || ALL_PROJECTS, sharing: sharingValue(initial) });
-    } else {
-      setDraft({ label: '', description: '', declarative: '', project: ALL_PROJECTS, sharing: SKILL_SHARING_PRIVATE });
+  // Starts false, so a modal that mounts open seeds on its first render too.
+  const [wasOpen, setWasOpen] = useState(false);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (open) {
+      if (initial && adapt) {
+        setDraft({ label: builtinSkillName(initial.label), description: initial.description || '', declarative: adaptStartBody(adapt, initial), project: ALL_PROJECTS, sharing: SKILL_SHARING_PRIVATE });
+      } else if (initial) {
+        setDraft({ label: initial.label || '', description: initial.description || '', declarative: initial.declarative || '', project: initial.projects?.[0] || ALL_PROJECTS, sharing: sharingValue(initial) });
+      } else {
+        setDraft({ label: '', description: '', declarative: '', project: ALL_PROJECTS, sharing: SKILL_SHARING_PRIVATE });
+      }
+      setAccess(initial ? skillAccess(initial) : PRIVATE_ACCESS);
+      setAudienceKey((key) => key + 1);
+      setAudiencePending(false);
+      setRetrySlug(null);
+      setInlineError('');
+      setReferenceEdits({});
+      setReferenceErrors({});
     }
-    setAccess(initial ? skillAccess(initial) : PRIVATE_ACCESS);
-    setAudienceKey((key) => key + 1);
-    setAudiencePending(false);
-    setRetrySlug(null);
-    setInlineError('');
-    setReferenceEdits({});
-    setReferenceErrors({});
-  }, [open]);
+  }
 
   const setField = (key, value) =>
     setDraft((prev) => ({ ...prev, [key]: value }));
@@ -206,7 +210,8 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
     }
     try {
       const scopedProject = draft.project && draft.project !== ALL_PROJECTS ? [draft.project] : [];
-      const payload = { label, description: draft.description, declarative: draft.declarative, projects: scopedProject, ...references?.changes };
+      const payload = { label, description: draft.description, declarative: draft.declarative, ...references?.changes };
+      if (!isEdit || draft.project !== (initial.projects?.[0] || ALL_PROJECTS)) payload.projects = scopedProject;
       const sharedChoice = sharedFromValue(draft.sharing);
       /* A create sends the sharing choice inline. The edit PUT never carries
          it, so an edit applies a changed choice through the sharing route. */

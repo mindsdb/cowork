@@ -176,7 +176,8 @@ describe('DocPane', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setInterval', 'clearInterval', 'Date'] });
     try {
       render(<DocPane projectRef="p1" artifactId="a1" />);
-      expect(await screen.findByText('Edited just now')).toBeInTheDocument();
+      // Let EditedAgo install its interval before advancing the clock.
+      expect(await settled(screen.findByText('Edited just now'))).toBeInTheDocument();
       await act(async () => { vi.advanceTimersByTime(3 * 60_000 + 1000); });
       expect(document.querySelector('.doc-byline').textContent).toContain('Edited 3m ago');
     } finally {

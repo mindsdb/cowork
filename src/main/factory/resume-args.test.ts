@@ -44,7 +44,7 @@ function fresh(overrides: Partial<ClaudeFreshArgsInput> = {}): ClaudeFreshArgsIn
 function answer(overrides: Partial<ClaudeRelaunchAnswer> = {}): ClaudeRelaunchAnswer {
   return {
     session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', launch_seq: 42, name: 'build-12b', flow_agent: 'build',
-    work_item_id: '00000012-0000-4000-8000-000000000012', harness: 'claude_code', harness_session_id: HARNESS_ID, cwd: '/w/main', worktree: 'wt_1', extra_dirs: ['/w/other'], extra_folders: [],
+    work_item_id: '00000012-0000-4000-8000-000000000012', harness: 'claude_code', harness_session_id: HARNESS_ID, cwd: '/w/main', worktree: 'wt_1', extra_dirs: ['/w/other'], extra_folders: [], library_folders: [],
     model: 'claude-sonnet-5-5', effort: 'high', ultracode: false, resume_effort: 'high', resume_model: null, permission_pick: null,
     permission_mode: null, conversation_empty: false, memory_md: '', auto_memory_directory: null, plugin_skills: [], sideload_locked: false, tab_open: true, ports: {},
     start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null, ...overrides,
@@ -244,7 +244,7 @@ describe('buildRelaunchArgs', () => {
     const planning = { permission_mode: 'plan', permission_pick: 'plan' } as const;
     for (const mode of ['default', 'acceptEdits'] as const) {
       const held = buildRelaunchArgs({
-        answer: answer({ ...planning, held_plan_go: { permission_mode: mode, line: 'Your plan has the go. Go on to Code.', note: null } }), sessionFolder: FOLDER,
+        answer: answer({ ...planning, held_plan_go: { permission_mode: mode, line: 'Your plan is approved. Go on to Code.', note: null } }), sessionFolder: FOLDER,
         transcriptMode: inTranscript('plan'), newHarnessSessionId: NEW_ID, coworkTools: 'flags', extraFolders: [],
       });
       if (!held.ok) throw new Error(held.refused);
@@ -313,6 +313,20 @@ describe('buildRelaunchArgs', () => {
     expect(tail(['/notes', '/prompts'])).toEqual(['--add-dir', '/w/other', '--add-dir', '/notes', '--add-dir', '/prompts']);
     expect(tail(['/prompts'])).toEqual(['--add-dir', '/w/other', '--add-dir', '/prompts']);
     expect(tail([])).toEqual(['--add-dir', '/w/other']);
+  });
+
+  it("ends a tray reopen's list with -- and the send's message, which claude's first turn reads", () => {
+    const base = { answer: answer(), sessionFolder: FOLDER, transcriptMode: inTranscript('default'), newHarnessSessionId: NEW_ID, coworkTools: 'flags' as const, extraFolders: [] };
+    const plain = buildRelaunchArgs(base);
+    const reopened = buildRelaunchArgs({ ...base, prompt: 'Notes on the intro (ts_1):\n> the intro' });
+    if (!plain.ok || !reopened.ok) throw new Error('refused');
+    expect(reopened.args).toEqual([...plain.args, '--', 'Notes on the intro (ts_1):\n> the intro']);
+  });
+
+  it.each(['', '  ', 'doctor', '--hard-fail', 'notes\0'])("refuses a tray reopen's message %j that the first launch's start line check refuses", (prompt) => {
+    expect(buildRelaunchArgs({
+      answer: answer(), sessionFolder: FOLDER, transcriptMode: NO_MODE, newHarnessSessionId: NEW_ID, coworkTools: 'flags', extraFolders: [], prompt,
+    })).toEqual({ ok: false, refused: 'start_line' });
   });
 
   it('refuses what the builders refuse', () => {

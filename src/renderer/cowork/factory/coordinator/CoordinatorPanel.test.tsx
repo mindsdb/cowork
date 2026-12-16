@@ -116,7 +116,7 @@ function queuedSnapshot(reason: SendHoldReason = 'needs_you'): SendQueueSnapshot
 function withInbox(inbox: InboxSnapshot) {
   vi.mocked(useFactoryAsks).mockImplementation((_store, options) => {
     storeMoved = options?.onStoreMoved;
-    return { ...asksState, loading: false, answer: vi.fn(), undoRuleSave: vi.fn(), snapshot: inbox, syncedAt: null, fileRead: 0, streamOpens: 0,
+    return { ...asksState, loading: false, answer: vi.fn(), undoRuleSave: vi.fn(), snapshot: inbox, syncedAt: null, fileRead: 0, libraryWrites: { workItems: new Map(), pages: new Map() }, streamOpens: 0,
       retry: vi.fn(), followUsage: vi.fn(() => () => {}), live: true, epoch: inbox.epoch, workItemChanges: new WorkItemFrameCounter() };
   });
 }
@@ -186,7 +186,7 @@ beforeEach(() => {
   storeMoved = undefined;
   vi.mocked(useFactoryAsks).mockImplementation((_store, options) => {
     storeMoved = options?.onStoreMoved;
-    return { ...asksState, loading: false, answer: vi.fn(), undoRuleSave: vi.fn(), snapshot: null, syncedAt: null, fileRead: 0, streamOpens: 0, retry: vi.fn(),
+    return { ...asksState, loading: false, answer: vi.fn(), undoRuleSave: vi.fn(), snapshot: null, syncedAt: null, fileRead: 0, libraryWrites: { workItems: new Map(), pages: new Map() }, streamOpens: 0, retry: vi.fn(),
       followUsage: vi.fn(() => () => {}), live: false, epoch: undefined, workItemChanges: new WorkItemFrameCounter() };
   });
 });
@@ -198,16 +198,17 @@ describe('with no coordinator', () => {
     expect(await screen.findByText('No coordinator yet.')).toBeVisible();
     expect(cardTitle()).toBeVisible();
     expect(screen.getByText(/watches this project’s work items/)).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Not now' })).toBeEnabled();
     expect(screen.queryByRole('textbox', { name: /work item/i })).toBeNull();
     expect(readCoordinator).toHaveBeenCalledWith('p1', expect.any(AbortSignal));
     await waitFor(() => expect(startButton()).toBeEnabled());
 
-    /* The card holds its words and Not now. Start the coordinator stands in
-       Send's place, in the composer's row with the picks, right under the card. */
+    /* The card holds its words alone, with no Not now, since every Cowork
+       project has a coordinator. Start the coordinator stands in Send's
+       place, in the composer's row with the picks, right under the card. */
     const card = cardTitle()!.closest('section')!;
     expect(within(card).getByText('No coordinator yet.')).toBeVisible();
-    expect(within(card).getAllByRole('button').map(button => button.textContent)).toEqual(['Not now']);
+    expect(within(card).queryAllByRole('button')).toEqual([]);
+    expect(screen.queryByRole('button', { name: 'Not now' })).toBeNull();
     const composer = box().closest('footer')!;
     expect(composer).toContainElement(card);
     expect(card.compareDocumentPosition(box()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -441,30 +442,14 @@ describe('with no coordinator', () => {
     expect(host.launch).not.toHaveBeenCalled();
   });
 
-  it('dismisses the card on Not now for this opening of the page only, and keeps the start in the composer', async () => {
-    vi.mocked(readCoordinator).mockResolvedValue(none);
-    const panel = render(<CoordinatorPanel {...props} />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Not now' }));
-    expect(cardTitle()).toBeNull();
-    /* The button that had focus is gone, so the line it leaves takes it, not the top of the window. */
-    expect(screen.getByText('No coordinator yet.')).toHaveFocus();
-    expect(screen.getAllByRole('button', { name: 'Start the coordinator' })).toHaveLength(1);
-    await waitFor(() => expect(startButton()).toBeEnabled());
-    expect(startCoordinator).not.toHaveBeenCalled();
-    expect(host.launch).not.toHaveBeenCalled();
-    panel.unmount();
-    render(<CoordinatorPanel {...props} />);
-    expect(await screen.findByRole('heading', { name: 'Start a coordinator for alpha?' })).toBeVisible();
-  });
-
-  it('keeps focus in the panel after Not now while a launch check refuses the start', async () => {
+  it('keeps the card while a launch check refuses the start, with no Not now', async () => {
     vi.mocked(readCoordinator).mockResolvedValue(none);
     host.preflight.mockResolvedValue([{ code: 'cli_missing', level: 'refusal' }]);
     render(<CoordinatorPanel {...props} />);
     await waitFor(() => expect(host.preflight).toHaveBeenCalled());
-    await userEvent.click(await screen.findByRole('button', { name: 'Not now' }));
     expect(startButton()).toBeDisabled();
-    expect(screen.getByText('No coordinator yet.')).toHaveFocus();
+    expect(cardTitle()).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Not now' })).toBeNull();
   });
 
   describe('with text in the box', () => {
@@ -632,7 +617,7 @@ describe("the coordinator's change card", () => {
     const answer = vi.fn().mockResolvedValue(undefined);
     const inbox = snapshot({ sessions, work_items: [workItem(12, { title: 'Fix the flaky login test', priority: 3 })] });
     vi.mocked(useFactoryAsks).mockImplementation(() => ({
-      ...asksState, loading: false, answer, undoRuleSave: vi.fn(), syncedAt: null, fileRead: 0, streamOpens: 0, retry: vi.fn(),
+      ...asksState, loading: false, answer, undoRuleSave: vi.fn(), syncedAt: null, fileRead: 0, libraryWrites: { workItems: new Map(), pages: new Map() }, streamOpens: 0, retry: vi.fn(),
       followUsage: vi.fn(() => () => {}), snapshot: inbox, live: true, epoch: inbox.epoch, workItemChanges: new WorkItemFrameCounter(),
     }));
     return answer;
@@ -700,7 +685,7 @@ describe('with a running coordinator', () => {
     expect(screen.queryByText('No coordinator yet.')).toBeNull();
     const messages = within(screen.getByRole('list', { name: 'Messages' }));
     const [first, second] = messages.getAllByRole('listitem');
-    expect(first).toHaveTextContent('Started Review on Add retry to the sync job, after your go');
+    expect(first).toHaveTextContent('Started Review on Add retry to the sync job, after your approval');
     expect(within(second).getByText('Review queue')).toBeVisible();
     expect(within(second).getByText('Two items wait on review.')).toBeVisible();
     expect(within(second).getByText('Coordinator')).toBeVisible();
@@ -728,7 +713,7 @@ describe('with a running coordinator', () => {
     }];
     render(<CoordinatorPanel {...props} />);
     expect(await screen.findByRole('heading', { name: 'Approve Coordinator’s plan?' })).toBeVisible();
-    expect(screen.getByRole('region', { name: 'Plan' })).toHaveTextContent('Keep the newer title.');
+    expect(screen.getByRole('region', { name: 'Plan approval' })).toHaveTextContent('Keep the newer title.');
     expect(screen.getByRole('button', { name: 'Keep planning' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Approve plan' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Open the agent' })).toBeNull();
@@ -786,7 +771,7 @@ describe('with a running coordinator', () => {
     })];
     const answer = vi.fn().mockResolvedValue(undefined);
     vi.mocked(useFactoryAsks).mockImplementation(() => ({
-      ...asksState, loading: false, answer, undoRuleSave: vi.fn(), snapshot: null, syncedAt: null, fileRead: 0, streamOpens: 0, retry: vi.fn(),
+      ...asksState, loading: false, answer, undoRuleSave: vi.fn(), snapshot: null, syncedAt: null, fileRead: 0, libraryWrites: { workItems: new Map(), pages: new Map() }, streamOpens: 0, retry: vi.fn(),
       followUsage: vi.fn(() => () => {}), live: false, epoch: undefined, workItemChanges: new WorkItemFrameCounter(),
     }));
     render(<CoordinatorPanel {...props} />);

@@ -167,6 +167,20 @@ describe('loadHtmlRevision', () => {
     expect(out.doc).toContain('<p>then, inlined</p>');
   });
 
+  // ENG-5509: an earlier card shows the images it had, not today's; a server
+  // without the revision files route falls back to the draft's, as before.
+  it("inlines the revision's own files, with the draft's as the fallback", async () => {
+    hostState.isWeb = true;
+    loadArtifactRevision.mockResolvedValue({ id: 'r3', content: '<img src="assets/logo.png">' });
+    inlineHtmlFromApi.mockResolvedValue('<p>inlined</p>');
+    await loadHtmlRevision({ artifact, revisionId: 'r3' });
+    expect(inlineHtmlFromApi.mock.calls[0][1]).toMatchObject({
+      rootUrl: 'https://cowork.example/api/v1/artifacts/workspace/p/a1/revisions/r3/files/',
+      fallbackRootUrl: 'https://cowork.example/api/v1/artifacts/drafts/p/a1/',
+      filePath: 'index.html',
+    });
+  });
+
   it('fails as a preview error when the revision cannot be read', async () => {
     loadArtifactRevision.mockRejectedValue(Object.assign(new Error('gone'), { status: 404 }));
     await expect(loadHtmlRevision({ artifact, revisionId: 'r3' })).rejects.toBeInstanceOf(HtmlPreviewError);

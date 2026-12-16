@@ -23,7 +23,7 @@
     "missing": "Falta uma habilidade necessária: {name}",
     "cycle": "Uma habilidade exige a si mesma",
     "missingBody": "{agent} precisa de {name}, que não está na biblioteca deste projeto. O início permanece desativado.",
-    "cycleBody": "{chain}. Corrija uma delas na biblioteca de habilidades e inicie novamente.",
+    "cycleBody": "{chain}. Corrija uma delas na biblioteca de habilidades e tente novamente.",
     "openLibrary": "Abrir a biblioteca de habilidades",
     "checkFailed": "Não foi possível verificar as habilidades para esta inicialização",
     "skill_disabled": "{parent}: {name} está desativada neste projeto.",

@@ -12,6 +12,7 @@ import { buildCustomConnectorRequest } from './lib/customConnectorRequest';
 import { isAntonConfigError, normalizeAntonError } from './lib/antonErrors';
 import { mergeTasksFromServer } from './lib/mergeTasks';
 import { createTaskListRefresher, startedCids } from './lib/taskListRefresh';
+import { keepsTurnWithoutText } from './lib/stopReasons';
 import { resolveConversationLoadState } from './lib/conversationLoadingGate';
 import { mergeMessagePage, reconcilePaginationState, knownRowIds } from './lib/mergeMessagePage';
 import {
@@ -33,6 +34,7 @@ import { FactoryStartBox } from './factory/start/FactoryStartBox';
 import { usePageUpdateStart } from './factory/start/pageUpdateStart';
 import { useTodoStart } from './factory/start/todoStart';
 import { CaptureDialog } from './factory/capture/CaptureDialog';
+import { useModelMenuSync } from './factory/start/modelMenuSync';
 import { ConfirmModal } from './components/ConfirmModal';
 import { DeleteTaskWork, confirmedTaskWork, hasTaskWorkNote, removalWarning } from './components/DeleteTaskWork';
 import { ProjectDeleteImpactNote, OTHERS_WORK, useProjectDeleteImpact } from './components/project/ProjectDeleteImpactNote';
@@ -136,7 +138,7 @@ import { FactorySideBar, START_WORK_SHORTCUT } from './factory/workspace/Factory
 import { FactoryRail } from './factory/workspace/FactoryRail';
 import { useFactoryWorkspace } from './factory/workspace/useFactoryWorkspace';
 import { factoryCountsOf, hasCount } from './factory/workspace/counts';
-import { InboxEntriesProvider, InboxSidebarSection, useIgnoredEnvLines } from './factory/inbox/FactoryInbox';
+import { InboxEntriesProvider, InboxSidebarSection, InboxSnapshotProvider, useIgnoredEnvLines } from './factory/inbox/FactoryInbox';
 import { WorkItemLifecycleHost } from './factory/inbox/WorkItemLifecycleHost';
 import { WorkItemRemindHost } from './factory/inbox/WorkItemRemindHost';
 import { FactoryWorkItemActions } from './factory/keys/workItemActions';
@@ -1377,6 +1379,32 @@ function AppCore() {
   // without threading stream state through the composer.
   const liveStepsRef = useRef({});
 
+  // Drops any pending question these conversations were blocked on, so the
+  // composer stops redirecting typed text into a question nobody can answer
+  // any more. Called from every terminal path (done, error, cancel, Stop) —
+  // including for `cancelled`, which the stream call sites bail out on before
+  // handleStreamError ever runs.
+  const releaseLiveSteps = useCallback((ids) => {
+    (ids || []).forEach((tid) => { if (tid) delete liveStepsRef.current[tid]; });
+  }, []);
+
+  // Same, plus every alias of the conversation. Stop only knows the adopted
+  // id, but a stream that started on a `tmp-…` id wrote its steps under BOTH
+  // keys, and the pre-adoption one is unreachable by name once the task has
+  // been renamed — it would leak in the map forever. The aliases hold the
+  // identical steps array (the only writer is updateLiveStepsAndDrainQueue,
+  // which assigns the same reference to every id), so value identity is
+  // exactly the alias set.
+  const releaseLiveStepsWithAliases = useCallback((taskId) => {
+    if (!taskId) return;
+    const dying = liveStepsRef.current[taskId];
+    delete liveStepsRef.current[taskId];
+    if (!dying) return;
+    Object.keys(liveStepsRef.current).forEach((key) => {
+      if (liveStepsRef.current[key] === dying) delete liveStepsRef.current[key];
+    });
+  }, []);
+
   // question_id values we've already drained a pre-existing queue for.
   // Explicit one-shot guard rather than relying on "the queue is already
   // empty after the first drain" — clearing the queue goes through
@@ -1570,7 +1598,7 @@ function AppCore() {
       }
       return next;
     });
-  }, [abortStream, hasLiveTurnHere, refetchConversationMessages, refreshTaskList]);
+  }, [abortStream, refetchConversationMessages, refreshTaskList, releaseLiveStepsWithAliases]);
 
   const refreshInFlightSet = useCallback(async () => {
     // Coalesce overlapping polls (5s interval + focus refresh) so two concurrent
@@ -1854,32 +1882,6 @@ function AppCore() {
       },
     }));
   };
-
-  // Drops any pending question these conversations were blocked on, so the
-  // composer stops redirecting typed text into a question nobody can answer
-  // any more. Called from every terminal path (done, error, cancel, Stop) —
-  // including for `cancelled`, which the stream call sites bail out on before
-  // handleStreamError ever runs.
-  const releaseLiveSteps = useCallback((ids) => {
-    (ids || []).forEach((tid) => { if (tid) delete liveStepsRef.current[tid]; });
-  }, []);
-
-  // Same, plus every alias of the conversation. Stop only knows the adopted
-  // id, but a stream that started on a `tmp-…` id wrote its steps under BOTH
-  // keys, and the pre-adoption one is unreachable by name once the task has
-  // been renamed — it would leak in the map forever. The aliases hold the
-  // identical steps array (the only writer is updateLiveStepsAndDrainQueue,
-  // which assigns the same reference to every id), so value identity is
-  // exactly the alias set.
-  const releaseLiveStepsWithAliases = useCallback((taskId) => {
-    if (!taskId) return;
-    const dying = liveStepsRef.current[taskId];
-    delete liveStepsRef.current[taskId];
-    if (!dying) return;
-    Object.keys(liveStepsRef.current).forEach((key) => {
-      if (liveStepsRef.current[key] === dying) delete liveStepsRef.current[key];
-    });
-  }, []);
 
   // Retires ONE question from the mirror (see retireQuestionFromSteps for why
   // granularity matters), leaving anything else the conversation is blocked on
@@ -2552,7 +2554,7 @@ function AppCore() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [setSidebarCollapsed]);
 
   // After a *mouse* click on a button, drop its keyboard focus so a later
   // stray Space/Enter doesn't re-trigger that button (e.g. clicking
@@ -3053,7 +3055,7 @@ function AppCore() {
   // the previous hand-rolled banner (these need action, not a fade-out).
   useEffect(() => {
     return host.onOAuthRefreshError((payload) => {
-      toastManager.add({
+      toastManagerRef.current?.add({
         type: payload.permanent ? 'danger' : 'warning',
         timeout: 0,
         title: withBold(
@@ -3079,7 +3081,7 @@ function AppCore() {
       if (!host.pushesServerState) setServerOnline(h.status === 'ok');
     });
     return result;
-  }, [noteZdrRead]);
+  }, [noteZdrRead, setServerOnline]);
   // A held step's card can turn Approve browser steps off (its Skip approvals).
   useEffect(() => setBrowserSettingSaver(saveSettings), [saveSettings]);
 
@@ -3313,7 +3315,7 @@ function AppCore() {
           if (configErrorInBody) {
             return { ...t, status: 'idle', messages: [...msgs, { role: 'provider_required', _replyToUserId: questionId }] };
           }
-          return finalContent || (finalIncompleteReason === 'user_stopped' && finalSteps.length > 0)
+          return finalContent || keepsTurnWithoutText(finalIncompleteReason, finalSteps)
             ? { ...t, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
                 _replyToUserId: questionId,
@@ -3607,7 +3609,7 @@ function AppCore() {
       ? prev.map((t) => (t.id === id ? patch(t) : t))
       : [patch(fresh), ...prev]));
     if (cutCommitted) settleCut();
-  }, [reconnectInFlight, settingUpHere]);
+  }, [reconnectInFlight, settingUpHere, hasLiveTurnHere]);
 
   // Show the conversation the `/c/:id` route resolved, and hydrate it.
   const openConversation = useCallback((id, loaded) => {
@@ -3616,13 +3618,13 @@ function AppCore() {
     hydrateConversation(id, loaded);
   }, [hydrateConversation]);
 
-  const newTask = () => {
+  const newTask = useCallback(() => {
     if (sidebarPopout) setNavPopoutOpen(false);
     setWorkspaceMode('cowork');
     setActiveTaskId(null);
     setComposerPrefill(null);
     setRoute('home');
-  };
+  }, [sidebarPopout, setNavPopoutOpen, setWorkspaceMode]);
 
   const handleNavigateHomeWithPrefill = (text, projectName) => {
     setWorkspaceMode('cowork');
@@ -4252,19 +4254,30 @@ function AppCore() {
     composerModel: selectedModel,
   });
   const gaugeCoveredByTier = gaugeModel ? settings.modelCoveredByTier?.[gaugeModel] ?? null : null;
+  // A comparison on screen runs two models; CompareView reports them here so
+  // the gauge reads both instead of the composer's pick.
+  const [gaugeCompareModels, setGaugeCompareModels] = useState(null);
+  const gaugeModels = useMemo(() => (
+    effectiveWorkspaceMode !== 'code' && gaugeCompareModels?.length
+      ? gaugeCompareModels.map((id) => ({ id, coveredByTier: settings.modelCoveredByTier?.[id] ?? null }))
+      : null
+  ), [effectiveWorkspaceMode, gaugeCompareModels, settings.modelCoveredByTier]);
   const hubUsageCtx = useMemo(() => ({
     usage: hubUsage,
     providerType: providerValueToType(settings.planningProvider) || 'minds-cloud',
     refresh: refreshHubUsage,
     model: gaugeModel,
     coveredByTier: gaugeCoveredByTier,
+    models: gaugeModels,
+    setCompareModels: setGaugeCompareModels,
+    modelLabels: settings.modelLabels,
     // Code tasks always run on MindsHub (Codex needs a MindsHub connection),
     // whatever provider chat uses, so in Code the gauge reads MindsHub usage.
     gaugeProviderType: effectiveWorkspaceMode === 'code' ? 'minds-cloud' : null,
     // Known before any usage read answers (the poll waits for this account), so
     // per-organization dismissals never fall back to the shared key on mount.
     organizationId: codeAccountUser?.orgId ?? null,
-  }), [hubUsage, settings.planningProvider, refreshHubUsage, gaugeModel, gaugeCoveredByTier, effectiveWorkspaceMode, codeAccountUser?.orgId]);
+  }), [hubUsage, settings.planningProvider, refreshHubUsage, gaugeModel, gaugeCoveredByTier, gaugeModels, settings.modelLabels, effectiveWorkspaceMode, codeAccountUser?.orgId]);
   // A finished turn spent allowance the cached usage predates, so it reads
   // past the sidecar's cache. A Code turn spends the same allowance and balance.
   const refreshUsageAfterTurn = useCallback(() => refreshHubUsage({ fresh: true }), [refreshHubUsage]);
@@ -4641,7 +4654,7 @@ function AppCore() {
       // Network blip — fall through to the cached value.
     }
     return health?.config_ready !== false;
-  }, [health]);
+  }, [health, setServerOnline]);
 
   // Coding mode (MVP, ENG-1656 follow-up): the task never goes through
   // anton/`/responses` — it's recorded (harness/model) via a direct
@@ -5097,7 +5110,7 @@ function AppCore() {
           if (configErrorInBody) {
             return { ...t, id: finalId, renamedFrom: t.id, status: 'idle', messages: [...msgs, { role: 'provider_required' }] };
           }
-          return finalContent || (finalIncompleteReason === 'user_stopped' && finalSteps.length > 0)
+          return finalContent || keepsTurnWithoutText(finalIncompleteReason, finalSteps)
             ? { ...t, id: finalId, renamedFrom: t.id, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
                 content: finalContent,
@@ -5656,7 +5669,7 @@ function AppCore() {
           if (configErrorInBody) {
             return { ...t, status: 'idle', messages: [...msgs, { role: 'provider_required' }] };
           }
-          return finalContent || (finalIncompleteReason === 'user_stopped' && finalSteps.length > 0)
+          return finalContent || keepsTurnWithoutText(finalIncompleteReason, finalSteps)
             ? { ...t, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
                 content: finalContent,
@@ -6043,7 +6056,7 @@ function AppCore() {
       .filter((t) => (t.projectName || 'general') === project && /^[A-Za-z0-9_-]{1,64}$/.test(String(t.id)))
       .slice(0, 100)
       .map((t) => ({ id: t.id, title: t.title }));
-  }, [tasks, currentTask?.id, currentTask?.projectName]);
+  }, [tasks, currentTask]);
   /* Show browser from Home or Projects: the task view's pane, beside the page
      on a wide screen and over it otherwise, so the page stays usable. On the
      web it shows at once, with the start page, while the browser opens. */
@@ -6656,7 +6669,7 @@ function AppCore() {
           // finished message instead of vanishing with the live row (ENG-3554).
           const leavingTake = t.messages.find((m) => m.role === '_streaming')?.firstTake?.text || '';
           const msgs = markActivityDone(removeThinkingPlaceholder(stripStreaming(t.messages)));
-          return finalContent || (finalIncompleteReason === 'user_stopped' && finalSteps.length > 0)
+          return finalContent || keepsTurnWithoutText(finalIncompleteReason, finalSteps)
             ? { ...t, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
                 content: finalContent,
@@ -7825,6 +7838,10 @@ function AppCore() {
       defaultModel: settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL, models: mindsModels, source: settings.mindsCatalog,
     },
   };
+  // The coordinator suggests only a model the Start box's menu lists, so the
+  // sidecar hears the menu as it loads or changes, and at each stream open.
+  useModelMenuSync({ enabled: factoryModeEnabled, models: factoryModels, modelMeta: factoryModelMeta,
+    streamOpens: factoryInbox.load.streamOpens });
   const modelOptions = selectedModel && selectedModel.id !== MODEL_ROUTER_ID && !models.some((m) => m.id === selectedModel.id)
     ? [selectedModel, ...models]
     : models;
@@ -8712,10 +8729,13 @@ function AppCore() {
         {factoryKeysActive && <FactoryKeysHost key={codeSkillScopeKey} inbox={{ ...factoryInbox, view: activeFactoryView }}
           navigationKey={factoryNavigationKey} onOpenAsk={openAsk}
           pageVisible={factorySidebarView === 'inbox'} />}
-        {/* Capture lives only in Factory, beside the keys that open it. */}
-        {factoryKeysActive && <CaptureDialog key={'capture:' + codeSkillScopeKey} storeKey={codeSkillScopeKey} projects={runnableProjects}
-          defaultProjectId={factorySourceProjectId() ?? findDefaultProject(runnableProjects)?.id ?? null}
-          onOpenItem={id => factoryInbox.showItem(id, 'todo')} />}
+        {/* Capture lives only in Factory, beside the keys that open it. Its
+            line reads the coordinator's watch level from the Inbox snapshot. */}
+        {factoryKeysActive && <InboxSnapshotProvider value={factoryInbox.load.snapshot}>
+          <CaptureDialog key={'capture:' + codeSkillScopeKey} storeKey={codeSkillScopeKey} projects={runnableProjects}
+            defaultProjectId={factorySourceProjectId() ?? findDefaultProject(runnableProjects)?.id ?? null}
+            onOpenItem={id => factoryInbox.showItem(id, 'todo')} />
+        </InboxSnapshotProvider>}
 
         {codeModeEnabled && codeWorkspaceMounted && (
           <div
@@ -8775,7 +8795,9 @@ function AppCore() {
             <FactoryWorkspace panes={workspacePanes} keysActive={factoryKeysActive} describeRoute={workspaceItems.describe}
               shown={effectiveWorkspaceMode === 'factory'} modeSwitch={sidebarCollapsedEffective ? modeSwitch : null}
               onStartWork={startFactoryWork} onOpenList={openFactoryView} onOpenSearch={() => setSearchOpen(true)} onToggleSidebar={() => sidebarPopout ? setNavPopoutOpen(value => !value) : setSidebarCollapsed(value => !value)}
-              startBox={factoryKeysActive ? <InboxEntriesProvider value={factoryInbox.latest}><FactoryStartBox {...startProps(factorySourceProjectId(), 'welcome')} /></InboxEntriesProvider> : null}
+              startBox={factoryKeysActive ? <InboxSnapshotProvider value={factoryInbox.load.snapshot}><InboxEntriesProvider value={factoryInbox.latest}>
+                <FactoryStartBox {...startProps(factorySourceProjectId(), 'welcome')} />
+              </InboxEntriesProvider></InboxSnapshotProvider> : null}
               renderRoute={(location, context) => <FactoryViewContent route={location} context={context} keysActive={factoryKeysActive}
                 inbox={factoryInbox} storeKey={codeSkillScopeKey} serverOnline={serverOnline}
                 requests={libraryRequests} loadProjects={loadLibraryProjects} models={factoryModels} modelMeta={factoryModelMeta}

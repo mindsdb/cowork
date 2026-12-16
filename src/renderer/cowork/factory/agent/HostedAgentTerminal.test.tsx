@@ -14,7 +14,7 @@ vi.mock('./useSessionEvents', async importOriginal => ({
 }));
 
 const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-6f0b2a1c7d55';
-const GO = 'Your plan has the go. Go on to Code.\n\nAlso cover the empty-list case.';
+const GO = 'Your plan is approved. Go on to Code.\n\nAlso cover the empty-list case.';
 const NOTE = /paste this line there/;
 /* Build after its start again for a held approval, on the launch at seq 41,
    whose go desktop main didn't type. */

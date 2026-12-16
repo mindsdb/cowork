@@ -32,12 +32,17 @@
  * the relaunch.
  *
  * Neither list carries `--` or a start line, so claude opens the conversation
- * and waits at its prompt: nothing starts a turn until the user types.
+ * and waits at its prompt: nothing starts a turn until the user types. A
+ * reopen with a tray send's notes is the one exception: its list ends with
+ * `--` and the send's message, which the first launch's start line check
+ * (isRefusedStartLine) passes, so the reopened writer's first turn reads the
+ * notes.
  */
 
 import type { ClaudeRelaunchAnswer, CoworkTools, HeldPlanGo, PermissionModeFlag } from '../../shared/factory-contract';
 import {
   buildClaudeSessionArgs,
+  isRefusedStartLine,
   type ClaudeArgsRefusal,
   type ClaudeArgsResult,
   type UltracodeCarrier,
@@ -163,6 +168,8 @@ export interface RelaunchArgsInput {
      the working folder or a worktree, passed with --add-dir after
      answer.extra_dirs. */
   readonly extraFolders: readonly string[];
+  /* A reopen's prompt, the tray send's message, passed after `--`. */
+  readonly prompt?: string;
 }
 
 export type RelaunchArgsResult =
@@ -181,7 +188,8 @@ export type RelaunchArgsResult =
 /* The relaunch's list from the sidecar's answer: a fresh session when the
    newest conversation is empty, else a resume of it. */
 export function buildRelaunchArgs(input: RelaunchArgsInput): RelaunchArgsResult {
-  const { answer } = input;
+  const { answer, prompt } = input;
+  if (prompt !== undefined && isRefusedStartLine(prompt)) return { ok: false, refused: 'start_line' };
   const permissionMode = resumePermissionMode({
     pick: answer.permission_pick, transcriptMode: input.transcriptMode, hookMode: answer.permission_mode,
     heldPlanGoMode: answer.held_plan_go?.permission_mode ?? null,
@@ -200,5 +208,6 @@ export function buildRelaunchArgs(input: RelaunchArgsInput): RelaunchArgsResult 
       resumeModel: answer.resume_model, ultracode: answer.ultracode, permissionMode, extraDirs,
       coworkTools: input.coworkTools, pluginDisabled: input.pluginDisabled,
     });
-  return result.ok ? { ...result, harnessSessionId, fresh, permissionMode } : result;
+  if (!result.ok) return result;
+  return { ...result, args: prompt === undefined ? result.args : [...result.args, '--', prompt], harnessSessionId, fresh, permissionMode };
 }

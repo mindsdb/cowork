@@ -16,6 +16,7 @@ import {
   HOSTED_TAB_EXIT_PATH,
   HOSTED_TAB_PATH,
   HOSTED_TAB_RELAUNCH_PATH,
+  HOSTED_TAB_REOPEN_PATH,
   HOSTED_TAB_VISIBILITY_PATH,
   HOSTED_TABS_RESTORABLE_PATH,
   REPAIR_MCP_SHIM_PATH,
@@ -23,7 +24,7 @@ import {
   SESSION_ID_PATTERN,
   LAUNCH_FAILED_PATH,
   SESSION_END_PATH,
-  KNOWN_EXIT_HEADER, LAUNCH_SEQ_HEADER, PROJECT_SKILLS_OFF_HEADER, REPLACED_SESSION_HEADER,
+  KNOWN_EXIT_HEADER, LAUNCH_SEQ_HEADER, SKILL_PAGING_HEADER, PROJECT_SKILLS_OFF_HEADER, REPLACED_SESSION_HEADER,
   NEWEST_LAUNCH_SEQ_HEADER,
   PERMISSION_MODE_FLAGS,
   PLUGIN_SKILL_NAME_PATTERN,
@@ -51,6 +52,7 @@ import {
   type SideloadAnswer,
   type RelaunchRefusal,
   type RelaunchRequest,
+  type TrayReopenRequest,
   type RestorableTab,
   type SessionEndRequest,
 } from '../../shared/factory-contract';
@@ -148,6 +150,13 @@ export type RelaunchResult =
   | { readonly ok: true; readonly answer: RelaunchAnswer }
   | { readonly ok: false; readonly no: RelaunchNo };
 
+/* A hosted reopen's answer (TrayReopenAnswer): the relaunch's, and its send
+   as the sidecar sent it, which the tray's parser reads
+   (tray-send.ts's parseTraySendAnswer). */
+export type ReopenResult =
+  | { readonly ok: true; readonly answer: RelaunchAnswer; readonly send: unknown }
+  | { readonly ok: false; readonly no: RelaunchNo };
+
 /* A short reason for a relaunch's no, for a log line or a Resume's failure. */
 export function relaunchNoReason(no: RelaunchNo): RelaunchNoReason {
   if (no.kind === 'refused') return no.code;
@@ -209,6 +218,9 @@ export interface LaunchClient {
   /* Appends a new launch of the session. `launchSeq` names its newest
      launch, which the sidecar requires. */
   relaunch(sessionId: string, body: RelaunchRequest, launchSeq: number): Promise<RelaunchResult>;
+  /* Reopens an ended hosted writer with a Proposed tray send's notes, on the
+     user's recorded go (HOSTED_TAB_REOPEN_PATH). It reads as the relaunch. */
+  reopen(sessionId: string, body: TrayReopenRequest, launchSeq: number): Promise<ReopenResult>;
 }
 
 const GO_CHECK_TIMEOUT_MS = GO_CHECK_TIMEOUT_SECONDS * 1000;
@@ -245,7 +257,7 @@ function memoryFolderOrNull(value: unknown): value is string | null {
 /* The fields of a go check's and a relaunch's yes that this desktop requires
    and that the sidecar's answers gained last. Any sidecar older than this
    desktop's contract leaves them out. */
-const NEWEST_ANSWER_FIELDS = ['auto_memory_directory'] as const;
+const NEWEST_ANSWER_FIELDS = ['library_folders'] as const;
 
 /* Why desktop main couldn't take a yes: `version_mismatch` when the body
    lacks one of NEWEST_ANSWER_FIELDS, as a sidecar older than this desktop
@@ -262,6 +274,16 @@ function unusableAnswer(body: unknown): Extract<WriteUnansweredReason, 'version_
 function parseExtraFolders(value: unknown): string[] | null {
   if (value === undefined) return [];
   if (!Array.isArray(value) || value.length > EXTRA_FOLDERS_MAX || !value.every(isAbsolutePath)) return null;
+  return [...value];
+}
+
+/* Every Project's Library folder on a go check's or a relaunch's answer: a
+   list of absolute, NUL-free paths, which desktop main compares with the
+   tab's agent config folders, or null, which refuses the whole answer. A
+   sidecar that predates the field sends none, which NEWEST_ANSWER_FIELDS
+   reads as a sidecar older than this desktop. */
+function parseLibraryFolders(value: unknown): string[] | null {
+  if (!Array.isArray(value) || !value.every(isAbsolutePath)) return null;
   return [...value];
 }
 
@@ -331,10 +353,13 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
   if (b.ask_first !== undefined && typeof b.ask_first !== 'boolean') return null;
   const pluginSkills = parsePluginSkills(b.plugin_skills);
   if (!pluginSkills || typeof b.sideload_locked !== 'boolean') return null;
+  if (b.start_line_without_plugin != null && typeof b.start_line_without_plugin !== 'string') return null;
+  if (b.memory_without_plugin != null && typeof b.memory_without_plugin !== 'string') return null;
   if (b.factory_plugin_enabled != null && typeof b.factory_plugin_enabled !== 'boolean') return null;
   if (b.plugin_skills_next != null && (b.plugin_skills_next !== pluginSkills.length || pluginSkills.length === 0)) return null;
   const extraFolders = parseExtraFolders(b.extra_folders);
-  if (!extraFolders) return null;
+  const libraryFolders = parseLibraryFolders(b.library_folders);
+  if (!extraFolders || !libraryFolders) return null;
   return {
     session_id: sessionId,
     launch_seq: b.launch_seq,
@@ -350,13 +375,16 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
     mode: b.mode,
     permission_mode: b.permission_mode,
     start_line: b.start_line,
+    ...(typeof b.start_line_without_plugin === 'string' && { start_line_without_plugin: b.start_line_without_plugin }),
     memory_md: b.memory_md,
     auto_memory_directory: b.auto_memory_directory,
     plugin_skills: pluginSkills,
     ...(typeof b.plugin_skills_next === 'number' && { plugin_skills_next: b.plugin_skills_next }),
+    ...(typeof b.memory_without_plugin === 'string' && { memory_without_plugin: b.memory_without_plugin }),
     ...(typeof b.factory_plugin_enabled === 'boolean' && { factory_plugin_enabled: b.factory_plugin_enabled }),
     sideload_locked: b.sideload_locked,
     extra_folders: extraFolders,
+    library_folders: libraryFolders,
   };
 }
 
@@ -464,10 +492,12 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   if (!memoryFolderOrNull(b.auto_memory_directory)) return null;
   const pluginSkills = parsePluginSkills(b.plugin_skills);
   if (!pluginSkills || typeof b.sideload_locked !== 'boolean') return null;
+  if (b.memory_without_plugin != null && typeof b.memory_without_plugin !== 'string') return null;
   if (b.factory_plugin_enabled != null && typeof b.factory_plugin_enabled !== 'boolean') return null;
   if (b.plugin_skills_next != null && (b.plugin_skills_next !== pluginSkills.length || pluginSkills.length === 0)) return null;
   const extraFolders = parseExtraFolders(b.extra_folders);
-  if (!extraFolders) return null;
+  const libraryFolders = parseLibraryFolders(b.library_folders);
+  if (!extraFolders || !libraryFolders) return null;
   const startLine = b.start_line ?? null;
   const trustStep = b.trust_step ?? false;
   const askFirst = b.ask_first ?? false;
@@ -476,9 +506,11 @@ export function parseRelaunchAnswer(body: unknown, sessionId: string): RelaunchA
   if (typeof trustStep !== 'boolean' || typeof askFirst !== 'boolean' || typeof planApproved !== 'boolean' || !stringOrNull(pickHint)) return null;
   const fields = {
     session_id: sessionId, launch_seq: b.launch_seq, name: b.name, ...workItem, cwd: b.cwd, worktree: b.worktree,
-    extra_dirs: [...b.extra_dirs], extra_folders: extraFolders, model: b.model, conversation_empty: b.conversation_empty,
+    extra_dirs: [...b.extra_dirs], extra_folders: extraFolders, library_folders: libraryFolders, model: b.model,
+    conversation_empty: b.conversation_empty,
     memory_md: b.memory_md, auto_memory_directory: b.auto_memory_directory, plugin_skills: pluginSkills,
     ...(typeof b.plugin_skills_next === 'number' && { plugin_skills_next: b.plugin_skills_next }),
+    ...(typeof b.memory_without_plugin === 'string' && { memory_without_plugin: b.memory_without_plugin }),
     ...(typeof b.factory_plugin_enabled === 'boolean' && { factory_plugin_enabled: b.factory_plugin_enabled }),
     sideload_locked: b.sideload_locked,
     tab_open: b.tab_open, ports: { ...b.ports },
@@ -692,10 +724,11 @@ export async function callSidecar(
   }
 }
 
-/* The restore pass confirmed the recorded, nonempty conversation has no file.
-   The proof names its exact launch so a concurrent relaunch remains untouched. */
+/* The restore pass, or a tray reopen, confirmed the recorded, nonempty
+   conversation has no file. The proof names its exact launch so a
+   concurrent relaunch remains untouched. */
 export async function reportMissingTranscript(
-  deps: Pick<LaunchClientDeps, 'fetch' | 'sidecar'>, row: RestorableTab,
+  deps: Pick<LaunchClientDeps, 'fetch' | 'sidecar'>, row: Pick<RestorableTab, 'session_id' | 'launch_seq' | 'harness_session_id'>,
 ): Promise<boolean> {
   const result = await callSidecar(deps, {
     method: 'POST', path: sessionPath(SESSION_RESUME_MISSING_TRANSCRIPT_PATH, row.session_id),
@@ -809,7 +842,7 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
     async goCheck(request, uiLocale = null) {
       const sent = await callSidecar(deps, {
         method: 'POST', path: GO_CHECK_PATH, body: request, timeoutMs: goCheckTimeoutMs,
-        headers: uiLocale === null ? {} : { [UI_LOCALE_HEADER]: uiLocale },
+        headers: { [SKILL_PAGING_HEADER]: '1', ...(uiLocale !== null && { [UI_LOCALE_HEADER]: uiLocale }) },
       });
       if (sent.kind === 'no_sidecar') return { ok: false, no: { kind: 'sidecar_untrusted' } };
       if (sent.kind === 'failed') return { ok: false, no: writeNotAnswered(sent.error) };
@@ -909,59 +942,73 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
       return tabs ? { ok: true, tabs } : { ok: false, status: response.status };
     },
     async relaunch(sessionId, body, seq) {
-      const target = deps.sidecar();
-      if (!target) return { ok: false, no: { kind: 'sidecar_untrusted' } };
-      let response: Response;
-      try {
-        response = await deps.fetch(`${target.origin}${sessionPath(HOSTED_TAB_RELAUNCH_PATH, sessionId)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...target.headers, ...launchHeaders(seq) },
-          body: JSON.stringify(body),
-          redirect: 'error',
-          signal: AbortSignal.timeout(goCheckTimeoutMs),
-        });
-      } catch (error) {
-        return { ok: false, no: writeNotAnswered(error) };
+      const result = await postRelaunch(HOSTED_TAB_RELAUNCH_PATH, sessionId, body, seq, json => json);
+      if (!result.ok) return result;
+      if (body.launch_mode && (result.answer.harness !== 'claude_code' || result.answer.launch_mode !== body.launch_mode)) {
+        return { ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: result.status } };
       }
-      const json = await readJson(response);
-      if (!response.ok) {
-        const { status } = response;
-        const detail = isRecord(json) ? json.detail : undefined;
-        if (status === 404 && detail === 'session_not_found') return { ok: false, no: { kind: 'refused', code: detail, status } };
-        if (status === 409 && isOneOf(RELAUNCH_REFUSALS, detail)) {
-          if (detail === 'skill_missing' || detail === 'skill_cycle') {
-            const no = refusedSkillDependency(detail, response.headers);
-            return { ok: false, no: no.slug || no.chain.length ? { ...no, status } : { kind: 'refused', code: detail, status } };
-          }
-          if (detail === 'extra_folder_unavailable') {
-            return { ok: false, no: { kind: 'refused', code: detail, status, folder: refusedFolder(response.headers) } };
-          }
-          if (detail === 'skill_unavailable') {
-            return { ok: false, no: { kind: 'refused', code: detail, status, skill: refusedSkill(response.headers) } };
-          }
-          return { ok: false, no: { kind: 'refused', code: detail, status } };
-        }
-        if (status === 412 || status === 428) {
-          return { ok: false, no: { kind: 'stale_launch', status, newestSeq: launchSeqHeader(response.headers.get(NEWEST_LAUNCH_SEQ_HEADER)) } };
-        }
-        /* A shim the sidecar couldn't repair is refused before the write,
-           with a 503, so nothing was written. */
-        if (status === 503 && detail === 'mcp_shim_unavailable') return { ok: false, no: { kind: 'refused', code: detail, status } };
-        /* Any other 5xx can follow a committed relaunch. */
-        if (status >= 500) return { ok: false, no: { kind: 'unanswered', reason: 'server_error', status } };
-        return { ok: false, no: { kind: 'unavailable', reason: 'status', status } };
-      }
-      if (deps.sidecar()?.generation !== target.generation) {
-        return { ok: false, no: { kind: 'unanswered', reason: 'restarted', status: response.status } };
-      }
-      const answer = parseRelaunchAnswer(json, sessionId);
-      if (!answer) return { ok: false, no: { kind: 'unanswered', reason: unusableAnswer(json), status: response.status } };
-      if (body.launch_mode && (answer.harness !== 'claude_code' || answer.launch_mode !== body.launch_mode)) {
-        return { ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: response.status } };
-      }
-      const complete = await completeBundle(answer, target);
-      return complete ? { ok: true, answer: complete }
-        : { ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: response.status } };
+      return { ok: true, answer: result.answer };
+    },
+    async reopen(sessionId, body, seq) {
+      const result = await postRelaunch(HOSTED_TAB_REOPEN_PATH, sessionId, body, seq, json => (isRecord(json) ? json.launch : undefined));
+      return result.ok ? { ok: true, answer: result.answer, send: isRecord(result.json) ? result.json.send : undefined } : result;
     },
   };
+
+  /* The relaunch's post and its refusals, shared by the hosted reopen, whose
+     answer holds the relaunch's under `launch` (`launchOf`). */
+  async function postRelaunch(
+    path: string, sessionId: string, body: RelaunchRequest | TrayReopenRequest, seq: number, launchOf: (json: unknown) => unknown,
+  ): Promise<{ readonly ok: true; readonly answer: RelaunchAnswer; readonly json: unknown; readonly status: number } | { readonly ok: false; readonly no: RelaunchNo }> {
+    const target = deps.sidecar();
+    if (!target) return { ok: false, no: { kind: 'sidecar_untrusted' } };
+    let response: Response;
+    try {
+      response = await deps.fetch(`${target.origin}${sessionPath(path, sessionId)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...target.headers, ...launchHeaders(seq), [SKILL_PAGING_HEADER]: '1' },
+        body: JSON.stringify(body),
+        redirect: 'error',
+        signal: AbortSignal.timeout(goCheckTimeoutMs),
+      });
+    } catch (error) {
+      return { ok: false, no: writeNotAnswered(error) };
+    }
+    const json = await readJson(response);
+    if (!response.ok) {
+      const { status } = response;
+      const detail = isRecord(json) ? json.detail : undefined;
+      if (status === 404 && detail === 'session_not_found') return { ok: false, no: { kind: 'refused', code: detail, status } };
+      if (status === 409 && isOneOf(RELAUNCH_REFUSALS, detail)) {
+        if (detail === 'skill_missing' || detail === 'skill_cycle') {
+          const no = refusedSkillDependency(detail, response.headers);
+          return { ok: false, no: no.slug || no.chain.length ? { ...no, status } : { kind: 'refused', code: detail, status } };
+        }
+        if (detail === 'extra_folder_unavailable') {
+          return { ok: false, no: { kind: 'refused', code: detail, status, folder: refusedFolder(response.headers) } };
+        }
+        if (detail === 'skill_unavailable') {
+          return { ok: false, no: { kind: 'refused', code: detail, status, skill: refusedSkill(response.headers) } };
+        }
+        return { ok: false, no: { kind: 'refused', code: detail, status } };
+      }
+      if (status === 412 || status === 428) {
+        return { ok: false, no: { kind: 'stale_launch', status, newestSeq: launchSeqHeader(response.headers.get(NEWEST_LAUNCH_SEQ_HEADER)) } };
+      }
+      /* A shim the sidecar couldn't repair is refused before the write,
+         with a 503, so nothing was written. */
+      if (status === 503 && detail === 'mcp_shim_unavailable') return { ok: false, no: { kind: 'refused', code: detail, status } };
+      /* Any other 5xx can follow a committed relaunch. */
+      if (status >= 500) return { ok: false, no: { kind: 'unanswered', reason: 'server_error', status } };
+      return { ok: false, no: { kind: 'unavailable', reason: 'status', status } };
+    }
+    if (deps.sidecar()?.generation !== target.generation) {
+      return { ok: false, no: { kind: 'unanswered', reason: 'restarted', status: response.status } };
+    }
+    const answer = parseRelaunchAnswer(launchOf(json), sessionId);
+    if (!answer) return { ok: false, no: { kind: 'unanswered', reason: unusableAnswer(launchOf(json)), status: response.status } };
+    const complete = await completeBundle(answer, target);
+    return complete ? { ok: true, answer: complete, json, status: response.status }
+      : { ok: false, no: { kind: 'unanswered', reason: 'unreadable', status: response.status } };
+  }
 }

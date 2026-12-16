@@ -1,4 +1,6 @@
-import { FACTORY_MAIL_DELIVERY_TEXT, SIGN_OFF_LINE } from './factory-send-queue';
+import {
+  COORDINATOR_PREPARE_LINE, COORDINATOR_SUGGEST_LINE, coordinatorLine, FACTORY_MAIL_DELIVERY_TEXT, SIGN_OFF_LINE,
+} from './factory-send-queue';
 import { INACTIVE_SESSION_STATES } from '../renderer/cowork/factory/inbox/inboxModel';
 import type { CloseCheck as WorkItemCloseCheck } from '../renderer/cowork/factory/inbox/workItemLifecycle';
 import { execFileSync } from 'node:child_process';
@@ -13,6 +15,7 @@ import {
 import { CHANGE_REFUSAL_KEYS, changeRefusalText } from '../renderer/cowork/factory/asks/changeCard';
 import inboxWords from './i18n/locales/en/factoryInbox.json';
 import english from './i18n/locales/en/factory.json';
+import packageJson from '../../package.json';
 import { UI_LOCALE_HEADER } from './i18n/locales';
 import { readSubmitVectors, SUBMIT_VECTORS_FILE } from '../../tests/helpers/claudeSubmitVectors';
 import {
@@ -30,8 +33,8 @@ import { startLineForHarness } from './factory-start-line';
 import { SHORT_WORK_ITEM_ID_CHARS, shortWorkItemId, WORK_ITEM_ID_PATTERN } from './factory-worktree';
 import {
   ANTON_UNCHECKED_MODES, antonApprovalGap, ASK_REOPEN_REASONS, AUTO_DECISIONS, isHookPlan, parseAntonWriteApproval, parseAskAgentFolder,
-  parseAskPermission, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks, type DraftPrAnswer, type FactoryAsk, type HandoffDecision,
-  type ProposalSuggestion,
+  parseAskPermission, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks, parseReportWritten, type DraftPrAnswer, type FactoryAsk,
+  type HandoffDecision, type ProposalSuggestion,
 } from '../renderer/cowork/factory/asks/types';
 import type { BranchCreateBody } from '../main/factory/branch';
 import { MAIL_BADGES, type AnswerHistoryPage } from '../renderer/cowork/factory/inbox/inboxModel';
@@ -104,7 +107,9 @@ import {
   type CoordinatorProposalLink,
   type FactoryCoordinator,
   type FactoryCoordinatorSession,
-  type FactoryNewWorkCoordinator,
+  type FactoryModelMenu,
+  type FactoryModelMenuEntry,
+  type WorkItemSuggestion,
   type FactoryWorkSettings,
   FACTORY_WORK_SETTINGS_PATH,
   WORK_ITEM_MODES,
@@ -114,6 +119,7 @@ import {
   type FirstAgent,
   type SessionState,
   COORDINATOR_RUNNING,
+  NO_COORDINATOR,
   FIRST_AGENTS,
   firstAgentFor,
   PR_FIX_REFUSALS,
@@ -131,7 +137,8 @@ import {
   FACTORY_WORK_ITEM_COMMENTS_PATH,
   SESSION_STATES,
   FACTORY_COORDINATOR_PATH, FACTORY_COORDINATOR_LIFECYCLE_PATH, KNOWN_EXIT_HEADER, REPLACED_SESSION_HEADER,
-  FACTORY_NEW_WORK_COORDINATOR_PATH,
+  FACTORY_MODEL_MENU_PATH,
+  SUGGESTION_DEPTHS,
   FACTORY_BACKUP_SUFFIX,
   FACTORY_BACKUP_TEMP_SUFFIX,
   FACTORY_NOTIFIER_CURSOR_PATH,
@@ -141,6 +148,7 @@ import {
   FACTORY_NEWER_REFUSAL,
   LIBRARY_MAX_BODY_BYTES,
   LIBRARY_MAX_FILE_BYTES,
+  REPORT_WRITTEN_KIND,
   FACTORY_REDIRECTS_PATH,
   CLAUDE_CODE_INBOX_ANSWERS_VERSION,
   PLAN_NOTE_MAX_CHARS,
@@ -185,6 +193,7 @@ import {
   HOSTED_TAB_EXIT_PATH,
   HOSTED_TAB_PATH,
   HOSTED_TAB_RELAUNCH_PATH,
+  HOSTED_TAB_REOPEN_PATH,
   HOSTED_TABS_RESTORABLE_PATH,
   NEWEST_LAUNCH_SEQ_HEADER,
   RELAUNCH_INTENTS,
@@ -213,7 +222,7 @@ import {
   MCP_TOKEN_KEY,
   MODEL_ID_PATTERN,
   OTLP_PATH,
-  PERMISSION_MODE_FLAGS, PLAN_RESTART_UNAVAILABLE, AUTO_DECLINED, HELD_PLAN_GO_MODES,
+  PERMISSION_MODE_FLAGS, PLAN_RESTART_UNAVAILABLE, AUTO_DECLINED, HELD_PLAN_GO_MODES, START_DRAFT_SIGN_OFF_REFUSALS,
   PLUGIN_SKILL_NAME_PATTERN,
   PLUGIN_SKILLS_MAX,
   PLUGIN_SKILL_FILES_MAX,
@@ -281,7 +290,8 @@ import {
   SEND_RECORD_REASONS, SEND_RECORD_REFUSALS, SEND_RECORD_STATES, SEND_RECORD_TEXT_MAX_CHARS, sendRecordPath,
   FACTORY_SEND_RECORD_TAKEN_PATH, TRAY_RELEASE_ATTEMPT_ID_PATTERN, SEND_QUEUE_ROUTES, sendRecordTakenPath,
   FACTORY_TRAY_ANTON_RESPONSE_PATH, FACTORY_TRAY_ATTEMPT_HEADER, FACTORY_TRAY_PREVIEW_PATH, FACTORY_TRAY_COORDINATOR_PATH, trayCoordinatorPath, TRAY_CODEX_ENGINE_MAX_CHARS, TRAY_CODEX_TAB_MAX_CHARS,
-  FACTORY_TRAY_RETRY_PATH, trayRetryPath, type TrayRetry, TRAY_RETRY_STATES, TRAY_ATTENTION_REASONS, TRAY_SUBMIT_CHECK_SECONDS,
+  FACTORY_TRAY_RETRY_PATH, trayRetryPath, type TrayRetry, FACTORY_TRAY_REOPEN_PATH, trayReopenPath, TRAY_REOPEN_GOS, TRAY_REOPEN_OFFS,
+  type TrayReopen, type TrayReopenGoAnswer, type TrayReopenRequest, type TrayReopenAnswer, TRAY_RETRY_STATES, TRAY_ATTENTION_REASONS, TRAY_SUBMIT_CHECK_SECONDS,
   TRAY_QUEUED_CHECK_SECONDS, FACTORY_SEND_RECORD_RESOLVE_PATH, sendRecordResolvePath, SEND_RECORD_WRITE_STATES,
   SEND_RECORD_RETRY_STATES, SEND_RECORD_TEXT_STATES, SEND_RECORD_ATTENTION_REASONS, type SendRecordChangedData,
   SEND_RECORD_AFTER_STATES,
@@ -289,6 +299,11 @@ import {
   type SessionEndRequest,
   type AgentViewRequest,
   COWORK_TOOLS, SIDELOAD_PATH, type AgentLatestPage, type SideloadAnswer,
+  FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, LIBRARY_FOLDER_FILE_LIMIT,
+  LIBRARY_FOLDER_WALK_ENTRY_LIMIT, LIBRARY_FOLDER_LIMITS, LIBRARY_FOLDER_REFUSALS,
+  type LibraryFolderRefusal, type LibraryFolderRefused,
+  type ProjectLibraryFolder, type ProjectLibraryFolderListing, type ProjectLibraryFolderSave,
+  WORKTREES_FOLDER_REFUSALS,
   FACTORY_INBOX_IN_VIEW_PATH, FACTORY_WORK_ITEM_READ_PATH, FACTORY_WORK_ITEM_SNOOZE_PATH, INBOX_NEW_LINE_CODES,
   type InboxInViewReport, type InboxNewLineParams, type UnreadEntry, type WorkItemReadRequest, type WorkItemSnoozeRequest,
   type AnsweredPick, type AnswerHistoryQuery, type AnswerReceipt,
@@ -302,6 +317,7 @@ import {
   CARD_CHANGED, DRAFT_PR_AGENTS, publishedBody, readDraftPr, WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KIND_FIXED,
   type DraftPr, type WorkItemChangeRefusal,
 } from './factory-contract';
+import { parseLibraryFolder, parseLibraryFolderListing, parseRefusal } from '../renderer/cowork/factory/projectSettings/libraryFolder';
 import {
   AGENT_SKILLS as SKILL_AGENT_SKILLS_FIXTURE, BUILT_IN as SKILL_BUILT_IN_FIXTURE, FACTORY_SKILL_SLUGS as SKILL_SLUGS_FIXTURE,
   KIND_SKILLS as SKILL_KIND_SKILLS_FIXTURE, LAYERS as SKILL_LAYERS_FIXTURE, MANAGED as SKILL_MANAGED_FIXTURE,
@@ -311,9 +327,11 @@ import {
 import { agentViewSession, type ClaudeProcess } from '../main/factory/agent-list';
 import type { AntonCancelRequest } from '../main/factory/agent-stop';
 import {
-  ORGS_DIR as ACCOUNT_DATA_ORGS_DIR, QUARANTINE_PREFIX as ACCOUNT_DATA_QUARANTINE_PREFIX, claimOrgRoot, orgStoreEnv,
+  ACCOUNTS_DIR as ACCOUNT_DATA_ACCOUNTS_DIR, ORGS_DIR as ACCOUNT_DATA_ORGS_DIR, QUARANTINE_PREFIX as ACCOUNT_DATA_QUARANTINE_PREFIX,
+  claimOrgRoot, orgStoreEnv,
 } from '../main/account-data';
 import { parseGoCheckAnswer, parseRelaunchAnswer, parseRestorableTabs } from '../main/factory/launch-client';
+import { CHANNELS } from '../main/channels';
 import type { AgentsPreferences } from '../renderer/cowork/factory/agents/agentsModel';
 import { ASK_TERMINAL_REASONS } from '../renderer/cowork/factory/asks/types';
 import { parseSessionCloseCheck, type CloseCheck, type CloseCheckAsk } from '../renderer/cowork/factory/agents/agentsRequests';
@@ -322,7 +340,7 @@ import { parseWorkItemCloseCheck } from '../renderer/cowork/factory/inbox/workIt
 import { sourceTranslator } from './i18n/translate';
 import {
   AGENT_GROUPS, AGENT_HARNESSES, BLOCKING_ASK_KINDS, LINE_CODES, TERMINAL_PROMPTS, TOOLS_CAUSES, WATCH_CAUSES, WATCH_CODES, parseInboxSnapshot,
-  stoppedStartAgain, WRAP_UP_CAUSES, type InboxAgent, type LineArgs, type SessionCost, type TodayTotals,
+  stoppedStartAgain, WRAP_UP_CAUSES, type InboxAgent, type InboxWorkItem, type LineArgs, type SessionCost, type TodayTotals,
 } from '../renderer/cowork/factory/inbox/inboxModel';
 import { agent, ask, DRAFT_PR, DRAFT_PR_GRANT, snapshot } from '../renderer/cowork/factory/inbox/inboxFixtures';
 import type { WorkItemRepository } from '../renderer/cowork/factory/workItems';
@@ -486,6 +504,62 @@ describe('the factory contract with the sidecar', () => {
     expect(FACTORY_LIBRARY_PAGES_PATH).toBe('/api/v1/factory/library/pages');
   });
 
+  /* The Inbox counts a frame of this kind as a Library file change
+     (useFactoryAsks), so a kind renamed on one side leaves an open
+     description as it was after an agent appends to it. */
+  it('names the event of a version a session saves to a Library page', () => {
+    expect(REPORT_WRITTEN_KIND).toBe('report.written');
+  });
+
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the kind of the paired sidecar's ReportWritten event", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.events import ReportWritten',
+      'print(json.dumps(ReportWritten.model_fields["kind"].default))',
+    ].join('\n')], { encoding: 'utf8' });
+    expect(JSON.parse(output)).toBe(REPORT_WRITTEN_KIND);
+  }, 30_000);
+
+  /* parseReportWritten reads the events the sidecar's own model dumps: a
+     coordinator's append to a work item's note, and an update agent's save
+     that raced an outside edit. */
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads the paired sidecar's ReportWritten events", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.events import ReportWritten, ReportWrittenData',
+      'def event(**fields):',
+      '    data = ReportWrittenData(**fields.pop("data"))',
+      '    return ReportWritten(user_id="u1", project_id="p1", session_id="s1", harness="claude_code", data=data, **fields).model_dump(mode="json")',
+      'note = event(work_item_id="wi-1", source="mcp", data={"page_id": "pg_note", "report_kind": "note", "version": 2})',
+      'update = event(work_item_id="wi-2", source="mcp", data={"page_id": "pg_f", "report_kind": "findings", "version": 4,',
+      '               "concurrent_with": 3, "concurrent_actor": "external", "actor_name": "review-8b2d"})',
+      'print(json.dumps([note, update]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [note, update] = JSON.parse(output);
+    expect(parseReportWritten(note)).toEqual({ work_item_id: 'wi-1', source: 'mcp', page_id: 'pg_note', report_kind: 'note', version: 2,
+      concurrent_with: null, concurrent_actor: null, actor_name: null });
+    expect(parseReportWritten(update)).toEqual({ work_item_id: 'wi-2', source: 'mcp', page_id: 'pg_f', report_kind: 'findings', version: 4,
+      concurrent_with: 3, concurrent_actor: 'external', actor_name: 'review-8b2d' });
+  }, 30_000);
+
+  /* The ask card words each code with which the sidecar refuses Start work's
+     Sign off, and the window tries no sign-off line after one (useFactoryAsks),
+     so a code added on one side shows the general line and tries the line. */
+  it("pins the codes that refuse Start work's Sign off", () => {
+    expect(START_DRAFT_SIGN_OFF_REFUSALS).toEqual([
+      'page_file_not_text', 'page_file_link', 'page_file_too_large', 'invalid_argument', 'page_file_unreadable', 'not_found',
+    ]);
+  });
+
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the paired sidecar's codes that refuse Start work's Sign off", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.contract import START_DRAFT_SIGN_OFF_REFUSALS',
+      'print(json.dumps(sorted(START_DRAFT_SIGN_OFF_REFUSALS)))',
+    ].join('\n')], { encoding: 'utf8' });
+    expect(JSON.parse(output)).toEqual([...START_DRAFT_SIGN_OFF_REFUSALS].sort());
+  }, 30_000);
+
   it("keeps a Start's page only while its text holds the page's library: address", () => {
     const id = 'pg_0123456789abcdef0123456789abcdef';
     expect(keptUpdatePage('[Clock drift](library:' + id + ')', id)).toBe(id);
@@ -560,8 +634,12 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expect(FACTORY_COORDINATOR_LIFECYCLE_PATH).toBe('/api/v1/factory/coordinator/lifecycle');
     expect(FACTORY_COORDINATOR_PATH).toBe('/api/v1/factory/coordinator');
     expect(COORDINATOR_RUNNING).toBe('coordinator_running');
-    expect(FACTORY_NEW_WORK_COORDINATOR_PATH).toBe('/api/v1/factory/new-work-coordinator');
-    expectTypeOf<FactoryNewWorkCoordinator>().toEqualTypeOf<{ readonly use_coordinator: boolean }>();
+    expect(NO_COORDINATOR).toBe('no_coordinator');
+    expect(FACTORY_MODEL_MENU_PATH).toBe('/api/v1/factory/model-menu');
+    expectTypeOf<FactoryModelMenu>().toEqualTypeOf<{ readonly harness: StartHarness; readonly models: readonly FactoryModelMenuEntry[] }>();
+    expectTypeOf<FactoryModelMenuEntry>().toEqualTypeOf<{ readonly id: string; readonly efforts: readonly string[] }>();
+    expect(SUGGESTION_DEPTHS).toEqual(['lean', 'thorough']);
+    expectTypeOf<keyof WorkItemSuggestion>().toEqualTypeOf<'work_kind' | 'model' | 'depth' | 'reason' | 'coordinator_name' | 'stored_at'>();
     expect(FACTORY_WORK_SETTINGS_PATH).toBe('/api/v1/factory/work-settings');
     expect(WORK_ITEM_MODES).toEqual(['manual', 'auto']);
     expectTypeOf<FactoryWorkSettings>().toEqualTypeOf<{ readonly suggest_picks: boolean; readonly new_work_item_mode: 'manual' | 'auto' }>();
@@ -1103,7 +1181,12 @@ describe('the factory launch contract with the sidecar', () => {
     expect(ACCOUNT_DATA_QUARANTINE_PREFIX).toBe(QUARANTINE_PREFIX);
   });
 
-  it("pins the store layout a start walks: organizations' stores under orgs, each Code root in coding", () => {
+  /* The sidecar's ACCOUNTS_FOLDER mirrors desktop main's ACCOUNTS_DIR, the
+     folder in the shared home that holds each other account's root, where a
+     Library folder's Save and Claude Code's memory folder read every store
+     on this desktop (cowork-server's cowork/factory/other_stores.py). */
+  it("pins the store layout a start walks: other accounts' roots under accounts, organizations' stores under orgs, each Code root in coding", () => {
+    expect(ACCOUNT_DATA_ACCOUNTS_DIR).toBe('accounts');
     expect(ORGS_FOLDER).toBe('orgs');
     expect(ACCOUNT_DATA_ORGS_DIR).toBe(ORGS_FOLDER);
     expect(STORE_CODING_FOLDER).toBe('coding');
@@ -1121,9 +1204,9 @@ describe('the factory launch contract with the sidecar', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json',
       'from cowork.factory import contract',
-      'print(json.dumps([contract.ORGS_FOLDER, contract.STORE_CODING_FOLDER]))',
+      'print(json.dumps([contract.ACCOUNTS_FOLDER, contract.ORGS_FOLDER, contract.STORE_CODING_FOLDER]))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
-    expect(JSON.parse(output)).toEqual([ORGS_FOLDER, STORE_CODING_FOLDER]);
+    expect(JSON.parse(output)).toEqual([ACCOUNT_DATA_ACCOUNTS_DIR, ORGS_FOLDER, STORE_CODING_FOLDER]);
   }, 30_000);
 
   it("pins the variable that names this process's quarantine bucket to the sidecar", () => {
@@ -1142,13 +1225,18 @@ describe('the factory launch contract with the sidecar', () => {
   it('pins the restore routes, the relaunch intents and its refusals', () => {
     expect(HOSTED_TABS_RESTORABLE_PATH).toBe('/api/v1/factory/hosted-tabs/restorable');
     expect(HOSTED_TAB_RELAUNCH_PATH).toBe('/api/v1/factory/hosted-tabs/{session_id}/relaunch');
+    expect(HOSTED_TAB_REOPEN_PATH).toBe('/api/v1/factory/hosted-tabs/{session_id}/reopen');
     expect(NEWEST_LAUNCH_SEQ_HEADER).toBe('X-Cowork-Newest-Launch-Seq');
     expect(RELAUNCH_INTENTS).toEqual(['restore', 'resume', 'reopen', 'start_again']);
     expect(RELAUNCH_REFUSALS).toEqual([
       'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
       'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable', 'extra_folder_unavailable',
-      'mindshub_cost_records_pending', 'skill_unavailable', 'skill_missing', 'skill_cycle', 'team_sources_unreadable',
+      'mindshub_cost_records_pending', 'skill_unavailable', 'skill_missing', 'skill_cycle', 'skill_files_unsupported', 'skill_paging_required', 'team_sources_unreadable',
+      'reopen_unavailable', 'go_used',
     ]);
+    expectTypeOf<keyof TrayReopenRequest>().toEqualTypeOf<'send_id' | 'harness_version' | 'telemetry' | 'shell_effort_override'>();
+    expectTypeOf<keyof TrayReopenAnswer>().toEqualTypeOf<'launch' | 'send'>();
+    expectTypeOf<TrayReopenAnswer['launch']>().toEqualTypeOf<RelaunchAnswer>();
     expectTypeOf<RelaunchAnswer>().toEqualTypeOf<ClaudeRelaunchAnswer | CodexRelaunchAnswer>();
     expectTypeOf<RelaunchAnswer['harness']>().toEqualTypeOf<HostedHarness>();
     expectTypeOf<RestorableTab['harness']>().toEqualTypeOf<HostedHarness>();
@@ -1215,18 +1303,18 @@ describe('the factory launch contract with the sidecar', () => {
       ...tab, session_id: '5d1e7a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b', name: 'build-13', harness: 'codex_tab', harness_session_id: codexId,
     } satisfies RestorableTab;
     const list = { tabs: [tab, coordinator, codexTab] } satisfies RestorableTabs;
-    const request = { intent: 'resume', launch_mode: 'own_login', harness_version: '2.1.336', telemetry: 'cowork', shell_effort_override: 'high' } satisfies RelaunchRequest;
+    const request = { intent: 'resume', skill_paging: true, launch_mode: 'own_login', harness_version: '2.1.336', telemetry: 'cowork', shell_effort_override: 'high' } satisfies RelaunchRequest;
     const bare = { intent: 'restore', harness_version: null, telemetry: 'user_exporter' } satisfies RelaunchRequest;
     const hostedRestore = { ...bare, launch_mode: 'mindshub' } satisfies RelaunchRequest;
     const shared = {
       session_id: tab.session_id, launch_seq: 42, name: tab.name, flow_agent: 'build', work_item_id: '00000012-0000-4000-8000-000000000012',
       cwd: '/Users/me/wt/00000012-0000-4000-8000-000000000012', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'], conversation_empty: false, memory_md: '# Memory\n', auto_memory_directory: null,
       plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings\n', files: [{ path: 'references/lint.md', text: '# Lint\n' }] }], sideload_locked: false, tab_open: true,
-      ports: { PORT: 41000 }, extra_folders: ['/Users/me/notes'], plugin_skills_next: 1, factory_plugin_enabled: true,
+      ports: { PORT: 41000 }, extra_folders: ['/Users/me/notes'], library_folders: ['/Users/me/team-notes'], plugin_skills_next: 1, factory_plugin_enabled: true,
     } as const;
     const answer = {
       ...shared, harness: 'claude_code', claude_config_dir: process.cwd(), harness_session_id: tab.harness_session_id, model: 'claude-sonnet-5-5', effort: 'xhigh',
-      launch_mode: 'own_login',
+      launch_mode: 'own_login', memory_without_plugin: 'Follow the approved work item.\n\n# Memory\n',
       ultracode: true, resume_effort: 'xhigh', resume_model: 'claude-sonnet-5-5', permission_pick: 'acceptEdits', permission_mode: 'default',
       start_line: null, trust_step: false, ask_first: false, plan_approved: false, pick_hint: null,
     } satisfies ClaudeRelaunchAnswer;
@@ -1243,23 +1331,24 @@ describe('the factory launch contract with the sidecar', () => {
       { ...codexResume, harness_session_id: null, start_line: 'Start work on work item 00000012 (small fix).' },
       { ...codexResume, harness_session_id: null, trust_step: true, ask_first: false },
     ] satisfies CodexRelaunchAnswer[];
-    const held = { ...answer, permission_mode: 'plan', held_plan_go: { permission_mode: 'acceptEdits', line: 'Your plan has the go. Go on to Code.', note: 'Keep the old flag.' } } satisfies ClaudeRelaunchAnswer;
-    /* Auto's held approval on the person's own sign-in: the go line the page
-       shows, untyped, with the process left in plan mode. */
-    const untyped = { ...answer, permission_mode: 'plan', untyped_plan_go: 'Your plan has the go. Go on to Code.' } satisfies ClaudeRelaunchAnswer;
+    const held = { ...answer, permission_mode: 'plan', held_plan_go: { permission_mode: 'acceptEdits', line: 'Your plan is approved. Go on to Code.', note: 'Keep the old flag.' } } satisfies ClaudeRelaunchAnswer;
+    /* Auto's held approval on the person's own sign-in: the approval line the
+       page shows, untyped, with the process left in plan mode. */
+    const untyped = { ...answer, permission_mode: 'plan', untyped_plan_go: 'Your plan is approved. Go on to Code.' } satisfies ClaudeRelaunchAnswer;
     const answers: RelaunchAnswer[] = [answer, held, untyped, ...codexAnswers];
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from typing import Literal, get_args, get_origin',
       'from pydantic import TypeAdapter',
-      'from cowork.factory.contract import (HOSTED_TAB_RELAUNCH_PATH, HOSTED_TABS_RESTORABLE_PATH, NEWEST_LAUNCH_SEQ_HEADER,',
+      'from cowork.factory.contract import (HOSTED_TAB_RELAUNCH_PATH, HOSTED_TAB_REOPEN_PATH, HOSTED_TABS_RESTORABLE_PATH, NEWEST_LAUNCH_SEQ_HEADER,',
       '    ClaudeRelaunchAnswer, CodexRelaunchAnswer, HeldPlanGo, RelaunchAnswer, RelaunchIntent, RelaunchRefusal,',
       '    RelaunchRequest, RestorableTab, RestorableTabs)',
       'listed, request, bare, hosted_restore, answers = json.load(sys.stdin)',
       'for model, body in [(RestorableTabs, listed), *((RestorableTab, row) for row in listed["tabs"]), (RelaunchRequest, request)]:',
       '    model.model_validate(body)',
       '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
-      'RelaunchRequest.model_validate(bare)',
+      'assert not RelaunchRequest.model_validate(bare).skill_paging',
+      'assert RelaunchRequest.model_validate(request).skill_paging',
       'assert RelaunchRequest.model_validate(hosted_restore).launch_mode == "mindshub"',
       'relaunch = TypeAdapter(RelaunchAnswer)',
       'dumps = []',
@@ -1275,17 +1364,18 @@ describe('the factory launch contract with the sidecar', () => {
       '        return list(get_args(annotation))',
       '    return [value for arg in get_args(annotation) for value in values(arg)]',
       'claude, codex = ClaudeRelaunchAnswer.model_fields, CodexRelaunchAnswer.model_fields',
-      'print(json.dumps([HOSTED_TABS_RESTORABLE_PATH, HOSTED_TAB_RELAUNCH_PATH, NEWEST_LAUNCH_SEQ_HEADER, values(RelaunchIntent), values(RelaunchRefusal),',
+      'print(json.dumps([HOSTED_TABS_RESTORABLE_PATH, HOSTED_TAB_RELAUNCH_PATH, HOSTED_TAB_REOPEN_PATH, NEWEST_LAUNCH_SEQ_HEADER, values(RelaunchIntent), values(RelaunchRefusal),',
       '    values(RestorableTab.model_fields["state"].annotation), [values(fields[name].annotation) for fields in (claude, codex) for name in ("effort", "resume_effort")],',
       '    values(claude["permission_pick"].annotation), values(claude["permission_mode"].annotation), set(claude) - set(codex) == {"project_id", "launch_mode", "claude_config_dir", "held_plan_go", "untyped_plan_go"} and not set(codex) - set(claude),',
       '    RestorableTabs.model_validate(listed).model_dump(mode="json"), dumps,',
       '    [values(HeldPlanGo.model_fields["permission_mode"].annotation), sorted(HeldPlanGo.model_fields), "held_plan_go" in claude]]))',
-    ].join('\n')], { input: JSON.stringify([list, request, bare, hostedRestore, [{ ...answer, project_id: null }, { ...held, project_id: null }, { ...untyped, project_id: null }, ...codexAnswers]]), encoding: 'utf8', timeout: 25_000 });
-    const [listPath, relaunchPath, newestHeader, intents, refusals, states, efforts, picks, modes, sameFields, listDump, answerDumps, heldGo] = JSON.parse(output);
+    ].join('\n')], { input: JSON.stringify([list, request, bare, hostedRestore, [{ ...answer, project_id: null }, { ...held, project_id: null },
+      { ...untyped, project_id: null }, ...codexAnswers.map(body => ({ ...body, memory_without_plugin: null }))]]), encoding: 'utf8', timeout: 25_000 });
+    const [listPath, relaunchPath, reopenPath, newestHeader, intents, refusals, states, efforts, picks, modes, sameFields, listDump, answerDumps, heldGo] = JSON.parse(output);
     /* A held approval's go: the modes it starts in, and its fields. Its line
        is the sidecar's own, which the desktop types as it comes. */
     expect(heldGo).toEqual([[...HELD_PLAN_GO_MODES], ['line', 'note', 'permission_mode'], true]);
-    expect([listPath, relaunchPath, newestHeader]).toEqual([HOSTED_TABS_RESTORABLE_PATH, HOSTED_TAB_RELAUNCH_PATH, NEWEST_LAUNCH_SEQ_HEADER]);
+    expect([listPath, relaunchPath, reopenPath, newestHeader]).toEqual([HOSTED_TABS_RESTORABLE_PATH, HOSTED_TAB_RELAUNCH_PATH, HOSTED_TAB_REOPEN_PATH, NEWEST_LAUNCH_SEQ_HEADER]);
     expect(intents).toEqual([...RELAUNCH_INTENTS]);
     expect([...refusals].sort()).toEqual([...RELAUNCH_REFUSALS].sort());
     expect(states).toEqual([...SESSION_STATES]);
@@ -1312,8 +1402,10 @@ describe('the factory launch contract with the sidecar', () => {
   it.skipIf(!sidecar)("matches the paired sidecar's Codex go check and spawn bodies, harnesses and conversation id", () => {
     const go = {
       ask_id: 'ask_1', session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', telemetry: 'cowork', harness_version: '0.174.0',
-      harness: 'codex_tab', trust_step: true,
+      harness: 'codex_tab', trust_step: true, skill_paging: true, skill_warning_revision: 'a'.repeat(64),
+      expected_opened_seq: 17, allow_failed_setup: false,
     } satisfies GoCheckRequest;
+    const claudeGo = { ...go, harness: 'claude_code', trust_step: false, shell_effort_override: 'high' } satisfies GoCheckRequest;
     const homeless = {
       harness_session_id: null, pid: 4242, cwd: '/Users/me/wt/00000012-0000-4000-8000-000000000012', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'],
       resume_effort: 'high', permission_pick: null, cowork_tools: 'flags',
@@ -1342,8 +1434,10 @@ describe('the factory launch contract with the sidecar', () => {
       'from cowork.factory import contract',
       'from cowork.factory.contract import CODEX_CONVERSATION_ID_PATTERN, CODEX_HOME_MAX_CHARS, GoCheckRequest, HostedHarness, HostedTabSpawned',
       'from cowork.factory.go_records import CODEX_START_LINE_SHELL',
-      'go, spawns, homeless, claude, posix_homes, windows_homes = json.load(sys.stdin)',
-      'assert GoCheckRequest.model_validate(go).model_dump(include=set(go)) == go',
+      'go, claude_go, spawns, homeless, claude, posix_homes, windows_homes = json.load(sys.stdin)',
+      'assert set(claude_go) == set(GoCheckRequest.model_fields)',
+      'for payload in (go, claude_go):',
+      '    assert GoCheckRequest.model_validate(payload).model_dump(include=set(payload)) == payload',
       'for body in spawns:',
       '    assert HostedTabSpawned.model_validate(body).model_dump() == body',
       '    assert set(body) == set(HostedTabSpawned.model_fields)',
@@ -1372,7 +1466,7 @@ describe('the factory launch contract with the sidecar', () => {
       'verdicts = [takes(PurePosixPath, posix_homes), takes(PureWindowsPath, windows_homes)]',
       'print(json.dumps([get_args(HostedHarness), CODEX_CONVERSATION_ID_PATTERN, CODEX_START_LINE_SHELL, CODEX_HOME_MAX_CHARS, verdicts]))',
     ].join('\n')], {
-      input: JSON.stringify([go, [spawned, resumed, trustStep, longest], homeless, claude, posixHomes, [...windowsCases, ...windowsEdges]]),
+      input: JSON.stringify([go, claudeGo, [spawned, resumed, trustStep, longest], homeless, claude, posixHomes, [...windowsCases, ...windowsEdges]]),
       encoding: 'utf8', timeout: 25_000,
     });
     const [harnesses, pattern, shell, homeMax, [posixTakes, windowsTakes]] = JSON.parse(output);
@@ -1408,13 +1502,34 @@ describe('the factory launch contract with the sidecar', () => {
     expectTypeOf<RelaunchAnswer['extra_folders']>().toEqualTypeOf<readonly string[]>();
   });
 
+  /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
+  it("pins the launch answers' Library folders field", () => {
+    expectTypeOf<GoCheckPick['library_folders']>().toEqualTypeOf<readonly string[]>();
+    expectTypeOf<RelaunchAnswer['library_folders']>().toEqualTypeOf<readonly string[]>();
+  });
+
+  /* The go and relaunch answers both require library_folders, as
+     parseGoCheckAnswer and parseRelaunchAnswer do, so an answer without the
+     field reads as a sidecar older than this desktop and never as no
+     Library folders. */
+  it.skipIf(!sidecar)("requires the launch answers' Library folders in the paired sidecar", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from cowork.factory import contract',
+      'models = (contract.GoCheckAnswer, contract.ClaudeRelaunchAnswer, contract.CodexRelaunchAnswer)',
+      'print(json.dumps([model.model_fields["library_folders"].is_required() for model in models]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([true, true, true]);
+  }, 30_000);
+
   it('pins the go refusals, the headers that name a refused skill, and the layers they name', () => {
     expect(GO_REFUSALS).toEqual([
       'go_not_found', 'go_used', 'go_auto_own_login', 'go_auto_skips_asks', 'go_unsupported', 'go_invalid_origin',
       'go_work_item_closed', 'go_cancelled', 'mcp_shim_unavailable', 'go_changed', 'engine_start_failed',
       'engine_worktree_not_ready', 'folder_busy', 'project_not_found', 'coordinator_running', 'extra_folder_unavailable',
       'mindshub_cost_records_pending', 'anton_too_old', 'anton_git_source_unwritable', 'anton_port_name_not_supported',
-      'anton_worktree_not_ready', 'anton_start_failed', 'skill_unavailable', 'skill_missing', 'skill_cycle', 'team_sources_unreadable',
+      'anton_worktree_not_ready', 'anton_start_failed', 'skill_unavailable', 'skill_warnings_changed', 'skill_missing', 'skill_cycle',
+      'skill_files_unsupported', 'skill_paging_required', 'team_sources_unreadable',
     ]);
     expect([ERROR_SKILL_HEADER, ERROR_SKILL_LAYER_HEADER, ERROR_SKILL_SOURCE_HEADER])
       .toEqual(['X-MindsHub-Error-Skill', 'X-MindsHub-Error-Skill-Layer', 'X-MindsHub-Error-Skill-Source']);
@@ -2016,7 +2131,7 @@ describe('the factory launch contract with the sidecar', () => {
       request_id: '8e705e74-90bd-4736-aaf6-785421a2f263', project_id: '75ede942-5d41-457a-83bb-ac8ca2a5ec20',
       text: 'Fix the export', work_kind: 'small_fix', opening, pick, memory_level: 'normal',
       update_page_id: 'pg_0123456789abcdef0123456789abcdef', work_item_id: '00000031-0000-4000-8000-000000000031',
-      note_base_version: 3, mode: 'auto',
+      note_base_version: 3, mode: 'auto', coordinator_prepares: true,
     } satisfies FactoryStartRequest;
     const receipt = { id: '00000012-0000-4000-8000-000000000012', proposal_ask_id: 'ask_12', last_seq: 12 } satisfies FactoryStartReceipt;
     const answer = { decision: 'start', opened_seq: 18, pick, memory_level: null } satisfies FactoryProposalAnswer;
@@ -2024,10 +2139,11 @@ describe('the factory launch contract with the sidecar', () => {
       work_item_id: receipt.id, ask_id: receipt.proposal_ask_id, opened_seq: answer.opened_seq, original_opening: true, state: 'approved',
       work_kind: request.work_kind, flow_agent: 'start_work', opening, pick, session_id: null, launch_failure_reason: null,
     } satisfies FactoryFirstStart;
-    /* A Start with no kind picked: Start work picks the kind as it hands off,
+    /* A Start with no kind picked: Plan picks the kind as it hands off,
        on the user's default picks. */
     const unpickedRequest = {
       ...request, request_id: '1c0bd7a5-3f53-4a3e-9d0c-2b8e6a1f4d70', work_kind: null, opening: { ...opening, prefill_source: 'user_default' },
+      coordinator_prepares: false,
     } satisfies FactoryStartRequest;
     const unpickedFirstStart = {
       ...firstStart, work_kind: null, flow_agent: 'start_work', opening: unpickedRequest.opening,
@@ -2193,11 +2309,14 @@ describe('the factory launch contract with the sidecar', () => {
     expect(STANDARD_SOURCES).toEqual(['imported', 'edited', 'outside']);
     expect(STANDARD_MAX_BYTES).toBe(96_000);
     expect(STANDARDS_FOLDER_UNUSABLE).toBe('standards_folder_unusable');
-    expect(MEMORY_FOLDER_REFUSALS).toEqual(['invalid_argument', 'memory_folder_private', 'memory_folder_overlaps_code']);
+    expect(MEMORY_FOLDER_REFUSALS).toEqual([
+      'invalid_argument', 'memory_folder_private', 'memory_folder_overlaps_code', 'memory_folder_overlaps_library',
+    ]);
     expectTypeOf<Standard['source']>().toEqualTypeOf<StandardSource | null>();
     expectTypeOf<Standard['unreadable_on_disk']>().toEqualTypeOf<boolean>();
     expectTypeOf<StandardTooLargeDetail>().toEqualTypeOf<{ readonly error: 'too_large'; readonly bytes: number; readonly limit: number }>();
-    expectTypeOf<MemoryFolderRefusal>().toEqualTypeOf<'invalid_argument' | 'memory_folder_private' | 'memory_folder_overlaps_code'>();
+    expectTypeOf<MemoryFolderRefusal>().toEqualTypeOf<
+      'invalid_argument' | 'memory_folder_private' | 'memory_folder_overlaps_code' | 'memory_folder_overlaps_library'>();
   });
 
   /* Settings' standards and memory folder: each body as the sidecar's own
@@ -2304,9 +2423,13 @@ describe('the factory launch contract with the sidecar', () => {
       session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', launch_seq: 41, name: receipt.name, flow_agent: 'coordinator',
       work_item_id: null, harness: 'claude_code', launch_mode: 'mindshub', project_id: request.project_id, model: null, effort: null, ultracode: false,
       mode: 'manual', permission_mode: null, ask_first: false, start_line: 'You are the coordinator for the Cowork project "alpha".',
+      start_line_without_plugin: 'Coordinate the work for alpha.', memory_without_plugin: 'Use the project notes.',
       memory_md: '', auto_memory_directory: null, plugin_skills: [{ name: 'findings-format', markdown: '# Save your findings', files: [] }], sideload_locked: false,
-      extra_folders: ['/Users/me/notes'], plugin_skills_next: 1, factory_plugin_enabled: true,
+      extra_folders: ['/Users/me/notes'], library_folders: ['/Users/me/team-notes'], plugin_skills_next: 1, factory_plugin_enabled: true,
     } satisfies GoCheckAnswer;
+    expect(parseGoCheckAnswer(go, go.session_id)).toMatchObject({
+      start_line_without_plugin: go.start_line_without_plugin, memory_without_plugin: go.memory_without_plugin,
+    });
     const env = { PATH: '/usr/bin' };
     const coordinator: PrepareRequest = { sessionId: go.session_id, workItemId: null, flowAgent: 'coordinator' };
     const prepare = prepareBody(coordinator, env);
@@ -2339,34 +2462,74 @@ describe('the factory launch contract with the sidecar', () => {
       '    except ValidationError:',
       '        continue',
       '    raise AssertionError(("took a wrong pairing", model.__name__, body))',
-      'print(json.dumps([sorted(contract.FIRST_AGENTS), list(get_args(SessionState)), contract.COORDINATOR_RUNNING]))',
+      'print(json.dumps([sorted(contract.FIRST_AGENTS), list(get_args(SessionState)), contract.COORDINATOR_RUNNING, contract.NO_COORDINATOR]))',
     ].join('\n')], { input: JSON.stringify([request, receipt, go, prepare, retry, writer]), encoding: 'utf8', timeout: 25_000 });
-    const [firstAgents, states, running] = JSON.parse(output);
+    const [firstAgents, states, running, noCoordinator] = JSON.parse(output);
     expect(firstAgents).toEqual([...FIRST_AGENTS].sort());
     expect(states).toEqual([...SESSION_STATES]);
     expect(running).toBe(COORDINATOR_RUNNING);
+    expect(noCoordinator).toBe(NO_COORDINATOR);
   }, 30_000);
 
-  /* The setting's body and the coordinator read's session, each validated by
-     the sidecar model that carries it, with the same fields. */
-  it.skipIf(!sidecar)("accepts the new-work coordinator setting and the coordinator's session in the paired sidecar", () => {
-    const setting = { use_coordinator: false } satisfies FactoryNewWorkCoordinator;
+  /* The coordinator read's session, validated by the sidecar model that
+     carries it, with the same fields. The "Use a coordinator for new work"
+     setting and its route are gone from both sides. */
+  it.skipIf(!sidecar)("accepts the coordinator's session in the paired sidecar, which serves no new-work coordinator setting", () => {
     const session = {
       session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', name: 'coord-alpha', state: 'stopped',
       launched_at: '2026-12-13T02:00:00Z', launch_seq: 3, harness: 'codex_tab', launch_mode: null,
     } satisfies FactoryCoordinatorSession;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
-      'from cowork.factory.contract import FACTORY_NEW_WORK_COORDINATOR_PATH',
+      'from cowork.factory import contract',
       'from cowork.factory.coordinator import FactoryCoordinatorSession',
-      'from cowork.factory.new_work_coordinator import FactoryNewWorkCoordinator',
-      'setting, session = json.load(sys.stdin)',
-      'for model, body in [(FactoryNewWorkCoordinator, setting), (FactoryCoordinatorSession, session)]:',
-      '    model.model_validate(body)',
-      '    assert set(body) == set(model.model_fields), (model.__name__, body, tuple(model.model_fields))',
-      'print(json.dumps(FACTORY_NEW_WORK_COORDINATOR_PATH))',
-    ].join('\n')], { input: JSON.stringify([setting, session]), encoding: 'utf8', timeout: 25_000 });
-    expect(JSON.parse(output)).toBe(FACTORY_NEW_WORK_COORDINATOR_PATH);
+      'from cowork.factory.launch_routes import FACTORY_PREFIX',
+      'from cowork.factory.router import router',
+      'session = json.load(sys.stdin)',
+      'FactoryCoordinatorSession.model_validate(session)',
+      'assert set(session) == set(FactoryCoordinatorSession.model_fields), tuple(FactoryCoordinatorSession.model_fields)',
+      'print(json.dumps([hasattr(contract, "FACTORY_NEW_WORK_COORDINATOR_PATH"),',
+      '  any((FACTORY_PREFIX + route.path).endswith("/new-work-coordinator") for route in router.routes)]))',
+    ].join('\n')], { input: JSON.stringify(session), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([false, false]);
+  }, 30_000);
+
+  /* The model menu's PUT body, validated by the model of the route's own
+     body, with the same fields in the body and in each model: the sidecar
+     answers 422 for a body that breaks it, such as one that names bare ids,
+     and serves the route on PUT. Each model carries its effort levels, empty
+     where the window doesn't know them. */
+  it.skipIf(!sidecar)("accepts the model menu body the window sends on the paired sidecar's PUT route, and refuses a malformed one", () => {
+    const menu = { harness: 'claude_code', models: [
+      { id: 'claude-opus-5-5', efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
+      { id: 'claude-sonnet-5-5', efforts: ['low', 'medium', 'high'] },
+      { id: 'claude-haiku-5-5', efforts: [] },
+    ] } satisfies FactoryModelMenu;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys, typing',
+      'from pydantic import TypeAdapter, ValidationError',
+      'from cowork.factory.launch_routes import FACTORY_PREFIX',
+      'from cowork.factory.router import router',
+      'path, menu = json.load(sys.stdin)',
+      'routes = [route for route in router.routes if FACTORY_PREFIX + route.path == path]',
+      'methods = sorted({method for route in routes for method in route.methods})',
+      'route = next(route for route in routes if "PUT" in route.methods)',
+      'model = route.body_field.field_info.annotation if route.body_field is not None else None',
+      'adapter = TypeAdapter(model)',
+      'adapter.validate_python(menu)',
+      'assert set(menu) == set(model.model_fields), tuple(model.model_fields)',
+      'entry = typing.get_args(model.model_fields["models"].annotation)[0]',
+      'assert all(set(item) == set(entry.model_fields) for item in menu["models"]), tuple(entry.model_fields)',
+      'def refused(body):',
+      '    try:',
+      '        adapter.validate_python(body)',
+      '    except ValidationError:',
+      '        return True',
+      '    return False',
+      'print(json.dumps([methods, refused({"harness": "claude_code"}), refused({"harness": "claude_code", "models": "opus"}),',
+      '  refused({"harness": "claude_code", "models": ["claude-opus-5-5"]})]))',
+    ].join('\n')], { input: JSON.stringify([FACTORY_MODEL_MENU_PATH, menu]), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([expect.arrayContaining(['PUT']), true, true, true]);
   }, 30_000);
 
   /* The Work settings' body, validated by the sidecar model that carries it
@@ -2948,6 +3111,14 @@ describe('the factory launch contract with the sidecar', () => {
     closed_reason: null, pending_close: 'merge', outcome: 'merged', finished_at: '2026-12-04T11:00:00Z',
     took_hours: null, first_estimate_high_hours: 4,
   } satisfies Required<WorkItem>;
+  /* The work item as GET /api/v1/factory/state carries it: the record plus
+     the fields only SnapshotWorkItem adds, the coordinator's suggestion
+     among them. The sidecar's general WorkItem refuses those fields. */
+  const windowSnapshotWorkItem = {
+    ...windowWorkItem, changed_seq: 12,
+    suggestion: { work_kind: 'small_fix', model: 'claude-sonnet-5-5', depth: 'lean', reason: 'One flaky test in one fixture.',
+      coordinator_name: 'coord-auth', stored_at: '2026-12-04T11:00:00Z' },
+  } satisfies Required<InboxWorkItem>;
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('reads every kind of finding from the paired sidecar lifecycle result', () => {
     const work_item_id = windowWorkItem.id;
     const check = {
@@ -2974,7 +3145,8 @@ describe('the factory launch contract with the sidecar', () => {
     title: 'The retry race', path: 'findings/2026-12-04-the-retry-race-pg_0123456789abcdef0123456789abcdef.md', writer_name: 'Build',
     writer_session_id: 's1', writer_flow_agent: 'build', work_item_id: WORK_ITEM_ID, work_item_title: windowWorkItem.title,
     head_version: 1, updated_at: '2026-12-04T11:00:00Z', read_at: null, remind_later: { until: '2026-12-05T09:00:00Z' },
-    asked: null, answered_at: null, trashed_at: null, file_missing: false, file_link: false,
+    asked: null, answered_at: null, trashed_at: null, file_missing: false, file_link: false, file_origin: 'cowork',
+    delete_keeps_file: false,
   } satisfies Required<PageSummary>;
 
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads a work item and a Library page summary under the paired sidecar's field names", () => {
@@ -2992,6 +3164,32 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps(sorted(PageListItem.model_validate(page).model_dump(mode="json"))))',
     ].join('\n')], { input: JSON.stringify([windowWorkItem, { ...windowPageSummary, ...pageOnlySidecarFields }]), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual(Object.keys({ ...windowPageSummary, ...pageOnlySidecarFields }).sort());
+  }, 30_000);
+
+  /* The sidecar's SnapshotWorkItem and CoordinatorSuggestion take the
+     window's snapshot work item and its suggestion with the same fields, and
+     the window's snapshot parser reads back what the sidecar serves: the
+     suggestion, and null for a work item with none. */
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads a snapshot work item and its coordinator's suggestion under the paired sidecar's field names", () => {
+    const unsuggested = { ...windowSnapshotWorkItem, id: '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f', suggestion: null } satisfies Required<InboxWorkItem>;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.schemas import SnapshotWorkItem',
+      'from cowork.factory.work_item_contracts import CoordinatorSuggestion',
+      'items = json.load(sys.stdin)',
+      'suggestion = items[0]["suggestion"]',
+      'CoordinatorSuggestion.model_validate(suggestion)',
+      'assert set(suggestion) == set(CoordinatorSuggestion.model_fields), (sorted(suggestion), sorted(CoordinatorSuggestion.model_fields))',
+      'for item in items:',
+      '    SnapshotWorkItem.model_validate(item)',
+      '    assert set(item) == set(SnapshotWorkItem.model_fields), (sorted(item), sorted(SnapshotWorkItem.model_fields))',
+      'print(json.dumps([SnapshotWorkItem.model_validate(item).model_dump(mode="json") for item in items]))',
+    ].join('\n')], { input: JSON.stringify([windowSnapshotWorkItem, unsuggested]), encoding: 'utf8', timeout: 25_000 });
+    const served = parseInboxSnapshot({ epoch: 1, as_of_seq: windowSnapshotWorkItem.changed_seq, work_items: JSON.parse(output) });
+    expect(served.work_items.map(item => [item.id, item.changed_seq, item.suggestion])).toEqual([
+      [windowSnapshotWorkItem.id, windowSnapshotWorkItem.changed_seq, windowSnapshotWorkItem.suggestion],
+      [unsuggested.id, unsuggested.changed_seq, null],
+    ]);
   }, 30_000);
 });
 
@@ -3140,6 +3338,7 @@ describe("a plugin skill's files", () => {
       work_item_id: '00000012-0000-4000-8000-000000000012',
       harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false, mode: 'manual', permission_mode: null,
       start_line: 'Start work item 12 (feature).', memory_md: '', auto_memory_directory: null, plugin_skills: [dump], sideload_locked: false,
+      library_folders: [],
     };
     expect(parseGoCheckAnswer(go, go.session_id)?.plugin_skills).toEqual([skill]);
   }, 30_000);
@@ -3153,7 +3352,7 @@ describe('the tray contract with the sidecar', () => {
   const trayValues = {
     FACTORY_TRAY_PATH, FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_NOTE_PATH, FACTORY_TRAY_SEND_PATH, FACTORY_TRAY_SENDS_PATH,
     FACTORY_TRAY_DELIVERY_PATH, FACTORY_TRAY_RESOLVE_PATH, FACTORY_TRAY_TAKE_BACK_PATH, FACTORY_TRAY_RELEASE_PATH,
-    FACTORY_TRAY_SEND_NOTES_PATH, FACTORY_TRAY_RETRY_PATH, TRAY_TYPED_MAX_CHARS,
+    FACTORY_TRAY_SEND_NOTES_PATH, FACTORY_TRAY_RETRY_PATH, FACTORY_TRAY_REOPEN_PATH, TRAY_TYPED_MAX_CHARS,
     FACTORY_TRAY_ANTON_RESPONSE_PATH, FACTORY_TRAY_ATTEMPT_HEADER, FACTORY_TRAY_PREVIEW_PATH, FACTORY_TRAY_COORDINATOR_PATH, TRAY_CODEX_ENGINE_MAX_CHARS, TRAY_CODEX_TAB_MAX_CHARS,
     TRAY_NOTE_MAX_CHARS, TRAY_SEND_MAX_NOTES, TRAY_LINE_MAX, TRAY_RECENT_PROMPTS, DIALOG_PROMPT_GRACE_SECONDS,
     TRAY_DRAIN_MARGIN_SECONDS, TRAY_SENDING_TIMEOUT_SECONDS, TRAY_SUBMIT_CHECK_SECONDS, TRAY_QUEUED_CHECK_SECONDS,
@@ -3172,6 +3371,7 @@ describe('the tray contract with the sidecar', () => {
       FACTORY_TRAY_RELEASE_PATH: '/api/v1/factory/library/tray/sends/{send_id}/release',
       FACTORY_TRAY_SEND_NOTES_PATH: '/api/v1/factory/library/tray/sends/{send_id}/notes',
       FACTORY_TRAY_RETRY_PATH: '/api/v1/factory/library/tray/sends/{send_id}/retry',
+      FACTORY_TRAY_REOPEN_PATH: '/api/v1/factory/library/tray/sends/{send_id}/reopen',
       FACTORY_TRAY_ANTON_RESPONSE_PATH: '/api/v1/responses/factory-tray',
       FACTORY_TRAY_ATTEMPT_HEADER: 'X-Cowork-Tray-Attempt',
       FACTORY_TRAY_PREVIEW_PATH: '/api/v1/factory/library/tray/preview',
@@ -3200,17 +3400,18 @@ describe('the tray contract with the sidecar', () => {
     expect(traySendNotesPath('s/1 2')).toBe('/api/v1/factory/library/tray/sends/s%2F1%202/notes');
     expect(trayCoordinatorPath('s/1 2')).toBe('/api/v1/factory/library/tray/sends/s%2F1%202/coordinator');
     expect(trayRetryPath('s/1 2')).toBe('/api/v1/factory/library/tray/sends/s%2F1%202/retry');
+    expect(trayReopenPath('s/1 2')).toBe('/api/v1/factory/library/tray/sends/s%2F1%202/reopen');
   });
 
   /* A queued send's state, the reasons it waits or leaves the queue unsent,
      and the refusals and results that come with it, as both sides name them. */
   it("pins the send queue's states, reasons, refusals and results", () => {
     expect(TRAY_SEND_STATES).toEqual([
-      'sending', 'queued', 'typed', 'next_step', 'read', 'answered', 'returned', 'resolved', 'needs_attention',
+      'proposed', 'sending', 'queued', 'typed', 'next_step', 'read', 'answered', 'returned', 'resolved', 'needs_attention',
       'finished_unanswered',
     ]);
     expect(TRAY_OPEN_STATES).toEqual([
-      'sending', 'queued', 'typed', 'next_step', 'read', 'answered', 'needs_attention', 'finished_unanswered',
+      'proposed', 'sending', 'queued', 'typed', 'next_step', 'read', 'answered', 'needs_attention', 'finished_unanswered',
     ]);
     expect(TRAY_RETRY_STATES).toEqual(['needs_attention', 'finished_unanswered']);
     expect(TRAY_ATTENTION_REASONS).toEqual([
@@ -3221,9 +3422,13 @@ describe('the tray contract with the sidecar', () => {
     expect(TRAY_REMOVED_REASONS).toEqual(['removed_by_user', 'restarted', 'switched_accounts']);
     expect(TRAY_REASONS.slice(-11, -8)).toEqual(['removed_by_user', 'restarted', 'switched_accounts']);
     expect(TRAY_REASONS.slice(-8)).toEqual(TRAY_ATTENTION_REASONS.filter((reason) => reason !== 'tab_gone'));
-    expect(TRAY_REFUSALS.slice(-4)).toEqual(['send_queued', 'send_not_queued', 'send_not_retryable', 'work_item_not_found']);
+    expect(TRAY_REFUSALS.slice(-7)).toEqual([
+      'send_queued', 'send_not_queued', 'send_not_retryable', 'work_item_not_found', 'reopen_unavailable', 'go_used', 'branch_not_held',
+    ]);
     expect(TRAY_DELIVERY_RESULTS).toEqual(['written', 'queued', 'tab_gone', 'taken_back', 'hooks_running', 'hooks_done', 'removed']);
-    expect(TRAY_DELIVERED).toEqual(['to_type', 'queued', 'held', 'started', 'already_dispatched']);
+    expect(TRAY_DELIVERED).toEqual(['to_type', 'queued', 'held', 'started', 'already_dispatched', 'proposed']);
+    expect(TRAY_REOPEN_GOS).toEqual(['open', 'recorded', 'used']);
+    expect(TRAY_REOPEN_OFFS).toEqual(['transcript_missing']);
     /* The queued report keeps its members: `not_delivered` and
        `open_sends_limit` still return the send. `stopped` comes last, for a
        send behind a queue that waits for Resume, so every hold reason is
@@ -3238,7 +3443,9 @@ describe('the tray contract with the sidecar', () => {
   it('keeps every field of each body the sidecar reads or writes', () => {
     expectTypeOf<keyof TraySendAnswer>().toEqualTypeOf<
       'send_id' | 'session_id' | 'agent_name' | 'harness' | 'delivered' | 'reason' | 'writer_state' | 'parts' | 'inline'
-      | 'asked_since_prompt' | 'recent_prompts' | 'conversation_id' | 'project_id' | 'anton_attempt_id'>();
+      | 'asked_since_prompt' | 'recent_prompts' | 'conversation_id' | 'project_id' | 'anton_attempt_id' | 'reopen'>();
+    expectTypeOf<keyof TrayReopen>().toEqualTypeOf<'ask_id' | 'opened_seq' | 'go' | 'off'>();
+    expectTypeOf<keyof TrayReopenGoAnswer>().toEqualTypeOf<'decision' | 'opened_seq'>();
     expectTypeOf<keyof TrayPrompt>().toEqualTypeOf<'at' | 'digest' | 'queued' | 'drained_at'>();
     expectTypeOf<keyof TrayDelivery>().toEqualTypeOf<'result' | 'reason' | 'at' | 'entered_at' | 'evidence' | 'send_now' | 'after_keys' | 'recipient_session_id' | 'anton_attempt_id'>();
     expectTypeOf<TrayDelivery['reason']>().toEqualTypeOf<
@@ -3257,7 +3464,7 @@ describe('the tray contract with the sidecar', () => {
     expectTypeOf<keyof TraySendRow>().toEqualTypeOf<
       'send_id' | 'page_id' | 'project_id' | 'session_id' | 'agent_name' | 'state' | 'reason' | 'note_count' | 'created_at'
       | 'updated_at' | 'read_at' | 'answered_at' | 'resolved_at' | 'reply' | 'answered_version' | 'closed' | 'notes'
-      | 'passages' | 'work_item_id' | 'sent_notes' | 'sent_message' | 'intent' | 'to' | 'harness'>();
+      | 'passages' | 'work_item_id' | 'sent_notes' | 'sent_message' | 'intent' | 'to' | 'harness' | 'reopen'>();
     expectTypeOf<keyof TraySentPassage>().toEqualTypeOf<'note_id' | 'line' | 'resolved_version' | 'anchor' | 'number'>();
     expectTypeOf<keyof TraySendChangedData>().toEqualTypeOf<'send_id' | 'page_id' | 'state' | 'reason' | 'note_count'>();
     expectTypeOf<keyof TrayPart>().toEqualTypeOf<'kind' | 'text'>();
@@ -3333,6 +3540,12 @@ describe('the tray contract with the sidecar', () => {
       '  "attention": list(get_args(tray.TrayAttentionReason)),',
       '  "note_edit": sorted(tray.TrayNoteEdit.model_fields),',
       '  "notes_edit": sorted(tray.TrayNotesEdit.model_fields),',
+      '  "reopen_go": list(get_args(tray.TrayReopenGo)),',
+      '  "reopen_off": list(get_args(tray.TrayReopenOff)),',
+      '  "reopen": list(tray.TrayReopen.model_fields),',
+      '  "reopen_go_answer": list(tray.TrayReopenGoAnswer.model_fields),',
+      '  "reopen_request": list(tray.TrayReopenRequest.model_fields),',
+      '  "reopen_answer": list(tray.TrayReopenAnswer.model_fields),',
       '}))',
     ].join('\n');
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', source,
@@ -3360,14 +3573,14 @@ describe('the tray contract with the sidecar', () => {
     expect(contract.delivered).toEqual([...TRAY_DELIVERED]);
     expect(contract.parts).toEqual([...TRAY_PART_KINDS]);
     expect(contract.answer).toEqual([
-      'agent_name', 'anton_attempt_id', 'asked_since_prompt', 'conversation_id', 'delivered', 'harness', 'inline', 'parts', 'project_id', 'reason', 'recent_prompts', 'send_id',
-      'session_id', 'writer_state',
+      'agent_name', 'anton_attempt_id', 'asked_since_prompt', 'conversation_id', 'delivered', 'harness', 'inline', 'parts', 'project_id', 'reason', 'recent_prompts', 'reopen',
+      'send_id', 'session_id', 'writer_state',
     ]);
     expect(contract.prompt).toEqual(['at', 'digest', 'drained_at', 'queued']);
     expect(contract.row).toEqual([
       'agent_name', 'answered_at', 'answered_version', 'closed', 'created_at', 'harness', 'intent', 'note_count', 'notes', 'page_id',
-      'passages', 'project_id', 'read_at', 'reason', 'reply', 'resolved_at', 'send_id', 'sent_message', 'sent_notes', 'session_id',
-      'state', 'to', 'updated_at', 'work_item_id',
+      'passages', 'project_id', 'read_at', 'reason', 'reopen', 'reply', 'resolved_at', 'send_id', 'sent_message', 'sent_notes',
+      'session_id', 'state', 'to', 'updated_at', 'work_item_id',
     ]);
     expect(contract.note).toEqual(['anchor', 'created_at', 'note', 'note_id', 'page_id', 'project_id']);
     expect(contract.create).toEqual(['anchor', 'note', 'page_id', 'request_id']);
@@ -3394,6 +3607,12 @@ describe('the tray contract with the sidecar', () => {
     expect(contract.attention).toEqual([...TRAY_ATTENTION_REASONS]);
     expect(contract.note_edit).toEqual(['note', 'note_id']);
     expect(contract.notes_edit).toEqual(['notes']);
+    expect(contract.reopen_go).toEqual([...TRAY_REOPEN_GOS]);
+    expect(contract.reopen_off).toEqual([...TRAY_REOPEN_OFFS]);
+    expect(contract.reopen).toEqual(['ask_id', 'opened_seq', 'go', 'off']);
+    expect(contract.reopen_go_answer).toEqual(['decision', 'opened_seq']);
+    expect(contract.reopen_request).toEqual(['send_id', 'harness_version', 'telemetry', 'shell_effort_override']);
+    expect(contract.reopen_answer).toEqual(['launch', 'send']);
   }, 30_000);
 
   /* The bodies desktop main posts for a queued send, each validated by the
@@ -3418,16 +3637,19 @@ describe('the tray contract with the sidecar', () => {
       page_id: 'pg_0123456789abcdef0123456789abcdef', version: 3, block_line: 11, quote: 'adds about 24 ms', end_quote: null,
       prefix: '', suffix: '',
     } satisfies TrayAnchor;
+    /* A Proposed send, so the row carries `reopen`, which the sidecar leaves
+       out of every other state's row. */
     const row = {
       send_id: 'ts_1', page_id: anchor.page_id, project_id: 'p1', session_id: screen.session_id, agent_name: 'Build',
       to: 'writer', intent: 'discuss', harness: 'claude_code',
-      state: 'queued', reason: 'needs_you', note_count: 1, created_at: '2026-12-09T15:00:00Z', updated_at: '2026-12-09T15:00:00Z',
+      state: 'proposed', reason: null, note_count: 1, created_at: '2026-12-09T15:00:00Z', updated_at: '2026-12-09T15:00:00Z',
       read_at: null, answered_at: null, resolved_at: null, reply: null, answered_version: null, closed: false,
       notes: [{ note_id: 'tn_1', anchor, note: 'Is this cached?', line: 11 }],
       passages: [{ note_id: 'tn_1', anchor, line: 11, resolved_version: 3, number: 1 }],
       work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f',
       sent_notes: [{ note_id: 'tn_1', anchor, note: 'Is this cached?', line: 11 }],
       sent_message: null,
+      reopen: { ask_id: 'ask_1', opened_seq: 3, go: 'open' },
     } satisfies TraySendRow;
     const source = [
       'import json, sys',
@@ -3513,7 +3735,7 @@ describe('the send record contract with the sidecar', () => {
     });
     expect(SEND_RECORD_ID_PATTERN.source).toBe('^rec_[0-9a-f]{32}$');
     expect(TRAY_RELEASE_ATTEMPT_ID_PATTERN.source).toBe('^ra_[0-9a-f]{32}$');
-    expect(SEND_BOXES).toEqual(['chat_view', 'dock', 'mail_delivery', 'sign_off_delivery']);
+    expect(SEND_BOXES).toEqual(['chat_view', 'dock', 'mail_delivery', 'sign_off_delivery', 'coordinator_prepare', 'coordinator_suggest']);
     expect(SEND_RECORD_WRITE_STATES).toEqual(['queued', 'written', 'tab_gone', 'removed']);
     expect(SEND_RECORD_STATES).toEqual([
       'queued', 'written', 'tab_gone', 'removed', 'read', 'answered', 'needs_attention', 'finished_unanswered', 'resolved',
@@ -3556,7 +3778,8 @@ describe('the send record contract with the sidecar', () => {
   /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
   it('keeps every field of each body the sidecar reads or writes', () => {
     expectTypeOf<keyof SendRecordWrite>().toEqualTypeOf<
-      'state' | 'session_id' | 'box' | 'mail_batch_id' | 'ask_id' | 'text' | 'reason' | 'screen' | 'send_now' | 'entered_at' | 'retry'>();
+      'state' | 'session_id' | 'box' | 'mail_batch_id' | 'ask_id' | 'work_item_id' | 'text' | 'reason' | 'screen' | 'send_now' | 'entered_at'
+      | 'retry'>();
     expectTypeOf<keyof SendRecordRow>().toEqualTypeOf<
       'record_id' | 'session_id' | 'agent_name' | 'box' | 'state' | 'reason' | 'text' | 'created_at' | 'updated_at' | 'written_at'
       | 'taken_at' | 'read_at' | 'answered_at' | 'resolved_at'>();
@@ -3574,9 +3797,11 @@ describe('the send record contract with the sidecar', () => {
   const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
   it.skipIf(!sidecar)('matches the paired sidecar send record routes, literals and models', () => {
     const session = '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23';
+    const WORK_ITEM = '3f9a1c2e-7b4d-4e21-9a0c-5d6e7f8a9b0c';
     const at = '2026-12-09T15:00:00Z';
     const queuedWrite = {
-      state: 'queued', session_id: session, box: 'dock', mail_batch_id: null, ask_id: null, text: 'Check the export too.', reason: null,
+      state: 'queued', session_id: session, box: 'dock', mail_batch_id: null, ask_id: null, work_item_id: null, text: 'Check the export too.',
+      reason: null,
       screen: { session_id: session, turn: 'working' }, send_now: false, entered_at: null, retry: true,
     } satisfies SendRecordWrite;
     const writtenWrite = {
@@ -3609,6 +3834,10 @@ describe('the send record contract with the sidecar', () => {
       { ...queuedWrite, ask_id: 'ask-1' },
       { ...queuedWrite, box: 'sign_off_delivery', text: SIGN_OFF_LINE },
       { ...queuedWrite, box: 'sign_off_delivery', ask_id: 'ask-1' },
+      { ...queuedWrite, work_item_id: WORK_ITEM },
+      { ...queuedWrite, box: 'coordinator_prepare', text: coordinatorLine('coordinator_prepare', WORK_ITEM) },
+      { ...queuedWrite, box: 'coordinator_prepare', work_item_id: WORK_ITEM, text: 'Prepare work item 3f9a1c2e: Fix the flaky login test' },
+      { ...queuedWrite, box: 'coordinator_suggest', work_item_id: WORK_ITEM, text: coordinatorLine('coordinator_prepare', WORK_ITEM) },
       { ...writtenWrite, text: 'Check the export too.' },
       { ...writtenWrite, entered_at: null },
       { ...removedWrite, reason: null },
@@ -3619,6 +3848,10 @@ describe('the send record contract with the sidecar', () => {
       { ...queuedWrite, box: 'sign_off_delivery', ask_id: 'ask-1', text: SIGN_OFF_LINE },
       { ...writtenWrite, box: 'sign_off_delivery' },
       { ...removedWrite, box: 'sign_off_delivery', reason: 'removed_by_user' },
+      { ...queuedWrite, box: 'coordinator_prepare', work_item_id: WORK_ITEM, text: coordinatorLine('coordinator_prepare', WORK_ITEM) },
+      { ...queuedWrite, box: 'coordinator_suggest', work_item_id: WORK_ITEM, text: coordinatorLine('coordinator_suggest', WORK_ITEM) },
+      { ...writtenWrite, box: 'coordinator_suggest' },
+      { ...removedWrite, box: 'coordinator_prepare', reason: 'removed_by_user' },
     ] satisfies SendRecordWrite[];
     const source = [
       'import json, sys',
@@ -3650,6 +3883,7 @@ describe('the send record contract with the sidecar', () => {
       '  "boxes": list(get_args(records.SendBox)),',
       '  "mail_delivery_text": records.FACTORY_MAIL_DELIVERY_TEXT,',
       '  "sign_off_line": records.SIGN_OFF_LINE,',
+      '  "coordinator_lines": [records.COORDINATOR_PREPARE_LINE, records.COORDINATOR_SUGGEST_LINE],',
       '  "mail_badges": list(get_args(events.MailWakeReason)),',
       '  "states": list(get_args(records.SendRecordState)),',
       '  "write_states": list(get_args(records.SendRecordWriteState)),',
@@ -3676,6 +3910,7 @@ describe('the send record contract with the sidecar', () => {
     expect(contract.boxes).toEqual([...SEND_BOXES]);
     expect(contract.mail_delivery_text).toBe(FACTORY_MAIL_DELIVERY_TEXT);
     expect(contract.sign_off_line).toBe(SIGN_OFF_LINE);
+    expect(contract.coordinator_lines).toEqual([COORDINATOR_PREPARE_LINE, COORDINATOR_SUGGEST_LINE]);
     expect(contract.mail_badges.sort()).toEqual([...MAIL_BADGES].sort());
     expect(contract.states).toEqual([...SEND_RECORD_STATES]);
     expect(contract.write_states).toEqual([...SEND_RECORD_WRITE_STATES]);
@@ -3711,6 +3946,188 @@ describe('the send record contract with the sidecar', () => {
     ].join('\n')], { encoding: 'utf8', timeout: 25_000, input: JSON.stringify(routes.map((route) => route.path)) });
     const served = JSON.parse(output) as Record<string, string[]>;
     for (const route of routes) expect([route.path, served[route.path] ?? []]).toEqual([route.path, expect.arrayContaining([route.method])]);
+  }, 30_000);
+});
+
+/* A project's own Library folder: its routes, limits and refusals, which
+   cowork-server holds under the same names in cowork/factory/contract.py, and
+   its bodies, which it holds in cowork/factory/library_folder.py. A change on
+   one side only turns Save into a 404 or 422, a refusal into the generic
+   failure line, or a Look for new files the sidecar takes without the
+   window's assertion. */
+describe('the Library folder contract with the sidecar', () => {
+  const folderValues = {
+    FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, LIBRARY_FOLDER_FILE_LIMIT,
+    LIBRARY_FOLDER_WALK_ENTRY_LIMIT,
+  };
+
+  it('pins the routes, the limits, the over-limit kinds and the refusal codes', () => {
+    expect(folderValues).toEqual({
+      FACTORY_PROJECT_LIBRARY_FOLDER_PATH: '/api/v1/factory/projects/{project_id}/library-folder',
+      FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH: '/api/v1/factory/projects/{project_id}/library-folder/listing',
+      LIBRARY_FOLDER_FILE_LIMIT: 10_000,
+      LIBRARY_FOLDER_WALK_ENTRY_LIMIT: 200_000,
+    });
+    expect(LIBRARY_FOLDER_LIMITS).toEqual(['markdown_files', 'entries']);
+    expect(LIBRARY_FOLDER_REFUSALS).toEqual([
+      'library_folder_not_found', 'library_folder_link', 'library_folder_data_folder', 'library_folder_project_folder',
+      'library_folder_in_use', 'library_folder_too_large', 'library_folder_file_exists', 'library_folder_already_set',
+      'library_folder_unreadable', 'library_folder_unwritable', 'library_folder_too_many_entries',
+      'library_folder_page_file_unkept', 'library_folder_worktrees_folder', 'library_folder_memory_folder',
+      'library_folder_agent_config', 'library_folder_images_read_only', 'library_folder_images_link',
+      'library_folder_images_not_a_folder', 'library_folder_image_exists', 'library_folder_images_unreadable',
+    ]);
+  });
+
+  /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
+  it('gives each refusal code the extras the sidecar sends with it', () => {
+    type Carrying<Extra extends string> = Extract<LibraryFolderRefused, Record<Extra, unknown>>['error'];
+    expectTypeOf<Carrying<'project_name'>>().toEqualTypeOf<'library_folder_project_folder' | 'library_folder_in_use'>();
+    expectTypeOf<Carrying<'limit'>>().toEqualTypeOf<'library_folder_too_large' | 'library_folder_too_many_entries'>();
+    expectTypeOf<Carrying<'path'>>().toEqualTypeOf<
+      'library_folder_file_exists' | 'library_folder_page_file_unkept' | 'library_folder_image_exists'>();
+    expectTypeOf<Exclude<LibraryFolderRefusal, Carrying<'project_name'> | Carrying<'limit'> | Carrying<'path'>>>().toEqualTypeOf<
+      'library_folder_not_found' | 'library_folder_link' | 'library_folder_data_folder' | 'library_folder_worktrees_folder'
+      | 'library_folder_memory_folder' | 'library_folder_agent_config' | 'library_folder_already_set' | 'library_folder_unreadable'
+      | 'library_folder_unwritable' | 'library_folder_images_read_only' | 'library_folder_images_link'
+      | 'library_folder_images_not_a_folder' | 'library_folder_images_unreadable'>();
+  });
+
+  /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
+  it('keeps every field of each body the sidecar reads or writes', () => {
+    expectTypeOf<keyof ProjectLibraryFolder>().toEqualTypeOf<
+      'project_id' | 'folder' | 'saved_at' | 'listed_at' | 'over_limit_at' | 'over_limit' | 'file_limit' | 'entry_limit'>();
+    expectTypeOf<Exclude<keyof ProjectLibraryFolderListing, keyof ProjectLibraryFolder>>().toEqualTypeOf<'listed'>();
+    expectTypeOf<keyof ProjectLibraryFolderSave>().toEqualTypeOf<'folder'>();
+  });
+
+  const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+  it.skipIf(!sidecar)("matches the paired sidecar's Library folder routes, limits, refusals and bodies", () => {
+    const saved = {
+      project_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', folder: '/Users/me/notes', saved_at: '2026-12-09T20:00:00Z',
+      listed_at: '2026-12-09T20:00:01Z', over_limit_at: null, over_limit: null, file_limit: LIBRARY_FOLDER_FILE_LIMIT,
+      entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT,
+    } satisfies ProjectLibraryFolder;
+    /* A listing that found the folder over the entry limit, so the sidecar
+       validates a named over-limit kind as well as none. */
+    const listing = {
+      ...saved, over_limit_at: '2026-12-09T20:00:01Z', over_limit: 'entries', listed: 0,
+    } satisfies ProjectLibraryFolderListing;
+    const save = { folder: '/Users/me/notes' } satisfies ProjectLibraryFolderSave;
+    const refusals = [
+      { error: 'library_folder_link' },
+      { error: 'library_folder_worktrees_folder' },
+      { error: 'library_folder_memory_folder' },
+      { error: 'library_folder_agent_config' },
+      { error: 'library_folder_project_folder', project_name: 'notes' },
+      { error: 'library_folder_in_use', project_name: 'auth' },
+      { error: 'library_folder_too_large', limit: LIBRARY_FOLDER_FILE_LIMIT },
+      { error: 'library_folder_file_exists', path: 'findings/a.md' },
+      { error: 'library_folder_unreadable' },
+      { error: 'library_folder_unwritable' },
+      { error: 'library_folder_too_many_entries', limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT },
+      { error: 'library_folder_page_file_unkept', path: 'findings/b.md' },
+      { error: 'library_folder_images_read_only' },
+      { error: 'library_folder_images_link' },
+      { error: 'library_folder_images_not_a_folder' },
+      { error: 'library_folder_image_exists', path: 'images/0f8e2a4c9b1d4e6f8a2c4e6b8d0f1a3c.png' },
+      { error: 'library_folder_images_unreadable' },
+    ] satisfies LibraryFolderRefused[];
+    const source = [
+      'import json, sys',
+      'from typing import get_args',
+      'from cowork.factory import contract',
+      'from cowork.factory.launch_routes import FACTORY_PREFIX',
+      'from cowork.factory.library_folder import (LibraryFolderRefused, ProjectLibraryFolder,',
+      '    ProjectLibraryFolderListing, ProjectLibraryFolderSave)',
+      'from cowork.factory.library_folder_routes import router',
+      'saved, listing, save, refusals = json.load(sys.stdin)',
+      'def dump(model, body):',
+      '    return model.model_validate(body).model_dump(mode="json")',
+      'print(json.dumps({',
+      '  "values": {k: getattr(contract, k) for k in sys.argv[1:]},',
+      '  "limits": list(get_args(contract.LibraryFolderLimit)),',
+      '  "refusals": list(get_args(contract.LibraryFolderRefusal)),',
+      '  "routes": sorted([m, FACTORY_PREFIX + r.path, r.response_model.__name__] for r in router.routes for m in r.methods),',
+      '  "saved": dump(ProjectLibraryFolder, saved),',
+      '  "listing": dump(ProjectLibraryFolderListing, listing),',
+      '  "save": dump(ProjectLibraryFolderSave, save),',
+      '  "refused": [dump(LibraryFolderRefused, body) for body in refusals],',
+      '  "fields": {model.__name__: sorted(model.model_fields) for model in',
+      '             (ProjectLibraryFolder, ProjectLibraryFolderListing, ProjectLibraryFolderSave)},',
+      '}))',
+    ].join('\n');
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', source,
+      ...Object.keys(folderValues)], { input: JSON.stringify([saved, listing, save, refusals]), encoding: 'utf8', timeout: 25_000 });
+    const contract = JSON.parse(output);
+    expect(contract.values).toEqual(folderValues);
+    expect(contract.limits).toEqual([...LIBRARY_FOLDER_LIMITS]);
+    expect(contract.refusals).toEqual([...LIBRARY_FOLDER_REFUSALS]);
+    expect(contract.routes).toEqual([
+      ['GET', FACTORY_PROJECT_LIBRARY_FOLDER_PATH, 'ProjectLibraryFolder'],
+      ['PATCH', FACTORY_PROJECT_LIBRARY_FOLDER_PATH, 'ProjectLibraryFolderListing'],
+      ['POST', FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, 'ProjectLibraryFolderListing'],
+    ]);
+    expect(contract.fields).toEqual({
+      ProjectLibraryFolder: Object.keys(saved).sort(),
+      ProjectLibraryFolderListing: Object.keys(listing).sort(),
+      ProjectLibraryFolderSave: Object.keys(save).sort(),
+    });
+    expect(parseLibraryFolder(contract.saved)).toEqual(saved);
+    expect(parseLibraryFolderListing(contract.listing)).toEqual(listing);
+    expect(contract.save).toEqual(save);
+    expect(contract.refused.map(parseRefusal)).toEqual(refusals);
+  }, 30_000);
+});
+
+/* Why the sidecar refuses a picked worktrees folder, which cowork-server
+   holds as WorktreesFolderRefusal in cowork/factory/contract.py and raises in
+   cowork/factory/worktree_roots.py and worktree_folder_settings.py. A code on
+   one side only turns that refusal into the generic failure line in Settings
+   and Project settings. */
+describe('the worktrees folder contract with the sidecar', () => {
+  it('pins the pick refusal codes', () => {
+    expect(WORKTREES_FOLDER_REFUSALS).toEqual([
+      'worktrees_folder_private', 'worktrees_folder_git', 'worktrees_folder_unwritable', 'worktrees_folder_overlap',
+      'worktrees_folder_library',
+    ]);
+  });
+
+  const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+  it.skipIf(!sidecar)("matches the paired sidecar's worktrees folder pick refusals", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from typing import get_args',
+      'from cowork.factory import contract',
+      'print(json.dumps(list(get_args(contract.WorktreesFolderRefusal))))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual([...WORKTREES_FOLDER_REFUSALS]);
+  }, 30_000);
+});
+
+/* Each build's data home and Electron profile folder, as channels.ts names
+   them. cowork-server holds the same folder names in cowork/common/paths.py,
+   as BUILD_HOME_NAMES and ELECTRON_PROFILE_NAMES, and keeps each folder they
+   name private: a Code mode task's sandbox may not read one, and a worktrees
+   folder pick, a chat's working folder or a project's Library folder may not
+   overlap one. A build whose home or profile is missing there leaves its
+   master key, database and tokens open to a task. prod never calls
+   app.setName, so Electron names prod's profile folder after package.json's
+   productName, or after its name when productName is absent. */
+describe('the data homes contract with the sidecar', () => {
+  const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+  it.skipIf(!sidecar)("names every build's home and profile folder, and package.json's app names, in the paired sidecar's private homes", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from cowork.common import paths',
+      'print(json.dumps([list(paths.BUILD_HOME_NAMES), list(paths.ELECTRON_PROFILE_NAMES)]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [homes, profiles] = JSON.parse(output) as [string[], string[]];
+    const channels = Object.values(CHANNELS);
+    expect(homes).toEqual(expect.arrayContaining(channels.map((channel) => channel.homeDirName)));
+    expect(profiles).toEqual(expect.arrayContaining([
+      ...channels.map((channel) => channel.appName), packageJson.productName, packageJson.name,
+    ]));
   }, 30_000);
 });
 

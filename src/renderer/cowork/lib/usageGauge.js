@@ -14,7 +14,7 @@
 
 import { MINDSHUB_AIR_MODEL_ID, MODEL_ROUTER_ID } from './modelCatalog';
 import { isPaidPlan, planOf, tierCovers } from './subscriptionPlan';
-import { balanceCarriesNextTask, formatResetTime, isBalanceEmpty, walletCanPay } from './usageWarnings';
+import { balanceCarriesNextTask, balanceKnownEmpty, formatResetTime, isBalanceEmpty, walletCanPay } from './usageWarnings';
 
 /* At or below this share left, the limit is getting low: amber, with a time. */
 export const GAUGE_LOW_FRACTION = 0.2;
@@ -84,8 +84,13 @@ function limitToneOf(fractionLeft, { carried }) {
   return 'ok';
 }
 
+/* Empty by auth's flags, or by a figure of zero whose flags have not caught up. */
+function readsEmpty(balance) {
+  return isBalanceEmpty(balance) || (balance?.usd != null && Number(balance.usd) <= 0);
+}
+
 function balanceToneOf(usage) {
-  if (isBalanceEmpty(usage.balance) || !walletCanPay(usage)) return 'danger';
+  if (readsEmpty(usage.balance) || !walletCanPay(usage)) return 'danger';
   if (usage.balance && !balanceCarriesNextTask(usage.balance, usage.autoTopUp)) return 'warn';
   return 'ok';
 }
@@ -95,10 +100,12 @@ function balanceToneOf(usage) {
  * @param opts.providerType the planning provider; anything but MindsHub spends no MindsHub usage
  * @param opts.model the pick the next task sends with (id or catalog option), or null for the default
  * @param opts.coveredByTier the cheapest plan that covers that pick, or null when unknown
+ * @param opts.models in place of `model`, every model the next run sends with
+ *   (both sides of a comparison), each `{ id, coveredByTier }`
  * @param opts.now the clock, for dropping a time that has passed
  * @returns null for no gauge, `{ state: 'loading' }`, or the gauge's state
  */
-export function deriveUsageGauge(usage, { providerType = 'minds-cloud', model = null, coveredByTier = null, now = new Date() } = {}) {
+export function deriveUsageGauge(usage, { providerType = 'minds-cloud', model = null, coveredByTier = null, models = null, now = new Date() } = {}) {
   // An own model key spends no MindsHub usage: no gauge, not even a loading one.
   if (providerType && providerType !== 'minds-cloud') return null;
   if (usage === null || usage === undefined) return { state: 'loading' };
@@ -112,7 +119,15 @@ export function deriveUsageGauge(usage, { providerType = 'minds-cloud', model = 
   // Balance use off (ENG-4707): past the plan, the balance never pays.
   const balanceUseOff = paid && plan.useBalanceBeyondPlan === false;
   const canPay = !balanceUseOff && walletCanPay(usage);
-  const covered = !noAllowance && allowanceCovers(model, coveredByTier, plan);
+  // A read that says nothing about the wallet is not an empty one.
+  const cantPayKnown = balanceUseOff || balanceKnownEmpty(usage) || (!canPay && readsEmpty(usage.balance));
+  // A comparison can run one model on both sides: it is still one model.
+  const picks = models?.length ? models.filter((p, i) => models.findIndex((q) => q.id === p.id) === i) : [{ id: pickedModelId(model), coveredByTier }];
+  const paidModels = noAllowance ? [] : picks.filter((p) => !allowanceCovers(p.id, p.coveredByTier, plan)).map((p) => p.id);
+  // A comparison may run one model on the allowance and the other on the
+  // balance: the limits still apply, and the balance pays for the other side.
+  const covered = !noAllowance && paidModels.length < picks.length;
+  const mixed = covered && paidModels.length > 0;
   const spent = !!tightest && tightest.fractionLeft <= 0;
   // A task needs room in every limit, so one with room waits on a used-up one.
   const limits = spent
@@ -136,7 +151,11 @@ export function deriveUsageGauge(usage, { providerType = 'minds-cloud', model = 
   const limitTone = !tightest ? 'ok'
     : reason === 'outside_plan' || (balancePays && spent) ? 'quiet'
       : limitToneOf(tightest.fractionLeft, { carried });
-  const tone = reason !== null ? (balanceUseOff ? 'danger' : balanceToneOf(usage)) : limitTone;
+  // Neither funded nor known empty, as after a failed account read: no alarm about the balance.
+  const balanceUnknown = !canPay && !cantPayKnown;
+  const balanceTone = balanceUseOff ? 'danger' : balanceUnknown ? 'quiet' : balanceToneOf(usage);
+  // A used-up limit is known whatever the balance is, so it keeps its own colour then.
+  const tone = reason === null || (reason === 'limit_spent' && balanceUnknown) ? limitTone : balanceTone;
   const time = tightest && tightest.fractionLeft <= GAUGE_LOW_FRACTION ? formatResetTime(tightest.resetsAt, now) : null;
 
   return {
@@ -145,18 +164,31 @@ export function deriveUsageGauge(usage, { providerType = 'minds-cloud', model = 
     tier: plan?.tier ?? 'free',
     // The balance is the source only while it actually pays; a task that will
     // stop is still on the allowance it ran out of.
-    source: balancePays || noAllowance ? 'balance' : paid ? 'plan' : 'free',
+    source: balancePays || noAllowance ? 'balance' : mixed && reason === null ? 'mixed' : paid ? 'plan' : 'free',
     limits,
     tightest,
     reason,
     balancePays,
     willStop,
     balanceUseOff,
+    // The models the balance pays for, or would if it could.
+    paidModels,
+    // In a mixed run, the models the allowance or plan covers.
+    coveredModels: mixed ? picks.map((p) => p.id).filter((id) => !paidModels.includes(id)) : [],
+    mixed,
+    // Nothing pays, and the read says so: the wallet is known empty, or balance use is off.
+    cantPayKnown,
+    balanceUnknown,
+    // One side of a mixed run can't start while the other still can. With a
+    // used-up limit neither side runs: that is a full stop, not a mixed one.
+    mixedBlocked: mixed && !spent && !canPay && cantPayKnown,
+    // The "$" badge's colour: how the balance stands, whatever the limits say.
+    badgeTone: balanceTone,
     tone,
     limitTone,
     showTime: !!time,
     time,
-    balance: usage.balance ? { usd: Number(usage.balance.usd) || 0, empty: isBalanceEmpty(usage.balance) } : null,
+    balance: usage.balance ? { usd: Number(usage.balance.usd) || 0, empty: readsEmpty(usage.balance) } : null,
   };
 }
 

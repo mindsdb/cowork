@@ -52,6 +52,7 @@ export async function launchNoteContinuation(
       expectedOpenedSeq: answer.opened_seq, harness: target.harness,
       ...(replacement && target.harness === 'claude_code' && { checkContext: { projectId: target.project_id, flowAgent: target.flow_agent } }),
       ...(replacement?.launch?.acknowledgedWarnings && { acknowledgedWarnings: replacement.launch.acknowledgedWarnings }),
+      ...(replacement?.launch?.skillWarningRevision && { skillWarningRevision: replacement.launch.skillWarningRevision }),
       ...(replacement?.launch?.codexCheckouts && { codexCheckouts: replacement.launch.codexCheckouts }),
       ...(makesBranch(target.flow_agent, answer.work_kind) && target.work_item_id && { branchApproval: 'approved',
         branch: { workItemId: target.work_item_id, workKind: answer.work_kind, flowAgent: target.flow_agent, name: null } }),

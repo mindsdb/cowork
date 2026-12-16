@@ -225,7 +225,7 @@ export const GO_REFUSALS = [
   'go_cancelled', 'mcp_shim_unavailable', 'go_changed', 'engine_start_failed', 'engine_worktree_not_ready',
   'folder_busy', 'project_not_found', 'coordinator_running', 'extra_folder_unavailable', 'mindshub_cost_records_pending',
   'anton_too_old', 'anton_git_source_unwritable', 'anton_port_name_not_supported', 'anton_worktree_not_ready', 'anton_start_failed',
-  'skill_unavailable', 'skill_missing', 'skill_cycle', 'team_sources_unreadable',
+  'skill_unavailable', 'skill_warnings_changed', 'skill_missing', 'skill_cycle', 'skill_files_unsupported', 'skill_paging_required', 'team_sources_unreadable',
 ] as const;
 export type GoRefusal = (typeof GO_REFUSALS)[number];
 
@@ -237,6 +237,26 @@ export type WorktreesFolderUnavailable = (typeof WORKTREES_FOLDER_UNAVAILABLE)[n
 export function isWorktreesFolderUnavailable(value: string): value is WorktreesFolderUnavailable {
   return isOneOf(WORKTREES_FOLDER_UNAVAILABLE, value);
 }
+
+/* Mirrored as WorktreesFolderRefusal in cowork-server's cowork/factory/contract.py.
+   Why the sidecar refused to save a picked worktrees folder, as Settings or
+   Project settings asked. Each is a 422 whose detail is `{ code, message }`. */
+export const WORKTREES_FOLDER_REFUSALS = [
+  /* The picked folder is in Cowork's data folders, or in a _cowork-factory folder. */
+  'worktrees_folder_private',
+  /* The picked folder, or its _cowork-factory folder, is in a Git checkout. */
+  'worktrees_folder_git',
+  /* The picked folder isn't an absolute path, isn't the user's or isn't
+     writable, or its _cowork-factory folder is a link or isn't a writable
+     folder of theirs. */
+  'worktrees_folder_unwritable',
+  /* Its _cowork-factory folder overlaps a Project's extra folder, or an extra
+     folder can't be checked. */
+  'worktrees_folder_overlap',
+  /* Its _cowork-factory folder overlaps a Project's Library folder. */
+  'worktrees_folder_library',
+] as const;
+export type WorktreesFolderRefusal = (typeof WORKTREES_FOLDER_REFUSALS)[number];
 
 export const LAUNCH_FAILED_REASONS = [
   /* The go check timed out or its answer couldn't be read, so desktop main
@@ -329,6 +349,19 @@ export interface AnswerReceipt {
    effort and Ultracode can't be saved for the agent's next start. Nothing
    was sent, and the plan's ask stays open. */
 export const PLAN_RESTART_UNAVAILABLE = 'plan_restart_unavailable';
+
+/* Mirrored as START_DRAFT_SIGN_OFF_REFUSALS in cowork-server's
+   cowork/factory/contract.py. The 409 `reason` of Start work's Sign off when
+   the work item's description can't take the signed draft: the description's
+   file isn't text, became a link, is past the Library's size limit or can't
+   be read, the draft would take the description past that limit
+   (`invalid_argument`), or the work item has no description page
+   (`not_found`). Nothing of the answer stays, and the sign-off stays open.
+   The ask card words each code (FactoryAskCard.tsx). */
+export const START_DRAFT_SIGN_OFF_REFUSALS = [
+  'page_file_not_text', 'page_file_link', 'page_file_too_large', 'invalid_argument', 'page_file_unreadable', 'not_found',
+] as const;
+export type StartDraftSignOffRefusal = (typeof START_DRAFT_SIGN_OFF_REFUSALS)[number];
 
 /* Mirrored as AUTO_DECLINED in cowork-server's cowork/factory/auto_mode.py:
    the 409 `reason` of an answer marked `by_auto` that isn't the one Auto
@@ -562,6 +595,8 @@ export type TelemetryChoice = (typeof TELEMETRY_CHOICES)[number];
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
 export interface GoCheckRequest {
+  readonly skill_paging?: boolean;
+  readonly skill_warning_revision?: string;
   readonly harness?: StartHarness;
   readonly allow_failed_setup?: boolean;
   readonly ask_id: string;
@@ -722,6 +757,8 @@ export interface GoCheckPick {
   /* memory.md's text, composed by the sidecar: the user's memory, then the
      standards the agent takes. */
   readonly memory_md: string;
+  readonly memory_without_plugin?: string;
+  readonly start_line_without_plugin?: string;
   /* The memory folder Claude Code takes for the launch's project: the
      project's own, else the user's default, else null. Absolute. A Claude
      Code launch writes it as autoMemoryDirectory in settings.json; a Codex
@@ -742,6 +779,18 @@ export interface GoCheckPick {
      worktrees. Empty for a Codex · MindsHub go, whose engine reads the list
      itself. An answer without the field reads as an empty list. */
   readonly extra_folders: readonly string[];
+  /* Mirrored as GoCheckAnswer.library_folders in cowork-server's
+     cowork/factory/contract.py. Every Project's own Library folder saved in
+     any store on this desktop, as saved. The sidecar refuses Claude Code's
+     and the other agents' config folders as a Library folder as its own
+     environment names them, and a tab runs with the login shell's, which can
+     move them, so desktop main, which knows the tab's environment, stops the
+     launch before it writes the session files when one of the tab's own
+     config folders is, holds or sits inside one of these (checkLibraryFolders
+     in src/main/factory/launcher.ts). Empty for a Codex · MindsHub go and an
+     Anton go, which the sidecar starts with its own environment. Required: an
+     answer without it comes from a sidecar older than this desktop. */
+  readonly library_folders: readonly string[];
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
@@ -803,6 +852,7 @@ export type CoworkTools = (typeof COWORK_TOOLS)[number];
 /* Mirrored in cowork-server's cowork/factory/contract.py. Identifies the original launch on a retry. */
 export const PROJECT_SKILLS_OFF_HEADER = 'X-Cowork-Project-Skills-Off';
 export const LAUNCH_SEQ_HEADER = 'X-Cowork-Launch-Seq';
+export const SKILL_PAGING_HEADER = 'X-Cowork-Skill-Paging';
 
 /* Mirrored in cowork-server's cowork/streaming/turn_observers.py. The
    Inbox list and a work item's page send it as ANSWER_SOURCE_INBOX on
@@ -889,6 +939,15 @@ export const HOSTED_TABS_RESTORABLE_PATH = '/api/v1/factory/hosted-tabs/restorab
    for an older one), and answers what desktop main relaunches it with. */
 export const HOSTED_TAB_RELAUNCH_PATH = '/api/v1/factory/hosted-tabs/{session_id}/relaunch';
 
+/* Mirrored in cowork-server's cowork/factory/contract.py.
+   POST reopens an ended hosted writer with a Proposed tray send's notes, on
+   the go the user's Reopen recorded (TrayReopenRequest), with
+   LAUNCH_SEQ_HEADER as the relaunch takes it, and answers TrayReopenAnswer.
+   It refuses as the relaunch does, and with 409 reopen_unavailable, go_used
+   and branch_not_held. A retry on the reopen's own launch answers the same
+   send again. */
+export const HOSTED_TAB_REOPEN_PATH = '/api/v1/factory/hosted-tabs/{session_id}/reopen';
+
 /* Mirrored in cowork-server's cowork/factory/contract.py. The relaunch's 412
    names the session's newest launch seq in this response header, so desktop
    main can ask again for that launch. */
@@ -911,11 +970,15 @@ export type RelaunchIntent = (typeof RELAUNCH_INTENTS)[number];
    missing, can't be read, or now fails a check Save runs; its 409 names the
    folder in ERROR_FOLDER_HEADER, and nothing was written. skill_unavailable
    and team_sources_unreadable: as the go check's, with the same headers, for
-   a relaunch that resolves the agent's skills again. */
+   a relaunch that resolves the agent's skills again. reopen_unavailable and
+   go_used: a reopen with a tray send's notes (HOSTED_TAB_REOPEN_PATH) whose
+   send no longer waits on the writer's reopen or has no recorded go, and one
+   whose go an earlier reopen used. */
 export const RELAUNCH_REFUSALS = [
   'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
   'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable', 'extra_folder_unavailable',
-  'mindshub_cost_records_pending', 'skill_unavailable', 'skill_missing', 'skill_cycle', 'team_sources_unreadable',
+  'mindshub_cost_records_pending', 'skill_unavailable', 'skill_missing', 'skill_cycle', 'skill_files_unsupported', 'skill_paging_required', 'team_sources_unreadable',
+  'reopen_unavailable', 'go_used',
 ] as const;
 export type RelaunchRefusal = (typeof RELAUNCH_REFUSALS)[number];
 
@@ -962,6 +1025,7 @@ export interface RestorableTabs {
    the new launch, as the go check's request does. */
 export interface RelaunchRequest {
   readonly intent: RelaunchIntent;
+  readonly skill_paging?: boolean;
   /** The payer explicitly selected on the failed or interrupted Claude tab. */
   readonly launch_mode?: 'own_login' | 'mindshub';
   readonly harness_version: string | null;
@@ -991,12 +1055,17 @@ interface RelaunchAnswerFields {
      one is missing, and never asks the sidecar to put one back. An answer
      without the field reads as an empty list. */
   readonly extra_folders: readonly string[];
+  /* Mirrored as RelaunchAnswer.library_folders in cowork-server's
+     cowork/factory/contract.py. As GoCheckPick's, read when the relaunch
+     writes. */
+  readonly library_folders: readonly string[];
   /* The agent's current pick, which a fresh session starts with. */
   readonly model: string | null;
   /* Whether the newest conversation has nothing to resume: a first start, or
      a /clear, with no turn since. True starts a fresh session. */
   readonly conversation_empty: boolean;
   readonly memory_md: string;
+  readonly memory_without_plugin?: string;
   /* As GoCheckPick's, read again at the relaunch. */
   readonly auto_memory_directory: string | null;
   readonly plugin_skills: readonly PluginSkill[];
@@ -1484,6 +1553,7 @@ export interface FactorySessionSkills {
 }
 
 export interface FactorySkillPreview {
+  readonly warning_revision?: string | null;
   readonly roots: readonly string[];
   readonly skills: readonly (Omit<FactoryPinnedSkill, 'version'> & {
     readonly version: string | null;
@@ -1729,8 +1799,9 @@ export const LIBRARY_MAX_BODY_BYTES = 2 * 1024 * 1024;
    reads no larger page image, and refuses a larger pasted image with 413. */
 export const LIBRARY_MAX_FILE_BYTES = 10 * 1024 * 1024;
 
-/* Maximum direct entries in a project's watched Library folders, mirrored
-   by cowork-server in cowork/factory/contract.py. */
+/* Maximum direct entries in one watched Library folder before the sidecar
+   stops watching that folder for the rest of its run. Every other folder
+   stays watched. Mirrored by cowork-server in cowork/factory/contract.py. */
 export const LIBRARY_WATCH_ENTRY_LIMIT = 10_000;
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
@@ -1742,6 +1813,14 @@ export const FACTORY_LIBRARY_PAGES_PATH = '/api/v1/factory/library/pages';
 /** Mirrored in cowork/factory/contract.py. Titles count Unicode code points. */
 export const LIBRARY_MAX_TITLE_CHARS = 512;
 
+/* The kind of the event the sidecar appends for each version a session saves
+   to a Library page: a report an agent writes, and an agent's append to a
+   work item's note, whose `report_kind` is `note`. Mirrored as the `kind` of
+   ReportWritten in cowork-server's cowork/factory/events.py, which keeps no
+   constant of its own for it. The event's data names the page and the
+   version (WrittenVersion in src/renderer/cowork/factory/library/pages.ts). */
+export const REPORT_WRITTEN_KIND = 'report.written';
+
 /** The same window and store bound the attachment and its page. */
 export const FACTORY_LIBRARY_ATTACHMENT_PATH = FACTORY_LIBRARY_PAGES_PATH + '/attachment';
 
@@ -1750,6 +1829,156 @@ export const FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH = FACTORY_LIBRARY_ATTA
 
 export function isLibraryCreatePath(path: string): boolean {
   return path === FACTORY_LIBRARY_PAGES_PATH || path === FACTORY_LIBRARY_ATTACHMENT_PATH;
+}
+
+/*
+ * A project's own Library folder, a folder the user keeps that Cowork lists
+ * as the project's pages. GET reads it, PATCH saves it, and a POST to the
+ * listing looks for new files. Desktop main adds FACTORY_SIGNED_IN_HEADER to
+ * the PATCH and the POST (src/main/server-token-listener.ts). The limits, the
+ * over-limit kinds and the refusal codes are mirrored under the same names in
+ * cowork-server's cowork/factory/contract.py, and the routes in its Factory
+ * router; factory-contract.test.ts pins them against the paired sidecar.
+ */
+export const FACTORY_PROJECT_LIBRARY_FOLDER_PATH = '/api/v1/factory/projects/{project_id}/library-folder';
+export const FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH = FACTORY_PROJECT_LIBRARY_FOLDER_PATH + '/listing';
+
+/* The most Markdown files, at any depth, a project's Library folder may hold.
+   Save refuses a larger folder, and a listing that finds more lists nothing. */
+export const LIBRARY_FOLDER_FILE_LIMIT = 10_000;
+
+/* The most entries of any kind a walk of a Library folder visits before it
+   stops. Save refuses such a folder as library_folder_too_many_entries, and a
+   listing that visits more lists nothing. */
+export const LIBRARY_FOLDER_WALK_ENTRY_LIMIT = 200_000;
+
+/* The limit a listing found the saved folder over, the sidecar's
+   LibraryFolderLimit. A listing over either limit lists no new file. */
+export const LIBRARY_FOLDER_LIMITS = [
+  /* More than LIBRARY_FOLDER_FILE_LIMIT Markdown files. */
+  'markdown_files',
+  /* More than LIBRARY_FOLDER_WALK_ENTRY_LIMIT entries of any kind, however
+     few Markdown files. */
+  'entries',
+] as const;
+export type LibraryFolderLimit = (typeof LIBRARY_FOLDER_LIMITS)[number];
+
+/* Why the sidecar refused to save a Library folder, or to list it. Each is a
+   409 whose detail is `{ error: <code>, ...extras }` (LibraryFolderRefused). */
+export const LIBRARY_FOLDER_REFUSALS = [
+  'library_folder_not_found',
+  'library_folder_link',
+  /* The picked folder is Cowork's data folder, is inside it, or holds it. */
+  'library_folder_data_folder',
+  /* The picked folder is, is inside, or holds a folder a project's agents
+     edit in place: the project's own folder, a folder it lists, or a
+     checkout with no remote. Save takes a folder over a checkout with a
+     remote. */
+  'library_folder_project_folder',
+  'library_folder_in_use',
+  'library_folder_too_large',
+  'library_folder_file_exists',
+  'library_folder_already_set',
+  /* The sidecar may not read the folder or its parent (EACCES, EPERM, or
+     macOS privacy protection), on Save or on a listing. */
+  'library_folder_unreadable',
+  /* The sidecar may not write in the folder: its write check, EROFS, or the
+     copy of an earlier page refused with EACCES, EPERM or EROFS. */
+  'library_folder_unwritable',
+  /* The walk visited more than LIBRARY_FOLDER_WALK_ENTRY_LIMIT entries. */
+  'library_folder_too_many_entries',
+  /* An earlier page's file in Cowork's store holds an outside edit Cowork
+     can't keep (a link, not UTF-8, too large, unreadable), so Save can't
+     copy it. */
+  'library_folder_page_file_unkept',
+  /* The picked folder is a folder Factory keeps worktrees in, is inside one,
+     or holds one: the first root, the _cowork-factory folder of each chosen
+     worktrees folder, or a root a worktree recorded. A folder named
+     _cowork-factory, or one inside it, counts for any store. */
+  'library_folder_worktrees_folder',
+  /* The picked folder is a Claude Code memory folder, is inside one, or
+     holds one: the default or any project's own. Claude Code writes any
+     Markdown file there without asking, and a listing would add those files
+     as pages every agent in the project reads. The memory folder's PUT
+     refuses the same overlap as memory_folder_overlaps_library. */
+  'library_folder_memory_folder',
+  /* The picked folder is another agent's or tool's config folder, is inside
+     one, or holds one: ~/.codex or $CODEX_HOME, ~/.agents, ~/.ssh, ~/.config
+     and the rest of the folders a Project's extra folders refuse as
+     user_config_folder. Cowork writes each page's file into the Library
+     folder, so a page edit would change that agent's settings or skills.
+     Claude Code's config folder answers library_folder_memory_folder, which
+     the sidecar checks first. */
+  'library_folder_agent_config',
+  /* Save copies the project's pasted images to images/ in the picked folder,
+     so this code and the next three come only while the project has one; the
+     same folder saves for a project with no paste. Here the sidecar may not
+     write in images/, which is read-only or locked, though the pages could be
+     saved. */
+  'library_folder_images_read_only',
+  /* images in the picked folder is a link. */
+  'library_folder_images_link',
+  /* images in the picked folder is a file, a FIFO or a socket rather than a
+     folder. */
+  'library_folder_images_not_a_folder',
+  /* A pasted image's name in images/ holds something other than that very
+     image with one name: another image, a part-written copy, the image with a
+     second name someone made, a link, a folder or a file the sidecar may not
+     read. The refusal's path is images/<name>. */
+  'library_folder_image_exists',
+  /* A pasted image the Save copies, or a folder on the way to it, in Cowork's
+     own data folder, where the paste stored it, is one the sidecar may not
+     read. The picked folder is fine, and another folder fails the same way. */
+  'library_folder_images_unreadable',
+] as const;
+export type LibraryFolderRefusal = (typeof LIBRARY_FOLDER_REFUSALS)[number];
+
+/* A 409's detail, as the sidecar's LibraryFolderRefused sends it, with the
+   extras each code carries: the project whose folder overlaps; the limit the
+   folder went over, LIBRARY_FOLDER_FILE_LIMIT or LIBRARY_FOLDER_WALK_ENTRY_LIMIT;
+   or a relative path: where an earlier page or a pasted image would be
+   copied, or the page whose file Save can't copy. */
+export type LibraryFolderRefused =
+  | { readonly error: 'library_folder_project_folder' | 'library_folder_in_use'; readonly project_name: string }
+  | { readonly error: 'library_folder_too_large' | 'library_folder_too_many_entries'; readonly limit: number }
+  | {
+    readonly error: 'library_folder_file_exists' | 'library_folder_page_file_unkept' | 'library_folder_image_exists';
+    readonly path: string;
+  }
+  | { readonly error: Exclude<LibraryFolderRefusal,
+    | 'library_folder_project_folder' | 'library_folder_in_use' | 'library_folder_too_large'
+    | 'library_folder_too_many_entries' | 'library_folder_file_exists' | 'library_folder_page_file_unkept'
+    | 'library_folder_image_exists'> };
+
+/* GET's answer, the sidecar's ProjectLibraryFolder. `folder` is null while
+   the project keeps its pages in Cowork's data folder, else the absolute path
+   as saved. The times are ISO 8601: when the folder was saved, last listed,
+   and found over a limit, which a later listing under both limits clears.
+   `over_limit` names that limit: `markdown_files` for more than `file_limit`
+   Markdown files, `entries` for more than `entry_limit` entries of any kind.
+   It is null exactly when `over_limit_at` is. */
+export interface ProjectLibraryFolder {
+  readonly project_id: string;
+  readonly folder: string | null;
+  readonly saved_at: string | null;
+  readonly listed_at: string | null;
+  readonly over_limit_at: string | null;
+  readonly over_limit: LibraryFolderLimit | null;
+  readonly file_limit: number;
+  readonly entry_limit: number;
+}
+
+/* PATCH's body, the sidecar's ProjectLibraryFolderSave: the absolute path of
+   the folder to save. */
+export interface ProjectLibraryFolderSave {
+  readonly folder: string;
+}
+
+/* The answer of a PATCH and of a listing, the sidecar's
+   ProjectLibraryFolderListing: the folder after it, with the count of files the
+   listing added as pages. */
+export interface ProjectLibraryFolderListing extends ProjectLibraryFolder {
+  readonly listed: number;
 }
 
 /*
@@ -1799,6 +2028,13 @@ export const FACTORY_TRAY_SEND_NOTES_PATH = FACTORY_TRAY_SENDS_PATH + '/{send_id
    the 422 `stale_passage` that returns the notes. Any other state answers
    `send_not_retryable`. */
 export const FACTORY_TRAY_RETRY_PATH = FACTORY_TRAY_SENDS_PATH + '/{send_id}/retry';
+/* The send of a Proposed send's notes on its recorded go, with a TrayRetry
+   body: the user's Send from the Chat composer that holds them, which
+   reopens an ended Codex · MindsHub or Anton writer, or desktop main's
+   hosted reopen of a writer whose tab is live again. It answers as a Retry
+   to a running writer does, and refuses 409 reopen_unavailable, go_used and
+   branch_not_held, and 422 stale_passage. The same attempt id replays. */
+export const FACTORY_TRAY_REOPEN_PATH = FACTORY_TRAY_SENDS_PATH + '/{send_id}/reopen';
 
 /* A tray route with its `{note_id}` or `{send_id}` filled, encoded as one path segment. */
 export function trayNotePath(noteId: string): string {
@@ -1825,6 +2061,9 @@ export function trayCoordinatorPath(sendId: string): string {
 }
 export function trayRetryPath(sendId: string): string {
   return FACTORY_TRAY_RETRY_PATH.replace('{send_id}', () => encodeURIComponent(sendId));
+}
+export function trayReopenPath(sendId: string): string {
+  return FACTORY_TRAY_REOPEN_PATH.replace('{send_id}', () => encodeURIComponent(sendId));
 }
 
 /* The longest message desktop main types into a Claude Code tab; a longer set
@@ -1902,16 +2141,20 @@ export const TRAY_QUEUED_CHECK_SECONDS = 600;
    the user's Retry types it again. `finished_unanswered` is a send whose
    reading turn ended with a Stop and no answer, which the user's Ask again
    types again. Resolve or Back to tray ends either, and a late prompt that
-   reads a `typed_not_sent` send moves it to `read`. */
+   reads a `typed_not_sent` send moves it to `read`.
+
+   `proposed` is a send to a writer whose Agents row is Ended: its notes left
+   the tray, and nothing types until the user's go reopens the writer
+   (TrayReopen). */
 export const TRAY_SEND_STATES = [
-  'sending', 'queued', 'typed', 'next_step', 'read', 'answered', 'returned', 'resolved', 'needs_attention',
+  'proposed', 'sending', 'queued', 'typed', 'next_step', 'read', 'answered', 'returned', 'resolved', 'needs_attention',
   'finished_unanswered',
 ] as const;
 export type TraySendState = (typeof TRAY_SEND_STATES)[number];
 /* The states the Sent tab lists and counts as open, with Resolve and Back to
    tray, and that desktop main's limit of open sends for one tab counts. */
 export const TRAY_OPEN_STATES = [
-  'sending', 'queued', 'typed', 'next_step', 'read', 'answered', 'needs_attention', 'finished_unanswered',
+  'proposed', 'sending', 'queued', 'typed', 'next_step', 'read', 'answered', 'needs_attention', 'finished_unanswered',
 ] as const satisfies readonly TraySendState[];
 /* The states the user's Retry (`needs_attention`) and Ask again
    (`finished_unanswered`) type again, under the same send id. */
@@ -2075,11 +2318,14 @@ export type TrayTakeBackEvidence = (typeof TRAY_TAKE_BACK_EVIDENCE)[number];
    that is not `queued`. `send_not_retryable` (409) refuses Retry or Ask
    again on a send outside TRAY_RETRY_STATES. `work_item_not_found` (404)
    refuses a read of a work item's sends when the work item isn't the
-   signed-in account's. */
+   signed-in account's. `reopen_unavailable`, `go_used` and
+   `branch_not_held` (409) refuse FACTORY_TRAY_REOPEN_PATH: the send no
+   longer waits on its writer's reopen or has no recorded go, an earlier
+   send used that go, or the writer's branch folders can't come back. */
 export const TRAY_REFUSALS = [
   'not_found', 'request_conflict', 'note_not_in_tray', 'delivery_conflict', 'send_not_open',
   'delivery_pending', 'page_check_failed', 'invalid_argument', 'send_queued', 'send_not_queued',
-  'send_not_retryable', 'work_item_not_found',
+  'send_not_retryable', 'work_item_not_found', 'reopen_unavailable', 'go_used', 'branch_not_held',
 ] as const;
 export type TrayRefusal = (typeof TRAY_REFUSALS)[number];
 /* The harnesses a page's writer can run, as its launch names them. */
@@ -2109,9 +2355,35 @@ export type TrayDeliveryResult = (typeof TRAY_DELIVERY_RESULTS)[number];
    parts to type. `queued`: the sidecar holds the send, with its parts, and
    desktop main keeps it in its send queue. `held`: the sidecar returned the
    notes with the answer's reason. A native engine answers `started` for a new turn.
-   A replay answers `already_dispatched` so the window refreshes Sent. */
-export const TRAY_DELIVERED = ['to_type', 'queued', 'held', 'started', 'already_dispatched'] as const;
+   A replay answers `already_dispatched` so the window refreshes Sent. A send
+   to an ended writer answers `proposed`: nothing types until the user's go
+   reopens the writer (TrayReopen). */
+export const TRAY_DELIVERED = ['to_type', 'queued', 'held', 'started', 'already_dispatched', 'proposed'] as const;
 export type TrayDelivered = (typeof TRAY_DELIVERED)[number];
+/* Where a Proposed send's go stands: `open` until the user's Reopen records
+   it, `recorded` until the reopen's launch uses it, then `used`. */
+export const TRAY_REOPEN_GOS = ['open', 'recorded', 'used'] as const;
+export type TrayReopenGo = (typeof TRAY_REOPEN_GOS)[number];
+/* Why a Proposed send's Reopen is off: the writer's Claude Code transcript
+   is gone, which desktop main found at an earlier Reopen. */
+export const TRAY_REOPEN_OFFS = ['transcript_missing'] as const;
+export type TrayReopenOff = (typeof TRAY_REOPEN_OFFS)[number];
+/* Mirrored as TrayReopen: a Proposed send's reopen of its ended writer. The
+   go the user's Reopen answers at `opened_seq` (TrayReopenGoAnswer), its
+   state, and why Reopen is off; the sidecar leaves `off` out while Reopen
+   is on. */
+export interface TrayReopen {
+  readonly ask_id: string;
+  readonly opened_seq: number;
+  readonly go: TrayReopenGo;
+  readonly off?: TrayReopenOff | null;
+}
+/* Mirrored as TrayReopenGoAnswer: the window's Reopen, the answer it posts
+   to the send's `writer_reopen` ask, at /api/v1/factory/asks/{ask_id}/answer. */
+export interface TrayReopenGoAnswer {
+  readonly decision: 'reopen';
+  readonly opened_seq: number;
+}
 /* A typed part is the user's words, typed as keys; a pasted part is a fenced
    passage of the page's text, typed as one bracketed paste. */
 export const TRAY_PART_KINDS = ['typed', 'pasted'] as const;
@@ -2266,6 +2538,27 @@ export interface TraySendAnswer {
   /* The writer's latest prompts, newest first, at most TRAY_RECENT_PROMPTS.
      Empty unless the answer is `to_type`. */
   readonly recent_prompts: readonly TrayPrompt[];
+  /* Set only with `proposed`. */
+  readonly reopen?: TrayReopen;
+}
+
+/* Mirrored as TrayReopenRequest: desktop main's reopen of an ended hosted
+   writer with a Proposed send's notes (HOSTED_TAB_REOPEN_PATH). The other
+   fields are the relaunch's own (RelaunchRequest), whose intent the sidecar
+   sets to `reopen`. */
+export interface TrayReopenRequest {
+  readonly send_id: string;
+  readonly harness_version: string | null;
+  readonly telemetry: TelemetryChoice;
+  readonly shell_effort_override?: ClaudeEffortLevel | null;
+}
+
+/* Mirrored as TrayReopenAnswer: how to start the reopened writer's process,
+   and its send, which stays `proposed`: its parts are the prompt, after `--`
+   for Claude Code and behind the conversation's id for `codex resume`. */
+export interface TrayReopenAnswer {
+  readonly launch: RelaunchAnswer;
+  readonly send: TraySendAnswer;
 }
 
 export type HostedTraySendAnswer = TraySendAnswer & { readonly harness: 'claude_code' | 'codex_tab' };
@@ -2392,6 +2685,8 @@ export interface TraySendRow {
      `sent_notes` holds fewer notes than `note_count`; null while it holds
      them all, and for a send that typed no message. */
   readonly sent_message: string | null;
+  /* Set only while the send is `proposed`. */
+  readonly reopen?: TrayReopen;
 }
 export interface TraySendList {
   readonly sends: readonly TraySendRow[];
@@ -2555,9 +2850,12 @@ export const SEND_RECORD_TEXT_MAX_CHARS = TRAY_TYPED_MAX_CHARS;
    coordinator's panel (`dock`), whose words go back there when the send
    leaves the queue unsent; or a fixed line desktop main supplies, which no
    box takes back: a Deliver now or Continue click on held mail
-   (`mail_delivery`), or a Sign off whose agent's own work goes on after it
-   (`sign_off_delivery`). */
-export const SEND_BOXES = ['chat_view', 'dock', 'mail_delivery', 'sign_off_delivery'] as const;
+   (`mail_delivery`), a Sign off whose agent's own work goes on after it
+   (`sign_off_delivery`), the Start box's Start that asks the project's
+   coordinator to prepare the new work item (`coordinator_prepare`), and
+   Capture's Add or Start work that asks it to suggest picks for the new
+   to-do (`coordinator_suggest`). */
+export const SEND_BOXES = ['chat_view', 'dock', 'mail_delivery', 'sign_off_delivery', 'coordinator_prepare', 'coordinator_suggest'] as const;
 export type SendBox = (typeof SEND_BOXES)[number];
 /* The states desktop main writes. `queued` waits in desktop main's send
    queue. `written` is typed; its text's SHA-256 and length mark the turn
@@ -2642,6 +2940,10 @@ export interface SendRecordWrite {
   /* The answered sign-off whose line a `sign_off_delivery` record types:
      required with a queued write of that box, and refused otherwise. */
   readonly ask_id?: string | null;
+  /* The work item or to-do whose line a `coordinator_prepare` or
+     `coordinator_suggest` record types: required with a queued write of
+     those boxes, and refused otherwise. */
+  readonly work_item_id?: string | null;
   /* A `queued` write with `retry` on a record in SEND_RECORD_RETRY_STATES
      is the user's Retry or Ask again, and carries the record's text. */
   readonly state: SendRecordWriteState;
@@ -3208,6 +3510,10 @@ export interface MemoryFolderWrite {
    holds Claude Code's config folder or its projects folder, or sits inside
    the config folder anywhere but strictly inside projects, where Claude Code
    keeps each repository's own auto memory.
+   memory_folder_overlaps_library: a folder that is, holds or sits inside
+   any Project's own Library folder, whose Markdown files every sidecar
+   start lists as pages every agent in the Project reads. A Library folder's
+   Save refuses the same overlap as library_folder_memory_folder.
    Claude Code writes any Markdown file under its memory folder with no
    permission ask, so such a folder would let an agent rewrite CLAUDE.md, a
    subagent, a Codex skill or a repository's docs unasked. The sidecar reads
@@ -3215,7 +3521,9 @@ export interface MemoryFolderWrite {
    login shell's, so desktop main also leaves a memory folder that reaches
    the tab's Claude Code or Codex config out of settings.json
    (memoryFolderReachesConfig() in src/main/factory/session-settings.ts). */
-export const MEMORY_FOLDER_REFUSALS = ['invalid_argument', 'memory_folder_private', 'memory_folder_overlaps_code'] as const;
+export const MEMORY_FOLDER_REFUSALS = [
+  'invalid_argument', 'memory_folder_private', 'memory_folder_overlaps_code', 'memory_folder_overlaps_library',
+] as const;
 export type MemoryFolderRefusal = typeof MEMORY_FOLDER_REFUSALS[number];
 /* One user default per family, in Settings' order (DefaultFamily in
    kind_pick_contract.py). `codex` is the Codex engine's line, which takes
@@ -3374,6 +3682,19 @@ export type AntonTooOld =
 export const ANTON_REOPEN_REASONS = ['anton_too_old', 'anton_git_source_unwritable', 'anton_port_name_not_supported'] as const;
 export type AntonReopenReason = (typeof ANTON_REOPEN_REASONS)[number];
 
+/* The sidecar reopened a first start with no go on the work item's new kind. */
+export const KIND_CHANGED_REOPEN = 'work_kind_changed';
+/* Reasons the sidecar reopens a next-agent ask for the person's own edit of
+   its card, such as a new kind or new repositories. They are not launch
+   failures, so no surface words them as one. An approval an older build
+   recorded reopens with `repositories_changed` too, when its checkouts no
+   longer match the work item's. */
+export const EDIT_REOPEN_REASONS = [KIND_CHANGED_REOPEN, 'repositories_changed'] as const;
+
+export function isEditReopenReason(value: string | null | undefined): boolean {
+  return isOneOf(EDIT_REOPEN_REASONS, value);
+}
+
 export function isAntonReopenReason(value: string | null | undefined): value is AntonReopenReason {
   return isOneOf(ANTON_REOPEN_REASONS, value);
 }
@@ -3493,7 +3814,7 @@ export interface FactoryStartRequest {
   readonly request_id: string;
   readonly project_id: string;
   readonly text: string;
-  /** Null when the user picked no kind: Start work then picks one as it
+  /** Null when the user picked no kind: Plan then picks one as it
    *  hands off. */
   readonly work_kind: WorkKind | null;
   readonly pick: FactoryStartPick;
@@ -3513,6 +3834,12 @@ export interface FactoryStartRequest {
    *  without it, the work item starts in its kind's mode. The route takes the
    *  window proof, so only the window can start a work item in Auto. */
   readonly mode?: WorkItemMode;
+  /** True when the project's coordinator prepares the new work item: the
+   *  sidecar creates the Draft and opens Start work's Next agent ask with no
+   *  go, and the window types the prepare line into the coordinator. False
+   *  records the click as the go, and Start work starts at once. A request
+   *  saved before the field reads as false. */
+  readonly coordinator_prepares?: boolean;
 }
 
 /* Mirrored as Origin in cowork-server's cowork/factory/work_item_contracts.py.
@@ -3629,7 +3956,7 @@ export interface FactoryFirstStart {
   /** True for the opening approved in the work item's original create transaction. */
   original_opening: boolean;
   launch_failure_reason?: string | null;
-  /** Null for a work item started with no kind, whose first agent is Start work. */
+  /** Null for a work item started with no kind, whose first agent is Plan. */
   work_kind: WorkKind | null;
   flow_agent: FirstAgent;
   state: 'open' | 'approved' | 'used';
@@ -3677,13 +4004,58 @@ export interface CoordinatorLifecycle {
    coordinator runs. */
 export const COORDINATOR_RUNNING = 'coordinator_running' satisfies GoRefusal;
 
-/* Mirrored in cowork-server's cowork/factory/contract.py and
-   new_work_coordinator.py: the "Use a coordinator for new work" setting's
-   route, whose GET and PUT carry this body. On when nothing is stored. */
-export const FACTORY_NEW_WORK_COORDINATOR_PATH = '/api/v1/factory/new-work-coordinator';
+/* Mirrored in cowork-server's cowork/factory/contract.py: the 409's `reason`
+   of a Start whose `coordinator_prepares` asks for no go on a project that
+   has no coordinator session at all. The sidecar makes nothing for it. */
+export const NO_COORDINATOR = 'no_coordinator';
 
-export interface FactoryNewWorkCoordinator {
-  readonly use_coordinator: boolean;
+/* The depths the coordinator's suggestion names. A depth shapes Start work
+   only: `lean` runs it at the lowest effort its model takes from `low` up,
+   with Ultracode off, and `thorough` at the kind's row's effort, or the
+   highest level the model takes below it, with the row's Ultracode. */
+export const SUGGESTION_DEPTHS = ['lean', 'thorough'] as const;
+export type SuggestionDepth = (typeof SUGGESTION_DEPTHS)[number];
+
+/* Mirrored in cowork-server: the project's coordinator's suggestion for a
+   work item or a to-do, which it stores with `work_item_suggest`. The work
+   item and the to-do carry it as the window reads them, and the sidecar
+   sends null while "Suggest each agent's picks" is off. Each pick is null
+   where the coordinator left it to the kind's row. */
+export interface WorkItemSuggestion {
+  readonly work_kind: WorkKind | null;
+  /* A model id the default harness's model menu lists (FACTORY_MODEL_MENU_PATH). */
+  readonly model: string | null;
+  readonly depth: SuggestionDepth | null;
+  /* One sentence. */
+  readonly reason: string;
+  /* The coordinator's name, such as coord-auth. */
+  readonly coordinator_name: string;
+  /* ISO 8601. */
+  readonly stored_at: string;
+}
+
+/* Mirrored in cowork-server's cowork/factory/contract.py: the route the
+   window PUTs the default harness's model menu to, whose ids are the only
+   models `work_item_suggest` takes, and whose levels the sidecar maps a
+   suggestion's depth with. The sidecar keeps the newest menu per user and
+   answers 204, or 422 for a body it can't read. */
+export const FACTORY_MODEL_MENU_PATH = '/api/v1/factory/model-menu';
+
+/* Mirrored as FactoryModelMenu in cowork-server's cowork/factory/model_menu.py. */
+export interface FactoryModelMenu {
+  /* The default harness, as the Start box names it. */
+  readonly harness: StartHarness;
+  /* The models the harness's menu lists, in the menu's order. */
+  readonly models: readonly FactoryModelMenuEntry[];
+}
+
+/* One model of the menu, with the levels the Start box's effort menu offers
+   for it, lowest first: the catalog's levels for the model, or the levels
+   the window knows for its own defaults. Empty where the window doesn't know
+   the model's levels. */
+export interface FactoryModelMenuEntry {
+  readonly id: string;
+  readonly efforts: readonly string[];
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py and

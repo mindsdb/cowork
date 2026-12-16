@@ -111,11 +111,12 @@ function StopRepeatedAgent({ sessionId, disconnected }: { sessionId: string; dis
    only the held refusals it reads again: desktop main's held setup and
    branch (heldSetup), the checks the launch refused (setHostedChecks), and
    a pending tab row, which the note never named. Its note names a busy
-   folder and an unconfirmed Anton start, which only the composer that
-   launched holds. */
+   folder, an unconfirmed Anton start, and changed skill warnings when Auto
+   sent the launch before this composer opened. */
 function keptNoteNames(refusal: LaunchRefusal, savedGo: boolean): boolean {
   if (!isHeldRefusal(refusal)) return true;
-  return savedGo && (refusal.code === 'worktree_busy' || refusal.code === 'anton_start_unconfirmed');
+  return savedGo && (refusal.code === 'worktree_busy' || refusal.code === 'anton_start_unconfirmed'
+    || (refusal.code === 'go_refused' && refusal.go === 'skill_warnings_changed'));
 }
 
 /* The card of a Start that Auto sent and whose launch started no agent. No

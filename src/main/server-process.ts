@@ -114,6 +114,14 @@ const SIGKILL_GRACE_MS = 1_500;
 export const SERVER_STOP_CEILING_MS = PRE_STOP_TIMEOUT_MS + SIGTERM_GRACE_MS + SIGKILL_GRACE_MS;
 const SERVER_HOST = '127.0.0.1';
 const DEV_OAUTH_ENV_FILE = path.join(os.homedir(), '.cowork-dev', '.env');
+/* Inherited variables the sidecar's spawn leaves out: the ones factory-env.ts
+   lists, and COWORK_SHARED_HOME, which desktop main sets itself, beside
+   COWORK_HOME, for an account on its own root (sidecarEnvForSession). The
+   sidecar counts the folder it names as Cowork data, so an inherited one
+   stays out of the default account's environment. */
+const SIDECAR_DROPPED_INHERITED_ENV_NAMES: ReadonlySet<string> = new Set([
+  ...SIDECAR_DROPPED_FACTORY_ENV_NAMES, 'COWORK_SHARED_HOME',
+]);
 
 /* The sidecar binds a loopback port, which is machine-global, not
    per-OS-user. A per-OS-user, per-build-kind port keeps two users' apps, and
@@ -1619,7 +1627,7 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
          reaches only the Node programs the server starts, not the server.
          These variables stay because, on a network that inspects TLS, they
          are how the server trusts that network's root. */
-      ...withoutEnvNames(inheritedEnv, SIDECAR_DROPPED_FACTORY_ENV_NAMES),
+      ...withoutEnvNames(inheritedEnv, SIDECAR_DROPPED_INHERITED_ENV_NAMES),
       ...(await loadBundledServerCredentials()),
       // An unpackaged checkout may use the developer-owned GitHub and Linear
       // OAuth clients in ~/.cowork-dev/.env. Pass only its fixed location to

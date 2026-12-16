@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ANSWER_REFUSALS, CODEX_START_LINE_SHELL, COORDINATOR_LIFECYCLE_KINDS, HOSTED_HARNESSES, isOneOf,
-  type AnswerReceipt, type AnswerRefusal, type FactoryEventSource,
+  START_DRAFT_SIGN_OFF_REFUSALS, type AnswerReceipt, type AnswerRefusal, type FactoryEventSource, type StartDraftSignOffRefusal,
 } from '../../../../shared/factory-contract';
 import type { WorktreeTarget } from '../../../../shared/factory-worktree';
 import type { BranchTarget } from '../../../../shared/factory-branch';
@@ -27,8 +27,8 @@ import { WorkItemFrameCounter } from './workItemChanges';
 import { antonAnswer, postMoreTime } from './antonAnswer';
 import {
   askProjectionKey, askSource, hasOpeningSequence, isAgentQuestion, isAntonAsk, isChangeAnswer, isEngineAsk, isHookPlan, isPageQuestion,
-  type AntonAsk, type AskAnswer, type AskKind, type AskQuestion, type AskState, type FactoryAnswerBody, type FactoryAsk,
-  type FactoryAskSnapshot, type LaunchAnswer,
+  parseReportWritten, type AntonAsk, type AskAnswer, type AskKind, type AskQuestion, type AskState, type FactoryAnswerBody, type FactoryAsk,
+  type FactoryAskSnapshot, type LaunchAnswer, type ReportWritten,
 } from './types';
 import {
   claimReturnedNotes, dropUntypedNote, followQueuedNote, keepUntypedNote, planNoteTarget, readUntypedNote, resetUntypedNotes,
@@ -100,6 +100,17 @@ export class AskAnswerRefused extends Error {
   ) {
     super(String(status));
   }
+}
+
+/* The code with which the sidecar refused `ask`'s Start work Sign off
+   because the work item's description can't take the draft, or null for
+   every other failure. The sidecar wrote nothing of such an answer, and the
+   sign-off stays open (`_add_signed_draft` in cowork-server's
+   cowork/factory/handoff_answers.py). */
+export function startDraftRefusal(ask: FactoryAsk | undefined, body: AskAnswer, cause: unknown): StartDraftSignOffRefusal | null {
+  if (!(cause instanceof AskAnswerRefused) || cause.status !== 409) return null;
+  if (!('decision' in body) || body.decision !== 'sign_off' || ask?.handoff?.flow_agent !== 'start_work') return null;
+  return START_DRAFT_SIGN_OFF_REFUSALS.find(code => code === cause.bodyReason) ?? null;
 }
 
 /* The answer path sent nothing: the window's view of the store is changing,
@@ -256,6 +267,9 @@ interface FactoryEventFrame {
   /** When the event happened, as its producer recorded it; null when the frame carries no readable time. */
   at: string | null;
   data: Record<string, unknown>;
+  /** The version a `report.written` frame names; null on a frame of another
+   *  kind, and on one whose fields don't match ReportWritten. */
+  written: ReportWritten | null;
 }
 
 /* The frame one `factory-event` message carries, or null for a message that
@@ -272,6 +286,7 @@ function parseEventFrame(message: string): FactoryEventFrame | null {
       session_id: typeof session === 'string' ? session : null,
       source: askSource(frame.source),
       at: typeof at === 'string' && Number.isFinite(Date.parse(at)) ? at : null,
+      written: parseReportWritten(frame),
     };
   } catch {
     return null;
@@ -361,6 +376,13 @@ function openingPreview({ project_id: project, work_item_id: workItem, source, s
   };
 }
 
+/* The kind of the one event that joins a session to a work item. It names
+   both, and the sidecar appends it at the go that joins them
+   (go_write_in_transaction in cowork-server's cowork/factory/launches.py)
+   and at a relaunch, which keeps the launch's work item
+   (_relaunch_in_transaction in cowork/factory/relaunch.py). */
+const SESSION_JOIN_KIND = 'session.launching';
+
 /* The longest a frame the Inbox shows waits for the snapshot read it
    triggers; frames in that window share one read. */
 export const INBOX_FRAME_READ_MS = 250;
@@ -379,6 +401,27 @@ interface FactoryAsksOptions {
   onStoreMoved?: () => void;
 }
 
+/* For each work item and each Library page that a `report.written` frame
+   named, how many snapshot reads landed after such a frame: one read counts
+   each of them once, however many frames named it. A work item's page reads
+   its Library files again when the count of its work item or of its note
+   page moves (workItemFileRead), so a version saved to another work item's
+   page reads nothing there. */
+export interface LibraryWrites {
+  readonly workItems: ReadonlyMap<string, number>;
+  readonly pages: ReadonlyMap<string, number>;
+}
+
+const NO_LIBRARY_WRITES: LibraryWrites = { workItems: new Map(), pages: new Map() };
+
+/* `counts` with each of `ids` counted once more. */
+function countedOnce(counts: ReadonlyMap<string, number>, ids: ReadonlySet<string>): ReadonlyMap<string, number> {
+  if (!ids.size) return counts;
+  const next = new Map(counts);
+  for (const id of ids) next.set(id, (next.get(id) ?? 0) + 1);
+  return next;
+}
+
 /** Mount once per active Factory store and pass its projection to each view.
  * `onStoreMoved` hears each change the factory's stream reports, an ask's or
  * any other but a model request's telemetry or a tray send's change
@@ -388,12 +431,15 @@ interface FactoryAsksOptions {
  * open stream and has read the store since it opened, the state an answer
  * needs. `workItemChanges` counts the frames that name each work item, a
  * tray send's and a comment's included, but not a model request's telemetry
- * (WorkItemFrameCounter). */
+ * (WorkItemFrameCounter). `fileRead` counts the snapshot reads after which
+ * any Library file may differ, and `libraryWrites` the reads after a
+ * `report.written` frame, by the work item and the page it named. */
 export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox = false, onStoreMoved }: FactoryAsksOptions = {}) {
   const storeMoved = useRef(onStoreMoved);
   useLayoutEffect(() => { storeMoved.current = onStoreMoved; }, [onStoreMoved]);
   const [snapshot, setSnapshot] = useState<InboxSnapshot | null>(null);
   const [fileRead, setFileRead] = useState(0);
+  const [libraryWrites, setLibraryWrites] = useState(NO_LIBRARY_WRITES);
   const [syncedAt, setSyncedAt] = useState<number | null>(null);
   /* Counts the event stream's opens: each is a new connection, perhaps to a sidecar that restarted. */
   const [streamOpens, setStreamOpens] = useState(0);
@@ -461,8 +507,15 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     let lastDeadline = 0;
     let writeVersion = 0;
     /* A reconnect or a state-only frame can change a Library note at the same
-       event cursor. Coalesce these with the Inbox snapshot that follows them. */
+       event cursor. Coalesce these with the Inbox snapshot that follows them,
+       which then counts as a file read (`fileRead`). */
     let filesChanged = true;
+    /* The work items and Library pages that `report.written` frames named
+       since the last snapshot landed: each names a version a session saved
+       to a page, such as an agent's append to a work item's description.
+       The snapshot that follows them counts each once (`libraryWrites`). */
+    let writtenItems = new Set<string>();
+    let writtenPages = new Set<string>();
     let reading = false;
     let dirty = false;
     let epoch: number | undefined;
@@ -470,8 +523,12 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     let lastAskSeq = 0;
     /* Each session's work item, as the last snapshot names it, for a frame
        that names its session but no work item. A session that joined a work
-       item since that snapshot is known by the frame that named both, until
-       a snapshot lists it; the store's next epoch forgets those. */
+       item since that snapshot is known by its launch's frame
+       (SESSION_JOIN_KIND), until a snapshot lists it; the store's next epoch
+       forgets those. Any other frame that names a session and a work item
+       joins nothing: the coordinator works on no work item, and its append
+       to one's description names that work item and the coordinator's own
+       session. */
     let sessionItems = new Map<string, string>();
     const joinedItems = new Map<string, string>();
     /* Keep the card when its resolution arrives on the stream. Snapshots can
@@ -644,7 +701,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
         if (lastSeq !== undefined && frame.seq <= lastSeq) return;
         lastSeq = frame.seq;
         const session = frame.session_id;
-        if (session !== null && frame.work_item_id !== null) joinedItems.set(session, frame.work_item_id);
+        if (frame.kind === SESSION_JOIN_KIND && session !== null && frame.work_item_id !== null) joinedItems.set(session, frame.work_item_id);
         const workItem = frame.work_item_id ?? (session === null ? undefined : sessionItems.get(session) ?? joinedItems.get(session));
         if (workItem) workItemChanges.count(workItem, frame.kind);
         if (!IGNORED_FRAME_KINDS.has(frame.kind)) storeMoved.current?.();
@@ -657,6 +714,16 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
              and at most once per INBOX_USAGE_READ_MS. */
           if (frame.kind === 'send_record.changed' || frame.kind === 'work_item.comment_added') return;
           if (frame.kind === 'tray_send.changed' && frame.data.state !== 'answered') return;
+          /* A version a session saved to a Library page, such as an agent's
+             append to a work item's description, changes a file that no
+             Inbox row holds. The snapshot read this frame brings counts its
+             work item and its page (`libraryWrites`), so the pages that show
+             them read their files again, and no other page does. A frame
+             whose fields don't match ReportWritten counts nothing. */
+          if (frame.written) {
+            if (frame.written.work_item_id !== null) writtenItems.add(frame.written.work_item_id);
+            writtenPages.add(frame.written.page_id);
+          }
           const usage = frame.kind === 'usage.request';
           if (store.followInbox && (!usage || usageFollowers.current > 0)) {
             readSoon(usage ? INBOX_USAGE_READ_MS : INBOX_FRAME_READ_MS);
@@ -762,6 +829,13 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
           if (filesChanged) {
             filesChanged = false;
             setFileRead(read => read + 1);
+          }
+          if (writtenItems.size || writtenPages.size) {
+            const items = writtenItems;
+            const pages = writtenPages;
+            writtenItems = new Set();
+            writtenPages = new Set();
+            setLibraryWrites(writes => ({ workItems: countedOnce(writes.workItems, items), pages: countedOnce(writes.pages, pages) }));
           }
           recentHistory.clear();
           /* An expired MCP question, an engine ask its engine's own record
@@ -1006,9 +1080,12 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
          types only this agent's answered, due and unclaimed Sign off
          (`claim_typed_line` in cowork-server's
          cowork/factory/sign_off_line.py), so the line is safe to try whether
-         or not the answer committed. */
+         or not the answer committed. A Start work Sign off that the sidecar
+         refused because the description can't take the draft committed
+         nothing, so no line is tried, and the card says why. */
       const lineTab = signOffLineTab(opening);
-      if ('decision' in body && body.decision === 'sign_off' && lineTab && activeAnswerSignal.current === signal) {
+      if ('decision' in body && body.decision === 'sign_off' && lineTab && activeAnswerSignal.current === signal
+        && !startDraftRefusal(opening, body, error)) {
         void sendSignOffLine(lineTab, askId);
       }
       /* The agent's own view answered first. The finally below shows the
@@ -1069,7 +1146,7 @@ export function useFactoryAsks(storeKey?: string, { enabled = true, followInbox 
     };
   }, []);
   return {
-    asks, loading, error, answer, undoRuleSave, snapshot, syncedAt, fileRead, streamOpens, retry, followUsage, live,
+    asks, loading, error, answer, undoRuleSave, snapshot, syncedAt, fileRead, libraryWrites, streamOpens, retry, followUsage, live,
     epoch: snapshot?.epoch, workItemChanges,
   };
 }

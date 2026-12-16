@@ -1,0 +1,635 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, LIBRARY_FOLDER_FILE_LIMIT,
+  LIBRARY_FOLDER_WALK_ENTRY_LIMIT, type LibraryFolderLimit, type LibraryFolderRefusal, type ProjectLibraryFolder,
+  type ProjectLibraryFolderListing,
+} from '../../../../shared/factory-contract';
+
+const { pickCodeFolder, checkLibraryFolder } = vi.hoisted(() => ({ pickCodeFolder: vi.fn(), checkLibraryFolder: vi.fn() }));
+vi.mock('../../../platform/host', async (original) => {
+  const host = await original<typeof import('../../../platform/host')>();
+  return {
+    ...host,
+    host: { getApiOrigin: () => 'http://sidecar.test', isWeb: false, pickCodeFolder, homeDir: '/Users/me' },
+    /* Desktop main's check of the picked folder before the Save. */
+    factoryLaunch: { ...host.factoryLaunch, checkLibraryFolder },
+  };
+});
+vi.mock('../workPicks/api', async (original) => ({
+  ...await original<typeof import('../workPicks/api')>(), listKindPicks: vi.fn(async () => []),
+}));
+/* The Claude Code memory folder row reads its own setting; its tests live beside it. */
+vi.mock('../standards/standardsApi', async (original) => ({
+  ...await original<typeof import('../standards/standardsApi')>(),
+  readMemoryFolders: vi.fn(async () => ({ default: null, project: null, effective: null })),
+}));
+/* The Worktrees row reads its own folder setting; its tests live beside it. */
+vi.mock('../work/worktreesFolder', async (original) => ({
+  ...await original<typeof import('../work/worktreesFolder')>(),
+  readWorktreesFolder: vi.fn(async () => ({ folder: null, default_folder: '/worktrees' })),
+}));
+/* The Extra folders row reads its own list; its tests live beside it. */
+vi.mock('./extraFolders', async (original) => ({
+  ...await original<typeof import('./extraFolders')>(),
+  readExtraFolders: vi.fn(async ({ projectId }: { projectId: string }) => ({ project_id: projectId, folders: [] })),
+}));
+
+import { readMemoryFolders } from '../standards/standardsApi';
+import { readWorktreesFolder } from '../work/worktreesFolder';
+import { listKindPicks } from '../workPicks/api';
+import { FactoryProjectKindsRow } from './FactoryProjectKindsRow';
+import { FactoryProjectLibraryFolderRow } from './FactoryProjectLibraryFolderRow';
+
+const FOLDER_URL = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_PATH.replace('{project_id}', 'alpha');
+const LISTING_URL = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH.replace('{project_id}', 'alpha');
+const PICKED = '/Users/me/auth-docs';
+const HINT = 'Cowork lists this folder’s Markdown files as pages and saves new pages here. It never commits or pushes the folder.';
+/* The row's own Save changes and Saving…, named apart from the dialog's Save changes. */
+const SAVE = 'Save changes · Library folder';
+const SAVING = 'Saving… · Library folder';
+/* The row's Change folder… and Try again, named apart from the memory folder and Worktrees rows'. */
+const CHANGE = 'Change folder… · Library folder';
+const RETRY = 'Try again · Library folder';
+const OVER_LIMIT = 'This folder now holds over 10,000 Markdown files, so Cowork stopped listing new ones.';
+const OVER_ENTRY_LIMIT = 'This folder now holds over 200,000 files and folders, so Cowork stopped listing new ones.';
+/* Each limit a listing can find the folder over, the line it shows, and the
+   other limit's line, which it must not show. */
+const OVER: [LibraryFolderLimit, string, string][] = [
+  ['markdown_files', OVER_LIMIT, OVER_ENTRY_LIMIT],
+  ['entries', OVER_ENTRY_LIMIT, OVER_LIMIT],
+];
+const OVER_LIMIT_AT = '2026-12-09T21:00:00Z';
+
+function setting(changes: Partial<ProjectLibraryFolder> = {}): ProjectLibraryFolder {
+  return {
+    project_id: 'alpha', folder: null, saved_at: null, listed_at: null, over_limit_at: null, over_limit: null,
+    file_limit: LIBRARY_FOLDER_FILE_LIMIT, entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT, ...changes,
+  };
+}
+const SAVED = setting({ folder: PICKED, saved_at: '2026-12-09T20:00:00Z', listed_at: '2026-12-09T20:00:01Z' });
+const listing = (listed: number, changes: Partial<ProjectLibraryFolder> = {}): ProjectLibraryFolderListing =>
+  ({ ...SAVED, ...changes, listed });
+const refused = (error: string, extras: Record<string, unknown> = {}) =>
+  Response.json({ detail: { error, ...extras } }, { status: 409 });
+
+type Route = () => Response | Promise<Response>;
+interface SentRequest { method: string; url: string; body: unknown }
+
+/* The sidecar's three Library folder routes. Any other request fails the test. */
+function sidecar(routes: { get: Route; patch?: Route; post?: Route }): SentRequest[] {
+  const sent: SentRequest[] = [];
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const method = init?.method ?? 'GET';
+    const url = String(input);
+    sent.push({ method, url, body: init?.body === undefined ? undefined : JSON.parse(String(init.body)) });
+    let route: Route | undefined;
+    if (url === FOLDER_URL && method === 'GET') route = routes.get;
+    if (url === FOLDER_URL && method === 'PATCH') route = routes.patch;
+    if (url === LISTING_URL && method === 'POST') route = routes.post;
+    if (!route) throw new Error(`Unexpected ${method} ${url}`);
+    return route();
+  });
+  return sent;
+}
+
+/* A route answer the test hands out when it chooses. */
+function held() {
+  let answer!: (response: Response) => void;
+  const response = new Promise<Response>((resolve) => { answer = resolve; });
+  return { route: () => response, answer };
+}
+
+/* The row's "Folder: …" line, which holds the path as code. */
+function folderLine(path: string) {
+  return screen.getByText(path).closest('p');
+}
+
+async function pickFolder(user: ReturnType<typeof userEvent.setup>, path = PICKED) {
+  pickCodeFolder.mockResolvedValueOnce({ ok: true, path });
+  await user.click(screen.getByRole('button', { name: CHANGE }));
+}
+
+beforeEach(() => {
+  pickCodeFolder.mockReset();
+  checkLibraryFolder.mockReset();
+  checkLibraryFolder.mockResolvedValue(null);
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe('the Library folder row', () => {
+  it("reads the setting when it mounts and shows Cowork's data folder with Change folder…", async () => {
+    const sent = sidecar({ get: () => Response.json(setting()) });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    expect(screen.getByRole('status')).toHaveTextContent('Loading the Library folder…');
+    expect(await screen.findByText('Folder: Cowork’s data folder')).toBeVisible();
+    expect(screen.getByRole('button', { name: CHANGE })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: SAVE })).toBeNull();
+    expect(screen.queryByText(HINT)).toBeNull();
+    expect(sent).toEqual([{ method: 'GET', url: FOLDER_URL, body: undefined }]);
+  });
+
+  it('changes nothing when the picker is cancelled', async () => {
+    const sent = sidecar({ get: () => Response.json(setting()) });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await screen.findByText('Folder: Cowork’s data folder');
+    pickCodeFolder.mockResolvedValueOnce({ ok: false, cancelled: true });
+    await user.click(screen.getByRole('button', { name: CHANGE }));
+    expect(pickCodeFolder).toHaveBeenCalledOnce();
+    expect(screen.getByText('Folder: Cowork’s data folder')).toBeVisible();
+    expect(screen.queryByRole('button', { name: SAVE })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(sent).toHaveLength(1);
+  });
+
+  it('keeps a picked folder after a cancelled second pick', async () => {
+    sidecar({ get: () => Response.json(setting()) });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await screen.findByText('Folder: Cowork’s data folder');
+    await pickFolder(user);
+    pickCodeFolder.mockResolvedValueOnce({ ok: false, cancelled: true });
+    await user.click(screen.getByRole('button', { name: CHANGE }));
+    expect(folderLine('~/auth-docs')).toHaveTextContent('Folder: ~/auth-docs');
+    expect(screen.getByRole('button', { name: SAVE })).toBeEnabled();
+  });
+
+  it("shows a picker failure in the field error's line", async () => {
+    sidecar({ get: () => Response.json(setting()) });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await screen.findByText('Folder: Cowork’s data folder');
+    pickCodeFolder.mockResolvedValueOnce({ ok: false, reason: 'window unavailable' });
+    await user.click(screen.getByRole('button', { name: CHANGE }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not choose that folder.');
+    expect(screen.getByRole('alert')).toHaveClass('text-xs', 'text-danger-text');
+    expect(screen.getByRole('button', { name: CHANGE })).toHaveAccessibleDescription('Could not choose that folder.');
+    expect(screen.queryByRole('button', { name: SAVE })).toBeNull();
+  });
+
+  it('saves the picked folder with PATCH, shows Saving… while it saves, then the saved folder with no count', async () => {
+    const save = held();
+    const sent = sidecar({ get: () => Response.json(setting()), patch: save.route });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await screen.findByText('Folder: Cowork’s data folder');
+
+    await pickFolder(user);
+    expect(folderLine('~/auth-docs')).toHaveTextContent('Folder: ~/auth-docs');
+    expect(screen.getByText('~/auth-docs').tagName).toBe('CODE');
+    expect(screen.getByText('~/auth-docs')).toHaveAttribute('title', PICKED);
+    expect(screen.getByRole('button', { name: CHANGE })).toBeEnabled();
+    const region = screen.getByRole('status');
+    expect(region).toBeEmptyDOMElement();
+
+    await user.click(screen.getByRole('button', { name: SAVE }));
+    const saving = screen.getByRole('button', { name: SAVING });
+    expect(saving).toHaveTextContent(/^Saving…$/);
+    expect(saving).toHaveAttribute('aria-disabled', 'true');
+    expect(saving, 'Saving… keeps focus while it saves').toHaveFocus();
+    expect(screen.getByRole('button', { name: CHANGE })).toBeDisabled();
+    expect(sent.at(-1)).toEqual({ method: 'PATCH', url: FOLDER_URL, body: { folder: PICKED } });
+
+    save.answer(Response.json(listing(3)));
+    expect(await screen.findByText(HINT)).toBeVisible();
+    expect(screen.getByRole('status'), 'the live region that was there before the Save stays').toBe(region);
+    expect(region, 'only a Look for new files says how many files it listed').toBeEmptyDOMElement();
+    expect(screen.queryByText(/^Listed|^No new files/)).toBeNull();
+    expect(folderLine('~/auth-docs')).toHaveTextContent('Folder: ~/auth-docs');
+    const look = screen.getByRole('button', { name: 'Look for new files' });
+    expect(look).toBeEnabled();
+    expect(look, 'the Save hands focus to Look for new files').toHaveFocus();
+    expect(screen.queryByRole('button', { name: CHANGE })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Save/ })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('sends one PATCH when Save changes is clicked twice', async () => {
+    const save = held();
+    const sent = sidecar({ get: () => Response.json(setting()), patch: save.route });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await screen.findByText('Folder: Cowork’s data folder');
+    await pickFolder(user);
+    await user.dblClick(screen.getByRole('button', { name: SAVE }));
+    expect(sent.filter((request) => request.method === 'PATCH')).toHaveLength(1);
+    save.answer(Response.json(listing(0)));
+    expect(await screen.findByText(HINT)).toBeVisible();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it('leaves focus where it is when it moved away from Save changes during the Save', async () => {
+    const save = held();
+    sidecar({ get: () => Response.json(setting()), patch: save.route });
+    const user = userEvent.setup({ delay: null });
+    render(<><FactoryProjectLibraryFolderRow projectId="alpha" /><button type="button">Elsewhere</button></>);
+    await screen.findByText('Folder: Cowork’s data folder');
+    await pickFolder(user);
+    await user.click(screen.getByRole('button', { name: SAVE }));
+    screen.getByRole('button', { name: 'Elsewhere' }).focus();
+    save.answer(Response.json(listing(0)));
+    await screen.findByText(HINT);
+    expect(screen.getByRole('button', { name: 'Elsewhere' })).toHaveFocus();
+  });
+
+  it('shows the folder the project already has after a Save refused as already set, and moves focus to Look for new files', async () => {
+    const reread = held();
+    let answer: Route = () => Response.json(setting());
+    const sent = sidecar({ get: () => answer(), patch: () => refused('library_folder_already_set') });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await screen.findByText('Folder: Cowork’s data folder');
+    await pickFolder(user, '/Users/me/notes');
+    answer = reread.route;
+    await user.click(screen.getByRole('button', { name: SAVE }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert, 'the refusal shows while the row reads the setting again').toHaveTextContent('This project already has a Library folder.');
+    expect(screen.getByRole('status')).toHaveTextContent('Loading the Library folder…');
+    reread.answer(Response.json(SAVED));
+    expect(await screen.findByText(HINT)).toBeVisible();
+    expect(folderLine('~/auth-docs')).toHaveTextContent('Folder: ~/auth-docs');
+    expect(screen.getByRole('alert'), 'the line stays the same element, so it is not announced twice').toBe(alert);
+    expect(screen.queryByRole('button', { name: SAVE })).toBeNull();
+    const look = screen.getByRole('button', { name: 'Look for new files' });
+    expect(look).toHaveFocus();
+    expect(look, 'Look for new files names the refusal').toHaveAccessibleDescription('This project already has a Library folder.');
+    expect(sent.map((request) => request.method)).toEqual(['GET', 'PATCH', 'GET']);
+  });
+
+  it('keeps the already-set line, and focus in the row, when the read after it fails', async () => {
+    let answer: Route = () => Response.json(setting());
+    sidecar({ get: () => answer(), patch: () => refused('library_folder_already_set') });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await screen.findByText('Folder: Cowork’s data folder');
+    await pickFolder(user, '/Users/me/notes');
+    answer = () => Response.json({ detail: 'boom' }, { status: 500 });
+    await user.click(screen.getByRole('button', { name: SAVE }));
+
+    expect(await screen.findByText('Couldn’t load the Library folder.')).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent('This project already has a Library folder.');
+    expect(screen.getByRole('button', { name: RETRY })).toHaveFocus();
+  });
+
+  it('shows the saved folder with its hint and Look for new files, and no Change folder…', async () => {
+    sidecar({ get: () => Response.json(SAVED) });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    expect(await screen.findByText(HINT)).toBeVisible();
+    expect(folderLine('~/auth-docs')).toHaveTextContent('Folder: ~/auth-docs');
+    expect(screen.getByRole('button', { name: 'Look for new files' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: CHANGE })).toBeNull();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it('shows a folder outside the home folder in full', async () => {
+    sidecar({ get: () => Response.json(setting({ ...SAVED, folder: '/Volumes/notes/auth' })) });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await screen.findByText(HINT);
+    expect(folderLine('/Volumes/notes/auth')).toHaveTextContent('Folder: /Volumes/notes/auth');
+  });
+
+  it('looks for new files with POST, shows Looking… while it looks, then the count in the same live region', async () => {
+    const first = held();
+    let look: Route = first.route;
+    const sent = sidecar({ get: () => Response.json(SAVED), post: () => look() });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await user.click(await screen.findByRole('button', { name: 'Look for new files' }));
+    const region = screen.getByRole('status');
+    const looking = screen.getByRole('button', { name: 'Looking…' });
+    expect(looking).toHaveAttribute('aria-disabled', 'true');
+    expect(looking, 'Looking… keeps focus while it looks').toHaveFocus();
+    expect(sent.at(-1)).toEqual({ method: 'POST', url: LISTING_URL, body: undefined });
+
+    first.answer(Response.json(listing(1)));
+    await waitFor(() => expect(region).toHaveTextContent('Listed 1 new file.'));
+    expect(screen.getByRole('status'), 'the live region stays in the document').toBe(region);
+    expect(screen.getByText(HINT)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Look for new files' })).toHaveFocus();
+
+    look = () => Response.json(listing(0));
+    await user.click(screen.getByRole('button', { name: 'Look for new files' }));
+    await waitFor(() => expect(region).toHaveTextContent('No new files.'));
+    expect(screen.getByRole('status')).toBe(region);
+  });
+
+  it.each(OVER)("shows a folder that has grown past the %s limit, in the locale's number format, until a listing clears it", async (
+    limit, line, otherLine,
+  ) => {
+    sidecar({
+      get: () => Response.json({ ...SAVED, over_limit_at: OVER_LIMIT_AT, over_limit: limit }),
+      post: () => Response.json(listing(2)),
+    });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await screen.findByText(HINT);
+    expect(screen.getByRole('status')).toHaveTextContent(line);
+    expect(screen.getByText(line).closest('p')).toHaveClass('text-warning-text');
+    expect(screen.queryByText(otherLine)).toBeNull();
+    expect(screen.getByText(HINT)).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Look for new files' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Listed 2 new files.'));
+    expect(screen.queryByText(line)).toBeNull();
+  });
+
+  it.each(OVER)('shows the %s over-limit line, and no count, when a listing finds the folder over that limit', async (
+    limit, line, otherLine,
+  ) => {
+    sidecar({
+      get: () => Response.json(SAVED),
+      post: () => Response.json(listing(0, { over_limit_at: OVER_LIMIT_AT, over_limit: limit })),
+    });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await user.click(await screen.findByRole('button', { name: 'Look for new files' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(line));
+    expect(screen.getByText(line).closest('p')).toHaveClass('text-warning-text');
+    expect(screen.queryByText(otherLine)).toBeNull();
+    expect(screen.queryByText('No new files.')).toBeNull();
+  });
+
+  const PAGE_FILE = 'findings/2026-12-04-clock-test-pg_0123456789abcdef0123456789abcdef.md';
+  const refusals: [LibraryFolderRefusal, Record<string, unknown>, string][] = [
+    ['library_folder_link', {}, 'This folder is a link. Pick the folder it points to.'],
+    ['library_folder_data_folder', {},
+      'This is Cowork’s data folder, a folder inside it, or a folder that holds it. Pick a folder of your own.'],
+    ['library_folder_worktrees_folder', {},
+      'Factory keeps worktrees in this folder, a folder inside it, or a folder that holds it. Pick a different folder.'],
+    ['library_folder_memory_folder', {},
+      'Claude Code’s memory folder is this folder, a folder inside it, or a folder that holds it, and agents save memory files there without asking. Pick a different folder, or change the memory folder.'],
+    ['library_folder_agent_config', {},
+      'Another agent’s or tool’s settings folder is this folder, a folder inside it, or a folder that holds it, and page edits here would change those settings. Pick a different folder.'],
+    ['library_folder_project_folder', { project_name: 'auth' },
+      'Agents in auth edit the files in this folder without asking. Pick a folder outside every project’s own folder, the folders it lists, and its repositories with no remote.'],
+    ['library_folder_in_use', { project_name: 'billing' },
+      'Another project, billing, uses this folder, a folder inside it, or a folder that holds it. Pick a different folder.'],
+    ['library_folder_too_large', { limit: 10_000 },
+      'This folder holds over 10,000 Markdown files. Pick a smaller folder, such as one project’s notes.'],
+    ['library_folder_file_exists', { path: PAGE_FILE },
+      'This folder already holds findings/2026-12-04-clock-test-pg_….md, where Cowork would copy an earlier page. Move that file or pick another folder.'],
+    ['library_folder_not_found', {}, 'Cowork can’t find this folder. Pick another folder.'],
+    ['library_folder_unreadable', {}, 'Cowork can’t open this folder. Check that Cowork may read it, or pick another folder.'],
+    ['library_folder_unwritable', {},
+      'Cowork can’t save files in this folder. Check that Cowork may write to it, or pick another folder.'],
+    ['library_folder_too_many_entries', { limit: 200_000 },
+      'This folder holds over 200,000 files and folders. Pick a smaller folder, such as one project’s notes.'],
+    ['library_folder_page_file_unkept', { path: PAGE_FILE },
+      'Cowork can’t read an earlier page’s file, findings/2026-12-04-clock-test-pg_….md, to copy it here. Open that page in the Library, then try again.'],
+    ['library_folder_images_read_only', {},
+      'Cowork can’t copy the project’s pasted images into this folder’s images folder. Check that Cowork may write to it, or pick another folder.'],
+    ['library_folder_images_link', {},
+      'This folder’s images folder, where Cowork would copy the project’s pasted images, is a link. Replace the link with a folder, or pick another folder.'],
+    ['library_folder_images_not_a_folder', {},
+      'This folder holds a file named images, where Cowork would copy the project’s pasted images. Move that file or pick another folder.'],
+    ['library_folder_image_exists', { path: 'images/0f8e2a4c9b1d4e6f8a2c4e6b8d0f1a3c.png' },
+      'This folder already holds images/0f8e2a4c9b1d4e6f8a2c4e6b8d0f1a3c.png, where Cowork would copy a pasted image. Move that file or pick another folder.'],
+    ['library_folder_images_unreadable', {},
+      'Cowork can’t read this project’s pasted images in its own data folder. Check that Cowork may read its data folder, then save again.'],
+  ];
+
+  it.each(refusals)('shows %s as one error line under the row, keeps the picked folder and leaves Save on', async (code, extras, line) => {
+    sidecar({ get: () => Response.json(setting()), patch: () => refused(code, extras) });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await screen.findByText('Folder: Cowork’s data folder');
+    await pickFolder(user);
+    await user.click(screen.getByRole('button', { name: SAVE }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(line);
+    expect(alert.tagName).toBe('P');
+    expect(alert).toHaveClass('text-xs', 'text-danger-text');
+    expect(folderLine('~/auth-docs')).toHaveTextContent('Folder: ~/auth-docs');
+    const save = screen.getByRole('button', { name: SAVE });
+    expect(save).toBeEnabled();
+    expect(save).not.toHaveAttribute('aria-disabled', 'true');
+    expect(save, 'Save changes names the refusal').toHaveAccessibleDescription(line);
+    expect(save, 'Save changes keeps focus through the refusal').toHaveFocus();
+    expect(screen.getByRole('button', { name: CHANGE })).toBeEnabled();
+    expect(screen.queryByText(HINT)).toBeNull();
+  });
+
+  /* The sidecar's own check reads the config folders its environment names,
+     which a login shell can move, so desktop main checks the picked folder
+     against the shell's first, and its refusal sends no Save. */
+  it.each([
+    ['library_folder_memory_folder',
+      'Claude Code’s memory folder is this folder, a folder inside it, or a folder that holds it, and agents save memory files there without asking. Pick a different folder, or change the memory folder.'],
+    ['library_folder_agent_config',
+      'Another agent’s or tool’s settings folder is this folder, a folder inside it, or a folder that holds it, and page edits here would change those settings. Pick a different folder.'],
+  ] as const)("shows desktop main's %s for the picked folder without sending the Save, and leaves Save on", async (code, line) => {
+    checkLibraryFolder.mockResolvedValueOnce(code);
+    const sent = sidecar({ get: () => Response.json(setting()), patch: () => Response.json(listing(0)) });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await screen.findByText('Folder: Cowork’s data folder');
+    await pickFolder(user, '/Users/me/dotfiles');
+    await user.click(screen.getByRole('button', { name: SAVE }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(line);
+    expect(checkLibraryFolder).toHaveBeenCalledExactlyOnceWith('/Users/me/dotfiles');
+    expect(sent.map((request) => request.method)).toEqual(['GET']);
+    expect(folderLine('~/dotfiles')).toHaveTextContent('Folder: ~/dotfiles');
+    const save = screen.getByRole('button', { name: SAVE });
+    expect(save).toBeEnabled();
+    expect(save, 'Save changes names the refusal').toHaveAccessibleDescription(line);
+    expect(save, 'Save changes keeps focus through the refusal').toHaveFocus();
+  });
+
+  it("sends the Save once desktop main's check finds no config folder", async () => {
+    const sent = sidecar({ get: () => Response.json(setting()), patch: () => Response.json(listing(0)) });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await screen.findByText('Folder: Cowork’s data folder');
+    await pickFolder(user, '/Users/me/notes');
+    await user.click(screen.getByRole('button', { name: SAVE }));
+    expect(await screen.findByText(HINT)).toBeVisible();
+    expect(checkLibraryFolder).toHaveBeenCalledExactlyOnceWith('/Users/me/notes');
+    expect(sent.at(-1)).toEqual({ method: 'PATCH', url: FOLDER_URL, body: { folder: '/Users/me/notes' } });
+  });
+
+  it.each([
+    ['a 409 the contract does not name', () => refused('library_folder_unknown'), 'Couldn’t save that change. Try again.'],
+    ['a 409 without its extra', () => refused('library_folder_in_use'), 'Couldn’t save that change. Try again.'],
+    ['a 500', () => Response.json({ detail: 'boom' }, { status: 500 }), 'Couldn’t save that change. Try again.'],
+    ['a 404', () => Response.json({ detail: 'not_found' }, { status: 404 }), 'This project no longer exists.'],
+    ['a 404 from a sidecar without the route', () => Response.json({ detail: 'Not Found' }, { status: 404 }),
+      'Couldn’t save that change. Try again.'],
+    ['a 401', () => Response.json({ detail: 'signed_out' }, { status: 401 }),
+      'Reopen these settings in the signed-in Cowork window.'],
+    ['an answer the contract does not name', () => Response.json({ folder: PICKED }), 'Couldn’t save that change. Try again.'],
+  ])('shows %s on Save as its own line and keeps the picked folder', async (_label, answer, line) => {
+    sidecar({ get: () => Response.json(setting()), patch: answer });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await screen.findByText('Folder: Cowork’s data folder');
+    await pickFolder(user);
+    await user.click(screen.getByRole('button', { name: SAVE }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(line);
+    expect(folderLine('~/auth-docs')).toHaveTextContent('Folder: ~/auth-docs');
+    expect(screen.getByRole('button', { name: SAVE })).toBeEnabled();
+  });
+
+  it('clears the error line when another folder is picked', async () => {
+    sidecar({ get: () => Response.json(setting()), patch: () => refused('library_folder_link') });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await screen.findByText('Folder: Cowork’s data folder');
+    await pickFolder(user);
+    await user.click(screen.getByRole('button', { name: SAVE }));
+    await screen.findByRole('alert');
+    await pickFolder(user, '/Users/me/notes');
+    expect(folderLine('~/notes')).toHaveTextContent('Folder: ~/notes');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: SAVE })).not.toHaveAttribute('aria-describedby');
+  });
+
+  /* The saved row has no Change folder…, so a Look's refusal never asks for
+     another folder. */
+  it.each([
+    ['a gone folder', () => refused('library_folder_not_found'),
+      'Cowork can’t find this folder. Move it back, then look for new files again.'],
+    ['a folder that is now a link', () => refused('library_folder_link'),
+      'This folder is now a link. Replace the link with the folder, then look for new files again.'],
+    ['a folder Cowork may no longer read', () => refused('library_folder_unreadable'),
+      'Cowork can’t open this folder. Check that Cowork may read it, then look for new files again.'],
+    ['a 500', () => Response.json({ detail: 'boom' }, { status: 500 }), 'Couldn’t look for new files. Try again.'],
+  ])('shows %s on Look for new files and keeps the saved folder', async (_label, answer, line) => {
+    sidecar({ get: () => Response.json(SAVED), post: answer });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await user.click(await screen.findByRole('button', { name: 'Look for new files' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(line);
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/[Pp]ick/);
+    expect(screen.getByText(HINT)).toBeVisible();
+    const look = screen.getByRole('button', { name: 'Look for new files' });
+    expect(look).toBeEnabled();
+    expect(look).not.toHaveAttribute('aria-disabled', 'true');
+    expect(look).toHaveAccessibleDescription(line);
+    expect(look).toHaveFocus();
+  });
+
+  it('says when the setting could not be read, and reads it again on Try again', async () => {
+    let answer: Route = () => Response.json({ detail: 'boom' }, { status: 500 });
+    sidecar({ get: () => answer() });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    expect(await screen.findByText('Couldn’t load the Library folder.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: CHANGE })).toBeNull();
+    answer = () => Response.json(setting());
+    await user.click(screen.getByRole('button', { name: RETRY }));
+    expect(await screen.findByText('Folder: Cowork’s data folder')).toBeVisible();
+  });
+
+  it('keeps keyboard focus in the row after Try again, whether the read lands or fails again', async () => {
+    let answer: Route = () => Response.json({ detail: 'boom' }, { status: 500 });
+    sidecar({ get: () => answer() });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await screen.findByText('Couldn’t load the Library folder.');
+    await user.click(screen.getByRole('button', { name: RETRY }));
+    await waitFor(() => expect(screen.getByRole('button', { name: RETRY })).toHaveFocus());
+
+    answer = () => Response.json(SAVED);
+    await user.click(screen.getByRole('button', { name: RETRY }));
+    expect(await screen.findByText(HINT)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Look for new files' })).toHaveFocus();
+  });
+
+  it('moves focus to Change folder… after Try again reads a folder that is not set', async () => {
+    let answer: Route = () => Response.json({ detail: 'boom' }, { status: 500 });
+    sidecar({ get: () => answer() });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await screen.findByText('Couldn’t load the Library folder.');
+    answer = () => Response.json(setting());
+    await user.click(screen.getByRole('button', { name: RETRY }));
+    expect(await screen.findByText('Folder: Cowork’s data folder')).toBeVisible();
+    expect(screen.getByRole('button', { name: CHANGE })).toHaveFocus();
+  });
+
+  it('reads a 404 from a sidecar without the routes as a failed read, with Try again', async () => {
+    sidecar({ get: () => Response.json({ detail: 'Not Found' }, { status: 404 }) });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    expect(await screen.findByText('Couldn’t load the Library folder.')).toBeVisible();
+    expect(screen.queryByText('This project no longer exists.')).toBeNull();
+    expect(screen.getByRole('button', { name: RETRY })).toBeEnabled();
+  });
+
+  it('offers no Try again once the project is gone', async () => {
+    sidecar({ get: () => Response.json({ detail: 'not_found' }, { status: 404 }) });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    expect(await screen.findByText('This project no longer exists.')).toBeVisible();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('turns Change folder… off while the dialog is busy', async () => {
+    sidecar({ get: () => Response.json(setting()) });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" disabled />);
+    expect(await screen.findByRole('button', { name: CHANGE })).toBeDisabled();
+  });
+
+  it('turns Look for new files off while the dialog is busy, and sends nothing on a click', async () => {
+    const sent = sidecar({ get: () => Response.json(SAVED) });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" disabled />);
+    const look = await screen.findByRole('button', { name: 'Look for new files' });
+    expect(look).toHaveAttribute('aria-disabled', 'true');
+    await user.click(look);
+    expect(sent).toHaveLength(1);
+  });
+});
+
+describe("the Factory group's rows", () => {
+  it('draws the Library folder row after the memory folder, Worktrees and Extra folders', async () => {
+    sidecar({ get: () => Response.json(setting()) });
+    const { container } = render(<FactoryProjectKindsRow projectId="alpha" onEdit={vi.fn()} />);
+    await screen.findByText('Folder: Cowork’s data folder');
+    expect((await screen.findByText('/worktrees')).parentElement).toHaveTextContent('Folder: /worktrees (the default)');
+    await screen.findByText('No extra folders. Agents get only their worktrees.');
+    expect([...container.querySelectorAll('strong')].map((title) => title.textContent))
+      .toEqual(['Kinds of work', 'Claude Code memory folder', 'Worktrees', 'Extra folders', 'Library folder']);
+  });
+
+  /* The memory folder and Worktrees rows are groups named by their titles,
+     which tell their Change folder… and Try again apart; the Library folder
+     row's buttons carry its title in their names. */
+  const inRow = (title: string, name: string) =>
+    within(screen.getByRole('group', { name: title })).getByRole('button', { name });
+
+  it("names the Library folder row's Change folder… apart from the memory folder and Worktrees rows'", async () => {
+    sidecar({ get: () => Response.json(setting()) });
+    render(<FactoryProjectKindsRow projectId="alpha" onEdit={vi.fn()} />);
+    await screen.findByText('Folder: Cowork’s data folder');
+    await screen.findByText('/worktrees');
+    const buttons = screen.getAllByRole('button', { name: /^Change folder…/ });
+    expect(buttons).toHaveLength(3);
+    expect(buttons[0]).toBe(inRow('Claude Code memory folder', 'Change folder…'));
+    expect(buttons[1]).toBe(inRow('Worktrees', 'Change folder…'));
+    expect(buttons[2]).toHaveAccessibleName(CHANGE);
+  });
+
+  it("names each row's Try again apart when every read fails", async () => {
+    vi.mocked(listKindPicks).mockRejectedValueOnce(new Error('offline'));
+    vi.mocked(readMemoryFolders).mockRejectedValueOnce(new Error('offline'));
+    vi.mocked(readWorktreesFolder).mockRejectedValueOnce(new Error('offline'));
+    sidecar({ get: () => Response.json({ detail: 'boom' }, { status: 500 }) });
+    render(<FactoryProjectKindsRow projectId="alpha" onEdit={vi.fn()} />);
+    await screen.findByText('Couldn’t load this project’s kinds of work.');
+    await screen.findByText('Couldn’t load the memory folder.');
+    await screen.findByText('Couldn’t read the worktrees folder.');
+    await screen.findByText('Couldn’t load the Library folder.');
+    const buttons = screen.getAllByRole('button', { name: /^Try again/ });
+    expect(buttons).toHaveLength(4);
+    expect(buttons[0]).toHaveAccessibleName('Try again');
+    expect(buttons[1]).toBe(inRow('Claude Code memory folder', 'Try again'));
+    expect(buttons[2]).toBe(inRow('Worktrees', 'Try again'));
+    expect(buttons[3]).toHaveAccessibleName(RETRY);
+  });
+});

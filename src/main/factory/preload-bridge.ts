@@ -89,6 +89,7 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
     supportsHostedClaude: () => hostedAgentsRun(process.platform, process.arch),
     readMemory: () => ipc.invoke(IPC.FACTORY_MEMORY_READ),
     readPermission: (request) => ipc.invoke(IPC.FACTORY_PERMISSION_READ, request),
+    checkLibraryFolder: (folder) => ipc.invoke(IPC.FACTORY_LIBRARY_FOLDER_CHECK, folder),
     heldSetup: (askId) => ipc.invoke(IPC.FACTORY_HELD_SETUP, askId),
     checkBranch: (target) => ipc.invoke(IPC.FACTORY_BRANCH_CHECK, target),
     previewWorktree: (opening) => ipc.invoke(IPC.FACTORY_WORKTREE_PREVIEW, opening),
@@ -135,9 +136,10 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
   };
 }
 
-/* The preload's `factoryTray` member (preload.ts): a tray send, and a Sent
-   row's Retry or Ask again, which desktop main posts to the sidecar and
-   types into the writer's terminal. */
+/* The preload's `factoryTray` member (preload.ts): a tray send, a Sent
+   row's Retry or Ask again, and a Proposed send's Reopen and composer send,
+   which desktop main posts to the sidecar and types into the writer's
+   terminal. */
 export function factoryTrayBridge(ipc: Pick<IpcRenderer, 'invoke'>): FactoryTrayBridge {
   return {
     send: (request) => ipc.invoke(IPC.FACTORY_TRAY_SEND, request),
@@ -145,6 +147,8 @@ export function factoryTrayBridge(ipc: Pick<IpcRenderer, 'invoke'>): FactoryTray
     antonAdmission: true,
     antonReceipt: (receipt) => ipc.invoke(IPC.FACTORY_TRAY_ANTON_RECEIPT, receipt),
     retry: (request) => ipc.invoke(IPC.FACTORY_TRAY_RETRY, request),
+    reopen: (request) => ipc.invoke(IPC.FACTORY_TRAY_REOPEN, request),
+    reopenSend: (request) => ipc.invoke(IPC.FACTORY_TRAY_REOPEN_SEND, request),
   };
 }
 
@@ -164,6 +168,7 @@ export function factorySendQueueBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 
   return {
     deliverMail: (sessionId, mailBatchId) => ipc.invoke(IPC.FACTORY_SEND_TYPE, { sessionId, mailBatchId, box: 'mail_delivery' }),
     deliverSignOff: (sessionId, askId) => ipc.invoke(IPC.FACTORY_SEND_TYPE, { sessionId, askId, box: 'sign_off_delivery' }),
+    askCoordinator: (sessionId, box, workItemId) => ipc.invoke(IPC.FACTORY_SEND_TYPE, { sessionId, workItemId, box }),
     type: (request) => ipc.invoke(IPC.FACTORY_SEND_TYPE, request),
     act: (action) => ipc.invoke(IPC.FACTORY_SEND_QUEUE_ACT, action),
     snapshot: () => ipc.invoke(IPC.FACTORY_SEND_QUEUE_SNAPSHOT),

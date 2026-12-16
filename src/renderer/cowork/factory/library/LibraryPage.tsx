@@ -17,14 +17,16 @@ import { Icon } from '../../components/ui/Icon';
 import { PageHeader } from '../../components/collection';
 import { LibraryKindChip, PillsRow, ViewPill } from '../parts';
 import { WorkspaceBarMenu } from '../workspace/WorkspaceBarMenu';
-import { isDeletable, pageGroup, readPage, type PageDetail, type PageSummary, type WatcherStopped, type WrittenVersion } from './pages';
+import {
+  isDeletable, pageGroup, readPage, readRelativeLinkPage, type PageDetail, type PageSummary, type WatcherStopped, type WrittenVersion,
+} from './pages';
 import { usePageFileLines, WatcherStoppedNotice } from './PageFileLines';
 import { LibraryReader, readerTopLine, type LibraryPageText } from './LibraryReader';
 import {
   claimPageEdit, finishPageEdit, holdsPageEditClaim, holdsRestorableDraft, PageEditSession, releasePageEdit,
   type PageEditHandle, type PageEditView,
 } from './PageEditor';
-import { relativePageTarget } from './relativePage';
+import { relativePageTarget, type RelativePageTarget } from './relativePage';
 import { StatusRegion, type ShownLines, type StatusLine } from './StatusRegion';
 import { settledPageSaves, type PageSaveRace, type SaveOutcome } from './usePageSave';
 import { HistoricalPage } from './HistoricalPage';
@@ -98,20 +100,23 @@ function usePage(pageId: string, refreshRead?: number, summary?: PageSummary, op
   return { page, error, retry, loadedAt };
 }
 
-/* Reads the page a link on the shown page names. A newer read, another page,
-   closing the page or leaving its pane's navigation aborts the read before. */
+/* Reads the page a link on the shown page names: by id, or a relative link's
+   target, which must be the project's page at the target's path. A newer
+   read, another page, closing the page or leaving its pane's navigation
+   aborts the read before. */
 function useLinkTarget(pageId: string, projectId: string, navigationActive: boolean) {
   const linkLoad = useRef<AbortController | null>(null);
   useLayoutEffect(() => () => linkLoad.current?.abort(), [pageId]);
   useLayoutEffect(() => {
     if (!navigationActive) linkLoad.current?.abort();
   }, [navigationActive]);
-  return async function loadTarget(id: string, expectedPath?: string) {
+  return async function loadTarget(target: string | RelativePageTarget) {
     linkLoad.current?.abort();
     const controller = new AbortController();
     linkLoad.current = controller;
-    const detail = await readPage(id, controller.signal, expectedPath === undefined ? undefined : projectId);
-    if (controller.signal.aborted || !detail || (expectedPath !== undefined && detail.path !== expectedPath)) return null;
+    const detail = typeof target === 'string' ? await readPage(target, controller.signal)
+      : await readRelativeLinkPage(projectId, target, controller.signal);
+    if (controller.signal.aborted || !detail) return null;
     return {
       pageId: detail.page_id, text: detail.body_markdown, path: detail.path, version: detail.version, detail,
       attachmentName: detail.kind === 'source' ? detail.attachment?.name : undefined,
@@ -266,6 +271,8 @@ export interface LibraryTabTarget {
   projectId: string;
   line?: number;
   heading?: string;
+  /* The heading id to open when the page has no `heading`. */
+  fallbackHeading?: string;
   /* A tray send whose thread the page opens in view, from a thread address
      or an answered-notes notification. */
   sendId?: string;
@@ -328,20 +335,19 @@ function Description({
     const relative = absolute ? null : parseRelativeLibraryHref(href);
     const fragment = absolute ?? relative;
     const target = relative ? relativePageTarget(page.path, relative.path) : null;
-    const targetId = absolute?.pageId ?? target?.id;
     if (!fragment) return;
     links.current?.abort();
-    if (!targetId) { setLinkError('pageNotFound'); return; }
     const controller = new AbortController();
     links.current = controller;
     setLinkError(null);
     try {
-      const detail = absolute?.pageId === page.page_id ? page : await readPage(
-        targetId, controller.signal, target ? page.project_id : undefined);
+      const detail = absolute?.pageId === page.page_id ? page
+        : absolute ? await readPage(absolute.pageId, controller.signal)
+          : target && await readRelativeLinkPage(page.project_id, target, controller.signal);
       if (controller.signal.aborted) return;
-      if (detail && (!target || target.path === detail.path)) {
+      if (detail) {
         onOpenPage({ id: detail.page_id, title: detail.title, projectId: detail.project_id,
-          line: fragment.line ?? undefined, heading: fragment.heading ?? undefined,
+          line: fragment.line ?? undefined, heading: fragment.heading, fallbackHeading: fragment.fallbackHeading,
           ...(fragment.sendId && { sendId: fragment.sendId }) }, otherPane, detail);
       } else setLinkError('pageNotFound');
     } catch { if (!controller.signal.aborted) setLinkError('pageLoadFailed'); }
@@ -471,6 +477,7 @@ const NARROW_PANE = 720;
 interface LibraryPageProps {
   line?: number;
   heading?: string;
+  fallbackHeading?: string;
   /* A tray send whose thread the page brings into view on each new visit. */
   sendId?: string;
   onOpenPage?: OpenLibraryTab;
@@ -515,7 +522,8 @@ interface LibraryPageProps {
 }
 
 export function LibraryPage({
-  summary: initial, line, heading, sendId, onOpenPage, navigation, navigationActive = true, visible = true, listed, connected, written, trayChanged = 0,
+  summary: initial, line, heading, fallbackHeading, sendId, onOpenPage, navigation, navigationActive = true, visible = true, listed, connected, written,
+  trayChanged = 0,
   openedVersion, opened, refreshRead, initialScrollTop,
   onList, onBack, onLinkedPage, onDisplayed, onMarkUnread, markDisabled, markError, onMoveToTrash, trashDisabled = false,
   onFileRestored, watcherStopped, onRemind, remindDisabled = false, onScrollPosition, onMissing,
@@ -890,9 +898,10 @@ export function LibraryPage({
               loadRelativePage={async (path, fromPageId) => {
                 if (page.page_id !== fromPageId) return null;
                 const target = relativePageTarget(page.path, path);
-                return target ? loadTarget(target.id, target.path) : null;
+                return target ? loadTarget(target) : null;
               }}
-              line={returned ? null : line} heading={returned ? null : heading} navigation={navigation}
+              line={returned ? null : line} heading={returned ? null : heading} fallbackHeading={returned ? null : fallbackHeading}
+              navigation={navigation}
               navigationActive={navigationActive} visible={visible}
               onOpenPage={onOpenPage ? ({ detail }, fragment, otherPane) => onOpenPage({
                 id: detail.page_id, title: detail.title, projectId: detail.project_id, ...fragment,

@@ -46,7 +46,7 @@ const props = { asks: [], answer: vi.fn(), storeKey: 'owner', projectId: 'p1', w
 
 it('draws a saved first Start as its row when no frame stands in its place', async () => {
   render(<WorkItemStartAsks {...props} />);
-  expect(await screen.findByRole('group', { name: /^Start Start work\?/ })).toBeVisible();
+  expect(await screen.findByRole('group', { name: /^Start Plan\?/ })).toBeVisible();
 });
 
 it("draws no row in the frame's place, and the frame opens its picks, whose Start relaunches the approved go", async () => {
@@ -57,7 +57,7 @@ it("draws no row in the frame's place, and the frame opens its picks, whose Star
   render(<SavedStartFrameContext.Provider value={frame}><WorkItemStartAsks {...props} onStarted={onStarted} /></SavedStartFrameContext.Provider>);
   /* The saved Start mounts once its read lands: its Details wait in their holder, with no row beside them. */
   await waitFor(() => expect(document.querySelector('.factory-ask-details__holder')).not.toBeNull());
-  expect(screen.queryByRole('group', { name: /^Start Start work\?/ })).toBeNull();
+  expect(screen.queryByRole('group', { name: /^Start Plan\?/ })).toBeNull();
   expect(frame.open('start-1', 9)).toBe(false);
   let opened = false;
   act(() => { opened = frame.open('start-1', 10); });
@@ -81,8 +81,9 @@ it("keeps the Details' Start off while the stream is down, and turns it on once 
   const { rerender } = render(tree(false));
   await waitFor(() => expect(document.querySelector('.factory-ask-details__holder')).not.toBeNull());
   act(() => { openers.open('start-1', 10); });
-  const details = within(await screen.findByRole('dialog'));
-  const start = await details.findByRole('button', { name: 'Start' });
+  // A loaded runner can take past findBy's 1 s default to open the Details.
+  const details = within(await screen.findByRole('dialog', {}, { timeout: 5000 }));
+  const start = await details.findByRole('button', { name: 'Start' }, { timeout: 5000 });
   await new Promise(resolve => setTimeout(resolve, 50));
   expect(start).toBeDisabled();
   await userEvent.click(start);

@@ -23,7 +23,7 @@ async function openStartBox(page: Page, width: number, project = 'cowork-server'
 /* The Start box's picks, by the whole label each must show. */
 const picks = (frame: Locator, project: string) => [
   { label: project, pick: frame.locator('.factory-start__project .meta-pill') },
-  { label: 'Kind: Start work picks', pick: frame.locator('.factory-start__kind') },
+  { label: 'Kind: Plan decides', pick: frame.locator('.factory-start__kind') },
   { label: 'Claude · your sign-in', pick: frame.getByRole('button', { name: /Claude · your sign-in/ }) },
   { label: 'Opus 5.5', pick: frame.getByRole('combobox', { name: 'Model' }) },
   { label: 'Medium', pick: frame.getByRole('button', { name: 'Effort' }) },
@@ -148,7 +148,9 @@ test('with no coordinator the start card sits 8px over the composer, which holds
   const panel = page.getByRole('region', { name: 'Coordinator', exact: true });
   const card = panel.getByRole('heading', { name: 'Start a coordinator for general?' }).locator('xpath=..');
   const frame = panel.locator('.composer-frame');
-  await expect(card.getByRole('button')).toHaveText(['Not now']);
+  /* Every Cowork project has a coordinator, so the card holds its words alone, with no Not now. */
+  await expect(card).toBeVisible();
+  await expect(card.getByRole('button')).toHaveCount(0);
   expect(Math.round((await box(frame)).y - ((await box(card)).y + (await box(card)).height))).toBe(8);
   const start = frame.getByRole('button', { name: 'Start the coordinator' });
   await expect(start).toBeEnabled();

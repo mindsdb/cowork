@@ -4,8 +4,9 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { codingApi, type CodingSession } from '../../code/api';
 import { useCodingSession } from '../../code/useCodingSession';
-import { factoryLaunch } from '../../../platform/host';
-import { resetComposerDrafts } from '../../code/composerDrafts';
+import { factoryLaunch, factoryTray } from '../../../platform/host';
+import { resetComposerDrafts, writeComposerDraft } from '../../code/composerDrafts';
+import { bindTrayReopenDraft, resetTrayReopenDrafts, trayReopenDraft } from '../library/trayReopenDrafts';
 import { ask } from '../inbox/inboxFixtures';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import { EngineAgentChat, EngineAgentRecordsDeleted } from './EngineAgentChat';
@@ -49,7 +50,7 @@ beforeEach(() => {
   vi.spyOn(codingApi, 'turn').mockResolvedValue(session);
   vi.spyOn(codingApi, 'steer').mockResolvedValue(session);
 });
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); resetComposerDrafts(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); resetComposerDrafts(); resetTrayReopenDrafts(); });
 
 it('suspends the coding session while its agent chat is hidden and resumes it on return', () => {
   const view = show();
@@ -134,6 +135,60 @@ it('sends a follow-up using the newly selected model and effort, without offerin
   expect(codingApi.updateSession).toHaveBeenCalledExactlyOnceWith(agent.sessionId, { model: 'model-two', reasoning_effort: 'max' });
   expect(vi.mocked(codingApi.updateSession).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(codingApi.turn).mock.invocationCallOrder[0]);
 });
+const NOTES = '> the intro\n\nWhy two passes?';
+const bindNotes = () => bindTrayReopenDraft({ sessionId: agent.sessionId, sendId: 'ts_1', pageId: 'pg', noteCount: 1, harness: 'codex_engine', text: NOTES });
+
+it("sends the notes a Proposed send's Reopen put in its composer through the reopen send route, and no turn", async () => {
+  const reopenSend = vi.spyOn(factoryTray, 'reopenSend').mockResolvedValue({ kind: 'typed', sendId: 'ts_1', agentName: 'start-work-12', state: 'read' });
+  bindNotes();
+  show();
+  const input = screen.getByRole('textbox', { name: 'Follow-up instruction' });
+  expect(input).toHaveValue(NOTES);
+  expect(reopenSend).not.toHaveBeenCalled();
+  fireEvent.keyDown(input, { key: 'Enter' });
+  await waitFor(() => expect(reopenSend).toHaveBeenCalledExactlyOnceWith({
+    harness: 'codex_engine', sendId: 'ts_1', sessionId: agent.sessionId, pageId: 'pg', noteCount: 1,
+  }));
+  expect(codingApi.turn).not.toHaveBeenCalled();
+  expect(trayReopenDraft(agent.sessionId)).toBeNull();
+});
+
+it('makes edited notes a normal draft, which sends as a turn', async () => {
+  const reopenSend = vi.spyOn(factoryTray, 'reopenSend');
+  bindNotes();
+  show();
+  const input = screen.getByRole('textbox', { name: 'Follow-up instruction' });
+  fireEvent.change(input, { target: { value: `${NOTES} Keep one.` } });
+  await waitFor(() => expect(trayReopenDraft(agent.sessionId)).toBeNull());
+  fireEvent.keyDown(input, { key: 'Enter' });
+  await waitFor(() => expect(codingApi.turn).toHaveBeenCalledWith(agent.sessionId, `${NOTES} Keep one.`, []));
+  expect(reopenSend).not.toHaveBeenCalled();
+});
+
+it('makes the notes a normal draft once a file joins them, which sends as a turn with the file', async () => {
+  const reopenSend = vi.spyOn(factoryTray, 'reopenSend');
+  const file = { name: 'a.txt', path: '/a.txt', kind: 'mention' as const };
+  bindNotes();
+  writeComposerDraft(agent.sessionId, { prompt: NOTES, attachments: [file] });
+  show();
+  fireEvent.keyDown(screen.getByRole('textbox', { name: 'Follow-up instruction' }), { key: 'Enter' });
+  await waitFor(() => expect(codingApi.turn).toHaveBeenCalledWith(agent.sessionId, NOTES, [file]));
+  expect(reopenSend).not.toHaveBeenCalled();
+  expect(trayReopenDraft(agent.sessionId)).toBeNull();
+});
+
+it("keeps the bound notes in the composer, and says so, when the reopen send didn't go", async () => {
+  vi.spyOn(factoryTray, 'reopenSend').mockResolvedValue({ kind: 'failed', failure: 'unavailable' });
+  bindNotes();
+  show();
+  const input = screen.getByRole('textbox', { name: 'Follow-up instruction' });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t reopen start-work-12. Try again in a moment.');
+  await waitFor(() => expect(input).toHaveValue(NOTES));
+  expect(trayReopenDraft(agent.sessionId)).not.toBeNull();
+  expect(codingApi.turn).not.toHaveBeenCalled();
+});
+
 it('steers the running Factory agent from its Chat', async () => {
   const user = userEvent.setup();
   show({ status: 'running' });

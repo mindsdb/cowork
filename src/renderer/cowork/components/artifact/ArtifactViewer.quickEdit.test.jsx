@@ -431,25 +431,19 @@ describe('ArtifactViewer quick edit bar', () => {
     expect(workspaceMock.load).not.toHaveBeenCalled();
   });
 
-  it('offers the agent after a failed edit, and asks again with forceRoute agent', async () => {
+  it('hands a failed edit to the agent without asking, and hides the editor\'s reason', async () => {
     const onAddressWithAgent = vi.fn(async () => true);
     workspaceApi.streamQuickEdit.mockImplementation(plays(
-      { type: 'done', status: 'failed', summary: 'The chart kept breaking the page.' },
+      { type: 'done', status: 'failed', summary: "I couldn't make that change safely, so the artifact is unchanged." },
     ));
     renderViewer({ onAddressWithAgent });
     await screen.findByTitle('Launch brief');
-    ask('Add a chart');
-
-    await within(thread()).findByText(/The chart kept breaking the page\./);
-    workspaceApi.streamQuickEdit.mockImplementation(plays(
-      { type: 'route', route: 'agent', confidence: 1, ms: 0 },
-      { type: 'done', status: 'agent', summary: '' },
-    ));
-    fireEvent.click(within(thread()).getByRole('button', { name: 'Ask the agent instead' }));
+    ask('Make it fit the screen');
 
     await within(thread()).findByText('Working on it…');
-    expect(workspaceApi.streamQuickEdit.mock.calls[1][1]).toMatchObject({ message: 'Add a chart', forceRoute: 'agent' });
     expect(onAddressWithAgent).toHaveBeenCalledTimes(1);
+    expect(workspaceApi.streamQuickEdit).toHaveBeenCalledTimes(1);
+    expect(within(thread()).queryByText(/couldn't make that change safely/)).toBeNull();
   });
 
   // A question the server answers itself (ENG-4455): the answer in the bar,

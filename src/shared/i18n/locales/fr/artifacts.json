@@ -447,6 +447,7 @@
   },
   "header": {
     "showInFinder": "Afficher dans le Finder",
+    "downloadPageOnly": "Télécharger la page seule",
     "showInFolder": "Afficher dans le dossier",
     "cannotEdit": "Cet artefact ne peut pas être modifié ici",
     "refreshForEditing": "Actualisez l’artefact pour charger les outils de modification",

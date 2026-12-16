@@ -1,8 +1,9 @@
+import type { ReactNode } from 'react';
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { sharedTranslator } from '../../../lib/i18n';
 import { ask, DRAFT_PR } from '../inbox/inboxFixtures';
-import { closeCheckAskLine, hookPlanWords, hookQuestionHeading } from './askHeading';
+import { askCardHeading, askHeadings, closeCheckAskLine, hookPlanWords, hookQuestionHeading } from './askHeading';
 import type { AskQuestion, FactoryAsk } from './types';
 
 /* The card's `t` reads the factory namespace, and End agent's confirm passes
@@ -44,7 +45,7 @@ describe("a Claude Code agent's own question's heading", () => {
 /* A Claude Code agent's own plan's line, question and Approve button agree
    on whether the plan is a fix plan. */
 describe("a Claude Code agent's own plan's words", () => {
-  it("read Debug's plan at its Plan the fix step as a fix plan, as its Approve fix plan button does", () => {
+  it("read Debug's plan at its Fix plan step as a fix plan, as its Approve fix plan button does", () => {
     expect(hookPlanWords(factory, { name: 'debug-12', flow_agent: 'debug', step: 'plan_fix' })).toEqual({
       ready: 'Debug’s fix plan is ready', question: 'Approve Debug’s fix plan?', approve: 'Approve fix plan',
     });
@@ -86,5 +87,129 @@ describe("an open ask's line in End agent's confirm and the Done dialog", () => 
     expect(closeCheckAskLine({ kind: 'question', summary: 'request_user_input' }, agents)).toBe('Codex asks a question in its Terminal');
     expect(closeCheckAskLine({ summary: 'request_user_input' }, agents)).toBe('Codex asks a question in its Terminal');
     expect(closeCheckAskLine({ kind: 'question', summary: 'Which branch?' }, agents)).toBe('Which branch?');
+  });
+});
+
+describe("a hand-off's question", () => {
+  const signOff = (summary: string, fields: Partial<FactoryAsk> = {}): FactoryAsk => ask('sign-off-1', {
+    kind: 'sign_off', agent_name: 'Start work', summary, handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false }, ...fields,
+  });
+  const words = (node: ReactNode) => render(<p>{node}</p>).container.textContent;
+  /* A draft, and its lines under the heading that names it. */
+  const UNDER_DRAFT = '\nThe sync job fails on the first `503`.\n\n- The job retries three times.';
+  const DRAFT = '# Add retry to the sync job\n' + UNDER_DRAFT;
+
+  it('asks a one-line summary as written, and holds nothing to draw under it', () => {
+    for (const summary of ['The parser keeps `line breaks` in **every** summary.', 'One line, then a line end.\n', '\n\nOne line after blank ones.']) {
+      const headings = askHeadings(signOff(summary), factory);
+      expect(headings.question).toBe(summary);
+      expect(headings.handoffText).toBeNull();
+      expect(headings.handoffFold).toBeNull();
+    }
+  });
+
+  it("asks a longer summary's one line and holds the text under it, and the side bar's row repeats the line", () => {
+    const headings = askHeadings(signOff(DRAFT), factory);
+    expect(words(headings.question)).toBe('Add retry to the sync job');
+    expect(headings.handoffText).toBe(UNDER_DRAFT);
+    expect(headings.summary).toBe(DRAFT);
+    expect(words(askCardHeading(signOff(DRAFT), undefined, factory))).toBe('Add retry to the sync job');
+    /* Its TLDR line names it, with each code span as code. */
+    const tldr = askHeadings(signOff('Intro.\nTLDR; Run `npm test` first.'), factory);
+    const { container } = render(<p>{tldr.question}</p>);
+    expect(container.textContent).toBe('Run npm test first.');
+    expect(container.querySelector('code')).toHaveTextContent(/^npm test$/);
+    /* A hand-off of any other agent and kind reads the same way. */
+    const final = askHeadings(signOff(DRAFT, { kind: 'next_agent', handoff: { kind: 'final', flow_agent: 'answer', report_written: true } }), factory);
+    expect(words(final.question)).toBe('Add retry to the sync job');
+    expect(final.handoffText).toBe(UNDER_DRAFT);
+  });
+
+  /* Each summary, the one line that names it, and the text under that line. */
+  it.each([
+    ['a heading', DRAFT, 'Add retry to the sync job', UNDER_DRAFT],
+    ['a heading with marks inside', '## **Add** `retry`\nIt runs three times.', 'Add retry', 'It runs three times.'],
+    ['a heading written over a row of =', 'Add retry\n=========\n\nIt runs three times.', 'Add retry', '\nIt runs three times.'],
+    ['a TLDR line', 'TLDR; Start work wrote the plan.\n\n## What Build does\n1. Add `fee(amount)`.', 'Start work wrote the plan.',
+      '\n## What Build does\n1. Add `fee(amount)`.'],
+    ["a paragraph's first line", '\nThe parser is fixed.\r\nAll tests pass.', 'The parser is fixed.', 'All tests pass.'],
+  ])('leaves %s out of the text under the one line that says it', (_first, summary, line, under) => {
+    const headings = askHeadings(signOff(summary), factory);
+    expect(words(headings.question)).toBe(line);
+    expect(headings.handoffText).toBe(under);
+  });
+
+  it.each([
+    ['a later TLDR line names the summary', '# Report\n\nTLDR; The parser is fixed.\n\nIt keeps each line break.', 'The parser is fixed.'],
+    ['the first line is a list item', '- The job retries three times.\n- Each wait is logged.', 'The job retries three times.'],
+    ['the first line is a numbered item', '1. Add the retry.\n2. Log each wait.', 'Add the retry.'],
+    ['the first line is a quote', '> The job fails on the first try.\nIt should retry.', 'The job fails on the first try.'],
+    ['the first line opens a code fence', '```python\nretry(3)\n```', '```python'],
+    ['the first line opens a table', '| Step | Owner |\n| --- | --- |\n| Build | Ada |', '| Step | Owner |'],
+    ['the first line opens a table with no | at its edges', 'Step | Owner\n--- | ---\nBuild | Ada', 'Step | Owner'],
+    ['the first line opens an HTML block', '<details>\nThe job retries.\n</details>', '<details>'],
+  ])('keeps every line under the one line when %s', (_why, summary, line) => {
+    const headings = askHeadings(signOff(summary), factory);
+    expect(words(headings.question)).toBe(line);
+    expect(headings.handoffText).toBe(summary);
+  });
+
+  /* A proposal's card keeps its Start box right under the question, and
+     folds the summary under the Start box without the line the question
+     says, as a sign-off's card draws it under the question. */
+  it.each([
+    ['Start work proposes Build', 'start_work', 'build'],
+    ['Build proposes Review', 'build', 'review'],
+  ] as const)("asks a longer summary's one line alone when %s, and folds the text under that line", (_who, from, to) => {
+    const offer: Partial<FactoryAsk> = { kind: 'next_agent', handoff: { kind: 'next', flow_agent: from, report_written: true } };
+    const proposal = { flow_agent: to, harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
+      start_line: 'Read work item 1.', proposed_by_session_id: null, proposed_by_name: null } as const;
+    const proposed = askHeadings(signOff(DRAFT, { ...offer, proposal }), factory);
+    expect(words(proposed.question)).toBe('Add retry to the sync job');
+    expect(proposed.handoffText).toBeNull();
+    expect(proposed.handoffFold).toBe(UNDER_DRAFT);
+    expect(proposed.summary).toBe(DRAFT);
+    /* A TLDR line that names the summary leaves the fold too, and a later one keeps every line. */
+    const tldr = 'TLDR; Start work wrote the plan.\n\n## What Build does\n1. Add `fee(amount)`.';
+    expect(askHeadings(signOff(tldr, { ...offer, proposal }), factory).handoffFold).toBe('\n## What Build does\n1. Add `fee(amount)`.');
+    const later = '# Report\n\nTLDR; The parser is fixed.\n\nIt keeps each line break.';
+    expect(askHeadings(signOff(later, { ...offer, proposal }), factory).handoffFold).toBe(later);
+    /* A heading that is all the summary says leaves nothing to fold. */
+    expect(askHeadings(signOff('Add retry\n=========', { ...offer, proposal }), factory).handoffFold).toBeNull();
+    /* A one-line summary is all in the question, so nothing folds. */
+    for (const line of ['Add retry to the sync job.', 'Add retry to the sync job.\n']) {
+      expect(askHeadings(signOff(line, { ...offer, proposal }), factory).handoffFold).toBeNull();
+    }
+    /* The same hand-off with no proposal has no Start box, and keeps its text. */
+    const bare = askHeadings(signOff(DRAFT, { ...offer, proposal: null }), factory);
+    expect(words(bare.question)).toBe('Add retry to the sync job');
+    expect(bare.handoffText).toBe(UNDER_DRAFT);
+    expect(bare.handoffFold).toBeNull();
+  });
+
+  it('holds nothing to draw under a heading that is all the summary says', () => {
+    const headings = askHeadings(signOff('Add retry\n========='), factory);
+    expect(words(headings.question)).toBe('Add retry');
+    expect(headings.handoffText).toBeNull();
+  });
+
+  it('leaves a plan under review, an ended hand-off and an ask that is no hand-off on their own question', () => {
+    const plan = askHeadings(signOff(DRAFT, { kind: 'plan_review', agent_name: 'Build', source: 'sidecar', plan: DRAFT,
+      handoff: { kind: 'plan', flow_agent: 'build', report_written: false } }), factory);
+    expect(plan.question).toBe('Approve Build’s plan?');
+    expect(plan.handoffText).toBeNull();
+    const ended = askHeadings(signOff(DRAFT, { kind: 'next_agent', handoff: { kind: 'ended', flow_agent: 'build', report_written: false } }), factory);
+    expect(ended.question).toBe('Build ended without a hand-off.');
+    expect(ended.handoffText).toBeNull();
+    const question = askHeadings(ask('question-2', { kind: 'question', source: 'mcp', summary: 'Which side?\nPick one.' }), factory);
+    expect(question.question).toBe('Which side?\nPick one.');
+    expect(question.handoffText).toBeNull();
+  });
+
+  it('keeps the summary as the question when its one line holds no words, so the card never asks an empty line', () => {
+    const summary = 'TLDR;\n\nThe parser is fixed.';
+    const headings = askHeadings(signOff(summary), factory);
+    expect(headings.question).toBe(summary);
+    expect(headings.handoffText).toBeNull();
   });
 });

@@ -92,7 +92,7 @@ function dayOne(): InboxSnapshot {
   });
 }
 
-/* Work item 12 once Build starts, Start work having handed off. */
+/* Work item 12 once Build starts, Plan having handed off. */
 function onBuild(step: string | null, fields: Partial<InboxSnapshot['work_items'][number]> = {}, asks = false): InboxSnapshot {
   const next = dayOne();
   next.as_of_seq = 41;
@@ -111,13 +111,13 @@ describe('the progress line', () => {
     await waitFor(() => expect(sideBarRow(workItemUuid(12))).toBeTruthy());
     for (const row of [sideBarRow(workItemUuid(12)), workItemsRow(workItemUuid(12))]) {
       expect(line(row)).toEqual({
-        segments: ['running', 'next', 'next'], bar: 'Start work running, Build next, Review next', label: 'Start work',
+        segments: ['running', 'next', 'next'], bar: 'Plan running, Build next, Review next', label: 'Plan',
       });
     }
     expect(line(sideBarRow(workItemUuid(13))).segments).toEqual(['running', 'next']);
     expect(line(workItemsRow(workItemUuid(13))).segments).toEqual(['running', 'next']);
     expect(line(sideBarRow(workItemUuid(14)))).toMatchObject({ segments: ['running'], label: 'PR review · Review' });
-    expect(within(sideBarRow(workItemUuid(12))).getByRole('img', { name: 'Start work running, Build next, Review next' })).toBeVisible();
+    expect(within(sideBarRow(workItemUuid(12))).getByRole('img', { name: 'Plan running, Build next, Review next' })).toBeVisible();
     expect(within(sideBarRow(workItemUuid(12))).getByText('Running 31 min')).toBeInTheDocument();
   });
 
@@ -133,7 +133,7 @@ describe('the progress line', () => {
     expect(row.getByText(/^added /)).toBeVisible();
   });
 
-  it("reads Build · Plan within a second of the event that moves the flow to Build's plan, with Start work done", async () => {
+  it("reads Build · Build plan within a second of the event that moves the flow to Build's plan, with Plan done", async () => {
     render(<Window />);
     await waitFor(() => expect(sideBarRow(workItemUuid(12))).toBeTruthy());
     await openStream();
@@ -143,17 +143,17 @@ describe('the progress line', () => {
     const started = performance.now();
     await frame({ ...onBuild('plan', {}, true), as_of_seq: 42 }, 'work_item.changed');
     await waitFor(() => expect(line(workItemsRow(workItemUuid(12)))).toEqual({
-      segments: ['done', 'waiting', 'next'], bar: 'Start work done, Build waits on you, Review next', label: 'Build · Plan',
+      segments: ['done', 'waiting', 'next'], bar: 'Plan done, Build waits on you, Review next', label: 'Build · Build plan',
     }), { timeout: 1_000 });
     expect(performance.now() - started).toBeLessThan(1_000);
     /* In the side bar, what the row waits for takes the step's place, and the bar names the step. */
     expect(line(sideBarRow(workItemUuid(12)))).toEqual({
-      segments: ['done', 'waiting', 'next'], bar: 'Build · Plan. Start work done, Build waits on you, Review next', label: null,
+      segments: ['done', 'waiting', 'next'], bar: 'Build · Build plan. Plan done, Build waits on you, Review next', label: null,
     });
-    expect(sideBarRow(workItemUuid(12)).querySelector('.factory-progress-bar')).toHaveAttribute('title', 'Build · Plan');
+    expect(sideBarRow(workItemUuid(12)).querySelector('.factory-progress-bar')).toHaveAttribute('title', 'Build · Build plan');
     /* The Work items row keeps its step and has no wait line. */
     expect(workItemsRow(workItemUuid(12)).querySelector('[data-wait-line]')).toBeNull();
-    expect(workItemsRow(workItemUuid(12)).querySelector('.factory-progress-bar')).toHaveAttribute('title', 'Start work done, Build waits on you, Review next');
+    expect(workItemsRow(workItemUuid(12)).querySelector('.factory-progress-bar')).toHaveAttribute('title', 'Plan done, Build waits on you, Review next');
   });
 
   it('changes the label in place while the pointer rests on the side bar, and moves no row', async () => {
@@ -209,13 +209,13 @@ describe('the progress line', () => {
   it('reads every row the same after quitting and reopening', async () => {
     state = onBuild('plan', {}, true);
     const first = render(<Window />);
-    await waitFor(() => expect(line(workItemsRow(workItemUuid(12))).label).toBe('Build · Plan'));
+    await waitFor(() => expect(line(workItemsRow(workItemUuid(12))).label).toBe('Build · Build plan'));
     const rows = [workItemUuid(12), workItemUuid(13), workItemUuid(14), workItemUuid(15)];
     const shown = rows.map(id => [line(sideBarRow(id)), line(workItemsRow(id))]);
     first.unmount();
     Stream.instances = [];
     render(<Window />);
-    await waitFor(() => expect(line(workItemsRow(workItemUuid(12))).label).toBe('Build · Plan'));
+    await waitFor(() => expect(line(workItemsRow(workItemUuid(12))).label).toBe('Build · Build plan'));
     expect(rows.map(id => [line(sideBarRow(id)), line(workItemsRow(id))])).toEqual(shown);
     expect(line(sideBarRow(workItemUuid(13))).segments).toEqual(['running', 'next']);
   });

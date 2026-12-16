@@ -48,6 +48,7 @@
     "panes": "历史记录、窗格和终端",
     "destinations": "收件箱、智能体、资料库",
     "searchAll": "搜索全部内容",
+    "startWork": "开始工作",
     "capture": "记录待办事项",
     "captureText": "记录选中的文本",
     "highlight": "高亮选中的文本",
@@ -226,7 +227,7 @@
     "capturedFrom": "采集自"
   },
   "agents": {
-    "start_work": "开始工作",
+    "start_work": "规划",
     "build": "构建",
     "review": "审查",
     "debug": "调试",
@@ -237,16 +238,16 @@
   "steps": {
     "draft": "草稿",
     "ticket_draft": "工单草稿",
-    "sign_off": "你的签核",
+    "sign_off": "签核",
     "create_ticket": "创建工单",
-    "plan": "计划",
+    "plan": "构建计划",
     "code": "代码",
     "fix_plan": "修复计划",
     "push_fixes": "推送修复",
     "ask_for_reviews": "请求评审",
     "reproduce": "复现",
     "find_cause": "查找原因",
-    "plan_fix": "规划修复",
+    "plan_fix": "修复计划",
     "fix": "修复",
     "verify": "验证",
     "read_ask": "阅读请求",
@@ -272,7 +273,7 @@
     "general": "通用"
   },
   "kind": {
-    "pickedByStartWork": "{kind}（由开始工作选择）",
+    "pickedByStartWork": "{kind}（由“规划”选择）",
     "change": "更改",
     "named": "类型：{kind}",
     "fixed": "工作类型已无法更改。"
@@ -300,7 +301,7 @@
     "stopped": "已停止",
     "interrupted": "已中断",
     "failed": "失败",
-    "done": "已完成"
+    "done": "已结束"
   },
   "partStates": {
     "proposed": "已提议",
@@ -331,7 +332,8 @@
       "idle": "{agent}：空闲",
       "next": "{agent}：下一个"
     },
-    "barWithStep": "{step}。{states}"
+    "barWithStep": "{step}。{states}",
+    "signedOff": "已签核"
   },
   "rules": {
     "itemRules": "{count, plural, other {#}} 条规则",
@@ -446,7 +448,6 @@
     "standing": {
       "todo": "待办"
     },
-    "groupDone": "已完成",
     "cards": {
       "description": "描述",
       "findings": "调查结果",
@@ -543,8 +544,7 @@
       "lineSignedOff": "{agent} 已签核。准备好后启动 {next}。",
       "linePr": "{agent} 已创建 PR #{number}。准备好后启动 {next}。",
       "line": "准备好后启动 {next}。",
-      "lineAgain": "准备好后再次启动 {agent}。",
-      "lineAgainStartWork": "准备好后再次启动。",
+      "lineAgain": "准备好后再次运行 {agent}。",
       "button": "启动{agent}",
       "failed": "无法启动 {agent}。",
       "notNext": "{agent} 不是此工作项的下一个智能体。",
@@ -581,6 +581,11 @@
     },
     "mode": {
       "autoNote": "自动模式只回答从现在起打开的内容，且仅在 MindsHub 上运行。使用你自己的登录或密钥时，它仍会等你。"
+    },
+    "startCard": {
+      "kind": "类型",
+      "start": "开始工作",
+      "failed": "无法启动“规划”。请重试。"
     }
   },
   "todoPage": {
@@ -607,7 +612,15 @@
       "chat": "采集自 {source} 的聊天，{day}",
       "aPage": "资料库页面",
       "anAgent": "智能体"
-    }
+    },
+    "suggestion": {
+      "by": "{coordinator} 的建议：",
+      "depths": {
+        "lean": "精简",
+        "thorough": "全面"
+      }
+    },
+    "hintSuggested": "待办事项不会运行智能体。点击“开始工作”会打开已填入此笔记和 {coordinator} 建议选项的“开始”框。"
   },
   "filters": {
     "kind": {

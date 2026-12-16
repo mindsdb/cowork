@@ -142,9 +142,9 @@
       "requires": "Se cargan con ella",
       "requiresHelp": "Cada agente que carga esta habilidad también carga las siguientes. Separa los nombres con comas.",
       "none": "Ninguna",
-      "invalidName": "Usa hasta 64 letras minúsculas, dígitos o guiones. Empieza con una letra o un dígito.",
+      "invalidName": "Usa hasta 64 letras minúsculas y dígitos. Separa las palabras con un solo guion.",
       "invalidAgents": "Revisa los nombres de las habilidades asignadas a los agentes.",
-      "invalidRequires": "Separa los nombres válidos con comas. Cada nombre debe empezar con una letra minúscula o un dígito y contener hasta 64 letras minúsculas, dígitos o guiones."
+      "invalidRequires": "Separa los nombres con comas. Cada nombre admite hasta 64 caracteres entre letras minúsculas, dígitos y guiones simples entre palabras."
     },
     "noEditPermission": "No tienes permiso para editar esta habilidad compartida.",
     "unknownError": "error desconocido",

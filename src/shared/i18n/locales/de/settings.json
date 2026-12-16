@@ -576,16 +576,6 @@
         "saved": "Gespeichert"
       }
     },
-    "newWork": {
-      "title": "Neue Arbeit",
-      "coordinator": {
-        "label": "Einen Koordinator für neue Arbeit verwenden",
-        "description": "„Starten“ startet auch den Koordinator des Projekts oder setzt einen gestoppten fort, bevor Start work beginnt.",
-        "readFailed": "Die Koordinator-Einstellung konnte nicht gelesen werden.",
-        "retry": "Erneut versuchen",
-        "saveFailed": "Die Koordinator-Einstellung konnte nicht gespeichert werden. Versuchen Sie es erneut."
-      }
-    },
     "howWorkRuns": {
       "title": "So läuft die Arbeit",
       "suggestPicks": {
@@ -594,7 +584,7 @@
       },
       "mode": {
         "label": "Modus für neue Arbeitselemente",
-        "description": "Manuell wartet bei jeder Anfrage auf Sie. Automatisch startet jeden nächsten Agenten mit seiner vorgeschlagenen Auswahl, genehmigt die Pläne von Build, Debug und Review, zeichnet deren Arbeit ab und beantwortet eine Frage mit der Option, die ihr Agent vorschlägt. Es wartet auf Sie beim Entwurf von „Arbeit starten“, bei dem, was andere Personen erreicht, bei einer Anfrage, die seine Regeln nicht abdecken, und bei einem Fehler. Automatisch funktioniert nur mit MindsHub: Es startet keinen Agenten mit Ihrer eigenen Claude- oder ChatGPT-Anmeldung und beantwortet nichts, was ein solcher Agent fragt."
+        "description": "Manuell wartet bei jeder Anfrage auf Sie. Automatisch startet jeden nächsten Agenten mit seiner vorgeschlagenen Auswahl, genehmigt die Pläne von Build, Debug und Review, zeichnet deren Arbeit ab und beantwortet eine Frage mit der Option, die ihr Agent vorschlägt. Es wartet auf Sie beim Entwurf von „Planung“, bei dem, was andere Personen erreicht, bei einer Anfrage, die seine Regeln nicht abdecken, und bei einem Fehler. Automatisch funktioniert nur mit MindsHub: Es startet keinen Agenten mit Ihrer eigenen Claude- oder ChatGPT-Anmeldung und beantwortet nichts, was ein solcher Agent fragt."
       },
       "readFailed": "Die Arbeitseinstellungen konnten nicht gelesen werden.",
       "retry": "Erneut versuchen",

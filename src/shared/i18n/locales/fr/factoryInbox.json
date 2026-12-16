@@ -48,6 +48,7 @@
     "panes": "Historique, volets et terminal",
     "destinations": "Boîte de réception, agents, bibliothèque",
     "searchAll": "Rechercher partout",
+    "startWork": "Démarrer le travail",
     "capture": "Capturer un élément à faire",
     "captureText": "Capturer le texte sélectionné",
     "highlight": "Surligner le texte sélectionné",
@@ -226,7 +227,7 @@
     "capturedFrom": "Capturé depuis"
   },
   "agents": {
-    "start_work": "Démarrer le travail",
+    "start_work": "Planification",
     "build": "Réalisation",
     "review": "Révision",
     "debug": "Débogage",
@@ -237,16 +238,16 @@
   "steps": {
     "draft": "Brouillon",
     "ticket_draft": "Brouillon du ticket",
-    "sign_off": "Ta validation",
+    "sign_off": "Validation",
     "create_ticket": "Créer le ticket",
-    "plan": "Plan",
+    "plan": "Plan de réalisation",
     "code": "Code",
     "fix_plan": "Plan de corrections",
     "push_fixes": "Pousser les corrections",
     "ask_for_reviews": "Demander des revues",
     "reproduce": "Reproduire",
     "find_cause": "Trouver la cause",
-    "plan_fix": "Planifier la correction",
+    "plan_fix": "Plan de corrections",
     "fix": "Corriger",
     "verify": "Vérifier",
     "read_ask": "Lire la demande",
@@ -272,7 +273,7 @@
     "general": "Général"
   },
   "kind": {
-    "pickedByStartWork": "{kind}, choisi par « Démarrer le travail »",
+    "pickedByStartWork": "{kind}, choisi par « Planification »",
     "change": "Modifier",
     "named": "Type : {kind}",
     "fixed": "Le type de travail ne peut plus être modifié."
@@ -300,7 +301,7 @@
     "stopped": "Arrêté",
     "interrupted": "Interrompu",
     "failed": "Échec",
-    "done": "Terminé"
+    "done": "Clôturé"
   },
   "partStates": {
     "proposed": "Proposée",
@@ -331,7 +332,8 @@
       "idle": "{agent} inactif",
       "next": "{agent} ensuite"
     },
-    "barWithStep": "{step}. {states}"
+    "barWithStep": "{step}. {states}",
+    "signedOff": "Validé"
   },
   "rules": {
     "itemRules": "{count, plural, one {# règle} other {# règles}}",
@@ -446,7 +448,6 @@
     "standing": {
       "todo": "À faire"
     },
-    "groupDone": "Terminé",
     "cards": {
       "description": "Description",
       "findings": "Constats",
@@ -543,8 +544,7 @@
       "lineSignedOff": "{agent} est validé. Démarrez {next} quand vous êtes prêt.",
       "linePr": "{agent} a ouvert la PR #{number}. Démarrez {next} quand vous êtes prêt.",
       "line": "Démarrez {next} quand vous êtes prêt.",
-      "lineAgain": "Redémarrez {agent} quand vous êtes prêt.",
-      "lineAgainStartWork": "Redémarrez quand vous êtes prêt.",
+      "lineAgain": "Relancez {agent} quand vous êtes prêt.",
       "button": "Démarrer {agent}",
       "failed": "Impossible de démarrer {agent}.",
       "notNext": "{agent} n’est pas l’agent suivant de cet élément de travail.",
@@ -581,6 +581,11 @@
     },
     "mode": {
       "autoNote": "Automatique ne répond qu’à ce qui s’ouvre à partir de maintenant, et seulement sur MindsHub. Avec votre propre compte ou votre propre clé, il vous attend toujours."
+    },
+    "startCard": {
+      "kind": "Type",
+      "start": "Démarrer le travail",
+      "failed": "Impossible de lancer « Planification ». Réessayez."
     }
   },
   "todoPage": {
@@ -607,7 +612,15 @@
       "chat": "Capturé depuis le chat de {source}, {day}",
       "aPage": "une page de la bibliothèque",
       "anAgent": "un agent"
-    }
+    },
+    "suggestion": {
+      "by": "Suggéré par {coordinator} :",
+      "depths": {
+        "lean": "Léger",
+        "thorough": "Approfondi"
+      }
+    },
+    "hintSuggested": "Un élément à faire ne lance aucun agent. Démarrer le travail ouvre la zone de démarrage avec cette note déjà remplie et les choix suggérés par {coordinator}."
   },
   "filters": {
     "kind": {

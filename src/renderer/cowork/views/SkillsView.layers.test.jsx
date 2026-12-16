@@ -144,9 +144,9 @@ beforeEach(() => {
 });
 
 describe('Editing Factory skill references in the Skills library', () => {
-  async function editFeature(user, options = {}) {
+  async function editFeature(user, options = {}, skill = {}) {
     skillState.skills = [{ ...yourFeature, factoryAgents: 'start-work: start-work, build: kickoff-ticket, review: review-own-pr',
-      factoryRequires: 'findings-format' }];
+      factoryRequires: 'findings-format', ...skill }];
     requestSkillsLibrarySkill('feature');
     render(<SkillsView factoryEnabled {...options} />);
     await user.click(await screen.findByRole('button', { name: 'Edit feature' }));
@@ -157,7 +157,7 @@ describe('Editing Factory skill references in the Skills library', () => {
     const ui = await editFeature(userEvent.setup());
     const build = await ui.findByRole('textbox', { name: 'Build' });
     expect(build).toHaveValue('kickoff-ticket');
-    expect(ui.getByRole('textbox', { name: 'Start work' })).toHaveValue('start-work');
+    expect(ui.getByRole('textbox', { name: 'Plan' })).toHaveValue('start-work');
     const save = ui.getByRole('button', { name: 'Save' });
     fireEvent.change(build, { target: { value: '../bad' } });
     expect(build).toHaveAttribute('aria-invalid', 'true');
@@ -169,6 +169,41 @@ describe('Editing Factory skill references in the Skills library', () => {
     await waitFor(() => expect(mocks.saveSkillAndSync).toHaveBeenCalledWith(expect.objectContaining({
       factoryAgents: 'start-work: start-work, build: build-lite', factoryRequires: '',
     }), true));
+  });
+
+  it('keeps both project assignments on a dependency-only edit', async () => {
+    const ui = await editFeature(userEvent.setup(), {}, { projects: ['auth', 'billing'] });
+    fireEvent.change(await ui.findByRole('textbox', { name: 'Loads with it' }), { target: { value: 'test-first' } });
+    fireEvent.click(ui.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.saveSkillAndSync).toHaveBeenCalledOnce());
+    const [payload] = mocks.saveSkillAndSync.mock.calls[0];
+    expect(payload.factoryRequires).toBe('test-first');
+    expect(payload).not.toHaveProperty('projects');
+  });
+
+  it('shows the first nonempty legacy mapping and saves one mapping per role on a role edit', async () => {
+    const ui = await editFeature(userEvent.setup(), {}, { factoryAgents: 'build: , build: build-one, build: build-two' });
+    expect(await ui.findByRole('textbox', { name: 'Build' })).toHaveValue('build-one');
+    fireEvent.change(ui.getByRole('textbox', { name: 'Review' }), { target: { value: 'new-review' } });
+    fireEvent.click(ui.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.saveSkillAndSync).toHaveBeenCalledWith(expect.objectContaining({
+      factoryAgents: 'build: build-one, review: new-review',
+    }), true));
+  });
+
+  it.each(['git-hygiene-', 'qa--gate', 'a'.repeat(65)])('reports an uncreatable slug on its edited field: %s', async value => {
+    const ui = await editFeature(userEvent.setup());
+    const build = await ui.findByRole('textbox', { name: 'Build' });
+    const requires = ui.getByRole('textbox', { name: 'Loads with it' });
+    const save = ui.getByRole('button', { name: 'Save' });
+    fireEvent.change(build, { target: { value } });
+    expect(build).toHaveAttribute('aria-invalid', 'true');
+    expect(save).toBeDisabled();
+    fireEvent.change(build, { target: { value: 'future-helper' } });
+    fireEvent.change(requires, { target: { value: 'other, ' + value } });
+    expect(requires).toHaveAttribute('aria-invalid', 'true');
+    expect(save).toBeDisabled();
+    expect(mocks.saveSkillAndSync).not.toHaveBeenCalled();
   });
 
   it('keeps metadata untouched when the user changes the instructions alone', async () => {

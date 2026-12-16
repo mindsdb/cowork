@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useId, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useId, useState, type ReactNode } from 'react';
 import { factoryLaunch } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import { makesBranch, type BranchRefusal, type BranchTarget } from '../../../../shared/factory-branch';
@@ -20,7 +20,9 @@ import { BranchLine } from './BranchLine';
 import { StartLine } from './StartLine';
 import { HostedStartComposer, type StartDetails } from './HostedStartComposer';
 import type { ShownChecks } from './useHostedPreflight';
-import { AntonWriteApprovalLine, CheckRow, PermissionLine, usePermissionView, type PermissionTarget } from './PermissionLine';
+import {
+  AntonWriteApprovalLine, CheckRow, needsAutoClick, PermissionLine, permissionPick, permissionTarget, useAskFirst, usePermissionView,
+} from './PermissionLine';
 import { useBranchLine } from './useBranchLine';
 import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } from './spawnChecks';
 import { startHold } from './startGate';
@@ -38,19 +40,12 @@ export interface ProposalRecovery {
  * and the folder its agent starts in on Claude Code. */
 type RouteTarget = CoordinatorProposalLink & { part_label?: string; agent_folder?: AskAgentFolder | null };
 
-/* The user's own click on "Ask in the Inbox for this agent", with the
-   harness the card showed when they made it. */
-interface AskFirstClick {
-  readonly harness: StartHarness;
-  readonly on: boolean;
-}
-
 /* `shownChecks`: the checks a Start click showed, which its launch options carry. */
 export type AnswerAsk = (askId: string, body: AskAnswer, shownChecks?: ShownChecks, branch?: BranchTarget, worktree?: WorktreeTarget,
   codexCheckouts?: readonly CodexCheckout[]) => Promise<void | LaunchResult>;
 
 export function ProposalStart({ ask, proposal, startable: offeredStart, route, projectId, ready, onAnswer, onStarted, onStartRefused, onOutcome, onNotNow,
-  recovery, refusalNote, startOff, models, modelMeta, details }: StartCatalog & {
+  recovery, refusalNote, startOff, underStart, models, modelMeta, details }: StartCatalog & {
   ask?: FactoryAsk;
   proposal: Omit<FactoryStartPick, 'harness'> & { flow_agent: FlowAgent; work_kind?: WorkKind; part_label?: string; harness?: string; start_line?: string;
     start_line_heads?: StartLineHeads; repositories?: readonly SelectedRepository[] };
@@ -77,6 +72,9 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   /** Keeps Start off for a reason the caller shows, such as a work item
    * page's stale line while the Inbox's stream is down. */
   startOff?: boolean;
+  /** What the card draws right under its Start box, such as a hand-off's
+   * folded summary (HostedStartComposer). */
+  underStart?: ReactNode;
   /** The card in Details: the checks go in the Before tab and the action row
    * at the popup's foot (HostedStartComposer). */
   details?: StartDetails;
@@ -89,9 +87,6 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   const startLineLabel = useId();
   const [launching, setLaunching] = useState(false);
   const [held, setHeld] = useState(false);
-  /* The card's props can bring a new proposal while it shows, on another
-     harness too, so the card keeps only the user's click and its harness. */
-  const [askFirstClick, setAskFirstClick] = useState<AskFirstClick | null>(null);
   /* The hand-off this card's Start answers, kept while the launch runs, so the
      card stays routed once that hand-off closes. The hand-off's own recovery
      holds a go that needs Retry or Start anyway. A writer's folders follow
@@ -114,10 +109,9 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   const proposedHarness: StartHarness = opened.harness ?? 'claude_code';
   const picked: FactoryStartPick = edited ?? opened;
   const pickedHarness = picked.harness ?? 'claude_code';
-  /* "Ask in the Inbox for this agent" on the harness the card shows: the
-     user's click on that harness, else on for Claude Code, and off for a
-     Codex tab or the engine, whose line offers it only beside a warning. */
-  const askFirst = askFirstClick?.harness === pickedHarness ? askFirstClick.on : pickedHarness === 'claude_code';
+  /* The card's props can bring a new proposal while it shows, on another
+     harness too, so the card keeps only the user's click and its harness. */
+  const { askFirst, keepAskFirst, forgetAskFirst } = useAskFirst(pickedHarness);
   /* The line as the go records it on the picked harness: one that still
      opens with the words for the proposal's harness gets the picked
      harness's, as cowork-server's start_line_for_harness does, so the card
@@ -127,19 +121,12 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   /* A saved go shows the pick it recorded, so its harness, not the
      proposal's suggestion, decides the permission line. */
   const shownHarness = (approved?.pick ?? picked).harness ?? 'claude_code';
-  const engine = shownHarness === 'codex_engine';
-  /* An engine pick carries the Code Project's mode the card showed, so the go
-     refuses when the Project's mode changed since. */
-  const pick: FactoryStartPick = approved?.pick ?? {
-    ...picked,
-    ...(askFirst && { ask_first: true }),
-    ...(engine && ask?.permission && { engine_permission_mode: ask.permission.engine_mode }),
-  };
+  const pick: FactoryStartPick = approved?.pick ?? permissionPick(picked, askFirst, ask?.permission);
   const choosePick = (next: FactoryStartPick) => {
     const nextHarness = next.harness ?? 'claude_code';
     if (nextHarness !== pickedHarness || next.launch_mode !== picked.launch_mode) {
       /* A switch drops the click, so each harness shows its own default again. */
-      setAskFirstClick(null);
+      forgetAskFirst();
       /* A hand-off's line opens with the sidecar's words for the harness the
          card shows, which name the agent's skills only where they reach. The
          line, edited or not, takes the picked harness's words in their place,
@@ -152,11 +139,9 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
     }
     setEdited(menuPick(next));
   };
-  const permissionTarget: PermissionTarget | null = !startable || !ask || shownHarness === 'anton' ? null
-    : engine ? { harness: 'codex_engine', permission: ask.permission ?? null }
-      : shownHarness === 'codex_tab' ? { harness: 'codex_tab' } : { harness: 'claude_code', launchMode: pick.launch_mode ?? 'own_login', projectId };
+  const permissionFor = startable && ask ? permissionTarget(ask, shownHarness, pick.launch_mode, projectId) : null;
   const permissionAsk = routed ? route : ask;
-  const needsAutoClick = pick.launch_mode === 'mindshub' && permissionAsk && permissionAsk.claude_mindshub_skips_asks !== false;
+  const autoClick = needsAutoClick(pick, permissionAsk);
   /* Auto starts an Anton agent, one that writes no code included, only while
      Anton's write approval holds every write, since every Anton agent can run
      a cell that writes (auto_answer in cowork-server's
@@ -184,7 +169,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
      Project. None on a harness the skills don't reach, such as a Codex tab,
      and none until the read answers. */
   const hasDependencies = useSkillDependenciesSupported();
-  const skillLayers = useSkillLayers({ projectId, enabled: later && shown && startable });
+  const skillLayers = useSkillLayers({ projectId, enabled: later && shown && startable && !hasDependencies });
   const agentSkills = later && !hasDependencies && skillLayers.load.status === 'ready'
     ? skillLines(skillLayers.load.layers, projectId, proposal.flow_agent, workKind, shownHarness) : [];
   /* This card's config_unreadable launch refusals, counted, so each new one
@@ -196,9 +181,8 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   const settingsRefusal = ask?.state === 'open' && ask.launch_failure_reason === 'config_unreadable'
     ? `ask:${ask.ask_id}:${ask.opened_seq}` : settingsRefusals > 0 ? `launch:${launches}:${settingsRefusals}` : null;
   /* A routed Start's agent starts in the hand-off's folder, which its go opens. */
-  const { view: permission, settingsFixed } = usePermissionView(shown ? permissionTarget : null,
+  const { view: permission, settingsFixed } = usePermissionView(shown ? permissionFor : null,
     target ? target.agent_folder : ask?.agent_folder, settingsRefusal);
-  const keepAskFirst = useCallback((on: boolean) => setAskFirstClick({ harness: pickedHarness, on }), [pickedHarness]);
   /* A writer's opening is the go's: a routed Start's go is the hand-off's. */
   const openingId = approved?.ask_id ?? target?.ask_id ?? ask?.ask_id;
   const openingSeq = approved?.opened_seq ?? target?.opened_seq ?? ask?.opened_seq;
@@ -361,10 +345,10 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
       settingsFixed={settingsFixed}
       pick={pick} onPick={choosePick} freezePick={held || Boolean(approved)} savedPick={held || approved ? 'approval' : undefined} onStart={start}
       handoff={later ? { flowAgent: proposal.flow_agent, startLine: line, onNotNow, canDefer: ready, suggested } : undefined}
-      details={details}
+      underStart={underStart} details={details}
       summary={!startable ? <>{details && lead}<p role="note">{t('asks.laterAgentWaits', { agent })}</p></> : <>
         {details && lead}
-        {needsAutoClick && <p role="note">{t('launch.refusals.go_auto_skips_asks')}</p>}
+        {autoClick && <p role="note">{t('launch.refusals.go_auto_skips_asks')}</p>}
         {claimed && !recovery?.held && <p role="status">{t('startBox.preparing')}</p>}
         {durable?.opening && <p className="text-sm text-ink-3">{t('startBox.prefillSource.' + durable.opening.prefill_source)}</p>}
         {/* A hand-off's card heads its checks itself (HostedStartComposer). */}

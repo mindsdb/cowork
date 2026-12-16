@@ -14,9 +14,13 @@ import {
   type TrayWriter,
 } from '../../../../shared/factory-contract';
 import type { FactorySendQueueBridge, SendQueueSnapshot } from '../../../../shared/factory-send-queue';
-import type { ScreenBlocker, TrayRetryIpcRequest, TrayRetryOutcome, TraySendIpcRequest, TraySendOutcome, TrayTransferIpcRequest } from '../../../../shared/factory-tray';
+import type {
+  ScreenBlocker, TrayReopenIpcRequest, TrayReopenOutcome, TrayReopenSendIpcRequest, TrayReopenSendOutcome, TrayRetryIpcRequest, TrayRetryOutcome,
+  TraySendIpcRequest, TraySendOutcome, TrayTransferIpcRequest,
+} from '../../../../shared/factory-tray';
 import { WORKTREE_UNREACHABLE, type WorktreeAuthority, type WorktreeCall } from '../../../../shared/factory-worktree';
 import { SUPPORTED_LOCALES, type SupportedLocale } from '../../../../shared/i18n/locales';
+import type { FactoryHealthBridge } from '../../../../shared/factory-cli';
 
 vi.mock('../../lib/skillsStore', () => ({ useSkillNames: () => new Set() }));
 vi.mock('./mermaid/bundle', () => ({ loadMermaidBundle: () => new Promise(() => {}) }));
@@ -33,13 +37,20 @@ vi.mock('../resume/AgentResume', () => ({ useAgentResume: () => ({ requestResume
 const trayTransfer = vi.hoisted(() => vi.fn<(request: TrayTransferIpcRequest) => Promise<TrayRetryOutcome>>());
 const traySend = vi.hoisted(() => vi.fn<(request: TraySendIpcRequest) => Promise<TraySendOutcome>>());
 const trayRetry = vi.hoisted(() => vi.fn<(request: TrayRetryIpcRequest) => Promise<TrayRetryOutcome>>());
+const trayReopen = vi.hoisted(() => vi.fn<(request: TrayReopenIpcRequest) => Promise<TrayReopenOutcome>>());
+const trayReopenSend = vi.hoisted(() => vi.fn<(request: TrayReopenSendIpcRequest) => Promise<TrayReopenSendOutcome>>());
 /* factory-m0's folder authority read, which the tray makes for a writer that
    writes code. Each test starts with Cowork unreachable, which pauses no
    writer, as the window outside Electron answers it. */
 const worktreeAuthority = vi.hoisted(() => vi.fn<(sessionId: string) => Promise<WorktreeCall<WorktreeAuthority>>>());
+/* The CLI version read, none unless a test gives one, as in the web build. */
+const health = vi.hoisted(() => ({ bridge: null as FactoryHealthBridge | null }));
 vi.mock('../../../platform/host', async importOriginal => {
   const host = await importOriginal<typeof import('../../../platform/host')>();
-  return { ...host, factoryTray: { send: traySend, retry: trayRetry, transfer: trayTransfer }, factoryLaunch: { ...host.factoryLaunch, worktreeAuthority } };
+  return {
+    ...host, host: { ...host.host, get factoryHealth() { return health.bridge; } }, factoryTray: { send: traySend, retry: trayRetry, transfer: trayTransfer, reopen: trayReopen, reopenSend: trayReopenSend },
+    factoryLaunch: { ...host.factoryLaunch, worktreeAuthority },
+  };
 });
 
 import { authFetch } from '../../api';
@@ -55,6 +66,10 @@ import type { PageDetail, PageSummary } from './pages';
 import { offsetsToRange } from './traySelection';
 import { readRenderedSegments } from './anchorResolver';
 import { TRAY_MARK } from './trayMarks';
+import { onOpenFactoryAgentPage } from '../agent/agentPage';
+import { readComposerDraft, resetComposerDrafts, writeComposerDraft } from '../../code/composerDrafts';
+import { clearDraft, getDraft, setDraft } from '../../lib/draftStore';
+import { resetTrayReopenDrafts, trayReopenDraft } from './trayReopenDrafts';
 
 const MINUTE = 60_000;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -1327,6 +1342,25 @@ describe('the page’s writer', () => {
     await sendFromReader(view.container);
     expect(traySend).toHaveBeenCalledWith(expect.objectContaining({ to: 'coordinator' }));
   });
+
+  it.each([
+    ['claude_code', 'claude', true], ['codex_tab', 'codex', true], ['claude_code', 'codex', false], ['codex_engine', 'codex', false],
+    ['anton', 'claude', false],
+  ] as const)("says an ended %s writer's notes wait for the go, and that its harness isn't on this laptop when %s isn't (%s)",
+    async (harness, missing, says) => {
+      const read = { kind: 'version', version: '1.0.0', path: '/usr/local/bin/cli' } as const;
+      health.bridge = { cliVersions: vi.fn(async () => ({ claude: read, codex: read, [missing]: { kind: 'not_installed' } })) } as unknown as FactoryHealthBridge;
+      sidecar({ notes: [RUNS], writer: { ...START_WORK, harness, state: 'done' }, coordinator });
+      await show({ inbox: snapshot('done', 'full', harness) });
+      const panel = await openTray();
+      fireEvent.click(panel.getByText('Recipient', { selector: 'summary' }));
+      const writer = panel.getByRole('radio', { name: /^Build/ }).closest('label')!;
+      await waitFor(() => expect(writer).toHaveTextContent('Ended. Your notes wait for your approval to reopen it.'));
+      await settle();
+      if (says) expect(writer).toHaveTextContent('Ended. Your notes wait for your approval to reopen it. Its harness isn’t on this laptop.');
+      else expect(writer).not.toHaveTextContent('Its harness isn’t on this laptop.');
+      health.bridge = null;
+    });
 
   it.each([
     ['same', 'Same context'],
@@ -2986,13 +3020,14 @@ const PLANTED_UNSAFE_KEYS: Record<SupportedLocale, readonly string[]> = {
    dein, and no du imperative, with its -e or without, as the Factory's
    words used them. A stem that is also a German noun, as Start, Antwort,
    Versuch or Speicher, counts only with its -e. JavaScript's \b reads ß
-   and umlauts as word ends, so letters bound each form instead. */
+   and umlauts as word ends, so letters bound each form instead, with digits
+   and _, so a variable's name such as CLAUDE_CONFIG_DIR says no dir. */
 const GERMAN_DU_FORMS = [
   'du', 'dich', 'dir', 'dein\\p{L}*', 'schlie(?:ß|ss)e?', 'drücke?', 'schicke?', 'prüfe?', 'lösche?', 'markiere?', 'wähle?', 'klicke?',
   'hole?', 'füge?', 'entferne?', 'kopiere?', 'gehe?', 'mache?', 'bestätige?', 'setze?', 'behalte?', 'öffne', 'tippe', 'warte',
   'ändere', 'erledige', 'speichere', 'versuche', 'leere', 'sende', 'starte', 'antworte', 'beantworte',
 ];
-const GERMAN_DU = new RegExp(`(?<![\\p{L}\\p{N}])(?:${GERMAN_DU_FORMS.join('|')})(?![\\p{L}\\p{N}])`, 'iu');
+const GERMAN_DU = new RegExp(`(?<![\\p{L}\\p{N}_])(?:${GERMAN_DU_FORMS.join('|')})(?![\\p{L}\\p{N}_])`, 'iu');
 /* The du forms the German tray said before it took Sie, which GERMAN_DU must
    catch, and Sie forms it must pass. */
 const PLANTED_DU = [
@@ -3010,6 +3045,7 @@ const PLANTED_SIE = [
   'Markieren Sie Text auf der Seite und drücken Sie h zum Hervorheben oder n für eine Notiz.', 'Starten Sie, sobald er inaktiv ist.',
   'Start hält ihn an', 'wartet auf Ihre Antwort', 'Erneuter Versuch', 'im Speicher', 'Klicken Sie auf „Agent fortsetzen“',
   'Ändern Sie den Hook', 'Erledigen Sie einige', 'Zurück in die Ablage',
+  'setzen Sie CLAUDE_CONFIG_DIR in Ihrer Shell auf einen anderen Ordner',
 ];
 
 describe('the German tray’s address', () => {
@@ -4820,5 +4856,239 @@ describe('a send that stalled after it left the tray', () => {
       returned: { send_id: 's9', agent_name: 'build-1', reason: 'taken_back_by_user', returned_at: new Date().toISOString(), note_count: 2 },
     });
     expect(rowOf(panel, 's9')).toHaveTextContent(/^To Build· 2 notes/);
+  });
+});
+
+describe('a Proposed send, whose writer ended', () => {
+  const REOPEN = { ask_id: 'ask-reopen', opened_seq: 3, go: 'open' } as const;
+  const COORDINATOR = { session_id: 'coord-auth', harness: 'anton', agent_name: 'Coordinator', state: 'idle' } as const;
+  const PROPOSED = 'Proposed: Build ended, so your notes wait for your approval to reopen it';
+  const rowOf = (panel: ReturnType<typeof tray>, id: string) =>
+    panel.getAllByRole('listitem').find(row => row.dataset.sendId === id) as HTMLElement;
+  const buttonsOf = (row: HTMLElement) => within(row).queryAllByRole('button').map(button => button.textContent);
+  /* The writer's Agents row, ended, on its newest launch. */
+  function ended(harness = 'claude_code'): InboxSnapshot {
+    const shown = snapshot('done', 'full', harness);
+    return { ...shown, sessions: shown.sessions.map(session => ({ ...session, launch_seq: 41 })) };
+  }
+  /* The go's route, which answers each post with `reply`, beside the
+     sidecar's other routes. */
+  function goRoute(reply: () => Response = () => json({ ask_id: REOPEN.ask_id, state: 'answered', sent_at: new Date().toISOString() })) {
+    const base = vi.mocked(authFetch).getMockImplementation()!;
+    const posted: unknown[] = [];
+    vi.mocked(authFetch).mockImplementation(async (input, options = {}) => {
+      if (new URL(String(input)).pathname === `/api/v1/factory/asks/${REOPEN.ask_id}/answer`) {
+        posted.push(JSON.parse(String(options.body)));
+        return reply();
+      }
+      return base(input, options);
+    });
+    return posted;
+  }
+  async function sentTab(seed: Partial<Sidecar>, inbox = ended()) {
+    const state = sidecar({ coordinator: COORDINATOR, ...seed });
+    await show({ inbox });
+    const panel = await openTray();
+    fireEvent.click(panel.getByRole('button', { name: /^Sent/ }));
+    return { state, panel };
+  }
+  afterEach(() => {
+    resetTrayReopenDrafts();
+    resetComposerDrafts();
+  });
+
+  it('reads "Proposed: ..." in the amber tone with the attention border, and offers Reopen <agent>, Send to the coordinator, Resolve and Back to tray', async () => {
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: REOPEN })] });
+    const row = rowOf(panel, 's1');
+    expect(within(row).getByText(PROPOSED)).toHaveClass('text-warning-text');
+    expect(row).toHaveAttribute('data-attention', '');
+    expect(buttonsOf(row)).toEqual(['Reopen Build', 'Send to the coordinator', 'Resolve', 'Back to tray']);
+    expect(within(row).getByRole('button', { name: 'Reopen Build' }).className.split(' ')).toEqual(['btn', 'default', 'sm']);
+    expect(panel.getByRole('button', { name: 'Sent 1' })).toBeInTheDocument();
+  });
+
+  it("turns Reopen off with its reason while the writer's transcript is gone, and keeps Send to the coordinator", async () => {
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: { ...REOPEN, off: 'transcript_missing' } })] });
+    const row = rowOf(panel, 's1');
+    expect(within(row).getByRole('button', { name: 'Reopen Build' })).toBeDisabled();
+    expect(row).toHaveTextContent('Build’s transcript is gone, so it can’t reopen. Send your notes to the coordinator.');
+    expect(within(row).getByRole('button', { name: 'Send to the coordinator' })).toBeEnabled();
+  });
+
+  it.each([
+    ['claude_code', 'claude', true], ['codex_tab', 'codex', true], ['claude_code', 'codex', false], ['codex_engine', 'codex', false],
+  ] as const)("turns a %s writer's Reopen off while %s isn't on this laptop (%s), and keeps Send to the coordinator",
+    async (harness, missing, off) => {
+      const read = { kind: 'version', version: '1.0.0', path: '/usr/local/bin/cli' } as const;
+      health.bridge = { cliVersions: vi.fn(async () => ({ claude: read, codex: read, [missing]: { kind: 'not_installed' } })) } as unknown as FactoryHealthBridge;
+      const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness })] });
+      const row = rowOf(panel, 's1');
+      await settle();
+      const words = 'Build’s harness isn’t on this laptop, so it can’t reopen. Send your notes to the coordinator.';
+      if (off) {
+        await waitFor(() => expect(within(row).getByRole('button', { name: 'Reopen Build' })).toBeDisabled());
+        expect(row).toHaveTextContent(words);
+      } else {
+        expect(within(row).getByRole('button', { name: 'Reopen Build' })).toBeEnabled();
+        expect(row).not.toHaveTextContent(words);
+      }
+      expect(within(row).getByRole('button', { name: 'Send to the coordinator' })).toBeEnabled();
+      health.bridge = null;
+    });
+
+  it('reads "Reopening <agent>…" with no Reopen once a reopen used the go', async () => {
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: { ...REOPEN, go: 'used' } })] });
+    const row = rowOf(panel, 's1');
+    expect(row).toHaveTextContent('Reopening Build…');
+    expect(row).not.toHaveTextContent(PROPOSED);
+    expect(buttonsOf(row)).toEqual(['Send to the coordinator', 'Resolve', 'Back to tray']);
+  });
+
+  it("posts the go, then reopens a Claude Code writer through desktop main on its newest launch", async () => {
+    const { state, panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness: 'claude_code' })] });
+    const posted = goRoute();
+    trayReopen.mockImplementation(async () => {
+      state.sends = [sendRow('s1', 'proposed', 1, { reopen: { ...REOPEN, go: 'used' }, harness: 'claude_code' })];
+      return { kind: 'reopened' };
+    });
+    fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
+    await waitFor(() => expect(rowOf(panel, 's1')).toHaveTextContent('Reopening Build…'));
+    expect(posted).toEqual([{ decision: 'reopen', opened_seq: 3 }]);
+    expect(trayReopen).toHaveBeenCalledExactlyOnceWith({
+      harness: 'claude_code', sendId: 's1', sessionId: 'build-1', pageId: 'pg', noteCount: 2, launchSeq: 41,
+    });
+  });
+
+  it('shows the notes typed into a writer whose tab is live again, which takes them as a Retry does', async () => {
+    const { state, panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness: 'claude_code' })] });
+    goRoute();
+    trayReopen.mockImplementation(async () => {
+      state.sends = [sendRow('s1', 'typed', 0, { harness: 'claude_code' })];
+      return { kind: 'typed', sendId: 's1', agentName: 'build-1', state: 'typed' };
+    });
+    fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
+    await waitFor(() => expect(rowOf(panel, 's1')).toHaveTextContent('Typed into Build'));
+    expect(rowOf(panel, 's1')).not.toHaveAttribute('data-attention');
+    expect(within(rowOf(panel, 's1')).queryByRole('alert')).toBeNull();
+  });
+
+  it('posts no go again while the go is recorded and unused, as after a reopen whose launch failed', async () => {
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: { ...REOPEN, go: 'recorded' }, harness: 'codex_tab' })] },
+      ended('codex_tab'));
+    const posted = goRoute();
+    trayReopen.mockResolvedValue({ kind: 'reopened' });
+    fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
+    await waitFor(() => expect(trayReopen).toHaveBeenCalledTimes(1));
+    expect(posted).toEqual([]);
+    expect(trayReopen.mock.calls[0][0]).toMatchObject({ harness: 'codex_tab', launchSeq: 41 });
+  });
+
+  it("keeps the row's Reopen with an alert when the reopen didn't go, and takes it away when the go was refused for good", async () => {
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness: 'claude_code' })] });
+    goRoute();
+    trayReopen.mockResolvedValueOnce({ kind: 'not_reopened', reason: 'restore_checkout_failed' });
+    fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
+    expect(await within(rowOf(panel, 's1')).findByRole('alert')).toHaveTextContent('Couldn’t reopen Build. Try again in a moment.');
+    expect(within(rowOf(panel, 's1')).getByRole('button', { name: 'Reopen Build' })).toBeEnabled();
+    goRoute(() => json({ reason: 'moved_on' }, 409));
+    fireEvent.click(within(rowOf(panel, 's1')).getByRole('button', { name: 'Reopen Build' }));
+    await waitFor(() => expect(within(rowOf(panel, 's1')).getByRole('alert')).toHaveTextContent(
+      'This send can’t reopen Build. Send it to the coordinator, resolve it, or bring its notes back to the tray.'));
+    expect(within(rowOf(panel, 's1')).queryByRole('button', { name: 'Reopen Build' })).toBeNull();
+    expect(trayReopen).toHaveBeenCalledTimes(1);
+  });
+
+  /* The writer's Claude Code config folder sits inside a Project's Library
+     folder, so desktop main stopped the reopen. The stop keeps the writer
+     restorable, and the sidecar moves the send to Needs attention at its
+     quitting receipt. */
+  const NOTES_OVERLAP = { libraryFolder: '/Users/me/notes', configFolder: '/Users/me/notes/claude' };
+  const NOTES_OVERLAP_LINE = 'An agent keeps its settings in /Users/me/notes/claude, which is, holds or sits inside /Users/me/notes, a Project’s '
+    + 'Library folder, so the agent would write its own files there. If your shell sets CLAUDE_CONFIG_DIR, CLAUDE_CODE_PLUGIN_CACHE_DIR or '
+    + 'CODEX_HOME to /Users/me/notes/claude, set it to a folder outside /Users/me/notes that doesn’t hold it either, then try again. '
+    + 'Otherwise, delete the Project whose Library folder is /Users/me/notes.';
+  it.each([
+    ['still Proposed', sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness: 'claude_code' }), PROPOSED, 'Reopen Build'],
+    ['moved to Needs attention', sendRow('s1', 'needs_attention', 1, { reason: 'writer_interrupted', harness: 'claude_code' }),
+      'Needs attention: Build was interrupted', 'Retry'],
+  ] as const)("names both folders in the row's alert when a Library folder over the writer's config folder stopped the reopen, with the send %s",
+    async (_, after, line, action) => {
+      const { state, panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness: 'claude_code' })] });
+      goRoute();
+      trayReopen.mockImplementationOnce(async () => {
+        state.sends = [after];
+        return { kind: 'not_reopened', reason: 'library_folder_overlaps_config', overlap: NOTES_OVERLAP };
+      });
+      fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
+      await waitFor(() => expect(rowOf(panel, 's1')).toHaveTextContent(line));
+      // The row's line can land a render before its alert does.
+      const alert = await within(rowOf(panel, 's1')).findByRole('alert');
+      expect(alert).toHaveTextContent(NOTES_OVERLAP_LINE);
+      expect(alert).not.toHaveTextContent('Try again in a moment.');
+      expect(within(rowOf(panel, 's1')).getByRole('button', { name: action })).toBeEnabled();
+    });
+
+  it.each(['codex_engine', 'anton'] as const)(
+    "opens a %s writer on its Chat with the notes bound to its composer after the go, and sends nothing",
+    async (harness) => {
+      const opened: unknown[] = [];
+      const stop = onOpenFactoryAgentPage(target => { opened.push(target); });
+      const sent = sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness, note_count: 1, sent_notes: [{ ...RUNS, line: 3 }] });
+      const { panel } = await sentTab({ sends: [sent] }, ended(harness));
+      const posted = goRoute();
+      fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
+      await waitFor(() => expect(opened).toEqual(['build-1']));
+      stop();
+      expect(posted).toEqual([{ decision: 'reopen', opened_seq: 3 }]);
+      const bound = trayReopenDraft('build-1');
+      expect(bound).toMatchObject({ sessionId: 'build-1', sendId: 's1', pageId: 'pg', noteCount: 1, harness });
+      expect(bound?.text).toContain('> runs passed');
+      expect(bound?.text).toContain('Is this only on staging?');
+      if (harness === 'codex_engine') expect(readComposerDraft('build-1')?.prompt).toBe(bound?.text);
+      expect(trayReopen).not.toHaveBeenCalled();
+      expect(trayReopenSend).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['codex_engine', 'anton'] as const)(
+    "asks before the notes replace a %s writer's unsent draft: No posts no go and keeps the draft, Confirm binds the notes",
+    async (harness) => {
+      if (harness === 'codex_engine') writeComposerDraft('build-1', { prompt: 'my own words', attachments: [] });
+      else setDraft('build-1', 'my own words');
+      const opened: unknown[] = [];
+      const stop = onOpenFactoryAgentPage(target => { opened.push(target); });
+      const sent = sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness, note_count: 1, sent_notes: [{ ...RUNS, line: 3 }] });
+      const { panel } = await sentTab({ sends: [sent] }, ended(harness));
+      const posted = goRoute();
+      const draft = () => (harness === 'codex_engine' ? readComposerDraft('build-1')?.prompt : getDraft('build-1'));
+      fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
+      const asked = await screen.findByRole('dialog');
+      expect(asked).toHaveTextContent('Replace your unsent message to Build with these notes?');
+      fireEvent.click(within(asked).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(posted).toEqual([]);
+      expect(trayReopenDraft('build-1')).toBeNull();
+      expect(draft()).toBe('my own words');
+      expect(opened).toEqual([]);
+
+      fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Confirm' }));
+      await waitFor(() => expect(opened).toEqual(['build-1']));
+      stop();
+      expect(posted).toEqual([{ decision: 'reopen', opened_seq: 3 }]);
+      expect(draft()).toBe(trayReopenDraft('build-1')?.text);
+      clearDraft('build-1');
+    },
+  );
+
+  it('sends a Proposed send to the coordinator on its explicit action', async () => {
+    const { state, panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: REOPEN })] });
+    trayTransfer.mockImplementation(async () => {
+      state.sends = [sendRow('s1', 'read', 0, { to: 'coordinator', session_id: 'coord-auth' })];
+      return { kind: 'typed', sendId: 's1', agentName: 'Coordinator', state: 'read' };
+    });
+    fireEvent.click(panel.getByRole('button', { name: 'Send to the coordinator' }));
+    await waitFor(() => expect(trayTransfer).toHaveBeenCalledExactlyOnceWith({ harness: 'anton', sendId: 's1', pageId: 'pg', noteCount: 2, notes: [] }));
+    expect(trayReopen).not.toHaveBeenCalled();
   });
 });

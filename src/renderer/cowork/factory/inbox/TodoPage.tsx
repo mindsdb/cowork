@@ -2,12 +2,15 @@
  * A to-do's page, which FactoryInboxMain opens in place of the work item page
  * for an item whose item_type is `todo`. Under the title, one row holds the
  * Priority and Due pills and "To-do · general · added Dec 5", then, at its
- * right, Mark done (E), Start work (S) and More, which holds Drop. A to-do
+ * right, Mark done (E), Start work (S) and More, which holds Drop. Between
+ * the title and that row, the project's coordinator's suggestion, when it
+ * stored one, names the picks it suggested and its reason. A to-do
  * runs no agents, so the page has no agents, steps, cost or Close. The Note
  * card shows the to-do's note through the work item page's Description
  * (WorkItemDescription), so a `library:<page>#L42` link in it opens that page
  * at its line, then where the to-do came from; the line under the card says
- * what Start work does. Comments lists the to-do's comments, oldest first,
+ * what Start work does. Opening or reading the page again tells the
+ * coordinator nothing: only Capture's Add and Start work ask it. Comments lists the to-do's comments, oldest first,
  * and adds one. While Cowork reconnects, the page keeps the to-do it last
  * loaded under the stale line; it has no empty state, since a to-do always
  * has its note.
@@ -15,7 +18,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, MoreHorizontal } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
-import { WORK_ITEM_COMMENT_MAX, type WorkItemComment } from '../../../../shared/factory-contract';
+import { WORK_ITEM_COMMENT_MAX, type WorkItemComment, type WorkItemSuggestion } from '../../../../shared/factory-contract';
+import { modelLabel } from '../../lib/settingsTransform';
 import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
 import { PageHeader } from '../../components/collection';
 import { wellFormed } from '../../components/markdown/markdownEditorText';
@@ -37,7 +41,7 @@ import { addWorkItemComment, retryable, workItemComments, type WorkItem } from '
 import { dateTitle, dayLabel, dueDayLabel, stateLabel } from './inboxLabels';
 import { staleLine, type StaleKeys } from './InboxLoadState';
 import type { InboxAgent, InboxEntry } from './inboxModel';
-import type { InboxLoad } from './useFactoryInbox';
+import { workItemFileRead, type InboxLoad } from './useFactoryInbox';
 import { useNow } from './useNow';
 import type { WorkItemPageProps } from './WorkItemPage';
 import { DueEditor, PriorityEditor, PropertyEditorFailure, usePropertyEditor } from './WorkItemProperties';
@@ -96,18 +100,20 @@ function LoadedTodoPage({ entry, load, projectName, onOpenPage, onOpenAgent, nav
   const meta = t('todoPage.meta', {
     project: projectName?.(item.project_id) ?? item.project_id, day: dayLabel(item.created_at, now, locale),
   });
+  const suggestion = item.suggestion ?? null;
   return <article className="factory-todo" aria-label={item.title}>
     <WorkItemTitle item={item} navigationActive={navigationActive} onSaved={load.retry}
       meta={!draft && <span className="factory-wi-title__state" data-standing={entry.standing}>
         <StateDot state={standingDot(entry.standing)} />{stateLabel(t, entry, now, locale)}
       </span>} />
+    {suggestion && <TodoSuggestion suggestion={suggestion} />}
     <TodoProperties item={item} meta={meta} navigationActive={navigationActive} actions={draft && <TodoActions id={item.id} live={load.live} />} />
     {load.stale && <div className="factory-todo__stale"><StaleBar>{staleLine(t, load, locale, TODO_STALE)}</StaleBar></div>}
     <div className="factory-todo__body select-text">
       <section className="factory-todo__note" aria-labelledby={noteId}>
         <h2 id={noteId} className="factory-todo__label">{t('todoPage.note')}</h2>
         {item.notes_page_id && <div className="factory-todo__note-text">
-          <WorkItemDescription notesPageId={item.notes_page_id} fileRead={load.fileRead} onOpenPage={onOpenPage}
+          <WorkItemDescription notesPageId={item.notes_page_id} fileRead={workItemFileRead(load, item.id, item.notes_page_id)} onOpenPage={onOpenPage}
             navigationActive={navigationActive} visible={visible} connected={connected} agentsEdit={false} />
         </div>}
         <p className="factory-todo__source" title={dateTitle(item.created_at, locale)}>
@@ -115,10 +121,31 @@ function LoadedTodoPage({ entry, load, projectName, onOpenPage, onOpenAgent, nav
         </p>
       </section>
       {/* Start work is a Draft's action, so only a Draft says what it does. */}
-      {draft && <p className="factory-todo__hint">{t('todoPage.hint')}</p>}
+      {draft && <p className="factory-todo__hint">
+        {suggestion ? t('todoPage.hintSuggested', { coordinator: suggestion.coordinator_name }) : t('todoPage.hint')}</p>}
       <TodoComments key={item.id} id={item.id} />
     </div>
   </article>;
+}
+
+/* "Suggested by coord-auth: Small fix · Lean", naming only the picks the
+   coordinator suggested, with its reason under it. */
+function TodoSuggestion({ suggestion }: { suggestion: WorkItemSuggestion }) {
+  const { t } = useTranslation('factoryInbox');
+  const { t: factory } = useTranslation('factory');
+  const picks = [
+    suggestion.work_kind && factory('startBox.kindLabels.' + suggestion.work_kind),
+    /* The model by its name in the Start box's menu, without the maker. */
+    suggestion.model && modelLabel(suggestion.model).replace(/^Claude\s+/i, ''),
+    suggestion.depth && t('todoPage.suggestion.depths.' + suggestion.depth),
+  ].filter(Boolean).join(' · ');
+  return <div className="factory-todo__suggestion">
+    <p className="factory-todo__suggested">
+      {t('todoPage.suggestion.by', { coordinator: suggestion.coordinator_name })}
+      {picks && <> <span className="factory-todo__suggested-picks">{picks}</span></>}
+    </p>
+    {suggestion.reason && <p className="factory-todo__suggestion-reason">{suggestion.reason}</p>}
+  </div>;
 }
 
 /* A pill's chevron, which says it opens a menu or the Due calendar. */

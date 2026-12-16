@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { useEffect, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ASK_MORE_TIME_PATH, PLAN_RESTART_UNAVAILABLE, type AnswerReceipt } from '../../../../shared/factory-contract';
+import { ASK_MORE_TIME_PATH, PLAN_RESTART_UNAVAILABLE, START_DRAFT_SIGN_OFF_REFUSALS, type AnswerReceipt } from '../../../../shared/factory-contract';
 import { authFetch, submitAnswer } from '../../api';
 import { type FactoryAsk, type FactoryAskSnapshot, type UntypedNote } from './types';
 import {
@@ -549,7 +549,7 @@ describe("the stream's state a work item's page follows", () => {
 
   /* A launch's own frames name its work item; a later frame of the session
      may name none before the next snapshot lists the session. */
-  it("counts a frame of a session that joined a work item after the last snapshot, by the frame that named both", async () => {
+  it("counts a frame of a session that joined a work item after the last snapshot, by its launch's frame", async () => {
     const item = workItemUuid(1);
     const other = workItemUuid(2);
     vi.mocked(authFetch).mockImplementation(async () => json(inboxSnapshot({ epoch: 7, as_of_seq: 12, sessions: [agent('s9', item)] })));
@@ -568,6 +568,43 @@ describe("the stream's state a work item's page follows", () => {
     });
     expect(changes.of(other)).toEqual({ events: 3, sends: 0, chat: 0, comments: 0 });
     expect(changes.of(item)).toEqual({ events: 1, sends: 0, chat: 0, comments: 0 });
+  });
+
+  /* The coordinator works on no work item. Its append to one's description
+     names that work item and the coordinator's own session, and only a
+     launch joins a session to a work item. */
+  it("counts a coordinator's append for its work item and none of the coordinator's later frames, while a launch still joins its session", async () => {
+    const appendedTo = workItemUuid(1);
+    const launchedOn = workItemUuid(2);
+    vi.mocked(authFetch).mockImplementation(async () => json(inboxSnapshot({ epoch: 7, as_of_seq: 12,
+      sessions: [agent('coordinator-1', null, { name: 'coordinator-general', flow_agent: 'coordinator' })] })));
+    const view = renderHook(() => useFactoryAsks('one'));
+    await openStream();
+    await waitFor(() => expect(view.result.current.live).toBe(true));
+    const changes = view.result.current.workItemChanges;
+    const stream = Stream.instances[0];
+    act(() => stream.frame('report.written', { page_id: 'pg_note', report_kind: 'note', version: 2 }, 13,
+      { session_id: 'coordinator-1', work_item_id: appendedTo }));
+    const appended = changes.of(appendedTo);
+    expect(appended).toEqual({ events: 1, sends: 0, chat: 0, comments: 0 });
+    const heard = vi.fn();
+    changes.subscribe(heard);
+    act(() => {
+      stream.frame('turn.started', {}, 14, { session_id: 'coordinator-1' });
+      stream.frame('mail.sent', {}, 15, { session_id: 'coordinator-1' });
+      stream.frame('turn.ended', {}, 16, { session_id: 'coordinator-1' });
+    });
+    /* The work item's page sees the same counts, so it reads nothing again. */
+    expect(changes.of(appendedTo)).toBe(appended);
+    expect(heard).not.toHaveBeenCalled();
+    /* An agent's launch joins its session, so its later frames count for its work item. */
+    act(() => {
+      stream.frame('session.launching', {}, 17, { session_id: 'build-1', work_item_id: launchedOn });
+      stream.frame('stopped', {}, 18, { session_id: 'build-1' });
+      stream.frame('turn.started', {}, 19, { session_id: 'coordinator-1' });
+    });
+    expect(changes.of(launchedOn)).toEqual({ events: 2, sends: 0, chat: 0, comments: 0 });
+    expect(changes.of(appendedTo)).toBe(appended);
   });
 });
 
@@ -654,6 +691,75 @@ it('reads the Inbox again for an answered tray send', async () => {
     await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
   });
   expect(fetch).toHaveBeenCalledTimes(reads + 1);
+});
+
+/* An agent's append to a work item's description comes as `report.written`
+   with no state change, so the snapshot read the frame brings counts the
+   frame's work item and page (`libraryWrites`), which that work item's page
+   reads its files again on. `fileRead`, which every such page reads again
+   on, stays for the changes that come with no event. */
+it("counts a report.written frame's work item and page once the snapshot it brings lands, and moves fileRead for none", async () => {
+  const fetch = vi.mocked(authFetch).mockImplementation(async () => json(snapshot([open])));
+  const view = renderHook(() => useFactoryAsks('one', { followInbox: true }));
+  await openStream();
+  await waitFor(() => expect(view.result.current.live).toBe(true));
+  const stream = Stream.instances[0];
+  vi.useFakeTimers();
+  const opened = view.result.current.fileRead;
+  const counts = () => {
+    const { workItems, pages } = view.result.current.libraryWrites;
+    return { workItems: Object.fromEntries(workItems), pages: Object.fromEntries(pages) };
+  };
+  expect(counts()).toEqual({ workItems: {}, pages: {} });
+  const item = open.work_item_id!;
+  const other = workItemUuid(2);
+  let reads = fetch.mock.calls.length;
+  /* Frames of other kinds read the snapshot and count nothing. */
+  for (const [seq, kind] of [[13, 'session.changed'], [14, 'work_item.changed']] as const) {
+    await act(async () => {
+      stream.frame(kind, { session_id: 's1' }, seq, { work_item_id: item });
+      await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
+    });
+    expect(fetch).toHaveBeenCalledTimes(++reads);
+    expect(counts()).toEqual({ workItems: {}, pages: {} });
+  }
+  /* The append's frame counts nothing until its snapshot lands. */
+  let finishRead!: (value: Response) => void;
+  fetch.mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve; }));
+  await act(async () => {
+    stream.frame('report.written', { page_id: 'pg_note', report_kind: 'note', version: 3 }, 15, { work_item_id: item, session_id: 's1' });
+    await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
+  });
+  expect(fetch).toHaveBeenCalledTimes(++reads);
+  expect(counts()).toEqual({ workItems: {}, pages: {} });
+  await act(async () => { finishRead(json(snapshot([open], 15))); });
+  expect(counts()).toEqual({ workItems: { [item]: 1 }, pages: { pg_note: 1 } });
+  /* Saves inside one frame window share one read, which counts each work
+     item and page once: two of this work item's and another work item's. */
+  await act(async () => {
+    stream.frame('report.written', { page_id: 'pg_findings', report_kind: 'findings', version: 1 }, 16, { work_item_id: item });
+    stream.frame('report.written', { page_id: 'pg_note', report_kind: 'note', version: 4 }, 17, { work_item_id: item });
+    stream.frame('report.written', { page_id: 'pg_other', report_kind: 'note', version: 2 }, 18, { work_item_id: other });
+    await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
+  });
+  expect(fetch).toHaveBeenCalledTimes(++reads);
+  expect(counts()).toEqual({ workItems: { [item]: 2, [other]: 1 }, pages: { pg_note: 2, pg_findings: 1, pg_other: 1 } });
+  /* The read a later frame of another kind brings counts no further. */
+  await act(async () => {
+    stream.frame('session.changed', { session_id: 's1' }, 19);
+    await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
+  });
+  expect(fetch).toHaveBeenCalledTimes(++reads);
+  expect(counts()).toEqual({ workItems: { [item]: 2, [other]: 1 }, pages: { pg_note: 2, pg_findings: 1, pg_other: 1 } });
+  /* A frame whose data names no page doesn't match ReportWritten, so it counts nothing. */
+  await act(async () => {
+    stream.frame('report.written', { report_kind: 'note', version: 5 }, 20, { work_item_id: other });
+    await vi.advanceTimersByTimeAsync(INBOX_FRAME_READ_MS);
+  });
+  expect(fetch).toHaveBeenCalledTimes(reads + 1);
+  expect(counts()).toEqual({ workItems: { [item]: 2, [other]: 1 }, pages: { pg_note: 2, pg_findings: 1, pg_other: 1 } });
+  /* No append moved the count every page reads its files again on. */
+  expect(view.result.current.fileRead).toBe(opened);
 });
 
 it('publishes a waiting Inbox permission while newer tool events keep arriving', async () => {
@@ -2167,6 +2273,26 @@ describe('a Sign off whose agent goes on after it', () => {
     expect(signOffLine).not.toHaveBeenCalled();
   });
 
+  /* Only Start work's Sign off refused because the description can't take
+     the draft is sure to have written nothing, and tries no line (a refused
+     Sign off of Start work's draft, below). Start work's Sign off with a lost
+     receipt or a second click's ask_closed may have committed, and another
+     agent's Sign off writes no description, so each still tries the line. */
+  const startWork: FactoryAsk = {
+    ...signOff, agent_name: 'Start work', handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false },
+  };
+  const draftRefused = async () => json({ reason: 'page_file_not_text' }, 409);
+  it.each([
+    ["a lost receipt on Start work's Sign off", startWork, lostReceipt],
+    ["a second click’s ask_closed on Start work's Sign off", startWork, askClosed],
+    ["page_file_not_text on PR review's Sign off", signOff, draftRefused],
+  ] as const)('still tries the line after %s', async (_name, ask, post) => {
+    signOffLine.mockResolvedValue(typed);
+    const answer = await showSignOff(ask, post);
+    await act(async () => { await expect(answer('sign_off')).rejects.toThrow(); });
+    await waitFor(() => expect(signOffLine).toHaveBeenCalledExactlyOnceWith('s1', 'sign-1'));
+  });
+
   /* The answer stands whatever the line comes to, and the log names why it
      didn't go: a claim the sidecar refused, no sidecar, or a bridge that threw. */
   it.each([
@@ -2188,5 +2314,78 @@ describe('a Sign off whose agent goes on after it', () => {
     await waitFor(() => expect(signOffLine).toHaveBeenCalledOnce());
     await act(() => Promise.resolve());
     expect(lineEvents()).toEqual([]);
+  });
+});
+
+/* Start work's Sign off adds the draft to the work item's description in the
+   sidecar's own write, which refuses it with 409 and the Library's code when
+   the description can't take the draft. Nothing of the answer stays, and the
+   same Sign off goes through once the user fixes the description. */
+describe("a refused Sign off of Start work's draft", () => {
+  const draft: FactoryAsk = {
+    ...open, ask_id: 'draft-1', agent_name: 'Start work', kind: 'sign_off', grant: null, opened_seq: 16,
+    summary: '# Add retry to the sync job\n\nThe sync job fails on the first `503`.',
+    handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false },
+  };
+  function View() {
+    const { asks, answer } = useFactoryAsks('account-1');
+    return <FactoryAskCards asks={asks} onAnswer={answer} onOpenTerminal={vi.fn()} />;
+  }
+  /* Shows `ask` in the Inbox's card. The sidecar refuses its first answer
+     with `reason`, and takes the next one, which closes the ask. Returns the
+     answers posted. */
+  async function showRefused(ask: FactoryAsk, reason: string) {
+    let current = snapshot([ask]);
+    const posts: unknown[] = [];
+    vi.mocked(authFetch).mockImplementation(async (_url, options) => {
+      if (options?.method !== 'POST') return json(current);
+      posts.push(JSON.parse(String(options.body)));
+      if (posts.length === 1) return json({ reason }, 409);
+      current = snapshot([], 13);
+      return json({ ask_id: ask.ask_id, state: 'answered' } satisfies AnswerReceipt);
+    });
+    render(<View />);
+    await openStream();
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign off' }));
+    return posts;
+  }
+
+  it.each([
+    ['page_file_not_text', 'The work item’s description file isn’t valid UTF-8 text, so Sign off can’t add the draft to it. Fix or replace the file, then sign off again.'],
+    ['page_file_link', 'The work item’s description file is a link, so Sign off can’t add the draft to it. Replace the link with the file, then sign off again.'],
+    ['page_file_too_large', 'The work item’s description file is over 2 MB, so Sign off can’t add the draft to it. Shorten the description, then sign off again.'],
+    ['invalid_argument', 'The work item’s description would be over 2 MB with the draft added, so Sign off can’t add the draft to it. Shorten the description and sign off again, or send the draft back for a shorter one.'],
+    ['page_file_unreadable', 'Cowork can’t read the work item’s description file, so Sign off can’t add the draft to it. Fix the file’s permissions or replace the file, then sign off again.'],
+    ['not_found', 'This work item has no description page, so Sign off can’t add the draft to it.'],
+  ])('says what %s means and what to do, keeps the card open with Sign off on, and closes it once Sign off goes through', async (reason, sentence) => {
+    const posts = await showRefused(draft, reason);
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(sentence));
+    expect(screen.getByRole('article')).toHaveAttribute('data-factory-ask-state', 'open');
+    expect(screen.getByRole('button', { name: 'Sign off' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Send back' })).toBeEnabled();
+    /* The user fixed the description, and the same Sign off goes through and closes the card. */
+    fireEvent.click(screen.getByRole('button', { name: 'Sign off' }));
+    await waitFor(() => expect(screen.getByRole('article')).toHaveAttribute('data-factory-ask-state', 'answered'));
+    expect(screen.getByRole('button', { name: 'Start work · Answered' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Sign off' })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(posts).toEqual([{ decision: 'sign_off', opened_seq: 16 }, { decision: 'sign_off', opened_seq: 16 }]);
+  });
+
+  /* The sidecar wrote nothing of the refused Sign off, so the window tries
+     no sign-off line in a hosted agent's tab, which the sidecar's claim
+     would refuse, and the card says why. */
+  it.each(START_DRAFT_SIGN_OFF_REFUSALS)("tries no sign-off line in a hosted agent's tab after %s, and says why", async reason => {
+    await showRefused({ ...draft, harness: 'claude_code' }, reason);
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Sign off can’t add the draft'));
+    expect(screen.getByRole('article')).toHaveAttribute('data-factory-ask-state', 'open');
+    expect(signOffLine).not.toHaveBeenCalled();
+  });
+
+  /* Only Start work's Sign off writes the description: another agent's
+     sign-off refused with the same code keeps the card's general line. */
+  it("reads the same code on Build's Sign off as an answer Cowork couldn't send", async () => {
+    await showRefused({ ...draft, agent_name: 'Build', handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true } }, 'page_file_not_text');
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Cowork could not send your answer.'));
   });
 });

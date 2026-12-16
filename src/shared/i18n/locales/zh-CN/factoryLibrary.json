@@ -5,7 +5,8 @@
   "emptyDescription": "当智能体撰写页面或你添加页面时，页面会显示在这里。",
   "showAll": "显示所有页面",
   "staleAsOf": "正在重新连接… 页面截至 {time}",
-  "watcherStopped": "此项目的资料库文件夹共有超过 {limit} 个项目，其中 {folder}/ 中的项目最多，因此 Cowork 已停止监视这些文件夹中的外部编辑。打开或保存页面时，Cowork 仍会检查该页面。请移除不需要的项目并重启 Cowork，以恢复监视。",
+  "watcherStopped": "文件夹 {folder}/ 中有超过 {limit} 个项目，因此 Cowork 已停止监视其中的外部编辑。打开或保存页面时，Cowork 仍会检查该页面。请移除不需要的项目并重启 Cowork，以恢复监视。",
+  "watcherStoppedLibraryFolder": "此项目的资料库文件夹中有超过 {limit} 个项目，因此 Cowork 已停止监视其中的外部编辑。打开或保存页面时，Cowork 仍会检查该页面。请移除不需要的项目并重启 Cowork，以恢复监视。",
   "loadError": "无法加载资料库。",
   "pageLoadError": "无法加载此页面。",
   "retry": "重试",
@@ -67,7 +68,7 @@
     "sources": "来源"
   },
   "writers": {
-    "start_work": "开始工作",
+    "start_work": "规划",
     "build": "构建",
     "review": "审查",
     "debug": "调试",
@@ -100,11 +101,13 @@
     "deleteKeepsFile": "Cowork 会删除该页面及所有版本。你的文件会保留在文件夹中。此操作无法撤销。",
     "deleteFailed": "无法删除“{title}”。",
     "deleteFileFailed": "无法删除“{title}”，因为 Cowork 无法移除它的文件。该页面仍保留在“已归档”中。",
+    "deleteFileKept": "无法删除“{title}”，因为它的文件已更改，现在会保留在文件夹中。该页面仍保留在“已归档”中。再次删除即可只移除该页面。",
     "emptyTitle": "没有已归档的页面。",
     "emptyDescription": "你归档的页面会一直保留在这里，直到你将其删除。"
   },
   "file": {
     "missing": "{title}：磁盘上缺少它的文件。",
+    "missingCount": "{count, plural, other {磁盘上缺少 # 个页面的文件。}}",
     "restore": "还原文件",
     "remove": "从资料库中移除",
     "restoreFailed": "无法还原“{title}”的文件。",
@@ -175,6 +178,7 @@
       "folderLink": "项目的图片文件夹是符号链接",
       "folderReadOnly": "项目的图片文件夹为只读",
       "folderNotAFolder": "项目的图片文件夹是文件，而不是文件夹",
+      "folderMissing": "找不到项目的资料库文件夹",
       "inCode": "图片只能粘贴到代码之外。",
       "pasted": "{name} · 已粘贴 · {size}",
       "kilobytes": "{size} KB",
@@ -346,9 +350,18 @@
     },
     "retry": "重试",
     "askAgain": "再问一次",
+    "reopen": "重新打开 {agent}",
+    "reopening": "正在重新打开 {agent}…",
+    "reopenOff": {
+      "transcript_missing": "{agent} 的会话记录已丢失，无法重新打开。请把笔记发送给协调员。",
+      "harness_missing": "这台笔记本上没有 {agent} 的运行框架，无法重新打开。请把笔记发送给协调员。"
+    },
     "resolvedCount": "已解决（{count}）",
     "retryFailed": "无法再次发送。请稍后重试。",
-    "retryRefused": "此发送无法再次发送。请将其标为已解决，或把笔记放回托盘。"
+    "retryRefused": "此发送无法再次发送。请将其标为已解决，或把笔记放回托盘。",
+    "reopenFailed": "无法重新打开 {agent}。请稍后重试。",
+    "reopenRefused": "此发送无法重新打开 {agent}。请发送给协调员、标为已解决，或把笔记放回托盘。",
+    "reopenReturned": "{agent} 没有收到你的笔记。笔记已回到其页面的托盘中。"
   },
   "trayDelivery": {
     "recipient": "接收方",
@@ -368,7 +381,8 @@
     "needs_you": "正在等你回应。你回复前，笔记将留在发送队列中。",
     "resume": "已停止。发送时将携带笔记恢复运行。",
     "resumeWithCoordinator": "已停止。发送时将先恢复协调员，再恢复作者。",
-    "endedRecipient": "已结束。重新打开需要你确认。",
+    "endedRecipient": "已结束。你的笔记正等待你批准后重新打开它。",
+    "harnessMissing": "这台笔记本上没有它的运行框架。",
     "held": "笔记将等待，直到可以接收输入。",
     "oversize": "消息共 {length} 个字符，上限为 {limit} 个。",
     "previewFailed": "无法检查消息长度。",
@@ -383,6 +397,7 @@
     "waitingAnswer": "正在等待你在 {agent} 中回答。",
     "unavailable": "此作者不可用。",
     "replaceDraft": "用此回复替换尚未发送的启动草稿吗？",
+    "replaceReopenDraft": "要用这些笔记替换你尚未发送给 {agent} 的消息吗？",
     "transfer": "发送给协调员"
   }
 }

@@ -5,7 +5,8 @@
   "emptyDescription": "Aquí aparecerá una página cuando un agente la escriba o cuando añadas una.",
   "showAll": "Mostrar todas las páginas",
   "staleAsOf": "Reconectando… páginas a las {time}",
-  "watcherStopped": "Las carpetas de la Biblioteca de este proyecto contienen más de {limit} elementos. La que más tiene es {folder}/, por lo que Cowork ha dejado de vigilar estas carpetas en busca de cambios externos. Cada página se sigue comprobando al abrirla o guardarla. Elimina los elementos que no necesites y reinicia Cowork para que vuelva a vigilar las carpetas.",
+  "watcherStopped": "La carpeta {folder}/ contiene más de {limit} elementos, por lo que Cowork ha dejado de vigilarla en busca de cambios externos. Cada página se sigue comprobando al abrirla o guardarla. Elimina los elementos que no necesites y reinicia Cowork para que vuelva a vigilarla.",
+  "watcherStoppedLibraryFolder": "La carpeta de la biblioteca de este proyecto contiene más de {limit} elementos, por lo que Cowork ha dejado de vigilarla en busca de cambios externos. Cada página se sigue comprobando al abrirla o guardarla. Elimina los elementos que no necesites y reinicia Cowork para que vuelva a vigilarla.",
   "loadError": "No se ha podido cargar la biblioteca.",
   "pageLoadError": "No se ha podido cargar esta página.",
   "retry": "Reintentar",
@@ -67,7 +68,7 @@
     "sources": "Fuente"
   },
   "writers": {
-    "start_work": "Iniciar trabajo",
+    "start_work": "Planificación",
     "build": "Implementación",
     "review": "Revisión",
     "debug": "Depuración",
@@ -100,11 +101,13 @@
     "deleteKeepsFile": "Cowork elimina la página y todas sus versiones. Tu archivo se queda en la carpeta. No se puede deshacer.",
     "deleteFailed": "No se ha podido eliminar «{title}».",
     "deleteFileFailed": "No se ha podido eliminar «{title}» porque Cowork no ha podido quitar su archivo. La página sigue en Archivadas.",
+    "deleteFileKept": "No se ha podido eliminar «{title}» porque su archivo cambió y ahora se queda en la carpeta. La página sigue en Archivadas. Vuelve a eliminarla para quitar solo la página.",
     "emptyTitle": "No hay páginas archivadas.",
     "emptyDescription": "Una página que archives se queda aquí hasta que la elimines."
   },
   "file": {
     "missing": "{title}: falta su archivo en el disco.",
+    "missingCount": "{count, plural, one {Falta en el disco el archivo de # página.} other {Faltan en el disco los archivos de # páginas.}}",
     "restore": "Restaurar archivo",
     "remove": "Quitar de la biblioteca",
     "restoreFailed": "No se ha podido restaurar el archivo de «{title}».",
@@ -175,6 +178,7 @@
       "folderLink": "la carpeta de imágenes del proyecto es un enlace simbólico",
       "folderReadOnly": "la carpeta de imágenes del proyecto es de solo lectura",
       "folderNotAFolder": "la carpeta de imágenes del proyecto es un archivo, no una carpeta",
+      "folderMissing": "la carpeta de la biblioteca del proyecto no está",
       "inCode": "Las imágenes solo se pueden pegar fuera del código.",
       "pasted": "{name} · pegada · {size}",
       "kilobytes": "{size} KB",
@@ -346,9 +350,18 @@
     },
     "retry": "Reintentar",
     "askAgain": "Volver a preguntar",
+    "reopen": "Reabrir {agent}",
+    "reopening": "Reabriendo {agent}…",
+    "reopenOff": {
+      "transcript_missing": "Ya no está la transcripción de {agent}, así que no se puede reabrir. Envía tus notas al coordinador.",
+      "harness_missing": "El arnés de {agent} no está instalado en este portátil, así que no se puede reabrir. Envía tus notas al coordinador."
+    },
     "resolvedCount": "Resueltos ({count})",
     "retryFailed": "No se pudo enviar de nuevo. Inténtalo otra vez en un momento.",
-    "retryRefused": "Este envío no se puede repetir. Resuélvelo o devuelve sus notas a la bandeja."
+    "retryRefused": "Este envío no se puede repetir. Resuélvelo o devuelve sus notas a la bandeja.",
+    "reopenFailed": "No se pudo reabrir {agent}. Inténtalo otra vez en un momento.",
+    "reopenRefused": "Este envío no puede reabrir {agent}. Envíalo al coordinador, resuélvelo o devuelve sus notas a la bandeja.",
+    "reopenReturned": "{agent} no recibió tus notas. Volvieron a la bandeja de su página."
   },
   "trayDelivery": {
     "recipient": "Destinatario",
@@ -368,7 +381,8 @@
     "needs_you": "Necesita tu ayuda. Tus notas esperan en su cola de envío hasta que respondas.",
     "resume": "Está detenido. Al enviar se reanuda con tus notas.",
     "resumeWithCoordinator": "Está detenido. El envío reanuda primero al coordinador y luego al autor.",
-    "endedRecipient": "Ha terminado. Para reabrirlo hace falta tu confirmación.",
+    "endedRecipient": "Ha terminado. Tus notas esperan tu aprobación para reabrirlo.",
+    "harnessMissing": "Su arnés no está instalado en este portátil.",
     "held": "Tus notas esperan hasta que pueda recibirlas.",
     "oversize": "El mensaje tiene {length} caracteres. El límite es {limit}.",
     "previewFailed": "No se pudo comprobar la longitud del mensaje.",
@@ -383,6 +397,7 @@
     "waitingAnswer": "Esperando tu respuesta en {agent}.",
     "unavailable": "Este autor no está disponible.",
     "replaceDraft": "¿Reemplazar el borrador de inicio sin enviar por esta respuesta?",
+    "replaceReopenDraft": "¿Reemplazar tu mensaje sin enviar a {agent} por estas notas?",
     "transfer": "Enviar al coordinador"
   }
 }

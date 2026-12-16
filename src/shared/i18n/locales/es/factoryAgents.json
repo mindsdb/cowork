@@ -83,7 +83,7 @@
     "deleteRecordsOnceStopped": "Eliminar registros… (cuando se detenga)",
     "stop": "Detener",
     "stopHint": "Escribe una nota sobre dónde está y luego se detiene. Puedes reanudarlo cuando quieras.",
-    "signedOff": "Aprobado",
+    "signedOff": "Con visto bueno",
     "sentBack": "Devuelto"
   },
   "time": {
@@ -173,6 +173,7 @@
     "stopsNowAskCloses": "{count, plural, one {Se detiene ahora, sin escribir una nota, y su solicitud abierta se cierra. Sus hallazgos se quedan en este elemento de trabajo.} other {Se detiene ahora, sin escribir una nota, y sus solicitudes abiertas se cierran. Sus hallazgos se quedan en este elemento de trabajo.}}",
     "stopsNowAnyAskCloses": "Se detiene ahora, sin escribir una nota, y cualquier solicitud abierta se cierra. Sus hallazgos se quedan en este elemento de trabajo.",
     "keepsGoing": "El elemento de trabajo continúa. Puedes iniciar un nuevo {name} desde su página. Para detenerlo y reanudarlo más tarde, usa Detener.",
+    "runsAgain": "El elemento de trabajo continúa: su página se abre en el Iniciar del nuevo {name}, y el nuevo {name} empieza cuando lo pulsas. Para detenerlo y reanudarlo más tarde, usa Detener.",
     "coordinatorStopsNow": "Se detiene ahora, sin escribir una nota.",
     "coordinatorStopsNowAskCloses": "{count, plural, one {Se detiene ahora, sin escribir una nota, y su solicitud abierta se cierra.} other {Se detiene ahora, sin escribir una nota, y sus solicitudes abiertas se cierran.}}",
     "coordinatorStopsNowAnyAskCloses": "Se detiene ahora, sin escribir una nota, y cualquier solicitud abierta se cierra.",
@@ -268,5 +269,19 @@
     "wrongWriter": "El agente que escribió esta página ya no puede recibir estas notas.",
     "replacement": "Ya no está la transcripción. Inicia un agente nuevo en este mismo paso del elemento de trabajo.",
     "loading": "Leyendo la nota de reanudación…"
+  },
+  "add": {
+    "label": "Iniciar un agente en {title}",
+    "title": "Iniciar un agente en este elemento de trabajo",
+    "next": "Iniciar {agent}",
+    "after": "Tras el visto bueno de {agent}",
+    "afterHandoff": "Tras el traspaso de {agent}",
+    "starting": "Iniciando…",
+    "checking": "Comprobando…",
+    "checkFailed": "No se pudo comprobar",
+    "again": "Ejecutar {agent} de nuevo",
+    "replaces": "Sustituye la fila de {agent}",
+    "reconnecting": "{agent} se inicia cuando Cowork se vuelva a conectar. Inténtalo de nuevo entonces.",
+    "endAndRunAgain": "Finalizar y volver a ejecutar"
   }
 }

@@ -48,6 +48,7 @@
     "panes": "History, panes and the Terminal",
     "destinations": "Inbox, Agents, Library",
     "searchAll": "Search everything",
+    "startWork": "Start work",
     "capture": "Capture a to-do",
     "captureText": "Capture the selected text",
     "highlight": "Highlight the selected text",
@@ -226,7 +227,7 @@
     "capturedFrom": "Captured from"
   },
   "agents": {
-    "start_work": "Start work",
+    "start_work": "Plan",
     "build": "Build",
     "review": "Review",
     "debug": "Debug",
@@ -237,16 +238,16 @@
   "steps": {
     "draft": "Draft",
     "ticket_draft": "Ticket draft",
-    "sign_off": "Your sign-off",
+    "sign_off": "Sign-off",
     "create_ticket": "Create the ticket",
-    "plan": "Plan",
+    "plan": "Build plan",
     "code": "Code",
     "fix_plan": "Fix plan",
     "push_fixes": "Push fixes",
     "ask_for_reviews": "Ask for reviews",
     "reproduce": "Reproduce",
     "find_cause": "Find the cause",
-    "plan_fix": "Plan the fix",
+    "plan_fix": "Fix plan",
     "fix": "Fix",
     "verify": "Verify",
     "read_ask": "Read the ask",
@@ -272,7 +273,7 @@
     "general": "General"
   },
   "kind": {
-    "pickedByStartWork": "{kind}, picked by Start work",
+    "pickedByStartWork": "{kind}, picked by Plan",
     "change": "Change",
     "named": "Kind: {kind}",
     "fixed": "The kind of work can no longer change."
@@ -300,7 +301,7 @@
     "stopped": "Stopped",
     "interrupted": "Interrupted",
     "failed": "Failed",
-    "done": "Done"
+    "done": "Ended"
   },
   "partStates": {
     "proposed": "Proposed",
@@ -331,7 +332,8 @@
       "idle": "{agent} idle",
       "next": "{agent} next"
     },
-    "barWithStep": "{step}. {states}"
+    "barWithStep": "{step}. {states}",
+    "signedOff": "Signed off"
   },
   "rules": {
     "itemRules": "{count, plural, one {# rule} other {# rules}}",
@@ -446,7 +448,6 @@
     "standing": {
       "todo": "To-do"
     },
-    "groupDone": "Done",
     "cards": {
       "description": "Description",
       "findings": "Findings",
@@ -543,8 +544,7 @@
       "lineSignedOff": "{agent} is signed off. Start {next} when you’re ready.",
       "linePr": "{agent} opened PR #{number}. Start {next} when you’re ready.",
       "line": "Start {next} when you’re ready.",
-      "lineAgain": "Start {agent} again when you’re ready.",
-      "lineAgainStartWork": "Start again when you’re ready.",
+      "lineAgain": "Run {agent} again when you’re ready.",
       "button": "Start {agent}",
       "failed": "Couldn’t start {agent}.",
       "notNext": "{agent} isn’t this work item’s next agent.",
@@ -581,6 +581,11 @@
     },
     "mode": {
       "autoNote": "Auto answers only what opens from now on, and only on MindsHub. On your own sign-in or key, it still waits on you."
+    },
+    "startCard": {
+      "kind": "Kind",
+      "start": "Start work",
+      "failed": "Couldn’t start Plan. Try again."
     }
   },
   "todoPage": {
@@ -607,7 +612,15 @@
       "chat": "Captured from {source}’s chat, {day}",
       "aPage": "a Library page",
       "anAgent": "an agent"
-    }
+    },
+    "suggestion": {
+      "by": "Suggested by {coordinator}:",
+      "depths": {
+        "lean": "Lean",
+        "thorough": "Thorough"
+      }
+    },
+    "hintSuggested": "A to-do runs no agents. Start work opens the Start box with this note filled in and {coordinator}’s suggested picks in place."
   },
   "filters": {
     "kind": {

@@ -213,10 +213,16 @@
       "area": "영역형",
       "donut": "도넛형"
     },
+    "view": {
+      "label": "보기",
+      "chart": "차트",
+      "data": "데이터"
+    },
+    "labelColumn": "레이블",
     "inUnit": "단위: {unit}",
     "followsTable": "표가 바뀌면 함께 업데이트됨",
     "showTable": "원본 표 표시",
-    "makeTable": "데이터를 표로 변환",
+    "editsTable": "여기에서 편집하면 이 문서의 표가 바뀝니다.",
     "tableGone": "이 차트의 표가 더 이상 이 탭에 없습니다.",
     "noColumn": "원본 표에 ‘{column}’ 열이 없습니다.",
     "noNumbers": "아직 그릴 숫자가 없습니다.",

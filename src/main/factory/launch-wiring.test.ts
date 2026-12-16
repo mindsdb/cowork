@@ -71,13 +71,15 @@ import {
   folderExists, forkFactoryPtyHost, forkPtyChild, isOwnersLauncherScope, launchRecoveryStore, launchSidecarTarget, mainCheckoutRoot, QUIT_LIST_WAIT_MS,
   storeSidecarTarget,
   quitAskAgents, readPtyHostMessage, parsePlanRestartRequest, pushSendQueue, registerFactoryLaunchHandlers, registerFactoryLaunchIpc,
-  registerFactoryPlanRestartHandler, registerFactorySendQueueHandlers, registerFactoryResumeHandlers, registerFactoryTrayHandler, registerFactoryTrayRetryHandler, rememberPreflight,
+  registerFactoryPlanRestartHandler, registerFactorySendQueueHandlers, registerFactoryResumeHandlers, registerFactoryTrayHandler, registerFactoryTrayReopenHandlers,
+  registerFactoryTrayRetryHandler, rememberPreflight,
   spelledRealpath,
   type RestoreCards,
 } from './launch-wiring';
 import type { PlanRestart } from './plan-restart';
 import type { RestorableTabsResult } from './launch-client';
-import type { TrayRetrier, TraySender } from './tray-send';
+import type { TrayRetrier, TraySender, TrayTyping } from './tray-send';
+import type { TrayReopener } from './tray-reopen';
 import { createSendQueue, type SendQueue } from './send-queue';
 import type { TypingTerminal } from './launcher';
 import type { SendQueueSnapshot, SendTypeOutcome, SendTypeRequest } from '../../shared/factory-send-queue';
@@ -239,7 +241,7 @@ describe('the stopped agent resume IPC', () => {
 
   it('accepts a preview and confirmation from the current top frame alone', async () => {
     let current = true;
-    const resume = { replaceCoordinator: vi.fn(async () => ({ ok: true as const })), previewStoppedAgent: vi.fn(async () => null), continueStoppedAgent: vi.fn(async () => ({ ok: true as const })), typeWhenReady: vi.fn(async () => false) };
+    const resume = { replaceCoordinator: vi.fn(async () => ({ ok: true as const })), previewStoppedAgent: vi.fn(async () => null), continueStoppedAgent: vi.fn(async () => ({ ok: true as const })), typeWhenReady: vi.fn(async () => false), reopenTarget: vi.fn(async () => null) };
     registerFactoryResumeHandlers(resume, () => window, () => current);
     const preview = electron.handlers.get(IPC.FACTORY_RESUME_PREVIEW)!;
     const confirm = electron.handlers.get(IPC.FACTORY_RESUME_CONTINUE)!;
@@ -333,6 +335,8 @@ describe('the tray send IPC', () => {
     expect(electron.handlers.has(IPC.FACTORY_TRAY_RETRY)).toBe(true);
     expect(electron.handlers.has(IPC.FACTORY_TRAY_TRANSFER)).toBe(true);
     expect(electron.handlers.has(IPC.FACTORY_TRAY_ANTON_RECEIPT)).toBe(true);
+    expect(electron.handlers.has(IPC.FACTORY_TRAY_REOPEN)).toBe(true);
+    expect(electron.handlers.has(IPC.FACTORY_TRAY_REOPEN_SEND)).toBe(true);
     expect(electron.handlers.has(IPC.FACTORY_LAUNCH)).toBe(true);
   });
 
@@ -406,6 +410,49 @@ describe('the tray send IPC', () => {
         expect(await retryCall(fromTop, ...args)).toEqual({ kind: 'failed', failure: 'unavailable' });
       }
       expect(retry).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("a Proposed send's Reopen", () => {
+    const SESSION_ID = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
+    const reopenRequest = { harness: 'claude_code', sendId: 'ts_1', sessionId: SESSION_ID, pageId: 'pg_1', noteCount: 1, launchSeq: 41 } as const;
+    const sendRequest = { harness: 'anton', sendId: 'ts_1', sessionId: SESSION_ID, pageId: 'pg_1', noteCount: 1 } as const;
+    const invoke = (channel: string) => (event: object, ...args: unknown[]) => {
+      const handler = electron.handlers.get(channel);
+      if (!handler) throw new Error(`no ${channel} handler`);
+      return handler(event, ...args);
+    };
+    function registered() {
+      const reopen = vi.fn<TrayReopener>(async () => ({ kind: 'reopened' }));
+      const reopenSend = vi.fn<TrayTyping['reopenSend']>(async () => typed);
+      registerFactoryTrayReopenHandlers(reopen, reopenSend, () => window, () => true);
+      return { reopen, reopenSend };
+    }
+
+    it("reopens and sends a well-formed request from the main window's top frame, and answers a reopen refusal through", async () => {
+      const { reopen, reopenSend } = registered();
+      expect(await invoke(IPC.FACTORY_TRAY_REOPEN)(fromTop, reopenRequest)).toEqual({ kind: 'reopened' });
+      expect(reopen).toHaveBeenCalledWith(reopenRequest);
+      expect(await invoke(IPC.FACTORY_TRAY_REOPEN_SEND)(fromTop, { ...sendRequest, notes: [{ note_id: 'tn_1' }] })).toEqual(typed);
+      expect(reopenSend).toHaveBeenCalledWith(sendRequest);
+      reopenSend.mockResolvedValueOnce({ kind: 'reopen_refused', reason: 'go_used' });
+      expect(await invoke(IPC.FACTORY_TRAY_REOPEN_SEND)(fromTop, sendRequest)).toEqual({ kind: 'reopen_refused', reason: 'go_used' });
+    });
+
+    it('answers not_main_frame for a subframe and unavailable for a malformed request, and reopens and sends nothing', async () => {
+      const { reopen, reopenSend } = registered();
+      for (const channel of [IPC.FACTORY_TRAY_REOPEN, IPC.FACTORY_TRAY_REOPEN_SEND]) {
+        expect(await invoke(channel)({ senderFrame: { name: 'child' } }, reopenRequest)).toEqual({ kind: 'failed', failure: 'not_main_frame' });
+        expect(await invoke(channel)({ senderFrame: null }, reopenRequest)).toEqual({ kind: 'failed', failure: 'not_main_frame' });
+      }
+      for (const args of [[], [{ ...reopenRequest, harness: 'anton' }], [{ ...reopenRequest, launchSeq: 0 }], [{ ...reopenRequest, sessionId: 'x' }]]) {
+        expect(await invoke(IPC.FACTORY_TRAY_REOPEN)(fromTop, ...args)).toEqual({ kind: 'failed', failure: 'unavailable' });
+      }
+      for (const args of [[], [{ ...sendRequest, harness: 'terminal' }], [{ ...sendRequest, noteCount: 0 }]]) {
+        expect(await invoke(IPC.FACTORY_TRAY_REOPEN_SEND)(fromTop, ...args)).toEqual({ kind: 'failed', failure: 'unavailable' });
+      }
+      expect(reopen).not.toHaveBeenCalled();
+      expect(reopenSend).not.toHaveBeenCalled();
     });
   });
 });
@@ -986,6 +1033,35 @@ describe('the launch IPC', () => {
     registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => window, () => true, undefined, read);
     expect(await call(IPC.FACTORY_PERMISSION_READ, fromTop, { harness: 'claude_code', workingFolder: '/w/repo', baseRef: '--output=/tmp/x' }))
       .toMatchObject({ harness: 'claude_code', defaultMode: 'dontAsk', source: 'user', unreadable: null, sharedSettingsUnread: true });
+  });
+
+  /* The sidecar reads the agent config folders from its own environment,
+     so the Library folder row asks desktop main, which reads the tab
+     environment a launch gets, before its Save. */
+  it("answers the Library folder Save's refusal for a folder over the tab environment's agent config folders", async () => {
+    const tabEnv = vi.fn(async () => ({ HOME: '/Users/me', CLAUDE_CONFIG_DIR: '/Users/me/dotfiles/claude', CODEX_HOME: '/Users/me/codex-home' }));
+    registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => window, () => true, undefined, undefined, undefined, undefined, tabEnv);
+    expect(await call(IPC.FACTORY_LIBRARY_FOLDER_CHECK, fromTop, '/Users/me/dotfiles')).toBe('library_folder_memory_folder');
+    expect(await call(IPC.FACTORY_LIBRARY_FOLDER_CHECK, fromTop, '/Users/me/dotfiles/claude/projects')).toBe('library_folder_memory_folder');
+    expect(await call(IPC.FACTORY_LIBRARY_FOLDER_CHECK, fromTop, '/Users/me/codex-home/prompts')).toBe('library_folder_agent_config');
+    expect(await call(IPC.FACTORY_LIBRARY_FOLDER_CHECK, fromTop, '/Users/me/.agents')).toBe('library_folder_agent_config');
+    /* Beside them, and ~/.claude, which this shell moved. */
+    for (const folder of ['/Users/me/notes', '/Users/me/dotfiles-notes', '/Users/me/.claude']) {
+      expect(await call(IPC.FACTORY_LIBRARY_FOLDER_CHECK, fromTop, folder)).toBeNull();
+    }
+    expect(tabEnv).toHaveBeenCalledTimes(7);
+  });
+
+  it('checks no Library folder for a subframe, another window or a malformed folder', async () => {
+    const tabEnv = vi.fn(async () => ({ HOME: '/Users/me' }));
+    registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => window, () => true, undefined, undefined, undefined, undefined, tabEnv);
+    expect(await call(IPC.FACTORY_LIBRARY_FOLDER_CHECK, fromSubframe, '/Users/me/.claude')).toBeNull();
+    for (const folder of [undefined, null, 7, 'Users/me/.claude', '~/.claude', '/Users/me/.cl\0aude']) {
+      expect(await call(IPC.FACTORY_LIBRARY_FOLDER_CHECK, fromTop, folder)).toBeNull();
+    }
+    registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => window, () => false, undefined, undefined, undefined, undefined, tabEnv);
+    expect(await call(IPC.FACTORY_LIBRARY_FOLDER_CHECK, fromTop, '/Users/me/.claude')).toBeNull();
+    expect(tabEnv).not.toHaveBeenCalled();
   });
 
   it('reads no permission for a subframe, another window or a malformed request', async () => {

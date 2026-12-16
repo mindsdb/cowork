@@ -5,7 +5,8 @@
   "emptyDescription": "Hier erscheint eine Seite, wenn ein Agent sie schreibt oder Sie eine hinzufügen.",
   "showAll": "Alle Seiten anzeigen",
   "staleAsOf": "Verbindung wird wiederhergestellt… Seiten mit Stand {time}",
-  "watcherStopped": "Die Bibliotheksordner dieses Projekts enthalten über {limit} Einträge, die meisten davon in {folder}/. Deshalb überwacht Cowork sie nicht mehr auf externe Änderungen. Jede Seite wird beim Öffnen und Speichern weiterhin geprüft. Entfernen Sie nicht benötigte Einträge und starten Sie Cowork neu, um die Überwachung fortzusetzen.",
+  "watcherStopped": "Der Ordner {folder}/ enthält über {limit} Einträge, deshalb überwacht Cowork ihn nicht mehr auf externe Änderungen. Jede Seite wird beim Öffnen und Speichern weiterhin geprüft. Entfernen Sie nicht benötigte Einträge und starten Sie Cowork neu, um die Überwachung fortzusetzen.",
+  "watcherStoppedLibraryFolder": "Der Bibliotheksordner dieses Projekts enthält über {limit} Einträge, deshalb überwacht Cowork ihn nicht mehr auf externe Änderungen. Jede Seite wird beim Öffnen und Speichern weiterhin geprüft. Entfernen Sie nicht benötigte Einträge und starten Sie Cowork neu, um die Überwachung fortzusetzen.",
   "loadError": "Die Bibliothek konnte nicht geladen werden.",
   "pageLoadError": "Diese Seite konnte nicht geladen werden.",
   "retry": "Erneut versuchen",
@@ -67,7 +68,7 @@
     "sources": "Quelle"
   },
   "writers": {
-    "start_work": "Arbeit starten",
+    "start_work": "Planung",
     "build": "Umsetzung",
     "review": "Prüfung",
     "debug": "Fehlersuche",
@@ -100,11 +101,13 @@
     "deleteKeepsFile": "Cowork entfernt die Seite und jede Version. Ihre Datei bleibt im Ordner. Das lässt sich nicht rückgängig machen.",
     "deleteFailed": "„{title}“ konnte nicht gelöscht werden.",
     "deleteFileFailed": "„{title}“ konnte nicht gelöscht werden, weil Cowork die Datei nicht entfernen konnte. Die Seite bleibt unter Archiviert.",
+    "deleteFileKept": "„{title}“ konnte nicht gelöscht werden, weil sich die Datei geändert hat und nun im Ordner bleibt. Die Seite bleibt unter Archiviert. Löschen Sie sie erneut, um nur die Seite zu entfernen.",
     "emptyTitle": "Keine archivierten Seiten.",
     "emptyDescription": "Eine Seite, die Sie archivieren, bleibt hier, bis Sie sie löschen."
   },
   "file": {
     "missing": "{title}: Die zugehörige Datei fehlt auf dem Datenträger.",
+    "missingCount": "{count, plural, one {Die Datei von # Seite fehlt auf dem Datenträger.} other {Die Dateien von # Seiten fehlen auf dem Datenträger.}}",
     "restore": "Datei wiederherstellen",
     "remove": "Aus der Bibliothek entfernen",
     "restoreFailed": "Die Datei von „{title}“ konnte nicht wiederhergestellt werden.",
@@ -175,6 +178,7 @@
       "folderLink": "der Bilderordner des Projekts ist ein symbolischer Link",
       "folderReadOnly": "der Bilderordner des Projekts ist schreibgeschützt",
       "folderNotAFolder": "der Bilderordner des Projekts ist eine Datei, kein Ordner",
+      "folderMissing": "der Bibliotheksordner des Projekts ist nicht vorhanden",
       "inCode": "Bilder lassen sich nur außerhalb von Code einfügen.",
       "pasted": "{name} · eingefügt · {size}",
       "kilobytes": "{size} KB",
@@ -346,9 +350,18 @@
     },
     "retry": "Erneut versuchen",
     "askAgain": "Erneut fragen",
+    "reopen": "{agent} wieder öffnen",
+    "reopening": "{agent} wird wieder geöffnet…",
+    "reopenOff": {
+      "transcript_missing": "Das Protokoll von {agent} fehlt, daher lässt es sich nicht wieder öffnen. Senden Sie Ihre Notizen an den Koordinator.",
+      "harness_missing": "Das Harness von {agent} ist auf diesem Laptop nicht installiert, daher lässt es sich nicht wieder öffnen. Senden Sie Ihre Notizen an den Koordinator."
+    },
     "resolvedCount": "Erledigt ({count})",
     "retryFailed": "Konnte nicht erneut gesendet werden. Versuche es gleich noch einmal.",
-    "retryRefused": "Diese Sendung kann nicht erneut gesendet werden. Markiere sie als erledigt oder hole ihre Notizen zurück in die Ablage."
+    "retryRefused": "Diese Sendung kann nicht erneut gesendet werden. Markiere sie als erledigt oder hole ihre Notizen zurück in die Ablage.",
+    "reopenFailed": "{agent} konnte nicht wieder geöffnet werden. Versuche es gleich noch einmal.",
+    "reopenRefused": "Diese Sendung kann {agent} nicht wieder öffnen. Senden Sie sie an den Koordinator, markieren Sie sie als erledigt oder holen Sie ihre Notizen zurück in die Ablage.",
+    "reopenReturned": "{agent} hat Ihre Notizen nicht erhalten. Sie liegen wieder in der Ablage ihrer Seite."
   },
   "trayDelivery": {
     "recipient": "Empfänger",
@@ -368,7 +381,8 @@
     "needs_you": "Benötigt Ihre Eingabe. Die Notizen warten in der Sendewarteschlange, bis Sie antworten.",
     "resume": "Gestoppt. Senden setzt den Agenten mit den Notizen fort.",
     "resumeWithCoordinator": "Gestoppt. Senden setzt zuerst den Koordinator und dann den Autor fort.",
-    "endedRecipient": "Beendet. Zum Wiederöffnen ist Ihre Zustimmung nötig.",
+    "endedRecipient": "Beendet. Ihre Notizen warten auf Ihre Genehmigung zum Wiederöffnen.",
+    "harnessMissing": "Sein Harness ist auf diesem Laptop nicht installiert.",
     "held": "Ihre Notizen warten, bis Eingaben möglich sind.",
     "oversize": "Die Nachricht enthält {length} Zeichen. Das Limit beträgt {limit}.",
     "previewFailed": "Die Nachrichtenlänge konnte nicht geprüft werden.",
@@ -378,11 +392,12 @@
     "unknown": "Der Kontext des Autors konnte nicht geprüft werden. Senden bleibt verfügbar.",
     "reconnecting": "Verbindung wird wiederhergestellt… Stand {time}",
     "context": "Kontext des Autors",
-    "start": "Arbeit beginnen",
+    "start": "Arbeit starten",
     "typedChat": "In den Chat von Anton eingegeben",
     "waitingAnswer": "Wartet auf Ihre Antwort in {agent}.",
     "unavailable": "Dieser Verfasser ist nicht verfügbar.",
     "replaceDraft": "Ihren ungesendeten Startentwurf durch diese Antwort ersetzen?",
+    "replaceReopenDraft": "Ihre nicht gesendete Nachricht an {agent} durch diese Notizen ersetzen?",
     "transfer": "An den Koordinator senden"
   }
 }

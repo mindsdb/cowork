@@ -1,14 +1,15 @@
 import type { LaunchAnswer } from '../../../../shared/factory-launch';
 import {
-  CLAUDE_EFFORT_LEVELS, ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, START_HARNESSES, WORK_KINDS, harnessOffers,
-  isServiceHarness, proposesFirstAgent, readDraftPr, type AnswerRefusal, type AnsweredPick, type AntonReopenReason, type ClaudeEffortLevel, type DraftPr,
+  ANTON_REOPEN_REASONS, KIND_CHANGED_REOPEN, CLAUDE_EFFORT_LEVELS, ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, REPORT_WRITTEN_KIND, START_HARNESSES,
+  WORK_KINDS, harnessOffers, isOneOf, isServiceHarness, proposesFirstAgent, readDraftPr, type AnswerRefusal, type AnsweredPick, type AntonReopenReason, type ClaudeEffortLevel, type DraftPr,
   type EnginePermissionMode, type HarnessEffort, type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent, type MemoryLevel,
-  type ProposalLaunchMode, type StandardKind, type StartHarness, type WorkKind, type WorkItemChangeOutcome, type WorkItemChangeRefusal,
+  type ProposalLaunchMode, type StandardKind, type StartHarness, type TrayReopenGoAnswer, type WorkKind, type WorkItemChangeOutcome, type WorkItemChangeRefusal,
 } from '../../../../shared/factory-contract';
 import type { SendReturnCause, SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import type { StartLineHeads } from '../../../../shared/factory-start-line';
 import { HARNESSES } from '../health/coverage';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
+import { PAGE_ACTOR_KINDS, type WrittenVersion } from '../library/pages';
 import type { WorkItem } from '../workItems';
 import type { SuggestedPick } from '../start/suggestedPick';
 
@@ -39,6 +40,26 @@ export type AskTerminalReason = typeof ASK_TERMINAL_REASONS[number];
  * those. */
 export const ASK_REOPEN_REASONS = [...LAUNCH_FAILED_REASONS, 'permission_changed', 'own_login_changed', 'mindshub_cost_records_pending'] as const;
 export type AskReopenReason = typeof ASK_REOPEN_REASONS[number];
+/** The sidecar reopened a first start with no go on the work item's new kind
+ * (`reopen_for_kind` in cowork-server's cowork/factory/first_start.py). The
+ * card names no failure for it: Start work's card that waits for the user's
+ * Start stays that card (PreparedStartCard). */
+export { KIND_CHANGED_REOPEN };
+/** Any other reason the sidecar reopened the ask for, which this build
+ * doesn't know: the ask still reads as reopened, and no card names why. */
+export const OTHER_REOPEN_REASON = 'other';
+/** Why the sidecar reopened an ask, as the window reads `launch_failure_reason`. */
+export type LaunchReopenReason = AskReopenReason | AntonReopenReason | typeof KIND_CHANGED_REOPEN | typeof OTHER_REOPEN_REASON;
+const KNOWN_REOPEN_REASONS: readonly LaunchReopenReason[] = [...ASK_REOPEN_REASONS, ...ANTON_REOPEN_REASONS, KIND_CHANGED_REOPEN];
+
+/** The ask's `launch_failure_reason` as the window reads it: null for none,
+ * a reason this build names, or `other` for any other text. A value that
+ * isn't text throws MalformedBody, as the rest of the ask does. */
+export function parseReopenReason(value: unknown): LaunchReopenReason | null {
+  if (value === undefined || value === null || value === '') return null;
+  if (typeof value !== 'string') throw new MalformedBody();
+  return isOneOf(KNOWN_REOPEN_REASONS, value) ? value : OTHER_REOPEN_REASON;
+}
 
 /** Mirrored in cowork-server's cowork/factory/ask_records.py as
  * AskOption. One choice of a question. */
@@ -242,9 +263,9 @@ export interface FactoryAsk {
   /** The pick the user started the agent with, on a next-agent ask whose
    * Start recorded a go. Only the answers route sends it. */
   go_pick?: AnsweredPick | null;
-  launch_failure_reason?: AskReopenReason | AntonReopenReason | null;
+  launch_failure_reason?: LaunchReopenReason | null;
   plan?: string | null;
-  /** The latest estimate wording on this plan ask. Older sidecars omit it. */
+  /** The wording saved with this plan approval, including an Anton native question. Older sidecars omit it. */
   estimate_text?: string | null;
   parts?: { label: string; behavior: string; repository_ids: string[]; low_hours: number; high_hours: number; effort?: string | null }[];
   questions: AskQuestion[];
@@ -559,7 +580,7 @@ export type ClaudeAskProposal = Extract<AskProposal, { harness: 'claude_code' }>
 
 /** A proposal the next-agent card shows with its picks: Claude Code on the
  * user's own sign-in, or Codex through the engine. A hand-off's next agent
- * and a Draft's first agent (Start work, PR review) start on Start. A
+ * and a Draft's first agent (Plan, PR review) start on Start. A
  * coordinator's proposal of a later agent (Build, Review, Debug, Answer) on
  * Claude Code shows with `startable` false: that agent starts from the
  * hand-off its work item's current agent sends, and the card's Start turns on
@@ -671,6 +692,56 @@ export function agentProposal(ask: FactoryAsk): AgentProposal | null {
     this build doesn't know reads as none, so no producer's card claims it. */
 export function askSource(value: unknown): FactoryEventSource | null {
   return EVENT_SOURCES.find(source => source === value) ?? null;
+}
+
+/** A `report.written` event: a version a session saved to a Library page,
+ * as cowork-server's ReportWritten event (cowork/factory/events.py) carries
+ * it. `work_item_id` and `source` come from the event's envelope, and the
+ * rest from its data (ReportWrittenData). The work item is the page's, or
+ * the one of an agent started to update the page, which saves under its own
+ * work item. */
+export interface ReportWritten extends Omit<WrittenVersion, 'version'> {
+  work_item_id: string | null;
+  /** The event's producer; null when the frame names none, or one this build doesn't know (askSource). */
+  source: FactoryEventSource | null;
+  page_id: string;
+  /** The page's kind, such as `findings`, or `note` for an append to a work
+   * item's description; null when the frame names none. */
+  report_kind: string | null;
+  /** The version the save made; null on an event stored before events carried versions. */
+  version: number | null;
+}
+
+/* A page version: a whole number from 1. */
+function isPageVersion(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) >= 1;
+}
+
+/* A field that may be left out or null, else a non-empty string. */
+function optionalText(value: unknown): value is string | null | undefined {
+  return value == null || (typeof value === 'string' && value !== '');
+}
+
+/** The `report.written` event a stream frame carries, or null when the frame
+ * is of another kind or its fields don't match ReportWritten, which every
+ * reader then ignores: a frame whose data isn't an object or names no page,
+ * and a work item, a kind or a version of the wrong type. A
+ * `concurrent_actor` this build doesn't know, as from an older or newer
+ * sidecar, reads as null, so the page says only that two saves raced. */
+export function parseReportWritten(frame: unknown): ReportWritten | null {
+  if (typeof frame !== 'object' || frame === null) return null;
+  const { kind, work_item_id: workItem, source, data } = frame as Record<string, unknown>;
+  if (kind !== REPORT_WRITTEN_KIND || typeof data !== 'object' || data === null || Array.isArray(data)) return null;
+  const {
+    page_id: page, report_kind: reportKind, version, concurrent_with: raced, concurrent_actor: actor, actor_name: actorName,
+  } = data as Record<string, unknown>;
+  if (typeof page !== 'string' || !page || !optionalText(workItem) || !optionalText(reportKind)
+    || !(version == null || isPageVersion(version)) || !(raced == null || isPageVersion(raced))) return null;
+  return {
+    work_item_id: workItem ?? null, source: askSource(source), page_id: page, report_kind: reportKind ?? null,
+    version: version ?? null, concurrent_with: raced ?? null, concurrent_actor: isOneOf(PAGE_ACTOR_KINDS, actor) ? actor : null,
+    actor_name: typeof actorName === 'string' && actorName ? actorName : null,
+  };
 }
 
 /** The open hand-off a coordinator's proposal of a later agent starts through:
@@ -875,7 +946,9 @@ export type FactoryAnswerBody = { decision: 'allow_once' | 'deny' | 'allow_rule'
   | { decision: 'keep' | 'revert'; external_version_id: string }
   | { retry: true }
   | { items: { index: number; decision: 'save' | 'drop'; text?: string; rule_kind?: RuleKind }[] }
-  | ChangeAnswer;
+  | ChangeAnswer
+  /* A Proposed tray send's Reopen, the go its writer_reopen ask records. */
+  | TrayReopenGoAnswer;
 
 /** A change card's answer, told from a rule card's by its rows' `apply`. */
 export function isChangeAnswer(body: AskAnswer): body is ChangeAnswer {

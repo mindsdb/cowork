@@ -165,11 +165,11 @@ test: ## test Comments, Factory Projects, health, the Factory window, the Librar
 	  tests/factory/test_engine_plan_go.py \
 	  tests/factory/test_session_end.py tests/factory/test_hosted_tab_end.py \
 	  tests/factory/test_permission_setting.py tests/factory/test_go_records.py \
-	  tests/factory/test_coordinator*.py tests/factory/test_new_work_coordinator.py tests/test_factory_version.py \
+	  tests/factory/test_coordinator*.py tests/factory/test_work_item_suggest.py tests/test_factory_version.py \
 	  tests/factory/test_worktrees.py tests/factory/test_branch_worktrees.py \
 	  tests/factory/test_worktree_roots.py tests/factory/test_worktree_cleanup.py tests/factory/test_worktree_folder_settings.py tests/factory/test_factory_worktree_folder_lifecycle.py \
 	  tests/factory/test_handoffs.py tests/factory/test_handoff_answers.py tests/factory/test_handoff_engine_roles.py \
-	  tests/factory/test_plan_estimates.py tests/factory/test_review_finding_counts.py tests/factory/test_work_item_took.py \
+	  tests/factory/test_plan_estimates.py tests/factory/test_plan_estimate_storage.py tests/factory/test_review_finding_counts.py tests/factory/test_work_item_took.py \
 	  tests/factory/test_next_agent_http.py tests/factory/test_next_agent_both_ways.py \
 	  tests/factory/test_worktree_ports.py tests/test_coding_repository_setup.py \
 	  tests/factory/test_pr_attribution.py tests/factory/test_pr_records.py tests/factory/test_ask_http.py \

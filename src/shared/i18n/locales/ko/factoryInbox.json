@@ -48,6 +48,7 @@
     "panes": "기록, 창 및 터미널",
     "destinations": "받은 편지함, 에이전트, 라이브러리",
     "searchAll": "전체 검색",
+    "startWork": "작업 시작",
     "capture": "할 일 기록",
     "captureText": "선택한 텍스트 기록",
     "highlight": "선택한 텍스트 강조 표시",
@@ -226,7 +227,7 @@
     "capturedFrom": "가져온 곳"
   },
   "agents": {
-    "start_work": "작업 시작",
+    "start_work": "기획",
     "build": "구현",
     "review": "검토",
     "debug": "디버그",
@@ -237,16 +238,16 @@
   "steps": {
     "draft": "초안",
     "ticket_draft": "티켓 초안",
-    "sign_off": "내 승인",
+    "sign_off": "최종 승인",
     "create_ticket": "티켓 만들기",
-    "plan": "계획",
+    "plan": "구현 계획",
     "code": "코드",
     "fix_plan": "수정 계획",
     "push_fixes": "수정 푸시",
     "ask_for_reviews": "리뷰 요청",
     "reproduce": "재현",
     "find_cause": "원인 찾기",
-    "plan_fix": "수정 계획 세우기",
+    "plan_fix": "수정 계획",
     "fix": "수정",
     "verify": "검증",
     "read_ask": "요청 읽기",
@@ -272,7 +273,7 @@
     "general": "일반"
   },
   "kind": {
-    "pickedByStartWork": "{kind}(작업 시작이 선택)",
+    "pickedByStartWork": "{kind}(‘기획’이 선택)",
     "change": "변경",
     "named": "유형: {kind}",
     "fixed": "작업 유형을 더 이상 변경할 수 없습니다."
@@ -300,7 +301,7 @@
     "stopped": "중지됨",
     "interrupted": "중단됨",
     "failed": "실패",
-    "done": "완료"
+    "done": "종료됨"
   },
   "partStates": {
     "proposed": "제안됨",
@@ -331,7 +332,8 @@
       "idle": "{agent}: 대기 중",
       "next": "{agent}: 다음"
     },
-    "barWithStep": "{step}. {states}"
+    "barWithStep": "{step}. {states}",
+    "signedOff": "최종 승인됨"
   },
   "rules": {
     "itemRules": "규칙 {count, plural, other {#}}개",
@@ -446,7 +448,6 @@
     "standing": {
       "todo": "할 일"
     },
-    "groupDone": "완료",
     "cards": {
       "description": "설명",
       "findings": "조사 결과",
@@ -540,27 +541,26 @@
     "start": {
       "label": "다음 에이전트",
       "lineSignedOffPr": "{agent}이(가) PR #{number}을(를) 열었고 승인하셨습니다. 준비되면 {next}을(를) 시작하세요.",
-      "lineSignedOff": "{agent} 승인이 완료되었습니다. 준비되면 {next}을(를) 시작하세요.",
+      "lineSignedOff": "{agent} 최종 승인이 완료되었습니다. 준비되면 {next}을(를) 시작하세요.",
       "linePr": "{agent}이(가) PR #{number}을(를) 열었습니다. 준비되면 {next}을(를) 시작하세요.",
       "line": "준비되면 {next}을(를) 시작하세요.",
-      "lineAgain": "준비되면 {agent}을(를) 다시 시작하세요.",
-      "lineAgainStartWork": "준비되면 다시 시작하세요.",
+      "lineAgain": "준비되면 {agent}을(를) 다시 실행하세요.",
       "button": "{agent} 시작",
       "failed": "{agent}을(를) 시작할 수 없습니다.",
       "notNext": "{agent}은(는) 이 작업 항목의 다음 에이전트가 아닙니다.",
       "redoUnavailable": "{agent}을(를) 다시 실행할 수 없습니다. 마지막 세션의 기록이 삭제되었습니다.",
       "goPending": "{agent}이(가) 이미 시작 중입니다.",
       "running": "{agent}이(가) 아직 실행 중입니다.",
-      "signOffRequired": "{agent}을(를) 시작하기 전에 {first}의 초안을 승인하세요.",
+      "signOffRequired": "{agent}을(를) 시작하기 전에 {first}의 초안을 최종 승인하세요.",
       "draftPrDue": "{agent}이(가) 먼저 초안 PR을 여는 중입니다.",
       "refused": "Cowork가 {agent}을(를) 시작하지 않았습니다."
     },
     "signOff": {
-      "open": "{agent} 승인 열기",
-      "failed": "{agent} 승인을 열 수 없습니다.",
-      "signedOff": "{agent}은(는) 이미 승인되었습니다.",
+      "open": "{agent} 최종 승인 열기",
+      "failed": "{agent} 최종 승인을 열 수 없습니다.",
+      "signedOff": "{agent}은(는) 이미 최종 승인되었습니다.",
       "notCurrent": "{agent}은(는) 이 작업 항목의 현재 에이전트가 아닙니다.",
-      "noStep": "{agent}에는 승인 단계가 없습니다.",
+      "noStep": "{agent}에는 최종 승인 단계가 없습니다.",
       "nextStarting": "{agent} 다음 에이전트가 이미 시작 중입니다."
     },
     "draft": {
@@ -581,6 +581,11 @@
     },
     "mode": {
       "autoNote": "자동은 지금부터 열리는 항목에만 답하며, MindsHub에서만 작동합니다. 본인의 로그인이나 키에서는 계속 사용자를 기다립니다."
+    },
+    "startCard": {
+      "kind": "종류",
+      "start": "작업 시작",
+      "failed": "‘기획’을 시작하지 못했습니다. 다시 시도하세요."
     }
   },
   "todoPage": {
@@ -607,7 +612,15 @@
       "chat": "{source}의 채팅에서 가져옴, {day}",
       "aPage": "라이브러리 페이지",
       "anAgent": "에이전트"
-    }
+    },
+    "suggestion": {
+      "by": "{coordinator}의 추천:",
+      "depths": {
+        "lean": "가볍게",
+        "thorough": "꼼꼼하게"
+      }
+    },
+    "hintSuggested": "할 일은 에이전트를 실행하지 않습니다. 작업 시작을 누르면 이 메모와 {coordinator}이(가) 추천한 선택이 채워진 시작 상자가 열립니다."
   },
   "filters": {
     "kind": {
@@ -716,7 +729,7 @@
       "next_agent": "{agent}이(가) 완료했습니다. 다음은 {other_agent}입니다.",
       "next_agent_final": "{agent}이(가) 완료했습니다",
       "next_agent_ended": "{agent}이(가) 인계 없이 종료되었습니다",
-      "sign_off": "{agent}이(가) 승인을 요청합니다",
+      "sign_off": "{agent}이(가) 최종 승인을 요청합니다",
       "reaches_people": "{agent}이(가) 다음을 요청합니다: {target}",
       "draft_pr": "{agent}이(가) {target}을(를) 푸시하고 {repo}에 초안 PR을 열도록 요청합니다"
     },

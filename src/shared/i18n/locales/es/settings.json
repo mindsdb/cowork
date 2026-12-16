@@ -576,16 +576,6 @@
         "saved": "Guardado"
       }
     },
-    "newWork": {
-      "title": "Trabajo nuevo",
-      "coordinator": {
-        "label": "Usar un coordinador para el trabajo nuevo",
-        "description": "Iniciar también inicia el coordinador del proyecto, o reanuda uno detenido, antes de Start work.",
-        "readFailed": "No se pudo leer el ajuste del coordinador.",
-        "retry": "Reintentar",
-        "saveFailed": "No se pudo guardar el ajuste del coordinador. Inténtalo de nuevo."
-      }
-    },
     "howWorkRuns": {
       "title": "Cómo avanza el trabajo",
       "suggestPicks": {
@@ -594,7 +584,7 @@
       },
       "mode": {
         "label": "Modo para nuevos elementos de trabajo",
-        "description": "Manual te espera en cada solicitud. Automático inicia cada siguiente agente con sus opciones sugeridas, aprueba los planes de Build, Debug y Review y da el visto bueno a su trabajo, y responde una pregunta con la opción que sugiere su agente. Te espera para el borrador de Iniciar trabajo, para lo que llega a otras personas, para una solicitud que sus reglas no cubren y ante un fallo. Automático solo funciona en MindsHub: no inicia ningún agente con tu propio inicio de sesión de Claude o ChatGPT y no responde nada de lo que pregunte un agente así."
+        "description": "Manual te espera en cada solicitud. Automático inicia cada siguiente agente con sus opciones sugeridas, aprueba los planes de Build, Debug y Review y da el visto bueno a su trabajo, y responde una pregunta con la opción que sugiere su agente. Te espera para el borrador de Planificación, para lo que llega a otras personas, para una solicitud que sus reglas no cubren y ante un fallo. Automático solo funciona en MindsHub: no inicia ningún agente con tu propio inicio de sesión de Claude o ChatGPT y no responde nada de lo que pregunte un agente así."
       },
       "readFailed": "No se pudieron leer los ajustes de trabajo.",
       "retry": "Reintentar",

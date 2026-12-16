@@ -100,6 +100,34 @@ describe('open asks as rows', () => {
     expect(onAnswer).toHaveBeenCalledOnce();
   });
 
+  /* The sidecar refuses Start work's Sign off while the work item's
+     description can't take the draft. A resend gets the same refusal until
+     the user fixes the description, so the row offers Details, whose Sign off
+     stays on for the try after the fix. */
+  it.each([
+    ['page_file_link', 'The work item’s description file is a link, so Sign off can’t add the draft to it. Replace the link with the file, then sign off again.'],
+    ['invalid_argument', 'The work item’s description would be over 2 MB with the draft added, so Sign off can’t add the draft to it. Shorten the description and sign off again, or send the draft back for a shorter one.'],
+  ])("shows Start work's refused Sign off (%s) as an error with Details and no Retry, and signs off from Details", async (reason, message) => {
+    const draft = ask('draft', {
+      kind: 'sign_off', session_id: 'start-1', work_item_id: 'wi_1', opened_seq: 16, agent_name: 'Start work',
+      summary: '# Add retry to the sync job\n\nThe sync job fails on the first `503`.',
+      handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false },
+    });
+    const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {})
+      .mockRejectedValueOnce(new AskAnswerRefused(409, null, null, reason));
+    render(rows([draft], onAnswer));
+    fireEvent.click(within(askRow(/Add retry to the sync job$/)).getByRole('button', { name: 'Sign off' }));
+    const error = await screen.findByRole('group', { name: 'Error ' + message });
+    expect(within(error).getAllByRole('button').map(button => button.textContent)).toEqual(['Details']);
+    const details = await openDetails(/^Error /);
+    expect(details.getByRole('alert').textContent).toBe(message);
+    expect(onAnswer).toHaveBeenCalledOnce();
+    fireEvent.click(details.getByRole('button', { name: 'Sign off' }));
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(2));
+    expect(onAnswer).toHaveBeenLastCalledWith('draft', { decision: 'sign_off', opened_seq: 16 });
+    await waitFor(() => expect(details.queryByRole('alert')).toBeNull());
+  });
+
   it("puts the notification's ask first among the asks", () => {
     const older = command('older', 'touch older.txt', { opened_at: minutesAgo(10) });
     const newer = command('newer', 'touch newer.txt', { opened_at: minutesAgo(1) });
@@ -226,6 +254,97 @@ describe("a row's Details", () => {
   });
 });
 
+/* The Inbox list draws a hand-off as a card. One that proposes its next
+   agent asks its summary's one line alone, so a summary of any length leaves
+   the Start box right under the question. A Hand-off fold under the Start
+   box holds the whole summary, as the row's Details does (a row's Details,
+   above). */
+describe("a next-agent hand-off's card", () => {
+  const card = (fields: Partial<FactoryAsk>) => {
+    render(<FactoryAskCards asks={[handoff(fields)]} onAnswer={vi.fn(async () => {})} onOpenTerminal={vi.fn()} />);
+    return screen.getByRole('article');
+  };
+  const DRAFT = '# Add retry to the sync job\n\nThe sync job fails on the first `503`.\n\n## Acceptance\n\n- The job retries three times.';
+
+  it.each([
+    ['Start work hands off to Answer, named by its TLDR line', {}, 'Start Answer?', /^The parser keeps line breaks in summary\.$/, ['What changed', 'Tests pass']],
+    ['Build hands off to Review, named by its heading', { summary: DRAFT, handoff: { kind: 'next', flow_agent: 'build', report_written: true },
+      proposal: { ...handoff().proposal!, flow_agent: 'review', start_line: 'Review work item 1.' } },
+    'Start Review?', /^Add retry to the sync job$/, ['The sync job fails', 'Acceptance', 'retries three times']],
+  ] as const)('asks the one line alone when %s, and puts Start under it', async (_who, fields, next, line, rest) => {
+    const article = card(fields as Partial<FactoryAsk>);
+    expect([...article.querySelectorAll('h3')].map(heading => heading.textContent)).toEqual([next, expect.stringMatching(line)]);
+    const question = article.querySelector<HTMLElement>('h3[id$="-summary"]')!;
+    expect(question).toHaveTextContent(line);
+    expect(article.querySelector('.factory-ask__summary')).toBeNull();
+    /* Start follows the question, and no other text of the summary is in the card to come before it. */
+    const start = await within(article).findByRole('button', { name: /^Start/ });
+    expect(question.compareDocumentPosition(start) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    for (const words of rest) expect(article).not.toHaveTextContent(words);
+  });
+
+  const fold = (article: HTMLElement, expanded: boolean) => within(article).getByRole('button', { name: 'Hand-off', expanded });
+  const follows = (first: Node, second: Node) => Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it('folds the summary under Start, closed until the user opens it', async () => {
+    const article = card({});
+    const start = await within(article).findByRole('button', { name: /^Start/ });
+    const toggle = fold(article, false);
+    expect(follows(start, toggle)).toBe(true);
+    expect(toggle).not.toHaveAttribute('aria-controls');
+    expect(article.querySelector('.factory-ask__summary')).toBeNull();
+    expect(article).not.toHaveTextContent('What changed');
+  });
+
+  it('opens the summary as Markdown in the box a sign-off card scrolls its text in, under Start', async () => {
+    const article = card({});
+    const start = await within(article).findByRole('button', { name: /^Start/ });
+    await userEvent.click(fold(article, false));
+    const toggle = fold(article, true);
+    const box = article.querySelector<HTMLElement>('.factory-ask__summary')!;
+    expect(box).toHaveClass('factory-ask-details__text');
+    expect(toggle).toHaveAttribute('aria-controls', box.id);
+    expect(follows(start, box)).toBe(true);
+    /* The summary as Markdown. Its TLDR line, which names it last, stays in it, as on a sign-off's card. */
+    const text = within(box);
+    expect(text.getByRole('heading', { name: 'What changed' })).toBeVisible();
+    expect(text.getAllByRole('listitem').map(item => item.textContent)).toEqual(['Parser keeps line breaks', 'Tests pass']);
+    expect(text.getByText('Parser').tagName).toBe('STRONG');
+    expect(text.getAllByText('line breaks').map(node => node.tagName)).toEqual(['CODE', 'STRONG']);
+    expect(box).toHaveTextContent(/TLDR; The parser keeps line breaks in summary\.$/);
+    expect(box).not.toHaveTextContent('**');
+    /* Start stays in the card, still enabled, and the fold closes again. */
+    expect(within(article).getByRole('button', { name: /^Start/ })).toBe(start);
+    await userEvent.click(toggle);
+    expect(fold(article, false)).toBe(toggle);
+    expect(article.querySelector('.factory-ask__summary')).toBeNull();
+  });
+
+  /* As a sign-off's card does under its question, the card says the line once. */
+  it('leaves the line the question says out of the summary it opens', async () => {
+    const article = card({ summary: DRAFT, handoff: { kind: 'next', flow_agent: 'build', report_written: true },
+      proposal: { ...handoff().proposal!, flow_agent: 'review', start_line: 'Review work item 1.' } });
+    await within(article).findByRole('button', { name: /^Start/ });
+    await userEvent.click(fold(article, false));
+    const box = article.querySelector<HTMLElement>('.factory-ask__summary')!;
+    const question = article.querySelector<HTMLElement>('h3[id$="-summary"]')!;
+    expect(question).toHaveTextContent(/^Add retry to the sync job$/);
+    expect(within(article).getAllByText('Add retry to the sync job')).toEqual([question]);
+    expect(box.querySelector('.markdown-content')!.firstElementChild).toHaveTextContent(/^The sync job fails on the first 503\.$/);
+    expect(within(box).getAllByRole('heading').map(heading => heading.textContent)).toEqual(['Acceptance']);
+    expect(box).not.toHaveTextContent('#');
+  });
+
+  it.each([
+    ['a one-line summary', 'The parser keeps line breaks.'],
+    ['a one-line summary with a line end', 'The parser keeps line breaks.\n'],
+  ])('draws no fold for %s', async (_what, summary) => {
+    const article = card({ summary });
+    await within(article).findByRole('button', { name: /^Start/ });
+    expect(within(article).queryByRole('button', { name: 'Hand-off' })).toBeNull();
+  });
+});
+
 /* Starting again on Anton meets Anton's refusal again, so the row names the
    refusal, as the Start box does, where any other failure asks for a Retry. */
 describe("a kept Start's failure on its row", () => {
@@ -233,11 +352,11 @@ describe("a kept Start's failure on its row", () => {
     [{ code: 'anton_too_old', problem: 'too_old', installed: '2.26.12.10.1rc4', required: '2.26.12.10.1rc5.dev0' },
       'Anton 2.26.12.10.1rc4 is too old for Factory', false],
     [{ code: 'go_refused', go: 'anton_git_source_unwritable' },
-      'Anton can’t stage changes in a repository outside this Project. Open that repository as the Project folder, then start again.', false],
+      'Anton can’t stage changes in a repository outside this Project. Open that repository as the Project folder, then try again.', false],
     [{ code: 'anton_port_name_not_supported', port: 'web-ui' },
-      'Anton can’t pass the port web-ui to its cells. Rename it in Project settings, then start again.', false],
+      'Anton can’t pass the port web-ui to its cells. Rename it in Project settings, then try again.', false],
     [{ code: 'go_refused', go: 'anton_port_name_not_supported' },
-      'Anton can’t pass a configured port to its cells. Rename the port in Project settings, then start again.', false],
+      'Anton can’t pass a configured port to its cells. Rename the port in Project settings, then try again.', false],
     [{ code: 'go_refused', go: 'anton_start_failed' }, 'Couldn’t start this agent. Try again.', true],
   ] as const)('shows %o as "%s", with Retry: %s', async (refusal, text, retry) => {
     const anton = handoff({ proposal: { ...handoff().proposal!, harness: 'anton', launch_mode: null } });
@@ -259,11 +378,11 @@ describe("a kept Start's failure on its row", () => {
   /* A reload empties the refusals the window kept: the row of the ask the
      sidecar reopened for Anton's refusal names it from the reason alone. */
   it.each([
-    ['anton_too_old', 'The Anton in Cowork’s service can’t run Factory agents. Update it in Settings › Backend, then start again.'],
+    ['anton_too_old', 'The Anton in Cowork’s service can’t run Factory agents. Update it in Settings › Backend, then try again.'],
     ['anton_git_source_unwritable',
-      'Anton can’t stage changes in a repository outside this Project. Open that repository as the Project folder, then start again.'],
+      'Anton can’t stage changes in a repository outside this Project. Open that repository as the Project folder, then try again.'],
     ['anton_port_name_not_supported',
-      'Anton can’t pass a configured port to its cells. Rename the port in Project settings, then start again.'],
+      'Anton can’t pass a configured port to its cells. Rename the port in Project settings, then try again.'],
   ] as const)('names a reopened ask\'s %s after a reload, with no Retry', async (reason, text) => {
     forgetSpawnChecks();
     render(rows([handoff({

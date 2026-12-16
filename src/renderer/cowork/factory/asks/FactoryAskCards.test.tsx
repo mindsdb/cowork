@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FactoryAskCards } from './FactoryAskCards';
+import { AnswerHistoryList } from './AnswerHistory';
 import { WorkItemActionsProvider } from '../keys/workItemActions';
 import { approvablePlan, FactoryAskCard } from './FactoryAskCard';
 import { factoryLaunch } from '../../../platform/host';
@@ -11,6 +12,7 @@ import { type AskOption, type FactoryAsk, type RuleItem } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
 import { askRow, closeDetails, openDetails } from './askRowsTesting';
 import * as factoryRead from '../factoryRead';
+import { parseInboxSnapshot } from '../inbox/inboxModel';
 import english from '../../../../shared/i18n/locales/en/factory.json';
 
 const base: FactoryAsk = {
@@ -1034,13 +1036,134 @@ it('lets Start work send the draft back with a note and keeps PR review at Sign 
   expect(screen.queryByRole('button', { name: 'Send back' })).toBeNull();
 });
 
-it('offers Rerun and a separate Start confirmation after an agent exits', async () => {
+/* Start work's draft may be 65,536 characters, and it enters the work item's
+   description as written when the user signs off, so every form of the
+   sign-off shows all of it. */
+it("shows a Start work draft of 60,000 characters whole on the sign-off's card, in its row's Details and in History", async () => {
+  const steps = Array.from({ length: 1_579 }, (_, index) => `Step ${String(index + 1).padStart(4, '0')}: retry the sync job again.`);
+  const summary = steps.join('\n\n');
+  expect(summary).toHaveLength(60_000);
+  const sent: FactoryAsk = { ...base, grant: null, kind: 'sign_off', opened_seq: 16, summary,
+    handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false } };
+  /* The ask as the Inbox reads it from the sidecar's snapshot. */
+  const [draft] = parseInboxSnapshot({ epoch: 7, as_of_seq: 16, open_asks: [sent] }).open_asks;
+  expect(draft.summary).toBe(summary);
+  /* The paragraphs a reader draws the draft's Markdown as, in order. */
+  const shown = (reader: Pick<typeof screen, 'getAllByText'>) =>
+    reader.getAllByText(/^Step \d{4}: retry the sync job again\.$/, { selector: 'p' }).map(paragraph => paragraph.textContent);
+
+  /* The card names the draft by its first line and draws the rest under that line, so it shows each step once. */
+  const view = render(list([draft]));
+  const under = within(screen.getByRole('article').querySelector<HTMLElement>('.factory-ask__summary')!);
+  expect([screen.getByRole('heading', { level: 3 }).textContent, ...shown(under)]).toEqual(steps);
+  expect(screen.getByRole('button', { name: 'Sign off' })).toBeEnabled();
+
+  view.rerender(<FactoryAskCards layout="rows" asks={[draft]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />);
+  const details = await openDetails();
+  expect(shown(details)).toEqual(steps);
+  expect(details.getByRole('button', { name: 'Sign off' })).toBeEnabled();
+  await closeDetails();
+  view.unmount();
+
+  render(<div role="list"><FactoryAskCard layout="history" ask={{ ...draft, state: 'answered', decision: 'sign_off', closed_at: '2026-12-01T09:31:00Z' }}
+    onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} announce={false} /></div>);
+  /* A History row is no open ask's row, so its own Details button opens the popup. */
+  await userEvent.click(within(screen.getByRole('listitem')).getByRole('button', { name: /^Details / }));
+  const history = within(await screen.findByRole('dialog'));
+  expect(shown(history)).toEqual(steps);
+});
+
+it("leaves out No report written on a Start work sign-off that carries a draft, on its card and in Details, and keeps it on Build's", async () => {
+  const draft: FactoryAsk = { ...base, grant: null, kind: 'sign_off', agent_name: 'Start work', opened_seq: 16,
+    summary: '# Add retry to the sync job\n\nThe sync job fails on the first 503.',
+    handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false } };
+  const view = render(list([draft]));
+  expect(screen.queryByText('No report written')).toBeNull();
+  view.rerender(<FactoryAskCards layout="rows" asks={[draft]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />);
+  const details = await openDetails();
+  expect(details.queryByText('No report written')).toBeNull();
+  await closeDetails();
+  view.unmount();
+
+  const build: FactoryAsk = { ...draft, agent_name: 'Build', handoff: { kind: 'sign_off', flow_agent: 'build', report_written: false } };
+  const buildView = render(list([build]));
+  expect(screen.getByText('No report written')).toBeVisible();
+  buildView.rerender(<FactoryAskCards layout="rows" asks={[build]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />);
+  expect((await openDetails()).getByText('No report written')).toBeVisible();
+});
+
+/* The card's own text column: the line that names the ask, then the
+   hand-off's Markdown when the summary runs past that line. */
+const cardQuestion = () => screen.getByRole('article').querySelector<HTMLElement>('h3.code-decision-tray__question')!;
+const cardSummary = () => screen.getByRole('article').querySelector<HTMLElement>('.factory-ask__summary');
+
+it("keeps a one-line sign-off's summary as the card's question, as written", () => {
+  /* Build's sign-off as R7-Asks draws it: one sentence, whose marks stay as written. */
+  const summary = 'The parser keeps `line breaks` in **every** summary.';
+  const signoff: FactoryAsk = { ...base, grant: null, kind: 'sign_off', agent_name: 'Build', opened_seq: 16, summary,
+    handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true } };
+  const view = render(list([signoff]));
+  expect(screen.getAllByRole('heading', { level: 3 })).toEqual([cardQuestion()]);
+  expect(cardQuestion().innerHTML).toBe(summary);
+  expect(cardQuestion().id).toMatch(/-summary$/);
+  expect(cardSummary()).toBeNull();
+  /* A line end after the one line adds no second line. */
+  view.rerender(list([{ ...signoff, summary: summary + '\n' }]));
+  expect(cardQuestion().innerHTML).toBe(summary + '\n');
+  expect(cardSummary()).toBeNull();
+});
+
+it("names a longer hand-off by its one line and draws the rest of its summary under it as Markdown", async () => {
+  /* Start work's draft is a whole ticket, which the user reads before the sign-off. */
+  const summary = '# Add retry to the sync job\n\nThe sync job fails on the first `503`.\n\n## Acceptance\n\n- The job retries three times.\n- Each wait is logged.';
+  const draft: FactoryAsk = { ...base, grant: null, kind: 'sign_off', opened_seq: 16, summary,
+    handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false } };
+  const view = render(list([draft]));
+  /* The line that names the ask keeps the id a field of the card points at. */
+  expect(cardQuestion()).toHaveTextContent(/^Add retry to the sync job$/);
+  expect(cardQuestion().id).toMatch(/-summary$/);
+  /* The body starts under the heading the question says, so the card says it once. */
+  expect(within(screen.getByRole('article')).getAllByText('Add retry to the sync job')).toEqual([cardQuestion()]);
+  const body = within(cardSummary()!);
+  expect(cardSummary()!.querySelector('.markdown-content')!.firstElementChild).toHaveTextContent(/^The sync job fails on the first 503\.$/);
+  expect(body.getAllByRole('heading').map(heading => heading.textContent)).toEqual(['Acceptance']);
+  expect(body.getAllByRole('listitem').map(item => item.textContent)).toEqual(['The job retries three times.', 'Each wait is logged.']);
+  expect(body.getByText('503').tagName).toBe('CODE');
+  expect(cardSummary()).not.toHaveTextContent('#');
+  expect(screen.getByRole('button', { name: 'Sign off' })).toBeEnabled();
+  /* A folded card keeps the line and puts the summary away. */
+  await userEvent.click(screen.getByRole('button', { name: 'Start work · Add retry to sync job', expanded: true }));
+  expect(cardQuestion()).toHaveTextContent(/^Add retry to the sync job$/);
+  expect(cardSummary()).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Start work · Add retry to sync job', expanded: false }));
+  /* A hand-off that opens with a TLDR line is named by it, as its row is. */
+  view.rerender(list([{ ...draft, agent_name: 'Build', summary: 'TLDR; The parser is fixed.\n\nIt keeps each line break.',
+    handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true } }]));
+  expect(cardQuestion()).toHaveTextContent(/^The parser is fixed\.$/);
+  expect(cardSummary()).toHaveTextContent(/^It keeps each line break\.$/);
+});
+
+it("draws a longer hand-off's first line under the question too when the question doesn't say that line", () => {
+  const draft: FactoryAsk = { ...base, grant: null, kind: 'sign_off', opened_seq: 16, summary: '',
+    handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false } };
+  /* A later TLDR line names the draft, so its heading stays and the body says the named line too. */
+  const view = render(list([{ ...draft, summary: '# Sync job report\n\nTLDR; The job retries three times.\n\nEach wait is logged.' }]));
+  expect(cardQuestion()).toHaveTextContent(/^The job retries three times\.$/);
+  expect(within(cardSummary()!).getByRole('heading', { name: 'Sync job report' })).toBeVisible();
+  expect(within(cardSummary()!).getByText('TLDR; The job retries three times.')).toBeVisible();
+  /* A list's first item names the draft and stays in its list. */
+  view.rerender(list([{ ...draft, summary: '- The job retries three times.\n- Each wait is logged.' }]));
+  expect(cardQuestion()).toHaveTextContent(/^The job retries three times\.$/);
+  expect(within(cardSummary()!).getAllByRole('listitem').map(item => item.textContent)).toEqual(['The job retries three times.', 'Each wait is logged.']);
+});
+
+it('offers Run again and a separate Start confirmation after an agent exits', async () => {
   const ended: FactoryAsk = { ...base, grant: null, kind: 'next_agent', opened_seq: 20, summary: 'Build ended without a hand-off.',
     handoff: { kind: 'ended', flow_agent: 'build', report_written: false },
     proposal: { flow_agent: 'review', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
       start_line: '', proposed_by_session_id: null, proposed_by_name: null } };
   const view = render(list([ended]));
-  await userEvent.click(screen.getByRole('button', { name: 'Rerun' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Run again' }));
   expect(onAnswer).toHaveBeenCalledWith('first', { decision: 'rerun', opened_seq: 20, memory_level: null });
   const article = screen.getByRole('article');
   article.focus();
@@ -1048,12 +1171,12 @@ it('offers Rerun and a separate Start confirmation after an agent exits', async 
   expect(onAnswer).toHaveBeenLastCalledWith('first', { decision: 'start', opened_seq: 20, memory_level: null });
   view.rerender(list([{ ...ended, proposal: null, handoff: { ...ended.handoff!, flow_agent: 'answer' } }]));
   expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Rerun' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Run again' })).toBeEnabled();
   expect(screen.getByRole('heading', { name: 'Answer ended without a hand-off.' })).toBeVisible();
   await userEvent.click(screen.getByRole('button', { name: 'Start work · Add retry to sync job', expanded: true }));
   expect(screen.getByRole('button', { name: 'Start work · Add retry to sync job', expanded: false })).toBeVisible();
   expect(screen.getByRole('heading', { name: 'Answer ended without a hand-off.' })).toBeVisible();
-  expect(screen.queryByRole('button', { name: 'Rerun' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Run again' })).toBeNull();
 });
 
 /* The usage summary counts each next-agent answer at the memory level the
@@ -1065,7 +1188,7 @@ const endedFields = { handoff: { kind: 'ended', flow_agent: 'build', report_writ
 it.each([
   ["a hand-off's Not now", 'Not now', { handoff: { kind: 'next', flow_agent: 'build', report_written: true } }, 'not_now'],
   ["an ended card's Start", 'Start', endedFields, 'start'],
-  ["an ended card's Rerun", 'Rerun', endedFields, 'rerun'],
+  ["an ended card's Run again", 'Run again', endedFields, 'rerun'],
 ] as const)("sends the window's memory reading with %s", async (_label, button, fields, decision) => {
   const readMemory = vi.spyOn(factoryLaunch, 'readMemory').mockResolvedValue({ level: 'warning', swap: '512.00M' });
   render(list([{ ...base, grant: null, kind: 'next_agent', opened_seq: 21, summary: 'Build is done.', ...fields }]));
@@ -1681,7 +1804,7 @@ describe('a History row', () => {
   const hookPlan = closed({ kind: 'plan_review', grant: null, source: 'hook', harness: 'claude_code', handoff: null,
     summary: 'ExitPlanMode', plan: '## Retry the sync job on network errors\n\nBack off exponentially, at most five times.' });
   it.each([
-    ['plan_accepted', 'Plan approved', 'go'],
+    ['plan_accepted', 'Approved', 'go'],
     ['send_back', 'Sent back', 'held'],
   ] as const)("names a Claude Code agent's own plan by the plan's first line, never the tool, and its %s answer", (decision, text, tone) => {
     const answer = chip({ ...hookPlan, decision });
@@ -1693,8 +1816,28 @@ describe('a History row', () => {
 
   it("shows a Claude Code agent's own plan in History's Details as it was approved", async () => {
     chip({ ...hookPlan, decision: 'plan_accepted' });
-    await userEvent.click(screen.getByRole('button', { name: 'Details Plan Retry the sync job on network errors' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Details Plan approval Retry the sync job on network errors' }));
     expect(screen.getByRole('dialog')).toHaveTextContent('Back off exponentially, at most five times.');
+  });
+
+  it('shows the estimate saved with each historical approval and hides secret estimates', async () => {
+    const answers = [
+      { ...antonQuestion, ask_id: 'anton-plan', summary: 'Approve the revised plan?', decision: 'Approve', estimate_text: '3 to 6 h',
+        questions: [{ text: 'Approve the revised plan?', multi_select: false, is_other: false,
+          options: [{ label: 'Approve', value: 'approve_plan', description: null }] }] },
+      { ...hookPlan, ask_id: 'original-plan', decision: 'plan_accepted', estimate_text: '2 to 4 h' },
+      { ...hookPlan, ask_id: 'secret-plan', secret: true, estimate_text: 'private estimate' },
+    ];
+    render(<AnswerHistoryList title="Your answers" history={{ status: 'ready', answers,
+      more: false, loadingMore: false, moreFailed: false, showMore: vi.fn(), retry: vi.fn() }} />);
+    const rows = screen.getAllByRole('listitem');
+    for (const [index, ask] of answers.entries()) {
+      fireEvent.click(within(rows[index]).getByRole('button', { name: /^Details / }));
+      const dialog = within(await screen.findByRole('dialog'));
+      if (ask.secret) expect(dialog.queryByText(/^Estimate:/)).toBeNull();
+      else expect(dialog.getByText(/^Estimate:/)).toHaveTextContent('Estimate: ' + ask.estimate_text);
+      await closeDetails();
+    }
   });
 
   it('dates the row and its Details by the day the ask closed, with the full date and time on hover', async () => {

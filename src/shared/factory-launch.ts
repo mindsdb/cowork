@@ -16,7 +16,8 @@ import {
   REFUSED_SKILL_LAYERS, isOneOf,
   LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, isAntonReopenReason, type AntonReopenReason, type AntonTooOld, type AUTO_DECLINED,
   type CoordinatorLifecycleAction, type CoordinatorProposalLink, type FactoryProposalStart, type FlowAgent, type GoRefusal,
-  type HostedHarness, type ServiceHarness, type LaunchFailedReason, type MemoryLevel, type RefusedSkill, type RelaunchIntent, type RelaunchRefusal,
+  type HostedHarness, type ServiceHarness, type LaunchFailedReason, type LibraryFolderRefusal, type MemoryLevel, type RefusedSkill,
+  type RelaunchIntent, type RelaunchRefusal,
 } from './factory-contract';
 import type { LaunchCheck, LaunchCheckContext } from './factory-launch-checks';
 import type { PermissionReading, PermissionReadRequest } from './factory-permission';
@@ -89,6 +90,7 @@ export interface LaunchOptions {
   /* A writer's opening and the agent it takes the branch's folder from. */
   readonly worktree?: WorktreeTarget;
   readonly acknowledgedWarnings?: readonly LaunchCheck[];
+  readonly skillWarningRevision?: string;
   /* The context the window ran the checks with, so the go runs them the same way. */
   readonly checkContext?: LaunchCheckContext;
   /* The work item's branch, for an agent whose first start makes it. Desktop
@@ -197,6 +199,12 @@ export type LaunchRefusal =
      the sidecar reopens the ask with launch_failed's reason. Only the window
      hears the folder. */
   | { readonly code: 'extra_folder_unavailable'; readonly folder: string }
+  /* One of the tab's agent config folders, as its own environment names
+     them, is, holds or sits inside a Project's Library folder, and
+     `overlap` names both: nothing started, and the sidecar reopened the ask
+     with launch_failed's reason spawn_failed. Only the window hears this
+     code and the folders. */
+  | { readonly code: 'library_folder_overlaps_config'; readonly overlap: LibraryFolderOverlap }
   /* The sidecar's go check refused with skill_unavailable, and its headers
      named the skill and its layer, so the card says where to fix it. A
      refusal whose headers name none stays go_refused. */
@@ -232,6 +240,7 @@ export type LaunchResult =
    so a Start surface freezes its picks until then. */
 export function isHeldRefusal(refusal: LaunchRefusal): boolean {
   return refusal.code === 'setup_failed' || refusal.code === 'row_pending' || refusal.code === 'checks'
+    || (refusal.code === 'go_refused' && refusal.go === 'skill_warnings_changed')
     || refusal.code === 'branch_refused' || refusal.code === 'worktree_busy' || refusal.code === 'anton_start_unconfirmed';
 }
 
@@ -406,6 +415,9 @@ export const RESUME_FAILURES = [
   ...WRITE_UNAVAILABLE_REASONS.map((reason) => `relaunch_unavailable_${reason}` as const),
   ...[...REFUSAL_CODES, ...WORKTREE_CALL_FAILURES].map((error) => `restore_${error}` as const),
   ...LAUNCH_FAILED_REASONS, 'folder_unreadable',
+  /* One of the tab's agent config folders is, holds or sits inside a
+     Project's Library folder. The agent stays restorable. */
+  'library_folder_overlaps_config',
   'unavailable', 'running', 'cleanup_pending', 'checks', 'ended', 'superseded', 'exited',
   'not_main_frame', 'not_found', 'mindshub_unavailable',
   /* Start again on a running trust step whose Codex doesn't trust Cowork's
@@ -417,14 +429,21 @@ export type ResumeFailure = (typeof RESUME_FAILURES)[number];
 /* Resume's outcome. `reason` says why nothing launched. A relaunch that one
    of the Project's extra folders stopped, by the sidecar's refusal or by
    desktop main's own check, names that folder, or null when the sidecar's
-   refusal named none it could read. A relaunch the sidecar refused with
-   skill_unavailable names the skill as its headers did, or null when they
-   named none desktop main could read. */
+   refusal named none it could read. A relaunch that a Library folder over
+   one of the tab's agent config folders stopped names both folders. A
+   relaunch the sidecar refused with skill_unavailable names the skill as
+   its headers did, or null when they named none desktop main could read. */
 export type ResumeResult =
   | { readonly ok: true }
-  | { readonly ok: false; readonly reason: Exclude<ResumeFailure, 'extra_folder_unavailable' | 'skill_unavailable' | 'mindshub_unavailable' | 'skill_missing' | 'skill_cycle'> }
+  | {
+    readonly ok: false;
+    readonly reason: Exclude<
+      ResumeFailure, 'extra_folder_unavailable' | 'library_folder_overlaps_config' | 'skill_unavailable' | 'mindshub_unavailable' | 'skill_missing' | 'skill_cycle'
+    >;
+  }
   | { readonly ok: false; readonly reason: 'skill_missing' | 'skill_cycle'; readonly slug?: string | null; readonly chain?: readonly string[] }
   | { readonly ok: false; readonly reason: 'extra_folder_unavailable'; readonly folder: string | null }
+  | { readonly ok: false; readonly reason: 'library_folder_overlaps_config'; readonly overlap: LibraryFolderOverlap }
   | { readonly ok: false; readonly reason: 'skill_unavailable'; readonly skill: RefusedSkill | null }
   | { readonly ok: false; readonly reason: 'mindshub_unavailable'; readonly detail: string };
 
@@ -465,6 +484,18 @@ export interface MindsHubNotice {
   readonly sessionId: string;
   readonly launchSeq: number;
   readonly reason: string;
+}
+
+/* A Project's Library folder that one of a tab's agent config folders,
+   as the tab's environment names it, is, holds or sits inside, and that
+   config folder: Claude Code's config folder or plugins folder, Codex's
+   home or ~/.agents (checkLibraryFolders() in src/main/factory/launcher.ts).
+   The window names both, so the user can find the Project, which may sit
+   in another organization's store, and the shell variable that moves the
+   config folder. */
+export interface LibraryFolderOverlap {
+  readonly libraryFolder: string;
+  readonly configFolder: string;
 }
 
 /* A relaunch that one of the Project's extra folders stopped, as a restore
@@ -667,7 +698,19 @@ export interface FactoryLaunchBridge {
   quitAskShown?(id: string): Promise<void>;
   /* Answers the quit ask with this id: true quits, false cancels. */
   answerQuit?(id: string, quit: boolean): Promise<void>;
+  /* Desktop main's check of a picked Library folder before the Project's
+     Library folder row sends its Save: the refusal the sidecar would answer
+     if its own environment named the agent config folders as the login
+     shell does, or null when the folder overlaps none of them. */
+  checkLibraryFolder?(folder: string): Promise<LibraryFolderConfigRefusal | null>;
 }
+
+/* The refusals desktop main's own Library folder check answers:
+   library_folder_memory_folder when the folder is, holds or sits inside
+   Claude Code's config folder, and library_folder_agent_config for Claude
+   Code's plugins folder, Codex's home or ~/.agents, as the login shell
+   names them. */
+export type LibraryFolderConfigRefusal = Extract<LibraryFolderRefusal, 'library_folder_memory_folder' | 'library_folder_agent_config'>;
 
 export interface FactoryMemoryReading {
   readonly level: MemoryLevel;
