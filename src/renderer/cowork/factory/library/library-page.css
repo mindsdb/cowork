@@ -27,12 +27,14 @@
   min-height: 0;
 }
 
-/* The title row: the title on one line, the kind chip, then Mark unread
-   and the Read and Edit switch at the row's end. When the title and the
-   kind would get less than 200px, the controls wrap onto a line of their
-   own under them, and wrap among themselves in a pane too narrow for one
-   line of controls, so nothing runs past the pane's edge. The board puts
-   a spacer between the kind and Mark unread, so the two sit 20px apart. */
+/* The title row: the title, the kind chip, then Mark unread and the Read
+   and Edit switch at the row's end. A title longer than its room wraps onto
+   more lines. When the title and the kind would get less than 360px, the
+   controls wrap onto a line of their own under them, so the title keeps
+   several words a line, and the controls wrap among themselves in a pane
+   too narrow for one line of them, so nothing runs past the pane's edge.
+   The board puts a spacer between the kind and Mark unread, so the two sit
+   20px apart. */
 .library-page-title {
   display: flex;
   flex: none;
@@ -44,7 +46,7 @@
 }
 .library-page-title__lead {
   display: flex;
-  flex: 1 1 200px;
+  flex: 1 1 360px;
   align-items: center;
   gap: 10px;
   min-width: 0;
@@ -52,14 +54,12 @@
 .library-page-title__name {
   min-width: 0;
   margin: 0;
-  overflow: hidden;
   color: var(--ink);
   font-size: 22px;
   font-weight: 600;
   letter-spacing: -0.01em;
   line-height: 1.5;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .library-page-title__name:focus-visible {
   outline: 2px solid var(--accent);
@@ -186,6 +186,14 @@
   color: var(--ink-3);
   font-size: 12px;
 }
+/* The line about the writer's context is a sentence, so it wraps inside the
+   card, and Retry after it stays whole, with its words on the sentence's
+   baseline. */
+.library-props dd .library-props__sentence {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .library-props__text {
   min-width: 0;
   overflow: hidden;
@@ -213,6 +221,9 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   cursor: pointer;
+}
+.library-props__sentence .library-props__link {
+  overflow: visible;
 }
 .library-props__link:is(:hover, :focus-visible) {
   text-decoration: underline;

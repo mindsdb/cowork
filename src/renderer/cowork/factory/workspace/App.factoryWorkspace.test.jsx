@@ -311,10 +311,14 @@ describe('Factory on the switch', { timeout: 30_000 }, () => {
   // A fresh home has no saved Factory window yet.
   it('opens a fresh home on Cowork, and Factory\'s first open on Welcome with the Start box on General', async () => {
     spies.account = 'alice';
-    spies.readWorkspace.mockResolvedValue({ scope: 'alice-store', layout: null });
+    let finishRead;
+    spies.readWorkspace.mockImplementation(() => new Promise(resolve => { finishRead = resolve; }));
     render(<App />);
     const toFactory = await factorySwitch();
-    await waitFor(() => expect(document.documentElement.dataset.workspace).toBe('cowork'), BOOT);
+    await waitFor(() => expect(spies.readWorkspace).toHaveBeenCalled());
+    // The window starts on Cowork, so only the finished read shows where a fresh home opens.
+    await act(async () => finishRead({ scope: 'alice-store', layout: null }));
+    expect(document.documentElement.dataset.workspace).toBe('cowork');
     expect(factoryPanel()).toBeNull();
     // Nothing changed, so nothing is written until the user moves.
     expect(spies.saveWorkspace).not.toHaveBeenCalled();

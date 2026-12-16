@@ -15,7 +15,9 @@
    or another ask kind, gives the writer an open ask of that kind in the
    snapshot's open asks, which hold none without it. `&item=1` names a work
    item in the page record and opens it from Properties, so its title
-   shows there as a link. versions-pages.ts
+   shows there as a link. `&file=long` gives the page a file name as long as
+   a saved finding's, and `&context=unknown` gives its writer a context Cowork
+   can't read, whose line carries Retry. versions-pages.ts
    describes `?versions`, tray-pages.ts `?tray`, images-pages.ts
    `?scenario=images`, needs-word-pages.tsx `?scenario=needs-word` and
    `?scenario=question-card`, and editor-pages.ts `?editor` and `?proof`. An
@@ -83,7 +85,7 @@ const SUMMARY: PageSummary = {
   title: fixturePage?.title ?? 'Why the planner re-reads every file', writer_name: null, writer_session_id: 'session-1',
   writer_flow_agent: 'start_work', work_item_id: withItem ? 'item-1' : null,
   work_item_title: withItem ? 'Fix the flaky login test' : null,
-  path: 'findings/planner-reads.md', asked: null, read_at: null,
+  path: params.get('file') === 'long' ? 'findings/2026-12-16-planner-reads-pg_032506cbab274eff96cc890b49e2957a.md' : 'findings/planner-reads.md', asked: null, read_at: null,
   head_version: 3, updated_at: '2026-12-03T12:00:00Z', trashed_at: null, file_missing: false,
 };
 
@@ -144,7 +146,7 @@ window.fetch = async (input, init) => {
     if (readsFail) return Response.json({}, { status: 500 });
     const body = mermaidFixture(params, head)?.body ?? imagesFixture(params, head)?.body ?? needsWordFixture(params)?.body
       ?? tray?.body ?? BODIES[head];
-    return Response.json({ ...SUMMARY, writer_context: params.get('tray') === 'delivery' ? 'restarted' : undefined, head_version: head, version: head, body_markdown: body, file_state: 'ok' });
+    return Response.json({ ...SUMMARY, writer_context: params.get('context') ?? (params.get('tray') === 'delivery' ? 'restarted' : undefined), head_version: head, version: head, body_markdown: body, file_state: 'ok' });
   }
   return realFetch(input, init);
 };

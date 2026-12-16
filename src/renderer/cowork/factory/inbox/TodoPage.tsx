@@ -21,7 +21,6 @@ import { useTranslation } from '../../../lib/i18n';
 import { WORK_ITEM_COMMENT_MAX, type WorkItemComment, type WorkItemSuggestion } from '../../../../shared/factory-contract';
 import { modelLabel } from '../../lib/settingsTransform';
 import { SafeCodeExternalLink } from '../../code/SafeCodeExternalLink';
-import { PageHeader } from '../../components/collection';
 import { wellFormed } from '../../components/markdown/markdownEditorText';
 import Button from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
@@ -43,7 +42,7 @@ import { staleLine, type StaleKeys } from './InboxLoadState';
 import type { InboxAgent, InboxEntry } from './inboxModel';
 import { workItemFileRead, type InboxLoad } from './useFactoryInbox';
 import { useNow } from './useNow';
-import type { WorkItemPageProps } from './WorkItemPage';
+import { NoItemPage, type WorkItemPageProps } from './WorkItemPage';
 import { DueEditor, PriorityEditor, PropertyEditorFailure, usePropertyEditor } from './WorkItemProperties';
 import { WorkItemTitle } from './WorkItemTitle';
 import './work-item-page.css';
@@ -59,12 +58,13 @@ export interface TodoPageProps {
   projectName?: (id: string) => string | undefined;
   onOpenPage?: OpenLibraryTab;
   onOpenAgent?: WorkItemPageProps['onOpenAgent'];
+  onBack?: WorkItemPageProps['onBack'];
   navigationActive?: boolean;
   visible?: boolean;
   connected?: boolean;
 }
 
-export function TodoPage({ entry, ...rest }: TodoPageProps) {
+export function TodoPage({ entry, onBack, ...rest }: TodoPageProps) {
   const { t } = useTranslation('factoryInbox');
   const { load } = rest;
   /* Capture opens a to-do as it adds it, before the Inbox has read it. Until
@@ -76,15 +76,18 @@ export function TodoPage({ entry, ...rest }: TodoPageProps) {
     const waiting = !load.snapshot || (openedAt !== null && load.snapshot.as_of_seq <= openedAt);
     const title = load.loading ? t('load.loading') : failed ? t('todoPage.loadError')
       : waiting ? t('load.loading') : t('todoPage.missing');
-    /* A failed read says so in one line with Retry, in a card, as ST-Pages
-       draws a page's load error. */
+    /* A failed read says so in one line with Retry and Back, in a card, as
+       ST-Pages draws a page's load error. */
     if (failed) return <div className="factory-todo">
       <div className="factory-todo__failed-card">
         <p role="alert" className="factory-todo__failed">{title}</p>
-        <Button size="sm" onClick={load.retry}>{t('load.retry')}</Button>
+        <div className="factory-todo__failed-actions">
+          <Button size="sm" onClick={load.retry}>{t('load.retry')}</Button>
+          {onBack && <Button size="sm" variant="subtle" onClick={onBack}>{t('workspace.back', { ns: 'factory' })}</Button>}
+        </div>
       </div>
     </div>;
-    return <div className="w-full"><PageHeader title={title} /></div>;
+    return <NoItemPage title={title} load={load} onBack={onBack} />;
   }
   return <LoadedTodoPage entry={entry} {...rest} />;
 }

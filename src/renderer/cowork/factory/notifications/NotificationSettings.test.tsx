@@ -33,7 +33,7 @@ describe('Settings › Factory › Notifications', () => {
       'An agent stops on an error, or CI fails on a work item’s PR.',
       'After you send notes from a Library page.',
       'When Build splits the work into parts.',
-      "Rule cards don't count, since they block nothing.",
+      'Rule cards don’t count, since they block nothing.',
     ];
     switches.forEach((control, index) => {
       expect(control).toBeChecked();
@@ -54,13 +54,13 @@ describe('Settings › Factory › Notifications', () => {
     const user = userEvent.setup();
     service.readPreferences.mockRejectedValueOnce(new Error('unavailable'));
     render(<NotificationSettings bridge={service} />);
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load notification settings.");
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn’t load notification settings.");
     expect(screen.queryByRole('switch')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Retry' }));
     const control = await screen.findByRole('switch', { name: 'Something fails' });
     service.setPreference.mockRejectedValueOnce(new Error('cannot write'));
     await user.click(control);
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save that change.");
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn’t save that change.");
     expect(control).toBeChecked();
     await user.click(control);
     expect(control).not.toBeChecked();

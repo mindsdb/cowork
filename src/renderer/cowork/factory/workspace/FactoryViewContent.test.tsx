@@ -1,8 +1,9 @@
-import { render } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildEntries } from '../inbox/inboxModel';
-import { agent, snapshot, workItem } from '../inbox/inboxFixtures';
+import { agent, snapshot, workItem, workItemUuid } from '../inbox/inboxFixtures';
 import { useInboxEntries, useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { FactoryViewContent } from './FactoryViewContent';
 
@@ -20,10 +21,20 @@ function ReadsSnapshot() {
   return null;
 }
 vi.mock('../agent/FactoryAgentTab', () => ({ FactoryAgentTab: () => <ReadsSnapshot /> }));
-vi.mock('../coordinator/CoordinatorPage', () => ({ CoordinatorPage: () => <ReadsSnapshot /> }));
-vi.mock('../inbox/FactoryInbox', async actual => ({
-  ...await actual<typeof import('../inbox/FactoryInbox')>(), FactoryInboxMain: () => <ReadsSnapshot />,
+const coordinatorPage = vi.hoisted(() => vi.fn<(props: { onOpenMemories?: () => void }) => null>(() => null));
+vi.mock('../coordinator/CoordinatorPage', () => ({
+  CoordinatorPage: (props: { onOpenMemories?: () => void }) => {
+    viewSnapshot(useInboxSnapshot());
+    return coordinatorPage(props);
+  },
 }));
+/* The Inbox draws only where a test reads its page. */
+const inboxDraws = vi.hoisted(() => ({ current: false }));
+vi.mock('../inbox/FactoryInbox', async actual => {
+  const { FactoryInboxMain, ...rest } = await actual<typeof import('../inbox/FactoryInbox')>();
+  return { ...rest, FactoryInboxMain: (props: ComponentProps<typeof FactoryInboxMain>) =>
+    inboxDraws.current ? <FactoryInboxMain {...props} /> : <ReadsSnapshot /> };
+});
 /* The Library list, which reads the Inbox's entries for its group bars' dots. */
 const libraryEntries = vi.hoisted(() => vi.fn<(entries: unknown) => void>());
 /* A Library page, which reads the send whose thread it opens in view. */
@@ -70,6 +81,62 @@ it("hands the Library list the entries the Inbox already built, which its group 
   } as unknown as ComponentProps<typeof FactoryViewContent>;
   render(<FactoryViewContent {...props} />);
   expect(libraryEntries).toHaveBeenLastCalledWith(latest);
+});
+
+it('hands the coordinator its way to Memories, which its rule cards open', () => {
+  const onOpenMemories = vi.fn();
+  const props = {
+    route: { kind: 'coordinator', projectId: 'p1' }, context: { viewKey: 'coordinator', visible: true, active: true, back: vi.fn(), open: vi.fn() },
+    inbox: { latest: [], load: { snapshot: null } }, keysActive: true, storeKey: 'one', serverOnline: true,
+    projectName: () => undefined, onOpenMemories, onOutcome: vi.fn(),
+  } as unknown as ComponentProps<typeof FactoryViewContent>;
+  render(<FactoryViewContent {...props} />);
+  expect(coordinatorPage.mock.calls[0][0].onOpenMemories).toBe(onOpenMemories);
+});
+
+describe("a work item's or a to-do's page with no item to show", () => {
+  beforeEach(() => { inboxDraws.current = true; });
+  afterEach(() => { inboxDraws.current = false; });
+  const ID = workItemUuid(1);
+  function show(load: object, itemType?: 'todo') {
+    const back = vi.fn();
+    const onOutcome = vi.fn();
+    const route = { kind: 'workItem', id: ID };
+    const props = {
+      route, context: { viewKey: 'item', visible: true, active: true, back, open: vi.fn() },
+      inbox: { latest: [], entries: [], asks: [], view: { kind: 'item', id: ID, ...(itemType && { itemType }) },
+        load: { snapshot: null, loading: false, failed: false, stale: false, retry: vi.fn(), ...load } },
+      keysActive: true, storeKey: 'one', serverOnline: true, projectName: () => undefined, startProps: {}, onOutcome,
+    } as unknown as ComponentProps<typeof FactoryViewContent>;
+    const { container } = render(<FactoryViewContent {...props} />);
+    return { back, onOutcome, route, container };
+  }
+  const actions = () => screen.getAllByRole('button').map(button => button.textContent);
+
+  it.each([
+    ['work item', undefined, 'Couldn’t load this work item.'],
+    ['to-do', 'todo', 'Couldn’t load this to-do.'],
+  ] as const)("says a %s's failed load once, with one Retry and one Back beside it", async (_kind, itemType, line) => {
+    const retry = vi.fn();
+    const { back, onOutcome, route, container } = show({ failed: true, retry }, itemType);
+    expect(screen.getAllByText(line)).toHaveLength(1);
+    expect(actions()).toEqual(['Retry', 'Back']);
+    /* The page itself holds both, so they keep its side margin. */
+    expect(container.children).toHaveLength(1);
+    expect(onOutcome).toHaveBeenCalledWith(route, { outcome: 'error' });
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(retry).toHaveBeenCalledOnce();
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(back).toHaveBeenCalledOnce();
+  });
+
+  it('keeps Retry and Back under the title of a work item the Inbox leaves out', () => {
+    const { onOutcome, route, container } = show({ snapshot: snapshot() });
+    expect(screen.getByRole('heading', { name: 'This work item isn’t in the Inbox.' })).toBeVisible();
+    expect(within(container.firstElementChild as HTMLElement).getAllByRole('button').map(button => button.textContent)).toEqual(['Retry', 'Back']);
+    expect(container.children).toHaveLength(1);
+    expect(onOutcome).toHaveBeenCalledWith(route, { outcome: 'missing' });
+  });
 });
 
 it.each([

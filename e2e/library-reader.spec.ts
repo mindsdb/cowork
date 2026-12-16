@@ -979,6 +979,24 @@ test('the notes go to the selected recipient and an answered start line opens an
   await expect(page.getByRole('textbox').first()).toHaveValue('Cache the planner’s file hashes for the duration of each turn.');
 });
 
+test("the writer's context in Properties and a note's long file name wrap inside the panel's cards", async ({ page }) => {
+  await page.goto('/?tray=delivery&item=1&file=long&context=unknown');
+  const inside = async (part: Locator, card: Locator) => {
+    expect(await part.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const [partBox, cardBox] = await Promise.all([part.boundingBox(), card.boundingBox()]);
+    expect(partBox!.x + partBox!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width);
+  };
+  const props = page.locator('.library-props');
+  const sentence = props.locator('dd > small');
+  await expect(sentence).not.toBeEmpty();
+  await inside(sentence, props);
+  await inside(props.getByRole('button', { name: 'Retry' }), props);
+  const tray = page.locator('[data-tray]');
+  const file = tray.getByText(/^2026-12-16-planner-reads-pg_[0-9a-f]+\.md:\d+$/);
+  await expect(file).toBeVisible();
+  await inside(file, tray);
+});
+
 test('a Codex engine send above its formatted limit stays in the tray', async ({ page }) => {
   await page.goto('/?tray=delivery&item=1&oversize=1');
   const panel = page.locator('[data-tray]');

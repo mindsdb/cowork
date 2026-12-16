@@ -1,12 +1,16 @@
-import { useId } from 'react';
 import { ChevronDown } from 'lucide-react';
-import type { TrayWriterHarness } from '../../../../shared/factory-contract';
+import { isOneOf, type TrayIntent, type TrayRecipientKind, type TrayWriterHarness } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
+import { Radio, RadioGroup } from '../../components/ui/RadioGroup';
 import type { FactoryCliVersions } from '../../../../shared/factory-cli';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { harnessNotInstalled, useCliVersions } from '../useCliVersions';
 import { trayAgentName, type TrayRecipient } from './trayModel';
 import type { LibraryTray } from './useLibraryTray';
+
+/* The choices, in the order they show. */
+const RECIPIENTS: readonly TrayRecipientKind[] = ['writer', 'coordinator'];
+const INTENTS: readonly TrayIntent[] = ['discuss', 'start_line'];
 
 function stateLine(recipient: TrayRecipient, harness?: TrayWriterHarness) {
   if (recipient.kind === 'none') return 'missing';
@@ -31,16 +35,15 @@ export function TraySendOptions({ tray, project, workItem }: { tray: LibraryTray
      with a live writer reads no CLI versions. */
   const writer = tray.to === 'writer' ? tray.recipient : tray.writer;
   const cli = useCliVersions(writer.kind === 'writer' && writer.state === 'tab_gone');
-  const id = useId();
   const name = tray.writer.kind === 'none' ? '' : trayAgentName(factory, snapshot, tray.writer.sessionId, tray.writer.name);
   const label = tray.to === 'writer' ? name : t('writers.coordinator');
   return <section className="library-tray-options">
     {tray.coordinator.kind === 'none' && tray.to === 'coordinator' && <p>{t('trayDelivery.missing')}</p>}
     <details>
       <summary>{t('trayDelivery.recipient')} <strong>{label}</strong><ChevronDown size={12} aria-hidden="true" /></summary>
-      <fieldset disabled={tray.sending}>
-        <legend className="sr-only">{t('trayDelivery.recipient')}</legend>
-        {(['writer', 'coordinator'] as const).map(to => {
+      <RadioGroup className="library-tray-recipients" aria-label={t('trayDelivery.recipient')} disabled={tray.sending}
+        value={tray.to} onValueChange={to => { if (isOneOf(RECIPIENTS, to)) tray.setTo(to); }}>
+        {RECIPIENTS.map(to => {
           const who = to === tray.to ? tray.recipient : tray[to];
           if (to === 'writer' && who.kind === 'none') return null;
           const title = to === 'writer' ? name : t('writers.coordinator');
@@ -56,22 +59,19 @@ export function TraySendOptions({ tray, project, workItem }: { tray: LibraryTray
             : to === 'writer' && harnessMissing(who, harness, cli)
               ? t(tray.coordinator.kind === 'none' ? 'trayDelivery.harnessMissing' : 'traySent.reopenOff.harness_missing', { agent: title })
               : t('trayDelivery.' + stateLine(who, harness));
-          const labelId = id + '-' + to;
-          return <label key={to} aria-labelledby={labelId}>
-            <input type="radio" name={id + '-recipient'} checked={tray.to === to} disabled={who.kind === 'none' || (to === 'writer' && tray.writerUnavailable)}
-              onChange={() => tray.setTo(to)} />
-            <span id={labelId}><strong>{title}</strong><small>{description} {status}</small></span>
-          </label>;
+          return <Radio key={to} value={to} size="sm" className="library-tray-option"
+            disabled={who.kind === 'none' || (to === 'writer' && tray.writerUnavailable)}>
+            <span><strong>{title}</strong><small>{description} {status}</small></span>
+          </Radio>;
         })}
-      </fieldset>
+      </RadioGroup>
     </details>
-    <fieldset className="library-tray-intents" disabled={tray.sending}>
-      <legend className="sr-only">{t('trayDelivery.intent')}</legend>
-      {(['discuss', 'start_line'] as const).map(intent => <label key={intent}>
-        <input type="radio" name={id + '-intent'} checked={tray.intent === intent} onChange={() => tray.setIntent(intent)} />
+    <RadioGroup className="library-tray-intents" aria-label={t('trayDelivery.intent')} disabled={tray.sending}
+      value={tray.intent} onValueChange={intent => { if (isOneOf(INTENTS, intent)) tray.setIntent(intent); }}>
+      {INTENTS.map(intent => <Radio key={intent} value={intent} size="sm" className="library-tray-option">
         <span>{t('trayDelivery.' + intent)}</span>
-      </label>)}
-    </fieldset>
+      </Radio>)}
+    </RadioGroup>
     <textarea rows={1} disabled={tray.sending} value={tray.summary} aria-label={t('trayDelivery.summary')}
       placeholder={t('trayDelivery.summary')} onChange={event => tray.setSummary(event.target.value)} />
     {tray.oversize && <p role="status">{t('trayDelivery.oversize', { length: tray.oversize.length, limit: tray.oversize.limit })}</p>}

@@ -43,6 +43,7 @@
   /* 260px beside a wide Chat, and about a fifth of a split pane, as the
      Library's Contents rail narrows (reader-contents.css). */
   width: clamp(112px, 21%, 260px);
+  container: factory-chat-outline / inline-size;
   min-height: 0;
   overflow-y: auto;
   padding: 18px 14px;
@@ -120,15 +121,58 @@
   color: var(--ink-3);
 }
 
+/* In a narrow pane's rail the time would leave the prompt's line no room, so
+   it goes under the line, and wraps where the rail is narrower than it is.
+   The width is the rail's less its padding and its edge line. */
+@container factory-chat-outline (max-width: 180px) {
+  .factory-chat-outline__entry {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .factory-chat-outline__line {
+    flex-basis: 100%;
+  }
+
+  .factory-chat-outline__time {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+}
+
 /* The composer at the Chat's foot, in the reading column, with the queue
    bar and its lines under it (HostedAgentComposer.tsx). The Composer fills
    the 720px reading column, as Cowork's own chat sets it (ChatView.jsx). */
 .factory-hosted-chat__composer {
   --composer-max-width: 720px;
   display: grid;
+  /* The composer's row never widens the column: the picks wrap or shorten instead. */
+  grid-template-columns: minmax(0, 1fr);
   flex: none;
   gap: 8px;
   padding: 8px 0 18px;
+}
+
+/* In a narrow composer the picks take a second line, at its end beside Send.
+   A pick wider than the line shortens, and its words end in an ellipsis, so
+   Send keeps its size and its place. */
+.factory-hosted-chat__composer .composer-toolbar > :has(> .harness-menu-trigger) {
+  flex-wrap: wrap;
+}
+
+.factory-hosted-chat__composer .meta-pill,
+.factory-hosted-chat__composer button[role="combobox"] {
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.factory-hosted-chat__composer .meta-pill > span:not(.sr-only) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.factory-hosted-chat__composer .meta-pill > svg {
+  flex: none;
 }
 
 .factory-hosted-chat__foot {
@@ -312,6 +356,14 @@
   line-height: 1.5;
 }
 
+/* What stands in for the transcript fills the room over the composer, as the
+   transcript does, so the composer stays at the Chat's foot. */
+.factory-hosted-chat__main > :is(.factory-chat__failed, .factory-chat__placeholders, .factory-agent-tab__empty) {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .factory-chat__failed {
   padding-top: 16px;
 }
@@ -321,6 +373,7 @@
    reply, each turn's width from PLACEHOLDER_TURNS. */
 .factory-chat__placeholders {
   display: grid;
+  align-content: start;
   gap: 16px;
   padding-top: 24px;
 }

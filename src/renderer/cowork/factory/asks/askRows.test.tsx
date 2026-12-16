@@ -12,7 +12,8 @@ import { forgetSpawnChecks } from '../start/spawnChecks';
 
 const project = vi.hoisted(() => vi.fn(async (): Promise<{ resources: unknown[] }> => ({ resources: [] })));
 const openSettings = vi.hoisted(() => vi.fn());
-vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => openSettings, useOpenBackendSettings: () => vi.fn() }));
+vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => openSettings, useOpenBackendSettings: () => vi.fn(),
+  useOpenFactoryProjectKinds: () => null }));
 vi.mock('../../code/api', () => ({
   codingApi: { project, models: async () => ({ items: [] }) },
   projectResources: (read: { resources: unknown[] }) => read.resources,
@@ -276,6 +277,33 @@ describe("a row's Details", () => {
     const card = details.getByRole('note');
     expect(card).toHaveTextContent(/Clone this project's repository/);
     expect(within(card).queryByRole('button', { name: 'Project settings' })).toBeNull();
+  });
+});
+
+describe('the notes above the Details panel', () => {
+  const notes = () => screen.getByRole('dialog').querySelector<HTMLElement>('.factory-ask-details__notes')!;
+
+  it('holds why Auto held the start, and nothing without a note', async () => {
+    const proposal = { ...handoff().proposal!, work_kind: 'feature' as const };
+    const view = render(rows([handoff({ proposal })]));
+    await openDetails();
+    expect(notes()).toBeEmptyDOMElement();
+    view.rerender(rows([handoff({ proposal, auto_start_hold: 'kind_own_login' })]));
+    expect(notes().querySelector('p')).not.toBeNull();
+    expect(notes().nextElementSibling).toHaveClass('factory-ask-details__start');
+  });
+
+  it("holds a kept Start's failure", async () => {
+    const onAnswer = vi.fn(async () => ({ ok: false, refusal: { code: 'go_unanswered' } }) as const);
+    const kept = (ask: FactoryAsk) =>
+      <FactoryAskCards layout="rows" retainStarts asks={[ask]} onAnswer={onAnswer} onOpenTerminal={vi.fn()} />;
+    const view = render(kept(handoff()));
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Start/ })).toBeEnabled());
+    await userEvent.click(screen.getByRole('button', { name: /^Start/ }));
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledOnce());
+    view.rerender(kept(handoff({ state: 'answered', decision: 'start' })));
+    await openDetails(/^Error/);
+    expect(notes().querySelector('.factory-launch-checks__card')).not.toBeNull();
   });
 });
 

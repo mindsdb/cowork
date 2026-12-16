@@ -27,12 +27,12 @@ vi.mock('../capture/captureStore', async importActual => ({
 
 function fixture({
   active = true, page = true, actions = {}, state = snapshot({ work_items: [workItem(12)] }),
-  children = <button>Content</button>, navigationKey, onOpenAsk,
-}: { active?: boolean; page?: boolean; actions?: WorkItemActions; state?: InboxSnapshot; children?: ReactNode; navigationKey?: string; onOpenAsk?: (id: string | null) => void } = {}) {
+  children = <button>Content</button>, navigationKey, onOpenAsk, coordinator = false,
+}: { active?: boolean; page?: boolean; actions?: WorkItemActions; state?: InboxSnapshot; children?: ReactNode; navigationKey?: string; onOpenAsk?: (ask: FactoryAsk) => void; coordinator?: boolean } = {}) {
   const inbox = { view: { kind: 'item' as const, id: workItemUuid(12) }, latest: buildEntries(state), load: { snapshot: state } };
   return <WorkItemActionsProvider value={actions}>
     <div data-factory-key-view={active ? '' : undefined}>{children}</div>
-    <FactoryKeysHost pageVisible={page} inbox={inbox} navigationKey={navigationKey} onOpenAsk={onOpenAsk} />
+    <FactoryKeysHost pageVisible={page} coordinatorVisible={coordinator} inbox={inbox} navigationKey={navigationKey} onOpenAsk={onOpenAsk} />
     <button>Outside Factory</button>
   </WorkItemActionsProvider>;
 }
@@ -228,7 +228,7 @@ describe('scoped Factory shortcuts', () => {
     const initial = { page: false, state, navigationKey: 'library', onOpenAsk };
     const view = render(fixture(initial));
     fireEvent.keyDown(screen.getByText('Content'), { key: 'a' });
-    expect(onOpenAsk).toHaveBeenCalledExactlyOnceWith(workItemUuid(12));
+    expect(onOpenAsk).toHaveBeenCalledExactlyOnceWith(workItemAsks[kind]);
     let mountProjection: () => void = () => {};
     function ArrivingCard() {
       const [loaded, setLoaded] = useState(false);
@@ -243,13 +243,20 @@ describe('scoped Factory shortcuts', () => {
     expect(screen.getByText('Content')).toHaveFocus();
   });
 
-  it("opens the list for the oldest ask when it is a coordinator page's question, with no work item", () => {
+  it("opens the coordinator for the oldest ask when it has no work item, and focuses its card there", async () => {
     const pageQuestion = ask('page-question', { kind: 'question', session_id: 'coordinator-1', work_item_id: null, opened_seq: 7,
       answerable_in: ['inbox'], page_id: 'pg_plan', line: 9, item_key: 'q1', page_title: 'Release plan' });
     const onOpenAsk = vi.fn();
-    render(fixture({ page: false, state: snapshot({ epoch: 8, open_asks: [pageQuestion] }), navigationKey: 'library', onOpenAsk }));
+    const initial = { page: false, state: snapshot({ epoch: 8, open_asks: [pageQuestion] }), navigationKey: 'library', onOpenAsk };
+    const view = render(fixture(initial));
     expect(fireEvent.keyDown(screen.getByText('Content'), { key: 'a' })).toBe(false);
-    expect(onOpenAsk).toHaveBeenCalledExactlyOnceWith(null);
+    expect(onOpenAsk).toHaveBeenCalledExactlyOnceWith(pageQuestion);
+    view.rerender(fixture({ ...initial, coordinator: true, navigationKey: 'coordinator', children: <>
+      <button>Content</button>
+      <article tabIndex={-1} data-factory-ask="page-question" data-factory-project="p1" data-factory-opening="seq:7"
+        data-factory-epoch="8" data-factory-ask-state="open" />
+    </> }));
+    await waitFor(() => expect(screen.getByRole('article')).toHaveFocus());
   });
 
   it('leaves A alone for an engine-shaped ask whose producer the snapshot doesn’t name', () => {
@@ -285,7 +292,7 @@ describe('scoped Factory shortcuts', () => {
     const initial = { page: false, state: { ...proposalState, open_asks: [shown] }, navigationKey: 'library', onOpenAsk };
     const view = render(fixture(initial));
     fireEvent.keyDown(screen.getByText('Content'), { key: 'a' });
-    expect(onOpenAsk).toHaveBeenCalledExactlyOnceWith(workItemUuid(12));
+    expect(onOpenAsk).toHaveBeenCalledExactlyOnceWith(shown);
     view.rerender(fixture({ ...initial, page: true, navigationKey: workItemUuid(12), children: <>
       <button>Content</button>
       <FactoryAskCard ask={{ ...shown, storeEpoch: 8 }} onAnswer={vi.fn(async () => {})} onOpenTerminal={vi.fn()} />

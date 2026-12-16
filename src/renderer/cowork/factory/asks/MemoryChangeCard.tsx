@@ -5,6 +5,7 @@ import Button from '../../components/ui/Button';
 import { FactoryReadFailed, readFactoryRoute } from '../factoryRead';
 import { useNow } from '../inbox/useNow';
 import type { AnswerAsk } from '../start/ProposalStart';
+import { AskRefusal } from './AskRefusal';
 import { askRoute } from './askRoute';
 import { repositoryName } from './repositoryName';
 import './rule-card.css';
@@ -132,7 +133,7 @@ export function MemoryChangeCard({ ask, onAnswer, refresh, repositoryKeys }: Mem
         })}</p>
         {change.initial_snapshot && <p className="m-0 text-xs text-ink-3">{t('memoryChange.initialSnapshot')}</p>}
         {change.removed && <p className="m-0 text-xs text-ink-3">{t('memoryChange.removed')}</p>}
-        {ask.refused_at && <p role="note" className="factory-ask__refusal">{t('asks.refused', { ns: 'factory' })}</p>}
+        <AskRefusal ask={ask} />
         {changed && <p role="alert">{t('memoryChange.changed')}</p>}
         {retryRevert && <p role="status">{t('rules.publishPending')}</p>}
         {error === 'pending' && <p role="alert">{t(retryRevert ? 'memoryChange.revertReached' : 'memoryChange.pending')}</p>}

@@ -200,7 +200,7 @@ function NotesTab({ tray, path, focus }: { tray: LibraryTray; path: string; focu
     {!tray.connected && loadedAt !== null && <StaleBar>{t('tray.reconnecting', { time: clockTime(loadedAt) })}</StaleBar>}
     {rows.length === 0 ? <Empty title={t('tray.emptyTitle')} body={t('tray.emptyBody')} focusable /> : <>
       <p className="m-0 font-body text-[12.5px] text-ink-3" tabIndex={-1} data-count-line="">{t('tray.countLine', { count: rows.length })}</p>
-      <ol className="m-0 grid min-h-0 list-none gap-2 overflow-y-auto p-0">
+      <ol className="m-0 grid min-h-0 list-none grid-cols-1 gap-2 overflow-y-auto p-0">
         {rows.map((note, index) => <NoteRow key={note.note_id} note={note} number={index + 1} tray={tray} file={fileName(path)}
           onRemove={() => remove(note.note_id, rows[index + 1]?.note_id ?? null)} />)}
       </ol>
@@ -226,11 +226,11 @@ function NoteRow({ note, number, tray, file, onRemove }: NoteRowProps) {
     : placed?.outcome === 'changed' || placed?.outcome === 'removed' ? placed.outcome : null;
   return <li className="library-tray-row" data-note-id={note.note_id} data-held={held ?? undefined}>
     <span aria-hidden="true" className="library-tray-number">{number}</span>
-    <div className="grid min-w-0 gap-1">
+    <div className="grid min-w-0 grid-cols-1 gap-1">
       <p className="m-0 break-words font-body text-[12.5px] text-ink-2">
         {cutBefore && '…'}{before}<strong className="font-semibold text-ink">{quote}</strong>{after}{cutAfter && '…'}
       </p>
-      <p className="m-0 font-mono text-[11.5px] text-ink-3">{file}:{line}</p>
+      <p className="m-0 break-words font-mono text-[11.5px] text-ink-3">{file}:{line}</p>
       {note.note && <p className="m-0 whitespace-pre-wrap break-words font-body text-[12.5px] text-warning-text">{note.note}</p>}
       {held && <p className="m-0 font-body text-[12px] text-ink-3">{t('tray.held.' + held)}</p>}
       {/* Make a to-do opens Capture on the row's passage and note, and the

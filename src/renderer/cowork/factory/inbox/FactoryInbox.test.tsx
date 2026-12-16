@@ -11,7 +11,6 @@ import { factoryLaunch } from '../../../platform/host';
 import { FactoryAgentTab } from '../agent/FactoryAgentTab';
 import { useWorkspacePanes } from '../workspace/useWorkspacePanes';
 import { useWorkspaceItems } from '../workspace/useWorkspaceItems';
-import { onOpenFactoryAgentPage } from '../agent/agentPage';
 import { INBOX_FRAME_READ_MS } from '../asks/useFactoryAsks';
 import { LibraryPage, type OpenLibraryTab } from '../library/LibraryPage';
 import type { PageSummary } from '../library/pages';
@@ -138,7 +137,7 @@ async function frame(next: InboxSnapshot, kind = 'ask.opened', data: unknown = {
 }
 
 describe('the side bar', () => {
-  it.each(['Inbox', 'agent tab'])('keeps setup retry in the %s after the answered hand-off closes', async surface => {
+  it.each(['work item page', 'agent tab'])('keeps setup retry in the %s after the answered hand-off closes', async surface => {
     const row = ask('offer', { kind: 'next_agent', work_item_id: workItemUuid(1), session_id: 'a1', opened_seq: 39,
       summary: 'Ready for Answer', handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
       proposal: { flow_agent: 'answer', harness: 'claude_code', launch_mode: 'own_login', model: null,
@@ -150,34 +149,65 @@ describe('the side bar', () => {
         state.open_asks = [];
         return json({ ask_id: row.ask_id, state: 'answered' });
       }
+      /* The go the sidecar saved, which the work item's page reads again once the ask closes. */
+      if (String(url).includes('/launch-opening') && !state.open_asks.length) {
+        return json({ work_item_id: workItemUuid(1), ask_id: 'offer', opened_seq: 39, original_opening: false, state: 'approved',
+          pick: { model: null, effort: null, ultracode: false }, work_kind: 'general', flow_agent: 'answer', start_line: 'Inspect parser.', session_id: null });
+      }
       return prior(url, init);
     });
+    const setupFailed = { code: 'setup_failed', output: 'Checkout needs attention.', timedOut: false } as const;
+    vi.spyOn(factoryLaunch, 'heldSetup').mockImplementation(async () => (refused ? setupFailed : null));
     const current = { sessionId: 'a1', name: 'start-work-1', workItemId: workItemUuid(1), flowAgent: 'start_work', cliVersion: '2.1.322',
       model: null, effort: null, ultracode: false, permissionMode: 'default', cwd: '/work', commit: null, running: true, exitCode: null };
     vi.spyOn(factoryLaunch, 'agents').mockResolvedValue([current]);
     vi.spyOn(factoryLaunch, 'supportsHostedClaude').mockReturnValue(true);
     vi.spyOn(factoryLaunch, 'preflight').mockResolvedValue([]);
+    let refused = false;
     let refuse!: () => void;
     const launch = vi.spyOn(factoryLaunch, 'launch').mockImplementationOnce(() => new Promise(done => {
-      refuse = () => done({ ok: false, refusal: { code: 'setup_failed', output: 'Checkout needs attention.', timedOut: false } });
+      refuse = () => { refused = true; done({ ok: false, refusal: setupFailed }); };
     }));
     function Surface() {
       const inbox = useFactoryInbox({ enabled: true, storeKey: 'test', onOpen: () => {} });
-      return surface === 'Inbox' ? <FactoryInboxMain inbox={inbox} storeKey="test" />
+      return surface === 'work item page' ? <FactoryInboxMain inbox={inbox} storeKey="test" />
         : <FactoryAgentTab sessionId={current.sessionId} receipt={current} inbox={inbox} active
             onOutcome={() => {}} onBack={() => {}} />;
     }
     render(<Surface />);
     await openStream();
+    if (surface === 'work item page') await userEvent.click(await screen.findByRole('button', { name: 'A asks' }));
     const start = await screen.findByRole('button', { name: 'Start' });
     await waitFor(() => expect(start).toBeEnabled());
     await userEvent.click(start);
     await waitFor(() => expect(launch).toHaveBeenCalledOnce());
     await act(async () => refuse());
-    /* The agent tab shows the failed Start as an error row, and Details holds its log and Retry. */
-    if (surface === 'agent tab') await openDetails(/^Error/);
+    /* Each shows the failed Start as an error row, and Details holds its log and Retry. */
+    await openDetails(/^Error/);
     expect(await screen.findByText('Checkout needs attention.')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
+  });
+
+  it.each([
+    ['next-agent', { kind: 'next_agent', handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+      proposal: { flow_agent: 'answer', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
+        start_line: 'Inspect parser.', repositories: [], proposed_by_session_id: null, proposed_by_name: null } }, 'Start'],
+    ['sign-off', { kind: 'sign_off', handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true } }, 'Sign off'],
+  ] as const)("lists an open %s ask as its work item's row alone, with its card on the work item's page", async (_kind, fields, action) => {
+    state.open_asks = [ask('offer', { ...fields, work_item_id: workItemUuid(1), session_id: 'a1', opened_seq: 39,
+      summary: 'Ready for Answer' } as Partial<FactoryAsk>)];
+    vi.spyOn(factoryLaunch, 'supportsHostedClaude').mockReturnValue(true);
+    vi.spyOn(factoryLaunch, 'preflight').mockResolvedValue([]);
+    render(<Window storeKey="test" />);
+    await openStream();
+    const main = within(screen.getByRole('main'));
+    const row = within(await main.findByRole('region', { name: 'Needs you' })).getByRole('button', { name: 'A asks' });
+    expect(within(row.closest<HTMLElement>('[data-work-item-id]')!).getByText('1 ask')).toBeVisible();
+    expect(main.queryByRole('article')).toBeNull();
+    expect(main.queryByText('Ready for Answer')).toBeNull();
+    expect(main.queryByRole('button', { name: action })).toBeNull();
+    await userEvent.click(row);
+    expect(await main.findByRole('button', { name: action })).toBeVisible();
   });
 
   describe("a Start that Auto sent and whose launch started no agent", () => {
@@ -238,6 +268,48 @@ describe('the side bar', () => {
       /* The Retry started the agent, so the kept Start leaves. */
       await waitFor(() => expect(screen.queryByText('Checkout needs attention.')).toBeNull());
       expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    });
+
+    it('names the agent that asked by its kind on its card', async () => {
+      state.sessions = state.sessions.map(row => row.session_id === 'a1' ? { ...row, name: 'build-8cb51212', flow_agent: 'build' } : row);
+      sidecar(() => savedGo);
+      state.open_asks = [{ ...offer, agent_name: 'build-8cb51212' }];
+      vi.spyOn(factoryLaunch, 'heldSetup').mockResolvedValue(setupFailed);
+      vi.spyOn(factoryLaunch, 'launch').mockResolvedValue({ ok: false, refusal: setupFailed });
+      render(<Window storeKey="test" />);
+      await openStream();
+      const main = screen.getByRole('main');
+      expect(await within(main).findByText(/^Build · A asks/)).toBeVisible();
+      expect(main).not.toHaveTextContent('build-8cb51212');
+    });
+
+    it('shows its failure only once its ask closes, since the row lists an open ask', async () => {
+      state.open_asks = [offer];
+      const posted = vi.fn();
+      const prior = vi.mocked(authFetch).getMockImplementation()!;
+      vi.mocked(authFetch).mockImplementation(async (url, init) => {
+        /* The answer and the go's read both fail while the ask is open, so Auto keeps a Start whose ask still waits. */
+        if (url.endsWith('/factory/asks/offer/answer') && init?.method === 'POST') {
+          posted();
+          return json({ detail: 'failed' }, 500);
+        }
+        if (String(url).includes('/launch-opening?ask_id=offer')) return state.open_asks.length ? json({ detail: 'failed' }, 503) : json(savedGo);
+        return prior(url, init);
+      });
+      vi.spyOn(factoryLaunch, 'supportsHostedClaude').mockReturnValue(true);
+      vi.spyOn(factoryLaunch, 'preflight').mockResolvedValue([]);
+      vi.spyOn(factoryLaunch, 'heldSetup').mockResolvedValue(setupFailed);
+      render(<Window storeKey="test" />);
+      await openStream();
+      await waitFor(() => expect(posted).toHaveBeenCalled());
+      await act(async () => { await new Promise(resolve => { setTimeout(resolve, 100); }); });
+      const main = within(screen.getByRole('main'));
+      expect(main.getByRole('button', { name: 'A asks' })).toBeVisible();
+      expect(main.queryByRole('article')).toBeNull();
+      expect(main.queryByText(ANSWER_FAILED)).toBeNull();
+      await frame({ ...state, open_asks: [], as_of_seq: state.as_of_seq + 1 }, 'ask.answered', { ask_id: 'offer', opened_seq: 39, decision: 'start' });
+      expect(await main.findByText('Checkout needs attention.')).toBeVisible();
+      expect(main.getByRole('button', { name: 'Retry' })).toBeVisible();
     });
 
     it('announces changed skill warnings when Auto kept the Start and the saved opening cannot be read', async () => {
@@ -392,7 +464,7 @@ describe('the side bar', () => {
     expect(reads()).toHaveLength(2);
   });
 
-  it('shows the same sign-off in the Inbox and work-item page, and one answer closes both', async () => {
+  it("answers a sign-off on the work item's page, whose row alone lists it in the Inbox", async () => {
     const handoff = ask('signoff', { kind: 'sign_off', session_id: 'a1', work_item_id: workItemUuid(1), opened_seq: 39,
       summary: 'Review the parser change.', handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true } });
     state.open_asks = [handoff];
@@ -407,16 +479,10 @@ describe('the side bar', () => {
     });
     render(<Window />);
     await openStream();
-    expect(await screen.findByRole('button', { name: 'Sign off' })).toBeEnabled();
-    await filterRules();
-    expect(screen.queryByRole('button', { name: 'Sign off' })).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Remove filter: Rules to review' }));
-    for (const tab of [/^Done/, /^Dropped/]) {
+    for (const tab of [/^Open/, /^Done/, /^Dropped/, /^All/]) {
       await userEvent.click(screen.getByRole('tab', { name: tab }));
       expect(screen.queryByRole('button', { name: 'Sign off' })).toBeNull();
     }
-    await userEvent.click(screen.getByRole('tab', { name: /^All/ }));
-    expect(screen.getByRole('button', { name: 'Sign off' })).toBeVisible();
     await userEvent.click(within(group('Needs you')).getByRole('button', { name: /A asks/ }));
     await userEvent.click(await screen.findByRole('button', { name: 'Sign off' }));
     /* The answered sign-off leaves the page for its History. */
@@ -506,7 +572,7 @@ describe('the side bar', () => {
     expect(Stream.instances).toHaveLength(1);
   });
 
-  it('answers a coordinator question directly in its project when there are no work items', async () => {
+  it("draws an open coordinator question as one line that opens the coordinator's Chat, and nothing once it is answered", async () => {
     const question = ask('coordinator-question', {
       kind: 'question', harness: 'codex_engine', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
       summary: 'Which milestone comes first?', questions: [{ text: 'Milestone', options: [], multi_select: false, is_other: true }],
@@ -516,67 +582,27 @@ describe('the side bar', () => {
       ask('unrelated', { kind: 'question', project_id: 'other', summary: 'Library question' }),
       { ...question, ask_id: 'item-question', opened_seq: 39, work_item_id: workItemUuid(1), summary: 'For the item' },
     ], sessions: [agent('coordinator-1', null, { harness: 'codex_engine', flow_agent: 'coordinator' })] });
-    const calls = vi.mocked(authFetch);
-    const original = calls.getMockImplementation()!;
-    calls.mockImplementation(async (url, init) => {
-      if (url.endsWith('/factory/asks/coordinator-question/answer') && init?.method === 'POST') {
-        state.open_asks = state.open_asks.filter(row => row.ask_id !== question.ask_id);
-        return json({ ask_id: question.ask_id, state: 'answered' });
-      }
-      return original(url, init);
-    });
-    render(<Window storeKey="account-1" projectName={id => id === 'p1' ? 'Compiler' : undefined} />);
-    await openStream();
-    const section = await screen.findByRole('region', { name: 'Compiler' });
-    expect(within(section).getByRole('button', { name: /Coordinator/ })).toBeVisible();
-    expect(within(section).getByText('Which milestone comes first?')).toBeVisible();
-    expect(screen.queryByText('For the item')).toBeNull();
-    expect(screen.queryByText('Library question')).toBeNull();
-    const answer = within(section).getByRole('textbox');
-    await waitFor(() => expect(answer).toBeEnabled());
-    await userEvent.type(answer, 'Compile → verify');
-    await userEvent.click(within(section).getByRole('button', { name: 'Send answer' }));
-    expect(await within(section).findByText(/· Answered$/)).toBeVisible();
-    const posts = calls.mock.calls.filter(([, init]) => init?.method === 'POST');
-    expect(posts).toHaveLength(1);
-    expect(posts[0][0]).toBe('http://localhost/api/v1/factory/asks/coordinator-question/answer');
-    expect(JSON.parse(String(posts[0][1]?.body))).toEqual({ answers: [{ index: 0, values: [], text: 'Compile → verify' }] });
-  });
-
-  it("shows a Claude Code coordinator's own plan in full in its project, and answers it there", async () => {
-    const plan = ask('coordinator-plan', {
-      kind: 'plan_review', source: 'hook', harness: 'claude_code', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
-      agent_name: 'coordinator-1', summary: 'ExitPlanMode', handoff: null, plan: '## Split the epic\n\nOne item per service.',
-      answerable_in: ['inbox', 'tab'],
-    });
-    const question = ask('coordinator-hook-question', {
-      kind: 'question', source: 'hook', harness: 'claude_code', session_id: 'coordinator-1', work_item_id: null, opened_seq: 41,
-      summary: 'AskUserQuestion', answerable_in: ['inbox', 'tab'],
-      questions: [{ text: 'Which milestone comes first?', options: [{ label: 'Compile', description: null },
-        { label: 'Verify', description: null }], multi_select: false, is_other: true }],
-    });
-    state = snapshot({ open_asks: [plan, question], sessions: [agent('coordinator-1', null,
-      { harness: 'claude_code', flow_agent: 'coordinator', name: 'coordinator-1' })] });
-    const original = vi.mocked(authFetch).getMockImplementation()!;
-    vi.mocked(authFetch).mockImplementation(async (url, init) => {
-      if (String(url).endsWith('/factory/asks/coordinator-plan/answer') && init?.method === 'POST') {
-        state.open_asks = state.open_asks.filter(row => row.ask_id !== plan.ask_id);
-        return json({ ask_id: plan.ask_id, state: 'answered' });
-      }
-      return original(url, init);
-    });
-    render(<Window storeKey="account-1" projectName={id => id === 'p1' ? 'Compiler' : undefined} />);
+    const onOpen = vi.fn();
+    render(<Window onOpen={onOpen} projectName={id => id === 'p1' ? 'Compiler' : undefined} />);
     await openStream();
     const section = within(await screen.findByRole('region', { name: 'Compiler' }));
-    expect(await section.findByRole('heading', { name: 'Approve Coordinator’s plan?' })).toBeVisible();
-    expect(section.getByRole('heading', { name: 'Split the epic' })).toBeVisible();
-    expect(section.getByRole('button', { name: 'Compile' })).toBeVisible();
-    const approve = section.getByRole('button', { name: 'Approve plan' });
-    await waitFor(() => expect(approve).toBeEnabled());
-    await userEvent.click(section.getByRole('button', { name: 'Keep planning' }));
-    const posts = vi.mocked(authFetch).mock.calls.filter(([, init]) => init?.method === 'POST');
-    expect(posts.map(([url, init]) => [url, JSON.parse(String(init?.body))])).toEqual([
-      ['http://localhost/api/v1/factory/asks/coordinator-plan/answer', { decision: 'send_back' }]]);
+    expect(section.getAllByRole('button')).toHaveLength(1);
+    expect(section.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByText('For the item')).toBeNull();
+    expect(screen.queryByText('Library question')).toBeNull();
+    await userEvent.click(section.getByRole('button', { name: 'Which milestone comes first?' }));
+    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'coordinator', notification: {
+      kind: 'coordinator', projectId: 'p1', section: 'chat', askId: 'coordinator-question', storeEpoch: 1, openedSeq: 40,
+    } });
+    state = snapshot({ as_of_seq: 41 });
+    await act(async () => {
+      Stream.instances[0].dispatchEvent(new MessageEvent('factory-event', { data: JSON.stringify({
+        kind: 'ask.answered', seq: 41, project_id: 'p1', data: { ask_id: question.ask_id, opened_seq: 40 },
+      }) }));
+    });
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Compiler' })).toBeNull());
+    expect(screen.queryByText('Which milestone comes first?')).toBeNull();
+    expect(screen.queryByText(/Answered/)).toBeNull();
   });
 
   it("keeps the coordinator's question under a Kind chip, narrows it by Project, and hides it under Rules", async () => {
@@ -624,7 +650,7 @@ describe('the side bar', () => {
     await openStream();
     const main = within(screen.getByRole('main'));
     const section = within(await main.findByRole('region', { name: 'Compiler' }));
-    expect(await section.findByRole('heading', { name: 'Approve Coordinator’s plan?' })).toBeVisible();
+    expect(section.getByRole('button', { name: 'Coordinator’s plan is ready' })).toBeVisible();
     await userEvent.click(main.getByRole('button', { name: 'Filter' }));
     const menu = within(await screen.findByRole('dialog', { name: 'Filter' }));
     await userEvent.click(menu.getByRole('button', { name: 'Kind' }));
@@ -632,8 +658,8 @@ describe('the side bar', () => {
     await userEvent.keyboard('{Escape}');
     expect(main.queryByRole('button', { name: 'Work item 1' })).toBeNull();
     const kept = within(main.getByRole('region', { name: 'Compiler' }));
-    expect(kept.getByRole('heading', { name: 'Approve Coordinator’s plan?' })).toBeVisible();
-    expect(kept.getByRole('button', { name: 'Compile' })).toBeVisible();
+    expect(kept.getAllByRole('button').map(button => button.textContent)).toEqual([
+      'Coordinator’s plan is ready', 'Which milestone comes first?']);
     await userEvent.click(main.getByRole('button', { name: 'Clear' }));
     await filterRules();
     expect(main.queryByRole('region', { name: 'Compiler' })).toBeNull();
@@ -659,23 +685,16 @@ describe('the side bar', () => {
     expect(screen.queryByRole('region', { name: 'p3' })).toBeNull();
   });
 
-  it("shows the coordinator's request to end in its project, named by its kind", async () => {
+  it("draws the coordinator's request to end as a line, named by its kind", async () => {
     state = snapshot({ open_asks: [ask('coordinator-close', {
       kind: 'session_close', harness: 'codex_engine', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
-      agent_name: 'coordinator-1', summary: 'End Coordinator?', answerable_in: ['inbox'],
+      agent_name: 'coordinator-1', summary: 'End coordinator-1?', answerable_in: ['inbox'],
     })], sessions: [agent('coordinator-1', null, { harness: 'codex_engine', flow_agent: 'coordinator', name: 'coordinator-1' })] });
-    const original = vi.mocked(authFetch).getMockImplementation()!;
-    vi.mocked(authFetch).mockImplementation(async (url, init) => String(url).endsWith('/factory/sessions/coordinator-1/close-check')
-      ? json({ session_id: 'coordinator-1', name: 'coordinator-1', open_asks: [], running_turn: false, background_tasks: 0,
-        recurring_crons: 0, pending_wakeups: 0 })
-      : original(url, init));
-    render(<Window storeKey="account-1" projectName={id => id === 'p1' ? 'Compiler' : undefined} />);
+    render(<Window projectName={id => id === 'p1' ? 'Compiler' : undefined} />);
     await openStream();
-    const section = await screen.findByRole('region', { name: 'Compiler' });
-    const tray = within(await within(section).findByRole('region', { name: 'Coordinator · End agent' }));
-    expect(tray.getByRole('heading', { name: 'End Coordinator?' })).toBeVisible();
-    expect(tray.getByRole('button', { name: 'End agent' })).toBeVisible();
-    expect(tray.getByRole('button', { name: 'Cancel' })).toBeVisible();
+    const section = within(await screen.findByRole('region', { name: 'Compiler' }));
+    expect(section.getByRole('button', { name: 'End Coordinator?' })).toBeVisible();
+    expect(section.queryByRole('button', { name: 'End agent' })).toBeNull();
   });
 
   /* An Anton coordinator's question stays in its Chat, so the Inbox gains no
@@ -722,31 +741,23 @@ describe('the side bar', () => {
     expect(screen.queryByText('Which milestone comes first?')).toBeNull();
   });
 
-  it.each(['codex_engine', 'codex_tab', 'claude_code'] as const)('opens the expired %s question in its session', async harness => {
+  it('drops the line of a coordinator question that expired', async () => {
     const question = ask('coordinator-question', {
-      kind: 'question', harness, session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
-      summary: 'Pick a milestone', questions: [{ text: 'Milestone', multi_select: false, is_other: true,
-        options: [{ label: 'First', description: null }, { label: 'Next', description: null }] }],
-      source: 'mcp', expiry_effect: 'no_answer', expires_at: minutesAgo(-10),
+      kind: 'question', harness: 'codex_engine', session_id: 'coordinator-1', work_item_id: null, opened_seq: 40,
+      summary: 'Pick a milestone', questions: [], source: 'mcp', expiry_effect: 'no_answer', expires_at: minutesAgo(-10),
     });
     state = snapshot({ open_asks: [question] });
-    const openAgent = vi.fn();
-    const unsubscribe = onOpenFactoryAgentPage(openAgent);
-    try {
-      render(<Window storeKey="account-1" />);
-      await openStream();
-      expect(await screen.findByRole('button', { name: 'First' })).toBeVisible();
-      state = snapshot({ as_of_seq: 41 });
-      await act(async () => {
-        Stream.instances[0].dispatchEvent(new MessageEvent('factory-event', { data: JSON.stringify({
-          kind: 'ask.expired', seq: 41, data: { ask_id: question.ask_id, opened_seq: 40 },
-        }) }));
-      });
-      await userEvent.click(await screen.findByRole('button', { name: 'Open the agent' }));
-      expect(screen.queryByRole('button', { name: 'First' })).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Send answer' })).toBeNull();
-      expect(openAgent).toHaveBeenCalledExactlyOnceWith('coordinator-1');
-    } finally { unsubscribe(); }
+    render(<Window />);
+    await openStream();
+    expect(await screen.findByRole('button', { name: 'Pick a milestone' })).toBeVisible();
+    state = snapshot({ as_of_seq: 41 });
+    await act(async () => {
+      Stream.instances[0].dispatchEvent(new MessageEvent('factory-event', { data: JSON.stringify({
+        kind: 'ask.expired', seq: 41, data: { ask_id: question.ask_id, opened_seq: 40 },
+      }) }));
+    });
+    await waitFor(() => expect(screen.queryByText('Pick a milestone')).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Open the agent' })).toBeNull();
   });
 
   it('keeps a question that expired before the first visit off the work item page, and drops it on account change', async () => {
@@ -983,37 +994,22 @@ describe('the side bar', () => {
     expect(later).toHaveBeenLastCalledWith({ kind: 'list', tab: 'open' });
   });
 
-  /* A question on a coordinator's page belongs to no work item: the list
-     shows it under its project, and its notification opens the finding too. */
-  const pageQuestion = ask('page-question', {
-    kind: 'question', session_id: 'coordinator-1', work_item_id: null, opened_seq: 42, answerable_in: ['inbox'],
-    summary: 'Ship both together?', questions: [{ text: 'Ship both together?', options: [], multi_select: false, is_other: true }],
-    page_id: 'pg_plan', line: 9, item_key: 'q1', page_title: 'Release plan',
-  });
-
-  it("lists a page question with no work item under its project, and opens its finding", async () => {
-    state = snapshot({ open_asks: [pageQuestion],
-      sessions: [agent('coordinator-1', null, { harness: 'codex_engine', flow_agent: 'coordinator' })] });
-    const onOpenPage = vi.fn();
-    render(<Window onOpenPage={onOpenPage} projectName={id => id === 'p1' ? 'Compiler' : undefined} />);
+  /* A question on a coordinator's page belongs to no work item, and waits after
+     its coordinator ends: its line opens the Chat, which answers it. */
+  it.each([true, false])("draws a page question with no work item as a line, with its coordinator there: %s", async running => {
+    state = snapshot({ open_asks: [ask('page-question', {
+      kind: 'question', session_id: 'coordinator-1', work_item_id: null, opened_seq: 42, answerable_in: ['inbox'],
+      summary: 'Ship both together?', questions: [{ text: 'Ship both together?', options: [], multi_select: false, is_other: true }],
+      page_id: 'pg_plan', line: 9, item_key: 'q1', page_title: 'Release plan',
+    })], sessions: running ? [agent('coordinator-1', null, { harness: 'codex_engine', flow_agent: 'coordinator' })] : [] });
+    const onOpen = vi.fn();
+    render(<Window onOpen={onOpen} projectName={id => id === 'p1' ? 'Compiler' : undefined} />);
     await openStream();
-    const section = await screen.findByRole('region', { name: 'Compiler' });
-    expect(within(section).getByRole('heading', { name: 'Ship both together?' })).toBeVisible();
-    await userEvent.click(within(section).getByRole('button', { name: 'Open the finding' }));
-    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg_plan', title: 'Release plan', projectId: 'p1', line: 9 }, false);
-  });
-
-  it("opens a coordinator page question's finding from its notification", async () => {
-    state.sessions.push(agent('coordinator-1', null, { project_id: 'p1', name: 'Planning session', flow_agent: 'coordinator' }));
-    state.open_asks.push(pageQuestion);
-    const target = { kind: 'coordinator' as const, projectId: 'p1', sessionId: 'coordinator-1', askId: 'page-question', openedSeq: 42, storeEpoch: 1 };
-    const onOpenPage = vi.fn();
-    render(<Window target={target} onOpenPage={onOpenPage} />);
-    await openStream();
-    fireEvent.click(screen.getByRole('button', { name: 'Notification' }));
-    expect(await screen.findByRole('heading', { name: 'Ship both together?' })).toBeVisible();
-    await userEvent.click(screen.getByRole('button', { name: 'Open the finding' }));
-    expect(onOpenPage).toHaveBeenCalledExactlyOnceWith({ id: 'pg_plan', title: 'Release plan', projectId: 'p1', line: 9 }, false);
+    const section = within(await screen.findByRole('region', { name: 'Compiler' }));
+    expect(section.queryByRole('button', { name: 'Open the finding' })).toBeNull();
+    await userEvent.click(section.getByRole('button', { name: 'Ship both together?' }));
+    expect(onOpen).toHaveBeenLastCalledWith({ kind: 'coordinator',
+      notification: expect.objectContaining({ projectId: 'p1', section: 'chat', askId: 'page-question' }) });
   });
 
   it.each(['claude_code', 'codex_tab', 'codex_engine'] as const)("opens a %s agent's ask notification where that agent answers", async harness => {
@@ -2143,7 +2139,9 @@ it("says the Inbox is loading, or failed with Retry, for a page opened before th
   expect(screen.getByRole('heading', { name: 'Loading the Inbox…' })).toBeVisible();
   rerender(<WorkItemPage entry={undefined} load={{ loading: false, failed: true, snapshot: null, retry }}
     titleOf={() => undefined} models={undefined} />);
-  expect(screen.getByRole('heading', { name: 'Couldn’t load this work item.' })).toBeVisible();
+  /* The alert alone says it, with no title that repeats it. */
+  expect(screen.getAllByText('Couldn’t load this work item.')).toHaveLength(1);
+  expect(screen.queryByRole('heading')).toBeNull();
   expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load this work item.');
   await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
   expect(retry).toHaveBeenCalledOnce();
@@ -2263,19 +2261,6 @@ it('keeps a second Build’s name on its card while the first Build’s ask come
     view.unmount();
     Stream.instances = [];
   }
-});
-
-it('names the agent of a hand-off card in the list of work items by its kind', async () => {
-  const handle = 'build-8cb51212';
-  state.sessions = state.sessions.map(row => row.session_id === 'b1' ? { ...row, name: handle } : row);
-  state.open_asks = [ask('ended-8', { kind: 'next_agent', session_id: 'b1', agent_name: handle, opened_seq: 38,
-    work_item_id: state.sessions.find(row => row.session_id === 'b1')!.work_item_id,
-    summary: 'Build ended without a hand-off.', handoff: { kind: 'ended', flow_agent: 'build', report_written: false } })];
-  render(<Window />);
-  await openStream();
-  const main = screen.getByRole('main');
-  expect(await within(main).findByText('Build · B runs')).toBeVisible();
-  expect(main).not.toHaveTextContent(handle);
 });
 
 it('projects one outside edit onto each open project item and closes every projection on the first answer', async () => {

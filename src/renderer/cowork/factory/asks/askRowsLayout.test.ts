@@ -106,6 +106,97 @@ describe('the rows of open asks', () => {
   });
 });
 
+/* The declarations of `selector` inside the `@container` block that opens with `query`. */
+function inContainer(query: string, selector: string): Map<string, string> {
+  const blocks = asks.split('@container ').slice(1).filter(block => block.startsWith(query + ' {'))
+    .map(block => block.slice(0, block.indexOf('\n}')).replace(/\n +/g, '\n'));
+  expect(blocks.length, `${query} not found`).toBeGreaterThan(0);
+  return declarations(blocks.join('\n'), selector);
+}
+
+describe("a repeated agent's group", () => {
+  /* A grid column with no cap grows to its widest row, and the rows' box
+     then scrolls sideways. */
+  it("caps its column at the list's width, and stretches its row across it", () => {
+    const group = declarations(asks, '.factory-asks__repeated');
+    expect(group.get('grid-template-columns')).toBe('minmax(0, 1fr)');
+    expect(group.has('justify-items')).toBe(false);
+    /* No other rule sets the group's columns or lines its children up at the start. */
+    expect([...asks.matchAll(/[^}]*\.factory-asks__repeated[^{]*\{[^}]*\}/g)]
+      .filter(([rule]) => /grid-template|justify-(?:items|self)|width: max-content/.test(rule))).toHaveLength(1);
+  });
+
+  it('puts the two buttons at the right of the heading, and wraps them under it when the pane is narrow', () => {
+    const head = declarations(asks, '.factory-asks__repeated-head');
+    expect([head.get('display'), head.get('flex-wrap')]).toEqual(['flex', 'wrap']);
+    const title = declarations(asks, '.factory-asks__repeated-title');
+    expect([title.get('flex'), title.get('min-width'), title.get('overflow-wrap')]).toEqual(['1 1 14rem', '0', 'anywhere']);
+    expect(declarations(asks, '.factory-asks__agent-actions').get('margin-left')).toBe('auto');
+    /* The stop's result adds no width, so it never moves the buttons. */
+    const result = declarations(asks, '.factory-asks__stop-result');
+    expect([result.get('width'), result.get('min-width')]).toEqual(['0', '100%']);
+  });
+
+  it("moves a row's buttons under its line in a narrow pane when the row says its state", () => {
+    const row = '.factory-ask-row:has(> .factory-ask-row__state)';
+    expect(inContainer('factory-ask-rows (max-width: 639px)', row).get('flex-wrap')).toBe('wrap');
+    expect(inContainer('factory-ask-rows (max-width: 639px)', row + ' .factory-ask-row__text').get('flex-basis')).toBe('8rem');
+    expect(inContainer('factory-ask-rows (max-width: 639px)', row + ' .factory-ask-row__controls').get('flex-wrap')).toBe('wrap');
+  });
+});
+
+describe('a refused answer under its row', () => {
+  it("draws the board's red line inside the rows' sides", () => {
+    const line = declarations(asks, '.factory-ask-refused');
+    expect([line.get('padding'), line.get('border'), line.get('border-radius'), line.get('background'), line.get('color')])
+      .toEqual(['8px 10px', '1px solid rgb(239 68 68 / 0.3)', '8px', 'rgb(239 68 68 / 0.08)', 'var(--danger-text)']);
+    const text = declarations(asks, '.factory-ask-refused > span');
+    expect([text.get('min-width'), text.get('overflow-wrap')]).toEqual(['0', 'anywhere']);
+    expect(declarations(asks, '.factory-ask-rows__list .factory-ask-refused').get('margin')).toBe('0 12px 10px');
+  });
+});
+
+describe('the notes between the tabs and the panel of Details', () => {
+  it("take the panel's own margin, and no room when there are none", () => {
+    const [top, sides] = declarations(asks, '.factory-ask-details__panel').get('padding')!.split(' ');
+    const notes = declarations(asks, '.factory-ask-details__notes');
+    expect(notes.get('padding')).toBe(`${top} ${sides} 0`);
+    expect(notes.get('grid-template-columns')).toBe('minmax(0, 1fr)');
+    expect(declarations(asks, '.factory-ask-details__notes:empty').get('display')).toBe('none');
+  });
+});
+
+describe("History's rows", () => {
+  it('share one set of columns, with a time that fits its text, a capped answer and a least width for the question', () => {
+    const list = declarations(asks, '.factory-answers__list');
+    expect(list.get('display')).toBe('grid');
+    expect(list.get('grid-template-columns'))
+      .toBe('fit-content(160px) var(--factory-answer-kind) minmax(9rem, 1fr) fit-content(280px) minmax(64px, auto)');
+    expect(list.get('--factory-answer-kind')).toBe('96px');
+    const row = declarations(asks, '.factory-answer');
+    expect([row.get('grid-column'), row.get('grid-template-columns')]).toEqual(['1 / -1', 'subgrid']);
+    /* A work item's History widens the kind alone, and no rule gives a row columns of its own. */
+    expect(declarations(asks, '.factory-answers--agents .factory-answers__list').get('--factory-answer-kind')).toBe('132px');
+    expect(asks).not.toMatch(/\.factory-answer \{[^}]*grid-template-columns: (?!subgrid)/);
+  });
+
+  /* A track's cap holds only over an item that may shrink. */
+  it('cuts a time or an answer past its cap with an ellipsis', () => {
+    for (const part of ['.factory-answer__time', '.factory-answer__chip']) {
+      const rule = declarations(asks, part);
+      expect([rule.get('overflow'), rule.get('text-overflow'), rule.get('white-space')], part).toEqual(['hidden', 'ellipsis', 'nowrap']);
+    }
+  });
+
+  it('gives the question a line of its own in a narrow pane', () => {
+    const query = 'factory-answers (max-width: 639px)';
+    expect(declarations(asks, '.factory-answers').get('container')).toBe('factory-answers / inline-size');
+    expect(inContainer(query, '.factory-answers__list').get('grid-template-columns')).toBe('fit-content(160px) minmax(0, 1fr) fit-content(45%)');
+    const asked = inContainer(query, '.factory-answer__asked');
+    expect([asked.get('grid-column'), asked.get('grid-row')]).toEqual(['1 / 3', '2']);
+  });
+});
+
 describe("the agent's info line", () => {
   it('stays on one line, ends with … when longer, and keeps ⓘ at its end', () => {
     const line = declarations(agentPage, '.factory-agent__line');
