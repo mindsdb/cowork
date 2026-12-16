@@ -13,7 +13,7 @@
 // The verification link can also open in another browser, which holds
 // neither copy. So the sign-up request names what the visitor came for in one
 // extra parameter, `signup_entry`, which Keycloak keeps on the new account and
-// hands back in the token (accountEntry in consoleHandoff.js reads it).
+// hands back in the token (holdAccountEntry in consoleHandoff.js reads it).
 
 import { HANDOFF_MAX_AGE_MS } from '../cowork/lib/consoleHandoff';
 
