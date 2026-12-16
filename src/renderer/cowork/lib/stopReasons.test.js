@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { keepsTurnWithoutText, shownStopReason, stoppedUnfinished } from './stopReasons';
 
 const INTERNAL = ['handback_stuck', 'handback_verifier_failure', 'handback_budget', 'retry_exhausted'];
-const SHOWN = ['spend_ceiling', 'round_cap', 'time_limit', 'question_unanswered', 'content_filter', 'user_stopped'];
+const SHOWN = ['spend_ceiling', 'round_cap', 'time_limit', 'question_unanswered', 'task_refused', 'partial_refusal', 'content_filter', 'user_stopped'];
 
 describe('shownStopReason', () => {
   it.each(SHOWN)('shows %s', (reason) => {

@@ -3,7 +3,7 @@
  * response.completed's incomplete_details.reason, or user_stopped after a
  * Stop. The API keeps carrying every reason; only these reach the screen.
  *
- * A limit the person can act on, a question left open, the content filter and
+ * A limit the person can act on, a question left open, a refusal, the content filter and
  * their own Stop are shown. The completion check's own endings (stuck, no
  * verdict, continuations spent, repeated failures) and any reason added later
  * are not: the answer's text already explains what happened.
@@ -14,6 +14,8 @@ const SHOWN = new Set([
   'round_cap',
   'time_limit',
   'question_unanswered',
+  'task_refused',
+  'partial_refusal',
   'content_filter',
   'user_stopped',
 ]);

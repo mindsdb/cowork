@@ -15,6 +15,8 @@ const MAY_HAVE_ACTED = new Set(['failed_during_execution', 'interrupted', 'uncer
 function lastEnding(task) {
   const run = task.lastRun;
   if (!run) return task.lastError ? 'failed' : null;
+  if (run.outcome === 'partial_refusal') return 'partialRefusal';
+  if (run.outcome === 'task_refused') return 'taskRefused';
   if (run.status !== 'failed') return null;
   if (run.outcome === 'stopped_at_limit') return 'limit';
   if (run.outcome === 'waiting_for_user') return 'waiting';

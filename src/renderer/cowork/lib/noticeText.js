@@ -19,6 +19,13 @@ export const msg = (key, vars) => i18n.t(`scheduleRunNotice.${key}`, { ns: 'proj
 export function noticeText(notice) {
   const kind = runKind(notice);
   if (kind) {
+    const outcome = notice.target?.outcome;
+    if (outcome === 'task_refused' || outcome === 'partial_refusal') {
+      const key = outcome === 'task_refused' ? 'taskRefused' : 'partialRefusal';
+      const title = i18n.t(`scheduleStatus.${key}`, { ns: 'projects' });
+      const body = notice.subject || msg('untitled');
+      return { kind, title, body, line: `${body} · ${title}` };
+    }
     if (kind === 'failed' && notice.target?.outcome === 'waiting_for_user') {
       const title = notice.subject || msg('untitled');
       const line = msg('waitingLine', { title });
