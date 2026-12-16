@@ -278,8 +278,8 @@ test.describe('the side bar rows', () => {
     await open(page, '?view=sidebar');
     const signOff = row(page, workItemUuid(1));
     await expect(signOff.locator('[data-wait-line]')).toHaveText('Start Build?');
-    await expect(signOff.getByText('Start work · Your sign-off')).toHaveCount(0);
-    await expect(signOff.locator('.factory-progress-bar')).toHaveAttribute('title', 'Start work · Your sign-off');
+    await expect(signOff.getByText('Plan · Sign-off')).toHaveCount(0);
+    await expect(signOff.locator('.factory-progress-bar')).toHaveAttribute('title', 'Plan · Sign-off');
     const running = row(page, workItemUuid(5));
     await expect(running.locator('[data-wait-line]')).toHaveCount(0);
     await expect(running.locator('.factory-progress-label')).toHaveText('Build · Code');
@@ -336,7 +336,7 @@ test.describe("a Claude Code agent's own plan and question", () => {
 
   test('a focused, scrolled plan box draws its focus ring above and below its fade', async ({ page }) => {
     const card = await planCard(page, LONG_PLAN);
-    const plan = card.getByRole('region', { name: 'Plan', exact: true });
+    const plan = card.getByRole('region', { name: 'Plan approval', exact: true });
     const frame = card.locator('.factory-ask__plan-frame');
     await card.scrollIntoViewIfNeeded();
     await plan.evaluate(element => { element.scrollTop = (element.scrollHeight - element.clientHeight) / 2; });
@@ -374,7 +374,7 @@ test.describe("a Claude Code agent's own plan and question", () => {
 
   test('a long coordinator plan keeps Keep planning and Approve plan in view at 850px, its box the only scroller', async ({ page }) => {
     const card = await planCard(page, LONG_PLAN);
-    const plan = card.getByRole('region', { name: 'Plan', exact: true });
+    const plan = card.getByRole('region', { name: 'Plan approval', exact: true });
     expect(await plan.evaluate(element => element.scrollHeight > element.clientHeight + 1)).toBe(true);
     const tray = card.locator(':scope > .code-decision-tray');
     expect(await tray.evaluate(element => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
@@ -385,7 +385,7 @@ test.describe("a Claude Code agent's own plan and question", () => {
 
   test("Build's plan waits as one row above its Terminal, and Details holds the plan with both answers in view", async ({ page }) => {
     await openAgent(page, '?case=plan');
-    const row = page.getByRole('group', { name: 'Plan Build’s plan is ready' });
+    const row = page.getByRole('group', { name: 'Plan approval Build’s plan is ready' });
     await expect(row).toBeVisible();
     const estimate = 'Estimate: 3 to 6 h of build after the go';
     await expect(row.getByText(estimate)).toBeVisible();
@@ -412,7 +412,7 @@ test.describe("a Claude Code agent's own plan and question", () => {
      heading on the text's own line. */
   test("Details sets the plan's headings on its text's line", async ({ page }) => {
     await openAgent(page, '?case=plan');
-    await page.getByRole('group', { name: 'Plan Build’s plan is ready' }).getByRole('button', { name: 'Details' }).click();
+    await page.getByRole('group', { name: 'Plan approval Build’s plan is ready' }).getByRole('button', { name: 'Details' }).click();
     const text = page.getByRole('dialog', { name: 'Build · Plan' }).locator('.factory-ask-details__text');
     const body = await style(text.getByText(/^The sync job fails the whole run/), 'line-height');
     expect(parseFloat(body)).toBeCloseTo(13.5 * 1.55, 1);
