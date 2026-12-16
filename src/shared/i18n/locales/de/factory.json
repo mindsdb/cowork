@@ -536,6 +536,7 @@
     "git": "Wählen Sie einen Ordner außerhalb eines Git-Checkouts. Ein Worktree darin würde im Checkout als neue Dateien erscheinen.",
     "unwritable": "Cowork kann in diesen Ordner nicht schreiben. Wählen Sie einen Ordner, der Ihnen gehört.",
     "overlap": "Wählen Sie einen Worktree-Ordner, der von den zusätzlichen Ordnern des Projekts getrennt ist.",
+    "library": "Wählen Sie einen Worktree-Ordner außerhalb des Bibliotheksordners jedes Projekts.",
     "readFailed": "Der Worktree-Ordner konnte nicht gelesen werden.",
     "saveFailed": "Der Worktree-Ordner konnte nicht gespeichert werden. Versuchen Sie es erneut.",
     "pickFailed": "Die Ordnerauswahl konnte nicht geöffnet werden.",
@@ -582,6 +583,48 @@
         "user_config_folder": "{folder} enthält Ihre Agent-Einstellungen oder Schlüssel, sodass Agenten ändern könnten, was jede Sitzung lädt. Wählen Sie einen anderen Ordner.",
         "overlaps_project_folder": "{folder} ist, enthält oder liegt in einem Projektordner oder dem Worktree-Ordner von Cowork. Agenten arbeiten dort in ihren eigenen Worktrees. Wählen Sie einen anderen Ordner.",
         "unsupported_characters": "{folder} enthält ein Zeichen, das Cowork nicht an seine Agenten übergeben kann: * ? [ ] oder \". Benennen Sie den Ordner um oder wählen Sie einen anderen."
+      }
+    },
+    "libraryFolder": {
+      "title": "Bibliotheksordner",
+      "dataFolder": "Ordner: Datenordner von Cowork",
+      "folder": "Ordner: {path}",
+      "change": "Ordner ändern…",
+      "hint": "Cowork führt die Markdown-Dateien dieses Ordners als Seiten auf und speichert neue Seiten hier. Cowork committet und pusht den Ordner nie.",
+      "look": "Nach neuen Dateien suchen",
+      "looking": "Suche läuft…",
+      "listed": "{count, plural, =0 {Keine neuen Dateien.} one {# neue Datei aufgeführt.} other {# neue Dateien aufgeführt.}}",
+      "overLimit": "Dieser Ordner enthält jetzt mehr als {limit, number} Markdown-Dateien, daher führt Cowork keine neuen mehr auf.",
+      "overEntryLimit": "Dieser Ordner enthält jetzt mehr als {limit, number} Dateien und Ordner, daher führt Cowork keine neuen mehr auf.",
+      "loading": "Bibliotheksordner wird geladen…",
+      "loadFailed": "Der Bibliotheksordner konnte nicht geladen werden.",
+      "lookFailed": "Die Suche nach neuen Dateien ist fehlgeschlagen. Versuchen Sie es erneut.",
+      "refusals": {
+        "notFound": "Cowork findet diesen Ordner nicht. Wählen Sie einen anderen Ordner.",
+        "link": "Dieser Ordner ist ein Link. Wählen Sie den Ordner, auf den er verweist.",
+        "dataFolder": "Dies ist der Datenordner von Cowork, ein Ordner darin oder ein Ordner, der ihn enthält. Wählen Sie einen eigenen Ordner.",
+        "worktreesFolder": "Factory speichert Worktrees in diesem Ordner, einem Ordner darin oder einem Ordner, der ihn enthält. Wählen Sie einen anderen Ordner.",
+        "memoryFolder": "Der Gedächtnisordner von Claude Code ist dieser Ordner, ein Ordner darin oder ein Ordner, der ihn enthält, und Agenten speichern dort Gedächtnisdateien, ohne zu fragen. Wählen Sie einen anderen Ordner oder ändern Sie den Gedächtnisordner.",
+        "agentConfig": "Der Einstellungsordner eines anderen Agenten oder Tools ist dieser Ordner, ein Ordner darin oder ein Ordner, der ihn enthält, und wenn Sie hier Seiten bearbeiten, ändern sich diese Einstellungen. Wählen Sie einen anderen Ordner.",
+        "projectFolder": "Agenten in {project} bearbeiten die Dateien in diesem Ordner, ohne zu fragen. Wählen Sie einen Ordner außerhalb des eigenen Ordners jedes Projekts, der Ordner, die es aufführt, und seiner Repositorys ohne Remote.",
+        "inUse": "Ein anderes Projekt, {project}, verwendet diesen Ordner, einen Ordner darin oder einen Ordner, der ihn enthält. Wählen Sie einen anderen Ordner.",
+        "tooLarge": "Dieser Ordner enthält mehr als {limit, number} Markdown-Dateien. Wählen Sie einen kleineren Ordner, etwa die Notizen eines Projekts.",
+        "fileExists": "Dieser Ordner enthält bereits {path}, wohin Cowork eine frühere Seite kopieren würde. Verschieben Sie diese Datei oder wählen Sie einen anderen Ordner.",
+        "alreadySet": "Dieses Projekt hat bereits einen Bibliotheksordner.",
+        "unreadable": "Cowork kann diesen Ordner nicht öffnen. Prüfen Sie, ob Cowork ihn lesen darf, oder wählen Sie einen anderen Ordner.",
+        "unwritable": "Cowork kann in diesem Ordner keine Dateien speichern. Prüfen Sie, ob Cowork darin schreiben darf, oder wählen Sie einen anderen Ordner.",
+        "tooManyEntries": "Dieser Ordner enthält mehr als {limit, number} Dateien und Ordner. Wählen Sie einen kleineren Ordner, etwa die Notizen eines Projekts.",
+        "pageFileUnkept": "Cowork kann die Datei einer früheren Seite, {path}, nicht lesen, um sie hierher zu kopieren. Öffnen Sie diese Seite in der Bibliothek und versuchen Sie es dann erneut.",
+        "imagesReadOnly": "Cowork kann die eingefügten Bilder des Projekts nicht in den Ordner images dieses Ordners kopieren. Prüfen Sie, ob Cowork darin schreiben darf, oder wählen Sie einen anderen Ordner.",
+        "imagesLink": "Der Ordner images in diesem Ordner, wohin Cowork die eingefügten Bilder des Projekts kopieren würde, ist ein Link. Ersetzen Sie den Link durch einen Ordner oder wählen Sie einen anderen Ordner.",
+        "imagesNotAFolder": "Dieser Ordner enthält eine Datei namens images, wohin Cowork die eingefügten Bilder des Projekts kopieren würde. Verschieben Sie diese Datei oder wählen Sie einen anderen Ordner.",
+        "imageExists": "Dieser Ordner enthält bereits {path}, wohin Cowork ein eingefügtes Bild kopieren würde. Verschieben Sie diese Datei oder wählen Sie einen anderen Ordner.",
+        "imagesUnreadable": "Cowork kann die eingefügten Bilder dieses Projekts in seinem eigenen Datenordner nicht lesen. Prüfen Sie, ob Cowork seinen Datenordner lesen darf, und speichern Sie dann erneut."
+      },
+      "lookRefusals": {
+        "notFound": "Cowork findet diesen Ordner nicht. Verschieben Sie ihn zurück und suchen Sie dann erneut nach neuen Dateien.",
+        "link": "Dieser Ordner ist jetzt ein Link. Ersetzen Sie den Link durch den Ordner und suchen Sie dann erneut nach neuen Dateien.",
+        "unreadable": "Cowork kann diesen Ordner nicht öffnen. Prüfen Sie, ob Cowork ihn lesen darf, und suchen Sie dann erneut nach neuen Dateien."
       }
     },
     "teamSources": {
@@ -970,7 +1013,8 @@
       "worktree_busy": "Ein anderer Agent arbeitet im Ordner dieses Branches. Starten Sie, sobald er inaktiv ist.",
       "extra_folder_unavailable": "Einer der zusätzlichen Ordner dieses Projekts fehlt, wurde verschoben oder ist nicht lesbar, daher ist {agent} nicht gestartet.",
       "extraFolderTitle": "Ein zusätzlicher Ordner ist nicht verfügbar: {folder}",
-      "extraFolderBody": "{agent} kann nicht starten, solange dieser Ordner fehlt oder nicht verwendet werden kann. Stellen Sie ihn wieder her oder entfernen Sie ihn in den Projekteinstellungen aus der Liste."
+      "extraFolderBody": "{agent} kann nicht starten, solange dieser Ordner fehlt oder nicht verwendet werden kann. Stellen Sie ihn wieder her oder entfernen Sie ihn in den Projekteinstellungen aus der Liste.",
+      "library_folder_overlaps_config": "Ein Agent speichert seine Einstellungen in {config}. Dieser Ordner ist {folder}, der Bibliotheksordner eines Projekts, ein Ordner darin oder ein Ordner, der ihn enthält, sodass der Agent dort seine eigenen Dateien schreiben würde. Wenn Ihre Shell CLAUDE_CONFIG_DIR, CLAUDE_CODE_PLUGIN_CACHE_DIR oder CODEX_HOME auf {config} setzt, setzen Sie diese Variable auf einen Ordner außerhalb von {folder}, der {folder} auch nicht enthält, und versuchen Sie es dann erneut. Andernfalls löschen Sie das Projekt, dessen Bibliotheksordner {folder} ist."
     },
     "failed": {
       "config_unreadable": "Cowork konnte die Berechtigungseinstellungen des Agenten nicht lesen",
@@ -1494,7 +1538,8 @@
       "refused": {
         "invalid": "Wählen Sie einen Ordner auf diesem Computer.",
         "private": "Wählen Sie einen Ordner außerhalb der Daten von Cowork.",
-        "overlapsCode": "Wählen Sie einen Ordner außerhalb Ihrer Repositorys und der Einstellungen Ihrer Agenten, denn Agenten speichern dort Gedächtnisdateien, ohne zu fragen."
+        "overlapsCode": "Wählen Sie einen Ordner außerhalb Ihrer Repositorys und der Einstellungen Ihrer Agenten, denn Agenten speichern dort Gedächtnisdateien, ohne zu fragen.",
+        "overlapsLibrary": "Wählen Sie einen Ordner außerhalb des Bibliotheksordners jedes Projekts, denn Cowork führt die Gedächtnisdateien, die Agenten dort speichern, als Seiten des Projekts auf."
       }
     },
     "dialog": {

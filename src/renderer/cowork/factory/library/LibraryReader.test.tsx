@@ -560,6 +560,122 @@ describe('LibraryReader follows links to other pages', () => {
   });
 });
 
+/* A notes folder's own Markdown links a heading by its slug, as GitHub does. */
+describe('LibraryReader follows a heading link by its slug', () => {
+  const SETUP = '# Setup\n\nRequirements.\n\n## Install\n\nRun the installer.\n';
+  const README = '# Readme\n\n[Install it](setup.md#install) · [Gone](setup.md#gone) · [Below](#usage)\n\n## Usage\n\nRun it.\n';
+  const loadRelativePage = (path: string) => Promise.resolve(path === 'setup.md' ? { pageId: 'pg_setup', text: SETUP } : null);
+
+  it('opens a relative link at the heading it names, and an in-page one in place', async () => {
+    const load = vi.fn(loadRelativePage);
+    const { container } = render(<LibraryReader pageId="pg_readme" text={README} loadPage={loadPage} loadRelativePage={load} />);
+    const pane = reader(container);
+    fireEvent.click(screen.getByRole('button', { name: 'Below' }));
+    expect(pane.scrollTop).toBe(5 * 20);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Install it' })); });
+    expect(load).toHaveBeenCalledExactlyOnceWith('setup.md', 'pg_readme');
+    expect(pane.dataset.pageId).toBe('pg_setup');
+    expect(pane.scrollTop).toBe(5 * 20);
+    expect(within(screen.getByRole('navigation')).getByRole('button', { name: 'Install' })).toHaveAttribute('aria-current', 'location');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('hands a workspace the heading a relative link names', async () => {
+    const open = vi.fn();
+    render(<LibraryReader pageId="pg_readme" text={README} loadPage={loadPage} loadRelativePage={loadRelativePage} onOpenPage={open} />);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Install it' })); });
+    expect(open).toHaveBeenCalledExactlyOnceWith({ pageId: 'pg_setup', text: SETUP }, { line: undefined, heading: 'doc-install' }, false);
+  });
+
+  it('opens the page at its top and says the section is not there for a heading it lacks', async () => {
+    const { container } = render(<LibraryReader pageId="pg_readme" text={README} loadPage={loadPage} loadRelativePage={loadRelativePage} />);
+    const pane = reader(container);
+    pane.scrollTop = 60;
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Gone' })); });
+    expect(pane.dataset.pageId).toBe('pg_setup');
+    expect(screen.getByText('Run the installer.')).toBeInTheDocument();
+    expect(pane.scrollTop).toBe(0);
+    const notice = screen.getByRole('alert');
+    expect(notice).toHaveTextContent('Section not found');
+    expect(notice).toHaveTextContent('library:pg_setup#doc-gone');
+  });
+});
+
+/* rehype-slug gives "## Doc tools" the reader's id doc-doc-tools, and GitHub
+   the slug doc-tools, so a Markdown link's #doc-tools names "Doc tools". */
+describe('LibraryReader reads a Markdown link\'s doc- fragment as GitHub does', () => {
+  const contents = () => within(screen.getByRole('navigation'));
+  const BOTH = '# Guide\n\n[Tools link](#doc-tools) · [Reader id](library:pg_guide#doc-tools)\n\n'
+    + '## Tools\n\nUse the tools.\n\n## Doc tools\n\nWrite the docs.\n';
+  const TOOLS = '# Guide\n\n[Tools link](#doc-tools)\n\n## Tools\n\nUse the tools.\n';
+  const SETUP = '# Setup\n\nRequirements.\n\n## Doc tools\n\nWrite the docs.\n';
+  const README = '# Readme\n\n[Setup tools](setup.md#doc-tools) · [Reader id](library:pg_setup#doc-tools)\n';
+  const loadSetup = (path: string) => Promise.resolve(path === 'setup.md' ? { pageId: 'pg_setup', text: SETUP } : null);
+  const loadSetupById = (pageId: string) => Promise.resolve(pageId === 'pg_setup' ? { pageId, text: SETUP } : null);
+
+  it('opens "Doc tools", not "Tools", from an in-page #doc-tools, and "Tools" from a library: address with #doc-tools', () => {
+    const { container } = render(<LibraryReader pageId="pg_guide" text={BOTH} loadPage={loadPage} />);
+    const pane = reader(container);
+    fireEvent.click(screen.getByRole('button', { name: 'Tools link' }));
+    expect(pane.scrollTop).toBe(9 * 20);
+    expect(contents().getByRole('button', { name: 'Doc tools' })).toHaveAttribute('aria-current', 'location');
+    fireEvent.click(screen.getByRole('button', { name: 'Reader id' }));
+    expect(pane.scrollTop).toBe(5 * 20);
+    expect(contents().getByRole('button', { name: 'Tools' })).toHaveAttribute('aria-current', 'location');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('opens "Doc tools" from a relative setup.md#doc-tools to a page with only that heading', async () => {
+    const { container } = render(<LibraryReader pageId="pg_readme" text={README} loadPage={loadPage} loadRelativePage={loadSetup} />);
+    const pane = reader(container);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Setup tools' })); });
+    expect(pane.dataset.pageId).toBe('pg_setup');
+    expect(pane.scrollTop).toBe(5 * 20);
+    expect(contents().getByRole('button', { name: 'Doc tools' })).toHaveAttribute('aria-current', 'location');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('opens "Tools" through the reader\'s id as written on a page with only "Tools"', () => {
+    const { container } = render(<LibraryReader pageId="pg_guide" text={TOOLS} loadPage={loadPage} />);
+    const pane = reader(container);
+    fireEvent.click(screen.getByRole('button', { name: 'Tools link' }));
+    expect(pane.scrollTop).toBe(5 * 20);
+    expect(contents().getByRole('button', { name: 'Tools' })).toHaveAttribute('aria-current', 'location');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('opens a host\'s heading, else its fallback, and says the section is not there when the page has neither', () => {
+    const view = render(<LibraryReader pageId="pg_guide" text={TOOLS} loadPage={loadPage} heading="doc-doc-tools" fallbackHeading="doc-tools" />);
+    const pane = reader(view.container);
+    expect(pane.scrollTop).toBe(5 * 20);
+    expect(screen.queryByRole('alert')).toBeNull();
+    view.rerender(<LibraryReader pageId="pg_guide" text={TOOLS} loadPage={loadPage} heading="doc-doc-tools" />);
+    expect(pane.scrollTop).toBe(0);
+    const notice = screen.getByRole('alert');
+    expect(notice).toHaveTextContent('Section not found');
+    expect(notice).toHaveTextContent('library:pg_guide#doc-doc-tools');
+  });
+
+  it('keeps a library: address\'s #doc-tools as the reader\'s id, with no fallback to "Doc tools"', async () => {
+    const { container } = render(<LibraryReader pageId="pg_readme" text={README} loadPage={loadSetupById} />);
+    const pane = reader(container);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Reader id' })); });
+    expect(pane.dataset.pageId).toBe('pg_setup');
+    expect(pane.scrollTop).toBe(0);
+    const notice = screen.getByRole('alert');
+    expect(notice).toHaveTextContent('Section not found');
+    expect(notice).toHaveTextContent('library:pg_setup#doc-tools');
+  });
+
+  it('hands a workspace both readings of a relative link\'s doc- fragment', async () => {
+    const open = vi.fn();
+    render(<LibraryReader pageId="pg_readme" text={README} loadPage={loadPage} loadRelativePage={loadSetup} onOpenPage={open} />);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Setup tools' })); });
+    expect(open).toHaveBeenCalledExactlyOnceWith({ pageId: 'pg_setup', text: SETUP },
+      { line: undefined, heading: 'doc-doc-tools', fallbackHeading: 'doc-tools' }, false);
+  });
+});
+
 describe('Library attachment navigation', () => {
   it('enables only the verified attachment of the page currently displayed', async () => {
     const text = '[report.pdf](project-file:report.pdf)\n\n[other](library:pg_other)\n';

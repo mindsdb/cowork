@@ -1,5 +1,5 @@
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { isHeldRefusal, type AntonRefusal, type LaunchRefusal } from '../../../../shared/factory-launch';
+import { isHeldRefusal, type AntonRefusal, type LaunchRefusal, type LibraryFolderOverlap } from '../../../../shared/factory-launch';
 import type { CodexSettingFix, LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { useTranslation } from '../../../lib/i18n';
 import { host } from '../../../platform/host';
@@ -243,6 +243,17 @@ function failedReason(reason: AskReopenReason, harness: LaunchHarness, t: Transl
   return t(`launch.failed.${reason}`, { cli });
 }
 
+/* Why a Library folder stopped a launch, a Resume or a Start again: the
+   agent config folder that is, holds or sits inside it, and both folders,
+   so the user can find the shell variable that moves the config folder, or
+   the Project, which may sit in another organization's store. Once a
+   variable moves, the next try reads the shell again (launcher.ts). */
+export function libraryFolderOverlapText(overlap: LibraryFolderOverlap, t: Translate): string {
+  return t('launch.refusals.library_folder_overlaps_config', {
+    config: displayFolder(overlap.configFolder, host.homeDir), folder: displayFolder(overlap.libraryFolder, host.homeDir),
+  });
+}
+
 /* Auto's two refusals of a go, which name Claude by default and Anton for
    an Anton go: an Anton writer whose write approval doesn't card every
    write, and Anton on the person's own provider key (auto_needs_click and
@@ -355,6 +366,10 @@ export function LaunchRefusalNote({ refusal, agent, harness, projectId, onRetry,
       body={t('launch.refusals.launch_failed', { agent, reason: failedReason(refusal.reason, harness, t) })} />;
   }
   if (refusal.code === 'checks' || refusal.code === 'spawn_checks') return <LaunchChecks checks={refusal.checks} agent={agent} onRetry={onRetry} />;
+  if (refusal.code === 'library_folder_overlaps_config') {
+    return <RefusalCard title={t('launch.refusals.title', { agent })} body={libraryFolderOverlapText(refusal.overlap, t)}
+      action={onRetry && { label: t('launch.retry'), onClick: onRetry }} />;
+  }
   if (refusal.code === 'go_refused' && (refusal.go === 'skill_missing' || refusal.go === 'skill_cycle')) {
     return <SkillRefusal code={refusal.go} name={refusal.slug ?? ''} chain={refusal.chain ?? []} agent={agent} />;
   }

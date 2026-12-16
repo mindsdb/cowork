@@ -22,7 +22,8 @@ import { makesBranch, type BranchCheckAnswer, type BranchTarget } from '../../sh
 import { codexRecommendation, effectiveClaudeMode, type PermissionAgent } from '../../shared/factory-permission';
 import type {
   CodexCheckout, EndAgentResult, ExtraFolderUnavailable, HeldBranch, HeldSetup, HostedAgentInfo, LaunchOptions, LaunchRefusal, LaunchResult,
-  MindsHubNotice, ResumeFailure, ResumeResult, SetupAction, StartAgainIntent, StartAgainRow, StoppedLaunch, TerminalChunk, TerminalPage,
+  LibraryFolderOverlap, MindsHubNotice, ResumeFailure, ResumeResult, SetupAction, StartAgainIntent, StartAgainRow, StoppedLaunch, TerminalChunk,
+  TerminalPage,
   TerminalSize,
 } from '../../shared/factory-launch';
 import type { LaunchCheck, LaunchCheckContext } from '../../shared/factory-launch-checks';
@@ -36,7 +37,7 @@ import type { ClaudeProcess } from './agent-list';
 import { STOP_PROMPT_NOT_TYPED, typeStopPrompt, type CleanupHolder, type StopTerminal } from './agent-stop';
 import { buildAskRules } from './ask-rules';
 import type { FactoryBranch } from './branch';
-import type { LaunchPreflight } from './launch-checks';
+import type { LaunchPreflight, ShellRead } from './launch-checks';
 import { MindsHubLaunchError, type TerminalToken } from '../coding-anthropic';
 import { TERMINAL_ENV, withWorktreePorts } from './launch-env';
 import { relaunchNoReason, sidecarTakesConfigDir, type CallResult, type GoCheckNo, type LaunchClient, type ReopenResult, type TokenHashes } from './launch-client';
@@ -71,7 +72,7 @@ import { buildRelaunchArgs } from './resume-args';
 import type { AgentRestart, HeldGoStart } from './plan-restart';
 import type { TranscriptMode } from './transcript-mode';
 import { screenOf, type ScreenRead, type ScreenSnapshot, type ScreenUnread } from './claude-screen';
-import { buildSessionSettings, memoryFolderReachesConfig, type SessionTelemetry } from './session-settings';
+import { buildSessionSettings, folderReachesAgentConfig, memoryFolderReachesConfig, type SessionTelemetry } from './session-settings';
 import { TerminalBuffer } from './terminal-buffer';
 import { mayTakeBack, type EditorMode, type PromptInput, type RedirectCounter, type SendContext, type TakeBackKey } from './redirects';
 import { RESTORE_WATCHES_MAX, type RestoreArm, type RestoreReportKind } from './restore-watch';
@@ -320,8 +321,10 @@ export interface FactoryLauncherDeps {
   readonly currentScope: () => string | null;
   readonly generation: () => string | null;
   /* The launch checks for `harness`'s CLI, Claude Code when absent; with a
-     context, those that depend on the start's project and agent too. */
-  readonly preflight: (harness?: HostedHarness, context?: LaunchCheckContext) => Promise<LaunchPreflight>;
+     context, those that depend on the start's project and agent too. With
+     `fresh`, the login shell is read again rather than taken from the
+     cached read (runLaunchPreflight() in launch-checks.ts). */
+  readonly preflight: (harness?: HostedHarness, context?: LaunchCheckContext, shellRead?: ShellRead) => Promise<LaunchPreflight>;
   /* The checks that depend on the start's project and agent alone. */
   readonly projectChecks: (context: LaunchCheckContext) => Promise<readonly LaunchCheck[]>;
   /* Absent, a Codex go fails before anything is written. */
@@ -769,6 +772,13 @@ interface SessionFilesRequest {
      for none. */
   readonly autoMemoryDirectory: string | null;
   readonly pluginSkills: readonly PluginSkill[];
+  /* Every Project's Library folder on this desktop, as the go or relaunch
+     answer names them (checkLibraryFolders). */
+  readonly libraryFolders: readonly string[];
+  /* The environment the tab's settings and permission reads take: `env`
+     before the worktree ports, with a hosted tab's own CLAUDE_CONFIG_DIR.
+     The Library folder check reads the tab's config folders from it. */
+  readonly settingsEnv: Readonly<Record<string, string>>;
 }
 
 /* What a Codex go decides before the go check. The spawn reads
@@ -821,6 +831,9 @@ interface CodexSpawn extends Omit<TabSpawn, 'telemetry' | 'cliPath' | 'args' | '
      worktrees on the --add-dir line and in cowork.rules' push folders. The
      trust step passes no folder. */
   readonly extraFolders: readonly string[];
+  /* Every Project's Library folder on this desktop, as the go or relaunch
+     answer names them (checkLibraryFolders). */
+  readonly libraryFolders: readonly string[];
   /* Called once the session folder is written, so a failure removes it. */
   readonly written?: (folder: string) => void;
 }
@@ -878,12 +891,17 @@ type FoldersCheck =
   | { readonly kind: 'refused'; readonly failure: WorktreesFailure | null }
   | { readonly kind: 'unreachable'; readonly failure: WorktreesFailure };
 
+/* Why a relaunch launched nothing, as relaunchAgent's `no` answers it:
+   every reason but the two whose answer carries more than a folder or a
+   skill. */
+type RelaunchFailure = Exclude<ResumeFailure, 'mindshub_unavailable' | 'library_folder_overlaps_config'>;
+
 /* A relaunch's folders are not back. The reason names the restore route's
    error, as `restore_<error>`. */
 class FoldersNotBack extends Error {
-  readonly reason: Exclude<ResumeFailure, 'mindshub_unavailable'>;
+  readonly reason: RelaunchFailure;
   constructor(readonly check: Exclude<FoldersCheck, { readonly kind: 'back' }>) {
-    const reason: Exclude<ResumeFailure, 'mindshub_unavailable'> = check.failure ? `restore_${check.failure.error}` : 'worktree_failed';
+    const reason: RelaunchFailure = check.failure ? `restore_${check.failure.error}` : 'worktree_failed';
     super(reason);
     this.reason = reason;
   }
@@ -901,6 +919,35 @@ class ExtraFolderUnavailableError extends LaunchStepFailed {
   constructor(readonly folder: string) {
     super('extra_folder_unavailable');
   }
+}
+
+/* One of the tab's agent config folders is, holds or sits inside a
+   Project's Library folder, and `overlap` names both (checkLibraryFolders).
+   Nothing started. The sidecar hears spawn_failed, as for
+   SpawnChecksRefused, and reopens a go's ask, and the window hears
+   library_folder_overlaps_config with the folders. A relaunch it stops
+   leaves the agent restorable, as a missing extra folder does. */
+class LibraryFolderOverlapsConfig extends LaunchStepFailed {
+  constructor(readonly overlap: LibraryFolderOverlap) {
+    super('spawn_failed');
+  }
+}
+
+/* The first of `libraryFolders`, every Project's Library folder on this
+   desktop, that Claude Code's config folder, its plugins folder, Codex's
+   home or ~/.agents, as the tab's environment `env` names them, is, holds
+   or sits inside, with that config folder (folderReachesAgentConfig() in
+   session-settings.ts), or null when none does. The sidecar refuses such a
+   Library folder as its own environment names those folders, and the tab's
+   login shell can move them. Claude Code and Codex write their own files
+   there with no ask, a listing would add those as pages, and a page edit
+   would change the agent's settings. A folder beside them is fine. */
+function libraryFolderOverlap(libraryFolders: readonly string[], env: Readonly<Record<string, string>>): LibraryFolderOverlap | null {
+  for (const libraryFolder of libraryFolders) {
+    const reached = folderReachesAgentConfig(libraryFolder, env, homedir());
+    if (reached !== null) return { libraryFolder, configFolder: reached.configFolder };
+  }
+  return null;
 }
 
 /* The window's refusal for the go check's. A refused extra folder names
@@ -1010,6 +1057,14 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   /* How many stops have begun (stopCount). */
   let stopEpoch = 0;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  /* Whether the last Library folder check stopped its launch
+     (checkLibraryFolders). The check reads the tab's config folders from
+     the login shell's read, which desktop main caches, and the user moves a
+     config folder out of a Library folder in the shell's startup file. So
+     while it is set, a go's and a relaunch's preflight read the shell again,
+     fresh (launchPreflight), and the next try sees the change with no
+     restart. A launch the check lets through clears it. */
+  let libraryFolderStopped = false;
 
   function scheduleRetry(): void {
     if (retryTimer || deps.quitting()) return;
@@ -1552,12 +1607,36 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     return { choice: 'cowork', sidecarPort: port, token: tokens.telemetry };
   }
 
+  /* Stops a launch when one of the tab's agent config folders, as its
+     environment `env` names them, is, holds or sits inside one of
+     `libraryFolders` (libraryFolderOverlap()). The warning names no path;
+     only the window hears the folders. */
+  function checkLibraryFolders(sessionId: string, libraryFolders: readonly string[], env: Readonly<Record<string, string>>): void {
+    const overlap = libraryFolderOverlap(libraryFolders, env);
+    libraryFolderStopped = overlap !== null;
+    if (overlap === null) return;
+    diagnostic(LOGGER, 'WARNING', 'factory_library_folder_overlaps_config', { session_id: sessionId });
+    throw new LibraryFolderOverlapsConfig(overlap);
+  }
+
+  /* A go's or a relaunch's checks and tab environment. After the Library
+     folder check stopped a launch, the login shell is read again, fresh
+     (libraryFolderStopped). The context goes only when set, as the
+     window's own read sends it. */
+  function launchPreflight(harness: HostedHarness, context?: LaunchCheckContext): Promise<LaunchPreflight> {
+    if (libraryFolderStopped) return deps.preflight(harness, context, { fresh: true });
+    return context ? deps.preflight(harness, context) : deps.preflight(harness);
+  }
+
   /* The settings and files a spawn writes into its session folder, for a go
      and every relaunch alike. The sidecar checks the memory folder against
      the config folders its own environment names, and the tab's environment
      may name others, so a folder that reaches the tab's agent config goes
-     from settings.json here, with a warning that names no path. */
+     from settings.json here, with a warning that names no path. For the
+     same reason a Library folder over the tab's agent config folders stops
+     the spawn here, before anything is written (checkLibraryFolders). */
   function sessionFiles(request: SessionFilesRequest): { telemetry: SessionTelemetry; contents: SessionFolderContents } {
+    checkLibraryFolders(request.sessionId, request.libraryFolders, request.settingsEnv);
     const telemetry = sessionTelemetry(request.telemetryChoice, request.tokens);
     const memoryFolder = request.autoMemoryDirectory;
     const reachesConfig = memoryFolder !== null && memoryFolderReachesConfig(memoryFolder, request.env, homedir());
@@ -1691,6 +1770,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   async function spawnCodex(spawn: CodexSpawn): Promise<{ tab: HostedTab; registrationWrite: Promise<void> }> {
     const codexDeps = deps.codex;
     if (!codexDeps) throw new LaunchStepFailed('spawn_failed');
+    /* Before anything is written, the trust step's files too: Codex writes
+       in its home from its first start. */
+    checkLibraryFolders(spawn.info.sessionId, spawn.libraryFolders, spawn.env);
     const { accountHome, folder, tokens, codex } = spawn;
     /* The spawn reads Codex's config files once, here, for the launch's
        arguments and its ask-first flags. The folder exists now, so the same
@@ -2151,7 +2233,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
                Codex tab's ask-first agent is its flow agent, at the go as at
                every relaunch. */
             askFirstAgent: answer.ask_first ? flowAgent : null, planApproved: false,
-            args: codexGoArgs(answer), extraFolders, visible: true, announce: true, assertActive,
+            args: codexGoArgs(answer), extraFolders, libraryFolders: answer.library_folders, visible: true, announce: true, assertActive,
             forked: (host) => { pendingHost = host; },
             written: (path) => { writtenFolder = path; },
             info: {
@@ -2216,7 +2298,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         const files = sessionFiles({
           sessionId, accountHome, folder, env: agentEnv, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
           ultracode: args.ultracode, memoryMd: answer.memory_md, autoMemoryDirectory: answer.auto_memory_directory,
-          pluginSkills,
+          pluginSkills, libraryFolders: answer.library_folders, settingsEnv,
         });
         const paths = sessionFilePaths(folder);
         const written = await deps.writeFolder(paths, files.contents);
@@ -2246,6 +2328,9 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         return launchResult(spawned.tab);
       } catch (error) {
         if (error instanceof ExtraFolderUnavailableError) return await fail(error.reason, { code: 'extra_folder_unavailable', folder: error.folder });
+        if (error instanceof LibraryFolderOverlapsConfig) {
+          return await fail(error.reason, { code: 'library_folder_overlaps_config', overlap: error.overlap });
+        }
         if (error instanceof MindsHubLaunchError) return await fail('tokens_failed', { code: 'mindshub_unavailable', reason: error.message });
         const failed = await fail(error instanceof LaunchStepFailed ? error.reason : 'spawn_failed');
         /* The sidecar reopened the ask, so its next Start makes a new go. */
@@ -2454,8 +2539,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         confirmationCurrent, branch, options.worktree);
     }
     const harness = options.harness ?? 'claude_code';
-    /* The context goes only when set, as the window's own read sends it. */
-    const preflight = await (options.checkContext ? deps.preflight(harness, options.checkContext) : deps.preflight(harness));
+    const preflight = await launchPreflight(harness, options.checkContext);
     if (needsReview(preflight.checks, options.acknowledgedWarnings ?? []) || !preflight.launch) {
       return { ok: false, refusal: { code: 'checks', checks: preflight.checks } };
     }
@@ -2681,17 +2765,21 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   }
 
   async function relaunchAgent(scope: string, sessionId: string, options: RelaunchOptions, abort: AbortController): Promise<ResumeResult> {
-    /* `status` is the restore route's, when its answer is the reason.
-       `folder` is the extra folder that stopped the relaunch, and `skill`
+    /* Logs why nothing relaunched. `status` is the restore route's, when
+       its answer is the reason. */
+    const logNo = (reason: Exclude<ResumeFailure, 'mindshub_unavailable'>, status: number | null): void => {
+      diagnostic(LOGGER, 'WARNING', 'factory_relaunch_failed', { session_id: sessionId, intent: options.intent, relaunch_reason: reason, status });
+    };
+    /* `folder` is the extra folder that stopped the relaunch, and `skill`
        the skill the sidecar refused, which only the window hears, each null
        when the sidecar's refusal named none. Only a restore keeps a folder
        notice: a Resume or a reopen answers the agent's page, which shows the
        refusal itself. */
     const no = (
-      reason: Exclude<ResumeFailure, 'mindshub_unavailable'>, status: number | null = null, folder: string | null = null,
+      reason: RelaunchFailure, status: number | null = null, folder: string | null = null,
       skill: RefusedSkill | null = null, dependency?: { readonly slug?: string | null; readonly chain?: readonly string[] },
     ): ResumeResult => {
-      diagnostic(LOGGER, 'WARNING', 'factory_relaunch_failed', { session_id: sessionId, intent: options.intent, relaunch_reason: reason, status });
+      logNo(reason, status);
       if (reason === 'skill_unavailable') return { ok: false, reason, skill };
       if (reason === 'skill_missing' || reason === 'skill_cycle') return { ok: false, reason, ...dependency };
       if (reason !== 'extra_folder_unavailable') return { ok: false, reason };
@@ -2704,7 +2792,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     /* Before the sidecar answers, an End that lands releases the worktrees
        here: End found a start under way, which owns them. The launch may
        have moved, so the release names none. */
-    const refused = async (reason: Exclude<ResumeFailure, 'mindshub_unavailable'>): Promise<ResumeResult> => {
+    const refused = async (reason: RelaunchFailure): Promise<ResumeResult> => {
       if (endedNow()) await release(sessionId, scope);
       return no(endedNow() ? 'ended' : reason);
     };
@@ -2714,7 +2802,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     if (!await flushSessionWrites(scope, sessionId)) return refused('cleanup_pending');
     if (!active()) return refused('unavailable');
     const harness = options.harness ?? 'claude_code';
-    const preflight = await deps.preflight(harness);
+    const preflight = await launchPreflight(harness);
     const launch = preflight.launch;
     if (!launch || preflight.checks.some((check) => check.level !== 'warning')) return refused('checks');
     const env: Readonly<Record<string, string>> = { ...launch.tabEnv.env, ...TERMINAL_ENV };
@@ -2884,7 +2972,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
               ...session, harnessSessionId: answer.harness_session_id, resumeEffort: answer.resume_effort, model: answer.model,
               ...(reopenMessage !== null && { cwd: answer.cwd, prompt: reopenMessage }),
             }),
-          extraFolders, visible: answer.tab_open, announce: options.announce, assertActive,
+          extraFolders, libraryFolders: answer.library_folders, visible: answer.tab_open, announce: options.announce, assertActive,
           forked: (host) => { pendingHost = host; },
           info: {
             harness: 'codex_tab', trustStep, ...(codexRead.hooks === 'not_listed' && { hooksNotListed: true }),
@@ -2947,7 +3035,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const files = sessionFiles({
         sessionId, accountHome, folder, env: withPorts.env, keys, tokens, telemetryChoice, harnessVersion: preflight.harnessVersion,
         ultracode: built.ultracode, memoryMd: answer.memory_md, autoMemoryDirectory: answer.auto_memory_directory,
-        pluginSkills,
+        pluginSkills, libraryFolders: answer.library_folders, settingsEnv,
       });
       const paths = sessionFilePaths(folder);
       const rewritten = await deps.rewriteFolder(paths, files.contents);
@@ -2998,9 +3086,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       const cut = stopping || deps.quitting() || deps.currentScope() !== scope || deps.generation() !== generation
         || notBack?.kind === 'unreachable';
       /* A missing extra folder is the user's to put back or take off the
-         list, so the agent stays restorable too. */
+         list, and a Library folder over the tab's config folders is the
+         user's to change, so the agent stays restorable too. */
       const unavailable = error instanceof ExtraFolderUnavailableError ? error.folder : null;
-      const end: RelaunchEnd = endedNow() ? 'ended' : cut || unavailable !== null || error instanceof MindsHubLaunchError ? 'kept' : 'down';
+      const userFixes = unavailable !== null || error instanceof LibraryFolderOverlapsConfig;
+      const end: RelaunchEnd = endedNow() ? 'ended' : cut || userFixes || error instanceof MindsHubLaunchError ? 'kept' : 'down';
       await closeRelaunch(scope, sessionId, answer.launch_seq, registration, end);
       if (end !== 'ended' && error instanceof MindsHubLaunchError) {
         mindsHubNotices.set(sessionId, {
@@ -3009,6 +3099,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         });
         if (deps.currentScope() === scope) deps.emit({ type: 'relaunched', sessionId });
         return { ok: false, reason: 'mindshub_unavailable', detail: error.message };
+      }
+      /* The agent's page names both folders beside Resume or Start. */
+      if (end !== 'ended' && error instanceof LibraryFolderOverlapsConfig) {
+        logNo('library_folder_overlaps_config', null);
+        return { ok: false, reason: 'library_folder_overlaps_config', overlap: error.overlap };
       }
       return end === 'ended' ? no('ended') : no(reason, notBack?.failure?.status ?? null, unavailable);
     }

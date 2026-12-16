@@ -17,6 +17,14 @@ const { codingApi } = vi.hoisted(() => ({
 vi.mock('../../factory/work/worktreesFolder', async importOriginal => ({
   ...await importOriginal(), readWorktreesFolder: vi.fn(async () => ({ folder: null, default_folder: '/worktrees' })),
 }));
+/* The Factory card's Library folder row reads its own setting; its tests live beside it. */
+vi.mock('../../factory/projectSettings/libraryFolder', async importOriginal => ({
+  ...await importOriginal(),
+  readLibraryFolder: vi.fn(async () => ({
+    project_id: 'p1', folder: null, saved_at: null, listed_at: null, over_limit_at: null, over_limit: null,
+    file_limit: 10_000, entry_limit: 200_000,
+  })),
+}));
 vi.mock('../../code/api', () => ({ codingApi }));
 vi.mock('../../factory/workPicks/api', async importOriginal => ({
   ...await importOriginal(), listKindPicks: vi.fn(),
@@ -145,6 +153,7 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
     const dialog = await openDialog(user);
     expect(await within(dialog).findByText('1 kind differs from your own.')).toBeVisible();
     expect((await within(dialog).findByText('/worktrees')).parentElement).toHaveTextContent('Folder: /worktrees (the default)');
+    expect(await within(dialog).findByText('Folder: Cowork’s data folder')).toBeVisible();
     await setBranch(user, dialog, 'api', 'staging');
     await user.click(within(dialog).getByRole('button', { name: 'Edit for this project' }));
     expect(onOpenProjectKinds).toHaveBeenCalledExactlyOnceWith(project.id);

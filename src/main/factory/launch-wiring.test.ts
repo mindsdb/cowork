@@ -1035,6 +1035,35 @@ describe('the launch IPC', () => {
       .toMatchObject({ harness: 'claude_code', defaultMode: 'dontAsk', source: 'user', unreadable: null, sharedSettingsUnread: true });
   });
 
+  /* The sidecar reads the agent config folders from its own environment,
+     so the Library folder row asks desktop main, which reads the tab
+     environment a launch gets, before its Save. */
+  it("answers the Library folder Save's refusal for a folder over the tab environment's agent config folders", async () => {
+    const tabEnv = vi.fn(async () => ({ HOME: '/Users/me', CLAUDE_CONFIG_DIR: '/Users/me/dotfiles/claude', CODEX_HOME: '/Users/me/codex-home' }));
+    registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => window, () => true, undefined, undefined, undefined, undefined, tabEnv);
+    expect(await call(IPC.FACTORY_LIBRARY_FOLDER_CHECK, fromTop, '/Users/me/dotfiles')).toBe('library_folder_memory_folder');
+    expect(await call(IPC.FACTORY_LIBRARY_FOLDER_CHECK, fromTop, '/Users/me/dotfiles/claude/projects')).toBe('library_folder_memory_folder');
+    expect(await call(IPC.FACTORY_LIBRARY_FOLDER_CHECK, fromTop, '/Users/me/codex-home/prompts')).toBe('library_folder_agent_config');
+    expect(await call(IPC.FACTORY_LIBRARY_FOLDER_CHECK, fromTop, '/Users/me/.agents')).toBe('library_folder_agent_config');
+    /* Beside them, and ~/.claude, which this shell moved. */
+    for (const folder of ['/Users/me/notes', '/Users/me/dotfiles-notes', '/Users/me/.claude']) {
+      expect(await call(IPC.FACTORY_LIBRARY_FOLDER_CHECK, fromTop, folder)).toBeNull();
+    }
+    expect(tabEnv).toHaveBeenCalledTimes(7);
+  });
+
+  it('checks no Library folder for a subframe, another window or a malformed folder', async () => {
+    const tabEnv = vi.fn(async () => ({ HOME: '/Users/me' }));
+    registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => window, () => true, undefined, undefined, undefined, undefined, tabEnv);
+    expect(await call(IPC.FACTORY_LIBRARY_FOLDER_CHECK, fromSubframe, '/Users/me/.claude')).toBeNull();
+    for (const folder of [undefined, null, 7, 'Users/me/.claude', '~/.claude', '/Users/me/.cl\0aude']) {
+      expect(await call(IPC.FACTORY_LIBRARY_FOLDER_CHECK, fromTop, folder)).toBeNull();
+    }
+    registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => window, () => false, undefined, undefined, undefined, undefined, tabEnv);
+    expect(await call(IPC.FACTORY_LIBRARY_FOLDER_CHECK, fromTop, '/Users/me/.claude')).toBeNull();
+    expect(tabEnv).not.toHaveBeenCalled();
+  });
+
   it('reads no permission for a subframe, another window or a malformed request', async () => {
     const read = permissionReaderOver({});
     registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => window, () => true, undefined, read);
