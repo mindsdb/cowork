@@ -120,6 +120,8 @@ import {
   type FactoryWorkSettings,
   FACTORY_WORK_SETTINGS_PATH,
   WORK_ITEM_MODES,
+  type FactoryClaudeAskFirst,
+  FACTORY_CLAUDE_ASK_FIRST_PATH,
   type FactoryCoordinatorStartReceipt,
   type FactoryCoordinatorStartRequest,
   type AgentWorkItem,
@@ -345,7 +347,7 @@ import {
 import { parseGoCheckAnswer, parseRelaunchAnswer, parseRestorableTabs } from '../main/factory/launch-client';
 import { CHANNELS } from '../main/channels';
 import type { AgentsPreferences } from '../renderer/cowork/factory/agents/agentsModel';
-import { ASK_TERMINAL_REASONS } from '../renderer/cowork/factory/asks/types';
+import { ASK_TERMINAL_REASONS, REPLACE_REASONS } from '../renderer/cowork/factory/asks/types';
 import { parseSessionCloseCheck, type CloseCheck, type CloseCheckAsk } from '../renderer/cowork/factory/agents/agentsRequests';
 import { closeCheckAskLine } from '../renderer/cowork/factory/asks/askHeading';
 import { parseWorkItemCloseCheck } from '../renderer/cowork/factory/inbox/workItemLifecycle';
@@ -655,6 +657,8 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expect(FACTORY_WORK_SETTINGS_PATH).toBe('/api/v1/factory/work-settings');
     expect(WORK_ITEM_MODES).toEqual(['manual', 'auto']);
     expectTypeOf<FactoryWorkSettings>().toEqualTypeOf<{ readonly suggest_picks: boolean; readonly new_work_item_mode: 'manual' | 'auto' }>();
+    expect(FACTORY_CLAUDE_ASK_FIRST_PATH).toBe('/api/v1/factory/claude-ask-first');
+    expectTypeOf<FactoryClaudeAskFirst>().toEqualTypeOf<{ readonly on: boolean }>();
     expectTypeOf<FactoryCoordinatorStartRequest>().toEqualTypeOf<{
       readonly request_id: string; readonly project_id: string; readonly pick: FactoryStartPick; readonly memory_level: MemoryLevel | null;
     }>();
@@ -2080,7 +2084,7 @@ describe('the factory launch contract with the sidecar', () => {
 
   /* The sidecar's agent-view models forbid unknown fields, so a field renamed
      on one side turns every post into a 422 and every read into none. */
-  it.skipIf(!sidecar)('accepts the desktop agent-view body in the paired sidecar, and matches its statuses and terminal reasons', () => {
+  it.skipIf(!sidecar)('accepts the desktop agent-view body in the paired sidecar, and matches its statuses, terminal reasons and Replace reasons', () => {
     const listed: ClaudeProcess = {
       sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000001', launchSeq: 41, pid: 4242,
       spawnedAt: Date.UTC(2026, 11, 6, 9, 29, 30, 120), claudePath: '/Users/me/.local/bin/claude', env: {},
@@ -2098,7 +2102,7 @@ describe('the factory launch contract with the sidecar', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from typing import get_args',
-      'from cowork.factory.ask_records import TerminalReason',
+      'from cowork.factory.ask_records import ReplaceReason, TerminalReason',
       'from cowork.factory.contract import AgentViewPoll, AgentViewRow, AgentViewSession, AgentViewStatus',
       'raw = sys.stdin.read()',
       'poll = AgentViewPoll.model_validate_json(raw)',
@@ -2108,11 +2112,13 @@ describe('the factory launch contract with the sidecar', () => {
       'for model, fields in pairs:',
       '    assert set(fields) == set(model.model_fields), (model.__name__, tuple(fields), tuple(model.model_fields))',
       'spawns = [round(s.spawned_at.timestamp() * 1000) for s in poll.sessions]',
-      'print(json.dumps([list(get_args(AgentViewStatus)), list(get_args(TerminalReason)), spawns]))',
+      'print(json.dumps([list(get_args(AgentViewStatus)), list(get_args(TerminalReason)), spawns, list(get_args(ReplaceReason))]))',
     ].join('\n')], { input: JSON.stringify(body), encoding: 'utf8', timeout: 25_000 });
-    const [statuses, reasons, spawns] = JSON.parse(output) as [string[], string[], number[]];
+    const [statuses, reasons, spawns, replaceReasons] = JSON.parse(output) as [string[], string[], number[], string[]];
     expect([...AGENT_VIEW_STATUSES].sort()).toEqual(statuses.sort());
     expect([...ASK_TERMINAL_REASONS].sort()).toEqual(reasons.sort());
+    /* The reasons a Replace ask's proposal names, which the card and the Inbox's row say. */
+    expect([...REPLACE_REASONS].sort()).toEqual(replaceReasons.sort());
     expect(spawns).toEqual([listed.spawnedAt, unlisted.spawnedAt]);
   }, 30_000);
 
@@ -2603,6 +2609,22 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps([FACTORY_WORK_SETTINGS_PATH, list(get_args(WorkItemMode))]))',
     ].join('\n')], { input: JSON.stringify([settings, patch]), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([FACTORY_WORK_SETTINGS_PATH, [...WORK_ITEM_MODES]]);
+  }, 30_000);
+
+  /* The paired sidecar's remembered "Ask in the Inbox for this agent" takes
+     the body this window sends, at the path this window calls. */
+  it.skipIf(!sidecar)("accepts the remembered Ask in the Inbox in the paired sidecar", () => {
+    const setting = { on: false } satisfies FactoryClaudeAskFirst;
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.contract import FACTORY_CLAUDE_ASK_FIRST_PATH',
+      'from cowork.factory.work_settings import FactoryClaudeAskFirst',
+      'setting = json.load(sys.stdin)',
+      'FactoryClaudeAskFirst.model_validate(setting)',
+      'assert set(setting) == set(FactoryClaudeAskFirst.model_fields), (setting, tuple(FactoryClaudeAskFirst.model_fields))',
+      'print(json.dumps(FACTORY_CLAUDE_ASK_FIRST_PATH))',
+    ].join('\n')], { input: JSON.stringify(setting), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toBe(FACTORY_CLAUDE_ASK_FIRST_PATH);
   }, 30_000);
 
   /* The next-agent card reads each open ask's proposal as the sidecar's

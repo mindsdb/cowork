@@ -1,4 +1,4 @@
-import './coordinator-panel-bridge';
+import { SNAPSHOT } from './coordinator-panel-bridge';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
@@ -12,6 +12,8 @@ import { readCoordinator } from '../cowork/factory/coordinator/coordinatorApi';
 import type { OpenLibraryTab } from '../cowork/factory/library/LibraryPage';
 import { CoordinatorPanel } from '../cowork/factory/coordinator/CoordinatorPanel';
 import { undoChange } from '../cowork/factory/asks/changeUndo';
+import { parseInboxSnapshot } from '../cowork/factory/inbox/inboxModel';
+import { InboxSnapshotProvider } from '../cowork/factory/inbox/inboxSnapshot';
 import { LOGIN_TEST_ID } from './factory-sample-ids';
 
 /* The coordinator's panel at the canvas's width, with the sidecar's answers
@@ -20,7 +22,9 @@ import { LOGIN_TEST_ID } from './factory-sample-ids';
    running coordinator with one reply; ?case=asks adds its own ask, and
    ?case=asks-long one whose question is many lines of Markdown, which
    ?case=asks-expired draws once its wait ran out;
-   ?case=none shows the start card, ?case=states the first load, the start
+   ?case=restart and ?case=replace draw the coordinator's Restart and Replace
+   cards, and ?case=restart-long the Restart card under a long transcript and
+   an answered question; ?case=none shows the start card, ?case=states the first load, the start
    card, the load error and Reconnecting side by side, and ?theme=light the
    light pass. ?width=1440 sets the panel's width in px, where 440 is the
    default, ?height=600 its height, 920 by default, and ?style=normal draws
@@ -41,6 +45,8 @@ const panelWidth = Number(params.get('width')) || 440;
 const panelHeight = Number(params.get('height')) || 920;
 // The model a running coordinator's pick names.
 const MODELS = [{ id: 'claude-opus-5-5', name: 'Opus 5.5' }];
+/* The Inbox snapshot the app's workspace provides its pages, so a note's byline names its writer as the app does. */
+const INBOX = parseInboxSnapshot(SNAPSHOT);
 
 function Panel({ projectId, height = panelHeight, serverOnline = true }: { projectId: string; height?: number; serverOnline?: boolean }) {
   const { t } = useTranslation('factory');
@@ -50,14 +56,14 @@ function Panel({ projectId, height = panelHeight, serverOnline = true }: { proje
     const stopNote = coordinator.lifecycle?.note;
     if (stopNote?.page_id === page.id) setNote({ title: page.title, markdown: stopNote.markdown });
   };
-  return <div style={{ width: panelWidth, height, display: 'flex', flexDirection: 'column' }}>
+  return <InboxSnapshotProvider value={INBOX}><div style={{ width: panelWidth, height, display: 'flex', flexDirection: 'column' }}>
     {note ? <article className="space-y-3 p-4 text-ink">
       <Button size="sm" variant="subtle" onClick={() => setNote(null)}>{t('workspace.back')}</Button>
       <h2>{note.title}</h2>
       <MarkdownContent text={note.markdown} reader />
     </article> : <CoordinatorPanel storeKey={'fixture/' + projectId} projectId={projectId} projectName="general"
       serverOnline={serverOnline} onOpenPage={openNote} models={MODELS} />}
-  </div>;
+  </div></InboxSnapshotProvider>;
 }
 
 const page = fixtureCase === 'states' ? (

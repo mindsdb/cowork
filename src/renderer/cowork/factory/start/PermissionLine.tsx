@@ -14,6 +14,7 @@ import { PERMISSION_LABELS } from '../../code/permissions';
 import { copyText } from '../../lib/clipboard';
 import type { AntonApprovalGap, AskAgentFolder, AskPermission, FactoryAsk } from '../asks/types';
 import { usePanelLook } from '../workspace/panelVisible';
+import { saveRememberedAskFirst, useRememberedAskFirst } from './rememberedAskFirst';
 import '../launch/launch-checks.css';
 import './permission-line.css';
 
@@ -55,19 +56,34 @@ export function permissionPick(pick: FactoryStartPick, askFirst: boolean, permis
 }
 
 /* "Ask in the Inbox for this agent" on the harness a card shows: the user's
-   own click on that harness, else on for Claude Code, and off for a Codex
-   tab or the engine, whose line offers it only beside a warning.
-   `forgetAskFirst` drops the click, as a switch of harness or launch mode
-   does, so each shows its own default again. */
+   own click on that harness, else the remembered choice for Claude Code
+   (rememberedAskFirst.ts), on until the user turns it off, and off for a
+   Codex tab or the engine, whose line offers it only beside a warning.
+   A card takes the remembered choice once, when it first reads, and then
+   changes only on its own click, so a click on another card never moves a
+   pick this card's go already holds. A click on Claude Code's pick also
+   saves it for every new Claude Code agent. `forgetAskFirst` drops the
+   click, as a switch of harness or launch mode does, so each shows its own
+   default again. */
 export function useAskFirst(harness: StartHarness): {
   askFirst: boolean;
   keepAskFirst: (on: boolean) => void;
   forgetAskFirst: () => void;
 } {
+  const remembered = useRememberedAskFirst().on;
+  const [opening, setOpening] = useState<boolean | null>(remembered);
+  if (opening === null && remembered !== null) setOpening(remembered);
   const [click, setClick] = useState<{ readonly harness: StartHarness; readonly on: boolean } | null>(null);
-  const keepAskFirst = useCallback((on: boolean) => setClick({ harness, on }), [harness]);
+  const keepAskFirst = useCallback((on: boolean) => {
+    setClick({ harness, on });
+    if (harness === 'claude_code') void saveRememberedAskFirst(on);
+  }, [harness]);
   const forgetAskFirst = useCallback(() => setClick(null), []);
-  return { askFirst: click?.harness === harness ? click.on : harness === 'claude_code', keepAskFirst, forgetAskFirst };
+  return {
+    askFirst: click?.harness === harness ? click.on : harness === 'claude_code' && (opening ?? true),
+    keepAskFirst,
+    forgetAskFirst,
+  };
 }
 
 /* The line's state: what the user's setting means for this agent, the
@@ -401,6 +417,16 @@ function pasteText(t: TFunction, copy: PermissionCopy, reading: PermissionReadin
   }
 }
 
+/* The mode a Claude Code agent starts in, as the card's pick sets it: its
+   default mode while "Ask in the Inbox for this agent" is on, and otherwise
+   the user's own setting, with no permission flag. A setting no file sets is
+   Claude Code's built-in default, auto mode from v2.1.283. */
+function claudeStartMode(t: TFunction, reading: PermissionReading, agent: string, askFirst: boolean): ReactNode {
+  if (askFirst) return t('permission.askInInboxClaude', { agent });
+  if (reading.harness !== 'claude_code' || reading.defaultMode === null) return t('permission.askOffClaudeBuiltin', { agent });
+  return withCode(t, 'permission.askOffClaude', { agent }, { mode: reading.defaultMode });
+}
+
 /* The line under "Before <agent> starts": the user's own setting for the
    agent's harness, read at each look and never stored, with the warning
    when the Inbox will get no asks from the agent, and Copy setting for a
@@ -450,13 +476,14 @@ export function PermissionLine({ view, flowAgent, agent, askFirst, onAskFirst, d
     setCopied(current => ({ ok, count: (current?.count ?? 0) + 1 }));
   };
   const recommended = lines.recommendation && recommendationText(lines.recommendation);
-  const keepKey = view.kind === 'engine' ? 'permission.askInInboxEngine'
-    : reading?.harness === 'codex_tab' ? 'permission.askInInboxCodex' : 'permission.askInInboxClaude';
+  const keepKey = view.kind === 'engine' ? 'permission.askInInboxEngine' : 'permission.askInInboxCodex';
   const askInInbox = <button type="button" className="factory-launch-checks__action factory-permission__action" aria-pressed={askFirst}
     disabled={disabled} onClick={() => onAskFirst(!askFirst)}>{t('permission.askInInbox')}</button>;
-  /* What the pick does shows under a Codex tab's or the engine's warning, and
-     under Claude Code's pick while the pick is on. */
-  const detailShown = claude ? askFirst : Boolean(lines.warning) && warns;
+  /* What the pick does shows under a Codex tab's or the engine's warning.
+     Under Claude Code's pick, the line names the mode the agent starts in,
+     on the pick or on the user's own setting. */
+  const detailShown = !claude && Boolean(lines.warning) && warns;
+  const { saveFailed } = useRememberedAskFirst();
   return <>
     <ul className="factory-launch-checks" data-factory-permission="">
       <CheckRow {...stopRow(lines.lineStopsStart)} action={copies.length > 0 && <button type="button" className="factory-launch-checks__action factory-permission__action"
@@ -487,6 +514,9 @@ export function PermissionLine({ view, flowAgent, agent, askFirst, onAskFirst, d
       {detailShown && <li className="factory-launch-checks__check factory-permission__detail">{t(keepKey, {
         agent, ...(view.kind === 'engine' && { mode: PERMISSION_LABELS.supervised }),
       })}</li>}
+      {claude && reading && <li className="factory-launch-checks__check factory-permission__detail">
+        {claudeStartMode(t, reading, agent, askFirst)}</li>}
+      {claude && saveFailed && !disabled && <CheckRow level="warning" icon="warning">{t('permission.askSaveFailed', { agent })}</CheckRow>}
     </ul>
     {/* The live regions sit outside the list. Each copy's outcome mounts anew,
         so a second failure or a second copy is announced again. */}

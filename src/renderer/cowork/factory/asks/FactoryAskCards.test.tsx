@@ -224,7 +224,8 @@ describe('Factory ask cards', () => {
     expect(allow).toBeDisabled();
     expect(allow).toHaveAccessibleDescription(EARLIER);
     const link = within(row).getByRole('button', { name: EARLIER });
-    expect(link).toHaveAttribute('title', EARLIER);
+    /* Its hover shows it whole in the app's hint, never in a native title. */
+    expect(link).not.toHaveAttribute('title');
     /* In the row's Details, the buttons point at the line under the question. */
     const details = await openDetails(/touch probe-1\.txt/);
     expect(details.getByRole('button', { name: 'Allow once' })).toHaveAccessibleDescription(EARLIER);
@@ -506,21 +507,48 @@ describe('shared ask outcomes and controls', () => {
     expect(screen.getByRole('button', { name: 'Allow once' })).toBeEnabled();
   });
 
-  it('says Claude Code still asks in its Terminal above Open Terminal while the ignored allow stays open', () => {
-    /* The shape the sidecar sends: tab_only_in_transaction (cowork-server's
+  it('says Claude Code still asks in its Terminal above Open Terminal while the allowed prompt stays on screen', () => {
+    /* The shape the sidecar sends: return_to_tab_in_transaction (cowork-server's
        cowork/factory/ask_broker.py) leaves the ask open for its Terminal alone
-       and clears its sent_at. */
-    const ignored: FactoryAsk = { ...base, harness: 'claude_code', sent_at: null, answerable_in: ['tab'], terminal_reason: 'still_asks' };
-    const view = render(list([ignored]));
+       and keeps the Allow the Inbox sent on it. */
+    const returned: FactoryAsk = { ...base, harness: 'claude_code', sent_at: base.opened_at, decision: 'allow_once', answerable_in: ['tab'], terminal_reason: 'still_asks' };
+    const view = render(list([returned]));
     const line = screen.getByText('Claude Code still asks in its Terminal.');
     const open = screen.getByRole('button', { name: 'Open Terminal' });
     expect(line.compareDocumentPosition(open) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.queryByText('Sent')).toBeNull();
-    view.rerender(list([{ ...ignored, terminal_reason: null }]));
+    expect(screen.getByText(/· Answer in its terminal$/)).toBeVisible();
+    expect(screen.queryByText(/Sent$/)).toBeNull();
+    for (const answer of ['Allow once', 'Deny']) expect(screen.queryByRole('button', { name: answer })).toBeNull();
+    /* A tool that only a person may approve opens for the Terminal with no answer sent. */
+    view.rerender(list([{ ...returned, sent_at: null, decision: null }]));
+    expect(screen.getByText('Claude Code still asks in its Terminal.')).toBeVisible();
+    view.rerender(list([{ ...returned, sent_at: null, decision: null, terminal_reason: null }]));
     expect(screen.queryByText('Claude Code still asks in its Terminal.')).toBeNull();
     expect(screen.getByRole('button', { name: 'Open Terminal' })).toBeVisible();
-    view.rerender(list([{ ...ignored, state: 'answered_in_tab' }]));
+    view.rerender(list([{ ...returned, state: 'answered_in_tab' }]));
     expect(screen.queryByText('Claude Code still asks in its Terminal.')).toBeNull();
+  });
+
+  it("says Sent once the returned ask's prompt is gone, with the Inbox's answer still on it", () => {
+    const returned: FactoryAsk = { ...base, harness: 'claude_code', sent_at: base.opened_at, decision: 'allow_once', answerable_in: ['tab'], terminal_reason: 'still_asks' };
+    const view = render(list([returned]));
+    view.rerender(list([{ ...returned, answerable_in: ['inbox', 'tab'], terminal_reason: null }]));
+    expect(screen.getByText(/· Sent$/)).toBeVisible();
+    expect(screen.queryByText('Claude Code still asks in its Terminal.')).toBeNull();
+    for (const answer of screen.queryAllByRole('button', { name: /^(Allow once|Deny)$/ })) expect(answer).toBeDisabled();
+  });
+
+  it("says in a returned ask's row to answer in the terminal, with Open Terminal and no Allow", async () => {
+    const returned: FactoryAsk = { ...base, harness: 'claude_code', sent_at: base.opened_at, decision: 'allow_once', answerable_in: ['tab'], terminal_reason: 'still_asks' };
+    render(<FactoryAskCards layout="rows" asks={[returned]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />);
+    const row = within(askRow(/touch probe-1\.txt/));
+    expect(row.getByText('Answer in its terminal')).toBeVisible();
+    expect(row.queryByText('Sent')).toBeNull();
+    for (const answer of ['Allow once', 'Deny']) expect(row.queryByRole('button', { name: answer })).toBeNull();
+    await userEvent.click(row.getByRole('button', { name: 'Open Terminal' }));
+    expect(onOpenTerminal).toHaveBeenCalledExactlyOnceWith(base.session_id, base.project_id);
+    expect((await openDetails()).getByText('Claude Code still asks in its Terminal.')).toBeVisible();
+    expect(onAnswer).not.toHaveBeenCalled();
   });
 
   it('removes the pending refusal when a plan closes and shows the known withdrawal reason', () => {
@@ -1010,6 +1038,18 @@ describe('Codex tab asks', () => {
     }
   });
 
+  /* macOS can draw a native title at the window's top left, far from the
+     row, so the row's note shows whole in the app's hint beside it. */
+  it("shows a row's sandbox note whole in the app's hint, with no native title", async () => {
+    render(<FactoryAskCards layout="rows" asks={[held()]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />);
+    const note = document.querySelector<HTMLElement>('.factory-ask-row__note')!;
+    expect(note).toHaveTextContent(SANDBOX);
+    expect(note).not.toHaveAttribute('title');
+    await userEvent.hover(note);
+    await waitFor(() => expect(Array.from(document.querySelectorAll('[data-side]'), element => element.textContent)).toContain(SANDBOX));
+    expect(screen.getByRole('button', { name: 'Allow once' })).toHaveAccessibleDescription(SANDBOX);
+  });
+
   it('says nothing about the Terminal below while the Inbox holds it, where a Claude Code card does', () => {
     const below = (ask: FactoryAsk) => <FactoryAskCards asks={[ask]} terminalBelow onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />;
     const view = render(below(held()));
@@ -1041,9 +1081,9 @@ describe('Codex tab asks', () => {
     const row = askRow(/curl -sI/);
     const note = within(row).getByText(SANDBOX);
     expect(note).toBeVisible();
-    /* The note gives way before the command (ask-cards.css), and its hover shows it whole. */
+    /* The note gives way before the command (ask-cards.css), and its hover shows it whole in the app's hint. */
     expect(note).toHaveClass('factory-ask-row__note');
-    expect(note).toHaveAttribute('title', SANDBOX);
+    expect(note).not.toHaveAttribute('title');
     expect(within(row).getByRole('button', { name: /Allow once/ })).toBeEnabled();
     expect(within(row).getByRole('button', { name: /Allow once/ })).toHaveAccessibleDescription(SANDBOX);
     expect(within(row).getByRole('button', { name: 'Deny' })).toBeEnabled();

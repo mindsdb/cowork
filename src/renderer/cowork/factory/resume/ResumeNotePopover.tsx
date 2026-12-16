@@ -10,6 +10,7 @@ import { agentTitle } from '../agents/agentsLabels';
 import { dateTitle, dayLabel } from '../inbox/inboxLabels';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { useNow } from '../inbox/useNow';
+import { NoteByline } from './NoteByline';
 import { editedMarkdown, noteFields } from './resumeNoteFields';
 import './resume-note.css';
 
@@ -54,15 +55,8 @@ function TargetNote({ target, first, markdown, staged, editing, canEdit, busy, o
       </button>}
     </div>
     {note ? <>
-      <p className="resume-note__byline" title={note.writer_kind === 'session' ? note.writer_name ?? undefined : undefined}>
-        {note.writer_kind === 'external' ? t('resumeNote.outside') : note.writer_kind === 'user' ? t('resumeNote.byYou')
-          : t('resumeNote.writtenBy', { writer: !note.writer_name || note.writer_name === target.name ? name
-            : agentNameOf(t, snapshot?.sessions ?? [], { name: note.writer_name }) })}
-        {' · '}<time dateTime={note.written_at} title={dateTitle(note.written_at, i18n.language)}>
-          {dayLabel(note.written_at, now, i18n.language)}
-        </time>{' · '}{t('resumeNote.version', { version: note.version })}
-      </p>
-      {note.changed_since_stop && <p className="resume-note__changed">{t('resumeNote.changed')}</p>}
+      <NoteByline note={note} version writer={!note.writer_name || note.writer_name === target.name ? name
+        : agentNameOf(t, snapshot?.sessions ?? [], { name: note.writer_name })} />
       {target.replacement && <p className="resume-note__explain">{t('resumeNote.replacement')}</p>}
       {start && <p className="resume-note__byline">{t('resumeNote.startLine')}</p>}
       <dl className="resume-note__fields">
