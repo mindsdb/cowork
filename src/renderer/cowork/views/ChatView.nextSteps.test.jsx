@@ -125,4 +125,23 @@ describe('next steps under an answer', () => {
     for (let i = 0; i < 2; i += 1) fireEvent.click(screen.getByRole('button', { name: 'Make one about something else' }));
     expect(screen.getByRole('textbox')).toHaveValue('Make a report like this one about ');
   });
+
+  it('refreshes a second report in the chat from its own request, not the first one', () => {
+    const prompt = TASK_MODES.find((m) => m.id === 'reports').arrivals.automate.sample.prompt;
+    const report = (id, slug) => ({ id, role: 'assistant', content: 'Done.', steps: [{ id: `s-${id}`, badge: 'Artifact', label: slug, data: { id: slug, title: slug, slug, type: 'html-app' } }] });
+    const onScheduleFromChat = vi.fn();
+    render(<ChatView
+      task={taskWith([
+        { id: 'u1', role: 'user', content: prompt }, report('a1', 'euro'),
+        { id: 'u2', role: 'user', content: 'Make a report like this one about bitcoin' }, report('a2', 'bitcoin'),
+      ])}
+      onSend={vi.fn()}
+      onScheduleFromChat={onScheduleFromChat}
+    />);
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it updated every Monday' }));
+    const form = onScheduleFromChat.mock.calls[0][0];
+    expect(form.answerKey).toBe('conv-a:report:bitcoin');
+    expect(form.prompt).toContain('Make a report like this one about bitcoin');
+    expect(form.prompt).not.toContain(prompt);
+  });
 });

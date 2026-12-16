@@ -129,6 +129,37 @@ export function madeArtifactOf(message) {
   return step ? { title: step.data?.title || step.label || '', slug: step.data?.slug || '' } : null;
 }
 
+const madeReport = (message, slug) => message?.artifact?.slug === slug
+  || (message?.steps || []).some((s) => s?.badge === 'Artifact' && s.data?.slug === slug);
+
+// A message that asks for a report from public data that moves on: the example
+// that does, or another like it. Files it came with can't be sent again.
+function asksForRefreshableReport(message) {
+  const text = messageText(message?.content).trim();
+  return Boolean(exampleForMessage(text)?.refreshes)
+    || (text.startsWith(NEXT_STEP_PROMPTS[NEXT_STEP.ANOTHER_TOPIC].trim()) && !(message?.attachments || []).length);
+}
+
+/**
+ * The text of the request the turn's report was made from, where that report
+ * can be kept updated, or ''. A chat can make several reports, and a later
+ * request can turn one into another, so it is the latest such request answered
+ * with this same report, not the chat's first message.
+ */
+export function refreshRequestOf(messages, answer) {
+  const slug = madeArtifactOf(answer)?.slug;
+  if (!slug) return '';
+  let asked = null;
+  let request = '';
+  for (const message of messages || []) {
+    if (message?.role === 'user') asked = message;
+    else if (message?.role === 'assistant' && madeReport(message, slug) && asksForRefreshableReport(asked)) {
+      request = messageText(asked.content).trim();
+    }
+  }
+  return request;
+}
+
 export function turnHasArtifact(message) {
   return madeArtifactOf(message) !== null;
 }
@@ -146,6 +177,7 @@ export function hasOpenQuestion(steps) {
  * @param {object | null} turn.userMessage The message this turn answered.
  * @param {boolean} turn.isFirstTurn Whether that message is the first one.
  * @param {object} turn.answer The finished assistant message.
+ * @param {string} [turn.refreshRequest] See refreshRequestOf.
  */
 export function resultKinds({ firstUserText = '', userMessage = null, isFirstTurn = false, answer = {} } = {}) {
   const kinds = [];
@@ -177,9 +209,8 @@ export function nextStepsFor(turn, { canSchedule = true, canAttach = true } = {}
   const example = exampleForMessage(messageText(turn?.firstUserText));
   const ownData = has(RESULT_KIND.EXAMPLE) && exampleTakesOwnData(example);
   // A report made from public data that moves on can be kept current at its
-  // own link. The schedule names the report, so a follow-up that changed it
-  // can offer this too, as long as the turn says which report it is.
-  if (example?.refreshes && madeArtifactOf(turn?.answer)?.slug) {
+  // own link, after a follow-up that changed it too.
+  if (turn?.refreshRequest) {
     if (canSchedule) steps.push(NEXT_STEP.KEEP_UPDATED);
     steps.push(NEXT_STEP.ANOTHER_TOPIC);
   }
@@ -214,11 +245,11 @@ export function offersNextSteps({ isLatest, inFlight, answer, followedByFailure 
  * message that updates that report in place. Each run starts without this
  * chat, so the message names the report and says where its data comes from.
  * Answers the report's slug and what the schedule form starts with, or null
- * when the turn doesn't say which report it made.
+ * when the turn's report is not one to keep updated.
  */
-export function refreshScheduleFor({ firstUserText = '', answer = null } = {}) {
+export function refreshScheduleFor({ refreshRequest = '', answer = null } = {}) {
   const made = madeArtifactOf(answer);
-  if (!made?.slug) return null;
+  if (!made?.slug || !refreshRequest) return null;
   const name = (made.title || made.slug).replace(/\s+/g, ' ').trim();
   const form = {
     title: name,
@@ -228,7 +259,7 @@ export function refreshScheduleFor({ firstUserText = '', answer = null } = {}) {
     weekday: 1,
     prompt: [
       `Update the artifact "${name}" (slug: ${made.slug}) with the latest data. Keep its layout, styling, sections and chart types as they are, and don't create a new artifact.`,
-      `It was made from this request: ${messageText(firstUserText).trim()}`,
+      `It was made from this request, and may have been changed since: ${refreshRequest}`,
       [
         'Steps:',
         '1. Open the artifact and read how it is built before changing anything.',

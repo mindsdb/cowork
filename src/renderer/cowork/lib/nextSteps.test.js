@@ -11,6 +11,7 @@ import {
   hasMarkdownTable,
   nextStepsFor,
   offersNextSteps,
+  refreshRequestOf,
   refreshScheduleFor,
   resultKinds,
   scheduledPromptFor,
@@ -253,39 +254,61 @@ describe('scheduledPromptFor', () => {
 
 describe('a report that can be kept updated', () => {
   const REPORT_PROMPT = sampleOf('reports', 'A report that updates itself').prompt;
-  const made = answer({ steps: [{ badge: 'Artifact', label: 'Euro', data: { title: 'Euro  rates', slug: 'euro-rates' } }] });
+  const reportAnswer = (slug, title = slug) => answer({ steps: [{ badge: 'Artifact', label: title, data: { title, slug } }] });
+  const asks = (content, extra = {}) => ({ role: 'user', content, ...extra });
+  const made = reportAnswer('euro-rates', 'Euro  rates');
+  const turn = { firstUserText: REPORT_PROMPT, isFirstTurn: true, answer: made, refreshRequest: REPORT_PROMPT };
 
   it('offers to keep it updated or make another, not to swap in own data', () => {
-    expect(nextStepsFor({ firstUserText: REPORT_PROMPT, isFirstTurn: true, answer: made }).steps)
-      .toEqual([NEXT_STEP.KEEP_UPDATED, NEXT_STEP.ANOTHER_TOPIC]);
-  });
-
-  it('still offers it after a follow-up changed the report', () => {
-    expect(nextStepsFor({ firstUserText: REPORT_PROMPT, isFirstTurn: false, answer: made }).steps)
-      .toContain(NEXT_STEP.KEEP_UPDATED);
-  });
-
-  it('offers no refresh where there is no schedule form, or no report to name', () => {
-    const turn = { firstUserText: REPORT_PROMPT, isFirstTurn: true };
-    expect(nextStepsFor({ ...turn, answer: made }, { canSchedule: false }).steps).toEqual([NEXT_STEP.ANOTHER_TOPIC]);
-    expect(nextStepsFor({ ...turn, answer: answer() }).steps).toEqual([]);
-    expect(nextStepsFor({ ...turn, answer: answer({ artifact: { id: 'x', title: 'No slug' } }) }).steps).toEqual([]);
+    expect(nextStepsFor(turn).steps).toEqual([NEXT_STEP.KEEP_UPDATED, NEXT_STEP.ANOTHER_TOPIC]);
+    expect(nextStepsFor(turn, { canSchedule: false }).steps).toEqual([NEXT_STEP.ANOTHER_TOPIC]);
+    expect(nextStepsFor({ ...turn, refreshRequest: '' }).steps).toEqual([]);
   });
 
   it('offers own data after the analysis and the dashboard, whose data is made up', () => {
     for (const label of ['Find out why sales fell', 'Track monthly KPIs across departments']) {
-      expect(nextStepsFor({ firstUserText: sampleOf('reports', label).prompt, isFirstTurn: true, answer: made }).steps)
-        .toEqual([NEXT_STEP.OWN_DATA]);
+      const { prompt } = sampleOf('reports', label);
+      const refreshRequest = refreshRequestOf([asks(prompt), made], made);
+      expect(nextStepsFor({ firstUserText: prompt, isFirstTurn: true, answer: made, refreshRequest }).steps).toEqual([NEXT_STEP.OWN_DATA]);
     }
   });
 
+  it('names the request each report came from, after follow-ups too', () => {
+    const BITCOIN = 'Make a report like this one about bitcoin';
+    const changed = reportAnswer('euro-rates');
+    const second = reportAnswer('bitcoin');
+    const chat = [asks(REPORT_PROMPT), made, asks('Shorter headline'), changed, asks(BITCOIN), second];
+    expect(refreshRequestOf(chat, made)).toBe(REPORT_PROMPT);
+    expect(refreshRequestOf(chat, changed)).toBe(REPORT_PROMPT);
+    expect(refreshRequestOf(chat, second)).toBe(BITCOIN);
+    const { slug, form } = refreshScheduleFor({ refreshRequest: BITCOIN, answer: second });
+    expect(slug).toBe('bitcoin');
+    expect(form.prompt).toContain(BITCOIN);
+    expect(form.prompt).not.toContain(REPORT_PROMPT);
+  });
+
+  it('follows the later request when it turned the same report into another', () => {
+    const turned = reportAnswer('euro-rates');
+    const chat = [asks(REPORT_PROMPT), made, asks('Make a report like this one about bitcoin'), turned];
+    expect(refreshRequestOf(chat, turned)).toBe('Make a report like this one about bitcoin');
+  });
+
+  it('has no request to repeat for another kind of report, files, an unnamed report, or a request not loaded', () => {
+    const other = reportAnswer('other');
+    expect(refreshRequestOf([asks(REPORT_PROMPT), made, asks('Build a page about my dog'), other], other)).toBe('');
+    expect(refreshRequestOf([asks('Make a report like this one about this file', { attachments: [{ name: 'a.csv' }] }), other], other)).toBe('');
+    expect(refreshRequestOf([asks('Shorter headline'), made], made)).toBe('');
+    const unnamed = answer({ artifact: { id: 'x', title: 'No slug' } });
+    expect(refreshRequestOf([asks(REPORT_PROMPT), unnamed], unnamed)).toBe('');
+    expect(refreshScheduleFor({ refreshRequest: '', answer: made })).toBeNull();
+  });
+
   it('starts the form on Mondays at 8:00 with a message that updates that same report', () => {
-    const { slug, form } = refreshScheduleFor({ firstUserText: REPORT_PROMPT, answer: made });
+    const { slug, form } = refreshScheduleFor({ refreshRequest: REPORT_PROMPT, answer: made });
     expect(slug).toBe('euro-rates');
     expect(form).toMatchObject({ title: 'Euro rates', cadence: 'weekly', time: '08:00', days: [1] });
     expect(form.prompt).toContain('"Euro rates" (slug: euro-rates)');
     expect(form.prompt).toContain("don't create a new artifact");
     expect(form.prompt).toContain(REPORT_PROMPT);
-    expect(refreshScheduleFor({ firstUserText: REPORT_PROMPT, answer: answer() })).toBeNull();
   });
 });

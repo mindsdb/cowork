@@ -6,10 +6,11 @@ import { useHomeGallery } from './useHomeGallery';
 import { ALL_CATEGORIES } from './galleryFilter';
 import { findArrival } from '../taskmodes/taskModes';
 
-const { trackUseCaseStartPicked } = vi.hoisted(() => ({ trackUseCaseStartPicked: vi.fn() }));
+const { trackUseCaseStartPicked, trackGalleryExampleOpened } = vi.hoisted(() => ({ trackUseCaseStartPicked: vi.fn(), trackGalleryExampleOpened: vi.fn() }));
 vi.mock('../../lib/analytics', async (importOriginal) => ({
   ...(await importOriginal()),
   trackUseCaseStartPicked,
+  trackGalleryExampleOpened,
   trackGalleryShown: vi.fn(),
   trackGalleryClosed: vi.fn(),
   trackGalleryExampleStarted: vi.fn(),
@@ -37,6 +38,7 @@ async function mounted() {
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => LIST })));
   trackUseCaseStartPicked.mockClear();
+  trackGalleryExampleOpened.mockClear();
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -198,6 +200,7 @@ describe('useHomeGallery starts', () => {
     const sample = result.current.manifest.entries[0].sample;
     act(() => result.current.showFor('slides', { start: 'make', sample }));
     expect(result.current.place).toMatchObject({ mode: 'slides', openId: 'turn-a-report-into-a-presentation' });
+    expect(trackGalleryExampleOpened).toHaveBeenCalledExactlyOnceWith('turn-a-report-into-a-presentation', 'link');
     act(() => result.current.showFor('reports', { start: 'automate', sample: findArrival('reports', 'automate').sample }));
     expect(result.current.place).toMatchObject({ mode: 'reports', openId: null });
     expect(trackUseCaseStartPicked).toHaveBeenLastCalledWith('reports', 'automate', { fromLink: true, where: 'gallery' });

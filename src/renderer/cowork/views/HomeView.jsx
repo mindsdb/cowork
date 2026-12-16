@@ -338,6 +338,12 @@ export function HomeUpgradeButton() {
   );
 }
 
+// The example a website link came for, or null. A self-hosted web build has no
+// campaign links: one opened there selects its use case and places nothing.
+const siteExampleOf = (handoff) => (host.isWeb && !PLATFORM_UI
+  ? null
+  : findArrival(handoff.mode?.id, handoff.start));
+
 export default function HomeView({
   greeting, onComposeTask,
   activeTasks, finishedTasks = [], onSelectTask, onClearActive,
@@ -730,7 +736,7 @@ export default function HomeView({
     const handoff = peekConsoleHandoff();
     if (handoff?.entrySource !== SITE_ENTRY_SOURCE || !handoff.mode) return null;
     // An example goes in the box itself, so it doesn't wait on the gallery.
-    const example = findArrival(handoff.mode.id, handoff.start);
+    const example = siteExampleOf(handoff);
     if (example) return { modeId: handoff.mode.id, text: example.heading, example: true };
     if ((galleryFailed && galleryOffered) || !(galleryOffered || isMobile)) return null;
     const text = findStart(handoff.mode.id, handoff.start)?.heading;
@@ -889,7 +895,7 @@ export default function HomeView({
     if (!handoff || handoff.recorded) return;
     markConsoleHandoffRecorded();
     const example = handoff.sample
-      ?? (handoff.entrySource === SITE_ENTRY_SOURCE ? findArrival(handoff.mode?.id, handoff.start)?.sample : null);
+      ?? (handoff.entrySource === SITE_ENTRY_SOURCE ? siteExampleOf(handoff)?.sample : null);
     const exampleId = example
       ? sampleId(example.label)
       : (handoff.start === OWN_WORK_START ? OWN_WORK_START : null);
@@ -909,7 +915,7 @@ export default function HomeView({
   const siteGalleryDoneRef = useRef(false);
   const applySiteArrival = (handoff) => {
     const arrival = siteArrivalProps(handoff);
-    const example = findArrival(handoff.mode.id, handoff.start);
+    const example = siteExampleOf(handoff);
     let placed = false;
     if (!codingModeEnabled && !ownWorkRequest) {
       // An example left from an earlier visit is not the person's text and

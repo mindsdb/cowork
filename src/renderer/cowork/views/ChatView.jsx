@@ -127,7 +127,7 @@ import { TurnActions } from '../components/chat/TurnActions';
 import { ServedModelLabel } from '../components/chat/ServedModelLabel';
 import { NextSteps } from '../components/chat/NextSteps';
 import { getDraft } from '../lib/draftStore';
-import { NEXT_STEP, nextStepsFor, offersNextSteps, refreshScheduleFor, scheduledPromptFor } from '../lib/nextSteps';
+import { NEXT_STEP, nextStepsFor, offersNextSteps, refreshRequestOf, refreshScheduleFor, scheduledPromptFor } from '../lib/nextSteps';
 import { shownStopReason } from '../lib/stopReasons';
 import { UserTurn } from '../components/chat/UserTurn';
 import i18n, { currentLocale, useTranslation } from '../../lib/i18n';
@@ -4755,6 +4755,7 @@ export default function ChatView({
                     while (u >= 0 && visibleMessages[u].role !== 'user') u -= 1;
                     const userMessage = u >= 0 ? visibleMessages[u] : null;
                     const firstUserIdx = visibleMessages.findIndex((row) => row.role === 'user');
+                    const refreshRequest = refreshRequestOf(visibleMessages, m);
                     const { resultKind, steps } = nextStepsFor({
                       firstUserText: firstUserIdx >= 0 ? visibleMessages[firstUserIdx].content : '',
                       userMessage,
@@ -4762,10 +4763,11 @@ export default function ChatView({
                       // the first loaded message be the conversation's first.
                       isFirstTurn: !task.hasMoreMessages && u >= 0 && u === firstUserIdx,
                       answer: m,
+                      refreshRequest,
                     }, { canSchedule: !!onScheduleFromChat && !!scheduledPromptFor(userMessage) });
                     const answerKey = `${task.id}:${messageKey(m, i)}`;
                     const refresh = steps.includes(NEXT_STEP.KEEP_UPDATED)
-                      ? refreshScheduleFor({ firstUserText: visibleMessages[firstUserIdx]?.content, answer: m })
+                      ? refreshScheduleFor({ refreshRequest, answer: m })
                       : null;
                     const scheduleKey = refresh ? `${task.id}:report:${refresh.slug}` : answerKey;
                     return (
