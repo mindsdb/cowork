@@ -9,7 +9,10 @@
  * its rule count, at most four chips (kind, step, asks, PRs), the due day
  * and the time. Under the groups, a footer counts the work items the chips
  * hide. Clicking Inbox in the side bar opens the list on Open. `notice`
- * shows above the pills, as the card after an unexpected close does.
+ * shows above the pills, as the card after an unexpected close does. On
+ * Open and All, the coordinators' requests (`requests`) are rows of the
+ * Needs you group under its work items, which hold with them, count in its
+ * bar, and take J and K as its rows do (CoordinatorRequests).
  */
 import { useId, type ReactNode } from 'react';
 import {
@@ -31,6 +34,7 @@ import {
   WORK_KIND_ICONS, standingDot, useFilterMenu, useGroupFolds, type FilterProperty as FilterPart, type FilterSet,
 } from '../parts';
 import { CalendarGlyph } from '../parts/glyphs';
+import type { RequestRows } from './CoordinatorRequests';
 import { WORK_ITEMS_TABS, type EntryStanding, type InboxEntry, type InboxWorkItem, type WorkItemsTab } from './inboxModel';
 import { calendarDate, closedLabel, dateTitle, dayLabel, dueDayLabel, duration, priorityLabel, reviewCountLabel, type Translate } from './inboxLabels';
 import { LIST_STALE, staleLine } from './InboxLoadState';
@@ -159,16 +163,23 @@ function Row({ entry, now, onOpen, keys, selecting, showReopen }: {
   />;
 }
 
-function WorkItemGroups({ list, onOpen, now, stale, showReopen }: {
+function WorkItemGroups({ list, onOpen, now, stale, showReopen, requests }: {
   list: ReturnType<typeof workItemsList>; onOpen: (id: string, itemType?: WorkItem['item_type']) => void; now: number; stale: boolean;
-  showReopen: boolean;
+  showReopen: boolean; requests?: RequestRows;
 }) {
   const { t } = useTranslation('factoryInbox');
   const folds = useGroupFolds<EntryStanding>();
   const ids = useId();
+  const requestRows = requests?.shown ?? [];
+  /* The coordinators' requests wait on the user, so they make a Needs you group when no work item does. */
+  const groups = requestRows.length && !list.groups.some(group => group.key === 'needs_you')
+    ? [{ key: 'needs_you' as const, total: 0, rows: [] }, ...list.groups] : list.groups;
+  const requestsOf = (key: EntryStanding) => (key === 'needs_you' ? requestRows : []);
   // J and K move through the rows on screen, so a folded group's rows drop out.
-  const rows = list.groups.flatMap(group => (folds.isFolded(group.key) ? [] : group.rows));
-  const keys = useWorkItemListKeys(rows, onOpen);
+  const rows = groups.flatMap(group => (folds.isFolded(group.key) ? [] : group.rows));
+  const stops = groups.flatMap(group => (folds.isFolded(group.key) ? []
+    : [...group.rows.map(entry => entry.item.id), ...requestsOf(group.key).map(request => requests!.stop(request))]));
+  const keys = useWorkItemListKeys(rows, onOpen, { stops });
   // The checkboxes and the "3 of 8 selected" line show only once a row is selected.
   const selecting = keys.selectedIds.length > 0;
   // The rows' keys bubble to this wrapper, which only catches them.
@@ -179,16 +190,20 @@ function WorkItemGroups({ list, onOpen, now, stale, showReopen }: {
     {/* W-Conn dims the rows under the stale bar to 60%. The list takes focus only from code;
         Tab goes to each row's own controls, and J or K works from any of them. */}
     <div className={stale ? 'opacity-60' : undefined} tabIndex={-1} data-work-item-list-focus="" data-selecting={selecting || undefined}>
-      {list.groups.map(group => {
+      {groups.map(group => {
         const folded = folds.isFolded(group.key);
         const region = `${ids}-${group.key}`;
         const name = t(GROUP_NAMES[group.key]);
+        const groupRequests = requestsOf(group.key);
+        /* The group's count holds its requests too, so it matches its rows. */
+        const requestTotal = group.key === 'needs_you' ? requests?.total ?? 0 : 0;
         return <section key={group.key} aria-label={name}>
-          <GroupBar state={standingDot(group.key)} name={name} shown={group.rows.length} total={group.total}
+          <GroupBar state={standingDot(group.key)} name={name} shown={group.rows.length + groupRequests.length} total={group.total + requestTotal}
             folded={folded} onToggle={() => folds.toggle(group.key)} controls={region} />
           <div id={region} role="list" hidden={folded}>
             {!folded && group.rows.map(entry => <Row key={entry.item.id} entry={entry} keys={keys} selecting={selecting} now={now} showReopen={showReopen}
               onOpen={() => onOpen(entry.item.id, entry.item.item_type)} />)}
+            {!folded && groupRequests.map(request => requests!.row(request, selecting))}
           </div>
         </section>;
       })}
@@ -254,8 +269,8 @@ function filterSet(t: Translate, inbox: FactoryInbox, tab: WorkItemsTab, now: nu
   };
 }
 
-export function WorkItemsList({ inbox, notice, projectName = () => undefined, children }: {
-  inbox: FactoryInbox; notice?: ReactNode; projectName?: (id: string) => string | undefined; children?: ReactNode;
+export function WorkItemsList({ inbox, notice, projectName = () => undefined, requests, children }: {
+  inbox: FactoryInbox; notice?: ReactNode; projectName?: (id: string) => string | undefined; requests?: RequestRows; children?: ReactNode;
 }) {
   const { t, i18n } = useTranslation('factoryInbox');
   const now = useNow();
@@ -263,9 +278,13 @@ export function WorkItemsList({ inbox, notice, projectName = () => undefined, ch
   const menu = useFilterMenu();
   const tab = inbox.view.kind === 'list' ? inbox.view.tab : 'open';
   const { load, chips } = inbox;
-  const counts = pillCounts(inbox.entries);
+  /* The coordinators' requests wait on the user, so Open and All list them and count them. */
+  const itemCounts = pillCounts(inbox.entries);
+  const counts = { ...itemCounts, open: itemCounts.open + (requests?.total ?? 0), all: itemCounts.all + (requests?.total ?? 0) };
+  const tabRequests = tab === 'open' || tab === 'all' ? requests : undefined;
   const list = workItemsList(inbox.entries, tab, chips, now);
-  const shown = list.pillTotal - list.hidden;
+  /* What the list shows: the work items and the coordinators' requests the chips leave. */
+  const shown = list.pillTotal - list.hidden + (tabRequests?.shown.length ?? 0);
   const filters = filterSet(t, inbox, tab, now, projectName);
   // "Clear filters" goes with the chips, so focus moves to the funnel first.
   const clear = () => {
@@ -289,7 +308,8 @@ export function WorkItemsList({ inbox, notice, projectName = () => undefined, ch
             onClear={chips.length > 0 ? clear : undefined} clearLabel={t('filters.clear')}
             noMatchTitle={chips.length > 0 ? t('filters.noMatch') : t('load.noneInTab', { tab: t(TAB_KEYS[tab]) })}
             empty={{ icon: Ico.list(20), title: t('load.empty'), description: t('load.emptyDescription') }}>
-            <WorkItemGroups showReopen={tab === 'done'} key={tab + ':' + load.snapshot?.epoch} list={list} onOpen={inbox.showItem} now={now} stale={load.stale} />
+            <WorkItemGroups showReopen={tab === 'done'} key={tab + ':' + load.snapshot?.epoch} list={list} onOpen={inbox.showItem} now={now} stale={load.stale}
+              requests={tabRequests} />
             {list.hidden > 0 && <p className="factory-work-hidden">
               {t('filters.hidden', { count: list.hidden })}
               <button type="button" className="factory-work-hidden__clear" onClick={clear}>

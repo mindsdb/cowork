@@ -47,6 +47,10 @@ export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'o
    * and the rest come after the asks. A row that turns into an error moves
    * up within the one list, so it keeps its state. */
   extraRows?: readonly ExtraAskRow[];
+  /** Whether an agent that asks repeatedly shows one of its asks under its
+   * heading, with Open the agent and Stop now. The Inbox's coordinator rows
+   * turn it off, so each ask its count holds keeps a row of its own. */
+  foldRepeated?: boolean;
 }
 
 export interface ExtraAskRow {
@@ -151,9 +155,10 @@ function SavedGoCard({ note, onDone, ...card }: AskCardProps & { note: ReactNode
 
 /** The Inbox, work-item page, and agent tab render the same Ask projection. */
 export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workItemTitle, workItemMode, onAnswer, onOpenAgent, inAgentView, onOpenTerminal, onOpenPage, onStarted, onOutcome, announce, models, modelMeta, recoveries, retainStarts, autoStarts, onOpenWorkItem, terminalBelow,
-  layout = 'cards', extraRows = [] }: FactoryAskCardsProps) {
+  layout = 'cards', extraRows = [], foldRepeated = true }: FactoryAskCardsProps) {
   const { t } = useTranslation('factory');
   const rows = layout === 'rows';
+  const groupOf = (ask: FactoryAsk) => (foldRepeated ? repeatedGroup(ask) : null);
   /* The rows that show an error, by their projection key. */
   const [errors, setErrors] = useState<ReadonlySet<string>>(() => new Set());
   const errorChange = useCallback((key: string, error: boolean) => setErrors(current => {
@@ -194,7 +199,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   });
   const representatives = new Map<string, FactoryAsk>();
   for (const ask of sorted) {
-    const group = repeatedGroup(ask);
+    const group = groupOf(ask);
     if (!group) continue;
     const current = representatives.get(group);
     if (!current || foldPriority(ask) < foldPriority(current)) {
@@ -205,7 +210,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
   /* A repeated agent's group shows one ask of the agent's, and any that a
      notification reveals. */
   const folded = (ask: FactoryAsk) => {
-    const group = repeatedGroup(ask);
+    const group = groupOf(ask);
     return Boolean(group && representatives.get(group) !== ask && ask !== revealedAsk);
   };
 
@@ -215,7 +220,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     && other.project_id === ask.project_id && other.session_id === ask.session_id).length;
 
   function render(ask: FactoryAsk, asRow: boolean) {
-    const group = repeatedGroup(ask);
+    const group = groupOf(ask);
     const representsGroup = Boolean(group && representatives.get(group) === ask);
     // A notification can reveal a queued card without replacing the first answerable card.
     if (folded(ask)) return null;

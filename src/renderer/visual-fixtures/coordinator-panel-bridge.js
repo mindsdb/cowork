@@ -10,7 +10,9 @@
    C-Change boards do: ?case=change open, ?case=change-ended open after its
    coordinator ended, ?case=change-applied answered with a combine refused,
    ?case=change-kind answered with a kind change refused, and
-   ?case=change-undone answered and then undone. */
+   ?case=change-undone answered and then undone. ?case=restart-long is a
+   stopped coordinator with a long transcript and a question the user
+   answered before it stopped, under which its Restart card waits. */
 
 import { agent, ask, workItem } from '../cowork/factory/inbox/inboxFixtures';
 import { LOGIN_TEST_ID, SYNC_JOB_ID } from './factory-sample-ids';
@@ -28,11 +30,13 @@ const STARTED = {
   ask_id: 'ask-review-12', flow_agent: 'review', work_item_id: SYNC_JOB_ID, work_item_title: 'Add retry to the sync job',
   started_at: minutesAgo(8),
 };
-const lifecycle = ['replace', 'restart', 'review', 'writing'].includes(fixtureCase) ? {
-  session_id: SESSION.session_id, ask_id: 'coordinator-card', kind: fixtureCase === 'restart' ? 'coordinator_restart' : 'coordinator_replace',
+const longCase = fixtureCase === 'restart-long';
+const restartCase = fixtureCase === 'restart' || longCase;
+const lifecycle = ['replace', 'restart', 'restart-long', 'review', 'writing'].includes(fixtureCase) ? {
+  session_id: SESSION.session_id, ask_id: 'coordinator-card', kind: restartCase ? 'coordinator_restart' : 'coordinator_replace',
   stage: ['review', 'writing'].includes(fixtureCase) ? fixtureCase : 'offer',
-  stopped_at: ['review', 'restart'].includes(fixtureCase) ? minutesAgo(3) : null,
-  note: ['review', 'restart'].includes(fixtureCase) ? {
+  stopped_at: fixtureCase === 'review' || restartCase ? minutesAgo(3) : null,
+  note: fixtureCase === 'review' || restartCase ? {
     page_id: 'pg_0123456789abcdef0123456789abcdef', version: 1,
     markdown: 'The sync retry is in review. Check the two remaining findings before merging.',
     written_at: minutesAgo(3), writer_kind: 'session', writer_name: SESSION.name, changed_since_stop: false,
@@ -109,10 +113,11 @@ const ANSWERED_CHANGE = fixtureCase === 'change-kind'
   : answeredCard({ ...COMBINE, outcome: 'refused', refusal: 'combine_unavailable' });
 const answered = ['change-applied', 'change-kind', 'change-undone'].includes(fixtureCase);
 
-const SNAPSHOT = {
+export const SNAPSHOT = {
   epoch: 1, as_of_seq: 40, sessions: changeCase ? [incumbent, ...BUILDS] : [incumbent],
   work_items: changeCase ? WORK_ITEMS.map(item => answered && item.id === LOGIN_TEST_ID ? { ...item, priority: 2 } : item) : [],
-  open_asks: fixtureCase === 'asks' ? [QUESTION] : fixtureCase === 'asks-long' ? [LONG_QUESTION] : changeCase && !answered ? [OPEN_CHANGE] : [],
+  open_asks: fixtureCase === 'asks' ? [QUESTION] : longCase ? [{ ...QUESTION, opened_at: minutesAgo(5) }] : fixtureCase === 'asks-long' ? [LONG_QUESTION]
+    : changeCase && !answered ? [OPEN_CHANGE] : [],
   recent_change_cards: answered ? [ANSWERED_CHANGE] : [],
   recent_expired_asks: fixtureCase === 'asks-expired' ? [EXPIRED_QUESTION] : [],
 };
@@ -123,7 +128,16 @@ const event = (seq, minutes, kind, data) => ({
 });
 const turn = (index, prompt) => ({ turn_index: index, opened_by: 'user', prompt, spans: [], command: null });
 const turnEnd = (index, reply) => ({ turn_index: index, reason: 'stop', reply, historical: false, phantom: false, restored: false });
+/* The long transcript's earlier turns: an hour of questions and answers before the ones every case shows. */
+const EARLIER = longCase ? Array.from({ length: 10 }, (_, at) => [
+  event(1 + at * 3, 60 - at * 4, 'turn.started', turn(at + 1, `Where is work item ${at + 1} now?`)),
+  event(2 + at * 3, 60 - at * 4, 'tool.used', { tool_name: 'Bash', tool_use_id: `t${2 + at * 3}`, turn_index: at + 1, success: true,
+    input: { command: 'gh pr list --state open' }, output: `#${120 + at} Retry the sync job on a timeout`, from_agent: false, measurement_source: null }),
+  event(3 + at * 3, 59 - at * 4, 'turn.ended', turnEnd(at + 1, `Work item ${at + 1} is in Review. Its agent found one thing to fix and pushed it. `
+    + 'The review agent reads the change again now, and after your sign-off it asks for reviews from the two owners of the sync code.')),
+]).flat() : [];
 const EVENTS = [
+  ...EARLIER,
   event(31, 14, 'turn.started', turn(1, 'What’s left on the sync job retry?')),
   event(32, 14, 'tool.used', { tool_name: 'Bash', tool_use_id: 't32', turn_index: 1, success: true, input: { command: 'git log --oneline -3' },
     output: '4f2a91c Retry the sync job on a timeout\n9b17e03 Add the retry budget\n1c0d5aa Read the job state once', from_agent: false,
@@ -160,14 +174,21 @@ window.fetch = async (input, init) => {
   return realFetch(input, init);
 };
 
-/* The factory's stream opens and stays quiet. */
+/* The user's answer to the coordinator's question, as the stream reports it. */
+const ANSWERED = { kind: 'ask.answered', seq: 41, at: minutesAgo(4), project_id: 'p1', work_item_id: null, session_id: SESSION.session_id,
+  source: 'sidecar', data: { ask_id: QUESTION.ask_id, decision: 'Fix the flaky login test', answered_in: 'inbox' } };
+
+/* The factory's stream opens and stays quiet, but for ?case=restart-long's
+   answer, which comes once the first read listed the question. */
 window.EventSource = class {
   constructor() {
     this.onopen = null;
     this.onerror = null;
+    this.listeners = new Map();
     setTimeout(() => this.onopen?.(), 0);
+    if (longCase) setTimeout(() => this.listeners.get('factory-event')?.({ data: JSON.stringify(ANSWERED) }), 300);
   }
-  addEventListener() {}
+  addEventListener(type, listener) { this.listeners.set(type, listener); }
   close() {}
 };
 

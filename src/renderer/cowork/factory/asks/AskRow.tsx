@@ -13,6 +13,7 @@ import { useTranslation } from '../../../lib/i18n';
 import { ActionBar, shortcutHint, type ActionBarProps, type ActionSpec } from '../../components/ui/ActionBar';
 import Button from '../../components/ui/Button';
 import { Modal, ModalHeader } from '../../components/ui/Modal';
+import { Tooltip } from '../../components/ui/Tooltip';
 import type { StartState } from '../start/HostedStartComposer';
 import type { AskKind } from './types';
 
@@ -68,11 +69,8 @@ export function AskRow({ tone, icon, kind, text, title, description, note, suppl
   const id = useId();
   const textElement = useRef<HTMLSpanElement>(null);
   /* A line drawn from nodes, such as a permission's command as code, takes
-     its own words as its hover text. */
-  useLayoutEffect(() => {
-    const element = textElement.current;
-    if (element && title === undefined && element.title !== (element.textContent ?? '')) element.title = element.textContent ?? '';
-  });
+     its own words as its hint, read as the hint opens. */
+  const [ownWords, setOwnWords] = useState('');
   const describedBy = [description && id + '-description', supplement && id + '-supplement'].filter(Boolean).join(' ');
   /* The wrapper takes the keys of the row and its buttons, such as ⌘↵, as
      the card's wrapper does. */
@@ -81,8 +79,21 @@ export function AskRow({ tone, icon, kind, text, title, description, note, suppl
       {live}
       {icon}
       <span id={`${id}-kind`} className="factory-ask-row__kind">{kind}</span>
-      <span ref={textElement} id={`${id}-text`} className="factory-ask-row__text" title={title}>{text}</span>
-      {description && <span id={`${id}-description`} className="factory-ask-row__description" title={description}>{description}</span>}
+      {/* The whole line and description show on hover in the app's own
+          hint, which opens beside them. A native title is drawn by macOS,
+          which can put it at the window's top left, far from the row. The
+          line's own words go in a fragment, which is never empty, so the
+          Tooltip wraps the line from its first render and never mounts it
+          again when the words arrive. A long command with no spaces breaks
+          to fit the hint, and a command of several lines, such as a
+          heredoc, keeps its lines and indents, as the native title did. */}
+      <Tooltip content={title ?? <>{ownWords}</>} side="top" align="start" className="whitespace-pre-wrap break-words"
+        onOpenChange={open => { if (open && title === undefined) setOwnWords(textElement.current?.textContent ?? ''); }}>
+        <span ref={textElement} id={`${id}-text`} className="factory-ask-row__text">{text}</span>
+      </Tooltip>
+      {description && <Tooltip content={description} side="top" align="start" className="break-words">
+        <span id={`${id}-description`} className="factory-ask-row__description">{description}</span>
+      </Tooltip>}
       {note}
       <div className="factory-ask-row__controls">
         {children}

@@ -43,6 +43,7 @@ const COORDINATOR_ASKS = [
 /* The list and a page read the entries, the load and the view; the rest answers nothing. */
 const inbox = (view: FactoryInbox['view']) => ({
   load: LOAD, asks: params.has('asks') ? COORDINATOR_ASKS : [], answer: async () => undefined, undoRuleSave: async () => undefined, chips: [], setChips: nothing,
+  listSnapshot: params.has('asks') ? { ...STATE, open_asks: COORDINATOR_ASKS } : STATE,
   openAskCount: 0, newAskCount: 0, markAsksSeen: nothing, showNotification: nothing,
   entries: buildEntries(STATE), latest: buildEntries(STATE), pendingUpdates: 0, applyUpdates: nothing,
   holdHandlers: () => ({}), releaseList: nothing, view, showTab: nothing, showList: nothing, showItem: nothing,

@@ -6,13 +6,15 @@ import { factoryLaunch } from '../../../platform/host';
 import { clearDraft, getDraft, setDraft } from '../../lib/draftStore';
 import Button from '../../components/ui/Button';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
+import type { ReplaceReason } from '../asks/types';
 import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
 import { DEFAULT_START_PICK } from '../start/StartPicks';
-import { dateTitle, dayLabel } from '../inbox/inboxLabels';
+import { dateTitle, dayLabel, type Translate } from '../inbox/inboxLabels';
 import { agentNameOf } from '../agents/agentNames';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { useNow } from '../inbox/useNow';
 import type { OpenLibraryTab } from '../library/LibraryPage';
+import { NoteByline } from '../resume/NoteByline';
 import '../resume/resume-note.css';
 
 function matchesNote(preview: ResumePreview | null | undefined, projectId: string, sessionId: string, note: ResumeNote | null): preview is ResumePreview {
@@ -39,29 +41,19 @@ export async function restartCoordinator(id: string, projectId: string, note: Re
   return result?.ok ? 'sent' : 'failed';
 }
 
-interface Props {
-  card: CoordinatorLifecycle;
-  projectId: string;
-  agentName: string;
-  harness: HostedHarness | null;
-  storeKey: string;
-  disabled: boolean;
-  onOpenPage?: OpenLibraryTab;
-  onChanged: () => void;
-}
+export type LifecycleAction = 'restart' | 'replace' | 'cancel';
 
-export function CoordinatorLifecycleCard({ card, projectId, agentName, harness, storeKey, disabled, onOpenPage, onChanged }: Props) {
-  const { t } = useTranslation('factory');
-  const { t: agents } = useTranslation('factoryAgents');
-  const now = useNow();
-  const title = useId();
+/* A Restart, Replace or Cancel on one Restart or Replace card. Cancel is
+   Keep this one on a Replace and Leave it stopped on a Restart, and closes
+   the offer. One runs at a time, a click while one runs does nothing, and
+   one that fails sets `error` until the next. Restart restarts from the note
+   the card shows: a newer note fails it (matchesNote). Each place that
+   offers Restart or Replace acts through it. */
+export function useLifecycleAction(card: CoordinatorLifecycle, projectId: string, disabled: boolean, onChanged: () => void) {
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
-  const restart = card.kind === 'coordinator_restart';
-  const inactive = disabled || busy;
-  const note = card.note;
-  async function act(action: 'restart' | 'replace' | 'cancel') {
+  async function act(action: LifecycleAction) {
     if (pending.current || disabled) return;
     pending.current = true;
     setBusy(true);
@@ -69,7 +61,7 @@ export function CoordinatorLifecycleCard({ card, projectId, agentName, harness, 
     try {
       let ok: boolean | undefined;
       if (action === 'restart') {
-        ok = (await restartCoordinator(card.session_id, projectId, note)) !== 'failed';
+        ok = (await restartCoordinator(card.session_id, projectId, card.note)) !== 'failed';
       } else {
         ok = await factoryLaunch.coordinatorLifecycle?.({ project_id: projectId, session_id: card.session_id, ask_id: card.ask_id, action });
       }
@@ -81,37 +73,90 @@ export function CoordinatorLifecycleCard({ card, projectId, agentName, harness, 
       onChanged();
     }
   }
+  return { busy, error, act };
+}
+
+/* Why Replace is offered, as its ask's proposal names it, or the general
+   line when it names none. */
+export function replaceReasonText(t: Translate, reason: ReplaceReason | null): string {
+  return reason ? t('coordinator.replaceReasons.' + reason) : t('coordinator.contextFull');
+}
+
+/* Who wrote the coordinator's note and when: the agent the note names, as
+   the snapshot names it in the project, or the coordinator. The card shows
+   its two lines under each other; the Inbox's row draws them `inline`, in
+   its line of text, with its own classes. */
+export function CoordinatorNoteByline({ note, projectId, agentName, inline = false, className = 'm-0 text-xs text-ink-3',
+  changedClassName = 'm-0 text-xs text-warning-text' }:
+  { note: ResumeNote; projectId: string; agentName: string; inline?: boolean; className?: string; changedClassName?: string }) {
+  const { t: agents } = useTranslation('factoryAgents');
+  const snapshot = useInboxSnapshot();
+  return <NoteByline note={note} inline={inline} className={className} changedClassName={changedClassName}
+    writer={note.writer_name ? agentNameOf(agents, snapshot?.sessions ?? [], { name: note.writer_name, projectId }) : agentName} />;
+}
+
+/* Open its note: the coordinator's note in the Library, from the card or the Inbox's row. */
+export function openCoordinatorNote(onOpenPage: OpenLibraryTab | undefined, note: ResumeNote | null, projectId: string, title: string) {
+  if (note) onOpenPage?.({ id: note.page_id, projectId, title }, false);
+}
+
+interface Props {
+  card: CoordinatorLifecycle;
+  projectId: string;
+  /* Why Replace is offered, from the Replace ask's proposal; null on a Restart card. */
+  replaceReason: ReplaceReason | null;
+  agentName: string;
+  harness: HostedHarness | null;
+  storeKey: string;
+  disabled: boolean;
+  onOpenPage?: OpenLibraryTab;
+  onChanged: () => void;
+}
+
+export function CoordinatorLifecycleCard({ card, projectId, replaceReason, agentName, harness, storeKey, disabled, onOpenPage, onChanged }: Props) {
+  const { t } = useTranslation('factory');
+  const { t: agents } = useTranslation('factoryAgents');
+  const now = useNow();
+  const title = useId();
+  const { busy, error, act } = useLifecycleAction(card, projectId, disabled, onChanged);
+  const restart = card.kind === 'coordinator_restart';
+  const inactive = disabled || busy;
+  const note = card.note;
   return <section aria-labelledby={title} className="flex flex-col gap-1.5 rounded-card border border-solid border-line-2 bg-surface px-3.5 py-3">
-    <span className="text-[11px] font-semibold text-ink-3">{t(restart ? 'coordinator.afterStopped' : 'coordinator.contextFull')}</span>
+    <span className="text-[11px] font-semibold text-ink-3">{restart ? t('coordinator.afterStopped') : replaceReasonText(t, replaceReason)}</span>
     <h3 id={title} className="m-0 text-[13.5px] font-semibold text-ink">{t(restart ? 'coordinator.restartTitle' : 'coordinator.replaceTitle')}</h3>
     {restart && card.stopped_at
       ? <p className="m-0 text-[12.5px] leading-normal text-ink-2" title={dateTitle(card.stopped_at, currentLocale())}>
         {t('coordinator.restartBody', { time: dayLabel(card.stopped_at, now, currentLocale()) })}
       </p>
       : <p className="m-0 text-[12.5px] leading-normal text-ink-2">{t(card.stage === 'writing' ? 'coordinator.writing' : 'coordinator.replaceBody')}</p>}
+    {/* A Restart's note may be older than the stop, or edited since, so the
+        card says who wrote it and when before the user restarts from it. */}
+    {restart && note && <CoordinatorNoteByline note={note} projectId={projectId} agentName={agentName} />}
     {card.stage === 'review' && !restart && note && <ReplacementReview card={card} note={note} projectId={projectId}
       agentName={agentName} harness={harness} storeKey={storeKey} disabled={inactive} onChanged={onChanged} />}
     {error && <p role="alert" className="m-0 text-sm text-danger">{t('coordinator.actionFailed')}</p>}
     <div className="flex flex-wrap items-center justify-end gap-2 empty:hidden">
+      {/* Leave it stopped and Keep this one close the offer: the stopped
+          coordinator stays stopped, and the running one goes on. */}
       {restart && <>
         <Button type="button" size="sm" variant="primary" disabled={inactive} onClick={() => { void act('restart'); }}>{t('userTerminal.restart')}</Button>
-        <Button type="button" size="sm" disabled={!note || !onOpenPage} onClick={() => {
-          if (note) onOpenPage?.({ id: note.page_id, projectId, title: agents('resumeNote.note') }, false);
-        }}>{t('coordinator.openNote')}</Button>
+        <Button type="button" size="sm" disabled={inactive} onClick={() => { void act('cancel'); }}>{t('coordinator.leaveStopped')}</Button>
+        <Button type="button" size="sm" disabled={!note || !onOpenPage}
+          onClick={() => openCoordinatorNote(onOpenPage, note, projectId, agents('resumeNote.note'))}>{t('coordinator.openNote')}</Button>
       </>}
       {!restart && card.stage === 'offer' && <>
         <Button type="button" size="sm" variant="primary" disabled={inactive} onClick={() => { void act('replace'); }}>{t('coordinator.replace')}</Button>
-        <Button type="button" size="sm" disabled={inactive} onClick={() => { void act('cancel'); }}>{agents('resumeNote.cancel')}</Button>
+        <Button type="button" size="sm" disabled={inactive} onClick={() => { void act('cancel'); }}>{t('coordinator.keepThisOne')}</Button>
       </>}
     </div>
   </section>;
 }
 
 function ReplacementReview({ card, note, projectId, agentName, harness, storeKey, disabled, onChanged }:
-  Omit<Props, 'onOpenPage'> & { note: ResumeNote }) {
+  Omit<Props, 'onOpenPage' | 'replaceReason'> & { note: ResumeNote }) {
   const { t } = useTranslation('factory');
   const { t: agents } = useTranslation('factoryAgents');
-  const snapshot = useInboxSnapshot();
   const [markdown, setMarkdown] = useState(note.markdown);
   const draftKey = JSON.stringify(['coordinator-replacement', storeKey, projectId, card.session_id, card.ask_id, note.page_id]);
   const [customLine, setCustomLine] = useState<string | null>(() => getDraft(draftKey) || null);
@@ -150,10 +195,7 @@ function ReplacementReview({ card, note, projectId, agentName, harness, storeKey
   });
   const inactive = disabled || start.busy;
   return <>
-    <p className="m-0 text-xs text-ink-3">{note.writer_kind === 'external' ? agents('resumeNote.outside')
-      : note.writer_kind === 'user' ? agents('resumeNote.byYou') : agents('resumeNote.writtenBy', { writer: note.writer_name
-        ? agentNameOf(agents, snapshot?.sessions ?? [], { name: note.writer_name, projectId }) : agentName })}
-      {' · '}<time dateTime={note.written_at}>{new Date(note.written_at).toLocaleString(currentLocale())}</time></p>
+    <CoordinatorNoteByline note={note} projectId={projectId} agentName={agentName} />
     {noteChanged && <p role="status" className="m-0 text-xs text-warning-text">{agents('resumeNote.stale')}</p>}
     <label className="flex flex-col gap-1 text-xs">{agents('resumeNote.note')}
       <textarea className="resume-note__textarea" value={markdown} rows={4} disabled={inactive}

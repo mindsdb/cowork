@@ -296,3 +296,112 @@ test('an expired long question in a 360px coordinator chat keeps Details and Ope
   await expect(dialog).toHaveCount(0);
   await expect(details).toBeFocused();
 });
+
+/* A stopped coordinator's Restart card is the last thing in its chat, under
+   the transcript and the question the user answered, so the chat, which
+   opens at its end, shows it however long the transcript runs. */
+test("a long coordinator chat opens with its Restart card in view, after an answered question", async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 900 });
+  await page.goto('/coordinator-panel-fixture.html?style=normal&width=440&height=640&case=restart-long');
+  const chat = page.getByRole('region', { name: 'Coordinator', exact: true });
+  const card = chat.getByRole('region', { name: 'Restart the coordinator from its note?' });
+  const question = chat.locator('[data-factory-ask="ask-c1"]');
+  const first = chat.getByText('Where is work item 1 now?');
+  await expect(first).toBeAttached();
+  await expect(question).toContainText('Answered');
+  await expect(card).toBeInViewport({ ratio: 1 });
+  await expect(card.getByRole('button', { name: 'Restart' })).toBeInViewport({ ratio: 1 });
+  /* The transcript runs past the chat, so its first prompt is out of view. */
+  await expect(first).not.toBeInViewport();
+  expect(await question.evaluate((node, last) => !!(node.compareDocumentPosition(last!) & Node.DOCUMENT_POSITION_FOLLOWING),
+    await card.elementHandle())).toBe(true);
+  await shot('coordinator-restart-long', chat);
+});
+
+/* The coordinators' requests in the Inbox's list, each a row of the Needs
+   you group drawn as a work item's: a permission, a Replace, a Restart and a
+   question. In every pane, from the widest to the narrowest, each row's
+   last button stays inside it and nothing it says is cut: what doesn't fit
+   wraps, and its row grows by a line. A row whose words and buttons fit
+   beside each other takes two lines in 44px. */
+for (const [width, themes] of [[1080, ['light', 'dark']], [960, ['light']], [760, ['light']], [700, ['light']], [520, ['light']], [300, ['light', 'dark']]] as const) {
+  for (const theme of themes) {
+    test(`the Inbox's coordinator requests in a ${width}px pane (${theme}) keep each row's buttons inside it and its words whole`, async ({ page }) => {
+      await page.goto(`/factory-workspace-fixture.html?view=inbox&requests&theme=${theme}&width=${width}`);
+      const pane = page.locator('[data-shot="pane"]');
+      expect(Math.round((await box(pane)).width)).toBe(width);
+      const needsYou = pane.getByRole('region', { name: 'Needs you' });
+      const rows = needsYou.locator('.factory-request-row');
+      await expect(rows).toHaveCount(4);
+      const row = (text: RegExp) => rows.filter({ has: page.locator('.factory-ask-row__text', { hasText: text }) });
+      const permission = row(/npm run test/);
+      const replace = row(/^Replace the coordinator\?/);
+      const restart = row(/^Restart the coordinator from its note\?/);
+      const question = row(/Which comes first/);
+      await expect(permission.getByRole('button', { name: 'Allow once' })).toBeEnabled();
+      await expect(replace.getByRole('button', { name: 'Replace' })).toBeEnabled();
+      await expect(replace.getByRole('button', { name: 'Keep this one' })).toBeEnabled();
+      await expect(replace).toContainText('It has been running for 4 hours or more.');
+      await expect(restart.getByRole('button', { name: 'Restart' })).toBeEnabled();
+      await expect(restart.getByRole('button', { name: 'Leave it stopped' })).toBeEnabled();
+      await expect(restart.getByText(/^Written by/)).toBeVisible();
+      /* Every hover hint is the app's own, beside its words: no native title, which macOS may draw at the window's top left. */
+      await expect(rows.locator('[title]')).toHaveCount(0);
+      for (const [name, each] of [['permission', permission], ['replace', replace], ['restart', restart], ['question', question]] as const) {
+        await expect(each.getByRole('button', { name: /^Coordinator · / })).toBeVisible();
+        const outer = await box(each);
+        const last = await box(each.getByRole('button').last());
+        expect(last.x + last.width, `${name}: the last button ends inside the row`).toBeLessThanOrEqual(outer.x + outer.width + 0.5);
+        expect(last.y + last.height, `${name}: the last button ends above the row's foot`).toBeLessThanOrEqual(outer.y + outer.height + 0.5);
+        expect(await cuts(each), `${name}: nothing is cut`).toEqual([]);
+        if (width === 1080 && name !== 'restart') expect(Math.round(outer.height), `${name}: two lines in 44px`).toBe(44);
+      }
+      /* The byline keeps its room beside the stop, as a cut or a 0px box would lose it. */
+      expect((await box(restart.getByText(/^Written by/))).width).toBeGreaterThan(100);
+      await shot(`inbox-coordinator-requests-${width}-${theme}`, pane);
+    });
+  }
+}
+
+/* A request row's name and a permission's command open their hints beside
+   them, the app's own, rather than the window's at its top left; a failed
+   action says so in the row, beside its buttons; and a keyboard user's
+   focus stays in the row when its button turns off, so the list goes on
+   holding. */
+test("a coordinator request row keeps its hint beside it, its failure in view and the keyboard's focus in the row", async ({ page }) => {
+  await page.goto('/factory-workspace-fixture.html?view=inbox&requests&width=760');
+  const rows = page.getByRole('region', { name: 'Needs you' }).locator('.factory-request-row');
+  const replace = rows.filter({ has: page.locator('.factory-ask-row__text', { hasText: /^Replace the coordinator\?/ }) });
+  const name = replace.getByRole('button', { name: 'Coordinator · engineering' });
+  await name.hover();
+  const hint = page.locator('[data-side]', { hasText: 'Coordinator · engineering' }).last();
+  await expect(hint).toBeVisible();
+  const [nameBox, hintBox] = [await box(name), await box(hint)];
+  expect(Math.abs(hintBox.x - nameBox.x), 'the hint starts at the name').toBeLessThan(4);
+  expect(nameBox.y - (hintBox.y + hintBox.height), 'the hint sits just over the name').toBeLessThan(12);
+  expect(nameBox.y - (hintBox.y + hintBox.height)).toBeGreaterThanOrEqual(0);
+  await page.mouse.move(0, 0);
+  /* So does a permission's command, with no native title on its line. */
+  const command = rows.locator('.factory-ask-row__text', { hasText: /npm run test/ });
+  await expect(command).not.toHaveAttribute('title');
+  await command.hover();
+  const commandHint = page.locator('[data-side]', { hasText: /npm run test/ }).last();
+  await expect(commandHint).toBeVisible();
+  /* It keeps a command's line breaks and indents, as a heredoc or a script reads only with them. */
+  expect(await commandHint.evaluate(element => getComputedStyle(element).whiteSpace)).toBe('pre-wrap');
+  const [commandBox, commandHintBox] = [await box(command), await box(commandHint)];
+  expect(Math.abs(commandHintBox.x - commandBox.x), 'the hint starts at the command').toBeLessThan(4);
+  expect(commandBox.y - (commandHintBox.y + commandHintBox.height), 'the hint sits just over the command').toBeLessThan(12);
+  expect(commandBox.y - (commandHintBox.y + commandHintBox.height)).toBeGreaterThanOrEqual(0);
+  await page.mouse.move(0, 0);
+  /* The fixture's window acts on nothing, so Replace fails. */
+  const button = replace.getByRole('button', { name: 'Replace' });
+  await button.focus();
+  await page.keyboard.press('Enter');
+  const failure = replace.getByRole('alert');
+  await expect(failure).toHaveText('Couldn’t complete this action. Try again.');
+  expect((await box(failure)).width).toBeGreaterThan(100);
+  expect(await cuts(replace)).toEqual([]);
+  expect(await replace.evaluate(row => row.contains(document.activeElement)), 'the focus stays in the row').toBe(true);
+  await shot('inbox-coordinator-request-failed', replace);
+});

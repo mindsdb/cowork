@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
 import { HOSTED_HARNESSES, isOneOf } from '../../../../shared/factory-contract';
 import {
-  countOpenFactoryAsks, isActionableCoordinatorAsk, remindedWorkItemIds, type FactoryNotificationTarget,
+  countOpenFactoryAsks, isCoordinatorRequest, remindedWorkItemIds, type FactoryNotificationTarget,
 } from '../../../../shared/factory-notifications';
 
 import type { FactoryAsk } from '../asks/types';
@@ -16,7 +16,7 @@ import { useFactoryAsks, type LibraryWrites } from '../asks/useFactoryAsks';
 import type { WorkItemFrameCounter } from '../asks/workItemChanges';
 import type { WorkItem } from '../workItems';
 import {
-  agentPageAsks, buildEntries, countUpdates, withLatestProgress, type InboxAgent, type InboxEntry, type InboxSnapshot, type WorkItemsTab,
+  agentPageAsks, buildEntries, countRequestUpdates, countUpdates, withLatestProgress, type InboxAgent, type InboxEntry, type InboxSnapshot, type WorkItemsTab,
 } from './inboxModel';
 import { matchesNotificationOpening } from './NotificationAsk';
 import { useBelowFoldAsks } from './useBelowFoldAsks';
@@ -150,6 +150,8 @@ export interface HoldHandlers {
   onPointerLeave: () => void;
   onFocus: (event: FocusEvent<HTMLElement>) => void;
   onBlur: (event: FocusEvent<HTMLElement>) => void;
+  /* Names the list, whose rows keep the focus when a focused button turns off (rowKeepsFocus). */
+  'data-factory-hold': string;
 }
 
 export interface FactoryInbox {
@@ -173,6 +175,13 @@ export interface FactoryInbox {
   entries: InboxEntry[];
   /* The latest entries, held or not, for the work item's page. */
   latest: InboxEntry[];
+  /* The snapshot the lists show: the held one while they hold, else the
+     latest. The coordinators' requests in the Needs you group take their
+     places from it, as `entries` take theirs (CoordinatorRequests). */
+  listSnapshot: InboxSnapshot | null;
+  /* The held snapshot is a restored store's, which the hold took in place of
+     the one the user read: its requests' buttons stay off until the hold ends. */
+  listRestored: boolean;
   /* Entries that changed, came or went while the lists held. */
   pendingUpdates: number;
   applyUpdates: () => void;
@@ -213,6 +222,18 @@ function keyboardFocus(target: EventTarget): boolean {
   return target instanceof Element && target.matches(':focus-visible');
 }
 
+/* A button that turns off while it has the focus, as Allow once or Replace
+   does once it is pressed, or a held request's once it closes, drops the
+   focus to the page (relatedTarget null). The row around it, which takes
+   the focus (tabindex -1), takes it instead, so the list goes on holding and
+   Tab goes on from there. Returns that row when the focus that leaves is
+   such a drop, else null. */
+function rowKeepsFocus(list: HTMLElement, target: EventTarget | null, relatedTarget: EventTarget | null): HTMLElement | null {
+  if (relatedTarget !== null || !(target instanceof HTMLElement) || !target.isConnected || !target.matches(':disabled')) return null;
+  const row = target.parentElement?.closest<HTMLElement>('[tabindex="-1"]');
+  return row && list.contains(row) ? row : null;
+}
+
 /** Mount once per window: the side bar's groups and the main area share it. */
 export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOptions): FactoryInbox {
   const {
@@ -237,12 +258,13 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   const chips = useMemo(() => (chipsFor?.store === store ? chipsFor.chips : []), [chipsFor, store]);
   const setChips = (next: FilterChip[]) => setChipsFor({ store, chips: next });
   const holdScope = useMemo(() => ({ store, keys: new Set<string>() }), [store]);
-  const [heldFor, setHeldFor] = useState<{ scope: typeof holdScope; snapshot: InboxSnapshot } | null>(null);
+  const [heldFor, setHeldFor] = useState<{ scope: typeof holdScope; snapshot: InboxSnapshot; restored?: boolean } | null>(null);
   const held = heldFor?.scope === holdScope ? heldFor.snapshot : null;
   // Keep an active pointer or focus hold, using the restored store's rows.
   if (held && latestSnapshot && held.epoch !== latestSnapshot.epoch) {
-    setHeldFor({ scope: holdScope, snapshot: latestSnapshot });
+    setHeldFor({ scope: holdScope, snapshot: latestSnapshot, restored: true });
   }
+  const listRestored = held !== null && heldFor?.restored === true;
   const freeze = useCallback(() => {
     if (latestRef.current) setHeldFor({ scope: holdScope, snapshot: latestRef.current });
   }, [holdScope]);
@@ -284,9 +306,32 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
     onPointerLeave: () => release(list + ':pointer'),
     onFocus: event => { if (keyboardFocus(event.target)) hold(list + ':focus'); },
     onBlur: event => {
-      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) release(list + ':focus');
+      const listElement = event.currentTarget;
+      if (listElement.contains(event.relatedTarget as Node | null)) return;
+      if (!rowKeepsFocus(listElement, event.target, event.relatedTarget)) release(list + ':focus');
     },
+    'data-factory-hold': list,
   }), [hold, release]);
+  /* A button turns off in a React commit, which hears no focus event, so
+     onBlur misses the focus it drops: the window's own listener moves it.
+     The window takes no focus while it drops one, so the row takes it right
+     after, unless something else took it first; when the focus went out of
+     the list instead, the hold ends. */
+  useEffect(() => {
+    function onFocusOut(event: globalThis.FocusEvent) {
+      const listElement = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-factory-hold]') : null;
+      const row = listElement && rowKeepsFocus(listElement, event.target, event.relatedTarget);
+      if (!listElement || !row) return;
+      const list = listElement.dataset.factoryHold!;
+      window.setTimeout(() => {
+        const active = document.activeElement;
+        if (row.isConnected && (!active || active === document.body)) row.focus();
+        else if (!listElement.contains(active)) release(list + ':focus');
+      });
+    }
+    document.addEventListener('focusout', onFocusOut, true);
+    return () => document.removeEventListener('focusout', onFocusOut, true);
+  }, [release]);
 
   /* The reads this window posted, by work item: the store's and the epoch's,
      until either changes. A restore can bring the seq back, so a read through
@@ -355,7 +400,9 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
     pendingReads.current = null;
     if (pending.store === store) for (const id of pending.ids) markRead(id);
   }, [latestSnapshot, markRead, store]);
-  const pendingUpdates = useMemo(() => (held ? countUpdates(shown, latest) : 0), [held, shown, latest]);
+  /* The coordinators' requests hold with the rows (CoordinatorRequestSections), so a change to them is an update too. */
+  const pendingUpdates = useMemo(() => (held ? countUpdates(shown, latest) + (latestSnapshot ? countRequestUpdates(held, latestSnapshot) : 0) : 0),
+    [held, shown, latest, latestSnapshot]);
   const applyUpdates = useCallback(() => {
     if (holdScope.keys.size) freeze();
   }, [holdScope, freeze]);
@@ -394,7 +441,8 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
       show({ kind: 'library-thread', notification: target });
     } else {
       if (target.needsYou) {
-        if (known?.open_asks.some(isActionableCoordinatorAsk)) setChipsFor(null);
+        /* The chips can hide a project's coordinator requests, which wait under no work item's row. */
+        if (known?.open_asks.some(ask => isCoordinatorRequest(ask, known.sessions))) setChipsFor(null);
         holdScope.keys.clear();
         setHeldFor(null);
       }
@@ -403,11 +451,11 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
   }, [show, holdScope]);
   /* The count leaves out the asks the rows leave out, against the same clock. */
   const openAskCount = useMemo(() => countOpenFactoryAsks(
-    latestSnapshot?.open_asks ?? [], remindedWorkItemIds(latestSnapshot?.work_items ?? [], clock)), [latestSnapshot, clock]);
+    latestSnapshot?.open_asks ?? [], latestSnapshot?.sessions ?? [], remindedWorkItemIds(latestSnapshot?.work_items ?? [], clock)), [latestSnapshot, clock]);
 
   return {
-    load, asks, answer, autoStarts, undoRuleSave, chips, setChips, openAskCount, newAskCount, markAsksSeen, showNotification, entries: shown, latest, pendingUpdates, applyUpdates,
-    holdHandlers, releaseList, view, showList, showTab, showItem, markRead,
+    load, asks, answer, autoStarts, undoRuleSave, chips, setChips, openAskCount, newAskCount, markAsksSeen, showNotification, entries: shown, latest,
+    listSnapshot: held ?? latestSnapshot, listRestored, pendingUpdates, applyUpdates, holdHandlers, releaseList, view, showList, showTab, showItem, markRead,
   };
 }
 

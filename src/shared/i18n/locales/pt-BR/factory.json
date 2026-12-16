@@ -434,7 +434,9 @@
       "rule_proposal": "Regra proposta",
       "work_item_change": "Alteração no item de trabalho",
       "memory_change": "Alteração na memória",
-      "session_close": "Encerrar agente"
+      "session_close": "Encerrar agente",
+      "coordinator_replace": "Substituição",
+      "coordinator_restart": "Reinício"
     },
     "draftPr": {
       "question": "Fazer push de {head} e abrir um PR em rascunho em {repo} para {base}?",
@@ -1534,15 +1536,27 @@
   "coordinator": {
     "afterStopped": "Depois de parar",
     "contextFull": "Quando está travado ou o contexto está cheio",
+    "replaceReasons": {
+      "four_hours": "Ele está em execução há 4 horas ou mais.",
+      "compacted": "O contexto dele ficou cheio e foi compactado.",
+      "second_start": "Um segundo início encontrou o coordenador deste projeto já em execução.",
+      "proposed": "O coordenador pediu para ser substituído."
+    },
     "waitsOnYou": "Coordenador aguardando sua resposta",
     "restartTitle": "Reiniciar o coordenador a partir da nota?",
-    "restartBody": "Ele parou ({time}) e anotou onde estava. Ao reiniciar, ele continua a partir dessa nota.",
+    "restartBody": "Ele parou ({time}). Ao reiniciar, ele continua a partir da última nota.",
+    "stoppedAt": "Parou ({time})",
     "replaceTitle": "Substituir o coordenador?",
     "replaceBody": "O novo coordenador começa a partir da nota do anterior, que é encerrado. Seus itens de trabalho não mudam.",
     "replace": "Substituir",
+    "keepThisOne": "Manter este",
     "openNote": "Abrir a nota",
+    "leaveStopped": "Deixar parado",
+    "reviewNote": "Revisar a nota",
     "writing": "Aguardando o coordenador escrever a nota e parar.",
     "actionFailed": "Não foi possível concluir esta ação. Verifique o cartão atual e tente novamente.",
+    "rowFailed": "Não foi possível concluir esta ação. Tente novamente.",
+    "noteChanged": "A nota mudou. Verifique-a e tente novamente.",
     "loading": "Carregando…",
     "loadFailed": "Não foi possível carregar o coordenador.",
     "retry": "Tentar novamente",
