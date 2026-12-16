@@ -4,10 +4,18 @@
  * that project, and nothing starts until the user clicks Start.
  */
 
-import { createProject, fetchDatasources, fetchFactoryProjectConnections, updateFactoryProjectConnections } from '../../api';
+import { diagnostic } from '../../../../shared/diagnostics';
+import {
+  createProject, fetchDatasources, fetchFactoryProjectConnections, SHORT_REQUEST_TIMEOUT_MS, updateFactoryProjectConnections,
+} from '../../api';
 import { codingApi, type CodeProject } from '../../code/api';
+import { connectionUnavailable } from '../../code/developerTools';
 import { repositoryKey } from '../../code/RepositoryPicker';
 import type { ProjectResource } from '../../code/resourceModels';
+import { GITHUB_HOST, readGitHubHosts } from '../projects/githubAccounts';
+import { listedConnectionIdentity } from '../projects/typedShell';
+
+const LOGGER = 'renderer.factory';
 
 export const SAMPLE_REPOSITORY_URL = 'https://github.com/mindsdb/factory-sample';
 /** Where the clone lands: the sidecar expands `~` and clones into `<parent>/factory-sample`. */
@@ -64,48 +72,105 @@ function cloneSample(parent: string): Promise<ProjectResource> {
   });
 }
 
-/* Gives a sample project with no GitHub account the user's own one, so its
-   agents can push and open PRs. With several accounts the user picks, and an
-   account that needs a reconnect, or that someone else provides, is never
-   picked for them. A failure stops nothing: the work item's account line
-   then asks for a pick. */
-async function attachOnlyAccount(projectId: string): Promise<void> {
+/* Gives the sample project the user's own github.com account when it has
+   none, so its agents and tasks reach GitHub with that account: they read
+   the repository, its issues and its PRs with it. It lets no one push who
+   couldn't before. Only mindsdb's own members can push to
+   mindsdb/factory-sample, so for anyone else a draft PR there is refused.
+
+   A name the project holds that is no longer in the user's accounts counts as
+   none, and a repository bound to it goes back to the project's one account.
+   An account on another GitHub host can't reach github.com. With several
+   accounts the user picks, and an account that needs a reconnect, or that
+   someone else provides, is never picked for them. Cowork can't tell an
+   account the user took off the project from one never set, so a later setup
+   gives it again, and the card names it each time.
+
+   A failure, or no answer within SHORT_REQUEST_TIMEOUT_MS, stops nothing and
+   gives none: the work item's account line then asks for a pick. */
+async function attachOnlyAccount(projectId: string): Promise<SampleAccounts> {
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(), SHORT_REQUEST_TIMEOUT_MS);
   try {
-    const { connections } = await fetchFactoryProjectConnections(projectId);
-    if (connections.some(connection => connection.provider === 'github')) return;
-    const usable = (await fetchDatasources()).connections
-      .filter(account => account.engine === 'github' && account.status !== 'missing' && account.status !== 'needs_reconnect');
-    if (usable.length !== 1 || usable[0].managed) return;
-    await updateFactoryProjectConnections(projectId, {
-      connections: [...connections, { provider: 'github', name: usable[0].name }],
-      // The sidecar refuses a connections save that doesn't name the Linear account it read.
-      expected_linear_connection: connections.find(connection => connection.provider === 'linear')?.name ?? null,
-    });
+    return await attach(projectId, deadline.signal);
   } catch (error) {
-    console.warn('The sample project got no GitHub account', error);
+    diagnostic(LOGGER, 'WARNING', 'factory_sample_account_not_attached', error);
+    return { given: null, held: null };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
+async function attach(projectId: string, signal: AbortSignal): Promise<SampleAccounts> {
+  const { connections, repository_connections: bindings } = await fetchFactoryProjectConnections(projectId, signal);
+  const inventory = (await fetchDatasources({ signal })).connections;
+  const accounts = inventory.filter(account => account.engine === 'github');
+  const listed = new Set(accounts.map(account => account.name));
+  const kept = connections.filter(connection => connection.provider !== 'github' || listed.has(connection.name));
+  const held = kept.flatMap(connection => connection.provider === 'github' ? [connection.name] : []);
+  if (held.length) return { given: null, held };
+  const usable = accounts.filter(account => !connectionUnavailable(account));
+  const hosts = await readGitHubHosts(usable, signal);
+  const onGitHub = usable.filter(account => hosts.get(account.name) === GITHUB_HOST);
+  if (onGitHub.length !== 1 || onGitHub[0].managed) return { given: null, held: [] };
+  const [account] = onGitHub;
+  const gone = new Set(connections.filter(connection => !kept.includes(connection)).map(connection => connection.name));
+  try {
+    await updateFactoryProjectConnections(projectId, {
+      connections: [...kept, { provider: 'github', name: account.name }],
+      // The sidecar refuses to drop an account that a repository is still bound to.
+      repository_connections: Object.fromEntries(Object.entries(bindings).flatMap(([resource, name]) =>
+        name !== null && gone.has(name) ? [[resource, null]] : [])),
+      // The sidecar refuses a connections save that doesn't name the Linear account it read.
+      expected_linear_connection: connections.find(connection => connection.provider === 'linear')?.name ?? null,
+    }, { signal });
+  } catch (error) {
+    // The deadline can end the wait after the sidecar saved the account, so
+    // one more read, with a deadline of its own, tells whether the project
+    // holds it and the card must name it.
+    const after = await fetchFactoryProjectConnections(projectId, AbortSignal.timeout(SHORT_REQUEST_TIMEOUT_MS));
+    if (!after.connections.some(connection => connection.provider === 'github' && connection.name === account.name)) throw error;
+  }
+  return { given: { name: account.name, label: listedConnectionIdentity(account, inventory).subtitle || account.name }, held: [account.name] };
+}
+
+/** A GitHub account in Connect Apps and Data: its name, and the label the user knows it by. */
+export interface SampleGitHubAccount {
+  name: string;
+  label: string;
+}
+
+/** The sample project's GitHub accounts after a setup. */
+export interface SampleAccounts {
+  /** The account this setup gave the project, or null when it gave none. */
+  given: SampleGitHubAccount | null;
+  /** The names of the user's GitHub accounts the project holds, or null when the setup couldn't read them. */
+  held: readonly string[] | null;
+}
+
+/** The sample project, and what the setup did with its GitHub account. */
+export interface SampleSetUp extends SampleAccounts {
+  projectId: string;
+}
+
 /**
- * The sample project's id. An existing sample project answers, and its
+ * Sets up the sample project. An existing sample project answers, and its
  * checkout comes back in the same place when it was removed. One of
  * `projects` comes first, and then any other project the sidecar has, so a
  * project list that hasn't caught up never makes a second sample project.
  * Otherwise the sample is cloned into `~/factory-sample` and a new project is
  * made from the clone's row. A failed clone makes no project. Either project
- * gets the user's only GitHub account when it has none.
+ * gets the user's only github.com account when it has none.
  */
-export async function setUpSampleProject(projects: readonly ProjectChoice[]): Promise<string> {
+export async function setUpSampleProject(projects: readonly ProjectChoice[]): Promise<SampleSetUp> {
   const rows = (await codingApi.projects()).items;
   const existing = holdingSample(rows, projects)[0] ?? holdingSample(rows, rows)[0];
   if (!existing) {
     const cloned = await cloneSample(SAMPLE_PARENT);
     const { id } = await createProject(SAMPLE_NAME, undefined, [cloned]);
-    await attachOnlyAccount(id);
-    return id;
+    return { projectId: id, ...await attachOnlyAccount(id) };
   }
   const parent = checkoutParent(existing.checkout);
   if (parent) await cloneSample(parent);
-  await attachOnlyAccount(existing.id);
-  return existing.id;
+  return { projectId: existing.id, ...await attachOnlyAccount(existing.id) };
 }

@@ -247,9 +247,10 @@
   },
   "trySample": {
     "title": "Essayer sur un exemple",
-    "body": "Clone le dépôt public mindsdb/factory-sample dans {folder}, crée un projet d’exemple dessus et remplit la zone Start avec une petite correction. Rien ne démarre avant que vous cliquiez sur Start.",
+    "body": "Clone le dépôt public mindsdb/factory-sample dans {folder}, crée un projet d’exemple dessus et remplit la zone Start avec une petite correction. Si vous n’avez qu’un seul compte GitHub sur github.com, le projet d’exemple le reçoit aussi. Rien ne démarre avant que vous cliquiez sur Start.",
     "cloning": "Clonage de mindsdb/factory-sample dans {folder}…",
     "ready": "L’exemple se trouve dans {folder}, et la zone Start contient une petite correction sur son projet. Cliquez sur Start quand vous êtes prêt.",
+    "account": "Cowork a ajouté votre compte GitHub {account} au projet d’exemple : ses agents et ses tâches accèdent à GitHub avec ce compte. Vous pouvez changer de compte dans les paramètres du projet.",
     "failed": "Impossible de préparer l’exemple. Aucun projet n’a été créé.",
     "button": "Essayer",
     "cloningButton": "Clonage",
@@ -444,12 +445,11 @@
       "agentLine": "{agent} a terminé ses tâches et les tests passent. Rien n’atteint GitHub tant que vous ne l’autorisez pas.",
       "failed": {
         "connection": "Aucune PR ouverte : {repo} n’a aucune connexion GitHub. Choisissez-en une dans les paramètres du projet.",
-        "sign_in": "Aucune PR ouverte : GitHub n’accepte plus la connexion GitHub de ce projet. Reconnectez GitHub dans Connecter des apps et données.",
+        "sign_in": "Aucune PR ouverte : GitHub n’accepte plus la connexion GitHub de ce projet. Reconnectez GitHub dans {page}.",
         "contents": "Rien n’a été poussé : la connexion GitHub de ce projet ne peut pas pousser vers {repo}. Son compte doit avoir un accès en écriture au dépôt, et son jeton doit avoir Contents: Read and write, ou le scope repo.",
         "workflow": "Rien n’a été poussé : la connexion GitHub de ce projet ne peut pas modifier les fichiers de workflow GitHub Actions dans {repo}. Son jeton doit avoir Workflows: Read and write, ou le scope workflow.",
         "pull_requests": "Branche poussée, mais aucune PR ouverte : la connexion GitHub de ce projet ne peut pas ouvrir de PR sur {repo}. Son jeton doit avoir Pull requests: Read and write, ou le scope repo.",
-        "organization": "Aucune PR ouverte : l’organisation {owner} sur GitHub n’a pas autorisé la connexion GitHub de ce projet. Un propriétaire de {owner} peut l’approuver sur GitHub.",
-        "other": "Aucune PR ouverte : {reason}"
+        "organization": "Aucune PR ouverte : l’organisation {owner} sur GitHub n’a pas autorisé la connexion GitHub de ce projet. Un propriétaire de {owner} peut l’approuver sur GitHub. Si {owner} exige l’authentification unique (SSO), vous pouvez aussi autoriser vous-même le jeton de la connexion pour {owner}."
       }
     },
     "states": {
@@ -466,6 +466,7 @@
       "expired": "Expirée",
       "terminal": "Répondez dans son terminal",
       "draftPrTerminal": "Laissez passer l’appel dans son terminal ; rien n’atteint GitHub tant que vous ne choisissez pas « Autoriser une fois » ici.",
+      "linearTerminal": "Laissez passer l’appel dans son terminal ; rien n’atteint Linear tant que vous ne l’approuvez pas ici.",
       "denied": "Refusé par vous",
       "create_ticket": "Ticket approuvé par vous",
       "create_sub_issues": "Sous-tickets approuvés par vous",
@@ -488,6 +489,7 @@
       "superseded": "Remplacée par une demande plus récente",
       "planRevised": "Le plan a été révisé",
       "conversationChanged": "La conversation a changé",
+      "workDone": "Terminé",
       "notStarted": "Non démarré",
       "workItemChanged": "Non démarré : l’élément de travail a changé",
       "workItemClosed": "Non démarré : l’élément de travail a été fermé",
@@ -1342,7 +1344,8 @@
       "open_sends_limit": "Non envoyé : {agent} a trop d’envois ouverts. Sous Envoyés, dans Commentaires et notes des pages d’où vous les avez envoyés, cliquez sur Résoudre ou Retour au panier pour quelques-uns, puis renvoyez vos notes.",
       "removed_by_user": "Retiré de la file. Vos notes sont de retour dans le panier.",
       "restarted": "Cowork a redémarré avant l’envoi.",
-      "switched_accounts": "Cowork a changé de compte avant l’envoi."
+      "switched_accounts": "Cowork a changé de compte avant l’envoi.",
+      "checkout_unavailable": "Non envoyé : le dossier de travail enregistré de {agent} est indisponible. Envoyez vos notes au coordinateur."
     },
     "screen": {
       "menuOrDialog": "Non envoyé : Cowork a vu un menu ou un dialogue dans {agent}. Fermez-le, appuyez sur Ctrl+U jusqu’à vider la saisie, puis renvoyez vos notes. S’il n’y en a aucun, Cowork ne sait pas encore lire cet onglet.",

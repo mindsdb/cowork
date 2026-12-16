@@ -22,7 +22,8 @@ export type FactoryProjectConnectionsPatch = Partial<FactoryProjectConnections> 
 };
 
 export function fetchFactoryProjectConnections(projectId: string, signal?: AbortSignal): Promise<FactoryProjectConnections>;
-export function updateFactoryProjectConnections(projectId: string, changes: FactoryProjectConnectionsPatch): Promise<FactoryProjectConnections>;
+export function updateFactoryProjectConnections(projectId: string, changes: FactoryProjectConnectionsPatch,
+  options?: { signal?: AbortSignal }): Promise<FactoryProjectConnections>;
 
 /** A row of GET /projects/: the project's folder is `path`, which a rename moves. */
 export interface ProjectRow {
@@ -481,6 +482,8 @@ export interface RecommendedModels {
    * that a bucket lists anyway.
    */
   imageModels?: string[];
+  /** MindsHub's router models (`kind: "router"`, e.g. Auto) the caller can use; any chat role, never Code or Claude Code. */
+  routerModels?: string[];
   /** The catalog's `default_for: ["image"]` model, when it declares one. */
   imageModelDefault?: string;
   [key: string]: unknown;
@@ -672,7 +675,8 @@ export interface SavedConnectorConnection {
   shared?: boolean;
 }
 
-export function fetchDatasources(): Promise<{ connections: ConnectorConnection[] }>;
+export function fetchDatasources(options?: { signal?: AbortSignal }): Promise<{ connections: ConnectorConnection[] }>;
+export function fetchOAuthCatalogue(): Promise<Array<{ engine: string; status: 'connected' | 'available' | 'needs_config' | string }>>;
 /** Deprecated stub: saves nothing and ignores its arguments. */
 export function saveDatasource(): Promise<{ ok: true }>;
 /** Deprecated stub: validates nothing and ignores its arguments. */
@@ -686,7 +690,7 @@ export function deletePickedFile(engine: string, name: string, fileId: string, p
 export function searchNotionPages(name: string, query: string, options?: { signal?: AbortSignal }): Promise<any[]>;
 /** A picked page's title and text. */
 export function fetchNotionPage(name: string, page: string, options?: { signal?: AbortSignal }): Promise<any>;
-export function fetchSavedConnection(engine: string, name: string): Promise<SavedConnectorConnection>;
+export function fetchSavedConnection(engine: string, name: string, options?: { signal?: AbortSignal }): Promise<SavedConnectorConnection>;
 /** Changes a connection's tool-access mode without a reconnect. */
 export function patchConnectionAccessMode(engine: string, name: string, accessMode: string): Promise<any>;
 

@@ -247,9 +247,10 @@
   },
   "trySample": {
     "title": "Experimente com um exemplo",
-    "body": "Clona o repositório público mindsdb/factory-sample em {folder}, cria um projeto de exemplo com ele e preenche a caixa Start com uma pequena correção. Nada começa até você clicar em Start.",
+    "body": "Clona o repositório público mindsdb/factory-sample em {folder}, cria um projeto de exemplo com ele e preenche a caixa Start com uma pequena correção. Se você tem uma só conta do GitHub no github.com, o projeto de exemplo também recebe essa conta. Nada começa até você clicar em Start.",
     "cloning": "Clonando mindsdb/factory-sample em {folder}…",
     "ready": "O exemplo está em {folder}, e a caixa Start tem uma pequena correção no projeto dele. Clique em Start quando estiver pronto.",
+    "account": "O Cowork adicionou sua conta do GitHub {account} ao projeto de exemplo, então os agentes e as tarefas dele acessam o GitHub com ela. Você pode trocar a conta nas Configurações do projeto.",
     "failed": "Não foi possível preparar o exemplo. Nenhum projeto foi criado.",
     "button": "Experimentar",
     "cloningButton": "Clonando",
@@ -444,12 +445,11 @@
       "agentLine": "{agent} concluiu as tarefas e os testes passam. Nada chega ao GitHub até você permitir.",
       "failed": {
         "connection": "Nenhum PR aberto: {repo} não tem nenhuma conexão com o GitHub. Escolha uma nas Configurações do projeto.",
-        "sign_in": "Nenhum PR aberto: o GitHub não aceita mais a conexão com o GitHub deste projeto. Reconecte o GitHub em Conectar apps e dados.",
+        "sign_in": "Nenhum PR aberto: o GitHub não aceita mais a conexão com o GitHub deste projeto. Reconecte o GitHub em {page}.",
         "contents": "Push não realizado: a conexão com o GitHub deste projeto não pode fazer push para {repo}. A conta precisa de acesso de gravação ao repositório, e o token precisa de Contents: Read and write, ou do escopo repo.",
         "workflow": "Push não realizado: a conexão com o GitHub deste projeto não pode alterar arquivos de workflow do GitHub Actions em {repo}. O token precisa de Workflows: Read and write, ou do escopo workflow.",
         "pull_requests": "Push realizado, mas nenhum PR aberto: a conexão com o GitHub deste projeto não pode abrir um PR em {repo}. O token precisa de Pull requests: Read and write, ou do escopo repo.",
-        "organization": "Nenhum PR aberto: a organização {owner} no GitHub não permitiu a conexão com o GitHub deste projeto. Um proprietário de {owner} pode aprová-la no GitHub.",
-        "other": "Nenhum PR aberto: {reason}"
+        "organization": "Nenhum PR aberto: a organização {owner} no GitHub não permitiu a conexão com o GitHub deste projeto. Um proprietário de {owner} pode aprová-la no GitHub. Se {owner} exigir login único (SSO), você mesmo também pode autorizar o token da conexão para {owner}."
       }
     },
     "states": {
@@ -466,6 +466,7 @@
       "expired": "Expirada",
       "terminal": "Responda no terminal do agente",
       "draftPrTerminal": "Deixe a chamada passar no terminal do agente; nada chega ao GitHub até você escolher “Permitir uma vez” aqui.",
+      "linearTerminal": "Deixe a chamada passar no terminal do agente; nada chega ao Linear até você aprovar aqui.",
       "denied": "Negado por você",
       "create_ticket": "Ticket aprovado por você",
       "create_sub_issues": "Subtickets aprovados por você",
@@ -488,6 +489,7 @@
       "superseded": "Substituída por uma solicitação mais recente",
       "planRevised": "O plano foi revisado",
       "conversationChanged": "A conversa mudou",
+      "workDone": "Concluído",
       "notStarted": "Não iniciado",
       "workItemChanged": "Não iniciado: o item de trabalho mudou",
       "workItemClosed": "Não iniciado: o item de trabalho foi fechado",
@@ -1342,7 +1344,8 @@
       "open_sends_limit": "Não enviado: {agent} tem envios abertos demais. Em Enviados, dentro de Comentários e notas das páginas de onde você os enviou, clique em Resolver ou Devolver à bandeja em alguns e depois reenvie as notas.",
       "removed_by_user": "Removido da fila. Suas notas voltaram para a bandeja.",
       "restarted": "O Cowork reiniciou antes de isto ser enviado.",
-      "switched_accounts": "O Cowork trocou de conta antes de isto ser enviado."
+      "switched_accounts": "O Cowork trocou de conta antes de isto ser enviado.",
+      "checkout_unavailable": "Não enviado: a pasta de trabalho salva de {agent} não está disponível. Envie suas notas ao coordenador."
     },
     "screen": {
       "menuOrDialog": "Não enviado: o Cowork viu um menu ou diálogo na aba de {agent}. Feche-o, pressione Ctrl+U até esvaziar a entrada e reenvie as notas. Se não houver nenhum, o Cowork ainda não consegue ler esta aba.",

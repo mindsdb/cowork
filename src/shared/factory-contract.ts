@@ -383,6 +383,13 @@ export const ENGINE_WITHDRAWALS = [
 ] as const;
 export type EngineWithdrawal = (typeof ENGINE_WITHDRAWALS)[number];
 
+/* Mirrored as FINAL_HANDOFF_WITHDRAWAL in cowork-server's cowork/factory/contract.py.
+   The reason the sidecar closes a flow's last agent's hand-off with, in the
+   same write that records it, so the closing note asks nothing and stays in
+   History. The ask card labels it (withdrawalLabels in
+   src/renderer/cowork/factory/asks/FactoryAskCard.tsx). */
+export const FINAL_HANDOFF_WITHDRAWAL = 'Work done';
+
 /* Mirrored as CODE_FIRST_AGENTS in cowork-server's cowork/factory/work_item_contracts.py.
    The agents whose first start makes the work item's branch: Build, and Debug
    in a Debug work item. Fix my PR's Review takes its PR's branch at its first
@@ -402,9 +409,11 @@ export const DRAFT_PR_MISSING = ['connection', 'sign_in', 'contents', 'workflow'
 export type DraftPrMissing = (typeof DRAFT_PR_MISSING)[number];
 
 /* Mirrored as DraftPrFailure in cowork-server's cowork/factory/ask_records.py.
-   Why an answered ask's Allow once opened no PR. `missing` is null for any
-   failure but a missing connection or permission, and then `reason`, in the
-   sidecar's words, is what the window shows. */
+   Why an answered ask's Allow once didn't finish: it pushed nothing, opened
+   no PR, or opened one Cowork couldn't link. `missing` is null for any
+   failure but a missing connection or permission. The window then shows
+   `reason` alone: a sentence the sidecar writes for the user, which can say
+   that the push landed or that a PR is open. */
 export interface DraftPrFailure {
   missing: DraftPrMissing | null;
   reason: string;
@@ -430,7 +439,7 @@ export interface DraftPr {
   /* The Depends-On lines the sidecar adds after `body`, after a blank line
      when `body` isn't empty. Missing when it adds none. */
   published_body_tail?: string;
-  /* Set on an answered ask whose Allow once opened no PR. */
+  /* Set on an answered ask whose Allow once didn't finish. */
   failure?: DraftPrFailure;
 }
 
@@ -451,7 +460,7 @@ function readDraftPrFailure(value: unknown): DraftPrFailure | null {
 /* `value` as a draft PR, or null when it has another shape. The sidecar's
    model takes any string in each text field, defaults `merge_after` to an
    empty list, and leaves `published_body_tail` off when it is empty and
-   `failure` off until an allow opened no PR. */
+   `failure` off until an allow didn't finish. */
 export function readDraftPr(value: unknown): DraftPr | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
   const { repo, head, base, title, body, agent, merge_after: mergeAfter = [], published_body_tail: tail, failure: failed } = value as Record<string, unknown>;
@@ -501,6 +510,20 @@ export type SessionState = (typeof SESSION_STATES)[number];
 export interface AgentLatestPage {
   readonly page_id: string;
   readonly title: string;
+}
+
+/* The Sign off that counts for a work item's current Plan, as the
+   next-agent route reads it: the Plan's own, or the one an earlier Plan's
+   draft left it when Plan runs again. Mirrors StartSignOff in
+   cowork-server's cowork/factory/schemas.py, which the snapshot's work item
+   carries as `start_sign_off`. */
+export interface StartSignOff {
+  /* The current Plan's session, which the Sign off counts for. */
+  readonly session_id: string;
+  /* Build waits for the signed draft's Linear ticket: the Sign off left it
+     due and the work item can still take it. The route refuses Build as
+     `linear_ticket_due` while this is true. */
+  readonly linear_ticket_due: boolean;
 }
 
 /* The coordinator works for its whole Cowork project, on no work item, and

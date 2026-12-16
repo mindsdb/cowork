@@ -24,6 +24,7 @@
 //   `icon` renders before the label; `tag` renders as a compact right-aligned pill on the row (the
 //   availability state); `note` renders as muted "(note)" text after the label. Neither
 //   touches the label, so search still matches the bare model name and nothing truncates.
+//   `info` adds an info icon after the label whose tooltip explains the row, in place of `title`.
 //
 // Optional hooks for domain pickers:
 //   - `filter(item, query, contains)`: replaces the default match on
@@ -46,12 +47,13 @@
 import { useMemo, useState } from 'react';
 import { useCloseOnFrameFocus } from './useCloseOnFrameFocus';
 import { Combobox as BaseCombobox } from '@base-ui/react/combobox';
-import { ChevronsUpDown, Check, Search } from 'lucide-react';
+import { ChevronsUpDown, Check, Info, Search } from 'lucide-react';
 import { Icon } from './Icon';
 import { cn } from '../../lib/cn';
 import { useNativeOverlay } from '../../lib/nativeOverlay';
 import { useTranslation } from '../../../lib/i18n';
 import Spinner from './Spinner.jsx';
+import { Tooltip } from './Tooltip';
 import { PickerMenuHeading, triggerVariants } from './Select.jsx';
 
 const CARET_UP_DOWN = <Icon of={ChevronsUpDown} size={12} />;
@@ -257,7 +259,8 @@ export function Combobox({
                         key={item.value}
                         value={item}
                         disabled={item.disabled}
-                        title={item.title ?? (typeof item.label === 'string' ? (item.note ? `${item.label} (${item.note})` : item.label) : undefined)}
+                        aria-description={item.description ?? item.info}
+                        title={item.info ? undefined : item.title ?? (typeof item.label === 'string' ? (item.note ? `${item.label} (${item.note})` : item.label) : undefined)}
                         className={cn(
                           'grid items-center gap-[6px]',
                           // A row with a `detail` keeps its short name whole
@@ -277,9 +280,18 @@ export function Combobox({
                             shows in full on hover (the row's title). The
                             popup is wide enough that a locked row's tag
                             plus action still leaves room for the name. */}
-                        <span className="min-w-0 truncate whitespace-nowrap">
-                          {item.label}
-                          {item.note && <span className="text-ink-4"> ({item.note})</span>}
+                        <span className="flex min-w-0 items-center gap-[5px]">
+                          <span className="min-w-0 truncate whitespace-nowrap">
+                            {item.label}
+                            {item.note && <span className="text-ink-4"> ({item.note})</span>}
+                          </span>
+                          {item.info && (
+                            <Tooltip content={item.info} side="right">
+                              <span className="inline-flex shrink-0 text-ink-4 hover:text-ink-2" data-testid="combobox-item-info" aria-hidden="true">
+                                <Icon of={Info} size={12} />
+                              </span>
+                            </Tooltip>
+                          )}
                         </span>
                         {(item.icon || item.tag || item.action || item.detail) && (
                           <span className={cn('flex items-center gap-[6px]', item.detail ? 'min-w-0 justify-end' : 'shrink-0')}>

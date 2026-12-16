@@ -37,9 +37,10 @@ import {
   createStartWorkItem, NoCoordinatorRefused, PrFixRefused, StartCreateRefused, startRequestBody, StartRequestError, withoutPreparing,
 } from './startRequest';
 import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } from './spawnChecks';
-import { changedPicks, heldPicks, layeredPick, suggestionHolds, switchedPicks, type OwnPicks } from './coordinatorSuggestion';
+import { changedPicks, heldPicks, layeredPick, shownOwnPicks, suggestionHolds, switchedPicks, type OwnPicks } from './coordinatorSuggestion';
 import { DEFAULT_START_PICK, startEffortLevels, SuggestedTag, type CoordinatorTags, type StartCatalog } from './StartPicks';
 import { ModePill } from './ModePill';
+import type { ConnectorConnection } from '../../api';
 import { hasLinearIssueLink, LinearConnectionNotice } from './LinearConnectionNotice';
 import { SampleStarts, type AfterSampleSetUp } from './SampleStarts';
 import type { StarterExample } from './starterExamples';
@@ -312,8 +313,10 @@ function checkedDraft(value: unknown): StartDraft | null {
         seedText: workItemId !== undefined && typeof draft.seedText === 'string' ? draft.seedText : undefined,
         manualOpening,
         selectedClaudeMode: draft.selectedClaudeMode === 'mindshub' || draft.selectedClaudeMode === 'own_login' ? draft.selectedClaudeMode : undefined,
-        /* A draft that names its own picks says itself whether the user picked the harness. */
-        selectedHarness: isOneOf(START_HARNESSES, draft.selectedHarness) ? draft.selectedHarness : draft.ownPicks ? undefined : draft.pick.harness,
+        /* A draft that names its own picks says itself whether the user picked the harness. An older one
+           holds the user's harness only where it isn't the one a fresh draft opens on. */
+        selectedHarness: isOneOf(START_HARNESSES, draft.selectedHarness) ? draft.selectedHarness
+          : draft.ownPicks || draft.pick.harness === freshDraft(null).pick.harness ? undefined : draft.pick.harness,
         mode: isOneOf(WORK_ITEM_MODES, draft.mode) ? draft.mode : undefined,
         request: validRequest ? request : null,
         editedOpening: Number.isSafeInteger(draft.editedOpening) && draft.editedOpening! > 0 ? draft.editedOpening : undefined,
@@ -338,6 +341,8 @@ export interface FactoryStartBoxProps extends StartCatalog {
   onOpenSkills?: () => void;
   onOpenConnectors?: () => void;
   onOpenProjectConnections?: (project: ProjectChoice) => void;
+  /** The accounts in Connect Apps and Data, or null until they are read. The Linear notice checks a ticket's project against them. */
+  connectors?: ConnectorConnection[] | null;
   /** Opens the project's coordinator panel, from the line that says its coordinator didn't start. */
   onOpenCoordinator?: (projectId: string) => void;
   /** Opens a work item's page, from the line that says the to-do this box
@@ -439,7 +444,7 @@ function CoordinatorMissedToast({ missed, onOpenCoordinator }: {
 
 function StartDraftForm({
   projects, initialProjectId = null, storeKey, models, modelMeta, onStarted, onOpenSkills, onOpenCoordinator, onOpenItem, embedded = false,
-  onOpenConnectors, onOpenProjectConnections,
+  onOpenConnectors, onOpenProjectConnections, connectors = null,
   standalone = false, pageUpdate = null, focusRequest = null, projectsLoaded = true,
 }: FactoryStartBoxProps) {
   const { t } = useTranslation('factory');
@@ -583,7 +588,7 @@ function StartDraftForm({
   else if (rowPick) shownPick = layered(rowPick);
   /* Which of the shown picks the user made, for a Start the coordinator
      prepares. A picked model names its harness, whose menu it came from. */
-  const held = heldPicks(shownPick, draft.ownPicks, draft.pick);
+  const held = shownOwnPicks(shownPick, draft.ownPicks, draft.pick, levelsFor);
   const ownPicks: StartOwnPicks = { harness: selected !== undefined || held?.model === true, model: held?.model === true, effort: held?.effort === true };
   /* The "Suggested" tags: on the kind the box opened on for the
      suggestion, and on each pick that still holds the suggestion. Their
@@ -1059,7 +1064,7 @@ function StartDraftForm({
           wholeTextSelected.current = false;
         }} />
       {!draft.request && project && onOpenConnectors && onOpenProjectConnections && hasLinearIssueLink(draft.text) &&
-        <LinearConnectionNotice key={project.id} projectId={project.id}
+        <LinearConnectionNotice key={project.id} projectId={project.id} inventory={connectors}
           onConnect={onOpenConnectors} onSelect={() => onOpenProjectConnections(project)} />}
     </HostedStartComposer>
     {branchRefused && branch.active && project

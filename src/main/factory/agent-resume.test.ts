@@ -189,13 +189,21 @@ describe('explicit resume from a note', () => {
     expect(await h.click()).toMatchObject({ reason: 'stale' });
   });
 
+  /* Up recalls a prompt the key log never saw, so the line stays unknown
+     until a prompt hook confirms its Enter. After a slash command's Enter
+     the counter can't tell a picker from a prompt and leaves the line to the
+     screen check, which reads the box. */
+  const UP = '\x1b[A';
+  const SLASH = '/review\r';
   it.each([
-    ['confirmed prior Enter and dim suggestion', true, '', '', true],
-    ['unconfirmed prior Enter and dim suggestion', false, '', '', false],
-    ['confirmed prior Enter and later keystroke', true, 'x', '', false],
-    ['confirmed prior Enter and visible draft', true, '', 'my draft', false],
-    ['confirmed prior Enter and visible permission dialog', true, '', 'permission', false],
-  ] as const)('checks the actual Claude input before Resume on %s', async (_, matched, key, contents, allowed) => {
+    ['confirmed prior Enter and dim suggestion', UP, true, '', '', true],
+    ['unconfirmed prior Enter and dim suggestion', UP, false, '', '', false],
+    ['confirmed prior Enter and later keystroke', UP, true, 'x', '', false],
+    ['confirmed prior Enter and visible draft', UP, true, '', 'my draft', false],
+    ['confirmed prior Enter and visible permission dialog', UP, true, '', 'permission', false],
+    ['unconfirmed Enter after a slash command and dim suggestion', SLASH, false, '', '', true],
+    ['unconfirmed Enter after a slash command and visible draft', SLASH, false, '', 'my draft', false],
+  ] as const)('checks the actual Claude input before Resume on %s', async (_, before, matched, key, contents, allowed) => {
     const h = harness();
     const session = 'worker';
     const previous = 'Write the handoff note';
@@ -204,8 +212,7 @@ describe('explicit resume from a note', () => {
       now: () => submittedAt, origin: () => 'http://127.0.0.1:26866', headers: () => ({}),
       fetch: async () => Response.json({ recorded: true }), timeoutMs: 1_000,
     });
-    // A prior slash command leaves the native input history uncertain until a prompt hook confirms Enter.
-    await counter.input(session, '/review\r', { typedByCowork: false });
+    await counter.input(session, before, { typedByCowork: false });
     await counter.input(session, previous, { typedByCowork: false });
     await counter.input(session, '\r', { typedByCowork: false });
     if (key) await counter.input(session, key, { typedByCowork: false });

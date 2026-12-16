@@ -127,8 +127,8 @@
   },
   "startBox": {
     "linearSetup": {
-      "noAccount": "Linear ist nicht verbunden. Verbinden Sie Linear unter „{apps}“. Wählen Sie dann unter „{connections}“ in diesem Projekt das Konto aus und geben Sie den Teamschlüssel ein.",
-      "noSelection": "Um dieses Ticket zu lesen, wählen Sie unter „{connections}“ in diesem Projekt Ihr Linear-Konto aus und geben Sie den Teamschlüssel ein.",
+      "noAccount": "Linear ist nicht verbunden. Verbinden Sie Linear unter „{apps}“. Wählen Sie dann unter „{connections}“ in diesem Projekt das Konto aus und geben Sie das Teamkürzel ein.",
+      "noSelection": "Um dieses Ticket zu lesen, wählen Sie unter „{connections}“ in diesem Projekt Ihr Linear-Konto aus und geben Sie das Teamkürzel ein.",
       "connect": "Linear verbinden",
       "select": "Projektverbindungen öffnen"
     },
@@ -247,9 +247,10 @@
   },
   "trySample": {
     "title": "Mit einem Beispiel ausprobieren",
-    "body": "Klont das öffentliche Repository mindsdb/factory-sample nach {folder}, legt darauf ein Beispielprojekt an und füllt das Start-Feld mit einer kleinen Korrektur. Nichts startet, bevor Sie auf Start klicken.",
+    "body": "Klont das öffentliche Repository mindsdb/factory-sample nach {folder}, legt darauf ein Beispielprojekt an und füllt das Start-Feld mit einer kleinen Korrektur. Wenn Sie nur ein GitHub-Konto auf github.com haben, erhält das Beispielprojekt auch dieses Konto. Nichts startet, bevor Sie auf Start klicken.",
     "cloning": "mindsdb/factory-sample wird nach {folder} geklont…",
     "ready": "Das Beispiel liegt in {folder}, und das Start-Feld enthält eine kleine Korrektur in seinem Projekt. Klicken Sie auf Start, wenn Sie bereit sind.",
+    "account": "Cowork hat Ihr GitHub-Konto {account} zum Beispielprojekt hinzugefügt, sodass dessen Agenten und Aufgaben damit auf GitHub zugreifen. Sie können das Konto in den Projekteinstellungen ändern.",
     "failed": "Das Beispiel konnte nicht eingerichtet werden. Es wurde kein Projekt angelegt.",
     "button": "Ausprobieren",
     "cloningButton": "Wird geklont",
@@ -444,12 +445,11 @@
       "agentLine": "{agent} hat seine Aufgaben abgeschlossen, und die Tests bestehen. Nichts erreicht GitHub, bevor Sie es erlauben.",
       "failed": {
         "connection": "Kein PR geöffnet: {repo} hat keine GitHub-Verbindung. Wählen Sie in den Projekteinstellungen eine aus.",
-        "sign_in": "Kein PR geöffnet: GitHub akzeptiert die GitHub-Verbindung dieses Projekts nicht mehr. Verbinden Sie GitHub unter „Apps und Daten verbinden“ erneut.",
-        "contents": "Nicht gepusht: Die GitHub-Verbindung dieses Projekts kann nicht auf {repo} pushen. Ihr Konto braucht Schreibzugriff auf das Repository und ihr Token „Contents: Read and write“ oder den Scope „repo“.",
-        "workflow": "Nicht gepusht: Die GitHub-Verbindung dieses Projekts kann in {repo} keine Workflow-Dateien von GitHub Actions ändern. Ihr Token braucht „Workflows: Read and write“ oder den Scope „workflow“.",
-        "pull_requests": "Gepusht, aber kein PR geöffnet: Die GitHub-Verbindung dieses Projekts kann auf {repo} keinen PR öffnen. Ihr Token braucht „Pull requests: Read and write“ oder den Scope „repo“.",
-        "organization": "Kein PR geöffnet: Die Organisation {owner} auf GitHub hat die GitHub-Verbindung dieses Projekts nicht zugelassen. Ein Owner von {owner} kann sie auf GitHub genehmigen.",
-        "other": "Kein PR geöffnet: {reason}"
+        "sign_in": "Kein PR geöffnet: GitHub akzeptiert die GitHub-Verbindung dieses Projekts nicht mehr. Verbinden Sie GitHub unter „{page}“ erneut.",
+        "contents": "Nicht gepusht: Die GitHub-Verbindung dieses Projekts kann nicht auf {repo} pushen. Das zugehörige Konto braucht Schreibzugriff auf das Repository und das zugehörige Token „Contents: Read and write“ oder den Scope „repo“.",
+        "workflow": "Nicht gepusht: Die GitHub-Verbindung dieses Projekts kann in {repo} keine Workflow-Dateien von GitHub Actions ändern. Das zugehörige Token braucht „Workflows: Read and write“ oder den Scope „workflow“.",
+        "pull_requests": "Gepusht, aber kein PR geöffnet: Die GitHub-Verbindung dieses Projekts kann auf {repo} keinen PR öffnen. Das zugehörige Token braucht „Pull requests: Read and write“ oder den Scope „repo“.",
+        "organization": "Kein PR geöffnet: Die Organisation {owner} auf GitHub hat die GitHub-Verbindung dieses Projekts nicht zugelassen. Ein Owner von {owner} kann sie auf GitHub genehmigen. Wenn {owner} Single Sign-On verlangt, können Sie das Token der Verbindung auch selbst für {owner} autorisieren."
       }
     },
     "states": {
@@ -466,6 +466,7 @@
       "expired": "Abgelaufen",
       "terminal": "Im Terminal des Agenten antworten",
       "draftPrTerminal": "Lassen Sie den Aufruf im Terminal des Agenten zu; nichts erreicht GitHub, bevor Sie hier „Einmal erlauben“ wählen.",
+      "linearTerminal": "Lassen Sie den Aufruf im Terminal des Agenten zu; nichts erreicht Linear, bevor Sie es hier genehmigen.",
       "denied": "Von Ihnen abgelehnt",
       "create_ticket": "Ticket von Ihnen genehmigt",
       "create_sub_issues": "Unteraufgaben von Ihnen genehmigt",
@@ -488,6 +489,7 @@
       "superseded": "Durch eine neuere Anfrage ersetzt",
       "planRevised": "Plan überarbeitet",
       "conversationChanged": "Unterhaltung gewechselt",
+      "workDone": "Erledigt",
       "notStarted": "Nicht gestartet",
       "workItemChanged": "Nicht gestartet: Das Arbeitselement hat sich geändert",
       "workItemClosed": "Nicht gestartet: Das Arbeitselement wurde geschlossen",
@@ -1342,7 +1344,8 @@
       "open_sends_limit": "Nicht gesendet: {agent} hat zu viele offene Sendungen. Wählen Sie unter „Gesendet“ in „Kommentare und Notizen“ auf den Seiten der Sendungen bei einigen „Erledigen“ oder „Zurück in die Ablage“, und senden Sie dann neu.",
       "removed_by_user": "Aus der Warteschlange entfernt. Ihre Notizen sind wieder in der Ablage.",
       "restarted": "Cowork wurde neu gestartet, bevor dies gesendet wurde.",
-      "switched_accounts": "Cowork hat das Konto gewechselt, bevor dies gesendet wurde."
+      "switched_accounts": "Cowork hat das Konto gewechselt, bevor dies gesendet wurde.",
+      "checkout_unavailable": "Nicht gesendet: Der gespeicherte Arbeitsordner von {agent} ist nicht verfügbar. Senden Sie Ihre Notizen an den Koordinator."
     },
     "screen": {
       "menuOrDialog": "Nicht gesendet: Cowork sah in {agent} ein Menü oder einen Dialog. Schließen Sie, was offen ist, leeren Sie die Eingabe mit Ctrl+U und senden Sie dann neu. Ist nichts offen, kann Cowork den Tab noch nicht lesen.",

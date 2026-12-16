@@ -240,18 +240,6 @@ const RULE_FALSE_HOLDS: Readonly<Record<string, RuleReason>> = {
 
 /* The prompt states' false holds. */
 const PROMPT_RULE_FALSE_HOLDS: Readonly<Record<string, RuleReason>> = {
-  F3: {
-    reason: 'input_not_clear',
-    why: 'a / command\'s picker may take Esc as a pick, a step back or a close, which the counter can\'t see, and a command reports no prompt',
-  },
-  F4: {
-    reason: 'input_not_clear',
-    why: 'the rewind list Esc Esc opens may put an earlier prompt back in the input, and the counter can\'t see whether the third Esc closed it',
-  },
-  F5: {
-    reason: 'input_not_clear',
-    why: 'history search shows a match the counter never saw, and Ctrl+C may keep it or the line before the search',
-  },
   F14: {
     reason: 'input_not_clear',
     why: 'the counter doesn\'t follow shell mode, which a leading ! turns on and Backspace on the empty input turns off',
@@ -263,10 +251,6 @@ const PROMPT_RULE_FALSE_HOLDS: Readonly<Record<string, RuleReason>> = {
   F7: {
     reason: 'input_not_clear',
     why: 'Claude Code\'s word delete stops at punctuation, which the counter doesn\'t follow, so after Ctrl+W it can\'t tell what the line holds',
-  },
-  W4: {
-    reason: 'input_not_clear',
-    why: 'two Escs 400 ms to 1 s apart may be Claude Code\'s Esc Esc, whose 800 ms window the counter times only by when each chunk reached desktop main, so on an empty line the rewind list may be open',
   },
   TR5: {
     reason: 'unsent_text',
@@ -959,6 +943,7 @@ class ReplayTerminal implements TypingTerminal {
   inputMark(): number { return this.counter.inputMark(); }
   typedSince(mark: number): boolean { return this.counter.keysSince(SESSION, mark); }
   stoppedSince(mark: number): boolean { return this.counter.stopKeysSince(SESSION, mark); }
+  userKeysSince(mark: number): boolean { return this.counter.userKeysSince(SESSION, mark); }
   toolPending(): boolean { return this.counter.toolPending(SESSION); }
   running(): boolean { return true; }
   async inputHold(): Promise<InputHold | null> { return null; }

@@ -767,6 +767,26 @@ it("counts a report.written frame's page, and its work item for a page other tha
   expect(view.result.current.fileRead).toBe(opened);
 });
 
+/* A change the store reports with no event, such as an answered ask's
+   failure, comes as `factory-state-changed`. The snapshot read it brings
+   counts as a file read (`fileRead`), which a work item's History reads its
+   first page again on, once that read lands. */
+it('moves fileRead by one once the snapshot read after a factory-state-changed frame lands', async () => {
+  const fetch = vi.mocked(authFetch).mockImplementation(async () => json(snapshot([open])));
+  const view = renderHook(() => useFactoryAsks('state-changed'));
+  await openStream();
+  await waitFor(() => expect(view.result.current.live).toBe(true));
+  const opened = view.result.current.fileRead;
+  let finishRead!: (value: Response) => void;
+  fetch.mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve; }));
+  const reads = fetch.mock.calls.length;
+  act(() => Stream.instances[0].dispatchEvent(new MessageEvent('factory-state-changed')));
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(reads + 1));
+  expect(view.result.current.fileRead).toBe(opened);
+  await act(async () => { finishRead(json(snapshot([open], 13))); });
+  expect(view.result.current.fileRead).toBe(opened + 1);
+});
+
 /* A snapshot read that fails after a `report.written` frame keeps the
    frame's page and work item for the retry's read, so the pages that show
    them still read their files again, once. */
@@ -1420,6 +1440,67 @@ it("keeps a page question's sent text when a snapshot read drops the ask before 
   await act(async () => { receipt!(); await sent; });
   act(() => Stream.instances[0].frame('ask.answered', { ask_id: question.ask_id, answered_in: 'inbox' }));
   await waitFor(() => expect(view.result.current.asks[0]).toMatchObject({ ask_id: 'pq_1', state: 'answered', answer_text: 'Both together' }));
+});
+
+/* A Linear ticket's card, whose title and description the user edits before Create the ticket. */
+const ticketAsk: FactoryAsk = {
+  ...open, ask_id: 'ticket_1', kind: 'reaches_people', source: 'mcp', grant: null, answerable_in: ['inbox'],
+  summary: 'Create the Linear ticket',
+  linear_write: { kind: 'ticket', team: 'ENG', priority: 2, title: 'Retry the sync', description: 'Keep retries bounded.' },
+};
+const sentTicket = { title: 'Retry the nightly sync', description: 'At most three retries.' };
+
+/* The sidecar stores the user's text as the ticket's `published`, which no
+   receipt or close frame carries, so the closed card would otherwise show
+   the agent's draft as what the user approved. */
+it.each(['receipt', 'close frame'] as const)(
+  'shows the text the user sent on a created ticket\'s closed card when its %s comes first', async first => {
+    let current = snapshot([ticketAsk]);
+    let receipt: (() => void) | undefined;
+    vi.mocked(authFetch).mockImplementation(async (_url, options) => {
+      if (options?.method !== 'POST') return json(current);
+      current = snapshot([], 13);
+      await new Promise<void>(resolve => { receipt = resolve; });
+      return json({ ask_id: ticketAsk.ask_id, state: 'answered' });
+    });
+    const view = renderHook(() => useFactoryAsks('account-1'));
+    await openStream();
+    await waitFor(() => expect(view.result.current.asks[0]?.ask_id).toBe(ticketAsk.ask_id));
+    let sent!: Promise<unknown>;
+    act(() => { sent = view.result.current.answer(ticketAsk.ask_id, { decision: 'allow_once', ...sentTicket }); });
+    await waitFor(() => expect(receipt).toBeDefined());
+    const close = () => Stream.instances[0].frame('ask.answered', { ask_id: ticketAsk.ask_id, decision: 'create_ticket', answered_in: 'inbox' });
+    if (first === 'close frame') {
+      act(close);
+      await waitFor(() => expect(view.result.current.asks[0]).toMatchObject({ state: 'answered', decision: 'create_ticket' }));
+    }
+    await act(async () => { receipt!(); await sent; });
+    if (first === 'receipt') act(close);
+    await waitFor(() => expect(view.result.current.asks[0]).toMatchObject({ state: 'answered', decision: 'create_ticket' }));
+    expect(view.result.current.asks[0].linear_write).toEqual({ ...ticketAsk.linear_write, published: sentTicket });
+  });
+
+it("shows the text the user sent on a created ticket's closed card when a snapshot read drops the ask before the receipt", async () => {
+  let current = snapshot([ticketAsk]);
+  let receipt: (() => void) | undefined;
+  vi.mocked(authFetch).mockImplementation(async (_url, options) => {
+    if (options?.method !== 'POST') return json(current);
+    current = snapshot([], 13);
+    await new Promise<void>(resolve => { receipt = resolve; });
+    return json({ ask_id: ticketAsk.ask_id, state: 'answered' });
+  });
+  const view = renderHook(() => useFactoryAsks('account-1'));
+  await openStream();
+  await waitFor(() => expect(view.result.current.asks[0]?.ask_id).toBe(ticketAsk.ask_id));
+  let sent!: Promise<unknown>;
+  act(() => { sent = view.result.current.answer(ticketAsk.ask_id, { decision: 'allow_once', ...sentTicket }); });
+  await waitFor(() => expect(receipt).toBeDefined());
+  act(() => Stream.instances[0].dispatchEvent(new MessageEvent('factory-state-changed')));
+  await waitFor(() => expect(view.result.current.asks).toHaveLength(0));
+  await act(async () => { receipt!(); await sent; });
+  act(() => Stream.instances[0].frame('ask.answered', { ask_id: ticketAsk.ask_id, decision: 'create_ticket', answered_in: 'inbox' }));
+  await waitFor(() => expect(view.result.current.asks[0]).toMatchObject({ state: 'answered', decision: 'create_ticket' }));
+  expect(view.result.current.asks[0].linear_write).toEqual({ ...ticketAsk.linear_write, published: sentTicket });
 });
 
 it("draws a page question's opening as a page question, and reads the snapshot for its title at once", async () => {

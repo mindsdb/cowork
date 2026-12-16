@@ -1,6 +1,7 @@
 import ProjectPicker from './components/ProjectPicker';
 import { diagnostic } from '../../shared/diagnostics';
 import { planFailureFields } from './lib/subscriptionPlan';
+import { deckCopyLineKey, parseDeckCopyPrompt } from './lib/deckExport';
 import { lazy, Suspense, useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import Ico from './components/Icons';
@@ -184,7 +185,7 @@ import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessio
          deleteAttachment, searchCowork, fetchPins, pinTask, unpinTask,
          recordTaskVisit,
          runScheduleNow, fetchScheduleRuns, fetchDatasources,
-         renameConversation, deleteConversation, deleteConversationTurn, moveTaskToProject,
+         renameConversation, fetchConversationTitle, deleteConversation, deleteConversationTurn, moveTaskToProject,
          deleteProject, cancelScratchpad, cancelResponse, fetchConnector,
          deleteDatasource,
          fetchInFlightStatus, tailInFlight, fetchInFlightList, submitAnswer,
@@ -217,7 +218,7 @@ import { addonEligibility } from './lib/addons';
 import { useAddons } from './hooks/useAddons';
 import { classifyStart } from './components/onboarding/completion';
 import { useWorkspaceAttribute } from './lib/useWorkspaceAttribute';
-import { MODEL_ROUTER_ID, MODEL_ROUTER, MINDSHUB_AIR_MODEL_ID, isModelLocked } from './lib/modelCatalog';
+import { MODEL_ROUTER_ID, MODEL_ROUTER, MINDSHUB_AIR_MODEL_ID, isClaudeCodeModel, isModelLocked, withoutRouterModelEntries } from './lib/modelCatalog';
 import { modelRouterModelId, sendableModelPick, shownModelPick } from './lib/modelPickerOptions';
 import { compareAvailable } from './lib/compareSides';
 import { modelPickerMode } from '../lib/modelPicker';
@@ -288,6 +289,17 @@ const CONNECT_FOLLOWUPS = [
 
 /* Translate in the `app` namespace at the moment the text is needed. */
 const tApp = (key, vars) => i18n.t(key, { ns: 'app', ...vars });
+
+/**
+ * Renames a chat the server has just titled from `sent`. A chat whose title
+ * is anything else (an older chat the message joined) keeps it. A failed read
+ * or rename leaves the server's title.
+ */
+async function retitleNewChat(id, sent, title) {
+  const current = await fetchConversationTitle(id);
+  if (!current || !sent.startsWith(current.replace(/…$/, '').trim().slice(0, 40))) return;
+  await renameConversation(id, title).catch(() => {});
+}
 
 /* A translated sentence with one value shown in bold, wherever the
    language puts it. */
@@ -1110,6 +1122,9 @@ function AppCore() {
   } = useSchedules();
   const [pins, setPins] = useState([]);
   const [connectors, setConnectors] = useState([]);
+  // False until a read of the list lands, so the Start box's Linear notice
+  // can tell an account list that is empty from one not read yet.
+  const [connectorsLoaded, setConnectorsLoaded] = useState(false);
   // Cloud database connections, held apart from `connectors`. That array is
   // the OAuth one and several paths replace it wholesale, so a datasource
   // merged into it would vanish the next time one ran — including on a visit
@@ -2306,6 +2321,10 @@ function AppCore() {
     recommendedModelOptions(settings.recommendedModels, 'minds-cloud', settings.modelLabels)
       .map((o) => ({ id: o.id, name: o.label }))
   ), [settings.recommendedModels, settings.modelLabels]);
+  // Code runs one fixed model, so it never offers a router model (MindsHub's `auto`).
+  const codeModels = useMemo(() => withoutRouterModelEntries(
+    mindsModels, { routerModels: settings.routerModels, modelProviders: settings.modelProviders },
+  ), [mindsModels, settings.routerModels, settings.modelProviders]);
   const models = useMemo(() => {
     const providerType = providerValueToType(settings.planningProvider) || 'minds-cloud';
     if (providerType === 'minds-cloud') return mindsModels;
@@ -2497,7 +2516,7 @@ function AppCore() {
       .catch(() => setCustomConnectors([]));
   }, [orgMode]);
   const refreshConnectors = useCallback(() => fetchDatasources()
-    .then((data) => setConnectors(Array.isArray(data?.connections) ? data.connections : []))
+    .then((data) => { setConnectors(Array.isArray(data?.connections) ? data.connections : []); setConnectorsLoaded(true); })
     .catch(() => {}), []);
   // Connecting or removing a database happens in two other places — the
   // connect form's panel and the connections page — and both already announce
@@ -2964,7 +2983,7 @@ function AppCore() {
     fetchPins().then((data) => setPins(data.pins || []));
     refreshSchedules().catch(() => {});
     fetchDatasources()
-      .then((data) => setConnectors(Array.isArray(data?.connections) ? data.connections : []))
+      .then((data) => { setConnectors(Array.isArray(data?.connections) ? data.connections : []); setConnectorsLoaded(true); })
       .catch(() => setConnectors([]));
     refreshDatasourceConnectors();
     refreshCustomConnectors();
@@ -3325,6 +3344,7 @@ function AppCore() {
                 endedAt: finalEndedAt,
                 harness: finalHarness,
                 ...(finalFigureSources ? { figureSources: finalFigureSources } : {}),
+                ...(streamState.servedModels ? { servedModels: streamState.servedModels } : {}),
                 ...(finalAssistantMessageId ? { id: finalAssistantMessageId } : {}),
                 ...(finalIncompleteReason ? { incompleteReason: finalIncompleteReason } : {}),
               }] }
@@ -4208,6 +4228,8 @@ function AppCore() {
     modelDisabledReasons: settings.modelDisabledReasons,
     // Which plan covers each model (ENG-4186), for the picker's tier tags.
     modelCoveredByTier: settings.modelCoveredByTier,
+    // Router model ids (MindsHub's `auto`): listed first, with a description.
+    routerModels: settings.routerModels,
     // Which models advertise reasoning-effort levels (ENG-1940) — same
     // settings key SettingsView's per-role effort picker reads, so
     // Composer's EffortSelect stays in lockstep with it.
@@ -4229,7 +4251,7 @@ function AppCore() {
     modelsLoading: mindsModelsLoading && !mindsModelsUnavailable,
     modelsUnavailable: mindsModelsLoading && mindsModelsUnavailable,
     onRetryModels: refreshMindsModels,
-  }), [settings.modelProviders, settings.modelFamilies, settings.modelEnabled, settings.modelDisabledReasons, settings.modelCoveredByTier, settings.modelEfforts, settings.planningReasoningEffort, planningModelId, planningProviderType, planningModelStored, refreshModelAvailability, mindsModelsLoading, mindsModelsUnavailable, refreshMindsModels]);
+  }), [settings.modelProviders, settings.routerModels, settings.modelFamilies, settings.modelEnabled, settings.modelDisabledReasons, settings.modelCoveredByTier, settings.modelEfforts, settings.planningReasoningEffort, planningModelId, planningProviderType, planningModelStored, refreshModelAvailability, mindsModelsLoading, mindsModelsUnavailable, refreshMindsModels]);
   // The composer's catalog and picker metadata for the artifact viewer's chat
   // bar (ENG-4227), the same ones the composer gets.
   const modelPickerCtx = useMemo(() => ({ models, modelMeta }), [models, modelMeta]);
@@ -4670,7 +4692,9 @@ function AppCore() {
     if (!effectiveProject?.path) {
       throw new Error(tApp('codeMode.needFolder'));
     }
-    if (!meta.model || meta.model === MODEL_ROUTER_ID) {
+    // Claude Code runs one fixed model, so Model Router and router models (`auto`) can't launch it.
+    const routerMeta = { routerModels: settings.routerModels, modelProviders: settings.modelProviders };
+    if (!isClaudeCodeModel(meta.model, routerMeta)) {
       throw new Error(tApp('codeMode.needModel'));
     }
     let authToken;
@@ -4800,7 +4824,7 @@ function AppCore() {
         || null;
       setTasks((prev) => [{
         id: taskId,
-        title: text.length > 60 ? text.slice(0, 57) + '…' : text,
+        title: meta?.title || (text.length > 60 ? text.slice(0, 57) + '…' : text),
         subtitle: tApp('common.justNow'),
         status: 'idle',
         messages: [
@@ -4889,7 +4913,7 @@ function AppCore() {
     //      handleSendInTask.
     const newT = {
       id: taskId,
-      title: text.length > 60 ? text.slice(0, 57) + '…' : text,
+      title: meta?.title || (text.length > 60 ? text.slice(0, 57) + '…' : text),
       subtitle: tApp('common.justNow'),
       status: 'active',
       messages: [],
@@ -4929,6 +4953,7 @@ function AppCore() {
     offerMobileTaskNotifications();
 
     let resolvedId = taskId;
+    let retitled = false;
     /*
      * Server mints the canonical id on `response.created` for tmp- tasks.
      * adoptServerId renames the task, which is the id Stop cancels, and
@@ -5034,6 +5059,12 @@ function AppCore() {
         if (!isCurrentStream(resolvedId, sessionCtrl)) return;
         const sid = ev?.conversation_id || ev?.response?.conversation_id;
         if (sid) adoptServerId(sid);
+        // The server titles a new chat from its first message; a caller's own
+        // title replaces that once the chat exists.
+        if (sid && meta?.title && !retitled) {
+          retitled = true;
+          void retitleNewChat(sid, text, meta.title);
+        }
         // A preview check is answered here and left out of the steps.
         handleArtifactCheckEvent(ev);
         streamState = reduceStream(streamState, ev);
@@ -5115,6 +5146,7 @@ function AppCore() {
                 endedAt: finalEndedAt,
                 harness: finalHarness,
                 ...(finalFigureSources ? { figureSources: finalFigureSources } : {}),
+                ...(streamState.servedModels ? { servedModels: streamState.servedModels } : {}),
                 ...(finalAssistantMessageId ? { id: finalAssistantMessageId } : {}),
                 ...(finalIncompleteReason ? { incompleteReason: finalIncompleteReason } : {}),
               }] }
@@ -5670,6 +5702,7 @@ function AppCore() {
                 endedAt: finalEndedAt,
                 harness: finalHarness,
                 ...(finalFigureSources ? { figureSources: finalFigureSources } : {}),
+                ...(streamState.servedModels ? { servedModels: streamState.servedModels } : {}),
                 ...(finalAssistantMessageId ? { id: finalAssistantMessageId } : {}),
                 ...(finalIncompleteReason ? { incompleteReason: finalIncompleteReason } : {}),
               }] }
@@ -6327,12 +6360,15 @@ function AppCore() {
     // the id the viewer minted for it when that one is new.
     if (!target || !id || target.id !== id) {
       // A new chat owes nothing to the composer of the chat that was open last.
+      // Export's copy request is titled by its short line, as its turn shows it.
+      const deckCopy = parseDeckCopyPrompt(prompt);
       return sendFromApp(prompt, {
         project,
         conversationId: namesChat(id, artifact) ? null : id || null,
         disabledConnections: [],
         attachments,
         background: inBackground,
+        title: deckCopy ? i18n.t(deckCopyLineKey(deckCopy.format), { ns: 'chat' }) : undefined,
       });
     }
     const targetTask = tasksRef.current.find((t) => String(t.id || '') === target.id) || target.task;
@@ -6670,6 +6706,7 @@ function AppCore() {
                 endedAt: finalEndedAt,
                 harness: finalHarness,
                 ...(finalFigureSources ? { figureSources: finalFigureSources } : {}),
+                ...(streamState.servedModels ? { servedModels: streamState.servedModels } : {}),
                 ...(finalAssistantMessageId ? { id: finalAssistantMessageId } : {}),
                 ...(finalIncompleteReason ? { incompleteReason: finalIncompleteReason } : {}),
               }] }
@@ -7944,6 +7981,7 @@ function AppCore() {
   const startProps = (projectId, sourceView, pageUpdate = null, focusRequest = null) => ({
     embedded: true, projects: runnableProjects, projectsLoaded, storeKey: codeSkillScopeKey, onOpenSkills: openFactorySkills, focusRequest,
     onOpenConnectors: openFactoryConnectors, onOpenProjectConnections: openFactoryProject,
+    connectors: connectorsLoaded ? connectors : null,
     onOpenCoordinator: openFactoryCoordinatorFor, onOpenItem: (id) => factoryInbox.showItem(id),
     initialProjectId: projectId ?? findDefaultProject(runnableProjects)?.id ?? null,
     models: factoryModels, modelMeta: factoryModelMeta, onStarted: (id, agent) => workspaceItems.started(sourceView, id, agent), pageUpdate,
@@ -8749,7 +8787,7 @@ function AppCore() {
               defaultEngineId={settings.codingAgentEngine || DEFAULT_CODING_AGENT_ENGINE}
               defaultModel={settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL}
               onOpenUsage={() => openSettings('usage')}
-              models={mindsModels}
+              models={codeModels}
               modelLabels={settings.modelLabels}
               modelMeta={modelMeta}
               skillScopeKey={codeSkillScopeKey}
