@@ -6,7 +6,7 @@ import {
   FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_REPOSITORY_FACT_REMOVE_PATH, FACTORY_REPOSITORY_MEMORY_PATH, FACTORY_SEARCH_PATH,
   FACTORY_TODOS_PATH, FACTORY_TRAY_ANTON_RESPONSE_PATH, FACTORY_WORK_ITEM_READ_PATH, FACTORY_WORK_ITEM_SNOOZE_PATH, FACTORY_WORK_ITEMS_PATH,
   factoryStandardPath, isLibraryCreatePath, RECORDS_DELETE_CLEANUP_FAILED, SESSION_CONTINUE_PATH, SESSION_PICKS_PATH, SESSION_RECORDS_PATH,
-  STANDARD_KINDS, WORK_KINDS,
+  REPOSITORY_IMPORT_ADD_PATH, REPOSITORY_IMPORT_PREVIEW_PATH, STANDARD_KINDS, WORK_KINDS,
 } from '../shared/factory-contract';
 import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../shared/server-launch';
 import type { DocumentPreviewGuard, GuardedFrame } from './document-preview-guard';
@@ -155,6 +155,8 @@ const SESSION_PICKS_ROUTE = routePattern(SESSION_PICKS_PATH, '{session_id}');
 const SESSION_CONTINUE_ROUTE = routePattern(SESSION_CONTINUE_PATH, '{session_id}');
 const ASK_MORE_TIME_ROUTE = routePattern(ASK_MORE_TIME_PATH, '{ask_id}');
 const LIBRARY_FOLDER_LISTING_ROUTE = routePattern(FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, '{project_id}');
+const REPOSITORY_IMPORT_PREVIEW_ROUTE = routePattern(REPOSITORY_IMPORT_PREVIEW_PATH, '{project_id}');
+const REPOSITORY_IMPORT_ADD_ROUTE = routePattern(REPOSITORY_IMPORT_ADD_PATH, '{project_id}');
 const WORK_ITEM_SNOOZE_ROUTE = routePattern(FACTORY_WORK_ITEM_SNOOZE_PATH, '{work_item_id}');
 const WORK_ITEM_READ_ROUTE = routePattern(FACTORY_WORK_ITEM_READ_PATH, '{work_item_id}');
 /* A to-do's delete, by its id, a UUID: no other work item route, such as
@@ -205,6 +207,7 @@ function isFactorySessionRequest(method: string, path: string): boolean {
     && (path === FACTORY_WORK_ITEMS_PATH || path === FACTORY_COORDINATOR_PATH || path === FACTORY_REPOSITORY_FACT_REMOVE_PATH
       || /^\/api\/v1\/factory\/asks\/[^/]+\/(?:answer|undo)$/.test(path) || ASK_MORE_TIME_ROUTE.test(path)
       || path === FACTORY_TODOS_PATH || /^\/api\/v1\/factory\/work-items\/[^/]+\/(gate|next-agent|done|drop|reopen|comments)$/.test(path)
+      || REPOSITORY_IMPORT_PREVIEW_ROUTE.test(path) || REPOSITORY_IMPORT_ADD_ROUTE.test(path)
       || WORK_ITEM_READ_ROUTE.test(path)
       || path === '/api/v1/factory/work-items/bulk' || path === '/api/v1/factory/work-items/bulk/undo'
       || WORK_KINDS.some(kind => path === `${FACTORY_KIND_OF_WORK_PATH}/${kind}/reset`));

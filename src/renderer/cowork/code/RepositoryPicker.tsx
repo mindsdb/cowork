@@ -15,9 +15,9 @@ import './repository-picker.css';
    port, and case, a trailing `.git` and trailing slashes don't count. */
 export function repositoryKey(value: string): string {
   return value.trim()
-    .replace(/^ssh:\/\/(?:[^@/]+@)?([^/:]+)(?::\d+)?\//i, 'https://$1/')
+    .replace(/^(?:ssh|https):\/\/(?:[^@/]+@)?(\[[^\]]+\]|[^/:]+)(?::\d+)?\//i, 'https://$1/')
     .replace(/^[^@/:\s]+@([^/:\s]+):/, 'https://$1/')
-    .replace(/\/+$/, '').replace(/\.git$/i, '').toLowerCase();
+    .replace(/\/+$/, '').replace(/\.git$/i, '').replace(/\/+$/, '').toLowerCase();
 }
 
 function RepositoryResults({ connectionName, query, existing, disabled, onChoose, onOpenConnectors }: {

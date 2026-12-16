@@ -279,6 +279,30 @@
     "linear": "Linear"
   },
   "repositories": {
+    "import": {
+      "in_draft": "在未保存的更改中",
+      "action": "从文件夹添加…",
+      "add": "添加",
+      "empty": "此文件夹中没有子文件夹。",
+      "scanning": "正在读取本地检出…",
+      "failed": "无法读取仓库。请重试。",
+      "addFailed": "无法添加仓库。请重试。",
+      "capacity": "每个项目最多可包含 {limit} 个仓库和文件夹。请减少所选数量后继续。",
+      "selection_changed": "文件夹内容已更改。请重新选择该文件夹以查看本地检出。",
+      "added": "已添加",
+      "not_checkout": "不是 Git 工作副本",
+      "no_remote": "没有远程仓库",
+      "no_default_branch": "远程仓库的默认分支不可用",
+      "unavailable": "工作副本不可用",
+      "other_checkout": "此仓库使用另一份工作副本",
+      "unsupported_layout": "不支持此工作副本的目录结构",
+      "uninspected_config": "引入的 Git 配置可能定义了其他远程仓库",
+      "invalid_identity": "仓库标识无效",
+      "sibling_selected": "已选择此仓库的另一份工作副本",
+      "duplicate_checkout": "每个仓库只能选择一份工作副本。",
+      "extra_folder_overlap": "所选工作副本与附加文件夹 {folder} 重叠。",
+      "unconfirmed": "服务器未确认导入。请重试相同的选择，或关闭并刷新项目设置。"
+    },
     "dialog": {
       "missingBranch": "保存前，请为 {names} 设置基础分支。",
       "commandError": "{name}：{message}",

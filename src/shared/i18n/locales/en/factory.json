@@ -279,6 +279,30 @@
     "linear": "Linear"
   },
   "repositories": {
+    "import": {
+      "in_draft": "In unsaved changes",
+      "action": "Add from a folder…",
+      "add": "Add",
+      "empty": "This folder contains no folders.",
+      "scanning": "Reading checkouts…",
+      "failed": "Couldn’t read the repositories. Try again.",
+      "addFailed": "Couldn’t add the repositories. Try again.",
+      "capacity": "A project can hold up to {limit} repositories and folders. Select fewer to continue.",
+      "selection_changed": "The folder changed. Choose it again to review the checkouts.",
+      "added": "Already added",
+      "not_checkout": "Not a Git checkout",
+      "no_remote": "No remote",
+      "no_default_branch": "Remote default branch unavailable",
+      "unavailable": "Checkout unavailable",
+      "other_checkout": "This repository uses another checkout",
+      "unsupported_layout": "Unsupported checkout layout",
+      "uninspected_config": "Git includes may define additional remotes",
+      "invalid_identity": "Invalid repository identity",
+      "sibling_selected": "Another checkout of this repository is selected",
+      "duplicate_checkout": "Choose only one checkout per repository.",
+      "extra_folder_overlap": "A selected checkout overlaps the extra folder {folder}.",
+      "unconfirmed": "The server did not confirm the import. Retry the same selection or close and refresh project settings."
+    },
     "dialog": {
       "missingBranch": "Set a base branch for {names} before you save.",
       "commandError": "{name}: {message}",

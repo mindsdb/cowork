@@ -45,6 +45,7 @@ export interface RepositoryResource extends ProjectResourceBase {
   local_path?: string | null;
   computer_id?: string | null;
   default_branch?: string | null;
+  default_branch_remote?: string | null;
   checkout_strategy: 'worktree' | 'clone';
 }
 

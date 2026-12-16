@@ -279,6 +279,30 @@
     "linear": "Linear"
   },
   "repositories": {
+    "import": {
+      "in_draft": "In ungespeicherten Änderungen",
+      "action": "Aus einem Ordner hinzufügen…",
+      "add": "Hinzufügen",
+      "empty": "Dieser Ordner enthält keine Unterordner.",
+      "scanning": "Lokale Git-Repositories werden gelesen…",
+      "failed": "Die Repositories konnten nicht gelesen werden. Versuchen Sie es erneut.",
+      "addFailed": "Die Repositories konnten nicht hinzugefügt werden. Versuchen Sie es erneut.",
+      "capacity": "Ein Projekt kann insgesamt bis zu {limit} Repositories und Ordner enthalten. Wählen Sie weniger aus, um fortzufahren.",
+      "selection_changed": "Der Ordner hat sich geändert. Wählen Sie ihn erneut aus, um die lokalen Repositories zu prüfen.",
+      "added": "Bereits hinzugefügt",
+      "not_checkout": "Kein Git-Checkout",
+      "no_remote": "Kein Remote-Repository",
+      "no_default_branch": "Standardbranch des Remote-Repositories nicht verfügbar",
+      "unavailable": "Checkout nicht verfügbar",
+      "other_checkout": "Dieses Repository verwendet einen anderen Checkout",
+      "unsupported_layout": "Nicht unterstützte Checkout-Struktur",
+      "uninspected_config": "Eingebundene Git-Konfigurationen können weitere Remotes festlegen",
+      "invalid_identity": "Ungültige Repository-Identität",
+      "sibling_selected": "Ein anderer Checkout dieses Repositorys ist ausgewählt",
+      "duplicate_checkout": "Wählen Sie nur einen Checkout pro Repository.",
+      "extra_folder_overlap": "Ein ausgewählter Checkout überschneidet sich mit dem zusätzlichen Ordner {folder}.",
+      "unconfirmed": "Der Server hat den Import nicht bestätigt. Versuchen Sie dieselbe Auswahl erneut oder schließen Sie das Fenster und aktualisieren Sie die Projekteinstellungen."
+    },
     "dialog": {
       "missingBranch": "Legen Sie vor dem Speichern einen Basis-Branch für {names} fest.",
       "commandError": "{name}: {message}",

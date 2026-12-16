@@ -46,10 +46,13 @@ function pickText(value: unknown): string | undefined {
 export function folderPickOptions(value: unknown): CodeFolderPickOptions {
   if (!value || typeof value !== 'object') return {};
   const raw = value as Record<string, unknown>;
+  const projectId = raw.repositoryImportProjectId;
   return {
     title: pickText(raw.title),
     buttonLabel: pickText(raw.buttonLabel),
     message: pickText(raw.message),
     parent: typeof raw.parent === 'boolean' ? raw.parent : undefined,
+    repositoryImportProjectId: typeof projectId === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(projectId)
+      ? projectId.toLowerCase() : undefined,
   };
 }
