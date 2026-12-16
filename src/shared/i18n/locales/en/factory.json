@@ -50,9 +50,9 @@
       "parts": "A part is done",
       "partsHelp": "When Build splits the work into parts.",
       "badge": "Show how many asks wait on you",
-      "badgeHelp": "Rule cards don't count, since they block nothing.",
-      "loadFailed": "Couldn't load notification settings.",
-      "saveFailed": "Couldn't save that change. Try again."
+      "badgeHelp": "Rule cards don’t count, since they block nothing.",
+      "loadFailed": "Couldn’t load notification settings.",
+      "saveFailed": "Couldn’t save that change. Try again."
     },
     "unavailable": "macOS shows no notifications from Cowork, so asks reach you only here.",
     "systemSettings": "Open System Settings › Notifications",
@@ -106,6 +106,7 @@
     "approvePlan": "Approve plan",
     "approvePlanQuestion": "Approve {agent}’s plan?",
     "estimate": "{low}–{high} hours",
+    "estimateOne": "{hours, plural, one {# hour} other {# hours}}",
     "noteLimit": "Use 4,000 characters or fewer.",
     "openWorkItem": "Open work item",
     "invalidStartLine": "Edit the start line before starting this agent.",
@@ -340,6 +341,7 @@
     "hunksIncomplete": "The conflict preview is incomplete.",
     "answerFailed": "Cowork could not send your answer.",
     "repeated": "{agent} is asking repeatedly",
+    "repeatedWaiting": "{count, plural, one {# ask is waiting. It still takes its own answer.} other {# asks are waiting. Each one still takes its own answer, one at a time.}}",
     "kinds": {
       "permission": "Permission",
       "question": "Question",

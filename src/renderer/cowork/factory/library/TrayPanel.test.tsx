@@ -1348,7 +1348,7 @@ describe('the page’s writer', () => {
     expect(panel.queryByText(/No agent wrote this page/)).toBeNull();
     expect(screen.getByText('Build ended: notes go to the coordinator')).toBeInTheDocument();
     fireEvent.click(panel.getByText('Recipient', { selector: 'summary' }));
-    expect(panel.getByRole('radio', { name: /^Build/ })).toBeDisabled();
+    expect(panel.getByRole('radio', { name: /^Build/ })).toHaveAttribute('aria-disabled', 'true');
     expect(panel.getByRole('button', { name: /^Send/ })).toBeDisabled();
   });
 
@@ -1373,7 +1373,7 @@ describe('the page’s writer', () => {
     fireEvent.click(panel.getByText('Recipient', { selector: 'summary' }));
     expect(panel.getByRole('radio', { name: /^Coordinator/ })).toBeChecked();
     const writer = panel.queryByRole('radio', { name: /^Build/ });
-    if (ended) expect(writer).toBeEnabled();
+    if (ended) expect(writer).not.toHaveAttribute('aria-disabled');
     else expect(writer).toBeNull();
     traySend.mockResolvedValue({ kind: 'typed', sendId: 's1', agentName: 'Coordinator', state: 'typed' });
     await sendFromReader(view.container);
@@ -1405,7 +1405,7 @@ describe('the page’s writer', () => {
       await show({ inbox: snapshot('done', 'full', harness) });
       const panel = await openTray();
       fireEvent.click(panel.getByText('Recipient', { selector: 'summary' }));
-      const writer = panel.getByRole('radio', { name: /^Build/ }).closest('label')!;
+      const writer = panel.getByRole('radio', { name: /^Build/ });
       await settle();
       if (says) {
         await waitFor(() => expect(writer).toHaveTextContent(`${HARNESS_MISSING} Send your notes to the coordinator.`));
@@ -1423,7 +1423,7 @@ describe('the page’s writer', () => {
     await show({ inbox: snapshot('done') });
     const panel = await openTray();
     fireEvent.click(panel.getByText('Recipient', { selector: 'summary' }));
-    const writer = panel.getByRole('radio', { name: /^Build/ }).closest('label')!;
+    const writer = panel.getByRole('radio', { name: /^Build/ });
     await waitFor(() => expect(writer).toHaveTextContent(HARNESS_MISSING));
     expect(writer).not.toHaveTextContent(/coordinator/i);
     expect(writer).not.toHaveTextContent('wait for your approval');
@@ -1436,7 +1436,8 @@ describe('the page’s writer', () => {
   ] as const)('shows the saved writer’s %s context at the foot of the page', async (context, line) => {
     sidecar({ notes: [RUNS], coordinator });
     await show({ opened: { ...detail(), writer_context: context } });
-    expect(screen.getByText(line)).toBeInTheDocument();
+    /* The class that lets the sentence wrap inside the Properties card. */
+    expect(screen.getByText(line)).toHaveClass('library-props__sentence');
   });
 
   it('keeps Send on while the context is unknown, and reads it again on Retry', async () => {
@@ -1445,6 +1446,7 @@ describe('the page’s writer', () => {
     const panel = await openTray();
     expect(panel.getByRole('button', { name: 'Send to Build' })).toBeEnabled();
     const message = screen.getByText('Couldn’t check the writer’s context. Send stays on.');
+    expect(message).toHaveClass('library-props__sentence');
     fireEvent.click(within(message).getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('Same context')).toBeInTheDocument();
   });
@@ -1467,6 +1469,75 @@ describe('the page’s writer', () => {
     fireEvent.change(panel.getByRole('textbox', { name: 'Add a summary (optional)' }), { target: { value: 'Check the race' } });
     await sendFromReader(view.container);
     expect(traySend).toHaveBeenCalledWith(expect.objectContaining({ to: 'coordinator', intent: 'start_line', summary: 'Check the race' }));
+  });
+
+  it("names the recipient's and the request's choices, and moves each with the arrow keys", async () => {
+    sidecar({ notes: [RUNS], coordinator });
+    traySend.mockResolvedValue({ kind: 'typed', sendId: 's1', agentName: 'Coordinator', state: 'typed' });
+    const view = await show();
+    const panel = await openTray();
+    const user = userEvent.setup();
+    await user.click(panel.getByText('Recipient', { selector: 'summary' }));
+    const recipients = within(panel.getByRole('radiogroup', { name: 'Recipient' }));
+    expect(recipients.getAllByRole('radio')).toHaveLength(2);
+    act(() => recipients.getByRole('radio', { name: /^Build/ }).focus());
+    await user.keyboard('{ArrowDown}');
+    expect(recipients.getByRole('radio', { name: /^Coordinator/ })).toBeChecked();
+    const intents = within(panel.getByRole('radiogroup', { name: 'What to ask' }));
+    act(() => intents.getByRole('radio', { name: 'Discuss' }).focus());
+    await user.keyboard('{ArrowRight}');
+    expect(intents.getByRole('radio', { name: 'Start new work from these notes' })).toBeChecked();
+    await sendFromReader(view.container);
+    expect(traySend).toHaveBeenCalledWith(expect.objectContaining({ to: 'coordinator', intent: 'start_line' }));
+  });
+
+  it('keeps a recipient that can take no notes off, by a click and by the arrow keys', async () => {
+    sidecar({ notes: [RUNS] });
+    await show();
+    const panel = await openTray();
+    const user = userEvent.setup();
+    await user.click(panel.getByText('Recipient', { selector: 'summary' }));
+    const missing = panel.getByRole('radio', { name: /^Coordinator.*No coordinator runs for this Cowork project/ });
+    expect(missing).toHaveAttribute('aria-disabled', 'true');
+    await user.click(missing);
+    expect(missing).not.toBeChecked();
+    act(() => panel.getByRole('radio', { name: /^Build/ }).focus());
+    await user.keyboard('{ArrowDown}');
+    expect(missing).not.toBeChecked();
+    expect(panel.getByRole('radio', { name: /^Build/ })).toBeChecked();
+  });
+
+  it('holds every choice while a send goes out, and gives them back once it ends', async () => {
+    sidecar({ notes: [RUNS], coordinator });
+    let finish!: (outcome: TraySendOutcome) => void;
+    traySend.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    const view = await show();
+    const panel = await openTray();
+    const user = userEvent.setup();
+    await user.click(panel.getByText('Recipient', { selector: 'summary' }));
+    await sendFromReader(view.container);
+    const choices = panel.getAllByRole('radio');
+    expect(choices).toHaveLength(4);
+    for (const choice of choices) expect(choice).toHaveAttribute('aria-disabled', 'true');
+    await user.click(panel.getByRole('radio', { name: /^Coordinator/ }));
+    await user.click(panel.getByRole('radio', { name: 'Start new work from these notes' }));
+    expect(panel.getByRole('radio', { name: /^Build/ })).toBeChecked();
+    expect(panel.getByRole('radio', { name: 'Discuss' })).toBeChecked();
+    await act(async () => finish({ kind: 'failed', failure: 'page_check_failed' }));
+    for (const choice of panel.getAllByRole('radio')) expect(choice).not.toHaveAttribute('aria-disabled');
+  });
+
+  /* happy-dom does no layout, so this pins what lets the line wrap: a column
+     no wider than the note, at each grid around it, and a break in a word. */
+  it("wraps a long file name inside the note, with the note inside the tray's list", async () => {
+    sidecar({ notes: [RUNS] });
+    const file = '2026-12-16-login-flake-pg_032506cbab274eff96cc890b49e2957a.md';
+    await show({ summary: { ...SUMMARY, path: 'findings/' + file } });
+    const panel = await openTray();
+    const line = panel.getByText(new RegExp('^' + file + ':\\d+$'));
+    expect(line).toHaveClass('break-words');
+    expect(line.parentElement).toHaveClass('grid', 'min-w-0', 'grid-cols-1');
+    expect(line.closest('ol')).toHaveClass('grid', 'grid-cols-1');
   });
 
   it('opens a fresh batch on the live writer with Discuss and an empty summary', async () => {

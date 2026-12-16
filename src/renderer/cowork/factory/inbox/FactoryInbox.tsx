@@ -43,13 +43,14 @@ export { useFactoryInbox } from './useFactoryInbox';
 export { WorkItemOpenerProvider } from './workItemOpener';
 export { InboxEntriesProvider, InboxSnapshotProvider } from './inboxSnapshot';
 
-export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, models, modelMeta, onOpenMemories, onOpenPage, onOpenAgent, navigationActive, visible, connected }: StartCatalog & {
+export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, models, modelMeta, onOpenMemories, onOpenPage, onOpenAgent, onBack, navigationActive, visible, connected }: StartCatalog & {
   inbox: FactoryInbox;
   storeKey?: string;
   onStarted?: (id: string, agent: FactoryAgentInfo) => void;
   onOpenMemories?: () => void;
   onOpenPage?: OpenLibraryTab;
   onOpenAgent?: WorkItemPageProps['onOpenAgent'];
+  onBack?: WorkItemPageProps['onBack'];
   navigationActive?: boolean;
   visible?: boolean;
   connected?: boolean;
@@ -74,12 +75,12 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     const byProject = new Map<string, FactoryAsk[]>();
     const tab = inbox.view.tab;
     const visible = inbox.entries.filter(entry => inWorkItemsTab(entry, tab) && matchesChips(entry, inbox.chips, now));
-    const handoffs = asks.filter(ask => ask.handoff && ask.state === 'open' && visible.some(entry =>
-      entry.item.id === ask.work_item_id && entry.item.project_id === ask.project_id));
-    /* Auto's kept Starts of this store's work items that the tab shows. */
+    /* Auto's kept Starts of this store's work items that the tab shows, once
+       their asks close. An open ask is its row's alone: a click on the row
+       opens the work item's page, whose card starts it by hand. */
     const epoch = load.snapshot?.epoch;
     const autoStarts = inbox.autoStarts && { ...inbox.autoStarts, kept: new Map([...inbox.autoStarts.kept].filter(([, { ask }]) =>
-      ask.storeEpoch === epoch && visible.some(entry => entry.item.id === ask.work_item_id && entry.item.project_id === ask.project_id))) };
+      ask.storeEpoch === epoch && !asks.some(row => row.ask_id === ask.ask_id && row.state === 'open') && visible.some(entry => entry.item.id === ask.work_item_id && entry.item.project_id === ask.project_id))) };
     const lifecycleAsks = (load.snapshot?.open_asks ?? []).filter(isActionableCoordinatorAsk);
     for (const ask of lifecycleAsks) byProject.set(ask.project_id, []);
     for (const ask of asks) {
@@ -100,7 +101,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     const latestItem = (id: string, projectId: string) =>
       inbox.latest.find(entry => entry.item.id === id && entry.item.project_id === projectId)?.item;
     return <WorkItemsList inbox={inbox} projectName={projectName} notice={storeKey !== undefined && <RestoreCard key={storeKey} noticeAgent={noticeAgent} />}>
-      {storeKey !== undefined && <FactoryAskCards key={JSON.stringify([storeKey, load.snapshot?.epoch, tab, inbox.chips])} retainStarts autoStarts={autoStarts} onOpenWorkItem={inbox.showItem} asks={handoffs} onAnswer={answer}
+      {storeKey !== undefined && <FactoryAskCards key={JSON.stringify([storeKey, load.snapshot?.epoch, tab, inbox.chips])} retainStarts autoStarts={autoStarts} onOpenWorkItem={inbox.showItem} asks={[]} onAnswer={answer}
         workItemTitle={(id, projectId) => latestItem(id, projectId)?.title} workItemMode={(id, projectId) => latestItem(id, projectId)?.mode}
         models={models} modelMeta={modelMeta} onOutcome={onLaunchOutcome}
         onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal} />}
@@ -126,7 +127,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
      place, but the page it opens is current. */
   const entry = inbox.latest.find(candidate => candidate.item.id === id);
   if ((entry?.item.item_type ?? itemType) === 'todo') return <TodoPage key={id} entry={entry} load={load} projectName={projectName}
-    onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} navigationActive={navigationActive} visible={visible} connected={connected} />;
+    onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} onBack={onBack} navigationActive={navigationActive} visible={visible} connected={connected} />;
   // A card names a repository by as much of its key as tells it from the work item's other repositories.
   const repositoryKeys = entry?.item.repositories.flatMap(row => row.tier_key ? [row.tier_key] : []) ?? [];
   const review = entry ? reviewCountLabel(t, entry) : null;
@@ -162,7 +163,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     <WorkItemPage key={id} entry={entry} load={load} projectName={projectName} modelMeta={modelMeta}
       windowAsks={asks.filter(ask => askWorkItemId(ask, ask.session_id ? agents.get(ask.session_id) : undefined) === id)}
       titleOf={other => inbox.latest.find(candidate => candidate.item.id === other)?.item.title}
-      onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} navigationActive={navigationActive} visible={visible} connected={connected} models={models}
+      onOpenPage={onOpenPage} onOpenAgent={onOpenAgent} onBack={onBack} navigationActive={navigationActive} visible={visible} connected={connected} models={models}
       asks={askCards}
       notice={load.stale && <InboxLoadLine load={load} hasEntries staleKeys={PAGE_STALE} />}>
       {review && <button type="button" className="factory-rule-count"

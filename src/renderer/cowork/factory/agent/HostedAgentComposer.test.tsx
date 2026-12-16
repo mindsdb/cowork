@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -337,6 +339,30 @@ describe("a hosted agent's picks in its Chat", () => {
     expect(screen.getByRole('combobox', { name: 'Model' })).toBeDisabled();
     expect(effort()).toBeDisabled();
     expect(lines()).toEqual(['Cowork can’t change Build’s model or effort.']);
+  });
+
+  it.each([['claude_code', 'Claude · your sign-in'], ['codex_tab', 'Codex · your sign-in']] as const)(
+    'reads each of a %s agent’s picks whole on hover, for a narrow composer that cuts them', async (harness, name) => {
+      renderComposer({ harness });
+      await ready();
+      expect(screen.getByTitle(name)).toHaveTextContent(name);
+      const model = screen.getByRole('combobox', { name: 'Model' });
+      expect(model.title).not.toBe('');
+      expect(model).toHaveTextContent(model.title);
+      expect(within(effort()).getByTitle('High')).toBeVisible();
+    });
+
+  /* happy-dom does no layout, so the rules are locked as written. */
+  it('wraps the picks in a narrow composer, then shortens them with an ellipsis, and never Send', () => {
+    const css = (path: string) => readFileSync(resolve(process.cwd(), 'src/renderer/cowork', path), 'utf8');
+    const chat = css('factory/agent/hosted-chat.css');
+    expect(chat).toMatch(/\n\.factory-hosted-chat__composer \{[^}]*grid-template-columns: minmax\(0, 1fr\);/);
+    expect(chat).toMatch(/\n\.factory-hosted-chat__composer \.composer-toolbar > :has\(> \.harness-menu-trigger\) \{\s+flex-wrap: wrap;\s+\}/);
+    expect(chat).toMatch(/\n\.factory-hosted-chat__composer \.meta-pill,\n\.factory-hosted-chat__composer button\[role="combobox"\] \{\s+min-width: 0;\s+white-space: nowrap;\s+\}/);
+    expect(chat).toMatch(/\n\.factory-hosted-chat__composer \.meta-pill > span:not\(\.sr-only\) \{\s+overflow: hidden;\s+text-overflow: ellipsis;\s+\}/);
+    const app = css('styles/globals.css');
+    expect(app).toMatch(/\n\.composer-toolbar \.meta-pill > \* \{ min-width: 0; \}/);
+    expect(app).toMatch(/\n\.send-slot \{[^}]*flex-shrink: 0;/);
   });
 
   it('locks the coordinator’s picks while it runs, and the picks of an agent that ended for good', async () => {

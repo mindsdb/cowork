@@ -40,6 +40,20 @@ const agentPage = (ask: FactoryAsk = plan, props: Partial<FactoryAskCardsProps> 
 
 afterEach(() => { vi.clearAllMocks(); });
 
+it("shows a refused approval under a plan's one line, and in the card once it opens", () => {
+  const text = /^An approval for this plan came from outside this window/;
+  agentPage({ ...plan, refused_at: plan.opened_at });
+  expect(screen.getByText(text)).toBeVisible();
+  fireEvent.keyDown(screen.getByRole('article'), { key: 'Escape' });
+  const line = screen.getByRole('note');
+  expect(line).toHaveTextContent(text);
+  expect(line).toHaveClass('factory-ask-refused');
+  expect(screen.getByRole('article')).not.toContainElement(line);
+  fireEvent.click(screen.getByRole('button', { name: 'Open the plan' }));
+  expect(screen.getAllByText(text)).toHaveLength(1);
+  expect(screen.getByRole('article')).toContainElement(screen.getByText(text));
+});
+
 describe('the estimate on a plan ask', () => {
   const initial = '2 to 4 h of build after the go';
   const revised = '3 to 6 h of build after the go';

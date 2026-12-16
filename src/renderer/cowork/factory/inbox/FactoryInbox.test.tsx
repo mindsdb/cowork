@@ -138,7 +138,7 @@ async function frame(next: InboxSnapshot, kind = 'ask.opened', data: unknown = {
 }
 
 describe('the side bar', () => {
-  it.each(['Inbox', 'agent tab'])('keeps setup retry in the %s after the answered hand-off closes', async surface => {
+  it.each(['work item page', 'agent tab'])('keeps setup retry in the %s after the answered hand-off closes', async surface => {
     const row = ask('offer', { kind: 'next_agent', work_item_id: workItemUuid(1), session_id: 'a1', opened_seq: 39,
       summary: 'Ready for Answer', handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
       proposal: { flow_agent: 'answer', harness: 'claude_code', launch_mode: 'own_login', model: null,
@@ -150,34 +150,65 @@ describe('the side bar', () => {
         state.open_asks = [];
         return json({ ask_id: row.ask_id, state: 'answered' });
       }
+      /* The go the sidecar saved, which the work item's page reads again once the ask closes. */
+      if (String(url).includes('/launch-opening') && !state.open_asks.length) {
+        return json({ work_item_id: workItemUuid(1), ask_id: 'offer', opened_seq: 39, original_opening: false, state: 'approved',
+          pick: { model: null, effort: null, ultracode: false }, work_kind: 'general', flow_agent: 'answer', start_line: 'Inspect parser.', session_id: null });
+      }
       return prior(url, init);
     });
+    const setupFailed = { code: 'setup_failed', output: 'Checkout needs attention.', timedOut: false } as const;
+    vi.spyOn(factoryLaunch, 'heldSetup').mockImplementation(async () => (refused ? setupFailed : null));
     const current = { sessionId: 'a1', name: 'start-work-1', workItemId: workItemUuid(1), flowAgent: 'start_work', cliVersion: '2.1.322',
       model: null, effort: null, ultracode: false, permissionMode: 'default', cwd: '/work', commit: null, running: true, exitCode: null };
     vi.spyOn(factoryLaunch, 'agents').mockResolvedValue([current]);
     vi.spyOn(factoryLaunch, 'supportsHostedClaude').mockReturnValue(true);
     vi.spyOn(factoryLaunch, 'preflight').mockResolvedValue([]);
+    let refused = false;
     let refuse!: () => void;
     const launch = vi.spyOn(factoryLaunch, 'launch').mockImplementationOnce(() => new Promise(done => {
-      refuse = () => done({ ok: false, refusal: { code: 'setup_failed', output: 'Checkout needs attention.', timedOut: false } });
+      refuse = () => { refused = true; done({ ok: false, refusal: setupFailed }); };
     }));
     function Surface() {
       const inbox = useFactoryInbox({ enabled: true, storeKey: 'test', onOpen: () => {} });
-      return surface === 'Inbox' ? <FactoryInboxMain inbox={inbox} storeKey="test" />
+      return surface === 'work item page' ? <FactoryInboxMain inbox={inbox} storeKey="test" />
         : <FactoryAgentTab sessionId={current.sessionId} receipt={current} inbox={inbox} active
             onOutcome={() => {}} onBack={() => {}} />;
     }
     render(<Surface />);
     await openStream();
+    if (surface === 'work item page') await userEvent.click(await screen.findByRole('button', { name: 'A asks' }));
     const start = await screen.findByRole('button', { name: 'Start' });
     await waitFor(() => expect(start).toBeEnabled());
     await userEvent.click(start);
     await waitFor(() => expect(launch).toHaveBeenCalledOnce());
     await act(async () => refuse());
-    /* The agent tab shows the failed Start as an error row, and Details holds its log and Retry. */
-    if (surface === 'agent tab') await openDetails(/^Error/);
+    /* Each shows the failed Start as an error row, and Details holds its log and Retry. */
+    await openDetails(/^Error/);
     expect(await screen.findByText('Checkout needs attention.')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled();
+  });
+
+  it.each([
+    ['next-agent', { kind: 'next_agent', handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+      proposal: { flow_agent: 'answer', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
+        start_line: 'Inspect parser.', repositories: [], proposed_by_session_id: null, proposed_by_name: null } }, 'Start'],
+    ['sign-off', { kind: 'sign_off', handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true } }, 'Sign off'],
+  ] as const)("lists an open %s ask as its work item's row alone, with its card on the work item's page", async (_kind, fields, action) => {
+    state.open_asks = [ask('offer', { ...fields, work_item_id: workItemUuid(1), session_id: 'a1', opened_seq: 39,
+      summary: 'Ready for Answer' } as Partial<FactoryAsk>)];
+    vi.spyOn(factoryLaunch, 'supportsHostedClaude').mockReturnValue(true);
+    vi.spyOn(factoryLaunch, 'preflight').mockResolvedValue([]);
+    render(<Window storeKey="test" />);
+    await openStream();
+    const main = within(screen.getByRole('main'));
+    const row = within(await main.findByRole('region', { name: 'Needs you' })).getByRole('button', { name: 'A asks' });
+    expect(within(row.closest<HTMLElement>('[data-work-item-id]')!).getByText('1 ask')).toBeVisible();
+    expect(main.queryByRole('article')).toBeNull();
+    expect(main.queryByText('Ready for Answer')).toBeNull();
+    expect(main.queryByRole('button', { name: action })).toBeNull();
+    await userEvent.click(row);
+    expect(await main.findByRole('button', { name: action })).toBeVisible();
   });
 
   describe("a Start that Auto sent and whose launch started no agent", () => {
@@ -238,6 +269,35 @@ describe('the side bar', () => {
       /* The Retry started the agent, so the kept Start leaves. */
       await waitFor(() => expect(screen.queryByText('Checkout needs attention.')).toBeNull());
       expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    });
+
+    it('shows its failure only once its ask closes, since the row lists an open ask', async () => {
+      state.open_asks = [offer];
+      const posted = vi.fn();
+      const prior = vi.mocked(authFetch).getMockImplementation()!;
+      vi.mocked(authFetch).mockImplementation(async (url, init) => {
+        /* The answer and the go's read both fail while the ask is open, so Auto keeps a Start whose ask still waits. */
+        if (url.endsWith('/factory/asks/offer/answer') && init?.method === 'POST') {
+          posted();
+          return json({ detail: 'failed' }, 500);
+        }
+        if (String(url).includes('/launch-opening?ask_id=offer')) return state.open_asks.length ? json({ detail: 'failed' }, 503) : json(savedGo);
+        return prior(url, init);
+      });
+      vi.spyOn(factoryLaunch, 'supportsHostedClaude').mockReturnValue(true);
+      vi.spyOn(factoryLaunch, 'preflight').mockResolvedValue([]);
+      vi.spyOn(factoryLaunch, 'heldSetup').mockResolvedValue(setupFailed);
+      render(<Window storeKey="test" />);
+      await openStream();
+      await waitFor(() => expect(posted).toHaveBeenCalled());
+      await act(async () => { await new Promise(resolve => { setTimeout(resolve, 100); }); });
+      const main = within(screen.getByRole('main'));
+      expect(main.getByRole('button', { name: 'A asks' })).toBeVisible();
+      expect(main.queryByRole('article')).toBeNull();
+      expect(main.queryByText(ANSWER_FAILED)).toBeNull();
+      await frame({ ...state, open_asks: [], as_of_seq: state.as_of_seq + 1 }, 'ask.answered', { ask_id: 'offer', opened_seq: 39, decision: 'start' });
+      expect(await main.findByText('Checkout needs attention.')).toBeVisible();
+      expect(main.getByRole('button', { name: 'Retry' })).toBeVisible();
     });
 
     it('announces changed skill warnings when Auto kept the Start and the saved opening cannot be read', async () => {
@@ -392,7 +452,7 @@ describe('the side bar', () => {
     expect(reads()).toHaveLength(2);
   });
 
-  it('shows the same sign-off in the Inbox and work-item page, and one answer closes both', async () => {
+  it("answers a sign-off on the work item's page, whose row alone lists it in the Inbox", async () => {
     const handoff = ask('signoff', { kind: 'sign_off', session_id: 'a1', work_item_id: workItemUuid(1), opened_seq: 39,
       summary: 'Review the parser change.', handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true } });
     state.open_asks = [handoff];
@@ -407,16 +467,10 @@ describe('the side bar', () => {
     });
     render(<Window />);
     await openStream();
-    expect(await screen.findByRole('button', { name: 'Sign off' })).toBeEnabled();
-    await filterRules();
-    expect(screen.queryByRole('button', { name: 'Sign off' })).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Remove filter: Rules to review' }));
-    for (const tab of [/^Done/, /^Dropped/]) {
+    for (const tab of [/^Open/, /^Done/, /^Dropped/, /^All/]) {
       await userEvent.click(screen.getByRole('tab', { name: tab }));
       expect(screen.queryByRole('button', { name: 'Sign off' })).toBeNull();
     }
-    await userEvent.click(screen.getByRole('tab', { name: /^All/ }));
-    expect(screen.getByRole('button', { name: 'Sign off' })).toBeVisible();
     await userEvent.click(within(group('Needs you')).getByRole('button', { name: /A asks/ }));
     await userEvent.click(await screen.findByRole('button', { name: 'Sign off' }));
     /* The answered sign-off leaves the page for its History. */
@@ -2143,7 +2197,9 @@ it("says the Inbox is loading, or failed with Retry, for a page opened before th
   expect(screen.getByRole('heading', { name: 'Loading the Inbox…' })).toBeVisible();
   rerender(<WorkItemPage entry={undefined} load={{ loading: false, failed: true, snapshot: null, retry }}
     titleOf={() => undefined} models={undefined} />);
-  expect(screen.getByRole('heading', { name: 'Couldn’t load this work item.' })).toBeVisible();
+  /* The alert alone says it, with no title that repeats it. */
+  expect(screen.getAllByText('Couldn’t load this work item.')).toHaveLength(1);
+  expect(screen.queryByRole('heading')).toBeNull();
   expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t load this work item.');
   await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
   expect(retry).toHaveBeenCalledOnce();

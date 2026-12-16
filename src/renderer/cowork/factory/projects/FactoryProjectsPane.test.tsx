@@ -84,8 +84,17 @@ describe('FactoryProjectsPane', () => {
     expect(codingApi.project).toHaveBeenCalledWith('p-alpha');
   });
 
-  it('says so when the user has no project', () => {
+  it("draws its title at the size of Settings' other Factory pages, and its rows in one box", () => {
+    render(<FactoryProjectsPane projects={[alpha, beta]} onOpenProject={vi.fn()} />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Projects' })).toHaveClass('text-[22px]', 'leading-[1.5]', 'font-semibold');
+    const list = screen.getByRole('list');
+    expect(list).toHaveClass('rounded-card', 'border', 'border-solid', 'border-line', 'bg-surface');
+    expect(within(list).getAllByRole('button').map(row => row.getAttribute('aria-label'))).toEqual(['Open alpha', 'Open Beta team']);
+  });
+
+  it('says so when the user has no project, with no empty box', () => {
     render(<FactoryProjectsPane projects={[]} onOpenProject={vi.fn()} />);
     expect(screen.getByText('No projects yet')).toBeInTheDocument();
+    expect(screen.queryByRole('list')).toBeNull();
   });
 });

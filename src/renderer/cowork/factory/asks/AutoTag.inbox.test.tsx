@@ -1,8 +1,9 @@
 /*
- * The Auto tag where the Inbox draws asks: its hand-off card in the list and
- * its row on the work item's page each take the work item's mode from the
- * Inbox's snapshot (FactoryInboxMain), so a switch to Manual takes the tag
- * away from both. The tag's own cases are in AutoTag.test.tsx. This file
+ * The Auto tag where the Inbox draws asks: a hand-off's row on the work
+ * item's page takes the work item's mode from the Inbox's snapshot
+ * (FactoryInboxMain), so a switch to Manual takes the tag away. The Inbox's
+ * list shows the work item's own row, with no card for the hand-off and no
+ * tag. The tag's own cases are in AutoTag.test.tsx. This file
  * mocks the API module, as the Inbox's own tests do, so it stands apart.
  */
 import { act, render, screen, waitFor } from '@testing-library/react';
@@ -69,14 +70,15 @@ function signOffOn(mode: WorkItemMode): InboxSnapshot {
 }
 
 describe('the Auto tag in the Inbox', () => {
-  it("tags the Inbox's hand-off card and the work item page's row from the work item's mode, and drops both tags in Manual", async () => {
+  it("tags the hand-off's row on the work item's page from the work item's mode, drops the tag in Manual, and draws no card in the list", async () => {
     state = signOffOn('auto');
     render(<Inbox />);
     await openStream();
-    await screen.findByRole('button', { name: 'Sign off' });
-    /* The Inbox's card ends its line with the tag. */
-    expect(screen.getByText('Waits on you').closest('.factory-ask__line-row')).not.toBeNull();
-    await userEvent.click((await screen.findAllByRole('button', { name: /A asks/ }))[0]);
+    const title = await screen.findByRole('button', { name: 'A asks' });
+    expect(screen.queryByRole('article')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sign off' })).toBeNull();
+    expect(screen.queryByText('Waits on you')).toBeNull();
+    await userEvent.click(title);
     /* The work item's page shows the sign-off as a row, which shows the tag. */
     await waitFor(() => expect(screen.getByText('Waits on you').closest('.factory-ask-row')).not.toBeNull());
     /* The work item switches to Manual. */

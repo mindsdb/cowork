@@ -106,6 +106,7 @@
     "approvePlan": "批准计划",
     "approvePlanQuestion": "批准{agent}的计划？",
     "estimate": "{low} 至 {high} 小时",
+    "estimateOne": "{hours, plural, other {# 小时}}",
     "noteLimit": "请输入不超过 4,000 个字符。",
     "openWorkItem": "打开工作项",
     "invalidStartLine": "请先编辑启动提示，再启动此代理。",
@@ -340,6 +341,7 @@
     "hunksIncomplete": "冲突预览仅显示部分内容。",
     "answerFailed": "Cowork 无法发送你的答复。",
     "repeated": "{agent} 正在反复发出请求",
+    "repeatedWaiting": "{count, plural, other {有 # 个请求正在等待。每个请求仍需逐一单独答复。}}",
     "kinds": {
       "permission": "权限",
       "question": "问题",

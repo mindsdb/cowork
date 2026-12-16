@@ -33,6 +33,7 @@ import {
   approvePlanLabel, askHeadings, askTabOnly, buildsAfterPlan, draftPrQuestionText, hookPlanWords, hookQuestionHeading, oneLine, oneLineText, showsPlan,
   type AskAgentRow,
 } from './askHeading';
+import { AskRefusal, AskRowRefusal } from './AskRefusal';
 import {
   answerChord, AskDetails, AskRow, AskRowActions, AskRowIcon, clickKeptStart, DetailsActions, isRowKey, isRowStartKey, RowStartButton, StartOffNote,
   useKeptContent,
@@ -1090,6 +1091,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
         <ActionBar className="factory-ask__plan-actions" menuSide="top"
           secondary={{ label: t('asks.plan.openPlan'), outlined: true, onClick: openPlan }} primary={actions.primary} />
       </article>
+      <AskRowRefusal ask={ask} />
     </div>;
   }
   /* An answered page question folds into one line. */
@@ -1119,7 +1121,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
   const noReport = handoff && handoff.kind !== 'plan' && !handoff.report_written && !startDraftShown ? <p>{t('handoff.noReport')}</p> : null;
   const planParts = planShown && ask.parts?.length ? <ol className="list-decimal pl-5">{ask.parts.map((part, index) => <li key={index}>
     <strong>{part.label}</strong><p>{part.behavior}</p>
-    <p>{t('handoff.estimate', { low: part.low_hours, high: part.high_hours })}{part.effort && ' · ' + part.effort}</p>
+    <p>{part.low_hours === part.high_hours ? t('handoff.estimateOne', { hours: part.low_hours })
+      : t('handoff.estimate', { low: part.low_hours, high: part.high_hours })}{part.effort && ' · ' + part.effort}</p>
     {part.repository_ids.length > 0 && <p>{part.repository_ids.join(', ')}</p>}
   </li>)}</ol> : null;
   const notNow = next && openedSeq && open ? () => void send({ decision: 'not_now', opened_seq: openedSeq, memory_level: memoryLevel }) : undefined;
@@ -1262,7 +1265,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
                 {ask.expiry_effect && ((open && ask.expires_at && !tabOnly && !movedOn) || ask.state === 'expired') &&
                   <p className="factory-ask__deadline">{t('asks.expiry.' + ask.expiry_effect)}</p>}
               </>}
-            {open && !ask.sent_at && ask.refused_at && <p role="note" className="factory-ask__refusal">{t(ask.kind === 'plan_review' ? 'asks.planRefused' : 'asks.refused')}</p>}
+            {(!row || detailsOpen) && <AskRefusal ask={ask} />}
             {open && ask.terminal_reason === 'still_asks' && <p>{t('asks.stillAsksInTerminal')}</p>}
             {open && ask.disconnected && <p>{t('asks.reconnecting')}</p>}
             {/* The card links to the earlier ask. A row's Details opens in
@@ -1283,7 +1286,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     const shownText = handoff && !planShown ? summary : hookPlan ? ask.plan || null : null;
     const hookAsked = hookPlan ? planFirstLine(ask.plan ?? '') || planWords?.ready : hookQuestionHeading(ask, t);
     const startLine = ask.proposal?.start_line.trim() ? ask.proposal.start_line : null;
-    const chip = <span className={'factory-answer__chip factory-answer__chip--' + answer.tone}>{answer.text}</span>;
+    const chip = <span className={'factory-answer__chip factory-answer__chip--' + answer.tone} title={answer.text}>{answer.text}</span>;
     const note = sentBackNote ? <p className="factory-answer__note">{t('history.note', { note: sentBackNote })}</p> : null;
     /* Details opens only on an ask with more than its one line to read: a
        hand-off, a plan, or several questions. A
@@ -1428,6 +1431,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
         {buttons}
       </AskRow>
       {untypedAlert && <div className="factory-ask-row__untyped">{untypedAlert}</div>}
+      {!detailsOpen && <AskRowRefusal ask={ask} />}
       <AskDetails open={detailsOpen} onClose={() => setDetailsOpen(false)} title={headings.next ?? label} aside={suggester} subtitle={subtitle}
         content={detailsContent}>
         <div role="presentation" className="contents" onKeyDown={keyDown}>
@@ -1448,8 +1452,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
                   && <span className="factory-ask-details__refused">{t('asks.details.refused', { count: startState.refused })}</span>}
               </button>)}
             </div>}
-            {keptNote}
-            {detailsOpen && autoHold}
+            <div className="factory-ask-details__notes">{keptNote}{detailsOpen && autoHold}</div>
             {proposalShown ? <ProposalStart ask={ask} proposal={proposal.proposal} startable={proposal.startable} route={route ?? undefined}
               refusalNote={launchNote} onAnswer={onAnswer} onOutcome={onOutcome} onStarted={onStarted} onStartRefused={() => setStartRefused(true)}
               ready={startReady} projectId={ask.project_id} recovery={recovery} models={models} modelMeta={modelMeta} onNotNow={notNow}

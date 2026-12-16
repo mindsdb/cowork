@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AntonAgentChat } from './AntonAgentChat';
 import { createAntonTrayQueue } from '../library/antonTrayChat';
@@ -238,7 +238,10 @@ describe("a Factory Anton agent's conversation", () => {
     ], hasMoreMessages: false, messagesCursor: null });
     render(<AntonAgentChat {...props} ended />);
     fireEvent.click(await screen.findByText('Earlier'));
-    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    const again = await screen.findByRole('button', { name: 'Try again' });
+    expect(again).toHaveClass('btn', 'sm');
+    expect(screen.getByRole('alert')).toHaveClass('mx-[22px]', 'bg-danger-bg');
+    fireEvent.click(again);
     expect(await screen.findByText('First page')).toBeVisible();
     expect(api.fetchOlderMessages.mock.calls).toEqual([['s-1', 'older-1'], ['s-1', 'older-1']]);
     expect(api.fetchSessionResult).toHaveBeenCalledTimes(2);
@@ -249,6 +252,8 @@ describe("a Factory Anton agent's conversation", () => {
     api.fetchSessionResult.mockResolvedValue({ status: 'ok', task: { ...task, ...mismatch } });
     render(<AntonAgentChat {...props} />);
     expect(await screen.findByRole('alert')).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveClass('mx-[22px]', 'bg-danger-bg');
+    expect(within(screen.getByRole('alert')).getByRole('button', { name: 'Try again' })).toHaveClass('btn', 'sm');
     expect(screen.queryByText('Start work')).toBeNull();
     expect(api.tailInFlight).not.toHaveBeenCalled();
   });

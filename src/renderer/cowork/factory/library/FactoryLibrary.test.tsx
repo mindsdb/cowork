@@ -1997,12 +1997,15 @@ const DELETE_KEEPS_FILE = 'Cowork removes the page and every version. Your file 
 const DELETE_REMOVES_FILE = 'Cowork removes the page, every version and its file. You can’t undo this.';
 
 /* Deletes the archived page titled `title` from its row and its dialog,
-   which says `body` about the page's file and not the other. */
-async function deleteFromDialog(user: ReturnType<typeof userEvent.setup>, title: string, body: string) {
+   which says `body` about the page's file and not the other, and names the
+   file at `path` only when the file stays. */
+async function deleteFromDialog(user: ReturnType<typeof userEvent.setup>, title: string, body: string, path?: string) {
   await user.click(screen.getByRole('button', { name: 'Delete · ' + title }));
   const dialog = await screen.findByRole('dialog', { name: 'Delete this page for good?' });
   expect(within(dialog).getByText(body)).toBeInTheDocument();
   expect(within(dialog).queryByText(body === DELETE_KEEPS_FILE ? DELETE_REMOVES_FILE : DELETE_KEEPS_FILE)).toBeNull();
+  expect(dialog).toHaveAccessibleDescription([title, body, path].filter(Boolean).join(' '));
+  if (path) expect(within(dialog).getByText(path)).toHaveClass('font-mono', 'break-words');
   await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
 }
 
@@ -2034,11 +2037,11 @@ it('archives pages of the project’s own Library folder, says on Delete for goo
     .toHaveClass('factory-library-row__second'));
   expect(pageRow('made')!.querySelector('.factory-library-row__second')).toBeNull();
   await waitFor(() => expect(screen.getByRole('button', { name: 'Delete · Session store' })).toBeEnabled());
-  await deleteFromDialog(user, 'Session store', DELETE_KEEPS_FILE);
+  await deleteFromDialog(user, 'Session store', DELETE_KEEPS_FILE, 'design/Session store.md');
   await waitFor(() => expect(pageRow('listed')).toBeNull());
   await deleteFromDialog(user, 'Login plan', DELETE_REMOVES_FILE);
   await waitFor(() => expect(pageRow('made')).toBeNull());
-  await deleteFromDialog(user, 'Cookie notes', DELETE_KEEPS_FILE);
+  await deleteFromDialog(user, 'Cookie notes', DELETE_KEEPS_FILE, summary.path);
   await waitFor(() => expect(pageRow('edited')).toBeNull());
   expect(deleteRequests()).toEqual([['listed', { keep_file: true }], ['made', { keep_file: false }], ['edited', { keep_file: true }]]);
   expect(state.pages.map(page => page.page_id)).toEqual(['p1']);
@@ -2106,7 +2109,7 @@ it('turns Delete on for a page just archived once a list read carries the sideca
   expect(screen.getByRole('button', { name: 'Delete · Session store' })).toBeDisabled();
   await act(async () => listRead.resolve());
   await waitFor(() => expect(screen.getByRole('button', { name: 'Delete · Session store' })).toBeEnabled());
-  await deleteFromDialog(user, 'Session store', DELETE_KEEPS_FILE);
+  await deleteFromDialog(user, 'Session store', DELETE_KEEPS_FILE, 'design/Session store.md');
   await waitFor(() => expect(pageRow('listed')).toBeNull());
   expect(deleteRequests()).toEqual([['listed', { keep_file: true }]]);
 });
@@ -2130,7 +2133,7 @@ it('says a Delete found the file changed and kept, and the next Delete says the 
   expect(screen.getByText('Cookie notes')).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'Archived 1' })).toBeInTheDocument();
   await settle();
-  await deleteFromDialog(user, 'Cookie notes', DELETE_KEEPS_FILE);
+  await deleteFromDialog(user, 'Cookie notes', DELETE_KEEPS_FILE, summary.path);
   await waitFor(() => expect(pageRow('edited')).toBeNull());
   expect(screen.queryByText(kept)).toBeNull();
   expect(deleteRequests()).toEqual([['edited', { keep_file: false }], ['edited', { keep_file: true }]]);
@@ -2148,7 +2151,7 @@ it('names no file removal when a Delete that keeps the file fails on it, and off
     ? Promise.resolve(json({ detail: { error: 'page_file_unwritable' } }, 409)) : serve(url, options));
   render(<FactoryLibrary projects={[project]} serverOnline />);
   await user.click(await screen.findByRole('tab', { name: 'Archived 1' }));
-  await deleteFromDialog(user, 'Session store', DELETE_KEEPS_FILE);
+  await deleteFromDialog(user, 'Session store', DELETE_KEEPS_FILE, summary.path);
   expect(await screen.findByText('Couldn’t delete “Session store”.')).toBeInTheDocument();
   expect(screen.queryByText(/couldn’t remove its file/)).toBeNull();
   unwritable = false;

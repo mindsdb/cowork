@@ -234,7 +234,7 @@
   color: var(--ink-2);
   font-size: 12.5px;
 }
-.library-tray-options p, .library-tray-options fieldset { margin: 0; }
+.library-tray-options p { margin: 0; }
 .library-tray-options details, .library-tray-options textarea {
   min-width: 0;
   border: 1px solid var(--line);
@@ -244,11 +244,11 @@
 .library-tray-options summary, .library-tray-options textarea { padding: 6px 8px; }
 .library-tray-options summary { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .library-tray-options summary svg { flex-shrink: 0; margin-left: auto; }
-.library-tray-options fieldset { display: grid; gap: 6px; min-width: 0; padding: 6px; border: 0; }
-.library-tray-options label { display: flex; gap: 6px; align-items: baseline; cursor: pointer; }
-.library-tray-options label:has(:disabled) { color: var(--ink-3); cursor: default; }
-.library-tray-options label small { display: block; font-size: 12px; }
-.library-tray-options .library-tray-intents { display: flex; flex-wrap: wrap; padding: 0; }
+.library-tray-recipients { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 6px; }
+.library-tray-intents { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.library-tray-option { display: flex; gap: 6px; align-items: flex-start; min-width: 0; }
+.library-tray-option > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.library-tray-option small { display: block; font-size: 12px; }
 .library-tray-options textarea { resize: vertical; color: inherit; font: inherit; }
 
 /* Marks stay outside the Markdown tree, just like tray highlights. */

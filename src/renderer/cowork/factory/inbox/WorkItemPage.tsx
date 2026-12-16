@@ -117,6 +117,8 @@ export interface WorkItemPageProps {
      on its Terminal with `terminal`. Absent: the agent opens in the active
      pane through the workspace's agent event. */
   onOpenAgent?: (sessionId: string, options: { terminal: boolean; otherPane: boolean }) => void;
+  /* Goes back a step, from a page whose work item didn't load or is missing. */
+  onBack?: () => void;
   navigationActive?: boolean;
   visible?: boolean;
   connected?: boolean;
@@ -200,16 +202,32 @@ function openAgentFrom(onOpenAgent: WorkItemPageProps['onOpenAgent']): OpenAgent
   };
 }
 
-export function WorkItemPage({ entry, load, ...rest }: WorkItemPageProps) {
+/* A page with no item to show: one line as its title and, unless it loads,
+   Retry and Back under it, on the title's edge. A to-do's page uses it too. */
+export function NoItemPage({ title, load, onBack }: {
+  title: string; load: Pick<InboxLoad, 'loading' | 'retry'> | undefined; onBack: (() => void) | undefined;
+}) {
+  const { t } = useTranslation('factoryInbox');
+  return <div className="w-full">
+    <PageHeader title={title} />
+    {load && !load.loading && <div className="flex flex-wrap items-center gap-2 px-8 max-sm:px-3.5">
+      <Button size="sm" onClick={load.retry}>{t('load.retry')}</Button>
+      {onBack && <Button size="sm" variant="subtle" onClick={onBack}>{t('workspace.back', { ns: 'factory' })}</Button>}
+    </div>}
+  </div>;
+}
+
+export function WorkItemPage({ entry, load, onBack, ...rest }: WorkItemPageProps) {
   const { t } = useTranslation('factoryInbox');
   if (!entry) {
-    const failed = load?.failed && !load.snapshot;
-    const title = load?.loading ? t('load.loading') : failed ? t('workItemPage.loadError') : t('page.missing');
-    return <div className="w-full">
-      <PageHeader title={title} />
-      {failed && <div className="px-8"><Alert variant="danger" role="alert"
-        actions={<Button size="sm" variant="subtle" onClick={load.retry}>{t('load.retry')}</Button>}>{t('workItemPage.loadError')}</Alert></div>}
+    /* A failed read says so once, in the alert, on the edges the page's title takes. */
+    if (load?.failed && !load.snapshot) return <div className="box-border w-full px-8 pt-[max(28px,var(--titlebar-safe-top,0px))] max-sm:px-3.5 max-sm:pt-4">
+      <Alert variant="danger" role="alert" actions={<>
+        <Button size="sm" variant="subtle" onClick={load.retry}>{t('load.retry')}</Button>
+        {onBack && <Button size="sm" variant="subtle" onClick={onBack}>{t('workspace.back', { ns: 'factory' })}</Button>}
+      </>}>{t('workItemPage.loadError')}</Alert>
     </div>;
+    return <NoItemPage title={load?.loading ? t('load.loading') : t('page.missing')} load={load} onBack={onBack} />;
   }
   return <LoadedWorkItemPage entry={entry} load={load} {...rest} />;
 }

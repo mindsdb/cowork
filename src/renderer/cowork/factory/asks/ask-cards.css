@@ -305,12 +305,38 @@ body:not([data-theme="dark"]) .factory-ask .factory-ask__waits { color: var(--in
   border-radius: var(--r-md);
   background: color-mix(in srgb, var(--warning) 8%, var(--surface-0));
 }
-.factory-asks__repeated { display: grid; gap: 6px; justify-items: start; }
-.factory-asks__repeated h3 { margin: 0; font: 600 13px/1.4 var(--font-sans); }
-/* An open card sits in a display: contents wrapper that catches its keys. */
-.factory-asks__repeated .factory-ask { justify-self: stretch; }
-.factory-asks__agent-actions { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
-.factory-asks__agent-actions button:disabled { opacity: 0.5; cursor: default; }
+/* A refused answer under its ask's row or one-line plan, as
+   C-Refusals-Line draws it. The red fill and border are the board's, as a
+   launch refusal's card takes them (launch-checks.css). */
+.factory-ask-refused {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border: 1px solid rgb(239 68 68 / 0.3);
+  border-radius: 8px;
+  background: rgb(239 68 68 / 0.08);
+  color: var(--danger-text);
+  font: 400 12.5px/1.45 var(--font-sans);
+}
+.factory-ask-refused > svg { flex: none; margin-top: 2px; }
+.factory-ask-refused > span { min-width: 0; overflow-wrap: anywhere; }
+/* In the rows' box, the line keeps the row's 12px sides. */
+.factory-ask-rows__list .factory-ask-refused { margin: 0 12px 10px; }
+/* A repeated agent's heading over the one ask its group shows. The column
+   takes the group's width and no more, so a long line gives way inside it. */
+.factory-asks__repeated { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+/* D-AskingRepeatedly: the title over the count, and the two buttons at the
+   right, which wrap under them in a narrow pane. */
+.factory-asks__repeated-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
+.factory-asks__repeated-title { display: grid; flex: 1 1 14rem; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.factory-asks__repeated-title h3 { margin: 0; color: var(--ink); font: 500 13.5px/1.5 var(--font-sans); }
+.factory-asks__repeated-title p { margin: 0; color: var(--ink-3); font: 400 12px/1.5 var(--font-sans); }
+.factory-asks__agent-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 8px; min-width: 0; margin-left: auto; }
+/* The stop's result takes its own line under the buttons, and adds nothing
+   to their width, so a click never moves them. */
+.factory-asks__stop-result { flex: none; width: 0; min-width: 100%; font-size: 12px; text-align: end; }
 
 .factory-handoff__line {
   display: flex;
@@ -604,6 +630,11 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
     max-width: 100%;
   }
   .factory-ask-row__description { flex: 1 0 100%; max-width: none; padding-inline-start: 25px; box-sizing: border-box; }
+  /* A state, such as "Answer this on the agent's page", never shortens, so
+     the buttons move under the line, which keeps room for its words. */
+  .factory-ask-row:has(> .factory-ask-row__state) { flex-wrap: wrap; row-gap: 4px; }
+  .factory-ask-row:has(> .factory-ask-row__state) .factory-ask-row__text { flex-basis: 8rem; }
+  .factory-ask-row:has(> .factory-ask-row__state) .factory-ask-row__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; max-width: 100%; }
 }
 /* An Auto work item's row holds a tag too, which can leave the line no room.
    The line keeps about 5rem beside its tag, and the buttons move as one
@@ -675,9 +706,8 @@ button.factory-ask-row__note:focus-visible { outline: 2px solid var(--accent); o
 .factory-ask-details, .factory-ask-details__content { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
 .factory-ask-details__holder { display: none; }
 .factory-ask-details__title { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.3; }
-/* A repeated agent's heading and its Stop now sit in the list above its row. */
-.factory-ask-rows__list .factory-asks__repeated > h3 { margin: 0; padding: 8px 12px 0; font-size: 12px; }
-.factory-ask-rows__list .factory-asks__agent-actions { padding: 4px 12px 0; }
+/* A repeated agent's heading and its buttons sit in the list above its row. */
+.factory-ask-rows__list .factory-asks__repeated-head { padding: 10px 12px 0; }
 .factory-ask.factory-ask--details {
   display: flex;
   flex: 1 1 auto;
@@ -712,6 +742,11 @@ button.factory-ask-row__note:focus-visible { outline: 2px solid var(--accent); o
 .factory-ask-details__tab[aria-selected="true"] { border-color: var(--ink-5); background: var(--surface-3); color: var(--ink); }
 .factory-ask-details__tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .factory-ask-details__refused { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: 6px; color: var(--danger-text); font-size: 11.5px; }
+/* A kept Start's failure and why Auto held the start, between the tabs and
+   the panel, at the panel's own margin. */
+.factory-ask-details__notes { display: grid; flex: none; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 14px 18px 0; }
+.factory-ask-details__notes:empty { display: none; }
+.factory-ask-details__notes > .factory-ask__link { justify-self: start; }
 .factory-ask-details__start { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
 .factory-ask-details__panel {
   display: grid;
@@ -770,28 +805,41 @@ button.factory-ask-row__note:focus-visible { outline: 2px solid var(--accent); o
    one line each, as RT2-After-Fold-v4 draws them: the time, the kind, what
    was asked, the answer, and Details. A Send back's note sits under its
    answer. */
-.factory-answers { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.factory-answers { display: flex; flex-direction: column; min-height: 0; container: factory-answers / inline-size; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .factory-answers__head { display: flex; align-items: baseline; gap: 6px; margin: 0; padding: 14px 16px; border-bottom: 1px solid var(--surface-3); font-size: 13px; font-weight: 600; }
 .factory-answers__head span { color: var(--ink-3); font-size: 12px; font-weight: 400; }
-.factory-answers__list { min-height: 0; overflow-y: auto; }
+/* The list owns the columns and each row takes them (subgrid), so the rows
+   stay in line. The time's column fits its longest text, up to a width that
+   holds a date and a time. The answer's stops at 280px, and the question
+   keeps at least 9rem. */
+.factory-answers__list {
+  --factory-answer-kind: 96px;
+  display: grid;
+  grid-template-columns: fit-content(160px) var(--factory-answer-kind) minmax(9rem, 1fr) fit-content(280px) minmax(64px, auto);
+  align-content: start;
+  column-gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+}
 .factory-answers__list > * + * { border-top: 1px solid var(--surface-3); }
 .factory-answers__status { display: flex; align-items: center; gap: 10px; margin: 0; padding: 14px 16px; color: var(--ink-3); font-size: 13px; }
 .factory-answers__more { padding: 8px 16px 12px; border-top: 1px solid var(--surface-3); }
 .factory-answer {
   display: grid;
-  grid-template-columns: 76px 96px minmax(0, 1fr) minmax(0, max-content) minmax(64px, auto);
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: start;
-  gap: 12px;
+  row-gap: 12px;
   padding: 12px 16px;
   font-size: 13px;
 }
 /* A work item's History names each row's agent above its kind. The " · "
    between them stays for a screen reader. */
-.factory-answers--agents .factory-answer { grid-template-columns: 76px 132px minmax(0, 1fr) minmax(0, max-content) minmax(64px, auto); }
+.factory-answers--agents .factory-answers__list { --factory-answer-kind: 132px; }
 .factory-answers--agents .factory-answer__kind { display: grid; gap: 2px; }
 .factory-answers--agents .factory-answer__kind > span { overflow: hidden; text-overflow: ellipsis; }
 .factory-answers--agents .factory-answer__sep { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.factory-answer__time { color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.factory-answer__time { overflow: hidden; color: var(--ink-3); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
 .factory-answer__kind { overflow: hidden; color: var(--ink-3); text-overflow: ellipsis; white-space: nowrap; }
 .factory-answer__agent { color: var(--ink-2); }
 .factory-answer__sep { color: var(--ink-3); }
@@ -821,4 +869,13 @@ button.factory-ask-row__note:focus-visible { outline: 2px solid var(--accent); o
 .factory-answer__chip--refused { background: var(--danger-bg); color: var(--danger-text); }
 .factory-answer__note { margin: 0; color: var(--ink-3); font-size: 12px; }
 .factory-answer .btn { justify-self: end; }
+/* In a narrow pane the question takes a second line, beside Details, and the
+   time, the kind and the answer keep the first. */
+@container factory-answers (max-width: 639px) {
+  .factory-answers__list { grid-template-columns: fit-content(160px) minmax(0, 1fr) fit-content(45%); }
+  .factory-answer { row-gap: 6px; }
+  .factory-answer__asked { grid-column: 1 / 3; grid-row: 2; }
+  .factory-answer__chip { grid-column: 3; grid-row: 1; }
+  .factory-answer > :last-child { grid-column: 3; grid-row: 2; }
+}
 .factory-answer__footer { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--surface-3); color: var(--ink-3); font-size: 12px; }

@@ -356,7 +356,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       if (engine || harness === 'anton') setSelected('chat');
     }} />}
     {!terminalAlone && (row || accepted) && !row?.records_deleted && <PinnedAgentSkills sessionId={sessionId} ended={row?.group === 'ended'} launchSeq={hosted?.launchSeq} />}
-    {(terminalAlone || selected === 'terminal') && !hasTerminal && <p role="status">{t('agent.terminalUnavailable')}</p>}
+    {(terminalAlone || selected === 'terminal') && !hasTerminal && <p role="status" className="factory-agent-tab__empty">{t('agent.terminalUnavailable')}</p>}
     <Tabs value={view} onValueChange={value => {
       if (value === 'chat' || value === 'terminal' || value === 'messages' || value === 'history') setSelected(value);
     }} className="flex min-h-0 flex-1 flex-col">
@@ -402,10 +402,10 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       </TabPanel>}
       {hasTerminal && <TabPanel value="terminal" keepMounted={terminalKept} className="factory-agent-tab__terminal-panel flex flex-1 flex-col [&[hidden]]:hidden">
         {terminalKept && hosted && <HostedAgentTerminal key={recordsCleared ? 'cleared' : 'kept'} agent={hosted} startAgain={trustStep ? startAgain : undefined} focused={focused && terminalVisible} />}
-        {!hosted && registry === 'loading' && <p role="status">{t('loading', { ns: 'factoryLibrary' })}</p>}
+        {!hosted && registry === 'loading' && <p role="status" className="factory-agent-tab__empty">{t('loading', { ns: 'factoryLibrary' })}</p>}
         {stoppedTrustStep !== null && <TrustStep startAgain={startAgain} resumes={stoppedTrustStep.intent === 'resume'} />}
-        {!hosted && registry === 'loaded' && stoppedTrustStep === null && <p role="status">{t('agent.terminalUnavailable')}</p>}
-        {registry === 'failed' && <Alert role="alert" variant="danger"
+        {!hosted && registry === 'loaded' && stoppedTrustStep === null && <p role="status" className="factory-agent-tab__empty">{t('agent.terminalUnavailable')}</p>}
+        {registry === 'failed' && <Alert role="alert" variant="danger" className="mx-[22px] mt-3"
           actions={<Button size="sm" onClick={retry}>{t('launch.retry')}</Button>}>{t('load.error', { ns: 'factoryAgents' })}</Alert>}
         {/* An approved plan's input that came back unsent, what became of the
             messages Chat typed into the agent's tab, and what waits to be

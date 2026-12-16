@@ -12,7 +12,7 @@ import { codingApi } from '../../code/api';
 import { canonicalCodingModel, DEFAULT_CODING_AGENT_MODEL } from '../../code/defaults';
 import { modelLabel } from '../../lib/settingsTransform';
 import { isFrozenAlias } from '../../lib/modelCatalog';
-import ModelSelect from '../../components/ModelSelect';
+import ModelSelect, { type ModelSelectOption } from '../../components/ModelSelect';
 import Menu, { type MenuItem } from '../../components/ui/Menu';
 import Button from '../../components/ui/Button';
 import Switch from '../../components/ui/Switch';
@@ -238,7 +238,7 @@ export function EffortPill({ label, labelledBy, shown, selected, suggested, tip,
     <Menu ariaLabel={label} side="bottom" items={items}
       trigger={<button type="button" className="meta-pill whitespace-nowrap" disabled={disabled}
         aria-label={labelledBy ? undefined : label} aria-labelledby={labelledBy} aria-describedby={description}>
-        <span>{shown}</span>
+        <span title={shown}>{shown}</span>
         {suggested && <SuggestedTag tip={tip} />}<ChevronDown size={12} aria-hidden />
       </button>} />
     {/* The button's description: hidden, so it stays out of the button's own text. */}
@@ -430,6 +430,8 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
   const listedCodexModels = codexModels ?? [];
   const tabOptions = [...listedCodexModels.map(({ id, name }) => ({ value: id, label: name, maker: 'openai' })),
     ...(pick.model && !listedCodexModels.some(({ id }) => id === pick.model) ? [{ value: pick.model, label: modelLabel(pick.model) }] : [])];
+  const modelOptions: ModelSelectOption[] = anton ? buildModelPickerOptions(antonModels, modelMeta) : engine ? engineOptions : tab ? tabOptions
+    : Array.from(ids, ([value, label]) => ({ value, label, maker: 'anthropic' }));
   const running = fixedHarness || harnessLocked;
   const context = settings ? 'settings' : running ? 'running' : 'start';
   const levels = effortLevels(pick, modelMeta, context, codexModels);
@@ -450,7 +452,7 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
   return <>
     {harnessLocked && <span className={'meta-pill harness-menu-trigger' + (compact ? ' whitespace-nowrap' : '')}>
       <span className="sr-only">{t('composer.agents', { ns: 'chat' })}</span>{' '}
-      <span>{t('harnessMenu.' + harnessPath)}</span>
+      <span title={t('harnessMenu.' + harnessPath)}>{t('harnessMenu.' + harnessPath)}</span>
     </span>}
     {!fixedHarness && !harnessLocked && <HarnessMenu agent={agent}
       availability={startHarnessAvailability(supported, engineSupported, codexTab)}
@@ -465,9 +467,11 @@ export function StartPicks({ agent, pick, onChange, supported, engineSupported =
       aria-describedby={modelTagged ? modelDescription : undefined}
       value={pick.model ?? DEFAULT} disabled={modelEffortDisabled}
       onOpenChange={settings ? open => { setModelMenuOpen(open); if (open) setCatalogFailed(false); } : undefined}
+      // A running agent's composer can cut the model's name while its menu is off.
+      title={harnessLocked ? modelOptions.find(({ value }) => value === pick.model)?.label : undefined}
       // An unset pick names itself "Model"; its menu still offers "Default model".
       options={[...((!running || settings || (harnessLocked && !pick.model)) ? [{ value: DEFAULT, label: t('startBox.defaultModel'), triggerLabel: t('startBox.model'), pin: 'top' as const }] : []),
-        ...(anton ? buildModelPickerOptions(antonModels, modelMeta) : engine ? engineOptions : tab ? tabOptions : Array.from(ids, ([value, label]) => ({ value, label, maker: 'anthropic' }))),
+        ...modelOptions,
         ...(settings ? [{ value: '__custom__', label: t('workPicks.otherModel'), pin: 'bottom' as const }] : [])]}
       onValueChange={value => {
         if (settings && value === '__custom__') {

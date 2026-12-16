@@ -3,7 +3,7 @@
  * messages area with a line for each agent the user started from its
  * proposals, its replies and its own asks, what its session shows as an
  * agent's Chat does (the prompts it got, its tool steps and its answers), its
- * change cards, which stay after it ends, and Cowork's own composer with the
+ * rule and change cards, which stay after it ends, and Cowork's own composer with the
  * coordinator's picks, on Claude Code or the user's own Codex. The messages
  * and the composer share one centered column. The canvas boards R6-A,
  * C-Change, D-CoordCards and ST-Panels draw it.
@@ -46,6 +46,8 @@ import { useSessionEvents, type StorePosition } from '../agent/useSessionEvents'
 import { changeTitles } from '../asks/changeCard';
 import { CoordinatorChangeCard } from '../asks/CoordinatorChangeCard';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
+import { RuleCard } from '../asks/RuleCard';
+import { askProjectionKey } from '../asks/types';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { writerSession } from '../library/trayModel';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
@@ -76,6 +78,8 @@ export interface CoordinatorPanelProps extends StartCatalog {
   serverOnline: boolean;
   /* Opens a findings page at a question's line, for the coordinator's page questions. */
   onOpenPage?: OpenLibraryTab;
+  /* Opens the Memories page, for the coordinator's rule cards. */
+  onOpenMemories?: () => void;
   /* The chat is the visible section of its page. A panel drawn alone is. */
   active?: boolean;
 }
@@ -165,12 +169,12 @@ export function CoordinatorPanel(props: CoordinatorPanelProps) {
   return <CoordinatorChat key={JSON.stringify([props.storeKey, props.projectId])} view={view} {...props} />;
 }
 
-export function CoordinatorChat({ view, storeKey, projectId, projectName, serverOnline, models, modelMeta, onOpenPage, active = true }:
+export function CoordinatorChat({ view, storeKey, projectId, projectName, serverOnline, models, modelMeta, onOpenPage, onOpenMemories, active = true }:
   CoordinatorPanelProps & { view: CoordinatorView }) {
   const { t } = useTranslation('factory');
   const { t: writer } = useTranslation('factoryLibrary');
   /* The asks' stream also tells the panel when to read the coordinator again. */
-  const { asks, answer, error: streamDown, snapshot } = useFactoryAsks(storeKey, { onStoreMoved: view.reload });
+  const { asks, answer, undoRuleSave, error: streamDown, snapshot } = useFactoryAsks(storeKey, { onStoreMoved: view.reload });
   const queue = useSendQueueStore();
   /* Text that came back from the queue, appended to the box's draft. */
   const [prefill, setPrefill] = useState<{ text: string; bump: number; append: true } | null>(null);
@@ -404,15 +408,28 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
     view.retry();
   }
 
-  /* The change card has its own place below, so it stays after its coordinator ends. */
+  /* The rule and change cards have their own places below, so they stay after their coordinator ends. */
   const ownAsks = session ? asks.filter(ask => ask.session_id === session.session_id
-    && !isOneOf(COORDINATOR_LIFECYCLE_KINDS, ask.kind) && ask.kind !== 'work_item_change') : [];
+    && !isOneOf(COORDINATOR_LIFECYCLE_KINDS, ask.kind) && ask.kind !== 'work_item_change' && ask.kind !== 'rule_proposal') : [];
+  /* A rule card shows while it waits, and after a save while its Undo holds,
+     for this coordinator and the project's earlier ones. */
+  const ruleAsks = asks.filter(ask => ask.kind === 'rule_proposal' && (ask.state === 'open' || ask.undoAvailable)
+    && ask.project_id === projectId && ask.storeEpoch === snapshot?.epoch && ask.session_id !== null
+    && (ask.session_id === sessionId || writerSession(snapshot, ask.session_id)?.flow_agent === 'coordinator'));
+  /* A fact names its repository by as much of its key as tells it from the
+     other repositories of the project's work items. */
+  const repositoryKeys = ruleAsks.length === 0 ? [] : [...new Set((snapshot?.work_items ?? []).filter(item => item.project_id === projectId)
+    .flatMap(item => item.repositories.flatMap(row => row.tier_key ? [row.tier_key] : [])))];
   /* One card per ask: the answered copy from the snapshot's recent cards,
      which comes later in the list, takes the place of the one the stream closed. */
   const changeCards = [...new Map(asks.filter(ask => ask.kind === 'work_item_change' && ask.project_id === projectId)
     .map(ask => [ask.ask_id, ask])).values()].sort((a, b) => Date.parse(a.opened_at) - Date.parse(b.opened_at));
   const showReconnecting = reconnecting && view.load.status !== 'failed';
-  const quiet = ownAsks.length === 0 && changeCards.length === 0;
+  const quiet = ownAsks.length === 0 && ruleAsks.length === 0 && changeCards.length === 0;
+  /* A card's coordinator has ended once the panel runs another one or none, which the panel reads again as
+     a coordinator ends, before the snapshot may list it as ended. */
+  const hasEnded = (id: string | null) => (loaded !== null && id !== sessionId)
+    || (snapshot !== null && !snapshot.sessions.some(row => row.session_id === id && row.group !== 'ended'));
 
   return <div ref={panel} tabIndex={-1} role="region" aria-label={agent} className="flex h-full min-h-0 flex-col focus:outline-none">
     {/* Mounted throughout, so a screen reader hears the line when it comes. */}
@@ -454,11 +471,11 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
           Open the agent. */}
       {session && ownAsks.length > 0 && <FactoryAskCards asks={ownAsks} inAgentView onAnswer={answer} onOpenTerminal={openFactoryAgentTerminal}
         onOpenPage={onOpenPage} agentRow={() => ({ name: session.name, flow_agent: 'coordinator' })} />}
-      {/* A card's coordinator has ended once the panel runs another one or none, which the panel reads again as
-          a coordinator ends, before the snapshot may list it as ended. */}
+      {ruleAsks.map(ask => <RuleCard key={JSON.stringify([ask.storeEpoch, askProjectionKey(ask)])} ask={ask} onAnswer={answer}
+        onUndo={undoRuleSave} onOpenMemories={onOpenMemories} agentName={agent} agentEnded={hasEnded(ask.session_id)}
+        repositoryKeys={repositoryKeys} />)}
       {changeCards.map(card => <CoordinatorChangeCard key={card.ask_id} ask={card} onAnswer={answer} titleOf={titleOf} entries={entries}
-        coordinatorEnded={(loaded !== null && card.session_id !== sessionId)
-          || (snapshot !== null && !snapshot.sessions.some(row => row.session_id === card.session_id && row.group !== 'ended'))} />)}
+        coordinatorEnded={hasEnded(card.session_id)} />)}
     </ChatScroller>
     <footer data-start={startable || undefined}
       className={COLUMN + ' factory-coordinator-foot flex flex-col gap-2 pb-[18px] pt-2.5 [--composer-max-width:720px]'}>
@@ -536,7 +553,7 @@ function SessionMessages({ sessionId, harness, lines, sender, quiet, recordsDele
   harness: HostedHarness;
   lines: readonly PanelLine[];
   sender: string;
-  /* No ask or change card shows under the messages. */
+  /* No ask, rule card or change card shows under the messages. */
   quiet: boolean;
   /* The coordinator row's records_deleted; null before the row loads. */
   recordsDeleted: boolean | null;

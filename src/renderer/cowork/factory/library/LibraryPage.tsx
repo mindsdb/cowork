@@ -871,8 +871,8 @@ export function LibraryPage({
     const diffInPage = view === 'page' ? pageDiff : null;
     const panelLabel = t('pageView.panel');
 
-    /* One line for the title, which ends in an ellipsis, then the kind, and
-       Mark unread and the switch at the row's end. */
+    /* The title, which wraps when it is longer than its room, then the kind,
+       and Mark unread and the switch at the row's end. */
     const titleRow = <div className="library-page-title">
       <span className="library-page-title__lead">
         <h1 className="library-page-title__name" title={summary.title}>{summary.title}</h1>

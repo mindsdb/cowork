@@ -2,7 +2,6 @@ import { useEffect } from 'react';
 import type { ComponentProps } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import type { ArtifactViewerArtifact } from '../../components/artifact';
-import Button from '../../components/ui/Button';
 import { FactoryInboxMain, InboxEntriesProvider, InboxSnapshotProvider, WorkItemOpenerProvider } from '../inbox/FactoryInbox';
 import type { FactoryInbox, InboxView } from '../inbox/useFactoryInbox';
 import { FactoryAgentsView } from '../agents/FactoryAgentsView';
@@ -90,18 +89,13 @@ export function FactoryViewContent({ route, context, inbox, keysActive, storeKey
   switch (route.kind) {
     case 'inbox':
     case 'workItem':
-      return <><FactoryInboxMain inbox={{ ...inbox, view: inboxViewFor(route, inbox.view, load.snapshot?.epoch), showItem: onItem,
+      return <FactoryInboxMain inbox={{ ...inbox, view: inboxViewFor(route, inbox.view, load.snapshot?.epoch), showItem: onItem,
         showList: inbox.showList,
         showTab: tab => open({ kind: 'inbox', listTab: tab }) }}
         models={models} modelMeta={modelMeta} onStarted={startProps.onStarted} onOpenPage={onPage} navigationActive={context.active && keysActive}
         onOpenAgent={(id, { terminal, otherPane }) => open({ kind: 'agent', id, ...(terminal && { section: 'terminal' as const }) }, { otherPane })}
-        projectName={projectName} storeKey={storeKey} onOpenMemories={onOpenMemories}
-        visible={visible && keysActive} connected={serverOnline && !load.stale && !load.failed} />
-        {isItem && (itemOutcome === 'missing' || itemOutcome === 'error') && <div className="factory-workspace__view-actions">
-          <Button size="sm" onClick={load.retry}>{t('load.retry', { ns: 'factoryInbox' })}</Button>
-          <Button size="sm" variant="subtle" onClick={back}>{t('workspace.back')}</Button>
-        </div>}
-      </>;
+        projectName={projectName} storeKey={storeKey} onOpenMemories={onOpenMemories} onBack={back}
+        visible={visible && keysActive} connected={serverOnline && !load.stale && !load.failed} />;
     case 'agents':
       return <FactoryAgentsView load={load} storeKey={storeKey} serverOnline={serverOnline} projectName={projectName} onOpenAgent={onAgent}
         onOpenPage={onPage} onOpenArtifact={onOpenArtifact} onOpenWorkItem={onItem} models={models} onOpenCoordinator={onCoordinator} canOpenCoordinator={canOpenCoordinator} revealAgent={context.active && keysActive ? route.revealAgent : undefined}
@@ -109,7 +103,7 @@ export function FactoryViewContent({ route, context, inbox, keysActive, storeKey
     case 'coordinator':
       return route.projectId && <CoordinatorPage route={route} projectId={route.projectId} projectName={projectName?.(route.projectId)}
         storeKey={storeKey} serverOnline={serverOnline} inbox={{ ...inbox, showItem: onItem }} models={models} modelMeta={modelMeta}
-        onOpenPage={onPage} active={visible && keysActive} focused={context.active && keysActive} onBack={back} onOutcome={report}
+        onOpenPage={onPage} onOpenMemories={onOpenMemories} active={visible && keysActive} focused={context.active && keysActive} onBack={back} onOutcome={report}
         onOpenHarness={harness => open({ kind: 'agents', harnessFilter: { harness } })} />;
     case 'agent':
       return route.id && <FactoryAgentTab sessionId={route.id} navigation={route} section={route.section} notification={route.notification} active={visible && keysActive} focused={context.active && keysActive}

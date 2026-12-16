@@ -465,8 +465,8 @@ body[data-theme="dark"] .factory-row + .factory-row {
 }
 /* The row's time column: 112px, the time against its right end on one
    line, which holds "today, 12:59 PM" and its icon in every locale. A
-   longer time, such as a to-do's "added today, 9:02 PM" in French, ends in
-   an ellipsis, and its hover holds the full date. */
+   longer time ends in an ellipsis, and its hover holds the full date, unless
+   its list lets the column grow, as the Work items list does. */
 .factory-row__time {
   display: flex;
   flex: none;

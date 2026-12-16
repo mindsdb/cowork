@@ -122,7 +122,7 @@ function PageProperties({ summary, writer, writerContext, versions, labels }: Pa
         {sessionId
           ? <button type="button" className="library-props__link" onClick={() => openFactoryAgentPage(sessionId)}>{shownWriter}</button>
           : <span className="library-props__text">{shownWriter}</span>}</dd>
-      {writerContext && <><dt className="sr-only">{t('trayDelivery.context')}</dt><dd className="col-start-2"><small>{writerContext}</small></dd></>}
+      {writerContext && <><dt className="sr-only">{t('trayDelivery.context')}</dt><dd className="col-start-2"><small className="library-props__sentence">{writerContext}</small></dd></>}
     </>}
     <dt>{t('pageView.version')}</dt>
     <dd><span className="library-props__text">{t('history.version', { version: summary.head_version })}</span>

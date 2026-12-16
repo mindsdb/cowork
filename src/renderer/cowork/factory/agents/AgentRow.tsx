@@ -222,10 +222,12 @@ function stateInk(agent: InboxAgent, needsYou = agent.group === 'needs_you'): st
 
 /* The state column: the state's word, then the one time, with the full date
    and time on hover. The word is a span, since the dark theme draws every
-   <b> in the first ink, whatever its class. */
-function StateCell({ state, ink }: { state: StateTime; ink: string }) {
+   <b> in the first ink, whatever its class. An agent at a usage limit may say
+   when it last sent anything (rowStateTime), so its cell can grow past the
+   column (agents-list.css). */
+function StateCell({ agent, state, ink }: { agent: InboxAgent; state: StateTime; ink: string }) {
   const { t } = useTranslation('factoryAgents');
-  return <span className="factory-agents__state" title={state.title}>
+  return <span className={cn('factory-agents__state', agent.line_code === 'limit_reached' && 'factory-agents__state--limited')} title={state.title}>
     <span className={cn('factory-agents__word', ink)}>{state.word}</span>{t('row.separator')}{state.time}
   </span>;
 }
@@ -378,7 +380,7 @@ export function AgentRow({
     name={<button type="button" data-item-activator className="factory-agents__name" onClick={open} title={title}
       aria-label={rowLabel({ title, state, step: stepWords, picks })}>{title}</button>}
     context={<>
-      <StateCell state={state} ink={quiet ? 'text-ink-3' : stateInk(agent)} />
+      <StateCell agent={agent} state={state} ink={quiet ? 'text-ink-3' : stateInk(agent)} />
       <span className="factory-agents__step">
         {stepWords && <span className="factory-agents__step-text">{stepWords}</span>}
         {attempts.length > 0 && <Button size="xs" className="factory-agents__attempts" aria-expanded={attemptsOpen}
@@ -458,7 +460,7 @@ export function AttemptRow({ rowRef, attempt, stepTitle, end, listId, cost, show
     name={<button type="button" data-item-activator className="factory-agents__name" onClick={open}
       aria-label={[stepTitle, rowLabel({ title: name, state, step: reason, picks: null }), price].filter(Boolean).join(' · ')}>{name}</button>}
     context={<>
-      <StateCell state={state} ink={stateInk(agent)} />
+      <StateCell agent={agent} state={state} ink={stateInk(agent)} />
       <span className="factory-agents__step">
         {reason && <span className="factory-agents__reason">{reason}</span>}
         {end?.note && <span className="factory-agents__step-text">{t('attempts.note', { note: end.note })}</span>}
@@ -530,7 +532,7 @@ export function CoordinatorRow({
       </button>
       : <span data-item-activator tabIndex={-1}>{title}</span>}
     context={<>
-      <StateCell state={state} ink={stateInk(agent, changeWaits || agent.group === 'needs_you')} />
+      <StateCell agent={agent} state={state} ink={stateInk(agent, changeWaits || agent.group === 'needs_you')} />
       <span className="factory-agents__step">
         {projectWords && <span className="factory-agents__step-text">{projectWords}</span>}
       </span>

@@ -3,6 +3,7 @@ import {
   type ReactElement, type ReactNode, type Ref,
 } from 'react';
 import { Archive, Check, Folder, ListTodo } from 'lucide-react';
+import { Dialog } from '@base-ui/react/dialog';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { CollectionState } from '../../components/collection';
@@ -340,17 +341,21 @@ interface DeleteConfirmProps {
   onDelete: (page: PageSummary) => void;
 }
 
-/* Asks before Delete removes an archived page for good. */
+/* Asks before Delete removes an archived page for good. A delete that leaves
+   the file shows the file's path. The body is the dialog's description, so a
+   screen reader says which page goes and which file stays. */
 function DeleteConfirm({ page, onCancel, onDelete }: DeleteConfirmProps) {
   const { t } = useTranslation('factoryLibrary');
   const titleId = useId();
+  const scope = deleteScope(page);
   return <Modal open onClose={onCancel} size="sm" width="min(480px, 92vw)" labelledBy={titleId}>
     <ModalHeader id={titleId} title={t('archived.deleteTitle')} onClose={onCancel} />
     <ModalBody>
-      <div className="grid gap-[10px]">
+      <Dialog.Description render={<div className="grid grid-cols-1 gap-[10px]" />}>
         <p className="m-0 truncate font-body font-semibold text-ink">{page.title}</p>
-        <p className="m-0 font-body text-ink-2">{t(DELETE_BODIES[deleteScope(page)])}</p>
-      </div>
+        <p className="m-0 font-body text-ink-2">{t(DELETE_BODIES[scope])}</p>
+        {scope === 'page_keeps_file' && <p className="m-0 break-words font-mono text-[11.5px] text-ink-3">{page.path}</p>}
+      </Dialog.Description>
     </ModalBody>
     <ModalFooter>
       <Button variant="subtle" onClick={onCancel}>{t('archived.cancel')}</Button>

@@ -466,6 +466,8 @@ describe('an agent in the workspace', () => {
     view.rerender(<FactoryAgentTab {...props} section="terminal" receipt={AGENT} />);
     expect(await screen.findByText('This agent’s Terminal is unavailable.')).toBeVisible();
     expect(screen.queryByTestId('terminal')).toBeNull();
+    /* The page's 22px margin, which agent-page.css gives this class. */
+    expect(screen.getByText('This agent’s Terminal is unavailable.')).toHaveClass('factory-agent-tab__empty');
   });
 
   it('honors an opened broadcast received during an older registry lookup', async () => {

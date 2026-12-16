@@ -9,6 +9,8 @@ import { localFileAttachments } from '../../lib/localFileAttachments';
 import { resolveComposerAttachmentsForSend } from '../../lib/resolveComposerAttachments';
 import ChatView from '../../views/ChatView';
 import Composer from '../../components/Composer';
+import Alert from '../../components/ui/Alert';
+import Button from '../../components/ui/Button';
 import { StartPicks } from '../start/StartPicks';
 import { ReclaimWorktree, useWorktreeAuthority } from '../start/WorktreeCheck';
 import { writesCode } from '../../../../shared/factory-worktree';
@@ -285,15 +287,15 @@ export function AntonAgentChat({ sessionId, projectId, active, ended, stopped, o
   const project = task && { id: projectId, name: task.projectName, path: task.projectPath };
   const selected = pick ?? { harness: 'anton', model: task?.model ?? null, effort: task?.reasoningEffort ?? null, ultracode: false };
   return <section className="flex min-h-0 flex-1 flex-col" aria-label={name}>
-    {error && <p role="alert">{error}{' '}
-      {phase === 'missing' && onOpenWorkItem
-        ? <button type="button" className="factory-ask__link" onClick={onOpenWorkItem}>{t('handoff.openWorkItem')}</button>
-        : <button type="button" className="factory-ask__link" onClick={() => setRetry(n => n + 1)}>{t('startBox.retry')}</button>}</p>}
-    {stopFailed && <p role="alert">{t('tasks.stopFailed', { ns: 'app' })}</p>}
-    {reopenNotice && <p role="alert">{reopenNotice}</p>}
-    {failedCursor && failedCursor === task?.messagesCursor && <p role="alert">{t('tasks.loadEarlierFailed', { ns: 'app' })}{' '}
-      <button type="button" className="factory-ask__link" disabled={loadingEarlier}
-        onClick={() => loadEarlier({ cursor: failedCursor })}>{t('startBox.retry')}</button></p>}
+    {error && <Alert role="alert" variant="danger" className="mx-[22px] mt-3" actions={phase === 'missing' && onOpenWorkItem
+      ? <Button size="sm" onClick={onOpenWorkItem}>{t('handoff.openWorkItem')}</Button>
+      : <Button size="sm" onClick={() => setRetry(n => n + 1)}>{t('startBox.retry')}</Button>}>{error}</Alert>}
+    {stopFailed && <Alert role="alert" variant="danger" className="mx-[22px] mt-3">{t('tasks.stopFailed', { ns: 'app' })}</Alert>}
+    {reopenNotice && <Alert role="alert" variant="danger" className="mx-[22px] mt-3">{reopenNotice}</Alert>}
+    {failedCursor && failedCursor === task?.messagesCursor && <Alert role="alert" variant="danger" className="mx-[22px] mt-3"
+      actions={<Button size="sm" disabled={loadingEarlier} onClick={() => loadEarlier({ cursor: failedCursor })}>{t('startBox.retry')}</Button>}>
+      {t('tasks.loadEarlierFailed', { ns: 'app' })}
+    </Alert>}
     {task && <ChatView pane task={task} project={project} agentLabel={name} projectedQuestionIds={projectedQuestionIds}
       onLoadEarlierMessages={loadEarlier} loadingEarlierMessages={loadingEarlier} worktreeSessionId={sessionId} />}
     {writing && !ended && <ReclaimWorktree sessionId={sessionId} name={name} call={authority.call} refresh={authority.refresh} />}
