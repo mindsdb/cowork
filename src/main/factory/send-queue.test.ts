@@ -563,123 +563,12 @@ describe('the type IPC', () => {
     expect(queuedWrites.every(call => (call.body as SendRecordWrite).text === null && (call.body as SendRecordWrite).ask_id === 'kept-1')).toBe(true);
   });
 
-  /* A restore leaves the agent Interrupted, and the queue's head waits as
-     `stopped`. Only a kept card's line passes it: the user's click is the go
-     to type into that agent. */
-  it("types a new kept card's line past items held as stopped, and holds a new text behind them", async () => {
+  it.each(['stopped', 'needs_you'] as const)("holds a new kept card's line behind an older item held as %s, as any line", async (reason) => {
     const h = harness();
-    await queueText(h, 'stopped');
+    await queueText(h, reason);
     keptRecords(h);
-    expect(await h.queue.type(keptAgain)).toMatchObject({ kind: 'typed', id: RECORD_2 });
-    expect(h.typing.texts).toEqual([expect.objectContaining({ recordId: RECORD_2, text: KEPT_LINE })]);
-    expect(items(h)).toEqual([expect.objectContaining({ id: RECORD_1, reason: 'stopped' })]);
-
-    h.sidecar.recordWith = () => answered(recordAnswer());
-    expect(await h.queue.type({ sessionId: SESSION, box: 'chat_view', text: 'and then this' })).toMatchObject({ kind: 'queued', reason: 'stopped' });
-  });
-
-  it("holds a new kept card's line behind an older item held for another reason", async () => {
-    const h = harness();
-    await queueText(h, 'needs_you');
-    keptRecords(h);
-    expect(await h.queue.type(keptAgain)).toMatchObject({ kind: 'queued', reason: 'needs_you' });
+    expect(await h.queue.type(keptAgain)).toMatchObject({ kind: 'queued', reason });
     expect(h.typing.texts).toEqual([]);
-  });
-
-  /* The sidecar's answers behind a head it holds as `stopped`: the head
-     stays `stopped`, and a kept card's line is held for the reason `held`
-     names, or answered `to_type` when it names none. */
-  function keptBehindStopped(h: Harness, held: () => SendHoldReason | null = () => null) {
-    h.sidecar.recordWith = (_id, write) => {
-      if (write.state !== 'queued') return answered(recordAnswer({ state: write.state, reason: write.reason, delivered: null, writerState: null }));
-      if (write.box !== 'kept_ask') return answered(recordAnswer({ delivered: 'queued', reason: 'stopped', writerState: null }));
-      const reason = held();
-      return answered(recordAnswer(reason ? { delivered: 'queued', reason, writerState: null, text: KEPT_LINE } : { text: KEPT_LINE }));
-    };
-  }
-
-  /* How many writes the kept card's record got, which joined behind the
-     stopped head as RECORD_2. */
-  function keptWrites(h: Harness): number {
-    return h.sidecar.calls.filter(call => call.route === 'writeRecord' && call.id === RECORD_2).length;
-  }
-
-  it("releases a queued kept card's line behind a head the check holds as stopped, and keeps the line's own reason", async () => {
-    const h = harness();
-    await queueText(h, 'stopped');
-    let keptHeld: SendHoldReason | null = 'no_input_state';
-    keptBehindStopped(h, () => keptHeld);
-    expect(await h.queue.type(keptAgain)).toMatchObject({ kind: 'queued', reason: 'no_input_state' });
-    keptHeld = 'needs_you';
-    await h.clock.advance(SEND_QUEUE_POLL_MS);
-    expect(items(h).map(item => [item.id, item.reason])).toEqual([[RECORD_1, 'stopped'], [RECORD_2, 'needs_you']]);
-    expect(h.typing.texts).toEqual([]);
-    keptHeld = null;
-    await h.clock.advance(SEND_QUEUE_POLL_MS);
-    expect(h.typing.texts).toEqual([expect.objectContaining({ recordId: RECORD_2, text: KEPT_LINE })]);
-    expect(items(h)).toEqual([expect.objectContaining({ id: RECORD_1, reason: 'stopped' })]);
-  });
-
-  /* A kept card's line that the user's draft held behind a stopped head
-     gets desktop main's own checks at each release check, so it types once
-     the draft is gone, with no Resume. */
-  it("keeps a kept card's line held behind a stopped head while the user's draft stays in the input, and asks the sidecar nothing for it", async () => {
-    const h = harness();
-    await queueText(h, 'stopped');
-    keptBehindStopped(h);
-    h.typing.textWith = () => ({ kind: 'held', reason: 'unsent_text' });
-    expect(await h.queue.type(keptAgain)).toMatchObject({ kind: 'queued', reason: 'unsent_text' });
-    const written = keptWrites(h);
-    h.terminal.prompt = { kind: 'draft' };
-    h.typing.screenWith = () => ({ ...CLEAR_SCREEN, turn: null, clear: false });
-    await h.clock.advance(SEND_QUEUE_POLL_MS * 3);
-    expect(items(h).map(item => [item.id, item.reason])).toEqual([[RECORD_1, 'stopped'], [RECORD_2, 'unsent_text']]);
-    expect(keptWrites(h)).toBe(written);
-    expect(h.typing.texts).toHaveLength(1);
-  });
-
-  it("types a kept card's line that the user's draft held behind a stopped head at the next check once the input reads clear", async () => {
-    const h = harness();
-    await queueText(h, 'stopped');
-    keptBehindStopped(h);
-    h.typing.textWith = () => ({ kind: 'held', reason: 'unsent_text' });
-    expect(await h.queue.type(keptAgain)).toMatchObject({ kind: 'queued', reason: 'unsent_text' });
-    /* The user clears the draft: the screen reads clear. */
-    h.typing.textWith = () => ({ kind: 'typed', state: 'typed', enteredAt: ENTERED });
-    await h.clock.advance(SEND_QUEUE_POLL_MS);
-    expect(h.typing.texts.map(typed => typed.recordId)).toEqual([RECORD_2, RECORD_2]);
-    expect(items(h)).toEqual([expect.objectContaining({ id: RECORD_1, reason: 'stopped' })]);
-    expect(h.sidecar.calls.at(-1)).toMatchObject({ id: RECORD_2, body: { state: 'written', box: 'kept_ask' } });
-  });
-
-  /* The typing of a kept line the check released finds factory-m0 holding
-     the user's keys, so the line waits as `input_not_clear`. The next checks
-     still look at it, and it types once the hold ends and a key goes in. */
-  it("types a released kept card's line that the typing held as input_not_clear behind a stopped head, at a later check", async () => {
-    const h = harness();
-    await queueText(h, 'stopped');
-    let keptHeld: SendHoldReason | null = 'no_input_state';
-    keptBehindStopped(h, () => keptHeld);
-    expect(await h.queue.type(keptAgain)).toMatchObject({ kind: 'queued', reason: 'no_input_state' });
-    keptHeld = null;
-    h.terminal.held = 'keys_waiting';
-    h.typing.textWith = () => ({ kind: 'held', reason: 'input_not_clear' });
-    await h.clock.advance(SEND_QUEUE_POLL_MS);
-    expect(items(h).map(item => [item.id, item.reason])).toEqual([[RECORD_1, 'stopped'], [RECORD_2, 'input_not_clear']]);
-    expect(h.typing.texts).toHaveLength(1);
-    /* factory-m0 still holds the keys: the line stays held with no sidecar
-       call. */
-    const written = keptWrites(h);
-    await h.clock.advance(SEND_QUEUE_POLL_MS * 2);
-    expect(keptWrites(h)).toBe(written);
-    expect(items(h).map(item => [item.id, item.reason])).toEqual([[RECORD_1, 'stopped'], [RECORD_2, 'input_not_clear']]);
-    /* The hold ends, and the user's keys reach the tab. */
-    h.terminal.held = null;
-    h.terminal.keys += 1;
-    h.typing.textWith = () => ({ kind: 'typed', state: 'typed', enteredAt: ENTERED });
-    await h.clock.advance(SEND_QUEUE_POLL_MS);
-    expect(h.typing.texts.map(typed => typed.recordId)).toEqual([RECORD_2, RECORD_2]);
-    expect(items(h)).toEqual([expect.objectContaining({ id: RECORD_1, reason: 'stopped' })]);
   });
 
   it("refuses a kept card's click that carries text, and never refuses its empty text as empty", async () => {

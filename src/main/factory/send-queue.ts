@@ -112,14 +112,7 @@ import { holdReasonOf, isRecord, parseTraySendAnswer, readRecentPrompts, type Ta
  * it (`to_type`), and the item types through tray-send.ts's typing, which
  * runs desktop main's own checks: the screen, the agent list and
  * promptInput. Every item behind a held head waits for what the head waits
- * for, so each takes the head's reason and blocker. A kept card's line (the
- * `kept_ask` box) is the exception to a head held as `stopped`, as after a
- * restore that left the agent Interrupted: the user's click on the card is
- * the go to type into that agent. The line keeps its own reason, and the
- * same check releases the first kept line in the queue, whatever its
- * reason. A line held by desktop main's own checks goes through them first,
- * as a head does, so a draft still in the input keeps it held. A new kept
- * line likewise types past items held as `stopped`. A check the sidecar
+ * for, so each takes the head's reason and blocker. A check the sidecar
  * answers with `not_found`, `send_not_queued` or `send_record_closed` drops
  * the item, and a text send's words go back to their box with
  * `not_delivered`, since desktop main may hold the only copy. A tray send
@@ -680,11 +673,6 @@ function dropsItem(answer: Extract<SidecarAnswer<unknown>, { kind: 'refused' }>)
     || (answer.status === 409 && (answer.refusal === 'send_not_queued' || answer.refusal === 'send_record_closed'));
 }
 
-/* Whether the item is a kept card's line (the `kept_ask` box). */
-function keptLine(entry: Entry): boolean {
-  return entry.kind === 'text' && entry.box === 'kept_ask';
-}
-
 /* A text send's refusal before anything is recorded, or null. */
 export function textRefusal(text: string): Extract<SendRefusal, 'command' | 'empty' | 'too_long'> | null {
   const refused = messageRefusal(text);
@@ -864,12 +852,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
 
   /* The head item's release check, in the session's turn, under the module
      header's rules. A held head's reason and blocker go to every item behind
-     it. A kept card's line is the exception to a head held as `stopped`:
-     the user's click on the card is the go to type into an agent a restore
-     left stopped, so it keeps its own reason, and the same turn checks the
-     first kept line, whatever its reason. A line that desktop main's own
-     checks held still goes through them first in release(), so a draft
-     that is still in the input keeps it held. */
+     it. */
   function checkHead(sessionId: string): void {
     void exclusive(sessionId, async () => {
       const entries = queues.get(sessionId);
@@ -877,13 +860,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       if (!entries || !head || stopped || head.scope !== deps.scope() || !deps.terminal(sessionId) || editHeld(entries)) return;
       const released = await release(head, 'check');
       if (released.kind !== 'held') return;
-      const passesStopped = released.reason === 'stopped';
-      for (const entry of (queues.get(sessionId) ?? []).slice(1)) {
-        if (!(passesStopped && keptLine(entry))) update(entry, released.reason, released.screen);
-      }
-      if (!passesStopped) return;
-      const kept = (queues.get(sessionId) ?? []).find(keptLine);
-      if (kept && kept !== head) await release(kept, 'check');
+      for (const entry of (queues.get(sessionId) ?? []).slice(1)) update(entry, released.reason, released.screen);
     }).catch(() => diagnostic(LOGGER, 'WARNING', 'factory_send_queue_check_failed'));
   }
 
@@ -1414,12 +1391,8 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     const fenced = broken(since, request.sessionId);
     if (fenced) return fencedOut(entry, fenced, false);
     /* A new item never types ahead of an older one: it waits for what the
-       head waits for. A kept card's line passes the items held as
-       `stopped`, as checkHead lets it: only it may type into an agent a
-       restore left stopped. An older item held for another reason still
-       holds it back. */
-    const waiting = queues.get(request.sessionId) ?? [];
-    const ahead = keptLine(entry) ? waiting.find((item) => item.reason !== 'stopped') : waiting[0];
+       head waits for. */
+    const ahead = queues.get(request.sessionId)?.[0];
     if (answer.delivered === 'queued' || ahead) {
       entry.reason = answer.delivered === 'queued' ? holdReasonOf(answer.reason) ?? entry.reason : ahead?.reason ?? entry.reason;
       add(entry);
