@@ -466,6 +466,7 @@
       "expired": "Expired",
       "terminal": "Answer in its terminal",
       "draftPrTerminal": "Let the call through in its Terminal; nothing reaches GitHub until you Allow once here.",
+      "linearTerminal": "Let the call through in its Terminal; nothing reaches Linear until you approve it here.",
       "denied": "Denied by you",
       "create_ticket": "Ticket approved by you",
       "create_sub_issues": "Sub-issues approved by you",

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { changeLocale } from '../../../lib/i18n';
@@ -25,8 +25,8 @@ const update = { kind: 'update', team: 'ENG', issue: 'ENG-12', changes: [
 const CREATE = { name: 'Create the ticket' };
 const EDIT = { name: 'Edit the draft' };
 
-/* An edited ticket outlives its card, so each test that leaves one unsent
-   names a session of its own. */
+/* An edited ticket outlives its card and every answer to it, so each test
+   that edits one names a work item of its own. */
 function linearAsk(write: LinearWrite, fields: Partial<FactoryAsk> = {}): FactoryAsk {
   return ask('write', { kind: 'reaches_people', source: 'mcp', answerable_in: ['inbox'], linear_write: write, ...fields });
 }
@@ -42,9 +42,17 @@ function setField(name: 'Title' | 'Description', value: string) {
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe('Linear write approval', () => {
+  it('says the Terminal lets the call through and offers no Create while only its tab can answer', () => {
+    /* A Codex hook's card turns tab-only while Codex's own Terminal prompt
+       asks; the tool call then takes the card over and waits here. */
+    render(list(ticket, vi.fn(), { work_item_id: 'terminal', answerable_in: ['tab'] }));
+    expect(screen.getByText(/Let the call through in its Terminal; nothing reaches Linear until you approve it here\./)).toBeVisible();
+    expect(screen.queryByRole('button', CREATE)).toBeNull();
+  });
+
   it('shares the full draft between cards and sends the text of the clicked copy', async () => {
     const answer = vi.fn();
-    render(<>{list(ticket, answer)}{list(ticket, answer)}</>);
+    render(<>{list(ticket, answer, { work_item_id: 'shared' })}{list(ticket, answer, { work_item_id: 'shared' })}</>);
     const [agent, inbox] = screen.getAllByRole('article').map(card => within(card));
     expect(agent.getByText('Team: ENG · Priority: Urgent')).toBeVisible();
     expect(inbox.getByText(ticket.description)).toBeVisible();
@@ -218,7 +226,7 @@ describe("a Linear card's keys and buttons", () => {
 
   it('keeps the focus and the text of the field that sent the ticket, which takes no edits meanwhile', async () => {
     let fail: (cause: Error) => void = () => {};
-    render(list(ticket, () => new Promise<void>((_, reject) => { fail = reject; }), { session_id: 'field' }));
+    render(list(ticket, () => new Promise<void>((_, reject) => { fail = reject; }), { work_item_id: 'field' }));
     await userEvent.click(screen.getByRole('button', EDIT));
     setField('Title', 'My title');
     await userEvent.keyboard('{Control>}{Enter}{/Control}');
@@ -271,23 +279,30 @@ describe("a ticket's edited text", () => {
     expect(screen.getByText('Retry the import')).toBeVisible();
   });
 
-  it.each(['Create the ticket', 'Not now'])('is dropped once %s is accepted', async name => {
+  /* Linear can still refuse a create the sidecar accepted, and a card that
+     changed under the user (linear_changed) asks for Not now and a new card,
+     so the agent may show the same words again, also from a Plan that runs
+     again on the signed draft. */
+  it.each(['Create the ticket', 'Not now'])("stays after %s is accepted, for the same proposal's next card from any session", async name => {
     const answer = vi.fn(async () => {});
-    const { rerender } = render(list(ticket, answer, { session_id: 'sent', opened_seq: 41 }));
+    const opening = (sessionId: string, openedSeq: number) =>
+      list(ticket, answer, { session_id: sessionId, work_item_id: 'sent-' + name, opened_seq: openedSeq });
+    const { rerender } = render(opening('plan-1', 41));
     await userEvent.click(screen.getByRole('button', EDIT));
     setField('Title', 'My title');
     await userEvent.click(screen.getByRole('button', { name }));
     expect(answer).toHaveBeenCalledOnce();
-    rerender(list(ticket, answer, { session_id: 'sent', opened_seq: 44 }));
-    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
-    expect(screen.getByText(ticket.title)).toBeVisible();
+    rerender(opening('plan-1', 44));
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('My title');
+    rerender(opening('plan-2', 47));
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('My title');
   });
 
   it.each([
     ['Title', 255, 'Use 255 characters or fewer in the title.'],
     ['Description', 65_536, 'Use 65,536 characters or fewer in the description.'],
   ] as const)('holds Create the ticket while the %s is over %i characters, and says so at the field', async (name, limit, words) => {
-    render(list(ticket, vi.fn(), { session_id: 'limit-' + name }));
+    render(list(ticket, vi.fn(), { work_item_id: 'limit-' + name }));
     await userEvent.click(screen.getByRole('button', EDIT));
     const field = screen.getByRole('textbox', { name });
     /* Python counts this character once, and a UTF-16 length counts it twice. */
@@ -305,7 +320,7 @@ describe("a ticket's edited text", () => {
     [422, 'linear_text_refused', /Shorten it, or take out anything that looks like a password or a key/],
     [409, 'linear_changed', /This card is out of date\. Choose Not now, then ask the agent to show it again\./],
   ] as const)('stays in the form after a %i %s, whose message says what to do', async (status, reason, words) => {
-    render(list(ticket, async () => { throw new AskAnswerRefused(status, null, null, reason); }, { session_id: reason }));
+    render(list(ticket, async () => { throw new AskAnswerRefused(status, null, null, reason); }, { work_item_id: reason }));
     await userEvent.click(screen.getByRole('button', EDIT));
     setField('Description', 'Rotate the old token first.');
     await userEvent.click(screen.getByRole('button', CREATE));

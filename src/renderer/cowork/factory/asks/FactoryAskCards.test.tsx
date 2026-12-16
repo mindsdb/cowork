@@ -236,6 +236,21 @@ describe('Factory ask cards', () => {
     expect(onAnswer).not.toHaveBeenCalled();
   });
 
+  /* Build works beside the sub-issues' card, which Cowork opens when the
+     user approves the split, so it holds none of Build's later asks
+     (opened_ahead in cowork-server's cowork/factory/ask_records.py). */
+  it("never names the sub-issues' card that Cowork opened ahead of Build as the earlier ask that holds a queued one", () => {
+    const parts: FactoryAsk = { ...base, ask_id: 'parts', kind: 'reaches_people', source: 'sidecar', grant: null, answerable_in: ['inbox'],
+      summary: 'Create the sub-issues', opened_seq: 16, linear_write: { kind: 'sub_issues', team: 'ENG', priority: 2, parent: 'ENG-12',
+        parts: [{ label: 'a', title: 'Retry the fetch', description: 'At most three times.' }] } };
+    const queued: FactoryAsk = { ...base, ask_id: 'queued', harness: 'claude_code', source: 'hook', opened_seq: 17,
+      opened_at: '2026-12-01T09:31:00Z', queue_blocked: true };
+    const EARLIER = 'Answer Start work’s earlier ask first.';
+    render(list([queued, parts]));
+    expect(screen.getByText(EARLIER)).toBeVisible();
+    expect(screen.queryByRole('button', { name: EARLIER })).toBeNull();
+  });
+
   it('stops the repeatedly asking agent through desktop and keeps its ask open for an answer', async () => {
     const stop = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
     const view = render(list([base]));

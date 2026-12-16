@@ -466,6 +466,7 @@
       "expired": "Scaduta",
       "terminal": "Rispondi nel suo terminale",
       "draftPrTerminal": "Lascia passare la chiamata nel suo terminale; nulla arriva su GitHub finché non scegli «Consenti una volta» qui.",
+      "linearTerminal": "Lascia passare la chiamata nel suo terminale; nulla arriva su Linear finché non la approvi qui.",
       "denied": "Negato da te",
       "create_ticket": "Ticket approvato da te",
       "create_sub_issues": "Sottoticket approvati da te",

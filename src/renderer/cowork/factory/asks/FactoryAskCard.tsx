@@ -329,9 +329,12 @@ function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
   if (ask.state === 'open') {
     if (ask.sent_at) return 'sent';
     if (tabOnly && (isEngineAsk(ask) || isAntonAsk(ask))) return 'onAgentPage';
-    /* A hook's draft PR ask: the Terminal's allow only lets the call reach
-       the tool, which then takes the ask over and waits for Allow once here. */
-    if (tabOnly) return isDraftPrAsk(ask) && !ask.secret ? 'draftPrTerminal' : 'terminal';
+    /* A hook's draft PR or Linear ask: the Terminal's allow only lets the
+       call reach the tool, which then takes the ask over and waits for the
+       approval here. */
+    if (tabOnly && !ask.secret && isDraftPrAsk(ask)) return 'draftPrTerminal';
+    if (tabOnly && !ask.secret && ask.linear_write) return 'linearTerminal';
+    if (tabOnly) return 'terminal';
     if (elapsed) return 'timeUp';
   }
   return ask.state;
@@ -763,8 +766,6 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     setFailure(null);
     try {
       await onAnswer(ask.ask_id, body);
-      /* The sidecar took Create the ticket or Not now, so the user's text is done. */
-      if (ticket) setEditedTicket(undefined);
     } catch (cause) {
       /* A refusal because the agent no longer waits is no failure to send.
          After hold_lost, the sidecar has left the ask to the agent's page or

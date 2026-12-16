@@ -466,6 +466,7 @@
       "expired": "Expirada",
       "terminal": "Responda no terminal do agente",
       "draftPrTerminal": "Deixe a chamada passar no terminal do agente; nada chega ao GitHub até você escolher “Permitir uma vez” aqui.",
+      "linearTerminal": "Deixe a chamada passar no terminal do agente; nada chega ao Linear até você aprovar aqui.",
       "denied": "Negado por você",
       "create_ticket": "Ticket aprovado por você",
       "create_sub_issues": "Subtickets aprovados por você",

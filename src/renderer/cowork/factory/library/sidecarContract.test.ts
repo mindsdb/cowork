@@ -23,6 +23,8 @@ import {
   type PageList, type PageSummary, type PageVersion, type PageVersionList, type PageWriteResult, type WatcherStopped, type WrittenVersion,
 } from './pages';
 import { saveFailure, type SaveFailure } from './usePageSave';
+import { openedAhead, type AskKind } from '../asks/types';
+import type { FactoryEventSource } from '../../../../shared/factory-contract';
 
 vi.mock('../../api', async importOriginal => ({
   ...await importOriginal<typeof import('../../api')>(),
@@ -418,6 +420,28 @@ it.skipIf(!sidecar)('mirrors the paired sidecar\'s anchor limits, report.written
    kinds as needs_you, as the sidecar's writer_answer holds its send. */
 it.skipIf(!sidecar)('names the ask kinds the paired sidecar holds a send for', () => {
   expect(readContract().waiting_ask_kinds).toEqual([...WAITING_ASK_KINDS].sort());
+}, 30_000);
+
+/* Prints the sidecar's opened_ahead for every ask kind from every event
+   source, as [kind, source, opened ahead] rows. */
+const READ_OPENED_AHEAD = `
+import json, typing
+from cowork.factory.ask_records import AskKind, opened_ahead
+from cowork.factory.measurement_contracts import EventSource
+
+print(json.dumps([
+    [kind, source, opened_ahead(kind=kind, source=source)]
+    for kind in typing.get_args(AskKind) for source in (*typing.get_args(EventSource), None)
+]))
+`;
+
+/* The tray's writer menu and a queued ask's earlier-ask line leave out the
+   asks that hold nothing, as the sidecar's session_state._ask and
+   queues_inbox_answers skip them. */
+it.skipIf(!sidecar)("tells the asks Cowork opens ahead of their agent as the paired sidecar's opened_ahead does", () => {
+  const rows: [AskKind, FactoryEventSource | null, boolean][] = JSON.parse(sidecarPython(READ_OPENED_AHEAD));
+  expect(rows.filter(([, , ahead]) => ahead)).toEqual([['reaches_people', 'sidecar', true]]);
+  for (const [kind, source, ahead] of rows) expect(openedAhead({ kind, source }), `${kind} from ${source}`).toBe(ahead);
 }, 30_000);
 
 /* The tray's Send menu reads the writer's Agents row as the sidecar's

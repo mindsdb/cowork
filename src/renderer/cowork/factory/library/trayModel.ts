@@ -15,7 +15,7 @@ import { writesCode, type WorktreeAuthority, type WorktreeCall } from '../../../
 import { agentNameOf } from '../agents/agentNames';
 import { agentTitle } from '../agents/agentsLabels';
 import { coordinatorOf } from '../agents/agentsModel';
-import type { FactoryAsk } from '../asks/types';
+import { openedAhead, type FactoryAsk } from '../asks/types';
 import type { Translate } from '../inbox/inboxLabels';
 import type { InboxAgent, InboxSnapshot, WatchCause } from '../inbox/inboxModel';
 import { ANCHOR_CONTEXT_MAX, resolveAnchor, type RenderedText, type TextRange } from './anchorResolver';
@@ -222,11 +222,13 @@ export const WAITING_ASK_KINDS: ReadonlySet<FactoryAsk['kind']> = new Set([
 
 /* Whether the writer has an open ask the sidecar holds a send for, as the
    Inbox snapshot lists it: one of WAITING_ASK_KINDS that carries no page_id
-   and no proposal, as session_state's _ask skips a Library page's question
-   and a proposal's card. Its Agents row may still read working. */
+   and no proposal, and that Cowork didn't open ahead of its agent
+   (openedAhead), as session_state's _ask skips a Library page's question, a
+   proposal's card and the sub-issues' card. Its Agents row may still read
+   working. */
 export function writerOpenAsk(snapshot: InboxSnapshot | null, sessionId: string): boolean {
   return Boolean(snapshot?.open_asks.some(ask => ask.state === 'open' && ask.session_id === sessionId
-    && WAITING_ASK_KINDS.has(ask.kind) && !ask.page_id && !ask.proposal));
+    && WAITING_ASK_KINDS.has(ask.kind) && !ask.page_id && !ask.proposal && !openedAhead(ask)));
 }
 
 /* What a send to a writer Cowork watches below full does, by what the window
