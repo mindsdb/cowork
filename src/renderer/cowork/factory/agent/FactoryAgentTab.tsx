@@ -315,14 +315,16 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const livePrompt = prompts.filter(ask => ask.state === 'open').reduce<FactoryAsk | undefined>((newest, ask) =>
     !newest || (ask.opened_seq ?? 0) > (newest.opened_seq ?? 0) ? ask : newest, undefined);
   /* An Anton agent's open questions and write approvals, whose session is
-     its chat, then its waiting sign-off, which its Sign-off step opens;
-     History keeps the closed ones. The tab's answers send no source, so the
-     sidecar records them as answered in the agent's tab. */
+     its chat, show as cards; History keeps the closed ones. The tab's
+     answers send no source, so the sidecar records them as answered in the
+     agent's tab. Its open hand-offs, the sign-off its Sign-off step opens and
+     the next agent's start card after it, show as rows, as a Claude Code
+     agent's page shows them, so a row's Details holds Sign off and Send back. */
   const antonQuestions = row?.harness === 'anton'
     ? inbox.asks.filter(isAntonAsk).filter(ask => ask.session_id === sessionId && ask.state === 'open') : [];
-  const antonCards = row?.harness === 'anton'
-    ? [...antonQuestions, ...pageCards.filter(ask => ask.linear_write), ...(signOff.waitingAsk ? [signOff.waitingAsk] : [])] : [];
-  const stepAsk = openedAsk ? [...(cards || []), ...antonCards].find(ask => ask.ask_id === openedAsk && ask.state === 'open') : undefined;
+  const antonCards = row?.harness === 'anton' ? [...antonQuestions, ...pageCards.filter(ask => ask.linear_write)] : [];
+  const antonHandoffs = row?.harness === 'anton' ? pageCards.filter(ask => ask.handoff) : [];
+  const stepAsk = openedAsk ? [...(cards || []), ...antonCards, ...antonHandoffs].find(ask => ask.ask_id === openedAsk && ask.state === 'open') : undefined;
   const openTerminal = () => setSelected('terminal');
   /* The cards sit right above a hosted agent's Terminal while it shows, so
      they offer no Open Terminal there. Only a Claude Code card also says the
@@ -390,6 +392,12 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
             footer={<HostedAgentComposer sessionId={sessionId} harness={hostedChat} agentName={title} live={live}
               picksHeld={flowAgent === 'coordinator' && running} row={row} hosted={hosted} models={models} modelMeta={modelMeta} />} />
           : <>
+            {antonHandoffs.length > 0 && <div className="mx-[22px] mb-3">
+              <FactoryAskCards layout="rows" retainStarts inAgentView asks={antonHandoffs} revealedAsk={stepAsk} agentName={() => title}
+                agentRow={() => row && { ...row, step: currentStep }} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
+                onOutcome={onLaunchOutcome} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} workItemTitle={() => item?.title}
+                workItemMode={() => item?.mode} models={models} modelMeta={modelMeta} announce={focused && view === 'chat'} />
+            </div>}
             {antonCards.length > 0 && <div className="mx-[22px] mb-3">
               <FactoryAskCards asks={antonCards} revealedAsk={stepAsk} onAnswer={inbox.answer} onOpenTerminal={openTerminal} onOpenPage={onOpenPage}
                 agentName={() => title} workItemTitle={() => item?.title} workItemMode={() => item?.mode} announce={focused && view === 'chat'} />
