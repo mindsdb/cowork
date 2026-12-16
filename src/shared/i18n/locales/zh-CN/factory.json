@@ -434,7 +434,9 @@
       "rule_proposal": "建议的规则",
       "work_item_change": "工作项变更",
       "memory_change": "记忆变更",
-      "session_close": "结束智能体"
+      "session_close": "结束智能体",
+      "coordinator_replace": "替换",
+      "coordinator_restart": "重启"
     },
     "draftPr": {
       "question": "推送 {head} 并在 {repo} 上创建合并到 {base} 的草稿 PR？",
@@ -1534,15 +1536,27 @@
   "coordinator": {
     "afterStopped": "停止后",
     "contextFull": "卡住或上下文已满时",
+    "replaceReasons": {
+      "four_hours": "它已运行 4 小时或更久。",
+      "compacted": "它的上下文已满，已被压缩。",
+      "second_start": "再次启动时，发现此项目的协调员已在运行。",
+      "proposed": "协调员请求被替换。"
+    },
     "waitsOnYou": "协调员正在等待你的回复",
     "restartTitle": "从笔记重新启动协调员？",
-    "restartBody": "协调员已于 {time} 停止，并记录了当时的进度。重新启动后会从这份笔记继续。",
+    "restartBody": "协调员已于 {time} 停止。重新启动后会从它的最新笔记继续。",
+    "stoppedAt": "已于 {time} 停止",
     "replaceTitle": "替换协调员？",
     "replaceBody": "新协调员将从旧协调员的笔记开始工作，旧协调员随即结束。你的工作项不会改变。",
     "replace": "替换",
+    "keepThisOne": "保留这个",
     "openNote": "打开笔记",
+    "leaveStopped": "保持停止",
+    "reviewNote": "查看笔记",
     "writing": "正在等待协调员写好笔记并停止。",
     "actionFailed": "无法完成此操作。请查看最新卡片并重试。",
+    "rowFailed": "无法完成此操作。请重试。",
+    "noteChanged": "笔记已更改。请查看后重试。",
     "loading": "正在加载…",
     "loadFailed": "无法加载协调者。",
     "retry": "重试",

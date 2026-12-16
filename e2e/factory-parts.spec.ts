@@ -558,7 +558,16 @@ test.describe("a Claude Code agent's own plan and question", () => {
           expect.soft(x, name).toBeGreaterThanOrEqual(bounds.x);
           expect.soft(x + wide, name).toBeLessThanOrEqual(bounds.x + bounds.width);
         }
-        await expect.soft(text).toHaveAttribute('title', /\S/);
+        /* Hover shows the whole line in the app's own hint, which opens at
+           the line, and no native title, which macOS may draw at the
+           window's top left. */
+        await expect.soft(text).not.toHaveAttribute('title');
+        await text.hover();
+        const hint = page.locator('[data-side]', { hasText: /\S/ }).last();
+        await expect.soft(hint, name).toBeVisible();
+        expect.soft(Math.abs((await box(hint)).x - words.x), name).toBeLessThan(4);
+        await page.mouse.move(0, 0);
+        await expect(page.locator('[data-side]')).toHaveCount(0);
       }
       if (font === 'its own') await shot(page, `${mode}-rows-${width}`, page.locator(`[data-state="${mode} ${width}"]`));
     });

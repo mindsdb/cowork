@@ -138,7 +138,7 @@ import { FactoryWorkspace } from './factory/workspace/FactoryWorkspace';
 import { FactorySideBar, START_WORK_SHORTCUT } from './factory/workspace/FactorySideBar';
 import { FactoryRail } from './factory/workspace/FactoryRail';
 import { useFactoryWorkspace } from './factory/workspace/useFactoryWorkspace';
-import { factoryCountsOf, hasCount } from './factory/workspace/counts';
+import { factoryCountsOf, hasCount, waitingCoordinatorProject } from './factory/workspace/counts';
 import { InboxEntriesProvider, InboxSidebarSection, InboxSnapshotProvider, useIgnoredEnvLines } from './factory/inbox/FactoryInbox';
 import { WorkItemLifecycleHost } from './factory/inbox/WorkItemLifecycleHost';
 import { WorkItemRemindHost } from './factory/inbox/WorkItemRemindHost';
@@ -4495,9 +4495,13 @@ function AppCore() {
   const sourceProjectId = factorySourceProjectId();
   const coordinatorProjectId = sourceProjectId && canRunProjectId(sourceProjectId) ? sourceProjectId
     : findDefaultProject(runnableProjects)?.id;
+  // While a coordinator waits on the user, in any project, the row shows its
+  // dot and opens that coordinator's Chat instead.
+  const waitingCoordinatorProjectId = waitingCoordinatorProject(factoryInbox.load.snapshot, canRunProjectId, sourceProjectId);
   const openFactoryCoordinator = () => {
     if (sidebarPopout) setNavPopoutOpen(false);
-    if (coordinatorProjectId) workspacePanes.open({ kind: 'coordinator', projectId: coordinatorProjectId });
+    if (waitingCoordinatorProjectId) workspacePanes.open({ kind: 'coordinator', projectId: waitingCoordinatorProjectId, section: 'chat' });
+    else if (coordinatorProjectId) workspacePanes.open({ kind: 'coordinator', projectId: coordinatorProjectId });
   };
   /* The Start box's line that says a coordinator didn't start opens that
      project's coordinator page. */
@@ -7966,7 +7970,7 @@ function AppCore() {
   };
   const factoryRouteKind = workspacePanes.route?.kind;
   const factorySidebarView = factoryRouteKind === 'workItem' ? 'inbox' : factoryRouteKind;
-  const factoryCounts = factoryCountsOf(factoryInbox, coordinatorProjectId);
+  const factoryCounts = factoryCountsOf(factoryInbox, waitingCoordinatorProjectId);
   const factorySideBar = {
     view: factorySidebarView,
     views: { inbox: true, agents: true, library: true },
@@ -7974,7 +7978,8 @@ function AppCore() {
     onOpen: openFactoryView,
     rowActive: { inbox: factoryRouteKind === 'inbox' && activeFactoryView.kind === 'list', coordinator: factoryRouteKind === 'coordinator' },
     onStartWork: startFactoryWork,
-    onOpenCoordinator: coordinatorProjectId ? openFactoryCoordinator : undefined,
+    // The row's dot names a project to open even when Cowork has none of its own there.
+    onOpenCoordinator: coordinatorProjectId || waitingCoordinatorProjectId ? openFactoryCoordinator : undefined,
     groups: <InboxSidebarSection key={codeSkillScopeKey} inbox={{ ...factoryInbox, view: activeFactoryView }}
       active={factorySidebarView === 'inbox'} keysActive={factoryKeysActive}
       visible={factoryKeysActive && (!sidebarPopout || navPopoutOpen)} envLines={ignoredEnvLines}

@@ -20,8 +20,12 @@ const memory = vi.hoisted(() => ({ reading: null as FactoryMemoryReading | null 
 vi.mock('../useFactoryMemorySample', () => ({ useFactoryMemorySample: () => memory.reading }));
 /* The Chat and the Terminal have their own suites (CoordinatorPanel.test.tsx,
    FactoryAgentTab's); here they say only what they were given. */
+const chat = vi.hoisted(() => ({ openedFor: undefined as unknown }));
 vi.mock('./CoordinatorPanel', () => ({
-  CoordinatorChat: ({ projectName }: { projectName: string }) => <p>Chat for {projectName}</p>,
+  CoordinatorChat: ({ projectName, openedFor }: { projectName: string; openedFor: unknown }) => {
+    chat.openedFor = openedFor;
+    return <p>Chat for {projectName}</p>;
+  },
 }));
 /* Cowork's project pill has its own suite (ProjectPicker.test.jsx); here it
    is a select over the projects it was given. */
@@ -141,6 +145,20 @@ describe("the coordinator's page", () => {
     const chat: WorkspaceRoute = { kind: 'coordinator', projectId: 'p1', section: 'chat' };
     view.rerender(<CoordinatorPage {...props} route={chat} />);
     expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('tells its Chat which open came for a request: the chat section or a notification, never a plain open or a Terminal one', () => {
+    const notification = { kind: 'coordinator' as const, projectId: 'p1', askId: 'replace' };
+    const request: WorkspaceRoute = { kind: 'coordinator', projectId: 'p1', section: 'chat' };
+    const view = page({ route: request });
+    expect(chat.openedFor).toBe(request);
+    const notified: WorkspaceRoute = { kind: 'coordinator', projectId: 'p1', notification };
+    view.rerender(<CoordinatorPage {...view.props} route={notified} />);
+    expect(chat.openedFor).toBe(notified);
+    for (const other of [{}, { section: 'terminal' as const }, { section: 'terminal' as const, notification }]) {
+      view.rerender(<CoordinatorPage {...view.props} route={{ kind: 'coordinator', projectId: 'p1', ...other }} />);
+      expect(chat.openedFor).toBeNull();
+    }
   });
 
   it('offers no Terminal pill for a running coordinator with no terminal, such as an Anton one, or before its row loads', () => {

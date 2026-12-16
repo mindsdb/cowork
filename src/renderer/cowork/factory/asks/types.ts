@@ -20,14 +20,23 @@ export type AskKind = 'permission' | 'question' | 'plan_review' | 'next_agent' |
 export type AskState = 'open' | 'answered' | 'answered_in_tab' | 'withdrawn' | 'expired';
 /** Mirrored in cowork-server's cowork/factory/ask_records.py as
  * TerminalReason. Why an open ask still needs the agent's Terminal.
- * `still_asks`: Claude Code ignored an Inbox allow and still asks in its own
- * Terminal, or asks there whatever the hook answers: an MCP tool whose
- * PermissionRequest carries an empty `permission_suggestions` list reads as
- * a requiresUserInteraction tool, whose hook allow Claude Code ignores, so
- * its ask opens for the Terminal alone (cowork-server's
+ * `still_asks`: Claude Code's prompt still shows in its Terminal after an
+ * Inbox allow, as while another PermissionRequest hook holds it. The ask
+ * keeps the allow's `sent_at` and `decision`, so it closes as answered in the
+ * Inbox once Claude Code applies it. Or Claude Code asks there whatever the
+ * hook answers: an MCP tool whose PermissionRequest carries an empty
+ * `permission_suggestions` list reads as a requiresUserInteraction tool,
+ * whose hook allow Claude Code ignores, so its ask opens for the Terminal
+ * alone, with no `sent_at` (cowork-server's
  * cowork/factory/claude_permission_asks.py). */
 export const ASK_TERMINAL_REASONS = ['still_asks'] as const;
 export type AskTerminalReason = typeof ASK_TERMINAL_REASONS[number];
+/** Mirrored in cowork-server's cowork/factory/ask_records.py as
+ * ReplaceReason. Why a coordinator's Replace is offered: it ran for four
+ * hours, its context was compacted, the user started a coordinator while it
+ * ran, or it proposed its own replacement. */
+export const REPLACE_REASONS = ['four_hours', 'compacted', 'second_start', 'proposed'] as const;
+export type ReplaceReason = typeof REPLACE_REASONS[number];
 /** Why the sidecar reopened a next-agent ask, for the reasons its card
  * names: a launch that ended after its go (LAUNCH_FAILED_REASONS, which
  * stays paired with the launch failures desktop main posts), an unused
@@ -439,6 +448,9 @@ export function parseAutoAnswer(value: unknown): AutoAnswer | undefined {
 /** A next-agent ask's suggested picks, which the user keeps or changes before Start. */
 export type AskProposal = HarnessEffort & {
   replaces?: string | null;
+  /** Why a coordinator's Replace is offered; missing on every other proposal,
+   * and for a reason this build doesn't know. */
+  replace_reason?: ReplaceReason;
   part_label?: string;
   flow_agent: FlowAgent;
   /** The work item's kind of work, which decides with the agent whether its
@@ -742,6 +754,7 @@ export function parseAskProposal(value: unknown): AskProposal | null {
     ...proposalRepositories(row.repositories),
     ...(row.part_label != null && { part_label: text(row.part_label) }),
     ...(row.replaces !== undefined && { replaces: stringOrNull(row.replaces) }),
+    ...(isOneOf(REPLACE_REASONS, row.replace_reason) && { replace_reason: row.replace_reason }),
     proposed_by_session_id: stringOrNull(row.proposed_by_session_id),
     proposed_by_name: stringOrNull(row.proposed_by_name),
     ...proposalSuggestion(row),

@@ -14,6 +14,7 @@ import { effortLabel } from '../../code/reasoning';
 import { ActionBar, shortcutHint, type ActionBarProps } from '../../components/ui/ActionBar';
 import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import Button from '../../components/ui/Button';
+import { Tooltip } from '../../components/ui/Tooltip';
 import { Textarea } from '../../components/ui/Input';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { oneLineText, textUnderOneLine } from '../../../../shared/factory-one-line';
@@ -330,7 +331,9 @@ function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
      did not move on without them. */
   if (ask.state === 'answered_in_tab' && isAntonAsk(ask)) return 'answeredInChat';
   if (ask.state === 'open') {
-    if (ask.sent_at) return 'sent';
+    /* An ask whose prompt still shows after its Allow keeps `sent_at`, and it
+       waits on the user in the Terminal. */
+    if (ask.sent_at && ask.terminal_reason !== 'still_asks') return 'sent';
     if (tabOnly && (isEngineAsk(ask) || isAntonAsk(ask))) return 'onAgentPage';
     /* A hook's draft PR or Linear ask: the Terminal's allow only lets the
        call reach the tool, which then takes the ask over and waits for the
@@ -1540,7 +1543,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
        buttons what the card says under the question: why its answers are
        off behind an earlier ask, with a link to that ask's row, else that a
        Codex tab may run the command outside its sandbox. The note gives way
-       before the line does (ask-cards.css) and shows whole on hover, and the
+       before the line does (ask-cards.css) and shows whole in the app's hint
+       on hover, which opens beside it, and the
        buttons point at it. */
     const rowNoteText = errorMessage === null && !startOff && status === 'open'
       ? (queued ? earlierAskFirst : outsideSandbox ? t('asks.codexOutsideSandbox') : null) : null;
@@ -1561,9 +1565,9 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
        do, shows in place of a Claude Code plan's input state. */
     const rowNote = errorMessage !== null ? null : startOff ? <StartOffNote />
       : status !== 'open' ? <span className="factory-ask-row__state">{t('asks.states.' + status)}</span>
-      : rowNoteText ? (queued && onShowEarlierAsk
-        ? <button type="button" id={rowNoteId} className="factory-ask-row__note" title={rowNoteText} onClick={onShowEarlierAsk}>{rowNoteText}</button>
-        : <span id={rowNoteId} className="factory-ask-row__note" title={rowNoteText}>{rowNoteText}</span>) : planInputState;
+      : rowNoteText ? <Tooltip content={rowNoteText} side="top" align="start" className="break-words">{queued && onShowEarlierAsk
+        ? <button type="button" id={rowNoteId} className="factory-ask-row__note" onClick={onShowEarlierAsk}>{rowNoteText}</button>
+        : <span id={rowNoteId} className="factory-ask-row__note">{rowNoteText}</span>}</Tooltip> : planInputState;
     /* ⌘↵ presses the row's Start or primary. A Claude Code agent's plan
        takes the platform's chord, as its Details does. */
     function rowKey(event: KeyboardEvent<HTMLDivElement>) {

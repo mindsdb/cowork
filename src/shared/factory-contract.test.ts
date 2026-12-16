@@ -347,7 +347,7 @@ import {
 import { parseGoCheckAnswer, parseRelaunchAnswer, parseRestorableTabs } from '../main/factory/launch-client';
 import { CHANNELS } from '../main/channels';
 import type { AgentsPreferences } from '../renderer/cowork/factory/agents/agentsModel';
-import { ASK_TERMINAL_REASONS } from '../renderer/cowork/factory/asks/types';
+import { ASK_TERMINAL_REASONS, REPLACE_REASONS } from '../renderer/cowork/factory/asks/types';
 import { parseSessionCloseCheck, type CloseCheck, type CloseCheckAsk } from '../renderer/cowork/factory/agents/agentsRequests';
 import { closeCheckAskLine } from '../renderer/cowork/factory/asks/askHeading';
 import { parseWorkItemCloseCheck } from '../renderer/cowork/factory/inbox/workItemLifecycle';
@@ -2084,7 +2084,7 @@ describe('the factory launch contract with the sidecar', () => {
 
   /* The sidecar's agent-view models forbid unknown fields, so a field renamed
      on one side turns every post into a 422 and every read into none. */
-  it.skipIf(!sidecar)('accepts the desktop agent-view body in the paired sidecar, and matches its statuses and terminal reasons', () => {
+  it.skipIf(!sidecar)('accepts the desktop agent-view body in the paired sidecar, and matches its statuses, terminal reasons and Replace reasons', () => {
     const listed: ClaudeProcess = {
       sessionId: '3b2f6a9e-1c44-4d5e-9e8a-000000000001', launchSeq: 41, pid: 4242,
       spawnedAt: Date.UTC(2026, 11, 6, 9, 29, 30, 120), claudePath: '/Users/me/.local/bin/claude', env: {},
@@ -2102,7 +2102,7 @@ describe('the factory launch contract with the sidecar', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',
       'from typing import get_args',
-      'from cowork.factory.ask_records import TerminalReason',
+      'from cowork.factory.ask_records import ReplaceReason, TerminalReason',
       'from cowork.factory.contract import AgentViewPoll, AgentViewRow, AgentViewSession, AgentViewStatus',
       'raw = sys.stdin.read()',
       'poll = AgentViewPoll.model_validate_json(raw)',
@@ -2112,11 +2112,13 @@ describe('the factory launch contract with the sidecar', () => {
       'for model, fields in pairs:',
       '    assert set(fields) == set(model.model_fields), (model.__name__, tuple(fields), tuple(model.model_fields))',
       'spawns = [round(s.spawned_at.timestamp() * 1000) for s in poll.sessions]',
-      'print(json.dumps([list(get_args(AgentViewStatus)), list(get_args(TerminalReason)), spawns]))',
+      'print(json.dumps([list(get_args(AgentViewStatus)), list(get_args(TerminalReason)), spawns, list(get_args(ReplaceReason))]))',
     ].join('\n')], { input: JSON.stringify(body), encoding: 'utf8', timeout: 25_000 });
-    const [statuses, reasons, spawns] = JSON.parse(output) as [string[], string[], number[]];
+    const [statuses, reasons, spawns, replaceReasons] = JSON.parse(output) as [string[], string[], number[], string[]];
     expect([...AGENT_VIEW_STATUSES].sort()).toEqual(statuses.sort());
     expect([...ASK_TERMINAL_REASONS].sort()).toEqual(reasons.sort());
+    /* The reasons a Replace ask's proposal names, which the card and the Inbox's row say. */
+    expect([...REPLACE_REASONS].sort()).toEqual(replaceReasons.sort());
     expect(spawns).toEqual([listed.spawnedAt, unlisted.spawnedAt]);
   }, 30_000);
 
