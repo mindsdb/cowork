@@ -12,6 +12,7 @@ vi.mock('../../platform/host', async (importOriginal) => {
   const actual = await importOriginal();
   return {
     ...actual,
+    factoryLaunch: { ...actual.factoryLaunch, supportsHostedClaude: () => true },
     host: { ...actual.host, isWeb: false, detectClaudeCode: vi.fn(async () => ({ installed: true, path: '/usr/local/bin/claude' })) },
   };
 });
@@ -46,6 +47,13 @@ function renderComposer(props = {}) {
 
 const pill = () => screen.getByRole('combobox', { name: 'Choose model' });
 
+// The composer's Agents menu picks the harness (ChatHarnessMenu).
+async function pickClaude(user) {
+  await user.click(await screen.findByRole('button', { name: 'Agents Anton' }));
+  const menu = await screen.findByRole('menu', { name: /Who runs/ });
+  await user.click(within(menu).getByRole('menuitemradio', { name: /^Claude\b/ }));
+}
+
 describe('Auto in the composer picker', () => {
   it('is the first option, ahead of Model Router, each with an info icon', async () => {
     renderComposer();
@@ -74,7 +82,7 @@ describe('Auto under the Claude Code harness', () => {
   it('is hidden, since Claude Code runs one fixed model', async () => {
     const user = userEvent.setup();
     renderComposer({ model: astra, codingModeEnabled: true });
-    await user.click(await screen.findByRole('button', { name: 'Claude-Code' }));
+    await pickClaude(user);
     await user.click(pill());
     expect(screen.queryByRole('option', { name: 'Auto' })).toBeNull();
     expect(screen.getByRole('option', { name: 'GPT-6 Astra' })).toBeInTheDocument();
@@ -84,7 +92,7 @@ describe('Auto under the Claude Code harness', () => {
     const user = userEvent.setup();
     const onModelChange = vi.fn();
     renderComposer({ model: auto, codingModeEnabled: true, onModelChange, codingModelDefault: astra.id });
-    await user.click(await screen.findByRole('button', { name: 'Claude-Code' }));
+    await pickClaude(user);
     expect(onModelChange).toHaveBeenCalledWith({ id: astra.id, name: 'GPT-6 Astra' });
   });
 
@@ -92,7 +100,7 @@ describe('Auto under the Claude Code harness', () => {
     const user = userEvent.setup();
     const onModelChange = vi.fn();
     renderComposer({ model: auto, codingModeEnabled: true, onModelChange, codingModelDefault: auto.id });
-    await user.click(await screen.findByRole('button', { name: 'Claude-Code' }));
+    await pickClaude(user);
     expect(onModelChange).not.toHaveBeenCalledWith(expect.objectContaining({ id: auto.id }));
     expect(onModelChange).toHaveBeenCalledWith({ id: astra.id, name: 'GPT-6 Astra' });
   });
