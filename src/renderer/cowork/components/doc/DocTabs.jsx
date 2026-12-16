@@ -1,10 +1,11 @@
-// A doc's tabs as a tablist: the rail beside the page, where an editor can
-// also rename, move and delete tabs, and the strip above the page where the
-// rail has no room. Each is one tab stop; the arrow keys, Home and End
+// A doc's tabs as a tablist: the rail beside the page (on its left, or on its
+// right as a doc theme puts it) and the strip above the page, where the rail
+// has no room or the theme puts the tabs on top. In both an editor can rename,
+// move and delete tabs. Each is one tab stop; the arrow keys, Home and End
 // move between tabs and open them. The rail folds away, as the app's sidebar
 // does, and stays folded for the next doc (useTabsHidden).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Ellipsis, PanelLeftClose, PanelLeftOpen, Plus } from 'lucide-react';
+import { Ellipsis, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Plus } from 'lucide-react';
 import { Icon } from '../ui/Icon';
 import { Menu, Tooltip } from '../ui';
 import { useTranslation } from '../../../lib/i18n';
@@ -75,10 +76,75 @@ export function changedOffside(box, dots) {
   };
 }
 
-/** The strip: the tabs in a row, and `onAdd`'s + after them for an editor; `unseen`, as the rail's. */
-export function TabStrip({ tabs, activeId, onSelect, idBase, onAdd, unseen }) {
+/** A tab's options in the rail (`vertical`) or the strip: rename, move one place back or on, delete. */
+function tabMenuItems({ tabs, index, activeId, apply, onSelect, onRename, t, vertical }) {
+  const tab = tabs[index];
+  const move = (to) => apply([{ op: 'move_tab', tab: tab.id, index: opIndex(to) }]);
+  return [
+    { key: 'rename', label: t('tabs.rename'), onClick: onRename },
+    ...(index > 0 ? [{ key: 'back', label: t(vertical ? 'tabs.moveUp' : 'tabs.moveLeft'), onClick: () => move(index - 1) }] : []),
+    ...(index < tabs.length - 1 ? [{ key: 'on', label: t(vertical ? 'tabs.moveDown' : 'tabs.moveRight'), onClick: () => move(index + 1) }] : []),
+    ...(tabs.length > 1 ? [{ divider: true }, {
+      key: 'del',
+      danger: true,
+      label: t('tabs.delete'),
+      onClick: () => {
+        apply([{ op: 'delete_tab', tab: tab.id }]);
+        if (tab.id === activeId) onSelect(tabs[index === 0 ? 1 : 0].id);
+      },
+    }] : []),
+  ];
+}
+
+/**
+ * The tab being renamed, shared by the rail and the strip: F2 on a tab starts
+ * it for an editor (other keys go to `arrows`), and `rename` sends a changed,
+ * non-empty name through `apply`.
+ */
+function useTabRename({ tabs, idBase, editable, apply, arrows }) {
+  const [renaming, setRenaming] = useState(null);
+  const onKeyDown = (e) => {
+    const tab = tabs.find((x) => tabElementId(idBase, x.id) === e.target.id);
+    if (tab && e.key === 'F2' && editable) { e.preventDefault(); setRenaming(tab.id); return; }
+    arrows(e);
+  };
+  const rename = (tab, value) => {
+    setRenaming(null);
+    const v = value.trim();
+    if (v && v !== tab.title) apply([{ op: 'rename_tab', tab: tab.id, title: v }]);
+  };
+  return { renaming, setRenaming, onKeyDown, rename };
+}
+
+/** The strip's name box: focused with the name selected; Enter or leaving keeps it, Escape drops it. */
+function StripRenameBox({ tab, label, onDone, onCancel }) {
+  const ref = useRef(null);
+  // A box taken away while focused may still report a blur; Escape must not save then.
+  const cancelled = useRef(false);
+  useEffect(() => {
+    ref.current?.focus();
+    ref.current?.select();
+  }, []);
+  return (
+    <input ref={ref} className="doc-tab__input" defaultValue={tab.title} aria-label={label}
+      onBlur={(e) => { if (!cancelled.current) onDone(e.target.value); }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') e.currentTarget.blur();
+        if (e.key === 'Escape') { cancelled.current = true; onCancel(); }
+      }} />
+  );
+}
+
+/**
+ * The strip: the tabs in a row, and `onAdd`'s + after them for an editor;
+ * `unseen`, as the rail's. `editable` adds the rail's rename (double-click or
+ * F2) and options menu, sent through `apply`.
+ */
+export function TabStrip({ tabs, activeId, onSelect, idBase, onAdd, unseen, editable = false, apply }) {
   const { t } = useTranslation('docs');
-  const onKeyDown = tabKeys({ tabs, activeId, onSelect, idBase, vertical: false });
+  const arrows = tabKeys({ tabs, activeId, onSelect, idBase, vertical: false });
+  const { renaming, setRenaming, onKeyDown, rename } = useTabRename({ tabs, idBase, editable, apply, arrows });
+  const [menuFor, setMenuFor] = useState(null);
   // A strip with more tabs than room scrolls, and a changed tab past its end
   // kept its dot out of sight (found in the packaged app). That end shows the
   // dot then, and brings the tab into view.
@@ -112,11 +178,29 @@ export function TabStrip({ tabs, activeId, onSelect, idBase, onAdd, unseen }) {
     <div className="doc-tabstrip">
       {edge('left')}
       <div className="doc-tabstrip__tabs" ref={listRef} role="tablist" aria-label={t('tabs.label')} onKeyDown={onKeyDown}>
-        {tabs.map((tab) => (
-          <button key={tab.id} type="button" className="doc-tab" {...tabProps(idBase, tab, activeId)} onClick={() => onSelect(tab.id)}>
-            <span className="doc-tab__title">{tab.title}</span>
-            {unseen?.has(tab.id) && tab.id !== activeId && <span className="doc-tab__dot" aria-label={t('tabs.changed')} />}
-          </button>
+        {tabs.map((tab, i) => (
+          <div key={tab.id} role="presentation" className="doc-tabstrip__item" data-menu-open={menuFor === tab.id || undefined}>
+            {renaming === tab.id ? (
+              <StripRenameBox tab={tab} label={t('tabs.name')} onDone={(v) => rename(tab, v)} onCancel={() => setRenaming(null)} />
+            ) : (
+              <button type="button" className="doc-tab" {...tabProps(idBase, tab, activeId)} onClick={() => onSelect(tab.id)}
+                onDoubleClick={() => editable && setRenaming(tab.id)}>
+                <span className="doc-tab__title">{tab.title}</span>
+                {unseen?.has(tab.id) && tab.id !== activeId && <span className="doc-tab__dot" aria-label={t('tabs.changed')} />}
+              </button>
+            )}
+            {editable && (
+              <span className="doc-tab__more">
+                <Menu
+                  open={menuFor === tab.id}
+                  onOpenChange={(o) => setMenuFor(o ? tab.id : null)}
+                  ariaLabel={t('tabs.menu', { title: tab.title })}
+                  trigger={<button type="button" className="doc-gutter__btn" aria-label={t('tabs.options', { title: tab.title })}><Icon of={Ellipsis} size={14} /></button>}
+                  items={tabMenuItems({ tabs, index: i, activeId, apply, onSelect, onRename: () => setRenaming(tab.id), t, vertical: false })}
+                />
+              </span>
+            )}
+          </div>
         ))}
       </div>
       {edge('right')}
@@ -133,37 +217,29 @@ export function TabStrip({ tabs, activeId, onSelect, idBase, onAdd, unseen }) {
  * tab ops, `unseen` holds the tabs the agent changed out of sight. `onHide`
  * folds it away; `hidden`, it is folded, and out of reach of keys and readers.
  * `addable` false leaves adding a tab to the viewer's rail (DocPane's preview).
+ * `side` 'right' mirrors it for a rail placed after the page.
  */
-export function TabRail({ tabs, activeId, unseen, editable, onSelect, apply, idBase, hidden = false, onHide, addable = true }) {
+export function TabRail({ tabs, activeId, unseen, editable, onSelect, apply, idBase, hidden = false, onHide, addable = true, side = 'left' }) {
   const { t } = useTranslation('docs');
-  const [renaming, setRenaming] = useState(null);
-  const [menuFor, setMenuFor] = useState(null);
   const arrows = tabKeys({ tabs, activeId, onSelect, idBase, vertical: true });
+  const { renaming, setRenaming, onKeyDown, rename } = useTabRename({ tabs, idBase, editable, apply, arrows });
+  const [menuFor, setMenuFor] = useState(null);
   const add = async () => {
     const before = new Set(tabs.map((t) => t.id));
     const res = await apply([{ op: 'add_tab', title: 'Untitled' }]);
     const created = res?.doc?.tabs?.find((t) => !before.has(t.id));
     if (created) { onSelect(created.id); setRenaming(created.id); }
   };
-  const onKeyDown = (e) => {
-    const tab = tabs.find((x) => tabElementId(idBase, x.id) === e.target.id);
-    if (tab && e.key === 'F2' && editable) { e.preventDefault(); setRenaming(tab.id); return; }
-    arrows(e);
-  };
-  const rename = (tab, value) => {
-    setRenaming(null);
-    const v = value.trim();
-    if (v && v !== tab.title) apply([{ op: 'rename_tab', tab: tab.id, title: v }]);
-  };
   return (
-    <nav className="doc-tabs" aria-label={t('tabs.label')} data-hidden={hidden || undefined} aria-hidden={hidden || undefined}
+    <nav className={side === 'right' ? 'doc-tabs doc-tabs--right' : 'doc-tabs'} aria-label={t('tabs.label')}
+      data-hidden={hidden || undefined} aria-hidden={hidden || undefined}
       inert={hidden ? true : undefined}>
       <div className="doc-tabs__head">
         <div className="doc-tabs__label">{t('tabs.label')}</div>
         {onHide && (
           <Tooltip content={t('tabs.hide')}>
             <button type="button" className="doc-tabs__hide" aria-label={t('tabs.hide')} onClick={onHide}>
-              <Icon of={PanelLeftClose} size={16} />
+              <Icon of={side === 'right' ? PanelRightClose : PanelLeftClose} size={16} />
             </button>
           </Tooltip>
         )}
@@ -191,12 +267,7 @@ export function TabRail({ tabs, activeId, unseen, editable, onSelect, apply, idB
                   onOpenChange={(o) => setMenuFor(o ? tab.id : null)}
                   ariaLabel={t('tabs.menu', { title: tab.title })}
                   trigger={<button type="button" className="doc-gutter__btn" aria-label={t('tabs.options', { title: tab.title })}><Icon of={Ellipsis} size={14} /></button>}
-                  items={[
-                    { key: 'rename', label: t('tabs.rename'), onClick: () => setRenaming(tab.id) },
-                    ...(i > 0 ? [{ key: 'up', label: t('tabs.moveUp'), onClick: () => apply([{ op: 'move_tab', tab: tab.id, index: opIndex(i - 1) }]) }] : []),
-                    ...(i < tabs.length - 1 ? [{ key: 'down', label: t('tabs.moveDown'), onClick: () => apply([{ op: 'move_tab', tab: tab.id, index: opIndex(i + 1) }]) }] : []),
-                    ...(tabs.length > 1 ? [{ divider: true }, { key: 'del', danger: true, label: t('tabs.delete'), onClick: () => { apply([{ op: 'delete_tab', tab: tab.id }]); if (tab.id === activeId) onSelect(tabs[i === 0 ? 1 : 0].id); } }] : []),
-                  ]}
+                  items={tabMenuItems({ tabs, index: i, activeId, apply, onSelect, onRename: () => setRenaming(tab.id), t, vertical: true })}
                 />
               </span>
             )}
@@ -211,18 +282,18 @@ export function TabRail({ tabs, activeId, unseen, editable, onSelect, apply, idB
 }
 
 /**
- * The way back to a folded rail: on the page's left edge, on the line where
- * the rail's Hide tabs sat, so the two read as one control. `changed`, a tab
- * changed out of sight.
+ * The way back to a folded rail: on the page's edge where the rail was (`side`),
+ * on the line where the rail's Hide tabs sat, so the two read as one control.
+ * `changed`, a tab changed out of sight.
  */
-export function ShowTabsButton({ onShow, changed = false, buttonRef }) {
+export function ShowTabsButton({ onShow, changed = false, buttonRef, side = 'left' }) {
   const { t } = useTranslation('docs');
   return (
     <div className="doc-tabs-show">
       <Tooltip content={t('pane.showTabs')}>
         <button type="button" ref={buttonRef} className="doc-tabs-show__btn" onClick={onShow}
           aria-label={t(changed ? 'pane.showTabsChanged' : 'pane.showTabs')}>
-          <Icon of={PanelLeftOpen} size={16} />
+          <Icon of={side === 'right' ? PanelRightOpen : PanelLeftOpen} size={16} />
           {changed && <span className="doc-tabs-show__dot" />}
         </button>
       </Tooltip>
