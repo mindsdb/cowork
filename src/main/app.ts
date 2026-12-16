@@ -113,7 +113,7 @@ import { getServerAuthToken, getWindowProof, authHeader, envForRenderer } from '
 import { getAppDisplayVersion } from './server-source';
 import { unifiedVersion, SKEW_WARN_DAYS } from '../shared/version';
 import { detectClaudeCode } from './coding-mode';
-import { folderPickerDefaultPath, folderPickOptions } from './folder-picker';
+import { nativeFolderPicker } from './native-folder-picker';
 import { isDevServerNavigation, isSelfReload, normalizeExternalBrowserUrl } from './external-url';
 import { registerRendererPermissions } from './renderer-permissions';
 import { guardDocumentPreviewFrames } from './document-preview-guard';
@@ -1874,35 +1874,7 @@ function setupIPC() {
     }
   });
 
-  // Native directory selection for the first-class Code workspace. The
-  // renderer receives only the user-selected path; filesystem access and Git
-  // orchestration remain in the local sidecar.
-  let lastPickedFolder: string | null = null;
-  let lastPickWasParent = false;
-  ipcMain.handle(IPC.CODE_PICK_FOLDER, async (_event, requested: unknown) => {
-    if (!mainWindow || mainWindow.isDestroyed()) return { ok: false, reason: 'window unavailable' };
-    const options = folderPickOptions(requested);
-    const result = await dialog.showOpenDialog(mainWindow, {
-      title: options.title || 'Choose a folder',
-      // Without a label the native default (Open) matches both platforms.
-      ...(options.buttonLabel ? { buttonLabel: options.buttonLabel } : {}),
-      ...(options.message ? { message: options.message } : {}),
-      defaultPath: folderPickerDefaultPath({
-        lastPicked: lastPickedFolder,
-        lastPickWasParent,
-        home: app.getPath('home'),
-        documents: app.getPath('documents'),
-        exists: fs.existsSync,
-      }),
-      // `createDirectory` exposes New Folder in the macOS panel;
-      // `promptToCreate` provides the equivalent typed-path flow on Windows.
-      properties: ['openDirectory', 'createDirectory', 'promptToCreate'],
-    });
-    if (result.canceled || !result.filePaths[0]) return { ok: false, cancelled: true };
-    lastPickedFolder = path.resolve(result.filePaths[0]);
-    lastPickWasParent = options.parent === true;
-    return { ok: true, path: lastPickedFolder };
-  });
+  ipcMain.handle(IPC.CODE_PICK_FOLDER, nativeFolderPicker(() => mainWindow));
 
   ipcMain.handle(IPC.CODING_DETECT_CLI, async () => {
     return detectClaudeCode();

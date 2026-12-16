@@ -495,6 +495,7 @@ export interface ProjectSkillSource {
 }
 
 export interface CodeProject {
+  readonly max_project_resources?: number;
   schema_version: number;
   settings_revision?: string;
   id: string;
@@ -515,7 +516,7 @@ export interface CodeProject {
   updated_at: string;
 }
 
-export type CodeProjectUpdate = Partial<Omit<CodeProject, 'settings_revision'>> & { expected_settings_revision?: string };
+export type CodeProjectUpdate = Partial<Omit<CodeProject, 'settings_revision' | 'max_project_resources'>> & { expected_settings_revision?: string };
 
 export interface SkillLibraryItem {
   id: string;

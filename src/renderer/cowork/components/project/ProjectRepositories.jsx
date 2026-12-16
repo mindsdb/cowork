@@ -191,7 +191,7 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
           <ProjectResourcesEditor
             title={t('projectMerge.repositories')}
             resources={draft} connections={connections} computers={computers} availability={[]}
-            savedResourceCount={resources.length}
+            savedResourceCount={resources.length} resourceLimit={resourceProject.max_project_resources}
             commandDrafts={commands} disabled={saving}
             onChange={setDraft}
             onCommandChange={(id, phase, value) => setCommands((current) => ({ ...current, [`${id}:${phase}`]: value }))}

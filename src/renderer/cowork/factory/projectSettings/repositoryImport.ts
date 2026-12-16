@@ -1,5 +1,5 @@
 import {
-  REPOSITORY_IMPORT_FOLDER_REFUSALS, REPOSITORY_IMPORT_ADD_PATH, REPOSITORY_IMPORT_PREVIEW_PATH, REPOSITORY_IMPORT_STATUSES,
+  REPOSITORY_IMPORT_SELECTION_REFUSALS, REPOSITORY_IMPORT_FOLDER_REFUSALS, REPOSITORY_IMPORT_ADD_PATH, REPOSITORY_IMPORT_PREVIEW_PATH, REPOSITORY_IMPORT_STATUSES,
   type RepositoryImportFolder, type RepositoryImportPreview, type RepositoryImportSelection,
 } from '../../../../shared/factory-contract';
 import { authFetch, BASE } from '../../api';
@@ -8,7 +8,7 @@ import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 
 const REVISION = /^[0-9a-f]{64}$/;
 
-type ImportRefusal = (typeof REPOSITORY_IMPORT_FOLDER_REFUSALS)[number] | 'capacity' | 'selection_changed' | 'stale_settings';
+type ImportRefusal = (typeof REPOSITORY_IMPORT_FOLDER_REFUSALS)[number] | (typeof REPOSITORY_IMPORT_SELECTION_REFUSALS)[number] | 'stale_settings';
 
 export class RepositoryImportError extends Error {
   constructor(readonly code: ImportRefusal, readonly folder: string) {
@@ -16,18 +16,22 @@ export class RepositoryImportError extends Error {
   }
 }
 
-async function post(path: string, projectId: string, body: RepositoryImportFolder, signal: AbortSignal): Promise<Response> {
+async function post(path: string, projectId: string, body: RepositoryImportFolder, grant: string, signal: AbortSignal): Promise<Response> {
   const url = new URL(path.replace('{project_id}', encodeURIComponent(projectId)), new URL(BASE, window.location.href));
   const response = await authFetch(url.href, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal,
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cowork-Repository-Folder-Grant': grant }, body: JSON.stringify(body), signal,
   });
   if (response.ok) return response;
   const { detail } = await response.json();
   if (response.status === 409 && detail?.code === 'stale_settings') {
     throw new RepositoryImportError('stale_settings', body.folder);
   }
+  // A restarted sidecar no longer holds the native picker grant. Reopen the picker to renew it.
+  if (response.status === 403 && detail === 'repository_folder_pick_required') {
+    throw new RepositoryImportError('selection_changed', body.folder);
+  }
   if (response.status === 422) {
-    const code = oneOf([...REPOSITORY_IMPORT_FOLDER_REFUSALS, 'capacity', 'selection_changed'] as const, detail?.code);
+    const code = oneOf([...REPOSITORY_IMPORT_FOLDER_REFUSALS, ...REPOSITORY_IMPORT_SELECTION_REFUSALS] as const, detail?.code);
     throw new RepositoryImportError(code, text(detail.folder));
   }
   throw new Error('repository_import_failed');
@@ -44,20 +48,22 @@ export function parseRepositoryImportPreview(body: unknown): RepositoryImportPre
     const remote = row.remote === null ? null : text(row.remote);
     const default_branch = row.default_branch === null ? null : text(row.default_branch);
     if (status === 'available' && !(remote && default_branch)) throw new MalformedBody();
-    return { name: text(row.name), remote, default_branch, status };
+    const revision = text(row.revision);
+    if (!REVISION.test(revision)) throw new MalformedBody();
+    return { name: text(row.name), remote, default_branch, status, revision };
   });
   return { rows, preview_revision: fields.preview_revision };
 }
 
-export async function previewRepositories(projectId: string, folder: string, signal: AbortSignal): Promise<RepositoryImportPreview> {
-  const response = await post(REPOSITORY_IMPORT_PREVIEW_PATH, projectId, { folder }, signal);
+export async function previewRepositories(projectId: string, folder: string, grant: string, signal: AbortSignal): Promise<RepositoryImportPreview> {
+  const response = await post(REPOSITORY_IMPORT_PREVIEW_PATH, projectId, { folder }, grant, signal);
   return parseRepositoryImportPreview(await response.json());
 }
 
 export type ImportedProject = CodeProject & { settings_revision: string };
 
-export async function addRepositories(projectId: string, body: RepositoryImportSelection, signal: AbortSignal): Promise<ImportedProject> {
-  const response = await post(REPOSITORY_IMPORT_ADD_PATH, projectId, body, signal);
+export async function addRepositories(projectId: string, body: RepositoryImportSelection, grant: string, signal: AbortSignal): Promise<ImportedProject> {
+  const response = await post(REPOSITORY_IMPORT_ADD_PATH, projectId, body, grant, signal);
   // Add returns the same project record as codingApi.project. Its revision protects the next settings save.
   const project: ImportedProject = await response.json();
   if (project?.id !== projectId || !Array.isArray(project.resources) || !REVISION.test(project.settings_revision)) {

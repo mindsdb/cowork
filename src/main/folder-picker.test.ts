@@ -63,6 +63,12 @@ describe('folderPickerDefaultPath', () => {
 });
 
 describe('folderPickOptions', () => {
+  it('accepts a canonical project ID for a repository import', () => {
+    const project = 'abcdefab-1234-4123-a001-000000000001';
+    expect(folderPickOptions({ repositoryImportProjectId: project.toUpperCase() }).repositoryImportProjectId).toBe(project);
+    expect(folderPickOptions({ repositoryImportProjectId: 'wrong project' }).repositoryImportProjectId).toBeUndefined();
+  });
+
   it('keeps the texts and the parent flag a clone pick sends', () => {
     const options = { title: 'Choose where to clone api', buttonLabel: 'Clone here', message: 'Cowork makes an api folder.', parent: true };
     expect(folderPickOptions(options)).toEqual(options);

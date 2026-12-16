@@ -293,7 +293,15 @@
       "not_checkout": "Not a Git checkout",
       "no_remote": "No remote",
       "no_default_branch": "Remote default branch unavailable",
-      "unavailable": "Checkout unavailable"
+      "unavailable": "Checkout unavailable",
+      "other_checkout": "This repository uses another checkout",
+      "unsupported_layout": "Unsupported checkout layout",
+      "uninspected_config": "Git includes may define additional remotes",
+      "invalid_identity": "Invalid repository identity",
+      "sibling_selected": "Another checkout of this repository is selected",
+      "duplicate_checkout": "Choose only one checkout per repository.",
+      "extra_folder_overlap": "A selected checkout overlaps the extra folder {folder}.",
+      "unconfirmed": "The server did not confirm the import. Retry the same selection or close and refresh project settings."
     },
     "dialog": {
       "missingBranch": "Set a base branch for {names} before you save.",

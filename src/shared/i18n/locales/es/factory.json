@@ -293,7 +293,15 @@
       "not_checkout": "No es una copia de trabajo de Git",
       "no_remote": "Sin repositorio remoto",
       "no_default_branch": "La rama predeterminada del remoto no está disponible",
-      "unavailable": "Copia de trabajo no disponible"
+      "unavailable": "Copia de trabajo no disponible",
+      "other_checkout": "Este repositorio usa otra copia de trabajo",
+      "unsupported_layout": "Estructura de copia de trabajo no compatible",
+      "uninspected_config": "La configuración incluida de Git puede definir otros remotos",
+      "invalid_identity": "Identidad de repositorio no válida",
+      "sibling_selected": "Ya hay otra copia de este repositorio seleccionada",
+      "duplicate_checkout": "Elige una sola copia de trabajo por repositorio.",
+      "extra_folder_overlap": "Una copia seleccionada se solapa con la carpeta adicional {folder}.",
+      "unconfirmed": "El servidor no ha confirmado la importación. Reintenta con la misma selección o cierra y actualiza los ajustes del proyecto."
     },
     "dialog": {
       "missingBranch": "Define una rama base para {names} antes de guardar.",

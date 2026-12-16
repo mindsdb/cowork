@@ -357,7 +357,15 @@
       "not_checkout": "Git の作業コピーではありません",
       "no_remote": "リモートがありません",
       "no_default_branch": "リモートのデフォルトブランチを取得できません",
-      "unavailable": "チェックアウトを利用できません"
+      "unavailable": "チェックアウトを利用できません",
+      "other_checkout": "このリポジトリは別のチェックアウトを使用しています",
+      "unsupported_layout": "サポートされていないチェックアウト構成です",
+      "uninspected_config": "読み込まれる Git 設定に別のリモートが定義されている可能性があります",
+      "invalid_identity": "リポジトリの識別情報が無効です",
+      "sibling_selected": "このリポジトリの別のチェックアウトが選択されています",
+      "duplicate_checkout": "リポジトリごとにチェックアウトを 1 つだけ選択してください。",
+      "extra_folder_overlap": "選択したチェックアウトが追加フォルダー {folder} と重複しています。",
+      "unconfirmed": "サーバーからインポートの確認がありません。同じ選択で再試行するか、閉じてプロジェクト設定を更新してください。"
     },
     "dialog": {
       "missingBranch": "保存する前に、{names}のベースブランチを設定してください。",

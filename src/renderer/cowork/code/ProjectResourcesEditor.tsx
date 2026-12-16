@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { MAX_PROJECT_RESOURCES } from '../../../shared/factory-contract';
 import Ico from '../components/Icons';
 import Button from '../components/ui/Button';
 import { Collapsible } from '../components/ui/Collapsible';
@@ -131,6 +130,7 @@ export function ProjectResourcesEditor({
   onOpenConnectors,
   allowMultiple = true,
   savedResourceCount = 0,
+  resourceLimit = 24, // Older sidecars omit their capacity.
   title,
   checkout,
   baseBranchPlaceholder,
@@ -154,6 +154,7 @@ export function ProjectResourcesEditor({
   // Creating a project takes one source; more are added from Project settings.
   allowMultiple?: boolean;
   savedResourceCount?: number;
+  resourceLimit?: number;
   checkout?: CheckoutRequired;
   baseBranchPlaceholder?: string;
   // Tells the host a clone is under way, from its folder pick to its answer, so it can hold Save and dismissal until the row lands.
@@ -189,7 +190,7 @@ export function ProjectResourcesEditor({
   const [commandsOpen, setCommandsOpen] = useState<Set<string>>(() => new Set());
   const computersById = useMemo(() => new Map(computers.map((computer) => [computer.id, computer])), [computers]);
   const availabilityById = useMemo(() => new Map(availability.map((item) => [item.resource_id, item])), [availability]);
-  const saveRemovalsFirst = savedResourceCount > MAX_PROJECT_RESOURCES && resources.length < MAX_PROJECT_RESOURCES;
+  const saveRemovalsFirst = savedResourceCount > resourceLimit && resources.length < resourceLimit;
   const addingDisabled = busy || saveRemovalsFirst;
 
   const addFromComputer = async () => {
@@ -349,8 +350,23 @@ export function ProjectResourcesEditor({
   });
 
   const closeRepositoryPicker = () => { setRepositoryOpen(false); setFocusTrigger(true); };
+  const importTrigger = useRef<HTMLButtonElement>(null);
+  const restoreImportFocus = useRef(false);
+  useEffect(() => {
+    if (!resources.length || !restoreImportFocus.current) return;
+    // The empty picker unmounts with its dialog. Let its focus trap finish returning focus first.
+    const frame = requestAnimationFrame(() => {
+      importTrigger.current?.focus();
+      restoreImportFocus.current = false;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [resources.length]);
   const importButton = repositoryImport && <RepositoryFolderImport key={repositoryImport.projectId} {...repositoryImport}
-    resources={resources} disabled={addingDisabled || adding} />;
+    resources={resources} resourceLimit={resourceLimit} savedResourceCount={savedResourceCount}
+    triggerRef={importTrigger} onImported={project => {
+      restoreImportFocus.current = resources.length === 0;
+      repositoryImport.onImported(project);
+    }} disabled={addingDisabled || adding} />;
   const repositoryForm = repositoryOpen && (
     <RepositoryPicker connections={connections} disabled={busy}
       existingUrls={resources.flatMap((resource) => resource.kind === 'repository' && resource.source_url ? [resource.source_url] : [])}
@@ -415,7 +431,7 @@ export function ProjectResourcesEditor({
                     {resource.kind === 'repository' && (
                       <label>
                         <span>{t('projectResources.baseBranch')}</span>
-                        <Input size="sm" value={resource.default_branch || ''} onChange={(value) => updateRepository(resource.id, { default_branch: value || null })} placeholder={baseBranchPlaceholder ?? t('projectResources.baseBranchPlaceholder')} />
+                        <Input size="sm" value={resource.default_branch || ''} onChange={(value) => updateRepository(resource.id, { default_branch: value || null, ...(resource.default_branch_remote && { default_branch_remote: null }) })} placeholder={baseBranchPlaceholder ?? t('projectResources.baseBranchPlaceholder')} />
                       </label>
                     )}
                     <span className="code-project-resource__commands-label">{t('projectResources.commands')} <span className="code-project-optional">{t('projectResources.optional')}</span></span>
@@ -441,8 +457,8 @@ export function ProjectResourcesEditor({
               </div>
             );
           })}
-          {allowMultiple && (resources.length < MAX_PROJECT_RESOURCES || importButton) && <div className="code-project-list__actions flex-wrap empty:hidden">
-            {resources.length < MAX_PROJECT_RESOURCES && <>
+          {allowMultiple && (resources.length < resourceLimit || importButton) && <div className="code-project-list__actions flex-wrap empty:hidden">
+            {resources.length < resourceLimit && <>
               <Button size="sm" variant="subtle" disabled={addingDisabled || adding} onClick={() => void addFromComputer()}>
                 {Ico.folder(14)} {adding ? t('projectResources.adding') : t('projectResources.addFolder')}
               </Button>
@@ -475,7 +491,7 @@ export function ProjectResourcesEditor({
       )}
       {stoppedName && <p role="status">{tFactory('repositories.clone.stopped', { name: stoppedName })}</p>}
       {saveRemovalsFirst && <p role="status">{t('projectMerge.saveRemovalsFirst')}</p>}
-      {!saveRemovalsFirst && resources.length < MAX_PROJECT_RESOURCES && repositoryForm}
+      {!saveRemovalsFirst && resources.length < resourceLimit && repositoryForm}
     </FieldSet>
   );
 }

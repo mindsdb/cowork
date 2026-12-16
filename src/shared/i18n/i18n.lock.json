@@ -147086,7 +147086,7 @@
   "factory:repositories.import.addFailed": {
     "de": {
       "from": "19e6c5223d85",
-      "text": "dbbc23352e8a"
+      "text": "2a5b4d5f31e5"
     },
     "es": {
       "from": "19e6c5223d85",
@@ -147154,7 +147154,7 @@
   "factory:repositories.import.capacity": {
     "de": {
       "from": "2642ebaac1da",
-      "text": "9afcc0f70013"
+      "text": "b15e462c2f9e"
     },
     "es": {
       "from": "2642ebaac1da",
@@ -147183,6 +147183,40 @@
     "zh-CN": {
       "from": "2642ebaac1da",
       "text": "7d8345485946"
+    }
+  },
+  "factory:repositories.import.duplicate_checkout": {
+    "de": {
+      "from": "1e4b6708348c",
+      "text": "81713b59fd10"
+    },
+    "es": {
+      "from": "1e4b6708348c",
+      "text": "dd54397073a1"
+    },
+    "fr": {
+      "from": "1e4b6708348c",
+      "text": "1f1137f435d4"
+    },
+    "it": {
+      "from": "1e4b6708348c",
+      "text": "d9e4e1dd6ff2"
+    },
+    "ja": {
+      "from": "1e4b6708348c",
+      "text": "d9dd1b2d4d7b"
+    },
+    "ko": {
+      "from": "1e4b6708348c",
+      "text": "cd4c68d92ec2"
+    },
+    "pt-BR": {
+      "from": "1e4b6708348c",
+      "text": "333462694313"
+    },
+    "zh-CN": {
+      "from": "1e4b6708348c",
+      "text": "d99eff4e155b"
     }
   },
   "factory:repositories.import.empty": {
@@ -147219,10 +147253,44 @@
       "text": "4e2ce10ef298"
     }
   },
+  "factory:repositories.import.extra_folder_overlap": {
+    "de": {
+      "from": "95312d833880",
+      "text": "08c124105ab0"
+    },
+    "es": {
+      "from": "95312d833880",
+      "text": "97424e094ead"
+    },
+    "fr": {
+      "from": "95312d833880",
+      "text": "0d042e732e79"
+    },
+    "it": {
+      "from": "95312d833880",
+      "text": "3486e7c2abda"
+    },
+    "ja": {
+      "from": "95312d833880",
+      "text": "c1e2d44cda30"
+    },
+    "ko": {
+      "from": "95312d833880",
+      "text": "444e9900aff4"
+    },
+    "pt-BR": {
+      "from": "95312d833880",
+      "text": "0a609b08f3ec"
+    },
+    "zh-CN": {
+      "from": "95312d833880",
+      "text": "2b756c7ae9ae"
+    }
+  },
   "factory:repositories.import.failed": {
     "de": {
       "from": "1656a707e9b4",
-      "text": "75354882160a"
+      "text": "b9875ecf460b"
     },
     "es": {
       "from": "1656a707e9b4",
@@ -147285,6 +147353,40 @@
     "zh-CN": {
       "from": "f441cd63b4a3",
       "text": "7b517b1edd7b"
+    }
+  },
+  "factory:repositories.import.invalid_identity": {
+    "de": {
+      "from": "b0b5e58c5fc4",
+      "text": "158bd16fb0c9"
+    },
+    "es": {
+      "from": "b0b5e58c5fc4",
+      "text": "b29feb39f32b"
+    },
+    "fr": {
+      "from": "b0b5e58c5fc4",
+      "text": "1d5fadc12105"
+    },
+    "it": {
+      "from": "b0b5e58c5fc4",
+      "text": "6c2e95162bd7"
+    },
+    "ja": {
+      "from": "b0b5e58c5fc4",
+      "text": "bda83a486e4a"
+    },
+    "ko": {
+      "from": "b0b5e58c5fc4",
+      "text": "6a61616f18a5"
+    },
+    "pt-BR": {
+      "from": "b0b5e58c5fc4",
+      "text": "3abec8e73b70"
+    },
+    "zh-CN": {
+      "from": "b0b5e58c5fc4",
+      "text": "e2f6ff9beeee"
     }
   },
   "factory:repositories.import.no_default_branch": {
@@ -147389,6 +147491,40 @@
       "text": "bf869796b4f9"
     }
   },
+  "factory:repositories.import.other_checkout": {
+    "de": {
+      "from": "f8d56ac4588f",
+      "text": "36770772a866"
+    },
+    "es": {
+      "from": "f8d56ac4588f",
+      "text": "c2be9e776a64"
+    },
+    "fr": {
+      "from": "f8d56ac4588f",
+      "text": "7a56bcff48ca"
+    },
+    "it": {
+      "from": "f8d56ac4588f",
+      "text": "53dd50a3c2e2"
+    },
+    "ja": {
+      "from": "f8d56ac4588f",
+      "text": "78d57d72d9f7"
+    },
+    "ko": {
+      "from": "f8d56ac4588f",
+      "text": "313487fd92ef"
+    },
+    "pt-BR": {
+      "from": "f8d56ac4588f",
+      "text": "d7d5a8fd1329"
+    },
+    "zh-CN": {
+      "from": "f8d56ac4588f",
+      "text": "fd827b9e396f"
+    }
+  },
   "factory:repositories.import.scanning": {
     "de": {
       "from": "157f96100266",
@@ -147426,7 +147562,7 @@
   "factory:repositories.import.selection_changed": {
     "de": {
       "from": "572d964c1ef8",
-      "text": "a7512cd404f7"
+      "text": "77a6b622cbb7"
     },
     "es": {
       "from": "572d964c1ef8",
@@ -147455,6 +147591,40 @@
     "zh-CN": {
       "from": "572d964c1ef8",
       "text": "a51deb4b90f3"
+    }
+  },
+  "factory:repositories.import.sibling_selected": {
+    "de": {
+      "from": "dc9e70ed8587",
+      "text": "1b7e69f31b1c"
+    },
+    "es": {
+      "from": "dc9e70ed8587",
+      "text": "544aaee2c6a0"
+    },
+    "fr": {
+      "from": "dc9e70ed8587",
+      "text": "9def614459b9"
+    },
+    "it": {
+      "from": "dc9e70ed8587",
+      "text": "98952d96e65b"
+    },
+    "ja": {
+      "from": "dc9e70ed8587",
+      "text": "1f0ae215c777"
+    },
+    "ko": {
+      "from": "dc9e70ed8587",
+      "text": "fd1d88a0b865"
+    },
+    "pt-BR": {
+      "from": "dc9e70ed8587",
+      "text": "7a6ae71b2305"
+    },
+    "zh-CN": {
+      "from": "dc9e70ed8587",
+      "text": "df8d63499fad"
     }
   },
   "factory:repositories.import.unavailable": {
@@ -147489,6 +147659,108 @@
     "zh-CN": {
       "from": "d787cf27f25f",
       "text": "e0c4827ed15c"
+    }
+  },
+  "factory:repositories.import.unconfirmed": {
+    "de": {
+      "from": "7d30daadc66a",
+      "text": "ec700dc1c944"
+    },
+    "es": {
+      "from": "7d30daadc66a",
+      "text": "a79cc0049dd8"
+    },
+    "fr": {
+      "from": "7d30daadc66a",
+      "text": "dc5cd5c3ad2e"
+    },
+    "it": {
+      "from": "7d30daadc66a",
+      "text": "a0da9fce939d"
+    },
+    "ja": {
+      "from": "7d30daadc66a",
+      "text": "e86c20f8557f"
+    },
+    "ko": {
+      "from": "7d30daadc66a",
+      "text": "c9b491ef1d54"
+    },
+    "pt-BR": {
+      "from": "7d30daadc66a",
+      "text": "d26a15868897"
+    },
+    "zh-CN": {
+      "from": "7d30daadc66a",
+      "text": "35670967451b"
+    }
+  },
+  "factory:repositories.import.uninspected_config": {
+    "de": {
+      "from": "df374bc4a4c3",
+      "text": "bbeab596917d"
+    },
+    "es": {
+      "from": "df374bc4a4c3",
+      "text": "5bcc35a7da20"
+    },
+    "fr": {
+      "from": "df374bc4a4c3",
+      "text": "7f7bb6d27a1c"
+    },
+    "it": {
+      "from": "df374bc4a4c3",
+      "text": "3f3145bdde25"
+    },
+    "ja": {
+      "from": "df374bc4a4c3",
+      "text": "1b5d7751bbfc"
+    },
+    "ko": {
+      "from": "df374bc4a4c3",
+      "text": "7f4e30262565"
+    },
+    "pt-BR": {
+      "from": "df374bc4a4c3",
+      "text": "2817f970343e"
+    },
+    "zh-CN": {
+      "from": "df374bc4a4c3",
+      "text": "d37a18652151"
+    }
+  },
+  "factory:repositories.import.unsupported_layout": {
+    "de": {
+      "from": "5139539ed856",
+      "text": "5e00e168a5d6"
+    },
+    "es": {
+      "from": "5139539ed856",
+      "text": "3efba80a14ad"
+    },
+    "fr": {
+      "from": "5139539ed856",
+      "text": "03b8b872e5a0"
+    },
+    "it": {
+      "from": "5139539ed856",
+      "text": "8b2a19553580"
+    },
+    "ja": {
+      "from": "5139539ed856",
+      "text": "b19b876dc467"
+    },
+    "ko": {
+      "from": "5139539ed856",
+      "text": "ba7a2d587d88"
+    },
+    "pt-BR": {
+      "from": "5139539ed856",
+      "text": "f8a4702ccc8e"
+    },
+    "zh-CN": {
+      "from": "5139539ed856",
+      "text": "8707d1471e9e"
     }
   },
   "factory:search.hint": {

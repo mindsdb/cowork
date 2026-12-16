@@ -3441,13 +3441,16 @@ export const REPOSITORY_IMPORT_PREVIEW_PATH = '/api/v1/factory/projects/{project
 export const REPOSITORY_IMPORT_ADD_PATH = '/api/v1/factory/projects/{project_id}/repository-import/add';
 export const REPOSITORY_IMPORT_STATUSES = [
   'available', 'added', 'not_checkout', 'no_remote', 'no_default_branch', 'unavailable',
+  'other_checkout', 'unsupported_layout', 'uninspected_config', 'invalid_identity',
 ] as const;
 export const REPOSITORY_IMPORT_FOLDER_REFUSALS = [
   'folder_not_absolute', 'folder_missing', 'not_a_folder', 'inside_private_storage', 'contains_private_storage',
   'user_config_folder', 'overlaps_project_folder',
 ] as const satisfies readonly ExtraFolderRefusalCode[];
+export const REPOSITORY_IMPORT_SELECTION_REFUSALS = ['capacity', 'selection_changed', 'duplicate_checkout', 'extra_folder_overlap'] as const;
 export type RepositoryImportStatus = (typeof REPOSITORY_IMPORT_STATUSES)[number];
 export interface RepositoryImportRow {
+  revision: string;
   name: string;
   remote: string | null;
   default_branch: string | null;
@@ -3462,6 +3465,7 @@ export interface RepositoryImportPreview {
 }
 export interface RepositoryImportSelection extends RepositoryImportFolder {
   names: string[];
+  row_revisions: Record<string, string>;
   expected_settings_revision: string;
   preview_revision: string;
 }

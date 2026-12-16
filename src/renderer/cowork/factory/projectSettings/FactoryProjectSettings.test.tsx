@@ -523,7 +523,7 @@ describe('FactoryProjectSettingsProvider', { timeout: 20_000 }, () => {
     await waitFor(() => expect(codingApi.refreshSkillSource).toHaveBeenCalledTimes(2));
   });
 
-  it('adds the chosen checkouts immediately, preserves the draft, and uses the new revision for Save changes', async () => {
+  it.each([false, true])('adds the chosen checkouts, restores focus on first import, and saves the draft (empty: %s)', async (empty) => {
     const revision = 'a'.repeat(64);
     const next = 'b'.repeat(64);
     const branch = repository('client', 'release');
@@ -531,8 +531,8 @@ describe('FactoryProjectSettingsProvider', { timeout: 20_000 }, () => {
     resetFactoryVersionStoreForTests();
     onTestFinished(resetFactoryVersionStoreForTests);
     vi.spyOn(host, 'isElectron', 'get').mockReturnValue(true);
-    vi.mocked(host.pickCodeFolder).mockResolvedValueOnce({ ok: true, path: '/code' });
-    stored = { ...stored, settings_revision: revision };
+    vi.mocked(host.pickCodeFolder).mockResolvedValueOnce({ ok: true, path: '/code', folderGrant: 'grant' });
+    stored = { ...stored, resources: empty ? [] : stored.resources, settings_revision: revision, max_project_resources: 64 };
     const otherRoutes = globalThis.fetch;
     const writes: unknown[] = [];
     globalThis.fetch = async (input, init) => {
@@ -542,7 +542,7 @@ describe('FactoryProjectSettingsProvider', { timeout: 20_000 }, () => {
         branch: 'factory-m0', commit: 'a'.repeat(40),
       });
       if (path.endsWith('/repository-import/preview')) return Response.json({
-        rows: [{ name: branch.name, remote: branch.source_url, default_branch: branch.default_branch, status: 'available' }],
+        rows: [{ name: branch.name, remote: branch.source_url, default_branch: branch.default_branch, status: 'available', revision: 'd'.repeat(64) }],
         preview_revision: 'c'.repeat(64),
       });
       if (path.endsWith('/repository-import/add')) {
@@ -554,18 +554,19 @@ describe('FactoryProjectSettingsProvider', { timeout: 20_000 }, () => {
     };
     const user = userEvent.setup({ delay: null });
     const dialog = await openFromFactoryView(user, undefined, { skillScopeKey: 'person:org' });
-    await setBranch(user, dialog, 'api', 'staging');
+    if (!empty) await setBranch(user, dialog, 'api', 'staging');
     await user.click(await within(dialog).findByRole('button', { name: 'Add from a folder…' }));
     const picker = await screen.findByRole('dialog', { name: 'Add from a folder…' });
     await user.click(await within(picker).findByRole('checkbox', { name: /^client\b/ }));
     await user.click(within(picker).getByRole('button', { name: 'Add' }));
     await within(dialog).findByRole('button', { name: /^client\b/ });
-    expect(writes).toEqual([{ folder: '/code', names: ['client'], preview_revision: 'c'.repeat(64), expected_settings_revision: revision }]);
-    expect(stored.resources[0]).toMatchObject({ default_branch: 'main' });
+    expect(writes).toEqual([{ folder: '/code', names: ['client'], row_revisions: { client: 'd'.repeat(64) }, preview_revision: 'c'.repeat(64), expected_settings_revision: revision }]);
+    if (empty) await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Add from a folder…' })).toHaveFocus());
+    else expect(stored.resources[0]).toMatchObject({ default_branch: 'main' });
     expect(codingApi.updateProject).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
     expect(codingApi.updateProject).toHaveBeenCalledWith(stored.id, expect.objectContaining({
-      expected_settings_revision: next, resources: [{ ...repository('api', 'staging') }, branch],
+      expected_settings_revision: next, resources: empty ? [branch] : [repository('api', 'staging'), branch],
     }));
   });
 

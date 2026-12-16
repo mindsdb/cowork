@@ -500,6 +500,7 @@ export function ProjectSettingsModal({
             title={unified ? t('projectMerge.repositories') : undefined}
             allowMultiple={!!project}
             savedResourceCount={project?.resources?.length}
+            resourceLimit={project?.max_project_resources}
             checkout={cloneRepositories ? { updateResources: setResources } : undefined}
             baseBranchPlaceholder={baseBranchPlaceholder}
             onBusyChange={setCloning}

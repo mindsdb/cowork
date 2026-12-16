@@ -314,6 +314,7 @@ describe('the Claude Code reading', () => {
     it.each([
       'main', 'release/2.1', 'feature/a_b-c.d', 'feat+x', 'jörg/eng-1-foo', 'user@x', '0123456789abcdef0123456789abcdef01234567',
       `refs/heads/${'x'.repeat(255)}`,
+      `refs/remotes/${'u'.repeat(255)}/${'r'.repeat(255)}`,
     ])('reads the base ref %s through git', async (baseRef) => {
       const readGitBlob = blobs(json({ permissions: { defaultMode: 'dontAsk' } }));
       expect(await readClaude({}, { readGitBlob }, { baseRef })).toEqual(claudeReading({ defaultMode: 'dontAsk', source: 'project' }));
@@ -335,6 +336,7 @@ describe('the Claude Code reading', () => {
       ['HEAD', 'HEAD'],
       ['an empty ref', ''],
       ['a ref past the limit', `refs/heads/${'x'.repeat(256)}`],
+      ['a tracking ref past the limit', `refs/remotes/${'u'.repeat(255)}/${'r'.repeat(256)}`],
     ])('reads the user’s files and says the shared file went unread for %s, with no git run', async (_case, baseRef) => {
       const readGitBlob = blobs(json({ permissions: { defaultMode: 'plan' } }));
       const reading = await readClaude({ [USER_SETTINGS]: json({ permissions: { defaultMode: 'bypassPermissions' } }) }, { readGitBlob }, { baseRef });

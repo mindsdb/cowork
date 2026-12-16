@@ -146,6 +146,7 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
   it('keeps unsaved branches on the fallback settings dialog after Add from a folder', async () => {
     const revision = 'a'.repeat(64);
     const afterImport = 'b'.repeat(64);
+    vi.mocked(host.pickCodeFolder).mockResolvedValue({ ok: true, path: PICKED, folderGrant: 'grant' });
     const existing = repository('api');
     const added = repository('client', { default_branch: 'release' });
     stored = [existing];
@@ -157,7 +158,7 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
     globalThis.fetch = async (url, init) => {
       const path = String(url);
       if (path.endsWith('/repository-import/preview')) return Response.json({
-        preview_revision: 'c'.repeat(64), rows: [{ name: 'client', remote: added.source_url, status: 'available', default_branch: 'release' }],
+        preview_revision: 'c'.repeat(64), rows: [{ name: 'client', remote: added.source_url, status: 'available', revision: 'd'.repeat(64), default_branch: 'release' }],
       });
       if (path.endsWith('/repository-import/add')) {
         expect(JSON.parse(init.body).expected_settings_revision).toBe(revision);
@@ -848,6 +849,7 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
   it.each([64, 65])('allows new resources when the persisted count of %i permits a replacement', async (count) => {
     const user = userEvent.setup({ delay: null });
     stored = Array.from({ length: count }, (_, i) => repository('repo-' + i));
+    codingApi.project.mockImplementation(async () => ({ id: 'p1', resources: stored, max_project_resources: 64 }));
     render(<ProjectRepositories project={project} connections={[]} />);
     let dialog = await openDialog(user);
     for (let i = 63; i < count; i++) {
@@ -866,9 +868,9 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
     expect(within(dialog).getByRole('button', { name: 'Add folder' })).toBeEnabled();
   });
 
-  it("keeps each row's id when a row's base branch changes", async () => {
+  it("keeps each row's id and clears only the changed branch’s remote pin", async () => {
     const user = userEvent.setup({ delay: null });
-    stored = [repository('api'), repository('web')];
+    stored = [repository('api', { default_branch_remote: 'upstream' }), repository('web', { default_branch_remote: 'origin' })];
     render(<ProjectRepositories project={project} connections={[]} />);
     const dialog = await openDialog(user);
 
@@ -877,9 +879,9 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const sent = codingApi.updateProject.mock.calls[0][1].resources;
-    expect(sent.map((resource) => [resource.id, resource.default_branch])).toEqual([
-      ['api-1a2b3c4d', 'staging'],
-      ['web-1a2b3c4d', 'main'],
+    expect(sent.map((resource) => [resource.id, resource.default_branch, resource.default_branch_remote])).toEqual([
+      ['api-1a2b3c4d', 'staging', null],
+      ['web-1a2b3c4d', 'main', 'origin'],
     ]);
   });
 

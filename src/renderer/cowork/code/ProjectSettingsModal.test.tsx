@@ -172,12 +172,20 @@ describe('ProjectSettingsModal', () => {
     });
   });
 
+  it.each([[undefined, false], [64, true]] as const)('uses the connected sidecar capacity for manual adds (%s)', (limit, canAdd) => {
+    const resources = Array.from({ length: 24 }, (_, i) => ({ ...project.resources[0], id: String(i) }));
+    render(<ProjectSettingsModal open unified busy={false} project={{ ...project, resources, max_project_resources: limit }}
+      connections={[]} onClose={vi.fn()} onSave={vi.fn()} />);
+    expect(Boolean(screen.queryByRole('button', { name: 'Add folder' }))).toBe(canAdd);
+    expect(Boolean(screen.queryByRole('button', { name: 'Add repository' }))).toBe(canAdd);
+  });
+
   it('keeps additions disabled in Code settings until imported overflow removals are saved', async () => {
     const resources = Array.from({ length: 65 }, (_, i) => ({
       ...project.resources[0], id: 'repo-' + i, name: 'Repo ' + i,
     }));
     const onSave = vi.fn(async () => project);
-    render(<ProjectSettingsModal open unified busy={false} project={{ ...project, resources }}
+    render(<ProjectSettingsModal open unified busy={false} project={{ ...project, resources, max_project_resources: 64 }}
       connections={[]} onClose={vi.fn()} onSave={onSave} />);
     const user = userEvent.setup({ delay: null });
     await user.click(screen.getByRole('button', { name: 'Remove Repo 63' }));
