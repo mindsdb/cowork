@@ -856,8 +856,11 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
   const suggester = suggestion ? <span className="factory-ask__suggester">
     {t('handoff.suggests', { agent: t('writers.' + suggestion.by, { ns: 'factoryLibrary' }) })}</span> : null;
   const actions: ActionBarProps = {};
-  /* Whether the secondary action sends a sign-off back, so the note box shows. */
+  /* Whether the secondary action sends a sign-off back, or a Codex tab
+     writer's plan with Keep planning, so the note box shows. */
   let sendsBack = false;
+  /* Whether that note goes with Keep planning, which labels it. */
+  let keepsPlanning = false;
   /* Whether the third action denies with a note, so the note box shows. */
   let deniesWithNote = false;
   const openedSeq = ask.opened_seq;
@@ -968,6 +971,16 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     } else if (approvablePlan(ask, handoff)) {
       actions.primary = { label: approvePlanLabel(t, handoff.flow_agent, agentRow?.step), shortcut: 'Meta+Enter', disabled: !canAnswer,
         onClick: () => void send({ decision: 'approve_review_edits', opened_seq: openedSeq }) };
+      /* A Codex tab writer's plan also takes Keep planning, with the note its
+         revised plan follows. The note stays in the plan's record, and Cowork
+         types a fixed line that tells the agent to read it (`plan_line` in
+         cowork-server). */
+      if (ask.harness === 'codex_tab') {
+        sendsBack = true;
+        keepsPlanning = true;
+        actions.secondary = { label: t('asks.plan.keepPlanning'), disabled: !canAnswer || (editingNote && (!note.trim() || noteTooLong)),
+          onClick: () => editingNote ? void send({ decision: 'send_back', opened_seq: openedSeq, note }) : setEditingNote(true) };
+      }
     } else if (handoff.kind === 'ended') {
       if (ask.proposal) actions.primary = { label: t('startBox.start'), shortcut: 'Meta+Enter', disabled: !canAnswer,
         onClick: () => void send({ decision: 'start', opened_seq: openedSeq, memory_level: memoryLevel }) };
@@ -1312,7 +1325,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
               {planNoteTooLong && <p role="alert" id={radioGroupId + '-note-limit'}>{t('handoff.noteLimit')}</p>}
             </>}
             {editingNote && (sendsBack || deniesWithNote) && <>
-              <label className="factory-ask__question">{t(deniesWithNote ? 'asks.permission.note' : 'handoff.note')}
+              <label className="factory-ask__question">{t(deniesWithNote ? 'asks.permission.note' : keepsPlanning ? 'asks.plan.keepPlanningNote' : 'handoff.note')}
                 <Textarea ref={noteInput} className="text-sm" rows={2} aria-invalid={noteTooLong}
                   aria-describedby={noteTooLong ? radioGroupId + '-note-limit' : undefined} disabled={!canAnswer} value={note} onChange={setNote} />
               </label>

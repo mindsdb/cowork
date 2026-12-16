@@ -590,6 +590,10 @@
       "kindChanged": "The kind of work changed to {kind}, so nothing started. Check the picks, then click Start work.",
       "kindCleared": "The kind of work was cleared, so nothing started. Check the picks, then click Start work.",
       "noReopen": "The card didn’t reopen on the new kind of work, so nothing started. Try again."
+    },
+    "planLine": {
+      "approved": "{agent} hasn’t got your approval of its plan yet.",
+      "keepPlanning": "{agent} hasn’t got your Keep planning yet."
     }
   },
   "todoPage": {

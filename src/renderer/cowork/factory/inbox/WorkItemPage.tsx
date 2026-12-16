@@ -82,6 +82,7 @@ import { useNow } from './useNow';
 import { useDescriptionChanges, useWorkItemPages } from './useWorkItemReads';
 import { useWorkItemHistory } from './useWorkItemHistory';
 import { currentAgent, showsDraftFrame, signOffAgent, startCard, waitsForTicket } from './workItemControlView';
+import { WorkItemPlanLine } from './WorkItemPlanLine';
 import {
   activityEntries, agentGroups, costSummary, creatorAgent, stepRows, ticketSource, versionAgent, workItemFindings, type ActivityFilter,
   type BlockLabel, type DescriptionChange,
@@ -334,6 +335,8 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
   const start = useMemo(() => (timeline.loaded ? startCard(entry, events) : null), [timeline.loaded, entry, events]);
   const ticketWaiter = useMemo(() => (timeline.loaded ? waitsForTicket(entry, events) : null), [timeline.loaded, entry, events]);
   const signOffBy = signOffAgent(entry, events);
+  /* The agent whose plan's line the page follows, once the history read. */
+  const lineAgent = timeline.loaded ? currentAgent(entry) : undefined;
   const draftFrame = showsDraftFrame(entry);
   /* While the Draft's frame shows, it stands in its saved Start's place, and
      the saved Start's own Start waits on the stream as the frame's does. */
@@ -426,6 +429,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
             {start && <StartCard view={start} live={live} busy={calls.busy === 'start'} notice={lineFor('start', startSubject(start))}
               onStart={() => calls.startNext(start)} />}
             {ticketWaiter && <TicketDueLine agent={ticketWaiter} />}
+            {lineAgent && <WorkItemPlanLine agent={lineAgent} name={agentTitle(t, lineAgent)} events={events} openAsks={entry.asks} />}
             {draftFrame && <DraftStartFrame workKind={item.work_kind} live={live} busy={calls.busy === 'draft'} notice={lineFor('draft', item.id)}
               onStart={() => calls.startDraft(item.work_kind)} />}
             {children}

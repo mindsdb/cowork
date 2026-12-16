@@ -4,7 +4,7 @@
  * window offers only the actions that fit the item's hold reason and words
  * each outcome.
  */
-import { TRAY_HOLD_REASONS, type TrayReason, type TraySendRowNote } from '../../../../shared/factory-contract';
+import { TRAY_HOLD_REASONS, type TrayHoldReason, type TrayReason, type TraySendRowNote } from '../../../../shared/factory-contract';
 import type { ScreenBlocker } from '../../../../shared/factory-tray';
 import type { SendHoldReason, SendRefusal, SendReturnCause, SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import type { WatchCause } from '../inbox/inboxModel';
@@ -23,13 +23,15 @@ export interface QueueActions {
    item offers. Send now types whatever the writer's state, except while a
    dialog shows, so it is off where the writer waits on the user's answer,
    on Resume, or on Factory, and where its input holds a menu, a command or
-   a paste. Send anyway is offered for the user's own draft alone, and Copy
-   as Markdown wherever the input may not take Cowork's words. */
+   a paste, and a plan's line that waits for the writer's turn to end never
+   joins that turn. Send anyway is offered for the user's own draft alone,
+   and Copy as Markdown wherever the input may not take Cowork's words. */
 const ACTIONS: Readonly<Record<SendHoldReason, QueueActions>> = {
   needs_you: { sendNow: 'off', sendAnyway: false, copy: false },
   no_input_state: { sendNow: 'on', sendAnyway: false, copy: false },
   stopped: { sendNow: 'off', sendAnyway: false, copy: false },
   writer_paused: { sendNow: 'off', sendAnyway: false, copy: false },
+  writer_working: { sendNow: 'off', sendAnyway: false, copy: false },
   unsent_text: { sendNow: null, sendAnyway: true, copy: true },
   input_not_clear: { sendNow: 'off', sendAnyway: false, copy: true },
 };
@@ -49,7 +51,7 @@ export function dialogHolds(reason: SendHoldReason | null, screen: ScreenBlocker
   return reason === 'needs_you' || screen === 'dialog';
 }
 
-export function isHoldReason(reason: TrayReason | null): reason is SendHoldReason {
+export function isHoldReason(reason: TrayReason | null): reason is TrayHoldReason {
   return reason !== null && (TRAY_HOLD_REASONS as readonly TrayReason[]).includes(reason);
 }
 
@@ -59,6 +61,7 @@ export const REASON_LINES: Readonly<Record<SendHoldReason, string>> = {
   no_input_state: 'sendQueue.reasons.no_input_state',
   stopped: 'sendQueue.reasons.stopped',
   writer_paused: 'sendQueue.reasons.writer_paused',
+  writer_working: 'sendQueue.reasons.writer_working',
   unsent_text: 'sendQueue.reasons.unsent_text',
   input_not_clear: 'sendQueue.reasons.input_not_clear',
 };
@@ -110,8 +113,8 @@ export const REFUSAL_LINES: Readonly<Record<SendRefusal, string>> = {
   no_agent: 'sendQueue.refusals.no_agent',
   dialog_open: 'sendQueue.sendNowOff',
   not_queued: 'sendQueue.refusals.not_queued',
-  /* Only the Sign off line gets `not_due`, and the window logs it rather
-     than show it (sendSignOffLine in useFactoryAsks.ts). */
+  /* Only the Sign off line and a plan's line get `not_due`, and the window
+     logs it rather than show it (sendLine in useFactoryAsks.ts). */
   not_due: 'sendQueue.refusals.not_queued',
 };
 

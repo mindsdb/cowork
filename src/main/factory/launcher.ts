@@ -50,7 +50,7 @@ import { relaunchNoReason, sidecarTakesConfigDir, type CallResult, type GoCheckN
 import { parseTraySendAnswer } from './tray-send';
 import { ARGS_REFUSAL_REASONS, buildClaudeArgs, claudeBypassAvailable, type ClaudeArgsInput, type UltracodeCarrier } from './launch-args';
 import {
-  buildCodexArgs, buildCodexResumeArgs, codexAskFirstArgs, codexTrustArgs, type CodexArgsResult, type CodexSessionInput,
+  buildCodexArgs, buildCodexResumeArgs, codexAskFirstArgs, codexPermissionsCommand, codexTrustArgs, type CodexArgsResult, type CodexSessionInput,
 } from './codex-args';
 import {
   codexCheckoutChecks, codexCheckoutConfigChecks, codexConfigChecks, type CodexFolderTrust, type CodexLaunchConfig, type CodexRefFolder,
@@ -437,6 +437,10 @@ export interface TypingTerminal extends TypingTarget {
   /* What the user's prompt holds (redirects.ts). The terminal adds its
      launch's permission mode to the send's context. */
   promptInput(context: SendContext): PromptInput;
+  /* HostedTab.planGo, or null: the command a plan's approval types first. */
+  planGoCommand(): string | null;
+  /* Cowork submitted that command, so a later approval types none. */
+  planGoTyped(): void;
   /* Calls `onKey` with each key in this tab from Cowork's next Enter on,
      its time, kind and, for a key that may take Cowork's message back into
      the input, the screen right before it (redirects.ts's watchTakeBack).
@@ -769,6 +773,11 @@ interface HostedTab {
   readonly spawnedAt: number;
   /* Whether the window opens the agent's page once the row is confirmed. */
   readonly announce: boolean;
+  /* For a Codex tab that started in its agent's ask-first setting, the
+     command that moves it to the setting the agent gets once the user
+     approves its plan (codexPermissionsCommand), until Cowork types it
+     before the approval's line. Unset for every other tab. */
+  planGo?: string;
 }
 
 /* Why a tab's process ends. `alone`: it exited, or its host went, without
@@ -803,6 +812,8 @@ interface TabSpawn {
   readonly forked: (host: PtyHost) => void;
   /* A Codex trust step's HostedTab.afterTrust. */
   readonly afterTrust?: StartAgainIntent;
+  /* HostedTab.planGo. */
+  readonly planGo?: string;
 }
 
 /* What the session folder's settings.json and files carry for a spawn. */
@@ -1934,6 +1945,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const recommendation = spawn.askFirstAgent === null ? null : codexRecommendation(spawn.askFirstAgent, config.reading);
     const setting = spawn.planApproved && !codex.trustStep ? recommendation?.afterPlanGo : recommendation?.start;
     const askFirst = spawn.askFirstAgent === null ? [] : codexAskFirstArgs(setting ?? null);
+    /* A launch past its trust step that starts in the ask-first setting
+       moves to the after-approval one when the user approves the plan. */
+    const planGo = recommendation?.afterPlanGo && !spawn.planApproved && !codex.trustStep
+      ? codexPermissionsCommand(recommendation.afterPlanGo) : undefined;
     let args: readonly string[];
     let env = spawn.env;
     if (codex.trustStep) {
@@ -1968,6 +1983,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       ...spawn, row, info: rules.written ? spawn.info : { ...spawn.info, noWriteAsks: true },
       telemetry: files.telemetry, cliPath: spawn.codexPath, args, env, editorModeRequest: null,
       ...(codex.trustStep && { afterTrust: spawn.afterTrust }),
+      ...(planGo !== undefined && { planGo }),
     });
   }
 
@@ -2036,6 +2052,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       row: { ...spawn.row, pid, ...(claudeConfigDir && sidecarTakesConfigDir(claudeConfigDir) && { claude_config_dir: claudeConfigDir }) },
       editorModeRequest: spawn.editorModeRequest, coworkWrites: Promise.resolve(), restores: new Map(),
       cliPath: spawn.cliPath, env: processEnv, spawnedAt, announce: spawn.announce, afterTrust: spawn.afterTrust,
+      ...(spawn.planGo !== undefined && { planGo: spawn.planGo }),
     };
     deps.redirects.forget(sessionId);
     deps.redirects.resize(sessionId, INITIAL_COLS);
@@ -3569,6 +3586,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
             host.updateRestoreWatch({ kind: 'unwatch', id: arm.id });
           };
         },
+        planGoCommand: () => tab.planGo ?? null,
+        planGoTyped() { delete tab.planGo; },
         promptInput: (context) => deps.redirects.promptInput(sessionId, { ...context, permissionMode: tab.info.permissionMode }),
         watchTakeBack: (onKey) => deps.redirects.watchTakeBack(sessionId, onKey),
         submitHeld: () => deps.redirects.submitHeld(sessionId),

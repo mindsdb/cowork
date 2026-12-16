@@ -560,6 +560,7 @@
     "questionCount": "{count, plural, other {# 个问题}}",
     "plan": {
       "keepPlanning": "继续规划",
+      "keepPlanningNote": "计划应该改什么？",
       "approveFix": "批准修复计划",
       "approveBuild": "批准构建计划",
       "fixQuestion": "批准{agent}的修复计划？",
@@ -956,7 +957,16 @@
       "failed": "继续没有送达 {agent}。请重试。",
       "notDue": "{agent} 在你签核后已经继续了，所以继续没有可发送的内容。",
       "onItsWay": "签核那一行正在送往 {agent}。如果 {agent} 没有很快开始，请重试。",
-      "queued": "签核那一行正在 {agent} 的队列中等待，队列在其终端下方。"
+      "queued": "签核那一行正在 {agent} 的队列中等待，队列在其终端下方。",
+      "plan": {
+        "approvedHead": "你在 {time} 批准了计划，{agent} 还没有开始下一轮。",
+        "sentBackHead": "你在 {time} 选择了继续规划，{agent} 还没有开始下一轮。",
+        "approvedLine": "继续会向 {agent} 发送批准时发送的那一行，让它按计划往下做。",
+        "sentBackLine": "继续会向 {agent} 发送继续规划时发送的那一行，让它按你的备注修改计划。",
+        "queued": "你的回答那一行正在 {agent} 的队列中等待，队列在其终端下方。",
+        "notDue": "{agent} 在你回答计划后已经继续了，所以继续没有可发送的内容。",
+        "onItsWay": "你的回答那一行正在送往 {agent}。如果 {agent} 没有很快开始，请重试。"
+      }
     },
     "messages": "消息",
     "terminalUnavailable": "此智能体的终端不可用。",
@@ -1477,6 +1487,7 @@
       "no_input_state": "等待 {agent} 可以接收文本。",
       "stopped": "等待 {agent} 恢复。",
       "writer_paused": "Factory 暂停 {agent} 期间等待。",
+      "writer_working": "等待 {agent} 的这一轮结束。",
       "unsent_text": "{agent} 可能有你未发送的文本或打开的菜单：可选择“仍然发送”，或“复制为 Markdown”。",
       "input_not_clear": "{agent} 的输入框中有菜单、命令或粘贴的内容。输入框清空后会输入，也可以“复制为 Markdown”。"
     },

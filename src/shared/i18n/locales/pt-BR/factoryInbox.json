@@ -590,6 +590,10 @@
       "kindChanged": "O tipo de trabalho mudou para {kind}, então nada foi iniciado. Confira as opções e clique em Iniciar trabalho.",
       "kindCleared": "O tipo de trabalho foi removido, então nada foi iniciado. Confira as opções e clique em Iniciar trabalho.",
       "noReopen": "O cartão não reabriu no novo tipo de trabalho, então nada foi iniciado. Tente de novo."
+    },
+    "planLine": {
+      "approved": "{agent} ainda não recebeu sua aprovação do plano.",
+      "keepPlanning": "{agent} ainda não recebeu seu Continuar planejando."
     }
   },
   "todoPage": {

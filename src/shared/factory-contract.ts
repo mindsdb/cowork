@@ -1388,15 +1388,20 @@ export interface SessionPicks {
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
-   Continue on an agent's page. The sidecar counts the Sign off line as due
-   while the owner's session has a newest sign-off ask answered Sign off
-   whose hand-off carries `continue_line`, the session's harness has a
-   sender of the line (LINE_HARNESSES), and no `turn.started` of the session
-   has a seq past that answer's `ask.answered` event. GET answers a
+   Continue on an agent's page and its work item's page. The sidecar counts
+   the Sign off line as due while the owner's session has a newest sign-off
+   ask answered Sign off whose hand-off carries `continue_line`, the
+   session's harness has a sender of the line (LINE_HARNESSES), and no
+   `turn.started` of the session has a seq past that answer's `ask.answered`
+   event. With none due, a Codex tab writer's newest plan, approved or sent
+   back with Keep planning, has its line due while no turn started after the
+   answer and the tab runs the conversation that reported it
+   (cowork-server's cowork/factory/plan_line.py). GET answers a
    SessionContinue. POST, behind the window proof, checks the same and
    carries the click out: for a hosted tab it re-arms the ask's line claim
    and answers `window`, so the window sends the line through desktop main
-   (box `sign_off_delivery`); for a Codex engine agent it claims the line
+   (box `sign_off_delivery` or `plan_delivery`, as `line` names it); for a
+   Codex engine agent it claims the line
    and gives it as a turn, and answers `sent`. Both answer 404
    `session_not_found` for a session the owner has no row of. POST answers
    409 CONTINUE_NOT_DUE when the line is not due, or when an engine
@@ -1418,11 +1423,18 @@ export const CONTINUE_ON_ITS_WAY = 'continue_on_its_way';
    MindsHub key, which a later try can get past. */
 export const CONTINUE_UNAVAILABLE = 'continue_unavailable';
 
+/* Mirrored in cowork-server's cowork/factory/contract.py: which line
+   Continue carries, a Sign off's, or the approval or Keep planning of a
+   Codex tab writer's plan. */
+export const CONTINUE_LINES = ['sign_off', 'plan_approved', 'keep_planning'] as const;
+export type ContinueLine = (typeof CONTINUE_LINES)[number];
+
 /* The answer of a GET to SESSION_CONTINUE_PATH: whether Continue is due, and
-   the answered sign-off ask whose line it sends, or null. */
+   the answered ask whose line it sends and that line, or null. */
 export interface SessionContinue {
   readonly due: boolean;
   readonly ask_id: string | null;
+  readonly line: ContinueLine | null;
 }
 
 /* How a POST to SESSION_CONTINUE_PATH carried the line: `window`, the
@@ -1435,6 +1447,7 @@ export type ContinueDelivery = (typeof CONTINUE_DELIVERIES)[number];
 export interface SessionContinueSent {
   readonly delivery: ContinueDelivery;
   readonly ask_id: string;
+  readonly line: ContinueLine;
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. The kinds
@@ -3026,11 +3039,14 @@ export const SEND_RECORD_TEXT_MAX_CHARS = TRAY_TYPED_MAX_CHARS;
    leaves the queue unsent; or a fixed line desktop main supplies, which no
    box takes back: a Deliver now or Continue click on held mail
    (`mail_delivery`), a Sign off whose agent's own work goes on after it
-   (`sign_off_delivery`), the Start box's Start that asks the project's
-   coordinator to prepare the new work item (`coordinator_prepare`), and
-   Capture's Add or Start work that asks it to suggest picks for the new
-   to-do (`coordinator_suggest`). */
-export const SEND_BOXES = ['chat_view', 'dock', 'mail_delivery', 'sign_off_delivery', 'coordinator_prepare', 'coordinator_suggest'] as const;
+   (`sign_off_delivery`), the approval or Keep planning of a Codex tab
+   writer's plan (`plan_delivery`), the Start box's Start that asks the
+   project's coordinator to prepare the new work item
+   (`coordinator_prepare`), and Capture's Add or Start work that asks it to
+   suggest picks for the new to-do (`coordinator_suggest`). */
+export const SEND_BOXES = [
+  'chat_view', 'dock', 'mail_delivery', 'sign_off_delivery', 'plan_delivery', 'coordinator_prepare', 'coordinator_suggest',
+] as const;
 export type SendBox = (typeof SEND_BOXES)[number];
 /* The states desktop main writes. `queued` waits in desktop main's send
    queue. `written` is typed; its text's SHA-256 and length mark the turn
@@ -3069,15 +3085,18 @@ export const SEND_RECORD_TEXT_STATES = [
   'queued', 'written', 'read', 'needs_attention', 'finished_unanswered',
 ] as const satisfies readonly SendRecordState[];
 /* A record's reason: why a `queued` record waits, the same hold reasons as
-   TRAY_HOLD_REASONS, or why a `removed` record left the queue, the same as
-   TRAY_REMOVED_REASONS, or `not_delivered`: its typing stopped after
-   Cowork's first key reached the terminal, so it never types again. */
+   TRAY_HOLD_REASONS or `writer_working`, a plan's line that waits for the
+   writer's turn to end; or why a `removed` record left the queue, the same
+   as TRAY_REMOVED_REASONS, `not_delivered`: its typing stopped after
+   Cowork's first key reached the terminal, so it never types again, or
+   `not_due`: the sidecar removed a plan's line that a revised plan, a new
+   turn or another conversation made stale. */
 export const SEND_RECORD_REASONS = [
-  'needs_you', 'no_input_state', 'stopped', 'unsent_text', 'input_not_clear', 'writer_paused',
-  'removed_by_user', 'restarted', 'switched_accounts', 'not_delivered',
+  'needs_you', 'no_input_state', 'stopped', 'unsent_text', 'input_not_clear', 'writer_paused', 'writer_working',
+  'removed_by_user', 'restarted', 'switched_accounts', 'not_delivered', 'not_due',
   'typed_not_sent', 'queued_too_long', 'writer_stopped', 'writer_interrupted', 'writer_failed', 'writer_limited',
   'turn_error', 'writer_ended',
-] as const satisfies readonly TrayReason[];
+] as const satisfies readonly (TrayReason | 'writer_working' | 'not_due')[];
 export type SendRecordReason = (typeof SEND_RECORD_REASONS)[number];
 /* Why a record is `needs_attention`, as TRAY_ATTENTION_REASONS names them
    for a tray send; a record whose terminal is gone closes `tab_gone`, and a

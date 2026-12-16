@@ -187,8 +187,8 @@ const AUTHORIZED: WorktreeAuthority = {
 
 beforeEach(() => {
   historyEvents = [];
-  continueDue = { due: true, ask_id: 'so-1' };
-  continuePost = { status: 200, body: { delivery: 'window', ask_id: 'so-1' } };
+  continueDue = { due: true, ask_id: 'so-1', line: 'sign_off' };
+  continuePost = { status: 200, body: { delivery: 'window', ask_id: 'so-1', line: 'sign_off' } };
   vi.mocked(authFetch).mockImplementation(async (url: string | URL | Request) => {
     const path = String(url);
     if (path.includes('/factory/work-items/') && path.includes('/events?')) {
@@ -2157,7 +2157,7 @@ describe("an agent's sign-off on its page", () => {
 
   it('offers no Continue once the sidecar says a turn of Review started since the answer', async () => {
     historyEvents = signedOff();
-    continueDue = { due: false, ask_id: 'so-1' };
+    continueDue = { due: false, ask_id: null, line: null };
     renderPage(idleReview);
     expect(await screen.findByText(signedLabel())).toBeVisible();
     await waitFor(() => expect(continueReads()).toHaveLength(1));
