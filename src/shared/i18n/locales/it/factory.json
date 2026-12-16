@@ -126,6 +126,12 @@
     "worktreeUnavailable": "L’albero di lavoro di questo agente non è disponibile. Quando sarà pronto, potrai premere di nuovo Avvia."
   },
   "startBox": {
+    "linearSetup": {
+      "noAccount": "Linear non è connesso. Collegalo in «{apps}», poi seleziona l’account e inserisci la chiave del team in «{connections}» per questo progetto.",
+      "noSelection": "Per leggere questo ticket, seleziona il tuo account Linear e inserisci la chiave del team in «{connections}» per questo progetto.",
+      "connect": "Connetti Linear",
+      "select": "Apri le connessioni del progetto"
+    },
     "suggested": "Suggerito",
     "suggestedTip": "Suggerito. {tip}",
     "selectedSuggested": "Selezionato: {level} · Suggerito",

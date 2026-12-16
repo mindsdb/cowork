@@ -190,6 +190,12 @@
     "worktreeUnavailable": "このエージェントの作業ツリーは利用できません。準備ができたら、もう一度開始できます。"
   },
   "startBox": {
+    "linearSetup": {
+      "noAccount": "Linear が接続されていません。「{apps}」で Linear に接続し、このプロジェクトの「{connections}」でアカウントを選んでチームキーを入力してください。",
+      "noSelection": "このチケットを読み取るには、このプロジェクトの「{connections}」で Linear アカウントを選んでチームキーを入力してください。",
+      "connect": "Linear に接続",
+      "select": "プロジェクトの接続を開く"
+    },
     "suggested": "おすすめ",
     "suggestedTip": "おすすめ。{tip}",
     "selectedSuggested": "選択中：{level} · おすすめ",

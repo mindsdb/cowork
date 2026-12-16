@@ -126,6 +126,12 @@
     "worktreeUnavailable": "The worktree for this agent is unavailable. You can retry Start when it’s ready."
   },
   "startBox": {
+    "linearSetup": {
+      "noAccount": "Linear isn’t connected. Connect it in {apps}, then select the account and enter its team key in this project’s {connections}.",
+      "noSelection": "To read this ticket, select your Linear account and enter its team key in this project’s {connections}.",
+      "connect": "Connect Linear",
+      "select": "Open project connections"
+    },
     "suggested": "Suggested",
     "suggestedTip": "Suggested. {tip}",
     "selectedSuggested": "Selected: {level} · Suggested",

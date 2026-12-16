@@ -1,0 +1,1 @@
+Factory's Linear tools return `linear_connection_missing` with the steps to connect an account and select it for the project. A Linear ticket read outside the configured team names the project's team.

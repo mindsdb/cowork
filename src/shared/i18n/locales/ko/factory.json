@@ -190,6 +190,12 @@
     "worktreeUnavailable": "이 에이전트의 작업 트리를 사용할 수 없습니다. 작업 트리가 준비되면 시작을 다시 누르세요."
   },
   "startBox": {
+    "linearSetup": {
+      "noAccount": "Linear가 연결되어 있지 않습니다. ‘{apps}’에서 Linear를 연결한 다음 이 프로젝트의 ‘{connections}’에서 계정을 선택하고 팀 키를 입력하세요.",
+      "noSelection": "이 티켓을 읽으려면 이 프로젝트의 ‘{connections}’에서 Linear 계정을 선택하고 팀 키를 입력하세요.",
+      "connect": "Linear 연결",
+      "select": "프로젝트 연결 열기"
+    },
     "suggested": "추천",
     "suggestedTip": "추천. {tip}",
     "selectedSuggested": "선택됨: {level} · 추천",
