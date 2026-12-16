@@ -1,3 +1,5 @@
+import { parseThread } from './threadModel';
+import { FACTORY_LIBRARY_THREAD_PATH, FACTORY_LIBRARY_THREADS_PATH, libraryThreadsPath } from '../../../../shared/library-threads';
 import { execFileSync } from 'node:child_process';
 import { renderHook, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
@@ -70,6 +72,7 @@ const PASTED_IMAGE_FIELDS = { path: true, link: true, size: true, media_type: tr
    fields of `ReportWrittenData`, and the actor kinds `concurrent_actor` and
    `PageActor.kind` allow (null when the field is missing). */
 interface SidecarContract {
+  margin: { thread: unknown; list: string; item: string; create: string[]; reply: string[]; methods: string[] };
   /* The sidecar's own read of its marker folder, with the name rule it holds the folder to. */
   factory_api: { markers: string[]; pattern: string; max_chars: number };
   waiting_ask_kinds: string[];
@@ -137,13 +140,16 @@ interface SidecarRefusal {
 
 const READ_CONTRACT = `
 import json, typing
+from datetime import UTC, datetime
 from unittest import mock
 from fastapi import FastAPI, HTTPException
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from cowork.factory import contract as factory, library_contracts as contracts, library_routes as routes, tray
 from cowork.factory import library_action_contracts as actions
-from cowork.factory import library_files
+from cowork.factory import library_files, library_thread_routes
+from cowork.factory.library_threads import LibraryThread, ThreadCreate, ThreadEntry
+from cowork.factory.tray_contracts import TrayThreadReply
 from cowork.factory.library_actions import RECEIPT_RETENTION
 from cowork.factory.events import LibraryWatcherStoppedData, ReportWrittenData
 from cowork.factory.library import LibraryError
@@ -241,7 +247,20 @@ pasted_image_form = next(
     [field.alias for field in route.dependant.body_params] for route in routes.router.routes
     if isinstance(route, APIRoute) and route.path.endswith("/{page_id}/images") and "POST" in route.methods
 )
+margin = LibraryThread(
+    thread_id="one-thread", page_id="one-page", state="open", revision=1, to="writer",
+    matched_version=4, matched_line=14, anchor={"page_id": "one-page", "version": 3, "block_line": 11, "quote": "the selected text",
+            "end_quote": None, "prefix": "", "suffix": ""},
+    entries=[ThreadEntry(author="user", text="Local comment", created_at=datetime.now(UTC), send_id=None)],
+    send_ids=[], resolve_wait=None, returned=[],
+)
 print(json.dumps({
+    "margin": {
+        "thread": margin.model_dump(mode="json"), "list": factory.FACTORY_LIBRARY_THREADS_PATH,
+        "item": factory.FACTORY_LIBRARY_THREAD_PATH, "create": sorted(ThreadCreate.model_fields),
+        "reply": sorted(TrayThreadReply.model_fields),
+        "methods": sorted(method for route in library_thread_routes.router.routes for method in route.methods),
+    },
     "factory_api": {
         "markers": list(factory_api_markers()),
         "pattern": FACTORY_API_MARKER_PATTERN,
@@ -625,4 +644,23 @@ it.skipIf(!sidecar)('names each refusal the paired sidecar\'s save route answers
   expect(contract.window_proof_refusal).toMatchObject({ status: 403, headers: { 'X-Cowork-Reason': 'window_proof_required' } });
   vi.mocked(authFetch).mockResolvedValueOnce(received(contract.window_proof_refusal));
   expect(saveFailure(await savePageVersion('pg_1', save).catch((error: unknown) => error))).toBe('window_proof_required');
+}, 30_000);
+
+it.skipIf(!sidecar)('reads the paired sidecar’s margin thread and binds each operation to its document store', () => {
+  const seed = { page_id: 'one-page', version: 3, block_line: 11, quote: 'the selected text',
+    end_quote: null, prefix: '', suffix: '' };
+  const result = readContract().margin;
+  expect(parseThread(result.thread, seed.page_id)).toMatchObject({
+    anchor: seed, matched_version: 4, matched_line: 14, entries: [{ author: 'user', text: 'Local comment', send_id: null }], send_ids: [],
+  });
+  expect(result.list).toBe(FACTORY_LIBRARY_THREADS_PATH);
+  expect(result.item).toBe(FACTORY_LIBRARY_THREAD_PATH);
+  expect(result.methods).toEqual(['GET', 'PATCH', 'POST']);
+  expect(result.create).toEqual(['anchor', 'request_id', 'text']);
+  expect(result.reply).toEqual(['handoff_attempt', 'line', 'request_id', 'revision', 'text', 'thread_id', 'to', 'to_explicit', 'version']);
+  const path = libraryThreadsPath(seed.page_id);
+  expect(documentStoreRequest(path, 'GET')).toBe('read');
+  expect(documentStoreRequest(path, 'POST')).toBe('write');
+  expect(documentStoreRequest(libraryThreadsPath(seed.page_id, 'one-thread'), 'PATCH')).toBe('write');
+  expect(() => parseThread(result.thread, 'another-page')).toThrow();
 }, 30_000);

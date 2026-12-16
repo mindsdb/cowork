@@ -119,6 +119,9 @@ const imageRequests: string[] = [];
 const realFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+  if (url.pathname.endsWith('/factory/library/pages/page-findings/threads') && !params.has('margin')) {
+    return Response.json([]);
+  }
   const answered = clock?.answer(url, init) ?? tray?.answer(url, init) ?? await editor?.answer(url, init);
   if (answered) return answered;
   const filesAt = '/factory/library/pages/' + (editor?.summary.page_id ?? SUMMARY.page_id) + '/files/';

@@ -15,6 +15,7 @@ import {
   TRAY_HOLD_REASONS,
   TRAY_RELEASE_ATTEMPT_ID_PATTERN,
   TRAY_LINE_MAX,
+  TRAY_NOTE_MAX_CHARS,
   TRAY_RECENT_PROMPTS,
   TRAY_REOPENABLE_KEPT,
   TRAY_REOPENABLE_REASONS,
@@ -465,6 +466,83 @@ describe('the sidecar-selected recipient', () => {
     expect(attempts).toEqual([expect.objectContaining({ attempt_id: expect.any(String) }), attempts[0]]);
     expect(h.terminal?.written.filter(text => text === '\r')).toHaveLength(1);
     expect(h.deliveries()).toEqual([expect.objectContaining({ result: 'written' })]);
+  });
+});
+
+const threadReply = {
+  thread_id: 'th_' + 'a'.repeat(32), revision: 1, version: 4, line: 45, text: 'What changed?',
+  to: 'writer', request_id: '940af369-86b6-4120-90d3-297bb7dcf9cd',
+} as const;
+const reply = { ...REQUEST, to: threadReply.to, notes: [], threadReply };
+
+describe('a reply to a Library passage', () => {
+  it('takes the recipient and displayed revision, never a caller-supplied quote or session', () => {
+    expect(readTraySendRequest({ ...reply, threadReply: { ...threadReply, session: 'another', quote: 'changed', handoff_attempt: 'ra_' + 'a'.repeat(32) } })).toEqual(reply);
+    const explicit = { ...reply, threadReply: { ...threadReply, to_explicit: true } };
+    expect(readTraySendRequest(explicit)).toEqual(explicit);
+    const atLimit = { ...reply, threadReply: { ...threadReply, text: '🎈'.repeat(TRAY_NOTE_MAX_CHARS) } };
+    expect(readTraySendRequest(atLimit)).toEqual(atLimit);
+    for (const extra of [
+      { notes: REQUEST.notes }, { to: 'coordinator' }, { summary: 'new' }, { intent: 'start_line' },
+      { sendAnyway: true }, { confirmedSessionId: SESSION }, { threadReply: null },
+    ]) expect(readTraySendRequest({ ...reply, ...extra })).toBeNull();
+    for (const malformed of [
+      { thread_id: '' }, { revision: 0 }, { version: 0 }, { line: TRAY_LINE_MAX + 1 }, { line: 0 },
+      { request_id: 'invalid' }, { text: ' ' }, { text: '\ud800' }, { text: 'x'.repeat(TRAY_NOTE_MAX_CHARS + 1) },
+      { to: 'review' }, { to_explicit: 'yes' },
+    ]) expect(readTraySendRequest({ ...reply, threadReply: { ...threadReply, ...malformed } })).toBeNull();
+  });
+
+  it('includes the window proof, types once and reads only the receipt on a repeated request', async () => {
+    let first = true;
+    const h = sidecar({ send: () => {
+      if (!first) return json(200, answer({ delivered: 'already_dispatched', writer_state: null, parts: [] }));
+      first = false;
+      return json(200, answer());
+    } });
+    expect(await h.send(reply)).toEqual(typedAs('typed'));
+    expect(h.calls[0]).toMatchObject({
+      path: FACTORY_TRAY_SEND_PATH, headers: { 'x-cowork-window-proof': 'proof-1', 'x-cowork-app-secret': 'secret-1' },
+      body: { page_id: reply.pageId, notes: [], thread_reply: threadReply, to: 'writer', screen: { session_id: SESSION } },
+    });
+    expect(await h.send(reply)).toEqual({ kind: 'already_dispatched', sendId: 'ts_1' });
+    expect(h.terminal?.written.filter(text => text === '\r')).toHaveLength(1);
+    expect(h.deliveries()).toHaveLength(1);
+  });
+
+  it.each([false, true])('recovers the lost HTTP handoff exactly once (queued=%s)', async blocked => {
+    const handoff = blocked ? answer({ delivered: 'queued', reason: 'needs_you', writer_state: null }) : answer();
+    let calls = 0;
+    const h = sidecar({ send: () => {
+      calls++;
+      if (calls === 1) throw new Error('Response lost after commit');
+      if (calls === 2) return json(200, handoff);
+      return json(200, answer({ delivered: 'already_dispatched', writer_state: null, parts: [] }));
+    } });
+    const results = await Promise.all([h.send(reply), h.send(reply)]);
+    expect(results).toEqual([blocked ? held('needs_you') : typedAs('typed'), { kind: 'already_dispatched', sendId: 'ts_1' }]);
+    const attempts = h.calls.filter(call => call.path === FACTORY_TRAY_SEND_PATH)
+      .map(call => (call.body as { thread_reply: { handoff_attempt: string } }).thread_reply.handoff_attempt);
+    expect(attempts).toHaveLength(3);
+    expect(attempts[0]).toMatch(/^ra_[0-9a-f]{32}$/);
+    expect(attempts[1]).toBe(attempts[0]);
+    expect(attempts[2]).not.toBe(attempts[0]);
+    expect(h.joined).toHaveLength(blocked ? 1 : 0);
+    expect(h.terminal?.written.filter(text => text === '\r')).toHaveLength(blocked ? 0 : 1);
+  });
+
+  it('reports a definitive revision conflict so the next Reply can use the current passage', async () => {
+    const h = sidecar({ send: () => json(409, { detail: 'request_conflict' }) });
+    expect(await h.send(reply)).toEqual({ kind: 'returned', sendId: null, agentName: null, reason: 'stale_passage', staleNoteIds: [] });
+  });
+
+  it('counts one queued passage and leaves the terminal alone while the chosen coordinator cannot take input', async () => {
+    const h = sidecar({ send: () => json(200, answer({ delivered: 'queued', reason: 'no_input_state', writer_state: null })) });
+    const picked = { ...threadReply, to: 'coordinator' } as const;
+    expect(await h.send({ ...reply, to: 'coordinator', threadReply: picked })).toEqual(held('no_input_state'));
+    expect(h.calls[0].body).toMatchObject({ to: 'coordinator', thread_reply: picked });
+    expect(h.joined).toEqual([expect.objectContaining({ noteCount: 1, reason: 'no_input_state' })]);
+    expect(h.terminal?.written).toEqual([]);
   });
 });
 
@@ -1497,14 +1575,24 @@ describe('the send queue over this typing', () => {
   /* A tray send held for the writer's open ask waits in the queue, and the
      first check after the user answers the ask types it into the writer,
      which works on. */
-  it('types a needs_you tray send within 2 s of the answer to the ask, and the outcome is next_step', async () => {
+  it.each([false, true])('types once after the ask closes, including a recovered thread handoff (lost=%s)', async lost => {
+    let calls = 0;
     const over = queueOver({
-      send: () => json(200, answer({ delivered: 'queued', reason: 'needs_you', writer_state: null })),
+      send: () => {
+        calls++;
+        if (lost && calls === 1) throw new Error('Queue response lost');
+        if (lost && calls > 2) return json(200, answer({ delivered: 'already_dispatched', writer_state: null, parts: [] }));
+        return json(200, answer({ delivered: 'queued', reason: 'needs_you', writer_state: null }));
+      },
       delivery: (delivery) => json(200, { state: delivery.result === 'written' ? 'next_step' : 'returned', reason: delivery.reason }),
     });
     const { harness, queue, routes } = over;
-    expect(await harness.send(REQUEST)).toEqual(held('needs_you'));
+    expect(await harness.send(lost ? reply : REQUEST)).toEqual(held('needs_you'));
     queue.join(harness.joined[0], queue.fence());
+    if (lost) {
+      expect(await harness.send(reply)).toEqual({ kind: 'already_dispatched', sendId: 'ts_1' });
+      expect(harness.joined).toHaveLength(1);
+    }
     /* Two checks while the ask is open keep the item and type nothing. */
     await over.nextCheck();
     await over.nextCheck();

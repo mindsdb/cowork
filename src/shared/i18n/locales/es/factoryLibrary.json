@@ -428,6 +428,29 @@
     "unavailable": "Este autor no está disponible.",
     "replaceDraft": "¿Reemplazar el borrador de inicio sin enviar por esta respuesta?",
     "replaceReopenDraft": "¿Reemplazar tu mensaje sin enviar a {agent} por estas notas?",
-    "transfer": "Enviar al coordinador"
+    "transfer": "Enviar al coordinador",
+    "replaceAttachedDraft": "¿Reemplazar tu mensaje sin enviar a {agent} y quitar sus archivos adjuntos?"
+  },
+  "margin": {
+    "comment": "Comentar",
+    "newComment": "Comentar la selección",
+    "addComment": "Añadir comentario",
+    "private": "Solo tú puedes ver este comentario hasta que lo envíes con «Responder».",
+    "reply": "Responder",
+    "to": "Para",
+    "writer": "{agent}, autor de la página",
+    "moved": "Transferido desde {agent}",
+    "reopen": "Reabrir",
+    "reanchor": "Seleccionar texto nuevo",
+    "pick": "Selecciona un pasaje de esta página y elige «Anclar aquí».",
+    "attach": "Anclar aquí",
+    "failed": "No se pudo actualizar el hilo. Tus cambios siguen sin guardarse.",
+    "you": "Tú",
+    "resolveWait": "Espera a que se entregue la respuesta o quítala de la cola antes de resolver el hilo.",
+    "loadFailed": "No se pudieron cargar los comentarios.",
+    "replyUnknown": "No se pudo confirmar la entrega. Vuelve a intentarlo para comprobar la respuesta original.",
+    "replyRejected": "No se envió la respuesta. Revisa el pasaje actual y vuelve a intentarlo.",
+    "pickComment": "El pasaje cambió. Selecciona el texto de reemplazo y elige «Anclar aquí».",
+    "withdraw": "Retirar respuesta"
   }
 }

@@ -1297,7 +1297,20 @@
     },
     "thread": {
       "changed": "Text changed since",
-      "resolved": "Resolved ({count})"
+      "resolved": "Resolved ({count})",
+      "replyRemoved": "You removed this reply from the queue.",
+      "replyWithdrawn": "You withdrew this reply. {agent} may already have read it.",
+      "replyUnconfirmed": "Delivery is unconfirmed. Check with {agent} before sending this reply again.",
+      "replyStopped": "A hook stopped {agent} before it answered. It still has your reply and may act on it.",
+      "replyPassageChanged": "The passage changed before this reply was sent.",
+      "replyQueueFull": "The recipient’s queue is full. This reply wasn’t sent.",
+      "replyNeedsYou": "Reply not sent. {agent} needs you. Answer its question, then send your reply again.",
+      "replyTooLong": "This reply exceeds the recipient’s message limit. Shorten it and try again.",
+      "replyEngineUnavailable": "The engine couldn’t accept your reply. Try again.",
+      "replyInputNotClear": "The reply wasn’t sent. Close any open menu or dialog in {agent}’s terminal and clear its input. Then try again.",
+      "replyInputUnavailable": "{agent} can’t take a reply right now. Try again when it’s idle.",
+      "replyWriterPaused": "{agent} is waiting for access to its working folder. Resume the agent or wait for it to reconnect, then send your reply.",
+      "replyOpenLimit": "{agent} has too many open sends. Resolve a finished send in Sent, then try your reply again."
     },
     "noteBox": {
       "label": "Note on the selection",

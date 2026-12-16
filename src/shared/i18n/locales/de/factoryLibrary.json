@@ -428,6 +428,29 @@
     "unavailable": "Dieser Verfasser ist nicht verfügbar.",
     "replaceDraft": "Ihren ungesendeten Startentwurf durch diese Antwort ersetzen?",
     "replaceReopenDraft": "Ihre nicht gesendete Nachricht an {agent} durch diese Notizen ersetzen?",
-    "transfer": "An den Koordinator senden"
+    "transfer": "An den Koordinator senden",
+    "replaceAttachedDraft": "Ihre ungesendete Nachricht an {agent} ersetzen und ihre Dateianhänge entfernen?"
+  },
+  "margin": {
+    "comment": "Kommentieren",
+    "newComment": "Auswahl kommentieren",
+    "addComment": "Kommentar hinzufügen",
+    "private": "Nur du siehst diesen Kommentar, bis du ihn mit „Antworten“ sendest.",
+    "reply": "Antworten",
+    "to": "An",
+    "writer": "{agent} (Autor)",
+    "moved": "Von {agent} verschoben",
+    "reopen": "Wieder öffnen",
+    "reanchor": "Neuen Text auswählen",
+    "pick": "Wähle eine Passage auf dieser Seite und dann „Hier anheften“.",
+    "attach": "Hier anheften",
+    "failed": "Der Kommentarverlauf konnte nicht aktualisiert werden. Deine Änderungen wurden nicht gespeichert.",
+    "you": "Du",
+    "resolveWait": "Warte auf die Zustellung oder entferne die Antwort aus der Warteschlange, bevor du den Verlauf abschließt.",
+    "loadFailed": "Kommentare konnten nicht geladen werden.",
+    "replyUnknown": "Die Zustellung ließ sich nicht bestätigen. Versuchen Sie es erneut, um die ursprüngliche Antwort zu prüfen.",
+    "replyRejected": "Die Antwort wurde nicht gesendet. Prüfen Sie die aktuelle Textstelle und versuchen Sie es erneut.",
+    "pickComment": "Die Textstelle hat sich geändert. Markieren Sie den Ersatztext und wählen Sie „Hier anheften“.",
+    "withdraw": "Antwort zurückziehen"
   }
 }

@@ -428,6 +428,29 @@
     "unavailable": "Questo autore non è disponibile.",
     "replaceDraft": "Sostituire la bozza di avvio non inviata con questa risposta?",
     "replaceReopenDraft": "Sostituire il tuo messaggio non inviato a {agent} con queste note?",
-    "transfer": "Invia al coordinatore"
+    "transfer": "Invia al coordinatore",
+    "replaceAttachedDraft": "Sostituire il messaggio non inviato a {agent} e rimuovere i file allegati?"
+  },
+  "margin": {
+    "comment": "Commenta",
+    "newComment": "Commenta la selezione",
+    "addComment": "Aggiungi commento",
+    "private": "Solo tu puoi vedere questo commento finché non lo invii con «Rispondi».",
+    "reply": "Rispondi",
+    "to": "A",
+    "writer": "{agent}, autore della pagina",
+    "moved": "Trasferito da {agent}",
+    "reopen": "Riapri",
+    "reanchor": "Seleziona nuovo testo",
+    "pick": "Seleziona un passaggio della pagina e scegli «Collega qui».",
+    "attach": "Collega qui",
+    "failed": "Impossibile aggiornare la discussione. Le modifiche non sono state salvate.",
+    "you": "Tu",
+    "resolveWait": "Attendi la consegna della risposta o rimuovila dalla coda prima di risolvere la discussione.",
+    "loadFailed": "Impossibile caricare i commenti.",
+    "replyUnknown": "Impossibile confermare la consegna. Riprova per verificare l’invio originale.",
+    "replyRejected": "La risposta non è stata inviata. Controlla il passaggio attuale e riprova.",
+    "pickComment": "Il passaggio è cambiato. Seleziona il testo sostitutivo e scegli «Collega qui».",
+    "withdraw": "Ritira risposta"
   }
 }

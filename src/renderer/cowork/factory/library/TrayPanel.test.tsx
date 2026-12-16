@@ -68,6 +68,7 @@ import { WATCH_CAUSES, type AgentGroup, type InboxSnapshot, type WatchCause } fr
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
 import { createSendQueueStore, SendQueueStoreProvider, type SendQueueStore } from '../queue/sendQueueStore';
 import { LibraryPage } from './LibraryPage';
+import type { LibraryThread } from './threadModel';
 import type { PageDetail, PageSummary } from './pages';
 import { offsetsToRange } from './traySelection';
 import { readRenderedSegments } from './anchorResolver';
@@ -101,6 +102,13 @@ function anchor(quote: string, blockLine: number, more: Partial<TrayAnchor> = {}
 
 function note(id: string, at: TrayAnchor, text: string | null = null): TrayNote {
   return { note_id: id, page_id: at.page_id, project_id: 'auth', anchor: at, note: text, created_at: '2026-12-05T22:00:00Z' };
+}
+
+function marginReplyThread(sendId: string): LibraryThread {
+  return {
+    page_id: 'pg', thread_id: 'th_private', anchor: RUNS.anchor, state: 'open', revision: 1, to: 'writer',
+    entries: [], send_ids: [sendId], resolve_wait: null,
+  };
 }
 
 /* A send made `minutesAgo` minutes ago. Each row in a list gets its own
@@ -186,6 +194,7 @@ const FAILED = 'Cowork couldn’t send your notes. If they left the tray, they c
 const SENT_ROW_REASONS: readonly TrayReason[] = ['taken_back', 'stopped_by_hook', 'not_delivered', 'taken_back_by_user'];
 
 interface Sidecar {
+  threads: LibraryThread[];
   pages: Record<string, PageDetail>;
   notes: TrayNote[];
   sends: TraySendRow[];
@@ -224,7 +233,7 @@ interface Sidecar {
 
 function sidecar(seed: Partial<Sidecar> = {}): Sidecar {
   const state: Sidecar = {
-    pages: { pg: detail() }, notes: [], sends: [], writer: START_WORK, coordinator: null, size: { length: 100, limit: 200000 }, returned: null, notesStatus: 200, sendsStatus: 200,
+    pages: { pg: detail() }, notes: [], sends: [], threads: [], writer: START_WORK, coordinator: null, size: { length: 100, limit: 200000 }, returned: null, notesStatus: 200, sendsStatus: 200,
     notesWait: null, sendsWait: null, created: [], carried: {}, sweeps: true, removed: [], resolved: [], takenBack: [],
     takeBackStatus: 200, takeBackWait: null, reads: { notes: 0, sends: 0, page: 0 }, sendQueries: [], ...seed,
   };
@@ -249,6 +258,7 @@ function sidecar(seed: Partial<Sidecar> = {}): Sidecar {
     const url = new URL(String(input));
     const method = options.method ?? 'GET';
     const path = url.pathname;
+    if (method === 'GET' && /\/factory\/library\/pages\/[^/]+\/threads$/.test(path)) return json(state.threads);
     if (path === '/api/v1/factory/library/tray/preview' && method === 'POST') return state.preview?.(JSON.parse(String(options.body))) ?? json(state.size);
     if (path === '/api/v1/factory/library/tray/notes' && method === 'GET') {
       state.reads.notes += 1;
@@ -321,8 +331,14 @@ function sidecar(seed: Partial<Sidecar> = {}): Sidecar {
       if (row.state === 'sending') return json({ detail: 'delivery_pending' }, 409);
       const at = new Date().toISOString();
       state.takenBack.push(id);
-      state.notes = [...state.notes, ...(state.carried[id] ?? [])];
-      state.returned = { send_id: id, agent_name: row.agent_name, reason: 'taken_back_by_user', returned_at: at, note_count: row.note_count };
+      if (row.thread_id) {
+        state.threads = state.threads.map(thread => thread.thread_id === row.thread_id ? {
+          ...thread, returned: [{ send_id: id, request_id: 'req', reason: 'taken_back_by_user', agent_name: 'Build' }],
+        } : thread);
+      } else {
+        state.notes = [...state.notes, ...(state.carried[id] ?? [])];
+        state.returned = { send_id: id, agent_name: row.agent_name, reason: 'taken_back_by_user', returned_at: at, note_count: row.note_count };
+      }
       state.sends = state.sends.map(send => send.send_id === id
         ? { ...send, state: 'returned', reason: 'taken_back_by_user', closed: true, reopen: undefined, reopen_message: undefined, updated_at: at } : send);
       return json({}, 200);
@@ -495,6 +511,18 @@ describe('the Comments and notes card', () => {
     expect(panel.queryByRole('heading', { name: 'Notes in the tray' })).toBeNull();
     expectNotes(2);
     expect(panel.getByRole('button', { name: 'Sent 1' })).toBeInTheDocument();
+  });
+
+  it('counts every anchored thread once alongside the notes, including threads under Sent', async () => {
+    const root: LibraryThread = {
+      page_id: 'pg', thread_id: 's1', anchor: anchor('17 of 20 runs', 3), state: 'open', revision: 1, to: 'writer',
+      send_ids: ['s1', 's2'], entries: [], resolve_wait: null,
+    };
+    sidecar({ notes: [RUNS], sends: [sendRow('s1', 'answered'), sendRow('s2', 'answered')], threads: [
+      root, { ...root, thread_id: 'comment', send_ids: [], state: 'resolved' },
+    ] });
+    await show();
+    await waitFor(() => expect(trayCounts()).toEqual({ notes: 3, sent: 2 }));
   });
 
   it('counts the open sends, an Answered one included, when the page has no notes', async () => {
@@ -3802,6 +3830,16 @@ describe('Back to tray', () => {
     expect(buttons[1].parentElement).toHaveClass('flex', 'flex-wrap', 'gap-1.5');
   });
 
+  it('withdraws a private reply from Sent and focuses its margin thread', async () => {
+    const thread = marginReplyThread('s1');
+    const { panel, state } = await sentWith([sendRow('s1', 'read', 1, { thread_id: thread.thread_id })], { threads: [thread] });
+    fireEvent.click(panel.getByRole('button', { name: 'Withdraw reply' }));
+    const card = await screen.findByRole('article', { name: thread.anchor.quote });
+    await waitFor(() => expect(card).toHaveFocus());
+    expect(await within(card).findByText('You withdrew this reply. Build may already have read it.')).toBeVisible();
+    expect(state.notes).toEqual([]);
+  });
+
   it('offers no Back to tray on a send still being typed or a resolved one, nor while Cowork reconnects', async () => {
     const { view, panel } = await sentWith([
       sendRow('s1', 'sending', 0.5), sendRow('s2', 'typed', 1), sendRow('s3', 'resolved', 3, { resolved_at: new Date().toISOString() }),
@@ -4622,6 +4660,22 @@ describe('a queued send in the Sent tab', () => {
     expect(trayCounts().notes).toBe(2);
   });
 
+  it('opens the originating thread when a queued margin reply is removed', async () => {
+    const thread = marginReplyThread('s1');
+    const { row, queue, state } = await sentWith('needs_you', {
+      sends: [{ ...queued('needs_you'), thread_id: thread.thread_id }], threads: [thread],
+    });
+    queue.bridge.act.mockImplementationOnce(async () => {
+      state.sends = [];
+      state.threads = [{ ...thread, returned: [{ send_id: 's1', request_id: 'req', reason: 'removed_by_user', agent_name: 'Build' }] }];
+      return { kind: 'removed', text: null };
+    });
+    fireEvent.click(within(row()).getByRole('button', { name: 'Remove' }));
+    const card = await screen.findByRole('article', { name: thread.anchor.quote });
+    await waitFor(() => expect(card).toHaveFocus());
+    expect(await within(card).findByText('You removed this reply from the queue.')).toBeVisible();
+  });
+
   /* Desktop main gives a queued send back at the first sidecar ready of an
      app run, and when Cowork signs out or switches accounts. The notes list
      names the return, so the Notes tab says why the notes came back. The
@@ -5384,6 +5438,24 @@ describe('a Proposed send, whose writer ended', () => {
       expect(alert).not.toHaveTextContent('Try again in a moment.');
       expect(within(rowOf(panel, 's1')).getByRole('button', { name: action })).toBeEnabled();
     });
+
+  it('names the writer and files before reopening from a thread and treats cancellation as complete', async () => {
+    const thread = marginReplyThread('s1');
+    const files = [{ kind: 'mention' as const, path: '/notes.txt', name: 'notes.txt' }];
+    writeComposerDraft('build-1', { prompt: 'Unsent message', attachments: files });
+    await sentTab({ threads: [thread], sends: [sendRow('s1', 'proposed', 1, {
+      thread_id: thread.thread_id, harness: 'codex_engine', reopen: REOPEN,
+    })] }, ended('codex_engine'));
+    const card = await screen.findByRole('article', { name: thread.anchor.quote });
+    fireEvent.click(within(card).getByRole('button', { name: 'Reopen Build' }));
+    const modal = await screen.findByRole('dialog');
+    expect(modal).toHaveTextContent('Replace your unsent message to Build and remove its attached files?');
+    fireEvent.click(within(modal).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(within(card).getByRole('button', { name: 'Reopen Build' })).toBeEnabled());
+    expect(within(card).queryByRole('alert')).toBeNull();
+    expect(readComposerDraft('build-1')).toMatchObject({ prompt: 'Unsent message', attachments: files });
+    expect(trayReopenDraft('build-1')).toBeNull();
+  });
 
   it.each(['codex_engine', 'anton'] as const)(
     "opens a %s writer on its Chat with the message its Send delivers bound to its composer after the go, and sends nothing",

@@ -70,7 +70,7 @@ function nullOr<T>(parse: (value: unknown) => T, value: unknown): T | null {
 
 /* A note's anchor. `block_id` is always null, so the parsed anchor leaves
    it out. */
-function anchorOf(value: unknown): TrayAnchor {
+export function anchorOf(value: unknown): TrayAnchor {
   const row = record(value);
   if (row.block_id !== undefined && row.block_id !== null) throw new MalformedBody();
   return {
@@ -142,6 +142,7 @@ function sendOf(value: unknown): TraySendRow {
   const pageId = text(row.page_id);
   return {
     send_id: text(row.send_id),
+    ...(row.thread_id != null && { thread_id: text(row.thread_id) }),
     ...(row.harness != null && { harness: oneOf(TRAY_WRITER_HARNESSES, row.harness) }),
     to: row.to === undefined ? 'writer' : oneOf(['writer', 'coordinator'] as const, row.to),
     intent: row.intent === undefined ? 'discuss' : oneOf(['discuss', 'start_line'] as const, row.intent),

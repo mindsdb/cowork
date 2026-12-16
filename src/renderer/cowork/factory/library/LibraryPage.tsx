@@ -37,6 +37,9 @@ import { useVersionList } from './useVersionList';
 import { LoadError } from './LoadError';
 import { PagePanel } from './PagePanel';
 import { PageOutline } from './PageOutline';
+import { useConfirm } from '../../components/ConfirmModal';
+import { useLibraryThreads } from './useLibraryThreads';
+import { trayAgentName } from './trayModel';
 import { TrayCardBody } from './TrayPanel';
 import { clockTime } from './versionLabels';
 import { useAgentResume } from '../resume/AgentResume';
@@ -674,6 +677,16 @@ export function LibraryPage({
     pageWriter: { sessionId: summary.writer_session_id, label: agent || null },
     panelOpen, onShowPanel: () => setChosenPanel(true),
   });
+  const [confirm, confirmation] = useConfirm();
+  const writerName = tray.writer.kind === 'writer' ? trayAgentName(tReader, inbox, tray.writer.sessionId, tray.writer.name) : null;
+  const coordinatorName = tray.coordinator.kind === 'writer' ? t('writers.coordinator') : null;
+  const threadList = useLibraryThreads(summary.page_id, summary.head_version, connected, trayChanged, tray,
+    writerName, coordinatorName, title => confirm({ title, destructive: true }));
+  const comments = threadList.threads?.rows.filter(thread => !thread.send_ids.includes(thread.thread_id)) ?? [];
+  function openMarginThread(id: string) {
+    showView('page');
+    showThread(id);
+  }
   const versionList = useVersionList(summary.page_id, summary.head_version, connected);
   /* The right panel's toggle, which takes focus when ] closes the panel
      from inside it, and the Activity view, which takes it after a restore. */
@@ -895,7 +908,7 @@ export function LibraryPage({
         <div className="flex min-h-0 flex-1">
           <div className={diffInPage ? 'hidden' : 'flex min-h-0 flex-1 flex-col select-text'}>
             {page ? <LibraryReader pageId={page.page_id} text={page.body_markdown} path={page.path} version={page.version}
-              tray={{ ...tray.reader, threadTarget, onToggle: togglePanel,
+              tray={{ ...tray.reader, threads: threadList.threads, canPlaceThreads: !error && page.version === summary.head_version && !history && !diffInPage && visible, threadTarget, onToggle: togglePanel,
                 onOpenVersion: version => setHistory({ pageId: page.page_id, version }) }} header={headerInReader ? header : null}
               attachmentName={page.kind === 'source' ? page.attachment?.name : undefined} loadPage={loadTarget}
               initialScrollTop={returned ? returned.top : initialScrollTop} onScrollPosition={reportScroll}
@@ -1018,18 +1031,25 @@ export function LibraryPage({
       </> : null}
       onSeeAll={seeAllVersions} onClose={closePanel}
       comments={edit ? null : {
-        noteCount: tray.noteCount,
+        noteCount: tray.noteCount + (threadList.threads?.rows.length ?? 0),
         /* Open the thread shows the send in the text and keeps the panel
            open, so the user can go on to the next send. */
-        tray: <TrayCardBody key={summary.page_id} tray={tray} path={summary.path} project={summary.project_name || summary.project_id} workItem={summary.work_item_title || summary.work_item_id}
-          onOpenThread={sendId => {
-            showView('page');
-            showThread(sendId);
-          }} />,
+        tray: <>
+          {threadList.failed && <LoadError message={t('margin.loadFailed')} retry={threadList.reload} />}
+          {comments.length > 0 && <ul className="m-0 grid list-none gap-1 p-0 pb-2">
+            {comments.map(thread => <li key={thread.thread_id}>
+              <button type="button" className="library-props__link line-clamp-2 text-left" onClick={() => openMarginThread(thread.thread_id)}
+                aria-label={tReader('tray.sent.openThread') + ' · ' + thread.anchor.quote}>{thread.anchor.quote}</button>
+            </li>)}
+          </ul>}
+          <TrayCardBody key={summary.page_id} tray={tray} path={summary.path} project={summary.project_name || summary.project_id}
+            workItem={summary.work_item_title || summary.work_item_id} onOpenThread={openMarginThread} />
+        </>,
       }} />}
     {!edit && history && history.pageId === summary.page_id && visible &&
       <HistoricalPage key={history.pageId + ':' + history.version} pageId={history.pageId}
         version={history.version} title={summary.title} onClose={() => setHistory(null)} />}
+    {confirmation}
     {popover}
     </div>;
   }

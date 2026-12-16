@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { TRAY_ATTENTION_REASONS, TRAY_REASONS, type TrayReason } from '../src/shared/factory-contract';
+import type { LibraryThread, ThreadChange } from '../src/renderer/cowork/factory/library/threadModel';
 import { SUPPORTED_LOCALES } from '../src/shared/i18n/locales';
 
 /* happy-dom has no layout, so whether the reader keeps its place when a new
@@ -151,8 +152,8 @@ function expectRaisedAtEnd(place: NumberPlace, clears: Clears) {
   expect(place.inkTop, where).toBeGreaterThanOrEqual(place.lineAbove + 0.5 - place.inkStep);
 }
 
-/* Selects the first run of `words` in the reader, which has focus, then highlights it with h. */
-async function highlight(page: Page, words: string) {
+/* Selects the first run of `words` in the focused reader. */
+async function selectPassage(page: Page, words: string) {
   const reader = page.locator('.library-reader');
   await reader.evaluate((el, target) => {
     (el as HTMLElement).focus();
@@ -168,6 +169,10 @@ async function highlight(page: Page, words: string) {
       return;
     }
   }, words);
+}
+
+async function highlight(page: Page, words: string) {
+  await selectPassage(page, words);
   await page.keyboard.press('h');
 }
 
@@ -762,6 +767,94 @@ test('the writer thread fixture opens the findings page and its Answered row', a
   const tray = await openThreadTray(page);
   await expect(tray.locator('[data-send-id="send-answered"]')).toContainText('Answered');
   if (shots) await page.screenshot({ path: `${shots}/sent.png` });
+});
+
+test('a margin comment opens from Comments and notes, follows edits and reattaches in a narrow reader', async ({ page }) => {
+  const rows: LibraryThread[] = [];
+  const writes: string[] = [];
+  await page.route('**/factory/library/pages/page-findings/threads**', async route => {
+    const request = route.request();
+    if (request.method() === 'GET') return route.fulfill({ json: rows });
+    if (request.method() === 'POST') {
+      const { anchor, text } = request.postDataJSON() as { anchor: LibraryThread['anchor']; text: string };
+      rows.push({
+        thread_id: 'comment', page_id: 'page-findings', anchor, state: 'open', revision: 1, to: 'writer',
+        entries: [{ author: 'user', text, created_at: '2026-12-03T12:00:00Z', send_id: null }], send_ids: [], resolve_wait: null,
+      });
+      writes.push('comment');
+      return route.fulfill({ status: 201, json: rows[0] });
+    }
+    const { action, revision, anchor, version, line } = request.postDataJSON() as {
+      action: ThreadChange | 'move'; revision: number; version: number; line?: number; anchor?: LibraryThread['anchor'];
+    };
+    const row = rows[0];
+    expect(revision).toBe(row.revision);
+    if (action === 'move') {
+      row.matched_version = version;
+      row.matched_line = line;
+    } else {
+      row.revision++;
+      row.state = ({ resolve: 'resolved', reopen: 'open', orphan: 'orphaned', reanchor: 'open' } as const)[action];
+      if (anchor) {
+        row.anchor = anchor;
+        row.matched_line = anchor.block_line;
+        row.matched_version = anchor.version;
+      }
+    }
+    writes.push(action);
+    return route.fulfill({ json: row });
+  });
+  await page.goto(threadFixture + '&margin=1');
+  const reader = page.locator('.library-reader');
+  await expect(reader.locator('[data-send-thread="send-answered"]')).toBeVisible();
+  await selectPassage(page, 'adds about 24 ms');
+  await page.getByRole('button', { name: 'Comment', exact: true }).click();
+  const text = 'Does the cache survive a restart?';
+  await page.getByRole('textbox', { name: 'Comment' }).fill(text);
+  await page.getByRole('button', { name: 'Add comment' }).click();
+  const card = reader.locator('article[data-send-thread="comment"]');
+  await expect(card).toContainText(text);
+  await expect(card.getByRole('combobox', { name: 'To' })).toContainText('Start work');
+  await card.getByRole('button', { name: 'Resolve', exact: true }).click();
+  await expect(reader.getByRole('button', { name: 'Resolved (1)' })).toHaveAttribute('aria-expanded', 'false');
+  await openTray(page);
+  await reader.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  const panel = page.locator('.library-panel');
+  await panel.getByRole('button', { name: 'Open the thread · adds about 24 ms' }).click();
+  await expect(card).toBeFocused();
+  await expect(card).toBeInViewport();
+  await card.getByRole('button', { name: 'Reopen', exact: true }).click();
+  const reply = card.getByRole('button', { name: 'Reply' });
+  await expect(reply).toBeEnabled();
+
+  const saveNext = () => page.evaluate(() => (window as unknown as { saveVersion(): void }).saveVersion());
+  await saveNext();
+  await expect(page.getByRole('heading', { name: 'Summary', exact: true })).toBeVisible();
+  await expect.poll(() => writes).toContain('move');
+  await expect(reply).toBeEnabled();
+  await saveNext();
+  await card.getByRole('button', { name: 'Select new text' }).click();
+  await page.setViewportSize({ width: 880, height: 630 });
+  await selectPassage(page, 'adds about 36 ms');
+  await page.getByRole('button', { name: 'Attach here' }).click();
+  await expect(reply).toBeEnabled();
+  expect(rows[0].anchor).toMatchObject({ quote: 'adds about 36 ms', version: 5 });
+  expect(writes).toEqual(['comment', 'resolve', 'reopen', 'move', 'orphan', 'reanchor']);
+  await card.scrollIntoViewIfNeeded();
+  await expect(reply).toBeInViewport({ ratio: 1 });
+  const recipient = card.getByRole('combobox', { name: 'To' });
+  await expect(recipient).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => recipient.evaluate(el =>
+    [...el.querySelectorAll('span')].every(span => span.scrollWidth <= span.clientWidth + 1))).toBe(true);
+  await expect.poll(() => card.evaluate(el => {
+    const reader = el.closest('.library-reader')!;
+    const box = el.getBoundingClientRect();
+    return reader.scrollWidth <= reader.clientWidth + 1 && el.scrollWidth <= el.clientWidth + 1 &&
+      [...el.querySelectorAll('textarea, button, [role="combobox"]')].every(control => {
+        const rect = control.getBoundingClientRect();
+        return rect.left >= box.left && rect.right <= box.right;
+      });
+  })).toBe(true);
 });
 
 test('the writer thread follows the first sent passage across edits and resolves in the tray', async ({ page }) => {
