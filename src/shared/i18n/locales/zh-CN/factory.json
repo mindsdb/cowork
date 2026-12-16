@@ -126,6 +126,9 @@
   },
   "startBox": {
     "suggested": "建议",
+    "suggestedTip": "建议。{tip}",
+    "selectedSuggested": "已选择：{level} · 建议",
+    "selectedSuggestedTip": "已选择：{level} · 建议。{tip}",
     "prefillSource": {
       "kind_of_work_table": "此工作类型的默认设置",
       "project_default": "此项目代码模式的默认设置",
@@ -220,7 +223,10 @@
       "resumes": "“开始”还会恢复 {project} 的协调者。",
       "missed": "{project} 的协调者没有启动。",
       "openPage": "打开它的页面来启动它。",
-      "changed": "{project} 的协调者状态已更改。请检查“开始”下方的说明，然后点击“开始”。"
+      "changed": "{project} 的协调者状态已更改。请查看“开始”的工具提示，然后点击“开始”。",
+      "unprepared": "未能将新工作告知 {project} 的协调者。仍可启动“规划”。",
+      "prepares": "{project} 的协调者会在“规划”启动之前准备新工作。",
+      "suggests": "{project} 的协调者建议使用这些选项。"
     }
   },
   "trySample": {
@@ -424,6 +430,14 @@
       "answeredSentence": "你：{answer} 已写回调查结果。",
       "closed": "此问题已关闭。",
       "fileRefused": "Cowork 无法写入此调查结果的文件。请打开调查结果查看。"
+    },
+    "draftRefusals": {
+      "page_file_not_text": "此工作项描述的文件不是有效的 UTF-8 文本，因此“签核”无法将草稿添加到描述中。请修复或替换该文件，然后再次签核。",
+      "page_file_link": "此工作项描述的文件是符号链接，因此“签核”无法将草稿添加到描述中。请用文件替换该链接，然后再次签核。",
+      "page_file_too_large": "此工作项描述的文件超过 {limit} MB，因此“签核”无法将草稿添加到描述中。请缩短描述，然后再次签核。",
+      "invalid_argument": "添加草稿后，此工作项的描述将超过 {limit} MB，因此“签核”无法将草稿添加到描述中。请缩短描述后再次签核，或退回草稿以获得更短的版本。",
+      "page_file_unreadable": "Cowork 无法读取此工作项描述的文件，因此“签核”无法将草稿添加到描述中。请修复该文件的权限或替换该文件，然后再次签核。",
+      "not_found": "此工作项没有描述页面，因此“签核”无法将草稿添加到描述中。"
     },
     "anton": {
       "asks": "Anton 提问：{question}",
@@ -997,6 +1011,9 @@
       "launch_failed": "{agent} 没有启动：{reason}。",
       "project_not_found": "此 Cowork 项目已不存在，所以 {agent} 没有启动。",
       "coordinator_running": "此项目的 {agent} 已在运行。",
+      "skill_warnings_changed": "技能警告已更改。请先查看更新后的警告，再重新启动智能体。",
+      "skill_files_unsupported": "Codex 标签页最多可为每个技能复制 256 个 UTF-8 辅助文件，每个文件都需要使用独立且受支持的路径。请更新技能文件或选择 Codex 引擎。",
+      "skill_paging_required": "请更新 Cowork 以加载此智能体的所有技能。",
       "skill_unavailable": "{agent} 无法启动：它使用的某个技能来自你的技能库、代码模式技能库中的团队来源或你所在组织的托管技能，超过了 8 MB 或无法读取。请修复或关闭该技能，然后重试。",
       "skillUnavailableYours": "{agent} 无法启动：你的技能库中的技能 {skill} 超过了 8 MB 或无法读取。请在技能库中修复或关闭它，然后重试。",
       "skillUnavailableTeam": "{agent} 无法启动：团队来源 {source} 中的技能 {skill} 超过了 8 MB 或无法读取。请在该来源中修复它，或在代码模式的技能库中将它从此项目移除，然后重试。",
@@ -1354,7 +1371,6 @@
     "sendWaits": "发送将等到 Cowork 重新连接。",
     "none": "还没有协调者。",
     "start": "启动协调者",
-    "notNow": "暂不",
     "cardTitle": "为 {project} 启动协调者？",
     "cardBody": "它会关注此项目的工作项、回答你的问题并提出更改建议。未经你批准，它不会做任何更改。",
     "startFailed": "无法启动协调者。请重试。",
@@ -1632,7 +1648,7 @@
     "codexManagedProfileAfterGo": "批准计划后，Codex 仍会以 {setting} 运行 {agent}。由管理员设置的 {file} 的优先级高于 {after}。",
     "codexManagedSandbox": "选择“在收件箱中为此智能体请求”后，Codex 会以只读方式运行 {agent}。管理员在 {file} 中设置了 {setting}，因此 Codex 会以只读方式运行其他任何沙盒。",
     "codexManagedSandboxAfterGo": "批准计划后，Codex 仍会以只读方式运行 {agent}。管理员在 {file} 中设置了 {setting}，因此 Codex 会以只读方式运行其他任何沙盒。",
-    "engineLine": "权限：在你批准计划之前为{readOnly}（规划模式），之后为 {mode}，来自代码项目的设置。",
+    "engineLine": "权限：在你批准计划之前为{readOnly}（计划模式），之后为 {mode}，来自代码项目的设置。",
     "engineReadOnly": "权限：{mode}，因为 {agent} 不修改代码。",
     "recommended": "{agent} 的推荐设置：{setting}。",
     "recommendedUntilGo": "{agent} 的推荐设置：{setting}，你批准计划后为 {after}。",
@@ -1723,7 +1739,7 @@
       "not_now": "暂不",
       "sign_off": "已签核",
       "send_back": "已退回",
-      "plan_accepted": "已批准计划",
+      "plan_accepted": "已批准",
       "rerun": "已重新运行",
       "approve_review_edits": "修改已批准",
       "keep": "已保留",
@@ -1803,6 +1819,10 @@
       "undo": "撤销",
       "undoRefused": "此待办事项在添加后已更改，因此会保留。",
       "undoFailed": "无法撤销。待办事项仍在收件箱中。"
+    },
+    "coordinator": {
+      "asks": "“添加”还会请 {coordinator} 建议它的工作类型、模型和深度。",
+      "queues": "{coordinator} 暂时不接受输入的文字。请求会在它的发送队列中等待。"
     }
   },
   "sendRecord": {

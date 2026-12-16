@@ -24,6 +24,9 @@ export interface SelectProps {
   variant?: 'field' | 'pill' | 'quiet' | 'unstyled';
   /** Icon before the value; quiet variant only. */
   leading?: ReactNode;
+  /** Drawn after the value, before the chevron. */
+  trailing?: ReactNode;
+  'aria-describedby'?: string;
   size?: 'md' | 'sm';
   disabled?: boolean;
   loading?: boolean;

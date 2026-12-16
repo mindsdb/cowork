@@ -576,16 +576,6 @@
         "saved": "Saved"
       }
     },
-    "newWork": {
-      "title": "New work",
-      "coordinator": {
-        "label": "Use a coordinator for new work",
-        "description": "Start also starts the project’s coordinator, or resumes a stopped one, before Plan starts.",
-        "readFailed": "Couldn’t read the coordinator setting.",
-        "retry": "Try again",
-        "saveFailed": "Couldn’t save the coordinator setting. Try again."
-      }
-    },
     "howWorkRuns": {
       "title": "How work runs",
       "suggestPicks": {

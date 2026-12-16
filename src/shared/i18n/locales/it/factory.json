@@ -118,7 +118,7 @@
     "startLine": "Istruzione di avvio",
     "noReport": "Nessun rapporto scritto",
     "notNow": "Non ora",
-    "signOff": "Approva",
+    "signOff": "Dai il benestare",
     "sendBack": "Rimanda indietro",
     "note": "Nota per la prossima esecuzione",
     "rerun": "Esegui di nuovo",
@@ -126,6 +126,9 @@
   },
   "startBox": {
     "suggested": "Suggerito",
+    "suggestedTip": "Suggerito. {tip}",
+    "selectedSuggested": "Selezionato: {level} · Suggerito",
+    "selectedSuggestedTip": "Selezionato: {level} · Suggerito. {tip}",
     "prefillSource": {
       "kind_of_work_table": "Impostazioni predefinite per questo tipo di lavoro",
       "project_default": "Impostazioni predefinite della modalità Codice del progetto",
@@ -220,7 +223,10 @@
       "resumes": "Avvia riprende anche il coordinatore di {project}.",
       "missed": "Il coordinatore di {project} non si è avviato.",
       "openPage": "Apri la sua pagina per avviarlo.",
-      "changed": "Il coordinatore di {project} è cambiato. Controlla la riga sotto Avvia, poi fai clic su Avvia."
+      "changed": "Il coordinatore di {project} è cambiato. Controlla il suggerimento di Avvia, poi fai clic su Avvia.",
+      "unprepared": "Il coordinatore di {project} non ha ricevuto il nuovo lavoro. Puoi comunque avviare Pianificazione.",
+      "prepares": "Il coordinatore di {project} prepara il nuovo lavoro prima che parta Pianificazione.",
+      "suggests": "Il coordinatore di {project} suggerisce queste scelte."
     }
   },
   "trySample": {
@@ -424,6 +430,14 @@
       "answeredSentence": "Tu: {answer} Riportato nel risultato.",
       "closed": "Questa domanda è già chiusa.",
       "fileRefused": "Cowork non può scrivere nel file di questo risultato. Apri il risultato per controllarlo."
+    },
+    "draftRefusals": {
+      "page_file_not_text": "Il file della descrizione di questa attività non è testo UTF-8 valido, quindi Approva non può aggiungervi la bozza. Correggi o sostituisci il file, poi approva di nuovo.",
+      "page_file_link": "Il file della descrizione di questa attività è un collegamento simbolico, quindi Approva non può aggiungervi la bozza. Sostituisci il collegamento con il file, poi approva di nuovo.",
+      "page_file_too_large": "Il file della descrizione di questa attività supera {limit} MB, quindi Approva non può aggiungervi la bozza. Accorcia la descrizione, poi approva di nuovo.",
+      "invalid_argument": "Con la bozza aggiunta, la descrizione di questa attività supererebbe {limit} MB, quindi Approva non può aggiungervi la bozza. Accorcia la descrizione e approva di nuovo, oppure rimanda indietro la bozza per averne una più breve.",
+      "page_file_unreadable": "Cowork non riesce a leggere il file della descrizione di questa attività, quindi Approva non può aggiungervi la bozza. Correggi i permessi del file o sostituiscilo, poi approva di nuovo.",
+      "not_found": "Questa attività non ha una pagina di descrizione, quindi Approva non può aggiungervi la bozza."
     },
     "anton": {
       "asks": "Anton chiede: {question}",
@@ -771,18 +785,18 @@
   "agent": {
     "position": "Agente {position} di {total}",
     "signOffStep": {
-      "open": "Approvazione, in attesa di te. Apri l’approvazione.",
-      "signedOff": "Approvato {time}"
+      "open": "Benestare, in attesa di te. Apri il benestare.",
+      "signedOff": "Benestare dato {time}"
     },
     "continue": {
       "label": "Continua {agent}",
-      "head": "Hai approvato ({time}) e {agent} non ha ancora iniziato il turno successivo.",
-      "line": "Continua invia a {agent} la riga che invia un’approvazione, così inizia il turno successivo.",
+      "head": "Hai dato il benestare ({time}) e {agent} non ha ancora iniziato il turno successivo.",
+      "line": "Continua invia a {agent} la riga che invia un benestare, così inizia il turno successivo.",
       "button": "Continua",
       "failed": "Continua non ha raggiunto {agent}. Riprova.",
-      "notDue": "{agent} è già andato avanti dopo la tua approvazione, quindi Continua non ha nulla da inviare.",
-      "onItsWay": "La riga di approvazione sta arrivando a {agent}. Se {agent} non parte a breve, riprova.",
-      "queued": "La riga di approvazione attende nella coda di {agent}, sotto il suo Terminale."
+      "notDue": "{agent} è già andato avanti dopo il tuo benestare, quindi Continua non ha nulla da inviare.",
+      "onItsWay": "La riga del benestare sta arrivando a {agent}. Se {agent} non parte a breve, riprova.",
+      "queued": "La riga del benestare attende nella coda di {agent}, sotto il suo Terminale."
     },
     "messages": "Messaggi",
     "terminalUnavailable": "Il Terminale di questo agente non è disponibile.",
@@ -997,6 +1011,9 @@
       "launch_failed": "{agent} non è partito: {reason}.",
       "project_not_found": "Questo progetto Cowork non esiste più, quindi {agent} non si è avviato.",
       "coordinator_running": "{agent} è già in esecuzione per questo progetto.",
+      "skill_warnings_changed": "Gli avvisi sulle competenze sono cambiati. Controlla gli avvisi aggiornati prima di riavviare l’agente.",
+      "skill_files_unsupported": "Una scheda Codex può copiare fino a 256 file di supporto UTF-8 per competenza in percorsi distinti e supportati. Aggiorna i file della competenza o scegli il motore Codex.",
+      "skill_paging_required": "Aggiorna Cowork per caricare tutte le competenze di questo agente.",
       "skill_unavailable": "{agent} non può avviarsi: una competenza che usa dalla tua libreria delle Competenze, da un’origine del team nella Libreria delle competenze della modalità Codice o dalle competenze gestite della tua organizzazione supera 8 MB o non può essere letta. Correggi o disattiva quella competenza, poi riprova.",
       "skillUnavailableYours": "{agent} non può avviarsi: {skill}, una competenza della tua libreria delle Competenze, supera 8 MB o non può essere letta. Correggila o disattivala nella libreria delle Competenze, poi riprova.",
       "skillUnavailableTeam": "{agent} non può avviarsi: {skill}, una competenza dell’origine del team {source}, supera 8 MB o non può essere letta. Correggila in quell’origine, o toglila da questo progetto nella Libreria delle competenze della modalità Codice, poi riprova.",
@@ -1354,7 +1371,6 @@
     "sendWaits": "L’invio attende che Cowork si riconnetta.",
     "none": "Ancora nessun coordinatore.",
     "start": "Avvia il coordinatore",
-    "notNow": "Non ora",
     "cardTitle": "Avviare un coordinatore per {project}?",
     "cardBody": "Segue gli elementi di lavoro di questo progetto, risponde alle tue domande e propone modifiche. Non cambia nulla senza la tua approvazione.",
     "startFailed": "Impossibile avviare il coordinatore. Riprova.",
@@ -1721,9 +1737,9 @@
       "deny": "Negato",
       "start": "Avviato",
       "not_now": "Non ora",
-      "sign_off": "Approvato",
+      "sign_off": "Benestare dato",
       "send_back": "Rimandato indietro",
-      "plan_accepted": "Piano approvato",
+      "plan_accepted": "Approvato",
       "rerun": "Eseguito di nuovo",
       "approve_review_edits": "Modifiche approvate",
       "keep": "Mantenuto",
@@ -1803,6 +1819,10 @@
       "undo": "Annulla",
       "undoRefused": "Questo elemento da fare è cambiato dopo che l’hai aggiunto, quindi resta.",
       "undoFailed": "Impossibile annullare. L’elemento da fare è ancora nella posta in arrivo."
+    },
+    "coordinator": {
+      "asks": "Aggiungi chiede anche a {coordinator} di suggerire tipo di lavoro, modello e profondità.",
+      "queues": "{coordinator} non accetta ancora testo digitato. La richiesta attende nella sua coda di invio."
     }
   },
   "sendRecord": {

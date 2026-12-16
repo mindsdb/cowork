@@ -142,9 +142,9 @@
       "requires": "Carregar junto",
       "requiresHelp": "Todo agente que carrega esta habilidade também carrega as seguintes. Separe os nomes por vírgulas.",
       "none": "Nenhuma",
-      "invalidName": "Use até 64 letras minúsculas, dígitos ou hífens. Comece com uma letra ou um dígito.",
+      "invalidName": "Use até 64 letras minúsculas e dígitos. Separe as palavras com um único hífen.",
       "invalidAgents": "Confira os nomes das habilidades atribuídas aos agentes.",
-      "invalidRequires": "Separe os nomes válidos por vírgulas. Cada nome deve começar com uma letra minúscula ou um dígito e conter até 64 letras minúsculas, dígitos ou hífens."
+      "invalidRequires": "Separe os nomes com vírgulas. Cada nome aceita até 64 caracteres entre letras minúsculas, dígitos e hífens simples entre palavras."
     },
     "noEditPermission": "Você não tem permissão para editar esta habilidade compartilhada.",
     "unknownError": "erro desconhecido",

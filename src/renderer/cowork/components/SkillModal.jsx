@@ -210,7 +210,8 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
     }
     try {
       const scopedProject = draft.project && draft.project !== ALL_PROJECTS ? [draft.project] : [];
-      const payload = { label, description: draft.description, declarative: draft.declarative, projects: scopedProject, ...references?.changes };
+      const payload = { label, description: draft.description, declarative: draft.declarative, ...references?.changes };
+      if (!isEdit || draft.project !== (initial.projects?.[0] || ALL_PROJECTS)) payload.projects = scopedProject;
       const sharedChoice = sharedFromValue(draft.sharing);
       /* A create sends the sharing choice inline. The edit PUT never carries
          it, so an edit applies a changed choice through the sharing route. */

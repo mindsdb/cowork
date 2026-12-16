@@ -1,10 +1,10 @@
 /*
  * A work item's kind of work. A fixed kind shows alone. Any other kind shows
  * with Change, which picks another: a draft's kind as it is, and a started
- * work item's kind as Start work's pick, which holds until the agent after
- * Start work starts. Only cowork-server's `set_agent_kind_pick`
+ * work item's kind as Plan's pick, which holds until the agent after
+ * Plan starts. Only cowork-server's `set_agent_kind_pick`
  * (cowork/factory/work_items.py) leaves a started work item's kind unfixed,
- * so an unfixed kind on a started work item is Start work's pick. A sidecar
+ * so an unfixed kind on a started work item is Plan's pick. A sidecar
  * that predates `work_kind_fixed` sends none, and its kinds read as fixed.
  * A work item with no kind shows Change alone. Change never offers Fix my
  * PR, which only a Start that names a PR sets. On a started work item it

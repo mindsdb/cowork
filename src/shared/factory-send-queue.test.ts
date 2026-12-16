@@ -1,8 +1,8 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { SEND_RECORD_TEXT_MAX_CHARS, TRAY_NOTE_MAX_CHARS, TRAY_SEND_MAX_NOTES } from './factory-contract';
 import {
-  SEND_QUEUE_EDIT_HOLD_MS, SIGN_OFF_LINE, readSendQueueAction, readSendTypeRequest, type QueuedItem, type SendQueueActionOutcome, type SendReturnCause,
-  type SendTypeOutcome, type SendTypeRequest,
+  COORDINATOR_PREPARE_LINE, COORDINATOR_SUGGEST_LINE, SEND_QUEUE_EDIT_HOLD_MS, SIGN_OFF_LINE, coordinatorLine, readSendQueueAction, readSendTypeRequest,
+  type CoordinatorLineBox, type QueuedItem, type SendQueueActionOutcome, type SendReturnCause, type SendTypeOutcome, type SendTypeRequest,
 } from './factory-send-queue';
 
 const SESSION = '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23';
@@ -49,6 +49,53 @@ describe('readSendTypeRequest', () => {
     ['a lone low surrogate', { sessionId: SESSION, box: 'dock', text: `${LONE_LOW} cut` }],
   ])('refuses %s', (_name, value) => {
     expect(readSendTypeRequest(value)).toBeNull();
+  });
+});
+
+describe('readSendTypeRequest for a line to the coordinator', () => {
+  const WORK_ITEM = '3f9a1c2e-7b4d-4e21-9a0c-5d6e7f8a9b0c';
+  const TODO = '8c41d0b7-2e5a-4f93-b1c6-0d7e9a2f4b58';
+
+  it('pins the two lines the sidecar mirrors', () => {
+    expect(COORDINATOR_PREPARE_LINE).toBe('Prepare work item {short_id} for Plan');
+    expect(COORDINATOR_SUGGEST_LINE).toBe('Suggest a kind of work, a model and a depth for to-do {short_id}');
+  });
+
+  /* Desktop main builds each line from the id alone, with its first eight characters. */
+  it.each([
+    ['coordinator_prepare', WORK_ITEM, 'Prepare work item 3f9a1c2e for Plan'],
+    ['coordinator_prepare', TODO, 'Prepare work item 8c41d0b7 for Plan'],
+    ['coordinator_suggest', TODO, 'Suggest a kind of work, a model and a depth for to-do 8c41d0b7'],
+    ['coordinator_suggest', WORK_ITEM, 'Suggest a kind of work, a model and a depth for to-do 3f9a1c2e'],
+  ] as const)('reads %s for %s as its fixed line', (box, workItemId, line) => {
+    expect(readSendTypeRequest({ sessionId: SESSION, box, workItemId, askId: 'ask-1', mailBatchId: 'a'.repeat(64) }))
+      .toEqual({ sessionId: SESSION, box, text: line, workItemId });
+    expect(coordinatorLine(box, workItemId)).toBe(line);
+  });
+
+  /* The window names the box and the id; any text of its own refuses the
+     whole request, so a title, a note or a selection never types. */
+  it.each<[string, unknown]>([
+    ['text of its own', { sessionId: SESSION, box: 'coordinator_prepare', workItemId: WORK_ITEM, text: 'Fix the flaky login test' }],
+    ['the fixed line as its own text', { sessionId: SESSION, box: 'coordinator_suggest', workItemId: TODO,
+      text: 'Suggest a kind of work, a model and a depth for to-do 8c41d0b7' }],
+    ['an empty text', { sessionId: SESSION, box: 'coordinator_suggest', workItemId: TODO, text: '' }],
+    ['no id', { sessionId: SESSION, box: 'coordinator_prepare' }],
+    ['a short id', { sessionId: SESSION, box: 'coordinator_prepare', workItemId: '3f9a1c2e' }],
+    ['an id with words after it', { sessionId: SESSION, box: 'coordinator_suggest', workItemId: `${TODO} Fix the flaky signup test` }],
+    ['an uppercase id', { sessionId: SESSION, box: 'coordinator_prepare', workItemId: WORK_ITEM.toUpperCase() }],
+    ['an id that is not a string', { sessionId: SESSION, box: 'coordinator_suggest', workItemId: 16 }],
+  ])('refuses %s', (_name, value) => {
+    expect(readSendTypeRequest(value)).toBeNull();
+  });
+
+  /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
+  it('carries a work item only on a line to the coordinator', () => {
+    expectTypeOf<Extract<SendTypeRequest, { readonly box: CoordinatorLineBox }>['workItemId']>().toEqualTypeOf<string>();
+    expectTypeOf<Extract<SendTypeRequest, { readonly box: CoordinatorLineBox }>['box']>().toEqualTypeOf<'coordinator_prepare' | 'coordinator_suggest'>();
+    expectTypeOf<Extract<SendTypeRequest, { readonly box: CoordinatorLineBox }>>().not.toHaveProperty('askId');
+    expectTypeOf<Extract<SendTypeRequest, { readonly box: 'chat_view' | 'dock' }>>().not.toHaveProperty('workItemId');
+    expectTypeOf<Extract<SendTypeRequest, { readonly box: 'sign_off_delivery' }>>().not.toHaveProperty('workItemId');
   });
 });
 

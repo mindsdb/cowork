@@ -57,7 +57,7 @@ export interface CoordinatorReplacement {
   readonly ask_id: string;
   readonly project_id: string;
   readonly start_line: string;
-  readonly launch?: Pick<LaunchOptions, 'harness' | 'acknowledgedWarnings' | 'codexCheckouts'>;
+  readonly launch?: Pick<LaunchOptions, 'harness' | 'acknowledgedWarnings' | 'skillWarningRevision' | 'codexCheckouts'>;
 }
 export function isCoordinatorReplacement(value: unknown): value is CoordinatorReplacement {
   return object(value) && typeof value.ask_id === 'string' && value.ask_id.length > 0

@@ -13,17 +13,23 @@ import { readPage, type PageDetail } from '../library/pages';
 import { workItem } from '../inbox/inboxFixtures';
 import type { WorkItem } from '../workItems';
 import { readFirstStart, type ResolvedStartPrefill } from './firstStart';
-import { createStartWorkItem, MindsHubCostRecordsPending, PrFixRefused, readStartPrefill, StartCreateRefused } from './startRequest';
+import {
+  createStartWorkItem, MindsHubCostRecordsPending, NoCoordinatorRefused, PrFixRefused, readStartPrefill, StartCreateRefused,
+} from './startRequest';
 import { postFirstStartAnswer } from '../asks/useFactoryAsks';
 import { markWorkItemRead } from '../workItems';
-import { readNewWorkCoordinator } from '../work/newWorkCoordinator';
 import { readCoordinator, startCoordinator } from '../coordinator/coordinatorApi';
+import { askCoordinator } from '../coordinator/askCoordinator';
+import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
+import { agent, snapshot } from '../inbox/inboxFixtures';
+import type { InboxSnapshot } from '../inbox/inboxModel';
+import type { WorkItemSuggestion } from '../../../../shared/factory-contract';
 import type { FactoryCoordinator, FactoryCoordinatorSession } from '../../../../shared/factory-contract';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import type { FactoryAsk } from '../asks/types';
 import { forgetSpawnChecks } from './spawnChecks';
 import type { FactoryStartReceipt } from '../../../../shared/factory-contract';
-import { sharedTranslator } from '../../../lib/i18n';
+import { changeLocale, sharedTranslator } from '../../../lib/i18n';
 import { ToastProvider } from '../../components/ui/Toast';
 import askFirstFile from './askFirstMatrix.json';
 import askFirstBase from './askFirstMatrix.base-f8d1bb39.json';
@@ -52,16 +58,10 @@ vi.mock('./firstStart', async actual => ({ ...await actual<typeof import('./firs
 vi.mock('../asks/useFactoryAsks', () => ({ postFirstStartAnswer: vi.fn() }));
 vi.mock('../library/pages', async actual => ({ ...await actual<typeof import('../library/pages')>(), readPage: vi.fn() }));
 vi.mock('../workItems', async actual => ({ ...await actual<typeof import('../workItems')>(), markWorkItemRead: vi.fn() }));
-/* Each listener for a save of "Use a coordinator for new work". */
-const settingSaved = vi.hoisted(() => new Set<() => void>());
-vi.mock('../work/newWorkCoordinator', () => ({
-  readNewWorkCoordinator: vi.fn(),
-  newWorkCoordinatorChanges: (listener: () => void) => {
-    settingSaved.add(listener);
-    return () => { settingSaved.delete(listener); };
-  },
-}));
 vi.mock('../coordinator/coordinatorApi', () => ({ readCoordinator: vi.fn(), startCoordinator: vi.fn() }));
+vi.mock('../coordinator/askCoordinator', async actual => ({
+  ...await actual<typeof import('../coordinator/askCoordinator')>(), askCoordinator: vi.fn(async () => ({ kind: 'typed', id: 'rec_1', agentName: 'coord-alpha', state: 'typed' })),
+}));
 vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactoryProjectSettings: () => vi.fn(), useOpenBackendSettings: () => vi.fn() }));
 vi.mock('../../components/ProjectPicker', () => ({ default: ({ project, projects, onChange }: {
   project: { id: string } | null; projects: typeof alpha[]; onChange: (project: typeof alpha) => void;
@@ -109,8 +109,8 @@ beforeEach(() => {
   host.heldSetup.mockResolvedValue(null);
   vi.mocked(markWorkItemRead).mockResolvedValue();
   host.agents.mockResolvedValue([]);
-  /* "Use a coordinator for new work" is off unless a test turns it on. */
-  vi.mocked(readNewWorkCoordinator).mockResolvedValue({ kind: 'setting', useCoordinator: false });
+  /* The project has no coordinator, and none starts, unless a test sets one. */
+  vi.mocked(readCoordinator).mockRejectedValue(new Error('no coordinator read'));
   vi.mocked(readStartPrefill).mockResolvedValue(harnessDefault);
   vi.mocked(readFirstStart).mockImplementation(async () => status);
   vi.mocked(createStartWorkItem).mockImplementation(async request => {
@@ -122,7 +122,7 @@ beforeEach(() => {
 const description = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: /describe the work/i });
 const start = () => screen.getByRole('button', { name: /^Start$/ });
 /* The kind pill: "Kind of work" with a kind picked, "Kind: auto" with
-   none. */
+   none, which it also shows, so it never reads as the Auto work mode. */
 const kindPill = () => screen.getByRole('combobox', { name: /^Kind/ });
 /* The kind menu's second line under Auto. */
 const noKindLead = 'With no kind picked, Plan proposes one as it hands off, and you can change it on the work item\u2019s page.';
@@ -220,7 +220,7 @@ describe('Factory Start', () => {
     }, expect.any(AbortSignal), 'alpha');
     expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, options(3));
     expect(description()).toHaveValue('');
-    expect(screen.getByRole('combobox', { name: 'Kind: auto' })).toHaveTextContent(/^Auto$/);
+    expect(screen.getByRole('combobox', { name: 'Kind: auto' })).toHaveTextContent(/^Kind: auto$/);
     expect(leadOverBox()).toBeNull();
     expectTurnedOff(start());
   });
@@ -537,7 +537,7 @@ describe('Factory Start', () => {
     });
   });
 
-  /* Start work writes no code, so its Start box reads no setting, even where
+  /* Plan writes no code, so its Start box reads no setting, even where
      the user's Claude Code denies every ask or the Project runs on Full access. */
   it.each([
     ['Claude Code', harnessDefault, 'Small fix'],
@@ -715,7 +715,8 @@ describe('Factory Start', () => {
     await fill('https://linear.app/acme/issue/ENG-123/short-title');
     const button = start();
     fireEvent.click(button); fireEvent.click(button);
-    expect(createStartWorkItem).toHaveBeenCalledTimes(1);
+    /* Start reads the coordinator again before it creates anything. */
+    await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledTimes(1));
     await act(async () => rejectPost(new Error('Lost response')));
     expect(screen.getByRole('alert')).toBeVisible();
     expect(description()).toBeDisabled();
@@ -974,6 +975,7 @@ describe('Factory Start', () => {
     const view = render(<FactoryStartBox {...props} />);
     await fill('Scope A only');
     fireEvent.click(start());
+    await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledOnce());
     view.rerender(<FactoryStartBox {...props} storeKey="user2/project1" />);
     await act(async () => deliver(receipt));
     expect(host.launch).not.toHaveBeenCalled();
@@ -1295,10 +1297,10 @@ describe('A Start with no kind', () => {
 
   beforeEach(() => { vi.mocked(readStartPrefill).mockResolvedValue(userDefault); });
 
-  it('opens on Auto, with no lead line over the box, the picks read with no kind and their source, and no flow', async () => {
+  it('opens on Kind: auto, with no lead line over the box, the picks read with no kind and their source, and no flow', async () => {
     render(<FactoryStartBox {...props} />);
     const pill = screen.getByRole('combobox', { name: 'Kind: auto' });
-    expect(pill).toHaveTextContent(/^Auto$/);
+    expect(pill).toHaveTextContent(/^Kind: auto$/);
     expect(pill).toHaveAttribute('title', 'Kind: auto');
     expect(leadOverBox()).toBeNull();
     await expectPickSource('Your default picks');
@@ -1330,7 +1332,7 @@ describe('A Start with no kind', () => {
     }, expect.any(AbortSignal), 'alpha');
     expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask12', undefined, options(3));
     expect(description()).toHaveValue('');
-    expect(screen.getByRole('combobox', { name: 'Kind: auto' })).toHaveTextContent(/^Auto$/);
+    expect(screen.getByRole('combobox', { name: 'Kind: auto' })).toHaveTextContent(/^Kind: auto$/);
     expect(leadOverBox()).toBeNull();
   });
 
@@ -1410,7 +1412,7 @@ describe('A Start with no kind', () => {
     }), expect.any(AbortSignal), 'alpha');
   });
 
-  it('brings Auto back from a picked kind, from the first row of the menu', async () => {
+  it('brings Kind: auto back from a picked kind, from the menu’s first row, Auto', async () => {
     const user = userEvent.setup();
     render(<FactoryStartBox {...props} />);
     await choose('Docs');
@@ -1423,7 +1425,7 @@ describe('A Start with no kind', () => {
     const rows = within(screen.getByRole('listbox')).getAllByRole('option');
     expect(rows[0]).toHaveTextContent('Auto');
     await user.click(rows[0]);
-    expect(screen.getByRole('combobox', { name: 'Kind: auto' })).toHaveTextContent(/^Auto$/);
+    expect(screen.getByRole('combobox', { name: 'Kind: auto' })).toHaveTextContent(/^Kind: auto$/);
     expect(leadOverBox()).toBeNull();
     expect(readStartPrefill).toHaveBeenLastCalledWith(alpha.id, null, expect.any(AbortSignal), undefined);
   });
@@ -2197,9 +2199,8 @@ describe('the Start box and the project’s coordinator', () => {
   };
   const missed = 'alpha’s coordinator didn’t start. Open its page to start it.';
 
-  /* The setting on, and the coordinator reads `first`, then `after` once Start ran. */
+  /* The coordinator reads `first`, then `after` once Start ran. */
   function coordinatorOn(first: FactoryCoordinatorSession | null, after: FactoryCoordinatorSession | null = first) {
-    vi.mocked(readNewWorkCoordinator).mockResolvedValue({ kind: 'setting', useCoordinator: true });
     let ran = false;
     vi.mocked(readCoordinator).mockImplementation(async () => coordinatorRead(ran ? after : first));
     vi.mocked(startCoordinator).mockImplementation(async () => {
@@ -2269,32 +2270,18 @@ describe('the Start box and the project’s coordinator', () => {
     expect(host.resumeStopped).not.toHaveBeenCalled();
   });
 
-  it('shows no line and starts no coordinator with the setting off', async () => {
-    renderBox(<FactoryStartBox {...props} />);
-    await fill('Fix the flaky login test');
-    await waitFor(() => expect(readNewWorkCoordinator).toHaveBeenCalled());
-    await userEvent.click(start());
-    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
-    expect(readCoordinator).not.toHaveBeenCalled();
-    expect(startCoordinator).not.toHaveBeenCalled();
-    expect(startTip()).not.toContain(starts);
-  });
-
-  it.each([
-    ['its save', () => settingSaved.forEach(listener => listener())],
-    ['the window’s focus', () => fireEvent.focus(window)],
-  ])('reads the setting again on %s, so Start brings no coordinator the user turned off', async (_label, readAgain) => {
+  /* Every Cowork project has a coordinator, so Start brings it with no
+     setting to read, and the window's focus reads it again. */
+  it('reads the coordinator again on the window’s focus, so Start brings none another window started', async () => {
     coordinatorOn(null);
     renderBox(<FactoryStartBox {...props} />);
     await fill('Fix the flaky login test');
     await waitFor(() => expect(startTip()).toContain(starts));
-    /* Settings › Factory › Work turns it off while this box stays open. */
-    vi.mocked(readNewWorkCoordinator).mockResolvedValue({ kind: 'setting', useCoordinator: false });
-    act(() => readAgain());
+    vi.mocked(readCoordinator).mockResolvedValue(coordinatorRead({ ...stopped, state: 'idle' }));
+    act(() => { fireEvent.focus(window); });
     await waitFor(() => expect(startTip()).not.toContain(starts));
     await userEvent.click(start());
-    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
-    expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.anything());
+    await waitFor(() => expect(host.launch).toHaveBeenCalled());
     expect(startCoordinator).not.toHaveBeenCalled();
   });
 
@@ -2305,7 +2292,7 @@ describe('the Start box and the project’s coordinator', () => {
     fireEvent.change(description(), { target: { value: 'Fix the flaky login test' } });
     await act(async () => { await Promise.resolve(); });
     expect(startTip()).not.toContain(starts);
-    expect(readNewWorkCoordinator).not.toHaveBeenCalled();
+    expect(readCoordinator).not.toHaveBeenCalled();
     expect(startCoordinator).not.toHaveBeenCalled();
   });
 
@@ -2327,7 +2314,7 @@ describe('the Start box and the project’s coordinator', () => {
     await waitFor(() => expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.anything()));
     /* The launch empties the box, so "Describe the work" is a status line too. */
     await waitFor(() => expect(screen.getAllByRole('status').map(line => line.textContent)).toContain(missed));
-    /* The toast says so too, since a launched Start work moves away from the box. */
+    /* The toast says so too, since a launched Plan moves away from the box. */
     expect(await screen.findByText('alpha’s coordinator didn’t start.', { selector: 'h2' })).toBeVisible();
   });
 
@@ -2355,7 +2342,7 @@ describe('the Start box and the project’s coordinator', () => {
     await userEvent.click(start());
     await screen.findByText('alpha’s coordinator didn’t start.', { selector: 'h2' });
     view.rerender(<FactoryStartBox {...props} onOpenCoordinator={id => opened.push('again:' + id)} />);
-    /* The opener goes and comes back, as when the view moves to Start work's page. */
+    /* The opener goes and comes back, as when the view moves to Plan's page. */
     view.rerender(<FactoryStartBox {...props} />);
     view.rerender(<FactoryStartBox {...props} onOpenCoordinator={id => opened.push('latest:' + id)} />);
     expect(screen.getAllByText('alpha’s coordinator didn’t start.', { selector: 'h2' })).toHaveLength(1);
@@ -2407,7 +2394,7 @@ describe('the Start box and the project’s coordinator', () => {
     await waitFor(() => expect(startTip()).toContain(starts));
     await userEvent.click(start());
     await screen.findByText('alpha’s coordinator didn’t start.', { selector: 'h2' });
-    /* Start work launched, so the box opens a new draft, and the next Start fails too. */
+    /* Plan launched, so the box opens a new draft, and the next Start fails too. */
     await waitFor(() => expect(description()).toHaveValue(''));
     await fill('Add retry to the sync job');
     await waitFor(() => expect(startTip()).toContain(starts));
@@ -2465,7 +2452,7 @@ describe('the Start box and the project’s coordinator', () => {
     expect(startTip()).not.toContain(starts);
     vi.mocked(readCoordinator).mockResolvedValueOnce(coordinatorRead(null));
     await userEvent.click(start());
-    expect(await screen.findByText('alpha’s coordinator changed. Check the line under Start, then click Start.')).toBeVisible();
+    expect(await screen.findByText('alpha’s coordinator changed. Check Start’s tooltip, then click Start.')).toBeVisible();
     expect(startTip()).toContain(starts);
     expect(createStartWorkItem).not.toHaveBeenCalled();
     expect(host.launch).not.toHaveBeenCalled();
@@ -2488,6 +2475,472 @@ describe('the Start box and the project’s coordinator', () => {
     expect(host.launch).toHaveBeenNthCalledWith(1, 'coordinator-ask', undefined, {
       acknowledgedWarnings: [warning], checkContext: { projectId: alpha.id, flowAgent: 'coordinator' },
     });
+  });
+});
+
+describe('Start while the project’s coordinator prepares new work', () => {
+  const stopped: FactoryCoordinatorSession = {
+    session_id: '5d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d', name: 'coord-alpha', state: 'stopped',
+    launched_at: '2026-12-13T01:00:00Z', launch_seq: 7, harness: 'claude_code',
+  };
+  const idle = { ...stopped, state: 'idle' as const };
+  const coordinatorRead = (coordinator: FactoryCoordinatorSession | null): FactoryCoordinator => ({
+    project_id: alpha.id, name: 'coord-alpha', coordinator, replies: [], started: [],
+  });
+  const prepares = 'alpha’s coordinator prepares new work before Plan starts.';
+  const startTip = () => {
+    const id = document.querySelector('[data-factory-start]')?.getAttribute('aria-describedby');
+    return (id && document.getElementById(id)?.textContent) || '';
+  };
+  const sentBody = () => vi.mocked(createStartWorkItem).mock.calls[0][0];
+  const openItem = vi.fn();
+  const prepareAsk = (sessionId: string) => ({ sessionId, box: 'coordinator_prepare', workItemId: WORK_ITEM_ID });
+
+  /* The coordinator reads `first`, then `after` once Start ran; the sidecar
+     opens Start work's card with no go for a request the coordinator
+     prepares, and records the go for any other. */
+  function coordinatorOn(first: FactoryCoordinatorSession | null, after: FactoryCoordinatorSession | null = first) {
+    let ran = false;
+    vi.mocked(readCoordinator).mockImplementation(async () => coordinatorRead(ran ? after : first));
+    vi.mocked(startCoordinator).mockImplementation(async () => {
+      ran = true;
+      return { kind: 'started', receipt: { proposal_ask_id: 'coordinator-ask', name: 'coord-alpha' } };
+    });
+    host.resumeStopped.mockImplementation(async () => { ran = true; return { ok: true }; });
+    host.launch.mockImplementation(async (askId: string) => askId === 'coordinator-ask'
+      ? { ok: true, agent: { sessionId: 'coord-session', workItemId: null } } : success);
+    vi.mocked(createStartWorkItem).mockImplementation(async request => {
+      status = { ...status, work_kind: request.work_kind, pick: request.pick, opening: request.opening,
+        state: request.coordinator_prepares ? 'open' : 'approved' };
+      return receipt;
+    });
+  }
+  const renderBox = (inbox: InboxSnapshot | null = null) => render(<InboxSnapshotProvider value={inbox}>
+    <FactoryStartBox {...props} onOpenItem={openItem} />
+  </InboxSnapshotProvider>, { wrapper: ToastProvider });
+
+  beforeEach(() => openItem.mockReset());
+
+  /* The card waits on the work item's page for the user's Start. */
+  async function expectPrepared(sessionId: string) {
+    await waitFor(() => expect(openItem).toHaveBeenCalledExactlyOnceWith(WORK_ITEM_ID));
+    expect(sentBody()).toMatchObject({ coordinator_prepares: true, text: 'Fix the flaky login test' });
+    expect(askCoordinator).toHaveBeenCalledExactlyOnceWith(prepareAsk(sessionId));
+    expect(postFirstStartAnswer).not.toHaveBeenCalled();
+    expect(host.launch).not.toHaveBeenCalledWith('ask12', expect.anything(), expect.anything());
+    await waitFor(() => expect(description()).toHaveValue(''));
+  }
+
+  /* Start work starts at once, and nothing is typed. */
+  async function expectStartedAtOnce() {
+    await waitFor(() => expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.anything()));
+    expect(sentBody()).not.toHaveProperty('coordinator_prepares');
+    expect(askCoordinator).not.toHaveBeenCalled();
+    expect(openItem).not.toHaveBeenCalled();
+  }
+
+  it('with the coordinator running: opens Start work’s card with no go, and types the prepare line once with the work item’s id alone', async () => {
+    coordinatorOn(idle);
+    renderBox();
+    await fill('Fix the flaky login test');
+    await waitFor(() => expect(startTip()).toContain(prepares));
+    await userEvent.click(start());
+    await expectPrepared(idle.session_id);
+    expect(startCoordinator).not.toHaveBeenCalled();
+  });
+
+  it('with no coordinator running: starts it, then types the line once, after it starts', async () => {
+    const started = { ...idle, session_id: '7a1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4e', state: 'starting' as const };
+    coordinatorOn(null, started);
+    renderBox();
+    await fill('Fix the flaky login test');
+    await waitFor(() => expect(startTip()).toContain('Start also starts alpha’s coordinator.'));
+    expect(startTip()).toContain(prepares);
+    await userEvent.click(start());
+    await expectPrepared(started.session_id);
+    expect(host.launch).toHaveBeenCalledExactlyOnceWith('coordinator-ask', undefined, expect.anything());
+    expect(host.launch.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(askCoordinator).mock.invocationCallOrder[0]);
+  });
+
+  it('with a Stopped coordinator whose process ended: resumes it, then types the line once, after it resumes', async () => {
+    coordinatorOn(stopped, { ...idle, launch_seq: 8 });
+    host.agents.mockResolvedValue([{ sessionId: stopped.session_id, running: false }]);
+    renderBox();
+    await fill('Fix the flaky login test');
+    await waitFor(() => expect(startTip()).toContain('Start also resumes alpha’s coordinator.'));
+    await userEvent.click(start());
+    await expectPrepared(stopped.session_id);
+    expect(host.resumeStopped.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(askCoordinator).mock.invocationCallOrder[0]);
+  });
+
+  it('with a Stopped coordinator whose process still runs: starts Start work at once and types nothing', async () => {
+    coordinatorOn(stopped);
+    host.agents.mockResolvedValue([{ sessionId: stopped.session_id, running: true }]);
+    renderBox();
+    await fill('Fix the flaky login test');
+    await waitFor(() => expect(readCoordinator).toHaveBeenCalled());
+    expect(startTip()).not.toContain(prepares);
+    await userEvent.click(start());
+    await expectStartedAtOnce();
+    expect(host.resumeStopped).not.toHaveBeenCalled();
+  });
+
+  it('with a coordinator that can’t start: starts Start work at once and types nothing', async () => {
+    coordinatorOn(null);
+    vi.mocked(startCoordinator).mockRejectedValue(new Error('refused'));
+    renderBox();
+    await fill('Fix the flaky login test');
+    await waitFor(() => expect(startTip()).toContain(prepares));
+    await userEvent.click(start());
+    await expectStartedAtOnce();
+    expect(await screen.findByText('alpha’s coordinator didn’t start.', { selector: 'h2' })).toBeVisible();
+  });
+
+  /* A Codex tab Cowork watches at `telemetry` takes no typed text, so Start
+     queues no line for it; the same tab watched fully takes the line. */
+  it.each([
+    ['telemetry', false],
+    ['full', true],
+  ] as const)('with a Codex tab coordinator at watch level %s', async (watchLevel, takesLine) => {
+    const codex = { ...idle, harness: 'codex_tab' as const };
+    coordinatorOn(codex);
+    renderBox(snapshot({ sessions: [agent(codex.session_id, null, {
+      project_id: alpha.id, flow_agent: 'coordinator', harness: 'codex_tab', state: 'idle', watch_level: watchLevel,
+    })] }));
+    await fill('Fix the flaky login test');
+    await waitFor(() => expect(readCoordinator).toHaveBeenCalled());
+    await waitFor(() => expect(startTip().includes(prepares)).toBe(takesLine));
+    await userEvent.click(start());
+    if (takesLine) await expectPrepared(codex.session_id);
+    else await expectStartedAtOnce();
+  });
+
+  /* The sidecar finds no coordinator session to prepare the work item, as
+     when the one the box read ended since, and makes nothing. The click
+     starts Start work at once with one new request that records the go, and
+     never sends the refused body again. */
+  it('starts Start work at once with a new request when the sidecar finds no coordinator, and types nothing', async () => {
+    coordinatorOn(idle);
+    const made = vi.mocked(createStartWorkItem).getMockImplementation()!;
+    vi.mocked(createStartWorkItem).mockImplementation(async (request, signal, label) => {
+      if (request.coordinator_prepares) throw new NoCoordinatorRefused(label);
+      return made(request, signal, label);
+    });
+    renderBox();
+    await fill('Fix the flaky login test');
+    await waitFor(() => expect(startTip()).toContain(prepares));
+    await userEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.anything()));
+    const [refused, sent] = vi.mocked(createStartWorkItem).mock.calls.map(([body]) => body);
+    expect(createStartWorkItem).toHaveBeenCalledTimes(2);
+    expect(refused).toMatchObject({ coordinator_prepares: true });
+    const { coordinator_prepares: _prepares, ...plain } = refused;
+    expect(sent).toEqual({ ...plain, request_id: expect.any(String) });
+    expect(sent.request_id).not.toBe(refused.request_id);
+    expect(askCoordinator).not.toHaveBeenCalled();
+    expect(openItem).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  /* Only Start work's card waits while the coordinator prepares the work
+     item: PR review's first agent and Fix my PR's Review start on the
+     box's click, so the box asks for no wait, types nothing and names no
+     preparing in Start's tooltip, while General's Start work still waits. */
+  it.each([
+    ['PR review', 'pr_review', 'pr_review'],
+    ['Fix my PR', 'pr_fix', 'review'],
+  ] as const)('with %s: starts its first agent at once, names no preparing and types nothing', async (label, kind, firstAgent) => {
+    coordinatorOn(idle);
+    vi.mocked(createStartWorkItem).mockImplementation(async request => {
+      status = { ...status, work_kind: request.work_kind, flow_agent: firstAgent, pick: request.pick, opening: request.opening,
+        state: request.coordinator_prepares ? 'open' : 'approved' };
+      return receipt;
+    });
+    renderBox();
+    await fill('https://github.com/example/alpha/pull/7', 'General');
+    await waitFor(() => expect(startTip()).toContain(prepares));
+    await choose(label);
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(startTip()).not.toContain(prepares);
+    await userEvent.click(start());
+    await expectStartedAtOnce();
+    expect(sentBody()).toMatchObject({ work_kind: kind });
+  });
+
+  /* The click made the work item, then lost the first-start read, so the
+     line never went and the item never opened. The box that opens again on
+     the saved receipt finishes the step on its next click. */
+  it('finishes a prepared Start whose first-start read was lost when the box opens again: types the line once and opens the item', async () => {
+    coordinatorOn(idle);
+    vi.mocked(readFirstStart).mockRejectedValueOnce(new Error('offline'));
+    const view = renderBox();
+    await fill('Fix the flaky login test');
+    await waitFor(() => expect(startTip()).toContain(prepares));
+    await userEvent.click(start());
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t start this work item. Try again.');
+    expect(askCoordinator).not.toHaveBeenCalled();
+    expect(openItem).not.toHaveBeenCalled();
+    view.unmount();
+    renderBox();
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(description()).toHaveValue('Fix the flaky login test');
+    await userEvent.click(start());
+    await expectPrepared(idle.session_id);
+    expect(createStartWorkItem).toHaveBeenCalledOnce();
+  });
+
+  /* The line went, but the box's drop of its draft couldn't be stored, so
+     the saved draft says the line may have gone: the box that opens on it
+     opens the item and types nothing. */
+  it('opens the item and types nothing again when its saved draft can’t say whether the line went', async () => {
+    coordinatorOn(idle);
+    const view = renderBox();
+    await fill('Fix the flaky login test');
+    await waitFor(() => expect(startTip()).toContain(prepares));
+    // On the instance: a spy on Storage.prototype misses a storage this file already used.
+    const drop = vi.spyOn(sessionStorage, 'removeItem').mockImplementation(() => { throw new Error('storage refused'); });
+    await userEvent.click(start());
+    await expectPrepared(idle.session_id);
+    drop.mockRestore();
+    view.unmount();
+    renderBox();
+    await waitFor(() => expect(start()).toBeEnabled());
+    await userEvent.click(start());
+    await waitFor(() => expect(openItem).toHaveBeenCalledTimes(2));
+    expect(askCoordinator).toHaveBeenCalledOnce();
+    expect(createStartWorkItem).toHaveBeenCalledOnce();
+    expect(host.launch).not.toHaveBeenCalledWith('ask12', expect.anything(), expect.anything());
+  });
+
+  it.each([
+    ['refused', { kind: 'refused', refusal: 'not_found' }],
+    ['failed', { kind: 'failed', failure: 'unavailable' }],
+  ] as const)('says the coordinator didn’t get the new work when its line is %s, and still opens the item', async (_label, outcome) => {
+    coordinatorOn(idle);
+    vi.mocked(askCoordinator).mockResolvedValueOnce(outcome as never);
+    /* The box leaves as the item opens, before the line's answer comes. */
+    function Window() {
+      const [opened, setOpened] = useState(false);
+      return opened ? null : <InboxSnapshotProvider value={null}><FactoryStartBox {...props} onOpenItem={() => setOpened(true)} /></InboxSnapshotProvider>;
+    }
+    render(<Window />, { wrapper: ToastProvider });
+    await fill('Fix the flaky login test');
+    await waitFor(() => expect(startTip()).toContain(prepares));
+    await userEvent.click(start());
+    expect(await screen.findByText('alpha’s coordinator didn’t get the new work. You can still start Plan.', { selector: 'h2' })).toBeVisible();
+    expect(document.querySelector('[data-factory-start]')).toBeNull();
+  });
+
+  /* The user stopped the coordinator between the two clicks. */
+  it('types nothing into a coordinator stopped since the click that lost its read, and says so', async () => {
+    coordinatorOn(idle);
+    vi.mocked(readFirstStart).mockRejectedValueOnce(new Error('offline'));
+    renderBox();
+    await fill('Fix the flaky login test');
+    await waitFor(() => expect(startTip()).toContain(prepares));
+    await userEvent.click(start());
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t start this work item. Try again.');
+    vi.mocked(readCoordinator).mockResolvedValue(coordinatorRead(stopped));
+    await userEvent.click(start());
+    await waitFor(() => expect(openItem).toHaveBeenCalledExactlyOnceWith(WORK_ITEM_ID));
+    expect(askCoordinator).not.toHaveBeenCalled();
+    expect(await screen.findByText(/^alpha’s coordinator didn’t get the new work/, { selector: 'h2' })).toBeVisible();
+  });
+
+  it('types nothing more when the box opens again or the window reloads after a prepared Start', async () => {
+    coordinatorOn(idle);
+    const view = renderBox();
+    await fill('Fix the flaky login test');
+    await waitFor(() => expect(startTip()).toContain(prepares));
+    await userEvent.click(start());
+    await expectPrepared(idle.session_id);
+    const reads = vi.mocked(readCoordinator).mock.calls.length;
+    view.unmount();
+    renderBox();
+    await waitFor(() => expect(vi.mocked(readCoordinator).mock.calls.length).toBeGreaterThan(reads));
+    act(() => { fireEvent.focus(window); });
+    await act(async () => { await Promise.resolve(); });
+    expect(askCoordinator).toHaveBeenCalledOnce();
+    expect(createStartWorkItem).toHaveBeenCalledOnce();
+  });
+});
+
+/* A to-do the project's coordinator suggested picks for: the Start box opens
+   on the suggested kind's row with each suggested pick in place and tagged,
+   and starts Start work at once with no prepare line. */
+describe('The Start box on a to-do the coordinator suggested picks for', () => {
+  const beta = { id: '37dbff03-92f1-47bb-a60f-d159f230efc9', name: 'beta' };
+  const todo = workItem(16, { item_type: 'todo', state: 'draft', title: 'Fix the flaky signup test', project_id: beta.id,
+    notes_page_id: null, work_kind: null, work_kind_fixed: false });
+  const lean: WorkItemSuggestion = {
+    work_kind: 'small_fix', model: null, depth: 'lean', reason: 'One flaky test in one fixture.', coordinator_name: 'coord-beta',
+    stored_at: '2026-12-15T14:00:00Z',
+  };
+  /* The shipped Small fix row: Sonnet 5.5 at Medium. */
+  const smallFixRow: ResolvedStartPrefill = {
+    prefill: { ...harnessDefault.prefill, model: 'claude-sonnet-5-5', effort: 'medium' }, prefill_source: 'kind_of_work_table',
+  };
+  const models = [{ id: 'claude-opus-5-5', name: 'Claude Opus 5.5' }, { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5' }];
+  const tip = 'beta’s coordinator suggests these picks.';
+  const sentBody = () => vi.mocked(createStartWorkItem).mock.calls[0][0];
+  const model = () => screen.getByRole('combobox', { name: 'Model' });
+  const effort = () => screen.getByRole('button', { name: 'Effort' });
+  const tags = (pill: HTMLElement) => pill.querySelectorAll('.factory-start__suggested').length;
+
+  /* The window: the Start tab a to-do's Start opens, under an Inbox snapshot
+     a test can change, as a suggestion arriving does. */
+  let setInbox: (next: InboxSnapshot) => void = () => {};
+  function FactoryWindow({ first }: { first: InboxSnapshot }) {
+    const [inbox, changeInbox] = useState(first);
+    setInbox = changeInbox;
+    const [tab, setTab] = useState<{ projectId?: string } | null>(null);
+    const [opening, setOpening] = useState<PageUpdateOpening | null>(null);
+    useTodoStart(props.storeKey, (projectId, next) => {
+      setOpening(next);
+      setTab({ projectId });
+    });
+    return <InboxSnapshotProvider value={inbox}>
+      {tab ? <FactoryStartBox key={tab.projectId} {...props} standalone projects={[alpha, beta]} models={models}
+        initialProjectId={tab.projectId ?? alpha.id} pageUpdate={opening} /> : <p>to-do</p>}
+    </InboxSnapshotProvider>;
+  }
+  async function openOn(suggestion: WorkItemSuggestion | null) {
+    render(<FactoryWindow first={snapshot({ work_items: [{ ...todo, suggestion }] })} />, { wrapper: ToastProvider });
+    await act(async () => {
+      requestTodoStart(todo);
+      await new Promise(resolve => { setTimeout(resolve, 0); });
+    });
+    await waitFor(() => expect(start()).toBeEnabled());
+  }
+
+  beforeEach(() => {
+    vi.mocked(readStartPrefill).mockImplementation(async (_project, kind) => (kind === 'small_fix' ? smallFixRow : harnessDefault));
+    /* coord-beta runs and takes typed text, so only the suggestion keeps Start from preparing. */
+    vi.mocked(readCoordinator).mockResolvedValue({
+      project_id: beta.id, name: 'coord-beta', replies: [], started: [],
+      coordinator: { session_id: '5d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d', name: 'coord-beta', state: 'idle',
+        launched_at: '2026-12-13T01:00:00Z', launch_seq: 7, harness: 'claude_code' },
+    });
+  });
+
+  it('opens on Small fix, Sonnet 5.5 and Low, tags the kind and the effort, and starts Start work at once with no prepare line', async () => {
+    await openOn(lean);
+    await waitFor(() => expect(kindPill()).toHaveTextContent(/^Small fixSuggested$/));
+    expect(model()).toHaveTextContent(/^Sonnet 5\.5$/);
+    expect(tags(model())).toBe(0);
+    expect(effort()).toHaveTextContent(/^LowSuggested$/);
+    /* Each tag names its tooltip in its pill's description. */
+    expect(kindPill()).toHaveAccessibleDescription(`Suggested. ${tip}`);
+    expect(effort()).toHaveAccessibleDescription(new RegExp(tip.replace('.', '\\.') + '$'));
+    await userEvent.hover(kindPill().querySelector('.factory-start__suggested')!);
+    expect(await screen.findByText(tip)).toBeVisible();
+    const startTipId = start().getAttribute('aria-describedby');
+    expect(startTipId ? document.getElementById(startTipId)?.textContent : '').not.toContain('prepares new work');
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.anything()));
+    expect(sentBody()).toMatchObject({
+      work_kind: 'small_fix', work_item_id: todo.id, opening: smallFixRow,
+      pick: { model: 'claude-sonnet-5-5', effort: 'low', ultracode: false },
+    });
+    expect(askCoordinator).not.toHaveBeenCalled();
+  });
+
+  it('keeps the user’s Opus 5.5 when the suggestion arrives after it, and fills only the kind and the effort', async () => {
+    const user = userEvent.setup();
+    await openOn(null);
+    expect(kindPill()).toHaveTextContent(/^Auto$/);
+    await user.click(model());
+    await user.click(screen.getByRole('option', { name: 'Opus 5.5' }));
+    expect(model()).toHaveTextContent(/^Opus 5\.5$/);
+    act(() => setInbox(snapshot({ work_items: [{ ...todo, suggestion: lean }] })));
+    await waitFor(() => expect(kindPill()).toHaveTextContent(/^Small fixSuggested$/));
+    expect(model()).toHaveTextContent(/^Opus 5\.5$/);
+    expect(tags(model())).toBe(0);
+    expect(effort()).toHaveTextContent(/^LowSuggested$/);
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(sentBody()).toMatchObject({
+      work_kind: 'small_fix', pick: { model: 'claude-opus-5-5', effort: 'low', ultracode: false },
+    });
+  });
+
+  /* The kind pill's description, the tag with the tooltip that names who
+     suggested it, is one message in the window's language. */
+  it('describes the suggested kind with its tooltip in one message of the window’s language', async () => {
+    await changeLocale('ja');
+    try {
+      render(<FactoryWindow first={snapshot({ work_items: [{ ...todo, suggestion: lean }] })} />, { wrapper: ToastProvider });
+      await act(async () => {
+        requestTodoStart(todo);
+        await new Promise(resolve => { setTimeout(resolve, 0); });
+      });
+      const pill = await waitFor(() => {
+        const kind = document.querySelector<HTMLElement>('.factory-start__kind');
+        expect(kind?.querySelector('.factory-start__suggested')).not.toBeNull();
+        return kind!;
+      });
+      expect(pill).toHaveAccessibleDescription('おすすめ。beta のコーディネーターがこの設定を提案しています。');
+    } finally {
+      await changeLocale('en');
+    }
+  });
+
+  /* A switch between the user's own sign-in and MindsHub keeps the harness,
+     so the model and the effort the user picked stay over the suggestion. */
+  it('keeps the user’s Opus 5.5 and High across a switch of sign-in', async () => {
+    const user = userEvent.setup();
+    await openOn(lean);
+    await waitFor(() => expect(effort()).toHaveTextContent(/^LowSuggested$/));
+    await user.click(model());
+    await user.click(screen.getByRole('option', { name: 'Opus 5.5' }));
+    await user.click(effort());
+    await user.click(await screen.findByRole('menuitemradio', { name: 'High' }));
+    expect(model()).toHaveTextContent(/^Opus 5\.5$/);
+    expect(effort()).toHaveTextContent(/^High$/);
+    await user.click(screen.getByRole('button', { name: 'Agents Claude · your sign-in' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Claude · MindsHub' }));
+    expect(screen.getByRole('button', { name: 'Agents Claude · MindsHub' })).toBeVisible();
+    expect(model()).toHaveTextContent(/^Opus 5\.5$/);
+    expect(effort()).toHaveTextContent(/^High$/);
+    await user.click(screen.getByRole('button', { name: 'Agents Claude · MindsHub' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Claude · your sign-in' }));
+    expect(model()).toHaveTextContent(/^Opus 5\.5$/);
+    expect(effort()).toHaveTextContent(/^High$/);
+    await waitFor(() => expect(start()).toBeEnabled());
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(sentBody()).toMatchObject({ work_kind: 'small_fix', pick: { model: 'claude-opus-5-5', effort: 'high', ultracode: false } });
+    expect(sentBody().pick).not.toHaveProperty('launch_mode');
+  });
+
+  it('opens a suggestion with no depth at the row’s effort and Ultracode, unmarked', async () => {
+    await openOn({ ...lean, depth: null });
+    await waitFor(() => expect(kindPill()).toHaveTextContent(/^Small fixSuggested$/));
+    expect(effort()).toHaveTextContent(/^Medium$/);
+    expect(tags(model()) + tags(effort())).toBe(0);
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(sentBody()).toMatchObject({ work_kind: 'small_fix', pick: { model: 'claude-sonnet-5-5', effort: 'medium', ultracode: false } });
+  });
+
+  it('tags a suggested model and keeps a kind the user picked over the suggested one', async () => {
+    const user = userEvent.setup();
+    await openOn({ ...lean, model: 'claude-opus-5-5', depth: null });
+    await waitFor(() => expect(model()).toHaveTextContent(/^Opus 5\.5Suggested$/));
+    await user.click(kindPill());
+    await user.click(kindRow('Debug'));
+    expect(kindPill()).toHaveTextContent(/^Debug$/);
+    /* The user's pick of a kind starts from that kind's row; the suggested model still fills the model. */
+    await waitFor(() => expect(model()).toHaveTextContent(/^Opus 5\.5Suggested$/));
+    fireEvent.click(start());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    expect(sentBody()).toMatchObject({ work_kind: 'debug', pick: { model: 'claude-opus-5-5' } });
+  });
+
+  it('opens with no suggestion and no tag while the sidecar serves none, as with “Suggest each agent’s picks” off', async () => {
+    await openOn(null);
+    expect(kindPill()).toHaveTextContent(/^Auto$/);
+    expect(document.querySelectorAll('.factory-start__suggested')).toHaveLength(0);
   });
 });
 

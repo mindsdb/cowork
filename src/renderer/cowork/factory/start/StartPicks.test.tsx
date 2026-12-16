@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { useState } from 'react';
 import type { FactoryStartPick } from '../../../../shared/factory-contract';
+import { changeLocale } from '../../../lib/i18n';
 import { codingApi } from '../../code/api';
 import { holdsSuggestion, type SuggestedPick } from './suggestedPick';
 import { claudeCodeModels, DEFAULT_START_PICK, StartPicks, supportedStartPick, type StartCatalog } from './StartPicks';
@@ -545,6 +546,25 @@ describe('the Suggested tag', () => {
     await user.click(effortPill());
     await user.click(await screen.findByRole('menuitemradio', { name: 'High' }));
     expect(effortPill()).toHaveTextContent(/^HighSuggested$/);
+  });
+
+  /* Each tagged pill's description, the tag with the tooltip that names who
+     suggested it, is one message per locale, in that locale's punctuation. */
+  it.each([
+    ['en', 'Model', 'Effort', 'beta’s coordinator suggests these picks.',
+      'Suggested. beta’s coordinator suggests these picks.', 'Selected: High · Suggested. beta’s coordinator suggests these picks.'],
+    ['ja', 'モデル', '推論の強度', 'beta のコーディネーターがこの設定を提案しています。',
+      'おすすめ。beta のコーディネーターがこの設定を提案しています。', '選択中：高 · おすすめ。beta のコーディネーターがこの設定を提案しています。'],
+  ] as const)('describes a tagged pill with its tooltip in one %s message', async (locale, modelName, effortName, tip, modelText, effortText) => {
+    await changeLocale(locale);
+    try {
+      render(<StartPicks {...composerProps} pick={start} models={claudeModels} modelMeta={claudeMeta}
+        coordinatorTags={{ model: true, effort: true, tip }} />);
+      expect(screen.getByRole('combobox', { name: modelName })).toHaveAccessibleDescription(modelText);
+      expect(screen.getByRole('button', { name: effortName })).toHaveAccessibleDescription(effortText);
+    } finally {
+      await changeLocale('en');
+    }
   });
 
   it('goes when the model changes, even to one that takes the same effort', async () => {

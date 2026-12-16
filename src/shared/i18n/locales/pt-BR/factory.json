@@ -118,7 +118,7 @@
     "startLine": "Instrução de início",
     "noReport": "Nenhum relatório escrito",
     "notNow": "Agora não",
-    "signOff": "Aprovar",
+    "signOff": "Validar",
     "sendBack": "Devolver",
     "note": "Nota para a próxima execução",
     "rerun": "Executar novamente",
@@ -126,6 +126,9 @@
   },
   "startBox": {
     "suggested": "Sugerido",
+    "suggestedTip": "Sugerido. {tip}",
+    "selectedSuggested": "Selecionado: {level} · Sugerido",
+    "selectedSuggestedTip": "Selecionado: {level} · Sugerido. {tip}",
     "prefillSource": {
       "kind_of_work_table": "Padrões para este tipo de trabalho",
       "project_default": "Padrões da configuração de Código deste projeto",
@@ -220,7 +223,10 @@
       "resumes": "Iniciar também retoma o coordenador de {project}.",
       "missed": "O coordenador de {project} não foi iniciado.",
       "openPage": "Abra a página dele para iniciá-lo.",
-      "changed": "O coordenador de {project} mudou. Confira a linha abaixo de Iniciar e clique em Iniciar."
+      "changed": "O coordenador de {project} mudou. Confira a dica de Iniciar e clique em Iniciar.",
+      "unprepared": "O coordenador de {project} não recebeu o trabalho novo. Você ainda pode iniciar Planejamento.",
+      "prepares": "O coordenador de {project} prepara o trabalho novo antes de Planejamento começar.",
+      "suggests": "O coordenador de {project} sugere estas escolhas."
     }
   },
   "trySample": {
@@ -424,6 +430,14 @@
       "answeredSentence": "Você: {answer} Registrado de volta no resultado.",
       "closed": "Esta pergunta já está fechada.",
       "fileRefused": "O Cowork não consegue gravar no arquivo deste resultado. Abra o resultado para verificá-lo."
+    },
+    "draftRefusals": {
+      "page_file_not_text": "O arquivo da descrição deste item de trabalho não é um texto UTF-8 válido, então Aprovar não consegue adicionar o rascunho a ela. Corrija ou substitua o arquivo e aprove novamente.",
+      "page_file_link": "O arquivo da descrição deste item de trabalho é um link simbólico, então Aprovar não consegue adicionar o rascunho a ela. Substitua o link pelo arquivo e aprove novamente.",
+      "page_file_too_large": "O arquivo da descrição deste item de trabalho tem mais de {limit} MB, então Aprovar não consegue adicionar o rascunho a ela. Encurte a descrição e aprove novamente.",
+      "invalid_argument": "Com o rascunho, a descrição deste item de trabalho passaria de {limit} MB, então Aprovar não consegue adicionar o rascunho a ela. Encurte a descrição e aprove novamente, ou devolva o rascunho para receber uma versão mais curta.",
+      "page_file_unreadable": "O Cowork não consegue ler o arquivo da descrição deste item de trabalho, então Aprovar não consegue adicionar o rascunho a ela. Corrija as permissões do arquivo ou substitua-o e aprove novamente.",
+      "not_found": "Este item de trabalho não tem uma página de descrição, então Aprovar não consegue adicionar o rascunho."
     },
     "anton": {
       "asks": "Anton pergunta: {question}",
@@ -771,18 +785,18 @@
   "agent": {
     "position": "Agente {position} de {total}",
     "signOffStep": {
-      "open": "Aprovação, aguardando você. Abra a aprovação.",
-      "signedOff": "Aprovado {time}"
+      "open": "Validação, aguardando você. Abra a validação.",
+      "signedOff": "Validado {time}"
     },
     "continue": {
       "label": "Continuar {agent}",
-      "head": "Você aprovou ({time}), e {agent} ainda não começou o próximo turno.",
-      "line": "Continuar envia a {agent} a linha que uma aprovação envia, para que o próximo turno comece.",
+      "head": "Você validou ({time}), e {agent} ainda não começou o próximo turno.",
+      "line": "Continuar envia a {agent} a linha que uma validação envia, para que o próximo turno comece.",
       "button": "Continuar",
       "failed": "Continuar não chegou a {agent}. Tente de novo.",
-      "notDue": "{agent} já seguiu depois da sua aprovação, então Continuar não tem nada a enviar.",
-      "onItsWay": "A linha de aprovação está a caminho de {agent}. Se {agent} não começar logo, tente de novo.",
-      "queued": "A linha de aprovação aguarda na fila de {agent}, abaixo do Terminal."
+      "notDue": "{agent} já seguiu depois da sua validação, então Continuar não tem nada a enviar.",
+      "onItsWay": "A linha de validação está a caminho de {agent}. Se {agent} não começar logo, tente de novo.",
+      "queued": "A linha de validação aguarda na fila de {agent}, abaixo do Terminal."
     },
     "messages": "Mensagens",
     "terminalUnavailable": "O Terminal deste agente está indisponível.",
@@ -997,6 +1011,9 @@
       "launch_failed": "{agent} não iniciou: {reason}.",
       "project_not_found": "Este projeto do Cowork não existe mais, então {agent} não iniciou.",
       "coordinator_running": "{agent} já está em execução neste projeto.",
+      "skill_warnings_changed": "Os avisos sobre as habilidades mudaram. Revise os avisos atualizados antes de iniciar novamente.",
+      "skill_files_unsupported": "Uma aba do Codex pode copiar até 256 arquivos auxiliares UTF-8 por habilidade em caminhos distintos e compatíveis. Atualize os arquivos da habilidade ou escolha o mecanismo Codex.",
+      "skill_paging_required": "Atualize o Cowork para carregar todas as habilidades deste agente.",
       "skill_unavailable": "{agent} não pode iniciar: uma habilidade que ele usa da sua biblioteca de Habilidades, de uma fonte da equipe na biblioteca de habilidades do modo Código ou das habilidades gerenciadas da sua organização passa de 8 MB ou não pode ser lida. Corrija ou desative essa habilidade e tente novamente.",
       "skillUnavailableYours": "{agent} não pode iniciar: {skill}, uma habilidade da sua biblioteca de Habilidades, passa de 8 MB ou não pode ser lida. Corrija-a ou desative-a na biblioteca de Habilidades e tente novamente.",
       "skillUnavailableTeam": "{agent} não pode iniciar: {skill}, uma habilidade da fonte da equipe {source}, passa de 8 MB ou não pode ser lida. Corrija-a nessa fonte ou tire-a deste projeto na biblioteca de habilidades do modo Código e tente novamente.",
@@ -1354,7 +1371,6 @@
     "sendWaits": "Enviar espera até o Cowork reconectar.",
     "none": "Ainda não há coordenador.",
     "start": "Iniciar o coordenador",
-    "notNow": "Agora não",
     "cardTitle": "Iniciar um coordenador para {project}?",
     "cardBody": "Ele acompanha os itens de trabalho deste projeto, responde às suas perguntas e propõe mudanças. Ele não muda nada sem a sua aprovação.",
     "startFailed": "Não foi possível iniciar o coordenador. Tente novamente.",
@@ -1433,9 +1449,9 @@
     "checkedOut": "Primeiro tire {repo} de {branch}: Corrigir meu PR trabalha nessa branch em uma pasta própria.",
     "diverged": "Sua {branch} tem commits que o PR não tem. Faça push deles ou remova-os primeiro.",
     "invalid": "O Git não pode usar isto como nome de branch. Edite-o para ativar Iniciar.",
-    "gitFailed": "O Cowork não conseguiu criar a branch em {repo}. Corrija o que o Git informa e clique em Iniciar de novo.",
+    "gitFailed": "O Cowork não conseguiu criar a branch em {repo}. Corrija o que o Git informa e clique em Iniciar para tentar de novo.",
     "gitFailedAnywhere": "O Cowork não conseguiu criar a branch. Corrija o que o Git informa e clique em Iniciar de novo.",
-    "unanswered": "O Cowork não conseguiu criar a branch. Clique em Iniciar de novo.",
+    "unanswered": "O Cowork não conseguiu criar a branch. Clique em Iniciar para tentar de novo.",
     "uncheckable": "O Cowork não conseguiu verificar o nome. Iniciar verifica de novo.",
     "noRepository": {
       "title": "Adicione um repositório a este projeto",
@@ -1721,9 +1737,9 @@
       "deny": "Negado",
       "start": "Iniciado",
       "not_now": "Agora não",
-      "sign_off": "Aprovado",
+      "sign_off": "Validado",
       "send_back": "Devolvido",
-      "plan_accepted": "Plano aprovado",
+      "plan_accepted": "Aprovado",
       "rerun": "Executado de novo",
       "approve_review_edits": "Edições aprovadas",
       "keep": "Mantido",
@@ -1803,6 +1819,10 @@
       "undo": "Desfazer",
       "undoRefused": "Este afazer mudou desde que você o adicionou, então ele continua.",
       "undoFailed": "Não foi possível desfazer. O afazer continua na caixa de entrada."
+    },
+    "coordinator": {
+      "asks": "Adicionar também pede a {coordinator} que sugira o tipo de trabalho, o modelo e a profundidade.",
+      "queues": "{coordinator} ainda não aceita texto digitado. O pedido espera na fila de envio."
     }
   },
   "sendRecord": {

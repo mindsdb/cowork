@@ -126,6 +126,9 @@
   },
   "startBox": {
     "suggested": "Suggested",
+    "suggestedTip": "Suggested. {tip}",
+    "selectedSuggested": "Selected: {level} · Suggested",
+    "selectedSuggestedTip": "Selected: {level} · Suggested. {tip}",
     "prefillSource": {
       "kind_of_work_table": "Defaults for this kind of work",
       "project_default": "Defaults from this project’s Code settings",
@@ -220,7 +223,10 @@
       "resumes": "Start also resumes {project}’s coordinator.",
       "missed": "{project}’s coordinator didn’t start.",
       "openPage": "Open its page to start it.",
-      "changed": "{project}’s coordinator changed. Check the line under Start, then click Start."
+      "changed": "{project}’s coordinator changed. Check Start’s tooltip, then click Start.",
+      "unprepared": "{project}’s coordinator didn’t get the new work. You can still start Plan.",
+      "prepares": "{project}’s coordinator prepares new work before Plan starts.",
+      "suggests": "{project}’s coordinator suggests these picks."
     }
   },
   "trySample": {
@@ -424,6 +430,14 @@
       "answeredSentence": "You: {answer} Written back to the finding.",
       "closed": "This question is already closed.",
       "fileRefused": "Cowork can’t write to this finding’s file. Open the finding to check it."
+    },
+    "draftRefusals": {
+      "page_file_not_text": "The work item’s description file isn’t valid UTF-8 text, so Sign off can’t add the draft to it. Fix or replace the file, then sign off again.",
+      "page_file_link": "The work item’s description file is a link, so Sign off can’t add the draft to it. Replace the link with the file, then sign off again.",
+      "page_file_too_large": "The work item’s description file is over {limit} MB, so Sign off can’t add the draft to it. Shorten the description, then sign off again.",
+      "invalid_argument": "The work item’s description would be over {limit} MB with the draft added, so Sign off can’t add the draft to it. Shorten the description and sign off again, or send the draft back for a shorter one.",
+      "page_file_unreadable": "Cowork can’t read the work item’s description file, so Sign off can’t add the draft to it. Fix the file’s permissions or replace the file, then sign off again.",
+      "not_found": "This work item has no description page, so Sign off can’t add the draft to it."
     },
     "anton": {
       "asks": "Anton asks: {question}",
@@ -997,6 +1011,9 @@
       "launch_failed": "{agent} didn't start: {reason}.",
       "project_not_found": "This Cowork project no longer exists, so {agent} didn't start.",
       "coordinator_running": "{agent} is already running for this project.",
+      "skill_warnings_changed": "The skill warnings changed. Review the updated warnings before starting again.",
+      "skill_files_unsupported": "A Codex tab can copy up to 256 UTF-8 support files per skill at distinct, supported paths. Update the skill’s files or choose the Codex engine.",
+      "skill_paging_required": "Update Cowork to load all the skills for this agent.",
       "skill_unavailable": "{agent} can't start: a skill it uses from your Skills library, a team skill source in Code's Skills Library, or your organization's managed skills is over 8 MB or can't be read. Fix or turn off that skill, then try again.",
       "skillUnavailableYours": "{agent} can't start: {skill}, a skill in your Skills library, is over 8 MB or can't be read. Fix it or turn it off in the Skills library, then try again.",
       "skillUnavailableTeam": "{agent} can't start: {skill}, a skill from the team skill source {source}, is over 8 MB or can't be read. Fix it in that source, or take it off this project in Code's Skills Library, then try again.",
@@ -1354,7 +1371,6 @@
     "sendWaits": "Send waits until Cowork reconnects.",
     "none": "No coordinator yet.",
     "start": "Start the coordinator",
-    "notNow": "Not now",
     "cardTitle": "Start a coordinator for {project}?",
     "cardBody": "It watches this project’s work items, answers your questions and proposes changes. It changes nothing without your approval.",
     "startFailed": "Couldn’t start the coordinator. Try again.",
@@ -1723,7 +1739,7 @@
       "not_now": "Not now",
       "sign_off": "Signed off",
       "send_back": "Sent back",
-      "plan_accepted": "Plan approved",
+      "plan_accepted": "Approved",
       "rerun": "Run again",
       "approve_review_edits": "Edits approved",
       "keep": "Kept",
@@ -1803,6 +1819,10 @@
       "undo": "Undo",
       "undoRefused": "This to-do changed since you added it, so it stays.",
       "undoFailed": "Couldn’t undo. The to-do is still in the Inbox."
+    },
+    "coordinator": {
+      "asks": "Add also asks {coordinator} to suggest its kind of work, model and depth.",
+      "queues": "{coordinator} takes no typed text yet. The request waits in its send queue."
     }
   },
   "sendRecord": {

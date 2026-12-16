@@ -1,4 +1,4 @@
-import { CLAUDE_QUESTION_TOOL, FLOW_AGENTS, WORK_KINDS, isOneOf, proposesFirstAgent, readDraftPr } from '../../shared/factory-contract';
+import { CLAUDE_QUESTION_TOOL, FLOW_AGENTS, WORK_KINDS, isEditReopenReason, isOneOf, proposesFirstAgent, readDraftPr } from '../../shared/factory-contract';
 import {
   claudeQuestionHeading, countOpenFactoryAsks, countsAsOpenFactoryAsk, isCodexTabQuestion, isNotificationRecord, isRemindedLater,
   lightsCoordinator, remindedWorkItemIds,
@@ -196,7 +196,10 @@ export class FactoryAskNotifier {
            before it, so the banner names the coordinator that proposed it, as
            its card does. */
         const proposer = typeof proposal.proposed_by_session_id === 'string' ? proposal.proposed_by_session_id : null;
-        if (ask.launch_failure_reason || event.data.launch_failure_reason) body = t('startBox.answerFailed');
+        /* A reopen for the person's own edit is no failure: the banner reads
+           as for a fresh ask. */
+        const reopened = ask.launch_failure_reason || event.data.launch_failure_reason;
+        if (reopened && !isEditReopenReason(typeof reopened === 'string' ? reopened : null)) body = t('startBox.answerFailed');
         else if (proposer) {
           const name = typeof proposal.proposed_by_name === 'string' && proposal.proposed_by_name ? proposal.proposed_by_name
             : this.snapshot?.sessions.find(row => row.session_id === proposer)?.name ?? t('factoryInbox:agents.coordinator');

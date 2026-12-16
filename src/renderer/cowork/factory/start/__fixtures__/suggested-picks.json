@@ -1,0 +1,355 @@
+{
+  "about": "What a start opens on with the coordinator's suggestion in place. The window's suggestedPick and the sidecar's suggested_recommendation read the same cases, so an unchanged Start is recorded as the suggestion taken. levels are what the start's model takes.",
+  "cases": [
+    {
+      "case": "no depth keeps the row",
+      "row": {
+        "harness": "claude_code",
+        "model": "claude-opus-5-5",
+        "effort": "high",
+        "ultracode": false
+      },
+      "levels": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "suggested": {
+        "model": null,
+        "depth": null
+      },
+      "opens": {
+        "model": "claude-opus-5-5",
+        "effort": "high",
+        "ultracode": false
+      }
+    },
+    {
+      "case": "Lean takes the lowest level from low up",
+      "row": {
+        "harness": "claude_code",
+        "model": "claude-opus-5-5",
+        "effort": "high",
+        "ultracode": false
+      },
+      "levels": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "suggested": {
+        "model": null,
+        "depth": "lean"
+      },
+      "opens": {
+        "model": "claude-opus-5-5",
+        "effort": "low",
+        "ultracode": false
+      }
+    },
+    {
+      "case": "Lean turns Ultracode off",
+      "row": {
+        "harness": "claude_code",
+        "model": "claude-opus-5-5",
+        "effort": "xhigh",
+        "ultracode": true
+      },
+      "levels": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "suggested": {
+        "model": null,
+        "depth": "lean"
+      },
+      "opens": {
+        "model": "claude-opus-5-5",
+        "effort": "low",
+        "ultracode": false
+      }
+    },
+    {
+      "case": "Thorough keeps the row's effort and Ultracode",
+      "row": {
+        "harness": "claude_code",
+        "model": "claude-opus-5-5",
+        "effort": "xhigh",
+        "ultracode": true
+      },
+      "levels": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "suggested": {
+        "model": null,
+        "depth": "thorough"
+      },
+      "opens": {
+        "model": "claude-opus-5-5",
+        "effort": "xhigh",
+        "ultracode": true
+      }
+    },
+    {
+      "case": "another model that takes Xhigh keeps Ultracode",
+      "row": {
+        "harness": "claude_code",
+        "model": "claude-opus-5-5",
+        "effort": "xhigh",
+        "ultracode": true
+      },
+      "levels": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "suggested": {
+        "model": "claude-sonnet-5-5",
+        "depth": null
+      },
+      "opens": {
+        "model": "claude-sonnet-5-5",
+        "effort": "xhigh",
+        "ultracode": true
+      }
+    },
+    {
+      "case": "a model with no Xhigh drops Ultracode with no depth",
+      "row": {
+        "harness": "claude_code",
+        "model": "claude-opus-5-5",
+        "effort": "xhigh",
+        "ultracode": true
+      },
+      "levels": [
+        "medium",
+        "high"
+      ],
+      "suggested": {
+        "model": "claude-haiku-5-5",
+        "depth": null
+      },
+      "opens": {
+        "model": "claude-haiku-5-5",
+        "effort": "high",
+        "ultracode": false
+      }
+    },
+    {
+      "case": "a model with no Xhigh drops Ultracode on Thorough",
+      "row": {
+        "harness": "claude_code",
+        "model": "claude-opus-5-5",
+        "effort": "xhigh",
+        "ultracode": true
+      },
+      "levels": [
+        "medium",
+        "high"
+      ],
+      "suggested": {
+        "model": "claude-haiku-5-5",
+        "depth": "thorough"
+      },
+      "opens": {
+        "model": "claude-haiku-5-5",
+        "effort": "high",
+        "ultracode": false
+      }
+    },
+    {
+      "case": "Lean on a model whose lowest level is Medium",
+      "row": {
+        "harness": "claude_code",
+        "model": "claude-opus-5-5",
+        "effort": "xhigh",
+        "ultracode": true
+      },
+      "levels": [
+        "medium",
+        "high"
+      ],
+      "suggested": {
+        "model": "claude-haiku-5-5",
+        "depth": "lean"
+      },
+      "opens": {
+        "model": "claude-haiku-5-5",
+        "effort": "medium",
+        "ultracode": false
+      }
+    },
+    {
+      "case": "Lean on a model with no levels runs on its default effort",
+      "row": {
+        "harness": "claude_code",
+        "model": "claude-opus-5-5",
+        "effort": "high",
+        "ultracode": false
+      },
+      "levels": [],
+      "suggested": {
+        "model": "claude-haiku-5-5",
+        "depth": "lean"
+      },
+      "opens": {
+        "model": "claude-haiku-5-5",
+        "effort": null,
+        "ultracode": false
+      }
+    },
+    {
+      "case": "Thorough on a model with no levels runs on its default effort",
+      "row": {
+        "harness": "claude_code",
+        "model": "claude-opus-5-5",
+        "effort": "high",
+        "ultracode": false
+      },
+      "levels": [],
+      "suggested": {
+        "model": "claude-haiku-5-5",
+        "depth": "thorough"
+      },
+      "opens": {
+        "model": "claude-haiku-5-5",
+        "effort": null,
+        "ultracode": false
+      }
+    },
+    {
+      "case": "Lean on a row already at Low",
+      "row": {
+        "harness": "claude_code",
+        "model": "claude-sonnet-5-5",
+        "effort": "low",
+        "ultracode": false
+      },
+      "levels": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ],
+      "suggested": {
+        "model": null,
+        "depth": "lean"
+      },
+      "opens": {
+        "model": "claude-sonnet-5-5",
+        "effort": "low",
+        "ultracode": false
+      }
+    },
+    {
+      "case": "Lean on the engine's default model",
+      "row": {
+        "harness": "codex_engine",
+        "model": null,
+        "effort": "high",
+        "ultracode": false
+      },
+      "levels": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "suggested": {
+        "model": null,
+        "depth": "lean"
+      },
+      "opens": {
+        "model": null,
+        "effort": "low",
+        "ultracode": false
+      }
+    },
+    {
+      "case": "Thorough on the engine's default model",
+      "row": {
+        "harness": "codex_engine",
+        "model": null,
+        "effort": "high",
+        "ultracode": false
+      },
+      "levels": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "suggested": {
+        "model": null,
+        "depth": "thorough"
+      },
+      "opens": {
+        "model": null,
+        "effort": "high",
+        "ultracode": false
+      }
+    },
+    {
+      "case": "Lean on a Codex tab",
+      "row": {
+        "harness": "codex_tab",
+        "model": "gpt-sol-6-1",
+        "effort": "high",
+        "ultracode": false
+      },
+      "levels": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "suggested": {
+        "model": null,
+        "depth": "lean"
+      },
+      "opens": {
+        "model": "gpt-sol-6-1",
+        "effort": "low",
+        "ultracode": false
+      }
+    },
+    {
+      "case": "a Claude model leaves a Codex row its own",
+      "row": {
+        "harness": "codex_tab",
+        "model": "gpt-sol-6-1",
+        "effort": "high",
+        "ultracode": false
+      },
+      "levels": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "suggested": {
+        "model": "claude-sonnet-5-5",
+        "depth": "thorough"
+      },
+      "opens": {
+        "model": "gpt-sol-6-1",
+        "effort": "high",
+        "ultracode": false
+      }
+    }
+  ]
+}

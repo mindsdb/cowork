@@ -7,6 +7,12 @@
  * in a pill wins over the title's words. Add (↵) adds a Draft to-do; Start
  * work (⌘↵) adds it and opens the Start box on it. Esc closes the box and
  * keeps what the user typed for the next plain C.
+ *
+ * While the project's coordinator runs, isn't Stopped and "Suggest each
+ * agent's picks" is on, a line under the buttons says that Add also asks it
+ * to suggest the to-do's picks, and Add and Start work each type that ask
+ * once for the new to-do (askCoordinator). A Codex tab coordinator that
+ * takes no typed text gets the ask in its send queue, and the line says so.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { ChevronDown } from 'lucide-react';
@@ -28,6 +34,7 @@ import { PRIORITIES } from '../keys/workItemActions';
 import { pageGroup, pageWorkItemLabel, readPage, type PageSummary } from '../library/pages';
 import { CalendarGlyph } from '../parts/glyphs';
 import { requestTodoStart } from '../start/todoStart';
+import { askCoordinator, useCaptureCoordinatorLine } from '../coordinator/askCoordinator';
 import { captureTodo, WorkItemRequestError } from '../workItems';
 import { parseCaptureTitle, type CaptureProjectName, type CaptureTitleWord, type ParsedCaptureTitle } from './captureTitle';
 import {
@@ -230,6 +237,7 @@ function CaptureForm({ opening, storeKey, projects, defaultProjectId, onOpenItem
   const { parsed, readProject, project, dueRead, due } = resolve(new Date(now));
   const priority = draft.picks.priority ?? 0;
   const ready = !busy && parsed.title !== '' && project !== null;
+  const coordinator = useCaptureCoordinatorLine(project?.id ?? null);
 
   function close() {
     if (!running.current) closeCapture(opening);
@@ -241,6 +249,9 @@ function CaptureForm({ opening, storeKey, projects, defaultProjectId, onOpenItem
        midnight still means the day after the add. */
     const sent = resolve(new Date());
     if (!sent.project || sent.parsed.title === '') return;
+    /* The click asks the coordinator only as the line under the buttons
+       says, and only for the project that line was read for. */
+    const shownLine = sent.project.id === project?.id ? coordinator.line : null;
     running.current = true;
     setBusy(true);
     setError(null);
@@ -253,6 +264,11 @@ function CaptureForm({ opening, storeKey, projects, defaultProjectId, onOpenItem
       running.current = false;
       closeCapture(opening);
       showAdded(item);
+      if (shownLine) {
+        void coordinator.confirm(shownLine).then(still => {
+          if (still) void askCoordinator({ sessionId: shownLine.sessionId, box: 'coordinator_suggest', workItemId: item.id });
+        });
+      }
       if (start) requestTodoStart(item);
     } catch (failure) {
       running.current = false;
@@ -378,6 +394,9 @@ function CaptureForm({ opening, storeKey, projects, defaultProjectId, onOpenItem
           {t('capture.add')}<Kbd>↵</Kbd>
         </Button>
       </div>
+      {coordinator.line && <p className="factory-capture__coordinator">
+        {t(coordinator.line.kind === 'asks' ? 'capture.coordinator.asks' : 'capture.coordinator.queues', { coordinator: coordinator.line.name })}
+      </p>}
     </div>
   </Modal>;
 }

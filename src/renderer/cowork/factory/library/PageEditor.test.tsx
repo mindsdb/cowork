@@ -35,7 +35,7 @@ const IDLE_MS = 120_000;
 const MAC = /Mac/.test(navigator.platform);
 const CREATED = '2026-12-06T20:00:00Z';
 const BUILD: PageActor = { kind: 'session', id: 'build-12a' };
-/* Fix login's Start work, which writes the work item's note. */
+/* Fix login's Plan, which writes the work item's note. */
 const START: PageActor = { kind: 'session', id: 'start-12' };
 const YOU: PageActor = { kind: 'user', id: 'owner' };
 

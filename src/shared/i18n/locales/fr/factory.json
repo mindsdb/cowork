@@ -126,6 +126,9 @@
   },
   "startBox": {
     "suggested": "Suggéré",
+    "suggestedTip": "Suggéré. {tip}",
+    "selectedSuggested": "Sélection : {level} · Suggéré",
+    "selectedSuggestedTip": "Sélection : {level} · Suggéré. {tip}",
     "prefillSource": {
       "kind_of_work_table": "Réglages par défaut pour ce type de travail",
       "project_default": "Réglages par défaut du mode Code de ce projet",
@@ -220,7 +223,10 @@
       "resumes": "Démarrer reprend aussi le coordinateur de {project}.",
       "missed": "Le coordinateur de {project} n’a pas démarré.",
       "openPage": "Ouvrez sa page pour le démarrer.",
-      "changed": "Le coordinateur de {project} a changé. Vérifiez la ligne sous Démarrer, puis cliquez sur Démarrer."
+      "changed": "Le coordinateur de {project} a changé. Vérifiez l’info-bulle de Démarrer, puis cliquez sur Démarrer.",
+      "unprepared": "Le coordinateur de {project} n’a pas reçu le nouveau travail. Vous pouvez toujours démarrer « Planification ».",
+      "prepares": "Le coordinateur de {project} prépare le nouveau travail avant que « Planification » ne démarre.",
+      "suggests": "Le coordinateur de {project} suggère ces choix."
     }
   },
   "trySample": {
@@ -424,6 +430,14 @@
       "answeredSentence": "Vous : {answer} Reporté dans le constat.",
       "closed": "Cette question est déjà close.",
       "fileRefused": "Cowork ne peut pas écrire dans le fichier de ce constat. Ouvrez le constat pour le vérifier."
+    },
+    "draftRefusals": {
+      "page_file_not_text": "Le fichier de la description de cet élément de travail n’est pas un texte UTF-8 valide : Valider ne peut donc pas y ajouter le brouillon. Corrigez ou remplacez le fichier, puis validez à nouveau.",
+      "page_file_link": "Le fichier de la description de cet élément de travail est un lien symbolique : Valider ne peut donc pas y ajouter le brouillon. Remplacez le lien par le fichier, puis validez à nouveau.",
+      "page_file_too_large": "Le fichier de la description de cet élément de travail dépasse {limit} MB : Valider ne peut donc pas y ajouter le brouillon. Raccourcissez la description, puis validez à nouveau.",
+      "invalid_argument": "Avec le brouillon, la description de cet élément de travail dépasserait {limit} MB : Valider ne peut donc pas y ajouter le brouillon. Raccourcissez la description et validez à nouveau, ou renvoyez le brouillon pour en obtenir une version plus courte.",
+      "page_file_unreadable": "Cowork ne peut pas lire le fichier de la description de cet élément de travail : Valider ne peut donc pas y ajouter le brouillon. Corrigez les autorisations du fichier ou remplacez-le, puis validez à nouveau.",
+      "not_found": "Cet élément de travail n’a pas de page de description : Valider ne peut donc pas y ajouter le brouillon."
     },
     "anton": {
       "asks": "Anton demande : {question}",
@@ -997,6 +1011,9 @@
       "launch_failed": "{agent} n’a pas démarré : {reason}.",
       "project_not_found": "Ce projet Cowork n’existe plus, donc {agent} n’a pas démarré.",
       "coordinator_running": "{agent} est déjà en cours d’exécution pour ce projet.",
+      "skill_warnings_changed": "Les avertissements concernant les compétences ont changé. Consultez les avertissements mis à jour avant de relancer l’agent.",
+      "skill_files_unsupported": "Un onglet Codex peut copier jusqu’à 256 fichiers annexes UTF-8 par compétence, chacun à un chemin distinct pris en charge. Modifiez les fichiers de la compétence ou choisissez le moteur Codex.",
+      "skill_paging_required": "Mettez Cowork à jour pour charger toutes les compétences de cet agent.",
       "skill_unavailable": "{agent} ne peut pas démarrer : une compétence qu’il utilise, issue de votre bibliothèque de compétences, d’une source d’équipe dans la bibliothèque de compétences du mode Code ou des compétences gérées de votre organisation, dépasse 8 MB ou ne peut pas être lue. Corrigez ou désactivez cette compétence, puis réessayez.",
       "skillUnavailableYours": "{agent} ne peut pas démarrer : {skill}, une compétence de votre bibliothèque de compétences, dépasse 8 MB ou ne peut pas être lue. Corrigez-la ou désactivez-la dans la bibliothèque de compétences, puis réessayez.",
       "skillUnavailableTeam": "{agent} ne peut pas démarrer : {skill}, une compétence de la source d’équipe {source}, dépasse 8 MB ou ne peut pas être lue. Corrigez-la dans cette source, ou retirez-la de ce projet dans la bibliothèque de compétences du mode Code, puis réessayez.",
@@ -1354,7 +1371,6 @@
     "sendWaits": "L’envoi attend que Cowork se reconnecte.",
     "none": "Aucun coordinateur pour l’instant.",
     "start": "Démarrer le coordinateur",
-    "notNow": "Pas maintenant",
     "cardTitle": "Démarrer un coordinateur pour {project} ?",
     "cardBody": "Il suit les éléments de travail de ce projet, répond à vos questions et propose des changements. Il ne change rien sans votre approbation.",
     "startFailed": "Impossible de démarrer le coordinateur. Réessayez.",
@@ -1723,7 +1739,7 @@
       "not_now": "Pas maintenant",
       "sign_off": "Validé",
       "send_back": "Renvoyé",
-      "plan_accepted": "Plan approuvé",
+      "plan_accepted": "Approuvé",
       "rerun": "Relancé",
       "approve_review_edits": "Modifications approuvées",
       "keep": "Conservé",
@@ -1803,6 +1819,10 @@
       "undo": "Annuler",
       "undoRefused": "Cet élément à faire a changé depuis que vous l’avez ajouté, donc il reste.",
       "undoFailed": "Impossible d’annuler. L’élément à faire est toujours dans la boîte de réception."
+    },
+    "coordinator": {
+      "asks": "Ajouter demande aussi à {coordinator} de suggérer son type de travail, son modèle et sa profondeur.",
+      "queues": "{coordinator} n’accepte pas encore de texte saisi. La demande attend dans sa file d’envoi."
     }
   },
   "sendRecord": {

@@ -74,7 +74,7 @@ export type AddHistory = readonly WorkItemEvent[] | 'loading' | 'failed';
  * next step is on where the work item page's Start card offers it
  * (startCard), or where a hand-off ask of the current agent already
  * proposes it. When the read failed, it is off until the menu reads the
- * history again on its next open: for a step after Start work, the route
+ * history again on its next open: for a step after Plan, the route
  * opens the next step's ask without the sign-off the Start card waits for
  * (open_manual_gate_in_transaction in cowork-server's
  * cowork/factory/handoffs.py). An off next step names what it waits for

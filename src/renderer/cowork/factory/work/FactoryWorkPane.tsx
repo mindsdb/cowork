@@ -2,16 +2,14 @@ import { useId } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import { BranchesAndAgentsGroup, BranchPrefixReadFailed } from './BranchesAndAgentsGroup';
 import { WorktreesFolderSetting } from './WorktreesFolderSetting';
-import { NewWorkCoordinatorGroup } from './NewWorkCoordinatorGroup';
 import { WorkSettingsGroup } from './WorkSettingsGroup';
 import { useBranchPrefix } from './useBranchPrefix';
 import { FactoryDefaultsPane } from '../workPicks/FactoryDefaultsPane';
 import type { StartCatalog } from '../start/StartPicks';
 
 /* Settings › Factory › Work, in R12-Work's order: Branches and
-   agents, Worktrees, How work runs and Your default picks, then New work,
-   which the board doesn't draw. Each card keeps 14px under it, as the page's
-   title does. */
+   agents, Worktrees, How work runs and Your default picks. Each card keeps
+   14px under it, as the page's title does. */
 export function FactoryWorkPane(catalog: StartCatalog) {
   const { t } = useTranslation('settings');
   const titleId = useId();
@@ -24,6 +22,5 @@ export function FactoryWorkPane(catalog: StartCatalog) {
     <WorktreesFolderSetting />
     <WorkSettingsGroup />
     <FactoryDefaultsPane {...catalog} />
-    <NewWorkCoordinatorGroup />
   </section>;
 }

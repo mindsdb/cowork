@@ -83,7 +83,7 @@
     "deleteRecordsOnceStopped": "記録を削除…（停止後）",
     "stop": "停止",
     "stopHint": "現在の状況をメモに書いてから停止します。いつでも再開できます。",
-    "signedOff": "承認済み",
+    "signedOff": "最終承認済み",
     "sentBack": "差し戻し"
   },
   "time": {
@@ -274,7 +274,7 @@
     "label": "{title} でエージェントを開始",
     "title": "この作業項目でエージェントを開始",
     "next": "{agent} を開始",
-    "after": "{agent} の承認後",
+    "after": "{agent} の最終承認後",
     "afterHandoff": "{agent} の引き継ぎ後",
     "starting": "開始中…",
     "checking": "確認中…",

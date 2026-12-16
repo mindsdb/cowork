@@ -3,7 +3,7 @@ import { publishedBody, readDraftPr } from '../../../../shared/factory-contract'
 import { MalformedBody } from '../health/parseHelpers';
 import {
   agentProposal, antonApprovalGap, coordinatorRoute, isAntonAsk, isDraftPrAsk, isWorkItemCard, optionValue, parseAntonWriteApproval, parseAskProposal,
-  parseAutoAnswer, parseDraftPr, parsePlanPicks,
+  parseAutoAnswer, parseDraftPr, parsePlanPicks, parseReportWritten,
   RULE_SCOPES, type AskProposal, type AskQuestion, type AutoAnswer, type FactoryAsk, type PlanPicks, type QuotedRuleItem, type RepositoryFactItem, type RuleItem,
 } from './types';
 import { ask, DRAFT_PR, draftPrAsk } from '../inbox/inboxFixtures';
@@ -443,5 +443,51 @@ describe("an open ask's plan picks, Auto answer and suggested option", () => {
     expect(unknown.questions[0]).not.toHaveProperty('suggested');
     expect(typed.questions[0]).not.toHaveProperty('suggested');
     expect(none.questions[0]).not.toHaveProperty('suggested');
+  });
+});
+
+/* A stream frame of a version a session saved to a Library page, as
+   cowork-server's ReportWritten event carries it: the envelope's work item
+   and source, and the page, kind and version in its data. */
+describe("a report.written frame", () => {
+  const frame = (data: unknown, envelope: Record<string, unknown> = {}) => ({
+    kind: 'report.written', seq: 14, project_id: 'p1', session_id: 'build-1', harness: 'claude_code', source: 'mcp',
+    work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', data, ...envelope,
+  });
+  const UPDATE = { page_id: 'pg_findings', report_kind: 'findings', version: 4, concurrent_with: 3, concurrent_actor: 'external', actor_name: 'review-8b2d' };
+
+  it('reads the work item and source from the envelope, and the page, kind and version from the data', () => {
+    expect(parseReportWritten(frame(UPDATE))).toEqual({
+      work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', source: 'mcp', page_id: 'pg_findings', report_kind: 'findings',
+      version: 4, concurrent_with: 3, concurrent_actor: 'external', actor_name: 'review-8b2d',
+    });
+    /* An append to a work item's note, as a coordinator makes, with the fields its data leaves out. */
+    expect(parseReportWritten(frame({ page_id: 'pg_note', report_kind: 'note', version: 2 }))).toEqual({
+      work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f', source: 'mcp', page_id: 'pg_note', report_kind: 'note',
+      version: 2, concurrent_with: null, concurrent_actor: null, actor_name: null,
+    });
+    /* An event stored before events carried versions, on no work item, from a source this build doesn't know. */
+    expect(parseReportWritten(frame({ page_id: 'pg_note', report_kind: 'note', version: null }, { work_item_id: null, source: 'later' })))
+      .toMatchObject({ work_item_id: null, source: null, version: null });
+    /* An actor kind this build doesn't know says only that two saves raced. */
+    expect(parseReportWritten(frame({ ...UPDATE, concurrent_actor: 'robot', actor_name: '' })))
+      .toMatchObject({ concurrent_with: 3, concurrent_actor: null, actor_name: null });
+  });
+
+  it.each([
+    ['data that names no page', frame({ report_kind: 'note', version: 2 })],
+    ['a version that is no whole number from 1', frame({ ...UPDATE, version: '4' })],
+    ['a raced version that is no whole number from 1', frame({ ...UPDATE, concurrent_with: 0 })],
+    ['a work item that is no string', frame(UPDATE, { work_item_id: 42 })],
+    ['a kind that is no string', frame({ ...UPDATE, report_kind: ['findings'] })],
+    ['data that is no object', frame('pg_findings')],
+    ['data that is null', frame(null)],
+  ])('reads %s as no report.written, which its readers ignore', (_bad, bad) => {
+    expect(parseReportWritten(bad)).toBeNull();
+  });
+
+  it('reads a frame of another kind as none', () => {
+    expect(parseReportWritten({ ...frame(UPDATE), kind: 'tray_send.changed' })).toBeNull();
+    expect(parseReportWritten(null)).toBeNull();
   });
 });

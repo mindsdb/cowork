@@ -142,9 +142,9 @@
       "requires": "Zusätzlich laden",
       "requiresHelp": "Jeder Agent, der diesen Skill lädt, lädt auch diese Skills. Trenne die Namen durch Kommas.",
       "none": "Keine",
-      "invalidName": "Verwende bis zu 64 Kleinbuchstaben, Ziffern oder Bindestriche. Beginne mit einem Buchstaben oder einer Ziffer.",
+      "invalidName": "Verwende bis zu 64 Kleinbuchstaben und Ziffern. Trenne Wörter mit einem einzelnen Bindestrich.",
       "invalidAgents": "Prüfe die Skill-Namen für die einzelnen Agenten.",
-      "invalidRequires": "Trenne gültige Skill-Namen durch Kommas. Jeder Name muss mit einem Kleinbuchstaben oder einer Ziffer beginnen und darf bis zu 64 Kleinbuchstaben, Ziffern oder Bindestriche enthalten."
+      "invalidRequires": "Trenne Skill-Namen durch Kommas. Jeder Name darf bis zu 64 Zeichen aus Kleinbuchstaben, Ziffern und einzelnen Bindestrichen zwischen Wörtern enthalten."
     },
     "noEditPermission": "Sie sind nicht berechtigt, diesen geteilten Skill zu bearbeiten.",
     "unknownError": "unbekannter Fehler",

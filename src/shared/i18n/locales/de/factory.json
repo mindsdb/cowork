@@ -126,6 +126,9 @@
   },
   "startBox": {
     "suggested": "Vorgeschlagen",
+    "suggestedTip": "Vorgeschlagen. {tip}",
+    "selectedSuggested": "Ausgewählt: {level} · Vorgeschlagen",
+    "selectedSuggestedTip": "Ausgewählt: {level} · Vorgeschlagen. {tip}",
     "prefillSource": {
       "kind_of_work_table": "Vorgaben für diese Arbeitsart",
       "project_default": "Vorgaben aus den Code-Einstellungen dieses Projekts",
@@ -220,7 +223,10 @@
       "resumes": "„Starten“ setzt auch den Koordinator von {project} fort.",
       "missed": "Der Koordinator von {project} wurde nicht gestartet.",
       "openPage": "Öffnen Sie seine Seite, um ihn zu starten.",
-      "changed": "Der Koordinator von {project} hat sich geändert. Prüfen Sie die Zeile unter „Starten“ und klicken Sie dann auf „Starten“."
+      "changed": "Der Koordinator von {project} hat sich geändert. Prüfen Sie den Tooltip von „Starten“ und klicken Sie dann auf „Starten“.",
+      "unprepared": "Der Koordinator von {project} hat die neue Arbeit nicht erhalten. Sie können „Planung“ trotzdem starten.",
+      "prepares": "Der Koordinator von {project} bereitet neue Arbeit vor, bevor „Planung“ beginnt.",
+      "suggests": "Der Koordinator von {project} schlägt diese Auswahl vor."
     }
   },
   "trySample": {
@@ -424,6 +430,14 @@
       "answeredSentence": "Sie: {answer} In die Erkenntnis zurückgeschrieben.",
       "closed": "Diese Frage ist bereits geschlossen.",
       "fileRefused": "Cowork kann nicht in die Datei dieser Erkenntnis schreiben. Öffnen Sie die Erkenntnis, um sie zu prüfen."
+    },
+    "draftRefusals": {
+      "page_file_not_text": "Die Datei der Beschreibung dieses Arbeitselements ist kein gültiger UTF-8-Text, deshalb kann „Freigeben“ den Entwurf nicht hinzufügen. Korrigieren oder ersetzen Sie die Datei und geben Sie dann erneut frei.",
+      "page_file_link": "Die Datei der Beschreibung dieses Arbeitselements ist ein symbolischer Link, deshalb kann „Freigeben“ den Entwurf nicht hinzufügen. Ersetzen Sie den Link durch die Datei und geben Sie dann erneut frei.",
+      "page_file_too_large": "Die Datei der Beschreibung dieses Arbeitselements ist größer als {limit} MB, deshalb kann „Freigeben“ den Entwurf nicht hinzufügen. Kürzen Sie die Beschreibung und geben Sie dann erneut frei.",
+      "invalid_argument": "Mit dem Entwurf wäre die Beschreibung dieses Arbeitselements größer als {limit} MB, deshalb kann „Freigeben“ den Entwurf nicht hinzufügen. Kürzen Sie die Beschreibung und geben Sie erneut frei, oder geben Sie den Entwurf für eine kürzere Fassung zurück.",
+      "page_file_unreadable": "Cowork kann die Datei der Beschreibung dieses Arbeitselements nicht lesen, deshalb kann „Freigeben“ den Entwurf nicht hinzufügen. Korrigieren Sie die Berechtigungen der Datei oder ersetzen Sie die Datei und geben Sie dann erneut frei.",
+      "not_found": "Dieses Arbeitselement hat keine Beschreibungsseite, deshalb kann „Freigeben“ den Entwurf nicht hinzufügen."
     },
     "anton": {
       "asks": "Anton fragt: {question}",
@@ -997,6 +1011,9 @@
       "launch_failed": "{agent} ist nicht gestartet: {reason}.",
       "project_not_found": "Dieses Cowork-Projekt gibt es nicht mehr, daher ist {agent} nicht gestartet.",
       "coordinator_running": "{agent} läuft für dieses Projekt bereits.",
+      "skill_warnings_changed": "Die Warnungen zu den Skills haben sich geändert. Prüfen Sie die aktualisierten Warnungen, bevor Sie erneut starten.",
+      "skill_files_unsupported": "Ein Codex-Tab kann pro Skill bis zu 256 UTF-8-Begleitdateien mit unterschiedlichen, unterstützten Pfaden kopieren. Passen Sie die Dateien des Skills an oder wählen Sie die Codex-Engine.",
+      "skill_paging_required": "Aktualisieren Sie Cowork, um alle Skills dieses Agenten zu laden.",
       "skill_unavailable": "{agent} kann nicht starten: Ein Skill, den er aus Ihrer Skills-Bibliothek, aus einer Teamquelle in der Skills-Bibliothek des Code-Modus oder aus den verwalteten Skills Ihrer Organisation nutzt, ist größer als 8 MB oder kann nicht gelesen werden. Korrigieren oder deaktivieren Sie diesen Skill und versuchen Sie es dann erneut.",
       "skillUnavailableYours": "{agent} kann nicht starten: {skill}, ein Skill in Ihrer Skills-Bibliothek, ist größer als 8 MB oder kann nicht gelesen werden. Korrigieren oder deaktivieren Sie ihn in der Skills-Bibliothek und versuchen Sie es dann erneut.",
       "skillUnavailableTeam": "{agent} kann nicht starten: {skill}, ein Skill aus der Teamquelle {source}, ist größer als 8 MB oder kann nicht gelesen werden. Korrigieren Sie ihn in dieser Quelle oder nehmen Sie ihn in der Skills-Bibliothek des Code-Modus aus diesem Projekt heraus, und versuchen Sie es dann erneut.",
@@ -1354,7 +1371,6 @@
     "sendWaits": "Senden wartet, bis Cowork wieder verbunden ist.",
     "none": "Noch kein Koordinator.",
     "start": "Koordinator starten",
-    "notNow": "Nicht jetzt",
     "cardTitle": "Einen Koordinator für {project} starten?",
     "cardBody": "Er beobachtet die Arbeitselemente dieses Projekts, beantwortet Ihre Fragen und schlägt Änderungen vor. Ohne Ihre Genehmigung ändert er nichts.",
     "startFailed": "Der Koordinator konnte nicht gestartet werden. Versuchen Sie es erneut.",
@@ -1723,7 +1739,7 @@
       "not_now": "Nicht jetzt",
       "sign_off": "Freigegeben",
       "send_back": "Zurückgeschickt",
-      "plan_accepted": "Plan genehmigt",
+      "plan_accepted": "Genehmigt",
       "rerun": "Erneut ausgeführt",
       "approve_review_edits": "Änderungen genehmigt",
       "keep": "Behalten",
@@ -1803,6 +1819,10 @@
       "undo": "Rückgängig",
       "undoRefused": "Dieses To-do hat sich seit dem Hinzufügen geändert und bleibt daher bestehen.",
       "undoFailed": "Rückgängig machen ist fehlgeschlagen. Das To-do ist weiterhin im Posteingang."
+    },
+    "coordinator": {
+      "asks": "„Hinzufügen“ bittet {coordinator} auch, Art der Arbeit, Modell und Tiefe vorzuschlagen.",
+      "queues": "{coordinator} nimmt noch keinen getippten Text an. Die Anfrage wartet in seiner Sendewarteschlange."
     }
   },
   "sendRecord": {

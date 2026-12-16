@@ -42,7 +42,7 @@ export function flowAgentTitle(t: Translate, flowAgent: FlowAgent): string {
   return agentTitle(t, { name: flowAgent, flow_agent: flowAgent });
 }
 
-/* A Draft's first agent's title, by its kind: Start work for a Draft with no
+/* A Draft's first agent's title, by its kind: Plan for a Draft with no
    kind yet, which Start work picks (firstAgentFor). */
 function firstAgentTitle(t: Translate, workKind: WorkKind | null): string {
   return flowAgentTitle(t, firstAgentFor(workKind));
@@ -264,7 +264,7 @@ export function useWorkItemControlCalls({ workItemId, live, snapshot, scope, fra
 /* The Start card's two lines. The next agent's: "Build is done. Review is
    next." over the PR and the sign-off when the card has them. A run
    again's: the ended card's own "Review ended without a hand-off." over
-   "Start Review again when you're ready." */
+   "Run Review again when you're ready." */
 function startLines(t: Translate, view: StartCardView): { head: string; line: string } {
   const agent = agentTitle(t, view.current);
   if (view.kind === 'again') {
@@ -279,11 +279,12 @@ function startLines(t: Translate, view: StartCardView): { head: string; line: st
   return { head: t('notifications.banner.next', { ns: 'factory', agent, next }), line };
 }
 
-/* The Start card's button: "Start Review", or Start alone for Start work,
-   whose title begins with the verb, as a Draft's frame labels it. */
-function startLabel(t: Translate, flowAgent: FlowAgent): string {
-  return flowAgent === 'start_work' ? t('startBox.start', { ns: 'factory' })
-    : t('workItemPage.start.button', { agent: flowAgentTitle(t, flowAgent) });
+/* The Start card's button: "Start Review" for the next agent, and "Run
+   Review again" for a new attempt, in the Agents page's add menu's words. */
+function startLabel(t: Translate, view: StartCardView): string {
+  const agent = flowAgentTitle(t, view.start);
+  return view.kind === 'again' ? t('add.again', { ns: 'factoryAgents', agent })
+    : t('workItemPage.start.button', { agent });
 }
 
 /** The Start card: "Build is done. Review is next." or "Review ended
@@ -306,7 +307,7 @@ export function StartCard({ view, live, busy, notice, onStart }: {
           <span className="factory-wi-start__line" title={line}>{line}</span>
         </p>
         <Button size="sm" variant="primary" disabled={!live || busy} aria-busy={busy || undefined}
-          onClick={onStart}>{startLabel(t, view.start)}</Button>
+          onClick={onStart}>{startLabel(t, view)}</Button>
       </div>
     </div>
     {notice && <NoticeLine text={notice.text} retry={notice.retry ? onStart : undefined} />}

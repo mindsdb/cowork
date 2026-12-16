@@ -321,21 +321,21 @@ describe("the Start card's run again", () => {
     handoffAsk(askId, 'next_agent', handoff, { summary, session_id: 'review',
       handoff: { kind: handoff, flow_agent: 'review', report_written: false, note: null } });
 
-  it('reads "Review ended without a hand-off." over its run again line, with Start Review', () => {
+  it('reads "Review ended without a hand-off." over its run again line, with Run Review again', () => {
     page(ended);
     const card = screen.getByRole('group', { name: 'Next agent' });
     expect(overview().firstElementChild).toBe(card);
     expect(card.querySelector('.factory-wi-start__head')).toHaveTextContent('Review ended without a hand-off.');
     expect(card.querySelector('.factory-wi-start__head')).toHaveAttribute('title', 'Review ended without a hand-off.');
-    expect(card.querySelector('.factory-wi-start__line')).toHaveTextContent('Start Review again when you’re ready.');
-    expect(within(card).getByRole('button', { name: 'Start Review' })).toHaveClass('btn', 'primary', 'sm');
+    expect(card.querySelector('.factory-wi-start__line')).toHaveTextContent('Run Review again when you’re ready.');
+    expect(within(card).getByRole('button', { name: 'Run Review again' })).toHaveClass('btn', 'primary', 'sm');
   });
 
   it('posts Review to the next-agent route and focuses the run again it opened once the stream brings its card', async () => {
     const user = userEvent.setup();
     serve('POST', '/next-agent', 201, { ask_id: 'next-2' });
     const { again } = page(ended);
-    await user.click(screen.getByRole('button', { name: 'Start Review' }));
+    await user.click(screen.getByRole('button', { name: 'Run Review again' }));
     await waitFor(() => expect(posts('/next-agent')).toEqual([{ flow_agent: 'review' }]));
     again({ ...ended, openAsks: [reviewAsk('next-2', 'next', 'Start Review again?')] });
     await waitFor(() => expect(screen.getByRole('group', { name: 'Start Review again?' })).toHaveFocus());
@@ -346,7 +346,7 @@ describe("the Start card's run again", () => {
     const user = userEvent.setup();
     serve('POST', '/next-agent', 409, { error: 'ask_open', ask_id: 'ended-2' });
     const { again } = page(ended);
-    await user.click(screen.getByRole('button', { name: 'Start Review' }));
+    await user.click(screen.getByRole('button', { name: 'Run Review again' }));
     await waitFor(() => expect(posts('/next-agent')).toHaveLength(1));
     again({ ...ended, openAsks: [reviewAsk('ended-2', 'ended', 'Review ended without a hand-off.')] });
     await waitFor(() => expect(screen.getByRole('group', { name: 'Review ended without a hand-off.' })).toHaveFocus());
@@ -363,7 +363,7 @@ describe("the Start card's run again", () => {
     const user = userEvent.setup();
     serve('POST', '/next-agent', status, body);
     page(ended);
-    await user.click(screen.getByRole('button', { name: 'Start Review' }));
+    await user.click(screen.getByRole('button', { name: 'Run Review again' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(line);
     expect(within(screen.getByRole('alert')).queryByRole('button')).toBeNull();
     expect(posts('/next-agent')).toHaveLength(1);
@@ -380,15 +380,15 @@ describe("the Start card's run again", () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('waits while the stream is down: Start Review is off and posts nothing', async () => {
+  it('waits while the stream is down: Run Review again is off and posts nothing', async () => {
     const user = userEvent.setup();
     const { again } = page({ ...ended, live: false });
-    const start = screen.getByRole('button', { name: 'Start Review' });
+    const start = screen.getByRole('button', { name: 'Run Review again' });
     expect(start).toBeDisabled();
     await user.click(start);
     expect(posts('/next-agent')).toEqual([]);
     again(ended);
-    expect(screen.getByRole('button', { name: 'Start Review' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Run Review again' })).toBeEnabled();
   });
 
   /* The ended card offers Run again, and Start for the agent after it, so
@@ -397,7 +397,7 @@ describe("the Start card's run again", () => {
     const card = reviewAsk('ended-1', 'ended', 'Review ended without a hand-off.');
     page({ ...ended, events: endedEvents('review', 'review'), openAsks: [card] });
     expect(screen.queryByRole('group', { name: 'Next agent' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Start Review' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Run Review again' })).toBeNull();
     expect(overview().firstElementChild).toBe(screen.getByRole('group', { name: 'Review ended without a hand-off.' }));
   });
 
@@ -410,7 +410,7 @@ describe("the Start card's run again", () => {
     page({ sessions: [startWork, doneBuild], events: rerunNotNow('build', 'build') });
     const card = screen.getByRole('group', { name: 'Next agent' });
     expect(card).toHaveTextContent('Build is done. Review is next.');
-    expect(within(card).queryByRole('button', { name: 'Start Build' })).toBeNull();
+    expect(within(card).queryByRole('button', { name: 'Run Build again' })).toBeNull();
     await user.click(within(card).getByRole('button', { name: 'Start Review' }));
     await waitFor(() => expect(posts('/next-agent')).toEqual([{ flow_agent: 'review' }]));
   });
@@ -426,23 +426,22 @@ describe("the Start card's run again", () => {
     expect(screen.getByRole('button', { name: 'Start Review' })).toBeVisible();
   });
 
-  /* Plan's run again reads the same line as any agent's, and its button
-     reads Start, as a Draft's frame labels it. */
-  it('starts Plan again on a work item with no kind, with the line any agent’s run again reads', async () => {
+  /* Plan's run again reads the same line and button as any agent's. */
+  it('runs Plan again on a work item with no kind, with the line and button any agent’s run again reads', async () => {
     const user = userEvent.setup();
     serve('POST', '/next-agent', 201, { ask_id: 'next-4' });
     page({ item: { work_kind: null, flow_step: 'start_work' }, sessions: [startWork], events: rerunNotNow('start', 'start_work') });
     const card = screen.getByRole('group', { name: 'Next agent' });
     expect(card.querySelector('.factory-wi-start__head')).toHaveTextContent('Plan ended without a hand-off.');
-    expect(card.querySelector('.factory-wi-start__line')).toHaveTextContent('Start Plan again when you’re ready.');
-    await user.click(within(card).getByRole('button', { name: 'Start' }));
+    expect(card.querySelector('.factory-wi-start__line')).toHaveTextContent('Run Plan again when you’re ready.');
+    await user.click(within(card).getByRole('button', { name: 'Run Plan again' }));
     await waitFor(() => expect(posts('/next-agent')).toEqual([{ flow_agent: 'start_work' }]));
   });
 
   it.each(['done', 'dropped', 'combined'] as const)('shows no run again on a %s work item', state => {
     page({ ...ended, item: { flow_step: 'review', state } });
     expect(screen.queryByRole('group', { name: 'Next agent' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Start Review' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Run Review again' })).toBeNull();
   });
 });
 

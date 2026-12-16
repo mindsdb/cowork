@@ -126,6 +126,9 @@
   },
   "startBox": {
     "suggested": "Sugerido",
+    "suggestedTip": "Sugerido. {tip}",
+    "selectedSuggested": "Seleccionado: {level} · Sugerido",
+    "selectedSuggestedTip": "Seleccionado: {level} · Sugerido. {tip}",
     "prefillSource": {
       "kind_of_work_table": "Valores predeterminados para este tipo de trabajo",
       "project_default": "Valores predeterminados de los ajustes de Código del proyecto",
@@ -220,7 +223,10 @@
       "resumes": "Iniciar también reanuda el coordinador de {project}.",
       "missed": "El coordinador de {project} no se inició.",
       "openPage": "Abre su página para iniciarlo.",
-      "changed": "El coordinador de {project} ha cambiado. Revisa la línea bajo Iniciar y haz clic en Iniciar."
+      "changed": "El coordinador de {project} ha cambiado. Revisa la descripción emergente de Iniciar y haz clic en Iniciar.",
+      "unprepared": "El coordinador de {project} no recibió el trabajo nuevo. Aún puedes iniciar Planificación.",
+      "prepares": "El coordinador de {project} prepara el trabajo nuevo antes de que empiece Planificación.",
+      "suggests": "El coordinador de {project} sugiere esta selección."
     }
   },
   "trySample": {
@@ -424,6 +430,14 @@
       "answeredSentence": "Tú: {answer} Escrito de vuelta en el hallazgo.",
       "closed": "Esta pregunta ya está cerrada.",
       "fileRefused": "Cowork no puede escribir en el archivo de este hallazgo. Abre el hallazgo para revisarlo."
+    },
+    "draftRefusals": {
+      "page_file_not_text": "El archivo de la descripción de este elemento de trabajo no es texto UTF-8 válido, así que Dar el visto bueno no puede añadirle el borrador. Corrige o reemplaza el archivo y vuelve a dar el visto bueno.",
+      "page_file_link": "El archivo de la descripción de este elemento de trabajo es un enlace simbólico, así que Dar el visto bueno no puede añadirle el borrador. Reemplaza el enlace por el archivo y vuelve a dar el visto bueno.",
+      "page_file_too_large": "El archivo de la descripción de este elemento de trabajo supera los {limit} MB, así que Dar el visto bueno no puede añadirle el borrador. Acorta la descripción y vuelve a dar el visto bueno.",
+      "invalid_argument": "Con el borrador añadido, la descripción de este elemento de trabajo superaría los {limit} MB, así que Dar el visto bueno no puede añadirle el borrador. Acorta la descripción y vuelve a dar el visto bueno, o devuelve el borrador para recibir uno más corto.",
+      "page_file_unreadable": "Cowork no puede leer el archivo de la descripción de este elemento de trabajo, así que Dar el visto bueno no puede añadirle el borrador. Corrige los permisos del archivo o reemplázalo y vuelve a dar el visto bueno.",
+      "not_found": "Este elemento de trabajo no tiene página de descripción, así que Dar el visto bueno no puede añadirle el borrador."
     },
     "anton": {
       "asks": "Anton pregunta: {question}",
@@ -771,18 +785,18 @@
   "agent": {
     "position": "Agente {position} de {total}",
     "signOffStep": {
-      "open": "Aprobación, esperándote. Abre la aprobación.",
-      "signedOff": "Aprobado {time}"
+      "open": "Visto bueno, esperándote. Abre el visto bueno.",
+      "signedOff": "Visto bueno {time}"
     },
     "continue": {
       "label": "Continuar {agent}",
-      "head": "Aprobaste ({time}) y {agent} aún no ha empezado su siguiente turno.",
-      "line": "Continuar envía a {agent} la línea que envía una aprobación, para que empiece su siguiente turno.",
+      "head": "Diste el visto bueno ({time}) y {agent} aún no ha empezado su siguiente turno.",
+      "line": "Continuar envía a {agent} la línea que envía un visto bueno, para que empiece su siguiente turno.",
       "button": "Continuar",
       "failed": "Continuar no llegó a {agent}. Inténtalo de nuevo.",
-      "notDue": "{agent} ya siguió después de tu aprobación, así que Continuar no tiene nada que enviar.",
-      "onItsWay": "La línea de aprobación va camino de {agent}. Si {agent} no empieza pronto, inténtalo de nuevo.",
-      "queued": "La línea de aprobación espera en la cola de {agent}, debajo de su Terminal."
+      "notDue": "{agent} ya siguió después de tu visto bueno, así que Continuar no tiene nada que enviar.",
+      "onItsWay": "La línea del visto bueno va camino de {agent}. Si {agent} no empieza pronto, inténtalo de nuevo.",
+      "queued": "La línea del visto bueno espera en la cola de {agent}, debajo de su Terminal."
     },
     "messages": "Mensajes",
     "terminalUnavailable": "El Terminal de este agente no está disponible.",
@@ -809,7 +823,7 @@
     "close": "Cerrar la página de {agent}",
     "running": "En ejecución",
     "exited": "Terminó con el código {code}",
-    "ended": "Terminado",
+    "ended": "Finalizado",
     "resume": "Reanudar",
     "resumeAgent": "Reanudar {agent}",
     "resumeFailed": "No se pudo reanudar este agente.",
@@ -997,6 +1011,9 @@
       "launch_failed": "{agent} no se inició: {reason}.",
       "project_not_found": "Este proyecto de Cowork ya no existe, así que {agent} no se inició.",
       "coordinator_running": "{agent} ya se está ejecutando en este proyecto.",
+      "skill_warnings_changed": "Las advertencias sobre las habilidades han cambiado. Revisa las advertencias actualizadas antes de volver a empezar.",
+      "skill_files_unsupported": "Una pestaña de Codex puede copiar hasta 256 archivos auxiliares UTF-8 por habilidad en rutas compatibles distintas. Actualiza los archivos de la habilidad o elige el motor de Codex.",
+      "skill_paging_required": "Actualiza Cowork para cargar todas las habilidades de este agente.",
       "skill_unavailable": "{agent} no puede iniciarse: una habilidad que usa de tu biblioteca de Habilidades, de una fuente del equipo en la biblioteca de habilidades del modo Código o de las habilidades administradas de tu organización supera los 8 MB o no se puede leer. Corrige o desactiva esa habilidad y vuelve a intentarlo.",
       "skillUnavailableYours": "{agent} no puede iniciarse: {skill}, una habilidad de tu biblioteca de Habilidades, supera los 8 MB o no se puede leer. Corrígela o desactívala en la biblioteca de Habilidades y vuelve a intentarlo.",
       "skillUnavailableTeam": "{agent} no puede iniciarse: {skill}, una habilidad de la fuente del equipo {source}, supera los 8 MB o no se puede leer. Corrígela en esa fuente, o quítala de este proyecto en la biblioteca de habilidades del modo Código, y vuelve a intentarlo.",
@@ -1082,7 +1099,7 @@
       "stopped": "Detenido {value}",
       "due": "Vence {value}",
       "dueToday": "Vence hoy",
-      "done": "Terminado {value}",
+      "done": "Hecho {value}",
       "failed": "Fallido {value}",
       "dropped": "Descartado {value}",
       "combined": "Combinado {value}",
@@ -1354,7 +1371,6 @@
     "sendWaits": "Enviar espera hasta que Cowork se reconecte.",
     "none": "Todavía no hay coordinador.",
     "start": "Iniciar el coordinador",
-    "notNow": "Ahora no",
     "cardTitle": "¿Iniciar un coordinador para {project}?",
     "cardBody": "Vigila los elementos de trabajo de este proyecto, responde a tus preguntas y propone cambios. No cambia nada sin tu aprobación.",
     "startFailed": "No se pudo iniciar el coordinador. Inténtalo de nuevo.",
@@ -1721,9 +1737,9 @@
       "deny": "Denegado",
       "start": "Iniciado",
       "not_now": "Ahora no",
-      "sign_off": "Aprobado",
+      "sign_off": "Visto bueno dado",
       "send_back": "Devuelto",
-      "plan_accepted": "Plan aprobado",
+      "plan_accepted": "Aprobado",
       "rerun": "Ejecutado de nuevo",
       "approve_review_edits": "Cambios aprobados",
       "keep": "Conservado",
@@ -1803,6 +1819,10 @@
       "undo": "Deshacer",
       "undoRefused": "Este pendiente cambió después de que lo añadieras, así que se queda.",
       "undoFailed": "No se ha podido deshacer. El pendiente sigue en la bandeja de entrada."
+    },
+    "coordinator": {
+      "asks": "Añadir también pide a {coordinator} que sugiera su tipo de trabajo, su modelo y su profundidad.",
+      "queues": "{coordinator} aún no acepta texto escrito. La petición espera en su cola de envío."
     }
   },
   "sendRecord": {
