@@ -6,7 +6,7 @@ import { projectLabel } from '../../lib/projectLabel';
 import { Button } from '../ui';
 import { Crumb, CrumbCurrent, CrumbSep } from '../ui/Crumb';
 import SharedProjectReference from './SharedProjectReference';
-import { useTranslation } from '../../../lib/i18n';
+import i18n, { useTranslation } from '../../../lib/i18n';
 
 /** A recipient never mounts the owner workspace, instructions, or HTML preview. */
 export default function SharedProjectFiles({ project, onShowAll }) {
@@ -38,7 +38,7 @@ export default function SharedProjectFiles({ project, onShowAll }) {
         setFiles([]);
         setSelected(null);
         setContent(null);
-        setError(t('sharedProjectFiles.unavailable'));
+        setError(i18n.t('sharedProjectFiles.unavailable', { ns: 'projects' }));
       } finally {
         pending = false;
         if (alive) setLoading(false);

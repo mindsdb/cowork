@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { useEffect, useEffectEvent, useMemo, useState, type MouseEvent } from 'react';
 
 import i18n, { useTranslation } from '../../lib/i18n';
 import './review-file.css';
@@ -69,11 +69,14 @@ export function DiffPatchView({ patch, onSelectionChange }: { patch: string; onS
   const lines = useMemo(() => parseDiffPatch(patch), [patch]);
   const [anchor, setAnchor] = useState<number | null>(null);
   const [focus, setFocus] = useState<number | null>(null);
-  useEffect(() => {
+  const [shownPatch, setShownPatch] = useState(patch);
+  if (shownPatch !== patch) {
+    setShownPatch(patch);
     setAnchor(null);
     setFocus(null);
-    onSelectionChange(null);
-  }, [patch]);
+  }
+  const clearSelection = useEffectEvent(() => onSelectionChange(null));
+  useEffect(() => { clearSelection(); }, [patch]);
   const select = (event: MouseEvent, line: DiffPatchLine) => {
     if (line.kind === 'header') return;
     const startIndex = event.shiftKey && anchor != null ? anchor : line.index;

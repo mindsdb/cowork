@@ -63,7 +63,7 @@ function linuxPidsHolding(inodes: Set<string>): { pids: number[]; found: Set<str
   const wanted = new Set([...inodes].map((inode) => `socket:[${inode}]`));
   const pids = new Set<number>();
   const found = new Set<string>();
-  let entries: string[] = [];
+  let entries: string[];
   try {
     entries = fs.readdirSync('/proc');
   } catch {
