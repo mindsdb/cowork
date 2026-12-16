@@ -11,8 +11,9 @@ import { MERMAID_LIMITS, mermaidThemeVariables, svgDataUrl } from './utils';
 // cowork/docs/diagram.py): __fixtures__/docs-diagram/contract.json pins both.
 const DOC_CONFIG = {
   // The doc column's default width. A gantt chart otherwise takes the window's,
-  // and scaled down to the column its text is too small to read.
-  gantt: { useWidth: 648 },
+  // and scaled down to the column its text is too small to read. At this width
+  // Mermaid's full dates run into each other, so the axis shows month and day.
+  gantt: { useWidth: 648, axisFormat: '%m-%d' },
   // Mermaid's own list, then what an `init` in the source could restyle.
   secure: [
     'secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering', 'maxEdges',

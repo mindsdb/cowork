@@ -10,7 +10,8 @@
       "htmlLabels": false
     },
     "gantt": {
-      "useWidth": 648
+      "useWidth": 648,
+      "axisFormat": "%m-%d"
     },
     "maxTextSize": 20000,
     "suppressErrorRendering": true,

@@ -14,7 +14,7 @@ import { readChartTheme } from './utils';
 
 const BYTES = readFileSync(resolve(__dirname, '../../__fixtures__/docs-diagram/contract.json'));
 // The same digest is pinned in cowork-server's tests/test_docs_diagram.py.
-const SHA256 = 'f5078aa3060b1c55bf36805b14cb28b8e962bc084f8a3537fcc002b94cbdba0c';
+const SHA256 = '94e899e431a72bca69e70a86cb6662a0947781aef5c590a0225b874d2436d992';
 const contract = JSON.parse(BYTES);
 
 const theme = { ...readChartTheme(null), fontBody: 'System' };
@@ -84,11 +84,12 @@ describe('what a doc and its page draw alike', () => {
   });
 
   it('is the settings and the colours', async () => {
-    const tokens = {
-      ink: '--ink', ink2: '--ink-2', ink3: '--ink-3', line: '--line', surface: '--surface', surface2: '--surface-2',
-      accent: '--accent', dark: true, fontBody: contract.config.fontFamily,
-    };
-    await drawMermaid('a', { theme: tokens, forDoc: true });
+    // Each colour computes to its token's name, so a token read for another one shows.
+    const computed = vi.spyOn(window, 'getComputedStyle').mockImplementation((el) => (
+      { color: /var\((--[\w-]+)/.exec(el.style.color)?.[1] ?? '', getPropertyValue: () => '' }));
+    const tokens = readChartTheme(document.body);
+    computed.mockRestore();
+    await drawMermaid('a', { theme: { ...tokens, dark: true, fontBody: contract.config.fontFamily }, forDoc: true });
     expect(mermaid.initialize.mock.calls[0][0]).toEqual({
       ...contract.config,
       themeVariables: { ...contract.theme_variables, darkMode: true, fontFamily: contract.config.fontFamily },
