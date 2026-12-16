@@ -404,7 +404,7 @@ body[data-theme="dark"] .doc-root {
 .doc-code > [hidden] { display: none; }
 .doc-code[data-view="diagram"] { margin: 12px 0; background: none; border-color: transparent; }
 .doc-code__switch { position: absolute; z-index: 1; top: 5px; right: 38px; }
-.doc-code[data-view="diagram"] .doc-code__switch { right: 6px; opacity: 0; transition: opacity 80ms; }
+.doc-code[data-view="diagram"] .doc-code__switch { right: 6px; display: flex; border-radius: 5px; background: var(--surface); opacity: 0; transition: opacity 80ms; }
 .doc-code:hover .doc-code__switch, .doc-code .doc-code__switch:focus-within, .doc-code:has(.doc-diagram__error) .doc-code__switch { opacity: 1; }
 @media (hover: none) { .doc-code[data-view="diagram"] .doc-code__switch { opacity: 1; } }
 /* Room for the switch beside the language. */

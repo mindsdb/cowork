@@ -547,6 +547,7 @@ test.describe('a Mermaid diagram', () => {
     await expect(block(page, 'flow').locator('.doc-code__bar')).toBeHidden();
     await block(page, 'flow').hover();
     await expect(tools).toHaveCSS('opacity', '1');
+    await expect(tools).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
     await switchTo(page, 'flow', 'Code');
     const code = block(page, 'flow').getByRole('textbox', { name: 'Code' });
     const box = await code.evaluate((el: HTMLTextAreaElement) => ({ shown: el.clientHeight, needed: el.scrollHeight }));

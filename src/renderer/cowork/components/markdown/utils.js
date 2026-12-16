@@ -320,9 +320,11 @@ export function applyChartTheme(config, theme) {
   };
 }
 
-/** Mermaid `base` theme variables from the same tokens. */
-// A doc's page draws the same diagrams with the same mapping and settings
-// (cowork-server, cowork/docs/diagram.py): change both together.
+/**
+ * Mermaid `base` theme variables from the same tokens. A doc's page draws the
+ * same diagrams with the same mapping and settings (cowork-server,
+ * cowork/docs/diagram.py): change both together.
+ */
 export function mermaidThemeVariables(theme) {
   return {
     darkMode: theme.dark,

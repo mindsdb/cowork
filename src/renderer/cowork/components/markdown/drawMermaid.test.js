@@ -63,7 +63,10 @@ describe('drawMermaid', () => {
     await drawMermaid('a', { theme, forDoc: true });
     const doc = mermaid.initialize.mock.calls[1][0];
     expect(doc.gantt).toEqual({ useWidth: 648 });
-    expect(doc.secure).toEqual(expect.arrayContaining(['secure', 'securityLevel', 'themeCSS', 'themeVariables', 'fontFamily', 'htmlLabels']));
+    expect(doc.secure).toEqual([
+      'secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering', 'maxEdges',
+      'theme', 'themeVariables', 'themeCSS', 'fontFamily', 'htmlLabels', 'flowchart',
+    ]);
     // Both name the font, and Mermaid takes the theme's: one value, so the two agree.
     expect([doc.fontFamily, doc.themeVariables.fontFamily]).toEqual(['System', 'System']);
   });
