@@ -2679,10 +2679,11 @@ describe("a running agent's typing terminal", () => {
     return { h, launcher, host: h.hosts[0] };
   }
 
-  /* Every tab the launcher hosts runs Claude Code, so a tray send's screen
-     checks key on the tab's own harness, never on the sidecar's answer. */
-  it('names Claude Code as the harness of the tab it hosts', async () => {
-    const { launcher } = await running();
+  /* A tray send's screen checks key on the tab's own harness, never on the
+     sidecar's answer. */
+  it('names Claude Code as the harness of a Claude Code tab it hosts', async () => {
+    const { h, launcher } = await running();
+    expect(h.hosts[0].started[0].harness).toBe('claude_code');
     expect(launcher.typingTerminal(SESSION)?.harness).toBe('claude_code');
     expect(launcher.stopTerminal(SESSION)?.harness).toBe('claude_code');
   });
@@ -6280,6 +6281,24 @@ describe('a Codex tab', () => {
     expect(contents.tokens).toEqual({ hooks: 'h'.repeat(43), mcp: 'm'.repeat(43) });
     expect(h.deps.readPermissionKeys).not.toHaveBeenCalled();
     expect(launcher.agents()[0]).toMatchObject({ harness: 'codex_tab', trustStep: false, permissionMode: null });
+  });
+
+  /* A tray send's checks key on the tab's own harness: a Codex tab named
+     Claude Code refused each send as a harness mismatch, and its host read
+     its screen with Claude Code's reader, which refused each Enter. */
+  it("names Codex as the harness of a Codex tab, to its host and to Cowork's typing", async () => {
+    const { h, launcher } = codexHarness();
+    expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    expect(h.hosts[0].started[0].harness).toBe('codex_tab');
+    expect(launcher.typingTerminal(SESSION)?.harness).toBe('codex_tab');
+    expect(launcher.stopTerminal(SESSION)?.harness).toBe('codex_tab');
+  });
+
+  it('gives no terminal to type into while a Codex tab runs its trust step, which runs no agent', async () => {
+    const { h, launcher } = codexHarness({ codex: codexDeps({ hooks: 'untrusted' }) });
+    expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    expect(h.hosts[0].started[0].harness).toBe('codex_tab');
+    expect(launcher.typingTerminal(SESSION)).toBeNull();
   });
 
   /* Codex writes a conversation's rollout under its home, which the tab's
