@@ -1,6 +1,5 @@
 // Hand-written types for usageWarnings.js, same pattern as analytics.d.ts.
-// Only the members imported from TypeScript are declared — extend as TS
-// callers need more of the surface.
+// Every export of the module is declared; declare new ones here.
 
 export interface UsageAction {
   key: string;

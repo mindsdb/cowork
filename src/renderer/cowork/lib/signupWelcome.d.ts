@@ -1,5 +1,5 @@
 // Hand-written types for signupWelcome.js, same pattern as consoleHandoff.d.ts.
-// Only the members imported from TypeScript are declared.
+// Every export of the module is declared; declare new ones here.
 
 /**
  * Stash a sign-up landing's `?welcome=1[&from=desktop]` in sessionStorage and

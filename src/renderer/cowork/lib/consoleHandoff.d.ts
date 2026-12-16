@@ -1,5 +1,5 @@
 // Hand-written types for consoleHandoff.js, same pattern as analytics.d.ts.
-// Only the members imported from TypeScript are declared.
+// Every export of the module is declared; declare new ones here.
 
 /**
  * Stash a console link's `?from=console&mode=…&sample=…`, or a website link's

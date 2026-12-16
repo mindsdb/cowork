@@ -1,5 +1,5 @@
 // Hand-written types for CustomMcpFinishPage.jsx, same pattern as ConfirmModal.d.ts.
-// Only the members imported from TypeScript are declared.
+// Every export of the module is declared; declare new ones here.
 import type { JSX } from 'react';
 
 /** The custom MCP sign-in completion page, shown instead of the app. */

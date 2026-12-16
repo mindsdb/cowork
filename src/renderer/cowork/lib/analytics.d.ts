@@ -1,6 +1,5 @@
 // Hand-written types for analytics.js, same pattern as settingsTransform.d.ts /
-// App.d.ts. Only the members imported from TypeScript are declared — extend as
-// TS callers need more of the surface.
+// App.d.ts. Every export of the module is declared; declare new ones here.
 
 /**
  * Desktop boot-screen resolution event (ENG-921). Fires once per launch,

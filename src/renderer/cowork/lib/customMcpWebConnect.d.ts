@@ -1,5 +1,5 @@
 // Hand-written types for customMcpWebConnect.js, same pattern as consoleHandoff.d.ts.
-// Only the members imported from TypeScript are declared.
+// Every export of the module is declared; declare new ones here.
 
 export type CustomMcpWebFailure = { ok: false; code: string; reason: string };
 export type CustomMcpWebAnswer = { ok: true; data: any } | CustomMcpWebFailure;

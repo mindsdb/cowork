@@ -1,5 +1,5 @@
 // Hand-written types for settingsDeepLink.js, same pattern as consoleHandoff.d.ts.
-// Only the members imported from TypeScript are declared.
+// Every export of the module is declared; declare new ones here.
 
 /**
  * Stash a `?settings=…&section=…` link in sessionStorage and strip those
