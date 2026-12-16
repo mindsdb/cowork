@@ -278,8 +278,8 @@ test.describe('the side bar rows', () => {
     await open(page, '?view=sidebar');
     const signOff = row(page, workItemUuid(1));
     await expect(signOff.locator('[data-wait-line]')).toHaveText('Start Build?');
-    await expect(signOff.getByText('Start work · Your sign-off')).toHaveCount(0);
-    await expect(signOff.locator('.factory-progress-bar')).toHaveAttribute('title', 'Start work · Your sign-off');
+    await expect(signOff.getByText('Plan · Sign-off')).toHaveCount(0);
+    await expect(signOff.locator('.factory-progress-bar')).toHaveAttribute('title', 'Plan · Sign-off');
     const running = row(page, workItemUuid(5));
     await expect(running.locator('[data-wait-line]')).toHaveCount(0);
     await expect(running.locator('.factory-progress-label')).toHaveText('Build · Code');
