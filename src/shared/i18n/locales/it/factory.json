@@ -488,6 +488,7 @@
       "superseded": "Sostituita da una richiesta più recente",
       "planRevised": "Piano rivisto",
       "conversationChanged": "Conversazione cambiata",
+      "workDone": "Completato",
       "notStarted": "Non avviato",
       "workItemChanged": "Non avviato: l’attività è cambiata",
       "workItemClosed": "Non avviato: l’attività è stata chiusa",

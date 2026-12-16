@@ -552,6 +552,7 @@
       "superseded": "新しいリクエストに置き換えられました",
       "planRevised": "プランが修正されました",
       "conversationChanged": "会話が切り替わりました",
+      "workDone": "完了",
       "notStarted": "未開始",
       "workItemChanged": "未開始: 作業項目が変更されました",
       "workItemClosed": "未開始: 作業項目が終了しました",

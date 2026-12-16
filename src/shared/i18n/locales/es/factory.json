@@ -488,6 +488,7 @@
       "superseded": "Reemplazada por una solicitud más reciente",
       "planRevised": "Se revisó el plan",
       "conversationChanged": "La conversación cambió",
+      "workDone": "Hecho",
       "notStarted": "No iniciado",
       "workItemChanged": "No iniciado: el elemento de trabajo cambió",
       "workItemClosed": "No iniciado: el elemento de trabajo se cerró",

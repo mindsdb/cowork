@@ -552,6 +552,7 @@
       "superseded": "새 요청으로 대체되었습니다",
       "planRevised": "계획 수정됨",
       "conversationChanged": "대화가 전환됨",
+      "workDone": "완료",
       "notStarted": "시작 안 함",
       "workItemChanged": "시작 안 함: 작업 항목이 변경됨",
       "workItemClosed": "시작 안 함: 작업 항목이 종료됨",

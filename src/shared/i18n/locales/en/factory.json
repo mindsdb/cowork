@@ -488,6 +488,7 @@
       "superseded": "A newer request replaced it",
       "planRevised": "Plan revised",
       "conversationChanged": "Conversation changed",
+      "workDone": "Done",
       "notStarted": "Not started",
       "workItemChanged": "Not started: the work item changed",
       "workItemClosed": "Not started: the work item closed",
