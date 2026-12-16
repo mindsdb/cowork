@@ -12,7 +12,8 @@ describe('ServedModelLabel', () => {
   it('lists the other models the reply used', () => {
     render(<ServedModelLabel servedModels={{ model: 'auto', served: 'claude-opus-5-5', also: ['claude-haiku-5-5'] }} />);
     expect(screen.getByText('auto → Claude Opus 5.5')).toBeInTheDocument();
-    expect(screen.getByText('auto routed this reply to Claude Opus 5.5. Also used: Claude Haiku 5.5')).toHaveClass('sr-only');
+    expect(screen.getByText('auto routed this reply to Claude Opus 5.5')).toHaveClass('sr-only');
+    expect(screen.getByText('Also used: Claude Haiku 5.5')).toHaveClass('sr-only');
   });
 
   it('can take keyboard focus, so its tooltip is reachable', () => {

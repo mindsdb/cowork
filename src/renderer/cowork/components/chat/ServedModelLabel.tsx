@@ -20,7 +20,8 @@ export function ServedModelLabel({
       {/* A button so keyboard users can focus it and see the tooltip. */}
       <button type="button" className="turn-served">
         <span aria-hidden="true">{t('chatView.turn.servedModel', { router: names.router, model: names.served })}</span>
-        <span className="sr-only">{also ? `${routed}. ${also}` : routed}</span>
+        <span className="sr-only">{routed}</span>
+        {also && <span className="sr-only">{also}</span>}
       </button>
     </Tooltip>
   );

@@ -4102,6 +4102,8 @@ body[data-theme="dark"] .phase-check-done {
 /* "Auto → Claude Sonnet 5.5": which model a router sent the reply to (ENG-5543). Always shown. */
 .turn-served {
   display: block;
+  /* Same as .turn-actions and .turn-meta, so the row shares one baseline. */
+  margin-top: 4px;
   padding: 0;
   border: 0;
   background: none;
