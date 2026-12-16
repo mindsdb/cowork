@@ -25,6 +25,7 @@ import { useFactoryMemorySample } from '../useFactoryMemorySample';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
 import { CoordinatorChat, type CoordinatorPanelProps } from './CoordinatorPanel';
 import { useCoordinator } from './useCoordinator';
+import Ico from '../../components/Icons';
 import { NoteResumeButton, offersNoteResume } from '../resume/NoteResumeButton';
 import { FoldCard, LoadCard } from './LoadCard';
 import './coordinator-page.css';
@@ -104,7 +105,7 @@ export function CoordinatorPage({ route, projectId, projectName, inbox, active, 
         {header && <span role="status" className="factory-coordinator-page__state" data-group={header.group}>
           <StateDot state={header.dot} />{header.text}
         </span>}
-        {noteResume && <NoteResumeButton agent={coordinator} name={t('workspace.coordinator')} variant="subtle" className="ml-auto flex-none" />}
+        {noteResume && <NoteResumeButton agent={coordinator} name={t('workspace.coordinator')} variant="subtle" icon={Ico.refresh(12)} className="ml-auto flex-none" />}
       </header>
       <BaseTabs.Root value={section} onValueChange={value => setPicked(value as Section)} className="factory-coordinator-page__tabs">
         <PillsRow label={t('coordinatorPage.views')} actions={<button type="button" className="factory-coordinator-page__toggle"
