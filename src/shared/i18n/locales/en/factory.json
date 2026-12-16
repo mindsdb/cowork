@@ -1850,7 +1850,8 @@
       "harness": "Harness",
       "effort": "Effort",
       "openFor": "Open for"
-    }
+    },
+    "pickProject": "Pick a project to see its coordinator."
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub couldn’t start",
