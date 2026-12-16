@@ -38,7 +38,7 @@ export function codexAsk(codexCase: CodexAskCase, openedAt: number): FactoryAsk 
   if (codexCase === 'plan') return ask('codex-plan', { ...opening, kind: 'question', summary: 'request_user_input', answerable_in: ['tab'] });
   const held = codexCase === 'held';
   return ask('codex-shell', { ...opening, summary: 'Bash',
-    grant: { type: 'command', command: 'curl api.github.com', paths: [], hosts: [], remember: null },
+    grant: { type: 'command', command: 'curl api.github.com', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] },
     answerable_in: held ? ['inbox'] : ['tab'], expires_at: held ? new Date(openedAt + CODEX_HOLD_MS).toISOString() : null,
     expiry_effect: held ? 'tab_dialog' : null });
 }
@@ -310,10 +310,10 @@ export function changedSample(sample: typeof linearSample): typeof linearSample 
 export const linearAnswers = [
   ask('build-write', { session_id: 'build', work_item_id: retry.id, agent_name: 'Build', state: 'answered', decision: 'allow_once',
     opened_seq: 14, answered_at: minutesBefore(4), closed_at: minutesBefore(4), summary: 'Write sync_job.py?',
-    grant: { type: 'file_write', command: null, paths: ['sync_job.py'], hosts: [], remember: null } }),
+    grant: { type: 'file_write', command: null, paths: ['sync_job.py'], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } }),
   ask('build-bash', { session_id: 'build', work_item_id: retry.id, agent_name: 'Build', state: 'answered', decision: 'allow_once',
     opened_seq: 13, answered_at: minutesBefore(9), closed_at: minutesBefore(9), summary: 'Run pytest tests/sync?',
-    grant: { type: 'command', command: 'pytest tests/sync', paths: [], hosts: [], remember: null } }),
+    grant: { type: 'command', command: 'pytest tests/sync', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } }),
   ask('start-sign-off', { kind: 'sign_off', session_id: 'retry-start', work_item_id: retry.id, agent_name: 'Start work', source: 'sidecar',
     state: 'answered', decision: 'send_back', opened_seq: 11, answered_at: minutesBefore(40), closed_at: minutesBefore(40),
     summary: 'Sign off Start work’s ticket draft?', answerable_in: ['inbox'],

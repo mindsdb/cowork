@@ -32,7 +32,7 @@ beforeEach(() => {
 
 const command = (id: string, text: string, fields: Partial<FactoryAsk> = {}) => ask(id, {
   harness: 'claude_code', session_id: 's1', summary: `Run ${text}?`,
-  grant: { type: 'command', command: text, paths: [], hosts: [], remember: null }, ...fields,
+  grant: { type: 'command', command: text, paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] }, ...fields,
 });
 const HANDOFF = [
   '## What changed',
@@ -75,7 +75,7 @@ describe('open asks as rows', () => {
     onAnswer.mockResolvedValue(undefined);
     await userEvent.click(within(error).getByRole('button', { name: 'Retry' }));
     expect(onAnswer).toHaveBeenCalledTimes(2);
-    expect(onAnswer).toHaveBeenLastCalledWith('older', { decision: 'allow_once', rule: null });
+    expect(onAnswer).toHaveBeenLastCalledWith('older', { decision: 'allow_once' });
     expect(order()).toEqual(['Run touch newer.txt?', 'Run touch older.txt?']);
   });
 
@@ -196,7 +196,7 @@ describe('open asks as rows', () => {
     fireEvent.keyDown(row, { key: 'Enter' });
     expect(onAnswer).not.toHaveBeenCalled();
     await act(async () => { fireEvent.keyDown(row, { key: 'Enter', metaKey: true }); });
-    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('own', { decision: 'allow_once', rule: null });
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('own', { decision: 'allow_once' });
   });
 });
 

@@ -1652,11 +1652,17 @@
     },
     "deny": "Ablehnen",
     "alwaysAllow": "Immer erlauben",
-    "alwaysAllowTooltip": "Jetzt erlauben, ebenso ähnliche Befehle für den Rest dieser Aufgabe",
+    "alwaysAllowTooltip": "Jetzt erlauben, ebenso die unten genannten Befehle für den Rest dieser Aufgabe",
     "label": "Genehmigung erforderlich",
     "kind": "Genehmigung",
     "allowOnce": "Einmal erlauben",
-    "fallbackQuestion": "Der Agent benötigt eine Genehmigung"
+    "fallbackQuestion": "Der Agent benötigt eine Genehmigung",
+    "alwaysAllowKeeps": "Für den Rest dieser Aufgabe erlaubt „Immer erlauben“ jeden Befehl, der so beginnt:",
+    "confirm": "Zum Erlauben erneut klicken",
+    "warnings": {
+      "any_code": "Damit kann der Agent beliebigen Code ausführen, nicht nur diesen Befehl.",
+      "editable_scripts": "Damit laufen Skripte, die der Agent bearbeiten kann, also kann er darüber beliebigen Code ausführen."
+    }
   },
   "promptReferences": {
     "desktopOnly": "Lokale Dateianhänge sind in der Desktop-App verfügbar.",

@@ -1392,7 +1392,7 @@ describe('the Needs you line', () => {
       sessions: [agent('start-20', workItemUuid(20), { name: 'Start work', state: 'needs_you', group: 'needs_you', line_code: 'needs_you' })],
       open_asks: [ask('ask-20', {
         session_id: 'start-20', agent_name: 'Start work', summary: 'Bash',
-        grant: { type: 'command', command: 'git status', paths: [], hosts: [], remember: null },
+        grant: { type: 'command', command: 'git status', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] },
       })],
     });
     render(<Window />);
@@ -1441,7 +1441,7 @@ describe('the Needs you line', () => {
   };
   it.each<[string, Partial<FactoryAsk>, string, string[]]>([
     ['a command permission', {}, 'Run git push --dry-run?', ['git push --dry-run']],
-    ['a file write', { summary: 'Write', grant: { type: 'file_write', command: null, paths: ['/repo/a.ts'], hosts: [], remember: null } },
+    ['a file write', { summary: 'Write', grant: { type: 'file_write', command: null, paths: ['/repo/a.ts'], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } },
       'Write to /repo/a.ts?', ['/repo/a.ts']],
     ['a next-agent ask', { kind: 'next_agent', opened_seq: 39, summary: 'Build is done.', grant: null,
       handoff: { kind: 'next', flow_agent: 'build', report_written: true }, proposal }, 'Start Review?', []],
@@ -1632,7 +1632,7 @@ describe('Work items and the work item page', () => {
 
   function commandAsk() {
     return ask('ask-a', { opened_seq: 37, harness: 'claude_code', session_id: 'a1',
-      grant: { type: 'command', command: 'touch probe.txt', remember: null, paths: [], hosts: [] } });
+      grant: { type: 'command', command: 'touch probe.txt', arguments: [], patch: null, withheld: null, program: null, choices: [], paths: [], hosts: [] } });
   }
 
   async function openFirstItem() {
@@ -1666,7 +1666,7 @@ describe('Work items and the work item page', () => {
     expect(page.queryByText('Another project')).toBeNull();
     await userEvent.click(within(row).getByRole('button', { name: label }));
     expect(fetch).toHaveBeenCalledWith('http://localhost/api/v1/factory/asks/ask-a/answer', expect.objectContaining({
-      method: 'POST', body: JSON.stringify({ decision, rule: null }),
+      method: 'POST', body: JSON.stringify({ decision }),
     }));
     expect(await within(row).findByText('Sent')).toBeVisible();
     await frame({ ...state, as_of_seq: 41, open_asks: [] }, 'ask.answered', {

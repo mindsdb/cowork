@@ -516,7 +516,7 @@ const AUTO_ROW_WIDTHS = [520, 300, 900];
 const permissionAsk = (fields: Partial<FactoryAsk> = {}): FactoryAsk => ask('permission-12', {
   kind: 'permission', source: 'hook', harness: 'claude_code', session_id: fixtureAgent.sessionId, agent_name: fixtureAgent.name,
   work_item_id: ITEM.id, summary: 'Bash', opened_at: opened(4), opened_seq: 7, storeEpoch: 1,
-  grant: { type: 'command', command: 'make deploy', paths: [], hosts: [], remember: null }, ...fields,
+  grant: { type: 'command', command: 'make deploy', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] }, ...fields,
 });
 function AutoRows() {
   const asks = [questionAsk(), permissionAsk(), estimatedPlan(),

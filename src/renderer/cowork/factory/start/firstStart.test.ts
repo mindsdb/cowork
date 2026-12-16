@@ -43,19 +43,27 @@ it("takes the user's own Codex with Codex's efforts and no Ultracode, and names 
   expect(launchHarness({ model: null, effort: null, ultracode: false })).toEqual({});
 });
 
-it('asks first on a Claude Code pick the Start box sends, and sends a Codex pick as it is, keeping the other picks', () => {
+it('asks first on a Claude Code pick the Start box sends while the remembered choice is on, and sends a Codex pick as it is', () => {
   const claude = { model: 'opus', effort: 'xhigh', ultracode: true } as const;
-  expect(startBoxPick(claude)).toStrictEqual({ ...claude, ask_first: true });
-  expect(startBoxPick({ ...claude, harness: 'claude_code' })).toStrictEqual({ ...claude, harness: 'claude_code', ask_first: true });
-  expect(startBoxPick({ ...claude, ask_first: false })).toStrictEqual({ ...claude, ask_first: true });
+  expect(startBoxPick(claude, true)).toStrictEqual({ ...claude, ask_first: true });
+  expect(startBoxPick({ ...claude, harness: 'claude_code' }, true)).toStrictEqual({ ...claude, harness: 'claude_code', ask_first: true });
+  expect(startBoxPick({ ...claude, ask_first: false }, true)).toStrictEqual({ ...claude, ask_first: true });
+  /* Off, a Claude Code pick goes with no ask_first key, so the agent starts
+     on the user's own setting with no permission flag. */
+  expect(startBoxPick(claude, false)).toStrictEqual(claude);
+  expect(startBoxPick({ ...claude, ask_first: true }, false)).toStrictEqual(claude);
+  expect(startBoxPick({ ...claude, harness: 'claude_code', launch_mode: 'mindshub' }, false))
+    .toStrictEqual({ ...claude, harness: 'claude_code', launch_mode: 'mindshub' });
 
   /* toStrictEqual also refuses an `ask_first` key added as undefined. */
   const engine = { harness: 'codex_engine', model: 'gpt-sol-6-1', effort: 'medium', ultracode: false, engine_permission_mode: 'supervised' } as const;
-  expect(startBoxPick(engine)).toStrictEqual(engine);
-  expect(startBoxPick({ ...engine, ask_first: true })).toStrictEqual({ ...engine, ask_first: true });
   const tab = { harness: 'codex_tab', model: null, effort: 'ultra', ultracode: false } as const;
-  expect(startBoxPick(tab)).toStrictEqual(tab);
-  expect(startBoxPick({ ...tab, ask_first: true })).toStrictEqual({ ...tab, ask_first: true });
+  for (const askFirst of [true, false]) {
+    expect(startBoxPick(engine, askFirst)).toStrictEqual(engine);
+    expect(startBoxPick({ ...engine, ask_first: true }, askFirst)).toStrictEqual({ ...engine, ask_first: true });
+    expect(startBoxPick(tab, askFirst)).toStrictEqual(tab);
+    expect(startBoxPick({ ...tab, ask_first: true }, askFirst)).toStrictEqual({ ...tab, ask_first: true });
+  }
 });
 
 it.each(['max', 'ultra'])('restores an engine opening with its saved %s effort', async effort => {

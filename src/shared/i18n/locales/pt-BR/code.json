@@ -1652,11 +1652,17 @@
     },
     "deny": "Negar",
     "alwaysAllow": "Sempre permitir",
-    "alwaysAllowTooltip": "Permitir isto agora e comandos semelhantes pelo resto desta tarefa",
+    "alwaysAllowTooltip": "Permitir isto agora e os comandos indicados abaixo pelo resto desta tarefa",
     "label": "Aprovação necessária",
     "kind": "Aprovação",
     "allowOnce": "Permitir uma vez",
-    "fallbackQuestion": "O agente precisa de aprovação"
+    "fallbackQuestion": "O agente precisa de aprovação",
+    "alwaysAllowKeeps": "Pelo resto desta tarefa, “Sempre permitir” permite todo comando que começa com:",
+    "confirm": "Clique de novo para permitir",
+    "warnings": {
+      "any_code": "Isso permite que o agente execute qualquer código, não só este comando.",
+      "editable_scripts": "Isso executa scripts que o agente pode editar, então ele pode executar qualquer código por meio deles."
+    }
   },
   "promptReferences": {
     "desktopOnly": "Anexos de arquivos locais estão disponíveis no app para desktop.",

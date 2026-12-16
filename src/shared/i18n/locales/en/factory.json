@@ -410,9 +410,6 @@
     "minute": "About a minute remains for {ask}",
     "allow": "Allow once",
     "deny": "Deny",
-    "remember": "Allow and remember",
-    "confirmRule": "Confirm this rule",
-    "cancelRule": "Cancel rule",
     "sendAnswer": "Send answer",
     "yourAnswer": "Your answer",
     "timeLeft": "Time left: {time}",
@@ -472,7 +469,7 @@
       "create_sub_issues": "Sub-issues approved by you",
       "update_issue": "Update approved by you",
       "not_now": "You chose Not now",
-      "remembered": "Rule approved by you",
+      "remembered": "Allowed from now on by you",
       "timeUp": "Time is up",
       "conversationEnded": "Conversation ended",
       "agentEnded": "Agent ended",
@@ -622,6 +619,43 @@
     "autoTag": {
       "answers": "Auto answers this",
       "waits": "Waits on you"
+    },
+    "permission": {
+      "lasting": "Allow from now on",
+      "scope": {
+        "session": "Until this agent’s session ends, for it and its helper agents, as in its Terminal.",
+        "task": "For the rest of this task."
+      },
+      "codexTab": "Codex goes on after a Deny. Its lasting choices are in its Terminal.",
+      "choices": {
+        "allow_rule": "Don’t ask again for {values}",
+        "allow_session": "Always allow commands that start with {values}",
+        "allow_reads": "Allow reading from {values}",
+        "allow_folder": "Allow access to {values}",
+        "allow_edits": "Accept all edits",
+        "allow_edits_folder": "Accept all edits, and allow {values}",
+        "allow_auto": "Switch to auto mode, which answers these prompts for you"
+      },
+      "and": " and ",
+      "confirm": "Click again to allow",
+      "warnings": {
+        "any_code": "This lets the agent run any code, not only this command.",
+        "editable_scripts": "This runs scripts the agent can edit, so the agent can run any code through it.",
+        "whole_disk": "This is your whole disk.",
+        "home_folder": "This is your whole home folder."
+      },
+      "withheld": {
+        "credential": "This command may hold a password, so the card hides it.",
+        "credentialProgram": "This command runs {program} and may hold a password, so the card hides the rest.",
+        "too_long": "This request is too long to show here.",
+        "too_longProgram": "This {program} command is too long to show here.",
+        "unprintable": "This request holds characters the card can’t show.",
+        "unprintableProgram": "This {program} command holds characters the card can’t show."
+      },
+      "patch": "Patch",
+      "denyWithNote": "Deny with a note",
+      "sendNote": "Deny and send the note",
+      "note": "Tell the agent what to do instead"
     }
   },
   "reader": {
@@ -1819,7 +1853,10 @@
     "untrustedSystem": "Codex no longer supports {setting}, which {file} sets, and won’t start with it. Set {key} in {userFile}, which outranks that file.",
     "untrustedManaged": "Codex no longer supports {setting}, which {file} sets, and won’t start with it. Only an administrator can change that file.",
     "askInInbox": "Ask in the Inbox for this agent",
-    "askInInboxClaude": "That runs {agent} with ask-first permissions for this agent only. Your Claude Code settings stay as you set them.",
+    "askInInboxClaude": "{agent} starts in Claude Code’s default mode, so its permission asks come to the Inbox. New Claude Code agents start this way until you turn it off, and your Claude Code settings stay as you set them.",
+    "askOffClaude": "{agent} starts in {mode} mode, from your Claude Code settings. New Claude Code agents start this way until you turn “Ask in the Inbox for this agent” back on.",
+    "askOffClaudeBuiltin": "{agent} starts in Claude Code’s built-in default, auto mode on v2.1.283 or later. New Claude Code agents start this way until you turn “Ask in the Inbox for this agent” back on.",
+    "askSaveFailed": "Cowork couldn’t keep this choice for new agents. {agent} still starts as this card shows.",
     "askInInboxCodex": "That runs {agent} with ask-first permissions for this agent only. Your Codex settings stay as you set them.",
     "askInInboxEngine": "That runs {agent} on “{mode}” for this agent only. The Code Project’s mode stays as you set it.",
     "copySetting": "Copy setting",
@@ -1885,7 +1922,7 @@
       "allow": "Allowed",
       "own": "Your own answer",
       "allow_once": "Allowed once",
-      "allow_rule": "Always allowed",
+      "allow_rule": "Not asked again",
       "deny": "Denied",
       "start": "Started",
       "not_now": "Not now",
@@ -1903,7 +1940,14 @@
       "drop": "Dropped",
       "create_ticket": "Ticket approved",
       "create_sub_issues": "Sub-issues approved",
-      "update_issue": "Update approved"
+      "update_issue": "Update approved",
+      "allow_session": "Always allowed in this task",
+      "allow_reads": "Reads allowed",
+      "allow_folder": "Folder allowed",
+      "allow_edits": "Edits accepted",
+      "allow_edits_folder": "Edits and folder allowed",
+      "allow_auto": "Auto mode on",
+      "denyWithNote": "Denied with a note"
     }
   },
   "skillLayers": {

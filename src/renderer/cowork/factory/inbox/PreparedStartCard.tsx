@@ -52,6 +52,7 @@ import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
 import {
   needsAutoClick, PermissionLine, permissionPick, permissionTarget, permissionWarns, useAskFirst, usePermissionView,
 } from '../start/PermissionLine';
+import { useRememberedAskFirst } from '../start/rememberedAskFirst';
 import type { AnswerAsk } from '../start/ProposalStart';
 import { DEFAULT_START_PICK, startEffortLevels, StartPicks, SuggestedTag, type StartCatalog } from '../start/StartPicks';
 import type { ShownChecks } from '../start/useHostedPreflight';
@@ -216,8 +217,10 @@ export function PreparedStartCard({ ask, item, workItemMode, live, revealed = fa
   const permissionShown = permission !== null && (permissionWarns(permission) || settingsStop);
   const autoClick = pick !== null && needsAutoClick(pick, ask);
   /* "Ask in the Inbox for this agent" goes as the user set it only while
-     its line shows; otherwise it goes as the Start box sends it. */
-  const goPick = pick && permissionPick(pick, permissionShown ? askFirst : harness === 'claude_code', ask.permission);
+     its line shows; otherwise it goes as the Start box sends it, on the
+     remembered choice for Claude Code. */
+  const remembered = useRememberedAskFirst().on ?? true;
+  const goPick = pick && permissionPick(pick, permissionShown ? askFirst : harness === 'claude_code' && remembered, ask.permission);
   /* The checks every next-agent Start reads, for the picks and kind the
      card shows. Until the kind's row answers, the card shows no picks and
      Start stays off. */

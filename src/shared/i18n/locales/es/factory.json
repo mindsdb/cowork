@@ -410,9 +410,6 @@
     "minute": "Queda aproximadamente un minuto para {ask}",
     "allow": "Permitir una vez",
     "deny": "Denegar",
-    "remember": "Permitir y recordar",
-    "confirmRule": "Confirmar esta regla",
-    "cancelRule": "Cancelar regla",
     "sendAnswer": "Enviar respuesta",
     "yourAnswer": "Tu respuesta",
     "timeLeft": "Tiempo restante: {time}",
@@ -472,7 +469,7 @@
       "create_sub_issues": "Subtareas aprobadas por ti",
       "update_issue": "Actualización aprobada por ti",
       "not_now": "Elegiste «Ahora no»",
-      "remembered": "Regla aprobada por ti",
+      "remembered": "Permitido desde ahora por ti",
       "timeUp": "Se acabó el tiempo",
       "conversationEnded": "La conversación terminó",
       "agentEnded": "El agente ha finalizado",
@@ -622,6 +619,43 @@
     "autoTag": {
       "answers": "Auto responde esta",
       "waits": "Te espera"
+    },
+    "permission": {
+      "lasting": "Permitir desde ahora",
+      "scope": {
+        "session": "Hasta que termine la sesión de este agente, para él y sus agentes auxiliares, como en su Terminal.",
+        "task": "Durante el resto de esta tarea."
+      },
+      "codexTab": "Codex sigue tras una denegación. Sus opciones duraderas están en su Terminal.",
+      "choices": {
+        "allow_rule": "No volver a preguntar por {values}",
+        "allow_session": "Permitir siempre los comandos que empiezan por {values}",
+        "allow_reads": "Permitir leer de {values}",
+        "allow_folder": "Permitir el acceso a {values}",
+        "allow_edits": "Aceptar todas las ediciones",
+        "allow_edits_folder": "Aceptar todas las ediciones y permitir {values}",
+        "allow_auto": "Cambiar al modo automático, que responde a estas preguntas por ti"
+      },
+      "and": " y ",
+      "confirm": "Haz clic de nuevo para permitir",
+      "warnings": {
+        "any_code": "Esto permite al agente ejecutar cualquier código, no solo este comando.",
+        "editable_scripts": "Esto ejecuta scripts que el agente puede editar, así que puede ejecutar cualquier código con ellos.",
+        "whole_disk": "Es todo tu disco.",
+        "home_folder": "Es toda tu carpeta personal."
+      },
+      "withheld": {
+        "credential": "Puede que este comando contenga una contraseña, así que la tarjeta lo oculta.",
+        "credentialProgram": "Este comando ejecuta {program} y puede que contenga una contraseña, así que la tarjeta oculta el resto.",
+        "too_long": "Esta solicitud es demasiado larga para mostrarla aquí.",
+        "too_longProgram": "Este comando de {program} es demasiado largo para mostrarlo aquí.",
+        "unprintable": "Esta solicitud contiene caracteres que la tarjeta no puede mostrar.",
+        "unprintableProgram": "Este comando de {program} contiene caracteres que la tarjeta no puede mostrar."
+      },
+      "patch": "Parche",
+      "denyWithNote": "Denegar con una nota",
+      "sendNote": "Denegar y enviar la nota",
+      "note": "Dile al agente qué hacer en su lugar"
     }
   },
   "reader": {
@@ -1819,7 +1853,10 @@
     "untrustedSystem": "Codex ya no admite {setting}, que establece {file}, y no se inicia con él. Define {key} en {userFile}, que tiene prioridad sobre ese archivo.",
     "untrustedManaged": "Codex ya no admite {setting}, que establece {file}, y no se inicia con él. Solo un administrador puede cambiar ese archivo.",
     "askInInbox": "Preguntar en la bandeja de entrada para este agente",
-    "askInInboxClaude": "Así {agent} se ejecuta con permisos que preguntan primero, solo para este agente. Tu configuración de Claude Code queda como la tienes.",
+    "askInInboxClaude": "{agent} se inicia en el modo predeterminado de Claude Code, así que sus solicitudes de permiso llegan a la Bandeja de entrada. Los nuevos agentes de Claude Code se inician así hasta que lo desactives, y tu configuración de Claude Code queda como la dejaste.",
+    "askOffClaude": "{agent} se inicia en el modo {mode}, según tu configuración de Claude Code. Los nuevos agentes de Claude Code se inician así hasta que vuelvas a activar “Preguntar en la bandeja de entrada para este agente”.",
+    "askOffClaudeBuiltin": "{agent} se inicia con el valor predeterminado integrado de Claude Code, el modo automático desde v2.1.283. Los nuevos agentes de Claude Code se inician así hasta que vuelvas a activar “Preguntar en la bandeja de entrada para este agente”.",
+    "askSaveFailed": "Cowork no pudo guardar esta elección para los nuevos agentes. {agent} se inicia igualmente como muestra esta tarjeta.",
     "askInInboxCodex": "Así {agent} se ejecuta con permisos que preguntan primero, solo para este agente. Tu configuración de Codex queda como la tienes.",
     "askInInboxEngine": "Así {agent} se ejecuta con «{mode}», solo para este agente. El modo del proyecto de código queda como lo tienes.",
     "copySetting": "Copiar configuración",
@@ -1885,7 +1922,7 @@
       "allow": "Permitido",
       "own": "Tu propia respuesta",
       "allow_once": "Permitido una vez",
-      "allow_rule": "Siempre permitido",
+      "allow_rule": "Sin volver a preguntar",
       "deny": "Denegado",
       "start": "Iniciado",
       "not_now": "Ahora no",
@@ -1903,7 +1940,14 @@
       "drop": "Descartado",
       "create_ticket": "Ticket aprobado",
       "create_sub_issues": "Subtareas aprobadas",
-      "update_issue": "Actualización aprobada"
+      "update_issue": "Actualización aprobada",
+      "allow_session": "Siempre permitido en esta tarea",
+      "allow_reads": "Lectura permitida",
+      "allow_folder": "Carpeta permitida",
+      "allow_edits": "Ediciones aceptadas",
+      "allow_edits_folder": "Ediciones y carpeta permitidas",
+      "allow_auto": "Modo automático activado",
+      "denyWithNote": "Denegado con una nota"
     }
   },
   "skillLayers": {

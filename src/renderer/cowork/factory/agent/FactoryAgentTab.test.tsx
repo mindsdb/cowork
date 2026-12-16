@@ -1209,7 +1209,7 @@ describe("a hosted Claude Code agent's page", () => {
   /* A permission ask from this agent, as the store's snapshot lists it. */
   const permission = (askId: string, command: string, fields: Parameters<typeof ask>[1] = {}) => ask(askId, {
     session_id: AGENT.sessionId, agent_name: 'build-12', work_item_id: AGENT.workItemId, harness: 'claude_code', storeEpoch: 1,
-    grant: { type: 'command', command, remember: null, paths: [], hosts: [] }, ...fields,
+    grant: { type: 'command', command, arguments: [], patch: null, withheld: null, program: null, choices: [], paths: [], hosts: [] }, ...fields,
   });
   /* An open ask's row, found by the command in its line. */
   const card = async (command: string) => screen.findByRole('group', { name: new RegExp(command.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) });
@@ -1474,7 +1474,7 @@ describe("a hosted Claude Code agent's page", () => {
 
 describe("a Codex tab agent's page", () => {
   const CODEX = { ...AGENT, harness: 'codex_tab' as const };
-  const curl = { type: 'command' as const, command: 'curl -sI https://api.github.com', remember: null, paths: [], hosts: [] };
+  const curl = { type: 'command' as const, command: 'curl -sI https://api.github.com', arguments: [], patch: null, withheld: null, program: null, choices: [], paths: [], hosts: [] };
   /* A Codex tab's permission as the sidecar opens it from Codex's
      PermissionRequest hook: held for the Inbox for 30 seconds, while Codex's
      Terminal shows only a status line, and then left to that Terminal. */
@@ -1503,7 +1503,7 @@ describe("a Codex tab agent's page", () => {
     expect(screen.queryByText('Or answer in the Terminal below. The first answer counts.')).toBeNull();
     await userEvent.click(within(heldRow).getByRole('button', { name: /Allow once/ }));
     expect(answer).toHaveBeenCalledOnce();
-    expect(answer.mock.calls[0].slice(0, 2)).toEqual(['held', { decision: 'allow_once', rule: null }]);
+    expect(answer.mock.calls[0].slice(0, 2)).toEqual(['held', { decision: 'allow_once' }]);
     const tabRow = screen.getByRole('group', { name: /example\.com/ });
     expect(within(tabRow).queryByRole('button', { name: /Allow once/ })).toBeNull();
     /* The Terminal shows right below, so the row offers no Open Terminal. */
@@ -1905,7 +1905,7 @@ describe("an agent's History", () => {
   const closedAt = (minutes: number) => minutesAgo(minutes);
   const permission = ask('allowed', { opened_seq: 3, session_id: AGENT.sessionId, work_item_id: AGENT.workItemId, state: 'answered',
     decision: 'allow_once', answered_at: closedAt(30), closed_at: closedAt(30), summary: 'Write probe2.txt?',
-    grant: { type: 'file_write', command: null, paths: ['probe2.txt'], hosts: [], remember: null } });
+    grant: { type: 'file_write', command: null, paths: ['probe2.txt'], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } });
   const sentBack = ask('sent-back', { kind: 'sign_off', opened_seq: 5, session_id: AGENT.sessionId, work_item_id: AGENT.workItemId,
     state: 'answered', decision: 'send_back', answered_at: closedAt(10), closed_at: closedAt(10), summary: 'Sign off the ticket draft?',
     handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true, note: 'Name the resume card in the hand-off.' } });
@@ -1992,7 +1992,7 @@ describe("an agent's History", () => {
   it("never lists the agent's open ask", async () => {
     serveAnswers({ first: { asks: [permission], next_before: null } });
     const waiting = ask('waiting', { opened_seq: 8, session_id: AGENT.sessionId, work_item_id: AGENT.workItemId, summary: 'Run npm test?',
-      grant: { type: 'command', command: 'npm test', paths: [], hosts: [], remember: null } });
+      grant: { type: 'command', command: 'npm test', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } });
     render(<FactoryAgentTab {...props} inbox={{ ...loaded, asks: [waiting] }} receipt={AGENT} section="history" />);
     expect(await screen.findByRole('tab', { name: 'History 1' })).toBeVisible();
     expect(listed()).toEqual(['allowed']);
@@ -2266,7 +2266,7 @@ describe("an agent's sign-off on its page", () => {
 
   it("puts a notification's ask first on the next visit after the Sign-off step opened its own", async () => {
     const notified = ask('notified', { opened_seq: 9, session_id: AGENT.sessionId, agent_name: 'review-12', work_item_id: AGENT.workItemId,
-      harness: 'claude_code', storeEpoch: 1, grant: { type: 'command', command: 'touch notified.txt', remember: null, paths: [], hosts: [] } });
+      harness: 'claude_code', storeEpoch: 1, grant: { type: 'command', command: 'touch notified.txt', arguments: [], patch: null, withheld: null, program: null, choices: [], paths: [], hosts: [] } });
     historyEvents = [{ ...signedOff()[0], data: { ask_id: 'gate', kind: 'sign_off' } }];
     const row = { ...idleReview, state: 'needs_you', group: 'needs_you' } as const;
     const view = renderPage(row, atSignOff, [gate, notified]);
