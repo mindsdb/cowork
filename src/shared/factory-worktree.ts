@@ -97,9 +97,9 @@ export function agentStep(item: StepItem, agents: readonly StepAgent[], agent: S
   return newestAgentOfStep(agents, item.flow_step)?.session_id === agent.session_id ? item.agent_step ?? null : null;
 }
 
-/* Whether an agent's own plan is a fix plan: Review's at its Fix plan step,
-   or Debug's at Plan the fix. A plan at any other step, or with no step
-   known, is a plan. */
+/* Whether an agent's own plan is a fix plan: Review's or Debug's at its Fix
+   plan step (`fix_plan` and `plan_fix`). A plan at any other step, or with
+   no step known, is a plan. */
 export function plansAFix(flowAgent: string, step: string | null | undefined): boolean {
   return (flowAgent === 'review' && step === 'fix_plan') || (flowAgent === 'debug' && step === 'plan_fix');
 }

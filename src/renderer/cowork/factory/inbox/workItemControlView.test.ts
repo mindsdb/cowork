@@ -344,7 +344,7 @@ describe("the Start card's run again", () => {
       .toEqual(expect.objectContaining({ kind: 'next', start: 'review', signedOff: true }));
   });
 
-  /* Start work's ended card offers Rerun alone until the user signs its
+  /* Plan's ended card offers Run again alone until the user signs its
      draft off (agent_ended in cowork-server's handoffs.py), and the route
      refuses Build as sign_off_required, so the page offers Start work again. */
   it("starts Start work again once it ended without a hand-off before its draft was signed off, and offers Build once it was", () => {
@@ -356,7 +356,7 @@ describe("the Start card's run again", () => {
       .toEqual({ kind: 'again', current: expect.objectContaining({ session_id: 'start' }), start: 'start_work' });
     expect(startCard(starting([startWork]), [...signed, ...history]))
       .toEqual(expect.objectContaining({ kind: 'next', start: 'build', signedOff: true }));
-    /* With no end without a hand-off, a done Start work offers Build as before. */
+    /* With no end without a hand-off, a done Plan offers Build as before. */
     expect(startCard(starting([startWork]), [])).toEqual(expect.objectContaining({ kind: 'next', start: 'build', signedOff: false }));
   });
 

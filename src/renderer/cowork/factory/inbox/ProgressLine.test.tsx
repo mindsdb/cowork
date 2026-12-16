@@ -92,7 +92,7 @@ function dayOne(): InboxSnapshot {
   });
 }
 
-/* Work item 12 once Build starts, Start work having handed off. */
+/* Work item 12 once Build starts, Plan having handed off. */
 function onBuild(step: string | null, fields: Partial<InboxSnapshot['work_items'][number]> = {}, asks = false): InboxSnapshot {
   const next = dayOne();
   next.as_of_seq = 41;

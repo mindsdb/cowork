@@ -1179,9 +1179,9 @@ export function registerFactoryLaunchHandlers(
     return trusted(event) && documents.get(window) === origin ? result : notMain;
   });
   /* `row` is the agent row's newest launch and the intent that row needs
-     (StartAgainRow), which Start again names when this run holds no tab of
-     the agent; the sidecar refuses a launch that isn't the newest, or an
-     intent that launch doesn't take. */
+     (StartAgainRow), which the trust step's Start or Resume names when this
+     run holds no tab of the agent; the sidecar refuses a launch that isn't
+     the newest, or an intent that launch doesn't take. */
   ipcMain.handle(IPC.FACTORY_START_AGAIN, async (event, sessionId: unknown, row?: unknown): Promise<ResumeResult> => {
     const notMain: ResumeResult = { ok: false, reason: 'not_main_frame' };
     if (!trusted(event)) return notMain;

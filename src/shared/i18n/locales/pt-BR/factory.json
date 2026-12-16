@@ -118,7 +118,7 @@
     "startLine": "Instrução de início",
     "noReport": "Nenhum relatório escrito",
     "notNow": "Agora não",
-    "signOff": "Aprovar",
+    "signOff": "Validar",
     "sendBack": "Devolver",
     "note": "Nota para a próxima execução",
     "rerun": "Executar novamente",
@@ -779,18 +779,18 @@
   "agent": {
     "position": "Agente {position} de {total}",
     "signOffStep": {
-      "open": "Aprovação, aguardando você. Abra a aprovação.",
-      "signedOff": "Aprovado {time}"
+      "open": "Validação, aguardando você. Abra a validação.",
+      "signedOff": "Validado {time}"
     },
     "continue": {
       "label": "Continuar {agent}",
-      "head": "Você aprovou ({time}), e {agent} ainda não começou o próximo turno.",
-      "line": "Continuar envia a {agent} a linha que uma aprovação envia, para que o próximo turno comece.",
+      "head": "Você validou ({time}), e {agent} ainda não começou o próximo turno.",
+      "line": "Continuar envia a {agent} a linha que uma validação envia, para que o próximo turno comece.",
       "button": "Continuar",
       "failed": "Continuar não chegou a {agent}. Tente de novo.",
-      "notDue": "{agent} já seguiu depois da sua aprovação, então Continuar não tem nada a enviar.",
-      "onItsWay": "A linha de aprovação está a caminho de {agent}. Se {agent} não começar logo, tente de novo.",
-      "queued": "A linha de aprovação aguarda na fila de {agent}, abaixo do Terminal."
+      "notDue": "{agent} já seguiu depois da sua validação, então Continuar não tem nada a enviar.",
+      "onItsWay": "A linha de validação está a caminho de {agent}. Se {agent} não começar logo, tente de novo.",
+      "queued": "A linha de validação aguarda na fila de {agent}, abaixo do Terminal."
     },
     "messages": "Mensagens",
     "terminalUnavailable": "O Terminal deste agente está indisponível.",
@@ -1441,9 +1441,9 @@
     "checkedOut": "Primeiro tire {repo} de {branch}: Corrigir meu PR trabalha nessa branch em uma pasta própria.",
     "diverged": "Sua {branch} tem commits que o PR não tem. Faça push deles ou remova-os primeiro.",
     "invalid": "O Git não pode usar isto como nome de branch. Edite-o para ativar Iniciar.",
-    "gitFailed": "O Cowork não conseguiu criar a branch em {repo}. Corrija o que o Git informa e clique em Iniciar de novo.",
+    "gitFailed": "O Cowork não conseguiu criar a branch em {repo}. Corrija o que o Git informa e clique em Iniciar para tentar de novo.",
     "gitFailedAnywhere": "O Cowork não conseguiu criar a branch. Corrija o que o Git informa e clique em Iniciar de novo.",
-    "unanswered": "O Cowork não conseguiu criar a branch. Clique em Iniciar de novo.",
+    "unanswered": "O Cowork não conseguiu criar a branch. Clique em Iniciar para tentar de novo.",
     "uncheckable": "O Cowork não conseguiu verificar o nome. Iniciar verifica de novo.",
     "noRepository": {
       "title": "Adicione um repositório a este projeto",
@@ -1729,9 +1729,9 @@
       "deny": "Negado",
       "start": "Iniciado",
       "not_now": "Agora não",
-      "sign_off": "Aprovado",
+      "sign_off": "Validado",
       "send_back": "Devolvido",
-      "plan_accepted": "Plano aprovado",
+      "plan_accepted": "Aprovado",
       "rerun": "Executado de novo",
       "approve_review_edits": "Edições aprovadas",
       "keep": "Mantido",

@@ -68,7 +68,7 @@
     "sources": "출처"
   },
   "writers": {
-    "start_work": "계획",
+    "start_work": "기획",
     "build": "구현",
     "review": "검토",
     "debug": "디버그",

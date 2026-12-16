@@ -710,7 +710,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
       refusal={{ code: 'launch_failed', reason: ask.launch_failure_reason }} /> : null;
   const handoff = ask.handoff;
   const next = handoff?.kind === 'next' ? ask.proposal : null;
-  /* "Start work suggests these picks", beside "Start Build?" on the same
+  /* "Plan suggests these picks", beside "Start Build?" on the same
      baseline, while the hand-off's proposal names the agent that suggested
      its picks (its `suggested_by`). */
   const suggestion = proposalShown && next?.suggestion;

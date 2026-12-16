@@ -29,7 +29,7 @@ export function dollars(microUsd: number): string {
 
 /*
  * The name a row and End agent's confirm give an agent: its kind's label from
- * the Inbox's `agents.<flow_agent>` map, such as "Start work". The handle
+ * the Inbox's `agents.<flow_agent>` map, such as "Plan". The handle
  * (SessionRow.name, such as start-work-3f9a1c2e) stays where the design keeps
  * it, as in "start-work-3f9a1c2e is mid-turn.". No handle carries a part's
  * letter today: _launch_names in cowork-server's cowork/factory/launches.py
