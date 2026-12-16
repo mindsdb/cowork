@@ -141,7 +141,9 @@ describe('reviewing and confirming a stopped agent', () => {
       <Trigger />
     </InboxSnapshotProvider>);
     await open();
-    expect(within(await screen.findByRole('dialog')).getByTitle('review-8cb51212')).toHaveTextContent('Written by Review');
+    const byline = within(await screen.findByRole('dialog')).getByText(/^Written by Review/);
+    await userEvent.hover(byline);
+    expect(await screen.findByText('review-8cb51212')).toBeVisible();
   });
 
   it('shows the coordinator first, stages only a changed section and discards a canceled edit', async () => {
