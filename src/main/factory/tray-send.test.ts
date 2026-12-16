@@ -18,6 +18,7 @@ import {
   TRAY_RECENT_PROMPTS,
   TRAY_REOPENABLE_KEPT,
   TRAY_REOPENABLE_REASONS,
+  TRAY_REOPEN_OFFS,
   TRAY_SUBMIT_CHECK_SECONDS,
   type TrayDelivery,
   type TrayHoldReason,
@@ -3490,7 +3491,7 @@ describe('Retry and Ask again', () => {
 
 /* A send to an ended writer, Proposed until the user's go reopens it. */
 const REOPEN = { ask_id: 'ask_reopen_1', opened_seq: 4, go: 'open' } as const;
-const REOPEN_SEND = { sendId: 'ts_1', sessionId: SESSION, pageId: 'pg_1', noteCount: 2 };
+const REOPEN_SEND = { sendId: 'ts_1', sessionId: SESSION, pageId: 'pg_1', noteCount: 2, notes: [{ note_id: 'tn_1', resolved_version: 4, line: 7 }] };
 
 function proposedAnswer(harness: 'claude_code' | 'codex_tab' | 'codex_engine' | 'anton') {
   return {
@@ -3536,22 +3537,37 @@ describe('a Proposed send', () => {
     expect(readTrayReopen({ ...REOPEN, opened_seq: 0 })).toBeNull();
   });
 
-  it("reads the composer's reopen send request, and refuses a harness out of the list", () => {
-    expect(readTrayReopenSendRequest({ ...REOPEN_SEND, harness: 'anton', notes: [{ note_id: 'tn_1' }] })).toEqual({ ...REOPEN_SEND, harness: 'anton' });
+  it.each(TRAY_REOPEN_OFFS)('reads a reopen that is off for %s', (off) => {
+    expect(readTrayReopen({ ...REOPEN, go: 'recorded', off, held_by: null })).toEqual({ ...REOPEN, go: 'recorded', off });
+  });
+
+  it("reads who holds the writer's branch, and refuses a holder that is not a name", () => {
+    expect(readTrayReopen({ ...REOPEN, go: 'recorded', off: 'branch_held', held_by: 'Review' }))
+      .toEqual({ ...REOPEN, go: 'recorded', off: 'branch_held', held_by: 'Review' });
+    expect(readTrayReopen({ ...REOPEN, go: 'recorded', off: 'branch_held' })).toEqual({ ...REOPEN, go: 'recorded', off: 'branch_held' });
+    expect(readTrayReopen({ ...REOPEN, off: null, held_by: null })).toEqual(REOPEN);
+    expect(readTrayReopen({ ...REOPEN, go: 'recorded', off: 'branch_held', held_by: '' })).toBeNull();
+    expect(readTrayReopen({ ...REOPEN, go: 'recorded', off: 'branch_held', held_by: ['Review'] })).toBeNull();
+  });
+
+  it("reads the composer's reopen send request with the notes the reader found again, and refuses a harness out of the list or a note that doesn't read", () => {
+    expect(readTrayReopenSendRequest({ ...REOPEN_SEND, harness: 'anton', extra: 1 })).toEqual({ ...REOPEN_SEND, harness: 'anton' });
     expect(readTrayReopenSendRequest({ ...REOPEN_SEND, harness: 'terminal' })).toBeNull();
     expect(readTrayReopenSendRequest({ ...REOPEN_SEND, noteCount: 0 })).toBeNull();
+    expect(readTrayReopenSendRequest({ ...REOPEN_SEND, notes: [{ note_id: 'tn_1' }] })).toBeNull();
+    expect(readTrayReopenSendRequest({ ...REOPEN_SEND, notes: undefined })).toBeNull();
   });
 });
 
 describe("the reopen send route", () => {
   const native = { ...answer(), harness: 'codex_engine', writer_state: null, parts: [], recent_prompts: [], asked_since_prompt: false };
 
-  it('posts the reopen route with no notes and an attempt id, and types a to_type answer for a live writer as a retry\'s', async () => {
+  it('posts the reopen route with the notes the reader found again and an attempt id, and types a to_type answer for a live writer as a retry\'s', async () => {
     const { calls, typing, terminal, deliveries } = sidecar();
     expect(await typing.reopenSend({ ...REOPEN_SEND, harness: 'claude_code' })).toEqual(typedAs('typed'));
     expect(calls.filter((call) => RETRY_PATH.test(call.path))).toEqual([expect.objectContaining({
       method: 'POST', path: '/api/v1/factory/library/tray/sends/ts_1/reopen',
-      body: { screen: { session_id: SESSION, turn: 'idle' }, attempt_id: `ra_${'1'.padStart(32, '0')}`, notes: [] },
+      body: { screen: { session_id: SESSION, turn: 'idle' }, attempt_id: `ra_${'1'.padStart(32, '0')}`, notes: REOPEN_SEND.notes },
     })]);
     expect(terminal?.written.join('')).toContain('Notes on the intro (ts_1):');
     expect(deliveries()).toEqual([expect.objectContaining({ result: 'written' })]);
@@ -3572,11 +3588,14 @@ describe("the reopen send route", () => {
     expect(h.terminal?.written).toEqual([]);
   });
 
-  it.each(['reopen_unavailable', 'go_used', 'branch_not_held'] as const)('answers reopen_refused for a 409 %s, and types nothing', async (detail) => {
-    const h = sidecar({ retry: () => json(409, { detail }) });
-    expect(await h.typing.reopenSend({ ...REOPEN_SEND, harness: 'codex_engine' })).toEqual({ kind: 'reopen_refused', reason: detail });
-    expect(h.terminal?.written).toEqual([]);
-  });
+  it.each(['reopen_unavailable', 'go_used', 'branch_not_held', 'skill_unavailable', 'team_sources_unreadable'] as const)(
+    'answers reopen_refused for a 409 %s, and types nothing',
+    async (detail) => {
+      const h = sidecar({ retry: () => json(409, { detail }) });
+      expect(await h.typing.reopenSend({ ...REOPEN_SEND, harness: 'codex_engine' })).toEqual({ kind: 'reopen_refused', reason: detail });
+      expect(h.terminal?.written).toEqual([]);
+    },
+  );
 
   it('keeps a reopen refusal out of Retry and Send to the coordinator, which never take one', async () => {
     const h = sidecar({ retry: () => json(409, { detail: 'go_used' }) });

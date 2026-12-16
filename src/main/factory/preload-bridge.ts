@@ -139,7 +139,8 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
 /* The preload's `factoryTray` member (preload.ts): a tray send, a Sent
    row's Retry or Ask again, and a Proposed send's Reopen and composer send,
    which desktop main posts to the sidecar and types into the writer's
-   terminal. */
+   terminal, and the check of the writer's conversation before a Reopen's
+   go. */
 export function factoryTrayBridge(ipc: Pick<IpcRenderer, 'invoke'>): FactoryTrayBridge {
   return {
     send: (request) => ipc.invoke(IPC.FACTORY_TRAY_SEND, request),
@@ -149,6 +150,7 @@ export function factoryTrayBridge(ipc: Pick<IpcRenderer, 'invoke'>): FactoryTray
     retry: (request) => ipc.invoke(IPC.FACTORY_TRAY_RETRY, request),
     reopen: (request) => ipc.invoke(IPC.FACTORY_TRAY_REOPEN, request),
     reopenSend: (request) => ipc.invoke(IPC.FACTORY_TRAY_REOPEN_SEND, request),
+    reopenCheck: (request) => ipc.invoke(IPC.FACTORY_TRAY_REOPEN_CHECK, request),
   };
 }
 

@@ -346,22 +346,52 @@
       "writer_failed": "{agent}이(가) 실패함",
       "writer_limited": "{agent}이(가) 사용 한도에 도달함",
       "turn_error": "{agent}의 차례가 오류로 끝남",
-      "writer_ended": "{agent}이(가) 종료됨"
+      "writer_ended": "{agent}이(가) 종료됨",
+      "reopen_unconfirmed": "{agent}이(가) 다시 열렸지만 메모를 읽지 않음"
     },
     "retry": "다시 시도",
     "askAgain": "다시 요청",
     "reopen": "{agent} 다시 열기",
     "reopening": "{agent} 다시 여는 중…",
     "reopenOff": {
-      "transcript_missing": "{agent}의 대화 기록을 찾을 수 없어 다시 열 수 없습니다. 메모를 코디네이터에게 보내세요.",
-      "harness_missing": "이 노트북에 {agent}의 하네스가 없어 다시 열 수 없습니다. 메모를 코디네이터에게 보내세요."
+      "work_item_closed": "작업 항목이 종료되어 {agent}을(를) 다시 열 수 없습니다. 메모를 코디네이터에게 보내세요.",
+      "task_deleted": "{agent}의 코드 작업이 삭제되어 다시 열 수 없습니다. 메모를 코디네이터에게 보내세요.",
+      "chat_deleted": "{agent}의 채팅이 삭제되어 다시 열 수 없습니다. 메모를 코디네이터에게 보내세요.",
+      "coordinator_replaced": "새 코디네이터가 {agent}을(를) 대체하여 다시 열 수 없습니다. 메모를 코디네이터에게 보내세요.",
+      "conversation_unknown": "Cowork가 {agent}의 Codex 대화를 알지 못해 다시 열 수 없습니다. 메모를 코디네이터에게 보내세요.",
+      "transcript_missing": "{agent}의 대화 기록을 찾을 수 없습니다. 기록이 돌아오면 ‘{agent} 다시 열기’로 다시 확인할 수 있습니다. 아니면 메모를 코디네이터에게 보내세요.",
+      "branch_folder_removed": "{agent}의 브랜치 폴더가 삭제되어 다시 열 수 없습니다. 메모를 코디네이터에게 보내세요.",
+      "branch_held": "{holder}이(가) {agent}의 브랜치를 사용하고 있어 {agent}을(를) 다시 열 수 없습니다. 메모를 코디네이터에게 보내세요.",
+      "branch_held_unnamed": "다른 에이전트가 {agent}의 브랜치를 사용하고 있어 {agent}을(를) 다시 열 수 없습니다. 메모를 코디네이터에게 보내세요.",
+      "harness_missing": "이 노트북에 {agent}의 실행 환경이 없어 다시 열 수 없습니다. 메모를 코디네이터에게 보내세요."
+    },
+    "reopenOffAlone": {
+      "work_item_closed": "작업 항목이 종료되어 {agent}을(를) 다시 열 수 없습니다. 이 전송을 해결하거나 메모를 트레이로 되돌리세요.",
+      "task_deleted": "{agent}의 코드 작업이 삭제되어 다시 열 수 없습니다. 이 전송을 해결하거나 메모를 트레이로 되돌리세요.",
+      "chat_deleted": "{agent}의 채팅이 삭제되어 다시 열 수 없습니다. 이 전송을 해결하거나 메모를 트레이로 되돌리세요.",
+      "coordinator_replaced": "새 코디네이터가 {agent}을(를) 대체하여 다시 열 수 없습니다. 이 전송을 해결하거나 메모를 트레이로 되돌리세요.",
+      "conversation_unknown": "Cowork가 {agent}의 Codex 대화를 알지 못해 다시 열 수 없습니다. 이 전송을 해결하거나 메모를 트레이로 되돌리세요.",
+      "transcript_missing": "{agent}의 대화 기록을 찾을 수 없습니다. 기록이 돌아오면 ‘{agent} 다시 열기’로 다시 확인할 수 있습니다. 아니면 이 전송을 해결하거나 메모를 트레이로 되돌리세요.",
+      "branch_folder_removed": "{agent}의 브랜치 폴더가 삭제되어 다시 열 수 없습니다. 이 전송을 해결하거나 메모를 트레이로 되돌리세요.",
+      "branch_held": "{holder}이(가) {agent}의 브랜치를 사용하고 있어 {agent}을(를) 다시 열 수 없습니다. 이 전송을 해결하거나 메모를 트레이로 되돌리세요.",
+      "branch_held_unnamed": "다른 에이전트가 {agent}의 브랜치를 사용하고 있어 {agent}을(를) 다시 열 수 없습니다. 이 전송을 해결하거나 메모를 트레이로 되돌리세요.",
+      "harness_missing": "이 노트북에 {agent}의 실행 환경이 없어 다시 열 수 없습니다. 이 전송을 해결하거나 메모를 트레이로 되돌리세요."
     },
     "resolvedCount": "해결됨 ({count})",
     "retryFailed": "다시 보내지 못했습니다. 잠시 후 다시 시도하세요.",
     "retryRefused": "이 전송은 다시 보낼 수 없습니다. 해결하거나 메모를 트레이로 되돌리세요.",
     "reopenFailed": "{agent}을(를) 다시 열지 못했습니다. 잠시 후 다시 시도하세요.",
     "reopenRefused": "이 전송으로는 {agent}을(를) 다시 열 수 없습니다. 코디네이터에게 보내거나, 해결하거나, 메모를 트레이로 되돌리세요.",
-    "reopenReturned": "{agent}이(가) 메모를 받지 못했습니다. 메모가 해당 페이지의 트레이로 돌아왔습니다."
+    "reopenRefusedAlone": "이 전송으로는 {agent}을(를) 다시 열 수 없습니다. 해결하거나 메모를 트레이로 되돌리세요.",
+    "reopenHooks": {
+      "hooks_untrusted": "Codex가 아직 Cowork의 후크를 신뢰하지 않아 {agent}을(를) 다시 열지 않았습니다. Codex의 /hooks에서 신뢰한 다음 ‘{agent} 다시 열기’를 다시 클릭하세요.",
+      "hooks_not_listed": "Codex의 후크가 꺼져 있거나 로드되지 않아 {agent}을(를) 다시 열지 않았습니다. Codex의 config.toml에서 켜고 /hooks에서 Cowork의 후크를 신뢰한 다음 ‘{agent} 다시 열기’를 다시 클릭하세요.",
+      "hooks_unread": "Codex가 Cowork의 후크를 신뢰하는지 Cowork가 확인하지 못해 {agent}을(를) 다시 열지 않았습니다. /hooks에서 Codex가 후크를 신뢰하는지 확인한 다음 ‘{agent} 다시 열기’를 다시 클릭하세요."
+    },
+    "reopenNotRecorded": "{agent}을(를) 다시 열지 못했습니다: {reason}.",
+    "reopenReturned": "{agent}이(가) 메모를 받지 못했습니다. 메모가 해당 페이지의 트레이로 돌아왔습니다.",
+    "reopenSkillUnavailable": "{agent}을(를) 다시 열 수 없습니다: 사용하는 스킬이 8 MB를 넘거나 읽을 수 없습니다. 해당 스킬을 수정하거나 끈 다음 다시 보내세요.",
+    "reopenTeamSourcesUnreadable": "{agent}을(를) 다시 열 수 없습니다: Cowork가 팀 소스 목록을 읽을 수 없습니다. 코드 모드 스킬 라이브러리에서 확인한 다음 다시 보내세요."
   },
   "trayDelivery": {
     "recipient": "받는 사람",
@@ -382,7 +412,7 @@
     "resume": "중지되었습니다. 보내면 메모와 함께 재개됩니다.",
     "resumeWithCoordinator": "중지되었습니다. 보내면 코디네이터와 작성자를 차례로 재개합니다.",
     "endedRecipient": "종료되었습니다. 메모가 다시 열기 승인을 기다립니다.",
-    "harnessMissing": "이 노트북에 해당 하네스가 없습니다.",
+    "harnessMissing": "이 노트북에 {agent}의 실행 환경이 없어 다시 열 수 없습니다.",
     "held": "입력할 수 있을 때까지 메모가 대기합니다.",
     "oversize": "메시지는 {length}자입니다. 한도는 {limit}자입니다.",
     "previewFailed": "메시지 길이를 확인할 수 없습니다.",

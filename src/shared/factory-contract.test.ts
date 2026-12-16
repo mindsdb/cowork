@@ -290,8 +290,8 @@ import {
   SEND_RECORD_REASONS, SEND_RECORD_REFUSALS, SEND_RECORD_STATES, SEND_RECORD_TEXT_MAX_CHARS, sendRecordPath,
   FACTORY_SEND_RECORD_TAKEN_PATH, TRAY_RELEASE_ATTEMPT_ID_PATTERN, SEND_QUEUE_ROUTES, sendRecordTakenPath,
   FACTORY_TRAY_ANTON_RESPONSE_PATH, FACTORY_TRAY_ATTEMPT_HEADER, FACTORY_TRAY_PREVIEW_PATH, FACTORY_TRAY_COORDINATOR_PATH, trayCoordinatorPath, TRAY_CODEX_ENGINE_MAX_CHARS, TRAY_CODEX_TAB_MAX_CHARS,
-  FACTORY_TRAY_RETRY_PATH, trayRetryPath, type TrayRetry, FACTORY_TRAY_REOPEN_PATH, trayReopenPath, TRAY_REOPEN_GOS, TRAY_REOPEN_OFFS,
-  type TrayReopen, type TrayReopenGoAnswer, type TrayReopenRequest, type TrayReopenAnswer, TRAY_RETRY_STATES, TRAY_ATTENTION_REASONS, TRAY_SUBMIT_CHECK_SECONDS,
+  TRAY_CODEX_TAB_PROMPT_MAX_BYTES, FACTORY_TRAY_RETRY_PATH, trayRetryPath, type TrayRetry, FACTORY_TRAY_REOPEN_PATH, trayReopenPath, TRAY_REOPEN_GOS, TRAY_REOPEN_OFFS,
+  type TrayReopen, type TrayReopenGoAnswer, type TrayReopenRequest, type TrayReopenAnswer, type TrayRetryNote, TRAY_RETRY_STATES, TRAY_ATTENTION_REASONS, TRAY_SUBMIT_CHECK_SECONDS,
   TRAY_QUEUED_CHECK_SECONDS, FACTORY_SEND_RECORD_RESOLVE_PATH, sendRecordResolvePath, SEND_RECORD_WRITE_STATES,
   SEND_RECORD_RETRY_STATES, SEND_RECORD_TEXT_STATES, SEND_RECORD_ATTENTION_REASONS, type SendRecordChangedData,
   SEND_RECORD_AFTER_STATES,
@@ -1232,9 +1232,10 @@ describe('the factory launch contract with the sidecar', () => {
       'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
       'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable', 'extra_folder_unavailable',
       'mindshub_cost_records_pending', 'skill_unavailable', 'skill_missing', 'skill_cycle', 'skill_files_unsupported', 'skill_paging_required', 'team_sources_unreadable',
-      'reopen_unavailable', 'go_used',
+      'reopen_unavailable', 'go_used', 'stale_passage', 'page_check_failed',
     ]);
-    expectTypeOf<keyof TrayReopenRequest>().toEqualTypeOf<'send_id' | 'harness_version' | 'telemetry' | 'shell_effort_override'>();
+    expectTypeOf<keyof TrayReopenRequest>().toEqualTypeOf<'send_id' | 'harness_version' | 'telemetry' | 'shell_effort_override' | 'notes'>();
+    expectTypeOf<TrayReopenRequest['notes']>().toEqualTypeOf<readonly TrayRetryNote[]>();
     expectTypeOf<keyof TrayReopenAnswer>().toEqualTypeOf<'launch' | 'send'>();
     expectTypeOf<TrayReopenAnswer['launch']>().toEqualTypeOf<RelaunchAnswer>();
     expectTypeOf<RelaunchAnswer>().toEqualTypeOf<ClaudeRelaunchAnswer | CodexRelaunchAnswer>();
@@ -3385,7 +3386,7 @@ describe('the tray contract with the sidecar', () => {
     FACTORY_TRAY_DELIVERY_PATH, FACTORY_TRAY_RESOLVE_PATH, FACTORY_TRAY_TAKE_BACK_PATH, FACTORY_TRAY_RELEASE_PATH,
     FACTORY_TRAY_SEND_NOTES_PATH, FACTORY_TRAY_RETRY_PATH, FACTORY_TRAY_REOPEN_PATH, TRAY_TYPED_MAX_CHARS,
     FACTORY_TRAY_ANTON_RESPONSE_PATH, FACTORY_TRAY_ATTEMPT_HEADER, FACTORY_TRAY_PREVIEW_PATH, FACTORY_TRAY_COORDINATOR_PATH, TRAY_CODEX_ENGINE_MAX_CHARS, TRAY_CODEX_TAB_MAX_CHARS,
-    TRAY_NOTE_MAX_CHARS, TRAY_SEND_MAX_NOTES, TRAY_LINE_MAX, TRAY_RECENT_PROMPTS, DIALOG_PROMPT_GRACE_SECONDS,
+    TRAY_CODEX_TAB_PROMPT_MAX_BYTES, TRAY_NOTE_MAX_CHARS, TRAY_SEND_MAX_NOTES, TRAY_LINE_MAX, TRAY_RECENT_PROMPTS, DIALOG_PROMPT_GRACE_SECONDS,
     TRAY_DRAIN_MARGIN_SECONDS, TRAY_SENDING_TIMEOUT_SECONDS, TRAY_SUBMIT_CHECK_SECONDS, TRAY_QUEUED_CHECK_SECONDS,
   };
 
@@ -3409,6 +3410,7 @@ describe('the tray contract with the sidecar', () => {
       FACTORY_TRAY_COORDINATOR_PATH: '/api/v1/factory/library/tray/sends/{send_id}/coordinator',
       TRAY_CODEX_ENGINE_MAX_CHARS: 200_000,
       TRAY_CODEX_TAB_MAX_CHARS: 1_048_576,
+      TRAY_CODEX_TAB_PROMPT_MAX_BYTES: 262_144,
       TRAY_TYPED_MAX_CHARS: 16_000,
       TRAY_NOTE_MAX_CHARS: 4_000,
       TRAY_SEND_MAX_NOTES: 200,
@@ -3447,19 +3449,24 @@ describe('the tray contract with the sidecar', () => {
     expect(TRAY_RETRY_STATES).toEqual(['needs_attention', 'finished_unanswered']);
     expect(TRAY_ATTENTION_REASONS).toEqual([
       'typed_not_sent', 'queued_too_long', 'tab_gone', 'writer_stopped', 'writer_interrupted', 'writer_failed',
-      'writer_limited', 'turn_error', 'writer_ended',
+      'writer_limited', 'turn_error', 'writer_ended', 'reopen_unconfirmed',
     ]);
     expect(TRAY_HOLD_REASONS).toEqual(['needs_you', 'no_input_state', 'stopped', 'unsent_text', 'input_not_clear', 'writer_paused']);
     expect(TRAY_REMOVED_REASONS).toEqual(['removed_by_user', 'restarted', 'switched_accounts']);
-    expect(TRAY_REASONS.slice(-11, -8)).toEqual(['removed_by_user', 'restarted', 'switched_accounts']);
-    expect(TRAY_REASONS.slice(-8)).toEqual(TRAY_ATTENTION_REASONS.filter((reason) => reason !== 'tab_gone'));
-    expect(TRAY_REFUSALS.slice(-7)).toEqual([
+    expect(TRAY_REASONS.slice(-12, -9)).toEqual(['removed_by_user', 'restarted', 'switched_accounts']);
+    expect(TRAY_REASONS.slice(-9)).toEqual(TRAY_ATTENTION_REASONS.filter((reason) => reason !== 'tab_gone'));
+    expect(TRAY_REFUSALS.slice(-9)).toEqual([
       'send_queued', 'send_not_queued', 'send_not_retryable', 'work_item_not_found', 'reopen_unavailable', 'go_used', 'branch_not_held',
+      'skill_unavailable', 'team_sources_unreadable',
     ]);
     expect(TRAY_DELIVERY_RESULTS).toEqual(['written', 'queued', 'tab_gone', 'taken_back', 'hooks_running', 'hooks_done', 'removed']);
     expect(TRAY_DELIVERED).toEqual(['to_type', 'queued', 'held', 'started', 'already_dispatched', 'proposed']);
     expect(TRAY_REOPEN_GOS).toEqual(['open', 'recorded', 'used']);
-    expect(TRAY_REOPEN_OFFS).toEqual(['transcript_missing']);
+    /* The order is the sidecar's precedence: the first off that holds wins. */
+    expect(TRAY_REOPEN_OFFS).toEqual([
+      'work_item_closed', 'task_deleted', 'chat_deleted', 'coordinator_replaced', 'conversation_unknown', 'transcript_missing',
+      'branch_folder_removed', 'branch_held',
+    ]);
     /* The queued report keeps its members: `not_delivered` and
        `open_sends_limit` still return the send. `stopped` comes last, for a
        send behind a queue that waits for Resume, so every hold reason is
@@ -3475,7 +3482,7 @@ describe('the tray contract with the sidecar', () => {
     expectTypeOf<keyof TraySendAnswer>().toEqualTypeOf<
       'send_id' | 'session_id' | 'agent_name' | 'harness' | 'delivered' | 'reason' | 'writer_state' | 'parts' | 'inline'
       | 'asked_since_prompt' | 'recent_prompts' | 'conversation_id' | 'project_id' | 'anton_attempt_id' | 'reopen'>();
-    expectTypeOf<keyof TrayReopen>().toEqualTypeOf<'ask_id' | 'opened_seq' | 'go' | 'off'>();
+    expectTypeOf<keyof TrayReopen>().toEqualTypeOf<'ask_id' | 'opened_seq' | 'go' | 'off' | 'held_by'>();
     expectTypeOf<keyof TrayReopenGoAnswer>().toEqualTypeOf<'decision' | 'opened_seq'>();
     expectTypeOf<keyof TrayPrompt>().toEqualTypeOf<'at' | 'digest' | 'queued' | 'drained_at'>();
     expectTypeOf<keyof TrayDelivery>().toEqualTypeOf<'result' | 'reason' | 'at' | 'entered_at' | 'evidence' | 'send_now' | 'after_keys' | 'recipient_session_id' | 'anton_attempt_id'>();
@@ -3495,7 +3502,7 @@ describe('the tray contract with the sidecar', () => {
     expectTypeOf<keyof TraySendRow>().toEqualTypeOf<
       'send_id' | 'page_id' | 'project_id' | 'session_id' | 'agent_name' | 'state' | 'reason' | 'note_count' | 'created_at'
       | 'updated_at' | 'read_at' | 'answered_at' | 'resolved_at' | 'reply' | 'answered_version' | 'closed' | 'notes'
-      | 'passages' | 'work_item_id' | 'sent_notes' | 'sent_message' | 'intent' | 'to' | 'harness' | 'reopen'>();
+      | 'passages' | 'work_item_id' | 'sent_notes' | 'sent_message' | 'intent' | 'to' | 'harness' | 'reopen' | 'reopen_message'>();
     expectTypeOf<keyof TraySentPassage>().toEqualTypeOf<'note_id' | 'line' | 'resolved_version' | 'anchor' | 'number'>();
     expectTypeOf<keyof TraySendChangedData>().toEqualTypeOf<'send_id' | 'page_id' | 'state' | 'reason' | 'note_count'>();
     expectTypeOf<keyof TrayPart>().toEqualTypeOf<'kind' | 'text'>();
@@ -3610,7 +3617,7 @@ describe('the tray contract with the sidecar', () => {
     expect(contract.prompt).toEqual(['at', 'digest', 'drained_at', 'queued']);
     expect(contract.row).toEqual([
       'agent_name', 'answered_at', 'answered_version', 'closed', 'created_at', 'harness', 'intent', 'note_count', 'notes', 'page_id',
-      'passages', 'project_id', 'read_at', 'reason', 'reopen', 'reply', 'resolved_at', 'send_id', 'sent_message', 'sent_notes',
+      'passages', 'project_id', 'read_at', 'reason', 'reopen', 'reopen_message', 'reply', 'resolved_at', 'send_id', 'sent_message', 'sent_notes',
       'session_id', 'state', 'to', 'updated_at', 'work_item_id',
     ]);
     expect(contract.note).toEqual(['anchor', 'created_at', 'note', 'note_id', 'page_id', 'project_id']);
@@ -3640,17 +3647,20 @@ describe('the tray contract with the sidecar', () => {
     expect(contract.notes_edit).toEqual(['notes']);
     expect(contract.reopen_go).toEqual([...TRAY_REOPEN_GOS]);
     expect(contract.reopen_off).toEqual([...TRAY_REOPEN_OFFS]);
-    expect(contract.reopen).toEqual(['ask_id', 'opened_seq', 'go', 'off']);
+    expect(contract.reopen).toEqual(['ask_id', 'opened_seq', 'go', 'off', 'held_by']);
     expect(contract.reopen_go_answer).toEqual(['decision', 'opened_seq']);
-    expect(contract.reopen_request).toEqual(['send_id', 'harness_version', 'telemetry', 'shell_effort_override']);
+    expect(contract.reopen_request).toEqual(['send_id', 'harness_version', 'telemetry', 'shell_effort_override', 'notes']);
     expect(contract.reopen_answer).toEqual(['launch', 'send']);
   }, 30_000);
 
-  /* The bodies desktop main posts for a queued send, each validated by the
-     sidecar model that takes it, and a queued send's row as the window reads
-     it. The sidecar forbids unknown fields in each body, so a field renamed
-     on one side turns a release, an Edit or a Send now's report into a 422. */
-  it.skipIf(!sidecar)('accepts the desktop release, notes edit and queued delivery bodies in the paired sidecar', () => {
+  /* The bodies desktop main posts for a queued send and the window's go for
+     a Proposed one, each validated by the sidecar model that takes it, and
+     the rows the window reads: a queued send's, and a Proposed send's with
+     its go open, used, and recorded under each off reason. The sidecar
+     forbids unknown fields in each body and holds the go's `decision` to its
+     one literal, so a field or a literal renamed on one side turns a
+     release, an Edit, a Send now's report or a Reopen into a 422. */
+  it.skipIf(!sidecar)('accepts the desktop release, notes edit, queued delivery and go bodies and the tray rows in the paired sidecar', () => {
     const screen = { session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', turn: 'idle' } satisfies TrayScreenRead;
     const release = { screen, recipient_session_id: screen.session_id, send_now: true, attempt_id: `ra_${'0123456789abcdef'.repeat(2)}` } satisfies TrayRelease;
     const edit = { notes: [{ note_id: 'tn_1', note: 'Is this cached?' }, { note_id: 'tn_2', note: null }] } satisfies TrayNotesEdit;
@@ -3668,29 +3678,39 @@ describe('the tray contract with the sidecar', () => {
       page_id: 'pg_0123456789abcdef0123456789abcdef', version: 3, block_line: 11, quote: 'adds about 24 ms', end_quote: null,
       prefix: '', suffix: '',
     } satisfies TrayAnchor;
-    /* A Proposed send, so the row carries `reopen`, which the sidecar leaves
-       out of every other state's row. */
-    const row = {
-      send_id: 'ts_1', page_id: anchor.page_id, project_id: 'p1', session_id: screen.session_id, agent_name: 'Build',
+    const sent = {
+      send_id: 'snd_0123456789abcdef0123456789abcdef', page_id: anchor.page_id, project_id: 'p1', session_id: screen.session_id, agent_name: 'Build',
       to: 'writer', intent: 'discuss', harness: 'claude_code',
-      state: 'proposed', reason: null, note_count: 1, created_at: '2026-12-09T15:00:00Z', updated_at: '2026-12-09T15:00:00Z',
+      note_count: 1, created_at: '2026-12-09T15:00:00Z', updated_at: '2026-12-09T15:00:00Z',
       read_at: null, answered_at: null, resolved_at: null, reply: null, answered_version: null, closed: false,
-      notes: [{ note_id: 'tn_1', anchor, note: 'Is this cached?', line: 11 }],
+      notes: [],
       passages: [{ note_id: 'tn_1', anchor, line: 11, resolved_version: 3, number: 1 }],
       work_item_id: '3f9a1c2e-7b4d-4c1a-9e2f-5a6b7c8d9e0f',
       sent_notes: [{ note_id: 'tn_1', anchor, note: 'Is this cached?', line: 11 }],
       sent_message: null,
-      reopen: { ask_id: 'ask_1', opened_seq: 3, go: 'open' },
-    } satisfies TraySendRow;
+    } satisfies Omit<TraySendRow, 'state' | 'reason' | 'reopen'>;
+    /* The composer message belongs only to a Proposed send to a native writer. */
+    const reopen = { ask_id: 'ask_1', opened_seq: 3, go: 'open' } satisfies TrayReopen;
+    const proposed = { ...sent, state: 'proposed', reason: null, reopen } satisfies TraySendRow;
+    const row = { ...proposed, harness: 'codex_engine', reopen_message: 'Notes on the cache:\n> adds about 24 ms' } satisfies TraySendRow;
+    const queuedRow = { ...sent, state: 'queued', reason: 'needs_you', notes: sent.sent_notes } satisfies TraySendRow;
+    const goAnswer = { decision: 'reopen', opened_seq: reopen.opened_seq } satisfies TrayReopenGoAnswer;
+    const usedRow = { ...proposed, reopen: { ...reopen, go: 'used' } } satisfies TraySendRow;
+    const offRows = TRAY_REOPEN_OFFS.map((off): TraySendRow => ({
+      ...proposed, harness: 'codex_tab', reopen: { ...reopen, go: 'recorded', off, ...(off === 'branch_held' && { held_by: 'Review' }) },
+    }));
     const source = [
       'import json, sys',
       'from pydantic import ValidationError',
       'from cowork.factory import tray_contracts as tray',
-      'release, edit, send_now, removed, held, after_keys, row = json.load(sys.stdin)',
+      'release, edit, send_now, removed, held, after_keys, row, queued_row, go_answer, used_row, off_rows = json.load(sys.stdin)',
       'for model, body in [(tray.TrayRelease, release), (tray.TrayNotesEdit, edit), (tray.TrayDelivery, after_keys),',
-      '                    (tray.TraySendRow, row)]:',
+      '                    (tray.TraySendRow, row), (tray.TrayReopenGoAnswer, go_answer)]:',
       '    model.model_validate(body)',
       '    assert set(body) == set(model.model_fields), (model.__name__, tuple(body), tuple(model.model_fields))',
+      '# A queued row leaves `reopen` out, so it takes no field-set check.',
+      'tray.TraySendRow.model_validate(queued_row)',
+      'reopens = [tray.TraySendRow.model_validate(body).model_dump(mode="json")["reopen"] for body in (used_row, *off_rows)]',
       'for body in (send_now, removed, held):',
       '    tray.TrayDelivery.model_validate(body)',
       '# A release with no attempt reads as one with none.',
@@ -3707,17 +3727,24 @@ describe('the tray contract with the sidecar', () => {
       '    refused.append(is_refused(tray.TrayDelivery, body))',
       'for attempt in ("ra_" + "0" * 31, "ra_" + "A" * 32, "rec_" + "0" * 32):',
       '    refused.append(is_refused(tray.TrayRelease, {**release, "attempt_id": attempt}))',
-      'print(json.dumps([refused, tray.TraySendRow.model_validate(row).model_dump(mode="json")["notes"]]))',
+      'print(json.dumps([refused, tray.TraySendRow.model_validate(queued_row).model_dump(mode="json")["notes"], reopens]))',
     ].join('\n');
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', source], {
-      encoding: 'utf8', timeout: 25_000, input: JSON.stringify([release, edit, sendNow, removed, held, afterKeys, row]),
+      encoding: 'utf8', timeout: 25_000,
+      input: JSON.stringify([release, edit, sendNow, removed, held, afterKeys, row, queuedRow, goAnswer, usedRow, offRows]),
     });
-    const [refused, notes] = JSON.parse(output) as [boolean[], unknown[]];
+    const [refused, notes, reopens] = JSON.parse(output) as [boolean[], unknown[], unknown[]];
     /* Send now comes with `written` only, and each of `queued` and `removed`
        takes only its own reasons, and `after_keys` comes with `queued`
        only. A release attempt id is `ra_` and 32 lowercase hex digits. */
     expect(refused).toEqual([true, true, true, true, true, true, true, true]);
     expect(notes).toEqual([{ note_id: 'tn_1', anchor: { ...anchor, block_id: null }, note: 'Is this cached?', line: 11 }]);
+    /* The sidecar always writes `off` and `held_by`, as null while they
+       don't apply. */
+    expect(reopens).toEqual([
+      { ...reopen, go: 'used', off: null, held_by: null },
+      ...TRAY_REOPEN_OFFS.map((off) => ({ ...reopen, go: 'recorded', off, held_by: off === 'branch_held' ? 'Review' : null })),
+    ]);
   }, 30_000);
 
   /* recent_prompts carries the sidecar's prompt_digest, which a line main
@@ -3774,7 +3801,9 @@ describe('the send record contract with the sidecar', () => {
     expect(SEND_RECORD_RETRY_STATES).toEqual(['needs_attention', 'finished_unanswered']);
     expect(SEND_RECORD_TEXT_STATES).toEqual(['queued', 'written', 'read', 'needs_attention', 'finished_unanswered']);
     expect(SEND_RECORD_AFTER_STATES).toEqual(['written', 'read', 'needs_attention', 'finished_unanswered']);
-    expect(SEND_RECORD_ATTENTION_REASONS).toEqual(TRAY_ATTENTION_REASONS.filter((reason) => reason !== 'tab_gone'));
+    /* A record never reopens a writer, so it never reads reopen_unconfirmed. */
+    expect(SEND_RECORD_ATTENTION_REASONS).toEqual(
+      TRAY_ATTENTION_REASONS.filter((reason) => reason !== 'tab_gone' && reason !== 'reopen_unconfirmed'));
     expect(SEND_RECORD_REASONS).toEqual([
       ...TRAY_HOLD_REASONS, ...TRAY_REMOVED_REASONS, 'not_delivered', ...SEND_RECORD_ATTENTION_REASONS,
     ]);

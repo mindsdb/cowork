@@ -5,8 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { codingApi, type CodingSession } from '../../code/api';
 import { useCodingSession } from '../../code/useCodingSession';
 import { factoryLaunch, factoryTray } from '../../../platform/host';
-import { resetComposerDrafts, writeComposerDraft } from '../../code/composerDrafts';
-import { bindTrayReopenDraft, resetTrayReopenDrafts, trayReopenDraft } from '../library/trayReopenDrafts';
+import { readComposerDraft, resetComposerDrafts, writeComposerDraft } from '../../code/composerDrafts';
+import { bindTrayReopenDraft, forgetTrayReopenDraftsInMemory, resetTrayReopenDrafts, trayReopenDraft } from '../library/trayReopenDrafts';
 import { ask } from '../inbox/inboxFixtures';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import { EngineAgentChat, EngineAgentRecordsDeleted } from './EngineAgentChat';
@@ -136,7 +136,11 @@ it('sends a follow-up using the newly selected model and effort, without offerin
   expect(vi.mocked(codingApi.updateSession).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(codingApi.turn).mock.invocationCallOrder[0]);
 });
 const NOTES = '> the intro\n\nWhy two passes?';
-const bindNotes = () => bindTrayReopenDraft({ sessionId: agent.sessionId, sendId: 'ts_1', pageId: 'pg', noteCount: 1, harness: 'codex_engine', text: NOTES });
+const FOUND = [{ note_id: 'n1', resolved_version: 4, line: 12 }];
+const bindNotes = () => bindTrayReopenDraft({
+  sessionId: agent.sessionId, sendId: 'ts_1', pageId: 'pg', noteCount: 1, harness: 'codex_engine', text: NOTES, notes: FOUND,
+});
+const REOPEN_SEND = { harness: 'codex_engine', sendId: 'ts_1', sessionId: agent.sessionId, pageId: 'pg', noteCount: 1, notes: FOUND } as const;
 
 it("sends the notes a Proposed send's Reopen put in its composer through the reopen send route, and no turn", async () => {
   const reopenSend = vi.spyOn(factoryTray, 'reopenSend').mockResolvedValue({ kind: 'typed', sendId: 'ts_1', agentName: 'start-work-12', state: 'read' });
@@ -146,11 +150,65 @@ it("sends the notes a Proposed send's Reopen put in its composer through the reo
   expect(input).toHaveValue(NOTES);
   expect(reopenSend).not.toHaveBeenCalled();
   fireEvent.keyDown(input, { key: 'Enter' });
-  await waitFor(() => expect(reopenSend).toHaveBeenCalledExactlyOnceWith({
-    harness: 'codex_engine', sendId: 'ts_1', sessionId: agent.sessionId, pageId: 'pg', noteCount: 1,
-  }));
+  await waitFor(() => expect(reopenSend).toHaveBeenCalledExactlyOnceWith(REOPEN_SEND));
   expect(codingApi.turn).not.toHaveBeenCalled();
   expect(trayReopenDraft(agent.sessionId)).toBeNull();
+});
+
+/* The window reloaded between the Reopen and the Send: the binding comes
+   back from the draft store with the composer's text. */
+it('sends the bound notes through the reopen send route after a reload, and no turn', async () => {
+  const reopenSend = vi.spyOn(factoryTray, 'reopenSend').mockResolvedValue({ kind: 'typed', sendId: 'ts_1', agentName: 'start-work-12', state: 'read' });
+  bindNotes();
+  forgetTrayReopenDraftsInMemory();
+  show();
+  const input = screen.getByRole('textbox', { name: 'Follow-up instruction' });
+  expect(input).toHaveValue(NOTES);
+  fireEvent.keyDown(input, { key: 'Enter' });
+  await waitFor(() => expect(reopenSend).toHaveBeenCalledExactlyOnceWith(REOPEN_SEND));
+  expect(codingApi.turn).not.toHaveBeenCalled();
+});
+
+/* A Review, Build or Debug writer released its branch when it ended, so
+   its composer is off for its own words and on for the bound notes, whose
+   reopen takes the branch back. */
+it.each([
+  ['sends the bound notes', true],
+  ['sends nothing with no notes bound', false],
+] as const)('%s from an ended code writer whose branch another agent holds', async (_, bound) => {
+  const reopenSend = vi.spyOn(factoryTray, 'reopenSend').mockResolvedValue({ kind: 'typed', sendId: 'ts_1', agentName: 'review-12', state: 'read' });
+  vi.spyOn(factoryLaunch, 'worktreeAuthority').mockResolvedValue({
+    kind: 'ok', value: { ...AUTHORIZED, authorized: false, held_by: 'review-12', holder_session_id: 'review-session' },
+  });
+  if (bound) bindNotes();
+  else writeComposerDraft(agent.sessionId, { prompt: NOTES, attachments: [] });
+  show({}, { ...agent, flowAgent: 'review' });
+  expect(await screen.findByText(/Resume stops review-12/)).toBeVisible();
+  const input = screen.getByRole('textbox', { name: 'Follow-up instruction' });
+  expect(input).toHaveValue(NOTES);
+  if (!bound) {
+    expect(screen.getByRole('button', { name: 'Send follow-up' })).toBeDisabled();
+    return;
+  }
+  expect(screen.getByRole('button', { name: 'Send follow-up' })).toBeEnabled();
+  fireEvent.keyDown(input, { key: 'Enter' });
+  await waitFor(() => expect(reopenSend).toHaveBeenCalledExactlyOnceWith(REOPEN_SEND));
+  expect(codingApi.turn).not.toHaveBeenCalled();
+});
+
+it('drops the notes from the composer and says where they went when the sidecar returned the send to the tray', async () => {
+  vi.spyOn(factoryTray, 'reopenSend').mockResolvedValue({
+    kind: 'returned', sendId: 'ts_1', agentName: 'start-work-12', reason: 'stale_passage', staleNoteIds: ['n1'],
+  });
+  bindNotes();
+  show();
+  const input = screen.getByRole('textbox', { name: 'Follow-up instruction' });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  expect(await screen.findByRole('alert')).toHaveTextContent('start-work-12 didn’t get your notes. They’re back in the tray on their page.');
+  await waitFor(() => expect(input).toHaveValue(''));
+  expect(readComposerDraft(agent.sessionId)?.prompt ?? '').toBe('');
+  expect(trayReopenDraft(agent.sessionId)).toBeNull();
+  expect(codingApi.turn).not.toHaveBeenCalled();
 });
 
 it('makes edited notes a normal draft, which sends as a turn', async () => {

@@ -346,22 +346,52 @@
       "writer_failed": "{agent} a échoué",
       "writer_limited": "{agent} a atteint une limite d’utilisation",
       "turn_error": "Le tour de {agent} s’est terminé par une erreur",
-      "writer_ended": "{agent} s’est arrêté"
+      "writer_ended": "{agent} s’est arrêté",
+      "reopen_unconfirmed": "{agent} a été rouvert, mais n’a pas lu vos notes"
     },
     "retry": "Réessayer",
     "askAgain": "Redemander",
     "reopen": "Rouvrir {agent}",
     "reopening": "Réouverture de {agent}…",
     "reopenOff": {
-      "transcript_missing": "La transcription de {agent} est introuvable, il ne peut donc pas être rouvert. Envoyez vos notes au coordinateur.",
-      "harness_missing": "Le harnais de {agent} n’est pas installé sur cet ordinateur, il ne peut donc pas être rouvert. Envoyez vos notes au coordinateur."
+      "work_item_closed": "Son élément de travail est fermé, {agent} ne peut donc pas être rouvert. Envoyez vos notes au coordinateur.",
+      "task_deleted": "La tâche Code de {agent} a été supprimée, il ne peut donc pas être rouvert. Envoyez vos notes au coordinateur.",
+      "chat_deleted": "Le chat de {agent} a été supprimé, il ne peut donc pas être rouvert. Envoyez vos notes au coordinateur.",
+      "coordinator_replaced": "Un coordinateur plus récent a remplacé {agent}, il ne peut donc pas être rouvert. Envoyez vos notes au coordinateur.",
+      "conversation_unknown": "Cowork n’a jamais connu la conversation Codex de {agent}, il ne peut donc pas être rouvert. Envoyez vos notes au coordinateur.",
+      "transcript_missing": "La transcription de {agent} est introuvable. Rouvrir la vérifie à nouveau une fois qu’elle est revenue, ou envoyez vos notes au coordinateur.",
+      "branch_folder_removed": "Le dossier de la branche de {agent} a été supprimé, il ne peut donc pas être rouvert. Envoyez vos notes au coordinateur.",
+      "branch_held": "{holder} détient la branche de {agent}, {agent} ne peut donc pas être rouvert. Envoyez vos notes au coordinateur.",
+      "branch_held_unnamed": "Un autre agent détient la branche de {agent}, {agent} ne peut donc pas être rouvert. Envoyez vos notes au coordinateur.",
+      "harness_missing": "L’environnement de {agent} n’est pas installé sur cet ordinateur, {agent} ne peut donc pas être rouvert. Envoyez vos notes au coordinateur."
+    },
+    "reopenOffAlone": {
+      "work_item_closed": "Son élément de travail est fermé, {agent} ne peut donc pas être rouvert. Résolvez l’envoi ou remettez ses notes dans le panier.",
+      "task_deleted": "La tâche Code de {agent} a été supprimée, il ne peut donc pas être rouvert. Résolvez l’envoi ou remettez ses notes dans le panier.",
+      "chat_deleted": "Le chat de {agent} a été supprimé, il ne peut donc pas être rouvert. Résolvez l’envoi ou remettez ses notes dans le panier.",
+      "coordinator_replaced": "Un coordinateur plus récent a remplacé {agent}, il ne peut donc pas être rouvert. Résolvez l’envoi ou remettez ses notes dans le panier.",
+      "conversation_unknown": "Cowork n’a jamais connu la conversation Codex de {agent}, il ne peut donc pas être rouvert. Résolvez l’envoi ou remettez ses notes dans le panier.",
+      "transcript_missing": "La transcription de {agent} est introuvable. Rouvrir la vérifie à nouveau une fois qu’elle est revenue. Résolvez l’envoi ou remettez ses notes dans le panier.",
+      "branch_folder_removed": "Le dossier de la branche de {agent} a été supprimé, il ne peut donc pas être rouvert. Résolvez l’envoi ou remettez ses notes dans le panier.",
+      "branch_held": "{holder} détient la branche de {agent}, {agent} ne peut donc pas être rouvert. Résolvez l’envoi ou remettez ses notes dans le panier.",
+      "branch_held_unnamed": "Un autre agent détient la branche de {agent}, {agent} ne peut donc pas être rouvert. Résolvez l’envoi ou remettez ses notes dans le panier.",
+      "harness_missing": "L’environnement de {agent} n’est pas installé sur cet ordinateur, {agent} ne peut donc pas être rouvert. Résolvez l’envoi ou remettez ses notes dans le panier."
     },
     "resolvedCount": "Résolus ({count})",
     "retryFailed": "Impossible de renvoyer. Réessayez dans un instant.",
     "retryRefused": "Cet envoi ne peut plus être renvoyé. Résolvez-le ou remettez ses notes dans le panier.",
     "reopenFailed": "Impossible de rouvrir {agent}. Réessayez dans un instant.",
     "reopenRefused": "Cet envoi ne peut pas rouvrir {agent}. Envoyez-le au coordinateur, résolvez-le ou remettez ses notes dans le panier.",
-    "reopenReturned": "{agent} n’a pas reçu vos notes. Elles sont de retour dans le panier de leur page."
+    "reopenRefusedAlone": "Cet envoi ne peut pas rouvrir {agent}. Résolvez-le ou remettez ses notes dans le panier.",
+    "reopenHooks": {
+      "hooks_untrusted": "Codex n’approuve pas encore les hooks de Cowork, donc {agent} n’a pas été rouvert. Approuvez-les dans /hooks de Codex, puis cliquez à nouveau sur Rouvrir {agent}.",
+      "hooks_not_listed": "Les hooks de Codex sont désactivés ou non chargés, donc {agent} n’a pas été rouvert. Activez-les dans le config.toml de Codex et approuvez les hooks de Cowork dans /hooks, puis cliquez à nouveau sur Rouvrir {agent}.",
+      "hooks_unread": "Cowork n’a pas pu demander à Codex s’il approuve les hooks de Cowork, donc {agent} n’a pas été rouvert. Vérifiez dans /hooks que Codex les approuve, puis cliquez à nouveau sur Rouvrir {agent}."
+    },
+    "reopenNotRecorded": "Impossible de rouvrir {agent} : {reason}.",
+    "reopenReturned": "{agent} n’a pas reçu vos notes. Elles sont de retour dans le panier de leur page.",
+    "reopenSkillUnavailable": "{agent} ne peut pas être rouvert : une compétence qu’il utilise dépasse 8 MB ou ne peut pas être lue. Corrigez ou désactivez cette compétence, puis envoyez à nouveau.",
+    "reopenTeamSourcesUnreadable": "{agent} ne peut pas être rouvert : Cowork ne peut pas lire la liste des sources d’équipe. Vérifiez-les dans la bibliothèque de compétences du mode Code, puis envoyez à nouveau."
   },
   "trayDelivery": {
     "recipient": "Destinataire",
@@ -382,7 +412,7 @@
     "resume": "Il est arrêté. L’envoi le reprend avec vos notes.",
     "resumeWithCoordinator": "Il est arrêté. L’envoi reprend le coordinateur puis l’auteur.",
     "endedRecipient": "Il a terminé. Vos notes attendent votre approbation pour le rouvrir.",
-    "harnessMissing": "Son harnais n’est pas installé sur cet ordinateur.",
+    "harnessMissing": "L’environnement de {agent} n’est pas installé sur cet ordinateur, {agent} ne peut donc pas être rouvert.",
     "held": "Vos notes attendent qu’il puisse les recevoir.",
     "oversize": "Le message contient {length} caractères. La limite est de {limit}.",
     "previewFailed": "Impossible de vérifier la longueur du message.",

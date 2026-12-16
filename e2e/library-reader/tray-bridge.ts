@@ -66,9 +66,13 @@ export function factoryTrayHost(bridge: FactoryTrayBridge | undefined): FactoryT
       retry: request => deliveryBridge!.retry(request),
       reopen: request => deliveryBridge!.reopen(request),
       reopenSend: request => deliveryBridge!.reopenSend(request),
+      reopenCheck: request => deliveryBridge!.reopenCheck(request),
     };
   }
   const held = heldAnswer(new URLSearchParams(location.search));
   if (held === null) return shellTray(bridge);
-  return { send: async () => held, retry: async () => held, transfer: async () => held, reopen: async () => held, reopenSend: async () => held };
+  return {
+    send: async () => held, retry: async () => held, transfer: async () => held, reopen: async () => held, reopenSend: async () => held,
+    reopenCheck: async () => ({ kind: 'checked' }),
+  };
 }
