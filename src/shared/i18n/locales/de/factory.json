@@ -750,6 +750,13 @@
         "unreadable": "Cowork kann diesen Ordner nicht öffnen. Prüfen Sie, ob Cowork ihn lesen darf, und suchen Sie dann erneut nach neuen Dateien."
       }
     },
+    "sharedContext": {
+      "title": "Gemeinsamer Kontext",
+      "lead": "Agenten können die Seiten dieses Projekts sowie die Notizen und Ergebnisse seiner anderen Agenten lesen.",
+      "loading": "Gemeinsamer Kontext wird geladen…",
+      "loadFailed": "Die Einstellung „Gemeinsamer Kontext“ dieses Projekts konnte nicht geladen werden.",
+      "saveFailed": "„Gemeinsamer Kontext“ konnte nicht gespeichert werden. Versuchen Sie es erneut."
+    },
     "teamSources": {
       "title": "Teamquellen",
       "loading": "Teamquellen werden geladen…",

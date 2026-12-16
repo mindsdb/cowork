@@ -750,6 +750,13 @@
         "unreadable": "Cowork 无法打开此文件夹。请检查 Cowork 是否有权读取它，然后再次查找新文件。"
       }
     },
+    "sharedContext": {
+      "title": "共享上下文",
+      "lead": "智能体可以读取此项目的页面，以及其他智能体的备注和发现。",
+      "loading": "正在加载共享上下文…",
+      "loadFailed": "无法加载此项目的共享上下文设置。",
+      "saveFailed": "无法保存共享上下文，请重试。"
+    },
     "teamSources": {
       "title": "团队来源",
       "loading": "正在加载团队来源…",

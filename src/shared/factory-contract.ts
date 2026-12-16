@@ -3486,6 +3486,24 @@ export function isWorkItemSnoozeRefusal(value: unknown): value is WorkItemSnooze
    may read and write, and PUT (Save) replaces the whole list. The go check
    and the relaunch hand them to desktop main as `extra_folders`. */
 export const FACTORY_PROJECT_EXTRA_FOLDERS_PATH = '/api/v1/factory/projects/{project_id}/extra-folders';
+/* Mirrored in cowork-server's cowork/factory/contract.py. GET reads a
+   Project's Shared context setting, and PATCH turns it on or off. While it
+   is on, every agent of the Project reads the Project's README, Context and
+   State pages and the other agents' notes and findings
+   (cowork/factory/shared_context.py). */
+export const FACTORY_PROJECT_SHARED_CONTEXT_PATH = '/api/v1/factory/projects/{project_id}/shared-context';
+
+/* Mirrored as SharedContext and SharedContextWrite in cowork-server's
+   cowork/factory/shared_context.py. */
+export interface ProjectSharedContext {
+  readonly project_id: string;
+  readonly enabled: boolean;
+}
+
+export interface ProjectSharedContextWrite {
+  readonly enabled: boolean;
+}
+
 /* Mirrored in cowork-server's cowork/factory/contract.py. The most extra
    folders one Project lists, and the longest path one may have. */
 export const EXTRA_FOLDERS_MAX = 16;
