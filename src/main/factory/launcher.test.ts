@@ -251,6 +251,10 @@ function proposedSend(overrides: Partial<HostedTraySendAnswer> = {}): HostedTray
   };
 }
 
+/* The note the reader found again at a tray send's Reopen, which the reopen
+   route carries. */
+const FOUND = [{ note_id: 'tn_1', resolved_version: 3, line: 12 }];
+
 function okCall<T>(value: T): WorktreeCall<T> {
   return { kind: 'ok', value };
 }
@@ -3602,7 +3606,7 @@ describe('a relaunch', () => {
   });
 
   describe("a tray send's reopen of an ended Claude Code writer", () => {
-    const reopenWith = () => ({ sendId: 'ts_1', queue: vi.fn(async () => true) });
+    const reopenWith = () => ({ sendId: 'ts_1', notes: FOUND });
 
     it("posts the reopen route, puts a missing working folder back before claude starts, and starts claude with the send's message", async () => {
       let restored = false;
@@ -3614,14 +3618,15 @@ describe('a relaunch', () => {
       });
       const reopen = reopenWith();
       expect(await launcher.relaunch(SESSION, { intent: 'reopen', harness: 'claude_code', announce: false, seq: 41, reopen })).toEqual({ ok: true });
-      expect(h.client.reopen).toHaveBeenCalledExactlyOnceWith(SESSION, { send_id: 'ts_1', harness_version: '2.1.335', telemetry: 'cowork' }, 41);
+      expect(h.client.reopen).toHaveBeenCalledExactlyOnceWith(SESSION, {
+        send_id: 'ts_1', harness_version: '2.1.335', telemetry: 'cowork', notes: FOUND,
+      }, 41);
       expect(h.client.relaunch).not.toHaveBeenCalled();
       expect(h.order).toEqual(['reopen', 'registerTokens', 'restoreWorktrees', 'rewriteFolder', 'fork', 'putHostedTab']);
       const { args, cwd } = h.hosts[1].started[0];
       expect(cwd).toBe(WORKTREE);
       expect(flagValue(args, '--resume')).toBe(HARNESS_ID);
       expect(args.slice(-2)).toEqual(['--', 'Notes on the intro (ts_1):\n> the intro']);
-      expect(reopen.queue).not.toHaveBeenCalled();
     });
 
     it('starts nothing when the restore route refuses to put the folder back', async () => {
@@ -3664,6 +3669,42 @@ describe('a relaunch', () => {
       }
     });
 
+    /* The first answer was lost after its write used the go and wrote
+       launch 42, so the same launch's ask meets 412, and the ask that names
+       launch 42 resumes the reopen there. */
+    it('asks once more at the same launch when the reopen route\'s answer was lost, then at the newest launch it names', async () => {
+      const { h, launcher } = await exitedAlone();
+      h.client.reopen
+        .mockResolvedValueOnce({ ok: false, no: { kind: 'unanswered', reason: 'timeout', status: null } })
+        .mockResolvedValueOnce({ ok: false, no: { kind: 'stale_launch', status: 412, newestSeq: 42 } });
+      expect(await launcher.relaunch(SESSION, { intent: 'reopen', harness: 'claude_code', announce: false, seq: 41, reopen: reopenWith() }))
+        .toEqual({ ok: true });
+      expect(h.client.reopen.mock.calls.map(([, , seq]) => seq)).toEqual([41, 41, 42]);
+      expect(h.client.relaunch).not.toHaveBeenCalled();
+      expect(h.hosts[1].started).toHaveLength(1);
+    });
+
+    it('asks only once more when the reopen route\'s answer is lost again, and names why', async () => {
+      const { h, launcher } = await exitedAlone();
+      h.client.reopen.mockResolvedValue({ ok: false, no: { kind: 'unanswered', reason: 'timeout', status: null } });
+      expect(await launcher.relaunch(SESSION, { intent: 'reopen', harness: 'claude_code', announce: false, seq: 41, reopen: reopenWith() }))
+        .toEqual({ ok: false, reason: 'relaunch_unanswered_timeout' });
+      expect(h.client.reopen).toHaveBeenCalledTimes(2);
+      expect(h.hosts).toHaveLength(1);
+    });
+
+    it.each([[['tn_1'], ['tn_1']], [undefined, []]] as const)(
+      "passes the reopen route's stale_passage on with the notes its body named (%j), and starts nothing",
+      async (named, staleNoteIds) => {
+        const { h, launcher } = await exitedAlone({
+          reopen: () => ({ ok: false, no: { kind: 'refused', code: 'stale_passage', status: 409, ...(named && { staleNoteIds: named }) } }),
+        });
+        expect(await launcher.relaunch(SESSION, { intent: 'reopen', harness: 'claude_code', announce: false, seq: 41, reopen: reopenWith() }))
+          .toEqual({ ok: false, reason: 'stale_passage', staleNoteIds });
+        expect(h.hosts).toHaveLength(1);
+      },
+    );
+
     it('passes the reopen route\'s refusal on, as not_reopenable for a writer whose tab is live again', async () => {
       const { h, launcher } = await exitedAlone({ reopen: () => ({ ok: false, no: { kind: 'refused', code: 'not_reopenable', status: 409 } }) });
       expect(await launcher.relaunch(SESSION, { intent: 'reopen', harness: 'claude_code', announce: false, seq: 41, reopen: reopenWith() }))
@@ -3671,10 +3712,25 @@ describe('a relaunch', () => {
       expect(h.hosts).toHaveLength(1);
     });
 
-    it("holds the conversation this run's exited tab last ran, for the transcript check", async () => {
+    it("holds the launch and Claude profile of this run's exited tab, for the transcript check", async () => {
       const { launcher } = await exitedAlone();
-      expect(launcher.heldConversation(SESSION)).toEqual({ launchSeq: 41, harnessSessionId: HARNESS_ID, claudeConfigDir: '/Users/me/.claude' });
+      expect(launcher.heldConversation(SESSION)).toEqual({ launchSeq: 41, claudeConfigDir: '/Users/me/.claude', codexHome: null });
       expect(launcher.heldConversation('5b6a9c1e-2f4d-4a8b-9c3e-7d1f0a2b4c6e')).toBeNull();
+    });
+
+    it('tells a live tab from a start under way, which holds the session with no live process', async () => {
+      const { h, launcher } = await exitedAlone();
+      expect(launcher.liveTab(SESSION)).toBe(false);
+      let answer!: (result: RelaunchResult) => void;
+      h.client.relaunch.mockImplementationOnce(() => new Promise<RelaunchResult>((resolve) => { answer = resolve; }));
+      const relaunching = launcher.relaunch(SESSION, { intent: 'resume', announce: true, seq: 41 });
+      await vi.waitFor(() => expect(h.client.relaunch).toHaveBeenCalled());
+      expect(launcher.holdsSession(SESSION)).toBe(true);
+      expect(launcher.liveTab(SESSION)).toBe(false);
+      answer({ ok: true, answer: relaunched() });
+      expect(await relaunching).toEqual({ ok: true });
+      expect(launcher.liveTab(SESSION)).toBe(true);
+      expect(launcher.heldConversation(SESSION)).toBeNull();
     });
   });
 
@@ -6244,6 +6300,15 @@ describe('a Codex tab', () => {
     expect(restore.h.client.putHostedTab.mock.calls[0][1]).not.toHaveProperty('claude_config_dir');
   });
 
+  it("holds the launch and Codex home of this run's exited Codex tab, for the rollout check before a reopen", async () => {
+    const { h, launcher } = codexHarness();
+    expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+    expect(launcher.heldConversation(SESSION)).toBeNull();
+    h.hosts[0].post({ type: 'exit', exitCode: 0 });
+    await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
+    expect(launcher.heldConversation(SESSION)).toEqual({ launchSeq: 41, claudeConfigDir: null, codexHome: '/Users/me/.codex' });
+  });
+
   it.each([
     { length: CODEX_HOME_MAX_CHARS, sent: true },
     { length: CODEX_HOME_MAX_CHARS + 1, sent: false },
@@ -6886,9 +6951,11 @@ describe('a Codex tab', () => {
       restored = true;
       return PREPARED;
     });
-    expect(await launcher.relaunch(SESSION, { intent: 'reopen', harness: 'codex_tab', announce: false, seq: 43, reopen: { sendId: 'ts_1' } }))
+    expect(await launcher.relaunch(SESSION, { intent: 'reopen', harness: 'codex_tab', announce: false, seq: 43, reopen: { sendId: 'ts_1', notes: FOUND } }))
       .toEqual({ ok: true });
-    expect(h.client.reopen).toHaveBeenCalledExactlyOnceWith(SESSION, { send_id: 'ts_1', harness_version: '0.174.0', telemetry: 'cowork' }, 43);
+    expect(h.client.reopen).toHaveBeenCalledExactlyOnceWith(SESSION, {
+      send_id: 'ts_1', harness_version: '0.174.0', telemetry: 'cowork', notes: FOUND,
+    }, 43);
     expect(h.order.indexOf('restoreWorktrees')).toBeLessThan(h.order.indexOf('fork'));
     const { args } = h.hosts[0].started[0];
     expect(args[0]).toBe('resume');
@@ -6902,8 +6969,19 @@ describe('a Codex tab', () => {
       reopen: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, launch_seq: 44, harness_session_id: CODEX_CONVERSATION }),
         send: proposedSend({ harness: 'codex_tab', ...change }) }),
     });
-    expect(await launcher.relaunch(SESSION, { intent: 'reopen', harness: 'codex_tab', announce: false, seq: 43, reopen: { sendId: 'ts_1' } }))
+    expect(await launcher.relaunch(SESSION, { intent: 'reopen', harness: 'codex_tab', announce: false, seq: 43, reopen: { sendId: 'ts_1', notes: FOUND } }))
       .toMatchObject({ ok: false });
+    expect(h.hosts.flatMap(host => host.started)).toEqual([]);
+  });
+
+  it.each([
+    ['untrusted', 'hooks_untrusted'], ['not_listed', 'hooks_not_listed'], ['unread', 'hooks_unread'],
+  ] as const)("refuses a tray reopen while Codex's hooks read %s, before the reopen route uses the go, and starts nothing", async (hooks, reason) => {
+    const { h, launcher } = codexHarness({ codex: codexDeps({ hooks }) });
+    expect(await launcher.relaunch(SESSION, { intent: 'reopen', harness: 'codex_tab', announce: false, seq: 43, reopen: { sendId: 'ts_1', notes: FOUND } }))
+      .toEqual({ ok: false, reason });
+    expect(h.client.reopen).not.toHaveBeenCalled();
+    expect(h.client.relaunch).not.toHaveBeenCalled();
     expect(h.hosts.flatMap(host => host.started)).toEqual([]);
   });
 
@@ -6914,7 +6992,7 @@ describe('a Codex tab', () => {
       overrides: { folderExists: vi.fn(async (folder: string) => folder !== WORKTREE) },
     });
     vi.mocked(h.deps.restoreWorktrees).mockResolvedValueOnce({ ok: false, status: 409, error: 'checkout_failed', git: null, detail: null });
-    expect(await launcher.relaunch(SESSION, { intent: 'reopen', harness: 'codex_tab', announce: false, seq: 43, reopen: { sendId: 'ts_1' } }))
+    expect(await launcher.relaunch(SESSION, { intent: 'reopen', harness: 'codex_tab', announce: false, seq: 43, reopen: { sendId: 'ts_1', notes: FOUND } }))
       .toEqual({ ok: false, reason: 'restore_checkout_failed' });
     expect(h.hosts).toEqual([]);
   });

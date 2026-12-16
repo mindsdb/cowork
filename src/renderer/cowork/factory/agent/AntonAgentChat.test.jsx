@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AntonAgentChat } from './AntonAgentChat';
 import { createAntonTrayQueue } from '../library/antonTrayChat';
 import { factoryTray } from '../../../platform/host';
+import { clearDraftAttachments } from '../../lib/draftAttachments';
+import { clearDraft, getDraft } from '../../lib/draftStore';
 import { bindTrayReopenDraft, resetTrayReopenDrafts, trayReopenDraft } from '../library/trayReopenDrafts';
 
 const api = vi.hoisted(() => ({
@@ -16,14 +18,25 @@ vi.mock('../../views/ChatView', () => ({
     {task.hasMoreMessages && <button onClick={() => onLoadEarlierMessages()}>Earlier</button>}
   </article>,
 }));
-vi.mock('../../components/Composer', () => ({
-  default: ({ onSend, canSend, modelControl, streaming, onStop, onAttachFiles, attachments }) => <div>{modelControl}
-    <input type="file" aria-label="Attach" onChange={event => onAttachFiles(event.target.files)} />
-    {attachments.map(file => <span key={file.id}>{file.name}</span>)}
-    <button onClick={() => onSend('follow up', null, { output: 'doc' }).catch(() => {})}>Send as doc</button>
-    {streaming && <button onClick={onStop}>Stop</button>}
-    <button disabled={!canSend('follow up')} onClick={() => onSend('follow up').catch(() => {})}>Send</button></div>,
-}));
+/* The composer's text starts as its prefill, or 'follow up', and reports
+   each edit, and a Send that throws shows its words, as Composer does. */
+vi.mock('../../components/Composer', async () => {
+  const { useState } = await import('react');
+  return {
+    default: function Composer({ onSend, canSend, modelControl, streaming, onStop, onAttachFiles, attachments, prefill, onValueChange }) {
+      const [value, setValue] = useState(prefill?.text ?? 'follow up');
+      const [sendError, setSendError] = useState('');
+      return <div>{modelControl}
+        <input type="file" aria-label="Attach" onChange={event => onAttachFiles(event.target.files)} />
+        <input type="text" aria-label="Message" value={value} onChange={event => { setValue(event.target.value); onValueChange?.(event.target.value); }} />
+        {sendError && <p role="status">{sendError}</p>}
+        {attachments.map(file => <span key={file.id}>{file.name}</span>)}
+        <button onClick={() => onSend('follow up', null, { output: 'doc' }).catch(() => {})}>Send as doc</button>
+        {streaming && <button onClick={onStop}>Stop</button>}
+        <button disabled={!canSend(value)} onClick={() => onSend(value).then(() => setSendError(''), reason => setSendError(reason.message))}>Send</button></div>;
+    },
+  };
+});
 vi.mock('../start/StartPicks', () => ({
   StartPicks: ({ onChange }) => <button onClick={() => onChange({ harness: 'anton', model: 'other', effort: 'high' })}>Change model</button>,
 }));
@@ -280,7 +293,14 @@ describe("a Factory Anton agent's conversation", () => {
   });
 
   describe("with a Proposed send's notes bound to its composer", () => {
-    const bind = () => bindTrayReopenDraft({ sessionId: 's-1', sendId: 'ts_1', pageId: 'pg', noteCount: 1, harness: 'anton', text: 'follow up' });
+    const FOUND = [{ note_id: 'n1', resolved_version: 4, line: 12 }];
+    const bind = () => bindTrayReopenDraft({ sessionId: 's-1', sendId: 'ts_1', pageId: 'pg', noteCount: 1, harness: 'anton', text: 'follow up', notes: FOUND });
+    /* A file a send left in the composer stays in its draft store. */
+    afterEach(() => {
+      resetTrayReopenDrafts();
+      clearDraft('s-1');
+      clearDraftAttachments('s-1');
+    });
 
     it('shows the composer of an ended agent for them, and sends them through the reopen send route rather than a turn', async () => {
       const reopenSend = vi.spyOn(factoryTray, 'reopenSend').mockResolvedValue({ kind: 'typed', sendId: 'ts_1', agentName: 'Build', state: 'read' });
@@ -290,7 +310,7 @@ describe("a Factory Anton agent's conversation", () => {
       expect(screen.getByText('Send')).toBeEnabled();
       fireEvent.click(screen.getByText('Send'));
       await waitFor(() => expect(reopenSend).toHaveBeenCalledExactlyOnceWith({
-        harness: 'anton', sendId: 'ts_1', sessionId: 's-1', pageId: 'pg', noteCount: 1,
+        harness: 'anton', sendId: 'ts_1', sessionId: 's-1', pageId: 'pg', noteCount: 1, notes: FOUND,
       }));
       expect(api.streamMessage).not.toHaveBeenCalled();
       expect(trayReopenDraft('s-1')).toBeNull();
@@ -319,6 +339,52 @@ describe("a Factory Anton agent's conversation", () => {
       render(<AntonAgentChat {...props} ended />);
       expect(await screen.findByText('Start work')).toBeVisible();
       expect(screen.queryByText('Send')).toBeNull();
+    });
+
+    /* The edit makes the notes a normal draft, which an ended agent can't
+       send, and the composer stays with the user's words. */
+    it("keeps an ended agent's composer with the notes the user edited, and sends nothing", async () => {
+      const reopenSend = vi.spyOn(factoryTray, 'reopenSend');
+      bind();
+      render(<AntonAgentChat {...props} ended />);
+      expect(await screen.findByText('Start work')).toBeVisible();
+      fireEvent.change(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'follow up, and check the cache too' } });
+      await waitFor(() => expect(trayReopenDraft('s-1')).toBeNull());
+      expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('follow up, and check the cache too');
+      expect(screen.getByText('Send')).toBeDisabled();
+      fireEvent.click(screen.getByText('Send'));
+      expect(reopenSend).not.toHaveBeenCalled();
+      expect(api.streamMessage).not.toHaveBeenCalled();
+      reopenSend.mockRestore();
+    });
+
+    it("says the reopen didn't go and keeps the notes bound for the next Send", async () => {
+      const reopenSend = vi.spyOn(factoryTray, 'reopenSend').mockResolvedValue({ kind: 'failed', failure: 'unavailable' });
+      bind();
+      render(<AntonAgentChat {...props} ended />);
+      expect(await screen.findByText('Start work')).toBeVisible();
+      fireEvent.click(screen.getByText('Send'));
+      expect(await screen.findByRole('status')).toHaveTextContent('Couldn’t reopen Build. Try again in a moment.');
+      expect(trayReopenDraft('s-1')).toMatchObject({ sendId: 'ts_1' });
+      expect(screen.getByText('Send')).toBeEnabled();
+      expect(api.streamMessage).not.toHaveBeenCalled();
+      reopenSend.mockRestore();
+    });
+
+    it('says where the notes went when the sidecar returned the send to the tray, and drops them and the composer', async () => {
+      const reopenSend = vi.spyOn(factoryTray, 'reopenSend').mockResolvedValue({
+        kind: 'returned', sendId: 'ts_1', agentName: 'Build', reason: 'stale_passage', staleNoteIds: ['n1'],
+      });
+      bind();
+      render(<AntonAgentChat {...props} ended />);
+      expect(await screen.findByText('Start work')).toBeVisible();
+      fireEvent.click(screen.getByText('Send'));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Build didn’t get your notes. They’re back in the tray on their page.');
+      expect(trayReopenDraft('s-1')).toBeNull();
+      expect(getDraft('s-1')).toBe('');
+      expect(screen.queryByText('Send')).toBeNull();
+      expect(api.streamMessage).not.toHaveBeenCalled();
+      reopenSend.mockRestore();
     });
   });
 });

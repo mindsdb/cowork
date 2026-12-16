@@ -108,9 +108,12 @@ export const IPC = {
   FACTORY_TRAY_RETRY: 'factory:tray-retry',
   /* A Proposed send's Reopen of its ended Claude Code or Codex tab writer
      (TrayReopenIpcRequest), and the send of its notes from an ended Codex ·
-     MindsHub or Anton writer's Chat composer (TrayReopenSendIpcRequest). */
+     MindsHub or Anton writer's Chat composer (TrayReopenSendIpcRequest). The
+     check of the writer's conversation that a Reopen runs before it records
+     the go (TrayReopenCheckIpcRequest). */
   FACTORY_TRAY_REOPEN: 'factory:tray-reopen',
   FACTORY_TRAY_REOPEN_SEND: 'factory:tray-reopen-send',
+  FACTORY_TRAY_REOPEN_CHECK: 'factory:tray-reopen-check',
   /* The send queue (src/shared/factory-send-queue.ts): the window's text
      send, its action on a queued item and its snapshot read, and the
      snapshot main pushes to the window at each change (CHANGED). */

@@ -1,14 +1,16 @@
 import type {
-  AntonTrayHandoff, FactoryTrayBridge, FactoryTrayClient, TrayReopenOutcome, TrayReopenSendOutcome, TraySendOutcome,
+  AntonTrayHandoff, FactoryTrayBridge, FactoryTrayClient, TrayReopenCheckOutcome, TrayReopenOutcome, TrayReopenSendOutcome, TraySendOutcome,
 } from '../../shared/factory-tray';
 
 const unavailable = () => Promise.resolve({ kind: 'failed', failure: 'unavailable' } as const);
+/* A shell with no reopen check: the window records no go. */
+const uncheckable = (): Promise<TrayReopenCheckOutcome> => Promise.resolve({ kind: 'not_reopened', reason: 'unavailable' });
 
 /** Older desktop shells may have Send alone. Each operation uses the bridge
  * that authorized it, including the acknowledgement of a private chat send. */
 export function factoryTrayHost(bridge: FactoryTrayBridge | undefined): FactoryTrayClient {
   if (!bridge || typeof bridge.send !== 'function') {
-    return { send: unavailable, retry: unavailable, transfer: unavailable, reopen: unavailable, reopenSend: unavailable };
+    return { send: unavailable, retry: unavailable, transfer: unavailable, reopen: unavailable, reopenSend: unavailable, reopenCheck: uncheckable };
   }
 
   async function finish<T extends TrayReopenOutcome>(answer: T | AntonTrayHandoff): Promise<T | TraySendOutcome> {
@@ -35,5 +37,6 @@ export function factoryTrayHost(bridge: FactoryTrayBridge | undefined): FactoryT
     reopen: async request => typeof bridge.reopen === 'function' ? finish(await bridge.reopen(request)) : unavailable(),
     reopenSend: async (request): Promise<TrayReopenSendOutcome> => (
       typeof bridge.reopenSend === 'function' && canRoute(request.harness) ? finish(await bridge.reopenSend(request)) : unavailable()),
+    reopenCheck: request => (typeof bridge.reopenCheck === 'function' ? bridge.reopenCheck(request) : uncheckable()),
   };
 }

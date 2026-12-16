@@ -97,7 +97,9 @@ export function EngineAgentChat({ agent, inbox, authority, active = true, announ
   }
   /* The Send of the bound notes goes to the reopen send route, which
      reopens the agent, or sends to it if it is back. One that didn't reach
-     the agent throws, so the composer keeps the text. */
+     the agent throws, so the composer keeps the text, except one the
+     sidecar returned to the tray: its notes are back there, so the composer
+     drops them and only the alert says where they went. */
   async function sendReopen(bound: TrayReopenDraft) {
     setBusy(true);
     setError('');
@@ -106,6 +108,7 @@ export function EngineAgentChat({ agent, inbox, authority, active = true, announ
       if (failure) {
         const message = writer('traySent.' + failure, { agent: name });
         setError(message);
+        if (failure === 'reopenReturned') return;
         throw new Error(message);
       }
       await detail.refresh();

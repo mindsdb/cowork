@@ -38,6 +38,15 @@ interface Submission {
 
 export type ContinuationResult = Submission | Exclude<ContinueResult, { ok: true }> | null;
 
+/* What the reopen's resume preview read came to: the writer's target, the
+   sidecar's 409 refusal of the preview (`refused`), or no answer to read
+   (`failed`): no connection, a lost call, another status, or a body that
+   isn't a preview of the writer. */
+export type ReopenTargetRead =
+  | { readonly kind: 'target'; readonly target: ResumeTarget }
+  | { readonly kind: 'refused' }
+  | { readonly kind: 'failed' };
+
 interface PendingReceipt {
   coordinatorPrompt?: string;
   sourceLaunch: number;
@@ -456,15 +465,20 @@ export function createAgentResume(deps: ResumeDependencies) {
     finally { active.delete(key); }
   }
 
-  /* An Ended Claude Code agent's conversation while a tray send waits on
-     the go to reopen it, from its resume preview, so the hosted reopen can
-     check the transcript when this run holds no tab of it (tray-reopen.ts). */
-  async function reopenTarget(id: string): Promise<ResumeTarget | null> {
+  /* An Ended Claude Code or Codex tab agent's conversation while a tray
+     send waits on the go to reopen it, from its resume preview, so the
+     hosted reopen checks the conversation the relaunch resumes
+     (tray-reopen.ts). */
+  async function reopenTarget(id: string): Promise<ReopenTargetRead> {
     const connection = deps.connect();
-    if (!connection) return null;
+    if (!connection) return { kind: 'failed' };
     try {
-      return (await readPreview(connection, id, '?reopen=true'))?.agent ?? null;
-    } catch { return null; }
+      const response = await request(connection, id, SESSION_RESUME_PATH + '?reopen=true');
+      if (response?.status === 409) return { kind: 'refused' };
+      if (!response?.ok) return { kind: 'failed' };
+      const data: unknown = await response.json();
+      return connection.current() && isResumePreview(data, id) ? { kind: 'target', target: data.agent } : { kind: 'failed' };
+    } catch { return { kind: 'failed' }; }
   }
 
   return { previewStoppedAgent, continueStoppedAgent, replaceCoordinator, typeWhenReady, reopenTarget };

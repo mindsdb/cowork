@@ -2,11 +2,15 @@ import { useEffect, useState } from 'react';
 import type { FactoryCliVersions } from '../../../shared/factory-cli';
 import { host } from '../../platform/host';
 
-/** Read once per opening of Health or the harness menu. An unavailable bridge
- * or a failed lookup gives no evidence that a CLI is missing. */
-export function useCliVersions(): FactoryCliVersions | null {
+/** Desktop main's CLI versions, for Health, the harness menu, the tray's send
+ * options and its Sent tab. Each mount reads them again, since main looks
+ * them up on every call, and a caller that passes `enabled` false reads
+ * none until it turns true. An unavailable bridge, a failed lookup or a
+ * read that isn't enabled gives no evidence that a CLI is missing. */
+export function useCliVersions(enabled = true): FactoryCliVersions | null {
   const [versions, setVersions] = useState<FactoryCliVersions | null>(null);
   useEffect(() => {
+    if (!enabled) return;
     const bridge = host.factoryHealth;
     if (!bridge) return;
     let cancelled = false;
@@ -14,8 +18,8 @@ export function useCliVersions(): FactoryCliVersions | null {
       .then(read => { if (!cancelled) setVersions(read); })
       .catch(() => { if (!cancelled) setVersions({ claude: { kind: 'failed' }, codex: { kind: 'failed' } }); });
     return () => { cancelled = true; };
-  }, []);
-  return versions;
+  }, [enabled]);
+  return enabled ? versions : null;
 }
 
 /** Whether a hosted harness's CLI isn't on this laptop: the version check

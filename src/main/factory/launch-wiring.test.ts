@@ -66,7 +66,7 @@ import { IPC } from '../../shared/ipc-channels';
 import { WORKTREE_INVALID_REQUEST, WORKTREE_UNREACHABLE } from '../../shared/factory-worktree';
 import type { FactoryLauncher, FactoryLauncherDeps, LaunchRecovery } from './launcher';
 import type { LaunchPreflight } from './launch-checks';
-import type { TraySendOutcome } from '../../shared/factory-tray';
+import type { TrayReopenCheckOutcome, TraySendOutcome } from '../../shared/factory-tray';
 import { CODEX_HOME_MAX_CHARS, type HostedTabSpawned, type RestorableTab } from '../../shared/factory-contract';
 import type { HostedAgentInfo, QuitAskAgents, RestoreCard } from '../../shared/factory-launch';
 import { ChatDraftStore } from './chat-drafts';
@@ -85,7 +85,7 @@ import {
 import type { PlanRestart } from './plan-restart';
 import type { RestorableTabsResult } from './launch-client';
 import type { TrayRetrier, TraySender, TrayTyping } from './tray-send';
-import type { TrayReopener } from './tray-reopen';
+import type { TrayReopenChecker, TrayReopener } from './tray-reopen';
 import { createSendQueue, type SendQueue } from './send-queue';
 import type { TypingTerminal } from './launcher';
 import type { SendQueueSnapshot, SendTypeOutcome, SendTypeRequest } from '../../shared/factory-send-queue';
@@ -247,7 +247,7 @@ describe('the stopped agent resume IPC', () => {
 
   it('accepts a preview and confirmation from the current top frame alone', async () => {
     let current = true;
-    const resume = { replaceCoordinator: vi.fn(async () => ({ ok: true as const })), previewStoppedAgent: vi.fn(async () => null), continueStoppedAgent: vi.fn(async () => ({ ok: true as const })), typeWhenReady: vi.fn(async () => false), reopenTarget: vi.fn(async () => null) };
+    const resume = { replaceCoordinator: vi.fn(async () => ({ ok: true as const })), previewStoppedAgent: vi.fn(async () => null), continueStoppedAgent: vi.fn(async () => ({ ok: true as const })), typeWhenReady: vi.fn(async () => false), reopenTarget: vi.fn(async () => ({ kind: 'failed' as const })) };
     registerFactoryResumeHandlers(resume, () => window, () => current);
     const preview = electron.handlers.get(IPC.FACTORY_RESUME_PREVIEW)!;
     const confirm = electron.handlers.get(IPC.FACTORY_RESUME_CONTINUE)!;
@@ -420,29 +420,60 @@ describe('the tray send IPC', () => {
       }
       expect(retry).not.toHaveBeenCalled();
     });
+
+    it('answers not_main_frame for an expired store or no window, and retries nothing', async () => {
+      const retry = vi.fn<TrayRetrier>(async () => typed);
+      let access = false;
+      let current: BrowserWindow | null = window;
+      registerFactoryTrayRetryHandler(retry, () => current, () => access);
+      expect(await retryCall(fromTop, retryRequest)).toEqual({ kind: 'failed', failure: 'not_main_frame' });
+      access = true;
+      current = null;
+      expect(await retryCall(fromTop, retryRequest)).toEqual({ kind: 'failed', failure: 'not_main_frame' });
+      expect(retry).not.toHaveBeenCalled();
+    });
+
+    it('gives a document that navigated while the retry ran no outcome', async () => {
+      let navigate!: () => void;
+      let finish!: (outcome: TraySendOutcome) => void;
+      const bound = { ...window, webContents: { mainFrame: top, on: (_event: string, fn: () => void) => { navigate = fn; } } } as unknown as BrowserWindow;
+      bindFactoryLaunchDocument(bound);
+      registerFactoryTrayRetryHandler(() => new Promise((resolve) => { finish = resolve; }), () => bound);
+      const outcome = retryCall(fromTop, retryRequest);
+      await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+      navigate();
+      finish(typed);
+      expect(await outcome).toEqual({ kind: 'failed', failure: 'not_main_frame' });
+    });
   });
 
   describe("a Proposed send's Reopen", () => {
     const SESSION_ID = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
-    const reopenRequest = { harness: 'claude_code', sendId: 'ts_1', sessionId: SESSION_ID, pageId: 'pg_1', noteCount: 1, launchSeq: 41 } as const;
-    const sendRequest = { harness: 'anton', sendId: 'ts_1', sessionId: SESSION_ID, pageId: 'pg_1', noteCount: 1 } as const;
+    /* The note the reader found again at the Reopen, which both requests carry. */
+    const notes = [{ note_id: 'tn_1', resolved_version: 3, line: 12 }];
+    const reopenRequest = { harness: 'claude_code', sendId: 'ts_1', sessionId: SESSION_ID, pageId: 'pg_1', noteCount: 1, notes, launchSeq: 41 } as const;
+    const sendRequest = { harness: 'anton', sendId: 'ts_1', sessionId: SESSION_ID, pageId: 'pg_1', noteCount: 1, notes } as const;
     const invoke = (channel: string) => (event: object, ...args: unknown[]) => {
       const handler = electron.handlers.get(channel);
       if (!handler) throw new Error(`no ${channel} handler`);
       return handler(event, ...args);
     };
-    function registered() {
+    const checkRequest = { harness: 'codex_tab', sessionId: SESSION_ID, launchSeq: 41 } as const;
+    const unchecked = { kind: 'not_reopened', reason: 'unavailable' };
+    function registered(current: () => BrowserWindow | null = () => window, access: (window: BrowserWindow) => boolean = () => true) {
       const reopen = vi.fn<TrayReopener>(async () => ({ kind: 'reopened' }));
+      const check = vi.fn<TrayReopenChecker>(async () => ({ kind: 'checked' }));
       const reopenSend = vi.fn<TrayTyping['reopenSend']>(async () => typed);
-      registerFactoryTrayReopenHandlers(reopen, reopenSend, () => window, () => true);
-      return { reopen, reopenSend };
+      registerFactoryTrayReopenHandlers({ check, reopen }, reopenSend, current, access);
+      return { reopen, check, reopenSend };
     }
+    const channels = [[IPC.FACTORY_TRAY_REOPEN, reopenRequest], [IPC.FACTORY_TRAY_REOPEN_SEND, sendRequest]] as const;
 
     it("reopens and sends a well-formed request from the main window's top frame, and answers a reopen refusal through", async () => {
       const { reopen, reopenSend } = registered();
       expect(await invoke(IPC.FACTORY_TRAY_REOPEN)(fromTop, reopenRequest)).toEqual({ kind: 'reopened' });
       expect(reopen).toHaveBeenCalledWith(reopenRequest);
-      expect(await invoke(IPC.FACTORY_TRAY_REOPEN_SEND)(fromTop, { ...sendRequest, notes: [{ note_id: 'tn_1' }] })).toEqual(typed);
+      expect(await invoke(IPC.FACTORY_TRAY_REOPEN_SEND)(fromTop, { ...sendRequest, extra: 1 })).toEqual(typed);
       expect(reopenSend).toHaveBeenCalledWith(sendRequest);
       reopenSend.mockResolvedValueOnce({ kind: 'reopen_refused', reason: 'go_used' });
       expect(await invoke(IPC.FACTORY_TRAY_REOPEN_SEND)(fromTop, sendRequest)).toEqual({ kind: 'reopen_refused', reason: 'go_used' });
@@ -454,14 +485,87 @@ describe('the tray send IPC', () => {
         expect(await invoke(channel)({ senderFrame: { name: 'child' } }, reopenRequest)).toEqual({ kind: 'failed', failure: 'not_main_frame' });
         expect(await invoke(channel)({ senderFrame: null }, reopenRequest)).toEqual({ kind: 'failed', failure: 'not_main_frame' });
       }
-      for (const args of [[], [{ ...reopenRequest, harness: 'anton' }], [{ ...reopenRequest, launchSeq: 0 }], [{ ...reopenRequest, sessionId: 'x' }]]) {
+      for (const args of [[], [{ ...reopenRequest, harness: 'anton' }], [{ ...reopenRequest, launchSeq: 0 }], [{ ...reopenRequest, sessionId: 'x' }],
+        [{ ...reopenRequest, notes: undefined }]]) {
         expect(await invoke(IPC.FACTORY_TRAY_REOPEN)(fromTop, ...args)).toEqual({ kind: 'failed', failure: 'unavailable' });
       }
-      for (const args of [[], [{ ...sendRequest, harness: 'terminal' }], [{ ...sendRequest, noteCount: 0 }]]) {
+      for (const args of [[], [{ ...sendRequest, harness: 'terminal' }], [{ ...sendRequest, noteCount: 0 }], [{ ...sendRequest, notes: [{ note_id: 'tn_1' }] }]]) {
         expect(await invoke(IPC.FACTORY_TRAY_REOPEN_SEND)(fromTop, ...args)).toEqual({ kind: 'failed', failure: 'unavailable' });
       }
       expect(reopen).not.toHaveBeenCalled();
       expect(reopenSend).not.toHaveBeenCalled();
+    });
+
+    it('answers not_main_frame for an expired store or no window, and reopens and sends nothing', async () => {
+      let access = false;
+      let current: BrowserWindow | null = window;
+      const { reopen, reopenSend } = registered(() => current, () => access);
+      for (const [channel, request] of channels) {
+        access = false;
+        current = window;
+        expect(await invoke(channel)(fromTop, request)).toEqual({ kind: 'failed', failure: 'not_main_frame' });
+        access = true;
+        current = null;
+        expect(await invoke(channel)(fromTop, request)).toEqual({ kind: 'failed', failure: 'not_main_frame' });
+      }
+      expect(reopen).not.toHaveBeenCalled();
+      expect(reopenSend).not.toHaveBeenCalled();
+    });
+
+    it.each(channels)('gives a document that navigated while %s ran no outcome', async (channel, request) => {
+      let navigate!: () => void;
+      let finish!: (outcome: TraySendOutcome) => void;
+      const bound = { ...window, webContents: { mainFrame: top, on: (_event: string, fn: () => void) => { navigate = fn; } } } as unknown as BrowserWindow;
+      bindFactoryLaunchDocument(bound);
+      const pending = () => new Promise<TraySendOutcome>((resolve) => { finish = resolve; });
+      registerFactoryTrayReopenHandlers({ check: async () => ({ kind: 'checked' }), reopen: pending }, pending, () => bound);
+      const outcome = invoke(channel)(fromTop, request);
+      await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+      navigate();
+      finish(typed);
+      expect(await outcome).toEqual({ kind: 'failed', failure: 'not_main_frame' });
+    });
+
+    it("checks a well-formed request from the main window's top frame, with no send, page or notes, and answers what the check found", async () => {
+      const { check, reopen, reopenSend } = registered();
+      expect(await invoke(IPC.FACTORY_TRAY_REOPEN_CHECK)(fromTop, { ...checkRequest, sendId: 'ts_1', notes: [] })).toEqual({ kind: 'checked' });
+      expect(check).toHaveBeenCalledExactlyOnceWith(checkRequest);
+      check.mockResolvedValueOnce({ kind: 'transcript_missing' });
+      expect(await invoke(IPC.FACTORY_TRAY_REOPEN_CHECK)(fromTop, checkRequest)).toEqual({ kind: 'transcript_missing' });
+      expect(reopen).not.toHaveBeenCalled();
+      expect(reopenSend).not.toHaveBeenCalled();
+    });
+
+    it('answers a check from a subframe, an expired store, no window or a malformed request as unavailable, and checks nothing', async () => {
+      let access = true;
+      let current: BrowserWindow | null = window;
+      const { check } = registered(() => current, () => access);
+      const call = invoke(IPC.FACTORY_TRAY_REOPEN_CHECK);
+      expect(await call({ senderFrame: { name: 'child' } }, checkRequest)).toEqual(unchecked);
+      expect(await call({ senderFrame: null }, checkRequest)).toEqual(unchecked);
+      for (const args of [[], [{ ...checkRequest, harness: 'anton' }], [{ ...checkRequest, launchSeq: 0 }], [{ ...checkRequest, sessionId: 'x' }]]) {
+        expect(await call(fromTop, ...args)).toEqual(unchecked);
+      }
+      access = false;
+      expect(await call(fromTop, checkRequest)).toEqual(unchecked);
+      access = true;
+      current = null;
+      expect(await call(fromTop, checkRequest)).toEqual(unchecked);
+      expect(check).not.toHaveBeenCalled();
+    });
+
+    it('gives a document that navigated while the check ran no outcome, so the window records no go', async () => {
+      let navigate!: () => void;
+      let finish!: (outcome: TrayReopenCheckOutcome) => void;
+      const bound = { ...window, webContents: { mainFrame: top, on: (_event: string, fn: () => void) => { navigate = fn; } } } as unknown as BrowserWindow;
+      bindFactoryLaunchDocument(bound);
+      const check = () => new Promise<TrayReopenCheckOutcome>((resolve) => { finish = resolve; });
+      registerFactoryTrayReopenHandlers({ check, reopen: vi.fn<TrayReopener>() }, vi.fn<TrayTyping['reopenSend']>(), () => bound);
+      const outcome = invoke(IPC.FACTORY_TRAY_REOPEN_CHECK)(fromTop, checkRequest);
+      await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+      navigate();
+      finish({ kind: 'checked' });
+      expect(await outcome).toEqual(unchecked);
     });
   });
 });
@@ -620,8 +724,7 @@ describe('the send queue IPC', () => {
     expect(naming(/createSendQueue\(/)).toEqual(['factory/launch-wiring.ts', 'factory/send-queue.ts']);
     const wiring = fs.readFileSync(path.join(main, 'factory', 'launch-wiring.ts'), 'utf8');
     expect(wiring.match(/\.type\(/g)).toHaveLength(1);
-    expect(wiring.indexOf('.type(')).toBeGreaterThan(wiring.indexOf('ipcMain.handle(IPC.FACTORY_SEND_TYPE'));
-    expect(wiring.indexOf('.type(')).toBeLessThan(wiring.indexOf('ipcMain.handle(IPC.FACTORY_SEND_QUEUE_ACT'));
+    expect(wiring.split('\n').find((line) => line.includes('.type('))).toMatch(/^\s*handleFromMainFrame\(trusted, mainWindow, IPC\.FACTORY_SEND_TYPE, readSendTypeRequest, /);
   });
 
   /* The other ways into the queue's typing, each from the exact files that
@@ -654,8 +757,7 @@ describe('the send queue IPC', () => {
     /* The act call sits in the act IPC's handler, and the join only in the
        tray typing's queue the tray IPC's sender uses. */
     expect([...wiring.matchAll(ACT)].map((match) => match[0])).toEqual(['queue.act(']);
-    expect(wiring.indexOf('queue.act(')).toBeGreaterThan(wiring.indexOf('ipcMain.handle(IPC.FACTORY_SEND_QUEUE_ACT'));
-    expect(wiring.indexOf('queue.act(')).toBeLessThan(wiring.indexOf('ipcMain.handle(IPC.FACTORY_SEND_QUEUE_SNAPSHOT'));
+    expect(wiring.split('\n').find((line) => line.includes('queue.act('))).toMatch(/^\s*handleFromMainFrame\(trusted, mainWindow, IPC\.FACTORY_SEND_QUEUE_ACT, readSendQueueAction, /);
     expect([...wiring.matchAll(JOIN)].map((match) => match[0])).toEqual(['queue.join(']);
     expect(wiring.match(/registerFactoryTrayHandler\(typing\.send,/g)).toHaveLength(1);
     /* tray-send.ts joins only a send the window's tray IPC made. */
