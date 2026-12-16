@@ -18,6 +18,8 @@ import { useTranslation } from '../../../lib/i18n';
 
    `below` sits above the stage; `footer` sits below it. */
 
+const NO_CLOSE = () => {};
+
 /**
  * @param {{
  *   hint: import('react').ReactNode,
@@ -33,7 +35,7 @@ import { useTranslation } from '../../../lib/i18n';
  * }} props
  */
 export function BrowserFrame({ hint, actions = null, below = null, footer = null, stageRef, onClose, floating = false, extraActions = null, dock = null, children }) {
-  const close = dock ? (dock.collapsed ? () => {} : dock.onToggle) : onClose;
+  const close = dock ? (dock.collapsed ? NO_CLOSE : dock.onToggle) : onClose;
   const { t } = useTranslation('chat');
   useEffect(() => {
     const onKeyDown = (event) => {

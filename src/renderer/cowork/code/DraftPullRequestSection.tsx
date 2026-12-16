@@ -255,21 +255,25 @@ export function DraftPullRequestSection({
   }, [sessionId]);
 
   useEffect(() => { void load(); }, [load, refreshKey]);
-  useEffect(() => {
-    setTitle(taskTitle);
-    setCommitMessage(taskTitle);
-    setBody('');
-    setOverrides({});
-    setLastAttempt([]);
-    setPendingDrafts(null);
-    setPendingAction(null);
-  }, [sessionId, taskTitle]);
-  useEffect(() => setPolicy(deliveryPolicy), [deliveryPolicy]);
-  useEffect(() => {
-    if (!usableGithubConnections.some((item) => item.name === connectionName)) {
-      setConnectionName(usableGithubConnections[0]?.name || '');
+  // Adjusted during render, so a new task never commits a frame of the previous one's draft.
+  const [seen, setSeen] = useState({ sessionId, taskTitle, deliveryPolicy });
+  if (seen.sessionId !== sessionId || seen.taskTitle !== taskTitle || seen.deliveryPolicy !== deliveryPolicy) {
+    setSeen({ sessionId, taskTitle, deliveryPolicy });
+    if (seen.sessionId !== sessionId || seen.taskTitle !== taskTitle) {
+      setTitle(taskTitle);
+      setCommitMessage(taskTitle);
+      setBody('');
+      setOverrides({});
+      setLastAttempt([]);
+      setPendingDrafts(null);
+      setPendingAction(null);
     }
-  }, [connectionName, usableGithubConnections]);
+    if (seen.deliveryPolicy !== deliveryPolicy) setPolicy(deliveryPolicy);
+  }
+  const fallbackConnectionName = usableGithubConnections[0]?.name || '';
+  if (connectionName !== fallbackConnectionName && !usableGithubConnections.some((item) => item.name === connectionName)) {
+    setConnectionName(fallbackConnectionName);
+  }
   const hasPublishedPullRequests = !!plan?.items.some((item) => item.status === 'published');
   useEffect(() => {
     if (!hasPublishedPullRequests) return undefined;

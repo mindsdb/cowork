@@ -11,10 +11,14 @@ export function useGitHubRepositories(connectionName: string, searching: boolean
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
 
-  useEffect(() => {
-    let active = true;
+  const [seen, setSeen] = useState({ connectionName, page, retry });
+  if (seen.connectionName !== connectionName || seen.page !== page || seen.retry !== retry) {
+    setSeen({ connectionName, page, retry });
     setLoading(true);
     setError('');
+  }
+  useEffect(() => {
+    let active = true;
     codingApi.githubRepositories(connectionName, page).then((result) => {
       if (!active) return;
       setItems((previous) => [...new Map([...previous, ...result.items].map((item) => [item.clone_url, item])).values()]);

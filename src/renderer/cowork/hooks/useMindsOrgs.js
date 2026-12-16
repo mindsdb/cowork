@@ -7,6 +7,7 @@ import { purgeOrganizationScopedState } from '../lib/accountLocalState';
 import { clearDraftsForOrganizationSwitch } from '../lib/draftStore';
 import { clearCachedSettings } from '../lib/settingsCache';
 import { clearCachedOrgBranding } from '../lib/orgBrandingCache';
+import { resetDocThemes } from '../lib/docThemesCache';
 
 /**
  * The MindsHub organizations this person belongs to, and which one is active in
@@ -162,6 +163,7 @@ export function useMindsOrgs(accountUser) {
             clearDraftsForOrganizationSwitch();
             clearCachedSettings();
             clearCachedOrgBranding();
+            resetDocThemes();
           }
           /**
            * The reload goes FIRST, and nothing may be put between it and the

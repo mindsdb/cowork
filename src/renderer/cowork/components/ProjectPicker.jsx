@@ -61,13 +61,17 @@ export default function ProjectPicker({
   // autofocus the search input on open so the user can start filtering
   // immediately (also doubles as "tap-to-type" on mobile where there's
   // no keyboard shortcut to open the menu).
-  useEffect(() => {
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
     if (!open) {
       setProjectSearch('');
       setProjectMenuBusy(false);
       setProjectMenuError('');
-      return;
     }
+  }
+  useEffect(() => {
+    if (!open) return undefined;
     const id = requestAnimationFrame(() => {
       projectSearchRef.current?.focus();
     });
