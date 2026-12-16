@@ -1,7 +1,7 @@
 import type { LaunchAnswer } from '../../../../shared/factory-launch';
 import {
-  CLAUDE_EFFORT_LEVELS, ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, START_HARNESSES, WORK_KINDS, harnessOffers,
-  isServiceHarness, proposesFirstAgent, readDraftPr, type AnswerRefusal, type AnsweredPick, type AntonReopenReason, type ClaudeEffortLevel, type DraftPr,
+  CLAUDE_EFFORT_LEVELS, ENGINE_PERMISSION_MODES, EVENT_SOURCES, FLOW_AGENTS, LAUNCH_FAILED_REASONS, PROPOSAL_LAUNCH_MODES, REPORT_WRITTEN_KIND, START_HARNESSES,
+  WORK_KINDS, harnessOffers, isOneOf, isServiceHarness, proposesFirstAgent, readDraftPr, type AnswerRefusal, type AnsweredPick, type AntonReopenReason, type ClaudeEffortLevel, type DraftPr,
   type EnginePermissionMode, type HarnessEffort, type CoordinatorLifecycleKind, type FactoryEventSource, type FlowAgent, type MemoryLevel,
   type ProposalLaunchMode, type StandardKind, type StartHarness, type TrayReopenGoAnswer, type WorkKind, type WorkItemChangeOutcome, type WorkItemChangeRefusal,
 } from '../../../../shared/factory-contract';
@@ -9,6 +9,7 @@ import type { SendReturnCause, SendTypeOutcome } from '../../../../shared/factor
 import type { StartLineHeads } from '../../../../shared/factory-start-line';
 import { HARNESSES } from '../health/coverage';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
+import { PAGE_ACTOR_KINDS, type WrittenVersion } from '../library/pages';
 import type { WorkItem } from '../workItems';
 import type { SuggestedPick } from '../start/suggestedPick';
 
@@ -271,8 +272,10 @@ export interface FactoryAsk {
    * sends marked `by_auto` (useAutoAnswers). Missing for an ask that waits on
    * the user. The window never decides this itself. */
   auto?: AutoAnswer;
-  /** The next agent's kind row uses the user's personal sign-in or provider key. Display only. */
+  /** Why the next agent's kind row holds this Auto start. Display only. */
   auto_start_hold?: AutoStartHold;
+  /** True when a skipped project override would hide the personal row that supplied the pick. */
+  auto_start_hold_personal_row?: boolean;
   /** A typed answer's length. The sidecar keeps the length, never the words. */
   answer_chars?: number | null;
   undoAvailable?: boolean;
@@ -347,7 +350,7 @@ export interface PlanPicks {
 }
 
 /* Mirrored as AutoStartHold in cowork-server's cowork/factory/ask_records.py. */
-export const AUTO_START_HOLDS = ['kind_own_login', 'kind_own_key'] as const;
+export const AUTO_START_HOLDS = ['kind_own_login', 'kind_anton_outside_mindshub'] as const;
 export type AutoStartHold = typeof AUTO_START_HOLDS[number];
 
 /** Mirrored as AutoAnswer's `decision` in cowork-server's
@@ -565,7 +568,7 @@ export type ClaudeAskProposal = Extract<AskProposal, { harness: 'claude_code' }>
 
 /** A proposal the next-agent card shows with its picks: Claude Code on the
  * user's own sign-in, or Codex through the engine. A hand-off's next agent
- * and a Draft's first agent (Start work, PR review) start on Start. A
+ * and a Draft's first agent (Plan, PR review) start on Start. A
  * coordinator's proposal of a later agent (Build, Review, Debug, Answer) on
  * Claude Code shows with `startable` false: that agent starts from the
  * hand-off its work item's current agent sends, and the card's Start turns on
@@ -677,6 +680,56 @@ export function agentProposal(ask: FactoryAsk): AgentProposal | null {
     this build doesn't know reads as none, so no producer's card claims it. */
 export function askSource(value: unknown): FactoryEventSource | null {
   return EVENT_SOURCES.find(source => source === value) ?? null;
+}
+
+/** A `report.written` event: a version a session saved to a Library page,
+ * as cowork-server's ReportWritten event (cowork/factory/events.py) carries
+ * it. `work_item_id` and `source` come from the event's envelope, and the
+ * rest from its data (ReportWrittenData). The work item is the page's, or
+ * the one of an agent started to update the page, which saves under its own
+ * work item. */
+export interface ReportWritten extends Omit<WrittenVersion, 'version'> {
+  work_item_id: string | null;
+  /** The event's producer; null when the frame names none, or one this build doesn't know (askSource). */
+  source: FactoryEventSource | null;
+  page_id: string;
+  /** The page's kind, such as `findings`, or `note` for an append to a work
+   * item's description; null when the frame names none. */
+  report_kind: string | null;
+  /** The version the save made; null on an event stored before events carried versions. */
+  version: number | null;
+}
+
+/* A page version: a whole number from 1. */
+function isPageVersion(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) >= 1;
+}
+
+/* A field that may be left out or null, else a non-empty string. */
+function optionalText(value: unknown): value is string | null | undefined {
+  return value == null || (typeof value === 'string' && value !== '');
+}
+
+/** The `report.written` event a stream frame carries, or null when the frame
+ * is of another kind or its fields don't match ReportWritten, which every
+ * reader then ignores: a frame whose data isn't an object or names no page,
+ * and a work item, a kind or a version of the wrong type. A
+ * `concurrent_actor` this build doesn't know, as from an older or newer
+ * sidecar, reads as null, so the page says only that two saves raced. */
+export function parseReportWritten(frame: unknown): ReportWritten | null {
+  if (typeof frame !== 'object' || frame === null) return null;
+  const { kind, work_item_id: workItem, source, data } = frame as Record<string, unknown>;
+  if (kind !== REPORT_WRITTEN_KIND || typeof data !== 'object' || data === null || Array.isArray(data)) return null;
+  const {
+    page_id: page, report_kind: reportKind, version, concurrent_with: raced, concurrent_actor: actor, actor_name: actorName,
+  } = data as Record<string, unknown>;
+  if (typeof page !== 'string' || !page || !optionalText(workItem) || !optionalText(reportKind)
+    || !(version == null || isPageVersion(version)) || !(raced == null || isPageVersion(raced))) return null;
+  return {
+    work_item_id: workItem ?? null, source: askSource(source), page_id: page, report_kind: reportKind ?? null,
+    version: version ?? null, concurrent_with: raced ?? null, concurrent_actor: isOneOf(PAGE_ACTOR_KINDS, actor) ? actor : null,
+    actor_name: typeof actorName === 'string' && actorName ? actorName : null,
+  };
 }
 
 /** The open hand-off a coordinator's proposal of a later agent starts through:

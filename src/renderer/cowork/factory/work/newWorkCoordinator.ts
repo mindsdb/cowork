@@ -6,7 +6,7 @@ import { authFetch, BASE } from '../../api';
  * "Use a coordinator for new work", from the sidecar's user settings through
  * the Factory route (cowork-server's new_work_coordinator.py). On until the
  * user turns it off: with it on, the Start box starts the Cowork project's
- * coordinator, or resumes a Stopped one, before Start work.
+ * coordinator, or resumes a Stopped one, before Plan.
  */
 /* Read at request time, as the other Factory requests do. */
 const url = () => new URL(FACTORY_NEW_WORK_COORDINATOR_PATH, new URL(BASE, window.location.href)).href;

@@ -27,7 +27,6 @@ import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } fro
 import { skillLines } from '../skills/skillLayerLabels';
 import { useSkillDependenciesSupported } from '../skills/skillDependencies';
 import { useSkillLayers } from '../skills/useSkillLayers';
-import { useOpenFactoryProjectKinds } from '../projectSettings/FactoryProjectSettings';
 
 export interface ProposalRecovery {
   record: LaunchOpening;
@@ -51,7 +50,7 @@ export type AnswerAsk = (askId: string, body: AskAnswer, shownChecks?: ShownChec
   codexCheckouts?: readonly CodexCheckout[]) => Promise<void | LaunchResult>;
 
 export function ProposalStart({ ask, proposal, startable: offeredStart, route, projectId, ready, onAnswer, onStarted, onStartRefused, onOutcome, onNotNow,
-  recovery, refusalNote, startOff, models, modelMeta, details }: StartCatalog & {
+  recovery, refusalNote, startOff, underStart, models, modelMeta, details }: StartCatalog & {
   ask?: FactoryAsk;
   proposal: Omit<FactoryStartPick, 'harness'> & { flow_agent: FlowAgent; work_kind?: WorkKind; part_label?: string; harness?: string; start_line?: string;
     start_line_heads?: StartLineHeads; repositories?: readonly SelectedRepository[] };
@@ -78,13 +77,15 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   /** Keeps Start off for a reason the caller shows, such as a work item
    * page's stale line while the Inbox's stream is down. */
   startOff?: boolean;
+  /** What the card draws right under its Start box, such as a hand-off's
+   * folded summary (HostedStartComposer). */
+  underStart?: ReactNode;
   /** The card in Details: the checks go in the Before tab and the action row
    * at the popup's foot (HostedStartComposer). */
   details?: StartDetails;
 }) {
   const { t } = useTranslation('factory');
   const { t: writer } = useTranslation('factoryLibrary');
-  const openProjectKinds = useOpenFactoryProjectKinds();
   const [edited, setEdited] = useState<FactoryStartPick | null>(null);
   const [editedLine, setEditedLine] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState('');
@@ -185,7 +186,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
      Project. None on a harness the skills don't reach, such as a Codex tab,
      and none until the read answers. */
   const hasDependencies = useSkillDependenciesSupported();
-  const skillLayers = useSkillLayers({ projectId, enabled: later && shown && startable });
+  const skillLayers = useSkillLayers({ projectId, enabled: later && shown && startable && !hasDependencies });
   const agentSkills = later && !hasDependencies && skillLayers.load.status === 'ready'
     ? skillLines(skillLayers.load.layers, projectId, proposal.flow_agent, workKind, shownHarness) : [];
   /* This card's config_unreadable launch refusals, counted, so each new one
@@ -336,10 +337,6 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
      words, which the sidecar records for the picked harness at the go. A
      coordinator's proposal that carries no name shows the role. */
   const offered = ask?.proposal;
-  const handoffAsk = routed ? route : ask;
-  const startHold = handoffAsk?.state === 'open' ? handoffAsk.auto_start_hold : undefined;
-  const heldKind = handoffAsk?.proposal?.work_kind;
-  const kindName = heldKind && t('startBox.kindLabels.' + heldKind);
   /* In Details they lead the Before tab, inside the composer. */
   const lead = <>
     {!hostedPermissionChanged && ask?.launch_failure_reason !== 'mindshub_cost_records_pending'
@@ -349,13 +346,6 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
     </p>}
   </>;
   return <>
-    {startHold && heldKind && handoffAsk && <p className="m-0 text-sm text-ink-2">
-      {t('launch.autoStartHold.' + startHold, { agent, kind: kindName })}{' '}
-      {openProjectKinds && <button type="button" className="factory-launch-checks__action"
-        onClick={() => openProjectKinds(handoffAsk.project_id, heldKind)}>
-        {t('launch.autoStartHold.openKind', { kind: kindName })}
-      </button>}
-    </p>}
     {!details && lead}
     {/* A routed Start launches in the hand-off's checkouts, which a work item's
         repository change updates on the hand-off alone. */}
@@ -369,7 +359,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
       settingsFixed={settingsFixed}
       pick={pick} onPick={choosePick} freezePick={held || Boolean(approved)} savedPick={held || approved ? 'approval' : undefined} onStart={start}
       handoff={later ? { flowAgent: proposal.flow_agent, startLine: line, onNotNow, canDefer: ready, suggested } : undefined}
-      details={details}
+      underStart={underStart} details={details}
       summary={!startable ? <>{details && lead}<p role="note">{t('asks.laterAgentWaits', { agent })}</p></> : <>
         {details && lead}
         {needsAutoClick && <p role="note">{t('launch.refusals.go_auto_skips_asks')}</p>}

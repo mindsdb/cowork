@@ -28,7 +28,7 @@ export interface FactoryProjectSettingsSources {
   /** Opens Cowork's Skills page, on the skill with this label when one is
    *  given, and with its Adapt dialog open when `adapt` asks. */
   onOpenSkills: (label?: string, options?: SkillsLibraryRequestOptions) => void;
-  onOpenProjectKinds?: (projectId: string, focusKind?: WorkKind) => void;
+  onOpenProjectKinds?: (projectId: string | null, focusKind?: WorkKind) => void;
   /** Closes Settings and shows Factory. The skill view waits while either
    *  covers it (App's `suspended`), so opening a skill from Settings' Kinds
    *  of work calls this first. */

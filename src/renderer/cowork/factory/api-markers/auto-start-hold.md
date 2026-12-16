@@ -1,1 +1,1 @@
-An open next-agent ask can carry auto_start_hold when its kind row uses the person's sign-in or provider key. The value explains why the ask waits and gives Cowork a reason to open that row's harness picker.
+An open next-agent ask can carry auto_start_hold when its kind row selected a personal sign-in, or selected Anton and Anton currently runs outside MindsHub. auto_start_hold_personal_row directs the settings action to the personal row when an unusable project override hides it.

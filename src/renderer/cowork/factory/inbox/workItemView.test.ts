@@ -12,7 +12,7 @@ import {
 
 const ID = workItemUuid(12);
 
-/* "Add retry to the sync job": Start work done, Build waiting on its plan
+/* "Add retry to the sync job": Plan done, Build waiting on its plan
    review, an Anton agent idle. */
 const startWork = agent('start', ID, { name: 'Start work', flow_agent: 'start_work', group: 'ended', state: 'done',
   launched_at: minutesAgo(80), state_since: minutesAgo(40) });
@@ -177,7 +177,7 @@ describe('the agents grouped by state', () => {
     });
   });
 
-  /* The sidecar keeps a Start work's draft sign-off open when its process
+  /* The sidecar keeps a Plan's draft sign-off open when its process
      ends or fails, and holds no agent in an inactive state. */
   it('reads Done or Failed for a Start work that ended or failed with its draft sign-off still open', () => {
     const ended = agent('ended', ID, { flow_agent: 'start_work', group: 'ended', state: 'done' });

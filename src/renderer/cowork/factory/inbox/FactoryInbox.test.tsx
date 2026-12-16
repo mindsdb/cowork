@@ -240,6 +240,20 @@ describe('the side bar', () => {
       expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
     });
 
+    it('announces changed skill warnings when Auto kept the Start and the saved opening cannot be read', async () => {
+      vi.mocked(authFetch).mockResolvedValue(json({ detail: 'unavailable' }, 503));
+      const started = vi.fn();
+      const answer = vi.fn();
+      const refusal = { code: 'go_refused', go: 'skill_warnings_changed' } as const;
+      const kept = new Map([[askProjectionKey(offer), { ask: offer, refusal }]]);
+      render(<FactoryAskCards asks={[]} retainStarts autoStarts={{ kept, answered: vi.fn(), started }}
+        onAnswer={answer} onOpenTerminal={() => {}} />);
+      const explanation = await screen.findByText('The skill warnings changed. Review the updated warnings before starting again.');
+      expect(explanation.closest('[role="alert"]')).toBeVisible();
+      expect(answer).not.toHaveBeenCalled();
+      expect(started).not.toHaveBeenCalled();
+    });
+
     it.each([
       ['the sidecar holds no go for the ask, as when it closed another way', null],
       ['the go is for another opening of the ask', { ...savedGo, opened_seq: 40 }],

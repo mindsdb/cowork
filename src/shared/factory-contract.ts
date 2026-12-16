@@ -225,7 +225,7 @@ export const GO_REFUSALS = [
   'go_cancelled', 'mcp_shim_unavailable', 'go_changed', 'engine_start_failed', 'engine_worktree_not_ready',
   'folder_busy', 'project_not_found', 'coordinator_running', 'extra_folder_unavailable', 'mindshub_cost_records_pending',
   'anton_too_old', 'anton_git_source_unwritable', 'anton_port_name_not_supported', 'anton_worktree_not_ready', 'anton_start_failed',
-  'skill_unavailable', 'skill_missing', 'skill_cycle', 'team_sources_unreadable',
+  'skill_unavailable', 'skill_warnings_changed', 'skill_missing', 'skill_cycle', 'skill_files_unsupported', 'skill_paging_required', 'team_sources_unreadable',
 ] as const;
 export type GoRefusal = (typeof GO_REFUSALS)[number];
 
@@ -349,6 +349,19 @@ export interface AnswerReceipt {
    effort and Ultracode can't be saved for the agent's next start. Nothing
    was sent, and the plan's ask stays open. */
 export const PLAN_RESTART_UNAVAILABLE = 'plan_restart_unavailable';
+
+/* Mirrored as START_DRAFT_SIGN_OFF_REFUSALS in cowork-server's
+   cowork/factory/contract.py. The 409 `reason` of Start work's Sign off when
+   the work item's description can't take the signed draft: the description's
+   file isn't text, became a link, is past the Library's size limit or can't
+   be read, the draft would take the description past that limit
+   (`invalid_argument`), or the work item has no description page
+   (`not_found`). Nothing of the answer stays, and the sign-off stays open.
+   The ask card words each code (FactoryAskCard.tsx). */
+export const START_DRAFT_SIGN_OFF_REFUSALS = [
+  'page_file_not_text', 'page_file_link', 'page_file_too_large', 'invalid_argument', 'page_file_unreadable', 'not_found',
+] as const;
+export type StartDraftSignOffRefusal = (typeof START_DRAFT_SIGN_OFF_REFUSALS)[number];
 
 /* Mirrored as AUTO_DECLINED in cowork-server's cowork/factory/auto_mode.py:
    the 409 `reason` of an answer marked `by_auto` that isn't the one Auto
@@ -582,6 +595,8 @@ export type TelemetryChoice = (typeof TELEMETRY_CHOICES)[number];
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. */
 export interface GoCheckRequest {
+  readonly skill_paging?: boolean;
+  readonly skill_warning_revision?: string;
   readonly harness?: StartHarness;
   readonly allow_failed_setup?: boolean;
   readonly ask_id: string;
@@ -742,6 +757,8 @@ export interface GoCheckPick {
   /* memory.md's text, composed by the sidecar: the user's memory, then the
      standards the agent takes. */
   readonly memory_md: string;
+  readonly memory_without_plugin?: string;
+  readonly start_line_without_plugin?: string;
   /* The memory folder Claude Code takes for the launch's project: the
      project's own, else the user's default, else null. Absolute. A Claude
      Code launch writes it as autoMemoryDirectory in settings.json; a Codex
@@ -835,6 +852,7 @@ export type CoworkTools = (typeof COWORK_TOOLS)[number];
 /* Mirrored in cowork-server's cowork/factory/contract.py. Identifies the original launch on a retry. */
 export const PROJECT_SKILLS_OFF_HEADER = 'X-Cowork-Project-Skills-Off';
 export const LAUNCH_SEQ_HEADER = 'X-Cowork-Launch-Seq';
+export const SKILL_PAGING_HEADER = 'X-Cowork-Skill-Paging';
 
 /* Mirrored in cowork-server's cowork/streaming/turn_observers.py. The
    Inbox list and a work item's page send it as ANSWER_SOURCE_INBOX on
@@ -959,7 +977,7 @@ export type RelaunchIntent = (typeof RELAUNCH_INTENTS)[number];
 export const RELAUNCH_REFUSALS = [
   'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
   'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable', 'extra_folder_unavailable',
-  'mindshub_cost_records_pending', 'skill_unavailable', 'skill_missing', 'skill_cycle', 'team_sources_unreadable',
+  'mindshub_cost_records_pending', 'skill_unavailable', 'skill_missing', 'skill_cycle', 'skill_files_unsupported', 'skill_paging_required', 'team_sources_unreadable',
   'reopen_unavailable', 'go_used',
 ] as const;
 export type RelaunchRefusal = (typeof RELAUNCH_REFUSALS)[number];
@@ -1007,6 +1025,7 @@ export interface RestorableTabs {
    the new launch, as the go check's request does. */
 export interface RelaunchRequest {
   readonly intent: RelaunchIntent;
+  readonly skill_paging?: boolean;
   /** The payer explicitly selected on the failed or interrupted Claude tab. */
   readonly launch_mode?: 'own_login' | 'mindshub';
   readonly harness_version: string | null;
@@ -1046,6 +1065,7 @@ interface RelaunchAnswerFields {
      a /clear, with no turn since. True starts a fresh session. */
   readonly conversation_empty: boolean;
   readonly memory_md: string;
+  readonly memory_without_plugin?: string;
   /* As GoCheckPick's, read again at the relaunch. */
   readonly auto_memory_directory: string | null;
   readonly plugin_skills: readonly PluginSkill[];
@@ -1524,6 +1544,7 @@ export interface FactorySessionSkills {
 }
 
 export interface FactorySkillPreview {
+  readonly warning_revision?: string | null;
   readonly roots: readonly string[];
   readonly skills: readonly (Omit<FactoryPinnedSkill, 'version'> & {
     readonly version: string | null;
@@ -1782,6 +1803,14 @@ export const FACTORY_LIBRARY_PAGES_PATH = '/api/v1/factory/library/pages';
 
 /** Mirrored in cowork/factory/contract.py. Titles count Unicode code points. */
 export const LIBRARY_MAX_TITLE_CHARS = 512;
+
+/* The kind of the event the sidecar appends for each version a session saves
+   to a Library page: a report an agent writes, and an agent's append to a
+   work item's note, whose `report_kind` is `note`. Mirrored as the `kind` of
+   ReportWritten in cowork-server's cowork/factory/events.py, which keeps no
+   constant of its own for it. The event's data names the page and the
+   version (WrittenVersion in src/renderer/cowork/factory/library/pages.ts). */
+export const REPORT_WRITTEN_KIND = 'report.written';
 
 /** The same window and store bound the attachment and its page. */
 export const FACTORY_LIBRARY_ATTACHMENT_PATH = FACTORY_LIBRARY_PAGES_PATH + '/attachment';
@@ -3756,7 +3785,7 @@ export interface FactoryStartRequest {
   readonly request_id: string;
   readonly project_id: string;
   readonly text: string;
-  /** Null when the user picked no kind: Start work then picks one as it
+  /** Null when the user picked no kind: Plan then picks one as it
    *  hands off. */
   readonly work_kind: WorkKind | null;
   readonly pick: FactoryStartPick;
@@ -3888,7 +3917,7 @@ export interface FactoryFirstStart {
   /** True for the opening approved in the work item's original create transaction. */
   original_opening: boolean;
   launch_failure_reason?: string | null;
-  /** Null for a work item started with no kind, whose first agent is Start work. */
+  /** Null for a work item started with no kind, whose first agent is Plan. */
   work_kind: WorkKind | null;
   flow_agent: FirstAgent;
   state: 'open' | 'approved' | 'used';

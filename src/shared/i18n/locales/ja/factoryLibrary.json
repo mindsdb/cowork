@@ -392,7 +392,7 @@
     "unknown": "作成者のコンテキストを確認できませんでした。メモは送信できます。",
     "reconnecting": "再接続中… {time} 時点",
     "context": "作成者のコンテキスト",
-    "start": "作業を開始",
+    "start": "作業開始",
     "typedChat": "Anton のチャットに入力しました",
     "waitingAnswer": "{agent} での回答を待っています。",
     "unavailable": "この作成者は利用できません。",

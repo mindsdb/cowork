@@ -118,7 +118,7 @@
     "startLine": "Istruzione di avvio",
     "noReport": "Nessun rapporto scritto",
     "notNow": "Non ora",
-    "signOff": "Approva",
+    "signOff": "Dai il benestare",
     "sendBack": "Rimanda indietro",
     "note": "Nota per la prossima esecuzione",
     "rerun": "Esegui di nuovo",
@@ -424,6 +424,14 @@
       "answeredSentence": "Tu: {answer} Riportato nel risultato.",
       "closed": "Questa domanda è già chiusa.",
       "fileRefused": "Cowork non può scrivere nel file di questo risultato. Apri il risultato per controllarlo."
+    },
+    "draftRefusals": {
+      "page_file_not_text": "Il file della descrizione di questa attività non è testo UTF-8 valido, quindi Approva non può aggiungervi la bozza. Correggi o sostituisci il file, poi approva di nuovo.",
+      "page_file_link": "Il file della descrizione di questa attività è un collegamento simbolico, quindi Approva non può aggiungervi la bozza. Sostituisci il collegamento con il file, poi approva di nuovo.",
+      "page_file_too_large": "Il file della descrizione di questa attività supera {limit} MB, quindi Approva non può aggiungervi la bozza. Accorcia la descrizione, poi approva di nuovo.",
+      "invalid_argument": "Con la bozza aggiunta, la descrizione di questa attività supererebbe {limit} MB, quindi Approva non può aggiungervi la bozza. Accorcia la descrizione e approva di nuovo, oppure rimanda indietro la bozza per averne una più breve.",
+      "page_file_unreadable": "Cowork non riesce a leggere il file della descrizione di questa attività, quindi Approva non può aggiungervi la bozza. Correggi i permessi del file o sostituiscilo, poi approva di nuovo.",
+      "not_found": "Questa attività non ha una pagina di descrizione, quindi Approva non può aggiungervi la bozza."
     },
     "anton": {
       "asks": "Anton chiede: {question}",
@@ -771,18 +779,18 @@
   "agent": {
     "position": "Agente {position} di {total}",
     "signOffStep": {
-      "open": "Approvazione, in attesa di te. Apri l’approvazione.",
-      "signedOff": "Approvato {time}"
+      "open": "Benestare, in attesa di te. Apri il benestare.",
+      "signedOff": "Benestare dato {time}"
     },
     "continue": {
       "label": "Continua {agent}",
-      "head": "Hai approvato ({time}) e {agent} non ha ancora iniziato il turno successivo.",
-      "line": "Continua invia a {agent} la riga che invia un’approvazione, così inizia il turno successivo.",
+      "head": "Hai dato il benestare ({time}) e {agent} non ha ancora iniziato il turno successivo.",
+      "line": "Continua invia a {agent} la riga che invia un benestare, così inizia il turno successivo.",
       "button": "Continua",
       "failed": "Continua non ha raggiunto {agent}. Riprova.",
-      "notDue": "{agent} è già andato avanti dopo la tua approvazione, quindi Continua non ha nulla da inviare.",
-      "onItsWay": "La riga di approvazione sta arrivando a {agent}. Se {agent} non parte a breve, riprova.",
-      "queued": "La riga di approvazione attende nella coda di {agent}, sotto il suo Terminale."
+      "notDue": "{agent} è già andato avanti dopo il tuo benestare, quindi Continua non ha nulla da inviare.",
+      "onItsWay": "La riga del benestare sta arrivando a {agent}. Se {agent} non parte a breve, riprova.",
+      "queued": "La riga del benestare attende nella coda di {agent}, sotto il suo Terminale."
     },
     "messages": "Messaggi",
     "terminalUnavailable": "Il Terminale di questo agente non è disponibile.",
@@ -961,7 +969,7 @@
     },
     "autoStartHold": {
       "kind_own_login": "Auto è in attesa di avviare {agent}. Al momento del passaggio, l’ambiente per {kind} usava il tuo account personale.",
-      "kind_own_key": "Auto è in attesa di avviare {agent}. Al momento del passaggio, l’ambiente per {kind} usava la tua chiave del provider.",
+      "kind_anton_outside_mindshub": "Auto è in attesa di avviare {agent}. Nella riga di {kind} era selezionato Anton, che al momento viene eseguito al di fuori di MindsHub.",
       "openKind": "Apri le impostazioni dell’ambiente per {kind}"
     },
     "refusals": {
@@ -994,7 +1002,7 @@
       "go_auto_skips_asks": "La modalità Auto potrà avviare Claude su MindsHub quando Cowork avrà verificato che le impostazioni del progetto consentono le richieste nella posta in arrivo.",
       "goAutoSkipsAsksAnton": "La modalità Auto potrà avviare {agent} su Anton quando l’approvazione delle scritture di Anton tratterrà ogni scrittura per una scheda nella posta in arrivo.",
       "go_auto_own_login": "Auto non avvia un agente con il tuo accesso Claude personale. Fai clic su Avvia per lanciare {agent}.",
-      "goAutoOwnLoginAnton": "Auto non avvia un agente su Anton con la tua chiave del provider. Fai clic su Avvia per lanciare {agent}.",
+      "goAutoOwnLoginAnton": "Anton viene eseguito al di fuori di MindsHub. Fai clic su Avvia per avviare {agent}.",
       "go_unsupported": "Questa build lancia solo Claude con il tuo accesso personale in una scheda di Cowork.",
       "go_unanswered": "Il servizio di Cowork non ha risposto, quindi {agent} non è partito.",
       "sidecar_outdated": "Il servizio di Cowork è più vecchio di questa app. Esci da Cowork e riaprilo per aggiornarlo, poi riavvia l’agente.",
@@ -1002,6 +1010,9 @@
       "launch_failed": "{agent} non è partito: {reason}.",
       "project_not_found": "Questo progetto Cowork non esiste più, quindi {agent} non si è avviato.",
       "coordinator_running": "{agent} è già in esecuzione per questo progetto.",
+      "skill_warnings_changed": "Gli avvisi sulle competenze sono cambiati. Controlla gli avvisi aggiornati prima di riavviare l’agente.",
+      "skill_files_unsupported": "Una scheda Codex può copiare fino a 256 file di supporto UTF-8 per competenza in percorsi distinti e supportati. Aggiorna i file della competenza o scegli il motore Codex.",
+      "skill_paging_required": "Aggiorna Cowork per caricare tutte le competenze di questo agente.",
       "skill_unavailable": "{agent} non può avviarsi: una competenza che usa dalla tua libreria delle Competenze, da un’origine del team nella Libreria delle competenze della modalità Codice o dalle competenze gestite della tua organizzazione supera 8 MB o non può essere letta. Correggi o disattiva quella competenza, poi riprova.",
       "skillUnavailableYours": "{agent} non può avviarsi: {skill}, una competenza della tua libreria delle Competenze, supera 8 MB o non può essere letta. Correggila o disattivala nella libreria delle Competenze, poi riprova.",
       "skillUnavailableTeam": "{agent} non può avviarsi: {skill}, una competenza dell’origine del team {source}, supera 8 MB o non può essere letta. Correggila in quell’origine, o toglila da questo progetto nella Libreria delle competenze della modalità Codice, poi riprova.",
@@ -1029,7 +1040,7 @@
       "branch_missing": "Cowork non ha creato il branch dell’elemento di lavoro prima di questo avvio",
       "port_name_reserved": "un nome di porta del progetto sostituirebbe una variabile necessaria all’agente",
       "permission_changed": "la modalità di autorizzazione del progetto Code è cambiata dopo che questa scheda l’ha mostrata",
-      "own_login_changed": "il suo ambiente di esecuzione ora usa il tuo accesso o la tua chiave personale, e Auto non vi avvia agenti. Avvialo tu",
+      "own_login_changed": "il suo ambiente di esecuzione ora è al di fuori di MindsHub. Fai clic su Avvia per avviarlo",
       "sideload_unconfirmed": "partirebbe senza le competenze e gli strumenti di Cowork, e questo avvio non ha mostrato il motivo. Fai clic su Avvia per vedere l’avviso",
       "extra_folder_unavailable": "una delle cartelle aggiuntive del progetto manca, è stata spostata o non è leggibile"
     },
@@ -1726,9 +1737,9 @@
       "deny": "Negato",
       "start": "Avviato",
       "not_now": "Non ora",
-      "sign_off": "Approvato",
+      "sign_off": "Benestare dato",
       "send_back": "Rimandato indietro",
-      "plan_accepted": "Piano approvato",
+      "plan_accepted": "Approvato",
       "rerun": "Eseguito di nuovo",
       "approve_review_edits": "Modifiche approvate",
       "keep": "Mantenuto",

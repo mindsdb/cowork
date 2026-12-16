@@ -7,6 +7,7 @@ import { ToastProvider } from '../../components/ui/Toast';
 import type { TraySendRow, WorkItemEvent } from '../../../../shared/factory-contract';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import type { FactoryAsk } from '../asks/types';
+import type { LibraryWrites } from '../asks/useFactoryAsks';
 import { WorkItemDescription } from '../library/LibraryPage';
 import { clearPageDraft, flushPageDrafts } from '../library/pageDraft';
 import type { PageSave, PageSummary, PageVersion } from '../library/pages';
@@ -143,7 +144,12 @@ describe("the work item page in Linear's layout", () => {
     work_item_title: null, head_version: 1, updated_at: minutesAgo(5), read_at: null, asked: null, trashed_at: null,
     file_missing: false };
 
-  function page(props: Partial<Parameters<typeof WorkItemPage>[0]> = {}, fields: Partial<InboxWorkItem> = {}, openAsks: FactoryAsk[] = [planAsk]) {
+  /* The page over the Inbox's load, whose `fileRead` counts the reads after
+     which any Library file may differ, and whose `libraryWrites` counts the
+     reads after a `report.written` event by the work item and the page it
+     named. */
+  function shown(props: Partial<Parameters<typeof WorkItemPage>[0]> = {}, fields: Partial<InboxWorkItem> = {}, openAsks: FactoryAsk[] = [planAsk],
+    fileRead = 1, libraryWrites?: LibraryWrites) {
     const state: InboxSnapshot = snapshot({
       work_items: [workItem(12, { id: ID, title: 'Add retry to the sync job', branch: BRANCH, work_kind: 'feature', flow_step: 'build',
         sources: [{ provider: 'linear', ref: 'NW-128', url: 'https://linear.app/northwind/issue/NW-128' }],
@@ -154,11 +160,20 @@ describe("the work item page in Linear's layout", () => {
         { session_id: 'start', usd_priced: 620_000, unpriced_requests: 0, usd_list: null, working_seconds: 2280, served_by: [], cost_unavailable: false },
       ],
     });
-    vi.mocked(useWorkItemPages).mockReturnValue({ value: [finding], failed: false, retry: vi.fn() });
-    const load = { snapshot: state, loading: false, failed: false, stale: false, retry: vi.fn(), fileRead: 1 } as unknown as Parameters<typeof WorkItemPage>[0]['load'];
-    return render(<WorkItemPage entry={buildEntries(state)[0]} load={load} titleOf={() => undefined} models={undefined}
-      asks={<section aria-label="Plan review">Approve the plan</section>} {...props} />);
+    const load = { snapshot: state, loading: false, failed: false, stale: false, retry: vi.fn(), fileRead, libraryWrites } as unknown as Parameters<typeof WorkItemPage>[0]['load'];
+    return <WorkItemPage entry={buildEntries(state)[0]} load={load} titleOf={() => undefined} models={undefined}
+      asks={<section aria-label="Plan review">Approve the plan</section>} {...props} />;
   }
+
+  function page(...given: Parameters<typeof shown>) {
+    vi.mocked(useWorkItemPages).mockReturnValue({ value: [finding], failed: false, retry: vi.fn() });
+    return render(shown(...given));
+  }
+
+  /* A version of the work item's note that the session `id` saved `minutes` ago. */
+  const version = (n: number, id: string, minutes: number, more: Partial<PageVersion> = {}): PageVersion => ({
+    page_id: 'note', version: n, sha256: 'v' + n, base_version: n - 1, actor: { kind: 'session', id }, summary: null, restored_from: null,
+    created_at: minutesAgo(minutes), ...more });
 
   it('shows the title, then the ticket and the agent count, then the state once with its dot', () => {
     page();
@@ -507,9 +522,6 @@ describe("the work item page in Linear's layout", () => {
   });
 
   it('labels each block an agent added to the description with its agent and age, from its version', () => {
-    const version = (n: number, id: string, minutes: number, more: Partial<PageVersion> = {}): PageVersion => ({
-      page_id: 'note', version: n, sha256: 'v' + n, base_version: n - 1, actor: { kind: 'session', id }, summary: null, restored_from: null,
-      created_at: minutesAgo(minutes), ...more });
     vi.mocked(useDescriptionChanges).mockReturnValue({ value: [
       { version: version(5, 'build', 12, { actor_name: 'build-3f9a' }), blocks: ['- Keep the timeout.', 'Log each wait.'] },
       { version: version(4, 'gone', 30, { actor_name: 'Review' }), blocks: ['Older words.'] },
@@ -526,6 +538,162 @@ describe("the work item page in Linear's layout", () => {
       { line: 'Older words.', label: 'Review, 30 min ago:' }, { line: 'From this morning.', label: 'Build, 3 h ago:' },
       { line: 'From yesterday.', label: 'Review, 1 d ago:' },
     ]);
+  });
+
+  /* Each version an agent saves to the note carries its session, and the
+     sidecar adds the name and the flow agent of the launch that held that
+     session, also for a launch on no work item, as the coordinator's is. */
+  it("labels an agent's append, Plan's signed-off draft and the coordinator's append each with its agent's name", () => {
+    vi.mocked(useDescriptionChanges).mockReturnValue({ value: [
+      /* The project's coordinator is no agent of the work item, so no row of
+         the work item's agents names it: the version's own launch does. */
+      { version: version(5, 'coordinator-1', 2, { actor_name: 'coordinator-general', actor_flow_agent: 'coordinator' }),
+        blocks: ['Blocked on the schema change.'] },
+      /* One of the work item's agents, by its row among them. */
+      { version: version(4, 'build', 12, { actor_name: 'build-3f9a', actor_flow_agent: 'build' }), blocks: ['- Keep the timeout.'] },
+      /* The draft the user signed off, whose version's actor is Start work's session. */
+      { version: version(3, 'start', 40, { actor_name: 'start-work-3f9a', actor_flow_agent: 'start_work' }),
+        blocks: ['Add a retry with a backoff to the sync job.', '- Retry three times.'] },
+      /* A coordinator the sidecar names only by its launch, with no flow
+         agent, as a sidecar older than the field does: the launch's name. */
+      { version: version(2, 'coordinator-0', 50, { actor_name: 'coordinator-general' }), blocks: ['Split from the import work.'] },
+      /* A session the sidecar has no name for. */
+      { version: version(1, 'unknown', 55), blocks: ['First words.'] },
+    ], failed: false, retry: vi.fn() });
+    const labels = vi.fn();
+    vi.mocked(WorkItemDescription).mockImplementation(props => { labels(props.blockLabels); return <></>; });
+    page({}, { notes_page_id: 'note' });
+    expect(labels).toHaveBeenLastCalledWith([
+      { line: 'Blocked on the schema change.', label: 'Coordinator, 2 min ago:' },
+      { line: '- Keep the timeout.', label: 'Build, 12 min ago:' },
+      { line: 'Add a retry with a backoff to the sync job.', label: 'Plan, 40 min ago:' },
+      { line: '- Retry three times.', label: 'Plan, 40 min ago:' },
+      { line: 'Split from the import work.', label: 'coordinator-general, 50 min ago:' },
+      { line: 'First words.', label: 'An agent, 55 min ago:' },
+    ]);
+  });
+
+  /* The page's own description reads and the Library's reader, in place of
+     this file's mocks, over a sidecar that holds the note and its versions. */
+  it("reads the description again when the Inbox reports a Library change, and shows an agent's append under its name", async () => {
+    const reads = await vi.importActual<typeof import('./useWorkItemReads')>('./useWorkItemReads');
+    const library = await vi.importActual<typeof import('../library/LibraryPage')>('../library/LibraryPage');
+    vi.mocked(useDescriptionChanges).mockImplementation(reads.useDescriptionChanges);
+    vi.mocked(WorkItemDescription).mockImplementation(library.WorkItemDescription);
+    /* The user's own words, which take no label. */
+    const stored = [{ ...version(1, 'owner', 40, { actor: { kind: 'user', id: 'owner' } }), body_markdown: 'Retry the sync job.' }];
+    const noteReads: string[] = [];
+    vi.mocked(authFetch).mockImplementation(async url => {
+      const [path, list, number] = new URL(url).pathname.match(/\/factory\/library\/pages\/note(\/versions(?:\/(\d+))?)?$/) ?? [];
+      /* Every other read of the page waits, as the account line's does. */
+      if (!path) return new Promise<Response>(() => {});
+      noteReads.push(number ? 'version ' + number : list ? 'versions' : 'page');
+      const head = stored[stored.length - 1];
+      const answer = number ? stored[Number(number) - 1]
+        : list ? { versions: stored.map(({ body_markdown: _body, ...listed }) => listed).reverse() }
+        : { ...finding, page_id: 'note', kind: 'note', title: 'Add retry to the sync job', head_version: head.version, version: head.version,
+          body_markdown: head.body_markdown, file_state: 'ok' };
+      return new Response(JSON.stringify(answer));
+    });
+    const onOpenPage = vi.fn();
+    const view = page({ onOpenPage }, { notes_page_id: 'note' });
+    const card = (await screen.findByText('Retry the sync job.')).closest('section') as HTMLElement;
+    await waitFor(() => expect(noteReads).toEqual(expect.arrayContaining(['page', 'versions'])));
+    expect(card.querySelector('strong')).toBeNull();
+
+    /* Build appends. Until the Inbox reports the change, nothing reads again. */
+    stored.push({ ...version(2, 'build', 2, { actor_name: 'build-3f9a', actor_flow_agent: 'build' }),
+      body_markdown: 'Retry the sync job.\n\nKeep the timeout at 30 seconds.' });
+    const before = noteReads.length;
+    view.rerender(shown({ onOpenPage }, { notes_page_id: 'note' }, [planAsk], 1));
+    expect(noteReads).toHaveLength(before);
+    expect(within(card).queryByText('Keep the timeout at 30 seconds.')).toBeNull();
+
+    view.rerender(shown({ onOpenPage }, { notes_page_id: 'note' }, [planAsk], 2));
+    const label = await within(card).findByText('Build, 2 min ago:');
+    expect(label.tagName).toBe('STRONG');
+    expect(label.closest('p')).toHaveTextContent('Build, 2 min ago: Keep the timeout at 30 seconds.');
+    expect(within(card).getByText('Retry the sync job.')).toBeVisible();
+    expect(card.querySelectorAll('strong')).toHaveLength(1);
+    /* The read after the change gets the page, the version list and the
+       bodies of the append and of the version it added to. */
+    expect(noteReads.slice(before).sort()).toEqual(['page', 'version 1', 'version 2', 'versions']);
+  });
+
+  /* The page's own reads and the Library's reader, in place of this file's
+     mocks, over a sidecar whose list holds the finding `f1` and whose note
+     holds one version. Answers the reads the page makes, in order. */
+  async function libraryReadsOnPage(): Promise<string[]> {
+    const reads = await vi.importActual<typeof import('./useWorkItemReads')>('./useWorkItemReads');
+    const library = await vi.importActual<typeof import('../library/LibraryPage')>('../library/LibraryPage');
+    vi.mocked(useWorkItemPages).mockImplementation(reads.useWorkItemPages);
+    vi.mocked(useDescriptionChanges).mockImplementation(reads.useDescriptionChanges);
+    vi.mocked(WorkItemDescription).mockImplementation(library.WorkItemDescription);
+    const stored = { ...version(1, 'build', 5), body_markdown: 'Retry the sync job.' };
+    const libraryReads: string[] = [];
+    vi.mocked(authFetch).mockImplementation(async url => {
+      const { pathname, searchParams } = new URL(url);
+      if (pathname.endsWith('/factory/library/pages')) {
+        libraryReads.push('pages of ' + searchParams.get('work_item_id'));
+        return new Response(JSON.stringify({ pages: [finding], watcher_stopped: false }));
+      }
+      const [path, list, number] = pathname.match(/\/factory\/library\/pages\/note(\/versions(?:\/(\d+))?)?$/) ?? [];
+      /* Every other read of the page waits, as the account line's does. */
+      if (!path) return new Promise<Response>(() => {});
+      libraryReads.push(number ? 'version ' + number : list ? 'versions' : 'page');
+      const { body_markdown: body, ...listed } = stored;
+      const answer = number ? stored : list ? { versions: [listed] }
+        : { ...finding, page_id: 'note', kind: 'note', title: 'Add retry to the sync job', head_version: 1, version: 1, body_markdown: body, file_state: 'ok' };
+      return new Response(JSON.stringify(answer));
+    });
+    return libraryReads;
+  }
+  const other = '9c1e5a7b-2d3f-4e6a-8b9c-0d1e2f3a4b5c';
+  const writes = (items: [string, number][], pages: [string, number][] = []): LibraryWrites => ({ workItems: new Map(items), pages: new Map(pages) });
+
+  /* A version saved for another work item, such as an agent's append to
+     that work item's description, reads nothing here. */
+  it("reads its pages, versions and description again for a version saved for its work item or to its note, and none for another work item's", async () => {
+    const libraryReads = await libraryReadsOnPage();
+    const view = render(shown({}, { notes_page_id: 'note' }, [planAsk], 1, writes([])));
+    await waitFor(() => expect([...libraryReads].sort()).toEqual(['page', 'pages of ' + ID, 'version 1', 'versions']));
+
+    /* A version saved for another work item, or to its note, reads nothing. */
+    libraryReads.length = 0;
+    view.rerender(shown({}, { notes_page_id: 'note' }, [planAsk], 1, writes([[other, 1]], [['other-note', 1]])));
+    view.rerender(shown({}, { notes_page_id: 'note' }, [planAsk], 1, writes([[other, 2]], [['other-note', 2]])));
+    await act(async () => {});
+    expect(libraryReads).toEqual([]);
+
+    /* One for this work item reads its pages, its versions and its description again. */
+    view.rerender(shown({}, { notes_page_id: 'note' }, [planAsk], 1, writes([[other, 2], [ID, 1]], [['other-note', 2]])));
+    await waitFor(() => expect([...libraryReads].sort()).toEqual(['page', 'pages of ' + ID, 'versions']));
+
+    /* So does one that names its note, whatever work item it names. */
+    libraryReads.length = 0;
+    view.rerender(shown({}, { notes_page_id: 'note' }, [planAsk], 1, writes([[other, 3], [ID, 1]], [['other-note', 2], ['note', 1]])));
+    await waitFor(() => expect([...libraryReads].sort()).toEqual(['page', 'pages of ' + ID, 'versions']));
+  });
+
+  /* An agent started to update one of this work item's findings saves under
+     its own work item, so the save names this page's finding and another
+     work item. */
+  it("lists its pages again for a version another work item's agent saved to a page it lists, and reads nothing for a page it doesn't list", async () => {
+    const libraryReads = await libraryReadsOnPage();
+    const view = render(shown({}, { notes_page_id: 'note' }, [planAsk], 1, writes([])));
+    await waitFor(() => expect([...libraryReads].sort()).toEqual(['page', 'pages of ' + ID, 'version 1', 'versions']));
+
+    /* The agent on the other work item saves to that work item's own finding, which this page doesn't list. */
+    libraryReads.length = 0;
+    view.rerender(shown({}, { notes_page_id: 'note' }, [planAsk], 1, writes([[other, 1]], [['f9', 1]])));
+    await act(async () => {});
+    expect(libraryReads).toEqual([]);
+
+    /* Then it updates this work item's finding f1: the list reads again, and the description doesn't. */
+    view.rerender(shown({}, { notes_page_id: 'note' }, [planAsk], 1, writes([[other, 2]], [['f9', 1], [finding.page_id, 1]])));
+    await waitFor(() => expect(libraryReads).toEqual(['pages of ' + ID]));
+    await act(async () => {});
+    expect(libraryReads).toEqual(['pages of ' + ID]);
   });
 
   it("opens a Claude Code agent on its Terminal and a finding in this pane, and each in the other pane with ⌘", async () => {
@@ -694,7 +862,7 @@ describe('the History pill', () => {
 describe("the work item's Manual / Auto switch", () => {
   const modeGroup = () => screen.getByRole('group', { name: 'Mode' });
   const option = (name: 'Manual' | 'Auto') => within(modeGroup()).getByRole('button', { name });
-  const note = 'Auto starts the next agent only when its kind’s harness runs on MindsHub. It can still approve plans, sign off, and answer questions with a suggested option for agents running on MindsHub.';
+  const note = 'Auto answers only what opens from now on. Auto starts the next agent only if the proposal and the kind’s row (or the default when that row is unavailable) both select a MindsHub harness. It can still approve plans, sign off, and answer questions with a suggested option for agents running on MindsHub.';
   const patches = () => vi.mocked(authFetch).mock.calls.filter(([, init]) => init?.method === 'PATCH');
 
   it('sits in the title row, before Remind me later, and PATCHes the mode the user picks', async () => {

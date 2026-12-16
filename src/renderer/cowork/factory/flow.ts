@@ -1,6 +1,6 @@
 import type { FlowAgent, WorkKind } from '../../../shared/factory-contract';
 
-/* The agents a kind of work runs, in order: Start work, then Build (Debug for
+/* The agents a kind of work runs, in order: Plan, then Build (Debug for
    a Debug), then Review; Start work then Answer for General; PR review alone;
    and Review alone for Fix my PR. A work item with no kind yet runs Start
    work alone, which picks the kind as it hands off. The Start box shows

@@ -425,6 +425,14 @@
       "closed": "This question is already closed.",
       "fileRefused": "Cowork can’t write to this finding’s file. Open the finding to check it."
     },
+    "draftRefusals": {
+      "page_file_not_text": "The work item’s description file isn’t valid UTF-8 text, so Sign off can’t add the draft to it. Fix or replace the file, then sign off again.",
+      "page_file_link": "The work item’s description file is a link, so Sign off can’t add the draft to it. Replace the link with the file, then sign off again.",
+      "page_file_too_large": "The work item’s description file is over {limit} MB, so Sign off can’t add the draft to it. Shorten the description, then sign off again.",
+      "invalid_argument": "The work item’s description would be over {limit} MB with the draft added, so Sign off can’t add the draft to it. Shorten the description and sign off again, or send the draft back for a shorter one.",
+      "page_file_unreadable": "Cowork can’t read the work item’s description file, so Sign off can’t add the draft to it. Fix the file’s permissions or replace the file, then sign off again.",
+      "not_found": "This work item has no description page, so Sign off can’t add the draft to it."
+    },
     "anton": {
       "asks": "Anton asks: {question}",
       "asked": "Anton asked: {question}",
@@ -961,7 +969,7 @@
     },
     "autoStartHold": {
       "kind_own_login": "Auto is waiting to start {agent}. When this hand-off opened, the harness for {kind} used your own sign-in.",
-      "kind_own_key": "Auto is waiting to start {agent}. When this hand-off opened, the harness for {kind} used your own provider key.",
+      "kind_anton_outside_mindshub": "Auto is waiting to start {agent}. The {kind} row selected Anton, which currently runs outside MindsHub.",
       "openKind": "Open {kind} harness settings"
     },
     "refusals": {
@@ -994,7 +1002,7 @@
       "go_auto_skips_asks": "Auto can’t start Claude on MindsHub until Cowork can confirm this project’s settings allow Inbox asks.",
       "goAutoSkipsAsksAnton": "Auto can’t start {agent} on Anton until Anton’s write approval holds every write for a card in the Inbox.",
       "go_auto_own_login": "Auto doesn't start an agent on your own Claude sign-in. Click Start to launch {agent}.",
-      "goAutoOwnLoginAnton": "Auto doesn't start an agent on Anton with your own provider key. Click Start to launch {agent}.",
+      "goAutoOwnLoginAnton": "Anton currently runs outside MindsHub. Click Start to launch {agent}.",
       "go_unsupported": "This build launches only Claude on your own sign-in in a Cowork tab.",
       "go_unanswered": "Cowork's service didn't answer, so {agent} didn't start.",
       "sidecar_outdated": "Cowork’s service is older than this app. Quit Cowork and open it again to update it, then start the agent again.",
@@ -1002,6 +1010,9 @@
       "launch_failed": "{agent} didn't start: {reason}.",
       "project_not_found": "This Cowork project no longer exists, so {agent} didn't start.",
       "coordinator_running": "{agent} is already running for this project.",
+      "skill_warnings_changed": "The skill warnings changed. Review the updated warnings before starting again.",
+      "skill_files_unsupported": "A Codex tab can copy up to 256 UTF-8 support files per skill at distinct, supported paths. Update the skill’s files or choose the Codex engine.",
+      "skill_paging_required": "Update Cowork to load all the skills for this agent.",
       "skill_unavailable": "{agent} can't start: a skill it uses from your Skills library, a team skill source in Code's Skills Library, or your organization's managed skills is over 8 MB or can't be read. Fix or turn off that skill, then try again.",
       "skillUnavailableYours": "{agent} can't start: {skill}, a skill in your Skills library, is over 8 MB or can't be read. Fix it or turn it off in the Skills library, then try again.",
       "skillUnavailableTeam": "{agent} can't start: {skill}, a skill from the team skill source {source}, is over 8 MB or can't be read. Fix it in that source, or take it off this project in Code's Skills Library, then try again.",
@@ -1029,7 +1040,7 @@
       "branch_missing": "Cowork didn't make the work item's branch before this start",
       "port_name_reserved": "a Project port name would replace a variable the agent needs",
       "permission_changed": "the Code Project's permission mode changed after this card showed it",
-      "own_login_changed": "its harness now runs on your own sign-in or key, and Auto doesn't start an agent there. Start it yourself",
+      "own_login_changed": "its harness now runs outside MindsHub. Click Start to launch it",
       "sideload_unconfirmed": "it would start without skills and Cowork’s tools, and this start didn’t show why. Click Start to see the warning",
       "extra_folder_unavailable": "one of the project’s extra folders is missing, moved or can’t be read"
     },
@@ -1728,7 +1739,7 @@
       "not_now": "Not now",
       "sign_off": "Signed off",
       "send_back": "Sent back",
-      "plan_accepted": "Plan approved",
+      "plan_accepted": "Approved",
       "rerun": "Run again",
       "approve_review_edits": "Edits approved",
       "keep": "Kept",

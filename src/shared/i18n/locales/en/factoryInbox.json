@@ -48,6 +48,7 @@
     "panes": "History, panes and the Terminal",
     "destinations": "Inbox, Agents, Library",
     "searchAll": "Search everything",
+    "startWork": "Start work",
     "capture": "Capture a to-do",
     "captureText": "Capture the selected text",
     "highlight": "Highlight the selected text",
@@ -246,7 +247,7 @@
     "ask_for_reviews": "Ask for reviews",
     "reproduce": "Reproduce",
     "find_cause": "Find the cause",
-    "plan_fix": "Plan the fix",
+    "plan_fix": "Fix plan",
     "fix": "Fix",
     "verify": "Verify",
     "read_ask": "Read the ask",
@@ -543,7 +544,7 @@
       "lineSignedOff": "{agent} is signed off. Start {next} when you’re ready.",
       "linePr": "{agent} opened PR #{number}. Start {next} when you’re ready.",
       "line": "Start {next} when you’re ready.",
-      "lineAgain": "Start {agent} again when you’re ready.",
+      "lineAgain": "Run {agent} again when you’re ready.",
       "button": "Start {agent}",
       "failed": "Couldn’t start {agent}.",
       "notNext": "{agent} isn’t this work item’s next agent.",
@@ -579,7 +580,7 @@
       "pick": "Pick one in Project settings"
     },
     "mode": {
-      "autoNote": "Auto starts the next agent only when its kind’s harness runs on MindsHub. It can still approve plans, sign off, and answer questions with a suggested option for agents running on MindsHub."
+      "autoNote": "Auto answers only what opens from now on. Auto starts the next agent only if the proposal and the kind’s row (or the default when that row is unavailable) both select a MindsHub harness. It can still approve plans, sign off, and answer questions with a suggested option for agents running on MindsHub."
     }
   },
   "todoPage": {

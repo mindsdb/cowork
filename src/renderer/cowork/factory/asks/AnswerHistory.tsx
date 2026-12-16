@@ -8,7 +8,7 @@ import type { AnswerHistory } from './useAnswerHistory';
 
 export interface AnswerHistoryListProps extends StartCatalog {
   history: AnswerHistory;
-  /** The heading: "Your answers to Start work", or the work item's. */
+  /** The heading: "Your answers to Plan", or the work item's. */
   title: string;
   /** Names each row's agent, on a work item's History where several agents asked. */
   agentName?: (ask: FactoryAsk) => string | undefined;

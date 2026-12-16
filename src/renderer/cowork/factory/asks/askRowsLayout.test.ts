@@ -4,7 +4,10 @@
    the agent's info line keeps one line with ⓘ at its end, and a draft PR
    card above the rows keeps the board's line height, scrolls a long body in
    its own box and keeps its buttons on the bottom edge of the box that
-   scrolls it. */
+   scrolls it. A hand-off's text on its card keeps the card's width and
+   scrolls in its own box, so the card's buttons stay in view with no fill,
+   with the card's own gap under the box, and a next-agent card's fold of it
+   takes no width from its words. */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -158,5 +161,62 @@ describe('a draft PR card above the rows', () => {
 
   it('draws the title a step above the body in the light theme', () => {
     expect(declarations(asks, 'body:not([data-theme="dark"]) .factory-ask__pr-title').get('color')).toBe('var(--ink)');
+  });
+});
+
+describe("a hand-off's text on its card", () => {
+  /* The text is a grid item of the card's body, and a grid item is never
+     narrower than its longest code line or address unless its least width
+     is zero. In a browser the card grows past its list without the rule. */
+  it('takes no width from a long line, so the card keeps its width', () => {
+    expect(declarations(asks, '.factory-ask__summary').get('min-width')).toBe('0');
+  });
+
+  /* The card's buttons share its tray with the text. Text that scrolled with
+     the tray would take them out of view, or pass under them once they stuck
+     to the tray's edge, where they would need a fill. No fill matches the
+     card's: its tint lets the window show through. */
+  it('scrolls a long text in its own box, so the buttons stay in view with no fill of their own', () => {
+    const text = declarations(asks, '.factory-ask__summary');
+    expect(text.get('max-height')).toBe('max(6rem, 48vh - 8rem)');
+    expect(text.get('overflow-y')).toBe('auto');
+    expect(text.get('overscroll-behavior')).toBe('contain');
+    /* What the Markdown positions, such as a link's words for a screen reader, scrolls with the text. */
+    expect(text.get('position')).toBe('relative');
+    /* The margin takes the padding back at the top and the sides, so the text keeps its place and a focus ring its room. */
+    expect([text.get('margin'), text.get('padding')]).toEqual(['-2px -4px 0', '2px 4px']);
+    /* Only that box scrolls: the tray drops the Code tray's cap, which would scroll the buttons away. */
+    const tray = declarations(asks, '.factory-ask:has(.factory-ask__summary) > .code-decision-tray');
+    expect(tray.get('max-height')).toBe('none');
+    expect(tray.get('overflow')).toBe('visible');
+    /* The buttons keep every Factory card's rule, in the flow with no fill, and no rule of this card's changes them. */
+    const buttons = declarations(asks, '.factory-ask .code-decision-tray__actions:last-child');
+    expect([buttons.get('position'), buttons.get('background')]).toEqual(['static', 'none']);
+    expect(asks).not.toContain('.factory-ask__summary) .code-decision-tray__actions');
+  });
+
+  /* A line the box's bottom edge cuts reads as cut only with the card's own
+     gap under it. A bottom margin of -2px left 4px between the cut line and
+     the next block, such as "No report written", at 372 px. */
+  it("leaves the body's 6px gap between the box's bottom edge and the next block", () => {
+    const [top, sides, bottom] = declarations(asks, '.factory-ask__summary').get('margin')!.split(' ');
+    expect([top, sides, bottom]).toEqual(['-2px', '-4px', '0']);
+    expect(declarations(asks, '.factory-ask__body').get('gap')).toBe('6px');
+    /* The box is also Details' text, whose rules set no margin that could win over the box's own. */
+    expect(declarations(asks, '.factory-ask-details__text').has('margin')).toBe(false);
+    expect(asks).not.toMatch(/(?:^|\n)\.factory-ask-details__text \{[^}]*margin/);
+    /* The next block starts at its own top: the rest takes no margin. */
+    expect(declarations(asks, '.factory-ask__rest').has('margin')).toBe(false);
+  });
+
+  /* A card that proposes its next agent folds the summary under its Start
+     box, and the open fold draws the text in the box above. */
+  it("folds a next-agent card's summary in a block that takes no width from it, with a toggle that keeps its own width", () => {
+    const fold = declarations(asks, '.factory-ask__fold');
+    expect([fold.get('display'), fold.get('min-width'), fold.get('gap')]).toEqual(['grid', '0', '6px']);
+    const toggle = declarations(asks, '.factory-ask__fold-toggle');
+    expect([toggle.get('justify-self'), toggle.get('background'), toggle.get('border')]).toEqual(['start', 'none', '0']);
+    expect(declarations(asks, '.factory-ask__fold-toggle:focus-visible').get('outline')).toBe('2px solid var(--accent)');
+    expect(declarations(asks, '.factory-ask__fold-toggle[aria-expanded="false"] .factory-ask__fold-chevron').get('transform')).toBe('rotate(-90deg)');
   });
 });

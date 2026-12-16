@@ -425,6 +425,14 @@
       "closed": "此问题已关闭。",
       "fileRefused": "Cowork 无法写入此调查结果的文件。请打开调查结果查看。"
     },
+    "draftRefusals": {
+      "page_file_not_text": "此工作项描述的文件不是有效的 UTF-8 文本，因此“签核”无法将草稿添加到描述中。请修复或替换该文件，然后再次签核。",
+      "page_file_link": "此工作项描述的文件是符号链接，因此“签核”无法将草稿添加到描述中。请用文件替换该链接，然后再次签核。",
+      "page_file_too_large": "此工作项描述的文件超过 {limit} MB，因此“签核”无法将草稿添加到描述中。请缩短描述，然后再次签核。",
+      "invalid_argument": "添加草稿后，此工作项的描述将超过 {limit} MB，因此“签核”无法将草稿添加到描述中。请缩短描述后再次签核，或退回草稿以获得更短的版本。",
+      "page_file_unreadable": "Cowork 无法读取此工作项描述的文件，因此“签核”无法将草稿添加到描述中。请修复该文件的权限或替换该文件，然后再次签核。",
+      "not_found": "此工作项没有描述页面，因此“签核”无法将草稿添加到描述中。"
+    },
     "anton": {
       "asks": "Anton 提问：{question}",
       "asked": "Anton 曾提问：{question}",
@@ -961,7 +969,7 @@
     },
     "autoStartHold": {
       "kind_own_login": "自动模式正在等待启动 {agent}。发起此次交接时，{kind} 的运行环境使用的是你的个人账号。",
-      "kind_own_key": "自动模式正在等待启动 {agent}。发起此次交接时，{kind} 的运行环境使用的是你自己的服务提供商密钥。",
+      "kind_anton_outside_mindshub": "自动模式正在等待启动 {agent}。{kind} 对应的设置行选中了 Anton。Anton 目前在 MindsHub 之外运行。",
       "openKind": "打开 {kind} 的运行环境设置"
     },
     "refusals": {
@@ -994,7 +1002,7 @@
       "go_auto_skips_asks": "Cowork 确认项目设置允许在收件箱中提出确认请求后，自动模式才能在 MindsHub 上启动 Claude。",
       "goAutoSkipsAsksAnton": "Anton 的写入审批让每次写入都在收件箱中等待卡片后，自动模式才能在 Anton 上启动 {agent}。",
       "go_auto_own_login": "Auto 不会用你自己的 Claude 登录启动智能体。点击启动来运行 {agent}。",
-      "goAutoOwnLoginAnton": "Auto 不会在使用你自己的提供商密钥的 Anton 上启动智能体。点击启动来运行 {agent}。",
+      "goAutoOwnLoginAnton": "Anton 当前在 MindsHub 之外运行。点击“启动”以运行 {agent}。",
       "go_unsupported": "此版本只在 Cowork 标签页中用你自己的登录运行 Claude。",
       "go_unanswered": "Cowork 的服务没有响应，所以 {agent} 没有启动。",
       "sidecar_outdated": "Cowork 的服务版本比此应用旧。请退出 Cowork 并重新打开以更新它，然后再次启动智能体。",
@@ -1002,6 +1010,9 @@
       "launch_failed": "{agent} 没有启动：{reason}。",
       "project_not_found": "此 Cowork 项目已不存在，所以 {agent} 没有启动。",
       "coordinator_running": "此项目的 {agent} 已在运行。",
+      "skill_warnings_changed": "技能警告已更改。请先查看更新后的警告，再重新启动智能体。",
+      "skill_files_unsupported": "Codex 标签页最多可为每个技能复制 256 个 UTF-8 辅助文件，每个文件都需要使用独立且受支持的路径。请更新技能文件或选择 Codex 引擎。",
+      "skill_paging_required": "请更新 Cowork 以加载此智能体的所有技能。",
       "skill_unavailable": "{agent} 无法启动：它使用的某个技能来自你的技能库、代码模式技能库中的团队来源或你所在组织的托管技能，超过了 8 MB 或无法读取。请修复或关闭该技能，然后重试。",
       "skillUnavailableYours": "{agent} 无法启动：你的技能库中的技能 {skill} 超过了 8 MB 或无法读取。请在技能库中修复或关闭它，然后重试。",
       "skillUnavailableTeam": "{agent} 无法启动：团队来源 {source} 中的技能 {skill} 超过了 8 MB 或无法读取。请在该来源中修复它，或在代码模式的技能库中将它从此项目移除，然后重试。",
@@ -1029,7 +1040,7 @@
       "branch_missing": "Cowork 在这次启动前没有创建工作项的分支",
       "port_name_reserved": "项目的端口名称会替换代理所需的变量",
       "permission_changed": "此卡片显示后，代码项目的权限模式已更改",
-      "own_login_changed": "它的运行环境现在使用你自己的登录或密钥，Auto 不会在那里启动智能体。请自行启动",
+      "own_login_changed": "其运行环境现在位于 MindsHub 之外。点击“启动”即可运行",
       "sideload_unconfirmed": "它会在没有技能和 Cowork 工具的情况下启动，而这次启动没有显示原因。请点击“启动”以查看警告",
       "extra_folder_unavailable": "项目的某个额外文件夹缺失、已移动或无法读取"
     },
@@ -1637,7 +1648,7 @@
     "codexManagedProfileAfterGo": "批准计划后，Codex 仍会以 {setting} 运行 {agent}。由管理员设置的 {file} 的优先级高于 {after}。",
     "codexManagedSandbox": "选择“在收件箱中为此智能体请求”后，Codex 会以只读方式运行 {agent}。管理员在 {file} 中设置了 {setting}，因此 Codex 会以只读方式运行其他任何沙盒。",
     "codexManagedSandboxAfterGo": "批准计划后，Codex 仍会以只读方式运行 {agent}。管理员在 {file} 中设置了 {setting}，因此 Codex 会以只读方式运行其他任何沙盒。",
-    "engineLine": "权限：在你批准计划之前为{readOnly}（规划模式），之后为 {mode}，来自代码项目的设置。",
+    "engineLine": "权限：在你批准计划之前为{readOnly}（计划模式），之后为 {mode}，来自代码项目的设置。",
     "engineReadOnly": "权限：{mode}，因为 {agent} 不修改代码。",
     "recommended": "{agent} 的推荐设置：{setting}。",
     "recommendedUntilGo": "{agent} 的推荐设置：{setting}，你批准计划后为 {after}。",
@@ -1728,7 +1739,7 @@
       "not_now": "暂不",
       "sign_off": "已签核",
       "send_back": "已退回",
-      "plan_accepted": "已批准计划",
+      "plan_accepted": "已批准",
       "rerun": "已重新运行",
       "approve_review_edits": "修改已批准",
       "keep": "已保留",

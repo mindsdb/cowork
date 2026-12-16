@@ -48,6 +48,7 @@
     "panes": "履歴、ペイン、ターミナル",
     "destinations": "受信トレイ、エージェント、ライブラリ",
     "searchAll": "すべてを検索",
+    "startWork": "作業開始",
     "capture": "ToDoを記録",
     "captureText": "選択したテキストを記録",
     "highlight": "選択したテキストをハイライト",
@@ -239,14 +240,14 @@
     "ticket_draft": "チケットの下書き",
     "sign_off": "最終承認",
     "create_ticket": "チケットを作成",
-    "plan": "実装計画",
+    "plan": "実装プラン",
     "code": "コード",
-    "fix_plan": "修正計画",
+    "fix_plan": "修正プラン",
     "push_fixes": "修正をプッシュ",
     "ask_for_reviews": "レビューを依頼",
     "reproduce": "再現",
     "find_cause": "原因を特定",
-    "plan_fix": "修正を計画",
+    "plan_fix": "修正プラン",
     "fix": "修正",
     "verify": "検証",
     "read_ask": "依頼を読む",
@@ -332,7 +333,7 @@
       "next": "{agent}: 次"
     },
     "barWithStep": "{step}。{states}",
-    "signedOff": "承認済み"
+    "signedOff": "最終承認済み"
   },
   "rules": {
     "itemRules": "{count, plural, other {#}} 件のルール",
@@ -540,26 +541,26 @@
     "start": {
       "label": "次のエージェント",
       "lineSignedOffPr": "{agent}がPR #{number}を作成し、あなたが承認しました。準備ができたら{next}を開始してください。",
-      "lineSignedOff": "{agent}は承認済みです。準備ができたら{next}を開始してください。",
+      "lineSignedOff": "{agent}は最終承認済みです。準備ができたら{next}を開始してください。",
       "linePr": "{agent}がPR #{number}を作成しました。準備ができたら{next}を開始してください。",
       "line": "準備ができたら{next}を開始してください。",
-      "lineAgain": "準備ができたら{agent}をもう一度開始してください。",
+      "lineAgain": "準備ができたら{agent}をもう一度実行してください。",
       "button": "{agent}を開始",
       "failed": "{agent}を開始できませんでした。",
       "notNext": "{agent}はこの作業項目の次のエージェントではありません。",
       "redoUnavailable": "{agent}を再実行できません。前回のセッションの記録が削除されています。",
       "goPending": "{agent}はすでに開始中です。",
       "running": "{agent}はまだ実行中です。",
-      "signOffRequired": "{agent}を開始する前に、{first}の下書きを承認してください。",
+      "signOffRequired": "{agent}を開始する前に、{first}の下書きを最終承認してください。",
       "draftPrDue": "{agent}が先に下書き PR を作成しています。",
       "refused": "Coworkは{agent}を開始しませんでした。"
     },
     "signOff": {
-      "open": "{agent}の承認を開く",
-      "failed": "{agent}の承認を開けませんでした。",
-      "signedOff": "{agent}はすでに承認済みです。",
+      "open": "{agent}の最終承認を開く",
+      "failed": "{agent}の最終承認を開けませんでした。",
+      "signedOff": "{agent}はすでに最終承認済みです。",
       "notCurrent": "{agent}はこの作業項目の現在のエージェントではありません。",
-      "noStep": "{agent}には承認ステップがありません。",
+      "noStep": "{agent}には最終承認ステップがありません。",
       "nextStarting": "{agent}の次のエージェントはすでに開始中です。"
     },
     "draft": {
@@ -579,7 +580,7 @@
       "pick": "プロジェクト設定で選択"
     },
     "mode": {
-      "autoNote": "自動モードでは、作業の種類に設定された実行環境が MindsHub を使う場合に限り、次のエージェントを起動します。MindsHub で動作中のエージェントについては、引き続きプランの承認、作業の確認、推奨された選択肢での質問への回答ができます。"
+      "autoNote": "自動モードで回答するのは、これから開くリクエストだけです。次のエージェントを自動で起動するには、提案と作業の種類の行の両方で MindsHub の実行環境が選ばれている必要があります。その行が使えない場合は既定の設定が適用されます。MindsHub で動作中のエージェントについては、引き続きプランの承認、作業の確認、推奨された選択肢での質問への回答ができます。"
     }
   },
   "todoPage": {
@@ -715,7 +716,7 @@
       "next_agent": "{agent} が完了しました。次は {other_agent} です。",
       "next_agent_final": "{agent} が完了しました",
       "next_agent_ended": "{agent} は引き継ぎを行わずに終了しました",
-      "sign_off": "{agent} があなたの承認を求めています",
+      "sign_off": "{agent} があなたの最終承認を求めています",
       "reaches_people": "{agent} が次の操作を求めています: {target}",
       "draft_pr": "{agent} が {target} をプッシュし、{repo} に下書き PR を作成することを求めています"
     },

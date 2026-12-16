@@ -104,6 +104,17 @@ it('focuses the requested project’s kind harness when its settings load', asyn
   await waitFor(() => expect(picker).toHaveFocus());
 });
 
+it('focuses actions when the requested kind no longer has a harness row', async () => {
+  render(<FactoryProjectSettingsProvider {...sources}>
+    <FactoryKindsPane projects={projects} models={[]} initialProjectId={AUTH_PROJECT_ID}
+      initialFocusKind="feature" onOpenSkills={vi.fn()} />
+  </FactoryProjectSettingsProvider>);
+  const actions = await screen.findByRole('button', { name: 'Actions for Feature' });
+  await waitFor(() => expect(actions).toHaveFocus());
+  await userEvent.keyboard('{Enter}');
+  expect(await screen.findByRole('menuitem', { name: /Reset to the shipped picks/ })).toBeVisible();
+});
+
 describe('The Kinds of work Skill column', () => {
   it("shows each kind's winning skill and its layer for all projects, from the answer a new Project gets", async () => {
     await renderPane();

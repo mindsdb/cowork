@@ -199,10 +199,10 @@ export type StartCardView =
  * refuses the agent after it as `draft_pr_due`. Its `again` state shows
  * once the current agent ended without a hand-off and doesn't run
  * (endedWithoutHandoff), when the card offers no next agent: for the flow's
- * last agent, for Start work on a work item with no kind, for an agent
- * neither done nor signed off, for Start work whose draft the user hasn't
+ * last agent, for Plan on a work item with no kind, for an agent
+ * neither done nor signed off, for Plan whose draft the user hasn't
  * signed off, and for an agent whose draft PR is due, which the route lets
- * run again. That Start work's ended card offers Rerun alone (agent_ended in
+ * run again. That Plan's ended card offers Run again alone (agent_ended in
  * cowork-server's cowork/factory/handoffs.py), and the route refuses its
  * next agent as `sign_off_required`. A hand-off ask of the
  * current agent that waits offers its own Start, so the card waits for it:
@@ -239,7 +239,7 @@ export function startCard(entry: ControlEntry, events: readonly WorkItemEvent[])
  * The agent whose sign-off the More menu opens by hand, or null. It is the
  * current agent of a work item in progress while that agent runs, on a
  * flow step with a sign-off, until the user signs it off: the gate refuses
- * a second sign-off (`signed_off`). Start work without Cowork's tools gets
+ * a second sign-off (`signed_off`). Plan without Cowork's tools gets
  * none: it can never write the draft a Sign off needs, so its only answer
  * would be Send back.
  */

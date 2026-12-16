@@ -88,6 +88,10 @@ function KindRow({ kind, row, projectId, skill, onOpenSkill, onStored, focusHarn
       <small>{projectId ? t('workPicks.removeOverrideHint') : t('workPicks.removeHint', { kind: name })}</small></span>,
     onClick: () => { void run(async () => { await removeKindPick(kind, projectId); onStored(kind, null); }); },
   };
+  const focusActions = focusHarness && !row;
+  const actionsRef = useCallback((button: HTMLButtonElement | null) => {
+    if (button && focusActions) button.focus();
+  }, [focusActions]);
   const ownRow = row && row.project_id === projectId;
   const engineHint = row?.harness === 'codex_engine' ? t('workPicks.enginePriority') : undefined;
   return <tr>
@@ -116,7 +120,7 @@ function KindRow({ kind, row, projectId, skill, onOpenSkill, onStored, focusHarn
       }} options={[{ value: 'manual', label: t('workPicks.manual') }, { value: 'auto', label: t('workPicks.auto') }]} />}</td>
     <td className="work-picks-actions">
       <Menu ariaLabel={t('workPicks.actions', { kind: name })} width={264} align="end" side="top"
-        trigger={<Button size="xs" variant="subtle" icon disabled={busy} aria-label={t('workPicks.actions', { kind: name })}>
+        trigger={<Button ref={actionsRef} size="xs" variant="subtle" icon disabled={busy} aria-label={t('workPicks.actions', { kind: name })}>
           <MoreHorizontal size={15} aria-hidden /></Button>}
         items={ownRow ? [reset, remove] : [reset]} />
     </td>

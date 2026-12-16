@@ -365,6 +365,7 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
         setRefusal({ code: 'mindshub_unavailable', reason: t('mindsHubLaunch.updateDesktop') });
         return;
       }
+      let skillWarningRevision: string | null | undefined;
       if (preview.read.status === 'ready') {
         let fresh: FactorySkillPreview;
         try {
@@ -376,17 +377,26 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
         if (signal.aborted) return;
         const seen = new Set(preview.read.value.warnings.map(warning => JSON.stringify(warning)));
         if (fresh.refusal || fresh.warnings.some(warning => warning.code !== 'skill_disabled' && !seen.has(JSON.stringify(warning)))) {
-          preview.reload();
+          setRevision(value => value + 1);
           return;
         }
+        skillWarningRevision = fresh.warning_revision;
       }
       const warnings = shownChecks?.filter(check => check.level === 'warning') ?? [];
-      const launchChecks = shownStartChecks(checkContext, shownPick.launch_mode, warnings);
+      const launchChecks: ShownChecks = {
+        ...shownStartChecks(checkContext, shownPick.launch_mode, warnings),
+        ...(skillWarningRevision && { skillWarningRevision }),
+      };
       const shownCheckouts = checkouts ?? NO_CHECKOUTS;
       const result = await onStart(shownPick, sample?.level ?? null, signal, action, launchChecks,
         ...(shownCheckouts.length ? [shownCheckouts] as const : []));
       if (signal.aborted) return;
       if (result && !result.ok) {
+        if (preview.supported && result.refusal.code === 'go_refused' && result.refusal.go === 'skill_warnings_changed') {
+          // The approval is still live. Wait for the new graph before another click can use it.
+          setRevision(value => value + 1);
+          return;
+        }
         setRefusal(result.refusal);
         if (result.refusal.code === 'go_refused' && (result.refusal.go === 'skill_missing' || result.refusal.go === 'skill_cycle')) preview.reload();
         if (result.refusal.code === 'checks') setHostedChecks(hosted, result.refusal.checks, shownCheckouts, checkContext);
@@ -492,6 +502,10 @@ interface HostedStartProps extends StartCatalog {
      harness takes. `suggested`: the picks the hand-off suggested, which the
      effort pill tags while the pick holds them. */
   handoff?: { flowAgent: string; onNotNow?: () => void; canDefer: boolean; startLine?: string; suggested?: SuggestedPick };
+  /* What a card draws right under its frame, above the launch checks, so
+     Start stays above it, such as a hand-off's folded summary. Details
+     draws none. */
+  underStart?: ReactNode;
   /* The start line a card sends with Start and shows read-only, such as a
      coordinator proposal's that starts a hand-off: it must be one this
      harness takes. */
@@ -547,8 +561,8 @@ function useRefusalRegistry(): [Map<string, RefusalAction | null>, RefusalRegist
 }
 
 export function HostedStartComposer({ projectId, repositories, agentFolder = null, agent, flowAgent, workKind, pick, onPick, ready, startOff, startable, claudeOnly = false, freezeContext,
-  freezePick, waitingForPrefill, savedPick, children, contextPills, summary, startTip, pickSource, handoff, startLine, models, modelMeta, failureMessage, onStart, onNewDraft,
-  onPendingConfirmed, heldRefusal, onReread, settingsFixed, details }: HostedStartProps) {
+  freezePick, waitingForPrefill, savedPick, children, contextPills, summary, startTip, pickSource, handoff, underStart, startLine, models, modelMeta, failureMessage,
+  onStart, onNewDraft, onPendingConfirmed, heldRefusal, onReread, settingsFixed, details }: HostedStartProps) {
   const { t } = useTranslation('factory');
   const start = useHostedStart({
     projectId, flowAgent, workKind, repositories, agentFolder, pick, modelMeta, savedPick, ready, startOff, startable, startLine: handoff?.startLine ?? startLine, failureMessage, heldRefusal,
@@ -655,6 +669,7 @@ export function HostedStartComposer({ projectId, repositories, agentFolder = nul
         {startButton}
       </div>}
     </ComposerFrame>
+    {underStart}
     {handoff && <p className="factory-launch-checks__heading">{t('launch.before', { agent })}</p>}
     {summary}
     {startNotes}

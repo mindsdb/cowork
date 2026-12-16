@@ -57,6 +57,7 @@ import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { MindsHubAccessNotice, type MindsHubAccess } from '../agent/MindsHubAccess';
 import { openFactoryAgentPage, openFactoryAgentTerminal } from '../agent/agentPage';
 import { useAgentResume } from '../resume/AgentResume';
+import { SkillRefusal } from '../launch/LaunchChecks';
 import { useRelaunch } from '../agent/useRelaunch';
 import type { AgentLatestPage } from '../../../../shared/factory-contract';
 import { isWaitingChangeCard } from '../../../../shared/factory-notifications';
@@ -358,7 +359,8 @@ export function AgentRow({
           onClick={() => { void stopNow(lineAction.options); }}>{lineAction.label}</Button>}
       </span>}
     {artifacts.length > 0 && <ArtifactLinks artifacts={artifacts} onOpenArtifact={onOpenArtifact} />}
-    {resumeFailed && <span className="factory-agents__line text-danger" role="alert">{factoryT('agent.resumeFailed')}</span>}
+    {resumeFailed && (exitResume.dependency ? <SkillRefusal {...exitResume.dependency} agent={title} />
+      : <span className="factory-agents__line text-danger" role="alert">{factoryT('agent.resumeFailed')}</span>)}
     {records && <span className="factory-agents__line text-ink-2">{records}</span>}
     <CostNotes cell={cell} />
     <StopNowResult state={stopState} className="factory-agents__line text-ink-3" />

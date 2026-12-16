@@ -47,7 +47,7 @@ When the server advertises no local run limit (`max_concurrent_runs: null`), you
 
 After a restart, reopen an interrupted local task and send a follow-up to continue in its saved workspace. If the app stopped before it created the workspace, a portable Git task in Build mode can reopen on a compatible worker. Choose **Reopen task**, then confirm **Start fresh copy**. Plan tasks stay on the local computer. If the server finds no destination, the composer prompts you to start a new task.
 
-Factory agents load the skill their kind selects for the role and follow its requirements. Open **Settings › Factory › Kinds of work** for the dependency tree, or open an agent in **Agents** for its pinned skills. Claude Code lists its plugin skills under `/skills`. A Codex tab gets its skills in its own Git worktree. [Factory agent skills](FACTORY-DEV.md#factory-agent-skills)
+Factory agents load the skill their kind selects for the role and follow its requirements. Open **Settings › Factory › Kinds of work** for the dependency tree, or open an agent in **Agents** for its pinned skills. Claude Code lists its plugin skills under `/skills`. A Codex tab gets its skills in its own Git worktree. Start reports when a required resource cannot be copied. Factory uses the local single-user Skills library. Skills shared with a signed-in person are deferred. [Factory agent skills](FACTORY-DEV.md#factory-agent-skills)
 
 To choose where Factory creates new worktrees on this computer, open **Settings › Factory › Work** and choose **Change folder…**. To use a different folder for one Project, open its **Project settings › Worktrees**. Existing worktrees keep their recorded folders when you change either setting.
 
@@ -55,7 +55,7 @@ Build, Debug, and Review share a worktree for each repository on the work item's
 
 In Factory Settings, open **Kinds of work** to set the harness, model, effort, and starting mode for any of the thirteen kinds. Choose a project in **For** to override your all-projects row there. **Remove project override** brings the all-projects row back into effect. **Reset to the shipped picks** restores Factory’s original settings for the kind in the selected scope.
 
-On a work item in **Auto**, a next-agent ask that waits because its kind used your own sign-in or provider key opens that kind’s harness picker in **Settings › Factory › Kinds of work**. The picker opens in the work item’s project. New hand-offs use the saved picks.
+On a work item in **Auto**, a held next-agent row explains when its kind selected a personal sign-in or Anton running outside MindsHub. Its settings action focuses the kind’s harness picker in **Settings › Factory › Kinds of work**. Edits apply to the work item’s project unless Auto skipped an unusable project override. In that case the action opens the all-projects row that supplied the pick. New hand-offs use the saved picks.
 
 Under **Work → Your default picks**, set one preference per available harness for all your projects. Start uses these preferences when it finds no usable kind row. For the MindsHub Codex engine, the Code Project’s own default takes precedence over the personal Codex preference. Editing picks starts no agent.
 

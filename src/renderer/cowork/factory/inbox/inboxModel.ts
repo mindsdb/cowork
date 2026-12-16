@@ -787,7 +787,8 @@ function ask(value: unknown): FactoryAsk {
      claims it. */
   /* Auto's answer and a plan's rows read as absent when this build can't
      read them, so the ask waits on the user and shows no rows. */
-  const { plan_picks: planPicks, auto, auto_start_hold: startHold, anton_write_approval: approval, ...rest } = row;
+  const { plan_picks: planPicks, auto, auto_start_hold: startHold, auto_start_hold_personal_row: personalRow,
+    anton_write_approval: approval, ...rest } = row;
   const shownPicks = parsePlanPicks(planPicks);
   const autoAnswer = parseAutoAnswer(auto);
   /* A write approval this build can't read is left out, as the sidecar
@@ -799,7 +800,9 @@ function ask(value: unknown): FactoryAsk {
     ...(writeApproval && { anton_write_approval: writeApproval }),
     ...(shownPicks && { plan_picks: shownPicks }),
     ...(autoAnswer && { auto: autoAnswer }),
-    ...(isOneOf(AUTO_START_HOLDS, startHold) && { auto_start_hold: startHold }),
+    ...(isOneOf(AUTO_START_HOLDS, startHold) && {
+      auto_start_hold: startHold, ...(personalRow === true && { auto_start_hold_personal_row: true }),
+    }),
     ...(draftPr && { draft_pr: draftPr }),
     terminal_reason: terminalReason,
     source: askSource(row.source),

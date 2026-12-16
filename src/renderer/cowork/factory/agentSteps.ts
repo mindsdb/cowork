@@ -11,7 +11,7 @@ const AGENT_STEPS: Readonly<Record<string, readonly string[]>> = {
   pr_review: ['read_ask', 'review', 'reconcile', 'draft_comments', 'sign_off', 'post'],
 };
 
-/* The steps `agent` runs on a work item of `kind`: Start work on a General
+/* The steps `agent` runs on a work item of `kind`: Plan on a General
    item creates no ticket, and Review on a Debug item verifies the fix first. */
 export function stepsFor(agent: string, kind?: WorkKind | null): readonly string[] {
   if (agent === 'start_work' && kind === 'general') return AGENT_STEPS.start_work.filter(step => step !== 'create_ticket');

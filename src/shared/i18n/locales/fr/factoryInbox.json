@@ -48,6 +48,7 @@
     "panes": "Historique, volets et terminal",
     "destinations": "Boîte de réception, agents, bibliothèque",
     "searchAll": "Rechercher partout",
+    "startWork": "Démarrer le travail",
     "capture": "Capturer un élément à faire",
     "captureText": "Capturer le texte sélectionné",
     "highlight": "Surligner le texte sélectionné",
@@ -246,7 +247,7 @@
     "ask_for_reviews": "Demander des revues",
     "reproduce": "Reproduire",
     "find_cause": "Trouver la cause",
-    "plan_fix": "Planifier la correction",
+    "plan_fix": "Plan de corrections",
     "fix": "Corriger",
     "verify": "Vérifier",
     "read_ask": "Lire la demande",
@@ -543,7 +544,7 @@
       "lineSignedOff": "{agent} est validé. Démarrez {next} quand vous êtes prêt.",
       "linePr": "{agent} a ouvert la PR #{number}. Démarrez {next} quand vous êtes prêt.",
       "line": "Démarrez {next} quand vous êtes prêt.",
-      "lineAgain": "Redémarrez {agent} quand vous êtes prêt.",
+      "lineAgain": "Relancez {agent} quand vous êtes prêt.",
       "button": "Démarrer {agent}",
       "failed": "Impossible de démarrer {agent}.",
       "notNext": "{agent} n’est pas l’agent suivant de cet élément de travail.",
@@ -579,7 +580,7 @@
       "pick": "En choisir une dans les paramètres du projet"
     },
     "mode": {
-      "autoNote": "Auto démarre l’agent suivant uniquement si l’environnement de son type de travail s’exécute sur MindsHub. Pour les agents sur MindsHub, Auto peut toujours approuver les plans, valider le travail et répondre aux questions avec une option suggérée."
+      "autoNote": "Auto répond uniquement aux demandes qui s’ouvrent à partir de maintenant. Auto démarre l’agent suivant uniquement si la proposition et la ligne du type de travail prévoient toutes deux un environnement sur MindsHub. Si cette ligne est indisponible, le choix par défaut s’applique. Pour les agents sur MindsHub, Auto peut toujours approuver les plans, valider le travail et répondre aux questions avec une option suggérée."
     }
   },
   "todoPage": {

@@ -1,6 +1,6 @@
 /*
  * The checks desktop main runs before a Claude Code or Codex agent launches, which the
- * Start box shows for Start work and the next-agent ask shows under "Before
+ * Start box shows for Plan and the next-agent ask shows under "Before
  * <agent> starts". runLaunchPreflight() in src/main/factory/launch-checks.ts
  * makes them, a Codex launch adds its config's (codexConfigChecks() in
  * src/main/factory/codex-config.ts) and, for a first launch, its repository
