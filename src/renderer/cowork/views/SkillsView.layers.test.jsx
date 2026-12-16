@@ -157,7 +157,7 @@ describe('Editing Factory skill references in the Skills library', () => {
     const ui = await editFeature(userEvent.setup());
     const build = await ui.findByRole('textbox', { name: 'Build' });
     expect(build).toHaveValue('kickoff-ticket');
-    expect(ui.getByRole('textbox', { name: 'Start work' })).toHaveValue('start-work');
+    expect(ui.getByRole('textbox', { name: 'Plan' })).toHaveValue('start-work');
     const save = ui.getByRole('button', { name: 'Save' });
     fireEvent.change(build, { target: { value: '../bad' } });
     expect(build).toHaveAttribute('aria-invalid', 'true');

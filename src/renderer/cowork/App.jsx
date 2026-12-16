@@ -3624,7 +3624,7 @@ function AppCore() {
     setActiveTaskId(null);
     setComposerPrefill(null);
     setRoute('home');
-  }, [sidebarPopout, setNavPopoutOpen]);
+  }, [sidebarPopout, setNavPopoutOpen, setWorkspaceMode]);
 
   const handleNavigateHomeWithPrefill = (text, projectName) => {
     setWorkspaceMode('cowork');
