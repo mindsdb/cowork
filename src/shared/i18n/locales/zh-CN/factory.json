@@ -1297,7 +1297,20 @@
     },
     "thread": {
       "changed": "此后已更改的文本",
-      "resolved": "已解决（{count}）"
+      "resolved": "已解决（{count}）",
+      "replyRemoved": "你已从队列中移除此回复。",
+      "replyWithdrawn": "你已撤回此回复。{agent} 可能已经读过了。",
+      "replyUnconfirmed": "尚未确认是否送达。再次发送此回复前，请先与 {agent} 核实。",
+      "replyStopped": "钩子在 {agent} 作答前将其停止。它仍然持有你的回复，并可能据此执行操作。",
+      "replyPassageChanged": "此回复发送前，段落已更改。",
+      "replyQueueFull": "收件人的队列已满，此回复未发送。",
+      "replyNeedsYou": "回复未发送。{agent} 需要你处理问题。请先回答其问题，再重新发送回复。",
+      "replyTooLong": "这条回复超出了收件人的消息长度限制。请缩短后重试。",
+      "replyEngineUnavailable": "引擎未能接收你的回复。请重试。",
+      "replyInputNotClear": "回复未发送。请在 {agent} 的终端中关闭打开的菜单或对话框，并清空输入框，然后重试。",
+      "replyInputUnavailable": "{agent} 目前无法接收回复。请在其空闲时重试。",
+      "replyWriterPaused": "{agent} 正在等待访问工作文件夹。请恢复运行或等待其重新连接，然后发送回复。",
+      "replyOpenLimit": "{agent} 待处理的发送项过多。请先在“已发送”中将一个已完成的发送项标记为已解决，然后重试。"
     },
     "noteBox": {
       "label": "选中内容的笔记",

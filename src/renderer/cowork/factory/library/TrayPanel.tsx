@@ -5,33 +5,31 @@
  */
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { isOneOf, type TrayNote, type TrayReason, type TrayReopenGo, type TrayReturned, type TraySendRow } from '../../../../shared/factory-contract';
-import type { SendHoldReason } from '../../../../shared/factory-send-queue';
 import type { ScreenBlocker, TraySendFailure } from '../../../../shared/factory-tray';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { useConfirm } from '../../components/ConfirmModal';
 import Button from '../../components/ui/Button';
 import Collapsible from '../../components/ui/Collapsible';
 import { shortcut } from '../../lib/shortcutLabel';
-import { dateTitle, dayLabel, duration } from '../inbox/inboxLabels';
-import { holderNames } from '../agents/agentNames';
+import { dateTitle, dayLabel } from '../inbox/inboxLabels';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
 import { useNow } from '../inbox/useNow';
 import { acceptsFactoryShortcut } from '../keys/factoryKeys';
 import { openCapture } from '../capture/captureStore';
 import { StaleBar } from '../StaleBar';
-import { NoticeLine, QueuedActions, QueuedNotesEditor, useEditButton, useReasonWords, type QueueAct } from '../queue/QueuedItem';
-import { isHoldReason, REASON_LINES, reasonLine } from '../queue/queueModel';
+import { NoticeLine, QueuedActions, QueuedNotesEditor, useEditButton, type QueueAct } from '../queue/QueuedItem';
 import { findItem, useSendQueue } from '../queue/sendQueueStore';
 import {
-  fileName, handleSession, isOpenSend, quoteContext, trayAgentName, writerSession, writerWatchCause, type TrayRecipient,
+  fileName, handleSession, isOpenSend, quoteContext, trayAgentName, type TrayRecipient,
   type TrayRowAnswer,
 } from './trayModel';
-import { retryable, TRAY_HOOKS_REFUSALS, type LibraryTray, type TrayNotice, type TrayRetryError } from './useLibraryTray';
+import { TRAY_HOOKS_REFUSALS, type LibraryTray, type TrayNotice, type TrayRetryError } from './useLibraryTray';
 import { trayMarkdown } from './trayMarkdown';
 import { clockTime } from './versionLabels';
-import { stalledLine } from './sendStateWords';
+import { queuedReason, useSendStatus } from './useSendStatus';
+import { stalledLine, threadReturnKey } from './sendStateWords';
 import { TraySendOptions } from './TraySendOptions';
-import { harnessNotInstalled, useCliVersions } from '../useCliVersions';
+import { useCliVersions } from '../useCliVersions';
 import type { FactoryCliVersions } from '../../../../shared/factory-cli';
 import { ThreadReply, TrayStartAction } from './SendThreads';
 import { libraryFolderOverlapText, namedRefusalWords } from '../launch/LaunchChecks';
@@ -425,6 +423,7 @@ const SENT_RETURNS: Readonly<Partial<Record<TrayReason, string>>> = {
 function returnWords(tray: LibraryTray, send: TraySendRow): string | null {
   const reason = tray.returnOf(send);
   if (reason === null) return null;
+  if (send.thread_id) return threadReturnKey(reason);
   return SENT_RETURNS[reason] ?? (send.state === 'returned' ? `tray.reasons.${reason}` : null);
 }
 
@@ -489,10 +488,13 @@ function SentTab({ tray, focus, onOpenThread }: Pick<TrayCardBodyProps, 'tray' |
         ?? sentFoldOf(focus),
     });
   }
-  /* Back to tray folds Sent, and focus goes to the title of the notes in
-     the tray, where the notes came back. */
+  function focusReturn(sendId: string) {
+    const threadId = rows?.find(send => send.send_id === sendId)?.thread_id;
+    if (threadId) onOpenThread?.(threadId);
+    else focus.when({ ready: () => true, target: () => notesHeadOf(focus) });
+  }
   async function takeBack(sendId: string) {
-    if (await tray.takeBack(sendId)) focus.when({ ready: () => true, target: () => notesHeadOf(focus) });
+    if (await tray.takeBack(sendId)) focusReturn(sendId);
   }
   /* A Retry or Ask again that gave the notes back folds Sent, and focus
      goes to the title of the notes in the tray, as after Back to tray. One
@@ -505,7 +507,7 @@ function SentTab({ tray, focus, onOpenThread }: Pick<TrayCardBodyProps, 'tray' |
   async function retry(sendId: string, transfer = false) {
     const outcome = await tray.retry(sendId, transfer);
     const row = () => focus.find('[data-open-sends] [data-send-id]', element => element.dataset.sendId === sendId);
-    if (outcome?.kind === 'returned') focus.when({ ready: () => true, target: () => notesHeadOf(focus) });
+    if (outcome?.kind === 'returned') focusReturn(sendId);
     else if (outcome?.kind === 'attention') {
       focus.when({ ready: () => true, target: () => row()?.querySelector<HTMLElement>('[data-retry], [data-resolve]') ?? sentFoldOf(focus) });
     } else if (outcome?.kind === 'already_retried') {
@@ -526,13 +528,11 @@ function SentTab({ tray, focus, onOpenThread }: Pick<TrayCardBodyProps, 'tray' |
      it ran, so focus goes back to it once it is on again, or to the row's
      Resolve when the row no longer offers it. A Codex · MindsHub or Anton
      writer's Reopen opens its Chat, which takes focus. */
-  async function reopen(sendId: string, agent: string) {
-    const outcome = await tray.reopen(sendId, () => confirm({
-      title: library('trayDelivery.replaceReopenDraft', { agent }), destructive: true,
-    }));
+  async function reopen(sendId: string) {
+    const outcome = await tray.reopen(sendId, title => confirm({ title, destructive: true }));
     if (!outcome || outcome.kind === 'composer') return;
     const row = () => focus.find('[data-open-sends] [data-send-id]', element => element.dataset.sendId === sendId);
-    if (outcome.kind === 'returned') focus.when({ ready: () => true, target: () => notesHeadOf(focus) });
+    if (outcome.kind === 'returned') focusReturn(sendId);
     else if (outcome.kind === 'reopened' || outcome.kind === 'typed' || outcome.kind === 'queued' || outcome.kind === 'attention'
       || outcome.kind === 'transcript_missing') {
       /* While busy, both Reopen and Resolve are disabled. Wait for Resolve
@@ -551,7 +551,7 @@ function SentTab({ tray, focus, onOpenThread }: Pick<TrayCardBodyProps, 'tray' |
      notes in the tray, where its notes came back, as after Back to tray. */
   const queueAct: QueueAct = async action => {
     const outcome = await tray.queueAct(action);
-    if (outcome.kind === 'removed') focus.when({ ready: () => true, target: () => notesHeadOf(focus) });
+    if (outcome.kind === 'removed') focusReturn(action.id);
     return outcome;
   };
   return <>
@@ -566,7 +566,7 @@ function SentTab({ tray, focus, onOpenThread }: Pick<TrayCardBodyProps, 'tray' |
           {listed.map((send, index) => <SentRow key={send.send_id} send={send} tray={tray} cli={cli} onOpenThread={onOpenThread}
             onResolve={() => resolve(send.send_id, listed.slice(index + 1).find(actionable)?.send_id ?? null)}
             onTakeBack={() => takeBack(send.send_id)} onRetry={() => retry(send.send_id)} onTransfer={() => retry(send.send_id, true)}
-            onReopen={agent => { void reopen(send.send_id, agent); }} onQueueAct={queueAct} />)}
+            onReopen={() => { void reopen(send.send_id); }} onQueueAct={queueAct} />)}
         </ul>}
         {resolved.length > 0 && <Collapsible variant="compact" title={library('traySent.resolvedCount', { count: resolved.length })}>
           <ul className="m-0 grid list-none gap-2 p-0">
@@ -610,8 +610,7 @@ interface SentRowProps extends Pick<TrayCardBodyProps, 'onOpenThread'> {
   onRetry?: () => void;
   onTransfer?: () => void;
   /* Reopen on a `proposed` send, whose writer ended. */
-  /* Takes the agent's name as the row shows it. */
-  onReopen?: (agent: string) => void;
+  onReopen?: () => void;
   /* Desktop main's CLI versions, which turn a hosted writer's Reopen off
      while its harness isn't on this laptop. */
   cli?: FactoryCliVersions | null;
@@ -653,45 +652,15 @@ interface SentRowProps extends Pick<TrayCardBodyProps, 'onOpenThread'> {
    does, also once the send moves to Needs attention. */
 function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTransfer, onReopen, onQueueAct, onOpenThread }: SentRowProps) {
   const { t } = useTranslation('factory');
-  const { t: tInbox } = useTranslation('factoryInbox');
   const { t: library } = useTranslation('factoryLibrary');
-  const now = useNow();
-  const snapshot = useInboxSnapshot();
-  const { state: queue } = useSendQueue();
-  const agent = trayAgentName(t, snapshot, send.session_id, send.agent_name);
-  const session = writerSession(snapshot, send.session_id);
   const returned = returnWords(tray, send);
-  const item = findItem(queue.snapshot, send.send_id);
-  const typing = !returned && item?.typing === true;
-  const waits = !returned && !typing && (send.state === 'queued' || (send.state === 'sending' && item !== null));
-  const shownState = typing ? 'sending' : waits ? 'queued' : send.state;
-  const reason = waits ? queuedReason(send, item) : null;
-  const watchCause = writerWatchCause(session);
-  const sentence = useReasonWords(reason, agent, watchCause, item?.screen ?? null);
-  /* A plain reason continues the board's "Queued: waits for your answer in
-     Build"; a reason that tells the user what to do keeps its sentences. */
-  const why = reason && isPlainReason(reason) && reasonLine(reason, watchCause, item?.screen ?? null) === REASON_LINES[reason]
-    ? t('tray.sent.states.queuedReasons.' + reason, { agent }) : sentence;
-  const stalled = !returned && retryable(send);
-  const proposed = !returned && send.state === 'proposed' ? send.reopen ?? null : null;
-  const sidecarOff = proposed?.off ?? null;
-  const off = proposed && proposed.go !== 'used' && (sidecarOff === null || sidecarOff === 'transcript_missing')
-    && harnessNotInstalled(send.harness, cli) ? 'harness_missing' : sidecarOff;
+  const { agent, holder, now, proposed, off, reopenBlocked, stalled, typing, waits, shownState, reason, why, state } = useSendStatus(send, cli, returned);
   /* The row offers no Send to the coordinator, so its words name none. */
   const alone = !tray.canTransfer(send);
   const retryError = tray.retryError(send.send_id);
   const refusal = typeof retryError === 'object' && 'refusal' in retryError ? namedRefusalWords(retryError.refusal, agent, t) : null;
   const namedLine = typeof retryError === 'object' && 'overlap' in retryError ? libraryFolderOverlapText(retryError.overlap, t)
     : refusal && <>{refusal.title && <span className="block font-semibold">{refusal.title}</span>} {refusal.body}</>;
-  const state = returned ? t(returned, { agent })
-    : stalled ? stalledLine(library, send, agent)
-    : proposed?.go === 'used' ? library('traySent.reopening', { agent })
-    : send.state === 'next_step' && send.reason === 'needs_you' ? library('trayDelivery.waitingAnswer', { agent })
-    : send.state === 'typed' && send.harness === 'anton' ? library('trayDelivery.typedChat')
-    : why ? t('tray.sent.states.queuedWhy', { reason: why })
-    : send.state === 'read' && session?.group === 'working'
-      ? t('tray.sent.states.working', { agent, time: duration(tInbox, send.read_at ?? send.updated_at, now) })
-      : t('tray.sent.states.' + shownState, { agent });
   const tone = returned ? 'text-warning-text' : STATE_TONE[shownState] ?? 'text-ink-2';
   const busy = tray.busy.has(send.send_id);
   return <li className="library-tray-sent" data-send-id={send.send_id}
@@ -705,7 +674,7 @@ function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTra
     <p className={`${STATE_LINE} ${tone}`} data-reason={why ? reason ?? undefined : undefined}>{state}</p>
     {off && <p className={`${STATE_LINE} text-ink-2`} data-reopen-off={off}>
       {library((alone ? 'traySent.reopenOffAlone.' : 'traySent.reopenOff.')
-        + (off === 'branch_held' && !proposed?.held_by ? 'branch_held_unnamed' : off), { agent, holder: proposed?.held_by && holderNames(t, snapshot?.sessions ?? [], proposed.held_by) })}
+        + (off === 'branch_held' && !proposed?.held_by ? 'branch_held_unnamed' : off), { agent, holder })}
     </p>}
     {!returned && send.harness === 'anton' && send.state === 'read' && <p className={STATE_LINE}>{library('trayDelivery.typedChat')}</p>}
     {(waits || typing) && onQueueAct && <QueuedSend send={send} act={onQueueAct} typing={typing} />}
@@ -732,12 +701,12 @@ function SentRow({ send, tray, cli = null, onResolve, onTakeBack, onRetry, onTra
         {library(send.state === 'finished_unanswered' ? 'traySent.askAgain' : 'traySent.retry')}
       </Button>}
       {proposed && proposed.go !== 'used' && onReopen && retryError !== 'refused' && <Button size="sm" data-reopen=""
-        disabled={busy || (off !== null && off !== 'transcript_missing')} onClick={() => onReopen(agent)}>
+        disabled={busy || reopenBlocked} onClick={onReopen}>
         {library('traySent.reopen', { agent })}
       </Button>}
       {onTransfer && tray.canTransfer(send) && <Button size="sm" data-transfer="" disabled={busy} onClick={onTransfer}>{library('trayDelivery.transfer')}</Button>}
       {onResolve && <Button size="sm" data-resolve="" disabled={busy} onClick={onResolve}>{t('tray.sent.resolve')}</Button>}
-      {onTakeBack && <Button size="sm" data-take-back="" disabled={busy} onClick={onTakeBack}>{t('tray.sent.takeBack')}</Button>}
+      {onTakeBack && <Button size="sm" data-take-back="" disabled={busy} onClick={onTakeBack}>{send.thread_id ? library('margin.withdraw') : t('tray.sent.takeBack')}</Button>}
     </div>}
   </li>;
 }
@@ -754,19 +723,6 @@ function reopenAlert(
   if (isOneOf(TRAY_HOOKS_REFUSALS, error)) return library('traySent.reopenHooks.' + error, { agent });
   if (error !== 'refused' && go !== 'used') return library('traySent.reopenFailed', { agent });
   return library(alone ? 'traySent.reopenRefusedAlone' : 'traySent.reopenRefused', { agent });
-}
-
-/* The hold reasons the tray's Queued line words as a short continuation
-   (tray.sent.states.queuedReasons). */
-const PLAIN_REASONS = ['needs_you', 'no_input_state', 'stopped', 'writer_paused'] as const;
-function isPlainReason(reason: SendHoldReason): reason is typeof PLAIN_REASONS[number] {
-  return (PLAIN_REASONS as readonly SendHoldReason[]).includes(reason);
-}
-
-/* Why a queued send waits: desktop main's queue's reason, or the sends
-   list's while the queue's snapshot doesn't hold it. */
-function queuedReason(send: TraySendRow, item: ReturnType<typeof findItem>): SendHoldReason | null {
-  return item?.reason ?? (isHoldReason(send.reason) ? send.reason : null);
 }
 
 /* A queued send's actions under its "Queued: …" line: the ones its reason

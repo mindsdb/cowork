@@ -29,6 +29,8 @@ import { paintMarkNumbers, trayMarkLayer, type NumberedMark } from './trayMarks'
 import { placeNote, type TrayPlacement, type TrayPlacements } from './trayModel';
 import { offsetsToRange, rangeToOffsets } from './traySelection';
 import { SendThreads, type PlacedThread } from './SendThreads';
+import { ThreadDrafts } from './threadDrafts';
+import { limitThreadText, type ReaderThreads, type LibraryThread, type ThreadWriteResult } from './threadModel';
 import './tray.css';
 
 /* What the page hands the reader to attach its tray. */
@@ -41,6 +43,10 @@ export interface ReaderTray {
   connected: boolean;
   notes: readonly TrayNote[];
   sends?: readonly TraySendRow[];
+  /* Until the thread list loads, the original send cards still work. */
+  threads?: ReaderThreads;
+  /* False for a stale, failed or hidden read. Never report an orphan from it. */
+  canPlaceThreads?: boolean;
   onResolveSend?: (sendId: string) => Promise<boolean>;
   onOpenVersion?: (version: number) => void;
   threadTarget?: { sendId: string; seq: number } | null;
@@ -64,10 +70,25 @@ interface Position {
 /* An open note box. `id` names each box the user opened, so a box that
    moves keeps its typed words and a box opened again starts empty. */
 interface NoteBoxState {
+  kind: 'note' | 'comment';
   id: number;
   pageId: string;
   anchor: TrayAnchor;
   at: Position;
+  needsSelection?: boolean;
+}
+
+interface ThreadPosition {
+  top: number | null;
+  line: number | null;
+  version: number;
+  revision?: number;
+}
+
+interface NewSelection {
+  thread: LibraryThread;
+  saving?: boolean;
+  failed?: boolean;
 }
 
 const NOTE_BOX_WIDTH = 380;
@@ -130,12 +151,22 @@ function selectedRange(body: HTMLElement | null): Range | null {
 }
 
 export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, bodyRef }: UseReaderTrayArgs) {
+  const [threadDrafts] = useState(() => new ThreadDrafts());
   const latest = useRef(tray);
   useLayoutEffect(() => { latest.current = tray; });
   const [noteBox, setNoteBox] = useState<NoteBoxState | null>(null);
   const [toolbar, setToolbar] = useState<Position | null>(null);
+  const [picking, setPicking] = useState<NewSelection | null>(null);
+  const rows = tray?.threads?.rows;
+  const canPlace = tray?.canPlaceThreads !== false && ready && version !== undefined;
   const attached = tray !== null && version !== undefined;
   const connected = tray?.connected ?? false;
+  /* A new choice in another pane, or leaving this page, cancels this
+     reader's pending selection. */
+  if (picking && (picking.thread.page_id !== pageId || !rows?.some(thread =>
+    thread.thread_id === picking.thread.thread_id && thread.state === 'orphaned' && thread.revision === picking.thread.revision))) {
+    setPicking(null);
+  }
   // A note box belongs to the page it opened on.
   if (noteBox && (!attached || noteBox.pageId !== pageId)) setNoteBox(null);
   /* While Cowork reconnects nothing follows the selection, so a toolbar kept
@@ -150,7 +181,11 @@ export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, b
 
   const notes = tray?.notes ?? null;
   const sends = tray?.sends;
-  const [threadTops, setThreadTops] = useState<ReadonlyMap<string, number | null>>(new Map());
+  const [positions, setPositions] = useState<ReadonlyMap<string, ThreadPosition>>(new Map());
+  /* Keep a just-observed move available even if the next version arrives
+     before the sidecar acknowledges its placement. A re-anchor starts
+     fresh at its own version. */
+  const localMatches = useRef(new Map<string, { version: number; line: number; anchorVersion: number }>());
   const pending = noteBox?.anchor ?? null;
   useLayoutEffect(() => {
     const body = bodyRef.current;
@@ -160,17 +195,22 @@ export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, b
     /* The numbers the layer draws: each tray note's, then each sent
        passage's. */
     let numbered: NumberedMark[] = [];
-    let firstRanges = new Map<string, Range | null>();
+    const firstRanges = new Map<string, { range: Range | null; line: number | null; revision?: number }>();
     /* The numbers sit in their own layer beside the page, so the text
        readRenderedText reads never holds them. */
     const numbers = numbersRef.current;
     const container = scrollRef.current;
     const placeNumbers = () => {
       if (numbers && container) paintMarkNumbers(numbers, container, numbered);
-      const tops = new Map(Array.from(firstRanges, ([id, range]) =>
-        [id, range === null ? null : positionOf(container, range).top] as const));
-      setThreadTops(previous => previous.size === tops.size && Array.from(tops).every(([id, top]) => previous.get(id) === top)
-        ? previous : tops);
+      const next = new Map<string, ThreadPosition>();
+      for (const [id, { range, line, revision }] of firstRanges) {
+        next.set(id, { top: range === null ? null : positionOf(container, range).top, line, version, revision });
+      }
+      setPositions(previous => previous.size === next.size && Array.from(next).every(([id, position]) => {
+        const last = previous.get(id);
+        return last?.top === position.top && last.line === position.line &&
+          last.version === position.version && last.revision === position.revision;
+      }) ? previous : next);
     };
     const paint = () => {
       const { rendered, segments } = readRenderedSegments(body);
@@ -188,7 +228,7 @@ export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, b
         ? offsetsToRange(segments, open) : null;
       const sent: NumberedMark[] = [];
       const sentLines = new Map<string, number>();
-      firstRanges = new Map();
+      firstRanges.clear();
       for (const send of sends ?? []) {
         if (send.state === 'returned' || send.page_id !== pageId) continue;
         const passages = send.passages?.filter(passage => passage.anchor.page_id === pageId) ?? [];
@@ -200,10 +240,31 @@ export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, b
           const range = 'start' in placed ? offsetsToRange(segments, placed) : null;
           if ('start' in placed) sentLines.set(passage.note_id, placed.line);
           if (range) sent.push({ range, number: passage.number, sent: true });
-          if (index === 0) firstRanges.set(send.send_id, range);
+          if (index === 0) firstRanges.set(send.send_id, { range, line: 'line' in placed ? placed.line : null });
         });
       }
-      layer.paint(marks.map(mark => mark.range), pendingRange, sent.map(mark => mark.range));
+      /* A thread's own selection can move independently of the passages
+         its sends originally quoted. Only a missing text match, never a
+         missing DOM rectangle, can orphan it. */
+      const comments: Range[] = [];
+      for (const thread of rows ?? []) {
+        if (thread.page_id !== pageId || thread.anchor.page_id !== pageId) continue;
+        const storedVersion = thread.matched_version ?? thread.anchor.version;
+        const local = localMatches.current.get(thread.thread_id);
+        const useLocal = local && local.anchorVersion === thread.anchor.version
+          && local.version > storedVersion && local.version <= version;
+        const storedLine = storedVersion <= version ? thread.matched_line : undefined;
+        const blockLine = useLocal ? local.line : storedLine ?? thread.anchor.block_line;
+        const resolved = resolveAnchor({ ...thread.anchor, block_line: blockLine }, rendered);
+        const line = 'line' in resolved ? resolved.line : null;
+        const range = 'start' in resolved ? offsetsToRange(segments, resolved) : null;
+        if (line !== null && canPlace && connected && thread.state === 'open' && version > storedVersion) {
+          localMatches.current.set(thread.thread_id, { version, line, anchorVersion: thread.anchor.version });
+        }
+        if (range && thread.state === 'open') comments.push(range);
+        firstRanges.set(thread.thread_id, { range, line, revision: thread.revision });
+      }
+      layer.paint(marks.map(mark => mark.range), pendingRange, sent.map(mark => mark.range), comments);
       numbered = [...marks, ...sent];
       placeNumbers();
       const key = placementKey(byNote, sentLines);
@@ -227,7 +288,7 @@ export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, b
       layer.clear();
       numbers?.replaceChildren();
     };
-  }, [notes, sends, pending, pageId, version, text, ready, bodyRef, scrollRef]);
+  }, [notes, sends, rows, pending, pageId, version, text, ready, canPlace, connected, bodyRef, scrollRef]);
 
   function selectedAnchor(range: Range): TrayAnchor | null {
     const body = bodyRef.current;
@@ -263,6 +324,24 @@ export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, b
       resized?.disconnect();
     };
   }, [attached, connected, bodyRef, scrollRef]);
+
+  /* Follow a pending comment to the displayed head while preserving its
+     field. When its words no longer match, keep the draft for reselection. */
+  const commentAnchor = noteBox?.kind === 'comment' ? noteBox.anchor : null;
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    if (!body || !canPlace || !commentAnchor || version === undefined || version <= commentAnchor.version) return;
+    const { rendered, segments } = readRenderedSegments(body);
+    const found = resolveAnchor(commentAnchor, rendered);
+    if (!('start' in found)) {
+      setNoteBox(box => box?.anchor === commentAnchor && !box.needsSelection ? { ...box, needsSelection: true } : box);
+      return;
+    }
+    const range = offsetsToRange(segments, found);
+    const anchor = anchorFromRange(rendered, found, { page_id: pageId, version });
+    const at = range && belowRange(scrollRef.current, range);
+    setNoteBox(box => box?.anchor === commentAnchor ? { ...box, anchor, at: at ?? box.at, needsSelection: false } : box);
+  }, [commentAnchor, canPlace, version, text, pageId, bodyRef, scrollRef]);
 
   /* A header above the page that grows or shrinks moves the passage under
      an open note box, so the box follows it, as the toolbar follows the
@@ -300,15 +379,42 @@ export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, b
     return true;
   }
 
-  function openNote(): boolean {
+  function openNote(kind: NoteBoxState['kind'] = 'note'): boolean {
     if (!latest.current?.connected) return false;
     const range = selectedRange(bodyRef.current);
     const anchor = range && selectedAnchor(range);
     if (!range || !anchor) return false;
     setToolbar(null);
     opened.current += 1;
-    setNoteBox({ id: opened.current, pageId, anchor, at: belowRange(scrollRef.current, range) });
+    setNoteBox({ kind, id: opened.current, pageId, anchor, at: belowRange(scrollRef.current, range) });
     return true;
+  }
+
+  function pickText(thread: LibraryThread | null) {
+    setToolbar(null);
+    window.getSelection()?.removeAllRanges();
+    setPicking(thread && { thread });
+    scrollRef.current?.focus({ preventScroll: true });
+  }
+
+  async function attachHere() {
+    const actions = latest.current?.threads;
+    const range = selectedRange(bodyRef.current);
+    const anchor = range && selectedAnchor(range);
+    if (!canPlace || !connected || !range || !anchor) return;
+    if (noteBox?.needsSelection) {
+      setNoteBox({ ...noteBox, anchor, at: belowRange(scrollRef.current, range), needsSelection: false });
+      window.getSelection()?.removeAllRanges();
+      return;
+    }
+    if (!picking || picking.saving || !actions) return;
+    const { thread } = picking;
+    const was = range.cloneRange();
+    setPicking({ thread, saving: true });
+    const ok = await actions.change(thread, 'reanchor', anchor.version, anchor);
+    setPicking(current => current?.thread === thread ? (ok ? null : { thread, failed: true }) : current);
+    const now = selectedRange(bodyRef.current);
+    if (ok && now && sameRange(now, was)) window.getSelection()?.removeAllRanges();
   }
 
   /* Opens Capture on the selected words, all of them, with the page and the
@@ -340,6 +446,13 @@ export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, b
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const current = latest.current;
     if (!current || !acceptsFactoryShortcut(event.nativeEvent)) return;
+    if ((picking || noteBox?.needsSelection) && event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      pickText(null);
+      return;
+    }
+    if (picking || noteBox?.needsSelection) return;
     const command = event.metaKey || event.ctrlKey;
     if (event.key === 'Enter' && command && !event.altKey && !event.shiftKey) {
       event.preventDefault();
@@ -368,28 +481,47 @@ export function useReaderTray({ tray, pageId, version, text, ready, scrollRef, b
   const containerProps = attached ? { tabIndex: 0, 'data-reader-tray': '', onKeyDown } : {};
   const overlay = attached && <>
     <div ref={numbersRef} aria-hidden="true" className="library-tray-mark-numbers" />
-    {toolbar && connected && !noteBox && <SelectionToolbar at={toolbar} onHighlight={highlight} onNote={openNote} onTodo={openTodo} />}
-    {noteBox && <NoteBox key={noteBox.id} state={noteBox} connected={connected} onClose={closeNote}
-      onAdd={async note => {
-        const saved = await (latest.current?.onNote(noteBox.anchor, note) ?? Promise.resolve(false));
+    {toolbar && connected && (!noteBox || noteBox.needsSelection) && <SelectionToolbar at={toolbar} onHighlight={highlight} onNote={() => openNote()}
+      onComment={rows && canPlace ? () => openNote('comment') : undefined} onTodo={openTodo}
+      picking={Boolean(picking || noteBox?.needsSelection)} saving={picking?.saving} failed={picking?.failed}
+      onAttach={attachHere} onCancel={() => pickText(null)} />}
+    {noteBox && <NoteBox key={noteBox.id} state={noteBox}
+      connected={connected && (noteBox.kind === 'note' || Boolean(rows && canPlace))} onClose={closeNote}
+      onAdd={async (anchor, note, requestId) => {
+        const result = noteBox.kind === 'comment'
+          ? await latest.current?.threads?.create(anchor, note, requestId) ?? 'rejected'
+          : await latest.current?.onNote(anchor, note) ? 'accepted' : 'unknown';
         /* A save that answers after its box closed, as when the page changed,
            leaves the user's selection and focus where they are now. A box
            that moved meanwhile keeps its id, so it still closes. */
-        if (saved && openBox.current?.id === noteBox.id) {
+        if (result === 'accepted' && openBox.current?.id === noteBox.id) {
           window.getSelection()?.removeAllRanges();
           closeNote();
         }
-        return saved;
+        return result;
       }} />}
   </>;
   const placed: PlacedThread[] = [];
+  const linked = new Set<string>();
+  for (const thread of rows ?? []) {
+    if (thread.page_id !== pageId || thread.anchor.page_id !== pageId) continue;
+    for (const id of thread.send_ids) linked.add(id);
+    const position = positions.get(thread.thread_id);
+    if (!position || position.revision === undefined) continue;
+    placed.push({
+      thread, ...position, top: thread.state === 'orphaned' ? null : position.top,
+      current: canPlace && version === position.version && thread.revision === position.revision
+        && version >= (thread.matched_version ?? thread.anchor.version),
+    });
+  }
   for (const send of sends ?? []) {
-    if (send.page_id !== pageId || send.state === 'returned') continue;
+    if (linked.has(send.send_id) || send.page_id !== pageId || send.state === 'returned') continue;
     const first = send.passages?.find(passage => passage.anchor.page_id === pageId);
-    const top = threadTops.get(send.send_id);
+    const top = positions.get(send.send_id)?.top;
     if (first && top !== undefined) placed.push({ send, first, top });
   }
-  const threads = tray && placed.length > 0 ? <SendThreads threads={placed} tray={tray} /> : null;
+  const threads = tray && placed.length > 0 ? <SendThreads threads={placed} drafts={threadDrafts} tray={tray}
+    picking={picking} onPick={noteBox ? undefined : pickText} /> : null;
   return { containerProps, overlay, threads };
 }
 
@@ -397,18 +529,32 @@ interface SelectionToolbarProps {
   at: Position;
   onHighlight: () => void;
   onNote: () => void;
+  onComment?: () => void;
   onTodo: () => void;
+  picking: boolean;
+  saving?: boolean;
+  failed?: boolean;
+  onAttach: () => Promise<void>;
+  onCancel: () => void;
 }
 
-function SelectionToolbar({ at, onHighlight, onNote, onTodo }: SelectionToolbarProps) {
+function SelectionToolbar({ at, onHighlight, onNote, onComment, onTodo, picking, saving, failed, onAttach, onCancel }: SelectionToolbarProps) {
+  const { t: library } = useTranslation('factoryLibrary');
   const { t } = useTranslation('factory');
   /* A press on the toolbar keeps the page's selection, which the buttons act on. */
   const keepSelection = (event: { preventDefault: () => void }) => event.preventDefault();
   return <div role="toolbar" aria-label={t('tray.toolbar.label')} className="library-tray-toolbar" tabIndex={-1}
     style={{ top: at.top, left: at.left }} onMouseDown={keepSelection}>
-    <button type="button" onClick={onHighlight}>{t('tray.toolbar.highlight')}<Kbd>h</Kbd></button>
-    <button type="button" onClick={onNote}>{t('tray.toolbar.note')}<Kbd>n</Kbd></button>
-    <button type="button" onClick={onTodo}>{t('tray.toolbar.todo')}<Kbd>⇧C</Kbd></button>
+    {picking ? <>
+      <button type="button" disabled={saving} onClick={onAttach}>{library('margin.attach')}</button>
+      <button type="button" disabled={saving} onClick={onCancel}>{library('history.cancel')}</button>
+      {failed && <span role="alert">{library('margin.failed')}</span>}
+    </> : <>
+      <button type="button" onClick={onHighlight}>{t('tray.toolbar.highlight')}<Kbd>h</Kbd></button>
+      <button type="button" onClick={onNote}>{t('tray.toolbar.note')}<Kbd>n</Kbd></button>
+      {onComment && <button type="button" onClick={onComment}>{library('margin.comment')}</button>}
+      <button type="button" onClick={onTodo}>{t('tray.toolbar.todo')}<Kbd>⇧C</Kbd></button>
+    </>}
   </div>;
 }
 
@@ -417,12 +563,15 @@ interface NoteBoxProps {
   /* False while Cowork reconnects, which holds Add note back. */
   connected: boolean;
   onClose: () => void;
-  onAdd: (note: string) => Promise<boolean>;
+  onAdd: (anchor: TrayAnchor, note: string, requestId: string) => Promise<ThreadWriteResult>;
 }
 
 /* The note box under a selection: the quote, the note and Add note. */
 function NoteBox({ state, connected, onClose, onAdd }: NoteBoxProps) {
   const { t } = useTranslation('factory');
+  const { t: library } = useTranslation('factoryLibrary');
+  const comment = state.kind === 'comment';
+  const request = useRef<{ text: string; id: string; anchor: TrayAnchor } | null>(null);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -432,26 +581,32 @@ function NoteBox({ state, connected, onClose, onAdd }: NoteBoxProps) {
   async function add() {
     setSaving(true);
     setFailed(false);
-    const saved = await onAdd(note.trim());
+    const text = note.trim();
+    if (request.current?.text !== text) request.current = { text, id: crypto.randomUUID(), anchor: state.anchor };
+    const result = await onAdd(request.current.anchor, text, request.current.id);
+    if (result === 'rejected') request.current = null;
     setSaving(false);
-    if (!saved) setFailed(true);
+    if (result !== 'accepted') setFailed(true);
   }
   /* Esc from the box bubbles to the wrapper, which only catches it. */
   return <div role="presentation" className="contents" onKeyDown={event => {
     if (event.key !== 'Escape') return;
     event.preventDefault();
     event.stopPropagation();
-    onClose();
+    if (!comment || !saving) onClose();
   }}>
-    <div role="dialog" aria-label={t('tray.noteBox.label')} className="library-tray-note"
+    <div role="dialog" aria-label={comment ? library('margin.newComment') : t('tray.noteBox.label')} className="library-tray-note"
       style={{ top: state.at.top, left: state.at.left }}>
       <p className="library-tray-note__quote">{quote}</p>
-      <textarea ref={field} aria-label={t('tray.noteBox.note')} value={note} maxLength={TRAY_NOTE_MAX_CHARS}
-        onChange={event => setNote(event.target.value)} />
-      {failed && <p role="alert" className="library-tray-note__error">{t('tray.noteBox.failed')}</p>}
+      <textarea ref={field} aria-label={comment ? library('margin.comment') : t('tray.noteBox.note')} readOnly={saving} value={note} maxLength={comment ? undefined : TRAY_NOTE_MAX_CHARS}
+        onChange={event => setNote(comment ? limitThreadText(event.target.value) : event.target.value)} />
+      {comment && <p className="m-0 text-xs text-ink-2">{library('margin.private')}</p>}
+      {state.needsSelection && <p role="status">{library('margin.pickComment')}</p>}
+      {failed && <p role="alert" className="library-tray-note__error">{comment ? library('margin.failed') : t('tray.noteBox.failed')}</p>}
       <div className="library-tray-note__actions">
-        <Button size="sm" variant="primary" disabled={saving || !connected || !note.trim()} onClick={add}>
-          {t(saving ? 'tray.noteBox.adding' : 'tray.noteBox.add')}</Button>
+        {comment && <Button size="sm" variant="subtle" disabled={saving} onClick={onClose}>{library('history.cancel')}</Button>}
+        <Button size="sm" variant="primary" disabled={saving || !connected || state.needsSelection || !note.trim()} onClick={add}>
+          {comment ? library('margin.addComment') : t(saving ? 'tray.noteBox.adding' : 'tray.noteBox.add')}</Button>
       </div>
     </div>
   </div>;

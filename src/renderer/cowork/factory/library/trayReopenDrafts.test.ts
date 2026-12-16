@@ -4,7 +4,7 @@ import { factoryTray } from '../../../platform/host';
 import { readComposerDraft, resetComposerDrafts, writeComposerDraft } from '../../code/composerDrafts';
 import { clearDraft, getDraft, setDraft } from '../../lib/draftStore';
 import {
-  bindTrayReopenDraft, composerTextChanged, forgetTrayReopenDraftsInMemory, holdsOtherDraft, releaseTrayReopenDraft, releaseTrayReopenDraftsOfPage,
+  bindTrayReopenDraft, composerTextChanged, draftToReplace, forgetTrayReopenDraftsInMemory, releaseTrayReopenDraft, releaseTrayReopenDraftsOfPage,
   reopenDraftText, reopenSendFailure, resetTrayReopenDrafts, sendTrayReopenDraft, trayReopenDraft, type TrayReopenDraft,
 } from './trayReopenDrafts';
 
@@ -30,18 +30,18 @@ describe("a Proposed send's notes bound to its writer's composer", () => {
   });
 
   it("asks before the notes replace a composer's own text or files, and not for an empty composer, the notes themselves or space", () => {
-    expect(holdsOtherDraft('engine-12', 'codex_engine', NOTES)).toBe(false);
+    expect(draftToReplace('engine-12', 'codex_engine', NOTES)).toBeNull();
     writeComposerDraft('engine-12', { prompt: `  ${NOTES}\n`, attachments: [] });
-    expect(holdsOtherDraft('engine-12', 'codex_engine', NOTES)).toBe(false);
+    expect(draftToReplace('engine-12', 'codex_engine', NOTES)).toBeNull();
     writeComposerDraft('engine-12', { prompt: 'my own words', attachments: [] });
-    expect(holdsOtherDraft('engine-12', 'codex_engine', NOTES)).toBe(true);
+    expect(draftToReplace('engine-12', 'codex_engine', NOTES)).toBe('message');
     writeComposerDraft('engine-12', { prompt: '', attachments: [{ kind: 'file', path: '/a.txt' } as never] });
-    expect(holdsOtherDraft('engine-12', 'codex_engine', NOTES)).toBe(true);
-    expect(holdsOtherDraft('anton-3', 'anton', NOTES)).toBe(false);
+    expect(draftToReplace('engine-12', 'codex_engine', NOTES)).toBe('files');
+    expect(draftToReplace('anton-3', 'anton', NOTES)).toBeNull();
     setDraft('anton-3', NOTES);
-    expect(holdsOtherDraft('anton-3', 'anton', NOTES)).toBe(false);
+    expect(draftToReplace('anton-3', 'anton', NOTES)).toBeNull();
     setDraft('anton-3', 'my own words');
-    expect(holdsOtherDraft('anton-3', 'anton', NOTES)).toBe(true);
+    expect(draftToReplace('anton-3', 'anton', NOTES)).toBe('message');
     clearDraft('anton-3');
   });
 

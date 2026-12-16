@@ -428,6 +428,29 @@
     "unavailable": "Este autor está indisponível.",
     "replaceDraft": "Substituir seu rascunho de início não enviado por esta resposta?",
     "replaceReopenDraft": "Substituir sua mensagem não enviada para {agent} por estas notas?",
-    "transfer": "Enviar ao coordenador"
+    "transfer": "Enviar ao coordenador",
+    "replaceAttachedDraft": "Substituir sua mensagem não enviada para {agent} e remover os arquivos anexados?"
+  },
+  "margin": {
+    "comment": "Comentar",
+    "newComment": "Comentar a seleção",
+    "addComment": "Adicionar comentário",
+    "private": "Só você pode ver este comentário até enviá-lo com “Responder”.",
+    "reply": "Responder",
+    "to": "Para",
+    "writer": "{agent}, autor da página",
+    "moved": "Transferido de {agent}",
+    "reopen": "Reabrir",
+    "reanchor": "Selecionar novo texto",
+    "pick": "Selecione um trecho desta página e escolha “Anexar aqui”.",
+    "attach": "Anexar aqui",
+    "failed": "Não foi possível atualizar a conversa. Suas alterações não foram salvas.",
+    "you": "Você",
+    "resolveWait": "Aguarde a entrega da resposta ou remova-a da fila antes de resolver a conversa.",
+    "loadFailed": "Não foi possível carregar os comentários.",
+    "replyUnknown": "Não foi possível confirmar a entrega. Tente novamente para verificar a resposta original.",
+    "replyRejected": "A resposta não foi enviada. Confira o trecho atual e tente novamente.",
+    "pickComment": "O trecho mudou. Selecione o texto substituto e escolha “Anexar aqui”.",
+    "withdraw": "Retirar resposta"
   }
 }

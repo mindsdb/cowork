@@ -1297,7 +1297,20 @@
     },
     "thread": {
       "changed": "El texto ha cambiado desde entonces",
-      "resolved": "Resueltos ({count})"
+      "resolved": "Resueltos ({count})",
+      "replyRemoved": "Quitaste esta respuesta de la cola.",
+      "replyWithdrawn": "Retiraste esta respuesta. Es posible que {agent} ya la haya leído.",
+      "replyUnconfirmed": "La entrega está sin confirmar. Consulta con {agent} antes de volver a enviar esta respuesta.",
+      "replyStopped": "Un hook detuvo a {agent} antes de que contestara. Aún tiene tu respuesta y puede actuar en función de ella.",
+      "replyPassageChanged": "El pasaje cambió antes de que se enviara esta respuesta.",
+      "replyQueueFull": "La cola del destinatario está llena. No se envió esta respuesta.",
+      "replyNeedsYou": "La respuesta no se envió. {agent} necesita tu ayuda. Contesta su pregunta y vuelve a enviar tu respuesta.",
+      "replyTooLong": "La respuesta supera el límite de mensajes del destinatario. Acórtala y vuelve a intentarlo.",
+      "replyEngineUnavailable": "El motor no pudo aceptar tu respuesta. Vuelve a intentarlo.",
+      "replyInputNotClear": "La respuesta no se envió. Cierra los menús o diálogos abiertos en el terminal de {agent} y borra el texto de entrada. Después, vuelve a intentarlo.",
+      "replyInputUnavailable": "{agent} no puede recibir respuestas ahora. Vuelve a intentarlo cuando esté inactivo.",
+      "replyWriterPaused": "{agent} espera acceso a su carpeta de trabajo. Reanuda el agente o espera a que se reconecte y envía tu respuesta.",
+      "replyOpenLimit": "{agent} tiene demasiados envíos abiertos. Resuelve un envío terminado en Enviados y vuelve a intentarlo."
     },
     "noteBox": {
       "label": "Nota sobre la selección",

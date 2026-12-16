@@ -396,7 +396,7 @@ function CaptureForm({ opening, storeKey, projects, defaultProjectId, onOpenItem
         </Button>
       </div>
       {coordinator.line && <p className="factory-capture__coordinator">
-        {t(coordinator.line.kind === 'asks' ? 'capture.coordinator.asks' : 'capture.coordinator.queues', 
+        {t(coordinator.line.kind === 'asks' ? 'capture.coordinator.asks' : 'capture.coordinator.queues',
           { coordinator: agentNameOf(t, [], { name: coordinator.line.name, flowAgent: 'coordinator' }) })}
       </p>}
     </div>

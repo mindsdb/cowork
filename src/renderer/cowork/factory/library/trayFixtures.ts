@@ -8,5 +8,6 @@ export function emptyTrayAnswer(url: string): Response | null {
   const { pathname } = new URL(url);
   if (pathname.endsWith(FACTORY_TRAY_NOTES_PATH)) return Response.json({ notes: [], writer: null, returned: null });
   if (pathname.endsWith(FACTORY_TRAY_SENDS_PATH)) return Response.json({ sends: [] });
+  if (/\/factory\/library\/pages\/[^/]+\/threads$/.test(pathname)) return Response.json([]);
   return null;
 }

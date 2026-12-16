@@ -38,17 +38,19 @@ import { sharedTranslator } from '../../../lib/i18n';
 import { factoryLaunch, factoryTray } from '../../../platform/host';
 import { openFactoryAgentPage } from '../agent/agentPage';
 import { AskAnswerRefused, postFactoryAnswer } from '../asks/useFactoryAsks';
-import { bindTrayReopenDraft, holdsOtherDraft, releaseTrayReopenDraft, releaseTrayReopenDraftsOfPage, reopenDraftText } from './trayReopenDrafts';
+import { bindTrayReopenDraft, draftToReplace, releaseTrayReopenDraft, releaseTrayReopenDraftsOfPage, reopenDraftText } from './trayReopenDrafts';
 import { coordinatorOf } from '../agents/agentsModel';
 import type { InboxSnapshot } from '../inbox/inboxModel';
 import type { useAgentResume } from '../resume/AgentResume';
 import { useSendQueueStore } from '../queue/sendQueueStore';
 import type { ReaderTray } from './trayReader';
+import { THREAD_CHANGED } from './threadModel';
 import { useWorktreeAuthority } from '../start/WorktreeCheck';
 import {
   folderPaused,
   folderWriter,
   isOpenSend,
+  trayAgentName,
   trayRecipient,
   writerSession,
   withFolder,
@@ -92,7 +94,7 @@ export interface TrayList<T> {
    pane changed the page's notes. A reload aborts a load still in flight, so
    a list read before a change never lands after it. A failed reload keeps
    the list it has. */
-function useTrayList<L>(pageId: string, load: (pageId: string, signal: AbortSignal) => Promise<L>,
+export function useTrayList<L>(pageId: string, load: (pageId: string, signal: AbortSignal) => Promise<L>,
   connected: boolean, changed: number, elsewhere: number, recipientRevision?: string) {
   const [state, setState] = useState<ListState<L>>({ pageId, data: null, loadedAt: null, failed: false });
   if (state.pageId !== pageId) setState({ pageId, data: null, loadedAt: null, failed: false });
@@ -488,7 +490,7 @@ export interface LibraryTray {
      Resolves desktop main's outcome, `composer` for a Chat, or null when
      nothing went. `confirmReplace` asks before the notes replace a draft of
      the user's own in that composer; a No leaves everything as it was. */
-  reopen: (sendId: string, confirmReplace: () => Promise<boolean>) => Promise<TrayReopenOutcome | { readonly kind: 'composer' } | null>;
+  reopen: (sendId: string, confirmReplace: (title: string) => Promise<boolean>) => Promise<TrayReopenOutcome | { readonly kind: 'composer' | 'cancelled' } | null>;
   /* Why the send's last Retry or Ask again didn't go, if it didn't. */
   retryError: (sendId: string) => TrayRetryError | undefined;
   /* An action on a queued send. Remove brings its notes back to the tray
@@ -806,21 +808,7 @@ export function useLibraryTray({
     update(forPage, state => ({ busy: new Set([...state.busy, sendId]), failure: null }));
     try {
       await takeBackTraySend(sendId, signal());
-      releaseTrayReopenDraft(row.session_id, sendId);
-      const at = new Date().toISOString();
-      sendsList.change(forPage, rows => rows.map(send => send.send_id === sendId
-        ? { ...send, state: 'returned', reason: 'taken_back_by_user', closed: true, updated_at: at } : send));
-      notesList.change(forPage, list => ({
-        ...list,
-        returned: { send_id: sendId, agent_name: row.agent_name, reason: 'taken_back_by_user', returned_at: at, note_count: row.note_count },
-      }));
-      setAnswers(map => {
-        const next = new Map(map);
-        next.delete(forPage);
-        return next;
-      });
-      update(forPage, { tab: 'notes' });
-      notesChanged(forPage);
+      recordReturn(forPage, row, 'taken_back_by_user');
       if (stillShown(forPage)) sends.reload();
       return true;
     } catch {
@@ -835,6 +823,28 @@ export function useLibraryTray({
     }
   }
 
+  function recordReturn(forPage: string, row: TraySendRow, reason: 'taken_back_by_user' | 'removed_by_user') {
+    releaseTrayReopenDraft(row.session_id, row.send_id);
+    const at = new Date().toISOString();
+    sendsList.change(forPage, rows => rows.map(send => send.send_id === row.send_id
+      ? { ...send, state: 'returned', reason, closed: true, notes: [], updated_at: at } : send));
+    if (row.thread_id) {
+      window.dispatchEvent(new CustomEvent(THREAD_CHANGED, { detail: forPage }));
+      return;
+    }
+    notesList.change(forPage, list => ({
+      ...list,
+      returned: { send_id: row.send_id, agent_name: row.agent_name, reason, returned_at: at, note_count: row.note_count },
+    }));
+    setAnswers(map => {
+      const next = new Map(map);
+      next.delete(forPage);
+      return next;
+    });
+    update(forPage, { tab: 'notes' });
+    notesChanged(forPage);
+  }
+
   /* An action on a queued send, through desktop main's queue. Remove closes
      the send for good with `removed_by_user` and brings its notes back to
      the tray, so the tray marks both lists so before their reads answer, as
@@ -847,20 +857,7 @@ export function useLibraryTray({
     const outcome = await queue.act(action.action === 'remove' && row ? { ...action, sessionId: row.session_id } : action);
     if (signal().aborted) return outcome;
     if (outcome.kind === 'removed' && row) {
-      const at = new Date().toISOString();
-      sendsList.change(forPage, rows => rows.map(send => send.send_id === action.id
-        ? { ...send, state: 'returned', reason: 'removed_by_user', closed: true, notes: [], updated_at: at } : send));
-      notesList.change(forPage, list => ({
-        ...list,
-        returned: { send_id: action.id, agent_name: row.agent_name, reason: 'removed_by_user', returned_at: at, note_count: row.note_count },
-      }));
-      setAnswers(map => {
-        const next = new Map(map);
-        next.delete(forPage);
-        return next;
-      });
-      update(forPage, { tab: 'notes' });
-      notesChanged(forPage);
+      recordReturn(forPage, row, 'removed_by_user');
     }
     if (stillShown(forPage)) sends.reload();
     return outcome;
@@ -928,6 +925,10 @@ export function useLibraryTray({
   function showOutcome(forPage: string, outcome: TraySendOutcome, replaced: string | null, noteIds: ReadonlySet<string>,
     version: number, newSend = false) {
     const shown = stillShown(forPage);
+    if (outcome.kind === 'already_dispatched') {
+      if (shown) sends.reload();
+      return;
+    }
     /* The panel shows on every outcome, so a Cmd+Enter from the reader shows
        where its notes went, as the tab the tray opens on says. */
     /* A queued send, or one the sidecar flagged while Cowork typed it, holds
@@ -1026,6 +1027,11 @@ export function useLibraryTray({
      stale for the version the send carried them from, so a reader that
      already shows a newer one places them there unmarked. */
   function showSentAgain(forPage: string, row: TraySendRow, outcome: TraySendOutcome) {
+    if (row.thread_id) {
+      window.dispatchEvent(new CustomEvent(THREAD_CHANGED, { detail: forPage }));
+      if (stillShown(forPage)) sends.reload();
+      return;
+    }
     const passages = row.passages ?? [];
     const version = passages.length > 0 ? Math.max(...passages.map(passage => passage.resolved_version)) : placements?.version ?? 0;
     showOutcome(forPage, outcome, notesList.data?.returned?.send_id ?? null, new Set(passages.map(passage => passage.note_id)), version);
@@ -1067,7 +1073,7 @@ export function useLibraryTray({
      a Retry does. A writer whose tab is live again takes the notes as a
      Retry does, whose outcome shows as a Retry's. A refused go or reopen
      keeps the row's alert until the next try. */
-  async function reopen(sendId: string, confirmReplace: () => Promise<boolean>): Promise<TrayReopenOutcome | { readonly kind: 'composer' } | null> {
+  async function reopen(sendId: string, confirmReplace: (title: string) => Promise<boolean>): Promise<TrayReopenOutcome | { readonly kind: 'composer' | 'cancelled' } | null> {
     const forPage = pageId;
     const row = sends.rows?.find(send => send.send_id === sendId);
     const go = row?.state === 'proposed' ? row.reopen : undefined;
@@ -1077,7 +1083,12 @@ export function useLibraryTray({
     const lineLabel = (line: number) => sharedTranslator('factory')('sendQueue.lineLink', { line });
     const composer = harness === 'codex_engine' || harness === 'anton' ? { harness, text: reopenDraftText(row, lineLabel) } : null;
     const notes = foundAgain(row, placements);
-    if (composer && holdsOtherDraft(row.session_id, composer.harness, composer.text) && !await confirmReplace()) return null;
+    const draft = composer && draftToReplace(row.session_id, composer.harness, composer.text);
+    if (draft) {
+      const agent = trayAgentName(sharedTranslator('factory'), snapshot, row.session_id, row.agent_name);
+      const title = sharedTranslator('factoryLibrary')(draft === 'files' ? 'trayDelivery.replaceAttachedDraft' : 'trayDelivery.replaceReopenDraft', { agent });
+      if (!await confirmReplace(title)) return { kind: 'cancelled' };
+    }
     if (retrying.current.has(sendId)) return null;
     retrying.current.add(sendId);
     const settle = (error: TrayRetryError | null) => update(forPage, state => {
