@@ -54,6 +54,8 @@ export function TaskTerminal({ sessionId, focusTerminalId = null, onClose }: { s
   const expectedDisconnectsRef = useRef(new Set<string>());
   const focusRefreshRef = useRef('');
   const loadedSessionRef = useRef<string | null>(null);
+  // The render-visible twin of loadedSessionRef, which the effects read.
+  const [loadedSession, setLoadedSession] = useState<string | null>(null);
   const renameSavingRef = useRef(false);
   const renameCancelledRef = useRef(false);
   const [height, setHeight] = useState(250);
@@ -71,6 +73,7 @@ export function TaskTerminal({ sessionId, focusTerminalId = null, onClose }: { s
     loadedSessionRef.current = null;
     focusRefreshRef.current = '';
     setTabs([]);
+    setLoadedSession(null);
     setSelectedId(null);
     setLoading(true);
     setError('');
@@ -82,10 +85,12 @@ export function TaskTerminal({ sessionId, focusTerminalId = null, onClose }: { s
       setTabs(items);
       setSelectedId(nextSelected);
       loadedSessionRef.current = sessionId;
+      setLoadedSession(sessionId);
       setLoading(false);
     }).catch((reason) => {
       if (disposed) return;
       loadedSessionRef.current = sessionId;
+      setLoadedSession(sessionId);
       setError(reason instanceof Error ? reason.message : i18n.t('terminal.errors.open', { ns: 'code' }));
       setLoading(false);
     });
@@ -126,7 +131,7 @@ export function TaskTerminal({ sessionId, focusTerminalId = null, onClose }: { s
   useEffect(() => () => dragCleanupRef.current?.(), []);
 
   const selected = tabs.find((tab) => tab.id === selectedId) || null;
-  const sessionLoaded = loadedSessionRef.current === sessionId;
+  const sessionLoaded = loadedSession === sessionId;
 
   const updateState = useCallback((terminalId: string, state: TerminalPage) => {
     setTabs((current) => current.map((tab) => tab.id === terminalId ? {

@@ -17,9 +17,6 @@
   "src/renderer/cowork/code/CodeSidebarSessions.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 2
-    },
-    "react-hooks/use-memo": {
-      "count": 1
     }
   },
   "src/renderer/cowork/code/CodeSkillsView.tsx": {
@@ -30,12 +27,6 @@
   "src/renderer/cowork/code/CodeView.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 2
-    },
-    "react-hooks/immutability": {
-      "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 1
     },
     "react-hooks/set-state-in-effect": {
       "count": 3
@@ -161,9 +152,6 @@
     }
   },
   "src/renderer/cowork/code/TaskTerminal.tsx": {
-    "react-hooks/refs": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 2
     }
