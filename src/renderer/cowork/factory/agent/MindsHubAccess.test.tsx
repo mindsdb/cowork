@@ -10,7 +10,9 @@ const bridge = vi.hoisted(() => ({
   onOpened: () => () => {},
   onRelaunched: vi.fn<(listener: () => void) => () => void>(),
 }));
-vi.mock('../../../platform/host', () => ({ factoryLaunch: bridge }));
+vi.mock('../../../platform/host', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../platform/host')>(), factoryLaunch: bridge,
+}));
 
 function Tab({ store }: { store: string }) {
   const access = useMindsHubAccess(store).get('build');
@@ -33,6 +35,24 @@ it('shows a restore denial without a process and retries only the chosen payer',
   expect(bridge.resumeAgent).toHaveBeenCalledWith('build', 'mindshub');
   fireEvent.click(screen.getByRole('button', { name: 'Use your own sign-in' }));
   await waitFor(() => expect(bridge.resumeAgent).toHaveBeenLastCalledWith('build', 'own_login'));
+});
+
+/* A refusal other than MindsHub's own reads as the agent page's Resume
+   line, which names what stopped it. */
+it("says why a relaunch from the notice launched nothing, as the agent's page does", async () => {
+  bridge.agents.mockResolvedValue([]);
+  bridge.mindshubNotices.mockResolvedValue([{ sessionId: 'build', launchSeq: 2, reason: 'mindshub_cost_records_pending', launchMode: 'mindshub' }]);
+  bridge.resumeAgent.mockResolvedValue({
+    ok: false, reason: 'library_folder_overlaps_config', overlap: { libraryFolder: '/srv/notes', configFolder: '/srv/notes/claude' },
+  });
+  render(<Tab store="org-one" />);
+  await screen.findByRole('status');
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  const line = await screen.findByRole('alert');
+  expect(line).toHaveTextContent('An agent keeps its settings in /srv/notes/claude, which is, holds or sits inside /srv/notes');
+  bridge.resumeAgent.mockResolvedValue({ ok: false, reason: 'stale_launch' });
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t resume this agent.'));
 });
 
 it('names the failed personal import and labels both billing choices', async () => {

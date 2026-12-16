@@ -13,6 +13,7 @@ import { ReclaimWorktree, useWorktreeAuthority } from '../start/WorktreeCheck';
 import { AgentTerminal } from './AgentTerminal';
 import { agentFolderLine, agentTopLine } from './agentPage';
 import type { Relaunch } from './useRelaunch';
+import { useSessionEvents } from './useSessionEvents';
 import './agent-page.css';
 
 /* The trust step's refusal line, after Start or Resume: the hook trust it waits for, or a plain no.
@@ -122,6 +123,15 @@ export function HostedAgentTerminal({ agent, startAgain, focused }: { agent: Hos
   const state = useWorktreeAuthority(writer ? agent.sessionId : null);
   const codex = agent.harness === 'codex_tab';
   const name = agentTitle(t, { name: agent.name, flow_agent: agent.flowAgent });
+  /* The go that didn't type waits only while the launch it was for runs,
+     and only until that launch's first prompt: a turn that started after
+     the launch's own seq. That prompt, the pasted go or the user's own
+     words, ends the held go (ClaudeRelaunchAnswer.held_plan_go). The
+     Terminal reads the agent's events only while such a go shows. */
+  const untypedGo = agent.running && agent.untypedPlanGo ? agent.untypedPlanGo : null;
+  const { launchSeq } = agent;
+  const events = useSessionEvents(agent.sessionId, { active: untypedGo !== null && launchSeq !== undefined, recordsDeleted: null, store: null });
+  const prompted = launchSeq !== undefined && events.events.some(event => event.kind === 'turn.started' && event.seq > launchSeq);
   return <>
     {codex && startAgain && <TrustStep startAgain={startAgain} hooksNotListed={agent.hooksNotListed === true}
       noWriteAsks={agent.noWriteAsks === true} resumes={agent.resumesConversation === true} />}
@@ -129,8 +139,7 @@ export function HostedAgentTerminal({ agent, startAgain, focused }: { agent: Hos
     {codex && <p className="factory-agent__note">{t('agent.ownCodex', { agent: name })}</p>}
     {/* The picker shows only while Codex runs. */}
     {codex && agent.running && agent.pickHint && <PickHint line={agent.pickHint} />}
-    {/* The go waits only while the launch it was for runs. */}
-    {agent.running && agent.untypedPlanGo && <UntypedPlanGo agent={name} line={agent.untypedPlanGo} />}
+    {untypedGo !== null && !prompted && <UntypedPlanGo agent={name} line={untypedGo} />}
     {agent.projectSkillsOff && <p className="factory-agent__top-line">{t('agent.messagesUnchecked')}</p>}
     {(codex || agent.setupOutput) && <div className="factory-agent__lines">
       {/* Codex's top line names its folder, and it has no SendMessage, so no

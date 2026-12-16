@@ -72,6 +72,22 @@ async function sessionCall(fetcher: typeof fetch, connection: StopConnection, id
   } catch { return null; }
 }
 
+/* The sidecar's resume signal for `id`, or null when the call failed, the
+   connection stopped being current, or the answer is out of shape. With
+   `typing`, the signal also carries the prompt's context that a typed
+   prompt checks, and an answer without it reads as null. */
+async function readResumeSignal(fetcher: typeof fetch, connection: StopConnection, id: string,
+  typing = false): Promise<(ResumeSignal & { prompt?: StopPromptContext }) | null> {
+  const response = await sessionCall(fetcher, connection, id, SESSION_RESUME_SIGNAL_PATH + (typing ? '?typing=true' : ''));
+  if (!response?.ok) return null;
+  const result: unknown = await response.json();
+  if (!connection.current() || !isResumeSignal(result)) return null;
+  if (!typing) return result;
+  if (!isRecord(result) || typeof result.asked_since_prompt !== 'boolean') return null;
+  const prompts = readRecentPrompts(result.recent_prompts);
+  return prompts && { ...result, prompt: { askedSincePrompt: result.asked_since_prompt, recentPrompts: recentPromptsOf(prompts) } };
+}
+
 /* The launch whose hooks a wait watches, and the turn it started at, when
    a turn since means the wait no longer holds. */
 export interface HookReadyPoint {
@@ -94,10 +110,8 @@ export async function waitForHookReady(deps: HookReadyDeps, connection: StopConn
   waitMs = SIGNAL_WAIT_MS): Promise<ResumeSignal | null> {
   const deadline = deps.now() + waitMs;
   do {
-    const response = await sessionCall(deps.fetch, connection, point.sessionId, SESSION_RESUME_SIGNAL_PATH);
-    if (!response?.ok) return null;
-    const seen: unknown = await response.json();
-    if (!connection.current() || !isResumeSignal(seen)) return null;
+    const seen = await readResumeSignal(deps.fetch, connection, point.sessionId);
+    if (!seen) return null;
     if (seen.launch_seq !== point.launchSeq || (point.turnSeq !== undefined && seen.turn_seq !== point.turnSeq)) return null;
     if (seen.hook_ready) return seen;
     await deps.sleep(SIGNAL_POLL_MS);
@@ -159,15 +173,8 @@ export function createAgentResume(deps: ResumeDependencies) {
       && await deps.missingTranscript(target) && connection.current();
   }
 
-  async function signal(connection: StopConnection, id: string, typing = false): Promise<(ResumeSignal & { prompt?: StopPromptContext }) | null> {
-    const response = await request(connection, id, SESSION_RESUME_SIGNAL_PATH + (typing ? '?typing=true' : ''));
-    if (!response?.ok) return null;
-    const result: unknown = await response.json();
-    if (!connection.current() || !isResumeSignal(result)) return null;
-    if (!typing) return result;
-    if (!isRecord(result) || typeof result.asked_since_prompt !== 'boolean') return null;
-    const prompts = readRecentPrompts(result.recent_prompts);
-    return prompts && { ...result, prompt: { askedSincePrompt: result.asked_since_prompt, recentPrompts: recentPromptsOf(prompts) } };
+  function signal(connection: StopConnection, id: string, typing = false): Promise<(ResumeSignal & { prompt?: StopPromptContext }) | null> {
+    return readResumeSignal(deps.fetch, connection, id, typing);
   }
 
   function waitForReady(connection: StopConnection, point: Submission): Promise<ResumeSignal | null> {
@@ -177,22 +184,26 @@ export function createAgentResume(deps: ResumeDependencies) {
   /* Types `text` as the user's prompt into launch `launchSeq` of the agent
      `id` once that launch's hooks report ready, within `waitMs`, as Continue
      types into an agent it resumed: under the terminal's turn lock, only into
-     a prompt that holds nothing of the user's, and not after a key of the
-     user's in the terminal. True once Enter landed. A held approval of the
-     agent's plan types its go this way after the start again
-     (plan-restart.ts). */
+     a prompt that holds nothing of the user's, not after a key of the
+     user's in the terminal, and not once any turn started in that launch,
+     as a Chat or tray send that settled first. True once Enter landed. A
+     held approval of the agent's plan types its go this way after the
+     start again (plan-restart.ts). */
   async function typeWhenReady(id: string, launchSeq: number, text: string, waitMs: number): Promise<boolean> {
     const connection = deps.connect();
     const terminal = connection && deps.launcher.typingTerminal(id, connection.current);
     if (!connection || !terminal) return false;
     const mark = terminal.inputMark();
-    const ready = await waitForHookReady({ fetch: deps.fetch, now, sleep }, connection, { sessionId: id, launchSeq }, waitMs);
+    /* The relaunch carries no start line (resume-args.ts), so the launch
+       starts at turn 0, as a fresh launch that Continue types into does. */
+    const point: HookReadyPoint = { sessionId: id, launchSeq, turnSeq: 0 };
+    const ready = await waitForHookReady({ fetch: deps.fetch, now, sleep }, connection, point, waitMs);
     if (!ready || terminal.typedSince(mark)) return false;
     const slot = { afterEnter: false, entered: false };
     const result = await deps.turns.take(id, slot, async () => {
       const seen = await signal(connection, id, true);
-      if (slot.afterEnter || !seen?.prompt || !seen.hook_ready || seen.launch_seq !== launchSeq || !connection.current()
-        || terminal.typedSince(mark)) return null;
+      if (slot.afterEnter || !seen?.prompt || !seen.hook_ready || seen.launch_seq !== point.launchSeq || seen.turn_seq !== point.turnSeq
+        || !connection.current() || terminal.typedSince(mark)) return null;
       const guarded = {
         ...terminal, running: () => connection.current() && terminal.running(),
         typedSince: (m: number) => !connection.current() || terminal.typedSince(m) || terminal.typedSince(mark),
@@ -351,7 +362,7 @@ export function createAgentResume(deps: ResumeDependencies) {
     return coordinatorPrompt !== undefined ? OK : receipt;
   }
 
-  async function continueStoppedAgent(id: string, revision: string, edits: readonly ResumeEdit[], coordinatorPrompt?: string): Promise<ContinueResult> {
+  async function continueStoppedAgent(id: string, revision: string, edits: readonly ResumeEdit[], coordinatorPrompt?: string, reviewed = false): Promise<ContinueResult> {
     const entry = offer;
     if (!entry?.connection.current() || entry.preview.agent.session_id !== id || entry.preview.revision !== revision) return STALE;
     const { connection, preview } = entry;
@@ -401,7 +412,7 @@ export function createAgentResume(deps: ResumeDependencies) {
           return prior.coordinatorPrompt === coordinatorPrompt ? receipt : STALE;
         }
       }
-      const response = await request(connection, id, SESSION_RESUME_CONFIRM_PATH, { revision, edits, ...(replace && { missing_transcript: true }), ...(coordinatorPrompt && { coordinator_prompt: coordinatorPrompt }) });
+      const response = await request(connection, id, SESSION_RESUME_CONFIRM_PATH, { revision, edits, reviewed, ...(replace && { missing_transcript: true }), ...(coordinatorPrompt && { coordinator_prompt: coordinatorPrompt }) });
       if (!response?.ok) return response?.status === 409 ? STALE : UNAVAILABLE;
       const confirmed: unknown = await response.json();
       if (!connection.current() || !isResumePreview(confirmed, id) || confirmed.coordinator?.session_id !== preview.coordinator?.session_id) return STALE;
@@ -440,7 +451,7 @@ export function createAgentResume(deps: ResumeDependencies) {
     if (active.has(key)) return STALE;
     active.add(key);
     try {
-      const response = await request(connection, id, SESSION_RESUME_CONFIRM_PATH, { revision, edits, replacement_ask_id: replacement.ask_id });
+      const response = await request(connection, id, SESSION_RESUME_CONFIRM_PATH, { revision, edits, reviewed: true, replacement_ask_id: replacement.ask_id });
       if (!response?.ok) return response?.status === 409 ? STALE : UNAVAILABLE;
       const confirmed: unknown = await response.json();
       if (!connection.current() || !isResumePreview(confirmed, id) || confirmed.coordinator

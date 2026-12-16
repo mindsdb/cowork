@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
 import {
   deleteArchivedPage, LibraryHttpError, listPagesWithTrash, listWorkItemPages, moveToTrash, readRelativeLinkPage, refusedFileState,
-  restoreFile, restoreFromTrash, restoreVersion, uploadPageImage,
+  restoreFile, restoreFromTrash, restoreVersion, uploadPageImage, type PageSummary,
 } from './pages';
 
 vi.mock('../../api', () => ({ authFetch: vi.fn(), BASE: '/api/v1' }));
@@ -188,11 +188,58 @@ it.each([
 
 const NAMED = 'pg_0123456789abcdef0123456789abcdef';
 
-it('reads the page whose id a link\'s file name carries when it sits at the link\'s path, without the list', async () => {
+it('reads the page whose id a link\'s file name carries when it sits at exactly the link\'s path, without the list', async () => {
   library([{ page_id: NAMED, project_id: 'project-1', kind: 'findings', path: `findings/2026-01-01-trace-${NAMED}.md` }]);
-  const page = await readRelativeLinkPage('project-1', { id: NAMED, path: `Findings/2026-01-01-trace-${NAMED}.md` }, signal);
+  const page = await readRelativeLinkPage('project-1', { id: NAMED, path: `findings/2026-01-01-trace-${NAMED}.md` }, signal);
   expect(page?.page_id).toBe(NAMED);
   expect(paths()).toEqual(['/pages/' + NAMED]);
+});
+
+/* On a volume that tells case apart, a user's copy of Cowork's file in
+   another case is a page of its own, and the exact path wins. */
+it('reads the page listed at exactly a link\'s path over the page its file name names in another case', async () => {
+  library([
+    { page_id: NAMED, project_id: 'project-1', kind: 'findings', path: `findings/2026-01-01-trace-${NAMED}.md` },
+    { page_id: 'pg_copy', project_id: 'project-1', kind: 'source', path: `Findings/2026-01-01-trace-${NAMED}.md` },
+  ]);
+  const page = await readRelativeLinkPage('project-1', { id: NAMED, path: `Findings/2026-01-01-trace-${NAMED}.md` }, signal);
+  expect(page?.page_id).toBe('pg_copy');
+  expect(paths()).toEqual(['/pages/' + NAMED, '/pages', '/pages/pg_copy']);
+});
+
+it('reads the page a link\'s file name names in another case when the list holds no other page there', async () => {
+  for (const others of [[], [`findings/2026-01-01-trace-${NAMED}.MD`]]) {
+    vi.mocked(authFetch).mockClear();
+    library([{ page_id: NAMED, project_id: 'project-1', kind: 'findings', path: `findings/2026-01-01-trace-${NAMED}.md` },
+      ...others.map((path, index) => ({ page_id: 'pg_other' + index, project_id: 'project-1', kind: 'source', path }))]);
+    const page = await readRelativeLinkPage('project-1', { id: NAMED, path: `Findings/2026-01-01-trace-${NAMED}.md` }, signal);
+    expect(page?.page_id).toBe(NAMED);
+    // Read once: the list's one match is that page, or two matches leave the id to pick it.
+    expect(paths()).toEqual(['/pages/' + NAMED, '/pages']);
+  }
+});
+
+/* The Library list's own pages answer a link before a read of the whole list. */
+describe('readRelativeLinkPage with the pages the Library list holds', () => {
+  const row = (page_id: string, path: string) => ({ page_id, project_id: 'project-1', kind: 'source', path });
+
+  it('finds the page in them and reads only that page', async () => {
+    const listed = [row('pg_plan', 'notes/Plan.md'), row('pg_other', 'notes/other.md')];
+    library(listed);
+    const page = await readRelativeLinkPage('project-1', { id: null, path: 'notes/plan.md' }, signal, listed as PageSummary[]);
+    expect(page?.page_id).toBe('pg_plan');
+    expect(paths()).toEqual(['/pages/pg_plan']);
+  });
+
+  it('reads the list when they hold no page at the link\'s path, or name one gone since', async () => {
+    library([row('pg_new', 'notes/new.md')]);
+    for (const listed of [[], [row('pg_gone', 'notes/new.md')]]) {
+      vi.mocked(authFetch).mockClear();
+      const page = await readRelativeLinkPage('project-1', { id: null, path: 'notes/new.md' }, signal, listed as PageSummary[]);
+      expect(page?.page_id).toBe('pg_new');
+      expect(paths()).toEqual([...listed.length ? ['/pages/pg_gone'] : [], '/pages', '/pages/pg_new']);
+    }
+  });
 });
 
 /* The sidecar takes an id from a file's name only at a path Cowork wrote that

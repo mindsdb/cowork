@@ -9,9 +9,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import { DecisionTray } from '../../code/DecisionTray';
+import type { WorkItemMode } from '../../../../shared/factory-contract';
 import type { ActionBarProps } from '../../components/ui/ActionBar';
 import { AskDetails, AskRow, AskRowActions, AskRowIcon, DetailsActions, useKeptContent } from '../asks/AskRow';
 import { sessionCloseName, sessionCloseTitle, type AskAgentRow } from '../asks/askHeading';
+import { AutoTag, autoTagKind, TaggedLine } from '../asks/AutoTag';
 import type { FactoryAsk } from '../asks/types';
 import { keepRunning } from './agentsRequests';
 import { EndAgentBody, useCloseCheck, useEndAgent } from './EndAgentConfirm';
@@ -23,6 +25,9 @@ export interface SessionCloseCardProps {
      its kind. Without it, the card names the ask's agent_name. */
   agent?: AskAgentRow;
   workItem?: string;
+  /* The work item's mode: in Auto, the line ends with "Waits on you", since
+     Auto never ends an agent. */
+  workItemMode?: WorkItemMode;
   /* Only the visible view announces when the same ask appears in several tabs. */
   announce?: boolean;
   /* `row`: one row with Cancel, End agent and Details, as the agent page and
@@ -48,7 +53,7 @@ function claimOpening(ask: FactoryAsk): boolean {
   return true;
 }
 
-export function SessionCloseCard({ ask, agent, workItem, announce = true, layout = 'card' }: SessionCloseCardProps) {
+export function SessionCloseCard({ ask, agent, workItem, workItemMode, announce = true, layout = 'card' }: SessionCloseCardProps) {
   const { t: factoryT } = useTranslation('factory');
   const { t } = useTranslation('factoryAgents');
   const sessionId = ask.session_id ?? '';
@@ -103,6 +108,7 @@ export function SessionCloseCard({ ask, agent, workItem, announce = true, layout
   const parts: string[] = [name, workItem].filter((part): part is string => Boolean(part));
   const line = [...(parts.length ? parts : [factoryT('asks.kinds.session_close')]),
     ...(state === 'open' ? [] : [factoryT('asks.states.' + state)])].join(' · ');
+  const tag = autoTagKind(ask, workItemMode);
 
   const actions: ActionBarProps = {
     secondary: { label: keeping ? t('end.keeping') : t('end.cancel'), busy: keeping, disabled: off, onClick: () => void keep() },
@@ -121,10 +127,12 @@ export function SessionCloseCard({ ask, agent, workItem, announce = true, layout
 
   if (layout === 'row' && open) return <>
     <AskRow tone="ask" icon={<AskRowIcon kind="session_close" tone="ask" />} kind={factoryT('asks.kinds.session_close')} text={title}
+      note={tag && <AutoTag kind={tag} />}
       onDetails={() => setDetailsOpen(true)} live={<div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />}>
       <AskRowActions actions={actions} primary secondary />
     </AskRow>
-    <AskDetails open={detailsOpen} onClose={() => setDetailsOpen(false)} title={title} subtitle={line} content={detailsContent}>
+    <AskDetails open={detailsOpen} onClose={() => setDetailsOpen(false)} title={title}
+      subtitle={tag ? <TaggedLine kind={tag}><span>{line}</span></TaggedLine> : line} content={detailsContent}>
       <article className="factory-ask factory-ask--details">
         <div className="factory-ask-details__panel">{body}</div>
         <DetailsActions actions={actions} />
@@ -136,7 +144,7 @@ export function SessionCloseCard({ ask, agent, workItem, announce = true, layout
     <div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />
     {open ? <DecisionTray focusOnMount={false} label={label} actions={actions}>
       <div className="factory-ask__body">
-        <p className="factory-ask__line">{line}</p>
+        <TaggedLine kind={tag}><p className="factory-ask__line">{line}</p></TaggedLine>
         <h3 className="code-decision-tray__question">{title}</h3>
         {body}
       </div>

@@ -6,7 +6,9 @@
    page's Details draw both. happy-dom does no layout, so the baseline is the
    head's `align-items: baseline` with the title and the line side by side in
    it; the built card's measured baselines are in the board-beside-built
-   evidence. The styles come from the CSS files the app loads. */
+   evidence. happy-dom also drops a color-mix() value, so the tag's border is
+   checked in a browser (e2e/factory-parts.spec.ts). The styles come from
+   the CSS files the app loads. */
 import { render, screen } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -107,7 +109,7 @@ describe.each(Object.entries(SURFACES))("a hand-off's suggested picks on %s", (_
     expect(suggester.lineHeight).toBe('1.5');
   });
 
-  it('marks the effort pill with the Suggested tag in 10.5px, weight 600, #67E8F9, a 1px border at 35% of the accent, 4px corners and padding 0 5px', async () => {
+  it('marks the effort pill with the Suggested tag in 10.5px, weight 600, #67E8F9, 4px corners and padding 0 5px', async () => {
     await show(handoff(true));
     const tag = getComputedStyle(effortPill().querySelector('.factory-start__suggested')!);
     expect(tag.fontSize).toBe('10.5px');
@@ -116,11 +118,6 @@ describe.each(Object.entries(SURFACES))("a hand-off's suggested picks on %s", (_
     expect(tag.borderRadius).toBe('4px');
     expect(tag.padding).toBe('0px 5px');
     expect(tag.lineHeight).toBe('1.5');
-    /* happy-dom drops a color-mix() value, so the border is read from the one
-       rule that styles the tag. */
-    const rules = css('../start/start-box.css').match(/[^}]*\.factory-start__suggested[^{]*\{[^}]*\}/g) ?? [];
-    expect(rules).toHaveLength(1);
-    expect(rules[0]).toContain('border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);');
   });
 
   it('draws neither the line nor the tag where nothing was suggested', async () => {

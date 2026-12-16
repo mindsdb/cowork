@@ -91,10 +91,16 @@ describe('the restore pass', () => {
     }) } });
     await createFactoryRestore(h.deps).run();
     expect(order).toEqual([BUILD, COORDINATOR]);
-    expect(vi.mocked(h.deps.relaunch).mock.calls).toEqual([
-      [BUILD, { intent: 'restore', harness: 'claude_code', announce: false, seq: 7 }],
-      [COORDINATOR, { intent: 'restore', harness: 'claude_code', announce: false, seq: 3 }],
+    const calls = vi.mocked(h.deps.relaunch).mock.calls;
+    expect(calls).toEqual([
+      [BUILD, { intent: 'restore', harness: 'claude_code', announce: false, seq: 7, restorePass: { shellRead: false } }],
+      [COORDINATOR, { intent: 'restore', harness: 'claude_code', announce: false, seq: 3, restorePass: { shellRead: false } }],
     ]);
+    /* One pass's relaunches share its record of the fresh shell read, and
+       the next pass starts its own. */
+    expect(calls[1][1].restorePass).toBe(calls[0][1].restorePass);
+    await createFactoryRestore(h.deps).run();
+    expect(calls[2][1].restorePass).not.toBe(calls[0][1].restorePass);
   });
 
   it('reads the hosted project profile for a saved MindsHub tab before its restore', async () => {

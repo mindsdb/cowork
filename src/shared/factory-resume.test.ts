@@ -51,7 +51,7 @@ describe('session resume wire contract', () => {
       'print(json.dumps([[c.SESSION_RESUME_PATH, c.SESSION_RESUME_CONFIRM_PATH, c.SESSION_RESUME_RECEIPT_PATH,',
       '    c.SESSION_RESUME_SIGNAL_PATH, c.SESSION_RESUME_MISSING_TRANSCRIPT_PATH, c.SESSION_RESUME_CONTINUATION_PATH], targets.model_dump(mode="json"), signal]))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000, input: JSON.stringify([
-      preview, { revision: preview.revision, edits: [{ session_id: id, markdown: 'next' }], missing_transcript: false, replacement_ask_id: null, coordinator_prompt: null },
+      preview, { revision: preview.revision, edits: [{ session_id: id, markdown: 'next' }], reviewed: true, missing_transcript: false, replacement_ask_id: null, coordinator_prompt: null },
       { launch_seq: 7, turn_seq: 12, native_turn_id: 'run' }, signal, { launch_seq: 7, harness_session_id: conversation },
     ]) });
     const [paths, parsed, parsedSignal] = JSON.parse(output);

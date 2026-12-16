@@ -1,34 +1,77 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH } from '../../../../shared/factory-contract';
+
+vi.mock('../../../platform/host', async (original) => ({
+  ...await original<typeof import('../../../platform/host')>(),
+  host: { getApiOrigin: () => 'http://sidecar.test', isWeb: false },
+}));
 
 import { MalformedBody } from '../health/parseHelpers';
 import {
-  libraryFolderFailure, parseLibraryFolder, parseLibraryFolderListing, parseRefusal, shortPagePath,
+  LibraryFolderError, libraryFolderFailure, lookForNewFiles, parseLibraryFolder, parseLibraryFolderListing, parseRefusal,
+  readLibraryFolder, saveLibraryFolder, shortPagePath,
 } from './libraryFolder';
 
 const SETTING = {
   project_id: 'alpha', folder: '/Users/me/notes', saved_at: '2026-12-09T20:00:00Z',
   listed_at: '2026-12-09T20:00:01Z', over_limit_at: null, over_limit: null, file_limit: 10_000, entry_limit: 200_000,
 };
+const COUNTS = { unlisted_files: 0, unread_folders: 0 };
 const OVER_LIMIT_AT = '2026-12-09T21:00:00Z';
 
-/* A failed call as api.js's req rejects it: an Error with the HTTP status and
-   the parsed JSON body. */
-function refusal(status: number, body: unknown) {
-  return Object.assign(new Error('refused'), { status, code: null, body });
+/* The sidecar's answer to every call, and each call as it was sent. */
+function sidecar(answer: () => Response | Promise<Response>) {
+  const sent: { method: string; url: string; body: unknown; contentType: string | null }[] = [];
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    sent.push({
+      method: init?.method ?? 'GET', url: String(input), body: init?.body === undefined ? undefined : JSON.parse(String(init.body)),
+      contentType: new Headers(init?.headers).get('Content-Type'),
+    });
+    return answer();
+  });
+  return sent;
 }
+
+/* The failure a call that met `answer` throws. */
+async function failureOf(answer: () => Response | Promise<Response>) {
+  sidecar(answer);
+  const error = await lookForNewFiles({ projectId: 'alpha' }).then(() => null, (cause: unknown) => cause);
+  expect(error).toBeInstanceOf(LibraryFolderError);
+  return libraryFolderFailure(error);
+}
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("the Library folder's answers", () => {
   it('reads a setting and a listing the contract names', () => {
     expect(parseLibraryFolder(SETTING)).toEqual(SETTING);
     expect(parseLibraryFolder({ ...SETTING, folder: null, saved_at: null, listed_at: null }))
       .toMatchObject({ folder: null, saved_at: null, listed_at: null });
-    expect(parseLibraryFolderListing({ ...SETTING, listed: 4 })).toEqual({ ...SETTING, listed: 4 });
+    expect(parseLibraryFolderListing({ ...SETTING, listed: 4, ...COUNTS })).toEqual({ ...SETTING, listed: 4, ...COUNTS });
+  });
+
+  it('reads the files and folders a listing skipped, and 0 for each count an older sidecar leaves out', () => {
+    expect(parseLibraryFolderListing({ ...SETTING, listed: 4, unlisted_files: 3, unread_folders: 1 }))
+      .toEqual({ ...SETTING, listed: 4, unlisted_files: 3, unread_folders: 1 });
+    expect(parseLibraryFolderListing({ ...SETTING, listed: 4 })).toEqual({ ...SETTING, listed: 4, unlisted_files: 0, unread_folders: 0 });
+    expect(parseLibraryFolderListing({ ...SETTING, listed: 4, unread_folders: 2 }))
+      .toEqual({ ...SETTING, listed: 4, unlisted_files: 0, unread_folders: 2 });
+  });
+
+  it.each([
+    ['a negative unlisted count', { unlisted_files: -1 }],
+    ['a fractional unlisted count', { unlisted_files: 1.5 }],
+    ['an unlisted count as text', { unlisted_files: '2' }],
+    ['a null unread folder count', { unread_folders: null }],
+  ])('refuses a listing with %s', (_label, counts) => {
+    expect(() => parseLibraryFolderListing({ ...SETTING, listed: 0, ...counts })).toThrow(MalformedBody);
   });
 
   it.each(['markdown_files', 'entries'])('reads a setting found over the %s limit', (limit) => {
     const over = { ...SETTING, over_limit_at: OVER_LIMIT_AT, over_limit: limit };
     expect(parseLibraryFolder(over)).toEqual(over);
-    expect(parseLibraryFolderListing({ ...over, listed: 0 })).toEqual({ ...over, listed: 0 });
+    expect(parseLibraryFolderListing({ ...over, listed: 0 })).toEqual({ ...over, listed: 0, ...COUNTS });
   });
 
   it.each([
@@ -94,20 +137,52 @@ describe("the Library folder's answers", () => {
   });
 
   it.each([
-    ['a named 409', refusal(409, { detail: { error: 'library_folder_already_set' } }),
+    ['a named 409', () => Response.json({ detail: { error: 'library_folder_already_set' } }, { status: 409 }),
       { kind: 'refused', refusal: { error: 'library_folder_already_set' } }],
-    ['an unnamed 409', refusal(409, { detail: { error: 'conflict' } }), { kind: 'failed' }],
-    ['a 409 without a body', refusal(409, null), { kind: 'failed' }],
-    ['the routes\' 404 for a project that no longer exists', refusal(404, { detail: 'not_found' }), { kind: 'gone' }],
-    ['a 404 from a sidecar without the routes', refusal(404, { detail: 'Not Found' }), { kind: 'failed' }],
-    ['a 404 without a body', refusal(404, null), { kind: 'failed' }],
-    ['a 401', refusal(401, null), { kind: 'access' }],
-    ['a 403', refusal(403, null), { kind: 'access' }],
-    ['a 500', refusal(500, null), { kind: 'failed' }],
-    ['a network failure', new TypeError('Failed to fetch'), { kind: 'failed' }],
-    ['a malformed answer', new MalformedBody(), { kind: 'failed' }],
-  ])('names %s', (_label, error, failure) => {
-    expect(libraryFolderFailure(error)).toEqual(failure);
+    ['an unnamed 409', () => Response.json({ detail: { error: 'conflict' } }, { status: 409 }), { kind: 'failed' }],
+    ['a 409 without a body', () => new Response(null, { status: 409 }), { kind: 'failed' }],
+    ['the routes\' 404 for a project that no longer exists', () => Response.json({ detail: 'not_found' }, { status: 404 }), { kind: 'gone' }],
+    ['a 404 from a sidecar without the routes', () => Response.json({ detail: 'Not Found' }, { status: 404 }), { kind: 'failed' }],
+    ['a 404 without a body', () => new Response(null, { status: 404 }), { kind: 'failed' }],
+    ['a 401', () => new Response(null, { status: 401 }), { kind: 'access' }],
+    ['a 403', () => new Response(null, { status: 403 }), { kind: 'access' }],
+    ['a 500', () => new Response(null, { status: 500 }), { kind: 'failed' }],
+    ['a network failure', () => Promise.reject(new TypeError('Failed to fetch')), { kind: 'failed' }],
+    ['an answer the contract does not name', () => Response.json({ folder: '/Users/me/notes' }), { kind: 'failed' }],
+    ['an answer that is not JSON', () => new Response('<html>', { status: 200 }), { kind: 'failed' }],
+  ])('names %s', async (_label, answer, failure) => {
+    expect(await failureOf(answer)).toEqual(failure);
+  });
+
+  it('reads any other error as failed', () => {
+    expect(libraryFolderFailure(new TypeError('Failed to fetch'))).toEqual({ kind: 'failed' });
+    expect(libraryFolderFailure(null)).toEqual({ kind: 'failed' });
+  });
+
+  it('throws the abort, not a failure, for a read its own signal stopped', async () => {
+    const stopped = new DOMException('The operation was aborted.', 'AbortError');
+    sidecar(() => Promise.reject(stopped));
+    const controller = new AbortController();
+    controller.abort();
+    await expect(readLibraryFolder({ projectId: 'alpha', signal: controller.signal })).rejects.toBe(stopped);
+  });
+
+  it("sends each call to the contract's route, with the project's id in it", async () => {
+    const id = 'team notes/2026';
+    const folderUrl = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_PATH.replace('{project_id}', 'team%20notes%2F2026');
+    const listingUrl = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH.replace('{project_id}', 'team%20notes%2F2026');
+    let answer = () => Response.json(SETTING);
+    const sent = sidecar(() => answer());
+    expect(await readLibraryFolder({ projectId: id, signal: new AbortController().signal })).toEqual(SETTING);
+    answer = () => Response.json({ ...SETTING, listed: 2, unlisted_files: 1 });
+    expect(await saveLibraryFolder({ projectId: id, folder: '/Users/me/notes' }))
+      .toEqual({ ...SETTING, listed: 2, unlisted_files: 1, unread_folders: 0 });
+    expect(await lookForNewFiles({ projectId: id })).toEqual({ ...SETTING, listed: 2, unlisted_files: 1, unread_folders: 0 });
+    expect(sent).toEqual([
+      { method: 'GET', url: folderUrl, body: undefined, contentType: null },
+      { method: 'PATCH', url: folderUrl, body: { folder: '/Users/me/notes' }, contentType: 'application/json' },
+      { method: 'POST', url: listingUrl, body: undefined, contentType: null },
+    ]);
   });
 
   it('cuts each page id in a path to pg_… and leaves other names alone', () => {

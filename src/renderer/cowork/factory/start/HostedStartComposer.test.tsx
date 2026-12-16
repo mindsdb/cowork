@@ -441,7 +441,7 @@ const START_BOX_CSS = 'src/renderer/cowork/factory/start/start-box.css';
    picker in its wrapper, then the kind. */
 const contextPills = <>
   <span className="factory-start__project"><button type="button" className="meta-pill">cowork-server</button></span>
-  <button type="button" className="factory-start__kind">Kind: auto</button>
+  <button type="button" className="factory-start__kind">Kind: Plan decides</button>
 </>;
 
 function follows(first: Element, second: Element): boolean {
@@ -500,7 +500,7 @@ it("draws the Start box as a body with the context picks and a foot with Runs on
   expect(frame.querySelector('.factory-start__picks, .factory-ask-details__actions')).toBeNull();
 
   const project = within(body).getByRole('button', { name: 'cowork-server' });
-  const kind = within(body).getByRole('button', { name: 'Kind: auto' });
+  const kind = within(body).getByRole('button', { name: 'Kind: Plan decides' });
   expect(within(body).getAllByRole('button')).toEqual([project, kind]);
   expect(within(body).queryByRole('combobox')).toBeNull();
 
@@ -527,7 +527,7 @@ it("keeps a hand-off's card as one wrapping row, with no body row and no foot", 
   expect(label).toHaveClass('factory-start__runs-on');
   expect(screen.queryByText('Runs on')).toBeNull();
   const start = within(row).getByRole('button', { name: 'Start' });
-  expect(follows(within(row).getByRole('button', { name: 'Kind: auto' }), label)).toBe(true);
+  expect(follows(within(row).getByRole('button', { name: 'Kind: Plan decides' }), label)).toBe(true);
   expect(follows(label, start)).toBe(true);
   await waitFor(() => expect(start).toBeEnabled());
 });
