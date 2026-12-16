@@ -581,6 +581,11 @@
     },
     "mode": {
       "autoNote": "自动模式只处理从现在起新打开的请求。只有当提案和工作类型对应的设置行都选择了 MindsHub 上的运行环境时，自动模式才会启动下一个智能体。如果该行不可用，则采用默认设置。对于在 MindsHub 上运行的智能体，自动模式仍可批准计划、确认工作并用建议选项回答问题。"
+    },
+    "startCard": {
+      "kind": "类型",
+      "start": "开始工作",
+      "failed": "无法启动“规划”。请重试。"
     }
   },
   "todoPage": {
@@ -607,7 +612,15 @@
       "chat": "采集自 {source} 的聊天，{day}",
       "aPage": "资料库页面",
       "anAgent": "智能体"
-    }
+    },
+    "suggestion": {
+      "by": "{coordinator} 的建议：",
+      "depths": {
+        "lean": "精简",
+        "thorough": "全面"
+      }
+    },
+    "hintSuggested": "待办事项不会运行智能体。点击“开始工作”会打开已填入此笔记和 {coordinator} 建议选项的“开始”框。"
   },
   "filters": {
     "kind": {

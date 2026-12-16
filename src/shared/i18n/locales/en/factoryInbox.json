@@ -581,6 +581,11 @@
     },
     "mode": {
       "autoNote": "Auto answers only what opens from now on. Auto starts the next agent only if the proposal and the kind’s row (or the default when that row is unavailable) both select a MindsHub harness. It can still approve plans, sign off, and answer questions with a suggested option for agents running on MindsHub."
+    },
+    "startCard": {
+      "kind": "Kind",
+      "start": "Start work",
+      "failed": "Couldn’t start Plan. Try again."
     }
   },
   "todoPage": {
@@ -607,7 +612,15 @@
       "chat": "Captured from {source}’s chat, {day}",
       "aPage": "a Library page",
       "anAgent": "an agent"
-    }
+    },
+    "suggestion": {
+      "by": "Suggested by {coordinator}:",
+      "depths": {
+        "lean": "Lean",
+        "thorough": "Thorough"
+      }
+    },
+    "hintSuggested": "A to-do runs no agents. Start work opens the Start box with this note filled in and {coordinator}’s suggested picks in place."
   },
   "filters": {
     "kind": {

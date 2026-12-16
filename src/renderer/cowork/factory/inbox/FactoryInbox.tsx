@@ -150,7 +150,7 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
     {storeKey !== undefined
       ? <WorkItemStartAsks storeKey={storeKey} workItemId={id} workItemTitle={entry?.item.title} projectId={entry?.item.project_id} repositories={entry?.item.repositories} asks={asks} notification={target}
           answer={answer} prompts={prompts} agentName={agentName} closeRequests={closeRequests} agentRow={agentRow} onOpenPage={onOpenPage}
-          models={models} modelMeta={modelMeta} onStarted={onStarted} />
+          models={models} modelMeta={modelMeta} onStarted={onStarted} workItem={entry?.item} live={load.live} />
       : prompts.length + closeRequests.length > 0 && <FactoryAskCards layout="rows" asks={[...prompts, ...closeRequests]} onAnswer={answer}
           agentName={agentName} agentRow={agentRow} onOpenAgent={openFactoryAgentPage} onOpenTerminal={openFactoryAgentTerminal}
           onOpenPage={onOpenPage} />}

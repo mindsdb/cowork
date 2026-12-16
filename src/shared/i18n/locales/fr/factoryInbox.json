@@ -581,6 +581,11 @@
     },
     "mode": {
       "autoNote": "Auto répond uniquement aux demandes qui s’ouvrent à partir de maintenant. Auto démarre l’agent suivant uniquement si la proposition et la ligne du type de travail prévoient toutes deux un environnement sur MindsHub. Si cette ligne est indisponible, le choix par défaut s’applique. Pour les agents sur MindsHub, Auto peut toujours approuver les plans, valider le travail et répondre aux questions avec une option suggérée."
+    },
+    "startCard": {
+      "kind": "Type",
+      "start": "Démarrer le travail",
+      "failed": "Impossible de lancer « Planification ». Réessayez."
     }
   },
   "todoPage": {
@@ -607,7 +612,15 @@
       "chat": "Capturé depuis le chat de {source}, {day}",
       "aPage": "une page de la bibliothèque",
       "anAgent": "un agent"
-    }
+    },
+    "suggestion": {
+      "by": "Suggéré par {coordinator} :",
+      "depths": {
+        "lean": "Léger",
+        "thorough": "Approfondi"
+      }
+    },
+    "hintSuggested": "Un élément à faire ne lance aucun agent. Démarrer le travail ouvre la zone de démarrage avec cette note déjà remplie et les choix suggérés par {coordinator}."
   },
   "filters": {
     "kind": {

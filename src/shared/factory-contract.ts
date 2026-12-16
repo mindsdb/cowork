@@ -2841,9 +2841,12 @@ export const SEND_RECORD_TEXT_MAX_CHARS = TRAY_TYPED_MAX_CHARS;
    coordinator's panel (`dock`), whose words go back there when the send
    leaves the queue unsent; or a fixed line desktop main supplies, which no
    box takes back: a Deliver now or Continue click on held mail
-   (`mail_delivery`), or a Sign off whose agent's own work goes on after it
-   (`sign_off_delivery`). */
-export const SEND_BOXES = ['chat_view', 'dock', 'mail_delivery', 'sign_off_delivery'] as const;
+   (`mail_delivery`), a Sign off whose agent's own work goes on after it
+   (`sign_off_delivery`), the Start box's Start that asks the project's
+   coordinator to prepare the new work item (`coordinator_prepare`), and
+   Capture's Add or Start work that asks it to suggest picks for the new
+   to-do (`coordinator_suggest`). */
+export const SEND_BOXES = ['chat_view', 'dock', 'mail_delivery', 'sign_off_delivery', 'coordinator_prepare', 'coordinator_suggest'] as const;
 export type SendBox = (typeof SEND_BOXES)[number];
 /* The states desktop main writes. `queued` waits in desktop main's send
    queue. `written` is typed; its text's SHA-256 and length mark the turn
@@ -2928,6 +2931,10 @@ export interface SendRecordWrite {
   /* The answered sign-off whose line a `sign_off_delivery` record types:
      required with a queued write of that box, and refused otherwise. */
   readonly ask_id?: string | null;
+  /* The work item or to-do whose line a `coordinator_prepare` or
+     `coordinator_suggest` record types: required with a queued write of
+     those boxes, and refused otherwise. */
+  readonly work_item_id?: string | null;
   /* A `queued` write with `retry` on a record in SEND_RECORD_RETRY_STATES
      is the user's Retry or Ask again, and carries the record's text. */
   readonly state: SendRecordWriteState;
@@ -3666,6 +3673,19 @@ export type AntonTooOld =
 export const ANTON_REOPEN_REASONS = ['anton_too_old', 'anton_git_source_unwritable', 'anton_port_name_not_supported'] as const;
 export type AntonReopenReason = (typeof ANTON_REOPEN_REASONS)[number];
 
+/* The sidecar reopened a first start with no go on the work item's new kind. */
+export const KIND_CHANGED_REOPEN = 'work_kind_changed';
+/* Reasons the sidecar reopens a next-agent ask for the person's own edit of
+   its card, such as a new kind or new repositories. They are not launch
+   failures, so no surface words them as one. An approval an older build
+   recorded reopens with `repositories_changed` too, when its checkouts no
+   longer match the work item's. */
+export const EDIT_REOPEN_REASONS = [KIND_CHANGED_REOPEN, 'repositories_changed'] as const;
+
+export function isEditReopenReason(value: string | null | undefined): boolean {
+  return isOneOf(EDIT_REOPEN_REASONS, value);
+}
+
 export function isAntonReopenReason(value: string | null | undefined): value is AntonReopenReason {
   return isOneOf(ANTON_REOPEN_REASONS, value);
 }
@@ -3801,6 +3821,12 @@ export interface FactoryStartRequest {
    *  with `work_item_id`. The sidecar saves the Start text as the note on this
    *  base, so a newer edit to the note is kept beside it rather than lost. */
   readonly note_base_version?: number;
+  /** True when the project's coordinator prepares the new work item: the
+   *  sidecar creates the Draft and opens Start work's Next agent ask with no
+   *  go, and the window types the prepare line into the coordinator. False
+   *  records the click as the go, and Start work starts at once. A request
+   *  saved before the field reads as false. */
+  readonly coordinator_prepares?: boolean;
 }
 
 /* Mirrored as Origin in cowork-server's cowork/factory/work_item_contracts.py.
@@ -3965,13 +3991,58 @@ export interface CoordinatorLifecycle {
    coordinator runs. */
 export const COORDINATOR_RUNNING = 'coordinator_running' satisfies GoRefusal;
 
-/* Mirrored in cowork-server's cowork/factory/contract.py and
-   new_work_coordinator.py: the "Use a coordinator for new work" setting's
-   route, whose GET and PUT carry this body. On when nothing is stored. */
-export const FACTORY_NEW_WORK_COORDINATOR_PATH = '/api/v1/factory/new-work-coordinator';
+/* Mirrored in cowork-server's cowork/factory/contract.py: the 409's `reason`
+   of a Start whose `coordinator_prepares` asks for no go on a project that
+   has no coordinator session at all. The sidecar makes nothing for it. */
+export const NO_COORDINATOR = 'no_coordinator';
 
-export interface FactoryNewWorkCoordinator {
-  readonly use_coordinator: boolean;
+/* The depths the coordinator's suggestion names. A depth shapes Start work
+   only: `lean` runs it at the lowest effort its model takes from `low` up,
+   with Ultracode off, and `thorough` at the kind's row's effort, or the
+   highest level the model takes below it, with the row's Ultracode. */
+export const SUGGESTION_DEPTHS = ['lean', 'thorough'] as const;
+export type SuggestionDepth = (typeof SUGGESTION_DEPTHS)[number];
+
+/* Mirrored in cowork-server: the project's coordinator's suggestion for a
+   work item or a to-do, which it stores with `work_item_suggest`. The work
+   item and the to-do carry it as the window reads them, and the sidecar
+   sends null while "Suggest each agent's picks" is off. Each pick is null
+   where the coordinator left it to the kind's row. */
+export interface WorkItemSuggestion {
+  readonly work_kind: WorkKind | null;
+  /* A model id the default harness's model menu lists (FACTORY_MODEL_MENU_PATH). */
+  readonly model: string | null;
+  readonly depth: SuggestionDepth | null;
+  /* One sentence. */
+  readonly reason: string;
+  /* The coordinator's name, such as coord-auth. */
+  readonly coordinator_name: string;
+  /* ISO 8601. */
+  readonly stored_at: string;
+}
+
+/* Mirrored in cowork-server's cowork/factory/contract.py: the route the
+   window PUTs the default harness's model menu to, whose ids are the only
+   models `work_item_suggest` takes, and whose levels the sidecar maps a
+   suggestion's depth with. The sidecar keeps the newest menu per user and
+   answers 204, or 422 for a body it can't read. */
+export const FACTORY_MODEL_MENU_PATH = '/api/v1/factory/model-menu';
+
+/* Mirrored as FactoryModelMenu in cowork-server's cowork/factory/model_menu.py. */
+export interface FactoryModelMenu {
+  /* The default harness, as the Start box names it. */
+  readonly harness: StartHarness;
+  /* The models the harness's menu lists, in the menu's order. */
+  readonly models: readonly FactoryModelMenuEntry[];
+}
+
+/* One model of the menu, with the levels the Start box's effort menu offers
+   for it, lowest first: the catalog's levels for the model, or the levels
+   the window knows for its own defaults. Empty where the window doesn't know
+   the model's levels. */
+export interface FactoryModelMenuEntry {
+  readonly id: string;
+  readonly efforts: readonly string[];
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py and

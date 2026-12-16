@@ -22,7 +22,9 @@ import {
   type TrayRefusal,
   type TrayWriterHarness,
 } from '../../shared/factory-contract';
-import { SEND_QUEUE_EDIT_HOLD_MS, SIGN_OFF_LINE, type SendHoldReason, type SendQueueSnapshot } from '../../shared/factory-send-queue';
+import {
+  readSendTypeRequest, SEND_QUEUE_EDIT_HOLD_MS, SIGN_OFF_LINE, type CoordinatorLineBox, type SendHoldReason, type SendQueueSnapshot, type SendTypeRequest,
+} from '../../shared/factory-send-queue';
 import type { TraySendOutcome } from '../../shared/factory-tray';
 import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../../shared/server-launch';
 import { AGENT_LIST_POLL_MS } from './agent-list';
@@ -488,6 +490,63 @@ describe('the type IPC', () => {
     expect(await h.queue.type(signOff)).toEqual({ kind: 'refused', refusal: 'not_due' });
     expect(h.typing.texts).toEqual([]);
     expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
+  });
+
+  /* The window's ask, as desktop main's IPC reads it: the box and the id,
+     with the line built from the id. */
+  function coordinatorAsk(box: CoordinatorLineBox, workItemId: string): SendTypeRequest {
+    const request = readSendTypeRequest({ sessionId: SESSION, box, workItemId });
+    if (!request) throw new Error('unreadable ask');
+    return request;
+  }
+
+  it.each([
+    ['coordinator_prepare', '3f9a1c2e-7b4d-4e21-9a0c-5d6e7f8a9b0c', 'Prepare work item 3f9a1c2e for Plan'],
+    ['coordinator_prepare', '8c41d0b7-2e5a-4f93-b1c6-0d7e9a2f4b58', 'Prepare work item 8c41d0b7 for Plan'],
+    ['coordinator_suggest', '8c41d0b7-2e5a-4f93-b1c6-0d7e9a2f4b58', 'Suggest a kind of work, a model and a depth for to-do 8c41d0b7'],
+    ['coordinator_suggest', '3f9a1c2e-7b4d-4e21-9a0c-5d6e7f8a9b0c', 'Suggest a kind of work, a model and a depth for to-do 3f9a1c2e'],
+  ] as const)('types the %s line for %s, with the work item on its record', async (box, workItemId, line) => {
+    const h = harness();
+    expect(await h.queue.type(coordinatorAsk(box, workItemId))).toMatchObject({ kind: 'typed', id: RECORD_1 });
+    expect(h.sidecar.calls[0]).toMatchObject({ id: RECORD_1, body: { state: 'queued', box, text: line, work_item_id: workItemId } });
+    expect(h.sidecar.calls[0].body).not.toHaveProperty('ask_id');
+    expect(h.typing.texts).toEqual([expect.objectContaining({ recordId: RECORD_1, text: line })]);
+  });
+
+  /* A Codex tab whose hooks don't all reach the sidecar (watch level
+     `telemetry`) can't be trusted to take text, so the sidecar holds every
+     send to it as `no_input_state`: the line waits in the queue, and no
+     release check types it. Like every fixed line, it offers no Edit and no
+     draft comes back. */
+  it("keeps a coordinator line queued for a Codex tab the sidecar can't trust to take text, and types nothing", async () => {
+    const h = harness();
+    h.terminal.harness = 'codex_tab';
+    h.sidecar.recordWith = (_id, write) => answered(write.state === 'queued'
+      ? recordAnswer({ delivered: 'queued', reason: 'no_input_state', writerState: null, harness: 'codex_tab' })
+      : recordAnswer({ state: write.state, delivered: null, harness: 'codex_tab' }));
+    const todo = '8c41d0b7-2e5a-4f93-b1c6-0d7e9a2f4b58';
+    expect(await h.queue.type(coordinatorAsk('coordinator_suggest', todo))).toMatchObject({ kind: 'queued', reason: 'no_input_state' });
+    await h.clock.advance(SEND_QUEUE_POLL_MS * 5);
+    expect(h.typing.texts).toEqual([]);
+    expect(items(h)).toEqual([expect.objectContaining({
+      id: RECORD_1, box: 'coordinator_suggest', text: 'Suggest a kind of work, a model and a depth for to-do 8c41d0b7', reason: 'no_input_state',
+    })]);
+    const queuedWrites = h.sidecar.calls.filter(call => (call.body as SendRecordWrite).state === 'queued');
+    expect(queuedWrites.length).toBeGreaterThan(1);
+    expect(queuedWrites.every(call => (call.body as SendRecordWrite).work_item_id === todo)).toBe(true);
+    expect(await h.queue.act({ action: 'edit_text', id: RECORD_1, text: 'Fix the flaky signup test' })).toEqual({ kind: 'refused', refusal: 'not_queued' });
+    expect(await h.queue.act({ action: 'remove', id: RECORD_1 })).toEqual({ kind: 'removed', text: null });
+    expect(h.queue.snapshot()).toMatchObject({ queues: [], returned: [] });
+  });
+
+  /* Ten to-dos added in a row: one line each, and no release check types any again. */
+  it('types exactly ten lines for ten asks, one per to-do', async () => {
+    const h = harness();
+    const ids = Array.from({ length: 10 }, (_, index) => `${String(index).padStart(8, '0')}-2e5a-4f93-b1c6-0d7e9a2f4b58`);
+    for (const id of ids) expect(await h.queue.type(coordinatorAsk('coordinator_suggest', id))).toMatchObject({ kind: 'typed' });
+    await h.clock.advance(SEND_QUEUE_POLL_MS * 5);
+    expect(h.typing.texts.map(typed => typed.text)).toEqual(ids.map(id => `Suggest a kind of work, a model and a depth for to-do ${id.slice(0, 8)}`));
+    expect(new Set(h.typing.texts.map(typed => typed.recordId)).size).toBe(10);
   });
 
   it('answers unavailable for a text send the sidecar refuses as closed', async () => {

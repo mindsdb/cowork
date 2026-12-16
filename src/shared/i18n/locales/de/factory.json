@@ -126,6 +126,9 @@
   },
   "startBox": {
     "suggested": "Vorgeschlagen",
+    "suggestedTip": "Vorgeschlagen. {tip}",
+    "selectedSuggested": "Ausgewählt: {level} · Vorgeschlagen",
+    "selectedSuggestedTip": "Ausgewählt: {level} · Vorgeschlagen. {tip}",
     "prefillSource": {
       "kind_of_work_table": "Vorgaben für diese Arbeitsart",
       "project_default": "Vorgaben aus den Code-Einstellungen dieses Projekts",
@@ -220,7 +223,10 @@
       "resumes": "„Starten“ setzt auch den Koordinator von {project} fort.",
       "missed": "Der Koordinator von {project} wurde nicht gestartet.",
       "openPage": "Öffnen Sie seine Seite, um ihn zu starten.",
-      "changed": "Der Koordinator von {project} hat sich geändert. Prüfen Sie die Zeile unter „Starten“ und klicken Sie dann auf „Starten“."
+      "changed": "Der Koordinator von {project} hat sich geändert. Prüfen Sie den Tooltip von „Starten“ und klicken Sie dann auf „Starten“.",
+      "unprepared": "Der Koordinator von {project} hat die neue Arbeit nicht erhalten. Sie können „Planung“ trotzdem starten.",
+      "prepares": "Der Koordinator von {project} bereitet neue Arbeit vor, bevor „Planung“ beginnt.",
+      "suggests": "Der Koordinator von {project} schlägt diese Auswahl vor."
     }
   },
   "trySample": {
@@ -1370,7 +1376,6 @@
     "sendWaits": "Senden wartet, bis Cowork wieder verbunden ist.",
     "none": "Noch kein Koordinator.",
     "start": "Koordinator starten",
-    "notNow": "Nicht jetzt",
     "cardTitle": "Einen Koordinator für {project} starten?",
     "cardBody": "Er beobachtet die Arbeitselemente dieses Projekts, beantwortet Ihre Fragen und schlägt Änderungen vor. Ohne Ihre Genehmigung ändert er nichts.",
     "startFailed": "Der Koordinator konnte nicht gestartet werden. Versuchen Sie es erneut.",
@@ -1819,6 +1824,10 @@
       "undo": "Rückgängig",
       "undoRefused": "Dieses To-do hat sich seit dem Hinzufügen geändert und bleibt daher bestehen.",
       "undoFailed": "Rückgängig machen ist fehlgeschlagen. Das To-do ist weiterhin im Posteingang."
+    },
+    "coordinator": {
+      "asks": "„Hinzufügen“ bittet {coordinator} auch, Art der Arbeit, Modell und Tiefe vorzuschlagen.",
+      "queues": "{coordinator} nimmt noch keinen getippten Text an. Die Anfrage wartet in seiner Sendewarteschlange."
     }
   },
   "sendRecord": {

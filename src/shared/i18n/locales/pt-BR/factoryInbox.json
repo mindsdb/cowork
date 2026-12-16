@@ -581,6 +581,11 @@
     },
     "mode": {
       "autoNote": "O modo Auto só responde às solicitações abertas a partir de agora. Ele só inicia o próximo agente se tanto a proposta quanto a linha do tipo de trabalho indicarem um ambiente do MindsHub. Se a linha estiver indisponível, vale a configuração padrão. Para agentes em execução no MindsHub, o modo Auto ainda pode aprovar planos, dar o aval ao trabalho e responder a perguntas com uma opção sugerida."
+    },
+    "startCard": {
+      "kind": "Tipo",
+      "start": "Iniciar trabalho",
+      "failed": "Não foi possível iniciar o Planejamento. Tente de novo."
     }
   },
   "todoPage": {
@@ -607,7 +612,15 @@
       "chat": "Capturado do chat de {source}, {day}",
       "aPage": "uma página da biblioteca",
       "anAgent": "um agente"
-    }
+    },
+    "suggestion": {
+      "by": "Sugerido por {coordinator}:",
+      "depths": {
+        "lean": "Enxuto",
+        "thorough": "Minucioso"
+      }
+    },
+    "hintSuggested": "Um afazer não executa agentes. Iniciar trabalho abre a caixa de início com esta nota já preenchida e as escolhas sugeridas por {coordinator}."
   },
   "filters": {
     "kind": {

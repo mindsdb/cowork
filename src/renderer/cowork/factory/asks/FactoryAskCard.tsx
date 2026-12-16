@@ -47,7 +47,7 @@ import { dateTitle, dayLabel, pickParts, type Translate } from '../inbox/inboxLa
 import { useNow } from '../inbox/useNow';
 import type { AnsweredPick, FlowAgent, WorkKind } from '../../../../shared/factory-contract';
 import { writesCode } from '../../../../shared/factory-worktree';
-import { isAntonReopenReason } from '../../../../shared/factory-contract';
+import { isOneOf } from '../../../../shared/factory-contract';
 import './ask-cards.css';
 import '../start/start-box.css';
 
@@ -726,9 +726,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
   /* The kind-specific hold already explains an own-login reopen. Other
      launch failures keep their refusal, including an Anton suggestion
      over a kind row that still uses MindsHub. */
-  const launchNote = open && ask.kind === 'next_agent' && ask.launch_failure_reason
+  const launchNote = open && ask.kind === 'next_agent' && isOneOf(ASK_REOPEN_REASONS, ask.launch_failure_reason)
     && !(autoHold && ask.launch_failure_reason === 'own_login_changed')
-    && !isAntonReopenReason(ask.launch_failure_reason) && ASK_REOPEN_REASONS.includes(ask.launch_failure_reason)
     ? <LaunchRefusalNote agent={kind} harness={ask.proposal?.harness} projectId={ask.project_id}
       refusal={{ code: 'launch_failed', reason: ask.launch_failure_reason }} /> : null;
   const handoff = ask.handoff;
