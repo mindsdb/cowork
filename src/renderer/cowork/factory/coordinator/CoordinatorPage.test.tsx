@@ -2,6 +2,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FactoryMemoryReading } from '../../../../shared/factory-launch';
+import { factoryLaunch } from '../../../platform/host';
 import type { FactoryAsk } from '../asks/types';
 import { agent, ask, minutesAgo, NOW, snapshot } from '../inbox/inboxFixtures';
 import type { InboxAgent } from '../inbox/inboxModel';
@@ -10,10 +11,10 @@ import { CoordinatorPage, coordinatorOf, type CoordinatorPageProps } from './Coo
 import { harnessLine } from './LoadCard';
 
 /* The session that owns the project's coordinator; null while the project has none. */
-const owner = vi.hoisted(() => ({ id: 'coord' as string | null, loading: false }));
+const owner = vi.hoisted(() => ({ id: 'coord' as string | null, loading: false, lifecycle: null as { kind: string } | null }));
 vi.mock('./useCoordinator', () => ({
   useCoordinator: () => ({ load: owner.loading ? { status: 'loading' }
-    : { status: 'loaded', coordinator: { coordinator: owner.id ? { session_id: owner.id } : null } } }),
+    : { status: 'loaded', coordinator: { coordinator: owner.id ? { session_id: owner.id } : null, lifecycle: owner.lifecycle } } }),
 }));
 const memory = vi.hoisted(() => ({ reading: null as FactoryMemoryReading | null }));
 vi.mock('../useFactoryMemorySample', () => ({ useFactoryMemorySample: () => memory.reading }));
@@ -68,6 +69,7 @@ beforeEach(() => {
   terminal.props = [];
   owner.id = 'coord';
   owner.loading = false;
+  owner.lifecycle = null;
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -286,5 +288,58 @@ describe("a project's coordinator", () => {
     expect(coordinatorOf([ended, other, runs], 'p1')?.session_id).toBe('now');
     expect(coordinatorOf([ended, other], 'p1')?.session_id).toBe('old');
     expect(coordinatorOf([other], 'p1')).toBeUndefined();
+  });
+});
+
+describe("the coordinator's note Resume in the title row", () => {
+  const stopped = () => board(coordinator({ group: 'stopped', state: 'stopped', line_code: null, action_code: 'resume' }));
+  const resume = () => within(screen.getByRole('heading', { level: 1, name: 'Coordinator' }).parentElement!)
+    .queryByRole('button', { name: 'Resume Coordinator' });
+  const pill = (name: string) => userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(screen.getByRole('tab', { name }));
+
+  it('shows on every pill while no Restart card is on screen, and opens the note before anything continues', async () => {
+    const read = vi.spyOn(factoryLaunch, 'previewStoppedAgent').mockResolvedValue({ revision: 'one', coordinator: null, agent: {
+      session_id: 'coord', work_item_id: null, project_id: 'p1', flow_agent: 'coordinator', harness: 'claude_code', state: 'stopped',
+      launch_seq: 5, turn_seq: 4, name: 'coordinator', hook_ready: true, harness_session_id: 'same', stopped_at: minutesAgo(10), pid: null,
+      launch_mode: 'own_login', conversation_empty: false, input: 'continue', note: null } });
+    const send = vi.spyOn(factoryLaunch, 'continueStoppedAgent').mockResolvedValue({ ok: true });
+    try {
+      page({ rows: stopped() });
+      expect(resume()).toBeVisible();
+      await pill('Terminal');
+      expect(resume()).toBeVisible();
+      await pill('Messages');
+      expect(resume()).toBeVisible();
+      await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(resume()!);
+      expect(await screen.findByRole('dialog', { name: 'Resume Coordinator' })).toBeVisible();
+      expect(read).toHaveBeenCalledExactlyOnceWith('coord');
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("leaves Chat to the Restart card while it is on screen, and keeps Resume on the other pills", async () => {
+    owner.lifecycle = { kind: 'coordinator_restart' };
+    page({ rows: stopped() });
+    expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
+    expect(resume()).toBeNull();
+    await pill('Terminal');
+    expect(resume()).toBeVisible();
+    await pill('Messages');
+    expect(resume()).toBeVisible();
+    await pill('Chat');
+    expect(resume()).toBeNull();
+  });
+
+  it('shows on Chat beside a replacement card, which is no Restart card', () => {
+    owner.lifecycle = { kind: 'coordinator_replace' };
+    page({ rows: stopped() });
+    expect(resume()).toBeVisible();
+  });
+
+  it('offers none while the coordinator runs', () => {
+    page();
+    expect(resume()).toBeNull();
   });
 });

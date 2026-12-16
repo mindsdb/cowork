@@ -1337,9 +1337,20 @@ export const SESSION_END_PATH = '/api/v1/factory/sessions/{session_id}/end';
    The body of a POST to SESSION_END_PATH. ask_ids holds the open asks End
    agent's confirm named, from the close check's open_asks; the sidecar writes
    nothing when they differ from the asks the end would withdraw. null ends
-   without comparing, as the window does when its close check failed. */
+   without comparing, as the window does when its close check failed.
+   close ends the agent for its work item's close instead, as the Stop poll's
+   ending_agents names it, with ask_ids null; the sidecar answers 409
+   close_end_not_due when that close owes the launch no end now. */
 export interface SessionEndRequest {
   readonly ask_ids: readonly string[] | null;
+  readonly close?: SessionCloseEnd;
+}
+
+/* Mirrored in cowork-server's cowork/factory/contract.py. The closed work
+   item and the launch its close ends. */
+export interface SessionCloseEnd {
+  readonly work_item_id: string;
+  readonly launch_seq: number;
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.

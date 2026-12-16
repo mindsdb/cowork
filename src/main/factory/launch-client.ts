@@ -55,6 +55,7 @@ import {
   type TrayReopenRequest,
   type KeptOnQuit,
   type RestorableTab,
+  type SessionCloseEnd,
   type SessionEndRequest,
 } from '../../shared/factory-contract';
 import {
@@ -220,8 +221,9 @@ export interface LaunchClient {
   hostedTabExit(sessionId: string, body: HostedTabExit, launchSeq?: number): Promise<CallResult>;
   /* Records the user's End agent: the sidecar ends the agent and withdraws its
      asks. `askIds` are the asks the confirm named; null ends without
-     comparing them with the asks the end withdraws. */
-  endSession(sessionId: string, askIds: readonly string[] | null): Promise<EndSessionResult>;
+     comparing them with the asks the end withdraws. `close` ends the agent
+     for its work item's close instead, once that close's end is due. */
+  endSession(sessionId: string, askIds: readonly string[] | null, close?: SessionCloseEnd): Promise<EndSessionResult>;
   /* The signed-in owner's hosted agents a start brings back. */
   restorableTabs(includeStopped?: boolean): Promise<RestorableTabsResult>;
   /* Appends a new launch of the session. `launchSeq` names its newest
@@ -956,8 +958,8 @@ export function createLaunchClient(deps: LaunchClientDeps): LaunchClient {
       return { ok: false, status, launchEnded: status === 404 && detail === 'launch_ended' };
     },
     hostedTabExit: (sessionId, body, seq) => call('POST', sessionPath(HOSTED_TAB_EXIT_PATH, sessionId), body, launchHeaders(seq)),
-    async endSession(sessionId, askIds) {
-      const body: SessionEndRequest = { ask_ids: askIds };
+    async endSession(sessionId, askIds, close) {
+      const body: SessionEndRequest = { ask_ids: askIds, ...(close && { close }) };
       const response = await send('POST', sessionPath(SESSION_END_PATH, sessionId), body);
       if (!response) return { ok: false, reason: 'failed', status: null };
       if (response.ok) return { ok: true };

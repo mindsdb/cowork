@@ -52,7 +52,7 @@ import type { OpenLibraryTab } from '../library/LibraryPage';
 import { writerSession } from '../library/trayModel';
 import { useFactoryAsks } from '../asks/useFactoryAsks';
 import { dateTitle } from '../inbox/inboxLabels';
-import { buildEntries, type AgentPick, type InboxSnapshot } from '../inbox/inboxModel';
+import { buildEntries, INACTIVE_SESSION_STATES, type AgentPick, type InboxSnapshot } from '../inbox/inboxModel';
 import { useNow } from '../inbox/useNow';
 import { draftHolds, FAILURE_LINES, REFUSAL_LINES, sendFootText, type SendFootLine } from '../queue/queueModel';
 import { SendQueueList } from '../queue/SendQueueList';
@@ -488,7 +488,9 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
       className={COLUMN + ' factory-coordinator-foot flex flex-col gap-2 pb-[18px] pt-2.5 [--composer-max-width:720px]'}>
       {startable && <CoordinatorStartCard projectName={projectName} />}
       <SendRecordList sessionId={sessionId} box="dock" agent={agent} className="max-h-[30vh] shrink-0 overflow-y-auto overscroll-contain" />
-      <SendQueueList sessionId={sessionId} session={sessionRow} className="factory-send-queue--panel shrink-0" />
+      {/* The Restart card above offers the stopped coordinator's own restart, so a held item's line offers no Resume beside it. */}
+      <SendQueueList sessionId={sessionId} session={sessionRow} className="factory-send-queue--panel shrink-0"
+        offersResume={!(session && loaded?.lifecycle?.kind === 'coordinator_restart')} />
       {/* One composer in every state, so the box keeps its text and its focus
           as a coordinator starts. The picks show their whole labels. */}
       <Composer placeholder={t('coordinator.placeholder')} canSend={canSend} onSend={send} prefill={prefill} hideMeta hideUsage
@@ -509,8 +511,9 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
         <HostedStartNotes start={launcher} agent={agent} onOwnSignIn={ownSignIn} />
       </div>
       {/* The picks start a coordinator. One that runs keeps its own, as the
-          sidecar holds them, so the line says why they are off. */}
-      {session && session.state !== 'stopped' && <p className="m-0 text-xs text-ink-3">{t('agent.chatView.composer.picksHeld', { agent })}</p>}
+          sidecar holds them, so the line says why they are off; a stopped,
+          interrupted, failed or done one runs nothing. */}
+      {session && !INACTIVE_SESSION_STATES.has(session.state) && <p className="m-0 text-xs text-ink-3">{t('agent.chatView.composer.picksHeld', { agent })}</p>}
     </footer>
   </div>;
 }

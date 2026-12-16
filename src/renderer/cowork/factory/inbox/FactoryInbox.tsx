@@ -99,7 +99,8 @@ export function FactoryInboxMain({ inbox, projectName, storeKey, onStarted, mode
       const workItem = agent.work_item_id === null ? undefined
         : inbox.latest.find(entry => entry.item.id === agent.work_item_id && entry.item.project_id === agent.project_id);
       return { name: agent.name, flowAgent: agent.flow_agent, workItemTitle: workItem?.item.title ?? null,
-        projectLabel: projectName?.(agent.project_id) ?? null, projectId: agent.project_id, state: agent.state };
+        projectLabel: projectName?.(agent.project_id) ?? null, projectId: agent.project_id, state: agent.state,
+        lineCode: agent.line_code };
     };
     const latestItem = (id: string, projectId: string) =>
       inbox.latest.find(entry => entry.item.id === id && entry.item.project_id === projectId)?.item;
