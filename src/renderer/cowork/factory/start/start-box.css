@@ -458,6 +458,40 @@
   .factory-try__spinner { animation: none; }
 }
 
+/* The sample project's own offers under the Start box: the button that picks
+   it, and its starter examples as Home's sample rows at the box's width. */
+.factory-sample-open {
+  margin-top: 10px;
+}
+
+.factory-sample-open__icon {
+  display: inline-flex;
+  margin-right: 6px;
+  color: var(--accent);
+}
+
+.factory-examples {
+  --composer-max-width: 100%;
+
+  margin-top: 14px;
+}
+
+.factory-examples > b {
+  display: block;
+  padding: 0 4px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* Most set-ups answer at once, so the line waits before it shows. */
+.factory-examples__wait {
+  margin: 6px 4px 0;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  animation: fadein-up var(--dur-layout) var(--ease-out) 500ms both;
+}
+
 /* The line under the box that says the project's coordinator didn't start. */
 /* The box's column puts its own 12px gap above the line, so the line pulls
    up to start its text 11.5px under the box, as the board draws it. */

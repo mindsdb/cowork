@@ -12,8 +12,8 @@ async function shot(name: string, locator: Locator) {
   if (dir) await locator.screenshot({ path: `${dir}/${name}.png` });
 }
 
-async function openStartBox(page: Page, width: number, project = 'cowork-server') {
-  await page.goto(`/factory-workspace-fixture.html?theme=dark&startbox=${width}&project=${encodeURIComponent(project)}`);
+async function openStartBox(page: Page, width: number, project = 'cowork-server', sample = '') {
+  await page.goto(`/factory-workspace-fixture.html?theme=dark&startbox=${width}&project=${encodeURIComponent(project)}&sample=${sample}`);
   const frame = page.locator('.factory-start__frame');
   await expect(frame.getByRole('button', { name: /Claude · your sign-in/ })).toBeVisible();
   expect(Math.round((await box(frame)).width)).toBe(width);
@@ -113,6 +113,38 @@ test('a 480px Start box keeps its body and its foot, and the foot wraps with not
   expect(Math.round(foot.x + foot.width - (start.x + start.width))).toBe(14);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
+
+for (const width of [680, 480]) {
+  test(`the sample's offers under a ${width}px Start box stay inside its edges with nothing cut`, async ({ page }) => {
+    const sides = async (locator: Locator) => { const { x, width: across } = await box(locator); return [Math.round(x), Math.round(x + across)]; };
+    let frame = await openStartBox(page, width, 'cowork-server', 'other');
+    const open = page.getByRole('button', { name: 'Open the sample project' });
+    expect((await sides(open))[0]).toBe((await sides(frame))[0]);
+    expect((await box(open)).y).toBeGreaterThan((await box(frame)).y + (await box(frame)).height);
+    await shot(`sample-open-${width}`, page.locator('main'));
+    await open.click();
+    const examples = page.getByRole('region', { name: 'Starter examples' });
+    await expect(examples.getByRole('button')).toHaveCount(5);
+    await expect(frame.locator('.factory-start__project')).toContainText('factory-sample');
+
+    frame = await openStartBox(page, width, 'factory-sample', 'picked');
+    await expect(examples.getByRole('button')).toHaveCount(5);
+    expect(await sides(examples)).toEqual(await sides(frame));
+    for (const row of await examples.getByRole('button').all()) {
+      expect(await sides(row)).toEqual(await sides(frame));
+      expect(await cuts(row)).toEqual([]);
+    }
+    await shot(`sample-examples-${width}`, page.locator('main'));
+    /* A pick keeps the list in place, so its entrance doesn't play again. */
+    const last = await examples.getByRole('button', { name: 'Debug a failing test' }).elementHandle();
+    await last!.click();
+    await expect(page.getByRole('textbox', { name: /describe the work/i })).toHaveValue(/^python3 -m unittest discover reading_time fails/);
+    await expect(frame.locator('.factory-start__kind')).toContainText('Debug');
+    expect(await last!.evaluate(row => row.isConnected)).toBe(true);
+    await expect.poll(() => last!.evaluate(row => getComputedStyle(row).opacity)).toBe('1');
+    await shot(`sample-filled-${width}`, page.locator('main'));
+  });
+}
 
 test('a project name wider than the Start box wraps inside its pick', async ({ page }) => {
   const name = 'a-very-long-project-name-that-keeps-going-past-the-width-of-the-box-and-then-some-more-words';

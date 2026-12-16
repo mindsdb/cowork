@@ -311,7 +311,24 @@
     "button": "試す",
     "cloningButton": "クローン中",
     "retry": "再試行",
-    "task": "python3 -m unittest が成功するように sample.py の slugify を修正してください。"
+    "task": "python3 -m unittest が成功するように sample.py の slugify を修正してください。",
+    "open": "サンプルプロジェクトを開く",
+    "openFailed": "サンプルプロジェクトを準備できませんでした。",
+    "preparing": "サンプルを準備しています…",
+    "examples": {
+      "title": "はじめての作業例",
+      "smallFix": "小さなバグを修正する",
+      "feature": "機能を追加する",
+      "general": "質問する",
+      "prReview": "プルリクエストをレビューする",
+      "debug": "失敗するテストをデバッグする"
+    },
+    "tasks": {
+      "feature": "notes.py に、指定した単語を含むメモを大文字と小文字を区別せずに一覧表示する search コマンドを追加してください。",
+      "general": "sample.py の slugify は、Café の é のようなアクセント付き文字をどう処理しますか？それを決めている行を示してください。",
+      "prReview": "notes.py に delete コマンドを追加する https://github.com/mindsdb/factory-sample/pull/3 をレビューしてください。",
+      "debug": "python3 -m unittest discover reading_time が失敗します。原因を見つけて修正してください。"
+    }
   },
   "start": {
     "couldNotStartTitle": "Coworkはこのビルドを起動できませんでした",

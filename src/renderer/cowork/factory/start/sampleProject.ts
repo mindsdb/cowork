@@ -1,6 +1,6 @@
 /*
- * Try it: the public sample repository, cloned into the home folder, on a
- * project of its own. The card then fills the Start box with a small fix on
+ * The public sample repository, cloned into the home folder, on a project of
+ * its own. Try it and the starter examples fill the Start box with work on
  * that project, and nothing starts until the user clicks Start.
  */
 
@@ -21,20 +21,18 @@ interface ProjectChoice { id: string; name: string }
 
 interface SampleProject { id: string; checkout: string | null }
 
-/** The project that holds the sample repository, with the sample's checkout
- *  path, or null when no project named for the sample holds it. A failed read
- *  raises. */
-export async function findSampleProject(projects: readonly ProjectChoice[]): Promise<SampleProject | null> {
+/** Each of `projects` that holds the sample repository, with the sample's
+ *  checkout path. A project named for the sample comes first, and a renamed
+ *  one still counts. A failed read raises. */
+export async function findSampleProjects(projects: readonly ProjectChoice[]): Promise<SampleProject[]> {
   const sample = repositoryKey(SAMPLE_REPOSITORY_URL);
-  for (const project of projects.filter(row => SAMPLE_PROJECT_NAME.test(row.name))) {
-    const { items } = await codingApi.projectResources(project.id);
-    for (const { resource } of items) {
-      if (resource.kind === 'repository' && resource.source_url && repositoryKey(resource.source_url) === sample) {
-        return { id: project.id, checkout: resource.local_path ?? null };
-      }
-    }
-  }
-  return null;
+  const resources = new Map((await codingApi.projects()).items.map(row => [row.id, row.resources]));
+  const named = (project: ProjectChoice) => Number(SAMPLE_PROJECT_NAME.test(project.name));
+  return [...projects].sort((one, other) => named(other) - named(one)).flatMap(project => {
+    const held = resources.get(project.id)?.find(resource => resource.kind === 'repository'
+      && resource.source_url && repositoryKey(resource.source_url) === sample);
+    return held?.kind === 'repository' ? [{ id: project.id, checkout: held.local_path ?? null }] : [];
+  });
 }
 
 /* The folder that holds a checkout named for the sample, so a removed one
@@ -45,13 +43,15 @@ function checkoutParent(checkout: string | null): string | null {
   return at >= 0 && path.slice(at + 1) === SAMPLE_NAME ? path.slice(0, at) || '/' : null;
 }
 
-/* The sidecar answers a checkout of the sample already in `<parent>/factory-sample`
-   as it is, refuses any other folder there, and removes what a failed clone wrote. */
+/* The sidecar answers a checkout of the sample already in `<parent>/factory-sample`,
+   brought up to date unless the user changed it, so an older clone holds every
+   example's files. It refuses any other folder there, and removes what a failed clone wrote. */
 function cloneSample(parent: string): Promise<ProjectResource> {
   return codingApi.cloneResource({
     id: `${SAMPLE_NAME}-${crypto.randomUUID().slice(0, 8)}`,
     source_url: SAMPLE_REPOSITORY_URL,
     parent_path: parent,
+    update_existing: true,
   });
 }
 
@@ -62,7 +62,7 @@ function cloneSample(parent: string): Promise<ProjectResource> {
  * clone's row. A failed clone makes no project.
  */
 export async function setUpSampleProject(projects: readonly ProjectChoice[]): Promise<string> {
-  const existing = await findSampleProject(projects);
+  const [existing] = await findSampleProjects(projects);
   if (!existing) {
     const cloned = await cloneSample(SAMPLE_PARENT);
     return (await createProject(SAMPLE_NAME, undefined, [cloned])).id;

@@ -1,42 +1,35 @@
-import { useState } from 'react';
 import { useTranslation } from '../../../lib/i18n';
 import Ico from '../../components/Icons';
 import Button from '../../components/ui/Button';
 import { TEXT_SLOT, withTextSlot } from '../../lib/textSlot';
-import { SAMPLE_FOLDER, setUpSampleProject } from './sampleProject';
+import { SAMPLE_FOLDER } from './sampleProject';
 
-interface ProjectChoice { id: string; name: string }
-
-type TryState =
+export type TryState =
   | { step: 'idle' }
-  | { step: 'cloning' }
+  | { step: 'working' }
   | { step: 'ready' }
   | { step: 'failed'; reason: string };
 
 export interface TrySampleProps {
-  projects: readonly ProjectChoice[];
-  /** Fills the Start box with the sample's small fix on `projectId`. */
-  onReady: (projectId: string) => void;
+  state: TryState;
+  /** Sets the sample up. The Ready card has no button, so it passes none. */
+  onTry?: () => void;
+}
+
+/** Why the sample couldn't be set up or opened. */
+export function SampleError({ title, reason }: { title: string; reason: string }) {
+  return <div className="factory-try__error" role="alert">
+    <span>{title}</span>
+    {reason && <small>{reason}</small>}
+  </div>;
 }
 
 /** The "Try it" card under the Start box: it names the folder before anything
  *  is written, and it never starts work. */
-export function TrySample({ projects, onReady }: TrySampleProps) {
+export function TrySample({ state, onTry }: TrySampleProps) {
   const { t } = useTranslation('factory');
-  const [state, setState] = useState<TryState>({ step: 'idle' });
   const folder = <code className="factory-try__folder">{SAMPLE_FOLDER}</code>;
-
-  async function tryIt() {
-    setState({ step: 'cloning' });
-    try {
-      onReady(await setUpSampleProject(projects));
-      setState({ step: 'ready' });
-    } catch (reason) {
-      setState({ step: 'failed', reason: reason instanceof Error ? reason.message : '' });
-    }
-  }
-
-  const cloning = state.step === 'cloning';
+  const cloning = state.step === 'working';
   return <section className="factory-try" aria-label={t('trySample.title')}>
     <span className="factory-try__icon" aria-hidden="true">{Ico.flask(16)}</span>
     <div className="factory-try__text">
@@ -45,14 +38,11 @@ export function TrySample({ projects, onReady }: TrySampleProps) {
         ? <p role="status"><span className="factory-try__ok" aria-hidden="true">{Ico.check(14)}</span>
           {withTextSlot(t('trySample.ready', { folder: TEXT_SLOT }), folder)}</p>
         : <p aria-live="polite">{withTextSlot(t(cloning ? 'trySample.cloning' : 'trySample.body', { folder: TEXT_SLOT }), folder)}</p>}
-      {state.step === 'failed' && <div className="factory-try__error" role="alert">
-        <span>{t('trySample.failed')}</span>
-        {state.reason && <small>{state.reason}</small>}
-      </div>}
+      {state.step === 'failed' && <SampleError title={t('trySample.failed')} reason={state.reason} />}
     </div>
-    <Button size="sm" className="factory-try__button" disabled={cloning} onClick={() => void tryIt()}>
+    {onTry && <Button size="sm" className="factory-try__button" disabled={cloning} onClick={onTry}>
       {cloning && <span className="factory-try__spinner" aria-hidden="true" />}
       {t(cloning ? 'trySample.cloningButton' : state.step === 'failed' ? 'trySample.retry' : 'trySample.button')}
-    </Button>
+    </Button>}
   </section>;
 }

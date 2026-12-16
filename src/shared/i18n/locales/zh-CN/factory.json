@@ -247,7 +247,24 @@
     "button": "试一试",
     "cloningButton": "正在克隆",
     "retry": "重试",
-    "task": "修复 sample.py 中的 slugify，使 python3 -m unittest 通过。"
+    "task": "修复 sample.py 中的 slugify，使 python3 -m unittest 通过。",
+    "open": "打开示例项目",
+    "openFailed": "无法准备好示例项目。",
+    "preparing": "正在准备示例…",
+    "examples": {
+      "title": "入门示例",
+      "smallFix": "修复一个小错误",
+      "feature": "添加一项功能",
+      "general": "提一个问题",
+      "prReview": "审查一个拉取请求",
+      "debug": "调试一个失败的测试"
+    },
+    "tasks": {
+      "feature": "为 notes.py 添加一个 search 命令，列出包含某个词的笔记，不区分大小写。",
+      "general": "sample.py 中的 slugify 如何处理带重音符号的字母，例如 Café 中的 é？请指出决定该行为的那一行代码。",
+      "prReview": "审查 https://github.com/mindsdb/factory-sample/pull/3，它为 notes.py 添加了一个 delete 命令。",
+      "debug": "python3 -m unittest discover reading_time 运行失败。请找出原因并修复。"
+    }
   },
   "start": {
     "couldNotStartTitle": "Cowork 无法启动此构建",

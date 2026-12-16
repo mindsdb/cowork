@@ -247,7 +247,24 @@
     "button": "Probar",
     "cloningButton": "Clonando",
     "retry": "Reintentar",
-    "task": "Corrige slugify en sample.py para que python3 -m unittest pase."
+    "task": "Corrige slugify en sample.py para que python3 -m unittest pase.",
+    "open": "Abrir el proyecto de ejemplo",
+    "openFailed": "No se pudo preparar el proyecto de ejemplo.",
+    "preparing": "Preparando el ejemplo…",
+    "examples": {
+      "title": "Ejemplos para empezar",
+      "smallFix": "Corregir un error pequeño",
+      "feature": "Añadir una funcionalidad",
+      "general": "Hacer una pregunta",
+      "prReview": "Revisar un pull request",
+      "debug": "Depurar una prueba que falla"
+    },
+    "tasks": {
+      "feature": "Añade a notes.py un comando search que muestre las notas que contienen una palabra, en mayúsculas o minúsculas.",
+      "general": "¿Qué hace slugify en sample.py con las letras acentuadas, como la é de Café? Muestra la línea que lo decide.",
+      "prReview": "Revisa https://github.com/mindsdb/factory-sample/pull/3, que añade un comando delete a notes.py.",
+      "debug": "python3 -m unittest discover reading_time falla. Encuentra la causa y corrígela."
+    }
   },
   "start": {
     "couldNotStartTitle": "Cowork no pudo iniciar esta compilación",

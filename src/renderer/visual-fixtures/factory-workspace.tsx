@@ -111,6 +111,8 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    Start box as C-StartBox-k7 does, in the Normal style with Claude on the
    user's sign-in, Opus 5.5 and Medium picked in the project cowork-server:
    ?startbox=480 sets the box's width in px, and &project= names the project.
+   &sample=picked holds the sample repository in that project, and
+   &sample=other in a second project, factory-sample.
    &kind= picks the box's kind, such as tests, which opens the Mode pill on
    Auto on Codex · MindsHub as the Mode board draws it, &mode= picks the pill's mode, and
    &menu=mode opens the pill's menu. */
@@ -312,6 +314,10 @@ function todoResponse(path: string, init: RequestInit | undefined): Response | n
   return null;
 }
 let firstMailRead: number | null = null;
+/* The sample project's case: &sample=picked or &sample=other. */
+const sampleCase = params.get('sample');
+const sampleProject = sampleCase === 'other' ? { ...project, id: 'p-factory-sample', name: 'factory-sample' } : project;
+const startProjects = sampleCase === 'other' ? [project, sampleProject] : [project];
 window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(input instanceof Request ? input.url : input, window.location.href);
   const path = url.pathname;
@@ -364,6 +370,10 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     if (path.endsWith(`/factory/projects/${project.id}/extra-folders`)) return answer({ project_id: project.id, folders: [] });
     const scenario = skillLayerRoute(url);
     if (scenario !== undefined) return answer(scenario);
+  }
+  if (path.endsWith('/coding/projects')) {
+    return answer({ items: sampleCase ? [{ id: sampleProject.id, resources: [{ kind: 'repository', id: 'sample', name: 'factory-sample', commands: [],
+      source_url: 'https://github.com/mindsdb/factory-sample', local_path: '/Users/alex/code/sample' }] }] : [], unified_projects: true });
   }
   if (path === FACTORY_START_PREFILL_PATH) {
     const kind = url.searchParams.get('work_kind') ?? '';
@@ -615,7 +625,7 @@ function Fixture() {
     groups: <InboxSidebarSection inbox={inbox} active={view === 'inbox'} keysActive envLines={envLines} startShortcut={START_WORK_SHORTCUT}
       selection={selection} onOpen={open} />,
   };
-  const startProps = (sourceKey: string, focusRequest: object | null = null) => ({ embedded: true, projects: [project], storeKey: 'fixture',
+  const startProps = (sourceKey: string, focusRequest: object | null = null) => ({ embedded: true, projects: startProjects, storeKey: 'fixture',
     initialProjectId: project.id, focusRequest, onStarted: items.started.bind(null, sourceKey),
     ...(startBoxWidth && { models: START_BOX_MODELS, modelMeta: START_BOX_CATALOG }) });
   /* The Start box reads the to-do's suggestion and the coordinator's watch level from the Inbox snapshot. */
