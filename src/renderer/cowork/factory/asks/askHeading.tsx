@@ -123,8 +123,26 @@ export interface AskHeadings {
   next: string | null;
   /* The question the card asks: the grant's, a draft PR's, Approve plan's
      while the plan shows or on a Claude Code agent's own plan, Anton's, a
-     Claude Code agent's own question, else the summary. */
+     Claude Code agent's own question, else the summary. A hand-off's
+     summary of more than one line asks its one line (oneLine), as its row
+     does, and `handoffText` holds what the card draws under it. */
   question: ReactNode;
+  /* What the card draws as Markdown under the question of a hand-off whose
+     summary holds more than one line, such as the draft Start work submits
+     for sign-off: the summary, without its first line when the question
+     says that line (textUnderOneLine), so the card says it once. Null when
+     the question says all of the summary, on an ask whose question isn't
+     its summary, and on a summary whose one line holds no words, which
+     stays the question. Null too on an ask that carries a proposal: its
+     card asks the one line alone, so its Start box stays right under the
+     question, and `handoffFold` holds the same text. */
+  handoffText: string | null;
+  /* What the card of a hand-off that proposes its next agent folds under
+     its Start box, closed until the user opens it, when its question is the
+     summary's one line: the summary without the line the question says
+     (textUnderOneLine), as `handoffText` holds it on a card with no
+     proposal. Null on every other ask, so a one-line summary has no fold. */
+  handoffFold: string | null;
 }
 
 /* What a card reads of its agent's row: its kind, which names a request to
@@ -207,12 +225,19 @@ export function askHeadings(ask: FactoryAsk, t: Translate, agent?: AskAgentRow):
   const grant = ask.kind === 'permission' && ask.grant ? grantQuestion(ask.grant, t) : null;
   const draftPr = isDraftPrAsk(ask) ? draftPrQuestion(ask.draft_pr, t) : null;
   const proposed = handoff?.kind === 'next' ? ask.proposal : null;
+  const question = grant || draftPr
+    || (handoff && showsPlan(ask) ? t('handoff.approvePlanQuestion', { agent: writer(handoff.flow_agent) })
+      : isHookPlan(ask) ? hookPlanWords(t, agent).question : anton ?? hookQuestionHeading(ask, t) ?? summary);
+  /* A hand-off that asks its summary, in more lines than one, asks its one line. */
+  const named = Boolean(handoff) && question === summary && wordLines(summary).length > 1 && oneLineText(summary) !== '';
+  const under = named ? textUnderOneLine(summary) : '';
+  const shownUnder = under.trim() ? under : null;
   return {
     ended, summary, asked, anton, grant,
     next: proposed ? t('handoff.startNext', { agent: writer(proposed.flow_agent) }) : null,
-    question: grant || draftPr
-      || (handoff && showsPlan(ask) ? t('handoff.approvePlanQuestion', { agent: writer(handoff.flow_agent) })
-        : isHookPlan(ask) ? hookPlanWords(t, agent).question : anton ?? hookQuestionHeading(ask, t) ?? summary),
+    question: named ? oneLine(summary) : question,
+    handoffText: ask.proposal ? null : shownUnder,
+    handoffFold: ask.proposal ? shownUnder : null,
   };
 }
 
@@ -282,18 +307,47 @@ const EMPHASIS = /(\*\*|\*|~~)(?=\S)([^\n]*?\S)\1/g;
 const UNDERSCORE_EMPHASIS = /(?<!\w)(__|_)(?=\S)([^\n]*?\S)\1(?!\w)/g;
 const BLOCK_MARK = /^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/;
 
+const LINE_END = /\r\n|\r|\n/;
+/* A trimmed line that stays in the text under the one line that says it: a
+   quote or a list item, which its mark draws, and a line that opens a code
+   fence or an HTML block or holds a table's |, each of which loses its
+   shape without it. */
+const KEEPS_ITS_LINE = /^(?:>|[-*+]\s|\d+[.)]\s|`{3,}|~{3,}|<|.*\|)/;
+/* A row of = or -, which draws the line of text right over it as a heading. */
+const HEADING_UNDERLINE = /^\s{0,3}(?:=+|-+)\s*$/;
+
+/* The lines of `text` that hold words, each trimmed. */
+function wordLines(text: string): string[] {
+  return text.split(LINE_END).map(line => line.trim()).filter(Boolean);
+}
+
 /**
  * What a row says an ask asks, in one line: the summary's `TLDR;` line
  * without its label, else its first line that holds words, as plain text
  * with each `code` span kept apart, so the row draws it as code.
  */
 export function oneLineParts(text: string): { text: string; code: boolean }[] {
-  const lines = text.split(/\r\n|\r|\n/).map(line => line.trim()).filter(Boolean);
+  const lines = wordLines(text);
   const tldr = lines.find(line => TLDR_LINE.test(line));
   const line = (tldr ? tldr.replace(TLDR_LINE, '') : lines[0] ?? '').replace(BLOCK_MARK, '');
   return line.split(/(`[^`]+`)/).filter(Boolean).map(part => part.startsWith('`') && part.endsWith('`') && part.length > 1
     ? { text: part.slice(1, -1), code: true }
     : { text: part.replace(LINK, '$1').replace(EMPHASIS, '$2').replace(UNDERSCORE_EMPHASIS, '$2'), code: false });
+}
+
+/* The text a card draws under the one line that names `text` (oneLine): all
+   of `text`, without its first line that holds words when the one line says
+   that line, so the card says it once. A heading's line goes and so does a
+   paragraph's first line, each with any `TLDR;` label, and a row of = or -
+   right under the line goes with it. Every line stays when a later `TLDR;`
+   line names the text, and when the first line keeps its place
+   (KEEPS_ITS_LINE). */
+function textUnderOneLine(text: string): string {
+  const lines = text.split(LINE_END);
+  const at = lines.findIndex(line => line.trim());
+  const first = (lines[at] ?? '').trim();
+  if (KEEPS_ITS_LINE.test(first) || oneLineText(first) !== oneLineText(text)) return text;
+  return lines.slice(at + (HEADING_UNDERLINE.test(lines[at + 1] ?? '') ? 2 : 1)).join('\n');
 }
 
 /** The one line as nodes, each `code` span as code. */

@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import type { FactoryAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
 import { claudeEffortLevels, startHarnessPath, type StartCatalog } from '../start/StartPicks';
@@ -15,7 +16,7 @@ import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import Button from '../../components/ui/Button';
 import { Textarea } from '../../components/ui/Input';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
-import { PLAN_NOTE_MAX_CHARS, PLAN_RESTART_UNAVAILABLE } from '../../../../shared/factory-contract';
+import { LIBRARY_MAX_BODY_BYTES, PLAN_NOTE_MAX_CHARS, PLAN_RESTART_UNAVAILABLE } from '../../../../shared/factory-contract';
 import {
   agentProposal, answerableNow, ASK_REOPEN_REASONS, askProjectionKey, hasOpeningSequence, isAgentQuestion, isAntonAsk, isDraftPrAsk, isEngineAsk,
   isHookPlan, isHookQuestion, isPageQuestion, optionValue, takesTypedAnswer, type AskAnswer, type AskOption, type FactoryAsk, type PlanAnswer,
@@ -23,7 +24,8 @@ import {
 } from './types';
 import { DraftPrLines } from './DraftPrLines';
 import type { OpenLibraryTab } from '../library/LibraryPage';
-import { AskAnswerRefused } from './useFactoryAsks';
+import { formatMegabytes } from '../library/sourcePages';
+import { AskAnswerRefused, startDraftRefusal } from './useFactoryAsks';
 import { QuestionHunks } from './QuestionHunks';
 import {
   approvePlanLabel, askHeadings, askTabOnly, buildsAfterPlan, draftPrQuestionText, hookPlanWords, hookQuestionHeading, oneLine, oneLineText, showsPlan,
@@ -186,7 +188,12 @@ const withdrawalLabels = new Map([
    a page question's answer with `ask_closed` once the item is no longer open,
    and with a `page_file_*` reason when the page's file holds what Cowork can't
    write to (cowork-server's AskBroker._reserve, cowork/factory/ask_broker.py).
-   An Anton ask's More time that the sidecar didn't take has its own message. */
+   An Anton ask's More time that the sidecar didn't take has its own message.
+   Start work's Sign off adds the draft to the work item's description in the
+   answer's own write, and the sidecar refuses it with the Library's code when
+   the description can't take the draft (`_add_signed_draft` in
+   cowork-server's cowork/factory/handoff_answers.py). Each such code has its
+   own message, under the code's name (START_DRAFT_SIGN_OFF_REFUSALS). */
 const failureMessages = {
   notSent: 'asks.answerFailed',
   itemStarted: 'asks.notNowItemStarted',
@@ -194,13 +201,26 @@ const failureMessages = {
   pageFile: 'asks.pageQuestion.fileRefused',
   moreTime: 'asks.anton.moreTimeFailed',
   planPicks: 'asks.plan.picksUnavailable',
+  page_file_not_text: 'asks.draftRefusals.page_file_not_text',
+  page_file_link: 'asks.draftRefusals.page_file_link',
+  page_file_too_large: 'asks.draftRefusals.page_file_too_large',
+  invalid_argument: 'asks.draftRefusals.invalid_argument',
+  page_file_unreadable: 'asks.draftRefusals.page_file_unreadable',
+  not_found: 'asks.draftRefusals.not_found',
 } as const;
 type AnswerFailure = keyof typeof failureMessages;
 /* The failures the same answer can get past when sent again. The others are
    refusals that stand: a row's Details shows them, with what the user can
-   do instead. */
+   do instead. A refused Sign off of Start work's draft stands until the user
+   fixes the description, and its Sign off stays on for that try. */
 const RESENDABLE_FAILURES: ReadonlySet<AnswerFailure> = new Set(['notSent', 'moreTime']);
 const PAGE_FILE_REASONS = new Set(['page_file_unreadable', 'page_file_link', 'page_file_too_large', 'page_file_not_text']);
+
+/* The message of a failed answer. Two of Start work's refused Sign offs name
+   the Library's limit on a page's text. */
+function failureText(failure: AnswerFailure, t: Translate): string {
+  return t(failureMessages[failure], { limit: formatMegabytes(LIBRARY_MAX_BODY_BYTES, 1024 * 1024, currentLocale()) });
+}
 
 function answerFailure(ask: FactoryAsk, body: AskAnswer, cause: unknown, coordinatorProposal: boolean): AnswerFailure {
   if ('more_time' in body) return 'moreTime';
@@ -211,6 +231,9 @@ function answerFailure(ask: FactoryAsk, body: AskAnswer, cause: unknown, coordin
   if (coordinatorProposal) {
     return 'decision' in body && body.decision === 'not_now' && cause.detail === 'invalid_start_proposal' ? 'itemStarted' : 'notSent';
   }
+  /* The type checker holds each code of START_DRAFT_SIGN_OFF_REFUSALS to a message here. */
+  const draftRefusal = startDraftRefusal(ask, body, cause);
+  if (draftRefusal) return draftRefusal;
   if (!isPageQuestion(ask) || cause.status !== 409) return 'notSent';
   if (cause.bodyReason === 'ask_closed') return 'closed';
   return cause.bodyReason && PAGE_FILE_REASONS.has(cause.bodyReason) ? 'pageFile' : 'notSent';
@@ -407,6 +430,31 @@ function optionNaming(id: string, option: AskOption, suggested: boolean) {
    count them. */
 function overLimit(text: string, max: number): boolean {
   return text.length > max && Array.from(text).length > max;
+}
+
+/* A hand-off's or a plan's text as Markdown, with its line breaks as
+   written: in a row's Details, in History's, and on the card under a
+   hand-off's one line. */
+function AskText({ text }: { text: string }) {
+  return <MarkdownContent text={text} softBreaks neutralizeLoopback enableForms={false} enableCharts={false} />;
+}
+
+/* A hand-off's summary on a card that proposes its next agent, under the
+   card's Start box: a Hand-off disclosure, closed until the user opens it,
+   which opens the summary as Markdown, without the line the card's question
+   says, in the box a sign-off card's text scrolls in (.factory-ask__summary).
+   Start stays above it, so opening it never moves Start. */
+function HandoffFold({ text }: { text: string }) {
+  const { t } = useTranslation('factory');
+  const [open, setOpen] = useState(false);
+  const textId = useId();
+  return <div className="factory-ask__fold">
+    <button type="button" className="factory-ask__fold-toggle" aria-expanded={open} aria-controls={open ? textId : undefined}
+      onClick={() => setOpen(shown => !shown)}>
+      <ChevronDown aria-hidden="true" size={13} className="factory-ask__fold-chevron" />{t('asks.details.handoff')}
+    </button>
+    {open && <div id={textId} className="factory-ask__summary factory-ask-details__text"><AskText text={text} /></div>}
+  </div>;
 }
 
 /* The input added to a Claude Code plan as Approve plan and Keep planning
@@ -853,7 +901,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
      Start box does, where any other failure asks for a Retry. */
   const failedStart = keptError ?? (startState?.failed ? startState : null);
   const startError = failedStart && (failedStart.antonRefusal ? antonRefusalLine(failedStart.antonRefusal, t) : t('startBox.answerFailed'));
-  const errorMessage = (failedAnswer ? t(failureMessages[failedAnswer]) : null) ?? startError;
+  const errorMessage = (failedAnswer ? failureText(failedAnswer, t) : null) ?? startError;
   const reportError = useEffectEvent((error: boolean) => onErrorChange?.(error));
   const hasError = row && errorMessage !== null;
   /* A row that leaves while it shows an error takes it off the list's errors. */
@@ -977,7 +1025,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
             ? <button type="button" id={queuedLineId} className="factory-ask__link" onClick={onShowEarlierAsk}>{earlierAskFirst}</button>
             : <span id={queuedLineId}>{earlierAskFirst}</span>) : planInputState}
           {untypedAlert}
-          {failure && <p role="alert">{t(failureMessages[failure])}</p>}
+          {failure && <p role="alert">{failureText(failure, t)}</p>}
         </div>
         <ActionBar className="factory-ask__plan-actions" menuSide="top"
           secondary={{ label: t('asks.plan.openPlan'), outlined: true, onClick: openPlan }} primary={actions.primary} />
@@ -1006,7 +1054,9 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
         onClick={() => onOpenAgent(started.session_id, ask.project_id)}>{t('handoff.openStarted', { agent: startedAgent })}</button>
     </article>;
   }
-  const noReport = handoff && handoff.kind !== 'plan' && !handoff.report_written ? <p>{t('handoff.noReport')}</p> : null;
+  /* Start work writes the draft the sign-off shows, so a sign-off that carries one has no missing report to note. */
+  const startDraftShown = handoff?.kind === 'sign_off' && handoff.flow_agent === 'start_work' && Boolean(ask.summary.trim());
+  const noReport = handoff && handoff.kind !== 'plan' && !handoff.report_written && !startDraftShown ? <p>{t('handoff.noReport')}</p> : null;
   const planParts = planShown && ask.parts?.length ? <ol className="list-decimal pl-5">{ask.parts.map((part, index) => <li key={index}>
     <strong>{part.label}</strong><p>{part.behavior}</p>
     <p>{t('handoff.estimate', { low: part.low_hours, high: part.high_hours })}{part.effort && ' · ' + part.effort}</p>
@@ -1065,7 +1115,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
             {!proposalShown && launchNote}
             {proposalShown && !row && <ProposalStart ask={ask} proposal={proposal.proposal} startable={proposal.startable} route={route ?? undefined}
               refusalNote={launchNote} onAnswer={onAnswer} onOutcome={onOutcome} onStarted={onStarted} onStartRefused={() => setStartRefused(true)}
-              ready={startReady} projectId={ask.project_id} recovery={recovery} models={models} modelMeta={modelMeta} onNotNow={notNow} />}
+              ready={startReady} projectId={ask.project_id} recovery={recovery} models={models} modelMeta={modelMeta} onNotNow={notNow}
+              underStart={headings.handoffFold && <HandoffFold text={headings.handoffFold} />} />}
             {/* A draft PR card's question and lines already say what Allow
                 once runs, so the tool grant that every draft PR ask carries
                 draws no box of its own. */}
@@ -1157,7 +1208,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
             {queued && (onShowEarlierAsk && !row
               ? <p id={queuedLineId}><button type="button" className="factory-ask__link" onClick={onShowEarlierAsk}>{earlierAskFirst}</button></p>
               : <p id={queuedLineId}>{earlierAskFirst}</p>)}
-            {open && !ask.sent_at && failure && <p role="alert">{t(failureMessages[failure])}</p>}
+            {open && !ask.sent_at && failure && <p role="alert">{failureText(failure, t)}</p>}
 </>;
 
   if (history) {
@@ -1199,7 +1250,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
         <article ref={cardElement} className="factory-ask factory-ask--details factory-ask--history" tabIndex={-1}>
           <div className="factory-ask-details__panel">
             {shownText ? <div className="factory-ask-details__text">
-              <MarkdownContent text={shownText} softBreaks neutralizeLoopback enableForms={false} enableCharts={false} />
+              <AskText text={shownText} />
             </div> : headings.question && <h3 className="code-decision-tray__question">{headings.question}</h3>}
             <div className="factory-ask__rest">{restContent}</div>
             {startLine && <div className="code-decision-tray__detail">
@@ -1227,7 +1278,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
     const tabs: DetailsTab[] = [...(textTab ? ['text' as const] : []), ...(checksTab ? ['checks' as const] : [])];
     const tab = tabs.includes(detailsTab) ? detailsTab : tabs[0];
     const textPanel = <div className="factory-ask-details__text">
-      {detailsText && <MarkdownContent text={detailsText} softBreaks neutralizeLoopback enableForms={false} enableCharts={false} />}
+      {detailsText && <AskText text={detailsText} />}
       {planParts}
       {noReport}
     </div>;
@@ -1378,6 +1429,11 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
             <h3 className="code-decision-tray__question factory-ask__next">{headings.next}</h3>{suggester}
           </div>}
           {headings.question && <h3 id={radioGroupId + '-summary'} className="code-decision-tray__question">{headings.question}</h3>}
+          {/* The text of a hand-off's summary of more than one line, under
+              the one line that names it. A folded card keeps the line. */}
+          {headings.handoffText && !folded && <div className="factory-ask__summary factory-ask-details__text">
+            <AskText text={headings.handoffText} />
+          </div>}
           {folded && estimate && <p className="factory-ask__estimate">{estimate}</p>}
           {(!folded || (proposal && (open || !recovery))) && <div className="factory-ask__rest" hidden={folded}>{restContent}</div>}
           {/* The words Cowork didn't type stay in view, folded or closed. */}

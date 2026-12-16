@@ -425,6 +425,14 @@
       "closed": "Esta pregunta ya está cerrada.",
       "fileRefused": "Cowork no puede escribir en el archivo de este hallazgo. Abre el hallazgo para revisarlo."
     },
+    "draftRefusals": {
+      "page_file_not_text": "El archivo de la descripción de este elemento de trabajo no es texto UTF-8 válido, así que Dar el visto bueno no puede añadirle el borrador. Corrige o reemplaza el archivo y vuelve a dar el visto bueno.",
+      "page_file_link": "El archivo de la descripción de este elemento de trabajo es un enlace simbólico, así que Dar el visto bueno no puede añadirle el borrador. Reemplaza el enlace por el archivo y vuelve a dar el visto bueno.",
+      "page_file_too_large": "El archivo de la descripción de este elemento de trabajo supera los {limit} MB, así que Dar el visto bueno no puede añadirle el borrador. Acorta la descripción y vuelve a dar el visto bueno.",
+      "invalid_argument": "Con el borrador añadido, la descripción de este elemento de trabajo superaría los {limit} MB, así que Dar el visto bueno no puede añadirle el borrador. Acorta la descripción y vuelve a dar el visto bueno, o devuelve el borrador para recibir uno más corto.",
+      "page_file_unreadable": "Cowork no puede leer el archivo de la descripción de este elemento de trabajo, así que Dar el visto bueno no puede añadirle el borrador. Corrige los permisos del archivo o reemplázalo y vuelve a dar el visto bueno.",
+      "not_found": "Este elemento de trabajo no tiene página de descripción, así que Dar el visto bueno no puede añadirle el borrador."
+    },
     "anton": {
       "asks": "Anton pregunta: {question}",
       "asked": "Anton preguntó: {question}",

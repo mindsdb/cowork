@@ -425,6 +425,14 @@
       "closed": "This question is already closed.",
       "fileRefused": "Cowork can’t write to this finding’s file. Open the finding to check it."
     },
+    "draftRefusals": {
+      "page_file_not_text": "The work item’s description file isn’t valid UTF-8 text, so Sign off can’t add the draft to it. Fix or replace the file, then sign off again.",
+      "page_file_link": "The work item’s description file is a link, so Sign off can’t add the draft to it. Replace the link with the file, then sign off again.",
+      "page_file_too_large": "The work item’s description file is over {limit} MB, so Sign off can’t add the draft to it. Shorten the description, then sign off again.",
+      "invalid_argument": "The work item’s description would be over {limit} MB with the draft added, so Sign off can’t add the draft to it. Shorten the description and sign off again, or send the draft back for a shorter one.",
+      "page_file_unreadable": "Cowork can’t read the work item’s description file, so Sign off can’t add the draft to it. Fix the file’s permissions or replace the file, then sign off again.",
+      "not_found": "This work item has no description page, so Sign off can’t add the draft to it."
+    },
     "anton": {
       "asks": "Anton asks: {question}",
       "asked": "Anton asked: {question}",

@@ -425,6 +425,14 @@
       "closed": "Diese Frage ist bereits geschlossen.",
       "fileRefused": "Cowork kann nicht in die Datei dieser Erkenntnis schreiben. Öffnen Sie die Erkenntnis, um sie zu prüfen."
     },
+    "draftRefusals": {
+      "page_file_not_text": "Die Datei der Beschreibung dieses Arbeitselements ist kein gültiger UTF-8-Text, deshalb kann „Freigeben“ den Entwurf nicht hinzufügen. Korrigieren oder ersetzen Sie die Datei und geben Sie dann erneut frei.",
+      "page_file_link": "Die Datei der Beschreibung dieses Arbeitselements ist ein symbolischer Link, deshalb kann „Freigeben“ den Entwurf nicht hinzufügen. Ersetzen Sie den Link durch die Datei und geben Sie dann erneut frei.",
+      "page_file_too_large": "Die Datei der Beschreibung dieses Arbeitselements ist größer als {limit} MB, deshalb kann „Freigeben“ den Entwurf nicht hinzufügen. Kürzen Sie die Beschreibung und geben Sie dann erneut frei.",
+      "invalid_argument": "Mit dem Entwurf wäre die Beschreibung dieses Arbeitselements größer als {limit} MB, deshalb kann „Freigeben“ den Entwurf nicht hinzufügen. Kürzen Sie die Beschreibung und geben Sie erneut frei, oder geben Sie den Entwurf für eine kürzere Fassung zurück.",
+      "page_file_unreadable": "Cowork kann die Datei der Beschreibung dieses Arbeitselements nicht lesen, deshalb kann „Freigeben“ den Entwurf nicht hinzufügen. Korrigieren Sie die Berechtigungen der Datei oder ersetzen Sie die Datei und geben Sie dann erneut frei.",
+      "not_found": "Dieses Arbeitselement hat keine Beschreibungsseite, deshalb kann „Freigeben“ den Entwurf nicht hinzufügen."
+    },
     "anton": {
       "asks": "Anton fragt: {question}",
       "asked": "Anton fragte: {question}",
