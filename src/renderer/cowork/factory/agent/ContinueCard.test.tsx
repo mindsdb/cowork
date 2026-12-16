@@ -68,12 +68,14 @@ function pushedStore(): { store: SendQueueStore; push: (items: readonly QueuedTe
   return { store, push: items => act(() => listener?.(snapshotOf(items))) };
 }
 
-function renderCard({ row = ENGINE_REVIEW, store = queueStore(), events = signedOff(SIGNED_AT), mayWrite = true }: {
-  row?: InboxAgent; store?: SendQueueStore; events?: WorkItemEvent[]; mayWrite?: boolean;
+function renderCard({
+  row = ENGINE_REVIEW, store = queueStore(), events = signedOff(SIGNED_AT), mayWrite = true, step = 'sign_off', takesTicket = false,
+}: {
+  row?: InboxAgent; store?: SendQueueStore; events?: WorkItemEvent[]; mayWrite?: boolean; step?: string; takesTicket?: boolean;
 } = {}) {
   const card = (next: InboxAgent) => <SendQueueStoreProvider value={store}>
-    <ContinueCard agent={next} name="Review" step="sign_off" signOff={{ events, openAsks: [], signedOffAt: events[1].at }} running
-      mayWrite={mayWrite} />
+    <ContinueCard agent={next} name="Review" step={step} takesTicket={takesTicket} running mayWrite={mayWrite}
+      signOff={{ events, openAsks: [], signedOffAt: events[1].at }} />
   </SendQueueStoreProvider>;
   const view = render(card(row));
   return { ...view, rerender: (next: InboxAgent) => view.rerender(card(next)) };
@@ -136,6 +138,20 @@ describe("Continue's word from the sidecar", () => {
     await act(async () => {});
     expect(sidecar.due).not.toHaveBeenCalled();
     expect(group()).toBeNull();
+  });
+
+  /* A Plan's answer with its Linear ticket due moves it to Create the ticket. */
+  it('asks the sidecar at Create the ticket only while the Linear ticket is due and can still be created', async () => {
+    const [opened, answered] = signedOff(SIGNED_AT);
+    const events = [opened, { ...answered, data: { ...answered.data, linear_ticket_due: true } }];
+    const { unmount } = renderCard({ events, step: 'create_ticket', takesTicket: false });
+    await act(async () => {});
+    expect(sidecar.due).not.toHaveBeenCalled();
+    expect(group()).toBeNull();
+    unmount();
+    renderCard({ events, step: 'create_ticket', takesTicket: true });
+    expect(isOff(await button())).toBe(false);
+    expect(sidecar.due).toHaveBeenCalledOnce();
   });
 
   it('asks again for the next idle spell at the same step', async () => {
@@ -239,8 +255,8 @@ describe('Continue for a tab agent', () => {
   it('shows only while the tab runs', async () => {
     const store = queueStore();
     render(<SendQueueStoreProvider value={store}>
-      <ContinueCard agent={TAB_REVIEW} name="Review" step="sign_off" signOff={{ events: signedOff(SIGNED_AT), openAsks: [], signedOffAt: SIGNED_AT }}
-        running={false} mayWrite />
+      <ContinueCard agent={TAB_REVIEW} name="Review" step="sign_off" takesTicket={false}
+        signOff={{ events: signedOff(SIGNED_AT), openAsks: [], signedOffAt: SIGNED_AT }} running={false} mayWrite />
     </SendQueueStoreProvider>);
     await act(async () => {});
     expect(sidecar.due).not.toHaveBeenCalled();

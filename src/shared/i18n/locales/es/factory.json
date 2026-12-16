@@ -353,7 +353,7 @@
   "asks": {
     "linear": {
       "heading": {
-        "ticket": "Visible para otras personas · borrador del ticket",
+        "ticket": "Llega a otras personas · borrador del ticket",
         "sub_issues": "¿Crear las subtareas de las partes en Linear?",
         "update": "¿Aplicar estos cambios en Linear?"
       },
@@ -363,16 +363,30 @@
         "update": "Actualizar el ticket"
       },
       "edit": "Editar el borrador",
+      "agentDraft": "Usar el borrador del agente",
       "title": "Título",
+      "titleLimit": "Usa {limit, number} caracteres como máximo en el título.",
       "description": "Descripción",
+      "descriptionLimit": "Usa {limit, number} caracteres como máximo en la descripción.",
       "status": "Estado",
       "relation": "Relación",
+      "relations": {
+        "blocks": "{left} bloquea {right}",
+        "related": "{left} se relaciona con {right}"
+      },
       "before": "Antes",
       "after": "Después",
-      "empty": "Ninguno",
+      "added": "Se añade",
+      "removed": "Se quita",
+      "empty": "Ninguna",
       "teamPriority": "Equipo: {team} · Prioridad: {priority}",
       "target": "Equipo: {team} · Ticket: {issue}",
-      "waits": "Otras personas verán el ticket en Linear, así que también se espera tu aprobación en modo automático."
+      "parent": "Ticket principal: {issue}",
+      "waits": "Otras personas verán el ticket en Linear, así que también se espera tu aprobación en modo automático.",
+      "refusals": {
+        "linear_changed": "Esta tarjeta está desactualizada. Elige «Ahora no» y luego pídele al agente que vuelva a mostrarla.",
+        "linear_text_refused": "Cowork no puede enviar este texto a Linear. Acórtalo o quita todo lo que parezca una contraseña o una clave de acceso, y vuelve a intentarlo."
+      }
     },
     "rows": {
       "waiting": "{count, plural, one {# espera tu respuesta} other {# esperan tu respuesta}}",
@@ -453,6 +467,10 @@
       "terminal": "Responde en su terminal",
       "draftPrTerminal": "Deja pasar la llamada en su terminal; nada llega a GitHub hasta que elijas «Permitir una vez» aquí.",
       "denied": "Rechazado por ti",
+      "create_ticket": "Ticket aprobado por ti",
+      "create_sub_issues": "Subtareas aprobadas por ti",
+      "update_issue": "Actualización aprobada por ti",
+      "not_now": "Elegiste «Ahora no»",
       "remembered": "Regla aprobada por ti",
       "timeUp": "Se acabó el tiempo",
       "conversationEnded": "La conversación terminó",
@@ -463,6 +481,7 @@
       "holdLost": "El agente ha dejado de esperar",
       "pageSuperseded": "Hay una versión más reciente de la página",
       "onAgentPage": "Responde a esto en la página del agente",
+      "agentWithdrew": "El agente retiró la solicitud",
       "engineWithdrew": "El motor retiró la solicitud",
       "engineFailed": "Cowork no pudo iniciar la aprobación",
       "questionCanceled": "El motor canceló la pregunta",
@@ -1864,7 +1883,10 @@
       "keep_running": "Sigue en marcha",
       "save": "Guardado",
       "edit": "Editado y guardado",
-      "drop": "Descartado"
+      "drop": "Descartado",
+      "create_ticket": "Ticket aprobado",
+      "create_sub_issues": "Subtareas aprobadas",
+      "update_issue": "Actualización aprobada"
     }
   },
   "skillLayers": {

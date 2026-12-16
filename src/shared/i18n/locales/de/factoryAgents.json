@@ -276,6 +276,7 @@
     "title": "Einen Agenten für dieses Arbeitselement starten",
     "next": "{agent} starten",
     "after": "Nach der Freigabe von {agent}",
+    "afterTicket": "Nach dem Linear-Ticket",
     "afterHandoff": "Nach der Übergabe von {agent}",
     "starting": "Wird gestartet…",
     "checking": "Wird geprüft…",

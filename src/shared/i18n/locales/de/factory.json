@@ -353,7 +353,7 @@
   "asks": {
     "linear": {
       "heading": {
-        "ticket": "Für andere sichtbar · Ticketentwurf",
+        "ticket": "Erreicht andere Personen · Ticketentwurf",
         "sub_issues": "Linear-Unteraufgaben für die Teile erstellen?",
         "update": "Diese Änderungen in Linear übernehmen?"
       },
@@ -363,16 +363,30 @@
         "update": "Ticket aktualisieren"
       },
       "edit": "Entwurf bearbeiten",
+      "agentDraft": "Entwurf des Agenten verwenden",
       "title": "Titel",
+      "titleLimit": "Verwenden Sie höchstens {limit, number} Zeichen im Titel.",
       "description": "Beschreibung",
+      "descriptionLimit": "Verwenden Sie höchstens {limit, number} Zeichen in der Beschreibung.",
       "status": "Status",
       "relation": "Beziehung",
+      "relations": {
+        "blocks": "{left} blockiert {right}",
+        "related": "{left} hängt mit {right} zusammen"
+      },
       "before": "Vorher",
       "after": "Nachher",
+      "added": "Hinzugefügt",
+      "removed": "Entfernt",
       "empty": "Keine",
       "teamPriority": "Team: {team} · Priorität: {priority}",
       "target": "Team: {team} · Ticket: {issue}",
-      "waits": "Das Ticket ist in Linear für andere sichtbar. Wählen Sie auch im Auto-Modus „Ticket erstellen“, um es zu veröffentlichen."
+      "parent": "Übergeordnetes Ticket: {issue}",
+      "waits": "Sobald das Ticket in Linear erstellt ist, können andere es sehen. Wählen Sie auch im Auto-Modus „Ticket erstellen“, um es zu veröffentlichen.",
+      "refusals": {
+        "linear_changed": "Diese Karte ist nicht mehr aktuell. Wählen Sie „Nicht jetzt“ und bitten Sie den Agenten dann, sie erneut anzuzeigen.",
+        "linear_text_refused": "Cowork kann diesen Text nicht an Linear senden. Kürzen Sie ihn oder entfernen Sie alles, was wie ein Passwort oder ein Zugriffsschlüssel aussieht, und versuchen Sie es dann erneut."
+      }
     },
     "rows": {
       "waiting": "{count, plural, one {# wartet auf Sie} other {# warten auf Sie}}",
@@ -453,6 +467,10 @@
       "terminal": "Im Terminal des Agenten antworten",
       "draftPrTerminal": "Lassen Sie den Aufruf im Terminal des Agenten zu; nichts erreicht GitHub, bevor Sie hier „Einmal erlauben“ wählen.",
       "denied": "Von Ihnen abgelehnt",
+      "create_ticket": "Ticket von Ihnen genehmigt",
+      "create_sub_issues": "Unteraufgaben von Ihnen genehmigt",
+      "update_issue": "Aktualisierung von Ihnen genehmigt",
+      "not_now": "Sie haben „Nicht jetzt“ gewählt",
       "remembered": "Regel von Ihnen genehmigt",
       "timeUp": "Zeit abgelaufen",
       "conversationEnded": "Unterhaltung beendet",
@@ -463,6 +481,7 @@
       "holdLost": "Der Agent wartet nicht mehr",
       "pageSuperseded": "Eine neuere Version der Seite ist verfügbar",
       "onAgentPage": "Auf der Seite des Agenten antworten",
+      "agentWithdrew": "Der Agent hat die Anfrage zurückgezogen",
       "engineWithdrew": "Die Engine hat die Anfrage zurückgezogen",
       "engineFailed": "Cowork konnte die Genehmigung nicht starten",
       "questionCanceled": "Die Engine hat die Frage abgebrochen",
@@ -1864,7 +1883,10 @@
       "keep_running": "Läuft weiter",
       "save": "Gespeichert",
       "edit": "Bearbeitet und gespeichert",
-      "drop": "Verworfen"
+      "drop": "Verworfen",
+      "create_ticket": "Ticket genehmigt",
+      "create_sub_issues": "Unteraufgaben genehmigt",
+      "update_issue": "Aktualisierung genehmigt"
     }
   },
   "skillLayers": {

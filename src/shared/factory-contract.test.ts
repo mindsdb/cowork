@@ -51,6 +51,12 @@ import {
   COWORK_MCP_SERVER,
   COWORK_SESSION_FOLDER_ENV,
   COWORK_WRITE_TOOLS,
+  LINEAR_ANSWER_REFUSALS,
+  LINEAR_CHANGE_LABELS,
+  LINEAR_DECISIONS,
+  LINEAR_DESCRIPTION_MAX_CHARS,
+  LINEAR_TITLE_MAX_CHARS,
+  LINEAR_WRITE_KINDS,
   CLAUDE_EFFORT_LEVELS,
   isOneOf,
   CODEX_EFFORT_LEVELS,
@@ -1761,7 +1767,7 @@ describe('the factory launch contract with the sidecar', () => {
       '    queue_blocked=False, answerable_in=["inbox", "tab"], opened_at=at)',
       'done = SnapshotWorkItem(id="closed", title="Retry the sync job", project_id="p1", owner_user_id="owner",',
       '    state="done", closed_reason="done", took_hours=4.5, first_estimate_high_hours=4,',
-      '    created_at=at, updated_at=at, changed_seq=2)',
+      '    created_at=at, updated_at=at, changed_seq=2, takes_linear_ticket=False)',
       'print(FactoryState(as_of_seq=2, epoch=1, open_asks=[card], work_items=[done], today=TodayTotals(since=at)).model_dump_json())',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
     const state = parseInboxSnapshot(JSON.parse(output));
@@ -3153,7 +3159,7 @@ describe('the factory launch contract with the sidecar', () => {
      the fields only SnapshotWorkItem adds, the coordinator's suggestion
      among them. The sidecar's general WorkItem refuses those fields. */
   const windowSnapshotWorkItem = {
-    ...windowWorkItem, changed_seq: 12,
+    ...windowWorkItem, changed_seq: 12, takes_linear_ticket: true,
     suggestion: { work_kind: 'small_fix', model: 'claude-sonnet-5-5', depth: 'lean', reason: 'One flaky test in one fixture.',
       coordinator_name: 'coord-auth', stored_at: '2026-12-04T11:00:00Z' },
   } satisfies Required<InboxWorkItem>;
@@ -3206,10 +3212,12 @@ describe('the factory launch contract with the sidecar', () => {
 
   /* The sidecar's SnapshotWorkItem and CoordinatorSuggestion take the
      window's snapshot work item and its suggestion with the same fields, and
-     the window's snapshot parser reads back what the sidecar serves: the
-     suggestion, and null for a work item with none. */
+     the window's snapshot parser reads back what the sidecar serves: whether
+     the Linear ticket can still be created, and the suggestion, null for a
+     work item with none. */
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads a snapshot work item and its coordinator's suggestion under the paired sidecar's field names", () => {
-    const unsuggested = { ...windowSnapshotWorkItem, id: '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f', suggestion: null } satisfies Required<InboxWorkItem>;
+    const unsuggested = { ...windowSnapshotWorkItem, id: '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f', takes_linear_ticket: false,
+      suggestion: null } satisfies Required<InboxWorkItem>;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json, sys',
       'from cowork.factory.schemas import SnapshotWorkItem',
@@ -3224,9 +3232,9 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps([SnapshotWorkItem.model_validate(item).model_dump(mode="json") for item in items]))',
     ].join('\n')], { input: JSON.stringify([windowSnapshotWorkItem, unsuggested]), encoding: 'utf8', timeout: 25_000 });
     const served = parseInboxSnapshot({ epoch: 1, as_of_seq: windowSnapshotWorkItem.changed_seq, work_items: JSON.parse(output) });
-    expect(served.work_items.map(item => [item.id, item.changed_seq, item.suggestion])).toEqual([
-      [windowSnapshotWorkItem.id, windowSnapshotWorkItem.changed_seq, windowSnapshotWorkItem.suggestion],
-      [unsuggested.id, unsuggested.changed_seq, null],
+    expect(served.work_items.map(item => [item.id, item.changed_seq, item.takes_linear_ticket, item.suggestion])).toEqual([
+      [windowSnapshotWorkItem.id, windowSnapshotWorkItem.changed_seq, true, windowSnapshotWorkItem.suggestion],
+      [unsuggested.id, unsuggested.changed_seq, false, null],
     ]);
   }, 30_000);
 });
@@ -4216,7 +4224,7 @@ const TODAY_TOTALS_FIELDS = ['since', 'usd_priced', 'unpriced_requests', 'workin
 const CLOSE_CHECK_FIELDS = [
   'session_id', 'name', 'open_asks', 'running_turn', 'background_tasks', 'recurring_crons', 'pending_wakeups',
 ] as const satisfies readonly (keyof CloseCheck)[];
-const CLOSE_CHECK_ASK_FIELDS = ['ask_id', 'kind', 'summary', 'draft_pr', 'question_texts'] as const satisfies readonly (keyof CloseCheckAsk)[];
+const CLOSE_CHECK_ASK_FIELDS = ['ask_id', 'kind', 'summary', 'draft_pr', 'linear_kind', 'question_texts'] as const satisfies readonly (keyof CloseCheckAsk)[];
 const AGENTS_PREFERENCES_FIELDS = ['work_item_id', 'harness', 'show_cost'] as const satisfies readonly (keyof AgentsPreferences)[];
 const SESSION_END_REQUEST_FIELDS = ['ask_ids'] as const satisfies readonly (keyof SessionEndRequest)[];
 const LATEST_PAGE_FIELDS = ['page_id', 'title'] as const satisfies readonly (keyof AgentLatestPage)[];
@@ -4278,14 +4286,16 @@ describe('the Agents list contract with the sidecar', () => {
     expect(JSON.parse(output)).toEqual([SESSION_WORKTREE_FILE_PATH, WORKTREE_FILE_NOT_FOUND]);
   }, 30_000);
 
-  /* End agent's confirm asks a draft PR ask's question from its draft_pr,
-     which the sidecar leaves off every other ask. */
-  it.skipIf(!sidecar)("keeps a draft PR ask's push and PR on the paired sidecar's close check", () => {
+  /* End agent's confirm asks a draft PR ask's question from its draft_pr, and
+     words a Linear ask from its linear_kind. The sidecar leaves each off
+     every other ask. */
+  it.skipIf(!sidecar)("keeps a draft PR ask's push and PR, and what a Linear ask writes, on the paired sidecar's close check", () => {
     const check = {
       session_id: 's1', name: 'build-12', running_turn: false, background_tasks: 0, recurring_crons: 0, pending_wakeups: 0,
       open_asks: [
         { ask_id: 'draft', kind: 'reaches_people', summary: 'Push jdoe/ENG-123-login-flake and open a draft PR on mindsdb/cowork into staging?',
           draft_pr: CHECKED_DRAFT_PR },
+        ...LINEAR_WRITE_KINDS.map(kind => ({ ask_id: kind, kind: 'reaches_people', summary: 'Write to Linear', linear_kind: kind }) as const),
         { ask_id: 'a1', kind: 'permission', summary: 'Run npm test?' },
       ],
     } satisfies CloseCheck;
@@ -4832,27 +4842,64 @@ describe("the work item page's reads and its next-agent route", () => {
     expect(Object.entries(contract.statuses).filter(([, status]) => status !== 409)).toEqual([['invalid_agent', 422]]);
   }, 30_000);
 
+  /* A Linear card approves exactly what it shows, so the window reads back
+     every value of each card the sidecar builds: with and without the team's
+     name and the approved text, which the sidecar leaves out when it has
+     none, and with each kind of change. */
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads every Linear write preview from the paired sidecar", () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json',
-      'from cowork.factory.linear_contracts import LinearTicketCard, LinearPartsCard, LinearUpdateCard, LinearPart, LinearChange',
-      'part = LinearPart(label="a", title="Retry", description="At most three times")',
-      'cards = [LinearTicketCard(team="SYS", priority=1, title="Fix the sync", description="Keep the cursor"),',
-      '         LinearPartsCard(team="SYS", parent="SYS-12", parts=[part]),',
-      '         LinearUpdateCard(team="SYS", issue="SYS-12", changes=[LinearChange(label="relation", before="", after="SYS-12 blocks SYS-13")])]',
+      'from cowork.factory.linear_contracts import (LinearDraft, LinearPart, LinearPartsCard, LinearRelationChange, LinearTextChange,',
+      '                                             LinearTicketCard, LinearUpdateCard)',
+      'draft = dict(title="Fix the sync", description="Keep the cursor")',
+      'parts = [LinearPart(label="a", title="Retry", description="At most three times")]',
+      'changes = [LinearTextChange(label="status", before="Todo", after="In Review"),',
+      '           LinearTextChange(label="description", before="Keep the cursor", after=""),',
+      '           LinearRelationChange(action="add", type="blocks", left="SYS-12", right="SYS-13"),',
+      '           LinearRelationChange(action="remove", type="related", left="SYS-12", right="SYS-14")]',
+      'cards = [card for team in (dict(team="SYS"), dict(team="SYS", team_name="Systems")) for card in (',
+      '    LinearTicketCard(**team, priority=1, **draft),',
+      '    LinearTicketCard(**team, priority=1, **draft, published=LinearDraft(title="Fix the sync job", description="")),',
+      '    LinearPartsCard(**team, priority=1, parent="SYS-12", parts=parts),',
+      '    LinearUpdateCard(**team, issue="SYS-12", changes=changes))]',
       'print(json.dumps([card.model_dump(mode="json") for card in cards]))',
     ].join('\n')], { encoding: 'utf8' });
-    const cards = JSON.parse(output) as unknown[];
+    const cards = JSON.parse(output) as Record<string, unknown>[];
     expect(cards.map(parseLinearWrite)).toEqual(cards);
+    expect(cards.map(card => [card.kind, 'team_name' in card, 'published' in card])).toEqual([
+      ['ticket', false, false], ['ticket', false, true], ['sub_issues', false, false], ['update', false, false],
+      ['ticket', true, false], ['ticket', true, true], ['sub_issues', true, false], ['update', true, false],
+    ]);
+  }, 30_000);
+
+  /* A kind or a label one side adds fails the whole Inbox read, a limit that
+     differs lets the card send a text the answer route refuses, and a reason
+     the window doesn't know reads as a plain failure. */
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the paired sidecar's Linear kinds, change labels, limits, answer refusals and recorded decisions", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json',
+      'from typing import get_args',
+      'from cowork.factory import linear_contracts as linear',
+      'from cowork.factory.contract import LINEAR_ANSWER_REFUSALS',
+      'labels = [label for change in (linear.LinearTextChange, linear.LinearRelationChange)',
+      '          for label in get_args(change.model_fields["label"].annotation)]',
+      'print(json.dumps([get_args(linear.LinearWriteKind), labels, linear.LINEAR_TITLE_MAX_CHARS, linear.LINEAR_DESCRIPTION_MAX_CHARS,',
+      '                  LINEAR_ANSWER_REFUSALS, linear.LINEAR_DECISIONS]))',
+    ].join('\n')], { encoding: 'utf8' });
+    expect(JSON.parse(output)).toEqual([
+      [...LINEAR_WRITE_KINDS], [...LINEAR_CHANGE_LABELS], LINEAR_TITLE_MAX_CHARS, LINEAR_DESCRIPTION_MAX_CHARS, [...LINEAR_ANSWER_REFUSALS],
+      LINEAR_DECISIONS,
+    ]);
   }, 30_000);
 
   /* The page reads a draft PR due (externalWriteDue in
      src/renderer/cowork/factory/inbox/workItemControlView.ts) from the
      `continue_line` an answered sign-off's ask.answered event carries, the
-     mark handoffs.hand_off_due_after_sign_off reads from the hand-off. The
-     event carries it only when set, so a field renamed on one side reads as
-     no draft PR due. */
-  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads the paired sidecar's continue_line on an answered sign-off's event", () => {
+     mark handoffs.hand_off_due_after_sign_off reads from the hand-off, and
+     Plan's Linear ticket due from its `linear_ticket_due`, the mark
+     handoffs.linear_ticket_pending reads. The event carries each only when
+     set, so a field renamed on one side reads as nothing due. */
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads the paired sidecar's continue_line and linear_ticket_due on an answered sign-off's event", () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json',
       'from cowork.factory.events import AskAnsweredData',

@@ -276,6 +276,7 @@
     "title": "Start an agent on this work item",
     "next": "Start {agent}",
     "after": "After {agent}’s sign-off",
+    "afterTicket": "After the Linear ticket",
     "afterHandoff": "After {agent}’s hand-off",
     "starting": "Starting…",
     "checking": "Checking…",

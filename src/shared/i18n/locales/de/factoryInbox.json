@@ -552,7 +552,7 @@
       "goPending": "{agent} startet bereits.",
       "running": "{agent} läuft noch.",
       "signOffRequired": "Geben Sie den Entwurf von {first} frei, bevor {agent} startet.",
-      "linearTicketDue": "Erstellen Sie das Linear-Ticket, bevor Sie den nächsten Agenten starten.",
+      "linearTicketDue": "{agent} wartet auf das Linear-Ticket. Bitten Sie {first} in seinem Tab oder Chat, das Ticket erneut anzuzeigen, oder führen Sie {first} erneut aus.",
       "draftPrDue": "{agent} öffnet zuerst seinen PR-Entwurf.",
       "refused": "Cowork hat {agent} nicht gestartet."
     },
@@ -732,7 +732,10 @@
       "next_agent_ended": "{agent} wurde ohne Übergabe beendet",
       "sign_off": "{agent} bittet um deine Freigabe",
       "reaches_people": "{agent} möchte: {target}",
-      "draft_pr": "{agent} möchte {target} pushen und auf {repo} einen PR-Entwurf öffnen"
+      "draft_pr": "{agent} möchte {target} pushen und auf {repo} einen PR-Entwurf öffnen",
+      "linear_ticket": "{agent} möchte das Linear-Ticket für dieses Arbeitselement erstellen",
+      "linear_sub_issues": "{agent} möchte die Unteraufgaben von {target} in Linear erstellen",
+      "linear_update": "{agent} möchte {target} in Linear aktualisieren"
     },
     "trust_pending": "Beantworte die Vertrauensabfrage im Terminal von {agent}",
     "waiting": "{agent} wartet auf dich",

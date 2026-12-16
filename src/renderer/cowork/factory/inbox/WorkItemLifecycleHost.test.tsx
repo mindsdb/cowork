@@ -8,8 +8,9 @@ import { FactoryWorkItemActions, useWorkItemActions, WorkItemBulkBar } from '../
 import { requestTodoStart } from '../start/todoStart';
 import { WorkItemLifecycleHost } from './WorkItemLifecycleHost';
 import { buildEntries, type InboxSnapshot } from './inboxModel';
+import { MalformedBody } from '../health/parseHelpers';
 import { agent, DRAFT_PR, minutesAgo, snapshot, workItem } from './inboxFixtures';
-import type { CloseCheck } from './workItemLifecycle';
+import { parseWorkItemCloseCheck, type CloseCheck } from './workItemLifecycle';
 
 vi.mock('../../api', () => ({ BASE: '/api/v1', authFetch: vi.fn() }));
 vi.mock('../start/todoStart', () => ({ requestTodoStart: vi.fn() }));
@@ -158,6 +159,14 @@ it("asks a draft PR ask's question from its push and PR, with the branch as code
   } finally {
     await act(() => changeLocale('en'));
   }
+});
+
+it('reads what a Linear ask writes from the check, and refuses a write it does not know', async () => {
+  const linear = { work_item_id: ids[0], ask_id: 'ticket-12', summary: 'Create the Linear ticket', linear_kind: 'ticket' } as const;
+  const other = { work_item_id: ids[0], ask_id: 'plan-12', summary: 'Plan waits for approval' };
+  const body = await response({ open_asks: [linear, other] }).json() as Record<string, unknown>;
+  expect(parseWorkItemCloseCheck(body).open_asks).toEqual([linear, other]);
+  expect(() => parseWorkItemCloseCheck({ ...body, open_asks: [{ ...linear, linear_kind: 'comment' }] })).toThrow(MalformedBody);
 });
 
 it('rechecks changed findings, then stops only the selected agents after the final confirmation', async () => {

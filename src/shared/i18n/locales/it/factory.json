@@ -363,16 +363,30 @@
         "update": "Aggiorna il ticket"
       },
       "edit": "Modifica la bozza",
+      "agentDraft": "Usa la bozza dell’agente",
       "title": "Titolo",
+      "titleLimit": "Usa al massimo {limit, number} caratteri nel titolo.",
       "description": "Descrizione",
+      "descriptionLimit": "Usa al massimo {limit, number} caratteri nella descrizione.",
       "status": "Stato",
       "relation": "Relazione",
+      "relations": {
+        "blocks": "{left} blocca {right}",
+        "related": "{left} è correlato a {right}"
+      },
       "before": "Prima",
       "after": "Dopo",
-      "empty": "Nessuno",
+      "added": "Aggiunta",
+      "removed": "Rimozione",
+      "empty": "Nessuna",
       "teamPriority": "Team: {team} · Priorità: {priority}",
       "target": "Team: {team} · Ticket: {issue}",
-      "waits": "Il ticket sarà visibile agli altri in Linear. Anche in modalità Auto, seleziona «Crea il ticket» per pubblicarlo."
+      "parent": "Ticket principale: {issue}",
+      "waits": "Il ticket sarà visibile agli altri in Linear. Anche in modalità Auto, seleziona «Crea il ticket» per pubblicarlo.",
+      "refusals": {
+        "linear_changed": "Questa scheda non è più aggiornata. Scegli «Non ora», poi chiedi all’agente di mostrarla di nuovo.",
+        "linear_text_refused": "Cowork non può inviare questo testo a Linear. Accorcialo o rimuovi tutto ciò che sembra una password o una chiave di accesso, poi riprova."
+      }
     },
     "rows": {
       "waiting": "{count, plural, one {# in attesa di te} other {# in attesa di te}}",
@@ -453,6 +467,10 @@
       "terminal": "Rispondi nel suo terminale",
       "draftPrTerminal": "Lascia passare la chiamata nel suo terminale; nulla arriva su GitHub finché non scegli «Consenti una volta» qui.",
       "denied": "Negato da te",
+      "create_ticket": "Ticket approvato da te",
+      "create_sub_issues": "Sottoticket approvati da te",
+      "update_issue": "Aggiornamento approvato da te",
+      "not_now": "Hai scelto «Non ora»",
       "remembered": "Regola approvata da te",
       "timeUp": "Tempo scaduto",
       "conversationEnded": "Conversazione terminata",
@@ -463,6 +481,7 @@
       "holdLost": "L’agente non è più in attesa",
       "pageSuperseded": "È disponibile una versione più recente della pagina",
       "onAgentPage": "Rispondi nella pagina dell’agente",
+      "agentWithdrew": "L’agente ha ritirato la richiesta",
       "engineWithdrew": "Il motore ha ritirato la richiesta",
       "engineFailed": "Cowork non è riuscito ad avviare l’approvazione",
       "questionCanceled": "Il motore ha annullato la domanda",
@@ -1864,7 +1883,10 @@
       "keep_running": "Continua",
       "save": "Salvato",
       "edit": "Modificato e salvato",
-      "drop": "Scartato"
+      "drop": "Scartato",
+      "create_ticket": "Ticket approvato",
+      "create_sub_issues": "Sottoticket approvati",
+      "update_issue": "Aggiornamento approvato"
     }
   },
   "skillLayers": {

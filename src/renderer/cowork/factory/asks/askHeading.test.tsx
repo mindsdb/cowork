@@ -67,6 +67,16 @@ describe("a Claude Code agent's own plan's words", () => {
 describe("an open ask's line in End agent's confirm and the Done dialog", () => {
   const line = (row: Parameters<typeof closeCheckAskLine>[0]) => render(<p>{closeCheckAskLine(row, agents)}</p>).container.textContent;
 
+  it.each([
+    ['ticket', 'Create the Linear ticket'], ['sub_issues', 'Create the Linear sub-issues'], ['update', 'Update the Linear issue'],
+  ] as const)("reads a Linear ask's %s in the window's words, whatever the sidecar's summary says", (linear_kind, summary) => {
+    const heading = factory('asks.linear.heading.' + linear_kind);
+    expect(line({ kind: 'reaches_people', summary, linear_kind })).toBe(heading);
+    // The Done dialog's rows carry no kind.
+    expect(line({ summary, linear_kind })).toBe(heading);
+    expect(heading).not.toBe(summary);
+  });
+
   it("reads a Claude Code agent's own question by its texts, or their count", () => {
     expect(closeCheckAskLine({ kind: 'question', summary: 'AskUserQuestion', question_texts: ['Which checks run?'] }, agents))
       .toBe('Which checks run?');

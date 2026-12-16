@@ -279,6 +279,7 @@ export interface FactoryAsk {
   undo_available?: number[];
   /** A draft PR ask's push and PR (isDraftPrAsk); missing on every other ask. */
   draft_pr?: DraftPr | null;
+  /** A Linear ask's ticket, sub-issues or update; missing on every other ask. */
   linear_write?: LinearWrite | null;
   messages_unchecked?: boolean;
   rule_publication_pending?: boolean;
@@ -569,11 +570,36 @@ export function parseAskAgentFolder(value: unknown): AskAgentFolder | null {
 
 export interface LinearTicketDraft { title: string; description: string }
 export interface LinearPartDraft extends LinearTicketDraft { label: string }
-export interface LinearChange { label: 'status' | 'description' | 'relation'; before: string; after: string }
-export type LinearWrite =
-  | ({ kind: 'ticket'; team: string; priority: WorkItemPriority } & LinearTicketDraft)
-  | { kind: 'sub_issues'; team: string; parent: string; parts: LinearPartDraft[] }
-  | { kind: 'update'; team: string; issue: string; changes: LinearChange[] };
+
+/** A status's names, or the one passage of the description that a patch
+ * replaces, never the whole description. An empty `after` removes it. */
+export interface LinearTextChange { label: 'status' | 'description'; before: string; after: string }
+/** One link between two issues, read left to right: `left` blocks or relates
+ * to `right`. */
+export interface LinearRelationChange {
+  label: 'relation';
+  action: 'add' | 'remove';
+  type: 'blocks' | 'related';
+  left: string;
+  right: string;
+}
+export type LinearChange = LinearTextChange | LinearRelationChange;
+
+/** The team's key, and its name, which the sidecar leaves out when Linear
+ * gave none. */
+interface LinearTeam { team: string; team_name?: string }
+
+/** The whole change a Linear ask approves, as `linear_write` carries it.
+ * Mirrored in cowork-server's cowork/factory/linear_contracts.py as
+ * LinearCard. A ticket's `title` and `description` are the agent's own
+ * draft, and `published` is the text the user approved with their edits,
+ * which only an approved card carries. `priority` is the work item's when
+ * the card opened, which the ticket and each sub-issue get. */
+export type LinearWrite = LinearTeam & (
+  | ({ kind: 'ticket'; priority: WorkItemPriority; published?: LinearTicketDraft } & LinearTicketDraft)
+  | { kind: 'sub_issues'; priority: WorkItemPriority; parent: string; parts: LinearPartDraft[] }
+  | { kind: 'update'; issue: string; changes: LinearChange[] }
+);
 
 /** These writes must show the whole preview on every surface that can approve them. */
 export function isExternalWriteAsk(ask: FactoryAsk): boolean {

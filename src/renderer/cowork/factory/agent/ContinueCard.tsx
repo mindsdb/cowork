@@ -2,6 +2,7 @@
  * Continue, on the agent's page: for an agent the user signed off whose own
  * work goes on after its sign-off, and that sits idle at its Sign-off step
  * with no turn running, as when the line a Sign off types never reached it.
+ * A Plan whose Linear ticket is due sits at Create the ticket instead.
  * Its card says when the user signed it off, with the day when that wasn't
  * today, and what Continue does, in the Start card's box, under the section
  * tabs and above the Terminal.
@@ -85,13 +86,15 @@ function useContinueDue(sessionId: string, key: string | null): boolean {
   return read?.key === key && read.due;
 }
 
-export function ContinueCard({ agent, name, step, signOff, running, mayWrite }: {
+export function ContinueCard({ agent, name, step, takesTicket, signOff, running, mayWrite }: {
   /* The agent's Inbox row. */
   agent: InboxAgent;
   /* The agent's title, as its page names it: "Review". */
   name: string;
   /* The step the agent is at, or null. */
   step: string | null;
+  /* The work item's Linear ticket can still be created (takes_linear_ticket). */
+  takesTicket: boolean;
   signOff: Pick<AgentSignOff, 'events' | 'openAsks' | 'signedOffAt'>;
   /* A tab agent's process runs; an engine agent's row alone says it can take a turn. */
   running: boolean;
@@ -103,7 +106,7 @@ export function ContinueCard({ agent, name, step, signOff, running, mayWrite }: 
   const { t: agents } = useTranslation('factoryAgents');
   const { state: queue } = useSendQueue();
   const now = useNow();
-  const askId = running ? continueAsk(signOff.events, agent, step, signOff.openAsks) : null;
+  const askId = running ? continueAsk(signOff.events, agent, step, signOff.openAsks, takesTicket) : null;
   /* The answered ask and the idle spell the route's word and a click belong to. */
   const key = askId === null ? null : JSON.stringify([askId, agent.state_since]);
   const due = useContinueDue(agent.session_id, key);

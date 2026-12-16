@@ -552,7 +552,7 @@
       "goPending": "{agent} já está iniciando.",
       "running": "{agent} ainda está em execução.",
       "signOffRequired": "Valide o rascunho de {first} antes que {agent} inicie.",
-      "linearTicketDue": "Crie o tíquete no Linear antes de iniciar o próximo agente.",
+      "linearTicketDue": "{agent} aguarda o ticket do Linear. Peça a {first} para mostrar o ticket novamente, na aba ou no chat dele, ou execute {first} novamente.",
       "draftPrDue": "{agent} está abrindo primeiro seu PR em rascunho.",
       "refused": "O Cowork não iniciou {agent}."
     },
@@ -732,7 +732,10 @@
       "next_agent_ended": "{agent} terminou sem repassar o trabalho",
       "sign_off": "{agent} pede sua validação",
       "reaches_people": "{agent} pede para: {target}",
-      "draft_pr": "{agent} pede para fazer push de {target} e abrir um PR em rascunho em {repo}"
+      "draft_pr": "{agent} pede para fazer push de {target} e abrir um PR em rascunho em {repo}",
+      "linear_ticket": "{agent} pede para criar o ticket do Linear deste item de trabalho",
+      "linear_sub_issues": "{agent} pede para criar os subtickets de {target} no Linear",
+      "linear_update": "{agent} pede para atualizar {target} no Linear"
     },
     "trust_pending": "Responda à solicitação de confiança no terminal de {agent}",
     "waiting": "{agent} está esperando por você",
