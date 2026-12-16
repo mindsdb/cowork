@@ -1,4 +1,4 @@
-import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
+import { test, expect, _electron as electron, type ElectronApplication, type Locator, type Page } from '@playwright/test';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs';
@@ -123,6 +123,22 @@ test('Factory directs Linear links to setup and the Project keeps its accounts a
     const connect = page.getByRole('button', { name: 'Connect Linear', exact: true });
     const selectAccount = page.getByRole('button', { name: 'Open project connections', exact: true });
     const ticket = 'https://linear.app/example/issue/ENG-42/fix-the-sync';
+    const linearSetup = frame.locator('.factory-start__linear-setup');
+    // Each button stays inside the Start frame and the viewport at the narrow width.
+    const fitsNarrow = async (buttons: Locator[], shot: string) => {
+      await page.setViewportSize({ width: 680, height: 768 });
+      const outer = (await frame.boundingBox())!;
+      for (const button of buttons) {
+        await expect(button).toBeInViewport({ ratio: 1 });
+        const inner = (await button.boundingBox())!;
+        expect(inner.x).toBeGreaterThanOrEqual(outer.x);
+        expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width);
+        expect(inner.y).toBeGreaterThanOrEqual(outer.y);
+        expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height);
+      }
+      await frame.screenshot({ path: info.outputPath(shot) });
+      await page.setViewportSize({ width: 1380, height: 960 });
+    };
     const pickProject = async (name: string) => {
       await projectPicker.click();
       await page.getByPlaceholder('Search projects…').fill(name);
@@ -138,18 +154,7 @@ test('Factory directs Linear links to setup and the Project keeps its accounts a
     const message = frame.getByRole('status').getByText(/Linear isn’t connected/);
     await expect(message).toHaveCSS('font-size', '12px');
     await expect(message).toHaveCSS('line-height', '18px');
-    await page.setViewportSize({ width: 680, height: 768 });
-    const outer = (await frame.boundingBox())!;
-    for (const button of [connect, startButton]) {
-      await expect(button).toBeInViewport({ ratio: 1 });
-      const inner = (await button.boundingBox())!;
-      expect(inner.x).toBeGreaterThanOrEqual(outer.x);
-      expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width);
-      expect(inner.y).toBeGreaterThanOrEqual(outer.y);
-      expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height);
-    }
-    await frame.screenshot({ path: info.outputPath('linear-not-connected-narrow.png') });
-    await page.setViewportSize({ width: 1380, height: 960 });
+    await fitsNarrow([connect, startButton], 'linear-not-connected-narrow.png');
     await connect.click();
     await expect(page.getByRole('heading', { name: 'Connect Apps and Data', exact: true })).toBeVisible();
     // Complete the provider's part offline, then emit the event its setup screen sends.
@@ -160,6 +165,7 @@ test('Factory directs Linear links to setup and the Project keeps its accounts a
     await expect(selectAccount).toBeVisible();
     await expect(startButton).toBeEnabled();
     await frame.screenshot({ path: info.outputPath('linear-project-not-connected.png') });
+    await fitsNarrow([selectAccount, startButton], 'linear-project-not-connected-narrow.png');
     await selectAccount.click();
     await expect(page.getByRole('textbox', { name: 'Linear team key', exact: true })).toBeVisible();
     await page.getByRole('checkbox', { name: 'Personal', exact: true }).check();
@@ -185,15 +191,15 @@ test('Factory directs Linear links to setup and the Project keeps its accounts a
     await expect(text).toHaveValue(ticket);
     await pickProject('beta');
     await expect(selectAccount).toBeVisible();
-    // A pending lookup also hides the prompt. Read the two answers for this
-    // selection before checking the connected state.
-    const [projectRead, inventoryRead] = await Promise.all([
+    // The app already holds the Linear account, from the event above, so the
+    // project's read is the notice's only lookup for this selection.
+    const [projectRead] = await Promise.all([
       page.waitForResponse(response => response.ok() && response.url().endsWith(connectionsPath)),
-      page.waitForResponse(response => response.ok() && response.url().endsWith('/connectors/connections/')),
       pickProject('alpha'),
     ]);
     expect((await projectRead.json()).linear_team).toBe('ENG');
-    expect(await inventoryRead.json()).toEqual(expect.arrayContaining([expect.objectContaining({ engine: 'linear', name: 'engineering' })]));
+    // The notice remounts for the new project; hidden counts only once its read has rendered.
+    await expect(linearSetup).toHaveAttribute('aria-busy', 'false');
     await expect(selectAccount).toBeHidden();
     await expect(connect).toBeHidden();
     await expect(text).toHaveValue(ticket);

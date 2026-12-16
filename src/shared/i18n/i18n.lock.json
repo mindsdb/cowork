@@ -157626,7 +157626,7 @@
   "factory:startBox.linearSetup.noAccount": {
     "de": {
       "from": "48f834b92f09",
-      "text": "3f3231bb06f7"
+      "text": "87643d7440ce"
     },
     "es": {
       "from": "48f834b92f09",
@@ -157654,13 +157654,13 @@
     },
     "zh-CN": {
       "from": "48f834b92f09",
-      "text": "341b9af33460"
+      "text": "8446fc58580e"
     }
   },
   "factory:startBox.linearSetup.noSelection": {
     "de": {
       "from": "b05af16a912e",
-      "text": "b0de563167cd"
+      "text": "7750552f72b5"
     },
     "es": {
       "from": "b05af16a912e",
@@ -157688,7 +157688,7 @@
     },
     "zh-CN": {
       "from": "b05af16a912e",
-      "text": "75d56596e0a8"
+      "text": "29b86fa1b751"
     }
   },
   "factory:startBox.linearSetup.select": {

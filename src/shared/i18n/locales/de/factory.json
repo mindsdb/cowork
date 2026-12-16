@@ -127,8 +127,8 @@
   },
   "startBox": {
     "linearSetup": {
-      "noAccount": "Linear ist nicht verbunden. Verbinden Sie Linear unter „{apps}“. Wählen Sie dann unter „{connections}“ in diesem Projekt das Konto aus und geben Sie den Teamschlüssel ein.",
-      "noSelection": "Um dieses Ticket zu lesen, wählen Sie unter „{connections}“ in diesem Projekt Ihr Linear-Konto aus und geben Sie den Teamschlüssel ein.",
+      "noAccount": "Linear ist nicht verbunden. Verbinden Sie Linear unter „{apps}“. Wählen Sie dann unter „{connections}“ in diesem Projekt das Konto aus und geben Sie das Teamkürzel ein.",
+      "noSelection": "Um dieses Ticket zu lesen, wählen Sie unter „{connections}“ in diesem Projekt Ihr Linear-Konto aus und geben Sie das Teamkürzel ein.",
       "connect": "Linear verbinden",
       "select": "Projektverbindungen öffnen"
     },
