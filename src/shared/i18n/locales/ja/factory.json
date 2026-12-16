@@ -367,6 +367,29 @@
     "openAriaLabel": "{name}を開く"
   },
   "asks": {
+    "linear": {
+      "heading": {
+        "ticket": "他の人に公開 · チケットの下書き",
+        "sub_issues": "各パートのサブ課題を Linear に作成しますか？",
+        "update": "これらの変更を Linear に適用しますか？"
+      },
+      "action": {
+        "ticket": "チケットを作成",
+        "sub_issues": "サブ課題を作成",
+        "update": "課題を更新"
+      },
+      "edit": "下書きを編集",
+      "title": "タイトル",
+      "description": "説明",
+      "status": "ステータス",
+      "relation": "関連付け",
+      "before": "変更前",
+      "after": "変更後",
+      "empty": "なし",
+      "teamPriority": "チーム：{team} · 優先度：{priority}",
+      "target": "チーム：{team} · 課題：{issue}",
+      "waits": "Linear で作成すると他の人に公開されるため、自動モードでも承認が必要です。"
+    },
     "rows": {
       "waiting": "{count, plural, other {#件があなたの対応待ち}}",
       "order": "· エラーが先、次に質問、新しい順",

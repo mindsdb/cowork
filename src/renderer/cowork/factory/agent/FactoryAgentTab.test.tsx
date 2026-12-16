@@ -800,6 +800,19 @@ describe("an Anton agent's tab", () => {
     expect(answer).toHaveBeenCalledExactlyOnceWith('anton-1', { answers: [{ index: 0, values: ['pg'], text: null }] });
   });
 
+  it('shows the Linear ticket card in Anton’s tab and submits its draft through the Factory answer route', async () => {
+    launch.agents.mockResolvedValue([]);
+    const ticket = ask('linear', { kind: 'reaches_people', source: 'mcp', harness: 'anton', session_id: AGENT.sessionId,
+      work_item_id: item.id, project_id: item.project_id, answerable_in: ['inbox'],
+      linear_write: { kind: 'ticket', team: 'ENG', priority: 1, title: 'Retry', description: 'Three attempts' } });
+    const answer = vi.fn();
+    const inbox = { ...inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'anton' }] })), asks: [ticket], answer };
+    render(<FactoryAgentTab {...props} inbox={inbox} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Create the ticket' }));
+    expect(answer).toHaveBeenCalledExactlyOnceWith('linear', { decision: 'allow_once', title: 'Retry', description: 'Three attempts' });
+    expect(screen.getByTestId('anton-chat')).toHaveAttribute('data-projected-questions', '');
+  });
+
   it('moves the question it answered to History, as answered in the chat, once the sidecar closes it as answered in the tab', async () => {
     launch.agents.mockResolvedValue([]);
     const inbox = (asks: FactoryAsk[]) => ({ ...inboxWith(snapshot({ work_items: [item], sessions: [{ ...agentRow, harness: 'anton' }] })), asks });

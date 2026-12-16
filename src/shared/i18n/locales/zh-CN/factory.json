@@ -303,6 +303,29 @@
     "openAriaLabel": "打开 {name}"
   },
   "asks": {
+    "linear": {
+      "heading": {
+        "ticket": "其他人可见 · 工单草稿",
+        "sub_issues": "在 Linear 中为各部分创建子问题吗？",
+        "update": "在 Linear 中应用这些更改吗？"
+      },
+      "action": {
+        "ticket": "创建工单",
+        "sub_issues": "创建子问题",
+        "update": "更新问题"
+      },
+      "edit": "编辑草稿",
+      "title": "标题",
+      "description": "描述",
+      "status": "状态",
+      "relation": "关联",
+      "before": "更改前",
+      "after": "更改后",
+      "empty": "无",
+      "teamPriority": "团队：{team} · 优先级：{priority}",
+      "target": "团队：{team} · 问题：{issue}",
+      "waits": "在 Linear 中创建工单后，其他人就能看到。因此即使在自动模式下也需要你确认。"
+    },
     "rows": {
       "waiting": "{count, plural, other {# 项等待你处理}}",
       "order": "· 错误优先，其次是请求，最新的在前",

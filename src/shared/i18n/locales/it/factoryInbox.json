@@ -552,6 +552,7 @@
       "goPending": "{agent} si sta già avviando.",
       "running": "{agent} è ancora in esecuzione.",
       "signOffRequired": "Dai il benestare alla bozza di {first} prima che {agent} si avvii.",
+      "linearTicketDue": "Crea il ticket Linear prima di avviare il prossimo agente.",
       "draftPrDue": "{agent} sta aprendo prima la sua bozza di PR.",
       "refused": "Cowork non ha avviato {agent}."
     },

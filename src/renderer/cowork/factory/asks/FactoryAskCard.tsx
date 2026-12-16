@@ -23,6 +23,7 @@ import {
   isHookPlan, isHookQuestion, isPageQuestion, optionValue, takesTypedAnswer, type AskAnswer, type AskOption, type AutoStartHold, type FactoryAsk, type PlanAnswer,
   type QuestionReply, type RuleItem,
 } from './types';
+import { LinearWritePreview } from './LinearWritePreview';
 import { DraftPrLines } from './DraftPrLines';
 import { AutoTag, autoTagKind, TaggedLine } from './AutoTag';
 import type { OpenLibraryTab } from '../library/LibraryPage';
@@ -38,7 +39,7 @@ import {
   useKeptContent,
 } from './AskRow';
 import { PlanBox, PlanLineWait, planFirstLine, PlanPickRows, planRestartLine, UntypedNoteAlert } from './PlanAsk';
-import { useAskDraft, usePlanRowsDraft } from './askDrafts';
+import { useAskDraft, useLinearTicketDraft, usePlanRowsDraft } from './askDrafts';
 import { openingPlanRows, planRestart } from './planRestart';
 import { openFactoryAgentPage } from '../agent/agentPage';
 import { agentTitle } from '../agents/agentsLabels';
@@ -283,6 +284,7 @@ export function approvablePlan(ask: FactoryAsk, handoff: NonNullable<FactoryAsk[
 
 function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
   if (ask.state === 'withdrawn') return withdrawalLabels.get(ask.withdrawal_reason ?? '') ?? 'withdrawn';
+  if (ask.state === 'answered' && ask.linear_write) return ask.decision === 'not_now' || ask.decision === 'deny' ? 'denied' : 'allowed';
   if (ask.state === 'answered' && (ask.kind === 'permission' || isDraftPrAsk(ask))) {
     if (ask.decision === 'allow_once') return 'allowed';
     if (ask.decision === 'allow_rule') return 'remembered';
@@ -608,6 +610,15 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
   const memory = useFactoryMemorySample(open && ask.kind === 'next_agent' && !tabOnly && !ask.secret);
   const memoryLevel = memory?.level ?? null;
   /* A draft PR ask's push and PR, which its card shows in full (DraftPrLines). */
+  const linear = ask.kind === 'reaches_people' ? ask.linear_write : null;
+  const [editedTicket, setEditedTicket] = useLinearTicketDraft(ask);
+  const focusTicketEdit = useRef(false);
+  useLayoutEffect(() => {
+    if (!focusTicketEdit.current) return;
+    focusTicketEdit.current = false;
+    cardElement.current?.querySelector<HTMLInputElement>('.factory-ask__linear-preview input')?.focus();
+  }, [editedTicket]);
+  const ticket = linear?.kind === 'ticket' ? editedTicket ?? linear : null;
   const draftPr = isDraftPrAsk(ask) ? ask.draft_pr : null;
   /* A Claude Code agent's own plan and question, which its hook opened. */
   const hookPlan = isHookPlan(ask);
@@ -774,6 +785,18 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     if (rule) actions.tertiary = {
       label: t(remember ? 'asks.cancelRule' : 'asks.remember'), disabled: !canAnswer, onClick: () => setRemember(!remember),
     };
+  } else if (open && !tabOnly && !ask.secret && linear) {
+    const allow = () => void send(ticket ? { decision: 'allow_once', title: ticket.title, description: ticket.description } : { decision: 'allow_once' });
+    actions.primary = { label: <>{t('asks.linear.action.' + linear.kind)}<kbd aria-hidden="true" className="factory-ask__key">⌘↵</kbd></>,
+      shortcut: 'Meta+Enter', disabled: !canAnswer || (ticket !== null && !ticket.title.trim()), onClick: allow };
+    actions.secondary = { label: t('asks.notNow'), outlined: true, disabled: !canAnswer, onClick: () => void send({ decision: 'deny' }) };
+    if (ticket && !editedTicket) {
+      actions.tertiary = actions.secondary;
+      actions.secondary = { label: t('asks.linear.edit'), disabled: !canAnswer, onClick: () => {
+        focusTicketEdit.current = true;
+        setEditedTicket({ title: ticket.title, description: ticket.description });
+      } };
+    }
   } else if (open && !tabOnly && !ask.secret && draftPr) {
     /* A draft PR ask takes Allow once or Deny alone, with no rule and no
        note (ReachesPeopleAnswer in cowork-server's cowork/factory/ask_answers.py).
@@ -850,11 +873,16 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
   function keyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.defaultPrevented || event.nativeEvent.isComposing) return;
     const card = cardElement.current;
+    if (linear && event.key === 'Enter' && !event.metaKey && event.target instanceof HTMLElement
+      && event.target.closest('button[aria-keyshortcuts="Meta+Enter"]')) {
+      event.preventDefault();
+      return;
+    }
     if (event.key === 'Escape') {
       /* In Details, Esc closes the popup (Modal). A plan's line is the plan
          folded: Escape there has nothing to close. A draft PR card never
          folds: it has no line to fold under, and its PR always shows. */
-      if (row || planLine || draftPr) return;
+      if (row || planLine || draftPr || linear) return;
       event.preventDefault();
       event.stopPropagation();
       setFolded(true);
@@ -863,7 +891,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
     } else if (event.key === 'Enter' && (chordAnywhere ? answerChord(event, mac) : event.metaKey && !event.ctrlKey)
       && !event.altKey && !event.shiftKey && !event.repeat && canAnswer) {
       if (actions.primary?.shortcut && !actions.primary.disabled
-        && (ask.kind === 'permission' || chordAnywhere || draftPr || event.target === card)) {
+        && (ask.kind === 'permission' || chordAnywhere || draftPr || linear || event.target === card)) {
         event.preventDefault();
         event.stopPropagation();
         actions.primary?.onClick?.();
@@ -1098,6 +1126,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
   /* What the card holds under its headings. In a row's Details, the
      hand-off or plan text and the next agent's Start take their own places. */
   const restContent = <>
+            {linear && <LinearWritePreview write={linear} draft={editedTicket} disabled={!canAnswer} edit={setEditedTicket} />}
             {draftPr && <DraftPrLines draft={draftPr} />}
             {outsideSandbox && <p id={sandboxLineId} className="text-sm text-ink-2">{t('asks.codexOutsideSandbox')}</p>}
             {/* A cut title shows in full on hover, and assistive tech reads it in full. */}
@@ -1152,7 +1181,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
             {/* A draft PR card's question and lines already say what Allow
                 once runs, so the tool grant that every draft PR ask carries
                 draws no box of its own. */}
-            {ask.grant && !headings.grant && !draftPr && <div className="code-decision-tray__detail">
+            {ask.grant && !headings.grant && !draftPr && !linear && <div className="code-decision-tray__detail">
               {[ask.grant.tool_name, ask.grant.command, ...ask.grant.paths, ...ask.grant.hosts].filter(Boolean).map((value, index) => <pre key={index}>{value}</pre>)}
             </div>}
             {remember && rule && <div className="code-decision-tray__detail"><code>{rule}</code></div>}
@@ -1444,7 +1473,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
      line names who asks. In an Auto work item it draws the line too, for its
      tag, as the Auto line board draws it. It never folds, and its line is
      plain text. */
-  const cardClass = draftPr ? 'factory-ask factory-ask--draft-pr' : anton && !open ? 'factory-ask factory-ask--closed'
+  const cardClass = linear ? 'factory-ask factory-ask--linear' : draftPr ? 'factory-ask factory-ask--draft-pr' : anton && !open ? 'factory-ask factory-ask--closed'
     : planLive ? 'factory-ask factory-ask--plan' : 'factory-ask';
   return (
     <div role="presentation" className="contents"
@@ -1455,7 +1484,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
       <DecisionTray focusOnMount={false} label={endedSummary ?? label} actions={folded ? undefined : actions}>
         <div className="factory-ask__body">
           {/* Folding a waiting plan draws its line, which takes the focus, as Escape's fold does. */}
-          {draftPr ? (status !== 'open' || tag) && <TaggedLine kind={tag}><p className="factory-ask__line">{line}</p></TaggedLine>
+          {(draftPr || linear) ? (status !== 'open' || tag) && <TaggedLine kind={tag}><p className="factory-ask__line">{line}</p></TaggedLine>
             : <TaggedLine kind={tag}><button type="button" ref={summaryButton} aria-expanded={!folded} onClick={() => {
               if (planLive && !folded) focusPlanCard.current = true;
               setFolded(!folded);

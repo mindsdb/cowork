@@ -241,9 +241,10 @@ describe('the Start card', () => {
     [409, { error: 'go_pending' }, 'Review is already starting.'],
     [409, { error: 'agent_running' }, 'Review is still running.'],
     [409, { error: 'sign_off_required' }, 'Sign off Plan’s draft before Review starts.'],
-    /* The page's card waits while the draft PR is due (draftPrDue), so only a
+    /* The page's card waits while the draft PR is due (externalWriteDue), so only a
        Start that crossed Build's Sign off gets this. */
     [409, { error: 'draft_pr_due' }, 'Build is opening its draft PR first.'],
+    [409, { error: 'linear_ticket_due' }, 'Create the Linear ticket before starting the next agent.'],
     [409, { error: 'not_open' }, 'This work item isn’t in progress.'],
     [404, { detail: 'work_item_not_found' }, 'This work item is gone.'],
     [409, { error: 'go_changed' }, 'Cowork didn’t start Review.'],

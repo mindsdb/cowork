@@ -552,6 +552,7 @@
       "goPending": "{agent} startet bereits.",
       "running": "{agent} läuft noch.",
       "signOffRequired": "Geben Sie den Entwurf von {first} frei, bevor {agent} startet.",
+      "linearTicketDue": "Erstelle das Linear-Ticket, bevor du den nächsten Agenten startest.",
       "draftPrDue": "{agent} öffnet zuerst seinen PR-Entwurf.",
       "refused": "Cowork hat {agent} nicht gestartet."
     },

@@ -110,20 +110,20 @@ export function continueAsk(events: readonly WorkItemEvent[], agent: ContinueAge
 const HANDS_ON: ReadonlySet<string> = new Set(['next', 'final']);
 
 /**
- * Whether `sessionId`'s Sign off left its draft PR due, so the agent after
+ * Whether `sessionId`'s Sign off left its Linear ticket or draft PR due, so the agent after
  * it waits until the agent hands off itself: the user answered the agent's
  * newest sign-off ask Sign off (signOffAnswer), that answer's ask.answered
- * event carries `continue_line`, and no next-agent or final ask of the agent
+ * event carries `continue_line` or `linear_ticket_due`, and no next-agent or final ask of the agent
  * opened after that sign-off ask. The sidecar marks `continue_line` when
  * the agent's own work goes on after its Sign off, as a code-first writer's
  * draft PR does (`_decide` in cowork-server's
  * cowork/factory/handoff_answers.py), and the next-agent route refuses the
- * agent after it as `draft_pr_due` on the same three facts
+ * agent after it as `draft_pr_due` or `linear_ticket_due` on the same three facts
  * (hand_off_due_after_sign_off in cowork/factory/handoffs.py).
  */
-export function draftPrDue(events: readonly WorkItemEvent[], sessionId: string): boolean {
+export function externalWriteDue(events: readonly WorkItemEvent[], sessionId: string): boolean {
   const signOff = signOffAnswer(events, sessionId);
-  if (!signOff || signOff.answered.data.continue_line !== true) return false;
+  if (!signOff || (signOff.answered.data.continue_line !== true && signOff.answered.data.linear_ticket_due !== true)) return false;
   return !events.some(event => {
     const handoff = openedHandoff(event);
     return handoff?.session === sessionId && event.seq > signOff.opened.seq && HANDS_ON.has(handoff.kind);
@@ -194,7 +194,7 @@ export type StartCardView =
  * the current agent off and it doesn't run (idle, stopped or ended), or once
  * it is done, when an agent follows it. A done agent that ended without a
  * hand-off gets it too, since its ended card offers that agent. It waits
- * while the user's Sign off left the agent's draft PR due (draftPrDue): the
+ * while the user's Sign off left the agent's draft PR due (externalWriteDue): the
  * agent hands off itself once its PR is open, and until then the route
  * refuses the agent after it as `draft_pr_due`. Its `again` state shows
  * once the current agent ended without a hand-off and doesn't run
@@ -227,8 +227,8 @@ export function startCard(entry: ControlEntry, events: readonly WorkItemEvent[])
   const signed = signedOff(events, current.session_id);
   const ended = !agentRuns(current) && endedWithoutHandoff(events, current.session_id);
   const draftUnsigned = ended && current.flow_agent === 'start_work' && !signed;
-  const prDue = draftPrDue(events, current.session_id);
-  if (next && !draftUnsigned && !prDue && (current.state === 'done' || signed && !agentRuns(current))) {
+  const writeDue = externalWriteDue(events, current.session_id);
+  if (next && !draftUnsigned && !writeDue && (current.state === 'done' || signed && !agentRuns(current))) {
     const pr = item.prs.find(candidate => candidate.session_id === current.session_id)?.number ?? null;
     return { kind: 'next', current, start: next, signedOff: signed, pr };
   }

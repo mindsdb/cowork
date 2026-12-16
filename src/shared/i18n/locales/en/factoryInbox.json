@@ -552,6 +552,7 @@
       "goPending": "{agent} is already starting.",
       "running": "{agent} is still running.",
       "signOffRequired": "Sign off {first}’s draft before {agent} starts.",
+      "linearTicketDue": "Create the Linear ticket before starting the next agent.",
       "draftPrDue": "{agent} is opening its draft PR first.",
       "refused": "Cowork didn’t start {agent}."
     },

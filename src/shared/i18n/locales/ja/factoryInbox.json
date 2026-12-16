@@ -552,6 +552,7 @@
       "goPending": "{agent}はすでに開始中です。",
       "running": "{agent}はまだ実行中です。",
       "signOffRequired": "{agent}を開始する前に、{first}の下書きを最終承認してください。",
+      "linearTicketDue": "次のエージェントを開始する前に Linear のチケットを作成してください。",
       "draftPrDue": "{agent}が先に下書き PR を作成しています。",
       "refused": "Coworkは{agent}を開始しませんでした。"
     },

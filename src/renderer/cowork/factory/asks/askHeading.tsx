@@ -226,7 +226,8 @@ export function askHeadings(ask: FactoryAsk, t: Translate, agent?: AskAgentRow):
   const grant = ask.kind === 'permission' && ask.grant ? grantQuestion(ask.grant, t) : null;
   const draftPr = isDraftPrAsk(ask) ? draftPrQuestion(ask.draft_pr, t) : null;
   const proposed = handoff?.kind === 'next' ? ask.proposal : null;
-  const question = grant || draftPr
+  const linear = ask.linear_write;
+  const question = (linear && t('asks.linear.heading.' + linear.kind)) || grant || draftPr
     || (handoff && showsPlan(ask) ? t('handoff.approvePlanQuestion', { agent: writer(handoff.flow_agent) })
       : isHookPlan(ask) ? hookPlanWords(t, agent).question : anton ?? hookQuestionHeading(ask, t) ?? summary);
   /* A hand-off that asks its summary, in more lines than one, asks its one line. */

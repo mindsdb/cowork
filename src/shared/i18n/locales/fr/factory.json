@@ -303,6 +303,29 @@
     "openAriaLabel": "Ouvrir {name}"
   },
   "asks": {
+    "linear": {
+      "heading": {
+        "ticket": "Visible par les autres · brouillon du ticket",
+        "sub_issues": "Créer les sous-tickets des parties dans Linear ?",
+        "update": "Appliquer ces modifications dans Linear ?"
+      },
+      "action": {
+        "ticket": "Créer le ticket",
+        "sub_issues": "Créer les sous-tickets",
+        "update": "Mettre à jour le ticket"
+      },
+      "edit": "Modifier le brouillon",
+      "title": "Titre",
+      "description": "Description",
+      "status": "Statut",
+      "relation": "Relation",
+      "before": "Avant",
+      "after": "Après",
+      "empty": "Aucun",
+      "teamPriority": "Équipe : {team} · Priorité : {priority}",
+      "target": "Équipe : {team} · Ticket : {issue}",
+      "waits": "Le ticket sera visible par les autres dans Linear. Sa création attend votre accord, même en mode Auto."
+    },
     "rows": {
       "waiting": "{count, plural, one {# en attente de vous} other {# en attente de vous}}",
       "order": "· erreurs d’abord, puis demandes, les plus récentes en premier",

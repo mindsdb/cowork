@@ -303,6 +303,29 @@
     "openAriaLabel": "Abrir {name}"
   },
   "asks": {
+    "linear": {
+      "heading": {
+        "ticket": "Visible para otras personas · borrador del ticket",
+        "sub_issues": "¿Crear las subtareas de las partes en Linear?",
+        "update": "¿Aplicar estos cambios en Linear?"
+      },
+      "action": {
+        "ticket": "Crear el ticket",
+        "sub_issues": "Crear las subtareas",
+        "update": "Actualizar el ticket"
+      },
+      "edit": "Editar el borrador",
+      "title": "Título",
+      "description": "Descripción",
+      "status": "Estado",
+      "relation": "Relación",
+      "before": "Antes",
+      "after": "Después",
+      "empty": "Ninguno",
+      "teamPriority": "Equipo: {team} · Prioridad: {priority}",
+      "target": "Equipo: {team} · Ticket: {issue}",
+      "waits": "Otras personas verán el ticket en Linear, así que también se espera tu aprobación en modo automático."
+    },
     "rows": {
       "waiting": "{count, plural, one {# espera tu respuesta} other {# esperan tu respuesta}}",
       "order": "· primero los errores, luego las preguntas, las más recientes primero",

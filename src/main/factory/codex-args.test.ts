@@ -116,6 +116,7 @@ describe('a Codex launch', () => {
     expect(value(args, 'mcp_servers.cowork.default_tools_approval_mode')).toBe('approve');
     expect(value(args, 'mcp_servers.cowork.tools.pr_create_draft.approval_mode')).toBe('prompt');
     expect(value(args, 'mcp_servers.cowork.tools.linear_issue_create.approval_mode')).toBe('prompt');
+    expect(value(args, 'mcp_servers.cowork.tools.linear_issue_update.approval_mode')).toBe('prompt');
   });
 
   it('makes every tool of each Linear and GitHub server ask, and each tool its table names', () => {
