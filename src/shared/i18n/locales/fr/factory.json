@@ -267,7 +267,7 @@
       "debug": "Déboguer un test qui échoue"
     },
     "tasks": {
-      "feature": "Ajoutez à notes.py une commande search qui liste les notes contenant un mot, en majuscules ou en minuscules.",
+      "feature": "Ajoutez à notes.py une commande search qui liste les notes contenant un mot, sans tenir compte des majuscules et des minuscules.",
       "general": "Que fait slugify dans sample.py avec les lettres accentuées, comme le é de Café ? Montrez la ligne qui en décide.",
       "prReview": "Relisez https://github.com/mindsdb/factory-sample/pull/3, qui ajoute une commande delete à notes.py.",
       "debug": "python3 -m unittest discover reading_time échoue. Trouvez la cause et corrigez-la."

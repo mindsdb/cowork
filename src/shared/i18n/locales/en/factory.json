@@ -267,7 +267,7 @@
       "debug": "Debug a failing test"
     },
     "tasks": {
-      "feature": "Add a search command to notes.py that lists the notes holding a word, in upper or lower case.",
+      "feature": "Add a search command to notes.py that lists the notes holding a word, whatever its case.",
       "general": "What does slugify in sample.py do with accented letters, such as the é in Café? Show the line that decides it.",
       "prReview": "Review https://github.com/mindsdb/factory-sample/pull/3, which adds a delete command to notes.py.",
       "debug": "python3 -m unittest discover reading_time fails. Find the cause and fix it."

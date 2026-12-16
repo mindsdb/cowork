@@ -41,7 +41,7 @@ import { changedPicks, heldPicks, layeredPick, suggestionHolds, switchedPicks, t
 import { DEFAULT_START_PICK, startEffortLevels, SuggestedTag, type CoordinatorTags, type StartCatalog } from './StartPicks';
 import { ModePill } from './ModePill';
 import { hasLinearIssueLink, LinearConnectionNotice } from './LinearConnectionNotice';
-import { SampleStarts } from './SampleStarts';
+import { SampleStarts, type AfterSampleSetUp } from './SampleStarts';
 import type { StarterExample } from './starterExamples';
 
 const LOGGER = 'renderer.factory';
@@ -352,6 +352,10 @@ export interface FactoryStartBoxProps extends StartCatalog {
   /** A new object each time Start work (⌘N) opens or focuses this tab: the box
    *  takes it once and moves the caret into its text. */
   focusRequest?: StartFocusRequest | null;
+  /** False until the window's first read of the projects answers. The
+   *  sample's offers wait for it, so Try it never shows for a project list
+   *  that hasn't loaded. */
+  projectsLoaded?: boolean;
 }
 
 export type StartFocusRequest = object;
@@ -436,7 +440,7 @@ function CoordinatorMissedToast({ missed, onOpenCoordinator }: {
 function StartDraftForm({
   projects, initialProjectId = null, storeKey, models, modelMeta, onStarted, onOpenSkills, onOpenCoordinator, onOpenItem, embedded = false,
   onOpenConnectors, onOpenProjectConnections,
-  standalone = false, pageUpdate = null, focusRequest = null,
+  standalone = false, pageUpdate = null, focusRequest = null, projectsLoaded = true,
 }: FactoryStartBoxProps) {
   const { t } = useTranslation('factory');
   const { t: writer } = useTranslation('factoryLibrary');
@@ -466,6 +470,17 @@ function StartDraftForm({
     takenFocusRequests.add(focusRequest);
     text.focus();
   }, [focusRequest]);
+  /* Set when the sample's offers changed the draft. The button the user
+     clicked turns off or leaves, so focus moves to the end of the text, in
+     the field a fill draws anew. */
+  const focusTextAfterSample = useRef(false);
+  useLayoutEffect(() => {
+    if (!focusTextAfterSample.current) return;
+    focusTextAfterSample.current = false;
+    const text = description.current;
+    text?.focus();
+    text?.setSelectionRange(text.value.length, text.value.length);
+  }, [draft]);
   const [generation, setGeneration] = useState(0);
   const [ambiguousRequest, setAmbiguousRequest] = useState<string | null>(draft.request && !draft.receipt ? draft.request.request_id : null);
   const [finishedReceipt, setFinishedReceipt] = useState<string | null>(null);
@@ -676,14 +691,33 @@ function StartDraftForm({
     if (!before.request) save(withoutTodo(before));
   }
 
-  /* Try it and the starter examples fill the box with work on the sample
-     project, unless a start is already under way. Start stays the user's click. */
-  function fillExample(projectId: string, example: StarterExample) {
-    if (current.current.request) return;
-    interaction.current++;
-    save({ ...freshDraft(projectId), text: t(example.task), kind: example.kind });
-    setGeneration(value => value + 1);
+  /* Try it, "Open the sample project" and the starter examples set the
+     sample up before they change the box. Each takes the draft at its click,
+     and changes the box only while the draft is still that one and no start
+     is under way, so an edit or a project switch made meanwhile stays.
+     Start stays the user's click. */
+  function afterSampleSetUp(change: (before: StartDraft, projectId: string) => void): AfterSampleSetUp {
+    const before = current.current;
+    return projectId => {
+      if (current.current !== before || before.request) return false;
+      change(before, projectId);
+      focusTextAfterSample.current = true;
+      return true;
+    };
   }
+  const openSample = () => afterSampleSetUp((_, projectId) => edit({ projectId }));
+  /* An example replaces the draft with its text and kind on the sample
+     project. The user's mode stays, as through any change of kind or project,
+     and so do a picked harness and sign-in, which a change from another kind
+     drops, as in `edit`. */
+  const fillExample = (example: StarterExample) => afterSampleSetUp((before, projectId) => {
+    interaction.current++;
+    const replacingContext = before.kind !== null && before.kind !== example.kind;
+    save({ ...freshDraft(projectId), text: t(example.task), kind: example.kind, mode: before.mode,
+      selectedHarness: replacingContext ? undefined : before.selectedHarness,
+      selectedClaudeMode: replacingContext ? undefined : before.selectedClaudeMode });
+    setGeneration(value => value + 1);
+  });
 
   function started(agent: FactoryAgentInfo) {
     const intent = current.current;
@@ -1033,8 +1067,8 @@ function StartDraftForm({
     {draft.receipt && recovery && (!opening || recovery.failed) && <p role="alert">{t('startBox.answerFailed')}{' '}
       <button type="button" className="factory-ask__link" onClick={() => setRefresh(value => value + 1)}>{t('startBox.retry')}</button></p>}
     {/* The sample clones into the home folder, which only the desktop has. */}
-    {embedded && !isWeb && !draft.request && <SampleStarts projects={projects} pickedId={draft.projectId ?? initialProjectId}
-      onOpen={projectId => edit({ projectId })} onExample={fillExample} />}
+    {embedded && !isWeb && !draft.request && projectsLoaded && <SampleStarts projects={projects} pickedId={draft.projectId ?? initialProjectId}
+      onOpen={openSample} onExample={fillExample} />}
   </Frame>;
 }
 
