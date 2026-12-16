@@ -140,6 +140,7 @@
     "description": "描述工作内容，或粘贴 Linear 或 GitHub 的议题链接",
     "placeholder": "修复不稳定的登录测试",
     "kind": "工作类型",
+    "kindPill": "类型：{kind}",
     "noKind": "由开始工作选择",
     "noKindName": "类型：由开始工作选择",
     "noKindLead": "未选择类型时，开始工作会在交接时提议一个类型，你可以在工作项页面上更改。",
@@ -221,6 +222,14 @@
       "missed": "{project} 的协调者没有启动。",
       "openPage": "打开它的页面来启动它。",
       "changed": "{project} 的协调者状态已更改。请检查“开始”下方的说明，然后再次点击“开始”。"
+    },
+    "mode": {
+      "menu": "此工作项的模式",
+      "pill": "模式：{mode}",
+      "notes": {
+        "manual": "每个请求都会等你处理。",
+        "auto": "为 MindsHub 上的智能体回答它能回答的请求。会影响他人的内容会等你处理。"
+      }
     }
   },
   "trySample": {
@@ -489,6 +498,10 @@
         },
         "answerFailed": "Cowork 无法确认 {agent} 已收到你对计划的批准，因此未输入你的补充说明。{agent} 收到批准后，请自己在其终端中输入补充说明。"
       }
+    },
+    "autoTag": {
+      "answers": "由 Auto 回答",
+      "waits": "等待你处理"
     }
   },
   "reader": {

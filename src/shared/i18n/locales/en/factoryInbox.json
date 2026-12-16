@@ -580,7 +580,7 @@
       "pick": "Pick one in Project settings"
     },
     "mode": {
-      "autoNote": "Auto answers only what opens from now on. On your own Claude or ChatGPT sign-in it still waits on you."
+      "autoNote": "Auto answers only what opens from now on, and only on MindsHub. On your own sign-in or key, it still waits on you."
     }
   },
   "todoPage": {

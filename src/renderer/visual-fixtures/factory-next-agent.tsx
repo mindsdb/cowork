@@ -7,11 +7,14 @@ import '../styles.css';
 import '../cowork/styles/tailwind.css';
 import { draftPrAsk, ask as openAsk } from '../cowork/factory/inbox/inboxFixtures';
 import { FactoryAskCards } from '../cowork/factory/asks/FactoryAskCards';
+import type { AskAgentRow } from '../cowork/factory/asks/askHeading';
+import type { FactoryAsk } from '../cowork/factory/asks/types';
 import { FactoryProjectSettingsProvider } from '../cowork/factory/projectSettings/FactoryProjectSettings';
 import { WorkItemStartAsks } from '../cowork/factory/start/WorkItemStartAsks';
 import { changeLocale, type AppLocale } from '../lib/i18n';
 import { LOGIN_TEST_ID, SYNC_JOB_ID } from './factory-sample-ids';
 import { shortWorkItemId } from '../../shared/factory-worktree';
+import type { WorkItemMode } from '../../shared/factory-contract';
 import { AUTH, skillLayerRoute } from './skill-layers-scenario';
 
 /* The next-agent card an agent's hand-off opens: Start work hands off to
@@ -33,7 +36,13 @@ import { AUTH, skillLayerRoute } from './skill-layers-scenario';
    worktree folder is known.
    ?case=draft-pr shows Build's draft PR ask, as the D-DraftPR board
    draws it, and ?case=draft-pr-review Review's, with a PR that merges first
-   and the Depends-On line the sidecar adds under the body for it. */
+   and the Depends-On line the sidecar adds under the body for it.
+   ?case=auto draws the Inbox's cards in an Auto work item, as the
+   Auto line board draws them: Build's own plan and its question, which
+   Auto answers, then a permission, a sign-off and Review's draft PR, which
+   wait on you, and last the plan in a Manual work item, with no tag.
+   ?case=auto-rows draws the same asks as the work item page's rows, with
+   the draft PR as its card above them. */
 
 const params = new URLSearchParams(window.location.search);
 const layers = params.has('layers');
@@ -126,12 +135,66 @@ const draftPr = draftPrAsk('draft-pr', {
   published_body_tail: '\n\nDepends-On: https://github.com/mindsdb/cowork-server/pull/418',
 } : {});
 
+/* The Auto line board's cards on the sync job, oldest first, as the Inbox
+   lists them. The sidecar gives Build's plan and its question an answer for
+   Auto, and the rest none. */
+const autoOpened = (order: number) => ({ opened_seq: 20 + order, opened_at: new Date(Date.now() - (10 - order) * 60_000).toISOString() });
+const autoAsk = (id: string, order: number, fields: Parameters<typeof openAsk>[1]) => openAsk(id, {
+  agent_name: 'Build', project_id: 'p-1', work_item_id: SYNC_JOB_ID, session_id: 'build-' + id, ...autoOpened(order), ...fields,
+});
+/* Build's own plan in its Claude Code tab, which says the build's effort. */
+const autoPlan = autoAsk('plan', 1, {
+  kind: 'plan_review', source: 'hook', harness: 'claude_code', handoff: null, summary: 'ExitPlanMode',
+  plan: 'Retry the sync job three times with backoff.', auto: { decision: 'plan_accepted' },
+});
+const AUTO_CARDS: FactoryAsk[] = [
+  autoPlan,
+  autoAsk('question', 2, {
+    kind: 'question', source: 'mcp', expiry_effect: 'no_answer', summary: 'Back off exponentially, or retry every 30 seconds?',
+    questions: [{ text: 'Back off exponentially, or retry every 30 seconds?', multi_select: false, is_other: true, suggested: 'Exponential',
+      options: [{ label: 'Exponential', description: 'Waits 1 s, 2 s, then 4 s' }, { label: 'Every 30 s', description: '30 s between tries' }] }],
+    auto: { decision: 'answer', option: 'Exponential' },
+  }),
+  autoAsk('permission', 3, { kind: 'permission', summary: 'Bash', grant: { type: 'command', command: 'make deploy', paths: [], hosts: [], remember: null } }),
+  autoAsk('sign-off', 4, {
+    kind: 'sign_off', summary: 'Build opened PR #812. Sign it off, or send it back with a note.',
+    handoff: { kind: 'sign_off', flow_agent: 'build', report_written: true },
+  }),
+  /* Review's push and draft PR, which reach other people. */
+  draftPrAsk('auto-draft-pr', {
+    agent_name: 'Review', project_id: 'p-1', work_item_id: SYNC_JOB_ID, session_id: 'review-draft-pr', ...autoOpened(5),
+    expires_at: new Date(Date.now() + 9 * 60_000).toISOString(), expiry_effect: 'no_answer',
+  }, { agent: 'review' }),
+];
+const syncJobTitle = () => 'Add retry to the sync job';
+/* Each card's agent: Build on its plan step at High, and Review. */
+const autoRow = (sessionId: string): AskAgentRow => sessionId.startsWith('review-') ? { name: 'review-12', flow_agent: 'review' }
+  : { name: 'build-12', flow_agent: 'build', pick: { model: OPUS, effort: 'high' }, step: 'plan' };
+
+function AutoCards() {
+  const cards = (asks: FactoryAsk[], mode: WorkItemMode) => <FactoryAskCards asks={asks} workItemTitle={syncJobTitle} workItemMode={() => mode}
+    agentRow={autoRow} onAnswer={async () => {}} onOpenTerminal={() => {}} models={MODELS} modelMeta={MODEL_META} />;
+  return <div style={{ width: 345, display: 'grid', gap: 16 }} data-shot="auto-cards">
+    {cards(AUTO_CARDS, 'auto')}
+    {cards([{ ...autoPlan, ask_id: 'manual-plan', session_id: 'build-manual', auto: undefined }], 'manual')}
+  </div>;
+}
+
+function AutoRows() {
+  return <div style={{ width: 680 }} data-shot="auto-rows">
+    <WorkItemStartAsks asks={AUTO_CARDS} workItemId={SYNC_JOB_ID} workItemTitle={syncJobTitle()} workItemMode="auto" storeKey="fixture"
+      projectId="p-1" agentRow={autoRow} answer={async () => {}} models={MODELS} modelMeta={MODEL_META} />
+  </div>;
+}
+
 function Fixture() {
   const [ready, setReady] = useState(false);
   useEffect(() => { changeLocale((params.get('lng') || 'en') as AppLocale).then(() => setReady(true)); }, []);
   if (!ready) return null;
   return <main style={{ maxWidth: 1040, margin: '0 auto', padding: '24px' }}>
-    {rowsCase === 'five' ? <FactoryAskCards layout="rows" inAgentView asks={five} onAnswer={async () => {}} onOpenTerminal={() => {}} /> :
+    {rowsCase === 'auto' ? <AutoCards /> :
+    rowsCase === 'auto-rows' ? <AutoRows /> :
+    rowsCase === 'five' ? <FactoryAskCards layout="rows" inAgentView asks={five} onAnswer={async () => {}} onOpenTerminal={() => {}} /> :
     rowsCase === 'card' ? <FactoryAskCards asks={[ask]} onAnswer={async () => {}} onOpenTerminal={() => {}} models={MODELS} modelMeta={MODEL_META} /> :
     rowsCase === 'draft-pr' || draftReview ? <WorkItemStartAsks asks={[draftPr]} workItemId={LOGIN_TEST_ID} storeKey="fixture" projectId="p-1"
       answer={async () => {}} models={MODELS} modelMeta={MODEL_META} /> :

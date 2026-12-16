@@ -22,6 +22,7 @@ import { launchGate, LaunchChecks, LaunchRefusalNote, RefusalCard, RefusalRegist
 import { useOpenFactoryProjectSettings } from '../projectSettings/FactoryProjectSettings';
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
 import { StartPicks, supportedStartPick, type StartCatalog } from './StartPicks';
+import { shellRunsHarness, shellRunsLaunchMode } from './startGate';
 import type { SuggestedPick } from './suggestedPick';
 import { MindsHubCostRecordsPending, StartRequestError, StartSignInRequired } from './startRequest';
 import type { SpawnChecks } from './spawnChecks';
@@ -345,7 +346,7 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
     };
   }, []);
   const gate = skillPreviewGate(shownChecks ? launchGate(shownChecks) : 'waiting', preview.read);
-  const canLaunch = !busy && !incompatibleApproval && !waitingForCatalog && (service ? engineSupported : supported) && repoCheck === 'ready' && (gate === 'clear' || gate === 'warned');
+  const canLaunch = !busy && !incompatibleApproval && !waitingForCatalog && shellRunsHarness(pick.harness) && repoCheck === 'ready' && (gate === 'clear' || gate === 'warned');
   const validLine = startLine === undefined || validHandoffStartLine(startLine, pick.harness ?? 'claude_code');
   const startReady = ready && canLaunch && !startOff && validLine;
   const hostedRefused = shownPick.launch_mode === 'mindshub' && (refusal?.code === 'mindshub_unavailable'
@@ -361,7 +362,7 @@ export function useHostedStart({ projectId, flowAgent, workKind = null, reposito
     setError('');
     setRefusal(null);
     try {
-      if (shownPick.launch_mode === 'mindshub' && !factoryLaunch.mindshubNotices) {
+      if (!shellRunsLaunchMode(shownPick.launch_mode)) {
         setRefusal({ code: 'mindshub_unavailable', reason: t('mindsHubLaunch.updateDesktop') });
         return;
       }

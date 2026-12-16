@@ -317,10 +317,10 @@ const ANTON_APPROVAL_LINES = {
   unread: 'permission.antonApprovalUnread',
 } as const satisfies Record<AntonApprovalGap, string>;
 
-/* Why Auto won't start an Anton agent that writes code: one warning row of
-   the "Before <agent> starts" list, as the Codex · MindsHub line warns that
-   the Inbox gets no asks from its agent. Anton's write approval is the
-   server's own setting, so the row offers no pick and no copy. */
+/* Why Auto won't start an Anton agent: one warning row of the "Before
+   <agent> starts" list, as the Codex · MindsHub line warns that the Inbox
+   gets no asks from its agent. Anton's write approval is the server's own
+   setting, so the row offers no pick and no copy. */
 export function AntonWriteApprovalLine({ gap }: { gap: AntonApprovalGap }) {
   const { t } = useTranslation('factory');
   return <ul className="factory-launch-checks" data-factory-permission="">

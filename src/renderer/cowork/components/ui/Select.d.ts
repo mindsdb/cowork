@@ -42,6 +42,8 @@ export interface SelectProps {
   /** The popup moves within the window, over its trigger if it must, so a long
    *  list takes the window's height before it scrolls. */
   menuFitsWindow?: boolean;
+  /** Where the popup lines up along its trigger; unset keeps it centered. */
+  menuAlign?: 'start' | 'center' | 'end';
   className?: string;
   style?: CSSProperties;
   zIndex?: number;

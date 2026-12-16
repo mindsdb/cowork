@@ -580,7 +580,7 @@
       "pick": "In den Projekteinstellungen eine auswählen"
     },
     "mode": {
-      "autoNote": "Automatisch beantwortet nur, was ab jetzt geöffnet wird. Mit Ihrer eigenen Claude- oder ChatGPT-Anmeldung wartet es weiterhin auf Sie."
+      "autoNote": "Automatisch beantwortet nur, was ab jetzt geöffnet wird, und nur mit MindsHub. Mit Ihrer eigenen Anmeldung oder Ihrem eigenen Schlüssel wartet es weiterhin auf Sie."
     }
   },
   "todoPage": {

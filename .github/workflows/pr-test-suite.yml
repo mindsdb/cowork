@@ -62,6 +62,7 @@ jobs:
         working-directory: cowork
       - run: uv sync --locked --directory cowork-server
       - name: Run the paired Factory contract
+        id: contract
         working-directory: cowork
         env:
           FACTORY_SIDECAR_CHECKOUT: ${{ github.workspace }}/cowork-server
@@ -73,7 +74,10 @@ jobs:
       # Other desktop tests check their own models against the sidecar when
       # FACTORY_SIDECAR_CHECKOUT is set; run every one, so a model that drifts
       # from the sidecar fails here rather than only in a local paired run.
+      # It runs after a failed contract step too, so one drift never hides
+      # another, but not when a setup step failed and the contract never ran.
       - name: Run every paired Factory test
+        if: ${{ !cancelled() && steps.contract.outcome != 'skipped' }}
         working-directory: cowork
         env:
           FACTORY_SIDECAR_CHECKOUT: ${{ github.workspace }}/cowork-server

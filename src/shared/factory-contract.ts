@@ -1048,12 +1048,21 @@ export interface ClaudeRelaunchAnswer extends RelaunchAnswerFields {
   readonly permission_pick: PermissionModeFlag | null;
   /* The mode the last hook reported; null when it is no --permission-mode value. */
   readonly permission_mode: PermissionModeFlag | null;
-  /* Set on the first start after an approval of the agent's own plan that
-     held it in plan mode for new picks: the process starts in its
-     `permission_mode`, whatever the two fields above say, and desktop main
-     types its `line` once the hooks are ready (plan-restart.ts). Left out
+  /* Set on each start that carries out an approval of the agent's own plan
+     that held it in plan mode for new picks: every relaunch that resumes
+     the plan's conversation carries it until a prompt starts a turn in a
+     launch after the plan's, so a Resume after a start again that failed
+     carries it too. The process starts in its `permission_mode`, whatever
+     the two fields above say, and desktop main types its `line` once the
+     hooks are ready, once for each launch (plan-restart.ts). Left out
      otherwise. */
   readonly held_plan_go?: HeldPlanGo;
+  /* Set when the plan's held approval is Auto's and this start runs on the
+     person's own sign-in, where Auto types nothing: the go line, which the
+     agent's page shows with Copy while the launch runs. The process starts in
+     plan mode, as with no held approval. Left out otherwise, and never set
+     with `held_plan_go`. */
+  readonly untyped_plan_go?: string;
   readonly start_line: null;
   readonly trust_step: false;
   readonly ask_first: false;
@@ -3500,6 +3509,10 @@ export interface FactoryStartRequest {
    *  with `work_item_id`. The sidecar saves the Start text as the note on this
    *  base, so a newer edit to the note is kept beside it rather than lost. */
   readonly note_base_version?: number;
+  /** The mode the Mode pill picked. Sent only when the person picked one;
+   *  without it, the work item starts in its kind's mode. The route takes the
+   *  window proof, so only the window can start a work item in Auto. */
+  readonly mode?: WorkItemMode;
 }
 
 /* Mirrored as Origin in cowork-server's cowork/factory/work_item_contracts.py.

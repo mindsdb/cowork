@@ -485,8 +485,8 @@ export function parseAntonWriteApproval(value: unknown): AntonWriteApproval | nu
   return unchecked === undefined ? null : { on: row.on, unchecked };
 }
 
-/** Why Auto won't start an Anton agent that writes code, as the sidecar
- * decides it (`AntonWriteApproval.holds_every_write` in cowork-server):
+/** Why Auto won't start an Anton agent, as the sidecar decides it
+ * (`AntonWriteApproval.holds_every_write` in cowork-server):
  * `off`, the write approval is off; `unchecked`, some writes whose code the
  * check can't read run with no card (`own`, `off`, or an Anton without the
  * setting); `unread`, the setting can't be read. Null while the approval
@@ -827,8 +827,11 @@ export type UntypedNoteOutcome =
   | { readonly kind: 'returned'; readonly cause: SendReturnCause }
   | { readonly kind: 'answer_refused'; readonly refusal: AnswerRefusal }
   /* `restart`: the approval would have restarted the agent at other picks,
-     whose restart types the input once the sidecar took the approval, so
-     the note only refills the open plan's field. */
+     and its POST got no answer from the sidecar (it failed or was aborted)
+     or got a server error, so the sidecar may have taken it. Where it did,
+     the restart types the input, so the note only refills the open plan's
+     field. A closed plan hides the note only when a window approved it: it
+     closed answered with plan_accepted, not by Auto. */
   | { readonly kind: 'answer_failed'; readonly restart?: true };
 
 /** The input added to Approve plan that never reached the agent's

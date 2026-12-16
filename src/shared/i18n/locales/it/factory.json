@@ -140,6 +140,7 @@
     "description": "Descrivi il lavoro o incolla il link a un ticket di Linear o GitHub",
     "placeholder": "Correggere il test di accesso instabile",
     "kind": "Tipo di lavoro",
+    "kindPill": "Tipo: {kind}",
     "noKind": "Lo sceglie Avvia lavoro",
     "noKindName": "Tipo: lo sceglie Avvia lavoro",
     "noKindLead": "Se non scegli un tipo, Avvia lavoro ne propone uno al passaggio di consegne, e puoi cambiarlo nella pagina dell’elemento di lavoro.",
@@ -221,6 +222,14 @@
       "missed": "Il coordinatore di {project} non si è avviato.",
       "openPage": "Apri la sua pagina per avviarlo.",
       "changed": "Il coordinatore di {project} è cambiato. Controlla la riga sotto Avvia e fai di nuovo clic su Avvia."
+    },
+    "mode": {
+      "menu": "Modalità di questo elemento di lavoro",
+      "pill": "Modalità: {mode}",
+      "notes": {
+        "manual": "Ti aspetta a ogni richiesta.",
+        "auto": "Risponde alle richieste che può per gli agenti su MindsHub. Ciò che raggiunge altre persone ti aspetta."
+      }
     }
   },
   "trySample": {
@@ -489,6 +498,10 @@
         },
         "answerFailed": "Cowork non è riuscito a confermare che {agent} abbia il tuo via libera sul piano, quindi non ha digitato il tuo commento. Quando {agent} ha il tuo via libera, digita tu il commento nel suo terminale."
       }
+    },
+    "autoTag": {
+      "answers": "Auto risponde a questa",
+      "waits": "Ti aspetta"
     }
   },
   "reader": {

@@ -391,7 +391,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
       {cards && <div className="factory-agent-tab__cards">
         <FactoryAskCards layout="rows" retainStarts inAgentView asks={cards} revealedAsk={stepAsk ?? notifiedAsk ?? livePrompt} terminalBelow={terminalBelow} agentName={() => title}
           agentRow={() => row && { ...row, step: currentStep }} onAnswer={inbox.answer} onOpenWorkItem={inbox.showItem}
-          onOutcome={onLaunchOutcome} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} workItemTitle={() => item?.title}
+          onOutcome={onLaunchOutcome} onOpenTerminal={openTerminal} onOpenPage={onOpenPage} workItemTitle={() => item?.title} workItemMode={() => item?.mode}
           models={models} modelMeta={modelMeta} announce={focused} />
       </div>}
       {row && <ContinueCard agent={row} name={title} step={currentStep} signOff={signOff} running={Boolean(engine) || running} mayWrite={mayWrite} />}
@@ -409,7 +409,7 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
           : <>
             {antonCards.length > 0 && <div className="mx-[22px] mb-3">
               <FactoryAskCards asks={antonCards} revealedAsk={stepAsk} onAnswer={inbox.answer} onOpenTerminal={openTerminal} onOpenPage={onOpenPage}
-                agentName={() => title} workItemTitle={() => item?.title} announce={focused && view === 'chat'} />
+                agentName={() => title} workItemTitle={() => item?.title} workItemMode={() => item?.mode} announce={focused && view === 'chat'} />
             </div>}
             {harness === 'anton' && projectId
               ? <AntonAgentChat key={sessionId} sessionId={sessionId} projectId={projectId} flowAgent={flowAgent}

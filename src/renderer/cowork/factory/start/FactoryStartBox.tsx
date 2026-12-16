@@ -4,8 +4,9 @@ import { diagnostic } from '../../../../shared/diagnostics';
 import type { CodexCheckout, FactoryAgentInfo, SetupAction } from '../../../../shared/factory-launch';
 import { makesBranch } from '../../../../shared/factory-branch';
 import {
-  isOneOf, isServiceHarness, keptUpdatePage, START_HARNESSES, START_REFUSALS as UPDATE_PAGE_REFUSALS, WORK_KINDS,
-  type FactoryStartPick, type FactoryStartReceipt, type FactoryStartRequest, type MemoryLevel, type StartHarness, type WorkKind,
+  isOneOf, isServiceHarness, keptUpdatePage, START_HARNESSES, START_REFUSALS as UPDATE_PAGE_REFUSALS, WORK_ITEM_MODES, WORK_KINDS,
+  type FactoryStartPick, type FactoryStartReceipt, type FactoryStartRequest, type MemoryLevel, type StartHarness, type WorkItemMode,
+  type WorkKind,
 } from '../../../../shared/factory-contract';
 import { factoryLaunch, isWeb } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
@@ -20,6 +21,7 @@ import { flowFor } from '../flow';
 import { skillLines } from '../skills/skillLayerLabels';
 import { useSkillDependenciesSupported } from '../skills/skillDependencies';
 import { useSkillLayers } from '../skills/useSkillLayers';
+import { useInboxEntries } from '../inbox/inboxSnapshot';
 import { markWorkItemRead } from '../workItems';
 import { HostedStartComposer } from './HostedStartComposer';
 import { BranchLine } from './BranchLine';
@@ -31,6 +33,7 @@ import { useStartPrefill } from './useStartPrefill';
 import { createStartWorkItem, PrFixRefused, StartCreateRefused, startRequestBody, StartRequestError } from './startRequest';
 import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } from './spawnChecks';
 import { DEFAULT_START_PICK, type StartCatalog } from './StartPicks';
+import { ModePill } from './ModePill';
 import { TrySample } from './TrySample';
 
 const LOGGER = 'renderer.factory';
@@ -46,6 +49,11 @@ interface StartDraft {
   /** Only set when the user selects a harness in the Start box. */
   selectedHarness?: StartHarness;
   selectedClaudeMode?: 'own_login' | 'mindshub';
+  /** Only set when the user picks a mode in the Mode pill, and only then does
+   *  the first Start send it. It stays through a change of kind or project;
+   *  without it, the pill shows the kind's mode, which the sidecar gives the
+   *  work item. */
+  mode?: WorkItemMode;
   request: FactoryStartRequest | null;
   receipt: FactoryStartReceipt | null;
   editedOpening?: number;
@@ -147,7 +155,7 @@ function keptBindings(draft: StartDraft): StartDraft {
  *  one. False when the session's storage refused. */
 function storeDraft(key: string, draft: StartDraft): boolean {
   try {
-    if (!draft.text && !draft.kind && !draft.request && !draft.selectedHarness) sessionStorage.removeItem(key);
+    if (!draft.text && !draft.kind && !draft.request && !draft.selectedHarness && !draft.mode) sessionStorage.removeItem(key);
     else sessionStorage.setItem(key, JSON.stringify(draft));
     return true;
   } catch {
@@ -207,7 +215,7 @@ export async function seedTrayDraft(storeKey: string, projectId: string, text: s
   current: () => boolean): Promise<PageUpdateOpening | null | false> {
   const key = draftStorageKey(storeKey, true);
   const saved = readDraft(key, projectId);
-  if (!saved.request && !saved.receipt && (saved.text || saved.kind || saved.selectedHarness)) {
+  if (!saved.request && !saved.receipt && (saved.text || saved.kind || saved.selectedHarness || saved.mode)) {
     if (!await confirmReplace() || !current() || JSON.stringify(readDraft(key, projectId)) !== JSON.stringify(saved)) return false;
   }
   return seedStartTab(storeKey, { projectId, text });
@@ -254,6 +262,7 @@ function checkedDraft(value: unknown): StartDraft | null {
       const request = draft.request;
       const validRequest = request && typeof request.request_id === 'string' && request.request_id.length > 0 && request.project_id === draft.projectId
         && request.text === draft.text && request.work_kind === draft.kind && validPick(request.pick)
+        && (request.mode === undefined || isOneOf(WORK_ITEM_MODES, request.mode))
         && request.update_page_id === updatePageId && request.work_item_id === workItemId && request.note_base_version === noteBaseVersion;
       const receipt = draft.receipt;
       // Before opening snapshots existed, manual edits started from the
@@ -276,6 +285,7 @@ function checkedDraft(value: unknown): StartDraft | null {
         manualOpening,
         selectedClaudeMode: draft.selectedClaudeMode === 'mindshub' || draft.selectedClaudeMode === 'own_login' ? draft.selectedClaudeMode : undefined,
         selectedHarness: isOneOf(START_HARNESSES, draft.selectedHarness) ? draft.selectedHarness : draft.pick.harness,
+        mode: isOneOf(WORK_ITEM_MODES, draft.mode) ? draft.mode : undefined,
         request: validRequest ? request : null,
         editedOpening: Number.isSafeInteger(draft.editedOpening) && draft.editedOpening! > 0 ? draft.editedOpening : undefined,
         receipt: validRequest && receipt && typeof receipt.id === 'string' && receipt.id.length > 0
@@ -438,9 +448,27 @@ function StartDraftForm({
   const selected = draft.selectedHarness && available(draft.selectedHarness) ? draft.selectedHarness : undefined;
   const harness = selected ?? (engine ? undefined : 'claude_code');
   const manualOpening = draft.manualOpening && available(draft.manualOpening.prefill.harness) ? draft.manualOpening : null;
-  const resolution = useStartPrefill((claude || engine) && !draft.request && !manualOpening ? project?.id ?? null : null, draft.kind, harness,
+  /* The read runs after an edit of the picks too, for the kind's mode: the
+     edited picks stay, and the Mode pill follows a kind picked after them. */
+  const resolution = useStartPrefill((claude || engine) && !draft.request ? project?.id ?? null : null, draft.kind, harness,
     engine && !claude);
   const draftOpening = manualOpening ?? resolution.opening;
+  /* The work item a sent request made, as the Inbox's snapshot holds it. */
+  const sentItem = useInboxEntries().find(entry => draft.receipt && entry.item.id === draft.receipt.id)?.item;
+  /* The mode the Mode pill shows. A sent request's Draft shows its work
+     item's own mode from the snapshot, so a switch on the work item's page
+     shows here too. Until the snapshot holds the item, it shows the mode of
+     the opening its page reopened on a kind change, which keeps the Draft's
+     mode (reopen_for_kind in cowork-server's cowork/factory/first_start.py),
+     else the mode its request sent, else the kind's mode in its opening.
+     Before Start, the user's pick, else the kind's mode from the read. */
+  const sentMode = draft.request && (sentItem?.mode ?? (opening?.opening && opening.work_kind !== draft.request.work_kind
+    ? opening.opening.prefill.mode : draft.request.mode ?? draft.request.opening?.prefill.mode));
+  const shownMode: WorkItemMode = sentMode ?? draft.mode ?? (resolution.opening ?? draftOpening)?.prefill.mode ?? 'manual';
+  /* Edited picks keep the opening they were made on, whose mode can be
+     another kind's, so with no pick of the user's the pill knows its mode
+     only from the read, and Start waits for it. */
+  const modeUnread = !draft.request && draft.mode === undefined && manualOpening !== null && !resolution.opening;
   const shownSource = opening ? opening.opening?.prefill_source
     : draft.request ? draft.request.opening?.prefill_source : draftOpening?.prefill_source;
   /* A request waiting for its receipt replays its own pick, and an unedited
@@ -586,10 +614,15 @@ function StartDraftForm({
       coordinator.reload();
       signal.throwIfAborted();
     }
-    const request = latest.request ?? startRequestBody({
-      projectId, text: latest.text, kind: latest.kind, pick, opening: draftOpening, memoryLevel: memory_level,
-      updatePageId: latest.updatePageId, workItemId: latest.workItemId, noteBaseVersion: latest.noteBaseVersion,
-    });
+    /* The Mode pill's mode goes only when the user picked it. Without a pick,
+       the sidecar gives the work item its kind's mode, which the pill showed. */
+    const request = latest.request ?? {
+      ...startRequestBody({
+        projectId, text: latest.text, kind: latest.kind, pick, opening: draftOpening, memoryLevel: memory_level,
+        updatePageId: latest.updatePageId, workItemId: latest.workItemId, noteBaseVersion: latest.noteBaseVersion,
+      }),
+      ...(latest.mode && { mode: latest.mode }),
+    };
     let receipt = latest.receipt;
     if (!receipt) {
       if (!latest.request) save({ ...latest, projectId, pick, request });
@@ -726,7 +759,7 @@ function StartDraftForm({
         <button type="button" className="factory-ask__link" onClick={() => onOpenItem(todoRefused)}>{t('startBox.todo.open')}</button>
       </>}</span>
     </div>}
-    {resolution.failed && <p role="alert" className="factory-start__picks-failed">{t('startBox.prefillUnavailable')}{' '}
+    {resolution.failed && (!manualOpening || modeUnread) && <p role="alert" className="factory-start__picks-failed">{t('startBox.prefillUnavailable')}{' '}
       <button type="button" className="factory-ask__link" onClick={resolution.retry}>{t('startBox.retry')}</button></p>}
   </>;
 
@@ -739,7 +772,7 @@ function StartDraftForm({
     <HostedStartComposer key={generation} projectId={project?.id ?? null} agent={writer('writers.' + firstAgent)} flowAgent={firstAgent} workKind={shownKind}
       startOff={branch.startOff || Boolean(prRefused) || Boolean(todoRefused)}
       models={models} modelMeta={modelMeta} pick={shownPick} onPick={pick => edit({ pick })}
-      ready={Boolean(project && draft.text.trim() && (draft.request || draftOpening) && (!draft.receipt || (opening && !recovery?.refreshing)))}
+      ready={Boolean(project && draft.text.trim() && (draft.request || (draftOpening && !modeUnread)) && (!draft.receipt || (opening && !recovery?.refreshing)))}
       freezeContext={Boolean(draft.request)}
       freezePick={Boolean(draft.request) && opening?.state !== 'open'}
       waitingForPrefill={!draft.request && !draftOpening}
@@ -772,9 +805,13 @@ function StartDraftForm({
             if (kind) edit({ kind });
           }} options={[
             /* Each kind names the agents it runs, and "auto" says what Start
-               work does with no kind, as the line under the menu's label. */
-            { value: NO_KIND, label: t('startBox.noKind'), description: <KindNote>{t('startBox.noKindLead')}</KindNote> },
+               work does with no kind, as the line under the menu's label. The
+               pill reads "Kind: <name>", as the Mode pill beside it reads
+               "Mode: <name>". */
+            { value: NO_KIND, label: t('startBox.noKind'), triggerLabel: t('startBox.kindPill', { kind: t('startBox.noKind') }),
+              description: <KindNote>{t('startBox.noKindLead')}</KindNote> },
             ...WORK_KINDS.map(kind => ({ value: kind, label: t('startBox.kindLabels.' + kind),
+              triggerLabel: t('startBox.kindPill', { kind: t('startBox.kindLabels.' + kind) }),
               description: <KindNote>{flowFor(kind).map(agent => writer('writers.' + agent)).join(' → ')}</KindNote> })),
             ...(onOpenSkills ? [
               { separator: true },
@@ -786,6 +823,7 @@ function StartDraftForm({
               },
             ] : []),
           ]} />
+        <ModePill mode={shownMode} onChange={mode => { if (!current.current.request) save({ ...current.current, mode }); }} />
       </>}>
       <textarea ref={description} className="factory-start__text"
         aria-label={t('startBox.description')} aria-describedby={offReason ? offReasonId : undefined} placeholder={t('startBox.placeholder')} value={draft.text}

@@ -580,7 +580,7 @@
       "pick": "Escolha uma nas Configurações do projeto"
     },
     "mode": {
-      "autoNote": "O Automático responde apenas ao que abrir daqui em diante. Com seu próprio login do Claude ou do ChatGPT, ele ainda espera por você."
+      "autoNote": "O Automático responde apenas ao que abrir daqui em diante, e só no MindsHub. Com seu próprio login ou sua própria chave, ele ainda espera por você."
     }
   },
   "todoPage": {

@@ -2,7 +2,7 @@ import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { sharedTranslator } from '../../../lib/i18n';
 import { ask, DRAFT_PR } from '../inbox/inboxFixtures';
-import { closeCheckAskLine, hookQuestionHeading } from './askHeading';
+import { closeCheckAskLine, hookPlanWords, hookQuestionHeading } from './askHeading';
 import type { AskQuestion, FactoryAsk } from './types';
 
 /* The card's `t` reads the factory namespace, and End agent's confirm passes
@@ -38,6 +38,28 @@ describe("a Claude Code agent's own question's heading", () => {
     expect(hookQuestionHeading(claudeQuestion({ summary: 'Linear asks for a team', questions: [] }), factory)).toBeNull();
     expect(hookQuestionHeading(claudeQuestion({ harness: 'codex_tab', summary: 'request_user_input', questions: [] }), factory)).toBeNull();
     expect(hookQuestionHeading(claudeQuestion({ source: 'mcp' }), factory)).toBeNull();
+  });
+});
+
+/* A Claude Code agent's own plan's line, question and Approve button agree
+   on whether the plan is a fix plan. */
+describe("a Claude Code agent's own plan's words", () => {
+  it("read Debug's plan at its Plan the fix step as a fix plan, as its Approve fix plan button does", () => {
+    expect(hookPlanWords(factory, { name: 'debug-12', flow_agent: 'debug', step: 'plan_fix' })).toEqual({
+      ready: 'Debug’s fix plan is ready', question: 'Approve Debug’s fix plan?', approve: 'Approve fix plan',
+    });
+  });
+
+  it("read Review's plan as a fix plan at its Fix plan step only, and Build's never", () => {
+    expect(hookPlanWords(factory, { name: 'review-12', flow_agent: 'review', step: 'fix_plan' })).toEqual({
+      ready: 'Review’s fix plan is ready', question: 'Approve Review’s fix plan?', approve: 'Approve fix plan',
+    });
+    expect(hookPlanWords(factory, { name: 'review-12', flow_agent: 'review', step: 'push_fixes' })).toEqual({
+      ready: 'Review’s plan is ready', question: 'Approve Review’s plan?', approve: 'Approve plan',
+    });
+    expect(hookPlanWords(factory, { name: 'build-12', flow_agent: 'build', step: 'plan' })).toEqual({
+      ready: 'Build’s plan is ready', question: 'Approve Build’s plan?', approve: 'Approve build plan',
+    });
   });
 });
 

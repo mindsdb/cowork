@@ -140,6 +140,7 @@
     "description": "Décrivez le travail ou collez le lien d’un ticket Linear ou GitHub",
     "placeholder": "Corriger le test de connexion instable",
     "kind": "Type de travail",
+    "kindPill": "Type : {kind}",
     "noKind": "Choisi par « Démarrer le travail »",
     "noKindName": "Type : choisi par « Démarrer le travail »",
     "noKindLead": "Sans type choisi, « Démarrer le travail » en propose un au moment du relais, et vous pouvez le modifier sur la page de l’élément de travail.",
@@ -221,6 +222,14 @@
       "missed": "Le coordinateur de {project} n’a pas démarré.",
       "openPage": "Ouvrez sa page pour le démarrer.",
       "changed": "Le coordinateur de {project} a changé. Vérifiez la ligne sous Démarrer, puis cliquez de nouveau sur Démarrer."
+    },
+    "mode": {
+      "menu": "Mode de cet élément de travail",
+      "pill": "Mode : {mode}",
+      "notes": {
+        "manual": "Vous attend à chaque demande.",
+        "auto": "Répond aux demandes qu’il peut pour les agents sur MindsHub. Ce qui atteint d’autres personnes vous attend."
+      }
     }
   },
   "trySample": {
@@ -489,6 +498,10 @@
         },
         "answerFailed": "Cowork n’a pas pu confirmer que {agent} a votre accord sur le plan, donc il n’a pas saisi votre remarque. Une fois que {agent} a votre accord, saisissez vous-même votre remarque dans son terminal."
       }
+    },
+    "autoTag": {
+      "answers": "Auto répond à celle-ci",
+      "waits": "Vous attend"
     }
   },
   "reader": {

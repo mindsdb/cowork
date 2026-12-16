@@ -15,6 +15,19 @@ const inkLeft = (svg: Locator) => svg.locator('path').first().evaluate(path => p
 const style = (locator: Locator, property: string) =>
   locator.evaluate((element, name) => getComputedStyle(element).getPropertyValue(name), property);
 
+/* A computed color's channels from 0 to 255 and its alpha, from rgb(),
+   rgba() or the color(srgb …) a color-mix() computes to. */
+function channels(color: string): [number, number, number, number] {
+  const srgb = /^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)$/.exec(color);
+  if (srgb) {
+    const [red, green, blue] = srgb.slice(1, 4).map(part => Math.round(Number(part) * 255));
+    return [red, green, blue, Number(srgb[4] ?? 1)];
+  }
+  const rgb = /^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/.exec(color);
+  if (!rgb) throw new Error(`unread color ${color}`);
+  return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3]), Number(rgb[4] ?? 1)];
+}
+
 async function open(page: Page, query = '') {
   await page.goto('/' + query);
   await expect(page.locator('body[data-ready]')).toBeAttached();
@@ -372,6 +385,31 @@ test.describe("a Claude Code agent's own plan and question", () => {
     expect(visits).toBe(1);
   });
 
+  /* happy-dom drops a color-mix() value, so the Suggested tag's border is
+     read here. The next agent's card draws the same tag on its effort pill
+     (StartPicks' EffortPill), as the plan's Effort row does. */
+  test('the Suggested tag draws a 1px solid border at 35% of the accent', async ({ page }) => {
+    await openAgent(page, '?case=plan-picks&theme=dark');
+    const tags = page.locator('[data-state="The plan suggests a lower effort than Build runs at"] .factory-start__suggested');
+    /* The Effort row's pill and the Ultracode row each hold the plan's suggestion. */
+    await expect(tags).toHaveCount(2);
+    const accent = channels(await page.evaluate(() => {
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--accent)';
+      document.body.append(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    }));
+    for (const tag of await tags.all()) {
+      expect(await style(tag, 'border-top-width')).toBe('1px');
+      expect(await style(tag, 'border-top-style')).toBe('solid');
+      const border = channels(await style(tag, 'border-top-color'));
+      for (const channel of [0, 1, 2]) expect(Math.abs(border[channel] - accent[channel])).toBeLessThanOrEqual(1);
+      expect(border[3]).toBeCloseTo(0.35, 2);
+    }
+  });
+
   test('a long coordinator plan keeps Keep planning and Approve plan in view at 850px, its box the only scroller', async ({ page }) => {
     const card = await planCard(page, LONG_PLAN);
     const plan = card.getByRole('region', { name: 'Plan', exact: true });
@@ -510,19 +548,6 @@ test.describe("an agent's sign-off on its page", () => {
   async function openSignOff(page: Page, query: string) {
     await page.setViewportSize({ width: 1440, height: 850 });
     await page.goto('/agent.html' + query);
-  }
-
-  /* A computed color's channels from 0 to 255 and its alpha, from rgb(),
-     rgba() or the color(srgb …) a color-mix() computes to. */
-  function channels(color: string): [number, number, number, number] {
-    const srgb = /^color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)(?: \/ ([\d.]+))?\)$/.exec(color);
-    if (srgb) {
-      const [red, green, blue] = srgb.slice(1, 4).map(part => Math.round(Number(part) * 255));
-      return [red, green, blue, Number(srgb[4] ?? 1)];
-    }
-    const rgb = /^rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)$/.exec(color);
-    if (!rgb) throw new Error(`unread color ${color}`);
-    return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3]), Number(rgb[4] ?? 1)];
   }
 
   /* How far `locator` starts from the page's left edge. */

@@ -1054,6 +1054,21 @@ describe('parseRelaunchAnswer', () => {
     expect(noteOf({ ...go, note: '  \n ' })).toBeNull();
   });
 
+  it("takes the go line Auto's held approval leaves untyped, and refuses one out of shape or beside a held go", () => {
+    const line = 'Your plan has the go. Go on to Code.';
+    expect(parseRelaunchAnswer(relaunched({ permission_mode: 'plan', untyped_plan_go: line }), SESSION))
+      .toMatchObject({ permission_mode: 'plan', untyped_plan_go: line });
+    expect(parseRelaunchAnswer(relaunched(), SESSION)).not.toHaveProperty('untyped_plan_go');
+    const sentNull = parseRelaunchAnswer(relaunched({ untyped_plan_go: null as never }), SESSION);
+    expect(sentNull).not.toBeNull();
+    expect(sentNull).not.toHaveProperty('untyped_plan_go');
+    for (const bad of [7, true, {}, [line], '', '  \n ']) {
+      expect(parseRelaunchAnswer(relaunched({ untyped_plan_go: bad as never }), SESSION)).toBeNull();
+    }
+    const go = { permission_mode: 'default', line, note: null } as const;
+    expect(parseRelaunchAnswer(relaunched({ held_plan_go: go, untyped_plan_go: line }), SESSION)).toBeNull();
+  });
+
   it('takes the memory folder in effect, or null for none', () => {
     const folder = '/Users/me/notes/claude-memory';
     expect(parseRelaunchAnswer(relaunched({ auto_memory_directory: folder }), SESSION)?.auto_memory_directory).toBe(folder);

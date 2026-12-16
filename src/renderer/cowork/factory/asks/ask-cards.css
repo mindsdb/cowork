@@ -78,6 +78,45 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+/* In an Auto work item, the line ends with its tag (AutoTag) at the card's
+   right edge (TaggedLine): a card's line, a one-line plan's first line, and
+   Details' subtitle. A row shows the tag beside its buttons. A tagged line
+   shortens with an ellipsis before the tag gives way. An untagged line wraps
+   as it always has. */
+.factory-ask__line-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.factory-ask__line-row--tagged > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.factory-ask__auto-tag {
+  flex: none;
+  margin-left: auto;
+  white-space: nowrap;
+}
+/* "Auto answers this" is the Suggested tag, which sits at the line's end
+   here rather than 4px after a pill's label. */
+.factory-start__suggested.factory-ask__auto-tag { margin-left: auto; }
+/* "Waits on you" is the Inbox board's amber "you" tag: the warning fill,
+   10.5px at weight 600 on a 16px line, 4px corners and padding 0 5px. Its
+   text is the surface, as the rail's amber count draws it, and the board's
+   #1a1300 in Normal Dark. */
+.factory-ask__auto-tag--you {
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--warning);
+  color: var(--surface);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 16px;
+}
+body[data-skin="normal"][data-theme="dark"] .factory-ask__auto-tag--you { color: #1a1300; }
 .factory-ask .code-decision-tray__question { color: var(--ink); font: 500 13.5px/1.45 var(--font-sans); }
 /* An Anton ask's wait, in D-Expiry's muted sub line: 12px --ink-3. In the
    light theme --ink-3 falls to 4.48:1 on the card's amber tint over --bg,

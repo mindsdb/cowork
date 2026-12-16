@@ -15,13 +15,14 @@ import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import Button from '../../components/ui/Button';
 import { Textarea } from '../../components/ui/Input';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
-import { PLAN_NOTE_MAX_CHARS, PLAN_RESTART_UNAVAILABLE } from '../../../../shared/factory-contract';
+import { PLAN_NOTE_MAX_CHARS, PLAN_RESTART_UNAVAILABLE, type WorkItemMode } from '../../../../shared/factory-contract';
 import {
   agentProposal, answerableNow, ASK_REOPEN_REASONS, askProjectionKey, hasOpeningSequence, isAgentQuestion, isAntonAsk, isDraftPrAsk, isEngineAsk,
   isHookPlan, isHookQuestion, isPageQuestion, optionValue, takesTypedAnswer, type AskAnswer, type AskOption, type FactoryAsk, type PlanAnswer,
   type QuestionReply, type RuleItem,
 } from './types';
 import { DraftPrLines } from './DraftPrLines';
+import { AutoTag, autoTagKind, TaggedLine } from './AutoTag';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { AskAnswerRefused } from './useFactoryAsks';
 import { QuestionHunks } from './QuestionHunks';
@@ -59,6 +60,9 @@ export interface AskCardProps extends StartCatalog {
    * own plan reads its kind for its buttons and its picks for its effort. */
   agentRow?: AskAgentRow;
   workItem?: string;
+  /** The work item's mode, where the caller holds it: in Auto, an open ask's
+   * line ends with whether Auto answers it or it waits on you (AutoTag). */
+  workItemMode?: WorkItemMode;
   onAnswer: AnswerAsk;
   onStarted?: (agent: FactoryAgentInfo) => void;
   onOutcome?: (result: LaunchResult) => void;
@@ -428,7 +432,7 @@ function planInput(note: string): PlanInput {
 /* The most choices a Claude Code agent's own question offers on its row. */
 const ROW_CHOICES_MAX = 4;
 
-export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer, onOpenTerminal, onOpenAgent = openFactoryAgentPage, inAgentView = false, onShowEarlierAsk, onOpenPage, onStarted, onOutcome, announce = true, recovery, models, modelMeta, terminalBelow = false,
+export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAnswer, onOpenTerminal, onOpenAgent = openFactoryAgentPage, inAgentView = false, onShowEarlierAsk, onOpenPage, onStarted, onOutcome, announce = true, recovery, models, modelMeta, terminalBelow = false,
   layout = 'card', keptError = null, keptNote, onErrorChange }: AskCardProps) {
   const { close } = useWorkItemActions();
   const { t } = useTranslation('factory');
@@ -873,6 +877,11 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
   const line = [...([asker, workItem].some(Boolean) ? [asker, workItem] : [kind]),
     codexWriterPlan ? t(ask.harness === 'codex_engine' ? 'harnessMenu.codexMindsHub' : 'harnessMenu.codexOwn') : null,
     status === 'open' ? null : t('asks.states.' + status)].filter(Boolean).join(' · ');
+  /* In an Auto work item, an open ask's line ends with its tag: in the card,
+     in its one-line plan, and in a row, which shows it beside its buttons
+     and again at the end of its Details' subtitle. */
+  const tag = autoTagKind(ask, workItemMode);
+  const subtitle = tag ? <TaggedLine kind={tag}><span>{line}</span></TaggedLine> : line;
   /* A plan card asks the question Approve plan answers, and shows the plan
      under it with its line breaks: the plan as the agent wrote it, or the
      summary when the ask carries no plan. */
@@ -971,7 +980,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
         className="factory-ask factory-ask--plan-line">
         <div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />
         <div className="factory-ask__plan-line">
-          <b>{planWords.ready}</b>
+          <TaggedLine kind={tag}><b>{planWords.ready}</b></TaggedLine>
           <span>{firstLine && <>{firstLine}{' · '}</>}<PlanLineWait openedAt={ask.opened_at} /></span>
           {estimate && <span>{estimate}</span>}
           {status !== 'open' && <span>{t('asks.states.' + status)}</span>}
@@ -1197,7 +1206,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
           : <span aria-hidden="true" />}
       </div>
       {/* Details holds nothing to keep, such as a draft, so it renders only while open. */}
-      {detailsOpen && <AskDetails open onClose={() => setDetailsOpen(false)} title={headings.next ?? label} subtitle={line} content={detailsContent}>
+      {detailsOpen && <AskDetails open onClose={() => setDetailsOpen(false)} title={headings.next ?? label} subtitle={subtitle} content={detailsContent}>
         <article ref={cardElement} className="factory-ask factory-ask--details factory-ask--history" tabIndex={-1}>
           <div className="factory-ask-details__panel">
             {shownText ? <div className="factory-ask-details__text">
@@ -1306,12 +1315,13 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
     }
     return <>
       <AskRow tone={errorMessage !== null ? 'error' : 'ask'} icon={<AskRowIcon kind={ask.kind} tone={errorMessage !== null ? 'error' : 'ask'} pageQuestion={pageQuestion} />}
-        kind={rowKind} text={rowText} title={rowTitle} description={estimate} note={rowNote} onDetails={openDetails} rowRef={rowElement} onKeyDown={rowKey}
+        kind={rowKind} text={rowText} title={rowTitle} description={estimate} note={<>{tag && <AutoTag kind={tag} />}{rowNote}</>}
+        onDetails={openDetails} rowRef={rowElement} onKeyDown={rowKey}
         data={{ ...cardIdentity, 'data-factory-ask-kind': ask.kind }} live={<div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />}>
         {buttons}
       </AskRow>
       {untypedAlert && <div className="factory-ask-row__untyped">{untypedAlert}</div>}
-      <AskDetails open={detailsOpen} onClose={() => setDetailsOpen(false)} title={headings.next ?? label} aside={suggester} subtitle={line}
+      <AskDetails open={detailsOpen} onClose={() => setDetailsOpen(false)} title={headings.next ?? label} aside={suggester} subtitle={subtitle}
         content={detailsContent}>
         <div role="presentation" className="contents" onKeyDown={keyDown}>
           <article ref={cardElement} className="factory-ask factory-ask--details" tabIndex={-1}>
@@ -1357,8 +1367,9 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
      answered in its chat, or withdrawn) takes the closed row's neutral frame,
      so it never reads as a question that still waits. A draft PR card draws
      no who-line while it is open, as the D-DraftPR board draws it: its agent
-     line names who asks. It never folds, and once closed it shows the line
-     as plain text. */
+     line names who asks. In an Auto work item it draws the line too, for its
+     tag, as the Auto line board draws it. It never folds, and its line is
+     plain text. */
   const cardClass = draftPr ? 'factory-ask factory-ask--draft-pr' : anton && !open ? 'factory-ask factory-ask--closed'
     : planLive ? 'factory-ask factory-ask--plan' : 'factory-ask';
   return (
@@ -1370,11 +1381,11 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
       <DecisionTray focusOnMount={false} label={endedSummary ?? label} actions={folded ? undefined : actions}>
         <div className="factory-ask__body">
           {/* Folding a waiting plan draws its line, which takes the focus, as Escape's fold does. */}
-          {draftPr ? status !== 'open' && <p className="factory-ask__line">{line}</p>
-            : <button type="button" ref={summaryButton} aria-expanded={!folded} onClick={() => {
+          {draftPr ? (status !== 'open' || tag) && <TaggedLine kind={tag}><p className="factory-ask__line">{line}</p></TaggedLine>
+            : <TaggedLine kind={tag}><button type="button" ref={summaryButton} aria-expanded={!folded} onClick={() => {
               if (planLive && !folded) focusPlanCard.current = true;
               setFolded(!folded);
-            }} className="factory-ask__line">{line}</button>}
+            }} className="factory-ask__line">{line}</button></TaggedLine>}
           {headings.next && <div className="factory-ask__next-head">
             <h3 className="code-decision-tray__question factory-ask__next">{headings.next}</h3>{suggester}
           </div>}

@@ -140,6 +140,7 @@
     "description": "Arbeit beschreiben oder einen Link zu einem Linear- oder GitHub-Issue einfügen",
     "placeholder": "Den instabilen Login-Test reparieren",
     "kind": "Art der Arbeit",
+    "kindPill": "Art: {kind}",
     "noKind": "„Arbeit starten“ wählt",
     "noKindName": "Art: „Arbeit starten“ wählt",
     "noKindLead": "Ohne gewählte Art schlägt „Arbeit starten“ bei der Übergabe eine vor, und Sie können sie auf der Seite des Arbeitselements ändern.",
@@ -221,6 +222,14 @@
       "missed": "Der Koordinator von {project} wurde nicht gestartet.",
       "openPage": "Öffnen Sie seine Seite, um ihn zu starten.",
       "changed": "Der Koordinator von {project} hat sich geändert. Prüfen Sie die Zeile unter „Starten“ und klicken Sie erneut auf „Starten“."
+    },
+    "mode": {
+      "menu": "Modus für dieses Arbeitselement",
+      "pill": "Modus: {mode}",
+      "notes": {
+        "manual": "Wartet bei jeder Anfrage auf Sie.",
+        "auto": "Beantwortet die Anfragen, die es kann, für Agenten auf MindsHub. Was andere Personen erreicht, wartet auf Sie."
+      }
     }
   },
   "trySample": {
@@ -489,6 +498,10 @@
         },
         "answerFailed": "Cowork konnte nicht bestätigen, dass {agent} Ihre Freigabe für den Plan hat, daher hat es Ihre Ergänzung nicht eingegeben. Sobald {agent} Ihre Freigabe hat, geben Sie Ihre Ergänzung selbst in seinem Terminal ein."
       }
+    },
+    "autoTag": {
+      "answers": "Auto beantwortet dies",
+      "waits": "Wartet auf Sie"
     }
   },
   "reader": {

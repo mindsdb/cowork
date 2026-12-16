@@ -127,11 +127,12 @@ export interface ResumePermissionInput {
   readonly heldPlanGoMode: HeldPlanGo['permission_mode'] | null;
 }
 
-/* The relaunch's --permission-mode: the held approval's mode on the first
-   start after an approval that held the agent in plan mode for new picks,
-   since that start carries out the go. Else `plan` while the last hook
-   reported plan mode, so an agent waiting on its plan's go keeps waiting
-   after a restore or Resume, whatever its pick. Else the agent's own pick, else
+/* The relaunch's --permission-mode: the held approval's mode on each start
+   that carries out an approval that held the agent in plan mode for new
+   picks, which is every relaunch of the plan's conversation until a prompt
+   starts a turn (ClaudeRelaunchAnswer.held_plan_go). Else `plan` while the
+   last hook reported plan mode, so an agent waiting on its plan's go keeps
+   waiting after a restore or Resume, whatever its pick. Else the agent's own pick, else
    `default` when the last mode was Claude Code's manual mode, which a launch
    without the flag would replace with the user's default mode, else none. An
    unreadable transcript may hold a Shift+Tab into manual mode that the hook

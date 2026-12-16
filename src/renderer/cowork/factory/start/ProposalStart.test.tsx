@@ -804,10 +804,10 @@ describe("a hand-off's suggested picks on the card", () => {
   });
 });
 
-/* Auto starts an Anton agent that writes code only while Anton's write
-   approval holds every write, so that agent's card says why Auto won't, in
-   one warning row, as the Codex · MindsHub line warns. An agent that writes
-   no code needs no write approval. */
+/* Auto starts an Anton agent only while Anton's write approval holds every
+   write, so its card says why Auto won't, in one warning row, as the Codex ·
+   MindsHub line warns. An agent that writes no code needs the approval too,
+   since any Anton agent can run a cell that writes. */
 describe("an Anton hand-off's line on Anton's write approval", () => {
   const line = 'Start on work item 00000012.';
   const antonHandoff = (flowAgent: AskProposal['flow_agent'], approval?: AntonWriteApproval): FactoryAsk => ({
@@ -838,6 +838,8 @@ describe("an Anton hand-off's line on Anton's write approval", () => {
     ['Debug', 'leaves every unchecked write uncarded', 'debug', { on: true, unchecked: 'off' }, UNCHECKED, ['ANTON_WRITE_APPROVAL_UNCHECKED', 'all']],
     ['Build', "can't be read", 'build', undefined, UNREAD, []],
     ['Review', "can't be read", 'review', undefined, UNREAD, []],
+    ['Answer', 'is off', 'answer', { on: false, unchecked: 'off' }, OFF, ['ANTON_WRITE_APPROVAL']],
+    ['PR review', "can't be read", 'pr_review', undefined, UNREAD, []],
   ] as const)("says on %s's card why Auto won't start it while the write approval %s", async (_agent, _state, flowAgent, approval, text, code) => {
     render(cards(antonHandoff(flowAgent, approval)));
     await waitFor(() => expect(warnings()).toEqual([text]));
@@ -847,8 +849,7 @@ describe("an Anton hand-off's line on Anton's write approval", () => {
   it.each([
     ["Build's card while the write approval holds every write", 'build', HOLDS],
     ["Review's card while the write approval holds every write", 'review', HOLDS],
-    ["Answer's card, which writes no code, with the write approval off", 'answer', { on: false, unchecked: 'off' }],
-    ["PR review's card, which writes no code, while it can't be read", 'pr_review', undefined],
+    ["Answer's card, which writes no code, while the write approval holds every write", 'answer', HOLDS],
   ] as const)('shows no line on %s', async (_case, flowAgent, approval) => {
     render(cards(antonHandoff(flowAgent, approval)));
     await waitFor(() => expect(start()).toBeEnabled());

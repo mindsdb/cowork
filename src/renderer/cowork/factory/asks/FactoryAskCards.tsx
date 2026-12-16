@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useState, type ReactElement, type ReactNode } from 'react';
-import { COORDINATOR_LIFECYCLE_KINDS, isOneOf } from '../../../../shared/factory-contract';
+import { COORDINATOR_LIFECYCLE_KINDS, isOneOf, type WorkItemMode } from '../../../../shared/factory-contract';
 import { isAntonRefusal, isHeldRefusal, type LaunchRefusal, type LaunchResult } from '../../../../shared/factory-launch';
 import { LaunchRefusalNote, refusalFailsStart } from '../launch/LaunchChecks';
 import { useTranslation } from '../../../lib/i18n';
@@ -33,6 +33,9 @@ export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'o
      effort. */
   agentRow?: (sessionId: string, projectId: string) => AskAgentRow | undefined;
   workItemTitle?: (workItemId: string, projectId: string) => string | undefined;
+  /** The work item's mode, where the caller holds it. In Auto, each open
+   * ask's line ends with whether Auto answers it or it waits on you. */
+  workItemMode?: (workItemId: string, projectId: string) => WorkItemMode | undefined;
   onOpenAgent?: (sessionId: string, projectId: string) => void;
   /** `rows`: each open ask, and each kept Start that failed, as one row
    * under "N waiting on you", errors first and then asks, newest first. A
@@ -146,7 +149,7 @@ function SavedGoCard({ note, onDone, ...card }: AskCardProps & { note: ReactNode
 }
 
 /** The Inbox, work-item page, and agent tab render the same Ask projection. */
-export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workItemTitle, onAnswer, onOpenAgent, inAgentView, onOpenTerminal, onOpenPage, onStarted, onOutcome, announce, models, modelMeta, recoveries, retainStarts, autoStarts, onOpenWorkItem, terminalBelow,
+export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workItemTitle, workItemMode, onAnswer, onOpenAgent, inAgentView, onOpenTerminal, onOpenPage, onStarted, onOutcome, announce, models, modelMeta, recoveries, retainStarts, autoStarts, onOpenWorkItem, terminalBelow,
   layout = 'cards', extraRows = [] }: FactoryAskCardsProps) {
   const { t } = useTranslation('factory');
   const rows = layout === 'rows';
@@ -219,6 +222,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     const agent = isPageQuestion(ask) ? rowTitle ?? (ask.agent_name || undefined)
       : (sessionId && agentName?.(sessionId, ask.project_id)) || rowTitle || ask.agent_name || undefined;
     const workItem = ask.work_item_id ? workItemTitle?.(ask.work_item_id, ask.project_id) : undefined;
+    const mode = ask.work_item_id ? workItemMode?.(ask.work_item_id, ask.project_id) : undefined;
     const key = askProjectionKey(ask);
     // The answer POST can close an ask while desktop is still preparing the launch. Keep its composer
     // mounted in the originating view so its refusal, edited picks and retry controls survive.
@@ -259,7 +263,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
       {ask.work_item_id && onOpenWorkItem && <button className="factory-ask__link" type="button"
         onClick={() => onOpenWorkItem(ask.work_item_id!)}>{t('handoff.openWorkItem')}</button>}
     </> : null;
-    const card = { ask, agent, workItem, onOpenTerminal, onOpenAgent, inAgentView, onShowEarlierAsk, onOpenPage, onStarted, announce, models, modelMeta, terminalBelow,
+    const card = { ask, agent, workItem, workItemMode: mode, onOpenTerminal, onOpenAgent, inAgentView, onShowEarlierAsk, onOpenPage, onStarted, announce, models, modelMeta, terminalBelow,
       agentRow: row, onAnswer: retainStarts ? answer : onAnswer, route: coordinatorRoute(ask, asks), onOutcome: retainStarts ? outcome : onOutcome,
       layout: asRow ? 'row' as const : 'card' as const,
       keptError: asRow && keptError ? { antonRefusal: refusal && isAntonRefusal(refusal) ? refusal : null } : null,
@@ -273,7 +277,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
           onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</button>}
         <StopRepeatedAgent sessionId={sessionId} disconnected={ask.disconnected} />
       </div>}
-      {ask.kind === 'session_close' ? <SessionCloseCard ask={ask} workItem={workItem} announce={announce} layout={asRow ? 'row' : 'card'} agent={row} />
+      {ask.kind === 'session_close' ? <SessionCloseCard ask={ask} workItem={workItem} workItemMode={mode} announce={announce} layout={asRow ? 'row' : 'card'} agent={row} />
         : savedGo ? <SavedGoCard {...card} note={!asRow && keptFailure ? keptNote : null} onDone={() => autoStarts?.started(ask)} />
           : <FactoryAskCard {...card}
             recovery={recoveries?.find(({ record }) => record.ask_id === ask.ask_id && record.opened_seq === ask.opened_seq)} />}

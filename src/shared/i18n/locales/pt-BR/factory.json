@@ -140,6 +140,7 @@
     "description": "Descreva o trabalho ou cole o link de uma issue do Linear ou do GitHub",
     "placeholder": "Corrigir o teste de login instável",
     "kind": "Tipo de trabalho",
+    "kindPill": "Tipo: {kind}",
     "noKind": "Iniciar trabalho escolhe",
     "noKindName": "Tipo: Iniciar trabalho escolhe",
     "noKindLead": "Sem um tipo escolhido, Iniciar trabalho propõe um ao passar o trabalho adiante, e você pode alterá-lo na página do item de trabalho.",
@@ -221,6 +222,14 @@
       "missed": "O coordenador de {project} não foi iniciado.",
       "openPage": "Abra a página dele para iniciá-lo.",
       "changed": "O coordenador de {project} mudou. Confira a linha abaixo de Iniciar e clique em Iniciar novamente."
+    },
+    "mode": {
+      "menu": "Modo deste item de trabalho",
+      "pill": "Modo: {mode}",
+      "notes": {
+        "manual": "Aguarda você em cada solicitação.",
+        "auto": "Responde às solicitações que pode para agentes no MindsHub. O que chega a outras pessoas aguarda você."
+      }
     }
   },
   "trySample": {
@@ -489,6 +498,10 @@
         },
         "answerFailed": "O Cowork não conseguiu confirmar que {agent} tem sua aprovação do plano, então não digitou seu comentário. Quando {agent} tiver sua aprovação, digite você mesmo seu comentário no terminal dele."
       }
+    },
+    "autoTag": {
+      "answers": "O Auto responde esta",
+      "waits": "Aguarda você"
     }
   },
   "reader": {

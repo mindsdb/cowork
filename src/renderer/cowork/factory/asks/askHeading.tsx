@@ -141,9 +141,10 @@ export function askAgentRow(agent: InboxAgent, entry: Pick<InboxEntry, 'item' | 
 }
 
 /* The words of a Claude Code agent's own plan (isHookPlan), by the asking
-   agent's row. Review's ExitPlanMode at its Fix plan step reads as a fix
-   plan; a plan at any other step, or with no step known, reads as a plan.
-   Without the row they name no agent. */
+   agent's row. Debug's ExitPlanMode at its Plan the fix step and Review's at
+   its Fix plan step read as a fix plan (plansAFix), as their Approve fix
+   plan button says; a plan at any other step, or with no step known, reads
+   as a plan. Without the row they name no agent. */
 export interface HookPlanWords {
   /* "Build's plan is ready": the work item's line, and the Needs you row. */
   ready: string;

@@ -126,10 +126,12 @@ export function FactoryViewContent({ route, context, inbox, keysActive, storeKey
           active={visible && keysActive} focused={context.active && keysActive} requests={requests} serverOnline={serverOnline} onOpenPage={onPage} onList={onList}
           epoch={load.snapshot?.epoch} onRemoved={context.removePage} onBack={back} onOutcome={reportPage} />
       </InboxSnapshotProvider></WorkItemOpenerProvider>;
+    // A sent Start's pill shows its work item's mode from the Inbox's entries,
+    // so a switch on the work item's page shows here too.
     case 'start':
-      return <FactoryStartColumn title={t('workspace.startWork')}>
+      return <FactoryStartColumn title={t('workspace.startWork')}><InboxEntriesProvider value={inbox.latest}>
         <FactoryStartBox key={route.projectId} {...startProps} standalone />
-      </FactoryStartColumn>;
+      </InboxEntriesProvider></FactoryStartColumn>;
     default:
       return null;
   }

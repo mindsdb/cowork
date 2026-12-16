@@ -694,7 +694,7 @@ describe('the History pill', () => {
 describe("the work item's Manual / Auto switch", () => {
   const modeGroup = () => screen.getByRole('group', { name: 'Mode' });
   const option = (name: 'Manual' | 'Auto') => within(modeGroup()).getByRole('button', { name });
-  const note = 'Auto answers only what opens from now on. On your own Claude or ChatGPT sign-in it still waits on you.';
+  const note = 'Auto answers only what opens from now on, and only on MindsHub. On your own sign-in or key, it still waits on you.';
   const patches = () => vi.mocked(authFetch).mock.calls.filter(([, init]) => init?.method === 'PATCH');
 
   it('sits in the title row, before Remind me later, and PATCHes the mode the user picks', async () => {

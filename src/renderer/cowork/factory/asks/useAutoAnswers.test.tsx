@@ -1,8 +1,9 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AUTO_DECLINED, type FactorySkillPreview } from '../../../../shared/factory-contract';
-import type { LaunchResult } from '../../../../shared/factory-launch';
+import type { FactoryMemoryReading, LaunchResult } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
+import type { ClaudePermissionReading } from '../../../../shared/factory-permission';
 import type { WorktreeCall, WorktreePreview } from '../../../../shared/factory-worktree';
 import { ask } from '../inbox/inboxFixtures';
 import { forgetSpawnChecks, useSpawnChecks } from '../start/spawnChecks';
@@ -12,7 +13,12 @@ import { askProjectionKey, type AskProposal, type AutoAnswer, type FactoryAsk } 
 import { AUTO_LOCAL_RETRY_MS, AUTO_RETRIES, AUTO_RETRY_MS, autoKey, sendAutoAnswer, useAutoAnswers, type AnswerPath } from './useAutoAnswers';
 import { AnswerNotSent, AskAnswerRefused, StartAnswerRefused, StartGoChanged } from './useFactoryAsks';
 
-const host = vi.hoisted(() => ({ previewWorktree: vi.fn(), preflight: vi.fn(), projectChecks: vi.fn() }));
+const host = vi.hoisted(() => ({
+  previewWorktree: vi.fn(), preflight: vi.fn(), projectChecks: vi.fn(), supportsHostedClaude: vi.fn(), supportsEngine: vi.fn(),
+  readPermission: vi.fn(), readMemory: vi.fn(),
+  /* Absent on an older shell, which has no MindsHub launch. */
+  mindshubNotices: undefined as (() => Promise<readonly never[]>) | undefined,
+}));
 const { previewWorktree } = host;
 vi.mock('../../../platform/host', async importActual => ({
   ...await importActual<typeof import('../../../platform/host')>(),
@@ -45,11 +51,18 @@ const NOT_CLONED = { resources: [{ kind: 'repository', id: 'r1', name: 'app', lo
 const CLEAR_SKILLS: FactorySkillPreview = { roots: ['feature'], skills: [], warnings: [], refusal: null };
 
 /* The repositories and the checks the card's Start reads are ready and clear,
-   and the sidecar serves no skill dependencies, unless a test says otherwise. */
+   the sidecar serves no skill dependencies, this desktop launches every
+   harness on MindsHub, the user's own settings hold nothing and memory reads
+   normal, unless a test says otherwise. */
 beforeEach(() => {
   fetchProject.mockResolvedValue(CLONED);
   host.preflight.mockResolvedValue([]);
   host.projectChecks.mockResolvedValue([]);
+  host.supportsHostedClaude.mockReturnValue(true);
+  host.supportsEngine.mockReturnValue(true);
+  host.mindshubNotices = async () => [];
+  host.readPermission.mockResolvedValue(null);
+  host.readMemory.mockResolvedValue({ level: 'normal', swap: '0.00M' });
   skills.served.mockResolvedValue(false);
   skills.preview.mockResolvedValue(CLEAR_SKILLS);
 });
@@ -70,10 +83,18 @@ function nextAgent(fields: Partial<FactoryAsk> = {}): FactoryAsk {
   });
 }
 
-const preview = (holder: string | null): WorktreeCall<WorktreePreview> => ({
-  kind: 'ok', value: { held_by: holder && 'build-12', holder_session_id: holder, holder_busy: false, holder_background: false, holder_state_since: null,
+/* The folder's preview, with `holder` mid-turn when `busy`. */
+const preview = (holder: string | null, busy = false): WorktreeCall<WorktreePreview> => ({
+  kind: 'ok', value: { held_by: holder && 'build-12', holder_session_id: holder, holder_busy: busy, holder_background: false, holder_state_since: null,
     uncommitted: [], ports: {} },
 });
+
+/* The user's own Claude Code settings, with the user file reading as unknown. */
+const UNKNOWN_SETTINGS: ClaudePermissionReading = {
+  harness: 'claude_code', defaultMode: null, source: 'builtin', refusedBypassFallback: false, notApplied: null,
+  unreadable: { scope: 'user', problem: 'not_json' }, sharedSettingsUnread: false, userAllowRules: false, claudeVersion: '2.1.337',
+  settingsFile: '/Users/dev/.claude/settings.json', configDirFromEnv: false,
+};
 
 const sent = (answer: ReturnType<typeof vi.fn>) => answer.mock.calls.map(([askId, body, shownChecks, branch, worktree]) =>
   ({ askId, body, shownChecks, branch, worktree }));
@@ -104,10 +125,13 @@ describe("Auto's answers, through the click path", () => {
     expect(host.preflight.mock.calls).toEqual([[]]);
     expect(host.projectChecks.mock.calls).toEqual([[CONTEXT]]);
     expect(previewWorktree).toHaveBeenCalledExactlyOnceWith({ ask_id: 'next', opened_seq: 12, work_item_id: WORK_ITEM, flow_agent: 'build' });
+    /* The settings the card's permission line reads for a Claude · MindsHub Start. */
+    expect(host.readPermission).toHaveBeenCalledExactlyOnceWith(
+      { harness: 'claude_code', workingFolder: null, baseRef: null, launchMode: 'mindshub', projectId: 'p1' });
     expect(sent(vi.mocked(send.answer))).toEqual([{
       askId: 'next',
       body: {
-        decision: 'start', opened_seq: 12, memory_level: null, by_auto: true,
+        decision: 'start', opened_seq: 12, memory_level: 'normal', by_auto: true,
         pick: { model: 'claude-sonnet-5-5', effort: 'high', ultracode: true, launch_mode: 'mindshub' },
       },
       shownChecks: { checkContext: { projectId: 'p1', flowAgent: 'build' }, hostedProjectId: 'p1' },
@@ -127,7 +151,7 @@ describe("Auto's answers, through the click path", () => {
     expect(sent(vi.mocked(send.answer))).toEqual([{
       askId: 'next',
       body: {
-        decision: 'start', opened_seq: 12, memory_level: null, by_auto: true,
+        decision: 'start', opened_seq: 12, memory_level: 'normal', by_auto: true,
         pick: { harness: 'codex_engine', model: 'gpt-6-astra', effort: 'medium', ultracode: false, engine_permission_mode: 'workspace' },
       },
       shownChecks: {}, branch: undefined, worktree: undefined,
@@ -145,7 +169,7 @@ describe("Auto's answers, through the click path", () => {
     expect(sent(vi.mocked(send.answer))).toEqual([{
       askId: 'next',
       body: {
-        decision: 'start', opened_seq: 12, memory_level: null, by_auto: true,
+        decision: 'start', opened_seq: 12, memory_level: 'normal', by_auto: true,
         pick: { harness: 'anton', model: 'claude-sonnet-5-5', effort: 'medium', ultracode: false },
       },
       shownChecks: {}, branch: undefined, worktree: undefined,
@@ -165,6 +189,8 @@ describe("Auto's answers, through the click path", () => {
     await expect(sendAutoAnswer(tab, { decision: 'start' }, send)).resolves.toBe('sent');
     expect(host.preflight.mock.calls).toEqual([['codex_tab', checkouts]]);
     expect(host.projectChecks).not.toHaveBeenCalled();
+    /* No Codex reading keeps a card's Start off. */
+    expect(host.readPermission).not.toHaveBeenCalled();
     expect(vi.mocked(send.answer).mock.calls[0][5]).toEqual(checkouts);
   });
 
@@ -279,6 +305,76 @@ describe("Auto's answers, through the click path", () => {
     expect(answer).toHaveBeenCalledOnce();
     expect(send.wait).not.toHaveBeenCalled();
     expect(starts.kept().size).toBe(0);
+  });
+
+  it.each([
+    ['a reading', async (): Promise<FactoryMemoryReading | null> => ({ level: 'warning', swap: '512.00M' }), 'warning'],
+    ['no reading', async (): Promise<FactoryMemoryReading | null> => null, null],
+    ['a read that fails', async (): Promise<FactoryMemoryReading | null> => { throw new Error('no handler'); }, null],
+  ] as const)("sends the memory level the card's Start sends, from %s, and starts all the same", async (_case, read, level) => {
+    host.readMemory.mockImplementation(read);
+    previewWorktree.mockResolvedValue(preview(null));
+    const send = deps();
+    await expect(sendAutoAnswer(nextAgent(), { decision: 'start' }, send)).resolves.toBe('sent');
+    expect(sent(vi.mocked(send.answer))[0].body).toMatchObject({ decision: 'start', memory_level: level, by_auto: true });
+  });
+});
+
+/* The gate that keeps the card's Start off (startHold) holds Auto's too, so
+   Auto records no go that its launch would refuse. */
+describe("Auto's Start while the card's Start stays off", () => {
+  const engineAgent = () => nextAgent({
+    proposal: { ...proposal, flow_agent: 'review', work_kind: 'pr_review', harness: 'codex_engine', launch_mode: null, model: 'gpt-6-astra', effort: 'medium', ultracode: false },
+    permission: { engine_mode: 'workspace', skips_asks: false },
+  });
+  const antonAgent = () => nextAgent({
+    proposal: { ...proposal, flow_agent: 'answer', work_kind: 'general', harness: 'anton', launch_mode: null, model: 'claude-sonnet-5-5', effort: 'medium', ultracode: false },
+  });
+
+  it("sends no Start while the agent that holds the writer's folder is busy, and sends it once the holder is free", async () => {
+    previewWorktree.mockResolvedValue(preview(HOLDER, true));
+    const send = deps();
+    await expect(sendAutoAnswer(nextAgent(), { decision: 'start' }, send)).resolves.toBe('busy');
+    expect(send.answer).not.toHaveBeenCalled();
+    previewWorktree.mockResolvedValue(preview(HOLDER));
+    await expect(sendAutoAnswer(nextAgent(), { decision: 'start' }, send)).resolves.toBe('sent');
+    expect(sent(vi.mocked(send.answer))).toMatchObject([{ worktree: { workItemId: WORK_ITEM, flowAgent: 'build', expectedHolder: HOLDER } }]);
+  });
+
+  it("reads the user's own Claude Code settings for the folder the ask names, and sends no Start while one reads as unknown", async () => {
+    host.readPermission.mockResolvedValue(UNKNOWN_SETTINGS);
+    previewWorktree.mockResolvedValue(preview(null));
+    const row = nextAgent({ agent_folder: { path: '/work/app', base_ref: 'main' } });
+    const send = deps();
+    await expect(sendAutoAnswer(row, { decision: 'start' }, send)).resolves.toBe('unsendable');
+    expect(host.readPermission).toHaveBeenCalledExactlyOnceWith(
+      { harness: 'claude_code', workingFolder: '/work/app', baseRef: 'main', launchMode: 'mindshub', projectId: 'p1' });
+    expect(send.answer).not.toHaveBeenCalled();
+    /* The file reads again. */
+    host.readPermission.mockResolvedValue({ ...UNKNOWN_SETTINGS, unreadable: null });
+    await expect(sendAutoAnswer(row, { decision: 'start' }, send)).resolves.toBe('sent');
+    expect(send.answer).toHaveBeenCalledOnce();
+  });
+
+  it("sends no Start whose settings can't be read", async () => {
+    host.readPermission.mockRejectedValue(new Error('no handler'));
+    previewWorktree.mockResolvedValue(preview(null));
+    const send = deps();
+    await expect(sendAutoAnswer(nextAgent(), { decision: 'start' }, send)).resolves.toBe('unsendable');
+    expect(send.answer).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, () => FactoryAsk, () => void]>([
+    ['a Claude Code Start where hosted agents don’t run', () => nextAgent(), () => { host.supportsHostedClaude.mockReturnValue(false); }],
+    ['an engine Start on a shell without the engine', engineAgent, () => { host.supportsEngine.mockReturnValue(false); }],
+    ['an Anton Start on a shell without the engine', antonAgent, () => { host.supportsEngine.mockReturnValue(false); }],
+    ['a Claude · MindsHub Start on a shell with no MindsHub launch', () => nextAgent(), () => { host.mindshubNotices = undefined; }],
+  ])('sends no %s, and leaves it to the user, since the shell stays as it is', async (_case, row, shell) => {
+    shell();
+    previewWorktree.mockResolvedValue(preview(null));
+    const send = deps();
+    await expect(sendAutoAnswer(row(), { decision: 'start' }, send)).resolves.toBe('waits');
+    expect(send.answer).not.toHaveBeenCalled();
   });
 });
 
@@ -565,6 +661,73 @@ describe("the window's Auto sender", () => {
     await rerenders(view, start);
     expect(previewWorktree).toHaveBeenCalledTimes(1 + AUTO_LOCAL_RETRY_MS.length);
     expect(answer).not.toHaveBeenCalled();
+  });
+
+  it("waits on its timer while the agent that holds a Start's folder is busy, and sends the Start once the holder is free", async () => {
+    vi.useFakeTimers();
+    previewWorktree.mockResolvedValueOnce(preview(HOLDER, true)).mockResolvedValue(preview(HOLDER));
+    const answer = vi.fn<AnswerPath>(async () => undefined);
+    const start = nextAgent();
+    const view = renderHook(({ asks }) => useAutoAnswers(asks, answer, true), { initialProps: { asks: [start] } });
+    await pass();
+    expect(previewWorktree).toHaveBeenCalledOnce();
+    await rerenders(view, start);
+    expect(answer).not.toHaveBeenCalled();
+    await pass(AUTO_LOCAL_RETRY_MS[0]);
+    expect(previewWorktree).toHaveBeenCalledTimes(2);
+    expect(answer).toHaveBeenCalledOnce();
+    expect(answer.mock.calls[0][4]).toEqual({ workItemId: WORK_ITEM, flowAgent: 'build', expectedHolder: HOLDER });
+  });
+
+  it("goes on trying at the last wait while the agent that holds a Start's folder stays busy, and sends the Start once it frees the folder", async () => {
+    vi.useFakeTimers();
+    previewWorktree.mockResolvedValue(preview(HOLDER, true));
+    const answer = vi.fn<AnswerPath>(async () => undefined);
+    renderHook(() => useAutoAnswers([nextAgent()], answer, true));
+    await pass();
+    for (const delay of AUTO_LOCAL_RETRY_MS) await pass(delay);
+    /* Two more tries past the last wait find the holder still busy. */
+    const last = AUTO_LOCAL_RETRY_MS[AUTO_LOCAL_RETRY_MS.length - 1];
+    await pass(last);
+    await pass(last);
+    expect(previewWorktree).toHaveBeenCalledTimes(3 + AUTO_LOCAL_RETRY_MS.length);
+    expect(answer).not.toHaveBeenCalled();
+    previewWorktree.mockResolvedValue(preview(HOLDER));
+    await pass(last);
+    expect(answer).toHaveBeenCalledOnce();
+    expect(answer.mock.calls[0][4]).toEqual({ workItemId: WORK_ITEM, flowAgent: 'build', expectedHolder: HOLDER });
+  });
+
+  it('forgets an opening that leaves the asks, with the timer of its next try, so its return tries it anew', async () => {
+    vi.useFakeTimers();
+    const answer = vi.fn<AnswerPath>().mockRejectedValueOnce(new AnswerNotSent('Factory is reconnecting')).mockResolvedValue(undefined);
+    const view = renderHook(({ asks }) => useAutoAnswers(asks, answer, true), { initialProps: { asks: [signOff] } });
+    await pass();
+    expect(answer).toHaveBeenCalledOnce();
+    /* The opening leaves before its next try is due, and comes back. */
+    view.rerender({ asks: [] });
+    await pass(AUTO_LOCAL_RETRY_MS[0] - 1);
+    view.rerender({ asks: [signOff] });
+    await pass();
+    expect(answer).toHaveBeenCalledTimes(2);
+    /* The timer of the try that left sends nothing more. */
+    await pass(AUTO_LOCAL_RETRY_MS[0]);
+    expect(answer).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps an opening whose try is out when it leaves the asks, so its return sends nothing more', async () => {
+    let finish!: () => void;
+    const answer = vi.fn<AnswerPath>(() => new Promise<void>(resolve => { finish = resolve; }));
+    const view = renderHook(({ asks }) => useAutoAnswers(asks, answer, true), { initialProps: { asks: [signOff] } });
+    await settle();
+    view.rerender({ asks: [] });
+    await settle();
+    view.rerender({ asks: [signOff] });
+    await settle();
+    expect(answer).toHaveBeenCalledOnce();
+    finish();
+    await settle();
+    expect(answer).toHaveBeenCalledOnce();
   });
 
   /* Only the user's clone readies a repository, which the card's Start waits

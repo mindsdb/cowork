@@ -7,7 +7,6 @@ import { startLineForHarness, type StartLineHeads } from '../../../../shared/fac
 import {
   isHeldRefusal, type CodexCheckout, type HeldSetup, type FactoryAgentInfo, type LaunchAnswer, type LaunchResult, type SetupAction,
 } from '../../../../shared/factory-launch';
-import { settingsStopStart } from '../../../../shared/factory-permission';
 import { antonApprovalGap, hasOpeningSequence, type AskAgentFolder, type AskAnswer, type FactoryAsk, type SelectedRepository } from '../asks/types';
 import { AskAnswerRefused } from '../asks/useFactoryAsks';
 import type { StartCatalog } from './StartPicks';
@@ -24,6 +23,7 @@ import type { ShownChecks } from './useHostedPreflight';
 import { AntonWriteApprovalLine, CheckRow, PermissionLine, usePermissionView, type PermissionTarget } from './PermissionLine';
 import { useBranchLine } from './useBranchLine';
 import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } from './spawnChecks';
+import { startHold } from './startGate';
 import { skillLines } from '../skills/skillLayerLabels';
 import { useSkillDependenciesSupported } from '../skills/skillDependencies';
 import { useSkillLayers } from '../skills/useSkillLayers';
@@ -157,10 +157,11 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
       : shownHarness === 'codex_tab' ? { harness: 'codex_tab' } : { harness: 'claude_code', launchMode: pick.launch_mode ?? 'own_login', projectId };
   const permissionAsk = routed ? route : ask;
   const needsAutoClick = pick.launch_mode === 'mindshub' && permissionAsk && permissionAsk.claude_mindshub_skips_asks !== false;
-  /* Auto starts an Anton agent that writes code only while Anton's write
-     approval holds every write (auto_answer in cowork-server's
-     cowork/factory/auto_mode.py), so its card says why Auto won't. */
-  const antonGap = startable && permissionAsk && shownHarness === 'anton' && writesCode(proposal.flow_agent)
+  /* Auto starts an Anton agent, one that writes no code included, only while
+     Anton's write approval holds every write, since every Anton agent can run
+     a cell that writes (auto_answer in cowork-server's
+     cowork/factory/auto_mode.py). Its card says why Auto won't. */
+  const antonGap = startable && permissionAsk && shownHarness === 'anton'
     ? antonApprovalGap(permissionAsk.anton_write_approval ?? null) : null;
   const hostedPermissionChanged = ask?.launch_failure_reason === 'permission_changed' && ask.proposal?.launch_mode === 'mindshub';
   const agent = writer('writers.' + proposal.flow_agent);
@@ -197,9 +198,6 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
   /* A routed Start's agent starts in the hand-off's folder, which its go opens. */
   const { view: permission, settingsFixed } = usePermissionView(shown ? permissionTarget : null,
     target ? target.agent_folder : ask?.agent_folder, settingsRefusal);
-  /* A settings file the reading names as unknown stops the launch after the
-     branch and worktree exist, so Start stays off until it reads again. */
-  const settingsStop = permission?.kind === 'reading' && settingsStopStart(permission.reading);
   const keepAskFirst = useCallback((on: boolean) => setAskFirstClick({ harness: pickedHarness, on }), [pickedHarness]);
   /* A writer's opening is the go's: a routed Start's go is the hand-off's. */
   const openingId = approved?.ask_id ?? target?.ask_id ?? ask?.ask_id;
@@ -327,6 +325,13 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
     }
   }
   if (!shown) return null;
+  /* Start stays off while the gate that Auto's Start reads too holds
+     (startHold): on a desktop that can't launch the pick's harness, until the
+     writer's folder reads and while its holder is busy, and until a settings
+     file the reading names as unknown reads again, since that file stops the
+     launch only after the branch and worktree exist. */
+  const gated = startHold({ pick, writer: writerOpening, preview: previewed,
+    reading: permission?.kind === 'reading' ? permission.reading : null }) !== null;
   /* The agent gets the start line as the user's own first prompt, so the
      card shows the line for the harness it picks: a hand-off's to edit, any
      other proposal's read-only, and the coordinator that wrote it, by its
@@ -352,7 +357,7 @@ export function ProposalStart({ ask, proposal, startable: offeredStart, route, p
       claudeOnly={!later && Boolean(offered?.proposed_by_session_id)}
       ready={startable && (!handoffGo || Boolean(line.trim())) && (held || recoverable || (ready && Boolean(ask?.opened_seq)))}
       startLine={routed ? line : undefined}
-      startOff={startOff || branch.startOff || claimed || settingsStop || (writerOpening && (!previewed || previewed.holder_busy))}
+      startOff={startOff || branch.startOff || claimed || gated}
       settingsFixed={settingsFixed}
       pick={pick} onPick={choosePick} freezePick={held || Boolean(approved)} savedPick={held || approved ? 'approval' : undefined} onStart={start}
       handoff={later ? { flowAgent: proposal.flow_agent, startLine: line, onNotNow, canDefer: ready, suggested } : undefined}

@@ -235,6 +235,9 @@ export function Select({
   // so it takes the window's height before it scrolls. Off, the popup flips
   // to the side with more room and scrolls there.
   menuFitsWindow = false,
+  // Where the popup lines up along its trigger: 'start' hangs it from the
+  // trigger's left edge. Unset keeps Base UI's default, centered.
+  menuAlign,
   className,
   style,
   zIndex = 95,
@@ -319,6 +322,7 @@ export function Select({
           className="box-border outline-none"
           sideOffset={6}
           alignItemWithTrigger={false}
+          {...(menuAlign && { align: menuAlign })}
           {...(menuFitsWindow && { collisionAvoidance: { side: 'shift', fallbackAxisSide: 'none' } })}
           style={{ zIndex }}
         >

@@ -477,4 +477,16 @@ describe('paired Factory contract', () => {
     expect(run.status).toBe(128);
     expect(run.output).toBe('');
   });
+
+  // The paired tests run after a failed contract step, so one drift never
+  // hides another, but not after a setup step failed and the contract never
+  // ran. A renamed id reads as null, which is never 'skipped', so the gate
+  // would pass after a setup failure too.
+  it('runs every paired test after the contract step ran, whether it passed or failed', () => {
+    const contract = steps.find(step => step.id === 'contract')!;
+    expect(contract.name).toBe('Run the paired Factory contract');
+    expect(contract.run).toContain('src/shared/factory-contract.test.ts');
+    const paired = steps.find(step => step.name === 'Run every paired Factory test')!;
+    expect(paired.if).toBe("${{ !cancelled() && steps.contract.outcome != 'skipped' }}");
+  });
 });
