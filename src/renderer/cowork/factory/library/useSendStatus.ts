@@ -65,6 +65,6 @@ export function useSendStatus(send: TraySendRow, cli: FactoryCliVersions | null,
       ? t('tray.sent.states.working', { agent, time: duration(tInbox, send.read_at ?? send.updated_at, now) })
       : t('tray.sent.states.' + shownState, { agent });
   /* The agents that hold the branch a Reopen needs. */
-  const holder = proposed?.held_by && holderNames(t, snapshot?.sessions ?? [], proposed.held_by);
+  const holder = proposed?.held_by && holderNames(t, snapshot, proposed.held_by);
   return { holder, agent, now, proposed, off, reopenBlocked, stalled, typing, waits, shownState, reason, why, state };
 }

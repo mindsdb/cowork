@@ -8,8 +8,9 @@ import { FactoryWorkItemActions, useWorkItemActions, WorkItemBulkBar } from '../
 import { requestTodoStart } from '../start/todoStart';
 import { WorkItemLifecycleHost } from './WorkItemLifecycleHost';
 import { buildEntries, type InboxSnapshot } from './inboxModel';
+import { MalformedBody } from '../health/parseHelpers';
 import { agent, DRAFT_PR, minutesAgo, snapshot, workItem } from './inboxFixtures';
-import type { CloseCheck } from './workItemLifecycle';
+import { parseWorkItemCloseCheck, type CloseCheck } from './workItemLifecycle';
 
 vi.mock('../../api', () => ({ BASE: '/api/v1', authFetch: vi.fn() }));
 vi.mock('../start/todoStart', () => ({ requestTodoStart: vi.fn() }));
@@ -78,6 +79,22 @@ it('names each running agent by its kind, and tells two Builds on one work item 
   expect(dialog).not.toHaveTextContent('build-8cb51212');
 });
 
+it('names the Build whose stop failed as the dialog named it, beside the Build the user kept', async () => {
+  const sessions = [agent('b1', ids[0], { name: 'build-8cb51212' }), agent('b2', ids[0], { name: 'build-8cb51212-b' })];
+  const running_agents = sessions.map((row, index) => ({ work_item_id: ids[0], session_id: row.session_id, name: row.name,
+    harness: 'claude_code' as const, launch_seq: 40 + index, stop_capability: 'graceful' as const }));
+  reply({ ...findings, uncommitted_files: [], unpushed_branches: [], running_agents });
+  reply({ running_agents });
+  vi.mocked(factoryLaunch.stop).mockResolvedValue(false);
+  render(host(latest, false, 'account-a', true, snapshot({ work_items: items, sessions })));
+  fireEvent.click(screen.getByTitle('Close (E)'));
+  const dialog = within(await screen.findByRole('dialog'));
+  fireEvent.click(within(dialog.getByRole('radiogroup', { name: /^Build(?! 2)/ })).getByRole('radio', { name: /Keep/ }));
+  fireEvent.click(dialog.getByRole('button', { name: 'Close anyway' }));
+  expect(await screen.findByText(/Could not stop Build 2\./)).toBeVisible();
+  expect(vi.mocked(factoryLaunch.stop).mock.calls.map(([session]) => session)).toEqual(['b2']);
+});
+
 it('cancels the whole selection at the file warning before any Stop, and rereads the checks on a second Close', async () => {
   reply(findings);
   mount();
@@ -142,6 +159,14 @@ it("asks a draft PR ask's question from its push and PR, with the branch as code
   } finally {
     await act(() => changeLocale('en'));
   }
+});
+
+it('reads what a Linear ask writes from the check, and refuses a write it does not know', async () => {
+  const linear = { work_item_id: ids[0], ask_id: 'ticket-12', summary: 'Create the Linear ticket', linear_kind: 'ticket' } as const;
+  const other = { work_item_id: ids[0], ask_id: 'plan-12', summary: 'Plan waits for approval' };
+  const body = await response({ open_asks: [linear, other] }).json() as Record<string, unknown>;
+  expect(parseWorkItemCloseCheck(body).open_asks).toEqual([linear, other]);
+  expect(() => parseWorkItemCloseCheck({ ...body, open_asks: [{ ...linear, linear_kind: 'comment' }] })).toThrow(MalformedBody);
 });
 
 it('rechecks changed findings, then stops only the selected agents after the final confirmation', async () => {

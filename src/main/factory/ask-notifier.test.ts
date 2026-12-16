@@ -146,6 +146,28 @@ describe('Factory ask notifications in desktop main', () => {
     expect(d.open).toHaveBeenLastCalledWith({ ...target, storeEpoch: 1, openedSeq: 3, askId: question.ask_id });
   });
 
+  /* A Linear tool opens its card itself, so the ask's source isn't Anton's
+     stream. Anton's Chat shows the card. */
+  it('marks the Linear card of an Anton agent, and no other ask its tools open', () => {
+    const d = desktop();
+    const write = { kind: 'ticket', team: 'ENG', priority: 2, title: 'Fix the flaky login test', description: 'CI fails.' };
+    const ticket = ask(3, { kind: 'reaches_people', source: 'mcp', harness: 'anton', summary: 'Create the Linear ticket' });
+    d.notifier.onSnapshot(state(3, [ticket]));
+    d.notifier.onEvent(opened(ticket, { grant: null, linear_write: write }));
+    d.banners[0].click();
+    expect(d.open).toHaveBeenLastCalledWith({ kind: 'agent', workItemId: 'w1', sessionId: 's', anton: true,
+      storeEpoch: 1, openedSeq: 3, askId: ticket.ask_id });
+    const others = [[4, { harness: 'anton' }, null], [5, { harness: 'claude_code' }, write]] as const;
+    for (const [seq, row, linear] of others) {
+      const other = ask(seq, { kind: 'reaches_people', source: 'mcp', summary: 'Post to the team channel?', ...row });
+      d.advance(15_000);
+      d.notifier.onSnapshot(state(seq, [other]));
+      d.notifier.onEvent(opened(other, { grant: null, ...(linear && { linear_write: linear }) }));
+      d.banners.at(-1)?.click();
+      expect(d.open).toHaveBeenLastCalledWith({ kind: 'agent', workItemId: 'w1', sessionId: 's', storeEpoch: 1, openedSeq: seq, askId: other.ask_id });
+    }
+  });
+
   it.each([
     ['an MCP question on an Anton row', { source: 'mcp', harness: 'anton' }],
     ["an Anton stream's question from another harness", { source: 'anton_stream', harness: 'claude_code' }],
@@ -251,6 +273,25 @@ describe('Factory ask notifications in desktop main', () => {
       expect(d.banners.at(-1)?.body).toBe('Build: Post to the team channel?');
     }
     expect(d.banners).toHaveLength(4);
+  });
+
+  /* The sidecar writes a Linear ask's summary in English alone. */
+  it.each([
+    ['a ticket', 'start_work', { kind: 'ticket', team: 'ENG', priority: 2, title: 'Fix the flaky login test', description: 'CI fails.' },
+      'Plan asks to create this work item’s Linear ticket'],
+    ['the sub-issues', 'build', { kind: 'sub_issues', team: 'ENG', priority: 2, parent: 'ENG-12', parts: [{ label: 'a', title: 'Parser', description: '' }] },
+      'Build asks to create ENG-12’s sub-issues in Linear'],
+    ['an update', 'review', { kind: 'update', team: 'ENG', issue: 'ENG-12', changes: [{ label: 'status', before: 'Todo', after: 'Done' }] },
+      'Review asks to update ENG-12 in Linear'],
+    ['an update whose preview lost its issue', 'review', { kind: 'update', team: 'ENG' }, 'Review asks to reach other people'],
+    ['a write this build does not know', 'review', { kind: 'comment', team: 'ENG', issue: 'ENG-12' }, 'Review asks to reach other people'],
+    ['a write whose preview was cut to plain text', 'review', '{"kind": "update", "team": "ENG", …', 'Review asks to reach other people'],
+  ])("words a Linear ask for %s by its kind and its agent's, not by the sidecar's summary", (_, flowAgent, write, body) => {
+    const d = desktop();
+    const linear = ask(1, { kind: 'reaches_people', source: 'mcp', harness: 'claude_code', summary: 'Write to Linear' });
+    d.notifier.onSnapshot({ ...state(1, [linear]), sessions: [{ session_id: 's', name: 'review-3f9a1c2e', work_item_id: 'w1', flow_agent: flowAgent }] });
+    d.notifier.onEvent(opened(linear, { grant: null, linear_write: write }));
+    expect(d.banners[0].body).toBe(body);
   });
 
   /* The sidecar gives a Codex tab's Plan mode question the tool's name as its

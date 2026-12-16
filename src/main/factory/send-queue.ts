@@ -229,7 +229,8 @@ const RETRY_MAX_MS = 30_000;
 const LOCAL_HOLD_REASONS: readonly SendHoldReason[] = ['unsent_text', 'input_not_clear', 'writer_paused'];
 /* Whether a hold comes from the user's own input as the prompt log reads
    it (unsent text, or a menu, a command or a paste with no screen blocker),
-   which only a key in the tab clears. */
+   which only a key in the tab clears, or the close of a dialog, whose hook
+   counts as a key (redirects.ts's claudeHook). */
 function heldByInput(reason: SendHoldReason, screen: ScreenBlocker | null): boolean {
   return reason === 'unsent_text' || (reason === 'input_not_clear' && screen === null);
 }
@@ -1018,7 +1019,9 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     if (terminal.harness === 'codex_tab') {
       return screen.blocker === null ? { kind: 'held', reason: 'unsent_text', screen: null } : { kind: 'held', reason: 'input_not_clear', screen: screen.blocker };
     }
-    const input = terminal.promptInput({ askedSincePrompt: false, editorMode: await terminal.editorMode(), screenIdleClear: false, recentPrompts: [] });
+    const input = terminal.promptInput({
+      askedSincePrompt: false, editorMode: await terminal.editorMode(), screenIdleClear: false, screenGated: true, recentPrompts: [],
+    });
     return input.kind === 'draft' ? { kind: 'held', reason: 'unsent_text', screen: null } : { kind: 'held', reason: 'input_not_clear', screen: screen.blocker };
   }
 

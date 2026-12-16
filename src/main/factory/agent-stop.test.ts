@@ -1010,6 +1010,28 @@ describe('typeStopPrompt', () => {
     expect(typed).toEqual({ kind: 'entered', writtenAt: expect.any(String) });
   });
 
+  /* The user answered a permission dialog in the tab with Down and Enter.
+     The screen reads the box clear, so a wrap-up types. */
+  it('types after a dialog the user answered with Down and Enter, once the screen reads the box clear', async () => {
+    const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000003';
+    const counter = createRedirectCounter({
+      fetch: vi.fn(async () => Response.json({ recorded: true })),
+      origin: () => 'http://127.0.0.1:26866', headers: () => ({}), now: () => new Date(TYPED_AT), timeoutMs: 1_000,
+    });
+    const hook = (event: string, more: Partial<ClaudeHookSeen> = {}): ClaudeHookSeen => ({
+      event, notificationType: null, source: null, reason: null, via: null, toolName: null, toolUseId: null, toolCall: null, agentId: null,
+      startedAt: 0, promptHead: null, ...more,
+    });
+    counter.claudeHook(SESSION, hook('PermissionRequest', { toolName: 'Bash' }));
+    await counter.input(SESSION, '\x1b[B', { typedByCowork: false });
+    await counter.input(SESSION, '\r', { typedByCowork: false });
+    counter.claudeHook(SESSION, hook('Interrupt', { source: 'user', reason: 'permission_denied', via: 'terminal' }));
+    const claude = promptTerminal();
+    const terminal = { ...claude.terminal, promptInput: (context: SendContext) => counter.promptInput(SESSION, { ...context, permissionMode: null }) };
+    expect(await typeStopPrompt(terminal, 'claude_code', WRAP_UP_TEXT, claude.clock, NO_PROMPT)).toEqual({ kind: 'entered', writtenAt: expect.any(String) });
+    expect(claude.write.mock.calls).toEqual([[WRAP_UP_TEXT], ['\r']]);
+  });
+
   /* A Codex tab's screens are Codex 0.178.0's own (codex-screens.json). */
   async function codexPrompt(label = 'main-120x40.ansi#idle-empty', enter = true) {
     const t = promptTerminal({ enter });

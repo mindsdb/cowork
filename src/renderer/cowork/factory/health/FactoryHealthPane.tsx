@@ -29,8 +29,8 @@ import { useCliVersions } from '../useCliVersions';
 import { host } from '../../../platform/host';
 import { Card } from './Card';
 import type { FactoryCoverage, SessionCoverage, TelemetryState } from './coverage';
-import { agentNameOf } from '../agents/agentNames';
-import type { OpenAgentRow } from './snapshot';
+import { agentNamesTogether } from '../agents/agentNames';
+import type { HealthSnapshot, OpenAgentRow } from './snapshot';
 import { useFactoryHealth, type HealthReading } from './useFactoryHealth';
 import { UsageSummaryCard } from './UsageSummaryCard';
 import type { WindowVersions } from './usageSummary';
@@ -191,14 +191,12 @@ function hookShare(t: Translate, coverage: SessionCoverage | undefined): Status 
   return { text: t('health.agents.share', { percent: percent(coverage.hook_turn_share) }), tone: 'ok' };
 }
 
-function AgentRow({ t, agent, title, coverage }: {
+function AgentRow({ t, agent, name, coverage }: {
   t: Translate;
   agent: OpenAgentRow;
-  title: string | undefined;
+  name: string;
   coverage: SessionCoverage | undefined;
 }) {
-  const handle = { name: agent.name, flowAgent: agent.flow_agent };
-  const name = title ? t('health.agents.nameWithWorkItem', { agent: agentNameOf(t, [], handle), workItem: title }) : agentNameOf(t, [], handle);
   const seen = t('health.agents.harnessWatch', {
     harness: t(`health.harness.${agent.harness}`),
     watch: t(`health.watch.${agent.watch_level}`),
@@ -236,9 +234,32 @@ function AgentRow({ t, agent, title, coverage }: {
   );
 }
 
-function OpenAgents({ t, reading }: { t: Translate; reading: HealthReading }) {
-  const { agents, workItemTitles } = reading.snapshot;
+type ProjectName = (projectId: string) => string | undefined;
+
+/* Each row names its agent and the work item it is on, or its project for an
+   agent on none, such as a coordinator. The agents whose rows end in the same
+   words are told apart by their own names. */
+function rowNames(t: Translate, { sessions, workItemTitles }: HealthSnapshot, agents: readonly OpenAgentRow[],
+  projectName: ProjectName | undefined): Map<string, string> {
+  const places = new Map<string | undefined, OpenAgentRow[]>();
+  for (const agent of agents) {
+    const place = agent.work_item_id ? workItemTitles?.get(agent.work_item_id) : projectName?.(agent.project_id);
+    places.set(place, [...places.get(place) ?? [], agent]);
+  }
+  const names = new Map<string, string>();
+  for (const [place, together] of places) {
+    agentNamesTogether(t, { sessions, work_items: [] }, together.map(agent => ({ sessionId: agent.session_id, name: agent.name })))
+      .forEach((agent, index) => {
+        names.set(together[index].session_id, place ? t('health.agents.nameWithWorkItem', { agent, workItem: place }) : agent);
+      });
+  }
+  return names;
+}
+
+function OpenAgents({ t, reading, projectName }: { t: Translate; reading: HealthReading; projectName?: ProjectName }) {
+  const { agents } = reading.snapshot;
   if (agents === null) return null;
+  const names = rowNames(t, reading.snapshot, agents, projectName);
   const bySession = new Map((reading.coverage?.sessions ?? []).map((row) => [row.session_id, row]));
   return (
     <Card title={t('health.agents.title')}>
@@ -249,7 +270,7 @@ function OpenAgents({ t, reading }: { t: Translate; reading: HealthReading }) {
               key={agent.session_id}
               t={t}
               agent={agent}
-              title={agent.work_item_id ? workItemTitles?.get(agent.work_item_id) : undefined}
+              name={names.get(agent.session_id) ?? agent.name}
               coverage={bySession.get(agent.session_id)}
             />
           ))}
@@ -329,7 +350,7 @@ function windowVersions(cli: FactoryCliVersions | null): WindowVersions | null {
 }
 
 /** The Health pane. `connected` is whether Cowork's service answers now. */
-export function FactoryHealthPane({ connected = true }: { connected?: boolean }) {
+export function FactoryHealthPane({ connected = true, projectName }: { connected?: boolean; projectName?: ProjectName }) {
   const { t } = useTranslation('factory');
   const titleId = useId();
   const { load, retry } = useFactoryHealth(connected);
@@ -361,7 +382,7 @@ export function FactoryHealthPane({ connected = true }: { connected?: boolean })
       {load.kind === 'loading' && connected ? (
         <p className="font-body text-sm text-ink-3 m-0">{t('health.states.loading')}</p>
       ) : null}
-      {reading ? <OpenAgents t={t} reading={reading} /> : null}
+      {reading ? <OpenAgents t={t} reading={reading} projectName={projectName} /> : null}
       {reading?.coverage ? <Coverage t={t} coverage={reading.coverage} /> : null}
       <UsageSummaryCard connected={connected} versions={windowVersions(cli)} />
     </section>

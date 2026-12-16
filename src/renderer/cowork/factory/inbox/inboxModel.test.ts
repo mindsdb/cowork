@@ -7,7 +7,7 @@ import { agent, ask, DRAFT_PR, fourGroups, minutesAgo, NOW, snapshot, trustAndPe
 import { reviewCountLabel, sideBarTime, sideBarTimePart, stateLabel } from './inboxLabels';
 import {
   agentPageAsks, buildEntries, canMoveWorkItem, canRemindWorkItem, countUpdates, isOpenSlotChange, isOpenStandardChange, isOpenWorkItem,
-  parseAnswerHistory, parseInboxSnapshot, sideBarGroups,
+  parseAnswerHistory, parseInboxSnapshot, parseLinearWrite, sideBarGroups,
   terminalPrompts, type InboxAgent, type InboxEntry, type WorkItemsTab,
 } from './inboxModel';
 import { workItemsList } from './workItemFilters';
@@ -591,6 +591,68 @@ describe('the snapshot', () => {
       expect(() => parseInboxSnapshot({ ...fourGroups(), recent_change_cards: [change()] })).toThrow(MalformedBody);
       expect(() => parseInboxSnapshot({ ...fourGroups(), recent_change_cards: [ask('q', { state: 'answered' })] })).toThrow(MalformedBody);
     });
+  });
+
+  describe("a Linear ask's write", () => {
+    const ticket = { kind: 'ticket', team: 'ENG', priority: 2, title: 'Fix the flaky login test', description: '' } as const;
+    const parts = { kind: 'sub_issues', team: 'ENG', priority: 2, parent: 'ENG-12',
+      parts: [{ label: 'a', title: 'Wait for the cookie', description: 'For up to 5 seconds.' }] } as const;
+    const update = { kind: 'update', team: 'ENG', issue: 'ENG-12', changes: [
+      { label: 'status', before: 'Todo', after: 'In Review' },
+      { label: 'description', before: 'Waits 500 ms.', after: '' },
+      { label: 'relation', action: 'add', type: 'blocks', left: 'ENG-12', right: 'ENG-13' },
+    ] } as const;
+    const [status, , relation] = update.changes;
+
+    it.each([
+      ticket, { ...ticket, team_name: 'Engineering', published: { title: 'Fix the login test', description: 'CI fails.' } },
+      parts, { ...parts, team_name: 'Engineering' }, update, { ...update, team_name: 'Engineering' },
+    ])('reads the whole change it approves (%j)', write => {
+      expect(parseLinearWrite(write)).toEqual(write);
+      const open = { ...ask('linear', { kind: 'reaches_people' }), linear_write: write };
+      expect(parseInboxSnapshot({ ...fourGroups(), open_asks: [open] }).open_asks[0].linear_write).toEqual(write);
+    });
+
+    it("leaves out the team's name and the approved text that the sidecar leaves out", () => {
+      for (const write of [ticket, { ...ticket, team_name: null, published: null }]) {
+        const read = parseLinearWrite(write);
+        expect(read).not.toHaveProperty('team_name');
+        expect(read).not.toHaveProperty('published');
+      }
+      expect(parseLinearWrite(null)).toBeUndefined();
+    });
+
+    /* The card would offer a write it can't show. */
+    it.each([
+      { ...ticket, kind: 'comment' }, { ...ticket, team: '' }, { ...ticket, team_name: 7 }, { ...ticket, title: '' }, { ...ticket, description: null },
+      { ...ticket, priority: 5 }, { ...ticket, published: 'CI fails.' }, { ...ticket, published: { title: 'Fix the login test' } },
+      { ...parts, priority: undefined }, { ...parts, parent: undefined }, { ...parts, parts: [] }, { ...parts, parts: [{ ...parts.parts[0], label: '' }] },
+      { ...update, issue: null }, { ...update, changes: [] }, { ...update, changes: [{ ...status, label: 'assignee' }] },
+      { ...update, changes: [{ ...status, after: undefined }] },
+      { ...update, changes: [{ label: 'relation', before: '', after: 'ENG-12 blocks ENG-13' }] },
+      { ...update, changes: [{ ...relation, action: 'replace' }] }, { ...update, changes: [{ ...relation, type: 'blocked_by' }] },
+      { ...update, changes: [{ ...relation, right: '' }] },
+    ])('rejects a write out of shape (%j)', write => {
+      expect(() => parseLinearWrite(write)).toThrow(MalformedBody);
+    });
+  });
+
+  it("reads whether a work item's Linear ticket can still be created, and rejects a work item that doesn't say", () => {
+    const read = (takesTicket: unknown) => parseInboxSnapshot({ ...fourGroups(), work_items: [{ ...workItem(1), takes_linear_ticket: takesTicket }] })
+      .work_items[0].takes_linear_ticket;
+    expect([read(true), read(false)]).toEqual([true, false]);
+    for (const value of [undefined, null, 'true', 1]) expect(() => read(value), String(value)).toThrow(MalformedBody);
+  });
+
+  it("reads the Sign off that counts for a work item's current Plan, or none, and rejects a work item that doesn't say", () => {
+    const read = (signOff: unknown) => parseInboxSnapshot({ ...fourGroups(), work_items: [{ ...workItem(1), start_sign_off: signOff }] })
+      .work_items[0].start_sign_off;
+    expect(read({ session_id: 'plan-2', linear_ticket_due: true })).toEqual({ session_id: 'plan-2', linear_ticket_due: true });
+    expect(read(null)).toBeNull();
+    for (const value of [undefined, 'plan-2', { session_id: 'plan-2' }, { session_id: '', linear_ticket_due: false },
+      { session_id: 'plan-2', linear_ticket_due: 'true' }]) {
+      expect(() => read(value), JSON.stringify(value)).toThrow(MalformedBody);
+    }
   });
 
   it("reads a page question's page, line and key, and rejects a line or page field out of shape", () => {

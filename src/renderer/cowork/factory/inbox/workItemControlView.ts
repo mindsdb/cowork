@@ -4,16 +4,19 @@
  * hand-off." when it starts that agent again), sign-off by hand in the More
  * menu, and a Draft's "No agent yet." frame. Each reads the Inbox's entry,
  * and the Start card and sign-off by hand also read the work item's history
- * (useWorkItemHistory) for the user's sign-off and Start, for a draft PR
- * due after the sign-off, and for an end without a hand-off. None of them
- * shows on a closed, dropped or combined work item. WorkItemControls draws
- * them.
+ * (useWorkItemHistory) for the user's sign-off and Start, for a draft PR due
+ * after the sign-off, and for an end without a hand-off. Plan's Sign off,
+ * and the Linear ticket it leaves due, come from the snapshot's work item
+ * instead (start_sign_off), since a Plan that runs again goes on with an
+ * earlier Plan's Sign off. While the ticket is due, a line takes the Start
+ * card's place. None of them shows on a closed, dropped or combined work
+ * item. WorkItemControls draws them.
  */
-import { LINE_HARNESSES, type FlowAgent, type WorkItemEvent } from '../../../../shared/factory-contract';
+import { LINE_HARNESSES, type FlowAgent, type StartSignOff, type WorkItemEvent } from '../../../../shared/factory-contract';
 import { newestAgentOfStep } from '../../../../shared/factory-worktree';
 import { flowFor } from '../flow';
 import type { FactoryAsk } from '../asks/types';
-import { agentRuns, type InboxAgent, type InboxEntry } from './inboxModel';
+import { agentRuns, type InboxAgent, type InboxEntry, type InboxWorkItem } from './inboxModel';
 import { openedHandoff } from './handoffEvents';
 
 type ControlEntry = Pick<InboxEntry, 'item' | 'agents' | 'asks'>;
@@ -68,11 +71,34 @@ function signOffAnswer(events: readonly WorkItemEvent[], sessionId: string): Sig
 
 /** Whether the user signed `sessionId` off: the newest sign-off ask of that
     agent that the history holds was answered Sign off (signOffAnswer). The
-    sidecar reads the same ask to refuse a second sign-off (`signed_off`) and
-    Start work's next agent before its draft is signed off
-    (`sign_off_required`). */
+    sidecar reads the same ask to refuse a second sign-off (`signed_off`).
+    The next-agent route reads Plan's Sign off as handOffSignedOff does. */
 export function signedOff(events: readonly WorkItemEvent[], sessionId: string): boolean {
   return signOffAnswer(events, sessionId) !== undefined;
+}
+
+/** The agent whose hand-off the page reads: its session and its flow agent. */
+export type HandOffAgent = Pick<InboxAgent, 'session_id' | 'flow_agent'>;
+
+/* The snapshot's Sign off of the work item's current Plan (start_sign_off)
+   when it counts for `agent`, or null. It names the session it counts for,
+   so a Plan the sidecar doesn't count as current yet, and any other agent,
+   get none. */
+function planSignOff(item: Pick<InboxWorkItem, 'start_sign_off'>, agent: HandOffAgent): StartSignOff | null {
+  const signOff = item.start_sign_off;
+  return agent.flow_agent === 'start_work' && signOff?.session_id === agent.session_id ? signOff : null;
+}
+
+/** Whether the next-agent route counts `agent`, the work item's current
+    agent, as signed off. For Plan, the snapshot's start_sign_off says so, as
+    approved_start_draft in cowork-server's cowork/factory/handoffs.py reads
+    it before it refuses Build as `sign_off_required`: Plan's own Sign off,
+    or, for a Plan that runs again, the one an earlier Plan's draft left it,
+    which no event of the running Plan carries. For any other agent, its own
+    newest sign-off ask (signedOff). */
+export function handOffSignedOff(item: Pick<InboxWorkItem, 'start_sign_off'>, events: readonly WorkItemEvent[],
+  agent: HandOffAgent): boolean {
+  return agent.flow_agent === 'start_work' ? planSignOff(item, agent) !== null : signedOff(events, agent.session_id);
 }
 
 /** When the user signed `sessionId` off: the time of the answer that
@@ -91,43 +117,64 @@ export type ContinueAgent = Pick<InboxAgent, 'session_id' | 'harness' | 'state'>
  * `continue_line` because the agent's own work goes on after it, a harness
  * Cowork has a sender of the line for (LINE_HARNESSES), no open sign-off
  * ask of the agent, the agent still at its Sign-off step, and the agent
- * idle with no turn running. The sidecar's continue route
+ * idle with no turn running. A Plan whose Linear ticket is due stands at
+ * Create the ticket instead, since the Sign off itself moves it there. Its
+ * answer carries `continue_line` for the ticket alone, so Continue needs
+ * the ticket to be possible still (`takesTicket`, the work item's
+ * takes_linear_ticket). The sidecar's continue route
  * (SESSION_CONTINUE_PATH) then decides whether a turn of the agent started
  * since the answer, which the work item's history doesn't carry. Continue
  * never answers an ask: it shows only after the answer is on record.
  */
 export function continueAsk(events: readonly WorkItemEvent[], agent: ContinueAgent, step: string | null,
-  openAsks: readonly Pick<FactoryAsk, 'session_id' | 'state' | 'kind'>[]): string | null {
-  if (!agent.harness || !LINE_HARNESSES.has(agent.harness) || agent.state !== 'idle' || step !== 'sign_off') return null;
+  openAsks: readonly Pick<FactoryAsk, 'session_id' | 'state' | 'kind'>[], takesTicket: boolean): string | null {
+  if (!agent.harness || !LINE_HARNESSES.has(agent.harness) || agent.state !== 'idle') return null;
   if (openAsks.some(ask => ask.session_id === agent.session_id && ask.state === 'open' && ask.kind === 'sign_off')) return null;
-  const signOff = signOffAnswer(events, agent.session_id);
-  const askId = signOff?.answered.data.ask_id;
-  return signOff?.answered.data.continue_line === true && typeof askId === 'string' ? askId : null;
+  const answer = signOffAnswer(events, agent.session_id)?.answered.data;
+  if (answer?.continue_line !== true || typeof answer.ask_id !== 'string') return null;
+  const forTicket = answer.linear_ticket_due === true;
+  if (forTicket && !takesTicket) return null;
+  return step === 'sign_off' || forTicket && step === 'create_ticket' ? answer.ask_id : null;
 }
 
 /* The hand-off kinds that hand an agent's work on: the agent after it, a
    run again included, or the flow's end. */
 const HANDS_ON: ReadonlySet<string> = new Set(['next', 'final']);
 
+/** The write outside Cowork that an agent's Sign off left for it to make:
+    the work item's Linear ticket, or its draft PR. */
+export type ExternalWrite = 'ticket' | 'draft_pr';
+
 /**
- * Whether `sessionId`'s Sign off left its Linear ticket or draft PR due, so the agent after
- * it waits until the agent hands off itself: the user answered the agent's
- * newest sign-off ask Sign off (signOffAnswer), that answer's ask.answered
- * event carries `continue_line` or `linear_ticket_due`, and no next-agent or final ask of the agent
- * opened after that sign-off ask. The sidecar marks `continue_line` when
+ * The write that `agent`'s Sign off left due, which the agent after it
+ * waits for, or null. The next-agent route in cowork-server refuses the
+ * agent after it on the same facts (cowork/factory/handoff_answers.py).
+ *
+ * `ticket`, refused as `linear_ticket_due`: Plan's Sign off that counts for
+ * it (the snapshot's start_sign_off) left the work item's Linear ticket due,
+ * and the ticket can still be created (linear_ticket_pending). Once the
+ * ticket is recorded, or the work item can't have one, nothing is due, and
+ * the `continue_line` on Plan's answer, which is for the ticket alone,
+ * counts for nothing either.
+ *
+ * `draft_pr`, refused as `draft_pr_due`: the user answered the agent's
+ * newest sign-off ask Sign off (signOffAnswer), and that answer's
+ * ask.answered event carries `continue_line`, which the sidecar marks when
  * the agent's own work goes on after its Sign off, as a code-first writer's
- * draft PR does (`_decide` in cowork-server's
- * cowork/factory/handoff_answers.py), and the next-agent route refuses the
- * agent after it as `draft_pr_due` or `linear_ticket_due` on the same three facts
- * (hand_off_due_after_sign_off in cowork/factory/handoffs.py).
+ * draft PR does (`_decide` in cowork/factory/handoff_answers.py), and no
+ * next-agent or final ask of the agent opened after that sign-off ask
+ * (hand_off_due_after_sign_off).
  */
-export function externalWriteDue(events: readonly WorkItemEvent[], sessionId: string): boolean {
-  const signOff = signOffAnswer(events, sessionId);
-  if (!signOff || (signOff.answered.data.continue_line !== true && signOff.answered.data.linear_ticket_due !== true)) return false;
-  return !events.some(event => {
+export function externalWriteDue(item: Pick<InboxWorkItem, 'start_sign_off'>, events: readonly WorkItemEvent[],
+  agent: HandOffAgent): ExternalWrite | null {
+  if (agent.flow_agent === 'start_work') return planSignOff(item, agent)?.linear_ticket_due ? 'ticket' : null;
+  const signOff = signOffAnswer(events, agent.session_id);
+  if (signOff?.answered.data.continue_line !== true) return null;
+  const handedOn = events.some(event => {
     const handoff = openedHandoff(event);
-    return handoff?.session === sessionId && event.seq > signOff.opened.seq && HANDS_ON.has(handoff.kind);
+    return handoff?.session === agent.session_id && event.seq > signOff.opened.seq && HANDS_ON.has(handoff.kind);
   });
+  return handedOn ? null : 'draft_pr';
 }
 
 /**
@@ -187,6 +234,36 @@ export type StartCardView =
   }
   | { kind: 'again'; current: InboxAgent; start: FlowAgent };
 
+/* Where a work item in progress stands in its kind's flow while the agent
+   after the current one hasn't started: the current agent, and that next
+   agent, which the flow's last agent has none of. Null anywhere else. */
+function flowPlace({ item, agents }: ControlEntry): { current: InboxAgent; step: FlowAgent; next: FlowAgent | undefined } | null {
+  if (item.item_type !== 'work_item' || item.state !== 'in_progress' || !item.flow_step) return null;
+  const flow = flowFor(item.work_kind);
+  const at = flow.indexOf(item.flow_step);
+  const current = currentAgent({ item, agents });
+  if (at < 0 || !current) return null;
+  const next = flow[at + 1];
+  if (next && agents.slice(agents.indexOf(current) + 1).some(agent => agent.flow_agent === next)) return null;
+  return { current, step: item.flow_step, next };
+}
+
+/**
+ * The agent that waits for the work item's Linear ticket, which the page's
+ * line names in the Start card's place, or null. The Sign off that counts
+ * for Plan left the ticket due (externalWriteDue), whether it is Plan's own
+ * or an earlier Plan's that a Plan running again goes on with, and Plan
+ * doesn't run, as after a Not now on the ticket's card. An open ticket card
+ * says what waits by itself, and so does the saved Start of a Plan that runs
+ * again (goPending).
+ */
+export function waitsForTicket(entry: ControlEntry, events: readonly WorkItemEvent[]): FlowAgent | null {
+  const place = flowPlace(entry);
+  if (!place?.next || agentRuns(place.current) || goPending(events, place.current.session_id)) return null;
+  if (entry.asks.some(ask => ask.state === 'open' && ask.linear_write?.kind === 'ticket')) return null;
+  return externalWriteDue(entry.item, events, place.current) === 'ticket' ? place.next : null;
+}
+
 /**
  * The Start card's view, or null when the page offers no Start. It shows on
  * a work item in progress while the agent after the current one in the
@@ -194,45 +271,54 @@ export type StartCardView =
  * the current agent off and it doesn't run (idle, stopped or ended), or once
  * it is done, when an agent follows it. A done agent that ended without a
  * hand-off gets it too, since its ended card offers that agent. It waits
- * while the user's Sign off left the agent's draft PR due (externalWriteDue): the
- * agent hands off itself once its PR is open, and until then the route
- * refuses the agent after it as `draft_pr_due`. Its `again` state shows
- * once the current agent ended without a hand-off and doesn't run
- * (endedWithoutHandoff), when the card offers no next agent: for the flow's
- * last agent, for Plan on a work item with no kind, for an agent
- * neither done nor signed off, for Plan whose draft the user hasn't
- * signed off, and for an agent whose draft PR is due, which the route lets
- * run again. That Plan's ended card offers Run again alone (agent_ended in
- * cowork-server's cowork/factory/handoffs.py), and the route refuses its
- * next agent as `sign_off_required`. A hand-off ask of the
- * current agent that waits offers its own Start, so the card waits for it:
- * the next agent's ask, a run again's ask, and the card of an agent that
- * ended without a hand-off, which offers Run again and the next agent
+ * while the user's Sign off left a write due (externalWriteDue): Plan's
+ * Linear ticket, until which the route refuses Build as
+ * `linear_ticket_due`, or the agent's draft PR. The agent hands off itself
+ * once its PR is open, and until then the route refuses the agent after it
+ * as `draft_pr_due`. Its `again` state shows once the current agent ended
+ * without a hand-off and doesn't run (endedWithoutHandoff), when the card
+ * offers no next agent: for the flow's last agent, for Plan on a work item
+ * with no kind, for an agent neither done nor signed off, for Plan whose
+ * draft the user hasn't signed off, and for an agent whose Linear ticket or
+ * draft PR is due, which the route lets run again. That unsigned Plan's
+ * ended card offers Run again alone (agent_ended in cowork-server's
+ * cowork/factory/handoffs.py), and the route refuses its next agent as
+ * `sign_off_required`. Plan counts as signed off by the Sign off the route
+ * counts for it (handOffSignedOff), which a Plan that runs again on an
+ * earlier Plan's draft has with no sign-off ask of its own. A hand-off ask
+ * of the current agent that waits offers its own Start, so the card waits
+ * for it: the next agent's ask, a run again's ask, and the card of an agent
+ * that ended without a hand-off, which offers Run again and the next agent
  * itself. The page then keeps that card's Start as its one Start, as the
- * Inbox and its notification show it. So does a Start the user gave that
- * waits for its agent's launch (goPending), whose saved Start row the page
- * shows.
+ * Inbox and its notification show it. An ended card that proposes no agent
+ * offers Run again alone, as Plan's does while its ticket is due: once the
+ * agent is signed off and nothing is due, the card shows its `next` state
+ * beside it, and the route settles that card through the card's own Start
+ * (_settle_ended_card in cowork-server's cowork/factory/handoff_answers.py).
+ * A Start the user gave that waits for its agent's launch (goPending) holds
+ * the card too, and the page shows its saved Start row.
  */
 export function startCard(entry: ControlEntry, events: readonly WorkItemEvent[]): StartCardView | null {
   const { item } = entry;
-  if (item.item_type !== 'work_item' || item.state !== 'in_progress' || !item.flow_step) return null;
-  const flow = flowFor(item.work_kind);
-  const step = flow.indexOf(item.flow_step);
-  const current = currentAgent(entry);
-  if (step < 0 || !current) return null;
-  const next = flow[step + 1];
-  if (next && entry.agents.slice(entry.agents.indexOf(current) + 1).some(agent => agent.flow_agent === next)) return null;
-  if (entry.asks.some(ask => ask.state === 'open' && ask.handoff && ask.session_id === current.session_id)) return null;
+  const place = flowPlace(entry);
+  if (!place) return null;
+  const { current, step, next } = place;
   if (goPending(events, current.session_id)) return null;
-  const signed = signedOff(events, current.session_id);
+  const signed = handOffSignedOff(item, events, current);
   const ended = !agentRuns(current) && endedWithoutHandoff(events, current.session_id);
   const draftUnsigned = ended && current.flow_agent === 'start_work' && !signed;
-  const writeDue = externalWriteDue(events, current.session_id);
-  if (next && !draftUnsigned && !writeDue && (current.state === 'done' || signed && !agentRuns(current))) {
+  const writeDue = externalWriteDue(item, events, current);
+  const start = next && !draftUnsigned && writeDue === null && (current.state === 'done' || signed && !agentRuns(current)) ? next : null;
+  /* An ended card that proposes no agent offers Run again alone, so it
+     holds no Start once the agent after a signed-off agent can start. */
+  const holdsStart = (ask: FactoryAsk) => ask.state === 'open' && !!ask.handoff && ask.session_id === current.session_id
+    && !(start !== null && signed && ask.handoff.kind === 'ended' && !ask.proposal);
+  if (entry.asks.some(holdsStart)) return null;
+  if (start) {
     const pr = item.prs.find(candidate => candidate.session_id === current.session_id)?.number ?? null;
-    return { kind: 'next', current, start: next, signedOff: signed, pr };
+    return { kind: 'next', current, start, signedOff: signed, pr };
   }
-  return ended ? { kind: 'again', current, start: item.flow_step } : null;
+  return ended ? { kind: 'again', current, start: step } : null;
 }
 
 /**

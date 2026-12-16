@@ -522,7 +522,7 @@ describe("a to-do's suggestion from the project's coordinator", () => {
   it('names the suggested picks under the title, with the reason under them, and says Start work puts them in place', () => {
     sidecar();
     render(<Page state={withTodo({ suggestion: ops })} />);
-    expect(block()).toHaveTextContent(/^Suggested by coord-auth: Ops · LeanOne key to rotate and one CI secret to update\.$/);
+    expect(block()).toHaveTextContent(/^Suggested by Coordinator: Ops · LeanOne key to rotate and one CI secret to update\.$/);
     expect(within(page()).getByText('Ops · Lean')).toHaveClass('factory-todo__suggested-picks');
     /* Under the title, over the Priority and Due row. */
     const heading = within(page()).getByRole('heading', { name: TITLE });
@@ -530,7 +530,7 @@ describe("a to-do's suggestion from the project's coordinator", () => {
     expect(block()!.compareDocumentPosition(within(page()).getByRole('button', { name: 'Priority: High' }))
       & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(page()).getByText('A to-do runs no agents. Start work opens the Start box with this note filled in and '
-      + 'coord-auth’s suggested picks in place.')).toBeVisible();
+      + 'Coordinator’s suggested picks in place.')).toBeVisible();
   });
 
   it.each([

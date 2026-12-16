@@ -237,7 +237,7 @@ export async function typeStopPrompt(
   if (verdict.kind !== 'clear') return verdict.kind === 'text' ? STOP_PROMPT_DRAFT : STOP_PROMPT_NOT_TYPED;
   /* A Codex tab's composer, which read empty, stands for its prompt
      (tray-send.ts, step 4). */
-  if (claude && terminal.promptInput({ ...prompt, editorMode, screenIdleClear: true }).kind !== 'clear') return STOP_PROMPT_DRAFT;
+  if (claude && terminal.promptInput({ ...prompt, editorMode, screenIdleClear: true, screenGated: true }).kind !== 'clear') return STOP_PROMPT_DRAFT;
   const holdEnterUntil = clock.now() + PROMPT_ENTER_HOLD_MS;
   const result = await typeMessage({
     parts: [{ kind: 'typed', text }], harness, target: terminal, clock, mark,

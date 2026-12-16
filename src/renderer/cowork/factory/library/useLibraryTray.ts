@@ -186,13 +186,14 @@ export type TrayHooksRefusal = (typeof TRAY_HOOKS_REFUSALS)[number];
    anything, and the row names it with the agent page's words and keeps
    Reopen. */
 export type TrayRetryError =
-  | 'unavailable' | 'refused' | 'anton_too_old' | 'window_proof_required' | TrayHooksRefusal
+  | 'unavailable' | 'refused' | 'checkout_unavailable' | 'anton_too_old' | 'window_proof_required' | TrayHooksRefusal
   | { readonly overlap: LibraryFolderOverlap } | { readonly refusal: NamedLaunchRefusal };
 
 /* The row's alert for what a Reopen came to, or null for one that went or
    whose row's own lines say what happened, as `transcript_missing`. */
 function reopenError(outcome: TrayReopenOutcome | { readonly kind: 'composer' }): TrayRetryError | null {
   if (outcome.kind === 'reopen_refused') {
+    if (outcome.reason === 'checkout_unavailable') return outcome.reason;
     /* The reopen send route refuses a skill before it writes anything, so
        the go stays unused for the next Reopen. */
     return outcome.reason === 'skill_unavailable' || outcome.reason === 'team_sources_unreadable'
@@ -227,6 +228,7 @@ function reopenError(outcome: TrayReopenOutcome | { readonly kind: 'composer' })
    no longer knows. */
 function goError(cause: unknown): TrayRetryError {
   if (!(cause instanceof AskAnswerRefused)) return 'unavailable';
+  if (cause.status === 409 && cause.detail === 'checkout_unavailable') return cause.detail;
   if (cause.status === 409) return cause.detail === 'anton_too_old' ? 'anton_too_old' : 'refused';
   if (cause.status === 403 && cause.detail === 'window_proof_required') return 'window_proof_required';
   return cause.status === 404 ? 'refused' : 'unavailable';
@@ -610,14 +612,17 @@ export function useLibraryTray({
   /* While the tray shows, it reads the folder authority of a writer that
      writes code, so a Send to a writer factory-m0 paused holds its notes,
      as the writer's own tab takes no input. */
-  const writer = trayRecipient(pageWriter, notesList.data === null ? undefined : notesList.data.writer, snapshot, writerContext === 'ended');
+  const listedWriter = trayRecipient(pageWriter, notesList.data === null ? undefined : notesList.data.writer, snapshot, writerContext === 'ended');
   const coordinator = trayRecipient({ sessionId: null, label: null }, notesList.data?.coordinator ?? null, snapshot);
+  const closedReopen = notesList.data?.writer?.closed_item_reopen === true;
+  const writer = closedReopen && listedWriter.kind === 'writer' ? { ...listedWriter, state: 'tab_gone' as const } : listedWriter;
   const writerGone = writer.kind === 'none' || notesList.data?.writer === null;
   const to = (current.to === 'writer' && writerGone ? null : current.to)
-    ?? (writerGone || (writer.kind === 'writer' && writer.state === 'tab_gone') || writerContext === 'ended' ? 'coordinator' : 'writer');
+    ?? (writerGone || (listedWriter.kind === 'writer' && listedWriter.state === 'tab_gone') || writerContext === 'ended' ? 'coordinator' : 'writer');
   const listedRecipient = to === 'writer' ? writer : coordinator;
-  const folder = useWorktreeAuthority(panelOpen ? folderWriter(listedRecipient, snapshot) : null);
-  const recipient = withFolder(listedRecipient, snapshot, folder.call);
+  const proposing = to === 'writer' && closedReopen;
+  const folder = useWorktreeAuthority(panelOpen && !proposing ? folderWriter(listedRecipient, snapshot) : null);
+  const recipient = proposing ? writer : withFolder(listedRecipient, snapshot, folder.call);
   const writerId = recipient.kind === 'writer' ? recipient.sessionId : null;
   const host = useRef({ onStalePage, onShowPanel, pageId, connected, writerId });
   useLayoutEffect(() => { host.current = { onStalePage, onShowPanel, pageId, connected, writerId }; });
@@ -870,7 +875,8 @@ export function useLibraryTray({
     const batch = numberedBatch(notes.rows ?? NO_NOTES, sendable, placements);
     const replaced = notesList.data?.returned?.send_id ?? null;
     const noteIds: ReadonlySet<string> = new Set(batch.map(note => note.note_id));
-    const paused = recipient.kind === 'writer' && recipient.state === 'paused' ? recipient : null;
+    let target = listedRecipient;
+    let paused = recipient.kind === 'writer' && recipient.state === 'paused' ? recipient : null;
     inFlight.current.add(forPage);
     setSendingPages(pages => new Set(pages).add(forPage));
     /* A new send takes the place of the page's last answer. While it is in
@@ -886,15 +892,35 @@ export function useLibraryTray({
        writer the user resumed in its tab takes the send at once. */
     let outcome: TraySendOutcome;
     try {
+      // Close may have finished since the tray drew its Resume or folder hold.
+      // Re-read the writer before taking either action. The server decides again at Send.
+      if (to === 'writer' && target.kind === 'writer'
+        && (proposing || paused || target.state === 'resume' || target.state === 'resumeWithCoordinator')) {
+        const fresh = (await listTrayNotes(forPage, signal())).writer;
+        if (signal().aborted || !stillShown(forPage) || !host.current.connected || host.current.writerId !== target.sessionId) return null;
+        if (fresh?.session_id !== target.sessionId) {
+          notes.reload();
+          return null;
+        }
+        target = trayRecipient(pageWriter, fresh, snapshot, writerContext === 'ended');
+        if (target.kind !== 'writer') return null;
+        if (fresh.closed_item_reopen) {
+          target = { ...target, state: 'tab_gone' };
+          paused = null;
+        } else if (proposing && folderWriter(target, snapshot)) {
+          paused = target;
+        }
+      }
       if (paused && await stillPaused(paused.sessionId)) {
         outcome = { kind: 'returned', sendId: null, agentName: paused.name, reason: 'writer_paused', staleNoteIds: [] };
       } else {
-        if (listedRecipient.kind === 'writer' && (listedRecipient.state === 'resume' || listedRecipient.state === 'resumeWithCoordinator')) {
+        if (target.kind === 'writer' && (target.state === 'resume' || target.state === 'resumeWithCoordinator')) {
+          const stopped = target;
           const current = () => !signal().aborted && stillShown(forPage) && host.current.connected
-            && host.current.writerId === listedRecipient.sessionId;
+            && host.current.writerId === stopped.sessionId;
           if (!current()) return null;
-          const resumed = await requestResume(listedRecipient.sessionId, { origin: 'send',
-            expectedCoordinator: paused ? undefined : listedRecipient.coordinatorId ?? null,
+          const resumed = await requestResume(stopped.sessionId, { origin: 'send',
+            expectedCoordinator: paused ? undefined : stopped.coordinatorId ?? null,
             anchor: document.activeElement instanceof HTMLElement ? document.activeElement : null });
           if (!resumed || !current()) return null;
         }

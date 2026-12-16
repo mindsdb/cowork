@@ -229,7 +229,7 @@ export function FactoryProjectExtraFoldersRow({ projectId, disabled, pendingSave
 
   return <div className="flex items-center py-3" aria-label={rowTitle} role="group">
     <div className="min-w-0 flex-1">
-      <strong className="font-body text-sm text-ink">{rowTitle}</strong>
+      <strong className="block font-body text-sm leading-6 text-ink">{rowTitle}</strong>
       <p className={LINE}>{t('projectSettings.extraFolders.lead')}</p>
       {saved !== null && (folders.length === 0
         ? <p className={LINE}>{t('projectSettings.extraFolders.none')}</p>

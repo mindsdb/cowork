@@ -1195,7 +1195,7 @@ describe('the page’s writer', () => {
       const panel = await openTray();
       fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
     }
-    expect(requestResume).toHaveBeenCalledExactlyOnceWith('build-1', expect.objectContaining({ origin: 'send', expectedCoordinator: null }));
+    await waitFor(() => expect(requestResume).toHaveBeenCalledExactlyOnceWith('build-1', expect.objectContaining({ origin: 'send', expectedCoordinator: null })));
     expect(traySend).not.toHaveBeenCalled();
     act(() => { resume.settle(true); });
     await waitFor(() => expect(traySend).toHaveBeenCalledOnce());
@@ -1209,6 +1209,7 @@ describe('the page’s writer', () => {
     const view = await show({ inbox: snapshot('stopped') });
     const panel = await openTray();
     fireEvent.click(panel.getByRole('button', { name: /^Send/ }));
+    await waitFor(() => expect(requestResume).toHaveBeenCalledOnce());
     view.again({ connected: false });
     await settle();
     act(() => { resume.settle(true); });
@@ -5070,6 +5071,59 @@ describe('a Proposed send, whose writer ended', () => {
     resetComposerDrafts();
   });
 
+  it.each([
+    ['claude_code', true, FROZEN], ['codex_engine', true, FROZEN], ['anton', true, FROZEN],
+    ['claude_code', false, FROZEN], ['codex_engine', false, FROZEN], ['claude_code', false, HOLDS],
+  ] as const)('offers Reopen for a stopped %s writer of a Done item (closed when shown: %s, authority: %o)', async (harness, initiallyClosed, authority) => {
+    const writer = { ...START_WORK, harness, state: 'stopped' as const, closed_item_reopen: initiallyClosed };
+    const state = sidecar({ notes: [RUNS], writer, coordinator: COORDINATOR });
+    worktreeAuthority.mockResolvedValue(authority);
+    traySend.mockImplementationOnce(async () => {
+      state.notes = [];
+      state.sends = [sendRow('s1', 'proposed', 0, { reopen: REOPEN, harness, note_count: 1 })];
+      return { kind: 'proposed', sendId: 's1', agentName: 'build-1', harness, reopen: REOPEN };
+    });
+    await show({ inbox: snapshot('stopped', 'full', harness) });
+    const panel = await openTray();
+    const send = panel.getByRole('button', { name: 'Send to Build' });
+    await waitFor(() => expect(send).toBeEnabled());
+    state.writer = { ...writer, closed_item_reopen: true };
+    fireEvent.click(send);
+    await waitFor(() => expect(panel.getByRole('button', { name: 'Reopen Build' })).toBeEnabled());
+    expect(traySend).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ pageId: 'pg', to: 'writer', harness }));
+    expect(requestResume).not.toHaveBeenCalled();
+    expect(trayReopen).not.toHaveBeenCalled();
+    expect(trayReopenSend).not.toHaveBeenCalled();
+  });
+
+  it('leaves a stopped writer alone if the latest recipient read fails before Resume', async () => {
+    const state = sidecar({ notes: [RUNS], writer: { ...START_WORK, state: 'stopped', closed_item_reopen: false } });
+    requestResume.mockResolvedValue(false);
+    await show({ inbox: snapshot('stopped') });
+    const panel = await openTray();
+    state.notesStatus = 503;
+    fireEvent.click(panel.getByRole('button', { name: 'Send to Build' }));
+    await settle();
+    expect(requestResume).not.toHaveBeenCalled();
+    expect(traySend).not.toHaveBeenCalled();
+    expectNotes(1);
+  });
+
+  it.each(['go', 'launch'] as const)('keeps the coordinator available if the checkout disappears at %s', async (at) => {
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: REOPEN, harness: 'claude_code' })] });
+    if (at === 'go') goRoute(() => json({ detail: 'checkout_unavailable' }, 409));
+    else {
+      goRoute();
+      trayReopen.mockResolvedValueOnce({ kind: 'reopen_refused', reason: 'checkout_unavailable' });
+    }
+    fireEvent.click(panel.getByRole('button', { name: 'Reopen Build' }));
+    const row = within(rowOf(panel, 's1'));
+    expect(await row.findByRole('alert')).toHaveTextContent('Build’s saved working folder is unavailable. Send your notes to the coordinator.');
+    expect(row.getByRole('button', { name: 'Reopen Build' })).toBeDisabled();
+    expect(row.getByRole('button', { name: 'Send to the coordinator' })).toBeEnabled();
+    if (at === 'go') expect(trayReopen).not.toHaveBeenCalled();
+  });
+
   it('moves focus to Sent when Send proposes reopening the writer', async () => {
     const state = sidecar({ notes: [RUNS], writer: { ...START_WORK, state: 'done' } });
     traySend.mockImplementationOnce(async () => {
@@ -5260,6 +5314,7 @@ describe('a Proposed send, whose writer ended', () => {
     ['coordinator_replaced', 'A newer coordinator replaced Build, so it can’t reopen.'],
     ['conversation_unknown', 'Cowork never learned Build’s Codex conversation, so it can’t reopen.'],
     ['branch_folder_removed', 'Build’s branch folder was removed, so it can’t reopen.'],
+    ['checkout_unavailable', 'Build’s saved working folder is unavailable.'],
     ['branch_held', 'Review holds Build’s branch, so Build can’t reopen.'],
   ])("turns Reopen off with its reason while the sidecar says %s, and keeps Send to the coordinator", async (off, words) => {
     const reopen = { ...REOPEN, go: 'recorded', off, ...(off === 'branch_held' && { held_by: 'Review' }) } as const;
@@ -5268,6 +5323,13 @@ describe('a Proposed send, whose writer ended', () => {
     expect(within(row).getByRole('button', { name: 'Reopen Build' })).toBeDisabled();
     expect(within(row).getByText(`${words} Send your notes to the coordinator.`)).toHaveAttribute('data-reopen-off', off);
     expect(within(row).getByRole('button', { name: 'Send to the coordinator' })).toBeEnabled();
+  });
+
+  it('names the agent that holds the writer’s branch by its kind when the Inbox lists it', async () => {
+    const shown = ended();
+    const { panel } = await sentTab({ sends: [sendRow('s1', 'proposed', 1, { reopen: { ...REOPEN, go: 'recorded', off: 'branch_held', held_by: 'review-8cb51212' } })] },
+      { ...shown, sessions: [...shown.sessions, { ...shown.sessions[0], session_id: 'review-1', name: 'review-8cb51212', flow_agent: 'review' }] });
+    expect(rowOf(panel, 's1')).toHaveTextContent('Review holds Build’s branch, so Build can’t reopen.');
   });
 
   it("says another agent holds the writer's branch when the sidecar names no holder", async () => {

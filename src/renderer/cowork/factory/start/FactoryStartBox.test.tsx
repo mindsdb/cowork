@@ -1,4 +1,4 @@
-import { START_HARNESSES, type FactoryFirstStart, type StartHarness, type WorkItemMode } from '../../../../shared/factory-contract';
+import { START_HARNESSES, type FactoryFirstStart, type FactoryStartPick, type StartHarness, type WorkItemMode } from '../../../../shared/factory-contract';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { writeFileSync } from 'node:fs';
@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { expectTurnedOff, expectTurnedOn } from '../../../../../tests/helpers/turnedOff';
 import { libraryMarkdownAddress } from '../../components/markdown/markdownReader';
 import { FactoryStartBox, type PageUpdateOpening } from './FactoryStartBox';
+import { fetchDatasources, fetchFactoryProjectConnections, type FactoryProjectConnections } from '../../api';
+import { hasLinearIssueLink, linearSetupAction } from './LinearConnectionNotice';
 import { requestTrayStart, requestPageUpdate, usePageUpdateStart, type PageUpdateTarget } from './pageUpdateStart';
 import { forgetTodoStart, requestTodoStart, todoStartSeed, useTodoStart } from './todoStart';
 import { readPage, type PageDetail } from '../library/pages';
@@ -46,6 +48,9 @@ vi.mock('../../../../shared/diagnostics', async importActual => ({
   diagnostic: diagnosticSpy,
 }));
 const cliVersions = vi.hoisted(() => vi.fn());
+vi.mock('../../api', async actual => ({
+  ...await actual<typeof import('../../api')>(), fetchFactoryProjectConnections: vi.fn(), fetchDatasources: vi.fn(),
+}));
 const fetchProject = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform/host', async importOriginal => {
   const actual = await importOriginal<typeof import('../../../platform/host')>();
@@ -159,6 +164,179 @@ async function fill(text: string, kind = 'Small fix') {
 }
 
 describe('Factory Start', () => {
+  describe('a Linear ticket in the Start box', () => {
+    const ticket = 'Please fix [the ticket](https://linear.app/acme/issue/ENG-123/short-title).';
+    const unselected: FactoryProjectConnections = { connections: [], repository_connections: {}, linear_team: null };
+    const selected: FactoryProjectConnections = { ...unselected, connections: [{ provider: 'linear', name: 'work' }], linear_team: 'ENG' };
+    const work = [{ engine: 'linear', name: 'work' }];
+    const setup = { onOpenConnectors: vi.fn(), onOpenProjectConnections: vi.fn() };
+    const notice = () => document.querySelector('.factory-start__linear-setup');
+
+    it('opens each setup destination, keeps the draft, and clears the notice after the project selects Linear', async () => {
+      vi.mocked(fetchFactoryProjectConnections).mockResolvedValue(unselected);
+      const view = render(<FactoryStartBox {...props} {...setup} connectors={[]} />);
+      await fill(ticket);
+      const connect = await screen.findByRole('button', { name: 'Connect Linear' });
+      expect(description().closest('fieldset')).toContainElement(connect);
+      expect(description().compareDocumentPosition(connect) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(connect.compareDocumentPosition(start()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.getByText(/Linear isn’t connected/)).toHaveTextContent(/Connect Apps and Data.*team key/);
+      expectTurnedOn(start());
+      await userEvent.click(connect);
+      expect(setup.onOpenConnectors).toHaveBeenCalledOnce();
+
+      view.rerender(<FactoryStartBox {...props} {...setup} connectors={work} />);
+      expect(description()).toHaveValue(ticket);
+      const select = await screen.findByRole('button', { name: 'Open project connections' });
+      await userEvent.click(select);
+      expect(setup.onOpenProjectConnections).toHaveBeenCalledExactlyOnceWith(alpha);
+      expect(createStartWorkItem).not.toHaveBeenCalled();
+
+      vi.mocked(fetchFactoryProjectConnections).mockResolvedValue(selected);
+      await act(async () => { window.dispatchEvent(new Event('anton:projects-changed')); });
+      expect(screen.queryByRole('button', { name: /Connect Linear|Open project connections/ })).toBeNull();
+      expectTurnedOn(start());
+      expect(fetchDatasources).not.toHaveBeenCalled();
+    });
+
+    it('offers the available setup step after a project’s selected account disappears', async () => {
+      vi.mocked(fetchFactoryProjectConnections).mockResolvedValue(selected);
+      const view = render(<FactoryStartBox {...props} {...setup} connectors={work} />);
+      await fill(ticket);
+      await waitFor(() => expect(notice()).toHaveAttribute('aria-busy', 'false'));
+      expect(screen.queryByRole('button', { name: /Connect Linear|Open project connections/ })).toBeNull();
+
+      view.rerender(<FactoryStartBox {...props} {...setup} connectors={[{ engine: 'linear', name: 'alternate' }]} />);
+      expect(await screen.findByRole('button', { name: 'Open project connections' })).toBeVisible();
+
+      view.rerender(<FactoryStartBox {...props} {...setup} connectors={[{ engine: 'linear', name: 'work', status: 'needs_reconnect' }]} />);
+      expect(await screen.findByRole('button', { name: 'Connect Linear' })).toBeVisible();
+      expectTurnedOn(start());
+    });
+
+    it('keeps the latest setup answer when an earlier project read finishes late', async () => {
+      let finishFirst!: (value: FactoryProjectConnections) => void;
+      vi.mocked(fetchFactoryProjectConnections)
+        .mockImplementationOnce(() => new Promise(resolve => { finishFirst = resolve; }))
+        .mockResolvedValue(unselected);
+      render(<FactoryStartBox {...props} {...setup} connectors={work} />);
+      await fill(ticket);
+      await act(async () => { window.dispatchEvent(new Event('anton:projects-changed')); });
+      const select = await screen.findByRole('button', { name: 'Open project connections' });
+      await act(async () => finishFirst(selected));
+      expect(select).toBeVisible();
+    });
+
+    it('opens project connections when the selected account has no team key', async () => {
+      vi.mocked(fetchFactoryProjectConnections).mockResolvedValue({ ...selected, linear_team: null });
+      render(<FactoryStartBox {...props} {...setup} connectors={work} />);
+      await fill(ticket);
+      expect(await screen.findByRole('button', { name: 'Open project connections' })).toBeVisible();
+      expect(screen.getByText(/enter its team key/)).toBeVisible();
+      expectTurnedOn(start());
+    });
+
+    it('opens project connections for a project with more than one selected Linear account', async () => {
+      vi.mocked(fetchFactoryProjectConnections).mockResolvedValue({
+        ...selected, connections: [{ provider: 'linear', name: 'one' }, { provider: 'linear', name: 'two' }],
+      });
+      render(<FactoryStartBox {...props} {...setup} connectors={[{ engine: 'linear', name: 'one' }, { engine: 'linear', name: 'two' }]} />);
+      await fill(ticket);
+      expect(await screen.findByRole('button', { name: 'Open project connections' })).toBeVisible();
+      expectTurnedOn(start());
+    });
+
+    it('keeps the notice while a later read is in flight and reads again when the window gains focus', async () => {
+      vi.mocked(fetchFactoryProjectConnections).mockResolvedValue(unselected);
+      render(<FactoryStartBox {...props} {...setup} connectors={work} />);
+      await fill(ticket);
+      const select = await screen.findByRole('button', { name: 'Open project connections' });
+      await waitFor(() => expect(notice()).toHaveAttribute('aria-busy', 'false'));
+      let finish!: (value: FactoryProjectConnections) => void;
+      vi.mocked(fetchFactoryProjectConnections).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+      await act(async () => { window.dispatchEvent(new Event('focus')); });
+      expect(notice()).toHaveAttribute('aria-busy', 'true');
+      expect(select).toBeVisible();
+      await act(async () => finish(selected));
+      expect(screen.queryByRole('button', { name: /Connect Linear|Open project connections/ })).toBeNull();
+      expect(notice()).toHaveAttribute('aria-busy', 'false');
+    });
+
+    it('shows nothing for a connections read off the contract', async () => {
+      vi.mocked(fetchFactoryProjectConnections).mockResolvedValue({} as FactoryProjectConnections);
+      render(<FactoryStartBox {...props} {...setup} connectors={[]} />);
+      await fill(ticket);
+      await waitFor(() => expect(notice()).toHaveAttribute('aria-busy', 'false'));
+      expect(screen.queryByRole('button', { name: /Connect Linear|Open project connections/ })).toBeNull();
+    });
+
+    it.each([
+      ['no account anywhere', { connections: [] }, [], 'connect'],
+      ['an account in Cowork, none selected', { connections: [] }, ['work'], 'select'],
+      ['the selected account with no team key', { connections: ['work'], linear_team: null }, ['work'], 'select'],
+      ['the selected account gone, no other', { connections: ['work'] }, [], 'connect'],
+      ['the selected account gone, another usable', { connections: ['work'] }, ['other'], 'select'],
+      ['two selected accounts', { connections: ['one', 'two'] }, ['one', 'two'], 'select'],
+      ['one usable selected account with a team key', { connections: ['work'] }, ['work'], null],
+    ] as const)('offers %s: %s', (_label, project, accounts, expected) => {
+      const connections: FactoryProjectConnections = {
+        connections: project.connections.map(name => ({ provider: 'linear' as const, name })),
+        repository_connections: {}, linear_team: 'linear_team' in project ? project.linear_team : 'ENG',
+      };
+      expect(linearSetupAction(connections, accounts.map(name => ({ engine: 'linear', name })))).toBe(expected);
+    });
+
+    it('starts with the missing-connection notice showing', async () => {
+      vi.mocked(fetchFactoryProjectConnections).mockResolvedValue(unselected);
+      render(<FactoryStartBox {...props} {...setup} connectors={[]} />);
+      await fill(ticket);
+      expect(await screen.findByRole('button', { name: 'Connect Linear' })).toBeVisible();
+      fireEvent.click(start());
+      await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledOnce());
+      expect(vi.mocked(createStartWorkItem).mock.calls[0][0]).toMatchObject({ text: ticket, project_id: alpha.id });
+    });
+
+    it('offers the selected project’s action when the previous project answers late', async () => {
+      const beta = { id: '37dbff03-92f1-47bb-a60f-d159f230efc9', name: 'beta' };
+      let resolveAlpha!: (value: FactoryProjectConnections) => void;
+      vi.mocked(fetchFactoryProjectConnections).mockImplementation(async id => id === alpha.id
+        ? new Promise<FactoryProjectConnections>(resolve => { resolveAlpha = resolve; }) : unselected);
+      render(<FactoryStartBox {...props} projects={[alpha, beta]} {...setup} connectors={work} />);
+      await fill(ticket);
+      fireEvent.change(screen.getByRole('combobox', { name: 'Project' }), { target: { value: beta.id } });
+      const select = await screen.findByRole('button', { name: 'Open project connections' });
+      await act(async () => resolveAlpha(selected));
+      await userEvent.click(select);
+      expect(setup.onOpenProjectConnections).toHaveBeenCalledExactlyOnceWith(beta);
+      fireEvent.change(description(), { target: { value: 'Please investigate' } });
+      expect(select).not.toBeInTheDocument();
+    });
+
+    it('shows nothing until the app has read the accounts, then the step they allow', async () => {
+      vi.mocked(fetchFactoryProjectConnections).mockResolvedValue(unselected);
+      const view = render(<FactoryStartBox {...props} {...setup} />);
+      await fill(ticket);
+      await waitFor(() => expect(fetchFactoryProjectConnections).toHaveBeenCalled());
+      expect(notice()).toHaveAttribute('aria-busy', 'true');
+      expect(screen.queryByRole('button', { name: /Connect Linear|Open project connections/ })).toBeNull();
+      view.rerender(<FactoryStartBox {...props} {...setup} connectors={[{ engine: 'linear', name: 'gone', status: 'needs_reconnect' }]} />);
+      expect(await screen.findByRole('button', { name: 'Connect Linear' })).toBeVisible();
+    });
+
+    it.each([
+      ['ENG-123', false], ['https://linear.app/acme/project/demo', false],
+      ['https://github.com/acme/work/issues/123', false], ['https://linear.app.example/acme/issue/ENG-123', false],
+      ['http://linear.app/acme/issue/ENG-123', false], ['https://linear.app:8443/acme/issue/ENG-123', false],
+      ['https://linear.app/acme/updates/../issue/ENG-123', false],
+      ['https://linear.app:443/acme/issue/ENG-123?from=inbox#details', true],
+      ['<https://linear.app/acme/issue/ENG-123>', true], [ticket, true],
+      ['请修复https://linear.app/acme/issue/ENG-123', false], ['请修复 https://linear.app/acme/issue/ENG-123', true],
+      ['é https://linear.app/acme/issue/ENG-123', true], ['éhttps://linear.app/acme/issue/ENG-123', false],
+    ] as const)('recognizes %s as a Factory Linear issue link: %s', (text, expected) => {
+      expect(hasLinearIssueLink(text)).toBe(expected);
+    });
+  });
+
   it('recovers the Welcome draft and the standalone Start draft independently', () => {
     const props = { storeKey: 'account', projects: [alpha], initialProjectId: alpha.id };
     function composers() {
@@ -2570,7 +2748,7 @@ describe('Start while the project’s coordinator prepares new work', () => {
     const id = document.querySelector('[data-factory-start]')?.getAttribute('aria-describedby');
     return (id && document.getElementById(id)?.textContent) || '';
   };
-  const sentBody = () => vi.mocked(createStartWorkItem).mock.calls[0][0];
+  const sentBody = (call = 0) => vi.mocked(createStartWorkItem).mock.calls[call][0];
   const openItem = vi.fn();
   const prepareAsk = (sessionId: string) => ({ sessionId, box: 'coordinator_prepare', workItemId: WORK_ITEM_ID });
 
@@ -2625,6 +2803,117 @@ describe('Start while the project’s coordinator prepares new work', () => {
     await userEvent.click(start());
     await expectPrepared(idle.session_id);
     expect(startCoordinator).not.toHaveBeenCalled();
+  });
+
+  /* The request's `pick` also holds the defaults the box filled in, so the
+     box says which picks the user made, and Plan's card keeps those. */
+  describe('the picks the user made', () => {
+    async function pickHarness(name: string) {
+      await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
+      await userEvent.click(await screen.findByRole('menuitemradio', { name }));
+    }
+    async function pickModel(name: RegExp) {
+      await userEvent.click(screen.getByRole('combobox', { name: 'Model' }));
+      await userEvent.click(await screen.findByRole('option', { name }));
+    }
+    async function pickEffort(name: string) {
+      await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
+      await userEvent.click(await screen.findByRole('menuitemradio', { name }));
+    }
+    const codexTab: ResolvedStartPrefill = { ...harnessDefault, prefill: { ...harnessDefault.prefill, harness: 'codex_tab', launch_mode: null } };
+    beforeEach(() => {
+      coordinatorOn(idle);
+      vi.mocked(readStartPrefill).mockImplementation(async (_project, _kind, _signal, harness) => harness === 'codex_tab' ? codexTab : docsRow);
+    });
+
+    it.each([
+      ['Codex on the user’s sign-in', () => pickHarness('Codex · your sign-in'), { harness: true, model: false, effort: false }, { harness: 'codex_tab' }],
+      ['Claude on MindsHub', () => pickHarness('Claude · MindsHub'), { harness: true, model: false, effort: false }, { launch_mode: 'mindshub' }],
+      ['a model, with the harness whose menu it came from', () => pickModel(/^opus$/i), { harness: true, model: true, effort: false }, { model: 'opus', effort: 'low' }],
+      ['an effort alone', () => pickEffort('High'), { harness: false, model: false, effort: true }, { model: 'claude-sonnet-5-5', effort: 'high' }],
+    ])('go with a Start the coordinator prepares: %s', async (_label, pick, own, sent) => {
+      renderBox();
+      await fill('Fix the flaky login test');
+      await pick();
+      await waitFor(() => expect(startTip()).toContain(prepares));
+      await waitFor(() => expectTurnedOn(start()));
+      await userEvent.click(start());
+      await expectPrepared(idle.session_id);
+      expect(sentBody()).toMatchObject({ own_picks: own, pick: sent });
+    });
+
+    it('go with no Start whose picks are the box’s own, and with none that starts at once', async () => {
+      const view = renderBox();
+      await fill('Fix the flaky login test');
+      await userEvent.click(start());
+      await expectPrepared(idle.session_id);
+      expect(sentBody()).not.toHaveProperty('own_picks');
+      view.unmount();
+      openItem.mockReset();
+      vi.mocked(askCoordinator).mockClear();
+      vi.mocked(readCoordinator).mockRejectedValue(new Error('no coordinator read'));
+      vi.mocked(startCoordinator).mockRejectedValue(new Error('refused'));
+      renderBox();
+      await fill('Fix the flaky login test');
+      await pickEffort('High');
+      await userEvent.click(start());
+      await waitFor(() => expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.anything()));
+      expect(sentBody(1)).not.toHaveProperty('own_picks');
+    });
+
+    it('count an effort picked alone as no harness after a reload', async () => {
+      vi.mocked(readStartPrefill).mockResolvedValue(testsRow);
+      const view = renderBox();
+      await fill('Fix the flaky login test');
+      await pickEffort('High');
+      view.unmount();
+      renderBox();
+      await waitFor(() => expectTurnedOn(start()));
+      await userEvent.click(start());
+      await expectPrepared(idle.session_id);
+      expect(sentBody()).toMatchObject({ own_picks: { harness: false, model: false, effort: true }, pick: { harness: 'codex_engine', effort: 'high' } });
+    });
+
+    it('drop from the new request when the sidecar finds no coordinator', async () => {
+      const made = vi.mocked(createStartWorkItem).getMockImplementation()!;
+      vi.mocked(createStartWorkItem).mockImplementation(async (request, signal, label) => {
+        if (request.coordinator_prepares) throw new NoCoordinatorRefused(label);
+        return made(request, signal, label);
+      });
+      renderBox();
+      await fill('Fix the flaky login test');
+      await pickEffort('High');
+      await userEvent.click(start());
+      await waitFor(() => expect(host.launch).toHaveBeenCalledWith('ask12', undefined, expect.anything()));
+      const [refused, sent] = vi.mocked(createStartWorkItem).mock.calls.map(([body]) => body);
+      expect(refused).toHaveProperty('own_picks');
+      expect(sent).not.toHaveProperty('own_picks');
+      expect(sent.pick).toEqual(refused.pick);
+    });
+
+    /* Beta's row is Opus 5.5 at Xhigh. Every harness the box offers starts in every project, so each pick stays. */
+    it.each<[string, () => Promise<void>, Partial<FactoryStartPick>, StartHarness | undefined]>([
+      ['a harness', () => pickHarness('Codex · your sign-in'), { harness: 'codex_tab', model: null, effort: null }, 'codex_tab'],
+      ['a sign-in', () => pickHarness('Claude · MindsHub'), { launch_mode: 'mindshub', model: 'claude-opus-5-5', effort: 'xhigh' }, 'claude_code'],
+      ['a model, with its harness', () => pickModel(/^opus$/i), { model: 'opus', effort: 'xhigh' }, 'claude_code'],
+      ['an effort', () => pickEffort('High'), { model: 'claude-opus-5-5', effort: 'high' }, undefined],
+      ['nothing, so the new project’s row fills all', async () => {}, { model: 'claude-opus-5-5', effort: 'xhigh' }, undefined],
+    ])('stay through a change of project, and the new project fills the rest: %s', async (_label, pick, sent, readFor) => {
+      const beta = { id: '37dbff03-92f1-47bb-a60f-d159f230efc9', name: 'beta' };
+      const betaRow: ResolvedStartPrefill = { ...docsRow, prefill: { ...docsRow.prefill, model: 'claude-opus-5-5', effort: 'xhigh' } };
+      vi.mocked(readStartPrefill).mockImplementation(async (project, _kind, _signal, harness) => harness === 'codex_tab' ? codexTab
+        : project === beta.id ? betaRow : docsRow);
+      render(<FactoryStartBox {...props} projects={[alpha, beta]} onOpenItem={openItem} />, { wrapper: ToastProvider });
+      await fill('Fix the flaky login test');
+      await pick();
+      await waitFor(() => expectTurnedOn(start()));
+      fireEvent.change(screen.getByRole('combobox', { name: 'Project' }), { target: { value: beta.id } });
+      await waitFor(() => expect(readStartPrefill).toHaveBeenLastCalledWith(beta.id, 'small_fix', expect.any(AbortSignal), readFor));
+      await waitFor(() => expectTurnedOn(start()));
+      await userEvent.click(start());
+      await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledOnce());
+      expect(sentBody()).toMatchObject({ project_id: beta.id, pick: sent });
+    });
   });
 
   it('with no coordinator running: starts it, then types the line once, after it starts', async () => {

@@ -361,6 +361,7 @@
       "conversation_unknown": "Cowork n’a jamais connu la conversation Codex de {agent}, il ne peut donc pas être rouvert. Envoyez vos notes au coordinateur.",
       "transcript_missing": "La transcription de {agent} est introuvable. Rouvrir la vérifie à nouveau une fois qu’elle est revenue, ou envoyez vos notes au coordinateur.",
       "branch_folder_removed": "Le dossier de la branche de {agent} a été supprimé, il ne peut donc pas être rouvert. Envoyez vos notes au coordinateur.",
+      "checkout_unavailable": "Le dossier de travail enregistré de {agent} est indisponible. Envoyez vos notes au coordinateur.",
       "branch_held": "{holder} détient la branche de {agent}, {agent} ne peut donc pas être rouvert. Envoyez vos notes au coordinateur.",
       "branch_held_unnamed": "Un autre agent détient la branche de {agent}, {agent} ne peut donc pas être rouvert. Envoyez vos notes au coordinateur.",
       "harness_missing": "L’environnement de {agent} n’est pas installé sur cet ordinateur, {agent} ne peut donc pas être rouvert. Envoyez vos notes au coordinateur."
@@ -373,6 +374,7 @@
       "conversation_unknown": "Cowork n’a jamais connu la conversation Codex de {agent}, il ne peut donc pas être rouvert. Résolvez l’envoi ou remettez ses notes dans le panier.",
       "transcript_missing": "La transcription de {agent} est introuvable. Rouvrir la vérifie à nouveau une fois qu’elle est revenue. Résolvez l’envoi ou remettez ses notes dans le panier.",
       "branch_folder_removed": "Le dossier de la branche de {agent} a été supprimé, il ne peut donc pas être rouvert. Résolvez l’envoi ou remettez ses notes dans le panier.",
+      "checkout_unavailable": "Le dossier de travail enregistré de {agent} est indisponible. Résolvez l’envoi ou remettez ses notes dans le panier.",
       "branch_held": "{holder} détient la branche de {agent}, {agent} ne peut donc pas être rouvert. Résolvez l’envoi ou remettez ses notes dans le panier.",
       "branch_held_unnamed": "Un autre agent détient la branche de {agent}, {agent} ne peut donc pas être rouvert. Résolvez l’envoi ou remettez ses notes dans le panier.",
       "harness_missing": "L’environnement de {agent} n’est pas installé sur cet ordinateur, {agent} ne peut donc pas être rouvert. Résolvez l’envoi ou remettez ses notes dans le panier."

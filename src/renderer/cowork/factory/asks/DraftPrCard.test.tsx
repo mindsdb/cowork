@@ -1,6 +1,7 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DRAFT_PR_MISSING, type DraftPrMissing } from '../../../../shared/factory-contract';
 import { changeLocale } from '../../../lib/i18n';
 import { FactoryAskCard } from './FactoryAskCard';
 import { FactoryAskCards } from './FactoryAskCards';
@@ -228,6 +229,32 @@ describe('a draft PR card', () => {
     expect(paragraphsOf(container)).toEqual(BODY_PARAGRAPHS);
     expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
   });
+});
+
+describe('an allowed draft PR that opened no PR', () => {
+  const REASON = 'The sidecar\u2019s own words.';
+  const CONTENTS = 'Not pushed: this project\u2019s GitHub connection can\u2019t push to mindsdb/cowork. Its account needs write access to the'
+    + ' repository, and its token needs Contents: Read and write, or the repo scope.';
+  const failed = (missing: DraftPrMissing | null) => draftPrAsk('draft', { state: 'answered', decision: 'allow_once',
+    answered_at: '2026-12-02T11:05:00Z', closed_at: '2026-12-02T11:05:00Z', grant: DRAFT_PR_GRANT }, { failure: { missing, reason: REASON } });
+
+  it('names the missing permission in place of the line that nothing reached GitHub yet', () => {
+    render(list([failed('contents')]));
+    expect(screen.getByRole('note')).toHaveTextContent(CONTENTS);
+    expect(screen.queryByText(AGENT_LINE)).toBeNull();
+  });
+
+  it.each([...DRAFT_PR_MISSING.map(missing => [missing, REASON] as const), [null, ''] as const])(
+    'says what %s lacks in its History row', (missing, hidden) => {
+      render(<div role="list"><FactoryAskCard layout="history" ask={failed(missing)} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal}
+        announce={false} /></div>);
+      const note = screen.getByRole('listitem').querySelector('.factory-answer__note')!;
+      if (missing === null) expect(note).toHaveTextContent(`No PR opened: ${REASON}`);
+      else {
+        expect(note.textContent).not.toContain(hidden);
+        expect(note).toHaveTextContent(/^(No PR opened|Not pushed|Pushed, but no PR opened): .*\bmindsdb\b|^No PR opened: GitHub no longer accepts/);
+      }
+    });
 });
 
 describe('a draft PR ask in the History', () => {

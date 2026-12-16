@@ -96,7 +96,8 @@ import { createTrayTyping, createTypingTurns } from './tray-send';
  *   between them, `/` and `!` drafts, shell mode, recalled and undone lines,
  *   words a stopped send left, vim mode, prompts queued before a menu or still
  *   queued at an Esc, lines Ctrl+S put aside, dialogs the writer's hooks
- *   opened and the hooks that close them, a digit that answered a dialog,
+ *   opened and the hooks that close them, the keys a dialog took once it
+ *   closes, a digit that answered a dialog,
  *   keys typed while a tool the user allowed runs, the transcript view,
  *   Shift+Tab and Ctrl+T, Esc while the writer's turn still runs and after an
  *   Esc stopped it, and a StopFailure, each with cases that must hold and
@@ -236,10 +237,6 @@ const RULE_FALSE_HOLDS: Readonly<Record<string, RuleReason>> = {
   E3: {
     reason: 'input_not_clear',
     why: 'Up recalls a line the counter never saw, with its entry\'s mode, which a double Esc may leave on',
-  },
-  G3: {
-    reason: 'input_not_clear',
-    why: 'while the hooks say a dialog is open, a key other than a lone digit, Enter or Esc may have reached the input instead, since no hook says when the answer came; Down there moves the dialog\'s selection or steps through history',
   },
 };
 

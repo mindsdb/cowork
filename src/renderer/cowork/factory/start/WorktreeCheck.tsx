@@ -73,10 +73,15 @@ const REFUSAL_KEYS: Readonly<Record<string, string>> = {
   no_remote_repository: 'noRemote',
 };
 
+/* A worktree_held refusal's detail is the holders' session names (held_by,
+   as reacquireWorktree in desktop main's launch-client.ts passes it). */
 export function useRefusalText() {
   const { t } = useTranslation('factory');
+  const snapshot = useInboxSnapshot();
   return (refusal: WorktreeCallRefused) => isWorktreesFolderUnavailable(refusal.error)
-    ? t(`worktreesFolder.${refusal.error}`) : t(`worktree.refused.${REFUSAL_KEYS[refusal.error] ?? 'other'}`, { agent: refusal.detail ?? '' });
+    ? t(`worktreesFolder.${refusal.error}`) : t(`worktree.refused.${REFUSAL_KEYS[refusal.error] ?? 'other'}`, {
+      agent: refusal.error === 'worktree_held' && refusal.detail ? holderNames(t, snapshot, refusal.detail) : refusal.detail ?? '',
+    });
 }
 
 /* A busy holder that never turns idle on its own: the one holder is a Codex
@@ -108,14 +113,14 @@ export function WorktreeCheck({ call, agent, onHolderEnded }: {
 }) {
   const { t, i18n } = useTranslation('factory');
   const refusalText = useRefusalText();
-  const sessions = useInboxSnapshot()?.sessions ?? [];
+  const snapshot = useInboxSnapshot();
   if (call === undefined) return null;
   if (call.kind === 'unreachable') return <p className="factory-launch-checks__check" data-level="warning" role="status">{t('worktree.checkFailed')}</p>;
   if (call.kind === 'refused') return <p className="factory-launch-checks__check" data-level="refusal" role="alert">{refusalText(call)}</p>;
   const preview = call.value;
   const list = new Intl.ListFormat(i18n.language, { type: 'conjunction' });
   const ports = Object.entries(preview.ports).map(([name, port]) => `${name} ${port}`);
-  const heldBy = preview.held_by && holderNames(t, sessions, preview.held_by);
+  const heldBy = preview.held_by && holderNames(t, snapshot, preview.held_by);
   const holder = preview.held_by && (preview.holder_busy ? 'worktree.busy' : preview.holder_background ? 'worktree.background' : 'worktree.idle');
   return <div className="factory-launch-checks [overflow-wrap:anywhere]" aria-live="polite">
     {ports.length > 0 && <p className="factory-launch-checks__check">{t('worktree.ports', { ports: list.format(ports) })}</p>}
@@ -148,7 +153,7 @@ export function ReclaimWorktree({ sessionId, name, call, refresh }: {
   const { t } = useTranslation('factory');
   const { t: agents } = useTranslation('factoryAgents');
   const folderRefusalText = useRefusalText();
-  const sessions = useInboxSnapshot()?.sessions ?? [];
+  const snapshot = useInboxSnapshot();
   const refusalText = (refusal: WorktreeCallRefused) => refusal.error === ENGINE_RECORDS_DELETED
     ? agents('chat.recordsDeleted', { name }) : folderRefusalText(refusal);
   const [pending, setPending] = useState(false);
@@ -157,7 +162,7 @@ export function ReclaimWorktree({ sessionId, name, call, refresh }: {
   if (call.kind === 'unreachable') return <p role="status">{t('worktree.reconnecting')}</p>;
   if (call.kind === 'refused') return <p role="alert">{refusalText(call)}</p>;
   const state = call.value;
-  const heldBy = state.held_by && holderNames(t, sessions, state.held_by);
+  const heldBy = state.held_by && holderNames(t, snapshot, state.held_by);
   if (endsOnlyByEndAgent(state)) return <p>
     <span role="status">{t('worktree.resumeCodexHolder', { holder: heldBy })}</span>
     <EndHolder holder={state} onEnded={refresh} />

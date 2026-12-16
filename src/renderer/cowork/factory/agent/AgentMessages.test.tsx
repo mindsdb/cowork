@@ -160,6 +160,23 @@ describe('the Messages tab', () => {
     expect(await screen.findByText(/Build and Review messaged each other 3 times/)).toBeVisible();
   });
 
+  it.each([
+    ['the list names', 'build-second'], ['only an older page names', 'review'],
+  ])('tells two Builds of a stopped loop apart when its sender is one %s', async (_, listed) => {
+    const item = '8cb51212-0000-4000-8000-000000000012';
+    const build = agent('build', item, { name: 'build-8cb51212', unread_mail: 2, mail_badge: 'loop_stopped' });
+    const second = agent('build-second', item, { name: 'build-8cb51212-b' });
+    const review = agent('review', item, { name: 'review-8cb51212', flow_agent: 'review' });
+    const from = listed === 'review' ? review : second;
+    read.mockResolvedValue(result([{ ...message, from_session: from.session_id, from_name: from.name, to_name: build.name }],
+      { loop_sender: { name: second.name } }));
+    render(<InboxSnapshotProvider value={snapshot({ sessions: [build, second, review] })}>
+      <AgentMessages {...props} name={build.name} agent={build} />
+    </InboxSnapshotProvider>);
+    expect(await screen.findByText(/^Build and Build 2 messaged each other 3 times/)).toBeVisible();
+    expect(screen.getByRole('button', { name: listed === 'review' ? /From Review/ : /From Build 2/ })).toBeVisible();
+  });
+
   it('keeps the current conversation separate from a late read of another session', async () => {
     let finish!: (answer: ReturnType<typeof result>) => void;
     read.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; })).mockResolvedValueOnce(result([]));

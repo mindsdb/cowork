@@ -146,10 +146,11 @@ const BLOCKS_BODY = [
 export function trayFixture(params: URLSearchParams): TrayFixture | null {
   if (!params.has('tray')) return null;
   const delivery = params.get('tray') === 'delivery';
+  const missingCheckout = delivery && params.get('checkout') === 'missing';
   const seeded = params.get('tray') === 'sends';
   const back = params.get('tray') === 'back';
   const thread = params.get('tray') === 'threads';
-  const notes: TrayNote[] = seeded || delivery ? [RETURNED_NOTE] : [];
+  const notes: TrayNote[] = seeded || (delivery && !missingCheckout) ? [RETURNED_NOTE] : [];
   let sends: TraySendRow[] = seeded ? seededSends(seededReason(params))
     : back ? [ANSWERED(), sendRow('send-open', 'next_step', 2, { note_count: OPEN_NOTES.length })] : [];
   if (delivery) {
@@ -157,7 +158,10 @@ export function trayFixture(params: URLSearchParams): TrayFixture | null {
     const answered = sendRow('send-answered', 'answered', 10, {
       intent: 'start_line', reply: proposal, answered_at: minutesAgo(9),
     });
-    sends = [answered, sendRow('send-stalled', 'needs_attention', 4, { to: 'writer', reason: 'writer_ended' })];
+    sends = missingCheckout ? [sendRow('send-proposed', 'proposed', 1, {
+      to: 'writer', harness: 'codex_engine', reason: 'checkout_unavailable',
+      reopen: { ask_id: 'reopen-writer', opened_seq: 4, go: 'open', off: 'checkout_unavailable' },
+    })] : [answered, sendRow('send-stalled', 'needs_attention', 4, { to: 'writer', reason: 'writer_ended' })];
     deliveryBridge = {
       send: async request => {
         const agent = request.to === 'coordinator' ? 'Coordinator' : WRITER.agent_name;
@@ -199,7 +203,9 @@ export function trayFixture(params: URLSearchParams): TrayFixture | null {
     if (url.pathname.endsWith('/factory/library/tray/notes')) {
       if (method !== 'POST') {
         const inTray = notes.filter(row => row.page_id === pageId);
-        const writer: TrayWriter = delivery ? { ...WRITER, harness: 'codex_engine', state: 'idle' } : WRITER;
+        const writer: TrayWriter = delivery ? {
+          ...WRITER, harness: 'codex_engine', state: missingCheckout ? 'stopped' : 'idle', closed_item_reopen: missingCheckout,
+        } : WRITER;
         const list: TrayNoteList = {
           notes: inTray, writer, coordinator: delivery ? {
             session_id: 'session-coordinator', agent_name: 'Coordinator', state: 'working', harness: 'anton',

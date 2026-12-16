@@ -1851,6 +1851,20 @@ describe('the "+" on a work item\'s bar', () => {
     expect(start).toHaveAttribute('aria-disabled', 'true');
   });
 
+  it("says the next step waits for the Linear ticket while Plan's Sign off left it due", async () => {
+    state.work_items[0] = { ...state.work_items[0], flow_step: 'start_work', takes_linear_ticket: true,
+      start_sign_off: { session_id: 'n1', linear_ticket_due: true } };
+    state.sessions = state.sessions.map(session => (session.session_id === 'n1'
+      ? { ...session, name: 'start-work-1', flow_agent: 'start_work' } : session));
+    const [opened, answered] = signedOff('n1');
+    events = [opened, { ...answered, data: { ...answered.data, continue_line: true, linear_ticket_due: true } }];
+    await linked();
+    const menu = await openMenu('Fix the flaky login test');
+    const start = await menu.findByRole('menuitem', { name: /^Start Build/ });
+    await waitFor(() => expect(start).toHaveTextContent('Start BuildAfter the Linear ticket'));
+    expect(start).toHaveAttribute('aria-disabled', 'true');
+  });
+
   it("posts the next step once Build is signed off and opens the work item's page at its Start ask, ending nothing", async () => {
     events = signedOff('i2');
     await linked();

@@ -8,7 +8,8 @@
    scrolls in its own box, so the card's buttons stay in view with no fill,
    with the card's own gap under the box and a fade at each edge that cuts
    it, and a next-agent card's fold of it takes no width from its words and
-   leaves the tray its cap. */
+   leaves the tray its cap. A Linear card keeps its buttons on that edge as a
+   draft PR card does, and breaks a word longer than its line. */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -256,6 +257,29 @@ describe('a draft PR card above the rows', () => {
   });
 });
 
+describe('a Linear card above the rows', () => {
+  it('keeps its buttons on the bottom edge of the box that scrolls the card, as a draft PR card does', () => {
+    expect(asks).toContain('.factory-ask--linear,\n.factory-ask--draft-pr { overflow: clip; }');
+    expect(asks).toContain('.factory-ask--linear .code-decision-tray__actions:last-child,\n.factory-ask--draft-pr .code-decision-tray__actions:last-child {');
+    const tray = declarations(asks, '.factory-ask--linear > .code-decision-tray');
+    expect(tray.get('max-height')).toBe('none');
+    expect(tray.get('overflow')).toBe('visible');
+  });
+
+  /* Details draws the same preview without the card's class, so these rules name the preview alone. */
+  it('breaks a word longer than the line, and takes no width from its words', () => {
+    expect(declarations(asks, '.factory-ask__linear-preview').get('overflow-wrap')).toBe('anywhere');
+    expect(declarations(asks, '.factory-ask__linear-frame').get('min-width')).toBe('0');
+  });
+
+  it('scrolls the preview in its own box, whose frame draws its focus ring', () => {
+    const preview = declarations(asks, '.factory-ask--linear .factory-ask__linear-preview');
+    expect(preview.get('overflow')).toBe('auto');
+    expect(preview.get('overscroll-behavior')).toBe('contain');
+    expect(asks).toContain('.factory-ask__linear-frame:has(> .factory-ask__linear-preview:focus-visible),\n.factory-ask__summary-frame');
+  });
+});
+
 /* The tray of a card whose sign-off box sits right in its body, under the
    question, and not a fold's box, which sits under the Start box. */
 const SIGN_OFF_TRAY = '.factory-ask:has(> .code-decision-tray > .factory-ask__body > .factory-ask__summary-frame) > .code-decision-tray';
@@ -319,11 +343,11 @@ describe("a hand-off's text on its card", () => {
      ring of the box the keyboard focused to scroll. */
   it('fades each edge that cuts the text, and draws the focus ring on its frame', () => {
     for (const edge of ['is-cut-end', 'is-cut-start', 'is-cut-start.is-cut-end']) {
-      expect(declarations(asks, `:is(.factory-ask__plan, .factory-ask__summary).${edge}`).get('mask-image')).toMatch(/^linear-gradient\(/);
+      expect(declarations(asks, `:is(.factory-ask__plan, .factory-ask__summary, .factory-ask__linear-preview).${edge}`).get('mask-image')).toMatch(/^linear-gradient\(/);
     }
     expect(declarations(asks, '.factory-ask__summary-frame').get('min-width')).toBe('0');
     expect(declarations(asks, '.factory-ask__summary-frame:has(> .factory-ask__summary:focus-visible)').get('outline')).toBe('2px solid var(--accent)');
-    expect(declarations(asks, ':is(.factory-ask__plan, .factory-ask__summary):focus-visible').get('outline')).toBe('none');
+    expect(declarations(asks, ':is(.factory-ask__plan, .factory-ask__summary, .factory-ask__linear-preview):focus-visible').get('outline')).toBe('none');
   });
 
   /* Every Factory card's tray zeroes its paragraphs' margins, which left

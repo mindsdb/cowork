@@ -283,8 +283,14 @@
  * - A dialog the writer's hooks opened (a permission ask, a teammate's
  *   permission ask, an elicitation, or their notifications) reads as
  *   `dialog`. While it is open, a digit, Enter or Esc alone in its chunk
- *   answers it and stays out of the line, and any other key, or Esc Esc, may
- *   have gone to it (`dialog`). A digit that answered it also leaves the run
+ *   answers it and stays out of the line. Any other key, or Esc Esc, went to
+ *   it, as Down to pick "No" or Tab and the words of its feedback, or
+ *   reached the prompt before it drew. Once it closes, those keys read as
+ *   `dialog` only where no screen check follows the read
+ *   (SendContext.screenGated): the screen shows what they left in the box.
+ *   A control key the counter can't follow, such as Ctrl+X, whose pending
+ *   chord no screen shows, reads as `dialog` until a confirmed submit, as a
+ *   key does outside a dialog. A digit that answered it also leaves the run
  *   an Enter's digest reads, so the prompt the user types next can still
  *   confirm. Claude Code draws a dialog some time after its hook and puts
  *   keys typed before that in the prompt, so each digit onto a line that
@@ -368,7 +374,8 @@
  * (agent-list.ts, landed with ENG-4531) afresh before it types: a row that
  * waits on the user, or reads busy what the sidecar answered idle, holds the
  * send. The only way back from not clear is a prompt the user submits in the
- * tab that the writer's hooks report. An Esc whose screen couldn't be read,
+ * tab that the writer's hooks report, apart from the keys a closed dialog
+ * took, which a screen check reads instead. An Esc whose screen couldn't be read,
  * as in a tab with no mirror, reads as `taken_back` in a turn that showed
  * something too. A pasted prompt reaches the prompt hook
  * wrapped, so its Enter never confirms. An AskUserQuestion's
@@ -461,6 +468,12 @@ export interface SendContext {
      pause dropped are gone, so a pause of factory-m0's then holds
      nothing. */
   readonly screenIdleClear: boolean;
+  /* The caller reads the tab's screen for this send and types only where
+     it reads clear (claude-screen.ts's `clear` verdict), as tray-send.ts's
+     typeInto and agent-stop.ts's typeStopPrompt do. Keys that went to a
+     dialog, or reached the prompt before it drew, then hold nothing once
+     it closes: the screen shows any they left in the box. */
+  readonly screenGated: boolean;
 }
 
 /* What promptInput reads beyond the keys: the send's context, and the
@@ -577,7 +590,10 @@ export interface RedirectCounter {
      the Enter may not have submitted Cowork's words. */
   coworkEnterRefused(sessionId: string): void;
   /* A hook the session's Claude Code ran, as the hook relay saw it. One that
-     opens a dialog counts as a key for keysSince. A PreToolUse marks a tool
+     opens a dialog counts as a key for keysSince, and so does one that
+     closes the last open dialog when some dialog it closed was one no key
+     closes (a question, a plan, an elicitation, a teammate's ask, or a
+     PermissionRequest whose tool the hook didn't name). A PreToolUse marks a tool
      pending (toolPending) and answers the receipt of Cowork's Enter on its
      way to the session's pty, if any (coworkEnterSent), which the relay
      awaits before it answers the hook; every other hook answers null.
@@ -658,6 +674,8 @@ interface OpenDialog {
   /* The pending mark of the call a PermissionRequest asks for, which the
      dialog's close clears (toolPending). */
   readonly mark: ToolMark | null;
+  /* The key that answers the dialog closes it (closesAtKey). */
+  readonly closesAtKey: boolean;
 }
 
 /* A tool call between its PreToolUse and its end (toolPending): the ids its
@@ -841,6 +859,9 @@ interface Reading {
   /* Ctrl+S may have put a line aside, which the next submit puts back. */
   stash: boolean;
   dialog: boolean;
+  /* A key went to an open dialog, or reached the prompt before the dialog
+     drew, where the screen shows what it left. */
+  dialogKeys: boolean;
   /* How many answering keys the open dialog takes before it closes: one for
      each PermissionRequest that a key closes. Null when only a hook closes
      it. */
@@ -1793,6 +1814,7 @@ function escTakesBack(reading: Reading, event: Extract<PromptEvent, { kind: 'esc
    after it. `prompt` is the recent prompt that confirms the submit, if any. */
 function submitted(reading: Reading, prompt: RecentPrompt | null): void {
   reading.dirty = null;
+  reading.dialogKeys = false;
   reading.line = emptyLine();
   reading.alt = null;
   reading.soloPrefix = 0;
@@ -1897,7 +1919,7 @@ function pairsWith(events: readonly PromptEvent[], first: PairableEsc, second: P
 function readEscEsc(reading: Reading, first: PairableEsc, second: PairableEsc): void {
   const lines = linesOf(reading);
   if (lines.some(isSlashLine)) makeDirty(reading, 'command');
-  else if (reading.dialog) makeDirty(reading, 'dialog');
+  else if (reading.dialog) reading.dialogKeys = true;
   else if (lines.some((line) => ENDS_ON_PICKER_TOKEN.test(line.text))) makeDirty(reading, 'menu');
   else if (reading.unconfirmed) makeDirty(reading, 'taken_back');
   else if (lines.some(holdsOnlyCoworkWords)) makeDirty(reading, 'cowork_words');
@@ -1950,7 +1972,9 @@ function readSubmit(reading: Reading, event: Extract<PromptEvent, { kind: 'enter
     return;
   }
   if (event.kind === 'cowork_enter') makeDirty(reading, 'cowork_words');
-  if (reading.dirty === null) {
+  /* Keys that went to an open dialog left the line, so an Enter there
+     submits a line only a recent prompt confirms. */
+  if (reading.dirty === null && !(reading.dialog && reading.dialogKeys)) {
     const enter = readTrackedEnter(reading);
     if (enter === 'submit') submitted(reading, prompt);
     if (enter !== 'not_clear') return;
@@ -1995,7 +2019,10 @@ function readDialog(reading: Reading, event: Extract<PromptEvent, { kind: 'dialo
    2.1.337 puts the keys typed before that in the prompt, so each digit onto a
    line that holds only the solo prefix reads as a solo key there too. An Esc
    that answers a dialog takes no queued prompt back; only a submit no recent
-   prompt confirms makes it read as `taken_back`. */
+   prompt confirms makes it read as `taken_back`. Any other key leaves what
+   the screen shows once the dialog closes (dialogKeys), except a control key
+   the log can't follow (`edit`), such as Ctrl+X, whose pending chord no
+   screen shows. */
 function readDialogKey(reading: Reading, event: PromptEvent): void {
   if (event.kind === 'text' && event.alone && DIGIT.test(event.text)) {
     if (reading.dirty === null && reading.soloPrefix === reading.line.text.length) addToLine(reading, event);
@@ -2005,8 +2032,10 @@ function readDialogKey(reading: Reading, event: PromptEvent): void {
     answerDialog(reading);
   } else if (event.kind === 'enter' && event.alone) {
     answerDialog(reading);
-  } else {
+  } else if (event.kind === 'dirty_key' && event.cause === 'edit') {
     makeDirty(reading, 'dialog');
+  } else {
+    reading.dialogKeys = true;
   }
 }
 
@@ -2112,7 +2141,7 @@ function readPrompt(events: readonly PromptEvent[], context: PromptContext): Pro
   const confirmed = confirmedSubmits(events, context.recentPrompts);
   const vim = context.editorMode !== 'normal';
   const reading: Reading = {
-    dirty: null, line: emptyLine(), alt: null, soloPrefix: 0, stash: false, dialog: false, keyAnswers: null,
+    dirty: null, line: emptyLine(), alt: null, soloPrefix: 0, stash: false, dialog: false, dialogKeys: false, keyAnswers: null,
     unconfirmed: false, queueUntil: -Infinity, bypassLaunch: context.permissionMode === BYPASS_PERMISSIONS,
   };
   /* The latest Esc a later one may pair with. An Esc an Interrupt reported
@@ -2143,6 +2172,7 @@ function readPrompt(events: readonly PromptEvent[], context: PromptContext): Pro
   }
   if (reading.dialog) return notClear('dialog');
   if (reading.dirty !== null) return notClear(reading.dirty);
+  if (reading.dialogKeys && !context.screenGated) return notClear('dialog');
   const lines = linesOf(reading);
   if (lines.some(isSlashLine)) return notClear('command');
   if (lines.some(holdsCoworkWords)) return notClear('cowork_words');
@@ -2365,8 +2395,9 @@ export function createRedirectCounter(deps: RedirectCounterDeps): RedirectCounte
       /* Claude Code's reminder of a permission dialog on screen. */
       if (log.dialogs.length > 0 && hook.notificationType === PERMISSION_NOTIFICATION) return;
       const question = hook.toolName !== null && MULTI_ANSWER_TOOLS.has(hook.toolName);
-      log.dialogs.push({ owner: dialogOwner(hook), call: hook.toolCall, question, at, tool: hook.toolName, mark });
-      logEvent(log, { kind: 'dialog', open: true, closesAtKey: closesAtKey(hook) });
+      const atKey = closesAtKey(hook);
+      log.dialogs.push({ owner: dialogOwner(hook), call: hook.toolCall, question, at, tool: hook.toolName, mark, closesAtKey: atKey });
+      logEvent(log, { kind: 'dialog', open: true, closesAtKey: atKey });
       return;
     }
     if (log.dialogs.length === 0) return;
@@ -2377,7 +2408,14 @@ export function createRedirectCounter(deps: RedirectCounterDeps): RedirectCounte
       warnNearCoworkEnter(sessionId, log, at, dialog.tool);
       clearMark(sessionId, dialog.mark);
     }
-    if (log.dialogs.length === 0) logEvent(log, { kind: 'dialog', open: false, closesAtKey: false });
+    if (log.dialogs.length > 0) return;
+    logEvent(log, { kind: 'dialog', open: false, closesAtKey: false });
+    /* A dialog no key closes holds the prompt until this hook, so its close
+       counts as a key for keysSince, as its open does: a send queue that
+       trusts a hold until a key comes reads the prompt again. A dialog its
+       answering key closed counts no key here, so a typing that started
+       after that key goes on. */
+    if (closed.some((dialog) => !dialog.closesAtKey)) lastKey.set(sessionId, ++marks);
   }
 
   /* Cowork's Enter opens every watch of the session. */
