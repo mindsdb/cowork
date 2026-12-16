@@ -1066,7 +1066,9 @@ it("shows a Start work draft of 60,000 characters whole on the sign-off's card, 
 
   render(<div role="list"><FactoryAskCard layout="history" ask={{ ...draft, state: 'answered', decision: 'sign_off', closed_at: '2026-12-01T09:31:00Z' }}
     onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} announce={false} /></div>);
-  const history = await openDetails();
+  /* A History row is no open ask's row, so its own Details button opens the popup. */
+  await userEvent.click(within(screen.getByRole('listitem')).getByRole('button', { name: /^Details / }));
+  const history = within(await screen.findByRole('dialog'));
   expect(shown(history)).toEqual(steps);
 });
 
