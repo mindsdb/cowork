@@ -116,13 +116,22 @@ export type { ScreenBlocker };
  *   line and which wraps to three rows or more under about 115 to 125
  *   columns, by the length of the config folder's path. Its rows are left
  *   out only when, joined, they read as its whole text, up to the CLAUDE.md
- *   at the end of the path, so a near miss of its words counts every row.
- *   Claude Code 2.1.348's footer pill for a background task ("· 1 shell")
- *   reads as `menu` while Down has moved focus to it from an empty box
- *   (TASK_PILL_FOCUSED): there Enter or a second Down opens the task's
- *   view, whose footer offers "x to stop". In the recordings, typed letters
- *   and a paste went into the box and took focus back, but no other key was
- *   tried there, so the screen holds until the box has focus again.
+ *   in a config folder Cowork launches a MindsHub tab with, so a near miss
+ *   of its words, a warning cut short, and a config folder of the user's
+ *   own count every row.
+ *   A footer focus doesn't read as `menu`: Claude Code 2.1.348's Down on an
+ *   empty box moves focus to the footer's pill for a background task ("· 1
+ *   shell"), whose "↓ to manage" turns into "enter to view tasks", and
+ *   there Enter or a second Down opens the task's view. The focus returns
+ *   to the box with the first typed key: in the recordings, a typed key, a
+ *   typed chunk and a bracketed paste each went into the box from the
+ *   focused pill. Cowork's first write is always its typed words or a paste
+ *   (terminal-typing.ts's typeMessage), it presses Ctrl+U only while the box
+ *   shows a start of its words (tray-send.ts's pressOutCoworkWords), and it
+ *   writes Enter only once the box shows all of them (checkTypedBox), so
+ *   the screen check needn't hold for the pill's focus. A teammate list
+ *   that Down focused still reads as `menu`, as above: no recording tried a
+ *   typed key there.
  * - `interrupting_enter`: Responsive mode's "enter to interrupt and send" in
  *   the footer, which Claude Code 2.1.337 shows only for a draft under a
  *   working turn: there Enter stops the writer's turn to send the message.
@@ -266,17 +275,24 @@ const TRAILING_BLANKS = /[\s\u00a0]+$/u;
    (footerRows). */
 const FOOTER_ROWS_MAX = 3;
 /* Claude Code 2.1.348's warning under the input when CLAUDE_CONFIG_DIR is
-   set, as a MindsHub tab sets it: its first row's start, its words up to
-   the config folder's path ("⚠ ~/.claude/CLAUDE.md and ~/.claude/rules no
-   longer load here because CLAUDE_CONFIG_DIR is set · to keep using
-   CLAUDE.md, add @~/.claude/CLAUDE.md to "), and the end of that path, the
-   folder's own CLAUDE.md. The path may hold blanks. Claude Code's strings
-   also hold "~/.claude/CLAUDE.md no longer loads", read here as the same
-   words without ~/.claude/rules. */
+   set, as a MindsHub tab sets it: its first row's start; each of its rows,
+   indented two blanks as the footer's notices are, where the @ file list
+   indents its rows four; its words up to the config folder's path ("⚠
+   ~/.claude/CLAUDE.md and ~/.claude/rules no longer load here because
+   CLAUDE_CONFIG_DIR is set · to keep using CLAUDE.md, add
+   @~/.claude/CLAUDE.md to ") and the path's start, `~` or `/`, since
+   Claude Code shortens a path under the home folder to `~`; and the end of
+   that path, the CLAUDE.md in a config folder Cowork launches a MindsHub
+   tab with: <account's data root>/claude-mindshub/<project id>
+   (coding-resume.ts's mindshubConfigDir, whose PROJECT_ID allows letters,
+   digits, `_` and `-`), or an earlier build's
+   <project>/.claude-mindshub/config (coding-workspace.ts's
+   legacyConfigDir). The path before those may hold blanks. */
 const CONFIG_DIR_WARNING = {
   first: '  ⚠ ~/.claude/',
-  words: /^⚠ ~\/\.claude\/CLAUDE\.md (?:and ~\/\.claude\/rules no longer load|no longer loads) here because CLAUDE_CONFIG_DIR is set · to keep using CLAUDE\.md, add @~\/\.claude\/CLAUDE\.md to /u,
-  end: /\/CLAUDE\.md$/u,
+  row: /^ {2}\S/u,
+  words: /^⚠ ~\/\.claude\/CLAUDE\.md and ~\/\.claude\/rules no longer load here because CLAUDE_CONFIG_DIR is set · to keep using CLAUDE\.md, add @~\/\.claude\/CLAUDE\.md to [~/]/u,
+  end: /\/(?:claude-mindshub\/[A-Za-z0-9_-]{1,128}|\.claude-mindshub\/config)\/CLAUDE\.md$/u,
 } as const;
 const VIM_INSERT = '-- INSERT --';
 const ESC_HINT = /esc again to clear/iu;
@@ -297,12 +313,6 @@ const TEAMMATE_LIST = {
   row: /^ {2}[⏺◯] \S/u,
   focused: [/^❯/u, /to select/iu, /enter to view/iu],
 } as const;
-/* Claude Code 2.1.348's footer while Down has moved focus from an empty box
-   to the footer's pill for a background task, as "· 1 shell" beside the
-   mode line: the pill's "↓ to manage" turns into "enter to view tasks". The
-   pill's inverse video doesn't reach the snapshot, which keeps only dim
-   (snapshotOf), so these words are the focus's only sign. */
-const TASK_PILL_FOCUSED = /enter to view tasks/iu;
 /* Claude Code's running-turn status row over the box: a spinner glyph, a
    blank, then words that end in an ellipsis, with the time and tokens after
    it in parentheses. */
@@ -570,27 +580,38 @@ export function readInputArea(screen: ScreenSnapshot): InputArea | null {
 }
 
 /* The footer's rows of text with the CLAUDE_CONFIG_DIR warning's rows left
-   out (CONFIG_DIR_WARNING), or all of them when those rows don't read as
-   its whole text. Claude Code wraps the warning at blanks and cuts a word
-   longer than a row, as a long path, where the row ends, then drops the
-   blanks at each row's edges. So from the row that starts it, its rows
-   joined with a blank read as its words up to the path, and joined with
-   nothing they end with the path's /CLAUDE.md. The first row where both
-   hold is its last, so a row after it always counts. */
+   out (CONFIG_DIR_WARNING), or all of them when no run of rows reads as its
+   whole text. Each row that starts as the warning does may start it, since
+   another notice can start the same way. */
 function withoutConfigDirWarning(rows: readonly string[]): readonly string[] {
-  const first = rows.findIndex((row) => row.startsWith(CONFIG_DIR_WARNING.first));
-  if (first === -1) return rows;
+  for (let first = 0; first < rows.length; first += 1) {
+    if (!rows[first].startsWith(CONFIG_DIR_WARNING.first)) continue;
+    const last = configDirWarningEnd(rows, first);
+    if (last !== null) return [...rows.slice(0, first), ...rows.slice(last + 1)];
+  }
+  return rows;
+}
+
+/* The last row of the CLAUDE_CONFIG_DIR warning that starts at row `first`,
+   or null when the rows from there don't read as its whole text. Claude
+   Code wraps the warning at blanks and cuts a word longer than a row, as a
+   long path, where the row ends, then drops the blanks at each row's
+   edges. So its rows joined with a blank read as its words up to the path,
+   and joined with nothing they end with the CLAUDE.md in Cowork's config
+   folder. The first row where both hold is its last, so a row after it
+   always counts. A row indented otherwise, as the @ file list's rows are,
+   ends the run. Joined after a path cut short, a row that names another
+   file, such as "+ docs/CLAUDE.md", doesn't end as Cowork's folder does. */
+function configDirWarningEnd(rows: readonly string[], first: number): number | null {
   let spaced = '';
   let joined = '';
-  for (let y = first; y < rows.length; y += 1) {
+  for (let y = first; y < rows.length && CONFIG_DIR_WARNING.row.test(rows[y]); y += 1) {
     const text = rows[y].trim();
     spaced = y === first ? text : `${spaced} ${text}`;
     joined += text;
-    if (CONFIG_DIR_WARNING.words.test(spaced) && CONFIG_DIR_WARNING.end.test(joined)) {
-      return [...rows.slice(0, first), ...rows.slice(y + 1)];
-    }
+    if (CONFIG_DIR_WARNING.words.test(spaced) && CONFIG_DIR_WARNING.end.test(joined)) return y;
   }
-  return rows;
+  return null;
 }
 
 /* The footer's rows that count toward FOOTER_ROWS_MAX: every row of text
@@ -697,7 +718,6 @@ function verdictOf(area: InputArea, cols: number, editorMode: EditorMode): Scree
   if (area.below.some((row) => DIALOG_MARKERS.some((marker) => marker.test(row)))) return { kind: 'blocked', blocker: 'dialog' };
   if (area.below.some((row) => HISTORY_SEARCH.test(row))) return { kind: 'blocked', blocker: 'menu' };
   if (focusedTeammateList(area.below)) return { kind: 'blocked', blocker: 'menu' };
-  if (area.below.some((row) => TASK_PILL_FOCUSED.test(row))) return { kind: 'blocked', blocker: 'menu' };
   if (footerRows(area.below).length > FOOTER_ROWS_MAX) return { kind: 'blocked', blocker: 'menu' };
   if (promptHooksRowOver(area.above)) return { kind: 'blocked', blocker: 'prompt_hooks' };
   if (area.below.some((row) => ESC_HINT.test(row))) return { kind: 'blocked', blocker: 'esc_hint' };

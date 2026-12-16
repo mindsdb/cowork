@@ -8,12 +8,17 @@ import type { EditorMode } from '../../src/main/factory/redirects';
 import type { TrayScreenTurn } from '../../src/shared/factory-contract';
 
 /*
- * Claude Code 2.1.337's screens for the screen check's tests
- * (src/main/factory/claude-screen.ts).
+ * Claude Code's screens for the screen check's tests
+ * (src/main/factory/claude-screen.ts), from two sets of recordings, each
+ * with its own manifest in src/main/factory/__fixtures__/ and its fixtures
+ * in __fixtures__/claude-screens/.
  *
- * Each fixture in src/main/factory/__fixtures__/claude-screens/ is the raw pty
- * output of one launch of the installed claude, recorded through tmux's
- * pipe-pane in a private tmux server (--setting-sources project,local,
+ * claude-screens.json (SCREEN_MANIFEST) pins Claude Code 2.1.337: 208
+ * states in 21 recorded launches, one of them Claude Code 2.1.349's pickers
+ * (below), 6 screens of captured text, and 54 take-back keys in 6 launches.
+ * Each of its .ansi fixtures but pickers-2.1.349.ansi is the raw pty output
+ * of one launch of the installed claude, recorded through tmux's pipe-pane
+ * in a private tmux server (--setting-sources project,local,
  * --strict-mcp-config, Haiku, a scratch project), cut after its last kept
  * state, with the scratch folder's path replaced by one of the same length.
  * claude-screens.json gives each state's byte offset and its truth: `clear`
@@ -66,6 +71,28 @@ import type { TrayScreenTurn } from '../../src/shared/factory-contract';
  * attributes. A state's `check` gives the screen check's answer where it
  * differs from the truth, so a test can count the check's wrong answers both
  * ways.
+ *
+ * claude-screens-2.1.348.json (SCREEN_MANIFEST_348) pins Claude Code
+ * 2.1.348: 3 launches with 50 states and 37 key draws, recorded on 16 Dec
+ * 2026 through a Python pty that answered the terminal's queries as
+ * xterm.js 5.5 does, with the hosted tab's added variables (its `how` gives
+ * the flags), each launch in a fresh scratch project, cut after its last
+ * kept state, with the scratch folder's path replaced by one of the same
+ * length. Each offset is the end of a frame Claude Code drew.
+ * c348-trust-keys-100x30.ansi (auto mode) and c348-trust-keys-120x32.ansi
+ * (manual mode) answer the folder trust dialog with Down then Enter, press
+ * Down, Up, Ctrl+R and Ctrl+_ on the empty box with no panel under it, run
+ * a turn that leaves a background shell running, and press Down on the
+ * empty box, which moves focus to the footer's pill for the shell, then a
+ * typed key, Enter, Up, a second Down and Esc there.
+ * c348-pill-focus-100x30.ansi recalls the prompt with Up under a running
+ * turn, and with the pill focused tries a typed chunk, a bracketed paste,
+ * Up, a second Down and Ctrl+R. The manifest gives each state as
+ * claude-screens.json does, with each launch's --permission-mode, and its
+ * `key_draws` give each Down, Up, Ctrl+R and Ctrl+_, which the key log
+ * (redirects.ts) records as a `recalled` dirty key: the frame end right
+ * before the key, and each frame end after it that changed the screen,
+ * with its time since the key.
  */
 
 export interface ScreenAnswer {
@@ -91,19 +118,20 @@ interface FixtureState extends ScreenAnswer {
   readonly message?: readonly ScreenMessagePart[];
 }
 
-interface FixtureSession {
+/* A fixture file in claude-screens/ and the terminal it was recorded in:
+   its size and the launch's editor mode. */
+interface RecordedTerminal {
   readonly file: string;
   readonly cols: number;
   readonly rows: number;
   readonly editor_mode: EditorMode;
+}
+
+interface FixtureSession extends RecordedTerminal {
   readonly states: readonly FixtureState[];
 }
 
-interface CapturedText extends ScreenAnswer {
-  readonly file: string;
-  readonly cols: number;
-  readonly rows: number;
-  readonly editor_mode: EditorMode;
+interface CapturedText extends RecordedTerminal, ScreenAnswer {
   readonly label: string;
   readonly check?: ScreenAnswer;
 }
@@ -121,11 +149,7 @@ interface FixtureTakeBackKey {
   readonly message: readonly ScreenMessagePart[];
 }
 
-interface TakeBackKeySession {
-  readonly file: string;
-  readonly cols: number;
-  readonly rows: number;
-  readonly editor_mode: EditorMode;
+interface TakeBackKeySession extends RecordedTerminal {
   readonly keys: readonly FixtureTakeBackKey[];
 }
 
@@ -134,6 +158,39 @@ interface Manifest {
   readonly sessions: readonly FixtureSession[];
   readonly captured_text: readonly CapturedText[];
   readonly take_back_keys: readonly TakeBackKeySession[];
+}
+
+/* A Claude Code 2.1.348 launch: its states, and its --permission-mode,
+   where `default` is manual mode. */
+interface FixtureSession348 extends FixtureSession {
+  readonly permission_mode: 'auto' | 'default';
+}
+
+/* A frame end after a recorded key, and its time since the key's write to
+   the pty. */
+interface KeyFrame {
+  readonly ms: number;
+  readonly offset: number;
+}
+
+/* A key the key log records as a `recalled` dirty key, recorded on Claude
+   Code 2.1.348: the frame end right before it, and each frame end after it
+   that changed the screen. */
+interface KeyDraw {
+  readonly label: string;
+  readonly key: 'down' | 'up' | 'ctrl_r' | 'ctrl_underscore';
+  readonly before: number;
+  readonly after: readonly KeyFrame[];
+}
+
+interface KeyDrawSession extends RecordedTerminal {
+  readonly keys: readonly KeyDraw[];
+}
+
+interface Manifest348 {
+  readonly claude_code: string;
+  readonly sessions: readonly FixtureSession348[];
+  readonly key_draws: readonly KeyDrawSession[];
 }
 
 export type TakeBackKeyName = 'esc' | 'ctrl_c' | 'up' | 'ctrl_p';
@@ -159,6 +216,7 @@ export interface FixtureScreen {
 const DIR = join(__dirname, '..', '..', 'src', 'main', 'factory', '__fixtures__');
 
 export const SCREEN_MANIFEST = JSON.parse(readFileSync(join(DIR, 'claude-screens.json'), 'utf8')) as Manifest;
+export const SCREEN_MANIFEST_348 = JSON.parse(readFileSync(join(DIR, 'claude-screens-2.1.348.json'), 'utf8')) as Manifest348;
 
 /* The screen a headless terminal of the pty host's options shows after `data`. */
 export function renderScreen(cols: number, rows: number, data: Uint8Array | string): Promise<ScreenSnapshot> {
@@ -171,18 +229,23 @@ export function renderScreen(cols: number, rows: number, data: Uint8Array | stri
   });
 }
 
+/* One launch's states, each replayed from the launch's start. */
+async function replaySession(session: FixtureSession): Promise<FixtureScreen[]> {
+  const out: FixtureScreen[] = [];
+  const raw = readFileSync(join(DIR, 'claude-screens', session.file));
+  for (const state of session.states) {
+    out.push({
+      label: state.label, editorMode: session.editor_mode, truth: state, turn: state.turn, check: state.check ?? state,
+      key: state.key, takeBack: state.take_back, message: state.message,
+      screen: await renderScreen(session.cols, session.rows, raw.subarray(0, state.offset)),
+    });
+  }
+  return out;
+}
+
 async function replayAll(): Promise<FixtureScreen[]> {
   const out: FixtureScreen[] = [];
-  for (const session of SCREEN_MANIFEST.sessions) {
-    const raw = readFileSync(join(DIR, 'claude-screens', session.file));
-    for (const state of session.states) {
-      out.push({
-        label: state.label, editorMode: session.editor_mode, truth: state, turn: state.turn, check: state.check ?? state,
-        key: state.key, takeBack: state.take_back, message: state.message,
-        screen: await renderScreen(session.cols, session.rows, raw.subarray(0, state.offset)),
-      });
-    }
-  }
+  for (const session of SCREEN_MANIFEST.sessions) out.push(...await replaySession(session));
   for (const captured of SCREEN_MANIFEST.captured_text) {
     const text = readFileSync(join(DIR, 'claude-screens', captured.file), 'utf8').replace(/\n$/, '');
     out.push({
@@ -195,7 +258,7 @@ async function replayAll(): Promise<FixtureScreen[]> {
 
 let replayed: Promise<FixtureScreen[]> | null = null;
 
-/* Every recorded state, replayed once per test file. */
+/* Every state claude-screens.json gives, replayed once per test file. */
 export function fixtureScreens(): Promise<readonly FixtureScreen[]> {
   replayed ??= replayAll();
   return replayed;
@@ -205,6 +268,49 @@ export async function fixtureScreen(label: string): Promise<FixtureScreen> {
   const found = (await fixtureScreens()).find((screen) => screen.label === label);
   if (!found) throw new Error(`no Claude Code screen fixture ${label}`);
   return found;
+}
+
+async function replay348(): Promise<FixtureScreen[]> {
+  const out: FixtureScreen[] = [];
+  for (const session of SCREEN_MANIFEST_348.sessions) out.push(...await replaySession(session));
+  return out;
+}
+
+let replayed348: Promise<FixtureScreen[]> | null = null;
+
+/* Every Claude Code 2.1.348 state, replayed once per test file. */
+export function fixtureScreens348(): Promise<readonly FixtureScreen[]> {
+  replayed348 ??= replay348();
+  return replayed348;
+}
+
+export async function fixtureScreen348(label: string): Promise<FixtureScreen> {
+  const found = (await fixtureScreens348()).find((screen) => screen.label === label);
+  if (!found) throw new Error(`no Claude Code 2.1.348 screen fixture ${label}`);
+  return found;
+}
+
+/* A recorded Claude Code 2.1.348 key, replayed: the screen right before it,
+   and at each frame end after it that changed the screen (`after[0]` the
+   first). */
+export interface KeyDrawScreens {
+  readonly label: string;
+  readonly editorMode: EditorMode;
+  readonly before: ScreenSnapshot;
+  readonly after: readonly ScreenSnapshot[];
+}
+
+export async function keyDrawScreens(label: string): Promise<KeyDrawScreens> {
+  for (const session of SCREEN_MANIFEST_348.key_draws) {
+    const key = session.keys.find((each) => each.label === label);
+    if (!key) continue;
+    const screens = await screensAt(session, [key.before, ...key.after.map((frame) => frame.offset)]);
+    return {
+      label, editorMode: session.editor_mode,
+      before: screens.get(key.before)!, after: key.after.map((frame) => screens.get(frame.offset)!),
+    };
+  }
+  throw new Error(`no Claude Code 2.1.348 key draw ${label}`);
 }
 
 /* Claude Code 2.1.348's permission dialog over a box that holds text
@@ -235,7 +341,7 @@ export interface TakeBackKeyScreens {
 
 /* Replays one session's output once, in order, and reads the screen at each
    offset asked. */
-async function screensAt(session: TakeBackKeySession, offsets: readonly number[]): Promise<Map<number, ScreenSnapshot>> {
+async function screensAt(session: RecordedTerminal, offsets: readonly number[]): Promise<Map<number, ScreenSnapshot>> {
   const raw = readFileSync(join(DIR, 'claude-screens', session.file));
   const terminal = new Terminal({ ...SCREEN_TERMINAL_OPTIONS, cols: session.cols, rows: session.rows });
   const screens = new Map<number, ScreenSnapshot>();

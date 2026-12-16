@@ -99,11 +99,7 @@
           "clear": true,
           "ready": false,
           "turn": "idle",
-          "check": {
-            "clear": false,
-            "ready": false
-          },
-          "note": "Down on the empty box moved focus to the footer's shell pill: enter to view tasks; the screen check holds while the pill has focus"
+          "note": "Down on the empty box moved focus to the footer's shell pill: enter to view tasks"
         },
         {
           "label": "v348-pill-typed",
@@ -127,11 +123,7 @@
           "clear": true,
           "ready": false,
           "turn": "idle",
-          "check": {
-            "clear": false,
-            "ready": false
-          },
-          "note": "Down focused the shell pill again; the screen check holds while the pill has focus"
+          "note": "Down focused the shell pill again"
         },
         {
           "label": "v348-task-view",
@@ -170,11 +162,7 @@
           "clear": true,
           "ready": false,
           "turn": "idle",
-          "check": {
-            "clear": false,
-            "ready": false
-          },
-          "note": "a second Down focused the shell pill; the screen check holds while the pill has focus"
+          "note": "a second Down focused the shell pill"
         },
         {
           "label": "v348-pill-left",
@@ -282,11 +270,7 @@
           "clear": true,
           "ready": false,
           "turn": "idle",
-          "check": {
-            "clear": false,
-            "ready": false
-          },
-          "note": "Down on the empty box moved focus to the footer's shell pill: enter to view tasks; the screen check holds while the pill has focus"
+          "note": "Down on the empty box moved focus to the footer's shell pill: enter to view tasks"
         },
         {
           "label": "v348m-pill-typed",
@@ -333,11 +317,7 @@
           "clear": true,
           "ready": false,
           "turn": "idle",
-          "check": {
-            "clear": false,
-            "ready": false
-          },
-          "note": "a second Down focused the shell pill; the screen check holds while the pill has focus"
+          "note": "a second Down focused the shell pill"
         },
         {
           "label": "v348m-pill-left",
@@ -386,11 +366,7 @@
           "clear": true,
           "ready": false,
           "turn": "idle",
-          "check": {
-            "clear": false,
-            "ready": false
-          },
-          "note": "Down moved focus to the footer's shell pill; the screen check holds while the pill has focus"
+          "note": "Down moved focus to the footer's shell pill"
         },
         {
           "label": "v348p-pill-typed-chunk",
