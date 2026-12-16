@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { anthropicTerminalClient, applyMindsHubEnvironment } from './coding-anthropic';
+import { anthropicTerminalClient, applyMindsHubEnvironment, mindsHubConfigEnvironment } from './coding-anthropic';
 import type { DesktopIdentity } from './jwt';
 
 const base = 'http://127.0.0.1:9876/api/v1/coding/anthropic';
@@ -21,6 +21,22 @@ it('injects only the minted provider capability into the Factory shell while kee
   expect(env).toEqual({ ANTHROPIC_AUTH_TOKEN: 'session-only', ANTHROPIC_BASE_URL: base, CLAUDE_CONFIG_DIR: '/account/p1',
     CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT: '1', CLAUDE_CODE_FORCE_SYNC_OUTPUT: '1', CLAUDE_CODE_EFFORT_LEVEL: 'high',
     NO_PROXY: 'local.example.invalid,127.0.0.1,localhost', no_proxy: 'local.example.invalid,127.0.0.1,localhost' });
+});
+
+/* The Library folder check reads a hosted tab's config folders from the
+   variables its launch keeps, before any lease. */
+it("keeps the variables a Factory tab's MindsHub launch keeps, with the project's config folder, and changes nothing it was given", () => {
+  const env = { HOME: '/Users/me', PATH: '/usr/bin', CODEX_HOME: '/Users/me/codex-home', CLAUDE_CONFIG_DIR: '/Users/me/notes/claude',
+    CLAUDE_CODE_PLUGIN_CACHE_DIR: '/Users/me/notes/plugins', CLAUDE_CODE_EFFORT_LEVEL: 'high', anthropic_api_key: 'personal-key' };
+  const given = { ...env };
+  expect(mindsHubConfigEnvironment(env, '/account/p1')).toEqual({
+    HOME: '/Users/me', PATH: '/usr/bin', CODEX_HOME: '/Users/me/codex-home', CLAUDE_CODE_EFFORT_LEVEL: 'high', CLAUDE_CONFIG_DIR: '/account/p1',
+  });
+  expect(env).toEqual(given);
+  const applied: Record<string, string> = { ...env };
+  applyMindsHubEnvironment(applied, { token: 'session-only', baseUrl: base, revoke: async () => {}, access: async () => 'active' }, '/account/p1', true);
+  expect(applied).toMatchObject(mindsHubConfigEnvironment(env, '/account/p1'));
+  expect(applied).not.toHaveProperty('CLAUDE_CODE_PLUGIN_CACHE_DIR');
 });
 
 describe('the desktop Anthropic proxy client', () => {

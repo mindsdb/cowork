@@ -1,7 +1,8 @@
 /*
- * The checks Factory health's parsers share (coverage.ts, snapshot.ts). Each
- * throws MalformedBody on a value that doesn't match, and each parser turns
- * that into its own "doesn't match the contract" answer.
+ * The checks Factory's parsers share: Factory health's (coverage.ts,
+ * snapshot.ts) and the Project settings rows' (projectSettings/). Each throws
+ * MalformedBody on a value that doesn't match, and each parser turns that into
+ * its own "doesn't match the contract" answer.
  */
 
 export class MalformedBody extends Error {}
@@ -21,5 +22,11 @@ export function oneOf<T extends string>(allowed: readonly T[], value: unknown): 
 /** A non-empty string. */
 export function text(value: unknown): string {
   if (typeof value !== 'string' || !value) throw new MalformedBody();
+  return value;
+}
+
+/** A non-negative safe integer, such as a count or a limit. */
+export function count(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new MalformedBody();
   return value;
 }

@@ -29,7 +29,7 @@ import { ENTER_RECEIPT_WAIT_MS, ENTER_WRITE_WINDOW_MS } from './hook-relay';
 import type { RestoreArm } from './restore-watch';
 import type { LaunchPreflight } from './launch-checks';
 import { hostedTelemetryEnvironment, readTelemetryChoice } from './telemetry-choice';
-import { hostedClaudeConfigDir, prepareMindsHubConfig } from '../coding-resume';
+import { hostedClaudeConfigDir, mindshubConfigDir, prepareMindsHubConfig } from '../coding-resume';
 import { anthropicTerminalClient, applyMindsHubEnvironment, MindsHubLaunchError } from '../coding-anthropic';
 import {
   parseGoCheckAnswer, type EndSessionResult, type GoCheckResult, type LaunchClient, type RelaunchResult, type ReopenResult, type SidecarTarget,
@@ -886,31 +886,57 @@ describe('Claude Code on MindsHub', () => {
     expect(prepare).not.toHaveBeenCalled();
   });
 
-  /* A hosted tab's Claude Code reads its own CLAUDE_CONFIG_DIR, which the
-     MindsHub environment sets, so the Library folder check reads that one,
-     at a go and at a restore. The same Library folder holds no config
-     folder of a tab on the user's own sign-in. */
-  it("stops a hosted tab whose own config folder a Library folder holds, at a go and at a restore", async () => {
+  /* A hosted tab's Claude Code reads its own CLAUDE_CONFIG_DIR under the
+     account home, which the MindsHub environment sets, and not the shell's
+     CLAUDE_CONFIG_DIR or CLAUDE_CODE_PLUGIN_CACHE_DIR, which it drops. A
+     Library folder that holds the shell's config folders therefore stops a
+     tab on the user's own sign-in, at a go and at a restore, but launches a
+     hosted tab. */
+  it('checks a hosted tab against its own config folder, and an own-login tab against the shell’s', async () => {
     const { prepare } = hosted();
-    const library = ['/Users/me/.cowork'];
-    const h = harness({
-      answer: { launch_mode: 'mindshub', project_id: 'project-1', library_folders: library }, overrides: { prepareHostedClaude: prepare },
-    });
-    expect(await createFactoryLauncher(h.deps).launch('ask_1')).toEqual({
-      ok: false, refusal: { code: 'library_folder_overlaps_config', overlap: { libraryFolder: '/Users/me/.cowork', configFolder: configDir } },
-    });
-    expect(h.hosts).toHaveLength(0);
-    expect(h.deps.writeFolder).not.toHaveBeenCalled();
+    const library = ['/Users/me/notes'];
+    const preflight: LaunchPreflight = { ...READY, launch: { cliPath: '/Users/me/.local/bin/claude', tabEnv: { source: 'login_shell', env: {
+      PATH: '/usr/bin', HOME: '/Users/me', CLAUDE_CONFIG_DIR: '/Users/me/notes/claude', CLAUDE_CODE_PLUGIN_CACHE_DIR: '/Users/me/notes/plugins',
+    } } } };
+    const overlap = { libraryFolder: '/Users/me/notes', configFolder: '/Users/me/notes/claude' };
+    const hostedAnswer = { launch_mode: 'mindshub', project_id: 'project-1', library_folders: library } as const;
+    const go = harness({ answer: hostedAnswer, preflight, overrides: { prepareHostedClaude: prepare } });
+    expect((await createFactoryLauncher(go.deps).launch('ask_1')).ok).toBe(true);
+    expect(go.hosts).toHaveLength(1);
     const restored = harness({
-      relaunch: () => ({ ok: true, answer: relaunched({ launch_mode: 'mindshub', project_id: 'project-1', library_folders: [configDir] }) }),
-      overrides: { prepareHostedClaude: prepare },
+      relaunch: () => ({ ok: true, answer: relaunched(hostedAnswer) }), preflight, overrides: { prepareHostedClaude: prepare },
     });
+    expect(await createFactoryLauncher(restored.deps).relaunch(SESSION, { intent: 'restore', seq: 41, announce: false })).toEqual({ ok: true });
+    expect(restored.hosts).toHaveLength(1);
+
+    const own = harness({ answer: { library_folders: library }, preflight });
+    expect(await createFactoryLauncher(own.deps).launch('ask_1')).toEqual({ ok: false, refusal: { code: 'library_folder_overlaps_config', overlap } });
+    expect(own.hosts).toHaveLength(0);
+    const ownRestored = harness({ relaunch: () => ({ ok: true, answer: relaunched({ library_folders: library }) }), preflight });
+    expect(await createFactoryLauncher(ownRestored.deps).relaunch(SESSION, { intent: 'restore', seq: 41, announce: false }))
+      .toEqual({ ok: false, reason: 'library_folder_overlaps_config', overlap });
+    expect(ownRestored.hosts).toHaveLength(0);
+  });
+
+  /* A guard: no store's sidecar saves Cowork's data folders as a Library
+     folder (app_data_roots in cowork-server), but the check still reads a
+     hosted tab's own config folder under the account home, so a hosted go
+     and a hosted restore over it stop before the MindsHub lease. */
+  it.each([
+    { name: 'the account home', folder: ACCOUNT_HOME },
+    { name: "the project's hosted config folder", folder: `${ACCOUNT_HOME}/claude-mindshub/project-1` },
+  ])('stops a hosted go and a hosted restore when a Library folder is $name', async ({ folder }) => {
+    const { prepare } = hosted();
+    const overlap = { libraryFolder: folder, configFolder: mindshubConfigDir(ACCOUNT_HOME, 'project-1') };
+    const hostedAnswer = { launch_mode: 'mindshub', project_id: 'project-1', library_folders: [folder] } as const;
+    const go = harness({ answer: hostedAnswer, overrides: { prepareHostedClaude: prepare } });
+    expect(await createFactoryLauncher(go.deps).launch('ask_1')).toEqual({ ok: false, refusal: { code: 'library_folder_overlaps_config', overlap } });
+    expect(go.hosts).toHaveLength(0);
+    const restored = harness({ relaunch: () => ({ ok: true, answer: relaunched(hostedAnswer) }), overrides: { prepareHostedClaude: prepare } });
     expect(await createFactoryLauncher(restored.deps).relaunch(SESSION, { intent: 'restore', seq: 41, announce: false }))
-      .toEqual({ ok: false, reason: 'library_folder_overlaps_config', overlap: { libraryFolder: configDir, configFolder: configDir } });
+      .toEqual({ ok: false, reason: 'library_folder_overlaps_config', overlap });
     expect(restored.hosts).toHaveLength(0);
-    expect(restored.deps.rewriteFolder).not.toHaveBeenCalled();
-    const own = harness({ answer: { library_folders: library } });
-    expect((await createFactoryLauncher(own.deps).launch('ask_1')).ok).toBe(true);
+    expect(prepare).not.toHaveBeenCalled();
   });
 
   it('opens no process on a refused restore and returns the refusal to the agent page', async () => {
@@ -975,14 +1001,19 @@ function expectMemoryFolderVerdict(
 }
 
 /* Library folders the sidecar's own check, which reads this process's
-   ~/.claude and ~/.codex, would pass, each over one of the tab's agent
+   ~/.claude and ~/.codex, would pass, each over one of a Claude Code tab's
    config folders under MOVED_CONFIG, the projects folder included. */
 const LIBRARY_FOLDER_OVER_CONFIG = [
   { name: "the tab's moved Claude Code config folder", folder: TAB_CLAUDE_CONFIG, configFolder: TAB_CLAUDE_CONFIG },
   { name: "the moved config folder's projects folder", folder: `${TAB_CLAUDE_CONFIG}/projects`, configFolder: TAB_CLAUDE_CONFIG },
   { name: "a repository's memory folder in it", folder: `${TAB_CLAUDE_CONFIG}/projects/-Users-me-src-repo/memory`, configFolder: TAB_CLAUDE_CONFIG },
-  { name: "the tab's moved CODEX_HOME", folder: `${TAB_CODEX_HOME}/prompts`, configFolder: TAB_CODEX_HOME },
-  { name: '~/.agents', folder: '/Users/me/.agents/skills', configFolder: '/Users/me/.agents' },
+] as const;
+
+/* Library folders over the folders only a Codex tab loads, under
+   MOVED_CONFIG, which a Claude Code tab launches with. */
+const LIBRARY_FOLDER_OVER_CODEX_CONFIG = [
+  { name: "the tab's moved CODEX_HOME", folder: `${TAB_CODEX_HOME}/prompts` },
+  { name: '~/.agents', folder: '/Users/me/.agents/skills' },
 ] as const;
 
 /* A login shell that puts Claude Code's config folder inside the Library
@@ -1279,10 +1310,14 @@ describe('a launch on a yes', () => {
         expect(await createFactoryLauncher(h.deps).launch('ask_1'))
           .toEqual({ ok: false, refusal: { code: 'library_folder_overlaps_config', overlap: { libraryFolder: folder, configFolder } } });
         expect(h.hosts).toEqual([]);
+        /* The go's answer names the folders, and the check stops it before
+           any token, worktree, sideload or file. */
+        expect(h.client.registerTokens).not.toHaveBeenCalled();
+        expect(h.deps.prepareWorktrees).not.toHaveBeenCalled();
+        expect(h.deps.sideload.deliver).not.toHaveBeenCalled();
         expect(h.deps.writeFolder).not.toHaveBeenCalled();
+        expect(h.order).toEqual(['goCheck', 'launchFailed']);
         expect(h.client.launchFailed).toHaveBeenCalledExactlyOnceWith(SESSION, 'spawn_failed', undefined, undefined);
-        expect(h.client.revokeTokens).toHaveBeenCalled();
-        expect(h.deps.releaseWorktrees).toHaveBeenCalled();
         expectLibraryFolderStopLogged(warn, folder);
       } finally {
         warn.mockRestore();
@@ -1327,6 +1362,30 @@ describe('a launch on a yes', () => {
       expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
       expect(h.hosts).toHaveLength(1);
       expect(h.client.launchFailed).not.toHaveBeenCalled();
+    });
+
+    /* Claude Code never loads Codex's home or ~/.agents. */
+    it.each(LIBRARY_FOLDER_OVER_CODEX_CONFIG)('launches a Claude Code tab with a Library folder over $name, which only a Codex tab loads', async ({ folder }) => {
+      const h = harness({ preflight: MOVED_CONFIG, answer: { library_folders: [folder] } });
+      expect((await createFactoryLauncher(h.deps).launch('ask_1')).ok).toBe(true);
+      expect(h.hosts).toHaveLength(1);
+    });
+
+    /* Each ask keeps its own stop, so another go the check lets through,
+       on the cached read, leaves the fresh read for the stopped ask's
+       Retry. */
+    it("reads the shell fresh at a stopped ask's Retry after another ask's go passed", async () => {
+      const preflight = shellMovedOut();
+      let library = ['/Users/me/notes'];
+      const h = harness({ go: (id) => ({ ok: true, answer: yes(id, { library_folders: library }), target: TARGET }), overrides: { preflight } });
+      const launcher = createFactoryLauncher(h.deps);
+      expect(await launcher.launch('ask_1')).toEqual({ ok: false, refusal: { code: 'library_folder_overlaps_config', overlap: NOTES_OVERLAP } });
+      library = [];
+      expect((await launcher.launch('ask_2')).ok).toBe(true);
+      expect(preflight).toHaveBeenLastCalledWith('claude_code');
+      library = ['/Users/me/notes'];
+      expect((await launcher.launch('ask_1')).ok).toBe(true);
+      expect(preflight).toHaveBeenLastCalledWith('claude_code', undefined, { fresh: true });
     });
   });
 
@@ -3136,7 +3195,8 @@ describe('a relaunch', () => {
             .toEqual({ ok: false, reason: 'library_folder_overlaps_config', overlap: { libraryFolder: folder, configFolder } });
           expect(h.deps.rewriteFolder).not.toHaveBeenCalled();
           expect(h.hosts).toHaveLength(1);
-          expect(h.order).not.toContain('releaseWorktrees');
+          expect(h.order).toEqual(['relaunch', 'hostedTabExit']);
+          expect(h.deps.sideload.deliver).not.toHaveBeenCalled();
           expect(h.client.hostedTabExit).toHaveBeenLastCalledWith(SESSION, { quitting: true, exit_code: null }, 42);
           expectLibraryFolderStopLogged(warn, folder);
           expect(warn.mock.calls.map(([line]) => JSON.parse(String(line))))
@@ -3159,6 +3219,12 @@ describe('a relaunch', () => {
       expect(await launcher.relaunch(SESSION, { intent: 'resume', announce: false, seq: 41 })).toEqual({ ok: true });
       expect(preflight).toHaveBeenLastCalledWith('claude_code', undefined, { fresh: true });
       expect(h.hosts).toHaveLength(2);
+      /* A relaunch the check let through takes the cached read again. */
+      const exits = h.client.hostedTabExit.mock.calls.length;
+      h.hosts[1].post({ type: 'exit', exitCode: 0, signal: 9 });
+      await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalledTimes(exits + 1));
+      await launcher.relaunch(SESSION, { intent: 'resume', announce: false, seq: 41 });
+      expect(preflight).toHaveBeenLastCalledWith('claude_code');
     });
 
     it('relaunches with a Library folder beside every config folder', async () => {
@@ -3168,6 +3234,71 @@ describe('a relaunch', () => {
       });
       expect(await launcher.relaunch(SESSION, { intent: 'resume', announce: false, seq: 41 })).toEqual({ ok: true });
       expect(h.hosts).toHaveLength(2);
+    });
+
+    /* An own-login Resume runs in the profile its go recorded, so the check
+       takes that profile, even once the shell names no CLAUDE_CONFIG_DIR. */
+    it('stops an own-login Resume over the profile its go recorded, once the shell drops it', async () => {
+      let preflight = MOVED_CONFIG;
+      const recorded = (): string | undefined => vi.mocked(h.client.putHostedTab).mock.calls[0][1].claude_config_dir;
+      const { h, launcher } = await exitedAlone({
+        overrides: { preflight: async () => preflight },
+        relaunch: (id) => ({ ok: true, answer: relaunched({
+          session_id: id, launch_mode: 'own_login', claude_config_dir: recorded(), library_folders: [TAB_CLAUDE_CONFIG],
+        }) }),
+      });
+      expect(recorded()).toBe(TAB_CLAUDE_CONFIG);
+      preflight = READY;
+      const sideloads = vi.mocked(h.deps.sideload.clear).mock.calls.length + vi.mocked(h.deps.sideload.deliver).mock.calls.length;
+      expect(await launcher.relaunch(SESSION, { intent: 'resume', announce: false, seq: 41 })).toEqual({
+        ok: false, reason: 'library_folder_overlaps_config', overlap: { libraryFolder: TAB_CLAUDE_CONFIG, configFolder: TAB_CLAUDE_CONFIG },
+      });
+      expect(h.order).toEqual(['relaunch', 'hostedTabExit']);
+      expect(vi.mocked(h.deps.sideload.clear).mock.calls.length + vi.mocked(h.deps.sideload.deliver).mock.calls.length).toBe(sideloads);
+      expect(h.deps.rewriteFolder).not.toHaveBeenCalled();
+    });
+
+    /* A switch from MindsHub to the user's own sign-in imports the hosted
+       conversation into the user's profile, which the check runs before. */
+    it("stops a switch to the user's own sign-in before the hosted conversation is imported", async () => {
+      const importHostedTranscript = vi.fn(async () => {});
+      const h = harness({
+        preflight: CONFIG_IN_NOTES,
+        relaunch: (id) => ({ ok: true, answer: relaunched({
+          session_id: id, launch_mode: 'own_login', project_id: 'project-1', conversation_empty: false, library_folders: ['/Users/me/notes'],
+        }) }),
+        overrides: { importHostedTranscript },
+      });
+      expect(await createFactoryLauncher(h.deps).relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 }))
+        .toEqual({ ok: false, reason: 'library_folder_overlaps_config', overlap: NOTES_OVERLAP });
+      expect(importHostedTranscript).not.toHaveBeenCalled();
+      expect(h.client.registerTokens).not.toHaveBeenCalled();
+      expect(h.deps.sideload.deliver).not.toHaveBeenCalled();
+      expect(h.hosts).toEqual([]);
+    });
+
+    /* A restore pass reads the login shell fresh at most once, however many
+       of its agents the check stopped before, and a Resume after it still
+       reads fresh for its own agent. */
+    it('reads the login shell fresh once per restore pass', async () => {
+      const OTHER = '3b2f6a9e-1c44-4d5e-9e8a-0000000000aa';
+      const preflight = vi.fn<FactoryLauncherDeps['preflight']>(async () => CONFIG_IN_NOTES);
+      const h = harness({
+        relaunch: (id) => ({ ok: true, answer: relaunched({ session_id: id, library_folders: ['/Users/me/notes'] }) }),
+        overrides: { preflight },
+      });
+      const launcher = createFactoryLauncher(h.deps);
+      const stopped = { ok: false, reason: 'library_folder_overlaps_config', overlap: NOTES_OVERLAP };
+      for (const id of [SESSION, OTHER]) expect(await launcher.relaunch(id, { intent: 'resume', announce: false, seq: 41 })).toEqual(stopped);
+      preflight.mockClear();
+      const restorePass = { shellRead: false };
+      for (const id of [SESSION, OTHER]) {
+        expect(await launcher.relaunch(id, { intent: 'restore', announce: false, seq: 41, restorePass })).toEqual(stopped);
+      }
+      expect(preflight.mock.calls).toEqual([['claude_code', undefined, { fresh: true }], ['claude_code']]);
+      expect(restorePass.shellRead).toBe(true);
+      expect(await launcher.relaunch(OTHER, { intent: 'resume', announce: false, seq: 41 })).toEqual(stopped);
+      expect(preflight).toHaveBeenLastCalledWith('claude_code', undefined, { fresh: true });
     });
   });
 
@@ -3682,6 +3813,39 @@ describe('a relaunch', () => {
     });
     const other = createFactoryLauncher(ended.deps);
     await other.relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 });
+    expect(other.extraFoldersUnavailable()).toHaveLength(1);
+    expect(await other.end(SESSION, [])).toEqual({ ok: true });
+    expect(other.extraFoldersUnavailable()).toEqual([]);
+  });
+
+  /* The restore pass runs with no window to answer, so a restore the
+     Library folder check stopped leaves a notice that names both folders on
+     the restore card, as a missing extra folder does. A Resume answers its
+     own click and keeps none. */
+  it('keeps a notice for a restore the Library folder check stopped until the agent starts again or ends', async () => {
+    let library = ['/Users/me/notes'];
+    const h = harness({
+      preflight: CONFIG_IN_NOTES,
+      relaunch: (id) => ({ ok: true, answer: relaunched({ session_id: id, library_folders: library }) }),
+    });
+    const launcher = createFactoryLauncher(h.deps);
+    const stopped = { ok: false, reason: 'library_folder_overlaps_config', overlap: NOTES_OVERLAP };
+    expect(await launcher.relaunch(SESSION, { intent: 'resume', announce: true, seq: 41 })).toEqual(stopped);
+    expect(h.events).toEqual([]);
+    expect(launcher.extraFoldersUnavailable()).toEqual([]);
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 })).toEqual(stopped);
+    expect(h.events).toEqual([{ type: 'extra_folder_unavailable', notice: { sessionId: SESSION, overlap: NOTES_OVERLAP } }]);
+    expect(launcher.extraFoldersUnavailable()).toEqual([{ sessionId: SESSION, overlap: NOTES_OVERLAP }]);
+    library = [];
+    expect(await launcher.relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 })).toEqual({ ok: true });
+    expect(launcher.extraFoldersUnavailable()).toEqual([]);
+
+    const ended = harness({
+      preflight: CONFIG_IN_NOTES,
+      relaunch: (id) => ({ ok: true, answer: relaunched({ session_id: id, library_folders: ['/Users/me/notes'] }) }),
+    });
+    const other = createFactoryLauncher(ended.deps);
+    expect(await other.relaunch(SESSION, { intent: 'restore', announce: false, seq: 41 })).toEqual(stopped);
     expect(other.extraFoldersUnavailable()).toHaveLength(1);
     expect(await other.end(SESSION, [])).toEqual({ ok: true });
     expect(other.extraFoldersUnavailable()).toEqual([]);
@@ -6965,9 +7129,9 @@ describe('a Codex tab', () => {
   });
 
   /* A Codex tab runs with the login shell's environment too, so its go,
-     its trust step and its relaunch stop before anything is written when
-     a Library folder is, holds or sits inside one of the tab's config
-     folders. */
+     its trust step and its relaunch stop before the spawn writes anything
+     when a Library folder is, holds or sits inside Codex's home or
+     ~/.agents, the folders a Codex tab loads. */
   describe("against every Project's Library folder", () => {
     const MOVED_CODEX: LaunchPreflight = {
       ...CODEX_READY,
@@ -6976,11 +7140,10 @@ describe('a Codex tab', () => {
 
     it.each([
       { name: '~/.codex', folder: '/Users/me/.codex', preflight: CODEX_READY, configFolder: '/Users/me/.codex' },
-      /* Claude Code's config folder, which the same folder holds, answers first. */
-      { name: "a folder that holds the tab's moved CODEX_HOME", folder: '/Users/me', preflight: MOVED_CODEX, configFolder: '/Users/me/.claude' },
+      /* Codex's home, which the same folder holds beside ~/.agents, answers first. */
+      { name: "a folder that holds the tab's moved CODEX_HOME", folder: '/Users/me', preflight: MOVED_CODEX, configFolder: TAB_CODEX_HOME },
       { name: "the tab's moved CODEX_HOME", folder: TAB_CODEX_HOME, preflight: MOVED_CODEX, configFolder: TAB_CODEX_HOME },
       { name: '~/.agents', folder: '/Users/me/.agents/skills/review', preflight: CODEX_READY, configFolder: '/Users/me/.agents' },
-      { name: "~/.claude's projects folder", folder: '/Users/me/.claude/projects', preflight: CODEX_READY, configFolder: '/Users/me/.claude' },
     ])('stops a go and its trust step when a Library folder is $name, and names both folders', async ({ folder, preflight, configFolder }) => {
       vi.stubEnv('CODEX_HOME', '/Users/me/.codex');
       try {
@@ -7000,7 +7163,7 @@ describe('a Codex tab', () => {
       }
     });
 
-    it('stops a restore and a Start again before anything is written, and keeps the agent restorable', async () => {
+    it('stops a restore and a Start again before the spawn writes anything, and keeps the agent restorable', async () => {
       const library = { library_folders: [TAB_CODEX_HOME] };
       const overlap = { libraryFolder: TAB_CODEX_HOME, configFolder: TAB_CODEX_HOME };
       const restored = codexHarness({
@@ -7020,6 +7183,47 @@ describe('a Codex tab', () => {
       expect(await again.launcher.relaunch(SESSION, { intent: 'start_again', harness: 'codex_tab', announce: false, seq: 41 }))
         .toEqual({ ok: false, reason: 'library_folder_overlaps_config', overlap });
       expect(again.h.hosts).toEqual([]);
+    });
+
+    /* Codex never loads Claude Code's config folder or its plugin cache,
+       whether the shell leaves the config folder at ~/.claude or moves it. */
+    it.each<{ name: string; folder: string; env: Record<string, string> }>([
+      { name: "~/.claude's projects folder", folder: '/Users/me/.claude/projects', env: { PATH: '/usr/bin', HOME: '/Users/me' } },
+      { name: "the shell's Claude Code config folder", folder: '/Users/me/notes', env: {
+        PATH: '/usr/bin', HOME: '/Users/me', CLAUDE_CONFIG_DIR: '/Users/me/notes/claude', CLAUDE_CODE_PLUGIN_CACHE_DIR: '/Users/me/notes/plugins',
+      } },
+    ])('launches and restores a Codex tab with a Library folder over $name, which only a Claude Code tab loads', async ({ folder, env }) => {
+      const preflight: LaunchPreflight = { ...CODEX_READY, launch: { cliPath: CODEX, tabEnv: { source: 'login_shell', env } } };
+      const { h, launcher } = codexHarness({
+        answer: { library_folders: [folder] },
+        relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, library_folders: [folder] }) }),
+        overrides: { preflight: async () => preflight },
+      });
+      expect((await launcher.launch('ask_1', undefined, { harness: 'codex_tab' })).ok).toBe(true);
+      expect(h.hosts).toHaveLength(1);
+      const restored = codexHarness({
+        relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, library_folders: [folder] }) }),
+        overrides: { preflight: async () => preflight },
+      });
+      expect(await restored.launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+    });
+
+    /* A restore the check stopped keeps a notice for the restore card, as a
+       missing extra folder does, until the agent comes back or ends. */
+    it('keeps a restore notice for a Codex tab the check stopped until it comes back', async () => {
+      let library = [TAB_CODEX_HOME];
+      const overlap = { libraryFolder: TAB_CODEX_HOME, configFolder: TAB_CODEX_HOME };
+      const { h, launcher } = codexHarness({
+        relaunch: (id) => ({ ok: true, answer: codexRelaunched({ session_id: id, library_folders: library }) }),
+        overrides: { preflight: async () => MOVED_CODEX },
+      });
+      expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 }))
+        .toEqual({ ok: false, reason: 'library_folder_overlaps_config', overlap });
+      expect(h.events).toEqual([{ type: 'extra_folder_unavailable', notice: { sessionId: SESSION, overlap } }]);
+      expect(launcher.extraFoldersUnavailable()).toEqual([{ sessionId: SESSION, overlap }]);
+      library = [];
+      expect(await launcher.relaunch(SESSION, { intent: 'restore', harness: 'codex_tab', announce: false, seq: 41 })).toEqual({ ok: true });
+      expect(launcher.extraFoldersUnavailable()).toEqual([]);
     });
 
     it('launches and restores with a Library folder beside every config folder', async () => {

@@ -780,8 +780,9 @@ export interface GoCheckPick {
      itself. An answer without the field reads as an empty list. */
   readonly extra_folders: readonly string[];
   /* Mirrored as GoCheckAnswer.library_folders in cowork-server's
-     cowork/factory/contract.py. Every Project's own Library folder saved in
-     any store on this desktop, as saved. The sidecar refuses Claude Code's
+     cowork/factory/contract.py. Every Project's own Library folder in
+     this build's readable stores, as saved. The sidecar skips stores it
+     can't read so a launch can proceed. It refuses Claude Code's
      and the other agents' config folders as a Library folder as its own
      environment names them, and a tab runs with the login shell's, which can
      move them, so desktop main, which knows the tab's environment, stops the
@@ -1862,9 +1863,10 @@ export const LIBRARY_FOLDER_REFUSALS = [
   /* The picked folder is Cowork's data folder, is inside it, or holds it. */
   'library_folder_data_folder',
   /* The picked folder is, is inside, or holds a folder a project's agents
-     edit in place: the project's own folder, a folder it lists, or a
-     checkout with no remote. Save takes a folder over a checkout with a
-     remote. */
+     edit in place: the project's own folder, a folder it lists, a checkout
+     with no remote, or, for another project, a folder it lists as an extra
+     folder. Save takes a folder over a checkout with a remote, and one of
+     the project's own extra folders. */
   'library_folder_project_folder',
   'library_folder_in_use',
   'library_folder_too_large',
@@ -1873,8 +1875,8 @@ export const LIBRARY_FOLDER_REFUSALS = [
   /* The sidecar may not read the folder or its parent (EACCES, EPERM, or
      macOS privacy protection), on Save or on a listing. */
   'library_folder_unreadable',
-  /* The sidecar may not write in the folder: its write check, EROFS, or the
-     copy of an earlier page refused with EACCES, EPERM or EROFS. */
+  /* The sidecar can't write to the folder, including when the disk is full
+     or the owner's quota is exhausted. */
   'library_folder_unwritable',
   /* The walk visited more than LIBRARY_FOLDER_WALK_ENTRY_LIMIT entries. */
   'library_folder_too_many_entries',
@@ -1887,10 +1889,11 @@ export const LIBRARY_FOLDER_REFUSALS = [
      worktrees folder, or a root a worktree recorded. A folder named
      _cowork-factory, or one inside it, counts for any store. */
   'library_folder_worktrees_folder',
-  /* The picked folder is a Claude Code memory folder, is inside one, or
-     holds one: the default or any project's own. Claude Code writes any
-     Markdown file there without asking, and a listing would add those files
-     as pages every agent in the project reads. The memory folder's PUT
+  /* The picked folder overlaps a Claude Code memory folder (the default
+     or any project's own in any of this build's stores), or Claude Code's
+     config folder (the sidecar's own or one a hosted tab ran with). Claude
+     Code writes Markdown files there without asking, and a listing would add
+     those files as pages every agent in the project reads. The memory folder's PUT
      refuses the same overlap as memory_folder_overlaps_library. */
   'library_folder_memory_folder',
   /* The picked folder is another agent's or tool's config folder, is inside
@@ -1967,9 +1970,16 @@ export interface ProjectLibraryFolderSave {
 
 /* The answer of a PATCH and of a listing, the sidecar's
    ProjectLibraryFolderListing: the folder after it, with the count of files the
-   listing added as pages. */
+   listing added as pages. `unlisted_files` counts the Markdown files the
+   listing found and couldn't list: not valid UTF-8, over
+   LIBRARY_MAX_BODY_BYTES, a name a page can't hold, or unreadable.
+   `unread_folders` counts the folders below the Library folder the sidecar
+   couldn't open. A sidecar older than the two counts leaves them out, and the
+   desktop reads them as 0. */
 export interface ProjectLibraryFolderListing extends ProjectLibraryFolder {
   readonly listed: number;
+  readonly unlisted_files: number;
+  readonly unread_folders: number;
 }
 
 /*
@@ -3352,11 +3362,13 @@ export const EXTRA_FOLDER_MAX_CHARS = 1024;
    keys, a folder inside them, or one that holds them.
    overlaps_project_folder: a Project's repository checkout or plain folder,
    or the Factory worktrees folder, a folder inside one, or one that holds
-   one. unsupported_characters: the folder's resolved path holds *, ?, [, ]
-   or ", which a Codex · MindsHub engine can't be given. */
+   one. overlaps_library_folder: another Project's Library folder, a folder
+   inside it, or one that holds it; the Project's own Library folder stays
+   allowed. unsupported_characters: the folder's resolved path holds *, ?, [,
+   ] or ", which a Codex · MindsHub engine can't be given. */
 export const EXTRA_FOLDER_REFUSAL_CODES = [
   'folder_not_absolute', 'folder_missing', 'not_a_folder', 'inside_private_storage', 'contains_private_storage',
-  'user_config_folder', 'overlaps_project_folder', 'unsupported_characters',
+  'user_config_folder', 'overlaps_project_folder', 'overlaps_library_folder', 'unsupported_characters',
 ] as const;
 export type ExtraFolderRefusalCode = (typeof EXTRA_FOLDER_REFUSAL_CODES)[number];
 

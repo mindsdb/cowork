@@ -599,6 +599,37 @@ describe('LibraryReader follows a heading link by its slug', () => {
     expect(notice).toHaveTextContent('Section not found');
     expect(notice).toHaveTextContent('library:pg_setup#doc-gone');
   });
+
+  /* A link that names a heading by its words, spaces and capitals included,
+     as Obsidian writes it, opens the heading whose slug those words make. */
+  const STEPS = '# Setup\n\nRequirements.\n\n## Install\n\nRun the installer.\n\n## Install steps\n\nOne, two.\n';
+  const WORDS = '# Readme\n\n[Steps](setup.md#Install%20Steps) · [Install](setup.md#Install) · [Here](#Usage%20Notes)\n\n'
+    + '## Usage notes\n\nRun it.\n';
+  const loadSteps = (path: string) => Promise.resolve(path === 'setup.md' ? { pageId: 'pg_setup', text: STEPS } : null);
+
+  it('opens a relative link that names a heading by its words, and an in-page one in place', async () => {
+    for (const [name, line, heading] of [['Steps', 9, 'Install steps'], ['Install', 5, 'Install']] as const) {
+      const view = render(<LibraryReader pageId="pg_readme" text={WORDS} loadPage={loadPage} loadRelativePage={loadSteps} />);
+      const pane = reader(view.container);
+      if (name === 'Steps') {
+        fireEvent.click(screen.getByRole('button', { name: 'Here' }));
+        expect(pane.scrollTop).toBe(5 * 20);
+      }
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name })); });
+      expect(pane.dataset.pageId).toBe('pg_setup');
+      expect(pane.scrollTop).toBe(line * 20);
+      expect(within(screen.getByRole('navigation')).getByRole('button', { name: heading })).toHaveAttribute('aria-current', 'location');
+      expect(screen.queryByRole('alert')).toBeNull();
+      view.unmount();
+    }
+  });
+
+  it('hands a workspace the slug of a heading a relative link names by its words', async () => {
+    const open = vi.fn();
+    render(<LibraryReader pageId="pg_readme" text={WORDS} loadPage={loadPage} loadRelativePage={loadSteps} onOpenPage={open} />);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Steps' })); });
+    expect(open).toHaveBeenCalledExactlyOnceWith({ pageId: 'pg_setup', text: STEPS }, { line: undefined, heading: 'doc-install-steps' }, false);
+  });
 });
 
 /* rehype-slug gives "## Doc tools" the reader's id doc-doc-tools, and GitHub

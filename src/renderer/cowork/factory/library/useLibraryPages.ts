@@ -147,10 +147,11 @@ export function useLibraryPages(projectId: string | null, online: boolean, linke
               const written: WrittenVersion = { version, concurrent_with, concurrent_actor, actor_name };
               setWritten(rows => (rows[pageId]?.version ?? 0) >= version ? rows : { ...rows, [pageId]: written });
             }
-            if (frame.kind === REPORT_WRITTEN_KIND || frame.kind === 'work_item.changed' || frame.kind === 'library.watcher_stopped') {
+            if (frame.kind === REPORT_WRITTEN_KIND || frame.kind === 'work_item.changed') {
               void refresh(after.epoch);
             }
-            if (['compacted', 'conversation.started', 'session.ended', 'session.started', 'adapter.degraded'].includes(frame.kind)) {
+            if (frame.kind === 'library.watcher_stopped'
+              || ['compacted', 'conversation.started', 'session.ended', 'session.started', 'adapter.degraded'].includes(frame.kind)) {
               void refresh(after.epoch, true);
             }
             const trayPageId = frame.kind === 'tray_send.changed' ? trayPage(frame.data) : null;

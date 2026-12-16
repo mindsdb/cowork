@@ -54,7 +54,9 @@ import { updatePageItems } from './updatePageAction';
 import { useLibraryMarks, useLibraryPreferences } from './useLibraryView';
 import { useLibraryRequests, type LibraryRequests } from './libraryRequests';
 import { useLibraryPages, type Placement } from './useLibraryPages';
-import { DRAW_EVERY_ROW_UP_TO, LibraryRows, type LibraryRowsHandle, type RowProps } from './LibraryRows';
+import {
+  DRAW_EVERY_ROW_UP_TO, ESTIMATED_ROW_PX, ESTIMATED_TWO_LINE_ROW_PX, LibraryRows, type LibraryRowsHandle, type RowProps,
+} from './LibraryRows';
 
 interface LibraryProps {
   projects: PaneProject[];
@@ -151,10 +153,17 @@ interface ProjectLibraryProps {
   addToLibrary: ReactNode;
 }
 
-/* A page the listing found in the project's Library folder names its file
-   on its row's gray second line, under its title. */
+/* A page whose file belongs to the person names its path on the row's
+   gray second line, under its title, unless the row shows a question. */
 function folderPath(page: PageSummary): string | null {
   return page.file_origin === 'folder' ? page.path : null;
+}
+
+/* A row's height before the list measures it: taller for a row with a gray
+   second line, an answer's question or a folder page's path, as
+   ProjectLibrary's secondLine draws one. */
+function estimateRowPx(page: PageSummary): number {
+  return page.asked || folderPath(page) !== null ? ESTIMATED_TWO_LINE_ROW_PX : ESTIMATED_ROW_PX;
 }
 
 /* A pill's count in the locale's digits and grouping: "4,507". */
@@ -394,7 +403,7 @@ function LibraryGroups({ groups: shown, folds, bar, row, onMouseDownCapture, scr
         <GroupBar {...look} shown={group.pages.length} total={group.total} folded={folded}
           onToggle={() => folds.toggle(group.key)} controls={region} />
         <LibraryRows id={region} hidden={folded} pages={folded ? NO_PAGES : group.pages} windowed={windowed} scroller={scroller}
-          renderRow={row}
+          renderRow={row} estimateRowPx={estimateRowPx}
           ref={(rows: LibraryRowsHandle | null) => {
             if (rows) groupRows.current.set(group.key, rows);
             else groupRows.current.delete(group.key);
@@ -480,9 +489,12 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
   /* A fold lasts until the pill or the view changes. */
   const folds = useGroupFolds<string>(shownTab + (waitingView ? ':reminders' : ''));
   /* The rows on screen. A folded group's rows leave the selection, and a
-     Shift-click range, Z and the bulk actions never reach them. */
-  const onScreen = pageGroups.some(group => folds.isFolded(group.key))
-    ? pageGroups.flatMap(group => (folds.isFolded(group.key) ? [] : group.pages)) : visible;
+     Shift-click range, Z and the bulk actions never reach them. The folds
+     can be a new object on every render, so the list keys on which groups
+     are folded, one "1" or "0" per group. */
+  const foldMask = pageGroups.map(group => (folds.isFolded(group.key) ? '1' : '0')).join('');
+  const onScreen = useMemo(() => (foldMask.includes('1')
+    ? pageGroups.flatMap((group, index) => (foldMask[index] === '1' ? [] : group.pages)) : visible), [pageGroups, visible, foldMask]);
   const onScreenIds = useMemo(() => onScreen.map(page => page.page_id), [onScreen]);
   const selection = usePageSelection(trashOpen ? NO_PAGE_IDS : onScreenIds, epoch);
   const selectedPages = useMemo(() => onScreen.filter(page => selection.selected.has(page.page_id)), [onScreen, selection.selected]);
@@ -744,12 +756,12 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
       setHistory(history.slice(0, -1));
     }
     return <>{pickerMenu}<LibraryPage key={workspacePage ? 'direct' : epoch} summary={selected} listed={Boolean(listed)} connected={!stale} opened={opened}
+      listedPages={selected.project_id === projectId ? listing : undefined}
       written={written[selected.page_id]} trayChanged={trayChanges[selected.page_id] ?? 0} openedVersion={location?.epoch === epoch ? location?.openedVersion : undefined}
       line={workspacePage?.line} heading={workspacePage?.heading} fallbackHeading={workspacePage?.fallbackHeading} sendId={workspacePage?.sendId} navigation={workspacePage?.navigation} onOpenPage={onOpenPage} navigationActive={workspacePage?.focused} visible={workspacePage?.active}
       initialScrollTop={workspacePage?.initialScrollTop ?? (location?.epoch === epoch ? location?.scrollTop : undefined)}
       onScrollPosition={workspacePage?.onScrollPosition} onMissing={workspacePage?.onRemoved}
       refreshRead={refreshRead} onList={workspacePage ? undefined : showList}
-      watcherStopped={selected.project_id === projectId && epoch !== undefined ? watcherStopped : undefined}
       onBack={history.length > 1 ? goBack : undefined} onLinkedPage={showLinkedPage}
       onDisplayed={onDisplayed} markDisabled={!serverOnline || busy.has(selected.page_id)}
       onMarkUnread={markUnread} markError={<>{markErrors}{actionError}{failedMove && <MoveErrorLine page={failedMove.page} to={failedMove.to}
@@ -924,9 +936,9 @@ export function ProjectLibrary({ projectId, projectName, workItemId, serverOnlin
     };
   }
 
-  /* A row's gray second line: an answer's question, or the path of a page the
-     listing found in the project's Library folder, where the row would
-     otherwise name nothing past its title. */
+  /* A row's gray second line shows an answer's question or, if it has
+     none, the path of the person's file. estimateRowPx gives the same rows
+     their taller estimate. */
   function secondLine(page: PageSummary): string | null {
     return page.asked ? t('asked', { request: page.asked }) : folderPath(page);
   }

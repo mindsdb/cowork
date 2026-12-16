@@ -214,6 +214,19 @@ describe('FactoryProjectExtraFoldersRow', () => {
     expect(alert.textContent).not.toContain(code);
   });
 
+  it("names another project's Library folder as the reason Save refused a folder", async () => {
+    const user = userEvent.setup();
+    sidecar({ get: () => answer([]), put: () => refused('overlaps_library_folder', '/Users/alex/notes') });
+    pickCodeFolder.mockResolvedValue({ ok: true, path: '/Users/alex/notes' });
+    render(<FactoryProjectExtraFoldersRow projectId="alpha" />);
+    await user.click(await screen.findByRole('button', { name: 'Add extra folder' }));
+    await user.click(screen.getByRole('button', { name: SAVE }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(
+      '~/notes is, holds or sits inside another project’s Library folder, so agents here would change that project’s pages. Pick another folder.');
+    expect(within(alert).getByText('~/notes').tagName).toBe('CODE');
+  });
+
   it.each([
     [404, { detail: 'project_not_found' }, 'This project no longer exists.'],
     [401, { detail: 'signed_in_account_required' }, 'Reopen these settings in the signed-in Cowork window.'],

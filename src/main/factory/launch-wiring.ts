@@ -35,9 +35,9 @@ import type { BranchCheckAnswer } from '../../shared/factory-branch';
 import type { ChatDraftRead } from '../../shared/factory-chat-drafts';
 import type { NotificationSession } from '../../shared/factory-notifications';
 import {
-  CODEX_CHECKOUTS_MAX, hostedAgentsRun, isCheckoutPath, START_AGAIN_INTENTS, type CodexCheckout, type EndAgentResult, type ExtraFolderUnavailable,
+  CODEX_CHECKOUTS_MAX, hostedAgentsRun, isCheckoutPath, START_AGAIN_INTENTS, type CodexCheckout, type EndAgentResult,
   type LaunchOptions, type LaunchResult, type LibraryFolderConfigRefusal, type PlanRestartOutcome, type PlanRestartRequest, type QuitAskAgent,
-  type QuitAskAgents, type RestoreCard,
+  type QuitAskAgents, type RestoreCard, type RestoreStopNotice,
   type ResumeResult, type StartAgainRow, type StoppedLaunch,
 } from '../../shared/factory-launch';
 import type { AntonTrayHandoff, TrayRetryOutcome, TraySendOutcome } from '../../shared/factory-tray';
@@ -980,9 +980,13 @@ function pushRestoreCard(window: BrowserWindow | null, card: RestoreCard | null,
 
 /* The environment a launch's tab gets (LaunchPreflight's tabEnv): the login
    shell's, or desktop main's own when the read fails (buildTabEnv() in
-   launch-env.ts). */
+   launch-env.ts). The read is fresh, never the cached one: a Save is rare
+   and the user's own click, and after a refusal the user moves the config
+   folder in the shell's startup file and saves again, which no launch would
+   read until Cowork restarts. A fresh read that succeeds also becomes the
+   cached one, so the next launch sees the same folders. */
 async function launchTabEnv(): Promise<Readonly<Record<string, string>>> {
-  return buildTabEnv(await readLoginShellEnv()).env;
+  return buildTabEnv(await readLoginShellEnv({ fresh: true })).env;
 }
 
 /* The Library folder Save's refusal for each agent config folder a picked
@@ -1033,7 +1037,7 @@ export function registerFactoryLaunchHandlers(
      at the Save. */
   ipcMain.handle(IPC.FACTORY_LIBRARY_FOLDER_CHECK, async (event, folder: unknown): Promise<LibraryFolderConfigRefusal | null> => {
     if (!trusted(event) || typeof folder !== 'string' || !path.isAbsolute(folder) || folder.includes('\0')) return null;
-    const overlap = folderReachesAgentConfig(folder, await tabEnv(), homedir());
+    const overlap = await folderReachesAgentConfig(folder, await tabEnv(), homedir());
     return overlap === null ? null : LIBRARY_FOLDER_CONFIG_REFUSALS[overlap.reach];
   });
   /* A Codex tab's checkouts come only with its harness. */
@@ -1222,16 +1226,18 @@ export function registerFactoryLaunchHandlers(
     cards.dismiss(scope);
     pushRestoreCard(mainWindow(), null, canAccess);
   });
-  /* The relaunches one of the Project's extra folders stopped, which a
-     window that opens after the restore pass reads here. */
-  ipcMain.handle(IPC.FACTORY_EXTRA_FOLDERS_UNAVAILABLE, (event): ExtraFolderUnavailable[] => (
+  /* The restores one of the Project's extra folders or the Library folder
+     check stopped, which a window that opens after the restore pass reads
+     here. */
+  ipcMain.handle(IPC.FACTORY_EXTRA_FOLDERS_UNAVAILABLE, (event): RestoreStopNotice[] => (
     trusted(event) ? launcher.extraFoldersUnavailable() : []
   ));
   ipcMain.handle(IPC.FACTORY_EXTRA_FOLDER_UNAVAILABLE_DISMISS, (event, sessionId: unknown): void => {
     if (trusted(event) && typeof sessionId === 'string') launcher.dismissExtraFolderUnavailable(sessionId);
   });
-  /* The notice's Retry, once the user put the folder back or took it off
-     the list: the restore pass runs again and never rejects. */
+  /* The notice's Retry, once the user put the folder back, took it off the
+     list, or moved a config folder out of a Library folder: the restore pass
+     runs again and never rejects. */
   ipcMain.handle(IPC.FACTORY_EXTRA_FOLDERS_RETRY, async (event): Promise<void> => {
     if (trusted(event)) await restoreAgain();
   });
@@ -1281,10 +1287,11 @@ export function registerFactoryResumeHandlers(
     return resume.replaceCoordinator(id, revision, edits, !launch?.codexCheckouts ? replacement
       : { ...replacement, launch: { ...launch, codexCheckouts: expandCheckouts(launch.codexCheckouts, homedir()) } });
   });
-  ipcMain.handle(IPC.FACTORY_RESUME_CONTINUE, (event, sessionId: unknown, revision: unknown, edits: unknown): Promise<ContinueResult> | ContinueResult => {
+  ipcMain.handle(IPC.FACTORY_RESUME_CONTINUE, (event, sessionId: unknown, revision: unknown, edits: unknown, reviewed: unknown = false): Promise<ContinueResult> | ContinueResult => {
     if (!trusted(event)) return { ok: false, reason: 'not_main_frame' };
     if (!validStopSessionId(sessionId) || typeof revision !== 'string' || !isResumeEdits(edits)) return { ok: false, reason: 'stale' };
-    return resume.continueStoppedAgent(sessionId, revision, edits);
+    if (typeof reviewed !== 'boolean') return { ok: false, reason: 'stale' };
+    return resume.continueStoppedAgent(sessionId, revision, edits, undefined, reviewed);
   });
 }
 

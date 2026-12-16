@@ -342,7 +342,7 @@ export function createAgentResume(deps: ResumeDependencies) {
     return coordinatorPrompt !== undefined ? OK : receipt;
   }
 
-  async function continueStoppedAgent(id: string, revision: string, edits: readonly ResumeEdit[], coordinatorPrompt?: string): Promise<ContinueResult> {
+  async function continueStoppedAgent(id: string, revision: string, edits: readonly ResumeEdit[], coordinatorPrompt?: string, reviewed = false): Promise<ContinueResult> {
     const entry = offer;
     if (!entry?.connection.current() || entry.preview.agent.session_id !== id || entry.preview.revision !== revision) return STALE;
     const { connection, preview } = entry;
@@ -392,7 +392,7 @@ export function createAgentResume(deps: ResumeDependencies) {
           return prior.coordinatorPrompt === coordinatorPrompt ? receipt : STALE;
         }
       }
-      const response = await request(connection, id, SESSION_RESUME_CONFIRM_PATH, { revision, edits, ...(replace && { missing_transcript: true }), ...(coordinatorPrompt && { coordinator_prompt: coordinatorPrompt }) });
+      const response = await request(connection, id, SESSION_RESUME_CONFIRM_PATH, { revision, edits, reviewed, ...(replace && { missing_transcript: true }), ...(coordinatorPrompt && { coordinator_prompt: coordinatorPrompt }) });
       if (!response?.ok) return response?.status === 409 ? STALE : UNAVAILABLE;
       const confirmed: unknown = await response.json();
       if (!connection.current() || !isResumePreview(confirmed, id) || confirmed.coordinator?.session_id !== preview.coordinator?.session_id) return STALE;
@@ -431,7 +431,7 @@ export function createAgentResume(deps: ResumeDependencies) {
     if (active.has(key)) return STALE;
     active.add(key);
     try {
-      const response = await request(connection, id, SESSION_RESUME_CONFIRM_PATH, { revision, edits, replacement_ask_id: replacement.ask_id });
+      const response = await request(connection, id, SESSION_RESUME_CONFIRM_PATH, { revision, edits, reviewed: true, replacement_ask_id: replacement.ask_id });
       if (!response?.ok) return response?.status === 409 ? STALE : UNAVAILABLE;
       const confirmed: unknown = await response.json();
       if (!connection.current() || !isResumePreview(confirmed, id) || confirmed.coordinator

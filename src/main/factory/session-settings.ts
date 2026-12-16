@@ -62,9 +62,9 @@
  * own), model, any authentication variable, or autoContinueAtUsageLimit.
  */
 
-import { realpathSync, statSync } from 'node:fs';
+import { realpath, stat } from 'node:fs/promises';
 import { basename, dirname, join, posix, win32 } from 'node:path';
-import { COWORK_MCP_SERVER, OTLP_PATH } from '../../shared/factory-contract';
+import { COWORK_MCP_SERVER, OTLP_PATH, type HostedHarness } from '../../shared/factory-contract';
 import {
   CLAUDE_CODE_INTERRUPT_HOOK_VERSION, CLAUDE_CODE_POST_MODEL_SWITCH_VERSION, claudeCodeAtLeast,
 } from './claude-cli';
@@ -235,13 +235,17 @@ export function buildSessionSettings(input: SessionSettingsInput): SessionSettin
 
 /* `path` with the links in its nearest existing folder resolved, and the
    names below that folder, which don't exist yet, kept as written. A folder
-   that can't be resolved, such as a link loop, keeps its name too. */
-export function realPathOfNearest(path: string): string {
+   that can't be resolved, such as a link loop, keeps its name too.
+   `readRealPath` reads each folder's real path, realpath() unless a check
+   reads each folder once. The reads go through the file system's thread
+   pool, so a slow volume holds only the check that reads it, never desktop
+   main's thread. */
+export async function realPathOfNearest(path: string, readRealPath: (folder: string) => Promise<string> = realpath): Promise<string> {
   const rest: string[] = [];
   let folder = path;
   for (;;) {
     try {
-      return join(realpathSync.native(folder), ...rest);
+      return join(await readRealPath(folder), ...rest);
     } catch {
       const parent = dirname(folder);
       if (parent === folder) return path;
@@ -251,10 +255,16 @@ export function realPathOfNearest(path: string): string {
   }
 }
 
-/* A folder's file identity: its device and inode, read exactly. */
-function folderIdentity(path: string): string | null {
+/* A folder's file identity: its device and inode, read exactly. Any error
+   reads as no identity, which leaves the path comparison alone to decide.
+   That is safe here because the error that hides a folder from this check
+   keeps Claude Code and Codex from writing there too, while failing closed
+   would let one unreadable Library folder stop every launch, and
+   cowork-server's codex_config.within skips a folder it can't stat the same
+   way. */
+async function folderIdentity(path: string): Promise<string | null> {
   try {
-    const found = statSync(path, { bigint: true });
+    const found = await stat(path, { bigint: true });
     return `${found.dev}:${found.ino}`;
   } catch {
     return null;
@@ -264,10 +274,13 @@ function folderIdentity(path: string): string | null {
 /* The agent config folders a tab with the environment `env` loads, and the
    comparison every check against them makes:
    - Claude Code's config folder, which is $CLAUDE_CONFIG_DIR or else
-     ~/.claude (claudeConfigLocations() in permission-keys.ts).
-   - The others: Claude Code's plugins folder, Codex's home, which is
-     $CODEX_HOME or else ~/.codex (codexLocations() in permission-reading.ts),
-     and ~/.agents, whose skills Codex loads in every session.
+     ~/.claude, and its plugins folder, which is
+     $CLAUDE_CODE_PLUGIN_CACHE_DIR or else the config folder's plugins
+     folder (claudeConfigLocations() in permission-keys.ts). A Claude Code
+     tab loads these two.
+   - Codex's home, which is $CODEX_HOME or else ~/.codex (codexLocations()
+     in permission-reading.ts), and ~/.agents, whose skills Codex loads in
+     every session. A Codex tab loads these two.
    The sidecar refuses these folders and more as its own environment names
    them, which it inherits from desktop main, while a tab runs with the login
    shell's (launch-env.ts), which may move them, so only desktop main can
@@ -275,19 +288,37 @@ function folderIdentity(path: string): string | null {
    nearest existing folder resolved (realPathOfNearest() above), so a link to
    a config folder counts as that folder. macOS and Windows disks ignore case
    by default, and macOS ignores the Unicode form too, so on those platforms
-   the comparison folds both. A path also counts as inside a folder when it,
-   or a folder above it, is that folder by file identity, as cowork-server's
-   codex_config.within compares them, so another spelling of an existing
-   folder, such as macOS's /System/Volumes/Data path to it, counts as that
-   folder. The links and identities are read only when `platform` is this
-   computer's own. */
+   the comparison folds both. A path also counts as inside a folder when its
+   resolved path, or a folder above that, is that folder by file identity, as
+   cowork-server's codex_config.within compares them, so another spelling of
+   an existing folder, such as macOS's /System/Volumes/Data path to it,
+   counts as that folder, while a config folder named through a link inside
+   a folder that points outside it doesn't. The links and identities are read
+   only when `platform` is this computer's own, and once per path in each
+   check. */
 interface AgentConfigFolders {
   readonly claudeConfig: string;
-  readonly others: readonly string[];
+  readonly claudePlugins: string;
+  readonly codexHome: string;
+  readonly agents: string;
   /* Whether `path` is `root` or sits inside it. */
-  within(path: string, root: string): boolean;
+  within(path: string, root: string): Promise<boolean>;
   /* Whether either folder is or sits inside the other. */
-  overlaps(a: string, b: string): boolean;
+  overlaps(a: string, b: string): Promise<boolean>;
+}
+
+/* Reads `key` once per check: a second ask for the same path takes the
+   first read. */
+function readOnce<T>(read: (key: string) => Promise<T>): (key: string) => Promise<T> {
+  const reads = new Map<string, Promise<T>>();
+  return (key) => {
+    let found = reads.get(key);
+    if (found === undefined) {
+      found = read(key);
+      reads.set(key, found);
+    }
+    return found;
+  };
 }
 
 function agentConfigFolders(
@@ -298,30 +329,38 @@ function agentConfigFolders(
   const paths = platform === 'win32' ? win32 : posix;
   const foldsCase = platform === 'darwin' || platform === 'win32';
   const local = platform === process.platform;
-  const comparable = (path: string): string => {
-    const resolved = local ? realPathOfNearest(paths.resolve(path)) : paths.resolve(path);
-    return foldsCase ? resolved.normalize('NFC').toLowerCase() : resolved;
+  const realPathOnce = readOnce((folder) => realpath(folder));
+  const resolveLinks = readOnce((path) => realPathOfNearest(path, realPathOnce));
+  const identity = readOnce(folderIdentity);
+  /* `path` absolute, with its links resolved on this computer. */
+  const resolved = (path: string): Promise<string> => (local ? resolveLinks(paths.resolve(path)) : Promise.resolve(paths.resolve(path)));
+  const comparable = async (path: string): Promise<string> => {
+    const found = await resolved(path);
+    return foldsCase ? found.normalize('NFC').toLowerCase() : found;
   };
-  /* Whether `path`, or a folder above it, is `root` by file identity. */
-  const withinByIdentity = (path: string, root: string): boolean => {
-    const identity = folderIdentity(root);
-    if (identity === null) return false;
-    for (let folder = paths.resolve(path); ; folder = paths.dirname(folder)) {
-      if (folderIdentity(folder) === identity) return true;
+  /* Whether `path`'s resolved path, or a folder above it, is `root` by file
+     identity. */
+  const withinByIdentity = async (path: string, root: string): Promise<boolean> => {
+    const rootIdentity = await identity(await resolved(root));
+    if (rootIdentity === null) return false;
+    for (let folder = await resolved(path); ; folder = paths.dirname(folder)) {
+      if (await identity(folder) === rootIdentity) return true;
       if (paths.dirname(folder) === folder) return false;
     }
   };
-  const within = (path: string, root: string): boolean => {
-    const relative = paths.relative(comparable(root), comparable(path));
+  const within = async (path: string, root: string): Promise<boolean> => {
+    const relative = paths.relative(await comparable(root), await comparable(path));
     if (relative !== '..' && !relative.startsWith(`..${paths.sep}`) && !paths.isAbsolute(relative)) return true;
     return local && withinByIdentity(path, root);
   };
   const claude = claudeConfigLocations(env, homeDir);
   return {
     claudeConfig: claude.configDir,
-    others: [claude.pluginsDir, dirname(codexLocations(env, homeDir).configFile), join(claude.home, '.agents')],
+    claudePlugins: claude.pluginsDir,
+    codexHome: dirname(codexLocations(env, homeDir).configFile),
+    agents: join(claude.home, '.agents'),
     within,
-    overlaps: (a, b) => within(a, b) || within(b, a),
+    overlaps: async (a, b) => await within(a, b) || await within(b, a),
   };
 }
 
@@ -337,28 +376,68 @@ export interface AgentConfigOverlap {
   readonly configFolder: string;
 }
 
-/* Which agent config folder of a tab with the environment `env` the folder
-   `folder` is, holds or sits inside: `claude_config` for Claude Code's
-   config folder, its projects folder and every repository's memory folder
-   in it included, which comes first, and `agent_config` for any of the
-   others, each with the config folder's path. null when it overlaps none,
-   as a notes folder beside them does. A Project's Library folder must
-   overlap none: Claude Code and Codex write their own files there with no
-   ask, a listing would add them as pages, and a page edit would change
-   that agent's settings. The launcher checks every Library folder with it
-   before a tab's spawn writes anything and names both folders to the
-   window (checkLibraryFolders in launcher.ts), and the Library folder
-   row's Save asks desktop main the same (launch-wiring.ts). */
+/* Whose agent config folders a check compares a folder with: a Claude Code
+   tab's, a Codex tab's, or every harness's, for a folder any tab may meet. */
+export type AgentConfigHarness = HostedHarness | 'every_harness';
+
+/* The config folders `harness` loads, in the order a check asks them, each
+   with the reach a check answers for it. Claude Code's config folder comes
+   first. */
+function harnessConfigFolders(config: AgentConfigFolders, harness: AgentConfigHarness): readonly AgentConfigOverlap[] {
+  const claudeCode: AgentConfigOverlap[] = [
+    { reach: 'claude_config', configFolder: config.claudeConfig },
+    { reach: 'agent_config', configFolder: config.claudePlugins },
+  ];
+  const codex: AgentConfigOverlap[] = [
+    { reach: 'agent_config', configFolder: config.codexHome },
+    { reach: 'agent_config', configFolder: config.agents },
+  ];
+  if (harness === 'claude_code') return claudeCode;
+  if (harness === 'codex_tab') return codex;
+  return [...claudeCode, ...codex];
+}
+
+/* A check of folders against the agent config folders that `harness` loads
+   in a tab with the environment `env`: for each folder, which of them it
+   is, holds or sits inside, `claude_config` for Claude Code's config folder,
+   its projects folder and every repository's memory folder in it included,
+   which comes first, and `agent_config` for any of the others, each with
+   the config folder's path. null when it overlaps none, as a notes folder
+   beside them does. A Project's Library folder must overlap none: the agent
+   writes its own files there with no ask, and the tab loads them. The
+   launcher checks every Library folder against the folders the tab's own
+   harness loads, as the environment its process gets names them, as soon
+   as the go or relaunch answer names them (checkLibraryFolders in
+   launcher.ts). One check reads each path's links and identity once, however
+   many folders it compares. */
+export function agentConfigCheck(
+  env: Readonly<Record<string, string | undefined>>,
+  homeDir: string,
+  harness: AgentConfigHarness,
+  platform: NodeJS.Platform = process.platform,
+): (folder: string) => Promise<AgentConfigOverlap | null> {
+  const config = agentConfigFolders(env, homeDir, platform);
+  const folders = harnessConfigFolders(config, harness);
+  return async (folder) => {
+    for (const configFolder of folders) {
+      if (await config.overlaps(folder, configFolder.configFolder)) return configFolder;
+    }
+    return null;
+  };
+}
+
+/* Which agent config folder of every harness a tab with the environment
+   `env` loads the folder `folder` is, holds or sits inside
+   (agentConfigCheck() above). The Library folder row's Save asks desktop
+   main this before it saves a folder, which any tab may meet
+   (launch-wiring.ts). */
 export function folderReachesAgentConfig(
   folder: string,
   env: Readonly<Record<string, string | undefined>>,
   homeDir: string,
   platform: NodeJS.Platform = process.platform,
-): AgentConfigOverlap | null {
-  const config = agentConfigFolders(env, homeDir, platform);
-  if (config.overlaps(folder, config.claudeConfig)) return { reach: 'claude_config', configFolder: config.claudeConfig };
-  const other = config.others.find((configFolder) => config.overlaps(folder, configFolder));
-  return other === undefined ? null : { reach: 'agent_config', configFolder: other };
+): Promise<AgentConfigOverlap | null> {
+  return agentConfigCheck(env, homeDir, 'every_harness', platform)(folder);
 }
 
 /* Whether Claude Code's memory folder `folder` reaches the agent config that
@@ -372,15 +451,17 @@ export function folderReachesAgentConfig(
    counts. The sidecar refuses these folders and more, when it stores a
    memory folder and again at each launch (memory_folder_refusal() in
    cowork-server's cowork/factory/standards.py). */
-export function memoryFolderReachesConfig(
+export async function memoryFolderReachesConfig(
   folder: string,
   env: Readonly<Record<string, string | undefined>>,
   homeDir: string,
   platform: NodeJS.Platform = process.platform,
-): boolean {
+): Promise<boolean> {
   const config = agentConfigFolders(env, homeDir, platform);
-  if (config.others.some((other) => config.overlaps(folder, other))) return true;
+  for (const other of [config.claudePlugins, config.codexHome, config.agents]) {
+    if (await config.overlaps(folder, other)) return true;
+  }
   const projects = (platform === 'win32' ? win32 : posix).join(config.claudeConfig, 'projects');
-  const insideProjects = config.within(folder, projects) && !config.within(projects, folder);
-  return config.overlaps(folder, config.claudeConfig) && !insideProjects;
+  const insideProjects = await config.within(folder, projects) && !await config.within(projects, folder);
+  return !insideProjects && await config.overlaps(folder, config.claudeConfig);
 }

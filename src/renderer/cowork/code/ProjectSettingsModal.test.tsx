@@ -66,7 +66,9 @@ vi.mock('../factory/workPicks/api', async (original) => ({
   ...await original<typeof import('../factory/workPicks/api')>(), listKindPicks: vi.fn(async () => []),
 }));
 
-import { FACTORY_PROJECT_EXTRA_FOLDERS_PATH } from '../../../shared/factory-contract';
+import {
+  FACTORY_PROJECT_EXTRA_FOLDERS_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, LIBRARY_FOLDER_FILE_LIMIT, LIBRARY_FOLDER_WALK_ENTRY_LIMIT,
+} from '../../../shared/factory-contract';
 import { useSkillLayers } from '../factory/skills/useSkillLayers';
 import { codingApi, type SkillLibrarySource } from './api';
 import { STALE_SETTINGS_CODE } from './projectSettingsConflict';
@@ -574,6 +576,52 @@ describe('ProjectSettingsModal', () => {
       await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
       expect(puts).toEqual([{ folders: [prompts] }, { folders: [prompts] }]);
       expect(onSave).toHaveBeenCalledTimes(1);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  /* A Library folder's Save can't be undone, so only the row's own Save
+     saves a picked folder. */
+  it('saves the rest with Save changes but stays open while a picked Library folder is unsaved, and asks for its own Save', async () => {
+    const user = userEvent.setup();
+    const libraryRoute = FACTORY_PROJECT_LIBRARY_FOLDER_PATH.replace('{project_id}', project.id);
+    const extraRoute = FACTORY_PROJECT_EXTRA_FOLDERS_PATH.replace('{project_id}', project.id);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if ((init?.method ?? 'GET') !== 'GET') throw new Error(`Unexpected ${init?.method} ${url}`);
+      if (url.endsWith(libraryRoute)) {
+        return Response.json({
+          project_id: project.id, folder: null, saved_at: null, listed_at: null, over_limit_at: null, over_limit: null,
+          file_limit: LIBRARY_FOLDER_FILE_LIMIT, entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT,
+        });
+      }
+      if (url.endsWith(extraRoute)) return Response.json({ project_id: project.id, folders: [] });
+      throw new Error(`Unexpected ${url}`);
+    });
+    pickCodeFolder.mockResolvedValueOnce({ ok: true, path: '/work/notes' });
+    const onClose = vi.fn();
+    let revision = 1;
+    const onSave = vi.fn<(values: unknown) => Promise<CodeProject>>(async () => ({ ...project, settings_revision: `r${++revision}` }));
+    try {
+      render(<ProjectSettingsModal open project={{ ...project, settings_revision: 'r1' }} connections={[]} busy={false}
+        onClose={onClose} onSave={onSave} onOpenProjectKinds={vi.fn()} />);
+      await user.click(await screen.findByRole('button', { name: 'Change folder… · Library folder' }));
+      expect(await screen.findByText('/work/notes')).toBeVisible();
+
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      expect(await screen.findByText('This folder isn’t saved yet. Save it with the button beside it, or close the dialog to drop it.')).toBeVisible();
+      expect(onSave).toHaveBeenCalledTimes(1);
+      expect(onSave.mock.calls[0][0]).toMatchObject({ expected_settings_revision: 'r1' });
+      expect(onClose).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Save changes · Library folder' })).toBeEnabled();
+
+      await user.click(screen.getByRole('button', { name: 'Save changes' }));
+      await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+      expect(onSave.mock.calls[1][0], "the next Save checks against the revision this one saved").toMatchObject({ expected_settings_revision: 'r2' });
+      expect(onClose).not.toHaveBeenCalled();
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(onClose).toHaveBeenCalledTimes(1);
     } finally {
       fetchSpy.mockRestore();
     }

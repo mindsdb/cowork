@@ -37,16 +37,34 @@ const HOSTED_KEPT_CLAUDE_SETTINGS = new Set([
   'CLAUDE_CODE_TMPDIR',
 ]);
 
-/* Use a managed provider only in this mode. The Factory shell also supplies
-   its own terminal rendering overrides; none selects a provider or credential. */
+/* The Factory shell's own terminal rendering overrides, which a Factory
+   tab's MindsHub launch keeps; none selects a provider or credential. */
+const FACTORY_KEPT_CLAUDE_SETTINGS = new Set(['CLAUDE_CODE_DISABLE_AGENT_VIEW', 'CLAUDE_CODE_FORCE_SYNC_OUTPUT',
+  'CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD', 'CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN',
+  'CLAUDE_CODE_NO_FLICKER', 'CLAUDE_CODE_EFFORT_LEVEL', 'CLAUDE_CODE_ENABLE_TELEMETRY']);
+
+/* Whether a MindsHub launch drops the variable `key`: every ANTHROPIC_,
+   OPENAI_ and CLAUDE_ variable but HOSTED_KEPT_CLAUDE_SETTINGS, and for a
+   Factory tab FACTORY_KEPT_CLAUDE_SETTINGS. */
+function mindsHubDrops(key: string, factory: boolean): boolean {
+  const upper = key.toUpperCase();
+  return /^(ANTHROPIC_|OPENAI_|CLAUDE_)/.test(upper) && !HOSTED_KEPT_CLAUDE_SETTINGS.has(upper)
+    && !(factory && FACTORY_KEPT_CLAUDE_SETTINGS.has(upper));
+}
+
+/* The variables of `env` a Factory tab's MindsHub launch keeps, with Claude
+   Code's config folder at `configDir`: what that tab's Claude Code reads its
+   config folders from (applyMindsHubEnvironment() below), before its lease
+   is minted. */
+export function mindsHubConfigEnvironment(env: Readonly<Record<string, string>>, configDir: string): Record<string, string> {
+  const kept = Object.fromEntries(Object.entries(env).filter(([key]) => !mindsHubDrops(key, true)));
+  return { ...kept, CLAUDE_CONFIG_DIR: configDir };
+}
+
+/* Use a managed provider only in this mode. */
 export function applyMindsHubEnvironment(env: NodeJS.ProcessEnv, lease: TerminalToken, configDir: string, factory = false): void {
-  const factorySettings = ['CLAUDE_CODE_DISABLE_AGENT_VIEW', 'CLAUDE_CODE_FORCE_SYNC_OUTPUT',
-    'CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD', 'CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN',
-    'CLAUDE_CODE_NO_FLICKER', 'CLAUDE_CODE_EFFORT_LEVEL', 'CLAUDE_CODE_ENABLE_TELEMETRY'];
   for (const key of Object.keys(env)) {
-    const upper = key.toUpperCase();
-    if (/^(ANTHROPIC_|OPENAI_|CLAUDE_)/.test(upper) && !HOSTED_KEPT_CLAUDE_SETTINGS.has(upper)
-        && !(factory && factorySettings.includes(upper))) delete env[key];
+    if (mindsHubDrops(key, factory)) delete env[key];
   }
   Object.assign(env, {
     ANTHROPIC_BASE_URL: lease.baseUrl, ANTHROPIC_AUTH_TOKEN: lease.token,

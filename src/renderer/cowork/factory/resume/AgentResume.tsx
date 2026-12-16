@@ -44,12 +44,12 @@ function useResumeController(scope?: string | null): Controller {
     return request.origin !== 'send' || (preview.agent.state === 'stopped' && !preview.agent.replacement);
   }
 
-  async function confirm(request: Request, preview: ResumePreview, edits: ResumeEdit[]) {
+  async function confirm(request: Request, preview: ResumePreview, edits: ResumeEdit[], reviewed: boolean) {
     if (active.current !== request || sending.current) return;
     sending.current = true;
     setView({ request, preview, busy: true });
     try {
-      const answer = await factoryLaunch.continueStoppedAgent?.(request.sessionId, preview.revision, edits);
+      const answer = await factoryLaunch.continueStoppedAgent?.(request.sessionId, preview.revision, edits, reviewed);
       if (active.current !== request) return;
       if (answer?.ok) {
         close(request, true);
@@ -88,7 +88,7 @@ function useResumeController(scope?: string | null): Controller {
         ? preview.agent.state !== 'interrupted' || !!preview.agent.note || !!preview.coordinator
         : request.origin === 'restore' && !!preview.coordinator);
       if (requiresReview) setView({ request, preview, busy: false, ...(recipientsChanged && { notice: 'stale' as const }) });
-      else await confirm(request, preview, []);
+      else await confirm(request, preview, [], false);
     } catch {
       failure(request, 'unavailable');
     }
@@ -112,7 +112,7 @@ function useResumeController(scope?: string | null): Controller {
   }, [scope]);
   const popover = view && <ResumeNotePopover key={view.request.sessionId + '/' + (view.preview?.revision ?? '')}
     anchor={view.request.anchor ?? null} preview={view.preview} notice={view.notice} busy={view.busy}
-    onClose={() => close(view.request, false)} onConfirm={edits => { if (view.preview) void confirm(view.request, view.preview, edits); }} />;
+    onClose={() => close(view.request, false)} onConfirm={edits => { if (view.preview) void confirm(view.request, view.preview, edits, true); }} />;
   return { begin, pending: !!view, popover };
 }
 

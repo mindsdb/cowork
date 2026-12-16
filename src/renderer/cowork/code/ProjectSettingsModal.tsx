@@ -8,6 +8,7 @@ import Badge from '../components/ui/Badge';
 import Checkbox from '../components/ui/Checkbox';
 import { Collapsible } from '../components/ui/Collapsible';
 import type { PendingExtraFoldersSave } from '../factory/projectSettings/FactoryProjectExtraFoldersRow';
+import type { PendingLibraryFolder } from '../factory/projectSettings/FactoryProjectLibraryFolderRow';
 import { FactoryProjectKindsRow } from '../factory/projectSettings/FactoryProjectKindsRow';
 import { FactoryProjectSkillList } from '../factory/projectSettings/FactoryProjectSkillList';
 import { FactoryTeamSources, type TeamSourcesOptions } from '../factory/projectSettings/FactoryTeamSources';
@@ -309,6 +310,8 @@ export function ProjectSettingsModal({
   const savedConnectionKeys = useRef<string[]>([]);
   /* The Extra folders row's Save while its list is unsaved, so Save changes saves it too. */
   const pendingExtraFoldersRef: PendingExtraFoldersSave = useRef(null);
+  /* Set while the Library folder row holds a picked folder it hasn't saved. */
+  const pendingLibraryFolderRef: PendingLibraryFolder = useRef(null);
   useEffect(() => {
     const keys = (project?.connections || []).map((item) => `${item.provider}:${item.name}`);
     const added = keys.filter((key) => !savedConnectionKeys.current.includes(key));
@@ -412,6 +415,14 @@ export function ProjectSettingsModal({
          against the revision this one saved. */
       if (!await accounts.save()) {
         if (saved.settings_revision) initialRevision.current = saved.settings_revision;
+        return;
+      }
+      /* A Library folder's Save can't be undone, so only its row's own Save
+         saves a picked folder. The dialog stays open with the rest saved, and
+         the row asks for that Save or a discard. */
+      if (pendingLibraryFolderRef.current) {
+        if (saved.settings_revision) initialRevision.current = saved.settings_revision;
+        pendingLibraryFolderRef.current();
         return;
       }
       onClose();
@@ -534,7 +545,7 @@ export function ProjectSettingsModal({
               )}
             </FieldSet>
 
-            {open && onOpenProjectKinds && <FactoryProjectKindsRow key={JSON.stringify([accountScope, project.id])} projectId={project.id} onEdit={onOpenProjectKinds} disabled={busy || skillsSaving || cloning} pendingExtraFoldersRef={pendingExtraFoldersRef} />}
+            {open && onOpenProjectKinds && <FactoryProjectKindsRow key={JSON.stringify([accountScope, project.id])} projectId={project.id} onEdit={onOpenProjectKinds} disabled={busy || skillsSaving || cloning} pendingExtraFoldersRef={pendingExtraFoldersRef} pendingLibraryFolderRef={pendingLibraryFolderRef} />}
 
             {project.playbook && (
               <FieldSet legend={t('projectSettings.teamSetup.title')}>

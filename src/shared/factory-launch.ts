@@ -500,6 +500,20 @@ export interface ExtraFolderUnavailable {
   readonly folder: string;
 }
 
+/* A restore that the Library folder check stopped: one of the tab's agent
+   config folders is, holds or sits inside a Project's Library folder, and
+   `overlap` names both. Desktop main keeps it as it keeps an
+   ExtraFolderUnavailable. */
+export interface LibraryFolderStopped {
+  readonly sessionId: string;
+  readonly overlap: LibraryFolderOverlap;
+}
+
+/* A restore that a check the user fixes stopped, which the restore card
+   shows with Retry: a missing extra folder names the folder, and a Library
+   folder over the tab's agent config folders names both folders. */
+export type RestoreStopNotice = ExtraFolderUnavailable | LibraryFolderStopped;
+
 /* The relaunch intents a Codex tab's Start again sends. `start_again` sends
    the go's start line, which the launch still owes after a go's trust step
    or a Start again whose start line no process received. `resume` resumes
@@ -633,7 +647,7 @@ export interface FactoryLaunchBridge {
   promptStoppedCoordinator?(sessionId: string, revision: string, prompt: string): Promise<ContinueResult>;
   replaceCoordinator?(sessionId: string, revision: string, edits: readonly ResumeEdit[], replacement: CoordinatorReplacement): Promise<ContinueResult>;
   previewStoppedAgent?(sessionId: string): Promise<ResumePreview | null>;
-  continueStoppedAgent?(sessionId: string, revision: string, edits?: readonly ResumeEdit[]): Promise<ContinueResult>;
+  continueStoppedAgent?(sessionId: string, revision: string, edits?: readonly ResumeEdit[], reviewed?: boolean): Promise<ContinueResult>;
   /* Resume relaunches an agent whose process exited without Cowork asking, in the same Terminal. */
   resumeAgent?(sessionId: string, mode?: 'own_login' | 'mindshub'): Promise<ResumeResult>;
   /* Starts a Claude Code agent again for the approval of its plan that the
@@ -673,19 +687,20 @@ export interface FactoryLaunchBridge {
   /* A relaunch that opened no page, as a restore at the start, has its row
      confirmed: a page already open for the session reads the agent again. */
   onRelaunched?(callback: (sessionId: string) => void): () => void;
-  /* The relaunches of the current store that a Project's extra folder
-     stopped, newest per agent, so a window that opens after the restore
-     still shows them. */
-  extraFoldersUnavailable?(): Promise<readonly ExtraFolderUnavailable[]>;
+  /* The relaunches of the current store that a Project's extra folder or
+     the Library folder check stopped, newest per agent, so a window that
+     opens after the restore still shows them. */
+  extraFoldersUnavailable?(): Promise<readonly RestoreStopNotice[]>;
   /* Drops the agent's notice until a relaunch is stopped again. */
   dismissExtraFolderUnavailable?(sessionId: string): Promise<void>;
   /* The notice's Retry: a new restore pass for the current store, which
      brings back each agent still restorable and leaves every running one
-     alone. An agent whose folder is still missing gets its notice again. */
+     alone. An agent whose folder is still missing, or whose config folder
+     still overlaps a Library folder, gets its notice again. */
   retryExtraFolders?(): Promise<void>;
   /* A relaunch, as a restore at the start, was stopped by one of the
-     Project's extra folders. */
-  onExtraFolderUnavailable?(callback: (notice: ExtraFolderUnavailable) => void): () => void;
+     Project's extra folders or by the Library folder check. */
+  onExtraFolderUnavailable?(callback: (notice: RestoreStopNotice) => void): () => void;
   /* Tells main the dialog for the quit ask with this id is drawn, so the
      quit waits for its answer. */
   quitAskShown?(id: string): Promise<void>;

@@ -52,6 +52,11 @@ vi.mock('../coding-resume', async (importOriginal) => ({
   ...await importOriginal<typeof import('../coding-resume')>(),
   managedSettingsDir: () => wiring.managedDir,
 }));
+/* The login shell read, which a test that asks how it reads answers. */
+vi.mock('./login-shell-env', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./login-shell-env')>();
+  return { ...actual, readLoginShellEnv: vi.fn(actual.readLoginShellEnv) };
+});
 
 import * as home from '../cowork-home';
 import { WorkspaceStore } from './workspace';
@@ -65,6 +70,7 @@ import type { TraySendOutcome } from '../../shared/factory-tray';
 import { CODEX_HOME_MAX_CHARS, type HostedTabSpawned, type RestorableTab } from '../../shared/factory-contract';
 import type { HostedAgentInfo, QuitAskAgents, RestoreCard } from '../../shared/factory-launch';
 import { ChatDraftStore } from './chat-drafts';
+import { readLoginShellEnv } from './login-shell-env';
 import {
   dropDoneFactoryChatDrafts, dropFactoryChatDraft, registerFactoryChatDraftHandlers,
   bindFactoryLaunchDocument, captureFactoryLaunchDocument, createClaudeVersionCache, emitTo, factoryLauncherScope, factoryScopeKey, factoryWorkspaceAccount,
@@ -274,7 +280,10 @@ describe('the stopped agent resume IPC', () => {
     await preview({ senderFrame: top }, 's');
     expect(resume.previewStoppedAgent).toHaveBeenCalledExactlyOnceWith('s');
     expect(await confirm({ senderFrame: top }, 's', 'rev', [])).toEqual({ ok: true });
-    expect(resume.continueStoppedAgent).toHaveBeenCalledExactlyOnceWith('s', 'rev', []);
+    expect(resume.continueStoppedAgent).toHaveBeenCalledExactlyOnceWith('s', 'rev', [], undefined, false);
+    expect(await confirm({ senderFrame: top }, 's', 'rev', [], 'true')).toMatchObject({ reason: 'stale' });
+    expect(await confirm({ senderFrame: top }, 's', 'rev', [], true)).toEqual({ ok: true });
+    expect(resume.continueStoppedAgent).toHaveBeenLastCalledWith('s', 'rev', [], undefined, true);
   });
 });
 
@@ -1050,6 +1059,22 @@ describe('the launch IPC', () => {
       expect(await call(IPC.FACTORY_LIBRARY_FOLDER_CHECK, fromTop, folder)).toBeNull();
     }
     expect(tabEnv).toHaveBeenCalledTimes(7);
+  });
+
+  /* A Save after a refusal follows the user moving a config folder out in
+     the shell's startup file, which the cached read would miss. */
+  it("reads the login shell fresh for the Library folder Save's check", async () => {
+    const read = vi.mocked(readLoginShellEnv);
+    read.mockClear();
+    read.mockResolvedValue({ ok: true, shell: '/bin/zsh', env: { PATH: '/usr/bin', HOME: '/Users/me', CLAUDE_CONFIG_DIR: '/Users/me/notes/claude' } });
+    try {
+      registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => window, () => true);
+      expect(await call(IPC.FACTORY_LIBRARY_FOLDER_CHECK, fromTop, '/Users/me/notes')).toBe('library_folder_memory_folder');
+      expect(read).toHaveBeenCalledExactlyOnceWith({ fresh: true });
+    } finally {
+      read.mockReset();
+      read.mockImplementation((await vi.importActual<typeof import('./login-shell-env')>('./login-shell-env')).readLoginShellEnv);
+    }
   });
 
   it('checks no Library folder for a subframe, another window or a malformed folder', async () => {
