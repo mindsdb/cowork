@@ -1154,13 +1154,13 @@ it("draws a longer hand-off's first line under the question too when the questio
   expect(within(cardSummary()!).getAllByRole('listitem').map(item => item.textContent)).toEqual(['The job retries three times.', 'Each wait is logged.']);
 });
 
-it('offers Rerun and a separate Start confirmation after an agent exits', async () => {
+it('offers Run again and a separate Start confirmation after an agent exits', async () => {
   const ended: FactoryAsk = { ...base, grant: null, kind: 'next_agent', opened_seq: 20, summary: 'Build ended without a hand-off.',
     handoff: { kind: 'ended', flow_agent: 'build', report_written: false },
     proposal: { flow_agent: 'review', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
       start_line: '', proposed_by_session_id: null, proposed_by_name: null } };
   const view = render(list([ended]));
-  await userEvent.click(screen.getByRole('button', { name: 'Rerun' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Run again' }));
   expect(onAnswer).toHaveBeenCalledWith('first', { decision: 'rerun', opened_seq: 20, memory_level: null });
   const article = screen.getByRole('article');
   article.focus();
@@ -1168,12 +1168,12 @@ it('offers Rerun and a separate Start confirmation after an agent exits', async 
   expect(onAnswer).toHaveBeenLastCalledWith('first', { decision: 'start', opened_seq: 20, memory_level: null });
   view.rerender(list([{ ...ended, proposal: null, handoff: { ...ended.handoff!, flow_agent: 'answer' } }]));
   expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Rerun' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Run again' })).toBeEnabled();
   expect(screen.getByRole('heading', { name: 'Answer ended without a hand-off.' })).toBeVisible();
   await userEvent.click(screen.getByRole('button', { name: 'Start work · Add retry to sync job', expanded: true }));
   expect(screen.getByRole('button', { name: 'Start work · Add retry to sync job', expanded: false })).toBeVisible();
   expect(screen.getByRole('heading', { name: 'Answer ended without a hand-off.' })).toBeVisible();
-  expect(screen.queryByRole('button', { name: 'Rerun' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Run again' })).toBeNull();
 });
 
 /* The usage summary counts each next-agent answer at the memory level the
@@ -1185,7 +1185,7 @@ const endedFields = { handoff: { kind: 'ended', flow_agent: 'build', report_writ
 it.each([
   ["a hand-off's Not now", 'Not now', { handoff: { kind: 'next', flow_agent: 'build', report_written: true } }, 'not_now'],
   ["an ended card's Start", 'Start', endedFields, 'start'],
-  ["an ended card's Rerun", 'Rerun', endedFields, 'rerun'],
+  ["an ended card's Run again", 'Run again', endedFields, 'rerun'],
 ] as const)("sends the window's memory reading with %s", async (_label, button, fields, decision) => {
   const readMemory = vi.spyOn(factoryLaunch, 'readMemory').mockResolvedValue({ level: 'warning', swap: '512.00M' });
   render(list([{ ...base, grant: null, kind: 'next_agent', opened_seq: 21, summary: 'Build is done.', ...fields }]));
@@ -1813,7 +1813,7 @@ describe('a History row', () => {
 
   it("shows a Claude Code agent's own plan in History's Details as it was approved", async () => {
     chip({ ...hookPlan, decision: 'plan_accepted' });
-    await userEvent.click(screen.getByRole('button', { name: 'Details Plan Retry the sync job on network errors' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Details Plan approval Retry the sync job on network errors' }));
     expect(screen.getByRole('dialog')).toHaveTextContent('Back off exponentially, at most five times.');
   });
 

@@ -112,7 +112,7 @@ describe("a Claude Code agent's own plan", () => {
 
   it('renders the plan’s markdown in a region that scrolls, and the line shows its first line without marks', () => {
     agentPage();
-    const region = screen.getByRole('region', { name: 'Plan' });
+    const region = screen.getByRole('region', { name: 'Plan approval' });
     expect(within(region).getByRole('heading', { name: 'Retry the sync job on network errors' })).toBeVisible();
     expect(within(region).getByText('4xx').tagName).toBe('STRONG');
     expect(planFirstLine(plan.plan!)).toBe('Retry the sync job on network errors');
@@ -129,7 +129,7 @@ describe("a Claude Code agent's own plan", () => {
 
   it('fades each edge of the plan with more of the plan past it', async () => {
     agentPage();
-    const region = screen.getByRole('region', { name: 'Plan' });
+    const region = screen.getByRole('region', { name: 'Plan approval' });
     expect(region).not.toHaveClass('is-cut-end');
     Object.defineProperty(region, 'clientHeight', { configurable: true, value: 133 });
     Object.defineProperty(region, 'scrollHeight', { configurable: true, value: 281 });
@@ -150,7 +150,7 @@ describe("a Claude Code agent's own plan", () => {
 
   it('is a tab stop while it scrolls, and takes none once the plan fits', () => {
     agentPage();
-    const region = screen.getByRole('region', { name: 'Plan' });
+    const region = screen.getByRole('region', { name: 'Plan approval' });
     expect(region).not.toHaveAttribute('tabindex');
     Object.defineProperty(region, 'clientHeight', { configurable: true, value: 133 });
     Object.defineProperty(region, 'scrollHeight', { configurable: true, value: 281 });
@@ -168,7 +168,7 @@ describe("a Claude Code agent's own plan", () => {
     expect(region).not.toHaveAttribute('tabindex');
   });
 
-  it('sends Keep planning and Approve plan with the trimmed input, and no note when the input has no words', async () => {
+  it('sends Keep planning and Approve build plan with the trimmed input, and no note when the input has no words', async () => {
     agentPage();
     const input = screen.getByRole('textbox', { name: 'Add your input (optional)' });
     await userEvent.type(input, '   ');
@@ -245,7 +245,7 @@ describe("a Claude Code agent's own plan", () => {
     expect(screen.getByRole('button', { name: 'Open the plan' })).toBeVisible();
   });
 
-  it('says on its line that an input waits, or why Approve plan is off once the input runs past its bound', async () => {
+  it('says on its line that an input waits, or why Approve build plan is off once the input runs past its bound', async () => {
     agentPage();
     const input = screen.getByRole('textbox', { name: 'Add your input (optional)' });
     await userEvent.type(input, 'Keep the old route{Escape}');
@@ -260,7 +260,7 @@ describe("a Claude Code agent's own plan", () => {
     expect(within(over).getByRole('button', { name: 'Approve build plan' })).toBeDisabled();
   });
 
-  it('says why its answers are off while an earlier ask holds the plan, in the card and on its line, where Approve plan reads it', () => {
+  it('says why its answers are off while an earlier ask holds the plan, in the card and on its line, where Approve build plan reads it', () => {
     const EARLIER = 'Answer Build’s earlier ask first.';
     agentPage({ ...plan, queue_blocked: true });
     expect(screen.getByText(EARLIER)).toBeVisible();
@@ -294,14 +294,14 @@ describe("a Claude Code agent's own plan", () => {
     expect(screen.queryByRole('textbox')).toBeNull();
   });
 
-  it('shows the input it couldn’t type after Approve plan, and why, in every copy of the card', () => {
+  it('shows the input it couldn’t type after Approve build plan, and why, in every copy of the card', () => {
     const untyped: FactoryAsk = { ...plan, state: 'answered', decision: 'plan_accepted',
       untypedNote: { note: 'Run the migration first.', outcome: { kind: 'refused', refusal: 'no_agent' } } };
     render(<>{cards([untyped], { inAgentView: true })}{cards([untyped])}</>);
     const alerts = screen.getAllByRole('alert');
     expect(alerts).toHaveLength(2);
     for (const alert of alerts) {
-      expect(alert).toHaveTextContent('Build has your go on the plan, but Cowork didn’t type your input into its Terminal. '
+      expect(alert).toHaveTextContent('Build has your approval of the plan, but Cowork didn’t type your input into its Terminal. '
         + 'Build isn’t running in a Cowork tab. Type your input in its Terminal once it runs again.');
     }
     expect(screen.getAllByRole('textbox', { name: 'Your input' }).map(box => (box as HTMLTextAreaElement).value))
@@ -310,29 +310,29 @@ describe("a Claude Code agent's own plan", () => {
 
   it.each<[string, UntypedNote['outcome'], string]>([
     ['a refusal', { kind: 'refused', refusal: 'command' },
-      'Build has your go on the plan, but Cowork didn’t type your input into its Terminal. '
+      'Build has your approval of the plan, but Cowork didn’t type your input into its Terminal. '
       + 'Cowork doesn’t type a line that starts with / or !. Type your input in Build’s Terminal yourself.'],
     ['a failure', { kind: 'failed', failure: 'unavailable' },
-      'Build has your go on the plan, but Cowork didn’t type your input into its Terminal. '
+      'Build has your approval of the plan, but Cowork didn’t type your input into its Terminal. '
       + 'Cowork couldn’t reach Build’s Terminal. Type your input there yourself.'],
     ['words the queue gave back when the agent ended', { kind: 'returned', cause: 'agent_ended' },
-      'Build has your go on the plan, but Cowork didn’t type your input into its Terminal. '
+      'Build has your approval of the plan, but Cowork didn’t type your input into its Terminal. '
       + 'Build ended before Cowork typed your input. If you resume it, type your input in its Terminal yourself.'],
     ['words the queue gave back after a restart', { kind: 'returned', cause: 'restarted' },
       'Cowork restarted before it typed your input. Type it in Build’s Terminal yourself.'],
     ['words the user removed from the queue', { kind: 'returned', cause: 'removed_by_user' },
       'You removed your input from Build’s queue. To send it, type it in its Terminal yourself.'],
-    ['an Approve plan the Terminal answered first', { kind: 'answer_refused', refusal: 'moved_on' },
+    ['an Approve build plan the Terminal answered first', { kind: 'answer_refused', refusal: 'moved_on' },
       'Build’s plan was answered in its Terminal first, so Cowork didn’t type your input. Type it there yourself.'],
-    ['an Approve plan that failed', { kind: 'answer_failed' },
-      'Cowork couldn’t confirm that Build has your go on the plan, so it didn’t type your input. '
-      + 'Once Build has your go, type your input in its Terminal yourself.'],
+    ['an Approve build plan that failed', { kind: 'answer_failed' },
+      'Cowork couldn’t confirm that Build has your approval of the plan, so it didn’t type your input. '
+      + 'Once Build has your approval, type your input in its Terminal yourself.'],
   ])('tells the user to type the input in the Terminal after %s', (_name, outcome, words) => {
     render(cards([{ ...plan, state: 'answered', decision: 'plan_accepted', untypedNote: { note: 'Run the migration first.', outcome } }],
       { inAgentView: true }));
     expect(screen.getByRole('alert')).toHaveTextContent(words);
     if (outcome.kind === 'answer_refused' || outcome.kind === 'answer_failed') {
-      expect(screen.getByRole('alert')).not.toHaveTextContent('has your go on the plan, but');
+      expect(screen.getByRole('alert')).not.toHaveTextContent('has your approval of the plan, but');
     }
   });
 
@@ -362,9 +362,9 @@ const rows = (asks: FactoryAsk[], props: Partial<FactoryAskCardsProps> = {}) => 
 const rowButtons = (group: HTMLElement) => within(group).getAllByRole('button').map(button => button.textContent);
 
 describe("a Claude Code agent's own plan as its row", () => {
-  it('reads what is ready, with Approve plan and Details, and never the tool’s name', async () => {
+  it('reads what is ready, with Approve build plan and Details, and never the tool’s name', async () => {
     render(rows([plan], { inAgentView: true }));
-    const group = askRow('Plan Build’s plan is ready');
+    const group = askRow('Plan approval Build’s plan is ready');
     expect(group).not.toHaveTextContent('ExitPlanMode');
     expect(group.querySelector('[data-kind="plan_review"]')).not.toBeNull();
     expect(rowButtons(group)).toEqual(['Approve build planCtrl↵', 'Details']);
@@ -376,13 +376,13 @@ describe("a Claude Code agent's own plan as its row", () => {
 
   it('reads as Review’s fix plan at its Fix plan step, with Approve fix plan', () => {
     render(rows([plan], { agentRow: () => row('review', 'high', 'fix_plan') }));
-    const group = askRow('Plan Review’s fix plan is ready');
+    const group = askRow('Plan approval Review’s fix plan is ready');
     expect(rowButtons(group)).toEqual(['Approve fix planCtrl↵', 'Details']);
   });
 
-  it('holds the plan, its effort, the input, Keep planning and Approve plan in Details', async () => {
+  it('holds the plan, its effort, the input, Keep planning and Approve build plan in Details', async () => {
     render(rows([plan], { inAgentView: true }));
-    const details = await openDetails('Plan Build’s plan is ready');
+    const details = await openDetails('Plan approval Build’s plan is ready');
     expect(details.getByRole('heading', { name: 'Retry the sync job on network errors' })).toBeVisible();
     expect(details.getByText('Effort for the build: Xhigh')).toBeVisible();
     expect(details.getByRole('textbox', { name: 'Add your input (optional)' })).toBeVisible();
@@ -394,40 +394,40 @@ describe("a Claude Code agent's own plan as its row", () => {
 
   it('offers Open the agent in Details off the agent page', async () => {
     render(rows([plan]));
-    await openDetails('Plan Build’s plan is ready');
+    await openDetails('Plan approval Build’s plan is ready');
     const foot = screen.getByRole('dialog').querySelector<HTMLElement>('.factory-ask-details__actions')!;
     expect(within(foot).getAllByRole('button').map(button => button.textContent)).toEqual(['Open the agent', 'Keep planning', 'Approve build plan']);
     await userEvent.click(within(foot).getByRole('button', { name: 'Open the agent' }));
     expect(onOpenAgent).toHaveBeenCalledExactlyOnceWith('build-2', 'demo');
   });
 
-  it('keeps the input typed in Details once Details closes, says so on the row, and sends it with the row’s Approve plan', async () => {
+  it('keeps the input typed in Details once Details closes, says so on the row, and sends it with the row’s Approve build plan', async () => {
     render(rows([plan], { inAgentView: true }));
-    const details = await openDetails('Plan Build’s plan is ready');
+    const details = await openDetails('Plan approval Build’s plan is ready');
     await userEvent.type(details.getByRole('textbox', { name: 'Add your input (optional)' }), 'Run the migration first.');
     await closeDetails();
-    const group = askRow('Plan Build’s plan is ready');
+    const group = askRow('Plan approval Build’s plan is ready');
     expect(within(group).getByText('With your input')).toBeVisible();
-    const again = await openDetails('Plan Build’s plan is ready');
+    const again = await openDetails('Plan approval Build’s plan is ready');
     expect(again.getByRole('textbox', { name: 'Add your input (optional)' })).toHaveValue('Run the migration first.');
     await closeDetails();
-    await userEvent.click(within(askRow('Plan Build’s plan is ready')).getByRole('button', { name: /Approve build plan/ }));
+    await userEvent.click(within(askRow('Plan approval Build’s plan is ready')).getByRole('button', { name: /Approve build plan/ }));
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('plan-1', { decision: 'plan_accepted', note: 'Run the migration first.' });
   });
 
-  it('says why Approve plan is off in place of the input’s line while an earlier ask holds the plan', async () => {
+  it('says why Approve build plan is off in place of the input’s line while an earlier ask holds the plan', async () => {
     const EARLIER = 'Answer Build’s earlier ask first.';
     const view = render(rows([plan], { inAgentView: true }));
-    const details = await openDetails('Plan Build’s plan is ready');
+    const details = await openDetails('Plan approval Build’s plan is ready');
     await userEvent.type(details.getByRole('textbox', { name: 'Add your input (optional)' }), 'Run the migration first.');
     await closeDetails();
     view.rerender(rows([{ ...plan, queue_blocked: true }], { inAgentView: true }));
-    const group = askRow('Plan Build’s plan is ready');
+    const group = askRow('Plan approval Build’s plan is ready');
     expect(within(group).getByText(EARLIER)).toBeVisible();
     expect(within(group).queryByText('With your input')).toBeNull();
     expect(within(group).getByRole('button', { name: /Approve build plan/ })).toBeDisabled();
     expect(within(group).getByRole('button', { name: /Approve build plan/ })).toHaveAccessibleDescription(EARLIER);
-    const queuedDetails = await openDetails('Plan Build’s plan is ready');
+    const queuedDetails = await openDetails('Plan approval Build’s plan is ready');
     expect(queuedDetails.getByText(EARLIER)).toBeVisible();
     const foot = screen.getByRole('dialog').querySelector<HTMLElement>('.factory-ask-details__actions')!;
     for (const name of ['Keep planning', 'Approve build plan']) {
@@ -436,15 +436,15 @@ describe("a Claude Code agent's own plan as its row", () => {
     }
     await closeDetails();
     view.rerender(rows([plan], { inAgentView: true }));
-    expect(within(askRow('Plan Build’s plan is ready')).getByText('With your input')).toBeVisible();
-    expect(within(askRow('Plan Build’s plan is ready')).queryByText(EARLIER)).toBeNull();
+    expect(within(askRow('Plan approval Build’s plan is ready')).getByText('With your input')).toBeVisible();
+    expect(within(askRow('Plan approval Build’s plan is ready')).queryByText(EARLIER)).toBeNull();
   });
 
   it('shares the input between two copies, as the work item page draws its asks in Overview and again in Activity', async () => {
     render(<><div data-testid="overview">{rows([plan])}</div><div data-testid="activity">{rows([plan])}</div></>);
     const overview = within(screen.getByTestId('overview'));
     const activity = within(screen.getByTestId('activity'));
-    await userEvent.click(overview.getByRole('button', { name: 'Details Plan Build’s plan is ready' }));
+    await userEvent.click(overview.getByRole('button', { name: 'Details Plan approval Build’s plan is ready' }));
     const details = within(await screen.findByRole('dialog'));
     await userEvent.type(details.getByRole('textbox', { name: 'Add your input (optional)' }), 'Run the migration first.');
     await closeDetails();
@@ -456,23 +456,23 @@ describe("a Claude Code agent's own plan as its row", () => {
 
   it('drops the input once no copy of the plan is mounted, as a card’s own state would', async () => {
     const view = render(rows([plan]));
-    const details = await openDetails('Plan Build’s plan is ready');
+    const details = await openDetails('Plan approval Build’s plan is ready');
     await userEvent.type(details.getByRole('textbox', { name: 'Add your input (optional)' }), 'Run the migration first.');
     await closeDetails();
     view.unmount();
     render(rows([plan]));
-    expect(within(askRow('Plan Build’s plan is ready')).queryByText('With your input')).toBeNull();
-    const again = await openDetails('Plan Build’s plan is ready');
+    expect(within(askRow('Plan approval Build’s plan is ready')).queryByText('With your input')).toBeNull();
+    const again = await openDetails('Plan approval Build’s plan is ready');
     expect(again.getByRole('textbox', { name: 'Add your input (optional)' })).toHaveValue('');
   });
 
-  it('says on the row why Approve plan is off once the input runs past its bound', async () => {
+  it('says on the row why Approve build plan is off once the input runs past its bound', async () => {
     render(rows([plan], { inAgentView: true }));
-    const details = await openDetails('Plan Build’s plan is ready');
+    const details = await openDetails('Plan approval Build’s plan is ready');
     fireEvent.change(details.getByRole('textbox', { name: 'Add your input (optional)' }),
       { target: { value: 'x'.repeat(PLAN_NOTE_MAX_CHARS + 1) } });
     await closeDetails();
-    const group = askRow('Plan Build’s plan is ready');
+    const group = askRow('Plan approval Build’s plan is ready');
     expect(within(group).getByText('Use 4,000 characters or fewer.')).toBeVisible();
     expect(within(group).getByRole('button', { name: /Approve build plan/ })).toBeDisabled();
     await act(async () => { fireEvent.keyDown(group, { key: 'Enter', ctrlKey: true }); });
@@ -481,7 +481,7 @@ describe("a Claude Code agent's own plan as its row", () => {
 
   it('approves on Ctrl+Enter off macOS, from the row and from Details, and decides nothing on a bare Enter or the other chord', async () => {
     const view = render(rows([plan], { inAgentView: true }));
-    const group = askRow('Plan Build’s plan is ready');
+    const group = askRow('Plan approval Build’s plan is ready');
     fireEvent.keyDown(group, { key: 'Enter' });
     fireEvent.keyDown(group, { key: 'Enter', metaKey: true });
     expect(onAnswer).not.toHaveBeenCalled();
@@ -490,7 +490,7 @@ describe("a Claude Code agent's own plan as its row", () => {
     view.unmount();
     onAnswer.mockClear();
     render(rows([plan], { inAgentView: true }));
-    const details = await openDetails('Plan Build’s plan is ready');
+    const details = await openDetails('Plan approval Build’s plan is ready');
     const input = details.getByRole('textbox', { name: 'Add your input (optional)' });
     await userEvent.type(input, 'Split the parser change out.{Enter}');
     fireEvent.keyDown(input, { key: 'Enter', metaKey: true });
@@ -506,26 +506,26 @@ describe("a Claude Code agent's own plan as its row", () => {
     expect(screen.getByRole('textbox', { name: 'Your input' })).toHaveValue('Run the migration first.');
   });
 
-  it('shows a failed Approve plan’s input only once the plan stops waiting, since the open plan still holds it', () => {
+  it('shows a failed Approve build plan’s input only once the plan stops waiting, since the open plan still holds it', () => {
     const failed = { ...plan, untypedNote: { note: 'Run the migration first.', outcome: { kind: 'answer_failed' } } } satisfies FactoryAsk;
     const view = render(rows([failed], { inAgentView: true }));
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByRole('textbox', { name: 'Your input' })).toBeNull();
     view.rerender(rows([{ ...failed, state: 'withdrawn' }], { inAgentView: true }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Cowork couldn’t confirm that Build has your go on the plan');
+    expect(screen.getByRole('alert')).toHaveTextContent('Cowork couldn’t confirm that Build has your approval of the plan');
     expect(screen.getByRole('textbox', { name: 'Your input' })).toHaveValue('Run the migration first.');
   });
 
-  it('puts a failed Approve plan’s input back in the field of a copy that mounts after the last one went', async () => {
+  it('puts a failed Approve build plan’s input back in the field of a copy that mounts after the last one went', async () => {
     render(rows([{ ...plan, untypedNote: { note: 'Run the migration first.', outcome: { kind: 'answer_failed' } } }], { inAgentView: true }));
-    const details = await openDetails('Plan Build’s plan is ready');
+    const details = await openDetails('Plan approval Build’s plan is ready');
     expect(details.getByRole('textbox', { name: 'Add your input (optional)' })).toHaveValue('Run the migration first.');
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('points to the Terminal alone once the sidecar restarted, off the agent page', () => {
     render(rows([{ ...plan, answerable_in: ['tab'] }]));
-    expect(rowButtons(askRow('Plan Build’s plan is ready'))).toEqual(['Open Terminal', 'Details']);
+    expect(rowButtons(askRow('Plan approval Build’s plan is ready'))).toEqual(['Open Terminal', 'Details']);
   });
 });
 
@@ -757,7 +757,7 @@ describe("the plan's Effort and Ultracode rows", () => {
 
   it('says on the row what Approve restarts, and the row’s Approve sends it', async () => {
     render(rows([suggestsHigh], { inAgentView: true }));
-    const group = askRow('Plan Build’s plan is ready');
+    const group = askRow('Plan approval Build’s plan is ready');
     const note = within(group).getByText('Approve restarts Build at High, Ultracode off');
     expect(note).toHaveAttribute('title', RESTART_HIGH);
     await userEvent.click(within(group).getByRole('button', { name: /Approve build plan/ }));

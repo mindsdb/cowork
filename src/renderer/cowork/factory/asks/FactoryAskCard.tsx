@@ -352,11 +352,9 @@ export function historyAnswer(ask: FactoryAsk, t: Translate, models?: AskCardPro
   return ask.answered_in === 'auto' ? { ...answer, text: t('history.byAuto', { answer: answer.text }) } : answer;
 }
 
-/* History's kind column: the card's kind, except Your sign-off reads
-   Sign-off, and a Start box's or a coordinator's proposal reads Picks, as
-   the boards draw them. */
+/* History's kind column: the card's kind, except that a Start box's or a
+   coordinator's proposal reads Picks, as the boards draw them. */
 function historyKind(ask: FactoryAsk, t: Translate): string {
-  if (ask.kind === 'sign_off') return t('history.kinds.sign_off');
   if (ask.kind === 'next_agent' && !ask.handoff) return t('history.kinds.picks');
   return t('asks.kinds.' + ask.kind);
 }
@@ -1242,7 +1240,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
         </div>
         {chip}
         {hasDetails
-          /* Named after the row, "Details Review · Your sign-off Review pushed 2 fixes…", as an open ask's row names its own. */
+          /* Named after the row, "Details Review · Sign-off Review pushed 2 fixes…", as an open ask's row names its own. */
           ? <Button id={`${historyId}-details`} size="sm" variant="subtle" className="factory-answer__details" onClick={() => setDetailsOpen(true)}
             aria-labelledby={`${historyId}-details ${historyId}-kind ${historyId}-asked`}>{t('asks.rows.details')}</Button>
           : <span aria-hidden="true" />}
@@ -1287,7 +1285,7 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, onAnswer
     /* The row's kind column reads a sign-off as Sign-off, as History's does
        and the boards draw it. */
     const rowKind = errorMessage !== null ? t('asks.rows.error')
-      : headings.next ?? (ask.kind === 'sign_off' ? t('history.kinds.sign_off') : kind);
+      : headings.next ?? (ask.kind === 'sign_off' ? t('asks.kinds.sign_off') : kind);
     /* A Claude Code agent's own plan and question name their tool in the
        summary, so the row says what is ready, or asks the question. */
     const hookLine = planWords ? planWords.ready : hookQuestion ? hookQuestionHeading(ask, t) ?? summary : null;

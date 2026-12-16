@@ -67,7 +67,7 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    Agents view in the pane, ?agents=list the Agents list with R9-Agents' rows,
    ?agents=deleted D-Delete's rows, one of them with its records deleted,
    ?agents=steps the list by work item in the Normal style, with R9-Agents-
-   Linear-v8's rows, costs and earlier attempts,
+   Linear-v9's rows, costs and earlier attempts,
    ?agents=codex-cost the Codex row of D-Cost after telemetry stops arriving,
    ?agents=mail the held-message rows. Open Build's or Anton's Messages, or
    add &mail=empty, &mail=error or &mail=stale for the history's load states.

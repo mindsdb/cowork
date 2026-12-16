@@ -153,7 +153,9 @@ export function ReviewPanel({
   const applied = !!changeKey && appliedChangeKey === changeKey;
   const handoffConflict = /handoff stopped|conflict/i.test(error);
 
-  useEffect(() => {
+  const [shownSessionId, setShownSessionId] = useState(session.id);
+  if (shownSessionId !== session.id) {
+    setShownSessionId(session.id);
     setTab('changes');
     setBranch('');
     setMessage('');
@@ -161,7 +163,7 @@ export function ReviewPanel({
     setApplyError('');
     setValidationNotice(null);
     setAppliedChangeKey('');
-  }, [session.id]);
+  }
 
   useEffect(() => {
     if (!open) return undefined;

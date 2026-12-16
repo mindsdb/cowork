@@ -141,6 +141,27 @@
   width: 118px;
   text-align: left;
 }
+/* An open work item's "+" sits in the rows' menu column, where their "⋮"
+   sits: 26px wide, 22px from the bar's right edge, which is 6px past the
+   bar's own padding. The step marks before it then keep the 10px the rows
+   keep before their menu, 8px of it the bar's gap. */
+.factory-group-bar__action:has(.factory-agents__add) {
+  justify-content: center;
+  width: 26px;
+  margin-right: 6px;
+}
+.factory-group-bar__end:has(+ .factory-group-bar__action) .factory-progress {
+  margin-right: 2px;
+}
+/* An ended agent in All: its name, state and cost in the muted ink. */
+.factory-agents__row--quiet .factory-row__name,
+.factory-agents__row--quiet .factory-row__name *,
+.factory-agents__row--quiet .factory-agents__cost {
+  color: var(--ink-3);
+}
+.factory-agents__row--quiet .factory-agents__word {
+  font-weight: normal;
+}
 /* A bar with no state dot, such as "No work item", keeps the dot's 7px and
    its 8px gap, so its name starts where the other bars' names do. */
 .factory-group-bar:has(+ .factory-agents__list--no-dot) .factory-group-bar__name {

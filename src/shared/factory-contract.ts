@@ -902,6 +902,15 @@ export const HOSTED_TABS_RESTORABLE_PATH = '/api/v1/factory/hosted-tabs/restorab
    for an older one), and answers what desktop main relaunches it with. */
 export const HOSTED_TAB_RELAUNCH_PATH = '/api/v1/factory/hosted-tabs/{session_id}/relaunch';
 
+/* Mirrored in cowork-server's cowork/factory/contract.py.
+   POST reopens an ended hosted writer with a Proposed tray send's notes, on
+   the go the user's Reopen recorded (TrayReopenRequest), with
+   LAUNCH_SEQ_HEADER as the relaunch takes it, and answers TrayReopenAnswer.
+   It refuses as the relaunch does, and with 409 reopen_unavailable, go_used
+   and branch_not_held. A retry on the reopen's own launch answers the same
+   send again. */
+export const HOSTED_TAB_REOPEN_PATH = '/api/v1/factory/hosted-tabs/{session_id}/reopen';
+
 /* Mirrored in cowork-server's cowork/factory/contract.py. The relaunch's 412
    names the session's newest launch seq in this response header, so desktop
    main can ask again for that launch. */
@@ -924,11 +933,15 @@ export type RelaunchIntent = (typeof RELAUNCH_INTENTS)[number];
    missing, can't be read, or now fails a check Save runs; its 409 names the
    folder in ERROR_FOLDER_HEADER, and nothing was written. skill_unavailable
    and team_sources_unreadable: as the go check's, with the same headers, for
-   a relaunch that resolves the agent's skills again. */
+   a relaunch that resolves the agent's skills again. reopen_unavailable and
+   go_used: a reopen with a tray send's notes (HOSTED_TAB_REOPEN_PATH) whose
+   send no longer waits on the writer's reopen or has no recorded go, and one
+   whose go an earlier reopen used. */
 export const RELAUNCH_REFUSALS = [
   'session_not_found', 'relaunch_unsupported', 'launch_cancelled', 'not_restorable', 'not_resumable', 'not_reopenable',
   'not_startable_again', 'branch_not_held', 'conversation_unknown', 'mcp_shim_unavailable', 'extra_folder_unavailable',
   'mindshub_cost_records_pending', 'skill_unavailable', 'skill_missing', 'skill_cycle', 'team_sources_unreadable',
+  'reopen_unavailable', 'go_used',
 ] as const;
 export type RelaunchRefusal = (typeof RELAUNCH_REFUSALS)[number];
 
@@ -1811,6 +1824,13 @@ export const FACTORY_TRAY_SEND_NOTES_PATH = FACTORY_TRAY_SENDS_PATH + '/{send_id
    the 422 `stale_passage` that returns the notes. Any other state answers
    `send_not_retryable`. */
 export const FACTORY_TRAY_RETRY_PATH = FACTORY_TRAY_SENDS_PATH + '/{send_id}/retry';
+/* The send of a Proposed send's notes on its recorded go, with a TrayRetry
+   body: the user's Send from the Chat composer that holds them, which
+   reopens an ended Codex · MindsHub or Anton writer, or desktop main's
+   hosted reopen of a writer whose tab is live again. It answers as a Retry
+   to a running writer does, and refuses 409 reopen_unavailable, go_used and
+   branch_not_held, and 422 stale_passage. The same attempt id replays. */
+export const FACTORY_TRAY_REOPEN_PATH = FACTORY_TRAY_SENDS_PATH + '/{send_id}/reopen';
 
 /* A tray route with its `{note_id}` or `{send_id}` filled, encoded as one path segment. */
 export function trayNotePath(noteId: string): string {
@@ -1837,6 +1857,9 @@ export function trayCoordinatorPath(sendId: string): string {
 }
 export function trayRetryPath(sendId: string): string {
   return FACTORY_TRAY_RETRY_PATH.replace('{send_id}', () => encodeURIComponent(sendId));
+}
+export function trayReopenPath(sendId: string): string {
+  return FACTORY_TRAY_REOPEN_PATH.replace('{send_id}', () => encodeURIComponent(sendId));
 }
 
 /* The longest message desktop main types into a Claude Code tab; a longer set
@@ -1914,16 +1937,20 @@ export const TRAY_QUEUED_CHECK_SECONDS = 600;
    the user's Retry types it again. `finished_unanswered` is a send whose
    reading turn ended with a Stop and no answer, which the user's Ask again
    types again. Resolve or Back to tray ends either, and a late prompt that
-   reads a `typed_not_sent` send moves it to `read`. */
+   reads a `typed_not_sent` send moves it to `read`.
+
+   `proposed` is a send to a writer whose Agents row is Ended: its notes left
+   the tray, and nothing types until the user's go reopens the writer
+   (TrayReopen). */
 export const TRAY_SEND_STATES = [
-  'sending', 'queued', 'typed', 'next_step', 'read', 'answered', 'returned', 'resolved', 'needs_attention',
+  'proposed', 'sending', 'queued', 'typed', 'next_step', 'read', 'answered', 'returned', 'resolved', 'needs_attention',
   'finished_unanswered',
 ] as const;
 export type TraySendState = (typeof TRAY_SEND_STATES)[number];
 /* The states the Sent tab lists and counts as open, with Resolve and Back to
    tray, and that desktop main's limit of open sends for one tab counts. */
 export const TRAY_OPEN_STATES = [
-  'sending', 'queued', 'typed', 'next_step', 'read', 'answered', 'needs_attention', 'finished_unanswered',
+  'proposed', 'sending', 'queued', 'typed', 'next_step', 'read', 'answered', 'needs_attention', 'finished_unanswered',
 ] as const satisfies readonly TraySendState[];
 /* The states the user's Retry (`needs_attention`) and Ask again
    (`finished_unanswered`) type again, under the same send id. */
@@ -2087,11 +2114,14 @@ export type TrayTakeBackEvidence = (typeof TRAY_TAKE_BACK_EVIDENCE)[number];
    that is not `queued`. `send_not_retryable` (409) refuses Retry or Ask
    again on a send outside TRAY_RETRY_STATES. `work_item_not_found` (404)
    refuses a read of a work item's sends when the work item isn't the
-   signed-in account's. */
+   signed-in account's. `reopen_unavailable`, `go_used` and
+   `branch_not_held` (409) refuse FACTORY_TRAY_REOPEN_PATH: the send no
+   longer waits on its writer's reopen or has no recorded go, an earlier
+   send used that go, or the writer's branch folders can't come back. */
 export const TRAY_REFUSALS = [
   'not_found', 'request_conflict', 'note_not_in_tray', 'delivery_conflict', 'send_not_open',
   'delivery_pending', 'page_check_failed', 'invalid_argument', 'send_queued', 'send_not_queued',
-  'send_not_retryable', 'work_item_not_found',
+  'send_not_retryable', 'work_item_not_found', 'reopen_unavailable', 'go_used', 'branch_not_held',
 ] as const;
 export type TrayRefusal = (typeof TRAY_REFUSALS)[number];
 /* The harnesses a page's writer can run, as its launch names them. */
@@ -2121,9 +2151,35 @@ export type TrayDeliveryResult = (typeof TRAY_DELIVERY_RESULTS)[number];
    parts to type. `queued`: the sidecar holds the send, with its parts, and
    desktop main keeps it in its send queue. `held`: the sidecar returned the
    notes with the answer's reason. A native engine answers `started` for a new turn.
-   A replay answers `already_dispatched` so the window refreshes Sent. */
-export const TRAY_DELIVERED = ['to_type', 'queued', 'held', 'started', 'already_dispatched'] as const;
+   A replay answers `already_dispatched` so the window refreshes Sent. A send
+   to an ended writer answers `proposed`: nothing types until the user's go
+   reopens the writer (TrayReopen). */
+export const TRAY_DELIVERED = ['to_type', 'queued', 'held', 'started', 'already_dispatched', 'proposed'] as const;
 export type TrayDelivered = (typeof TRAY_DELIVERED)[number];
+/* Where a Proposed send's go stands: `open` until the user's Reopen records
+   it, `recorded` until the reopen's launch uses it, then `used`. */
+export const TRAY_REOPEN_GOS = ['open', 'recorded', 'used'] as const;
+export type TrayReopenGo = (typeof TRAY_REOPEN_GOS)[number];
+/* Why a Proposed send's Reopen is off: the writer's Claude Code transcript
+   is gone, which desktop main found at an earlier Reopen. */
+export const TRAY_REOPEN_OFFS = ['transcript_missing'] as const;
+export type TrayReopenOff = (typeof TRAY_REOPEN_OFFS)[number];
+/* Mirrored as TrayReopen: a Proposed send's reopen of its ended writer. The
+   go the user's Reopen answers at `opened_seq` (TrayReopenGoAnswer), its
+   state, and why Reopen is off; the sidecar leaves `off` out while Reopen
+   is on. */
+export interface TrayReopen {
+  readonly ask_id: string;
+  readonly opened_seq: number;
+  readonly go: TrayReopenGo;
+  readonly off?: TrayReopenOff | null;
+}
+/* Mirrored as TrayReopenGoAnswer: the window's Reopen, the answer it posts
+   to the send's `writer_reopen` ask, at /api/v1/factory/asks/{ask_id}/answer. */
+export interface TrayReopenGoAnswer {
+  readonly decision: 'reopen';
+  readonly opened_seq: number;
+}
 /* A typed part is the user's words, typed as keys; a pasted part is a fenced
    passage of the page's text, typed as one bracketed paste. */
 export const TRAY_PART_KINDS = ['typed', 'pasted'] as const;
@@ -2278,6 +2334,27 @@ export interface TraySendAnswer {
   /* The writer's latest prompts, newest first, at most TRAY_RECENT_PROMPTS.
      Empty unless the answer is `to_type`. */
   readonly recent_prompts: readonly TrayPrompt[];
+  /* Set only with `proposed`. */
+  readonly reopen?: TrayReopen;
+}
+
+/* Mirrored as TrayReopenRequest: desktop main's reopen of an ended hosted
+   writer with a Proposed send's notes (HOSTED_TAB_REOPEN_PATH). The other
+   fields are the relaunch's own (RelaunchRequest), whose intent the sidecar
+   sets to `reopen`. */
+export interface TrayReopenRequest {
+  readonly send_id: string;
+  readonly harness_version: string | null;
+  readonly telemetry: TelemetryChoice;
+  readonly shell_effort_override?: ClaudeEffortLevel | null;
+}
+
+/* Mirrored as TrayReopenAnswer: how to start the reopened writer's process,
+   and its send, which stays `proposed`: its parts are the prompt, after `--`
+   for Claude Code and behind the conversation's id for `codex resume`. */
+export interface TrayReopenAnswer {
+  readonly launch: RelaunchAnswer;
+  readonly send: TraySendAnswer;
 }
 
 export type HostedTraySendAnswer = TraySendAnswer & { readonly harness: 'claude_code' | 'codex_tab' };
@@ -2404,6 +2481,8 @@ export interface TraySendRow {
      `sent_notes` holds fewer notes than `note_count`; null while it holds
      them all, and for a send that typed no message. */
   readonly sent_message: string | null;
+  /* Set only while the send is `proposed`. */
+  readonly reopen?: TrayReopen;
 }
 export interface TraySendList {
   readonly sends: readonly TraySendRow[];

@@ -447,6 +447,7 @@
   },
   "header": {
     "showInFinder": "在 Finder 中显示",
+    "downloadPageOnly": "仅下载页面",
     "showInFolder": "在文件夹中显示",
     "cannotEdit": "无法在此处编辑此产物",
     "refreshForEditing": "刷新产物以加载编辑工具",

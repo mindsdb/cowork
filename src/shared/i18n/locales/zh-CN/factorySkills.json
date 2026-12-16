@@ -23,7 +23,7 @@
     "missing": "缺少必需的技能：{name}",
     "cycle": "技能依赖自身",
     "missingBody": "{agent} 需要 {name}，但此项目的技能库中没有它。启动按钮保持禁用。",
-    "cycleBody": "{chain}。请在技能库中修正其中一个技能，然后重新启动。",
+    "cycleBody": "{chain}。请在技能库中修正其中一个技能，然后重试。",
     "openLibrary": "打开技能库",
     "checkFailed": "无法检查本次启动所需的技能",
     "skill_disabled": "{parent}：此项目已禁用 {name}。",

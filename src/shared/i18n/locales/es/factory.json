@@ -42,7 +42,7 @@
       "notifyWhen": "Notificarme cuando",
       "dock": "Ícono del Dock",
       "asks": "Un agente te necesita",
-      "asksHelp": "Tiene una pregunta, espera tu autorización o tiene un plan listo.",
+      "asksHelp": "Te pregunta algo, espera tu aprobación o tiene su plan listo.",
       "failures": "Algo falla",
       "failuresHelp": "Un agente se detiene por un error o falla la CI en el PR de un elemento de trabajo.",
       "notes": "Un agente responde a tus notas",
@@ -140,9 +140,9 @@
     "description": "Describe el trabajo o pega un enlace a una incidencia de Linear o GitHub",
     "placeholder": "Arreglar la prueba de inicio de sesión inestable",
     "kind": "Tipo de trabajo",
-    "noKind": "Lo elige Iniciar trabajo",
-    "noKindName": "Tipo: lo elige Iniciar trabajo",
-    "noKindLead": "Si no eliges un tipo, Iniciar trabajo propone uno al entregar el trabajo, y puedes cambiarlo en la página del elemento de trabajo.",
+    "noKind": "Automático",
+    "noKindName": "Tipo: automático",
+    "noKindLead": "Si no eliges un tipo, Planificación propone uno al entregar el trabajo, y puedes cambiarlo en la página del elemento de trabajo.",
     "offReasons": {
       "project": "Elige un proyecto para empezar.",
       "text": "Describe el trabajo para empezar."
@@ -188,7 +188,7 @@
       "invalidInput": "Revisa la descripción y la configuración de los repositorios del proyecto y vuelve a intentarlo.",
       "existingItem": "Esta solicitud ya pertenece a un elemento de trabajo. Ábrelo desde la bandeja de entrada.",
       "updatePageNotFound": "Esta página ya no está en la biblioteca. Quita su dirección para iniciar sin ella.",
-      "updatePageNotInText": "La dirección de la página ya no está en el texto, así que el agente se iniciaría sin ella. Inicia de nuevo.",
+      "updatePageNotInText": "La dirección de la página ya no está en el texto, así que el agente se iniciaría sin ella. Vuelve a añadirla y haz clic en Iniciar.",
       "notADraftTodo": "Este pendiente ya se inició o se cerró.",
       "todoGone": "Este pendiente ya no existe."
     },
@@ -220,7 +220,7 @@
       "resumes": "Iniciar también reanuda el coordinador de {project}.",
       "missed": "El coordinador de {project} no se inició.",
       "openPage": "Abre su página para iniciarlo.",
-      "changed": "El coordinador de {project} ha cambiado. Revisa la línea bajo Iniciar y vuelve a pulsar Iniciar."
+      "changed": "El coordinador de {project} ha cambiado. Revisa la línea bajo Iniciar y haz clic en Iniciar."
     }
   },
   "trySample": {
@@ -328,9 +328,9 @@
     "kinds": {
       "permission": "Permiso",
       "question": "Pregunta",
-      "plan_review": "Plan",
+      "plan_review": "Aprobación del plan",
       "next_agent": "Siguiente agente",
-      "sign_off": "Tu aprobación",
+      "sign_off": "Visto bueno",
       "reaches_people": "Llega a otras personas",
       "rule_proposal": "Regla propuesta",
       "work_item_change": "Cambio en el elemento de trabajo",
@@ -447,7 +447,7 @@
     "plan": {
       "keepPlanning": "Seguir planificando",
       "approveFix": "Aprobar plan de corrección",
-      "approveBuild": "Aprobar plan de compilación",
+      "approveBuild": "Aprobar plan de implementación",
       "fixQuestion": "¿Aprobar el plan de corrección de {agent}?",
       "questionNoAgent": "¿Aprobar el plan?",
       "ready": "El plan de {agent} está listo",
@@ -778,19 +778,18 @@
     "resume": "Reanudar",
     "resumeAgent": "Reanudar {agent}",
     "resumeFailed": "No se pudo reanudar este agente.",
-    "trustHooks": "Codex te pregunta antes de cada git push y cada escritura en GitHub solo cuando confía en los hooks de Cowork. Elige «Trust all and continue» en Codex, o confía en ellos en /hooks, y vuelve a iniciarlo. Codex se abrió sin línea de inicio.",
-    "trustHooksResume": "Codex te pregunta antes de cada git push y cada escritura en GitHub solo cuando confía en los hooks de Cowork. Elige «Trust all and continue» en Codex, o confía en ellos en /hooks, y vuelve a iniciarlo. Volver a iniciar reanuda su conversación.",
-    "trustHooksNotListed": "Los hooks de Codex están desactivados o no se cargaron: Codex no muestra ninguno de los hooks de Cowork, así que no puede preguntarte antes de un git push o una escritura en GitHub. Activa los hooks en el config.toml de Codex y vuelve a iniciarlo. Codex se abrió sin línea de inicio.",
-    "trustHooksNotListedResume": "Los hooks de Codex están desactivados o no se cargaron: Codex no muestra ninguno de los hooks de Cowork, así que no puede preguntarte antes de un git push o una escritura en GitHub. Activa los hooks en el config.toml de Codex y vuelve a iniciarlo. Volver a iniciar reanuda su conversación.",
-    "trustHooksNoWriteAsks": "Codex ejecuta los hooks de Cowork solo cuando confía en ellos. Elige «Trust all and continue» en Codex, o confía en ellos en /hooks, y vuelve a iniciarlo. Cowork no creó un worktree para este agente, así que Codex no te preguntará aquí antes de un git push ni de una escritura en GitHub. Codex se abrió sin línea de inicio.",
-    "trustHooksNoWriteAsksResume": "Codex ejecuta los hooks de Cowork solo cuando confía en ellos. Elige «Trust all and continue» en Codex, o confía en ellos en /hooks, y vuelve a iniciarlo. Cowork no creó un worktree para este agente, así que Codex no te preguntará aquí antes de un git push ni de una escritura en GitHub. Volver a iniciar reanuda su conversación.",
-    "startAgain": "Volver a iniciar",
-    "startAgainFailed": "No se pudo volver a iniciar este agente.",
-    "startAgainUntrusted": "Codex aún no confía en los hooks de Cowork. Confía en ellos en Codex y vuelve a iniciarlo.",
-    "startAgainNotListed": "Los hooks de Codex siguen desactivados o sin cargar. Actívalos en el config.toml de Codex y vuelve a iniciarlo.",
+    "trustHooks": "Codex te pregunta antes de cada git push y cada escritura en GitHub solo cuando confía en los hooks de Cowork. Elige «Trust all and continue» en Codex, o confía en ellos en /hooks, y haz clic en Iniciar. Codex se abrió sin línea de inicio.",
+    "trustHooksResume": "Codex te pregunta antes de cada git push y cada escritura en GitHub solo cuando confía en los hooks de Cowork. Elige «Trust all and continue» en Codex, o confía en ellos en /hooks, y haz clic en Reanudar. Reanudar continúa su conversación.",
+    "trustHooksNotListed": "Los hooks de Codex están desactivados o no se cargaron: Codex no muestra ninguno de los hooks de Cowork, así que no puede preguntarte antes de un git push o una escritura en GitHub. Activa los hooks en el config.toml de Codex y haz clic en Iniciar. Codex se abrió sin línea de inicio.",
+    "trustHooksNotListedResume": "Los hooks de Codex están desactivados o no se cargaron: Codex no muestra ninguno de los hooks de Cowork, así que no puede preguntarte antes de un git push o una escritura en GitHub. Activa los hooks en el config.toml de Codex y haz clic en Reanudar. Reanudar continúa su conversación.",
+    "trustHooksNoWriteAsks": "Codex ejecuta los hooks de Cowork solo cuando confía en ellos. Elige «Trust all and continue» en Codex, o confía en ellos en /hooks, y haz clic en Iniciar. Cowork no creó un worktree para este agente, así que Codex no te preguntará aquí antes de un git push ni de una escritura en GitHub. Codex se abrió sin línea de inicio.",
+    "trustHooksNoWriteAsksResume": "Codex ejecuta los hooks de Cowork solo cuando confía en ellos. Elige «Trust all and continue» en Codex, o confía en ellos en /hooks, y haz clic en Reanudar. Cowork no creó un worktree para este agente, así que Codex no te preguntará aquí antes de un git push ni de una escritura en GitHub. Reanudar continúa su conversación.",
+    "startAgainFailed": "No se pudo iniciar este agente.",
+    "startAgainUntrusted": "Codex aún no confía en los hooks de Cowork. Confía en ellos en Codex y vuelve a intentarlo.",
+    "startAgainNotListed": "Los hooks de Codex siguen desactivados o sin cargar. Actívalos en el config.toml de Codex y vuelve a intentarlo.",
     "startAgainUnread": "Cowork no pudo preguntarle a Codex si confía en los hooks de Cowork. Vuelve a intentarlo.",
     "pickHint": "El selector de Codex muestra la conversación de este agente como la que empieza con esta línea. Si ninguna empieza así, la línea de inicio de este agente nunca se ejecutó: pulsa Esc y pégala.",
-    "planGoNotTyped": "Cowork reinició {agent} con la aprobación de su plan, pero no la escribió en su terminal. Si {agent} sigue esperando en su indicador, pega esta línea allí.",
+    "planGoNotTyped": "Cowork volvió a iniciar {agent} con su plan aprobado, pero no escribió la aprobación en su terminal. Si {agent} sigue esperando en su indicador, pega esta línea allí.",
     "claudeCode": "Claude Code",
     "claudeCodeVersion": "Claude Code {version}",
     "codex": "Codex",
@@ -864,7 +863,9 @@
         "picksRefused": "No se pudo guardar la selección de {agent}: Claude Code no acepta este modelo o esfuerzo.",
         "draftUnread": "No se pudo cargar tu texto sin enviar para {agent}. Cowork no guardará lo que escribas aquí después de reiniciar."
       }
-    }
+    },
+    "trustStart": "Iniciar",
+    "trustResume": "Reanudar"
   },
   "quitDialog": {
     "title": "¿Salir de Cowork?",
@@ -934,15 +935,15 @@
       "not_main_frame": "Iniciar solo funciona en la ventana principal de Cowork.",
       "launch_running": "{agent} ya se está iniciando.",
       "antonTooOld": "Anton {installed} es demasiado antiguo para Factory",
-      "antonUpdate": "Factory necesita Anton {required} o una versión posterior. Actualiza Anton en Configuración › Backend y vuelve a empezar.",
+      "antonUpdate": "Factory necesita Anton {required} o una versión posterior. Actualiza Anton en Configuración › Backend y vuelve a intentarlo.",
       "antonNotInstalled": "Anton no está instalado en el servicio de Cowork",
       "antonMissingSupport": "Anton {installed} no tiene la compatibilidad con worktrees que necesita Factory",
       "antonInstallSupported": "Instala {required} o una compilación posterior que la tenga.",
       "anton_start_failed": "No se pudo iniciar Anton. Inténtalo de nuevo.",
-      "anton_git_source_unwritable": "Anton no puede preparar cambios en un repositorio fuera de este proyecto. Abre ese repositorio como carpeta del proyecto y vuelve a iniciar.",
-      "anton_port_name_not_supported": "Anton no puede pasar uno de los puertos configurados a sus celdas. Cambia el nombre del puerto en los ajustes del proyecto y vuelve a iniciar.",
-      "anton_too_old": "El Anton del servicio de Cowork no puede ejecutar agentes de Factory. Actualiza Anton en Configuración › Backend y vuelve a empezar.",
-      "antonPortName": "Anton no puede pasar el puerto {port} a sus celdas. Cambia su nombre en los ajustes del proyecto y vuelve a iniciar.",
+      "anton_git_source_unwritable": "Anton no puede preparar cambios en un repositorio fuera de este proyecto. Abre ese repositorio como carpeta del proyecto y vuelve a intentarlo.",
+      "anton_port_name_not_supported": "Anton no puede pasar uno de los puertos configurados a sus celdas. Cambia el nombre del puerto en los ajustes del proyecto y vuelve a intentarlo.",
+      "anton_too_old": "El Anton del servicio de Cowork no puede ejecutar agentes de Factory. Actualiza Anton en Configuración › Backend y vuelve a intentarlo.",
+      "antonPortName": "Anton no puede pasar el puerto {port} a sus celdas. Cambia su nombre en los ajustes del proyecto y vuelve a intentarlo.",
       "anton_start_unconfirmed": "Cowork no pudo confirmar si Anton se inició. Vuelve a intentarlo para comprobar este mismo inicio.",
       "anton_worktree_not_ready": "El árbol de trabajo del agente aún no está listo. Inténtalo de nuevo.",
       "engine_start_failed": "No se pudo iniciar el motor. Inténtalo de nuevo.",
@@ -988,7 +989,7 @@
       "port_name_reserved": "un nombre de puerto del proyecto reemplazaría una variable que el agente necesita",
       "permission_changed": "el modo de permisos del proyecto de código cambió después de que esta tarjeta lo mostrara",
       "own_login_changed": "su entorno de ejecución ahora usa tu propia sesión o clave, y Auto no inicia un agente ahí. Inícialo tú",
-      "sideload_unconfirmed": "empezaría sin las habilidades ni las herramientas de Cowork, y este inicio no mostró por qué. Inicia de nuevo para ver la advertencia",
+      "sideload_unconfirmed": "empezaría sin las habilidades ni las herramientas de Cowork, y este inicio no mostró por qué. Haz clic en Iniciar para ver la advertencia",
       "extra_folder_unavailable": "una de las carpetas adicionales del proyecto falta, se movió o no se puede leer"
     },
     "projectSettings": "Configuración del proyecto"
@@ -1048,7 +1049,8 @@
       "done": "Terminado {value}",
       "failed": "Fallido {value}",
       "dropped": "Descartado {value}",
-      "combined": "Combinado {value}"
+      "combined": "Combinado {value}",
+      "ended": "Finalizado {value}"
     },
     "group": {
       "count": "{shown} / {total}",
@@ -1196,6 +1198,7 @@
       "minutesAgo": "hace {count} min",
       "hoursAgo": "hace {count} h",
       "states": {
+        "proposed": "Propuesto: {agent} terminó, así que tus notas esperan tu aprobación para reabrirlo",
         "sending": "Enviando…",
         "typed": "Escrito en {agent}",
         "next_step": "{agent} lo lee en su siguiente paso",
@@ -1510,12 +1513,12 @@
     "for": "Para",
     "allProjects": "todos tus proyectos",
     "editSkills": "Editar en Habilidades",
-    "intro": "Cada tipo es una habilidad. Su fila define las opciones de Iniciar trabajo con los mismos menús que el cuadro de inicio, y el modo en que comienza un nuevo elemento de trabajo.",
+    "intro": "Cada tipo es una habilidad. Su fila define las opciones de Planificación con los mismos menús que el cuadro de inicio, y el modo en que comienza un nuevo elemento de trabajo.",
     "projectPriority": "La fila de este proyecto tiene prioridad sobre tu fila para todos los proyectos.",
     "enginePriority": "Esta fila tiene prioridad sobre la configuración predeterminada del modo Código del proyecto.",
     "kind": "Tipo",
     "skill": "Habilidad",
-    "startPicks": "Entorno, modelo y esfuerzo de Iniciar trabajo",
+    "startPicks": "Entorno, modelo y esfuerzo de Planificación",
     "startsIn": "Modo inicial",
     "manual": "Manual",
     "auto": "Automático",
@@ -1570,7 +1573,7 @@
   },
   "permission": {
     "claudeLine": "Permisos: {mode}, según tu configuración de Claude Code.",
-    "claudeLineUntilGo": "Permisos: {mode} hasta tu autorización del plan, según tu configuración de Claude Code.",
+    "claudeLineUntilGo": "Permisos: {mode} hasta que apruebes el plan, según tu configuración de Claude Code.",
     "claudeBuiltin": "Permisos: el valor predeterminado integrado de Claude Code (modo auto en v2.1.283 o posterior).",
     "claudeFallbackMode": "Permisos: {mode}, porque ninguno de tus archivos de configuración de Claude Code establece un modo que Claude Code aplique.",
     "claudeUnknownNotJson": "Permisos: desconocidos, porque {file} no es un JSON válido. Claude Code omite ese archivo, así que el agente no puede iniciarse hasta que lo corrijas.",
@@ -1589,13 +1592,13 @@
     "codexManaged": "{file}, que establece un administrador, tiene prioridad sobre {userFile} para {keys}.",
     "codexManagedApproval": "{file}, que establece un administrador, tiene prioridad sobre {userFile} para {keys}. Su {setting} también tiene prioridad sobre «Preguntar en la bandeja de entrada para este agente».",
     "codexManagedProfile": "Con «Preguntar en la bandeja de entrada para este agente», Codex sigue ejecutando {agent} con {setting}. {file}, que establece un administrador, tiene prioridad sobre el sandbox que pasa Cowork.",
-    "codexManagedProfileAfterGo": "Tras tu autorización del plan, Codex sigue ejecutando {agent} con {setting}. {file}, que establece un administrador, tiene prioridad sobre {after}.",
+    "codexManagedProfileAfterGo": "Después de que apruebes el plan, Codex sigue ejecutando {agent} con {setting}. {file}, que establece un administrador, tiene prioridad sobre {after}.",
     "codexManagedSandbox": "Con «Preguntar en la bandeja de entrada para este agente», Codex ejecuta {agent} en solo lectura. Un administrador establece {setting} en {file}, y Codex ejecuta entonces cualquier otro sandbox en solo lectura.",
-    "codexManagedSandboxAfterGo": "Tras tu autorización del plan, Codex sigue ejecutando {agent} en solo lectura. Un administrador establece {setting} en {file}, y Codex ejecuta entonces cualquier otro sandbox en solo lectura.",
-    "engineLine": "Permisos: {readOnly} (modo plan) hasta tu autorización del plan, después {mode}, según la configuración del proyecto de código.",
+    "codexManagedSandboxAfterGo": "Después de que apruebes el plan, Codex sigue ejecutando {agent} en solo lectura. Un administrador establece {setting} en {file}, y Codex ejecuta entonces cualquier otro sandbox en solo lectura.",
+    "engineLine": "Permisos: {readOnly} (modo plan) hasta que apruebes el plan, después {mode}, según la configuración del proyecto de código.",
     "engineReadOnly": "Permisos: {mode}, porque {agent} no cambia código.",
     "recommended": "Recomendado para {agent}: {setting}.",
-    "recommendedUntilGo": "Recomendado para {agent}: {setting}, y luego {after} tras tu autorización del plan.",
+    "recommendedUntilGo": "Recomendado para {agent}: {setting}, y luego {after} cuando apruebes el plan.",
     "autoNote": "En el modo de permisos auto de Claude Code, un clasificador decide en lugar de preguntarte, así que la bandeja de entrada muestra pocas o ninguna solicitud de permiso de este agente.",
     "dontAsk": "Tu Claude Code está en modo dontAsk, así que deniega todo lo que pediría permiso. La bandeja de entrada no recibe solicitudes de permiso de {agent}.",
     "claudeSkipsAsks": "Este agente se ejecuta sin las solicitudes de Claude Code, así que la bandeja de entrada no recibe ninguna de él, salvo las de sus herramientas de Linear y GitHub y {push}, que siguen preguntando primero.",
@@ -1671,7 +1674,6 @@
     "note": "Tu nota: «{note}»",
     "byAuto": "{answer} · por Auto",
     "kinds": {
-      "sign_off": "Aprobación",
       "picks": "Selección"
     },
     "answers": {

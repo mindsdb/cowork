@@ -54,13 +54,11 @@ export function useDesktopOrgAudience(active) {
     return () => { offCredential(); offAuth(); };
   }, [reading]);
 
+  // Forget the answer once there is no key, so coming back to the same
+  // organization never shows it before main answers again.
+  if (!key && answer !== NO_ANSWER) setAnswer(NO_ANSWER);
   useEffect(() => {
-    // Forget the answer once there is no key, so coming back to the same
-    // organization never shows it before main answers again.
-    if (!key) {
-      setAnswer(NO_ANSWER);
-      return undefined;
-    }
+    if (!key) return undefined;
     let live = true;
     // The host call never rejects: a failed IPC reads as an unknown answer.
     mindshubArtifactSharePermission().then((value) => { if (live) setAnswer({ key, value }); });

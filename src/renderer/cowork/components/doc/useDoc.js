@@ -23,7 +23,7 @@
 // keeps a step from being sent (a block it would change is locked) and leaves
 // it on the stack.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { applyLocal, holdsEdit, newId, undoStillApplies } from './docModel';
+import { applyLocal, holdsEdit, newId, settleOps, undoStillApplies } from './docModel';
 
 const FLASH_MS = 1800;
 export const AGENT_ACTIVE_MS = 4000;
@@ -39,6 +39,9 @@ const UNDO_STEPS = 100;
 
 /** The server failed, or took too long to answer: the edit may have landed or not. */
 const outcomeUnknown = (e) => e?.code === 'timeout' || (typeof e?.status === 'number' && e.status >= 500);
+
+/** The server's copy with the edits still waiting replayed on it. */
+const withQueue = (r) => r.queue.reduce((d, item) => applyLocal(d, item.ops, { tab: item.tab }) || d, r.base);
 
 export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
   const { fetchDoc, followDoc, postDocOps } = transport;
@@ -66,10 +69,7 @@ export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
 
   const rebase = useCallback(() => {
     const r = run.current;
-    let d = r?.base;
-    if (!d) return;
-    for (const item of r.queue) d = applyLocal(d, item.ops, { tab: item.tab }) || d;
-    setDoc(d);
+    if (r?.base) setDoc(withQueue(r));
   }, []);
 
   /** Read the doc into the open run; true once it has. */
@@ -313,10 +313,12 @@ export function useDoc({ projectRef, artifactId, transport, refuseStep }) {
     };
   }, [projectRef, artifactId, clientId, load, rebase, flashBlocks, followDoc, retryNow, reloadCard]);
 
-  /** Apply ops: locally now when the op allows it, on the server always. */
-  const apply = useCallback((ops, { tab, kind } = {}) => new Promise((resolve) => {
+  /** Apply ops: locally now when the op allows it, on the server always. A `set` may be a function (settleOps). */
+  const apply = useCallback((asked, { tab, kind } = {}) => new Promise((resolve) => {
     const r = run.current;
-    if (!ops?.length || !r?.base) { resolve(null); return; }
+    if (!asked?.length || !r?.base) { resolve(null); return; }
+    const ops = asked.some((op) => typeof op.set === 'function') ? settleOps(withQueue(r), asked, { tab }) : asked;
+    if (!ops.length) { resolve(null); return; }
     r.queue.push({ ops, tab, kind, resolve });
     rebase();
     pump(r);

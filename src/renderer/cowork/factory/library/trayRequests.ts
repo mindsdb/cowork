@@ -10,6 +10,8 @@ import {
   FACTORY_TRAY_NOTES_PATH,
   FACTORY_TRAY_SENDS_PATH,
   TRAY_REASONS,
+  TRAY_REOPEN_GOS,
+  TRAY_REOPEN_OFFS,
   SESSION_STATES,
   FACTORY_TRAY_PREVIEW_PATH,
   TRAY_SEND_STATES,
@@ -21,6 +23,7 @@ import {
   type TrayNote,
   type TrayNoteCreate,
   type TrayNoteList,
+  type TrayReopen,
   type TrayReturned,
   type TraySendRow,
   type TraySendRowNote,
@@ -115,10 +118,24 @@ function sentPassage(value: unknown, pageId: string): TraySentPassage {
   return { note_id: text(row.note_id), anchor, line, resolved_version: version, number };
 }
 
+/* A Proposed send's reopen: the go's ask, whether the go is open,
+   recorded or used, and why Reopen is off, if it is. */
+function reopenOf(value: unknown): TrayReopen {
+  const row = record(value);
+  const openedSeq = count(row.opened_seq);
+  if (!openedSeq) throw new MalformedBody();
+  return {
+    ask_id: text(row.ask_id), opened_seq: openedSeq, go: oneOf(TRAY_REOPEN_GOS, row.go),
+    ...(row.off != null && { off: oneOf(TRAY_REOPEN_OFFS, row.off) }),
+  };
+}
+
 function sendOf(value: unknown): TraySendRow {
   const row = record(value);
   if (typeof row.closed !== 'boolean' || !Array.isArray(row.notes) || !Array.isArray(row.sent_notes)
     || (row.passages !== undefined && !Array.isArray(row.passages))) throw new MalformedBody();
+  /* The sidecar sets `reopen` only while the send is `proposed`. */
+  if (row.reopen != null && row.state !== 'proposed') throw new MalformedBody();
   const pageId = text(row.page_id);
   return {
     send_id: text(row.send_id),
@@ -145,6 +162,7 @@ function sendOf(value: unknown): TraySendRow {
     work_item_id: nullOr(text, row.work_item_id),
     sent_notes: row.sent_notes.map(sendNoteOf),
     sent_message: nullOr(text, row.sent_message),
+    ...(row.reopen != null && { reopen: reopenOf(row.reopen) }),
   };
 }
 

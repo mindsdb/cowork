@@ -226,7 +226,7 @@
     "capturedFrom": "取得元"
   },
   "agents": {
-    "start_work": "作業開始",
+    "start_work": "計画",
     "build": "実装",
     "review": "レビュー",
     "debug": "デバッグ",
@@ -237,9 +237,9 @@
   "steps": {
     "draft": "下書き",
     "ticket_draft": "チケットの下書き",
-    "sign_off": "あなたの承認",
+    "sign_off": "最終承認",
     "create_ticket": "チケットを作成",
-    "plan": "計画",
+    "plan": "実装計画",
     "code": "コード",
     "fix_plan": "修正計画",
     "push_fixes": "修正をプッシュ",
@@ -272,7 +272,7 @@
     "general": "一般"
   },
   "kind": {
-    "pickedByStartWork": "{kind}（作業開始が選択）",
+    "pickedByStartWork": "{kind}（「計画」が選択）",
     "change": "変更",
     "named": "種類：{kind}",
     "fixed": "作業の種類はもう変更できません。"
@@ -300,7 +300,7 @@
     "stopped": "停止済み",
     "interrupted": "中断",
     "failed": "失敗",
-    "done": "完了"
+    "done": "終了済み"
   },
   "partStates": {
     "proposed": "提案済み",
@@ -331,7 +331,8 @@
       "idle": "{agent}: 待機中",
       "next": "{agent}: 次"
     },
-    "barWithStep": "{step}。{states}"
+    "barWithStep": "{step}。{states}",
+    "signedOff": "承認済み"
   },
   "rules": {
     "itemRules": "{count, plural, other {#}} 件のルール",
@@ -446,7 +447,6 @@
     "standing": {
       "todo": "To-do"
     },
-    "groupDone": "完了",
     "cards": {
       "description": "説明",
       "findings": "調査結果",
@@ -544,7 +544,6 @@
       "linePr": "{agent}がPR #{number}を作成しました。準備ができたら{next}を開始してください。",
       "line": "準備ができたら{next}を開始してください。",
       "lineAgain": "準備ができたら{agent}をもう一度開始してください。",
-      "lineAgainStartWork": "準備ができたらもう一度開始してください。",
       "button": "{agent}を開始",
       "failed": "{agent}を開始できませんでした。",
       "notNext": "{agent}はこの作業項目の次のエージェントではありません。",

@@ -109,9 +109,11 @@ export default function OrgBrandingFields({ branding, onSaved, onDraftChange }) 
 
   // A fresh read (Settings opening, another admin's save) replaces the draft
   // until this admin starts editing.
-  useEffect(() => {
+  const [seen, setSeen] = useState({ saved, editing });
+  if (seen.saved !== saved || seen.editing !== editing) {
+    setSeen({ saved, editing });
     if (!editing) setDraft(draftFrom(saved));
-  }, [saved, editing]);
+  }
 
   // The live preview: the draft takes the org-look slot in this window while
   // it differs from the saved look. Leaving this page (another Settings page,

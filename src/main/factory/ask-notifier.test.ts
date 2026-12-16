@@ -408,7 +408,7 @@ describe('Factory ask notifications in desktop main', () => {
       d.notifier.onEvent(opened(card, { proposal }));
       d.advance(10_001);
     }
-    expect(d.banners.map(n => n.body)).toEqual(['Start work', 'Couldn’t start this agent. Try again.']);
+    expect(d.banners.map(n => n.body)).toEqual(['Plan', 'Couldn’t start this agent. Try again.']);
   });
 
   /* Fix my PR's first agent is Review, so its Start reads as a first Start;
@@ -442,7 +442,7 @@ describe('Factory ask notifications in desktop main', () => {
     d.advance(10_001);
     d.notifier.onSnapshot(snapshot(2, [later, first]));
     d.notifier.onEvent(opened(first, { proposal: { ...proposal, flow_agent: 'start_work', proposed_by_name: 'coord-alpha' } }));
-    expect(d.banners[1]).toMatchObject({ title: 'Repair login', body: 'coord-alpha proposes Start work' });
+    expect(d.banners[1]).toMatchObject({ title: 'Repair login', body: 'coord-alpha proposes Plan' });
     expect(d.setBadge).toHaveBeenLastCalledWith(2);
 
     /* With no launch name, the coordinator's session names it. */

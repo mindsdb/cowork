@@ -497,7 +497,7 @@ export function useArtifactWorkspace(artifact, { open, onChange, previewOnly = f
   const refreshRepair = useCallback(async () => {
     if (!repair?.id) return null;
     const generation = workspaceGeneration.current;
-    const detail = await loadAgentRepair(artifact, repair.id);
+    const detail = await loadAgentRepair(artifact, repair?.id);
     if (workspaceGeneration.current !== generation) return null;
     setRepair(detail.repair);
     if (detail.compare) {
@@ -562,7 +562,7 @@ export function useArtifactWorkspace(artifact, { open, onChange, previewOnly = f
       return { decided: false, reason: 'missing-repair' };
     }
     const generation = workspaceGeneration.current;
-    const decided = await decideAgentRepair(artifact, repair.id, decision, {
+    const decided = await decideAgentRepair(artifact, repair?.id, decision, {
       // Accept writes no content, so the head the user was shown is enough.
       // Reject restores over head and would discard anything written since, so
       // it travels only with a head the user was actually warned about.
