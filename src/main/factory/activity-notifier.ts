@@ -3,6 +3,7 @@ import {
   isNotificationRecord, type NotificationSession, type FactoryNotificationEvent, type FactoryNotificationSnapshot,
   type FactoryNotificationTarget, type NotificationWorkItem,
 } from '../../shared/factory-notifications';
+import { shortText } from '../../shared/factory-one-line';
 import type { FactoryBanner } from './ask-notifier';
 
 type Kind = 'asks' | 'failures' | 'parts' | 'notes';
@@ -23,6 +24,17 @@ export function answeredSend(event: FactoryNotificationEvent): { pageId: string;
   const { state, page_id: pageId, send_id: sendId } = event.data;
   if (event.kind === 'tray_send.changed' && state === 'answered' && typeof pageId === 'string' && pageId
     && typeof sendId === 'string' && sendId) return { pageId, sendId };
+}
+
+/** The closing note of a flow's last agent: the summary of a final hand-off's
+   opening. The sidecar closes that ask in the write that opens it, so it never
+   waits in Needs you and the ask notifier, which announces open asks only,
+   never shows it (finish_final_handoff in cowork-server's
+   cowork/factory/handoffs.py). Undefined for any other event. */
+export function closingNote(event: FactoryNotificationEvent): string | undefined {
+  const { kind, handoff, summary } = event.data;
+  if (event.kind !== 'ask.opened' || kind !== 'next_agent' || !isNotificationRecord(handoff) || handoff.kind !== 'final') return;
+  return typeof summary === 'string' ? summary : '';
 }
 
 function prKey(itemId: string, repo: string, number: number): string {
@@ -260,6 +272,7 @@ export class FactoryActivityNotifier {
     const part = partChange(event);
     const markedWait = event.kind === 'waiting.user' && event.data.marked_new === true;
     const answered = answeredSend(event);
+    const closing = closingNote(event);
     // One ordered history read restores every classifier that needs a durable
     // baseline. A muted or focused receipt still updates its local state.
     if (!this.historyKnown && item && !this.options.isFocused?.() && (
@@ -300,6 +313,12 @@ export class FactoryActivityNotifier {
         const title = t('notifications.banner.coordinator', { project: this.options.projectName?.(event.project_id) ?? event.project_id });
         this.options.post({ title, body }, { kind: 'coordinator', projectId: event.project_id, sessionId: session.session_id });
       }
+    } else if (closing !== undefined && item && agent) {
+      /* A finished flow tells the person once, with its note, as its open
+         card's banner did before the note stopped waiting on them. */
+      this.workItemBanner('asks', item, closing.trim()
+        ? t('notifications.banner.summary', { agent, summary: shortText(closing) })
+        : t('factoryInbox:newLine.ask.next_agent_final', { agent }));
     } else if (firstWait && item && agent) {
       this.workItemBanner('asks', item, t('notifications.banner.waiting', { agent }));
     } else if (answered && agent) {

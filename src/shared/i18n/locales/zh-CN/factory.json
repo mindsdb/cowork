@@ -489,6 +489,7 @@
       "superseded": "已被较新的请求取代",
       "planRevised": "计划已修订",
       "conversationChanged": "对话已切换",
+      "workDone": "已完成",
       "notStarted": "未启动",
       "workItemChanged": "未启动：工作项已更改",
       "workItemClosed": "未启动：工作项已关闭",

@@ -174,6 +174,7 @@ import {
   MORE_TIME_SECONDS,
   ENGINE_RECORDS_DELETED,
   ENGINE_WITHDRAWALS,
+  FINAL_HANDOFF_WITHDRAWAL,
   ERROR_CODE_HEADER,
   ERROR_FOLDER_HEADER,
   ERROR_SKILL_HEADER,
@@ -695,6 +696,10 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       'Agent withdrew the request', 'Approval could not start', 'Agent withdrew the question', 'Agent interrupted',
       'Cowork restarted', 'Hold lost', 'Agent ended', 'Agent relaunched', 'Agent failed', 'Superseded by a newer request',
     ]);
+  });
+
+  it("pins the reason the sidecar closes a last agent's hand-off with as cowork/factory/contract.py's FINAL_HANDOFF_WITHDRAWAL names it", () => {
+    expect(FINAL_HANDOFF_WITHDRAWAL).toBe('Work done');
   });
 
   it("pins the agents whose first start makes the branch as cowork/factory/work_item_contracts.py's CODE_FIRST_AGENTS names them", () => {
@@ -2864,6 +2869,15 @@ describe('the factory launch contract with the sidecar', () => {
     const sidecarWithdrawals = JSON.parse(output) as { withdrawals: string[]; superseded: string };
     expect(sidecarWithdrawals.withdrawals).toEqual([...ENGINE_WITHDRAWALS]);
     expect(ENGINE_WITHDRAWALS).toContain(sidecarWithdrawals.superseded);
+  }, 30_000);
+
+  it.skipIf(!sidecar)('matches the paired sidecar’s final hand-off withdrawal', () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.contract import FINAL_HANDOFF_WITHDRAWAL',
+      'print(json.dumps(FINAL_HANDOFF_WITHDRAWAL))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toBe(FINAL_HANDOFF_WITHDRAWAL);
   }, 30_000);
 
   it.skipIf(!sidecar)('reads the paired outside-edit body, diff and answer for the displayed version', () => {
