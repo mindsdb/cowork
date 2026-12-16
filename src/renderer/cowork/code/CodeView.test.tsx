@@ -175,8 +175,13 @@ vi.mock('./FilesPanel', () => ({
   ),
 }));
 vi.mock('./ApprovalCard', () => ({
-  ApprovalCard: ({ busy, onDecision }: { busy: boolean; onDecision: (decision: 'approve_once') => void }) => (
-    <button type="button" disabled={busy} onClick={() => onDecision('approve_once')}>Approval</button>
+  ApprovalCard: ({ busy, onDecision, files = [] }: {
+    busy: boolean; onDecision: (decision: 'approve_once') => void; files?: Array<{ path: string }>;
+  }) => (
+    <>
+      <button type="button" disabled={busy} onClick={() => onDecision('approve_once')}>Approval</button>
+      <ul aria-label="Approval files">{files.map((file) => <li key={file.path}>{file.path}</li>)}</ul>
+    </>
   ),
 }));
 vi.mock('./ReviewPanel', () => ({
@@ -834,6 +839,37 @@ describe('CodeView session-list reconciliation', () => {
     expect(screen.queryByLabelText('Attached context')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Reference file' }));
     expect(screen.getByLabelText('Attached context')).toHaveTextContent('notes.md');
+  });
+
+  it("gives a file change's card the files of the item it names", () => {
+    const awaiting = {
+      ...session('awaiting'),
+      status: 'awaiting_approval' as const,
+      pending_approval: {
+        id: 'approval-1', kind: 'file_change', title: 'Modify protected files', detail: 'Edit the docs', item_id: 'call-9',
+        risk: 'May write outside the worktree', scope: 'This task only', allow_session: false, session_rule: null, session_warning: null,
+      },
+    };
+    const change = (seq: number, itemId: string, path: string): CodingEvent => ({
+      schema_version: 1, seq, timestamp: '2026-08-21T09:05:00Z', type: 'file_change', title: 'File change', text: '',
+      phase: 'started', item_id: itemId, data: { changes: [{ path, kind: { type: 'update' }, diff: '' }] },
+    });
+    mocks.useCodingSession.mockReturnValue({
+      session: awaiting,
+      events: [change(1, 'call-9', '/w/docs/a.md'), change(2, 'call-8', '/w/other.md')],
+      latestEvents: {},
+      git: null,
+      diff: [],
+      loading: false,
+      error: '',
+      refresh: vi.fn(async () => {}),
+      refreshReview: vi.fn(async () => {}),
+    });
+
+    renderCode({ sessions: [awaiting], selectedId: awaiting.id });
+
+    expect(within(screen.getByRole('list', { name: 'Approval files' })).getAllByRole('listitem').map((item) => item.textContent))
+      .toEqual(['/w/docs/a.md']);
   });
 
   it('dismisses an approval immediately while the server confirms it', () => {
