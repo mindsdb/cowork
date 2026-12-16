@@ -73,7 +73,10 @@ export function FactoryViewContent({ route, context, inbox, keysActive, storeKey
     open(next, { otherPane });
   };
   const onAgent = (id: string, terminalOnly = false) => open({ kind: 'agent', id, ...(terminalOnly && { section: 'terminal' as const }) });
-  const onItem = (id: string) => open({ kind: 'workItem', id });
+  /* With an ask, the page opens with it in view, as a notification's click
+     opens it: the Agents list's "+" opens its new Start ask this way. */
+  const onItem = (id: string, askId?: string) =>
+    open({ kind: 'workItem', id, ...(askId && { notification: { kind: 'work-item' as const, workItemId: id, askId } }) });
   /* A coordinator row's Open shows its project's coordinator page. */
   const onCoordinator = (sessionId: string) => {
     const row = load.snapshot?.sessions.find(agent => agent.session_id === sessionId);

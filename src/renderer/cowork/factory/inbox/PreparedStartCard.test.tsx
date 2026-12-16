@@ -86,7 +86,7 @@ function show(kind: WorkKind | null, held: WorkItemSuggestion | null, asks = [fi
   return render(<WorkItemStartAsks asks={asks} answer={answer} storeKey="store-a" workItemId={WORK_ITEM} projectId="p1" models={MODELS} modelMeta={modelMeta}
     workItem={{ id: WORK_ITEM, project_id: 'p1', work_kind: kind, suggestion: held }} live />);
 }
-const card = () => screen.getByRole('region', { name: 'Start work' });
+const card = () => screen.getByRole('region', { name: 'Plan' });
 const startButton = () => within(card()).getByRole('button', { name: /^Start (work|anyway)$/ });
 /* What the go carries from the checks the card read: the context they ran with. */
 const checked = expect.objectContaining({ checkContext: expect.objectContaining({ projectId: 'p1', flowAgent: 'start_work' }) });
@@ -280,7 +280,7 @@ describe('Start work’s card on a prepared work item', () => {
     show('debug', null);
     await waitFor(() => expect(effort()).toHaveTextContent(/^Xhigh$/));
     expect(await within(card()).findByText("Clone this project's repository")).toBeVisible();
-    expect(within(card()).getByText(/Start work works in a local copy, and this repository isn't on this Mac yet/)).toBeVisible();
+    expect(within(card()).getByText(/Plan works in a local copy, and this repository isn't on this Mac yet/)).toBeVisible();
     expect(startButton()).toBeDisabled();
     await userEvent.click(within(card()).getByRole('button', { name: 'Project settings' }));
     expect(openSettings).toHaveBeenCalledExactlyOnceWith('p1');
@@ -288,7 +288,7 @@ describe('Start work’s card on a prepared work item', () => {
   });
 
   it.each([
-    ['skill_missing', ['start-work', 'missing-skill'], 'A required skill is missing: missing-skill', /Start work’s skill requires missing-skill/],
+    ['skill_missing', ['start-work', 'missing-skill'], 'A required skill is missing: missing-skill', /Plan’s skill requires missing-skill/],
     ['skill_cycle', ['start-work', 'helper', 'start-work'], 'A skill requires itself', /start-work → helper → start-work/],
   ] as const)('keeps Start off on a %s in the skills of the kind the card shows, and shows its dependency line', async (code, chain, title, body) => {
     preview = { ...CLEAR, refusal: { code, name: chain[chain.length - 1], chain } };
@@ -315,7 +315,7 @@ describe('Start work’s card on a prepared work item', () => {
     host.preflight.mockResolvedValue([warning]);
     show('small_fix', null);
     await waitFor(() => expect(startButton()).toHaveTextContent(/^Start anyway$/));
-    expect(within(card()).getByText(/Your shell sets CLAUDE_CODE_EFFORT_LEVEL, which overrides the effort picked for Start work/)).toBeVisible();
+    expect(within(card()).getByText(/Your shell sets CLAUDE_CODE_EFFORT_LEVEL, which overrides the effort picked for Plan/)).toBeVisible();
     expect(startButton()).toBeEnabled();
     await userEvent.click(startButton());
     await waitFor(() => expect(answer).toHaveBeenCalledOnce());
@@ -368,7 +368,7 @@ describe('Start work’s card on a prepared work item', () => {
     const view = show('debug', null);
     await waitFor(() => expect(effort()).toHaveTextContent(/^Xhigh$/));
     await user.click(kindPill());
-    await user.click(await screen.findByRole('option', { name: 'Start work picks' }));
+    await user.click(await screen.findByRole('option', { name: 'Auto' }));
     await waitFor(() => expect(effort()).toHaveTextContent(/^High$/));
     await waitFor(() => expect(startButton()).toBeEnabled());
     await user.click(startButton());
@@ -403,7 +403,7 @@ describe('Start work’s card on a prepared work item', () => {
         ultracode: false, start_line: 'Start work on the work item.', proposed_by_session_id: null, proposed_by_name: null } });
     view.rerender(<WorkItemStartAsks asks={[reopened]} answer={answer} storeKey="store-a" workItemId={WORK_ITEM} projectId="p1" models={MODELS}
       workItem={{ id: WORK_ITEM, project_id: 'p1', work_kind: 'small_fix', suggestion: null }} live />);
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Start work' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Plan' })).toBeNull());
     const details = await openDetails();
     checksTab();
     expect(await details.findByText('Codex’s config.toml has its own server named cowork')).toBeVisible();

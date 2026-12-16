@@ -1133,9 +1133,10 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     entry.agentName = answer.agent_name;
     /* The writer's terminal is gone. The sidecar moved the send to
        `needs_attention`, with `writer_ended` or `tab_gone`, or it returned
-       the notes to the tray. Either way the item leaves the queue,
+       the notes to the tray, or it waits Proposed on the user's go to
+       reopen an ended writer. Either way the item leaves the queue,
        whatever the terminal reads now. */
-    if (answer.delivered === 'held') {
+    if (answer.delivered === 'held' || answer.delivered === 'proposed') {
       leave(entry);
       return LEFT;
     }
@@ -1171,8 +1172,10 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
         leave(entry);
         return LEFT;
       /* The sidecar flagged the send, as for a terminal gone while Cowork
-         typed: it leaves the queue, and the Sent row offers Retry. */
+         typed: it leaves the queue, and the Sent row offers Retry. A send
+         that waits on the user's go to reopen its writer leaves it too. */
       case 'attention':
+      case 'proposed':
         leave(entry);
         return LEFT;
       case 'failed':

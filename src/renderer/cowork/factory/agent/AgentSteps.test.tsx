@@ -31,7 +31,7 @@ afterEach(() => vi.useRealTimers());
 describe("the agent page's steps", () => {
   it('shows the steps it is given, in their order, with a check on each done step and the mark on the current one', () => {
     render(<AgentSteps steps={['draft', 'ticket_draft', 'sign_off', 'create_ticket']} current="sign_off" signOff={NONE} onOpenAsk={vi.fn()} />);
-    expect(steps().map(step => step.textContent)).toEqual(['Draft', 'Ticket draft', 'Your sign-off', 'Create the ticket']);
+    expect(steps().map(step => step.textContent)).toEqual(['Draft', 'Ticket draft', 'Sign-off', 'Create the ticket']);
     expect(done()).toEqual([true, true, false, false]);
     expect(steps()[2]).toHaveAttribute('aria-current', 'step');
   });

@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -9,7 +9,7 @@ let hook = null;
 function Harness({ resetKey = 'a', scopeKey = 'x' }) {
   const iframeRef = useRef(null);
   const state = usePreviewView(iframeRef, { enabled: true, resetKey, scopeKey });
-  hook = state;
+  useEffect(() => { hook = state; });
   return (
     <>
       <iframe ref={iframeRef} title="Draft preview" srcDoc="<html></html>" />

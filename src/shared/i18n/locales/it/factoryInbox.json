@@ -226,7 +226,7 @@
     "capturedFrom": "Acquisito da"
   },
   "agents": {
-    "start_work": "Avvia lavoro",
+    "start_work": "Pianificazione",
     "build": "Implementazione",
     "review": "Revisione",
     "debug": "Debug",
@@ -237,9 +237,9 @@
   "steps": {
     "draft": "Bozza",
     "ticket_draft": "Bozza del ticket",
-    "sign_off": "La tua approvazione",
+    "sign_off": "Approvazione finale",
     "create_ticket": "Crea il ticket",
-    "plan": "Piano",
+    "plan": "Piano di implementazione",
     "code": "Codice",
     "fix_plan": "Piano delle correzioni",
     "push_fixes": "Invia le correzioni",
@@ -272,7 +272,7 @@
     "general": "Generale"
   },
   "kind": {
-    "pickedByStartWork": "{kind}, scelto da Avvia lavoro",
+    "pickedByStartWork": "{kind}, scelto da Pianificazione",
     "change": "Cambia",
     "named": "Tipo: {kind}",
     "fixed": "Il tipo di lavoro non si può più cambiare."
@@ -300,7 +300,7 @@
     "stopped": "Arrestato",
     "interrupted": "Interrotto",
     "failed": "Non riuscito",
-    "done": "Completato"
+    "done": "Terminato"
   },
   "partStates": {
     "proposed": "Proposta",
@@ -331,7 +331,8 @@
       "idle": "{agent} inattivo",
       "next": "{agent} dopo"
     },
-    "barWithStep": "{step}. {states}"
+    "barWithStep": "{step}. {states}",
+    "signedOff": "Approvato"
   },
   "rules": {
     "itemRules": "{count, plural, one {# regola} other {# regole}}",
@@ -446,7 +447,6 @@
     "standing": {
       "todo": "Da fare"
     },
-    "groupDone": "Fatto",
     "cards": {
       "description": "Descrizione",
       "findings": "Risultati",
@@ -544,7 +544,6 @@
       "linePr": "{agent} ha aperto la PR #{number}. Avvia {next} quando sei pronto.",
       "line": "Avvia {next} quando sei pronto.",
       "lineAgain": "Avvia di nuovo {agent} quando sei pronto.",
-      "lineAgainStartWork": "Avvia di nuovo quando sei pronto.",
       "button": "Avvia {agent}",
       "failed": "Impossibile avviare {agent}.",
       "notNext": "{agent} non è l’agente successivo di questo elemento di lavoro.",

@@ -352,11 +352,11 @@ describe("a kept Start's failure on its row", () => {
     [{ code: 'anton_too_old', problem: 'too_old', installed: '2.26.12.10.1rc4', required: '2.26.12.10.1rc5.dev0' },
       'Anton 2.26.12.10.1rc4 is too old for Factory', false],
     [{ code: 'go_refused', go: 'anton_git_source_unwritable' },
-      'Anton can’t stage changes in a repository outside this Project. Open that repository as the Project folder, then start again.', false],
+      'Anton can’t stage changes in a repository outside this Project. Open that repository as the Project folder, then try again.', false],
     [{ code: 'anton_port_name_not_supported', port: 'web-ui' },
-      'Anton can’t pass the port web-ui to its cells. Rename it in Project settings, then start again.', false],
+      'Anton can’t pass the port web-ui to its cells. Rename it in Project settings, then try again.', false],
     [{ code: 'go_refused', go: 'anton_port_name_not_supported' },
-      'Anton can’t pass a configured port to its cells. Rename the port in Project settings, then start again.', false],
+      'Anton can’t pass a configured port to its cells. Rename the port in Project settings, then try again.', false],
     [{ code: 'go_refused', go: 'anton_start_failed' }, 'Couldn’t start this agent. Try again.', true],
   ] as const)('shows %o as "%s", with Retry: %s', async (refusal, text, retry) => {
     const anton = handoff({ proposal: { ...handoff().proposal!, harness: 'anton', launch_mode: null } });
@@ -378,11 +378,11 @@ describe("a kept Start's failure on its row", () => {
   /* A reload empties the refusals the window kept: the row of the ask the
      sidecar reopened for Anton's refusal names it from the reason alone. */
   it.each([
-    ['anton_too_old', 'The Anton in Cowork’s service can’t run Factory agents. Update it in Settings › Backend, then start again.'],
+    ['anton_too_old', 'The Anton in Cowork’s service can’t run Factory agents. Update it in Settings › Backend, then try again.'],
     ['anton_git_source_unwritable',
-      'Anton can’t stage changes in a repository outside this Project. Open that repository as the Project folder, then start again.'],
+      'Anton can’t stage changes in a repository outside this Project. Open that repository as the Project folder, then try again.'],
     ['anton_port_name_not_supported',
-      'Anton can’t pass a configured port to its cells. Rename the port in Project settings, then start again.'],
+      'Anton can’t pass a configured port to its cells. Rename the port in Project settings, then try again.'],
   ] as const)('names a reopened ask\'s %s after a reload, with no Retry', async (reason, text) => {
     forgetSpawnChecks();
     render(rows([handoff({

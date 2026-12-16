@@ -13,7 +13,7 @@ import { downloadUnavailableMessage } from '../../lib/browserDownload';
 // - Click → the in-app viewer for what it previews; other types → OS openPath
 //   on desktop, or a download on web.
 
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import Ico from '../Icons';
 import {
@@ -132,8 +132,9 @@ export function WorkingFolderLive({
 
   const effectiveProject = project || resolvedProject;
   const effectiveProjectId = effectiveProject?.id || null;
+  const reportResolved = useEffectEvent((id) => onProjectResolved?.(id));
   useEffect(() => {
-    onProjectResolved?.(effectiveProjectId);
+    reportResolved(effectiveProjectId);
   }, [effectiveProjectId]);
 
   // Full server response; rows are derived so a chat switch inside the same
@@ -186,23 +187,23 @@ export function WorkingFolderLive({
     if (authorships.some(Boolean)) setMarkerColumn(true);
   }, [authorships]);
 
+  const { name: projectName, id: projectId, path: projectPath } = effectiveProject || {};
   // Project switch — clear immediately, then load. The clear is
   // important: without it, the rail keeps painting the previous
   // project's artifacts until the new request returns, which reads
   // as "the wrong artifacts until I refresh."
   useEffect(() => {
-    const proj = effectiveProject;
     const ticket = ++loadVersion.current;
     setMarkerColumn(false);
-    if (!proj?.name || !(proj?.id || proj?.path)) {
+    if (!projectName || !(projectId || projectPath)) {
       setArtifacts([]);
       return;
     }
     setArtifacts([]);
-    fetchArtifacts({ projectId: proj.id, projectPath: proj.path })
+    fetchArtifacts({ projectId, projectPath })
       .then((list) => applyArtifacts(list, ticket))
       .catch(() => { if (ticket === loadVersion.current) setArtifacts([]); });
-  }, [effectiveProject?.name, effectiveProject?.id, effectiveProject?.path]);
+  }, [projectName, projectId, projectPath]);
 
   /*
    * A copy duplicated from "Shared with you" into this project shows at once,
@@ -266,20 +267,17 @@ export function WorkingFolderLive({
   // `previewArt` so ArtifactViewer re-mounts and reloads the iframe instead
   // of showing the stale first load (ENG-375). No-op (same reference) when
   // nothing changed, so it doesn't churn renders.
-  useEffect(() => {
-    setPreviewArt((cur) => {
-      if (!cur) return cur;
-      const fresh = artifacts.find((r) => r.path === cur.path);
-      return fresh && fresh.mtime !== cur.mtime ? { ...cur, ...fresh } : cur;
-    });
-  }, [artifacts]);
+  const [syncedArtifacts, setSyncedArtifacts] = useState(artifacts);
+  if (syncedArtifacts !== artifacts) {
+    setSyncedArtifacts(artifacts);
+    const fresh = previewArt && artifacts.find((r) => r.path === previewArt.path);
+    if (fresh && fresh.mtime !== previewArt.mtime) setPreviewArt({ ...previewArt, ...fresh });
+  }
   // Which row's kebab menu is open. Single-open, and it hides that row's
   // timestamp so the kebab stays visible while its menu is up.
   const [openMenuPath, setOpenMenuPath] = useState(null);
   // Forget a menu whose row left the list, or it would reopen if the row came back.
-  useEffect(() => {
-    if (openMenuPath != null && !rows.some((r) => r.path === openMenuPath)) setOpenMenuPath(null);
-  }, [rows, openMenuPath]);
+  if (openMenuPath != null && !rows.some((r) => r.path === openMenuPath)) setOpenMenuPath(null);
   const [busyPath, setBusyPath] = useState(null);
   const [rowError, setRowError] = useState('');
   /* The neutral counterpart of rowError: what a click did, when it did

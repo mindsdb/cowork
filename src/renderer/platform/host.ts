@@ -1723,7 +1723,7 @@ async function customMcpRequest(
     if (res.status !== 204) {
       try {
         data = await res.json();
-      } catch (err) {
+      } catch {
         // A success is only as good as its body; a refusal still has its status.
         if (res.ok) return { ok: false, code: controller.signal.aborted ? 'timeout' : 'unreadable_response', reason: '' };
       }

@@ -408,7 +408,7 @@ describe('Factory ask notifications in desktop main', () => {
       d.notifier.onEvent(opened(card, { proposal }));
       d.advance(10_001);
     }
-    expect(d.banners.map(n => n.body)).toEqual(['Start work', 'Couldn’t start this agent. Try again.']);
+    expect(d.banners.map(n => n.body)).toEqual(['Plan', 'Couldn’t start this agent. Try again.']);
   });
 
   it.each(['work_kind_changed', 'repositories_changed'])('raises no failure body for a reopen from the person\'s own edit (%s)', (reason) => {
@@ -417,7 +417,7 @@ describe('Factory ask notifications in desktop main', () => {
     d.notifier.onSnapshot(state(1, [card]));
     d.notifier.onEvent(opened(card, { proposal: { flow_agent: 'start_work', launch_mode: 'own_login', harness: 'claude_code' } }));
     d.advance(10_001);
-    expect(d.banners.map(n => n.body)).toEqual(['Start work']);
+    expect(d.banners.map(n => n.body)).toEqual(['Plan']);
   });
 
   it.each(['spawn_failed', 'worktree_failed'])('keeps the failure body for a real launch failure (%s)', (reason) => {
@@ -460,7 +460,7 @@ describe('Factory ask notifications in desktop main', () => {
     d.advance(10_001);
     d.notifier.onSnapshot(snapshot(2, [later, first]));
     d.notifier.onEvent(opened(first, { proposal: { ...proposal, flow_agent: 'start_work', proposed_by_name: 'coord-alpha' } }));
-    expect(d.banners[1]).toMatchObject({ title: 'Repair login', body: 'coord-alpha proposes Start work' });
+    expect(d.banners[1]).toMatchObject({ title: 'Repair login', body: 'coord-alpha proposes Plan' });
     expect(d.setBadge).toHaveBeenLastCalledWith(2);
 
     /* With no launch name, the coordinator's session names it. */

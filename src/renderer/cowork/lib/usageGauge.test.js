@@ -261,3 +261,50 @@ describe('deriveUsageGauge: balance use off (ENG-4707)', () => {
     expect(g).toMatchObject({ balancePays: true, willStop: false, balanceUseOff: false });
   });
 });
+
+describe('deriveUsageGauge: the models a run sends with', () => {
+  const freeWindows = (extra = {}) => read({ freeTokens: free(0.5), plan: plan('free', 40, 60), balance: balance(20), ...extra });
+
+  it('names the model the balance pays for when it is outside the plan', () => {
+    const g = gauge(freeWindows(), { model: 'opus', coveredByTier: 'plus' });
+    expect(g.reason).toBe('outside_plan');
+    expect(g.paidModels).toEqual(['opus']);
+    expect(g.mixed).toBe(false);
+  });
+
+  it('pays for none when the allowance covers the pick', () => {
+    const g = gauge(freeWindows(), { model: 'air', coveredByTier: 'free' });
+    expect(g.reason).toBeNull();
+    expect(g.paidModels).toEqual([]);
+  });
+
+  it('reads a comparison of one covered and one outside model as mixed: the limits apply and the balance pays for the other', () => {
+    const g = gauge(freeWindows(), { models: [{ id: 'air', coveredByTier: 'free' }, { id: 'opus', coveredByTier: 'plus' }] });
+    expect(g.reason).toBeNull();
+    expect(g.mixed).toBe(true);
+    expect(g.source).toBe('mixed');
+    expect(g.paidModels).toEqual(['opus']);
+    expect(g.coveredModels).toEqual(['air']);
+    expect(g.mixedBlocked).toBe(false);
+    expect(g.badgeTone).toBe('ok');
+  });
+
+  it('marks the outside side blocked, in red, when the balance is empty in a mixed comparison', () => {
+    const g = gauge(freeWindows({ balance: balance(0, { alert: 'depleted' }) }), { models: [{ id: 'air', coveredByTier: 'free' }, { id: 'opus', coveredByTier: 'plus' }] });
+    expect(g.mixedBlocked).toBe(true);
+    expect(g.willStop).toBe(false);
+    expect(g.badgeTone).toBe('danger');
+  });
+
+  it('reads a comparison of two models outside the plan as outside the plan, naming both', () => {
+    const g = gauge(freeWindows(), { models: [{ id: 'opus', coveredByTier: 'plus' }, { id: 'gpt', coveredByTier: 'pro' }] });
+    expect(g.reason).toBe('outside_plan');
+    expect(g.mixed).toBe(false);
+    expect(g.paidModels).toEqual(['opus', 'gpt']);
+  });
+
+  it('prefers the run\'s models over the single pick', () => {
+    const g = gauge(freeWindows(), { model: 'opus', coveredByTier: 'plus', models: [{ id: 'air', coveredByTier: 'free' }] });
+    expect(g.reason).toBeNull();
+  });
+});

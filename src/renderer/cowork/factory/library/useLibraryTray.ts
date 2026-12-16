@@ -27,8 +27,12 @@ import {
   type TraySendState,
 } from '../../../../shared/factory-contract';
 import type { SendQueueAction, SendQueueActionOutcome } from '../../../../shared/factory-send-queue';
-import type { ScreenBlocker, TrayRetryOutcome, TraySendFailure, TraySendOutcome } from '../../../../shared/factory-tray';
+import type { ScreenBlocker, TrayReopenOutcome, TrayRetryOutcome, TraySendFailure, TraySendOutcome } from '../../../../shared/factory-tray';
+import { sharedTranslator } from '../../../lib/i18n';
 import { factoryLaunch, factoryTray } from '../../../platform/host';
+import { openFactoryAgentPage } from '../agent/agentPage';
+import { AskAnswerRefused, postFactoryAnswer } from '../asks/useFactoryAsks';
+import { bindTrayReopenDraft, holdsOtherDraft, reopenDraftText } from './trayReopenDrafts';
 import { coordinatorOf } from '../agents/agentsModel';
 import type { InboxSnapshot } from '../inbox/inboxModel';
 import type { useAgentResume } from '../resume/AgentResume';
@@ -152,10 +156,13 @@ export type TrayNotice =
 
 export type TrayFailure = 'save' | 'remove' | 'resolve' | 'takeBack';
 
-/* Why a Sent row's last Retry or Ask again didn't go: `unavailable` for one
-   that may go if tried again, and `refused` for a send the sidecar takes no
-   retry of any more (`not_retryable`), whose row offers no Retry after it. */
-export type TrayRetryError = 'unavailable' | 'refused';
+/* Why a Sent row's last Retry, Ask again or Reopen didn't go: `unavailable`
+   for one that may go if tried again, and `refused` for a send the sidecar
+   takes no retry of any more (`not_retryable`), whose row offers no Retry
+   after it, or no reopen (the go's `moved_on` or the reopen's
+   `reopen_unavailable`, `go_used` or `branch_not_held`). `anton_too_old`:
+   the sidecar's Anton can't run the reopened writer. */
+export type TrayRetryError = 'unavailable' | 'refused' | 'anton_too_old';
 
 /* The answer of the latest send this window made from a page. The tray
    keeps one per page, so an answer that lands after the user left the page
@@ -397,6 +404,13 @@ export interface LibraryTray {
      null when no retry started. */
   canTransfer: (send: TraySendRow) => boolean;
   retry: (sendId: string, transfer?: boolean) => Promise<TrayRetryOutcome | null>;
+  /* A Proposed send's Reopen: records the user's go, then reopens a Claude
+     Code or Codex tab writer through desktop main, or opens a Codex ·
+     MindsHub or Anton writer on its Chat with the notes in its composer.
+     Resolves desktop main's outcome, `composer` for a Chat, or null when
+     nothing went. `confirmReplace` asks before the notes replace a draft of
+     the user's own in that composer; a No leaves everything as it was. */
+  reopen: (sendId: string, confirmReplace: () => Promise<boolean>) => Promise<TrayReopenOutcome | { readonly kind: 'composer' } | null>;
   /* Why the send's last Retry or Ask again didn't go, if it didn't. */
   retryError: (sendId: string) => TrayRetryError | undefined;
   /* An action on a queued send. Remove brings its notes back to the tray
@@ -828,7 +842,7 @@ export function useLibraryTray({
     /* A queued send, or one the sidecar flagged while Cowork typed it, holds
        its notes as a typed one does, so they leave the tray and the Sent tab
        lists the send. */
-    if (outcome.kind === 'typed' || outcome.kind === 'queued' || outcome.kind === 'attention') {
+    if (outcome.kind === 'typed' || outcome.kind === 'queued' || outcome.kind === 'attention' || outcome.kind === 'proposed') {
       changeNotes(forPage, rows => rows.filter(row => !noteIds.has(row.note_id)));
       update(forPage, newSend ? { tab: 'sent', to: null, intent: 'discuss', summary: '' } : { tab: 'sent' });
       if (shown) host.current.onShowPanel();
@@ -860,7 +874,10 @@ export function useLibraryTray({
      row's alert (retryError) until the next try, and one the sidecar
      refuses for good takes the row's Retry away. */
   function canTransfer(send: TraySendRow): boolean {
-    if (send.state !== 'needs_attention' || send.to === 'coordinator' || coordinator.kind === 'none') return false;
+    if (send.to === 'coordinator' || coordinator.kind === 'none') return false;
+    /* A send that waits on the go to reopen its ended writer. */
+    if (send.state === 'proposed') return true;
+    if (send.state !== 'needs_attention') return false;
     if (send.reason === 'writer_ended' || writerSession(snapshot, send.session_id)?.state === 'done') return true;
     const listed = notesList.data?.writer;
     return listed?.session_id === send.session_id && (listed.state === 'done' || writerContext === 'ended');
@@ -869,7 +886,7 @@ export function useLibraryTray({
   async function retry(sendId: string, transfer = false): Promise<TrayRetryOutcome | null> {
     const forPage = pageId;
     const row = sends.rows?.find(send => send.send_id === sendId);
-    if (!connected || !row || !retryable(row) || current.busy.has(sendId)) return null;
+    if (!connected || !row || !(retryable(row) || (transfer && row.state === 'proposed')) || current.busy.has(sendId)) return null;
     if (retrying.current.has(sendId) || (transfer && !canTransfer(row))) return null;
     retrying.current.add(sendId);
     const withoutError = (errors: ReadonlyMap<string, TrayRetryError>) => {
@@ -906,12 +923,80 @@ export function useLibraryTray({
       if (stillShown(forPage)) sends.reload();
       return outcome;
     }
-    /* A stale_passage return marks the notes stale for the version the
-       send carried them from, so a reader that already shows a newer one
-       places them there unmarked. */
+    showSentAgain(forPage, row, outcome);
+    return outcome;
+  }
+
+  /* A Sent row's send that went again, as a Retry's or a reopen's: it shows
+     as a new send's outcome does. A stale_passage return marks the notes
+     stale for the version the send carried them from, so a reader that
+     already shows a newer one places them there unmarked. */
+  function showSentAgain(forPage: string, row: TraySendRow, outcome: TraySendOutcome) {
     const passages = row.passages ?? [];
     const version = passages.length > 0 ? Math.max(...passages.map(passage => passage.resolved_version)) : placements?.version ?? 0;
     showOutcome(forPage, outcome, notesList.data?.returned?.send_id ?? null, new Set(passages.map(passage => passage.note_id)), version);
+  }
+
+  /* The writer's harness, from the row, the notes list or the snapshot. */
+  function harnessOf(row: TraySendRow): TrayWriterHarness | undefined {
+    return row.harness ?? [notesList.data?.writer, notesList.data?.coordinator].find(who => who?.session_id === row.session_id)?.harness
+      ?? writerSession(snapshot, row.session_id)?.harness ?? undefined;
+  }
+
+  /* A Proposed send's Reopen. It records the go first, unless the go is
+     already recorded and unused, as after a reopen whose launch failed. A
+     Claude Code or Codex tab writer reopens through desktop main, with the
+     newest launch its Agents row names. A Codex · MindsHub or Anton writer
+     opens on its Chat with the notes bound to its composer, whose Send
+     reopens it (trayReopenDrafts.ts). A writer whose tab is live again
+     takes the notes as a Retry does, whose outcome shows as a Retry's. A
+     refused go or reopen keeps the row's alert until the next try. */
+  async function reopen(sendId: string, confirmReplace: () => Promise<boolean>): Promise<TrayReopenOutcome | { readonly kind: 'composer' } | null> {
+    const forPage = pageId;
+    const row = sends.rows?.find(send => send.send_id === sendId);
+    const go = row?.state === 'proposed' ? row.reopen : undefined;
+    const harness = row && harnessOf(row);
+    if (!connected || !row || !go || go.off || go.go === 'used' || !harness || current.busy.has(sendId) || retrying.current.has(sendId)) return null;
+    const lineLabel = (line: number) => sharedTranslator('factory')('sendQueue.lineLink', { line });
+    const composer = harness === 'codex_engine' || harness === 'anton' ? { harness, text: reopenDraftText(row, lineLabel) } : null;
+    if (composer && holdsOtherDraft(row.session_id, composer.harness, composer.text) && !await confirmReplace()) return null;
+    if (retrying.current.has(sendId)) return null;
+    retrying.current.add(sendId);
+    const settle = (error: TrayRetryError | null) => update(forPage, state => {
+      const retryErrors = new Map(state.retryErrors);
+      if (error) retryErrors.set(sendId, error);
+      else retryErrors.delete(sendId);
+      return { busy: new Set([...state.busy].filter(id => id !== sendId)), retryErrors };
+    });
+    update(forPage, state => ({ busy: new Set([...state.busy, sendId]) }));
+    let outcome: TrayReopenOutcome | { readonly kind: 'composer' } = { kind: 'failed', failure: 'unavailable' };
+    let error: TrayRetryError | null = null;
+    try {
+      if (go.go === 'open') await postFactoryAnswer(go.ask_id, { decision: 'reopen', opened_seq: go.opened_seq }, signal());
+      if (harness === 'claude_code' || harness === 'codex_tab') {
+        const launchSeq = writerSession(snapshot, row.session_id)?.launch_seq;
+        outcome = launchSeq ? await factoryTray.reopen({
+          harness, sendId, sessionId: row.session_id, pageId: row.page_id, noteCount: row.note_count, launchSeq,
+        }) : { kind: 'failed', failure: 'unavailable' };
+      } else if (composer) {
+        bindTrayReopenDraft({
+          sessionId: row.session_id, sendId, pageId: row.page_id, noteCount: row.note_count, harness: composer.harness, text: composer.text,
+        });
+        openFactoryAgentPage(row.session_id);
+        outcome = { kind: 'composer' };
+      }
+      if (outcome.kind === 'reopen_refused' || outcome.kind === 'not_retryable') error = 'refused';
+      else if (outcome.kind === 'failed' || outcome.kind === 'not_reopened') error = 'unavailable';
+    } catch (cause) {
+      error = cause instanceof AskAnswerRefused && cause.status === 409
+        ? cause.detail === 'anton_too_old' ? 'anton_too_old' : 'refused' : 'unavailable';
+    }
+    retrying.current.delete(sendId);
+    settle(error);
+    if (signal().aborted) return null;
+    if (outcome.kind === 'typed' || outcome.kind === 'queued' || outcome.kind === 'attention' || outcome.kind === 'returned') {
+      showSentAgain(forPage, row, outcome);
+    } else if (stillShown(forPage)) sends.reload();
     return outcome;
   }
 
@@ -976,6 +1061,7 @@ export function useLibraryTray({
     resolve,
     takeBack,
     retry,
+    reopen,
     canTransfer,
     retryError: sendId => current.retryErrors.get(sendId),
     queueAct,

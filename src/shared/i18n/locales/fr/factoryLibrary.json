@@ -67,7 +67,7 @@
     "sources": "Source"
   },
   "writers": {
-    "start_work": "Démarrer le travail",
+    "start_work": "Planification",
     "build": "Réalisation",
     "review": "Révision",
     "debug": "Débogage",
@@ -346,9 +346,18 @@
     },
     "retry": "Réessayer",
     "askAgain": "Redemander",
+    "reopen": "Rouvrir {agent}",
+    "reopening": "Réouverture de {agent}…",
+    "reopenOff": {
+      "transcript_missing": "La transcription de {agent} est introuvable, il ne peut donc pas être rouvert. Envoyez vos notes au coordinateur.",
+      "harness_missing": "Le harnais de {agent} n’est pas installé sur cet ordinateur, il ne peut donc pas être rouvert. Envoyez vos notes au coordinateur."
+    },
     "resolvedCount": "Résolus ({count})",
     "retryFailed": "Impossible de renvoyer. Réessayez dans un instant.",
-    "retryRefused": "Cet envoi ne peut plus être renvoyé. Résolvez-le ou remettez ses notes dans le panier."
+    "retryRefused": "Cet envoi ne peut plus être renvoyé. Résolvez-le ou remettez ses notes dans le panier.",
+    "reopenFailed": "Impossible de rouvrir {agent}. Réessayez dans un instant.",
+    "reopenRefused": "Cet envoi ne peut pas rouvrir {agent}. Envoyez-le au coordinateur, résolvez-le ou remettez ses notes dans le panier.",
+    "reopenReturned": "{agent} n’a pas reçu vos notes. Elles sont de retour dans le panier de leur page."
   },
   "trayDelivery": {
     "recipient": "Destinataire",
@@ -368,7 +377,8 @@
     "needs_you": "Il vous attend. Vos notes restent dans sa file d’envoi jusqu’à votre réponse.",
     "resume": "Il est arrêté. L’envoi le relance avec vos notes.",
     "resumeWithCoordinator": "Il est arrêté. L’envoi relance le coordinateur puis l’auteur.",
-    "endedRecipient": "Il a terminé. Sa réouverture nécessite votre accord.",
+    "endedRecipient": "Il a terminé. Vos notes attendent votre approbation pour le rouvrir.",
+    "harnessMissing": "Son harnais n’est pas installé sur cet ordinateur.",
     "held": "Vos notes attendent qu’il puisse les recevoir.",
     "oversize": "Le message contient {length} caractères. La limite est de {limit}.",
     "previewFailed": "Impossible de vérifier la longueur du message.",
@@ -383,6 +393,7 @@
     "waitingAnswer": "En attente de votre réponse dans {agent}.",
     "unavailable": "Cet auteur est indisponible.",
     "replaceDraft": "Remplacer votre brouillon de démarrage non envoyé par cette réponse ?",
+    "replaceReopenDraft": "Remplacer votre message non envoyé à {agent} par ces notes ?",
     "transfer": "Envoyer au coordinateur"
   }
 }

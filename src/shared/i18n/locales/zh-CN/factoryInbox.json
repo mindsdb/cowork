@@ -226,7 +226,7 @@
     "capturedFrom": "采集自"
   },
   "agents": {
-    "start_work": "开始工作",
+    "start_work": "规划",
     "build": "构建",
     "review": "审查",
     "debug": "调试",
@@ -237,9 +237,9 @@
   "steps": {
     "draft": "草稿",
     "ticket_draft": "工单草稿",
-    "sign_off": "你的签核",
+    "sign_off": "签核",
     "create_ticket": "创建工单",
-    "plan": "计划",
+    "plan": "构建计划",
     "code": "代码",
     "fix_plan": "修复计划",
     "push_fixes": "推送修复",
@@ -272,7 +272,7 @@
     "general": "通用"
   },
   "kind": {
-    "pickedByStartWork": "{kind}（由开始工作选择）",
+    "pickedByStartWork": "{kind}（由“规划”选择）",
     "change": "更改",
     "named": "类型：{kind}",
     "fixed": "工作类型已无法更改。"
@@ -300,7 +300,7 @@
     "stopped": "已停止",
     "interrupted": "已中断",
     "failed": "失败",
-    "done": "已完成"
+    "done": "已结束"
   },
   "partStates": {
     "proposed": "已提议",
@@ -331,7 +331,8 @@
       "idle": "{agent}：空闲",
       "next": "{agent}：下一个"
     },
-    "barWithStep": "{step}。{states}"
+    "barWithStep": "{step}。{states}",
+    "signedOff": "已签核"
   },
   "rules": {
     "itemRules": "{count, plural, other {#}} 条规则",
@@ -446,7 +447,6 @@
     "standing": {
       "todo": "待办"
     },
-    "groupDone": "已完成",
     "cards": {
       "description": "描述",
       "findings": "调查结果",
@@ -544,7 +544,6 @@
       "linePr": "{agent} 已创建 PR #{number}。准备好后启动 {next}。",
       "line": "准备好后启动 {next}。",
       "lineAgain": "准备好后再次启动 {agent}。",
-      "lineAgainStartWork": "准备好后再次启动。",
       "button": "启动{agent}",
       "failed": "无法启动 {agent}。",
       "notNext": "{agent} 不是此工作项的下一个智能体。",

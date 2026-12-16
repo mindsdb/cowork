@@ -58,13 +58,17 @@
  *
  * A restore or a Resume (buildCodexResumeArgs) runs `codex resume` with the
  * same overrides and no start line: with the conversation's id when the row
- * has one, else with no id, which opens Codex's own picker for the folder.
+ * has one, else with no id, which opens Codex's own picker for the folder. A
+ * tray's reopen adds `-C` with the tab's folder, and the send's message as
+ * the prompt after `--`, behind the id.
  * Codex 0.173.0 restores the conversation's saved model and effort only when
  * the resume passes no -m and no -c model, model_provider or
  * model_reasoning_effort. Any one of them makes Codex take the rest from the
  * user's config, so a resume by id passes none of them. A resume through the
  * picker passes the row's resume_effort while it is set, with the agent's
- * current model as -m beside it.
+ * current model as -m beside it. The tray's reopen of an ended writer adds
+ * `-C <the tab's folder>` before the id, and its send waits in the writer's
+ * send queue rather than riding the command line.
  *
  * Codex's `--` ends its options, so a start line after it is never an
  * option. A start line is refused when Codex couldn't receive it as written,
@@ -196,6 +200,13 @@ export interface CodexResumeInput extends CodexSessionInput {
      the picker's effort, since Codex takes the model from the user's config
      when a resume passes an effort alone. */
   readonly model: string | null;
+  /* The working folder a reopen passes with -C, the hosted tab's own. */
+  readonly cwd?: string;
+  /* A tray reopen's prompt, the send's message: it goes after `--`, behind
+     the conversation's id, which it needs. A resumed Codex runs no hook
+     before its first prompt, so its row never reads as taking input until
+     then, and only the command line can carry the notes. */
+  readonly prompt?: string;
 }
 
 /* A TOML basic string: quote, backslash and every control character but tab
@@ -545,7 +556,12 @@ export function buildCodexResumeArgs(input: CodexResumeInput): CodexArgsResult {
   const effort = effortArgs(effortLevel);
   if (!effort.ok) return effort;
   const model = modelName === null ? [] : ['-m', modelName];
-  return { ok: true, args: checked(['resume', ...model, ...effort.args, ...sessionArgs(input), ...(id === null ? [] : [id])]) };
+  if (input.cwd !== undefined && (!isAbsolute(input.cwd) || input.cwd.includes('\0'))) throw new Error('A reopen\'s -C must be an absolute path');
+  const folder = input.cwd === undefined ? [] : ['-C', input.cwd];
+  const options = checked(['resume', ...model, ...effort.args, ...sessionArgs(input), ...folder]);
+  if (input.prompt === undefined) return { ok: true, args: [...options, ...(id === null ? [] : [id])] };
+  if (id === null) throw new Error('A reopen\'s prompt needs the conversation\'s id');
+  return { ok: true, args: [...options, '--', id, input.prompt] };
 }
 
 /* What the trust step passes past Cowork's hook definitions. */

@@ -97,7 +97,7 @@ it.each([
 
 it.each([
   ['update_page_not_found', 'This page is no longer in the Library. Remove its address to start without it.'],
-  ['update_page_not_in_text', 'The page’s address is no longer in the text, so the agent would start without it. Start again.'],
+  ['update_page_not_in_text', 'The page’s address is no longer in the text, so the agent would start without it. Add it back, then click Start.'],
 ] as const)('names the refusal of the page a Start would update (%s)', async (detail, message) => {
   vi.mocked(authFetch).mockResolvedValue(Response.json({ detail }, { status: 422 }));
   const error = await createStartWorkItem({ ...request, update_page_id: 'pg_0123456789abcdef0123456789abcdef' }, signal, 'Alpha')

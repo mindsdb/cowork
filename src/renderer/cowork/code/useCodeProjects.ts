@@ -68,11 +68,13 @@ export function useCodeProjects(sessionProjectId?: string | null) {
     };
   }, [load]);
 
-  useEffect(() => {
+  const [seen, setSeen] = useState({ projects, sessionProjectId });
+  if (seen.projects !== projects || seen.sessionProjectId !== sessionProjectId) {
+    setSeen({ projects, sessionProjectId });
     if (sessionProjectId && projects.some((item) => item.id === sessionProjectId)) {
       setSelectedIdState(sessionProjectId);
     }
-  }, [projects, sessionProjectId]);
+  }
 
   const setSelectedId = useCallback((id: string | null) => {
     setSelectedIdState(id);
