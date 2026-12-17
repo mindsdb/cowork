@@ -42,7 +42,7 @@ export const NEXT_STEP_PROMPTS = Object.freeze({
   [NEXT_STEP.ANOTHER_FILE]: 'Do the same with this file.',
   [NEXT_STEP.MAKE_PAGE]: 'Turn this into a web page I can share.',
   // Put in the box for the person to finish, not sent.
-  [NEXT_STEP.ANOTHER_TOPIC]: 'Make a report like this one about ',
+  [NEXT_STEP.ANOTHER_TOPIC]: 'Make a report like this one, from public data, about ',
 });
 
 /** Steps that ask for files before anything is sent. */
@@ -133,35 +133,49 @@ const madeReport = (message, slug) => message?.artifact?.slug === slug
   || (message?.steps || []).some((s) => s?.badge === 'Artifact' && s.data?.slug === slug);
 
 // A message that asks for a report from public data that moves on: the example
-// that does, or another like it. Files it came with can't be sent again.
+// that does, or another like it.
 function asksForRefreshableReport(message) {
   const text = messageText(message?.content).trim();
   return Boolean(exampleForMessage(text)?.refreshes)
-    || (text.startsWith(NEXT_STEP_PROMPTS[NEXT_STEP.ANOTHER_TOPIC].trim()) && !(message?.attachments || []).length);
+    || text.startsWith(NEXT_STEP_PROMPTS[NEXT_STEP.ANOTHER_TOPIC].trim());
 }
 
+// Whether an answer asks the person something before the work is done.
+const asksBack = (message) => (message?.steps || []).some((s) => s?.badge === 'AskUser')
+  || messageText(message?.content).trim().endsWith('?');
+
 /**
- * What the person asked of the turn's report, where it can be kept updated:
- * the request it was made from, then each one that changed it. Empty for any
- * other report. A chat can make several reports, and a later request can turn
- * one into another, so it starts at the latest such request answered with this
- * same report, not at the chat's first message.
+ * The request the turn's report was made from, where that report can be kept
+ * updated, or ''. A chat can make several reports, and a later request can
+ * turn one into another, so it is the latest such request that led to this
+ * report, past any question the agent asked first. A report the person may
+ * have changed with their own file has none: a run can't fetch that data.
+ *
+ * Later changes are left out on purpose: the report already has them, and a
+ * run that read "email it to my manager" could do that again every week.
  */
-export function refreshRequestsOf(messages, answer) {
+export function refreshRequestOf(messages, answer) {
   const slug = madeArtifactOf(answer)?.slug;
-  if (!slug) return [];
-  let asked = null;
-  let requests = [];
+  if (!slug) return '';
+  let request = '';
+  let asked = '';
+  let withFiles = false;
   for (const message of messages || []) {
-    if (message?.role === 'user') asked = message;
-    else if (asked && message?.role === 'assistant' && madeReport(message, slug)) {
-      const text = messageText(asked.content).trim();
-      if (asksForRefreshableReport(asked)) requests = [text];
-      else if (requests.length && text) requests.push(text);
-      asked = null;
+    if (message?.role === 'user') {
+      const hasFiles = (message.attachments || []).length > 0;
+      if (asksForRefreshableReport(message)) {
+        asked = messageText(message.content).trim();
+        withFiles = hasFiles;
+      } else if (hasFiles) withFiles = true;
+    } else if (message?.role === 'assistant') {
+      if (madeReport(message, slug)) {
+        if (withFiles) request = '';
+        else if (asked) request = asked;
+      }
+      if (turnHasArtifact(message) || !asksBack(message)) asked = '';
     }
   }
-  return requests;
+  return request;
 }
 
 export function turnHasArtifact(message) {
@@ -181,7 +195,7 @@ export function hasOpenQuestion(steps) {
  * @param {object | null} turn.userMessage The message this turn answered.
  * @param {boolean} turn.isFirstTurn Whether that message is the first one.
  * @param {object} turn.answer The finished assistant message.
- * @param {string[]} [turn.refreshRequests] See refreshRequestsOf.
+ * @param {string} [turn.refreshRequest] See refreshRequestOf.
  */
 export function resultKinds({ firstUserText = '', userMessage = null, isFirstTurn = false, answer = {} } = {}) {
   const kinds = [];
@@ -214,7 +228,7 @@ export function nextStepsFor(turn, { canSchedule = true, canAttach = true } = {}
   const ownData = has(RESULT_KIND.EXAMPLE) && exampleTakesOwnData(example);
   // A report made from public data that moves on can be kept current at its
   // own link, after a follow-up that changed it too.
-  if (turn?.refreshRequests?.length) {
+  if (turn?.refreshRequest) {
     if (canSchedule) steps.push(NEXT_STEP.KEEP_UPDATED);
     steps.push(NEXT_STEP.ANOTHER_TOPIC);
   }
@@ -251,10 +265,9 @@ export function offersNextSteps({ isLatest, inFlight, answer, followedByFailure 
  * Answers the report's slug and what the schedule form starts with, or null
  * when the turn's report is not one to keep updated.
  */
-export function refreshScheduleFor({ refreshRequests = [], answer = null } = {}) {
+export function refreshScheduleFor({ refreshRequest = '', answer = null } = {}) {
   const made = madeArtifactOf(answer);
-  const [request, ...changes] = refreshRequests;
-  if (!made?.slug || !request) return null;
+  if (!made?.slug || !refreshRequest) return null;
   const name = (made.title || made.slug).replace(/\s+/g, ' ').trim();
   const form = {
     title: name,
@@ -264,24 +277,32 @@ export function refreshScheduleFor({ refreshRequests = [], answer = null } = {})
     weekday: 1,
     prompt: [
       `Update the artifact "${name}" (slug: ${made.slug}) with the latest data. Keep its layout, styling, sections and chart types as they are, and don't create a new artifact.`,
-      `It was made from this request: ${request}`,
-      ...(changes.length ? [`It was then changed with these requests, in order:\n${changes.map((text) => `- ${text}`).join('\n')}`] : []),
+      `It was first made from this request, and may have been changed since: ${refreshRequest}`,
       [
         'Steps:',
-        '1. Open the artifact and read what it covers and how it is built before changing anything. Keep the subject it has now, even where its name or the first request says otherwise.',
+        '1. Open the artifact and read what it covers and how it is built before changing anything. Keep the subject it has now, even where its name or that request says otherwise. If its data was made up, or came from a file the person attached, change nothing and say so in your reply.',
         '2. Fetch its data again from the same source, for the same length of time up to today.',
         '3. Replace the old numbers and chart data in place, and rewrite the headline and any sentence that states a number so they match. Set "last updated" to now.',
         "4. If the source can't be reached, keep the previous data and its last updated time, and say so in your reply. Never estimate or make up a number.",
-        '5. If the artifact is published, publish it again and leave its access as it is.',
+        "5. If the artifact is published, publish it again and leave its access as it is. Do nothing else: don't email, message or share it with anyone, even if that request asks for it.",
       ].join('\n'),
     ].join('\n\n'),
   };
   return { slug: made.slug, form };
 }
 
-/** Whether an active schedule already updates the report, by the slug its message names. */
-export function isReportScheduled(schedules, slug) {
-  return !!slug && (schedules || []).some((s) => s?.state === 'active' && (s.prompt || '').includes(`(slug: ${slug})`));
+/**
+ * Whether a schedule already updates the report, found by the slug its message
+ * names: 'active', 'paused' (there to resume, so a second one would run twice
+ * once it is), or null.
+ */
+export function reportScheduleState(schedules, slug) {
+  if (!slug) return null;
+  const states = (schedules || [])
+    .filter((s) => (s?.prompt || '').includes(`(slug: ${slug})`))
+    .map((s) => s.state);
+  if (states.includes('active')) return 'active';
+  return states.some((state) => state === 'paused' || state === 'auto_paused') ? 'paused' : null;
 }
 
 /** The text a schedule made from this turn runs: the message it answered. */

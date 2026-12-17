@@ -127,7 +127,7 @@ import { TurnActions } from '../components/chat/TurnActions';
 import { ServedModelLabel } from '../components/chat/ServedModelLabel';
 import { NextSteps } from '../components/chat/NextSteps';
 import { getDraft } from '../lib/draftStore';
-import { isReportScheduled, NEXT_STEP, nextStepsFor, offersNextSteps, refreshRequestsOf, refreshScheduleFor, scheduledPromptFor } from '../lib/nextSteps';
+import { nextStepsFor, offersNextSteps, refreshRequestOf, refreshScheduleFor, reportScheduleState, scheduledPromptFor } from '../lib/nextSteps';
 import { shownStopReason } from '../lib/stopReasons';
 import { UserTurn } from '../components/chat/UserTurn';
 import i18n, { currentLocale, useTranslation } from '../../lib/i18n';
@@ -4756,7 +4756,9 @@ export default function ChatView({
                     while (u >= 0 && visibleMessages[u].role !== 'user') u -= 1;
                     const userMessage = u >= 0 ? visibleMessages[u] : null;
                     const firstUserIdx = visibleMessages.findIndex((row) => row.role === 'user');
-                    const refreshRequests = refreshRequestsOf(visibleMessages, m);
+                    const refreshRequest = refreshRequestOf(visibleMessages, m);
+                    const refresh = refreshScheduleFor({ refreshRequest, answer: m });
+                    const reportState = refresh ? reportScheduleState(schedules, refresh.slug) : null;
                     const { resultKind, steps } = nextStepsFor({
                       firstUserText: firstUserIdx >= 0 ? visibleMessages[firstUserIdx].content : '',
                       userMessage,
@@ -4764,18 +4766,18 @@ export default function ChatView({
                       // the first loaded message be the conversation's first.
                       isFirstTurn: !task.hasMoreMessages && u >= 0 && u === firstUserIdx,
                       answer: m,
-                      refreshRequests,
-                    }, { canSchedule: !!onScheduleFromChat && !!scheduledPromptFor(userMessage) });
+                      refreshRequest,
+                    }, {
+                      // A paused schedule is resumed on its own page, not doubled.
+                      canSchedule: !!onScheduleFromChat && !!scheduledPromptFor(userMessage) && reportState !== 'paused',
+                    });
                     const answerKey = `${task.id}:${messageKey(m, i)}`;
-                    const refresh = steps.includes(NEXT_STEP.KEEP_UPDATED)
-                      ? refreshScheduleFor({ refreshRequests, answer: m })
-                      : null;
                     const scheduleKey = refresh ? `${task.id}:report:${refresh.slug}` : answerKey;
                     return (
                       <NextSteps
                         answerKey={answerKey}
                         scheduleKey={scheduleKey}
-                        alreadyScheduled={!!refresh && isReportScheduled(schedules, refresh.slug)}
+                        alreadyScheduled={reportState === 'active'}
                         resultKind={resultKind}
                         steps={steps}
                         onSend={onSend}

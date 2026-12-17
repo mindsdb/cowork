@@ -4,12 +4,20 @@
  * duplicate schedule. Held in memory only: a reload offers the step again.
  */
 
-const scheduled = new Set();
+// Answer key -> the id of the schedule saved from it.
+const scheduled = new Map();
 const listeners = new Set();
 
-export function markAnswerScheduled(answerKey) {
+export function markAnswerScheduled(answerKey, scheduleId = null) {
   if (!answerKey || scheduled.has(answerKey)) return;
-  scheduled.add(answerKey);
+  scheduled.set(answerKey, scheduleId);
+  listeners.forEach((listener) => listener());
+}
+
+/** Offers the step again once the schedule saved from it is deleted. */
+export function forgetSchedule(scheduleId) {
+  if (!scheduleId) return;
+  for (const [answerKey, id] of scheduled) if (id === scheduleId) scheduled.delete(answerKey);
   listeners.forEach((listener) => listener());
 }
 
@@ -29,7 +37,7 @@ export function subscribeScheduledAnswers(listener) {
  */
 export async function createScheduleForAnswer(create, payload, answerKey) {
   const created = await create(payload);
-  markAnswerScheduled(answerKey);
+  markAnswerScheduled(answerKey, created?.id);
   return created;
 }
 

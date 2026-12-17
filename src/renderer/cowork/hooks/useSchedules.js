@@ -8,6 +8,7 @@ import {
   resumeSchedule,
 } from '../api';
 import { trackScheduleCreated } from '../lib/analytics';
+import { forgetSchedule } from '../lib/scheduledAnswers';
 
 // Scheduled-task data and its CRUD lifecycle: the schedule list, a refresh
 // that writes it, and the create/update/delete/pause/resume handlers (each refreshes so the list
@@ -60,6 +61,7 @@ export function useSchedules() {
 
   const handleDeleteSchedule = async (id) => {
     await deleteSchedule(id);
+    forgetSchedule(id);
     await refreshSchedules();
   };
 

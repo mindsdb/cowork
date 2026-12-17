@@ -123,7 +123,7 @@ describe('next steps under an answer', () => {
       title: 'Euro', cadence: 'weekly', time: '08:00', days: [1], projectId: 'p1', answerKey: 'conv-a:report:euro',
     }));
     for (let i = 0; i < 2; i += 1) fireEvent.click(screen.getByRole('button', { name: 'Make one about something else' }));
-    expect(screen.getByRole('textbox')).toHaveValue('Make a report like this one about ');
+    expect(screen.getByRole('textbox')).toHaveValue('Make a report like this one, from public data, about ');
   });
 
   it('refreshes a second report in the chat from its own request, not the first one', () => {
@@ -133,7 +133,7 @@ describe('next steps under an answer', () => {
     render(<ChatView
       task={taskWith([
         { id: 'u1', role: 'user', content: prompt }, report('a1', 'euro'),
-        { id: 'u2', role: 'user', content: 'Make a report like this one about bitcoin' }, report('a2', 'bitcoin'),
+        { id: 'u2', role: 'user', content: 'Make a report like this one, from public data, about bitcoin' }, report('a2', 'bitcoin'),
       ])}
       onSend={vi.fn()}
       onScheduleFromChat={onScheduleFromChat}
@@ -141,11 +141,11 @@ describe('next steps under an answer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Keep it updated every Monday' }));
     const form = onScheduleFromChat.mock.calls[0][0];
     expect(form.answerKey).toBe('conv-a:report:bitcoin');
-    expect(form.prompt).toContain('Make a report like this one about bitcoin');
+    expect(form.prompt).toContain('Make a report like this one, from public data, about bitcoin');
     expect(form.prompt).not.toContain(prompt);
   });
 
-  it('reads as scheduled on a later visit while an active schedule updates the report', () => {
+  it('reads as scheduled on a later visit while an active schedule updates the report, and offers no second one while it is paused', () => {
     const prompt = TASK_MODES.find((m) => m.id === 'reports').arrivals.automate.sample.prompt;
     const task = taskWith([
       { id: 'u1', role: 'user', content: prompt },
@@ -161,8 +161,11 @@ describe('next steps under an answer', () => {
     rerender(view([saved]));
     expect(offer()).toBeNull();
     expect(screen.getByRole('button', { name: 'Scheduled ✓' })).toBeDisabled();
+    // Paused: resumed on its own page, so a second one is not offered.
     rerender(view([{ ...saved, state: 'paused' }]));
-    expect(offer()).not.toBeNull();
+    expect(offer()).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Scheduled ✓' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Make one about something else' })).toBeEnabled();
     rerender(view([{ ...saved, prompt: saved.prompt.replace('(slug: euro)', '(slug: euro-2)') }]));
     expect(offer()).not.toBeNull();
   });
