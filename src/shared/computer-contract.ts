@@ -1,0 +1,571 @@
+/*
+ * "Talk to your Mac" (ENG-5748): the computer-control contract, in one module.
+ *
+ * The HTTP half is what Electron main serves on 127.0.0.1 for anton's
+ * `computer` tool (src/main/computer-bridge.ts). The contract is shared by
+ * anton, cowork-server and this app; src/main/__fixtures__/computer-contract
+ * holds byte-identical copies of its fixtures, and the tests parse them
+ * through the guards below. The IPC half is what main and the floating
+ * widget's renderer send each other.
+ *
+ * Request bodies are checked by hand-written guards (the app has no schema
+ * library); each returns a tagged result.
+ */
+
+/** GET /healthz's `version`, and the registration's. Bumped with any shape change, in every repo. */
+export const COMPUTER_BRIDGE_VERSION = 1;
+
+/** Where main registers the bridge with the local server, and where it reads whether the feature is on. */
+export const COMPUTER_REGISTRATION_PATH = '/api/v1/runtime-credential/computer';
+export const COMPUTER_STATUS_PATH = '/api/v1/computer/status';
+
+/** JSON bodies are capped at 256 KB. */
+export const MAX_COMPUTER_BODY_BYTES = 256 * 1024;
+export const MAX_COMMANDS = 12;
+export const MAX_TYPE_TEXT = 2000;
+export const MAX_WAIT_MS = 10_000;
+export const MAX_OPEN_TARGET = 200;
+export const MAX_OBSERVE_TIMEOUT_MS = 10_000;
+/** The bridge keeps the geometry of its last 8 frames. */
+export const FRAME_GEOMETRY_RING = 8;
+
+/** The talk shortcut's setting and its default. */
+export const DEFAULT_TALK_SHORTCUT = 'ctrl+space';
+/** The shortcuts Settings offers. Each is one key plus modifiers the helper registers globally. */
+export const TALK_SHORTCUT_CHOICES = ['ctrl+space', 'alt+space', 'ctrl+alt+space', 'cmd+shift+space', 'ctrl+shift+space'] as const;
+
+export type HelperStatus = 'ready' | 'starting' | 'missing' | 'crashed';
+
+export interface ComputerPermissions {
+  screen: boolean;
+  accessibility: boolean;
+  microphone: boolean;
+}
+
+export interface DisplayInfo {
+  id: number;
+  x: number;
+  y: number;
+  width_pt: number;
+  height_pt: number;
+  scale: number;
+  main: boolean;
+}
+
+/** A frame's display geometry, as the helper reports it with each frame. */
+export interface FrameGeometry {
+  x: number;
+  y: number;
+  width_pt: number;
+  height_pt: number;
+  width: number;
+  height: number;
+}
+
+// ---- Errors ---------------------------------------------------------------
+
+/** The contract's per-command error codes, plus the bridge's own refusals. */
+export type ComputerErrorCode =
+  | 'stale_target' | 'element_missing' | 'element_disabled' | 'no_frame_mapping' | 'refused_chord'
+  | 'self_target' | 'off_screen' | 'open_not_found' | 'permission_missing' | 'helper_unavailable'
+  | 'stopped' | 'skipped' | 'bad_command' | 'timeout'
+  | 'unauthorized' | 'forbidden' | 'not_found' | 'too_large' | 'internal';
+
+export const COMPUTER_ERROR_STATUS: Record<ComputerErrorCode, number> = {
+  bad_command: 400,
+  unauthorized: 401,
+  forbidden: 403,
+  permission_missing: 403,
+  refused_chord: 403,
+  self_target: 403,
+  not_found: 404,
+  element_missing: 404,
+  open_not_found: 404,
+  stale_target: 409,
+  element_disabled: 409,
+  no_frame_mapping: 409,
+  off_screen: 409,
+  stopped: 409,
+  skipped: 409,
+  too_large: 413,
+  internal: 500,
+  helper_unavailable: 503,
+  timeout: 504,
+};
+
+/** A refusal the bridge answers as `{ok: false, error, message}` with the code's status. */
+export class ComputerError extends Error {
+  readonly code: ComputerErrorCode;
+
+  constructor(code: ComputerErrorCode, message: string) {
+    super(message);
+    this.code = code;
+    this.name = 'ComputerError';
+  }
+
+  get status(): number {
+    return COMPUTER_ERROR_STATUS[this.code];
+  }
+
+  body(): { ok: false; error: ComputerErrorCode; message: string } {
+    return { ok: false, error: this.code, message: this.message };
+  }
+}
+
+// ---- Guards ---------------------------------------------------------------
+
+export type Parsed<T> = { ok: true; value: T } | { ok: false; message: string };
+const ok = <T>(value: T): Parsed<T> => ({ ok: true, value });
+const refuse = <T>(message: string): Parsed<T> => ({ ok: false, message });
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isInt = (v: unknown): v is number => Number.isInteger(v);
+
+export interface ObserveRequest {
+  display?: number;
+  target_app?: string;
+  elements: boolean;
+  max_edge: number;
+  after_seq?: number;
+  timeout_ms: number;
+}
+
+export function parseObserveRequest(body: unknown): Parsed<ObserveRequest> {
+  const b = body === undefined ? {} : body;
+  if (!isRecord(b)) return refuse('the body must be a JSON object');
+  const out: ObserveRequest = { elements: true, max_edge: 1280, timeout_ms: 1500 };
+  if (b.display !== undefined) {
+    if (!isInt(b.display) || b.display < 0) return refuse('display must be a display id');
+    out.display = b.display;
+  }
+  if (b.target_app !== undefined && b.target_app !== null) {
+    if (typeof b.target_app !== 'string' || !b.target_app.trim() || b.target_app.length > MAX_OPEN_TARGET) return refuse('target_app must be an app name or bundle id');
+    out.target_app = b.target_app;
+  }
+  if (b.elements !== undefined) {
+    if (typeof b.elements !== 'boolean') return refuse('elements must be true or false');
+    out.elements = b.elements;
+  }
+  if (b.max_edge !== undefined) {
+    if (!isInt(b.max_edge) || b.max_edge < 320 || b.max_edge > 1920) return refuse('max_edge must be 320 to 1920');
+    out.max_edge = b.max_edge;
+  }
+  if (b.after_seq !== undefined && b.after_seq !== null) {
+    if (!isInt(b.after_seq) || b.after_seq < 0) return refuse('after_seq must be a frame seq');
+    out.after_seq = b.after_seq;
+  }
+  if (b.timeout_ms !== undefined) {
+    if (!isInt(b.timeout_ms) || b.timeout_ms < 0 || b.timeout_ms > MAX_OBSERVE_TIMEOUT_MS) return refuse(`timeout_ms must be 0 to ${MAX_OBSERVE_TIMEOUT_MS}`);
+    out.timeout_ms = b.timeout_ms;
+  }
+  return ok(out);
+}
+
+export type MouseButton = 'left' | 'right' | 'middle';
+
+export type ComputerCommand =
+  | { op: 'move'; x: number; y: number }
+  | { op: 'click'; x: number; y: number; button?: MouseButton; count?: number }
+  | { op: 'drag'; x1: number; y1: number; x2: number; y2: number }
+  | { op: 'scroll'; x: number; y: number; dx: number; dy: number }
+  | { op: 'type'; text: string }
+  | { op: 'press'; keys: string[] }
+  | { op: 'wait'; ms: number }
+  | { op: 'open'; target: string }
+  | { op: 'el_press'; n: number }
+  | { op: 'el_focus'; n: number }
+  | { op: 'el_type'; n: number; text: string };
+
+const MODIFIER_ALIASES: Record<string, string> = {
+  command: 'cmd', meta: 'cmd', super: 'cmd', '⌘': 'cmd',
+  option: 'alt', opt: 'alt', '⌥': 'alt',
+  control: 'ctrl', ctl: 'ctrl', '⌃': 'ctrl',
+  esc: 'escape', enter: 'return',
+};
+
+/** A key name as the refusal list compares it. */
+export function normalizeKey(name: string): string {
+  const k = name.trim().toLowerCase();
+  return MODIFIER_ALIASES[k] ?? k;
+}
+
+/** The contract's hard refusals: lock, log out and force-quit chords. */
+const REFUSED_CHORDS = [
+  ['ctrl', 'cmd', 'q'], ['cmd', 'shift', 'q'], ['cmd', 'alt', 'shift', 'q'],
+  ['cmd', 'alt', 'escape'], ['cmd', 'alt', 'shift', 'escape'],
+  ['cmd', 'ctrl', 'power'], ['ctrl', 'alt', 'cmd', 'eject'],
+].map((keys) => [...keys].sort().join('+'));
+
+export function isRefusedChord(keys: readonly string[]): boolean {
+  const set = [...new Set(keys.map(normalizeKey))].sort().join('+');
+  return REFUSED_CHORDS.includes(set);
+}
+
+/** One command's shape, or why not. Coordinates are frame pixels; bounds are checked against the frame later. */
+export function parseCommand(raw: unknown): Parsed<ComputerCommand> {
+  if (!isRecord(raw) || typeof raw.op !== 'string') return refuse('each command needs an op');
+  const nums = (...names: string[]) => names.every((n) => isNum(raw[n]));
+  const text = (max: number) => typeof raw.text === 'string' && raw.text.length <= max;
+  switch (raw.op) {
+    case 'move':
+      return nums('x', 'y') ? ok({ op: 'move', x: raw.x as number, y: raw.y as number }) : refuse('move needs x and y');
+    case 'click': {
+      if (!nums('x', 'y')) return refuse('click needs x and y');
+      const button = raw.button ?? 'left';
+      if (button !== 'left' && button !== 'right' && button !== 'middle') return refuse('button must be left, right or middle');
+      const count = raw.count ?? 1;
+      if (!isInt(count) || count < 1 || count > 3) return refuse('count must be 1 to 3');
+      return ok({ op: 'click', x: raw.x as number, y: raw.y as number, button, count });
+    }
+    case 'drag':
+      return nums('x1', 'y1', 'x2', 'y2')
+        ? ok({ op: 'drag', x1: raw.x1 as number, y1: raw.y1 as number, x2: raw.x2 as number, y2: raw.y2 as number })
+        : refuse('drag needs x1, y1, x2 and y2');
+    case 'scroll':
+      if (!nums('x', 'y') || !isInt(raw.dx) || !isInt(raw.dy)) return refuse('scroll needs x, y, dx and dy');
+      return ok({ op: 'scroll', x: raw.x as number, y: raw.y as number, dx: raw.dx as number, dy: raw.dy as number });
+    case 'type':
+      return text(MAX_TYPE_TEXT) ? ok({ op: 'type', text: raw.text as string }) : refuse(`type needs text of at most ${MAX_TYPE_TEXT} characters`);
+    case 'press': {
+      const keys = raw.keys;
+      if (!Array.isArray(keys) || keys.length < 1 || keys.length > 6 || !keys.every((k) => typeof k === 'string' && k.trim())) {
+        return refuse('press needs keys: a list of 1 to 6 key names');
+      }
+      return ok({ op: 'press', keys: keys as string[] });
+    }
+    case 'wait':
+      return isInt(raw.ms) && (raw.ms as number) >= 0 && (raw.ms as number) <= MAX_WAIT_MS
+        ? ok({ op: 'wait', ms: raw.ms as number })
+        : refuse(`wait needs ms from 0 to ${MAX_WAIT_MS}`);
+    case 'open': {
+      const target = raw.target;
+      if (typeof target !== 'string' || !target.trim() || target.length > MAX_OPEN_TARGET) return refuse(`open needs a target of at most ${MAX_OPEN_TARGET} characters`);
+      if (target.includes(':') && !/^(https:\/\/|mailto:)/i.test(target.trim())) return refuse('open takes only https:// and mailto: links');
+      return ok({ op: 'open', target });
+    }
+    case 'el_press':
+    case 'el_focus':
+      return isInt(raw.n) && (raw.n as number) >= 1 ? ok({ op: raw.op, n: raw.n as number }) : refuse(`${raw.op} needs n`);
+    case 'el_type':
+      if (!isInt(raw.n) || (raw.n as number) < 1) return refuse('el_type needs n');
+      return text(MAX_TYPE_TEXT) ? ok({ op: 'el_type', n: raw.n as number, text: raw.text as string }) : refuse(`el_type needs text of at most ${MAX_TYPE_TEXT} characters`);
+    default:
+      return refuse(`unknown op ${String(raw.op)}`);
+  }
+}
+
+export interface ActRequest {
+  frame_seq: number;
+  table_id: string | null;
+  /** Raw commands: each is checked on its own, so a bad one fails in its place in the batch. */
+  commands: unknown[];
+  confirmed: number[];
+}
+
+export function parseActRequest(body: unknown): Parsed<ActRequest> {
+  if (!isRecord(body)) return refuse('the body must be a JSON object');
+  if (!isInt(body.frame_seq) || body.frame_seq < 0) return refuse('frame_seq is required');
+  if (body.table_id !== undefined && body.table_id !== null && (typeof body.table_id !== 'string' || !/^[A-Za-z0-9._-]{1,64}$/.test(body.table_id))) {
+    return refuse('table_id must be the table id observe returned');
+  }
+  if (!Array.isArray(body.commands) || body.commands.length === 0 || body.commands.length > MAX_COMMANDS) {
+    return refuse(`commands must list 1 to ${MAX_COMMANDS} commands`);
+  }
+  const confirmed = body.confirmed ?? [];
+  if (!Array.isArray(confirmed) || !confirmed.every(isInt)) return refuse('confirmed must list command indexes');
+  return ok({ frame_seq: body.frame_seq, table_id: (body.table_id as string | undefined) ?? null, commands: body.commands, confirmed: confirmed as number[] });
+}
+
+export interface ConfirmRequest {
+  id: string;
+  summary: string;
+  detail: string;
+  target: { x: number; y: number; frame_seq: number } | null;
+  countdown_s: number;
+}
+
+export const DEFAULT_CONFIRM_COUNTDOWN_S = 10;
+export const MAX_CONFIRM_COUNTDOWN_S = 60;
+
+export function parseConfirmRequest(body: unknown): Parsed<ConfirmRequest> {
+  if (!isRecord(body)) return refuse('the body must be a JSON object');
+  if (typeof body.id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(body.id)) return refuse('id is required');
+  if (typeof body.summary !== 'string' || !body.summary.trim() || body.summary.length > 200) return refuse('summary is required (at most 200 characters)');
+  const detail = body.detail ?? '';
+  if (typeof detail !== 'string' || detail.length > 400) return refuse('detail must be at most 400 characters');
+  let target: ConfirmRequest['target'] = null;
+  if (body.target !== undefined && body.target !== null) {
+    const t = body.target;
+    if (!isRecord(t) || !isNum(t.x) || !isNum(t.y) || !isInt(t.frame_seq)) return refuse('target needs x, y and frame_seq');
+    target = { x: t.x, y: t.y, frame_seq: t.frame_seq };
+  }
+  const countdown = body.countdown_s ?? DEFAULT_CONFIRM_COUNTDOWN_S;
+  if (!isNum(countdown) || countdown < 1 || countdown > MAX_CONFIRM_COUNTDOWN_S) return refuse(`countdown_s must be 1 to ${MAX_CONFIRM_COUNTDOWN_S}`);
+  return ok({ id: body.id, summary: body.summary, detail, target, countdown_s: countdown });
+}
+
+export const WIDGET_STATES = ['idle', 'listening', 'thinking', 'working', 'waiting', 'done', 'error', 'stopped'] as const;
+export type WidgetState = typeof WIDGET_STATES[number];
+
+export type OverlayRequest =
+  | { op: 'state'; state: WidgetState; label: string }
+  | { op: 'preview'; x: number; y: number; frame_seq: number; label: string }
+  | { op: 'cancel_preview' }
+  | { op: 'answer'; text: string };
+
+export function parseOverlayRequest(body: unknown): Parsed<OverlayRequest> {
+  if (!isRecord(body)) return refuse('the body must be a JSON object');
+  const label = body.label ?? '';
+  if (typeof label !== 'string' || label.length > 120) return refuse('label must be at most 120 characters');
+  switch (body.op) {
+    case 'state':
+      return (WIDGET_STATES as readonly unknown[]).includes(body.state)
+        ? ok({ op: 'state', state: body.state as WidgetState, label })
+        : refuse(`state must be one of ${WIDGET_STATES.join(', ')}`);
+    case 'preview':
+      return isNum(body.x) && isNum(body.y) && isInt(body.frame_seq)
+        ? ok({ op: 'preview', x: body.x, y: body.y, frame_seq: body.frame_seq, label })
+        : refuse('preview needs x, y and frame_seq');
+    case 'cancel_preview':
+      return ok({ op: 'cancel_preview' });
+    case 'answer':
+      return typeof body.text === 'string' && body.text.length <= 4000 ? ok({ op: 'answer', text: body.text }) : refuse('answer needs text');
+    default:
+      return refuse('op must be state, preview, cancel_preview or answer');
+  }
+}
+
+// ---- Mapping -------------------------------------------------------------
+
+/** Frame pixels to global points (Quartz, top-left origin), by the contract's formula. */
+export function frameToGlobal(g: FrameGeometry, cx: number, cy: number): { x: number; y: number } {
+  const round = (v: number) => Math.round(v * 10) / 10;
+  return {
+    x: round(g.x + (cx + 0.5) * g.width_pt / g.width),
+    y: round(g.y + (cy + 0.5) * g.height_pt / g.height),
+  };
+}
+
+/** Global points back to frame pixels, or null off the frame's display. */
+export function globalToFrame(g: FrameGeometry, gx: number, gy: number): { x: number; y: number } | null {
+  const lx = gx - g.x;
+  const ly = gy - g.y;
+  if (lx < 0 || ly < 0 || lx >= g.width_pt || ly >= g.height_pt) return null;
+  return { x: Math.floor(lx * g.width / g.width_pt), y: Math.floor(ly * g.height / g.height_pt) };
+}
+
+export function onFrame(g: FrameGeometry, x: number, y: number): boolean {
+  return x >= 0 && y >= 0 && x < g.width && y < g.height;
+}
+
+/** A command as the helper runs it: coordinates in global points. Scroll deltas stay in pixels. */
+export type HelperCommand = Record<string, unknown> & { op: string };
+
+/** Maps one checked command into global points, or names the refusal. */
+export function toHelperCommand(cmd: ComputerCommand, g: FrameGeometry): { ok: true; command: HelperCommand } | { ok: false; error: ComputerErrorCode; message: string } {
+  const pts: Array<[number, number]> = [];
+  if ('x' in cmd) pts.push([cmd.x, cmd.y]);
+  if (cmd.op === 'drag') pts.push([cmd.x1, cmd.y1], [cmd.x2, cmd.y2]);
+  for (const [x, y] of pts) {
+    if (!onFrame(g, x, y)) return { ok: false, error: 'off_screen', message: `(${x}, ${y}) is outside the ${g.width}x${g.height} frame` };
+  }
+  if (cmd.op === 'press' && isRefusedChord(cmd.keys)) {
+    return { ok: false, error: 'refused_chord', message: 'That key combination locks, logs out or force-quits, so it is never sent.' };
+  }
+  switch (cmd.op) {
+    case 'move': {
+      const p = frameToGlobal(g, cmd.x, cmd.y);
+      return { ok: true, command: { op: 'move', x: p.x, y: p.y } };
+    }
+    case 'click': {
+      const p = frameToGlobal(g, cmd.x, cmd.y);
+      return { ok: true, command: { op: 'click', x: p.x, y: p.y, button: cmd.button ?? 'left', count: cmd.count ?? 1 } };
+    }
+    case 'scroll': {
+      const p = frameToGlobal(g, cmd.x, cmd.y);
+      return { ok: true, command: { op: 'scroll', x: p.x, y: p.y, dx: cmd.dx, dy: cmd.dy } };
+    }
+    case 'drag': {
+      const a = frameToGlobal(g, cmd.x1, cmd.y1);
+      const b = frameToGlobal(g, cmd.x2, cmd.y2);
+      return { ok: true, command: { op: 'drag', x1: a.x, y1: a.y, x2: b.x, y2: b.y } };
+    }
+    default:
+      return { ok: true, command: { ...cmd } };
+  }
+}
+
+/** The geometry of the last `capacity` frames, by seq. */
+export class FrameGeometryRing {
+  private readonly items: Array<[number, FrameGeometry]> = [];
+
+  constructor(private readonly capacity = FRAME_GEOMETRY_RING) {}
+
+  add(seq: number, g: FrameGeometry): void {
+    const at = this.items.findIndex(([s]) => s === seq);
+    if (at >= 0) this.items.splice(at, 1);
+    this.items.push([seq, g]);
+    while (this.items.length > this.capacity) this.items.shift();
+  }
+
+  get(seq: number): FrameGeometry | null {
+    return this.items.find(([s]) => s === seq)?.[1] ?? null;
+  }
+
+  latest(): { seq: number; geometry: FrameGeometry } | null {
+    const last = this.items[this.items.length - 1];
+    return last ? { seq: last[0], geometry: last[1] } : null;
+  }
+}
+
+// ---- The confirm pill ----------------------------------------------------
+
+/** Clicks in the pill's first half second are ignored. */
+export const CONFIRM_ARM_MS = 500;
+
+export type ConfirmReason = 'timeout' | 'cancel' | 'approve' | 'escape' | 'no_widget';
+
+/**
+ * The pill's clock and its rules, the same in main and in the widget:
+ * running out the clock is no; a click before CONFIRM_ARM_MS is ignored;
+ * hovering pauses the countdown. There is no keyboard shortcut.
+ */
+export class ConfirmClock {
+  private remainingMs: number;
+  private runningSince: number | null;
+  private readonly shownAt: number;
+  private answered: ConfirmReason | null = null;
+
+  constructor(countdownS: number, now: number) {
+    this.remainingMs = countdownS * 1000;
+    this.shownAt = now;
+    this.runningSince = now;
+  }
+
+  /** What is left of the countdown at `now`. */
+  left(now: number): number {
+    const running = this.runningSince === null ? 0 : now - this.runningSince;
+    return Math.max(0, this.remainingMs - running);
+  }
+
+  hover(on: boolean, now: number): void {
+    if (this.answered) return;
+    if (on && this.runningSince !== null) {
+      this.remainingMs = this.left(now);
+      this.runningSince = null;
+    } else if (!on && this.runningSince === null) {
+      this.runningSince = now;
+    }
+  }
+
+  /** The answer once there is one: a click after the arm time, or the clock running out. */
+  click(choice: 'approve' | 'cancel', now: number): ConfirmReason | null {
+    if (this.answered) return this.answered;
+    if (now - this.shownAt < CONFIRM_ARM_MS) return null;
+    if (this.expired(now)) return this.answered;
+    this.answered = choice;
+    return choice;
+  }
+
+  /** True once the countdown ran out; the answer is then `timeout`. */
+  expired(now: number): boolean {
+    if (this.answered) return this.answered === 'timeout';
+    if (this.left(now) > 0) return false;
+    this.answered = 'timeout';
+    return true;
+  }
+
+  get answer(): ConfirmReason | null {
+    return this.answered;
+  }
+}
+
+// ---- IPC: main <-> the widget --------------------------------------------
+
+export interface WidgetConfirm {
+  id: string;
+  summary: string;
+  detail: string;
+  countdownS: number;
+  /** Where the target is, in widget (CSS) pixels, or null. */
+  at: { x: number; y: number } | null;
+}
+
+/** What main pushes to the widget on `computer:widget-state`. */
+export type WidgetEvent =
+  | { kind: 'state'; state: WidgetState; label: string }
+  | { kind: 'preview'; x: number; y: number; label: string }
+  | { kind: 'cancel_preview' }
+  | { kind: 'answer'; text: string }
+  | { kind: 'confirm'; confirm: WidgetConfirm }
+  | { kind: 'confirm_closed'; id: string }
+  | { kind: 'stop' }
+  | { kind: 'type' };
+
+/** The talk key, pushed on `computer:talk`. */
+export type TalkEdge = 'down' | 'up';
+
+/** A rectangle the widget reports, in its own CSS pixels. */
+export interface PillRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export function parsePillRect(value: unknown): PillRect | null {
+  if (value === null) return null;
+  if (!isRecord(value)) return null;
+  const { x, y, width, height } = value;
+  if (![x, y, width, height].every(isNum)) return null;
+  if ((width as number) < 0 || (height as number) < 0 || (width as number) > 4000 || (height as number) > 4000) return null;
+  return { x: x as number, y: y as number, width: width as number, height: height as number };
+}
+
+/** What Settings reads over `computer:status-get` and hears on `computer:status`. */
+export interface ComputerStatus {
+  supported: boolean;
+  enabled: boolean;
+  helper: HelperStatus | 'off';
+  permissions: ComputerPermissions;
+  shortcut: string;
+  /** How hold-to-talk reaches the app: a global hotkey, the input tap, or not at all. */
+  talk: 'hotkey' | 'tap' | 'none';
+  registered: boolean;
+  /** Why the server says the feature is off, when it does. */
+  reason: string | null;
+}
+
+export type PrivacyPane = 'screen' | 'accessibility' | 'microphone';
+
+/** System Settings deep links. */
+export const PRIVACY_PANE_URLS: Record<PrivacyPane, string> = {
+  screen: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
+  accessibility: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
+  microphone: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
+};
+
+export function isTalkShortcut(value: unknown): value is string {
+  return typeof value === 'string' && (TALK_SHORTCUT_CHOICES as readonly string[]).includes(value);
+}
+
+/** What the preload exposes as `computer` (platform/host.ts wraps it). */
+export interface ComputerControlBridge {
+  getStatus(): Promise<ComputerStatus>;
+  refresh(): Promise<ComputerStatus>;
+  setShortcut(shortcut: string): Promise<ComputerStatus>;
+  openPrivacy(pane: string): Promise<void>;
+  requestPermission(kind: string): Promise<ComputerStatus>;
+  onStatus(cb: (status: ComputerStatus) => void): () => void;
+  onOpenSettings(cb: () => void): () => void;
+  onWidgetEvent(cb: (event: WidgetEvent) => void): () => void;
+  onTalk(cb: (edge: TalkEdge) => void): () => void;
+  answerConfirm(answer: { id: string; choice?: 'approve' | 'cancel'; hover?: boolean }): void;
+  setPill(rect: PillRect | null, focus: boolean): void;
+  submitText(text: string): void;
+  turnEnded(): void;
+  setTrayLabels(labels: Record<string, string>): void;
+}

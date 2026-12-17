@@ -6,13 +6,22 @@ import type { WebPreferences } from 'electron';
  * its window from this same function, so its isolation checks run under the
  * settings the app ships with.
  */
-export function mainWindowWebPreferences(serverPort: number): WebPreferences {
+/** The "Talk to your Mac" widget's page, beside index.html in every renderer build. */
+export const COMPUTER_WIDGET_PAGE = 'computer-widget.html';
+
+/** The argument that tells the preload this shell can control the Mac
+    (computer-host.ts): macOS with the helper binary. None otherwise. */
+export function computerControlArgument(supported: boolean): string[] {
+  return supported ? ['--cowork-computer-control=1'] : [];
+}
+
+export function mainWindowWebPreferences(serverPort: number, extraArguments: string[] = []): WebPreferences {
   return {
     preload: path.join(__dirname, 'preload.js'),
     /* Hands the resolved (per-OS-user) server port to the renderer
        synchronously, so getApiOrigin() addresses our own sidecar instead of
        a hardcoded 26866 that could belong to another OS user. */
-    additionalArguments: [`--cowork-server-port=${serverPort}`],
+    additionalArguments: [`--cowork-server-port=${serverPort}`, ...extraArguments],
     nodeIntegration: false,
     contextIsolation: true,
     sandbox: false,

@@ -4,7 +4,7 @@ import { diagnostic } from '../shared/diagnostics';
 // then starts the crash reporter so a native crash while the rest loads leaves
 // a minidump.
 import './app-identity';
-import { app, autoUpdater, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, session, shell } from 'electron';
+import { app, autoUpdater, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, powerMonitor, screen, session, shell, systemPreferences, Tray } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import { httpRequest } from './http-request';
@@ -118,6 +118,12 @@ import {
 import { installMainErrorDialog } from './main-error-dialog';
 import { InAppBrowserHost } from './browser-host';
 import { composeStartedHook } from './browser-register';
+import { ComputerHost } from './computer-host';
+import { helperBinaryPath } from './computer-helper';
+import { ComputerTray } from './computer-tray';
+import { ComputerWidgetWindow } from './computer-widget-window';
+import { COMPUTER_WIDGET_PAGE, computerControlArgument } from './main-window-preferences';
+import { spawn as spawnProcess } from 'child_process';
 import { markDownloaded } from './download-quarantine';
 import { secondLaunchHandler, whyLockRefused } from './single-instance';
 
@@ -174,6 +180,78 @@ const inAppBrowser = new InAppBrowserHost({
   userDataDir: () => app.getPath('userData'),
 });
 
+/* "Talk to your Mac" (computer-host.ts, ENG-5748): the Swift helper, the
+ * loopback bridge anton's computer tool calls, the floating widget and the
+ * menu-bar item. Everything starts only while the person's setting is on,
+ * which main reads from the server after each start and when Settings saves
+ * it. */
+let computerHelperFile: string | null | undefined;
+function computerHelperBinary(): string | null {
+  if (computerHelperFile === undefined) {
+    computerHelperFile = helperBinaryPath({
+      platform: process.platform,
+      packaged: app.isPackaged,
+      resourcesPath: process.resourcesPath,
+      appPath: app.getAppPath(),
+    });
+  }
+  return computerHelperFile;
+}
+const computerWidget = new ComputerWidgetWindow({
+  create: (options) => new BrowserWindow(options),
+  webPreferences: () => mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported())),
+  load: (win) => loadComputerWidget(win),
+  displayBounds: () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds,
+  cursor: () => screen.getCursorScreenPoint(),
+});
+const computerTray = new ComputerTray({
+  createTray: (image) => new Tray(image),
+  createImage: (bitmap, size) => nativeImage.createFromBitmap(bitmap, { width: size, height: size, scaleFactor: 2 }),
+  buildMenu: (template) => Menu.buildFromTemplate(template),
+  onListen: () => computerControl.toggleTalk(),
+  onType: () => computerControl.trayType(),
+  onStop: () => void computerControl.trayStop(),
+  onSettings: () => {
+    focusMainWindow();
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.COMPUTER_OPEN_SETTINGS);
+  },
+});
+const computerControl: ComputerHost = new ComputerHost({
+  platform: process.platform,
+  helperBinary: computerHelperBinary,
+  spawn: (file, args) => spawnProcess(file, args, { stdio: ['pipe', 'pipe', 'pipe'] }),
+  ownerPids: () => [process.pid],
+  serverPort: runningServerPort,
+  authHeader,
+  fetch: (input, init) => fetch(input, init),
+  microphoneGranted: () => systemPreferences.getMediaAccessStatus('microphone') === 'granted',
+  askMicrophone: () => systemPreferences.askForMediaAccess('microphone'),
+  openExternal: (url) => shell.openExternal(url),
+  settingsFile: () => path.join(app.getPath('userData'), 'computer-control.json'),
+  widget: computerWidget,
+  tray: computerTray,
+  mainWindow: () => mainWindow,
+  registerShortcut: (accelerator, run) => {
+    try { return globalShortcut.register(accelerator, run); } catch { return false; }
+  },
+  unregisterShortcut: (accelerator) => globalShortcut.unregister(accelerator),
+  showSettings: () => focusMainWindow(),
+});
+
+/* The widget's page sits beside the main window's index.html. An OTA cache
+   from before the widget has none, so the app-bundled one loads then. */
+function loadComputerWidget(win: BrowserWindow): void {
+  const source = mainRendererSource;
+  if (source.kind === 'dev-server') {
+    void win.loadURL(new URL(COMPUTER_WIDGET_PAGE, `${source.url}/`).href);
+    return;
+  }
+  const renderer = source.kind === 'bundled' ? resolveBundledRendererLoad() : resolveRendererLoad();
+  let page = path.join(path.dirname(renderer.path), COMPUTER_WIDGET_PAGE);
+  if (!fs.existsSync(page)) page = path.join(path.dirname(resolveBundledRendererLoad().path), COMPUTER_WIDGET_PAGE);
+  void win.loadURL(pathToFileURL(page).href);
+}
+
 /* Re-hand the MindsHub credential, then the in-app browser's address, to every
  * sidecar that comes up.
  *
@@ -192,6 +270,7 @@ const inAppBrowser = new InAppBrowserHost({
 setServerStartedHook(composeStartedHook(
   handOffMindsCredentialToStartedSidecar,
   () => inAppBrowser.serverStarted(),
+  () => computerControl.serverStarted(),
   async () => { void syncAppHeldMcpConnections(); },
 ));
 
@@ -593,7 +672,7 @@ function createWindow() {
     trafficLightPosition: process.platform === 'darwin' ? { x: 20, y: 24 } : undefined,
     backgroundColor: '#0a0a0f',
     show: false,
-    webPreferences: mainWindowWebPreferences(getServerPort()),
+    webPreferences: mainWindowWebPreferences(getServerPort(), computerControlArgument(computerControl.supported())),
   });
   // The in-app browser's tabs are children of this window; they close with it.
   inAppBrowser.attachWindow(mainWindow);
@@ -690,7 +769,7 @@ function createWindow() {
     Menu.buildFromTemplate(template).popup({ window: mainWindow! });
   });
 
-  registerRendererPermissions(mainWindow.webContents);
+  registerRendererPermissions(mainWindow.webContents, () => [computerWidget.contents]);
 
   // Open external links in the OS default browser instead of navigating Electron
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -2066,6 +2145,7 @@ app.whenReady().then(async () => {
   ensureDefaultProject();
   setupIPC();
   inAppBrowser.registerIpc(ipcMain);
+  computerControl.registerIpc(ipcMain);
   try {
     await inAppBrowser.start();
   } catch (err) {
@@ -2422,6 +2502,8 @@ app.on('window-all-closed', async () => {
 app.on('before-quit', (event) => {
   appQuitting = true;
   if (_quitDrained) return;
+  // The widget, the tray and the helper go first; the helper also exits when main does.
+  void computerControl.stop();
   event.preventDefault();
   drainServerForQuit().finally(() => {
     app.quit();

@@ -1,0 +1,565 @@
+/*
+ * "Talk to your Mac" (ENG-5748): the lifecycle of the helper, the bridge,
+ * the floating widget and the menu-bar item, and the registration with the
+ * local server.
+ *
+ * - The feature runs only on macOS, only when the helper binary ships, and
+ *   only while the person's `computer_control_enabled` setting is on. Main
+ *   reads the setting from the server's GET /api/v1/computer/status, as the
+ *   in-app browser's own status comes from the server: after every server
+ *   start and whenever Settings saves the switch (computer:refresh). A
+ *   server without that route (an older one) leaves the feature off, and so
+ *   does a status that says zero data retention or an unsupported provider.
+ * - On: the helper starts, the bridge listens on 127.0.0.1 with a fresh
+ *   32-byte key, the widget and the menu-bar item show, and main registers
+ *   {url, key, version, platform, permissions} with PUT
+ *   /api/v1/runtime-credential/computer and its own headers (authHeader:
+ *   the bearer and the window proof, like the browser's registration). It
+ *   registers again after every server start and when a permission changes.
+ * - Off: DELETE the registration, then tear everything down.
+ *
+ * Hold-to-talk comes from the helper (a Carbon hotkey, else its input tap),
+ * which reports key down and key up. When the helper can do neither, the
+ * shortcut falls back to Electron's globalShortcut as a toggle.
+ *
+ * IPC from Settings answers only the main window's main frame; IPC from the
+ * widget answers only the widget's main frame.
+ */
+
+import * as fs from 'fs';
+import { randomBytes } from 'crypto';
+import type { BrowserWindow, IpcMain, IpcMainEvent, IpcMainInvokeEvent } from 'electron';
+import type { ChildProcess } from 'child_process';
+import { diagnostic } from '../shared/diagnostics';
+import { IPC } from '../shared/ipc-channels';
+import {
+  COMPUTER_BRIDGE_VERSION,
+  COMPUTER_REGISTRATION_PATH,
+  COMPUTER_STATUS_PATH,
+  ConfirmClock,
+  type ComputerPermissions,
+  type ComputerStatus,
+  type ConfirmReason,
+  DEFAULT_TALK_SHORTCUT,
+  type DisplayInfo,
+  type HelperStatus,
+  isTalkShortcut,
+  parsePillRect,
+  PRIVACY_PANE_URLS,
+  type PrivacyPane,
+  type TalkEdge,
+} from '../shared/computer-contract';
+import { type ComputerBridge, type OverlayCommand, startComputerBridge } from './computer-bridge';
+import { ComputerHelper, type HelperEvent } from './computer-helper';
+import { RuntimeCredentialRegistration, type RegistrationDeps } from './browser-register';
+import type { ComputerWidgetWindow } from './computer-widget-window';
+import { type ComputerTray, parseTrayLabels } from './computer-tray';
+
+const PERMISSION_POLL_MS = 5000;
+const STATUS_TIMEOUT_MS = 10_000;
+/* Answers that reach the pill this soon after our own input ends could be our own clicks. */
+const OWN_INPUT_GRACE_MS = 300;
+
+/** Server reasons that keep the feature off even with the switch on. */
+const OFF_REASONS = new Set(['disabled', 'zdr_restricted', 'provider_unsupported', 'not_desktop']);
+
+/** Whether GET /api/v1/computer/status says the feature is on, and why not when it is off. */
+export function readComputerSwitch(body: unknown): { on: boolean; reason: string | null } {
+  if (typeof body !== 'object' || body === null) return { on: false, reason: 'unreadable' };
+  const b = body as Record<string, unknown>;
+  const reason = typeof b.reason === 'string' ? b.reason : null;
+  if (b.enabled !== true) return { on: false, reason: reason ?? 'disabled' };
+  if (reason && OFF_REASONS.has(reason)) return { on: false, reason };
+  return { on: true, reason };
+}
+
+/** "ctrl+alt+space" as an Electron accelerator: "Control+Alt+Space". */
+export function toAccelerator(shortcut: string): string {
+  const names: Record<string, string> = { ctrl: 'Control', alt: 'Alt', cmd: 'Command', shift: 'Shift', space: 'Space' };
+  return shortcut.split('+').map((k) => names[k] ?? k.toUpperCase()).join('+');
+}
+
+export function newComputerKey(): string {
+  return randomBytes(32).toString('base64url');
+}
+
+export interface ComputerRegistrationBody {
+  url: string;
+  key: string;
+  version: number;
+  platform: 'darwin';
+  permissions: ComputerPermissions;
+}
+
+export interface ComputerHostDeps extends RegistrationDeps {
+  platform: NodeJS.Platform;
+  helperBinary(): string | null;
+  spawn(file: string, args: string[]): ChildProcess;
+  ownerPids(): number[];
+  microphoneGranted(): boolean;
+  askMicrophone(): Promise<boolean>;
+  openExternal(url: string): Promise<void> | void;
+  /** Where the desktop's own settings for the feature live (the talk shortcut). */
+  settingsFile(): string;
+  widget: ComputerWidgetWindow;
+  tray: ComputerTray;
+  mainWindow(): BrowserWindow | null;
+  /** Electron's globalShortcut, for the toggle fallback. */
+  registerShortcut(accelerator: string, run: () => void): boolean;
+  unregisterShortcut(accelerator: string): void;
+  /** Brings the main window up on Settings > Computer control. */
+  showSettings(): void;
+}
+
+interface PendingConfirm {
+  id: string;
+  clock: ConfirmClock;
+  done(reason: ConfirmReason): void;
+}
+
+export class ComputerHost {
+  private enabled = false;
+  private serverReason: string | null = null;
+  private key = newComputerKey();
+  private bridge: ComputerBridge | null = null;
+  private readonly helper: ComputerHelper;
+  private readonly registration: RuntimeCredentialRegistration<ComputerRegistrationBody>;
+  private registered = false;
+  private permissionsSeen: ComputerPermissions = { screen: false, accessibility: false, microphone: false };
+  private displaysSeen: DisplayInfo[] = [];
+  private talkVia: ComputerStatus['talk'] = 'none';
+  private shortcut = DEFAULT_TALK_SHORTCUT;
+  private fallbackAccelerator: string | null = null;
+  private talking = false;
+  private acting = false;
+  private actingEndedAt = 0;
+  private turnBusy = false;
+  private confirm: PendingConfirm | null = null;
+  private poll: NodeJS.Timeout | null = null;
+  private sync: Promise<void> = Promise.resolve();
+
+  constructor(private readonly deps: ComputerHostDeps) {
+    this.shortcut = this.readShortcut();
+    this.helper = new ComputerHelper({
+      binaryPath: () => deps.helperBinary(),
+      spawn: (file, args) => deps.spawn(file, args),
+      ownerPids: () => deps.ownerPids(),
+      shortcut: () => this.shortcut,
+      onEvent: (event) => this.onHelperEvent(event),
+      onStatus: () => this.pushStatus(),
+    });
+    this.registration = new RuntimeCredentialRegistration<ComputerRegistrationBody>(deps, {
+      path: COMPUTER_REGISTRATION_PATH,
+      label: 'computer',
+      request: (body) => (body ? { method: 'PUT', body } : { method: 'DELETE' }),
+    });
+  }
+
+  /** macOS with the helper binary: what the preload's supportsComputerControl says. */
+  supported(): boolean {
+    return this.deps.platform === 'darwin' && this.deps.helperBinary() !== null;
+  }
+
+  currentKey(): string {
+    return this.key;
+  }
+
+  bridgeUrl(): string | null {
+    return this.bridge?.url ?? null;
+  }
+
+  // ---- The switch -----------------------------------------------------------
+
+  /** The started hook's step: after every server start. */
+  serverStarted(): Promise<void> {
+    this.registered = false;
+    return this.refresh();
+  }
+
+  /** Reads the server's switch again and follows it. Runs one at a time. */
+  refresh(): Promise<void> {
+    const next = this.sync.then(() => this.follow()).catch((error) => diagnostic('main.computer-host', 'WARNING', 'computer_host_refresh_failed', error));
+    this.sync = next;
+    return next;
+  }
+
+  private async readSwitch(): Promise<{ on: boolean; reason: string | null }> {
+    const port = this.deps.serverPort();
+    if (!port) return { on: this.enabled, reason: this.serverReason };
+    try {
+      const res = await this.deps.fetch(`http://127.0.0.1:${port}${COMPUTER_STATUS_PATH}`, {
+        headers: this.deps.authHeader(),
+        signal: AbortSignal.timeout(STATUS_TIMEOUT_MS),
+      });
+      if (res.status === 404) return { on: false, reason: 'not_supported_by_server' };
+      if (!res.ok) return { on: false, reason: 'unreadable' };
+      return readComputerSwitch(await res.json());
+    } catch {
+      return { on: false, reason: 'unreadable' };
+    }
+  }
+
+  private async follow(): Promise<void> {
+    if (!this.supported()) return;
+    const { on, reason } = await this.readSwitch();
+    this.serverReason = reason;
+    if (on && !this.enabled) await this.turnOn();
+    else if (!on && this.enabled) await this.turnOff();
+    else if (on) await this.register();
+    this.pushStatus();
+  }
+
+  private async turnOn(): Promise<void> {
+    this.enabled = true;
+    this.key = newComputerKey();
+    this.helper.start();
+    this.bridge = await startComputerBridge({
+      token: () => this.key,
+      helperRequest: (method, params, timeoutMs) => this.helper.request(method, params, timeoutMs),
+      helperStatus: () => this.helper.state,
+      permissions: async () => this.permissions(),
+      displays: async () => this.displaysSeen,
+      busy: () => this.acting,
+      confirm: (request, target) => this.askConfirm(request.id, request.summary, request.detail, request.countdown_s, target),
+      overlay: (command) => this.overlay(command),
+      forbiddenRects: () => this.deps.widget.forbiddenRects(),
+      stopped: () => this.deps.widget.sendEvent({ kind: 'stop' }),
+      acting: (busy) => this.setActing(busy),
+    });
+    this.deps.widget.show();
+    this.deps.tray.show();
+    this.poll = setInterval(() => void this.pollHelper(), PERMISSION_POLL_MS);
+    this.poll.unref?.();
+    await this.register();
+  }
+
+  private async turnOff(): Promise<void> {
+    this.enabled = false;
+    if (this.poll) clearInterval(this.poll);
+    this.poll = null;
+    await this.registration.push(null);
+    this.registered = false;
+    this.answerConfirm('no_widget');
+    this.dropFallbackShortcut();
+    this.helper.stop();
+    await this.bridge?.close();
+    this.bridge = null;
+    this.deps.widget.close();
+    this.deps.tray.destroy();
+    this.talking = false;
+  }
+
+  /** At quit: the registration is cleared and the helper stops. */
+  async stop(): Promise<void> {
+    if (this.enabled) await this.turnOff();
+  }
+
+  private permissions(): ComputerPermissions {
+    return { ...this.permissionsSeen, microphone: this.deps.microphoneGranted() };
+  }
+
+  private async register(): Promise<void> {
+    if (!this.enabled || !this.bridge) return;
+    const body: ComputerRegistrationBody = {
+      url: this.bridge.url,
+      key: this.key,
+      version: COMPUTER_BRIDGE_VERSION,
+      platform: 'darwin',
+      permissions: this.permissions(),
+    };
+    this.registered = await this.registration.push(body);
+  }
+
+  private async pollHelper(): Promise<void> {
+    if (!this.enabled || this.helper.state !== 'ready') return;
+    try {
+      this.absorbStatus(await this.helper.request('status', {}, 5000));
+    } catch { /* the next poll tries again */ }
+  }
+
+  /** Takes the helper's permissions, displays and talk route; re-registers when a permission changed. */
+  private absorbStatus(status: Record<string, unknown>): void {
+    const p = (status.permissions ?? {}) as Record<string, unknown>;
+    const before = this.permissions();
+    this.permissionsSeen = { screen: p.screen === true, accessibility: p.accessibility === true, microphone: false };
+    if (Array.isArray(status.displays)) this.displaysSeen = status.displays as DisplayInfo[];
+    if (status.talk === 'hotkey' || status.talk === 'tap' || status.talk === 'none') this.talkVia = status.talk;
+    this.syncFallbackShortcut();
+    const after = this.permissions();
+    if (JSON.stringify(before) !== JSON.stringify(after)) {
+      void this.register().then(() => this.pushStatus());
+    }
+    this.pushStatus();
+  }
+
+  // ---- Status for Settings ---------------------------------------------------
+
+  status(): ComputerStatus {
+    const supported = this.supported();
+    let helper: ComputerStatus['helper'] = 'off';
+    if (!supported) helper = 'missing';
+    else if (this.enabled) helper = this.helper.state;
+    return {
+      supported,
+      enabled: this.enabled,
+      helper,
+      permissions: this.permissions(),
+      shortcut: this.shortcut,
+      talk: this.enabled ? this.talkVia : 'none',
+      registered: this.registered,
+      reason: this.serverReason,
+    };
+  }
+
+  private pushStatus(): void {
+    const win = this.deps.mainWindow();
+    if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return;
+    win.webContents.send(IPC.COMPUTER_STATUS, this.status());
+  }
+
+  // ---- The shortcut -----------------------------------------------------------
+
+  private readShortcut(): string {
+    try {
+      const saved = JSON.parse(fs.readFileSync(this.deps.settingsFile(), 'utf-8')) as { talkShortcut?: unknown };
+      return isTalkShortcut(saved.talkShortcut) ? saved.talkShortcut : DEFAULT_TALK_SHORTCUT;
+    } catch {
+      return DEFAULT_TALK_SHORTCUT;
+    }
+  }
+
+  async setShortcut(value: unknown): Promise<ComputerStatus> {
+    if (!isTalkShortcut(value)) throw new Error('bad shortcut');
+    this.shortcut = value;
+    try {
+      fs.writeFileSync(this.deps.settingsFile(), `${JSON.stringify({ talkShortcut: value })}\n`, { mode: 0o600 });
+    } catch (error) {
+      diagnostic('main.computer-host', 'WARNING', 'computer_host_could_not_save_the_shortcut', error);
+    }
+    if (this.enabled && this.helper.state === 'ready') {
+      try {
+        const answer = await this.helper.request('set_shortcut', { shortcut: value }, 5000);
+        if (answer.via === 'hotkey' || answer.via === 'tap' || answer.via === 'none') this.talkVia = answer.via;
+      } catch { /* the helper's next start reads the shortcut from its arguments */ }
+      this.dropFallbackShortcut();
+      this.syncFallbackShortcut();
+    }
+    this.pushStatus();
+    return this.status();
+  }
+
+  /* With no talk route in the helper, the shortcut toggles listening through globalShortcut. */
+  private syncFallbackShortcut(): void {
+    if (!this.enabled || this.talkVia !== 'none') {
+      this.dropFallbackShortcut();
+      return;
+    }
+    const accelerator = toAccelerator(this.shortcut);
+    if (this.fallbackAccelerator === accelerator) return;
+    this.dropFallbackShortcut();
+    if (this.deps.registerShortcut(accelerator, () => this.toggleTalk())) this.fallbackAccelerator = accelerator;
+  }
+
+  private dropFallbackShortcut(): void {
+    if (this.fallbackAccelerator) this.deps.unregisterShortcut(this.fallbackAccelerator);
+    this.fallbackAccelerator = null;
+  }
+
+  private talk(edge: TalkEdge): void {
+    this.talking = edge === 'down';
+    this.deps.tray.setListening(this.talking);
+    this.deps.widget.show();
+    this.deps.widget.sendTalk(edge);
+  }
+
+  toggleTalk(): void {
+    this.talk(this.talking ? 'up' : 'down');
+  }
+
+  // ---- Helper events -------------------------------------------------------------
+
+  private onHelperEvent(event: HelperEvent): void {
+    switch (event.event) {
+      case 'ready':
+        this.absorbStatus(event);
+        void this.helper.request('set_shortcut', { shortcut: this.shortcut }, 5000)
+          .then((answer) => { if (answer.via === 'hotkey' || answer.via === 'tap' || answer.via === 'none') this.talkVia = answer.via; this.syncFallbackShortcut(); this.pushStatus(); })
+          .catch(() => undefined);
+        break;
+      case 'talk_down':
+        if (!this.talking) this.talk('down');
+        break;
+      case 'talk_up':
+        if (this.talking) this.talk('up');
+        break;
+      case 'escape_key':
+        if (this.confirm) this.answerConfirm('escape');
+        break;
+      case 'stopped':
+        if (event.reason === 'escape') {
+          this.answerConfirm('escape');
+          this.deps.widget.sendEvent({ kind: 'stop' });
+        } else {
+          this.deps.widget.sendEvent({ kind: 'state', state: 'stopped', label: '' });
+        }
+        break;
+      default:
+        break;
+    }
+  }
+
+  // ---- The widget -------------------------------------------------------------------
+
+  private setActing(busy: boolean): void {
+    this.acting = busy;
+    if (!busy) this.actingEndedAt = Date.now();
+    this.deps.tray.setBusy(busy || this.turnBusy);
+  }
+
+  private overlay(command: OverlayCommand): void {
+    const widget = this.deps.widget;
+    widget.show();
+    switch (command.op) {
+      case 'preview': {
+        const at = widget.toLocal(command.gx, command.gy);
+        if (at) widget.sendEvent({ kind: 'preview', x: at.x, y: at.y, label: command.label });
+        break;
+      }
+      case 'state':
+        widget.sendEvent({ kind: 'state', state: command.state, label: command.label });
+        break;
+      case 'cancel_preview':
+        widget.sendEvent({ kind: 'cancel_preview' });
+        break;
+      case 'answer':
+        widget.sendEvent({ kind: 'answer', text: command.text });
+        break;
+      default:
+        break;
+    }
+  }
+
+  /** Shows the pill and waits for the answer. Running out the clock is no; so is a missing widget. */
+  askConfirm(id: string, summary: string, detail: string, countdownS: number, target: { gx: number; gy: number } | null): Promise<{ approved: boolean; reason: ConfirmReason }> {
+    const widget = this.deps.widget;
+    if (!widget.open) return Promise.resolve({ approved: false, reason: 'no_widget' });
+    this.answerConfirm('cancel');
+    return new Promise((resolve) => {
+      const clock = new ConfirmClock(countdownS, Date.now());
+      const timer = setInterval(() => {
+        if (clock.expired(Date.now())) this.answerConfirm('timeout');
+      }, 200);
+      timer.unref?.();
+      this.confirm = {
+        id,
+        clock,
+        done: (reason) => {
+          clearInterval(timer);
+          this.confirm = null;
+          widget.sendEvent({ kind: 'confirm_closed', id });
+          resolve({ approved: reason === 'approve', reason });
+        },
+      };
+      const at = target ? widget.toLocal(target.gx, target.gy) : null;
+      widget.sendEvent({ kind: 'confirm', confirm: { id, summary, detail, countdownS, at } });
+    });
+  }
+
+  private answerConfirm(reason: ConfirmReason): void {
+    this.confirm?.done(reason);
+  }
+
+  /** The widget's answer, hover or click. Clicks during or right after our own input are ignored. */
+  onConfirmAnswer(value: unknown): void {
+    const pending = this.confirm;
+    if (!pending || typeof value !== 'object' || value === null) return;
+    const v = value as { id?: unknown; choice?: unknown; hover?: unknown };
+    if (v.id !== pending.id) return;
+    const now = Date.now();
+    if (typeof v.hover === 'boolean') pending.clock.hover(v.hover, now);
+    if (v.choice !== 'approve' && v.choice !== 'cancel') return;
+    if (this.acting || now - this.actingEndedAt < OWN_INPUT_GRACE_MS) return;
+    const answer = pending.clock.click(v.choice, now);
+    if (answer) pending.done(answer);
+  }
+
+  // ---- IPC -----------------------------------------------------------------------------
+
+  private fromMainWindow(event: IpcMainInvokeEvent): boolean {
+    const win = this.deps.mainWindow();
+    return !!win && !win.isDestroyed() && event.senderFrame !== null && event.senderFrame === win.webContents.mainFrame;
+  }
+
+  private fromWidget(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
+    return this.deps.widget.isWidget(event.sender, event.senderFrame);
+  }
+
+  registerIpc(ipc: IpcMain): void {
+    const settings = (channel: string, run: (...args: unknown[]) => unknown) => {
+      ipc.handle(channel, (event, ...args) => {
+        if (!this.fromMainWindow(event)) throw new Error('refused');
+        return run(...args);
+      });
+    };
+    settings(IPC.COMPUTER_STATUS_GET, () => this.status());
+    settings(IPC.COMPUTER_REFRESH, () => this.refresh().then(() => this.status()));
+    settings(IPC.COMPUTER_SET_SHORTCUT, (value) => this.setShortcut(value));
+    settings(IPC.COMPUTER_OPEN_PRIVACY, (pane) => {
+      const url = PRIVACY_PANE_URLS[pane as PrivacyPane];
+      if (!url) throw new Error('bad pane');
+      return this.deps.openExternal(url);
+    });
+    settings(IPC.COMPUTER_REQUEST_PERMISSION, async (kind) => {
+      if (kind === 'microphone') await this.deps.askMicrophone();
+      else if ((kind === 'screen' || kind === 'accessibility') && this.helper.state === 'ready') {
+        const answer = await this.helper.request('request_permission', { kind }, 60_000).catch(() => null);
+        if (answer?.permissions) this.absorbStatus({ permissions: answer.permissions });
+      } else if (kind !== 'screen' && kind !== 'accessibility') throw new Error('bad permission');
+      this.pushStatus();
+      return this.status();
+    });
+
+    const widget = (channel: string, run: (value: unknown) => void) => {
+      ipc.on(channel, (event, value) => {
+        if (!this.fromWidget(event)) return;
+        run(value);
+      });
+    };
+    widget(IPC.COMPUTER_CONFIRM_ANSWER, (value) => this.onConfirmAnswer(value));
+    widget(IPC.COMPUTER_PILL_RECT, (value) => {
+      const v = (value ?? {}) as { rect?: unknown; focus?: unknown };
+      this.deps.widget.setPill(parsePillRect(v.rect ?? null), v.focus === true);
+    });
+    widget(IPC.COMPUTER_SUBMIT_TEXT, (value) => {
+      if (typeof value !== 'string' || !value.trim()) return;
+      this.turnBusy = true;
+      this.talking = false;
+      this.deps.tray.setListening(false);
+      this.deps.tray.setBusy(true);
+    });
+    widget(IPC.COMPUTER_TURN_ENDED, () => {
+      this.turnBusy = false;
+      this.deps.tray.setBusy(this.acting);
+    });
+    widget(IPC.COMPUTER_TRAY_LABELS, (value) => {
+      const labels = parseTrayLabels(value);
+      if (labels) this.deps.tray.setLabels(labels);
+    });
+  }
+
+  /** The tray's actions. */
+  trayType(): void {
+    this.deps.widget.show();
+    this.deps.widget.sendEvent({ kind: 'type' });
+  }
+
+  async trayStop(): Promise<void> {
+    if (this.helper.state === 'ready') await this.helper.request('stop', {}, 5000).catch(() => undefined);
+    this.answerConfirm('cancel');
+    this.deps.widget.sendEvent({ kind: 'stop' });
+  }
+
+  helperState(): HelperStatus {
+    return this.helper.state;
+  }
+}

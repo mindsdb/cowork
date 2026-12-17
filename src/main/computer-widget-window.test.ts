@@ -1,0 +1,83 @@
+import { EventEmitter } from 'events';
+import { describe, expect, it, vi } from 'vitest';
+import type { BrowserWindow } from 'electron';
+import { ComputerWidgetWindow, insideRect, widgetWindowOptions } from './computer-widget-window';
+import { IPC } from '../shared/ipc-channels';
+
+describe('the widget window', () => {
+  it('is a transparent, frameless, unfocusable panel', () => {
+    const options = widgetWindowOptions({ x: 0, y: 0, width: 1512, height: 982 }, { preload: '/p.js' });
+    expect(options).toMatchObject({
+      type: 'panel', transparent: true, frame: false, hasShadow: false, focusable: false,
+      x: 0, y: 0, width: 1512, height: 982, show: false, webPreferences: { preload: '/p.js' },
+    });
+  });
+
+  it('knows when the pointer is over the pill', () => {
+    const rect = { x: 10, y: 10, width: 100, height: 40 };
+    expect(insideRect(rect, 10, 10)).toBe(true);
+    expect(insideRect(rect, 109, 49)).toBe(true);
+    expect(insideRect(rect, 110, 20)).toBe(false);
+    expect(insideRect(null, 10, 10)).toBe(false);
+  });
+
+  function fakeWindow() {
+    const contents = Object.assign(new EventEmitter(), {
+      send: vi.fn(),
+      mainFrame: {},
+      setWindowOpenHandler: vi.fn(),
+      isDestroyed: () => false,
+    });
+    const win = Object.assign(new EventEmitter(), {
+      webContents: contents,
+      setAlwaysOnTop: vi.fn(),
+      setVisibleOnAllWorkspaces: vi.fn(),
+      setIgnoreMouseEvents: vi.fn(),
+      setContentProtection: vi.fn(),
+      setFocusable: vi.fn(),
+      focus: vi.fn(),
+      blur: vi.fn(),
+      showInactive: vi.fn(),
+      isVisible: () => true,
+      isDestroyed: () => false,
+      destroy: vi.fn(),
+      getBounds: () => ({ x: 100, y: 50, width: 1000, height: 800 }),
+      setBounds: vi.fn(),
+    });
+    return win;
+  }
+
+  it('floats over full-screen apps on every Space, lets clicks through, and stays out of captures', () => {
+    const win = fakeWindow();
+    const widget = new ComputerWidgetWindow({
+      create: () => win as unknown as BrowserWindow,
+      webPreferences: () => ({}),
+      load: vi.fn(),
+      displayBounds: () => ({ x: 100, y: 50, width: 1000, height: 800 }),
+      cursor: () => ({ x: 0, y: 0 }),
+    });
+    widget.show();
+    expect(win.setAlwaysOnTop).toHaveBeenCalledWith(true, 'screen-saver');
+    expect(win.setVisibleOnAllWorkspaces).toHaveBeenCalledWith(true, { visibleOnFullScreen: true });
+    expect(win.setIgnoreMouseEvents).toHaveBeenCalledWith(true, { forward: true });
+    expect(win.setContentProtection).toHaveBeenCalledWith(true);
+    expect(widget.toLocal(150, 80)).toEqual({ x: 50, y: 30 });
+
+    // Messages wait for the page to load.
+    widget.sendTalk('down');
+    expect(win.webContents.send).not.toHaveBeenCalled();
+    win.webContents.emit('did-finish-load');
+    expect(win.webContents.send).toHaveBeenCalledWith(IPC.COMPUTER_TALK, 'down');
+
+    widget.setPill({ x: 10, y: 20, width: 30, height: 40 }, false);
+    expect(widget.forbiddenRects()).toEqual([[110, 70, 30, 40]]);
+    widget.setPill({ x: 10, y: 20, width: 30, height: 40 }, true);
+    expect(win.setFocusable).toHaveBeenCalledWith(true);
+    expect(win.focus).toHaveBeenCalled();
+    widget.setPill(null, false);
+    expect(win.setFocusable).toHaveBeenLastCalledWith(false);
+    expect(widget.forbiddenRects()).toEqual([]);
+    widget.close();
+    expect(win.destroy).toHaveBeenCalled();
+  });
+});

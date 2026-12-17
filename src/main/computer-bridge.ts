@@ -1,0 +1,333 @@
+/*
+ * The computer-control bridge: the routes anton's `computer` tool calls
+ * (contract §1), served by Electron main on 127.0.0.1 only.
+ *
+ * The hardening is browser-bridge.ts's: every request must carry this
+ * launch's key as `Authorization: Bearer`, compared in constant time; the
+ * Host header must be exactly 127.0.0.1:<port>; any request a web browser
+ * sends (Origin or Sec-Fetch-* headers) is refused with 403; no CORS headers
+ * are ever sent; JSON bodies are capped at 256 KB.
+ *
+ * The bridge keeps the display geometry of its last 8 frames, maps /act's
+ * frame pixels to global points with it, and hands the helper commands in
+ * points. A command that fails a check here (its shape, its bounds, a
+ * refused chord) fails in its place in the batch: the ones before it run,
+ * the ones after it are skipped. Every refusal is `{ok: false, error, message}`.
+ */
+
+import * as http from 'http';
+import { timingSafeEqual } from 'crypto';
+import type { AddressInfo } from 'net';
+import { diagnostic } from '../shared/diagnostics';
+import {
+  COMPUTER_BRIDGE_VERSION,
+  ComputerError,
+  type ComputerPermissions,
+  type ConfirmReason,
+  type ConfirmRequest,
+  type DisplayInfo,
+  FrameGeometryRing,
+  type FrameGeometry,
+  frameToGlobal,
+  type HelperCommand,
+  type HelperStatus,
+  MAX_COMPUTER_BODY_BYTES,
+  type OverlayRequest,
+  parseActRequest,
+  parseCommand,
+  parseConfirmRequest,
+  parseObserveRequest,
+  parseOverlayRequest,
+  type Parsed,
+  toHelperCommand,
+} from '../shared/computer-contract';
+
+/** The key's form: 32 random bytes in base64url. */
+export const COMPUTER_KEY_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+
+/** An overlay call with the frame's pixels already mapped to global points. */
+export type OverlayCommand =
+  | { op: 'state'; state: Extract<OverlayRequest, { op: 'state' }>['state']; label: string }
+  | { op: 'preview'; gx: number; gy: number; label: string }
+  | { op: 'cancel_preview' }
+  | { op: 'answer'; text: string };
+
+export interface ComputerBridgeDeps {
+  /** This launch's key; read on every request. */
+  token(): string;
+  /** The helper's requests (observe, act, stop). */
+  helperRequest(method: string, params: Record<string, unknown>, timeoutMs?: number): Promise<Record<string, unknown>>;
+  helperStatus(): HelperStatus;
+  permissions(): Promise<ComputerPermissions>;
+  displays(): Promise<DisplayInfo[]>;
+  busy(): boolean;
+  /** Shows the confirm pill and resolves with the person's answer. The target is in global points. */
+  confirm(request: ConfirmRequest, target: { gx: number; gy: number } | null): Promise<{ approved: boolean; reason: ConfirmReason }>;
+  overlay(command: OverlayCommand): void;
+  /** The widget's interactive rects, in global points: never clicked by /act. */
+  forbiddenRects(): number[][];
+  /** /stop: also ends the widget's turn and clears its state. */
+  stopped(): void;
+  /** /act started or ended, for the tray's busy dot and the widget. */
+  acting?(busy: boolean): void;
+}
+
+export interface ComputerBridge {
+  address: string;
+  port: number;
+  url: string;
+  /** The geometry of the frames the bridge still maps. For tests and the widget. */
+  geometry: FrameGeometryRing;
+  close(): Promise<void>;
+}
+
+function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
+  const text = JSON.stringify(body);
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': Buffer.byteLength(text),
+    'cache-control': 'no-store',
+  });
+  res.end(text);
+}
+
+export function keyMatches(header: string | undefined, key: string): boolean {
+  if (!header || !header.startsWith('Bearer ') || !COMPUTER_KEY_PATTERN.test(key)) return false;
+  const presented = Buffer.from(header.slice('Bearer '.length), 'utf-8');
+  const expected = Buffer.from(key, 'utf-8');
+  return presented.length === expected.length && timingSafeEqual(presented, expected);
+}
+
+function refusal(req: http.IncomingMessage, port: number, key: string): ComputerError | null {
+  if (req.headers.host !== `127.0.0.1:${port}`) return new ComputerError('forbidden', 'wrong host');
+  const fromBrowser = req.headers.origin !== undefined || Object.keys(req.headers).some((name) => name.startsWith('sec-fetch-'));
+  if (fromBrowser) return new ComputerError('forbidden', 'requests from a web page are refused');
+  if (!keyMatches(req.headers.authorization, key)) return new ComputerError('unauthorized', 'missing or invalid credential');
+  return null;
+}
+
+function readBody(req: http.IncomingMessage): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const tooLarge = () => new ComputerError('too_large', `bodies are limited to ${MAX_COMPUTER_BODY_BYTES} bytes`);
+    if (Number(req.headers['content-length'] ?? 0) > MAX_COMPUTER_BODY_BYTES) {
+      reject(tooLarge());
+      return;
+    }
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > MAX_COMPUTER_BODY_BYTES) {
+        reject(tooLarge());
+        req.pause();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('error', reject);
+    req.on('end', () => {
+      if (size > MAX_COMPUTER_BODY_BYTES) return;
+      if (!size) {
+        resolve(undefined);
+        return;
+      }
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf-8')));
+      } catch {
+        reject(new ComputerError('bad_command', 'the body is not JSON'));
+      }
+    });
+  });
+}
+
+function checked<T>(parsed: Parsed<T>): T {
+  if (!parsed.ok) throw new ComputerError('bad_command', parsed.message);
+  return parsed.value;
+}
+
+type ActResult = Record<string, unknown> & { i: number; ok: boolean };
+
+/** The helper's frame, minus the geometry it carries for the bridge alone. */
+function publicFrame(frame: Record<string, unknown>): Record<string, unknown> {
+  const { geometry: _geometry, ...rest } = frame;
+  return rest;
+}
+
+function geometryOf(frame: Record<string, unknown>): FrameGeometry | null {
+  const g = frame.geometry as Record<string, unknown> | undefined;
+  const nums = [g?.x, g?.y, g?.width_pt, g?.height_pt, frame.width, frame.height];
+  if (!nums.every((n) => typeof n === 'number' && Number.isFinite(n))) return null;
+  return { x: g!.x as number, y: g!.y as number, width_pt: g!.width_pt as number, height_pt: g!.height_pt as number, width: frame.width as number, height: frame.height as number };
+}
+
+/** The longest an /act batch may take: its waits and drags, plus room for typing and opening apps. */
+export function actTimeoutMs(commands: unknown[]): number {
+  const waits = commands.reduce<number>((sum, c) => {
+    const ms = (c as { ms?: unknown })?.ms;
+    return sum + (typeof ms === 'number' ? ms : 0);
+  }, 0);
+  return 60_000 + waits;
+}
+
+async function route(deps: ComputerBridgeDeps, ring: FrameGeometryRing, req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+  const method = req.method ?? 'GET';
+  const { pathname } = new URL(req.url ?? '/', 'http://127.0.0.1');
+
+  if (method === 'GET' && pathname === '/healthz') {
+    const [permissions, displays] = await Promise.all([deps.permissions(), deps.displays().catch(() => [])]);
+    sendJson(res, 200, { ok: true, version: COMPUTER_BRIDGE_VERSION, helper: deps.helperStatus(), permissions, displays, busy: deps.busy() });
+    return;
+  }
+  if (method !== 'POST') throw new ComputerError('not_found', `no route for ${method} ${pathname}`);
+
+  switch (pathname) {
+    case '/observe': {
+      const body = checked(parseObserveRequest(await readBody(req)));
+      const result = await deps.helperRequest('observe', { ...body }, body.timeout_ms + 15_000);
+      const frame = result.frame as Record<string, unknown> | null | undefined;
+      if (frame && typeof frame.seq === 'number') {
+        const g = geometryOf(frame);
+        if (g) ring.add(frame.seq, g);
+      }
+      // `stopped`: the stop that was pending when this observe began; the helper cleared it.
+      sendJson(res, 200, { ok: true, ...result, frame: frame ? publicFrame(frame) : null, stopped: result.stopped ?? null });
+      return;
+    }
+    case '/act': {
+      const body = checked(parseActRequest(await readBody(req)));
+      const geometry = ring.get(body.frame_seq);
+      const mapped: HelperCommand[] = [];
+      let failure: ActResult | null = null;
+      for (const [i, raw] of body.commands.entries()) {
+        const parsed = parseCommand(raw);
+        if (!parsed.ok) {
+          failure = { i, ok: false, error: 'bad_command', message: parsed.message };
+          break;
+        }
+        const cmd = parsed.value;
+        const needsMapping = cmd.op === 'move' || cmd.op === 'click' || cmd.op === 'drag' || cmd.op === 'scroll';
+        if (needsMapping && !geometry) {
+          failure = { i, ok: false, error: 'no_frame_mapping', message: `frame ${body.frame_seq} is no longer mapped; observe again` };
+          break;
+        }
+        const out = toHelperCommand(cmd, geometry ?? { x: 0, y: 0, width_pt: 1, height_pt: 1, width: 1, height: 1 });
+        if (!out.ok) {
+          failure = { i, ok: false, error: out.error, message: out.message };
+          break;
+        }
+        mapped.push(out.command);
+      }
+      let results: ActResult[] = [];
+      let stopped: unknown = null;
+      let lastSeq: unknown = ring.latest()?.seq ?? body.frame_seq;
+      if (mapped.length) {
+        deps.acting?.(true);
+        try {
+          const answer = await deps.helperRequest('act', {
+            commands: mapped,
+            table_id: body.table_id,
+            forbidden_rects: deps.forbiddenRects(),
+          }, actTimeoutMs(mapped));
+          results = (answer.results as ActResult[] | undefined) ?? [];
+          stopped = answer.stopped ?? null;
+          lastSeq = answer.last_seq ?? lastSeq;
+        } finally {
+          deps.acting?.(false);
+        }
+      }
+      const ranClean = results.length === mapped.length && results.every((r) => r.ok);
+      if (failure && ranClean) results.push(failure);
+      // Whatever did not run reads as skipped, one entry per command.
+      for (let i = results.length; i < body.commands.length; i += 1) results.push({ i, ok: false, error: 'skipped' });
+      sendJson(res, 200, { ok: true, results, stopped, last_seq: lastSeq });
+      return;
+    }
+    case '/confirm': {
+      const body = checked(parseConfirmRequest(await readBody(req)));
+      let target: { gx: number; gy: number } | null = null;
+      if (body.target) {
+        const g = ring.get(body.target.frame_seq);
+        if (g) {
+          const p = frameToGlobal(g, body.target.x, body.target.y);
+          target = { gx: p.x, gy: p.y };
+        }
+      }
+      const answer = await deps.confirm(body, target);
+      sendJson(res, 200, { ok: true, approved: answer.approved, reason: answer.reason });
+      return;
+    }
+    case '/overlay': {
+      const body = checked(parseOverlayRequest(await readBody(req)));
+      if (body.op === 'preview') {
+        const g = ring.get(body.frame_seq);
+        if (g) {
+          const p = frameToGlobal(g, body.x, body.y);
+          deps.overlay({ op: 'preview', gx: p.x, gy: p.y, label: body.label });
+        }
+      } else {
+        deps.overlay(body);
+      }
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+    case '/stop': {
+      await readBody(req).catch(() => undefined);
+      try {
+        await deps.helperRequest('stop', {}, 5000);
+      } finally {
+        deps.stopped();
+      }
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+    default:
+      throw new ComputerError('not_found', `no route for ${method} ${pathname}`);
+  }
+}
+
+/** Starts the bridge on 127.0.0.1 and a free port. */
+export function startComputerBridge(deps: ComputerBridgeDeps): Promise<ComputerBridge> {
+  const ring = new FrameGeometryRing();
+  const server = http.createServer((req, res) => {
+    const port = (server.address() as AddressInfo).port;
+    const refused = refusal(req, port, deps.token());
+    if (refused) {
+      diagnostic('main.computer-bridge', 'WARNING', `computer_bridge_refused_${refused.code}`, { status: refused.status });
+      req.resume();
+      sendJson(res, refused.status, refused.body());
+      return;
+    }
+    route(deps, ring, req, res).catch((error: unknown) => {
+      if (res.headersSent) {
+        res.destroy();
+        return;
+      }
+      if (error instanceof ComputerError) {
+        if (error.code === 'too_large') res.setHeader('connection', 'close');
+        sendJson(res, error.status, error.body());
+        return;
+      }
+      diagnostic('main.computer-bridge', 'ERROR', 'computer_bridge_route_failed', error);
+      sendJson(res, 500, { ok: false, error: 'internal', message: 'the computer bridge failed to answer' });
+    });
+  });
+  server.headersTimeout = 10_000;
+  server.requestTimeout = 0;
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen({ host: '127.0.0.1', port: 0 }, () => {
+      server.off('error', reject);
+      const { address, port } = server.address() as AddressInfo;
+      resolve({
+        address,
+        port,
+        url: `http://127.0.0.1:${port}`,
+        geometry: ring,
+        close: () => new Promise<void>((done) => {
+          server.closeAllConnections();
+          server.close(() => done());
+        }),
+      });
+    });
+  });
+}

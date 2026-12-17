@@ -205,4 +205,27 @@ export const IPC = {
   BROWSER_CLEAR_DATA: 'browser:clear-data',
   BROWSER_STATE: 'browser:state',
   BROWSER_REGISTERED: 'browser:registered',
+
+  /* "Talk to your Mac" (computer-host.ts, ENG-5748). Settings reads the
+     feature's status (permissions, helper, shortcut) and hears it change on
+     COMPUTER_STATUS; COMPUTER_REFRESH asks main to read the server's switch
+     again after a settings save. The floating widget's renderer hears its
+     state on COMPUTER_WIDGET_STATE and the talk key on COMPUTER_TALK, and
+     sends its confirm answers, its pill's rect, the request it submitted and
+     the end of its turn. COMPUTER_OPEN_SETTINGS is pushed to the main window
+     when the tray asks for Settings. */
+  COMPUTER_STATUS_GET: 'computer:status-get',
+  COMPUTER_STATUS: 'computer:status',
+  COMPUTER_REFRESH: 'computer:refresh',
+  COMPUTER_SET_SHORTCUT: 'computer:set-shortcut',
+  COMPUTER_OPEN_PRIVACY: 'computer:open-privacy',
+  COMPUTER_REQUEST_PERMISSION: 'computer:request-permission',
+  COMPUTER_WIDGET_STATE: 'computer:widget-state',
+  COMPUTER_TALK: 'computer:talk',
+  COMPUTER_CONFIRM_ANSWER: 'computer:confirm-answer',
+  COMPUTER_PILL_RECT: 'computer:pill-rect',
+  COMPUTER_SUBMIT_TEXT: 'computer:submit-text',
+  COMPUTER_TURN_ENDED: 'computer:turn-ended',
+  COMPUTER_TRAY_LABELS: 'computer:tray-labels',
+  COMPUTER_OPEN_SETTINGS: 'computer:open-settings',
 } as const;
