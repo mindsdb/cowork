@@ -940,6 +940,11 @@
     "creating": "만드는 중…",
     "create": "만들기"
   },
+  "projectLocation": {
+    "label": "위치",
+    "coworkFolder": "Cowork 전용 폴더",
+    "fixed": "프로젝트를 만든 후에는 위치를 변경하거나 지울 수 없습니다. 다른 폴더를 사용하려면 새 프로젝트를 만들고 '프로젝트로 이동'으로 이 프로젝트의 채팅을 그곳으로 옮기세요."
+  },
   "projectCard": {
     "untitledTask": "제목 없는 작업",
     "stats": {

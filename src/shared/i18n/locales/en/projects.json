@@ -940,6 +940,11 @@
     "creating": "Creating…",
     "create": "Create"
   },
+  "projectLocation": {
+    "label": "Location",
+    "coworkFolder": "Cowork’s own folder",
+    "fixed": "You can’t change or clear the Location after you create the project. To use another folder, make a new project and move this project’s chats to it with Move to project."
+  },
   "projectCard": {
     "untitledTask": "Untitled task",
     "stats": {

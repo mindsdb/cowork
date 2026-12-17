@@ -265063,6 +265063,108 @@
       "text": "e23ff8b80f62"
     }
   },
+  "projects:projectLocation.coworkFolder": {
+    "de": {
+      "from": "350c4fc36807",
+      "text": "0eaee6db5d6c"
+    },
+    "es": {
+      "from": "350c4fc36807",
+      "text": "8b0bc0d883ae"
+    },
+    "fr": {
+      "from": "350c4fc36807",
+      "text": "c446a5af3273"
+    },
+    "it": {
+      "from": "350c4fc36807",
+      "text": "98a6d363e1cb"
+    },
+    "ja": {
+      "from": "350c4fc36807",
+      "text": "b4fe9a2a6a65"
+    },
+    "ko": {
+      "from": "350c4fc36807",
+      "text": "e9e08c408b2c"
+    },
+    "pt-BR": {
+      "from": "350c4fc36807",
+      "text": "2880ad1c5259"
+    },
+    "zh-CN": {
+      "from": "350c4fc36807",
+      "text": "527118ebf4a5"
+    }
+  },
+  "projects:projectLocation.fixed": {
+    "de": {
+      "from": "1fdfbd225be4",
+      "text": "90e981b9ede1"
+    },
+    "es": {
+      "from": "1fdfbd225be4",
+      "text": "6d5f973c6cb5"
+    },
+    "fr": {
+      "from": "1fdfbd225be4",
+      "text": "578674ba6157"
+    },
+    "it": {
+      "from": "1fdfbd225be4",
+      "text": "b10384ac8863"
+    },
+    "ja": {
+      "from": "1fdfbd225be4",
+      "text": "313dd8c08742"
+    },
+    "ko": {
+      "from": "1fdfbd225be4",
+      "text": "53b37130080f"
+    },
+    "pt-BR": {
+      "from": "1fdfbd225be4",
+      "text": "2b9170d06394"
+    },
+    "zh-CN": {
+      "from": "1fdfbd225be4",
+      "text": "a735eb0ab78d"
+    }
+  },
+  "projects:projectLocation.label": {
+    "de": {
+      "from": "15b61974b270",
+      "text": "f834717aa61a"
+    },
+    "es": {
+      "from": "15b61974b270",
+      "text": "73b9189b6c6e"
+    },
+    "fr": {
+      "from": "15b61974b270",
+      "text": "bd92a6db9ba8"
+    },
+    "it": {
+      "from": "15b61974b270",
+      "text": "d7effa1c65a8"
+    },
+    "ja": {
+      "from": "15b61974b270",
+      "text": "828d4cec1f3c"
+    },
+    "ko": {
+      "from": "15b61974b270",
+      "text": "6c0b9dd710ab"
+    },
+    "pt-BR": {
+      "from": "15b61974b270",
+      "text": "8c31e6e72230"
+    },
+    "zh-CN": {
+      "from": "15b61974b270",
+      "text": "1fb4d574da92"
+    }
+  },
   "projects:projectPicker.choose": {
     "de": {
       "from": "e7b1ec5407e2",

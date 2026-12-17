@@ -109,6 +109,21 @@ describe('NewProjectModal folder selection', () => {
     orgMode.value = false;
   });
 
+  it('says the Location is fixed only once a folder is picked, and Clear takes the line away', async () => {
+    const FIXED = /You can’t change or clear the Location after you create the project\. To use another folder, make a new project and move this project’s chats to it with Move to project\./;
+    open();
+    expect(screen.queryByText(FIXED)).toBeNull();
+    expect(screen.getByText('By default Cowork creates a new folder for the project.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: CHOOSE }));
+    await waitFor(() => screen.getByText('/Users/me/Documents/notes'));
+    const help = screen.getByText(FIXED);
+    expect(help.textContent).toMatch(/^The agent works on the files already in this folder\./);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(screen.queryByText(FIXED)).toBeNull();
+  });
+
   it('sends the chosen folder with the create request', async () => {
     open();
     fireEvent.click(screen.getByRole('button', { name: CHOOSE }));
