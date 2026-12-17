@@ -10,9 +10,12 @@ import {
   GH_ASK_GROUPS,
   GH_WRITE_COMMANDS,
   GITHUB_READ_TOOLS,
+  GITHUB_WRITE_TOOLS,
   GIT_PUSH_RULE,
   LINEAR_GITHUB_READ_TOOLS,
+  LINEAR_GITHUB_WRITE_TOOLS,
   LINEAR_READ_TOOLS,
+  LINEAR_WRITE_TOOLS,
   READ_GATE_CLAUDE_VERSION,
   READ_GATE_COMMAND,
   READ_GATE_HOOK_TIMEOUT_SECONDS,
@@ -22,6 +25,7 @@ import {
   ghAskRules,
   readGate,
   readGateApplies,
+  serverWriteRules,
   writeAskRules,
 } from './ask-rules';
 import { claudeCodeAtLeast } from './claude-cli';
@@ -295,8 +299,15 @@ describe('the read lists against the recorded servers', () => {
     for (const write of WRITES) expect(LINEAR_GITHUB_READ_TOOLS, write).not.toContain(write);
   });
 
+  it("takes each server's writes as every recorded tool its reads leave, and no read", () => {
+    expect([...GITHUB_WRITE_TOOLS].sort()).toEqual(GITHUB.filter((tool) => !tool.readOnly).map((tool) => tool.name).sort());
+    expect([...LINEAR_WRITE_TOOLS].sort()).toEqual(LINEAR.filter((name) => !LINEAR_READS.includes(name)).sort());
+    expect([...LINEAR_GITHUB_WRITE_TOOLS].sort()).toEqual([...WRITES].sort());
+    for (const write of LINEAR_GITHUB_WRITE_TOOLS) expect(LINEAR_GITHUB_READ_TOOLS, write).not.toContain(write);
+  });
+
   it('holds only names a regular expression reads as written', () => {
-    for (const name of LINEAR_GITHUB_READ_TOOLS) expect(name).toMatch(/^[a-z0-9_]+$/);
+    for (const name of [...LINEAR_GITHUB_READ_TOOLS, ...LINEAR_GITHUB_WRITE_TOOLS]) expect(name).toMatch(/^[a-z0-9_]+$/);
   });
 });
 
@@ -372,12 +383,28 @@ describe('the asks by start mode', () => {
     for (const rule of [...COWORK_WRITE_TOOL_RULES, GIT_PUSH_RULE, 'Bash(git -* push)', 'Bash(git -* push *)', ...ghAskRules()]) {
       expect(rules, rule).toContain(rule);
     }
-    expect(rules).toEqual(writeAskRules());
+    expect(rules).toEqual(writeAskRules(SERVERS));
   });
 
-  it("leaves out only the Linear and GitHub servers' rules in auto mode, and adds the gate", () => {
-    const left = [...CLAUDE_AI_CONNECTOR_RULES, ...SERVERS.map((server) => `mcp__${server}__*`)];
-    expect(claudeAsks(SERVERS, AUTO)).toEqual({ rules: buildAskRules(SERVERS).filter((rule) => !left.includes(rule)), readGate: readGate(SERVERS) });
+  /* The gate is a hook, so a managed policy Cowork can't read, which turns
+     hooks off, would leave the writes to auto mode without these rules. */
+  it('asks before each recorded write by a rule too, on every Linear or GitHub server and connector', () => {
+    const { rules } = claudeAsks(SERVERS, AUTO);
+    for (const server of [...SERVERS, ...CLAUDE_AI_CONNECTOR_SERVERS]) {
+      for (const write of WRITES) expect(rules, `${server} ${write}`).toContain(`mcp__${server}__${write}`);
+    }
+    for (const rule of rules.filter((each) => each.startsWith('mcp__') && !each.startsWith('mcp__cowork__'))) {
+      expect(LINEAR_GITHUB_READ_TOOLS, rule).not.toContain(rule.split('__')[2]);
+      expect(rule, rule).not.toContain('*');
+    }
+  });
+
+  it("swaps only the Linear and GitHub servers' wildcards for their write rules in auto mode, and adds the gate", () => {
+    const wildcards = [...CLAUDE_AI_CONNECTOR_RULES, ...SERVERS.map((server) => `mcp__${server}__*`)];
+    const swapped = buildAskRules(SERVERS).flatMap((rule) => rule === CLAUDE_AI_CONNECTOR_RULES[0] ? serverWriteRules(SERVERS)
+      : wildcards.includes(rule) ? [] : [rule]);
+    expect(claudeAsks(SERVERS, AUTO)).toEqual({ rules: swapped, readGate: readGate(SERVERS) });
+    expect(serverWriteRules(SERVERS)).toHaveLength((SERVERS.length + CLAUDE_AI_CONNECTOR_SERVERS.length) * LINEAR_GITHUB_WRITE_TOOLS.length);
   });
 
   it('keeps every Linear and GitHub tool asking in every other start, with no gate', () => {

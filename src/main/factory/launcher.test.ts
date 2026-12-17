@@ -210,13 +210,16 @@ const LINEAR_KEY: McpServerKey = {
 const NOTION_KEY: McpServerKey = { ...LINEAR_KEY, name: 'notion', toolServer: 'notion', url: 'https://mcp.notion.com/mcp' };
 
 /* The Linear and GitHub asks a written settings.json holds: its ask rules,
-   its PreToolUse entries and the read gate, the second entry. */
+   its PreToolUse entries, the read gate, the second entry, and the
+   disableAllHooks pin that comes with it. */
 function linearGitHubAsks(settings: SessionSettings | Record<string, never>) {
   const written = settings as SessionSettings;
-  return { ask: written.permissions.ask, PreToolUse: written.hooks.PreToolUse!.length, gate: written.hooks.PreToolUse![1] };
+  return {
+    ask: written.permissions.ask, PreToolUse: written.hooks.PreToolUse!.length, gate: written.hooks.PreToolUse![1], disableAllHooks: written.disableAllHooks,
+  };
 }
-const AUTO_ASKS = { ask: writeAskRules(), PreToolUse: 2, gate: readGate(['linear']) };
-const EVERY_TOOL_ASKS = { ask: buildAskRules(['linear']), PreToolUse: 1, gate: undefined };
+const AUTO_ASKS = { ask: writeAskRules(['linear']), PreToolUse: 2, gate: readGate(['linear']), disableAllHooks: false };
+const EVERY_TOOL_ASKS = { ask: buildAskRules(['linear']), PreToolUse: 1, gate: undefined, disableAllHooks: undefined };
 
 /* The conversation the first launch's row recorded. */
 const HARNESS_ID = '3b2f6a9e-1c44-4d5e-9e8a-000000000002';

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { CLAUDE_AI_CONNECTOR_RULES, readGate } from './ask-rules';
+import { CLAUDE_AI_CONNECTOR_RULES, readGate, serverWriteRules } from './ask-rules';
 import { OTHER_TOOLS_MATCHER, PLAN_STOP_HOOK_TIMEOUT_SECONDS, PLAN_STOP_MATCHER, type SessionSettings } from './session-settings';
 
 import {
@@ -42,7 +42,9 @@ function isClaudeSettings(settings: CapturedFolderWrite['settings']): settings i
    keeps its hook under a matcher for every other tool, and ExitPlanMode's
    runs the same command with its long timeout. The recorded agents start in
    auto mode and configure no Linear or GitHub server, so the read gate for
-   claude.ai's connectors follows the tool gate, and their ask rules go. */
+   claude.ai's connectors follows the tool gate, `disableAllHooks: false`
+   follows the hooks, and a rule for each known write of the connectors
+   takes the place of their wildcards. */
 function withCurrentSettings(writes: readonly CapturedFolderWrite[]): CapturedFolderWrite[] {
   return writes.map((write) => {
     const settings = write.settings;
@@ -53,11 +55,13 @@ function withCurrentSettings(writes: readonly CapturedFolderWrite[]): CapturedFo
     const mail = { type: 'command' as const, command: '<root>/account/bin/cowork-mail',
       args: ['wait', '<root>/account/factory/sessions/3b2f6a9e-1c44-4d5e-9e8a-000000000001'], asyncRewake: true as const, timeout: 86_400 };
     const ask = settings.permissions.ask.flatMap(rule => rule === 'mcp__cowork__linear_issue_create'
-      ? [rule, 'mcp__cowork__linear_issue_update'] : [rule]).filter(rule => !CLAUDE_AI_CONNECTOR_RULES.includes(rule));
-    return { ...write, settings: { ...settings, permissions: { ...settings.permissions, ask }, hooks: { ...settings.hooks,
-      PreToolUse: [...settings.hooks.PreToolUse!, readGate([])],
+      ? [rule, 'mcp__cowork__linear_issue_update'] : [rule]).flatMap(rule => rule === CLAUDE_AI_CONNECTOR_RULES[0]
+      ? serverWriteRules([]) : CLAUDE_AI_CONNECTOR_RULES.includes(rule) ? [] : [rule]);
+    const { hooks, permissions, ...rest } = settings;
+    return { ...write, settings: { hooks: { ...hooks,
+      PreToolUse: [...hooks.PreToolUse!, readGate([])],
       PostToolUse: [{ matcher: OTHER_TOOLS_MATCHER, ...postToolUse }, { matcher: PLAN_STOP_MATCHER, hooks: [planStop] }],
-      Stop: [{ hooks: [...stop[0].hooks, mail] }] } } };
+      Stop: [{ hooks: [...stop[0].hooks, mail] }] }, disableAllHooks: false, permissions: { ...permissions, ask }, ...rest } };
   });
 }
 
@@ -83,7 +87,7 @@ describe('Claude Code’s memory folder in settings.json, both ways', () => {
     }
   });
 
-  it("adds the mail wait, the Linear update approval, ExitPlanMode's PostToolUse entry and the read gate to the recorded Claude settings when no folder is in effect", () => {
+  it("adds the mail wait, the Linear update approval, ExitPlanMode's PostToolUse entry, the read gate and the connectors' write rules to the recorded Claude settings when no folder is in effect", () => {
     for (const shape of SETTINGS_SHAPES) {
       expect(find(head, shape, 'none').result).toBe('launched');
       expect(texts(find(head, shape, 'none').writes)).toEqual(texts(withCurrentSettings(find(base, shape, 'none').writes)));

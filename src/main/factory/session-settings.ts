@@ -48,7 +48,8 @@
  * - The read gate, for an agent that starts in auto mode: a second
  *   PreToolUse entry that asks before every Linear or GitHub tool but the
  *   known reads (readGate() in ask-rules.ts). Claude Code runs both entries
- *   for those tools and takes the ask.
+ *   for those tools and takes the ask. With it, `disableAllHooks: false`,
+ *   so no user, project or local setting turns the gate off.
  * - permissions: `mcp__cowork__*` allowed, the ask rules of ask-rules.ts
  *   (claudeAsks()), and no deny rule. Permission arrays merge with the
  *   user's own, and an ask rule wins over any allow rule.
@@ -170,6 +171,13 @@ export interface SessionSettings {
   readonly env: Readonly<Record<string, string>>;
   readonly ultracode?: true;
   readonly autoMemoryDirectory?: string;
+  /* Set with the read gate, which is a hook. Command-line settings outrank
+     user, project and local settings, so a `true` in one of those can't
+     turn the gate off, a worktree's own project file and one written during
+     the session included; on Claude Code 2.1.351, a local `true` turned the
+     gate off without it and didn't with it. Only managed settings outrank
+     it. */
+  readonly disableAllHooks?: false;
 }
 
 export type SessionTelemetry =
@@ -267,6 +275,7 @@ export function buildSessionSettings(input: SessionSettingsInput): SessionSettin
   }
   return {
     hooks,
+    ...(input.asks.readGate !== null ? { disableAllHooks: false as const } : {}),
     permissions: { allow: [COWORK_ALLOW_RULE], ask: [...input.asks.rules] },
     env: { CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS: '0', ...telemetryEnv(input.telemetry) },
     ...(input.ultracodeInSettings ? { ultracode: true as const } : {}),

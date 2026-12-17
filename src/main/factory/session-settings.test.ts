@@ -163,7 +163,7 @@ describe('buildSessionSettings', () => {
 
   /* An agent that starts in auto mode gets the read gate after the tool
      gate, and Claude Code runs both for a Linear or GitHub tool. */
-  it('adds the read gate as a second PreToolUse entry, and changes no other hook', () => {
+  it('adds the read gate as a second PreToolUse entry, with disableAllHooks false, and changes no other hook', () => {
     const gate = readGate(['linear']);
     const without = buildSessionSettings(input());
     const settings = buildSessionSettings(input({ asks: { rules: ['mcp__cowork__pr_create_draft'], readGate: gate } }));
@@ -172,6 +172,9 @@ describe('buildSessionSettings', () => {
     expect(settings.permissions).toEqual({ allow: [COWORK_ALLOW_RULE], ask: ['mcp__cowork__pr_create_draft'] });
     const commands = Object.values(settings.hooks).flatMap((matchers) => matchers!.flatMap((matcher) => matcher.hooks.map((hook) => hook.command)));
     expect(new Set(commands)).toEqual(new Set([hookCommand(HOME, FOLDER), join(HOME, 'bin', 'cowork-mail'), READ_GATE_COMMAND]));
+    expect(settings.disableAllHooks).toBe(false);
+    expect(Object.keys(settings)).toEqual(['hooks', 'disableAllHooks', 'permissions', 'env']);
+    expect(without).not.toHaveProperty('disableAllHooks');
   });
 
   it('sends telemetry to the sidecar on loopback when Cowork owns it', () => {

@@ -11,10 +11,12 @@
  *   auto. An ask rule takes a glob in its tool name, but no glob says "every
  *   tool but the reads", and a PreToolUse hook's allow doesn't lift an ask
  *   rule (code.claude.com/docs/en/permissions, "Precedence among rules,
- *   hooks, and mods"). So an agent that starts in auto mode gets no rule for
- *   those tools: the read gate below asks before each one that isn't a known
- *   read, and auto mode decides the reads (claudeAsks()). Where a settings
- *   file can turn hooks off, the rules stay, since the gate is a hook.
+ *   hooks, and mods"). So an agent that starts in auto mode gets a rule for
+ *   each known write of those servers in place of the wildcard, and the read
+ *   gate below asks before each other tool that isn't a known read, so auto
+ *   mode decides the reads (claudeAsks()). The write rules hold where a
+ *   policy Cowork can't read turns hooks off. Where a settings file it reads
+ *   can turn hooks off, the wildcards stay, since the gate is a hook.
  * - `git push`.
  * - gh's writes, while gh's reads keep running. Whole groups ask
  *   (GH_ASK_GROUPS), and in the groups agents read, only the write
@@ -96,6 +98,45 @@ export const GITHUB_READ_TOOLS: readonly string[] = [
 /* Every Linear or GitHub read, which the read gate leaves to auto mode. A
    server's read that this list doesn't name asks until the list names it. */
 export const LINEAR_GITHUB_READ_TOOLS: readonly string[] = [...new Set([...LINEAR_READ_TOOLS, ...GITHUB_READ_TOOLS])].sort();
+
+/* Every other tool of Linear's MCP server in the same tool list. */
+export const LINEAR_WRITE_TOOLS: readonly string[] = [
+  'create_attachment', 'create_attachment_from_upload', 'create_initiative_label', 'create_issue_label', 'delete_attachment',
+  'delete_comment', 'delete_customer', 'delete_customer_need', 'delete_diff_comment', 'delete_home_resource', 'delete_review_criterion',
+  'delete_status_update', 'mark_notification', 'merge_diff', 'prepare_attachment_upload', 'prepare_file_upload', 'request_linear_review',
+  'resolve_diff_thread', 'restore_initiative_label', 'restore_issue_label', 'restore_project_label', 'retire_initiative_label',
+  'retire_issue_label', 'retire_project_label', 'save_comment', 'save_customer', 'save_customer_need', 'save_diff_comment',
+  'save_document', 'save_home_pin', 'save_home_section', 'save_initiative', 'save_initiative_label', 'save_issue', 'save_issue_label',
+  'save_milestone', 'save_project', 'save_project_label', 'save_release', 'save_release_note', 'save_review_criterion',
+  'save_status_update', 'share_document', 'share_issue', 'submit_diff_review', 'unshare_document', 'unshare_issue', 'update_diff',
+  'update_diff_finding',
+];
+
+/* Every tool GitHub's MCP server v2.3.0 doesn't mark read-only. */
+export const GITHUB_WRITE_TOOLS: readonly string[] = [
+  'actions_run_trigger', 'add_comment_to_pending_review', 'add_issue_comment', 'add_issue_comment_reaction', 'add_issue_reaction',
+  'add_pull_request_review_comment', 'add_pull_request_review_comment_reaction', 'add_reply_to_pull_request_comment', 'add_sub_issue',
+  'assign_copilot_to_issue', 'assign_copilot_to_issue_with_intent', 'create_automation', 'create_branch', 'create_gist', 'create_issue',
+  'create_or_update_file', 'create_pull_request', 'create_pull_request_review', 'create_repository', 'create_repository_ruleset',
+  'custom_properties_write', 'delete_automation', 'delete_file', 'delete_pending_pull_request_review', 'delete_repository',
+  'discussion_comment_write', 'dismiss_notification', 'fork_repository', 'hide_issue_comment', 'hide_pull_request_review',
+  'hide_pull_request_review_comment', 'issue_artifact_write', 'issue_dependency_write', 'issue_write', 'label_write',
+  'manage_notification_subscription', 'manage_repository_notification_subscription', 'mark_all_notifications_read', 'merge_pull_request',
+  'projects_write', 'pull_request_artifact_write', 'pull_request_review_write', 'push_files', 'remove_issue_comment_reaction',
+  'remove_issue_reaction', 'remove_pull_request_review_comment_reaction', 'remove_sub_issue', 'reprioritize_sub_issue',
+  'request_copilot_review', 'request_pull_request_reviewers', 'resolve_review_thread', 'run_automation', 'set_issue_fields',
+  'star_repository', 'sub_issue_write', 'submit_pending_pull_request_review', 'unhide_issue_comment', 'unhide_pull_request_review',
+  'unhide_pull_request_review_comment', 'unresolve_review_thread', 'unstar_repository', 'update_automation', 'update_code_scanning_alert',
+  'update_dependabot_alert', 'update_gist', 'update_issue_assignees', 'update_issue_body', 'update_issue_comment', 'update_issue_labels',
+  'update_issue_milestone', 'update_issue_state', 'update_issue_title', 'update_issue_type', 'update_pull_request',
+  'update_pull_request_body', 'update_pull_request_branch', 'update_pull_request_draft_state', 'update_pull_request_state',
+  'update_pull_request_title', 'update_secret_scanning_alert',
+];
+
+/* Every known Linear or GitHub write. A server's name says neither which
+   server it is nor which version it runs, so each server gets the rule for
+   every name. */
+export const LINEAR_GITHUB_WRITE_TOOLS: readonly string[] = [...new Set([...LINEAR_WRITE_TOOLS, ...GITHUB_WRITE_TOOLS])].sort();
 
 /* The oldest Claude Code that takes a hook's onFailure, which the read gate
    needs so that a gate that fails or times out blocks the call
@@ -199,9 +240,20 @@ export function buildAskRules(linearOrGitHubToolServers: readonly string[]): str
   return [...new Set(rules)];
 }
 
-/* The ask list beside the read gate: the writes that ask in every mode. */
-export function writeAskRules(): string[] {
-  return [...new Set([...COWORK_WRITE_TOOL_RULES, ...commandRules('git', ['push']), ...ghAskRules()])];
+/* A rule for each known Linear or GitHub write, on claude.ai's connectors
+   and on these servers. */
+export function serverWriteRules(linearOrGitHubToolServers: readonly string[]): string[] {
+  const servers = [...CLAUDE_AI_CONNECTOR_SERVERS, ...toolServers(linearOrGitHubToolServers)];
+  return [...new Set(servers.flatMap((server) => LINEAR_GITHUB_WRITE_TOOLS.map((tool) => `mcp__${server}__${tool}`)))];
+}
+
+/* The ask list beside the read gate: Cowork's writes, each known write of
+   the Linear and GitHub servers and connectors, `git push` and gh's writes.
+   Each holds in every mode, and the server rules hold where a managed
+   policy keeps the gate from running. */
+export function writeAskRules(linearOrGitHubToolServers: readonly string[]): string[] {
+  const rules = [...COWORK_WRITE_TOOL_RULES, ...serverWriteRules(linearOrGitHubToolServers), ...commandRules('git', ['push']), ...ghAskRules()];
+  return [...new Set(rules)];
 }
 
 /* The read gate, a PreToolUse entry that asks before every tool of
@@ -262,10 +314,12 @@ export interface ClaudeAsks {
 }
 
 /* The asks for an agent whose user configured these Linear or GitHub
-   servers. Where readGateApplies(), the read gate takes the place of those
-   servers' rules; otherwise each of their tools asks, as buildAskRules()
-   says. A switch of mode after the start keeps the start's asks. */
+   servers. Where readGateApplies(), a rule for each known write and the
+   read gate take the place of those servers' wildcards; otherwise each of
+   their tools asks, as buildAskRules() says. A switch of mode after the
+   start keeps the start's asks, and the gate's ask held under every mode on
+   Claude Code 2.1.351, bypassPermissions included. */
 export function claudeAsks(linearOrGitHubToolServers: readonly string[], start: ClaudeStart): ClaudeAsks {
   if (!readGateApplies(start)) return { rules: buildAskRules(linearOrGitHubToolServers), readGate: null };
-  return { rules: writeAskRules(), readGate: readGate(linearOrGitHubToolServers) };
+  return { rules: writeAskRules(linearOrGitHubToolServers), readGate: readGate(linearOrGitHubToolServers) };
 }
