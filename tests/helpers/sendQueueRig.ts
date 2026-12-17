@@ -86,6 +86,7 @@ class WriterTab implements TypingTerminal {
   running() { return true; }
   planGoCommand() { return null; }
   planGoTyped() {}
+  readFolders(): readonly string[] { return []; }
   inputMark() { return this.counter.inputMark(); }
   typedSince(mark: number) { return this.counter.keysSince(SESSION, mark); }
   stoppedSince(mark: number) { return this.counter.stopKeysSince(SESSION, mark); }

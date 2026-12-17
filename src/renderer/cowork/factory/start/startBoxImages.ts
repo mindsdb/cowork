@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type RefObject } from 'react';
 import { dragHasFiles } from '../../lib/useFileDrop';
 import {
-  droppedImageFiles, imageLink, imageRefusalText, imageWords, overImageLimit, pastedImageFiles, storeProjectImage, type TransferImages,
+  droppedImageFiles, imageLink, imageRefusalText, imageWords, overImageLimit, pastedImageFiles, pastesOnlyImages, storeProjectImage,
+  type TransferImages,
 } from '../library/imageIntake';
 import { PendingPastes, REFUSAL_HOLD_MS } from '../library/pageImagePaste';
 
@@ -12,16 +13,6 @@ import { PendingPastes, REFUSAL_HOLD_MS } from '../library/pageImagePaste';
  * or the drop. The server's work item title skips lines that hold only image
  * links, and the link resolves from the work item's note page.
  */
-
-/* Whether a paste's files are all images by their type, the only paste the
-   box takes, by the same rule as a Library page's editor (pastesOnlyImages
-   in pageImagePaste.ts). A Finder copy of any other file, alone or beside an
-   image, goes on to the text field's own paste, which writes the files'
-   names. */
-export function pastesOnlyImages(found: TransferImages): found is Extract<TransferImages, { kind: 'images' }> {
-  return found.kind === 'images' && found.others.length === 0
-    && found.images.every(file => file.type.startsWith('image/'));
-}
 
 /* Where `pos` in `before` sits in `after`, when one edit made `after` of
    `before`. The edit is the text between the longest common start and end of

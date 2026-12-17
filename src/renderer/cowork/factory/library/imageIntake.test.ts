@@ -3,7 +3,7 @@ import { authFetch } from '../../api';
 import { LIBRARY_MAX_FILE_BYTES } from '../../../../shared/factory-contract';
 import {
   droppedImageFiles, imageAltText, imageLink, imageRefusalText, imageSize, imageWords, overImageLimit, pastedImageFiles,
-  storeProjectImage, uploadPastedImage, type ProjectImageResult,
+  pastesOnlyImages, storeProjectImage, uploadPastedImage, type ProjectImageResult,
 } from './imageIntake';
 
 vi.mock('../../api', async importOriginal => ({
@@ -104,6 +104,19 @@ describe('pastedImageFiles and droppedImageFiles', () => {
     const items = (dropped.items as unknown as { webkitGetAsEntry?: () => { isDirectory: boolean } }[]);
     items[0].webkitGetAsEntry = () => ({ isDirectory: true });
     expect(droppedImageFiles(dropped)).toEqual({ kind: 'images', images: [shot], others: [] });
+  });
+});
+
+describe('pastesOnlyImages', () => {
+  const png = new File([''], 'shot.png', { type: 'image/png' });
+  const untyped = new File([''], 'shot', { type: '' });
+
+  it('takes a paste whose files are all images by type', () => {
+    expect(pastesOnlyImages({ kind: 'images', images: [png], others: [] })).toBe(true);
+    expect(pastesOnlyImages({ kind: 'images', images: [png, untyped], others: [] })).toBe(false);
+    expect(pastesOnlyImages({ kind: 'images', images: [png], others: [new File([''], 'a.pdf', { type: 'application/pdf' })] })).toBe(false);
+    expect(pastesOnlyImages({ kind: 'notImages', files: [new File([''], 'a.pdf')] })).toBe(false);
+    expect(pastesOnlyImages({ kind: 'none' })).toBe(false);
   });
 });
 

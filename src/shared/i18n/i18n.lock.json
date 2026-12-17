@@ -186013,6 +186013,40 @@
       "text": "599a722fbfbc"
     }
   },
+  "factoryAgents:terminalImage.pathRefused": {
+    "de": {
+      "from": "a7278f4ac3a6",
+      "text": "2e4c4c9c66c6"
+    },
+    "es": {
+      "from": "a7278f4ac3a6",
+      "text": "2d10051a59c0"
+    },
+    "fr": {
+      "from": "a7278f4ac3a6",
+      "text": "5628f7b5353b"
+    },
+    "it": {
+      "from": "a7278f4ac3a6",
+      "text": "ded9df5d0a99"
+    },
+    "ja": {
+      "from": "a7278f4ac3a6",
+      "text": "018480cd9bb3"
+    },
+    "ko": {
+      "from": "a7278f4ac3a6",
+      "text": "2e6ac2ab3627"
+    },
+    "pt-BR": {
+      "from": "a7278f4ac3a6",
+      "text": "2f09bf9ab2dd"
+    },
+    "zh-CN": {
+      "from": "a7278f4ac3a6",
+      "text": "88827c64c0de"
+    }
+  },
   "factoryAgents:time.noNewsSince": {
     "de": {
       "from": "b322d5f4b452",

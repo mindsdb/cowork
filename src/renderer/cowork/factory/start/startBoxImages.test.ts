@@ -1,18 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { linkedImages, mapThroughEdit, pastesOnlyImages, placeLink, withoutImageLinks } from './startBoxImages';
-
-const png = new File([''], 'shot.png', { type: 'image/png' });
-const untyped = new File([''], 'shot', { type: '' });
-
-describe('pastesOnlyImages', () => {
-  it('takes a paste whose files are all images by type', () => {
-    expect(pastesOnlyImages({ kind: 'images', images: [png], others: [] })).toBe(true);
-    expect(pastesOnlyImages({ kind: 'images', images: [png, untyped], others: [] })).toBe(false);
-    expect(pastesOnlyImages({ kind: 'images', images: [png], others: [new File([''], 'a.pdf', { type: 'application/pdf' })] })).toBe(false);
-    expect(pastesOnlyImages({ kind: 'notImages', files: [new File([''], 'a.pdf')] })).toBe(false);
-    expect(pastesOnlyImages({ kind: 'none' })).toBe(false);
-  });
-});
+import { linkedImages, mapThroughEdit, placeLink, withoutImageLinks } from './startBoxImages';
 
 describe('mapThroughEdit', () => {
   it('keeps a place before or at the edit, so the link lands before what was typed there', () => {

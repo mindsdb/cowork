@@ -758,4 +758,26 @@ describe("an image pasted or dropped into an agent's Terminal", () => {
     expect(await terminal.drop([image()])).toBe(false);
     expect(store).not.toHaveBeenCalled();
   });
+
+  it('types nothing once the Terminal closes while the image saves', async () => {
+    xterm.bracketed = true;
+    const answer = heldStore();
+    const terminal = await open();
+    await terminal.paste([image()]);
+    terminal.view.unmount();
+    await answer();
+    expect(launch.write).not.toHaveBeenCalled();
+  });
+
+  /* A relaunch makes a new source for the Terminal, so the old launch's
+     intake stops, and the path never reaches the new launch. */
+  it('types nothing into a new launch that started while the image saved', async () => {
+    xterm.bracketed = true;
+    const answer = heldStore();
+    const terminal = await open();
+    await terminal.paste([image()]);
+    terminal.view.rerender(<AgentTerminal sessionId={SESSION} launchSeq={8} projectId={PROJECT} />);
+    await answer();
+    expect(launch.write).not.toHaveBeenCalled();
+  });
 });

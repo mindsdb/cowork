@@ -69,6 +69,12 @@ export interface TerminalImageTarget {
 // eslint-disable-next-line no-control-regex -- the control characters are the point
 const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f]/;
 
+/* Whether `path` holds a character a path typed into the agent's prompt
+   must not carry (CONTROL_CHARACTER). */
+export function holdsControlCharacter(path: string): boolean {
+  return CONTROL_CHARACTER.test(path);
+}
+
 const agentWords = sharedTranslator('factoryAgents');
 
 /* `path` as one shell word in single quotes, each `'` in it as `'\''`. */
@@ -81,7 +87,7 @@ function typingRefusal(term: Terminal, target: TerminalImageTarget, path: string
   const input = target.input();
   if (input === 'stopped') return imageWords().agentGone;
   if (input === 'closed' || !term.modes.bracketedPasteMode) return imageWords().notAtPrompt;
-  if (CONTROL_CHARACTER.test(path)) return agentWords('terminalImage.pathRefused');
+  if (holdsControlCharacter(path)) return agentWords('terminalImage.pathRefused');
   return null;
 }
 

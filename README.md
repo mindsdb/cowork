@@ -41,6 +41,8 @@ In the Factory Library, choose **Remind me later** on a page or press **Z** on i
 
 On a Factory work item, click the title or press F2 to rename it. Enter saves and Esc cancels. Press P to change priority or D to change the due date. Click the description or its edit control to edit the Library note in place. Done saves and returns to reading. Versions opens its versions, including edits made outside Cowork.
 
+To add a screenshot, paste it or drop it into the Start box, a work item's description, a Library page, an agent's **Terminal** or its **Chat**. Cowork saves it in the project's Library `images/` folder, which every agent of the project can read. The Start box, the description and a page get a Markdown link to the image, and the agent's start line names the image's path. On a Claude Code or Codex agent, **Terminal** and **Chat** put the image's path in the agent's input as a paste, and the agent attaches it as an image. On macOS, ⌘V pastes an image; on Windows and Linux, drop it instead. Images up to 10 MB, as PNG, JPEG, GIF or WebP, can be added. **Terminal** adds nothing while the agent isn't at its prompt, such as during a permission prompt, and says so.
+
 Once you answer an ask, or it's withdrawn or expires, it leaves the work item page and the agent page. The work item's **History** pill and the agent's **History** tab list each closed ask, newest first, with your answer and any note you sent back. **Details** opens the ask read-only.
 
 ## A project's working folder

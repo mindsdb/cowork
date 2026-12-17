@@ -1419,11 +1419,14 @@ describe('a launch on a yes', () => {
     expect(vi.mocked(none.deps.writeFolder).mock.calls[0][1].settings).not.toHaveProperty('autoMemoryDirectory');
   });
 
-  it("gives settings.json a read rule for each folder the go's answer names", async () => {
+  it("gives settings.json a read rule for each folder the go's answer names, and its typing the same folders", async () => {
     const h = harness({ answer: { read_folders: ['/Users/me/alpha/library/images'] } });
-    await createFactoryLauncher(h.deps).launch('ask_1');
+    const launcher = createFactoryLauncher(h.deps);
+    if (!(await launcher.launch('ask_1')).ok) throw new Error('expected a launch');
     const settings = vi.mocked(h.deps.writeFolder).mock.calls[0][1].settings as SessionSettings;
     expect(settings.permissions.allow).toEqual(['mcp__cowork__*', 'Read(//Users/me/alpha/library/images/**)']);
+    /* A Chat send's image paths in these folders go in as pastes (tray-send.ts). */
+    expect(launcher.typingTerminal(SESSION)?.readFolders()).toEqual(['/Users/me/alpha/library/images']);
   });
 
   /* The sidecar checks the memory folder against its own environment, which

@@ -2800,8 +2800,8 @@ describe('the factory launch contract with the sidecar', () => {
       '        handoffs.append([proposal.model_dump(mode="json"), recorded])',
       'docs = item("docs")',
       'first = first_proposal(item=docs, pick=FactoryStartPick(model=None, effort=None, ultracode=False, harness="claude_code"),',
-      '                       own_picks=StartOwnPicks(harness=True, model=False, effort=True))',
-      'first_lines = {picked: first_proposal(item=docs, pick=FactoryStartPick(model=None, effort=None, ultracode=False, harness=picked)).start_line',
+      '                       images=(), own_picks=StartOwnPicks(harness=True, model=False, effort=True))',
+      'first_lines = {picked: first_proposal(item=docs, pick=FactoryStartPick(model=None, effort=None, ultracode=False, harness=picked), images=()).start_line',
       '               for picked in harnesses}',
       'print(json.dumps([handoffs, first.model_dump(mode="json"), first_lines]))',
     ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
