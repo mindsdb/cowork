@@ -1598,8 +1598,9 @@ function AppCore() {
     });
   }, []);
 
-  // Re-keying a task or cleaning up a failed upload only clears the running indicator.
-  // Only a turn that actually ran can make a task unread on Home.
+  // A turn that finished, failed, was stopped or was refused by the server makes
+  // the task unread on Home. Re-keying a task or cleaning up a failed upload
+  // doesn't: those only clear the running indicator.
   const markTurnEnded = useCallback((cid) => {
     if (!cid) return;
     clearInFlight(cid);
@@ -3358,8 +3359,9 @@ function AppCore() {
         settle((t) => {
           if (!historyEndsTurn(loaded.messages, droppedError(t)?._userMessageId)) return t;
           const hasError = loaded.messages.some((m) => m.role === 'error' || m.role === 'provider_required');
+          // The person may have seen the error and left: the answer is new.
           return {
-            ...t,
+            ...touchedAtTurnEnd(t),
             status: hasError ? 'error' : 'idle',
             messages: mergeMessagePage(withoutDroppedRows(t.messages, droppedError(t)), loaded.messages, knownIds),
             ...reconcilePaginationState(t, loaded),
