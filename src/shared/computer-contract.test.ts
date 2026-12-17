@@ -48,7 +48,7 @@ describe('the contract fixtures', () => {
   it('keeps the response fixtures in the shapes the bridge answers with', () => {
     expect(fixture('confirm-response.json')).toEqual({ ok: true, approved: false, reason: 'timeout' });
     const health = fixture('healthz.json') as Record<string, unknown>;
-    expect(Object.keys(health).sort()).toEqual(['busy', 'displays', 'helper', 'ok', 'permissions', 'version']);
+    expect(Object.keys(health).sort()).toEqual(['busy', 'displays', 'helper', 'ok', 'permissions', 'stop_controls', 'version']);
     const observe = fixture('observe.json') as { frame: Record<string, unknown>; elements: { items: unknown[] } };
     expect(observe.elements.items).toHaveLength(3);
     expect(observe.frame).not.toHaveProperty('geometry');
