@@ -35,7 +35,7 @@ import { launchHarness, readFirstStart, samePick, startBoxPick, validStartPrefil
 import { useRememberedAskFirst } from './rememberedAskFirst';
 import { useFirstStart } from './useFirstStart';
 import { useStartPrefill } from './useStartPrefill';
-import { useFactorySignedOut } from '../account/useFactoryAccount';
+import { useFactoryServiceAnswering, useFactorySignedOut } from '../account/useFactoryAccount';
 import { SignInLine } from '../account/FactorySignIn';
 import {
   createStartWorkItem, NoCoordinatorRefused, PrFixRefused, StartCreateRefused, startRequestBody, StartRequestError, withoutPreparing,
@@ -487,6 +487,7 @@ function StartDraftForm({
   const offReasonId = useId();
   /* Signed out, no work can start until the user signs in, which the line under the box offers. */
   const signedOut = useFactorySignedOut();
+  const answering = useFactoryServiceAnswering();
   /* The menu that opened the Start tab has closed, and the tab can sit in the
      other pane, so focus moves to the text, after the page's address. */
   useLayoutEffect(() => {
@@ -1026,8 +1027,10 @@ function StartDraftForm({
       </>}</span>
     </div>}
     {/* A failed read shows only while Start waits on it: with no opening,
-        as under a suggestion, or with the kind's mode unread. */}
-    {resolution.failed && (!draftOpening || modeUnread) && <p role="alert" className="factory-start__picks-failed">{t('startBox.prefillUnavailable')}{' '}
+        as under a suggestion, or with the kind's mode unread. While Cowork's
+        service doesn't answer, Factory says it is reconnecting, and the read
+        runs again once the service answers. */}
+    {resolution.failed && answering && (!draftOpening || modeUnread) && <p role="alert" className="factory-start__picks-failed">{t('startBox.prefillUnavailable')}{' '}
       <button type="button" className="factory-ask__link" onClick={resolution.retry}>{t('startBox.retry')}</button></p>}
   </>;
 

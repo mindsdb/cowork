@@ -244,14 +244,18 @@ describe('Factory Start', () => {
 
     /* A sign-in restarts Cowork's service, and a read meanwhile fails;
        before, only Retry read again. */
-    it("reads the starting picks again once Cowork's service answers after a read failed while it didn't", async () => {
+    it("shows no failed read of the starting picks while Cowork's service doesn't answer, and reads them again once it does", async () => {
       vi.mocked(readStartPrefill).mockResolvedValueOnce(harnessDefault).mockRejectedValueOnce(new Error('restarting')).mockResolvedValue(docsRow);
       render(<FactoryStartBox {...props} />);
       fireEvent.change(description(), { target: { value: 'Docs' } });
       await choose('Docs');
       expect(await screen.findByRole('alert')).toHaveTextContent(t('startBox.prefillUnavailable'));
       const reads = vi.mocked(readStartPrefill).mock.calls.length;
+      /* A sign-in turns Factory signed in before main restarts the service,
+         so the read fails first. While the service doesn't answer, Factory
+         says it is reconnecting, and the Start box adds no failure of its own. */
       act(() => setFactoryServiceAnswering(false));
+      expect(screen.queryByText(t('startBox.prefillUnavailable'), { exact: false })).toBeNull();
       act(() => setFactoryServiceAnswering(true));
       await waitFor(() => expectTurnedOn(start()));
       expect(vi.mocked(readStartPrefill).mock.calls.length).toBe(reads + 1);

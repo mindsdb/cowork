@@ -125,6 +125,11 @@ function serviceSnapshot(): boolean {
   return serviceAnswering;
 }
 
+/** Whether Cowork's service answers, as App last said. */
+export function useFactoryServiceAnswering(): boolean {
+  return useSyncExternalStore(subscribeService, serviceSnapshot);
+}
+
 /** The rule every signed-out surface follows: main says Factory is signed
  *  out and Cowork's service answers. While the service doesn't answer, a
  *  surface shows its Reconnecting state and offers no Sign in, as it does
@@ -135,7 +140,7 @@ export function factorySignedOut(account: FactoryAccount, answering: boolean): b
 
 /** factorySignedOut for the window's account and its service. */
 export function useFactorySignedOut(): boolean {
-  return factorySignedOut(useFactoryAccount(), useSyncExternalStore(subscribeService, serviceSnapshot));
+  return factorySignedOut(useFactoryAccount(), useFactoryServiceAnswering());
 }
 
 /** Whether the side bar's footer says Cowork is reconnecting: while the
