@@ -23,11 +23,11 @@
     "codexMindsHub": "Codex · MindsHub",
     "codexOwn": "Codex · 你的账号",
     "anton": "Anton",
-    "claudeOwnPayer": "通过你的套餐付费",
+    "claudeOwnPayer": "你的 Claude 套餐",
     "claudeMindsHubPayer": "你的 MindsHub 积分",
     "codexMindsHubPayer": "你的 MindsHub 积分",
     "codexOwnPayer": "你的 ChatGPT 套餐或 API 密钥",
-    "antonPayer": "MindsHub 或你的提供商密钥",
+    "antonPayer": "你的 MindsHub 积分或你的提供商密钥",
     "claudeOwnHelp": "在终端中使用你自己的账号运行 Claude Code。",
     "claudeMindsHubHelp": "通过 MindsHub 在终端中运行你自己安装的 Claude Code。",
     "codexMindsHubHelp": "基于 OpenAI 的开源 Codex。使用 MindsHub 的模型和你的 MindsHub 积分。无需安装。",
@@ -169,7 +169,6 @@
     "defaultModel": "默认模型",
     "defaultEffort": "默认推理强度",
     "ultracode": "Ultracode",
-    "codex": "Codex · MindsHub",
     "unsupported": "终端标签页需要配备 Apple 芯片的 Mac",
     "unsupportedBody": "在这台 Mac 上，开始按钮保持关闭。",
     "cloneRequired": "请先克隆此仓库，再启动智能体。",
@@ -956,12 +955,6 @@
       "hooksTrusted": "已信任钩子",
       "hooksNotTrusted": "未信任钩子：请在 /hooks 中信任 Cowork 的钩子"
     },
-    "harness": {
-      "claude_code": "Claude Code",
-      "codex_tab": "Codex · 你的账号",
-      "codex_engine": "Codex · MindsHub",
-      "anton": "Anton"
-    },
     "watch": {
       "full": "已看到钩子",
       "agent_list": "仅代理视图 · 无钩子",
@@ -983,23 +976,11 @@
         "subagent": "来自子代理",
         "workflow": "来自工作流"
       },
-      "paths": {
-        "claude_own_login": "Claude · 你的登录",
-        "claude_mindshub": "Claude · MindsHub",
-        "codex_tab": "Codex · 你的账号",
-        "codex_engine": "Codex · MindsHub",
-        "anton": "Anton"
-      },
       "sources": {
         "hook": "钩子",
         "engine": "引擎",
         "anton": "Anton",
         "agent_view": "代理视图"
-      },
-      "engineerHarness": {
-        "claude_code": "Claude Code",
-        "codex": "Codex",
-        "anton": "Anton"
       }
     },
     "export": {
@@ -1886,7 +1867,6 @@
     "removeOverrideHint": "如果你为所有项目设置了此类型的选项，将使用这些选项。否则使用你的默认选择。",
     "skipped": "当前版本会跳过此设置",
     "yourDefaults": "你的默认选择",
-    "claudeCode": "Claude Code",
     "firstDefault": "工作类型未指定启动选项时使用。",
     "recommended": "推荐",
     "noneAvailable": "当前版本没有可用于启动智能体的运行环境。",

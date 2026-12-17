@@ -2498,7 +2498,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
           forked: (host) => { pendingHost = host; },
           info: {
             sessionId, launchSeq: answer.launch_seq, name: answer.name, flowAgent: answer.flow_agent, workItemId: answer.work_item_id,
-            cliVersion: preflight.harnessVersion, model: answer.model,
+            ...(answer.launch_mode && { launchMode: answer.launch_mode }), cliVersion: preflight.harnessVersion, model: answer.model,
             effort: effectiveEffort, ultracode: answer.ultracode,
             permissionMode, cwd: working.path, commit: working.commit, ...(pluginDisabled && { projectSkillsOff: true }),
             ...(setup?.ok && setup.output ? { setupOutput: setup.output } : {}),
@@ -3285,7 +3285,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         forked: (host) => { pendingHost = host; },
         info: {
           sessionId, launchSeq: answer.launch_seq, name: answer.name, flowAgent: answer.flow_agent, workItemId: answer.work_item_id,
-          cliVersion: preflight.harnessVersion, model: answer.model, effort, ultracode: answer.ultracode,
+          launchMode: answer.launch_mode, cliVersion: preflight.harnessVersion, model: answer.model, effort, ultracode: answer.ultracode,
           permissionMode, cwd: answer.cwd, commit, untypedPlanGo: null,
           /* A plan's restart carries its line onto the launch that takes the go. */
           planRestart: answer.held_plan_go && options.planRestart ? options.planRestart : null,

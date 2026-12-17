@@ -10,6 +10,7 @@ import { ruleItemsPhrase } from '../asks/ruleItemCounts';
 import { flowFor } from '../flow';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { catalogModelName, modelName } from '../agent/agentPage';
+import { harnessName } from '../harness/harnessName';
 import type { PartTimeKind } from '../parts/PartTime';
 import { retainedAgents, type InboxAgent, type InboxEntry, type NewLine } from './inboxModel';
 import type { ProgressSegment } from './progress';
@@ -310,7 +311,7 @@ export interface AgentPicks {
 }
 
 /* The harness, model and effort parts of an agent's line, in that order:
-   "Claude Code", "Opus 5.5", "High". An Anton agent's one part is
+   "Claude · MindsHub", "Opus 5.5", "High". An Anton agent's one part is
    antonPicks, "Anton · Sonnet 5.5", which names no effort. */
 export function pickParts({ harness, model, harnessName, effortName }: AgentPicks,
   models: readonly ModelPickerSource[] | undefined): (string | null)[] {
@@ -318,12 +319,12 @@ export function pickParts({ harness, model, harnessName, effortName }: AgentPick
   return [harnessName, model ? modelName(model) : null, effortName];
 }
 
-/* "Build · Claude Code · Opus 5.5 · High · Working". The harness and the
-   effort use the names Factory health and the model picker show; the model
+/* "Build · Claude · MindsHub · Opus 5.5 · High · Working". The harness and the
+   effort use the names the harness menu and the model picker show; the model
    reads as the Agents row names it. An Anton agent's line reads "answer-3f9a1c2e ·
    Anton · Sonnet 5.5 · Idle" (pickParts). */
 export function agentLine(t: Translate, agent: InboxAgent, models: readonly ModelPickerSource[] | undefined): string {
-  const harness = agent.harness ? t('health.harness.' + agent.harness, { ns: 'factory', defaultValue: agent.harness }) : null;
+  const harness = harnessName(t, agent.harness, agent.pick?.launch_mode);
   const effort = agent.pick?.effort ? t('effort.levels.' + agent.pick.effort, { ns: 'models', defaultValue: agent.pick.effort }) : null;
   const picks = pickParts({ harness: agent.harness, model: agent.pick?.model, harnessName: harness, effortName: effort }, models);
   const parts = [agent.name, ...picks,

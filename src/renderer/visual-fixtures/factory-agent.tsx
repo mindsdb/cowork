@@ -520,8 +520,8 @@ const questionAsk = (fields: Partial<FactoryAsk> = {}): FactoryAsk => ask('quest
     { label: 'Every 30 s', description: 'Simpler, but a long outage takes three full waits.' }] }],
   ...fields,
 });
-const buildRow: AskAgentRow = { name: 'build-12', flow_agent: 'build', pick: { model: 'claude-opus-5-5', effort: 'xhigh' }, step: 'plan' };
-const reviewRow: AskAgentRow = { name: 'review-12', flow_agent: 'review', pick: { model: 'claude-opus-5-5', effort: 'high' }, step: 'fix_plan' };
+const buildRow: AskAgentRow = { name: 'build-12', flow_agent: 'build', pick: { model: 'claude-opus-5-5', effort: 'xhigh', launch_mode: 'own_login' }, step: 'plan' };
+const reviewRow: AskAgentRow = { name: 'review-12', flow_agent: 'review', pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' }, step: 'fix_plan' };
 const coordinatorRow: AskAgentRow = { name: 'coord-1', flow_agent: 'coordinator' };
 const noop = () => {};
 const answerNothing = async () => {};
