@@ -41,6 +41,7 @@ The screenshots mark each control you use with an amber ring and a number, in th
 - **Claude Code**, installed, signed in, and on your shell's `PATH`. In a new terminal, `claude --version` prints its version. Use version 2.1.337 or later, since Cowork follows older versions less fully. Factory's Claude agents run your own Claude Code, on your own plan. Factory starts each one in Claude Code's default permission mode, so its permission asks come to Factory's Inbox, and your Claude Code settings stay as you set them.
 - **A MindsHub account.** The Preview build signs in to MindsHub's staging service.
 - **A GitHub account.** An agent can push a branch and open a draft pull request only on a repository where your account has write access.
+- **The GitHub CLI, `gh`**, signed in with `gh auth login`. GitHub can refuse Cowork's own GitHub connection, for example in an organization that hasn't approved it. Then a Claude Code or Codex agent pushes with your own `git` and opens the draft pull request with `gh`, and each command asks you first. [Step 4](#4-connect-github-and-linear) says more.
 
 ## 1. Install the Preview build
 
@@ -76,7 +77,7 @@ Connect GitHub before you try the sample. When you have exactly one GitHub accou
 1. Click **Cowork** in the switch, then **Connect Apps and Data** in the side bar. With no connections yet, the **Connectors Directory** opens by itself. Otherwise, click **Connect** at the top of the page.
 2. Pick **GitHub**.
 3. In the **Connect** form, click **Authorize with GitHub**, and finish in your browser.
-4. If your team tracks its work in Linear, connect **Linear** the same way.
+4. If your team tracks its work in Linear, connect **Linear** the same way. Then, on a project's page in Cowork, in the **Connections** card, pick the Linear connection and enter the **Linear team key**: for ENG-123, enter ENG.
 
 ![The Connectors Directory, with GitHub marked 1](images/04-connect-github.png)
 
@@ -84,7 +85,9 @@ Connect GitHub before you try the sample. When you have exactly one GitHub accou
 
 Once a connection exists, the side bar item reads **Connected Apps and Data**.
 
-With GitHub connected, an agent can push a branch and open a draft pull request, each time only after you click **Allow once**. With Linear connected, an agent can make tickets, each after you approve it.
+With GitHub connected, an agent can push a branch and open a draft pull request, each time only after you click **Allow once**. With Linear connected, you can paste a Linear issue's link in the Start box, and an agent can make tickets, each after you approve it.
+
+**If GitHub refuses the connection.** GitHub can refuse Cowork's GitHub connection, for example when your organization hasn't approved it, or when your account can't write to the repository. The draft PR ask then ends with "No PR opened:" and the reason, such as "the … organization on GitHub hasn't let this project's GitHub connection in". A Claude Code or Codex agent then does the same work with your own tools in its terminal. It asks to run `git push`, then `gh pr create --draft`, and each command waits for your **Allow once**. Sign in to `gh` with `gh auth login` before you start. A pull request opened this way doesn't show on the work item, so the agent gives you its link. An owner of the organization can approve the connection on GitHub, which fixes it for good.
 
 ## 5. Try it on a sample
 
@@ -162,7 +165,7 @@ Once the sample project exists, a **Starter examples** list takes the card's pla
 - **Review a pull request**, on an open pull request in the sample.
 - **Debug a failing test**, in a reading-time module.
 
-The sample's [README](https://github.com/mindsdb/factory-sample#readme) has every example, with what each one shows you and how to tell that it worked. It also has two examples without a button: a note on a Library page, and a question for the coordinator.
+The sample's [README](https://github.com/mindsdb/factory-sample#the-examples) has every example, with what each one shows you and how to tell that it worked. It also has examples without a button: work started from a Linear issue, a note on a Library page, a question for the coordinator, and a message passed to a running agent.
 
 ## 10. Add your team's skills
 
@@ -183,6 +186,8 @@ Factory's side bar has no entry for Project settings. To open them, click **Cowo
 
 A source lists three kinds of items: skills, instruction files such as `AGENTS.md` or `CLAUDE.md`, and the repository's GitHub workflow files. No switch turns a whole source on at once, so switch on each item you want.
 
+An instruction file reaches only agents that run on **Codex · MindsHub**. Claude Code agents, Codex on your own sign-in and Anton don't load it. Put the rules that every agent must follow in your writing register, as [step 11](#11-import-your-teams-standards) shows.
+
 When the source's branch moves on, its row shows **Update available**. Click **Show changes** to read what changed, and **Apply** to take it. An update reaches every project that uses the source.
 
 ## 11. Import your team's standards
@@ -194,6 +199,8 @@ Standards are Markdown files that agents load at every start, beside their skill
 - **Review rules**: Review and PR review load it.
 
 On each one, click **Import a file**, and pick the file. A standard can hold up to 96,000 bytes. Cowork keeps its own copy, so click **Re-import** after the file changes. **Edit** changes Cowork's copy, and **Clear** removes it.
+
+Standards belong to you, not to a project: one copy on your Mac serves every project. A team source can't supply them, so each teammate imports the team's files once.
 
 ![Standards and learning, with Coding standards' Import a file button marked 1 and Writing register's marked 2](images/15-standards.png)
 
@@ -224,6 +231,14 @@ Each project has one coordinator. Click **Coordinator** in Factory's side bar to
 The coordinator starts with the first **Start** in a project. To start it without new work, open its page, and click **Start the coordinator**.
 
 A **Replace the coordinator?** card opens when the coordinator has run for 4 hours or more, when its context filled up and was compacted, when a second start finds it already running, or when it asks to be replaced. **Replace** starts a new coordinator from the old one's note, and your work items don't change. **Keep this one** keeps it. To replace it sooner, ask it to propose its replacement.
+
+### Agents talk to each other
+
+Agents send each other messages, and only the coordinator writes to you. Each agent's page has a **Messages** tab beside **Chat**, **Terminal** and **History**, headed "Messages between … and the other agents". You can read the messages there, and they never approve anything for you. To tell a running agent something, ask the coordinator to pass it on. For example, while Build runs the sample's small fix, type this in **Ask the coordinator**:
+
+`Tell Build to also add a test that slugify("  Hello   World  ") returns "hello-world", and to tell you when it passes.`
+
+The coordinator messages Build, and Build's **Messages** tab lists the message. When Build answers, the coordinator posts the answer in its Chat. An idle Claude Code agent wakes to read a message. An agent on another harness reads it when its next turn starts.
 
 ## 14. Work on your own repository
 
@@ -264,6 +279,7 @@ So put a rule that every agent must follow in your writing register, and not onl
 | "Failed: trust not accepted" | The agent ended because you answered **No, exit**. Start the work again, and answer **Yes, I trust this folder and its repository**. |
 | "Build, Debug and Review need a repository with a remote." | The work item's project has no GitHub repository, as with **General**. Start the work on the sample project or on your own. |
 | "… has no GitHub connection." | On the project's page in Cowork, in the **Connections** card, pick your GitHub connection for the repository, and click **Save changes**. |
+| "No PR opened: the … organization on GitHub hasn’t let this project’s GitHub connection in." | An owner of the organization approves the connection on GitHub. Until then, sign in to `gh`, and allow the agent's `git push` and `gh pr create --draft` asks, as [step 4](#4-connect-github-and-linear) says. |
 | "Not pushed: this project’s GitHub connection can’t push to …" | Your GitHub account needs write access to the repository. On the sample, that is expected unless you're a mindsdb member. |
 | "Hit a usage limit" | Your plan's limit ran out. The agent may go on by itself at the reset, or the row names a time to try again. |
 | "Codex doesn’t trust Cowork’s hooks yet" | In the agent's Codex terminal, pick **Trust all and continue**, or trust the hooks in `/hooks`. Then click **Start** again. |
