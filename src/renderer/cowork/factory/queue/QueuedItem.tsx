@@ -1,21 +1,21 @@
 /*
  * The parts of a queued item that every view of the queue shares: the line
  * its hold reason shows, its actions (table 1.2 of the queue's rules, in
- * queueModel.ts), the line its latest action left, and the editors of its
- * words. Each action goes to desktop main through the window's send queue
- * store, so the buttons wait, and the outcome shows, in every view of the
- * item at once.
+ * queueModel.ts), the line that says why its Send now stays off, the line
+ * its latest action left, and the editors of its words. Each action goes to
+ * desktop main through the window's send queue store, so the buttons wait,
+ * and the outcome shows, in every view of the item at once.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { TRAY_NOTE_MAX_CHARS, type TraySendRowNote } from '../../../../shared/factory-contract';
-import type { SendHoldReason, SendQueueAction, SendQueueActionOutcome } from '../../../../shared/factory-send-queue';
-import type { ScreenBlocker } from '../../../../shared/factory-tray';
+import { KEY_ECHO_MS, type SendHoldReason, type SendQueueAction, type SendQueueActionOutcome } from '../../../../shared/factory-send-queue';
+import type { InputHoldCause, ScreenBlocker, SendNowOff } from '../../../../shared/factory-tray';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import { copyText } from '../../lib/clipboard';
 import { cn } from '../../lib/cn';
 import type { WatchCause } from '../inbox/inboxModel';
-import { dialogHolds, FAILURE_LINES, queueActions, reasonLine, REFUSAL_LINES } from './queueModel';
+import { FAILURE_LINES, queueActions, reasonLine, REFUSAL_LINES, sendNowOffLine } from './queueModel';
 import { useSendQueue, useSendQueueStore, type QueueNotice } from './sendQueueStore';
 import './send-queue.css';
 
@@ -34,26 +34,28 @@ interface ReasonLineProps {
   watchCause: WatchCause | null;
   /* What desktop main's screen check saw when it held the item, if it did. */
   screen?: ScreenBlocker | null;
+  /* The key counter's cause, for an input_not_clear hold it gave. */
+  cause?: InputHoldCause | null;
   className?: string;
 }
 
 /* The line under a queued item that says why it waits (reasonLine). A watch
    line names the cause in the words the agent's Agents row shows, and a
    screen check's hold names what the check saw. */
-export function ReasonLine({ reason, agent, watchCause, screen = null, className }: ReasonLineProps) {
-  const words = useReasonWords(reason, agent, watchCause, screen);
+export function ReasonLine({ reason, agent, watchCause, screen = null, cause = null, className }: ReasonLineProps) {
+  const words = useReasonWords(reason, agent, watchCause, screen, cause);
   return <p className={cn('factory-send-queue__line', className)} data-reason={reason}>{words}</p>;
 }
 
 /* The words of ReasonLine's line, or null with no reason, for a view that
    puts them in a line of its own. */
 export function useReasonWords(reason: SendHoldReason | null, agent: string, watchCause: WatchCause | null,
-  screen: ScreenBlocker | null = null): string | null {
+  screen: ScreenBlocker | null = null, holdCause: InputHoldCause | null = null): string | null {
   const { t } = useTranslation('factory');
   const { t: tAgents } = useTranslation('factoryAgents');
   if (!reason) return null;
   const cause = watchCause ? tAgents('watch.causes.' + watchCause) : undefined;
-  return t(reasonLine(reason, watchCause, screen), { agent, cause });
+  return t(reasonLine(reason, watchCause, screen, holdCause), { agent, cause });
 }
 
 function noticeText(t: Translate, notice: QueueNotice, agent: string): string {
@@ -77,10 +79,42 @@ export function NoticeLine({ id, agent }: { id: string; agent: string }) {
   </p>;
 }
 
+/* The line that says why an item's Send now stays off (sendNowOffLine): its
+   words, and the id Send now names it by as its description, since a
+   disabled button takes no focus or pointer. */
+export interface OffLineWords {
+  id: string;
+  words: string;
+}
+
+/* The item's off line, which names the agent, or null where Send now is
+   on, isn't offered, or the reason's own line says why it is off. The line
+   for a recent key names KEY_ECHO_MS in seconds. */
+export function useOffLine(agent: string, reason: SendHoldReason | null, screen: ScreenBlocker | null = null,
+  cause: InputHoldCause | null = null, sendNowOff: SendNowOff | null = null): OffLineWords | null {
+  const { t } = useTranslation('factory');
+  const id = useId();
+  const key = queueActions(reason, screen, cause, sendNowOff).sendNow ? sendNowOffLine(reason, screen, cause, sendNowOff) : null;
+  return key ? { id, words: t(key, { agent, seconds: KEY_ECHO_MS / 1000 }) } : null;
+}
+
+/* The off line, on a row of its own after the item's reason line and its
+   buttons, so it never moves the item's words or buttons. */
+export function OffLine({ line }: { line: OffLineWords | null }) {
+  return line ? <p id={line.id} className="factory-send-queue__off">{line.words}</p> : null;
+}
+
 interface QueuedActionsProps {
   id: string;
   reason: SendHoldReason | null;
   screen?: ScreenBlocker;
+  /* The key counter's cause, for an input_not_clear hold it gave. */
+  cause?: InputHoldCause;
+  /* What the item's latest check read that keeps Send now off. */
+  sendNowOff?: SendNowOff;
+  /* The item's off line (useOffLine), which the view shows with OffLine
+     and Send now names as its description. */
+  off: OffLineWords | null;
   /* The words Copy as Markdown copies, or null when they couldn't be read. */
   markdown: () => Promise<string | null>;
   onEdit?: () => void;
@@ -93,25 +127,22 @@ interface QueuedActionsProps {
 }
 
 /* The item's buttons, in the boards' order: Send now or Send anyway, Copy
-   as Markdown, Edit and Remove. Send now that a dialog holds off says why
-   in a line after the buttons, which the button names as its description,
-   since a disabled button takes no focus or pointer. */
-export function QueuedActions({ id, reason, screen, markdown, onEdit, editButton, act }: QueuedActionsProps) {
+   as Markdown, Edit and Remove. Send now that a dialog or the item's latest
+   check holds off names the item's off line as its description. */
+export function QueuedActions({ id, reason, screen, cause, sendNowOff, off, markdown, onEdit, editButton, act }: QueuedActionsProps) {
   const { t } = useTranslation('factory');
   const { store, state } = useSendQueue();
-  const offLine = useId();
   const run = act ?? store.act;
   const busy = state.busy.has(id);
-  const offered = queueActions(reason);
-  const dialog = Boolean(offered.sendNow) && dialogHolds(reason, screen);
+  const offered = queueActions(reason, screen ?? null, cause ?? null, sendNowOff ?? null);
   async function copy() {
     store.notice(id, null);
     const words = await markdown();
     if (words === null) store.notice(id, { kind: 'notes_unread' });
     else store.notice(id, await copyText(words) ? { kind: 'copied' } : { kind: 'copy_failed' });
   }
-  const sendNow = offered.sendNow && (dialog
-    ? <Button size="sm" disabled aria-describedby={offLine}>{t('sendQueue.actions.sendNow')}</Button>
+  const sendNow = offered.sendNow && (off
+    ? <Button size="sm" disabled aria-describedby={off.id}>{t('sendQueue.actions.sendNow')}</Button>
     : <Button size="sm" disabled={busy || offered.sendNow === 'off'} onClick={() => { void run({ action: 'send_now', id }); }}>
       {t('sendQueue.actions.sendNow')}
     </Button>);
@@ -123,7 +154,6 @@ export function QueuedActions({ id, reason, screen, markdown, onEdit, editButton
     {offered.copy && <Button size="sm" disabled={busy} onClick={() => { void copy(); }}>{t('sendQueue.actions.copyMarkdown')}</Button>}
     {onEdit && <Button ref={editButton} size="sm" disabled={busy} onClick={onEdit}>{t('sendQueue.actions.edit')}</Button>}
     <Button size="sm" disabled={busy} onClick={() => { void run({ action: 'remove', id }); }}>{t('sendQueue.actions.remove')}</Button>
-    {dialog && <span id={offLine} className="factory-send-queue__off">{t('sendQueue.sendNowOff')}</span>}
   </>;
 }
 

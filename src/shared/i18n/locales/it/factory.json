@@ -1539,7 +1539,9 @@
       "writer_paused": "Attende mentre Factory mette in pausa {agent}.",
       "writer_working": "Attende che finisca il turno di {agent}.",
       "unsent_text": "{agent} potrebbe avere tuo testo non inviato o un menu aperto: Invia comunque, oppure Copia come Markdown.",
-      "input_not_clear": "L’input di {agent} contiene un menu, un comando o un testo incollato. Verrà digitato appena si libera, oppure Copia come Markdown."
+      "input_not_clear": "L’input di {agent} contiene un menu, un comando o un testo incollato. Verrà digitato appena si libera, oppure Copia come Markdown.",
+      "input_not_clear_send_now": "Cowork non può sapere cosa ha lasciato un tasto nell’input di {agent}. Se l’input è vuoto, Invia ora lo digita. Altrimenti, usa Copia come Markdown.",
+      "input_not_clear_held": "Cowork non può seguire cosa c’è nell’input di {agent}. Verrà digitato appena Cowork potrà seguirlo di nuovo, per esempio dopo che invii un messaggio nella scheda di {agent}. Oppure usa Copia come Markdown."
     },
     "watch": {
       "hooks": "Attende finché Cowork non sa quando {agent} riceve input: {cause}. Riavvia {agent} quando è risolto, oppure usa Invia ora.",
@@ -1555,6 +1557,12 @@
       "dialog": "Attende finché il dialogo nella scheda di {agent} non si chiude. Rispondi o chiudilo lì, oppure Copia come Markdown."
     },
     "sendNowOff": "Invia ora resta disattivato finché è aperta una finestra di autorizzazione o di attendibilità.",
+    "sendNowOffDialogCause": "Invia ora resta disattivato finché Cowork non potrà seguire di nuovo l’input di {agent}.",
+    "sendNowOffReasons": {
+      "box_text": "Invia ora resta disattivato finché l’input di {agent} mostra del testo.",
+      "writer_busy": "Invia ora resta disattivato finché {agent} non è inattivo.",
+      "recent_key": "Invia ora resta disattivato per {seconds} secondi dopo un tasto nella scheda di {agent}."
+    },
     "sending": "Invio in corso…",
     "actions": {
       "sendNow": "Invia ora",

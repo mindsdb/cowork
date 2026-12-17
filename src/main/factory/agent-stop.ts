@@ -1,9 +1,10 @@
+import { diagnostic } from '../../shared/diagnostics';
 import {
   STOP_ALL_NOW_PATH, STOP_HARNESSES, STOP_HOWS, STOP_NOW_PATH, STOP_OBSERVATION_PATH, STOP_READY_PATH, STOP_SESSION_ID_MAX_CHARS,
   FACTORY_COORDINATOR_LIFECYCLE_PATH, type CoordinatorLifecycleAction, WRAP_UP_TEXT, type StopAllRequest, type StopHarness, type StopHow, type StopObservation, type StopObservationOutcome,
   type StopRequest, type TrayPrompt,
 } from '../../shared/factory-contract';
-import { checkTypedBox, readScreenVerdict, screenOf } from './claude-screen';
+import { checkTypedBox, readScreenTurn, readScreenVerdict, screenOf } from './claude-screen';
 import { checkCodexComposer, readCodexVerdict } from './codex-screen';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import { launchHeaders, type SidecarTarget } from './launch-client';
@@ -210,9 +211,12 @@ function sameTurn(cmd: StopCommand, row: ClaudeAgentRead) {
     && row.turnIndex === cmd.turn_index && row.harnessSessionId === cmd.harness_session_id;
 }
 
+const LOGGER = 'main.factory.agent-stop';
+
 /* The parts of an agent's typing terminal (launcher.ts's TypingTerminal) a stop's prompt reads and writes. */
 export type StopPromptTerminal = Pick<TypingTerminal,
-  'running' | 'inputHold' | 'submitHeld' | 'editorMode' | 'screen' | 'promptInput' | 'inputMark' | 'typedSince' | 'toolPending' | 'write'>;
+  'running' | 'inputHold' | 'submitHeld' | 'editorMode' | 'screen' | 'promptInput' | 'inputMark' | 'typedSince' | 'toolPending' | 'write'
+  | 'coworkWordsPressedOut'>;
 
 /* How long Enter may hold while a tool may still open a permission dialog. */
 const PROMPT_ENTER_HOLD_MS = 5_000;
@@ -246,18 +250,34 @@ export async function typeStopPrompt(
   if (!terminal.running() || terminal.submitHeld() || await terminal.inputHold()) return STOP_PROMPT_NOT_TYPED;
   const editorMode = await terminal.editorMode();
   /* The mark comes before the screen read, so a key during the read stops the
-     typing before its first write. */
+     typing before its first write, and a key before the mark had at least
+     the mark's age to show on that read (SendContext.sinceMarkMs). */
   const mark = terminal.inputMark();
+  const markedAt = clock.now();
   const claude = harness === 'claude_code';
   const codexVerdict = async () => readCodexVerdict(screenOf(await terminal.screen()));
-  const verdict = claude ? readScreenVerdict(screenOf(await terminal.screen()), editorMode) : await codexVerdict();
+  const screen = claude ? screenOf(await terminal.screen()) : null;
+  const verdict = claude ? readScreenVerdict(screen, editorMode) : await codexVerdict();
   if (verdict.kind !== 'clear') return verdict.kind === 'text' ? STOP_PROMPT_DRAFT : STOP_PROMPT_NOT_TYPED;
   /* A Codex tab's composer, which read empty, stands for its prompt
-     (tray-send.ts, step 4). */
-  if (claude && terminal.promptInput({ ...prompt, editorMode, screenIdleClear: true, screenGated: true }).kind !== 'clear') return STOP_PROMPT_DRAFT;
+     (tray-send.ts, step 4). The callers type only once the writer reads
+     idle: the wrap-up after a fresh read of the agent list (idleClaude),
+     Continue once the relaunched writer's hooks are ready
+     (agent-resume.ts). A Claude Code screen that shows a turn running says
+     the writer no longer is. */
+  const input = claude ? terminal.promptInput({
+    ...prompt, editorMode, screenIdleClear: readScreenTurn(screen, editorMode) !== 'working', screenGated: true, sinceMarkMs: clock.now() - markedAt,
+  }) : null;
+  if (input && input.kind !== 'clear') {
+    /* Logged at the default level, so a stop prompt the key log keeps
+       holding names its cause. */
+    if (input.kind === 'not_clear') diagnostic(LOGGER, 'WARNING', `factory_stop_prompt_input_not_clear_${input.cause}`);
+    return STOP_PROMPT_DRAFT;
+  }
   const holdEnterUntil = clock.now() + PROMPT_ENTER_HOLD_MS;
+  /* The box or composer read empty before the typing. */
   const result = await typeMessage({
-    parts: [{ kind: 'typed', text }], harness, target: terminal, clock, mark,
+    parts: [{ kind: 'typed', text }], harness, boxBefore: 'empty', target: terminal, clock, mark,
     screenAllows: claude ? promptScreenStep(terminal, editorMode, clock) : async () => (await checkCodexComposer(codexVerdict, clock)).answer,
     holdEnterUntil,
   });
@@ -267,7 +287,7 @@ export async function typeStopPrompt(
   /* The box read empty before the typing, so its start is ''. */
   const emptied = claude && (result.cause === 'enter_refused'
     ? (await clearOnceBoxShows(terminal, clock, editorMode, mark, '', result.written, holdEnterUntil)).cleared
-    : await clearCoworkWordsNow(terminal, clock, editorMode, mark, '', result.written));
+    : await clearCoworkWordsNow(terminal, clock, editorMode, mark, '', result.written, holdEnterUntil));
   return emptied ? draft : { kind: 'typed_not_sent' };
 }
 

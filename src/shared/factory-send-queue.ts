@@ -22,7 +22,7 @@ import {
   type KeptLine,
   type SendBox,
 } from './factory-contract';
-import type { ScreenBlocker } from './factory-tray';
+import type { InputHoldCause, ScreenBlocker, SendNowOff } from './factory-tray';
 import { shortWorkItemId } from './factory-worktree';
 
 /* Why a queued item waits, as the sidecar or desktop main's own checks
@@ -31,6 +31,48 @@ import { shortWorkItemId } from './factory-worktree';
    writer's turn to end, since it never joins a running turn. */
 export const SEND_HOLD_REASONS = [...TRAY_HOLD_REASONS, 'writer_working'] as const;
 export type SendHoldReason = (typeof SEND_HOLD_REASONS)[number];
+
+/* The causes of an input_not_clear hold that the user's Send now never
+   types over: a paste that hasn't ended, a dialog the writer's hooks
+   opened, a `/` or `!` line, vim mode's keys, and an input log that dropped
+   its oldest events. Such a cause names the hold wherever it came since the
+   last clean point (redirects.ts's promptInput). */
+export const SEND_NOW_HELD_CAUSES = ['paste_open', 'dialog', 'command', 'vim_keys', 'overflow'] as const satisfies readonly InputHoldCause[];
+
+/* How long before a send's input mark a recalled key (a Down, as CSI or
+   SS3, a Ctrl+N or a Ctrl+_) must come for the send's screen read, which
+   follows the mark, to show what it recalled (redirects.ts). Send now's
+   screen answer (redirects.ts's SendContext.screenOverKeys) waits as long
+   after anything in the tab, and the window's line for a recent key names
+   it in seconds. Claude Code 2.1.337 drew the prompt Up recalled from
+   history 1.2 to 1.7 s after the key in five of the six such recordings in
+   claude-screens.json's take_back_keys (`uphistory`), and not within the
+   2 s recorded in the sixth. */
+export const KEY_ECHO_MS = 5_000;
+
+/* Whether the tab's screen may answer for an input_not_clear item at the
+   user's Send now: the key counter held it in a Claude Code tab for a cause
+   outside SEND_NOW_HELD_CAUSES, and the item's latest check saw no screen
+   blocker. The window's line then names Send now, whatever keeps Send now
+   off (SendNowOff). */
+export function screenMayAnswer(reason: SendHoldReason | null, screen: ScreenBlocker | null, cause: InputHoldCause | null): boolean {
+  return reason === 'input_not_clear' && screen === null && cause !== null && !isOneOf(SEND_NOW_HELD_CAUSES, cause);
+}
+
+/* Whether the user's Send now may type an input_not_clear item: the screen
+   may answer for its hold (screenMayAnswer), and the item's latest check
+   read nothing that keeps Send now off (`off`). Desktop main types it once
+   a fresh read of the tab's screen shows the box clear while the agent
+   list's fresh read and the screen read the writer idle, and nothing came in
+   the tab for KEY_ECHO_MS before the send's input mark (redirects.ts's
+   SendContext.screenOverKeys). The window offers Send now on the same
+   terms, so it shows only where a click can type. */
+export function sendNowOverKeys(
+  reason: SendHoldReason | null, screen: ScreenBlocker | null, cause: InputHoldCause | null, off: SendNowOff | null,
+): boolean {
+  return screenMayAnswer(reason, screen, cause) && off === null;
+}
+
 /* Why a text send's words went back to their box unsent: the user's Remove,
    a quit or restart of Cowork, a sign-out or account switch, the agent
    ended before the text typed, or the typing stopped after Cowork's first
@@ -55,6 +97,15 @@ export interface QueuedTraySend {
   readonly queuedAt: string;
   /* What blocked it, when desktop main's screen check held it. */
   readonly screen?: ScreenBlocker;
+  /* Why the key counter held it, for an input_not_clear hold the counter
+     gave in a Claude Code tab. With no screen blocker and no `sendNowOff`, a
+     cause outside SEND_NOW_HELD_CAUSES lets Send now type it
+     (sendNowOverKeys). */
+  readonly cause?: InputHoldCause;
+  /* What the item's latest check read that keeps Send now off on such a
+     hold: text in the box, a writer not known to be idle, or something in
+     the tab less than KEY_ECHO_MS ago. */
+  readonly sendNowOff?: SendNowOff;
   /* True while a release types the item, until the typing's outcome
      settles it; absent otherwise. The window offers no action on it then. */
   readonly typing?: boolean;
@@ -71,6 +122,8 @@ export interface QueuedText {
   readonly reason: SendHoldReason;
   readonly queuedAt: string;
   readonly screen?: ScreenBlocker;
+  readonly cause?: InputHoldCause;
+  readonly sendNowOff?: SendNowOff;
   readonly typing?: boolean;
 }
 export type QueuedItem = QueuedTraySend | QueuedText;

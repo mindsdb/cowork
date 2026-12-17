@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:26866' }));
 
-import { inputScreen, transcriptScreen } from '../../../tests/helpers/claudeScreens';
+import { fixtureScreen, inputScreen, transcriptScreen } from '../../../tests/helpers/claudeScreens';
 import { codexComposerShowing, codexFixtureScreen, codexPastedText } from '../../../tests/helpers/codexScreens';
 import { PASTE_END, PASTE_START } from './terminal-typing';
 import {
@@ -926,24 +926,35 @@ describe('typeStopPrompt', () => {
     /* A key of the user's comes with Cowork's first write, and leaves the
        box as it reads or empties it. */
     readonly keyAfterWrite?: 'keeps' | 'clears';
+    /* The characters a row of the box holds, where the words wrap and
+       Ctrl+U deletes only the last row, as Claude Code's does. Without it,
+       the words take one row, and Ctrl+U deletes them all. */
+    readonly rowChars?: number;
   }
 
   /* A terminal whose screen shows the box's words: the user's draft, then
      what Cowork writes, which Enter clears and Ctrl+U deletes. */
-  function promptTerminal({ draft = '', enter = true, clearLine = true, keyAfterWrite }: PromptTerminalOptions = {}) {
+  function promptTerminal({ draft = '', enter = true, clearLine = true, keyAfterWrite, rowChars = Number.POSITIVE_INFINITY }: PromptTerminalOptions = {}) {
     let input = draft;
+    const rowsOf = (text: string) => {
+      const rows: string[] = [];
+      for (let from = 0; from < text.length; from += rowChars) rows.push(text.slice(from, from + rowChars));
+      return rows;
+    };
     let clock = 0;
     let keyed = false;
-    const screen = vi.fn<StopPromptTerminal['screen']>(async () => ({ kind: 'read', screen: inputScreen(input, 80) }));
+    const screen = vi.fn<StopPromptTerminal['screen']>(async () => ({ kind: 'read', screen: inputScreen(rowsOf(input).join('\n'), 80) }));
     const write = vi.fn<StopPromptTerminal['write']>(async (data) => {
       if ((data === '\r' && !enter) || (data === CTRL_U && !clearLine)) return false;
-      input = data === '\r' || data === CTRL_U ? '' : input + data;
+      if (data === CTRL_U) input = rowsOf(input).slice(0, -1).join('');
+      else input = data === '\r' ? '' : input + data;
       if (keyAfterWrite && !keyed) {
         keyed = true;
         if (keyAfterWrite === 'clears') input = '';
       }
       return data === '\r' && enter === 'unknown' ? 'unknown' : { writtenAt: TYPED_AT };
     });
+    const pressedOut = vi.fn<StopPromptTerminal['coworkWordsPressedOut']>();
     const terminal: StopPromptTerminal = {
       running: () => true,
       inputHold: async () => null,
@@ -955,8 +966,9 @@ describe('typeStopPrompt', () => {
       typedSince: () => keyed,
       toolPending: () => false,
       write,
+      coworkWordsPressedOut: pressedOut,
     };
-    return { terminal, screen, write, clock: { now: () => clock, sleep: async (ms: number) => { clock += ms; } } };
+    return { terminal, screen, write, pressedOut, clock: { now: () => clock, sleep: async (ms: number) => { clock += ms; } } };
   }
 
   it("types the text into a Claude Code tab's empty box, then Enter, and answers Enter's time", async () => {
@@ -964,6 +976,15 @@ describe('typeStopPrompt', () => {
     const typed = await typeStopPrompt(t.terminal, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT);
     expect(t.write.mock.calls).toEqual([[WRAP_UP_TEXT], ['\r']]);
     expect(typed).toEqual({ kind: 'entered', writtenAt: new Date().toISOString() });
+  });
+
+  /* The prompt types only into an empty box, where Claude Code's task pill
+     can hold the focus, so the text's leading white space goes nowhere
+     (terminal-typing.ts). */
+  it("writes a text's first word first into a Claude Code tab's empty box", async () => {
+    const t = promptTerminal();
+    await expect(typeStopPrompt(t.terminal, 'claude_code', ` \n\u00a0${WRAP_UP_TEXT}`, t.clock, NO_PROMPT)).resolves.toMatchObject({ kind: 'entered' });
+    expect(t.write.mock.calls).toEqual([[WRAP_UP_TEXT], ['\r']]);
   });
 
   it("types nothing over the user's draft in a Claude Code box, and says the draft held it", async () => {
@@ -985,6 +1006,27 @@ describe('typeStopPrompt', () => {
     expect(t.write).not.toHaveBeenCalled();
   });
 
+  /* The default level drops INFO, so the hold's cause logs at WARNING,
+     once for each stop prompt it holds, with no text. A draft logs
+     nothing. */
+  it("logs a not-clear prompt's cause at WARNING once, and nothing for a draft", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const events = () => warn.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+    try {
+      const held = promptTerminal();
+      const terminal = { ...held.terminal, promptInput: () => ({ kind: 'not_clear' as const, cause: 'recalled' as const }) };
+      await expect(typeStopPrompt(terminal, 'claude_code', WRAP_UP_TEXT, held.clock, NO_PROMPT)).resolves.toEqual(DRAFT);
+      expect(events()).toEqual([expect.objectContaining({
+        logger: 'main.factory.agent-stop', log_level: 'WARNING', event: 'factory_stop_prompt_input_not_clear_recalled',
+      })]);
+      const draft = promptTerminal();
+      await typeStopPrompt({ ...draft.terminal, promptInput: () => ({ kind: 'draft' as const }) }, 'claude_code', WRAP_UP_TEXT, draft.clock, NO_PROMPT);
+      expect(events()).toHaveLength(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("answers no Enter time when Enter's receipt never came, and that it typed nothing when no write went in", async () => {
     const lost = promptTerminal({ enter: 'unknown' });
     await expect(typeStopPrompt(lost.terminal, 'claude_code', WRAP_UP_TEXT, lost.clock, NO_PROMPT))
@@ -995,10 +1037,39 @@ describe('typeStopPrompt', () => {
       .resolves.toEqual(STOP_PROMPT_NOT_TYPED);
   });
 
+  /* A box its presses emptied goes to the prompt log (redirects.ts's
+     coworkWordsPressedOut), which drops its words only when no Enter of
+     Cowork's came after them, so after a refused Enter it drops nothing:
+     that Enter already started the log afresh. */
   it('presses its words back out after the pty host refused Enter, and answers that it typed nothing', async () => {
     const t = promptTerminal({ enter: false });
     await expect(typeStopPrompt(t.terminal, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toEqual(STOP_PROMPT_NOT_TYPED);
     expect(t.write.mock.calls).toEqual([[WRAP_UP_TEXT], ['\r'], [CTRL_U]]);
+    expect(t.pressedOut).toHaveBeenCalledTimes(1);
+  });
+
+  /* A row of this box at 80 columns holds 71 characters, nine fewer than
+     the screen, as a row of Claude Code's held 111 at 120 columns, so these
+     words wrap over four rows, and Cowork presses once for each. */
+  it('presses once for each row its words wrap over after the pty host refused Enter, and answers that it typed nothing', async () => {
+    const words = `${WRAP_UP_TEXT} Say in it what you changed, which tests you ran and what they answered, which step comes next, and anything the next agent must know before it picks this branch up again, each in one line.`;
+    const t = promptTerminal({ enter: false, rowChars: 71 });
+    await expect(typeStopPrompt(t.terminal, 'claude_code', words, t.clock, NO_PROMPT)).resolves.toEqual(STOP_PROMPT_NOT_TYPED);
+    expect(t.write.mock.calls).toEqual([[words], ['\r'], [CTRL_U], [CTRL_U], [CTRL_U], [CTRL_U]]);
+    expect(t.pressedOut).toHaveBeenCalledTimes(1);
+  });
+
+  /* The pty host refuses Enter when its mirror went, and then no screen
+     shows the box to press in. */
+  it("presses nothing when no screen can be read after the pty host refused Enter, and answers typed_not_sent", async () => {
+    const t = promptTerminal({ enter: false });
+    const shown = t.terminal.screen;
+    const terminal: StopPromptTerminal = {
+      ...t.terminal, screen: async () => (t.write.mock.calls.length > 1 ? { kind: 'unread', reason: 'mirror_dropped' } : shown()),
+    };
+    await expect(typeStopPrompt(terminal, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toEqual(TYPED_NOT_SENT);
+    expect(t.write.mock.calls).toEqual([[WRAP_UP_TEXT], ['\r']]);
+    expect(t.pressedOut).not.toHaveBeenCalled();
   });
 
   it('presses its words back out after Enter held past its bound for a tool that may ask', async () => {
@@ -1006,14 +1077,18 @@ describe('typeStopPrompt', () => {
     const terminal = { ...t.terminal, toolPending: () => true };
     await expect(typeStopPrompt(terminal, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toEqual(STOP_PROMPT_NOT_TYPED);
     expect(t.write.mock.calls).toEqual([[WRAP_UP_TEXT], [CTRL_U]]);
+    expect(t.pressedOut).toHaveBeenCalledTimes(1);
   });
 
   it('answers typed_not_sent when the presses leave its words in the box', async () => {
     const t = promptTerminal({ enter: false, clearLine: false });
     await expect(typeStopPrompt(t.terminal, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toEqual(TYPED_NOT_SENT);
     expect(t.write.mock.calls).toEqual([[WRAP_UP_TEXT], ['\r'], [CTRL_U]]);
+    expect(t.pressedOut).not.toHaveBeenCalled();
   });
 
+  /* A box that read empty before any press of Cowork's says nothing of
+     where its words went, so the prompt log keeps them. */
   it("presses nothing after a key of the user's: typed_not_sent while the box holds the words, the user's draft once it reads empty", async () => {
     const kept = promptTerminal({ keyAfterWrite: 'keeps' });
     await expect(typeStopPrompt(kept.terminal, 'claude_code', WRAP_UP_TEXT, kept.clock, NO_PROMPT)).resolves.toEqual(TYPED_NOT_SENT);
@@ -1021,6 +1096,8 @@ describe('typeStopPrompt', () => {
     const cleared = promptTerminal({ keyAfterWrite: 'clears' });
     await expect(typeStopPrompt(cleared.terminal, 'claude_code', WRAP_UP_TEXT, cleared.clock, NO_PROMPT)).resolves.toEqual(DRAFT);
     expect(cleared.write.mock.calls).toEqual([[WRAP_UP_TEXT]]);
+    expect(kept.pressedOut).not.toHaveBeenCalled();
+    expect(cleared.pressedOut).not.toHaveBeenCalled();
   });
 
   it("says the user's draft held the typing when their key came before its first write", async () => {
@@ -1066,6 +1143,63 @@ describe('typeStopPrompt', () => {
     const terminal = { ...claude.terminal, promptInput: (context: SendContext) => counter.promptInput(SESSION, { ...context, permissionMode: null }) };
     expect(await typeStopPrompt(terminal, 'claude_code', WRAP_UP_TEXT, claude.clock, NO_PROMPT)).toEqual({ kind: 'entered', writtenAt: expect.any(String) });
     expect(claude.write.mock.calls).toEqual([[WRAP_UP_TEXT], ['\r']]);
+  });
+
+  /* The user pressed Down in the tab, which recalled nothing the box shows.
+     The prompt reads it as gone only on a screen that shows the box clear
+     with no turn running, once it came KEY_ECHO_MS before the typing's
+     input mark, which comes before the screen read. */
+  it.each<[string, string, number, number, StopPromptResult | 'entered']>([
+    ['a turn runs', 'running-empty', 6_000, 0, DRAFT],
+    ['the writer is idle', 'idle-empty', 6_000, 0, 'entered'],
+    ['the writer is idle, but the Down came 4.5 s before the mark and the read took 1 s', 'idle-empty', 4_500, 1_000, DRAFT],
+  ])('reads an old Down by the screen when %s', async (_name, label, keyAge, readMs, expected) => {
+    /* The recorded screens replay through xterm.js, whose write callback
+       needs real timers. */
+    vi.useRealTimers();
+    const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000004';
+    let at = 0;
+    const clock = { now: () => at, sleep: async (ms: number) => { at += ms; } };
+    const counter = createRedirectCounter({
+      fetch: vi.fn(async () => Response.json({ recorded: true })),
+      origin: () => 'http://127.0.0.1:26866', headers: () => ({}), now: () => new Date(TYPED_AT), monotonicNow: () => at, timeoutMs: 1_000,
+    });
+    await counter.input(SESSION, '\x1b[B', { typedByCowork: false });
+    at = keyAge;
+    const shown = (await fixtureScreen(label)).screen;
+    const written: string[] = [];
+    let reads = 0;
+    const terminal: StopPromptTerminal = {
+      running: () => true,
+      inputHold: async () => null,
+      submitHeld: () => false,
+      editorMode: async () => 'normal',
+      /* The first read, the one the prompt's check follows, takes `readMs`.
+         Once Cowork writes, the box shows its words since the last Enter. */
+      screen: async () => {
+        if (reads++ === 0) at += readMs;
+        const words = written.slice(written.lastIndexOf('\r') + 1).join('');
+        return { kind: 'read', screen: written.length > 0 ? inputScreen(words, 100) : shown };
+      },
+      promptInput: (context) => counter.promptInput(SESSION, { ...context, permissionMode: null }),
+      inputMark: () => counter.inputMark(),
+      typedSince: (mark) => counter.keysSince(SESSION, mark),
+      toolPending: () => false,
+      write: async (data) => {
+        written.push(data);
+        return { writtenAt: TYPED_AT };
+      },
+      coworkWordsPressedOut: () => counter.coworkWordsPressedOut(SESSION),
+    };
+    const typed = await typeStopPrompt(terminal, 'claude_code', WRAP_UP_TEXT, clock, NO_PROMPT);
+    if (expected === 'entered') {
+      /* Real timers run here, so the Enter's time is the real clock's. */
+      expect(typed).toEqual({ kind: 'entered', writtenAt: expect.any(String) });
+      expect(written).toEqual([WRAP_UP_TEXT, '\r']);
+    } else {
+      expect(typed).toEqual(expected);
+      expect(written).toEqual([]);
+    }
   });
 
   /* A Codex tab's screens are Codex 0.178.0's own (codex-screens.json). */
@@ -1155,12 +1289,14 @@ describe("Cowork's stop key and a tray send's take-back watch", () => {
       inputHold: async () => null,
       watchRestore: () => () => {},
       promptInput: (context) => counter.promptInput(SESSION, { ...context, permissionMode: null }),
+      keyAgeMs: () => counter.keyAgeMs(SESSION),
       watchTakeBack: (onKey) => counter.watchTakeBack(SESSION, onKey),
       submitHeld: () => counter.submitHeld(SESSION),
       editorMode: async () => 'normal',
       screen: async () => ({ kind: 'read', screen: inputScreen(input) }),
       stoppedSince: (mark) => counter.stopKeysSince(SESSION, mark),
       userKeysSince: (mark) => counter.userKeysSince(SESSION, mark),
+      coworkWordsPressedOut: () => counter.coworkWordsPressedOut(SESSION),
       inputMark: () => counter.inputMark(),
       typedSince: (mark) => counter.keysSince(SESSION, mark),
       toolPending: () => counter.toolPending(SESSION),

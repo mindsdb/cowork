@@ -1,4 +1,4 @@
-import { submittedText } from '../../shared/claude-submit-text';
+import { submittedText, withLoneSurrogatesReplaced } from '../../shared/claude-submit-text';
 import type { TrayPart } from '../../shared/factory-contract';
 
 /*
@@ -29,10 +29,37 @@ import type { TrayPart } from '../../shared/factory-contract';
  *   text, ESC[201~. The text keeps Tab and LF. CRLF and CR become LF, and
  *   every other C0 character (ESC included), DEL and C1 are dropped, so no
  *   byte inside the paste can end it early or act as a key.
+ * - In a Claude Code tab whose box held nothing before the typing
+ *   (BoxBefore), the message's first write starts with a character that is
+ *   neither white space nor a control character, or is a paste. Claude Code
+ *   2.1.348's Down on an empty box moves focus to its footer's pill for a
+ *   background task, where a typed key or a paste goes into the box and
+ *   gives it focus back, but Enter opens the task's view (claude-screen.ts's
+ *   header, `menu`). That view takes Enter and space, and `x` there stops
+ *   the user's background shell. A leading blank or line break that the
+ *   pill took as Enter would open the view, and the words after it, as in
+ *   " x marks the spot", would go to the view as keys. So over an empty box
+ *   the message's leading white space (LEADING_BLANKS) goes nowhere: the
+ *   typed parts lose it, with the characters typedKeys drops among it, up to
+ *   the first character that isn't white space or the first paste, which
+ *   keeps its own, and a typed part it leaves empty is dropped, so a paste
+ *   can come first. A typed part keeps no control character but the line
+ *   break, so its first key is then neither white space nor a control
+ *   character. A format character that typedKeys keeps goes in as a key,
+ *   even one that Claude Code drops at submit, such as U+200B or U+00AD.
+ *   When one leads the message, the first write starts with it and keeps
+ *   the blank after it. No recording shows the pill taking such a key any
+ *   other way. The pill takes focus only from a Down at an empty box, so
+ *   after the user's draft, where a Send anyway types, the message goes
+ *   whole: its leading blanks as typed, and its leading line breaks as
+ *   Ctrl+J, which the box takes as a new line.
  * - Both kinds drop the characters that reorder or hide text: the bidi
  *   embeddings, overrides and isolates (U+202A to U+202E, U+2066 to U+2069),
  *   the direction marks (U+200E, U+200F, U+061C), and the tag characters
- *   (U+E0000 to U+E007F).
+ *   (U+E0000 to U+E007F). Each lone surrogate becomes U+FFFD before any of
+ *   that, as in the prompt Claude Code submits (claude-submit-text.ts's
+ *   withLoneSurrogatesReplaced), so a dropped character between a lone high
+ *   and a lone low surrogate never joins them into a tag character.
  * - A message whose first non-blank character is `!` or `/` is refused before
  *   anything is written. Claude Code reads either one, typed or pasted, as a
  *   shell line or a command. Only Cowork's own command to a Codex tab
@@ -153,6 +180,13 @@ export type TypingResult =
     readonly written: readonly WrittenPart[];
   };
 
+/* What the input box held before the typing: nothing, or the user's draft,
+   after which a Send anyway types (tray-send.ts's boxStartOf). Only over an
+   empty box does the message lose its leading white space. A leading
+   format character such as U+200B stays even there, as a key (module
+   header). */
+export type BoxBefore = 'empty' | 'draft';
+
 /* The step the screen is asked about: a typed part's next sub-write, which
    waits until Claude Code drew the last one (`drawn`), any other write after
    the first, or Enter. */
@@ -174,6 +208,8 @@ export interface WrittenPart {
 export interface TypeMessageInput {
   readonly parts: readonly TrayPart[];
   readonly harness: TypingHarness;
+  /* What the box held before the typing. */
+  readonly boxBefore: BoxBefore;
   readonly target: TypingTarget;
   readonly clock: TypingClock;
   /* Whether the writer's screen still allows the step, given the parts
@@ -232,9 +268,11 @@ function isHidingCharacter(code: number): boolean {
     || code === 0x200e || code === 0x200f || code === 0x061c || (code >= 0xe0000 && code <= 0xe007f);
 }
 
+/* `text` without the control characters outside `kept` and without the
+   hiding characters, its lone surrogates as U+FFFD first (module header). */
 function withoutControls(text: string, kept: ReadonlySet<string>): string {
   let out = '';
-  for (const ch of text.replace(LINE_BREAKS, CTRL_J)) {
+  for (const ch of withLoneSurrogatesReplaced(text).replace(LINE_BREAKS, CTRL_J)) {
     const code = ch.codePointAt(0)!;
     if (isHidingCharacter(code)) continue;
     if (kept.has(ch) || !(code < 0x20 || (code >= 0x7f && code <= 0x9f))) out += ch;
@@ -252,32 +290,71 @@ export function pastedText(text: string): string {
   return withoutControls(text, PASTED_KEPT);
 }
 
+/* `text` from the first character that a typing into an empty box writes:
+   without the leading run of characters that typedKeys drops or that are
+   white space (module header), and with the rest as it is. That first
+   character is neither white space nor a control character, and a format
+   character that typedKeys keeps, such as U+200B, can be it. chunksOf
+   types a first typed part from here, and send-queue.ts records a text
+   send's text from here: the sidecar finds the record by the end of the
+   prompt that carried it, so the record matches that prompt whether the
+   typing went into an empty box or after the user's draft. The sidecar
+   reads both as Claude Code submits them, so a U+200B that leads the
+   record drops out of the comparison as it does from the prompt. */
+export function fromFirstKey(text: string): string {
+  let at = 0;
+  for (const ch of text) {
+    if (typedKeys(ch).replace(LEADING_BLANKS, '') !== '') return text.slice(at);
+    at += ch.length;
+  }
+  return '';
+}
+
 interface Chunk extends WrittenPart {
   readonly data: string;
 }
 
-function chunksOf(parts: readonly TrayPart[], harness: TypingHarness): Chunk[] {
+function chunksOf(parts: readonly TrayPart[], harness: TypingHarness, boxBefore: BoxBefore): Chunk[] {
   if (harness === 'codex_tab') return codexPaste(parts);
   const chunks: Chunk[] = [];
   for (const part of parts) {
     if (part.kind === 'typed') {
-      const keys = typedKeys(part.text);
+      /* Over an empty box, until the first write, the keys lose their
+         leading white space and the characters typedKeys drops, so the
+         first key is neither white space nor a control character, and a
+         format character such as U+200B goes in as a key (module
+         header). */
+      const keys = typedKeys(boxBefore === 'empty' && chunks.length === 0 ? fromFirstKey(part.text) : part.text);
       const text = harness === 'claude_code' && ENDS_ON_PICKER_TOKEN.test(keys) ? `${keys} ` : keys;
-      if (text) chunks.push({ kind: 'typed', text, data: text });
+      if (text) chunks.push(typedChunk(text));
     } else {
       const text = pastedText(part.text);
-      if (text) chunks.push({ kind: 'pasted', text, data: PASTE_START + text + PASTE_END });
+      if (text) chunks.push(pastedChunk(text));
     }
   }
   return chunks;
+}
+
+/* The parts as typeMessage writes them in a tab of `harness` over a box
+   that held `boxBefore` (chunksOf), each with its text as the terminal
+   shows it and no paste markers. */
+export function writtenParts(parts: readonly TrayPart[], harness: TypingHarness, boxBefore: BoxBefore): WrittenPart[] {
+  return chunksOf(parts, harness, boxBefore).map(({ kind, text }) => ({ kind, text }));
+}
+
+function typedChunk(text: string): Chunk {
+  return { kind: 'typed', text, data: text };
+}
+
+function pastedChunk(text: string): Chunk {
+  return { kind: 'pasted', text, data: PASTE_START + text + PASTE_END };
 }
 
 /* A Codex tab's message as one bracketed paste (module header). */
 function codexPaste(parts: readonly TrayPart[]): Chunk[] {
   const joined = parts.map((part) => (part.kind === 'typed' ? typedKeys(part.text) : pastedText(part.text))).join('');
   if (!joined) return [];
-  const text = ENDS_ON_CODEX_LIST_TOKEN.test(joined) ? `${joined} ` : joined;
-  return [{ kind: 'pasted', text, data: PASTE_START + text + PASTE_END }];
+  return [pastedChunk(ENDS_ON_CODEX_LIST_TOKEN.test(joined) ? `${joined} ` : joined)];
 }
 
 /* Why a message can't be typed, or null when it can. The message is read as
@@ -346,9 +423,9 @@ async function waitPast(clock: TypingClock, since: number): Promise<void> {
 /* Types the message's parts into the target, then Enter, under the rules in
    this module's header. */
 export async function typeMessage({
-  parts, harness, target, clock, screenAllows, holdEnterUntil, mark = target.inputMark(), wallClock = () => new Date(), ownCommand = false,
+  parts, harness, boxBefore, target, clock, screenAllows, holdEnterUntil, mark = target.inputMark(), wallClock = () => new Date(), ownCommand = false,
 }: TypeMessageInput): Promise<TypingResult> {
-  const chunks = chunksOf(parts, harness);
+  const chunks = chunksOf(parts, harness, boxBefore);
   const refused = refusal(chunks);
   if (refused && !(refused === 'command' && ownCommand && harness === 'codex_tab')) return { kind: 'refused', reason: refused };
   const writes: Chunk[] = [...chunks];

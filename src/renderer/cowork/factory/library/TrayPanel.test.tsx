@@ -16,8 +16,9 @@ import {
 } from '../../../../shared/factory-contract';
 import type { FactorySendQueueBridge, SendQueueSnapshot } from '../../../../shared/factory-send-queue';
 import type {
-  ScreenBlocker, TrayReopenCheckIpcRequest, TrayReopenCheckOutcome, TrayReopenIpcRequest, TrayReopenOutcome, TrayReopenSendIpcRequest,
-  TrayReopenSendOutcome, TrayRetryIpcRequest, TrayRetryOutcome, TraySendIpcRequest, TraySendOutcome, TrayTransferIpcRequest,
+  InputHoldCause, ScreenBlocker, SendNowOff, TrayReopenCheckIpcRequest, TrayReopenCheckOutcome, TrayReopenIpcRequest, TrayReopenOutcome,
+  TrayReopenSendIpcRequest, TrayReopenSendOutcome, TrayRetryIpcRequest, TrayRetryOutcome, TraySendIpcRequest, TraySendOutcome,
+  TrayTransferIpcRequest,
 } from '../../../../shared/factory-tray';
 import { WORKTREE_UNREACHABLE, type WorktreeAuthority, type WorktreeCall } from '../../../../shared/factory-worktree';
 import { SUPPORTED_LOCALES, type SupportedLocale } from '../../../../shared/i18n/locales';
@@ -4472,20 +4473,24 @@ describe('a queued send in the Sent tab', () => {
     { note_id: 'n2', anchor: PART.anchor, note: null, line: 5 },
   ];
   const queued = (reason: TrayReason) => sendRow('s1', 'queued', 1, { reason, notes: NOTES });
-  function queueOf(reason: TrayReason, screen?: ScreenBlocker): SendQueueSnapshot {
+  function queueOf(reason: TrayReason, screen?: ScreenBlocker, cause?: InputHoldCause, off?: SendNowOff): SendQueueSnapshot {
     return {
       queues: [{
         sessionId: 'build-1', agentName: 'build-1', items: [{
           kind: 'tray', id: 's1', sessionId: 'build-1', agentName: 'build-1', pageId: 'pg', noteCount: 2,
-          reason: reason as never, queuedAt: QUEUED_AT, ...(screen ? { screen } : {}),
+          reason: reason as never, queuedAt: QUEUED_AT, ...(screen ? { screen } : {}), ...(cause ? { cause } : {}),
+          ...(off ? { sendNowOff: off } : {}),
         }],
       }],
       returned: [],
     };
   }
-  async function sentWith(reason: TrayReason, seed: Partial<Sidecar> = {}, screen?: ScreenBlocker, inbox = snapshot('idle')) {
+  async function sentWith(
+    reason: TrayReason, seed: Partial<Sidecar> = {}, screen?: ScreenBlocker, inbox = snapshot('idle'), cause?: InputHoldCause,
+    off?: SendNowOff,
+  ) {
     const state = sidecar({ sends: [queued(reason)], carried: { s1: [RUNS, PART] }, ...seed });
-    const queue = queueBridge(queueOf(reason, screen));
+    const queue = queueBridge(queueOf(reason, screen, cause, off));
     const view = await show({ queue: createSendQueueStore(queue.bridge), inbox });
     const panel = await openTray();
     fireEvent.click(panel.getByRole('button', { name: /^Sent/ }));
@@ -4546,6 +4551,47 @@ describe('a queued send in the Sent tab', () => {
     expect(sendNow).toHaveAccessibleDescription('Send now stays off while a permission or trust dialog is open.');
     expect(within(row()).getByText('Queued: Waits until the dialog in Build’s tab closes. Answer or close it there, or Copy as Markdown.'))
       .toBeInTheDocument();
+  });
+
+  /* The key counter held the send for a cause a clear screen can answer
+     for, so the line names Send now, which types it once the tab's screen
+     reads the box clear while the writer is idle and no key came for 5 s.
+     Text in the box, a writer not known idle or a key under 5 s old keeps
+     it off, with a line under its buttons that says why; the one for a
+     recent key names KEY_ECHO_MS in seconds. A cause it never types over
+     keeps it off with the held line, which an empty box doesn't clear, and
+     a dialog cause with no dialog on the screen says under them that Send
+     now stays off until Cowork can follow the input again. */
+  const SEND_NOW_LINE = 'Cowork can’t tell what a key left in Build’s input. If the input is empty, Send now types this. If not, use '
+    + 'Copy as Markdown.';
+  const HELD_LINE = 'Cowork can’t follow what’s in Build’s input. This types once Cowork can follow it again, as after you send a '
+    + 'message in Build’s tab. Or use Copy as Markdown.';
+  it.each([
+    ['recalled', undefined, SEND_NOW_LINE, true, null],
+    ['command', undefined, HELD_LINE, false, null],
+    ['overflow', undefined, HELD_LINE, false, null],
+    ['command', 'box_text', HELD_LINE, false, null],
+    ['dialog', undefined, HELD_LINE, false, 'Send now stays off until Cowork can follow Build’s input again.'],
+    ['recalled', 'box_text', SEND_NOW_LINE, false, 'Send now stays off while Build’s input shows text.'],
+    ['recalled', 'writer_busy', SEND_NOW_LINE, false, 'Send now stays off until Build is idle.'],
+    ['menu', 'recent_key', SEND_NOW_LINE, false, 'Send now stays off for 5 seconds after a key in Build’s tab.'],
+  ] as const)('reads an input_not_clear send the key counter held for %s, with %s, with its line and Send now', async (cause, off, line, on, offLine) => {
+    const { row } = await sentWith('input_not_clear', {}, undefined, snapshot('idle'), cause, off);
+    expect(within(row()).getByText('Queued: ' + line)).toBeInTheDocument();
+    expect(buttons(row())).toEqual(['Send now', 'Copy as Markdown', 'Edit', 'Remove']);
+    const sendNow = within(row()).getByRole('button', { name: 'Send now' });
+    expect(sendNow.hasAttribute('disabled')).toBe(!on);
+    if (offLine) {
+      const off = within(row()).getByText(offLine);
+      expect(off).toBeVisible();
+      expect(sendNow).toHaveAccessibleDescription(offLine);
+      /* A row of the send's own, right under its buttons, out of their row. */
+      expect(off.parentElement).toBe(row());
+      expect(off.previousElementSibling).toContainElement(sendNow);
+    } else {
+      expect(within(row()).queryByText(/^Send now stays off/)).toBeNull();
+      expect(sendNow).not.toHaveAccessibleDescription();
+    }
   });
 
   it('says a hold that lasts until the writer restarts, from the screen check', async () => {

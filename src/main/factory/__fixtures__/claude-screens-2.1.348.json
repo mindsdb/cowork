@@ -1,0 +1,913 @@
+{
+  "claude_code": "2.1.348",
+  "recorded": "2026-12-16",
+  "how": "A Python pty (TIOCSWINSZ, TERM=xterm-256color) ran the installed 2.1.348 binary with --model haiku --setting-sources project,local --strict-mcp-config --allowedTools 'Bash(sleep:*)' in a fresh scratch project, with the hosted tab's added variables (CLAUDE_CODE_DISABLE_AGENT_VIEW, CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD, CLAUDE_CODE_FORCE_SYNC_OUTPUT, CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN) and DISABLE_AUTOUPDATER, answering DA1 and DECRQM 2026 as xterm.js 5.5 does. Each offset is a frame end (after CSI ? 2026 l). The scratch folder's path is replaced by one of the same length.",
+  "sessions": [
+    {
+      "file": "c348-trust-keys-100x30.ansi",
+      "cols": 100,
+      "rows": 30,
+      "editor_mode": "normal",
+      "permission_mode": "auto",
+      "states": [
+        {
+          "label": "v348-trust-dialog",
+          "offset": 1430,
+          "clear": false,
+          "ready": false,
+          "note": "the folder trust dialog, with the cursor on No, exit"
+        },
+        {
+          "label": "v348-trust-yes",
+          "offset": 1568,
+          "clear": false,
+          "ready": false,
+          "note": "Down moved the cursor to Yes, I trust this folder"
+        },
+        {
+          "label": "v348-idle-after-trust",
+          "offset": 3280,
+          "clear": true,
+          "ready": false,
+          "turn": null,
+          "note": "Enter trusted the folder: an empty box under auto mode's footer, which shows no idle sign"
+        },
+        {
+          "label": "v348-down-no-panel",
+          "offset": 3360,
+          "clear": true,
+          "ready": false,
+          "turn": null,
+          "note": "Down on the empty idle box with no panel under it: only the footer's effort hint went"
+        },
+        {
+          "label": "v348-history-search",
+          "offset": 3558,
+          "clear": false,
+          "ready": false,
+          "note": "Ctrl+R's history search"
+        },
+        {
+          "label": "v348-history-search-closed",
+          "offset": 3697,
+          "clear": true,
+          "ready": false,
+          "turn": null,
+          "note": "Esc closed the history search"
+        },
+        {
+          "label": "v348-undo-draft",
+          "offset": 3801,
+          "clear": false,
+          "ready": true,
+          "note": "a typed draft"
+        },
+        {
+          "label": "v348-undo-cleared",
+          "offset": 3954,
+          "clear": true,
+          "ready": false,
+          "turn": null,
+          "note": "Ctrl+U cleared the draft: the footer offers ctrl+y to paste deleted text"
+        },
+        {
+          "label": "v348-undo-restored",
+          "offset": 4034,
+          "clear": false,
+          "ready": true,
+          "note": "Ctrl+_ put the cleared draft back"
+        },
+        {
+          "label": "v348-running-shell",
+          "offset": 9176,
+          "clear": true,
+          "ready": false,
+          "turn": "working",
+          "note": "the turn runs with a background shell: the footer offers ↓ to manage"
+        },
+        {
+          "label": "v348-idle-shell",
+          "offset": 10563,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "the turn ended with 1 shell still running: the footer offers ↓ to manage"
+        },
+        {
+          "label": "v348-pill-focused",
+          "offset": 10721,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "Down on the empty box moved focus to the footer's shell pill: enter to view tasks"
+        },
+        {
+          "label": "v348-pill-typed",
+          "offset": 10811,
+          "clear": false,
+          "ready": true,
+          "turn": "idle",
+          "note": "x typed with the pill focused went into the box, and the footer dropped the focus hint"
+        },
+        {
+          "label": "v348-pill-cleared",
+          "offset": 11064,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "Esc and Ctrl+U cleared the x"
+        },
+        {
+          "label": "v348-pill-focused-2",
+          "offset": 11177,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "Down focused the shell pill again"
+        },
+        {
+          "label": "v348-task-view",
+          "offset": 11934,
+          "clear": false,
+          "ready": false,
+          "note": "Enter on the focused pill opened the shell's task view"
+        },
+        {
+          "label": "v348-task-view-closed",
+          "offset": 13182,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "Esc closed the task view"
+        },
+        {
+          "label": "v348-history-recall",
+          "offset": 13923,
+          "clear": false,
+          "ready": true,
+          "turn": "idle",
+          "note": "Up recalled the prompt: the top rule reads History 1/1"
+        },
+        {
+          "label": "v348-history-forward",
+          "offset": 14501,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "Down went forward to the empty box"
+        },
+        {
+          "label": "v348-pill-focused-3",
+          "offset": 15945,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "a second Down focused the shell pill"
+        },
+        {
+          "label": "v348-pill-left",
+          "offset": 16058,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "Esc gave focus back to the box"
+        }
+      ]
+    },
+    {
+      "file": "c348-trust-keys-120x32.ansi",
+      "cols": 120,
+      "rows": 32,
+      "editor_mode": "normal",
+      "permission_mode": "default",
+      "states": [
+        {
+          "label": "v348m-trust-dialog",
+          "offset": 1489,
+          "clear": false,
+          "ready": false,
+          "note": "the folder trust dialog at 120x32, with the cursor on No, exit"
+        },
+        {
+          "label": "v348m-trust-yes",
+          "offset": 1627,
+          "clear": false,
+          "ready": false,
+          "note": "Down moved the cursor to Yes, I trust this folder"
+        },
+        {
+          "label": "v348m-idle-after-trust",
+          "offset": 3417,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "Enter trusted the folder: an empty box under manual mode's footer, ? for shortcuts"
+        },
+        {
+          "label": "v348m-down-no-panel",
+          "offset": 3498,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "Down on the empty idle box with no panel under it: only the footer's effort hint went"
+        },
+        {
+          "label": "v348m-history-search",
+          "offset": 3651,
+          "clear": false,
+          "ready": false,
+          "note": "Ctrl+R's history search"
+        },
+        {
+          "label": "v348m-history-search-closed",
+          "offset": 3777,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "Esc closed the history search"
+        },
+        {
+          "label": "v348m-undo-draft",
+          "offset": 3890,
+          "clear": false,
+          "ready": true,
+          "note": "a typed draft"
+        },
+        {
+          "label": "v348m-undo-cleared",
+          "offset": 4067,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "Ctrl+U cleared the draft"
+        },
+        {
+          "label": "v348m-undo-restored",
+          "offset": 4171,
+          "clear": false,
+          "ready": true,
+          "note": "Ctrl+_ put the cleared draft back"
+        },
+        {
+          "label": "v348m-running-shell",
+          "offset": 10854,
+          "clear": true,
+          "ready": false,
+          "turn": "working",
+          "note": "the turn runs with a background shell: the footer offers ↓ to manage"
+        },
+        {
+          "label": "v348m-idle-shell",
+          "offset": 12021,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "the turn ended with 1 shell still running: the footer offers ↓ to manage"
+        },
+        {
+          "label": "v348m-pill-focused",
+          "offset": 12179,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "Down on the empty box moved focus to the footer's shell pill: enter to view tasks"
+        },
+        {
+          "label": "v348m-pill-typed",
+          "offset": 12269,
+          "clear": false,
+          "ready": true,
+          "turn": "idle",
+          "note": "x typed with the pill focused went into the box"
+        },
+        {
+          "label": "v348m-task-view",
+          "offset": 13443,
+          "clear": false,
+          "ready": false,
+          "note": "Enter on the focused pill opened the shell's task view"
+        },
+        {
+          "label": "v348m-task-view-closed",
+          "offset": 14757,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "Esc closed the task view"
+        },
+        {
+          "label": "v348m-history-recall",
+          "offset": 15569,
+          "clear": false,
+          "ready": true,
+          "turn": "idle",
+          "note": "Up recalled the prompt: the top rule reads History 1/1"
+        },
+        {
+          "label": "v348m-history-forward",
+          "offset": 16195,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "Down went forward to the empty box"
+        },
+        {
+          "label": "v348m-pill-focused-3",
+          "offset": 17758,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "a second Down focused the shell pill"
+        },
+        {
+          "label": "v348m-pill-left",
+          "offset": 17871,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "Esc gave focus back to the box"
+        }
+      ]
+    },
+    {
+      "file": "c348-pill-focus-100x30.ansi",
+      "cols": 100,
+      "rows": 30,
+      "editor_mode": "normal",
+      "permission_mode": "auto",
+      "states": [
+        {
+          "label": "v348p-up-under-turn-before",
+          "offset": 5871,
+          "clear": true,
+          "ready": false,
+          "turn": "working",
+          "note": "right before Up under a running turn that queues nothing"
+        },
+        {
+          "label": "v348p-up-under-turn",
+          "offset": 6600,
+          "clear": false,
+          "ready": true,
+          "turn": "working",
+          "note": "Up recalled the prompt into the box under the running turn"
+        },
+        {
+          "label": "v348p-recall-after-turn",
+          "offset": 10287,
+          "clear": false,
+          "ready": true,
+          "turn": "idle",
+          "note": "the turn ended with the recalled prompt still in the box"
+        },
+        {
+          "label": "v348p-pill-focused",
+          "offset": 11011,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "Down moved focus to the footer's shell pill"
+        },
+        {
+          "label": "v348p-pill-typed-chunk",
+          "offset": 11135,
+          "clear": false,
+          "ready": true,
+          "turn": "idle",
+          "note": "a typed chunk of 23 characters with the pill focused went into the box"
+        },
+        {
+          "label": "v348p-pill-pasted",
+          "offset": 11982,
+          "clear": false,
+          "ready": true,
+          "turn": "idle",
+          "note": "a two-line bracketed paste with the pill focused went into the box"
+        },
+        {
+          "label": "v348p-pill-up",
+          "offset": 12798,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "Up on the focused pill gave focus back to the box and recalled nothing"
+        },
+        {
+          "label": "v348p-task-view-down",
+          "offset": 13680,
+          "clear": false,
+          "ready": false,
+          "note": "a second Down on the focused pill opened the shell's task view"
+        },
+        {
+          "label": "v348p-pill-ctrl-r",
+          "offset": 15079,
+          "clear": false,
+          "ready": false,
+          "note": "Ctrl+R on the focused pill opened the history search; an Esc 3 s later left it open"
+        },
+        {
+          "label": "v348p-search-closed-ctrl-c",
+          "offset": 15315,
+          "clear": true,
+          "ready": false,
+          "turn": "idle",
+          "note": "Ctrl+C closed the history search"
+        }
+      ]
+    }
+  ],
+  "key_draws": [
+    {
+      "file": "c348-trust-keys-100x30.ansi",
+      "cols": 100,
+      "rows": 30,
+      "editor_mode": "normal",
+      "keys": [
+        {
+          "label": "v348-k01-down",
+          "key": "down",
+          "before": 1430,
+          "after": [
+            {
+              "ms": 7,
+              "offset": 1568
+            }
+          ]
+        },
+        {
+          "label": "v348-k04-down",
+          "key": "down",
+          "before": 3280,
+          "after": [
+            {
+              "ms": 94,
+              "offset": 3360
+            }
+          ]
+        },
+        {
+          "label": "v348-k05-up",
+          "key": "up",
+          "before": 3360,
+          "after": []
+        },
+        {
+          "label": "v348-k06-ctrl_r",
+          "key": "ctrl_r",
+          "before": 3360,
+          "after": [
+            {
+              "ms": 9,
+              "offset": 3558
+            }
+          ]
+        },
+        {
+          "label": "v348-k08-ctrl_underscore",
+          "key": "ctrl_underscore",
+          "before": 3697,
+          "after": []
+        },
+        {
+          "label": "v348-k12-ctrl_underscore",
+          "key": "ctrl_underscore",
+          "before": 3954,
+          "after": [
+            {
+              "ms": 23,
+              "offset": 4034
+            },
+            {
+              "ms": 1999,
+              "offset": 4096
+            }
+          ]
+        },
+        {
+          "label": "v348-k18-down",
+          "key": "down",
+          "before": 10563,
+          "after": [
+            {
+              "ms": 12,
+              "offset": 10721
+            }
+          ]
+        },
+        {
+          "label": "v348-k24-down",
+          "key": "down",
+          "before": 11064,
+          "after": [
+            {
+              "ms": 3,
+              "offset": 11177
+            }
+          ]
+        },
+        {
+          "label": "v348-k28-up",
+          "key": "up",
+          "before": 13182,
+          "after": [
+            {
+              "ms": 28,
+              "offset": 13923
+            }
+          ]
+        },
+        {
+          "label": "v348-k29-down",
+          "key": "down",
+          "before": 13923,
+          "after": [
+            {
+              "ms": 7,
+              "offset": 14501
+            }
+          ]
+        },
+        {
+          "label": "v348-k30-up",
+          "key": "up",
+          "before": 14501,
+          "after": [
+            {
+              "ms": 17,
+              "offset": 15242
+            }
+          ]
+        },
+        {
+          "label": "v348-k31-down",
+          "key": "down",
+          "before": 15242,
+          "after": [
+            {
+              "ms": 8,
+              "offset": 15820
+            }
+          ]
+        },
+        {
+          "label": "v348-k32-down",
+          "key": "down",
+          "before": 15820,
+          "after": [
+            {
+              "ms": 7,
+              "offset": 15945
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "file": "c348-trust-keys-120x32.ansi",
+      "cols": 120,
+      "rows": 32,
+      "editor_mode": "normal",
+      "keys": [
+        {
+          "label": "v348m-k01-down",
+          "key": "down",
+          "before": 1489,
+          "after": [
+            {
+              "ms": 1,
+              "offset": 1627
+            }
+          ]
+        },
+        {
+          "label": "v348m-k04-down",
+          "key": "down",
+          "before": 3417,
+          "after": [
+            {
+              "ms": 76,
+              "offset": 3498
+            }
+          ]
+        },
+        {
+          "label": "v348m-k05-up",
+          "key": "up",
+          "before": 3498,
+          "after": []
+        },
+        {
+          "label": "v348m-k06-ctrl_r",
+          "key": "ctrl_r",
+          "before": 3498,
+          "after": [
+            {
+              "ms": 15,
+              "offset": 3651
+            }
+          ]
+        },
+        {
+          "label": "v348m-k08-ctrl_underscore",
+          "key": "ctrl_underscore",
+          "before": 3777,
+          "after": []
+        },
+        {
+          "label": "v348m-k12-ctrl_underscore",
+          "key": "ctrl_underscore",
+          "before": 4067,
+          "after": [
+            {
+              "ms": 33,
+              "offset": 4171
+            },
+            {
+              "ms": 2006,
+              "offset": 4233
+            }
+          ]
+        },
+        {
+          "label": "v348m-k18-down",
+          "key": "down",
+          "before": 12021,
+          "after": [
+            {
+              "ms": 7,
+              "offset": 12179
+            }
+          ]
+        },
+        {
+          "label": "v348m-k24-down",
+          "key": "down",
+          "before": 12524,
+          "after": [
+            {
+              "ms": 3,
+              "offset": 12637
+            }
+          ]
+        },
+        {
+          "label": "v348m-k28-up",
+          "key": "up",
+          "before": 14757,
+          "after": [
+            {
+              "ms": 147,
+              "offset": 15569
+            }
+          ]
+        },
+        {
+          "label": "v348m-k29-down",
+          "key": "down",
+          "before": 15569,
+          "after": [
+            {
+              "ms": 11,
+              "offset": 16195
+            }
+          ]
+        },
+        {
+          "label": "v348m-k30-up",
+          "key": "up",
+          "before": 16195,
+          "after": [
+            {
+              "ms": 26,
+              "offset": 17007
+            }
+          ]
+        },
+        {
+          "label": "v348m-k31-down",
+          "key": "down",
+          "before": 17007,
+          "after": [
+            {
+              "ms": 59,
+              "offset": 17633
+            }
+          ]
+        },
+        {
+          "label": "v348m-k32-down",
+          "key": "down",
+          "before": 17633,
+          "after": [
+            {
+              "ms": 16,
+              "offset": 17758
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "file": "c348-pill-focus-100x30.ansi",
+      "cols": 100,
+      "rows": 30,
+      "editor_mode": "normal",
+      "keys": [
+        {
+          "label": "v348p-k01-down",
+          "key": "down",
+          "before": 1430,
+          "after": [
+            {
+              "ms": 2,
+              "offset": 1568
+            }
+          ]
+        },
+        {
+          "label": "v348p-k07-up",
+          "key": "up",
+          "before": 5871,
+          "after": [
+            {
+              "ms": 16,
+              "offset": 6600
+            },
+            {
+              "ms": 223,
+              "offset": 7653
+            },
+            {
+              "ms": 249,
+              "offset": 7815
+            },
+            {
+              "ms": 279,
+              "offset": 7945
+            },
+            {
+              "ms": 364,
+              "offset": 8042
+            },
+            {
+              "ms": 482,
+              "offset": 8149
+            },
+            {
+              "ms": 583,
+              "offset": 8251
+            },
+            {
+              "ms": 699,
+              "offset": 8453
+            },
+            {
+              "ms": 816,
+              "offset": 8556
+            },
+            {
+              "ms": 919,
+              "offset": 8673
+            },
+            {
+              "ms": 1036,
+              "offset": 8762
+            },
+            {
+              "ms": 1154,
+              "offset": 8883
+            },
+            {
+              "ms": 1255,
+              "offset": 9008
+            },
+            {
+              "ms": 1312,
+              "offset": 10136
+            },
+            {
+              "ms": 1331,
+              "offset": 10287
+            }
+          ]
+        },
+        {
+          "label": "v348p-k08-down",
+          "key": "down",
+          "before": 10287,
+          "after": [
+            {
+              "ms": 4,
+              "offset": 10886
+            }
+          ]
+        },
+        {
+          "label": "v348p-k10-down",
+          "key": "down",
+          "before": 10886,
+          "after": [
+            {
+              "ms": 9,
+              "offset": 11011
+            }
+          ]
+        },
+        {
+          "label": "v348p-k14-down",
+          "key": "down",
+          "before": 11271,
+          "after": [
+            {
+              "ms": 3,
+              "offset": 11384
+            },
+            {
+              "ms": 2001,
+              "offset": 11416
+            }
+          ]
+        },
+        {
+          "label": "v348p-k20-down",
+          "key": "down",
+          "before": 12584,
+          "after": [
+            {
+              "ms": 7,
+              "offset": 12697
+            }
+          ]
+        },
+        {
+          "label": "v348p-k21-up",
+          "key": "up",
+          "before": 12697,
+          "after": [
+            {
+              "ms": 3,
+              "offset": 12798
+            }
+          ]
+        },
+        {
+          "label": "v348p-k24-down",
+          "key": "down",
+          "before": 12798,
+          "after": [
+            {
+              "ms": 12,
+              "offset": 12911
+            }
+          ]
+        },
+        {
+          "label": "v348p-k25-down",
+          "key": "down",
+          "before": 12911,
+          "after": [
+            {
+              "ms": 10,
+              "offset": 13680
+            },
+            {
+              "ms": 24,
+              "offset": 13744
+            },
+            {
+              "ms": 1008,
+              "offset": 13786
+            },
+            {
+              "ms": 2009,
+              "offset": 13828
+            }
+          ]
+        },
+        {
+          "label": "v348p-k28-down",
+          "key": "down",
+          "before": 14790,
+          "after": [
+            {
+              "ms": 3,
+              "offset": 14903
+            }
+          ]
+        },
+        {
+          "label": "v348p-k29-ctrl_r",
+          "key": "ctrl_r",
+          "before": 14903,
+          "after": [
+            {
+              "ms": 3,
+              "offset": 15079
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

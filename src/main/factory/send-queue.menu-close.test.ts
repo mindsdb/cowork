@@ -3,213 +3,40 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:26866' }));
 
 import {
-  ASK_OVER_TEXT_WORDS, SUGGESTION_TEXT, askOverTextScreen, fixtureScreen, inputScreen, suggestionScreen,
+  ASK_OVER_TEXT_WORDS, SUGGESTION_TEXT, askOverTextScreen, fixtureScreen, inputScreen, suggestionScreen, transcriptScreen,
 } from '../../../tests/helpers/claudeScreens';
-import { FACTORY_TRAY_NOTES_PATH, type HostedTraySendAnswer, type SendRecordWrite } from '../../shared/factory-contract';
-import type { ScreenRead, ScreenSnapshot } from './claude-screen';
+import { SESSION, createRig, typedWithin, type Rig } from '../../../tests/helpers/sendQueueRig';
+import type { ScreenSnapshot } from './claude-screen';
 import type { ClaudeHookSeen } from './cowork-hook';
-import type { SidecarTarget } from './launch-client';
-import type { InputHold, TypingTerminal } from './launcher';
-import { createRedirectCounter, type RedirectCounter, type SendContext } from './redirects';
-import {
-  createSendQueue, SEND_QUEUE_INPUT_RECHECK_MS, SEND_QUEUE_POLL_MS, type RecordAnswer, type SendQueue, type SendQueueClock,
-  type SendQueueSidecar, type SidecarAnswer,
-} from './send-queue';
-import type { TypingClock } from './terminal-typing';
-import { createTrayTyping, createTypingTurns } from './tray-send';
+import { SEND_QUEUE_INPUT_RECHECK_MS, SEND_QUEUE_POLL_MS } from './send-queue';
 
 /*
  * A Chat message queued while a menu shows in the writer's tab, through the
  * real prompt log (redirects.ts), the real tray typing and the real send
- * queue, over Claude Code's recorded screens. The user answers the
- * menu in the tab with keys other than a lone digit, Enter or Esc, and the
- * message types once the menu has closed and the box shows empty, within a
- * few of the queue's checks.
+ * queue, over Claude Code's recorded screens. The prompt log takes Cowork's
+ * writes as desktop main hands them over (the rig's coworkWrites). The user
+ * answers the menu in the tab with keys other than a lone digit, Enter or
+ * Esc, and the message types once the menu has closed and the box shows
+ * empty, within a few of the queue's checks.
  */
 
-const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
-const TARGET: SidecarTarget = { origin: 'http://127.0.0.1:47311', headers: { Authorization: 'Bearer b-1' }, generation: 'gen-1' };
-const ENTERED = '2026-12-16T15:00:01.000Z';
-const START = Date.parse('2026-12-16T15:00:00.000Z');
-const RECORD_ID = `rec_${'1'.padStart(32, '0')}`;
 const TEXT = 'hand off without a draft PR';
 const DOWN = '\x1b[B';
 const DENIED: Partial<ClaudeHookSeen> = { source: 'user', reason: 'permission_denied', via: 'terminal' };
 
-function hook(event: string, more: Partial<ClaudeHookSeen> = {}): ClaudeHookSeen {
-  return {
-    event, notificationType: null, source: null, reason: null, via: null, toolName: null, toolUseId: null, toolCall: null, agentId: null,
-    startedAt: 0, promptHead: null, ...more,
-  };
-}
-
-function json(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-}
-
-function answered<T>(value: T): SidecarAnswer<T> {
-  return { kind: 'answered', value, target: TARGET };
-}
-
-/* The writer's tab: its prompt log and tool marks are the real counter's,
-   and its screen shows `shown` until Cowork's first write, then what
-   `drawn` draws from Cowork's writes, or Cowork's words in an empty box. */
-class MenuTab implements TypingTerminal {
-  readonly harness = 'claude_code' as const;
-  readonly written: string[] = [];
-  shown: ScreenSnapshot;
-  drawn: ((written: readonly string[]) => ScreenSnapshot) | null = null;
-  constructor(private readonly counter: RedirectCounter, first: ScreenSnapshot) {
-    this.shown = first;
-  }
-  async write(data: string) { this.written.push(data); return { writtenAt: ENTERED } as const; }
-  async screen(): Promise<ScreenRead> {
-    if (this.written.length === 0) return { kind: 'read', screen: this.shown };
-    return { kind: 'read', screen: this.drawn ? this.drawn(this.written) : inputScreen(this.written.filter((data) => data !== '\r').join('')) };
-  }
-  promptInput(context: SendContext) { return this.counter.promptInput(SESSION, { ...context, permissionMode: null }); }
-  watchTakeBack() { return () => {}; }
-  watchRestore() { return () => {}; }
-  submitHeld() { return this.counter.submitHeld(SESSION); }
-  async editorMode() { return 'normal' as const; }
-  running() { return true; }
-  planGoCommand() { return null; }
-  planGoTyped() {}
-  inputMark() { return this.counter.inputMark(); }
-  typedSince(mark: number) { return this.counter.keysSince(SESSION, mark); }
-  stoppedSince(mark: number) { return this.counter.stopKeysSince(SESSION, mark); }
-  userKeysSince(mark: number) { return this.counter.userKeysSince(SESSION, mark); }
-  toolPending() { return this.counter.toolPending(SESSION); }
-  async inputHold(): Promise<InputHold | null> { return null; }
-}
-
-/* Lets the queue's promise chains run. */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 30; i += 1) await new Promise((resolve) => { setImmediate(resolve); });
-}
-
-/* The send queue's clock, whose timers run only as the test moves it on. */
-class ManualClock implements SendQueueClock {
-  at = START;
-  private timers: Array<{ readonly at: number; readonly run: () => void }> = [];
-  readonly now = () => this.at;
-  readonly wall = () => new Date(this.at);
-  readonly after = (ms: number, run: () => void) => {
-    const timer = { at: this.at + ms, run };
-    this.timers.push(timer);
-    return () => { this.timers = this.timers.filter((pending) => pending !== timer); };
-  };
-  async advance(ms: number): Promise<void> {
-    const end = this.at + ms;
-    await settle();
-    for (;;) {
-      const next = this.timers.filter((timer) => timer.at <= end).sort((a, b) => a.at - b.at)[0];
-      if (!next) break;
-      this.at = next.at;
-      this.timers = this.timers.filter((timer) => timer !== next);
-      next.run();
-      await settle();
-    }
-    this.at = end;
-    await settle();
-  }
-}
-
-/* The sidecar answers every release and record write `to_type` with the
-   writer idle, after a question the writer asked. */
-class IdleSidecar implements SendQueueSidecar {
-  private record(state: RecordAnswer['state']): RecordAnswer {
-    return {
-      state, reason: null, agentName: 'build-7', text: null, delivered: 'to_type', harness: 'claude_code', writerState: 'idle',
-      askedSincePrompt: true, recentPrompts: [],
-    };
-  }
-  async release() {
-    const answer: HostedTraySendAnswer = {
-      send_id: 'ts_1', session_id: SESSION, agent_name: 'build-7', harness: 'claude_code', delivered: 'to_type', reason: null,
-      writer_state: 'idle', parts: [], inline: true, asked_since_prompt: true, recent_prompts: [],
-    };
-    return answered(answer);
-  }
-  async deliver() { return answered('returned' as const); }
-  async editNotes() { return answered('queued' as const); }
-  async writeRecord(_id: string, body: SendRecordWrite) { return answered(this.record(body.state === 'queued' ? 'queued' : body.state)); }
-  async takeRecord() { return answered('removed' as const); }
-  async resolveRecord() { return answered('resolved' as const); }
-  async recordWords() { return answered(null); }
-  async queuedSends() { return answered({ traySends: [], records: [], returned: [] }); }
-}
-
-interface Rig {
-  readonly tab: MenuTab;
-  readonly counter: RedirectCounter;
-  readonly queue: SendQueue;
-  readonly clock: ManualClock;
-  /* A key the user pressed in the tab now. */
-  key(data: string): Promise<void>;
-  /* A hook the writer's Claude Code ran now. */
-  hook(event: string, more?: Partial<ClaudeHookSeen>): void;
-  held(): string;
-}
-
+/* The rig (tests/helpers/sendQueueRig.ts) with the tab showing the
+   recorded state `first`, or the screen `first`, after its writer's start,
+   its prompt log taking each of Cowork's writes. */
 async function rig(first: string | ScreenSnapshot): Promise<Rig> {
-  const clock = new ManualClock();
-  const counter = createRedirectCounter({
-    fetch: async () => json(200, { recorded: true }), origin: () => 'http://127.0.0.1:26866', headers: () => ({ Authorization: 'Bearer s' }),
-    now: () => new Date(clock.at), timeoutMs: 1_000,
-  });
-  const tab = new MenuTab(counter, typeof first === 'string' ? (await fixtureScreen(first)).screen : first);
-  const sidecar = new IdleSidecar();
-  let queue: SendQueue | null = null;
-  const typingClock: TypingClock = { now: () => clock.at, sleep: async (ms) => { clock.at += ms; } };
-  const typing = createTrayTyping({
-    fetch: (async (input: RequestInfo | URL) => (new URL(String(input)).pathname === FACTORY_TRAY_NOTES_PATH
-      ? json(200, { notes: [], writer: { session_id: SESSION, agent_name: 'build-7', harness: 'claude_code' }, returned: null })
-      : json(404, {}))) as typeof fetch,
-    sidecar: () => TARGET,
-    terminal: () => tab,
-    readAgent: async () => null,
-    typingTurns: createTypingTurns(),
-    clock: typingClock,
-    wallClock: () => new Date(ENTERED),
-    queue: {
-      waiting: (sessionId) => queue!.waiting(sessionId),
-      fence: () => queue!.fence(),
-      join: (send, since) => queue!.join(send, since),
-    },
-  });
-  queue = createSendQueue({
-    sidecar, storeSidecar: () => sidecar, typing, terminal: () => tab, resumable: () => false, readAgent: async () => null, clock,
-    scope: () => 'account:org', newRecordId: () => RECORD_ID, newAttemptId: () => `ra_${'1'.padStart(32, '0')}`, push: () => {},
-  });
-  counter.claudeHook(SESSION, hook('SessionStart', { source: 'startup' }));
-  const made = queue;
-  return {
-    tab, counter, queue: made, clock,
-    key: async (data) => { await counter.input(SESSION, data, { typedByCowork: false }); },
-    hook: (event, more = {}) => { counter.claudeHook(SESSION, hook(event, more)); },
-    held: () => {
-      const item = made.snapshot().queues.flatMap((items) => items.items)[0];
-      return item ? `held:${item.reason}` : 'left';
-    },
-  };
+  const made = createRig(typeof first === 'string' ? (await fixtureScreen(first)).screen : first, { coworkWrites: true });
+  made.hook('SessionStart', { source: 'startup' });
+  return made;
 }
 
 /* Queues the Chat message while the menu shows, and checks it waits. */
 async function queueWhileOpen(r: Rig): Promise<void> {
   const outcome = await r.queue.type({ sessionId: SESSION, box: 'dock', text: TEXT });
   expect(outcome).toMatchObject({ kind: 'queued', reason: 'input_not_clear' });
-}
-
-/* Moves the queue's clock on until the message types, and answers how long
-   that took, or null once `within` passed with nothing typed. */
-async function typedWithin(r: Rig, within: number): Promise<number | null> {
-  const from = r.clock.at;
-  while (r.clock.at - from < within) {
-    await r.clock.advance(SEND_QUEUE_POLL_MS / 4);
-    if (r.tab.written.includes('\r')) return r.clock.at - from;
-  }
-  return null;
 }
 
 describe('a Chat message queued while a menu shows in the tab', () => {
@@ -445,7 +272,10 @@ describe('a Chat message queued while a picker no hook reports shows in the tab'
 
 /* Claude Code 2.1.348 opens a Bash call's ask over the Chat message whose
    Enter held for that call, as a live run saw it: the box keeps the words
-   under the ask, which takes no answer until the box is sent or cleared. */
+   under the ask, which takes no answer until the box is sent or cleared.
+   Cowork's Ctrl+U goes into that box, so the prompt log cuts Cowork's words
+   at it, though the ask was open, and reads the box clear once the user
+   answered the ask. */
 describe('a Chat message typed while a tool call is on its way to its ask', () => {
   it('takes the words back out when the ask opens over them, waits again, and types once the user answered the ask', async () => {
     const r = await rig('idle-empty');
@@ -481,6 +311,77 @@ describe('a Chat message typed while a tool call is on its way to its ask', () =
       r.queue.stop();
     }
   });
+
+  /* Words wider than a row of the box at 120 columns wrap onto more rows,
+     and Claude Code's Ctrl+U deletes only the row the cursor is on, so
+     Cowork presses once for each row, however many the words take, and the
+     prompt log reads its presses as `edit`. Once the ask takes the box's
+     place, the typing says its presses emptied the box, so the log drops
+     Cowork's words and presses and reads the box clear once the user
+     answered the ask. Claude Code wraps at spaces, so five URLs of 60
+     characters take a row each, five rows for 304 characters that would
+     fill three rows of 110, and so do five long paths in 318. */
+  const TWO_ROWS = [
+    'Reply with the single word QUEUED once the build finishes, and say nothing else about the build, its logs or', 'its tests.',
+  ] as const;
+  const THREE_ROWS = [
+    TWO_ROWS[0],
+    'its tests. Then list every change the release notes name for the send queue, and name each test that covers one',
+    'of them, with the file it lives in.',
+  ] as const;
+  const URL_ROWS = [1, 2, 3, 4, 5].map((n) => `https://docs.example.com/cowork/releases/2026-12/note-${n}.html`);
+  const PATH_ROWS = [
+    'Read /home/dev/projects/cowork/src/main/factory/tray-send.test.ts,', '/home/dev/projects/cowork/src/main/factory/redirects.test.ts,',
+    '/home/dev/projects/cowork/src/main/factory/agent-stop.test.ts,', '/home/dev/projects/cowork/src/main/factory/launcher.test.ts and',
+    '/home/dev/projects/cowork/src/main/factory/send-queue.test.ts.',
+  ];
+  /* The ask's rows over the box that holds text, as tray-send.test.ts draws
+     them. */
+  const ASK_ROWS = [' Bash command', ' touch q4-ran.txt', ' Do you want to proceed?', '   1. Yes', '   2. No', '', '  Send or clear your message to answer · ctrl+s to stash', ''];
+  it.each<[string, readonly string[]]>([
+    ['two', TWO_ROWS],
+    ['three', THREE_ROWS],
+    ['five URL', URL_ROWS],
+    ['five path', PATH_ROWS],
+  ])('takes words that wrap over %s rows back out with a press for each row, and types once the user answered the ask', async (_count, rows) => {
+    const words = rows.join(' ');
+    const presses = rows.map(() => '\x15');
+    const r = await rig('idle-empty');
+    const cleared = await askOverTextScreen('cleared');
+    const shownAs = (box: string) => (box === words ? rows.join('\n') : box);
+    try {
+      r.hook('PreToolUse', { toolName: 'Bash', toolUseId: 'toolu_1' });
+      let phase: 'typing' | 'ask' | 'answered' = 'typing';
+      let enterReads = 0;
+      r.tab.drawn = (written) => {
+        const box = written.slice(Math.max(written.lastIndexOf('\r'), written.lastIndexOf('\x15')) + 1).join('');
+        if (phase === 'ask') {
+          const left = rows.slice(0, rows.length - written.filter((data) => data === '\x15').length);
+          return left.length > 0 ? transcriptScreen(ASK_ROWS, left.join('\n'), 120) : cleared;
+        }
+        /* The PermissionRequest hook comes a moment before the ask draws. */
+        if (phase === 'typing' && box === words && (enterReads += 1) === 3) {
+          r.hook('PermissionRequest', { toolName: 'Bash' });
+          phase = 'ask';
+        }
+        return inputScreen(shownAs(box), 120);
+      };
+      const outcome = await r.queue.type({ sessionId: SESSION, box: 'dock', text: words });
+      expect(outcome).toMatchObject({ kind: 'queued', reason: 'input_not_clear' });
+      expect(r.tab.written).toEqual([words, ...presses]);
+      expect(r.held()).toBe('held:input_not_clear');
+      await r.clock.advance(SEND_QUEUE_POLL_MS * 3);
+      expect(r.tab.written).toEqual([words, ...presses]);
+      await r.key('\x1b');
+      r.hook('Interrupt', DENIED);
+      phase = 'answered';
+      expect(await typedWithin(r, 3_000)).not.toBeNull();
+      expect(r.tab.written).toEqual([words, ...presses, words, '\r']);
+      expect(r.held()).toBe('left');
+    } finally {
+      r.queue.stop();
+    }
+  });
 });
 
 /* Claude Code 2.1.350 draws a prompt suggestion, dim, in the empty box after
@@ -493,7 +394,7 @@ describe("a Chat message to a Claude Code 2.1.350 tab that shows its prompt sugg
       r.hook('Stop');
       const outcome = await r.queue.type({ sessionId: SESSION, box: 'dock', text: TEXT });
       expect(outcome).not.toMatchObject({ kind: 'queued' });
-      expect(await typedWithin(r, SEND_QUEUE_POLL_MS)).not.toBeNull();
+      await r.clock.advance(SEND_QUEUE_POLL_MS);
       expect(r.tab.written.join('')).toBe(`${TEXT}\r`);
       expect(r.tab.written.join('')).not.toContain(SUGGESTION_TEXT);
       expect(r.held()).toBe('left');
@@ -512,7 +413,7 @@ describe("a Chat message to a Claude Code 2.1.350 tab that shows its prompt sugg
       expect(outcome).toMatchObject({ kind: 'queued' });
       await r.clock.advance(SEND_QUEUE_POLL_MS * 5);
       expect(r.held()).toMatch(/^held:/);
-      await r.queue.act({ action: 'send_anyway', id: RECORD_ID });
+      await r.queue.act({ action: 'send_anyway', id: r.item()!.id });
       await r.clock.advance(SEND_QUEUE_POLL_MS);
       expect(r.tab.written).toEqual([]);
       expect(r.held()).toMatch(/^held:/);

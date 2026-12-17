@@ -18,7 +18,7 @@ import type { InboxAgent, WatchCause } from '../inbox/inboxModel';
 import { trayMarkdown } from '../library/trayMarkdown';
 import { writerWatchCause } from '../library/trayModel';
 import { listTraySends } from '../library/trayRequests';
-import { NoticeLine, QueuedActions, QueuedNotesEditor, QueuedTextEditor, ReasonLine, useEditButton } from './QueuedItem';
+import { NoticeLine, OffLine, QueuedActions, QueuedNotesEditor, QueuedTextEditor, ReasonLine, useEditButton, useOffLine } from './QueuedItem';
 import { NoteResumeButton, offersNoteResume, type NoteResumeRow } from '../resume/NoteResumeButton';
 import { queuedWords } from './queueModel';
 import { queueOf, useSendQueue, type SendQueueStore } from './sendQueueStore';
@@ -92,6 +92,10 @@ function QueueRow({ item, agent, store, watchCause, resume }: {
   const [editing, setEditing] = useState<'text' | readonly TraySendRowNote[] | null>(null);
   const editButton = useEditButton(editing !== null);
   const typing = item.typing === true;
+  /* The row offers its actions while no editor is open and the item isn't
+     typing, and the line that says why Send now stays off goes with them. */
+  const offers = editing === null && !typing;
+  const off = useOffLine(agent, item.reason, item.screen, item.cause, item.sendNowOff);
   const notes = useShownNotes(item);
   const words = item.kind === 'text' ? [item.text] : notes ? queuedWords(notes) : [];
   const lineLabel = (line: number) => t('sendQueue.lineLink', { line });
@@ -119,20 +123,21 @@ function QueueRow({ item, agent, store, watchCause, resume }: {
         {words.map((said, index) => <Fragment key={index}>{index > 0 && ' '}<q>{said}</q></Fragment>)}
       </p>
       {item.kind === 'tray' && <small>{t('sendQueue.itemNotes', { count: item.noteCount })}</small>}
-      {editing === null && !typing && <div className="code-prompt-queue__actions">
-        <QueuedActions id={item.id} reason={item.reason} screen={item.screen} markdown={markdown}
-          onEdit={item.kind === 'text' && isOneOf(FIXED_LINE_BOXES, item.box) ? undefined : () => { void edit(); }}
-          editButton={editButton} />
+      {offers && <div className="code-prompt-queue__actions">
+        <QueuedActions id={item.id} reason={item.reason} screen={item.screen} cause={item.cause}
+          sendNowOff={item.sendNowOff} off={off} markdown={markdown}
+          onEdit={item.kind === 'text' && isOneOf(FIXED_LINE_BOXES, item.box) ? undefined : () => { void edit(); }} editButton={editButton} />
       </div>}
     </div>
     {typing
       ? <p className="factory-send-queue__line">{t('sendQueue.sending')}</p>
       : item.reason === 'stopped' && resume
         ? <div className="factory-send-queue__hold">
-          <ReasonLine reason={item.reason} agent={agent} watchCause={watchCause} screen={item.screen} />
+          <ReasonLine reason={item.reason} agent={agent} watchCause={watchCause} screen={item.screen} cause={item.cause} />
           <NoteResumeButton agent={resume} name={agent} size="xs" />
         </div>
-        : <ReasonLine reason={item.reason} agent={agent} watchCause={watchCause} screen={item.screen} />}
+        : <ReasonLine reason={item.reason} agent={agent} watchCause={watchCause} screen={item.screen} cause={item.cause} />}
+    {offers && <OffLine line={off} />}
     {editing === 'text' && item.kind === 'text'
       && <QueuedTextEditor id={item.id} text={item.text} agent={agent} onDone={() => setEditing(null)} />}
     {editing !== null && editing !== 'text'

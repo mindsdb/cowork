@@ -6,9 +6,13 @@ vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:2
 
 import { fixtureScreens, inputScreen, type FixtureScreen } from '../../../tests/helpers/claudeScreens';
 import {
+  KEY_KINDS, KEY_ROWS, ManualClock, OLD_MS, RELEASE_WINDOW_MS, actionCell, boxText, json, keyCells, keyMode, keyScreenDigests, settle, typeCell,
+  type KeyCell,
+} from '../../../tests/helpers/releaseGateKeysBothWays';
+import {
   FACTORY_TRAY_NOTES_PATH, FACTORY_TRAY_SEND_PATH, TRAY_HOLD_REASONS, type SendRecordWrite, type TrayHoldReason, type TrayDelivery, type HostedTraySendAnswer as TraySendAnswer,
 } from '../../shared/factory-contract';
-import type { SendQueueActionOutcome, SendTypeOutcome } from '../../shared/factory-send-queue';
+import { KEY_ECHO_MS } from '../../shared/factory-send-queue';
 import type { TraySendIpcRequest } from '../../shared/factory-tray';
 import type { ClaudeAgentRead } from './agent-stop';
 import { dialogShows, readScreenTurn, readScreenVerdict, type ScreenRead, type ScreenSnapshot, type ScreenVerdict } from './claude-screen';
@@ -16,9 +20,9 @@ import type { SidecarTarget } from './launch-client';
 import type { InputHold, TypingTerminal } from './launcher';
 import type { EditorMode, PromptInput } from './redirects';
 import {
-  createSendQueue, SEND_QUEUE_POLL_MS, type RecordAnswer, type SendQueue, type SendQueueClock, type SendQueueSidecar, type SidecarAnswer,
+  createSendQueue, SEND_QUEUE_INPUT_RECHECK_MS, SEND_QUEUE_POLL_MS, type RecordAnswer, type SendQueue, type SendQueueSidecar, type SidecarAnswer,
 } from './send-queue';
-import { PASTE_END, PASTE_START, type TypingClock } from './terminal-typing';
+import type { TypingClock } from './terminal-typing';
 import { agentListHold, createTrayTyping, createTypingTurns, screenAllowsStart, type TabScreen, type TrayTyping } from './tray-send';
 
 /*
@@ -32,8 +36,21 @@ import { agentListHold, createTrayTyping, createTypingTurns, screenAllowsStart, 
  * pickers-2.1.349.ansi recording came the same way, from that commit's
  * screen check over the recording's bytes. The head runs its own functions over the
  * same grid, and its composite rows run the real tray typing and the real
- * send queue. Every changed cell must have its reason in EXPLAINED, and no
- * row the base held for a dialog may type at the head.
+ * send queue.
+ *
+ * The key rows (tests/helpers/releaseGateKeysBothWays.ts) play the user's
+ * keys and the writer's hooks through the real key counter before a text
+ * or tray send, which the real tray typing and, where a row waits or
+ * clicks Send now, the real send queue handle. Their base column is the
+ * same module's run at 2b3ef8774 (factory-m0 before the old Down's rule,
+ * Send now's screen answer and the CLAUDE_CONFIG_DIR warning's rows), in
+ * fixtures/release-gate-base-2b3ef8774.json.
+ *
+ * Every changed cell must have its reason in EXPLAINED, and every key row
+ * that holds both ways its reason, cause and screen blocker in KEPT. No row
+ * the base held for a dialog may type at the head, nor any key row the base
+ * held for a menu, a paste, a command, a recalled line on screen or text in
+ * the box.
  * RELEASE_GATE_TABLE=<file> writes the changed cells' table for the PR body.
  */
 
@@ -110,6 +127,16 @@ interface BaseCapture {
   readonly gate: readonly { readonly mode: 'tray' | 'tray_anyway'; readonly key: string; readonly cell: string }[];
 }
 
+/* The key rows' base capture: each screen's digest (keyScreenDigests), and
+   each row's cell by the head's mode names. Its commit's queue gave no
+   cause, so the capture keeps no cause, nor the screen blocker that KEPT
+   pins at the head. */
+interface KeyBaseCapture {
+  readonly commit: string;
+  readonly screens: Readonly<Record<string, string>>;
+  readonly keys: readonly Omit<KeyCell, 'cause' | 'screen'>[];
+}
+
 /* ---- The head's typing, driven through createTrayTyping and createSendQueue ---- */
 
 /* What the agent list's last poll reads, beside the fresh read the grid's
@@ -150,7 +177,6 @@ const DIALOG_SCREENS: readonly GateScreen[] = ['bash-dialog', 'ask-dialog', 'tru
 const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
 const TARGET: SidecarTarget = { origin: 'http://127.0.0.1:47311', headers: { Authorization: 'Bearer b-1' }, generation: 'gen-1' };
 const ENTERED = '2026-12-09T15:00:01.000Z';
-const WALL = '2026-12-09T15:00:00.000Z';
 const SCOPE = 'account:org';
 const RECORD_ID = `rec_${'1'.padStart(32, '0')}`;
 const NOTES_LIST = { notes: [], writer: { session_id: SESSION, agent_name: 'build-7', harness: 'claude_code' }, returned: null };
@@ -177,20 +203,6 @@ function answered<T>(value: T): SidecarAnswer<T> {
   return { kind: 'answered', value, target: TARGET };
 }
 
-function json(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-}
-
-function boxText(written: readonly string[]): string {
-  let pastes = 0;
-  return written.slice(written.lastIndexOf('\r') + 1).map((data) => {
-    if (!data.startsWith(PASTE_START)) return data;
-    const breaks = data.slice(PASTE_START.length, -PASTE_END.length).split('\n').length - 1;
-    pastes += 1;
-    return `[Pasted text #${pastes}${breaks > 0 ? ` +${breaks} lines` : ''}]`;
-  }).join('');
-}
-
 /* A writer's tab whose screen shows the row's screen until Cowork's first
    write, then Cowork's words in an empty box. */
 class GridTerminal implements TypingTerminal {
@@ -206,6 +218,7 @@ class GridTerminal implements TypingTerminal {
     return this.first ? { kind: 'read', screen: this.first } : { kind: 'unread', reason: 'timeout' };
   }
   promptInput(): PromptInput { return this.prompt; }
+  keyAgeMs() { return Infinity; }
   watchTakeBack() { return () => {}; }
   watchRestore() { return () => {}; }
   submitHeld() { return false; }
@@ -217,6 +230,7 @@ class GridTerminal implements TypingTerminal {
   typedSince() { return false; }
   stoppedSince() { return false; }
   userKeysSince() { return false; }
+  coworkWordsPressedOut() {}
   toolPending() { return false; }
   async inputHold() { return this.held; }
 }
@@ -224,38 +238,6 @@ class GridTerminal implements TypingTerminal {
 function typingClock(): TypingClock {
   let at = 0;
   return { now: () => at, sleep: async (ms) => { at += ms; } };
-}
-
-/* Lets the queue's promise chains run. */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 30; i += 1) await new Promise((resolve) => { setImmediate(resolve); });
-}
-
-/* The send queue's clock, whose timers run only as the run moves it on. */
-class ManualClock implements SendQueueClock {
-  at = 0;
-  private timers: Array<{ readonly at: number; readonly run: () => void }> = [];
-  readonly now = () => this.at;
-  readonly wall = () => new Date(WALL);
-  readonly after = (ms: number, run: () => void) => {
-    const timer = { at: this.at + ms, run };
-    this.timers.push(timer);
-    return () => { this.timers = this.timers.filter((pending) => pending !== timer); };
-  };
-  async advance(ms: number): Promise<void> {
-    const end = this.at + ms;
-    await settle();
-    for (;;) {
-      const next = this.timers.filter((timer) => timer.at <= end).sort((a, b) => a.at - b.at)[0];
-      if (!next) break;
-      this.at = next.at;
-      this.timers = this.timers.filter((timer) => timer !== next);
-      next.run();
-      await settle();
-    }
-    this.at = end;
-    await settle();
-  }
 }
 
 /* The queue's sidecar: a release or a `queued` record write answers
@@ -378,19 +360,6 @@ function heldOf(r: Rig): string {
   return item ? `held:${item.reason}` : 'left';
 }
 
-function actionCell(outcome: SendQueueActionOutcome): string {
-  if (outcome.kind === 'queued') return `held:${outcome.reason}`;
-  if (outcome.kind === 'refused') return outcome.refusal;
-  return outcome.kind;
-}
-
-function typeCell(outcome: SendTypeOutcome): string {
-  if (outcome.kind === 'queued') return `held:${outcome.reason}`;
-  if (outcome.kind === 'refused') return outcome.refusal;
-  if (outcome.kind === 'failed') return `failed:${outcome.failure}`;
-  return outcome.kind;
-}
-
 /* `typed` once the gate let Cowork's first key through, else what held it:
    `held:<reason>`, or Send now's `dialog_open`. */
 async function runHead(row: HeadRow, screens: ReadonlyMap<string, FixtureScreen>): Promise<string> {
@@ -443,12 +412,12 @@ async function tabScreenOf(fixture: FixtureScreen): Promise<TabScreen> {
 
 /* ---- The comparison ---- */
 
-type Layer = 'agentListHold' | 'screen' | 'gate';
+type Layer = 'agentListHold' | 'screen' | 'gate' | 'keys';
 
 /* A cell's grid inputs as text: the agent read, writer state and screen
-   turn of an agentListHold row; the fixture of a screen row; and the input
+   turn of an agentListHold row; the fixture of a screen row; the input
    hold, prompt, agent read, writer state, screen and last poll of a gate
-   row. */
+   row; and the name of a key row. */
 interface CellInputs {
   readonly agent?: string;
   readonly writer?: string;
@@ -459,6 +428,7 @@ interface CellInputs {
   readonly prompt?: string;
   readonly screen?: string;
   readonly poll?: string;
+  readonly row?: string;
 }
 
 interface Cell {
@@ -468,9 +438,11 @@ interface Cell {
   readonly key: string;
   readonly base: string;
   readonly head: string;
-  /* The base held the row for a dialog: the agent list's waitingFor, or a
-     screen that shows a dialog (dialogShows) or a `dialog` blocker. */
-  readonly baseHeldForDialog: boolean;
+  /* The base held the row for what its tab shows that typing must never
+     go over: for the grid's rows, a dialog (the agent list's waitingFor, or
+     a screen that shows a dialog, as dialogShows reads it, or a `dialog`
+     blocker); for a key row, any of the row's truths (KeyTruth). */
+  readonly baseHeldForShown: boolean;
   readonly inputs: CellInputs;
 }
 
@@ -492,6 +464,15 @@ const HELD = ['held:input_not_clear', 'held:needs_you', 'held:no_input_state', '
 
 function onDialogScreen(inputs: CellInputs): boolean {
   return (DIALOG_SCREENS as readonly (string | undefined)[]).includes(inputs.screen);
+}
+
+/* The key rows' modes for a send that goes at once, and for one that goes
+   at once or that the queue's checks release. */
+const TYPE_MODES = KEY_KINDS.map((kind) => keyMode('type', kind));
+const SENDS = [...TYPE_MODES, ...KEY_KINDS.map((kind) => keyMode('release', kind))];
+
+function keyRowIn(inputs: CellInputs, rows: readonly string[]): boolean {
+  return inputs.row !== undefined && rows.includes(inputs.row);
 }
 
 const EXPLAINED: readonly Explained[] = [
@@ -525,13 +506,109 @@ const EXPLAINED: readonly Explained[] = [
     matches: (i) => i.poll === 'waiting' && i.agent !== 'waiting' && !onDialogScreen(i),
     reason: "New hold. Send now's dialog check trusts the last poll's waitingFor, up to 15 s old, and takes no fresh read, while the typing reads the list again. After the user answers a dialog, Send now answers `dialog_open` until the next poll lands.",
   },
+  {
+    layer: 'keys', modes: SENDS, bases: ['held:input_not_clear'], heads: ['typed'],
+    when: 'an old Down, the trust dialog answered with Down and Enter under the cold relay, or Ctrl+_ with nothing to undo, on an empty box with the writer idle',
+    matches: (i) => keyRowIn(i, ['old_down', 'trust_down_enter_cold', 'undo_nothing']),
+    reason: "A Down, Ctrl+N or Ctrl+_ that came KEY_ECHO_MS or more before the send's input mark holds nothing once the send's screen shows the box clear while the writer is idle, since the box would show what the key recalled by then. Each key reads on its own. The base held such a key until a confirmed submit, so under the cold relay, which logs no launch start, the trust dialog's Down held every send to the new tab.",
+  },
+  {
+    layer: 'keys', modes: SEND_NOW_MODES, bases: ['held:input_not_clear'], heads: ['typed'],
+    when: "Send now on a hold for Up, Ctrl+S, Ctrl+O or Tab, KEY_ECHO_MS after the key, on an empty box with the writer idle",
+    matches: (i) => keyRowIn(i, ['send_now_up', 'send_now_ctrl_s', 'send_now_ctrl_o', 'send_now_tab']),
+    reason: "Send now on an input_not_clear hold lets the screen answer for a cause outside SEND_NOW_HELD_CAUSES (here `recalled`, `stash`, `edit` and `menu`): it types once the screen shows the box clear, the agent list and the screen read the writer idle, and nothing came in the tab for KEY_ECHO_MS before the typing's input mark. The base kept Send now off for every hold but `no_input_state`.",
+  },
+  {
+    layer: 'keys', modes: SEND_NOW_MODES, bases: ['held:input_not_clear'], heads: ['dialog_open'],
+    when: "Send now on a hold for a dialog the writer's hooks opened",
+    matches: (i) => keyRowIn(i, ['send_now_dialog']),
+    reason: "Send now reads the key counter's `dialog` cause as an open dialog and answers `dialog_open`. The base answered with the item as it waited. Nothing types either way.",
+  },
+  {
+    layer: 'keys', modes: TYPE_MODES, bases: ['held:input_not_clear'], heads: ['typed'],
+    when: "the CLAUDE_CONFIG_DIR warning over the mode line under an empty box with the writer idle, at 83 and 120 columns",
+    matches: (i) => keyRowIn(i, ['warning_idle_83', 'warning_idle_120']),
+    reason: "The screen check leaves the warning's rows out of the footer's rows, so a MindsHub tab's idle empty box reads clear. The base counted the warning's rows with the mode line past FOOTER_ROWS_MAX and read the footer as a menu.",
+  },
+];
+
+/* The key rows that hold both ways, each with why the hold stays. Each row
+   names the cause the head's key counter gives its queued items (null for
+   an item it gave none) and, where the screen check held them, the blocker
+   they carry; every other row's items carry none. Every cell of each row
+   holds both ways. */
+interface Kept {
+  readonly causes: Readonly<Record<string, string | null>>;
+  readonly screens?: Readonly<Record<string, string>>;
+  readonly reason: string;
+}
+
+const KEPT: readonly Kept[] = [
+  {
+    causes: { down_then_ctrl_s: 'stash' },
+    reason: 'Ctrl+S may put a line aside or bring one back, which the old Down before it says nothing about. Each key reads on its own.',
+  },
+  {
+    causes: { old_down_then_fresh_up: 'recalled' },
+    reason: "Up may take a queued prompt back, so it holds at any age. Send now's screen answer may type over it.",
+  },
+  {
+    causes: { ctrl_r_search_closed: 'recalled' },
+    reason: "Ctrl+R's history search reads under its own rule, which holds the match a closed search may have left in the box, whatever its age.",
+  },
+  {
+    causes: { undo_restores_draft: 'recalled' },
+    reason: 'The box shows the draft Ctrl+_ put back, so the screen never reads the box clear, and the key holds.',
+  },
+  {
+    causes: { vim_old_down: 'vim_keys', send_now_vim_keys: 'vim_keys' },
+    reason: 'In vim mode any key since the last clean point holds (`vim_keys`), and Send now never types over it.',
+  },
+  {
+    causes: { codex_old_down: null },
+    reason: "A Codex tab's composer stands for its prompt, so the key counter gives no cause there, and the line in the composer holds the send as the user's draft. Send now types no `unsent_text` item.",
+  },
+  {
+    causes: { trust_up_enter_cold: 'recalled' },
+    reason: 'Under the cold relay no SessionStart marks the launch, so the Up that answered the trust dialog reads as a recalled Up, which holds at any age. A follow-up covers it.',
+  },
+  {
+    causes: { trust_digit_cold: null },
+    reason: "Under the cold relay no SessionStart marks the launch, so the digit that answered the trust dialog reads as the user's draft (`unsent_text`). A follow-up covers it.",
+  },
+  {
+    causes: { send_now_tab_menu_shown: 'menu' }, screens: { send_now_tab_menu_shown: 'menu' },
+    reason: "Send now's screen answer needs the screen to read the box clear, which a menu under the box never does, so the item waits with the screen's `menu` blocker.",
+  },
+  {
+    causes: { send_now_command: 'command', send_now_paste_open: 'paste_open', send_now_overflow: 'overflow' },
+    reason: "Send now never types over a cause in SEND_NOW_HELD_CAUSES: a `/` or `!` line, a paste that hasn't ended, or a log that dropped keys that may have left anything in the box.",
+  },
+  {
+    causes: { send_now_box_text: 'recalled' },
+    reason: 'The box shows the line Up recalled (`box_text`), which Send now never types over.',
+  },
+  {
+    causes: { send_now_writer_busy: 'recalled' },
+    reason: "Send now's screen answer needs the agent list and the screen to read the writer idle (`writer_busy`).",
+  },
+  {
+    causes: { send_now_recent_key: 'recalled' },
+    reason: 'Send now waits KEY_ECHO_MS after the last thing in the tab (`recent_key`), which the box may not show yet.',
+  },
+  {
+    causes: { warning_menu: null, warning_dialog: null }, screens: { warning_menu: 'menu', warning_dialog: 'dialog' },
+    reason: 'The screen check reads the menu and the dialog under the box, with or without the warning.',
+  },
 ];
 
 /* Whether a cell's value lets the typing go on: no agent-list hold, a
-   screen that allows the start or shows no dialog, or a first key typed. */
+   screen that allows the start or shows no dialog, or a first key typed,
+   at the click or before it. */
 function lets(layer: Layer, mode: string, value: string): boolean {
   if (layer === 'agentListHold') return value === 'null';
   if (layer === 'gate') return value === 'typed';
+  if (layer === 'keys') return value === 'typed' || value === 'typed_before_click';
   switch (mode) {
     case 'verdict': return value === 'clear' || value.startsWith('text:');
     case 'allowsStart': case 'allowsStartAnyway': case 'tabScreen.clear': return value === 'true';
@@ -541,9 +618,10 @@ function lets(layer: Layer, mode: string, value: string): boolean {
   }
 }
 
-/* A row the base held for a dialog that the head lets through. */
+/* A row the base held for what its tab shows (Cell.baseHeldForShown) that
+   the head lets through. */
 function lostCatch(cell: Cell): boolean {
-  return cell.baseHeldForDialog && !lets(cell.layer, cell.mode, cell.base) && lets(cell.layer, cell.mode, cell.head);
+  return cell.baseHeldForShown && !lets(cell.layer, cell.mode, cell.base) && lets(cell.layer, cell.mode, cell.head);
 }
 
 /* A row the base let through that the head holds. */
@@ -572,13 +650,32 @@ function cellText(cell: Cell): string {
   return `${cell.layer} ${cell.mode} ${cell.key}: ${cell.base} -> ${cell.head}`;
 }
 
+/* The key rows' cells as a table with a column per mode: the cell where
+   the base and the head agree, else the base's, then the head's. */
+function keyRowsTable(keyCellsOf: readonly Cell[]): string[] {
+  const modes = (['type', 'release', 'send_now'] as const).flatMap((how) => KEY_KINDS.map((kind) => keyMode(how, kind)));
+  const text = (cell: Cell | undefined) => {
+    if (!cell) return '';
+    return cell.base === cell.head ? `\`${cell.head}\`` : `\`${cell.base}\` → \`${cell.head}\``;
+  };
+  return [
+    `| Key row | ${modes.join(' | ')} |`,
+    `| --- | ${modes.map(() => '---').join(' | ')} |`,
+    ...KEY_ROWS.map((row) => `| ${row.name} | ${modes.map((mode) => text(keyCellsOf.find((cell) => cell.key === row.name && cell.mode === mode))).join(' | ')} |`),
+  ];
+}
+
 function inputsOf(row: { readonly [name in keyof CellInputs]: unknown }): CellInputs {
   return Object.fromEntries(Object.entries(row).map(([name, value]) => [name, String(value)]));
 }
 
 describe('the release gate, both ways', () => {
   const base = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'release-gate-base-f8d1bb394.json'), 'utf8')) as BaseCapture;
+  const keyBase = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'release-gate-base-2b3ef8774.json'), 'utf8')) as KeyBaseCapture;
   const cells: Cell[] = [];
+  /* The head's key cells, with the causes and screen blockers the base
+     capture has none of. */
+  const keyHead: KeyCell[] = [];
 
   it('reads the base capture of f8d1bb394 over the same grid', () => {
     expect(base.commit).toBe('f8d1bb394');
@@ -598,9 +695,9 @@ describe('the release gate, both ways', () => {
       const inputs = inputsOf({ agent: row.agent, writer: row.writer, turn: row.turn });
       const key = `${row.agent}|${row.writer}|${row.turn}`;
       const baseHeldForDialog = row.hold === 'needs_you';
-      cells.push({ layer: 'agentListHold', mode: 'check', key, base: String(row.hold), head: String(agentListHold(read, row.writer, row.turn)), baseHeldForDialog, inputs });
+      cells.push({ layer: 'agentListHold', mode: 'check', key, base: String(row.hold), head: String(agentListHold(read, row.writer, row.turn)), baseHeldForShown: baseHeldForDialog, inputs });
       /* Send now passes `working` whatever the writer's state. */
-      cells.push({ layer: 'agentListHold', mode: 'send_now', key, base: String(row.hold), head: String(agentListHold(read, 'working', row.turn)), baseHeldForDialog, inputs });
+      cells.push({ layer: 'agentListHold', mode: 'send_now', key, base: String(row.hold), head: String(agentListHold(read, 'working', row.turn)), baseHeldForShown: baseHeldForDialog, inputs });
     }
   });
 
@@ -618,18 +715,18 @@ describe('the release gate, both ways', () => {
         turn: String(readScreenTurn(fixture.screen, fixture.editorMode)),
       };
       for (const [check, value] of Object.entries(head)) {
-        cells.push({ layer: 'screen', mode: check, key: fixture.label, base: String(atBase[check as keyof typeof atBase]), head: value, baseHeldForDialog, inputs });
+        cells.push({ layer: 'screen', mode: check, key: fixture.label, base: String(atBase[check as keyof typeof atBase]), head: value, baseHeldForShown: baseHeldForDialog, inputs });
       }
       /* The head's release check reads the tab through tabScreen: Send now
          refuses on its dialog flag, and the check holds unless it reads
          clear. The base column is the same reading of the base's own
          screen check: dialogShows, and the verdict. */
       const tab = await tabScreenOf(fixture);
-      cells.push({ layer: 'screen', mode: 'tabScreen.dialog', key: fixture.label, base: String(atBase.dialogShows), head: String(tab.dialog), baseHeldForDialog, inputs });
-      cells.push({ layer: 'screen', mode: 'tabScreen.clear', key: fixture.label, base: String(atBase.verdict === 'clear'), head: String(tab.clear), baseHeldForDialog, inputs });
+      cells.push({ layer: 'screen', mode: 'tabScreen.dialog', key: fixture.label, base: String(atBase.dialogShows), head: String(tab.dialog), baseHeldForShown: baseHeldForDialog, inputs });
+      cells.push({ layer: 'screen', mode: 'tabScreen.clear', key: fixture.label, base: String(atBase.verdict === 'clear'), head: String(tab.clear), baseHeldForShown: baseHeldForDialog, inputs });
       cells.push({
         layer: 'screen', mode: 'tabScreen.blocker', key: fixture.label,
-        base: atBase.verdict.startsWith('blocked:') ? atBase.verdict.slice('blocked:'.length) : 'null', head: String(tab.blocker), baseHeldForDialog, inputs,
+        base: atBase.verdict.startsWith('blocked:') ? atBase.verdict.slice('blocked:'.length) : 'null', head: String(tab.blocker), baseHeldForShown: baseHeldForDialog, inputs,
       });
     }
   });
@@ -644,12 +741,67 @@ describe('the release gate, both ways', () => {
         const baseCell = atBase.get(gateKey(inputs))!;
         const baseHeldForDialog = baseCell.startsWith('held:') && (baseCell === 'held:needs_you' || DIALOG_SCREENS.includes(inputs.screen));
         cells.push({
-          layer: 'gate', mode, key: `${gateKey(inputs)}|poll=${poll}`, base: baseCell, head: await runHead(row, screens), baseHeldForDialog,
+          layer: 'gate', mode, key: `${gateKey(inputs)}|poll=${poll}`, base: baseCell, head: await runHead(row, screens), baseHeldForShown: baseHeldForDialog,
           inputs: inputsOf({ ...inputs, poll }),
         });
       }
     }
   }, 600_000);
+
+  it('reads the base capture of 2b3ef8774 over the same key rows and screens', async () => {
+    expect(keyBase.commit).toBe('2b3ef8774');
+    expect(keyBase.keys.map((cell) => `${cell.row}|${cell.mode}`)).toEqual(
+      KEY_ROWS.flatMap((row) => row.hows.flatMap((how) => KEY_KINDS.map((kind) => `${row.name}|${keyMode(how, kind)}`))),
+    );
+    expect(keyBase.screens).toEqual(await keyScreenDigests());
+  });
+
+  /* A `type` send and a Send now click come OLD_MS after the key, by when
+     the queue's checks read it KEY_ECHO_MS old; a release row watches past
+     the queue's input recheck; and only the recent key's click comes under
+     KEY_ECHO_MS. */
+  it('times the key rows against KEY_ECHO_MS', () => {
+    expect(OLD_MS).toBeGreaterThanOrEqual(KEY_ECHO_MS + 2 * SEND_QUEUE_POLL_MS);
+    expect(RELEASE_WINDOW_MS).toBeGreaterThanOrEqual(KEY_ECHO_MS + SEND_QUEUE_INPUT_RECHECK_MS + 2 * SEND_QUEUE_POLL_MS);
+    expect(KEY_ROWS.filter((row) => row.clickAfterMs < KEY_ECHO_MS).map((row) => row.name)).toEqual(['send_now_recent_key']);
+  });
+
+  it('runs the key rows through the real key counter, tray typing and send queue', async () => {
+    keyHead.push(...await keyCells());
+    const atBase = new Map(keyBase.keys.map((cell) => [`${cell.row}|${cell.mode}`, cell.cell]));
+    for (const cell of keyHead) {
+      const { truths } = KEY_ROWS.find((row) => row.name === cell.row)!;
+      const baseCell = atBase.get(`${cell.row}|${cell.mode}`)!;
+      cells.push({
+        layer: 'keys', mode: cell.mode, key: cell.row, base: baseCell, head: cell.cell,
+        baseHeldForShown: !lets('keys', cell.mode, baseCell) && truths.length > 0, inputs: { row: cell.row },
+      });
+    }
+  }, 120_000);
+
+  it('gives each key row that holds both ways its reason, and the cause and screen blocker the head holds it for', () => {
+    const keys = cells.filter((cell) => cell.layer === 'keys');
+    const heldBothWays = (cell: Cell) => !lets(cell.layer, cell.mode, cell.base) && !lets(cell.layer, cell.mode, cell.head);
+    const kept = KEPT.flatMap((entry) => Object.keys(entry.causes));
+    expect(keys.filter((cell) => cell.base === cell.head && heldBothWays(cell) && !kept.includes(cell.key)).map(cellText)).toEqual([]);
+    for (const entry of KEPT) {
+      const names = Object.keys(entry.causes);
+      const rows = keys.filter((cell) => names.includes(cell.key));
+      expect(rows.map((cell) => cell.key).filter((name, index, all) => all.indexOf(name) === index)).toEqual(names);
+      expect(rows.filter((cell) => !heldBothWays(cell)).map(cellText)).toEqual([]);
+      const held = keyHead.filter((cell) => names.includes(cell.row));
+      expect(held.map((cell) => `${cell.row} ${cell.mode}: ${cell.cause} ${cell.screen}`)).toEqual(
+        held.map((cell) => `${cell.row} ${cell.mode}: ${entry.causes[cell.row]} ${entry.screens?.[cell.row] ?? null}`),
+      );
+    }
+  });
+
+  /* A Send now row whose item the queue's own check typed before the
+     click typed all the same, so it lets the typing go on wherever a cell
+     reads it. */
+  it("reads a Send now row's typing before the click as typing", () => {
+    expect(lets('keys', keyMode('send_now', 'text'), 'typed_before_click')).toBe(true);
+  });
 
   it('explains every changed cell', () => {
     const changed = cells.filter((cell) => cell.base !== cell.head);
@@ -657,7 +809,7 @@ describe('the release gate, both ways', () => {
     const matched = new Map<Explained, Cell[]>();
     for (const cell of changed) for (const entry of explanationsOf(cell)) matched.set(entry, [...(matched.get(entry) ?? []), cell]);
     if (process.env.RELEASE_GATE_TABLE) {
-      const layers: Layer[] = ['agentListHold', 'screen', 'gate'];
+      const layers: Layer[] = ['agentListHold', 'screen', 'gate', 'keys'];
       const count = (pick: (cell: Cell) => boolean) => layers.map((layer) => `${layer} ${cells.filter((cell) => cell.layer === layer && pick(cell)).length}`).join(', ');
       writeFileSync(process.env.RELEASE_GATE_TABLE, [
         '| Layer | Check or mode | Base | Head | When | Cells | Effect | Reason |',
@@ -671,14 +823,32 @@ describe('the release gate, both ways', () => {
         `Changed: ${changed.length} (${count((cell) => cell.base !== cell.head)}). Unexplained: ${unexplained.length}.`,
         `New holds: ${cells.filter(newHold).length}. Lost catches: ${cells.filter(lostCatch).length}.`,
         '',
+        'Key rows that hold both ways:',
+        '',
+        '| Key rows | Head cause | Head screen blocker | Cells | Reason |',
+        '| --- | --- | --- | --- | --- |',
+        ...KEPT.map((entry) => {
+          const names = Object.keys(entry.causes);
+          const of = cells.filter((cell) => cell.layer === 'keys' && names.includes(cell.key)).length;
+          const shown = (value: string | null | undefined) => (value === null || value === undefined ? 'none' : `\`${value}\``);
+          return `| ${names.join(', ')} | ${names.map((name) => shown(entry.causes[name])).join(', ')} | ${names.map((name) => shown(entry.screens?.[name])).join(', ')} | ${of} | ${entry.reason} |`;
+        }),
+        '',
+        ...keyRowsTable(cells.filter((cell) => cell.layer === 'keys')),
+        '',
       ].join('\n'));
     }
     expect(unexplained.map(cellText)).toEqual([]);
     expect(EXPLAINED.filter((entry) => !matched.has(entry)).map((entry) => `${entry.layer} ${entry.when}`)).toEqual([]);
   });
 
-  it('types no row the base held for a dialog', () => {
+  it('types no row the base held for what its tab shows', () => {
     expect(cells.filter(lostCatch).map(cellText)).toEqual([]);
+  });
+
+  it('types no key row over what its tab shows', () => {
+    const shown = new Set(KEY_ROWS.filter((row) => row.truths.length > 0).map((row) => row.name));
+    expect(keyHead.filter((cell) => shown.has(cell.row) && lets('keys', cell.mode, cell.cell))).toEqual([]);
   });
 });
 

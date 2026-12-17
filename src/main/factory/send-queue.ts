@@ -40,18 +40,20 @@ import {
 } from '../../shared/factory-contract';
 import {
   FIXED_LINE_BOXES,
+  KEY_ECHO_MS,
   SEND_HOLD_REASONS,
   SEND_QUEUE_EDIT_HOLD_MS,
+  sendNowOverKeys,
   type QueuedItem, type ReturnedText, type SendHoldReason, type SendQueueAction, type SendQueueActionOutcome, type SendQueueSnapshot,
   type SendBoxFields, type SendQueueView, type SendRefusal, type SendReturnCause, type SendTypeOutcome, type SendTypeRequest,
 } from '../../shared/factory-send-queue';
-import type { ScreenBlocker } from '../../shared/factory-tray';
+import type { InputHoldCause, ScreenBlocker, SendNowOff } from '../../shared/factory-tray';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import type { ClaudeAgentRead } from './agent-stop';
 import type { ScreenUnread } from './claude-screen';
 import { callSidecar, readJson, type SidecarTarget } from './launch-client';
 import type { TypingTerminal } from './launcher';
-import { messageRefusal } from './terminal-typing';
+import { fromFirstKey, messageRefusal } from './terminal-typing';
 import { holdReasonOf, isRecord, parseTraySendAnswer, readRecentPrompts, type TabScreen, type TrayTyping } from './tray-send';
 
 /*
@@ -139,12 +141,29 @@ import { holdReasonOf, isRecord, parseTraySendAnswer, readRecentPrompts, type Ta
  * - Send now types a `no_input_state` item at once, whatever the writer's
  *   state. It answers `dialog_open` when the agent list's last poll shows
  *   the writer waiting on the user, the screen shows a dialog (no input box,
- *   or a dialog under it), or the sidecar answers `needs_you`, and leaves the
- *   item as it is for every other reason, which keeps Send now off. It also
- *   answers `dialog_open` for a tab that isn't Claude Code's, whose dialogs
- *   neither the screen nor the agent list sees. Desktop main's own checks
- *   still run, so a draft or a menu holds the item. Its `written` report
- *   carries `send_now`.
+ *   or a dialog under it), the writer's hooks report one, or the sidecar
+ *   answers `needs_you`. It also answers `dialog_open` for a tab that isn't
+ *   Claude Code's, whose dialogs neither the screen nor the agent list sees.
+ *   Desktop main's own checks still run, so a draft or a menu holds the
+ *   item. Its `written` report carries `send_now`.
+ * - Send now on an `input_not_clear` item the key counter held in a Claude
+ *   Code tab, for a cause outside SEND_NOW_HELD_CAUSES, whose latest check
+ *   saw no screen blocker and nothing that keeps Send now off
+ *   (sendNowOverKeys and SendNowOff, which the window reads too), types it
+ *   once this check reads the same: the screen shows the box clear with no
+ *   turn working, the agent list's last poll reads the writer idle, and
+ *   nothing came in the tab for KEY_ECHO_MS (the terminal's keyAgeMs). The
+ *   typing's own checks then read the list, the screen and the key log
+ *   again, and the screen answers for the key log's cause only while the
+ *   list's fresh read shows the writer idle and nothing came in the tab
+ *   for KEY_ECHO_MS before the typing's input mark (redirects.ts's
+ *   SendContext.screenOverKeys). Its dialogs answer `dialog_open` as above.
+ *   Anything else leaves the item queued, with what the screen showed and
+ *   what keeps Send now off. Its release and `written` report carry no
+ *   `send_now`, so the sidecar counts no redirect and holds the item while
+ *   it can't tell the writer's state.
+ * - Send now leaves the item as it is for every other reason, which keeps
+ *   it off.
  * - Send anyway types an `unsent_text` item after the user's draft.
  * - Edit changes a text send's text, or a tray send's notes, before they go.
  *   A `stopped` item keeps its reason. `edit_begin` and `edit_end` hold the
@@ -233,12 +252,15 @@ const LOCAL_HOLD_REASONS: readonly SendHoldReason[] = ['unsent_text', 'input_not
 /* Whether a hold comes from the user's own input as the prompt log reads
    it (unsent text, or a menu, a command or a paste with no screen blocker),
    which only a key in the tab clears, or the close of a dialog, whose hook
-   counts as a key (redirects.ts's claudeHook). */
+   counts as a key (redirects.ts's claudeHook), or for input_not_clear a
+   recalled key that grew old enough to show on the screen (localHold). A
+   screen blocker a later check sees ends the trust (localHold). */
 function heldByInput(reason: SendHoldReason, screen: ScreenBlocker | null): boolean {
   return reason === 'unsent_text' || (reason === 'input_not_clear' && screen === null);
 }
 /* How long a check trusts an unchanged input before it asks the sidecar
-   again, so a key the mark missed still clears the hold. */
+   again, so a key the mark missed still clears the hold. A prompt log that
+   reads clear on the check's screen ends the trust sooner (localHold). */
 export const SEND_QUEUE_INPUT_RECHECK_MS = 15_000;
 
 /* A tray send as it joins its writer's queue (tray-send.ts). */
@@ -250,6 +272,8 @@ export interface TrayJoin {
   readonly noteCount: number;
   readonly reason: SendHoldReason;
   readonly screen?: ScreenBlocker;
+  readonly cause?: InputHoldCause;
+  readonly sendNowOff?: SendNowOff;
 }
 
 /* What a send that joins after its awaits must still match, read as it
@@ -566,14 +590,20 @@ export function createSendQueueSidecar(
   };
 }
 
-/* One queued item as desktop main keeps it. `reason`, `screen` and the
-   words change as release checks and edits answer. */
+/* One queued item as desktop main keeps it. `reason`, `screen`, `cause`,
+   `sendNowOff` and the words change as release checks and edits answer. */
 interface EntryBase {
   readonly id: string;
   readonly sessionId: string;
   agentName: string;
   reason: SendHoldReason;
   screen: ScreenBlocker | null;
+  /* The key counter's cause, for an input_not_clear hold it gave in a
+     Claude Code tab. */
+  cause: InputHoldCause | null;
+  /* What the latest check read that keeps Send now off on such a hold
+     (SendNowOff). */
+  sendNowOff: SendNowOff | null;
   readonly queuedAt: string;
   /* The store the item joined in. */
   readonly scope: string | null;
@@ -582,6 +612,8 @@ interface EntryBase {
   editUntil: number | null;
   /* The unread screens already logged for the item, by reason. */
   readonly unreadLogged: Set<ScreenUnread>;
+  /* The key counter's causes already logged for the item (logCause). */
+  readonly causesLogged: Set<InputHoldCause>;
   /* The user's input mark taken before the typing that last held the item
      for its own input (unsent text, a menu, a command or a paste), and when,
      on the queue's clock; or null. While no key went in since, the input
@@ -630,7 +662,8 @@ interface Typing {
 
 /* How a release check came out:
    - `typed`: Enter went in, and the item left the queue.
-   - `held`: the item waits, with its reason and blocker.
+   - `held`: the item waits, with its reason, blocker, the key counter's
+     cause and what keeps Send now off.
    - `left`: the item left the queue unsent (its terminal is gone, the
      typing stopped after Cowork's first key, or the sidecar no longer holds
      it queued).
@@ -638,14 +671,24 @@ interface Typing {
    - `unavailable`: no sidecar answered, and the item waits as it was. */
 type Released =
   | { readonly kind: 'typed'; readonly state: 'typed' | 'next_step' }
-  | { readonly kind: 'held'; readonly reason: SendHoldReason; readonly screen: ScreenBlocker | null }
+  | {
+    readonly kind: 'held'; readonly reason: SendHoldReason; readonly screen: ScreenBlocker | null; readonly cause: InputHoldCause | null;
+    readonly sendNowOff: SendNowOff | null;
+  }
   | { readonly kind: 'left' }
   | { readonly kind: 'dialog' }
   | { readonly kind: 'unavailable' };
 
 /* Which action released the item: the head's release check, or the user's
-   Send now or Send anyway on the item it names. */
-type ReleaseMode = 'check' | 'send_now' | 'send_anyway';
+   Send now on a no_input_state item (`send_now`) or on an input_not_clear
+   item the key counter held (`send_now_over_keys`), or Send anyway, on the
+   item it names. */
+type ReleaseMode = 'check' | 'send_now' | 'send_now_over_keys' | 'send_anyway';
+
+/* The user's Send now, which never types while a dialog shows. */
+function sendsNow(mode: ReleaseMode): boolean {
+  return mode === 'send_now' || mode === 'send_now_over_keys';
+}
 
 const LEFT: Released = { kind: 'left' };
 const DIALOG: Released = { kind: 'dialog' };
@@ -689,10 +732,15 @@ export function textRefusal(text: string): Extract<SendRefusal, 'command' | 'emp
   return Array.from(text).length > SEND_RECORD_TEXT_MAX_CHARS ? 'too_long' : null;
 }
 
-/* Send now's dialog: the sidecar's `needs_you`, or the screen check's
-   `dialog` blocker. */
-function showsDialog(reason: SendHoldReason, screen: ScreenBlocker | null): boolean {
-  return reason === 'needs_you' || screen === 'dialog';
+/* Send now's dialog: the sidecar's `needs_you`, the screen check's
+   `dialog` blocker, or the key counter's `dialog` cause on an
+   input_not_clear hold. That cause comes from a dialog the writer's hooks
+   reported open, and also from a key the counter can't follow inside a
+   dialog (redirects.ts's readDialogKey, through makeDirty with `dialog`),
+   which lasts until Cowork can follow the input again, as after the user
+   sends a message in the tab, even once the dialog closed. */
+function showsDialog(reason: SendHoldReason, screen: ScreenBlocker | null, cause: InputHoldCause | null): boolean {
+  return reason === 'needs_you' || screen === 'dialog' || (reason === 'input_not_clear' && cause === 'dialog');
 }
 
 export function createSendQueue(deps: SendQueueDeps): SendQueue {
@@ -739,15 +787,17 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
 
   function viewOf(entry: Entry): QueuedItem {
     const screen = entry.screen === null ? {} : { screen: entry.screen };
+    const cause = entry.cause === null ? {} : { cause: entry.cause };
+    const off = entry.sendNowOff === null ? {} : { sendNowOff: entry.sendNowOff };
     const typing = entry.typing ? { typing: true } : {};
     return entry.kind === 'tray'
       ? {
         kind: 'tray', id: entry.id, sessionId: entry.sessionId, agentName: entry.agentName, pageId: entry.pageId,
-        noteCount: entry.noteCount, reason: entry.reason, queuedAt: entry.queuedAt, ...screen, ...typing,
+        noteCount: entry.noteCount, reason: entry.reason, queuedAt: entry.queuedAt, ...screen, ...cause, ...off, ...typing,
       }
       : {
         kind: 'text', id: entry.id, sessionId: entry.sessionId, agentName: entry.agentName, box: entry.box, text: entry.text,
-        reason: entry.reason, queuedAt: entry.queuedAt, ...screen, ...typing,
+        reason: entry.reason, queuedAt: entry.queuedAt, ...screen, ...cause, ...off, ...typing,
       };
   }
 
@@ -776,6 +826,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     const entries = queues.get(entry.sessionId) ?? [];
     entries.push(entry);
     queues.set(entry.sessionId, entries);
+    logCause(entry);
     changed();
     schedule();
   }
@@ -790,13 +841,26 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     changed();
   }
 
-  /* Gives the entry its newest hold reason and blocker, and pushes only a
-     change. */
-  function update(entry: Entry, reason: SendHoldReason, screen: ScreenBlocker | null): void {
-    if (entry.reason === reason && entry.screen === screen) return;
+  /* Gives the entry its newest hold reason, blocker, key counter's cause and
+     what keeps Send now off, and pushes only a change. */
+  function update(
+    entry: Entry, reason: SendHoldReason, screen: ScreenBlocker | null, cause: InputHoldCause | null, off: SendNowOff | null,
+  ): void {
+    if (entry.reason === reason && entry.screen === screen && entry.cause === cause && entry.sendNowOff === off) return;
     entry.reason = reason;
     entry.screen = screen;
+    entry.cause = cause;
+    entry.sendNowOff = off;
+    logCause(entry);
     if (holds(entry)) changed();
+  }
+
+  /* Logs the key counter's cause of an input_not_clear hold, once per item
+     and cause, so a hold that stays names its cause at the default level. */
+  function logCause(entry: Entry): void {
+    if (entry.reason !== 'input_not_clear' || entry.cause === null || entry.causesLogged.has(entry.cause)) return;
+    entry.causesLogged.add(entry.cause);
+    diagnostic(LOGGER, 'WARNING', `factory_send_queue_input_not_clear_${entry.cause}`, { session_id: entry.sessionId });
   }
 
   /* Puts a text send's words back on their way to their box, in the store
@@ -860,8 +924,8 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
   }
 
   /* The head item's release check, in the session's turn, under the module
-     header's rules. A held head's reason and blocker go to every item behind
-     it. */
+     header's rules. A held head's reason, blocker, cause and what keeps
+     Send now off go to every item behind it. */
   function checkHead(sessionId: string): void {
     void exclusive(sessionId, async () => {
       const entries = queues.get(sessionId);
@@ -869,7 +933,9 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       if (!entries || !head || stopped || head.scope !== deps.scope() || !deps.terminal(sessionId) || editHeld(entries)) return;
       const released = await release(head, 'check');
       if (released.kind !== 'held') return;
-      for (const entry of (queues.get(sessionId) ?? []).slice(1)) update(entry, released.reason, released.screen);
+      for (const entry of (queues.get(sessionId) ?? []).slice(1)) {
+        update(entry, released.reason, released.screen, released.cause, released.sendNowOff);
+      }
     }).catch(() => diagnostic(LOGGER, 'WARNING', 'factory_send_queue_check_failed'));
   }
 
@@ -905,11 +971,17 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
   }
 
   /* The body of a `queued` record write: the first write, a release check
-     or an Edit. A kept card's record carries the card and its line's
-     decision instead of text: the sidecar builds the line. */
+     or an Edit. The record keeps the text from its first key over an empty
+     box (terminal-typing.ts's fromFirstKey), since the sidecar finds it at
+     the end of the prompt that carried it, and over an empty box no white
+     space before that key reaches that prompt. That first key is neither
+     white space nor a control character: a leading format character such
+     as U+200B goes in as a key, so the record keeps it. A kept card's
+     record carries the card and its line's decision instead of text: the
+     sidecar builds the line. */
   function queuedWrite(entry: TextEntry, screen: TrayScreenRead | null, sendNow: boolean, retry = false): SendRecordWrite {
     return {
-      state: 'queued', session_id: entry.sessionId, box: entry.box, text: entry.box === 'kept_ask' ? null : entry.text, reason: null, screen,
+      state: 'queued', session_id: entry.sessionId, box: entry.box, text: entry.box === 'kept_ask' ? null : fromFirstKey(entry.text), reason: null, screen,
       send_now: sendNow, entered_at: null, retry,
       ...(entry.box === 'mail_delivery' ? { mail_batch_id: entry.mailBatchId } : {}),
       ...(entry.box === 'sign_off_delivery' || entry.box === 'plan_delivery' ? { ask_id: entry.askId } : {}),
@@ -1024,51 +1096,131 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     diagnostic(LOGGER, 'WARNING', `factory_send_queue_screen_unread_${unread}`);
   }
 
+  /* Whether the prompt log reads clear on a check's screen, which was read
+     after `readFrom` on the queue's clock, with the box clear while the
+     writer is idle: the screen reads the turn idle, or can't tell while the
+     agent list's last poll reads the writer idle, as under auto mode's
+     footer, which shows no idle sign (tray-send.ts's typeInto reads the
+     sidecar's answer there). A recalled key that held the item as
+     input_not_clear clears it once it is old enough to show on such a
+     screen (KEY_ECHO_MS), with no key in the tab to mark it. */
+  async function clearOnScreen(entry: Entry, terminal: TypingTerminal, screen: TabScreen, readFrom: number): Promise<boolean> {
+    if (!screen.clear) return false;
+    const idle = screen.turn === null ? (await deps.readAgent(entry.sessionId, false))?.status === 'idle' : screen.turn.turn === 'idle';
+    if (!idle) return false;
+    /* A Codex tab's composer stands for its prompt (localHold). */
+    if (terminal.harness === 'codex_tab') return true;
+    const input = terminal.promptInput({
+      askedSincePrompt: false, editorMode: await terminal.editorMode(), screenIdleClear: true, screenGated: true,
+      sinceMarkMs: deps.clock.now() - readFrom, recentPrompts: [],
+    });
+    return input.kind === 'clear';
+  }
+
+  /* What a check read that keeps Send now off on an input_not_clear hold,
+     on the terms the typing lets the screen answer for it (tray-send.ts's
+     typeInto): text in the box; a writer not known to be idle, unless the
+     agent list's last poll reads it idle and the screen doesn't read its
+     turn working, since the typing needs the list's fresh read idle; or
+     something in the tab less than KEY_ECHO_MS ago, which the typing's read
+     of the key log holds. A check that comes KEY_ECHO_MS after that turns
+     Send now back on. Where the screen can't tell the turn, the typing also
+     needs the sidecar's answer to read the writer idle, which no check
+     reads, so a click there can still hold the item with writer_busy until
+     the next check turns Send now back on. */
+  async function sendNowOffAt(entry: Entry, screen: TabScreen, terminal: TypingTerminal): Promise<SendNowOff | null> {
+    if (screen.boxText) return 'box_text';
+    const idle = screen.turn?.turn !== 'working' && (await deps.readAgent(entry.sessionId, false))?.status === 'idle';
+    if (!idle) return 'writer_busy';
+    return terminal.keyAgeMs() < KEY_ECHO_MS ? 'recent_key' : null;
+  }
+
   /* Desktop main's own checks for a head they held, with no sidecar call:
      factory-m0's hold on the input, then the screen, which must read clear.
      The prompt's draft names the reason the screen holds it for. Null once
-     they pass. */
-  async function localHold(entry: Entry, screen: TabScreen): Promise<Extract<Released, { kind: 'held' }> | null> {
+     they pass. A hold on the user's input stands with no key since, until
+     SEND_QUEUE_INPUT_RECHECK_MS, or for input_not_clear until the prompt log
+     reads clear on the screen read after `readFrom`; an input_not_clear
+     hold takes that read's blocker and, for a hold the key counter gave a
+     cause, what keeps Send now off, so Send now goes off under a menu that
+     opened since. A Codex tab's composer stands for its prompt, so only a
+     Claude Code tab's hold carries the key counter's cause here. */
+  async function localHold(entry: Entry, screen: TabScreen, readFrom: number): Promise<Extract<Released, { kind: 'held' }> | null> {
     const terminal = deps.terminal(entry.sessionId);
     if (!terminal) return null;
     const inputHold = await terminal.inputHold();
-    if (inputHold) return { kind: 'held', reason: inputHold === 'writer_paused' ? 'writer_paused' : 'input_not_clear', screen: null };
+    if (inputHold) {
+      return { kind: 'held', reason: inputHold === 'writer_paused' ? 'writer_paused' : 'input_not_clear', screen: null, cause: null, sendNowOff: null };
+    }
     const held = entry.heldInput;
     if (held && heldByInput(entry.reason, entry.screen) && !terminal.typedSince(held.mark)
-      && deps.clock.now() - held.at < SEND_QUEUE_INPUT_RECHECK_MS) {
-      return { kind: 'held', reason: entry.reason, screen: entry.screen };
+      && deps.clock.now() - held.at < SEND_QUEUE_INPUT_RECHECK_MS
+      && !(entry.reason === 'input_not_clear' && await clearOnScreen(entry, terminal, screen, readFrom))) {
+      if (entry.reason !== 'input_not_clear') return { kind: 'held', reason: entry.reason, screen: entry.screen, cause: entry.cause, sendNowOff: null };
+      const sendNowOff = entry.cause === null ? null : await sendNowOffAt(entry, screen, terminal);
+      return { kind: 'held', reason: entry.reason, screen: screen.blocker, cause: entry.cause, sendNowOff };
     }
     if (screen.clear) return null;
     /* A Codex tab's composer stands for its prompt: a screen that reads
        neither clear nor blocked shows the user's text (tray-send.ts, step 4). */
     if (terminal.harness === 'codex_tab') {
-      return screen.blocker === null ? { kind: 'held', reason: 'unsent_text', screen: null } : { kind: 'held', reason: 'input_not_clear', screen: screen.blocker };
+      return screen.blocker === null
+        ? { kind: 'held', reason: 'unsent_text', screen: null, cause: null, sendNowOff: null }
+        : { kind: 'held', reason: 'input_not_clear', screen: screen.blocker, cause: null, sendNowOff: null };
     }
     const input = terminal.promptInput({
-      askedSincePrompt: false, editorMode: await terminal.editorMode(), screenIdleClear: false, screenGated: true, recentPrompts: [],
+      askedSincePrompt: false, editorMode: await terminal.editorMode(), screenIdleClear: false, screenGated: true, sinceMarkMs: null,
+      recentPrompts: [],
     });
-    return input.kind === 'draft' ? { kind: 'held', reason: 'unsent_text', screen: null } : { kind: 'held', reason: 'input_not_clear', screen: screen.blocker };
+    if (input.kind === 'draft') return { kind: 'held', reason: 'unsent_text', screen: null, cause: null, sendNowOff: null };
+    if (input.kind !== 'not_clear') return { kind: 'held', reason: 'input_not_clear', screen: screen.blocker, cause: null, sendNowOff: null };
+    return { kind: 'held', reason: 'input_not_clear', screen: screen.blocker, cause: input.cause, sendNowOff: await sendNowOffAt(entry, screen, terminal) };
+  }
+
+  /* Send now on an input_not_clear hold types only where this check reads
+     nothing that keeps Send now off (sendNowOffAt) and the screen reads
+     the box clear. Otherwise the item waits with the blocker the screen
+     shows and what keeps Send now off, which turns the window's Send now
+     off. Null once the checks pass, and the typing reads the list, the
+     screen and the key log again (tray-send.ts's typeInto), or for a gone
+     terminal, which the release answers. */
+  async function overKeysHold(entry: Entry, screen: TabScreen): Promise<Extract<Released, { kind: 'held' }> | null> {
+    const terminal = deps.terminal(entry.sessionId);
+    if (!terminal) return null;
+    const off = await sendNowOffAt(entry, screen, terminal);
+    if (screen.clear && off === null) return null;
+    return { kind: 'held', reason: 'input_not_clear', screen: screen.blocker, cause: entry.cause, sendNowOff: off };
   }
 
   /* An item's release check under the module header's rules. */
   async function release(entry: Entry, mode: ReleaseMode): Promise<Released> {
     if (!holds(entry)) return LEFT;
-    const sendNow = mode === 'send_now';
+    /* Before the screen read, so a key's age on that read counts from here
+       (localHold). */
+    const readFrom = deps.clock.now();
     let screen = await deps.typing.screen(entry.sessionId);
     logUnread(entry, screen.unread);
     /* Send now never types while a dialog shows. */
-    if (sendNow && (screen.dialog || await waitsOnUser(entry.sessionId))) return DIALOG;
+    if (sendsNow(mode) && (screen.dialog || await waitsOnUser(entry.sessionId))) return DIALOG;
     if (!holds(entry)) return LEFT;
+    if (mode === 'send_now_over_keys') {
+      const held = await overKeysHold(entry, screen);
+      if (!holds(entry)) return LEFT;
+      if (held) {
+        update(entry, held.reason, held.screen, held.cause, held.sendNowOff);
+        return held;
+      }
+    }
     if (mode === 'check' && await listBehindScreen(entry, screen)) {
       await deps.readAgent(entry.sessionId, true);
       if (!holds(entry)) return LEFT;
       screen = await deps.typing.screen(entry.sessionId);
     }
     if (mode === 'check' && LOCAL_HOLD_REASONS.includes(entry.reason)) {
-      const held = await localHold(entry, screen);
+      const held = await localHold(entry, screen, readFrom);
       if (!holds(entry)) return LEFT;
       if (held) {
-        update(entry, held.reason, held.screen);
+        update(entry, held.reason, held.screen, held.cause, held.sendNowOff);
         return held;
       }
     }
@@ -1125,8 +1277,8 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
        typing that found no terminal, with the record still open, keeps the
        item for agentEnded to decide. */
     if (!recordClosed && !deps.terminal(entry.sessionId)) {
-      update(entry, 'stopped', null);
-      return { kind: 'held', reason: 'stopped', screen: null };
+      update(entry, 'stopped', null, null, null);
+      return { kind: 'held', reason: 'stopped', screen: null, cause: null, sendNowOff: null };
     }
     leave(entry);
     if (recordClosed) giveBack(entry, 'agent_ended');
@@ -1175,11 +1327,12 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     }
     if (answer.delivered === 'queued') {
       const reason = holdReasonOf(answer.reason) ?? entry.reason;
-      update(entry, reason, null);
-      return sendNow && reason === 'needs_you' ? DIALOG : { kind: 'held', reason, screen: null };
+      update(entry, reason, null, null, null);
+      return sendsNow(mode) && reason === 'needs_you' ? DIALOG : { kind: 'held', reason, screen: null, cause: null, sendNowOff: null };
     }
     const { result: outcome, typing } = await typeAs(entry, (cancelled, writing) => deps.typing.typeTray({
-      answer, target: answered.target, pageId: entry.pageId, sendAnyway: mode === 'send_anyway', sendNow, postedAt, cancelled, writing,
+      answer, target: answered.target, pageId: entry.pageId, sendAnyway: mode === 'send_anyway', sendNow,
+      screenOverKeys: mode === 'send_now_over_keys', postedAt, cancelled, writing,
     }));
     if (outcome.kind === 'typed') {
       if (outcome.state === 'read') return UNAVAILABLE;
@@ -1196,8 +1349,11 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     switch (outcome.kind) {
       case 'queued': {
         const screen = outcome.screen ?? null;
-        update(entry, outcome.reason, screen);
-        return sendNow && showsDialog(outcome.reason, screen) ? DIALOG : { kind: 'held', reason: outcome.reason, screen };
+        const cause = outcome.cause ?? null;
+        const sendNowOff = outcome.sendNowOff ?? null;
+        update(entry, outcome.reason, screen, cause, sendNowOff);
+        return sendsNow(mode) && showsDialog(outcome.reason, screen, cause)
+          ? DIALOG : { kind: 'held', reason: outcome.reason, screen, cause, sendNowOff };
       }
       /* The sidecar returned the notes to the tray, as for a terminal
          gone before Cowork's first key: the item leaves. */
@@ -1254,8 +1410,8 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     }
     if (answer.delivered === 'queued') {
       const reason = recordHoldOf(answer.reason) ?? entry.reason;
-      update(entry, reason, null);
-      return sendNow && reason === 'needs_you' ? DIALOG : { kind: 'held', reason, screen: null };
+      update(entry, reason, null, null, null);
+      return sendsNow(mode) && reason === 'needs_you' ? DIALOG : { kind: 'held', reason, screen: null, cause: null, sendNowOff: null };
     }
     /* A kept card's record answered with no line to type: nothing types,
        and the record closes, so the card takes another click. */
@@ -1265,7 +1421,8 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       return LEFT;
     }
     const { result, typing } = await typeAs(entry, (cancelled, writing) => typeText(
-      entry, answer, answered.target, { sendAnyway: mode === 'send_anyway', sendNow, cancelled, writing }, postedAt,
+      entry, answer, answered.target,
+      { sendAnyway: mode === 'send_anyway', sendNow, screenOverKeys: mode === 'send_now_over_keys', cancelled, writing }, postedAt,
     ));
     if (result.kind === 'typed') {
       leave(entry);
@@ -1282,11 +1439,14 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     switch (result.kind) {
       case 'held': {
         const screen = result.screen ?? null;
-        update(entry, result.reason, screen);
-        return sendNow && showsDialog(result.reason, screen) ? DIALOG : { kind: 'held', reason: result.reason, screen };
+        const cause = result.cause ?? null;
+        const sendNowOff = result.sendNowOff ?? null;
+        update(entry, result.reason, screen, cause, sendNowOff);
+        return sendsNow(mode) && showsDialog(result.reason, screen, cause)
+          ? DIALOG : { kind: 'held', reason: result.reason, screen, cause, sendNowOff };
       }
       case 'not_typed':
-        return { kind: 'held', reason: entry.reason, screen: entry.screen };
+        return { kind: 'held', reason: entry.reason, screen: entry.screen, cause: entry.cause, sendNowOff: entry.sendNowOff };
       case 'tab_gone':
         return terminalGone(entry, false);
       case 'stopped':
@@ -1299,12 +1459,17 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
 
   function typeText(
     entry: TextEntry, answer: RecordAnswer, target: SidecarTarget,
-    how: { readonly sendAnyway: boolean; readonly sendNow: boolean; readonly cancelled: () => boolean; readonly writing?: () => void }, postedAt: number,
+    how: {
+      readonly sendAnyway: boolean; readonly sendNow: boolean; readonly screenOverKeys: boolean; readonly cancelled: () => boolean;
+      readonly writing?: () => void;
+    },
+    postedAt: number,
   ) {
     return deps.typing.typeText({
       recordId: entry.id, sessionId: entry.sessionId, agentName: entry.agentName, text: entry.text, harness: answer.harness,
       writerState: answer.writerState, askedSincePrompt: answer.askedSincePrompt, recentPrompts: answer.recentPrompts,
-      sendAnyway: how.sendAnyway, sendNow: how.sendNow, target, postedAt, cancelled: how.cancelled, writing: how.writing,
+      sendAnyway: how.sendAnyway, sendNow: how.sendNow, screenOverKeys: how.screenOverKeys, target, postedAt, cancelled: how.cancelled,
+      writing: how.writing,
       ...(entry.box === 'plan_delivery' && entry.line === 'plan_approved' && { planGo: true }),
     });
   }
@@ -1321,7 +1486,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
 
   /* The item as it waits, for an action that types nothing. */
   function stillQueued(entry: Entry): SendQueueActionOutcome {
-    return actionOutcome({ kind: 'held', reason: entry.reason, screen: entry.screen });
+    return actionOutcome({ kind: 'held', reason: entry.reason, screen: entry.screen, cause: entry.cause, sendNowOff: entry.sendNowOff });
   }
 
   /* A text send the store or the writer changed under (the join fence):
@@ -1360,8 +1525,8 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     /* The request's session, box and text, with what its box carries. */
     const entry: TextEntry = {
       ...request, kind: 'text', id, agentName: '',
-      reason: 'no_input_state', screen: null, queuedAt: deps.clock.wall().toISOString(), scope: since.scope, editUntil: null,
-      unreadLogged: new Set(), heldInput: null, typing: false,
+      reason: 'no_input_state', screen: null, cause: null, sendNowOff: null, queuedAt: deps.clock.wall().toISOString(), scope: since.scope,
+      editUntil: null, unreadLogged: new Set(), causesLogged: new Set(), heldInput: null, typing: false,
     };
     const postedAt = deps.clock.now();
     if (isOneOf(FIXED_LINE_BOXES, entry.box) && (stopped || broken(since, entry.sessionId))) return TYPE_UNAVAILABLE;
@@ -1417,7 +1582,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       return TYPE_UNAVAILABLE;
     }
     const result = await typeText(entry, answer, answered.target, {
-      sendAnyway: false, sendNow: false, cancelled: () => broken(since, request.sessionId) !== null,
+      sendAnyway: false, sendNow: false, screenOverKeys: false, cancelled: () => broken(since, request.sessionId) !== null,
     }, postedAt);
     if (result.kind === 'typed') {
       await recordWritten(entry, result.enteredAt, false, result.state);
@@ -1434,6 +1599,8 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
         if (result.kind === 'held') {
           entry.reason = result.reason;
           entry.screen = result.screen ?? null;
+          entry.cause = result.cause ?? null;
+          entry.sendNowOff = result.sendNowOff ?? null;
         }
         add(entry);
         return entry.screen === null ? { kind: 'queued', ...named, reason: entry.reason } : { kind: 'queued', ...named, reason: entry.reason, screen: entry.screen };
@@ -1462,15 +1629,23 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
     if (!holds(entry) || entry.scope !== deps.scope()) return NOT_QUEUED;
     switch (action.action) {
       case 'send_now': {
-        if (entry.reason === 'needs_you') return DIALOG_OPEN;
-        /* Send now is off for every other reason but `no_input_state`, and
-           types nothing into a tab whose terminal is gone. */
+        if (showsDialog(entry.reason, entry.screen, entry.cause)) return DIALOG_OPEN;
+        /* Send now types nothing into a tab whose terminal is gone. */
         const terminal = deps.terminal(entry.sessionId);
-        if (entry.reason !== 'no_input_state' || !terminal) return stillQueued(entry);
-        /* The agent list sees no other harness's dialogs, and no answer
-           says the sidecar watches the tab in full. */
-        if (terminal.harness !== 'claude_code') return DIALOG_OPEN;
-        return actionOutcome(await release(entry, 'send_now'));
+        if (!terminal) return stillQueued(entry);
+        if (entry.reason === 'no_input_state') {
+          /* The agent list sees no other harness's dialogs, and no answer
+             says the sidecar watches the tab in full. */
+          if (terminal.harness !== 'claude_code') return DIALOG_OPEN;
+          return actionOutcome(await release(entry, 'send_now'));
+        }
+        /* Send now is off for every other reason but an input_not_clear hold
+           the screen can answer for, which only a Claude Code tab's key
+           counter gives; a Codex tab's composer stands for its prompt. */
+        if (!sendNowOverKeys(entry.reason, entry.screen, entry.cause, entry.sendNowOff) || terminal.harness !== 'claude_code') {
+          return stillQueued(entry);
+        }
+        return actionOutcome(await release(entry, 'send_now_over_keys'));
       }
       case 'send_anyway':
         if (entry.reason !== 'unsent_text') return stillQueued(entry);
@@ -1719,14 +1894,14 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
       if (stopped) return;
       const known = find(send.sendId);
       if (known) {
-        update(known, send.reason, send.screen ?? null);
+        update(known, send.reason, send.screen ?? null, send.cause ?? null, send.sendNowOff ?? null);
         return;
       }
       const entry: TrayEntry = {
         kind: 'tray', id: send.sendId, sessionId: send.sessionId, agentName: send.agentName, pageId: send.pageId,
-        noteCount: send.noteCount, reason: send.reason, screen: send.screen ?? null,
-        queuedAt: deps.clock.wall().toISOString(), scope: since.scope, editUntil: null, unreadLogged: new Set(), heldInput: null, attemptId: null,
-        typing: false,
+        noteCount: send.noteCount, reason: send.reason, screen: send.screen ?? null, cause: send.cause ?? null,
+        sendNowOff: send.sendNowOff ?? null, queuedAt: deps.clock.wall().toISOString(), scope: since.scope, editUntil: null, unreadLogged: new Set(), causesLogged: new Set(),
+        heldInput: null, attemptId: null, typing: false,
       };
       /* The store moved or the writer ended while the send was on its way:
          it never joins, and the sidecar returns it. */
@@ -1752,7 +1927,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
          with the rest. */
       return exclusive(sessionId, async () => {
         if (!resumable) return drain(sessionId, 'agent_ended');
-        for (const entry of queues.get(sessionId) ?? []) update(entry, 'stopped', null);
+        for (const entry of queues.get(sessionId) ?? []) update(entry, 'stopped', null, null, null);
       });
     },
 
