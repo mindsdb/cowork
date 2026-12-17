@@ -39,8 +39,8 @@ export function useSharedContextDraft(projectId: string | null): SharedContextDr
 const LINE = 'm-0 mt-1 text-xs text-ink-3';
 
 /*
- * The Shared context row in a project's Factory settings: a switch, off
- * until the person turns it on, that lets every agent of the project read
+ * The Shared context row in a project's Factory settings: a switch, on
+ * until the person turns it off, that lets every agent of the project read
  * its README, Context and State pages and the other agents' notes and
  * findings. The dialog's Save changes saves a changed switch. A running
  * agent reads the setting at its next call, and an agent that starts while
