@@ -65,7 +65,13 @@ export function groupLibraryPages(
     key, workItemId: group.workItemId, total: group.pages.length, pages: group.pages.filter(shows).sort(comparePages),
   })).filter(group => group.pages.length > 0);
   const hasUnread = (group: LibraryPageGroup) => Number(group.pages.some(order.unread));
-  const top = (group: LibraryPageGroup) => Math.max(...group.pages.map(order.rank));
+  /* A loop, not Math.max(...ranks): spreading a group of tens of thousands of
+     pages as arguments overflows the call stack. */
+  const top = (group: LibraryPageGroup) => {
+    let best = -Infinity;
+    for (const page of group.pages) best = Math.max(best, order.rank(page));
+    return best;
+  };
   return groups.sort((a, b) => Number(a.workItemId === null) - Number(b.workItemId === null)
     || hasUnread(b) - hasUnread(a) || top(b) - top(a));
 }

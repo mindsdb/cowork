@@ -802,7 +802,7 @@
         "final": "Lascia la cartella in questo percorso, perché è lì che Cowork la trova. Non puoi cambiare né rimuovere la cartella della libreria dopo averla salvata.",
         "save": "Salva cartella"
       },
-      "hint": "Cowork mostra i file Markdown di questa cartella come pagine e salva qui le nuove pagine. Non esegue mai commit né push della cartella.",
+      "hint": "Cowork mostra i file Markdown di questa cartella come pagine e salva qui le nuove pagine. Salta ciò che indicano i file .gitignore e .coworkignore della cartella. Non esegue mai commit né push della cartella.",
       "look": "Cerca nuovi file",
       "looking": "Ricerca…",
       "listed": "{count, plural, =0 {Nessun nuovo file.} one {# nuovo file elencato.} other {# nuovi file elencati.}}",

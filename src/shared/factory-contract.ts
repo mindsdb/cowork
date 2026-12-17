@@ -2165,12 +2165,12 @@ export const FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH = FACTORY_PROJECT_LIBRARY_
 
 /* The most Markdown files, at any depth, a project's Library folder may hold.
    Save refuses a larger folder, and a listing that finds more lists nothing. */
-export const LIBRARY_FOLDER_FILE_LIMIT = 10_000;
+export const LIBRARY_FOLDER_FILE_LIMIT = 50_000;
 
 /* The most entries of any kind a walk of a Library folder visits before it
    stops. Save refuses such a folder as library_folder_too_many_entries, and a
    listing that visits more lists nothing. */
-export const LIBRARY_FOLDER_WALK_ENTRY_LIMIT = 200_000;
+export const LIBRARY_FOLDER_WALK_ENTRY_LIMIT = 1_000_000;
 
 /* The limit a listing found the saved folder over, the sidecar's
    LibraryFolderLimit. A listing over either limit lists no new file. */

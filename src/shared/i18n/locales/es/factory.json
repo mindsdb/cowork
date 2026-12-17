@@ -802,7 +802,7 @@
         "final": "Mantén la carpeta en esta ruta, porque Cowork la busca allí. No puedes cambiar ni quitar la carpeta de la biblioteca después de guardarla.",
         "save": "Guardar carpeta"
       },
-      "hint": "Cowork muestra los archivos Markdown de esta carpeta como páginas y guarda aquí las páginas nuevas. Nunca hace commit ni push de la carpeta.",
+      "hint": "Cowork muestra los archivos Markdown de esta carpeta como páginas y guarda aquí las páginas nuevas. Omite lo que indican los archivos .gitignore y .coworkignore de la carpeta. Nunca hace commit ni push de la carpeta.",
       "look": "Buscar archivos nuevos",
       "looking": "Buscando…",
       "listed": "{count, plural, =0 {No hay archivos nuevos.} one {Se listó # archivo nuevo.} other {Se listaron # archivos nuevos.}}",
