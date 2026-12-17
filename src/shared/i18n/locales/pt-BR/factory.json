@@ -435,6 +435,7 @@
       "work_item_change": "Alteração no item de trabalho",
       "memory_change": "Alteração na memória",
       "session_close": "Encerrar agente",
+      "kept_ask": "Solicitação interrompida",
       "coordinator_replace": "Substituição",
       "coordinator_restart": "Reinício"
     },
@@ -492,7 +493,9 @@
       "notStarted": "Não iniciado",
       "workItemChanged": "Não iniciado: o item de trabalho mudou",
       "workItemClosed": "Não iniciado: o item de trabalho foi fechado",
-      "answeredOnPage": "Retirada · respondida na página"
+      "answeredOnPage": "Retirada · respondida na página",
+      "dismissed": "Descartada",
+      "requestCanceled": "A solicitação foi cancelada"
     },
     "repeatedUnknown": "Um agente está fazendo solicitações repetidas",
     "openTerminal": "Abrir o terminal",
@@ -617,6 +620,32 @@
     "autoTag": {
       "answers": "O Auto responde esta",
       "waits": "Aguarda você"
+    },
+    "kept": {
+      "cut": {
+        "restart": "O agente reiniciou antes de você responder, então parou de esperar.",
+        "quit": "O agente foi parado pelo Cowork antes de você responder, então parou de esperar.",
+        "timeout": "O agente parou de esperar depois de dez minutos."
+      },
+      "heading": {
+        "plan": "A aprovação do plano foi interrompida",
+        "draft_pr": "A solicitação do PR de rascunho foi interrompida",
+        "linear_write": "A solicitação do Linear foi interrompida"
+      },
+      "offer": {
+        "plan": "Perguntar de novo pede ao agente que mostre o plano atual, e você aprova esse plano como de costume.",
+        "answer": "Enviar resposta entrega sua resposta ao agente como mensagem. Perguntar de novo pede que ele faça a pergunta outra vez.",
+        "askAgain": "Perguntar de novo pede ao agente que faça a pergunta outra vez.",
+        "draft_pr": "Perguntar de novo pede ao agente que solicite o PR de rascunho outra vez. Nada chega ao GitHub até você permitir.",
+        "linear_write": "Perguntar de novo pede ao agente que faça a solicitação do Linear outra vez. Nada chega ao Linear até você permitir."
+      },
+      "mayHaveReached": "Você respondeu antes da interrupção, e sua resposta pode ter chegado ao agente.",
+      "planCut": "Esta cópia do plano pode estar cortada. Pergunte de novo para vê-lo inteiro.",
+      "askAgain": "Perguntar de novo",
+      "dismiss": "Descartar",
+      "roomLeft": "{count, plural, one {# caractere restante} other {# caracteres restantes}}",
+      "overLimit": "{count, plural, one {# caractere a mais} other {# caracteres a mais}}",
+      "draftPrHead": "{head} em {base} no {repo}"
     },
     "permission": {
       "lasting": "Permitir de agora em diante",
@@ -1083,7 +1112,11 @@
     "body": "{count, plural, one {# agente está aberto. Ele volta quando você reabrir o Cowork.} other {# agentes estão abertos. Eles voltam quando você reabrir o Cowork.}}",
     "cancel": "Cancelar",
     "quit": "Sair",
-    "stopped": "{count, plural, one {# agente parado continua parado.} other {# agentes parados continuam parados.}}"
+    "stopped": "{count, plural, one {# agente parado continua parado.} other {# agentes parados continuam parados.}}",
+    "keptPlans": "{count, plural, one {um plano} other {# planos}}",
+    "keptQuestions": "{count, plural, one {uma pergunta} other {# perguntas}}",
+    "keptRequests": "{count, plural, one {uma solicitação de PR de rascunho ou do Linear} other {# solicitações de PR de rascunho ou do Linear}}",
+    "kept": "{items} {count, plural, one {espera por você. Vai continuar na sua Caixa de entrada.} other {esperam por você. Vão continuar na sua Caixa de entrada.}}"
   },
   "launch": {
     "before": "Antes de {agent} começar",
@@ -1518,7 +1551,8 @@
       "empty": "Não há nada para enviar.",
       "too_long": "É longo demais para o Cowork digitar em {agent}. Encurte e envie de novo.",
       "no_agent": "{agent} não está rodando em uma aba do Cowork, então o Cowork não pode digitar lá.",
-      "not_queued": "Isto já saiu da fila."
+      "not_queued": "Isto já saiu da fila.",
+      "not_due": "Isto já foi enviado ou foi fechado."
     },
     "failures": {
       "not_main_frame": "O Cowork só aceita isto da própria janela.",
@@ -1949,6 +1983,9 @@
       "create_ticket": "Ticket aprovado",
       "create_sub_issues": "Subtickets aprovados",
       "update_issue": "Atualização aprovada",
+      "dismiss": "Descartada",
+      "ask_again": "Perguntada de novo",
+      "answer": "Respondida",
       "allow_session": "Sempre permitido nesta tarefa",
       "allow_reads": "Leitura permitida",
       "allow_folder": "Pasta permitida",

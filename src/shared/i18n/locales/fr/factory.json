@@ -435,6 +435,7 @@
       "work_item_change": "Modification d’une tâche",
       "memory_change": "Modification de la mémoire",
       "session_close": "Terminer l’agent",
+      "kept_ask": "Demande interrompue",
       "coordinator_replace": "Remplacement",
       "coordinator_restart": "Redémarrage"
     },
@@ -492,7 +493,9 @@
       "notStarted": "Non démarré",
       "workItemChanged": "Non démarré : l’élément de travail a changé",
       "workItemClosed": "Non démarré : l’élément de travail a été fermé",
-      "answeredOnPage": "Retirée · répondue sur la page"
+      "answeredOnPage": "Retirée · répondue sur la page",
+      "dismissed": "Ignorée",
+      "requestCanceled": "La demande a été annulée"
     },
     "repeatedUnknown": "Un agent envoie des demandes répétées",
     "openTerminal": "Ouvrir le terminal",
@@ -617,6 +620,32 @@
     "autoTag": {
       "answers": "Auto répond à celle-ci",
       "waits": "Vous attend"
+    },
+    "kept": {
+      "cut": {
+        "restart": "L’agent a redémarré avant votre réponse, donc il n’attend plus.",
+        "quit": "L’agent a été arrêté par Cowork avant votre réponse, donc il n’attend plus.",
+        "timeout": "L’agent a cessé d’attendre après dix minutes."
+      },
+      "heading": {
+        "plan": "L’approbation du plan a été interrompue",
+        "draft_pr": "La demande de PR brouillon a été interrompue",
+        "linear_write": "La demande Linear a été interrompue"
+      },
+      "offer": {
+        "plan": "Redemander demande à l’agent de montrer son plan actuel, et vous approuvez ce plan comme d’habitude.",
+        "answer": "Envoyer la réponse transmet votre réponse à l’agent sous forme de message. Redemander lui demande de reposer la question.",
+        "askAgain": "Redemander demande à l’agent de reposer sa question.",
+        "draft_pr": "Redemander demande à l’agent de redemander le PR brouillon. Rien n’atteint GitHub tant que vous ne l’autorisez pas.",
+        "linear_write": "Redemander demande à l’agent de refaire sa demande Linear. Rien n’atteint Linear tant que vous ne l’autorisez pas."
+      },
+      "mayHaveReached": "Vous avez répondu avant l’interruption, et votre réponse a peut-être atteint l’agent.",
+      "planCut": "Cette copie du plan est peut-être tronquée. Redemandez pour le voir en entier.",
+      "askAgain": "Redemander",
+      "dismiss": "Ignorer",
+      "roomLeft": "{count, plural, one {# caractère restant} other {# caractères restants}}",
+      "overLimit": "{count, plural, one {# caractère de trop} other {# caractères de trop}}",
+      "draftPrHead": "{head} vers {base} sur {repo}"
     },
     "permission": {
       "lasting": "Autoriser désormais",
@@ -1083,7 +1112,11 @@
     "body": "{count, plural, one {# agent est ouvert. Il reviendra quand vous rouvrirez Cowork.} other {# agents sont ouverts. Ils reviendront quand vous rouvrirez Cowork.}}",
     "cancel": "Annuler",
     "quit": "Quitter",
-    "stopped": "{count, plural, one {# agent arrêté reste arrêté.} other {# agents arrêtés restent arrêtés.}}"
+    "stopped": "{count, plural, one {# agent arrêté reste arrêté.} other {# agents arrêtés restent arrêtés.}}",
+    "keptPlans": "{count, plural, one {un plan} other {# plans}}",
+    "keptQuestions": "{count, plural, one {une question} other {# questions}}",
+    "keptRequests": "{count, plural, one {une demande de PR brouillon ou Linear} other {# demandes de PR brouillon ou Linear}}",
+    "kept": "{items} {count, plural, one {vous attend et restera dans votre boîte de réception.} other {vous attendent et resteront dans votre boîte de réception.}}"
   },
   "launch": {
     "before": "Avant le démarrage de {agent}",
@@ -1518,7 +1551,8 @@
       "empty": "Il n’y a rien à envoyer.",
       "too_long": "C’est trop long pour que Cowork le saisisse dans {agent}. Raccourcissez-le, puis renvoyez-le.",
       "no_agent": "{agent} ne tourne dans aucun onglet Cowork, donc Cowork ne peut pas y saisir de texte.",
-      "not_queued": "Ceci a déjà quitté la file."
+      "not_queued": "Ceci a déjà quitté la file.",
+      "not_due": "Ceci a déjà été envoyé, ou c’est fermé."
     },
     "failures": {
       "not_main_frame": "Cowork n’accepte ceci que depuis sa propre fenêtre.",
@@ -1949,6 +1983,9 @@
       "create_ticket": "Ticket approuvé",
       "create_sub_issues": "Sous-tickets approuvés",
       "update_issue": "Mise à jour approuvée",
+      "dismiss": "Ignorée",
+      "ask_again": "Redemandée",
+      "answer": "Répondue",
       "allow_session": "Toujours autorisé dans cette tâche",
       "allow_reads": "Lecture autorisée",
       "allow_folder": "Dossier autorisé",

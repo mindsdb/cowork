@@ -426,6 +426,10 @@ export interface FactoryLauncherDeps {
   /* The first wait before a writer's held keys ask for its folder again. */
   readonly inputRetryMs?: number;
   readonly now?: () => number;
+  /* The wall clock, in ms since the epoch, that a quitting exit receipt's
+     `hung_up_at` reads; Date.now() when absent. `now` is monotonic, so it
+     can't stamp a time the sidecar compares with its own. */
+  readonly wallNow?: () => number;
 }
 
 /* A running agent's terminal, for Cowork's own typing. */
@@ -1577,7 +1581,13 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     if (tab.exit || tab.rowState === 'superseded') return Promise.resolve();
     const { sessionId } = tab.info;
     const quitting = deps.quitting() || cause === 'kept' || cause === 'relaunch';
-    tab.exit = { quitting, exit_code: exitCode, pid: tab.row.pid };
+    /* A quitting receipt says when Cowork hung up the process, before the
+       hang-up below, so the sidecar keeps the asks the dying process closed
+       from then on as kept cards. */
+    tab.exit = {
+      quitting, exit_code: exitCode, pid: tab.row.pid,
+      ...(quitting && { hung_up_at: new Date(deps.wallNow?.() ?? Date.now()).toISOString() }),
+    };
     tab.buffer.finish(exitCode);
     const current = tabs.get(sessionId) === tab;
     if (current) finishHistory(tab);

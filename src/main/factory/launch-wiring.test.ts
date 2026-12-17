@@ -76,7 +76,7 @@ import {
   bindFactoryLaunchDocument, captureFactoryLaunchDocument, createClaudeVersionCache, emitTo, factoryLauncherScope, factoryScopeKey, factoryWorkspaceAccount,
   folderExists, forkFactoryPtyHost, forkPtyChild, isOwnersLauncherScope, launchRecoveryStore, launchSidecarTarget, mainCheckoutRoot, QUIT_LIST_WAIT_MS,
   storeSidecarTarget,
-  quitAskAgents, readPtyHostMessage, parsePlanRestartRequest, pushSendQueue, registerFactoryLaunchHandlers, registerFactoryLaunchIpc,
+  quitAskAgents, sumKeptOnQuit, readPtyHostMessage, parsePlanRestartRequest, pushSendQueue, registerFactoryLaunchHandlers, registerFactoryLaunchIpc,
   registerFactoryPlanRestartHandler, registerFactorySendQueueHandlers, registerFactoryResumeHandlers, registerFactoryTrayHandler, registerFactoryTrayReopenHandlers,
   registerFactoryTrayRetryHandler, rememberPreflight,
   spelledRealpath,
@@ -1808,6 +1808,7 @@ describe('the quit dialog list', () => {
         { flowAgent: 'coordinator', name: 'coordinator-12', workItemTitle: null, projectLabel: 'engineering' },
       ],
       stoppedCount: 0,
+      kept: null,
     });
   });
 
@@ -1819,12 +1820,13 @@ describe('the quit dialog list', () => {
     expect(await quitAskAgents(running, client)).toEqual({
       agents: [{ flowAgent: 'coordinator', name: 'coordinator-12', workItemTitle: null, projectLabel: 'engineering' }],
       stoppedCount: 1,
+      kept: null,
     });
   });
 
   it('names no agent when the list holds none of the running agents', async () => {
     const client = { restorableTabs: vi.fn(async () => ({ ok: true as const, tabs: [] })) };
-    expect(await quitAskAgents(running, client)).toEqual({ agents: [], stoppedCount: 2 });
+    expect(await quitAskAgents(running, client)).toEqual({ agents: [], stoppedCount: 2, kept: null });
   });
 
   it('still names every running agent when the list cannot be read, and asks nothing when none runs', async () => {
@@ -1835,6 +1837,7 @@ describe('the quit dialog list', () => {
         { flowAgent: 'coordinator', name: 'coordinator-12', workItemTitle: null, projectLabel: null },
       ],
       stoppedCount: 0,
+      kept: null,
     });
     expect(await quitAskAgents(running, null)).toEqual({
       agents: [
@@ -1842,11 +1845,34 @@ describe('the quit dialog list', () => {
         { flowAgent: 'coordinator', name: 'coordinator-12', workItemTitle: null, projectLabel: null },
       ],
       stoppedCount: 0,
+      kept: null,
     });
     client.restorableTabs.mockClear();
-    expect(await quitAskAgents({ agents: () => [] }, client)).toEqual({ agents: [], stoppedCount: 0 });
-    expect(await quitAskAgents(null, client)).toEqual({ agents: [], stoppedCount: 0 });
+    expect(await quitAskAgents({ agents: () => [] }, client)).toEqual({ agents: [], stoppedCount: 0, kept: null });
+    expect(await quitAskAgents(null, client)).toEqual({ agents: [], stoppedCount: 0, kept: null });
     expect(client.restorableTabs).not.toHaveBeenCalled();
+  });
+
+  it('sums what a quit keeps over the agents it names, and leaves out a stopped agent and a row without the count', async () => {
+    const stopped = '9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a';
+    const client = { restorableTabs: vi.fn(async () => ({ ok: true as const, tabs: [
+      { ...tab(BUILD, 'Fix the sync job', null), kept_on_quit: { plans: 1, questions: 2, requests: 0 } },
+      { ...tab(COORDINATOR, null, 'engineering'), kept_on_quit: { plans: 0, questions: 1, requests: 1 } },
+      /* Not running, so neither named nor counted. */
+      { ...tab(stopped, 'Review the sync job', null), kept_on_quit: { plans: 5, questions: 5, requests: 5 } },
+    ] })) };
+    expect((await quitAskAgents(running, client)).kept).toEqual({ plans: 1, questions: 3, requests: 1 });
+  });
+
+  it('shows no count when no named row carries one, or every count is 0', async () => {
+    const bare = { restorableTabs: vi.fn(async () => ({ ok: true as const, tabs: [tab(BUILD, 'Fix the sync job', null), tab(COORDINATOR, null, 'engineering')] })) };
+    expect((await quitAskAgents(running, bare)).kept).toBeNull();
+    const zero = { restorableTabs: vi.fn(async () => ({ ok: true as const, tabs: [
+      { ...tab(BUILD, 'Fix the sync job', null), kept_on_quit: { plans: 0, questions: 0, requests: 0 } },
+    ] })) };
+    expect((await quitAskAgents(running, zero)).kept).toBeNull();
+    expect(sumKeptOnQuit([])).toBeNull();
+    expect(sumKeptOnQuit([{}, { kept_on_quit: { plans: 0, questions: 0, requests: 2 } }])).toEqual({ plans: 0, questions: 0, requests: 2 });
   });
 
   it('names the agents without titles once a sidecar that holds the list read keeps it past QUIT_LIST_WAIT_MS', async () => {
@@ -1864,6 +1890,7 @@ describe('the quit dialog list', () => {
           { flowAgent: 'coordinator', name: 'coordinator-12', workItemTitle: null, projectLabel: null },
         ],
         stoppedCount: 0,
+        kept: null,
       });
       expect(vi.getTimerCount()).toBe(0);
     } finally {
@@ -1907,8 +1934,11 @@ describe('quit recovery storage', () => {
         spawn: { ...spawned.operation.spawn, claude_config_dir: profile } } });
       fs.writeFileSync(journal, JSON.stringify([withProfile('/Users/me/hosted-profile'), withProfile(null), withProfile('../other')]));
       expect(restored.load()).toEqual([withProfile('/Users/me/hosted-profile'), withProfile(null)]);
+      /* A quit's receipt carries when Cowork hung its agent up. */
+      const hungUp: LaunchRecovery = { scope: 'org-a', sessionId, operation: { kind: 'row', visible: null, spawn: null,
+        exit: { quitting: true, pid: 12, exit_code: null, hung_up_at: '2026-12-16T19:30:00.000Z' } } };
       const rows = [entry, sequenced, cancellation, legacyRelease, release, closedRelaunch, spawned,
-        spawnedWith('019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31'), spawnedWith(null)] as LaunchRecovery[];
+        spawnedWith('019a8c3e-7b2f-7d10-9c4e-2f1a6b8d0e31'), spawnedWith(null), hungUp] as LaunchRecovery[];
       restored.save(rows);
       expect(launchRecoveryStore(dir).load()).toEqual(rows);
       fs.writeFileSync(journal, JSON.stringify([spawned, spawnedWith('--last'), spawnedWith(`../${spawn.harness_session_id}`), spawnedWith(7)]));
@@ -1916,6 +1946,8 @@ describe('quit recovery storage', () => {
       fs.writeFileSync(journal, JSON.stringify([entry, { ...entry, sessionId: '../invalid' },
         { ...entry, operation: { kind: 'release', seq: null } },
         { ...entry, operation: { ...entry.operation, exit: { quitting: false, exit_code: null, pid: 0 } } },
+        { ...entry, operation: { ...entry.operation, exit: { quitting: false, exit_code: 1, pid: 12, hung_up_at: '2026-12-16T19:30:00.000Z' } } },
+        { ...entry, operation: { ...entry.operation, exit: { quitting: true, exit_code: null, pid: 12, hung_up_at: 'soon' } } },
         { ...entry, operation: { ...entry.operation, seq: 0 } },
         { ...cancellation, operation: { ...cancellation.operation, expectedOpenedSeq: 0 } }]));
       expect(restored.load()).toEqual([entry]);

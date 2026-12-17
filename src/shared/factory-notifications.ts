@@ -184,8 +184,12 @@ export function isFactoryNotificationEvent(value: unknown): value is FactoryNoti
     && (value.partial_fields === undefined || (Array.isArray(value.partial_fields) && value.partial_fields.every(field => typeof field === 'string')));
 }
 
+/* The open asks the Dock's badge counts. A kept card (`kept_ask`) counts,
+   since it waits on the user, though the notifier shows no banner for it
+   (FactoryAskNotifier, src/main/factory/ask-notifier.ts). */
 const countedKinds = new Set([
-  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'work_item_change', ...COORDINATOR_LIFECYCLE_KINDS,
+  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'work_item_change', 'kept_ask',
+  ...COORDINATOR_LIFECYCLE_KINDS,
 ]);
 
 type CountableAsk = Pick<NotificationAsk, 'ask_id' | 'kind' | 'state' | 'work_item_id' | 'session_id' | 'coordinator_writing'>;
