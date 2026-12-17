@@ -12,7 +12,7 @@ const PROJECTS = [{ id: 'p1', name: 'general' }, { id: 'p2', name: 'auth' }];
 
 function switcher(props: Partial<FactoryProjectSwitcherProps> = {}) {
   const all: FactoryProjectSwitcherProps = {
-    projects: PROJECTS, projectId: 'p1', needs: new Map(), onPick: vi.fn(), onOpenSettings: vi.fn(), ...props,
+    projects: PROJECTS, projectId: 'p1', needs: new Map(), onPick: vi.fn(), ...props,
   };
   render(<FactoryProjectSwitcher {...all} />);
   return all;
@@ -49,25 +49,23 @@ describe("the side bar's project switcher", () => {
     expect(screen.queryByLabelText('4 asks need you')).toBeNull();
   });
 
-  it("opens the open project's settings and Settings, each in one click from the menu", async () => {
+  it("opens the open project's settings in one click from the menu, which offers no other Settings", async () => {
     const user = userEvent.setup();
     const openProjectSettings = vi.fn();
     openSettingsOf.current = openProjectSettings;
-    const props = switcher();
+    switcher();
     await user.click(screen.getByRole('button', { name: /^Project: general/ }));
-    await user.click(screen.getByRole('menuitem', { name: 'general settings' }));
+    expect(screen.queryByRole('menuitem', { name: 'Settings' })).toBeNull();
+    await user.click(screen.getByRole('menuitem', { name: 'Project settings' }));
     expect(openProjectSettings).toHaveBeenCalledExactlyOnceWith('p1');
-    await user.click(screen.getByRole('button', { name: /^Project: general/ }));
-    await user.click(screen.getByRole('menuitem', { name: 'Settings' }));
-    expect(props.onOpenSettings).toHaveBeenCalledOnce();
   });
 
   it('leaves Project settings out where no settings provider is mounted, and while no project is open', async () => {
     const user = userEvent.setup();
     switcher();
     await user.click(screen.getByRole('button', { name: /^Project: general/ }));
-    expect(screen.queryByRole('menuitem', { name: /settings$/ })).toBeNull();
-    expect(screen.getByRole('menuitem', { name: 'Settings' })).toBeVisible();
+    expect(screen.queryByRole('menuitem', { name: /settings$/i })).toBeNull();
+    expect(screen.queryByRole('separator')).toBeNull();
   });
 
   it('says No project while none is open, and offers every project', async () => {
@@ -77,6 +75,6 @@ describe("the side bar's project switcher", () => {
     await user.click(screen.getByRole('button', { name: 'Project: No project. Switch project' }));
     expect(screen.getByRole('menuitem', { name: /general/ })).not.toHaveAttribute('aria-current');
     expect(screen.getByRole('menuitem', { name: /auth/ })).toBeVisible();
-    expect(screen.getAllByRole('menuitem')).toHaveLength(3);
+    expect(screen.getAllByRole('menuitem')).toHaveLength(2);
   });
 });

@@ -5,10 +5,11 @@
  * the Library and the Coordinator. It takes the look of Cowork's workspace
  * selector: a bordered control with the project's letter tile, its name and
  * a chevron. Its menu lists the projects Cowork can run, each with what
- * needs the user there, then the open project's settings and Settings.
+ * needs the user there, then the open project's settings. Settings itself
+ * stays on the account row below.
  */
 import { useRef } from 'react';
-import { Check, ChevronDown, FolderCog, Settings } from 'lucide-react';
+import { Check, ChevronDown, FolderCog } from 'lucide-react';
 
 import { useTranslation } from '../../../lib/i18n';
 import { Icon } from '../../components/ui/Icon';
@@ -30,14 +31,13 @@ export interface FactoryProjectSwitcherProps {
   /** The open asks that need the user, by project. */
   needs: ReadonlyMap<string, number>;
   onPick: (projectId: string) => void;
-  onOpenSettings: () => void;
 }
 
 function NeedsCount({ count, label }: { count: number; label: string }) {
   return <span className="tabular-nums text-[11px] font-semibold text-warning" aria-label={label}>{count}</span>;
 }
 
-export function FactoryProjectSwitcher({ projects, projectId, needs, onPick, onOpenSettings }: FactoryProjectSwitcherProps) {
+export function FactoryProjectSwitcher({ projects, projectId, needs, onPick }: FactoryProjectSwitcherProps) {
   const { t } = useTranslation('factory');
   /* Project settings open through the window's provider; a test of the switcher alone has none, and the row leaves. */
   const onOpenProjectSettings = useOpenFactoryProjectSettingsIfMounted();
@@ -63,14 +63,12 @@ export function FactoryProjectSwitcher({ projects, projectId, needs, onPick, onO
         onClick: current ? undefined : () => onPick(project.id),
       };
     }),
-    { divider: true },
-    ...(open && onOpenProjectSettings ? [{
+    ...(open && onOpenProjectSettings ? [{ divider: true as const }, {
       id: 'project-settings',
       icon: <Icon of={FolderCog} size={14} />,
-      label: t('projectSwitcher.projectSettings', { name: open.name }),
+      label: t('projectSwitcher.projectSettings'),
       onClick: () => onOpenProjectSettings(open.id),
     }] : []),
-    { id: 'settings', icon: <Icon of={Settings} size={14} />, label: t('projectSwitcher.settings'), onClick: onOpenSettings },
   ];
   const trigger = (
     <button
@@ -87,6 +85,6 @@ export function FactoryProjectSwitcher({ projects, projectId, needs, onPick, onO
     </button>
   );
   return (
-    <Menu trigger={trigger} items={items} side="top" align="start" width={248} ariaLabel={t('projectSwitcher.label')} finalFocus={triggerRef} />
+    <Menu trigger={trigger} items={items} side="top" align="start" width="anchor" ariaLabel={t('projectSwitcher.label')} finalFocus={triggerRef} />
   );
 }
