@@ -2189,7 +2189,8 @@ function AppCore() {
         // otherwise keeps the `_streaming` stub and leaves "Stop" on screen.
         const settled = t.messages.filter((m) => m.role !== '_streaming' && m.role !== 'activity');
         return {
-          ...t,
+          // The person may have left while the first history request was pending.
+          ...touchedAtTurnEnd(t),
           status: hasError ? 'error' : 'idle',
           messages: mergeMessagePage(settled, loaded.messages, knownIds),
           ...reconcilePaginationState(t, loaded),

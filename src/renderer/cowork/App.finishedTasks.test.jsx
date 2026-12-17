@@ -287,9 +287,10 @@ describe('a task whose turn ends in this window', () => {
   }, 20_000);
 
   it.each([
+    ['lists the recovered answer when the person leaves during the first read', true, true],
     ['lists the recovered answer when the person saw the connection drop and left', true],
     ['does not list the recovered answer when the person stayed', false],
-  ])('%s', async (_name, left) => {
+  ])('%s', async (_name, left, firstRead = false) => {
     const earlier = [
       { role: 'user', id: 'u1', content: 'Review my budget' },
       { role: 'assistant', id: 'a1', content: 'Your spending is on track.', _turnComplete: true },
@@ -300,6 +301,8 @@ describe('a task whose turn ends in this window', () => {
     let saved = asked;
     spies.fetchSession.mockReset().mockImplementation(async () => ({ ...ownTask, messages: saved }));
     await startTurn();
+    let finishRead;
+    if (firstRead) spies.fetchSession.mockImplementationOnce(() => new Promise((resolve) => { finishRead = resolve; }));
     await act(async () => {
       streams[0].opts.onError('Connection lost', { code: 'stream_error', user_message_id: 'u2' });
     });
@@ -309,9 +312,13 @@ describe('a task whose turn ends in this window', () => {
       expect(screen.queryByTestId('home-finished-task')).toBeNull();
     }
     saved = answered;
-    const readsBefore = spies.fetchSession.mock.calls.length;
-    await act(async () => { window.dispatchEvent(new Event('online')); });
-    await waitFor(() => expect(spies.fetchSession.mock.calls.length).toBeGreaterThan(readsBefore));
+    if (firstRead) {
+      await act(async () => { finishRead({ ...ownTask, messages: saved }); });
+    } else {
+      const readsBefore = spies.fetchSession.mock.calls.length;
+      await act(async () => { window.dispatchEvent(new Event('online')); });
+      await waitFor(() => expect(spies.fetchSession.mock.calls.length).toBeGreaterThan(readsBefore));
+    }
     await wait(100);
     if (left) {
       expect(await screen.findByTestId('home-finished-task')).toHaveTextContent('Next quarter looks fine.');
