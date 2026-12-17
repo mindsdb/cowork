@@ -1,4 +1,5 @@
 import { diagnostic } from '../shared/diagnostics';
+import { logIfSlow } from './slow-step';
 // MUST be first: sets the per-channel Electron app name (→ userData dir) before
 // any module that reads app.getPath('userData') at load time (e.g. token-store),
 // then starts the crash reporter so a native crash while the rest loads leaves
@@ -1398,16 +1399,16 @@ function setupIPC() {
     // treats this handler as non-gating and refreshes regardless, and the
     // readiness check reconciles a reload rather than a live document.
     if (isServerRunning() || isServerStarting()) {
-      if (!(await ensureSidecarOnCurrentAccountRoot())) {
+      if (!(await logIfSlow('mindshub_finalize_slow_moving_the_sidecar_onto_this_account_root', () => ensureSidecarOnCurrentAccountRoot()))) {
         diagnostic("main.app", "ERROR", "mindshub_finalize_could_not_move_the_sidecar_onto_this_account_root", '[mindshub:finalize] could not move the sidecar onto this account root');
         return { ok: false, reason: 'Could not open this account\'s data. Restart Cowork and try again.' };
       }
     }
 
-    const selected = await selectEntitledOrg(token, {
+    const selected = await logIfSlow('mindshub_finalize_slow_selecting_an_organization', () => selectEntitledOrg(token, {
       preferOrgId: organizationId,
       chosenByUser: chosenByUser === true,
-    });
+    }));
     if (!selected.token) {
       diagnostic("main.app", "ERROR", "mindshub_finalize_could_not_select_an_organization", '[mindshub:finalize] could not select an organization:', selected.error);
       return { ok: false, reason: selected.error || 'Could not select a MindsHub organization.' };
@@ -1430,7 +1431,7 @@ function setupIPC() {
       diagnostic("main.app", "WARNING", "mindshub_finalize_sign_out_sidecar_restart_still_running_continuing", '[mindshub:finalize] sign-out sidecar restart still running; continuing');
     }
     try {
-      const { dataRootChanged } = await commitMindsSignIn();
+      const { dataRootChanged } = await logIfSlow('mindshub_finalize_slow_committing_the_sign_in', () => commitMindsSignIn());
       if (dataRootChanged) {
         // Reload from main, the same way sign-out does. A sign-in otherwise
         // ends by switching page in the SAME document, so React seeds the
