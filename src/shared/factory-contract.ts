@@ -505,7 +505,7 @@ export function proposesFirstAgent(flowAgent: FlowAgent, workKind: WorkKind | nu
 /* Mirrored as SessionState in cowork-server's cowork/factory/contract.py.
    Where an agent is in its run, as the sidecar's state reducer names it. */
 export const SESSION_STATES = [
-  'starting', 'waiting_on_trust', 'waiting_on_approval', 'working', 'needs_you', 'waiting_outside',
+  'starting', 'waiting_on_trust', 'waiting_on_setup', 'waiting_on_approval', 'working', 'needs_you', 'waiting_outside',
   'limit_reached', 'idle', 'stopping', 'stopped', 'interrupted', 'failed', 'done',
 ] as const;
 export type SessionState = (typeof SESSION_STATES)[number];
@@ -749,6 +749,10 @@ export interface GoCheckRequest {
   /* A Codex tab's trust step: this launch opens `codex` with only Cowork's
      hook definitions and no start line, so the user can trust the hooks. */
   readonly trust_step?: boolean;
+  /* A Claude · MindsHub launch whose shared config folder hasn't finished
+     Claude Code's first-run setup, so the row waits on that setup rather
+     than on folder trust. */
+  readonly first_run_setup?: boolean;
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
@@ -1183,6 +1187,8 @@ export interface RelaunchRequest {
   /* Known Claude effort exported in the environment desktop main will give
      the process; it replaces the pick's effort on the new launch. */
   readonly shell_effort_override?: ClaudeEffortLevel | null;
+  /* As GoCheckRequest's. */
+  readonly first_run_setup?: boolean;
 }
 
 /* The fields a relaunch answers on either hosted harness. */
@@ -2778,6 +2784,7 @@ export interface TrayReopenRequest {
   readonly harness_version: string | null;
   readonly telemetry: TelemetryChoice;
   readonly shell_effort_override?: ClaudeEffortLevel | null;
+  readonly first_run_setup?: boolean;
   readonly notes: readonly TrayRetryNote[];
 }
 
@@ -3509,7 +3516,7 @@ export const INBOX_NEW_LINE_CODES = [
   'ask.permission.command', 'ask.permission.file_write', 'ask.permission.network', 'ask.permission.tool',
   'ask.question', 'ask.plan_review', 'ask.next_agent', 'ask.next_agent_final', 'ask.next_agent_ended', 'ask.sign_off', 'ask.reaches_people',
   'ask.draft_pr', 'ask.linear_ticket', 'ask.linear_sub_issues', 'ask.linear_update',
-  'trust_pending', 'waiting', 'report.findings', 'report.plan', 'report.answer',
+  'trust_pending', 'setup_pending', 'waiting', 'report.findings', 'report.plan', 'report.answer',
   'pr.opened', 'pr.merged', 'pr.closed', 'ci.failing', 'ci.passing_again', 'part.done', 'part.failed',
   'failed', 'interrupted', 'resume_needed', 'mail.stopped', 'mail.loop_stopped', 'mail.permission_class',
   'notes_answered', 'reminder_due',

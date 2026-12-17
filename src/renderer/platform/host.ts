@@ -509,7 +509,7 @@ export type CodingTerminalStart =
 
 export async function startCodingTerminal(
   taskId: string,
-  opts: { projectPath: string; projectId?: string | null; mode?: CodingLaunchMode; model?: string },
+  opts: { projectPath: string; mode?: CodingLaunchMode; model?: string },
   cols: number,
   rows: number,
 ): Promise<CodingTerminalStart> {

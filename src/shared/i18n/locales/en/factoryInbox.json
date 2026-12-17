@@ -291,6 +291,7 @@
   "agentStates": {
     "starting": "Starting",
     "waiting_on_trust": "Waiting on trust",
+    "waiting_on_setup": "Waiting on setup",
     "waiting_on_approval": "Waiting on approval",
     "working": "Working",
     "needs_you": "Needs you",
@@ -741,6 +742,7 @@
       "linear_update": "{agent} asks to update {target} in Linear"
     },
     "trust_pending": "Answer the trust prompt in {agent}’s terminal",
+    "setup_pending": "Finish Claude Code’s setup in {agent}’s terminal",
     "waiting": "{agent} is waiting for you",
     "report": {
       "findings": "New finding: {summary}",
@@ -778,6 +780,7 @@
       "answer": "New answer",
       "ciFailing": "CI failing",
       "trustPending": "Answer the trust prompt in its terminal",
+      "setupPending": "Finish Claude Code’s setup in its terminal",
       "loopStopped": "{agent} and another agent messaged each other {count, plural, one {# time} other {# times}} in a row, so their messages stopped"
     }
   },

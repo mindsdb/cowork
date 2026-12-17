@@ -619,7 +619,7 @@ describe('the factory contract with the sidecar', () => {
 
   it("pins an agent's states as cowork/factory/contract.py's SessionState names them", () => {
     expect(SESSION_STATES).toEqual([
-      'starting', 'waiting_on_trust', 'waiting_on_approval', 'working', 'needs_you', 'waiting_outside',
+      'starting', 'waiting_on_trust', 'waiting_on_setup', 'waiting_on_approval', 'working', 'needs_you', 'waiting_outside',
       'limit_reached', 'idle', 'stopping', 'stopped', 'interrupted', 'failed', 'done',
     ]);
   });
@@ -1271,7 +1271,7 @@ describe('the factory launch contract with the sidecar', () => {
       'mindshub_cost_records_pending', 'skill_unavailable', 'skill_missing', 'skill_cycle', 'skill_files_unsupported', 'skill_paging_required', 'team_sources_unreadable',
       'reopen_unavailable', 'go_used', 'stale_passage', 'page_check_failed', 'checkout_unavailable',
     ]);
-    expectTypeOf<keyof TrayReopenRequest>().toEqualTypeOf<'send_id' | 'harness_version' | 'telemetry' | 'shell_effort_override' | 'notes'>();
+    expectTypeOf<keyof TrayReopenRequest>().toEqualTypeOf<'send_id' | 'harness_version' | 'telemetry' | 'shell_effort_override' | 'first_run_setup' | 'notes'>();
     expectTypeOf<TrayReopenRequest['notes']>().toEqualTypeOf<readonly TrayRetryNote[]>();
     expectTypeOf<keyof TrayReopenAnswer>().toEqualTypeOf<'launch' | 'send'>();
     expectTypeOf<TrayReopenAnswer['launch']>().toEqualTypeOf<RelaunchAnswer>();
@@ -1342,7 +1342,7 @@ describe('the factory launch contract with the sidecar', () => {
       ...tab, session_id: '5d1e7a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b', name: 'build-13', harness: 'codex_tab', harness_session_id: codexId,
     } satisfies RestorableTab;
     const list = { tabs: [tab, coordinator, codexTab] } satisfies RestorableTabs;
-    const request = { intent: 'resume', skill_paging: true, launch_mode: 'own_login', harness_version: '2.1.336', telemetry: 'cowork', shell_effort_override: 'high' } satisfies RelaunchRequest;
+    const request = { intent: 'resume', skill_paging: true, launch_mode: 'own_login', harness_version: '2.1.336', telemetry: 'cowork', shell_effort_override: 'high', first_run_setup: true } satisfies RelaunchRequest;
     const bare = { intent: 'restore', harness_version: null, telemetry: 'user_exporter' } satisfies RelaunchRequest;
     const hostedRestore = { ...bare, launch_mode: 'mindshub' } satisfies RelaunchRequest;
     const shared = {
@@ -1444,7 +1444,7 @@ describe('the factory launch contract with the sidecar', () => {
       harness: 'codex_tab', trust_step: true, skill_paging: true, skill_warning_revision: 'a'.repeat(64),
       expected_opened_seq: 17, allow_failed_setup: false,
     } satisfies GoCheckRequest;
-    const claudeGo = { ...go, harness: 'claude_code', trust_step: false, shell_effort_override: 'high' } satisfies GoCheckRequest;
+    const claudeGo = { ...go, harness: 'claude_code', trust_step: false, shell_effort_override: 'high', first_run_setup: true } satisfies GoCheckRequest;
     const homeless = {
       harness_session_id: null, pid: 4242, cwd: '/Users/me/wt/00000012-0000-4000-8000-000000000012', worktree: 'wt_1', extra_dirs: ['/Users/me/wt/other'],
       resume_effort: 'high', permission_pick: null, cowork_tools: 'flags',
@@ -3762,7 +3762,7 @@ describe('the tray contract with the sidecar', () => {
     expect(contract.reopen_off).toEqual([...TRAY_REOPEN_OFFS]);
     expect(contract.reopen).toEqual(['ask_id', 'opened_seq', 'go', 'off', 'held_by']);
     expect(contract.reopen_go_answer).toEqual(['decision', 'opened_seq']);
-    expect(contract.reopen_request).toEqual(['send_id', 'harness_version', 'telemetry', 'shell_effort_override', 'notes']);
+    expect(contract.reopen_request).toEqual(['send_id', 'harness_version', 'telemetry', 'shell_effort_override', 'first_run_setup', 'notes']);
     expect(contract.reopen_answer).toEqual(['launch', 'send']);
   }, 30_000);
 
