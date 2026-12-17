@@ -5,7 +5,6 @@ import Select from '../../components/ui/Select';
 import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
 import { fetchComputerStatus } from '../../api';
-import { llmViaMindsHub } from '../../lib/voice/voicePrefs';
 import { host } from '../../../platform/host';
 import { useTranslation } from '../../../lib/i18n';
 import { TALK_SHORTCUT_CHOICES } from '../../../../shared/computer-contract';
@@ -74,13 +73,13 @@ export default function ComputerSettingsSection({ settings, setSetting, agentLab
 
   const on = !zdr && settings.computerControlEnabled === true;
   const shortcut = status?.shortcut || TALK_SHORTCUT_CHOICES[0];
-  // The server's word when it has one; else the voice call's own rule.
-  const voiceAvailable = typeof server?.voice_available === 'boolean'
-    ? server.voice_available
-    : llmViaMindsHub(settings) && !zdr;
+  // Voice is the server's word alone (/computer/status voice_available).
+  const voiceAvailable = server?.voice_available === true;
 
   let switchHelp = t('settings.switchHelp', { shortcut: shortcutLabel(shortcut), agent: agentLabel });
   if (zdr) switchHelp = zdrUnknown ? t('settings.zdrUnknown') : t('settings.zdr');
+  else if (server?.reason === 'agent_unsupported') switchHelp = t('settings.agentUnsupported');
+  else if (server?.reason === 'org_disabled') switchHelp = t('settings.orgDisabled');
   else if (server === null && status !== null && status.reason === 'not_supported_by_server') switchHelp = t('settings.notOnServer');
 
   let helperNote = null;
@@ -92,7 +91,7 @@ export default function ComputerSettingsSection({ settings, setSetting, agentLab
   const openPane = async (kind) => {
     try {
       // Asking first puts the app on the pane's list; the pane is where the person allows it.
-      if (!status?.permissions?.[kind]) await host.computerControl.requestPermission(kind);
+      if (kind !== 'input' && !status?.permissions?.[kind]) await host.computerControl.requestPermission(kind);
       await host.computerControl.openPrivacy(kind);
     } catch { /* the pane is still reachable from System Settings */ }
   };
@@ -135,6 +134,15 @@ export default function ComputerSettingsSection({ settings, setSetting, agentLab
               </Section>
             );
           })}
+          {/* Esc twice and taking over need the helper's input tap; without it the agent doesn't act. */}
+          <Section title={t('settings.stopControls')} subtitle={t('settings.stopControlsHelp', { agent: agentLabel })}>
+            <span className="inline-flex items-center gap-2">
+              <Badge variant={status?.stopControls ? 'success' : 'warning'} size="xs">{status?.stopControls ? t('settings.ready') : t('settings.notReady')}</Badge>
+              {!status?.stopControls && (
+                <Button size="sm" variant="subtle" onClick={() => void openPane('input')}>{t('settings.openSystemSettings')}</Button>
+              )}
+            </span>
+          </Section>
           <p className="m-0 pb-3 text-sm text-ink-3">{t('settings.reopenNote', { product: productName(STOCK_PRODUCT_NAME) })}</p>
           <Section title={t('settings.shortcutTitle')} subtitle={status?.talk === 'none' ? t('settings.shortcutToggle') : t('settings.shortcutHelp')}>
             <Select

@@ -65,6 +65,12 @@
     "disclosureMasked": "リクエストの実行中のみ：パスワード欄を黒く塗りつぶした画面の画像と、前面のアプリのテキスト。",
     "disclosureVoice": "音声は、ショートカットを押している間だけ、テキストに変換するために MindsHub に送られます。",
     "disclosureSafety": "安全チェックに使うもの：{decider, select, own {組織の判定モデル} mindshub {MindsHub の Jev} other {なし（リスクのある操作はすべて確認します）}}.",
-    "yourProvider": "お使いのプロバイダー"
+    "yourProvider": "お使いのプロバイダー",
+    "stopControls": "停止操作（Esc を 2 回）",
+    "stopControlsHelp": "Esc を 2 回押すか、ご自身でマウスやキーボードを操作すると {agent} を止められます。準備ができるまで {agent} は操作しません。",
+    "ready": "準備完了",
+    "notReady": "未準備",
+    "agentUnsupported": "このバージョンの Cowork のエージェントは、まだ Mac を操作できません。使うには Cowork を更新してください。",
+    "orgDisabled": "組織によってコンピューター操作がオフにされています。"
   }
 }

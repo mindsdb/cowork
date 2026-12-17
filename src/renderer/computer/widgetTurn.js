@@ -6,8 +6,6 @@
 // request names none, so the account's settings decide.
 
 import { cancelResponse, streamNewSession } from '../cowork/api';
-import { llmViaMindsHub } from '../cowork/lib/voice/voicePrefs';
-import { voiceServed } from '../cowork/lib/voice/zdrVoice';
 
 export const CONVERSATION_KEY = 'cowork.computer.conversation';
 
@@ -73,9 +71,10 @@ export function postComputerTurn(text, { onChunk, onDone, onError, stream = stre
   };
 }
 
-/** Whether the widget may listen: the voice call's own rule (GPT-Live through
-    MindsHub, only when the LLM runs via MindsHub, never under ZDR). Elsewhere
-    the widget takes typed requests only. */
-export function widgetVoiceAvailable({ voiceStatus, settings }) {
-  return llmViaMindsHub(settings) && voiceServed(voiceStatus?.available === true, settings?.routing);
+/** Whether the widget may listen: the server's /computer/status says so
+    (`voice_available`; it applies the voice call's rule: MindsHub, not under
+    ZDR). A status it can't read, or an older server, means no: the widget
+    takes typed requests only. */
+export function widgetVoiceAvailable(status) {
+  return status?.voice_available === true;
 }

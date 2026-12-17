@@ -105059,6 +105059,40 @@
       "text": "0d37ef24c3f0"
     }
   },
+  "computer:settings.agentUnsupported": {
+    "de": {
+      "from": "5efbc38b43ac",
+      "text": "5c06ef5d6ec5"
+    },
+    "es": {
+      "from": "5efbc38b43ac",
+      "text": "d997d102768f"
+    },
+    "fr": {
+      "from": "5efbc38b43ac",
+      "text": "3fa9ba057085"
+    },
+    "it": {
+      "from": "5efbc38b43ac",
+      "text": "fa7d4bbcdc9e"
+    },
+    "ja": {
+      "from": "5efbc38b43ac",
+      "text": "651e8f35a363"
+    },
+    "ko": {
+      "from": "5efbc38b43ac",
+      "text": "e2bd7d16bca2"
+    },
+    "pt-BR": {
+      "from": "5efbc38b43ac",
+      "text": "1cfa79e4df63"
+    },
+    "zh-CN": {
+      "from": "5efbc38b43ac",
+      "text": "68b68b4eafdb"
+    }
+  },
   "computer:settings.beta": {
     "de": {
       "from": "703390318bd5",
@@ -105433,6 +105467,40 @@
       "text": "93b78ca2f29e"
     }
   },
+  "computer:settings.notReady": {
+    "de": {
+      "from": "330010f40240",
+      "text": "11f40b9b29df"
+    },
+    "es": {
+      "from": "330010f40240",
+      "text": "5f4a70630dc7"
+    },
+    "fr": {
+      "from": "330010f40240",
+      "text": "b950c2c60d56"
+    },
+    "it": {
+      "from": "330010f40240",
+      "text": "3d63033748c9"
+    },
+    "ja": {
+      "from": "330010f40240",
+      "text": "6a06c03cfd57"
+    },
+    "ko": {
+      "from": "330010f40240",
+      "text": "5329bae39113"
+    },
+    "pt-BR": {
+      "from": "330010f40240",
+      "text": "9169ca2c7b7b"
+    },
+    "zh-CN": {
+      "from": "330010f40240",
+      "text": "e5c84c9aa782"
+    }
+  },
   "computer:settings.openSystemSettings": {
     "de": {
       "from": "18196b39b44d",
@@ -105465,6 +105533,40 @@
     "zh-CN": {
       "from": "18196b39b44d",
       "text": "0407dbdaf0dd"
+    }
+  },
+  "computer:settings.orgDisabled": {
+    "de": {
+      "from": "19c55f9331e6",
+      "text": "ab6ef9c50f9b"
+    },
+    "es": {
+      "from": "19c55f9331e6",
+      "text": "da0ac05e4a4f"
+    },
+    "fr": {
+      "from": "19c55f9331e6",
+      "text": "2bcbdcb3f5ca"
+    },
+    "it": {
+      "from": "19c55f9331e6",
+      "text": "8d3f79d87bab"
+    },
+    "ja": {
+      "from": "19c55f9331e6",
+      "text": "c5b5b3e59a1a"
+    },
+    "ko": {
+      "from": "19c55f9331e6",
+      "text": "6fa1864b8abf"
+    },
+    "pt-BR": {
+      "from": "19c55f9331e6",
+      "text": "7fcf92dfa4eb"
+    },
+    "zh-CN": {
+      "from": "19c55f9331e6",
+      "text": "30371e7b6bf9"
     }
   },
   "computer:settings.permission.accessibility": {
@@ -105671,6 +105773,40 @@
       "text": "19c8ca4e5811"
     }
   },
+  "computer:settings.ready": {
+    "de": {
+      "from": "5fa7aac5375c",
+      "text": "8d4d4830b4da"
+    },
+    "es": {
+      "from": "5fa7aac5375c",
+      "text": "b5fa51d564a9"
+    },
+    "fr": {
+      "from": "5fa7aac5375c",
+      "text": "82183adf92c8"
+    },
+    "it": {
+      "from": "5fa7aac5375c",
+      "text": "039eb59231cc"
+    },
+    "ja": {
+      "from": "5fa7aac5375c",
+      "text": "d888e7c7a830"
+    },
+    "ko": {
+      "from": "5fa7aac5375c",
+      "text": "f296cb19f0a2"
+    },
+    "pt-BR": {
+      "from": "5fa7aac5375c",
+      "text": "039eb59231cc"
+    },
+    "zh-CN": {
+      "from": "5fa7aac5375c",
+      "text": "ab27f80d046f"
+    }
+  },
   "computer:settings.reopenNote": {
     "de": {
       "from": "f802b67858ce",
@@ -105805,6 +105941,74 @@
     "zh-CN": {
       "from": "3efaaeb0d4b1",
       "text": "6a99bfad19f4"
+    }
+  },
+  "computer:settings.stopControls": {
+    "de": {
+      "from": "29aec0881721",
+      "text": "03ad6b0fd53b"
+    },
+    "es": {
+      "from": "29aec0881721",
+      "text": "448afdf27b20"
+    },
+    "fr": {
+      "from": "29aec0881721",
+      "text": "fe7440f93a6c"
+    },
+    "it": {
+      "from": "29aec0881721",
+      "text": "0767b63d2e80"
+    },
+    "ja": {
+      "from": "29aec0881721",
+      "text": "a1217a2b1696"
+    },
+    "ko": {
+      "from": "29aec0881721",
+      "text": "990df2d4f221"
+    },
+    "pt-BR": {
+      "from": "29aec0881721",
+      "text": "8c2091386b35"
+    },
+    "zh-CN": {
+      "from": "29aec0881721",
+      "text": "ec1da5dfc1ff"
+    }
+  },
+  "computer:settings.stopControlsHelp": {
+    "de": {
+      "from": "7824c6132360",
+      "text": "afc6d122c8e3"
+    },
+    "es": {
+      "from": "7824c6132360",
+      "text": "fc76df1b4ce1"
+    },
+    "fr": {
+      "from": "7824c6132360",
+      "text": "2a9bbf5847eb"
+    },
+    "it": {
+      "from": "7824c6132360",
+      "text": "c3de443fcd36"
+    },
+    "ja": {
+      "from": "7824c6132360",
+      "text": "e027d37e69f4"
+    },
+    "ko": {
+      "from": "7824c6132360",
+      "text": "bd2cfc572f28"
+    },
+    "pt-BR": {
+      "from": "7824c6132360",
+      "text": "d23dd1dc5d3c"
+    },
+    "zh-CN": {
+      "from": "7824c6132360",
+      "text": "d3928b68758b"
     }
   },
   "computer:settings.switchHelp": {

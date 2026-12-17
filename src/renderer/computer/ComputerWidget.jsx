@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import { computerControl } from '../platform/host';
 import { useTranslation } from '../lib/i18n';
-import { fetchSettings, fetchVoiceStatus } from '../cowork/api';
+import { fetchComputerStatus } from '../cowork/api';
 import { createDictationSession } from '../cowork/lib/voice/dictationSession';
 import { joinDictated } from '../cowork/lib/voice/useDictation';
 import { onVoiceZdrOff } from '../cowork/lib/voice/zdrVoice';
@@ -106,12 +106,12 @@ export default function ComputerWidget() {
   const transcript = useRef('');
   const flight = useRef(0);
 
-  // ---- Voice availability: the voice call's own rule. ----
+  // ---- Voice availability: the server's word (/computer/status voice_available). ----
   useEffect(() => {
     let live = true;
     const read = async () => {
-      const [voiceStatus, settings] = await Promise.all([fetchVoiceStatus(), fetchSettings().catch(() => null)]);
-      if (live) setVoiceOk(widgetVoiceAvailable({ voiceStatus, settings }));
+      const status = await fetchComputerStatus();
+      if (live) setVoiceOk(widgetVoiceAvailable(status));
     };
     void read();
     const off = onVoiceZdrOff(() => setVoiceOk(false));
@@ -133,12 +133,13 @@ export default function ComputerWidget() {
     computerControl.turnEnded();
   }, []);
 
-  const submit = useCallback((text) => {
+  const submit = useCallback(async (text) => {
     const request = text.trim();
     if (!request) return;
+    // Main refuses a request that comes right after the agent's own input: it could be the agent's typing.
+    if (!(await computerControl.submitText(request).catch(() => false))) return;
     turn.current?.abort();
     dispatch({ type: 'submit', text: request });
-    computerControl.submitText(request);
     const mine = postComputerTurn(request, {
       onChunk: (delta) => { if (turn.current === mine) dispatch({ type: 'chunk', text: delta }); },
       onDone: () => { if (turn.current === mine) { dispatch({ type: 'done' }); endTurn(); } },
@@ -177,7 +178,7 @@ export default function ComputerWidget() {
     dispatch({ type: 'talk_up' });
     void dictation.current?.stop().then(() => {
       const said = transcript.current.trim();
-      if (said) submit(said);
+      if (said) void submit(said);
     });
   }), [voiceOk, submit]);
 
@@ -261,7 +262,7 @@ export default function ComputerWidget() {
     e.preventDefault();
     const text = draft;
     setDraft('');
-    submit(text);
+    void submit(text);
   };
 
   const answerConfirm = (choice) => {

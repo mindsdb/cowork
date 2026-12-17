@@ -54,10 +54,10 @@ describe('the widget\'s turns', () => {
     expect(cancel).toHaveBeenCalledWith('conv-9', expect.anything());
   });
 
-  it('listens only where the voice call runs: MindsHub, not under ZDR', () => {
-    expect(widgetVoiceAvailable({ voiceStatus: { available: true }, settings: { planningProvider: 'minds_cloud' } })).toBe(true);
-    expect(widgetVoiceAvailable({ voiceStatus: { available: true }, settings: { planningProvider: 'anthropic' } })).toBe(false);
-    expect(widgetVoiceAvailable({ voiceStatus: { available: false }, settings: {} })).toBe(false);
-    expect(widgetVoiceAvailable({ voiceStatus: { available: true }, settings: { routing: { zdr: true } } })).toBe(false);
+  it('listens only where /computer/status says voice is available', () => {
+    expect(widgetVoiceAvailable({ voice_available: true })).toBe(true);
+    expect(widgetVoiceAvailable({ voice_available: false, voice_reason: 'zdr_restricted' })).toBe(false);
+    expect(widgetVoiceAvailable(null)).toBe(false);
+    expect(widgetVoiceAvailable({})).toBe(false);
   });
 });

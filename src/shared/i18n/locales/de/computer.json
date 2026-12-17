@@ -65,6 +65,12 @@
     "disclosureMasked": "Nur während eine Anfrage läuft: Bilder Ihres Bildschirms mit geschwärzten Passwortfeldern und der Text der App im Vordergrund.",
     "disclosureVoice": "Ihre Stimme geht nur an MindsHub, solange Sie das Tastenkürzel halten, um sie in Text umzuwandeln.",
     "disclosureSafety": "Sicherheitsprüfungen nutzen {decider, select, own {das Entscheidungsmodell Ihrer Organisation} mindshub {Jev von MindsHub} other {keines: Jeder riskante Schritt fragt Sie}}.",
-    "yourProvider": "Ihr Anbieter"
+    "yourProvider": "Ihr Anbieter",
+    "stopControls": "Stopp-Steuerung (zweimal Esc)",
+    "stopControlsHelp": "Damit können Sie {agent} mit zweimal Esc stoppen oder indem Sie selbst Maus oder Tastatur benutzen. Solange sie nicht bereit ist, handelt {agent} nicht.",
+    "ready": "Bereit",
+    "notReady": "Nicht bereit",
+    "agentUnsupported": "Der Agent in dieser Cowork-Version kann Ihren Mac noch nicht steuern. Aktualisieren Sie Cowork, um dies zu nutzen.",
+    "orgDisabled": "Ihre Organisation hat die Computersteuerung ausgeschaltet."
   }
 }

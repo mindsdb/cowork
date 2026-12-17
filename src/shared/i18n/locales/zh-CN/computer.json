@@ -65,6 +65,12 @@
     "disclosureMasked": "仅在请求运行期间：屏幕截图（密码框已涂黑）以及前台应用的文本。",
     "disclosureVoice": "仅在你按住快捷键期间，你的语音才会发送给 MindsHub 以转换为文字。",
     "disclosureSafety": "安全检查使用：{decider, select, own {你所在组织的决策模型} mindshub {MindsHub 的 Jev} other {无：每个有风险的步骤都会询问你}}.",
-    "yourProvider": "你的提供商"
+    "yourProvider": "你的提供商",
+    "stopControls": "停止控制（连按两次 Esc）",
+    "stopControlsHelp": "让你可以连按两次 Esc，或亲自使用鼠标或键盘来停止 {agent}。准备就绪之前，{agent} 不会操作。",
+    "ready": "已就绪",
+    "notReady": "未就绪",
+    "agentUnsupported": "此版本 Cowork 中的智能体还无法控制你的 Mac。请更新 Cowork 后使用。",
+    "orgDisabled": "你所在的组织已关闭电脑控制。"
   }
 }

@@ -65,6 +65,12 @@
     "disclosureMasked": "Seulement pendant une demande : des images de votre écran, avec les champs de mot de passe masqués, et le texte de l'app au premier plan.",
     "disclosureVoice": "Votre voix va à MindsHub seulement pendant que vous maintenez le raccourci, pour être transcrite.",
     "disclosureSafety": "Les contrôles de sécurité utilisent {decider, select, own {le modèle de décision de votre organisation} mindshub {Jev de MindsHub} other {aucun : chaque étape risquée vous demande}}.",
-    "yourProvider": "votre fournisseur"
+    "yourProvider": "votre fournisseur",
+    "stopControls": "Commandes d'arrêt (deux fois Échap)",
+    "stopControlsHelp": "Elles vous permettent d'arrêter {agent} en appuyant deux fois sur Échap, ou en utilisant vous-même la souris ou le clavier. Tant qu'elles ne sont pas prêtes, {agent} n'agit pas.",
+    "ready": "Prêt",
+    "notReady": "Pas prêt",
+    "agentUnsupported": "L'agent de cette version de Cowork ne peut pas encore contrôler votre Mac. Mettez Cowork à jour pour l'utiliser.",
+    "orgDisabled": "Votre organisation a désactivé le contrôle de l'ordinateur."
   }
 }

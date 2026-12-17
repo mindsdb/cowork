@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const desktop = {
-  supported: true, enabled: true, helper: 'ready', shortcut: 'ctrl+space', talk: 'hotkey', registered: true, reason: null,
+  supported: true, enabled: true, helper: 'ready', shortcut: 'ctrl+space', talk: 'hotkey', registered: true, reason: null, stopControls: false,
   permissions: { screen: true, accessibility: false, microphone: true },
 };
 
@@ -53,7 +53,10 @@ describe('Settings > Computer control', () => {
     expect(screen.getByText('Microphone')).toBeInTheDocument();
     expect(screen.getByText(/macOS may ask you to quit and reopen/)).toBeInTheDocument();
     const links = screen.getAllByRole('button', { name: 'Open System Settings' });
-    expect(links).toHaveLength(3);
+    // Three permissions, and the stop controls while they aren't ready.
+    expect(links).toHaveLength(4);
+    expect(screen.getByText('Stop controls (Esc twice)')).toBeInTheDocument();
+    expect(screen.getByText('Not ready')).toBeInTheDocument();
     await userEvent.click(links[1]);
     expect(host.computerControl.requestPermission).toHaveBeenCalledWith('accessibility');
     expect(host.computerControl.openPrivacy).toHaveBeenCalledWith('accessibility');
@@ -81,6 +84,21 @@ describe('Settings > Computer control', () => {
     expect(toggle).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByText('Off while zero data retention is on.')).toBeInTheDocument();
     expect(screen.queryByText('Screen Recording')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['agent_unsupported', "The agent in this version of Cowork can't control your Mac yet. Update Cowork to use this."],
+    ['org_disabled', 'Your organization turned computer control off.'],
+  ])('says why the server keeps it off: %s', async (reason, line) => {
+    vi.mocked(fetchComputerStatus).mockResolvedValue({ available: false, enabled: true, reason, voice_available: false });
+    render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} />);
+    expect(await screen.findByText(line)).toBeInTheDocument();
+  });
+
+  it('takes voice from the server alone, even on MindsHub', async () => {
+    vi.mocked(fetchComputerStatus).mockResolvedValue({ voice_available: false, voice_reason: 'unavailable' });
+    render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} />);
+    expect(await screen.findByText('Voice needs MindsHub as your model provider; you can still type.')).toBeInTheDocument();
   });
 
   it('shows the talk shortcut', async () => {

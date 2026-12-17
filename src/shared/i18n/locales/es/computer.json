@@ -65,6 +65,12 @@
     "disclosureMasked": "Solo mientras se ejecuta una solicitud: imágenes de tu pantalla, con los campos de contraseña tapados, y el texto de la app en primer plano.",
     "disclosureVoice": "Tu voz va a MindsHub solo mientras mantienes el atajo, para convertirla en texto.",
     "disclosureSafety": "Las comprobaciones de seguridad usan {decider, select, own {el modelo de decisión de tu organización} mindshub {Jev de MindsHub} other {ninguno: cada paso arriesgado te pregunta}}.",
-    "yourProvider": "tu proveedor"
+    "yourProvider": "tu proveedor",
+    "stopControls": "Controles para detener (Esc dos veces)",
+    "stopControlsHelp": "Te permiten detener a {agent} pulsando Esc dos veces o usando tú el mouse o el teclado. Hasta que estén listos, {agent} no actúa.",
+    "ready": "Listo",
+    "notReady": "No listo",
+    "agentUnsupported": "El agente de esta versión de Cowork aún no puede controlar tu Mac. Actualiza Cowork para usarlo.",
+    "orgDisabled": "Tu organización desactivó el control de la computadora."
   }
 }

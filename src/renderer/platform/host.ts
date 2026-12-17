@@ -150,7 +150,7 @@ export const supportsComputerControl: boolean =
 
 const NO_COMPUTER: ComputerControlBridge = {
   getStatus: async () => ({
-    supported: false, enabled: false, helper: 'missing', shortcut: 'ctrl+space', talk: 'none', registered: false, reason: null,
+    supported: false, enabled: false, helper: 'missing', shortcut: 'ctrl+space', talk: 'none', registered: false, reason: null, stopControls: false,
     permissions: { screen: false, accessibility: false, microphone: false },
   }),
   refresh: async () => NO_COMPUTER.getStatus(),
@@ -163,7 +163,7 @@ const NO_COMPUTER: ComputerControlBridge = {
   onTalk: () => () => {},
   answerConfirm: () => {},
   setPill: () => {},
-  submitText: () => {},
+  submitText: async () => false,
   turnEnded: () => {},
   setTrayLabels: () => {},
 };
