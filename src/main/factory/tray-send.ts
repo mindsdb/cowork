@@ -202,18 +202,17 @@ import {
  *    the last write yet; a box taller than the screen reads as text there.
  *    Before Enter the screen must read `text` and the box must show every
  *    part, or for a box taller than the screen a run of them that ends at
- *    their end: it is read again every
- *    TYPED_BOX_POLL_MS while it still reads `clear` or shows only a start
- *    of them, as Claude Code draws the typed words and a long paste a moment
- *    after the pty takes them, and Enter waits at most
- *    TYPED_BOX_WAIT_MS. A box that never shows all of them, or that holds
- *    words Cowork didn't write, as a prompt a blocking hook of the user's
- *    put back after Cowork's words, stops the typing with no Enter, and the
- *    send holds with `input_not_clear`, its detail `screen` and
- *    `leftover`. A typed part longer than TYPED_WRITE_MAX_CHARS goes in
- *    writes of at most that many characters, since Claude Code 2.1.337
- *    takes a long typed run written at once as pastes, and before each
- *    write after its first the box must show every part so far, read as
+ *    their end: it is read again every TYPED_BOX_POLL_MS while it still
+ *    reads `clear` or shows only a start of them, as Claude Code draws the
+ *    typed words and a long paste a moment after the pty takes them, and
+ *    Enter waits at most TYPED_BOX_WAIT_MS. A box that never shows all of
+ *    them, or that holds words Cowork didn't write, as a prompt a blocking
+ *    hook of the user's put back after Cowork's words, stops the typing with
+ *    no Enter, and the send holds with `input_not_clear`, its detail
+ *    `screen` and `leftover`. A typed part longer than TYPED_WRITE_MAX_CHARS
+ *    goes in writes of at most that many characters, since Claude Code
+ *    2.1.337 takes a long typed run written at once as pastes, and before
+ *    each write after its first the box must show every part so far, read as
  *    before Enter (the `drawn` step). A Codex tab's message goes as one
  *    paste (terminal-typing.ts), so its only check is before Enter: the
  *    composer must show text that nothing covers, read again every

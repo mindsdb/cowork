@@ -106,10 +106,11 @@ export const SEND_NOW_OFF_LINES: Readonly<Record<SendNowOff, string>> = {
 /* The key of the line beside an input_not_clear item's Send now while the
    key counter holds it for `dialog` and the screen check saw no dialog.
    The cause comes from a dialog the writer's hooks opened, which holds
-   until the dialog closes, with or without a message sent, or from a key
-   the counter couldn't follow inside a dialog, which holds until the user
-   sends a message in the tab. Either way Send now stays off until Cowork
-   can follow the input again. Desktop main still answers a click there
+   `dialog` only while it is open: once a hook closes it, any cause
+   underneath takes the hold, such as a Tab's `menu`, after which Send now
+   can come back on. The cause also comes from a key the counter couldn't
+   follow inside a dialog, which holds until the user sends a message in
+   the tab. Desktop main still answers a click on a `dialog` hold
    `dialog_open` (send-queue.ts's showsDialog). */
 export const SEND_NOW_OFF_DIALOG_CAUSE_LINE = 'sendQueue.sendNowOffDialogCause';
 

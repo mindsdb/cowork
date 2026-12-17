@@ -1560,8 +1560,9 @@ describe('Send now on an input_not_clear hold', () => {
      reads it idle only on the sidecar's idle answer too (tray-send.ts's
      typeInto). A click the sidecar answers with the writer idle types. One
      it answers with the writer working types nothing and holds the item
-     with writer_busy, and the next check turns Send now back on, as the
-     queue's rule stays. */
+     with writer_busy, which the click's own push shows, and act's own
+     follow-up check turns Send now back on at once, with no sidecar call,
+     as the queue's rule stays. */
   it.each<['tray' | 'text', 'idle' | 'working']>([['tray', 'idle'], ['text', 'idle'], ['tray', 'working'], ['text', 'working']])(
     "answers a click on a %s send where the screen can't tell the turn and the sidecar answers the writer %s",
     async (kind, writerState) => {
@@ -1585,13 +1586,18 @@ describe('Send now on an input_not_clear hold', () => {
         expect(items(h)).toEqual([]);
         return;
       }
+      const pushed = h.pushes.length;
       expect(await h.queue.act({ action: 'send_now', id })).toEqual({ kind: 'queued', reason: 'input_not_clear' });
+      await settle();
       expect(typings()).toHaveLength(1);
       expect(h.sidecar.of('writeRecord').filter((body) => (body as SendRecordWrite).state === 'written')).toEqual([]);
-      expect(items(h)).toEqual([expect.objectContaining({ id, reason: 'input_not_clear', cause: 'menu', sendNowOff: 'writer_busy' })]);
-      h.sidecar.calls.length = 0;
-      await h.clock.advance(SEND_QUEUE_POLL_MS);
-      expect(h.sidecar.calls).toEqual([]);
+      /* The click's hold, then the follow-up check's, as the window saw
+         them, and the click's own sidecar call alone. */
+      const shown = h.pushes.slice(pushed).map((snapshot) => snapshot.queues.flatMap((queue) => queue.items));
+      expect(shown.map((pushedItems) => pushedItems.map((item) => [item.id, item.cause, item.sendNowOff]))).toEqual([
+        [[id, 'menu', 'writer_busy']], [[id, 'menu', undefined]],
+      ]);
+      expect(h.sidecar.calls.map((call) => call.route)).toEqual([kind === 'tray' ? 'release' : 'writeRecord']);
       expect(items(h)).toEqual([expect.objectContaining({ id, reason: 'input_not_clear', cause: 'menu' })]);
       expect(items(h)[0].sendNowOff).toBeUndefined();
     },
@@ -1705,9 +1711,9 @@ describe('Send now on an input_not_clear hold', () => {
      idle screen while the agent list's last poll reads the writer idle and
      no key came for a minute, where a Claude Code tab's click types, so
      only the tab's harness keeps it off. The click's outcome shows the item
-     still queued. A Codex tab's regular check, which runs after every
-     action, types the item next, so once the queue settles the one typing
-     is that check's, with no screen answer over keys. */
+     still queued. A Codex tab's regular check, which runs at once after a
+     Send now click, types the item next, so once the queue settles the one
+     typing is that check's, with no screen answer over keys. */
   it('is off in a Codex tab, whose composer stands for its prompt', async () => {
     const h = harness();
     h.terminal.harness = 'codex_tab';

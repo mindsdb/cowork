@@ -1514,14 +1514,30 @@ describe("a released item's typing", () => {
     expect(empty.written).toEqual(['and the outro', '\r']);
   });
 
+  /* The restore watch reads the message as Cowork writes it: after the
+     draft its first line holds no letter or digit, so the screen can't find
+     it and no watch arms, and over an empty box it arms with the first
+     words. */
   it("keeps the leading line breaks of a tray message's first part after the user's draft, and drops them over an empty box", async () => {
     const parts: TraySendAnswer['parts'] = [{ kind: 'typed', text: '\r\n\nNotes on the intro (ts_1):' }, { kind: 'pasted', text: 'the intro' }];
+    /* The restore watch armed by Cowork's first write, if any. */
+    const armedAtFirstWrite = (terminal: FakeTerminal) => {
+      let armed: { arm: RestoreArm } | undefined;
+      terminal.afterWrite = () => { armed ??= terminal.restoreWatches.get('ts_1'); };
+      return () => armed?.arm;
+    };
     const drafted = over('see the intro');
+    const draftedArm = armedAtFirstWrite(drafted);
     expect(await release(sidecar({ terminal: drafted }), { parts }, false, true)).toEqual(typedAs('typed'));
     expect(drafted.written).toEqual(['\n\nNotes on the intro (ts_1):', `${PASTE_START}the intro${PASTE_END}`, '\r']);
+    expect(draftedArm()).toBeUndefined();
     const empty = over('');
+    const emptyArm = armedAtFirstWrite(empty);
     expect(await release(sidecar({ terminal: empty }), { parts }, false, true)).toEqual(typedAs('typed'));
     expect(empty.written).toEqual(['Notes on the intro (ts_1):', `${PASTE_START}the intro${PASTE_END}`, '\r']);
+    expect(emptyArm()).toEqual({
+      id: 'ts_1', message: screenMessage([{ kind: 'typed', text: 'Notes on the intro (ts_1):' }, { kind: 'pasted', text: 'the intro' }]),
+    });
   });
 
   it.each<[string, (terminal: FakeTerminal) => void, ClaudeAgentRead | null, 'needs_you' | 'writer_paused']>([
