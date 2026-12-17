@@ -22,8 +22,10 @@ vi.mock('../../factory/projectSettings/libraryFolder', async importOriginal => (
   ...await importOriginal(),
   readLibraryFolder: vi.fn(async () => ({
     project_id: 'p1', folder: null, saved_at: null, listed_at: null, over_limit_at: null, over_limit: null,
-    file_limit: 10_000, entry_limit: 200_000,
+    file_limit: 10_000, entry_limit: 200_000, project_page_files: [],
   })),
+  /* The plan Save folder… asks before its dialog opens: a folder with no file to ask about. */
+  planLibraryFolder: vi.fn(async () => ({ project_page_files: [] })),
 }));
 /* The Factory card's Shared context row reads its own setting; its tests live beside it. */
 vi.mock('../../factory/projectSettings/sharedContext', async importOriginal => ({
@@ -646,7 +648,7 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
       expect(within(dialog).queryByText('Project settings changed', { exact: false })).toBeNull();
 
       await user.click(within(dialog).getByRole('button', { name: 'Save folder… · Library folder' }));
-      expect(screen.getByRole('dialog', { name: 'Save this Library folder?' })).toBeVisible();
+      expect(await screen.findByRole('dialog', { name: 'Save this Library folder?' })).toBeVisible();
       await user.keyboard('{Escape}');
       await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Save this Library folder?' })).toBeNull());
       expect(screen.getByRole('dialog'), 'Project settings stays open').toBe(dialog);
