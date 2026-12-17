@@ -692,7 +692,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       readonly coordinator: {
         readonly session_id: string; readonly name: string; readonly state: SessionState; readonly launched_at: string;
         readonly launch_seq: number; readonly harness: 'claude_code' | 'codex_tab';
-        readonly launch_mode?: 'own_login' | 'mindshub' | null;
+        readonly launch_mode?: 'own_login' | 'mindshub' | null; readonly left_stopped: boolean;
       } | null;
       readonly replies: readonly {
         readonly id: string; readonly sender: string; readonly subject: string; readonly body: string; readonly sent_at: string;
@@ -718,7 +718,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expect(ENGINE_WITHDRAWALS).toEqual([
       'Agent withdrew the request', 'Approval could not start', 'Agent withdrew the question', 'Agent interrupted',
       'Cowork restarted', 'Hold lost', 'Agent ended', 'Agent relaunched', 'Agent failed', 'Superseded by a newer request',
-      'Request canceled',
+      'Request canceled', 'Denied by another hook',
     ]);
   });
 
@@ -921,6 +921,28 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expect(handoff.proposal?.suggestion).toEqual({
       by: 'start_work', pick: { harness: 'claude_code', model: 'opus', effort: 'max', ultracode: true },
     } satisfies ProposalSuggestion);
+  }, 30_000);
+
+  /* A queued ask names the open ask that holds it, which its card links to
+     and its row follows (earlierAsk in FactoryAskCards.tsx). A field this
+     build drops, or one the sidecar renames, leaves the link off and the
+     row in the wrong place with no load error. */
+  it.skipIf(!sidecar)("reads the ask that holds a queued ask as the paired sidecar serves it", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.ask_records import OpenAsk',
+      'from cowork.factory.schemas import FactoryState, TodayTotals',
+      'at = "2026-12-16T12:00:00Z"',
+      'common = dict(kind="sign_off", session_id="build", project_id="p1", source="mcp", agent_name="Build", work_item_id="w1",',
+      '              harness="claude_code", repeatedly_asking=False, repeatedly_asking_until=None, answerable_in=["inbox"], opened_at=at)',
+      'holder = OpenAsk(ask_id="holder", summary="Check the parser.", queue_blocked=False, queue_blocked_by=None, opened_seq=4, **common)',
+      'held = OpenAsk(ask_id="held", summary="Check the tests.", queue_blocked=True, queue_blocked_by="holder", opened_seq=5, **common)',
+      'state = FactoryState(as_of_seq=5, epoch=1, open_asks=[holder, held], today=TodayTotals(since=at))',
+      'print(state.model_dump_json())',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [holder, held] = parseInboxSnapshot(JSON.parse(output)).open_asks;
+    expect([holder.queue_blocked, holder.queue_blocked_by ?? null]).toEqual([false, null]);
+    expect([held.queue_blocked, held.queue_blocked_by]).toEqual([true, 'holder']);
   }, 30_000);
 
   /* A draft PR ask's push and PR, and the answers its card sends. The
@@ -2222,7 +2244,8 @@ describe('the factory launch contract with the sidecar', () => {
     const notNow = { decision: 'not_now', opened_seq: 18, memory_level: 'warning' } satisfies FactoryProposalAnswer;
     const panel = {
       project_id: request.project_id, name: 'coord-alpha',
-      coordinator: { session_id: 's1', name: 'coord-alpha', state: 'stopped', launched_at: '2026-12-04T11:00:00Z', launch_seq: 4, harness: 'claude_code', launch_mode: 'mindshub' },
+      coordinator: { session_id: 's1', name: 'coord-alpha', state: 'stopped', launched_at: '2026-12-04T11:00:00Z', launch_seq: 4, harness: 'claude_code', launch_mode: 'mindshub',
+        left_stopped: true },
       lifecycle: { session_id: 's1', ask_id: 'ask-1', kind: 'coordinator_replace', stage: 'review', stopped_at: '2026-12-04T12:00:00Z',
         note: { page_id: 'note-1', version: 1, markdown: 'Build the tests', written_at: '2026-12-04T11:59:00Z',
           writer_kind: 'session', writer_name: 'coord-alpha', changed_since_stop: false } },
@@ -2558,7 +2581,7 @@ describe('the factory launch contract with the sidecar', () => {
   it.skipIf(!sidecar)("accepts the coordinator's session in the paired sidecar, which serves no new-work coordinator setting", () => {
     const session = {
       session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', name: 'coord-alpha', state: 'stopped',
-      launched_at: '2026-12-13T02:00:00Z', launch_seq: 3, harness: 'codex_tab', launch_mode: null,
+      launched_at: '2026-12-13T02:00:00Z', launch_seq: 3, harness: 'codex_tab', launch_mode: null, left_stopped: false,
     } satisfies FactoryCoordinatorSession;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',

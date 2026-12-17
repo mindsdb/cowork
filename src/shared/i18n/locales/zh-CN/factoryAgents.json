@@ -259,6 +259,7 @@
     "note": "笔记",
     "startLine": "启动指令",
     "staged": "恢复时将保存修改。",
+    "details": "详情",
     "resumePair": "与协调者一起恢复",
     "start": "启动",
     "startAgent": "启动新智能体",

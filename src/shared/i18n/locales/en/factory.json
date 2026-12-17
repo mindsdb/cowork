@@ -501,7 +501,8 @@
       "workItemClosed": "Not started: the work item closed",
       "answeredOnPage": "Withdrawn · answered on the page",
       "dismissed": "Dismissed",
-      "requestCanceled": "The request was canceled"
+      "requestCanceled": "The request was canceled",
+      "deniedByAnotherHook": "Another permission hook denied it"
     },
     "repeatedUnknown": "An agent is asking repeatedly",
     "openTerminal": "Open Terminal",
@@ -1673,6 +1674,7 @@
     "startFailed": "Couldn’t start the coordinator. Try again.",
     "checkRepositories": "Check the Project’s repository settings, then try again.",
     "placeholder": "Ask the coordinator",
+    "placeholderStart": "Send starts the coordinator for {project}",
     "noMessages": "No messages yet.",
     "terminalWaits": "The coordinator’s Terminal shows here once it starts.",
     "started": "Started {agent} on {title}, after your approval",
@@ -2006,7 +2008,7 @@
       "effort": "Effort",
       "openFor": "Open for"
     },
-    "pickProject": "Pick a project to see its coordinator."
+    "pickProject": "Pick a project in the side bar to see its coordinator."
   },
   "mindsHubLaunch": {
     "title": "Claude · MindsHub couldn’t start",
@@ -2145,5 +2147,15 @@
     "retryClosed": "This message can’t go again. Resolve it.",
     "resolveFailed": "Couldn’t resolve the message. Try again in a moment.",
     "reconnecting": "Reconnecting… your messages as of {time}"
+  },
+  "projectSwitcher": {
+    "label": "Project",
+    "projects": "Projects",
+    "none": "No project",
+    "trigger": "Project: {name}. Switch project",
+    "triggerElsewhere": "Project: {name}. {count, plural, one {# ask waits} other {# asks wait}} in other projects. Switch project",
+    "needsYou": "{count, plural, one {# ask needs you} other {# asks need you}}",
+    "projectSettings": "{name} settings",
+    "settings": "Settings"
   }
 }

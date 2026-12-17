@@ -46,13 +46,16 @@ function session(value: unknown): FactoryCoordinatorSession | null {
   if (!isRecord(value) || !filled(value.session_id) || !filled(value.name) || !isOneOf(SESSION_STATES, value.state)
     || !isTime(value.launched_at) || !Number.isSafeInteger(value.launch_seq) || (value.launch_seq as number) < 1
     || !isOneOf(HOSTED_HARNESSES, value.harness)
-    || (value.launch_mode != null && (value.harness !== 'claude_code' || !isOneOf(PROPOSAL_LAUNCH_MODES, value.launch_mode)))) {
+    || (value.launch_mode != null && (value.harness !== 'claude_code' || !isOneOf(PROPOSAL_LAUNCH_MODES, value.launch_mode)))
+    || (value.left_stopped !== undefined && typeof value.left_stopped !== 'boolean')) {
     throw new CoordinatorAnswerUnreadable();
   }
   return {
     session_id: value.session_id, name: value.name, state: value.state, launched_at: value.launched_at,
     launch_seq: value.launch_seq as number, harness: value.harness,
     ...(value.launch_mode !== undefined && { launch_mode: value.launch_mode }),
+    /* An earlier sidecar omits it: it records no Leave it stopped. */
+    left_stopped: value.left_stopped === true,
   };
 }
 

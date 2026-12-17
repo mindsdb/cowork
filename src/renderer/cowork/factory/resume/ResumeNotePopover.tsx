@@ -1,11 +1,12 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Popover } from '@base-ui/react/popover';
-import { X } from 'lucide-react';
+import { ChevronDown, X } from 'lucide-react';
 import type { ResumeEdit, ResumePreview, ResumeTarget } from '../../../../shared/factory-resume';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import { useNativeOverlay } from '../../lib/nativeOverlay';
 import { agentNameOf } from '../agents/agentNames';
+import { AskText } from '../asks/AskText';
 import { agentTitle } from '../agents/agentsLabels';
 import { dateTitle, dayLabel } from '../inbox/inboxLabels';
 import { useInboxSnapshot } from '../inbox/inboxSnapshot';
@@ -22,6 +23,43 @@ interface Props {
   busy: boolean;
   onClose: () => void;
   onConfirm: (edits: ResumeEdit[]) => void;
+}
+
+/* A note's text as its readers see it, under the note's own heading. A note
+   taller than the fold shows its start with the cut edge faded, and Details
+   under it shows the rest in place, since the popover's body scrolls. The
+   wrapper stays in every state, so a field's editor inside it keeps focus
+   when the fold comes or goes. While the note is edited, it never folds. */
+function NoteFold({ headingId, editing, text, children }: {
+  headingId: string; editing: boolean; text: string; children: ReactNode;
+}) {
+  const { t } = useTranslation('factoryAgents');
+  const box = useRef<HTMLDivElement>(null);
+  const buttonId = useId();
+  const textId = useId();
+  const [open, setOpen] = useState(false);
+  const [cut, setCut] = useState(false);
+  const folded = !editing && !open;
+  useEffect(() => {
+    const node = box.current;
+    if (!node || !folded) return undefined;
+    const measure = () => setCut(node.scrollHeight > node.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    if (node.firstElementChild) observer.observe(node.firstElementChild);
+    return () => observer.disconnect();
+  }, [folded, text]);
+  const foldable = !editing && (open || cut);
+  return <>
+    <div ref={box} id={textId} className={'resume-note__fold' + (folded ? ' is-folded' : '') + (folded && cut ? ' is-cut' : '')}>
+      {children}
+    </div>
+    {foldable && <button type="button" id={buttonId} className="resume-note__details" aria-expanded={open} aria-controls={textId}
+      aria-labelledby={`${buttonId} ${headingId}`} onClick={() => setOpen(value => !value)}>
+      {t('resumeNote.details')}<ChevronDown size={13} aria-hidden="true" />
+    </button>}
+  </>;
 }
 
 function TargetNote({ target, first, markdown, staged, editing, canEdit, busy, onEdit, onFinish }: {
@@ -59,7 +97,7 @@ function TargetNote({ target, first, markdown, staged, editing, canEdit, busy, o
         : agentNameOf(t, snapshot?.sessions ?? [], { name: note.writer_name })} />
       {target.replacement && <p className="resume-note__explain">{t('resumeNote.replacement')}</p>}
       {start && <p className="resume-note__byline">{t('resumeNote.startLine')}</p>}
-      <dl className="resume-note__fields">
+      <NoteFold headingId={heading} editing={editing} text={markdown}><dl className="resume-note__fields">
         {fields.map((field, index) => {
           const label = heading + '-' + field.key;
           if (!editing && !field.value.trim()) return null;
@@ -72,10 +110,10 @@ function TargetNote({ target, first, markdown, staged, editing, canEdit, busy, o
                     const value = e.target.value;
                     setValues(previous => previous.map((entry, i) => i === index ? value : entry));
                   }} />
-              : field.value}</dd>
+              : <div className="resume-note__text"><AskText text={field.value} headingShift={3} /></div>}</dd>
           </div>;
         })}
-      </dl>
+      </dl></NoteFold>
       {editing && <div className="resume-note__actions">
         <Button size="xs" onClick={() => closeEdit()}>{t('resumeNote.cancel')}</Button>
         <Button size="xs" disabled={values.every(value => !value.trim())}

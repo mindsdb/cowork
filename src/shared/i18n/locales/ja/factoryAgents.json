@@ -259,6 +259,7 @@
     "note": "メモ",
     "startLine": "開始時の指示",
     "staged": "変更は再開時に保存されます。",
+    "details": "詳細",
     "resumePair": "コーディネーターと一緒に再開",
     "start": "開始",
     "startAgent": "新しいエージェントを開始",

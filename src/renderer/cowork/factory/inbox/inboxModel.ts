@@ -989,6 +989,8 @@ function ask(value: unknown): FactoryAsk {
      counted from 1. An Anton ask names the chat and question its answer goes to,
      and one a restart withdrew names why. */
   for (const key of ['page_id', 'item_key', 'page_title', 'conversation_id', 'question_id', 'withdrawal_reason']) optionalText(row[key]);
+  /* A queued ask names the ask that holds it, which its card links to. */
+  optionalText(row.queue_blocked_by);
   if (row.line != null && count(row.line) === 0) throw new MalformedBody();
   /* Only a draft PR ask carries `draft_pr`; the sidecar leaves the key off every other ask. */
   const draftPr = parseDraftPr(row.draft_pr);
@@ -1229,7 +1231,9 @@ export interface AgentPageScope {
 }
 
 export interface AgentPageAsks {
-  /* Its terminal prompts. The newest open one is the dialog its Terminal shows. */
+  /* Its terminal prompts. The oldest open one still unanswered is the dialog
+     its Terminal shows, since Claude Code keeps a newer one waiting behind
+     it. */
   prompts: FactoryAsk[];
   /* Every card the page shows: those prompts first, then its open hand-offs,
      its open draft PR and Linear asks, its open kept cards, the questions on

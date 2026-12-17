@@ -25,11 +25,19 @@ describe("Factory's project", () => {
     pickFactoryProject('account-a', 'p2');
     pickFactoryProject('account-a', 'p2');
     expect(heard).toHaveBeenCalledTimes(1);
-    expect(heard).toHaveBeenCalledWith('p2');
+    expect(heard).toHaveBeenCalledWith('p2', {});
     expect(other).not.toHaveBeenCalled();
     stop();
     pickFactoryProject('account-a', 'p1');
     expect(heard).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells its readers a follow from the user's own pick", () => {
+    const heard = vi.fn();
+    onFactoryProjectPicked('account-a', heard);
+    pickFactoryProject('account-a', 'p2', { source: 'follow' });
+    pickFactoryProject('account-a', 'p3');
+    expect(heard.mock.calls).toEqual([['p2', { source: 'follow' }], ['p3', {}]]);
   });
 
   it('rerenders its hook on a pick', () => {

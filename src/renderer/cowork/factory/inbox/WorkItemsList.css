@@ -116,6 +116,13 @@
   -webkit-line-clamp: 4;
 }
 .factory-request-row .factory-ask-row[data-factory-ask-kind^="coordinator_"] .factory-ask-row__text { display: block; }
+/* A path's two parts run inline in the line, which wraps: the boxes that
+   keep a path's tail in a row of open asks (ask-cards.css) would hold each
+   part to one line here. The tail's end padding is plain padding, where a
+   row of open asks draws it as a spacer that gives way. */
+.factory-request-row :is(.factory-ask-path__head, .factory-ask-path__tail) { display: inline; }
+.factory-request-row .factory-ask-path__tail { padding-inline-end: 4px; }
+.factory-request-row .factory-ask-path__tail::after { content: none; }
 .factory-request-row .factory-ask-row > :is(.factory-ask-row__description, .factory-ask-row__note, .factory-ask-row__state, .factory-ask-row__off,
   .factory-ask__auto-tag, .factory-ask__plan-input-state) {
   grid-column: 3;
@@ -125,6 +132,13 @@
   text-indent: 0;
   white-space: normal;
 }
+/* A held permission's line, "Answer Coordinator's earlier ask first.", which
+   the AskRow draws in its supplement, takes the note's cell beside what it
+   asks. With no cell of its own, the grid would place it in the first free
+   one, over the name. It starts at the cell's edge, with none of the indent
+   that puts it under a row's kind in the rows of open asks. */
+.factory-request-row .factory-ask-row > .factory-ask-row__supplement { grid-column: 3; grid-row: 2; margin-inline-start: 10px; }
+.factory-request-row .factory-ask-row__held { padding-inline-start: 0; line-height: inherit; }
 .factory-request-row .factory-ask-row__controls {
   grid-column: 4;
   grid-row: 1 / 3;
@@ -159,6 +173,13 @@
   .factory-request-row .factory-ask-row > :is(.factory-ask-row__description, .factory-ask-row__note, .factory-ask-row__state, .factory-ask-row__off,
     .factory-ask__auto-tag, .factory-ask__plan-input-state) { flex: 1 1 auto; margin: 0; }
   .factory-request-row .factory-ask-row__controls { flex: 0 1 auto; justify-content: flex-start; margin: 0; }
+  /* A held permission's line takes a note's place here too: it follows what
+     it asks, which stops at its own length beside it, and takes the room
+     that leaves, on the same line or the next. The AskRow draws the buttons
+     before the line, so the row places them after it. */
+  .factory-request-row .factory-ask-row__text:has(~ .factory-ask-row__supplement) { max-width: max-content; }
+  .factory-request-row .factory-ask-row > .factory-ask-row__supplement { flex: 1 1 auto; margin: 0; }
+  .factory-request-row .factory-ask-row:has(> .factory-ask-row__supplement) > .factory-ask-row__controls { order: 1; }
   .factory-request-row__time { display: none; }
 }
 /* The due column is 78px wide, so the due days and the times line up down

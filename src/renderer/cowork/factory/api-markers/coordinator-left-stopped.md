@@ -1,0 +1,1 @@
+GET /api/v1/factory/coordinator answers left_stopped on its coordinator: true while the coordinator is stopped and the user closed this stop's Restart card with Leave it stopped, and false in every other state. The desktop reads it to leave that coordinator stopped when the user enters Factory or picks the project.

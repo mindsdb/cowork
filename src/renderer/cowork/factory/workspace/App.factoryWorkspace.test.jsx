@@ -39,6 +39,14 @@ const spies = vi.hoisted(() => ({
   endAgent: vi.fn(),
   stopNow: vi.fn(),
   stopAllNow: vi.fn(),
+  /* Whether the shell runs Claude Code tabs, which a coordinator starts on. */
+  hostedClaude: false,
+  /* The coordinator's start, and main's launch and resume of its tab. */
+  startCoordinator: vi.fn(),
+  launch: vi.fn(),
+  resumeStopped: vi.fn(),
+  /* The coordinator start card's kept pick, or null for the card's own. */
+  composerPick: null,
 }));
 
 // The Inbox's two reads, answered from the test's snapshot, and a project's
@@ -102,11 +110,25 @@ vi.mock('../../../platform/host', async (importOriginal) => {
     },
     getAccessToken: vi.fn(async () => spies.account && ('header.' + btoa(JSON.stringify({ sub: spies.account, activate_organization: spies.organization && { id: spies.organization } })) + '.sig')),
     factoryLaunch: { ...actual.factoryLaunch, agents: async () => spies.hostedAgents,
-      endAgent: spies.endAgent, stopNow: spies.stopNow, stopAllNow: spies.stopAllNow },
+      endAgent: spies.endAgent, stopNow: spies.stopNow, stopAllNow: spies.stopAllNow,
+      supportsHostedClaude: () => spies.hostedClaude, launch: spies.launch, resumeStopped: spies.resumeStopped },
     factoryWorkspace: { read: spies.readWorkspace, save: spies.saveWorkspace, captureClose: vi.fn(async () => {}), onClosePane: () => () => {} },
     getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
     isElectron: false,
   };
+});
+
+// The coordinator's start, which entering Factory sends; its read answers
+// from the snapshot through authFetch above.
+vi.mock('../coordinator/coordinatorApi', async (importOriginal) => ({
+  ...(await importOriginal()),
+  startCoordinator: (...args) => spies.startCoordinator(...args),
+}));
+
+// The coordinator start card's kept pick, which a start with no click goes on.
+vi.mock('../coordinator/composerPick', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, readComposerPick: (...args) => spies.composerPick ?? actual.readComposerPick(...args) };
 });
 
 vi.mock('../../code/codeModeAccess', async (importOriginal) => ({
@@ -212,6 +234,13 @@ const workspace = async (name) => (await screen.findAllByRole('button', { name }
 const factorySwitch = async () => (await screen.findAllByRole('button', { name: /^Factory/ }, BOOT))[0];
 const firstTask = () => screen.findByText(task.title, {}, BOOT);
 const factoryNav = () => screen.getByRole('navigation', { name: 'Factory' });
+// The side bar below Factory's own navigation, where the project switcher sits above the footer's line.
+const sideBarFoot = () => factoryNav().closest('aside');
+// The lists show the window's project alone, so a row of another project needs the side bar's switcher first.
+async function switchProject(user, name) {
+  await user.click(within(sideBarFoot()).getByRole('button', { name: /^Project: / }));
+  await user.click(await screen.findByRole('menuitem', { name: new RegExp(`^${name}(?! settings)`) }));
+}
 const welcome = () => screen.queryByRole('heading', { name: 'Start your first work item' });
 /* The view the workspace shows, by its name. A view kept hidden behind another step has no role. */
 const shownView = (name) => {
@@ -272,6 +301,11 @@ beforeEach(() => {
   spies.endAgent.mockReset();
   spies.stopNow.mockReset();
   spies.stopAllNow.mockReset();
+  spies.hostedClaude = false;
+  spies.startCoordinator.mockReset().mockRejectedValue(new Error('No coordinator start in this test'));
+  spies.launch.mockReset().mockResolvedValue({ ok: false, refusal: { code: 'unsupported' } });
+  spies.resumeStopped.mockReset().mockResolvedValue({ ok: false, reason: 'not_found' });
+  spies.composerPick = null;
   window.localStorage.clear();
   /* The window's stream opens on a later tick, as a connected Cowork's does,
      so Close and Drop can start. A test of a down stream installs its own. */
@@ -1120,6 +1154,7 @@ describe('Start work in Factory', { timeout: 30_000 }, () => {
     await user.click(await firstTask());
     await user.click(await factorySwitch());
     if (origin !== 'a Cowork task') {
+      await switchProject(user, 'general');
       await user.click(await within(groups()).findByText('B runs'));
       await screen.findByRole('heading', { name: 'B runs' });
       if (origin === 'an agent inside a work item') {
@@ -1431,7 +1466,7 @@ describe('leaving and coming back to Factory', { timeout: 30_000 }, () => {
     expect(row).not.toHaveClass('active');
   });
 
-  it('marks the Coordinator row while another project\'s coordinator waits, and opens that project\'s Chat from it', async () => {
+  it("leaves the Coordinator row on the open project while another project's coordinator waits, and counts it on the switcher", async () => {
     const state = snapshot({ sessions: [
       agent('coord-general', null, { name: 'coord-general', flow_agent: 'coordinator', project_id: general.id, launched_at: minutesAgo(30) }),
       agent('coord-other', null, { name: 'coord-other', flow_agent: 'coordinator', project_id: other.id, launched_at: minutesAgo(30),
@@ -1441,9 +1476,14 @@ describe('leaving and coming back to Factory', { timeout: 30_000 }, () => {
     const user = userEvent.setup();
     render(<App />);
     await user.click(await factorySwitch());
+    await switchProject(user, general.name);
 
+    await user.click(await within(factoryNav()).findByRole('button', { name: 'Coordinator' }));
+    expect(within(await waitFor(() => shownView('Coordinator'))).getAllByTitle(general.name)[0]).toBeVisible();
+    expect(within(sideBarFoot()).getByRole('button', { name: `Project: ${general.name}. 1 ask waits in other projects. Switch project` })).toBeVisible();
+
+    await switchProject(user, other.name);
     await user.click(await within(factoryNav()).findByRole('button', { name: 'Coordinator, waits on you' }));
-
     const page = await waitFor(() => shownView('Coordinator'));
     expect(within(page).getAllByTitle(other.name)[0]).toBeVisible();
     expect(within(page).getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
@@ -1522,6 +1562,7 @@ describe('leaving and coming back to Factory', { timeout: 30_000 }, () => {
     const user = userEvent.setup();
     render(<App />);
     await user.click(await factorySwitch());
+    await switchProject(user, other.name);
     await user.click(within(factoryNav()).getByRole('button', { name: /^Agents/ }));
     const pinned = await screen.findByRole('list', { name: 'Coordinator' });
 
@@ -1543,6 +1584,7 @@ describe('leaving and coming back to Factory', { timeout: 30_000 }, () => {
     const user = userEvent.setup();
     render(<App />);
     await user.click(await factorySwitch());
+    await switchProject(user, other.name);
     await user.click(within(factoryNav()).getByRole('button', { name: /^Agents/ }));
     const pinned = await screen.findByRole('list', { name: 'Coordinator' });
     const pinnedRow = (sessionId) => pinned.querySelector(`[data-session-id="${sessionId}"]`);
@@ -1845,5 +1887,168 @@ describe('the Factory connection', () => {
     } finally {
       Object.assign(host, real);
     }
+  });
+});
+
+describe("the side bar's project switcher", { timeout: 30_000 }, () => {
+  /* A asks, its agent and its ask belong to general, and B runs and its agent to engineering, each project with its coordinator. */
+  const twoProjects = (coordinatorFields = {}) => {
+    const state = fourGroups();
+    const projectOf = { [workItemUuid(1)]: general.id, [workItemUuid(2)]: other.id };
+    for (const item of state.work_items) item.project_id = projectOf[item.id] ?? item.project_id;
+    for (const row of state.sessions) row.project_id = projectOf[row.work_item_id] ?? row.project_id;
+    const sessionProject = Object.fromEntries(state.sessions.map((row) => [row.session_id, row.project_id]));
+    for (const row of state.open_asks) row.project_id = sessionProject[row.session_id] ?? row.project_id;
+    state.sessions.push(
+      agent('coord-general', null, { name: 'coord-general-id', flow_agent: 'coordinator', project_id: general.id, launched_at: minutesAgo(30) }),
+      agent('coord-other', null, { name: 'coord-other-id', flow_agent: 'coordinator', project_id: other.id, launched_at: minutesAgo(30),
+        ...coordinatorFields }),
+    );
+    return state;
+  };
+  const switcherNames = (name) => within(sideBarFoot()).getByRole('button', { name: new RegExp(`^Project: ${name}\\.`) });
+
+  it('moves the Inbox, Agents and Coordinator pages to the picked project together, and names it in the side bar', async () => {
+    spies.inboxState = twoProjects();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await switchProject(user, general.name);
+    expect(switcherNames(general.name)).toBeVisible();
+    expect(await within(groups()).findByText('A asks')).toBeVisible();
+    expect(within(groups()).queryByText('B runs')).toBeNull();
+    await user.click(within(factoryNav()).getByRole('button', { name: 'Coordinator' }));
+    expect(within(await waitFor(() => shownView('Coordinator'))).getAllByTitle(general.name)[0]).toBeVisible();
+
+    await switchProject(user, other.name);
+    expect(switcherNames(other.name)).toBeVisible();
+    expect(within(await waitFor(() => shownView('Coordinator'))).getAllByTitle(other.name)[0]).toBeVisible();
+    expect(within(shownView('Coordinator')).queryByRole('combobox', { name: 'Project' })).toBeNull();
+    expect(await within(groups()).findByText('B runs')).toBeVisible();
+    expect(within(groups()).queryByText('A asks')).toBeNull();
+
+    await user.click(within(factoryNav()).getByRole('button', { name: /^Agents/ }));
+    const pinned = await screen.findByRole('list', { name: 'Coordinator' });
+    expect(pinned.querySelector('[data-session-id="coord-other"]')).not.toBeNull();
+    expect(pinned.querySelector('[data-session-id="coord-general"]')).toBeNull();
+  });
+
+  it("keeps the dot on Factory and on the switcher for an ask in another project, while the Inbox counts the open project's alone", async () => {
+    spies.inboxState = twoProjects();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await switchProject(user, other.name);
+    await waitFor(() => expect(within(factoryNav()).getByRole('button', { name: 'Inbox' })).not.toHaveTextContent(/\d/));
+    expect(screen.queryAllByRole('img', { name: 'Something waits on you' })).toHaveLength(1);
+    expect(within(sideBarFoot()).getByRole('button', { name: `Project: ${other.name}. 1 ask waits in other projects. Switch project` })).toBeVisible();
+    await switchProject(user, general.name);
+    expect(await within(factoryNav()).findByRole('button', { name: 'Inbox, 1 open ask' })).toBeVisible();
+    await switchProject(user, other.name);
+    // Folded, the icon-only switch still names the wait in the other project.
+    foldSideBar();
+    expect(await screen.findByRole('button', { name: 'Factory, something waits on you' })).toBeVisible();
+  });
+
+  it("gives way to the Inbox when the work item on screen belongs to the project the user leaves", async () => {
+    spies.inboxState = twoProjects();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await switchProject(user, other.name);
+    await user.click(await within(groups()).findByText('B runs'));
+    await screen.findByRole('heading', { name: 'B runs' });
+    await switchProject(user, general.name);
+    expect(await waitFor(() => shownView('Inbox'))).toBeVisible();
+    expect(switcherNames(general.name)).toBeVisible();
+  });
+
+  it("follows another project's coordinator that a notification opens, and names it on the switcher", async () => {
+    spies.inboxState = twoProjects();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await switchProject(user, general.name);
+    await waitFor(() => expect(spies.openNotification).toBeTypeOf('function'));
+    act(() => spies.openNotification({ kind: 'coordinator', projectId: other.id }));
+    expect(within(await waitFor(() => shownView('Coordinator'))).getAllByTitle(other.name)[0]).toBeVisible();
+    await waitFor(() => expect(switcherNames(other.name)).toBeVisible());
+    expect(await within(groups()).findByText('B runs')).toBeVisible();
+  });
+
+  it("opens the open project's settings in one click from the switcher", async () => {
+    spies.inboxState = twoProjects();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await switchProject(user, other.name);
+    await user.click(switcherNames(other.name));
+    await user.click(await screen.findByRole('menuitem', { name: `${other.name} settings` }));
+    expect(await screen.findByRole('dialog', { name: 'Project settings' })).toBeVisible();
+  });
+});
+
+describe('the coordinator on entering Factory', { timeout: 30_000 }, () => {
+  beforeEach(() => {
+    /* A signed-in home whose Factory window has no saved layout yet. */
+    spies.account = 'alice';
+    spies.readWorkspace.mockResolvedValue({ scope: 'alice-store', layout: null });
+    spies.hostedClaude = true;
+    /* A start with no click runs on a MindsHub pick alone. */
+    spies.composerPick = { pick: { model: null, effort: null, ultracode: false, launch_mode: 'mindshub' }, own: false };
+    spies.startCoordinator.mockResolvedValue({ kind: 'started', receipt: { proposal_ask_id: 'coord-ask', name: 'coord-general' } });
+    spies.launch.mockResolvedValue({ ok: true, agent: { sessionId: 'coord-1', workItemId: null } });
+  });
+  const settled = () => act(() => new Promise(resolve => { setTimeout(resolve, 0); }));
+
+  it('opens the Coordinator page and starts its coordinator once on a click into Factory, and nothing more on focus', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await waitFor(() => expect(spies.launch).toHaveBeenCalledOnce());
+    expect(spies.startCoordinator).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ project_id: general.id }));
+    expect(spies.launch).toHaveBeenCalledWith('coord-ask', undefined, { checkContext: { projectId: general.id, flowAgent: 'coordinator' } });
+    expect(await waitFor(() => shownView('Coordinator'))).toBeVisible();
+    expect(welcome()).toBeNull();
+    fireEvent.focus(window);
+    await settled();
+    expect(spies.startCoordinator).toHaveBeenCalledOnce();
+  });
+
+  it('does the same on a launch straight into Factory, once its window is restored', async () => {
+    spies.account = 'alice';
+    let finishRead;
+    spies.readWorkspace.mockImplementation(() => new Promise(resolve => { finishRead = resolve; }));
+    render(<App />);
+    await waitFor(() => expect(spies.readWorkspace).toHaveBeenCalled());
+    await settled();
+    expect(spies.startCoordinator).not.toHaveBeenCalled();
+    await act(async () => finishRead({ scope: 'alice-store', layout: { ...initialWorkspace(), mode: 'factory' } }));
+    await waitFor(() => expect(spies.startCoordinator).toHaveBeenCalledOnce());
+    expect(await waitFor(() => shownView('Coordinator'))).toBeVisible();
+  });
+
+  it("brings nothing more when the user opens another project's work item", async () => {
+    spies.inboxState = fourGroups();
+    spies.inboxState.work_items[1].project_id = other.id;
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await waitFor(() => expect(spies.startCoordinator).toHaveBeenCalledOnce());
+    // The Inbox lists the open project's items alone, so a notification opens the other project's.
+    act(() => spies.openNotification({ kind: 'work-item', workItemId: workItemUuid(2) }));
+    await screen.findByRole('heading', { name: 'B runs' });
+    await settled();
+    expect(spies.startCoordinator).toHaveBeenCalledOnce();
+  });
+
+  it('opens Welcome and brings nothing in a shell that runs no Claude Code tab', async () => {
+    spies.hostedClaude = false;
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    expect(await screen.findByRole('heading', { name: 'Start in general-id' }, BOOT)).toBeVisible();
+    await settled();
+    expect(spies.startCoordinator).not.toHaveBeenCalled();
   });
 });

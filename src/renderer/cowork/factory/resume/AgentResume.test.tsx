@@ -106,6 +106,85 @@ describe('reviewing and confirming a stopped agent', () => {
     expect(done).toHaveBeenCalledExactlyOnceWith(true);
   });
 
+  it('shows each part of a note as formatted text, with no Markdown marks, and edits the Markdown as written', async () => {
+    const markdown = '## Where it is\nThe **retry** fix is in `sync.ts`.\n\n## Next\n- Run the tests.\n- Ask about the cap.\n';
+    const { send } = offer({ ...single, agent: { ...writer, note: { ...writer.note!, markdown } } });
+    render(<Trigger />);
+    await open();
+    const dialog = await screen.findByRole('dialog', { name: 'Resume Build' });
+    expect(dialog).not.toHaveTextContent(/\*\*|`|^#|- Run/);
+    expect(within(dialog).getByText('retry').tagName).toBe('STRONG');
+    expect(within(dialog).getByText('sync.ts').tagName).toBe('CODE');
+    expect(within(dialog).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Run the tests.', 'Ask about the cap.']);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Edit Build note' }));
+    expect(within(dialog).getByRole('textbox', { name: 'Where it is' })).toHaveValue('The **retry** fix is in `sync.ts`.');
+    expect(within(dialog).getByRole('textbox', { name: 'Next' })).toHaveValue('- Run the tests.\n- Ask about the cap.');
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Next' }), '\n- Push.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save note' }));
+    expect(within(dialog).getAllByRole('listitem')).toHaveLength(3);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Resume' }));
+    expect(send).toHaveBeenCalledExactlyOnceWith('worker', 'one', [{ session_id: 'worker',
+      markdown: markdown.replace('Ask about the cap.\n', 'Ask about the cap.\n- Push.\n') }], true);
+  });
+
+  it('formats a note of any other shape, its headings under the section, and shows its HTML as text', async () => {
+    const markdown = '# Retry work\n\n## Done so far\n\nThe fix is *committed*.\n\n<b>bold?</b> <img src="x" onerror="alert(1)">\n';
+    offer({ ...single, agent: { ...writer, note: { ...writer.note!, markdown } } });
+    render(<Trigger />);
+    await open();
+    const dialog = await screen.findByRole('dialog', { name: 'Resume Build' });
+    expect(within(dialog).getByRole('heading', { level: 4, name: 'Retry work' })).toBeVisible();
+    expect(within(dialog).getByRole('heading', { level: 5, name: 'Done so far' })).toBeVisible();
+    expect(within(dialog).getByText('committed').tagName).toBe('EM');
+    expect(dialog).toHaveTextContent('<b>bold?</b>');
+    expect(dialog.querySelector('b, img')).toBeNull();
+    expect(dialog).not.toHaveTextContent(/\*committed\*|## Done/);
+  });
+
+  it('folds a long note behind Details, which shows the rest in place, and never folds a note being edited', async () => {
+    /* jsdom lays nothing out, so a folded note reports the height that the fold cuts. */
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('resume-note__fold') ? 600 : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('is-folded') ? 248 : this.classList.contains('resume-note__fold') ? 600 : 0;
+    });
+    offer(pair);
+    render(<Trigger />);
+    await open();
+    const dialog = within(await screen.findByRole('dialog', { name: 'Resume Build' }));
+    const details = dialog.getAllByRole('button', { name: /^Details / });
+    expect(details.map(button => button.getAttribute('aria-expanded'))).toEqual(['false', 'false']);
+    /* Each Details is named after its note's heading, so the coordinator's and Build's differ. */
+    const build = dialog.getByRole('button', { name: /^Details Build stopped/ });
+    const fold = document.getElementById(build.getAttribute('aria-controls')!)!;
+    expect(fold).toHaveClass('is-folded', 'is-cut');
+    expect(fold).toHaveTextContent('Ask about the cap.');
+    await userEvent.click(build);
+    expect(build).toHaveAttribute('aria-expanded', 'true');
+    expect(fold).not.toHaveClass('is-folded');
+    expect(fold).not.toHaveClass('is-cut');
+    await userEvent.click(build);
+    expect(fold).toHaveClass('is-folded', 'is-cut');
+    await userEvent.click(dialog.getByRole('button', { name: 'Edit Build note' }));
+    expect(fold).not.toHaveClass('is-folded');
+    expect(dialog.queryByRole('button', { name: /^Details Build stopped/ })).toBeNull();
+    expect(dialog.getByRole('textbox', { name: 'Where it is' })).toHaveFocus();
+    await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(fold).toHaveClass('is-folded', 'is-cut');
+  });
+
+  it('shows no Details under a note that fits', async () => {
+    offer(single);
+    render(<Trigger />);
+    await open();
+    const dialog = within(await screen.findByRole('dialog', { name: 'Resume Build' }));
+    expect(dialog.getByText('Two tasks are done.')).toBeVisible();
+    expect(dialog.queryByRole('button', { name: /^Details/ })).toBeNull();
+    /* A note that fits keeps its bottom edge unfaded. */
+    expect(dialog.getByText('Two tasks are done.').closest('.resume-note__fold')).not.toHaveClass('is-cut');
+  });
+
   it("dates each note's byline by its day, with the full date and time on hover", async () => {
     /* The clock reads the fixtures' NOW, Friday, December 4, 2026, so the coordinator wrote its note today and Build wrote its note on Tuesday. */
     vi.useFakeTimers({ toFake: ['Date'] });

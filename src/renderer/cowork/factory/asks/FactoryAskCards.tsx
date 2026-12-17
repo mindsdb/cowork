@@ -7,7 +7,6 @@ import Button from '../../components/ui/Button';
 import { SessionCloseCard } from '../agents/SessionCloseCard';
 import type { AskAgentRow } from './askHeading';
 import { BLOCKING_ASK_KINDS } from '../inbox/inboxModel';
-import { WAITING_ASK_KINDS } from '../library/trayModel';
 import { StopNowResult, useStopNow } from '../useStopNow';
 import { agentTitle } from '../agents/agentsLabels';
 import { readFirstStart, readLaunchOpening, type LaunchOpening } from '../start/firstStart';
@@ -16,7 +15,7 @@ import { useOpening } from '../start/useFirstStart';
 import { FactoryAskCard, type AskCardProps } from './FactoryAskCard';
 import { AskRows } from './AskRow';
 import { NO_KEPT_STARTS, startAnswered, startDone, startFailed, startSent, withoutSuperseded, type KeptStarts } from './keptStarts';
-import { askProjectionKey, coordinatorRoute, hasOpeningSequence, isExternalWriteAsk, isPageQuestion, openedAhead, type FactoryAsk } from './types';
+import { askProjectionKey, coordinatorRoute, hasOpeningSequence, isExternalWriteAsk, isPageQuestion, type FactoryAsk } from './types';
 import type { AutoStarts } from './useAutoAnswers';
 
 export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'onOpenTerminal' | 'onStarted' | 'onOutcome' | 'announce' | 'models' | 'modelMeta' | 'onOpenPage' | 'inAgentView' | 'terminalBelow'> {
@@ -40,9 +39,11 @@ export interface FactoryAskCardsProps extends Pick<AskCardProps, 'onAnswer' | 'o
   workItemMode?: (workItemId: string, projectId: string) => WorkItemMode | undefined;
   onOpenAgent?: (sessionId: string, projectId: string) => void;
   /** `rows`: each open ask, and each kept Start that failed, as one row
-   * under "N waiting on you", errors first and then asks, newest first. A
-   * closed ask leaves the list, since the page's History holds it. The agent
-   * page and the work item page show asks so. */
+   * under "N waiting on you", errors first and then asks, newest first, but
+   * for an ask held behind an earlier one (queue_blocked_by), which follows
+   * that ask's row, the oldest of the asks it holds first. A closed ask
+   * leaves the list, since the page's History holds it. The agent page and
+   * the work item page show asks so. */
   layout?: 'cards' | 'rows';
   /** Rows the caller adds to the list, each keyed: its errors come first,
    * and the rest come after the asks. A row that turns into an error moves
@@ -78,27 +79,41 @@ function openingOrder(a: FactoryAsk, b: FactoryAsk) {
   return Date.parse(a.opened_at) - Date.parse(b.opened_at);
 }
 
-/* Whether an open ask holds its agent's later asks in the Inbox until it
-   closes, as queues_inbox_answers in cowork-server's
-   cowork/factory/ask_broker.py reads it: an ask of WAITING_ASK_KINDS that
-   the Inbox can answer, never a secret one or a Library page's question.
-   The Inbox answers a Codex tab's hook ask in any order, Build works on
-   beside the sub-issues' card (openedAhead), and a Codex · MindsHub ask or a
-   Claude Code hook ask whose answer its harness took holds nothing more. */
-function holdsLaterAsks(ask: FactoryAsk) {
-  if ((ask.harness === 'codex_tab' && ask.source === 'hook') || openedAhead(ask)) return false;
-  if (ask.sent_at && ((ask.harness === 'codex_engine' && ask.source === 'engine') || (ask.harness === 'claude_code' && ask.source === 'hook'))) return false;
-  return WAITING_ASK_KINDS.has(ask.kind) && ask.answerable_in.includes('inbox') && !ask.secret && !isPageQuestion(ask);
+/* The earlier ask that holds an open ask's answers, by the id the sidecar
+   names (queue_blocked_by), so the link and the row's place name the ask
+   AskBroker._require_oldest in cowork-server's cowork/factory/ask_broker.py
+   refuses an answer behind. Undefined when `asks` doesn't hold it open. */
+function earlierAsk(ask: FactoryAsk, asks: readonly FactoryAsk[]): FactoryAsk | undefined {
+  const holder = ask.state === 'open' ? ask.queue_blocked_by : null;
+  if (!holder) return undefined;
+  return asks.find(other => other !== ask && other.ask_id === holder && other.state === 'open' && other.project_id === ask.project_id);
 }
 
-/* The earlier ask a queued ask waits behind: its agent's oldest open ask
-   that holds the agent's later asks, as AskBroker._reserve in
-   cowork-server's cowork/factory/ask_broker.py picks it. That ask waits
-   behind none itself. Undefined when the list doesn't hold it. */
-function earlierAsk(ask: FactoryAsk, asks: readonly FactoryAsk[]): FactoryAsk | undefined {
-  if (ask.state !== 'open' || !ask.queue_blocked || !ask.session_id) return undefined;
-  return asks.filter(other => other.ask_id !== ask.ask_id && other.state === 'open' && !other.queue_blocked
-    && other.project_id === ask.project_id && other.session_id === ask.session_id && holdsLaterAsks(other)).sort(openingOrder)[0];
+/* `rows` in their order, with each held row moved to right after the row
+   that holds it (earlierAsk), where `rows` holds that row. `pinned`, the
+   notification's ask, keeps its place. The rows held behind one ask follow
+   it oldest first (openingOrder), the order their answers go in, whatever
+   the order of `rows`. */
+function heldAfterHolders(rows: readonly FactoryAsk[], pinned: FactoryAsk | undefined): FactoryAsk[] {
+  const behind = new Map<FactoryAsk, FactoryAsk[]>();
+  const held = new Set<FactoryAsk>();
+  for (const ask of rows) {
+    const holder = ask === pinned ? undefined : earlierAsk(ask, rows);
+    if (!holder) continue;
+    behind.set(holder, [...behind.get(holder) ?? [], ask]);
+    held.add(ask);
+  }
+  const ordered = new Set<FactoryAsk>();
+  const place = (ask: FactoryAsk) => {
+    if (ordered.has(ask)) return;
+    ordered.add(ask);
+    for (const next of (behind.get(ask) ?? []).sort(openingOrder)) place(next);
+  };
+  for (const ask of rows) if (!held.has(ask)) place(ask);
+  /* Rows whose holders hold each other in a loop, which the sidecar never
+     names, follow the rest rather than drop out. */
+  for (const ask of rows) place(ask);
+  return [...ordered];
 }
 
 function StopRepeatedAgent({ sessionId, disconnected }: { sessionId: string; disconnected?: boolean }) {
@@ -266,6 +281,10 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     /* A queued ask links to the earlier ask that holds it, where this list shows that ask. */
     const earlier = earlierAsk(ask, asks);
     const onShowEarlierAsk = earlier && !folded(earlier) ? () => setShowing(earlier.ask_id) : undefined;
+    /* The paths the agent's other open asks name, which a permission row's
+       line tells its own path apart from. */
+    const otherPaths = asRow && ask.kind === 'permission' && sessionId ? asks.filter(other => other.ask_id !== ask.ask_id
+      && other.state === 'open' && other.project_id === ask.project_id && other.session_id === sessionId).flatMap(other => other.grant?.paths ?? []) : undefined;
     const failure = pending.get(key);
     const refusal = failure?.refusal;
     /* A kept Start that failed after its ask closed: a card says so under
@@ -284,7 +303,7 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
       {ask.work_item_id && onOpenWorkItem && <button className="factory-ask__link" type="button"
         onClick={() => onOpenWorkItem(ask.work_item_id!)}>{t('handoff.openWorkItem')}</button>}
     </> : null;
-    const card = { ask, agent, workItem, workItemMode: mode, onOpenTerminal, onOpenAgent, inAgentView, onShowEarlierAsk, onOpenPage, onStarted, announce, models, modelMeta, terminalBelow,
+    const card = { ask, agent, workItem, workItemMode: mode, onOpenTerminal, onOpenAgent, inAgentView, onShowEarlierAsk, otherPaths, onOpenPage, onStarted, announce, models, modelMeta, terminalBelow,
       agentRow: row, onAnswer: retainStarts ? answer : onAnswer, route: coordinatorRoute(ask, asks), onOutcome: retainStarts ? outcome : onOutcome,
       layout: asRow ? 'row' as const : 'card' as const,
       keptError: asRow && keptError ? { antonRefusal: refusal && isAntonRefusal(refusal) ? refusal : null } : null,
@@ -336,7 +355,12 @@ export function FactoryAskCards({ asks, revealedAsk, agentName, agentRow, workIt
     const kept = pending.get(key);
     return errors.has(key) || Boolean(ask.state !== 'open' && (kept?.failed || (kept?.refusal && refusalFailsStart(kept.refusal))));
   };
-  const rowAsks = sorted.filter(isRow).sort((a, b) => failed(a) === failed(b) ? newestFirst(a, b) : failed(a) ? -1 : 1);
+  /* Errors first, then the rest, each newest first, but for a held row,
+     which follows the row that holds it. The rows one ask holds follow it
+     oldest first, so the ask to answer next always sits right above. */
+  const listedRows = sorted.filter(isRow).sort(newestFirst);
+  const rowAsks = [...heldAfterHolders(listedRows.filter(failed), revealedAsk),
+    ...heldAfterHolders(listedRows.filter(ask => !failed(ask)), revealedAsk)];
   const shown = rowAsks.map(ask => render(ask, true)).filter(Boolean);
   /* One array, so a caller's row that becomes an error moves without
      remounting. */

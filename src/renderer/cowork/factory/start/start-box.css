@@ -236,11 +236,10 @@
 }
 
 /* Every pick is the board's pill: no fill, a --line-2 border, 30px tall, in
-   the Start box, in the coordinator's composer, in the coordinator page's
-   project switcher, on Start work's card on a prepared work item, on the
+   the Start box, in the coordinator's composer, on Start work's card on a prepared work item, on the
    card, in its Details popup's action row, and in a plan's Effort row. */
-:is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-coordinator-page__switcher, .factory-wi-prepared__picks) .meta-pill,
-:is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-coordinator-page__switcher, .factory-wi-prepared__picks) [role="combobox"],
+:is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-wi-prepared__picks) .meta-pill,
+:is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-wi-prepared__picks) [role="combobox"],
 :is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) .meta-pill,
 :is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) [role="combobox"] {
   max-width: 100%;
@@ -256,8 +255,8 @@
   white-space: nowrap;
 }
 
-:is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-coordinator-page__switcher, .factory-wi-prepared__picks) button.meta-pill:hover,
-:is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-coordinator-page__switcher, .factory-wi-prepared__picks) [role="combobox"]:hover,
+:is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-wi-prepared__picks) button.meta-pill:hover,
+:is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-wi-prepared__picks) [role="combobox"]:hover,
 :is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) button.meta-pill:hover,
 :is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) [role="combobox"]:hover {
   border-color: var(--line-2);
@@ -279,8 +278,8 @@
   flex: none;
 }
 
-:is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-coordinator-page__switcher, .factory-wi-prepared__picks) .meta-pill > svg,
-:is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-coordinator-page__switcher, .factory-wi-prepared__picks) .meta-pill > span.inline-flex,
+:is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-wi-prepared__picks) .meta-pill > svg,
+:is(.factory-start__context, .factory-start__foot, .factory-coordinator-picks, .factory-wi-prepared__picks) .meta-pill > span.inline-flex,
 :is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) .meta-pill > svg,
 :is(.factory-start__picks, .factory-ask-details__actions, .factory-ask__plan-picks) .meta-pill > span.inline-flex {
   flex: none;
