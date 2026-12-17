@@ -124,6 +124,16 @@ describe('NewProjectModal folder selection', () => {
     expect(screen.queryByText(FIXED)).toBeNull();
   });
 
+  it('keeps the picked path left to right inside the box that cuts it at its start', async () => {
+    open();
+    fireEvent.click(screen.getByRole('button', { name: CHOOSE }));
+    const path = await screen.findByText('/Users/me/Documents/notes');
+    expect(path.tagName).toBe('BDI');
+    expect(path).toHaveAttribute('dir', 'ltr');
+    expect(path.parentElement.className).toContain('[direction:rtl]');
+    expect(path.parentElement).toHaveAttribute('title', '/Users/me/Documents/notes');
+  });
+
   it('sends the chosen folder with the create request', async () => {
     open();
     fireEvent.click(screen.getByRole('button', { name: CHOOSE }));

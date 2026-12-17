@@ -387,7 +387,8 @@ export default function NewProjectModal({ open, suspended = false, onClose, onCr
                       title={folderPath}
                       className="flex-1 min-w-0 font-[family-name:var(--font-mono)] text-[12px] text-ink-3 overflow-hidden text-ellipsis whitespace-nowrap [direction:rtl] text-left"
                     >
-                      {folderPath}
+                      {/* The box cuts a long path at its start; the path itself reads left to right, so its leading slash stays in front. */}
+                      <bdi dir="ltr">{folderPath}</bdi>
                     </span>
                     <Button variant="subtle" disabled={busy} onClick={() => setFolderPath('')}>
                       {t('newProjectModal.clear')}
