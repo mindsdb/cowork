@@ -22,6 +22,11 @@ export function ContextBox({
   onAddNotionPages,
   onFetchNotionPages,
   onRemoveNotionPage,
+  /** A chat's connections, its turned-off list, the switch handler and the Manage tools link; a chat passes them, a project page does not. */
+  connections,
+  disabledConnections,
+  onToggleConnection,
+  onManageTools,
 }) {
   const { t } = useTranslation('shell');
   return (
@@ -38,6 +43,10 @@ export function ContextBox({
         onAddNotionPages={onAddNotionPages}
         onFetchNotionPages={onFetchNotionPages}
         onRemoveNotionPage={onRemoveNotionPage}
+        connections={connections}
+        disabledConnections={disabledConnections}
+        onToggleConnection={onToggleConnection}
+        onManageTools={onManageTools}
       />
     </RailCard>
   );
