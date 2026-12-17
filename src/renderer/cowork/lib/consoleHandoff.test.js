@@ -422,6 +422,22 @@ describe('the account\'s sign-up entry', () => {
     expect(takeAccountEntry()).toBeNull();
   });
 
+  it('opens only for the account it was held for', () => {
+    firstVisitWith(SLIDES, 'user-a');
+    // Another account signs in to the same tab before Home took A's entry.
+    noteAccountVisit(tokenFor('user-b'));
+    holdAccountEntry(tokenFor('user-b'));
+    expect(window.sessionStorage.getItem('anton.accountEntry')).toBeNull();
+    expect(takeAccountEntry()).toBeNull();
+  });
+
+  it('is refused when taken for another account than the one held for', () => {
+    firstVisitWith(SLIDES, 'user-a');
+    expect(takeAccountEntry(window.sessionStorage, Date.now(), 'user-b')).toBeNull();
+    firstVisitWith(SLIDES, 'user-c');
+    expect(takeAccountEntry()).toMatchObject({ via: 'account', campaign: 'spring.launch~2' });
+  });
+
   it('forgets an entry older than a round trip, and never throws on a bad token', () => {
     const token = tokenFor('user-new', { signup_entry: SLIDES });
     noteAccountVisit(token);

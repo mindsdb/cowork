@@ -111,7 +111,8 @@ export function parseAccountEntry(claim: unknown): { modeId: string; start: stri
     this browser, when no website link is waiting. Never throws. */
 export function holdAccountEntry(accessToken: string | undefined, storage?: Storage | null, now?: number): void;
 
-/** The held sign-up entry as a website arrival, forgotten once taken. */
-export function takeAccountEntry(storage?: Storage | null, now?: number): ConsoleHandoff | null;
+/** The held sign-up entry as a website arrival, forgotten once taken; null
+    unless it was held for `account` (by default the account signed in). */
+export function takeAccountEntry(storage?: Storage | null, now?: number, account?: string | null): ConsoleHandoff | null;
 
 export function __resetAccountEntriesForTests(): void;

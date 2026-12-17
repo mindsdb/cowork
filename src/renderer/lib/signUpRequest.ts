@@ -14,6 +14,11 @@
 // neither copy. So the sign-up request names what the visitor came for in one
 // extra parameter, `signup_entry`, which Keycloak keeps on the new account and
 // hands back in the token (holdAccountEntry in consoleHandoff.js reads it).
+//
+// Only the website link that asked for this sign-up is carried or named: the
+// request records which handoff came with it, and that handoff must still be
+// within a round trip. A plain `?signup=1` names nothing, even when an
+// earlier link's handoff is still in the tab.
 
 import { HANDOFF_MAX_AGE_MS } from '../cowork/lib/consoleHandoff';
 
@@ -43,7 +48,21 @@ const readAt = (raw: string | null): number | null => {
   } catch { return null; }
 };
 
-/** Hold a `signup=1` request and strip `signup` from the address bar. */
+/** The handoff a website link brought with this `signup=1` (its `signUp`
+    mark, set by captureConsoleHandoff from the same URL), unmarked so no later
+    request can claim it; null for any other handoff. */
+function claimLinkHandoff(storage: Store): number | null {
+  try {
+    const raw = storage?.getItem(HANDOFF_KEY);
+    const handoff = raw ? JSON.parse(raw) : null;
+    if (handoff?.entrySource !== 'site' || handoff.signUp !== true || typeof handoff.at !== 'number') return null;
+    storage?.setItem(HANDOFF_KEY, JSON.stringify({ ...handoff, signUp: false }));
+    return handoff.at;
+  } catch { return null; }
+}
+
+/** Hold a `signup=1` request and strip `signup` from the address bar. Run
+    after captureConsoleHandoff, which reads the same URL. */
 export function captureSignUpRequest(loc: Loc = window.location, storage: Store = sessionStore(), now = Date.now()): void {
   let params: URLSearchParams;
   try { params = new URLSearchParams(loc.search); } catch { return; }
@@ -57,8 +76,9 @@ export function captureSignUpRequest(loc: Loc = window.location, storage: Store 
     // The address bar keeps `signup`; the request is still held once.
   }
   if (!requested) return;
+  const handoffAt = claimLinkHandoff(storage);
   try {
-    storage?.setItem(REQUEST_KEY, JSON.stringify({ at: now }));
+    storage?.setItem(REQUEST_KEY, JSON.stringify({ at: now, handoffAt }));
   } catch {
     // Without storage the visitor signs in as on any visit.
   }
@@ -69,6 +89,14 @@ export function signUpRequested(storage: Store = sessionStore(), now = Date.now(
   let at: number | null;
   try { at = readAt(storage?.getItem(REQUEST_KEY) ?? null); } catch { return false; }
   return at !== null && now - at <= REQUEST_MAX_AGE_MS;
+}
+
+/** The handoff stamp this tab's sign-up request came with, or null. */
+function requestHandoffAt(storage: Store): number | null {
+  try {
+    const at = JSON.parse(storage?.getItem(REQUEST_KEY) ?? 'null')?.handoffAt;
+    return typeof at === 'number' ? at : null;
+  } catch { return null; }
 }
 
 function clearSignUpRequest(storage: Store): void {
@@ -124,12 +152,17 @@ export function finishSignUpRequest(
   now = Date.now(),
   assign: (url: string) => void = (url) => window.location.assign(url),
 ): void {
+  const handoffAt = requestHandoffAt(storage);
   clearSignUpRequest(storage);
   if (client.authenticated) return;
   let entry: string | null = null;
   try {
     const handoff = storage?.getItem(HANDOFF_KEY) ?? null;
-    if (handoff && JSON.parse(handoff)?.entrySource === 'site') {
+    const parsed = handoff ? JSON.parse(handoff) : null;
+    if (
+      parsed?.entrySource === 'site' && handoffAt !== null && parsed.at === handoffAt
+      && now - handoffAt <= HANDOFF_MAX_AGE_MS
+    ) {
       carry?.setItem(CARRIED_HANDOFF_KEY, JSON.stringify({ handoff, at: now }));
       entry = signUpEntry(handoff);
     }

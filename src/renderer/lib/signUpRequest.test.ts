@@ -7,7 +7,7 @@ import {
   signUpRequested,
   withSignUpEntry,
 } from './signUpRequest';
-import { peekConsoleHandoff } from '../cowork/lib/consoleHandoff';
+import { captureConsoleHandoff, peekConsoleHandoff } from '../cowork/lib/consoleHandoff';
 
 function memoryStore() {
   const data = new Map<string, string>();
@@ -20,6 +20,11 @@ function memoryStore() {
 
 const at = 1_000_000;
 const siteHandoff = JSON.stringify({ entrySource: 'site', modeId: 'slides', campaign: 'spring', at });
+
+// A sign-up request that came with the handoff stamped `handoffAt`, as
+// captureSignUpRequest records one from a website button's link.
+const requestWith = (store: ReturnType<typeof memoryStore>, handoffAt: number | null) =>
+  store.setItem('anton.signUpRequested', JSON.stringify({ at, handoffAt }));
 
 afterEach(() => { vi.restoreAllMocks(); });
 
@@ -53,6 +58,7 @@ describe('finishSignUpRequest', () => {
     const store = memoryStore();
     const carry = memoryStore();
     store.setItem('anton.consoleHandoff', siteHandoff);
+    requestWith(store, at);
     const register = vi.fn();
     finishSignUpRequest({ authenticated: false, register }, 'https://c.test/', store, carry, at);
     expect(register).toHaveBeenCalledWith({ redirectUri: 'https://c.test/' });
@@ -60,6 +66,7 @@ describe('finishSignUpRequest', () => {
 
     const consoleCarry = memoryStore();
     store.setItem('anton.consoleHandoff', JSON.stringify({ entrySource: 'console', at }));
+    requestWith(store, at);
     finishSignUpRequest({ authenticated: false, register }, 'https://c.test/', store, consoleCarry, at);
     expect(consoleCarry.getItem('anton.signUpHandoff')).toBeNull();
   });
@@ -101,6 +108,7 @@ describe('the sign-up entry', () => {
   it('is added to the sign-up keycloak-js builds', async () => {
     const store = memoryStore();
     store.setItem('anton.consoleHandoff', JSON.stringify({ entrySource: 'site', modeId: 'slides', start: 'make', campaign: 'spring', at }));
+    requestWith(store, at);
     const register = vi.fn();
     const createRegisterUrl = vi.fn(async () => registerUrl);
     const assign = vi.fn();
@@ -114,6 +122,7 @@ describe('the sign-up entry', () => {
   it('falls back to a plain sign-up when the URL can\'t be built', async () => {
     const store = memoryStore();
     store.setItem('anton.consoleHandoff', siteHandoff);
+    requestWith(store, at);
     const register = vi.fn();
     const assign = vi.fn();
     finishSignUpRequest(
@@ -130,6 +139,59 @@ describe('the sign-up entry', () => {
     finishSignUpRequest({ authenticated: false, register, createRegisterUrl }, 'https://c.test/', memoryStore(), memoryStore(), at);
     expect(createRegisterUrl).not.toHaveBeenCalled();
     expect(register).toHaveBeenCalledWith({ redirectUri: 'https://c.test/' });
+  });
+});
+
+describe('which sign-up a website link belongs to', () => {
+  const registerUrl = 'https://auth.test/realms/r/protocol/openid-connect/registrations?client_id=public-client';
+  // One page load: web-main captures the handoff, then the sign-up request,
+  // from the same URL.
+  const load = (search: string, now: number) => {
+    vi.spyOn(Date, 'now').mockReturnValue(now);
+    window.history.replaceState(null, '', `/${search}`);
+    captureConsoleHandoff();
+    captureSignUpRequest();
+  };
+  const signUp = async (now: number) => {
+    const assign = vi.fn();
+    const register = vi.fn();
+    finishSignUpRequest(
+      { authenticated: false, register, createRegisterUrl: vi.fn(async () => registerUrl) },
+      'https://c.test/', window.sessionStorage, window.localStorage, now, assign,
+    );
+    await vi.waitFor(() => expect(assign.mock.calls.length + register.mock.calls.length).toBe(1));
+    return assign.mock.calls[0] ? new URL(assign.mock.calls[0][0]).searchParams.get('signup_entry') : null;
+  };
+
+  afterEach(() => { window.sessionStorage.clear(); window.localStorage.clear(); });
+
+  it('names the link that asked for this sign-up', async () => {
+    load('?from=site&usecase=slides&start=make&campaign=spring&signup=1', at);
+    expect(await signUp(at)).toBe('usecase=slides&start=make&campaign=spring');
+    expect(window.localStorage.getItem('anton.signUpHandoff')).not.toBeNull();
+  });
+
+  it('names nothing on a plain sign-up after an abandoned link, fresh or not', async () => {
+    load('?from=site&usecase=slides&start=make&campaign=spring&signup=1', at);
+    window.sessionStorage.removeItem('anton.signUpRequested'); // left before Keycloak answered
+
+    load('?signup=1', at + 2 * 60 * 1000);
+    expect(await signUp(at + 2 * 60 * 1000)).toBeNull();
+    load('?signup=1', at + 12 * 60 * 1000);
+    expect(await signUp(at + 12 * 60 * 1000)).toBeNull();
+    expect(window.localStorage.getItem('anton.signUpHandoff')).toBeNull();
+  });
+
+  it('names nothing when the link came without a sign-up and the sign-up came later', async () => {
+    load('?from=site&usecase=slides&campaign=spring', at);
+    load('?signup=1', at + 60 * 1000);
+    expect(await signUp(at + 60 * 1000)).toBeNull();
+  });
+
+  it('names nothing once the link\'s handoff has outlived a round trip', async () => {
+    load('?from=site&usecase=slides&campaign=spring&signup=1', at);
+    expect(await signUp(at + 11 * 60 * 1000)).toBeNull();
+    expect(window.localStorage.getItem('anton.signUpHandoff')).toBeNull();
   });
 });
 

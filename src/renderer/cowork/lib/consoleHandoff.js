@@ -131,6 +131,9 @@ function siteHandoff(params) {
     landing: siteSlug(params.get('landing')),
     campaign: siteSlug(params.get('campaign')),
     content: siteSlug(params.get('content')),
+    // The sign-up button's own link (`signup=1` beside it), so only that
+    // sign-up request may carry this handoff (signUpRequest.ts).
+    signUp: params.get('signup') === '1',
     at: Date.now(),
   };
 }
@@ -254,8 +257,17 @@ export function takeConsoleHandoff(storage = sessionStore(), now = Date.now()) {
 // browser the link never did, such as the one the email was verified in. On
 // the account's first visit in a browser with no link waiting, it is held in
 // the tab like a link; Home opens it only once the task list shows no task yet.
+// It belongs to that account: another account signing in to the tab before
+// Home takes it drops it, and Home takes it only for the account it was held for.
 const ACCOUNT_ENTRY_KEY = 'anton.accountEntry';
 const accountEntriesHeld = new Set();
+let signedInAccount = null;
+
+function dropOtherAccountsEntry(storage, sub) {
+  let held;
+  try { held = JSON.parse(storage?.getItem(ACCOUNT_ENTRY_KEY) ?? 'null'); } catch { held = undefined; }
+  if (held !== null && held?.sub !== sub) storage?.removeItem(ACCOUNT_ENTRY_KEY);
+}
 
 /** The claim's use case, start and campaign, each checked as a link's are;
     null when it is missing, malformed or names a use case Cowork doesn't have. */
@@ -270,24 +282,28 @@ export function parseAccountEntry(claim) {
 
 /** Hold the token's sign-up entry for Home, once per account per document, on
     the account's first visit in this browser when no website link is waiting.
-    Never throws. */
+    Called with every token, so it also drops an entry another account left in
+    the tab. Never throws. */
 export function holdAccountEntry(accessToken, storage = sessionStore(), now = Date.now()) {
   try {
     const claims = decodeJwtPayload(accessToken);
-    const sub = claims?.sub;
-    if (typeof sub !== 'string' || !sub || accountEntriesHeld.has(sub)) return;
+    const sub = typeof claims?.sub === 'string' && claims.sub ? claims.sub : null;
+    signedInAccount = sub;
+    dropOtherAccountsEntry(storage, sub);
+    if (!sub || accountEntriesHeld.has(sub)) return;
     accountEntriesHeld.add(sub);
     if (isFirstVisit(sub) !== true || siteLinkWaiting(storage, now)) return;
     const entry = parseAccountEntry(claims.signup_entry);
-    if (entry) storage?.setItem(ACCOUNT_ENTRY_KEY, JSON.stringify({ ...entry, at: now }));
+    if (entry) storage?.setItem(ACCOUNT_ENTRY_KEY, JSON.stringify({ ...entry, sub, at: now }));
   } catch {
     // Home opens as on any first visit.
   }
 }
 
 /** The held sign-up entry as a website arrival, and forget it, so it applies
-    at most once; null when none is held or it has outlived a round trip. */
-export function takeAccountEntry(storage = sessionStore(), now = Date.now()) {
+    at most once; null when none is held, it was held for another account than
+    the one signed in, or it has outlived a round trip. */
+export function takeAccountEntry(storage = sessionStore(), now = Date.now(), account = signedInAccount) {
   let raw;
   try {
     raw = storage?.getItem(ACCOUNT_ENTRY_KEY) ?? null;
@@ -295,7 +311,8 @@ export function takeAccountEntry(storage = sessionStore(), now = Date.now()) {
   } catch { return null; }
   let held;
   try { held = JSON.parse(raw ?? 'null'); } catch { return null; }
-  if (!held || typeof held.at !== 'number' || now - held.at > HANDOFF_MAX_AGE_MS) return null;
+  if (!held || !account || held.sub !== account) return null;
+  if (typeof held.at !== 'number' || now - held.at > HANDOFF_MAX_AGE_MS) return null;
   const mode = findUseCase(held.modeId);
   if (!mode) return null;
   return {
@@ -314,4 +331,5 @@ export function takeAccountEntry(storage = sessionStore(), now = Date.now()) {
 
 export function __resetAccountEntriesForTests() {
   accountEntriesHeld.clear();
+  signedInAccount = null;
 }
