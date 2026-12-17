@@ -90,9 +90,9 @@ export function isSessionFolder(folder: string, accountHome: string): boolean {
   return session.isDirectory() && session.uid === uid && (session.mode & 0o077) === 0;
 }
 
-/* The version of the frame the relay reads. Version 2 names the hook's
-   harness, so the relay runs Codex hooks too. */
-const HOOK_FRAME_VERSION = 2;
+/* Version 3 requires a client that forwards Claude PreToolUse asks.
+   Earlier clients drop those answers from stdout. */
+const HOOK_FRAME_VERSION = 3;
 /* The frame's first four bytes: "CWH" and the frame's version. The relay
    reads no frame that starts otherwise. It writes these bytes back once it
    has read the whole frame and before it runs the hook, ahead of the hook's

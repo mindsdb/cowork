@@ -60,8 +60,11 @@ export type { ScreenBlocker };
  *   Enter, after the screen read clear before the first write, and never
  *   enough to start typing.
  * - The input's text is the box's cells after the glyph that aren't dim.
- *   Claude Code draws its placeholder dim ("Try ...", "Press up to edit
- *   queued messages"), so an empty input reads empty. A paste shows as a
+ *   Claude Code draws its placeholder and its prompt suggestion dim ("Try
+ *   ...", "Press up to edit queued messages"), so an empty input reads
+ *   empty. Its own block cursor, one inverse cell that isn't dim, on that
+ *   dim text's first character leaves the input empty too (boxTextOf). A
+ *   paste shows as a
  *   plain "[Pasted text #N ...]", so it reads as text. A bracketed token
  *   that starts with "[Pasted" in any other form, as a later Claude Code
  *   may draw a paste, is a box this module can't read.
@@ -201,10 +204,13 @@ export type { ScreenBlocker };
  * show nothing. A row of any other kind leaves the read unknown.
  */
 
-/* A run of cells on one row that share the dim attribute. */
+/* A run of cells on one row that share the dim attribute and the inverse
+   one. `inverse` is set only on a run drawn in inverse video, as Claude Code
+   draws its own block cursor. */
 export interface ScreenRun {
   readonly text: string;
   readonly dim: boolean;
+  readonly inverse?: true;
 }
 
 export type ScreenRow = readonly ScreenRun[];
@@ -433,27 +439,38 @@ export const HOOKLESS_DIALOGS: readonly RegExp[] = [
   /Would you like to install it\?/u,
 ];
 
-/* The visible rows of a headless terminal, read after it parsed every chunk
-   written so far. A wide character's second cell is left out. With the
-   parser's `marks`, the snapshot also gives the cursor and Codex's status. */
-export function snapshotOf(terminal: Pick<Terminal, 'cols' | 'rows' | 'buffer'>, marks?: ScreenMarks): ScreenSnapshot {
+/* A run of `text` with the attributes given. */
+function runOf(text: string, dim: boolean, inverse: boolean): ScreenRun {
+  return inverse ? { text, dim, inverse } : { text, dim };
+}
+
+/* The runs of a headless terminal's visible row `y`. A wide character's
+   second cell is left out. */
+export function rowOf(terminal: Pick<Terminal, 'cols' | 'buffer'>, y: number): ScreenRow {
   const buffer = terminal.buffer.active;
   const cell = buffer.getNullCell();
-  const rows: ScreenRow[] = [];
-  for (let y = 0; y < terminal.rows; y += 1) {
-    const line = buffer.getLine(buffer.baseY + y);
-    const runs: ScreenRun[] = [];
-    for (let x = 0; line && x < terminal.cols; x += 1) {
-      line.getCell(x, cell);
-      if (cell.getWidth() === 0) continue;
-      const text = cell.getChars() || ' ';
-      const dim = cell.isDim() !== 0;
-      const last = runs.at(-1);
-      if (last && last.dim === dim) runs[runs.length - 1] = { text: last.text + text, dim };
-      else runs.push({ text, dim });
-    }
-    rows.push(runs);
+  const line = buffer.getLine(buffer.baseY + y);
+  const runs: ScreenRun[] = [];
+  for (let x = 0; line && x < terminal.cols; x += 1) {
+    line.getCell(x, cell);
+    if (cell.getWidth() === 0) continue;
+    const text = cell.getChars() || ' ';
+    const dim = cell.isDim() !== 0;
+    const inverse = cell.isInverse() !== 0;
+    const last = runs.at(-1);
+    if (last && last.dim === dim && (last.inverse === true) === inverse) runs[runs.length - 1] = runOf(last.text + text, dim, inverse);
+    else runs.push(runOf(text, dim, inverse));
   }
+  return runs;
+}
+
+/* The visible rows of a headless terminal, read after it parsed every chunk
+   written so far. With the parser's `marks`, the snapshot also gives the
+   cursor and Codex's status. */
+export function snapshotOf(terminal: Pick<Terminal, 'cols' | 'rows' | 'buffer'>, marks?: ScreenMarks): ScreenSnapshot {
+  const buffer = terminal.buffer.active;
+  const rows: ScreenRow[] = [];
+  for (let y = 0; y < terminal.rows; y += 1) rows.push(rowOf(terminal, y));
   if (!marks) return { cols: terminal.cols, rows };
   return { cols: terminal.cols, rows, cursor: { x: buffer.cursorX, y: buffer.cursorY, shown: marks.cursorShown }, status: marks.status };
 }
@@ -463,7 +480,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isRun(value: unknown): value is ScreenRun {
-  return isRecord(value) && typeof value.text === 'string' && typeof value.dim === 'boolean';
+  return isRecord(value) && typeof value.text === 'string' && typeof value.dim === 'boolean'
+    && (value.inverse === undefined || value.inverse === true);
 }
 
 function isCursor(value: unknown): value is ScreenCursor {
@@ -483,7 +501,7 @@ export function readScreenSnapshot(value: unknown): ScreenSnapshot | null {
   const rows: ScreenRow[] = [];
   for (const row of value.rows) {
     if (!Array.isArray(row) || !row.every(isRun)) return null;
-    rows.push(row.map((run) => ({ text: run.text, dim: run.dim })));
+    rows.push(row.map((run) => runOf(run.text, run.dim, run.inverse === true)));
   }
   if (value.cursor === undefined && value.status === undefined) return { cols: value.cols as number, rows };
   if (!isCursor(value.cursor) || !(value.status === null || isStatus(value.status))) return null;
@@ -510,6 +528,32 @@ export function shown(row: ScreenRow, from: number, dim = false): string {
     }
   }
   return out.replace(TRAILING_BLANKS, '');
+}
+
+/* The character in the row's cell at the column `at` when that cell is
+   drawn inverse and not dim, else null. */
+function blockCursorAt(row: ScreenRow, at: number): string | null {
+  let column = 0;
+  for (const run of row) {
+    const chars = [...run.text];
+    if (at < column + chars.length) return run.inverse === true && !run.dim ? chars[at - column] : null;
+    column += chars.length;
+  }
+  return null;
+}
+
+/* The text of an input box's rows, from its glyph row to the row over its
+   bottom rule, with dim cells left out. Claude Code, when it draws its own block cursor and not
+   the terminal's, draws it as one inverse cell that isn't dim. Over a
+   placeholder or a prompt suggestion that cell holds the dim text's first
+   character, so a box whose only text that isn't dim is that cell, with dim
+   text after it, is empty. A character the user typed with the cursor on it
+   has no dim text after it, and stays the box's text. */
+export function boxTextOf(box: readonly ScreenRow[]): string {
+  const text = box.map((row) => shown(row, 2)).join('\n').trim();
+  if (text === '' || blockCursorAt(box[0] ?? [], 2) !== text) return text;
+  const drawn = box.map((row) => shown(row, 2, true)).join('\n').trim();
+  return [...drawn].length > 1 ? '' : text;
 }
 
 /* A top rule's label, or null when the row has none. */
@@ -561,7 +605,7 @@ function areaOf(screen: ScreenSnapshot, texts: readonly string[], first: number,
   return {
     glyph,
     label: glyph === null ? null : ruleLabel(texts[first - 1]),
-    text: box.map((row) => shown(row, 2)).join('\n').trim(),
+    text: boxTextOf(box),
     drawn: box.map((row) => shown(row, 2, true)).join('\n').trim(),
     above: texts.slice(0, Math.max(0, first - 1)),
     below: texts.slice(bottom + 1, last + 1),
@@ -1094,7 +1138,7 @@ export function boxHolds(frame: BoxFrame | null, message: ScreenMessage): BoxMes
 /* The input box's text in a snapshot, with dim cells left out, as
    InputArea.text gives it. */
 function snapshotBoxText(screen: ScreenSnapshot, box: InputBoxRows): string {
-  return screen.rows.slice(box.first, box.bottom).map((row) => shown(row, 2)).join('\n').trim();
+  return boxTextOf(screen.rows.slice(box.first, box.bottom));
 }
 
 /* A snapshot's input box as the restore watch reads the live mirror's

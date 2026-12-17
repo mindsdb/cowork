@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PREVIEW_FRAME_NAME, PROJECT_HTML_PREVIEW_FRAME_NAME } from '../shared/document-preview';
 import {
   ERROR_CODE_HEADER, FACTORY_MODEL_MENU_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH,
-  FACTORY_PROJECT_SHARED_CONTEXT_PATH, FACTORY_RECORDS_PATH, FACTORY_SIGNED_IN_ROUTES,
+  FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH, FACTORY_PROJECT_SHARED_CONTEXT_PATH, FACTORY_RECORDS_PATH, FACTORY_SIGNED_IN_ROUTES,
   RECORDS_DELETE_CLEANUP_FAILED, SESSION_RECORDS_PATH,
 } from '../shared/factory-contract';
 import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../shared/server-launch';
@@ -281,7 +281,7 @@ describe('the server token listener', () => {
     expect(post(RESPONSES_URL)).toEqual([withToken(TOKEN, PROOF)]);
   });
 
-  it("attests a Library folder's Save and its Look for new files, and nothing else on the folder's routes", () => {
+  it("attests a Library folder's Save, its plan and its Look for new files, and nothing else on the folder's routes", () => {
     const frames = guardedFrames();
     const listener = listenerWith({
       guard: frames.guard,
@@ -289,12 +289,17 @@ describe('the server token listener', () => {
     });
     const folder = `http://127.0.0.1:${SERVER_PORT}${FACTORY_PROJECT_LIBRARY_FOLDER_PATH.replace('{project_id}', 'p%201')}`;
     const listing = `http://127.0.0.1:${SERVER_PORT}${FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH.replace('{project_id}', 'p%201')}`;
+    const plan = `http://127.0.0.1:${SERVER_PORT}${FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH.replace('{project_id}', 'p%201')}`;
     const request = (method: string, url: string) => send(listener, mainWindowFetch(frames.main, { method, url }));
     const attested = [{
       requestHeaders: { Authorization: `Bearer ${TOKEN}`, [WINDOW_PROOF_HEADER]: PROOF, [FACTORY_SIGNED_IN_HEADER]: '1' },
     }];
     expect(request('PATCH', folder)).toEqual(attested);
     expect(request('POST', listing)).toEqual(attested);
+    expect(request('POST', plan)).toEqual(attested);
+    expect(request('GET', plan)).toEqual([withToken(TOKEN, PROOF)]);
+    expect(request('POST', plan + '/extra')).toEqual([withToken(TOKEN, PROOF)]);
+    expect(send(listener, mainWindowFetch(frames.subframe, { method: 'POST', url: plan }))).toEqual([withToken(TOKEN)]);
     expect(request('GET', folder)).toEqual([withToken(TOKEN, PROOF)]);
     expect(request('POST', folder)).toEqual([withToken(TOKEN, PROOF)]);
     expect(request('GET', listing)).toEqual([withToken(TOKEN, PROOF)]);

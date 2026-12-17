@@ -13,7 +13,7 @@ import { FactoryProjectExtraFoldersRow } from '../cowork/factory/projectSettings
 import { FactoryProjectLibraryFolderRow } from '../cowork/factory/projectSettings/FactoryProjectLibraryFolderRow';
 import { unsavedLibraryFolder } from '../cowork/factory/projectSettings/libraryFolderTesting';
 import {
-  EXTRA_FOLDER_REFUSAL_CODES, type ExtraFolderRefusalCode, type SessionEvent,
+  EXTRA_FOLDER_REFUSAL_CODES, type ExtraFolderRefusalCode, type ProjectLibraryFolder, type ProjectPageFileOffer, type SessionEvent,
 } from '../../shared/factory-contract';
 import { changeLocale, useTranslation } from '../lib/i18n';
 import { normalizeLocale } from '../../shared/i18n/locales';
@@ -38,7 +38,9 @@ import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFix
    of R12-ExtraFolders-v2-eng5707 (a capture picks ~/team-prompts, and for
    7b clicks Add anyway),
    ?case=library-folder the Library folder row before a pick and after one
-   (a capture picks, and presses Save folder… for its Save dialog),
+   (a capture picks, and presses Save folder… for its Save dialog), with
+   files its Save could make the project's pages, saved with one made, and
+   with a Save refused because a file changed,
    ?lng=<code> any case in that language, drawn once its catalogs load,
    ?case=plan-restart Build's page while Cowork starts it again on the rows
    its plan's approval changed: the Restarting chip, whose title is the
@@ -121,11 +123,26 @@ const EXTRA_FOLDER_STATES: readonly { id: string; label: string; folders: string
   { id: 'link-warning', label: '7a · Picked: Cowork warns before it adds the folder', folders: [NOTES] },
   { id: 'link-note', label: '7b · Added anyway: the note stays under the folder, saved or not', folders: [NOTES] },
 ];
-/* The Library folder row's states. Each project has no folder saved yet,
-   and a Save never answers, so a capture can't save one. */
+/* The Library folder row's states. Each project but library-made has no
+   folder saved yet, and a Save never answers, but library-changed's, which
+   refuses a file that changed, so a capture can't save one. library-picked's
+   plan offers no file; library-pages' and library-changed's offer the files
+   of R12-Project-SaveDialog-eng5703-eng5705's 2a. */
 const LIBRARY_FOLDER_STATES: readonly { id: string; label: string }[] = [
   { id: 'library-none', label: '1 · No folder picked' },
   { id: 'library-picked', label: '2 · A folder picked, not saved' },
+  { id: 'library-pages', label: '3 · A folder with files that could be the project’s pages' },
+  { id: 'library-made', label: '4 · Saved, with log.md made the project’s Log' },
+  { id: 'library-changed', label: '5 · A Save refused: log.md changed' },
+];
+const libraryFolderOf = (projectId: string): ProjectLibraryFolder => projectId !== 'library-made' ? unsavedLibraryFolder(projectId)
+  : { ...unsavedLibraryFolder(projectId), folder: '/Users/alex/notes/auth', saved_at: '2026-12-17T05:00:00Z',
+    listed_at: '2026-12-17T05:00:01Z', project_page_files: [{ path: 'log.md', kind: 'log' }] };
+const PAGE_FILE_OFFERS: readonly ProjectPageFileOffer[] = [
+  { path: 'README.md', kind: 'readme', holds_text: true, sha256: '1'.repeat(64), may_take: true, project_page_path: null },
+  { path: 'context.md', kind: 'context', holds_text: true, sha256: '2'.repeat(64), may_take: false, project_page_path: 'projects/auth/context.md' },
+  { path: 'state.md', kind: 'state', holds_text: true, sha256: '3'.repeat(64), may_take: true, project_page_path: null },
+  { path: 'log.md', kind: 'log', holds_text: false, sha256: '4'.repeat(64), may_take: true, project_page_path: null },
 ];
 /* The Chat's recorded session: a start line, steps with and without their
    notes, a subagent's step, replies, a tray prompt, a compaction, the lines
@@ -386,6 +403,7 @@ if (chatCase || statesCase) {
 
 const extraFoldersRoute = /\/api\/v1\/factory\/projects\/([^/]+)\/extra-folders$/;
 const libraryFolderRoute = /\/api\/v1\/factory\/projects\/([^/]+)\/library-folder$/;
+const libraryFolderPlanRoute = /\/api\/v1\/factory\/projects\/([^/]+)\/library-folder\/plan$/;
 /* The Factory card's last row, off in every state. */
 const sharedContextRoute = /\/api\/v1\/factory\/projects\/([^/]+)\/shared-context$/;
 const workItemEventsRoute = /\/api\/v1\/factory\/work-items\/[^/]+\/events$/;
@@ -410,8 +428,13 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   const shared = sharedContextRoute.exec(url.pathname);
   if (shared) return Response.json({ project_id: shared[1], enabled: false });
+  const plan = libraryFolderPlanRoute.exec(url.pathname);
+  if (plan) return Response.json({ project_page_files: plan[1] === 'library-picked' ? [] : PAGE_FILE_OFFERS });
   const library = libraryFolderRoute.exec(url.pathname);
-  if (library) return init?.method === 'PATCH' ? new Promise<Response>(() => {}) : Response.json(unsavedLibraryFolder(library[1]));
+  if (library && init?.method === 'PATCH' && library[1] === 'library-changed') {
+    return Response.json({ detail: { error: 'library_folder_project_pages_changed', path: 'log.md' } }, { status: 409 });
+  }
+  if (library) return init?.method === 'PATCH' ? new Promise<Response>(() => {}) : Response.json(libraryFolderOf(library[1]));
   const match = extraFoldersRoute.exec(url.pathname);
   const state = match && EXTRA_FOLDER_STATES.find(candidate => candidate.id === match[1]);
   if (!state) return fixtureFetch(input, init);
@@ -724,7 +747,7 @@ function LibraryFolderStates() {
     {LIBRARY_FOLDER_STATES.map(state => <section key={state.id} data-state={state.id} style={{ display: 'grid', gap: 6 }}>
       <p className="font-body text-xs text-ink-3 m-0">{state.label}</p>
       <div className="divide-y divide-line rounded-md border border-solid border-line bg-surface px-3">
-        <FactoryProjectLibraryFolderRow projectId={state.id} />
+        <FactoryProjectLibraryFolderRow projectId={state.id} projectName="auth" />
       </div>
     </section>)}
   </main>;

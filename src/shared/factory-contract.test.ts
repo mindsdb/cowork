@@ -325,10 +325,12 @@ import {
   type SessionEndRequest,
   type AgentViewRequest,
   COWORK_TOOLS, SIDELOAD_PATH, type AgentLatestPage, type SideloadAnswer,
-  FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, LIBRARY_FOLDER_FILE_LIMIT,
-  LIBRARY_FOLDER_WALK_ENTRY_LIMIT, LIBRARY_FOLDER_LIMITS, LIBRARY_FOLDER_REFUSALS,
+  FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH,
+  LIBRARY_FOLDER_FILE_LIMIT, LIBRARY_FOLDER_WALK_ENTRY_LIMIT, LIBRARY_FOLDER_LIMITS, LIBRARY_FOLDER_REFUSALS, PROJECT_PAGE_KINDS,
   type LibraryFolderRefusal, type LibraryFolderRefused,
   type ProjectLibraryFolder, type ProjectLibraryFolderListing, type ProjectLibraryFolderSave,
+  type ProjectLibraryFolderPlan, type ProjectLibraryFolderPlanRequest, type ProjectPageFile, type ProjectPageFileOffer,
+  type ProjectPageHandOver,
   WORKTREES_FOLDER_REFUSALS,
   FACTORY_INBOX_IN_VIEW_PATH, FACTORY_WORK_ITEM_READ_PATH, FACTORY_WORK_ITEM_SNOOZE_PATH, INBOX_NEW_LINE_CODES,
   type InboxInViewReport, type InboxNewLineParams, type UnreadEntry, type WorkItemReadRequest, type WorkItemSnoozeRequest,
@@ -343,7 +345,9 @@ import {
   CARD_CHANGED, DRAFT_PR_AGENTS, DRAFT_PR_MISSING, publishedBody, readDraftPr, WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KIND_FIXED,
   type DraftPr, type WorkItemChangeRefusal, parsePlanRestart,
 } from './factory-contract';
-import { parseLibraryFolder, parseLibraryFolderListing, parseRefusal } from '../renderer/cowork/factory/projectSettings/libraryFolder';
+import {
+  parseLibraryFolder, parseLibraryFolderListing, parseLibraryFolderPlan, parseRefusal,
+} from '../renderer/cowork/factory/projectSettings/libraryFolder';
 import {
   AGENT_SKILLS as SKILL_AGENT_SKILLS_FIXTURE, BUILT_IN as SKILL_BUILT_IN_FIXTURE, FACTORY_SKILL_SLUGS as SKILL_SLUGS_FIXTURE,
   KIND_SKILLS as SKILL_KIND_SKILLS_FIXTURE, LAYERS as SKILL_LAYERS_FIXTURE, MANAGED as SKILL_MANAGED_FIXTURE,
@@ -3255,6 +3259,7 @@ describe('the factory launch contract with the sidecar', () => {
   const windowSnapshotWorkItem = {
     ...windowWorkItem, changed_seq: 12, takes_linear_ticket: true, start_sign_off: { session_id: 'plan-2', linear_ticket_due: true },
     handoff_under_way: true,
+    close_handoff: { session_id: 'plan-2', sign_off_seq: 8, next_agent: 'build', handoff_seq: 9 },
     suggestion: { work_kind: 'small_fix', model: 'claude-sonnet-5-5', depth: 'lean', reason: 'One flaky test in one fixture.',
       coordinator_name: 'coord-auth', stored_at: '2026-12-04T11:00:00Z' },
   } satisfies Required<InboxWorkItem>;
@@ -3309,6 +3314,19 @@ describe('the factory launch contract with the sidecar', () => {
     ].join('\n')], { input: JSON.stringify(bodies), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([JSON.parse(JSON.stringify(bodies)), [true, false, false, true]]);
   }, 30_000);
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)('sends the snapshot hand-off in the paired Done request on an open and a deferred Start', () => {
+    const operation: LifecycleOperation = { operation_id: 'e8a7195a-2103-43f3-85b2-e4ac954421d8', action: 'done', ids: [windowWorkItem.id],
+      confirmation_token: null, keep_branches: true, stops: [] };
+    const bodies = [9, null].map(handoff_seq => transitionConfirmation({ ...operation,
+      close_handoff: { ...windowSnapshotWorkItem.close_handoff, handoff_seq } }, false));
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
+      'import json, sys',
+      'from cowork.factory.lifecycle_contracts import Confirmation',
+      'print(json.dumps([Confirmation.model_validate(body).model_dump(mode="json", exclude_unset=True) for body in json.load(sys.stdin)]))',
+    ].join('\n')], { input: JSON.stringify(bodies), encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual(JSON.parse(JSON.stringify(bodies)));
+  }, 30_000);
+
   const windowPageSummary = {
     page_id: 'pg_0123456789abcdef0123456789abcdef', project_id: windowWorkItem.project_id, project_name: 'Auth', kind: 'findings',
     title: 'The retry race', path: 'findings/2026-12-04-the-retry-race-pg_0123456789abcdef0123456789abcdef.md', writer_name: 'Build',
@@ -3343,7 +3361,7 @@ describe('the factory launch contract with the sidecar', () => {
      its way, and the suggestion, null for a work item with none. */
   it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("reads a snapshot work item and its coordinator's suggestion under the paired sidecar's field names", () => {
     const unsuggested = { ...windowSnapshotWorkItem, id: '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f', takes_linear_ticket: false,
-      start_sign_off: null, handoff_under_way: false, suggestion: null } satisfies Required<InboxWorkItem>;
+      start_sign_off: null, handoff_under_way: false, close_handoff: null, suggestion: null } satisfies Required<InboxWorkItem>;
     const signOff = windowSnapshotWorkItem.start_sign_off satisfies Required<StartSignOff>;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json, sys',
@@ -3362,10 +3380,10 @@ describe('the factory launch contract with the sidecar', () => {
       'print(json.dumps([SnapshotWorkItem.model_validate(item).model_dump(mode="json") for item in items]))',
     ].join('\n')], { input: JSON.stringify([windowSnapshotWorkItem, unsuggested]), encoding: 'utf8', timeout: 25_000 });
     const served = parseInboxSnapshot({ epoch: 1, as_of_seq: windowSnapshotWorkItem.changed_seq, work_items: JSON.parse(output) });
-    expect(served.work_items.map(item => [item.id, item.changed_seq, item.takes_linear_ticket, item.start_sign_off, item.handoff_under_way,
+    expect(served.work_items.map(item => [item.id, item.changed_seq, item.takes_linear_ticket, item.start_sign_off, item.handoff_under_way, item.close_handoff,
       item.suggestion])).toEqual([
-      [windowSnapshotWorkItem.id, windowSnapshotWorkItem.changed_seq, true, signOff, true, windowSnapshotWorkItem.suggestion],
-      [unsuggested.id, unsuggested.changed_seq, false, null, false, null],
+      [windowSnapshotWorkItem.id, windowSnapshotWorkItem.changed_seq, true, signOff, true, windowSnapshotWorkItem.close_handoff, windowSnapshotWorkItem.suggestion],
+      [unsuggested.id, unsuggested.changed_seq, false, null, false, null, null],
     ]);
   }, 30_000);
 });
@@ -4194,14 +4212,15 @@ describe('the send record contract with the sidecar', () => {
    window's assertion. */
 describe('the Library folder contract with the sidecar', () => {
   const folderValues = {
-    FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, LIBRARY_FOLDER_FILE_LIMIT,
-    LIBRARY_FOLDER_WALK_ENTRY_LIMIT,
+    FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH,
+    LIBRARY_FOLDER_FILE_LIMIT, LIBRARY_FOLDER_WALK_ENTRY_LIMIT,
   };
 
   it('pins the routes, the limits, the over-limit kinds and the refusal codes', () => {
     expect(folderValues).toEqual({
       FACTORY_PROJECT_LIBRARY_FOLDER_PATH: '/api/v1/factory/projects/{project_id}/library-folder',
       FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH: '/api/v1/factory/projects/{project_id}/library-folder/listing',
+      FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH: '/api/v1/factory/projects/{project_id}/library-folder/plan',
       LIBRARY_FOLDER_FILE_LIMIT: 10_000,
       LIBRARY_FOLDER_WALK_ENTRY_LIMIT: 200_000,
     });
@@ -4213,7 +4232,9 @@ describe('the Library folder contract with the sidecar', () => {
       'library_folder_page_file_unkept', 'library_folder_worktrees_folder', 'library_folder_memory_folder',
       'library_folder_agent_config', 'library_folder_images_read_only', 'library_folder_images_link',
       'library_folder_images_not_a_folder', 'library_folder_image_exists', 'library_folder_images_unreadable',
+      'library_folder_project_pages_changed',
     ]);
+    expect(PROJECT_PAGE_KINDS).toEqual(['readme', 'context', 'state', 'log']);
   });
 
   /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
@@ -4222,7 +4243,8 @@ describe('the Library folder contract with the sidecar', () => {
     expectTypeOf<Carrying<'project_name'>>().toEqualTypeOf<'library_folder_project_folder' | 'library_folder_in_use'>();
     expectTypeOf<Carrying<'limit'>>().toEqualTypeOf<'library_folder_too_large' | 'library_folder_too_many_entries'>();
     expectTypeOf<Carrying<'path'>>().toEqualTypeOf<
-      'library_folder_file_exists' | 'library_folder_page_file_unkept' | 'library_folder_image_exists'>();
+      'library_folder_file_exists' | 'library_folder_page_file_unkept' | 'library_folder_image_exists'
+      | 'library_folder_project_pages_changed'>();
     expectTypeOf<Exclude<LibraryFolderRefusal, Carrying<'project_name'> | Carrying<'limit'> | Carrying<'path'>>>().toEqualTypeOf<
       'library_folder_not_found' | 'library_folder_link' | 'library_folder_data_folder' | 'library_folder_worktrees_folder'
       | 'library_folder_memory_folder' | 'library_folder_agent_config' | 'library_folder_already_set' | 'library_folder_unreadable'
@@ -4233,10 +4255,17 @@ describe('the Library folder contract with the sidecar', () => {
   /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
   it('keeps every field of each body the sidecar reads or writes', () => {
     expectTypeOf<keyof ProjectLibraryFolder>().toEqualTypeOf<
-      'project_id' | 'folder' | 'saved_at' | 'listed_at' | 'over_limit_at' | 'over_limit' | 'file_limit' | 'entry_limit'>();
+      'project_id' | 'folder' | 'saved_at' | 'listed_at' | 'over_limit_at' | 'over_limit' | 'file_limit' | 'entry_limit'
+      | 'project_page_files'>();
+    expectTypeOf<keyof ProjectPageFile>().toEqualTypeOf<'path' | 'kind'>();
     expectTypeOf<Exclude<keyof ProjectLibraryFolderListing, keyof ProjectLibraryFolder>>().toEqualTypeOf<
       'listed' | 'unlisted_files' | 'unread_folders'>();
-    expectTypeOf<keyof ProjectLibraryFolderSave>().toEqualTypeOf<'folder'>();
+    expectTypeOf<keyof ProjectLibraryFolderSave>().toEqualTypeOf<'folder' | 'hand_over'>();
+    expectTypeOf<keyof ProjectPageHandOver>().toEqualTypeOf<'path' | 'sha256'>();
+    expectTypeOf<keyof ProjectLibraryFolderPlanRequest>().toEqualTypeOf<'folder'>();
+    expectTypeOf<keyof ProjectLibraryFolderPlan>().toEqualTypeOf<'project_page_files'>();
+    expectTypeOf<keyof ProjectPageFileOffer>().toEqualTypeOf<
+      'path' | 'kind' | 'holds_text' | 'sha256' | 'may_take' | 'project_page_path'>();
   });
 
   const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
@@ -4244,7 +4273,7 @@ describe('the Library folder contract with the sidecar', () => {
     const saved = {
       project_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', folder: '/Users/me/notes', saved_at: '2026-12-09T20:00:00Z',
       listed_at: '2026-12-09T20:00:01Z', over_limit_at: null, over_limit: null, file_limit: LIBRARY_FOLDER_FILE_LIMIT,
-      entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT,
+      entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT, project_page_files: [{ path: 'log.md', kind: 'log' }],
     } satisfies ProjectLibraryFolder;
     /* A listing that found the folder over the entry limit, so the sidecar
        validates a named over-limit kind as well as none, with counts of the
@@ -4252,7 +4281,15 @@ describe('the Library folder contract with the sidecar', () => {
     const listing = {
       ...saved, over_limit_at: '2026-12-09T20:00:01Z', over_limit: 'entries', listed: 0, unlisted_files: 2, unread_folders: 1,
     } satisfies ProjectLibraryFolderListing;
-    const save = { folder: '/Users/me/notes' } satisfies ProjectLibraryFolderSave;
+    const sha256 = 'a'.repeat(64);
+    const save = { folder: '/Users/me/notes', hand_over: [{ path: 'log.md', sha256 }] } satisfies ProjectLibraryFolderSave;
+    const planRequest = { folder: '/Users/me/notes' } satisfies ProjectLibraryFolderPlanRequest;
+    const plan = {
+      project_page_files: [
+        { path: 'README.md', kind: 'readme', holds_text: false, sha256, may_take: true, project_page_path: null },
+        { path: 'log.md', kind: 'log', holds_text: true, sha256, may_take: false, project_page_path: 'log/log.md' },
+      ],
+    } satisfies ProjectLibraryFolderPlan;
     const refusals = [
       { error: 'library_folder_link' },
       { error: 'library_folder_worktrees_folder' },
@@ -4271,6 +4308,7 @@ describe('the Library folder contract with the sidecar', () => {
       { error: 'library_folder_images_not_a_folder' },
       { error: 'library_folder_image_exists', path: 'images/0f8e2a4c9b1d4e6f8a2c4e6b8d0f1a3c.png' },
       { error: 'library_folder_images_unreadable' },
+      { error: 'library_folder_project_pages_changed', path: 'log.md' },
     ] satisfies LibraryFolderRefused[];
     const source = [
       'import json, sys',
@@ -4278,9 +4316,10 @@ describe('the Library folder contract with the sidecar', () => {
       'from cowork.factory import contract',
       'from cowork.factory.launch_routes import FACTORY_PREFIX',
       'from cowork.factory.library_folder import (LIBRARY_FOLDER_REFUSED, ProjectLibraryFolder,',
-      '    ProjectLibraryFolderListing, ProjectLibraryFolderSave)',
+      '    ProjectLibraryFolderListing, ProjectLibraryFolderPlan, ProjectLibraryFolderPlanRequest,',
+      '    ProjectLibraryFolderSave)',
       'from cowork.factory.library_folder_routes import router',
-      'saved, listing, save, refusals = json.load(sys.stdin)',
+      'saved, listing, save, plan_request, plan, refusals = json.load(sys.stdin)',
       'def dump(model, body):',
       '    return model.model_validate(body).model_dump(mode="json")',
       'print(json.dumps({',
@@ -4291,13 +4330,16 @@ describe('the Library folder contract with the sidecar', () => {
       '  "saved": dump(ProjectLibraryFolder, saved),',
       '  "listing": dump(ProjectLibraryFolderListing, listing),',
       '  "save": dump(ProjectLibraryFolderSave, save),',
+      '  "plan_request": dump(ProjectLibraryFolderPlanRequest, plan_request),',
+      '  "plan": dump(ProjectLibraryFolderPlan, plan),',
       '  "refused": [LIBRARY_FOLDER_REFUSED.validate_python(body).model_dump(mode="json") for body in refusals],',
       '  "fields": {model.__name__: sorted(model.model_fields) for model in',
-      '             (ProjectLibraryFolder, ProjectLibraryFolderListing, ProjectLibraryFolderSave)},',
+      '             (ProjectLibraryFolder, ProjectLibraryFolderListing, ProjectLibraryFolderSave,',
+      '              ProjectLibraryFolderPlanRequest, ProjectLibraryFolderPlan)},',
       '}))',
     ].join('\n');
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', source,
-      ...Object.keys(folderValues)], { input: JSON.stringify([saved, listing, save, refusals]), encoding: 'utf8', timeout: 25_000 });
+      ...Object.keys(folderValues)], { input: JSON.stringify([saved, listing, save, planRequest, plan, refusals]), encoding: 'utf8', timeout: 25_000 });
     const contract = JSON.parse(output);
     expect(contract.values).toEqual(folderValues);
     expect(contract.limits).toEqual([...LIBRARY_FOLDER_LIMITS]);
@@ -4306,15 +4348,20 @@ describe('the Library folder contract with the sidecar', () => {
       ['GET', FACTORY_PROJECT_LIBRARY_FOLDER_PATH, 'ProjectLibraryFolder'],
       ['PATCH', FACTORY_PROJECT_LIBRARY_FOLDER_PATH, 'ProjectLibraryFolderListing'],
       ['POST', FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, 'ProjectLibraryFolderListing'],
+      ['POST', FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH, 'ProjectLibraryFolderPlan'],
     ]);
     expect(contract.fields).toEqual({
       ProjectLibraryFolder: Object.keys(saved).sort(),
       ProjectLibraryFolderListing: Object.keys(listing).sort(),
       ProjectLibraryFolderSave: Object.keys(save).sort(),
+      ProjectLibraryFolderPlanRequest: Object.keys(planRequest).sort(),
+      ProjectLibraryFolderPlan: Object.keys(plan).sort(),
     });
     expect(parseLibraryFolder(contract.saved)).toEqual(saved);
     expect(parseLibraryFolderListing(contract.listing)).toEqual(listing);
     expect(contract.save).toEqual(save);
+    expect(contract.plan_request).toEqual(planRequest);
+    expect(parseLibraryFolderPlan(contract.plan)).toEqual(plan);
     expect(contract.refused.map(parseRefusal)).toEqual(refusals);
   }, 30_000);
 });

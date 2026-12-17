@@ -404,7 +404,7 @@ describe('FactoryProjectExtraFoldersRow', () => {
 
   it("sits in the Factory group under Worktrees, in each of the project's dialogs", async () => {
     sidecar({ get: () => answer([]) });
-    render(<KindsRow projectId="alpha" onEdit={() => {}} />);
+    render(<KindsRow projectId="alpha" projectName="alpha" onEdit={() => {}} />);
     await screen.findByText('No extra folders. Agents get only their worktrees.');
     const titles = screen.getAllByText((_, element) => element?.tagName === 'STRONG').map((element) => element.textContent);
     expect(titles.indexOf('Extra folders')).toBe(titles.indexOf('Worktrees') + 1);

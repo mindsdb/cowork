@@ -13,6 +13,8 @@ import { FactoryProjectSharedContextRow, type SharedContextDraft } from './Facto
 
 interface ProjectKindsProps {
   projectId: string;
+  /* The project's name, which the Library folder row's Save dialog names. */
+  projectName: string;
   onEdit: (projectId: string) => void;
   disabled?: boolean;
   /* Set while the Extra folders list is unsaved, for the dialog's Save. */
@@ -25,7 +27,7 @@ interface ProjectKindsProps {
 }
 
 export function FactoryProjectKindsRow({
-  projectId, onEdit, disabled, pendingExtraFoldersRef, pendingLibraryFolderRef, sharedContext,
+  projectId, projectName, onEdit, disabled, pendingExtraFoldersRef, pendingLibraryFolderRef, sharedContext,
 }: ProjectKindsProps) {
   const { t } = useTranslation('factory');
   const { t: settings } = useTranslation('settings');
@@ -48,7 +50,7 @@ export function FactoryProjectKindsRow({
       <FactoryProjectMemoryFolderRow projectId={projectId} disabled={disabled} />
       <WorktreesFolderSetting projectId={projectId} disabled={disabled} />
       <FactoryProjectExtraFoldersRow key={projectId} projectId={projectId} disabled={disabled} pendingSaveRef={pendingExtraFoldersRef} />
-      <FactoryProjectLibraryFolderRow key={`${projectId}:library-folder`} projectId={projectId} disabled={disabled}
+      <FactoryProjectLibraryFolderRow key={`${projectId}:library-folder`} projectId={projectId} projectName={projectName} disabled={disabled}
         pendingRef={pendingLibraryFolderRef} />
       <FactoryProjectSharedContextRow key={`${projectId}:shared-context`} projectId={projectId} disabled={disabled}
         draft={sharedContext} />

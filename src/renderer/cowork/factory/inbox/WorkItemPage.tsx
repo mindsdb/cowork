@@ -335,9 +335,9 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
      so does the line in its place while the Linear ticket is due. */
   const start = useMemo(() => (timeline.loaded ? startCard(entry, events) : null), [timeline.loaded, entry, events]);
   const ticketWaiter = useMemo(() => (timeline.loaded ? waitsForTicket(entry, events) : null), [timeline.loaded, entry, events]);
-  /* The Close card in the Start card's place runs the More menu's Close, so
-     it shows only once the lifecycle host has registered that Close. */
-  const closeView = useMemo(() => (timeline.loaded && lifecycle.close ? closeCard(entry, events) : null),
+  /* The snapshot supplies an early Close. The final agent's Close also
+     needs its history. Both use the registered lifecycle host. */
+  const closeView = useMemo(() => (lifecycle.close && (entry.item.close_handoff || timeline.loaded) ? closeCard(entry, events) : null),
     [timeline.loaded, lifecycle.close, entry, events]);
   const signOffBy = signOffAgent(entry, events);
   /* The agent whose plan's line the page follows, once the history read. */
@@ -433,7 +433,7 @@ function LoadedWorkItemPage({ entry, load, titleOf, projectName, onOpenPage, onO
             {asks}
             {start && <StartCard view={start} live={live} busy={calls.busy === 'start'} notice={lineFor('start', startSubject(start))}
               onStart={() => calls.startNext(start)} />}
-            {closeView && <CloseCard view={closeView} live={live} onClose={() => lifecycle.close?.([item.id])} />}
+            {closeView && <CloseCard view={closeView} live={live} onClose={() => lifecycle.close?.([item.id], closeView.handoff)} />}
             {ticketWaiter && <TicketDueLine agent={ticketWaiter} />}
             {lineAgent && <WorkItemPlanLine agent={lineAgent} name={agentTitle(t, lineAgent)} events={events} openAsks={entry.asks} />}
             {draftFrame && <DraftStartFrame workKind={item.work_kind} live={live} busy={calls.busy === 'draft'} notice={lineFor('draft', item.id)}

@@ -4,6 +4,13 @@
    Northwind, whose initials mark a comment. The token is unsigned: only the
    page decodes it, and no request leaves the page. */
 
+import './factory-next-agent-bridge';
+
+/* Plan's open Start Build uses the same checked desktop launch as the
+   next-agent fixture. Other work-item scenes only need the account. */
+const launch = new URLSearchParams(window.location.search).get('scene') === 'plan-handoff'
+  ? window.antontron.factoryLaunch : undefined;
+
 function base64Url(value: object): string {
   return btoa(JSON.stringify(value)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
 }
@@ -18,6 +25,7 @@ const TOKEN = [
 ].join('.');
 
 Object.assign(window, { antontron: {
+  factoryLaunch: launch,
   homeDir: '/Users/alex',
   getPlatform: () => 'darwin',
   getAccessToken: async () => TOKEN,

@@ -78,6 +78,9 @@ export interface ShellCommand {
 }
 
 export interface ShellScript {
+  /* Explicit input files opened by redirections in either reading. Here-documents,
+     here-strings and descriptor duplications carry no input filename. */
+  readonly inputFiles: readonly string[];
   /* Every simple command, in order, those inside groups and substitutions
      included, as bash reads the text. */
   readonly commands: readonly ShellCommand[];
@@ -136,6 +139,7 @@ interface CommandBuilder {
 interface Reading {
   readonly dialect: ShellDialect;
   readonly commands: CommandBuilder[];
+  readonly inputFiles: Set<string>;
   /* The id the next subshell gets. */
   nextScope: number;
   /* Whether zsh's reading ended a command at a lone `}`. */
@@ -274,6 +278,8 @@ class Reader {
     if (op.endsWith('<<<')) this.current.input = target.text;
     else if (op.endsWith('<<') || op.endsWith('<<-')) {
       this.heredocs.push({ delimiter: target.text, quoted: target.quoted, stripTabs: op.endsWith('-'), command: this.current });
+    } else if (op.endsWith('<') || op.endsWith('<>')) {
+      this.reading.inputFiles.add(target.text);
     }
     return true;
   }
@@ -600,7 +606,7 @@ class Reader {
 }
 
 function read(source: string, depth: number, dialect: ShellDialect): { reading: Reading; plain: boolean } {
-  const reading: Reading = { dialect, commands: [], nextScope: 0, diverged: false };
+  const reading: Reading = { dialect, commands: [], inputFiles: new Set(), nextScope: 0, diverged: false };
   const reader = new Reader(source, 0, depth, false, reading, false, []);
   reader.read();
   return { reading, plain: reader.plain };
@@ -613,6 +619,7 @@ export function parseShellScript(source: string, depth = 0): ShellScript {
   const bash = read(source, depth, 'bash');
   const zsh = read(source, depth, 'zsh');
   return {
+    inputFiles: [...new Set([...bash.reading.inputFiles, ...zsh.reading.inputFiles])],
     commands: bash.reading.commands,
     zsh: zsh.reading.diverged ? zsh.reading.commands : null,
     plain: bash.plain && zsh.plain,

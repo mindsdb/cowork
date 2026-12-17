@@ -4,6 +4,7 @@ import { formatList, useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import Menu from '../../components/ui/Menu';
+import type { CloseHandoff } from '../../../../shared/factory-contract';
 import type { FactoryAsk } from '../asks/types';
 import { patchWorkItem, type WorkItem } from '../workItems';
 import { PriorityMark } from '../inbox/PriorityMark';
@@ -14,7 +15,7 @@ type PageAction = 'rename' | 'priority' | 'due';
 
 export interface LifecycleActions {
   inspect: (id: string) => void;
-  close: (ids: readonly string[]) => void;
+  close: (ids: readonly string[], handoff?: CloseHandoff) => void;
   drop: (ids: readonly string[]) => void;
   reopen: (id: string) => void;
   /* A Draft to-do's Mark done, which moves it to Done with no checks. */
@@ -41,7 +42,7 @@ export interface WorkItemActions {
   reopen?: LifecycleActions['reopen'];
   inspect?: LifecycleActions['inspect'];
   registerPageAction?: (action: PageAction, id: string, open: () => void) => () => void;
-  close?: (ids: readonly string[]) => void;
+  close?: LifecycleActions['close'];
   drop?: (ids: readonly string[]) => void;
   remind?: ReminderActions['remind'];
   setReminder?: ReminderActions['setReminder'];

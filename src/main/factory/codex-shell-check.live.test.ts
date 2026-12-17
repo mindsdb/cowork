@@ -143,18 +143,38 @@ describe.skipIf(codexPath === null)('the shell check, as Codex runs it', () => {
     expect(pushed()).toBe(true);
   }, 120_000);
 
-  it('reads the hooks as trusted once Codex keeps their trust, and then denies the push without the bypass', async () => {
-    const listed = await listCodexHooks({ codexPath: codexPath!, env: env(), accountHome }) as {
-      data: { hooks: { key: string; source: string; currentHash: string }[] }[];
-    };
-    trusted = listed.data.flatMap((entry) => entry.hooks).filter((hook) => hook.source === 'sessionFlags')
-      .flatMap((hook) => [`[hooks.state.${JSON.stringify(hook.key)}]`, `trusted_hash = ${JSON.stringify(hook.currentHash)}`, '']);
+  async function trustTestHooks(): Promise<void> {
+    writeFileSync(join(codexHome, 'config.toml'), '[features]\nplugins = false\n');
+    const hooks = sessionHooks(await listCodexHooks({ codexPath: codexPath!, env: env(), accountHome }));
+    trusted = Object.entries(hooks).flatMap(([key, hook]) => [
+      `[hooks.state.${JSON.stringify(key)}]`, `trusted_hash = ${JSON.stringify(hook.currentHash)}`, '',
+    ]);
     expect(trusted.length).toBeGreaterThan(0);
+  }
+
+  it('reads the hooks as trusted once Codex keeps their trust, and then denies the push without the bypass', async () => {
+    await trustTestHooks();
     const { repo, pushed } = repository('trusted');
     const requests = await runCodex(repo, [shellCall(PUSH)], []);
     expect(await readCodexHookTrust({ codexPath: codexPath!, env: env(), accountHome })).toBe('trusted');
     expect(requests.at(-1)!.outputs.get('call_0')).toContain('Cowork asks the user before an agent pushes or writes to GitHub');
     expect(pushed()).toBe(false);
+  }, 120_000);
+
+  it('declines the named secrets file and reads its public template with trusted hooks', async () => {
+    const repo = join(root, 'named-read');
+    mkdirSync(repo);
+    expect(existsSync(join(repo, '.env'))).toBe(false);
+    const marker = 'PUBLIC_TEMPLATE=example-only';
+    writeFileSync(join(repo, '.env.example'), marker + '\n');
+    await trustTestHooks();
+    const requests = await runCodex(repo, [shellCall('cat .env'), shellCall('cat .env.example')], [
+      '-c', 'sandbox_mode="read-only"', '-c', 'approval_policy="on-request"',
+    ]);
+    expect(await readCodexHookTrust({ codexPath: codexPath!, env: env(), accountHome })).toBe('trusted');
+    const outputs = requests.at(-1)!.outputs;
+    expect(outputs.get('call_0')).toContain('Cowork declined the read of ".env" because the file may contain secrets');
+    expect(outputs.get('call_1')).toContain(marker);
   }, 120_000);
 
   it('says not listed, apart from a failed read, while Codex’s hooks are turned off, even with their trust kept', async () => {

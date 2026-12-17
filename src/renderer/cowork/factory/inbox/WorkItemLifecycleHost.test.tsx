@@ -44,9 +44,12 @@ const findings: Partial<CloseCheck> = {
   unpushed_branches: [{ work_item_id: ids[1], repo: 'queue', branch: 'retry-a', commits: 1, compare_error: null }],
 };
 
+const closeHandoff = { session_id: 'build-12', sign_off_seq: 39, next_agent: 'review' as const, handoff_seq: 40 };
+
 function Single() {
   const actions = useWorkItemActions();
-  return <><button onClick={() => actions.drop?.([ids[0]])}>Drop first</button><button onClick={() => actions.reopen?.(ids[0])}>Reopen item</button></>;
+  return <><button onClick={() => actions.close?.([ids[0]], closeHandoff)}>Finish hand-off</button>
+    <button onClick={() => actions.drop?.([ids[0]])}>Drop first</button><button onClick={() => actions.reopen?.(ids[0])}>Reopen item</button></>;
 }
 function host(entries = latest, showPending = false, storeKey = 'account-a', live = true, inboxSnapshot: InboxSnapshot | null = null) {
   return <ToastProvider><FactoryWorkItemActions>
@@ -695,6 +698,49 @@ it('lets the user close on an offline answer, and warns on Delete that the commi
   fireEvent.click(await screen.findByRole('button', { name: 'Drop and keep the branch' }));
   await waitFor(() => expect(retry).toHaveBeenCalledTimes(1));
   expect(sent()[1]).toEqual({ operation_id: sent()[0].operation_id, confirm: true, confirmation_token: 'checked-1', keep_branches: true });
+});
+
+it('offers a normal Close with Plan and Build retained and replays the same hand-off after a lost reply', async () => {
+  const build = findings.running_agents![0];
+  const plan = { ...build, session_id: 'plan-12', name: 'Plan', launch_seq: 20 };
+  const running_agents = [plan, build];
+  reply({ needs_confirm: true, confirmation_token: 'checked', running_agents, results: [items[0]] });
+  vi.mocked(authFetch).mockRejectedValueOnce(new TypeError('Connection lost'));
+  const first = mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Finish hand-off' }));
+  const dialog = within(await screen.findByRole('dialog'));
+  expect(dialog.getByRole('radio', { name: /Stop Plan/ })).toBeChecked();
+  expect(dialog.getByRole('radio', { name: /Stop Build/ })).toBeChecked();
+  expect(dialog.getAllByRole('radio', { name: /Keep it running/ })).toHaveLength(2);
+  fireEvent.click(dialog.getByRole('button', { name: 'Close' }));
+  await screen.findByText(/Could not update the work item/);
+  const [preview, confirm] = sent();
+  expect(preview).toEqual({ operation_id: expect.any(String), close_handoff: closeHandoff });
+  expect(confirm).toEqual({ ...preview, confirm: true, confirmation_token: 'checked', keep_branches: true });
+  first.unmount();
+  reply({ running_agents, results: [items[0]] });
+  mount();
+  await waitFor(() => expect(sent()[2]).toEqual({ ...confirm, replay_only: true }));
+});
+
+it.each([null, { ...closeHandoff, handoff_seq: '40' }])('discards a damaged saved hand-off before replaying any Close', async damaged => {
+  const key = 'factory.workItemLifecycle.account-a.damaged';
+  localStorage.setItem(key, JSON.stringify({ operation_id: 'damaged', action: 'done', ids: [ids[0]],
+    close_handoff: damaged, confirmation_token: 'checked', keep_branches: true, stops: [] }));
+  mount();
+  await waitFor(() => expect(localStorage.getItem(key)).toBeNull());
+  expect(authFetch).not.toHaveBeenCalled();
+});
+
+it('keeps the warning for other open asks at the hand-off and keeps Cancel free of writes', async () => {
+  reply({ needs_confirm: true, confirmation_token: 'checked', open_asks: findings.open_asks, results: [items[0]] });
+  mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Finish hand-off' }));
+  const dialog = within(await screen.findByRole('dialog'));
+  expect(dialog.getByText('Plan waits for approval')).toBeVisible();
+  expect(dialog.getByRole('button', { name: 'Close anyway' })).toBeVisible();
+  fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+  expect(authFetch).toHaveBeenCalledTimes(1);
 });
 
 it("replays a Delete whose answer was lost with keep_branches false", async () => {

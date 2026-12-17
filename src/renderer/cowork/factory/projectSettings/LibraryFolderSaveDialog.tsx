@@ -8,6 +8,10 @@ import { TEXT_SLOT, withTextSlot } from '../../lib/textSlot';
 import { displayFolder } from '../../terminal/userTerminalLabels';
 
 const PATH = 'break-all font-mono text-[12px]';
+/* Taller than a small dialog's 480px cap, so the folder's four files and the
+   line that a hand-over can't be undone show without a scroll
+   (LibraryFolderProjectPageFiles). A dialog with fewer lines shrinks to them. */
+const MAX_HEIGHT = 'min(760px, 86vh)';
 
 interface LibraryFolderSaveDialogProps {
   readonly open: boolean;
@@ -55,7 +59,7 @@ export function LibraryFolderSaveDialog({
     if (event.key === 'Enter' && event.repeat) event.preventDefault();
   };
   return (
-    <Modal open={open && folder !== null} onClose={onClose} size="sm" labelledBy={titleId} initialFocus={saveButton} finalFocus={returnFocus}>
+    <Modal open={open && folder !== null} onClose={onClose} size="sm" maxHeight={MAX_HEIGHT} labelledBy={titleId} initialFocus={saveButton} finalFocus={returnFocus}>
       <div ref={contentRef} className="contents">
         <ModalHeader id={titleId} title={t('projectSettings.libraryFolder.confirm.title')} onClose={onClose} />
         <ModalBody>

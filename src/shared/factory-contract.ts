@@ -124,6 +124,7 @@ export const FACTORY_SIGNED_IN_ROUTES: readonly FactorySignedInRoute[] = [
   { method: 'PUT', path: '/api/v1/factory/projects/{project_id}/extra-folders' },
   { method: 'PATCH', path: '/api/v1/factory/projects/{project_id}/library-folder' },
   { method: 'POST', path: '/api/v1/factory/projects/{project_id}/library-folder/listing' },
+  { method: 'POST', path: '/api/v1/factory/projects/{project_id}/library-folder/plan' },
   { method: 'POST', path: '/api/v1/factory/projects/{project_id}/repository-import/add' },
   { method: 'POST', path: '/api/v1/factory/projects/{project_id}/repository-import/preview' },
   { method: 'PATCH', path: '/api/v1/factory/projects/{project_id}/shared-context' },
@@ -653,6 +654,17 @@ export interface StartSignOff {
      due and the work item can still take it. The route refuses Build as
      `linear_ticket_due` while this is true. */
   readonly linear_ticket_due: boolean;
+}
+
+/* Mirrors CloseHandoff in cowork-server's cowork/factory/work_item_contracts.py.
+   The signed-off hand-off the user can close in the current snapshot. The
+   same reference goes to the sidecar on Done and its confirmation, so Start
+   and Close can only settle the hand-off the user saw. */
+export interface CloseHandoff {
+  readonly session_id: string;
+  readonly sign_off_seq: number;
+  readonly next_agent: FlowAgent;
+  readonly handoff_seq: number | null;
 }
 
 /* The coordinator works for its whole Cowork project, on no work item, and
@@ -2138,14 +2150,18 @@ export function isLibraryCreatePath(path: string): boolean {
 /*
  * A project's own Library folder, a folder the user keeps that Cowork lists
  * as the project's pages. GET reads it, PATCH saves it, and a POST to the
- * listing looks for new files. Desktop main adds FACTORY_SIGNED_IN_HEADER to
- * the PATCH and the POST (src/main/server-token-listener.ts). The limits, the
+ * listing looks for new files. A POST to the plan, before the Save, names the
+ * top-level files the Save may make the project's own pages, and the PATCH
+ * hands over the ones the person picks. Desktop main adds
+ * FACTORY_SIGNED_IN_HEADER to the PATCH and both POSTs
+ * (src/main/server-token-listener.ts). The limits, the
  * over-limit kinds and the refusal codes are mirrored under the same names in
  * cowork-server's cowork/factory/contract.py, and the routes in its Factory
  * router; factory-contract.test.ts pins them against the paired sidecar.
  */
 export const FACTORY_PROJECT_LIBRARY_FOLDER_PATH = '/api/v1/factory/projects/{project_id}/library-folder';
 export const FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH = FACTORY_PROJECT_LIBRARY_FOLDER_PATH + '/listing';
+export const FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH = FACTORY_PROJECT_LIBRARY_FOLDER_PATH + '/plan';
 
 /* The most Markdown files, at any depth, a project's Library folder may hold.
    Save refuses a larger folder, and a listing that finds more lists nothing. */
@@ -2236,6 +2252,10 @@ export const LIBRARY_FOLDER_REFUSALS = [
      own data folder, where the paste stored it, is one the sidecar may not
      read. The picked folder is fine, and another folder fails the same way. */
   'library_folder_images_unreadable',
+  /* A file the Save hands over changed since its plan, or its kind's page was
+     written since: the plan read other bytes than the Save's write found. The
+     refusal's path is the file's. The window plans the Save again. */
+  'library_folder_project_pages_changed',
 ] as const;
 export type LibraryFolderRefusal = (typeof LIBRARY_FOLDER_REFUSALS)[number];
 
@@ -2243,18 +2263,33 @@ export type LibraryFolderRefusal = (typeof LIBRARY_FOLDER_REFUSALS)[number];
    extras each code carries: the project whose folder overlaps; the limit the
    folder went over, LIBRARY_FOLDER_FILE_LIMIT or LIBRARY_FOLDER_WALK_ENTRY_LIMIT;
    or a relative path: where an earlier page or a pasted image would be
-   copied, or the page whose file Save can't copy. */
+   copied, the page whose file Save can't copy, or a handed-over file that
+   changed since the plan. */
 export type LibraryFolderRefused =
   | { readonly error: 'library_folder_project_folder' | 'library_folder_in_use'; readonly project_name: string }
   | { readonly error: 'library_folder_too_large' | 'library_folder_too_many_entries'; readonly limit: number }
   | {
-    readonly error: 'library_folder_file_exists' | 'library_folder_page_file_unkept' | 'library_folder_image_exists';
+    readonly error: 'library_folder_file_exists' | 'library_folder_page_file_unkept' | 'library_folder_image_exists'
+      | 'library_folder_project_pages_changed';
     readonly path: string;
   }
   | { readonly error: Exclude<LibraryFolderRefusal,
     | 'library_folder_project_folder' | 'library_folder_in_use' | 'library_folder_too_large'
     | 'library_folder_too_many_entries' | 'library_folder_file_exists' | 'library_folder_page_file_unkept'
-    | 'library_folder_image_exists'> };
+    | 'library_folder_image_exists' | 'library_folder_project_pages_changed'> };
+
+/* The project's own page kinds, as cowork-server's PROJECT_NOTE_KINDS orders
+   them: the kinds a top-level README.md, context.md, state.md or log.md can
+   take at a Save. */
+export const PROJECT_PAGE_KINDS = ['readme', 'context', 'state', 'log'] as const;
+export type ProjectPageKind = (typeof PROJECT_PAGE_KINDS)[number];
+
+/* A project page whose file the person handed over from the folder at the
+   Save, the sidecar's ProjectPageFile. */
+export interface ProjectPageFile {
+  readonly path: string;
+  readonly kind: ProjectPageKind;
+}
 
 /* GET's answer, the sidecar's ProjectLibraryFolder. `folder` is null while
    the project keeps its pages in Cowork's data folder, else the absolute path
@@ -2272,12 +2307,49 @@ export interface ProjectLibraryFolder {
   readonly over_limit: LibraryFolderLimit | null;
   readonly file_limit: number;
   readonly entry_limit: number;
+  /* Each project page whose file came from the folder, in PROJECT_PAGE_KINDS order. */
+  readonly project_page_files: readonly ProjectPageFile[];
+}
+
+/* One file the person makes the project's page of its kind, as the plan
+   offered it, the sidecar's ProjectPageHandOver. */
+export interface ProjectPageHandOver {
+  readonly path: string;
+  readonly sha256: string;
 }
 
 /* PATCH's body, the sidecar's ProjectLibraryFolderSave: the absolute path of
-   the folder to save. */
+   the folder to save, and the files the person hands over, at most one of
+   each kind. */
 export interface ProjectLibraryFolderSave {
   readonly folder: string;
+  readonly hand_over: readonly ProjectPageHandOver[];
+}
+
+/* The plan's body, the sidecar's ProjectLibraryFolderPlanRequest. */
+export interface ProjectLibraryFolderPlanRequest {
+  readonly folder: string;
+}
+
+/* A top-level file the Save may hand over, the sidecar's
+   ProjectPageFileOffer. `holds_text` is false for a file of only whitespace
+   after a byte order mark. `may_take` is false when the project's page of
+   the kind is one somebody wrote, which `project_page_path` names and which
+   stays; the window shows such a file as an ordinary page. */
+export interface ProjectPageFileOffer {
+  readonly path: string;
+  readonly kind: ProjectPageKind;
+  readonly holds_text: boolean;
+  readonly sha256: string;
+  readonly may_take: boolean;
+  readonly project_page_path: string | null;
+}
+
+/* The plan's answer, the sidecar's ProjectLibraryFolderPlan, at most one
+   offer of each kind, in PROJECT_PAGE_KINDS order. Empty for the folder the
+   project already has. */
+export interface ProjectLibraryFolderPlan {
+  readonly project_page_files: readonly ProjectPageFileOffer[];
 }
 
 /* The answer of a PATCH and of a listing, the sidecar's
