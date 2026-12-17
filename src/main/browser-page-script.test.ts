@@ -15,6 +15,7 @@ import {
   type QuietResult,
   type RawSnapshot,
   type SelectResult,
+  type Suggestions,
   type TypingFocus,
 } from './browser-page-script';
 
@@ -389,6 +390,25 @@ describe('the isolated-world page read', () => {
     expect(pageWorld(document, world, { kind: 'focusedSecret' })).toEqual({ secret: false });
     (document.getElementById('pw') as HTMLInputElement).focus();
     expect(pageWorld(document, world, { kind: 'focusedSecret' })).toEqual({ secret: true });
+  });
+
+  it("names a field's suggestions from its own list, else the page's shown options, and says when it offers none", () => {
+    document.body.innerHTML = `
+      <input id="city" role="combobox" aria-label="City" aria-controls="cities">
+      <ul id="cities" role="listbox"><li role="option">Naples Campania, Italy</li><li role="option" style="display:none">Hidden</li></ul>
+      <input id="where" aria-label="Where" aria-autocomplete="list">
+      <input id="plain" aria-label="Plain">
+      <ul role="listbox"><li role="option">Yerevan Armenia</li></ul>`;
+    placeAll();
+    const world = freshWorld();
+    const ids = new Map(snapshot(world).elements.map((e) => [e.name, e.id]));
+    const suggestions = (name: string) => pageWorld(document, world, { kind: 'suggestions', id: ids.get(name)! });
+    expect(suggestions('City')).toEqual({ offered: true, names: ['Naples Campania, Italy'] } satisfies Suggestions);
+    // No list of its own: the options the page shows.
+    expect(suggestions('Where')).toEqual({ offered: true, names: ['Naples Campania, Italy', 'Yerevan Armenia'] });
+    document.querySelectorAll('[role=listbox]').forEach((list) => list.remove());
+    expect(suggestions('Plain')).toEqual({ offered: false, names: [] });
+    expect(suggestions('Where')).toEqual({ offered: true, names: [] });
   });
 
   it('tells a type step whether the focus is still in its field, and whether it is on a secret one', () => {

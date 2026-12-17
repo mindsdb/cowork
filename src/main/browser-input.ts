@@ -28,7 +28,7 @@ import {
   type StepRequest,
   type StepTarget,
 } from '../shared/browser-contract';
-import type { FocusFieldResult, FocusResult, LocateResult, PointControl, SelectResult, TypingFocus } from './browser-page-script';
+import type { FocusFieldResult, FocusResult, LocateResult, PointControl, SelectResult, Suggestions, TypingFocus } from './browser-page-script';
 import { screenshotScale } from './browser-screenshot';
 
 /** The only commands main ever sends through a view's debugger. */
@@ -388,6 +388,8 @@ export interface PageReader {
   focusedSecret(): Promise<boolean>;
   /** Where the focus is while a type step types into element `id`. */
   typingFocus(id: number): Promise<TypingFocus>;
+  /** The suggestions field `id` offers and the names of those shown. */
+  suggestions(id: number): Promise<Suggestions>;
   /** Focuses text field `id` for typing; with `select`, selects its text so typing replaces it. */
   focusField(id: number, select: boolean): Promise<FocusFieldResult>;
   /** Focuses element `id` for a key press, unless the focus is in it already. */
@@ -433,6 +435,24 @@ function focusRefused(id: number, reason: Extract<FocusFieldResult, { ok: false 
 /* How long a step waits for the page to settle after scrolling to its
    element: a sticky header or lazy content can land on it. */
 const SCROLLED_QUIET_MS = 1_000;
+/* After typing into a field that offers suggestions, how often and how many
+   times the step reads them again, waiting for the list to change: 3 s. */
+const SUGGESTIONS_RECHECK_MS = 150;
+const SUGGESTIONS_READS = 20;
+/* After focusing such a field, its own list (recent or popular places)
+   gets this long to open before the step notes what it shows. */
+const SUGGESTIONS_OPEN_MS = 300;
+
+/* Reads field `id`'s suggestions until their names differ from `before`,
+   at most SUGGESTIONS_READS times: the site's answer to the typed text, not
+   the list it showed before. */
+async function untilSuggestionsChange(host: StepHost, id: number, before: string[]): Promise<void> {
+  for (let read = 0; read < SUGGESTIONS_READS; read += 1) {
+    const now = await host.page.suggestions(id);
+    if (now.names.length !== before.length || now.names.some((name, index) => name !== before[index])) return;
+    await host.pacing.sleep(SUGGESTIONS_RECHECK_MS);
+  }
+}
 
 /* After a step scrolled to element `id`: waits for the page to settle, reads
    the element again, and refuses one now covered, when `refuseCovered`. */
@@ -581,6 +601,11 @@ export async function runStep(host: StepHost, request: StepRequest, platform: No
             throw new BridgeError('stale_element', `the focus left element ${step.element}, so the rest was not typed; read the page again`);
           }
         };
+        let offered: Suggestions | null = null;
+        if (!step.submit && (await host.page.suggestions(step.element)).offered) {
+          await host.page.quiet(SUGGESTIONS_OPEN_MS);
+          offered = await host.page.suggestions(step.element);
+        }
         if (field.selected) {
           await keepTyping();
           await input.press({ modifiers: [], key: BACKSPACE });
@@ -590,6 +615,7 @@ export async function runStep(host: StepHost, request: StepRequest, platform: No
           await keepTyping();
           await input.press({ modifiers: [], key: ENTER });
         }
+        if (offered) await untilSuggestionsChange(host, step.element, offered.names);
       });
     case 'press': {
       const press = parseKeyCombo(step.key);

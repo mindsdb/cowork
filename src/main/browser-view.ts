@@ -46,6 +46,7 @@ import {
   type QuietResult,
   type RawSnapshot,
   type SelectResult,
+  type Suggestions,
   type TypingFocus,
 } from './browser-page-script';
 import { browserViewPreferences, guardNavigation, navigationAllowed, refusedDestination } from './browser-profile';
@@ -428,6 +429,7 @@ export class ElectronTab implements TabView {
         quiet: async (maxMs) => { await inStep<QuietResult>({ kind: 'quiet', again: true, maxMs }); },
         focusedSecret: async () => (await inStep<{ secret: boolean }>({ kind: 'focusedSecret' })).secret,
         typingFocus: (id) => inStep<TypingFocus>({ kind: 'typingFocus', id }),
+        suggestions: (id) => inStep<Suggestions>({ kind: 'suggestions', id }),
         focusField: (id, select) => inStep<FocusFieldResult>({ kind: 'focusField', id, select }),
         focus: (id, editing) => inStep<FocusResult>({ kind: 'focus', id, editing }),
         select: (id, values) => inStep<SelectResult>({ kind: 'select', id, values }),

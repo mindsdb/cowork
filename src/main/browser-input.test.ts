@@ -12,7 +12,7 @@ import {
   type StepHost,
   withAgentInput,
 } from './browser-input';
-import type { LocateResult, TypingFocus } from './browser-page-script';
+import type { LocateResult, Suggestions, TypingFocus } from './browser-page-script';
 
 const pacing: Pacing = { sleep: async () => {}, random: () => 0.5 };
 
@@ -65,6 +65,7 @@ function host(over: Partial<PageReader> = {}, stepPacing: Pacing = pacing) {
     quiet: vi.fn(async () => {}),
     focusedSecret: vi.fn(async () => false),
     typingFocus: vi.fn(async (): Promise<TypingFocus> => ({ secret: false, inField: true })),
+    suggestions: vi.fn(async (): Promise<Suggestions> => ({ offered: false, names: [] })),
     focusField: vi.fn(async () => ({ ok: true as const, selected: true })),
     focus: vi.fn(async () => ({ ok: true as const })),
     select: vi.fn(async () => ({ ok: true as const, chosen: ['x'] })),
@@ -248,6 +249,45 @@ describe('runStep', () => {
     expect(page.locate).not.toHaveBeenCalledWith(7, true);
     expect(events(dbg.sent, 'Input.dispatchMouseEvent')).toEqual([]);
     expect(typedText(dbg.sent)).toBe('x');
+  });
+
+  describe('a field that offers suggestions', () => {
+    /* A field whose list shows `lists[n]` at its n-th read, the last one from then on. */
+    const listing = (...lists: string[][]) => {
+      let read = 0;
+      return vi.fn(async (): Promise<Suggestions> => ({ offered: true, names: lists[Math.min(read++, lists.length - 1)] }));
+    };
+    const counted = () => ({ sleep: vi.fn<(ms: number) => Promise<void>>(async () => {}), random: () => 0.5 });
+
+    it('waits after typing until the list stops showing what it showed before', async () => {
+      const suggestions = listing(['Ереван Армения'], ['Ереван Армения'], ['Ереван Армения'], ['Ереван Армения'], ['Naples Campania, Italy']);
+      const stepPacing = counted();
+      const { page, stepHost } = host({ suggestions }, stepPacing);
+      await runStep(stepHost, step({ action: 'type', element: 13, text: 'Naples' }));
+      // Whether it offers them, what it shows once open, then three reads after typing.
+      expect(suggestions).toHaveBeenCalledTimes(5);
+      expect(page.quiet).toHaveBeenCalledWith(300);
+      expect(stepPacing.sleep.mock.calls.filter(([ms]) => ms === 150)).toHaveLength(2);
+    });
+
+    it('stops waiting after 3 s of reads when the list never changes', async () => {
+      const suggestions = listing(['Ереван Армения']);
+      const stepPacing = counted();
+      const { stepHost } = host({ suggestions }, stepPacing);
+      await runStep(stepHost, step({ action: 'type', element: 13, text: 'Naples' }));
+      expect(suggestions).toHaveBeenCalledTimes(22);
+      expect(stepPacing.sleep.mock.calls.filter(([ms]) => ms === 150)).toHaveLength(20);
+    });
+
+    it('waits for nothing in a field without suggestions, or when the step submits', async () => {
+      const plain = host();
+      await runStep(plain.stepHost, step({ action: 'type', element: 13, text: 'Naples' }));
+      expect(plain.page.suggestions).toHaveBeenCalledTimes(1);
+      expect(plain.page.quiet).not.toHaveBeenCalled();
+      const submitting = host({ suggestions: listing(['Ереван Армения']) });
+      await runStep(submitting.stepHost, step({ action: 'type', element: 13, text: 'Naples', submit: true }));
+      expect(submitting.page.suggestions).not.toHaveBeenCalled();
+    });
   });
 
   it('refuses to type into an element that is not a text field, or that takes no focus', async () => {

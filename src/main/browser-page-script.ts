@@ -81,6 +81,8 @@ export type PageWorldRequest =
   | { kind: 'focusedSecret' }
   /* Where the focus is while a type step types into element `id`. */
   | { kind: 'typingFocus'; id: number }
+  /* The suggestions field `id` offers (Suggestions). */
+  | { kind: 'suggestions'; id: number }
   | { kind: 'viewport' }
   /* Focuses a text field for typing; with `select`, selects its text so typing replaces it. */
   | { kind: 'focusField'; id: number; select: boolean }
@@ -169,6 +171,14 @@ export type FocusResult =
 export interface TypingFocus {
   secret: boolean;
   inField: boolean;
+}
+
+/** Whether a field offers suggestions (aria-autocomplete list or both,
+    aria-controls or aria-owns naming a list, or options shown now), and the
+    names of the options shown: its list's, else the page's. */
+export interface Suggestions {
+  offered: boolean;
+  names: string[];
 }
 
 /**
@@ -564,6 +574,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   const MAX_EXTRA_CONTROLS = 150;
   const CONTROL_ROLES = new Set(['checkbox', 'radio', 'switch', 'combobox', 'listbox', 'textbox', 'searchbox', 'slider', 'spinbutton']);
   const MAX_SECTIONS = 100;
+  const MAX_SUGGESTIONS = 50;
   const MAX_SECTION_TITLE = 60;
   const MAX_CARD_TITLE = 40;
   const MAX_CARD_TITLES = 50;
@@ -967,6 +978,20 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     case 'typingFocus': {
       const el = world.ids.get(request.id);
       return { secret: focusOnSecret(), inField: !!el && el.isConnected && focusIn(el) };
+    }
+    case 'suggestions': {
+      const el = world.ids.get(request.id);
+      if (!el || !el.isConnected) return { offered: false, names: [] };
+      const refs = `${el.getAttribute('aria-controls') || ''} ${el.getAttribute('aria-owns') || ''}`.split(/\s+/).filter(Boolean);
+      const lists = refs.flatMap((id) => doc.getElementById(id) ?? []);
+      const shownOptions = (root: Node) => elementsIn(root).filter((option) => roleOf(option) === 'option' && shown(option, boxOf(option)));
+      const options = lists.flatMap(shownOptions);
+      const named = options.length ? options : shownOptions(doc);
+      const autocomplete = (el.getAttribute('aria-autocomplete') || '').toLowerCase();
+      return {
+        offered: autocomplete === 'list' || autocomplete === 'both' || lists.length > 0 || named.length > 0,
+        names: named.slice(0, MAX_SUGGESTIONS).map((option) => nameOf(option, 'option')),
+      };
     }
     case 'focusField': {
       const el = world.ids.get(request.id);
