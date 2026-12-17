@@ -68,7 +68,7 @@ import type { EditorMode, RecentPrompt, TakeBackKey } from './redirects';
 import { RESTORE_WATCHES_MAX, type RestoreReportKind } from './restore-watch';
 import type { JoinFence, TrayJoin } from './send-queue';
 import {
-  typeMessage, writtenParts, type ScreenAnswer, type TypingClock, type TypingResult, type TypingStep, type WrittenPart,
+  typeMessage, writtenParts, type BoxBefore, type ScreenAnswer, type TypingClock, type TypingResult, type TypingStep, type WrittenPart,
 } from './terminal-typing';
 
 /*
@@ -194,12 +194,15 @@ import {
  *    with `entered_at`, the time just before Cowork's Enter. Before each
  *    of them the box must hold what it held at the start (a Send anyway's
  *    draft) and then the parts written so far (claude-screen.ts's
- *    readBoxWritten). Before each write after the first, the screen must
- *    not read `blocked`, and the box may show only a start of those parts,
- *    since Claude Code may not have drawn the last write yet; a box taller
- *    than the screen reads as text there. Before Enter the screen must read
- *    `text` and the box must show every part, or for a box taller than the
- *    screen a run of them that ends at their end: it is read again every
+ *    readBoxWritten). The message loses its leading white space only in a
+ *    box that held nothing at the start (terminal-typing.ts's BoxBefore),
+ *    so a Send anyway's message keeps it after the draft. Before each write
+ *    after the first, the screen must not read `blocked`, and the box may
+ *    show only a start of those parts, since Claude Code may not have drawn
+ *    the last write yet; a box taller than the screen reads as text there.
+ *    Before Enter the screen must read `text` and the box must show every
+ *    part, or for a box taller than the screen a run of them that ends at
+ *    their end: it is read again every
  *    TYPED_BOX_POLL_MS while it still reads `clear` or shows only a start
  *    of them, as Claude Code draws the typed words and a long paste a moment
  *    after the pty takes them, and Enter waits at most
@@ -1815,17 +1818,20 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     /* A drain took the item before its first key. */
     if (job.cancelled()) return notTyped(queued('no_input_state'));
     job.writing?.();
+    /* The box's text before the typing: a Send anyway's draft, or ''. Only
+       over an empty box does the message lose its leading white space
+       (terminal-typing.ts); a Codex tab's one paste keeps it either way. */
+    const start = claude ? boxStartOf(screenOf(read)) : '';
+    const boxBefore: BoxBefore = start === '' ? 'empty' : 'draft';
     /* The message as the screen check reads it, from its parts as Cowork
        types them. */
-    const message = claude ? screenMessage(writtenParts(job.parts, terminal.harness)) : null;
+    const message = claude ? screenMessage(writtenParts(job.parts, terminal.harness, boxBefore)) : null;
     const takeBack = job.tray ? watchTakeBack(terminal, job.sessionId, job.tray.sendId, message) : null;
     const stopped: { verdict: ScreenVerdict | null } = { verdict: null };
-    /* The box's text before the typing: a Send anyway's draft, or ''. */
-    const start = claude ? boxStartOf(screenOf(read)) : '';
     const holdEnterUntil = slot.postedAt + SIDECAR_SENDING_CLOCK_MS - ENTER_HOLD_MARGIN_MS;
     const screenAllows = claude ? screenStep(terminal, editorMode, start, stopped) : codexStep(terminal, stopped);
     const result = await typeMessage({
-      parts: job.parts, harness: terminal.harness, target: terminal, clock: deps.clock, mark, wallClock: deps.wallClock,
+      parts: job.parts, harness: terminal.harness, boxBefore, target: terminal, clock: deps.clock, mark, wallClock: deps.wallClock,
       /* A drain that took the item stops the typing before its next write
          and before Enter, with no await between this check and the write. */
       screenAllows: async (step, written) => {

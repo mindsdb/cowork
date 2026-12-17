@@ -287,14 +287,14 @@ async function promptAfter(steps: readonly PromptStep[], context: Partial<Prompt
   return input;
 }
 
-/* What Cowork writes for `parts` in a Claude Code tab up to its Enter
-   (terminal-typing.ts's typeMessage), under a screen that allows each write
-   and stops the typing before Enter. */
+/* What Cowork writes for `parts` in a Claude Code tab's empty box up to its
+   Enter (terminal-typing.ts's typeMessage), under a screen that allows each
+   write and stops the typing before Enter. */
 async function coworkWrites(parts: readonly TrayPart[]): Promise<string[]> {
   const writes: string[] = [];
   let at = 0;
   await typeMessage({
-    parts, harness: 'claude_code', holdEnterUntil: 0, screenAllows: async (step) => step !== 'enter',
+    parts, harness: 'claude_code', boxBefore: 'empty', holdEnterUntil: 0, screenAllows: async (step) => step !== 'enter',
     target: {
       write: async (data) => {
         writes.push(data);
@@ -530,7 +530,8 @@ describe('what the prompt holds for a tray send', () => {
     expect(await promptAfter(steps, context)).toEqual({ kind: 'clear' });
   });
 
-  /* Cowork types no leading line break (terminal-typing.ts), so Ctrl+U
+  /* Cowork types no leading line break into an empty box
+     (terminal-typing.ts), the only box it presses Ctrl+U in, so Ctrl+U
      takes its words back out as it takes typed words: Cowork's three
      presses empty the line, and the user's two after them find it empty.
      The words typed whole with their line breaks read clear the same way.

@@ -274,8 +274,9 @@ export async function typeStopPrompt(
     return STOP_PROMPT_DRAFT;
   }
   const holdEnterUntil = clock.now() + PROMPT_ENTER_HOLD_MS;
+  /* The box or composer read empty before the typing. */
   const result = await typeMessage({
-    parts: [{ kind: 'typed', text }], harness, target: terminal, clock, mark,
+    parts: [{ kind: 'typed', text }], harness, boxBefore: 'empty', target: terminal, clock, mark,
     screenAllows: claude ? promptScreenStep(terminal, editorMode, clock) : async () => (await checkCodexComposer(codexVerdict, clock)).answer,
     holdEnterUntil,
   });

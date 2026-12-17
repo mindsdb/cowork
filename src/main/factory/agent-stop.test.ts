@@ -966,6 +966,15 @@ describe('typeStopPrompt', () => {
     expect(typed).toEqual({ kind: 'entered', writtenAt: new Date().toISOString() });
   });
 
+  /* The prompt types only into an empty box, where Claude Code's task pill
+     can hold the focus, so the text's leading white space goes nowhere
+     (terminal-typing.ts). */
+  it("writes a text's first word first into a Claude Code tab's empty box", async () => {
+    const t = promptTerminal();
+    await expect(typeStopPrompt(t.terminal, 'claude_code', ` \n\u00a0${WRAP_UP_TEXT}`, t.clock, NO_PROMPT)).resolves.toMatchObject({ kind: 'entered' });
+    expect(t.write.mock.calls).toEqual([[WRAP_UP_TEXT], ['\r']]);
+  });
+
   it("types nothing over the user's draft in a Claude Code box, and says the draft held it", async () => {
     const t = promptTerminal({ draft: 'half a thought' });
     await expect(typeStopPrompt(t.terminal, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toEqual(DRAFT);

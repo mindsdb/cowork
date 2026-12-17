@@ -1491,6 +1491,39 @@ describe("a released item's typing", () => {
     expect(await text(sidecar({ terminal: blocked }))).toEqual({ kind: 'held', reason: 'input_not_clear', screen: 'menu' });
   });
 
+  /* A tab whose box holds `draft` before Cowork's words, and the prompt the
+     counter reads as the user's draft, for Send anyway; '' draws the box
+     empty. */
+  function over(draft: string): FakeTerminal {
+    const terminal = new FakeTerminal();
+    terminal.prompt = { kind: 'draft' };
+    terminal.screenFor = (written) => inputScreen(`${draft}${boxText(written)}`);
+    return terminal;
+  }
+
+  /* Send anyway types on the draft's line, where Claude Code's task pill
+     can't take the focus, so the message keeps its leading white space
+     there: " and the outro" after "see the intro" submits "see the intro
+     and the outro". Over an empty box it goes nowhere (terminal-typing.ts). */
+  it("keeps a Send anyway's leading blank after the user's draft, and drops it over an empty box", async () => {
+    const drafted = over('see the intro');
+    expect(await text(sidecar({ terminal: drafted }), { text: ' and the outro', sendAnyway: true })).toMatchObject({ kind: 'typed' });
+    expect(drafted.written).toEqual([' and the outro', '\r']);
+    const empty = over('');
+    expect(await text(sidecar({ terminal: empty }), { text: ' and the outro', sendAnyway: true })).toMatchObject({ kind: 'typed' });
+    expect(empty.written).toEqual(['and the outro', '\r']);
+  });
+
+  it("keeps the leading line breaks of a tray message's first part after the user's draft, and drops them over an empty box", async () => {
+    const parts: TraySendAnswer['parts'] = [{ kind: 'typed', text: '\r\n\nNotes on the intro (ts_1):' }, { kind: 'pasted', text: 'the intro' }];
+    const drafted = over('see the intro');
+    expect(await release(sidecar({ terminal: drafted }), { parts }, false, true)).toEqual(typedAs('typed'));
+    expect(drafted.written).toEqual(['\n\nNotes on the intro (ts_1):', `${PASTE_START}the intro${PASTE_END}`, '\r']);
+    const empty = over('');
+    expect(await release(sidecar({ terminal: empty }), { parts }, false, true)).toEqual(typedAs('typed'));
+    expect(empty.written).toEqual(['Notes on the intro (ts_1):', `${PASTE_START}the intro${PASTE_END}`, '\r']);
+  });
+
   it.each<[string, (terminal: FakeTerminal) => void, ClaudeAgentRead | null, 'needs_you' | 'writer_paused']>([
     ['the agent list shows the writer waiting on the user', () => {}, agentRead({ waitingFor: 'permission prompt' }), 'needs_you'],
     ['factory-m0 holds the input', (terminal) => { terminal.held = 'writer_paused'; }, null, 'writer_paused'],
@@ -3391,12 +3424,13 @@ describe('the take-back reports', () => {
     const harness = sidecar({ terminal, send: () => json(200, answer({ writer_state: 'working' })) });
     expect(await harness.send(REQUEST)).toEqual(typedAs('typed'));
     expect(armed).toEqual(expect.objectContaining({
-      arm: { id: 'ts_1', message: screenMessage(writtenParts(answer().parts, 'claude_code')) }, writes: 0,
+      arm: { id: 'ts_1', message: screenMessage(writtenParts(answer().parts, 'claude_code', 'empty')) }, writes: 0,
     }));
   });
 
-  /* The message's leading line breaks go nowhere (terminal-typing.ts), so
-     the watch reads the message from its first words. */
+  /* Over an empty box the message's leading line breaks go nowhere
+     (terminal-typing.ts), so the watch reads the message from its first
+     words. */
   it("arms the restore watch with the message's first words after the line breaks it never types", async () => {
     const terminal = new FakeTerminal();
     let armed: { arm: RestoreArm; writes: number } | undefined;
@@ -3795,9 +3829,9 @@ describe('a take-back key evidence from the screen before it', () => {
   });
 
   it('reads the message as Cowork types it: typed words as their keys and pasted text as the paste holds it', () => {
-    expect(writtenParts([{ kind: 'typed', text: 'ts_1: notes\x07 on a.md.\n' }, { kind: 'pasted', text: 'x\x1by' }], 'claude_code'))
+    expect(writtenParts([{ kind: 'typed', text: 'ts_1: notes\x07 on a.md.\n' }, { kind: 'pasted', text: 'x\x1by' }], 'claude_code', 'empty'))
       .toEqual([{ kind: 'typed', text: 'ts_1: notes on a.md.\n' }, { kind: 'pasted', text: 'xy' }]);
-    expect(readTakeBackScreen(transcriptScreen([LEAD, '', '✻ Whirlpooling…']), screenMessage(writtenParts(TRAY_PARTS.slice(0, 1), 'claude_code'))))
+    expect(readTakeBackScreen(transcriptScreen([LEAD, '', '✻ Whirlpooling…']), screenMessage(writtenParts(TRAY_PARTS.slice(0, 1), 'claude_code', 'empty'))))
       .toEqual({ queued: false, after: 'nothing' });
   });
 });
