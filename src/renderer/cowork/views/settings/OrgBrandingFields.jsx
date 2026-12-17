@@ -3,7 +3,9 @@
  * Branding in hosted MindsHub: the sidebar title, the logo and icon (set in
  * the console), the org's style (the skins with "Design your own", light or
  * dark, the greeting), whether members may choose their own style, and the
- * notes Anton's Brand guidelines skill is built from.
+ * notes Anton's Brand guidelines skill is built from. Under Advanced, the
+ * org's house style and the styles Anton may use, from Anton's style catalog
+ * (shown only when the server has one).
  *
  * An org admin (`canEdit`) edits it; everyone else sees the same fields
  * read-only. Unlike the personal controls on this page it has a Save button:
@@ -15,9 +17,9 @@ import { useEffect, useState } from 'react';
 import Ico from '../../components/Icons';
 import { ToggleGroup } from '../../components/ui/ToggleGroup';
 import { Switch } from '../../components/ui/Switch';
-import { Button, Checkbox, Input, Textarea } from '../../components/ui';
-import { Section } from './settingsLayout';
-import { updateOrgAppearance } from '../../api';
+import { Badge, Button, Checkbox, Combobox, Input, Textarea } from '../../components/ui';
+import { Section, SettingsGroup } from './settingsLayout';
+import { fetchStyles, updateOrgAppearance } from '../../api';
 import { trackSettingsChanged } from '../../lib/analytics';
 import { openExternal } from '../../../platform/host';
 import { useAccountUser } from '../../hooks/useAccountUser';
@@ -34,6 +36,7 @@ import {
   CUSTOM_SIDEBAR_TITLE_MAX_LENGTH,
   appearancePayload,
   companySidebarTitle,
+  parseStyleCatalog,
 } from '../../../lib/orgBranding';
 
 const COLOR_SWATCH_INPUT =
@@ -69,6 +72,11 @@ export function appearanceToSave(draft) {
   });
 }
 
+/** Same saved value? Lists (the allowed styles) compare by their items. */
+function sameValue(a, b) {
+  return Array.isArray(a) || Array.isArray(b) ? JSON.stringify(a) === JSON.stringify(b) : a === b;
+}
+
 /**
  * Only the fields the admin changed against the look the form was loaded
  * with, so the save is a partial update: another admin's change to a field
@@ -77,7 +85,7 @@ export function appearanceToSave(draft) {
 export function changedFields(draft, loaded) {
   const next = appearanceToSave(draft);
   const before = appearanceToSave(loaded);
-  return Object.fromEntries(Object.entries(next).filter(([key, value]) => before[key] !== value));
+  return Object.fromEntries(Object.entries(next).filter(([key, value]) => !sameValue(before[key], value)));
 }
 
 /**
@@ -90,6 +98,105 @@ export function saveErrorMessage(err) {
   if ((err?.status === 403 || err?.status === 422) && detail) return detail;
   if (err?.status === 403) return tr('branding.saveError.forbidden');
   return tr('branding.saveError.generic');
+}
+
+/**
+ * The catalog as Combobox groups, one per family in catalog order, leaving
+ * out `exclude`. A slug the catalog no longer lists is named by its slug.
+ */
+export function styleGroups(styles, exclude = []) {
+  const groups = [];
+  for (const style of styles) {
+    if (exclude.includes(style.slug)) continue;
+    const key = style.family || '';
+    let group = groups.find((g) => g.key === key);
+    if (!group) {
+      group = { key, name: style.family || null, items: [] };
+      groups.push(group);
+    }
+    group.items.push({ value: style.slug, label: style.name, title: style.oneLine || undefined });
+  }
+  return groups;
+}
+
+function styleName(styles, slug) {
+  return styles.find((s) => s.slug === slug)?.name ?? slug;
+}
+
+/**
+ * Advanced: the house style Anton uses when nobody names one, and the styles
+ * it may use (none chosen means all). Left out while the catalog is empty: a
+ * server or anton without it answers [].
+ */
+function StyleFields({ draft, edit, locked, sub }) {
+  const { t } = useTranslation('settings');
+  const [styles, setStyles] = useState([]);
+  useEffect(() => {
+    let cancelled = false;
+    fetchStyles().then((raw) => {
+      if (!cancelled) setStyles(parseStyleCatalog(raw));
+    });
+    return () => { cancelled = true; };
+  }, []);
+  if (styles.length === 0) return null;
+
+  const allowed = draft.allowedStyles ?? [];
+  return (
+    <SettingsGroup title={t('branding.advanced.title')} collapsible defaultCollapsed>
+      <Section title={t('branding.houseStyle.title')} subtitle={sub(t('branding.houseStyle.subtitle'))}>
+        <Combobox
+          value={draft.houseStyle ?? ''}
+          onValueChange={(v) => edit({ houseStyle: v || null })}
+          groups={[
+            { key: 'none', name: null, items: [{ value: '', label: t('branding.houseStyle.none') }] },
+            ...styleGroups(styles),
+          ]}
+          placeholder={t('branding.houseStyle.none')}
+          searchPlaceholder={t('branding.styles.search')}
+          disabled={locked}
+          ariaLabel={t('branding.houseStyle.title')}
+        />
+      </Section>
+      <Section title={t('branding.allowedStyles.title')} subtitle={sub(t('branding.allowedStyles.subtitle'))}>
+        <div className="flex flex-col gap-2">
+          <ul className="flex flex-wrap gap-1.5 m-0 p-0 list-none" aria-label={t('branding.allowedStyles.title')}>
+            {allowed.length === 0 ? (
+              <li><Badge variant="muted" size="lg">{t('branding.allowedStyles.all')}</Badge></li>
+            ) : allowed.map((slug) => {
+              const name = styleName(styles, slug);
+              return (
+                <li key={slug}>
+                  <Badge size="lg">
+                    {name}
+                    {!locked && (
+                      <button
+                        type="button"
+                        onClick={() => edit({ allowedStyles: allowed.filter((s) => s !== slug) })}
+                        aria-label={t('branding.allowedStyles.remove', { name })}
+                        className="inline-flex border-0 bg-transparent p-0 text-ink-4 hover:text-ink cursor-pointer"
+                      >
+                        {Ico.close(12)}
+                      </button>
+                    )}
+                  </Badge>
+                </li>
+              );
+            })}
+          </ul>
+          {!locked && (
+            <Combobox
+              value={null}
+              onValueChange={(v) => v && edit({ allowedStyles: [...allowed, v] })}
+              groups={styleGroups(styles, allowed)}
+              placeholder={t('branding.allowedStyles.add')}
+              searchPlaceholder={t('branding.styles.search')}
+              ariaLabel={t('branding.allowedStyles.add')}
+            />
+          )}
+        </div>
+      </Section>
+    </SettingsGroup>
+  );
 }
 
 /** Same look? Compared as what would be saved, so a no-op edit isn't a change. */
@@ -411,6 +518,8 @@ export default function OrgBrandingFields({ branding, onSaved, onDraftChange }) 
           </div>
         )}
       </Section>
+
+      <StyleFields draft={draft} edit={edit} locked={locked} sub={sub} />
 
       {canEdit && (
         changed ? (

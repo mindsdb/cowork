@@ -2065,6 +2065,21 @@ export async function updateOrgAppearance(payload) {
 }
 
 /**
+ * Anton's style catalog for the Branding page's house style and allowed
+ * styles: `[{ slug, name, family, tier, page_kinds, one_line }]`. Any
+ * signed-in user may read it. [] when the server has no such route, its anton
+ * has no catalog, or the read fails, so the page leaves those controls out.
+ */
+export async function fetchStyles() {
+  try {
+    const data = await req('/styles', { timeoutMs: SHORT_REQUEST_TIMEOUT_MS });
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
  * The signed-in account's open deletion request, `{ requestedAt, deleteBy }`,
  * or null. The server answers 404 both when there is no open request and when
  * there is no MindsHub account behind it (a desktop on its local server), so
