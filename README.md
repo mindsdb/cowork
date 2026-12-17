@@ -41,9 +41,9 @@ On a Factory work item, click the title or press F2 to rename it. Enter saves an
 
 Once you answer an ask, or it's withdrawn or expires, it leaves the work item page and the agent page. The work item's **History** pill and the agent's **History** tab list each closed ask, newest first, with your answer and any note you sent back. **Details** opens the ask read-only.
 
-## A project's Location
+## A project's working folder
 
-In **New project**, **Use an existing folder** makes a folder you already have the project's Location, where its chats and agents work and edit files without asking. Cowork refuses a folder that is, holds or sits inside your agents' settings or keys (such as `~/.ssh`, `~/.claude` or `~/.config`, so your home folder too), Cowork's own data (such as `~/.anton`), or another project's folder or extra folder. This includes a settings folder that `CLAUDE_CONFIG_DIR` or `CODEX_HOME` moves in your login shell, which the desktop checks before it asks the sidecar. The message names the folder and says why. Pick another folder, such as a notes folder or a repository checkout.
+In **New project**, **Use an existing folder** makes a folder you already have the project's **Working folder**, where its chats and agents work and edit files without asking. Factory's agents work in worktrees of the project's repositories, and in this folder only when the project has none. Cowork refuses a folder that is, holds or sits inside your agents' settings or keys (such as `~/.ssh`, `~/.claude` or `~/.config`, so your home folder too), Cowork's own data (such as `~/.anton`), or another project's folder or extra folder. This includes a settings folder that `CLAUDE_CONFIG_DIR` or `CODEX_HOME` moves in your login shell, which the desktop checks before it asks the sidecar. The message names the folder and says why. Pick another folder, such as a notes folder or a repository checkout.
 
 ## Shared projects
 

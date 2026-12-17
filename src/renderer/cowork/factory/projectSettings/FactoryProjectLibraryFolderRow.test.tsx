@@ -394,7 +394,7 @@ describe('the Library folder row', () => {
     ['library_folder_agent_config', {},
       'Another agent’s or tool’s settings folder is this folder, a folder inside it, or a folder that holds it, and page edits here would change those settings. Pick a different folder.'],
     ['library_folder_project_folder', { project_name: 'billing', folder: '/Users/me/code/billing', folder_kind: 'location', this_project: false },
-      'This folder overlaps ~/code/billing, the Location of billing, whose agents edit files there without asking. Pick a folder outside it.'],
+      'This folder overlaps ~/code/billing, the working folder of billing, whose agents edit files there without asking. Pick a folder outside it.'],
     ['library_folder_in_use', { project_name: 'billing', folder: '/Users/me/notes', folder_kind: 'library', this_project: false },
       'This folder overlaps ~/notes, the Library folder of billing. A Library folder can’t change, so pick a different folder.'],
     ['library_folder_too_large', { limit: 50_000 },

@@ -136,14 +136,14 @@ describe('ProjectSettingsModal', () => {
     })));
   });
 
-  it('shows the saved project’s Location read-only under its name, and none while creating', async () => {
+  it('shows the saved project’s working folder read-only under its name, and none while creating', async () => {
     const previousFetch = globalThis.fetch;
     globalThis.fetch = vi.fn(async (url: RequestInfo | URL) => (String(url).endsWith('/projects/')
       ? Response.json([{ id: 'project-1', name: 'MindsHub', path: '/Users/me/Documents/mindshub', capabilities: { directoryIsExternal: true } }])
       : previousFetch(url))) as typeof fetch;
     try {
       const view = render(<ProjectSettingsModal open unified busy={false} project={project} connections={[]} onClose={vi.fn()} onSave={vi.fn()} />);
-      const location = await screen.findByRole('textbox', { name: 'Location' });
+      const location = await screen.findByRole('textbox', { name: 'Working folder' });
       expect(location).toHaveValue('/Users/me/Documents/mindshub');
       expect(location).toHaveAttribute('readonly');
       const name = screen.getByRole('textbox', { name: 'Project name' });
@@ -151,7 +151,7 @@ describe('ProjectSettingsModal', () => {
       view.unmount();
 
       render(<ProjectSettingsModal open busy={false} project={null} connections={[]} onClose={vi.fn()} onSave={vi.fn()} />);
-      expect(screen.queryByRole('textbox', { name: 'Location' })).toBeNull();
+      expect(screen.queryByRole('textbox', { name: 'Working folder' })).toBeNull();
     } finally {
       globalThis.fetch = previousFetch;
     }
