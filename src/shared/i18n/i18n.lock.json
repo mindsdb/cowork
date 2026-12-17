@@ -265165,6 +265165,40 @@
       "text": "1fb4d574da92"
     }
   },
+  "projects:projectLocation.withHelp": {
+    "de": {
+      "from": "64df6e87641c",
+      "text": "64df6e87641c"
+    },
+    "es": {
+      "from": "64df6e87641c",
+      "text": "64df6e87641c"
+    },
+    "fr": {
+      "from": "64df6e87641c",
+      "text": "64df6e87641c"
+    },
+    "it": {
+      "from": "64df6e87641c",
+      "text": "64df6e87641c"
+    },
+    "ja": {
+      "from": "64df6e87641c",
+      "text": "d4055cf00273"
+    },
+    "ko": {
+      "from": "64df6e87641c",
+      "text": "64df6e87641c"
+    },
+    "pt-BR": {
+      "from": "64df6e87641c",
+      "text": "64df6e87641c"
+    },
+    "zh-CN": {
+      "from": "64df6e87641c",
+      "text": "d4055cf00273"
+    }
+  },
   "projects:projectPicker.choose": {
     "de": {
       "from": "e7b1ec5407e2",

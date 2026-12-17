@@ -943,7 +943,8 @@
   "projectLocation": {
     "label": "Speicherort",
     "coworkFolder": "Coworks eigener Ordner",
-    "fixed": "Den Speicherort kannst du nach dem Erstellen des Projekts nicht mehr ändern oder entfernen. Um einen anderen Ordner zu nutzen, erstelle ein neues Projekt und verschiebe die Chats dieses Projekts mit „In Projekt verschieben“ dorthin."
+    "fixed": "Den Speicherort kannst du nach dem Erstellen des Projekts nicht mehr ändern oder entfernen. Um einen anderen Ordner zu nutzen, erstelle ein neues Projekt und verschiebe die Chats dieses Projekts mit „In Projekt verschieben“ dorthin.",
+    "withHelp": "{help} {fixed}"
   },
   "projectCard": {
     "untitledTask": "Unbenannte Aufgabe",

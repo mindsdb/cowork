@@ -943,7 +943,8 @@
   "projectLocation": {
     "label": "Local",
     "coworkFolder": "A pasta própria do Cowork",
-    "fixed": "Não é possível alterar nem limpar o local depois de criar o projeto. Para usar outra pasta, crie um novo projeto e mova para ele os chats deste projeto com “Mover para um projeto”."
+    "fixed": "Não é possível alterar nem limpar o local depois de criar o projeto. Para usar outra pasta, crie um novo projeto e mova para ele os chats deste projeto com “Mover para um projeto”.",
+    "withHelp": "{help} {fixed}"
   },
   "projectCard": {
     "untitledTask": "Tarefa sem título",

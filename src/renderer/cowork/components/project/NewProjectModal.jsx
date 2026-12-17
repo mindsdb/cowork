@@ -369,7 +369,7 @@ export default function NewProjectModal({ open, suspended = false, onClose, onCr
               optional
               help={
                 folderPath
-                  ? `${t('newProjectModal.locationHelpChosen')} ${t('projectLocation.fixed')}`
+                  ? t('projectLocation.withHelp', { help: t('newProjectModal.locationHelpChosen'), fixed: t('projectLocation.fixed') })
                   : t('newProjectModal.locationHelpDefault')
               }
             >

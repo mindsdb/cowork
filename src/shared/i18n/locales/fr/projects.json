@@ -943,7 +943,8 @@
   "projectLocation": {
     "label": "Emplacement",
     "coworkFolder": "Le dossier propre à Cowork",
-    "fixed": "Vous ne pouvez plus modifier ni effacer l’emplacement une fois le projet créé. Pour utiliser un autre dossier, créez un nouveau projet et déplacez-y les discussions de ce projet avec « Déplacer vers un projet »."
+    "fixed": "Vous ne pouvez plus modifier ni effacer l’emplacement une fois le projet créé. Pour utiliser un autre dossier, créez un nouveau projet et déplacez-y les discussions de ce projet avec « Déplacer vers un projet ».",
+    "withHelp": "{help} {fixed}"
   },
   "projectCard": {
     "untitledTask": "Tâche sans titre",
