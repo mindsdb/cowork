@@ -287,7 +287,7 @@ export async function typeStopPrompt(
   /* The box read empty before the typing, so its start is ''. */
   const emptied = claude && (result.cause === 'enter_refused'
     ? (await clearOnceBoxShows(terminal, clock, editorMode, mark, '', result.written, holdEnterUntil)).cleared
-    : await clearCoworkWordsNow(terminal, clock, editorMode, mark, '', result.written));
+    : await clearCoworkWordsNow(terminal, clock, editorMode, mark, '', result.written, holdEnterUntil));
   return emptied ? draft : { kind: 'typed_not_sent' };
 }
 

@@ -2944,6 +2944,37 @@ describe('a long typed part, and an Enter while a tool may ask', () => {
     expect(now()).toBeLessThan(110_000);
   });
 
+  /* Fifteen lines could take thirty presses, and each press waits up to
+     500 ms for a box that never redraws. The Enter holds until 100 s after
+     the post, and the presses stop at the margin's end less the report's
+     call, 110 s after it: no press starts whose wait could end later. So
+     the presses stop with the box still full, and the answer says the
+     words may be left. */
+  it("stops pressing at the margin's deadline when a box of many lines never redraws, and says words may be left", async () => {
+    const { clock, now } = clocked();
+    const terminal = new FakeTerminal();
+    terminal.pending = () => true;
+    const lines = Array.from({ length: 15 }, (_, line) => `Line ${line + 1} of the notes.`).join('\n');
+    let shown = '';
+    const pressedAt: number[] = [];
+    terminal.afterWrite = () => {
+      if (terminal.written.at(-1) === '\x15') pressedAt.push(now());
+      else shown = boxText(terminal.written);
+    };
+    terminal.screenFor = () => transcriptScreen([], shown, 120);
+    const { send, deliveries } = sidecar({ terminal, clock, send: () => json(200, answer({ parts: [{ kind: 'typed', text: lines }] })) });
+    expect(await send(REQUEST)).toEqual(leftover(screened(returned('input_not_clear'))));
+    expect(shown).toBe(lines);
+    /* The presses start once the Enter's hold ends, the last one's wait
+       ends by the deadline, and the next one's could not have. */
+    expect(pressedAt[0]).toBeGreaterThanOrEqual(100_000);
+    const last = pressedAt.at(-1) ?? 0;
+    expect(last + 500).toBeLessThanOrEqual(110_000);
+    expect(last + 1_000).toBeGreaterThan(110_000);
+    expect(now()).toBe(last + 500);
+    expect(deliveries()).toEqual(AFTER_KEYS);
+  });
+
   /* The rows of a permission dialog Claude Code 2.1.337 draws over the box,
      as the pty host's mirror shows it when it refuses Cowork's Enter. */
   const dialogScreen = (cols = 120): ScreenSnapshot => ({
@@ -3168,8 +3199,9 @@ describe("Cowork's Stop while a send types", () => {
 
   /* A writer whose Stop the user presses in the window right after Cowork's
      first write, and whose box holds `box` then, which each Ctrl+U Cowork
-     presses changes as Claude Code's does. */
-  function stoppedSend(parts: TraySendAnswer['parts'], box: string, options: { mode?: EditorMode; keyAtPress?: number } = {}) {
+     presses changes as Claude Code's does, on a screen `cols` columns wide,
+     60 unless the options say. */
+  function stoppedSend(parts: TraySendAnswer['parts'], box: string, options: { mode?: EditorMode; keyAtPress?: number; cols?: number } = {}) {
     let at = 0;
     const clock: TypingClock = { now: () => at, sleep: async (ms) => { at += ms; } };
     const terminal = new FakeTerminal();
@@ -3183,7 +3215,7 @@ describe("Cowork's Stop while a send types", () => {
     };
     terminal.screenFor = (written) => {
       const insert = terminal.mode === 'normal' ? [] : [[{ text: '  -- INSERT --', dim: false }]];
-      const screen = transcriptScreen([], written.length === 0 ? '' : shown, 60);
+      const screen = transcriptScreen([], written.length === 0 ? '' : shown, options.cols ?? 60);
       return { ...screen, rows: [...screen.rows, ...insert] };
     };
     return { ...sidecar({ terminal, clock, send: () => json(200, answer({ parts })) }), terminal };
@@ -3251,13 +3283,30 @@ describe("Cowork's Stop while a send types", () => {
      since Ctrl+U deletes only the row the cursor is on, and one for its line
      break, the last line's being a press to spare: TRAY_PARTS' first part,
      'Notes on the intro (ts_1):\n', holds two lines of one row, and
-     WRAPPED_LINE wraps over four rows of the box at 60 columns. */
+     WRAPPED_LINE wraps over four rows of the box at 60 columns, where a row
+     holds 50 and FULL_ROW fills one exactly. Claude Code wraps at spaces,
+     so a line of long words takes more rows than its width alone says: the
+     304 characters of FIVE_URLS would fill three rows of 110 at 120
+     columns, but each 60-character URL takes a row of its own, and at 60
+     columns each is cut once, so they take ten rows. PATH_ROWS take five
+     rows at 120 columns, one path a row, in 318 characters. */
   const WRAPPED_LINE = 'Read the notes on the intro and the notes on the middle, then tell me in one line each what they ask for and where the passage they point at starts and ends.';
-  it.each<[string, TraySendAnswer['parts'], string, number]>([
-    ['two lines of one row', TRAY_PARTS, 'Notes on the intro (ts_1):', 4],
-    ['one line over four rows', [{ kind: 'typed', text: WRAPPED_LINE }], 'Read the notes on the intro and the notes on the', 5],
-  ])('stops after the presses the words could need when the box never empties: %s', async (_name, parts, box, presses) => {
-    const { send, terminal } = stoppedSend(parts, box);
+  const FULL_ROW = 'Notes on the intro, the middle and the end, please';
+  const FIVE_URLS = [1, 2, 3, 4, 5].map((n) => `https://docs.example.com/cowork/releases/2026-12/note-${n}.html`);
+  const PATH_ROWS = [
+    'Read /home/dev/projects/cowork/src/main/factory/tray-send.test.ts,', '/home/dev/projects/cowork/src/main/factory/redirects.test.ts,',
+    '/home/dev/projects/cowork/src/main/factory/agent-stop.test.ts,', '/home/dev/projects/cowork/src/main/factory/launcher.test.ts and',
+    '/home/dev/projects/cowork/src/main/factory/send-queue.test.ts.',
+  ];
+  it.each<[string, TraySendAnswer['parts'], string, number, number]>([
+    ['two lines of one row', TRAY_PARTS, 'Notes on the intro (ts_1):', 60, 4],
+    ['one line over four rows', [{ kind: 'typed', text: WRAPPED_LINE }], 'Read the notes on the intro and the notes on the', 60, 5],
+    ['one line exactly as wide as a row', [{ kind: 'typed', text: FULL_ROW }], FULL_ROW, 60, 2],
+    ['five URLs, one a row at 120 columns', [{ kind: 'typed', text: FIVE_URLS.join(' ') }], FIVE_URLS[0], 120, 6],
+    ['five URLs, each cut once at 60 columns', [{ kind: 'typed', text: FIVE_URLS.join(' ') }], FIVE_URLS[0].slice(0, 50), 60, 11],
+    ['five paths, one a row at 120 columns', [{ kind: 'typed', text: PATH_ROWS.join(' ') }], PATH_ROWS[0], 120, 6],
+  ])('stops after the presses the words could need when the box never empties: %s', async (_name, parts, box, cols, presses) => {
+    const { send, terminal } = stoppedSend(parts, box, { cols });
     terminal.afterWrite = (count) => { if (count === 1) terminal.coworkStop(); };
     expect(await send(REQUEST)).toEqual(leftover({ ...returned('input_not_clear'), ...STOPPED }));
     expect(terminal.written.filter((data) => data === '\x15')).toHaveLength(presses);

@@ -248,14 +248,16 @@ import {
  *    the start of the row the cursor is on, or the line break before an
  *    empty row, taking a paste's placeholder whole, as Claude Code 2.1.337
  *    did live, reading the box again after each press. So it presses at most
- *    once for each row its words take at the prompt log's row width and
- *    once for each line break, with one press to spare (pressesFor). Any
- *    other box, a key of the user's, or a write the pty refused stops the
- *    presses, and the words stay. Claude Code 2.1.348 draws a permission
- *    dialog over a box that holds text, and the dialog takes the box's
- *    place once the box is empty, so a dialog that took the box's place
- *    after a press over such a box reads as an empty box
- *    (claude-screen.ts's dialogOverTextShows). When the box reads empty
+ *    once for each row its words take, wrapped at spaces at the prompt log's
+ *    row width, and once for each line break, with one press to spare
+ *    (pressesFor), and it starts no press that could end later than
+ *    ENTER_HOLD_MARGIN_MS after the Enter's bound, less the report's call
+ *    (CALL_TIMEOUT_MS). Any other box, a key of the user's, or a write the
+ *    pty refused stops the presses too, and the words stay. Claude Code
+ *    2.1.348 draws a permission dialog over a box that holds text, and the
+ *    dialog takes the box's place once the box is empty, so a dialog that
+ *    took the box's place after a press over such a box reads as an empty
+ *    box (claude-screen.ts's dialogOverTextShows). When the box reads empty
  *    after a press, the typing tells the prompt log
  *    (TypingTerminal.coworkWordsPressedOut), which drops Cowork's words and
  *    presses only when no key of the user's and no Enter of Cowork's came
@@ -636,9 +638,12 @@ const SENDING_CLOCK_MARGIN_MS = 30_000;
    that it never types after the sidecar returned its notes. */
 const SENDING_WAIT_MAX_MS = SIDECAR_SENDING_CLOCK_MS - SENDING_CLOCK_MARGIN_MS;
 /* How much of the sidecar's sending clock an Enter that holds for a pending
-   tool leaves for taking Cowork's words back out (up to two Ctrl+U presses a
-   line, each waiting CLEAR_REDRAW_WAIT_MS for its redraw) and the report's
-   call (CALL_TIMEOUT_MS). */
+   tool leaves for taking Cowork's words back out and for the report's call
+   (CALL_TIMEOUT_MS). The presses come from pressesFor, each waiting up to
+   CLEAR_REDRAW_WAIT_MS for its redraw, and stop at a deadline: the end of
+   this margin less the report's call (pressOutCoworkWords). Words that take
+   more presses than that leaves time for stay, and the answer says
+   `leftover`. */
 const ENTER_HOLD_MARGIN_MS = 20_000;
 /* How often a send's take-back watch asks the sidecar for the page's sends
    that may still change, to end the watch of a send the sidecar closed for
@@ -661,7 +666,7 @@ const REPORT_END_STATUSES: ReadonlySet<number> = new Set([404, 409, 422]);
 export const WRITTEN_REPEAT_MS = 15_000;
 const WRITTEN_REPEATS_MAX = 120;
 /* Ctrl+U, which Claude Code 2.1.337 reads as deleting back to the start of
-   the line, and then the line break before it. */
+   the row the cursor is on, or the line break before an empty row. */
 const CLEAR_LINE = '\x15';
 /* The most sends in the open states one tab's take-back watches follow
    (step 2): RESTORE_WATCHES_MAX less the TRAY_REOPENABLE_KEPT returned
@@ -1031,38 +1036,79 @@ async function redrawnScreen(terminal: PressOutTerminal, clock: TypingClock, bef
   return screen;
 }
 
+/* The rows `line` takes in a box whose rows hold `width` columns, measured
+   with displayWidth, wrapped greedily at spaces: a word goes on the row so
+   far when it fits there after a space, and starts the next row when it
+   doesn't. A word wider than a row is cut each time a row fills. A line
+   takes one row at least. */
+function wrappedRows(line: string, width: number): number {
+  let rows = 1;
+  let used = 0;
+  line.split(' ').forEach((word, index) => {
+    /* The line's first word starts the row; any other comes after a space. */
+    const start = index === 0 ? 0 : used + 1;
+    if (start + displayWidth(word) <= width) {
+      used = start + displayWidth(word);
+      return;
+    }
+    /* A word that doesn't fit starts the next row, unless it is the line's
+       first, and is cut each time a row fills. */
+    if (index > 0) rows += 1;
+    used = 0;
+    for (const ch of word) {
+      if (used + displayWidth(ch) > width) {
+        rows += 1;
+        used = 0;
+      }
+      used += displayWidth(ch);
+    }
+  });
+  return rows;
+}
+
 /* The most Ctrl+U presses that could take `written` out of a box on a
    screen `cols` columns wide. Claude Code 2.1.337's Ctrl+U deletes back to
    the start of the row the cursor is on, so each line takes a press for
-   each row it takes in the box, at the prompt log's row width (rowWidth),
-   which counts a line that may wrap as wrapped, and one for its line break.
-   The last line has none, which leaves a press to spare. */
+   each row it takes in the box and one for its line break. The last line
+   has none, which leaves a press to spare. Claude Code wraps the box's text
+   at spaces, so a line of long words, such as URLs and paths, takes more
+   rows than its width alone says. The rows here come from a greedy wrap at
+   the prompt log's row width (rowWidth, wrappedRows), which is narrower
+   than a row of Claude Code's box, and a greedy wrap never takes more rows
+   on a wider row. So the count is at least the rows Claude Code draws each
+   line in, and a box that holds only Cowork's words reads empty before the
+   presses run out. */
 function pressesFor(written: readonly WrittenPart[], cols: number): number {
   const width = rowWidth(cols);
   const lines = written.map((part) => part.text).join('').split('\n');
-  return lines.reduce((presses, line) => presses + Math.max(1, Math.ceil(displayWidth(line) / width)) + 1, 0);
+  return lines.reduce((presses, line) => presses + wrappedRows(line, width) + 1, 0);
 }
 
 /* Presses Ctrl+U while the box holds only a start of what Cowork wrote
    (readBoxWords), reading it again after each press, and answers whether
    it ended empty. A key of the user's since `mark`, a write the pty
-   refused, anything else in the box, or the most presses its words could
-   take (pressesFor) stops it. Claude Code 2.1.348 draws a dialog's box
-   under it only while the box holds text, so a dialog that took the box's
-   place after a press over such a box (dialogOverTextShows) says the box is
-   empty. When its own presses emptied the box, and only then, it tells the
-   prompt log (coworkWordsPressedOut), which drops Cowork's words and
-   presses only when no key of the user's and no Enter of Cowork's came
-   after the words. Until then, Ctrl+U on words that wrap past one row reads
-   as `edit` there (redirects.ts). A box that read empty before any press
-   says nothing of where the words went, as when Claude Code hasn't drawn
-   them yet. */
+   refused, anything else in the box, the most presses its words could take
+   (pressesFor), or the presses' deadline stops it. The deadline comes
+   ENTER_HOLD_MARGIN_MS after the typing's Enter hold (`holdEnterUntil`),
+   less the report's call (CALL_TIMEOUT_MS), and a press whose redraw's
+   wait (CLEAR_REDRAW_WAIT_MS) could end past it doesn't start. Claude Code
+   2.1.348 draws a dialog's box under it only while the box holds text, so
+   a dialog that took the box's place after a press over such a box
+   (dialogOverTextShows) says the box is empty. When its own presses
+   emptied the box, and only then, it tells the prompt log
+   (coworkWordsPressedOut), which drops Cowork's words and presses only
+   when no key of the user's and no Enter of Cowork's came after the words.
+   Until then, Ctrl+U on words that wrap past one row reads as `edit` there
+   (redirects.ts). A box that read empty before any press says nothing of
+   where the words went, as when Claude Code hasn't drawn them yet. */
 async function pressOutCoworkWords(
   terminal: PressOutTerminal, clock: TypingClock, mark: number, first: ScreenSnapshot | null, written: readonly WrittenPart[],
+  holdEnterUntil: number,
 ): Promise<boolean> {
   let screen = first;
   /* A screen that couldn't be read shows no box to press in. */
   const pressesMax = first === null ? 0 : pressesFor(written, first.cols);
+  const deadline = holdEnterUntil + ENTER_HOLD_MARGIN_MS - CALL_TIMEOUT_MS;
   for (let presses = 0; presses <= pressesMax; presses += 1) {
     const words = readBoxWords(screen, written);
     if (words === 'empty') {
@@ -1070,6 +1116,7 @@ async function pressOutCoworkWords(
       return true;
     }
     if (words === 'other' || terminal.typedSince(mark) || presses === pressesMax) return false;
+    if (clock.now() + CLEAR_REDRAW_WAIT_MS > deadline) return false;
     const receipt = await terminal.write(CLEAR_LINE);
     if (receipt === false || receipt === 'unknown') return false;
     const pressed = screen;
@@ -1087,12 +1134,14 @@ async function pressOutCoworkWords(
    tray send's typing, after its Enter held past its bound for a tool that
    may ask (typeInto), and after a stop's wrap-up typing stopped with some of
    its text written (agent-stop.ts's typeStopPrompt). `mark` is the typing's,
-   so a key of the user's since the typing began takes no press. */
+   so a key of the user's since the typing began takes no press, and
+   `holdEnterUntil` is its Enter hold, which sets the presses' deadline. */
 export async function clearCoworkWordsNow(
   terminal: PressOutTerminal, clock: TypingClock, editorMode: EditorMode, mark: number, start: string, written: readonly WrittenPart[],
+  holdEnterUntil: number,
 ): Promise<boolean> {
   if (!mayClearBox(editorMode, start)) return false;
-  return pressOutCoworkWords(terminal, clock, mark, screenOf(await readScreen(terminal)), written);
+  return pressOutCoworkWords(terminal, clock, mark, screenOf(await readScreen(terminal)), written, holdEnterUntil);
 }
 
 /* Takes Cowork's words back out of the box once a dialog no longer hides
@@ -1102,7 +1151,8 @@ export async function clearCoworkWordsNow(
    of the screen right after the stop, which names what stopped it. A
    dialog, as Claude Code 2.1.337 draws them, hides the box until the user
    answers it, so the screen is read every TYPED_BOX_POLL_MS while one
-   shows, until `until`. The user's keys while it showed went to the
+   shows, until the typing's Enter hold (`holdEnterUntil`), which also sets
+   the presses' deadline. The user's keys while it showed went to the
    dialog, so the presses then count the keys from the read that showed the
    box again, after one more read, by which a key that came just before it
    drew. A box no dialog hid, as under Claude Code 2.1.348's dialog over a
@@ -1110,22 +1160,22 @@ export async function clearCoworkWordsNow(
    user's since the typing began. */
 export async function clearOnceBoxShows(
   terminal: PressOutTerminal, clock: TypingClock, editorMode: EditorMode, mark: number, start: string, written: readonly WrittenPart[],
-  until: number,
+  holdEnterUntil: number,
 ): Promise<{ readonly cleared: boolean; readonly verdict: ScreenVerdict }> {
   let read = await readScreen(terminal);
   const verdict = verdictOf(read, editorMode);
   const hidden = (shown: ScreenRead) => shown.kind === 'read' && dialogShows(shown.screen) && !dialogOverTextShows(shown.screen);
   if (!mayClearBox(editorMode, start)) return { cleared: false, verdict };
-  if (!hidden(read)) return { cleared: await pressOutCoworkWords(terminal, clock, mark, screenOf(read), written), verdict };
+  if (!hidden(read)) return { cleared: await pressOutCoworkWords(terminal, clock, mark, screenOf(read), written, holdEnterUntil), verdict };
   let shownFrom = mark;
-  while (hidden(read) && clock.now() < until) {
+  while (hidden(read) && clock.now() < holdEnterUntil) {
     await clock.sleep(TYPED_BOX_POLL_MS);
     shownFrom = terminal.inputMark();
     read = await readScreen(terminal);
   }
   if (hidden(read)) return { cleared: false, verdict };
   await clock.sleep(TYPED_BOX_POLL_MS);
-  return { cleared: await pressOutCoworkWords(terminal, clock, shownFrom, screenOf(await readScreen(terminal)), written), verdict };
+  return { cleared: await pressOutCoworkWords(terminal, clock, shownFrom, screenOf(await readScreen(terminal)), written, holdEnterUntil), verdict };
 }
 
 /* A typing's place in its terminal's turn (TypingTurns). */
@@ -1887,7 +1937,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     const keyed = (result.kind === 'stopped' && result.wrote) || result.kind === 'submitted';
     if (result.kind === 'stopped' && terminal.stoppedSince(mark)) {
       takeBack?.drop();
-      return stoppedByCowork(job, terminal, editorMode, result, claude ? start : null);
+      return stoppedByCowork(job, terminal, editorMode, result, claude ? start : null, holdEnterUntil);
     }
     /* A dialog stopped the typing, with no key of the user's: its open or
        close, which counts as a key, or the screen's `dialog` blocker. A
@@ -1916,7 +1966,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     const interrupting = result.kind === 'stopped' && result.cause === 'screen'
       && stopped.verdict?.kind === 'blocked' && stopped.verdict.blocker === 'interrupting_enter';
     const cleared = claude && result.kind === 'stopped' && result.wrote && (interrupting || result.cause === 'enter_held')
-      && await clearCoworkWordsNow(terminal, deps.clock, editorMode, mark, start, result.written);
+      && await clearCoworkWordsNow(terminal, deps.clock, editorMode, mark, start, result.written, holdEnterUntil);
     /* The pty host refused the Enter, so the user's next Enter would submit
        the words: they come back out once no dialog hides the box. */
     const refusedAt = result.kind === 'stopped' && result.cause === 'enter_refused' && claude
@@ -1947,13 +1997,14 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
      after taking Cowork's words back out of the box where it can (module
      header, step 5). `start` is the box's text before the typing
      (boxStartOf), or null for a Codex tab, whose composer Cowork takes no
-     words back out of. */
+     words back out of. `holdEnterUntil` is the typing's Enter hold, which
+     sets the presses' deadline (pressOutCoworkWords). */
   async function stoppedByCowork(
     job: TypingJob, terminal: TypingTerminal, editorMode: EditorMode, result: Extract<TypingResult, { kind: 'stopped' }>,
-    start: string | null,
+    start: string | null, holdEnterUntil: number,
   ): Promise<TraySendOutcome> {
     diagnostic(LOGGER, 'INFO', 'factory_tray_typing_stopped_by_cowork');
-    const cleared = !result.wrote || (start !== null && await clearCoworkWords(terminal, editorMode, start, result.written));
+    const cleared = !result.wrote || (start !== null && await clearCoworkWords(terminal, editorMode, start, result.written, holdEnterUntil));
     if (!terminal.running()) return job.deliver(TAB_GONE, result.wrote);
     const delivered = await job.deliver(queued(cleared ? 'not_delivered' : 'input_not_clear'), result.wrote);
     if (delivered.kind !== 'returned') return delivered;
@@ -1994,13 +2045,13 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
      whether the box ended empty. A box still drawing the stop's put-back
      takes no press, and neither does one mayClearBox rules out. */
   async function clearCoworkWords(
-    terminal: TypingTerminal, editorMode: EditorMode, start: string, written: readonly WrittenPart[],
+    terminal: TypingTerminal, editorMode: EditorMode, start: string, written: readonly WrittenPart[], holdEnterUntil: number,
   ): Promise<boolean> {
     if (!mayClearBox(editorMode, start)) return false;
     /* Cowork's own stop key counts as a key since the typing's mark. */
     const mark = terminal.inputMark();
     const screen = await putBackScreen(terminal);
-    return screen !== null && pressOutCoworkWords(terminal, deps.clock, mark, screen, written);
+    return screen !== null && pressOutCoworkWords(terminal, deps.clock, mark, screen, written, holdEnterUntil);
   }
 
   /* Posts the same `written` again every WRITTEN_REPEAT_MS while the screen

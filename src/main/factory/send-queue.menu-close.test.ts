@@ -315,7 +315,9 @@ describe('a Chat message typed while a tool call is on its way to its ask', () =
      prompt log reads its presses as `edit`. Once the ask takes the box's
      place, the typing says its presses emptied the box, so the log drops
      Cowork's words and presses and reads the box clear once the user
-     answered the ask. */
+     answered the ask. Claude Code wraps at spaces, so five URLs of 60
+     characters take a row each, five rows for 304 characters that would
+     fill three rows of 110, and so do five long paths in 318. */
   const TWO_ROWS = [
     'Reply with the single word QUEUED once the build finishes, and say nothing else about the build, its logs or', 'its tests.',
   ] as const;
@@ -324,12 +326,20 @@ describe('a Chat message typed while a tool call is on its way to its ask', () =
     'its tests. Then list every change the release notes name for the send queue, and name each test that covers one',
     'of them, with the file it lives in.',
   ] as const;
+  const URL_ROWS = [1, 2, 3, 4, 5].map((n) => `https://docs.example.com/cowork/releases/2026-12/note-${n}.html`);
+  const PATH_ROWS = [
+    'Read /home/dev/projects/cowork/src/main/factory/tray-send.test.ts,', '/home/dev/projects/cowork/src/main/factory/redirects.test.ts,',
+    '/home/dev/projects/cowork/src/main/factory/agent-stop.test.ts,', '/home/dev/projects/cowork/src/main/factory/launcher.test.ts and',
+    '/home/dev/projects/cowork/src/main/factory/send-queue.test.ts.',
+  ];
   /* The ask's rows over the box that holds text, as tray-send.test.ts draws
      them. */
   const ASK_ROWS = [' Bash command', ' touch q4-ran.txt', ' Do you want to proceed?', '   1. Yes', '   2. No', '', '  Send or clear your message to answer · ctrl+s to stash', ''];
   it.each<[string, readonly string[]]>([
     ['two', TWO_ROWS],
     ['three', THREE_ROWS],
+    ['five URL', URL_ROWS],
+    ['five path', PATH_ROWS],
   ])('takes words that wrap over %s rows back out with a press for each row, and types once the user answered the ask', async (_count, rows) => {
     const words = rows.join(' ');
     const presses = rows.map(() => '\x15');

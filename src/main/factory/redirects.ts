@@ -1439,8 +1439,7 @@ function restores(turn: Readonly<WriterTurn>, at: number, after?: TakeBackScreen
 
 /* The most columns of a row that hold the input's text at a terminal width:
    less than Claude Code's own, so a line that may wrap counts as wrapped.
-   Cowork's own presses count rows by it too (tray-send.ts's
-   pressOutCoworkWords). */
+   Cowork's own presses count rows by it too (tray-send.ts's pressesFor). */
 export function rowWidth(cols: number): number {
   return Math.max(1, cols - BOX_MARGIN_COLS);
 }

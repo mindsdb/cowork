@@ -1090,12 +1090,19 @@ describe('what the prompt holds for a tray send', () => {
 
   /* The words its presses took back out no longer count toward the log's
      bound of 1,048,576 characters, so a long paste the user makes after them
-     still reads as their draft. */
+     still reads as their draft. What the log keeps from before Cowork's
+     words still counts: the user's words that their own Ctrl+U emptied the
+     line of stay in the log, so a paste that fills the bound with them
+     reads as their draft, and one a character longer as overflow. */
   it("counts only the user's paste toward the log's bound once Cowork's presses took its own long words back out", async () => {
     const typed: PromptStep[] = [{ cowork: 'x'.repeat(600_000) }, { cowork: '\x15' }];
     const pasted = paste('y'.repeat(600_000));
     expect(await promptAfter([...typed, PRESSED_OUT, pasted])).toEqual({ kind: 'draft' });
     expect(await promptAfter([...typed, pasted])).toEqual({ kind: 'not_clear', cause: 'overflow' });
+    const kept = 'fix the intro';
+    const before: PromptStep[] = [kept, '\x15', ...typed, PRESSED_OUT];
+    expect(await promptAfter([...before, paste('y'.repeat(1_048_576 - kept.length))])).toEqual({ kind: 'draft' });
+    expect(await promptAfter([...before, paste('y'.repeat(1_048_576 - kept.length + 1))])).toEqual({ kind: 'not_clear', cause: 'overflow' });
   });
 
   /* Enter on a / command may open its picker, and Esc Esc on an empty line
