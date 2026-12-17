@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useEffect, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -256,5 +259,13 @@ describe('the transcript', () => {
   it('is a log, so new entries are announced politely', () => {
     render(<Transcript />);
     expect(screen.getByRole('log')).toBe(box());
+  });
+
+  /* happy-dom has no layout, so e2e/factory-fit.spec.ts measures what this
+     rule does: an open ask card's status line at the end of a long chat. */
+  it('is the box its absolutely positioned content is placed in, so that content scrolls and clips with it', () => {
+    const css = readFileSync(resolve(process.cwd(), 'src/renderer/cowork/components/chat/chat.css'), 'utf8');
+    const rules = [...css.matchAll(/(^|\n)\.chat-scroller__box \{([^}]*)\}/g)].map(match => match[2]);
+    expect(rules.join('\n')).toMatch(/position: relative/);
   });
 });

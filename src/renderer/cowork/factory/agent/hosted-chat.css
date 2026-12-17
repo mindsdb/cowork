@@ -23,14 +23,6 @@
   min-height: 0;
 }
 
-/* The box that scrolls holds what the transcript positions, such as a
-   time's screen-reader text, so that text scrolls and clips with it. Held by
-   .chat-scroller instead, it reached below the Chat and let the tab panel
-   scroll the notices and the transcript's top out of view. */
-.factory-hosted-chat .chat-scroller__box {
-  position: relative;
-}
-
 /* The Prompts rail (ChatOutline.tsx), in the Library reader's Contents look
    (reader-contents.css) at R14-AgentChat-Outline's sizes. Its entries are
    controls, so the page's selectable text stops at it: a click that left a
