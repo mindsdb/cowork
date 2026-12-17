@@ -51,7 +51,10 @@ function answered<T>(value: T): SidecarAnswer<T> {
    `drawn` draws from Cowork's writes, or Cowork's words in an empty box.
    `writtenAt` gives each write's time on the rig's clock, and `listed` is
    Claude Code's agent list's row for the tab's writer, or null while no
-   poll lists it. */
+   poll lists it. With `logsWrites`, each write goes to the counter as
+   Cowork's own right before it reaches the tab, as launcher.ts's typing
+   terminal hands it over; without it, the counter never sees Cowork's
+   words, Ctrl+U or Enter. */
 class WriterTab implements TypingTerminal {
   readonly harness = 'claude_code' as const;
   readonly written: string[] = [];
@@ -59,10 +62,13 @@ class WriterTab implements TypingTerminal {
   shown: ScreenSnapshot;
   drawn: ((written: readonly string[]) => ScreenSnapshot) | null = null;
   listed: ClaudeAgentRead | null = null;
-  constructor(private readonly counter: RedirectCounter, first: ScreenSnapshot, private readonly now: () => number) {
+  constructor(
+    private readonly counter: RedirectCounter, first: ScreenSnapshot, private readonly now: () => number, private readonly logsWrites: boolean,
+  ) {
     this.shown = first;
   }
   async write(data: string) {
+    if (this.logsWrites) void this.counter.input(SESSION, data, { typedByCowork: true });
     this.written.push(data);
     this.writtenAt.push(this.now());
     return { writtenAt: ENTERED } as const;
@@ -160,17 +166,27 @@ export interface Rig {
   held(): string;
 }
 
-/* The rig with the tab showing `first`. With `monotonic`, the prompt log
-   times each key on the rig's clock (RedirectCounterDeps.monotonicNow), as
-   desktop main's does on performance.now(); without it, the log times no
-   key. */
-export function createRig(first: ScreenSnapshot, options: { readonly monotonic?: boolean } = {}): Rig {
+/* How the rig's prompt log runs. With `monotonic`, it times each key on
+   the rig's clock (RedirectCounterDeps.monotonicNow), as desktop main's
+   does on performance.now(); without it, it times no key. With
+   `coworkWrites`, it logs each of Cowork's writes as desktop main's does
+   (the typing terminal's write in launcher.ts): Cowork's words and its
+   Ctrl+U go on the line, its Enter right after its words is a clean point
+   the log starts afresh from, and each write resets the age keyAgeMs
+   answers. Without it, it logs none of them. */
+export interface RigOptions {
+  readonly monotonic?: boolean;
+  readonly coworkWrites?: boolean;
+}
+
+/* The rig with the tab showing `first`. */
+export function createRig(first: ScreenSnapshot, options: RigOptions = {}): Rig {
   const clock = new ManualClock();
   const counter = createRedirectCounter({
     fetch: async () => json(200, { recorded: true }), origin: () => 'http://127.0.0.1:26866', headers: () => ({ Authorization: 'Bearer s' }),
     now: () => new Date(clock.at), ...(options.monotonic && { monotonicNow: () => clock.at }), timeoutMs: 1_000,
   });
-  const tab = new WriterTab(counter, first, () => clock.at);
+  const tab = new WriterTab(counter, first, () => clock.at, options.coworkWrites === true);
   const sidecar = new ToTypeSidecar();
   const readAgent = async () => tab.listed;
   let queue: SendQueue | null = null;

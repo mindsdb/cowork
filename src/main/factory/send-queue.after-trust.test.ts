@@ -15,8 +15,9 @@ import { SEND_QUEUE_INPUT_RECHECK_MS, SEND_QUEUE_POLL_MS } from './send-queue';
 /*
  * Start's prepare line and a Chat message to a coordinator that Claude Code
  * 2.1.348 opened on its folder trust dialog, through the real prompt log
- * (redirects.ts), which times each key on the queue's clock, the real tray
- * typing and the real send queue (tests/helpers/sendQueueRig.ts), over the
+ * (redirects.ts), which times each key on the queue's clock and logs
+ * Cowork's own writes as desktop main's does, the real tray typing and the
+ * real send queue (tests/helpers/sendQueueRig.ts), over the
  * recorded 2.1.348 screens (claude-screens-2.1.348.json): auto mode at
  * 100x30 and manual mode at 120x32. The dialog starts on "No, exit", so the
  * user answers it with Down, then Enter, which trusts the folder and starts
@@ -38,6 +39,10 @@ const CTRL_C = '\x03';
 const CTRL_R = '\x12';
 const CTRL_U = '\x15';
 const CTRL_UNDERSCORE = '\x1f';
+/* The keys the cases press that the prompt log reads as recalled and holds
+   until a send's screen shows the box clear while the writer is idle and
+   the key is KEY_ECHO_MS old (redirects.ts): Down and Ctrl+_. */
+const RECALLED_KEYS: ReadonlySet<string> = new Set([DOWN, CTRL_UNDERSCORE]);
 const PASTE = '\x1b[200~pasted line one\rpasted line two\x1b[201~';
 const WORK_ITEM = '3f9a1c2e-7b4d-4e21-9a0c-5d6e7f8a9b0c';
 const SECOND_WORK_ITEM = '8c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f';
@@ -117,7 +122,7 @@ async function shows(r: Rig, c: Case, state: string, prefix = LAUNCH[c.mode]): P
 
 /* The coordinator's launch on the trust dialog, before any hook. */
 async function launch(c: Case): Promise<Rig> {
-  const r = createRig(await recorded(c, `${LAUNCH[c.mode]}-trust-dialog`), { monotonic: true });
+  const r = createRig(await recorded(c, `${LAUNCH[c.mode]}-trust-dialog`), { monotonic: true, coworkWrites: true });
   r.sidecar.writerState = null;
   return r;
 }
@@ -154,15 +159,10 @@ async function startTurn(r: Rig, c: Case): Promise<void> {
   r.sidecar.writerState = 'working';
 }
 
-/* From the launch until the first turn runs: the prepare line queues while
-   the trust dialog shows, the user answers the dialog with Down and Enter,
-   and the Chat message goes while the turn runs. With the warm relay, the
-   writer's hooks report its start and the turn's prompt. */
-async function intoFirstTurn(r: Rig, c: Case): Promise<void> {
-  if (c.box === 'coordinator_prepare') {
-    await until(r, PREPARE_AT);
-    await queueSend(r, c);
-  }
+/* The user answers the trust dialog with Down and Enter, which starts the
+   first turn. With the warm relay, the writer's hooks report its start and
+   the turn's prompt. */
+async function answerTrust(r: Rig, c: Case): Promise<void> {
   await until(r, DOWN_AT);
   await r.key(DOWN);
   await shows(r, c, 'trust-yes');
@@ -170,6 +170,17 @@ async function intoFirstTurn(r: Rig, c: Case): Promise<void> {
   await r.key(ENTER);
   if (c.relay === 'warm') r.hook('SessionStart', { source: 'startup' });
   await startTurn(r, c);
+}
+
+/* From the launch until the first turn runs: the prepare line queues while
+   the trust dialog shows, the user answers the dialog, and the Chat message
+   goes while the turn runs. */
+async function intoFirstTurn(r: Rig, c: Case): Promise<void> {
+  if (c.box === 'coordinator_prepare') {
+    await until(r, PREPARE_AT);
+    await queueSend(r, c);
+  }
+  await answerTrust(r, c);
   if (c.box === 'chat_view') {
     await until(r, CHAT_AT);
     await queueSend(r, c);
@@ -191,19 +202,28 @@ async function endTurn(r: Rig, c: Case, at = IDLE_AT): Promise<void> {
    draws. */
 type Keys = ReadonlyArray<readonly [key: string, state: string]>;
 
+/* When a run of keys came, in milliseconds from the rig's start: its last
+   key, and its last recalled key (RECALLED_KEYS), or null for a run with
+   none. */
+interface Pressed {
+  readonly last: number;
+  readonly recalled: number | null;
+}
+
 /* The user presses each key KEY_GAP_MS after the one before it, and the tab
    shows the recorded state it drew, from the case's launch or from the
-   launch whose labels start with `prefix`. Answers when the last key came,
-   in milliseconds from the rig's start. */
-async function press(r: Rig, c: Case, keys: Keys, prefix?: string): Promise<number> {
+   launch whose labels start with `prefix`. */
+async function press(r: Rig, c: Case, keys: Keys, prefix?: string): Promise<Pressed> {
   let last = r.clock.at - START;
+  let recalled: number | null = null;
   for (const [key, state] of keys) {
     last = r.clock.at - START;
+    if (RECALLED_KEYS.has(key)) recalled = last;
     await r.key(key);
     await shows(r, c, state, prefix);
     await r.clock.advance(KEY_GAP_MS);
   }
-  return last;
+  return { last, recalled };
 }
 
 /* Cowork's write at index `write`, the first unless the test says, came
@@ -365,9 +385,10 @@ describe("a coordinator's send after its trust dialog, answered with Down and En
 });
 
 /* Keys that close what a leftover left, from the same launch's recordings,
-   and what the send does after them: it `types` by itself at the first
-   check KEY_ECHO_MS after the last key, or it waits for the user's
-   `send_now`, which types it. */
+   and what the send does after them: it `types` by itself once the
+   leftover's recalled key, and any a closing key adds, is KEY_ECHO_MS old
+   and the box reads clear, or it waits for the user's `send_now`, which
+   types it. */
 interface Closing {
   readonly name: string;
   readonly keys: Keys;
@@ -448,13 +469,18 @@ function closingCases(then: Closing['then']) {
 }
 
 /* From the launch until the user left `leftover` in the tab right after
-   the first turn. */
-async function intoLeftover(r: Rig, c: Case, leftover: Leftover): Promise<void> {
+   the first turn. Answers when its keys came. */
+async function intoLeftover(r: Rig, c: Case, leftover: Leftover): Promise<Pressed> {
   await intoFirstTurn(r, c);
   await endTurn(r, c);
   await until(r, AFTER_IDLE_AT);
-  await press(r, c, leftover.keys, leftover.launch);
+  return press(r, c, leftover.keys, leftover.launch);
 }
+
+/* How long after a leftover's last key the user presses the keys that
+   close it, more than a check later: while the leftover's recalled key is
+   less than KEY_ECHO_MS old, and once it is older. */
+const CLOSE_AFTER_MS = [SEND_QUEUE_POLL_MS + 500, KEY_ECHO_MS + SEND_QUEUE_POLL_MS + 500] as const;
 
 describe("a coordinator's send after its trust dialog, with something left in the tab", () => {
   /* Each key comes KEY_GAP_MS after the one before it, all before the first
@@ -478,18 +504,23 @@ describe("a coordinator's send after its trust dialog, with something left in th
     },
   );
 
-  /* Once the closing keys leave the box empty, the send types by itself at
-     the first check KEY_ECHO_MS after the last key, in [last +
-     KEY_ECHO_MS, last + KEY_ECHO_MS + SEND_QUEUE_POLL_MS), and only once. */
-  it.each(closingCases('types'))(
-    'types the $box send once after $closing.name closed $leftover.name ($relay relay, $mode mode, $account)',
-    async ({ leftover, closing, ...c }) => {
+  /* The user presses the closing keys CLOSE_AFTER_MS after the leftover's
+     last key. The send waits until the leftover's recalled key, and any a
+     closing key adds, is KEY_ECHO_MS old and the box reads clear, which it
+     does from the closing's last key on. So it types by itself at the
+     first check from the later of the two, in [from, from +
+     SEND_QUEUE_POLL_MS), and only once. */
+  it.each(closingCases('types').flatMap((row) => CLOSE_AFTER_MS.map((after) => ({ ...row, after }))))(
+    'types the $box send once after $closing.name closed $leftover.name $after ms later ($relay relay, $mode mode, $account)',
+    async ({ leftover, closing, after, ...c }) => {
       const r = await launch(c);
       try {
-        await intoLeftover(r, c, leftover);
-        const last = await press(r, c, closing.keys, leftover.launch);
+        const left = await intoLeftover(r, c, leftover);
+        await until(r, left.last + after);
+        const closed = await press(r, c, closing.keys, leftover.launch);
+        const recalled = Math.max(left.recalled ?? -Infinity, closed.recalled ?? -Infinity);
         expect(await typedWithin(r, KEY_ECHO_MS + SEND_QUEUE_INPUT_RECHECK_MS)).not.toBeNull();
-        typedAtFirstCheckFrom(r, last + KEY_ECHO_MS);
+        typedAtFirstCheckFrom(r, Math.max(recalled + KEY_ECHO_MS, closed.last));
         await typedOnce(r, c);
       } finally {
         r.queue.stop();
@@ -534,27 +565,60 @@ function drawAfterEnter(r: Rig): void {
   };
 }
 
-/* When each later step comes, in milliseconds from the rig's start: Start's
-   prepare line has typed after the first turn and its turn ends, a Chat
-   message goes, which starts the next turn, Start queues a second work
-   item's prepare line while that turn runs, and the turn ends. */
-const PREPARED_AT = 8_000;
-const LATER_CHAT_AT = 9_000;
-const SECOND_PREPARE_AT = 9_500;
-const CHAT_DONE_AT = 11_000;
+/* When each later step comes, in milliseconds from the rig's start. A
+   Chat message that is the first send goes after the first turn, once the
+   Down is KEY_ECHO_MS old and while the Enter is not. Start's prepare line
+   types after the first turn and starts its own turn, Start sends a second
+   work item's prepare line while that turn runs, and the turn ends. */
+const FIRST_CHAT_AT = DOWN_AT + KEY_ECHO_MS;
+const SECOND_PREPARE_AT = 8_000;
+const PREPARED_DONE_AT = 10_000;
 
 describe("later sends to a coordinator whose trust dialog Down and Enter answered", () => {
-  it('times the later sends after the Down is KEY_ECHO_MS old', () => {
-    expect(LATER_CHAT_AT).toBeGreaterThanOrEqual(DOWN_AT + KEY_ECHO_MS);
-    expect(PREPARED_AT).toBeGreaterThan(TYPES_FROM.cold + SEND_QUEUE_POLL_MS);
+  it('times the later sends', () => {
+    expect(FIRST_CHAT_AT).toBeGreaterThan(IDLE_AT);
+    expect(FIRST_CHAT_AT).toBeLessThan(ENTER_AT + KEY_ECHO_MS);
+    expect(SECOND_PREPARE_AT).toBeGreaterThan(TYPES_FROM.cold + SEND_QUEUE_POLL_MS);
+    expect(PREPARED_DONE_AT).toBeGreaterThan(SECOND_PREPARE_AT);
   });
 
-  /* The case's send is Start's prepare line. A Chat message after its turn
-     types at once, with no queue. A second work item's prepare line queued
-     while the Chat message's turn runs types once at the first check on the
-     idle screen, in [CHAT_DONE_AT, CHAT_DONE_AT + SEND_QUEUE_POLL_MS). */
+  /* No write of Cowork's came before the Chat message, so the prompt log
+     still holds the trust dialog's keys. The Chat message types at once,
+     with no queue, and only once: with the warm relay, the writer's start
+     skips every key before it, and with the cold relay, the box the send's
+     screen shows clear while the writer is idle shows the Down, KEY_ECHO_MS
+     old, left nothing there. The Enter, less than KEY_ECHO_MS old, holds
+     nothing, as a recalled key alone waits for its echo. */
+  it.each(CASES.filter((c) => c.box === 'chat_view'))(
+    'types a Chat message sent first after the first turn at once ($relay relay, $mode mode, $account)',
+    async (c) => {
+      const r = await launch(c);
+      drawAfterEnter(r);
+      try {
+        await answerTrust(r, c);
+        await endTurn(r, c);
+        await until(r, FIRST_CHAT_AT);
+        expect(await r.queue.type(CHAT_SEND)).toMatchObject({ kind: 'typed', state: 'typed' });
+        expect(r.tab.written).toEqual([CHAT, ENTER]);
+        expect(r.tab.writtenAt[0] - START).toBe(FIRST_CHAT_AT);
+        expect(r.item()).toBeUndefined();
+        await typedOnce(r, c);
+      } finally {
+        r.queue.stop();
+      }
+    },
+  );
+
+  /* The case's send is Start's prepare line, which types after the first
+     turn and starts its own. Cowork's Enter right after its words is a
+     clean point of the prompt log, so the trust dialog's keys hold nothing
+     after it, though no screen of a running turn shows the box clear while
+     the writer is idle. A second work item's prepare line sent while that
+     turn runs types at once, with no queue, as a message for the turn's
+     next step: the sidecar answers `to_type` while the writer works.
+     Nothing types again once the turn ends. */
   it.each(CASES.filter((c) => c.box === 'coordinator_prepare'))(
-    "types a Chat message at once, and a second work item's prepare line at its first idle check ($relay relay, $mode mode, $account)",
+    "types a second work item's prepare line at once while the first one's turn runs ($relay relay, $mode mode, $account)",
     async (c) => {
       const r = await launch(c);
       drawAfterEnter(r);
@@ -566,20 +630,14 @@ describe("later sends to a coordinator whose trust dialog Down and Enter answere
         expect(await typedWithin(r, SEND_QUEUE_INPUT_RECHECK_MS)).not.toBeNull();
         expect(r.tab.written).toEqual([first, ENTER]);
         await startTurn(r, c);
-        await endTurn(r, c, PREPARED_AT);
-        await until(r, LATER_CHAT_AT);
-        expect(await r.queue.type(CHAT_SEND)).toMatchObject({ kind: 'typed' });
-        expect(r.tab.written).toEqual([first, ENTER, CHAT, ENTER]);
-        expect(r.item()).toBeUndefined();
-        await startTurn(r, c);
         await until(r, SECOND_PREPARE_AT);
-        expect(await r.queue.type(second)).toMatchObject({ kind: 'queued' });
-        await endTurn(r, c, CHAT_DONE_AT);
-        const written = r.tab.written.length;
-        expect(await typedWithin(r, SEND_QUEUE_INPUT_RECHECK_MS)).not.toBeNull();
-        typedAtFirstCheckFrom(r, CHAT_DONE_AT, written);
+        expect(await r.queue.type(second)).toMatchObject({ kind: 'typed', state: 'next_step' });
+        expect(r.tab.written).toEqual([first, ENTER, second.text, ENTER]);
+        expect(r.tab.writtenAt[2] - START).toBe(SECOND_PREPARE_AT);
+        expect(r.item()).toBeUndefined();
+        await endTurn(r, c, PREPARED_DONE_AT);
         await r.clock.advance(SEND_QUEUE_INPUT_RECHECK_MS);
-        expect(r.tab.written).toEqual([first, ENTER, CHAT, ENTER, second.text, ENTER]);
+        expect(r.tab.written).toEqual([first, ENTER, second.text, ENTER]);
         expect(r.item()).toBeUndefined();
       } finally {
         r.queue.stop();
