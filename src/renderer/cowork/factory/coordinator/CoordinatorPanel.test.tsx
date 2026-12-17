@@ -795,7 +795,7 @@ describe('with a running coordinator', () => {
     vi.mocked(readCoordinator).mockResolvedValue(running);
     vi.mocked(readCloseCheck).mockResolvedValue({
       session_id: 'coord-1', name: 'alpha coordinator', open_asks: [], running_turn: false, background_tasks: 0,
-      recurring_crons: 0, pending_wakeups: 0,
+      recurring_crons: 0, pending_wakeups: 0, closes_question: false,
     });
     asksState.asks = [{
       ...ask('close'), kind: 'session_close', session_id: 'coord-1', work_item_id: null, agent_name: 'alpha coordinator',

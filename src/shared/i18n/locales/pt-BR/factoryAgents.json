@@ -176,6 +176,7 @@
     "stopsNowAnyAskCloses": "Ele para agora, sem escrever uma nota, e qualquer solicitação aberta é fechada. As descobertas ficam neste item de trabalho.",
     "keepsGoing": "O item de trabalho continua. Você pode iniciar um novo {name} na página dele. Para parar e retomar depois, use Parar.",
     "runsAgain": "O item de trabalho continua: a página dele abre no Iniciar do novo {name}, e o novo {name} começa quando você o pressiona. Para parar e retomar depois, use Parar.",
+    "closesQuestion": "A pergunta também é fechada, a menos que algo mais continue aberto no item de trabalho.",
     "coordinatorStopsNow": "Ele para agora, sem escrever uma nota.",
     "coordinatorStopsNowAskCloses": "{count, plural, one {Ele para agora, sem escrever uma nota, e a solicitação aberta é fechada.} other {Ele para agora, sem escrever uma nota, e as solicitações abertas são fechadas.}}",
     "coordinatorStopsNowAnyAskCloses": "Ele para agora, sem escrever uma nota, e qualquer solicitação aberta é fechada.",

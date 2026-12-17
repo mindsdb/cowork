@@ -178023,6 +178023,40 @@
       "text": "c1097db325f2"
     }
   },
+  "factoryAgents:end.closesQuestion": {
+    "de": {
+      "from": "ce6faec98a85",
+      "text": "527311c95d4b"
+    },
+    "es": {
+      "from": "ce6faec98a85",
+      "text": "7a123481c786"
+    },
+    "fr": {
+      "from": "ce6faec98a85",
+      "text": "b7b28de1c047"
+    },
+    "it": {
+      "from": "ce6faec98a85",
+      "text": "42f572ec2695"
+    },
+    "ja": {
+      "from": "ce6faec98a85",
+      "text": "bcee1c5b7546"
+    },
+    "ko": {
+      "from": "ce6faec98a85",
+      "text": "0b7a99fc9a58"
+    },
+    "pt-BR": {
+      "from": "ce6faec98a85",
+      "text": "bdfa7bd6e786"
+    },
+    "zh-CN": {
+      "from": "ce6faec98a85",
+      "text": "4ef36b138baf"
+    }
+  },
   "factoryAgents:end.confirm": {
     "de": {
       "from": "1a98b2ea8b80",

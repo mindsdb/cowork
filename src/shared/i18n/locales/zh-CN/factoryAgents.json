@@ -176,6 +176,7 @@
     "stopsNowAnyAskCloses": "它会立即停止，不写备注，任何待答复请求也会关闭。它的发现会保留在此工作项中。",
     "keepsGoing": "工作项会继续进行。你可以从工作项页面启动新的 {name}。如需停止并稍后恢复，请改用“停止”。",
     "runsAgain": "工作项会继续进行：工作项页面会打开新 {name} 的“开始”，你点击后新的 {name} 才会开始。如需停止并稍后恢复，请改用“停止”。",
+    "closesQuestion": "除非工作项上还有其他未完成的内容，否则问题也会关闭。",
     "coordinatorStopsNow": "它会立即停止，不写备注。",
     "coordinatorStopsNowAskCloses": "{count, plural, other {它会立即停止，不写备注，其待答复请求也会关闭。}}",
     "coordinatorStopsNowAnyAskCloses": "它会立即停止，不写备注，任何待答复请求也会关闭。",
