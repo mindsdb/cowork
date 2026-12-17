@@ -402,7 +402,8 @@
       "startOff": "Start ist aus",
       "error": "Fehler",
       "retry": "Erneut versuchen",
-      "answer": "Antworten"
+      "answer": "Antworten",
+      "reviewSignOff": "Prüfen und freigeben"
     },
     "details": {
       "handoff": "Übergabe",

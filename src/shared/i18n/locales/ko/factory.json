@@ -466,7 +466,8 @@
       "startOff": "시작할 수 없음",
       "error": "오류",
       "retry": "다시 시도",
-      "answer": "답변"
+      "answer": "답변",
+      "reviewSignOff": "검토 후 최종 승인"
     },
     "details": {
       "handoff": "인계",

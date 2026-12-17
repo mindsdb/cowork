@@ -249,6 +249,10 @@ export interface AskDetailsProps {
   /* The kept node from useKeptContent, and what renders into it. */
   content: HTMLDivElement;
   children: ReactNode;
+  /* Where the focus goes as the popup opens, such as the card's Sign off
+     when a row's Review and sign off opens it. Without one, Modal's own
+     first focus. */
+  initialFocus?: () => HTMLElement | null;
 }
 
 /**
@@ -256,7 +260,7 @@ export interface AskDetailsProps {
  * closes it too (Modal). While closed, the body waits in a hidden holder
  * beside the row.
  */
-export function AskDetails({ open, onClose, title, aside, subtitle, content, children }: AskDetailsProps) {
+export function AskDetails({ open, onClose, title, aside, subtitle, content, children, initialFocus }: AskDetailsProps) {
   const holder = useRef<HTMLDivElement>(null);
   const titleId = useId();
   /* Closing moves the body back before the popup unmounts, so nothing in it
@@ -267,7 +271,8 @@ export function AskDetails({ open, onClose, title, aside, subtitle, content, chi
   return <>
     <div ref={holder} hidden className="factory-ask-details__holder" />
     {createPortal(children, content)}
-    <Modal open={open} onClose={onClose} labelledBy={titleId} width="min(900px, 92vw)" maxHeight={DETAILS_MAX_HEIGHT}>
+    <Modal open={open} onClose={onClose} labelledBy={titleId} width="min(900px, 92vw)" maxHeight={DETAILS_MAX_HEIGHT}
+      initialFocus={initialFocus && (() => initialFocus() ?? true)}>
       <ModalHeader id={titleId} title={<div className="factory-ask-details__head">
         <h2 className="factory-ask-details__title">{title}</h2>{aside}
       </div>} subtitle={subtitle} onClose={onClose} />
