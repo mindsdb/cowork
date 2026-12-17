@@ -69,12 +69,12 @@ export const MIGRATION_RESTORE_INTENT_SUFFIX = '.pre-migration.restoring';
 export const STORE_DATABASE_FILE = 'cowork.db';
 
 /* SQLite's companions of a database file. */
-const SQLITE_SIDE_FILE_SUFFIXES = ['-journal', '-wal', '-shm'] as const;
+export const SQLITE_SIDE_FILE_SUFFIXES = ['-journal', '-wal', '-shm'] as const;
 
 /* A restore on Windows can meet a handle that the server's python, an
    antivirus scan or the indexer still holds. Twelve tries 100 ms apart and
    widening wait about 6.6 s in all; fs-retry's default waits under one. */
-const RESTORE_LOCK_RETRY = { attempts: 12, baseDelayMs: 100 } as const;
+export const RESTORE_LOCK_RETRY = { attempts: 12, baseDelayMs: 100 } as const;
 
 /* The most of a restore intent that is read. A real one is under 100 bytes. */
 const RESTORE_INTENT_MAX_BYTES = 4096;
@@ -211,7 +211,7 @@ export type MigrationCleanupResult =
 /* lstat that answers null only when nothing is there (ENOENT, ENOTDIR). Any
    other error is thrown, so a store that cannot be read is never taken for one
    with no backup or no intent. */
-function lstatIfPresent(file: string): fs.BigIntStats | null {
+export function lstatIfPresent(file: string): fs.BigIntStats | null {
   try {
     return fs.lstatSync(file, { bigint: true, throwIfNoEntry: false }) ?? null;
   } catch (error) {
@@ -225,7 +225,7 @@ function identityOf(stats: fs.BigIntStats): FileIdentity {
 }
 
 /* True where the platform has no uid to compare (Windows). */
-function ownedByCurrentUser(stats: fs.BigIntStats): boolean {
+export function ownedByCurrentUser(stats: fs.BigIntStats): boolean {
   return typeof process.getuid === 'function' ? stats.uid === BigInt(process.getuid()) : true;
 }
 
@@ -389,7 +389,7 @@ async function writeRestoreIntent(intentPath: string, copy: FileIdentity): Promi
 
 /* Make a rename or a delete in a folder durable. Windows cannot open a folder
    to flush it, and a flush that fails after the rename is reported, not undone. */
-async function flushDirectory(dir: string): Promise<void> {
+export async function flushDirectory(dir: string): Promise<void> {
   if (process.platform === 'win32') return;
   try {
     const handle = await fsp.open(dir, fs.constants.O_RDONLY);

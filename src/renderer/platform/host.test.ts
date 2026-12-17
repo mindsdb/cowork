@@ -2100,3 +2100,122 @@ describe('saved Claude Code tasks across shell versions', () => {
     });
   });
 });
+
+describe('a data store the backend would not open', () => {
+  /* What a shell that predates the `data-store` kind reports for that start:
+     a plain exit, the server's line at the end of the error, and neither the
+     code nor the path. */
+  const reportedByOlderShell = {
+    running: false,
+    starting: false,
+    port: 26866,
+    lastError: 'The backend exited while starting up (code 3) after 0.4s. cowork-server: [data_store_unstamped] the store has no version record',
+    lastErrorKind: 'exited',
+    portHolderPid: null,
+    lastExitCode: 3,
+    lastStartAt: 1_800_000_000_000,
+    recentLog: '',
+    lastStopIntentional: false,
+  };
+  const withBridge = (bridge: Record<string, unknown>) => {
+    (window as unknown as Record<string, unknown>).antontron = bridge;
+  };
+
+  describe('serverDiagnostics()', () => {
+    it('classifies the failure from the error an older shell reports', async () => {
+      withBridge({ serverDiagnostics: async () => reportedByOlderShell });
+      const host = await importHost();
+
+      await expect(host.serverDiagnostics()).resolves.toEqual({
+        ...reportedByOlderShell,
+        lastErrorKind: 'data-store',
+        dataStoreRefusal: 'data_store_unstamped',
+        dataStorePath: null,
+      });
+    });
+
+    it('passes on the code and the path a current shell reports', async () => {
+      withBridge({
+        serverDiagnostics: async () => ({
+          ...reportedByOlderShell,
+          lastErrorKind: 'data-store',
+          dataStoreRefusal: 'data_store_newer',
+          dataStorePath: '/home/user/.cowork/cowork.db',
+        }),
+      });
+      const host = await importHost();
+
+      await expect(host.serverDiagnostics()).resolves.toMatchObject({
+        lastErrorKind: 'data-store',
+        dataStoreRefusal: 'data_store_newer',
+        dataStorePath: '/home/user/.cowork/cowork.db',
+      });
+    });
+
+    it('leaves every other failure as the shell reported it, with no code and no path', async () => {
+      withBridge({
+        serverDiagnostics: async () => ({
+          ...reportedByOlderShell,
+          lastErrorKind: 'timeout',
+          dataStorePath: '/home/user/.cowork/cowork.db',
+        }),
+      });
+      const host = await importHost();
+
+      await expect(host.serverDiagnostics()).resolves.toMatchObject({
+        lastErrorKind: 'timeout',
+        dataStoreRefusal: null,
+        dataStorePath: null,
+      });
+    });
+
+    it('reports no data-store failure on web', async () => {
+      const host = await importHost();
+
+      await expect(host.serverDiagnostics()).resolves.toMatchObject({ dataStoreRefusal: null, dataStorePath: null });
+    });
+  });
+
+  describe('the actions', () => {
+    const actions = () => ({
+      dataStoreStartFresh: vi.fn(async () => ({ ok: true, setAside: 'cowork.db.set-aside-20261217T101509Z' })),
+      dataStoreUpgrade: vi.fn(async () => ({ running: true, port: 26866 })),
+      quitApp: vi.fn(async () => {}),
+    });
+
+    it('go to the shell that has all three', async () => {
+      const bridge = actions();
+      withBridge(bridge);
+      const host = await importHost();
+
+      expect(host.canRecoverDataStore()).toBe(true);
+      await expect(host.dataStoreStartFresh()).resolves.toEqual({ ok: true, setAside: 'cowork.db.set-aside-20261217T101509Z' });
+      await expect(host.dataStoreUpgrade()).resolves.toEqual({ running: true, port: 26866 });
+      await host.quitApp();
+      expect(bridge.dataStoreStartFresh).toHaveBeenCalledOnce();
+      expect(bridge.dataStoreUpgrade).toHaveBeenCalledOnce();
+      expect(bridge.quitApp).toHaveBeenCalledOnce();
+    });
+
+    it.each(['dataStoreStartFresh', 'dataStoreUpgrade', 'quitApp'] as const)('are not offered by a shell without %s, and call nothing', async (missing) => {
+      const bridge: Record<string, ReturnType<typeof vi.fn>> = actions();
+      delete bridge[missing];
+      withBridge(bridge);
+      const host = await importHost();
+
+      expect(host.canRecoverDataStore()).toBe(false);
+      await expect(host.dataStoreStartFresh()).resolves.toEqual({ ok: false, reason: 'not-a-data-store-failure' });
+      await expect(host.dataStoreUpgrade()).resolves.toEqual({ running: false, error: 'unsupported' });
+      await expect(host.quitApp()).resolves.toBeUndefined();
+      for (const call of Object.values(bridge)) expect(call).not.toHaveBeenCalled();
+    });
+
+    it('are not offered on web', async () => {
+      const host = await importHost();
+
+      expect(host.canRecoverDataStore()).toBe(false);
+      await expect(host.dataStoreStartFresh()).resolves.toEqual({ ok: false, reason: 'not-a-data-store-failure' });
+      await expect(host.dataStoreUpgrade()).resolves.toEqual({ running: false, error: 'unsupported' });
+    });
+  });
+});

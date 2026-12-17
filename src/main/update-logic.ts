@@ -760,13 +760,15 @@ export function startFailureMessage(input: {
   exitCode: number | null;
   spawnError: string | null;
   elapsedMs: number;
-  /* The server's own refusal line (serverStartRefusal), shown after an exit. */
+  /* The server's own refusal line (serverStartRefusal), shown after an exit.
+     A `data-store` start is an exit whose refusal line carries the code. */
   refusal?: string | null;
 }): string {
   switch (input.kind) {
     case 'spawn-error':
       return `The backend could not be launched: ${input.spawnError || 'unknown spawn error'}.`;
-    case 'exited': {
+    case 'exited':
+    case 'data-store': {
       const code = typeof input.exitCode === 'number' ? `code ${input.exitCode}` : 'no exit code';
       const exited = `The backend exited while starting up (${code}) after ${formatElapsed(input.elapsedMs)}.`;
       return input.refusal ? `${exited} ${input.refusal}` : exited;
