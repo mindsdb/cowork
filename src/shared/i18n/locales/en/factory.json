@@ -800,7 +800,7 @@
         "final": "Keep the folder at this path, since Cowork finds it there. You can’t change or clear the Library folder after you save it.",
         "save": "Save folder"
       },
-      "hint": "Cowork lists this folder’s Markdown files as pages and saves new pages here. It never commits or pushes the folder.",
+      "hint": "Cowork lists this folder’s Markdown files as pages and saves new pages here. It skips what the folder’s .gitignore and .coworkignore files name. It never commits or pushes the folder.",
       "look": "Look for new files",
       "looking": "Looking…",
       "listed": "{count, plural, =0 {No new files.} one {Listed # new file.} other {Listed # new files.}}",

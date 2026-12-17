@@ -17,7 +17,7 @@ import {
 
 const SETTING = {
   project_id: 'alpha', folder: '/Users/me/notes', saved_at: '2026-12-09T20:00:00Z',
-  listed_at: '2026-12-09T20:00:01Z', over_limit_at: null, over_limit: null, file_limit: 10_000, entry_limit: 200_000, project_page_files: [],
+  listed_at: '2026-12-09T20:00:01Z', over_limit_at: null, over_limit: null, file_limit: 50_000, entry_limit: 1_000_000, project_page_files: [],
 };
 const COUNTS = { unlisted_files: 0, unread_folders: 0 };
 const OVER_LIMIT_AT = '2026-12-09T21:00:00Z';
@@ -141,14 +141,14 @@ describe("the Library folder's answers", () => {
     expect(parseRefusal({ error: 'library_folder_agent_config' })).toEqual({ error: 'library_folder_agent_config' });
     expect(parseRefusal({ error: 'library_folder_in_use', project_name: 'auth', other: 1 }))
       .toEqual({ error: 'library_folder_in_use', project_name: 'auth' });
-    expect(parseRefusal({ error: 'library_folder_too_large', limit: 10_000 }))
-      .toEqual({ error: 'library_folder_too_large', limit: 10_000 });
+    expect(parseRefusal({ error: 'library_folder_too_large', limit: 50_000 }))
+      .toEqual({ error: 'library_folder_too_large', limit: 50_000 });
     expect(parseRefusal({ error: 'library_folder_file_exists', path: 'a.md' }))
       .toEqual({ error: 'library_folder_file_exists', path: 'a.md' });
     expect(parseRefusal({ error: 'library_folder_unreadable', path: 'a.md' })).toEqual({ error: 'library_folder_unreadable' });
     expect(parseRefusal({ error: 'library_folder_unwritable' })).toEqual({ error: 'library_folder_unwritable' });
-    expect(parseRefusal({ error: 'library_folder_too_many_entries', limit: 200_000 }))
-      .toEqual({ error: 'library_folder_too_many_entries', limit: 200_000 });
+    expect(parseRefusal({ error: 'library_folder_too_many_entries', limit: 1_000_000 }))
+      .toEqual({ error: 'library_folder_too_many_entries', limit: 1_000_000 });
     expect(parseRefusal({ error: 'library_folder_page_file_unkept', path: 'findings/b.md' }))
       .toEqual({ error: 'library_folder_page_file_unkept', path: 'findings/b.md' });
     expect(parseRefusal({ error: 'library_folder_images_read_only' })).toEqual({ error: 'library_folder_images_read_only' });

@@ -800,7 +800,7 @@
         "final": "Mantenha a pasta neste caminho, porque o Cowork a procura lá. Não é possível alterar nem remover a pasta da biblioteca depois de salvá-la.",
         "save": "Salvar pasta"
       },
-      "hint": "O Cowork lista os arquivos Markdown desta pasta como páginas e salva as novas páginas aqui. Ele nunca faz commit nem push da pasta.",
+      "hint": "O Cowork lista os arquivos Markdown desta pasta como páginas e salva as novas páginas aqui. Ele ignora o que os arquivos .gitignore e .coworkignore da pasta indicam. Ele nunca faz commit nem push da pasta.",
       "look": "Procurar arquivos novos",
       "looking": "Procurando…",
       "listed": "{count, plural, =0 {Nenhum arquivo novo.} one {# arquivo novo listado.} other {# arquivos novos listados.}}",
