@@ -1,0 +1,1 @@
+`GET /api/v1/factory/sessions/{session_id}/close-check` answers `closes_question`, true when End agent closes the agent's General work item: the agent is its Answer and has written its answer, or hands off in its chat. That End closes the work item as Done unless Close finds something else still open on it.

@@ -20,6 +20,7 @@ vi.mock('../../../platform/host', async (importOriginal) => ({
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const quiet: CloseCheck = {
   session_id: 's1', name: 'build-12', open_asks: [], running_turn: false, background_tasks: 0, recurring_crons: 0, pending_wakeups: 0,
+  closes_question: false,
 };
 let checks: Record<string, () => Response>;
 
@@ -54,6 +55,27 @@ describe("End agent's confirm", () => {
     expect(dialog.queryByText(/build-12/)).toBeNull();
     expect(dialog.queryByText(/open ask/)).toBeNull();
     expect(dialog.queryByText(/mid-turn|still running|still pending/)).toBeNull();
+  });
+
+  /* A General work item's Answer that has answered: the sidecar's close
+     check says the End closes the question, so the confirm says so in place
+     of the work item going on. */
+  it("says the End of an Answer that has answered closes the question, in place of the work item going on", async () => {
+    checks.s1 = () => json({ ...quiet, name: 'answer-12', closes_question: true });
+    const { dialog } = await shown('s1', 'Answer', 'answer-12');
+    expect(dialog.getByText('The question closes too, unless something else on the work item is still open.')).toBeVisible();
+    expect(dialog.queryByText(/keeps going/)).toBeNull();
+  });
+
+  it("keeps the work item going for an Answer that hasn't answered, and for a sidecar that sends no closes_question", async () => {
+    const { closes_question: _omitted, ...older } = quiet;
+    for (const body of [{ ...quiet, name: 'answer-12' }, { ...older, name: 'answer-12' }]) {
+      checks.s1 = () => json(body);
+      const { view, dialog } = await shown('s1', 'Answer', 'answer-12');
+      expect(dialog.getByText(/^The work item keeps going\. You can start a new Answer from its page\./)).toBeVisible();
+      expect(dialog.queryByText(/question closes/)).toBeNull();
+      view.unmount();
+    }
   });
 
   it("names an open ask, a running turn by the agent's handle, the background tasks and a recurring wakeup", async () => {

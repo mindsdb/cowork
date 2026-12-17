@@ -1,6 +1,8 @@
 /*
  * End agent's confirm: the agent stops now without writing a note, its open
- * asks close, and its findings stay on its work item. A coordinator has no
+ * asks close, and its findings stay on its work item. The End of a General
+ * work item's Answer that has answered closes the question too, as the close
+ * check's `closes_question` says. A coordinator has no
  * work item, so its confirm says its project's work items go on. The close check names
  * what is still open on it, and the end sends the ids of the asks it named,
  * so the sidecar refuses an end whose asks changed behind the confirm. The
@@ -93,7 +95,8 @@ export function EndAgentBody({ name, handle, check: { load, reload }, changed, c
   return <div className="grid gap-2">
     {changed && <p role="status" className="m-0">{t('end.changed')}</p>}
     <p className="m-0">{stops}</p>
-    <p className="m-0">{coordinator ? t('end.coordinatorKeepsGoing') : runAgain ? t('end.runsAgain', { name }) : t('end.keepsGoing', { name })}</p>
+    <p className="m-0">{coordinator ? t('end.coordinatorKeepsGoing') : runAgain ? t('end.runsAgain', { name })
+      : check?.closes_question ? t('end.closesQuestion') : t('end.keepsGoing', { name })}</p>
     {load.state === 'loading' && <p role="status" className="m-0 text-ink-3">{t('end.checking')}</p>}
     {load.state === 'failed' && <div className="flex flex-wrap items-center gap-2">
       <p className="m-0 text-ink-3">{t('end.checkFailed', { name })}</p>
