@@ -60,6 +60,7 @@ const clonedRow: ProjectResource = {
 };
 const noAccount = { connections: [], repository_connections: { [clonedRow.id]: null }, linear_team: null };
 const props = { storeKey: 'alex', embedded: true, initialProjectId: general.id };
+const SMALL_FIX = 'Fix slugify in sample.py so that python3 -m unittest passes.';
 const harnessDefault = {
   prefill: { harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false, mode: 'manual' },
   prefill_source: 'harness_default',
@@ -94,7 +95,10 @@ const holding = (...rows: [project: { id: string }, resource: ProjectResource][]
 const card = () => screen.findByRole('region', { name: t('trySample.title') });
 const noCard = () => expect(screen.queryByRole('region', { name: t('trySample.title') })).toBeNull();
 const tryIt = async () => userEvent.click(within(await card()).getByRole('button', { name: t('trySample.button') }));
-const openSample = () => screen.findByRole('button', { name: t('trySample.open') });
+/* The line under the examples' title that names the project they run in. */
+const runsIn = (project: string) => t('trySample.examples.runsIn', { project });
+/* The box is on the sample project, as an example's pick leaves it. */
+const onTheSample = (name = 'factory-sample') => waitFor(() => expect(screen.getByTestId('project')).toHaveTextContent(name));
 const examples = () => screen.findByRole('region', { name: t('trySample.examples.title') });
 const noExamples = () => expect(screen.queryByRole('region', { name: t('trySample.examples.title') })).toBeNull();
 const pickExample = async (label: string) => userEvent.click(within(await examples()).getByRole('button', { name: label }));
@@ -127,9 +131,9 @@ describe('Try it', () => {
     api.projects.mockReturnValue(new Promise(done => { answer = done; }));
     render(<FactoryStartBox {...props} projects={[general, sample]} />);
     noCard();
-    expect(screen.queryByRole('button', { name: t('trySample.open') })).toBeNull();
+    noExamples();
     answer({ items: [{ id: sample.id, resources: [clonedRow] }] });
-    expect(await openSample()).toBeVisible();
+    expect(await examples()).toBeVisible();
     noCard();
   });
 
@@ -199,8 +203,8 @@ describe('Try it', () => {
     await tryIt();
     await userEvent.type(description(), 'My own work');
     finish();
-    // The new project exists, so Open takes the card's place.
-    expect(await openSample()).toBeEnabled();
+    // The new project exists, so the examples take the card's place.
+    expect(await examples()).toBeVisible();
     noCard();
     expect(api.createProject).toHaveBeenCalledOnce();
     expect(description()).toHaveValue('My own work');
@@ -223,8 +227,8 @@ describe('Try it', () => {
     await act(() => new Promise(resolve => setTimeout(resolve, 0)));
     noCard();
     view.rerender(<FactoryStartBox {...props} projects={[general, sample]} projectsLoaded />);
-    await userEvent.click(await openSample());
-    await examples();
+    await pickExample('Fix a small bug');
+    await onTheSample();
     noCard();
     expect(api.createProject).not.toHaveBeenCalled();
   });
@@ -282,8 +286,8 @@ describe('Try it', () => {
       holding([sample, clonedRow]);
       api.cloneResource.mockResolvedValue(clonedRow);
       render(<FactoryStartBox {...props} projects={[general, sample]} />);
-      await userEvent.click(await openSample());
-      await examples();
+      await pickExample('Fix a small bug');
+      await onTheSample();
     };
 
     it('is the only one on github.com, given to a new project so its agents reach GitHub with it, and the card names it', async () => {
@@ -418,19 +422,23 @@ describe('Try it', () => {
   });
 });
 
-describe('Open the sample project', () => {
-  it('takes the place of Try it on another project, picks the sample, and keeps the text the user wrote', async () => {
+describe('the starter examples on another project', () => {
+  it('show under the box, name the sample project, and a pick moves the box there and fills it', async () => {
     holding([sample, clonedRow]);
     api.cloneResource.mockResolvedValue(clonedRow);
     render(<FactoryStartBox {...props} projects={[general, sample]} />);
-    const open = await openSample();
+    const list = await examples();
+    expect(within(list).getAllByRole('button')).toHaveLength(5);
+    expect(list).toHaveTextContent(runsIn('factory-sample'));
     noCard();
-    noExamples();
+    expect(screen.getByTestId('project')).toHaveTextContent('general');
     await userEvent.type(description(), 'My own work');
-    await userEvent.click(open);
-    expect(await examples()).toBeVisible();
-    expect(screen.getByTestId('project')).toHaveTextContent('factory-sample');
-    expect(description()).toHaveValue('My own work');
+    await pickExample('Fix a small bug');
+    await onTheSample();
+    expect(description()).toHaveValue(SMALL_FIX);
+    expect(kind()).toHaveTextContent('Small fix');
+    // On the sample project, the line has nothing to name.
+    expect(screen.queryByText(runsIn('factory-sample'))).toBeNull();
     // The sidecar clones a removed checkout back, and answers one still there as it is.
     expect(api.cloneResource).toHaveBeenCalledExactlyOnceWith({
       id: expect.stringMatching(/^factory-sample-[0-9a-f]{8}$/), source_url: 'https://github.com/mindsdb/factory-sample', parent_path: '/Users/alex', update_existing: true,
@@ -439,90 +447,119 @@ describe('Open the sample project', () => {
     expect(createStartWorkItem).not.toHaveBeenCalled();
   });
 
+  it('start in the sample project, never in the project the box was on', async () => {
+    holding([sample, clonedRow]);
+    api.cloneResource.mockResolvedValue(clonedRow);
+    vi.mocked(createStartWorkItem).mockReturnValue(new Promise(() => {}));
+    render(<FactoryStartBox {...props} projects={[general, sample]} />);
+    await pickExample('Fix a small bug');
+    await onTheSample();
+    const start = screen.getByRole('button', { name: /^Start/ });
+    await waitFor(() => expectTurnedOn(start));
+    await userEvent.click(start);
+    await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledOnce());
+    expect(vi.mocked(createStartWorkItem).mock.calls[0][0]).toMatchObject({ text: SMALL_FIX, project_id: sample.id });
+  });
+
   it.each([
     ['C:\\Users\\alex\\factory-sample'],
     ['C:\\Users\\alex\\factory-sample\\'],
-  ])('brings back a Windows checkout, %s, in its own folder', async checkout => {
+  ])('bring back a Windows checkout, %s, in its own folder', async checkout => {
     holding([sample, { ...clonedRow, local_path: checkout }]);
     api.cloneResource.mockResolvedValue(clonedRow);
     render(<FactoryStartBox {...props} projects={[general, sample]} />);
-    await userEvent.click(await openSample());
-    await examples();
+    await pickExample('Fix a small bug');
+    await onTheSample();
     expect(api.cloneResource).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ parent_path: 'C:\\Users\\alex' }));
   });
 
-  it('stays on the project the user switched to while the sample comes back', async () => {
+  it('stay on the project the user switched to while the sample comes back, and keep the line naming the sample', async () => {
     const work = { id: 'work-id', name: 'work' };
     holding([sample, clonedRow]);
     const finish = deferClone();
     render(<FactoryStartBox {...props} projects={[general, sample, work]} />);
-    await userEvent.click(await openSample());
+    await pickExample('Fix a small bug');
     await switchProject(work.id);
+    expect(waitLine()).not.toBeNull();
     finish();
-    await waitFor(() => expect(screen.getByRole('button', { name: t('trySample.open') })).toBeEnabled());
+    await setUpDone();
     expect(screen.getByTestId('project')).toHaveTextContent('work');
-    noExamples();
+    expect(description()).toHaveValue('');
+    expect(await examples()).toHaveTextContent(runsIn('factory-sample'));
   });
 
-  it('moves focus into the text once it picks the sample', async () => {
+  it('move focus into the text once a pick fills the box', async () => {
     holding([sample, clonedRow]);
     api.cloneResource.mockResolvedValue(clonedRow);
     render(<FactoryStartBox {...props} projects={[general, sample]} />);
-    await userEvent.click(await openSample());
-    await examples();
+    await pickExample('Debug a failing test');
+    await waitFor(() => expect(kind()).toHaveTextContent('Debug'));
     expect(description()).toHaveFocus();
   });
 
-  it('finds the sample by its repository: a renamed project counts, and one that only has the name does not', async () => {
+  it('find the sample by its repository: a renamed project counts and is named, and one that only has the name does not', async () => {
     const renamed = { id: 'renamed-id', name: 'my first agent' };
     holding([sample, { ...clonedRow, source_url: 'https://github.com/alex/factory-sample' }],
       [renamed, { ...clonedRow, source_url: 'git@github.com:mindsdb/factory-sample.git' }]);
     api.cloneResource.mockResolvedValue(clonedRow);
     render(<FactoryStartBox {...props} projects={[general, sample, renamed]} />);
-    await userEvent.click(await openSample());
-    await examples();
-    expect(screen.getByTestId('project')).toHaveTextContent('my first agent');
+    expect(await examples()).toHaveTextContent(runsIn('my first agent'));
+    await pickExample('Add a feature');
+    await onTheSample('my first agent');
   });
 
-  it('opens the project named for the sample before another that holds it', async () => {
+  it('run in the project named for the sample before another that holds it', async () => {
     const work = { id: 'work-id', name: 'work' };
     holding([work, clonedRow], [sample, clonedRow]);
     api.cloneResource.mockResolvedValue(clonedRow);
     render(<FactoryStartBox {...props} projects={[general, work, sample]} />);
-    await userEvent.click(await openSample());
-    await examples();
-    expect(screen.getByTestId('project')).toHaveTextContent('factory-sample');
+    expect(await examples()).toHaveTextContent(runsIn('factory-sample'));
+    await pickExample('Add a feature');
+    await onTheSample();
   });
 
-  it('leaves a sample checkout under another folder name as it is', async () => {
+  it('run in the project the line names, when two projects hold the sample', async () => {
+    const second = { id: 'second-id', name: 'factory-sample-2' };
+    holding([sample, clonedRow], [second, { ...clonedRow, local_path: '/Users/alex/demo/factory-sample' }]);
+    api.cloneResource.mockResolvedValue(clonedRow);
+    render(<FactoryStartBox {...props} projects={[general, second, sample]} />);
+    expect(await examples()).toHaveTextContent(runsIn('factory-sample-2'));
+    await pickExample('Add a feature');
+    await onTheSample('factory-sample-2');
+    expect(api.cloneResource).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ parent_path: '/Users/alex/demo' }));
+  });
+
+  it('leave a sample checkout under another folder name as it is', async () => {
     holding([sample, { ...clonedRow, local_path: '/Users/alex/code/my-sample' }]);
     render(<FactoryStartBox {...props} projects={[general, sample]} />);
-    await userEvent.click(await openSample());
-    await examples();
+    await pickExample('Fix a small bug');
+    await onTheSample();
     expect(api.cloneResource).not.toHaveBeenCalled();
     expect(api.createProject).not.toHaveBeenCalled();
   });
 
-  it('stays on the user\'s project when other files took the sample\'s folder, and says why', async () => {
+  it('keep the box on the user\'s project when other files took the sample\'s folder, and say why', async () => {
     holding([sample, clonedRow]);
     api.cloneResource.mockRejectedValue(new Error('/Users/alex/factory-sample already exists. Choose another folder'));
     render(<FactoryStartBox {...props} projects={[general, sample]} />);
-    await userEvent.click(await openSample());
-    const alert = await screen.findByRole('alert');
+    await userEvent.type(description(), 'My own work');
+    await pickExample('Fix a small bug');
+    const alert = await within(await examples()).findByRole('alert');
     expect(alert).toHaveTextContent(t('trySample.openFailed'));
     expect(alert).toHaveTextContent('/Users/alex/factory-sample already exists. Choose another folder');
     expect(screen.getByTestId('project')).toHaveTextContent('general');
-    expect(await openSample()).toBeEnabled();
+    expect(description()).toHaveValue('My own work');
+    expect(within(await examples()).getAllByRole('button')).toHaveLength(5);
   });
 
-  it('gives way to Try it when the sample project is deleted', async () => {
+  it('give way to Try it when the sample project is deleted', async () => {
     holding([sample, clonedRow]);
     const view = render(<FactoryStartBox {...props} projects={[general, sample]} />);
-    await openSample();
+    await examples();
     holding();
     view.rerender(<FactoryStartBox {...props} projects={[general]} />);
     expect(await card()).toBeVisible();
-    expect(screen.queryByRole('button', { name: t('trySample.open') })).toBeNull();
+    noExamples();
   });
 });
 
@@ -547,12 +584,12 @@ describe('the starter examples', () => {
     expect(host.launch).not.toHaveBeenCalled();
   });
 
-  it('lists the five alone once the sample is picked, with no card and no button to open it', async () => {
+  it('lists the five alone once the sample is picked, with no card and no line naming the project', async () => {
     holding([sample, clonedRow]);
     render(<FactoryStartBox {...onSample} projects={[general, sample]} />);
     expect(within(await examples()).getAllByRole('button')).toHaveLength(5);
     noCard();
-    expect(screen.queryByRole('button', { name: t('trySample.open') })).toBeNull();
+    expect(screen.queryByText(runsIn('factory-sample'))).toBeNull();
   });
 
   it('clones back the picked project\'s own checkout, when two projects hold the sample', async () => {
@@ -601,20 +638,18 @@ describe('the starter examples', () => {
     expect(screen.getByTestId('project')).toHaveTextContent('factory-sample');
   });
 
-  it('stays on the project the user switched to while the sample comes back, and says why Open is off meanwhile', async () => {
+  it('stays on the project the user switched to while the sample comes back, and says the sample is on its way meanwhile', async () => {
     holding([sample, clonedRow]);
     const finish = deferClone();
     render(<FactoryStartBox {...onSample} projects={[general, sample]} />);
     await pickExample('Add a feature');
     await switchProject(general.id);
-    expect(await openSample()).toBeDisabled();
+    expect(await examples()).toHaveTextContent(runsIn('factory-sample'));
     expect(waitLine()).not.toBeNull();
     finish();
     await setUpDone();
-    expect(await openSample()).toBeEnabled();
     expect(screen.getByTestId('project')).toHaveTextContent('general');
     expect(description()).toHaveValue('');
-    noExamples();
   });
 
   it('moves focus into the text once it fills the box', async () => {

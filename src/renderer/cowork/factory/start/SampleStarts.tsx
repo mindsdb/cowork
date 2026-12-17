@@ -1,8 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from '../../../lib/i18n';
-import Ico from '../../components/Icons';
 import TaskModeSamples from '../../components/taskmodes/TaskModeSamples';
-import Button from '../../components/ui/Button';
 import {
   findSampleProjects, setUpSampleProject, type ProjectChoice, type SampleAccounts, type SampleGitHubAccount,
 } from './sampleProject';
@@ -10,8 +8,8 @@ import { SMALL_FIX_EXAMPLE, STARTER_EXAMPLES, type StarterExample } from './star
 import { SampleAccount, SampleError, TrySample, type TryState } from './TrySample';
 
 /** What a click here does to the Start box once the sample is set up, which
- *  can wait on a fetch from GitHub: it picks the sample project, or fills the
- *  box with an example on it. It answers whether it changed the box. It leaves
+ *  can wait on a fetch from GitHub: it fills the box with an example on the
+ *  sample project. It answers whether it changed the box. It leaves
  *  the box as it is when the draft changed after the click, as when the user
  *  typed or picked another project, and while a start is under way. */
 export type AfterSampleSetUp = (projectId: string) => boolean;
@@ -20,8 +18,6 @@ export interface SampleStartsProps {
   projects: readonly ProjectChoice[];
   /** The project the Start box has picked. */
   pickedId: string | null;
-  /** Takes the Start box's draft at a click on "Open the sample project". */
-  onOpen: () => AfterSampleSetUp;
   /** Takes the Start box's draft at a click on Try it or an example. */
   onExample: (example: StarterExample) => AfterSampleSetUp;
 }
@@ -60,9 +56,10 @@ function namedAccount(named: SampleGitHubAccount | null, { given, held }: Sample
 }
 
 /** What the Start box offers under it on the sample repository: Try it until a
- *  sample project exists, then a button that picks that project, and the
- *  starter examples while it is picked. None of them starts work. */
-export function SampleStarts({ projects, pickedId, onOpen, onExample }: SampleStartsProps) {
+ *  sample project exists, then the starter examples, whatever project the box
+ *  has picked. An example moves the box to the sample project. None of them
+ *  starts work. */
+export function SampleStarts({ projects, pickedId, onExample }: SampleStartsProps) {
   const { t } = useTranslation('factory');
   const [ids, setIds] = useSampleProjectIds(projects);
   const [state, setState] = useState<TryState>({ step: 'idle' });
@@ -92,27 +89,23 @@ export function SampleStarts({ projects, pickedId, onOpen, onExample }: SampleSt
   }
   const working = state.step === 'working';
   const failed = state.step === 'failed' && <SampleError title={t('trySample.openFailed')} reason={state.reason} />;
-  if (pickedId === null || !ids.includes(pickedId)) {
-    /* While a set-up runs, as one an example started before a switch to
-       another project, the line says why the button is off. */
-    return <div className="factory-sample-open">
-      <Button size="sm" disabled={working} onClick={() => void setUp(projects, onOpen(), { step: 'idle' })}>
-        <span className="factory-sample-open__icon" aria-hidden="true">{Ico.flask(14)}</span>{t('trySample.open')}
-      </Button>
-      <WaitLine working={working} />
-      {failed}
-    </div>;
-  }
+  /* The examples run in the picked project when it holds the sample, and
+     otherwise in the first project that does, named ones first, which the line
+     under the title names. */
+  const onSample = pickedId !== null && ids.includes(pickedId);
+  const runsIn = onSample ? pickedId : ids[0];
+  const runsInName = onSample ? null : projects.find(row => row.id === runsIn)?.name ?? null;
   const samples = STARTER_EXAMPLES.map(example => ({ label: t(example.label), prompt: t(example.task), example }));
   return <>
     {state.step === 'ready' && <TrySample state={state} account={attached?.label} />}
     <section className="factory-examples" aria-labelledby={titleId}>
       <b id={titleId}>{t('trySample.examples.title')}</b>
+      {runsInName && <p className="factory-examples__project">{t('trySample.examples.runsIn', { project: runsInName })}</p>}
       {state.step !== 'ready' && attached && <SampleAccount className="factory-examples__account" account={attached.label} />}
       <TaskModeSamples className="" mode={{ samplesVariant: 'rows', samples }} onPick={(prompt: string) => {
         const picked = samples.find(sample => sample.prompt === prompt);
-        /* The picked project alone, so its own checkout comes back if it was removed. */
-        if (picked) void setUp(projects.filter(row => row.id === pickedId), onExample(picked.example), { step: 'idle' });
+        /* That project alone, so its own checkout comes back if it was removed. */
+        if (picked) void setUp(projects.filter(row => row.id === runsIn), onExample(picked.example), { step: 'idle' });
       }} />
       <WaitLine working={working} />
       {failed}
