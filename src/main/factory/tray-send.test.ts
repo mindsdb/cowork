@@ -51,13 +51,17 @@ import {
 } from './tray-send';
 
 /* The input box's text for Cowork's writes since its last Enter, as Claude
-   Code draws them: typed words as they are, and each paste as its
-   placeholder with its line breaks. */
+   Code draws them: typed words as they are, a pasted path to an image file
+   as the image it attached, and each other paste as its placeholder with its
+   line breaks. */
 function boxText(written: readonly string[]): string {
   let pastes = 0;
+  let images = 0;
   return written.slice(written.lastIndexOf('\r') + 1).map((data) => {
     if (!data.startsWith(PASTE_START)) return data;
-    const breaks = data.slice(PASTE_START.length, -PASTE_END.length).split('\n').length - 1;
+    const inside = data.slice(PASTE_START.length, -PASTE_END.length);
+    if (/^'[^'\n]*\.png'$/u.test(inside)) return `[Image #${++images}]`;
+    const breaks = inside.split('\n').length - 1;
     pastes += 1;
     return `[Pasted text #${pastes}${breaks > 0 ? ` +${breaks} lines` : ''}]`;
   }).join('');

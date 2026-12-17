@@ -938,6 +938,15 @@ const MARK_MIN_CHARS = 16;
 /* Claude Code's placeholder for a pasted part in the input box, with the line
    breaks the part holds. */
 const PASTED_PLACEHOLDER = /\[Pasted text #\d+(?: \+(\d+) lines)?\]/gu;
+/* Claude Code's placeholder for a pasted path to an image file, which it
+   attaches to the prompt in place of the path's text. */
+const IMAGE_PLACEHOLDER = /\[Image #\d+\]/gu;
+/* A pasted part that names one image file, as a Chat send's image path
+   (terminal-typing's withImagePathsPasted), which the box can show as
+   IMAGE_PLACEHOLDER. */
+const IMAGE_PATH_PASTE = /^'[^'\n]*(?:'\\''[^'\n]*)*\.(?:png|jpe?g|gif|webp)'$/iu;
+/* Either placeholder, the paste's in its first form with its line count. */
+const BOX_PLACEHOLDER = new RegExp(`${PASTED_PLACEHOLDER.source}|${IMAGE_PLACEHOLDER.source}`, 'gu');
 /* A bracketed token on one row of the box that starts as the paste
    placeholder does, and the placeholder's whole token. */
 const PASTED_TOKEN = /\[Pasted\b[^\]\n]*\]/gu;
@@ -1337,18 +1346,23 @@ function placeholderCode(breaks: number): string {
   return `\u0001${breaks}\u0002`;
 }
 
+/* An image placeholder's code, which no paste placeholder's code holds. */
+const IMAGE_CODE = '\u0003';
+
 function boxCodeOf(text: string): string {
   let code = '';
   let from = 0;
-  for (const match of text.matchAll(PASTED_PLACEHOLDER)) {
-    code += boxCharsOf(text.slice(from, match.index)) + placeholderCode(Number(match[1] ?? 0));
+  for (const match of text.matchAll(BOX_PLACEHOLDER)) {
+    const shown = match[0].startsWith('[Image') ? IMAGE_CODE : placeholderCode(Number(match[1] ?? 0));
+    code += boxCharsOf(text.slice(from, match.index)) + shown;
     from = match.index + match[0].length;
   }
   return code + boxCharsOf(text.slice(from));
 }
 
 /* A written part as the box can show it: its text's characters
-   (boxCharsOf), and for a pasted part its placeholder's code too. */
+   (boxCharsOf), and for a pasted part its placeholder's code too, the image
+   placeholder's for a pasted image path. */
 interface ShownPart {
   readonly inline: string;
   readonly placeholder: string | null;
@@ -1357,7 +1371,8 @@ interface ShownPart {
 function shownParts(written: readonly ScreenMessagePart[]): ShownPart[] {
   return written.map((part) => ({
     inline: boxCharsOf(part.text),
-    placeholder: part.kind === 'pasted' ? placeholderCode(part.text.split('\n').length - 1) : null,
+    placeholder: part.kind !== 'pasted' ? null
+      : IMAGE_PATH_PASTE.test(part.text) ? IMAGE_CODE : placeholderCode(part.text.split('\n').length - 1),
   }));
 }
 
