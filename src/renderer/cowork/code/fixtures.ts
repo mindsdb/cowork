@@ -306,6 +306,8 @@ function fixtureState(name: string) {
         risk: 'This command can execute package scripts in the task workspace.',
         scope: 'task',
         allow_session: true,
+        session_rule: 'npm test',
+        session_warning: 'editable_scripts',
       },
     });
     events = BASE_EVENTS.slice(0, 7);

@@ -44,6 +44,13 @@
 .code-decision-tray__question { margin: 0; color: var(--ink); font: 600 13px/1.4 var(--font-sans); overflow-wrap: anywhere; }
 /* The command or patch under review: mono, capped at about eight lines, scrolling inside its own well. */
 .code-decision-tray__detail { max-height: calc(11px * 1.5 * 8 + 16px); margin: 8px 0 0; padding: 8px 10px; overflow: auto; overscroll-behavior: contain; border-radius: var(--r-lg); background: var(--surface-2); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; font: 11px/1.5 var(--font-mono); }
+.code-decision-tray__rule { margin: 8px 0 0; color: var(--ink-2); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.code-decision-tray__rule code { font: 11px/1.4 var(--font-mono); color: var(--ink); }
+.code-decision-tray__warning { margin: 4px 0 0; color: var(--danger); font-size: 12px; line-height: 1.4; }
+.code-decision-tray__grant { margin: 8px 0 0; color: var(--ink-2); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.code-decision-tray__grant p { margin: 0; }
+.code-decision-tray__grant ul { margin: 4px 0 0; padding-left: 16px; max-height: calc(12px * 1.4 * 8); overflow: auto; overscroll-behavior: contain; }
+.code-decision-tray__grant code { font: 11px/1.4 var(--font-mono); color: var(--ink); }
 .code-decision-tray__actions { margin-top: 10px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 /* When a tall decision scrolls, its actions stay on the visible edge above the
    composer; the row's own padding covers content passing beneath it. Sticky

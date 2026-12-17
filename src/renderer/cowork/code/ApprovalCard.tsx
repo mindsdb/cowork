@@ -1,3 +1,4 @@
+import { useId, useState } from 'react';
 import Ico from '../components/Icons';
 import type { ActionSpec } from '../components/ui/ActionBar';
 import type { ApprovalDecision, PendingApproval } from './api';
@@ -18,7 +19,11 @@ const KINDS: Record<string, { key: string; icon: () => React.ReactNode }> = {
 /**
  * Three answers of rising commitment, all visible: Deny (ghost, Escape),
  * Always allow (outlined, only when the engine offers a session amendment),
- * Allow once (filled, Enter).
+ * Allow once (filled, Enter). Always allow names the words it keeps, and when
+ * they cover any code its first click arms it and a second click sends it.
+ * The card shows what a click grants (`approval.grant`): the files a file
+ * change writes and the folder it asks to write under, and the paths and
+ * network an access request asks for.
  */
 export function ApprovalCard({
   approval,
@@ -31,10 +36,25 @@ export function ApprovalCard({
 }) {
   const { t } = useTranslation('code');
   const kind = KINDS[approval.kind];
+  const warningId = useId();
+  // The approval whose Always allow takes one more click: a new approval starts unarmed.
+  const [armedId, setArmedId] = useState<string | null>(null);
+  const armed = armedId === approval.id;
   const decide = (decision: ApprovalDecision) => { if (!busy) onDecision(decision); };
   const deny: ActionSpec = { label: t('approval.deny'), disabled: busy, shortcut: 'Escape', onClick: () => decide('deny') };
-  const always: ActionSpec | null = approval.allow_session
-    ? { label: t('approval.alwaysAllow'), disabled: busy, tooltip: t('approval.alwaysAllowTooltip'), onClick: () => decide('approve_session') }
+  const grant = approval.grant;
+  const files = grant?.files ?? [];
+  const rule = approval.allow_session ? approval.session_rule : null;
+  const warning = rule ? approval.session_warning : null;
+  const always: ActionSpec | null = rule
+    ? {
+      label: armed ? `${t('approval.alwaysAllow')} · ${t('approval.confirm')}` : t('approval.alwaysAllow'),
+      disabled: busy,
+      tone: armed ? 'danger' : 'default',
+      tooltip: t('approval.alwaysAllowTooltip'),
+      describedBy: warning ? warningId : undefined,
+      onClick: () => { if (warning && !armed) setArmedId(approval.id); else decide('approve_session'); },
+    }
     : null;
   return (
     <DecisionTray
@@ -56,6 +76,32 @@ export function ApprovalCard({
     >
       <h2 className="code-decision-tray__question">{(kind && t(`approval.kinds.${kind.key}.question`)) || approval.title || t('approval.fallbackQuestion')}</h2>
       {approval.detail && <pre className="code-decision-tray__detail">{approval.detail}</pre>}
+      {files.length > 0 && (
+        <div className="code-decision-tray__grant">
+          <p>{t('approval.grant.files')}</p>
+          <ul>{files.map((file, index) => <li key={`${index}:${file.path}`}>{t(`approval.grant.change.${file.kind}`)} <code>{file.path}</code></li>)}</ul>
+        </div>
+      )}
+      {grant?.write_root && <p className="code-decision-tray__grant">{t('approval.grant.writeRoot')} <code>{grant.write_root}</code></p>}
+      {grant && (grant.network || grant.paths.length > 0) && (
+        <div className="code-decision-tray__grant">
+          <p>{t('approval.grant.paths')}</p>
+          <ul>
+            {grant.network && <li>{t('approval.grant.network')}</li>}
+            {grant.paths.map((path, index) => (
+              <li key={`${index}:${path.access}:${path.path}`}>{t(`approval.grant.access.${path.access}`)} <code>{path.path}</code></li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {grant?.other && (
+        <div className="code-decision-tray__grant">
+          <p>{t('approval.grant.other')}</p>
+          <pre className="code-decision-tray__detail">{grant.other}</pre>
+        </div>
+      )}
+      {rule && <p className="code-decision-tray__rule">{t('approval.alwaysAllowKeeps')} <code>{rule}</code></p>}
+      {warning && <p id={warningId} className="code-decision-tray__warning">{t(`approval.warnings.${warning}`)}</p>}
     </DecisionTray>
   );
 }
