@@ -35,6 +35,9 @@ import { createAgentStops, type ClaudeAgentRead, type StopTerminal } from './age
 import { createTypingTurns } from './tray-send';
 
 const BASE_COMMIT = 'deef3b995948200989c9f5a6f6cff949d9368514';
+/* The head column, captured at the pushed commit after the last change to
+   the rule. A later change to the rule captures a new one beside it. */
+const HEAD_COMMIT = '49205699b1aac153e095362f4ec4d0a84f3e5b70';
 const SESSION = 'coordinator-1';
 const CONVERSATION = 'conversation';
 
@@ -131,10 +134,13 @@ describe('the wrap-up text into a Claude Code tab, both ways', () => {
       writeFileSync(process.env.WRAP_UP_TYPING_BOTH_WAYS_OUT, `${JSON.stringify({ commit: process.env.WRAP_UP_TYPING_BOTH_WAYS_COMMIT, outcomes: head }, null, 1)}\n`);
       return;
     }
-    const fixture: { commit: string; outcomes: Outcome[] } = JSON.parse(
-      readFileSync(join(__dirname, '__fixtures__', `wrap-up-typing-both-ways-${BASE_COMMIT.slice(0, 9)}.json`), 'utf8'),
+    const column = (commit: string): { commit: string; outcomes: Outcome[] } => JSON.parse(
+      readFileSync(join(__dirname, '__fixtures__', `wrap-up-typing-both-ways-${commit.slice(0, 9)}.json`), 'utf8'),
     );
+    const fixture = column(BASE_COMMIT);
     expect(fixture.commit).toBe(BASE_COMMIT);
+    /* The rule changed since the recorded head column: capture it again at the new commit. */
+    expect(head).toEqual(column(HEAD_COMMIT).outcomes);
     const base = new Map(fixture.outcomes.map(outcome => [outcome.cell, outcome]));
     expect(head.map(outcome => outcome.cell)).toEqual([...base.keys()]);
     const changed = head.filter(outcome => JSON.stringify(outcome) !== JSON.stringify(base.get(outcome.cell))).map(outcome => outcome.cell);
