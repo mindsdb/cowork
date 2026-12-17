@@ -423,6 +423,14 @@ describe('the account\'s sign-up entry', () => {
     expect(takeAccountEntry()).toMatchObject({ start: 'make', campaign: 'spring.launch~2', via: 'account' });
   });
 
+  it('replaces a link from the same page with another campaign', () => {
+    window.history.replaceState(null, '', '/?from=site&usecase=slides&start=make&campaign=someone-else');
+    captureConsoleHandoff();
+    firstVisitWith(SLIDES);
+    expect(takeConsoleHandoff()).toBeNull();
+    expect(takeAccountEntry()).toMatchObject({ start: 'make', campaign: 'spring.launch~2', via: 'account' });
+  });
+
   it('leaves a website link alone for an account without an entry, and on a later visit', () => {
     window.history.replaceState(null, '', '/?from=site&usecase=slides&start=improve');
     captureConsoleHandoff();
