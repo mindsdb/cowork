@@ -766,6 +766,7 @@
       "loading": "Caricamento delle cartelle aggiuntive…",
       "loadFailed": "Impossibile caricare le cartelle aggiuntive di questo progetto.",
       "add": "Aggiungi cartella aggiuntiva",
+      "save": "Salva cartelle aggiuntive",
       "remove": "Rimuovi",
       "addAnyway": "Aggiungi comunque",
       "dontAdd": "Non aggiungere",
@@ -791,6 +792,14 @@
       "dataFolder": "Cartella: cartella dei dati di Cowork",
       "folder": "Cartella: {path}",
       "change": "Cambia cartella…",
+      "save": "Salva cartella…",
+      "final": "Non puoi cambiare né rimuovere la cartella della libreria dopo averla salvata.",
+      "confirm": {
+        "title": "Salvare questa cartella della libreria?",
+        "message": "Cowork copia le pagine di questo progetto in {path}, mostra i file Markdown già presenti come pagine e salva lì le nuove pagine.",
+        "final": "Lascia la cartella in questo percorso, perché è lì che Cowork la trova. Non puoi cambiare né rimuovere la cartella della libreria dopo averla salvata.",
+        "save": "Salva cartella"
+      },
       "hint": "Cowork mostra i file Markdown di questa cartella come pagine e salva qui le nuove pagine. Non esegue mai commit né push della cartella.",
       "look": "Cerca nuovi file",
       "looking": "Ricerca…",
