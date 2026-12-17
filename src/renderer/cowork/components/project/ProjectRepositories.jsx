@@ -225,7 +225,7 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
             } : undefined}
           />
           {/* Editing kinds suspends this dialog, so it waits for a running clone. */}
-          {onOpenProjectKinds && <FactoryProjectKindsRow projectId={project.id} onEdit={onOpenProjectKinds} disabled={saving || cloning} pendingExtraFoldersRef={pendingExtraFoldersRef} pendingLibraryFolderRef={pendingLibraryFolderRef} sharedContext={sharedContext} />}
+          {onOpenProjectKinds && <FactoryProjectKindsRow projectId={project.id} projectName={project.name} onEdit={onOpenProjectKinds} disabled={saving || cloning} pendingExtraFoldersRef={pendingExtraFoldersRef} pendingLibraryFolderRef={pendingLibraryFolderRef} sharedContext={sharedContext} />}
           {missingBranch.length > 0 && (
             <p className="text-sm text-ink-3" role="status">
               {tFactory('repositories.dialog.missingBranch', { names: missingBranch.map((resource) => resource.name).join(', ') })}

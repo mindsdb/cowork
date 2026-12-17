@@ -66,7 +66,7 @@ vi.mock('./libraryFolder', async importOriginal => ({
   ...await importOriginal<typeof import('./libraryFolder')>(),
   readLibraryFolder: vi.fn(async () => ({
     project_id: 'alpha-id', folder: null, saved_at: null, listed_at: null, over_limit_at: null, over_limit: null,
-    file_limit: 10_000, entry_limit: 200_000,
+    file_limit: 10_000, entry_limit: 200_000, project_page_files: [],
   })),
 }));
 import { STALE_SETTINGS_CODE } from '../../code/projectSettingsConflict';

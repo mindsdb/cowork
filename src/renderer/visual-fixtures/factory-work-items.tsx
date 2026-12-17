@@ -89,6 +89,18 @@ const unanswered = new Set<string>();
 window.fetch = (input: RequestInfo | URL) => {
   const url = new URL(input instanceof Request ? input.url : input, window.location.href);
   const path = url.pathname;
+  if (sceneName === 'plan-handoff') {
+    if (path === '/api/v1/coding/projects/' + PROJECT_ID) return answer({ ...codeProject,
+      resources: codeProject.resources?.map(repo => ({ ...repo, local_path: '/Users/alex/Projects/mindsdb/cowork' })) });
+    if (path.endsWith('/factory/version')) {
+      return answer({ factory_api_version: '0123456789ab', factory_api_markers: ['skill-dependencies'] });
+    }
+    if (path.endsWith('/factory/skill-dependencies')) {
+      const roots = ['small-fix', 'kickoff-ticket'];
+      return answer({ roots, skills: roots.map(name => ({ name, layer: 'built_in', source_name: 'Built-in',
+        version: '1', replaced: [], requires: [] })), warnings: [], refusal: null });
+    }
+  }
   if (path.endsWith('/factory/state')) return answer(scene.snapshot);
   if (path.endsWith(`/factory/work-items/${SYNC_JOB_ID}/events`)) {
     const after = Number(url.searchParams.get('after') ?? 0);

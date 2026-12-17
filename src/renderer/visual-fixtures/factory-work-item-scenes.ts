@@ -23,7 +23,7 @@ import type { FactoryProjectConnections } from '../cowork/api';
 import type { FlowAgent, TrayAnchor, TrayNoteList, TraySendRow, TraySendRowNote, WorkItemEvent } from '../../shared/factory-contract';
 import { SYNC_JOB_ID } from './factory-sample-ids';
 
-export const SCENES = ['start', 'draft', 'more', 'due', 'account', 'activity', 'project', 'rerun', 'close', 'findings', 'library'] as const;
+export const SCENES = ['start', 'plan-handoff', 'draft', 'more', 'due', 'account', 'activity', 'project', 'rerun', 'close', 'findings', 'library'] as const;
 export type SceneName = (typeof SCENES)[number];
 
 export function isScene(value: string | null): value is SceneName {
@@ -250,7 +250,8 @@ function baseScene(): Scene {
 function startScene(): Scene {
   const base = baseScene();
   const rest = others(tue(10, 28));
-  const item = { ...retry, agent_step: 'sign_off', prs: [{ repo: 'mindsdb/cowork', number: 812, branch: 'feat/add-retry-sync-job',
+  const item: InboxWorkItem = { ...retry, agent_step: 'sign_off',
+    close_handoff: { session_id: 'build', sign_off_seq: 20, next_agent: 'review', handoff_seq: null }, prs: [{ repo: 'mindsdb/cowork', number: 812, branch: 'feat/add-retry-sync-job',
     session_id: 'build', linked_by: 'branch' as const, merge_after: [], state: 'draft' as const, ci: 'passing' as const }] };
   const idleBuild = { ...build, group: 'idle' as const, state: 'idle' as const, state_since: tue(11, 0) };
   return {
@@ -267,6 +268,26 @@ function startScene(): Scene {
   };
 }
 
+/* Plan's signed draft with the open Start Build ask. */
+function planHandoffScene(): Scene {
+  const base = baseScene();
+  const rest = others(tue(10, 28));
+  const plan = { ...retryStart, group: 'idle' as const, state: 'idle' as const, state_since: tue(11, 0) };
+  const item: InboxWorkItem = { ...retry, work_kind: 'small_fix', flow_step: 'start_work', agent_step: 'sign_off', session_ids: [plan.session_id],
+    start_sign_off: { session_id: plan.session_id, linear_ticket_due: false },
+    close_handoff: { session_id: plan.session_id, sign_off_seq: 20, next_agent: 'build', handoff_seq: 22 } };
+  const next = ask('start-build', { session_id: plan.session_id, work_item_id: item.id, agent_name: 'Plan', kind: 'next_agent',
+    opened_seq: 22, opened_at: tue(11, 0), answerable_in: ['inbox'], summary: 'Add a retry with backoff.', source: 'sidecar',
+    handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+    proposal: { flow_agent: 'build', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
+      start_line: 'Build the signed-off retry plan.', proposed_by_session_id: plan.session_id, proposed_by_name: 'Plan' } });
+  return { ...base, snapshot: snapshot({ work_items: [item, ...rest.work_items], sessions: [plan, ...rest.sessions],
+    open_asks: [next, ...rest.open_asks] }),
+    events: [baseEvents[0], event(20, 'ask.opened', tue(10, 59), plan.session_id, { ask_id: 'sign-off', kind: 'sign_off' }),
+      event(21, 'ask.answered', tue(11, 0), plan.session_id, { ask_id: 'sign-off', decision: 'sign_off' }, 'window'),
+      event(22, 'ask.opened', tue(11, 0), plan.session_id, { ask_id: next.ask_id, kind: next.kind, handoff: next.handoff })] };
+}
+
 /* WI-Linear-a5-Rerun: at 11:14 AM. You started Review at 11:02 AM and ended
    it with End agent at 11:13 AM, before it handed off, so its ended card is
    open. You commented at 11:04 AM. */
@@ -274,7 +295,7 @@ function rerunScene(): Scene {
   const start = startScene();
   const rest = others(tue(10, 28));
   const startItem = start.snapshot.work_items[0];
-  const item: InboxWorkItem = { ...startItem, flow_step: 'review', agent_step: 'fix_plan', session_ids: [...retry.session_ids, 'retry-review'],
+  const item: InboxWorkItem = { ...startItem, close_handoff: null, flow_step: 'review', agent_step: 'fix_plan', session_ids: [...retry.session_ids, 'retry-review'],
     updated_at: tue(11, 13) };
   const idleBuild = { ...build, group: 'idle' as const, state: 'idle' as const, state_since: tue(11, 0) };
   const reviewAgent = agent('retry-review', retry.id, {
@@ -672,6 +693,7 @@ export function sceneOf(name: SceneName, options: SceneOptions = {}): Scene {
   switch (name) {
     case 'library': return libraryScene(options);
     case 'start': return startScene();
+    case 'plan-handoff': return planHandoffScene();
     case 'rerun': return rerunScene();
     case 'close': return closeScene();
     case 'draft': return draftScene();

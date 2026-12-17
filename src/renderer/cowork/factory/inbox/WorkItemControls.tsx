@@ -1,7 +1,7 @@
 /*
  * A work item page's controls, as the approved boards draw them: the Start
- * card (WI-Linear-a5-Start), the Close card in its place once the flow's
- * last agent is through (WI-Linear-a5-Rerun's close), a Draft's "No agent yet." frame
+ * card (WI-Linear-a5-Start), the Close card alongside the next Start after
+ * Plan or Build signs off or on its own after the final agent, a Draft's "No agent yet." frame
  * (WI-Linear-a5-Draft), the Remind me later bell and the More menu at the
  * title row's end (WI-Linear-a5-More) and the account line
  * (WI-Linear-a5-Account), and the line that takes the Start card's place
@@ -333,11 +333,9 @@ export function StartCard({ view, live, busy, notice, onStart }: {
   </>;
 }
 
-/** The Close card in the Start card's place: "Review is signed off." or
-    "Review ended." over "Close the work item when you're ready.", and a
-    Close that runs the More menu's Close (`onClose`), whose checks and
-    dialog the lifecycle host owns. Close waits while the stream is down,
-    as the menu's does. */
+/** Close names the signed-off or finished agent and waits for a live stream.
+    The page passes the current hand-off to the lifecycle host for an early
+    Close. The host runs the same close checks for the flow's last agent. */
 export function CloseCard({ view, live, onClose }: { view: CloseCardView; live: boolean; onClose: () => void }) {
   const { t } = useTranslation('factoryInbox');
   const agent = agentTitle(t, view.current);

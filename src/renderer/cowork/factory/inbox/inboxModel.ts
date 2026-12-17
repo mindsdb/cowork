@@ -21,7 +21,8 @@ import {
   ASK_ID_MAX_CHARS, FLOW_AGENTS, HOSTED_HARNESSES, INBOX_NEW_LINE_CODES, KEPT_ACTIONS, KEPT_CUTS, KEPT_SHOWS, LINEAR_CHANGE_LABELS, LINEAR_WRITE_KINDS,
   isOneOf, parsePlanRestart, PROPOSAL_LAUNCH_MODES, SEND_RECORD_REASONS, SESSION_STATES, STANDARD_KINDS, START_HARNESSES,
   WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KINDS, type AgentLatestPage, type AnsweredPick, type FlowAgent,
-  type InboxNewLineCode, type InboxNewLineParams, type PlanRestart, type ProposalLaunchMode, type SessionState, type StartSignOff, type WorkItemSuggestion,
+  type CloseHandoff, type InboxNewLineCode, type InboxNewLineParams, type PlanRestart, type ProposalLaunchMode, type SessionState, type StartSignOff,
+  type WorkItemSuggestion,
 } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
 import { isCoordinatorRequest, isRemindedLater } from '../../../../shared/factory-notifications';
@@ -254,6 +255,8 @@ export interface InboxWorkItem extends WorkItem {
      earlier Plan's draft left it, and whether Build waits for its Linear
      ticket; null off Plan and before that Sign off. */
   start_sign_off: StartSignOff | null;
+  /* Absent on older sidecars. Only an eligible Plan or Build hand-off carries a reference. */
+  close_handoff?: CloseHandoff | null;
   /* True while a Start's go waits for its launch, or a Sign off's line waits
      to start its agent's next turn, on a Draft or in-progress item. No agent
      of the item runs then and no ask of it is open, so the item stands In
@@ -485,11 +488,21 @@ function workItem(value: unknown): InboxWorkItem {
   return {
     ...(row as unknown as WorkItem), repositories, changed_seq: changed, takes_linear_ticket: boolean(row.takes_linear_ticket),
     start_sign_off: startSignOff(row.start_sign_off),
+    ...(row.close_handoff != null && { close_handoff: readCloseHandoff(row.close_handoff) }),
     /* A sidecar from before `handoff_under_way` sends none, which reads as no
        hand-off under way. */
     handoff_under_way: row.handoff_under_way === undefined ? false : boolean(row.handoff_under_way),
     ...(row.suggestion !== undefined && { suggestion: readSuggestion(row.suggestion) }),
   };
+}
+
+/** Read the hand-off reference from the snapshot or from a saved Close. */
+export function readCloseHandoff(value: unknown): CloseHandoff {
+  const row = record(value);
+  const sign_off_seq = count(row.sign_off_seq);
+  const handoff_seq = row.handoff_seq === null ? null : count(row.handoff_seq);
+  if (!sign_off_seq || handoff_seq === 0) throw new MalformedBody();
+  return { session_id: text(row.session_id), sign_off_seq, next_agent: oneOf(FLOW_AGENTS, row.next_agent), handoff_seq };
 }
 
 /* A work item with no `start_sign_off` is out of shape, as one with no

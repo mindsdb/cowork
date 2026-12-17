@@ -74,7 +74,7 @@ vi.mock('../factory/workPicks/api', async (original) => ({
 }));
 
 import {
-  FACTORY_PROJECT_EXTRA_FOLDERS_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH,
+  FACTORY_PROJECT_EXTRA_FOLDERS_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH,
 } from '../../../shared/factory-contract';
 import { useSkillLayers } from '../factory/skills/useSkillLayers';
 import { unsavedLibraryFolder } from '../factory/projectSettings/libraryFolderTesting';
@@ -656,6 +656,7 @@ describe('ProjectSettingsModal', () => {
     const user = userEvent.setup();
     const libraryRoute = FACTORY_PROJECT_LIBRARY_FOLDER_PATH.replace('{project_id}', project.id);
     const extraRoute = FACTORY_PROJECT_EXTRA_FOLDERS_PATH.replace('{project_id}', project.id);
+    const planRoute = FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH.replace('{project_id}', project.id);
     const unsaved = unsavedLibraryFolder(project.id);
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
@@ -665,9 +666,13 @@ describe('ProjectSettingsModal', () => {
         return Response.json({ ...unsaved, folder: '/work/notes', saved_at: '2026-12-17T05:00:00Z', listed: 0, unlisted_files: 0, unread_folders: 0 });
       }
       if (url.endsWith(extraRoute) && method === 'GET') return Response.json({ project_id: project.id, folders: [] });
+      if (url.endsWith(planRoute) && method === 'POST') return Response.json({ project_page_files: [] });
       throw new Error(`Unexpected ${method} ${url}`);
     });
-    const methods = () => fetchSpy.mock.calls.map(([, init]) => init?.method ?? 'GET');
+    /* The requests that read or write a setting. The plan Save folder… asks
+       before its dialog opens reads the folder and writes nothing. */
+    const methods = () => fetchSpy.mock.calls.filter(([input]) => !String(input).endsWith(planRoute))
+      .map(([, init]) => init?.method ?? 'GET');
     pickCodeFolder.mockResolvedValueOnce({ ok: true, path: '/work/notes' });
     const onClose = vi.fn();
     try {

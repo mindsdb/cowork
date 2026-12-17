@@ -20,7 +20,8 @@ import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 
 import {
-  FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, LIBRARY_FOLDER_FILE_LIMIT,
+  FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH,
+  LIBRARY_FOLDER_FILE_LIMIT,
   LIBRARY_FOLDER_WALK_ENTRY_LIMIT, type ProjectLibraryFolder,
 } from '../../../../shared/factory-contract';
 
@@ -38,13 +39,14 @@ import { FactoryProjectLibraryFolderRow, type PendingLibraryFolder } from './Fac
 
 const FOLDER_URL = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_PATH.replace('{project_id}', 'alpha');
 const LISTING_URL = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH.replace('{project_id}', 'alpha');
+const PLAN_URL = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH.replace('{project_id}', 'alpha');
 const PICKED = '/Users/me/auth-docs';
 
 /* Its own copy of libraryFolderTesting.ts's unsavedLibraryFolder, since this
    file also runs at the base commit, which has no such module. */
 const UNSAVED: ProjectLibraryFolder = {
   project_id: 'alpha', folder: null, saved_at: null, listed_at: null, over_limit_at: null, over_limit: null,
-  file_limit: LIBRARY_FOLDER_FILE_LIMIT, entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT,
+  file_limit: LIBRARY_FOLDER_FILE_LIMIT, entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT, project_page_files: [],
 };
 const SAVED: ProjectLibraryFolder = { ...UNSAVED, folder: PICKED, saved_at: '2026-12-09T20:00:00Z', listed_at: '2026-12-09T20:00:01Z' };
 const LISTED = { ...SAVED, listed: 2, unlisted_files: 0, unread_folders: 0 };
@@ -64,16 +66,29 @@ interface Case {
   run: () => Promise<Observation>;
 }
 
-/* The sidecar's Library folder routes. Each case's requests, as METHOD path. */
-function sidecar(routes: { get: Route; patch?: Route; post?: Route }): string[] {
+/* The sidecar's Library folder routes. Each case's requests, as METHOD path.
+   These cases record the row's writes: the plan the row asks before its
+   dialog opens (ENG-5705) writes nothing, so it answers no offer and stays
+   out of the record, as does the empty hand-over a Save with no offer sends.
+   The plan and the hand-over have their own tests. */
+function recorded(body: BodyInit | null | undefined): string {
+  if (!body) return '';
+  const fields = JSON.parse(String(body)) as Record<string, unknown>;
+  if (Array.isArray(fields.hand_over) && fields.hand_over.length === 0) delete fields.hand_over;
+  return ' ' + JSON.stringify(fields);
+}
+
+function sidecar(routes: { get: Route; patch?: Route; post?: Route; plan?: Route }): string[] {
+  const plan = routes.plan ?? (() => Response.json({ project_page_files: [] }));
   const sent: string[] = [];
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const method = init?.method ?? 'GET';
     const url = String(input);
     const route = url === FOLDER_URL && method === 'GET' ? routes.get
       : url === FOLDER_URL && method === 'PATCH' ? routes.patch
-        : url === LISTING_URL && method === 'POST' ? routes.post : undefined;
-    sent.push(`${method}${url === LISTING_URL ? ' listing' : ''}${init?.body ? ' ' + String(init.body) : ''}`);
+        : url === LISTING_URL && method === 'POST' ? routes.post
+          : url === PLAN_URL && method === 'POST' ? plan : undefined;
+    if (url !== PLAN_URL) sent.push(`${method}${url === LISTING_URL ? ' listing' : ''}${recorded(init?.body)}`);
     if (!route) throw new Error(`Unexpected ${method} ${url}`);
     return route();
   });
@@ -85,12 +100,12 @@ async function settle() {
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
 }
 
-async function start(routes: { get: Route; patch?: Route; post?: Route }, pendingRef?: PendingLibraryFolder) {
+async function start(routes: { get: Route; patch?: Route; post?: Route; plan?: Route }, pendingRef?: PendingLibraryFolder) {
   checkLibraryFolder.mockReset();
   checkLibraryFolder.mockResolvedValue(null);
   const sent = sidecar(routes);
   const user = userEvent.setup({ delay: null });
-  render(<FactoryProjectLibraryFolderRow projectId="alpha" pendingRef={pendingRef} />);
+  render(<FactoryProjectLibraryFolderRow projectId="alpha" projectName="alpha" pendingRef={pendingRef} />);
   await settle();
   return { sent, user };
 }
@@ -105,9 +120,11 @@ async function pick(user: User) {
 const rowSave = () => screen.queryByRole('button', { name: /^Save[^·]*· Library folder$/ });
 const asking = () => screen.queryByRole('dialog');
 
-/* Presses the row's Save, and a dialog's Save when one asks. */
+/* Presses the row's Save, and a dialog's Save when one asks. The dialog
+   opens once the plan the row asks first answers. */
 async function saveFromRow(user: User) {
   await user.click(rowSave()!);
+  await settle();
   const dialog = asking();
   if (dialog) await user.click(within(dialog).getByRole('button', { name: /^Save/ }));
   await settle();
@@ -158,6 +175,7 @@ const CASES: readonly Case[] = [
       const { sent, user } = await start({ get: () => Response.json(UNSAVED), patch: () => Response.json(LISTED) });
       await pick(user);
       await user.click(rowSave()!);
+      await settle();
       const dialog = asking();
       if (dialog) await dismiss(user, dialog);
       await settle();

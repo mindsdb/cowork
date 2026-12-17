@@ -1,8 +1,10 @@
 import { authFetch } from '../../api';
 import {
-  FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, LIBRARY_FOLDER_LIMITS, LIBRARY_FOLDER_REFUSALS,
-  LIBRARY_PAGE_ID_PATTERN, type LibraryFolderRefused, type ProjectLibraryFolder, type ProjectLibraryFolderListing,
-  type ProjectLibraryFolderSave,
+  FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH,
+  LIBRARY_FOLDER_LIMITS, LIBRARY_FOLDER_REFUSALS, LIBRARY_PAGE_ID_PATTERN, PROJECT_PAGE_KINDS, type LibraryFolderRefused,
+  type ProjectLibraryFolder, type ProjectLibraryFolderListing, type ProjectLibraryFolderPlan,
+  type ProjectLibraryFolderPlanRequest, type ProjectLibraryFolderSave, type ProjectPageFile, type ProjectPageFileOffer,
+  type ProjectPageHandOver,
 } from '../../../../shared/factory-contract';
 import { factoryRouteUrl } from '../factoryRead';
 import { count, MalformedBody, oneOf, record, text } from '../health/parseHelpers';
@@ -22,6 +24,48 @@ function optionalCount(value: unknown): number {
   return value === undefined ? 0 : count(value);
 }
 
+function list(value: unknown): readonly unknown[] {
+  if (!Array.isArray(value)) throw new MalformedBody();
+  return value;
+}
+
+function flag(value: unknown): boolean {
+  if (typeof value !== 'boolean') throw new MalformedBody();
+  return value;
+}
+
+/* At most one entry of each kind, in PROJECT_PAGE_KINDS order, as the
+   sidecar answers them. */
+function oneOfEachKind<T extends { readonly kind: string }>(entries: readonly T[]): readonly T[] {
+  const order = entries.map(entry => PROJECT_PAGE_KINDS.indexOf(entry.kind as never));
+  if (order.some((at, index) => index > 0 && at <= order[index - 1])) throw new MalformedBody();
+  return entries;
+}
+
+function parseProjectPageFile(body: unknown): ProjectPageFile {
+  const fields = record(body);
+  return { path: text(fields.path), kind: oneOf(PROJECT_PAGE_KINDS, fields.kind) };
+}
+
+function parseOffer(body: unknown): ProjectPageFileOffer {
+  const fields = record(body);
+  const mayTake = flag(fields.may_take);
+  const projectPagePath = optionalText(fields.project_page_path);
+  if (mayTake !== (projectPagePath === null)) throw new MalformedBody();
+  return {
+    path: text(fields.path),
+    kind: oneOf(PROJECT_PAGE_KINDS, fields.kind),
+    holds_text: flag(fields.holds_text),
+    sha256: text(fields.sha256),
+    may_take: mayTake,
+    project_page_path: projectPagePath,
+  };
+}
+
+export function parseLibraryFolderPlan(body: unknown): ProjectLibraryFolderPlan {
+  return { project_page_files: oneOfEachKind(list(record(body).project_page_files).map(parseOffer)) };
+}
+
 /* The sidecar sets and clears `over_limit` together with `over_limit_at`, so
    an answer with one and not the other is malformed. */
 export function parseLibraryFolder(body: unknown): ProjectLibraryFolder {
@@ -38,6 +82,7 @@ export function parseLibraryFolder(body: unknown): ProjectLibraryFolder {
     over_limit: overLimit,
     file_limit: count(fields.file_limit),
     entry_limit: count(fields.entry_limit),
+    project_page_files: oneOfEachKind(list(fields.project_page_files).map(parseProjectPageFile)),
   };
 }
 
@@ -90,6 +135,7 @@ export function parseRefusal(detail: unknown): LibraryFolderRefused {
     case 'library_folder_file_exists':
     case 'library_folder_page_file_unkept':
     case 'library_folder_image_exists':
+    case 'library_folder_project_pages_changed':
       return { error, path: text(fields.path) };
     default:
       return { error };
@@ -138,9 +184,25 @@ export function readLibraryFolder({ projectId, signal }: { projectId: string; si
   return call({ route: FACTORY_PROJECT_LIBRARY_FOLDER_PATH, projectId, init: { method: 'GET', signal }, parse: parseLibraryFolder });
 }
 
-/* Saves the folder, copies the project's earlier pages into it and lists it. */
-export function saveLibraryFolder({ projectId, folder }: { projectId: string; folder: string }): Promise<ProjectLibraryFolderListing> {
-  const save: ProjectLibraryFolderSave = { folder };
+/* What a Save of the folder would offer to make the project's own pages. It
+   writes nothing, and refuses as the Save does before its write. */
+export function planLibraryFolder({ projectId, folder }: { projectId: string; folder: string }): Promise<ProjectLibraryFolderPlan> {
+  const plan: ProjectLibraryFolderPlanRequest = { folder };
+  return call({
+    route: FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH, projectId,
+    init: { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(plan) },
+    parse: parseLibraryFolderPlan,
+  });
+}
+
+/* Saves the folder, copies the project's earlier pages into it, makes each
+   handed-over file the project's page of its kind and lists the rest. */
+export function saveLibraryFolder({ projectId, folder, handOver }: {
+  projectId: string;
+  folder: string;
+  handOver: readonly ProjectPageHandOver[];
+}): Promise<ProjectLibraryFolderListing> {
+  const save: ProjectLibraryFolderSave = { folder, hand_over: handOver };
   return call({
     route: FACTORY_PROJECT_LIBRARY_FOLDER_PATH, projectId,
     init: { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(save) },
