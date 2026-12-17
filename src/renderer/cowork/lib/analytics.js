@@ -68,7 +68,7 @@ const EVENTS = {
   ARTIFACT_COPY_WARNING_ANSWERED: 'artifact_copy_warning_answered', // { choice: 'choose_who'|'copy_for_myself'|'dismissed', copied_from: 'viewer_header' } — the warning before copying a link only its owner can open
   ARTIFACT_DOWNLOADED:      'artifact_downloaded',      // { kind: 'file'|'export', format? ('pdf'|'docx'|'html', exports only) } — only when the file was saved
   AGENT_SESSION_STARTED:    'agent_session_started',    // { entry_source?: 'console'|'site', example_id?, entry_placement?, entry_use_case?, entry_start?, entry_landing?, entry_campaign?, entry_content? } — only on the first task within 30 min of a console or website handoff
-  COMPOSER_READY:           'composer_ready',           // { entry_source: 'console'|'site', example_id, prefilled, composer_blocked, entry_placement?, entry_use_case?, entry_start?, entry_landing?, entry_campaign?, entry_content?, first_visit? } — a console or website handoff reached Home; composer_blocked when the provider panel stood in for the composer
+  COMPOSER_READY:           'composer_ready',           // { entry_source: 'console'|'site', example_id, prefilled, composer_blocked, entry_placement?, entry_use_case?, entry_start?, entry_landing?, entry_campaign?, entry_content?, entry_via?, first_visit? } — a console or website handoff reached Home; entry_via: 'link' when the website link brought the use case, 'account' when the account's sign-up entry did (a browser the link never reached); composer_blocked when the provider panel stood in for the composer
   ONBOARDING_ROW_CLICKED:   'onboarding_row_clicked',   // { step_id } — a checklist row was clicked (a finished row is inert and sends nothing)
   ONBOARDING_STEP_COMPLETED:'onboarding_step_completed',// { step_id, via: 'checklist'|'composer' } — once per step per browser
   EXAMPLE_PICKED:           'example_picked',           // { example_id, list: 'examples'|<task mode id>|'gallery' } — an example was placed in Home's composer; from the gallery, one the list marks start 'send' is then sent at once
@@ -980,6 +980,7 @@ const ARRIVAL_PROPS = [
   ['landing', 'entry_landing'],
   ['campaign', 'entry_campaign'],
   ['content', 'entry_content'],
+  ['via', 'entry_via'],
 ];
 function arrivalProps(arrival) {
   const props = {};
