@@ -278,7 +278,7 @@ function gated(servers: readonly string[], tool: string): boolean {
 }
 
 const SERVERS = ['github', 'linear', 'plugin_tools_linear'];
-const AUTO = { mode: null, claudeVersion: '2.1.351', hooksMayBeOff: false } as const;
+const AUTO = { mode: null, claudeVersion: '2.1.351', hooksMayBeOff: false, autoModeDisabled: false } as const;
 
 describe('the read lists against the recorded servers', () => {
   it('reads every recorded server as a case of both kinds', () => {
@@ -359,7 +359,8 @@ describe('the read gate', () => {
 
 describe('the asks by start mode', () => {
   it('applies the gate in auto mode or the built-in one, on a Claude Code that runs it, with hooks on', () => {
-    const start = (mode: string | null, claudeVersion: string | null, hooksMayBeOff = false) => readGateApplies({ mode, claudeVersion, hooksMayBeOff });
+    const start = (mode: string | null, claudeVersion: string | null, hooksMayBeOff = false, autoModeDisabled = false) =>
+      readGateApplies({ mode, claudeVersion, hooksMayBeOff, autoModeDisabled });
     expect(start('auto', '2.1.351')).toBe(true);
     expect(start(null, '2.1.351')).toBe(true);
     expect(start(null, READ_GATE_CLAUDE_VERSION)).toBe(true);
@@ -370,6 +371,7 @@ describe('the asks by start mode', () => {
     }
     expect(start('auto', '2.1.351', true)).toBe(false);
     expect(start(null, '2.1.351', true)).toBe(false);
+    expect(start('auto', '2.1.351', false, true)).toBe(false);
   });
 
   /* A null mode reads as auto only from CLAUDE_CODE_AUTO_BUILTIN_VERSION on,
@@ -410,7 +412,7 @@ describe('the asks by start mode', () => {
   it('keeps every Linear and GitHub tool asking in every other start, with no gate', () => {
     for (const start of [
       { ...AUTO, mode: 'default' }, { ...AUTO, mode: 'plan' }, { ...AUTO, mode: 'bypassPermissions' },
-      { ...AUTO, mode: 'auto', claudeVersion: '2.1.294' }, { ...AUTO, claudeVersion: null }, { ...AUTO, hooksMayBeOff: true },
+      { ...AUTO, mode: 'auto', claudeVersion: '2.1.294' }, { ...AUTO, claudeVersion: null }, { ...AUTO, hooksMayBeOff: true }, { ...AUTO, mode: 'auto', autoModeDisabled: true },
     ]) {
       expect(claudeAsks(SERVERS, start), JSON.stringify(start)).toEqual({ rules: buildAskRules(SERVERS), readGate: null });
     }

@@ -1586,6 +1586,9 @@ describe('a launch on a yes', () => {
         }
         expect(await launched({ keys: keysWith([file('user', 'auto')]), answer: { permission_mode: 'plan' } })).toEqual(EVERY_TOOL_ASKS);
         expect(await launched({ keys: keysWith([file('user', 'auto', true)]) })).toEqual(EVERY_TOOL_ASKS);
+        /* A go's auto mode where a settings file disables it starts in
+           default mode. */
+        expect(await launched({ keys: keysWith([file('user', null, true)]), answer: { permission_mode: 'auto' } })).toEqual(EVERY_TOOL_ASKS);
       });
 
       /* The read gate is a hook, so a settings file that can keep hooks from

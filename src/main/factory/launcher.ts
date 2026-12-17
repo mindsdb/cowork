@@ -1810,6 +1810,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       claudeVersion: request.harnessVersion,
       asks: claudeAsks(linearOrGitHubToolServers(request.keys), {
         mode: request.startMode, claudeVersion: request.harnessVersion, hooksMayBeOff: hooksMayBeOff(request.keys.settings),
+        autoModeDisabled: autoModeDisabled(request.keys.settings),
       }),
       telemetry,
       ultracodeInSettings: request.ultracode === 'settings',

@@ -279,12 +279,14 @@ export function readGate(linearOrGitHubToolServers: readonly string[]): HookMatc
 /* How a Claude Code agent starts: the mode the launcher works out for it
    (the go's or the relaunch's, else the user's defaultMode), null for Claude
    Code's built-in mode; the `claude --version` read at the go, or null when
-   it gave none; and whether a settings file can keep the launch's hooks from
-   running (hooksMayBeOff() in permission-keys.ts). */
+   it gave none; whether a settings file can keep the launch's hooks from
+   running (hooksMayBeOff() in permission-keys.ts); and whether a settings
+   file disables auto mode (autoModeDisabled() there). */
 export interface ClaudeStart {
   readonly mode: string | null;
   readonly claudeVersion: string | null;
   readonly hooksMayBeOff: boolean;
+  readonly autoModeDisabled: boolean;
 }
 
 /* Whether the read gate takes the place of the Linear and GitHub servers'
@@ -294,9 +296,11 @@ export interface ClaudeStart {
    effectiveClaudeMode() in factory-permission.ts answers null for the
    built-in mode only where that mode is auto, from
    CLAUDE_CODE_AUTO_BUILTIN_VERSION on with auto mode not disabled, or where
-   it read no version, which this check refuses. */
+   it read no version, which this check refuses. A go's auto mode where a
+   settings file disables it starts in default mode (Claude Code 2.1.351),
+   so its reads keep asking. */
 export function readGateApplies(start: ClaudeStart): boolean {
-  if (start.hooksMayBeOff) return false;
+  if (start.hooksMayBeOff || start.autoModeDisabled) return false;
   /* isOlderVersion() comes from the shared module, as claudeCodeAtLeast()'s
      module would bring Electron into the Codex shell check, which imports
      this file. */
