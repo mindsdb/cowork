@@ -878,6 +878,16 @@
           "state": "Estado",
           "log": "Registro"
         }
+      },
+      "run": {
+        "finding": "Procurando arquivos Markdown: {found, number} até agora",
+        "listing": "Listando {done, number} de {total, plural, one {# arquivo} other {# arquivos}}",
+        "watches": "Configurando o monitoramento da pasta…",
+        "saveStopped": "O salvamento parou enquanto {phase, select, finding {procurava arquivos} watches {configurava o monitoramento da pasta} other {listava arquivos}}, depois de {listed, number} de {total, plural, one {# arquivo} other {# arquivos}}. {reason} Procurar arquivos novos lista o restante.",
+        "saveStoppedSoFar": "O salvamento parou enquanto {phase, select, finding {procurava arquivos} watches {configurava o monitoramento da pasta} other {listava arquivos}}, depois de {listed, plural, one {# arquivo} other {# arquivos}}. {reason} Procurar arquivos novos lista o restante.",
+        "listingStopped": "A listagem parou enquanto {phase, select, finding {procurava arquivos} watches {configurava o monitoramento da pasta} other {listava arquivos}}, depois de {listed, number} de {total, plural, one {# arquivo} other {# arquivos}}. {reason} Procurar arquivos novos lista o restante.",
+        "listingStoppedSoFar": "A listagem parou enquanto {phase, select, finding {procurava arquivos} watches {configurava o monitoramento da pasta} other {listava arquivos}}, depois de {listed, plural, one {# arquivo} other {# arquivos}}. {reason} Procurar arquivos novos lista o restante.",
+        "unnamed": "O Cowork não conseguiu identificar o erro, como um disco cheio."
       }
     },
     "sharedContext": {

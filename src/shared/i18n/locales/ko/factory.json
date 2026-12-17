@@ -942,6 +942,16 @@
           "state": "상태",
           "log": "로그"
         }
+      },
+      "run": {
+        "finding": "Markdown 파일 찾는 중: 지금까지 {found, number}개",
+        "listing": "파일 {total, plural, other {#개}} 중 {done, number}개를 목록에 추가하는 중",
+        "watches": "폴더 감시를 설정하는 중…",
+        "saveStopped": "{phase, select, finding {파일을 찾는} watches {폴더 감시를 설정하는} other {파일을 목록에 추가하는}} 중에 파일 {total, plural, other {#개}} 중 {listed, number}개를 추가한 뒤 저장이 멈췄습니다. {reason} 새 파일 찾기로 나머지를 목록에 추가합니다.",
+        "saveStoppedSoFar": "{phase, select, finding {파일을 찾는} watches {폴더 감시를 설정하는} other {파일을 목록에 추가하는}} 중에 파일 {listed, plural, other {#개}}를 추가한 뒤 저장이 멈췄습니다. {reason} 새 파일 찾기로 나머지를 목록에 추가합니다.",
+        "listingStopped": "{phase, select, finding {파일을 찾는} watches {폴더 감시를 설정하는} other {파일을 목록에 추가하는}} 중에 파일 {total, plural, other {#개}} 중 {listed, number}개를 추가한 뒤 목록 추가가 멈췄습니다. {reason} 새 파일 찾기로 나머지를 목록에 추가합니다.",
+        "listingStoppedSoFar": "{phase, select, finding {파일을 찾는} watches {폴더 감시를 설정하는} other {파일을 목록에 추가하는}} 중에 파일 {listed, plural, other {#개}}를 추가한 뒤 목록 추가가 멈췄습니다. {reason} 새 파일 찾기로 나머지를 목록에 추가합니다.",
+        "unnamed": "Cowork에서 오류의 원인을 확인할 수 없습니다(예: 디스크 공간 부족)."
       }
     },
     "sharedContext": {

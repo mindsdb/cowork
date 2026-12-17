@@ -942,6 +942,16 @@
           "state": "状態",
           "log": "ログ"
         }
+      },
+      "run": {
+        "finding": "Markdown ファイルを検索中: これまでに{found, number}件",
+        "listing": "一覧に追加中: {total, plural, other {#件}}中{done, number}件",
+        "watches": "フォルダーの監視を設定中…",
+        "saveStopped": "保存は{phase, select, finding {ファイルの検索中} watches {フォルダーの監視の設定中} other {ファイルの一覧への追加中}}に、{total, plural, other {#件}}中{listed, number}件の時点で停止しました。{reason}「新しいファイルを探す」で残りを一覧に追加します。",
+        "saveStoppedSoFar": "保存は{phase, select, finding {ファイルの検索中} watches {フォルダーの監視の設定中} other {ファイルの一覧への追加中}}に、{listed, plural, other {#件}}の時点で停止しました。{reason}「新しいファイルを探す」で残りを一覧に追加します。",
+        "listingStopped": "一覧の作成は{phase, select, finding {ファイルの検索中} watches {フォルダーの監視の設定中} other {ファイルの一覧への追加中}}に、{total, plural, other {#件}}中{listed, number}件の時点で停止しました。{reason}「新しいファイルを探す」で残りを一覧に追加します。",
+        "listingStoppedSoFar": "一覧の作成は{phase, select, finding {ファイルの検索中} watches {フォルダーの監視の設定中} other {ファイルの一覧への追加中}}に、{listed, plural, other {#件}}の時点で停止しました。{reason}「新しいファイルを探す」で残りを一覧に追加します。",
+        "unnamed": "Cowork はエラーの原因を特定できませんでした（ディスクの空き容量不足など）。"
       }
     },
     "sharedContext": {

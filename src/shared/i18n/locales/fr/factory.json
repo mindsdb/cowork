@@ -878,6 +878,16 @@
           "state": "État",
           "log": "Journal"
         }
+      },
+      "run": {
+        "finding": "Recherche des fichiers Markdown : {found, number} pour l’instant",
+        "listing": "Listage : {done, number} sur {total, plural, one {# fichier} other {# fichiers}}",
+        "watches": "Mise en place de la surveillance du dossier…",
+        "saveStopped": "L’enregistrement s’est arrêté pendant {phase, select, finding {la recherche des fichiers} watches {la mise en place de la surveillance du dossier} other {le listage des fichiers}}, après {listed, number} sur {total, plural, one {# fichier} other {# fichiers}}. {reason} Rechercher de nouveaux fichiers liste le reste.",
+        "saveStoppedSoFar": "L’enregistrement s’est arrêté pendant {phase, select, finding {la recherche des fichiers} watches {la mise en place de la surveillance du dossier} other {le listage des fichiers}}, après {listed, plural, one {# fichier} other {# fichiers}}. {reason} Rechercher de nouveaux fichiers liste le reste.",
+        "listingStopped": "Le listage s’est arrêté pendant {phase, select, finding {la recherche des fichiers} watches {la mise en place de la surveillance du dossier} other {le listage des fichiers}}, après {listed, number} sur {total, plural, one {# fichier} other {# fichiers}}. {reason} Rechercher de nouveaux fichiers liste le reste.",
+        "listingStoppedSoFar": "Le listage s’est arrêté pendant {phase, select, finding {la recherche des fichiers} watches {la mise en place de la surveillance du dossier} other {le listage des fichiers}}, après {listed, plural, one {# fichier} other {# fichiers}}. {reason} Rechercher de nouveaux fichiers liste le reste.",
+        "unnamed": "Cowork n’a pas pu identifier l’erreur, par exemple un disque plein."
       }
     },
     "sharedContext": {

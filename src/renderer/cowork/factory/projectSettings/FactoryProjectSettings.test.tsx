@@ -66,7 +66,7 @@ vi.mock('./libraryFolder', async importOriginal => ({
   ...await importOriginal<typeof import('./libraryFolder')>(),
   readLibraryFolder: vi.fn(async () => ({
     project_id: 'alpha-id', folder: null, saved_at: null, listed_at: null, over_limit_at: null, over_limit: null,
-    file_limit: LIBRARY_FOLDER_FILE_LIMIT, entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT, project_page_files: [],
+    file_limit: LIBRARY_FOLDER_FILE_LIMIT, entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT, project_page_files: [], run: null,
   })),
 }));
 import { LIBRARY_FOLDER_FILE_LIMIT, LIBRARY_FOLDER_WALK_ENTRY_LIMIT } from '../../../../shared/factory-contract';

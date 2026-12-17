@@ -878,6 +878,16 @@
           "state": "Stato",
           "log": "Registro"
         }
+      },
+      "run": {
+        "finding": "Ricerca dei file Markdown: {found, number} finora",
+        "listing": "Elenco di {done, number} su {total, plural, one {# file} other {# file}}",
+        "watches": "Configurazione del monitoraggio della cartella…",
+        "saveStopped": "Il salvataggio si è interrotto durante {phase, select, finding {la ricerca dei file} watches {la configurazione del monitoraggio della cartella} other {l’elenco dei file}}, dopo {listed, number} su {total, plural, one {# file} other {# file}}. {reason} Cerca nuovi file elenca il resto.",
+        "saveStoppedSoFar": "Il salvataggio si è interrotto durante {phase, select, finding {la ricerca dei file} watches {la configurazione del monitoraggio della cartella} other {l’elenco dei file}}, dopo {listed, plural, one {# file} other {# file}}. {reason} Cerca nuovi file elenca il resto.",
+        "listingStopped": "L’elenco si è interrotto durante {phase, select, finding {la ricerca dei file} watches {la configurazione del monitoraggio della cartella} other {l’elenco dei file}}, dopo {listed, number} su {total, plural, one {# file} other {# file}}. {reason} Cerca nuovi file elenca il resto.",
+        "listingStoppedSoFar": "L’elenco si è interrotto durante {phase, select, finding {la ricerca dei file} watches {la configurazione del monitoraggio della cartella} other {l’elenco dei file}}, dopo {listed, plural, one {# file} other {# file}}. {reason} Cerca nuovi file elenca il resto.",
+        "unnamed": "Cowork non è riuscito a identificare l’errore, ad esempio un disco pieno."
       }
     },
     "sharedContext": {

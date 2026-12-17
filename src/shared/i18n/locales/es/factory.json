@@ -878,6 +878,16 @@
           "state": "Estado",
           "log": "Registro"
         }
+      },
+      "run": {
+        "finding": "Buscando archivos Markdown: {found, number} hasta ahora",
+        "listing": "Listando {done, number} de {total, plural, one {# archivo} other {# archivos}}",
+        "watches": "Preparando la vigilancia de la carpeta…",
+        "saveStopped": "El guardado se detuvo mientras {phase, select, finding {buscaba archivos} watches {preparaba la vigilancia de la carpeta} other {listaba archivos}}, después de {listed, number} de {total, plural, one {# archivo} other {# archivos}}. {reason} Buscar archivos nuevos lista el resto.",
+        "saveStoppedSoFar": "El guardado se detuvo mientras {phase, select, finding {buscaba archivos} watches {preparaba la vigilancia de la carpeta} other {listaba archivos}}, después de {listed, plural, one {# archivo} other {# archivos}}. {reason} Buscar archivos nuevos lista el resto.",
+        "listingStopped": "El listado se detuvo mientras {phase, select, finding {buscaba archivos} watches {preparaba la vigilancia de la carpeta} other {listaba archivos}}, después de {listed, number} de {total, plural, one {# archivo} other {# archivos}}. {reason} Buscar archivos nuevos lista el resto.",
+        "listingStoppedSoFar": "El listado se detuvo mientras {phase, select, finding {buscaba archivos} watches {preparaba la vigilancia de la carpeta} other {listaba archivos}}, después de {listed, plural, one {# archivo} other {# archivos}}. {reason} Buscar archivos nuevos lista el resto.",
+        "unnamed": "Cowork no pudo identificar el error, como un disco lleno."
       }
     },
     "sharedContext": {
