@@ -12,7 +12,10 @@
    ?case=change-kind answered with a kind change refused, and
    ?case=change-undone answered and then undone. ?case=restart-long is a
    stopped coordinator with a long transcript and a question the user
-   answered before it stopped, under which its Restart card waits. */
+   answered before it stopped, under which its Restart card waits.
+   With a stopped case, ?note=markdown gives the note D-Resume's three parts
+   in Markdown, with bold, code and a list, and ?note=long a note long
+   enough that the Resume popover folds it behind Details. */
 
 import { agent, ask, workItem } from '../cowork/factory/inbox/inboxFixtures';
 import { LOGIN_TEST_ID, SYNC_JOB_ID } from './factory-sample-ids';
@@ -30,6 +33,13 @@ const STARTED = {
   ask_id: 'ask-review-12', flow_agent: 'review', work_item_id: SYNC_JOB_ID, work_item_title: 'Add retry to the sync job',
   started_at: minutesAgo(8),
 };
+const MARKDOWN_NOTE = '## Where it is\nWatching **4 agents** in general. Build\u2019s question about the retry cap is with you.\n\n'
+  + '## Next\n- Pass your answer to Build.\n- Check Review\u2019s fixes in `sync/retry.ts`.\n\n## Open\nOne question for you about the retry cap.\n';
+const NOTES = {
+  markdown: MARKDOWN_NOTE,
+  long: MARKDOWN_NOTE.replace('## Open\n', '## Open\n' + Array.from({ length: 14 }, (_, index) =>
+    `- Finding ${index + 1}: the retry in \`sync/job${index + 1}.ts\` waits **${index + 2} s** before its next try.\n`).join('') + '\n'),
+};
 const longCase = fixtureCase === 'restart-long';
 const restartCase = fixtureCase === 'restart' || longCase;
 const lifecycle = ['replace', 'restart', 'restart-long', 'review', 'writing'].includes(fixtureCase) ? {
@@ -38,7 +48,7 @@ const lifecycle = ['replace', 'restart', 'restart-long', 'review', 'writing'].in
   stopped_at: fixtureCase === 'review' || restartCase ? minutesAgo(3) : null,
   note: fixtureCase === 'review' || restartCase ? {
     page_id: 'pg_0123456789abcdef0123456789abcdef', version: 1,
-    markdown: 'The sync retry is in review. Check the two remaining findings before merging.',
+    markdown: NOTES[params.get('note')] ?? 'The sync retry is in review. Check the two remaining findings before merging.',
     written_at: minutesAgo(3), writer_kind: 'session', writer_name: SESSION.name, changed_since_stop: false,
   } : null,
 } : null;
@@ -210,7 +220,7 @@ window.antontron = {
     preflight: async () => [],
     projectChecks: async () => [],
     previewStoppedAgent: async id => id === incumbent.session_id && lifecycle?.note ? {
-      revision: 'fixture-review', coordinator: null, agent: { ...incumbent, note: lifecycle.note },
+      revision: 'fixture-review', coordinator: null, agent: { ...incumbent, stopped_at: lifecycle.stopped_at, note: lifecycle.note },
     } : null,
     launch: async () => ({ ok: true, agent: { sessionId: 'coord-1', workItemId: null } }),
     agents: async () => [],

@@ -259,6 +259,7 @@
     "note": "Nota",
     "startLine": "Instrução de início",
     "staged": "As alterações serão salvas ao retomar.",
+    "details": "Detalhes",
     "resumePair": "Retomar com o coordenador",
     "start": "Iniciar",
     "startAgent": "Iniciar um novo agente",
