@@ -2164,7 +2164,6 @@
     "trigger": "项目：{name}。切换项目",
     "triggerElsewhere": "项目：{name}。其他项目中有 {count, plural, other {# 个请求}}在等待。切换项目",
     "needsYou": "{count, plural, other {# 个请求需要你处理}}",
-    "projectSettings": "{name} 设置",
-    "settings": "设置"
+    "projectSettings": "项目设置"
   }
 }

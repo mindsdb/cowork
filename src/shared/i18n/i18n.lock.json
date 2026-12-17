@@ -155483,36 +155483,36 @@
   },
   "factory:projectSwitcher.projectSettings": {
     "de": {
-      "from": "618f55c20adb",
-      "text": "0e4ff0303723"
+      "from": "fccd73a69e8b",
+      "text": "6057c4c28c07"
     },
     "es": {
-      "from": "618f55c20adb",
-      "text": "85bc01c7418f"
+      "from": "fccd73a69e8b",
+      "text": "9404aa88d7a9"
     },
     "fr": {
-      "from": "618f55c20adb",
-      "text": "2639422baaaa"
+      "from": "fccd73a69e8b",
+      "text": "e18ca3cf33a9"
     },
     "it": {
-      "from": "618f55c20adb",
-      "text": "1e6c0281db66"
+      "from": "fccd73a69e8b",
+      "text": "337ce1ab28d1"
     },
     "ja": {
-      "from": "618f55c20adb",
-      "text": "b4d2798dde2c"
+      "from": "fccd73a69e8b",
+      "text": "0c55d52a11bb"
     },
     "ko": {
-      "from": "618f55c20adb",
-      "text": "9a00f401b63c"
+      "from": "fccd73a69e8b",
+      "text": "b40507de32d2"
     },
     "pt-BR": {
-      "from": "618f55c20adb",
-      "text": "6d06c7ca0b8c"
+      "from": "fccd73a69e8b",
+      "text": "a1c73a697be2"
     },
     "zh-CN": {
-      "from": "618f55c20adb",
-      "text": "b500f505c299"
+      "from": "fccd73a69e8b",
+      "text": "a2923487e0ae"
     }
   },
   "factory:projectSwitcher.projects": {
@@ -155547,40 +155547,6 @@
     "zh-CN": {
       "from": "04e2a9728af7",
       "text": "79f326be4409"
-    }
-  },
-  "factory:projectSwitcher.settings": {
-    "de": {
-      "from": "74a883a037bc",
-      "text": "f5750a5d7231"
-    },
-    "es": {
-      "from": "74a883a037bc",
-      "text": "4f2debbbf4fa"
-    },
-    "fr": {
-      "from": "74a883a037bc",
-      "text": "4ed117e09c53"
-    },
-    "it": {
-      "from": "74a883a037bc",
-      "text": "7b855ce7525e"
-    },
-    "ja": {
-      "from": "74a883a037bc",
-      "text": "0d8619aae051"
-    },
-    "ko": {
-      "from": "74a883a037bc",
-      "text": "115bced49291"
-    },
-    "pt-BR": {
-      "from": "74a883a037bc",
-      "text": "76b0fb6ad189"
-    },
-    "zh-CN": {
-      "from": "74a883a037bc",
-      "text": "df3d58c7d84b"
     }
   },
   "factory:projectSwitcher.trigger": {

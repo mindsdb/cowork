@@ -28,7 +28,7 @@ export function SideBar() {
       <FactorySideBar view="inbox" views={{ inbox: true, agents: true, library: true }} counts={{ openAsks: 1, agents: 2 }}
         onOpen={() => {}} onStartWork={() => {}} onOpenCoordinator={() => {}} />
       <div className="px-2.5 pb-2" style={{ marginTop: 'auto' }}>
-        <FactoryProjectSwitcher projects={PROJECTS} projectId="p-general" needs={NEEDS} onPick={() => {}} onOpenSettings={() => {}} />
+        <FactoryProjectSwitcher projects={PROJECTS} projectId="p-general" needs={NEEDS} onPick={() => {}} />
       </div>
       <div className="anton-sidebar__footer">
         <div className="anton-sidebar__footer-row">Account</div>

@@ -2164,7 +2164,6 @@
     "trigger": "Proyecto: {name}. Cambiar de proyecto",
     "triggerElsewhere": "Proyecto: {name}. {count, plural, one {# solicitud espera} other {# solicitudes esperan}} en otros proyectos. Cambiar de proyecto",
     "needsYou": "{count, plural, one {# solicitud te necesita} other {# solicitudes te necesitan}}",
-    "projectSettings": "Ajustes de {name}",
-    "settings": "Ajustes"
+    "projectSettings": "Configuración del proyecto"
   }
 }
