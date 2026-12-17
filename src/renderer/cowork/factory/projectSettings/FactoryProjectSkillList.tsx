@@ -31,9 +31,9 @@ function ProjectSkills({ projectName, onOpen, openLibrary }: Props) {
   const [expanded, setExpanded] = useState(false);
   const names = projectSkillNames(skills ?? [], projectName);
   const visible = expanded ? names : names.slice(0, 4);
-  return <div className="mb-2">
+  return <div className="mb-1.5">
     {catalogueStatus === 'error' && <span role="status">{t('view.loadFailed')} <button type="button" onClick={() => void reload()}>{t('view.retry')}</button></span>}
-    <div className="mb-1 flex flex-wrap items-baseline gap-1">
+    <div className="mb-1.5 flex flex-wrap items-baseline gap-1">
       {visible.map(name => <Button type="button" size="xxs" key={name} onClick={() => onOpen(name)}><code>{name}</code></Button>)}
       {visible.length < names.length && <Button type="button" size="xxs" onClick={() => setExpanded(true)}>{t('dependencies.more', { count: names.length - visible.length })}</Button>}
     </div>

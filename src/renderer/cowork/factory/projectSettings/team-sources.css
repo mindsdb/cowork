@@ -14,7 +14,7 @@
 .factory-team-source__note { color: var(--ink-3); font-size: 12px; line-height: 1.5; white-space: nowrap; }
 /* This project's switch for all of the source's items, at the row's right
    end, in line with the item switches under it and with the name's line. */
-.factory-team-source__all { flex: none; margin-top: 2px; }
+.factory-team-source__all { flex: none; margin-top: 4px; }
 .factory-team-source__problem { margin: 0; padding: 0 12px 10px 38px; color: var(--danger-text); font-size: 12px; }
 
 /* The changes open under the source's row, lined up with its name. Each file
@@ -46,4 +46,4 @@ button.factory-team-source__skill-name:hover { text-decoration: underline; }
 
 /* Project settings' "Edit in the Skills library" link: plain text in the
    Factory link ink (#67E8F9 in Normal Dark, parts.css), in the dialog's font. */
-.factory-project-skills__library-link { padding: 0; border: 0; background: transparent; color: var(--factory-link-ink); font-family: inherit; font-size: 12.5px; cursor: pointer; }
+.factory-project-skills__library-link { display: block; padding: 0; border: 0; background: transparent; color: var(--factory-link-ink); font-family: inherit; font-size: 12.5px; line-height: normal; cursor: pointer; }
