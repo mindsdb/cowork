@@ -8,6 +8,7 @@ import { DEFAULT_CODING_AGENT_ENGINE, DEFAULT_CODING_AGENT_MODEL } from '../../c
 import { getTerminalShellPreference, setTerminalShellPreference } from '../../code/terminalPreferences';
 import { buildModelPickerOptions, withModelPickerFallback } from '../../lib/modelPickerOptions';
 import { withoutRouterModelEntries } from '../../lib/modelCatalog';
+import { trackSettingsChanged } from '../../lib/analytics';
 import { displayModelLabel, recommendedModelOptions } from '../../lib/settingsTransform';
 import { Section, SettingsGroup, SettingsSectionPanel } from './settingsLayout';
 import i18n, { useTranslation } from '../../../lib/i18n';
@@ -121,7 +122,10 @@ export default function CodingAgentSettingsSection({
       >
         <Switch
           checked={enabled}
-          onCheckedChange={onEnabledChange}
+          onCheckedChange={(on) => {
+            onEnabledChange(on);
+            trackSettingsChanged('codingAgent', ['codeMode']);
+          }}
           aria-label={t('codingAgent.enableCodeMode')}
         />
       </Section>
@@ -178,6 +182,7 @@ export default function CodingAgentSettingsSection({
             onValueChange={(value) => {
               setShellPreference(value);
               setTerminalShellPreference(value);
+              if (value !== shellPreference) trackSettingsChanged('codingAgent', ['terminalShell']);
             }}
             options={shells.map((shell) => ({ value: shell.id, label: shell.label }))}
             disabled={shellLoading || shells.length === 0}

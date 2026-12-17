@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { codingApi, type CodeProject } from './api';
 import { DEFAULT_CODING_AGENT_MODEL } from './defaults';
+import { trackProjectCreated } from '../lib/analytics';
 import i18n from '../../lib/i18n';
 
 const LAST_PROJECT_KEY = 'mindshub-code:last-project';
@@ -70,6 +71,7 @@ export function useCodeProjects(sessionProjectId?: string | null) {
           permission_mode: values.permission_mode || 'supervised',
           ...(values.default_workspace_mode !== undefined ? { default_workspace_mode: values.default_workspace_mode } : {}),
         });
+    if (!project) trackProjectCreated({ from: 'code_view' });
     await load();
     setSelectedId(saved.id);
     return saved;

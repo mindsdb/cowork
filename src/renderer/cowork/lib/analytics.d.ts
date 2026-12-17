@@ -50,6 +50,25 @@ export interface ComparisonCostProps {
 }
 /** First open of Compare Models per launch. Never throws. */
 export function trackCompareViewOpened(): void;
+/** First open of Projects, Scheduled (the list or one task) or Artifacts per launch; other routes are ignored. Never throws. */
+export function trackViewOpened(route: string): void;
+/** A project the person created, on the server's create response. Never throws. */
+export function trackProjectCreated(options?: {
+  from?: 'projects_page' | 'composer' | 'move' | 'voice_call' | 'code_view';
+  fileCount?: number;
+  hasInstructions?: boolean;
+  ownFolder?: boolean;
+}): void;
+/** A scheduled task the person created, on the server's create response. Never throws. */
+export function trackScheduleCreated(options?: { from?: 'scheduled_page' | 'answer'; cadence?: string }): void;
+/** Settings opened, with the section shown. Never throws. */
+export function trackSettingsOpened(options?: { section?: string | null; from?: 'nav' | 'link' | 'server_help' | 'usage' | 'other' | null }): void;
+/** A move to another Settings section while Settings is open. Never throws. */
+export function trackSettingsSectionViewed(section: string | null): void;
+/** One setting_changed per key name; values are never sent. Never throws. */
+export function trackSettingsChanged(section: string | null, keys: string[]): void;
+/** An existing chat the person chose to open. Never throws. */
+export function trackTaskOpened(from: 'sidebar' | 'home' | 'tasks_page' | 'project' | 'search' | 'artifact' | 'schedule_run' | 'notification' | 'voice_call'): void;
 /** A comparison was created on the server. Never throws. */
 export function trackComparisonStarted(
   comparison: { id: string; sourceProjectId?: string | null; sides?: { model?: string; reasoningEffort?: string | null }[] },
