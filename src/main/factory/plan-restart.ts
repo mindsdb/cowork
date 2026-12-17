@@ -4,17 +4,21 @@ import { planRestartEnded, planRestartKey, type PlanRestartOutcome, type PlanRes
 
 /*
  * The start again of a Claude Code writer whose own plan was approved with
- * an effort or Ultracode its process doesn't run at. The sidecar takes that
- * approval with a deny that holds the agent in plan mode, saves the picks
- * for the agent's next start, and keeps the approval's note. Once the plan's
- * ask closed as answered with that held approval, the agent's row says
- * `plan_go_held` (cowork-server's cowork/factory/plan_picks.py). The sidecar
- * alone decides which agent starts again: the window reads the row and asks
- * here for each agent and launch (`request`), and desktop main:
+ * an effort or Ultracode its process doesn't run at. The sidecar allows that
+ * plan, stops the agent at the plan's PostToolUse hook before it does any
+ * work (the hook relay prints that answer for Claude Code, cowork-hook.ts),
+ * saves the picks for the agent's next start, and keeps the approval's note.
+ * Once the plan's ask closed as answered with that held approval, the
+ * agent's row says `plan_restart`, the picks it starts again on
+ * (cowork-server's cowork/factory/plan_picks.py). The sidecar alone decides
+ * which agent starts again: the window reads the row and asks here for each
+ * agent and launch (`request`), and desktop main:
  *
  * 1. ends that launch's process with no ended card and resumes the agent's
  *    conversation (the launcher's restartAgent, the kill-then-resume path
- *    the MindsHub resume takes). The relaunch answer then carries
+ *    the MindsHub resume takes), with the request's picks on the agent's
+ *    page as the restart line until the go typed or didn't
+ *    (HostedAgentInfo.planRestart). The relaunch answer then carries
  *    `held_plan_go`, whose mode the process starts in (resume-args.ts);
  * 2. once that launch's hooks report ready, types the go's line as the
  *    user's prompt, with the approval's note after a blank line, the way
@@ -53,18 +57,22 @@ export interface HeldGoStart {
 
 export interface PlanRestartDeps {
   /* Ends the process of the agent's launch `launchSeq` with no ended card
-     and resumes its conversation. It ends nothing and answers not_found
-     when this store runs no process of that launch. It throws only once it
-     began to end the process. */
-  readonly restart: (sessionId: string, launchSeq: number) => Promise<AgentRestart>;
+     and resumes its conversation, with the request's picks on the agent's
+     page meanwhile. It ends nothing and answers not_found when this store
+     runs no process of that launch. It throws only once it began to end the
+     process. */
+  readonly restart: (request: PlanRestartRequest) => Promise<AgentRestart>;
   /* Types `text` as the user's prompt once the launch's hooks report ready,
      within HELD_GO_HOOK_WAIT_MS; true once Enter landed (agent-resume.ts). */
   readonly typeWhenReady: (sessionId: string, launchSeq: number, text: string) => Promise<boolean>;
-  /* Shows `text` on the agent's page as the go this launch never got. */
+  /* Takes the restart line off the agent's page once this launch's go typed. */
+  readonly typed: (sessionId: string, launchSeq: number) => void;
+  /* Shows `text` on the agent's page as the go this launch never got, in
+     place of the restart line. */
   readonly untyped: (sessionId: string, launchSeq: number, text: string) => void;
 }
 
-export interface PlanRestart {
+export interface PlanRestartService {
   request(request: PlanRestartRequest): Promise<PlanRestartOutcome>;
   heldGoStarted(start: HeldGoStart): Promise<void>;
 }
@@ -74,7 +82,7 @@ export function heldGoText(go: HeldPlanGo, note: string | null): string {
   return note ? go.line + '\n\n' + note : go.line;
 }
 
-export function createPlanRestart(deps: PlanRestartDeps): PlanRestart {
+export function createPlanRestart(deps: PlanRestartDeps): PlanRestartService {
   /* Each start again this run began, by agent and launch, with its outcome:
      while it runs, and after it once it ended the launch's process. */
   const restarts = new Map<string, Promise<PlanRestartOutcome>>();
@@ -88,10 +96,11 @@ export function createPlanRestart(deps: PlanRestartDeps): PlanRestart {
   /* A restart that threw answers `unavailable`, so the outcome a second
      request reads is never a rejection. The launcher throws only once it
      began to end the process, so that outcome ended it. */
-  async function restart({ sessionId, launchSeq }: PlanRestartRequest): Promise<PlanRestartOutcome> {
+  async function restart(request: PlanRestartRequest): Promise<PlanRestartOutcome> {
+    const { sessionId, launchSeq } = request;
     let restarted: AgentRestart;
     try {
-      restarted = await deps.restart(sessionId, launchSeq);
+      restarted = await deps.restart(request);
     } catch (error) {
       diagnostic(LOGGER, 'ERROR', 'factory_plan_restart_threw', { session_id: sessionId }, error);
       return { kind: 'not_restarted', reason: 'unavailable', ended: true };
@@ -129,7 +138,10 @@ export function createPlanRestart(deps: PlanRestartDeps): PlanRestart {
       typed.add(key);
       const text = heldGoText(go, go.note);
       const entered = await deps.typeWhenReady(sessionId, launchSeq, text).catch(() => false);
-      if (entered) return;
+      if (entered) {
+        deps.typed(sessionId, launchSeq);
+        return;
+      }
       /* The agent then waits in its prompt with its plan approved, and the
          user pastes the go from the agent's page. */
       diagnostic(LOGGER, 'WARNING', 'factory_plan_go_not_typed', { session_id: sessionId });

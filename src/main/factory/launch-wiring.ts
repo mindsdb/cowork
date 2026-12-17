@@ -29,7 +29,7 @@ import { app, ipcMain, utilityProcess, type BrowserWindow } from 'electron';
 import { diagnostic } from '../../shared/diagnostics';
 import {
   ASK_ID_MAX_CHARS, CODEX_CONVERSATION_ID_PATTERN, COWORK_TOOLS, FLOW_AGENTS, HOSTED_HARNESSES, isOneOf, isServiceHarness, LAUNCH_FAILED_REASONS,
-  PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN, type HostedHarness, type KeptOnQuit, type RestorableTab, type SendRecordState,
+  parsePlanRestart, PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN, type HostedHarness, type KeptOnQuit, type RestorableTab, type SendRecordState,
 } from '../../shared/factory-contract';
 import type { BranchCheckAnswer } from '../../shared/factory-branch';
 import type { ChatDraftRead } from '../../shared/factory-chat-drafts';
@@ -92,7 +92,7 @@ import { terminalInputCounter } from './redirects';
 import { listenToClaudeHooks } from './hook-taps';
 import { runClaudeAgents, wireAgentList, type AgentList } from './agent-list';
 import { createAgentResume } from './agent-resume';
-import { createPlanRestart, HELD_GO_HOOK_WAIT_MS, type PlanRestart } from './plan-restart';
+import { createPlanRestart, HELD_GO_HOOK_WAIT_MS, type PlanRestartService } from './plan-restart';
 import { deliverNonterminalResume, launchNoteContinuation } from './resume-delivery';
 import { isCoordinatorReplacement, isResumeEdits, type ContinueResult, type ResumePreview } from '../../shared/factory-resume';
 import { validStopSessionId, type AgentStops, type ClaudeAgentRead, type StopConnection } from './agent-stop';
@@ -1300,18 +1300,19 @@ export function registerFactoryLaunchHandlers(
 }
 
 /* The window's request to start an agent again for its plan's held
-   approval: the agent and the launch its row named, or null for one out of
-   shape. */
+   approval: the agent, the launch its row named and the picks the row's
+   plan_restart named, or null for one out of shape. */
 export function parsePlanRestartRequest(value: unknown): PlanRestartRequest | null {
   if (!record(value) || typeof value.sessionId !== 'string' || !SESSION_ID_PATTERN.test(value.sessionId)
     || !positive(value.launchSeq)) return null;
-  return { sessionId: value.sessionId, launchSeq: value.launchSeq };
+  const picks = parsePlanRestart(value);
+  return picks ? { sessionId: value.sessionId, launchSeq: value.launchSeq, effort: picks.effort, ultracode: picks.ultracode } : null;
 }
 
 /* Only the main window's top frame, on a document that can reach the
    store, asks for a plan's restart. */
 export function registerFactoryPlanRestartHandler(
-  restart: PlanRestart, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess,
+  restart: PlanRestartService, mainWindow: () => BrowserWindow | null, canAccess = documentCanAccess,
 ): void {
   const trusted = trustedCaller(mainWindow, canAccess);
   ipcMain.handle(IPC.FACTORY_PLAN_RESTART, (event, value: unknown): Promise<PlanRestartOutcome> | PlanRestartOutcome => {
@@ -1469,7 +1470,7 @@ let agentProcesses: AgentProcesses | undefined;
 let agentList: AgentList | undefined;
 let sendQueue: SendQueue | undefined;
 /* The start again of a writer whose plan's approval the sidecar holds. */
-let planRestart: PlanRestart | undefined;
+let planRestart: PlanRestartService | undefined;
 /* The signed-in store's unsent Chat text. */
 const chatDrafts = new ChatDraftStore(() => factoryEditScope()?.storeRoot ?? null);
 
@@ -1552,8 +1553,9 @@ export function registerFactoryLaunchIpc(mainWindow: () => BrowserWindow | null)
   });
   registerFactoryResumeHandlers(resume, mainWindow);
   planRestart = createPlanRestart({
-    restart: (sessionId, launchSeq) => currentLauncher.restartAgent(sessionId, launchSeq),
+    restart: (request) => currentLauncher.restartAgent(request.sessionId, request.launchSeq, { effort: request.effort, ultracode: request.ultracode }),
     typeWhenReady: (sessionId, launchSeq, text) => resume.typeWhenReady(sessionId, launchSeq, text, HELD_GO_HOOK_WAIT_MS),
+    typed: (sessionId, launchSeq) => currentLauncher.planGoTyped(sessionId, launchSeq),
     untyped: (sessionId, launchSeq, text) => currentLauncher.planGoUntyped(sessionId, launchSeq, text),
   });
   registerFactoryPlanRestartHandler(planRestart, mainWindow);

@@ -7,9 +7,17 @@
  *   cowork-hook.ts with those two arguments). Hook entries merge with the
  *   user's own. Observational hooks time out after 3 seconds and SessionEnd
  *   after 1.5; PermissionRequest waits up to a day for an answer from the
- *   tab or the Inbox. PostModelSwitch goes in only from Claude Code 2.1.251,
- *   and Interrupt, which a stopping Esc or Ctrl+C fires in place of Stop,
- *   only from 2.1.337.
+ *   tab or the Inbox. PostToolUse goes in as two entries. ExitPlanMode's
+ *   has its own matcher and PLAN_STOP_HOOK_TIMEOUT_SECONDS, since the hook
+ *   prints the sidecar's answer to it, which stops the agent after a plan
+ *   approval that restarts it (cowork-hook.ts's ANSWERED_HOOKS), and that
+ *   answer waits on the store's commit of the closed ask. Every other tool's
+ *   keeps the 3 seconds, under a matcher that leaves ExitPlanMode out:
+ *   Claude Code runs every entry whose matcher fits the tool, so a matcher
+ *   for all tools would run the hook twice for it.
+ *   PostModelSwitch goes in only from Claude Code 2.1.251, and Interrupt,
+ *   which a stopping Esc or Ctrl+C fires in place of Stop, only from
+ *   2.1.337.
  * - The tool gate: PreToolUse for every tool, and from Claude Code 2.1.337
  *   PermissionDenied, each with TOOL_GATE_HOOK_TIMEOUT_SECONDS. A lone Enter
  *   that reaches a permission dialog approves it, and Claude Code 2.1.337
@@ -68,6 +76,7 @@ import { COWORK_MCP_SERVER, OTLP_PATH, type HostedHarness } from '../../shared/f
 import {
   CLAUDE_CODE_INTERRUPT_HOOK_VERSION, CLAUDE_CODE_POST_MODEL_SWITCH_VERSION, claudeCodeAtLeast,
 } from './claude-cli';
+import { PLAN_STOP_TOOL } from './cowork-hook';
 import { claudeConfigLocations } from './permission-keys';
 import { codexLocations } from './permission-reading';
 import { coworkHookPath } from './session-files';
@@ -86,6 +95,18 @@ export const PERMISSION_REQUEST_TIMEOUT_SECONDS = 86_400;
 export const PERMISSION_REQUEST_STATUS = 'Waiting for an answer here or in Cowork';
 export const OBSERVATIONAL_HOOK_TIMEOUT_SECONDS = 3;
 export const SESSION_END_HOOK_TIMEOUT_SECONDS = 1.5;
+/* ExitPlanMode's PostToolUse, whose answer may stop the agent for a restart:
+   above cowork-hook.ts's PLAN_STOP_DEADLINE_MS, so the hook gives up before
+   Claude Code does. */
+export const PLAN_STOP_HOOK_TIMEOUT_SECONDS = 60;
+/* The PostToolUse matchers: ExitPlanMode's own, and every other tool's.
+   Claude Code reads a matcher of letters, digits, `_` and `|` as exact tool
+   names, and any other as a JavaScript regular expression, which the second
+   is. On Claude Code 2.1.337 and 2.1.350, a pair of entries written this way
+   ran only the exact entry for its tool and only the other for any other
+   tool. */
+export const PLAN_STOP_MATCHER = PLAN_STOP_TOOL;
+export const OTHER_TOOLS_MATCHER = `^(?!${PLAN_STOP_TOOL}$).*`;
 /* The tool gate's hooks, which Claude Code awaits at each tool step: short,
    since the relay answers within ENTER_RECEIPT_WAIT_MS (hook-relay.ts). */
 export const TOOL_GATE_HOOK_TIMEOUT_SECONDS = 2;
@@ -125,6 +146,9 @@ export interface CommandHook {
 }
 
 export interface HookMatcher {
+  /* The tools the entry runs for; absent for every tool, or for an event
+     that names none. */
+  readonly matcher?: string;
   readonly hooks: readonly CommandHook[];
 }
 
@@ -220,6 +244,11 @@ export function buildSessionSettings(input: SessionSettingsInput): SessionSettin
         type: 'command', command: join(input.accountHome, 'bin', 'cowork-mail'),
         args: ['wait', input.sessionFolder], asyncRewake: true, timeout: 86_400,
       }] }];
+    } else if (event === 'PostToolUse') {
+      hooks.PostToolUse = [
+        { matcher: OTHER_TOOLS_MATCHER, hooks: [hook] },
+        { matcher: PLAN_STOP_MATCHER, hooks: [{ type: 'command', command, timeout: PLAN_STOP_HOOK_TIMEOUT_SECONDS }] },
+      ];
     } else {
       hooks[event] = [{ hooks: [hook] }];
     }

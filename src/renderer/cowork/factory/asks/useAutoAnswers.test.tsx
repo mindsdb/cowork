@@ -9,7 +9,7 @@ import { ask } from '../inbox/inboxFixtures';
 import { forgetSpawnChecks, useSpawnChecks } from '../start/spawnChecks';
 import { useHostedPreflight } from '../start/useHostedPreflight';
 import { NO_KEPT_STARTS, type KeptStarts } from './keptStarts';
-import { askProjectionKey, type AskProposal, type AutoAnswer, type FactoryAsk } from './types';
+import { askProjectionKey, parseAutoAnswer, type AskProposal, type AutoAnswer, type FactoryAsk } from './types';
 import { AUTO_LOCAL_RETRY_MS, AUTO_RETRIES, AUTO_RETRY_MS, autoKey, sendAutoAnswer, useAutoAnswers, type AnswerPath } from './useAutoAnswers';
 import { AnswerNotSent, AskAnswerRefused, StartAnswerRefused, StartGoChanged } from './useFactoryAsks';
 
@@ -248,8 +248,6 @@ describe("Auto's answers, through the click path", () => {
     [{ decision: 'sign_off' }, { kind: 'sign_off' }, { decision: 'sign_off', opened_seq: 12, by_auto: true }],
     [{ decision: 'approve_review_edits' }, { kind: 'plan_review' }, { decision: 'approve_review_edits', opened_seq: 12, by_auto: true }],
     [{ decision: 'plan_accepted' }, { kind: 'plan_review' }, { decision: 'plan_accepted', by_auto: true }],
-    [{ decision: 'plan_accepted', restart: { effort: 'max', ultracode: true } }, { kind: 'plan_review' },
-      { decision: 'plan_accepted', by_auto: true, restart: { effort: 'max', ultracode: true } }],
     [{ decision: 'answer', option: 'Streaming' }, { kind: 'question' },
       { answers: [{ index: 0, values: ['Streaming'], text: null }], by_auto: true }],
   ] as const)('sends %j as the click sends it, marked by Auto', async (auto, fields, body) => {
@@ -257,6 +255,19 @@ describe("Auto's answers, through the click path", () => {
     await expect(sendAutoAnswer(ask('a', { ...fields, opened_seq: 12, auto }), auto as AutoAnswer, send)).resolves.toBe('sent');
     expect(sent(vi.mocked(send.answer))).toEqual([{ askId: 'a', body, shownChecks: undefined, branch: undefined, worktree: undefined }]);
     expect(previewWorktree).not.toHaveBeenCalled();
+  });
+
+  /* Auto approves a plan as shown: a restart an older sidecar still names
+     beside its approval never reaches the body, so the agent goes on in the
+     same process. */
+  it("approves a writer's plan as shown, with no restart, whatever the ask's auto names beside it", async () => {
+    const send = deps();
+    const auto = parseAutoAnswer({ decision: 'plan_accepted', restart: { effort: 'max', ultracode: true } });
+    expect(auto).toEqual({ decision: 'plan_accepted' });
+    await expect(sendAutoAnswer(ask('a', { kind: 'plan_review', opened_seq: 12, auto }), auto!, send)).resolves.toBe('sent');
+    expect(sent(vi.mocked(send.answer))).toEqual([
+      { askId: 'a', body: { decision: 'plan_accepted', by_auto: true }, shownChecks: undefined, branch: undefined, worktree: undefined },
+    ]);
   });
 
   it.each([

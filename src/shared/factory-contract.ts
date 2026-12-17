@@ -331,11 +331,12 @@ export type AnswerRefusal = (typeof ANSWER_REFUSALS)[number];
    Review's Ask for reviews or PR review's Post, and the sidecar leaves it
    out when false. `restart` is true when the answer approved a Claude Code
    agent's own plan with an effort or Ultracode its process doesn't run at:
-   the sidecar holds the agent in plan mode and keeps the approval's note
-   for the agent's start again, so the window types no note into the process
-   that is about to end. The agent's row then says `plan_go_held`
-   (InboxAgent in src/renderer/cowork/factory/inbox/inboxModel.ts), which
-   is what starts it again. The sidecar leaves it out when false. */
+   the sidecar allows the plan, stops the agent at the plan's PostToolUse
+   hook, and keeps the approval's note for the agent's start again, so the
+   window types no note into the process that is about to end. The agent's
+   row then says `plan_restart` (InboxAgent in
+   src/renderer/cowork/factory/inbox/inboxModel.ts), which is what starts it
+   again. The sidecar leaves it out when false. */
 export interface AnswerReceipt {
   readonly ask_id: string;
   /* `withdrawn` answers only a Dismiss on a Sent kept card: the card's Ask
@@ -1274,7 +1275,7 @@ export interface ClaudeRelaunchAnswer extends RelaunchAnswerFields {
   /* The mode the last hook reported; null when it is no --permission-mode value. */
   readonly permission_mode: PermissionModeFlag | null;
   /* Set on each start that carries out an approval of the agent's own plan
-     that held it in plan mode for new picks: every relaunch that resumes
+     that held its launch for new picks: every relaunch that resumes
      the plan's conversation carries it until a prompt starts a turn in a
      launch after the plan's, so a Resume after a start again that failed
      carries it too. The process starts in its `permission_mode`, whatever
@@ -1282,12 +1283,6 @@ export interface ClaudeRelaunchAnswer extends RelaunchAnswerFields {
      hooks are ready, once for each launch (plan-restart.ts). Left out
      otherwise. */
   readonly held_plan_go?: HeldPlanGo;
-  /* Set when the plan's held approval is Auto's and this start runs on the
-     person's own sign-in, where Auto types nothing: the go line, which the
-     agent's page shows with Copy while the launch runs. The process starts in
-     plan mode, as with no held approval. Left out otherwise, and never set
-     with `held_plan_go`. */
-  readonly untyped_plan_go?: string;
   readonly start_line: null;
   readonly trust_step: false;
   readonly ask_first: false;
@@ -3948,6 +3943,26 @@ export type ClaudeEffortLevel = (typeof CLAUDE_EFFORT_LEVELS)[number];
    module's literal lists, read from untrusted JSON. */
 export function isOneOf<T extends string>(list: readonly T[], value: unknown): value is T {
   return typeof value === 'string' && (list as readonly string[]).includes(value);
+}
+
+/* Mirrored as PlanRestart in cowork-server's cowork/factory/ask_records.py:
+   the effort and Ultracode an approved plan's build runs at, where they
+   differ from what the agent's process runs at. Approve plan sends it as
+   `restart` (PlanAnswer in src/renderer/cowork/factory/asks/types.ts), and
+   an agent's session row carries it as `plan_restart` while that approval
+   holds the agent's launch (InboxAgent in
+   src/renderer/cowork/factory/inbox/inboxModel.ts). */
+export interface PlanRestart {
+  readonly effort: ClaudeEffortLevel;
+  readonly ultracode: boolean;
+}
+
+/* `value` as a PlanRestart, or undefined for one out of shape, such as a
+   level this build doesn't know. */
+export function parsePlanRestart(value: unknown): PlanRestart | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  const { effort, ultracode } = value as Record<string, unknown>;
+  return isOneOf(CLAUDE_EFFORT_LEVELS, effort) && typeof ultracode === 'boolean' ? { effort, ultracode } : undefined;
 }
 
 /* Mirrored as CodexEffort in cowork-server's cowork/factory/contract.py.

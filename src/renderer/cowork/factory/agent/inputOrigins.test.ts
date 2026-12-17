@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_INPUT_SPANS } from '../../../../shared/factory-input';
-import { PromptDraft, TerminalDraft } from './inputOrigins';
+import { isQueryAnswer, PromptDraft, TerminalDraft } from './inputOrigins';
 
 function key(draft: TerminalDraft, value: string) {
   draft.keyboard(value, true);
@@ -44,6 +44,18 @@ describe('submitted input origins', () => {
     terminal.write(report);
     terminal.write('b');
     expect(key(terminal, '\r')).toEqual({ prompt: 'ab', spans: [{ start: 0, end: 2, origin: 'typed' }] });
+  });
+
+  /* A Terminal that takes none of the user's input passes these on alone. */
+  it.each([
+    ['device attributes', '\x1b[?1;2c', true], ['secondary device attributes', '\x1b[>0;276;0c', true],
+    ['a cursor position', '\x1b[12;40R', true], ['device status', '\x1b[0n', true], ['a mode report', '\x1b[?2004;1$y', true],
+    ['a window size', '\x1b[8;24;80t', true], ['an OSC color reply', '\x1b]11;rgb:1e1e/1e1e/1e1e\x1b\\', true],
+    ['a DCS reply', '\x1bP1$r0m\x1b\\', true],
+    ['focus in', '\x1b[I', false], ['an SGR mouse report', '\x1b[<0;12;5M', false], ['a normal mouse report', '\x1b[M #!', false],
+    ['a key', 'y', false], ['Enter', '\r', false], ['an arrow', '\x1b[A', false], ['a bracketed paste', '\x1b[200~go\x1b[201~', false],
+  ])("reads %s as an answer to the program's query: %s", (_name, data, answer) => {
+    expect(isQueryAnswer(data)).toBe(answer);
   });
 
   it('a paste of one character remains pasted, and an untrusted keyboard event supplies no marks', () => {
