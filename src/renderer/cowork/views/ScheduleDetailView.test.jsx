@@ -386,6 +386,21 @@ describe('ScheduleDetailView — how the last run went', () => {
     expect(props.onRunNow).toHaveBeenCalledWith('s1');
   });
 
+  it.each([
+    ['success', 'partial_refusal', 'Partly completed', 'The assistant completed part of this task and declined the rest.'],
+    ['failed', 'task_refused', 'Declined', 'The assistant declined this task.'],
+  ])('labels %s runs with their specific %s outcome', async (status, outcome, label, title) => {
+    const lastRun = { ...failed(outcome), status, error: null };
+    vi.mocked(fetchScheduleRuns).mockResolvedValue({ runs: [lastRun] });
+    setup({ task: { ...TASK, state: 'active', lastRun } });
+    expect(await screen.findByText(title)).toBeInTheDocument();
+    expect(await screen.findAllByText(label)).not.toHaveLength(0);
+    expect(screen.queryByText('Needs your answer')).not.toBeInTheDocument();
+    if (status === 'success') {
+      expect(await screen.findByText('0 completed · 1 partly completed · 1 total')).toBeInTheDocument();
+    }
+  });
+
   it('opens the original conversation when a scheduled run needs an answer', async () => {
     const lastRun = failed('waiting_for_user');
     vi.mocked(fetchScheduleRuns).mockResolvedValue({ runs: [lastRun] });

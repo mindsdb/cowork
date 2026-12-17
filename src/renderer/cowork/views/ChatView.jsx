@@ -475,6 +475,8 @@ const INCOMPLETE_REASON_KEYS = {
   spend_ceiling: 'chatView.incomplete.spendCeiling',
   round_cap: 'chatView.incomplete.roundCap',
   time_limit: 'chatView.incomplete.timeLimit',
+  task_refused: 'chatView.incomplete.taskRefused',
+  partial_refusal: 'chatView.incomplete.partialRefusal',
   question_unanswered: 'chatView.incomplete.questionUnanswered',
   content_filter: 'chatView.incomplete.contentFilter',
   user_stopped: 'chatView.incomplete.userStopped',

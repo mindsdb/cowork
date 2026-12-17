@@ -33,6 +33,8 @@
       "spendCeiling": "Parou no limite de tokens desta tarefa. Responda “continue” para retomar de onde parou.",
       "roundCap": "Parou no limite de etapas desta tarefa. Responda “continue” para retomar de onde parou.",
       "timeLimit": "Parou no limite de tempo desta tarefa. Responda “continue” para retomar de onde parou.",
+      "taskRefused": "O assistente recusou esta tarefa.",
+      "partialRefusal": "O assistente concluiu parte da tarefa e recusou o restante.",
       "questionUnanswered": "Parou antes: uma pergunta ficou sem resposta.",
       "contentFilter": "O filtro de segurança do modelo bloqueou parte desta resposta. Tente reformular o pedido.",
       "userStopped": "Interrompida."
