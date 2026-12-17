@@ -3,7 +3,6 @@ import { budgetModelName } from '../lib/budgetScope';
 import type { ConnectorConnection } from '../api';
 import Alert from '../components/ui/Alert';
 import Spinner from '../components/ui/Spinner';
-import { useToastManager } from '../components/ui/Toast';
 import { codingApi, codingErrorCode, type CodingSession, type InputReference, type ProjectActionSummary, type RecoveryOption, type RecoveryPlan } from './api';
 import { ApprovalCard } from './ApprovalCard';
 import { QuestionCard } from './QuestionCard';
@@ -131,7 +130,6 @@ export default function CodeView({
   taskActions?: CodeTaskListActions;
 }) {
   const { t } = useTranslation('code');
-  const toastManager = useToastManager();
   const hubUsage = useHubUsageContext();
   const isBillingOwner = !!hubUsage?.usage?.isBillingOwner;
   const upgrade = useUpgradeOffer();
@@ -679,15 +677,10 @@ export default function CodeView({
                     )}
                     onStop={() => runAction(() => withControlTimeout(codingApi.cancel(session.id), t('codeView.stopTimeout')), true)}
                     commands={commands}
-                    onPermissionChange={async (permissionMode) => {
-                      const updated = await runResult(
-                        () => codingApi.updateSession(session.id, { permission_mode: permissionMode }),
-                        true,
-                      );
-                      if (updated?.next_permission_mode) {
-                        toastManager.add({ id: 'code-next-permission', title: t('codeView.permissionsNextTurn') });
-                      }
-                    }}
+                    onPermissionChange={(permissionMode) => runAction(
+                      () => codingApi.updateSession(session.id, { permission_mode: permissionMode }),
+                      true,
+                    )}
                     history={history}
                     // The effect that clears this runs after the next task's composer
                     // has already mounted and merged it.

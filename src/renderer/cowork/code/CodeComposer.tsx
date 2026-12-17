@@ -13,6 +13,7 @@ import { CodeCommandPalette, useCodePaletteItems, type CodePaletteItem } from '.
 import { MentionMenu } from './ComposerMenus';
 import { readComposerDraft, writeComposerDraft } from './composerDrafts';
 import { taskNeverStarted } from './composerNotices';
+import { PERMISSION_LABELS } from './permissions';
 import { PermissionSelect } from './PermissionSelect';
 import { isActiveStatus } from './presentation';
 import { mergeReferences, PromptReferenceChips, referencesFromFiles } from './PromptReferences';
@@ -361,6 +362,14 @@ export const CodeComposer = memo(function CodeComposer({
         />
         {referenceError && <div className="code-reference-error" role="alert">{referenceError}</div>}
         {modeHint && <div className="code-composer__mode-status" role="status">{modeHint}</div>}
+        {active && session.next_permission_mode && (
+          <div className="code-composer__mode-status" role="status">
+            {t('composer.pendingPermission', {
+              current: PERMISSION_LABELS[session.permission_mode],
+              next: PERMISSION_LABELS[session.next_permission_mode],
+            })}
+          </div>
+        )}
         <div className="code-composer__actions">
           <input
             ref={fileInputRef}

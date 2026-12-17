@@ -335,6 +335,12 @@ describe('CodeComposer', () => {
 
     rerenderSession({ ...baseSession, next_permission_mode: 'full_access' });
     expect(permissionPicker).toHaveTextContent('Full access');
+    expect(screen.getByText('This turn: Approve for me · Next turn: Full access')).toBeInTheDocument();
+
+    rerenderSession({ ...baseSession, permission_mode: 'full_access', next_permission_mode: 'supervised' });
+    expect(screen.getByText('This turn: Full access · Next turn: Ask for approval')).toBeInTheDocument();
+    rerenderSession({ ...baseSession, permission_mode: 'supervised' });
+    expect(screen.queryByText(/Next turn:/)).not.toBeInTheDocument();
   });
 
   it('locks task permissions while a turn is active on another computer', async () => {

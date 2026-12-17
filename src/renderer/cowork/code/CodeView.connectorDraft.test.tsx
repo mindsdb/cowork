@@ -8,7 +8,6 @@ import { resetSkillLibraryCache } from './useSkillLibrary';
 import { useCodeWorkspace } from './useCodeWorkspace';
 import type { ConnectorConnection } from '../api';
 import CodeView from './CodeView';
-import { ToastProvider } from '../components/ui/Toast';
 
 const mocks = vi.hoisted(() => ({
   oauthConnect: vi.fn(),
@@ -86,7 +85,7 @@ describe('Task and project connector detours', () => {
     });
     vi.spyOn(codingApi, 'create').mockResolvedValue({ id: 'started-task' } as CodingSession);
     const user = userEvent.setup();
-    const { container } = render(<App initialView={origin} />, { wrapper: ToastProvider });
+    const { container } = render(<App initialView={origin} />);
     let taskPrompt: HTMLElement | undefined;
     let taskPermissions: HTMLElement | undefined;
     let taskModel: HTMLElement | undefined;
@@ -164,7 +163,7 @@ describe('Task and project connector detours', () => {
 
   it('does not reopen a discarded project draft after leaving Connectors through the sidebar', async () => {
     const user = userEvent.setup();
-    render(<App initialView="projects" />, { wrapper: ToastProvider });
+    render(<App initialView="projects" />);
     await user.click(await screen.findByRole('button', { name: 'New project' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Project name' }), { target: { value: 'Discarded draft' } });
     await user.click(screen.getByRole('button', { name: /^(Clone a repository|Add repository)/ }));
@@ -189,7 +188,7 @@ describe('Task and project connector detours', () => {
     };
     vi.mocked(codingApi.projects).mockResolvedValue({ items: [project] });
     const user = userEvent.setup();
-    render(<App />, { wrapper: ToastProvider });
+    render(<App />);
     const prompt = await screen.findByRole('textbox', { name: 'Coding task' });
     fireEvent.change(prompt, { target: { value: 'Keep the existing project task' } });
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Code Project' })).toHaveTextContent('Existing project'));
@@ -218,7 +217,7 @@ describe('Task and project connector detours', () => {
   it.each(['connected', 'cancelled', 'failed'] as const)('keeps the folder, brief, attachments and permissions when connection is %s', async (outcome) => {
     if (outcome !== 'connected') mocks.oauthConnect.mockResolvedValue({ ok: false, reason: outcome === 'cancelled' ? 'cancelled' : 'Connection failed' });
     const user = userEvent.setup();
-    const { container } = render(<App />, { wrapper: ToastProvider });
+    const { container } = render(<App />);
     const prompt = await screen.findByRole('textbox', { name: 'Coding task' });
     fireEvent.change(prompt, { target: { value: 'Keep my task brief' } });
     await user.click(screen.getByRole('button', { name: 'Choose folder' }));
@@ -291,7 +290,7 @@ describe('Task and project connector detours', () => {
       </>;
     }
     const user = userEvent.setup();
-    render(<TaskApp />, { wrapper: ToastProvider });
+    render(<TaskApp />);
     await user.click(screen.getByRole('button', { name: 'Open existing task' }));
     await user.click(await screen.findByRole('button', { name: 'Review changes' }));
     await user.click(screen.getByRole('tab', { name: 'Deliver' }));
@@ -313,7 +312,7 @@ describe('Task and project connector detours', () => {
 
   it('drops the suspended draft when navigating elsewhere and leaves ordinary Connectors visits unchanged', async () => {
     const user = userEvent.setup();
-    render(<App />, { wrapper: ToastProvider });
+    render(<App />);
     const prompt = await screen.findByRole('textbox', { name: 'Coding task' });
     fireEvent.change(prompt, { target: { value: 'Old draft' } });
     await user.click(screen.getByRole('button', { name: 'Add issue or PR' }));
