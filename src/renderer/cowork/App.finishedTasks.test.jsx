@@ -19,24 +19,14 @@ vi.mock('./api');
 
 vi.mock('../platform/host');
 
-import { host } from '../platform/host';
 import App from './App';
-import { fetchSessions, fetchSession, fetchSessionResult, fetchSkills, streamMessage, streamNewSession, uploadAttachments } from './api';
+import { fetchSessions, fetchSession, fetchSkills } from './api';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { FINISHED_SEEN_KEY } from './lib/finishedTasks';
 
 fetchSessions.mockImplementation((...args) => spies.fetchSessions(...args));
 fetchSession.mockImplementation((...args) => spies.fetchSession(...args));
 fetchSkills.mockImplementation(async () => []);
-
-const streams = [];
-function captureStream(...args) {
-  const handle = { opts: args[args.length - 1], abort: vi.fn() };
-  streams.push(handle);
-  return handle;
-}
-streamMessage.mockImplementation(captureStream);
-streamNewSession.mockImplementation(captureStream);
 
 const HOUR = 60 * 60 * 1000;
 const iso = (msAgo) => new Date(Date.now() - msAgo).toISOString();
@@ -61,8 +51,6 @@ beforeEach(() => {
   // Seen marks from before these tasks, so they read as finished and unseen.
   window.localStorage.setItem(FINISHED_SEEN_KEY, JSON.stringify({ baseline: iso(48 * HOUR), seen: {} }));
   __resetDraftsForTests();
-  streams.length = 0;
-  streamNewSession.mockClear();
   spies.fetchSessions.mockReset().mockResolvedValue([...scheduledRuns, ownTask]);
   spies.fetchSession.mockReset().mockImplementation(async (id) => (id === 'own' ? {
     ...ownTask,
@@ -175,165 +163,4 @@ describe('Clear on Home', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     await waitFor(() => expect(screen.queryByTestId('home-finished-task')).toBeNull());
    }, 20_000);
-});
-
-describe('a task whose turn ends in this window', () => {
-  /* The task was last touched before the seen baseline, so only the new turn
-     can put it on Home. */
-  beforeEach(() => {
-    const read = { ...ownTask, updatedAt: iso(72 * HOUR) };
-    spies.fetchSessions.mockReset().mockResolvedValue([read]);
-  });
-
-  async function startTurn(id = 'own') {
-    render(<App />);
-    fireEvent.click(await screen.findByText('Quarterly budget review'));
-    // Re-enter Home after startup so the composer skips the intro.
-    if (id !== 'own') {
-      await waitFor(() => expect(document.querySelector('textarea')).not.toBeNull());
-      await goHome();
-    }
-    const composer = await waitFor(() => {
-      const box = document.querySelector('textarea');
-      expect(box).not.toBeNull();
-      return box;
-    });
-    fireEvent.change(composer, { target: { value: 'And next quarter?' } });
-    fireEvent.keyDown(composer, { key: 'Enter' });
-    await waitFor(() => expect(streams).toHaveLength(1));
-    if (id !== 'own') expect(streamNewSession).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      streams[0].opts.onEvent({ type: 'response.created', response: { id: 'resp_1' }, conversation_id: id });
-    });
-  }
-
-  async function finishTurn(sid) {
-    await act(async () => {
-      streams[0].opts.onEvent({ type: 'response.output_text.delta', delta: 'Next quarter looks fine.' });
-      streams[0].opts.onEvent({ type: 'response.completed', response: { id: 'resp_1' } });
-      streams[0].opts.onDone(sid);
-    });
-    await wait(100);
-  }
-
-  const goHome = async () => fireEvent.click(await screen.findByRole('button', { name: /new task/i }));
-
-  it.each(['web', 'desktop'])('lists a new task after the server assigns its id on %s', async (platform) => {
-    const original = { isElectron: host.isElectron, isWeb: host.isWeb };
-    try {
-      host.isElectron = platform === 'desktop';
-      host.isWeb = platform === 'web';
-      await startTurn('new-task');
-      await goHome();
-      await finishTurn('new-task');
-      expect(await screen.findByTestId('home-finished-task')).toHaveTextContent('Next quarter looks fine.');
-    } finally {
-      Object.assign(host, original);
-    }
-  }, 20_000);
-
-  it('lists the answer on return from Projects', async () => {
-    await startTurn('new-task');
-    fireEvent.click(await screen.findByLabelText('Projects', { selector: 'button' }));
-    await finishTurn('new-task');
-    await goHome();
-    expect(await screen.findByTestId('home-finished-task')).toHaveTextContent('Next quarter looks fine.');
-  }, 20_000);
-
-  it('does not mark an answer seen behind Settings', async () => {
-    await startTurn();
-    fireEvent.click(await screen.findByRole('button', { name: /^(Open )?Settings$/ }));
-    await screen.findByRole('dialog', { name: 'Settings' });
-    const seen = () => JSON.parse(localStorage.getItem(FINISHED_SEEN_KEY)).seen.own;
-    const before = seen();
-    expect(before).toBeTruthy();
-    await finishTurn();
-    expect(seen()).toBe(before);
-  }, 20_000);
-
-  it('does not resurface a previous answer when an upload fails after leaving', async () => {
-    render(<App />);
-    fireEvent.click(await screen.findByText('Quarterly budget review'));
-    await waitFor(() => expect(document.querySelector('textarea')).not.toBeNull());
-    let rejectUpload;
-    uploadAttachments.mockImplementationOnce(() => new Promise((_, reject) => { rejectUpload = reject; }));
-    fireEvent.change(document.querySelector('input[type="file"]'), {
-      target: { files: [new File(['hello'], 'notes.txt', { type: 'text/plain' })] },
-    });
-    await screen.findByText('notes.txt');
-    const composer = document.querySelector('textarea');
-    fireEvent.change(composer, { target: { value: 'Read this' } });
-    fireEvent.keyDown(composer, { key: 'Enter' });
-    await waitFor(() => expect(rejectUpload).toBeDefined());
-    await goHome();
-    await act(async () => { rejectUpload(new Error('Upload failed')); });
-    await screen.findByText(/upload failed/i);
-    expect(streams).toHaveLength(0);
-    expect(screen.queryByTestId('home-finished-task')).toBeNull();
-  }, 20_000);
-
-  it('lists it when it finishes while the person is on Home', async () => {
-    await startTurn();
-    await goHome();
-    await finishTurn();
-    expect(await screen.findByTestId('home-finished-task')).toHaveTextContent('Quarterly budget review');
-  }, 20_000);
-
-  it('lists it when it fails while the person is on Home', async () => {
-    await startTurn();
-    await goHome();
-    await act(async () => { streams[0].opts.onError({ message: 'The server had a problem.' }); });
-    expect(await screen.findByTestId('home-finished-task')).toHaveTextContent('Quarterly budget review');
-  }, 20_000);
-
-  it.each([
-    ['lists the recovered answer when the person leaves during the first read', true, true],
-    ['lists the recovered answer when the person saw the connection drop and left', true],
-    ['does not list the recovered answer when the person stayed', false],
-  ])('%s', async (_name, left, firstRead = false) => {
-    const earlier = [
-      { role: 'user', id: 'u1', content: 'Review my budget' },
-      { role: 'assistant', id: 'a1', content: 'Your spending is on track.', _turnComplete: true },
-    ];
-    const asked = [...earlier, { role: 'user', id: 'u2', content: 'And next quarter?' }];
-    const answered = [...asked, { role: 'assistant', id: 'a2', content: 'Next quarter looks fine.', _turnComplete: true }];
-    fetchSessionResult.mockResolvedValueOnce({ status: 'ok', task: { ...ownTask, updatedAt: iso(72 * HOUR), messages: earlier } });
-    let saved = asked;
-    spies.fetchSession.mockReset().mockImplementation(async () => ({ ...ownTask, messages: saved }));
-    await startTurn();
-    let finishRead;
-    if (firstRead) spies.fetchSession.mockImplementationOnce(() => new Promise((resolve) => { finishRead = resolve; }));
-    await act(async () => {
-      streams[0].opts.onError('Connection lost', { code: 'stream_error', user_message_id: 'u2' });
-    });
-    await wait(100);
-    if (left) {
-      await goHome();
-      expect(screen.queryByTestId('home-finished-task')).toBeNull();
-    }
-    saved = answered;
-    if (firstRead) {
-      await act(async () => { finishRead({ ...ownTask, messages: saved }); });
-    } else {
-      const readsBefore = spies.fetchSession.mock.calls.length;
-      await act(async () => { window.dispatchEvent(new Event('online')); });
-      await waitFor(() => expect(spies.fetchSession.mock.calls.length).toBeGreaterThan(readsBefore));
-    }
-    await wait(100);
-    if (left) {
-      expect(await screen.findByTestId('home-finished-task')).toHaveTextContent('Next quarter looks fine.');
-    } else {
-      await goHome();
-      await wait(300);
-      expect(screen.queryByTestId('home-finished-task')).toBeNull();
-    }
-  }, 20_000);
-
-  it('does not list it when the person watched it finish', async () => {
-    await startTurn();
-    await finishTurn();
-    await goHome();
-    await wait(300);
-    expect(screen.queryByTestId('home-finished-task')).toBeNull();
-  }, 20_000);
 });

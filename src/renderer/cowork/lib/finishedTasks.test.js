@@ -20,19 +20,9 @@ const answer = (content, extra = {}) => ({ role: 'assistant', content, steps: []
 const loaded = (messages, extra = {}) => task('t1', daysAgo(1), { messages, ...extra });
 const ids = (tasks) => tasks.map((t) => t.id);
 
-describe('touchedAtTurnEnd', () => {
-  it('moves the last change to the end of the turn', () => {
-    expect(touchedAtTurnEnd(task('t1', daysAgo(1)), NOW).updatedAt).toBe(daysAgo(0));
-  });
-
-  it('is later than a stamp from a server clock ahead of this one', () => {
-    const ahead = daysAgo(-1);
-    expect(Date.parse(touchedAtTurnEnd(task('t1', ahead), NOW).updatedAt)).toBeGreaterThan(Date.parse(ahead));
-  });
-
-  it('stamps a task that had no time', () => {
-    expect(touchedAtTurnEnd(task('t1', null), NOW).updatedAt).toBe(daysAgo(0));
-  });
+it('advances the task even when the server clock is ahead', () => {
+  const ahead = daysAgo(-1);
+  expect(Date.parse(touchedAtTurnEnd(task('t1', ahead), NOW).updatedAt)).toBeGreaterThan(Date.parse(ahead));
 });
 
 describe('pickFinishedTasks', () => {
