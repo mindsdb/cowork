@@ -334,10 +334,15 @@ describe("a Send back's redo", () => {
     ['start_work', "Plan’s draft is sent back", 'Start Plan again'],
     ['answer', "Answer’s work is sent back", 'Start Answer again'],
   ] as const)("names %s's redo by what was sent back, with its Start in the redo's words", (flowAgent, head, start) => {
-    render(rows([redo(flowAgent)]));
+    const view = render(rows([redo(flowAgent)]));
     expect(screen.getByRole('button', { name: new RegExp('^' + start) })).toBeInTheDocument();
-    expect(screen.getAllByRole('group').find(group => group.classList.contains('factory-ask-row'))!.textContent).toContain(head);
+    /* The row's narrow kind column says "Sent back"; the card says it whole. */
+    expect(screen.getAllByRole('group').find(group => group.classList.contains('factory-ask-row'))!
+      .querySelector('.factory-ask-row__kind')!.textContent).toBe('Sent back');
     expect(screen.queryByText(/Start (Plan|Answer)\?/)).toBeNull();
+    view.unmount();
+    render(<FactoryAskCards asks={[redo(flowAgent)]} onAnswer={vi.fn(async () => {})} onOpenTerminal={vi.fn()} />);
+    expect(screen.getByRole('article').textContent).toContain(head);
   });
 });
 

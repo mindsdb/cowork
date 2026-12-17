@@ -113,6 +113,7 @@
     "ended": "{agent} a terminé sans passer le relais.",
     "sentBackDraft": "Le brouillon de {agent} est renvoyé",
     "sentBackWork": "Le travail de {agent} est renvoyé",
+    "sentBackRow": "Renvoyé",
     "startAgain": "Relancer {agent}",
     "startNext": "Démarrer {agent} ?",
     "suggests": "{agent} suggère ces choix",

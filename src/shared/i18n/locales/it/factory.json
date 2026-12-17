@@ -113,6 +113,7 @@
     "ended": "{agent} ha terminato senza passare il lavoro.",
     "sentBackDraft": "La bozza di {agent} è stata rimandata indietro",
     "sentBackWork": "Il lavoro di {agent} è stato rimandato indietro",
+    "sentBackRow": "Rimandato",
     "startAgain": "Riavvia {agent}",
     "startNext": "Avviare {agent}?",
     "suggests": "{agent} suggerisce queste scelte",

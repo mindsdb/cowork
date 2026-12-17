@@ -177,6 +177,7 @@
     "ended": "{agent} 에이전트가 인계 없이 종료되었습니다.",
     "sentBackDraft": "{agent}의 초안이 반려되었습니다",
     "sentBackWork": "{agent}의 작업이 반려되었습니다",
+    "sentBackRow": "반려됨",
     "startAgain": "{agent} 다시 시작",
     "startNext": "{agent} 시작할까요?",
     "suggests": "{agent}이(가) 이 선택을 제안합니다",

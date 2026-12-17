@@ -113,6 +113,7 @@
     "ended": "{agent} wurde ohne Übergabe beendet.",
     "sentBackDraft": "Der Entwurf von {agent} wurde zurückgeschickt",
     "sentBackWork": "Die Arbeit von {agent} wurde zurückgeschickt",
+    "sentBackRow": "Zurückgeschickt",
     "startAgain": "{agent} erneut starten",
     "startNext": "{agent} starten?",
     "suggests": "{agent} schlägt diese Auswahl vor",

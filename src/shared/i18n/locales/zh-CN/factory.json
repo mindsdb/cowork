@@ -113,6 +113,7 @@
     "ended": "{agent} 已结束，未进行交接。",
     "sentBackDraft": "{agent} 的草稿已退回",
     "sentBackWork": "{agent} 的工作已退回",
+    "sentBackRow": "已退回",
     "startAgain": "重新启动 {agent}",
     "startNext": "启动{agent}？",
     "suggests": "{agent} 建议使用这些选项",

@@ -113,6 +113,7 @@
     "ended": "{agent} ended without a hand-off.",
     "sentBackDraft": "{agent}’s draft is sent back",
     "sentBackWork": "{agent}’s work is sent back",
+    "sentBackRow": "Sent back",
     "startAgain": "Start {agent} again",
     "startNext": "Start {agent}?",
     "suggests": "{agent} suggests these picks",

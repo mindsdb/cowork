@@ -113,6 +113,7 @@
     "ended": "{agent} terminó sin hacer el traspaso.",
     "sentBackDraft": "El borrador de {agent} se devolvió",
     "sentBackWork": "El trabajo de {agent} se devolvió",
+    "sentBackRow": "Devuelto",
     "startAgain": "Iniciar {agent} de nuevo",
     "startNext": "¿Iniciar {agent}?",
     "suggests": "{agent} sugiere esta selección",

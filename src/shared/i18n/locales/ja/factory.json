@@ -177,6 +177,7 @@
     "ended": "{agent} は引き継ぎを行わずに終了しました。",
     "sentBackDraft": "{agent} の下書きが差し戻されました",
     "sentBackWork": "{agent} の作業が差し戻されました",
+    "sentBackRow": "差し戻し",
     "startAgain": "{agent} をもう一度開始",
     "startNext": "{agent}を開始しますか？",
     "suggests": "{agent} がこの設定を提案しています",
