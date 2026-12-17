@@ -1,6 +1,6 @@
 # MindsHub Cowork - Frontend
 
-New to the Engineering Factory on this branch? Start at [FACTORY-START.md](FACTORY-START.md).
+New to the Engineering Factory on this branch? To use it, install the Preview build and follow the [getting-started guide](docs/factory/getting-started.md). To build it from source, start at [FACTORY-START.md](FACTORY-START.md), and see [Work on Factory](docs/factory/contributing.md) before you open a pull request.
 
 In Factory, an idle Claude Code agent can wake when another agent sends it mail. Open **Messages** on the agent to read the exchange. When a permission rule or a message loop holds a wake, **Deliver now** sends the displayed instruction through the agent's normal input queue. A stopped agent holds its messages until it resumes.
 
