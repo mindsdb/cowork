@@ -623,6 +623,22 @@ describe('a hosted tab’s queue', () => {
     }
   });
 
+  /* The line that says why Send now stays off goes with Send now while a
+     release types the item, on an item that shows the line while it
+     waits. */
+  it.each([
+    ['an input_not_clear item over text in the box',
+      text(OLDER, 'also log the wait', 'input_not_clear', { cause: 'recalled', sendNowOff: 'box_text', typing: true }), BOX_TEXT_OFF],
+    ['a needs_you item', text(OLDER, 'also log the wait', 'needs_you', { typing: true }), DIALOG_OFF],
+  ])('reads Sending… with no off line for %s a release types', async (_name, item, offLine) => {
+    const { store, push } = fakeQueue(snapshotOf(item));
+    await showList(store);
+    expect(within(rowOf(OLDER)).getByText('Sending…')).toBeInTheDocument();
+    for (const off of OFF_LINES) expect(within(rowOf(OLDER)).queryByText(off), off).toBeNull();
+    await push(snapshotOf({ ...item, typing: false }));
+    expect(within(rowOf(OLDER)).getByText(offLine)).toBeVisible();
+  });
+
   it('keeps an editor open before the typing, with no other action, while a release types the item', async () => {
     const user = userEvent.setup();
     const { bridge, store, push } = fakeQueue(snapshotOf(text(OLDER, 'also log the wait')));

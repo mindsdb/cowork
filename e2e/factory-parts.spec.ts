@@ -345,6 +345,16 @@ test.describe('the send queue', () => {
     const top = (await box(row)).y;
     return Promise.all((await row.getByRole('button').all()).map(async button => (await box(button)).y - top));
   }
+  /* The boxes a line's words take, one for each line they wrap to: where
+     the words sit, which padding, an indent or an alignment moves away from
+     the edges of the element's own box. */
+  const textRects = (line: Locator) => line.evaluate(element => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return [...range.getClientRects()].map(({ top, left }) => ({ top, left }));
+  });
+  /* Where a line's words start: the least left edge of their boxes. */
+  const textLeft = async (line: Locator) => Math.min(...(await textRects(line)).map(rect => rect.left));
 
   test('the send queue has no accessibility violations', async ({ page }) => {
     await openQueue(page);
@@ -387,21 +397,17 @@ test.describe('the send queue', () => {
     /* An off line wider than its item takes a second line within it. */
     for (const id of [QUEUE_ITEMS.recentKey, QUEUE_ITEMS.dialogCause]) {
       const off = item(page, 'narrow', id).locator('.factory-send-queue__off');
-      const lines = await off.evaluate(element => {
-        const range = document.createRange();
-        range.selectNodeContents(element);
-        return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size;
-      });
+      const lines = new Set((await textRects(off)).map(rect => Math.round(rect.top))).size;
       expect.soft(lines, id).toBeGreaterThanOrEqual(2);
       expect.soft(await off.evaluate(element => element.scrollWidth <= element.clientWidth), id).toBe(true);
     }
   });
 
-  /* An off line takes a row of its own under the item's reason line, at
-     its left edge, so the item's words and buttons sit where they do
-     without it: as the same item shows in the twin queue, whose items keep
-     their words and reason lines but have no off line
-     (QUEUE_TWIN_SNAPSHOT). */
+  /* An off line takes a row of its own right under the item's reason line,
+     with no gap between them, and its words start where the reason line's
+     words start. The item's words and buttons sit where they do without
+     it: as the same item shows in the twin queue, whose items keep their
+     words and reason lines but have no off line (QUEUE_TWIN_SNAPSHOT). */
   test('an off line sits under its item’s reason line and leaves its buttons where they are without it', async ({ page }) => {
     await openQueue(page, '&twins=1');
     await expect(page.locator('.factory-send-queue__off')).toHaveCount(0);
@@ -418,10 +424,10 @@ test.describe('the send queue', () => {
       for (const [id] of OFF_LINES) {
         const row = item(page, name, id);
         const reason = row.locator('p.factory-send-queue__line');
+        const offLine = row.locator('.factory-send-queue__off');
         const line = await box(reason);
-        const off = await box(row.locator('.factory-send-queue__off'));
-        expect.soft(off.y, `${name} ${id}`).toBeGreaterThanOrEqual(line.y + line.height);
-        expect.soft(off.x, `${name} ${id}`).toBe(line.x);
+        expect.soft((await box(offLine)).y, `${name} ${id}`).toBeCloseTo(line.y + line.height, 0);
+        expect.soft(await textLeft(offLine), `${name} ${id}`).toBeCloseTo(await textLeft(reason), 0);
         expect.soft({ line: await reason.innerText(), tops: await buttonTops(row) }, `${name} ${id}`).toEqual(twins.get(`${name} ${id}`));
       }
     }
