@@ -767,8 +767,12 @@
       "loadFailed": "Die zusätzlichen Ordner dieses Projekts konnten nicht geladen werden.",
       "add": "Zusätzlichen Ordner hinzufügen",
       "remove": "Entfernen",
+      "addAnyway": "Trotzdem hinzufügen",
+      "dontAdd": "Nicht hinzufügen",
       "removeFolder": "{folder} entfernen",
       "warning": "Claude-Code-Agenten lesen außerdem deren CLAUDE.md und Regeln und laden deren Skills, Befehle, Subagenten und die Plugins, die deren .claude/settings.json aktiviert.",
+      "linkWarning": "{folder} enthält Dateien, die {harness, select, claude_code {Ihr Claude Code lädt} codex {Ihr Codex lädt} other {Ihr Claude Code und Ihr Codex laden}}, verlinkt über {link}{more, plural, =0 {} one { und # weiteren Link} other { und # weitere Links}}. Jeder Agent in diesem Projekt könnte diese Dateien ohne Rückfrage ändern, und Ihre eigenen Sitzungen würden die Änderung laden.",
+      "linkNote": "Enthält Dateien, die {harness, select, claude_code {Ihr Claude Code lädt} codex {Ihr Codex lädt} other {Ihr Claude Code und Ihr Codex laden}}, verlinkt über {link}{more, plural, =0 {} one { und # weiteren Link} other { und # weitere Links}}.",
       "full": "Ein Projekt kann höchstens {count} zusätzliche Ordner haben.",
       "refusals": {
         "folder_not_absolute": "{folder} ist kein vollständiger Pfad zu einem Ordner. Wählen Sie den Ordner erneut aus.",

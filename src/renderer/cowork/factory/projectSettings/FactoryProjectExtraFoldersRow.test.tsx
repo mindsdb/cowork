@@ -1,16 +1,21 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   EXTRA_FOLDER_REFUSAL_CODES, EXTRA_FOLDERS_MAX, FACTORY_PROJECT_EXTRA_FOLDERS_PATH, type ExtraFolderRefusalCode,
 } from '../../../../shared/factory-contract';
+import type { ExtraFolderCheck, ExtraFolderLink } from '../../../../shared/factory-launch';
 
-const { pickCodeFolder } = vi.hoisted(() => ({ pickCodeFolder: vi.fn() }));
-vi.mock('../../../platform/host', async (original) => ({
-  ...await original<typeof import('../../../platform/host')>(),
-  host: { getApiOrigin: () => 'http://sidecar.test', isWeb: false, pickCodeFolder, homeDir: '/Users/alex' },
-}));
+const { pickCodeFolder, checkExtraFolders } = vi.hoisted(() => ({ pickCodeFolder: vi.fn(), checkExtraFolders: vi.fn() }));
+vi.mock('../../../platform/host', async (original) => {
+  const actual = await original<typeof import('../../../platform/host')>();
+  return {
+    ...actual,
+    host: { getApiOrigin: () => 'http://sidecar.test', isWeb: false, pickCodeFolder, homeDir: '/Users/alex' },
+    factoryLaunch: { ...actual.factoryLaunch, checkExtraFolders },
+  };
+});
 vi.mock('../workPicks/api', async (original) => ({
   ...await original<typeof import('../workPicks/api')>(), listKindPicks: vi.fn(async () => []),
 }));
@@ -63,8 +68,34 @@ function listed() {
   return [...row().querySelectorAll('.code-project-resource__identity code')].map((code) => code.textContent);
 }
 
+/* Desktop main's check, which by default finds every folder clear. */
+const CLEAR = async (folders: readonly string[]): Promise<ExtraFolderCheck[]> => folders.map(() => ({ kind: 'clear' }));
+
+/* Links inside the user's agent config folders whose targets
+   ~/factory-prompts holds: two of Claude Code's skills and one of Codex's. */
+const PROMPT_LINKS: ExtraFolderLink[] = [
+  { harness: 'claude_code', link: '/Users/alex/.claude/skills/close' },
+  { harness: 'claude_code', link: '/Users/alex/.claude/skills/review' },
+  { harness: 'codex', link: '/Users/alex/.codex/skills/close' },
+];
+const PROMPT_WARNING = '~/factory-prompts holds what your Claude Code and Codex load through ~/.claude/skills/close and 2 more links. '
+  + 'Every agent in this project could change those files without asking, and your own sessions would load the change.';
+const PROMPT_NOTE = 'Holds what your Claude Code and Codex load through ~/.claude/skills/close and 2 more links.';
+
+/* The check's answer for each folder, by path; any other folder is clear. */
+function checksFor(answers: Record<string, ExtraFolderCheck>) {
+  return async (folders: readonly string[]): Promise<ExtraFolderCheck[]> => folders.map((folder) => answers[folder] ?? { kind: 'clear' });
+}
+
+/* The note under each listed folder's path, or null. */
+function notes() {
+  return [...row().querySelectorAll('.code-project-resource')].map((item) => item.querySelector('p')?.textContent ?? null);
+}
+
 beforeEach(() => {
   pickCodeFolder.mockReset();
+  checkExtraFolders.mockReset();
+  checkExtraFolders.mockImplementation(CLEAR);
 });
 
 afterEach(() => {
@@ -252,6 +283,105 @@ describe('FactoryProjectExtraFoldersRow', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     await user.click(add);
     expect(screen.getByRole('alert').textContent).toBe('Could not choose that folder.');
+  });
+
+  it('warns before adding a folder that holds what a link in the agent config points to, and adds it only on Add anyway', async () => {
+    const user = userEvent.setup();
+    const sent = sidecar({ get: () => answer([NOTES]), put: () => answer([NOTES, PROMPTS]) });
+    checkExtraFolders.mockImplementation(checksFor({ [PROMPTS]: { kind: 'links', links: PROMPT_LINKS } }));
+    pickCodeFolder.mockResolvedValue({ ok: true, path: PROMPTS });
+    render(<FactoryProjectExtraFoldersRow projectId="alpha" />);
+    const add = await screen.findByRole('button', { name: 'Add extra folder' });
+    await user.click(add);
+
+    expect(checkExtraFolders).toHaveBeenLastCalledWith([PROMPTS]);
+    expect(screen.getByRole('alert').textContent).toBe(PROMPT_WARNING + 'Add anywayDon’t add');
+    expect(within(screen.getByRole('alert')).getByText('~/.claude/skills/close').tagName).toBe('CODE');
+    expect(listed()).toEqual(['~/factory-notes']);
+    expect(screen.queryByRole('button', { name: SAVE })).toBeNull();
+    expect(add).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'Don’t add' })).toHaveFocus();
+
+    await user.click(screen.getByRole('button', { name: 'Add anyway' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(listed()).toEqual(['~/factory-notes', '~/factory-prompts']);
+    expect(notes()).toEqual([null, PROMPT_NOTE]);
+    expect(add).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: SAVE }));
+    expect(sent.at(-1)?.body).toEqual({ folders: [NOTES, PROMPTS] });
+    expect(notes()).toEqual([null, PROMPT_NOTE]);
+  });
+
+  it("leaves the list as it was on Don't add", async () => {
+    const user = userEvent.setup();
+    sidecar({ get: () => answer([NOTES]) });
+    checkExtraFolders.mockImplementation(checksFor({ [PROMPTS]: { kind: 'links', links: PROMPT_LINKS.slice(2) } }));
+    pickCodeFolder.mockResolvedValue({ ok: true, path: PROMPTS });
+    render(<FactoryProjectExtraFoldersRow projectId="alpha" />);
+    const add = await screen.findByRole('button', { name: 'Add extra folder' });
+    await user.click(add);
+    expect(screen.getByRole('alert').textContent).toContain('~/factory-prompts holds what your Codex loads through ~/.codex/skills/close. ');
+    await user.click(screen.getByRole('button', { name: 'Don’t add' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(listed()).toEqual(['~/factory-notes']);
+    expect(screen.queryByRole('button', { name: SAVE })).toBeNull();
+    expect(add).toHaveFocus();
+  });
+
+  it('adds a folder no link points into at once, with no warning', async () => {
+    const user = userEvent.setup();
+    sidecar({ get: () => answer([]) });
+    checkExtraFolders.mockImplementation(checksFor({ [PROMPTS]: { kind: 'links', links: PROMPT_LINKS } }));
+    pickCodeFolder.mockResolvedValue({ ok: true, path: NOTES });
+    render(<FactoryProjectExtraFoldersRow projectId="alpha" />);
+    await user.click(await screen.findByRole('button', { name: 'Add extra folder' }));
+    expect(checkExtraFolders).toHaveBeenLastCalledWith([NOTES]);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(listed()).toEqual(['~/factory-notes']);
+    expect(notes()).toEqual([null]);
+    expect(screen.getByRole('button', { name: SAVE })).toBeVisible();
+  });
+
+  /* The sidecar's own check reads the agent config folders from its own
+     environment, so desktop main's answer for the login shell's refuses
+     the pick in the same words. */
+  it("refuses a folder over the login shell's agent config folders as Save would, and adds nothing", async () => {
+    const user = userEvent.setup();
+    sidecar({ get: () => answer([NOTES]) });
+    checkExtraFolders.mockImplementation(checksFor({ '/Users/alex/dotfiles': { kind: 'config_folder' } }));
+    pickCodeFolder.mockResolvedValue({ ok: true, path: '/Users/alex/dotfiles' });
+    render(<FactoryProjectExtraFoldersRow projectId="alpha" />);
+    const add = await screen.findByRole('button', { name: 'Add extra folder' });
+    await user.click(add);
+    expect(screen.getByRole('alert').textContent)
+      .toBe('~/dotfiles holds your agent settings or keys, so agents could change what every session loads. Pick another folder.');
+    expect(add).toHaveAccessibleDescription(screen.getByRole('alert').textContent!);
+    expect(listed()).toEqual(['~/factory-notes']);
+    expect(screen.queryByRole('button', { name: SAVE })).toBeNull();
+  });
+
+  it('adds nothing when the check fails, and adds as before from a shell that has no check', async () => {
+    const user = userEvent.setup();
+    sidecar({ get: () => answer([]) });
+    checkExtraFolders.mockRejectedValueOnce(new Error('EIO')).mockResolvedValueOnce(null);
+    pickCodeFolder.mockResolvedValue({ ok: true, path: PROMPTS });
+    render(<FactoryProjectExtraFoldersRow projectId="alpha" />);
+    const add = await screen.findByRole('button', { name: 'Add extra folder' });
+    await user.click(add);
+    expect(screen.getByRole('alert').textContent).toBe('Could not choose that folder.');
+    expect(listed()).toEqual([]);
+    await user.click(add);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(listed()).toEqual(['~/factory-prompts']);
+  });
+
+  it('notes each saved folder that holds what a link points to, a list saved before the warning included', async () => {
+    sidecar({ get: () => answer([NOTES, PROMPTS]) });
+    checkExtraFolders.mockImplementation(checksFor({ [PROMPTS]: { kind: 'links', links: PROMPT_LINKS } }));
+    render(<FactoryProjectExtraFoldersRow projectId="alpha" />);
+    expect(await screen.findByText('factory-prompts')).toBeVisible();
+    await waitFor(() => expect(notes()).toEqual([null, PROMPT_NOTE]));
+    expect(checkExtraFolders).toHaveBeenCalledWith([NOTES, PROMPTS]);
   });
 
   it('reads the list again from Try again after a failed read', async () => {

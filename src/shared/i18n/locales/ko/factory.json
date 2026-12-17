@@ -831,8 +831,12 @@
       "loadFailed": "이 프로젝트의 추가 폴더를 불러오지 못했습니다.",
       "add": "추가 폴더 추가",
       "remove": "제거",
+      "addAnyway": "그래도 추가",
+      "dontAdd": "추가하지 않음",
       "removeFolder": "{folder} 제거",
       "warning": "Claude Code 에이전트는 해당 폴더의 CLAUDE.md와 규칙도 읽고, 스킬, 명령, 하위 에이전트, 그리고 .claude/settings.json이 활성화한 플러그인도 불러옵니다.",
+      "linkWarning": "{folder}에는 {harness, select, claude_code {Claude Code가} codex {Codex가} other {Claude Code와 Codex가}} {link}{more, plural, =0 {} other { 외 링크 #개}}를 통해 불러오는 파일이 들어 있습니다. 이 프로젝트의 모든 에이전트가 묻지 않고 그 파일을 바꿀 수 있으며, 내 세션이 그 변경을 불러옵니다.",
+      "linkNote": "{harness, select, claude_code {Claude Code가} codex {Codex가} other {Claude Code와 Codex가}} {link}{more, plural, =0 {} other { 외 링크 #개}}를 통해 불러오는 파일이 들어 있습니다.",
       "full": "한 프로젝트에는 추가 폴더를 최대 {count}개까지 둘 수 있습니다.",
       "refusals": {
         "folder_not_absolute": "{folder}은(는) 폴더의 전체 경로가 아닙니다. 폴더를 다시 선택하세요.",
