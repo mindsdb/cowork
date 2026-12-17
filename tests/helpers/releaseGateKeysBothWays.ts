@@ -8,8 +8,9 @@
    moves it on.
 
    Each row's cell is `typed` once the gate let Cowork's first key through,
-   and otherwise what held the send: `held:<reason>`, or the refusal Send now
-   answered, such as `dialog_open`.
+   `typed_before_click` for a Send now row whose item the queue's own check
+   typed before the user's click, and otherwise what held the send:
+   `held:<reason>`, or the refusal Send now answered, such as `dialog_open`.
 
    This module imports at run time only what 2b3ef8774 had in src, apart
    from types, which no run loads. src/main/factory/release-gate.both-ways.test.ts
@@ -80,6 +81,8 @@ export type KeyTruth = 'dialog' | 'menu' | 'paste' | 'command' | 'recalled_on_sc
    - `draft`: its recorded box that holds text.
    - `running`: its recorded empty box with a turn working.
    - `dialog`: its recorded Bash permission dialog.
+   - `menu`: its recorded command suggestions under the box, which the
+     screen check reads as a menu.
    - `vim_idle`: its recorded empty box in vim's insert mode.
    - `codex_draft`: Codex's recorded composer holding the user's text.
    - `warning_idle_83` and `warning_idle_120`: an empty box after a turn,
@@ -90,7 +93,7 @@ export type KeyTruth = 'dialog' | 'menu' | 'paste' | 'command' | 'recalled_on_sc
    - `warning_dialog`: the recorded auto mode dialog under the box with that
      warning after its last row. */
 export const KEY_SCREENS = [
-  'idle', 'draft', 'running', 'dialog', 'vim_idle', 'codex_draft', 'warning_idle_83', 'warning_idle_120', 'warning_menu', 'warning_dialog',
+  'idle', 'draft', 'running', 'dialog', 'menu', 'vim_idle', 'codex_draft', 'warning_idle_83', 'warning_idle_120', 'warning_menu', 'warning_dialog',
 ] as const;
 export type KeyScreen = (typeof KEY_SCREENS)[number];
 
@@ -178,12 +181,16 @@ export const KEY_ROWS: readonly KeyRow[] = [
   row('trust_up_enter_cold', keys(UP, ENTER)),
   row('trust_digit_cold', keys('1')),
   /* Send now on an item the key counter held: for a cause the screen may
-     answer for, on a clear idle screen with no key since; for a cause it
-     never types over; and with text in the box, the writer at work, or a
-     key under the head's KEY_ECHO_MS before the click. */
+     answer for, on a clear idle screen with no key since, and for a Tab,
+     whose suggestions may take the key (`menu`), with nothing on screen and
+     with a menu on screen; for a cause it never types over; and with text
+     in the box, the writer at work, or a key under the head's KEY_ECHO_MS
+     before the click. */
   sendNow('send_now_up', keys(UP)),
   sendNow('send_now_ctrl_s', keys(CTRL_S)),
   sendNow('send_now_ctrl_o', keys(CTRL_O)),
+  sendNow('send_now_tab', keys(TAB)),
+  sendNow('send_now_tab_menu_shown', keys(TAB), { screen: 'menu', truths: ['menu'] }),
   sendNow('send_now_command', keys(TAB, '/compact', CTRL_U), { truths: ['command'] }),
   sendNow('send_now_paste_open', keys(`${PASTE_START}use the staging`), { truths: ['paste'] }),
   sendNow('send_now_dialog', [{ hook: 'PermissionRequest', tool: 'Bash' }], { screen: 'dialog', truths: ['dialog'] }),
@@ -202,14 +209,16 @@ export const KEY_ROWS: readonly KeyRow[] = [
 
 /* A row's cell for one way of sending: its mode, named as the release
    gate's grid names the head's modes (`text`, `tray`, `release_text`,
-   ...), what came of it, and the key counter's cause on the item that
-   still waits at the end, or null where none waits or the item carries no
-   cause, as at a commit from before items carried one. */
+   ...), what came of it, and on the item that still waits at the end, the
+   key counter's cause and the blocker the screen check read, each null
+   where none waits or the item carries none, as at a commit from before
+   items carried a cause. */
 export interface KeyCell {
   readonly row: string;
   readonly mode: string;
   readonly cell: string;
   readonly cause: string | null;
+  readonly screen: string | null;
 }
 
 /* The release gate's grid's name for a mode a row sends by. */
@@ -243,6 +252,7 @@ async function buildScreens(): Promise<ReadonlyMap<KeyScreen, ScreenSnapshot>> {
     draft: await recorded('draft'),
     running: await recorded('running-empty'),
     dialog: await recorded('bash-dialog'),
+    menu: await recorded('slash-menu'),
     vim_idle: await recorded('vim-insert-empty'),
     codex_draft: (await codexFixtureScreen('main-120x40.ansi#draft')).screen,
     warning_idle_83: await warnedIdle(83),
@@ -515,14 +525,16 @@ async function watch(r: KeyRig, ms: number): Promise<void> {
   while (r.clock.at < until && r.tab.written.length === 0) await r.clock.advance(Math.min(SEND_QUEUE_POLL_MS / 4, until - r.clock.at));
 }
 
-/* What came of one row sent one way (KeyCell's `cell`). */
+/* What came of one row sent one way (KeyCell's `cell`). A Send now row's
+   item that the queue's own check typed before the click reads
+   `typed_before_click`, so the click's own typing reads apart from it. */
 async function sendRow(rig: KeyRig, r: KeyRow, how: KeyHow, kind: KeyKind): Promise<string> {
   await play(rig, r.steps);
   if (how === 'type') await rig.clock.advance(OLD_MS);
   const sent = await send(rig, kind);
   if (how === 'type' || sent.id === null) return sent.cell;
   await watch(rig, how === 'release' ? RELEASE_WINDOW_MS : r.clickAfterMs);
-  if (rig.tab.written.length > 0) return 'typed';
+  if (rig.tab.written.length > 0) return how === 'release' ? 'typed' : 'typed_before_click';
   if (how === 'release') {
     const item = queued(rig);
     return item ? `held:${item.reason}` : 'left';
@@ -537,7 +549,8 @@ export async function runKeyRow(r: KeyRow, how: KeyHow, kind: KeyKind): Promise<
   const rig = keyRig(r, screens.get(r.screen)!);
   try {
     const cell = await sendRow(rig, r, how, kind);
-    return { row: r.name, mode: keyMode(how, kind), cell, cause: queued(rig)?.cause ?? null };
+    const item = queued(rig);
+    return { row: r.name, mode: keyMode(how, kind), cell, cause: item?.cause ?? null, screen: item?.screen ?? null };
   } finally {
     rig.queue.stop();
   }

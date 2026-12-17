@@ -208,13 +208,16 @@ export function createRig(first: ScreenSnapshot, options: { readonly monotonic?:
   };
 }
 
-/* Moves the queue's clock on until the message types, and answers how long
-   that took, or null once `within` passed with nothing typed. */
+/* Moves the queue's clock on until a message types, with an Enter of
+   Cowork's after those it wrote before, and answers how long that took, or
+   null once `within` passed with nothing typed. */
 export async function typedWithin(r: Rig, within: number): Promise<number | null> {
+  const enters = () => r.tab.written.filter((data) => data === '\r').length;
+  const before = enters();
   const from = r.clock.at;
   while (r.clock.at - from < within) {
     await r.clock.advance(SEND_QUEUE_POLL_MS / 4);
-    if (r.tab.written.includes('\r')) return r.clock.at - from;
+    if (enters() > before) return r.clock.at - from;
   }
   return null;
 }

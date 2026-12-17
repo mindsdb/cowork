@@ -1,7 +1,7 @@
 {
   "commit": "2b3ef8774",
   "captured_by": "src/main/factory/release-gate-keys.base-capture.test.ts, a throwaway file in an export of 2b3ef8774 (git archive) that runs tests/helpers/releaseGateKeysBothWays.ts, with tests/helpers/claudeScreens.ts, tests/helpers/codexScreens.ts and the Claude Code 2.1.348 recordings copied in from the head",
-  "screens": {"idle":"88496274e7c241ff4b43b232db128a16eb3b9e8aa17504ada0bf14ac11353d9a","draft":"85e9d88d055d76d346cda68eafec22e9df0b98c066e7f236afe01fa581483434","running":"f0b37994e0e74e63d5e1cd772a485633b9a303803737e539f63a0cebc28055b2","dialog":"bb7055ad2fedc067e3d566c06f789d2825091debf99ee3c372f99e9a8aa1a907","vim_idle":"c0218a905e92fc9300b3823dedf771319e85105d56983dd7246385e3f9c01441","codex_draft":"9cd0b5f13796b477ccff879daae208343d722918f4025a3acfd8c685ac072752","warning_idle_83":"b973512083452714d62933775becf7db8ae0d6fad417d687b29eaa0d23839e42","warning_idle_120":"7e4eaa1c3f45157114c7469e0f6b64868f722cea8e984dbeb0308876921b86e2","warning_menu":"f2990fa1c81794b305e5b41b5854d60659c5cec85abb479bfbdcd9a00f28ea98","warning_dialog":"6339d34cf1813e4fbd42f06701b28e3f7e7d26e1071f9a29f6c2ffb7c253cbd3"},
+  "screens": {"idle":"88496274e7c241ff4b43b232db128a16eb3b9e8aa17504ada0bf14ac11353d9a","draft":"85e9d88d055d76d346cda68eafec22e9df0b98c066e7f236afe01fa581483434","running":"f0b37994e0e74e63d5e1cd772a485633b9a303803737e539f63a0cebc28055b2","dialog":"bb7055ad2fedc067e3d566c06f789d2825091debf99ee3c372f99e9a8aa1a907","menu":"7cb86ec2137dc31672b1d5a08a6906779f8a1851bc209ad59750f1d26083d613","vim_idle":"c0218a905e92fc9300b3823dedf771319e85105d56983dd7246385e3f9c01441","codex_draft":"9cd0b5f13796b477ccff879daae208343d722918f4025a3acfd8c685ac072752","warning_idle_83":"b973512083452714d62933775becf7db8ae0d6fad417d687b29eaa0d23839e42","warning_idle_120":"7e4eaa1c3f45157114c7469e0f6b64868f722cea8e984dbeb0308876921b86e2","warning_menu":"f2990fa1c81794b305e5b41b5854d60659c5cec85abb479bfbdcd9a00f28ea98","warning_dialog":"6339d34cf1813e4fbd42f06701b28e3f7e7d26e1071f9a29f6c2ffb7c253cbd3"},
   "keys": [
     {"row":"old_down","mode":"text","cell":"held:input_not_clear"},
     {"row":"old_down","mode":"tray","cell":"held:input_not_clear"},
@@ -63,6 +63,10 @@
     {"row":"send_now_ctrl_s","mode":"send_now_tray","cell":"held:input_not_clear"},
     {"row":"send_now_ctrl_o","mode":"send_now_text","cell":"held:input_not_clear"},
     {"row":"send_now_ctrl_o","mode":"send_now_tray","cell":"held:input_not_clear"},
+    {"row":"send_now_tab","mode":"send_now_text","cell":"held:input_not_clear"},
+    {"row":"send_now_tab","mode":"send_now_tray","cell":"held:input_not_clear"},
+    {"row":"send_now_tab_menu_shown","mode":"send_now_text","cell":"held:input_not_clear"},
+    {"row":"send_now_tab_menu_shown","mode":"send_now_tray","cell":"held:input_not_clear"},
     {"row":"send_now_command","mode":"send_now_text","cell":"held:input_not_clear"},
     {"row":"send_now_command","mode":"send_now_tray","cell":"held:input_not_clear"},
     {"row":"send_now_paste_open","mode":"send_now_text","cell":"held:input_not_clear"},
