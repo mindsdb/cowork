@@ -6,6 +6,17 @@ To build Factory from source instead, start at [FACTORY-START.md](../../FACTORY-
 
 The screenshots mark each control you use with an amber ring and a number, in the order you click.
 
+## In short
+
+1. **Get the app.** Download the macOS installer from the [Installers built comment](https://github.com/mindsdb/cowork/pull/1714#issuecomment-7802972860) on cowork#1714, install it, and sign in to MindsHub.
+2. **Have your tools ready:** a Mac with Apple silicon, and Claude Code and the GitHub CLI, both signed in. [What you need](#what-you-need) says why.
+3. **Run a first task.** Open **Factory**, connect GitHub, click **Try it**, and answer the asks in the Inbox. Steps [3](#3-open-factory) to [8](#8-see-the-result) walk through it.
+4. **Add your team's skills.** Your team keeps its skills in a Git repository. Ask a teammate for its URL, and add it as a team source in your project's **Project settings**, as [step 10](#10-add-your-teams-skills) shows.
+5. **Import your team's standards.** Your team's coding standards and writing register are two files, often in the same repository. Import them in **Settings**, as [step 11](#11-import-your-teams-standards) shows.
+6. **Try more examples.** The [sample's README](https://github.com/mindsdb/factory-sample#the-examples) holds one example for each kind of work.
+
+## Contents
+
 - [What you need](#what-you-need)
 - [1. Install the Preview build](#1-install-the-preview-build)
 - [2. Sign in](#2-sign-in)
@@ -33,13 +44,11 @@ The screenshots mark each control you use with an amber ring and a number, in th
 
 ## 1. Install the Preview build
 
-Each build of the `factory-m0` branch updates one comment on [cowork#1714](https://github.com/mindsdb/cowork/pull/1714) with its installers. That pull request stays open as a draft, and it never merges.
+Each build of the `factory-m0` branch updates one comment on [cowork#1714](https://github.com/mindsdb/cowork/pull/1714), headed **Installers built**, with its installers. That pull request stays open as a draft and never merges, and the comment stays in place.
 
-1. Open [cowork#1714](https://github.com/mindsdb/cowork/pull/1714), and find the comment headed **Installers built**.
-2. Click **macOS installer (.pkg)**. The file's name reads like `mindshub-cowork-2.26.12.14.1-preview-135b418.pkg`.
+1. Open the [Installers built comment](https://github.com/mindsdb/cowork/pull/1714#issuecomment-7802972860).
+2. In the **macOS installer (.pkg)** row, click the link. The file's name reads like `mindshub-cowork-2.26.12.14.1-preview-cda5937.pkg`.
 3. Open the file, and follow the installer.
-
-![The "Installers built" comment on cowork#1714, with the macOS installer link marked 1](images/01-installers.png)
 
 The installer adds **MindsHub Cowork (Preview)** to your Applications. It keeps its data in `~/.cowork-preview`, apart from any other Cowork on your Mac.
 
