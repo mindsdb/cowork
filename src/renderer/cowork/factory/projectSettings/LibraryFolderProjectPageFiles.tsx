@@ -83,7 +83,7 @@ function KeptFile({ offer, projectName }: { offer: ProjectPageFileOffer; project
     <span className="text-[12px] leading-[18px] text-ink-3">
       {withTextSlot(
         t('projectSettings.libraryFolder.pages.kept', { project: projectName, kind: kindName(offer.kind), path: TEXT_SLOT }),
-        <code className="break-all font-mono text-[12px]">{offer.project_page_path}</code>,
+        <code className="break-words font-mono text-[12px]">{offer.project_page_path}</code>,
       )}
     </span>
   </div>;
