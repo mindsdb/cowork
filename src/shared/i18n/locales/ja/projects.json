@@ -940,6 +940,12 @@
     "creating": "作成中…",
     "create": "作成"
   },
+  "projectLocation": {
+    "label": "場所",
+    "coworkFolder": "Cowork専用のフォルダ",
+    "fixed": "プロジェクトを作成した後は、場所を変更したり解除したりできません。別のフォルダを使うには、新しいプロジェクトを作成し、「プロジェクトに移動」でこのプロジェクトのチャットをそこへ移動してください。",
+    "withHelp": "{help}{fixed}"
+  },
   "projectCard": {
     "untitledTask": "無題のタスク",
     "stats": {

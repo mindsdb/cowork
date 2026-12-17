@@ -52,29 +52,32 @@ describe("the sidecar's repository facts", () => {
 
   it('reads the route, and no repositories from a sidecar without it', async () => {
     vi.mocked(authFetch).mockResolvedValueOnce(new Response(JSON.stringify(body)));
-    expect(await fetchRepositoryMemory(new AbortController().signal)).toEqual({ kind: 'read', ...body });
+    expect(await fetchRepositoryMemory(new AbortController().signal, 'signed_in')).toEqual({ kind: 'read', ...body });
     expect(authFetch).toHaveBeenCalledWith('http://localhost/api/v1/factory/memory/repositories', expect.anything());
     vi.mocked(authFetch).mockResolvedValueOnce(new Response('{"detail":"Not Found"}', { status: 404 }));
-    expect(await fetchRepositoryMemory(new AbortController().signal)).toEqual({ kind: 'read', repositories: [], projects: [] });
+    expect(await fetchRepositoryMemory(new AbortController().signal, 'signed_in')).toEqual({ kind: 'read', repositories: [], projects: [] });
   });
 
-  it('reads the sidecar\'s 401 signed_in_account_required as nobody signed in, which is no failure', async () => {
-    vi.mocked(authFetch).mockResolvedValueOnce(new Response('{"detail":"signed_in_account_required"}', { status: 401 }));
-    expect(await fetchRepositoryMemory(new AbortController().signal)).toEqual({ kind: 'signedOut' });
+  it('reads nobody signed in, with no request, while desktop main says Factory is signed out', async () => {
+    expect(await fetchRepositoryMemory(new AbortController().signal, 'signed_out')).toEqual({ kind: 'signedOut' });
+    expect(authFetch).not.toHaveBeenCalled();
   });
 
+  /* Main decides who is signed in, so the sidecar's 401 alone is a failed read. */
   it.each([
-    ['another detail', '{"detail":"window_proof_required"}'],
-    ['no detail', '{}'],
-    ['a body that is no JSON', 'Unauthorized'],
-  ])('fails a 401 with %s, rather than reading it as nobody signed in', async (_case, text) => {
+    ['signed_in', 'signed_in_account_required', '{"detail":"signed_in_account_required"}'],
+    ['signed_in', 'another detail', '{"detail":"window_proof_required"}'],
+    ['signed_in', 'no detail', '{}'],
+    ['signed_in', 'a body that is no JSON', 'Unauthorized'],
+    ['unknown', 'signed_in_account_required', '{"detail":"signed_in_account_required"}'],
+  ] as const)('fails a 401 while the account is %s, with %s, rather than reading it as nobody signed in', async (account, _case, text) => {
     vi.mocked(authFetch).mockResolvedValueOnce(new Response(text, { status: 401 }));
-    await expect(fetchRepositoryMemory(new AbortController().signal)).rejects.toThrow('401');
+    await expect(fetchRepositoryMemory(new AbortController().signal, account)).rejects.toThrow('401');
   });
 
   it('fails a read the sidecar refuses, rather than showing no facts', async () => {
     vi.mocked(authFetch).mockResolvedValueOnce(new Response('{"detail":"signed_in_account_required"}', { status: 500 }));
-    await expect(fetchRepositoryMemory(new AbortController().signal)).rejects.toThrow('500');
+    await expect(fetchRepositoryMemory(new AbortController().signal, 'signed_in')).rejects.toThrow('500');
   });
 
   it('removes one fact by its repository and id, and returns the new version', async () => {

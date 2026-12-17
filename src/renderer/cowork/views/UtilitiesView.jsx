@@ -5,6 +5,7 @@ import { askProjectionKey } from '../factory/asks/types';
 import { isOpenSlotChange } from '../factory/inbox/inboxModel';
 import { scopeToApi, scopeToLabel } from '../lib/memoryTransform';
 import { fetchRepositoryMemory, removeProjectLesson, removeRepositoryFact } from '../lib/repositoryMemory';
+import { useFactoryAccount } from '../factory/account/useFactoryAccount';
 import { dayAndTime } from '../lib/formatTime';
 import { lessonLines, normalizedLesson } from '../lib/lessonLines';
 import { TEXT_SLOT, withTextSlot } from '../lib/textSlot';
@@ -64,9 +65,10 @@ export default function UtilitiesView({ kind, project, onRefreshArtifacts, proje
   // A standard is no memory slot, so its outside edit stays out of the Memories listing.
   const changes = kind === 'memory' ? (factoryInbox?.asks ?? []).filter(isOpenSlotChange)
     .filter(ask => ask.storeEpoch === factoryInbox.load.snapshot?.epoch) : [];
-  // The Factory stays offered after a sign-out. The sidecar, which decides
-  // who is signed in, answers the repository facts read then with a refusal
-  // that MemoryView takes as nobody signed in (fetchRepositoryMemory).
+  // The Factory stays offered after a sign-out. Desktop main decides whether
+  // Factory has an account, and while it names none the repository facts
+  // read sends nothing and MemoryView takes it as nobody signed in
+  // (fetchRepositoryMemory).
   const hasFactoryMemory = kind === 'memory' && Boolean(factoryInbox);
   // Memory changes on disk without a new memory change ask too: a card's Save
   // or Undo moves the card into or out of the snapshot's recent saves, and an
@@ -255,6 +257,7 @@ function MemoryView({
   const [repositories, setRepositories] = useState([]);
   const [projectLessons, setProjectLessons] = useState([]);
   const [repositoriesFailed, setRepositoriesFailed] = useState(false);
+  const factoryAccount = useFactoryAccount();
   // The repositories changed outside Cowork whose facts the latest settled
   // read covered: those whose change was open when it started. Null while the
   // facts are unread: before the first read settles, while the sidecar has
@@ -289,12 +292,12 @@ function MemoryView({
     if (!hasFactoryMemory) return undefined;
     const controller = new AbortController();
     const covered = new Set(changedKeys ? changedKeys.split('\n') : []);
-    fetchRepositoryMemory(controller.signal)
+    fetchRepositoryMemory(controller.signal, factoryAccount)
       .then((read) => {
         if (controller.signal.aborted) return;
-        // With nobody signed in to the sidecar, the facts are unread, which
-        // is no failure: the page draws no repository and no lesson's source
-        // from the read, and no alert.
+        // With Factory signed out, the facts are unread, which is no
+        // failure: the page draws no repository and no lesson's source from
+        // the read, and no alert.
         setRepositories(read.kind === 'read' ? read.repositories : []);
         setProjectLessons(read.kind === 'read' ? read.projects : []);
         setFactsReadFor(read.kind === 'read' ? covered : null);
@@ -306,7 +309,7 @@ function MemoryView({
         setFactsReadFor(null);
       });
     return () => controller.abort();
-  }, [data, repositoryReads, hasFactoryMemory, changedKeys]);
+  }, [data, repositoryReads, hasFactoryMemory, changedKeys, factoryAccount]);
 
   // The reset is offered only where the server carries it out. A failed check
   // leaves it hidden: the page itself still works.

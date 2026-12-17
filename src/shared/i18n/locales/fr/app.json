@@ -127,7 +127,7 @@
   },
   "deleteProject": {
     "title": "Supprimer le projet « {name} » ?",
-    "messageExternal": "Le projet et ses conversations seront supprimés. Votre dossier {path} reste en place et vos propres fichiers n’y sont pas modifiés, mais les dossiers skills/ et .anton/ de Cowork y resteront. Cette action est irréversible.",
+    "messageExternal": "Le projet et ses conversations seront supprimés. Votre dossier {path} reste en place et vos propres fichiers n’y sont pas modifiés. Cowork retire les liens vers les compétences qu’il a ajoutés dans skills/, mais son dossier .anton/ y restera. Cette action est irréversible.",
     "message": "Toutes les conversations, sorties du bloc-notes, la mémoire et les artefacts de ce projet seront supprimés du disque. Cette action est irréversible.",
     "messageShared": "Vos conversations, sorties du scratchpad, mémoire et artefacts de ce projet seront supprimés du disque. Cette action est irréversible.",
     "confirm": "Supprimer le projet",

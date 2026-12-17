@@ -182,6 +182,7 @@
     "runsOn": "运行于",
     "retry": "重试",
     "createFailed": "无法开始此工作项。请重试。",
+    "signedOut": "请登录 Cowork 以开始工作。",
     "answerFailed": "无法启动此智能体。请重试。",
     "kindLabels": {
       "feature": "功能",
@@ -1309,6 +1310,7 @@
     "agent": "智能体",
     "page": "资料库页面",
     "reconnecting": "正在重新连接 Cowork… 列表保留上次加载的内容。",
+    "signIn": "登录",
     "restored": "{count, plural, other {已恢复 # 个窗格。}}",
     "restoredWithTerminals": "已恢复 {count, plural, other {# 个窗格}}和{terminals, plural, other {# 个终端}}。",
     "restoredTerminals": "{count, plural, other {已恢复 # 个终端。}}",
@@ -1662,6 +1664,7 @@
     "sendWaits": "发送将等到 Cowork 重新连接。",
     "none": "还没有协调者。",
     "start": "启动协调者",
+    "signedOut": "请登录 Cowork 以启动协调者。",
     "cardTitle": "为 {project} 启动协调者？",
     "cardBody": "它会关注此项目的工作项、回答你的问题并提出更改建议。未经你批准，它不会做任何更改。",
     "startFailed": "无法启动协调者。请重试。",

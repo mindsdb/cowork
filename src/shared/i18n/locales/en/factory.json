@@ -181,6 +181,7 @@
     "retry": "Try again",
     "newDraft": "Start another work item",
     "createFailed": "Couldn’t start this work item. Try again.",
+    "signedOut": "Sign in to Cowork to start work.",
     "answerFailed": "Couldn’t start this agent. Try again.",
     "proposalChanged": "The launch request changed. Check the picks and click Start to try again.",
     "kindLabels": {
@@ -1309,6 +1310,7 @@
     "agent": "Agent",
     "page": "Library page",
     "reconnecting": "Reconnecting to Cowork’s service… Lists keep what they last loaded.",
+    "signIn": "Sign in",
     "restored": "Your {count, plural, one {# pane is} other {# panes are}} back.",
     "restoredWithTerminals": "Your {count, plural, one {# pane} other {# panes}} and {terminals, plural, one {# terminal} other {# terminals}} are back.",
     "restoredTerminals": "Your {count, plural, one {# terminal is} other {# terminals are}} back.",
@@ -1662,6 +1664,7 @@
     "sendWaits": "Send waits until Cowork reconnects.",
     "none": "No coordinator yet.",
     "start": "Start the coordinator",
+    "signedOut": "Sign in to Cowork to start a coordinator.",
     "cardTitle": "Start a coordinator for {project}?",
     "cardBody": "It watches this project’s work items, answers your questions and proposes changes. It changes nothing without your approval.",
     "startFailed": "Couldn’t start the coordinator. Try again.",

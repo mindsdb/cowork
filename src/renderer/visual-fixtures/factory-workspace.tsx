@@ -31,6 +31,8 @@ import {
 import type { CodeProject } from '../cowork/code/api';
 import { AUTH, AUTH_SKILL_SOURCES, skillLayerRoute } from './skill-layers-scenario';
 import { FactoryRail } from '../cowork/factory/workspace/FactoryRail';
+import { factorySignedOut, setFactoryServiceAnswering, useFactoryAccount } from '../cowork/factory/account/useFactoryAccount';
+import { FactorySignInProvider } from '../cowork/factory/account/FactorySignIn';
 import { factoryCountsOf, hasCount } from '../cowork/factory/workspace/counts';
 import { FactorySideBar, START_WORK_SHORTCUT } from '../cowork/factory/workspace/FactorySideBar';
 import { useLibraryRequests } from '../cowork/factory/library/libraryRequests';
@@ -121,9 +123,19 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    requests: engineering's coordinator asks to run a command, offers its
    Replace after four hours and asks a question, and auth's coordinator
    stopped and offers its Restart from its note. &width= sets the pane's
-   width in px, such as 300 for the narrowest. */
+   width in px, such as 300 for the narrowest.
+   ?signedout draws Factory while desktop main names no Factory account, in
+   the Normal style: the side bar's signed-out line with Sign in in place of
+   the Inbox, no Reconnecting in the footer, and Welcome's Start box with
+   Start off and its Sign in line. Add ?startbox for the box at the board's
+   width with the signed-in picks, and ?theme=dark for the dark pass. Add
+   ?servicedown for Cowork's service not answering: the Inbox's read fails
+   and its stream drops, so the footer says Reconnecting and nothing offers
+   Sign in. */
 
 const params = new URLSearchParams(window.location.search);
+const serviceDown = params.has('servicedown');
+if (serviceDown) setFactoryServiceAnswering(false);
 /* The kinds whose shipped rows run on Codex · MindsHub, as the Mode board's
    Tests case draws them. */
 const CODEX_KINDS = new Set(['tests', 'dependency_update']);
@@ -249,8 +261,9 @@ const codexCard = params.get('layout') === 'card' ? codexCase : null;
 /* The Codex ask opened a moment before the page loaded, so a held one shows
    most of its 30 seconds. */
 const codexOpenedAt = Date.now() - 2_000;
-// The Linear boards, the to-do boards, the Codex asks, the Agents list by work item and the Start box draw in the Normal style.
-if (linear || todoBoard || codexCase || agentsCase === 'steps' || agentsCase === 'codex-cost' || startBoxWidth) document.body.dataset.skin = 'normal';
+// The Linear boards, the to-do boards, the Codex asks, the Agents list by work item, the Start box and the signed-out window draw in the Normal style.
+if (linear || todoBoard || codexCase || agentsCase === 'steps' || agentsCase === 'codex-cost' || startBoxWidth
+  || params.has('signedout')) document.body.dataset.skin = 'normal';
 const linearPicked = params.has('picked') ? pickedSample(linearSample) : linearSample;
 const plain = codexCase ? codexSample(codexCase, codexOpenedAt) : agentsCase ? agentsSnapshot(agentsCase) : todoBoard ? todoBoardSample(board)
   : navigation || lifecycleBoard ? boardSample(board) : board === 'C-Details' ? detailsSample
@@ -357,6 +370,7 @@ const startProjects = sampleCase === 'other' ? [project, sampleProject] : [proje
 window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(input instanceof Request ? input.url : input, window.location.href);
   const path = url.pathname;
+  if (serviceDown && path.endsWith('/factory/state')) return Promise.reject(new TypeError('Failed to fetch'));
   if (board === 'G-AntonTab') {
     if (path.endsWith('/conversations/answer')) return answer({ id: 'answer', projectId: project.id, project: project.name,
       harness: 'anton', model: 'claude-sonnet-5-5', reasoningEffort: 'medium' });
@@ -462,6 +476,10 @@ window.EventSource = class extends EventTarget {
   constructor() {
     super();
     this.timer = setTimeout(() => {
+      if (serviceDown) {
+        this.onerror?.();
+        return;
+      }
       this.onopen?.();
       if (board === 'W-Conn' || loadCase === 'stale') this.timer = setTimeout(() => this.onerror?.(), 200);
     }, 10);
@@ -647,6 +665,7 @@ function Fixture() {
   const inbox = useFactoryInbox({ enabled: !before, storeKey: 'fixture',
     onOpen: next => open(next.kind === 'item' ? { kind: 'workItem', id: next.id } : { kind: 'inbox' }) });
   const { t } = useTranslation('factory');
+  const account = useFactoryAccount();
   const requests = useLibraryRequests('fixture');
   const items = useWorkspaceItems('fixture', panes, inbox, restore.restoredPanes, workspace === 'factory', !before, () => setWorkspace('factory'));
   const selection = { workItemId: items.describe(activeView(panes.layout)).workItem?.id,
@@ -659,8 +678,9 @@ function Fixture() {
     counts,
     onOpen: (next) => (next === 'inbox' ? inbox.showList() : open({ kind: next })),
     rowActive: { inbox: view === 'inbox' && inbox.view.kind === 'list' },
-    /* The side bar boards draw the Coordinator row on, as the signed-in app does. */
-    onOpenCoordinator: navigation ? () => {} : undefined,
+    /* The side bar boards and the signed-out board draw the Coordinator row
+       on, as the app does while it has a project to run. */
+    onOpenCoordinator: navigation || params.has('signedout') ? () => {} : undefined,
     onStartWork: () => { setStartFocus({}); open({ kind: 'start' }); },
     groups: <InboxSidebarSection inbox={inbox} active={view === 'inbox'} keysActive envLines={envLines} startShortcut={START_WORK_SHORTCUT}
       selection={selection} onOpen={open} />,
@@ -688,7 +708,9 @@ function Fixture() {
         onWorkspaceChange={setWorkspace}
         showFactory={!before}
         factoryDot={hasCount(counts.openAsks)}
-        factoryFooterNotice={inbox.load.stale ? t('workspace.reconnecting') : null}
+        /* As App's footer: Reconnecting while the service is down, and a
+           dropped stream says nothing while Factory is signed out. */
+        factoryFooterNotice={serviceDown || (inbox.load.stale && !factorySignedOut(account, !serviceDown)) ? t('workspace.reconnecting') : null}
         factoryBody={<FactorySideBar {...sideBar} />}
         factoryRail={<FactoryRail {...sideBar} onOpenSearch={() => {}} />}
         collapsed={collapsed}
@@ -699,7 +721,7 @@ function Fixture() {
         {workspace === 'factory' && (
           <FactoryWorkspace panes={panes} describeRoute={items.describe}
             renderRoute={(shown, context) => <FactoryViewContent route={shown} context={context} inbox={inbox} keysActive
-              storeKey="fixture" serverOnline={!inbox.load.stale} requests={requests} loadProjects={async () => [project]}
+              storeKey="fixture" serverOnline={!serviceDown && !inbox.load.stale} requests={requests} loadProjects={async () => [project]}
               startProps={startProps(context.viewKey, shown.kind === 'start' ? startFocus : null)} models={undefined} modelMeta={undefined} projectName={id => (id === 'p-auth' ? 'auth' : project.name)}
               onOpenMemories={() => {}} onOpenArtifact={() => {}} onOutcome={items.report} />}
             modeSwitch={modeSwitch} startBox={startBox} onStartWork={sideBar.onStartWork} keysActive />
@@ -741,7 +763,9 @@ void (locale ? changeLocale(locale as AppLocale) : Promise.resolve()).then(() =>
           <Fixture />
           {(layersCase === 'project' || layersCase === 'reader') && <OpenLayersBoard />}
         </FactoryProjectSettingsProvider>
-      ) : lifecycleBoard ? <FactoryWorkItemActions><Fixture /></FactoryWorkItemActions> : <Fixture />}
+      ) : lifecycleBoard ? <FactoryWorkItemActions><Fixture /></FactoryWorkItemActions>
+        /* Sign in shows as the desktop app offers it, and does nothing here. */
+        : <FactorySignInProvider signIn={() => {}}><Fixture /></FactorySignInProvider>}
     </ToastProvider>
   </StrictMode>,
 ));

@@ -198,7 +198,8 @@
     "listStale": "Reconnecting… showing the list as last loaded. Answers wait until Cowork reconnects.",
     "listStaleAsOf": "Reconnecting… showing the list as of {time}. Answers wait until Cowork reconnects.",
     "pageStale": "Reconnecting… Answers wait until Cowork reconnects.",
-    "pageStaleAsOf": "Reconnecting… as of {time}. Answers wait until Cowork reconnects."
+    "pageStaleAsOf": "Reconnecting… as of {time}. Answers wait until Cowork reconnects.",
+    "signedOut": "Signed out of Cowork. Sign in to see your work items."
   },
   "envNotice": {
     "title": "Cowork ignored a line in .env",

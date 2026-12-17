@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { isServiceHarness, type StartHarness, type WorkKind } from '../../../../shared/factory-contract';
 import type { ResolvedStartPrefill } from './firstStart';
 import { readStartPrefill } from './startRequest';
+import { useFactoryAccessReturns } from '../account/useFactoryAccount';
 
 /* The picks a Start reads for its project, kind and harness. A null project
    reads nothing; a null kind reads the picks without a kind. A serviceOnly
@@ -31,9 +32,19 @@ export function useStartPrefill(projectId: string | null, kind: WorkKind | null,
   }, [query]);
 
   const current = result?.query === query ? result : null;
+  const failed = current?.opening === null;
+  /* A read that failed while Factory's access was gone, as during a
+     sign-in's restart of Cowork's service, reads again once it comes back.
+     An answer it holds stays. */
+  const accessReturns = useFactoryAccessReturns();
+  const [returnsSeen, setReturnsSeen] = useState(accessReturns);
+  if (returnsSeen !== accessReturns) {
+    setReturnsSeen(accessReturns);
+    if (failed) setAttempt(value => value + 1);
+  }
   return {
     opening: current?.opening ?? null,
-    failed: current?.opening === null,
+    failed,
     retry: () => setAttempt(value => value + 1),
   };
 }

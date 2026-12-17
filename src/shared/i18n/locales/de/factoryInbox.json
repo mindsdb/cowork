@@ -198,7 +198,8 @@
     "listStale": "Verbindung wird wiederhergestellt… Die Liste wird im zuletzt geladenen Stand angezeigt. Antworten warten, bis Cowork wieder verbunden ist.",
     "listStaleAsOf": "Verbindung wird wiederhergestellt… Die Liste wird mit Stand {time} angezeigt. Antworten warten, bis Cowork wieder verbunden ist.",
     "pageStale": "Verbindung wird wiederhergestellt… Antworten warten, bis Cowork wieder verbunden ist.",
-    "pageStaleAsOf": "Verbindung wird wiederhergestellt… Stand {time}. Antworten warten, bis Cowork wieder verbunden ist."
+    "pageStaleAsOf": "Verbindung wird wiederhergestellt… Stand {time}. Antworten warten, bis Cowork wieder verbunden ist.",
+    "signedOut": "Von Cowork abgemeldet. Melden Sie sich an, um Ihre Arbeitselemente zu sehen."
   },
   "envNotice": {
     "title": "Cowork hat eine Zeile in .env ignoriert",

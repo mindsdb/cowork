@@ -182,6 +182,7 @@
     "runsOn": "Funziona con",
     "retry": "Riprova",
     "createFailed": "Impossibile avviare questa attività. Riprova.",
+    "signedOut": "Accedi a Cowork per avviare il lavoro.",
     "answerFailed": "Impossibile avviare questo agente. Riprova.",
     "kindLabels": {
       "feature": "Funzionalità",
@@ -1309,6 +1310,7 @@
     "agent": "Agente",
     "page": "Pagina della libreria",
     "reconnecting": "Riconnessione a Cowork… Gli elenchi mantengono gli ultimi dati caricati.",
+    "signIn": "Accedi",
     "restored": "{count, plural, one {È stato ripristinato # riquadro.} other {Sono stati ripristinati # riquadri.}}",
     "restoredWithTerminals": "Sono stati ripristinati {count, plural, one {# riquadro} other {# riquadri}} e {terminals, plural, one {# terminale} other {# terminali}}.",
     "restoredTerminals": "{count, plural, one {È stato ripristinato # terminale.} other {Sono stati ripristinati # terminali.}}",
@@ -1662,6 +1664,7 @@
     "sendWaits": "L’invio attende che Cowork si riconnetta.",
     "none": "Ancora nessun coordinatore.",
     "start": "Avvia il coordinatore",
+    "signedOut": "Accedi a Cowork per avviare un coordinatore.",
     "cardTitle": "Avviare un coordinatore per {project}?",
     "cardBody": "Segue gli elementi di lavoro di questo progetto, risponde alle tue domande e propone modifiche. Non cambia nulla senza la tua approvazione.",
     "startFailed": "Impossibile avviare il coordinatore. Riprova.",

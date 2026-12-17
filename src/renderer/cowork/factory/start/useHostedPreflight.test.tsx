@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { LaunchCheck, LaunchCheckContext } from '../../../../shared/factory-launch-checks';
 import { refreshHostedChecks, setHostedChecks, useHostedPreflight } from './useHostedPreflight';
+import { setFactoryServiceAnswering } from '../account/useFactoryAccount';
 
 const launch = vi.hoisted(() => ({
   preflight: vi.fn<() => Promise<readonly LaunchCheck[]>>(),
@@ -126,6 +127,20 @@ it('waits for the sidecar when a read fails', async () => {
   launch.preflight.mockRejectedValueOnce(new Error('gone'));
   const card = renderHook(() => useHostedPreflight(true, 'claude_code', undefined, REPO));
   await waitFor(() => expect(card.result.current).toEqual([{ code: 'sidecar_waiting', level: 'wait' }]));
+});
+
+/* A sign-in restarts Cowork's service onto the account, and a read
+   meanwhile waits on the service. Only the window's focus read again before. */
+it("reads every check again once Cowork's service answers after a gap", async () => {
+  launch.preflight.mockRejectedValueOnce(new Error('restarting'));
+  const card = renderHook(() => useHostedPreflight(true, 'claude_code', undefined, NO_REPO));
+  await waitFor(() => expect(card.result.current).toEqual([{ code: 'sidecar_waiting', level: 'wait' }, SIDELOAD]));
+  act(() => setFactoryServiceAnswering(false));
+  expect(launch.preflight).toHaveBeenCalledOnce();
+  act(() => setFactoryServiceAnswering(true));
+  await waitFor(() => expect(card.result.current).toEqual([EFFORT, SIDELOAD]));
+  expect(launch.preflight).toHaveBeenCalledTimes(2);
+  expect(launch.projectChecks).toHaveBeenCalledTimes(2);
 });
 
 it('runs no project checks on a shell from before them', async () => {

@@ -74,6 +74,9 @@ import {
   FACTORY_REPOSITORY_FACT_REMOVE_PATH,
   FACTORY_REPOSITORY_MEMORY_PATH,
   FACTORY_SIGNED_IN_ACCOUNT_REQUIRED,
+  FACTORY_ASSERTION_REQUIRED,
+  FACTORY_SIGNED_IN_ROUTES,
+  type FactorySignedInRoute,
   FACTORY_SEARCH_PATH,
   FACTORY_SEARCH_TYPES,
   type FactorySearchHit,
@@ -2053,12 +2056,13 @@ describe('the factory launch contract with the sidecar', () => {
       'from unittest import mock',
       'from fastapi import HTTPException, Response',
       'from starlette.requests import Request',
-      'from cowork.factory import repository_memory_routes, start_routes',
-      '# A verified window with an owner, but no signed-in header from desktop main.',
+      'from cowork.factory import environment, repository_memory_routes, start_routes',
+      '# A verified window with no signed-in owner. An owner present without the header answers',
+      '# FACTORY_ASSERTION_REQUIRED instead (the signed-in routes test below).',
       'request = Request({"type": "http", "method": "GET", "path": "/", "headers": []})',
       'with (mock.patch.object(start_routes.app_secret, "held_handoff", return_value=object()),',
       '        mock.patch.object(start_routes, "require_single_user"),',
-      '        mock.patch.object(start_routes, "factory_owner_user_id", return_value="user-1")):',
+      '        mock.patch.object(environment, "factory_owner_user_id", return_value=None)):',
       '    try:',
       '        repository_memory_routes.read_repository_facts(request=request, response=Response())',
       '    except HTTPException as refusal:',
@@ -5379,4 +5383,89 @@ describe('the to-do contract with the sidecar', () => {
     expect(FACTORY_TODOS_PATH).toBe(FACTORY_WORK_ITEMS_PATH + '/todos');
     expect(FACTORY_WORK_ITEM_COMMENTS_PATH).toBe(FACTORY_WORK_ITEMS_PATH + '/{work_item_id}/comments');
   });
+});
+
+/* The routes the sidecar refuses without FACTORY_SIGNED_IN_HEADER, which
+   desktop main's token listener adds (src/main/server-token-listener.ts). */
+describe('the signed-in routes', () => {
+  it('lists each route once, sorted by path and then method by code point, as the sidecar sorts them', () => {
+    const keys = FACTORY_SIGNED_IN_ROUTES.map((route) => `${route.path} ${route.method}`);
+    const byCodePoint = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+    const sorted = [...FACTORY_SIGNED_IN_ROUTES]
+      .sort((a, b) => byCodePoint(a.path, b.path) || byCodePoint(a.method, b.method))
+      .map((route) => `${route.path} ${route.method}`);
+    expect(keys).toEqual(sorted);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  /* The list and the refusal's code, and the refusal itself: a verified
+     window with an owner but no signed-in header from desktop main. */
+  const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
+  it.skipIf(!sidecar)("matches the paired sidecar's signed-in routes and its refusal of a request without the header", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from unittest import mock',
+      'from fastapi import HTTPException',
+      'from starlette.requests import Request',
+      'from cowork.factory import environment, start_routes',
+      'from cowork.factory.contract import FACTORY_ASSERTION_REQUIRED, FACTORY_SIGNED_IN_ROUTES',
+      'request = Request({"type": "http", "method": "PUT", "path": "/", "headers": []})',
+      'with (mock.patch.object(start_routes.app_secret, "held_handoff", return_value=object()),',
+      '        mock.patch.object(start_routes, "require_single_user"),',
+      '        mock.patch.object(environment, "factory_owner_user_id", return_value="user-1")):',
+      '    try:',
+      '        start_routes.start_owner(request=request)',
+      '        refusal = None',
+      '    except HTTPException as error:',
+      '        refusal = [error.status_code, error.detail]',
+      'print(json.dumps({"code": FACTORY_ASSERTION_REQUIRED, "refusal": refusal,',
+      '                  "routes": [route.model_dump(mode="json") for route in FACTORY_SIGNED_IN_ROUTES]}))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    expect(JSON.parse(output)).toEqual({
+      code: FACTORY_ASSERTION_REQUIRED,
+      refusal: [401, FACTORY_ASSERTION_REQUIRED],
+      routes: FACTORY_SIGNED_IN_ROUTES.map(({ method, path }) => ({ method, path })),
+    });
+  }, 30_000);
+
+  /* Desktop main's own requests among the listed routes, which the sidecar
+     takes with the window proof alone, so nothing on the sidecar marks them as
+     main's: Stop's lifecycle, an agent's resume and its reads, a branch, and
+     Delete all. Main sends resume/signal with the launch's app secret when it
+     asks about typing, which the route checks in its body. */
+  const PROOF_ONLY_MAIN_ROUTES = [
+    'DELETE /api/v1/factory/records',
+    'GET /api/v1/factory/sessions/{session_id}/resume',
+    'GET /api/v1/factory/sessions/{session_id}/resume/signal',
+    'POST /api/v1/factory/coordinator/lifecycle',
+    'POST /api/v1/factory/sessions/{session_id}/resume/confirm',
+    'POST /api/v1/factory/sessions/{session_id}/resume/continuation',
+    'POST /api/v1/factory/sessions/{session_id}/resume/missing-transcript',
+    'POST /api/v1/factory/sessions/{session_id}/resume/receipt',
+    'POST /api/v1/factory/work-items/{work_item_id}/branch',
+  ];
+
+  /* A listed route that takes the launch's app secret is one only desktop
+     main can send, so it is marked mainOnly, and the window never gets the
+     header on it. Every other mainOnly route is one of PROOF_ONLY_MAIN_ROUTES. */
+  it.skipIf(!sidecar)("marks mainOnly each listed route the paired sidecar takes only with the launch's app secret", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from fastapi.routing import APIRoute',
+      'from cowork.api.v1.router import api_router',
+      'from cowork.factory.contract import FACTORY_SIGNED_IN_ROUTES',
+      'from cowork.factory.launch_routes import require_launch_app_secret',
+      'def takes_secret(dependant):',
+      '    return dependant.call is require_launch_app_secret or any(takes_secret(d) for d in dependant.dependencies)',
+      'listed = {(route.method, route.path) for route in FACTORY_SIGNED_IN_ROUTES}',
+      'print(json.dumps([f"{method} {route.path}" for route in api_router.routes if isinstance(route, APIRoute)',
+      '                  for method in route.methods if (method, route.path) in listed and takes_secret(route.dependant)]))',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const takesSecret = new Set<string>(JSON.parse(output));
+    const key = (route: FactorySignedInRoute) => `${route.method} ${route.path}`;
+    expect(FACTORY_SIGNED_IN_ROUTES.filter((route) => !route.mainOnly).map(key).filter((route) => takesSecret.has(route))).toEqual([]);
+    expect(FACTORY_SIGNED_IN_ROUTES.filter((route) => route.mainOnly).map(key).filter((route) => !takesSecret.has(route)).sort())
+      .toEqual(PROOF_ONLY_MAIN_ROUTES);
+    expect(takesSecret.size).toBe(FACTORY_SIGNED_IN_ROUTES.filter((route) => route.mainOnly).length - PROOF_ONLY_MAIN_ROUTES.length);
+  }, 30_000);
 });

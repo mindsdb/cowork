@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react';
 import Button from '../../components/ui/Button';
 import { contentDispositionFilename, downloadBlob } from '../../lib/browserDownload';
 import { useTranslation } from '../../../lib/i18n';
-import { isSignedOutRefusal } from '../factoryRead';
+import { useFactorySignedOut } from '../account/useFactoryAccount';
 import { Card } from './Card';
 import { fetchUsageSummary, usageSummaryFileName, type WindowVersions } from './usageSummary';
 
@@ -25,18 +25,20 @@ export const UNREACHED_GRACE_MS = 5_000;
    click for UNREACHED_GRACE_MS, so a dropped connection that `connected`
    reports in that time sends it back to `exporting`. After that it turns
    `failed`, and a later reconnect runs nothing.
-   `signedOut` is the sidecar's refusal while no account is signed in,
-   `missing` a sidecar that predates the export, and `unavailable` a shell
-   that can't save files, such as the mobile one. */
+   `missing` is a sidecar that predates the export, and `unavailable` a
+   shell that can't save files, such as the mobile one. */
 type ExportState =
-  | { kind: 'idle' | 'failed' | 'signedOut' | 'missing' | 'unavailable' }
+  | { kind: 'idle' | 'failed' | 'missing' | 'unavailable' }
   | { kind: 'exporting' | 'unreached'; versions: WindowVersions; clickedAt: Date };
 
 /** `versions` is null while the window still reads them, and the button
- * stays off until it has them. */
+ * stays off until it has them. While Factory is signed out and Cowork's
+ * service answers (useFactorySignedOut), the button is off and the line asks
+ * the user to sign in; a refusal while it is signed in is a failed export. */
 export function UsageSummaryCard({ connected, versions }: { connected: boolean; versions: WindowVersions | null }) {
   const { t } = useTranslation('factory');
   const [state, setState] = useState<ExportState>({ kind: 'idle' });
+  const signedOut = useFactorySignedOut();
 
   /* The GET's fetch can see a dropped connection before `connected` turns
      false. When it turns false within the grace, an unreached export waits
@@ -79,26 +81,25 @@ export function UsageSummaryCard({ connected, versions }: { connected: boolean; 
          when the connection fails. A refusal rejects with FactoryReadFailed,
          and the read's own timeout with an AbortError, so both stay failed
          across a reconnect. */
-      if (isSignedOutRefusal(error)) setState({ kind: 'signedOut' });
-      else if (error instanceof TypeError) setState({ kind: 'unreached', versions: sent, clickedAt });
+      if (error instanceof TypeError) setState({ kind: 'unreached', versions: sent, clickedAt });
       else setState({ kind: 'failed' });
     });
     return () => controller.abort();
   }, [connected, state]);
 
   const exportFile = () => {
-    if (connected && versions && state.kind !== 'exporting') setState({ kind: 'exporting', versions, clickedAt: new Date() });
+    if (connected && versions && !signedOut && state.kind !== 'exporting') setState({ kind: 'exporting', versions, clickedAt: new Date() });
   };
 
   /* One status line stays mounted and changes its text, so a screen reader
      announces each change; a failure takes an alert of its own. */
   let status = '';
-  if (!connected) status = t('health.export.waits');
+  if (signedOut) status = t('health.export.signedOut');
+  else if (!connected) status = t('health.export.waits');
   else if (state.kind === 'exporting') status = t('health.export.exporting');
-  else if (state.kind === 'signedOut') status = t('health.export.signedOut');
   else if (state.kind === 'missing') status = t('health.export.missing');
   else if (state.kind === 'unavailable') status = t('health.export.unavailable');
-  const failed = connected && (state.kind === 'failed' || state.kind === 'unreached');
+  const failed = connected && !signedOut && (state.kind === 'failed' || state.kind === 'unreached');
 
   return (
     <Card title={t('health.export.heading')}>
@@ -108,7 +109,7 @@ export function UsageSummaryCard({ connected, versions }: { connected: boolean; 
           <p className="m-0 mt-0.5 text-[12.5px] text-ink-3">{t('health.export.line')}</p>
         </div>
         <div className="flex justify-end">
-          <Button onClick={exportFile} disabled={!connected || !versions || state.kind === 'exporting'}>{t('health.export.button')}</Button>
+          <Button onClick={exportFile} disabled={!connected || !versions || signedOut || state.kind === 'exporting'}>{t('health.export.button')}</Button>
         </div>
       </div>
       <p role="status" className={`font-body text-xs text-ink-3 m-0${status ? ' mb-2.5' : ''}`}>{status}</p>
