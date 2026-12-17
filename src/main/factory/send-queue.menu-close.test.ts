@@ -2,8 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:26866' }));
 
-import { ASK_OVER_TEXT_WORDS, askOverTextScreen, fixtureScreen, inputScreen, transcriptScreen } from '../../../tests/helpers/claudeScreens';
+import {
+  ASK_OVER_TEXT_WORDS, BLOCK_CURSOR_RECORDINGS, SUGGESTION_TEXT, askOverTextScreen, blockCursorScreen, fixtureScreen, inputScreen, suggestionScreen,
+  transcriptScreen,
+} from '../../../tests/helpers/claudeScreens';
 import { SESSION, createRig, typedWithin, type Rig } from '../../../tests/helpers/sendQueueRig';
+import type { ScreenSnapshot } from './claude-screen';
 import type { ClaudeHookSeen } from './cowork-hook';
 import { SEND_QUEUE_INPUT_RECHECK_MS, SEND_QUEUE_POLL_MS } from './send-queue';
 
@@ -22,10 +26,10 @@ const DOWN = '\x1b[B';
 const DENIED: Partial<ClaudeHookSeen> = { source: 'user', reason: 'permission_denied', via: 'terminal' };
 
 /* The rig (tests/helpers/sendQueueRig.ts) with the tab showing the
-   recorded state `first`, after its writer's start, its prompt log taking
-   each of Cowork's writes. */
-async function rig(first: string): Promise<Rig> {
-  const made = createRig((await fixtureScreen(first)).screen, { coworkWrites: true });
+   recorded state `first`, or the screen `first`, after its writer's start,
+   its prompt log taking each of Cowork's writes. */
+async function rig(first: string | ScreenSnapshot): Promise<Rig> {
+  const made = createRig(typeof first === 'string' ? (await fixtureScreen(first)).screen : first, { coworkWrites: true });
   made.hook('SessionStart', { source: 'startup' });
   return made;
 }
@@ -380,3 +384,103 @@ describe('a Chat message typed while a tool call is on its way to its ask', () =
     }
   });
 });
+
+/* Claude Code 2.1.350 draws a prompt suggestion, dim, in the empty box after
+   a turn. The box is empty, so a Chat message types at once, and only the
+   message goes: Cowork never sends the Tab that would take the suggestion. */
+describe("a Chat message to a Claude Code 2.1.350 tab that shows its prompt suggestion", () => {
+  it('types at once over the suggestion, and sends only the message', async () => {
+    const r = await rig(await suggestionScreen('120x32', 'suggestion'));
+    try {
+      r.hook('Stop');
+      const outcome = await r.queue.type({ sessionId: SESSION, box: 'dock', text: TEXT });
+      expect(outcome).not.toMatchObject({ kind: 'queued' });
+      await r.clock.advance(SEND_QUEUE_POLL_MS);
+      expect(r.tab.written.join('')).toBe(`${TEXT}\r`);
+      expect(r.tab.written.join('')).not.toContain(SUGGESTION_TEXT);
+      expect(r.held()).toBe('left');
+    } finally {
+      r.queue.stop();
+    }
+  });
+
+  it('waits while the file list that @ opened shows, types nothing on Send anyway, and types once Ctrl+U closed it', async () => {
+    const r = await rig(await suggestionScreen('120x32', 'suggestion'));
+    try {
+      r.hook('Stop');
+      await r.key('@');
+      r.tab.shown = await suggestionScreen('120x32', 'at_menu');
+      const outcome = await r.queue.type({ sessionId: SESSION, box: 'dock', text: TEXT });
+      expect(outcome).toMatchObject({ kind: 'queued' });
+      await r.clock.advance(SEND_QUEUE_POLL_MS * 5);
+      expect(r.held()).toMatch(/^held:/);
+      await r.queue.act({ action: 'send_anyway', id: r.item()!.id });
+      await r.clock.advance(SEND_QUEUE_POLL_MS);
+      expect(r.tab.written).toEqual([]);
+      expect(r.held()).toMatch(/^held:/);
+      await r.key('\x15');
+      r.tab.shown = await suggestionScreen('120x32', 'at_cleared');
+      expect(await typedWithin(r, SEND_QUEUE_INPUT_RECHECK_MS + 5_000)).not.toBeNull();
+      expect(r.tab.written.join('')).toBe(`${TEXT}\r`);
+    } finally {
+      r.queue.stop();
+    }
+  });
+
+  it('holds the suggestion that Tab took into the box', async () => {
+    const r = await rig(await suggestionScreen('120x32', 'suggestion'));
+    try {
+      r.hook('Stop');
+      await r.key('\t');
+      r.tab.shown = await suggestionScreen('120x32', 'tab_accepted');
+      const outcome = await r.queue.type({ sessionId: SESSION, box: 'dock', text: TEXT });
+      expect(outcome).toMatchObject({ kind: 'queued' });
+      for (let check = 0; check < 4; check += 1) {
+        await r.clock.advance(SEND_QUEUE_POLL_MS);
+        expect(r.held()).toBe('held:input_not_clear');
+      }
+      expect(r.tab.written).toEqual([]);
+    } finally {
+      r.queue.stop();
+    }
+  });
+});
+
+/* Claude Code's own block cursor sits on the suggestion's first character,
+   as one cell that isn't dim. The box is still empty, so the message types
+   at once. The same character, typed by the user with the cursor on it,
+   holds the message even when the prompt log saw no key. */
+describe.each(BLOCK_CURSOR_RECORDINGS.map((recording) => [recording.name, recording] as const))(
+  "a Chat message to a tab whose block cursor sits on the prompt suggestion, Claude Code %s",
+  (_name, recording) => {
+    it('types at once over the suggestion, and sends only the message', async () => {
+      const r = await rig(await blockCursorScreen(recording, 'suggestion'));
+      try {
+        r.hook('Stop');
+        const outcome = await r.queue.type({ sessionId: SESSION, box: 'dock', text: TEXT });
+        expect(outcome).not.toMatchObject({ kind: 'queued' });
+        await r.clock.advance(SEND_QUEUE_POLL_MS);
+        expect(r.tab.written.join('')).toBe(`${TEXT}\r`);
+        expect(r.held()).toBe('left');
+      } finally {
+        r.queue.stop();
+      }
+    });
+
+    it("holds the message over the suggestion's first character once typed, with the cursor on it and no key in the prompt log", async () => {
+      const r = await rig(await blockCursorScreen(recording, 'home_first'));
+      try {
+        r.hook('Stop');
+        const outcome = await r.queue.type({ sessionId: SESSION, box: 'dock', text: TEXT });
+        expect(outcome).toMatchObject({ kind: 'queued' });
+        for (let check = 0; check < 4; check += 1) {
+          await r.clock.advance(SEND_QUEUE_POLL_MS);
+          expect(r.held()).toBe('held:input_not_clear');
+        }
+        expect(r.tab.written).toEqual([]);
+      } finally {
+        r.queue.stop();
+      }
+    });
+  },
+);

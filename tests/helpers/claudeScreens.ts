@@ -64,6 +64,10 @@ import type { TrayScreenTurn } from '../../src/shared/factory-contract';
  * draft and on an empty line, closed with Ctrl+C and with Esc. Its query went
  * in one chunk, so no other history entry matched on the way.
  *
+ * suggestion-2.1.350-100x30.ansi and suggestion-2.1.350-120x32.ansi hold
+ * Claude Code 2.1.350's prompt suggestion, the dim text it draws in an empty
+ * box after a turn (suggestionScreen).
+ *
  * The .txt fixtures are tmux's captured text from round 6's live runs, for
  * layouts the recording didn't reach in its time: a teammate's dialog, a
  * labeled top rule, a recalled prompt, a question's review, vim's normal mode
@@ -325,6 +329,101 @@ const ASK_OVER_TEXT_OFFSETS = { words: 6953, cleared: 7641 } as const;
 export function askOverTextScreen(state: keyof typeof ASK_OVER_TEXT_OFFSETS): Promise<ScreenSnapshot> {
   const raw = readFileSync(join(DIR, 'claude-screens', 'ask-over-text-2.1.348.ansi'));
   return renderScreen(120, 32, raw.subarray(0, ASK_OVER_TEXT_OFFSETS[state]));
+}
+
+/* Claude Code 2.1.350's prompt suggestion (suggestionScreen), from one launch
+   at each size, recorded through a Python pty with
+   CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=1 in a folder of five one-word files.
+   Claude Code drew no suggestion after the first turns, and drew
+   SUGGESTION_TEXT dim after the fourth: `suggestion`. Then Tab took it into
+   the box (`tab_accepted`), Ctrl+U cleared the box and the suggestion showed
+   again (`tab_cleared`), `@` opened the file list (`at_menu`), Ctrl+U
+   closed it (`at_cleared`), and the user typed SUGGESTION_DRAFT (`draft`).
+   Each file is cut after `draft`. */
+export const SUGGESTION_TEXT = 'show me how to create one on a new branch';
+export const SUGGESTION_DRAFT = 'fix the';
+const SUGGESTION_OFFSETS = {
+  '100x30': { suggestion: 43355, tab_accepted: 43485, tab_cleared: 43654, at_menu: 45019, at_cleared: 45446, draft: 45847 },
+  '120x32': { suggestion: 45808, tab_accepted: 45938, tab_cleared: 46107, at_menu: 47475, at_cleared: 47918, draft: 48319 },
+} as const;
+export type SuggestionSize = keyof typeof SUGGESTION_OFFSETS;
+export type SuggestionState = keyof (typeof SUGGESTION_OFFSETS)['100x30'];
+export const SUGGESTION_SIZES = Object.keys(SUGGESTION_OFFSETS) as SuggestionSize[];
+
+export function suggestionScreen(size: SuggestionSize, state: SuggestionState): Promise<ScreenSnapshot> {
+  const [cols, rows] = size.split('x').map(Number);
+  const raw = readFileSync(join(DIR, 'claude-screens', `suggestion-2.1.350-${size}.ansi`));
+  return renderScreen(cols, rows, raw.subarray(0, SUGGESTION_OFFSETS[size][state]));
+}
+
+/* Claude Code's prompt suggestion under its own block cursor
+   (blockCursorScreen). Claude Code draws that cursor, one inverse cell that
+   isn't dim, when it doesn't use the terminal's, as in a config folder that
+   isn't signed in to Anthropic (a Claude · MindsHub agent's): over a
+   placeholder or a suggestion, the cell holds the dim text's first
+   character. Each recording is one launch through node-pty with an xterm.js
+   headless terminal answering its queries, focus reported, and
+   CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=1 and
+   CLAUDE_CODE_DISABLE_FEATURE_FLAGS=1, in a folder of five one-word files.
+   `placeholder` is the launch's "Try ..." box and `empty` the box after the
+   first turn. After a later turn, the third to the sixth, Claude Code drew
+   `suggestion`. Then the
+   tab lost focus, which takes the cursor cell away (`focus_out`), and got
+   it back (`focus_in`); the user typed the suggestion's first character
+   (`typed_first`), pressed Ctrl+A, which puts the cursor on it
+   (`home_first`), and cut it with Ctrl+K (`cleared_first`); Tab took the
+   suggestion into the box (`tab_accepted`), Ctrl+A put the cursor on its
+   first character (`tab_home`) and Ctrl+K cut it (`tab_cleared`); `@`
+   opened the file list (`at_menu`), Ctrl+U closed it (`at_cleared`), and
+   the user typed SUGGESTION_DRAFT (`draft`). Each file is cut after
+   `draft`. */
+export type BlockCursorState =
+  | 'placeholder' | 'empty' | 'suggestion' | 'focus_out' | 'focus_in' | 'typed_first' | 'home_first' | 'cleared_first'
+  | 'tab_accepted' | 'tab_home' | 'tab_cleared' | 'at_menu' | 'at_cleared' | 'draft';
+
+export interface BlockCursorRecording {
+  readonly name: string;
+  readonly file: string;
+  readonly cols: number;
+  readonly rows: number;
+  readonly suggestion: string;
+  readonly offsets: Readonly<Record<BlockCursorState, number>>;
+}
+
+export const BLOCK_CURSOR_RECORDINGS: readonly BlockCursorRecording[] = [
+  {
+    name: '2.1.350 at 100x30', file: 'suggestion-block-2.1.350-100x30.ansi', cols: 100, rows: 30, suggestion: 'And how do I lock one?',
+    offsets: {
+      placeholder: 1428, empty: 9591, suggestion: 45523, focus_out: 45577, focus_in: 45619, typed_first: 45665, home_first: 45710,
+      cleared_first: 45772, tab_accepted: 45837, tab_home: 45888, tab_cleared: 45950, at_menu: 47091, at_cleared: 47480, draft: 47784,
+    },
+  },
+  {
+    name: '2.1.350 at 120x32', file: 'suggestion-block-2.1.350-120x32.ansi', cols: 120, rows: 32, suggestion: 'now show how to create one',
+    offsets: {
+      placeholder: 1552, empty: 8765, suggestion: 35235, focus_out: 35289, focus_in: 35331, typed_first: 35377, home_first: 35422,
+      cleared_first: 35488, tab_accepted: 35557, tab_home: 35608, tab_cleared: 35674, at_menu: 36818, at_cleared: 37227, draft: 37531,
+    },
+  },
+  {
+    name: '2.1.351 at 100x30', file: 'suggestion-block-2.1.351-100x30.ansi', cols: 100, rows: 30, suggestion: 'show the command to create one',
+    offsets: {
+      placeholder: 1439, empty: 9456, suggestion: 25737, focus_out: 25791, focus_in: 25833, typed_first: 25879, home_first: 25924,
+      cleared_first: 25994, tab_accepted: 26067, tab_home: 26118, tab_cleared: 26188, at_menu: 27329, at_cleared: 27726, draft: 28030,
+    },
+  },
+  {
+    name: '2.1.351 at 120x32', file: 'suggestion-block-2.1.351-120x32.ansi', cols: 120, rows: 32, suggestion: 'Now show the command to add one',
+    offsets: {
+      placeholder: 1538, empty: 10031, suggestion: 28083, focus_out: 28137, focus_in: 28179, typed_first: 28225, home_first: 28270,
+      cleared_first: 28341, tab_accepted: 28415, tab_home: 28466, tab_cleared: 28537, at_menu: 29681, at_cleared: 33488, draft: 33792,
+    },
+  },
+];
+
+export function blockCursorScreen(recording: BlockCursorRecording, state: BlockCursorState): Promise<ScreenSnapshot> {
+  const raw = readFileSync(join(DIR, 'claude-screens', recording.file));
+  return renderScreen(recording.cols, recording.rows, raw.subarray(0, recording.offsets[state]));
 }
 
 /* A take-back key round 10 recorded, replayed: the screen right before it

@@ -63,6 +63,22 @@ describe('Modal dismissible', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(2));
   });
 
+  // A double click on a button that opens a dialog lands its second press on
+  // the dialog's viewport. That press doesn't close the dialog; a press of its
+  // own does. This dialog stays open, so both presses reach it.
+  it('closes on a click outside, but not on the second press of a double click', async () => {
+    const onClose = renderModal();
+    const viewport = (await screen.findByRole('dialog')).parentElement;
+    const user = userEvent.setup({ delay: null });
+
+    await user.pointer([{ keys: '[MouseLeft]', target: viewport }, { keys: '[MouseLeft]', target: viewport }]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    await new Promise((r) => setTimeout(r, 600));
+    await user.pointer({ keys: '[MouseLeft]', target: viewport });
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
   it('hides the X and ignores Escape when not dismissible', async () => {
     const onClose = renderModal({ dismissible: false });
     await screen.findByRole('dialog');

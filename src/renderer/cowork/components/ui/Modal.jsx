@@ -149,10 +149,14 @@ export function Modal({
   // 'escape-key' reason or the platform CloseWatcher — 'close-watcher' — on
   // Chromium/Electron). Backdrop opt-out is handled by disablePointerDismissal,
   // so no outside-press reason fires when closeOnBackdrop is false.
+  // A double click on a button that opens a dialog lands its second press on
+  // the dialog's own viewport, which Base UI counts as a press outside. A
+  // press that is the second or later of a multi-click doesn't close it.
   const handleOpenChange = (nextOpen, details) => {
     if (nextOpen) return;
     const reason = details?.reason;
     if ((reason === 'escape-key' || reason === 'close-watcher') && !escCloses) return;
+    if (reason === 'outside-press' && details?.event?.detail >= 2) return;
     onClose?.();
   };
 

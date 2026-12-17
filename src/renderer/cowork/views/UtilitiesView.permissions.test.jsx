@@ -500,8 +500,11 @@ it('targets identical pending slots by project ID and hides unavailable project 
   const unknown = screen.getByText('Project memory');
   expect(document.body).not.toHaveTextContent(/first-slug|second-slug|hidden-slug/);
   for (const [heading, id] of [[named[0], 'one'], [named[1], 'two'], [unknown, 'unavailable']]) {
-    fireEvent.click(within(heading.parentElement.parentElement).getByRole('button', { name: 'Rules' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    const rules = within(heading.parentElement.parentElement).getByRole('button', { name: 'Rules' });
+    fireEvent.click(rules);
+    // The slot switch renders after the click: on a loaded runner, Keep can still be the last slot's card.
+    await waitFor(() => expect(rules).toHaveClass('active'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep' }));
     expect(inbox.answer).toHaveBeenLastCalledWith('outside-' + id, { decision: 'keep', external_version_id: '3' });
   }
 });

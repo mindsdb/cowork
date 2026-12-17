@@ -767,6 +767,7 @@
       "loading": "Carregando as pastas extras…",
       "loadFailed": "Não foi possível carregar as pastas extras deste projeto.",
       "add": "Adicionar pasta extra",
+      "save": "Salvar pastas extras",
       "remove": "Remover",
       "addAnyway": "Adicionar mesmo assim",
       "dontAdd": "Não adicionar",
@@ -792,6 +793,14 @@
       "dataFolder": "Pasta: pasta de dados do Cowork",
       "folder": "Pasta: {path}",
       "change": "Alterar pasta…",
+      "save": "Salvar pasta…",
+      "final": "Não é possível alterar nem remover a pasta da biblioteca depois de salvá-la.",
+      "confirm": {
+        "title": "Salvar esta pasta da biblioteca?",
+        "message": "O Cowork copia as páginas deste projeto para {path}, lista como páginas os arquivos Markdown que já estão lá e salva as novas páginas lá.",
+        "final": "Mantenha a pasta neste caminho, porque o Cowork a procura lá. Não é possível alterar nem remover a pasta da biblioteca depois de salvá-la.",
+        "save": "Salvar pasta"
+      },
       "hint": "O Cowork lista os arquivos Markdown desta pasta como páginas e salva as novas páginas aqui. Ele nunca faz commit nem push da pasta.",
       "look": "Procurar arquivos novos",
       "looking": "Procurando…",

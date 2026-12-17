@@ -826,3 +826,134 @@ test.describe("an agent's sign-off on its page", () => {
     expect((await box(continueCard)).y - (cards.y + cards.height)).toBeCloseTo(10, 1);
   });
 });
+
+/* Project settings' Library folder and Extra folders rows, with a folder
+   picked, in English and in the two languages with the longest labels: each
+   button keeps its label on one line, clear of the row's text and inside the
+   row. Where two buttons don't fit side by side, the second goes under the
+   first. */
+test.describe("Project settings' folder rows keep each button's label whole", () => {
+  /* How many lines each of the element's own text runs takes. */
+  const textLines = (button: Locator) => button.evaluate(element => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    const lines: number[] = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.textContent?.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      lines.push(new Set([...range.getClientRects()].filter(rect => rect.width > 0).map(rect => Math.round(rect.top))).size);
+    }
+    return lines;
+  });
+
+  async function expectWholeButtons(row: Locator) {
+    const text = await box(row.locator(':scope > div').first());
+    const own = await box(row);
+    const buttons = await row.locator(':scope > div').nth(1).getByRole('button').all();
+    expect(buttons.length).toBeGreaterThan(1);
+    for (const button of buttons) {
+      const label = (await button.textContent())?.trim();
+      const edges = await box(button);
+      expect(await textLines(button), `${label} keeps one line`).toEqual([1]);
+      expect(edges.x, `${label} starts clear of the row's text`).toBeGreaterThanOrEqual(text.x + text.width);
+      expect(edges.x + edges.width, `${label} ends inside the row`).toBeLessThanOrEqual(own.x + own.width + 0.5);
+    }
+  }
+
+  /* Each language's two Save labels, so a run that fell back to English fails. */
+  const saves: Record<string, readonly [string, string]> = {
+    en: ['Save folder…', 'Save extra folders'],
+    de: ['Ordner speichern…', 'Zusätzliche Ordner speichern'],
+    fr: ['Enregistrer le dossier…', 'Enregistrer les dossiers supplémentaires'],
+  };
+
+  for (const [lang, [librarySave, extraSave]] of Object.entries(saves)) {
+    test(`in ${lang}`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`/agent.html?case=library-folder&theme=dark&lng=${lang}`);
+      await expect(page.locator('html')).toHaveAttribute('lang', lang);
+      await page.evaluate(() => { (window as { fixturePick?: string }).fixturePick = '/Users/alex/notes/auth'; });
+      const library = page.locator('section[data-state="library-picked"] > div > div');
+      const change = library.locator(':scope > div').nth(1).getByRole('button');
+      await expect(change).toHaveCount(1);
+      await change.click();
+      await expect(library.locator(':scope > div').nth(1).getByRole('button')).toHaveCount(2);
+      await expect(library.locator(':scope > div').nth(1).getByRole('button').nth(1)).toHaveText(librarySave);
+      await expectWholeButtons(library);
+      await shot(page, `folder-rows-library-${lang}`, library);
+
+      await page.goto(`/agent.html?case=extra-folders&theme=dark&lng=${lang}`);
+      await expect(page.locator('html')).toHaveAttribute('lang', lang);
+      const extra = page.locator('section[data-state="picked"] > div > div');
+      const add = extra.locator(':scope > div').nth(1).getByRole('button').first();
+      for (const folder of ['/Users/alex/factory-notes', '/Users/alex/factory-prompts']) {
+        await page.evaluate(path => { (window as { fixturePick?: string }).fixturePick = path; }, folder);
+        await add.click();
+        await expect(extra.getByText(folder.replace('/Users/alex', '~'), { exact: true })).toBeVisible();
+      }
+      await expect(extra.locator(':scope > div').nth(1).getByRole('button')).toHaveCount(2);
+      await expect(extra.locator(':scope > div').nth(1).getByRole('button').nth(1)).toHaveText(extraSave);
+      await expectWholeButtons(extra);
+      await shot(page, `folder-rows-extra-${lang}`, extra);
+    });
+  }
+});
+
+/* The Library folder's Save dialog over its row, in a browser: happy-dom
+   neither clicks a focused button on Enter nor hands a double click's second
+   press to whatever opened under it, and it gives a closing dialog no focus
+   to return. The fixture never answers the Save, so a Save shows as the
+   row's Saving…. */
+test.describe("The Library folder's Save dialog in a browser", () => {
+  async function picked(page: Page) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/agent.html?case=library-folder&theme=dark');
+    await page.evaluate(() => { (window as { fixturePick?: string }).fixturePick = '/Users/alex/notes/auth'; });
+    const row = page.locator('section[data-state="library-picked"]');
+    await row.getByRole('button', { name: 'Change folder… · Library folder' }).click();
+    const save = row.getByRole('button', { name: 'Save folder… · Library folder' });
+    await expect(save).toBeVisible();
+    /* The row's controls, behind the open dialog too, where they are hidden
+       from assistive technology. A Save that went turns Save folder… into
+       Saving…. */
+    const controls = row.getByRole('button', { includeHidden: true });
+    return { row, save, controls, dialog: page.getByRole('dialog', { name: 'Save this Library folder?' }) };
+  }
+
+  test('a double click on Save folder… leaves the dialog open', async ({ page }) => {
+    const { save, controls, dialog } = await picked(page);
+    await save.dblclick();
+    await expect(dialog).toBeVisible();
+    /* Long enough for a close that the second press started to finish. */
+    await page.waitForTimeout(400);
+    await expect(dialog).toBeVisible();
+    await expect(controls).toHaveText(['Change folder…', 'Save folder…']);
+  });
+
+  test('a held Enter on Save folder… opens the dialog and saves nothing', async ({ page }) => {
+    const { save, controls, dialog } = await picked(page);
+    await save.focus();
+    await page.keyboard.down('Enter');
+    await expect(dialog.getByRole('button', { name: 'Save folder', exact: true })).toBeFocused();
+    /* The keyboard's repeats of the same press. */
+    for (let repeat = 0; repeat < 3; repeat++) await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+    await page.waitForTimeout(400);
+    await expect(dialog).toBeVisible();
+    await expect(controls).toHaveText(['Change folder…', 'Save folder…']);
+    /* A press of its own still saves. */
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeHidden();
+    await expect(controls).toHaveText(['Change folder…', 'Saving…']);
+  });
+
+  test('a click outside closes the dialog and gives focus back to Save folder…', async ({ page }) => {
+    const { save, controls, dialog } = await picked(page);
+    await save.click();
+    await expect(dialog).toBeVisible();
+    await page.mouse.click(8, 8);
+    await expect(dialog).toBeHidden();
+    await expect(save).toBeFocused();
+    await expect(controls).toHaveText(['Change folder…', 'Save folder…']);
+  });
+});

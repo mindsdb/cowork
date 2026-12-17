@@ -635,6 +635,16 @@ describe("the live mirror's box reader", () => {
     expect(read()?.skeleton).toBe('');
   });
 
+  it("reads the box as empty under Claude Code's block cursor on a dim suggestion's first character, and a typed character under it as text", async () => {
+    const term = await terminal(40, 6, `${RULE}\r\n❯ \x1b[7mP\x1b[27m\x1b[2mlease add a test\x1b[22m\r\n${RULE}\r\n  footer`);
+    const read = liveBoxReader(term);
+    expect(read()?.skeleton).toBe('');
+    await new Promise<void>((resolve) => term.write(`\x1b[2;3HP`, resolve));
+    expect(read()?.skeleton).toBe('P');
+    await new Promise<void>((resolve) => term.write(`\x1b[2;3H\x1b[7mP\x1b[27m\x1b[K`, resolve));
+    expect(read()?.skeleton).toBe('P');
+  });
+
   it('reads null with no input box on the screen', async () => {
     expect(liveBoxReader(await terminal(40, 4, 'only output\r\nmore'))()).toBeNull();
   });

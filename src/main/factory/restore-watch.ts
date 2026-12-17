@@ -1,7 +1,7 @@
 import type { Terminal } from '@xterm/headless';
 import {
-  boxFrameOf, findInputBox, historyKeyRecalls, historyKeyTakesQueued, promptHooksRowOver, rowsOverBox, rowText, showings, showsMessage, stoppedEntries, stoppedEntryIs,
-  type BoxFrame, type InputBoxRows, type ScreenMessage, type StoppedEntry,
+  boxFrameOf, boxTextOf, findInputBox, historyKeyRecalls, historyKeyTakesQueued, promptHooksRowOver, rowOf, rowsOverBox, rowText, showings, showsMessage, stoppedEntries,
+  stoppedEntryIs, type BoxFrame, type InputBoxRows, type ScreenMessage, type ScreenRow, type StoppedEntry,
 } from './claude-screen';
 import { PROMPT_HEAD_MAX_CHARS } from './screen-skeleton';
 
@@ -665,30 +665,18 @@ function liveTexts(terminal: Pick<Terminal, 'rows' | 'buffer'>): string[] {
 }
 
 /* The box's text with dim cells left out, as InputArea.text gives it from a
-   snapshot: each row from its third shown cell, a wide character's second
-   cell left out. */
+   snapshot (boxTextOf). */
 function liveBoxText(terminal: Pick<Terminal, 'cols' | 'buffer'>, box: InputBoxRows): string {
-  const buffer = terminal.buffer.active;
-  const cell = buffer.getNullCell();
-  const rows: string[] = [];
-  for (let y = box.first; y < box.bottom; y += 1) {
-    const line = buffer.getLine(buffer.baseY + y);
-    let text = '';
-    for (let x = 0, shown = 0; line && x < terminal.cols; x += 1) {
-      line.getCell(x, cell);
-      if (cell.getWidth() === 0) continue;
-      if (shown >= 2 && cell.isDim() === 0) text += cell.getChars() || ' ';
-      shown += 1;
-    }
-    rows.push(rowText(text));
-  }
-  return rows.join('\n').trim();
+  const rows: ScreenRow[] = [];
+  for (let y = box.first; y < box.bottom; y += 1) rows.push(rowOf(terminal, y));
+  return boxTextOf(rows);
 }
 
-/* Where each of the box's rows turns dim or plain, as the column of each
-   change, so two boxes of the same characters whose cells differ only
-   between dim and plain, as a placeholder and the same words typed, key
-   apart. */
+/* Where each of the box's rows turns dim or plain, and inverse or not, as
+   the column of each change, so two boxes of the same characters whose
+   cells differ only in those attributes, as a placeholder and the same
+   words typed, or Claude Code's block cursor on a character and the same
+   character without it, key apart. */
 function liveBoxDims(terminal: Pick<Terminal, 'cols' | 'buffer'>, box: InputBoxRows): string {
   const buffer = terminal.buffer.active;
   const cell = buffer.getNullCell();
@@ -696,11 +684,17 @@ function liveBoxDims(terminal: Pick<Terminal, 'cols' | 'buffer'>, box: InputBoxR
   for (let y = box.first; y < box.bottom; y += 1) {
     const line = buffer.getLine(buffer.baseY + y);
     let dim = false;
+    let inverse = false;
     for (let x = 0; line && x < terminal.cols; x += 1) {
       line.getCell(x, cell);
-      if ((cell.isDim() !== 0) === dim) continue;
-      dim = !dim;
-      dims += `${x} `;
+      if ((cell.isDim() !== 0) !== dim) {
+        dim = !dim;
+        dims += `${x} `;
+      }
+      if ((cell.isInverse() !== 0) !== inverse) {
+        inverse = !inverse;
+        dims += `i${x} `;
+      }
     }
     dims += '\n';
   }

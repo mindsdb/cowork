@@ -767,6 +767,7 @@
       "loading": "Cargando las carpetas adicionales…",
       "loadFailed": "No se pudieron cargar las carpetas adicionales de este proyecto.",
       "add": "Agregar carpeta adicional",
+      "save": "Guardar carpetas adicionales",
       "remove": "Quitar",
       "addAnyway": "Agregar de todos modos",
       "dontAdd": "No agregar",
@@ -792,6 +793,14 @@
       "dataFolder": "Carpeta: carpeta de datos de Cowork",
       "folder": "Carpeta: {path}",
       "change": "Cambiar carpeta…",
+      "save": "Guardar carpeta…",
+      "final": "No puedes cambiar ni quitar la carpeta de la biblioteca después de guardarla.",
+      "confirm": {
+        "title": "¿Guardar esta carpeta de la biblioteca?",
+        "message": "Cowork copia las páginas de este proyecto en {path}, muestra como páginas los archivos Markdown que ya hay allí y guarda allí las páginas nuevas.",
+        "final": "Mantén la carpeta en esta ruta, porque Cowork la busca allí. No puedes cambiar ni quitar la carpeta de la biblioteca después de guardarla.",
+        "save": "Guardar carpeta"
+      },
       "hint": "Cowork muestra los archivos Markdown de esta carpeta como páginas y guarda aquí las páginas nuevas. Nunca hace commit ni push de la carpeta.",
       "look": "Buscar archivos nuevos",
       "looking": "Buscando…",

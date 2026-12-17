@@ -767,6 +767,7 @@
       "loading": "Zusätzliche Ordner werden geladen…",
       "loadFailed": "Die zusätzlichen Ordner dieses Projekts konnten nicht geladen werden.",
       "add": "Zusätzlichen Ordner hinzufügen",
+      "save": "Zusätzliche Ordner speichern",
       "remove": "Entfernen",
       "addAnyway": "Trotzdem hinzufügen",
       "dontAdd": "Nicht hinzufügen",
@@ -792,6 +793,14 @@
       "dataFolder": "Ordner: Datenordner von Cowork",
       "folder": "Ordner: {path}",
       "change": "Ordner ändern…",
+      "save": "Ordner speichern…",
+      "final": "Nach dem Speichern können Sie den Bibliotheksordner weder ändern noch entfernen.",
+      "confirm": {
+        "title": "Diesen Bibliotheksordner speichern?",
+        "message": "Cowork kopiert die Seiten dieses Projekts nach {path}, führt die dort bereits vorhandenen Markdown-Dateien als Seiten auf und speichert neue Seiten dort.",
+        "final": "Lassen Sie den Ordner unter diesem Pfad, denn Cowork findet ihn dort. Nach dem Speichern können Sie den Bibliotheksordner weder ändern noch entfernen.",
+        "save": "Ordner speichern"
+      },
       "hint": "Cowork führt die Markdown-Dateien dieses Ordners als Seiten auf und speichert neue Seiten hier. Cowork committet und pusht den Ordner nie.",
       "look": "Nach neuen Dateien suchen",
       "looking": "Suche läuft…",
