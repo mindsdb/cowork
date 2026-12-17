@@ -713,9 +713,11 @@ function StartDraftForm({
         const sameHarnessOpening = selectedHarness === (shownPick.harness ?? 'claude_code') ? draftOpening : null;
         /* A switch of sign-in keeps the harness and the picks, so the model
            and the effort the user picked stay over a suggestion. Another
-           harness reads its own opening, under the model it offers too and
-           that model's effort. */
-        const keptPicks = switchedPicks(changes.pick);
+           harness reads its own opening, under a model the user picked that
+           it offers too, and that model's effort. A model the user didn't
+           pick is the old harness's opening, such as its recommended one,
+           so it stays behind. */
+        const keptPicks = ownPicks.model ? switchedPicks(changes.pick) : undefined;
         if (available(selectedHarness)) save({ ...before, pick: sameHarnessOpening || keptPicks ? changes.pick : DEFAULT_START_PICK,
           manualOpening: sameHarnessOpening ?? undefined, selectedHarness, ownPicks: sameHarnessOpening ? before.ownPicks : keptPicks,
           selectedClaudeMode: selectedHarness === 'claude_code' ? changes.pick.launch_mode ?? 'own_login' : undefined });
