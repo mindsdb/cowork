@@ -828,6 +828,7 @@
         "unwritable": "Cowork non riesce a salvare file in questa cartella. Verifica che Cowork possa scriverci e che ci sia spazio sul disco o scegli un’altra cartella.",
         "tooManyEntries": "Questa cartella contiene più di {limit, number} file e cartelle. Scegli una cartella più piccola, come le note di un solo progetto.",
         "pageFileUnkept": "Cowork non riesce a leggere il file di una pagina precedente, {path}, per copiarlo qui. Apri quella pagina nella raccolta, poi riprova.",
+        "projectPagesChanged": "{path} è cambiato mentre questa finestra di dialogo era aperta. Controlla i file e salva di nuovo.",
         "imagesReadOnly": "Cowork non riesce a copiare le immagini incollate del progetto nella cartella images di questa cartella. Verifica che Cowork possa scriverci o scegli un’altra cartella.",
         "imagesLink": "La cartella images di questa cartella, dove Cowork copierebbe le immagini incollate del progetto, è un collegamento. Sostituisci il collegamento con una cartella o scegli un’altra cartella.",
         "imagesNotAFolder": "Questa cartella contiene un file chiamato images, dove Cowork copierebbe le immagini incollate del progetto. Sposta quel file o scegli un’altra cartella.",
@@ -838,6 +839,22 @@
         "notFound": "Cowork non trova questa cartella. Rimettila al suo posto, poi ripeti la ricerca di nuovi file.",
         "link": "Questa cartella ora è un collegamento. Sostituisci il collegamento con la cartella, poi ripeti la ricerca di nuovi file.",
         "unreadable": "Cowork non riesce ad aprire questa cartella. Verifica che Cowork possa leggerla, poi ripeti la ricerca di nuovi file."
+      },
+      "pages": {
+        "title": "File che potrebbero diventare pagine proprie di questo progetto",
+        "holdsText": "contiene testo",
+        "empty": "vuoto",
+        "make": "Rendilo la pagina {kind} del progetto",
+        "keep": "Mantienilo come pagina normale",
+        "kept": "Cowork lo mantiene come pagina normale, perché la pagina {kind} di {project} contiene già ciò che tu o un agente avete scritto. Quella pagina resta in {path}.",
+        "final": "In m0 non puoi annullare la trasformazione di un file nella pagina del progetto. Gli agenti leggono e scrivono quella pagina come propria del progetto.",
+        "made": "{path} è la pagina {kind} di questo progetto.",
+        "kinds": {
+          "readme": "README",
+          "context": "Contesto",
+          "state": "Stato",
+          "log": "Registro"
+        }
       }
     },
     "sharedContext": {

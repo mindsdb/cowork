@@ -6,15 +6,19 @@ import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { factoryLaunch, host } from '../../../platform/host';
 import {
   LIBRARY_MAX_BODY_BYTES, type LibraryFolderLimit, type LibraryFolderRefused, type ProjectLibraryFolder,
-  type ProjectLibraryFolderListing,
+  type ProjectLibraryFolderListing, type ProjectPageFileOffer,
 } from '../../../../shared/factory-contract';
 import Button from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { displayFolder } from '../../terminal/userTerminalLabels';
 import { formatMegabytes } from '../library/sourcePages';
 import {
-  libraryFolderFailure, lookForNewFiles, readLibraryFolder, saveLibraryFolder, shortPagePath, type LibraryFolderFailure,
+  libraryFolderFailure, lookForNewFiles, planLibraryFolder, readLibraryFolder, saveLibraryFolder, shortPagePath,
+  type LibraryFolderFailure,
 } from './libraryFolder';
+import {
+  defaultChoices, handOverOf, LibraryFolderProjectPageFiles, useKindName, type ProjectPageChoices,
+} from './LibraryFolderProjectPageFiles';
 import { LibraryFolderSaveDialog } from './LibraryFolderSaveDialog';
 
 /* The row's read of the saved setting. */
@@ -28,6 +32,10 @@ type Loaded =
 type Problem =
   | { readonly action: 'pick' }
   | { readonly action: 'save' | 'look'; readonly failure: LibraryFolderFailure };
+
+/* The sidecar's plan for the picked folder's Save: the folder's own files it
+   offers to make the project's pages. */
+type Plan = { readonly folder: string; readonly offers: readonly ProjectPageFileOffer[] };
 
 /* What a Save's or a Look's listing found and couldn't list. */
 type Skipped = Pick<ProjectLibraryFolderListing, 'unlisted_files' | 'unread_folders'>;
@@ -87,6 +95,8 @@ function refusalText({ t, refusal }: { t: TFunction; refusal: LibraryFolderRefus
     case 'library_folder_image_exists':
       return t('projectSettings.libraryFolder.refusals.imageExists', { path: refusal.path });
     case 'library_folder_images_unreadable': return t('projectSettings.libraryFolder.refusals.imagesUnreadable');
+    case 'library_folder_project_pages_changed':
+      return t('projectSettings.libraryFolder.refusals.projectPagesChanged', { path: refusal.path });
   }
 }
 
@@ -148,6 +158,16 @@ function SkippedLines({ skipped }: { skipped: Skipped }) {
   </>;
 }
 
+/* A line for each file a Save made the project's page, from the saved
+   setting, so it shows again whenever Project settings opens. */
+function ProjectPageFileLines({ saved }: { saved: ProjectLibraryFolder }) {
+  const { t } = useTranslation('factory');
+  const kindName = useKindName();
+  return <>{saved.project_page_files.map((file) => <p key={file.path} className={LINE}>
+    {t('projectSettings.libraryFolder.pages.made', { path: file.path, kind: kindName(file.kind) })}
+  </p>)}</>;
+}
+
 /* The line under the row while the dialog's Save changes found a picked
    folder unsaved, in a field error's type and color. Each new ask scrolls it
    into the dialog's view, since the row may sit below a short dialog's
@@ -182,7 +202,12 @@ function ProblemLine({ id, problem }: { id: string; problem: Problem }) {
  * Save folder… asks first in a dialog, and only that dialog's Save folder
  * saves it: desktop main checks it against the agent config folders the login
  * shell names, and the sidecar copies the project's earlier pages into it and
- * lists its Markdown files as pages. Once saved, the folder can't change here,
+ * lists its Markdown files as pages. Before the dialog opens, the row asks the
+ * sidecar's plan which of the folder's own README.md, context.md, state.md
+ * and log.md the Save may make the project's pages, and the dialog lists
+ * each one to make or keep (LibraryFolderProjectPageFiles). The Save sends
+ * the files the person chose to make, and the saved row names each one. A
+ * plan refused or failed reads as a Save's would. Once saved, the folder can't change here,
  * and Look for new files lists it again and says how many files it listed. A refusal keeps the
  * picked folder, says why on the row, and leaves Save on. A refusal because
  * the project already has a folder instead drops the pick, reads the setting
@@ -196,8 +221,10 @@ function ProblemLine({ id, problem }: { id: string; problem: Problem }) {
  * couldn't read says how many. While a picked folder is unsaved, the
  * dialog's own Save changes leaves it to this row (pendingRef).
  */
-export function FactoryProjectLibraryFolderRow({ projectId, disabled, pendingRef }: {
+export function FactoryProjectLibraryFolderRow({ projectId, projectName, disabled, pendingRef }: {
   projectId: string;
+  /* The project's name, for the dialog's line on a page that stays. */
+  projectName: string;
   disabled?: boolean;
   pendingRef?: PendingLibraryFolder;
 }) {
@@ -205,9 +232,12 @@ export function FactoryProjectLibraryFolderRow({ projectId, disabled, pendingRef
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
-  const [busy, setBusy] = useState<'saving' | 'looking' | null>(null);
+  const [busy, setBusy] = useState<'planning' | 'saving' | 'looking' | null>(null);
   /* Open while the dialog asks before the Save. */
   const [confirming, setConfirming] = useState(false);
+  /* The plan the open dialog shows, and the person's choice for each file. */
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [choices, setChoices] = useState<ProjectPageChoices>({});
   /* How many files the last Look for new files listed, until the next one
      starts. A row that read the setting or saved the folder shows no count. */
   const [listed, setListed] = useState<number | null>(null);
@@ -280,7 +310,45 @@ export function FactoryProjectLibraryFolderRow({ projectId, disabled, pendingRef
     }
   };
 
-  const save = async ({ folder }: { folder: string }) => {
+  /* A Save refused because the project already has a folder drops the pick
+     and reads the setting again, to show that folder. The refusal's line
+     stays while the row reads. */
+  const saveFailed = (failure: LibraryFolderFailure) => {
+    setProblem({ action: 'save', failure });
+    if (failure.kind === 'refused' && failure.refusal.error === 'library_folder_already_set') {
+      keepFocusInRow();
+      setPicked(null);
+      readAgain();
+    }
+  };
+
+  /* Save folder…: asks the sidecar's plan for the picked folder, then opens
+     the dialog with the folder's own files it offers, each on its default
+     choice. The plan reads the folder and writes nothing; desktop main's
+     check stays with the dialog's Save. */
+  const confirm = async ({ folder }: { folder: string }) => {
+    setBusy('planning');
+    setProblem(null);
+    setUnsavedAsks(0);
+    try {
+      const { project_page_files: offers } = await planLibraryFolder({ projectId, folder });
+      /* The dialog takes focus onto its Save folder, which can't be undone,
+         so it opens only while the person is still at the row. A plan that
+         answers after they moved on opens nothing, and the next Save
+         folder… asks again. */
+      const active = document.activeElement;
+      if (active !== null && active !== document.body && !controls.current?.contains(active)) return;
+      setPlan({ folder, offers });
+      setChoices(defaultChoices(offers));
+      setConfirming(true);
+    } catch (error) {
+      saveFailed(libraryFolderFailure(error));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const save = async ({ folder, handOver }: { folder: string; handOver: ReturnType<typeof handOverOf> }) => {
     setBusy('saving');
     setProblem(null);
     setUnsavedAsks(0);
@@ -303,33 +371,28 @@ export function FactoryProjectLibraryFolderRow({ projectId, disabled, pendingRef
       }
       /* The saved row shows no count of listed files, so the listing's is left
          unread. Only a Look for new files says how many files it listed. */
-      const { unlisted_files, unread_folders, ...saved } = await saveLibraryFolder({ projectId, folder });
+      const { unlisted_files, unread_folders, ...saved } = await saveLibraryFolder({ projectId, folder, handOver });
       keepFocusInRow();
       setLoaded({ kind: 'read', saved });
       setSkipped({ unlisted_files, unread_folders });
       setPicked(null);
     } catch (error) {
-      const failure = libraryFolderFailure(error);
-      setProblem({ action: 'save', failure });
-      /* The project has a folder this row didn't read, such as one an earlier
-         Save saved after the row read the setting: read it again and show it.
-         The refusal's line stays while the row reads. */
-      if (failure.kind === 'refused' && failure.refusal.error === 'library_folder_already_set') {
-        keepFocusInRow();
-        setPicked(null);
-        readAgain();
-      }
+      /* Such as a folder an earlier Save saved after the row read the
+         setting, or a file that changed while the dialog was open, which
+         the next Save folder… plans again. */
+      saveFailed(libraryFolderFailure(error));
     } finally {
       confirmed.current = false;
+      setPlan(null);
       setBusy(null);
     }
   };
 
   const saveConfirmed = (folder: string) => {
-    if (confirmed.current) return;
+    if (confirmed.current || plan?.folder !== folder) return;
     confirmed.current = true;
     setConfirming(false);
-    void save({ folder });
+    void save({ folder, handOver: handOverOf(plan.offers, choices) });
   };
 
   const look = async () => {
@@ -386,7 +449,8 @@ export function FactoryProjectLibraryFolderRow({ projectId, disabled, pendingRef
         {t('projectSettings.libraryFolder.change')}
       </button>
       {picked !== null && <Button ref={saveButton} size="sm" variant="primary" disabled={disabled || busy !== null} focusableWhenDisabled
-        aria-label={named(saveLabel)} aria-describedby={saveDescription} onClick={() => setConfirming(true)}>
+        aria-label={named(saveLabel)} aria-describedby={saveDescription} aria-busy={busy === 'planning' || undefined}
+        onClick={() => void confirm({ folder: picked })}>
         {saveLabel}
       </Button>}
     </>;
@@ -408,6 +472,7 @@ export function FactoryProjectLibraryFolderRow({ projectId, disabled, pendingRef
     <div className="min-w-0 flex-1">
       <strong className="block font-body text-sm leading-6 text-ink">{rowTitle}</strong>
       {saved && <FolderLine folder={picked ?? saved.folder} />}
+      {saved && saved.folder !== null && <ProjectPageFileLines saved={saved} />}
       {saved && saved.folder !== null && <p className={LINE}>{t('projectSettings.libraryFolder.hint')}</p>}
       {final && <p id={finalId} className={LINE}>{t('projectSettings.libraryFolder.final')}</p>}
       {/* The live region stays in the document, so the read's progress, a
@@ -419,6 +484,9 @@ export function FactoryProjectLibraryFolderRow({ projectId, disabled, pendingRef
     </div>
     <div ref={controls} className="flex basis-[300px] flex-wrap items-center justify-end gap-1.5 [&>*]:whitespace-nowrap">{actions}</div>
     <LibraryFolderSaveDialog open={confirming} folder={picked} finalFocus={saveButton} contentRef={saveDialog}
-      onSave={() => { if (picked !== null) saveConfirmed(picked); }} onClose={() => setConfirming(false)} />
+      onSave={() => { if (picked !== null) saveConfirmed(picked); }} onClose={() => { setConfirming(false); setPlan(null); }}>
+      {plan && <LibraryFolderProjectPageFiles offers={plan.offers} choices={choices} projectName={projectName}
+        onChoose={(path, choice) => setChoices((current) => ({ ...current, [path]: choice }))} />}
+    </LibraryFolderSaveDialog>
   </div>;
 }

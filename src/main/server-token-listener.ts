@@ -3,7 +3,7 @@ import type { BeforeSendResponse, OnBeforeSendHeadersListenerDetails } from 'ele
 import {
   ASK_MORE_TIME_PATH, DEFAULT_PICK_FAMILIES, ERROR_CODE_HEADER, FACTORY_COORDINATOR_PATH, FACTORY_DEFAULT_PICKS_PATH,
   FACTORY_INBOX_IN_VIEW_PATH, FACTORY_KIND_OF_WORK_PATH, FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_MEMORY_FOLDER_PATH,
-  FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_REPOSITORY_FACT_REMOVE_PATH, FACTORY_REPOSITORY_MEMORY_PATH, FACTORY_SEARCH_PATH,
+  FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH, FACTORY_REPOSITORY_FACT_REMOVE_PATH, FACTORY_REPOSITORY_MEMORY_PATH, FACTORY_SEARCH_PATH,
   FACTORY_TODOS_PATH, FACTORY_TRAY_ANTON_RESPONSE_PATH, FACTORY_WORK_ITEM_READ_PATH, FACTORY_WORK_ITEM_SNOOZE_PATH, FACTORY_WORK_ITEMS_PATH,
   factoryStandardPath, isLibraryCreatePath, RECORDS_DELETE_CLEANUP_FAILED, SESSION_CONTINUE_PATH, SESSION_PICKS_PATH, SESSION_RECORDS_PATH,
   REPOSITORY_IMPORT_ADD_PATH, REPOSITORY_IMPORT_PREVIEW_PATH, STANDARD_KINDS, WORK_KINDS,
@@ -155,6 +155,7 @@ const SESSION_PICKS_ROUTE = routePattern(SESSION_PICKS_PATH, '{session_id}');
 const SESSION_CONTINUE_ROUTE = routePattern(SESSION_CONTINUE_PATH, '{session_id}');
 const ASK_MORE_TIME_ROUTE = routePattern(ASK_MORE_TIME_PATH, '{ask_id}');
 const LIBRARY_FOLDER_LISTING_ROUTE = routePattern(FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, '{project_id}');
+const LIBRARY_FOLDER_PLAN_ROUTE = routePattern(FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH, '{project_id}');
 const REPOSITORY_IMPORT_PREVIEW_ROUTE = routePattern(REPOSITORY_IMPORT_PREVIEW_PATH, '{project_id}');
 const REPOSITORY_IMPORT_ADD_ROUTE = routePattern(REPOSITORY_IMPORT_ADD_PATH, '{project_id}');
 const WORK_ITEM_SNOOZE_ROUTE = routePattern(FACTORY_WORK_ITEM_SNOOZE_PATH, '{work_item_id}');
@@ -215,10 +216,11 @@ function isFactorySessionRequest(method: string, path: string): boolean {
 
 /* The requests the sidecar checks the assertion on: every PATCH, a Library
    folder's Save among them, a Library page's create, a Library folder's
-   "Look for new files", the attachment name check, the tray's Anton answer
+   "Look for new files" and the plan before its Save, the attachment name check, the tray's Anton answer
    and the tray's writes. */
 function needsFactoryAssertion(method: string, path: string): boolean {
-  return method === 'PATCH' || (method === 'POST' && (isLibraryCreatePath(path) || LIBRARY_FOLDER_LISTING_ROUTE.test(path)))
+  return method === 'PATCH' || (method === 'POST' && (isLibraryCreatePath(path) || LIBRARY_FOLDER_LISTING_ROUTE.test(path)
+    || LIBRARY_FOLDER_PLAN_ROUTE.test(path)))
     || (method === 'GET' && (path === FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH || path === FACTORY_TRAY_ANTON_RESPONSE_PATH))
     || trayStoreRequest(path, method) === 'write';
 }

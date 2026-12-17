@@ -828,6 +828,7 @@
         "unwritable": "Cowork kann in diesem Ordner keine Dateien speichern. Prüfen Sie, ob Cowork darin schreiben darf und ob auf dem Laufwerk Platz ist, oder wählen Sie einen anderen Ordner.",
         "tooManyEntries": "Dieser Ordner enthält mehr als {limit, number} Dateien und Ordner. Wählen Sie einen kleineren Ordner, etwa die Notizen eines Projekts.",
         "pageFileUnkept": "Cowork kann die Datei einer früheren Seite, {path}, nicht lesen, um sie hierher zu kopieren. Öffnen Sie diese Seite in der Bibliothek und versuchen Sie es dann erneut.",
+        "projectPagesChanged": "{path} hat sich geändert, während dieser Dialog geöffnet war. Prüfen Sie die Dateien und speichern Sie erneut.",
         "imagesReadOnly": "Cowork kann die eingefügten Bilder des Projekts nicht in den Ordner images dieses Ordners kopieren. Prüfen Sie, ob Cowork darin schreiben darf, oder wählen Sie einen anderen Ordner.",
         "imagesLink": "Der Ordner images in diesem Ordner, wohin Cowork die eingefügten Bilder des Projekts kopieren würde, ist ein Link. Ersetzen Sie den Link durch einen Ordner oder wählen Sie einen anderen Ordner.",
         "imagesNotAFolder": "Dieser Ordner enthält eine Datei namens images, wohin Cowork die eingefügten Bilder des Projekts kopieren würde. Verschieben Sie diese Datei oder wählen Sie einen anderen Ordner.",
@@ -838,6 +839,22 @@
         "notFound": "Cowork findet diesen Ordner nicht. Verschieben Sie ihn zurück und suchen Sie dann erneut nach neuen Dateien.",
         "link": "Dieser Ordner ist jetzt ein Link. Ersetzen Sie den Link durch den Ordner und suchen Sie dann erneut nach neuen Dateien.",
         "unreadable": "Cowork kann diesen Ordner nicht öffnen. Prüfen Sie, ob Cowork ihn lesen darf, und suchen Sie dann erneut nach neuen Dateien."
+      },
+      "pages": {
+        "title": "Dateien, die eigene Seiten dieses Projekts werden könnten",
+        "holdsText": "enthält Text",
+        "empty": "leer",
+        "make": "Zur Seite {kind} des Projekts machen",
+        "keep": "Als normale Seite behalten",
+        "kept": "Cowork behält sie als normale Seite, da die Seite {kind} von {project} bereits enthält, was Sie oder ein Agent geschrieben haben. Diese Seite bleibt unter {path}.",
+        "final": "In m0 können Sie nicht rückgängig machen, dass eine Datei zur Seite des Projekts wird. Agenten lesen und schreiben diese Seite als die des Projekts.",
+        "made": "{path} ist die Seite {kind} dieses Projekts.",
+        "kinds": {
+          "readme": "README",
+          "context": "Kontext",
+          "state": "Status",
+          "log": "Protokoll"
+        }
       }
     },
     "sharedContext": {

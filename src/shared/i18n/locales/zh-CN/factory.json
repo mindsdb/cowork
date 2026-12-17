@@ -828,6 +828,7 @@
         "unwritable": "Cowork 无法在此文件夹中保存文件。请检查 Cowork 是否有写入权限且磁盘有可用空间，或选择其他文件夹。",
         "tooManyEntries": "此文件夹中有超过 {limit, number} 个文件和文件夹。请选择更小的文件夹，例如某个项目的笔记。",
         "pageFileUnkept": "Cowork 无法读取较早页面的文件 {path}，因此无法将其复制到这里。请在资料库中打开该页面，然后重试。",
+        "projectPagesChanged": "此对话框打开期间，{path} 已更改。请检查文件后再次保存。",
         "imagesReadOnly": "Cowork 无法将项目中粘贴的图片复制到此文件夹的 images 文件夹中。请检查 Cowork 是否有权写入它，或选择其他文件夹。",
         "imagesLink": "此文件夹的 images 文件夹是一个链接，Cowork 会将项目中粘贴的图片复制到那里。请用文件夹替换该链接，或选择其他文件夹。",
         "imagesNotAFolder": "此文件夹中有一个名为 images 的文件，Cowork 会将项目中粘贴的图片复制到该位置。请移动该文件或选择其他文件夹。",
@@ -838,6 +839,22 @@
         "notFound": "Cowork 找不到此文件夹。请将它移回原处，然后再次查找新文件。",
         "link": "此文件夹现在是一个链接。请用文件夹替换该链接，然后再次查找新文件。",
         "unreadable": "Cowork 无法打开此文件夹。请检查 Cowork 是否有权读取它，然后再次查找新文件。"
+      },
+      "pages": {
+        "title": "可以作为此项目自身页面的文件",
+        "holdsText": "包含文本",
+        "empty": "空",
+        "make": "设为项目的{kind}",
+        "keep": "保留为普通页面",
+        "kept": "{project}的{kind}已包含你或代理写入的内容，因此 Cowork 将其保留为普通页面。该页面仍位于 {path}。",
+        "final": "在 m0 中，无法撤销将文件设为项目页面的操作。代理会将该页面作为项目自身的页面读写。",
+        "made": "{path} 是此项目的{kind}。",
+        "kinds": {
+          "readme": "README",
+          "context": "上下文",
+          "state": "状态",
+          "log": "日志"
+        }
       }
     },
     "sharedContext": {
