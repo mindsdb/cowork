@@ -176,6 +176,7 @@
     "stopsNowAnyAskCloses": "Er stoppt sofort, ohne eine Notiz zu schreiben, und jede offene Anfrage wird geschlossen. Seine Ergebnisse bleiben bei diesem Arbeitselement.",
     "keepsGoing": "Das Arbeitselement läuft weiter. Sie können auf seiner Seite einen neuen {name}-Agenten starten. Um ihn zu stoppen und später fortzusetzen, verwenden Sie stattdessen Stoppen.",
     "runsAgain": "Das Arbeitselement läuft weiter: Seine Seite öffnet sich beim Start des neuen {name}-Agenten, und der neue {name}-Agent beginnt, wenn Sie darauf klicken. Um ihn zu stoppen und später fortzusetzen, verwenden Sie stattdessen Stoppen.",
+    "closesQuestion": "Die Frage wird ebenfalls geschlossen, sofern auf dem Arbeitselement nichts anderes mehr offen ist.",
     "coordinatorStopsNow": "Er stoppt sofort, ohne eine Notiz zu schreiben.",
     "coordinatorStopsNowAskCloses": "{count, plural, one {Er stoppt sofort, ohne eine Notiz zu schreiben, und seine offene Anfrage wird geschlossen.} other {Er stoppt sofort, ohne eine Notiz zu schreiben, und seine offenen Anfragen werden geschlossen.}}",
     "coordinatorStopsNowAnyAskCloses": "Er stoppt sofort, ohne eine Notiz zu schreiben, und jede offene Anfrage wird geschlossen.",

@@ -767,8 +767,12 @@
       "loadFailed": "Couldn’t load this project’s extra folders.",
       "add": "Add extra folder",
       "remove": "Remove",
+      "addAnyway": "Add anyway",
+      "dontAdd": "Don’t add",
       "removeFolder": "Remove {folder}",
       "warning": "Claude Code agents also read their CLAUDE.md and rules, and load their skills, commands, subagents and the plugins their .claude/settings.json enables.",
+      "linkWarning": "{folder} holds what your {harness, select, claude_code {Claude Code loads} codex {Codex loads} other {Claude Code and Codex load}} through {link}{more, plural, =0 {} one { and # more link} other { and # more links}}. Every agent in this project could change those files without asking, and your own sessions would load the change.",
+      "linkNote": "Holds what your {harness, select, claude_code {Claude Code loads} codex {Codex loads} other {Claude Code and Codex load}} through {link}{more, plural, =0 {} one { and # more link} other { and # more links}}.",
       "full": "A project lists at most {count} extra folders.",
       "refusals": {
         "folder_not_absolute": "{folder} isn’t a full path to a folder. Pick the folder again.",

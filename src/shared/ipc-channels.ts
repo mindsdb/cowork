@@ -77,6 +77,10 @@ export const IPC = {
   /* The Project's Library folder row's check of a picked folder against the
      agent config folders the login shell names, before its Save. */
   FACTORY_LIBRARY_FOLDER_CHECK: 'factory:library-folder-check',
+  /* The Project's Extra folders row's check of a picked folder, and of the
+     saved list, against the agent config folders the login shell names and
+     the links inside them. */
+  FACTORY_EXTRA_FOLDERS_CHECK: 'factory:extra-folders-check',
   FACTORY_LAUNCH: 'factory:launch',
   FACTORY_HELD_SETUP: 'factory:held-setup',
   FACTORY_BRANCH_CHECK: 'factory:branch-check',

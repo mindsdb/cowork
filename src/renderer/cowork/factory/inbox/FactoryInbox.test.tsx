@@ -1692,6 +1692,31 @@ describe('Work items and the work item page', () => {
     return within(screen.getByRole('main'));
   }
 
+  /* The page read the go between the answer and the launch taking its
+     session. The launch's agent then joins the work item, and the page
+     reads the go again, so the started Start leaves the rows for History. */
+  it("takes a started Start off the work item's rows once its agent joins the work item", async () => {
+    const pick = { model: null, effort: null, ultracode: false };
+    const savedGo = { work_item_id: workItemUuid(1), ask_id: 'offer', opened_seq: 39, original_opening: false, state: 'approved', pick,
+      work_kind: 'general', flow_agent: 'answer', start_line: 'Inspect parser.', session_id: null };
+    let go: object = savedGo;
+    const prior = vi.mocked(authFetch).getMockImplementation()!;
+    vi.mocked(authFetch).mockImplementation(async (url, init) => String(url).endsWith('/launch-opening') ? json(go) : prior(url, init));
+    vi.spyOn(factoryLaunch, 'heldSetup').mockResolvedValue(null);
+    state.open_asks = [];
+    render(<Window />);
+    await openStream();
+    const page = await openFirstItem();
+    const rows = await page.findByRole('region', { name: '1 waiting on you' });
+    expect(within(rows).getByRole('group', { name: /^Start Answer\?/ })).toBeVisible();
+
+    go = { ...savedGo, state: 'used', session_id: 'n1' };
+    await frame({ ...state, as_of_seq: 41,
+      work_items: state.work_items.map(item => item.id === workItemUuid(1) ? { ...item, session_ids: ['a1', 'n1'] } : item),
+      sessions: [...state.sessions, agent('n1', workItemUuid(1), { name: 'Answer', flow_agent: 'answer', state: 'starting' })] }, 'session.state');
+    await waitFor(() => expect(page.queryByRole('region', { name: /waiting on you/ })).toBeNull());
+  });
+
   it.each([
     ['Allow once', 'allow_once', 'Allowed once by you', 'Allowed once'],
     ['Deny', 'deny', 'Denied by you', 'Denied'],

@@ -767,8 +767,12 @@
       "loadFailed": "No se pudieron cargar las carpetas adicionales de este proyecto.",
       "add": "Agregar carpeta adicional",
       "remove": "Quitar",
+      "addAnyway": "Agregar de todos modos",
+      "dontAdd": "No agregar",
       "removeFolder": "Quitar {folder}",
       "warning": "Los agentes de Claude Code también leen su CLAUDE.md y sus reglas, y cargan sus skills, comandos, subagentes y los plugins que habilita su .claude/settings.json.",
+      "linkWarning": "{folder} contiene lo que {harness, select, claude_code {tu Claude Code carga} codex {tu Codex carga} other {tu Claude Code y tu Codex cargan}} a través de {link}{more, plural, =0 {} one { y # enlace más} other { y # enlaces más}}. Cualquier agente de este proyecto podría cambiar esos archivos sin preguntar, y tus propias sesiones cargarían el cambio.",
+      "linkNote": "Contiene lo que {harness, select, claude_code {tu Claude Code carga} codex {tu Codex carga} other {tu Claude Code y tu Codex cargan}} a través de {link}{more, plural, =0 {} one { y # enlace más} other { y # enlaces más}}.",
       "full": "Un proyecto admite como máximo {count} carpetas adicionales.",
       "refusals": {
         "folder_not_absolute": "{folder} no es una ruta completa a una carpeta. Vuelve a elegir la carpeta.",

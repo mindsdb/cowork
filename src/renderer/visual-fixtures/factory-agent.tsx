@@ -29,7 +29,9 @@ import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFix
    agent in its tab's header, ?case=codex-trust a Codex tab's trust step,
    ?case=checks the checks and refusals, a missing extra folder's included,
    ?case=extra-folders Project settings' Extra folders row in each state of
-   R12-ExtraFolders (a capture picks, removes and saves to reach them),
+   R12-ExtraFolders (a capture picks, removes and saves to reach them) and
+   of R12-ExtraFolders-v2-eng5707 (a capture picks ~/team-prompts, and for
+   7b clicks Add anyway),
    ?case=plan-restart Build's page while Cowork starts it again on the rows
    its plan's approval changed: the Restarting chip, whose title is the
    restart line, and the Terminal's note,
@@ -107,6 +109,8 @@ const EXTRA_FOLDER_STATES: readonly { id: string; label: string; folders: string
   ...EXTRA_FOLDER_REFUSAL_CODES.map((code, index) => ({
     id: code, label: `6${String.fromCharCode(97 + index)} · ${code}`, folders: [NOTES], refusal: code,
   })),
+  { id: 'link-warning', label: '7a · Picked: Cowork warns before it adds the folder', folders: [NOTES] },
+  { id: 'link-note', label: '7b · Added anyway: the note stays under the folder, saved or not', folders: [NOTES] },
 ];
 /* The Chat's recorded session: a start line, steps with and without their
    notes, a subagent's step, replies, a tray prompt, a compaction, the lines

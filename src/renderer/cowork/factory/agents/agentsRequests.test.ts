@@ -24,7 +24,7 @@ afterEach(() => { vi.resetAllMocks(); });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const check = {
   session_id: 's1', name: 'build-12', open_asks: [{ ask_id: 'a1', kind: 'permission', summary: 'Push?' }],
-  running_turn: false, background_tasks: 1, recurring_crons: 0, pending_wakeups: 2,
+  running_turn: false, background_tasks: 1, recurring_crons: 0, pending_wakeups: 2, closes_question: true,
 };
 
 function answer(body: unknown, status = 200) {
@@ -63,7 +63,15 @@ describe("the Agents list's session routes", () => {
     expect(read.open_asks[3]).not.toHaveProperty('linear_kind');
   });
 
+  it('reads a close check from a sidecar that sends no closes_question as one whose End closes nothing more', async () => {
+    const { closes_question: _omitted, ...older } = check;
+    answer(older);
+    expect((await readCloseCheck('s1', new AbortController().signal)).closes_question).toBe(false);
+  });
+
   it.each([
+    ['a closes_question that is not a boolean', { ...check, closes_question: 'yes' }],
+    ['a null closes_question', { ...check, closes_question: null }],
     ['no pending wakeups', { ...check, pending_wakeups: undefined }],
     ['negative pending wakeups', { ...check, pending_wakeups: -1 }],
     ['fractional pending wakeups', { ...check, pending_wakeups: 1.5 }],

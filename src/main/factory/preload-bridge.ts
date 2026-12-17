@@ -90,6 +90,7 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
     readMemory: () => ipc.invoke(IPC.FACTORY_MEMORY_READ),
     readPermission: (request) => ipc.invoke(IPC.FACTORY_PERMISSION_READ, request),
     checkLibraryFolder: (folder) => ipc.invoke(IPC.FACTORY_LIBRARY_FOLDER_CHECK, folder),
+    checkExtraFolders: (folders) => ipc.invoke(IPC.FACTORY_EXTRA_FOLDERS_CHECK, folders),
     heldSetup: (askId) => ipc.invoke(IPC.FACTORY_HELD_SETUP, askId),
     checkBranch: (target) => ipc.invoke(IPC.FACTORY_BRANCH_CHECK, target),
     previewWorktree: (opening) => ipc.invoke(IPC.FACTORY_WORKTREE_PREVIEW, opening),

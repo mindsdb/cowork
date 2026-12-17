@@ -176,6 +176,7 @@
     "stopsNowAnyAskCloses": "Se detiene ahora, sin escribir una nota, y cualquier solicitud abierta se cierra. Sus hallazgos se quedan en este elemento de trabajo.",
     "keepsGoing": "El elemento de trabajo continúa. Puedes iniciar un nuevo {name} desde su página. Para detenerlo y reanudarlo más tarde, usa Detener.",
     "runsAgain": "El elemento de trabajo continúa: su página se abre en el Iniciar del nuevo {name}, y el nuevo {name} empieza cuando lo pulsas. Para detenerlo y reanudarlo más tarde, usa Detener.",
+    "closesQuestion": "La pregunta también se cierra, a menos que quede algo más abierto en el elemento de trabajo.",
     "coordinatorStopsNow": "Se detiene ahora, sin escribir una nota.",
     "coordinatorStopsNowAskCloses": "{count, plural, one {Se detiene ahora, sin escribir una nota, y su solicitud abierta se cierra.} other {Se detiene ahora, sin escribir una nota, y sus solicitudes abiertas se cierran.}}",
     "coordinatorStopsNowAnyAskCloses": "Se detiene ahora, sin escribir una nota, y cualquier solicitud abierta se cierra.",

@@ -742,7 +742,35 @@ export interface FactoryLaunchBridge {
      if its own environment named the agent config folders as the login
      shell does, or null when the folder overlaps none of them. */
   checkLibraryFolder?(folder: string): Promise<LibraryFolderConfigRefusal | null>;
+  /* Desktop main's check of the Project's extra folders, a picked one or the
+     saved list, against the agent config folders the login shell names: one
+     answer per folder, in the order sent (ExtraFolderCheck). null from a
+     call desktop main refuses, such as one with more folders than a Project
+     lists. */
+  checkExtraFolders?(folders: readonly string[]): Promise<readonly ExtraFolderCheck[] | null>;
 }
+
+/* A link inside an agent config folder whose target an extra folder is,
+   holds or sits inside: the harness that loads what it points to, and the
+   link's own path, as the login shell's environment names its folder, such
+   as ~/.claude/skills/start-work. */
+export interface ExtraFolderLink {
+  readonly harness: 'claude_code' | 'codex';
+  readonly link: string;
+}
+
+/* Desktop main's answer for one extra folder:
+   - config_folder: the folder is, holds or sits inside Claude Code's config
+     or plugins folder, Codex's home or ~/.agents, as the login shell names
+     them. The row answers it as the sidecar's user_config_folder refusal.
+   - links: the folder holds what these links inside those folders point
+     to, Claude Code's first. Agents could change what the user's own
+     sessions load, so the row warns before it adds the folder.
+   - clear: neither. */
+export type ExtraFolderCheck =
+  | { readonly kind: 'config_folder' }
+  | { readonly kind: 'links'; readonly links: readonly ExtraFolderLink[] }
+  | { readonly kind: 'clear' };
 
 /* The refusals desktop main's own Library folder check answers:
    library_folder_memory_folder when the folder is, holds or sits inside

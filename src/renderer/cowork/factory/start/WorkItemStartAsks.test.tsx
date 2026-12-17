@@ -1876,3 +1876,75 @@ it('saves a click on the Claude Code pick for new agents, and none on a Codex ta
     remembered.restore();
   }
 });
+
+/* An answer records its go a moment before the launch takes a session. The
+   page's read in that moment finds the go approved with no session, so the
+   answered Start stays under "waiting on you" until the work item's agents
+   change and the page reads the go again. */
+const STARTED_ITEM = '00000012-0000-4000-8000-000000000012';
+const startedProps = { workItemId: STARTED_ITEM, storeKey: 'owner', projectId: 'p1', answer: vi.fn() };
+
+it("takes Auto's answered Start Build? off the rows and the count once Build's launch shows among the work item's agents", async () => {
+  host.readPermission.mockResolvedValue(claudeReading());
+  const pick = startedPick('claude_code');
+  vi.mocked(readLaunchOpening).mockResolvedValue(goRecord('build', { state: 'approved', session_id: null, pick }));
+  const gate = handoffGate('build', { state: 'answered', decision: 'start', answered_in: 'auto' });
+  const starter = agent('start-12', STARTED_ITEM, { state: 'idle' });
+  const page = render(<WorkItemStartAsks asks={[gate]} workItemMode="auto" agents={[starter]} {...startedProps} />);
+  await waitFor(() => expect(within(askRow(/Start Build/)).getByText('Answered by Auto')).toBeVisible());
+  expect(screen.getByRole('region', { name: '1 waiting on you' })).toBeVisible();
+
+  vi.mocked(readLaunchOpening).mockResolvedValue(goRecord('build', { state: 'used', session_id: 'build-12', pick }));
+  page.rerender(<WorkItemStartAsks asks={[gate]} workItemMode="auto" agents={[starter, agent('build-12', STARTED_ITEM, { state: 'starting' })]} {...startedProps} />);
+  await waitFor(() => expect(cardView('build-gate')).toBe('gone'));
+  expect(screen.queryByRole('region', { name: /waiting on you/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Start/ })).toBeNull();
+});
+
+it("takes a clicked first Start off the rows once its agent shows among the work item's agents", async () => {
+  const approved = {
+    ask_id: 'start-1', work_item_id: STARTED_ITEM, opened_seq: 10, original_opening: false,
+    state: 'approved', flow_agent: 'start_work', work_kind: 'small_fix',
+    pick: { model: null, effort: null, ultracode: false }, session_id: null,
+  } as const;
+  vi.mocked(readFirstStart).mockResolvedValue(approved);
+  const first = ask('start-1', { kind: 'next_agent', work_item_id: STARTED_ITEM, opened_seq: 10, state: 'answered', decision: 'start', answered_in: 'inbox',
+    proposal: { flow_agent: 'start_work', harness: 'claude_code', launch_mode: 'own_login', model: null, effort: null, ultracode: false,
+      start_line: 'Start the work.', proposed_by_session_id: null, proposed_by_name: null } });
+  const page = render(<WorkItemStartAsks asks={[first]} workItemMode="manual" {...startedProps} />);
+  expect(await screen.findByRole('region', { name: '1 waiting on you' })).toBeVisible();
+
+  vi.mocked(readFirstStart).mockResolvedValue({ ...approved, state: 'used', session_id: 'plan-12' });
+  page.rerender(<WorkItemStartAsks asks={[first]} workItemMode="manual" agents={[agent('plan-12', STARTED_ITEM, { state: 'starting' })]} {...startedProps} />);
+  await waitFor(() => expect(screen.queryByRole('region', { name: /waiting on you/ })).toBeNull());
+});
+
+it("keeps the Start of a go whose launch never ran while the work item's agents stay as they were", async () => {
+  host.readPermission.mockResolvedValue(claudeReading());
+  vi.mocked(readLaunchOpening).mockResolvedValue(goRecord('build', { state: 'approved', session_id: null, pick: startedPick('claude_code') }));
+  const gate = handoffGate('build', { state: 'answered', decision: 'start', answered_in: 'auto' });
+  const starter = agent('start-12', STARTED_ITEM, { state: 'idle' });
+  const page = render(<WorkItemStartAsks asks={[gate]} workItemMode="auto" agents={[starter]} {...startedProps} />);
+  await waitFor(() => expect(within(askRow(/Start Build/)).getByRole('button', { name: /^Start/ })).toBeEnabled());
+  const reads = vi.mocked(readLaunchOpening).mock.calls.length;
+  /* The same agents in a new array, as each Inbox snapshot gives them. */
+  page.rerender(<WorkItemStartAsks asks={[gate]} workItemMode="auto" agents={[{ ...starter }]} {...startedProps} />);
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+  expect(vi.mocked(readLaunchOpening).mock.calls.length).toBe(reads);
+  expect(within(askRow(/Start Build/)).getByRole('button', { name: /^Start/ })).toBeEnabled();
+  expect(screen.getByRole('region', { name: '1 waiting on you' })).toBeVisible();
+});
+
+it("keeps an Auto work item's command ask live and counted while an agent's launch changes the work item's agents", async () => {
+  const command = ask('command-1', { kind: 'permission', session_id: 'build-12', harness: 'claude_code', work_item_id: STARTED_ITEM, summary: 'Run npm test?' });
+  const builder = agent('build-12', STARTED_ITEM, { state: 'needs_you' });
+  const page = render(<WorkItemStartAsks asks={[command]} prompts={[command]} workItemMode="auto" agents={[builder]} {...startedProps} />);
+  const row = askRow(/Run npm test\?/);
+  expect(within(row).getByText('Waits on you')).toBeVisible();
+  expect(screen.getByRole('region', { name: '1 waiting on you' })).toBeVisible();
+  page.rerender(<WorkItemStartAsks asks={[command]} prompts={[command]} workItemMode="auto"
+    agents={[builder, agent('review-12', STARTED_ITEM, { state: 'starting' })]} {...startedProps} />);
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+  expect(within(askRow(/Run npm test\?/)).getAllByRole('button').filter(button => !(button as HTMLButtonElement).disabled).length).toBeGreaterThan(0);
+  expect(screen.getByRole('region', { name: '1 waiting on you' })).toBeVisible();
+});

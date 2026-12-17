@@ -176,6 +176,7 @@
     "stopsNowAnyAskCloses": "It stops now, without writing a note, and any open ask closes. Its findings stay on this work item.",
     "keepsGoing": "The work item keeps going. You can start a new {name} from its page. To stop it and resume it later, use Stop instead.",
     "runsAgain": "The work item keeps going: the work item's page opens at the new {name}'s Start, and the new {name} begins when you press it. To stop it and resume it later, use Stop instead.",
+    "closesQuestion": "The question closes too, unless something else on the work item is still open.",
     "coordinatorStopsNow": "It stops now, without writing a note.",
     "coordinatorStopsNowAskCloses": "{count, plural, one {It stops now, without writing a note, and its open ask closes.} other {It stops now, without writing a note, and its open asks close.}}",
     "coordinatorStopsNowAnyAskCloses": "It stops now, without writing a note, and any open ask closes.",

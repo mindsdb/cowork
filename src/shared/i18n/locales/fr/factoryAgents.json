@@ -176,6 +176,7 @@
     "stopsNowAnyAskCloses": "Il s’arrête maintenant, sans écrire de note, et toute demande ouverte se ferme. Ses résultats restent sur cet élément de travail.",
     "keepsGoing": "L’élément de travail continue. Vous pouvez lancer un nouveau {name} depuis sa page. Pour l’arrêter et le reprendre plus tard, utilisez plutôt Arrêter.",
     "runsAgain": "L’élément de travail continue : sa page s’ouvre sur le Démarrer du nouveau {name}, et le nouveau {name} commence quand vous cliquez dessus. Pour l’arrêter et le reprendre plus tard, utilisez plutôt Arrêter.",
+    "closesQuestion": "La question est aussi fermée, sauf si quelque chose d’autre reste ouvert sur l’élément de travail.",
     "coordinatorStopsNow": "Il s’arrête maintenant, sans écrire de note.",
     "coordinatorStopsNowAskCloses": "{count, plural, one {Il s’arrête maintenant, sans écrire de note, et sa demande ouverte se ferme.} other {Il s’arrête maintenant, sans écrire de note, et ses demandes ouvertes se ferment.}}",
     "coordinatorStopsNowAnyAskCloses": "Il s’arrête maintenant, sans écrire de note, et toute demande ouverte se ferme.",

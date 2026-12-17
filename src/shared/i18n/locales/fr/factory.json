@@ -767,8 +767,12 @@
       "loadFailed": "Impossible de charger les dossiers supplémentaires de ce projet.",
       "add": "Ajouter un dossier supplémentaire",
       "remove": "Retirer",
+      "addAnyway": "Ajouter quand même",
+      "dontAdd": "Ne pas ajouter",
       "removeFolder": "Retirer {folder}",
       "warning": "Les agents Claude Code lisent aussi leur CLAUDE.md et leurs règles, et chargent leurs skills, commandes, sous-agents et les plugins qu’active leur .claude/settings.json.",
+      "linkWarning": "{folder} contient ce que {harness, select, claude_code {votre Claude Code charge} codex {votre Codex charge} other {votre Claude Code et votre Codex chargent}} via {link}{more, plural, =0 {} one { et # autre lien} other { et # autres liens}}. Chaque agent de ce projet pourrait modifier ces fichiers sans demander, et vos propres sessions chargeraient la modification.",
+      "linkNote": "Contient ce que {harness, select, claude_code {votre Claude Code charge} codex {votre Codex charge} other {votre Claude Code et votre Codex chargent}} via {link}{more, plural, =0 {} one { et # autre lien} other { et # autres liens}}.",
       "full": "Un projet compte au plus {count} dossiers supplémentaires.",
       "refusals": {
         "folder_not_absolute": "{folder} n’est pas le chemin complet d’un dossier. Choisissez de nouveau le dossier.",

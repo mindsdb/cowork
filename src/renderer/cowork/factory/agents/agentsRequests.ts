@@ -108,6 +108,11 @@ export interface CloseCheck {
   recurring_crons: number;
   /* The latest Stop's scheduled wakeups, one-shot or recurring. */
   pending_wakeups: number;
+  /* The End closes the agent's work item: the agent is a General work
+     item's Answer that has written its answer, or hands off in its chat.
+     Close may still find something else open, which keeps it open. A
+     sidecar that predates the field sends none, read as false. */
+  closes_question: boolean;
 }
 
 /* A close check's body, read as CloseCheck. A body of another shape throws
@@ -133,7 +138,16 @@ export function parseSessionCloseCheck(body: unknown): CloseCheck {
     background_tasks: count(check.background_tasks),
     recurring_crons: count(check.recurring_crons),
     pending_wakeups: count(check.pending_wakeups),
+    closes_question: optionalFlag(check.closes_question),
   };
+}
+
+/* A flag a sidecar may leave out: missing reads as false, and anything but a
+   boolean throws MalformedBody. */
+function optionalFlag(value: unknown): boolean {
+  if (value === undefined) return false;
+  if (typeof value !== 'boolean') throw new MalformedBody();
+  return value;
 }
 
 /* A 404 means the sidecar holds no such agent. */

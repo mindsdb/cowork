@@ -176,6 +176,7 @@
     "stopsNowAnyAskCloses": "메모를 작성하지 않고 지금 중지하며, 열린 요청이 있으면 모두 닫힙니다. 발견한 내용은 이 작업 항목에 남습니다.",
     "keepsGoing": "작업 항목은 계속 진행됩니다. 작업 항목 페이지에서 새 {name}을(를) 시작할 수 있습니다. 중지했다가 나중에 다시 시작하려면 대신 중지를 사용하세요.",
     "runsAgain": "작업 항목은 계속 진행됩니다. 작업 항목 페이지가 새 {name}의 시작 화면으로 열리고, 시작을 누르면 새 {name}이(가) 시작됩니다. 중지했다가 나중에 다시 시작하려면 대신 중지를 사용하세요.",
+    "closesQuestion": "작업 항목에 아직 열려 있는 다른 항목이 없으면 질문도 닫힙니다.",
     "coordinatorStopsNow": "메모를 작성하지 않고 지금 중지합니다.",
     "coordinatorStopsNowAskCloses": "{count, plural, other {메모를 작성하지 않고 지금 중지하며, 열린 요청은 닫힙니다.}}",
     "coordinatorStopsNowAnyAskCloses": "메모를 작성하지 않고 지금 중지하며, 열린 요청이 있으면 모두 닫힙니다.",
