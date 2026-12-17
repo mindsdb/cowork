@@ -46,6 +46,8 @@ export function WorkItemCloseDialog({ state, busy, live, snapshot, titleOf, choo
   const keepButton = useRef<HTMLButtonElement>(null);
   const backButton = useRef<HTMLButtonElement>(null);
   const { operation: { action, ids }, view, check, changed, choices } = state;
+  const ordinaryClose = state.operation.close_handoff && !check.open_asks.length;
+  const proceedLabel = action === 'drop' ? 'lifecycle.dropAnyway' : ordinaryClose ? 'keys.close' : 'lifecycle.closeAnyway';
   const unavailable = check.unavailable.length > 0;
   const branches = check.unpushed_branches;
   /* The changes name unpushed branches, so the dialog asks whether to keep them. */
@@ -162,7 +164,7 @@ export function WorkItemCloseDialog({ state, busy, live, snapshot, titleOf, choo
         <Button ref={keepButton} disabled={busy || !live} variant={changes && !keeping ? 'danger' : 'primary'} onClick={proceed}>
           {unavailable ? t('lifecycle.retry') : keeping
             ? t(action === 'done' ? 'lifecycle.branches.closeKeep' : 'lifecycle.branches.dropKeep', { count: branches.length })
-            : t(changes ? 'lifecycle.discard' : action === 'done' ? 'lifecycle.closeAnyway' : 'lifecycle.dropAnyway')}
+            : t(changes ? 'lifecycle.discard' : proceedLabel)}
         </Button>
       </>}
     </ModalFooter>

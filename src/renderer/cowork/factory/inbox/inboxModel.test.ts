@@ -548,6 +548,19 @@ describe('the snapshot', () => {
     }
   });
 
+  it('reads the optional hand-off reference from older and current snapshots and rejects a malformed reference', () => {
+    const read = (close_handoff: unknown) => parseInboxSnapshot({ epoch: 1, as_of_seq: 30, work_items: [{ ...workItem(1), close_handoff }] })
+      .work_items[0].close_handoff;
+    const handoff = { session_id: 'plan', sign_off_seq: 20, next_agent: 'build', handoff_seq: 30 };
+    expect(read(undefined)).toBeUndefined();
+    expect(read(null)).toBeNull();
+    expect(read(handoff)).toEqual(handoff);
+    expect(read({ ...handoff, handoff_seq: null })).toEqual({ ...handoff, handoff_seq: null });
+    for (const invalid of [{ sign_off_seq: 0 }, { handoff_seq: 0 }, { handoff_seq: undefined }, { next_agent: 'unknown' }, { session_id: '' }]) {
+      expect(() => read({ ...handoff, ...invalid })).toThrow(MalformedBody);
+    }
+  });
+
   it('reads a work item that carries no number, by its ID alone', () => {
     const item = workItem(1);
     expect(item).not.toHaveProperty('number');

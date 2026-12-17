@@ -220,8 +220,8 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
     }, 'factory-lifecycle-failure-' + (operation.pending ? pendingKey(operation.ids[0], operation.pending) : operation.operation_id));
   }
 
-  function begin(action: CloseAction, ids: readonly string[], pending?: PendingCheck) {
-    update({ operation_id: crypto.randomUUID(), action, ids, pending, confirmation_token: null, keep_branches: true, stops: [] });
+  function begin(action: CloseAction, ids: readonly string[], options: Pick<LifecycleOperation, 'pending' | 'close_handoff'> = {}) {
+    update({ operation_id: crypto.randomUUID(), action, ids, ...options, confirmation_token: null, keep_branches: true, stops: [] });
   }
 
   const commands = useRef<LifecycleActions | null>(null);
@@ -236,10 +236,12 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
     const inspect = (id: string) => {
       const item = itemOf(id);
       if (!dialog && item?.pending_close) begin(item.state === 'dropped' ? 'drop' : 'done', [id],
-        { reason: item.pending_close, changed_seq: item.changed_seq });
+        { pending: { reason: item.pending_close, changed_seq: item.changed_seq } });
     };
     commands.current = {
-      close: ids => { if (allowed(ids, 'done')) begin('done', ids); },
+      close: (ids, handoff) => {
+        if (allowed(ids, 'done') && (!handoff || ids.length === 1)) begin('done', ids, { close_handoff: handoff });
+      },
       drop: ids => { if (allowed(ids, 'drop')) begin('drop', ids); },
       inspect,
       reopen: id => { if (!dialog) void run(signal => restore(id, false, signal), [id]); },
@@ -252,7 +254,7 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
     };
   });
   useLayoutEffect(() => {
-    registerLifecycle?.({ close: ids => commands.current?.close(ids), drop: ids => commands.current?.drop(ids),
+    registerLifecycle?.({ close: (ids, handoff) => commands.current?.close(ids, handoff), drop: ids => commands.current?.drop(ids),
       reopen: id => commands.current?.reopen(id), inspect: id => commands.current?.inspect(id),
       markDone: id => commands.current?.markDone(id), start: id => commands.current?.start(id) });
     return () => registerLifecycle?.(undefined);

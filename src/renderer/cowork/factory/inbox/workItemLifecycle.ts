@@ -6,6 +6,7 @@ import { parseDraftPr } from '../asks/types';
 import { count, MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import { optionalTexts } from './inboxModel';
 
+import type { CloseHandoff } from '../../../../shared/factory-contract';
 import type { LifecycleOperation, PendingCheck } from './workItemLifecycleJournal';
 
 export type CloseAction = 'done' | 'drop';
@@ -142,6 +143,7 @@ async function post(path: string, body: object, signal: AbortSignal): Promise<un
 export interface TransitionConfirmation {
   operation_id: string;
   pending?: PendingCheck;
+  close_handoff?: CloseHandoff;
   replay_only?: true;
   confirm?: true;
   confirmation_token?: string;
@@ -153,7 +155,7 @@ export interface TransitionConfirmation {
 
 export function transitionConfirmation(operation: LifecycleOperation, replayOnly: boolean): TransitionConfirmation {
   const { confirmation_token, operation_id, pending, keep_branches } = operation;
-  return { operation_id, pending, ...(replayOnly ? { replay_only: true } : {}),
+  return { operation_id, pending, ...(operation.close_handoff && { close_handoff: operation.close_handoff }), ...(replayOnly ? { replay_only: true } : {}),
     ...(confirmation_token ? { confirm: true, confirmation_token, keep_branches } : {}) };
 }
 

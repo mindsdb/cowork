@@ -524,15 +524,40 @@ describe('the Close card', () => {
     expect(card()?.querySelector('.factory-wi-start__head')).toHaveTextContent('Review ended.');
   });
 
+  it('offers Close alongside the open Plan hand-off and sends its exact opening', async () => {
+    const handoff = { session_id: 'start', sign_off_seq: 24, next_agent: 'build' as const, handoff_seq: 30 };
+    const close = vi.fn();
+    const open = handoffAsk('Start Build?', 'next_agent', 'next', { session_id: 'start',
+      handoff: { kind: 'next', flow_agent: 'start_work', report_written: true } });
+    page({ item: { flow_step: 'start_work', close_handoff: handoff }, sessions: [startWork], openAsks: [open], actions: { close }, unread: true });
+    expect(screen.getByRole('group', { name: 'Start Build?' })).toBeVisible();
+    await userEvent.click(within(card()!).getByRole('button', { name: 'Close' }));
+    expect(close).toHaveBeenCalledExactlyOnceWith([ID], handoff);
+    expect(posts('/next-agent')).toEqual([]);
+  });
+
+  it('keeps Start Review beside Close after Not now and removes Close once its hand-off is gone', async () => {
+    const handoff = { session_id: 'build', sign_off_seq: 12, next_agent: 'review' as const, handoff_seq: null };
+    const close = vi.fn();
+    const base: Scene = { events: SIGNED_OFF, actions: { close } };
+    const { again } = page({ ...base, item: { prs: [PR], close_handoff: handoff } });
+    expect(screen.getByRole('button', { name: 'Start Review' })).toBeVisible();
+    await userEvent.click(within(card()!).getByRole('button', { name: 'Close' }));
+    expect(close).toHaveBeenCalledExactlyOnceWith([ID], handoff);
+    again({ ...base, item: { prs: [PR], close_handoff: null } });
+    expect(card()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Start Review' })).toBeVisible();
+  });
+
   it("runs the same lifecycle Close as the More menu's Close", async () => {
     const user = userEvent.setup();
     const lifecycle = { close: vi.fn(), drop: vi.fn() } satisfies WorkItemActions;
     page(signedOff(lifecycle));
     await user.click(within(card()!).getByRole('button', { name: 'Close' }));
-    expect(lifecycle.close).toHaveBeenCalledExactlyOnceWith([ID]);
+    expect(lifecycle.close).toHaveBeenCalledExactlyOnceWith([ID], undefined);
     await user.click(screen.getByRole('button', { name: 'More for this work item' }));
     await user.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /^Close/ }));
-    expect(lifecycle.close.mock.calls).toEqual([[[ID]], [[ID]]]);
+    expect(lifecycle.close.mock.calls).toEqual([[[ID], undefined], [[ID]]]);
     expect(lifecycle.drop).not.toHaveBeenCalled();
   });
 
