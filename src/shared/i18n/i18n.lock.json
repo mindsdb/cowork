@@ -1701,36 +1701,36 @@
   },
   "app:deleteProject.messageExternal": {
     "de": {
-      "from": "b1c77d734c3a",
-      "text": "ac829dab1fd5"
+      "from": "405413210b29",
+      "text": "dcaf6856262c"
     },
     "es": {
-      "from": "b1c77d734c3a",
-      "text": "b3e153643e50"
+      "from": "405413210b29",
+      "text": "97e5a915fb85"
     },
     "fr": {
-      "from": "b1c77d734c3a",
-      "text": "bd0a28a99838"
+      "from": "405413210b29",
+      "text": "9aaa9428d852"
     },
     "it": {
-      "from": "b1c77d734c3a",
-      "text": "52a6328152a1"
+      "from": "405413210b29",
+      "text": "9f5c471818fa"
     },
     "ja": {
-      "from": "b1c77d734c3a",
-      "text": "fdb48469e22f"
+      "from": "405413210b29",
+      "text": "95fc276a4355"
     },
     "ko": {
-      "from": "b1c77d734c3a",
-      "text": "28d200d0b66f"
+      "from": "405413210b29",
+      "text": "35182e074f29"
     },
     "pt-BR": {
-      "from": "b1c77d734c3a",
-      "text": "66197354da1c"
+      "from": "405413210b29",
+      "text": "d49c3ff3d346"
     },
     "zh-CN": {
-      "from": "b1c77d734c3a",
-      "text": "826de2e8b915"
+      "from": "405413210b29",
+      "text": "717a256ded8d"
     }
   },
   "app:deleteProject.messageShared": {
