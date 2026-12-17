@@ -341,7 +341,7 @@ export function FactoryProjectExtraFoldersRow({ projectId, disabled, pendingSave
   });
 
   const rowTitle = t('projectSettings.extraFolders.title');
-  const saveLabel = saving ? t('code:projectSettings.saving') : t('code:projectSettings.save');
+  const saveLabel = saving ? t('code:projectSettings.saving') : t('projectSettings.extraFolders.save');
   const full = folders.length >= EXTRA_FOLDERS_MAX;
 
   let status: ReactNode = null;

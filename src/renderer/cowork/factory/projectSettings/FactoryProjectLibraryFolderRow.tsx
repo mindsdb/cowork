@@ -15,6 +15,7 @@ import { formatMegabytes } from '../library/sourcePages';
 import {
   libraryFolderFailure, lookForNewFiles, readLibraryFolder, saveLibraryFolder, shortPagePath, type LibraryFolderFailure,
 } from './libraryFolder';
+import { LibraryFolderSaveDialog } from './LibraryFolderSaveDialog';
 
 /* The row's read of the saved setting. */
 type Loaded =
@@ -177,18 +178,21 @@ function ProblemLine({ id, problem }: { id: string; problem: Problem }) {
 /*
  * The Library folder row in a project's Factory settings. By default the
  * project keeps its pages in Cowork's data folder. Change folder… picks a
- * folder the user keeps, and the row's own Save changes saves it: desktop main
- * checks it against the agent config folders the login shell names, and the
- * sidecar copies the project's earlier pages into it and lists its Markdown
- * files as pages. Once saved, the folder can't change here, and Look for new files
- * lists it again and says how many files it listed. A refusal keeps the
+ * folder the user keeps, and the row says the choice is final. The row's own
+ * Save folder… asks first in a dialog, and only that dialog's Save folder
+ * saves it: desktop main checks it against the agent config folders the login
+ * shell names, and the sidecar copies the project's earlier pages into it and
+ * lists its Markdown files as pages. Once saved, the folder can't change here,
+ * and Look for new files lists it again and says how many files it listed. A refusal keeps the
  * picked folder, says why on the row, and leaves Save on. A refusal because
  * the project already has a folder instead drops the pick, reads the setting
  * again, and shows that folder with the refusal's line. Save and Look for
  * new files keep focus while they run. When the control that holds focus
  * leaves, as Save changes does once the folder is saved and Try again does
  * while the setting is read again, focus moves to the first control the row
- * draws next. A Save or a Look whose listing skipped files or folders it
+ * draws next. Focus in the Save dialog counts as focus in the row, since the
+ * dialog's Save folder starts the Save and a quick answer can come before the
+ * closed dialog gives focus back to the row. A Save or a Look whose listing skipped files or folders it
  * couldn't read says how many. While a picked folder is unsaved, the
  * dialog's own Save changes leaves it to this row (pendingRef).
  */
@@ -202,6 +206,8 @@ export function FactoryProjectLibraryFolderRow({ projectId, disabled, pendingRef
   const [attempt, setAttempt] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
   const [busy, setBusy] = useState<'saving' | 'looking' | null>(null);
+  /* Open while the dialog asks before the Save. */
+  const [confirming, setConfirming] = useState(false);
   /* How many files the last Look for new files listed, until the next one
      starts. A row that read the setting or saved the folder shows no count. */
   const [listed, setListed] = useState<number | null>(null);
@@ -215,12 +221,23 @@ export function FactoryProjectLibraryFolderRow({ projectId, disabled, pendingRef
   const [unsavedAsks, setUnsavedAsks] = useState(0);
   const problemId = useId();
   const unsavedId = useId();
+  const finalId = useId();
   const controls = useRef<HTMLDivElement>(null);
+  /* The row's Save folder…, where focus goes back when the dialog closes. */
+  const saveButton = useRef<HTMLButtonElement>(null);
+  /* The Save dialog's content, which sits outside the row's DOM. */
+  const saveDialog = useRef<HTMLDivElement>(null);
+  /* Set from the dialog's Save folder until that Save ends, so a second click
+     or Enter before the dialog closes sends no second Save. */
+  const confirmed = useRef(false);
   /* Set when a control in the row held focus as the row moved to a state
      that draws other controls, so focus moves to the first control the row
      draws once the setting is read. */
   const refocus = useRef(false);
-  const keepFocusInRow = () => { refocus.current = controls.current?.contains(document.activeElement) ?? false; };
+  const keepFocusInRow = () => {
+    const active = document.activeElement;
+    refocus.current = [controls.current, saveDialog.current].some((area) => area?.contains(active) ?? false);
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -303,8 +320,16 @@ export function FactoryProjectLibraryFolderRow({ projectId, disabled, pendingRef
         readAgain();
       }
     } finally {
+      confirmed.current = false;
       setBusy(null);
     }
+  };
+
+  const saveConfirmed = (folder: string) => {
+    if (confirmed.current) return;
+    confirmed.current = true;
+    setConfirming(false);
+    void save({ folder });
   };
 
   const look = async () => {
@@ -330,7 +355,7 @@ export function FactoryProjectLibraryFolderRow({ projectId, disabled, pendingRef
      which saves the dialog's fields and closes it. */
   const named = (label: string) => label + ' · ' + rowTitle;
   const saved = loaded.kind === 'read' ? loaded.saved : null;
-  const saveLabel = busy === 'saving' ? t('code:projectSettings.saving') : t('code:projectSettings.save');
+  const saveLabel = busy === 'saving' ? t('code:projectSettings.saving') : t('projectSettings.libraryFolder.save');
 
   let status: ReactNode = null;
   if (loaded.kind === 'loading') status = <p className={LINE}>{t('projectSettings.libraryFolder.loading')}</p>;
@@ -341,8 +366,11 @@ export function FactoryProjectLibraryFolderRow({ projectId, disabled, pendingRef
 
   /* Closing cannot cancel a Save already in flight. Never promise to discard it. */
   const unsaved = picked !== null && busy !== 'saving' && unsavedAsks > 0;
-  /* Save changes names the refusal of its last Save and the unsaved line. */
-  const saveDescription = [problem?.action === 'save' ? problemId : null, unsaved ? unsavedId : null]
+  /* Until the folder is saved, the row says a saved folder is final. */
+  const final = saved?.folder === null && picked !== null;
+  /* Save folder… names the line that the choice is final, the refusal of its
+     last Save and the unsaved line. */
+  const saveDescription = [final ? finalId : null, problem?.action === 'save' ? problemId : null, unsaved ? unsavedId : null]
     .filter((id) => id !== null).join(' ') || undefined;
 
   let actions: ReactNode = null;
@@ -357,8 +385,8 @@ export function FactoryProjectLibraryFolderRow({ projectId, disabled, pendingRef
         aria-describedby={problem?.action === 'pick' ? problemId : undefined} onClick={() => void pick()}>
         {t('projectSettings.libraryFolder.change')}
       </button>
-      {picked !== null && <Button size="sm" variant="primary" disabled={disabled || busy !== null} focusableWhenDisabled
-        aria-label={named(saveLabel)} aria-describedby={saveDescription} onClick={() => void save({ folder: picked })}>
+      {picked !== null && <Button ref={saveButton} size="sm" variant="primary" disabled={disabled || busy !== null} focusableWhenDisabled
+        aria-label={named(saveLabel)} aria-describedby={saveDescription} onClick={() => setConfirming(true)}>
         {saveLabel}
       </Button>}
     </>;
@@ -380,6 +408,7 @@ export function FactoryProjectLibraryFolderRow({ projectId, disabled, pendingRef
       <strong className="block font-body text-sm leading-6 text-ink">{rowTitle}</strong>
       {saved && <FolderLine folder={picked ?? saved.folder} />}
       {saved && saved.folder !== null && <p className={LINE}>{t('projectSettings.libraryFolder.hint')}</p>}
+      {final && <p id={finalId} className={LINE}>{t('projectSettings.libraryFolder.final')}</p>}
       {/* The live region stays in the document, so the read's progress, a
           Look's count, the over-limit line and the skipped files' lines are
           read out when they change. */}
@@ -388,5 +417,7 @@ export function FactoryProjectLibraryFolderRow({ projectId, disabled, pendingRef
       {unsaved && <UnsavedLine id={unsavedId} asked={unsavedAsks} />}
     </div>
     <div ref={controls} className="flex basis-[300px] items-center justify-end gap-1.5">{actions}</div>
+    <LibraryFolderSaveDialog open={confirming} folder={picked} finalFocus={saveButton} contentRef={saveDialog}
+      onSave={() => { if (picked !== null) saveConfirmed(picked); }} onClose={() => setConfirming(false)} />
   </div>;
 }

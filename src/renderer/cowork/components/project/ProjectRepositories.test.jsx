@@ -611,7 +611,7 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
 
   /* A Library folder's Save can't be undone, so only the row's own Save
      saves a picked folder. */
-  it("saves the repositories with the dialog's Save changes but stays open while a picked Library folder is unsaved", async () => {
+  it("saves the repositories with the dialog's Save changes but stays open while a picked Library folder is unsaved, and Esc closes only the folder's Save dialog", async () => {
     const user = userEvent.setup({ delay: null });
     listKindPicks.mockResolvedValue([]);
     const extraRoute = 'http://sidecar.test' + FACTORY_PROJECT_EXTRA_FOLDERS_PATH.replace('{project_id}', project.id);
@@ -644,6 +644,14 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
         .toMatchObject({ expected_settings_revision: 'r2' });
       expect(screen.getByRole('dialog')).toBe(dialog);
       expect(within(dialog).queryByText('Project settings changed', { exact: false })).toBeNull();
+
+      await user.click(within(dialog).getByRole('button', { name: 'Save folder… · Library folder' }));
+      expect(screen.getByRole('dialog', { name: 'Save this Library folder?' })).toBeVisible();
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Save this Library folder?' })).toBeNull());
+      expect(screen.getByRole('dialog'), 'Project settings stays open').toBe(dialog);
+      expect(within(dialog).getByText('/work/notes')).toBeVisible();
+      expect(fetchSpy.mock.calls.map(([, init]) => init?.method ?? 'GET').filter((method) => method !== 'GET')).toEqual([]);
     } finally {
       fetchSpy.mockRestore();
     }
