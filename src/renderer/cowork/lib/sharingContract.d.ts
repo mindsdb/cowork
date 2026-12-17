@@ -17,6 +17,7 @@ export declare const AUDIENCE_FIELD: Readonly<{
   OWNER_ONLY: 'owner_only';
   ALWAYS_ON: 'always_on';
   NOTIFY: 'notify';
+  ROLES: 'roles';
 }>;
 
 export declare const NOTIFY_FIELD: Readonly<{
@@ -31,7 +32,32 @@ export declare const AUDIENCE_VIEW_FIELD: Readonly<{
   ACCESS_EMAILS: 'accessEmails';
   OWNER_ONLY: 'ownerOnly';
   ALWAYS_ON: 'alwaysOn';
+  ROLES: 'roles';
 }>;
+
+export type ShareRole = 'viewer' | 'commenter' | 'editor' | 'owner';
+export type SharedKindName = 'artifact' | 'project' | 'skill';
+/** Roles by principal key (`user:<id>`, `team:<id>`, `email:<address>`, `org`). */
+export type RolesByPrincipal = Record<string, ShareRole>;
+
+export declare const SHARE_ROLE: Readonly<{
+  VIEWER: 'viewer';
+  COMMENTER: 'commenter';
+  EDITOR: 'editor';
+  OWNER: 'owner';
+}>;
+export declare const SHARE_ROLES: Readonly<Record<SharedKindName, readonly ShareRole[]>>;
+export declare const DEFAULT_SHARE_ROLE: Readonly<Record<SharedKindName, ShareRole>>;
+export declare const ORG_PRINCIPAL: 'org';
+export function userPrincipal(id: string): string;
+export function teamPrincipal(id: string): string;
+export function emailPrincipal(address: string): string;
+export function audiencePrincipals(audience: Partial<Audience>): string[];
+export function rolesRequest(
+  kind: SharedKindName,
+  audience: Partial<Audience>,
+  roles: Record<string, string> | null | undefined,
+): Record<string, string>;
 
 export declare const CAPABILITY_FIELD: Readonly<{
   ENABLED: 'enabled';
@@ -86,6 +112,8 @@ export interface Audience {
  *  when the answer doesn't say). */
 export interface ArtifactAudience extends Audience {
   ownerOnly: boolean | null;
+  /** Each principal's role; null when the answer gives none. */
+  roles: RolesByPrincipal | null;
 }
 
 /** What an answer says about an audience; null where it leaves a field out. */
@@ -96,12 +124,14 @@ export interface AudienceAnswer {
   emails: string[] | null;
   ownerOnly: boolean | null;
   alwaysOn: boolean | null;
+  roles: RolesByPrincipal | null;
 }
 
 /** The audience a request body names. */
 export interface RequestedAudience extends Audience {
   ownerOnly: boolean;
   alwaysOn: boolean;
+  roles: RolesByPrincipal | null;
 }
 
 /** `GET /skills/sharing-capabilities`, as the app keeps it. */
@@ -129,6 +159,7 @@ export interface SkillAccessPayload {
   allowed_team_ids: string[];
   allowed_user_ids: string[];
   always_on: boolean;
+  roles?: Record<string, string>;
 }
 
 /** `PUT /projects/{id}/sharing`'s body (ENG-4943). */
@@ -136,6 +167,7 @@ export interface ProjectAccessPayload {
   org_allowed: boolean;
   allowed_team_ids: string[];
   allowed_user_ids: string[];
+  roles?: Record<string, string>;
   notify?: boolean;
 }
 
@@ -159,6 +191,7 @@ export interface OrgRestrictedAccessPayload {
   allowed_user_ids: string[];
   allowed_emails: string[];
   owner_only: boolean;
+  roles?: Record<string, string>;
   notify?: NotifyPayload;
 }
 
@@ -190,14 +223,16 @@ export function readMindsHubFailure(error: unknown): MindsHubFailure;
 export function firstMindsHubFailure(failures: Iterable<MindsHubFailure | null | undefined>): MindsHubFailure | null;
 export function skillAccessRequest(
   audience: Pick<Audience, 'orgAllowed' | 'teamIds' | 'userIds'>,
-  options: { alwaysOn: boolean },
+  options: { alwaysOn: boolean; roles?: Record<string, string> | null },
 ): SkillAccessPayload;
 export function skillAlwaysOnRequest(alwaysOn: boolean): SkillAlwaysOnPayload;
 export function projectAccessRequest(
   audience: Pick<Audience, 'orgAllowed' | 'teamIds' | 'userIds'>,
-  options?: { notify?: boolean | null },
+  options?: { notify?: boolean | null; roles?: Record<string, string> | null },
 ): ProjectAccessPayload;
-export function orgRestrictedAccessRequest(audience: Audience & { ownerOnly: boolean }): OrgRestrictedAccessPayload;
+export function orgRestrictedAccessRequest(
+  audience: Audience & { ownerOnly: boolean; roles?: Record<string, string> | null },
+): OrgRestrictedAccessPayload;
 export function desktopRestrictedAccessRequest(audience: { emails: string[]; ownerOnly: boolean; orgAllowed?: boolean }): DesktopRestrictedAccessPayload;
 export function withNotifyRequest<P extends { mode: string }>(
   payload: P,

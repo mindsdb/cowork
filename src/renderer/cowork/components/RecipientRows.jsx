@@ -5,10 +5,10 @@
 // second line ("Team", the person's email, "Outside ‹org›"), and, where the
 // list is editable, a remove ×.
 //
-// The editable list lives in `<RecipientField>`. Read-only, the same rows say
-// who a skill reaches on its detail page (`<AudienceList>`) and who a
-// published artifact is shared with in its Share panel (`<SharedWithList>`),
-// both cut to the first few with a "+N more".
+// The editable list lives in `<RecipientField>`, and the Share dialog lists
+// who has access with the same rows (components/share). Read-only, they say
+// who a skill reaches on its detail page (`<AudienceList>`), cut to the first
+// few with a "+N more".
 
 import { useState } from 'react';
 import Ico from './Icons';
@@ -127,8 +127,9 @@ export function RecipientTile({ item }) {
   );
 }
 
-/** One recipient. With `onRemove` it ends in a remove ×. */
-export function RecipientRow({ item, onRemove = null }) {
+/** One recipient. `trailing` (a role, its picker) sits at its end; with
+    `onRemove` it ends in a remove × after that. */
+export function RecipientRow({ item, onRemove = null, trailing = null }) {
   const { t } = useTranslation('library');
   return (
     <li
@@ -145,6 +146,7 @@ export function RecipientRow({ item, onRemove = null }) {
           <span className="truncate font-body text-[11.5px] leading-[16px] text-ink-3" title={item.secondary}>{item.secondary}</span>
         )}
       </span>
+      {trailing}
       {onRemove && (
         <Tooltip content={t('recipients.removeTooltip')}>
           <button
@@ -200,17 +202,6 @@ export function useRecipientItems({ teamIds = NONE, userIds = NONE, emails = NON
   const teamsState = teamsProp || ownTeams;
   const known = useKnownPeople(emailsOnly ? NONE : userIds);
   return recipientItems({ teamIds, userIds, emails }, { teamsState, people: known.people, orgName, emailsOnly });
-}
-
-/**
- * Who a published artifact is shared with, read-only: the teams, people in
- * the org and outside emails its access lists.
- */
-export function SharedWithList({ teamIds = NONE, userIds = NONE, emails = NONE, orgName = null, teamsState = null, emailsOnly = false, limit = 4 }) {
-  const { t } = useTranslation('library');
-  const items = useRecipientItems({ teamIds, userIds, emails }, { teamsState, orgName, emailsOnly });
-  if (items.length === 0) return null;
-  return <ReadOnlyRecipientRows items={items} label={t('recipients.sharedWith')} limit={limit} testId="shared-with" />;
 }
 
 /**

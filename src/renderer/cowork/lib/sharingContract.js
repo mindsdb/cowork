@@ -28,6 +28,8 @@ export const AUDIENCE_FIELD = Object.freeze({
   OWNER_ONLY: 'owner_only',
   ALWAYS_ON: 'always_on',
   NOTIFY: 'notify',
+  /* Each principal's role, by principal key (ENG-5283). MindsHub mode only. */
+  ROLES: 'roles',
 });
 
 /** The fields of a request's `notify`: the individuals a save adds whom
@@ -46,7 +48,79 @@ export const AUDIENCE_VIEW_FIELD = Object.freeze({
   ACCESS_EMAILS: 'accessEmails',
   OWNER_ONLY: 'ownerOnly',
   ALWAYS_ON: 'alwaysOn',
+  ROLES: 'roles',
 });
+
+/* ── Roles (ENG-5283) ────────────────────────────────────────────────────
+   What each person, team or the whole organization may do with what is
+   shared with them. Mirrors cowork-server's ShareRole, SHARE_ROLES and
+   DEFAULT_SHARE_ROLE (cowork/services/sharing_contract.py). `owner` is never
+   given: it is the resource's owner. Roles are offered in MindsHub mode only;
+   cowork-server refuses them on Desktop. */
+
+/** A role, narrowest first. */
+export const SHARE_ROLE = Object.freeze({
+  VIEWER: 'viewer',
+  COMMENTER: 'commenter',
+  EDITOR: 'editor',
+  OWNER: 'owner',
+});
+
+/** The roles a share of each kind may give, narrowest first. */
+export const SHARE_ROLES = Object.freeze({
+  artifact: Object.freeze([SHARE_ROLE.VIEWER, SHARE_ROLE.COMMENTER]),
+  project: Object.freeze([SHARE_ROLE.VIEWER, SHARE_ROLE.EDITOR]),
+  skill: Object.freeze([SHARE_ROLE.VIEWER, SHARE_ROLE.EDITOR]),
+});
+
+/** The role someone a share newly adds gets. */
+export const DEFAULT_SHARE_ROLE = Object.freeze({
+  artifact: SHARE_ROLE.COMMENTER,
+  project: SHARE_ROLE.EDITOR,
+  skill: SHARE_ROLE.VIEWER,
+});
+
+/* Who a role is given to: a person by user id, a team by id, a person
+   outside the organization by address, or everyone in the organization.
+   cowork-server stores and answers keys lowercased. */
+export const ORG_PRINCIPAL = 'org';
+export const userPrincipal = (id) => `user:${String(id).trim().toLowerCase()}`;
+export const teamPrincipal = (id) => `team:${String(id).trim().toLowerCase()}`;
+export const emailPrincipal = (address) => `email:${String(address).trim().toLowerCase()}`;
+
+/**
+ * The principal keys an audience names, in cowork-server's order.
+ *
+ * @param {{ orgAllowed?: boolean, teamIds?: string[], userIds?: string[], emails?: string[] }} audience
+ * @returns {string[]}
+ */
+export function audiencePrincipals({ orgAllowed = false, teamIds = [], userIds = [], emails = [] }) {
+  return [...new Set([
+    ...(orgAllowed ? [ORG_PRINCIPAL] : []),
+    ...teamIds.map(teamPrincipal),
+    ...userIds.map(userPrincipal),
+    ...emails.map(emailPrincipal),
+  ])];
+}
+
+/**
+ * The roles a save sends: one for each principal the audience names, as
+ * `roles` gives it, else the kind's default. A key naming nobody in the
+ * audience is left out, since cowork-server refuses one with a 400.
+ *
+ * @param {string} kind SHARED_KIND
+ * @param {{ orgAllowed?: boolean, teamIds?: string[], userIds?: string[], emails?: string[] }} audience
+ * @param {Record<string, string> | null | undefined} roles
+ * @returns {Record<string, string>}
+ */
+export function rolesRequest(kind, audience, roles) {
+  const offered = SHARE_ROLES[kind] || [];
+  const given = roles || {};
+  return Object.fromEntries(audiencePrincipals(audience).map((key) => {
+    const role = given[key];
+    return [key, offered.includes(role) ? role : DEFAULT_SHARE_ROLE[kind]];
+  }));
+}
 
 /** `GET /skills/sharing-capabilities`'s answer. It names no organization:
     the app takes the name from its own organization list (useSharingOrgName). */
@@ -169,6 +243,17 @@ function flag(value) {
   return typeof value === 'boolean' ? value : null;
 }
 
+const ROLE_VALUES = new Set(Object.values(SHARE_ROLE));
+
+/* Roles by principal key, keys lowercased; null when the answer gives none
+   (an older server, or an audience it doesn't know). */
+function roleMap(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  return Object.fromEntries(Object.entries(value)
+    .filter(([, role]) => ROLE_VALUES.has(role))
+    .map(([key, role]) => [key.trim().toLowerCase(), role]));
+}
+
 /**
  * What an answer (a save's, the access route's, a card, a skill's `access`)
  * says about its audience. A field the answer leaves out is null, so a
@@ -186,6 +271,7 @@ export function readAudienceAnswer(answer) {
     emails: stringList(view[AUDIENCE_VIEW_FIELD.ACCESS_EMAILS]),
     ownerOnly: flag(view[AUDIENCE_VIEW_FIELD.OWNER_ONLY]),
     alwaysOn: flag(view[AUDIENCE_VIEW_FIELD.ALWAYS_ON]),
+    roles: roleMap(view[AUDIENCE_VIEW_FIELD.ROLES]),
   };
 }
 
@@ -221,6 +307,7 @@ export function readArtifactAudience(answer) {
     userIds: said.userIds ?? [...NO_IDS],
     emails: said.emails ?? [...NO_IDS],
     ownerOnly: said.ownerOnly,
+    roles: said.roles,
   };
 }
 
@@ -237,10 +324,11 @@ export function readAudienceRequest(payload) {
     teamIds: stringList(body[AUDIENCE_FIELD.ALLOWED_TEAM_IDS]) ?? [],
     userIds: stringList(body[AUDIENCE_FIELD.ALLOWED_USER_IDS]) ?? [],
     // One body carries one of the two: `allowed_emails` in MindsHub mode,
-    // `emails` on desktop (buildAccessPayload).
+    // `emails` on desktop (lib/shareState's artifactAccessPayload).
     emails: stringList(body[AUDIENCE_FIELD.ALLOWED_EMAILS]) ?? stringList(body[AUDIENCE_FIELD.EMAILS]) ?? [],
     ownerOnly: body[AUDIENCE_FIELD.OWNER_ONLY] === true,
     alwaysOn: body[AUDIENCE_FIELD.ALWAYS_ON] === true,
+    roles: roleMap(body[AUDIENCE_FIELD.ROLES]),
   };
 }
 
@@ -282,8 +370,18 @@ function orgAudienceFields({ orgAllowed = false, teamIds = NO_IDS, userIds = NO_
  * @param {{ alwaysOn: boolean }} options
  * @returns {import('./sharingContract').SkillAccessPayload}
  */
-export function skillAccessRequest(audience, { alwaysOn }) {
-  return { ...orgAudienceFields(audience), [AUDIENCE_FIELD.ALWAYS_ON]: alwaysOn === true };
+export function skillAccessRequest(audience, { alwaysOn, roles = null }) {
+  return {
+    ...orgAudienceFields(audience),
+    [AUDIENCE_FIELD.ALWAYS_ON]: alwaysOn === true,
+    ...rolesField('skill', audience, roles),
+  };
+}
+
+/* `roles` for the principals `audience` names, when roles are sent at all
+   (null leaves each one's role as the server holds it). */
+function rolesField(kind, audience, roles) {
+  return roles ? { [AUDIENCE_FIELD.ROLES]: rolesRequest(kind, audience, roles) } : {};
 }
 
 /**
@@ -295,8 +393,8 @@ export function skillAccessRequest(audience, { alwaysOn }) {
  * @param {{ notify?: boolean | null }} [options]
  * @returns {import('./sharingContract').ProjectAccessPayload}
  */
-export function projectAccessRequest(audience, { notify = null } = {}) {
-  const body = orgAudienceFields(audience);
+export function projectAccessRequest(audience, { notify = null, roles = null } = {}) {
+  const body = { ...orgAudienceFields(audience), ...rolesField('project', audience, roles) };
   return typeof notify === 'boolean' ? { ...body, [AUDIENCE_FIELD.NOTIFY]: notify } : body;
 }
 
@@ -316,12 +414,13 @@ export function skillAlwaysOnRequest(alwaysOn) {
  * @param {import('./sharingContract').Audience & { ownerOnly: boolean }} audience
  * @returns {import('./sharingContract').OrgRestrictedAccessPayload}
  */
-export function orgRestrictedAccessRequest({ emails = NO_IDS, ownerOnly, ...audience }) {
+export function orgRestrictedAccessRequest({ emails = NO_IDS, ownerOnly, roles = null, ...audience }) {
   return {
     mode: 'restricted',
     ...orgAudienceFields(audience),
     [AUDIENCE_FIELD.ALLOWED_EMAILS]: [...emails],
     [AUDIENCE_FIELD.OWNER_ONLY]: ownerOnly === true,
+    ...rolesField('artifact', { ...audience, emails }, roles),
   };
 }
 

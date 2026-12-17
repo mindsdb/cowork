@@ -127,7 +127,7 @@ describe('published artifact deletion from the viewer', () => {
   // artifact; in org mode that is whoever the server says is not its owner.
   it.each([
     ['the owner', { role: 'owner', canEdit: true }, 'true'],
-    ['a reviewer', { role: 'reviewer', canEdit: false }, 'false'],
+    ['a reviewer', { role: 'commenter', canEdit: false }, 'false'],
   ])('lets %s manage the artifact in Cowork SaaS', (_who, capabilities, canManage) => {
     setOrgMode(true);
     workspaceMock.capabilities = capabilities;
@@ -138,7 +138,7 @@ describe('published artifact deletion from the viewer', () => {
   it('takes ownership from the card until the workspace answers in Cowork SaaS', () => {
     setOrgMode(true);
     workspaceMock.capabilities = null;
-    render(<ArtifactViewer open artifact={{ ...artifact, capabilities: { role: 'reviewer', canEdit: false } }} onClose={vi.fn()} />);
+    render(<ArtifactViewer open artifact={{ ...artifact, capabilities: { role: 'commenter', canEdit: false } }} onClose={vi.fn()} />);
     expect(screen.getByText('Open delete')).toHaveAttribute('data-can-manage', 'false');
   });
 

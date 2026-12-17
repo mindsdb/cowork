@@ -350,11 +350,6 @@
         "skill": "Nobody else can use it",
         "artifact": "Nobody else can open this"
       },
-      "specificTitle": "Specific teams and people",
-      "specificDesc": {
-        "skill": "Pick teams or colleagues",
-        "artifact": "Pick teams, colleagues or outside emails"
-      },
       "alwaysOnLabel": "Always include in every task",
       "thisSkill": "this skill",
       "alwaysOnHelp": {
@@ -1052,7 +1047,8 @@
       "title": "No projects yet",
       "description": "Create your first project to start grouping conversations and outputs.",
       "action": "Create your first project"
-    }
+    },
+    "viewerCantRun": "You can view this project. Only its owner or an editor can start tasks here."
   },
   "scheduleStarters": {
     "heading": "Start from an idea",
@@ -1103,9 +1099,7 @@
     }
   },
   "projectSharing": {
-    "whoCanOpen": "Who can open this project",
     "sharedBy": "Shared by {name}",
-    "ownerOnly": "Only its owner can change who it's shared with.",
     "changeFailed": "Couldn't change who can open this project.",
     "notice": {
       "message": "After an update, this project is shared with everyone at {org}.",

@@ -59,7 +59,7 @@ import {
 } from '../lib/orgSharing';
 import { useArtifactAudiencesState } from '../hooks/useArtifactAudiences';
 import { useKnownPeople, useMindsHubTeams, useSharingCapabilities, useSharingOrgName } from '../hooks/useOrgSharing';
-import { artifactOwnerUserId } from '../lib/artifactAuthorship';
+import { artifactOwnerUserId, isSharedArtifactRole } from '../lib/artifactAuthorship';
 import { LOAD_STATUS } from '../lib/sharingContract';
 import {
   publishRefusalMessage, unapprovedDatasourcesNotice,
@@ -163,7 +163,7 @@ const OWNER_ME = 'me';
 const OWNER_UNKNOWN = 'unknown';
 function ownerKeyOf(a) {
   const caps = a?.capabilities;
-  if (!caps || caps.role !== 'reviewer') return OWNER_ME;
+  if (!caps || !isSharedArtifactRole(caps.role)) return OWNER_ME;
   return artifactOwnerUserId(caps) || OWNER_UNKNOWN;
 }
 

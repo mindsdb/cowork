@@ -25,7 +25,7 @@ const READY_OFF = Object.freeze({ status: LOAD_STATUS.READY, capabilities: SHARI
 const NO_ANSWER = Object.freeze({ key: null, value: null });
 
 /**
- * The Desktop organization audience for the artifact Share panel:
+ * The Desktop organization audience for the artifact Share dialog:
  * `{ status, capabilities, orgName }`. `active` is false in MindsHub mode and
  * while no viewer or doc share is open; then nothing is read. The card is off
  * until main answers, on web, signed out, in a personal organization, with a

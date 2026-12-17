@@ -1,4 +1,4 @@
-// The Share panel's viewer-analytics settings (ENG-4455):
+// The Share dialog's viewer-analytics settings (ENG-4455):
 //
 //   Collect viewer analytics      — who opens the page, for how long, and
 //                                   which parts they read

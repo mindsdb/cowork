@@ -350,11 +350,6 @@
         "skill": "他のユーザーは使用できません",
         "artifact": "他のユーザーは開けません"
       },
-      "specificTitle": "特定のチームとユーザー",
-      "specificDesc": {
-        "skill": "チームまたは同僚を選択",
-        "artifact": "チーム、同僚、または外部のメールアドレスを選択"
-      },
       "alwaysOnLabel": "すべてのタスクに常に含める",
       "thisSkill": "このスキル",
       "alwaysOnHelp": {
@@ -1052,7 +1047,8 @@
       "title": "プロジェクトはまだありません",
       "description": "最初のプロジェクトを作成して、会話や成果物をまとめましょう。",
       "action": "最初のプロジェクトを作成"
-    }
+    },
+    "viewerCantRun": "このプロジェクトを閲覧できます。ここでタスクを開始できるのはオーナーまたは編集者だけです。"
   },
   "scheduleStarters": {
     "heading": "アイデアから始める",
@@ -1103,9 +1099,7 @@
     }
   },
   "projectSharing": {
-    "whoCanOpen": "このプロジェクトを開ける人",
     "sharedBy": "{name} が共有",
-    "ownerOnly": "共有相手を変更できるのはオーナーだけです。",
     "changeFailed": "このプロジェクトを開ける人を変更できませんでした。",
     "notice": {
       "message": "アップデートにより、このプロジェクトは {org} の全員と共有されています。",

@@ -1300,7 +1300,7 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
     : null;
   const secondaryAction = sharedLinkAction || downloadAction || openInAppAction;
   /*
-   * Share offers the viewer's own Share panel, so it follows the viewer's rule
+   * Share offers the viewer's own Share dialog, so it follows the viewer's rule
    * for showing it: a page or document the person may edit, and not a full-stack
    * live app without a page (those share through "Share with…"). Where nothing
    * says whether they may edit it yet (an artifact the list hasn't loaded), the
