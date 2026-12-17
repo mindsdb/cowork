@@ -228,8 +228,8 @@ const CASES: readonly Case[] = [
 
 const FIXTURES = join(__dirname, '__fixtures__');
 const fixture = (sha: string) => join(FIXTURES, `library-folder-save-both-ways-${sha}.json`);
-const HEAD = '';
-const BASE = '';
+const HEAD = '93f157874';
+const BASE = '6e5afa0e7';
 
 interface Column {
   commit: string;
