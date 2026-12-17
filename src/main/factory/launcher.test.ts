@@ -1431,13 +1431,14 @@ describe('a launch on a yes', () => {
 
     it('starts the tab and records the other roots when reading one folder fails', async () => {
       const broken = '/Users/me/broken';
+      let reads = 0;
       const h = harness({
         gitRoots,
         answer: { extra_folders: [broken, NOTES], claude_trust: trust({ trusted_folders: [broken, NOTES] }) },
+        /* The extra folders check reads the folder first; the trust read
+           after it fails. */
         overrides: { realpath: vi.fn(async (path: string) => {
-          if (path === broken && h.deps.claudeTrust.gitRoots.mock.calls.some(([folder]) => folder === broken)) {
-            throw Object.assign(new Error('EIO'), { code: 'EIO' });
-          }
+          if (path === broken && (reads += 1) > 1) throw Object.assign(new Error('EIO'), { code: 'EIO' });
           return path;
         }) },
       });
