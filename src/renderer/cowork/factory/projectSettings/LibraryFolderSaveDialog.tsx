@@ -1,4 +1,4 @@
-import { useId, useRef, type ReactNode, type RefObject } from 'react';
+import { useId, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 
 import { useTranslation } from '../../../lib/i18n';
 import { host } from '../../../platform/host';
@@ -48,6 +48,12 @@ export function LibraryFolderSaveDialog({
      dialog opened, such as the button behind Project settings that opened it.
      A function that answers false returns focus nowhere instead. */
   const returnFocus = () => finalFocus.current ?? false;
+  /* Save folder holds focus as the dialog opens, so an Enter held on the row's
+     Save folder… would press it with its repeats. A repeat presses nothing, as
+     in ConfirmModal, so the Save takes a press of its own. */
+  const ignoreRepeat = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === 'Enter' && event.repeat) event.preventDefault();
+  };
   return (
     <Modal open={open && folder !== null} onClose={onClose} size="sm" labelledBy={titleId} initialFocus={saveButton} finalFocus={returnFocus}>
       <div ref={contentRef} className="contents">
@@ -65,7 +71,7 @@ export function LibraryFolderSaveDialog({
           </div>
         </ModalBody>
         <ModalFooter cancel={<Button variant="subtle" onClick={onClose}>{t('code:projectSettings.cancel')}</Button>}>
-          <Button ref={saveButton} variant="primary" onClick={onSave}>{t('projectSettings.libraryFolder.confirm.save')}</Button>
+          <Button ref={saveButton} variant="primary" onClick={onSave} onKeyDown={ignoreRepeat}>{t('projectSettings.libraryFolder.confirm.save')}</Button>
         </ModalFooter>
       </div>
     </Modal>

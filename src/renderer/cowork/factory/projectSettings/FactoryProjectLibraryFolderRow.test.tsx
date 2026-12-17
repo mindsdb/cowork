@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -772,9 +772,10 @@ describe('the Save dialog', () => {
   type User = ReturnType<typeof userEvent.setup>;
 
   /* Every way to close the dialog without its Save folder, and whether focus
-     goes back to Save folder…. The dialog's viewport covers the window around
-     it, so a click outside lands on that viewport, and focus stays where the
-     click left it. */
+     goes back to Save folder… here. After a click outside, Base UI gives focus
+     back only where focus() reads its preventScroll option, which happy-dom's
+     doesn't, so this case leaves focus be. The factory-parts browser suite
+     checks that a click outside gives focus back to Save folder…. */
   const dismissals: [string, (user: User, dialog: HTMLElement) => Promise<void>, boolean][] = [
     ['Cancel', (user, dialog) => user.click(within(dialog).getByRole('button', { name: 'Cancel' })), true],
     ['Esc', (user) => user.keyboard('{Escape}'), true],
@@ -899,6 +900,23 @@ describe('the Save dialog', () => {
     expect(sent.filter((request) => request.method === 'PATCH')).toHaveLength(1);
   });
 
+  /* Save folder holds focus as the dialog opens, so a held Enter's repeats
+     would press it. The factory-parts suite holds Enter in a browser. */
+  it('prevents the repeats of a held Enter on its Save folder, not a press of its own', async () => {
+    sidecar({ get: () => Response.json(setting()) });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await screen.findByText('Folder: Cowork’s data folder');
+    await pickFolder(user);
+    await user.click(screen.getByRole('button', { name: SAVE }));
+    const save = within(screen.getByRole('dialog', { name: DIALOG })).getByRole('button', { name: 'Save folder' });
+    expect(fireEvent.keyDown(save, { key: 'Enter', repeat: true }), 'a repeat is prevented').toBe(false);
+    expect(fireEvent.keyDown(save, { key: 'Enter' }), 'a press of its own is not').toBe(true);
+  });
+
+  /* user-event sends both clicks to the row's button. In a browser the
+     second lands on the dialog's viewport, which the factory-parts suite
+     checks. */
   it('keeps one dialog open on a double click of Save folder…', async () => {
     const sent = sidecar({ get: () => Response.json(setting()) });
     const user = userEvent.setup({ delay: null });

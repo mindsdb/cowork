@@ -734,3 +734,62 @@ test.describe("Project settings' folder rows keep each button's label whole", ()
     });
   }
 });
+
+/* The Library folder's Save dialog over its row, in a browser: happy-dom
+   neither clicks a focused button on Enter nor hands a double click's second
+   press to whatever opened under it, and it gives a closing dialog no focus
+   to return. The fixture never answers the Save, so a Save shows as the
+   row's Saving…. */
+test.describe("The Library folder's Save dialog in a browser", () => {
+  async function picked(page: Page) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/agent.html?case=library-folder&theme=dark');
+    await page.evaluate(() => { (window as { fixturePick?: string }).fixturePick = '/Users/alex/notes/auth'; });
+    const row = page.locator('section[data-state="library-picked"]');
+    await row.getByRole('button', { name: 'Change folder… · Library folder' }).click();
+    const save = row.getByRole('button', { name: 'Save folder… · Library folder' });
+    await expect(save).toBeVisible();
+    /* The row's controls, behind the open dialog too, where they are hidden
+       from assistive technology. A Save that went turns Save folder… into
+       Saving…. */
+    const controls = row.getByRole('button', { includeHidden: true });
+    return { row, save, controls, dialog: page.getByRole('dialog', { name: 'Save this Library folder?' }) };
+  }
+
+  test('a double click on Save folder… leaves the dialog open', async ({ page }) => {
+    const { save, controls, dialog } = await picked(page);
+    await save.dblclick();
+    await expect(dialog).toBeVisible();
+    /* Long enough for a close that the second press started to finish. */
+    await page.waitForTimeout(400);
+    await expect(dialog).toBeVisible();
+    await expect(controls).toHaveText(['Change folder…', 'Save folder…']);
+  });
+
+  test('a held Enter on Save folder… opens the dialog and saves nothing', async ({ page }) => {
+    const { save, controls, dialog } = await picked(page);
+    await save.focus();
+    await page.keyboard.down('Enter');
+    await expect(dialog.getByRole('button', { name: 'Save folder', exact: true })).toBeFocused();
+    /* The keyboard's repeats of the same press. */
+    for (let repeat = 0; repeat < 3; repeat++) await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+    await page.waitForTimeout(400);
+    await expect(dialog).toBeVisible();
+    await expect(controls).toHaveText(['Change folder…', 'Save folder…']);
+    /* A press of its own still saves. */
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeHidden();
+    await expect(controls).toHaveText(['Change folder…', 'Saving…']);
+  });
+
+  test('a click outside closes the dialog and gives focus back to Save folder…', async ({ page }) => {
+    const { save, controls, dialog } = await picked(page);
+    await save.click();
+    await expect(dialog).toBeVisible();
+    await page.mouse.click(8, 8);
+    await expect(dialog).toBeHidden();
+    await expect(save).toBeFocused();
+    await expect(controls).toHaveText(['Change folder…', 'Save folder…']);
+  });
+});
