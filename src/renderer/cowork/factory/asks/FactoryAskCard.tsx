@@ -3,7 +3,7 @@ import { ChevronDown } from 'lucide-react';
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import type { FactoryAgentInfo, LaunchResult } from '../../../../shared/factory-launch';
 import { claudeEffortLevels, startHarnessPath, type StartCatalog } from '../start/StartPicks';
-import { startPath } from '../harness/harnessOptions';
+import { harnessName } from '../harness/harnessName';
 import type { LaunchOpening } from '../start/firstStart';
 import { ProposalStart, type ProposalRecovery, type AnswerAsk } from '../start/ProposalStart';
 import type { StartState } from '../start/HostedStartComposer';
@@ -369,14 +369,12 @@ const HISTORY_DECISIONS: Readonly<Record<string, AnswerTone>> = {
 };
 export type AnswerTone = 'go' | 'held' | 'refused' | 'neutral';
 
-/* "Claude · Sonnet 5.5 · Medium": the pick a Start started its agent with.
-   A Codex pick names its path as the harness menu does, and Claude reads
-   Claude alone, as RT2-After-Fold-v4 draws it. */
+/* "Claude · MindsHub · Sonnet 5.5 · Medium": the pick a Start started its
+   agent with, its harness named as the harness menu names it. */
 function pickAnswer(pick: AnsweredPick, t: Translate, models: AskCardProps['models']): string {
-  const harnessName = t('harnessMenu.' + (pick.harness === 'claude_code' ? 'claude' : pick.harness === 'anton' ? 'anton'
-    : startPath(pick.harness, pick.launch_mode)));
   const effortName = pick.effort ? t('effort.levels.' + pick.effort, { ns: 'models', defaultValue: pick.effort }) : null;
-  return pickParts({ harness: pick.harness, model: pick.model, harnessName, effortName }, models).filter(Boolean).join(' · ');
+  return pickParts({ harness: pick.harness, model: pick.model, harnessName: harnessName(t, pick.harness, pick.launch_mode), effortName }, models)
+    .filter(Boolean).join(' · ');
 }
 
 /* A rule card's answer: the sidecar records each rule's choice on the rule

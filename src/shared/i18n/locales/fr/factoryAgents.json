@@ -212,11 +212,6 @@
   "chat": {
     "recordsDeleted": "Les enregistrements de {name} ont été supprimés, il ne peut donc pas continuer. Démarrez un nouvel agent."
   },
-  "harnesses": {
-    "claude_code": "Claude Code",
-    "codex_engine": "Codex",
-    "codex_tab": "Codex · votre compte"
-  },
   "stopAll": {
     "action": "Tout arrêter",
     "title": "Arrêter tous les agents ?",
