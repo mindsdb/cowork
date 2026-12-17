@@ -483,8 +483,9 @@
   line-height: 1.55;
 }
 
-/* The status line stays in the page with no height while it is empty. Most
-   set-ups answer at once, so its text waits before it shows. */
+/* The status line stays in the page with no height while it is empty. Its
+   text shows as soon as a pick starts, since a set-up updates the sample from
+   GitHub first, which takes a second or more. */
 .factory-examples__wait {
   margin: 0;
   color: var(--ink-3);
@@ -494,7 +495,7 @@
 .factory-examples__wait > span {
   display: block;
   margin: 6px 4px 0;
-  animation: fadein-up var(--dur-layout) var(--ease-out) 500ms both;
+  animation: fadein-up var(--dur-layout) var(--ease-out) both;
 }
 
 /* The line under the box that says the project's coordinator didn't start. */

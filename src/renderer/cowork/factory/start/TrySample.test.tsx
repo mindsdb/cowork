@@ -708,3 +708,76 @@ describe('setUpSampleProject', () => {
     expect(api.cloneResource).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ parent_path: '/Users/alex' }));
   });
 });
+
+describe('a starter example while its pick sets the sample up', () => {
+  const onSample = { ...props, initialProjectId: sample.id };
+  const ADD_A_FEATURE = 'Add a search command to notes.py that lists the notes holding a word, whatever its case.';
+  const rows = async () => within(await examples()).getAllByRole('button');
+  const row = async (label: string) => within(await examples()).getByRole('button', { name: label });
+  /* The clone answers only when the test says, as a GitHub update that takes
+     seconds does. */
+  function heldClone() {
+    let answer!: (row: ProjectResource) => void;
+    let refuse!: (reason: Error) => void;
+    api.cloneResource.mockReturnValue(new Promise<ProjectResource>((resolve, reject) => { answer = resolve; refuse = reject; }));
+    return { answer: () => act(async () => answer(clonedRow)), refuse: (reason: Error) => act(async () => refuse(reason)) };
+  }
+
+  it('marks the clicked row busy and the others unavailable at once, and frees them when the box fills', async () => {
+    holding([sample, clonedRow]);
+    const clone = heldClone();
+    render(<FactoryStartBox {...onSample} projects={[general, sample]} />);
+    await pickExample('Add a feature');
+    await waitFor(() => expect(api.cloneResource).toHaveBeenCalledOnce());
+    expect(await row('Add a feature')).toHaveAttribute('aria-busy', 'true');
+    for (const button of await rows()) expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(within(await examples()).getByRole('status')).toHaveTextContent(t('trySample.preparing'));
+    expect(description()).toHaveValue('');
+    await clone.answer();
+    await waitFor(() => expect(description()).toHaveValue(ADD_A_FEATURE));
+    for (const button of await rows()) {
+      expect(button).not.toHaveAttribute('aria-busy');
+      expect(button).not.toHaveAttribute('aria-disabled');
+    }
+  });
+
+  it('takes no second pick while the first sets up, and fills the box with the first', async () => {
+    holding([sample, clonedRow]);
+    const clone = heldClone();
+    render(<FactoryStartBox {...onSample} projects={[general, sample]} />);
+    await pickExample('Add a feature');
+    await waitFor(() => expect(api.cloneResource).toHaveBeenCalledOnce());
+    await pickExample('Debug a failing test');
+    expect(await row('Debug a failing test')).not.toHaveAttribute('aria-busy');
+    await clone.answer();
+    await waitFor(() => expect(description()).toHaveValue(ADD_A_FEATURE));
+    expect(kind()).toHaveTextContent('Feature');
+    expect(api.cloneResource).toHaveBeenCalledOnce();
+  });
+
+  it('frees the rows when the setup fails', async () => {
+    holding([sample, clonedRow]);
+    const clone = heldClone();
+    render(<FactoryStartBox {...onSample} projects={[general, sample]} />);
+    await pickExample('Add a feature');
+    await waitFor(() => expect(api.cloneResource).toHaveBeenCalledOnce());
+    await clone.refuse(new Error('Could not resolve host: github.com'));
+    expect(await within(await examples()).findByRole('alert')).toHaveTextContent('Could not resolve host: github.com');
+    for (const button of await rows()) {
+      expect(button).not.toHaveAttribute('aria-busy');
+      expect(button).not.toHaveAttribute('aria-disabled');
+    }
+  });
+
+  it.each([
+    ['Enter', '{Enter}', 'Fix a small bug', SMALL_FIX],
+    ['Space', ' ', 'Ask a question', 'What does slugify in sample.py do with accented letters, such as the é in Café? Show the line that decides it.'],
+  ])('fills the box when %s is pressed on a focused row', async (_key, keys, label, sentence) => {
+    holding([sample, clonedRow]);
+    api.cloneResource.mockResolvedValue(clonedRow);
+    render(<FactoryStartBox {...onSample} projects={[general, sample]} />);
+    (await row(label)).focus();
+    await userEvent.keyboard(keys);
+    await waitFor(() => expect(description()).toHaveValue(sentence));
+  });
+});

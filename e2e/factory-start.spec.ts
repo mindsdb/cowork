@@ -154,6 +154,45 @@ for (const width of [680, 480]) {
   });
 }
 
+test('a starter example shows its pick working at once, and fills the box when the setup answers', async ({ page }) => {
+  const frame = await openStartBox(page, 680, 'factory-sample', 'picked');
+  const examples = page.getByRole('region', { name: 'Starter examples' });
+  await expect(examples.getByRole('button')).toHaveCount(5);
+  /* The setup's read of the projects waits until the test releases it, as a
+     GitHub update of the sample takes a second or more in the app. */
+  await page.evaluate(() => {
+    const own = window.fetch;
+    const held = window as unknown as { releaseSetUp?: () => void };
+    window.fetch = (input, init) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (!url.endsWith('/coding/projects') || held.releaseSetUp) return own(input, init);
+      return new Promise(resolve => { held.releaseSetUp = () => resolve(own(input, init)); });
+    };
+  });
+  const row = examples.getByRole('button', { name: 'Add a feature' });
+  await row.click();
+  await expect(row).toHaveAttribute('aria-busy', 'true');
+  for (const button of await examples.getByRole('button').all()) await expect(button).toHaveAttribute('aria-disabled', 'true');
+  /* The busy row keeps its full color and a fully drawn spinner, while the
+     rows that wait are muted. The pointer leaves the rows first, since a
+     hovered row brightens whatever its state. */
+  await page.mouse.move(0, 0);
+  const color = (locator: Locator) => locator.evaluate(element => getComputedStyle(element).color);
+  const waiting = examples.getByRole('button', { name: 'Fix a small bug' });
+  await expect.poll(async () => (await color(row)) !== (await color(waiting))).toBe(true);
+  await expect.poll(() => row.locator(':scope > span').last().evaluate(icon => getComputedStyle(icon).opacity)).toBe('1');
+  const wait = examples.getByRole('status').locator('span');
+  await expect(wait).toHaveText('Getting the sample ready…');
+  expect(await wait.evaluate(line => getComputedStyle(line).animationDelay)).toBe('0s');
+  await expect.poll(() => wait.evaluate(line => Number(getComputedStyle(line).opacity)), { timeout: 1000 }).toBeGreaterThan(0.9);
+  await shot('sample-pick-working-680', page.locator('main'));
+  await page.evaluate(() => (window as unknown as { releaseSetUp: () => void }).releaseSetUp());
+  await expect(page.getByRole('textbox', { name: /describe the work/i })).toHaveValue(/^Add a search command to notes\.py/);
+  await expect(frame.locator('.factory-start__kind')).toContainText('Feature');
+  await expect(row).not.toHaveAttribute('aria-busy');
+  await expect(row).not.toHaveAttribute('aria-disabled');
+});
+
 test('a project name wider than the Start box wraps inside its pick', async ({ page }) => {
   const name = 'a-very-long-project-name-that-keeps-going-past-the-width-of-the-box-and-then-some-more-words';
   const frame = await openStartBox(page, 480, name);
