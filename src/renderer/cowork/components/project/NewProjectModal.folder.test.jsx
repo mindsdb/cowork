@@ -17,6 +17,12 @@ const platform = vi.hoisted(() => ({
 
 const orgMode = vi.hoisted(() => ({ value: false }));
 
+/* The desktop's own check of a folder against the agent config folders the
+   login shell names (checkExtraFolders in src/main/factory/session-settings.ts). */
+const launch = vi.hoisted(() => ({
+  checkExtraFolders: vi.fn(async () => [{ kind: 'clear' }]),
+}));
+
 /* With cloneRepositories, "Clone a repository" clones into <picked
    folder>/<name>; the sidecar answers the checkout's row, on the branch the
    fresh checkout is on. A folder's inspect answers its row. */
@@ -56,6 +62,7 @@ vi.mock('../../api', () => ({
 
 vi.mock('../../../platform/host', () => ({
   host: platform,
+  factoryLaunch: launch,
   isElectron: platform.isElectron,
   isWeb: platform.isWeb,
 }));
@@ -107,6 +114,8 @@ describe('NewProjectModal folder selection', () => {
     platform.isWeb = false;
     platform.isMobileShell = false;
     orgMode.value = false;
+    launch.checkExtraFolders.mockReset();
+    launch.checkExtraFolders.mockResolvedValue([{ kind: 'clear' }]);
   });
 
   it('says the Location is fixed only once a folder is picked, and Clear takes the line away', async () => {
@@ -383,6 +392,69 @@ describe('NewProjectModal folder selection', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  /* The server refuses a Location with a 400 that names why in
+     X-MindsHub-Error-Code and the resolved folder in X-MindsHub-Error-Folder;
+     api.js puts both on the error it throws. */
+  const refused = (code, folder, detail = 'Refused in English.') => Object.assign(new Error(detail), {
+    status: 400, code: null, header_code: code, header_folder: folder,
+  });
+
+  it.each([
+    ['location_agent_config', '/Users/me', 'Cowork can’t use /Users/me as this project’s Location. It is, holds or sits inside a folder with your agents’ settings or keys, such as ~/.ssh or ~/.claude, and a project’s agents edit files in its Location without asking. Choose another folder.'],
+    ['location_cowork_data', '/Users/me/.anton', 'Cowork can’t use /Users/me/.anton as this project’s Location. It is, holds or sits inside a folder where Cowork keeps its own data and keys, such as ~/.anton. Choose another folder.'],
+    ['location_project_folder', '/Users/me/Projects/billing', 'Cowork can’t use /Users/me/Projects/billing as this project’s Location. It is, holds or sits inside another project’s folder or extra folder, and two projects’ agents would edit the same files. Choose another folder.'],
+  ])('names the refused folder and says why for %s', async (code, folder, message) => {
+    api.createProject.mockRejectedValue(refused(code, folder));
+    const { onClose, onCreated } = open();
+    fireEvent.click(screen.getByRole('button', { name: CHOOSE }));
+    await waitFor(() => screen.getByText('/Users/me/Documents/notes'));
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.queryByText('Refused in English.')).toBeNull();
+    expect(onCreated).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('names the picked folder when a Location refusal carries no folder', async () => {
+    api.createProject.mockRejectedValue(refused('location_cowork_data', null));
+    open();
+    fireEvent.click(screen.getByRole('button', { name: CHOOSE }));
+    await waitFor(() => screen.getByText('/Users/me/Documents/notes'));
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    expect(await screen.findByText(/^Cowork can’t use \/Users\/me\/Documents\/notes as this project’s Location\./)).toBeInTheDocument();
+  });
+
+  it('shows the server’s text for any other 400', async () => {
+    api.createProject.mockRejectedValue(refused('some_future_reason', '/Users/me', 'A reason this dialog predates.'));
+    open();
+    fireEvent.click(screen.getByRole('button', { name: CHOOSE }));
+    await waitFor(() => screen.getByText('/Users/me/Documents/notes'));
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    expect(await screen.findByText('A reason this dialog predates.')).toBeInTheDocument();
+    expect(screen.queryByText(/as this project’s Location/)).toBeNull();
+  });
+
+  it('keeps the folder picked after a Location refusal, so the next Create sends it again', async () => {
+    api.createProject.mockRejectedValueOnce(refused('location_agent_config', '/Users/me/Documents/notes'));
+    const { onCreated } = open();
+    fireEvent.click(screen.getByRole('button', { name: CHOOSE }));
+    await waitFor(() => screen.getByText('/Users/me/Documents/notes'));
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await screen.findByText(/^Cowork can’t use \/Users\/me\/Documents\/notes as this project’s Location\./);
+
+    expect(screen.getByTitle('/Users/me/Documents/notes')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Change folder' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: CHOOSE })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    expect(api.createProject).toHaveBeenCalledTimes(2);
+    expect(api.createProject).toHaveBeenLastCalledWith('billing', '/Users/me/Documents/notes');
+  });
+
   it('offers the desktop app in the browser instead of a folder picker', async () => {
     platform.isElectron = false;
     platform.isWeb = true;
@@ -415,5 +487,32 @@ describe('NewProjectModal folder selection', () => {
     orgMode.value = true;
     open();
     expect(screen.queryByRole('button', { name: CHOOSE })).toBeNull();
+  });
+
+  it('refuses a folder the desktop finds is an agent config folder, before any create', async () => {
+    launch.checkExtraFolders.mockResolvedValueOnce([{ kind: 'config_folder' }]);
+    platform.pickCodeFolder.mockResolvedValueOnce({ ok: true, path: '/Users/me/claude-home' });
+    open();
+    fireEvent.click(screen.getByRole('button', { name: CHOOSE }));
+    await waitFor(() => screen.getByText('/Users/me/claude-home'));
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    await waitFor(() => screen.getByText(/Cowork can’t use \/Users\/me\/claude-home as this project’s Location\. It is, holds or sits inside a folder with your agents’ settings or keys/));
+    expect(launch.checkExtraFolders).toHaveBeenCalledWith(['/Users/me/claude-home']);
+    expect(api.createProject).not.toHaveBeenCalled();
+    expect(screen.getByText('/Users/me/claude-home')).toBeTruthy();
+  });
+
+  it.each([
+    ['a folder a config folder only links to', () => launch.checkExtraFolders.mockResolvedValueOnce([{ kind: 'links', links: [] }])],
+    ['a desktop check that fails', () => launch.checkExtraFolders.mockRejectedValueOnce(new Error('no shell'))],
+  ])('still creates with %s, leaving the refusal to the sidecar', async (_case, arrange) => {
+    arrange();
+    const first = open();
+    fireEvent.click(screen.getByRole('button', { name: CHOOSE }));
+    await waitFor(() => screen.getByText('/Users/me/Documents/notes'));
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(first.onCreated).toHaveBeenCalled());
+    expect(api.createProject).toHaveBeenCalledWith('billing', '/Users/me/Documents/notes');
   });
 });

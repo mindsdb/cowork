@@ -930,6 +930,11 @@
     "locationHelpDefault": "Standardmäßig erstellt Cowork einen neuen Ordner für das Projekt.",
     "changeFolder": "Ordner ändern",
     "useExistingFolder": "Vorhandenen Ordner verwenden",
+    "locationRefused": {
+      "location_agent_config": "Cowork kann {folder} nicht als Speicherort dieses Projekts verwenden. Der Ordner ist, enthält oder liegt in einem Ordner mit den Einstellungen oder Schlüsseln Ihrer Agenten, etwa ~/.ssh oder ~/.claude, und die Agenten eines Projekts bearbeiten Dateien in seinem Speicherort ohne Nachfrage. Wählen Sie einen anderen Ordner.",
+      "location_cowork_data": "Cowork kann {folder} nicht als Speicherort dieses Projekts verwenden. Der Ordner ist, enthält oder liegt in einem Ordner, in dem Cowork seine eigenen Daten und Schlüssel speichert, etwa ~/.anton. Wählen Sie einen anderen Ordner.",
+      "location_project_folder": "Cowork kann {folder} nicht als Speicherort dieses Projekts verwenden. Der Ordner ist, enthält oder liegt im Ordner oder in einem zusätzlichen Ordner eines anderen Projekts, und die Agenten beider Projekte würden dieselben Dateien bearbeiten. Wählen Sie einen anderen Ordner."
+    },
     "clear": "Zurücksetzen",
     "filesLabel": "Dateien",
     "optional": "(optional)",

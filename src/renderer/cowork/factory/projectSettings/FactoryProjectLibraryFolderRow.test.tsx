@@ -5,8 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 
 import {
   FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH,
-  type LibraryFolderLimit, type LibraryFolderRefusal, type LibraryFolderRun, type LibraryFolderRunKind, type LibraryFolderRunPhase,
-  type ProjectLibraryFolder, type ProjectLibraryFolderListing, type ProjectPageFileOffer,
+  LIBRARY_SKIP_REASONS, type LibraryFolderLimit, type LibraryFolderRefusal, type LibraryFolderRun, type LibraryFolderRunKind,
+  type LibraryFolderRunPhase, type LibrarySkipReason, type ProjectLibraryFolder, type ProjectLibraryFolderListing,
+  type ProjectPageFileOffer, type SkippedFile,
 } from '../../../../shared/factory-contract';
 
 const { pickCodeFolder, checkLibraryFolder } = vi.hoisted(() => ({ pickCodeFolder: vi.fn(), checkLibraryFolder: vi.fn() }));
@@ -79,7 +80,7 @@ const SAVED = setting({ folder: PICKED, saved_at: '2026-12-09T20:00:00Z', listed
 /* The sidecar gives each run a number, in the order they start. */
 let lastRunId = 100;
 const nextRunId = () => ++lastRunId;
-const NO_COUNTS = { found: 0, done: 0, listed: 0, unlisted_files: 0, unread_folders: 0 };
+const NO_COUNTS = { found: 0, done: 0, listed: 0, unlisted_files: 0, unread_folders: 0, skipped_files: [] };
 /* A run as the folder's GET, the Save and the Look answer it. */
 const findingRun = (id: number, found: number, kind: LibraryFolderRunKind = 'save'): LibraryFolderRun =>
   ({ ...NO_COUNTS, id, kind, found, phase: 'finding', total: null, failed_in: null, reason: null });
@@ -87,9 +88,9 @@ const listingRun = (id: number, done: number, total: number, kind: LibraryFolder
   ({ ...NO_COUNTS, id, kind, found: total, done, listed: done, phase: 'listing', total, failed_in: null, reason: null });
 const watchesRun = (id: number, total: number): LibraryFolderRun =>
   ({ ...NO_COUNTS, id, kind: 'save', found: total, done: total, listed: total, phase: 'watches', total, failed_in: null, reason: null });
-const listedRun = (id: number, listed: number, { kind = 'save', ...skipped }: {
-  kind?: LibraryFolderRunKind; unlisted_files?: number; unread_folders?: number;
-} = {}): LibraryFolderRun =>
+/* What a listing skipped, as a run that ended carries it. */
+interface Skipped { unlisted_files?: number; unread_folders?: number; skipped_files?: readonly SkippedFile[] }
+const listedRun = (id: number, listed: number, { kind = 'save', ...skipped }: { kind?: LibraryFolderRunKind } & Skipped = {}): LibraryFolderRun =>
   ({ ...NO_COUNTS, ...skipped, id, kind, found: listed, done: listed, listed, phase: 'listed', total: listed, failed_in: null, reason: null });
 const failedRun = (id: number, { kind = 'save', failedIn, listed, total, reason }: {
   kind?: LibraryFolderRunKind; failedIn: LibraryFolderRunPhase; listed: number; total: number | null; reason: LibraryFolderRefusal | null;
@@ -97,14 +98,14 @@ const failedRun = (id: number, { kind = 'save', failedIn, listed, total, reason 
   ({ ...NO_COUNTS, id, kind, found: total ?? 0, done: listed, listed, phase: 'failed', total, failed_in: failedIn, reason });
 
 /* A Look's answer: the saved folder with the Look's own run, which ended
-   having listed `listed` files and skipped what `changes` counts. */
+   having listed `listed` files and skipped what `changes` counts and names. */
 const listing = (listed: number, changes: Partial<ProjectLibraryFolderListing> = {}): ProjectLibraryFolderListing => {
-  const answer = { ...SAVED, unlisted_files: 0, unread_folders: 0, ...changes, listed };
-  const { unlisted_files, unread_folders } = answer;
-  return { ...answer, run: answer.run ?? listedRun(nextRunId(), listed, { kind: 'look', unlisted_files, unread_folders }) };
+  const answer = { ...SAVED, unlisted_files: 0, unread_folders: 0, skipped_files: [], ...changes, listed };
+  const { unlisted_files, unread_folders, skipped_files } = answer;
+  return { ...answer, run: answer.run ?? listedRun(nextRunId(), listed, { kind: 'look', unlisted_files, unread_folders, skipped_files }) };
 };
 /* A Save's answer whose run already ended, having listed `listed` files. */
-const savedAnswer = (listed: number, skipped: { unlisted_files?: number; unread_folders?: number } = {}): ProjectLibraryFolder =>
+const savedAnswer = (listed: number, skipped: Skipped = {}): ProjectLibraryFolder =>
   ({ ...SAVED, run: listedRun(nextRunId(), listed, skipped) });
 /* The setting with `run`, as the folder's GET answers while a run goes or after it ended. */
 const savedWith = (run: LibraryFolderRun): ProjectLibraryFolder => ({ ...SAVED, run });
@@ -802,6 +803,138 @@ describe('the Library folder row', () => {
     expect(look).toHaveAttribute('aria-disabled', 'true');
     await user.click(look);
     expect(sent).toHaveLength(1);
+  });
+});
+
+describe("the files a listing skipped", () => {
+  /* Each reason's text beside a skipped file's path. */
+  const REASONS: Record<LibrarySkipReason, string> = {
+    too_large: 'over 2 MB', not_utf8: 'isn’t UTF-8 text', unreadable: 'Cowork can’t read it', name: 'Cowork can’t use its name',
+  };
+  const TITLE = 'Markdown files Cowork didn’t list';
+  /* The first `count` skipped files, sorted by path, one reason after another. */
+  const skippedFiles = (count: number): SkippedFile[] => Array.from({ length: count }, (_, index) => ({
+    path: `notes/file-${index + 1}.md`, reason: LIBRARY_SKIP_REASONS[index % LIBRARY_SKIP_REASONS.length],
+  }));
+  const lineOf = (file: SkippedFile) => `${file.path} · ${REASONS[file.reason]}`;
+  const textsOf = (lines: HTMLElement[]) => lines.map((line) => line.textContent);
+
+  /* Draws the saved row, runs one Look whose answer is `answer`, and hands
+     back the row's live region once the Look's count shows. */
+  async function lookOnce(answer: object) {
+    sidecar({ get: () => Response.json(SAVED), post: () => Response.json(answer) });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
+    await user.click(await screen.findByRole('button', { name: 'Look for new files' }));
+    const region = screen.getByRole('status');
+    await waitFor(() => expect(region).toHaveTextContent(/^(Listed|No new files)/));
+    return { user, region };
+  }
+
+  it('draws no warning when the listing skipped no file', async () => {
+    const { region } = await lookOnce(listing(2));
+    expect(region).toHaveTextContent(/^Listed 2 new files\.$/);
+    expect(region.querySelector('svg')).toBeNull();
+    expect(within(region).queryByRole('listitem')).toBeNull();
+  });
+
+  it('names one skipped file under the count line, with its path as code and its reason, and offers no Show all', async () => {
+    const [file] = skippedFiles(1);
+    const { region } = await lookOnce(listing(0, { unlisted_files: 1, skipped_files: [file] }));
+    const count = within(region).getByText('1 Markdown file wasn’t listed:');
+    expect(count.closest('p')).toHaveClass('text-warning-text');
+    expect(count.closest('p')?.querySelector('svg')).toBeInTheDocument();
+    expect(region).not.toHaveTextContent('it isn’t UTF-8 text, it’s over');
+    expect(textsOf(within(region).getAllByRole('listitem'))).toEqual([lineOf(file)]);
+    expect(within(region).getByText(file.path).tagName).toBe('CODE');
+    expect(within(region).getByText(file.path)).toHaveClass('break-all', 'font-mono');
+    expect(screen.queryByRole('button', { name: /^Show all/ })).toBeNull();
+  });
+
+  it('names all three of three skipped files and offers no Show all', async () => {
+    const files = skippedFiles(3);
+    const { region } = await lookOnce(listing(0, { unlisted_files: 3, skipped_files: files }));
+    expect(within(region).getByText('3 Markdown files weren’t listed:')).toBeVisible();
+    expect(textsOf(within(region).getAllByRole('listitem'))).toEqual(files.map(lineOf));
+    expect(screen.queryByRole('button', { name: /^Show all/ })).toBeNull();
+  });
+
+  it('names the first three of four skipped files, and Show all opens a dialog that lists all four until Close', async () => {
+    const files = skippedFiles(4);
+    const { user, region } = await lookOnce(listing(0, { unlisted_files: 4, skipped_files: files }));
+    expect(textsOf(within(region).getAllByRole('listitem'))).toEqual(files.slice(0, 3).map(lineOf));
+    await user.click(screen.getByRole('button', { name: 'Show all 4' }));
+    const dialog = screen.getByRole('dialog', { name: TITLE });
+    expect(textsOf(within(dialog).getAllByRole('listitem'))).toEqual(files.map(lineOf));
+    for (const reason of LIBRARY_SKIP_REASONS) expect(within(dialog).getAllByText(REASONS[reason], { exact: false })).toHaveLength(1);
+    expect(dialog).not.toHaveTextContent(/more files? (isn|aren)’t shown/);
+    const close = within(dialog).getAllByRole('button', { name: 'Close' });
+    await user.click(close[close.length - 1]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it.each([
+    ['Esc', (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Escape}')],
+    ['the X', (user: ReturnType<typeof userEvent.setup>) => user.click(within(screen.getByRole('dialog')).getAllByRole('button', { name: 'Close' })[0])],
+  ])('closes the dialog on %s', async (_label, dismiss) => {
+    const { user } = await lookOnce(listing(0, { unlisted_files: 4, skipped_files: skippedFiles(4) }));
+    await user.click(screen.getByRole('button', { name: 'Show all 4' }));
+    expect(screen.getByRole('dialog', { name: TITLE })).toBeVisible();
+    await dismiss(user);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('says in the dialog how many more files the capped list leaves out', async () => {
+    const files = skippedFiles(2);
+    const { user, region } = await lookOnce(listing(0, { unlisted_files: 4_200, skipped_files: files }));
+    expect(within(region).getByText('4,200 Markdown files weren’t listed:')).toBeVisible();
+    expect(textsOf(within(region).getAllByRole('listitem'))).toEqual(files.map(lineOf));
+    await user.click(screen.getByRole('button', { name: 'Show all 4,200' }));
+    const dialog = screen.getByRole('dialog', { name: TITLE });
+    expect(textsOf(within(dialog).getAllByRole('listitem'))).toEqual(files.map(lineOf));
+    expect(within(dialog).getByText('4,198 more files aren’t shown.')).toBeVisible();
+  });
+
+  it("names the files a Save's run skipped, from the run once it ends, with Show all", async () => {
+    const files = skippedFiles(4);
+    let get: Route = () => Response.json(setting());
+    sidecar({ get: () => get(), patch: () => Response.json(savedWith(listingRun(40, 2, 10))) });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
+    await screen.findByText('Folder: Cowork’s data folder');
+    await pickFolder(user);
+    get = () => Response.json(savedWith(listedRun(40, 6, { unlisted_files: 4, skipped_files: files })));
+    await saveFolder(user);
+    const region = screen.getByRole('status');
+    await waitFor(() => expect(region).toHaveTextContent(/^Listed 6 new files\./));
+    expect(within(region).getByText('4 Markdown files weren’t listed:')).toBeVisible();
+    expect(textsOf(within(region).getAllByRole('listitem'))).toEqual(files.slice(0, 3).map(lineOf));
+    await user.click(screen.getByRole('button', { name: 'Show all 4' }));
+    expect(textsOf(within(screen.getByRole('dialog', { name: TITLE })).getAllByRole('listitem'))).toEqual(files.map(lineOf));
+  });
+
+  it("keeps the full sentence for a listing that counts skipped files and names none", async () => {
+    const { region } = await lookOnce(listing(0, { unlisted_files: 2 }));
+    expect(within(region).getByText(
+      '2 Markdown files weren’t listed: they aren’t UTF-8 text, they’re over 2 MB, or Cowork can’t read them.')).toBeVisible();
+    expect(within(region).queryByRole('listitem')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Show all/ })).toBeNull();
+  });
+
+  it("keeps the count line and the folders line as the same elements when a later Look names the files", async () => {
+    let answer: object = listing(0, { unlisted_files: 4, unread_folders: 1 });
+    sidecar({ get: () => Response.json(SAVED), post: () => Response.json(answer) });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectName="auth" projectId="alpha" />);
+    await user.click(await screen.findByRole('button', { name: 'Look for new files' }));
+    const folders = (await screen.findByText('1 folder couldn’t be opened, so its files weren’t listed.')).closest('p');
+    const count = screen.getByText(/^4 Markdown files weren’t listed: they/).closest('p');
+
+    answer = listing(0, { unlisted_files: 4, unread_folders: 1, skipped_files: skippedFiles(4) });
+    await user.click(screen.getByRole('button', { name: 'Look for new files' }));
+    expect(await screen.findByRole('button', { name: 'Show all 4' })).toBeVisible();
+    expect(screen.getByText('4 Markdown files weren’t listed:').closest('p')).toBe(count);
+    expect(screen.getByText('1 folder couldn’t be opened, so its files weren’t listed.').closest('p')).toBe(folders);
   });
 });
 

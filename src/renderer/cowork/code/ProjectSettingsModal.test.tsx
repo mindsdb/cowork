@@ -687,7 +687,7 @@ describe('ProjectSettingsModal', () => {
       if (url.endsWith(libraryRoute) && method === 'PATCH') {
         return Response.json({ ...unsaved, folder: '/work/notes', saved_at: '2026-12-17T05:00:00Z', run: {
           id: 1, kind: 'save', phase: 'listed', found: 0, total: 0, done: 0, listed: 0, unlisted_files: 0, unread_folders: 0,
-          failed_in: null, reason: null,
+          skipped_files: [], failed_in: null, reason: null,
         } });
       }
       if (url.endsWith(extraRoute) && method === 'GET') return Response.json({ project_id: project.id, folders: [] });
@@ -740,8 +740,8 @@ describe('ProjectSettingsModal', () => {
     const planRoute = FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH.replace('{project_id}', project.id);
     const unsaved = unsavedLibraryFolder(project.id);
     const run = (done: number): ProjectLibraryFolder['run'] => (done === 0
-      ? { id: 5, kind: 'save', phase: 'finding', found: 1_200, total: null, done: 0, listed: 0, unlisted_files: 0, unread_folders: 0, failed_in: null, reason: null }
-      : { id: 5, kind: 'save', phase: 'listing', found: 3_200, total: 3_200, done, listed: done, unlisted_files: 0, unread_folders: 0, failed_in: null, reason: null });
+      ? { id: 5, kind: 'save', phase: 'finding', found: 1_200, total: null, done: 0, listed: 0, unlisted_files: 0, unread_folders: 0, skipped_files: [], failed_in: null, reason: null }
+      : { id: 5, kind: 'save', phase: 'listing', found: 3_200, total: 3_200, done, listed: done, unlisted_files: 0, unread_folders: 0, skipped_files: [], failed_in: null, reason: null });
     let library = unsaved;
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);

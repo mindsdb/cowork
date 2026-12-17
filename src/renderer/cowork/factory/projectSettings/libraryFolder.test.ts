@@ -23,9 +23,9 @@ const SETTING = {
 /* A Save's run as the sidecar answers it while it lists. */
 const LISTING_RUN = {
   id: 7, kind: 'save', phase: 'listing', found: 3_200, total: 3_200, done: 1_200, listed: 1_100, unlisted_files: 0, unread_folders: 0,
-  failed_in: null, reason: null,
+  skipped_files: [], failed_in: null, reason: null,
 };
-const COUNTS = { unlisted_files: 0, unread_folders: 0 };
+const COUNTS = { unlisted_files: 0, unread_folders: 0, skipped_files: [] };
 const OVER_LIMIT_AT = '2026-12-09T21:00:00Z';
 
 /* The sidecar's answer to every call, and each call as it was sent. */
@@ -72,10 +72,27 @@ describe("the Library folder's answers", () => {
 
   it('reads the files and folders a listing skipped, and 0 for each count an older sidecar leaves out', () => {
     expect(parseLibraryFolderListing({ ...SETTING, listed: 4, unlisted_files: 3, unread_folders: 1 }))
-      .toEqual({ ...SETTING, listed: 4, unlisted_files: 3, unread_folders: 1 });
-    expect(parseLibraryFolderListing({ ...SETTING, listed: 4 })).toEqual({ ...SETTING, listed: 4, unlisted_files: 0, unread_folders: 0 });
+      .toEqual({ ...SETTING, listed: 4, unlisted_files: 3, unread_folders: 1, skipped_files: [] });
+    expect(parseLibraryFolderListing({ ...SETTING, listed: 4 })).toEqual({ ...SETTING, listed: 4, ...COUNTS });
     expect(parseLibraryFolderListing({ ...SETTING, listed: 4, unread_folders: 2 }))
-      .toEqual({ ...SETTING, listed: 4, unlisted_files: 0, unread_folders: 2 });
+      .toEqual({ ...SETTING, listed: 4, ...COUNTS, unread_folders: 2 });
+  });
+
+  it('reads each skipped file with its reason, in the order the sidecar sorted them', () => {
+    const skipped = [
+      { path: 'a/huge.md', reason: 'too_large' }, { path: 'b.md', reason: 'not_utf8' },
+      { path: 'locked.md', reason: 'unreadable' }, { path: 'what?.md', reason: 'name' },
+    ];
+    expect(parseLibraryFolderListing({ ...SETTING, listed: 0, unlisted_files: 4_200, unread_folders: 0, skipped_files: skipped }))
+      .toEqual({ ...SETTING, listed: 0, unlisted_files: 4_200, unread_folders: 0, skipped_files: skipped });
+  });
+
+  it('drops a skipped file whose reason a newer sidecar added, and keeps the rest and the exact count', () => {
+    const answer = { ...SETTING, listed: 1, unlisted_files: 2, unread_folders: 0, skipped_files: [
+      { path: 'a.md', reason: 'quarantined' }, { path: 'b.md', reason: 'not_utf8' },
+    ] };
+    expect(parseLibraryFolderListing(answer))
+      .toEqual({ ...answer, skipped_files: [{ path: 'b.md', reason: 'not_utf8' }] });
   });
 
   it.each([
@@ -83,6 +100,13 @@ describe("the Library folder's answers", () => {
     ['a fractional unlisted count', { unlisted_files: 1.5 }],
     ['an unlisted count as text', { unlisted_files: '2' }],
     ['a null unread folder count', { unread_folders: null }],
+    ['skipped files that are not a list', { skipped_files: { path: 'a.md', reason: 'name' } }],
+    ['null skipped files', { skipped_files: null }],
+    ['a skipped file that is not an object', { skipped_files: ['a.md'] }],
+    ['a skipped file without its path', { skipped_files: [{ reason: 'name' }] }],
+    ['a skipped file with an empty path', { skipped_files: [{ path: '', reason: 'name' }] }],
+    ['a skipped file whose path is not text', { skipped_files: [{ path: 7, reason: 'name' }] }],
+    ['a skipped file without its reason', { skipped_files: [{ path: 'a.md' }] }],
   ])('refuses a listing with %s', (_label, counts) => {
     expect(() => parseLibraryFolderListing({ ...SETTING, listed: 0, ...counts })).toThrow(MalformedBody);
   });
@@ -119,7 +143,10 @@ describe("the Library folder's answers", () => {
   it('reads a run of each phase, and a setting that carries one', () => {
     const finding = { ...LISTING_RUN, phase: 'finding', total: null, done: 0, listed: 0 };
     const watches = { ...LISTING_RUN, phase: 'watches', done: 3_200, listed: 3_200 };
-    const listed = { ...LISTING_RUN, kind: 'look', phase: 'listed', done: 3_200, listed: 3_195, unlisted_files: 5, unread_folders: 1 };
+    const listed = {
+      ...LISTING_RUN, kind: 'look', phase: 'listed', done: 3_200, listed: 3_195, unlisted_files: 5, unread_folders: 1,
+      skipped_files: [{ path: 'a.md', reason: 'not_utf8' }, { path: 'b.md', reason: 'too_large' }],
+    };
     const listedNoTotal = { ...listed, kind: 'start', total: null };
     const failed = { ...LISTING_RUN, phase: 'failed', failed_in: 'listing', reason: 'library_folder_unreadable' };
     const failedUnnamed = { ...LISTING_RUN, phase: 'failed', total: null, failed_in: 'finding', reason: null };
@@ -131,12 +158,19 @@ describe("the Library folder's answers", () => {
       .toEqual([true, true, true, false, false]);
   });
 
+  it("drops a run's skipped file whose reason this build doesn't name, as a Look's answer does", () => {
+    const run = { ...LISTING_RUN, phase: 'listed', skipped_files: [{ path: 'a.md', reason: 'binary' }, { path: 'b.md', reason: 'name' }] };
+    expect(parseRun(run)).toEqual({ ...run, skipped_files: [{ path: 'b.md', reason: 'name' }] });
+  });
+
   it.each([
     ['a missing id', { ...LISTING_RUN, id: undefined }],
     ['a kind the contract does not name', { ...LISTING_RUN, kind: 'sync' }],
     ['a phase the contract does not name', { ...LISTING_RUN, phase: 'walking' }],
     ['a negative count', { ...LISTING_RUN, done: -1 }],
     ['a missing skipped count', { ...LISTING_RUN, unread_folders: undefined }],
+    ['no skipped files', { ...LISTING_RUN, skipped_files: undefined }],
+    ['a skipped file without its path', { ...LISTING_RUN, skipped_files: [{ reason: 'name' }] }],
     ['a total while it finds files', { ...LISTING_RUN, phase: 'finding' }],
     ['no total while it lists', { ...LISTING_RUN, total: null }],
     ['no total while it waits for the watches', { ...LISTING_RUN, phase: 'watches', total: null }],
@@ -290,7 +324,7 @@ describe("the Library folder's answers", () => {
     expect(await saveLibraryFolder({ projectId: id, folder: '/Users/me/notes', handOver }), 'the Save answers the setting with its run')
       .toEqual({ ...SETTING, run: LISTING_RUN });
     answer = () => Response.json({ ...SETTING, listed: 2, unlisted_files: 1 });
-    expect(await lookForNewFiles({ projectId: id })).toEqual({ ...SETTING, listed: 2, unlisted_files: 1, unread_folders: 0 });
+    expect(await lookForNewFiles({ projectId: id })).toEqual({ ...SETTING, listed: 2, ...COUNTS, unlisted_files: 1 });
     expect(sent).toEqual([
       { method: 'GET', url: folderUrl, body: undefined, contentType: null },
       { method: 'POST', url: planUrl, body: { folder: '/Users/me/notes' }, contentType: 'application/json' },

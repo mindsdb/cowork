@@ -54,7 +54,10 @@ const SAVED: ProjectLibraryFolder = { ...UNSAVED, folder: PICKED, saved_at: '202
    whose Save and Look answer a listing, reads it from `listed`. */
 const listed = (id: number, kind: 'save' | 'look') => ({
   ...SAVED, listed: 2, unlisted_files: 0, unread_folders: 0,
-  run: { id, kind, phase: 'listed', found: 2, total: 2, done: 2, listed: 2, unlisted_files: 0, unread_folders: 0, failed_in: null, reason: null },
+  run: {
+    id, kind, phase: 'listed', found: 2, total: 2, done: 2, listed: 2, unlisted_files: 0, unread_folders: 0, skipped_files: [],
+    failed_in: null, reason: null,
+  },
 });
 const SAVE_LISTED = listed(1, 'save');
 const LOOK_LISTED = listed(2, 'look');

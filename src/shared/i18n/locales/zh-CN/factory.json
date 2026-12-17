@@ -806,6 +806,20 @@
       "looking": "正在查找…",
       "listed": "{count, plural, =0 {没有新文件。} other {已列出 # 个新文件。}}",
       "unlistedFiles": "{count, plural, other {有 # 个 Markdown 文件未列出：它们不是 UTF-8 文本、超过 {limit} MB，或 Cowork 无法读取。}}",
+      "unlistedCount": "{count, plural, other {有 # 个 Markdown 文件未列出：}}",
+      "skipped": {
+        "file": "{path} · {reason}",
+        "reasons": {
+          "tooLarge": "超过 {limit} MB",
+          "notUtf8": "不是 UTF-8 文本",
+          "unreadable": "Cowork 无法读取",
+          "name": "Cowork 无法使用其名称"
+        },
+        "showAll": "显示全部 {count, number} 个",
+        "title": "Cowork 未列出的 Markdown 文件",
+        "more": "{count, plural, other {另有 # 个文件未显示。}}",
+        "close": "关闭"
+      },
       "unreadFolders": "{count, plural, other {有 # 个文件夹无法打开，因此其中的文件未列出。}}",
       "overLimit": "此文件夹现在有超过 {limit, number} 个 Markdown 文件，因此 Cowork 已停止列出新文件。",
       "overEntryLimit": "此文件夹现在有超过 {limit, number} 个文件和文件夹，因此 Cowork 已停止列出新文件。",

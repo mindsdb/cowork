@@ -57,6 +57,7 @@ exports[`IPC channel contract > locks the full channel map (a rename here is a b
   "FACTORY_CHAT_DRAFT_WRITE": "factory:chat-draft-write",
   "FACTORY_CLI_VERSIONS": "factory:cli-versions",
   "FACTORY_CODEX_MODELS": "factory:codex-models",
+  "FACTORY_COORDINATOR_BRING_LOG": "factory:coordinator-bring-log",
   "FACTORY_COORDINATOR_LIFECYCLE": "factory:coordinator-lifecycle",
   "FACTORY_COORDINATOR_PROMPT": "factory:coordinator-prompt",
   "FACTORY_COORDINATOR_REPLACE": "factory:coordinator-replace",

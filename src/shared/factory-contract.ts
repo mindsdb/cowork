@@ -1789,9 +1789,9 @@ export const RECORDS_DELETE_CLEANUP_FAILED = 'records_delete_cleanup_failed';
 /* Mirrored in cowork-server's cowork/factory/contract.py. The response header
    that names a refusal's code: Code's routes and the worktree reacquire route
    answer ENGINE_RECORDS_DELETED in it, and both records routes answer
-   RECORDS_DELETE_CLEANUP_FAILED in it. The app's own Code client,
-   src/renderer/cowork/code/api.ts, reads the same header by its literal
-   name. */
+   RECORDS_DELETE_CLEANUP_FAILED in it. The renderer's readErrorHeaders
+   (src/renderer/cowork/lib/httpRefusal.js) reads it for Code's client and
+   for the refusals api.js throws. */
 export const ERROR_CODE_HEADER = 'X-MindsHub-Error-Code';
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. The response
@@ -1799,9 +1799,9 @@ export const ERROR_CODE_HEADER = 'X-MindsHub-Error-Code';
    header carries only Latin-1: the sidecar encodes it as `_reason_headers`
    in cowork/api/v1/endpoints/coding.py does, with quote(folder, safe="").
    Save's 422 and the go check's and the relaunch's 409
-   extra_folder_unavailable carry it. Code's client
-   (src/renderer/cowork/code/api.ts) reads the same header by its literal
-   name. */
+   extra_folder_unavailable carry it. The renderer's readErrorHeaders
+   (src/renderer/cowork/lib/httpRefusal.js) reads it for Code's client and
+   for the refusals api.js throws. */
 export const ERROR_FOLDER_HEADER = 'X-MindsHub-Error-Folder';
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. The response
@@ -2155,7 +2155,7 @@ export function isLibraryCreatePath(path: string): boolean {
  * hands over the ones the person picks. Desktop main adds
  * FACTORY_SIGNED_IN_HEADER to the PATCH and both POSTs
  * (src/main/server-token-listener.ts). The limits, the
- * over-limit kinds and the refusal codes are mirrored under the same names in
+ * over-limit kinds, the skip reasons and the refusal codes are mirrored under the same names in
  * cowork-server's cowork/factory/contract.py, and the routes in its Factory
  * router; factory-contract.test.ts pins them against the paired sidecar.
  */
@@ -2182,6 +2182,23 @@ export const LIBRARY_FOLDER_LIMITS = [
   'entries',
 ] as const;
 export type LibraryFolderLimit = (typeof LIBRARY_FOLDER_LIMITS)[number];
+
+/* Why a listing skipped a Markdown file, the sidecar's LibrarySkipReason. */
+export const LIBRARY_SKIP_REASONS = [
+  /* Over LIBRARY_MAX_BODY_BYTES. */
+  'too_large',
+  /* Not valid UTF-8 text. */
+  'not_utf8',
+  /* The sidecar couldn't open or read it. */
+  'unreadable',
+  /* A name a page can't hold. */
+  'name',
+] as const;
+export type LibrarySkipReason = (typeof LIBRARY_SKIP_REASONS)[number];
+
+/* The most skipped files a listing's answer names. `unlisted_files` still
+   counts every one, so it can be larger than the list. */
+export const LIBRARY_SKIPPED_FILES_LIMIT = 1000;
 
 /* Why the sidecar refused to save a Library folder, or to list it. Each is a
    409 whose detail is `{ error: <code>, ...extras }` (LibraryFolderRefused). */
@@ -2351,8 +2368,10 @@ export type LibraryFolderRunPhase = (typeof LIBRARY_FOLDER_RUN_PHASES)[number];
    in the order they start. `found` counts the Markdown files the walk found
    so far, `done` the files of `total` the listing has read, and `listed` the
    pages it wrote; a failed run counts only the pages its writes committed.
-   `unlisted_files` and `unread_folders` are set once the run ends, as
-   ProjectLibraryFolderListing names them. */
+   `done` counts every file the listing took up, read, skipped or gone, so it
+   reaches `total`. `unlisted_files`, `unread_folders` and `skipped_files` are
+   set once the run ends, as ProjectLibraryFolderListing names them, and
+   `skipped_files` is empty while it goes. */
 interface LibraryFolderRunCounts {
   readonly id: number;
   readonly kind: LibraryFolderRunKind;
@@ -2361,6 +2380,7 @@ interface LibraryFolderRunCounts {
   readonly listed: number;
   readonly unlisted_files: number;
   readonly unread_folders: number;
+  readonly skipped_files: readonly SkippedFile[];
 }
 
 /* A run over the project's Library folder, the sidecar's LibraryFolderRun in
@@ -2456,11 +2476,21 @@ export interface ProjectLibraryFolderPlan {
    LIBRARY_MAX_BODY_BYTES, a name a page can't hold, or unreadable.
    `unread_folders` counts the folders below the Library folder the sidecar
    couldn't open. A sidecar older than the two counts leaves them out, and the
-   desktop reads them as 0. */
+   desktop reads them as 0. `skipped_files` names the skipped files, sorted
+   by path, at most LIBRARY_SKIPPED_FILES_LIMIT of them. A sidecar older than
+   the list leaves it out, and the desktop reads it as empty. */
 export interface ProjectLibraryFolderListing extends ProjectLibraryFolder {
   readonly listed: number;
   readonly unlisted_files: number;
   readonly unread_folders: number;
+  readonly skipped_files: readonly SkippedFile[];
+}
+
+/* A Markdown file a listing skipped, the sidecar's SkippedFile: its path
+   relative to the Library folder and why it wasn't listed. */
+export interface SkippedFile {
+  readonly path: string;
+  readonly reason: LibrarySkipReason;
 }
 
 /*
@@ -4780,6 +4810,10 @@ export interface FactoryCoordinatorSession {
   readonly harness: HostedHarness;
   /* The registered Claude process's payer. Earlier sidecars omit it. */
   readonly launch_mode?: 'own_login' | 'mindshub' | null;
+  /* True while the coordinator is `stopped` and the user chose Leave it
+     stopped on this stop's Restart card, so entering Factory or picking the
+     project leaves it stopped. False in any other state. */
+  readonly left_stopped: boolean;
 }
 
 /* Mirrored in cowork-server's cowork/factory/coordinator.py.

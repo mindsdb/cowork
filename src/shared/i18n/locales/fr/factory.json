@@ -806,6 +806,20 @@
       "looking": "Recherche…",
       "listed": "{count, plural, =0 {Aucun nouveau fichier.} one {# nouveau fichier listé.} other {# nouveaux fichiers listés.}}",
       "unlistedFiles": "{count, plural, one {# fichier Markdown n’a pas été listé : ce n’est pas du texte UTF-8, il dépasse {limit} MB ou Cowork ne peut pas le lire.} other {# fichiers Markdown n’ont pas été listés : ce n’est pas du texte UTF-8, ils dépassent {limit} MB ou Cowork ne peut pas les lire.}}",
+      "unlistedCount": "{count, plural, one {# fichier Markdown n’a pas été listé :} other {# fichiers Markdown n’ont pas été listés :}}",
+      "skipped": {
+        "file": "{path} · {reason}",
+        "reasons": {
+          "tooLarge": "dépasse {limit} MB",
+          "notUtf8": "n’est pas du texte UTF-8",
+          "unreadable": "Cowork ne peut pas le lire",
+          "name": "Cowork ne peut pas utiliser son nom"
+        },
+        "showAll": "Tout afficher ({count, number})",
+        "title": "Fichiers Markdown que Cowork n’a pas listés",
+        "more": "{count, plural, one {# autre fichier n’est pas affiché.} other {# autres fichiers ne sont pas affichés.}}",
+        "close": "Fermer"
+      },
       "unreadFolders": "{count, plural, one {# dossier n’a pas pu être ouvert, ses fichiers n’ont donc pas été listés.} other {# dossiers n’ont pas pu être ouverts, leurs fichiers n’ont donc pas été listés.}}",
       "overLimit": "Ce dossier contient désormais plus de {limit, number} fichiers Markdown, Cowork a donc cessé d’en lister de nouveaux.",
       "overEntryLimit": "Ce dossier contient désormais plus de {limit, number} fichiers et dossiers, Cowork a donc cessé d’en lister de nouveaux.",

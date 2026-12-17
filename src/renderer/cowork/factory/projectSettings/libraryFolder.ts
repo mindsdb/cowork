@@ -1,11 +1,11 @@
 import { authFetch } from '../../api';
 import {
   FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH,
-  LIBRARY_FOLDER_CLASH_KINDS, LIBRARY_FOLDER_LIMITS, LIBRARY_FOLDER_REFUSALS, LIBRARY_FOLDER_RUN_KINDS, LIBRARY_FOLDER_RUN_PHASES,
-  LIBRARY_PAGE_ID_PATTERN, PROJECT_PAGE_KINDS, type LibraryFolderRefused, type LibraryFolderRun,
-  type ProjectLibraryFolder, type ProjectLibraryFolderListing, type ProjectLibraryFolderPlan,
+  isOneOf, LIBRARY_FOLDER_CLASH_KINDS, LIBRARY_FOLDER_LIMITS, LIBRARY_FOLDER_REFUSALS, LIBRARY_FOLDER_RUN_KINDS,
+  LIBRARY_FOLDER_RUN_PHASES, LIBRARY_PAGE_ID_PATTERN, LIBRARY_SKIP_REASONS, PROJECT_PAGE_KINDS, type LibraryFolderRefused,
+  type LibraryFolderRun, type ProjectLibraryFolder, type ProjectLibraryFolderListing, type ProjectLibraryFolderPlan,
   type ProjectLibraryFolderPlanRequest, type ProjectLibraryFolderSave, type ProjectPageFile, type ProjectPageFileOffer,
-  type ProjectPageHandOver,
+  type ProjectPageHandOver, type SkippedFile,
 } from '../../../../shared/factory-contract';
 import { factoryRouteUrl } from '../factoryRead';
 import { count, MalformedBody, oneOf, record, text } from '../health/parseHelpers';
@@ -89,6 +89,7 @@ export function parseRun(body: unknown): LibraryFolderRun {
     listed: count(fields.listed),
     unlisted_files: count(fields.unlisted_files),
     unread_folders: count(fields.unread_folders),
+    skipped_files: skippedFileList(fields.skipped_files),
   };
   const phase = oneOf(LIBRARY_FOLDER_RUN_PHASES, fields.phase);
   const total = fields.total === null ? null : count(fields.total);
@@ -133,6 +134,24 @@ export function parseLibraryFolder(body: unknown): ProjectLibraryFolder {
   };
 }
 
+/* The files a listing skipped, each with its reason. An entry whose reason
+   this build doesn't name, from a newer sidecar, is dropped rather than
+   failing the answer; `unlisted_files` still counts it. */
+function skippedFileList(value: unknown): readonly SkippedFile[] {
+  return list(value).flatMap((entry) => {
+    const fields = record(entry);
+    const path = text(fields.path);
+    const reason = text(fields.reason);
+    return isOneOf(LIBRARY_SKIP_REASONS, reason) ? [{ path, reason }] : [];
+  });
+}
+
+/* A Look's skipped files. A sidecar older than the list leaves it out, read
+   as empty. */
+function skippedFiles(value: unknown): readonly SkippedFile[] {
+  return value === undefined ? [] : skippedFileList(value);
+}
+
 export function parseLibraryFolderListing(body: unknown): ProjectLibraryFolderListing {
   const fields = record(body);
   return {
@@ -140,6 +159,7 @@ export function parseLibraryFolderListing(body: unknown): ProjectLibraryFolderLi
     listed: count(fields.listed),
     unlisted_files: optionalCount(fields.unlisted_files),
     unread_folders: optionalCount(fields.unread_folders),
+    skipped_files: skippedFiles(fields.skipped_files),
   };
 }
 
