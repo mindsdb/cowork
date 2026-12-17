@@ -1,0 +1,1 @@
+A Library folder Save takes a folder that is the project's own Location, sits inside it or holds it, so `library_folder_project_folder` never sends `folder_kind` `location` with `this_project` true. Install the server before the desktop, which reads that refusal as malformed.

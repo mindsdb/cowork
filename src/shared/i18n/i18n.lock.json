@@ -152523,40 +152523,6 @@
       "text": "54b6d1189bc9"
     }
   },
-  "factory:projectSettings.libraryFolder.refusals.clash.thisLocation": {
-    "de": {
-      "from": "d14432050dd8",
-      "text": "44bef0d02960"
-    },
-    "es": {
-      "from": "d14432050dd8",
-      "text": "35ba05d9a633"
-    },
-    "fr": {
-      "from": "d14432050dd8",
-      "text": "a127fe881cc5"
-    },
-    "it": {
-      "from": "d14432050dd8",
-      "text": "f47e068eff5c"
-    },
-    "ja": {
-      "from": "d14432050dd8",
-      "text": "cd8848942f10"
-    },
-    "ko": {
-      "from": "d14432050dd8",
-      "text": "2f15fa25bb47"
-    },
-    "pt-BR": {
-      "from": "d14432050dd8",
-      "text": "820bde58fb9a"
-    },
-    "zh-CN": {
-      "from": "d14432050dd8",
-      "text": "53eca0d84ef8"
-    }
-  },
   "factory:projectSettings.libraryFolder.refusals.clash.thisRepository": {
     "de": {
       "from": "3be596701b5d",
