@@ -402,7 +402,8 @@
       "startOff": "Iniciar está desativado",
       "error": "Erro",
       "retry": "Tentar de novo",
-      "answer": "Responder"
+      "answer": "Responder",
+      "reviewSignOff": "Revisar e validar"
     },
     "details": {
       "handoff": "Passagem",

@@ -585,6 +585,9 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
      focus. */
   const focusPlanCard = useRef(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  /* Details opened from Plan's Review and sign off, so its Sign off takes
+     the focus as the popup opens. */
+  const [focusPrimary, setFocusPrimary] = useState(false);
   const [detailsTab, setDetailsTab] = useState<DetailsTab>('text');
   const [startState, setStartState] = useState<StartState | null>(null);
   const detailsContent = useKeptContent();
@@ -1009,8 +1012,13 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       else summaryButton.current?.focus();
     } else if (event.key === 'Enter' && (chordAnywhere ? answerChord(event, mac) : event.metaKey && !event.ctrlKey)
       && !event.altKey && !event.shiftKey && !event.repeat && canAnswer) {
+      /* The chord on the focused primary presses it here: Chromium on macOS
+         sends no keypress for a Cmd chord, so the button gets no click of its
+         own, and preventDefault keeps any other browser from adding one. */
+      const onPrimary = event.target instanceof HTMLButtonElement && card?.contains(event.target)
+        && event.target.getAttribute('aria-keyshortcuts') === actions.primary?.shortcut;
       if (actions.primary?.shortcut && !actions.primary.disabled
-        && (ask.kind === 'permission' || chordAnywhere || draftPr || event.target === card)) {
+        && (ask.kind === 'permission' || chordAnywhere || draftPr || event.target === card || onPrimary)) {
         event.preventDefault();
         event.stopPropagation();
         actions.primary?.onClick?.();
@@ -1525,22 +1533,37 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
        on the Before tab, and an answer's beside the answer. */
     function openDetails() {
       if (errorMessage !== null && !failedAnswer && proposalShown) setDetailsTab('checks');
+      setFocusPrimary(false);
       setDetailsOpen(true);
     }
+    /* Plan's Review and sign off opens Details on the draft with its Sign
+       off focused, and sends nothing itself. */
+    function reviewDraft() {
+      setFocusPrimary(true);
+      setDetailsOpen(true);
+    }
+    /* Details' Sign off, the action row's button that takes ⌘↵. */
+    const detailsPrimary = () => detailsContent.querySelector<HTMLElement>('.factory-ask-details__actions button[aria-keyshortcuts="Meta+Enter"]');
     /* A row carries the answers that need nothing typed: a question's fields,
        a send-back's note and Remember's rule wait in Details. A Claude Code
        agent's plan offers Approve plan, with the input the user typed in
        Details, and Keep planning waits in Details. Plan's draft offers no
        Sign off on its row: Sign off adds the whole draft to the work item's
-       description, so the user signs off in Details, where the draft shows. */
+       description, so its row's Review and sign off opens Details, where the
+       draft shows and Sign off waits. */
     const typed = pageQuestion || ask.kind === 'question';
     const planDraft = handoff?.kind === 'sign_off' && handoff.flow_agent === 'start_work';
     const showPrimary = !typed && !proposalShown && !planDraft;
+    /* The draft's Sign off is on in Details under the same conditions. */
+    const reviewSignOff = planDraft && open && !tabOnly && !ask.secret && Boolean(openedSeq);
     const showSecondary = !sendsBack && ask.kind !== 'question' && !hookPlan;
     /* A Claude Code agent's own question of one choice among a few takes a
        click on the row. Any other waits in Details, which the row's Answer
        opens, for its several picks, its typed answer and Send answer. */
     const answerable = hookQuestion && open && !tabOnly && !ask.secret && !ask.sent_at;
+    /* A Factory agent's question and a page's question take their answer in
+       Details alone, which the row's Answer opens. */
+    const answersInDetails = typed && !hookQuestion && open && !tabOnly && !ask.secret && !ask.sent_at;
     const [onlyQuestion] = ask.questions;
     const rowChoices = answerable && ask.questions.length === 1 && !onlyQuestion.multi_select
       && onlyQuestion.options.length > 0 && onlyQuestion.options.length <= ROW_CHOICES_MAX ? onlyQuestion.options : null;
@@ -1569,7 +1592,9 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
         <AskRowActions actions={actions} primary={showPrimary} secondary={showSecondary} describedBy={describedBy} />
         {rowChoices?.map(option => <Button key={option.label} size="sm" disabled={!canAnswer} title={option.description ?? undefined}
           aria-describedby={describedBy} onClick={() => void send({ answers: [{ index: 0, values: [optionValue(option)], text: null }] })}>{option.label}</Button>)}
-        {answerable && !rowChoices && <Button size="sm" variant="primary" aria-describedby={describedBy} onClick={openDetails}>{t('asks.rows.answer')}</Button>}
+        {((answerable && !rowChoices) || answersInDetails) && <Button size="sm" variant="primary" aria-describedby={describedBy} onClick={openDetails}>{t('asks.rows.answer')}</Button>}
+        {reviewSignOff && <Button size="sm" variant="primary" aria-keyshortcuts="Meta+Enter" aria-describedby={describedBy} onClick={reviewDraft}>
+          {t('asks.rows.reviewSignOff')}<kbd aria-hidden="true" className="ml-1 text-xs opacity-75">⌘↵</kbd></Button>}
         {showTerminal && <Button size="sm" onClick={() => onOpenTerminal(sessionId, ask.project_id)}>{t('asks.openTerminal')}</Button>}
         {showAgent && <Button size="sm" onClick={() => onOpenAgent(sessionId, ask.project_id)}>{t('asks.openAgent')}</Button>}
         {proposalShown && !startOff && <RowStartButton state={startState} content={detailsContent}
@@ -1588,6 +1613,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     function rowKey(event: KeyboardEvent<HTMLDivElement>) {
       if (!(hookPlan ? isRowKey(event, mac) : isRowStartKey(event))) return;
       if (proposalShown) { event.preventDefault(); clickKeptStart(detailsContent); }
+      else if (reviewSignOff) { event.preventDefault(); reviewDraft(); }
       else if (showPrimary && actions.primary?.shortcut && !actions.primary.disabled) { event.preventDefault(); actions.primary.onClick?.(); }
     }
     return <>
@@ -1602,7 +1628,7 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
       {untypedAlert && <div className="factory-ask-row__untyped">{untypedAlert}</div>}
       {!detailsOpen && <AskRowRefusal ask={ask} />}
       <AskDetails open={detailsOpen} onClose={() => setDetailsOpen(false)} title={headings.next ?? label} aside={suggester} subtitle={subtitle}
-        content={detailsContent}>
+        content={detailsContent} initialFocus={focusPrimary ? detailsPrimary : undefined}>
         <div role="presentation" className="contents" onKeyDown={keyDown}>
           <article ref={cardElement} className="factory-ask factory-ask--details" tabIndex={-1}>
             {tabs.length > 1 && <div role="tablist" className="factory-ask-details__tabs" aria-label={headings.next ?? label}>

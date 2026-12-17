@@ -402,7 +402,8 @@
       "startOff": "Avvia è disattivato",
       "error": "Errore",
       "retry": "Riprova",
-      "answer": "Rispondi"
+      "answer": "Rispondi",
+      "reviewSignOff": "Rivedi e dai il benestare"
     },
     "details": {
       "handoff": "Passaggio di consegne",

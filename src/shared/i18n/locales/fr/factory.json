@@ -402,7 +402,8 @@
       "startOff": "Démarrer est désactivé",
       "error": "Erreur",
       "retry": "Réessayer",
-      "answer": "Répondre"
+      "answer": "Répondre",
+      "reviewSignOff": "Relire et valider"
     },
     "details": {
       "handoff": "Passation",

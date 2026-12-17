@@ -177,3 +177,33 @@ describe('the answers each ask card offers', () => {
     expect(answers(fixtures[name])).toEqual(expected);
   });
 });
+
+/* The row of each open ask that is not an error carries one primary at
+   most, so the row says which button answers it. Plan's draft adds its own
+   case: its sign-off waits in Details, which its row's primary opens. */
+const planDraft: FactoryAsk = { ...base, kind: 'sign_off', grant: null, summary: '# Add retry to the sync job\n\nWrap the call.',
+  handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: false } };
+const pageQuestion: FactoryAsk = { ...fixtures.question, answerable_in: ['inbox'], page_id: 'pg_plan', line: 9, item_key: 'q1', page_title: 'Release plan' };
+
+describe("the primary on each open ask's row", () => {
+  it.each(Object.entries({ ...fixtures, planDraft, pageQuestion }).filter(([, ask]) => ask.state === 'open'))('%s has one primary at most', (_name, ask) => {
+    render(<FactoryAskCards layout="rows" asks={[ask]} workItemTitle={() => 'Add retry to the sync job'} onAnswer={vi.fn(async () => {})}
+      onOpenTerminal={vi.fn()} onOpenAgent={vi.fn()} />);
+    const row = document.querySelector<HTMLElement>('.factory-ask-row');
+    expect(row).not.toBeNull();
+    expect(row!.querySelectorAll('.btn.primary').length).toBeLessThanOrEqual(1);
+  });
+
+  it.each([
+    ['planDraft', planDraft, 'Review and sign off'],
+    ['signOff', fixtures.signOff, 'Sign off'],
+    ['question', fixtures.question, 'Answer'],
+    ['pageQuestion', pageQuestion, 'Answer'],
+    ['agentQuestion', fixtures.agentQuestion, 'Answer'],
+  ])('%s has its primary', (_name, ask, label) => {
+    render(<FactoryAskCards layout="rows" asks={[ask]} workItemTitle={() => 'Add retry to the sync job'} onAnswer={vi.fn(async () => {})}
+      onOpenTerminal={vi.fn()} onOpenAgent={vi.fn()} />);
+    const primary = document.querySelectorAll<HTMLElement>('.factory-ask-row .btn.primary');
+    expect([...primary].map(button => button.firstChild?.textContent)).toEqual([label]);
+  });
+});

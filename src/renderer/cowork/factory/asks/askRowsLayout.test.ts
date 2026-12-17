@@ -55,6 +55,17 @@ describe('the rows of open asks', () => {
     expect(declarations(asks, '.factory-ask-rows__list > * + *').get('border-top')).toBe('1px solid var(--surface-3)');
   });
 
+  it("draws a sign-off row's kind in the waiting text color, and every other kind muted", () => {
+    expect(declarations(asks, '.factory-ask-row__kind').get('color')).toBe('var(--ink-3)');
+    expect(declarations(asks, '.factory-ask-row[data-factory-ask-kind="sign_off"]:not([data-tone="error"]) .factory-ask-row__kind').get('color'))
+      .toBe('var(--warning-text)');
+    /* No other rule colors the kind, so nothing else can win over these two. */
+    expect([...asks.matchAll(/\n([^\n{]*\.factory-ask-row__kind[^\n{]*) \{[^}]*\bcolor:/g)].map(rule => rule[1])).toEqual([
+      '.factory-ask-row__kind',
+      '.factory-ask-row[data-factory-ask-kind="sign_off"]:not([data-tone="error"]) .factory-ask-row__kind',
+    ]);
+  });
+
   it('draws the count in amber over the dark theme rule for b', () => {
     expect(declarations(asks, '.factory-ask-rows .factory-ask-rows__head b').get('color')).toBe('var(--warning-text)');
   });

@@ -403,7 +403,8 @@
       "startOff": "Start is off",
       "error": "Error",
       "retry": "Retry",
-      "answer": "Answer"
+      "answer": "Answer",
+      "reviewSignOff": "Review and sign off"
     },
     "details": {
       "handoff": "Hand-off",
