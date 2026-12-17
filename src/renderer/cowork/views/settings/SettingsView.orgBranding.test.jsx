@@ -34,7 +34,7 @@ vi.mock('../../lib/analytics', () => ({ trackSettingsOpened: vi.fn(), trackSetti
 
 import { trackSettingsChanged } from '../../lib/analytics';
 import SettingsView, { APPEARANCE_ANCHORS } from './SettingsView';
-import { appearanceToSave, changedFields } from './OrgBrandingFields';
+import { appearanceToSave, changedFields, withoutAllowedStyle } from './OrgBrandingFields';
 import { navItemsForHost } from './settingsNavigation';
 import { stockBackground } from '../../../lib/stockThemeTokens';
 import { AUTH_IMAGE_HOST, parseOrgAppearance, parseOrgBranding, resolveLook, withBrandingDraft } from '../../../lib/orgBranding';
@@ -525,6 +525,36 @@ describe('Settings → Branding → Advanced: house style and allowed styles', (
     expect(within(screen.getByRole('list', { name: 'Allowed styles' })).getByText('All styles')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save branding' }));
     await waitFor(() => expect(api.updateOrgAppearance).toHaveBeenCalledWith({ allowed_styles: [] }));
+  });
+
+  it('offers only the allowed styles as the house style, and clears it when it stops being allowed', async () => {
+    const user = userEvent.setup();
+    api.fetchStyles.mockResolvedValue(CATALOG);
+    api.updateOrgAppearance.mockResolvedValue({ enabled: true, canEdit: true, appearance: {} });
+    renderSettings({
+      orgBranding: branding({ appearance: { houseStyle: 'editorial', allowedStyles: ['swiss', 'editorial'] } }),
+      hostedMindsHub: true,
+      section: 'branding',
+      onOrgBrandingSaved: vi.fn(),
+    });
+    await user.click(await screen.findByRole('button', { name: 'Advanced' }));
+    await user.click(screen.getByRole('combobox', { name: 'House style' }));
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['None', 'Swiss', 'Editorial']);
+    await user.keyboard('{Escape}');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Editorial' }));
+    expect(screen.getByRole('combobox', { name: 'House style' })).toHaveTextContent('None');
+    fireEvent.click(screen.getByRole('button', { name: 'Save branding' }));
+    await waitFor(() => expect(api.updateOrgAppearance).toHaveBeenCalledWith({ house_style: null, allowed_styles: ['swiss'] }));
+  });
+});
+
+describe('withoutAllowedStyle', () => {
+  it('clears the house style only when it leaves a list that no longer has it', () => {
+    const draft = { houseStyle: 'swiss', allowedStyles: ['swiss', 'editorial'] };
+    expect(withoutAllowedStyle(draft, 'swiss')).toEqual({ allowedStyles: ['editorial'], houseStyle: null });
+    expect(withoutAllowedStyle(draft, 'editorial')).toEqual({ allowedStyles: ['swiss'] });
+    // An empty list allows every style, the house style among them.
+    expect(withoutAllowedStyle({ houseStyle: 'swiss', allowedStyles: ['swiss'] }, 'swiss')).toEqual({ allowedStyles: [] });
   });
 });
 

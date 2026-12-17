@@ -35,6 +35,7 @@ import {
   GUIDELINES_MAX_LENGTH,
   CUSTOM_SIDEBAR_TITLE_MAX_LENGTH,
   appearancePayload,
+  ALLOWED_STYLES_MAX,
   companySidebarTitle,
   parseStyleCatalog,
 } from '../../../lib/orgBranding';
@@ -72,9 +73,9 @@ export function appearanceToSave(draft) {
   });
 }
 
-/** Same saved value? Lists (the allowed styles) compare by their items. */
+/** Same saved value? Compared as JSON, so a list (the allowed styles) compares by its items. */
 function sameValue(a, b) {
-  return Array.isArray(a) || Array.isArray(b) ? JSON.stringify(a) === JSON.stringify(b) : a === b;
+  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 /**
@@ -101,13 +102,13 @@ export function saveErrorMessage(err) {
 }
 
 /**
- * The catalog as Combobox groups, one per family in catalog order, leaving
- * out `exclude`. A slug the catalog no longer lists is named by its slug.
+ * The catalog as Combobox groups, one per family in catalog order, with only
+ * the styles `keep` takes.
  */
-export function styleGroups(styles, exclude = []) {
+function styleGroups(styles, keep) {
   const groups = [];
   for (const style of styles) {
-    if (exclude.includes(style.slug)) continue;
+    if (!keep(style.slug)) continue;
     const key = style.family || '';
     let group = groups.find((g) => g.key === key);
     if (!group) {
@@ -117,6 +118,23 @@ export function styleGroups(styles, exclude = []) {
     group.items.push({ value: style.slug, label: style.name, title: style.oneLine || undefined });
   }
   return groups;
+}
+
+/**
+ * The allowed styles without `slug`. Removing the house style from a
+ * non-empty list clears the house style too, since Anton could not use it.
+ */
+export function withoutAllowedStyle(draft, slug) {
+  const allowedStyles = (draft.allowedStyles ?? []).filter((s) => s !== slug);
+  return draft.houseStyle === slug && allowedStyles.length > 0 ? { allowedStyles, houseStyle: null } : { allowedStyles };
+}
+
+/**
+ * Whether the house style picker offers `slug`: every style while all are
+ * allowed, else only the allowed ones.
+ */
+export function offersHouseStyle(allowed, slug) {
+  return allowed.length === 0 || allowed.includes(slug);
 }
 
 function styleName(styles, slug) {
@@ -149,7 +167,7 @@ function StyleFields({ draft, edit, locked, sub }) {
           onValueChange={(v) => edit({ houseStyle: v || null })}
           groups={[
             { key: 'none', name: null, items: [{ value: '', label: t('branding.houseStyle.none') }] },
-            ...styleGroups(styles),
+            ...styleGroups(styles, (slug) => offersHouseStyle(allowed, slug)),
           ]}
           placeholder={t('branding.houseStyle.none')}
           searchPlaceholder={t('branding.styles.search')}
@@ -169,25 +187,26 @@ function StyleFields({ draft, edit, locked, sub }) {
                   <Badge size="lg">
                     {name}
                     {!locked && (
-                      <button
-                        type="button"
-                        onClick={() => edit({ allowedStyles: allowed.filter((s) => s !== slug) })}
+                      <Button
+                        icon
+                        size="xxs"
+                        variant="subtle"
                         aria-label={t('branding.allowedStyles.remove', { name })}
-                        className="inline-flex border-0 bg-transparent p-0 text-ink-4 hover:text-ink cursor-pointer"
+                        onClick={() => edit(withoutAllowedStyle(draft, slug))}
                       >
                         {Ico.close(12)}
-                      </button>
+                      </Button>
                     )}
                   </Badge>
                 </li>
               );
             })}
           </ul>
-          {!locked && (
+          {!locked && allowed.length < ALLOWED_STYLES_MAX && (
             <Combobox
               value={null}
               onValueChange={(v) => v && edit({ allowedStyles: [...allowed, v] })}
-              groups={styleGroups(styles, allowed)}
+              groups={styleGroups(styles, (slug) => !allowed.includes(slug))}
               placeholder={t('branding.allowedStyles.add')}
               searchPlaceholder={t('branding.styles.search')}
               ariaLabel={t('branding.allowedStyles.add')}

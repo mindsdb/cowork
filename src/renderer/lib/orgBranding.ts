@@ -98,9 +98,10 @@ export const ORG_NAME_MAX_LENGTH = 256;
 export const GUIDELINES_MAX_LENGTH = 8000;
 export const RADIUS_MIN = 0;
 export const RADIUS_MAX = 16;
-/** A style slug's longest length, and the most allowed styles (auth's limits). */
-export const STYLE_SLUG_MAX_LENGTH = 64;
-export const ALLOWED_STYLES_MAX = 85;
+/** A style slug's longest length (auth's limit). */
+const STYLE_SLUG_MAX_LENGTH = 64;
+/** The most allowed styles an org may save (auth's and cowork-server's limit). */
+export const ALLOWED_STYLES_MAX = 256;
 const STYLE_SLUG = /^[a-z0-9][a-z0-9-]*$/;
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -180,7 +181,10 @@ function styleSlugOrNull(value: unknown): string | null {
   return typeof value === 'string' && value.length <= STYLE_SLUG_MAX_LENGTH && STYLE_SLUG.test(value) ? value : null;
 }
 
-/** The well-formed slugs of a list, once each, in order; anything else is dropped. */
+/**
+ * The well-formed slugs of a list, once each, in order; anything else is
+ * dropped. The length is the server's to check: none is cut off here.
+ */
 function styleSlugs(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   const slugs: string[] = [];
@@ -188,7 +192,7 @@ function styleSlugs(value: unknown): string[] {
     const slug = styleSlugOrNull(item);
     if (slug && !slugs.includes(slug)) slugs.push(slug);
   }
-  return slugs.slice(0, ALLOWED_STYLES_MAX);
+  return slugs;
 }
 
 /** Checks each appearance field on its own; a bad one reads as unset. */
@@ -336,13 +340,11 @@ export function appearancePayload(appearance: OrgAppearance): Record<string, unk
 
 // ── The style catalog ────────────────────────────────────────────────
 
-/** One style of Anton's catalog, as `GET /api/v1/styles` lists it. */
-export interface StyleSummary {
+/** One style of Anton's catalog, as the Branding page shows it. */
+interface StyleSummary {
   slug: string;
   name: string;
   family: string;
-  tier: 'auto' | 'asked';
-  pageKinds: string[];
   oneLine: string;
 }
 
@@ -362,8 +364,6 @@ export function parseStyleCatalog(raw: unknown): StyleSummary[] {
       slug,
       name,
       family: typeof value.family === 'string' ? value.family.trim() : '',
-      tier: value.tier === 'asked' ? 'asked' : 'auto',
-      pageKinds: Array.isArray(value.page_kinds) ? value.page_kinds.filter((k): k is string => typeof k === 'string') : [],
       oneLine: typeof value.one_line === 'string' ? value.one_line.trim() : '',
     });
   }

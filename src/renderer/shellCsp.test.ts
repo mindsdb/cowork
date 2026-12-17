@@ -83,7 +83,7 @@ describe('shell CSP', () => {
   /*
    * A srcdoc preview's web fonts (pinned Fontsource packages) come from the
    * same CDN as its charts: the stylesheet in style-src and the font files it
-   * names in font-src (ENG-5494). That CDN, and no other host or scheme.
+   * names in font-src (ENG-5497). That CDN, and no other host or scheme.
    */
   it.each(WEB_PAGES)("lets previews in %s load web fonts from the chart CDN only", (_name, html) => {
     for (const name of ['style-src', 'font-src']) {

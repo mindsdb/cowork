@@ -176,6 +176,11 @@ describe('style fields', () => {
     expect(parseOrgAppearance({ houseStyle: 'a'.repeat(65) }).houseStyle).toBeNull();
     expect(parseOrgAppearance({})).toMatchObject({ houseStyle: null, allowedStyles: [] });
   });
+
+  it('keeps a long allowed list whole: the server checks its length', () => {
+    const slugs = Array.from({ length: 300 }, (_, i) => `style-${i}`);
+    expect(parseOrgAppearance({ allowedStyles: slugs }).allowedStyles).toEqual(slugs);
+  });
 });
 
 describe('parseStyleCatalog', () => {
@@ -187,8 +192,8 @@ describe('parseStyleCatalog', () => {
       'swiss',
       { slug: 'her', tier: 'asked' },
     ])).toEqual([
-      { slug: 'swiss', name: 'Swiss', family: 'Modernist', tier: 'auto', pageKinds: ['deck'], oneLine: 'Grid.' },
-      { slug: 'her', name: 'her', family: '', tier: 'asked', pageKinds: [], oneLine: '' },
+      { slug: 'swiss', name: 'Swiss', family: 'Modernist', oneLine: 'Grid.' },
+      { slug: 'her', name: 'her', family: '', oneLine: '' },
     ]);
   });
 

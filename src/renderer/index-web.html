@@ -36,7 +36,10 @@
          visual editor, the revision comparison, and every preview on a
          deployment that issues no draft links, self-hosted installs among
          them. anton's dashboards load Tailwind and ECharts from this host, so
-         without it their charts and styles render blank. It comes out when
+         without it their charts and styles render blank. style-src and
+         font-src name it for the catalog's web fonts (ENG-5738): a page loads
+         its style's pinned Fontsource stylesheet, with SRI, and the font
+         files it names from this host only. It comes out when
          nothing renders through srcdoc any more. Desktop navigates its
          preview frame to its loopback server, so index.html needs neither
          the CDN nor the artifact domain. -->
