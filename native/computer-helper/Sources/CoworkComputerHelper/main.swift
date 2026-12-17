@@ -23,6 +23,7 @@ final class Helper: @unchecked Sendable {
     private var stop = StopLatch()
     private var acting = false
     private var mainBusy = false
+    private var widgetFocused = false
     private var tables = ElementTableStore<AXNode>(capacity: 8)
 
     private let observeQueue = DispatchQueue(label: "cowork.observe")
@@ -33,6 +34,11 @@ final class Helper: @unchecked Sendable {
         capturer = Capturer(excludePids: Array(ownerPids) + [ProcessInfo.processInfo.processIdentifier])
         executor = Executor(ownerPids: ownerPids)
         executor.stopState = { [unowned self] in self.stopState }
+        executor.widgetFocused = { [unowned self] in
+            self.stateLock.lock()
+            defer { self.stateLock.unlock() }
+            return self.widgetFocused
+        }
         executor.tables = { [unowned self] in
             self.stateLock.lock()
             defer { self.stateLock.unlock() }
@@ -52,11 +58,25 @@ final class Helper: @unchecked Sendable {
         return acting || mainBusy
     }
 
-    func setStop(_ s: StopState) {
+    var busyActing: Bool {
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return acting
+    }
+
+    func setStop(_ s: StopState, announce: Bool = true) {
         stateLock.lock()
         let fresh = stop.set(s)
         stateLock.unlock()
-        if fresh { Out.event("stopped", ["reason": s.rawValue]) }
+        if fresh && announce { Out.event("stopped", ["reason": s.rawValue]) }
+    }
+
+    /// The tap, (re)installed if it is not running: Accessibility may have been
+    /// granted in System Settings since the last try. True when it runs.
+    @discardableResult
+    func ensureTap() -> Bool {
+        if Thread.isMainThread { return tap.install() }
+        return DispatchQueue.main.sync { tap.install() }
     }
 
     var permissions: [String: Any] {
@@ -109,7 +129,15 @@ final class Helper: @unchecked Sendable {
         let params = msg["params"] as? [String: Any] ?? [:]
         switch method {
         case "hello", "status":
+            ensureTap()
             Out.respond(id, status())
+        case "set_widget_focus":
+            stateLock.lock()
+            widgetFocused = params["focused"] as? Bool ?? false
+            stateLock.unlock()
+            Out.respond(id, [:])
+        case "last_injection":
+            Out.respond(id, ["at": executor.lastInjectedAt, "acting": busyActing])
         case "request_permission":
             let kind = params["kind"] as? String ?? ""
             DispatchQueue.main.async {
@@ -149,6 +177,7 @@ final class Helper: @unchecked Sendable {
             "permissions": permissions,
             "displays": Displays.all().map(Displays.json),
             "tap": tap.running,
+            "stop_controls": tap.running,
             "talk": hotkey != nil ? "hotkey" : tap.talk != nil ? "tap" : "none",
             "busy": busy,
         ]
@@ -165,6 +194,7 @@ final class Helper: @unchecked Sendable {
             stateLock.unlock()
             Out.respond(id, r)
         }
+        ensureTap()
         guard CGPreflightScreenCaptureAccess() else {
             Out.fail(id, "permission_missing", "Screen Recording is off for MindsHub Cowork.")
             return
@@ -190,8 +220,8 @@ final class Helper: @unchecked Sendable {
             "frontmost": front.map { ["app": $0.localizedName ?? "", "bundle": $0.bundleIdentifier ?? "", "pid": $0.processIdentifier] }.orNull,
             "frame": NSNull(), "elements": NSNull(), "pointer": NSNull(), "frames_held": NSNull(),
         ]
-        // With no frame yet, wait a little longer for the stream's first one.
-        let got = capturer.frame(afterSeq: afterSeq, timeout: afterSeq == nil ? max(timeout, 2) : timeout)
+        // After a (re)start the ring is empty: this waits, up to timeout_ms, for a frame taken since.
+        let got = capturer.frame(afterSeq: afterSeq, timeout: timeout)
         if let hold = capturer.holdState {
             result["frames_held"] = ["reason": hold.reason, "since": hold.since]
             respond(result)
@@ -204,7 +234,7 @@ final class Helper: @unchecked Sendable {
         let mapping = Mapping(shotW: frame.width, shotH: frame.height, display: frame.display)
         result["frame"] = [
             "seq": frame.seq, "captured_at": frame.capturedAt, "width": frame.width, "height": frame.height,
-            "display": frame.display.id, "changed": changed, "changed_rect": frame.changedRect.orNull,
+            "display": frame.display.id, "changed": changed, "capture": frame.capture, "changed_rect": frame.changedRect.orNull,
             "jpeg_b64": frame.jpeg.base64EncodedString(),
             "geometry": ["x": frame.display.x, "y": frame.display.y, "width_pt": frame.display.widthPt,
                          "height_pt": frame.display.heightPt, "scale": frame.display.scale],
@@ -230,10 +260,26 @@ final class Helper: @unchecked Sendable {
         respond(result)
     }
 
+    /// Waits for the act queue, then lets go of anything held. Never on the main thread.
+    func drainAndRelease() {
+        actQueue.sync { executor.releaseAll() }
+    }
+
     private func act(_ id: Any, _ p: [String: Any]) {
         let commands = p["commands"] as? [[String: Any]] ?? []
         let forbidden = (p["forbidden_rects"] as? [[Double]] ?? []).compactMap { r -> CGRect? in
             r.count == 4 ? CGRect(x: r[0], y: r[1], width: r[2], height: r[3]) : nil
+        }
+        // Without the tap, Esc twice and taking over could not stop the agent: it does not act.
+        guard ensureTap() else {
+            let results: [[String: Any]] = commands.indices.map { i in
+                i == 0
+                    ? ["i": i, "ok": false, "error": "permission_missing",
+                       "message": "Stop controls aren't ready: allow Accessibility for MindsHub Cowork so Esc twice can stop it."]
+                    : ["i": i, "ok": false, "error": "skipped"]
+            }
+            Out.respond(id, ["results": results, "stopped": NSNull(), "last_seq": capturer.latestSeq])
+            return
         }
         stateLock.lock()
         acting = true
@@ -280,12 +326,13 @@ Thread.detachNewThread {
         if line.isEmpty { continue }
         helper.handle(line)
     }
-    // stdin closed: Electron main is gone or stopped us.
-    DispatchQueue.main.async {
-        helper.executor.releaseAll()
-        ManualAccessibility.restoreAll()
-        exit(0)
-    }
+    // stdin closed: Electron main is gone or stopped us. A running batch is
+    // stopped, then held keys are let go on the act queue, after it, so the
+    // two never post at once.
+    helper.setStop(.stopRequest, announce: false)
+    helper.drainAndRelease()
+    ManualAccessibility.restoreAll()
+    exit(0)
 }
 Out.event("ready", helper.status())
 app.run()

@@ -19,6 +19,16 @@ final class Executor {
     /// Asked between events; non-nil stops the batch.
     var stopState: () -> StopState? = { nil }
     var tables: () -> ElementTableStore<AXNode> = { ElementTableStore() }
+    /// The widget's own field or pill has keyboard focus: keys and clicks would land in Cowork.
+    var widgetFocused: () -> Bool = { false }
+    /// When the last tagged event went out (seconds since 1970), for the confirm pill's self-input guard.
+    private let injectLock = NSLock()
+    private var lastInjected: Double = 0
+    var lastInjectedAt: Double {
+        injectLock.lock()
+        defer { injectLock.unlock() }
+        return lastInjected
+    }
 
     init(ownerPids: Set<pid_t>) { self.ownerPids = ownerPids }
 
@@ -76,9 +86,11 @@ final class Executor {
             try open(target)
             return ["via": "open", "observed": NSNull()]
         case .elPress(let n), .elFocus(let n), .elType(let n, _):
+            if case .elType = cmd { try requireWidgetUnfocused() }
             return try element(cmd, n: n, tableId: tableId, forbidden: forbidden)
         case .type(let text):
             try requirePosting()
+            try requireWidgetUnfocused()
             if ChordRefusal.typingRefused(held: held.keys) { throw Failure(code: "refused_chord", message: "Text is not typed while cmd or ctrl is held.") }
             try requireNotSelfFront()
             try post(EventPlanner.plan(.type(text: text)))
@@ -89,11 +101,13 @@ final class Executor {
                 throw Failure(code: "refused_chord", message: "That key combination locks, logs out or force-quits, so it is never sent.")
             }
             if keys.contains(where: Keys.unpostable.contains) { throw Failure(code: "bad_command", message: "That key cannot be pressed.") }
+            try requireWidgetUnfocused()
             try requireNotSelfFront()
             try post(EventPlanner.plan(cmd))
             return ["via": "hid-events", "observed": NSNull()]
         case .move, .click, .drag, .scroll:
             try requirePosting()
+            if case .move = cmd {} else { try requireWidgetUnfocused() }
             for (x, y) in cmd.points { try requireNotSelf(CGPoint(x: x, y: y), forbidden: forbidden) }
             try post(EventPlanner.plan(cmd))
             return ["via": "hid-events", "observed": NSNull()]
@@ -103,6 +117,12 @@ final class Executor {
     private func requirePosting() throws {
         guard AXIsProcessTrusted() else {
             throw Failure(code: "permission_missing", message: "Accessibility is off for MindsHub Cowork, so it can't click or type.")
+        }
+    }
+
+    private func requireWidgetUnfocused() throws {
+        if widgetFocused() {
+            throw Failure(code: "self_target", message: "The Cowork widget has the keyboard; nothing is typed or clicked until it lets go.")
         }
     }
 
@@ -147,6 +167,9 @@ final class Executor {
                 releaseAll()
                 throw Failure(code: "permission_missing", message: "The event could not be posted.")
             }
+            injectLock.lock()
+            lastInjected = epochNow()
+            injectLock.unlock()
             held.note(e)
         }
     }

@@ -50,7 +50,8 @@ public struct ObservedInput: Equatable, Sendable {
 /// What the person's input means for a running task (the contract's stop rules).
 ///
 /// - Our own tagged events are ignored.
-/// - Esc twice within 1 s: `.escape`, busy or not.
+/// - Esc twice within 1 s while busy: `.escape`. While idle nothing runs, so
+///   nothing is stopped and no stop is left pending for the next task.
 /// - While busy, a key down, a mouse down, a scroll, a changed modifier
 ///   state, or 3 mouse moves within 0.25 s: `.userInput`.
 /// - A flagsChanged that leaves the modifier state as it was changes nothing
@@ -74,8 +75,9 @@ public struct InputArbiter: Sendable {
             if unchanged { return .ignore }
         }
         if e.kind == .keyDown, e.keyCode == Keys.escapeKeyCode {
-            if killSwitch.onEscape(at: e.time) { return .escape }
-            return busy ? .userInput : .ignore
+            let twice = killSwitch.onEscape(at: e.time)
+            guard busy else { return .ignore }
+            return twice ? .escape : .userInput
         }
         guard busy else { return .ignore }
         switch e.kind {
@@ -114,5 +116,34 @@ public struct StopLatch: Sendable {
     public mutating func take() -> StopState? {
         defer { pending = nil }
         return pending
+    }
+}
+
+/// Whether a frame may go out, from the password-field scans of every app
+/// shown in it. Any scan that stopped at its budget, or failed, holds the
+/// frame: nothing proves an unmasked password field is not on screen.
+public enum MaskScan: Equatable, Sendable {
+    /// Finished: the password fields found, as x, y, w, h in global points.
+    case complete([[Double]])
+    /// Stopped at its node or time budget.
+    case incomplete
+    /// An accessibility read failed.
+    case failed
+}
+
+public enum MaskDecision: Equatable, Sendable {
+    case mask([[Double]])
+    case hold(String)
+
+    public static func combine(_ scans: [MaskScan]) -> MaskDecision {
+        var rects: [[Double]] = []
+        for scan in scans {
+            switch scan {
+            case .complete(let r): rects += r
+            case .incomplete: return .hold("mask_scan_incomplete")
+            case .failed: return .hold("ax_read_failed")
+            }
+        }
+        return .mask(rects)
     }
 }

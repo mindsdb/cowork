@@ -190,10 +190,10 @@ import Testing
 @Suite struct ArbiterTests {
     @Test func escapeTwiceWithinASecondStops() {
         var a = InputArbiter()
-        #expect(a.observe(ObservedInput(kind: .keyDown, keyCode: 53, time: 0), busy: false) == .ignore)
-        #expect(a.observe(ObservedInput(kind: .keyDown, keyCode: 53, time: 0.9), busy: false) == .escape)
-        #expect(a.observe(ObservedInput(kind: .keyDown, keyCode: 53, time: 3), busy: false) == .ignore)
-        #expect(a.observe(ObservedInput(kind: .keyDown, keyCode: 53, time: 4.5), busy: false) == .ignore)
+        #expect(a.observe(ObservedInput(kind: .keyDown, keyCode: 53, time: 0), busy: true) == .userInput)
+        #expect(a.observe(ObservedInput(kind: .keyDown, keyCode: 53, time: 0.9), busy: true) == .escape)
+        #expect(a.observe(ObservedInput(kind: .keyDown, keyCode: 53, time: 3), busy: true) == .userInput)
+        #expect(a.observe(ObservedInput(kind: .keyDown, keyCode: 53, time: 4.5), busy: true) == .userInput)
     }
 
     @Test func takeoverOnlyWhileBusy() {
@@ -267,7 +267,7 @@ import Testing
         var arbiter = InputArbiter()
         var latch = StopLatch()
         for t in [0.0, 0.5] {
-            if arbiter.observe(ObservedInput(kind: .keyDown, keyCode: 53, time: t), busy: false) == .escape { latch.set(.escape) }
+            if arbiter.observe(ObservedInput(kind: .keyDown, keyCode: 53, time: t), busy: true) == .escape { latch.set(.escape) }
         }
         #expect(latch.pending == .escape)
         let first = latch.take()

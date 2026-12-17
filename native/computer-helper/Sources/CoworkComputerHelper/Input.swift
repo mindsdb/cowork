@@ -16,16 +16,31 @@ final class InputTap {
     var talk: TalkTracker?
     private var arbiter = InputArbiter()
     private var tap: CFMachPort?
+    private var source: CFRunLoopSource?
     private let start = ProcessInfo.processInfo.systemUptime
 
     static let modifierMask: UInt64 = CGEventFlags.maskShift.rawValue | CGEventFlags.maskControl.rawValue
         | CGEventFlags.maskAlternate.rawValue | CGEventFlags.maskCommand.rawValue | CGEventFlags.maskSecondaryFn.rawValue
 
-    var running: Bool { tap != nil }
+    /// Installed, and the system lets it see input: Esc twice and takeover work.
+    var running: Bool {
+        guard let tap else { return false }
+        return CGEvent.tapIsEnabled(tap: tap) && (CGPreflightListenEventAccess() || AXIsProcessTrusted())
+    }
 
+    /// Installs the tap, or does nothing when it runs. Safe to call again and
+    /// again: a tap created before Accessibility was granted sees nothing, so
+    /// it is dropped and made anew. Main thread only.
     @discardableResult
     func install() -> Bool {
-        if tap != nil { return true }
+        dispatchPrecondition(condition: .onQueue(.main))
+        if running { return true }
+        if let old = tap {
+            CGEvent.tapEnable(tap: old, enable: false)
+            if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
+            tap = nil
+            source = nil
+        }
         let types: [CGEventType] = [.keyDown, .keyUp, .flagsChanged, .leftMouseDown, .rightMouseDown, .otherMouseDown,
                                     .leftMouseUp, .mouseMoved, .leftMouseDragged, .rightMouseDragged, .scrollWheel]
         let mask = types.reduce(CGEventMask(0)) { $0 | (CGEventMask(1) << $1.rawValue) }
@@ -43,9 +58,11 @@ final class InputTap {
         guard let t = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly,
                                         eventsOfInterest: mask, callback: cb, userInfo: ref) else { return false }
         tap = t
-        CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(nil, t, 0), .commonModes)
+        let s = CFMachPortCreateRunLoopSource(nil, t, 0)
+        source = s
+        CFRunLoopAddSource(CFRunLoopGetMain(), s, .commonModes)
         CGEvent.tapEnable(tap: t, enable: true)
-        return true
+        return running
     }
 
     private func handle(_ type: CGEventType, _ event: CGEvent) {

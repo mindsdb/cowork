@@ -39,6 +39,8 @@ enum Displays {
 /// One encoded, masked frame.
 struct Frame {
     var seq: Int
+    /// Which run of the stream took it: a restart or a display switch starts a new one.
+    var capture: Int
     var capturedAt: Double
     var width: Int
     var height: Int
@@ -59,7 +61,7 @@ final class Capturer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
     static let idleStop = 45.0
 
     let excludePids: [pid_t]
-    let mask = SecureFieldMask()
+    let mask: SecureFieldMask
     private let queue = DispatchQueue(label: "cowork.capture")
     private let ci = CIContext(options: [.cacheIntermediates: false])
     private let cond = NSCondition()
@@ -67,6 +69,7 @@ final class Capturer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
     // Guarded by cond.
     private var ring = Ring<Frame>(capacity: 8)
     private var seq = 0
+    private var generation = 0
     private(set) var held: (reason: String, since: Double)?
 
     // Capture queue state.
@@ -82,6 +85,7 @@ final class Capturer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
 
     init(excludePids: [pid_t]) {
         self.excludePids = excludePids
+        self.mask = SecureFieldMask(excluded: Set(excludePids))
     }
 
     var running: Bool { queue.sync { stream != nil } }
@@ -94,6 +98,7 @@ final class Capturer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
         }
         guard needsStart else { return }
         await stop()
+        forgetFrames()
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
         guard let scDisplay = content.displays.first(where: { $0.displayID == id }) ?? content.displays.first else {
             throw NSError(domain: "computer-helper", code: 1, userInfo: [NSLocalizedDescriptionKey: "no display to capture"])
@@ -111,7 +116,8 @@ final class Capturer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
         cfg.queueDepth = 3
         let s = SCStream(filter: filter, configuration: cfg, delegate: self)
         try s.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
-        try await s.startCapture()
+        // Set before the start, so the stream's very first picture counts: on a
+        // still screen no later one may come.
         queue.sync {
             stream = s
             displayID = scDisplay.displayID
@@ -119,8 +125,23 @@ final class Capturer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
             maxEdge = edge
             gate.reset()
             lastRaw = nil
-            startTimer()
         }
+        do {
+            try await s.startCapture()
+        } catch {
+            queue.sync { if stream === s { stream = nil } }
+            throw error
+        }
+        queue.sync { startTimer() }
+    }
+
+    /// Forgets every frame: after a restart or a display switch none of them shows the screen as it is.
+    private func forgetFrames() {
+        cond.lock()
+        ring = Ring<Frame>(capacity: 8)
+        generation += 1
+        held = nil
+        cond.unlock()
     }
 
     func stop() async {
@@ -131,6 +152,8 @@ final class Capturer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
             stream = nil
             return s
         }
+        // After the stream is dropped, so no callback of its own can add a frame back.
+        forgetFrames()
         try? await s?.stopCapture()
     }
 
@@ -176,10 +199,12 @@ final class Capturer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
         queue.async { [self] in
             if self.stream === stream { self.stream = nil }
         }
+        forgetFrames()
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sb: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard type == .screen, sb.isValid, let pb = sb.imageBuffer else { return }
+        // Only the current stream's pictures: a stopped one may still call back.
+        guard type == .screen, stream === self.stream, sb.isValid, let pb = sb.imageBuffer else { return }
         let info = (CMSampleBufferGetSampleAttachmentsArray(sb, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]])?.first
         if let raw = info?[.status] as? Int, let status = SCFrameStatus(rawValue: raw), status != .complete { return }
         let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb)
@@ -198,8 +223,7 @@ final class Capturer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
 
     /// Masks and encodes `cg`, or records a hold.
     private func emit(_ cg: CGImage, changed: [Int]?) {
-        let front = Apps.frontmost?.processIdentifier
-        switch mask.verdict(frontPid: front) {
+        switch mask.verdict(display: display) {
         case .hold(let reason):
             cond.lock()
             if held?.reason != reason { held = (reason, epochNow()) }
@@ -210,7 +234,7 @@ final class Capturer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
             cond.lock()
             held = nil
             seq += 1
-            ring.add(seq, Frame(seq: seq, capturedAt: epochNow(), width: cg.width, height: cg.height, display: display,
+            ring.add(seq, Frame(seq: seq, capture: generation, capturedAt: epochNow(), width: cg.width, height: cg.height, display: display,
                                 changedRect: changed, jpeg: jpeg))
             cond.broadcast()
             cond.unlock()
