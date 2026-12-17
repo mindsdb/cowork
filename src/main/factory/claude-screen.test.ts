@@ -3,8 +3,9 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
-  ASK_OVER_TEXT_WORDS, SCREEN_MANIFEST, SCREEN_MANIFEST_348, askOverTextScreen, fixtureScreen, fixtureScreen348, fixtureScreens,
-  fixtureScreens348, inputScreen, keyDrawScreens, renderScreen, tallBoxScreen, transcriptScreen,
+  ASK_OVER_TEXT_WORDS, CONFIG_DIR_WORDS, DEV_RUN_FOLDER, RELEASE_FOLDER, SCREEN_MANIFEST, SCREEN_MANIFEST_348, askOverTextScreen, configDirWarning,
+  fixtureScreen, fixtureScreen348, fixtureScreens, fixtureScreens348, inputScreen, keyDrawScreens, renderScreen, tallBoxScreen, transcriptScreen,
+  warningRows, withRowsUnderBox,
 } from '../../../tests/helpers/claudeScreens';
 import { mindshubConfigDir } from '../coding-resume';
 import {
@@ -509,26 +510,13 @@ describe('the screen check on Claude Code 2.1.337 fixtures', () => {
   });
 });
 
-/* Claude Code 2.1.348's warning that CLAUDE_CONFIG_DIR is set, up to the
-   config folder's path. A MindsHub tab sets CLAUDE_CONFIG_DIR, and so can
-   the user for a tab outside MindsHub, so its footer shows the warning over
-   the mode line. */
-const CONFIG_DIR_WORDS = '⚠ ~/.claude/CLAUDE.md and ~/.claude/rules no longer load here because CLAUDE_CONFIG_DIR is set · to keep using CLAUDE.md, add @~/.claude/CLAUDE.md to';
-/* Config folders Cowork launches a MindsHub tab with, as Claude Code prints
-   them under the home folder: a MindsHub project's folder in a named dev
-   run's Cowork home and in a release's. */
-const DEV_RUN_FOLDER = '~/.cowork-factory-test/claude-mindshub/00000000-0000-4000-8000-000000000000';
-const RELEASE_FOLDER = '~/.cowork/claude-mindshub/00000000-0000-4000-8000-000000000000';
 /* Config folders of the user's own, which coding-resume.ts's
    ownClaudeConfig keeps for a tab outside MindsHub, with blanks in their
    paths: one under the home folder, which Claude Code prints from `~`, and
-   one outside it. */
+   one outside it. A MindsHub tab's folders, the warning's words and its
+   rows come from tests/helpers/claudeScreens.ts. */
 const USER_FOLDER = '~/Library/Application Support/Claude Code/my settings';
 const USER_FOLDER_OUTSIDE = '/Volumes/Work Drive/team claude config';
-
-function configDirWarning(folder: string, words = CONFIG_DIR_WORDS): string {
-  return `${words} ${folder}/CLAUDE.md`;
-}
 
 /* The warning's rows as a named dev run's MindsHub tab showed them at 83,
    128 and 187 columns, with the run's name and the folder's id replaced by
@@ -551,52 +539,6 @@ const CONFIG_DIR_WARNING_DRAWN: ReadonlyArray<readonly [number, readonly string[
   ]],
 ];
 
-/* The warning's rows as Claude Code 2.1.348 wraps them at `cols` columns,
-   which reproduces CONFIG_DIR_WARNING_DRAWN: wrap-ansi's word wrap with
-   hard cuts and no trim, four columns under the width, then each row
-   indented two blanks with its edge blanks dropped. A word after a full
-   row starts its row after a blank, so a word longer than a row cut there
-   fills one column less of it. A word longer than a row starts on the row
-   it follows unless starting on the next row saves a cut. */
-function warningRows(text: string, cols: number): string[] {
-  const width = cols - 4;
-  const rows: string[] = [];
-  let row = '';
-  for (const [index, word] of text.split(' ').entries()) {
-    if (index > 0) {
-      if (row.length >= width) {
-        rows.push(row);
-        row = '';
-      }
-      row += ' ';
-    }
-    if (word.length > width) {
-      const cutsFromHere = 1 + Math.floor((word.length - (width - row.length) - 1) / width);
-      const cutsFromNext = Math.floor((word.length - 1) / width);
-      if (cutsFromNext < cutsFromHere) {
-        rows.push(row);
-        row = '';
-      }
-      let rest = word;
-      while (row.length + rest.length > width) {
-        const cut = width - row.length;
-        rows.push(row + rest.slice(0, cut));
-        rest = rest.slice(cut);
-        row = '';
-      }
-      row += rest;
-    } else {
-      if (row.length + word.length > width) {
-        rows.push(row);
-        row = '';
-      }
-      row += word;
-    }
-  }
-  rows.push(row);
-  return rows.map((each) => `  ${each.trim()}`);
-}
-
 /* The mode line the MindsHub tab showed under the warning, and a manual
    mode line short enough for a row at 29 columns. */
 const AUTO_MODE_LINE = '  ⏵⏵ auto mode on (shift+tab to cycle)';
@@ -607,17 +549,6 @@ const MANUAL_MODE_LINE = '  ⏸ manual mode on';
 function warnedScreen(cols: number, rows: readonly string[], modeLine = AUTO_MODE_LINE): Promise<ScreenSnapshot> {
   const rule = '─'.repeat(cols);
   return renderScreen(cols, 30, ['✻ Cooked for 34s · done 9:18 AM', '', rule, '❯ ', rule, ...rows, modeLine].join('\r\n'));
-}
-
-/* A recorded screen with `rows` drawn under the box: right under its
-   bottom rule, over the rows there, or after the last row of text. */
-function withRowsUnderBox(screen: ScreenSnapshot, rows: readonly string[], at: 'over' | 'after'): ScreenSnapshot {
-  const texts = screen.rows.map((row) => row.map((run) => run.text).join('').trimEnd());
-  const { bottom } = findInputBox(texts, screen.cols)!;
-  let last = texts.length - 1;
-  while (last > bottom && texts[last] === '') last -= 1;
-  const y = at === 'over' ? bottom + 1 : last + 1;
-  return { cols: screen.cols, rows: [...screen.rows.slice(0, y), ...rows.map((text) => [{ text, dim: false }]), ...screen.rows.slice(y)] };
 }
 
 describe("Claude Code 2.1.348's CLAUDE_CONFIG_DIR warning under the box", () => {
