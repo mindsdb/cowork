@@ -39,6 +39,7 @@ const versionBody = (markers: readonly string[] = FACTORY_API_MARKERS) => ({
 const SESSION = {
   session_id: 's-1',
   harness: 'claude_code',
+  pick: { launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false },
   name: 'start-work-8cb51212',
   flow_agent: 'start_work',
   work_item_id: 'wi-1',
@@ -233,7 +234,7 @@ describe('Open agents and coverage', () => {
     const cells = Array.from(rows[0].children) as HTMLElement[];
     expect(cells).toHaveLength(4);
     expect(cells[0].textContent).toBe('Plan · Add retry to the sync job');
-    expect(cells[1].textContent).toMatch(/^Claude Code · hooks seen · last hook \d/);
+    expect(cells[1].textContent).toMatch(/^Claude · your sign-in · hooks seen · last hook \d/);
     expect(cells[2].textContent).toBe('98% of turns');
     expect(cells[3].textContent).toBe('telemetry off: your own collector');
     expect(toneOf(rows[0], '98% of turns')).toBe('ok');
@@ -271,7 +272,7 @@ describe('Open agents and coverage', () => {
 
     const agents = await screen.findByRole('region', { name: 'Open agents' });
     const cells = Array.from(within(agents).getByRole('listitem').children) as HTMLElement[];
-    expect(cells[1].textContent).toMatch(/^Claude Code · terminal only · chat view and cost unavailable · last signal \d/);
+    expect(cells[1].textContent).toMatch(/^Claude · your sign-in · terminal only · chat view and cost unavailable · last signal \d/);
     expect(cells[2].textContent).toBe('no hooks');
     expect(toneOf(agents, 'no hooks')).toBe('warning');
   });
@@ -284,7 +285,7 @@ describe('Open agents and coverage', () => {
     render(<FactoryHealthPane connected />);
 
     const agents = await screen.findByRole('region', { name: 'Open agents' });
-    expect(within(agents).getByText(/Claude Code · agent view only · no hooks · last signal \d/)).toBeTruthy();
+    expect(within(agents).getByText(/Claude · your sign-in · agent view only · no hooks · last signal \d/)).toBeTruthy();
     expect(agents.textContent).not.toContain('last hook');
   });
 

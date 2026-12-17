@@ -35,7 +35,7 @@ const QUEUE = createSendQueueStore({
 
 export function Chat() {
   useState(() => answerReads(new URLSearchParams(location.search).get('read') === 'failed'));
-  const row = agent(SESSION, workItemUuid(1), { name: 'Build', pick: { model: 'claude-opus-5-5', effort: 'high', ultracode: false } });
+  const row = agent(SESSION, workItemUuid(1), { name: 'Build', pick: { model: 'claude-opus-5-5', effort: 'high', ultracode: false, launch_mode: 'own_login' } });
   return <div data-testid="chat-pane" style={{ height: 620, display: 'flex', overflow: 'auto' }}>
     <SendQueueStoreProvider value={QUEUE}>
       <HostedAgentChat sessionId={SESSION} harness="claude_code" agentName="Build" watchLevel="full" watchCause={null} terminalPrompt={null}

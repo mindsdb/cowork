@@ -23,11 +23,11 @@
     "codexMindsHub": "Codex · MindsHub",
     "codexOwn": "Codex · your sign-in",
     "anton": "Anton",
-    "claudeOwnPayer": "you pay, on your plan",
+    "claudeOwnPayer": "your Claude plan",
     "claudeMindsHubPayer": "your MindsHub credits",
     "codexMindsHubPayer": "your MindsHub credits",
     "codexOwnPayer": "your ChatGPT plan or key",
-    "antonPayer": "MindsHub, or your provider key",
+    "antonPayer": "your MindsHub credits, or your provider key",
     "claudeOwnHelp": "Runs your own Claude Code in a terminal, on your own sign-in.",
     "claudeMindsHubHelp": "Runs your own Claude Code in a terminal, through MindsHub.",
     "codexMindsHubHelp": "Built on OpenAI's open-source Codex. Uses MindsHub models and your MindsHub credits. Nothing to install.",
@@ -166,7 +166,6 @@
     "defaultModel": "Default model",
     "defaultEffort": "Default effort",
     "ultracode": "Ultracode",
-    "codex": "Codex · MindsHub",
     "unsupported": "Terminal tabs need a Mac with Apple silicon",
     "unsupportedBody": "Start stays off on this Mac.",
     "cloneRequired": "Clone this repository to start an agent on it.",
@@ -930,12 +929,6 @@
       "hooksTrusted": "hooks trusted",
       "hooksNotTrusted": "hooks not trusted: trust Cowork’s hooks in /hooks"
     },
-    "harness": {
-      "claude_code": "Claude Code",
-      "codex_tab": "Codex · your sign-in",
-      "codex_engine": "Codex · MindsHub",
-      "anton": "Anton"
-    },
     "watch": {
       "full": "hooks seen",
       "agent_list": "agent view only · no hooks",
@@ -957,23 +950,11 @@
         "subagent": "from subagents",
         "workflow": "from workflows"
       },
-      "paths": {
-        "claude_own_login": "Claude · your sign-in",
-        "claude_mindshub": "Claude · MindsHub",
-        "codex_tab": "Codex · your sign-in",
-        "codex_engine": "Codex · MindsHub",
-        "anton": "Anton"
-      },
       "sources": {
         "hook": "hooks",
         "engine": "engine",
         "anton": "Anton",
         "agent_view": "agent view"
-      },
-      "engineerHarness": {
-        "claude_code": "Claude Code",
-        "codex": "Codex",
-        "anton": "Anton"
       }
     },
     "export": {
@@ -1855,7 +1836,6 @@
     "removeOverrideHint": "Use your all-projects row when you have one. Otherwise, use your default picks.",
     "skipped": "Skipped on this build",
     "yourDefaults": "Your defaults",
-    "claudeCode": "Claude Code",
     "firstDefault": "When a kind of work sets no picks.",
     "noneAvailable": "This build can’t start an agent on any harness.",
     "loading": "Loading picks…",

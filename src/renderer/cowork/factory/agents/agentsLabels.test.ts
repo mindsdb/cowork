@@ -59,10 +59,12 @@ describe('workItemLabel', () => {
 });
 
 describe('harnessLabel and pickLine', () => {
-  it('names Anton as it is, in the filter and on a row', () => {
+  it('names each harness in the filter as the harness menu does, and Claude Code with no path', () => {
     expect(harnessLabel(t, 'anton')).toBe('Anton');
-    expect(harnessLabel(t, 'claude_code')).toBe('Claude Code');
-    expect(harnessLabel(t, 'codex_engine')).toBe('Codex');
+    expect(harnessLabel(t, 'claude_code')).toBe('Claude');
+    expect(harnessLabel(t, 'codex_engine')).toBe('Codex · MindsHub');
+    expect(harnessLabel(t, 'codex_tab')).toBe('Codex · your sign-in');
+    expect(harnessLabel(t, 'gemini_tab')).toBe('gemini_tab');
   });
 
   it("names an Anton agent's model and never an effort, though its chat picked one", () => {
@@ -71,8 +73,23 @@ describe('harnessLabel and pickLine', () => {
     expect(pickLine(t, anton({ model: 'claude-sonnet-5-5', effort: 'medium' }), undefined)).toBe('Anton · Sonnet 5.5');
     /* A chat reset to Model Router holds no model, and the row names none. */
     expect(pickLine(t, anton({ model: null, effort: null }), undefined)).toBe('Anton');
-    expect(pickLine(t, agent('b1', '00000001-0000-4000-8000-000000000001', { pick: { model: 'claude-opus-5-5', effort: 'high' } }), undefined))
-      .toBe('Claude Code · Opus 5.5 · High');
+  });
+
+  it.each([
+    ['mindshub', 'Claude · MindsHub · Opus 5.5 · High'],
+    ['own_login', 'Claude · your sign-in · Opus 5.5 · High'],
+    [null, 'Claude · Opus 5.5 · High'],
+    [undefined, 'Claude · Opus 5.5 · High'],
+  ] as const)('names the Claude path of a Claude Code agent on %s, and no path where its row names none', (launchMode, line) => {
+    const row = agent('b1', '00000001-0000-4000-8000-000000000001', { pick: { launch_mode: launchMode, model: 'claude-opus-5-5', effort: 'high' } });
+    expect(pickLine(t, row, undefined)).toBe(line);
+  });
+
+  it('names a Codex agent by its path, whatever launch path its row carries', () => {
+    const codex = (harness: InboxAgent['harness']) =>
+      agent('c1', null, { harness, pick: { launch_mode: 'own_login', model: 'gpt-6-1-sol', effort: 'high' }, permission_mode: null });
+    expect(pickLine(t, codex('codex_engine'), undefined)).toMatch(/^Codex · MindsHub · /);
+    expect(pickLine(t, codex('codex_tab'), undefined)).toMatch(/^Codex · your sign-in · /);
   });
 
   it("names an Anton agent's MindsHub model as Cowork's composer does, and an id its catalog doesn't list as before", () => {

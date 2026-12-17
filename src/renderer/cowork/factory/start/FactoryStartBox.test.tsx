@@ -1140,7 +1140,7 @@ describe('Factory Start', () => {
     const codex = within(menu).getByRole('menuitemradio', { name: 'Codex · MindsHub' });
     const ownCodex = within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' });
     expect(within(menu).getAllByRole('menuitemradio')).toEqual([claude, within(menu).getByRole('menuitemradio', { name: 'Claude · MindsHub' }), codex, ownCodex, within(menu).getByRole('menuitemradio', { name: 'Anton' })]);
-    expect(claude).toHaveTextContent('you pay, on your plan');
+    expect(claude).toHaveTextContent('your Claude plan');
     expect(claude).toHaveTextContent('Runs your own Claude Code in a terminal, on your own sign-in.');
     await userEvent.keyboard('{Escape}');
     fireEvent.click(start());

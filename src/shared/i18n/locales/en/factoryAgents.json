@@ -212,11 +212,6 @@
   "chat": {
     "recordsDeleted": "{name}’s records were deleted, so it can’t continue. Start a new agent."
   },
-  "harnesses": {
-    "claude_code": "Claude Code",
-    "codex_engine": "Codex",
-    "codex_tab": "Codex · your sign-in"
-  },
   "stopAll": {
     "action": "Stop all",
     "title": "Stop all agents?",

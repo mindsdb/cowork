@@ -17,7 +17,7 @@ const HEIGHT = Number(params.get('height') ?? 800);
 
 const coordinatorRow = STATE === 'none' ? null : agent(SESSION, null, {
   name: 'coordinator', flow_agent: 'coordinator', group: STATE === 'stopped' ? 'stopped' : 'working', state: STATE === 'stopped' ? 'stopped' : 'working',
-  launched_at: minutesAgo(60), launch_seq: 1, pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: false },
+  launched_at: minutesAgo(60), launch_seq: 1, pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: false, launch_mode: 'own_login' },
 });
 const question = ask('mcp-question-eng5634', {
   kind: 'question', session_id: SESSION, agent_name: 'coordinator', summary: 'Which weekday do you prefer for releases: Tuesday or Thursday?',

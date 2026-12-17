@@ -35,8 +35,9 @@ function DefaultLine({ path, first, row, onStored, ...catalog }: StartCatalog & 
     });
   }
   /* Each Codex line names its path, as a closed pick does, since the two
-     take different models. */
-  const label = t(harness === 'claude_code' ? 'workPicks.claudeCode' : 'harnessMenu.' + path);
+     take different models. Claude Code's one line holds both of its paths,
+     so it reads "Claude", the menu's name for Claude with no path. */
+  const label = t('harnessMenu.' + (harness === 'claude_code' ? 'claude' : path));
   /* Settings lists a terminal path only where terminal tabs run (availablePicks). */
   const service = isServiceHarness(harness);
   return <div className="work-picks-default-row" role="group" aria-label={label}>

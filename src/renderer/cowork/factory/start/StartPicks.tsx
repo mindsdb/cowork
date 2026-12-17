@@ -351,6 +351,7 @@ export function useHarnessSwitch(pick: FactoryStartPick, catalog: StartCatalog, 
 }
 
 export function StartPicks({ agent, pick, onChange, onSwitching, supported, engineSupported = false, codexTab = true, fixedHarness, harnessLocked = false,
+  pathUnknown = false,
   settings, disabled, waitingForPrefill = false, flexibleUltracode, compact = false, models = [], modelMeta, suggested, coordinatorTags }: StartCatalog & {
   pick: FactoryStartPick;
   onChange: (pick: FactoryStartPick) => void;
@@ -379,7 +380,7 @@ export function StartPicks({ agent, pick, onChange, onSwitching, supported, engi
   /** The picks the project's coordinator suggested that the pick still
    * holds: the model and effort pills carry a Suggested tag with its tooltip. */
   coordinatorTags?: CoordinatorTags;
-} & ({ fixedHarness: true; harnessLocked?: never; agent?: never } | {
+} & ({ fixedHarness: true; harnessLocked?: never; pathUnknown?: never; agent?: never } | {
   fixedHarness?: false;
   /** A running agent's picks, as its Chat's composer shows them: the
    * harness shows as the agent's own pill and opens no menu. A null model
@@ -389,6 +390,11 @@ export function StartPicks({ agent, pick, onChange, onSwitching, supported, engi
    * cleared. The effort menu shows for every model, so a model that takes
    * no level shows its Default effort. */
   harnessLocked?: boolean;
+  /** With `harnessLocked`: nothing told the page which Claude path the
+   * agent's Claude Code runs on, so its pill reads "Claude" and never a path
+   * it may not run on. A pick that names no path is otherwise the user's own
+   * sign-in, as every start sends it. */
+  pathUnknown?: boolean;
   agent: string;
 })) {
   const { t } = useTranslation('factory');
@@ -396,6 +402,7 @@ export function StartPicks({ agent, pick, onChange, onSwitching, supported, engi
   const tab = pick.harness === 'codex_tab';
   const anton = pick.harness === 'anton';
   const harnessPath = startHarnessPath(pick);
+  const lockedName = t('harnessMenu.' + (pathUnknown && (pick.harness ?? 'claude_code') === 'claude_code' ? 'claude' : harnessPath));
   const [engineIds, setEngineIds] = useState<readonly string[] | null>(null);
   const [codexModels, setCodexModels] = useState<readonly CodexBundledModel[] | null>(null);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
@@ -469,7 +476,7 @@ export function StartPicks({ agent, pick, onChange, onSwitching, supported, engi
   return <>
     {harnessLocked && <span className={'meta-pill harness-menu-trigger' + (compact ? ' whitespace-nowrap' : '')}>
       <span className="sr-only">{t('composer.agents', { ns: 'chat' })}</span>{' '}
-      <span title={t('harnessMenu.' + harnessPath)}>{t('harnessMenu.' + harnessPath)}</span>
+      <span title={lockedName}>{lockedName}</span>
     </span>}
     {!fixedHarness && !harnessLocked && <HarnessMenu agent={agent}
       availability={startHarnessAvailability(supported, engineSupported, codexTab)}

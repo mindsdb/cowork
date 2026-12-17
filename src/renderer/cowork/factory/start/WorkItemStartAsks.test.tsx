@@ -246,8 +246,8 @@ it.each([['codex_engine', 'Codex · MindsHub'], ['anton', 'Anton']] as const)('s
   const ownCodex = within(menu).getByRole('menuitemradio', { name: 'Codex · your sign-in' });
   const anton = within(menu).getByRole('menuitemradio', { name: 'Anton' });
   expect(within(menu).getAllByRole('menuitemradio')).toEqual([claude, within(menu).getByRole('menuitemradio', { name: 'Claude · MindsHub' }), codex, ownCodex, anton]);
-  expect(anton).toHaveTextContent('MindsHub, or your provider key');
-  expect(claude).toHaveTextContent('you pay, on your plan');
+  expect(anton).toHaveTextContent('your MindsHub credits, or your provider key');
+  expect(claude).toHaveTextContent('your Claude plan');
   await userEvent.click(harness === 'anton' ? anton : codex);
   expect(screen.getByRole('button', { name: 'Agents ' + label })).toBeVisible();
   expect(answer).not.toHaveBeenCalled();

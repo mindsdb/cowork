@@ -38,7 +38,6 @@
     "removeOverrideHint": "모든 프로젝트에 적용되는 내 행이 있으면 사용합니다. 없으면 내 기본 선택을 사용합니다.",
     "skipped": "이 빌드에서는 건너뜀",
     "yourDefaults": "내 기본값",
-    "claudeCode": "Claude Code",
     "firstDefault": "작업 유형에 선택한 설정이 없을 때 사용합니다.",
     "noneAvailable": "이 빌드에서는 어떤 하네스로도 에이전트를 시작할 수 없습니다.",
     "loading": "선택한 설정을 불러오는 중…",
@@ -87,11 +86,11 @@
     "codexMindsHub": "Codex · MindsHub",
     "codexOwn": "Codex · 내 계정",
     "anton": "Anton",
-    "claudeOwnPayer": "내 요금제로 결제",
+    "claudeOwnPayer": "내 Claude 요금제",
     "claudeMindsHubPayer": "내 MindsHub 크레딧",
     "codexMindsHubPayer": "내 MindsHub 크레딧",
     "codexOwnPayer": "내 ChatGPT 요금제 또는 API 키",
-    "antonPayer": "MindsHub 또는 내 제공업체 키",
+    "antonPayer": "내 MindsHub 크레딧 또는 내 제공업체 키",
     "claudeOwnHelp": "내 계정으로 터미널에서 Claude Code를 실행합니다.",
     "claudeMindsHubHelp": "MindsHub를 통해 터미널에서 직접 설치한 Claude Code를 실행합니다.",
     "codexMindsHubHelp": "OpenAI의 오픈 소스 Codex를 기반으로 합니다. MindsHub 모델과 내 MindsHub 크레딧을 사용합니다. 별도로 설치할 필요가 없습니다.",
@@ -234,7 +233,6 @@
     "defaultModel": "기본 모델",
     "defaultEffort": "기본 추론 강도",
     "ultracode": "Ultracode",
-    "codex": "Codex · MindsHub",
     "unsupported": "터미널 탭에는 Apple Silicon이 탑재된 Mac이 필요합니다",
     "unsupportedBody": "이 Mac에서는 시작이 꺼져 있습니다.",
     "cloneRequired": "이 저장소에서 에이전트를 시작하려면 저장소를 복제하세요.",
@@ -994,12 +992,6 @@
       "hooksTrusted": "후크 신뢰됨",
       "hooksNotTrusted": "후크 신뢰 안 됨: /hooks에서 Cowork의 후크를 신뢰하세요"
     },
-    "harness": {
-      "claude_code": "Claude Code",
-      "codex_tab": "Codex · 내 계정",
-      "codex_engine": "Codex · MindsHub",
-      "anton": "Anton"
-    },
     "watch": {
       "full": "후크 확인됨",
       "agent_list": "에이전트 보기만 · 후크 없음",
@@ -1021,23 +1013,11 @@
         "subagent": "서브에이전트에서",
         "workflow": "워크플로에서"
       },
-      "paths": {
-        "claude_own_login": "Claude · 내 로그인",
-        "claude_mindshub": "Claude · MindsHub",
-        "codex_tab": "Codex · 내 계정",
-        "codex_engine": "Codex · MindsHub",
-        "anton": "Anton"
-      },
       "sources": {
         "hook": "후크",
         "engine": "엔진",
         "anton": "Anton",
         "agent_view": "에이전트 보기"
-      },
-      "engineerHarness": {
-        "claude_code": "Claude Code",
-        "codex": "Codex",
-        "anton": "Anton"
       }
     },
     "export": {

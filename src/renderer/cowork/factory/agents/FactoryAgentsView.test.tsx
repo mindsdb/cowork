@@ -55,11 +55,11 @@ function board(): InboxSnapshot {
       workItem(3, { title: 'Ship the release notes' })],
     sessions: [
       agent('coord', null, { name: 'coordinator', flow_agent: 'coordinator', group: 'needs_you', state: 'needs_you',
-        line_code: 'needs_you', pick: { model: 'claude-opus-5-5' }, launched_at: minutesAgo(160) }),
+        line_code: 'needs_you', pick: { model: 'claude-opus-5-5', launch_mode: 'own_login' }, launched_at: minutesAgo(160) }),
       agent('n1', workItemUuid(1), { name: 'build-1', group: 'needs_you', state: 'needs_you', line_code: 'needs_you',
-        state_since: minutesAgo(17), pick: { model: 'claude-opus-5-5', effort: 'high' } }),
+        state_since: minutesAgo(17), pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' } }),
       agent('n2', workItemUuid(2), { name: 'build-2', group: 'needs_you', state: 'needs_you', line_code: 'needs_you',
-        state_since: minutesAgo(2), pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true }, conversation_count: 2 }),
+        state_since: minutesAgo(2), pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: true, launch_mode: 'own_login' }, conversation_count: 2 }),
       agent('w1', workItemUuid(3), { name: 'review-3', flow_agent: 'review', harness: 'codex_engine', permission_mode: 'full_access',
         state_since: minutesAgo(49), pick: { model: 'gpt-6.1-sol', effort: 'high' } }),
       agent('w2', workItemUuid(1), { name: 'debug-1', flow_agent: 'debug', state_since: minutesAgo(3), watch_level: 'agent_list',
@@ -269,10 +269,10 @@ describe('the Agents list', () => {
     expect(group('Coordinator')).toContainElement(coordinator);
     expect(groupBar('Coordinator', 1, 1)).toHaveAttribute('aria-expanded', 'true');
     expect(stepOf('coord')).toHaveTextContent(/^The general project$/);
-    expect(within(coordinator).getByText('Claude Code · Opus 5.5')).toBeVisible();
+    expect(within(coordinator).getByText('Claude · your sign-in · Opus 5.5')).toBeVisible();
     expect(stateOf('coord')).toHaveTextContent(/^Waiting on you · /);
     expect(coordinator).not.toHaveTextContent(/open 2 h/);
-    await userEvent.click(within(coordinator).getByRole('button', { name: /^Open the coordinator: Waiting on you · .+ · The general project · Claude Code · Opus 5.5$/ }));
+    await userEvent.click(within(coordinator).getByRole('button', { name: /^Open the coordinator: Waiting on you · .+ · The general project · Claude · your sign-in · Opus 5.5$/ }));
     expect(onOpenCoordinator).toHaveBeenCalledExactlyOnceWith('coord');
 
     /* The work items come in the side bar's order: the ones that need the
@@ -439,7 +439,7 @@ describe('the Agents list', () => {
     expect(stepOf('n1')).toHaveTextContent(/^Build plan$/);
     /* An agent that is no step of its work item's kind has no step to show. */
     expect(stepOf('w2')).toHaveTextContent(/^$/);
-    expect(within(row('n1')).getByText('Claude Code · Opus 5.5')).toBeVisible();
+    expect(within(row('n1')).getByText('Claude · your sign-in · Opus 5.5')).toBeVisible();
     expect(row('n1')).toHaveTextContent('High');
     /* The snapshot's open asks give a row its asks chip; an answered ask counts in none. */
     expect(within(row('n1')).getByText('2 asks')).toBeVisible();
@@ -448,7 +448,7 @@ describe('the Agents list', () => {
     expect(row('n2')).toHaveTextContent('Ultracode');
     expect(stateOf('n2')).toHaveTextContent(/^Waiting on you · 2 min$/);
     expect(row('w1')).toHaveTextContent('Review');
-    expect(within(row('w1')).getByText('Codex · GPT-6.1 Sol')).toBeVisible();
+    expect(within(row('w1')).getByText('Codex · MindsHub · GPT-6.1 Sol')).toBeVisible();
     expect(row('w1')).toHaveTextContent('High');
     expect(row('w1')).toHaveTextContent('Full access');
     expect(stateOf('w1')).toHaveTextContent(/^Working · 49 min$/);
@@ -471,7 +471,7 @@ describe('the Agents list', () => {
     const opened = vi.fn();
     const stop = onOpenFactoryAgentPage(opened);
     await userEvent.click(within(row('w2')).getByRole('button', { name: 'Open Terminal' }));
-    await userEvent.click(within(row('n1')).getByRole('button', { name: 'Build · Waiting on you · 17 min · Build plan · Claude Code · Opus 5.5' }));
+    await userEvent.click(within(row('n1')).getByRole('button', { name: 'Build · Waiting on you · 17 min · Build plan · Claude · your sign-in · Opus 5.5' }));
     stop();
     expect(opened.mock.calls).toEqual([['w2'], ['n1']]);
   });
@@ -489,13 +489,13 @@ describe('the Agents list', () => {
 
   it("says a coordinator's state and time as any row's, whether or not it ever launched, and never its time open", async () => {
     const coordinator = (fields: Partial<InboxAgent>) => agent('coord', null, {
-      name: 'coordinator', flow_agent: 'coordinator', pick: { model: 'claude-opus-5-5' }, state_since: minutesAgo(6), ...fields,
+      name: 'coordinator', flow_agent: 'coordinator', pick: { model: 'claude-opus-5-5', launch_mode: 'own_login' }, state_since: minutesAgo(6), ...fields,
     });
     state = snapshot({ sessions: [coordinator({ launched_at: null })] });
     const view = render(<Window />);
     await screen.findByRole('list', { name: 'Coordinator' });
     expect(stepOf('coord')).toHaveTextContent(/^The general project$/);
-    expect(within(row('coord')).getByText('Claude Code · Opus 5.5')).toBeVisible();
+    expect(within(row('coord')).getByText('Claude · your sign-in · Opus 5.5')).toBeVisible();
     expect(stateOf('coord')).toHaveTextContent(/^Working · 6 min$/);
     expect(row('coord')).not.toHaveTextContent(/open \d/);
     view.unmount();
@@ -510,7 +510,7 @@ describe('the Agents list', () => {
 
   it("offers no Open on a coordinator whose project can't open its panel", async () => {
     const coordinator = (sessionId: string, projectId: string) => agent(sessionId, null, {
-      name: sessionId, flow_agent: 'coordinator', project_id: projectId, pick: { model: 'claude-opus-5-5' },
+      name: sessionId, flow_agent: 'coordinator', project_id: projectId, pick: { model: 'claude-opus-5-5', launch_mode: 'own_login' },
     });
     state = snapshot({ sessions: [coordinator('coord', 'p1'), coordinator('coord-gone', 'p-gone')] });
     render(<Window canOpenCoordinator={projectId => projectId === 'p1'} />);
@@ -545,7 +545,7 @@ describe('the Agents list', () => {
     const visit = { harness: 'codex_engine' as const };
     const view = render(<Window harnessFilter={visit} />);
     await waitFor(() => expect(patches).toEqual([{ harness: 'codex_engine' }]));
-    expect(within(filterBar()).getByText('Codex')).toBeVisible();
+    expect(within(filterBar()).getByText('Codex · MindsHub')).toBeVisible();
     await userEvent.click(within(filterBar()).getByRole('button', { name: 'Clear' }));
     view.rerender(<Window harnessFilter={visit} />);
     await waitFor(() => expect(patches).toEqual([{ harness: 'codex_engine' }, { work_item_id: null, harness: null }]));
@@ -1104,7 +1104,7 @@ describe("the Agents list's saved view", () => {
     expect(pill(/^Ended/)).toHaveAttribute('aria-selected', 'true');
     expect(within(group(NOTES)).getByText('Plan')).toBeVisible();
     expect(within(filterBar()).getByRole('button', { name: 'Work item is Fix the flaky login test' })).toBeVisible();
-    expect(within(filterBar()).getByRole('button', { name: 'Harness is Codex' })).toBeVisible();
+    expect(within(filterBar()).getByRole('button', { name: 'Harness is Codex · MindsHub' })).toBeVisible();
     expect(row('w1')).toBeNull();
 
     /* Folding the group the search opened ends the visit, and the view goes back to the one picked. */
@@ -1153,8 +1153,8 @@ describe("the Agents list's saved view", () => {
     /* The engine and the user's own Codex each have their own name, and Anton
        has its own. Each counts the agents the work item filter leaves. */
     expect(valueRows(values)).toEqual([
-      ['Claude Code', '2', 'false'], ['Codex', '0', 'false'], ['Codex · your sign-in', '0', 'false'], ['Anton', '0', 'false']]);
-    await userEvent.click(within(values).getByRole('checkbox', { name: 'Codex' }));
+      ['Claude', '2', 'false'], ['Codex · MindsHub', '0', 'false'], ['Codex · your sign-in', '0', 'false'], ['Anton', '0', 'false']]);
+    await userEvent.click(within(values).getByRole('checkbox', { name: 'Codex · MindsHub' }));
     await waitFor(() => expect(patches).toEqual([{ harness: 'codex_engine' }]));
     await closeMenu();
     expect(await screen.findByText('No agents match these filters.')).toBeVisible();
@@ -1163,7 +1163,7 @@ describe("the Agents list's saved view", () => {
 
     view.unmount();
     render(<Window />);
-    await waitFor(() => expect(within(filterBar()).getByRole('button', { name: 'Harness is Codex' })).toBeVisible());
+    await waitFor(() => expect(within(filterBar()).getByRole('button', { name: 'Harness is Codex · MindsHub' })).toBeVisible());
     expect(within(filterBar()).getByRole('button', { name: 'Work item is Fix the flaky login test' })).toBeVisible();
     expect(displayOptions()).toHaveAccessibleName('Display options');
   });
@@ -1212,7 +1212,7 @@ describe("the Agents list's saved view", () => {
     expect(groupBar('Coordinator', 1, 1)).toBeVisible();
 
     const values = await filterValues('Harness');
-    await userEvent.click(within(values).getByRole('checkbox', { name: 'Codex' }));
+    await userEvent.click(within(values).getByRole('checkbox', { name: 'Codex · MindsHub' }));
     await closeMenu();
     await waitFor(() => expect(pill(/^Open\s*1$/)).toBeVisible());
     expect(pill(/^Ended\s*0$/)).toBeVisible();
@@ -1234,7 +1234,7 @@ describe("the Agents list's saved view", () => {
     expect(stepOf('x1')).toHaveTextContent(/^$/);
 
     const values = await filterValues('Harness');
-    await userEvent.click(within(values).getByRole('checkbox', { name: 'Codex' }));
+    await userEvent.click(within(values).getByRole('checkbox', { name: 'Codex · MindsHub' }));
     await closeMenu();
     await waitFor(() => expect(row('x1')).toBeNull());
     expect(groupBar('No work item', 1, 2)).toBeVisible();
@@ -1246,7 +1246,7 @@ describe("the Agents list's saved view", () => {
     await loaded(NOTES);
     expect(filterBar()).toHaveTextContent('Work item');
     expect(within(filterBar()).getByRole('button', { name: 'Work item is Ship the release notes' })).toBeVisible();
-    expect(within(filterBar()).getByRole('button', { name: 'Harness is Codex' })).toBeVisible();
+    expect(within(filterBar()).getByRole('button', { name: 'Harness is Codex · MindsHub' })).toBeVisible();
     expect(names(NOTES)).toEqual(['w1']);
 
     await userEvent.click(within(filterBar()).getByRole('button', { name: 'Remove filter: Harness' }));
@@ -1274,7 +1274,7 @@ describe("the Agents list's saved view", () => {
     expect(stateOf('a1')).toHaveTextContent(/^Idle · 3 h$/);
 
     const values = await filterValues('Harness');
-    expect(valueRows(values).map(([label]) => label)).toEqual(expect.arrayContaining(['Claude Code', 'Codex', 'Anton']));
+    expect(valueRows(values).map(([label]) => label)).toEqual(expect.arrayContaining(['Claude', 'Codex · MindsHub', 'Anton']));
     await userEvent.click(within(values).getByRole('checkbox', { name: 'Anton' }));
     await waitFor(() => expect(patches).toEqual([{ harness: 'anton' }]));
     await closeMenu();
@@ -1358,7 +1358,7 @@ describe("the Agents list's saved view", () => {
     await waitFor(() => expect(within(filterBar()).getByRole('button', { name: 'Work item is Fix the flaky login test' })).toBeVisible());
     saved = { work_item_id: null, harness: 'codex_engine', show_cost: false };
     view.rerender(<Window storeKey="account-2" />);
-    await waitFor(() => expect(within(filterBar()).getByRole('button', { name: 'Harness is Codex' })).toBeVisible());
+    await waitFor(() => expect(within(filterBar()).getByRole('button', { name: 'Harness is Codex · MindsHub' })).toBeVisible());
     expect(within(filterBar()).queryByRole('button', { name: 'Remove filter: Work item' })).toBeNull();
   });
 });

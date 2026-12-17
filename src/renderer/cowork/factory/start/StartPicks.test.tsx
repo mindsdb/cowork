@@ -240,7 +240,7 @@ describe('StartPicks', () => {
     const menu = await screen.findByRole('menu', { name: 'Who runs Coordinator' });
     const row = within(menu).getByRole('menuitemradio', { name: 'Claude · your sign-in' });
     expect(row).toHaveAttribute('aria-checked', 'true');
-    expect(row).toHaveTextContent('you pay, on your plan');
+    expect(row).toHaveTextContent('your Claude plan');
     expect(row).toHaveTextContent('Runs your own Claude Code in a terminal, on your own sign-in.');
     await userEvent.keyboard('{Escape}');
     await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
@@ -266,7 +266,8 @@ describe('a running agent’s picks (harnessLocked)', () => {
   const running = { ...composerProps, agent: 'Build', harnessLocked: true, models: hubModels, modelMeta: hubMeta };
 
   it('shows the harness as the agent’s own pill, which opens no menu, then the model and the effort', async () => {
-    const { container } = render(<StartPicks {...running} pick={{ harness: 'claude_code', model: 'claude-opus-5-5', effort: 'high', ultracode: false }} />);
+    const { container } = render(<StartPicks {...running}
+      pick={{ harness: 'claude_code', launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false }} />);
     expect(screen.queryByRole('button', { name: /Agents/ })).toBeNull();
     const pill = container.querySelector('.harness-menu-trigger')!;
     expect(pill.tagName).toBe('SPAN');

@@ -2103,7 +2103,7 @@ describe('Work items and the work item page', () => {
     state.open_asks = [ask('b4-permission', { session_id: 'b4', work_item_id: workItemUuid(2), opened_seq: 41, harness: 'claude_code' })];
     state.sessions.push(agent('b2', workItemUuid(2), { name: 'review-2', flow_agent: 'review', state: 'idle', group: 'idle' }),
       agent('b3', workItemUuid(2), { name: 'debug-2', flow_agent: 'debug', state: 'done', group: 'ended',
-        pick: { model: 'Opus 5.5', effort: 'xhigh', ultracode: true } }),
+        pick: { model: 'Opus 5.5', effort: 'xhigh', ultracode: true, launch_mode: 'own_login' } }),
       agent('b4', workItemUuid(2), { name: 'build-3', state: 'needs_you', group: 'needs_you' }));
     const onOpen = vi.fn();
     render(<Window onOpen={onOpen} />);
@@ -2129,7 +2129,7 @@ describe('Work items and the work item page', () => {
     const agents = Array.from(main.querySelectorAll<HTMLElement>('.factory-wi-agent'));
     expect(agents.map(row => row.querySelector('.factory-row__name')?.textContent)).toEqual(['Build', 'Build', 'Review', 'Debug']);
     expect(Array.from(agents[3].querySelectorAll('.factory-chip'), chip => chip.textContent))
-      .toEqual(['Claude Code · Opus 5.5', 'XhighEffort: Xhigh, 4 of 5', 'Ultracode']);
+      .toEqual(['Claude · your sign-in · Opus 5.5', 'XhighEffort: Xhigh, 4 of 5', 'Ultracode']);
     /* The ask row has a Details button of its own. */
     const details = within(main).getByRole('button', { name: /^Details ?ID/ });
     expect(details).toHaveTextContent('DetailsID, sources, repositories, parts');

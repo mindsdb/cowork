@@ -23,11 +23,11 @@
     "codexMindsHub": "Codex · MindsHub",
     "codexOwn": "Codex · il tuo account",
     "anton": "Anton",
-    "claudeOwnPayer": "paghi tu con il tuo piano",
+    "claudeOwnPayer": "il tuo piano Claude",
     "claudeMindsHubPayer": "i tuoi crediti MindsHub",
     "codexMindsHubPayer": "i tuoi crediti MindsHub",
     "codexOwnPayer": "il tuo piano ChatGPT o la tua chiave API",
-    "antonPayer": "MindsHub o la tua chiave del provider",
+    "antonPayer": "i tuoi crediti MindsHub o la tua chiave del provider",
     "claudeOwnHelp": "Avvia Claude Code in un terminale con il tuo account.",
     "claudeMindsHubHelp": "Esegue la tua installazione di Claude Code in un terminale tramite MindsHub.",
     "codexMindsHubHelp": "Si basa sul software open source Codex di OpenAI. Usa i modelli di MindsHub e i tuoi crediti MindsHub. Non devi installare nulla.",
@@ -168,7 +168,6 @@
     "defaultModel": "Modello predefinito",
     "defaultEffort": "Impegno predefinito",
     "ultracode": "Ultracode",
-    "codex": "Codex · MindsHub",
     "unsupported": "Le schede del terminale richiedono un Mac con chip Apple",
     "unsupportedBody": "Avvia resta disattivato su questo Mac.",
     "cloneRequired": "Clona questo repository per avviare un agente al suo interno.",
@@ -930,12 +929,6 @@
       "hooksTrusted": "hook attendibili",
       "hooksNotTrusted": "hook non attendibili: considera attendibili gli hook di Cowork in /hooks"
     },
-    "harness": {
-      "claude_code": "Claude Code",
-      "codex_tab": "Codex · il tuo account",
-      "codex_engine": "Codex · MindsHub",
-      "anton": "Anton"
-    },
     "watch": {
       "full": "hook visibili",
       "agent_list": "solo vista agente · nessun hook",
@@ -957,23 +950,11 @@
         "subagent": "dai subagenti",
         "workflow": "dai workflow"
       },
-      "paths": {
-        "claude_own_login": "Claude · il tuo accesso",
-        "claude_mindshub": "Claude · MindsHub",
-        "codex_tab": "Codex · il tuo account",
-        "codex_engine": "Codex · MindsHub",
-        "anton": "Anton"
-      },
       "sources": {
         "hook": "hook",
         "engine": "motore",
         "anton": "Anton",
         "agent_view": "vista agente"
-      },
-      "engineerHarness": {
-        "claude_code": "Claude Code",
-        "codex": "Codex",
-        "anton": "Anton"
       }
     },
     "export": {
@@ -1855,7 +1836,6 @@
     "removeOverrideHint": "Se esiste, viene usata la tua riga valida per tutti i progetti. Altrimenti vengono usate le tue scelte predefinite.",
     "skipped": "Ignorato in questa versione",
     "yourDefaults": "Le tue scelte predefinite",
-    "claudeCode": "Claude Code",
     "firstDefault": "Quando non ci sono scelte impostate per un tipo di lavoro.",
     "noneAvailable": "In questa versione nessun programma può avviare un agente.",
     "loading": "Caricamento delle scelte…",

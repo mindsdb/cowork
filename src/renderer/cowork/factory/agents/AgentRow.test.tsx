@@ -35,7 +35,7 @@ function rowOf(row: InboxAgent, props: Partial<AgentRowProps> = {}) {
 
 const build = agent('n1', '00000001-0000-4000-8000-000000000001', {
   name: 'build-1', group: 'needs_you', state: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(17),
-  pick: { model: 'claude-opus-5-5', effort: 'high' },
+  pick: { model: 'claude-opus-5-5', effort: 'high', launch_mode: 'own_login' },
 });
 const review = agent('w1', '00000001-0000-4000-8000-000000000001', {
   name: 'review-1', flow_agent: 'review', harness: 'codex_engine', permission_mode: 'full_access',
@@ -315,18 +315,18 @@ describe('an Agents row', () => {
     const view = render(rowOf(build, { step: { kind: 'step', step: 'plan' } }));
     const row = () => document.querySelector<HTMLElement>('[data-session-id="n1"]')!;
     expect(row().querySelector('.factory-agents__step')).toHaveTextContent(/^Build plan$/);
-    expect(within(row()).getByRole('button', { name: 'Build · Waiting on you · 17 min · Build plan · Claude Code · Opus 5.5' })).toBeVisible();
+    expect(within(row()).getByRole('button', { name: 'Build · Waiting on you · 17 min · Build plan · Claude · your sign-in · Opus 5.5' })).toBeVisible();
     view.rerender(rowOf(build, { step: { kind: 'signed_off' } }));
     expect(row().querySelector('.factory-agents__step')).toHaveTextContent(/^Signed off$/);
     view.rerender(rowOf(build, { step: null }));
     expect(row().querySelector('.factory-agents__step')).toHaveTextContent(/^$/);
-    expect(within(row()).getByRole('button', { name: 'Build · Waiting on you · 17 min · Claude Code · Opus 5.5' })).toBeVisible();
+    expect(within(row()).getByRole('button', { name: 'Build · Waiting on you · 17 min · Claude · your sign-in · Opus 5.5' })).toBeVisible();
   });
 
   it('shows its chips: harness and model, effort, Ultracode or the Codex access mode, and its asks', () => {
     const view = render(rowOf({ ...build, pick: { ...build.pick!, ultracode: true } }, { asks: 1 }));
     let row = document.querySelector<HTMLElement>('[data-session-id="n1"]')!;
-    expect(within(row).getByText('Claude Code · Opus 5.5')).toBeVisible();
+    expect(within(row).getByText('Claude · your sign-in · Opus 5.5')).toBeVisible();
     expect(row).toHaveTextContent('High');
     expect(row).toHaveTextContent('Ultracode');
     expect(row).toHaveTextContent('1 ask');
@@ -334,7 +334,7 @@ describe('an Agents row', () => {
 
     render(rowOf(review));
     row = document.querySelector<HTMLElement>(`[data-session-id="${review.session_id}"]`)!;
-    expect(row).toHaveTextContent('Codex');
+    expect(row).toHaveTextContent('Codex · MindsHub · GPT-6.1 Sol');
     expect(row).not.toHaveTextContent('Ultracode');
     expect(row).not.toHaveTextContent(/\d asks?\b/);
   });
@@ -922,7 +922,7 @@ describe("a step's earlier attempts", () => {
 
 describe("the coordinator's row", () => {
   const coordinator = (fields: Partial<InboxAgent>) => agent('coord', null, {
-    name: 'coordinator', flow_agent: 'coordinator', pick: { model: 'claude-opus-5-5' }, launched_at: minutesAgo(160), ...fields,
+    name: 'coordinator', flow_agent: 'coordinator', pick: { model: 'claude-opus-5-5', launch_mode: 'own_login' }, launched_at: minutesAgo(160), ...fields,
   });
   /* The coordinator's line: its state and time, its project where a step
      would read, and its harness and model. */
@@ -987,19 +987,19 @@ describe("the coordinator's row", () => {
   it('says its state and how long it has been in it, as any row does, and never how long it has been open', () => {
     const since = { state_since: minutesAgo(6) };
     const view = show(coordinator({ group: 'needs_you', state: 'needs_you', line_code: 'needs_you', ...since }));
-    expectLine('The general project', 'Claude Code · Opus 5.5', /^Waiting on you · 6 min$/);
+    expectLine('The general project', 'Claude · your sign-in · Opus 5.5', /^Waiting on you · 6 min$/);
     expect(detail()).toBeNull();
     view.unmount();
 
     show(coordinator({ group: 'working', state: 'working', line_code: 'working', ...since }));
-    expectLine('The general project', 'Claude Code · Opus 5.5', /^Working · 6 min$/);
+    expectLine('The general project', 'Claude · your sign-in · Opus 5.5', /^Working · 6 min$/);
     expect(document.querySelector('[data-session-id="coord"]')).not.toHaveTextContent(/open 2 h/);
   });
 
   it('asks to continue on a second line for a restored coordinator whose quit cut its step', () => {
     const since = { state_since: minutesAgo(2) };
     const restored = show(coordinator({ group: 'idle', state: 'idle', line_code: 'interrupted_step', action_code: 'resume', ...since }));
-    expectLine('The general project', 'Claude Code · Opus 5.5', /^Idle · 2 min$/);
+    expectLine('The general project', 'Claude · your sign-in · Opus 5.5', /^Idle · 2 min$/);
     expect(detail()).toHaveTextContent(/^It was mid-turn\. Continue\?$/);
     restored.unmount();
 
@@ -1010,12 +1010,12 @@ describe("the coordinator's row", () => {
   it('says how a stopped coordinator stopped on a second line, under its state and time', () => {
     const since = { state_since: minutesAgo(20) };
     const interrupted = show(coordinator({ group: 'stopped', state: 'interrupted', line_code: 'interrupted', ...since }));
-    expectLine('The general project', 'Claude Code · Opus 5.5', /^Stopped · 20 min$/);
+    expectLine('The general project', 'Claude · your sign-in · Opus 5.5', /^Stopped · 20 min$/);
     expect(detail()).toHaveTextContent(/^Interrupted when Cowork closed, in the middle of a step$/);
     interrupted.unmount();
 
     const plain = show(coordinator({ group: 'stopped', state: 'stopped', line_code: 'stopped', ...since }));
-    expectLine('The general project', 'Claude Code · Opus 5.5', /^Stopped · 20 min$/);
+    expectLine('The general project', 'Claude · your sign-in · Opus 5.5', /^Stopped · 20 min$/);
     expect(detail()).toBeNull();
     plain.unmount();
 
@@ -1033,25 +1033,25 @@ describe("the coordinator's row", () => {
     const stopped = show(coordinator({
       group: 'stopped', state: 'stopped', line_code: 'stopped', state_since: minutesAgo(20), records_deleted: true,
     }));
-    expectLine('The general project', 'Claude Code · Opus 5.5', /^Stopped · records deleted$/);
+    expectLine('The general project', 'Claude · your sign-in · Opus 5.5', /^Stopped · records deleted$/);
     expect(screen.getByText(records)).toHaveClass('text-ink-2');
     stopped.unmount();
 
     const interrupted = show(coordinator({
       group: 'stopped', state: 'interrupted', line_code: 'interrupted', state_since: minutesAgo(20), records_deleted: true,
     }));
-    expectLine('The general project', 'Claude Code · Opus 5.5', /^Stopped · records deleted$/);
+    expectLine('The general project', 'Claude · your sign-in · Opus 5.5', /^Stopped · records deleted$/);
     expect(detail()).toHaveTextContent('Interrupted when Cowork closed, in the middle of a step');
     expect(screen.getByText(records)).toBeVisible();
     interrupted.unmount();
 
     const working = show(coordinator({ group: 'working', state: 'working', line_code: 'working', records_deleted: true }));
-    expectLine('The general project', 'Claude Code · Opus 5.5', /^Working · records deleted$/);
+    expectLine('The general project', 'Claude · your sign-in · Opus 5.5', /^Working · records deleted$/);
     expect(screen.getByText(records)).toBeVisible();
     working.unmount();
 
     show(coordinator({ group: 'ended', state: 'done', line_code: 'done', records_deleted: true }));
-    expectLine('The general project', 'Claude Code · Opus 5.5', /^Ended · records deleted$/);
+    expectLine('The general project', 'Claude · your sign-in · Opus 5.5', /^Ended · records deleted$/);
     expect(screen.getByText(records)).toBeVisible();
   });
 

@@ -19,9 +19,9 @@ import { NO_RULE_ITEMS, addRuleItems, ruleItemTotal, type RuleItemCounts } from 
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import {
   ASK_ID_MAX_CHARS, FLOW_AGENTS, HOSTED_HARNESSES, INBOX_NEW_LINE_CODES, KEPT_ACTIONS, KEPT_CUTS, KEPT_SHOWS, LINEAR_CHANGE_LABELS, LINEAR_WRITE_KINDS,
-  isOneOf, parsePlanRestart, SEND_RECORD_REASONS, SESSION_STATES, STANDARD_KINDS, START_HARNESSES,
+  isOneOf, parsePlanRestart, PROPOSAL_LAUNCH_MODES, SEND_RECORD_REASONS, SESSION_STATES, STANDARD_KINDS, START_HARNESSES,
   WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KINDS, type AgentLatestPage, type AnsweredPick, type FlowAgent,
-  type InboxNewLineCode, type InboxNewLineParams, type PlanRestart, type SessionState, type StartSignOff, type WorkItemSuggestion,
+  type InboxNewLineCode, type InboxNewLineParams, type PlanRestart, type ProposalLaunchMode, type SessionState, type StartSignOff, type WorkItemSuggestion,
 } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
 import { isCoordinatorRequest, isRemindedLater } from '../../../../shared/factory-notifications';
@@ -99,7 +99,9 @@ export interface AgentPick {
   effort?: string | null;
   ultracode?: boolean | null;
   mode?: string | null;
-  launch_mode?: string | null;
+  /* The Claude path a Claude Code agent runs on. A path a newer sidecar adds
+     reads as null. */
+  launch_mode?: ProposalLaunchMode | null;
 }
 
 /* What kept a Stop's wrap-up from finishing before the agent wrote its
@@ -595,7 +597,7 @@ function agent(value: unknown): InboxAgent {
     name: text(row.name),
     harness: isAgentHarness(row.harness) ? row.harness : null,
     flow_agent: typeof row.flow_agent === 'string' ? row.flow_agent : '',
-    pick: pick as AgentPick | null,
+    pick: pick && { ...pick, launch_mode: known(PROPOSAL_LAUNCH_MODES, optionalText(pick.launch_mode)) } as AgentPick,
     conversation_count: optionalNumber(row.conversation_count, 0),
     background_tasks: optionalNumber(row.background_tasks, 0),
     recurring_crons: optionalNumber(row.recurring_crons, 0),

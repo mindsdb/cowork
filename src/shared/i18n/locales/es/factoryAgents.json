@@ -212,11 +212,6 @@
   "chat": {
     "recordsDeleted": "Se eliminaron los registros de {name}, así que no puede continuar. Inicia un agente nuevo."
   },
-  "harnesses": {
-    "claude_code": "Claude Code",
-    "codex_engine": "Codex",
-    "codex_tab": "Codex · tu cuenta"
-  },
   "stopAll": {
     "action": "Detener todos",
     "title": "¿Detener todos los agentes?",
