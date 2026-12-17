@@ -8,8 +8,8 @@ import { Readable } from 'node:stream';
 import { diagnostic } from '../../shared/diagnostics';
 import { DENIED_LAUNCH_SWITCHES } from '../launch-guard';
 import {
-  type ClaudeHookSeen, CODEX_HOOK_CREDENTIAL, factoryHookSocket, type HookObserver, type HookRunEnd, MAX_HOOK_BYTES, runClaudeHook,
-  runCodexHook,
+  type ClaudeHookSeen, CODEX_HOOK_CREDENTIAL, factoryHookSocket, type HookObserver, type HookRunEnd, MAX_HOOK_BYTES,
+  OBSERVATION_DEADLINE_MS, runClaudeHook, runCodexHook,
 } from './cowork-hook';
 import { installHookShim } from './hook-shim';
 
@@ -133,9 +133,11 @@ const FRAME_KEY_MAX_BYTES = 4096;
    sizes, then the wall time the native client started for the hook, in
    epoch milliseconds, as two halves, high first, each a big-endian u32. */
 const FRAME_HEADER_BYTES = 24;
-/* How far before the frame's header the client's start may lie: the
-   longest an observation's client waits before it gives up. */
-const CLIENT_START_MAX_AGE_MS = 2_500;
+/* How far before the frame's header the client's start may lie: an
+   observation's whole deadline. The client writes the header once it has
+   read its input, which it gives at most 1.2 s, so a longer wait for the
+   answer, as ExitPlanMode's PostToolUse has, never reaches this clamp. */
+const CLIENT_START_MAX_AGE_MS = OBSERVATION_DEADLINE_MS;
 
 /* The client's start on performance.now()'s clock, from its wall time,
    clamped into the CLIENT_START_MAX_AGE_MS before `now`: a start after `now`,

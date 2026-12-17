@@ -1662,6 +1662,23 @@
     "warnings": {
       "any_code": "This lets the agent run any code, not only this command.",
       "editable_scripts": "This runs scripts the agent can edit, so the agent can run any code through it."
+    },
+    "grant": {
+      "files": "Allow writes these files:",
+      "change": {
+        "add": "Create",
+        "update": "Edit",
+        "delete": "Delete"
+      },
+      "writeRoot": "Codex also asks to write anywhere in this folder for the rest of the task:",
+      "paths": "Allow gives the agent this access for this turn:",
+      "access": {
+        "read": "Read",
+        "write": "Write",
+        "deny": "No access"
+      },
+      "network": "Network access",
+      "other": "It also grants this, as Codex sent it:"
     }
   },
   "promptReferences": {

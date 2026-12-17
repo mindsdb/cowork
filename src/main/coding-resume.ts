@@ -26,7 +26,6 @@ import { retryOnTransientLock } from './fs-retry';
 const FOLDER_NAME_LIMIT = 200;
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const TRANSCRIPT_SUFFIX = '.jsonl';
-const PROJECT_ID = /^[A-Za-z0-9_-]{1,128}$/;
 /* How many of a task's session ids the record keeps, newest first. */
 const SESSIONS_KEPT = 5;
 
@@ -38,7 +37,7 @@ export type ConfigFolderKind = 'legacy' | 'mindshub' | 'own' | 'repaired';
 export interface ConfigFolders {
   /* `<project>/.claude-mindshub/config`, checked for links, or null. */
   readonly legacy: string | null;
-  /* The MindsHub-backed mode's config folder for this project, or null. */
+  /* The MindsHub-backed mode's config folder, which every project shares, or null. */
   readonly mindshub: string | null;
   readonly own: string;
   /* Cowork's folder of repaired copies, laid out as a config folder: a copy
@@ -483,33 +482,49 @@ export function forgetRepairedFolder(repairedDir: string, realCwd: string): void
   fs.rmSync(path.join(repairedDir, 'projects', transcriptFolderName(realCwd)), { recursive: true, force: true });
 }
 
-/* The MindsHub-backed mode's config folder for a project, outside the repository. */
-export function mindshubConfigDir(coworkHome: string, projectId: string | null | undefined): string | null {
-  if (!projectId || !PROJECT_ID.test(projectId)) return null;
-  return path.join(coworkHome, 'claude-mindshub', projectId);
+/* The MindsHub-backed mode's config folder, outside every repository. All of
+   the account's projects share it, so Claude Code's first-run setup, which it
+   keeps in the folder's `.claude.json`, runs once per account. */
+export function mindshubConfigDir(coworkHome: string): string {
+  return path.join(coworkHome, 'claude-mindshub-config');
 }
 
 /* A read before launch validates the same account-owned path as its writer,
-   including existing parents when this project's first launch has yet to make it. */
-export function hostedClaudeConfigDir(home: string, projectId?: string | null): string | null {
-  const dir = mindshubConfigDir(home, projectId);
-  if (!dir) return null;
+   including existing parents when the account's first launch has yet to make it. */
+export function hostedClaudeConfigDir(home: string): string {
+  const dir = mindshubConfigDir(home);
   const root = nativeRealPath(home);
   const relative = path.relative(home, dir);
   pathWithoutLinks(root, [...relative.split(path.sep), 'settings.json']);
   return path.join(root, relative);
 }
 
+/* Whether Claude Code's first-run setup (its theme and security screens) is
+   still to come in the MindsHub config folder: true when the folder or its
+   `.claude.json` doesn't exist yet, or the file doesn't record
+   `hasCompletedOnboarding`. Only that key is used. A file that can't be read
+   or parsed answers false, so the agent's row keeps the trust wait it shows
+   without this answer rather than name a setup that may not show. */
+export async function hostedClaudeSetupUnfinished(home: string): Promise<boolean> {
+  let config: Record<string, unknown>;
+  try {
+    config = await readHostedSettings(path.join(hostedClaudeConfigDir(home), '.claude.json'), true);
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT';
+  }
+  return config.hasCompletedOnboarding !== true;
+}
+
 /* Move the conversation to the ordinary Claude transcript lookup on an
    explicit personal resume. Publish a complete, repaired copy so all later
    restores can use its session id, including on older CLIs. */
 export async function importHostedClaudeTranscript(
-  home: string, projectId: string, cwd: string, sessionId: string, ownConfig: string, stopped: () => boolean,
+  home: string, cwd: string, sessionId: string, ownConfig: string, stopped: () => boolean,
 ): Promise<void> {
-  const dir = hostedClaudeConfigDir(home, projectId);
+  const dir = hostedClaudeConfigDir(home);
   const realCwd = nativeRealPath(cwd);
   const own = nativeRealPath(ownConfig);
-  if (!dir || !SESSION_ID.test(sessionId) || isInside(own, realCwd) || isInside(own, dir)) {
+  if (!SESSION_ID.test(sessionId) || isInside(own, realCwd) || isInside(own, dir)) {
     throw new Error('The saved Claude Code conversation is unavailable.');
   }
   const target = repairedTranscriptPath(own, realCwd, sessionId);
@@ -555,14 +570,13 @@ export async function readHostedSettings(file: string, noFollow = false): Promis
   }
 }
 
-/* Cowork owns this project's hosted settings file. Replace it atomically so
+/* Cowork owns the hosted settings file. Replace it atomically so
    concurrent launches always see a complete retention setting, and a link at
    settings.json is replaced rather than written through. */
 export async function prepareMindsHubConfig(
-  home: string, projectId: string | null | undefined, projectPath: string, userConfig: string, proxyPort?: number | null,
+  home: string, projectPath: string, userConfig: string, proxyPort?: number | null,
 ): Promise<string> {
-  const dir = mindshubConfigDir(home, projectId);
-  if (!dir) throw new Error('The saved task has no valid project identifier.');
+  const dir = mindshubConfigDir(home);
   const realHome = nativeRealPath(home);
   const expected = path.join(realHome, path.relative(home, dir));
   const parts = path.relative(realHome, expected).split(path.sep);

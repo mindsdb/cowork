@@ -7,7 +7,7 @@
     "closeMany": "{count, plural, one {Close # work item?} other {Close # work items?}}",
     "dropMany": "{count, plural, one {Drop # work item?} other {Drop # work items?}}",
     "changesTitle": "Discard local changes?",
-    "changesHelp": "Factory retires the managed worktree and keeps its working files in the retained-worktrees recovery folder. Cleanup can delete the local branch even if it has unpushed commits. It never changes remote branches.",
+    "changesHelp": "Factory retires the managed worktree and keeps its working files in the retained-worktrees recovery folder. It never changes remote branches.",
     "stopAgent": "Stop {name}",
     "keep": "Keep it running",
     "closeAnyway": "Close anyway",
@@ -36,7 +36,26 @@
     "closeHelp": "Closing withdraws the open asks. The work item moves to Done, and you can reopen it.",
     "dropHelp": "The work item is dropped. You can undo the drop.",
     "closeWaits": "Close waits until Cowork reconnects.",
-    "dropWaits": "Drop waits until Cowork reconnects."
+    "dropWaits": "Drop waits until Cowork reconnects.",
+    "branches": {
+      "title": "{count, plural, one {Keep the unpushed branch?} other {Keep the unpushed branches?}}",
+      "closeLead": "{count, plural, one {These commits are only on this computer. Closing keeps the branch and removes its worktree.} other {These commits are only on this computer. Closing keeps the branches and removes their worktrees.}}",
+      "dropLead": "{count, plural, one {These commits are only on this computer. Dropping keeps the branch and removes its worktree.} other {These commits are only on this computer. Dropping keeps the branches and removes their worktrees.}}",
+      "commits": "{count, plural, one {# commit GitHub doesn’t have} other {# commits GitHub doesn’t have}}",
+      "compareFailed": "Couldn’t compare with GitHub",
+      "unreachable": "Cowork couldn’t reach GitHub.",
+      "fetchFailed": "GitHub didn’t send its newest commits.",
+      "filesHeading": "Uncommitted files",
+      "discard": "Discard…",
+      "closeKeep": "{count, plural, one {Close and keep the branch} other {Close and keep the branches}}",
+      "dropKeep": "{count, plural, one {Drop and keep the branch} other {Drop and keep the branches}}",
+      "deleteTitle": "{count, plural, one {Delete the unpushed branch?} other {Delete the unpushed branches?}}",
+      "deletes": "{count, plural, =0 {This deletes {branch} in {repo}.} one {This deletes {branch} in {repo} and its # commit that GitHub doesn’t have.} other {This deletes {branch} in {repo} and its # commits that GitHub doesn’t have.}}",
+      "cannotUndo": "You can’t undo this.",
+      "onlyCopy": "Cowork couldn’t compare with GitHub, so these may be the only copy of the commits.",
+      "back": "Back",
+      "delete": "Delete"
+    }
   },
   "keys": {
     "title": "Keys",
@@ -291,6 +310,7 @@
   "agentStates": {
     "starting": "Starting",
     "waiting_on_trust": "Waiting on trust",
+    "waiting_on_setup": "Waiting on setup",
     "waiting_on_approval": "Waiting on approval",
     "working": "Working",
     "needs_you": "Needs you",
@@ -556,6 +576,12 @@
       "draftPrDue": "{agent} is opening its draft PR first.",
       "refused": "Cowork didn’t start {agent}."
     },
+    "close": {
+      "label": "Last agent",
+      "signedOff": "{agent} is signed off.",
+      "ended": "{agent} ended.",
+      "line": "Close the work item when you’re ready."
+    },
     "signOff": {
       "open": "Open {agent}’s sign-off",
       "failed": "Couldn’t open {agent}’s sign-off.",
@@ -590,6 +616,10 @@
       "kindChanged": "The kind of work changed to {kind}, so nothing started. Check the picks, then click Start work.",
       "kindCleared": "The kind of work was cleared, so nothing started. Check the picks, then click Start work.",
       "noReopen": "The card didn’t reopen on the new kind of work, so nothing started. Try again."
+    },
+    "planLine": {
+      "approved": "{agent} hasn’t got your approval of its plan yet.",
+      "keepPlanning": "{agent} hasn’t got your Keep planning yet."
     }
   },
   "todoPage": {
@@ -733,6 +763,7 @@
       "next_agent": "{agent} is done. {other_agent} is next.",
       "next_agent_final": "{agent} is done",
       "next_agent_ended": "{agent} ended without a hand-off",
+      "next_agent_sent_back": "{agent} is revising",
       "sign_off": "{agent} asks for your sign-off",
       "reaches_people": "{agent} asks to {target}",
       "draft_pr": "{agent} asks to push {target} and open a draft PR on {repo}",
@@ -741,6 +772,7 @@
       "linear_update": "{agent} asks to update {target} in Linear"
     },
     "trust_pending": "Answer the trust prompt in {agent}’s terminal",
+    "setup_pending": "Finish Claude Code’s setup in {agent}’s terminal",
     "waiting": "{agent} is waiting for you",
     "report": {
       "findings": "New finding: {summary}",
@@ -778,6 +810,7 @@
       "answer": "New answer",
       "ciFailing": "CI failing",
       "trustPending": "Answer the trust prompt in its terminal",
+      "setupPending": "Finish Claude Code’s setup in its terminal",
       "loopStopped": "{agent} and another agent messaged each other {count, plural, one {# time} other {# times}} in a row, so their messages stopped"
     }
   },

@@ -136,7 +136,7 @@ import {
 import { onInferenceIdentityChanged } from './minds-credential';
 import { anthropicTerminalClient } from './coding-anthropic';
 import { checkTaskWork, type TaskWork } from './coding-workspace';
-import { installMainErrorDialog } from './main-error-dialog';
+import { installMainExceptionHandler } from './main-error-dialog';
 import { InAppBrowserHost } from './browser-host';
 import { composeStartedHook } from './browser-register';
 import { markDownloaded } from './download-quarantine';
@@ -173,7 +173,7 @@ app.on('second-instance', secondLaunchHandler({
   focus: () => focusMainWindow(),
 }));
 
-installMainErrorDialog();
+installMainExceptionHandler();
 
 /* The in-app browser (browser-host.ts): Electron's own Chromium in the app's
  * window, which the agent drives through a loopback bridge. It starts

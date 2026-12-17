@@ -82,7 +82,13 @@ describe('a kept card', () => {
     const send = screen.getByRole('button', { name: 'Send answer' });
     expect(send).toBeDisabled();
     expect(screen.getByText('40 characters left')).toBeVisible();
-    await userEvent.click(screen.getByRole('radio', { name: 'SQLite' }));
+    /* A single-choice question draws the live card's option buttons, and a
+       pick stays marked until Send answer. */
+    const sqlite = screen.getByRole('button', { name: 'SQLite' });
+    expect(sqlite.closest('.factory-ask__choices')).not.toBeNull();
+    await userEvent.click(sqlite);
+    expect(sqlite).toHaveAttribute('aria-pressed', 'true');
+    expect(answerKept).not.toHaveBeenCalled();
     expect(send).toBeEnabled();
     await userEvent.click(send);
     expect(answerKept).toHaveBeenLastCalledWith('b1', 'kept-q', { decision: 'answer', answers: [{ index: 0, values: ['SQLite'] }] });
@@ -91,6 +97,27 @@ describe('a kept card', () => {
     expect(screen.getByText('35 characters left')).toBeVisible();
     await userEvent.click(send);
     expect(answerKept).toHaveBeenLastCalledWith('b1', 'kept-q', { decision: 'answer', answers: [{ index: 0, values: [], text: 'MySQL' }] });
+  });
+
+  it('draws a multi-select question as checkboxes, and puts the room left right under the answer', async () => {
+    const question = {
+      text: 'Which databases should the export read?', multi_select: true, is_other: true,
+      options: [{ label: 'Postgres', description: null }, { label: 'SQLite', description: 'The local cache' }],
+    };
+    card(keptAsk('kept-multi', { shown: { shows: 'questions', questions: [question] } }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Postgres' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'SQLite' }));
+    expect(screen.queryByRole('button', { name: 'Postgres' })).toBeNull();
+    const answer = screen.getByRole('textbox', { name: 'Your answer' });
+    const room = screen.getByText('40 characters left');
+    expect(answer.compareDocumentPosition(room) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const offer = screen.getByText(/^Send answer gives the agent your answer as a message/);
+    expect(room.compareDocumentPosition(offer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('outlines Dismiss when it is the second button', () => {
+    card(keptAsk('kept-plan-outline', { shown: { shows: 'plan', plan: '1. Read the logs.', plan_truncated: false }, original_kind: 'plan_review', ...askAgainOnly }));
+    expect(screen.getByRole('button', { name: 'Dismiss' })).toHaveClass('btn', 'default');
   });
 
   it('holds Send answer off while the typed text runs past the bound, and says by how much', () => {
@@ -111,7 +138,7 @@ describe('a kept card', () => {
     expect(screen.getByText('You answered before the cut, and your answer may have reached the agent.')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Send answer' })).toBeNull();
     expect(screen.queryByRole('textbox')).toBeNull();
-    expect(screen.getByRole('radio', { name: 'SQLite' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'SQLite' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Ask again' })).toBeEnabled();
   });
 
@@ -175,7 +202,7 @@ describe('a kept card', () => {
     expect(within(row).getByRole('button', { name: 'Ask again' })).toBeVisible();
     await userEvent.click(within(row).getByRole('button', { name: 'Answer' }));
     const details = within(await screen.findByRole('dialog'));
-    await userEvent.click(details.getByRole('radio', { name: 'Postgres' }));
+    await userEvent.click(details.getByRole('button', { name: 'Postgres' }));
     await userEvent.click(details.getByRole('button', { name: 'Send answer' }));
     expect(answerKept).toHaveBeenCalledExactlyOnceWith('b1', 'kept-q', { decision: 'answer', answers: [{ index: 0, values: ['Postgres'] }] });
   });

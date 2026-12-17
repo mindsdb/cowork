@@ -54,7 +54,7 @@ const page = params.get('case') === 'delete' ? (
 ) : (
   <main style={{ padding: 32, maxWidth: 820 }}>
     <section data-shot="task-view" style={{ height: 320, display: 'flex', border: '1px solid var(--line)', borderRadius: 10, overflow: 'hidden' }}>
-      <CodingTerminal taskId="task-1" projectPath="/Users/someone/repo" projectId="project-1" />
+      <CodingTerminal taskId="task-1" projectPath="/Users/someone/repo" />
     </section>
   </main>
 );

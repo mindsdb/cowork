@@ -8,7 +8,9 @@
    ?case=plan and ?case=fix-plan run Build and Review in plan mode, on a
    Claude Code whose plan the Inbox answers. ?case=sign-off-waiting and
    ?case=signed-off run Review on the sync job at its Sign-off step, after
-   the fixes it pushed (R14-AgentTerm-k3-Waiting and -SignedOff). The
+   the fixes it pushed (R14-AgentTerm-k3-Waiting and -SignedOff).
+   ?case=plan-restart shows Build while Cowork starts it again on the rows
+   its plan's approval changed, after its process ended. The
    folder picker answers `window.fixturePick`, so a capture can pick an
    Extra folder. ?case=chat gives the Chat's composer an unsent draft and
    one text waiting in the agent's queue. */
@@ -23,6 +25,9 @@ const exitedAlone = params.get('case') === 'exited-alone';
 const exited = params.get('case') === 'exited' || exitedAlone;
 const exitCode = exitedAlone ? 137 : 0;
 const codexTrust = params.get('case') === 'codex-trust';
+/* ?case=plan-restart: Build's approval changed its rows to High with
+   Ultracode off, and its process ended for the restart. */
+const planRestart = params.get('case') === 'plan-restart';
 /* ?case=plan and ?case=fix-plan: Build's and Review's own plan wait above the Terminal. */
 export const planAgent = params.get('case') === 'plan' ? 'build' as const : params.get('case') === 'fix-plan' ? 'review' as const : null;
 /* A plan's case runs in plan mode on the oldest Claude Code whose asks an
@@ -94,20 +99,21 @@ const CODEX_SCREEN = [
 export const fixtureAgent: HostedAgentInfo = {
   ...(codexTrust && { harness: 'codex_tab' as const, trustStep: true }),
   sessionId: '7f3c2a1e-5b8d-4c1f-9e2a-3d4b5c6d7e8f',
-  name: planAgent ? planAgent + '-c4e8a2f6' : signOffCase ? 'review-c4e8a2f6' : codexTrust ? 'build-c4e8a2f6' : 'start-work-c4e8a2f6',
-  flowAgent: planAgent ?? (signOffCase ? 'review' : codexTrust ? 'build' : 'start_work'),
+  name: planAgent ? planAgent + '-c4e8a2f6' : signOffCase ? 'review-c4e8a2f6' : codexTrust || planRestart ? 'build-c4e8a2f6' : 'start-work-c4e8a2f6',
+  flowAgent: planAgent ?? (signOffCase ? 'review' : codexTrust || planRestart ? 'build' : 'start_work'),
   workItemId: 'c4e8a2f6-3b1d-4f7e-a9c5-2d6b8e0f1a3c',
   cliVersion,
   model: signOffCase ? 'claude-opus-5-5' : 'claude-haiku-5-5',
-  effort: signOffCase ? 'high' : 'low',
-  ultracode: false,
+  effort: signOffCase ? 'high' : planRestart ? 'xhigh' : 'low',
+  ultracode: planRestart,
   permissionMode: planAgent ? 'plan' : 'default',
   cwd: signOffCase ? '/Users/alex/.cowork-factory/worktrees/add-retry-sync-job'
     : '/Users/someone/.cowork-factory/factory/worktrees/workspaces/7f3c2a1e-5b8d-4c1f-9e2a-3d4b5c6d7e8f/invoice-app',
   commit: '6f700e054ec29209fd1bd33d1d39b8d77c6404f4',
-  running: !exited,
-  exitCode: exited ? exitCode : null,
+  running: !exited && !planRestart,
+  exitCode: exited ? exitCode : planRestart ? 0 : null,
   resumable: exitedAlone,
+  ...(planRestart && { planRestart: { effort: 'high' as const, ultracode: false } }),
 };
 
 /* The Chat's queue: one text waiting while the agent works. */
@@ -150,8 +156,8 @@ Object.assign(window, { antontron: {
         items: after < 1 ? [{ seq: 1, data: codexTrust ? CODEX_SCREEN : signOffCase ? REVIEW_SCREEN : SCREEN }] : [],
         firstSeq: 1,
         nextSeq: 1,
-        status: exited ? 'exited' : 'running',
-        exitCode: exited ? exitCode : null,
+        status: exited || planRestart ? 'exited' : 'running',
+        exitCode: exited ? exitCode : planRestart ? 0 : null,
       };
     },
     async setVisible() {},

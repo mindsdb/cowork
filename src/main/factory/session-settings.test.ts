@@ -5,12 +5,16 @@ import { join } from 'node:path';
 import { realpath, stat } from 'node:fs/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildAskRules } from './ask-rules';
+import { OBSERVATION_DEADLINE_MS, PLAN_STOP_DEADLINE_MS } from './cowork-hook';
 import {
   COWORK_ALLOW_RULE,
   HOOK_EVENTS,
   OBSERVATIONAL_HOOK_TIMEOUT_SECONDS,
+  OTHER_TOOLS_MATCHER,
   PERMISSION_REQUEST_STATUS,
   PERMISSION_REQUEST_TIMEOUT_SECONDS,
+  PLAN_STOP_HOOK_TIMEOUT_SECONDS,
+  PLAN_STOP_MATCHER,
   SESSION_END_HOOK_TIMEOUT_SECONDS,
   TOOL_GATE_HOOK_TIMEOUT_SECONDS,
   agentConfigCheck,
@@ -64,10 +68,37 @@ describe('buildSessionSettings', () => {
         ? { type: 'command', command, timeout, statusMessage: PERMISSION_REQUEST_STATUS }
         : { type: 'command', command, timeout };
       const mail = { type: 'command', command: join(HOME, 'bin', 'cowork-mail'), args: ['wait', FOLDER], asyncRewake: true, timeout: 86_400 };
-      expect(settings.hooks[event]).toEqual([{ hooks: event === 'Stop' ? [hook, mail] : [hook] }]);
+      const planStop = { matcher: PLAN_STOP_MATCHER, hooks: [{ type: 'command', command, timeout: PLAN_STOP_HOOK_TIMEOUT_SECONDS }] };
+      expect(settings.hooks[event]).toEqual(event === 'PostToolUse'
+        ? [{ matcher: OTHER_TOOLS_MATCHER, hooks: [hook] }, planStop]
+        : [{ hooks: event === 'Stop' ? [hook, mail] : [hook] }]);
     }
-    expect([PERMISSION_REQUEST_TIMEOUT_SECONDS, SESSION_END_HOOK_TIMEOUT_SECONDS, OBSERVATIONAL_HOOK_TIMEOUT_SECONDS, TOOL_GATE_HOOK_TIMEOUT_SECONDS])
-      .toEqual([86_400, 1.5, 3, 2]);
+    expect([PERMISSION_REQUEST_TIMEOUT_SECONDS, SESSION_END_HOOK_TIMEOUT_SECONDS, OBSERVATIONAL_HOOK_TIMEOUT_SECONDS, TOOL_GATE_HOOK_TIMEOUT_SECONDS,
+      PLAN_STOP_HOOK_TIMEOUT_SECONDS]).toEqual([86_400, 1.5, 3, 2, 60]);
+  });
+
+  /* ExitPlanMode's PostToolUse answer may stop the agent for a restart, and
+     the sidecar gives it once the store commits, so it gets a long timeout of
+     its own. Claude Code runs every entry whose matcher fits the tool, so the
+     other entry must leave ExitPlanMode out, or the hook runs twice for it. */
+  it("gives ExitPlanMode's PostToolUse its own entry and long timeout, and runs the 3 s entry for every other tool", () => {
+    const [others, planStop] = buildSessionSettings(input()).hooks.PostToolUse!;
+    expect(planStop).toEqual({ matcher: 'ExitPlanMode', hooks: [{ type: 'command', command: hookCommand(HOME, FOLDER), timeout: 60 }] });
+    expect(others.hooks.map((hook) => hook.timeout)).toEqual([OBSERVATIONAL_HOOK_TIMEOUT_SECONDS]);
+    /* Claude Code reads a matcher with any character beside letters,
+       digits, `_` and `|` as a JavaScript regular expression, and one
+       without as exact tool names. */
+    expect(PLAN_STOP_MATCHER).toMatch(/^[A-Za-z0-9_|]+$/);
+    expect(others.matcher).not.toMatch(/^[A-Za-z0-9_|]+$/);
+    const runsFor = (tool: string) => new RegExp(others.matcher!).test(tool);
+    expect(runsFor('ExitPlanMode')).toBe(false);
+    for (const tool of ['Bash', 'Read', 'AskUserQuestion', 'ExitPlanModeV2', 'EnterPlanMode', 'mcp__cowork__linear_issue_create']) {
+      expect(runsFor(tool), tool).toBe(true);
+    }
+    /* Each client gives up before Claude Code's timeout, with room for the
+       shim's start and exit. */
+    expect(PLAN_STOP_DEADLINE_MS).toBeLessThanOrEqual(PLAN_STOP_HOOK_TIMEOUT_SECONDS * 1000 - 5_000);
+    expect(OBSERVATION_DEADLINE_MS).toBeLessThan(OBSERVATIONAL_HOOK_TIMEOUT_SECONDS * 1000);
   });
 
   it('adds PostModelSwitch only from Claude Code 2.1.251', () => {

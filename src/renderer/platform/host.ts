@@ -23,7 +23,7 @@ import type { FactoryWorkspaceBridge } from '../../shared/factory-workspace';
 import type { FactoryNotificationBridge } from '../../shared/factory-notification-bridge';
 import type { FactoryHealthBridge } from '../../shared/factory-cli';
 import type { FactoryRecordsBridge } from '../../shared/factory-records';
-import type { CoordinatorLineBox } from '../../shared/factory-send-queue';
+import type { CoordinatorLineBox, PlanLineKind } from '../../shared/factory-send-queue';
 import type { KeptLine } from '../../shared/factory-contract';
 import type { UserTerminalBridge } from '../../shared/user-terminal';
 import type { CodeFolderPickOptions, CodeFolderPickResult } from '../../shared/code-folder-pick';
@@ -509,7 +509,7 @@ export type CodingTerminalStart =
 
 export async function startCodingTerminal(
   taskId: string,
-  opts: { projectPath: string; projectId?: string | null; mode?: CodingLaunchMode; model?: string },
+  opts: { projectPath: string; mode?: CodingLaunchMode; model?: string },
   cols: number,
   rows: number,
 ): Promise<CodingTerminalStart> {
@@ -864,6 +864,13 @@ export const factoryChatDrafts = factoryChatDraftsHost(isElectron ? bridge.facto
    person's Sign off on the answered sign-off `askId`. */
 export async function deliverFactorySignOff(sessionId: string, askId: string) {
   return factorySendQueue.deliverSignOff?.(sessionId, askId) ?? { kind: 'failed', failure: 'unavailable' } as const;
+}
+
+/* Types the line of the user's answer to a Codex tab writer's plan, its
+   approval or Keep planning (`line`), into the hosted tab of `sessionId`,
+   for the answered plan `askId`. */
+export async function deliverFactoryPlanLine(sessionId: string, askId: string, line: PlanLineKind) {
+  return factorySendQueue.deliverPlanLine?.(sessionId, askId, line) ?? { kind: 'failed', failure: 'unavailable' } as const;
 }
 
 /* Types a kept card's Ask again or Answer (`kept`) into the hosted tab of

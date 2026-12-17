@@ -93,7 +93,7 @@ describe('who Send reaches', () => {
      lacks as null. */
   const answers: [string | null, TrayWriterState][] = [
     ['idle', 'idle'], ['working', 'working'],
-    ['needs_you', 'needs_you'], ['waiting_on_trust', 'needs_you'], ['waiting_on_approval', 'needs_you'],
+    ['needs_you', 'needs_you'], ['waiting_on_trust', 'needs_you'], ['waiting_on_setup', 'needs_you'], ['waiting_on_approval', 'needs_you'],
     ['stopped', 'stopped'], ['interrupted', 'stopped'], ['failed', 'stopped'],
     ['starting', 'no_input_state'], ['stopping', 'no_input_state'], ['waiting_outside', 'no_input_state'],
     ['limit_reached', 'no_input_state'], ['done', 'tab_gone'], [null, 'no_input_state'],

@@ -9,18 +9,19 @@
  * groups never mix an ask from one moment with a work item from another.
  */
 import {
-  ASK_TERMINAL_REASONS, AUTO_START_HOLDS, CHOICE_WARNINGS, LASTING_ALLOWS, WITHHELD_REASONS, askProjectionKey, askSource, isAgentQuestion, isExternalWriteAsk, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion,
+  ASK_TERMINAL_REASONS, AUTO_START_HOLDS, CHOICE_WARNINGS, LASTING_ALLOWS, WITHHELD_REASONS, askProjectionKey, askSource, askWaitingSince, isAgentQuestion, isExternalWriteAsk, isHookPlan, isHookQuestion, isOpenMemoryChange, isPageQuestion,
   parseAntonWriteApproval, parseAskAgentFolder, parseAskPermission, parseAskProposal, parseAutoAnswer, parseDraftPr, parsePlanPicks, parseReopenReason, suggestedOption, MEMORY_CHANGE_SCOPES, RULE_KINDS, RULE_SCOPES,
-  WORK_ITEM_CHANGE_ACTIONS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type KeptAsk, type KeptShown, type MemoryChange,
+  SENT_BACK_MARKS, WORK_ITEM_CHANGE_ACTIONS, type AskOption, type AskQuestion, type FactoryAsk, type FactoryAskSnapshot, type KeptAsk, type KeptShown, type MemoryChange,
+  type SentBack,
   type LinearChange, type LinearTicketDraft, type LinearWrite, type PermissionGrant, type WorkItemChange, type WorkItemPriority,
 } from '../asks/types';
 import { NO_RULE_ITEMS, addRuleItems, ruleItemTotal, type RuleItemCounts } from '../asks/ruleItemCounts';
 import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import {
   ASK_ID_MAX_CHARS, FLOW_AGENTS, HOSTED_HARNESSES, INBOX_NEW_LINE_CODES, KEPT_ACTIONS, KEPT_CUTS, KEPT_SHOWS, LINEAR_CHANGE_LABELS, LINEAR_WRITE_KINDS,
-  isOneOf, SEND_RECORD_REASONS, SESSION_STATES, STANDARD_KINDS, START_HARNESSES,
+  isOneOf, parsePlanRestart, SEND_RECORD_REASONS, SESSION_STATES, STANDARD_KINDS, START_HARNESSES,
   WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KINDS, type AgentLatestPage, type AnsweredPick, type FlowAgent,
-  type InboxNewLineCode, type InboxNewLineParams, type SessionState, type StartSignOff, type WorkItemSuggestion,
+  type InboxNewLineCode, type InboxNewLineParams, type PlanRestart, type SessionState, type StartSignOff, type WorkItemSuggestion,
 } from '../../../../shared/factory-contract';
 import type { StartAgainRow } from '../../../../shared/factory-launch';
 import { isCoordinatorRequest, isRemindedLater } from '../../../../shared/factory-notifications';
@@ -80,7 +81,7 @@ export type WatchCode = typeof WATCH_CODES[number];
 
 /* The row's own line, with SessionRow.line_args. */
 export const LINE_CODES = [
-  'starting', 'waiting_on_trust', 'waiting_on_approval', 'working', 'needs_you', 'waiting_outside',
+  'starting', 'waiting_on_trust', 'waiting_on_setup', 'waiting_on_approval', 'working', 'needs_you', 'waiting_outside',
   'stopping_now', 'stop_no_row', 'stop_dialog', 'stop_force_offered', 'stop_unconfirmed',
   'stop_pending_ask', 'stop_pending_limit', 'stopped_then_sent', 'stop_codex_unconfirmed',
   'stopping_wrap_up', 'stop_wrap_up_waits_ask', 'stop_wrap_up_waits_limit', 'stop_wrap_up_unfinished',
@@ -165,19 +166,20 @@ export interface InboxAgent {
      (stoppedStartAgain()). */
   owes_start_line: boolean;
   /* An approval of the agent's own plan holds the process of the launch
-     `launch_seq` names (SnapshotSessionRow.plan_go_held): the newest plan
+     `launch_seq` names (SnapshotSessionRow.plan_restart): the newest plan
      ask the agent opened since that launch closed as answered with a held
-     approval. The window asks desktop main to end that process and start
-     the agent again when it turns true, and again at each change of the
-     agent's state while it stays true and no answer ended the process
-     (usePlanRestarts). False once a
-     later launch is on record, whether or not that launch carried the go
-     out: every relaunch of the conversation carries the go until a prompt
-     starts a turn (ClaudeRelaunchAnswer.held_plan_go). False too once that
-     launch closed, as after End agent or its process's own exit, while a
-     quit leaves it open; when the hold was discarded or the Terminal's
-     answer won; and on every row of a sidecar from before the field. */
-  plan_go_held: boolean;
+     approval, whose effort and Ultracode the agent starts again on. The
+     window asks desktop main to end that process and start the agent again
+     when it turns set, and again at each change of the agent's state while
+     it stays set and no answer ended the process (usePlanRestarts). null
+     once a later launch is on record, whether or not that launch carried
+     the go out: every relaunch of the conversation carries the go until a
+     prompt starts a turn (ClaudeRelaunchAnswer.held_plan_go). null too once
+     that launch closed, as after End agent or its process's own exit, while
+     a quit leaves it open; when the hold was discarded or the Terminal's
+     answer won; for picks out of shape; and on every row of a sidecar from
+     before the field. */
+  plan_restart: PlanRestart | null;
   watch_level: string;
   watch_cause: WatchCause | null;
   /* The sidecar has a Codex request hook whose telemetry did not arrive in time. */
@@ -317,7 +319,7 @@ export function isOpenSlotChange(ask: FactoryAsk): ask is FactoryAsk & { memory_
 /* The prompts in its terminal that an agent waits on with no ask, which the
    Agents list words in its line (stateLine): the sidecar's needs-you states
    other than `needs_you` itself. */
-export const TERMINAL_PROMPTS: ReadonlySet<LineCode> = new Set(['waiting_on_trust', 'waiting_on_approval']);
+export const TERMINAL_PROMPTS: ReadonlySet<LineCode> = new Set(['waiting_on_trust', 'waiting_on_setup', 'waiting_on_approval']);
 
 export interface InboxEntry {
   item: InboxWorkItem;
@@ -605,7 +607,7 @@ function agent(value: unknown): InboxAgent {
     launch_seq: row.launch_seq === undefined || row.launch_seq === null ? null : count(row.launch_seq),
     trust_step: row.trust_step === true,
     owes_start_line: row.owes_start_line === true,
-    plan_go_held: row.plan_go_held === true,
+    plan_restart: parsePlanRestart(row.plan_restart) ?? null,
     watch_level: optionalText(row.watch_level) ?? '',
     watch_cause: known(WATCH_CAUSES, optionalText(row.watch_cause)),
     codex_telemetry_missing: row.codex_telemetry_missing === true,
@@ -996,8 +998,11 @@ function ask(value: unknown): FactoryAsk {
   /* A write approval this build can't read is left out, as the sidecar
      leaves out one it can't read. */
   const writeApproval = parseAntonWriteApproval(approval);
+  /* A Send back's mark this build can't read reads as absent, so the redo
+     waits on the user's Start. */
+  const handoff = row.handoff == null ? row.handoff : { ...record(row.handoff), sent_back: sentBack(record(row.handoff).sent_back) };
   return {
-    ...(rest as unknown as FactoryAsk), grant, questions, proposal: parseAskProposal(row.proposal), permission: parseAskPermission(row.permission),
+    ...(rest as unknown as FactoryAsk), handoff: handoff as FactoryAsk['handoff'], grant, questions, proposal: parseAskProposal(row.proposal), permission: parseAskPermission(row.permission),
     agent_folder: parseAskAgentFolder(row.agent_folder),
     ...(writeApproval && { anton_write_approval: writeApproval }),
     ...(shownPicks && { plan_picks: shownPicks }),
@@ -1044,6 +1049,10 @@ function changeCardAsk(value: unknown): FactoryAsk {
   const parsed = ask(value);
   if (parsed.kind !== 'work_item_change' || parsed.state === 'open') throw new MalformedBody();
   return parsed;
+}
+
+function sentBack(value: unknown): SentBack | null {
+  return (SENT_BACK_MARKS as readonly unknown[]).includes(value) ? value as SentBack : null;
 }
 
 function answeredAsk(value: unknown): FactoryAsk {
@@ -1111,9 +1120,10 @@ function earliest(stamps: string[]): string {
   return stamps.reduce((a, b) => (time(a) <= time(b) ? a : b));
 }
 
-/* When a wait began: an ask's opening, or the agent's entry into its state. */
+/* When a wait began: an ask's opening (a kept card's original's), or the
+   agent's entry into its state. */
 function waitStart(wait: EntryWait): string {
-  return wait.kind === 'ask' ? wait.ask.opened_at : wait.agent.state_since;
+  return wait.kind === 'ask' ? askWaitingSince(wait.ask) : wait.agent.state_since;
 }
 
 /* A Needs you entry waits from its first wait's start (InboxEntry.wait). */
@@ -1149,7 +1159,7 @@ function longestWaiting(agents: InboxAgent[]): InboxAgent | undefined {
 function firstWait(asks: FactoryAsk[], waiting: InboxAgent[]): EntryWait | null {
   const ask = asks.at(0);
   const agent = longestWaiting(waiting);
-  if (agent && (!ask || time(agent.state_since) < time(ask.opened_at))) return { kind: 'agent', agent };
+  if (agent && (!ask || time(agent.state_since) < time(askWaitingSince(ask)))) return { kind: 'agent', agent };
   return ask ? { kind: 'ask', ask } : null;
 }
 

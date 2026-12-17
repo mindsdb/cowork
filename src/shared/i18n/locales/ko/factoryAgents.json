@@ -105,6 +105,7 @@
     "starting": "시작하는 중…",
     "wrotePage": "페이지를 작성했습니다: {title}",
     "waitingOnTrust": "터미널에서 신뢰 확인에 응답하세요",
+    "waitingOnSetup": "터미널에서 Claude Code 설정을 완료하세요",
     "waitingOnApproval": "터미널에서 내 조직의 관리 설정을 승인하세요",
     "waitingOutside": "{reason} 대기 중",
     "waitingOutsideUntil": "{reason} 대기 중 · 최대 {time}",

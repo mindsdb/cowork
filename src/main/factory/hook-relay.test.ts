@@ -11,7 +11,7 @@ import {
 } from './hook-relay';
 import { CODEX_HOOK_EVENTS, codexShellHookCommand } from './codex-args';
 import { plainFormReason, UNCHECKED_DENY } from './codex-shell-check';
-import { type HookRunEnd, MAX_HOOK_BYTES } from './cowork-hook';
+import { type HookRunEnd, MAX_HOOK_BYTES, OBSERVATION_DEADLINE_MS, PLAN_STOP_DEADLINE_MS, PLAN_STOP_TOOL } from './cowork-hook';
 import { installCodexShellHelper, installHookShim } from './hook-shim';
 import { TOOL_GATE_HOOK_TIMEOUT_SECONDS } from './session-settings';
 
@@ -444,6 +444,80 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
       expect(run).toMatchObject({ stdout: decision, code: 0 });
       expect(hooks).toEqual(['PermissionRequest']);
       expect(existsSync(join(coldOut, 'stdin'))).toBe(false);
+    });
+
+    /* A plan approval that restarts the agent stops it at the plan's
+       PostToolUse, which Claude Code reads from this client's stdout. */
+    it("prints a PostToolUse's answer from the warm relay, and nothing for another observational hook's", async ctx => {
+      if (compilerMissing) ctx.skip(compilerMissing);
+      const stop = '{"continue":false,"stopReason":"Restarting Build on effort high with Ultracode off."}';
+      sidecar.on('request', async (req, res) => {
+        await once(req.resume(), 'end'); // Read the whole body.
+        res.end(stop);
+      });
+      const postToolUse = JSON.stringify({ hook_event_name: 'PostToolUse', tool_name: 'ExitPlanMode', tool_input: {}, tool_response: {} });
+      expect(await runClient(peerChecker, args(relay.socketPath), postToolUse)).toMatchObject({ stdout: stop, code: 0 });
+      expect(await runClient(peerChecker, args(relay.socketPath), JSON.stringify({ hook_event_name: 'Stop' })))
+        .toMatchObject({ stdout: '', code: 0 });
+      expect(existsSync(join(coldOut, 'stdin'))).toBe(false);
+    });
+
+    /* The sidecar answers ExitPlanMode's PostToolUse once the store commits
+       the closed ask, which may take longer than an observation's 2.5 s. */
+    it("prints ExitPlanMode's PostToolUse answer that the sidecar gives after 2.5 s, through the warm relay", async ctx => {
+      if (compilerMissing) ctx.skip(compilerMissing);
+      const stop = '{"continue":false,"stopReason":"Restarting Build on effort high with Ultracode off."}';
+      sidecar.on('request', async (req, res) => {
+        await once(req.resume(), 'end'); // Read the whole body.
+        setTimeout(() => res.end(stop), 3_000);
+      });
+      const postToolUse = JSON.stringify({ hook_event_name: 'PostToolUse', tool_name: 'ExitPlanMode', tool_input: {}, tool_response: {} });
+      const start = performance.now();
+      expect(await runClient(peerChecker, args(relay.socketPath), postToolUse)).toMatchObject({ stdout: stop, code: 0 });
+      expect(performance.now() - start).toBeGreaterThan(3_000);
+      expect(existsSync(join(coldOut, 'stdin'))).toBe(false);
+    }, 15_000);
+
+    /* The client's own wait, apart from the relay's: a relay that takes the
+       frame and answers 3 s later. */
+    it("waits past 2.5 s for ExitPlanMode's PostToolUse answer, and gives up at 2.5 s on another tool's", async ctx => {
+      if (compilerMissing) ctx.skip(compilerMissing);
+      const stop = '{"continue":false,"stopReason":"Restarting Build on effort high with Ultracode off."}';
+      const late = join(home, 'late-relay');
+      mkdirSync(late, { mode: 0o700 });
+      const server = createSocketServer(socket => {
+        socket.on('error', () => socket.destroy());
+        socket.once('data', () => {
+          socket.write(HOOK_FRAME_MARKER);
+          setTimeout(() => { if (!socket.destroyed) socket.end(stop); }, 3_000);
+        });
+      });
+      server.listen(join(late, 'hook.relay'));
+      await once(server, 'listening');
+      const postToolUse = (tool_name: string) => JSON.stringify({ hook_event_name: 'PostToolUse', tool_name, tool_input: {}, tool_response: {} });
+      const timed = async (body: string) => {
+        const start = performance.now();
+        const run = await runClient(peerChecker, args(join(late, 'hook.relay')), body);
+        return { run, took: performance.now() - start };
+      };
+      try {
+        const [plan, other] = await Promise.all([timed(postToolUse('ExitPlanMode')), timed(postToolUse('Bash'))]);
+        expect(plan.run).toMatchObject({ stdout: stop, code: 0 });
+        expect(plan.took).toBeGreaterThan(3_000);
+        expect(other.run).toMatchObject({ stdout: '', code: 0 });
+        expect(other.took).toBeGreaterThanOrEqual(2_400);
+        expect(other.took).toBeLessThan(3_000);
+        expect(existsSync(join(coldOut, 'stdin'))).toBe(false);
+      } finally {
+        server.close();
+      }
+    }, 15_000);
+
+    it("waits as long as cowork-hook.ts's deadlines", () => {
+      const source = readFileSync(join(__dirname, '../../../scripts/factory-hook-relay-client.m'), 'utf8');
+      expect(/\bObservationMs = (\d+)/.exec(source)?.[1]).toBe(String(OBSERVATION_DEADLINE_MS));
+      expect(/\bPlanStopMs = (\d+)/.exec(source)?.[1]).toBe(String(PLAN_STOP_DEADLINE_MS));
+      expect(source).toContain(`[tool isEqualToString:@"${PLAN_STOP_TOOL}"]`);
     });
 
     it('runs the hook cold with its whole body when the warm relay refuses the frame', async ctx => {

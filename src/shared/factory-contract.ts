@@ -331,11 +331,12 @@ export type AnswerRefusal = (typeof ANSWER_REFUSALS)[number];
    Review's Ask for reviews or PR review's Post, and the sidecar leaves it
    out when false. `restart` is true when the answer approved a Claude Code
    agent's own plan with an effort or Ultracode its process doesn't run at:
-   the sidecar holds the agent in plan mode and keeps the approval's note
-   for the agent's start again, so the window types no note into the process
-   that is about to end. The agent's row then says `plan_go_held`
-   (InboxAgent in src/renderer/cowork/factory/inbox/inboxModel.ts), which
-   is what starts it again. The sidecar leaves it out when false. */
+   the sidecar allows the plan, stops the agent at the plan's PostToolUse
+   hook, and keeps the approval's note for the agent's start again, so the
+   window types no note into the process that is about to end. The agent's
+   row then says `plan_restart` (InboxAgent in
+   src/renderer/cowork/factory/inbox/inboxModel.ts), which is what starts it
+   again. The sidecar leaves it out when false. */
 export interface AnswerReceipt {
   readonly ask_id: string;
   /* `withdrawn` answers only a Dismiss on a Sent kept card: the card's Ask
@@ -505,7 +506,7 @@ export function proposesFirstAgent(flowAgent: FlowAgent, workKind: WorkKind | nu
 /* Mirrored as SessionState in cowork-server's cowork/factory/contract.py.
    Where an agent is in its run, as the sidecar's state reducer names it. */
 export const SESSION_STATES = [
-  'starting', 'waiting_on_trust', 'waiting_on_approval', 'working', 'needs_you', 'waiting_outside',
+  'starting', 'waiting_on_trust', 'waiting_on_setup', 'waiting_on_approval', 'working', 'needs_you', 'waiting_outside',
   'limit_reached', 'idle', 'stopping', 'stopped', 'interrupted', 'failed', 'done',
 ] as const;
 export type SessionState = (typeof SESSION_STATES)[number];
@@ -601,6 +602,14 @@ export const COWORK_WRITE_TOOLS = ['pr_create_draft', 'linear_issue_create', 'li
    `linear_write` and a close check's `linear_kind` name it. */
 export const LINEAR_WRITE_KINDS = ['ticket', 'sub_issues', 'update'] as const;
 export type LinearWriteKind = (typeof LINEAR_WRITE_KINDS)[number];
+
+/* Mirrored in cowork-server's cowork/factory/lifecycle_contracts.py, on a
+   close check's unpushed branch. Why Cowork could not compare the branch
+   with GitHub: it could not reach GitHub, or the fetch failed. The branch's
+   `commits` then counts the commits the clone's last-known copy of GitHub
+   lacks. */
+export const BRANCH_COMPARE_ERRORS = ['remote_unreachable', 'fetch_failed'] as const;
+export type BranchCompareError = (typeof BRANCH_COMPARE_ERRORS)[number];
 
 /* Mirrored as KeptCut in cowork-server's cowork/factory/contract.py. What
    cut off the ask a `kept_ask` card copies: a crash or a relaunch
@@ -749,6 +758,10 @@ export interface GoCheckRequest {
   /* A Codex tab's trust step: this launch opens `codex` with only Cowork's
      hook definitions and no start line, so the user can trust the hooks. */
   readonly trust_step?: boolean;
+  /* A Claude · MindsHub launch whose shared config folder hasn't finished
+     Claude Code's first-run setup, so the row waits on that setup rather
+     than on folder trust. */
+  readonly first_run_setup?: boolean;
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
@@ -1183,6 +1196,8 @@ export interface RelaunchRequest {
   /* Known Claude effort exported in the environment desktop main will give
      the process; it replaces the pick's effort on the new launch. */
   readonly shell_effort_override?: ClaudeEffortLevel | null;
+  /* As GoCheckRequest's. */
+  readonly first_run_setup?: boolean;
 }
 
 /* The fields a relaunch answers on either hosted harness. */
@@ -1268,7 +1283,7 @@ export interface ClaudeRelaunchAnswer extends RelaunchAnswerFields {
   /* The mode the last hook reported; null when it is no --permission-mode value. */
   readonly permission_mode: PermissionModeFlag | null;
   /* Set on each start that carries out an approval of the agent's own plan
-     that held it in plan mode for new picks: every relaunch that resumes
+     that held its launch for new picks: every relaunch that resumes
      the plan's conversation carries it until a prompt starts a turn in a
      launch after the plan's, so a Resume after a start again that failed
      carries it too. The process starts in its `permission_mode`, whatever
@@ -1276,12 +1291,6 @@ export interface ClaudeRelaunchAnswer extends RelaunchAnswerFields {
      hooks are ready, once for each launch (plan-restart.ts). Left out
      otherwise. */
   readonly held_plan_go?: HeldPlanGo;
-  /* Set when the plan's held approval is Auto's and this start runs on the
-     person's own sign-in, where Auto types nothing: the go line, which the
-     agent's page shows with Copy while the launch runs. The process starts in
-     plan mode, as with no held approval. Left out otherwise, and never set
-     with `held_plan_go`. */
-  readonly untyped_plan_go?: string;
   readonly start_line: null;
   readonly trust_step: false;
   readonly ask_first: false;
@@ -1448,15 +1457,20 @@ export interface SessionPicks {
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py.
-   Continue on an agent's page. The sidecar counts the Sign off line as due
-   while the owner's session has a newest sign-off ask answered Sign off
-   whose hand-off carries `continue_line`, the session's harness has a
-   sender of the line (LINE_HARNESSES), and no `turn.started` of the session
-   has a seq past that answer's `ask.answered` event. GET answers a
+   Continue on an agent's page and its work item's page. The sidecar counts
+   the Sign off line as due while the owner's session has a newest sign-off
+   ask answered Sign off whose hand-off carries `continue_line`, the
+   session's harness has a sender of the line (LINE_HARNESSES), and no
+   `turn.started` of the session has a seq past that answer's `ask.answered`
+   event. With none due, a Codex tab writer's newest plan, approved or sent
+   back with Keep planning, has its line due while no turn started after the
+   answer and the tab runs the conversation that reported it
+   (cowork-server's cowork/factory/plan_line.py). GET answers a
    SessionContinue. POST, behind the window proof, checks the same and
    carries the click out: for a hosted tab it re-arms the ask's line claim
    and answers `window`, so the window sends the line through desktop main
-   (box `sign_off_delivery`); for a Codex engine agent it claims the line
+   (box `sign_off_delivery` or `plan_delivery`, as `line` names it); for a
+   Codex engine agent it claims the line
    and gives it as a turn, and answers `sent`. Both answer 404
    `session_not_found` for a session the owner has no row of. POST answers
    409 CONTINUE_NOT_DUE when the line is not due, or when an engine
@@ -1478,11 +1492,18 @@ export const CONTINUE_ON_ITS_WAY = 'continue_on_its_way';
    MindsHub key, which a later try can get past. */
 export const CONTINUE_UNAVAILABLE = 'continue_unavailable';
 
+/* Mirrored in cowork-server's cowork/factory/contract.py: which line
+   Continue carries, a Sign off's, or the approval or Keep planning of a
+   Codex tab writer's plan. */
+export const CONTINUE_LINES = ['sign_off', 'plan_approved', 'keep_planning'] as const;
+export type ContinueLine = (typeof CONTINUE_LINES)[number];
+
 /* The answer of a GET to SESSION_CONTINUE_PATH: whether Continue is due, and
-   the answered sign-off ask whose line it sends, or null. */
+   the answered ask whose line it sends and that line, or null. */
 export interface SessionContinue {
   readonly due: boolean;
   readonly ask_id: string | null;
+  readonly line: ContinueLine | null;
 }
 
 /* How a POST to SESSION_CONTINUE_PATH carried the line: `window`, the
@@ -1495,6 +1516,7 @@ export type ContinueDelivery = (typeof CONTINUE_DELIVERIES)[number];
 export interface SessionContinueSent {
   readonly delivery: ContinueDelivery;
   readonly ask_id: string;
+  readonly line: ContinueLine;
 }
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. The kinds
@@ -2778,6 +2800,7 @@ export interface TrayReopenRequest {
   readonly harness_version: string | null;
   readonly telemetry: TelemetryChoice;
   readonly shell_effort_override?: ClaudeEffortLevel | null;
+  readonly first_run_setup?: boolean;
   readonly notes: readonly TrayRetryNote[];
 }
 
@@ -3086,13 +3109,15 @@ export const SEND_RECORD_TEXT_MAX_CHARS = TRAY_TYPED_MAX_CHARS;
    leaves the queue unsent; or a fixed line desktop main supplies, which no
    box takes back: a Deliver now or Continue click on held mail
    (`mail_delivery`), a Sign off whose agent's own work goes on after it
-   (`sign_off_delivery`), the Start box's Start that asks the project's
-   coordinator to prepare the new work item (`coordinator_prepare`), and
-   Capture's Add or Start work that asks it to suggest picks for the new
-   to-do (`coordinator_suggest`), and a kept card's Ask again or Answer
-   (`kept_ask`), whose line the sidecar builds. */
+   (`sign_off_delivery`), the approval or Keep planning of a Codex tab
+   writer's plan (`plan_delivery`), the Start box's Start that asks the
+   project's coordinator to prepare the new work item
+   (`coordinator_prepare`), Capture's Add or Start work that asks it to
+   suggest picks for the new to-do (`coordinator_suggest`), and a kept
+   card's Ask again or Answer (`kept_ask`), whose line the sidecar builds. */
 export const SEND_BOXES = [
-  'chat_view', 'dock', 'mail_delivery', 'sign_off_delivery', 'coordinator_prepare', 'coordinator_suggest', 'kept_ask',
+  'chat_view', 'dock', 'mail_delivery', 'sign_off_delivery', 'plan_delivery', 'coordinator_prepare', 'coordinator_suggest',
+  'kept_ask',
 ] as const;
 export type SendBox = (typeof SEND_BOXES)[number];
 /* The states desktop main writes. `queued` waits in desktop main's send
@@ -3132,15 +3157,18 @@ export const SEND_RECORD_TEXT_STATES = [
   'queued', 'written', 'read', 'needs_attention', 'finished_unanswered',
 ] as const satisfies readonly SendRecordState[];
 /* A record's reason: why a `queued` record waits, the same hold reasons as
-   TRAY_HOLD_REASONS, or why a `removed` record left the queue, the same as
-   TRAY_REMOVED_REASONS, or `not_delivered`: its typing stopped after
-   Cowork's first key reached the terminal, so it never types again. */
+   TRAY_HOLD_REASONS or `writer_working`, a plan's line that waits for the
+   writer's turn to end; or why a `removed` record left the queue, the same
+   as TRAY_REMOVED_REASONS, `not_delivered`: its typing stopped after
+   Cowork's first key reached the terminal, so it never types again, or
+   `not_due`: the sidecar removed a plan's line that a revised plan, a new
+   turn or another conversation made stale. */
 export const SEND_RECORD_REASONS = [
-  'needs_you', 'no_input_state', 'stopped', 'unsent_text', 'input_not_clear', 'writer_paused',
-  'removed_by_user', 'restarted', 'switched_accounts', 'not_delivered',
+  'needs_you', 'no_input_state', 'stopped', 'unsent_text', 'input_not_clear', 'writer_paused', 'writer_working',
+  'removed_by_user', 'restarted', 'switched_accounts', 'not_delivered', 'not_due',
   'typed_not_sent', 'queued_too_long', 'writer_stopped', 'writer_interrupted', 'writer_failed', 'writer_limited',
   'turn_error', 'writer_ended',
-] as const satisfies readonly TrayReason[];
+] as const satisfies readonly (TrayReason | 'writer_working' | 'not_due')[];
 export type SendRecordReason = (typeof SEND_RECORD_REASONS)[number];
 /* Why a record is `needs_attention`, as TRAY_ATTENTION_REASONS names them
    for a tray send; a record whose terminal is gone closes `tab_gone`, and a
@@ -3507,9 +3535,9 @@ export type SignOffRefusalCode = (typeof SIGN_OFF_REFUSALS)[number];
    `newLine.<code>`. */
 export const INBOX_NEW_LINE_CODES = [
   'ask.permission.command', 'ask.permission.file_write', 'ask.permission.network', 'ask.permission.tool',
-  'ask.question', 'ask.plan_review', 'ask.next_agent', 'ask.next_agent_final', 'ask.next_agent_ended', 'ask.sign_off', 'ask.reaches_people',
+  'ask.question', 'ask.plan_review', 'ask.next_agent', 'ask.next_agent_final', 'ask.next_agent_ended', 'ask.next_agent_sent_back', 'ask.sign_off', 'ask.reaches_people',
   'ask.draft_pr', 'ask.linear_ticket', 'ask.linear_sub_issues', 'ask.linear_update',
-  'trust_pending', 'waiting', 'report.findings', 'report.plan', 'report.answer',
+  'trust_pending', 'setup_pending', 'waiting', 'report.findings', 'report.plan', 'report.answer',
   'pr.opened', 'pr.merged', 'pr.closed', 'ci.failing', 'ci.passing_again', 'part.done', 'part.failed',
   'failed', 'interrupted', 'resume_needed', 'mail.stopped', 'mail.loop_stopped', 'mail.permission_class',
   'notes_answered', 'reminder_due',
@@ -3840,7 +3868,7 @@ export type DefaultFamily = typeof DEFAULT_PICK_FAMILIES[number];
 export const DEFAULT_FAMILY = {
   claude_code: 'claude_code', codex_engine: 'codex', codex_tab: 'codex_tab', anton: 'anton',
 } as const satisfies Readonly<Record<StartHarness | 'anton', DefaultFamily>>;
-export const PREFILL_SOURCES = ['kind_of_work_table', 'project_default', 'user_default', 'harness_default'] as const;
+export const PREFILL_SOURCES = ['kind_of_work_table', 'project_default', 'user_default', 'harness_default', 'sent_back_attempt'] as const;
 export type PrefillSource = typeof PREFILL_SOURCES[number];
 
 export interface StartPrefill {
@@ -3923,6 +3951,26 @@ export type ClaudeEffortLevel = (typeof CLAUDE_EFFORT_LEVELS)[number];
    module's literal lists, read from untrusted JSON. */
 export function isOneOf<T extends string>(list: readonly T[], value: unknown): value is T {
   return typeof value === 'string' && (list as readonly string[]).includes(value);
+}
+
+/* Mirrored as PlanRestart in cowork-server's cowork/factory/ask_records.py:
+   the effort and Ultracode an approved plan's build runs at, where they
+   differ from what the agent's process runs at. Approve plan sends it as
+   `restart` (PlanAnswer in src/renderer/cowork/factory/asks/types.ts), and
+   an agent's session row carries it as `plan_restart` while that approval
+   holds the agent's launch (InboxAgent in
+   src/renderer/cowork/factory/inbox/inboxModel.ts). */
+export interface PlanRestart {
+  readonly effort: ClaudeEffortLevel;
+  readonly ultracode: boolean;
+}
+
+/* `value` as a PlanRestart, or undefined for one out of shape, such as a
+   level this build doesn't know. */
+export function parsePlanRestart(value: unknown): PlanRestart | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  const { effort, ultracode } = value as Record<string, unknown>;
+  return isOneOf(CLAUDE_EFFORT_LEVELS, effort) && typeof ultracode === 'boolean' ? { effort, ultracode } : undefined;
 }
 
 /* Mirrored as CodexEffort in cowork-server's cowork/factory/contract.py.

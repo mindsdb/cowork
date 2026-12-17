@@ -1,10 +1,12 @@
-import { LINEAR_WRITE_KINDS, type DraftPr, type LinearWriteKind } from '../../../../shared/factory-contract';
+import {
+  BRANCH_COMPARE_ERRORS, LINEAR_WRITE_KINDS, type BranchCompareError, type DraftPr, type LinearWriteKind,
+} from '../../../../shared/factory-contract';
 import { authFetch, BASE } from '../../api';
 import { parseDraftPr } from '../asks/types';
-import { MalformedBody, oneOf, record, text } from '../health/parseHelpers';
+import { count, MalformedBody, oneOf, record, text } from '../health/parseHelpers';
 import { optionalTexts } from './inboxModel';
 
-import type { LifecycleOperation } from './workItemLifecycleJournal';
+import type { LifecycleOperation, PendingCheck } from './workItemLifecycleJournal';
 
 export type CloseAction = 'done' | 'drop';
 type ScopedFinding = { work_item_id: string };
@@ -25,6 +27,17 @@ export interface CheckedAsk extends ScopedFinding {
      missing on every other ask. */
   question_texts?: string[];
 }
+/* A work item's branch with commits GitHub doesn't have. Mirrors
+   LocalBranch in cowork-server's cowork/factory/lifecycle_contracts.py. */
+export interface UnpushedBranch extends ScopedFinding {
+  repo: string;
+  branch: string;
+  /* The commits GitHub doesn't have. When compare_error is set, the commits
+     the clone's last-known copy of GitHub lacks, which may be 0. */
+  commits: number;
+  /* Why Cowork could not compare the branch with GitHub; null when it did. */
+  compare_error: BranchCompareError | null;
+}
 export interface CloseCheck {
   kind: 'transition' | 'cleanup' | 'stale';
   closed: boolean;
@@ -34,7 +47,7 @@ export interface CloseCheck {
   open_asks: CheckedAsk[];
   running_agents: CheckedAgent[];
   uncommitted_files: (ScopedFinding & { repo: string; branch: string; path: string })[];
-  unpushed_branches: (ScopedFinding & { repo: string; branch: string })[];
+  unpushed_branches: UnpushedBranch[];
   unavailable: (ScopedFinding & { reason: string })[];
   confirmation_token: string | null;
   undo_token: string | null;
@@ -79,6 +92,16 @@ function checkedAgents(value: unknown): CheckedAgent[] {
   });
 }
 
+function unpushedBranches(value: unknown): UnpushedBranch[] {
+  if (!Array.isArray(value)) throw new MalformedBody();
+  return value.map(entry => {
+    const { work_item_id, repo, branch, commits, compare_error } = record(entry);
+    if (typeof work_item_id !== 'string' || typeof repo !== 'string' || typeof branch !== 'string') throw new MalformedBody();
+    return { work_item_id, repo, branch, commits: count(commits),
+      compare_error: compare_error == null ? null : oneOf(BRANCH_COMPARE_ERRORS, compare_error) };
+  });
+}
+
 /* A Done or Drop answer's body, read as CloseCheck. A body of another shape
    throws. */
 export function parseWorkItemCloseCheck(value: unknown): CloseCheck {
@@ -91,7 +114,7 @@ export function parseWorkItemCloseCheck(value: unknown): CloseCheck {
     open_asks: checkedAsks(body.open_asks),
     running_agents: checkedAgents(body.running_agents),
     uncommitted_files: strings(body.uncommitted_files, ['work_item_id', 'repo', 'branch', 'path']),
-    unpushed_branches: strings(body.unpushed_branches, ['work_item_id', 'repo', 'branch']),
+    unpushed_branches: unpushedBranches(body.unpushed_branches),
     unavailable: strings(body.unavailable, ['work_item_id', 'reason']),
     confirmation_token: body.confirmation_token == null ? null : text(body.confirmation_token),
     undo_token: body.undo_token == null ? null : text(body.undo_token),
@@ -114,10 +137,29 @@ async function post(path: string, body: object, signal: AbortSignal): Promise<un
   return response.json();
 }
 
+/* What a Done or Drop request sends beside the work items. Mirrors
+   Confirmation in cowork-server's cowork/factory/lifecycle_contracts.py. */
+export interface TransitionConfirmation {
+  operation_id: string;
+  pending?: PendingCheck;
+  replay_only?: true;
+  confirm?: true;
+  confirmation_token?: string;
+  /* Whether the close keeps the work item's branches and their commits that
+     GitHub doesn't have. Every confirming request names it, so the sidecar
+     never falls back on its own default. */
+  keep_branches?: boolean;
+}
+
+export function transitionConfirmation(operation: LifecycleOperation, replayOnly: boolean): TransitionConfirmation {
+  const { confirmation_token, operation_id, pending, keep_branches } = operation;
+  return { operation_id, pending, ...(replayOnly ? { replay_only: true } : {}),
+    ...(confirmation_token ? { confirm: true, confirmation_token, keep_branches } : {}) };
+}
+
 export async function transition(operation: LifecycleOperation, signal: AbortSignal, replayOnly = false) {
-  const { action, ids, confirmation_token, operation_id, pending } = operation;
-  const confirmation = { operation_id, pending, ...(replayOnly ? { replay_only: true } : {}),
-    ...(confirmation_token ? { confirm: true, confirmation_token } : {}) };
+  const { action, ids } = operation;
+  const confirmation = transitionConfirmation(operation, replayOnly);
   const response = ids.length === 1
     ? await post(encodeURIComponent(ids[0]) + '/' + action, confirmation, signal)
     : await post('bulk', { ids, action, ...confirmation }, signal);

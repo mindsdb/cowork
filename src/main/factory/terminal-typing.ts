@@ -62,7 +62,8 @@ import type { TrayPart } from '../../shared/factory-contract';
  *   and a lone low surrogate never joins them into a tag character.
  * - A message whose first non-blank character is `!` or `/` is refused before
  *   anything is written. Claude Code reads either one, typed or pasted, as a
- *   shell line or a command. The check reads the message as Claude Code
+ *   shell line or a command. Only Cowork's own command to a Codex tab
+ *   (`ownCommand`, codex-args.ts's codexPermissionsCommand) gets past it. The check reads the message as Claude Code
  *   submits it (claude-submit-text.ts's submittedText), so a character it
  *   drops at submit, such as U+200B, hides neither. A message that holds
  *   nothing once those are gone is refused as empty.
@@ -223,6 +224,9 @@ export interface TypeMessageInput {
   readonly mark?: number;
   /* The wall clock for enteredAt. */
   readonly wallClock?: () => Date;
+  /* The message is Cowork's own command to a Codex tab, never the user's
+     words, so its leading `/` is not refused. */
+  readonly ownCommand?: boolean;
 }
 
 /* How long after the last write Enter must wait, at least. */
@@ -419,11 +423,11 @@ async function waitPast(clock: TypingClock, since: number): Promise<void> {
 /* Types the message's parts into the target, then Enter, under the rules in
    this module's header. */
 export async function typeMessage({
-  parts, harness, boxBefore, target, clock, screenAllows, holdEnterUntil, mark = target.inputMark(), wallClock = () => new Date(),
+  parts, harness, boxBefore, target, clock, screenAllows, holdEnterUntil, mark = target.inputMark(), wallClock = () => new Date(), ownCommand = false,
 }: TypeMessageInput): Promise<TypingResult> {
   const chunks = chunksOf(parts, harness, boxBefore);
   const refused = refusal(chunks);
-  if (refused) return { kind: 'refused', reason: refused };
+  if (refused && !(refused === 'command' && ownCommand && harness === 'codex_tab')) return { kind: 'refused', reason: refused };
   const writes: Chunk[] = [...chunks];
   if (spaceBeforeEnter(harness, chunks)) writes.push({ kind: 'typed', text: ' ', data: ' ' });
 

@@ -55,6 +55,7 @@ vi.mock('../../../platform/host', async actual => ({
   factoryLaunch: {
     agents: launch.agents,
     supportsEngine: () => true,
+    supportsHostedClaude: () => true,
     setVisible: launch.setVisible,
     endAgent: launch.endAgent,
     resumeAgent: launch.resumeAgent,
@@ -187,8 +188,8 @@ const AUTHORIZED: WorktreeAuthority = {
 
 beforeEach(() => {
   historyEvents = [];
-  continueDue = { due: true, ask_id: 'so-1' };
-  continuePost = { status: 200, body: { delivery: 'window', ask_id: 'so-1' } };
+  continueDue = { due: true, ask_id: 'so-1', line: 'sign_off' };
+  continuePost = { status: 200, body: { delivery: 'window', ask_id: 'so-1', line: 'sign_off' } };
   vi.mocked(authFetch).mockImplementation(async (url: string | URL | Request) => {
     const path = String(url);
     if (path.includes('/factory/work-items/') && path.includes('/events?')) {
@@ -1754,6 +1755,47 @@ describe("the Terminal's lines", () => {
     await waitFor(() => expect(untypedGo()).toBeNull());
   });
 
+  const RESTART_LINE = 'Restarting Build on effort high with Ultracode off.';
+  const restartChip = () => screen.queryByTitle(RESTART_LINE);
+
+  /* Desktop main puts the picks on the launch it ends before the end, and
+     on the launch that takes the go, until the go typed. */
+  it("read Restarting in the accent tone, with the restart line as its title, in place of Ended while main starts the agent again for its plan", async () => {
+    await shown({ ...AGENT, launchSeq: 2 });
+    expect(restartChip()).toBeNull();
+    const picks = { effort: 'high', ultracode: false } as const;
+    launch.agents.mockResolvedValue([{ ...AGENT, launchSeq: 2, running: false, exitCode: null, planRestart: picks }]);
+    await relaunched(AGENT.sessionId);
+    const chip = await waitFor(() => restartChip()!);
+    expect(chip).toHaveAttribute('role', 'status');
+    expect(chip).toHaveTextContent('Restarting');
+    expect(chip).not.toHaveTextContent('Ended');
+    expect(within(chip).getByText('Restarting')).toHaveClass('text-ink-3');
+    expect(chip.querySelector('.bg-accent')).not.toBeNull();
+    /* The Terminal names the restart above its output, and nothing reads as a failure. */
+    const note = screen.getByText(RESTART_LINE);
+    expect(note).toHaveClass('factory-agent__note');
+    expect(note.compareDocumentPosition(screen.getByTestId('terminal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText(/Error|Denied|Interrupted/)).toBeNull();
+    /* The launch that takes the go keeps it, then the go typed. */
+    const reads = launch.agents.mock.calls.length;
+    launch.agents.mockResolvedValue([{ ...AGENT, launchSeq: 3, planRestart: picks }]);
+    await relaunched(AGENT.sessionId);
+    await waitFor(() => expect(launch.agents.mock.calls.length).toBeGreaterThan(reads));
+    await act(async () => { await Promise.resolve(); });
+    expect(restartChip()).toHaveTextContent('Restarting');
+    launch.agents.mockResolvedValue([{ ...AGENT, launchSeq: 3, planRestart: null }]);
+    await relaunched(AGENT.sessionId);
+    await waitFor(() => expect(restartChip()).toBeNull());
+    expect(screen.queryByText(RESTART_LINE)).toBeNull();
+  });
+
+  it('read Ended, not Restarting, once main took a failed restart\'s picks off', async () => {
+    await shown({ ...AGENT, launchSeq: 2, running: false, exitCode: null, planRestart: null });
+    expect(restartChip()).toBeNull();
+    expect(screen.getByText('Ended')).toBeVisible();
+  });
+
   it.each([
     ['an agent whose go typed', { ...AGENT, untypedPlanGo: null }],
     ['an agent whose process exited', { ...AGENT, untypedPlanGo: GO, running: false, exitCode: 1 }],
@@ -2157,7 +2199,7 @@ describe("an agent's sign-off on its page", () => {
 
   it('offers no Continue once the sidecar says a turn of Review started since the answer', async () => {
     historyEvents = signedOff();
-    continueDue = { due: false, ask_id: 'so-1' };
+    continueDue = { due: false, ask_id: null, line: null };
     renderPage(idleReview);
     expect(await screen.findByText(signedLabel())).toBeVisible();
     await waitFor(() => expect(continueReads()).toHaveLength(1));
@@ -2247,18 +2289,62 @@ describe("an agent's sign-off on its page", () => {
     expect(screen.getByTestId('chat')).toHaveAttribute('data-active', 'true');
   });
 
-  /* An Anton agent's Chat holds its cards, its sign-off's too. */
-  it("shows an Anton agent's waiting sign-off in its Chat and opens it from the step", async () => {
+  /* An Anton agent's Chat holds its hand-offs as the rows a Claude Code
+     agent's page shows above its Terminal, its sign-off's too. */
+  it("shows an Anton agent's waiting sign-off as a row in its Chat and opens it from the step", async () => {
     const antonReview = { ...idleReview, harness: 'anton' as const, state: 'needs_you' as const, group: 'needs_you' as const };
     renderPage(antonReview, atSignOff, [{ ...gate, harness: 'anton' }], { section: 'messages' });
     await userEvent.click(await screen.findByRole('button', { name: 'Sign-off, waiting on you. Open the sign-off.' }));
     expect(screen.getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
-    const card = await screen.findByRole('region', { name: 'Review · Sign-off' });
-    expect(card).toHaveTextContent('Check the fixes.');
+    const row = await screen.findByRole('group', { name: /Check the fixes\.$/ });
+    expect(row).toHaveAttribute('data-factory-ask', 'gate');
     const chat = screen.getByTestId('anton-chat');
-    expect(card.compareDocumentPosition(chat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(row.compareDocumentPosition(chat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(chat).toHaveAttribute('data-projected-questions', '');
     await waitFor(() => expect(document.activeElement).toHaveAttribute('data-factory-ask', 'gate'));
+  });
+
+  /* Plan's draft takes its Sign off in Details, where the draft shows, so
+     an Anton Plan's Details holds both answers, as a Claude Code Plan's does. */
+  const antonPlan: InboxAgent = { ...idleReview, name: 'plan-12', flow_agent: 'start_work', harness: 'anton', state: 'needs_you', group: 'needs_you' };
+  const planAtSignOff: InboxWorkItem = { ...item, work_kind: 'general', flow_step: 'start_work', agent_step: 'sign_off' };
+  const draft = { ...gate, harness: 'anton', summary: 'Line 12 decides it.', handoff: { kind: 'sign_off', flow_agent: 'start_work', report_written: true } } as const;
+
+  it("answers an Anton Plan's draft with Sign off from its row's Details", async () => {
+    const view = renderPage(antonPlan, planAtSignOff, [draft], { section: 'chat' });
+    const row = await screen.findByRole('group', { name: /Line 12 decides it\.$/ });
+    expect(within(row).queryByRole('button', { name: /^Sign off/ })).toBeNull();
+    await userEvent.click(within(row).getByRole('button', { name: /^Details/ }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('button', { name: 'Send back' })).toBeEnabled();
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Sign off/ }));
+    expect(view.answer).toHaveBeenCalledExactlyOnceWith('gate', { decision: 'sign_off', opened_seq: 6 });
+  });
+
+  it("sends an Anton Plan's draft back with a note from its row's Details", async () => {
+    const view = renderPage(antonPlan, planAtSignOff, [draft], { section: 'chat' });
+    const row = await screen.findByRole('group', { name: /Line 12 decides it\.$/ });
+    await userEvent.click(within(row).getByRole('button', { name: /^Details/ }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Send back' }));
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Note for the next run' }), 'Pin the link to the commit.');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Send back' }));
+    expect(view.answer).toHaveBeenCalledExactlyOnceWith('gate', { decision: 'send_back', opened_seq: 6, note: 'Pin the link to the commit.' });
+  });
+
+  /* The sidecar opens the next agent's hand-off on the signing agent's
+     session, so the agent's page offers it as a Claude Code agent's does. */
+  it("offers the next agent's start card on an Anton agent's page after its sign-off", async () => {
+    const next = ask('next', { kind: 'next_agent', opened_seq: 7, harness: 'anton', session_id: AGENT.sessionId, work_item_id: AGENT.workItemId,
+      summary: 'The answer is ready to write.', handoff: { kind: 'next', flow_agent: 'start_work', report_written: true },
+      proposal: { flow_agent: 'answer', harness: 'anton', launch_mode: null, model: null, effort: null, ultracode: false,
+        start_line: 'Answer work item 12.', proposed_by_session_id: null, proposed_by_name: null } });
+    const otherAgent = { ...next, ask_id: 'other-agent', session_id: OTHER.sessionId, summary: 'Another agent is done.' };
+    renderPage({ ...antonPlan, state: 'idle', group: 'idle' }, { ...planAtSignOff, flow_step: 'answer', agent_step: null }, [next, otherAgent],
+      { section: 'chat' });
+    const row = await screen.findByRole('group', { name: 'Start Answer? The answer is ready to write.' });
+    expect(row).toHaveAttribute('data-factory-ask', 'next');
+    expect(screen.queryByText('Another agent is done.')).toBeNull();
   });
 
   it("reads a Codex · MindsHub writer's folder once for its Chat and its Continue, and holds Continue while another agent has it", async () => {

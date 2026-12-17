@@ -7,7 +7,7 @@
  * as it signs a running agent's picks.
  */
 import {
-  CONTINUE_DELIVERIES, CONTINUE_NOT_DUE, CONTINUE_ON_ITS_WAY, ENGINE_RECORDS_DELETED, isOneOf, SESSION_CONTINUE_PATH,
+  CONTINUE_DELIVERIES, CONTINUE_LINES, CONTINUE_NOT_DUE, CONTINUE_ON_ITS_WAY, ENGINE_RECORDS_DELETED, isOneOf, SESSION_CONTINUE_PATH,
   type SessionContinue, type SessionContinueSent,
 } from '../../../../shared/factory-contract';
 import { authFetch, BASE } from '../../api';
@@ -22,15 +22,15 @@ export function sessionContinuePath(sessionId: string): string {
 /* The GET's answer, as SessionContinue. Throws MalformedBody on any other shape. */
 export function parseContinueDue(value: unknown): SessionContinue {
   const body = record(value);
-  if (typeof body.due !== 'boolean') throw new MalformedBody();
-  return { due: body.due, ask_id: body.ask_id === null ? null : text(body.ask_id) };
+  if (typeof body.due !== 'boolean' || (body.line !== null && !isOneOf(CONTINUE_LINES, body.line))) throw new MalformedBody();
+  return { due: body.due, ask_id: body.ask_id === null ? null : text(body.ask_id), line: body.line };
 }
 
 /* The POST's answer, as SessionContinueSent. Throws MalformedBody on any other shape. */
 export function parseContinueAnswer(value: unknown): SessionContinueSent {
   const body = record(value);
-  if (!isOneOf(CONTINUE_DELIVERIES, body.delivery)) throw new MalformedBody();
-  return { delivery: body.delivery, ask_id: text(body.ask_id) };
+  if (!isOneOf(CONTINUE_DELIVERIES, body.delivery) || !isOneOf(CONTINUE_LINES, body.line)) throw new MalformedBody();
+  return { delivery: body.delivery, ask_id: text(body.ask_id), line: body.line };
 }
 
 /**
@@ -40,7 +40,7 @@ export function parseContinueAnswer(value: unknown): SessionContinueSent {
  */
 export async function readContinueDue(sessionId: string, signal: AbortSignal): Promise<SessionContinue> {
   const read = await readFactoryRoute(sessionContinuePath(sessionId), signal);
-  return read.kind === 'body' ? parseContinueDue(read.body) : { due: false, ask_id: null };
+  return read.kind === 'body' ? parseContinueDue(read.body) : { due: false, ask_id: null, line: null };
 }
 
 /* Why a Continue carried nothing: `not_due`, the line is not due, which a

@@ -13,6 +13,7 @@ import {
   type HostedTraySendAnswer,
   type CoworkTools,
   type LaunchFailedReason,
+  type PlanRestart,
   type PluginSkill,
   type RefusedSkill,
   type RelaunchIntent,
@@ -50,7 +51,7 @@ import { relaunchNoReason, sidecarTakesConfigDir, type CallResult, type GoCheckN
 import { parseTraySendAnswer } from './tray-send';
 import { ARGS_REFUSAL_REASONS, buildClaudeArgs, claudeBypassAvailable, type ClaudeArgsInput, type UltracodeCarrier } from './launch-args';
 import {
-  buildCodexArgs, buildCodexResumeArgs, codexAskFirstArgs, codexTrustArgs, type CodexArgsResult, type CodexSessionInput,
+  buildCodexArgs, buildCodexResumeArgs, codexAskFirstArgs, codexPermissionsCommand, codexTrustArgs, type CodexArgsResult, type CodexSessionInput,
 } from './codex-args';
 import {
   codexCheckoutChecks, codexCheckoutConfigChecks, codexConfigChecks, type CodexFolderTrust, type CodexLaunchConfig, type CodexRefFolder,
@@ -378,10 +379,13 @@ export interface FactoryLauncherDeps {
   readonly mintTokens: () => CapabilityTokens;
   readonly inferenceIdentityReady?: () => boolean;
   readonly prepareHostedClaude?: (request: {
-    sessionId: string; projectId: string; cwd: string; env: Readonly<Record<string, string>>;
+    sessionId: string; cwd: string; env: Readonly<Record<string, string>>;
   }) => Promise<{ lease: TerminalToken; env: Readonly<Record<string, string>>; telemetryChoice: TelemetryChoice }>;
+  /* Whether Claude Code's first-run setup is still to come in the shared
+     MindsHub config folder (hostedClaudeSetupUnfinished in coding-resume.ts). */
+  readonly hostedSetupUnfinished?: () => Promise<boolean>;
   readonly importHostedTranscript?: (input: {
-    projectId: string; cwd: string; harnessSessionId: string; env: Readonly<Record<string, string>>; stopped: () => boolean;
+    cwd: string; harnessSessionId: string; env: Readonly<Record<string, string>>; stopped: () => boolean;
   }) => Promise<void>;
   readonly newUuid: () => string;
   readonly forkPtyHost: () => PtyHost;
@@ -445,6 +449,10 @@ export interface TypingTerminal extends TypingTarget {
      answer waits KEY_ECHO_MS after (redirects.ts's keyAgeMs), in
      milliseconds on the monotonic clock. */
   keyAgeMs(): number;
+  /* HostedTab.planGo, or null: the command a plan's approval types first. */
+  planGoCommand(): string | null;
+  /* Cowork submitted that command, so a later approval types none. */
+  planGoTyped(): void;
   /* Calls `onKey` with each key in this tab from Cowork's next Enter on,
      its time, kind and, for a key that may take Cowork's message back into
      the input, the screen right before it (redirects.ts's watchTakeBack).
@@ -569,15 +577,21 @@ export interface FactoryLauncher {
   /* Ends the running Claude Code process of this store's agent with no
      ended card, as the MindsHub resume does, and resumes its conversation,
      with no page opened. A held approval of the agent's plan starts it again
-     this way (plan-restart.ts). Only while the agent's tab runs the launch
-     `launchSeq`: any other answers not_found and ends nothing. A relaunch
-     that starts no process leaves the tab as one whose process exited
-     alone, so its page offers Resume. The answer says whether it ended the
+     this way (plan-restart.ts), on `picks`, which the agent's page shows as
+     its restart line from before the end (HostedAgentInfo.planRestart), and
+     the relaunch carries over while its answer holds the plan's go. Only
+     while the agent's tab runs the launch `launchSeq`: any other answers
+     not_found and ends nothing. A relaunch that starts no process takes the
+     restart line off and leaves the tab as one whose process exited alone,
+     so its page offers Resume. The answer says whether it ended the
      process, and it throws only once it began to end it. */
-  restartAgent(sessionId: string, launchSeq: number): Promise<AgentRestart>;
+  restartAgent(sessionId: string, launchSeq: number, picks: PlanRestart): Promise<AgentRestart>;
+  /* Takes the restart line off the agent's page once the plan's go typed
+     into the launch `launchSeq`. */
+  planGoTyped(sessionId: string, launchSeq: number): void;
   /* Shows `text` on the agent's page as the plan's go that Cowork didn't
-     type into the launch `launchSeq` (HostedAgentInfo.untypedPlanGo), while
-     that launch runs. */
+     type into the launch `launchSeq` (HostedAgentInfo.untypedPlanGo), in
+     place of the restart line, while that launch runs. */
   planGoUntyped(sessionId: string, launchSeq: number, text: string): void;
   /* Starts the session's agent again from its row in the session's newest
      launch, `seq`. Refused while the session has a live process or a start
@@ -653,6 +667,9 @@ export interface RelaunchOptions {
   /* The restore pass this relaunch belongs to (restore.ts), which reads the
      login shell again at most once (launchPreflight). */
   readonly restorePass?: RestorePass;
+  /* A plan's restart (restartAgent): its picks, which the new launch shows
+     as its restart line while the answer carries the plan's go. */
+  readonly planRestart?: PlanRestart;
 }
 
 /* One restore pass, which relaunches its agents one at a time. The first of
@@ -781,6 +798,11 @@ interface HostedTab {
   readonly spawnedAt: number;
   /* Whether the window opens the agent's page once the row is confirmed. */
   readonly announce: boolean;
+  /* For a Codex tab that started in its agent's ask-first setting, the
+     command that moves it to the setting the agent gets once the user
+     approves its plan (codexPermissionsCommand), until Cowork types it
+     before the approval's line. Unset for every other tab. */
+  planGo?: string;
 }
 
 /* Why a tab's process ends. `alone`: it exited, or its host went, without
@@ -815,6 +837,8 @@ interface TabSpawn {
   readonly forked: (host: PtyHost) => void;
   /* A Codex trust step's HostedTab.afterTrust. */
   readonly afterTrust?: StartAgainIntent;
+  /* HostedTab.planGo. */
+  readonly planGo?: string;
 }
 
 /* What the session folder's settings.json and files carry for a spawn. */
@@ -1189,7 +1213,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     if (epoch !== inferenceEpoch || !projectId || !deps.prepareHostedClaude) throw new MindsHubLaunchError('MindsHub access is unavailable.');
     if (awaitingCredentialHandoff || deps.inferenceIdentityReady?.() === false) throw new MindsHubLaunchError('MindsHub is not connected.');
     try {
-      const { lease, env: hostedEnv, telemetryChoice } = await deps.prepareHostedClaude({ sessionId: r.sessionId, projectId, cwd, env });
+      const { lease, env: hostedEnv, telemetryChoice } = await deps.prepareHostedClaude({ sessionId: r.sessionId, cwd, env });
       if (epoch !== inferenceEpoch || awaitingCredentialHandoff || deps.inferenceIdentityReady?.() === false
           || deps.currentScope() !== r.scope || registrations.get(r.sessionId) !== r) {
         await lease.revoke();
@@ -1602,6 +1626,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const trustStep = tab.info.trustStep === true;
     const resumable = !trustStep && cause === 'alone' && current && !quitting && exitCode !== 0;
     tab.keptForStartAgain = trustStep && cause === 'alone' && current && !quitting;
+    /* The launch a plan's restart ends keeps its restart line until the
+       relaunch carries it on; any other end, as the resumed launch's exit
+       before its go, takes it off. The page hears that before the exit. */
+    if (cause !== 'relaunch') markPlanRestart(tab, null);
     tab.info = { ...tab.info, running: false, exitCode, resumable };
     if (current && tab.rowState === 'confirmed' && deps.currentScope() === tab.scope) deps.emit({ type: 'exit', sessionId, exitCode, resumable });
     if (current && !quitting) deps.agentEnded?.(sessionId, resumable, comesBack(tab));
@@ -1687,6 +1715,13 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     if (releaseAfter) await release(tab.info.sessionId, tab.scope, tab.launchSeq);
   }
 
+  /* Whether a Claude · MindsHub launch, `hosted`, opens on Claude Code's
+     first-run setup, which the go or relaunch body says as
+     first_run_setup, so the row names the setup in place of the trust wait. */
+  async function opensOnSetup(hosted: boolean): Promise<boolean> {
+    return hosted && deps.hostedSetupUnfinished !== undefined && await deps.hostedSetupUnfinished();
+  }
+
   async function launchTelemetry(env: Readonly<Record<string, string>>, hostedProjectId?: string): Promise<TelemetryChoice> {
     const read = await deps.telemetryChoice(env, hostedProjectId);
     return read === 'cowork' && deps.sidecarPort() !== null ? 'cowork' : 'user_exporter';
@@ -1729,17 +1764,16 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
      from, out of `env`, the login shell's with an own-login profile's
      CLAUDE_CONFIG_DIR where the launch recorded one: `env` itself on the
      user's own sign-in, and on MindsHub the variables applyMindsHubEnvironment
-     keeps, with the project's own config folder under the account home
+     keeps, with the account's shared config folder under the account home
      (mindshubConfigDir in coding-resume.ts), which prepareMindsHubConfig
-     makes. null for a MindsHub tab whose project or account home names no
-     folder, which hostedEnvironment() refuses before any spawn. */
+     makes. null for a MindsHub tab with no account home, which
+     hostedEnvironment() refuses before any spawn. */
   function claudeTabConfigEnv(
-    launchMode: 'own_login' | 'mindshub' | null | undefined, projectId: string | null | undefined, env: Readonly<Record<string, string>>,
+    launchMode: 'own_login' | 'mindshub' | null | undefined, env: Readonly<Record<string, string>>,
   ): Readonly<Record<string, string>> | null {
     if (launchMode !== 'mindshub') return env;
     const accountHome = deps.accountHome();
-    const configDir = accountHome ? mindshubConfigDir(accountHome, projectId) : null;
-    return configDir === null ? null : mindsHubConfigEnvironment(env, configDir);
+    return accountHome ? mindsHubConfigEnvironment(env, mindshubConfigDir(accountHome)) : null;
   }
 
   /* A go's or a relaunch's checks and tab environment. The login shell is
@@ -1952,6 +1986,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const recommendation = spawn.askFirstAgent === null ? null : codexRecommendation(spawn.askFirstAgent, config.reading);
     const setting = spawn.planApproved && !codex.trustStep ? recommendation?.afterPlanGo : recommendation?.start;
     const askFirst = spawn.askFirstAgent === null ? [] : codexAskFirstArgs(setting ?? null);
+    /* A launch past its trust step that starts in the ask-first setting
+       moves to the after-approval one when the user approves the plan. */
+    const planGo = recommendation?.afterPlanGo && !spawn.planApproved && !codex.trustStep
+      ? codexPermissionsCommand(recommendation.afterPlanGo) : undefined;
     let args: readonly string[];
     let env = spawn.env;
     if (codex.trustStep) {
@@ -1986,6 +2024,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       ...spawn, row, info: rules.written ? spawn.info : { ...spawn.info, noWriteAsks: true },
       telemetry: files.telemetry, cliPath: spawn.codexPath, args, env, editorModeRequest: null,
       ...(codex.trustStep && { afterTrust: spawn.afterTrust }),
+      ...(planGo !== undefined && { planGo }),
     });
   }
 
@@ -2054,6 +2093,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       row: { ...spawn.row, pid, ...(claudeConfigDir && sidecarTakesConfigDir(claudeConfigDir) && { claude_config_dir: claudeConfigDir }) },
       editorModeRequest: spawn.editorModeRequest, coworkWrites: Promise.resolve(), restores: new Map(),
       cliPath: spawn.cliPath, env: processEnv, spawnedAt, announce: spawn.announce, afterTrust: spawn.afterTrust,
+      ...(spawn.planGo !== undefined && { planGo: spawn.planGo }),
     };
     deps.redirects.forget(sessionId);
     deps.redirects.resize(sessionId, INITIAL_COLS);
@@ -2299,7 +2339,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
            folders, ahead of the go's tokens, worktrees, setup, sideload and
            session files, so before the spawn writes. A held setup's Start
            anyway or Retry checks again. */
-        const configEnv = codex ? env : claudeTabConfigEnv(answer.launch_mode, answer.project_id, env);
+        const configEnv = codex ? env : claudeTabConfigEnv(answer.launch_mode, env);
         if (configEnv !== null) {
           await checkLibraryFolders({
             stop: stopKey('go', askId), sessionId, libraryFolders: answer.library_folders, env: configEnv, harness: answer.harness,
@@ -2725,8 +2765,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         return { ok: false, refusal: { code: 'go_unanswered' } };
       }
     }
+    const setup = harness === 'claude_code' && await opensOnSetup(options.hostedProjectId !== undefined);
     const go = await deps.client.goCheck({
       ask_id: askId, session_id: sessionId, telemetry, harness_version: preflight.harnessVersion,
+      ...(setup && { first_run_setup: true }),
       ...(options.skillWarningRevision && { skill_warning_revision: options.skillWarningRevision }),
       ...(harness !== 'claude_code' && { harness }),
       ...(codex?.trustStep && { trust_step: true }),
@@ -2989,15 +3031,18 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
     const intent = options.intent === 'start_again' && codexRead !== undefined && codexRead.hooks !== 'trusted' ? 'resume' : options.intent;
     const hostedProjectId = options.launchMode === 'own_login' ? undefined : options.hostedProjectId ?? currentTab(sessionId)?.hostedProjectId;
     const telemetryChoice = codexRead ? codexRead.telemetry : await launchTelemetry(env, hostedProjectId);
+    const setup = codexRead === undefined && await opensOnSetup(hostedProjectId !== undefined);
     if (!active()) return refused('unavailable');
     const { reopen } = options;
     const ask = async (seq: number): Promise<ReopenResult> => (reopen
       ? deps.client.reopen(sessionId, {
         send_id: reopen.sendId, harness_version: preflight.harnessVersion, telemetry: telemetryChoice,
+        ...(setup && { first_run_setup: true }),
         ...(shellEffortOverride && { shell_effort_override: shellEffortOverride }), notes: reopen.notes,
       }, seq)
       : deps.client.relaunch(sessionId, {
         intent, harness_version: preflight.harnessVersion, telemetry: telemetryChoice,
+        ...(setup && { first_run_setup: true }),
         ...(options.launchMode && { launch_mode: options.launchMode }),
         ...(shellEffortOverride && { shell_effort_override: shellEffortOverride }),
       }, seq).then(result => (result.ok ? { ...result, send: undefined } : result)));
@@ -3096,7 +3141,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
          folders, ahead of the relaunch's tokens, restored worktrees,
          imported conversation, sideload and session files, so before the
          spawn writes. */
-      const configEnv = answer.harness === 'codex_tab' ? env : claudeTabConfigEnv(answer.launch_mode, answer.project_id, profileEnv);
+      const configEnv = answer.harness === 'codex_tab' ? env : claudeTabConfigEnv(answer.launch_mode, profileEnv);
       if (configEnv !== null) {
         await checkLibraryFolders({
           stop: stopKey('relaunch', sessionId), sessionId, libraryFolders: answer.library_folders, env: configEnv, harness: answer.harness,
@@ -3189,7 +3234,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       // The server repeats it until that process has a registered row, including on a retry.
       if (answer.launch_mode === 'own_login' && answer.project_id && !answer.conversation_empty) {
         if (!deps.importHostedTranscript) throw new MindsHubLaunchError('The saved Claude Code conversation is unavailable.');
-        await deps.importHostedTranscript({ projectId: answer.project_id, cwd: answer.cwd,
+        await deps.importHostedTranscript({ cwd: answer.cwd,
           harnessSessionId: answer.harness_session_id, env, stopped: () => !active() });
       }
       const transcriptMode = await deps.transcriptPermissionMode(answer.harness_session_id, settingsEnv);
@@ -3241,7 +3286,10 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         info: {
           sessionId, launchSeq: answer.launch_seq, name: answer.name, flowAgent: answer.flow_agent, workItemId: answer.work_item_id,
           cliVersion: preflight.harnessVersion, model: answer.model, effort, ultracode: answer.ultracode,
-          permissionMode, cwd: answer.cwd, commit, untypedPlanGo: answer.untyped_plan_go ?? null, ...(pluginDisabled && { projectSkillsOff: true }),
+          permissionMode, cwd: answer.cwd, commit, untypedPlanGo: null,
+          /* A plan's restart carries its line onto the launch that takes the go. */
+          planRestart: answer.held_plan_go && options.planRestart ? options.planRestart : null,
+          ...(pluginDisabled && { projectSkillsOff: true }),
         },
         row: { harness_session_id: built.harnessSessionId, bypass_available: claudeBypassAvailable(built.args, permissionMode), cwd: answer.cwd, worktree: answer.worktree,
           extra_dirs: answer.extra_dirs, resume_effort: resumeEffort, permission_pick: answer.permission_pick, cowork_tools: coworkTools,
@@ -3329,6 +3377,24 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
   async function endForRelaunch(tab: HostedTab, scope: string): Promise<boolean> {
     if (tab.host && !tab.exit) await ended(tab, null, 'relaunch');
     return deps.currentScope() === scope;
+  }
+
+  /* Sets or takes off a tab's restart line (HostedAgentInfo.planRestart),
+     and tells a page that shows the tab to read it again. */
+  function markPlanRestart(tab: HostedTab, picks: PlanRestart | null): void {
+    if ((tab.info.planRestart ?? null) === picks) return;
+    tab.info = { ...tab.info, planRestart: picks };
+    const { sessionId } = tab.info;
+    if (tabs.get(sessionId) === tab && tab.rowState === 'confirmed' && deps.currentScope() === tab.scope) deps.emit({ type: 'relaunched', sessionId });
+  }
+
+  /* Takes the restart line off the tab a plan's restart ended and off the
+     session's current tab, once the restart started nothing that takes the
+     go. */
+  function endPlanRestart(tab: HostedTab): void {
+    markPlanRestart(tab, null);
+    const current = tabs.get(tab.info.sessionId);
+    if (current && current !== tab) markPlanRestart(current, null);
   }
 
   /* Leaves a tab that endForRelaunch ended, and whose relaunch started no
@@ -3587,6 +3653,8 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
             host.updateRestoreWatch({ kind: 'unwatch', id: arm.id });
           };
         },
+        planGoCommand: () => tab.planGo ?? null,
+        planGoTyped() { delete tab.planGo; },
         promptInput: (context) => deps.redirects.promptInput(sessionId, { ...context, permissionMode: tab.info.permissionMode }),
         keyAgeMs: () => deps.redirects.keyAgeMs(sessionId),
         watchTakeBack: (onKey) => deps.redirects.watchTakeBack(sessionId, onKey),
@@ -3688,7 +3756,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         hostedProjectId: currentNotice?.hostedProjectId ?? tab?.hostedProjectId,
       });
     },
-    async restartAgent(sessionId, launchSeq) {
+    async restartAgent(sessionId, launchSeq, picks) {
       const scope = deps.currentScope();
       if (!scope || stopping || deps.quitting()) return { ended: false, result: { ok: false, reason: 'unavailable' } };
       const tab = currentTab(sessionId);
@@ -3697,22 +3765,33 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
       if (!tab || tab.launchSeq !== launchSeq || !tab.host || tab.exit || (tab.info.harness ?? 'claude_code') !== 'claude_code') {
         return { ended: false, result: { ok: false, reason: 'not_found' } };
       }
+      /* The page reads Restarting from here, so the end never reads Ended. */
+      const planRestart = { effort: picks.effort, ultracode: picks.ultracode };
+      markPlanRestart(tab, planRestart);
       let result: ResumeResult;
       try {
         result = await endForRelaunch(tab, scope) ? await relaunch(sessionId, {
-          intent: 'resume', harness: 'claude_code', announce: false, seq: tab.launchSeq, hostedProjectId: tab.hostedProjectId,
+          intent: 'resume', harness: 'claude_code', announce: false, seq: tab.launchSeq, hostedProjectId: tab.hostedProjectId, planRestart,
         }) : { ok: false, reason: 'unavailable' };
       } catch (error) {
+        endPlanRestart(tab);
         offerResume(tab);
         throw error;
       }
-      if (!result.ok) offerResume(tab);
+      if (!result.ok) {
+        endPlanRestart(tab);
+        offerResume(tab);
+      }
       return { ended: true, result };
+    },
+    planGoTyped(sessionId, launchSeq) {
+      const tab = currentTab(sessionId);
+      if (tab?.launchSeq === launchSeq) markPlanRestart(tab, null);
     },
     planGoUntyped(sessionId, launchSeq, text) {
       const tab = currentTab(sessionId);
       if (!tab || tab.launchSeq !== launchSeq || !tab.host || tab.exit) return;
-      tab.info = { ...tab.info, untypedPlanGo: text };
+      tab.info = { ...tab.info, untypedPlanGo: text, planRestart: null };
       deps.emit({ type: 'relaunched', sessionId });
     },
     async reregisterTokens(beforeCredentialHandoff = false) {

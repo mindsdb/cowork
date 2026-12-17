@@ -241,7 +241,7 @@ async function relaunch(taskId: string, opts: Partial<CodingTerminalOptions> = {
   const child = new FakeUtilityProcess();
   forkMock.mockReturnValue(child);
   const sender = fakeSender();
-  const pending = startCodingTerminal(taskId, { ...opts, projectPath: opts.projectPath ?? project, projectId: opts.projectId ?? 'project-1' }, 80, 24, sender, hosted);
+  const pending = startCodingTerminal(taskId, { ...opts, projectPath: opts.projectPath ?? project }, 80, 24, sender, hosted);
   /* A refused start answers and never forks. */
   let answered = false;
   void pending.then(() => { answered = true; }, () => { answered = true; });
@@ -366,7 +366,7 @@ describe('relaunching a saved Claude Code task on the user\'s own sign-in', { ti
 
     /* Only around the launch's own preparation, which reads the platform. */
     setPlatform('win32');
-    const pending = startCodingTerminal('task-1', { projectPath: project, projectId: 'project-1' }, 80, 24, fakeSender());
+    const pending = startCodingTerminal('task-1', { projectPath: project }, 80, 24, fakeSender());
     try {
       await vi.waitFor(() => expect(startMessage(child)).toBeTruthy());
     } finally {
@@ -456,10 +456,10 @@ describe('relaunching a saved Claude Code task on the user\'s own sign-in', { ti
     const worktree = savedTask('task-1');
     write(sessionsRecord(), JSON.stringify({ 'task-1': [SESSION_A] }));
     transcript(ownConfig, worktree, SESSION_A, 300);
-    const mindshub = transcript(path.join(homes.cowork, 'claude-mindshub', 'project-1'), worktree, SESSION_A, 5);
+    const mindshub = transcript(path.join(homes.cowork, 'claude-mindshub-config'), worktree, SESSION_A, 5);
     process.env.ANTHROPIC_MODEL = 'gateway-sonnet';
 
-    const { start } = await relaunch('task-1', { projectId: 'project-1' });
+    const { start } = await relaunch('task-1');
 
     expect(start.args).toEqual(['--resume', mindshub, '--model', 'gateway-sonnet']);
   });
@@ -760,7 +760,7 @@ describe('relaunching a saved Claude Code task on the user\'s own sign-in', { ti
     ['the legacy config folder', (worktree: string) => transcript(path.join(project, '.claude-mindshub', 'config'), worktree, SESSION_A, 10)],
     ["the MindsHub-backed mode's folder", (worktree: string) => {
       write(sessionsRecord(), JSON.stringify({ 'task-1': [SESSION_A] }));
-      return transcript(path.join(homes.cowork, 'claude-mindshub', 'project-1'), worktree, SESSION_A, 5);
+      return transcript(path.join(homes.cowork, 'claude-mindshub-config'), worktree, SESSION_A, 5);
     }],
   ])('still refuses to resume a transcript in %s on Claude Code 2.1.100, and starts nothing', async (_name, arrange) => {
     const worktree = savedTask('task-1');
@@ -1461,7 +1461,7 @@ describe('MindsHub relaunch', () => {
     const lease = { token: 'ephemeral-test-capability', baseUrl, revoke: vi.fn(async () => {}), access: vi.fn(async (): Promise<TerminalAccess> => 'active') };
     return { proxyPort: () => 9876, mint: vi.fn(async () => lease), lease };
   }
-  const options = { mode: 'mindshub' as const, model: 'saved-alias', projectId: 'p1' };
+  const options = { mode: 'mindshub' as const, model: 'saved-alias' };
 
   it('passes only the session capability and saved alias, resumes across modes, and revokes on close', async () => {
     const server = client();
@@ -1477,7 +1477,7 @@ describe('MindsHub relaunch', () => {
     expect(server.mint).toHaveBeenCalledWith('task-1', undefined, 9876);
     expect(managedPin).toHaveBeenCalledWith({ projectDir: worktree, proxyPort: 9876 });
     expect(holdsAccountCredential(start.env)).toBe(false);
-    const config = path.join(homes.cowork, 'claude-mindshub', 'p1');
+    const config = path.join(homes.cowork, 'claude-mindshub-config');
     expect(start.env).toMatchObject({ ANTHROPIC_BASE_URL: baseUrl, ANTHROPIC_AUTH_TOKEN: server.lease.token,
       CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT: '1', CLAUDE_CONFIG_DIR: config });
     expect(start.env).not.toHaveProperty('CLAUDE_CODE_USE_VERTEX');
@@ -1506,7 +1506,7 @@ describe('MindsHub relaunch', () => {
     expect(result).toMatchObject({ ok: false, code: reason });
     expect(forkMock).not.toHaveBeenCalled();
     if (reason !== 'mintFailed') expect(server.mint).not.toHaveBeenCalled();
-    expect(fs.existsSync(path.join(homes.cowork, 'claude-mindshub', 'p1'))).toBe(false);
+    expect(fs.existsSync(path.join(homes.cowork, 'claude-mindshub-config'))).toBe(false);
   });
 
   it.each(['signedOut', 'organizationKeyUnavailable'] as const)('returns the actionable %s mint refusal', async (code) => {
@@ -1517,17 +1517,6 @@ describe('MindsHub relaunch', () => {
     const { startCodingTerminal } = await import('./coding-terminal');
     await expect(startCodingTerminal('task-1', { ...options, projectPath: project }, 80, 24, fakeSender(), server))
       .resolves.toEqual({ ok: false, code, reason: 'Recover this credential.' });
-    expect(forkMock).not.toHaveBeenCalled();
-  });
-
-  it('refuses a task with no project id before it mints a token', async () => {
-    const server = client();
-    savedTask('task-1');
-    const { startCodingTerminal } = await import('./coding-terminal');
-    const result = await startCodingTerminal('task-1', { ...options, projectPath: project, projectId: null }, 80, 24, fakeSender(), server);
-    expect(result).toMatchObject({ ok: false, code: 'prepareFailed' });
-    expect(server.mint).not.toHaveBeenCalled();
-    expect(server.lease.revoke).not.toHaveBeenCalled();
     expect(forkMock).not.toHaveBeenCalled();
   });
 
@@ -1681,7 +1670,7 @@ describe('MindsHub relaunch', () => {
       return rename(from, to);
     });
     try {
-      const result = await terminal.startCodingTerminal('task-1', { projectPath: project, projectId: 'project-1' }, 80, 24, fakeSender());
+      const result = await terminal.startCodingTerminal('task-1', { projectPath: project }, 80, 24, fakeSender());
       expect(result).toMatchObject({ ok: false, code: 'stopped' });
     } finally {
       stopDuringRename.mockRestore();
@@ -1698,13 +1687,13 @@ it('refuses a config directory linked into the task and cleans up a mint if conf
   const lease = { baseUrl: 'http://127.0.0.1:9876', token: 'test-capability', revoke: vi.fn(async () => {}), access: vi.fn(async (): Promise<TerminalAccess> => 'active') };
   savedTask('task-1');
   fs.mkdirSync(homes.cowork, { recursive: true });
-  fs.symlinkSync(project, path.join(homes.cowork, 'claude-mindshub'), 'junction');
+  fs.symlinkSync(project, path.join(homes.cowork, 'claude-mindshub-config'), 'junction');
   const { startCodingTerminal } = await import('./coding-terminal');
-  const result = await startCodingTerminal('task-1', { projectId: 'p1', projectPath: project, mode: 'mindshub',
+  const result = await startCodingTerminal('task-1', { projectPath: project, mode: 'mindshub',
     model: 'alias' }, 80, 24, fakeSender(), server);
   expect(result.ok).toBe(false);
   expect(forkMock).not.toHaveBeenCalled();
-  expect(fs.existsSync(path.join(project, 'p1', 'settings.json'))).toBe(false);
+  expect(fs.existsSync(path.join(project, 'settings.json'))).toBe(false);
   expect(lease.revoke).toHaveBeenCalledOnce();
 });
 
@@ -1714,7 +1703,7 @@ it('cancels a hosted relaunch while the token service is still minting', async (
   let finishMint!: (result: typeof lease) => void;
   const server = { proxyPort: () => 9876, mint: vi.fn(() => new Promise<typeof lease>((resolve) => { finishMint = resolve; })) };
   const { startCodingTerminal, killCodingTerminal } = await import('./coding-terminal');
-  const pending = startCodingTerminal('task-1', { projectId: 'p1', projectPath: project, mode: 'mindshub',
+  const pending = startCodingTerminal('task-1', { projectPath: project, mode: 'mindshub',
     model: 'alias' }, 80, 24, fakeSender(), server);
   await vi.waitFor(() => expect(server.mint).toHaveBeenCalledOnce());
   const close = killCodingTerminal('task-1');

@@ -3,6 +3,7 @@
  * metadata its hosted Terminal displays above the output.
  */
 
+import type { PlanRestart } from '../../../../shared/factory-contract';
 import type { EngineAgentInfo, HostedAgentInfo } from '../../../../shared/factory-launch';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { modelLabel } from '../../lib/settingsTransform';
@@ -71,6 +72,14 @@ export function agentTopLine(agent: HostedAgentInfo, t: Translate): string {
     parts.push(t(`agent.permissionModes.${agent.permissionMode}`));
   }
   return parts.join(' · ');
+}
+
+/* "Restarting Build on effort high with Ultracode off.": the line the agent's
+   page shows while desktop main starts the agent again for its plan
+   (HostedAgentInfo.planRestart). The effort is the lowercase word the
+   sidecar's stop at the plan's PostToolUse names, in every locale. */
+export function planRestartingLine(t: Translate, agent: string, picks: PlanRestart): string {
+  return t('agent.restartingForPlan', { agent, effort: picks.effort, ultracode: picks.ultracode ? 'on' : 'off' });
 }
 
 /* The working folder with the home folder as "~", then the branch it works

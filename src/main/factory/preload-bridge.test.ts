@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { IpcRendererEvent } from 'electron';
 import { IPC } from '../../shared/ipc-channels';
-import { readSendTypeRequest, SIGN_OFF_LINE } from '../../shared/factory-send-queue';
+import { KEEP_PLANNING_LINE, readSendTypeRequest, SIGN_OFF_LINE } from '../../shared/factory-send-queue';
 import { factoryHealthBridge, factoryLaunchBridge, factoryRecordsBridge, factorySendQueueBridge, factoryStartBridge } from './preload-bridge';
 
 type Listener = (event: IpcRendererEvent, ...args: unknown[]) => void;
@@ -301,6 +301,17 @@ describe('factorySendQueueBridge', () => {
     expect(ipc.invoke.mock.calls).toEqual([[IPC.FACTORY_SEND_TYPE, { sessionId: SESSION, askId: 'ask-1', box: 'sign_off_delivery' }]]);
     expect(readSendTypeRequest(ipc.invoke.mock.calls[0][1]))
       .toEqual({ sessionId: SESSION, box: 'sign_off_delivery', text: SIGN_OFF_LINE, askId: 'ask-1' });
+  });
+
+  it('carries the answer to a plan as the plan and its line, which desktop main reads as the fixed line', async () => {
+    const ipc = fakeIpc();
+    const bridge = factorySendQueueBridge(ipc as never);
+
+    await expect(bridge.deliverPlanLine!(SESSION, 'plan-1', 'keep_planning')).resolves.toBe(`answer from ${IPC.FACTORY_SEND_TYPE}`);
+
+    expect(ipc.invoke.mock.calls).toEqual([[IPC.FACTORY_SEND_TYPE, { sessionId: SESSION, askId: 'plan-1', line: 'keep_planning', box: 'plan_delivery' }]]);
+    expect(readSendTypeRequest(ipc.invoke.mock.calls[0][1]))
+      .toEqual({ sessionId: SESSION, box: 'plan_delivery', text: KEEP_PLANNING_LINE, askId: 'plan-1', line: 'keep_planning' });
   });
 
   /* The window names the box and the work item alone; desktop main's reader

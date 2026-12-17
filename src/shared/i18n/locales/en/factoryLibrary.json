@@ -160,6 +160,7 @@
     "view": "View",
     "read": "Read",
     "edit": "Edit",
+    "save": "Save",
     "loadingEditor": "Loading the editor…",
     "editorLabel": "Markdown",
     "hint": "Editing “{title}”. Press Esc, then Tab, to leave the editor.",

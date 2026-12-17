@@ -7,7 +7,7 @@
     "closeMany": "{count, plural, other {# 件の作業項目を閉じますか？}}",
     "dropMany": "{count, plural, other {# 件の作業項目を破棄しますか？}}",
     "changesTitle": "ローカルの変更を破棄しますか？",
-    "changesHelp": "Factory は管理対象のワークツリーの使用を終了し、作業ファイルを復旧用フォルダー retained-worktrees に保存します。未プッシュのコミットがある場合でも、クリーンアップによりローカルブランチが削除されることがあります。リモートブランチは変更されません。",
+    "changesHelp": "Factory は管理対象のワークツリーの使用を終了し、作業ファイルを復旧用フォルダー retained-worktrees に保存します。リモートブランチは変更されません。",
     "stopAgent": "{name} を停止",
     "keep": "実行を継続",
     "closeAnyway": "そのまま閉じる",
@@ -36,7 +36,26 @@
     "closeHelp": "閉じると未処理のリクエストは取り下げられます。作業項目は「完了」に移動し、再度開くことができます。",
     "dropHelp": "作業項目を破棄します。破棄は取り消せます。",
     "closeWaits": "Cowork が再接続されると閉じられます。",
-    "dropWaits": "Cowork が再接続されると破棄できます。"
+    "dropWaits": "Cowork が再接続されると破棄できます。",
+    "branches": {
+      "title": "{count, plural, other {未プッシュのブランチを残しますか？}}",
+      "closeLead": "{count, plural, other {これらのコミットはこのコンピューターにしかありません。閉じるとブランチは残り、ワークツリーは削除されます。}}",
+      "dropLead": "{count, plural, other {これらのコミットはこのコンピューターにしかありません。破棄するとブランチは残り、ワークツリーは削除されます。}}",
+      "commits": "{count, plural, other {GitHub にないコミット # 件}}",
+      "compareFailed": "GitHub と比較できませんでした",
+      "unreachable": "Cowork は GitHub に接続できませんでした。",
+      "fetchFailed": "GitHub から最新のコミットが送られてきませんでした。",
+      "filesHeading": "未コミットのファイル",
+      "discard": "削除…",
+      "closeKeep": "{count, plural, other {閉じてブランチを残す}}",
+      "dropKeep": "{count, plural, other {破棄してブランチを残す}}",
+      "deleteTitle": "{count, plural, other {未プッシュのブランチを削除しますか？}}",
+      "deletes": "{count, plural, =0 {{repo} の {branch} を削除します。} other {{repo} の {branch} と、GitHub にないそのコミット # 件を削除します。}}",
+      "cannotUndo": "この操作は元に戻せません。",
+      "onlyCopy": "Cowork は GitHub と比較できなかったため、これらがコミットの唯一のコピーである可能性があります。",
+      "back": "戻る",
+      "delete": "削除"
+    }
   },
   "keys": {
     "title": "キーボードショートカット",
@@ -291,6 +310,7 @@
   "agentStates": {
     "starting": "起動中",
     "waiting_on_trust": "信頼の確認待ち",
+    "waiting_on_setup": "セットアップ待ち",
     "waiting_on_approval": "承認待ち",
     "working": "作業中",
     "needs_you": "対応が必要",
@@ -556,6 +576,12 @@
       "draftPrDue": "{agent}が先に下書き PR を作成しています。",
       "refused": "Coworkは{agent}を開始しませんでした。"
     },
+    "close": {
+      "label": "最後のエージェント",
+      "signedOff": "{agent}は最終承認済みです。",
+      "ended": "{agent} は終了しました。",
+      "line": "準備ができたら作業項目を閉じてください。"
+    },
     "signOff": {
       "open": "{agent}の最終承認を開く",
       "failed": "{agent}の最終承認を開けませんでした。",
@@ -590,6 +616,10 @@
       "kindChanged": "作業の種類が{kind}に変わったため、何も開始されませんでした。選択内容を確認してから、「作業開始」をクリックしてください。",
       "kindCleared": "作業の種類が解除されたため、何も開始されませんでした。選択内容を確認してから、「作業開始」をクリックしてください。",
       "noReopen": "カードが新しい作業の種類で開き直されなかったため、何も開始されませんでした。もう一度お試しください。"
+    },
+    "planLine": {
+      "approved": "{agent} はまだプランの承認を受け取っていません。",
+      "keepPlanning": "{agent} はまだ「計画を続ける」を受け取っていません。"
     }
   },
   "todoPage": {
@@ -733,6 +763,7 @@
       "next_agent": "{agent} が完了しました。次は {other_agent} です。",
       "next_agent_final": "{agent} が完了しました",
       "next_agent_ended": "{agent} は引き継ぎを行わずに終了しました",
+      "next_agent_sent_back": "{agent} は修正中です",
       "sign_off": "{agent} があなたの最終承認を求めています",
       "reaches_people": "{agent} が次の操作を求めています: {target}",
       "draft_pr": "{agent} が {target} をプッシュし、{repo} に下書き PR を作成することを求めています",
@@ -741,6 +772,7 @@
       "linear_update": "{agent} が Linear での {target} の更新を求めています"
     },
     "trust_pending": "{agent} のターミナルで信頼の確認に答えてください",
+    "setup_pending": "{agent} のターミナルで Claude Code のセットアップを完了してください",
     "waiting": "{agent} があなたを待っています",
     "report": {
       "findings": "新しい調査結果: {summary}",
@@ -778,6 +810,7 @@
       "answer": "新しい回答",
       "ciFailing": "CI が失敗しています",
       "trustPending": "エージェントのターミナルで信頼の確認に答えてください",
+      "setupPending": "エージェントのターミナルで Claude Code のセットアップを完了してください",
       "loopStopped": "{agent} と別のエージェントが {count, plural, other {# 回}}続けてメッセージを送り合ったため、メッセージを停止しました"
     }
   },

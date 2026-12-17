@@ -51,10 +51,10 @@ export function showsPlan(ask: FactoryAsk): boolean {
 /* Stands in for a value in a translated question, so the value renders as
    code wherever the locale puts it. */
 const SLOT = /\uE000(\w+)\uE000/;
-const slot = (name: string) => `\uE000${name}\uE000`;
+export const slot = (name: string) => `\uE000${name}\uE000`;
 
 /* A translated sentence with each named slot drawn as the given node. */
-function withSlots(text: string, nodes: Record<string, ReactNode>): ReactNode {
+export function withSlots(text: string, nodes: Record<string, ReactNode>): ReactNode {
   return text.split(SLOT).map((part, index) => index % 2
     ? <Fragment key={index}>{nodes[part]}</Fragment> : part);
 }
@@ -252,7 +252,8 @@ export function askHeadings(ask: FactoryAsk, t: Translate, agent?: AskAgentRow):
   const shownUnder = named ? textUnderOneLine(summary) : null;
   return {
     ended, summary, asked, anton, grant,
-    next: proposed ? t('handoff.startNext', { agent: writer(proposed.flow_agent) }) : null,
+    next: proposed ? t(handoff?.sent_back ? (proposed.flow_agent === 'start_work' ? 'handoff.sentBackDraft' : 'handoff.sentBackWork') : 'handoff.startNext',
+      { agent: writer(proposed.flow_agent) }) : null,
     question: named ? oneLine(summary) : question,
     questionText: questionWords !== null ? textUnderOneLine(questionWords) : null,
     handoffText: ask.proposal ? null : shownUnder,

@@ -37,7 +37,7 @@ import { askAgentRow, askCardHeading } from '../asks/askHeading';
 import { AskRow, AskRowIcon } from '../asks/AskRow';
 import { FactoryAskCards } from '../asks/FactoryAskCards';
 import { askIdentity } from '../asks/focusAsk';
-import { askProjectionKey, coordinatorAskTarget, isPageQuestion, shownKind, type FactoryAsk } from '../asks/types';
+import { askProjectionKey, askWaitingSince, coordinatorAskTarget, isPageQuestion, shownKind, type FactoryAsk } from '../asks/types';
 import { CoordinatorLifecycleRow } from '../coordinator/CoordinatorLifecycleRow';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { PartTime, StateDot } from '../parts';
@@ -187,9 +187,9 @@ function CoordinatorRequestRow({ request, selecting, answer, projectName, onOpen
     </Tooltip>
     <div className="factory-request-row__ask">{body}</div>
     {/* The full date and time in the app's hint too, over the time's end. */}
-    <Tooltip content={dateTitle(ask.opened_at, currentLocale())} side="top" align="end">
+    <Tooltip content={dateTitle(askWaitingSince(ask), currentLocale())} side="top" align="end">
       <span className="factory-row__time factory-request-row__time">
-        <PartTime kind="waiting" value={duration(t, ask.opened_at, now)} />
+        <PartTime kind="waiting" value={duration(t, askWaitingSince(ask), now)} />
       </span>
     </Tooltip>
   </div>;

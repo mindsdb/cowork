@@ -106,6 +106,15 @@ function subscribe(listener: () => void): () => void {
 
 const snapshot = () => store.state;
 
+/* The setting for a Start no card shows, such as a Send back's redo the
+   window starts by itself: one read, as a card's mount makes, then the value.
+   Null when the read failed, which the caller takes as on. */
+export async function readRememberedAskFirst(): Promise<boolean | null> {
+  startRead();
+  await store.inFlight;
+  return store.state.on;
+}
+
 export function useRememberedAskFirst(): RememberedAskFirst {
   useEffect(() => { startRead(); }, []);
   return useSyncExternalStore(subscribe, snapshot, snapshot);

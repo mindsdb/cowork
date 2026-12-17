@@ -1,5 +1,5 @@
 import { fixtureAgent, planAgent, signOffCase } from './factory-agent-bridge';
-import { StrictMode } from 'react';
+import { StrictMode, useEffect, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import '../cowork/styles/globals.css';
@@ -16,6 +16,8 @@ import type { LaunchCheck } from '../../shared/factory-launch-checks';
 import { FactoryAskCards, type FactoryAskCardsProps } from '../cowork/factory/asks/FactoryAskCards';
 import type { FactoryAsk } from '../cowork/factory/asks/types';
 import type { AskAgentRow } from '../cowork/factory/asks/askHeading';
+import { usePlanRowsDraft } from '../cowork/factory/asks/askDrafts';
+import { openingPlanRows, planSuggestion } from '../cowork/factory/asks/planRestart';
 import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFixtures';
 
 /* A hosted Claude Code agent's page, and the checks and refusals the Start
@@ -28,6 +30,9 @@ import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFix
    ?case=checks the checks and refusals, a missing extra folder's included,
    ?case=extra-folders Project settings' Extra folders row in each state of
    R12-ExtraFolders (a capture picks, removes and saves to reach them),
+   ?case=plan-restart Build's page while Cowork starts it again on the rows
+   its plan's approval changed: the Restarting chip, whose title is the
+   restart line, and the Terminal's note,
    ?case=plan Build's own plan as its row above its Terminal (R14-AgentTerm),
    whose Details holds the plan in full, ?case=fix-plan Review's fix plan
    there, ?case=plan-cards a Claude Code agent's own plan and question alone:
@@ -35,7 +40,7 @@ import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFix
    coordinator panel, short and long, at the narrowest width, for Review,
    after a restart and with input that didn't type, ?case=plan-picks the
    plan ask's Effort and Ultracode rows in R7-PlanAsk's four cases
-   (the second case's capture picks Medium in its effort menu), ?case=chat the agent's
+   (the second case after Use the suggestion), ?case=chat the agent's
    Chat from recorded session events, with a quiet stream, a Prompts rail too
    long to fit, and its composer with an unsent draft and one queued text,
    ?case=chat-states each panel of R14-AgentChat-States as a Chat of its own,
@@ -380,8 +385,8 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     return Response.json({ items: SIGN_OFF_EVENTS, as_of_seq: 40, epoch: 1, more: false });
   }
   if (signOffCase && continueRoute.test(url.pathname)) {
-    return init?.method === 'POST' ? Response.json({ delivery: 'window', ask_id: SIGN_OFF_ASK.ask_id })
-      : Response.json({ due: signOffCase === 'signed', ask_id: signOffCase === 'signed' ? SIGN_OFF_ASK.ask_id : null });
+    return init?.method === 'POST' ? Response.json({ delivery: 'window', ask_id: SIGN_OFF_ASK.ask_id, line: 'sign_off' })
+      : Response.json(signOffCase === 'signed' ? { due: true, ask_id: SIGN_OFF_ASK.ask_id, line: 'sign_off' } : { due: false, ask_id: null, line: null });
   }
   const shared = sharedContextRoute.exec(url.pathname);
   if (shared) return Response.json({ project_id: shared[1], enabled: false });
@@ -527,9 +532,11 @@ function AutoRows() {
 
 /* R7-PlanAsk: Build's own plan with its Effort and Ultracode rows,
    at the board's 345px card. Build runs at Xhigh with Ultracode on. The
-   first two plans suggest High with Ultracode off (the second case's capture
-   then picks Medium), the third suggests what Build runs at, and the fourth
-   is a Codex · MindsHub Build's plan, which says its effort as text. */
+   first two plans suggest High with Ultracode off: the first opens on what
+   Build runs at with the suggestion under the rows, and the second shows the
+   rows after Use the suggestion. The third suggests what Build runs at, and
+   the fourth is a Codex · MindsHub Build's plan, which says its effort as
+   text. */
 const RUNS_XHIGH = { running_effort: 'xhigh', running_ultracode: true } as const;
 const codexBuildPlan = ask('codex-plan-12', {
   kind: 'plan_review', source: 'sidecar', harness: 'codex_engine', session_id: 'build-codex-12', agent_name: 'build-12',
@@ -537,6 +544,20 @@ const codexBuildPlan = ask('codex-plan-12', {
   handoff: { kind: 'plan', flow_agent: 'build', report_written: false }, answerable_in: ['inbox'], opened_at: opened(2), opened_seq: 11,
   storeEpoch: 1,
 });
+/* The card after the user's Use the suggestion: its rows draft, which every
+   copy of the card shares (askDrafts), holds the plan's suggestion, as the
+   button's click leaves it. */
+function SuggestionUsed({ ask: used, children }: { ask: FactoryAsk; children: ReactNode }) {
+  const [, setRows] = usePlanRowsDraft(used);
+  useEffect(() => {
+    const suggestion = used.plan_picks ? planSuggestion(used.plan_picks, openingPlanRows(used.plan_picks)) : null;
+    if (suggestion) setRows(suggestion.rows);
+  }, [used, setRows]);
+  return children;
+}
+const suggestsHighPlan = (ask_id: string, opened_seq: number) => planAsk({ ask_id, opened_seq, plan: FIX_PLAN,
+  plan_picks: { ...RUNS_XHIGH, suggested_effort: 'high', suggested_ultracode: false } });
+const usedPlan = suggestsHighPlan('plan-used', 22);
 function PlanPicksCards() {
   const frame = (label: string, asks: FactoryAsk[], row: AskAgentRow = buildRow) =>
     <section key={label} data-state={label} style={{ display: 'grid', gap: 6, width: 345, alignContent: 'start' }}>
@@ -545,10 +566,8 @@ function PlanPicksCards() {
         onAnswer={answerNothing} onOpenTerminal={noop} onOpenAgent={noop} />
     </section>;
   return <main data-shot="plan-picks" style={{ display: 'grid', gap: 24, padding: 24, width: 'max-content', alignContent: 'start' }}>
-    {frame('The plan suggests a lower effort than Build runs at', [planAsk({ ask_id: 'plan-high', opened_seq: 21, plan: FIX_PLAN,
-      plan_picks: { ...RUNS_XHIGH, suggested_effort: 'high', suggested_ultracode: false } })])}
-    {frame('You change the effort', [planAsk({ ask_id: 'plan-medium', opened_seq: 22, plan: FIX_PLAN,
-      plan_picks: { ...RUNS_XHIGH, suggested_effort: 'high', suggested_ultracode: false } })])}
+    {frame('The plan suggests a lower effort than Build runs at', [suggestsHighPlan('plan-high', 21)])}
+    <SuggestionUsed key="used" ask={usedPlan}>{frame('You use the suggestion', [usedPlan])}</SuggestionUsed>
     {frame('The plan suggests what Build already runs at', [planAsk({ ask_id: 'plan-same', opened_seq: 23, plan: FIX_PLAN,
       plan_picks: { ...RUNS_XHIGH, suggested_effort: 'xhigh', suggested_ultracode: true } })])}
     {frame('A Codex agent’s plan: no Ultracode row', [codexBuildPlan], { ...buildRow, pick: { model: 'gpt-sol-6-1', effort: 'high' } })}
@@ -666,6 +685,7 @@ const page = params.get('case') === 'plan-cards' ? <PlanCards /> : params.get('c
   </main>
 ) : (
   <main data-shot={params.get('case') === 'exited-alone' ? 'agent-exited-alone' : params.get('case') === 'codex-trust' ? 'agent-codex-trust'
+    : params.get('case') === 'plan-restart' ? 'agent-plan-restart'
     : planPage || signOffPage ? 'agent-' + params.get('case') : chatCase ? 'agent-chat' : 'agent-page'}
     style={{ height: planPage || signOffPage ? '100vh' : 620, width: 1100, display: 'flex', border: '1px solid var(--line)' }}>
     <FactoryAgentTab sessionId={fixtureAgent.sessionId} section={chatCase ? 'chat' : 'terminal'} active receipt={fixtureAgent}

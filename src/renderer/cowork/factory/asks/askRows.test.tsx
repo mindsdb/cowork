@@ -6,7 +6,7 @@ import { ask, minutesAgo } from '../inbox/inboxFixtures';
 import { askRow, checksTab, closeDetails, openDetails } from './askRowsTesting';
 import { isRowKey } from './AskRow';
 import { FactoryAskCards, type FactoryAskCardsProps } from './FactoryAskCards';
-import type { FactoryAsk } from './types';
+import { askProjectionKey, type FactoryAsk } from './types';
 import { AskAnswerRefused } from './useFactoryAsks';
 import { forgetSpawnChecks } from '../start/spawnChecks';
 
@@ -21,7 +21,8 @@ vi.mock('../../code/api', () => ({
 const host = vi.hoisted(() => ({
   supportsHostedClaude: () => true, supportsEngine: () => true, readMemory: async () => null,
   preflight: vi.fn<() => Promise<readonly LaunchCheck[]>>(async () => []),
-  readPermission: vi.fn(async () => null), agents: async () => [], onOpened: () => () => {},
+  readPermission: vi.fn(async () => null), agents: async () => [],
+  onOpened: vi.fn<(show: (agent: { sessionId: string }) => void) => () => void>(() => () => {}),
 }));
 vi.mock('../../../platform/host', async actual => ({ ...await actual<typeof import('../../../platform/host')>(), factoryLaunch: host }));
 
@@ -320,6 +321,73 @@ describe('the notes above the Details panel', () => {
    box holds the rest of the summary, without the line the question says,
    and starts open, as the boards draw a next-agent card's summary. The
    row's Details holds the whole summary (a row's Details, above). */
+/* A Send back's redo that waits on the user, as after a launch check held
+   the window's start, says what it is: the draft or work is sent back, and
+   its Start starts the agent again. */
+describe("a Send back's redo", () => {
+  const redo = (flowAgent: 'start_work' | 'answer') => handoff({
+    handoff: { kind: 'next', flow_agent: flowAgent, report_written: true, redo_of: 'sign-1', sent_back: 'waits' },
+    proposal: { ...handoff().proposal!, flow_agent: flowAgent, start_line: 'Revise work item 1.' },
+  });
+
+  it.each([
+    ['start_work', "Plan’s draft is sent back", 'Start Plan again'],
+    ['answer', "Answer’s work is sent back", 'Start Answer again'],
+  ] as const)("names %s's redo by what was sent back, with its Start in the redo's words", (flowAgent, head, start) => {
+    const view = render(rows([redo(flowAgent)]));
+    expect(screen.getByRole('button', { name: new RegExp('^' + start) })).toBeInTheDocument();
+    /* The row's narrow kind column says "Sent back"; the card says it whole. */
+    expect(screen.getAllByRole('group').find(group => group.classList.contains('factory-ask-row'))!
+      .querySelector('.factory-ask-row__kind')!.textContent).toBe('Sent back');
+    expect(screen.queryByText(/Start (Plan|Answer)\?/)).toBeNull();
+    view.unmount();
+    render(<FactoryAskCards asks={[redo(flowAgent)]} onAnswer={vi.fn(async () => {})} onOpenTerminal={vi.fn()} />);
+    expect(screen.getByRole('article').textContent).toContain(head);
+  });
+});
+
+describe('a kept Start whose agent started before its tab row', () => {
+  it('leaves once that agent opens, so no answered row keeps a live Start', async () => {
+    let show: ((agent: { sessionId: string }) => void) | undefined;
+    host.onOpened.mockImplementation(listener => { show = listener; return () => {}; });
+    const onAnswer = vi.fn(async () => ({ ok: false, refusal: { code: 'row_pending', sessionId: 's-new' } }) as const);
+    const kept = (asks: FactoryAsk[]) =>
+      <FactoryAskCards layout="rows" retainStarts asks={asks} onAnswer={onAnswer} onOpenTerminal={vi.fn()} />;
+    const view = render(kept([handoff()]));
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Start/ })).toBeEnabled());
+    await userEvent.click(screen.getByRole('button', { name: /^Start/ }));
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledOnce());
+    /* The snapshot holds open asks only, so the answered ask leaves it. */
+    view.rerender(kept([]));
+    expect(screen.getAllByRole('group').filter(group => group.classList.contains('factory-ask-row'))).toHaveLength(1);
+    expect(screen.getByRole('button', { name: /^Start/ })).toBeEnabled();
+    await waitFor(() => expect(show).toBeDefined());
+    act(() => show!({ sessionId: 'other' }));
+    expect(screen.queryAllByRole('group').filter(group => group.classList.contains('factory-ask-row'))).toHaveLength(1);
+    act(() => show!({ sessionId: 's-new' }));
+    expect(screen.queryAllByRole('group').filter(group => group.classList.contains('factory-ask-row'))).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: /^Start/ })).toBeNull();
+    host.onOpened.mockReset().mockImplementation(() => () => {});
+  });
+
+  it("tells Auto's sender its kept Start's agent opened", async () => {
+    let show: ((agent: { sessionId: string }) => void) | undefined;
+    host.onOpened.mockImplementation(listener => { show = listener; return () => {}; });
+    /* Auto's kept Start reads its saved go, which stays unanswered here. */
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
+    const kept = handoff();
+    const started = vi.fn();
+    render(<FactoryAskCards layout="rows" retainStarts asks={[]} onAnswer={vi.fn(async () => {})} onOpenTerminal={vi.fn()}
+      autoStarts={{ kept: new Map([[askProjectionKey(kept), { ask: kept, refusal: { code: 'row_pending', sessionId: 's-new' } }]]),
+        answered: vi.fn(), started }} />);
+    await waitFor(() => expect(show).toBeDefined());
+    act(() => show!({ sessionId: 's-new' }));
+    expect(started).toHaveBeenCalledExactlyOnceWith({ ...kept, state: 'answered' });
+    vi.unstubAllGlobals();
+    host.onOpened.mockReset().mockImplementation(() => () => {});
+  });
+});
+
 describe("a next-agent hand-off's card", () => {
   const card = (fields: Partial<FactoryAsk>) => {
     render(<FactoryAskCards asks={[handoff(fields)]} onAnswer={vi.fn(async () => {})} onOpenTerminal={vi.fn()} />);

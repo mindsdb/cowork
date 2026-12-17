@@ -8,10 +8,10 @@
  */
 
 import type {
-  RefusedSkill, TrayAttentionReason, TrayIntent, TrayRecipientKind, TrayReason, TrayReopen, TrayRetryNote, TraySendNote, TrayThreadReply, TrayWriterHarness,
+  RefusedSkill, TrayAttentionReason, TrayHoldReason, TrayIntent, TrayRecipientKind, TrayReason, TrayReopen, TrayRetryNote, TraySendNote,
+  TrayThreadReply, TrayWriterHarness,
 } from './factory-contract';
 import type { LibraryFolderOverlap, ResumeFailure } from './factory-launch';
-import type { SendHoldReason } from './factory-send-queue';
 
 /* What desktop main's screen check (src/main/factory/claude-screen.ts) saw
    in the writer's tab when it held a send, for the window's words:
@@ -171,7 +171,7 @@ export type TraySendOutcome =
     readonly kind: 'queued';
     readonly sendId: string;
     readonly agentName: string;
-    readonly reason: SendHoldReason;
+    readonly reason: TrayHoldReason;
     readonly detail?: 'screen';
     readonly screen?: ScreenBlocker;
     readonly cause?: InputHoldCause;

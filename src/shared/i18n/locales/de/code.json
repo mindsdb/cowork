@@ -1662,6 +1662,23 @@
     "warnings": {
       "any_code": "Damit kann der Agent beliebigen Code ausführen, nicht nur diesen Befehl.",
       "editable_scripts": "Damit laufen Skripte, die der Agent bearbeiten kann, also kann er darüber beliebigen Code ausführen."
+    },
+    "grant": {
+      "files": "Zulassen schreibt diese Dateien:",
+      "change": {
+        "add": "Erstellen",
+        "update": "Bearbeiten",
+        "delete": "Löschen"
+      },
+      "writeRoot": "Codex bittet außerdem darum, für den Rest der Aufgabe überall in diesem Ordner schreiben zu dürfen:",
+      "paths": "Zulassen gibt dem Agenten diesen Zugriff für diesen Durchgang:",
+      "access": {
+        "read": "Lesen",
+        "write": "Schreiben",
+        "deny": "Kein Zugriff"
+      },
+      "network": "Netzwerkzugriff",
+      "other": "Außerdem gewährt es Folgendes, so wie Codex es gesendet hat:"
     }
   },
   "promptReferences": {

@@ -160,6 +160,7 @@
     "view": "表示",
     "read": "閲覧",
     "edit": "編集",
+    "save": "保存",
     "loadingEditor": "エディターを読み込み中…",
     "editorLabel": "Markdown",
     "hint": "「{title}」を編集しています。エディターから移動するには、Esc キーを押してから Tab キーを押してください。",

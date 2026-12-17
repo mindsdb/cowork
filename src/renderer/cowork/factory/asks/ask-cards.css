@@ -557,10 +557,14 @@ body:not([data-theme="dark"]) .factory-ask__pr-title { color: var(--ink); }
 .factory-ask__plan-picks .factory-start__suggested { margin-left: 0; line-height: 1.5; }
 .factory-ask__plan-picks .meta-pill { line-height: 1.5; }
 .factory-ask__plan-switch { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 12.5px; line-height: 1.5; }
-.factory-ask__plan-restart { margin: 0; color: var(--ink-3); font-size: 12px; line-height: 1.45; }
+/* The plan's suggestion and the restart line read as quiet notes under the
+   rows. */
+.factory-ask__plan-suggestion, .factory-ask__plan-restart { margin: 0; color: var(--ink-3); font-size: 12px; line-height: 1.45; }
+.factory-ask__plan-suggestion .factory-ask__link { padding: 0; }
+.factory-ask__plan-suggestion .factory-ask__link:disabled { cursor: default; opacity: 0.6; }
 /* --ink-3 falls below WCAG AA on the amber tint in the light theme, so the
-   rows' labels and the restart line take --ink-2 there. */
-body:not([data-theme="dark"]) :is(.factory-ask__plan-pick-label, .factory-ask__plan-restart) { color: var(--ink-2); }
+   rows' labels, the suggestion and the restart line take --ink-2 there. */
+body:not([data-theme="dark"]) :is(.factory-ask__plan-pick-label, .factory-ask__plan-suggestion, .factory-ask__plan-restart) { color: var(--ink-2); }
 /* R7-PlanAsk's plan input. A question's Your answer shares its box, so one
    rule draws both: 8px 10px in, an 8px corner and a --line border, with
    12.5px text and no grip, on the page's own fill. Each field's rows set its

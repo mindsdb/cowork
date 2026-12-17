@@ -612,8 +612,8 @@ describe("Claude Code 2.1.348's CLAUDE_CONFIG_DIR warning under the box", () => 
      Claude Code prints the path whole. At 83 columns each warning takes
      three rows or more, so a miss would read as a menu. */
   it.each<[string, string]>([
-    ["a release's account, under the home folder", mindshubConfigDir('~/.cowork', 'project-1')!],
-    ["a second account's root, outside the home folder", mindshubConfigDir('/Volumes/Work/.cowork/accounts/acct-2', 'Team_Plan-2')!],
+    ["a release's account, under the home folder", mindshubConfigDir('~/.cowork')],
+    ["a second account's root, outside the home folder", mindshubConfigDir('/Volumes/Work/.cowork/accounts/acct-2')],
   ])("reads the warning for Cowork's config folder of %s as clear", async (_name, folder) => {
     const rows = warningRows(configDirWarning(folder), 83);
     expect(rows.length).toBeGreaterThanOrEqual(3);

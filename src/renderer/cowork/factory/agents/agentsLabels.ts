@@ -122,6 +122,7 @@ export function stateLine(t: Translate, inbox: Translate, agent: InboxAgent, now
     case 'model_request_failed': return t('line.codexMayRetry');
     case 'ended_by_user': return t('line.endedByUser');
     case 'waiting_on_trust':
+    case 'waiting_on_setup':
     case 'waiting_on_approval': return terminalPromptLine(t, agent.line_code);
     case 'waiting_outside': {
       if (!args.reason) return null;
@@ -219,7 +220,7 @@ export function writtenPage(agent: InboxAgent): AgentLatestPage | null {
 }
 
 /* The lines that send the user to a prompt in the agent's terminal. */
-const TERMINAL_PROMPT_LINES: ReadonlySet<LineCode> = new Set(['waiting_on_trust', 'waiting_on_approval']);
+const TERMINAL_PROMPT_LINES: ReadonlySet<LineCode> = new Set(['waiting_on_trust', 'waiting_on_setup', 'waiting_on_approval']);
 
 /* The state line of an agent that waits on a prompt in its terminal that
    opens no ask, as the Agents row and the agent's Chat show it; null for any
@@ -227,6 +228,7 @@ const TERMINAL_PROMPT_LINES: ReadonlySet<LineCode> = new Set(['waiting_on_trust'
 export function terminalPromptLine(t: Translate, lineCode: LineCode | null): string | null {
   switch (lineCode) {
     case 'waiting_on_trust': return t('line.waitingOnTrust');
+    case 'waiting_on_setup': return t('line.waitingOnSetup');
     case 'waiting_on_approval': return t('line.waitingOnApproval');
     default: return null;
   }

@@ -196,10 +196,10 @@ function KeptBody({ ask, kept, agent, onAnswer, onErrorChange, layout, label, li
     actions.tertiary = dismissAction;
   } else if (clickable) {
     actions.primary = askAgain;
-    actions.secondary = dismissAction;
+    actions.secondary = dismissAction && { ...dismissAction, outlined: true };
   } else {
     /* Sent: the line waits to type, and Dismiss still closes the card. */
-    actions.secondary = dismissAction;
+    actions.secondary = dismissAction && { ...dismissAction, outlined: true };
   }
 
   const shown = kept.shown;
@@ -219,6 +219,29 @@ function KeptBody({ ask, kept, agent, onAnswer, onErrorChange, layout, label, li
     const reply = replies.find(item => item.index === index) ?? { index, values: [], text: null };
     /* The card's heading already shows a lone question's text. */
     const headed = shown.questions.length === 1;
+    const answerField = answering && takesTypedAnswer(question) && <label className="factory-ask__answer-label">
+      <span>{t('asks.yourAnswer')}</span>
+      <Textarea className="factory-ask__answer-input text-sm" rows={2} value={reply.text ?? ''}
+        aria-describedby={groupId + '-room'} onChange={text => setReply({ index, values: [], text })} />
+    </label>;
+    /* A single-choice question draws the live card's option buttons. A pick
+       stays marked until Send answer, since a kept answer types a line. */
+    if (!question.multi_select) {
+      return <fieldset key={index} disabled={!answering || busy} className="factory-ask__question">
+        <legend className={headed ? 'sr-only' : undefined}>{shortLine(question.text)}</legend>
+        {!headed && <LegendText text={question.text} />}
+        {question.options.length > 0 && <div className="factory-ask__choices">{question.options.map((option, optionIndex) => {
+          const optionId = `${groupId}-${index}-${optionIndex}`;
+          const picked = reply.values.includes(option.label);
+          return <Button key={option.label} size="sm" variant={picked ? 'tinted' : 'default'} disabled={!answering || busy}
+            {...optionNaming(optionId, option, question.suggested === option.label)} aria-pressed={picked}
+            onClick={() => setReply({ index, values: [option.label], text: null })}>
+            <OptionText id={optionId} option={option} suggested={question.suggested === option.label} />
+          </Button>;
+        })}</div>}
+        {answerField}
+      </fieldset>;
+    }
     return <fieldset key={index} disabled={!answering || busy} className="code-question">
       <legend className={headed ? 'sr-only' : undefined}>{shortLine(question.text)}</legend>
       {!headed && <LegendText text={question.text} />}
@@ -238,11 +261,7 @@ function KeptBody({ ask, kept, agent, onAnswer, onErrorChange, layout, label, li
           <OptionText id={optionId} option={option} suggested={suggested} />
         </label>;
       })}
-      {answering && takesTypedAnswer(question) && <label className="factory-ask__answer-label">
-        <span>{t('asks.yourAnswer')}</span>
-        <Textarea className="factory-ask__answer-input text-sm" rows={2} value={reply.text ?? ''}
-          aria-describedby={groupId + '-room'} onChange={text => setReply({ index, values: [], text })} />
-      </label>}
+      {answerField}
     </fieldset>;
   });
 
@@ -253,6 +272,9 @@ function KeptBody({ ask, kept, agent, onAnswer, onErrorChange, layout, label, li
       {shown.plan_truncated && <p className="factory-ask__quiet">{t('asks.kept.planCut')}</p>}
     </>}
     {questions}
+    {roomLeft !== null && (roomLeft >= 0
+      ? <p id={groupId + '-room'} className="factory-ask__quiet">{t('asks.kept.roomLeft', { count: roomLeft })}</p>
+      : <p id={groupId + '-room'} role="alert">{t('asks.kept.overLimit', { count: -roomLeft })}</p>)}
     {shown.shows === 'draft_pr' && <>
       <p className="factory-ask__pr-title">{shown.draft_pr.title}</p>
       <p className="factory-ask__quiet">{t('asks.kept.draftPrHead', { head: shown.draft_pr.head, base: shown.draft_pr.base, repo: shown.draft_pr.repo })}</p>
@@ -261,9 +283,6 @@ function KeptBody({ ask, kept, agent, onAnswer, onErrorChange, layout, label, li
     {open && kept.answer_may_have_reached && <p role="note">{t('asks.kept.mayHaveReached')}</p>}
     {offerLine && <p className="factory-ask__quiet">{offerLine}</p>}
     {holdReason && <p className="factory-ask__quiet">{t(REASON_LINES[holdReason], { agent: agentName })}</p>}
-    {roomLeft !== null && (roomLeft >= 0
-      ? <p id={groupId + '-room'} className="factory-ask__quiet">{t('asks.kept.roomLeft', { count: roomLeft })}</p>
-      : <p id={groupId + '-room'} role="alert">{t('asks.kept.overLimit', { count: -roomLeft })}</p>)}
     {failure && <p role="alert">{failureLine(failure, t, agentName)}</p>}
   </>;
 

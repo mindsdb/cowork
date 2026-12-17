@@ -65,12 +65,12 @@ afterEach(() => {
 
 /* A saved Claude Code task, with the model it ran on, as ChatView shows it. */
 function taskView(taskId = 'task-1') {
-  return <CodingTerminal taskId={taskId} projectPath="/Users/someone/repo" projectId="project-1" model="claude-sonnet" />;
+  return <CodingTerminal taskId={taskId} projectPath="/Users/someone/repo" model="claude-sonnet" />;
 }
 
 /* ChatView keys the view by task, so each task it shows gets a new view. */
 function keyedView(taskId) {
-  return <CodingTerminal key={taskId} taskId={taskId} projectPath="/Users/someone/repo" projectId="project-1" model="claude-sonnet" />;
+  return <CodingTerminal key={taskId} taskId={taskId} projectPath="/Users/someone/repo" model="claude-sonnet" />;
 }
 
 function renderTask() {
@@ -95,13 +95,13 @@ describe("a saved Claude Code task's view", () => {
   it('offers the saved model through MindsHub only after an explicit click', async () => {
     hostMock.startCodingTerminal.mockResolvedValue({ ok: true, mode: 'mindshub', notice: 'resumed' });
     const user = userEvent.setup();
-    render(<CodingTerminal taskId="task-1" projectId="project-1" projectPath="/repo" model="claude-sonnet" />);
+    render(<CodingTerminal taskId="task-1" projectPath="/repo" model="claude-sonnet" />);
     const hosted = await screen.findByRole('button', { name: 'Relaunch on MindsHub' });
     expect(screen.getByRole('button', { name: RELAUNCH })).toBeEnabled();
     expect(hostMock.startCodingTerminal).not.toHaveBeenCalled();
     await user.click(hosted);
     expect(hostMock.startCodingTerminal).toHaveBeenCalledWith('task-1', {
-      mode: 'mindshub', model: 'claude-sonnet', projectPath: '/repo', projectId: 'project-1',
+      mode: 'mindshub', model: 'claude-sonnet', projectPath: '/repo',
     }, 80, 24);
     expect(await screen.findByRole('status')).toHaveTextContent('Relaunched on MindsHub in the saved conversation.');
   });
@@ -157,7 +157,7 @@ describe("a saved Claude Code task's view", () => {
   });
 
   it('disables MindsHub with the missing-model line for a task with no saved model', async () => {
-    render(<CodingTerminal taskId="task-1" projectId="project-1" projectPath="/repo" />);
+    render(<CodingTerminal taskId="task-1" projectPath="/repo" />);
     expect(await screen.findByText('This task has no usable MindsHub model. Relaunch on your own sign-in.')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Relaunch on MindsHub' })).toBeDisabled();
     expect(screen.getByRole('button', { name: RELAUNCH })).toBeEnabled();
@@ -185,7 +185,7 @@ describe("a saved Claude Code task's view", () => {
 
     await user.click(await screen.findByRole('button', { name: RELAUNCH }));
 
-    expect(hostMock.startCodingTerminal).toHaveBeenCalledWith('task-1', { projectPath: '/Users/someone/repo', projectId: 'project-1' }, 80, 24);
+    expect(hostMock.startCodingTerminal).toHaveBeenCalledWith('task-1', { projectPath: '/Users/someone/repo' }, 80, 24);
     expect(await screen.findByRole('status')).toHaveTextContent('Relaunched on your own Claude Code sign-in, in the saved conversation.');
     expect(screen.queryByRole('button', { name: RELAUNCH })).toBeNull();
   });

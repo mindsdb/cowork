@@ -16,7 +16,7 @@ import {
   REFUSED_SKILL_LAYERS, isOneOf,
   LAUNCH_FAILED_REASONS, RELAUNCH_REFUSALS, isAntonReopenReason, type AntonReopenReason, type AntonTooOld, type AUTO_DECLINED,
   type CoordinatorLifecycleAction, type CoordinatorProposalLink, type FactoryProposalStart, type FlowAgent, type GoRefusal,
-  type HostedHarness, type KeptOnQuit, type ServiceHarness, type LaunchFailedReason, type LibraryFolderRefusal, type MemoryLevel, type RefusedSkill,
+  type HostedHarness, type KeptOnQuit, type ServiceHarness, type LaunchFailedReason, type LibraryFolderRefusal, type MemoryLevel, type PlanRestart, type RefusedSkill,
   type RelaunchIntent, type RelaunchRefusal,
 } from './factory-contract';
 import type { LaunchCheck, LaunchCheckContext } from './factory-launch-checks';
@@ -70,12 +70,14 @@ export type SetupAction = 'retry' | 'start_anyway';
 /* A next-agent ask's Start, with a hand-off's edited start line. A coordinator
    proposal's card that starts the hand-off names that proposal and sends the
    start line it shows. `by_auto` marks the window's Auto sender's Start,
-   which sends the pick the ask opened on and no start line (HandoffStart in
-   cowork-server's cowork/factory/handoff_answers.py). */
+   which sends the pick the ask opened on and no start line, and
+   `by_send_back` the sender's Start of a Send back's redo, on the same terms
+   (HandoffStart in cowork-server's cowork/factory/handoff_answers.py). */
 export type LaunchAnswer = FactoryProposalStart & {
   readonly start_line?: string;
   readonly coordinator_proposal?: CoordinatorProposalLink;
   readonly by_auto?: true;
+  readonly by_send_back?: true;
 };
 
 export interface LaunchOptions {
@@ -298,12 +300,20 @@ export interface HostedAgentInfo {
   /* The go of a Claude Code agent's plan that desktop main didn't type into
      this launch: the go's line, with the approval's note after a blank line,
      when main started the agent again for a held approval and couldn't type
-     it, or the sidecar's untyped_plan_go when the start runs Auto's approval
-     on the person's own sign-in (ClaudeRelaunchAnswer). The Terminal shows it
-     with Copy while the launch runs and until its first prompt starts a
-     turn, for the user to paste. null on a relaunch that typed its go or
-     carried none, and absent on a go and on Codex. */
+     it (plan-restart.ts). The Terminal shows it with Copy while the launch
+     runs and until its first prompt starts a turn, for the user to paste.
+     null on a relaunch that typed its go or carried none, and absent on a go
+     and on Codex. */
   readonly untypedPlanGo?: string | null;
+  /* The effort and Ultracode desktop main is starting a Claude Code agent
+     again on, for an approval of its plan the sidecar holds: set on the
+     launch main ends (restartAgent in src/main/factory/launcher.ts), carried
+     onto the launch that resumes it, and null once that launch's go typed or
+     didn't, or the restart failed or its process exited. While it is set,
+     the agent's page reads Restarting, and its Terminal shows the restart
+     line and sends none of the user's keys. null on every other relaunch,
+     and absent on a go and on Codex. */
+  readonly planRestart?: PlanRestart | null;
   readonly sessionId: string;
   /* Older shells omit the launch sequence from their Terminal receipts. */
   readonly launchSeq?: number;
@@ -459,17 +469,20 @@ export type ResumeResult =
   | { readonly ok: false; readonly reason: 'mindshub_unavailable'; readonly detail: string };
 
 /* The window's request to start a Claude Code agent again for the approval
-   of its plan that the sidecar holds: the agent's row said `plan_go_held`
-   on the launch `launchSeq` (InboxAgent). Desktop main ends that launch's
-   process and resumes the agent, and the relaunch's answer carries the go
-   (src/main/factory/plan-restart.ts). */
-export interface PlanRestartRequest {
+   of its plan that the sidecar holds: the agent's row said `plan_restart`
+   on the launch `launchSeq` (InboxAgent), with the effort and Ultracode the
+   agent starts again on. Desktop main ends that launch's process and
+   resumes the agent, and the relaunch's answer carries the go
+   (src/main/factory/plan-restart.ts). The picks name the restart on the
+   agent's page (HostedAgentInfo.planRestart); the sidecar alone decides
+   what the relaunch runs at. */
+export interface PlanRestartRequest extends PlanRestart {
   readonly sessionId: string;
   readonly launchSeq: number;
 }
 
 /* The key the window and desktop main each keep one held launch under. */
-export function planRestartKey(request: PlanRestartRequest): string {
+export function planRestartKey(request: Pick<PlanRestartRequest, 'sessionId' | 'launchSeq'>): string {
   return `${request.sessionId}:${request.launchSeq}`;
 }
 

@@ -559,6 +559,10 @@ export interface TextTyping {
   readonly cancelled: () => boolean;
   /* As TrayReleaseTyping.writing. */
   readonly writing?: () => void;
+  /* The text approves a Codex tab writer's plan: a tab that started in its
+     agent's ask-first setting takes the command that moves it to the
+     after-approval one first (switchForPlanGo). */
+  readonly planGo?: boolean;
 }
 
 /* What a text send's typing came to. Desktop main reports nothing for it;
@@ -625,6 +629,10 @@ const HELD_SUBMIT_WAIT_MS = 2_000;
    the screen read that first shows it, so the agent list's read before it,
    which can wait for that list's next poll, takes none of the wait. */
 const PROMPT_HOOKS_WAIT_MS = 2_000;
+/* How long the approval's line waits, after the command that moves a Codex
+   tab to its after-approval setting, for the screen to read the turn idle
+   and the composer clear (switchForPlanGo). */
+const PLAN_GO_SETTLE_MS = 3_000;
 const TAB_GONE: TrayDelivery = { result: 'tab_gone', reason: null, at: null, entered_at: null, evidence: null };
 /* The sidecar's sending clock: cowork-server's tray.py returns the notes of
    a send still `sending` TRAY_SENDING_TIMEOUT_SECONDS after it made it. */
@@ -1389,6 +1397,8 @@ interface TypingJob {
      its take-back watch (step 6) and its `written` report; null for a text
      send, which has neither. */
   readonly tray: { readonly sendId: string; readonly pageId: string; readonly sendNow: boolean } | null;
+  /* TextTyping.planGo. */
+  readonly planGo?: boolean;
   /* Reports the delivery and answers from the report. `keyed` says Cowork's
      first key reached the terminal, or may have. */
   readonly deliver: (delivery: TrayDelivery, keyed: boolean) => Promise<TraySendOutcome>;
@@ -1906,6 +1916,12 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     /* A drain took the item before its first key. */
     if (job.cancelled()) return notTyped(queued('no_input_state'));
     job.writing?.();
+    const holdEnterUntil = slot.postedAt + SIDECAR_SENDING_CLOCK_MS - ENTER_HOLD_MARGIN_MS;
+    const planGo = !claude && job.planGo ? terminal.planGoCommand() : null;
+    if (planGo !== null) {
+      const held = await switchForPlanGo(terminal, planGo, mark, holdEnterUntil, job.cancelled);
+      if (held) return notTyped(held);
+    }
     /* The box's text before the typing: a Send anyway's draft, or ''. Only
        over an empty box does the message lose its leading white space
        (terminal-typing.ts); a Codex tab's one paste keeps it either way. */
@@ -1916,7 +1932,6 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
     const message = claude ? screenMessage(writtenParts(job.parts, terminal.harness, boxBefore)) : null;
     const takeBack = job.tray ? watchTakeBack(terminal, job.sessionId, job.tray.sendId, message) : null;
     const stopped: { verdict: ScreenVerdict | null } = { verdict: null };
-    const holdEnterUntil = slot.postedAt + SIDECAR_SENDING_CLOCK_MS - ENTER_HOLD_MARGIN_MS;
     const screenAllows = claude ? screenStep(terminal, editorMode, start, stopped) : codexStep(terminal, stopped);
     const result = await typeMessage({
       parts: job.parts, harness: terminal.harness, boxBefore, target: terminal, clock: deps.clock, mark, wallClock: deps.wallClock,
@@ -1991,6 +2006,40 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
       takeBack?.drop();
     }
     return outcome;
+  }
+
+  /* Moves a Codex tab that started in its agent's ask-first setting to the
+     after-approval one before the approval's line (TextTyping.planGo). The
+     command types as a message does, one paste and then Enter past the
+     composer check, and the line follows once the screen reads the turn
+     idle and the composer clear, as Codex 0.178.0 draws it once it took
+     the command. Null once that holds; else the hold for the line, which
+     typed nothing of its own. Codex keeps a command it refuses in the
+     composer, which holds the line as any text there does. */
+  async function switchForPlanGo(
+    terminal: TypingTerminal, command: string, mark: number, holdEnterUntil: number, cancelled: () => boolean,
+  ): Promise<TrayDelivery | null> {
+    const screenAllows = codexStep(terminal, { verdict: null });
+    const result = await typeMessage({
+      parts: [{ kind: 'typed', text: command }], harness: 'codex_tab', boxBefore: 'empty', target: terminal, clock: deps.clock, mark,
+      wallClock: deps.wallClock, holdEnterUntil, ownCommand: true,
+      screenAllows: async (step) => {
+        const allows = await screenAllows(step);
+        return cancelled() ? false : allows;
+      },
+    });
+    if (result.kind !== 'submitted') {
+      diagnostic(LOGGER, 'INFO', `factory_tray_plan_go_${result.kind === 'stopped' ? result.cause : 'refused'}`);
+      return queued('input_not_clear');
+    }
+    terminal.planGoTyped();
+    for (const started = deps.clock.now(); deps.clock.now() - started < PLAN_GO_SETTLE_MS;) {
+      await deps.clock.sleep(TYPED_BOX_POLL_MS);
+      const read = await readScreen(terminal);
+      if (readCodexTurn(screenOf(read)) === 'idle' && codexVerdictOf(read).kind === 'clear') return null;
+    }
+    diagnostic(LOGGER, 'INFO', 'factory_tray_plan_go_not_settled');
+    return queued('input_not_clear');
   }
 
   /* Reports a send whose typing Cowork's own Stop for the writer cut short,
@@ -2117,6 +2166,7 @@ export function createTrayTyping(deps: TraySenderDeps): TrayTyping {
       sendAnyway: typing.sendAnyway, target: typing.target,
       sendNow: typing.sendNow, screenOverKeys: typing.screenOverKeys, fresh: false, cancelled: typing.cancelled, writing: typing.writing,
       tray: null,
+      ...(typing.planGo && { planGo: true }),
       deliver: async (delivery, keyed) => {
         report.delivery = delivery;
         report.keyed = keyed;

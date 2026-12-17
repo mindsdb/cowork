@@ -160,6 +160,7 @@
     "view": "보기",
     "read": "읽기",
     "edit": "편집",
+    "save": "저장",
     "loadingEditor": "편집기를 불러오는 중…",
     "editorLabel": "Markdown",
     "hint": "‘{title}’을(를) 편집하고 있습니다. 편집기에서 나가려면 Esc 키를 누른 다음 Tab 키를 누르세요.",

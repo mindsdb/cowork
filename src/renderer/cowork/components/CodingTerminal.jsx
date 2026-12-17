@@ -104,7 +104,7 @@ export function __resetRelaunchesForTests() {
   unshownResults.clear();
 }
 
-export default function CodingTerminal({ taskId, projectPath, projectId, model }) {
+export default function CodingTerminal({ taskId, projectPath, model }) {
   const { t } = useTranslation('chat');
   const { t: tApp } = useTranslation('app');
   const { t: tFactory } = useTranslation('factory');
@@ -328,7 +328,7 @@ export default function CodingTerminal({ taskId, projectPath, projectId, model }
     startsInFlight.add(startedFor);
     let result;
     try {
-      const opts = { projectPath, projectId: projectId ?? null, ...(onMindsHub && { mode: 'mindshub', model }) };
+      const opts = { projectPath, ...(onMindsHub && { mode: 'mindshub', model }) };
       result = await host.startCodingTerminal(startedFor, opts, term.cols, term.rows);
     } catch (err) {
       result = { ok: false, reason: err?.message || String(err) };

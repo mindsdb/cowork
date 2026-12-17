@@ -72,7 +72,10 @@ export function closeResponse(path: string, init: RequestInit | undefined, snaps
     uncommitted_files: dirty && selected.length ? ['retry-sync', 'retry-sync-part-2'].map(branch => ({
       work_item_id: selected[0].id, repo: 'sync', branch, path: 'scratch.txt',
     })) : [],
-    unpushed_branches: dirty && selected.length ? [{ work_item_id: selected[0].id, repo: 'sync', branch: 'retry-sync' }] : [],
+    /* ?offline draws the branch Cowork couldn't compare, as R10-Close-unpushed's second frame does. */
+    unpushed_branches: dirty && selected.length ? [new URLSearchParams(window.location.search).has('offline')
+      ? { work_item_id: selected[0].id, repo: 'sync', branch: 'retry-sync', commits: 0, compare_error: 'remote_unreachable' as const }
+      : { work_item_id: selected[0].id, repo: 'sync', branch: 'retry-sync', commits: 2, compare_error: null }] : [],
     unavailable: [], confirmation_token: null, undo_token: null,
   };
   if (body.replay_only || (body.pending && !selected.every(item =>
