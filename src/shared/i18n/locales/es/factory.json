@@ -807,6 +807,20 @@
       "looking": "Buscando…",
       "listed": "{count, plural, =0 {No hay archivos nuevos.} one {Se listó # archivo nuevo.} other {Se listaron # archivos nuevos.}}",
       "unlistedFiles": "{count, plural, one {No se listó # archivo Markdown: no es texto UTF-8, supera los {limit} MB o Cowork no puede leerlo.} other {No se listaron # archivos Markdown: no son texto UTF-8, superan los {limit} MB o Cowork no puede leerlos.}}",
+      "unlistedCount": "{count, plural, one {No se listó # archivo Markdown:} other {No se listaron # archivos Markdown:}}",
+      "skipped": {
+        "file": "{path} · {reason}",
+        "reasons": {
+          "tooLarge": "supera los {limit} MB",
+          "notUtf8": "no es texto UTF-8",
+          "unreadable": "Cowork no puede leerlo",
+          "name": "Cowork no puede usar su nombre"
+        },
+        "showAll": "Mostrar los {count, number}",
+        "title": "Archivos Markdown que Cowork no listó",
+        "more": "{count, plural, one {No se muestra # archivo más.} other {No se muestran # archivos más.}}",
+        "close": "Cerrar"
+      },
       "unreadFolders": "{count, plural, one {No se pudo abrir # carpeta, así que sus archivos no se listaron.} other {No se pudieron abrir # carpetas, así que sus archivos no se listaron.}}",
       "overLimit": "Esta carpeta ahora tiene más de {limit, number} archivos Markdown, así que Cowork dejó de listar los nuevos.",
       "overEntryLimit": "Esta carpeta ahora tiene más de {limit, number} archivos y carpetas, así que Cowork dejó de listar los nuevos.",

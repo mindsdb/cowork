@@ -2155,7 +2155,7 @@ export function isLibraryCreatePath(path: string): boolean {
  * hands over the ones the person picks. Desktop main adds
  * FACTORY_SIGNED_IN_HEADER to the PATCH and both POSTs
  * (src/main/server-token-listener.ts). The limits, the
- * over-limit kinds and the refusal codes are mirrored under the same names in
+ * over-limit kinds, the skip reasons and the refusal codes are mirrored under the same names in
  * cowork-server's cowork/factory/contract.py, and the routes in its Factory
  * router; factory-contract.test.ts pins them against the paired sidecar.
  */
@@ -2182,6 +2182,23 @@ export const LIBRARY_FOLDER_LIMITS = [
   'entries',
 ] as const;
 export type LibraryFolderLimit = (typeof LIBRARY_FOLDER_LIMITS)[number];
+
+/* Why a listing skipped a Markdown file, the sidecar's LibrarySkipReason. */
+export const LIBRARY_SKIP_REASONS = [
+  /* Over LIBRARY_MAX_BODY_BYTES. */
+  'too_large',
+  /* Not valid UTF-8 text. */
+  'not_utf8',
+  /* The sidecar couldn't open or read it. */
+  'unreadable',
+  /* A name a page can't hold. */
+  'name',
+] as const;
+export type LibrarySkipReason = (typeof LIBRARY_SKIP_REASONS)[number];
+
+/* The most skipped files a listing's answer names. `unlisted_files` still
+   counts every one, so it can be larger than the list. */
+export const LIBRARY_SKIPPED_FILES_LIMIT = 1000;
 
 /* Why the sidecar refused to save a Library folder, or to list it. Each is a
    409 whose detail is `{ error: <code>, ...extras }` (LibraryFolderRefused). */
@@ -2359,11 +2376,21 @@ export interface ProjectLibraryFolderPlan {
    LIBRARY_MAX_BODY_BYTES, a name a page can't hold, or unreadable.
    `unread_folders` counts the folders below the Library folder the sidecar
    couldn't open. A sidecar older than the two counts leaves them out, and the
-   desktop reads them as 0. */
+   desktop reads them as 0. `skipped_files` names the skipped files, sorted
+   by path, at most LIBRARY_SKIPPED_FILES_LIMIT of them. A sidecar older than
+   the list leaves it out, and the desktop reads it as empty. */
 export interface ProjectLibraryFolderListing extends ProjectLibraryFolder {
   readonly listed: number;
   readonly unlisted_files: number;
   readonly unread_folders: number;
+  readonly skipped_files: readonly SkippedFile[];
+}
+
+/* A Markdown file a listing skipped, the sidecar's SkippedFile: its path
+   relative to the Library folder and why it wasn't listed. */
+export interface SkippedFile {
+  readonly path: string;
+  readonly reason: LibrarySkipReason;
 }
 
 /*

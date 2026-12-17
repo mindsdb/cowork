@@ -872,6 +872,20 @@
       "looking": "検索中…",
       "listed": "{count, plural, =0 {新しいファイルはありません。} other {新しいファイル#件を一覧に追加しました。}}",
       "unlistedFiles": "{count, plural, other {Markdown ファイル#件を一覧に追加できませんでした。UTF-8 テキストではない、{limit} MB を超えている、または Cowork が読み取れないファイルです。}}",
+      "unlistedCount": "{count, plural, other {Markdown ファイル#件を一覧に追加できませんでした：}}",
+      "skipped": {
+        "file": "{path} · {reason}",
+        "reasons": {
+          "tooLarge": "{limit} MB を超えています",
+          "notUtf8": "UTF-8 テキストではありません",
+          "unreadable": "Cowork が読み取れません",
+          "name": "Cowork がこの名前を使えません"
+        },
+        "showAll": "{count, number}件をすべて表示",
+        "title": "Cowork が一覧に追加しなかった Markdown ファイル",
+        "more": "{count, plural, other {ほかに#件のファイルは表示されていません。}}",
+        "close": "閉じる"
+      },
       "unreadFolders": "{count, plural, other {フォルダー#件を開けなかったため、その中のファイルは一覧に追加されていません。}}",
       "overLimit": "このフォルダーの Markdown ファイルが{limit, number}件を超えたため、Cowork は新しいファイルの一覧への追加を停止しました。",
       "overEntryLimit": "このフォルダーのファイルとフォルダーが{limit, number}件を超えたため、Cowork は新しいファイルの一覧への追加を停止しました。",
