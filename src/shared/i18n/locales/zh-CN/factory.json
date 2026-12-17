@@ -921,6 +921,7 @@
         "team_sources_unreadable": "Cowork 无法读取团队来源列表。请在代码模式的技能库中检查这些来源。"
       },
       "skillInProject": "{project} 中的 {skill}",
+      "allInProject": "{project} 中 {source} 的所有项目",
       "add": "添加来源",
       "addTitle": "添加来源",
       "addLead": "包含团队技能的 Git 仓库，或这台电脑上的 Git 文件夹。添加后，每个项目都可以开启其中的技能。",
@@ -2164,7 +2165,6 @@
     "trigger": "项目：{name}。切换项目",
     "triggerElsewhere": "项目：{name}。其他项目中有 {count, plural, other {# 个请求}}在等待。切换项目",
     "needsYou": "{count, plural, other {# 个请求需要你处理}}",
-    "projectSettings": "{name} 设置",
-    "settings": "设置"
+    "projectSettings": "项目设置"
   }
 }

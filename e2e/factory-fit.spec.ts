@@ -376,7 +376,9 @@ for (const [query, label] of [['sidebar&name=long&elsewhere=1', 'the longest nam
     expect(bottom(await box(menu))).toBeLessThanOrEqual((await box(trigger)).y);
     expect((await box(menu)).y).toBeGreaterThanOrEqual(0);
     await expect(menu.getByRole('menuitem', { name: /settings$/ })).toBeVisible();
-    await expect(menu.getByRole('menuitem', { name: 'Settings', exact: true })).toBeVisible();
+    /* The menu is exactly as wide as the switcher. */
+    expect((await box(menu)).width).toBeCloseTo((await box(trigger)).width, 0);
+    expect((await box(menu)).x).toBeCloseTo((await box(trigger)).x, 0);
     for (const item of await menu.getByRole('menuitem').all()) expect(right(await box(item))).toBeLessThanOrEqual(right(await box(menu)) + 0.5);
     if (dir) await page.screenshot({ path: `${dir}/sidebar-menu-${query.includes('long') ? 'long' : 'short'}.png`, clip: { x: 0, y: 100, width: 560, height: 440 } });
   });

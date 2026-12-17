@@ -921,6 +921,7 @@
         "team_sources_unreadable": "Cowork non riesce a leggere l’elenco delle origini del team. Controllale nella Libreria delle competenze della modalità Codice."
       },
       "skillInProject": "{skill} in {project}",
+      "allInProject": "Tutti gli elementi di {source} in {project}",
       "add": "Aggiungi un’origine",
       "addTitle": "Aggiungi un’origine",
       "addLead": "Un repository Git, o una cartella Git su questo computer, con le competenze del tuo team. Ogni progetto potrà poi attivarne le competenze.",
@@ -2164,7 +2165,6 @@
     "trigger": "Progetto: {name}. Cambia progetto",
     "triggerElsewhere": "Progetto: {name}. {count, plural, one {# richiesta attende} other {# richieste attendono}} in altri progetti. Cambia progetto",
     "needsYou": "{count, plural, one {# richiesta ha bisogno di te} other {# richieste hanno bisogno di te}}",
-    "projectSettings": "Impostazioni di {name}",
-    "settings": "Impostazioni"
+    "projectSettings": "Impostazioni del progetto"
   }
 }

@@ -57,6 +57,32 @@ export function toggleProjectSkill(
   return next.filter((source) => source.enabled_paths.length > 0);
 }
 
+/* Whether a project's switched-on team items hold every one of `paths` of
+   `sourceId`, none of them, or some. With no path listed, it is off. */
+export type SourceSkillsState = 'on' | 'off' | 'mixed';
+
+export function sourceSkillsState(
+  sources: readonly ProjectSkillSource[],
+  sourceId: string,
+  paths: readonly string[],
+): SourceSkillsState {
+  const on = paths.filter((path) => includesPath(sources, sourceId, path)).length;
+  if (on === 0) return 'off';
+  return on === paths.length ? 'on' : 'mixed';
+}
+
+/* A project's switched-on team items with every one of `paths` of `sourceId`
+   switched on or off, as a new list. A path of the source that `paths` leaves
+   out keeps its state, and a source left with no item drops out. */
+export function setSourceSkills(
+  sources: readonly ProjectSkillSource[],
+  sourceId: string,
+  paths: readonly string[],
+  enabled: boolean,
+): ProjectSkillSource[] {
+  return paths.reduce((next, path) => toggleProjectSkill(next, sourceId, path, enabled), [...sources]);
+}
+
 export function ProjectSkillSelector({
   items,
   selected,

@@ -921,6 +921,7 @@
         "team_sources_unreadable": "Cowork kann die Liste der Teamquellen nicht lesen. Prüfen Sie sie in der Skills-Bibliothek des Code-Modus."
       },
       "skillInProject": "{skill} in {project}",
+      "allInProject": "Alle Elemente von {source} in {project}",
       "add": "Quelle hinzufügen",
       "addTitle": "Quelle hinzufügen",
       "addLead": "Ein Git-Repository oder ein Git-Ordner auf diesem Computer mit den Skills Ihres Teams. Danach kann jedes Projekt seine Skills einschalten.",
@@ -2164,7 +2165,6 @@
     "trigger": "Projekt: {name}. Projekt wechseln",
     "triggerElsewhere": "Projekt: {name}. {count, plural, one {# Anfrage wartet} other {# Anfragen warten}} in anderen Projekten. Projekt wechseln",
     "needsYou": "{count, plural, one {# Anfrage braucht Sie} other {# Anfragen brauchen Sie}}",
-    "projectSettings": "Einstellungen für {name}",
-    "settings": "Einstellungen"
+    "projectSettings": "Projekteinstellungen"
   }
 }

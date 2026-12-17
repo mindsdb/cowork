@@ -46,14 +46,17 @@ const OTHER: SkillLibrarySource = {
   ...SOURCE, id: 'src_7b2d', name: 'platform-guides', repository: '/Users/me/platform-guides', current_revision: 'a36aac54ffff', available_revision: 'a36aac54ffff',
 };
 
-function item(source: SkillLibrarySource, name: string): SkillLibraryItem {
+function item(source: SkillLibrarySource, name: string, kind: SkillLibraryItem['kind'] = 'skill', path = `${name}/SKILL.md`): SkillLibraryItem {
   return {
-    id: `${source.id}:${name}/SKILL.md`, kind: 'skill', name, description: '', origin: 'team', source_id: source.id,
-    source_name: source.name, path: `${name}/SKILL.md`, enabled: true, enabled_project_ids: [],
+    id: `${source.id}:${path}`, kind, name, description: '', origin: 'team', source_id: source.id,
+    source_name: source.name, path, enabled: true, enabled_project_ids: [],
   };
 }
 const KICKOFF = item(SOURCE, 'kickoff-ticket');
 const RELEASE_NOTES = item(SOURCE, 'release-notes');
+const AGENTS = item(SOURCE, 'AGENTS.md', 'instructions', 'AGENTS.md');
+/* A GitHub workflow of the source, which Code mode lists and Factory doesn't. */
+const LINT = item(SOURCE, 'lint.yml', 'workflow', '.github/workflows/lint.yml');
 const GUIDE = item(OTHER, 'platform-guide');
 
 const PATCH = [
@@ -81,12 +84,20 @@ function layers(load: SkillLayersView['load']) {
   vi.mocked(useSkillLayers).mockReturnValue({ load, reload: reloadLayers });
 }
 
-/* The dialog's draft, as ProjectSettingsModal holds it, and what Save would send. */
-function Draft({ initial = [], ...options }: { initial?: ProjectSkillSource[] } & TeamSourcesOptions) {
+/* The dialog's draft, as ProjectSettingsModal holds it, and what Save would
+   send. `onDraft` sees each change the list hands the dialog. */
+function Draft({ initial = [], onDraft, disabled, ...options }: {
+  initial?: ProjectSkillSource[]; onDraft?: (sources: ProjectSkillSource[]) => void; disabled?: boolean;
+} & TeamSourcesOptions) {
   const [selected, setSelected] = useState(initial);
   const [checked] = useState(() => new Set<string>());
+  const change = (sources: ProjectSkillSource[]) => {
+    onDraft?.(sources);
+    setSelected(sources);
+  };
   return <>
-    <FactoryTeamSources projectId={AUTH_PROJECT_ID} projectName="auth" selected={selected} onChange={setSelected} checked={checked} {...options} />
+    <FactoryTeamSources projectId={AUTH_PROJECT_ID} projectName="auth" selected={selected} onChange={change} checked={checked}
+      disabled={disabled} {...options} />
     <output aria-label="Draft">{JSON.stringify(selected)}</output>
   </>;
 }
@@ -99,7 +110,7 @@ beforeEach(() => {
   catalog = [SOURCE];
   layers({ status: 'ready', layers: LAYERS });
   codingApi.skillLibrary.mockImplementation(async () => ({
-    sources: catalog, items: [KICKOFF, RELEASE_NOTES, GUIDE].filter((entry) => catalog.some((source) => source.id === entry.source_id)),
+    sources: catalog, items: [KICKOFF, RELEASE_NOTES, AGENTS, LINT, GUIDE].filter((entry) => catalog.some((source) => source.id === entry.source_id)),
   }));
   codingApi.refreshSkillSource.mockImplementation(async (id: string) => {
     if (id === SOURCE.id) catalog = catalog.map((source) => (source.id === id ? UPDATED : source));
@@ -386,5 +397,124 @@ describe('FactoryTeamSources', () => {
     render(<Draft />);
     expect(await screen.findByText('No team sources yet.')).toBeVisible();
     expect(codingApi.refreshSkillSource).not.toHaveBeenCalled();
+  });
+});
+
+/* The switch for all of factory-skills' items: a switch while all or none
+   are on, and a checkbox reading mixed while only some are. */
+function sourceSwitch() {
+  return screen.getByLabelText('All items of factory-skills in auth');
+}
+const LISTED_PATHS = [KICKOFF.path, RELEASE_NOTES.path, AGENTS.path];
+
+function draft(): ProjectSkillSource[] {
+  return JSON.parse(screen.getByRole('status', { name: 'Draft' }).textContent!);
+}
+
+describe("FactoryTeamSources' item list and source switch", () => {
+  it('lists no workflow, and names each listed item with its kind', async () => {
+    render(<Draft />);
+    const kickoff = await screen.findByRole('switch', { name: 'kickoff-ticket in auth' });
+    expect(screen.queryByText('lint.yml')).toBeNull();
+    expect(screen.queryByLabelText('lint.yml in auth')).toBeNull();
+    expect(within(kickoff.parentElement!).getByText('Skill')).toBeVisible();
+    expect(within(screen.getByRole('switch', { name: 'release-notes in auth' }).parentElement!).getByText('Skill')).toBeVisible();
+    expect(within(screen.getByRole('switch', { name: 'AGENTS.md in auth' }).parentElement!).getByText('Instructions')).toBeVisible();
+    expect(screen.queryByText('Workflow')).toBeNull();
+  });
+
+  it("turns every listed item on and off in one change each, with no write of its own", async () => {
+    const user = userEvent.setup();
+    const onDraft = vi.fn();
+    render(<Draft onDraft={onDraft} />);
+    await screen.findByRole('switch', { name: 'kickoff-ticket in auth' });
+    expect(sourceSwitch()).toHaveAttribute('role', 'switch');
+    expect(sourceSwitch()).not.toBeChecked();
+    expect(sourceSwitch()).not.toHaveAttribute('aria-disabled');
+
+    await user.click(sourceSwitch());
+    expect(onDraft).toHaveBeenCalledExactlyOnceWith([{ source_id: SOURCE.id, enabled_paths: LISTED_PATHS }]);
+    expect(sourceSwitch()).toHaveAttribute('role', 'switch');
+    expect(sourceSwitch()).toBeChecked();
+    for (const name of ['kickoff-ticket', 'release-notes', 'AGENTS.md']) expect(screen.getByRole('switch', { name: `${name} in auth` })).toBeChecked();
+
+    await user.click(sourceSwitch());
+    expect(onDraft).toHaveBeenCalledTimes(2);
+    expect(onDraft).toHaveBeenLastCalledWith([]);
+    expect(sourceSwitch()).not.toBeChecked();
+    for (const name of ['kickoff-ticket', 'release-notes', 'AGENTS.md']) expect(screen.getByRole('switch', { name: `${name} in auth` })).not.toBeChecked();
+    expect(codingApi.setProjectSkillSource).not.toHaveBeenCalled();
+    expect(codingApi.setSkillSourceProjects).not.toHaveBeenCalled();
+    expect(codingApi.updateProject).not.toHaveBeenCalled();
+  });
+
+  it('reads mixed while only some items are on, and a click turns them all on', async () => {
+    const user = userEvent.setup();
+    const onDraft = vi.fn();
+    render(<Draft initial={KICKOFF_ON} onDraft={onDraft} />);
+    await screen.findByRole('switch', { name: 'kickoff-ticket in auth' });
+    const mixed = screen.getByRole('checkbox', { name: 'All items of factory-skills in auth' });
+    expect(mixed).toHaveAttribute('aria-checked', 'mixed');
+    expect(mixed).toBePartiallyChecked();
+    /* Unchecked under its mixed state, so the thumb sits in the middle and a
+       click asks for on. */
+    expect(mixed).not.toHaveAttribute('data-checked');
+
+    await user.click(mixed);
+    expect(onDraft).toHaveBeenCalledExactlyOnceWith([{ source_id: SOURCE.id, enabled_paths: LISTED_PATHS }]);
+    expect(screen.getByRole('switch', { name: 'All items of factory-skills in auth' })).toBeChecked();
+  });
+
+  it('takes Space while mixed, as a switch does', async () => {
+    const user = userEvent.setup();
+    render(<Draft initial={KICKOFF_ON} />);
+    await screen.findByRole('switch', { name: 'kickoff-ticket in auth' });
+    sourceSwitch().focus();
+    await user.keyboard(' ');
+    expect(draft()).toEqual([{ source_id: SOURCE.id, enabled_paths: LISTED_PATHS }]);
+  });
+
+  it('switches one item alone, and the source switch follows', async () => {
+    const user = userEvent.setup();
+    render(<Draft />);
+    await user.click(await screen.findByRole('switch', { name: 'release-notes in auth' }));
+    expect(draft()).toEqual([{ source_id: SOURCE.id, enabled_paths: [RELEASE_NOTES.path] }]);
+    expect(sourceSwitch()).toHaveAttribute('aria-checked', 'mixed');
+
+    await user.click(screen.getByRole('switch', { name: 'kickoff-ticket in auth' }));
+    await user.click(screen.getByRole('switch', { name: 'AGENTS.md in auth' }));
+    expect(sourceSwitch()).toHaveAttribute('role', 'switch');
+    expect(sourceSwitch()).toBeChecked();
+
+    await user.click(screen.getByRole('switch', { name: 'AGENTS.md in auth' }));
+    expect(draft()).toEqual([{ source_id: SOURCE.id, enabled_paths: [RELEASE_NOTES.path, KICKOFF.path] }]);
+    expect(sourceSwitch()).toHaveAttribute('aria-checked', 'mixed');
+  });
+
+  it('keeps a saved workflow when the source switch turns its items off', async () => {
+    const user = userEvent.setup();
+    render(<Draft initial={[{ source_id: SOURCE.id, enabled_paths: [...LISTED_PATHS, LINT.path] }]} />);
+    await screen.findByRole('switch', { name: 'kickoff-ticket in auth' });
+    expect(sourceSwitch()).toBeChecked();
+
+    await user.click(sourceSwitch());
+    expect(draft()).toEqual([{ source_id: SOURCE.id, enabled_paths: [LINT.path] }]);
+    /* The saved workflow alone reads as none of the listed items on. */
+    expect(sourceSwitch()).toHaveAttribute('role', 'switch');
+    expect(sourceSwitch()).not.toBeChecked();
+  });
+
+  it('holds the source switch while the dialog is busy or the source lists no item', async () => {
+    catalog = [SOURCE, OTHER];
+    codingApi.skillLibrary.mockImplementation(async () => ({ sources: catalog, items: [KICKOFF, item(OTHER, 'ci.yml', 'workflow', '.github/workflows/ci.yml')] }));
+    const { unmount } = render(<Draft />);
+    await screen.findByRole('switch', { name: 'kickoff-ticket in auth' });
+    expect(sourceSwitch()).not.toHaveAttribute('aria-disabled');
+    expect(screen.getByLabelText('All items of platform-guides in auth')).toHaveAttribute('aria-disabled', 'true');
+    unmount();
+
+    render(<Draft disabled />);
+    await screen.findByRole('switch', { name: 'kickoff-ticket in auth' });
+    expect(sourceSwitch()).toHaveAttribute('aria-disabled', 'true');
   });
 });
