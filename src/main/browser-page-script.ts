@@ -650,6 +650,16 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       return first.toLocaleDateString(undefined, options);
     }
   };
+  /* Whether every text under `box` is in one of `parts` or a bare day number. */
+  const onlyDays = (box: Element, parts: Element[]): boolean => {
+    const walker = doc.createTreeWalker(box, 4);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const words = (node.textContent || '').trim();
+      if (!words || /^\d{1,2}$/.test(words) || parts.some((part) => part.contains(node))) continue;
+      return false;
+    }
+    return true;
+  };
   const markDayGrids = (
     listed: Element[], entries: Record<string, unknown>[], orders: number[], onScreen: number, firstId: number,
   ): { grids: PageGrid[]; drawn: Element[] } => {
@@ -748,7 +758,11 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       if (columns.some((col) => col < 0 || col > 6) || run.some((_, at) => weekday(at) !== weekday(0))) continue;
       const id = firstId + grids.length;
       grids.push({ id, label, columns: header?.words ?? [] });
-      if (run.some((day) => day.index < onScreen)) drawn.push(within, ...(labelEl ? [labelEl] : []), ...(header ? [header.el] : []));
+      if (run.some((day) => day.index < onScreen)) {
+        const named = [...(labelEl ? [labelEl] : []), ...(header ? [header.el] : [])];
+        // The month's box leaves the page text only when it holds nothing else but past days' numbers.
+        drawn.push(...named, ...(onlyDays(within, [...run.map((day) => day.el), ...named]) ? [within] : []));
+      }
       run.forEach((day, at) => {
         entries[day.index].cell = { grid: id, row: rows.findIndex((row) => row.includes(day)), col: columns[at] };
         if (day.shows !== entries[day.index].name) entries[day.index].text = day.shows;

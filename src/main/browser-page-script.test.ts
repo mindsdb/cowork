@@ -715,6 +715,8 @@ describe('months of day buttons without a table', () => {
     header?: boolean;
     /** The rows beside the name and weekdays in one box, not in a box of their own. */
     flat?: boolean;
+    /** Text in the month's box after its rows, placed by `render`. */
+    note?: string;
   };
   /* A month as Google marks it up: a rowgroup holding its name, an
      aria-hidden weekday row, then a box of week rows of gridcells, each
@@ -732,6 +734,7 @@ describe('months of day buttons without a table', () => {
       <div id="${key}-label">${m.label}</div>
       ${m.header === false ? '' : `<div id="${key}-head" aria-hidden="true">${WEEKDAYS.map((d) => `<div>${d}</div>`).join('')}</div>`}
       ${m.flat ? rows : `<div>${rows}</div>`}
+      ${m.note ? `<p data-at="100,700">${m.note}</p>` : ''}
     </div>`;
   };
   const placeMonth = (m: Month, key: string) => {
@@ -784,6 +787,13 @@ describe('months of day buttons without a table', () => {
   it('finds the name and weekdays in the box that holds the week rows too', () => {
     const page = render([{ ...JANUARY, flat: true }]);
     expect(page.grids).toEqual([{ id: 1, label: 'январь 2027 г.', columns: WEEKDAYS }]);
+  });
+
+  it('keeps other text in the month\'s box in the page text, and leaves out its name and weekdays', () => {
+    const page = render([{ ...JANUARY, flat: true, note: 'Prices are round trip in EUR' }]);
+    expect(page.text).toContain('Prices are round trip in EUR');
+    expect(page.text).not.toContain('январь');
+    expect(page.text).not.toContain('П В С');
   });
 
   it('names a month by the dates its days carry, in the page language', () => {
