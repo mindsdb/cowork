@@ -181,6 +181,7 @@
     "runsOn": "Roda com",
     "retry": "Tentar novamente",
     "createFailed": "Não foi possível iniciar este item de trabalho. Tente novamente.",
+    "signedOut": "Entre no Cowork para iniciar o trabalho.",
     "answerFailed": "Não foi possível iniciar este agente. Tente novamente.",
     "kindLabels": {
       "feature": "Funcionalidade",
@@ -1308,6 +1309,7 @@
     "agent": "Agente",
     "page": "Página da biblioteca",
     "reconnecting": "Reconectando ao Cowork… As listas mantêm os últimos dados carregados.",
+    "signIn": "Entrar",
     "restored": "{count, plural, one {# painel foi restaurado.} other {# painéis foram restaurados.}}",
     "restoredWithTerminals": "{count, plural, one {# painel} other {# painéis}} e {terminals, plural, one {# terminal} other {# terminais}} foram restaurados.",
     "restoredTerminals": "{count, plural, one {# terminal foi restaurado.} other {# terminais foram restaurados.}}",
@@ -1661,6 +1663,7 @@
     "sendWaits": "Enviar espera até o Cowork reconectar.",
     "none": "Ainda não há coordenador.",
     "start": "Iniciar o coordenador",
+    "signedOut": "Entre no Cowork para iniciar um coordenador.",
     "cardTitle": "Iniciar um coordenador para {project}?",
     "cardBody": "Ele acompanha os itens de trabalho deste projeto, responde às suas perguntas e propõe mudanças. Ele não muda nada sem a sua aprovação.",
     "startFailed": "Não foi possível iniciar o coordenador. Tente novamente.",

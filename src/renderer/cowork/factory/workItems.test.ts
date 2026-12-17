@@ -46,6 +46,7 @@ describe('patchWorkItem', () => {
 
   it.each([
     [401, { detail: 'signed_in_account_required' }, null, 'signed_in_account_required'],
+    [401, { detail: 'factory_assertion_required' }, null, 'factory_assertion_required'],
     [403, { detail: 'window_proof_required' }, 'window_proof_required', 'window_proof_required'],
     [404, { detail: 'work_item_not_found' }, null, 'work_item_not_found'],
     [409, { error: 'work_kind_fixed' }, null, 'work_kind_fixed'],
@@ -119,9 +120,13 @@ describe('the to-do requests', () => {
     await expect(deleteTodo(todo.id)).rejects.toMatchObject({ status: 404, code: 'work_item_not_found' });
   });
 
-  it('offers Retry for a request that got no answer, a server error, a timeout or a throttle, and for no other refusal', () => {
-    const refused = (status: number) => new WorkItemRequestError(status, null, null, 'HTTP ' + status);
+  /* A 401 alone doesn't say Factory is signed out: desktop main says that
+     (useFactoryAccount), and the sidecar refuses a request that lacks the
+     signed-in account main adds once it names one. */
+  it('offers Retry for a request that got no answer, a server error, a timeout, a throttle or a 401, and for no other refusal', () => {
+    const refused = (status: number, code: string | null = null) => new WorkItemRequestError(status, code, null, 'HTTP ' + status);
     expect([new Error('offline'), refused(500), refused(503), refused(408), refused(429)].map(retryable)).toEqual([true, true, true, true, true]);
+    expect([refused(401, 'factory_assertion_required'), refused(401, 'signed_in_account_required')].map(retryable)).toEqual([true, true]);
     expect([refused(404), refused(409), refused(422)].map(retryable)).toEqual([false, false, false]);
   });
 

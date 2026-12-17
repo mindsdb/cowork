@@ -3,16 +3,18 @@ import type { BeforeSendResponse, OnBeforeSendHeadersListenerDetails } from 'ele
 import {
   ASK_MORE_TIME_PATH, DEFAULT_PICK_FAMILIES, ERROR_CODE_HEADER, FACTORY_COORDINATOR_PATH, FACTORY_DEFAULT_PICKS_PATH,
   FACTORY_INBOX_IN_VIEW_PATH, FACTORY_KIND_OF_WORK_PATH, FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_MEMORY_FOLDER_PATH,
-  FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH, FACTORY_REPOSITORY_FACT_REMOVE_PATH, FACTORY_REPOSITORY_MEMORY_PATH, FACTORY_SEARCH_PATH,
-  FACTORY_TODOS_PATH, FACTORY_TRAY_ANTON_RESPONSE_PATH, FACTORY_WORK_ITEM_READ_PATH, FACTORY_WORK_ITEM_SNOOZE_PATH, FACTORY_WORK_ITEMS_PATH,
-  factoryStandardPath, isLibraryCreatePath, RECORDS_DELETE_CLEANUP_FAILED, SESSION_CONTINUE_PATH, SESSION_PICKS_PATH, SESSION_RECORDS_PATH,
-  REPOSITORY_IMPORT_ADD_PATH, REPOSITORY_IMPORT_PREVIEW_PATH, STANDARD_KINDS, WORK_KINDS,
+  FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH, FACTORY_REPOSITORY_FACT_REMOVE_PATH, FACTORY_REPOSITORY_MEMORY_PATH,
+  FACTORY_SEARCH_PATH, FACTORY_SIGNED_IN_ROUTES, FACTORY_TODOS_PATH, FACTORY_TRAY_ANTON_RESPONSE_PATH, FACTORY_WORK_ITEM_READ_PATH,
+  FACTORY_WORK_ITEM_SNOOZE_PATH, FACTORY_WORK_ITEMS_PATH, factoryStandardPath, isLibraryCreatePath, RECORDS_DELETE_CLEANUP_FAILED,
+  SESSION_CONTINUE_PATH, SESSION_PICKS_PATH, SESSION_RECORDS_PATH, REPOSITORY_IMPORT_ADD_PATH, REPOSITORY_IMPORT_PREVIEW_PATH,
+  STANDARD_KINDS, WORK_KINDS,
 } from '../shared/factory-contract';
 import { FACTORY_SIGNED_IN_HEADER, WINDOW_PROOF_HEADER } from '../shared/server-launch';
 import type { DocumentPreviewGuard, GuardedFrame } from './document-preview-guard';
 import { documentStoreRequest, trayStoreRequest } from './factory/library-document';
 import { routesThroughProxy } from './loopback-proxy';
 import type { FactoryEditScope } from './server-process';
+import { noteHeldRequest } from './window-request-log';
 
 /*
  * The listener that adds the server's bearer token and the window proof to the
@@ -46,6 +48,14 @@ import type { FactoryEditScope } from './server-process';
  * - It reads the token and the proof when the request goes out, after any
  *   wait. Both belong to one server launch, and a restart during the wait
  *   replaces them.
+ *
+ * It reads the account and store a signed-in request acts for at both times.
+ * It adds the signed-in assertion only when, as the request goes out, that
+ * account can edit the running store, and, when the request arrived with an
+ * account, only when it is still that account and store. So a request a start
+ * held while the account was still unknown goes out signed in once the start
+ * brings one, and a request begun for another account or organization never
+ * does.
  */
 
 /* The parts of Electron's onBeforeSendHeaders details the listener reads. */
@@ -214,20 +224,59 @@ function isFactorySessionRequest(method: string, path: string): boolean {
       || WORK_KINDS.some(kind => path === `${FACTORY_KIND_OF_WORK_PATH}/${kind}/reset`));
 }
 
-/* The requests the sidecar checks the assertion on: every PATCH, a Library
-   folder's Save among them, a Library page's create, a Library folder's
-   "Look for new files" and the plan before its Save, the attachment name check, the tray's Anton answer
-   and the tray's writes. */
+/* The value a placeholder of a FACTORY_SIGNED_IN_ROUTES template stands for,
+   as a pattern, where the sidecar's route takes fewer values than any one path
+   segment: a work item's UUID, a kind of work, a default-picks harness, a
+   standard's kind and a rule's index. So a request the sidecar would refuse
+   for its path, such as a DELETE of /work-items/bulk, goes without the
+   assertion, as isFactorySessionRequest sends it. Any other placeholder stands
+   for one path segment. */
+const PLACEHOLDER_VALUES: ReadonlyMap<string, string> = new Map([
+  ['work_item_id', '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'],
+  ['work_kind', WORK_KINDS.join('|')],
+  ['harness', DEFAULT_PICK_FAMILIES.join('|')],
+  ['kind', STANDARD_KINDS.join('|')],
+  ['index', '\\d+'],
+]);
+
+/* A FACTORY_SIGNED_IN_ROUTES template as a pattern of the whole path. */
+function signedInRoutePattern(template: string): RegExp {
+  return new RegExp('^' + template.split(/(\{[a-z_]+\})/).map((part) => {
+    const placeholder = /^\{([a-z_]+)\}$/.exec(part)?.[1];
+    if (placeholder === undefined) return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return `(?:${PLACEHOLDER_VALUES.get(placeholder) ?? '[^/]+'})`;
+  }).join('') + '$');
+}
+
+/* The routes the window may get the assertion on. A mainOnly route is desktop
+   main's own request, which adds the assertion where it sends it, such as
+   Delete all's DELETE of every record once main has marked the other stores
+   (factory/records-delete.ts), so the window's own copy never carries it. */
+const WINDOW_SIGNED_IN_ROUTES = FACTORY_SIGNED_IN_ROUTES.filter((route) => !route.mainOnly)
+  .map((route) => ({ method: route.method, pattern: signedInRoutePattern(route.path) }));
+
+/* Whether the request is the window's on a route the sidecar refuses without
+   the assertion (FACTORY_SIGNED_IN_ROUTES). */
+function isSignedInRoute(method: string, path: string): boolean {
+  return WINDOW_SIGNED_IN_ROUTES.some((route) => route.method === method && route.pattern.test(path));
+}
+
+/* The requests the sidecar checks the assertion on: each route of
+   FACTORY_SIGNED_IN_ROUTES the window sends, the model menu's sync, the
+   Library's routes and the tray's writes among them. The rules after the list
+   cover routes the list holds too, and they add the assertion to every PATCH,
+   a Library folder's Save among them. */
 function needsFactoryAssertion(method: string, path: string): boolean {
-  return method === 'PATCH' || (method === 'POST' && (isLibraryCreatePath(path) || LIBRARY_FOLDER_LISTING_ROUTE.test(path)
-    || LIBRARY_FOLDER_PLAN_ROUTE.test(path)))
+  return isSignedInRoute(method, path)
+    || method === 'PATCH' || (method === 'POST' && (isLibraryCreatePath(path) || LIBRARY_FOLDER_LISTING_ROUTE.test(path)
+      || LIBRARY_FOLDER_PLAN_ROUTE.test(path)))
     || (method === 'GET' && (path === FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH || path === FACTORY_TRAY_ANTON_RESPONSE_PATH))
     || trayStoreRequest(path, method) === 'write';
 }
 
 /* In development the listener sees the request to Vite, which proxies only
    /api/ to the configured sidecar port. */
-function isSidecarCall(url: URL, deps: Pick<ServerTokenListenerDeps, 'serverPort' | 'viteDevPort' | 'viteProxyPort'>): boolean {
+export function isSidecarCall(url: URL, deps: Pick<ServerTokenListenerDeps, 'serverPort' | 'viteDevPort' | 'viteProxyPort'>): boolean {
   const port = deps.serverPort();
   return isServerAddress(url, port) || (
     deps.viteDevPort !== null && url.port === deps.viteDevPort && url.pathname.startsWith('/api/')
@@ -283,10 +332,13 @@ export type RequestGate = ServerTokenListenerDeps['gate'];
    listener reads the token and the proof as the request goes out, so a start
    that published sends both and one that ended without trust sends neither.
    A request elsewhere, one whose URL does not parse, and every request while
-   no start is pending go straight on. */
+   no start is pending go straight on. A request held for long gets a line at
+   its release (noteHeldRequest in window-request-log.ts); `now` reads a clock
+   that only moves forward. */
 export function holdWhileServerStarts(
   serverPort: () => number,
   untilSettled: () => Promise<void> | null,
+  now: () => number = () => performance.now(),
 ): RequestGate {
   return (details, settle) => {
     const settled = untilSettled();
@@ -296,7 +348,11 @@ export function holdWhileServerStarts(
     } catch {
       return false;
     }
-    void settled.then(() => settle(true));
+    const heldAt = now();
+    void settled.then(() => {
+      noteHeldRequest(details.method, details.url, now() - heldAt);
+      settle(true);
+    });
     return true;
   };
 }
@@ -361,6 +417,19 @@ function isPreviewAssetRead(method: string, url: URL): boolean {
   return method === 'GET' && url.pathname.startsWith(PREVIEW_ASSET_PATH);
 }
 
+/* Whether a signed-in request may carry the assertion as it goes out: the
+   account the window acts for now can edit the running store, and, when the
+   request arrived with an account, it is still that account and store. */
+function mayAssertSignedIn(
+  deps: Pick<ServerTokenListenerDeps, 'factoryEditScope' | 'canEditFactoryStore'>,
+  arrival: FactoryEditScope | null,
+): boolean {
+  const current = deps.factoryEditScope();
+  if (!current || !deps.canEditFactoryStore(current)) return false;
+  return arrival === null
+    || (arrival.owner === current.owner && arrival.orgId === current.orgId && arrival.storeRoot === current.storeRoot);
+}
+
 /* Removes the header under any capitalization the request used. */
 function removeHeader(headers: Record<string, string>, name: string): void {
   const lower = name.toLowerCase();
@@ -381,7 +450,8 @@ export function serverTokenListener(deps: ServerTokenListenerDeps): ServerTokenL
     const sessionRequest = proofAllowed && url && isSidecarCall(url, deps) && isFactorySessionRequest(details.method, url.pathname);
     const attested = sessionRequest && url ? attestedSession(details.method, url.pathname) : null;
     if (attested !== null) deps.submitAttesting?.(attested);
-    const editScope = proofAllowed && url && (sessionRequest || needsFactoryAssertion(details.method, url.pathname)) ? deps.factoryEditScope() : null;
+    const signedInRequest = proofAllowed && url !== null && (sessionRequest || needsFactoryAssertion(details.method, url.pathname));
+    const arrivalScope = signedInRequest ? deps.factoryEditScope() : null;
     const sessionDocument = sessionRequest ? deps.factoryLaunchDocumentScope() : null;
     const forward = () => {
       if (url && isSidecarCall(url, deps)) {
@@ -407,7 +477,7 @@ export function serverTokenListener(deps: ServerTokenListenerDeps): ServerTokenL
             details.requestHeaders[WINDOW_PROOF_HEADER] = proof;
             // The sidecar checks this on its Factory write routes. No route
             // spelling or signed-in user identifier travels in the assertion.
-            if (editScope && deps.canEditFactoryStore(editScope) && (!sessionRequest || sessionDocument?.())) {
+            if (signedInRequest && mayAssertSignedIn(deps, arrivalScope) && (!sessionRequest || sessionDocument?.())) {
               details.requestHeaders[FACTORY_SIGNED_IN_HEADER] = '1';
             }
           }

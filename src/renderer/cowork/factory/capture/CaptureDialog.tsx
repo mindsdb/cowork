@@ -16,9 +16,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { ChevronDown } from 'lucide-react';
-import {
-  FACTORY_SIGNED_IN_ACCOUNT_REQUIRED, isOneOf, TODO_TEXT_MAX, TODO_TITLE_MAX, type TodoCapture,
-} from '../../../../shared/factory-contract';
+import { isOneOf, TODO_TEXT_MAX, TODO_TITLE_MAX, type TodoCapture } from '../../../../shared/factory-contract';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
@@ -36,6 +34,7 @@ import { CalendarGlyph } from '../parts/glyphs';
 import { requestTodoStart } from '../start/todoStart';
 import { askCoordinator, useCaptureCoordinatorLine } from '../coordinator/askCoordinator';
 import { captureTodo, WorkItemRequestError } from '../workItems';
+import { useFactorySignedOut } from '../account/useFactoryAccount';
 import { parseCaptureTitle, type CaptureProjectName, type CaptureTitleWord, type ParsedCaptureTitle } from './captureTitle';
 import {
   capText, closeAnyCapture, closeCapture, keepCaptureDraft, originWithSource, readCaptureDraft, useCaptureOpening,
@@ -188,6 +187,10 @@ function CaptureForm({ opening, storeKey, projects, defaultProjectId, onOpenItem
   const [dueDate, setDueDate] = useState('');
   const titleField = useRef<HTMLInputElement>(null);
   const showAdded = useTodoAddedToast(storeKey, onOpenItem);
+  /* A refused add asks the user to sign in only while desktop main says
+     Factory is signed out. A 401 otherwise is a failed add, which Add tries
+     again. */
+  const signedOut = useFactorySignedOut();
 
   /* The session keeps the box's draft as it changes, for the next plain C
      and for this box when it mounts again: from the start for a box that
@@ -280,7 +283,7 @@ function CaptureForm({ opening, storeKey, projects, defaultProjectId, onOpenItem
            its link or the line that names the page, and Add again adds it. */
         setDraft(current => ({ ...current, origin: null, sourceLabel: null }));
         setError(t('capture.errors.originPageUnknown'));
-      } else if (refused?.code === FACTORY_SIGNED_IN_ACCOUNT_REQUIRED || refused?.status === 401) {
+      } else if (refused?.status === 401 && signedOut) {
         setError(t('capture.errors.signIn'));
       } else if (refused?.status === 403) {
         setError(t('capture.errors.reopen'));

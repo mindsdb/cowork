@@ -7,7 +7,10 @@ import { authFetch, submitAnswer } from '../../api';
 import { ToastProvider } from '../../components/ui/Toast';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
-import { factoryLaunch } from '../../../platform/host';
+import { factoryLaunch, host } from '../../../platform/host';
+import { fakeFactoryAccount } from '../../../../../tests/helpers/factoryAccount';
+import { FactorySignInProvider } from '../account/FactorySignIn';
+import { setFactoryServiceAnswering } from '../account/useFactoryAccount';
 import { FactoryAgentTab } from '../agent/FactoryAgentTab';
 import { useWorkspacePanes } from '../workspace/useWorkspacePanes';
 import { useWorkspaceItems } from '../workspace/useWorkspaceItems';
@@ -1297,6 +1300,9 @@ describe('the side bar', () => {
     expect(sidebar.queryByText(/^Reconnecting… showing the Inbox/)).toBeNull();
     expect(sidebar.getByRole('list', { name: 'Needs you' }).parentElement).not.toHaveClass('opacity-[.55]');
     expect(sidebar.getByText('Reconnecting to Cowork…')).toBeVisible();
+    /* Main hasn't answered whether Factory is signed in, which never reads as signed out. */
+    expect(sidebar.queryByText(/Signed out of Cowork/)).toBeNull();
+    expect(sidebar.queryByRole('button', { name: 'Sign in' })).toBeNull();
     expect(rowTitles('Needs you')).toEqual([expect.stringContaining('A asks')]);
 
     const later = fourGroups();
@@ -3135,5 +3141,105 @@ describe("the coordinators' requests", () => {
     await userEvent.hover(waited);
     await waitFor(() => expect(hints()).toContain(dateTitle(minutesAgo(7), 'en')));
     await userEvent.unhover(waited);
+  });
+});
+
+/* Desktop main says whether Factory has an account (useFactoryAccount). The
+   side bar asks the user to sign in only while main says signed out and
+   Cowork's service answers, and a dropped stream says no Reconnecting. */
+describe('the side bar while Factory is signed out', () => {
+  const realRead = host.getFactoryAccountState;
+  const realFollow = host.onFactoryAccountChanged;
+  afterEach(() => {
+    Object.assign(host, { getFactoryAccountState: realRead, onFactoryAccountChanged: realFollow });
+    act(() => setFactoryServiceAnswering(true));
+  });
+  const sidebar = () => within(screen.getByRole('navigation', { name: 'Test sidebar' }));
+  const SIGNED_OUT = 'Signed out of Cowork. Sign in to see your work items.';
+
+  /* The snapshot and the stream answer with no owner, so a dropped stream
+     tries again each second while signed out too, with no Reconnecting. */
+  it('asks the user to sign in in place of the lists and the Reconnecting line, and reads again at once on the sign-in', async () => {
+    const account = fakeFactoryAccount('signed_out');
+    Object.assign(host, account.host);
+    const signIn = vi.fn();
+    render(<FactorySignInProvider signIn={signIn}><Window /></FactorySignInProvider>);
+    await openStream();
+    expect(await sidebar().findByText(SIGNED_OUT)).toBeVisible();
+    await act(async () => { Stream.instances[0].onerror?.(); });
+    expect(sidebar().queryByText('Reconnecting to Cowork…')).toBeNull();
+    expect(sidebar().queryByText(/^Reconnecting…/)).toBeNull();
+    expect(sidebar().queryByRole('list', { name: 'Needs you' })).toBeNull();
+    expect(sidebar().queryByText('No work items yet.')).toBeNull();
+    await userEvent.click(sidebar().getByRole('button', { name: 'Sign in' }));
+    expect(signIn).toHaveBeenCalledOnce();
+
+    await waitFor(() => expect(Stream.instances[1]).toBeDefined(), { timeout: 2_000 });
+    await act(async () => { Stream.instances[1].onopen?.(); });
+    expect(sidebar().queryByText(/^Reconnecting/)).toBeNull();
+    expect(sidebar().getByText(SIGNED_OUT)).toBeVisible();
+
+    const reads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).endsWith('/factory/state')).length;
+    const readsBefore = reads();
+    await act(async () => { account.push('signed_in'); });
+    await waitFor(() => expect(reads()).toBeGreaterThan(readsBefore));
+    expect(await sidebar().findByRole('list', { name: 'Needs you' })).toBeVisible();
+    expect(sidebar().queryByText(SIGNED_OUT)).toBeNull();
+  });
+
+  it("shows its Reconnecting state, and no Sign in, while Cowork's service doesn't answer, and reconnects as signed in", async () => {
+    Object.assign(host, fakeFactoryAccount('signed_out').host);
+    render(<FactorySignInProvider signIn={vi.fn()}><Window /></FactorySignInProvider>);
+    await openStream();
+    expect(await sidebar().findByText(SIGNED_OUT)).toBeVisible();
+
+    act(() => setFactoryServiceAnswering(false));
+    expect(sidebar().queryByText(SIGNED_OUT)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
+    await act(async () => { Stream.instances[0].onerror?.(); });
+    expect(await sidebar().findByText('Reconnecting to Cowork…')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
+    /* The stream tries again within its second, as it does signed in. */
+    await waitFor(() => expect(Stream.instances[1]).toBeDefined(), { timeout: 2_000 });
+
+    act(() => setFactoryServiceAnswering(true));
+    expect(await sidebar().findByText(SIGNED_OUT)).toBeVisible();
+    expect(sidebar().getByRole('button', { name: 'Sign in' })).toBeVisible();
+    expect(sidebar().queryByText('Reconnecting to Cowork…')).toBeNull();
+  });
+
+  it('shows Reconnecting, and no Sign in, while a signed-in stream is down', async () => {
+    Object.assign(host, fakeFactoryAccount('signed_in').host);
+    render(<FactorySignInProvider signIn={vi.fn()}><Window /></FactorySignInProvider>);
+    await openStream();
+    await waitFor(() => expect(rowTitles('Needs you')).toHaveLength(1));
+    await act(async () => { Stream.instances[0].onerror?.(); });
+    expect(await sidebar().findByText('Reconnecting to Cowork…')).toBeVisible();
+    expect(sidebar().queryByText(SIGNED_OUT)).toBeNull();
+    expect(sidebar().queryByRole('button', { name: 'Sign in' })).toBeNull();
+    /* The stream tries again within its second. */
+    await waitFor(() => expect(Stream.instances[1]).toBeDefined(), { timeout: 2_000 });
+  });
+
+  /* The sidecar answers factory_assertion_required while it has an owner and
+     the request lacks main's signed-in header, and signed_in_account_required
+     while it has none. Neither says Factory is signed out: main does. */
+  it.each([
+    ['signed in', 'signed_in', 'factory_assertion_required'],
+    ['signed in', 'signed_in', 'signed_in_account_required'],
+    ['not known yet', null, 'factory_assertion_required'],
+  ] as const)('shows a refused read while the account is %s, for %s, as a failed read with Retry, and no Sign in', async (_case, state, detail) => {
+    Object.assign(host, fakeFactoryAccount(state).host);
+    const prior = vi.mocked(authFetch).getMockImplementation()!;
+    vi.mocked(authFetch).mockImplementation(async (url, init) =>
+      String(url).endsWith('/factory/state') ? json({ detail }, 401) : prior(url, init));
+    render(<FactorySignInProvider signIn={vi.fn()}><Window /></FactorySignInProvider>);
+    await waitFor(() => expect(host.getFactoryAccountState).toHaveBeenCalled());
+    const alert = await sidebar().findByRole('alert');
+    expect(alert).toHaveTextContent('Couldn’t load the Inbox.');
+    expect(within(alert).getByRole('button', { name: 'Retry' })).toBeVisible();
+    expect(sidebar().queryByText(SIGNED_OUT)).toBeNull();
+    expect(sidebar().queryByText('No work items yet.')).toBeNull();
+    expect(sidebar().queryByRole('button', { name: 'Sign in' })).toBeNull();
   });
 });

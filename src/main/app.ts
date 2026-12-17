@@ -22,6 +22,7 @@ import { registerKeepAwakeHandlers } from './keep-awake';
 import { bindWorkspaceClose, registerWorkspaceIpc } from './factory/workspace';
 import { registerFactoryNotifications } from './factory/notification-wiring';
 import { registerFactoryDraftIpc, registerFactoryHealthIpc, registerFactoryRecordsIpc, registerFactoryStartIpc } from './factory/ipc';
+import { pushFactoryAccountState, registerFactoryAccountIpc } from './factory/account-state';
 import { bindFactoryLaunchDocument, captureFactoryLaunchDocument, factoryAgentsRunning, factoryQuitAskAgents, factoryScopeKey, factoryWorkspaceAccount, dropFactoryChatDraft, forgetExitedFactoryTerminals, registerFactoryLaunchIpc, reregisterFactoryAgentTokens, reregisterFactoryInference, revokeFactoryInferenceAccess, restoreFactoryAgents, restoreFactoryAgentsAgain, stopFactoryAgents, stopFactoryAgentsKeepingRows } from './factory/launch-wiring';
 import { clearCloseMarker, startCloseMarker } from './factory/close-marker';
 import { createQuitConfirm } from './factory/quit-confirm';
@@ -58,7 +59,7 @@ import { resumeOAuthRefreshLoops } from './oauth-refresh-resume';
 import { fetchAccountIdentity, buildRevokeRequest } from './oauth-identity';
 import { openDrivePickerFlow, cancelCurrentDrivePicker, isValidDriveFileIds } from './drive-picker-service';
 import { getPickedFiles, savePickedFiles, verifyPickedFiles, type PickedFile } from './picked-files';
-import { saveTokens, getAccessToken, getRefreshToken, clearTokens, initTokenStore } from './token-store';
+import { saveTokens, getAccessToken, getRefreshToken, clearTokens, initTokenStore, setAuthChangedListener } from './token-store';
 import { holdQuitWriters, runQuitFlushes } from './quit-flush';
 import { refreshTokensOnly, refreshMindsCredentialAfterResume, handOffMindsCredentialToStartedSidecar, beginMindsCredentialSignOut, endMindsCredentialSignOut, commitMindsSignIn, selectEntitledOrg, scheduleRefresh, cancelScheduledRefresh, revokeDeviceKeyAndEndSession, holdKeycloakLogout, startPendingKeycloakLogoutRetries, getRevokeToken, freshAccessToken, listMindsOrgs, switchMindsOrg, setOrgSwitchAgentSteps, KEYCLOAK_AUTH_URL, KEYCLOAK_REGISTRATION_URL, KEYCLOAK_TOKEN_URL, SIGNUP_CALLBACK_TIMEOUT_MS } from './minds-auth';
 import { clearUserSuppliedMindsKey, establishMindsCredential, forgetMindsCredential, hasUserSuppliedMindsCredential, resolveMindsCredential, setUserSuppliedMindsKey } from './minds-credential';
@@ -121,7 +122,9 @@ import { registerRendererPermissions } from './renderer-permissions';
 import { guardDocumentPreviewFrames } from './document-preview-guard';
 import { mainWindowWebPreferences } from './main-window-preferences';
 import { addRedoOnCmdY, EDIT_MENU_ID } from './edit-menu';
-import { gatesInOrder, holdWhileServerStarts, requireDirectRoute, serverTokenListener, sessionRecordsDeleted, type RequestGate } from './server-token-listener';
+import { gatesInOrder, holdWhileServerStarts, isSidecarCall, requireDirectRoute, serverTokenListener, sessionRecordsDeleted, type RequestGate } from './server-token-listener';
+import { windowRequestLog } from './window-request-log';
+import { startDesktopLog } from './desktop-log';
 import {
   startCodingTerminal,
   type CodingTerminalOptions,
@@ -236,7 +239,12 @@ setServerStateListener((state) => {
     if (win.isDestroyed()) continue;
     try { win.webContents.send(IPC.SERVER_STATE, state); } catch { /* closing */ }
   }
+  pushFactoryAccountState();
 });
+
+/* Every window follows whether Factory has an account, after each sign-in,
+   refresh, sign-out and session loss. */
+setAuthChangedListener(pushFactoryAccountState);
 
 /* A move onto another account's or organization's stores ends the hosted
  * agents as a quit does and keeps their rows, as sign-out and the organization
@@ -728,9 +736,16 @@ function createWindow() {
      replay what the records held (sessionRecordsDeleted in
      server-token-listener.ts). A tab still running keeps its output. The
      agent's unsent Chat text goes with its records. */
+  /* The window's requests to the sidecar in desktop.log: a request that
+     fails, and the Factory stream's open and its end (window-request-log.ts). */
+  const windowRequests = windowRequestLog((url) => isSidecarCall(url, { serverPort: getServerPort, viteDevPort, viteProxyPort }));
+  mainWindow.webContents.session.webRequest.onSendHeaders({ urls: ['http://127.0.0.1/*', 'http://localhost/*'] }, windowRequests.sent);
+  mainWindow.webContents.session.webRequest.onResponseStarted({ urls: ['http://127.0.0.1/*', 'http://localhost/*'] }, windowRequests.responseStarted);
+  mainWindow.webContents.session.webRequest.onErrorOccurred({ urls: ['http://127.0.0.1/*', 'http://localhost/*'] }, windowRequests.failed);
   mainWindow.webContents.session.webRequest.onCompleted(
     { urls: ['http://127.0.0.1/*', 'http://localhost/*'] },
     (details) => {
+      windowRequests.completed(details);
       const sessionId = sessionRecordsDeleted(details, { serverPort: getServerPort, viteDevPort, viteProxyPort });
       if (sessionId === null) return;
       forgetExitedFactoryTerminals(sessionId);
@@ -1946,6 +1961,7 @@ function setupIPC() {
   registerUpdateJournalHandlers();
   registerKeepAwakeHandlers();
   registerFactoryStartIpc(() => mainWindow);
+  registerFactoryAccountIpc();
   registerFactoryHealthIpc(() => mainWindow);
   registerFactoryDraftIpc(() => mainWindow);
   registerFactoryRecordsIpc(() => mainWindow);
@@ -1986,6 +2002,10 @@ async function purgeHttpCacheOnUpgrade(): Promise<void> {
 diagnostic("main.app", "INFO", "boot_modules_loaded", '[boot] modules loaded');
 
 app.whenReady().then(async () => {
+  /* Main's diagnostic lines also go to desktop.log beside the sidecar's log,
+     from here on. Started once the app is ready, so a second launch, which
+     exits before then, never rotates the open one's file. */
+  startDesktopLog(path.dirname(getServerLogPath()));
   diagnostic("main.app", "INFO", "boot_app_ready", '[boot] app ready');
 
   diagnostic("main.app", "INFO", "boot_token_store", '[boot] token store');
@@ -2021,6 +2041,9 @@ app.whenReady().then(async () => {
   powerMonitor.on('resume', () => {
     void refreshMindsCredentialAfterResume();
     checkCustomMcpRefreshesAfterResume();
+    /* The lapse timer's clock stops during sleep, so a session that lapsed
+       meanwhile is pushed now, by the wall clock (factory/account-state.ts). */
+    pushFactoryAccountState();
   });
   /* The system restarts, shuts down or logs out, so its quit skips the
      hosted agents' question (quit-confirm.ts). On macOS, Electron's

@@ -198,7 +198,8 @@
     "listStale": "正在重新连接… 当前显示上次加载的列表。回答将等到 Cowork 重新连接。",
     "listStaleAsOf": "正在重新连接… 当前显示截至 {time} 的列表。回答将等到 Cowork 重新连接。",
     "pageStale": "正在重新连接… 回答将等到 Cowork 重新连接。",
-    "pageStaleAsOf": "正在重新连接… 截至 {time}。回答将等到 Cowork 重新连接。"
+    "pageStaleAsOf": "正在重新连接… 截至 {time}。回答将等到 Cowork 重新连接。",
+    "signedOut": "已退出 Cowork。请登录以查看你的工作项。"
   },
   "envNotice": {
     "title": "Cowork 忽略了 .env 中的一行",

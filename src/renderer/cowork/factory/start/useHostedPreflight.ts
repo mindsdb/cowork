@@ -3,6 +3,7 @@ import { isServiceHarness, type FactoryStartPick, type FlowAgent, type HostedHar
 import type { CodexCheckout, LaunchOptions } from '../../../../shared/factory-launch';
 import { PROJECT_CHECK_CODES, type LaunchCheck, type LaunchCheckContext } from '../../../../shared/factory-launch-checks';
 import { factoryLaunch } from '../../../platform/host';
+import { subscribeFactoryAccessReturns } from '../account/useFactoryAccount';
 
 /* What a Start click carries from the checks it showed into its launch
    options: the warnings the user starts past, and the context the checks ran
@@ -80,6 +81,8 @@ const shared = new Map<string, Read>();
 const byContext = new Map<string, ProjectRead>();
 /* The cards subscribed, for the window listeners that read again. */
 let subscribed = 0;
+/* Stops reading again when Factory's access comes back. */
+let stopAccessReturns: (() => void) | null = null;
 
 function storeKey(harness: HostedHarness, checkouts: readonly CodexCheckout[]): string {
   return JSON.stringify([harness, checkouts]);
@@ -190,6 +193,8 @@ function subscribe(
   if (subscribed++ === 0) {
     window.addEventListener('focus', readAll);
     window.addEventListener('anton:projects-changed', readAll);
+    /* A sign-in restarts Cowork's service, and a read meanwhile waits on it. */
+    stopAccessReturns = subscribeFactoryAccessReturns(readAll);
   }
   const sharedKey = storeKey(harness, checkouts);
   const store = sharedFor(harness, checkouts);
@@ -224,6 +229,8 @@ function subscribe(
       if (subscribed === 0) {
         window.removeEventListener('focus', readAll);
         window.removeEventListener('anton:projects-changed', readAll);
+        stopAccessReturns?.();
+        stopAccessReturns = null;
       }
     });
   };

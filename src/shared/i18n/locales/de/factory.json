@@ -181,6 +181,7 @@
     "runsOn": "Läuft mit",
     "retry": "Erneut versuchen",
     "createFailed": "Dieser Arbeitsauftrag konnte nicht gestartet werden. Versuchen Sie es erneut.",
+    "signedOut": "Melden Sie sich bei Cowork an, um mit der Arbeit zu beginnen.",
     "answerFailed": "Dieser Agent konnte nicht gestartet werden. Versuchen Sie es erneut.",
     "kindLabels": {
       "feature": "Funktion",
@@ -1308,6 +1309,7 @@
     "agent": "Agent",
     "page": "Bibliotheksseite",
     "reconnecting": "Verbindung zu Cowork wird wiederhergestellt… Die Listen zeigen den letzten Stand.",
+    "signIn": "Anmelden",
     "restored": "{count, plural, one {# Bereich wurde wiederhergestellt.} other {# Bereiche wurden wiederhergestellt.}}",
     "restoredWithTerminals": "{count, plural, one {# Bereich} other {# Bereiche}} und {terminals, plural, one {# Terminal} other {# Terminals}} wurden wiederhergestellt.",
     "restoredTerminals": "{count, plural, one {# Terminal wurde wiederhergestellt.} other {# Terminals wurden wiederhergestellt.}}",
@@ -1661,6 +1663,7 @@
     "sendWaits": "Senden wartet, bis Cowork wieder verbunden ist.",
     "none": "Noch kein Koordinator.",
     "start": "Koordinator starten",
+    "signedOut": "Melden Sie sich bei Cowork an, um einen Koordinator zu starten.",
     "cardTitle": "Einen Koordinator für {project} starten?",
     "cardBody": "Er beobachtet die Arbeitselemente dieses Projekts, beantwortet Ihre Fragen und schlägt Änderungen vor. Ohne Ihre Genehmigung ändert er nichts.",
     "startFailed": "Der Koordinator konnte nicht gestartet werden. Versuchen Sie es erneut.",

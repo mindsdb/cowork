@@ -3,16 +3,23 @@
  * again on `reload`, which the panel calls each time the asks' stream moves
  * the store (asks/useFactoryAsks.ts) and after a start. The read keeps the
  * last answer it got, so a failed read again leaves the panel as it was.
+ * While Factory is signed out and Cowork's service answers
+ * (useFactorySignedOut), nothing reads, and a sign-in reads again from
+ * loading.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FactoryCoordinator } from '../../../../shared/factory-contract';
+import { useFactorySignedOut } from '../account/useFactoryAccount';
 import { readCoordinator } from './coordinatorApi';
 
 export type CoordinatorLoad =
   | { readonly status: 'loading' }
   /* The read failed and nothing loaded before it. */
   | { readonly status: 'failed' }
-  | { readonly status: 'loaded'; readonly coordinator: FactoryCoordinator };
+  | { readonly status: 'loaded'; readonly coordinator: FactoryCoordinator }
+  /* Factory is signed out, so nothing was read, and the panel offers a start
+     that waits on the sign-in. */
+  | { readonly status: 'signedOut' };
 
 export interface CoordinatorView {
   load: CoordinatorLoad;
@@ -30,13 +37,15 @@ interface CoordinatorRead {
 
 export function useCoordinator(storeKey: string, projectId: string): CoordinatorView {
   const [attempt, setAttempt] = useState(0);
-  /* Each run below writes under its own key, so a new project or a retry
-     starts again from loading with no reset in the effect. */
-  const runKey = JSON.stringify([storeKey, projectId, attempt]);
+  const signedOut = useFactorySignedOut();
+  /* Each run below writes under its own key, so a new project, a retry or a
+     sign-in starts again from loading with no reset in the effect. */
+  const runKey = JSON.stringify([storeKey, projectId, attempt, signedOut]);
   const [read, setRead] = useState<CoordinatorRead | null>(null);
   const readAgain = useRef<() => void>(() => {});
 
   useEffect(() => {
+    if (signedOut) return undefined;
     const controller = new AbortController();
     const { signal } = controller;
     let reading = false;
@@ -67,12 +76,13 @@ export function useCoordinator(storeKey: string, projectId: string): Coordinator
       controller.abort();
       readAgain.current = () => {};
     };
-  }, [projectId, runKey]);
+  }, [projectId, runKey, signedOut]);
 
   const reload = useCallback(() => readAgain.current(), []);
   const retry = useCallback(() => setAttempt(value => value + 1), []);
   const current = read?.key === runKey ? read : null;
-  const load: CoordinatorLoad = current?.coordinator ? { status: 'loaded', coordinator: current.coordinator }
+  const load: CoordinatorLoad = signedOut ? { status: 'signedOut' }
+    : current?.coordinator ? { status: 'loaded', coordinator: current.coordinator }
     : current?.failed ? { status: 'failed' } : { status: 'loading' };
   return { load, reload, retry };
 }

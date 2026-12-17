@@ -1,7 +1,7 @@
 import { authFetch, BASE } from '../api';
 import { parseRefusalBody } from '../lib/httpRefusal';
 import {
-  FACTORY_INBOX_IN_VIEW_PATH, FACTORY_SIGNED_IN_ACCOUNT_REQUIRED, FACTORY_TODOS_PATH, FACTORY_WORK_ITEM_READ_PATH, FACTORY_WORK_ITEM_SNOOZE_PATH,
+  FACTORY_ASSERTION_REQUIRED, FACTORY_INBOX_IN_VIEW_PATH, FACTORY_SIGNED_IN_ACCOUNT_REQUIRED, FACTORY_TODOS_PATH, FACTORY_WORK_ITEM_READ_PATH, FACTORY_WORK_ITEM_SNOOZE_PATH,
   FACTORY_WORK_ITEM_COMMENTS_PATH, FACTORY_WORK_ITEMS_PATH, isOneOf, isWorkItemSnoozeRefusal, TODO_REFUSALS, type FlowAgent, type InboxInViewReport,
   type SourceLink, type TodoCapture, type WorkItemComment, type WorkItemMode, type WorkItemOrigin, type WorkItemReadRequest,
   type WorkItemSnoozeRequest, type WorkKind,
@@ -120,10 +120,13 @@ export class WorkItemPatchError extends WorkItemRequestError {
   override name = 'WorkItemPatchError';
 }
 
-/* Statuses a later try can get past: a timeout and a throttle. Any other
-   refusal, such as a 404 or a 409, answers a resend the same way, while a
-   request that got no answer and a server error are worth another try. */
-const RETRYABLE_REFUSALS: ReadonlySet<number> = new Set([408, 429]);
+/* Statuses a later try can get past: a timeout, a throttle, and a 401,
+   which the sidecar answers while the window's request lacks the signed-in
+   account desktop main adds once it names one. Any other refusal, such as a
+   404 or a 409, answers a resend the same way, while a request that got no
+   answer and a server error are worth another try. Whether Factory is
+   signed out is main's to say (useFactoryAccount), not a 401's. */
+const RETRYABLE_REFUSALS: ReadonlySet<number> = new Set([401, 408, 429]);
 
 /** Whether a later try of a failed work item request can succeed, so its line offers Retry. */
 export function retryable(cause: unknown): boolean {
@@ -139,7 +142,8 @@ async function refusal(response: Response, Kind: typeof WorkItemRequestError): P
   if (body && typeof body === 'object' && 'error' in body && typeof body.error === 'string') {
     code ??= body.error;
   }
-  if (message === 'work_item_not_found' || message === FACTORY_SIGNED_IN_ACCOUNT_REQUIRED || isOneOf(TODO_REFUSALS, message)
+  if (message === 'work_item_not_found' || message === FACTORY_SIGNED_IN_ACCOUNT_REQUIRED || message === FACTORY_ASSERTION_REQUIRED
+    || isOneOf(TODO_REFUSALS, message)
     || isWorkItemSnoozeRefusal(message)) {
     code ??= message;
   }

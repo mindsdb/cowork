@@ -181,6 +181,7 @@
     "runsOn": "Se ejecuta con",
     "retry": "Reintentar",
     "createFailed": "No se pudo iniciar este elemento de trabajo. Inténtalo de nuevo.",
+    "signedOut": "Inicia sesión en Cowork para empezar a trabajar.",
     "answerFailed": "No se pudo iniciar este agente. Inténtalo de nuevo.",
     "kindLabels": {
       "feature": "Funcionalidad",
@@ -1308,6 +1309,7 @@
     "agent": "Agente",
     "page": "Página de la biblioteca",
     "reconnecting": "Reconectando con Cowork… Las listas conservan los últimos datos cargados.",
+    "signIn": "Iniciar sesión",
     "restored": "{count, plural, one {Se ha restaurado # panel.} other {Se han restaurado # paneles.}}",
     "restoredWithTerminals": "Se han restaurado {count, plural, one {# panel} other {# paneles}} y {terminals, plural, one {# terminal} other {# terminales}}.",
     "restoredTerminals": "{count, plural, one {Se ha restaurado # terminal.} other {Se han restaurado # terminales.}}",
@@ -1661,6 +1663,7 @@
     "sendWaits": "Enviar espera hasta que Cowork se reconecte.",
     "none": "Todavía no hay coordinador.",
     "start": "Iniciar el coordinador",
+    "signedOut": "Inicia sesión en Cowork para iniciar un coordinador.",
     "cardTitle": "¿Iniciar un coordinador para {project}?",
     "cardBody": "Vigila los elementos de trabajo de este proyecto, responde a tus preguntas y propone cambios. No cambia nada sin tu aprobación.",
     "startFailed": "No se pudo iniciar el coordinador. Inténtalo de nuevo.",

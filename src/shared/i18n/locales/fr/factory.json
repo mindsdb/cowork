@@ -181,6 +181,7 @@
     "runsOn": "S’exécute avec",
     "retry": "Réessayer",
     "createFailed": "Impossible de démarrer cette tâche. Réessayez.",
+    "signedOut": "Connectez-vous à Cowork pour démarrer le travail.",
     "answerFailed": "Impossible de démarrer cet agent. Réessayez.",
     "kindLabels": {
       "feature": "Fonctionnalité",
@@ -1308,6 +1309,7 @@
     "agent": "Agent",
     "page": "Page de la bibliothèque",
     "reconnecting": "Reconnexion à Cowork… Les listes conservent les dernières données chargées.",
+    "signIn": "Se connecter",
     "restored": "{count, plural, one {# volet a été restauré.} other {# volets ont été restaurés.}}",
     "restoredWithTerminals": "{count, plural, one {# volet} other {# volets}} et {terminals, plural, one {# terminal} other {# terminaux}} ont été restaurés.",
     "restoredTerminals": "{count, plural, one {# terminal a été restauré.} other {# terminaux ont été restaurés.}}",
@@ -1661,6 +1663,7 @@
     "sendWaits": "L’envoi attend que Cowork se reconnecte.",
     "none": "Aucun coordinateur pour l’instant.",
     "start": "Démarrer le coordinateur",
+    "signedOut": "Connectez-vous à Cowork pour démarrer un coordinateur.",
     "cardTitle": "Démarrer un coordinateur pour {project} ?",
     "cardBody": "Il suit les éléments de travail de ce projet, répond à vos questions et propose des changements. Il ne change rien sans votre approbation.",
     "startFailed": "Impossible de démarrer le coordinateur. Réessayez.",

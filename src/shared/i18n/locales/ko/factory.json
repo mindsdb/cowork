@@ -247,6 +247,7 @@
     "runsOn": "실행 환경",
     "retry": "다시 시도",
     "createFailed": "이 작업 항목을 시작할 수 없습니다. 다시 시도하세요.",
+    "signedOut": "작업을 시작하려면 Cowork에 로그인하세요.",
     "answerFailed": "이 에이전트를 시작할 수 없습니다. 다시 시도하세요.",
     "kindLabels": {
       "feature": "기능",
@@ -1372,6 +1373,7 @@
     "agent": "에이전트",
     "page": "라이브러리 페이지",
     "reconnecting": "Cowork에 다시 연결하는 중… 목록에는 마지막으로 불러온 내용이 표시됩니다.",
+    "signIn": "로그인",
     "restored": "{count, plural, other {창 #개를 복원했습니다.}}",
     "restoredWithTerminals": "{count, plural, other {창 #개}}와 {terminals, plural, other {터미널 #개}}를 복원했습니다.",
     "restoredTerminals": "{count, plural, other {터미널 #개를 복원했습니다.}}",
@@ -1725,6 +1727,7 @@
     "sendWaits": "Cowork가 다시 연결될 때까지 보내기가 대기합니다.",
     "none": "아직 코디네이터가 없습니다.",
     "start": "코디네이터 시작",
+    "signedOut": "코디네이터를 시작하려면 Cowork에 로그인하세요.",
     "cardTitle": "{project}의 코디네이터를 시작할까요?",
     "cardBody": "이 프로젝트의 작업 항목을 지켜보고, 질문에 답하고, 변경을 제안합니다. 승인 없이는 아무것도 바꾸지 않습니다.",
     "startFailed": "코디네이터를 시작할 수 없습니다. 다시 시도하세요.",
