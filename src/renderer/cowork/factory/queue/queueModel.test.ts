@@ -6,8 +6,8 @@ import { SUPPORTED_LOCALES } from '../../../../shared/i18n/locales';
 import en from '../../../../shared/i18n/locales/en/factory.json';
 import { WATCH_CAUSES } from '../inbox/inboxModel';
 import {
-  dialogHolds, FAILURE_LINES, INPUT_NOT_CLEAR_SEND_NOW_LINE, isHoldReason, queueActions, queuedWords, REASON_LINES, reasonLine, REFUSAL_LINES,
-  RETURN_LINES, SCREEN_LINES, SEND_NOW_OFF_LINES, sendNowOffLine,
+  dialogHolds, FAILURE_LINES, INPUT_NOT_CLEAR_HELD_LINE, INPUT_NOT_CLEAR_SEND_NOW_LINE, isHoldReason, queueActions, queuedWords, REASON_LINES,
+  reasonLine, REFUSAL_LINES, RETURN_LINES, SCREEN_LINES, SEND_NOW_OFF_DIALOG_KEY_LINE, SEND_NOW_OFF_LINES, sendNowOffLine,
 } from './queueModel';
 
 /* Every cause of the key counter's holds, which the type keeps complete. */
@@ -73,15 +73,16 @@ describe('what a queued item offers', () => {
     }
   });
 
-  it('says why Send now is off for the user’s answer, a dialog the screen check saw or a dialog the hooks hold, and for nothing else', () => {
-    expect(dialogHolds('needs_you', null, null)).toBe(true);
-    expect(dialogHolds('input_not_clear', 'dialog', null)).toBe(true);
-    expect(dialogHolds('input_not_clear', null, 'dialog')).toBe(true);
-    expect(dialogHolds('input_not_clear', 'menu', null)).toBe(false);
-    expect(dialogHolds('input_not_clear', null, 'recalled')).toBe(false);
-    expect(dialogHolds('no_input_state', null, 'dialog')).toBe(false);
-    expect(dialogHolds('stopped', null, null)).toBe(false);
-    expect(dialogHolds(null, null, null)).toBe(false);
+  /* A hold for keys that went to a dialog that no longer shows says so in
+     its own line (sendNowOffLine). */
+  it('says a dialog holds Send now for the user’s answer and a dialog the screen check saw, and for nothing else', () => {
+    expect(dialogHolds('needs_you', null)).toBe(true);
+    expect(dialogHolds('input_not_clear', 'dialog')).toBe(true);
+    expect(dialogHolds('input_not_clear', null)).toBe(false);
+    expect(dialogHolds('input_not_clear', 'menu')).toBe(false);
+    expect(dialogHolds('no_input_state', null)).toBe(false);
+    expect(dialogHolds('stopped', null)).toBe(false);
+    expect(dialogHolds(null, null)).toBe(false);
   });
 
   it('reads every hold reason as one, and no other reason', () => {
@@ -125,16 +126,33 @@ describe('the queue’s words', () => {
     expect(reasonLine('input_not_clear', null, screen)).toBe(key);
   });
 
-  /* The generic line stays for a cause Send now never types over, and for
-     a Codex tab's hold, which carries no cause. */
+  /* The generic line stays for a Codex tab's hold, which carries no cause,
+     and for a blocker with no line of its own over a cause the screen may
+     answer for. */
   it('names Send now in the line of an input_not_clear item whose hold the screen may answer for, and in no other', () => {
     expect(typeof lookUp(INPUT_NOT_CLEAR_SEND_NOW_LINE)).toBe('string');
     for (const cause of OVER_KEYS_CAUSES) expect(reasonLine('input_not_clear', null, null, cause), cause).toBe(INPUT_NOT_CLEAR_SEND_NOW_LINE);
-    for (const cause of [...SEND_NOW_HELD_CAUSES, null]) {
-      expect(reasonLine('input_not_clear', null, null, cause), String(cause)).toBe(REASON_LINES.input_not_clear);
-    }
+    for (const cause of SEND_NOW_HELD_CAUSES) expect(reasonLine('input_not_clear', null, null, cause), cause).toBe(INPUT_NOT_CLEAR_HELD_LINE);
+    expect(reasonLine('input_not_clear', null, null, null)).toBe(REASON_LINES.input_not_clear);
     expect(reasonLine('input_not_clear', null, 'menu', 'recalled')).toBe(REASON_LINES.input_not_clear);
     expect(reasonLine('input_not_clear', null, 'no_mirror', 'recalled')).toBe(SCREEN_LINES.no_mirror);
+  });
+
+  /* An empty box doesn't release an item held for a cause Send now never
+     types over, so its line says it waits until Cowork can follow the
+     input again. A screen blocker with a line of its own names what the
+     screen shows first; one with no line leaves the held line. */
+  it('gives an input_not_clear item held for a paste, a dialog, a command, vim’s keys or an overflow the held line', () => {
+    expect(typeof lookUp(INPUT_NOT_CLEAR_HELD_LINE)).toBe('string');
+    for (const cause of SEND_NOW_HELD_CAUSES) {
+      expect(reasonLine('input_not_clear', null, null, cause), cause).toBe(INPUT_NOT_CLEAR_HELD_LINE);
+      for (const screen of Object.keys(SCREEN_LINES) as (keyof typeof SCREEN_LINES)[]) {
+        expect(reasonLine('input_not_clear', null, screen, cause), `${cause} ${screen}`).toBe(SCREEN_LINES[screen] ?? INPUT_NOT_CLEAR_HELD_LINE);
+      }
+    }
+    for (const reason of TRAY_HOLD_REASONS.filter(candidate => candidate !== 'input_not_clear')) {
+      expect(reasonLine(reason, null, null, 'dialog'), reason).toBe(REASON_LINES[reason]);
+    }
   });
 
   /* The item's line names Send now whatever its latest check read, and the
@@ -148,24 +166,31 @@ describe('the queue’s words', () => {
   });
 
   /* A held cause, a Codex tab's hold or a screen blocker keeps Send now off
-     with the reason's own line, so no off line says what a check read; a
-     dialog's off line says the dialog holds Send now. */
-  it('gives an off line only where the screen may answer for the hold, or a dialog holds Send now', () => {
+     with the reason's own line, so no off line says what a check read. The
+     dialog line stays only while the writer waits on the user's answer or
+     the screen shows a dialog; keys that went to a dialog that no longer
+     shows get their own off line. */
+  it('gives an off line only where the screen may answer for the hold, a dialog shows, or keys went to a dialog', () => {
     for (const off of [...SEND_NOW_OFF, null]) {
       for (const cause of [...SEND_NOW_HELD_CAUSES.filter(held => held !== 'dialog'), null]) {
         expect(sendNowOffLine('input_not_clear', null, cause, off), `${String(cause)} ${String(off)}`).toBeNull();
       }
       expect(sendNowOffLine('input_not_clear', 'menu', 'recalled', off)).toBeNull();
       expect(sendNowOffLine('no_input_state', null, null, off)).toBeNull();
-      expect(sendNowOffLine('input_not_clear', null, 'dialog', off)).toBe('sendQueue.sendNowOff');
+      expect(sendNowOffLine('no_input_state', null, 'dialog', off)).toBeNull();
       expect(sendNowOffLine('needs_you', null, null, off)).toBe('sendQueue.sendNowOff');
+      expect(sendNowOffLine('needs_you', null, 'dialog', off)).toBe('sendQueue.sendNowOff');
       expect(sendNowOffLine('input_not_clear', 'dialog', 'recalled', off)).toBe('sendQueue.sendNowOff');
+      expect(sendNowOffLine('input_not_clear', 'dialog', 'dialog', off)).toBe('sendQueue.sendNowOff');
+      expect(sendNowOffLine('input_not_clear', null, 'dialog', off)).toBe(SEND_NOW_OFF_DIALOG_KEY_LINE);
+      expect(sendNowOffLine('input_not_clear', 'menu', 'dialog', off)).toBe(SEND_NOW_OFF_DIALOG_KEY_LINE);
     }
     for (const cause of OVER_KEYS_CAUSES) expect(sendNowOffLine('input_not_clear', null, cause, null), cause).toBeNull();
   });
 
-  /* Each off line names the agent in the locale's own words. The English
-     one names KEY_ECHO_MS in seconds. */
+  /* Each off line names the agent in the locale's own words, and the one
+     for a recent key takes KEY_ECHO_MS in seconds, which the window passes,
+     rather than a number of its own. */
   it.each(SUPPORTED_LOCALES)('names the agent in each Send now off line in %s', async locale => {
     const catalog = (await import(`../../../../shared/i18n/locales/${locale}/factory.json`)).default as typeof en;
     for (const off of SEND_NOW_OFF) {
@@ -173,7 +198,23 @@ describe('the queue’s words', () => {
       expect(words, off).toContain('{agent}');
       expect(words, off).not.toContain('—');
     }
-    expect(en.sendQueue.sendNowOffReasons.recent_key).toContain('5 seconds');
+    expect(catalog.sendQueue.sendNowOffReasons.recent_key).toContain('{seconds}');
+    expect(catalog.sendQueue.sendNowOffReasons.recent_key).not.toMatch(/\p{Nd}/u);
+  });
+
+  /* The off line for keys that went to a dialog, and the held line, name
+     the agent and the buttons they speak of in the locale's own words. */
+  it.each(SUPPORTED_LOCALES)('names the agent, Send now and Copy as Markdown in the dialog key and held lines in %s', async locale => {
+    const catalog = (await import(`../../../../shared/i18n/locales/${locale}/factory.json`)).default as typeof en;
+    const dialogKey = catalog.sendQueue.sendNowOffDialogKey;
+    expect(dialogKey).toContain('{agent}');
+    expect(dialogKey).toContain(catalog.sendQueue.actions.sendNow);
+    expect(dialogKey).not.toContain('—');
+    const held = catalog.sendQueue.reasons.input_not_clear_held;
+    expect(held).toContain('{agent}');
+    expect(held).toContain(catalog.sendQueue.actions.copyMarkdown);
+    expect(held).not.toContain('—');
+    expect(typeof lookUp(SEND_NOW_OFF_DIALOG_KEY_LINE)).toBe('string');
   });
 
   /* The line names the agent and the two buttons it offers in the locale's

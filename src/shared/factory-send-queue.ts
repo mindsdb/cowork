@@ -34,6 +34,17 @@ export type SendHoldReason = TrayHoldReason;
    last clean point (redirects.ts's promptInput). */
 export const SEND_NOW_HELD_CAUSES = ['paste_open', 'dialog', 'command', 'vim_keys', 'overflow'] as const satisfies readonly InputHoldCause[];
 
+/* How long before a send's input mark a recalled key (a Down, as CSI or
+   SS3, a Ctrl+N or a Ctrl+_) must come for the send's screen read, which
+   follows the mark, to show what it recalled (redirects.ts). Send now's
+   screen answer (redirects.ts's SendContext.screenOverKeys) waits as long
+   after anything in the tab, and the window's line for a recent key names
+   it in seconds. Claude Code 2.1.337 drew the prompt Up recalled from
+   history 1.2 to 1.7 s after the key in five of the six such recordings in
+   claude-screens.json's take_back_keys (`uphistory`), and not within the
+   2 s recorded in the sixth. */
+export const KEY_ECHO_MS = 5_000;
+
 /* Whether the tab's screen may answer for an input_not_clear item at the
    user's Send now: the key counter held it in a Claude Code tab for a cause
    outside SEND_NOW_HELD_CAUSES, and the item's latest check saw no screen

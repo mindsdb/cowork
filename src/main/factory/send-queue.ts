@@ -39,6 +39,7 @@ import {
 } from '../../shared/factory-contract';
 import {
   FIXED_LINE_BOXES,
+  KEY_ECHO_MS,
   SEND_QUEUE_EDIT_HOLD_MS,
   sendNowOverKeys,
   type QueuedItem, type ReturnedText, type SendHoldReason, type SendQueueAction, type SendQueueActionOutcome, type SendQueueSnapshot,
@@ -50,7 +51,6 @@ import type { ClaudeAgentRead } from './agent-stop';
 import type { ScreenUnread } from './claude-screen';
 import { callSidecar, readJson, type SidecarTarget } from './launch-client';
 import type { TypingTerminal } from './launcher';
-import { KEY_ECHO_MS } from './redirects';
 import { messageRefusal } from './terminal-typing';
 import { holdReasonOf, isRecord, parseTraySendAnswer, readRecentPrompts, type TabScreen, type TrayTyping } from './tray-send';
 
@@ -1069,8 +1069,7 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
      footer, which shows no idle sign (tray-send.ts's typeInto reads the
      sidecar's answer there). A recalled key that held the item as
      input_not_clear clears it once it is old enough to show on such a
-     screen (redirects.ts's KEY_ECHO_MS), with no key in the tab to mark
-     it. */
+     screen (KEY_ECHO_MS), with no key in the tab to mark it. */
   async function clearOnScreen(entry: Entry, terminal: TypingTerminal, screen: TabScreen, readFrom: number): Promise<boolean> {
     if (!screen.clear) return false;
     const idle = screen.turn === null ? (await deps.readAgent(entry.sessionId, false))?.status === 'idle' : screen.turn.turn === 'idle';
@@ -1091,7 +1090,10 @@ export function createSendQueue(deps: SendQueueDeps): SendQueue {
      turn working, since the typing needs the list's fresh read idle; or
      something in the tab less than KEY_ECHO_MS ago, which the typing's read
      of the key log holds. A check that comes KEY_ECHO_MS after that turns
-     Send now back on. */
+     Send now back on. Where the screen can't tell the turn, the typing also
+     needs the sidecar's answer to read the writer idle, which no check
+     reads, so a click there can still hold the item with writer_busy until
+     the next check turns Send now back on. */
   async function sendNowOffAt(entry: Entry, screen: TabScreen, terminal: TypingTerminal): Promise<SendNowOff | null> {
     if (screen.boxText) return 'box_text';
     const idle = screen.turn?.turn !== 'working' && (await deps.readAgent(entry.sessionId, false))?.status === 'idle';

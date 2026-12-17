@@ -8,7 +8,7 @@
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { TRAY_NOTE_MAX_CHARS, type TraySendRowNote } from '../../../../shared/factory-contract';
-import type { SendHoldReason, SendQueueAction, SendQueueActionOutcome } from '../../../../shared/factory-send-queue';
+import { KEY_ECHO_MS, type SendHoldReason, type SendQueueAction, type SendQueueActionOutcome } from '../../../../shared/factory-send-queue';
 import type { InputHoldCause, ScreenBlocker, SendNowOff } from '../../../../shared/factory-tray';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
@@ -105,7 +105,8 @@ interface QueuedActionsProps {
    as Markdown, Edit and Remove. Send now that a dialog or the item's latest
    check holds off says why in a line after the buttons (sendNowOffLine),
    which the button names as its description, since a disabled button takes
-   no focus or pointer. */
+   no focus or pointer. The line for a recent key names KEY_ECHO_MS in
+   seconds. */
 export function QueuedActions({ id, agent, reason, screen, cause, sendNowOff, markdown, onEdit, editButton, act }: QueuedActionsProps) {
   const { t } = useTranslation('factory');
   const { store, state } = useSendQueue();
@@ -133,7 +134,7 @@ export function QueuedActions({ id, agent, reason, screen, cause, sendNowOff, ma
     {offered.copy && <Button size="sm" disabled={busy} onClick={() => { void copy(); }}>{t('sendQueue.actions.copyMarkdown')}</Button>}
     {onEdit && <Button ref={editButton} size="sm" disabled={busy} onClick={onEdit}>{t('sendQueue.actions.edit')}</Button>}
     <Button size="sm" disabled={busy} onClick={() => { void run({ action: 'remove', id }); }}>{t('sendQueue.actions.remove')}</Button>
-    {off && <span id={offLine} className="factory-send-queue__off">{t(off, { agent })}</span>}
+    {off && <span id={offLine} className="factory-send-queue__off">{t(off, { agent, seconds: KEY_ECHO_MS / 1000 })}</span>}
   </>;
 }
 

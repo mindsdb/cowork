@@ -4557,16 +4557,20 @@ describe('a queued send in the Sent tab', () => {
      for, so the line names Send now, which types it once the tab's screen
      reads the box clear while the writer is idle and no key came for 5 s.
      Text in the box, a writer not known idle or a key under 5 s old keeps
-     it off, with a line beside it that says why. A cause it never types
-     over keeps it off with the reason's own line. */
+     it off, with a line beside it that says why; the one for a recent key
+     names KEY_ECHO_MS in seconds. A cause it never types over keeps it off
+     with the held line, which an empty box doesn't clear, and keys that
+     went to a dialog that no longer shows say so beside it. */
   const SEND_NOW_LINE = 'Cowork can’t tell what a key left in Build’s input. If the input is empty, Send now types this. If not, use '
     + 'Copy as Markdown.';
-  const HOLD_LINE = 'Build’s input holds a menu, a command or a paste. This types once it clears, or Copy as Markdown.';
+  const HELD_LINE = 'Cowork can’t follow what’s in Build’s input. This types once Cowork can follow it again, such as after you send a '
+    + 'message in Build’s tab, or use Copy as Markdown.';
   it.each([
     ['recalled', undefined, SEND_NOW_LINE, true, null],
-    ['command', undefined, HOLD_LINE, false, null],
-    ['overflow', undefined, HOLD_LINE, false, null],
-    ['command', 'box_text', HOLD_LINE, false, null],
+    ['command', undefined, HELD_LINE, false, null],
+    ['overflow', undefined, HELD_LINE, false, null],
+    ['command', 'box_text', HELD_LINE, false, null],
+    ['dialog', undefined, HELD_LINE, false, 'Send now stays off after a key went to a dialog in Build’s tab, until you send a message there.'],
     ['recalled', 'box_text', SEND_NOW_LINE, false, 'Send now stays off while Build’s input shows text.'],
     ['recalled', 'writer_busy', SEND_NOW_LINE, false, 'Send now stays off until Build is idle.'],
     ['menu', 'recent_key', SEND_NOW_LINE, false, 'Send now stays off for 5 seconds after a key in Build’s tab.'],

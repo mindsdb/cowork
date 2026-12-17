@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:26866' }));
 
 import { promptDigest } from '../../shared/claude-submit-text';
-import factoryEn from '../../shared/i18n/locales/en/factory.json';
+import { KEY_ECHO_MS } from '../../shared/factory-send-queue';
 import { clearServerCredentials, publishServerCredentials } from '../server-auth';
 import { transcriptScreen } from '../../../tests/helpers/claudeScreens';
 import type { ScreenSnapshot } from './claude-screen';
@@ -12,7 +12,6 @@ import {
   countTerminalInput,
   createRedirectCounter,
   forgetTerminalInput,
-  KEY_ECHO_MS,
   mayTakeBack,
   type NotClearCause,
   type PromptContext,
@@ -1660,11 +1659,6 @@ describe("Send now's screen answer for the key log's hold", () => {
     expect(counter.keyAgeMs('s1')).toBe(0);
     await typeChunks('s1', 'x');
     expect(counter.keyAgeMs('s1')).toBe(0);
-  });
-
-  /* The window's line for a recent key names this wait. */
-  it("names KEY_ECHO_MS in seconds in the window's line for a recent key", () => {
-    expect(factoryEn.sendQueue.sendNowOffReasons.recent_key).toContain(`${KEY_ECHO_MS / 1000} seconds`);
   });
 
   /* A confirmed submit is a clean point, so a `/` line before it holds

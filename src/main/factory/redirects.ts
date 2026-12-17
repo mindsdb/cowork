@@ -448,7 +448,7 @@ import { diagnostic } from '../../shared/diagnostics';
 import {
   DIALOG_PROMPT_GRACE_SECONDS, TRAY_DRAIN_MARGIN_SECONDS, factoryRedirectsPath, isOneOf, type RedirectCounted, type RedirectSent,
 } from '../../shared/factory-contract';
-import { SEND_NOW_HELD_CAUSES } from '../../shared/factory-send-queue';
+import { KEY_ECHO_MS, SEND_NOW_HELD_CAUSES } from '../../shared/factory-send-queue';
 import type { InputHoldCause } from '../../shared/factory-tray';
 import { authHeader } from '../server-auth';
 import { getServerOrigin } from '../server-process';
@@ -1019,15 +1019,6 @@ const SUBMIT_HOOK_WAIT_MS = 5_000;
 /* How long the window may hold the user's Enter while it attests the line:
    its attest's 1.5 s, and a margin for the IPC that brings the Enter. */
 const SUBMIT_HELD_MS = 1_700;
-/* How long before a send's input mark a recalled key (a Down, as CSI or
-   SS3, a Ctrl+N or a Ctrl+_) must come for the send's screen read, which
-   follows the mark, to show what it recalled. Send now's screen answer
-   (SendContext.screenOverKeys) waits as long after anything in the tab.
-   Claude Code 2.1.337 drew the prompt Up recalled from history 1.2 to 1.7 s
-   after the key in five of the six such recordings in claude-screens.json's
-   take_back_keys (`uphistory`), and not within the 2 s recorded in the
-   sixth. */
-export const KEY_ECHO_MS = 5_000;
 const NO_SCREEN: Promise<ScreenSnapshot | null> = Promise.resolve(null);
 /* The width the launcher starts each pty at (launcher.ts's INITIAL_COLS),
    until it sets another. */

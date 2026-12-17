@@ -47,7 +47,7 @@ import {
   type TrayThreadReply,
   type TrayWriterHarness,
 } from '../../shared/factory-contract';
-import { wellFormedText } from '../../shared/factory-send-queue';
+import { KEY_ECHO_MS, wellFormedText } from '../../shared/factory-send-queue';
 import {
   TRAY_SEND_REFUSALS,
   type AntonTrayHandoff, type AntonTrayReceipt, type TrayReopenSendIpcRequest, type TrayReopenSendOutcome, type TrayTransferIpcRequest,
@@ -64,7 +64,7 @@ import {
 } from './claude-screen';
 import { checkCodexComposer, readCodexTurn, readCodexVerdict } from './codex-screen';
 import type { TypingTerminal } from './launcher';
-import { KEY_ECHO_MS, type EditorMode, type RecentPrompt, type TakeBackKey } from './redirects';
+import type { EditorMode, RecentPrompt, TakeBackKey } from './redirects';
 import { RESTORE_WATCHES_MAX, type RestoreReportKind } from './restore-watch';
 import type { JoinFence, TrayJoin } from './send-queue';
 import {

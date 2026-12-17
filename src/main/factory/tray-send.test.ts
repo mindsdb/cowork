@@ -31,7 +31,7 @@ import {
   type TraySendState,
 } from '../../shared/factory-contract';
 import type { InputHoldCause, ScreenBlocker, SendNowOff, TraySendIpcRequest, TraySendOutcome } from '../../shared/factory-tray';
-import type { SendHoldReason } from '../../shared/factory-send-queue';
+import { KEY_ECHO_MS, type SendHoldReason } from '../../shared/factory-send-queue';
 import { FACTORY_SIGNED_IN_HEADER } from '../../shared/server-launch';
 import type { ClaudeAgentRead } from './agent-stop';
 import {
@@ -41,7 +41,7 @@ import {
 import type { SidecarTarget } from './launch-client';
 import type { InputHold, TypingTerminal } from './launcher';
 import { RESTORE_WATCHES_MAX, type RestoreArm, type RestoreReportKind } from './restore-watch';
-import { createRedirectCounter, KEY_ECHO_MS, type EditorMode, type PromptInput, type SendContext, type TakeBackKey } from './redirects';
+import { createRedirectCounter, type EditorMode, type PromptInput, type SendContext, type TakeBackKey } from './redirects';
 import { createSendQueue, type RecordAnswer, type SendQueueSidecar, type SidecarAnswer, type TrayJoin } from './send-queue';
 import { PASTE_END, PASTE_START, type TerminalWriteReceipt, type TypingClock, type TypingHarness } from './terminal-typing';
 import {
