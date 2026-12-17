@@ -35,6 +35,7 @@ import { useOrgMode } from '../../../lib/orgMode';
 import { useTranslation } from '../../../lib/i18n';
 import DesktopOfferModal, { DesktopTag } from '../DesktopOfferModal';
 import { desktopOfferAvailable } from '../../lib/desktopOffer';
+import { trackProjectCreated } from '../../lib/analytics';
 
 // Kept for the Input/Textarea `style` props below: those carry the
 // `.field-input` globals class (which itself declares padding/border/bg), so
@@ -74,7 +75,7 @@ function FileList({ files, onRemove }) {
    user picks, and every repository row needs a base branch, as Factory starts
    agents only on a checkout on this computer. Without it, as in Code mode, a
    URL row is saved and cloned later. */
-export default function NewProjectModal({ open, suspended = false, onClose, onCreated, onOpenConnectors, unified, connections, cloneRepositories = false }) {
+export default function NewProjectModal({ open, suspended = false, onClose, onCreated, onOpenConnectors, unified, connections, cloneRepositories = false, from }) {
   const shared = useContext(UnifiedProjectsContext);
   const unifiedProjects = unified ?? shared.enabled;
   const { t: tCode } = useTranslation('code');
@@ -176,6 +177,12 @@ export default function NewProjectModal({ open, suspended = false, onClose, onCr
       else if (folderPath) result = await createProject(trimmed, folderPath);
       else result = await createProject(trimmed);
       const finalName = result?.name || trimmed;
+      trackProjectCreated({
+        from,
+        fileCount: files.length,
+        hasInstructions: Boolean((instructions || '').trim()),
+        ownFolder: Boolean(folderPath),
+      });
 
       // A server without this capability drops the unknown `path` and
       // allocates its own directory, so a 200 is not proof the folder was
