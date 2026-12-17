@@ -3,9 +3,10 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
-  ASK_OVER_TEXT_WORDS, CONFIG_DIR_WORDS, DEV_RUN_FOLDER, RELEASE_FOLDER, SCREEN_MANIFEST, SCREEN_MANIFEST_348, askOverTextScreen, configDirWarning,
-  fixtureScreen, fixtureScreen348, fixtureScreens, fixtureScreens348, inputScreen, keyDrawScreens, renderScreen, tallBoxScreen, transcriptScreen,
-  warningRows, withRowsUnderBox,
+  ASK_OVER_TEXT_WORDS, BLOCK_CURSOR_RECORDINGS, CONFIG_DIR_WORDS, DEV_RUN_FOLDER, RELEASE_FOLDER, SCREEN_MANIFEST, SCREEN_MANIFEST_348,
+  SUGGESTION_DRAFT, SUGGESTION_SIZES, SUGGESTION_TEXT, askOverTextScreen, blockCursorScreen, configDirWarning, fixtureScreen, fixtureScreen348,
+  fixtureScreens, fixtureScreens348, inputScreen, keyDrawScreens, renderScreen, suggestionScreen, tallBoxScreen, transcriptScreen, warningRows,
+  withRowsUnderBox,
 } from '../../../tests/helpers/claudeScreens';
 import { mindshubConfigDir } from '../coding-resume';
 import {
@@ -21,6 +22,7 @@ import {
   readBoxWords,
   readBoxWritten,
   readInputArea,
+  readScreenSnapshot,
   readScreenTurn,
   readTakeBackScreen,
   readScreenVerdict,
@@ -1408,3 +1410,108 @@ describe("Claude Code 2.1.348's permission dialog over a box that holds text", (
     expect(dialogShows(drawn)).toBe(true);
   });
 });
+
+/* Claude Code 2.1.350 draws a prompt suggestion in the empty box after a
+   turn, dim, as it draws its "Try ..." placeholder. Tab takes it into the
+   box as the user's text. */
+describe("Claude Code 2.1.350's prompt suggestion", () => {
+  it.each(SUGGESTION_SIZES.map((size) => [size]))('reads the box that shows only the suggestion as clear at %s', async (size) => {
+    const screen = await suggestionScreen(size, 'suggestion');
+    expect(readInputArea(screen)).toMatchObject({ text: '', drawn: SUGGESTION_TEXT });
+    expect(readScreenVerdict(screen, 'normal')).toEqual({ kind: 'clear' });
+    expect(screenClear(screen, 'normal')).toBe(true);
+    expect(dialogShows(screen)).toBe(false);
+    expect(readScreenTurn(screen, 'normal')).toBe('idle');
+  });
+
+  it.each(SUGGESTION_SIZES.map((size) => [size]))('reads the suggestion again as clear once Ctrl+U cleared the box or closed the file list at %s', async (size) => {
+    for (const state of ['tab_cleared', 'at_cleared'] as const) {
+      const screen = await suggestionScreen(size, state);
+      expect(readInputArea(screen)).toMatchObject({ text: '', drawn: SUGGESTION_TEXT });
+      expect(readScreenVerdict(screen, 'normal')).toEqual({ kind: 'clear' });
+    }
+  });
+
+  it.each(SUGGESTION_SIZES.map((size) => [size]))('reads the suggestion Tab took into the box as text at %s', async (size) => {
+    const screen = await suggestionScreen(size, 'tab_accepted');
+    expect(readInputArea(screen)?.text).toBe(SUGGESTION_TEXT);
+    expect(readScreenVerdict(screen, 'normal')).toEqual({ kind: 'text', glyphShown: true });
+  });
+
+  it.each(SUGGESTION_SIZES.map((size) => [size]))("reads the file list that @ opened as a menu, and the user's draft as text, at %s", async (size) => {
+    expect(readScreenVerdict(await suggestionScreen(size, 'at_menu'), 'normal')).toEqual({ kind: 'blocked', blocker: 'menu' });
+    const draft = await suggestionScreen(size, 'draft');
+    expect(readInputArea(draft)?.text).toBe(SUGGESTION_DRAFT);
+    expect(readScreenVerdict(draft, 'normal')).toEqual({ kind: 'text', glyphShown: true });
+  });
+});
+
+/* Claude Code draws its own block cursor, when it doesn't use the
+   terminal's, as one inverse cell that isn't dim. Over a placeholder or a
+   prompt suggestion the cell holds the dim text's first character, and the
+   box is still empty. Over a character the user typed, no dim text follows
+   the cell, and the box holds that character. */
+describe.each(BLOCK_CURSOR_RECORDINGS.map((recording) => [recording.name, recording] as const))(
+  "Claude Code's block cursor on a prompt suggestion, %s",
+  (_name, recording) => {
+    it('reads the box that shows only the suggestion as clear', async () => {
+      const screen = await blockCursorScreen(recording, 'suggestion');
+      expect(readInputArea(screen)).toMatchObject({ text: '', drawn: recording.suggestion });
+      expect(readScreenVerdict(screen, 'normal')).toEqual({ kind: 'clear' });
+      expect(screenClear(screen, 'normal')).toBe(true);
+      expect(dialogShows(screen)).toBe(false);
+      expect(readScreenTurn(screen, 'normal')).toBe('idle');
+    });
+
+    it('reads the placeholder and the empty box under the cursor as clear', async () => {
+      const placeholder = await blockCursorScreen(recording, 'placeholder');
+      expect(readInputArea(placeholder)?.text).toBe('');
+      expect(readInputArea(placeholder)?.drawn).toMatch(/^Try "/u);
+      expect(readScreenVerdict(placeholder, 'normal')).toEqual({ kind: 'clear' });
+      const empty = await blockCursorScreen(recording, 'empty');
+      expect(readInputArea(empty)).toMatchObject({ text: '', drawn: '' });
+      expect(readScreenVerdict(empty, 'normal')).toEqual({ kind: 'clear' });
+    });
+
+    it('reads the suggestion as clear with the tab out of focus, back in focus, and again after each cut and after the file list closed', async () => {
+      for (const state of ['focus_out', 'focus_in', 'cleared_first', 'tab_cleared', 'at_cleared'] as const) {
+        const screen = await blockCursorScreen(recording, state);
+        expect(readInputArea(screen), state).toMatchObject({ text: '', drawn: recording.suggestion });
+        expect(readScreenVerdict(screen, 'normal'), state).toEqual({ kind: 'clear' });
+      }
+    });
+
+    it("reads the suggestion's first character, once the user typed it, as text, with the cursor after it and on it", async () => {
+      const first = [...recording.suggestion][0];
+      for (const state of ['typed_first', 'home_first'] as const) {
+        const screen = await blockCursorScreen(recording, state);
+        expect(readInputArea(screen), state).toMatchObject({ text: first, drawn: first });
+        expect(readScreenVerdict(screen, 'normal'), state).toEqual({ kind: 'text', glyphShown: true });
+        expect(screenClear(screen, 'normal'), state).toBe(false);
+      }
+    });
+
+    it('reads the suggestion Tab took into the box as text, with the cursor after it and on its first character', async () => {
+      for (const state of ['tab_accepted', 'tab_home'] as const) {
+        const screen = await blockCursorScreen(recording, state);
+        expect(readInputArea(screen)?.text, state).toBe(recording.suggestion);
+        expect(readScreenVerdict(screen, 'normal'), state).toEqual({ kind: 'text', glyphShown: true });
+      }
+    });
+
+    it("keeps the cursor cell's inverse mark in the snapshot the pty host posts, and reads no snapshot whose mark has another type", async () => {
+      const screen = await blockCursorScreen(recording, 'suggestion');
+      const posted: unknown = JSON.parse(JSON.stringify(screen));
+      expect(readScreenSnapshot(posted)).toEqual(screen);
+      expect(readInputArea(readScreenSnapshot(posted)!)?.text).toBe('');
+      expect(readScreenSnapshot({ cols: screen.cols, rows: [[{ text: 'n', dim: false, inverse: 'yes' }]] })).toBeNull();
+    });
+
+    it("reads the file list that @ opened as a menu, and the user's draft as text", async () => {
+      expect(readScreenVerdict(await blockCursorScreen(recording, 'at_menu'), 'normal')).toEqual({ kind: 'blocked', blocker: 'menu' });
+      const draft = await blockCursorScreen(recording, 'draft');
+      expect(readInputArea(draft)?.text).toBe(SUGGESTION_DRAFT);
+      expect(readScreenVerdict(draft, 'normal')).toEqual({ kind: 'text', glyphShown: true });
+    });
+  },
+);
