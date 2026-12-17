@@ -281,13 +281,86 @@
       },
       "editorCopyHint": "Este es el texto completo de la integrada. Cambia lo que necesites.",
       "thinHeaderMissing": "La primera línea debe quedar como estaba, para que la tuya siga recibiendo las actualizaciones de la integrada. Restáurala para guardar.",
-      "thinNothingAfterHeader": "Escribe al menos un cambio debajo de la primera línea para guardar."
+      "thinNothingAfterHeader": "Escribe al menos un cambio debajo de la primera línea para guardar.",
+      "team": {
+        "thinHint": "Tu versión sigue la skill del equipo y solo enumera tus cambios, así que sus correcciones posteriores te siguen llegando.",
+        "copyHint": "Tu versión contiene el texto completo. Cuando cambie la skill del equipo, verás «Actualización disponible» y decidirás.",
+        "editorCopyHint": "Este es el texto completo de la skill del equipo. Cambia lo que necesites.",
+        "thinHeaderMissing": "La primera línea debe quedar como estaba para que tu versión siga recibiendo las actualizaciones del equipo. Restáurala para guardar.",
+        "thin": "Partir de la versión del equipo",
+        "copyHintSource": "Tu versión contiene el texto completo. Cuando {source} lo cambie, verás «Actualización disponible» y decidirás.",
+        "thinOnlyFactory": "«Partir de la versión del equipo» solo está disponible para las skills de Factory."
+      },
+      "refusal": {
+        "adapt_form_unavailable": "«Partir de la versión del equipo» solo está disponible para una skill del equipo que reemplaza una skill de Factory. Elige «Copia completa».",
+        "team_skill_mismatch": "Esta skill del equipo ya no se llama {name}. Vuelve a abrir la página Skills y adáptala desde allí.",
+        "team_skill_not_found": "Esta skill del equipo ya no está en la biblioteca de skills.",
+        "team_skill_gone": "Cowork no puede leer la copia de esta fuente. Vuelve a conectarla en la configuración del proyecto.",
+        "team_skill_busy": "La fuente de skills del equipo está cambiando o no se puede leer ahora. Vuelve a intentarlo en un momento.",
+        "team_skill_invalid": "No se puede copiar la skill del equipo: su SKILL.md no es texto que Cowork pueda leer o no tiene frontmatter, o uno de sus archivos tiene un nombre que Cowork no puede copiar. Corrígelo primero en su fuente.",
+        "team_name_unusable": "Un nombre de skill solo contiene minúsculas, dígitos y guiones sueltos, así que esta skill del equipo no se puede adaptar con su nombre. Cámbiale el nombre en su fuente primero.",
+        "team_skill_too_large": "La carpeta de esta skill del equipo es demasiado grande para copiarla a tus skills.",
+        "skill_name_taken": "Ya tienes una skill llamada {name}. Cámbiale el nombre o elimínala para adaptar la del equipo."
+      }
     },
     "reset": {
       "action": "Restablecer la integrada",
       "title": "¿Restablecer {name} a la integrada?",
       "message": "Tus cambios en {name} se descartan y vuelve el texto de la integrada.",
       "confirm": "Restablecer"
+    },
+    "team": {
+      "chip": "Equipo",
+      "groupLabel": "Habilidades del equipo de {source}",
+      "sourceUnavailable": "Cowork no puede leer la copia de esta fuente. Vuelve a conectarla en la configuración del proyecto.",
+      "pickProject": "Elige un proyecto en Factory para ver sus habilidades del equipo.",
+      "loadFailed": "No se pudieron cargar las habilidades del equipo: {error}",
+      "edit": "Editar",
+      "editLabel": "Editar {name}",
+      "status": {
+        "uncommitted": "{count, plural, one {Cambios sin confirmar · # archivo} other {Cambios sin confirmar · # archivos}}",
+        "updateAvailable": "Actualización disponible",
+        "otherBranch": "Esta carpeta está en {current}. Aplicar solo toma commits de {branch}.",
+        "detached": "Esta carpeta no tiene ninguna rama activa. Aplicar solo toma commits de {branch}.",
+        "openSettings": "Abrir la configuración del proyecto",
+        "readFailed": "No se pudo leer el estado de la carpeta: {error}",
+        "retry": "Reintentar"
+      },
+      "editor": {
+        "subtitle": "{source} · {folder}",
+        "files": "Archivos",
+        "fileLabel": "Archivo",
+        "editorLabel": "Texto de {file}",
+        "loading": "Cargando…",
+        "save": "Guardar",
+        "retry": "Reintentar",
+        "notSaved": "No se guardó: {reason}",
+        "changedOnDisk": "Este archivo cambió en el disco desde que lo abriste.",
+        "reload": "Recargar",
+        "lostSave": "{file} en {skill} no se guardó: {reason}",
+        "discard": {
+          "title": "¿Descartar tus cambios en {file}?",
+          "message": "No se han guardado.",
+          "confirm": "Descartar"
+        },
+        "title": "Editar {name}",
+        "cancel": "Cancelar",
+        "agentsRun": "Los agentes siguen usando {revision} hasta que confirmes esta carpeta y hagas clic en Aplicar."
+      },
+      "refusal": {
+        "skill_source_not_found": "La fuente de esta skill ya no está en la biblioteca de skills.",
+        "skill_item_not_found": "Esta skill ya no está en su fuente.",
+        "skill_source_not_folder": "Esta fuente viene de una URL de Git y sus archivos no se pueden editar aquí.",
+        "skill_folder_unavailable": "No se puede leer la carpeta de la fuente: se movió, no es un árbol de trabajo de Git o a su historial le falta el commit aplicado.",
+        "skill_file_not_listed": "Este archivo no es uno de los archivos editables de la carpeta de la skill.",
+        "skill_file_changed": "El archivo cambió en el disco desde que lo abriste.",
+        "skill_file_invalid_read": "Este archivo no se puede abrir aquí: no es texto UTF-8, contiene un carácter NUL o supera los 512.000 bytes.",
+        "skill_file_invalid_save": "El texto no se puede guardar: un archivo de skill contiene texto UTF-8 sin caracteres NUL, de hasta 512.000 bytes.",
+        "skill_file_unwritable": "Cowork no pudo escribir el archivo en la carpeta. Comprueba que puedes escribir ahí y que el disco tiene espacio, y vuelve a intentarlo.",
+        "skill_folder_unreadable_read": "Cowork no puede leer esta carpeta. Comprueba que puedes abrirla y vuelve a abrir el editor.",
+        "skill_folder_unreadable_save": "Cowork no puede leer esta carpeta. Comprueba que puedes abrirla y vuelve a guardar.",
+        "skill_folder_git_unreadable": "Cowork no pudo leer el estado de Git de esta carpeta."
+      }
     }
   },
   "connections": {

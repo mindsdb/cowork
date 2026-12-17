@@ -2092,7 +2092,9 @@
       "yoursInProjects": "我的 · {projects}",
       "replacedByYours": "已被你的版本替换",
       "replacedByManaged": "已被你所在组织的版本替换",
-      "openYours": "打开你的版本"
+      "openYours": "打开你的版本",
+      "replacedByTeam": "在 {project} 中已被 {source} 替换",
+      "openTeams": "打开团队版本"
     },
     "startLine": "{layer, select, yours {{agent} 运行你的 {skill}（替换内置版本）。} team {{agent} 运行团队的 {skill}（替换内置版本）。} other {{agent} 运行你所在组织的 {skill}（替换内置版本）。}}",
     "readerSource": "{skill} · {label}"

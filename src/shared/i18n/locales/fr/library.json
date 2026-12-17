@@ -281,13 +281,86 @@
       },
       "editorCopyHint": "Voici tout le texte de la version intégrée. Modifiez ce dont vous avez besoin.",
       "thinHeaderMissing": "La première ligne doit rester telle quelle, pour que la vôtre continue de recevoir les mises à jour de la version intégrée. Rétablissez-la pour enregistrer.",
-      "thinNothingAfterHeader": "Écrivez au moins une modification sous la première ligne pour enregistrer."
+      "thinNothingAfterHeader": "Écrivez au moins une modification sous la première ligne pour enregistrer.",
+      "team": {
+        "thinHint": "Votre version suit la skill de l’équipe et ne liste que vos modifications, donc ses corrections ultérieures vous parviennent toujours.",
+        "copyHint": "Votre version contient tout le texte. Quand la skill de l’équipe change, vous voyez « Mise à jour disponible » et vous décidez.",
+        "editorCopyHint": "Voici le texte complet de la skill de l’équipe. Modifiez ce dont vous avez besoin.",
+        "thinHeaderMissing": "La première ligne doit rester telle quelle pour que votre version continue de recevoir les mises à jour de l’équipe. Rétablissez-la pour enregistrer.",
+        "thin": "Partir de la version de l’équipe",
+        "copyHintSource": "Votre version contient tout le texte. Quand {source} le modifie, vous voyez « Mise à jour disponible » et vous décidez.",
+        "thinOnlyFactory": "« Partir de la version de l’équipe » est réservé aux skills Factory."
+      },
+      "refusal": {
+        "adapt_form_unavailable": "« Partir de la version de l’équipe » n’est possible que pour une skill d’équipe qui remplace une skill Factory. Choisissez plutôt « Copie complète ».",
+        "team_skill_mismatch": "Cette skill d’équipe ne s’appelle plus {name}. Rouvrez la page Skills et adaptez-la depuis là.",
+        "team_skill_not_found": "Cette skill d’équipe n’est plus dans la bibliothèque de skills.",
+        "team_skill_gone": "Cowork ne peut pas lire la copie de cette source. Reconnectez-la dans les paramètres du projet.",
+        "team_skill_busy": "La source de skills de l’équipe est en train de changer ou ne peut pas être lue pour l’instant. Réessayez dans un instant.",
+        "team_skill_invalid": "Impossible de copier la skill de l’équipe : son SKILL.md n’est pas un texte que Cowork peut lire ou n’a pas de frontmatter, ou l’un de ses fichiers a un nom que Cowork ne peut pas copier. Corrigez-la d’abord dans sa source.",
+        "team_name_unusable": "Un nom de skill ne contient que des minuscules, des chiffres et des tirets simples : cette skill d’équipe ne peut donc pas être adaptée sous son nom. Renommez-la d’abord dans sa source.",
+        "team_skill_too_large": "Le dossier de cette skill d’équipe est trop volumineux pour être copié dans vos skills.",
+        "skill_name_taken": "Vous avez déjà une skill nommée {name}. Renommez-la ou supprimez-la pour adapter celle de l’équipe."
+      }
     },
     "reset": {
       "action": "Rétablir la version intégrée",
       "title": "Rétablir la version intégrée de {name} ?",
       "message": "Vos modifications de {name} disparaissent, et le texte de la version intégrée revient.",
       "confirm": "Rétablir"
+    },
+    "team": {
+      "chip": "Équipe",
+      "groupLabel": "Compétences d’équipe de {source}",
+      "sourceUnavailable": "Cowork ne peut pas lire la copie de cette source. Reconnectez-la dans les paramètres du projet.",
+      "pickProject": "Choisissez un projet dans Factory pour voir ses compétences d’équipe.",
+      "loadFailed": "Impossible de charger les compétences d’équipe : {error}",
+      "edit": "Modifier",
+      "editLabel": "Modifier {name}",
+      "status": {
+        "uncommitted": "{count, plural, one {Modifications non commitées · # fichier} other {Modifications non commitées · # fichiers}}",
+        "updateAvailable": "Mise à jour disponible",
+        "otherBranch": "Ce dossier est sur {current}. Appliquer ne prend que les commits de {branch}.",
+        "detached": "Ce dossier n’a aucune branche en cours. Appliquer ne prend que les commits de {branch}.",
+        "openSettings": "Ouvrir les paramètres du projet",
+        "readFailed": "Impossible de lire l’état du dossier : {error}",
+        "retry": "Réessayer"
+      },
+      "editor": {
+        "subtitle": "{source} · {folder}",
+        "files": "Fichiers",
+        "fileLabel": "Fichier",
+        "editorLabel": "Texte de {file}",
+        "loading": "Chargement…",
+        "save": "Enregistrer",
+        "retry": "Réessayer",
+        "notSaved": "Non enregistré : {reason}",
+        "changedOnDisk": "Ce fichier a changé sur le disque depuis que vous l’avez ouvert.",
+        "reload": "Recharger",
+        "lostSave": "{file} dans {skill} n’a pas été enregistré : {reason}",
+        "discard": {
+          "title": "Abandonner vos modifications de {file} ?",
+          "message": "Elles n’ont pas été enregistrées.",
+          "confirm": "Abandonner"
+        },
+        "title": "Modifier {name}",
+        "cancel": "Annuler",
+        "agentsRun": "Les agents continuent d’utiliser {revision} jusqu’à ce que vous commitiez ce dossier et cliquiez sur Appliquer."
+      },
+      "refusal": {
+        "skill_source_not_found": "La source de cette skill n’est plus dans la bibliothèque de skills.",
+        "skill_item_not_found": "Cette skill n’est plus dans sa source.",
+        "skill_source_not_folder": "Cette source provient d’une URL Git, dont les fichiers ne peuvent pas être modifiés ici.",
+        "skill_folder_unavailable": "Impossible de lire le dossier de la source : il a été déplacé, n’est pas un arbre de travail Git, ou son historique ne contient pas le commit appliqué.",
+        "skill_file_not_listed": "Ce fichier ne fait pas partie des fichiers modifiables du dossier de la skill.",
+        "skill_file_changed": "Le fichier a changé sur le disque depuis que vous l’avez ouvert.",
+        "skill_file_invalid_read": "Impossible d’ouvrir ce fichier ici : ce n’est pas du texte UTF-8, il contient un caractère NUL ou dépasse 512 000 octets.",
+        "skill_file_invalid_save": "Impossible d’enregistrer le texte : un fichier de skill contient du texte UTF-8 sans caractère NUL, de 512 000 octets au plus.",
+        "skill_file_unwritable": "Cowork n’a pas pu écrire le fichier dans le dossier. Vérifiez que vous pouvez y écrire et que le disque a de la place, puis réessayez.",
+        "skill_folder_unreadable_read": "Cowork ne peut pas lire ce dossier. Vérifiez que vous pouvez l’ouvrir, puis rouvrez l’éditeur.",
+        "skill_folder_unreadable_save": "Cowork ne peut pas lire ce dossier. Vérifiez que vous pouvez l’ouvrir, puis enregistrez à nouveau.",
+        "skill_folder_git_unreadable": "Cowork n’a pas pu lire l’état Git de ce dossier."
+      }
     }
   },
   "connections": {

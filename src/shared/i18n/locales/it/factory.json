@@ -2092,7 +2092,9 @@
       "yoursInProjects": "Tua · {projects}",
       "replacedByYours": "Sostituita dalla tua",
       "replacedByManaged": "Sostituita da quella della tua organizzazione",
-      "openYours": "Apri la tua"
+      "openYours": "Apri la tua",
+      "replacedByTeam": "Sostituita in {project} da {source}",
+      "openTeams": "Apri quella del team"
     },
     "startLine": "{layer, select, yours {{agent} esegue la tua competenza {skill} (sostituisce la versione integrata).} team {{agent} esegue la competenza {skill} del team (sostituisce la versione integrata).} other {{agent} esegue la competenza {skill} della tua organizzazione (sostituisce la versione integrata).}}",
     "readerSource": "{skill} · {label}"

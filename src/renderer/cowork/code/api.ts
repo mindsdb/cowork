@@ -2,6 +2,7 @@ import type { WindowSpan } from '../../../shared/factory-input';
 import i18n from '../../lib/i18n';
 import { getApiOrigin, isElectron, serverStart, type ServerControlResult } from '../../platform/host';
 import { getCodeFixtureApi } from './fixtures';
+import { skillSourceFolderPath, TEAM_SKILL_FOLDER_PATH, type SkillSourceKind } from './skillFolderContract';
 import type { RepositoryStatus, TaskRepositorySetup } from './repositorySetupModels';
 import { readErrorHeaders } from '../lib/httpRefusal';
 import { workspaceReasonText } from './workspaceMode';
@@ -563,11 +564,20 @@ export interface SkillLibraryItem {
   enabled: boolean;
   enabled_project_ids: string[];
   supersedes?: SkillLibraryItem[];
+  /* Whether the Skills page can edit the team skill in its folder source's
+     folder, or adapt it from its Git URL source. False when a folder on its
+     path has a name the sidecar's no-follow folder walk refuses, such as
+     one with a backslash on macOS or Linux. Absent from a sidecar that
+     doesn't send it, which counts as true. */
+  actionable?: boolean;
 }
 
 export interface SkillLibrarySource {
   id: string;
   name: string;
+  /* `folder` for a folder on this computer, `git` for a Git URL. Absent from
+     a sidecar that doesn't list TEAM_SKILL_FOLDERS_MARKER. */
+  kind?: SkillSourceKind;
   repository: string;
   branch: string;
   current_revision: string;
@@ -590,6 +600,58 @@ export interface SkillLibraryDocument {
   files: string[];
   selected_path: string;
   content: string;
+}
+
+/* A folder source's working tree as the folder status read finds it
+   (SkillSourceFolderStatus in cowork-server's cowork/coding/skill_models.py). */
+export interface SkillSourceFolderStatus {
+  source_id: string;
+  /* The folder's checked-out branch; null when HEAD is detached. */
+  branch: string | null;
+  /* Whether `branch` is the source's own branch. */
+  on_source_branch: boolean;
+  /* Repository-relative paths with uncommitted changes (staged, unstaged or
+     untracked) under the source's team skill folders, sorted, at most 50. */
+  uncommitted: string[];
+  /* Every such path, before the cap. */
+  uncommitted_count: number;
+  /* Whether the source's branch in the folder holds a commit that Apply
+     hasn't taken. */
+  unapplied_commit: boolean;
+}
+
+/* One editable file of a team skill's folder (TeamSkillFolderFile). */
+export interface TeamSkillFolderFile {
+  /* Relative to the skill folder. */
+  path: string;
+  size: number;
+  /* Hex sha256 of the file's bytes. */
+  sha256: string;
+}
+
+/* A team skill's folder in a folder source's working tree, with one of its
+   files open (TeamSkillFolderDocument). */
+export interface TeamSkillFolderDocument {
+  item_id: string;
+  source_id: string;
+  /* The skill folder, relative to the repository root. */
+  skill_path: string;
+  files: TeamSkillFolderFile[];
+  /* Relative to the skill folder; SKILL.md unless the read named another. */
+  selected_path: string;
+  content: string;
+  /* Hex sha256 of the selected file's bytes as read. */
+  sha256: string;
+}
+
+/* A write of one listed file (TeamSkillFolderWrite). The sidecar refuses it
+   with skill_file_changed when the file no longer hashes to `base_sha256`. */
+export interface TeamSkillFolderWrite {
+  item_id: string;
+  /* Relative to the skill folder. */
+  path: string;
+  content: string;
+  base_sha256: string;
 }
 
 export interface PlaybookItem {
@@ -974,6 +1036,13 @@ const liveCodingApi = {
   skillDocument: (itemId: string, path?: string) => requestJson<SkillLibraryDocument>(
     `/skills/library/content?itemId=${encodeURIComponent(itemId)}${path ? `&path=${encodeURIComponent(path)}` : ''}`,
   ),
+  skillSourceFolder: (sourceId: string) => requestJson<SkillSourceFolderStatus>(skillSourceFolderPath(sourceId)),
+  teamSkillFolder: (itemId: string, path?: string) => requestJson<TeamSkillFolderDocument>(
+    `${TEAM_SKILL_FOLDER_PATH}?${new URLSearchParams(path ? { itemId, path } : { itemId })}`,
+  ),
+  writeTeamSkillFolder: (body: TeamSkillFolderWrite) => requestJson<TeamSkillFolderDocument>(TEAM_SKILL_FOLDER_PATH, {
+    method: 'PUT', body: JSON.stringify(body),
+  }),
   addSkillSource: (body: { name?: string; repository: string; branch: string }) => requestJson<SkillLibrarySource>('/skills/sources', {
     method: 'POST', body: JSON.stringify(body),
   }),

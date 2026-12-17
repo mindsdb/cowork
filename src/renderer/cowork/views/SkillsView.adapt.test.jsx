@@ -272,6 +272,19 @@ describe('Adapting a Factory built-in in the Skills library', () => {
     expect(within(editor).getByRole('button', { name: 'Save' })).toBeEnabled();
   });
 
+  it("keeps the server's sentence for a built-in's name-taken refusal, which shares its code with a team skill's", async () => {
+    const user = userEvent.setup();
+    const message = 'A skill named kickoff-ticket already exists.';
+    mocks.adaptSkillAndSync.mockRejectedValue(Object.assign(refused(409, message), { code: 'skill_name_taken' }));
+    openSkill('kickoff-ticket');
+    const editor = await openEditor(user);
+    await user.click(within(editor).getByRole('textbox', { name: 'Instructions' }));
+    await user.keyboard('{Control>}{End}{/Control}- Skip the plan review.');
+    await user.click(within(editor).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledExactlyOnceWith({ title: message, type: 'danger' }));
+  });
+
   it('sends nothing when the Adapt dialog or the editor is cancelled', async () => {
     const user = userEvent.setup();
     openSkill('kickoff-ticket');

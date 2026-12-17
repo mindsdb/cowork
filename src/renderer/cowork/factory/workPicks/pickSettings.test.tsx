@@ -26,7 +26,10 @@ vi.mock('../start/startRequest', async importOriginal => ({
 }));
 /* Without the skill layer read the Skill column keeps its plain slugs; FactoryKindsPane.test.tsx covers the read. */
 vi.mock('../skills/useSkillLayers', () => ({ useSkillLayers: () => ({ load: { status: 'unavailable' }, reload: () => {} }) }));
-vi.mock('../projectSettings/FactoryProjectSettings', () => ({ useOpenFactorySkill: () => () => {} }));
+vi.mock('../projectSettings/FactoryProjectSettings', () => ({
+  useOpenFactorySkill: () => () => {},
+  useOpenFactoryProjectSettingsIfMounted: () => null,
+}));
 
 const projects = [{ id: 'alpha', name: 'Alpha' }, { id: 'beta', name: 'Beta' }];
 const models = [{ id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5' }, { id: 'claude-opus-5-5', name: 'Claude Opus 5.5' }];

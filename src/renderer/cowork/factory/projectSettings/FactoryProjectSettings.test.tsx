@@ -500,6 +500,31 @@ describe('FactoryProjectSettingsProvider', { timeout: 20_000 }, () => {
     expect(await screen.findByRole('dialog')).toBeVisible();
   });
 
+  it('closes Settings and brings Factory forward first when a view inside Settings opens the settings', async () => {
+    const onShowFactory = vi.fn();
+    function SettingsLink() {
+      const openProjectSettings = useOpenFactoryProjectSettings();
+      return <>
+        <button type="button" onClick={() => openProjectSettings('alpha-id', { section: 'skills' })}>Plain</button>
+        <button type="button" onClick={() => openProjectSettings('alpha-id', { section: 'skills', showFactory: true })}>From Settings</button>
+      </>;
+    }
+    const user = userEvent.setup({ delay: null });
+    /* Settings covers the window, so the provider is suspended until onShowFactory closes it. */
+    const view = (suspended: boolean, workspace: string) => <FactoryProjectSettingsProvider {...sources} suspended={suspended}
+      workspace={workspace} onShowFactory={onShowFactory}><SettingsLink /></FactoryProjectSettingsProvider>;
+    const { rerender } = render(view(true, 'cowork'));
+
+    await user.click(screen.getByRole('button', { name: 'Plain' }));
+    expect(onShowFactory).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'From Settings' }));
+    expect(onShowFactory).toHaveBeenCalledOnce();
+    // App's onShowFactory closes Settings and shows Factory, where the settings then show.
+    rerender(view(false, 'factory'));
+    expect(await screen.findByRole('dialog')).toBeVisible();
+  });
+
   it("shows Team sources in its Skills group in place of Code mode's skill picker", async () => {
     const user = userEvent.setup({ delay: null });
     const dialog = await openFromFactoryView(user);
@@ -510,6 +535,35 @@ describe('FactoryProjectSettingsProvider', { timeout: 20_000 }, () => {
     expect(within(skills).getByRole('button', { name: /Add a source/ })).toBeEnabled();
     expect(within(skills).queryByText('Choose skills')).toBeNull();
     expect(within(skills).queryByRole('button', { name: 'Open Skills' })).toBeNull();
+  });
+
+  it('scrolls its Skills group into view when a link opens it at Skills, and only then', async () => {
+    const scrollIntoView = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoView;
+    onTestFinished(() => { Element.prototype.scrollIntoView = original; });
+    function SkillsLink() {
+      const openProjectSettings = useOpenFactoryProjectSettings();
+      return <>
+        <button type="button" onClick={() => openProjectSettings('alpha-id', { section: 'skills' })}>Apply in Project settings</button>
+        <button type="button" onClick={() => openProjectSettings('alpha-id')}>Project settings</button>
+      </>;
+    }
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectSettingsProvider {...sources}><SkillsLink /></FactoryProjectSettingsProvider>);
+
+    await user.click(screen.getByRole('button', { name: 'Project settings' }));
+    const plain = await screen.findByRole('dialog');
+    await within(plain).findByRole('group', { name: 'Skills' });
+    expect(scrollIntoView.mock.contexts.some((node) => (node as Element).matches?.('fieldset'))).toBe(false);
+    await user.click(within(plain).getAllByRole('button', { name: 'Cancel' }).at(-1)!);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await user.click(screen.getByRole('button', { name: 'Apply in Project settings' }));
+    const dialog = await screen.findByRole('dialog');
+    const skills = await within(dialog).findByRole('group', { name: 'Skills' });
+    await waitFor(() => expect(scrollIntoView.mock.contexts).toContain(skills));
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
   });
 
   it("opens a Team sources skill in Factory's reader, whose back link brings the project's settings back", async () => {

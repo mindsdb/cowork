@@ -281,13 +281,86 @@
       },
       "editorCopyHint": "这是内置版本的全部文本。按需修改。",
       "thinHeaderMissing": "第一行必须保持原样，这样你的版本才能继续接收内置版本的更新。请恢复第一行后再保存。",
-      "thinNothingAfterHeader": "请在第一行下面至少写一处更改，然后再保存。"
+      "thinNothingAfterHeader": "请在第一行下面至少写一处更改，然后再保存。",
+      "team": {
+        "thinHint": "你的版本跟随团队的技能，只列出你的修改，因此团队之后的修复仍会同步给你。",
+        "copyHint": "你的版本保存完整文本。团队的技能有变化时，你会看到“有可用更新”，并自行决定。",
+        "editorCopyHint": "这是团队技能的完整文本。按需修改即可。",
+        "thinHeaderMissing": "第一行必须保持原样，你的版本才能继续获得团队的更新。请改回原样再保存。",
+        "thin": "基于团队版本",
+        "copyHintSource": "你的版本保存完整文本。{source} 中有变化时，你会看到“有可用更新”，并自行决定。",
+        "thinOnlyFactory": "“基于团队版本”仅适用于 Factory 的技能。"
+      },
+      "refusal": {
+        "adapt_form_unavailable": "“基于团队版本”仅适用于替换 Factory 技能的团队技能。请改选“完整副本”。",
+        "team_skill_mismatch": "此团队技能已不再名为 {name}。请重新打开技能页面，并从那里调整。",
+        "team_skill_not_found": "此团队技能已不在技能库中。",
+        "team_skill_gone": "Cowork 无法读取此来源的副本。请在项目设置中重新连接。",
+        "team_skill_busy": "团队的技能来源正在更改或暂时无法读取。请稍后重试。",
+        "team_skill_invalid": "无法复制团队的技能：其 SKILL.md 不是 Cowork 可读取的文本或缺少 frontmatter，或者其中某个文件的名称 Cowork 无法复制。请先在其来源中修正。",
+        "team_name_unusable": "技能名称只能包含小写字母、数字和单个连字符，因此无法以此名称调整该团队技能。请先在其来源中重命名。",
+        "team_skill_too_large": "此团队技能的文件夹太大，无法复制到你的技能中。",
+        "skill_name_taken": "你已有一个名为 {name} 的技能。要调整团队的技能，请先重命名或删除你的技能。"
+      }
     },
     "reset": {
       "action": "恢复为内置版本",
       "title": "将 {name} 恢复为内置版本？",
       "message": "你对 {name} 的更改将被丢弃，内置版本的文本会恢复。",
       "confirm": "恢复"
+    },
+    "team": {
+      "chip": "团队",
+      "groupLabel": "来自 {source} 的团队技能",
+      "sourceUnavailable": "Cowork 无法读取此来源的副本。请在项目设置中重新连接。",
+      "pickProject": "在 Factory 中选择一个项目，即可查看其团队技能。",
+      "loadFailed": "无法加载团队技能：{error}",
+      "edit": "编辑",
+      "editLabel": "编辑 {name}",
+      "status": {
+        "uncommitted": "{count, plural, other {有未提交的修改 · # 个文件}}",
+        "updateAvailable": "有可用更新",
+        "otherBranch": "此文件夹位于 {current}。应用只会采用 {branch} 上的提交。",
+        "detached": "此文件夹没有检出任何分支。应用只会采用 {branch} 上的提交。",
+        "openSettings": "打开项目设置",
+        "readFailed": "无法读取文件夹状态：{error}",
+        "retry": "重试"
+      },
+      "editor": {
+        "subtitle": "{source} · {folder}",
+        "files": "文件",
+        "fileLabel": "文件",
+        "editorLabel": "{file} 的文本",
+        "loading": "正在加载…",
+        "save": "保存",
+        "retry": "重试",
+        "notSaved": "未保存：{reason}",
+        "changedOnDisk": "自你打开后，此文件已在磁盘上更改。",
+        "reload": "重新加载",
+        "lostSave": "{skill} 中的 {file} 未保存：{reason}",
+        "discard": {
+          "title": "要放弃对 {file} 的修改吗？",
+          "message": "这些修改尚未保存。",
+          "confirm": "放弃"
+        },
+        "title": "编辑 {name}",
+        "cancel": "取消",
+        "agentsRun": "在你提交此文件夹并点击“应用”之前，智能体会继续使用 {revision}。"
+      },
+      "refusal": {
+        "skill_source_not_found": "此技能的来源已不在技能库中。",
+        "skill_item_not_found": "此技能已不在其来源中。",
+        "skill_source_not_folder": "此来源来自 Git URL，无法在这里编辑其文件。",
+        "skill_folder_unavailable": "无法读取来源的文件夹：它已被移动、不是 Git 工作树，或其历史中没有已应用的提交。",
+        "skill_file_not_listed": "此文件不是技能文件夹中可编辑的文件。",
+        "skill_file_changed": "自你打开后，磁盘上的文件已更改。",
+        "skill_file_invalid_read": "无法在此打开此文件：它不是 UTF-8 文本、包含 NUL 字符，或超过 512,000 字节。",
+        "skill_file_invalid_save": "无法保存文本：技能文件只能包含不含 NUL 字符、不超过 512,000 字节的 UTF-8 文本。",
+        "skill_file_unwritable": "Cowork 无法将文件写入该文件夹。请确认你有写入权限且磁盘空间充足，然后重试。",
+        "skill_folder_unreadable_read": "Cowork 无法读取此文件夹。请确认你可以打开它，然后重新打开编辑器。",
+        "skill_folder_unreadable_save": "Cowork 无法读取此文件夹。请确认你可以打开它，然后再次保存。",
+        "skill_folder_git_unreadable": "Cowork 无法读取此文件夹的 Git 状态。"
+      }
     }
   },
   "connections": {

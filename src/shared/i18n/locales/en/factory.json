@@ -2092,7 +2092,9 @@
       "yoursInProjects": "Yours · {projects}",
       "replacedByYours": "Replaced by yours",
       "replacedByManaged": "Replaced by your organization’s",
-      "openYours": "Open yours"
+      "openYours": "Open yours",
+      "replacedByTeam": "Replaced in {project} by {source}",
+      "openTeams": "Open the team’s"
     },
     "startLine": "{layer, select, yours {{agent} runs your {skill} (replaces the built-in).} team {{agent} runs the team’s {skill} (replaces the built-in).} other {{agent} runs your organization’s {skill} (replaces the built-in).}}",
     "readerSource": "{skill} · {label}"

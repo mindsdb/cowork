@@ -26,6 +26,86 @@ export type SkillAdaptationState = (typeof ADAPTATION_STATES)[number];
  *  and each side's test pins the same line. */
 export const ADAPT_THIN_HEADER = 'Follow `replaced/built-in.md`, with these changes:';
 
+/** The first line of a thin adaptation of a team's skill, which follows the
+ *  team's SKILL.md that Factory's bundle puts beside yours as
+ *  `replaced/team.md`. cowork-server mirrors it as TEAM_THIN_HEADER in
+ *  cowork/services/skill_adaptation.py. */
+export const ADAPT_TEAM_THIN_HEADER = 'Follow `replaced/team.md`, with these changes:';
+
+/** What an adaptation follows: a Factory built-in, or a team's skill from a
+ *  Git URL source in Code's Skills Library. */
+export type SkillAdaptOrigin = 'built-in' | 'team';
+
+/** The thin form's first line for what the adaptation follows. */
+export function adaptThinHeader(origin: SkillAdaptOrigin): string {
+  return origin === 'team' ? ADAPT_TEAM_THIN_HEADER : ADAPT_THIN_HEADER;
+}
+
+/** cowork-server's refusal of a thin adaptation of a team skill whose
+ *  SKILL.md claims no Factory skill's name: the adapt route's 422 carries it
+ *  as its detail and in X-MindsHub-Error-Code (ADAPT_FORM_UNAVAILABLE in
+ *  cowork/services/skill_adaptation.py). */
+export const ADAPT_FORM_UNAVAILABLE = 'adapt_form_unavailable';
+
+/** The adapt routes' refusals of a change to a person's copy of a team's
+ *  skill, each with the statuses it answers. The routes send the code in
+ *  X-MindsHub-Error-Code. cowork-server mirrors the codes as its AdaptRefusal
+ *  StrEnum in cowork/services/skill_adaptation.py, and
+ *  src/shared/factory-contract.test.ts checks them against a paired
+ *  cowork-server checkout.
+ *  - adapt_form_unavailable: a thin version of a skill that claims no
+ *    Factory skill's name.
+ *  - team_skill_mismatch: the team skill's name isn't the name adapted.
+ *  - team_name_unusable: no skill in Skills may take the team skill's name.
+ *  - team_skill_not_found: no team skill has that item id, or its source no
+ *    longer holds it (404 on Adapt, 409 on Keep mine and the update view).
+ *  - team_skill_unavailable: 409 when the source's clone is gone; 503 while
+ *    an Apply moves the clone, or when the catalog or the skill can't be read.
+ *  - team_skill_invalid: the team's SKILL.md isn't text Cowork can read, or
+ *    has no frontmatter, or a full copy meets a file whose path it can't
+ *    take, which the sidecar's detail names.
+ *  - team_skill_too_large: the team skill's folder passes a cap a full copy
+ *    holds (its bytes or its file count).
+ *  - skill_name_taken: Skills already holds a skill of that name. */
+export const ADAPT_REFUSAL_STATUSES = {
+  [ADAPT_FORM_UNAVAILABLE]: [422],
+  team_skill_mismatch: [422],
+  team_name_unusable: [422],
+  team_skill_not_found: [404, 409],
+  team_skill_unavailable: [409, 503],
+  team_skill_invalid: [422],
+  team_skill_too_large: [422],
+  skill_name_taken: [409],
+} as const satisfies Record<string, readonly number[]>;
+
+export type SkillAdaptRefusal = keyof typeof ADAPT_REFUSAL_STATUSES;
+
+/** The library namespace's key for the sentence of a team skill whose
+ *  source's clone is gone (team_skill_unavailable, 409), which the person
+ *  reconnects in Project settings. */
+export const TEAM_SKILL_GONE_KEY = 'skills.adapt.refusal.team_skill_gone';
+
+/** The library namespace's key for an adapt refusal's sentence, from the
+ *  failed request's code and status (api.js's responseError), or null for
+ *  any other failure, which shows its own message. team_skill_unavailable
+ *  says one thing for a clone that's gone and another for a wait. */
+export function adaptRefusalKey(code: string | null | undefined, status: number | undefined): string | null {
+  if (typeof code !== 'string' || !Object.hasOwn(ADAPT_REFUSAL_STATUSES, code)) return null;
+  if (code === 'team_skill_unavailable') {
+    return status === 409 ? TEAM_SKILL_GONE_KEY : 'skills.adapt.refusal.team_skill_busy';
+  }
+  return `skills.adapt.refusal.${code}`;
+}
+
+/** The ADAPTED_FROM prefix of an adaptation of a team's skill,
+ *  `team:<source id>@<revision>`. */
+const TEAM_ADAPTED_FROM_PREFIX = 'team:';
+
+/** What a user's adapted skill follows, from its recorded `adaptedFrom`. */
+export function adaptationOrigin(adaptedFrom: string | null | undefined): SkillAdaptOrigin {
+  return adaptedFrom?.startsWith(TEAM_ADAPTED_FROM_PREFIX) ? 'team' : 'built-in';
+}
+
 /** Factory's packaged built-ins carry this prefix in the Skills library; the
  *  user's own version of one drops it. cowork-server names it
  *  FACTORY_CATALOG_PREFIX in cowork/services/skills.py. */
@@ -44,9 +124,12 @@ export function canAdaptSkill(skill: Pick<CoworkSkill, 'canAdapt'> | null | unde
 }
 
 /** The body the adapt editor opens with: the header line and a blank line
- *  for the thin form, the built-in's whole text for a full copy. */
-export function adaptStartBody(form: SkillAdaptForm, builtin: Pick<CoworkSkill, 'declarative'>): string {
-  return form === 'thin' ? `${ADAPT_THIN_HEADER}\n\n` : builtin.declarative ?? '';
+ *  for the thin form, the built-in's or the team skill's whole text for a
+ *  full copy. */
+export function adaptStartBody(
+  form: SkillAdaptForm, builtin: Pick<CoworkSkill, 'declarative'>, origin: SkillAdaptOrigin = 'built-in',
+): string {
+  return form === 'thin' ? `${adaptThinHeader(origin)}\n\n` : builtin.declarative ?? '';
 }
 
 /** Why cowork-server would refuse a thin body with 422, or null when it takes it. */
@@ -61,12 +144,12 @@ const NOT_SPACE = new RegExp(`[^${PYTHON_SPACE}]`);
 
 /** cowork-server's thin rule: after a leading byte-order mark and leading
  *  whitespace, the first line, without its trailing whitespace or CR, is
- *  ADAPT_THIN_HEADER, and at least one line after it holds more than
- *  whitespace. */
-export function thinBodyProblem(body: string): ThinBodyProblem | null {
+ *  the origin's header (adaptThinHeader), and at least one line after it
+ *  holds more than whitespace. */
+export function thinBodyProblem(body: string, origin: SkillAdaptOrigin = 'built-in'): ThinBodyProblem | null {
   const text = body.replace(/^\ufeff/, '').replace(LEADING_SPACE, '');
   const newline = text.indexOf('\n');
   const first = newline === -1 ? text : text.slice(0, newline);
-  if (first.replace(TRAILING_SPACE, '') !== ADAPT_THIN_HEADER) return 'missing_header';
+  if (first.replace(TRAILING_SPACE, '') !== adaptThinHeader(origin)) return 'missing_header';
   return newline !== -1 && NOT_SPACE.test(text.slice(newline + 1)) ? null : 'nothing_after_header';
 }
