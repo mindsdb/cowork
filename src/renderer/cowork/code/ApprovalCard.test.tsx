@@ -31,6 +31,47 @@ describe('ApprovalCard', () => {
     expect(screen.getByRole('heading', { name: 'Run this command?' })).toBeInTheDocument();
   });
 
+  it("lists a file change's files and the folder it asks to write under", () => {
+    render(<ApprovalCard
+      approval={{ ...approval, kind: 'file_change', detail: 'Edit the docs', allow_session: false, session_rule: null,
+        grant: { paths: [], network: false, write_root: '/w/docs', other: null, files: [
+          { path: '/w/docs/new.md', kind: 'add' }, { path: '/w/docs/old.md', kind: 'delete' },
+        ] } }}
+      busy={false}
+      onDecision={vi.fn()}
+    />);
+    expect(screen.getByText('Allow writes these files:')).toBeInTheDocument();
+    expect(screen.getByText('/w/docs/new.md').closest('li')).toHaveTextContent('Create /w/docs/new.md');
+    expect(screen.getByText('/w/docs/old.md').closest('li')).toHaveTextContent('Delete /w/docs/old.md');
+    expect(screen.getByText('/w/docs').closest('p')).toHaveTextContent(
+      'Codex also asks to write anywhere in this folder for the rest of the task: /w/docs',
+    );
+  });
+
+  it('lists the network and each path an access request grants, and shows the rest as Codex sent it', () => {
+    render(<ApprovalCard
+      approval={{ ...approval, kind: 'network_or_permission', detail: 'Run the suite', allow_session: false, session_rule: null,
+        grant: { network: true, write_root: null, other: '{"macos": {"automation": true}}', files: [], paths: [
+          { path: '/etc/hosts', access: 'read' }, { path: '/w/out', access: 'write' }, { path: '/w/**/*.env', access: 'deny' },
+        ] } }}
+      busy={false}
+      onDecision={vi.fn()}
+    />);
+    expect(screen.getByText('Allow gives the agent this access for this turn:')).toBeInTheDocument();
+    expect(screen.getByText('Network access')).toBeInTheDocument();
+    expect(screen.getByText('/etc/hosts').closest('li')).toHaveTextContent('Read /etc/hosts');
+    expect(screen.getByText('/w/out').closest('li')).toHaveTextContent('Write /w/out');
+    expect(screen.getByText('/w/**/*.env').closest('li')).toHaveTextContent('No access /w/**/*.env');
+    expect(screen.getByText('It also grants this, as Codex sent it:')).toBeInTheDocument();
+    expect(screen.getByText('{"macos": {"automation": true}}')).toBeInTheDocument();
+  });
+
+  it('shows no grant for a command, whose card shows the command itself', () => {
+    render(<ApprovalCard approval={approval} busy={false} onDecision={vi.fn()} />);
+    expect(screen.queryByText('Allow writes these files:')).toBeNull();
+    expect(screen.queryByText('Allow gives the agent this access for this turn:')).toBeNull();
+  });
+
   it('does not offer a session-wide decision without an engine policy amendment', () => {
     render(<ApprovalCard approval={{ ...approval, allow_session: false, session_rule: null }} busy={false} onDecision={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'Always allow' })).toBeNull();
