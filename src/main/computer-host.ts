@@ -61,7 +61,7 @@ const STATUS_TIMEOUT_MS = 10_000;
 const OWN_INPUT_GRACE_MS = 300;
 
 /** Server reasons that keep the feature off even with the switch on. */
-const OFF_REASONS = new Set(['disabled', 'zdr_restricted', 'provider_unsupported', 'not_desktop']);
+const OFF_REASONS = new Set(['disabled', 'zdr_restricted', 'agent_unsupported', 'org_disabled', 'not_desktop']);
 
 /** Whether GET /api/v1/computer/status says the feature is on, and why not when it is off. */
 export function readComputerSwitch(body: unknown): { on: boolean; reason: string | null } {
@@ -128,6 +128,8 @@ export class ComputerHost {
   private permissionsSeen: ComputerPermissions = { screen: false, accessibility: false, microphone: false };
   private displaysSeen: DisplayInfo[] = [];
   private talkVia: ComputerStatus['talk'] = 'none';
+  private stopControls = false;
+  private widgetFocused = false;
   private shortcut = DEFAULT_TALK_SHORTCUT;
   private fallbackAccelerator: string | null = null;
   private talking = false;
@@ -219,7 +221,8 @@ export class ComputerHost {
       helperStatus: () => this.helper.state,
       permissions: async () => this.permissions(),
       displays: async () => this.displaysSeen,
-      busy: () => this.acting,
+      busy: () => this.acting || this.turnBusy,
+      stopControls: () => this.stopControls,
       confirm: (request, target) => this.askConfirm(request.id, request.summary, request.detail, request.countdown_s, target),
       overlay: (command) => this.overlay(command),
       forbiddenRects: () => this.deps.widget.forbiddenRects(),
@@ -284,6 +287,7 @@ export class ComputerHost {
     this.permissionsSeen = { screen: p.screen === true, accessibility: p.accessibility === true, microphone: false };
     if (Array.isArray(status.displays)) this.displaysSeen = status.displays as DisplayInfo[];
     if (status.talk === 'hotkey' || status.talk === 'tap' || status.talk === 'none') this.talkVia = status.talk;
+    if (typeof status.stop_controls === 'boolean') this.stopControls = status.stop_controls;
     this.syncFallbackShortcut();
     const after = this.permissions();
     if (JSON.stringify(before) !== JSON.stringify(after)) {
@@ -308,6 +312,7 @@ export class ComputerHost {
       talk: this.enabled ? this.talkVia : 'none',
       registered: this.registered,
       reason: this.serverReason,
+      stopControls: this.enabled && this.stopControls,
     };
   }
 
@@ -382,6 +387,9 @@ export class ComputerHost {
     switch (event.event) {
       case 'ready':
         this.absorbStatus(event);
+        // A restarted helper starts idle and unfocused: tell it where things stand.
+        if (this.turnBusy) void this.helper.request('set_busy', { busy: true }, 2000).catch(() => undefined);
+        if (this.widgetFocused) void this.helper.request('set_widget_focus', { focused: true }, 2000).catch(() => undefined);
         void this.helper.request('set_shortcut', { shortcut: this.shortcut }, 5000)
           .then((answer) => { if (answer.via === 'hotkey' || answer.via === 'tap' || answer.via === 'none') this.talkVia = answer.via; this.syncFallbackShortcut(); this.pushStatus(); })
           .catch(() => undefined);
@@ -469,18 +477,60 @@ export class ComputerHost {
     this.confirm?.done(reason);
   }
 
+  /** Whether the agent's own input could be what reached the widget: an /act runs or just ended,
+      or the helper posted a tagged (COWK) event in the last OWN_INPUT_GRACE_MS. */
+  async agentInputJustNow(): Promise<boolean> {
+    const now = Date.now();
+    if (this.acting || now - this.actingEndedAt < OWN_INPUT_GRACE_MS) return true;
+    if (this.helper.state !== 'ready') return false;
+    try {
+      const answer = await this.helper.request('last_injection', {}, 2000);
+      if (answer.acting === true) return true;
+      const at = typeof answer.at === 'number' ? answer.at * 1000 : 0;
+      return Date.now() - at < OWN_INPUT_GRACE_MS;
+    } catch {
+      // The helper can't say: count it as ours, so nothing slips through.
+      return true;
+    }
+  }
+
   /** The widget's answer, hover or click. Clicks during or right after our own input are ignored. */
-  onConfirmAnswer(value: unknown): void {
+  async onConfirmAnswer(value: unknown): Promise<void> {
     const pending = this.confirm;
     if (!pending || typeof value !== 'object' || value === null) return;
     const v = value as { id?: unknown; choice?: unknown; hover?: unknown };
     if (v.id !== pending.id) return;
-    const now = Date.now();
-    if (typeof v.hover === 'boolean') pending.clock.hover(v.hover, now);
+    const clickedAt = Date.now();
+    if (typeof v.hover === 'boolean') pending.clock.hover(v.hover, clickedAt);
     if (v.choice !== 'approve' && v.choice !== 'cancel') return;
-    if (this.acting || now - this.actingEndedAt < OWN_INPUT_GRACE_MS) return;
-    const answer = pending.clock.click(v.choice, now);
+    if (await this.agentInputJustNow()) return;
+    if (this.confirm !== pending) return;
+    const answer = pending.clock.click(v.choice, clickedAt);
     if (answer) pending.done(answer);
+  }
+
+  /** The widget's request is going out: refused right after the agent's own input, else the turn counts as busy. */
+  async onSubmit(value: unknown): Promise<boolean> {
+    if (typeof value !== 'string' || !value.trim()) return false;
+    if (await this.agentInputJustNow()) return false;
+    this.setTurnBusy(true);
+    this.talking = false;
+    this.deps.tray.setListening(false);
+    return true;
+  }
+
+  /* The whole turn counts as busy for the helper, so taking over works between batches too. */
+  private setTurnBusy(busy: boolean): void {
+    this.turnBusy = busy;
+    this.deps.tray.setBusy(busy || this.acting);
+    if (this.helper.state === 'ready') void this.helper.request('set_busy', { busy }, 2000).catch(() => undefined);
+  }
+
+  /* While the widget's own field or pill has the keyboard, the helper refuses keys and clicks. */
+  private setWidgetFocus(focused: boolean): void {
+    if (this.widgetFocused === focused) return;
+    this.widgetFocused = focused;
+    if (this.helper.state === 'ready') void this.helper.request('set_widget_focus', { focused }, 2000).catch(() => undefined);
   }
 
   // ---- IPC -----------------------------------------------------------------------------
@@ -525,22 +575,15 @@ export class ComputerHost {
         run(value);
       });
     };
-    widget(IPC.COMPUTER_CONFIRM_ANSWER, (value) => this.onConfirmAnswer(value));
+    widget(IPC.COMPUTER_CONFIRM_ANSWER, (value) => void this.onConfirmAnswer(value));
     widget(IPC.COMPUTER_PILL_RECT, (value) => {
       const v = (value ?? {}) as { rect?: unknown; focus?: unknown };
-      this.deps.widget.setPill(parsePillRect(v.rect ?? null), v.focus === true);
+      const focus = v.focus === true;
+      this.deps.widget.setPill(parsePillRect(v.rect ?? null), focus);
+      this.setWidgetFocus(focus);
     });
-    widget(IPC.COMPUTER_SUBMIT_TEXT, (value) => {
-      if (typeof value !== 'string' || !value.trim()) return;
-      this.turnBusy = true;
-      this.talking = false;
-      this.deps.tray.setListening(false);
-      this.deps.tray.setBusy(true);
-    });
-    widget(IPC.COMPUTER_TURN_ENDED, () => {
-      this.turnBusy = false;
-      this.deps.tray.setBusy(this.acting);
-    });
+    ipc.handle(IPC.COMPUTER_SUBMIT_TEXT, (event, value) => (this.fromWidget(event) ? this.onSubmit(value) : false));
+    widget(IPC.COMPUTER_TURN_ENDED, () => this.setTurnBusy(false));
     widget(IPC.COMPUTER_TRAY_LABELS, (value) => {
       const labels = parseTrayLabels(value);
       if (labels) this.deps.tray.setLabels(labels);

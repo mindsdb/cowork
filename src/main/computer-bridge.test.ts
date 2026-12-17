@@ -66,6 +66,7 @@ beforeEach(async () => {
     permissions: async () => ({ screen: true, accessibility: true, microphone: true }),
     displays: async () => [{ id: 1, x: 0, y: 0, width_pt: 1512, height_pt: 982, scale: 2, main: true }],
     busy: () => false,
+    stopControls: () => true,
     confirm: vi.fn(async () => ({ approved: false, reason: 'timeout' as const })),
     overlay: vi.fn(),
     forbiddenRects: () => [[100, 100, 50, 20]],
@@ -141,7 +142,8 @@ describe('who may call the bridge', () => {
 describe('routes against the contract fixtures', () => {
   it('answers healthz in the fixture\'s shape', async () => {
     const reply = json(await call('GET', '/healthz'));
-    expect(reply).toEqual(fixture('healthz.json'));
+    // The contract's fields, plus stop_controls: whether Esc twice and taking over can stop the agent.
+    expect(reply).toEqual({ ...fixture('healthz.json'), stop_controls: true });
   });
 
   it('answers observe as the fixture, without the geometry, and keeps the frame mapped', async () => {
@@ -190,6 +192,49 @@ describe('routes against the contract fixtures', () => {
       { i: 1, ok: false, error: 'skipped' },
     ]);
     expect(deps.helperRequest).not.toHaveBeenCalledWith('act', expect.anything(), expect.anything());
+  });
+
+  it('refuses a refused chord with an extra key, without reaching the helper', async () => {
+    await call('POST', '/observe', { body: {} });
+    const reply = json(await call('POST', '/act', { body: { frame_seq: 42, commands: [{ op: 'press', keys: ['cmd', 'alt', 'shift', 'q', 'a'] }] } }));
+    expect(reply.results).toEqual([{ i: 0, ok: false, error: 'refused_chord', message: expect.any(String) }]);
+    expect(deps.helperRequest).not.toHaveBeenCalledWith('act', expect.anything(), expect.anything());
+  });
+
+  it('refuses a Host of localhost at the right port', async () => {
+    const reply = await call('POST', '/observe', { body: {}, headers: { host: `localhost:${bridge.port}` } });
+    expect(reply.status).toBe(403);
+  });
+
+  it('forgets the geometry of frames from before the helper\'s capture restarted', async () => {
+    let capture = 1;
+    deps.helperRequest.mockImplementation(async (method: string) => {
+      if (method !== 'observe') return { results: [], stopped: null, last_seq: 0 };
+      const answer = helperObserve();
+      return { ...answer, frame: { ...(answer.frame as object), capture } };
+    });
+    const first = json(await call('POST', '/observe', { body: {} }));
+    expect(first.frame).not.toHaveProperty('capture');
+    expect(bridge.geometry.get(42)).not.toBeNull();
+    capture = 2;
+    deps.helperRequest.mockImplementation(async (method: string) => {
+      if (method !== 'observe') return { results: [], stopped: null, last_seq: 0 };
+      const answer = helperObserve();
+      return { ...answer, frame: { ...(answer.frame as object), seq: 43, capture } };
+    });
+    await call('POST', '/observe', { body: {} });
+    expect(bridge.geometry.get(42)).toBeNull();
+    expect(bridge.geometry.get(43)).not.toBeNull();
+  });
+
+  it('stops the helper when an act outlives its time', async () => {
+    deps.helperRequest.mockImplementation(async (method: string) => {
+      if (method === 'act') throw new ComputerError('timeout', 'the helper did not answer act in time');
+      return {};
+    });
+    const reply = await call('POST', '/act', { body: { frame_seq: 1, commands: [{ op: 'type', text: 'x' }] } });
+    expect(reply.status).toBe(504);
+    expect(deps.helperRequest).toHaveBeenCalledWith('stop', {}, 5000);
   });
 
   it('fails a pointer command whose frame is no longer mapped', async () => {

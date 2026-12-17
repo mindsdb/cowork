@@ -47,6 +47,31 @@ describe('the widget window', () => {
     return win;
   }
 
+  it('takes clicks only over the pill, focused or not', () => {
+    vi.useFakeTimers();
+    const win = fakeWindow();
+    let cursor = { x: 0, y: 0 };
+    const widget = new ComputerWidgetWindow({
+      create: () => win as unknown as BrowserWindow,
+      webPreferences: () => ({}),
+      load: vi.fn(),
+      displayBounds: () => ({ x: 100, y: 50, width: 1000, height: 800 }),
+      cursor: () => cursor,
+    });
+    widget.show();
+    widget.setPill({ x: 10, y: 20, width: 30, height: 40 }, true);
+    vi.advanceTimersByTime(60);
+    expect(win.setIgnoreMouseEvents).not.toHaveBeenCalledWith(false);
+    cursor = { x: 115, y: 75 };
+    vi.advanceTimersByTime(60);
+    expect(win.setIgnoreMouseEvents).toHaveBeenLastCalledWith(false);
+    cursor = { x: 600, y: 600 };
+    vi.advanceTimersByTime(60);
+    expect(win.setIgnoreMouseEvents).toHaveBeenLastCalledWith(true, { forward: true });
+    widget.close();
+    vi.useRealTimers();
+  });
+
   it('floats over full-screen apps on every Space, lets clicks through, and stays out of captures', () => {
     const win = fakeWindow();
     const widget = new ComputerWidgetWindow({
@@ -71,9 +96,12 @@ describe('the widget window', () => {
 
     widget.setPill({ x: 10, y: 20, width: 30, height: 40 }, false);
     expect(widget.forbiddenRects()).toEqual([[110, 70, 30, 40]]);
+    win.setIgnoreMouseEvents.mockClear();
     widget.setPill({ x: 10, y: 20, width: 30, height: 40 }, true);
     expect(win.setFocusable).toHaveBeenCalledWith(true);
     expect(win.focus).toHaveBeenCalled();
+    // Focused, the window still lets every click through outside the pill.
+    expect(win.setIgnoreMouseEvents).not.toHaveBeenCalledWith(false);
     widget.setPill(null, false);
     expect(win.setFocusable).toHaveBeenLastCalledWith(false);
     expect(widget.forbiddenRects()).toEqual([]);

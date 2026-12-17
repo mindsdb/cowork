@@ -151,7 +151,10 @@ export class ComputerWidgetWindow {
     return !!contents && sender === contents && frame === contents.mainFrame;
   }
 
-  /** The page's pill rect (null when no pill shows) and whether it wants keyboard focus. */
+  /** The page's pill rect (null when no pill shows) and whether it wants
+      keyboard focus. Focus never makes the whole window take the mouse: it
+      takes clicks only over the pill's rect, focused or not, so the rest of
+      the screen stays clickable for the person and the agent alike. */
   setPill(rect: PillRect | null, focus: boolean): void {
     this.pill = rect;
     const win = this.win;
@@ -159,13 +162,8 @@ export class ComputerWidgetWindow {
     if (focus !== this.wantsFocus) {
       this.wantsFocus = focus;
       win.setFocusable(focus);
-      if (focus) {
-        win.setIgnoreMouseEvents(false);
-        this.interactive = true;
-        win.focus();
-      } else {
-        win.blur();
-      }
+      if (focus) win.focus();
+      else win.blur();
     }
     if (rect) this.startFollowing();
     else {
@@ -187,7 +185,7 @@ export class ComputerWidgetWindow {
     this.follow = setInterval(() => {
       const local = this.cursorLocal();
       if (!local) return;
-      this.setInteractive(this.wantsFocus || insideRect(this.pill, local.x, local.y));
+      this.setInteractive(insideRect(this.pill, local.x, local.y));
     }, FOLLOW_MS);
     this.follow.unref?.();
   }

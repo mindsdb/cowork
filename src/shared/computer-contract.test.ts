@@ -165,7 +165,18 @@ describe('refused chords', () => {
     expect(toHelperCommand({ op: 'press', keys }, GEOMETRY)).toMatchObject({ ok: false, error: 'refused_chord' });
   });
 
-  it.each([[['cmd', 'q']], [['cmd', 'shift', 't']], [['return']]])('allows %j', (keys) => {
+  // The review of #2045's proofs, inverted: an extra key or modifier still sends the refused keystroke.
+  it.each([
+    [['cmd', 'alt', 'shift', 'q', 'a']], [['a', 'cmd', 'shift', 'q']], [['cmd', 'ctrl', 'shift', 'q']],
+    [['fn', 'ctrl', 'cmd', 'q']], [['fn', 'cmd', 'alt', 'esc']],
+  ])('refuses the superset %j', (keys) => {
+    expect(isRefusedChord(keys)).toBe(true);
+    const parsed = parseCommand({ op: 'press', keys });
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) expect(toHelperCommand(parsed.value, GEOMETRY)).toMatchObject({ ok: false, error: 'refused_chord' });
+  });
+
+  it.each([[['cmd', 'q']], [['cmd', 'shift', 't']], [['return']], [['alt', 'shift', 'q']], [['cmd', 'a']]])('allows %j', (keys) => {
     expect(isRefusedChord(keys)).toBe(false);
   });
 });
@@ -186,14 +197,30 @@ describe('the confirm clock', () => {
     expect(clock.click('approve', CONFIRM_ARM_MS)).toBe('approve');
   });
 
+  it('pauses for 30 s at most in all, so a resting pointer can\'t hold it open', () => {
+    const clock = new ConfirmClock(10, 0);
+    clock.hover(true, 100);
+    expect(clock.expired(30_099)).toBe(false);
+    expect(clock.expired(10_000_000)).toBe(true);
+    const again = new ConfirmClock(10, 0);
+    again.hover(true, 0);
+    again.hover(false, 20_000);
+    again.hover(true, 20_000);
+    expect(again.left(30_000)).toBe(10_000);
+    expect(again.left(35_000)).toBe(5000);
+    again.hover(false, 35_000);
+    expect(again.expired(39_999)).toBe(false);
+    expect(again.expired(40_000)).toBe(true);
+  });
+
   it('pauses the countdown while the pointer is over the pill', () => {
     const clock = new ConfirmClock(2, 0);
     clock.hover(true, 1000);
-    expect(clock.expired(60_000)).toBe(false);
-    expect(clock.left(60_000)).toBe(1000);
-    clock.hover(false, 60_000);
-    expect(clock.expired(60_999)).toBe(false);
-    expect(clock.expired(61_000)).toBe(true);
+    expect(clock.expired(20_000)).toBe(false);
+    expect(clock.left(20_000)).toBe(1000);
+    clock.hover(false, 20_000);
+    expect(clock.expired(20_999)).toBe(false);
+    expect(clock.expired(21_000)).toBe(true);
   });
 
   it('keeps the first answer', () => {

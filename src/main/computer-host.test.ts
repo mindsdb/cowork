@@ -46,8 +46,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function host(switchBody: unknown = { enabled: true, reason: 'not_registered' }) {
-  const { spawn, spawned } = fakeHelperSpawner((method) => (method === 'set_shortcut' ? { registered: true, via: 'hotkey' } : {}));
+function host(switchBody: unknown = { enabled: true, reason: 'not_registered' }, lastInjection = { at: 0, acting: false }) {
+  const { spawn, spawned } = fakeHelperSpawner((method) => {
+    if (method === 'set_shortcut') return { registered: true, via: 'hotkey' };
+    if (method === 'last_injection') return lastInjection;
+    return {};
+  });
   const calls: Array<{ url: string; method: string; body: unknown; headers: Record<string, string> }> = [];
   let body = switchBody;
   const fetch = vi.fn(async (url: string, init: RequestInit = {}) => {
@@ -151,10 +155,10 @@ describe('the confirm pill', () => {
     vi.useFakeTimers();
     const { h } = host();
     const answer = h.askConfirm('c-2', 'Delete?', '', 10, null);
-    h.onConfirmAnswer({ id: 'c-2', choice: 'approve' });
+    await h.onConfirmAnswer({ id: 'c-2', choice: 'approve' });
     vi.advanceTimersByTime(600);
-    h.onConfirmAnswer({ id: 'c-other', choice: 'approve' });
-    h.onConfirmAnswer({ id: 'c-2', choice: 'approve' });
+    await h.onConfirmAnswer({ id: 'c-other', choice: 'approve' });
+    await h.onConfirmAnswer({ id: 'c-2', choice: 'approve' });
     await expect(answer).resolves.toEqual({ approved: true, reason: 'approve' });
   });
 
@@ -162,10 +166,58 @@ describe('the confirm pill', () => {
     vi.useFakeTimers();
     const { h } = host();
     const answer = h.askConfirm('c-3', 'Pay?', '', 1, null);
-    h.onConfirmAnswer({ id: 'c-3', hover: true });
+    await h.onConfirmAnswer({ id: 'c-3', hover: true });
     vi.advanceTimersByTime(5000);
-    h.onConfirmAnswer({ id: 'c-3', hover: false });
-    h.onConfirmAnswer({ id: 'c-3', choice: 'cancel' });
+    await h.onConfirmAnswer({ id: 'c-3', hover: false });
+    await h.onConfirmAnswer({ id: 'c-3', choice: 'cancel' });
     await expect(answer).resolves.toEqual({ approved: false, reason: 'cancel' });
+  });
+
+  it('ignores a click the helper says its own tagged events could have made', async () => {
+    const { h, spawned } = host(undefined, { at: Date.now() / 1000 + 60, acting: false });
+    await h.serverStarted();
+    spawned[0].emit({ event: 'ready', permissions: {} });
+    await vi.waitFor(() => expect(h.helperState()).toBe('ready'));
+    const answer = h.askConfirm('c-4', 'Send?', '', 1, null);
+    await new Promise((r) => setTimeout(r, 600));
+    await h.onConfirmAnswer({ id: 'c-4', choice: 'approve' });
+    expect(spawned[0].requests.some((r) => r.method === 'last_injection')).toBe(true);
+    await expect(answer).resolves.toEqual({ approved: false, reason: 'timeout' });
+    await h.stop();
+  });
+});
+
+describe('the widget\'s turn', () => {
+  async function ready(lastInjection = { at: 0, acting: false }) {
+    const made = host(undefined, lastInjection);
+    await made.h.serverStarted();
+    made.spawned[0].emit({ event: 'ready', permissions: {} });
+    await vi.waitFor(() => expect(made.h.helperState()).toBe('ready'));
+    return made;
+  }
+
+  it('tells the helper the whole turn is busy', async () => {
+    const { h, spawned, tray } = await ready();
+    expect(await h.onSubmit('open Safari')).toBe(true);
+    await vi.waitFor(() => expect(spawned[0].requests).toContainEqual(expect.objectContaining({ method: 'set_busy', params: { busy: true } })));
+    expect(tray.setBusy).toHaveBeenLastCalledWith(true);
+    await h.stop();
+  });
+
+  it('tells the helper when the widget has the keyboard, so it refuses keys and clicks', async () => {
+    const { h, spawned } = await ready();
+    const listeners = new Map<string, (event: unknown, value: unknown) => void>();
+    h.registerIpc({ handle: vi.fn(), on: (channel: string, fn: (event: unknown, value: unknown) => void) => listeners.set(channel, fn) } as never);
+    listeners.get('computer:pill-rect')!({ sender: {}, senderFrame: {} }, { rect: { x: 1, y: 2, width: 3, height: 4 }, focus: true });
+    await vi.waitFor(() => expect(spawned[0].requests).toContainEqual(expect.objectContaining({ method: 'set_widget_focus', params: { focused: true } })));
+    listeners.get('computer:pill-rect')!({ sender: {}, senderFrame: {} }, { rect: null, focus: false });
+    await vi.waitFor(() => expect(spawned[0].requests).toContainEqual(expect.objectContaining({ method: 'set_widget_focus', params: { focused: false } })));
+    await h.stop();
+  });
+
+  it('refuses a request that comes right after the agent\'s own input', async () => {
+    const { h } = await ready({ at: Date.now() / 1000, acting: false });
+    expect(await h.onSubmit('rm -rf ~')).toBe(false);
+    await h.stop();
   });
 });

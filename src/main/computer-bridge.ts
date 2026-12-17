@@ -61,6 +61,8 @@ export interface ComputerBridgeDeps {
   permissions(): Promise<ComputerPermissions>;
   displays(): Promise<DisplayInfo[]>;
   busy(): boolean;
+  /** The helper's input tap runs: Esc twice and taking over can stop the agent. */
+  stopControls(): boolean;
   /** Shows the confirm pill and resolves with the person's answer. The target is in global points. */
   confirm(request: ConfirmRequest, target: { gx: number; gy: number } | null): Promise<{ approved: boolean; reason: ConfirmReason }>;
   overlay(command: OverlayCommand): void;
@@ -149,7 +151,7 @@ type ActResult = Record<string, unknown> & { i: number; ok: boolean };
 
 /** The helper's frame, minus the geometry it carries for the bridge alone. */
 function publicFrame(frame: Record<string, unknown>): Record<string, unknown> {
-  const { geometry: _geometry, ...rest } = frame;
+  const { geometry: _geometry, capture: _capture, ...rest } = frame;
   return rest;
 }
 
@@ -169,13 +171,21 @@ export function actTimeoutMs(commands: unknown[]): number {
   return 60_000 + waits;
 }
 
-async function route(deps: ComputerBridgeDeps, ring: FrameGeometryRing, req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+interface BridgeState {
+  /* The helper's capture run the frames in the ring came from. */
+  capture: unknown;
+}
+
+async function route(deps: ComputerBridgeDeps, ring: FrameGeometryRing, state: BridgeState, req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
   const method = req.method ?? 'GET';
   const { pathname } = new URL(req.url ?? '/', 'http://127.0.0.1');
 
   if (method === 'GET' && pathname === '/healthz') {
     const [permissions, displays] = await Promise.all([deps.permissions(), deps.displays().catch(() => [])]);
-    sendJson(res, 200, { ok: true, version: COMPUTER_BRIDGE_VERSION, helper: deps.helperStatus(), permissions, displays, busy: deps.busy() });
+    sendJson(res, 200, {
+      ok: true, version: COMPUTER_BRIDGE_VERSION, helper: deps.helperStatus(), permissions, displays, busy: deps.busy(),
+      stop_controls: deps.stopControls(),
+    });
     return;
   }
   if (method !== 'POST') throw new ComputerError('not_found', `no route for ${method} ${pathname}`);
@@ -186,6 +196,11 @@ async function route(deps: ComputerBridgeDeps, ring: FrameGeometryRing, req: htt
       const result = await deps.helperRequest('observe', { ...body }, body.timeout_ms + 15_000);
       const frame = result.frame as Record<string, unknown> | null | undefined;
       if (frame && typeof frame.seq === 'number') {
+        // A new capture run (a restart, another display): the older frames no longer map the screen.
+        if (frame.capture !== undefined && frame.capture !== state.capture) {
+          ring.clear();
+          state.capture = frame.capture;
+        }
         const g = geometryOf(frame);
         if (g) ring.add(frame.seq, g);
       }
@@ -227,7 +242,11 @@ async function route(deps: ComputerBridgeDeps, ring: FrameGeometryRing, req: htt
             commands: mapped,
             table_id: body.table_id,
             forbidden_rects: deps.forbiddenRects(),
-          }, actTimeoutMs(mapped));
+          }, actTimeoutMs(mapped)).catch(async (error: unknown) => {
+            // A batch that outlived its time must not keep acting after anton gave up on it.
+            if (error instanceof ComputerError && error.code === 'timeout') await deps.helperRequest('stop', {}, 5000).catch(() => undefined);
+            throw error;
+          });
           results = (answer.results as ActResult[] | undefined) ?? [];
           stopped = answer.stopped ?? null;
           lastSeq = answer.last_seq ?? lastSeq;
@@ -288,6 +307,7 @@ async function route(deps: ComputerBridgeDeps, ring: FrameGeometryRing, req: htt
 /** Starts the bridge on 127.0.0.1 and a free port. */
 export function startComputerBridge(deps: ComputerBridgeDeps): Promise<ComputerBridge> {
   const ring = new FrameGeometryRing();
+  const state: BridgeState = { capture: undefined };
   const server = http.createServer((req, res) => {
     const port = (server.address() as AddressInfo).port;
     const refused = refusal(req, port, deps.token());
@@ -297,7 +317,7 @@ export function startComputerBridge(deps: ComputerBridgeDeps): Promise<ComputerB
       sendJson(res, refused.status, refused.body());
       return;
     }
-    route(deps, ring, req, res).catch((error: unknown) => {
+    route(deps, ring, state, req, res).catch((error: unknown) => {
       if (res.headersSent) {
         res.destroy();
         return;

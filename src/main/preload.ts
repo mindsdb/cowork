@@ -70,7 +70,7 @@ const computerControl: ComputerControlBridge = {
   onTalk: listen<TalkEdge>(IPC.COMPUTER_TALK),
   answerConfirm: (answer: { id: string; choice?: 'approve' | 'cancel'; hover?: boolean }) => ipcRenderer.send(IPC.COMPUTER_CONFIRM_ANSWER, answer),
   setPill: (rect: PillRect | null, focus: boolean) => ipcRenderer.send(IPC.COMPUTER_PILL_RECT, { rect, focus }),
-  submitText: (text: string) => ipcRenderer.send(IPC.COMPUTER_SUBMIT_TEXT, text),
+  submitText: (text: string) => ipcRenderer.invoke(IPC.COMPUTER_SUBMIT_TEXT, text),
   turnEnded: () => ipcRenderer.send(IPC.COMPUTER_TURN_ENDED),
   setTrayLabels: (labels: Record<string, string>) => ipcRenderer.send(IPC.COMPUTER_TRAY_LABELS, labels),
 };

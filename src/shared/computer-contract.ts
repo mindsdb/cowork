@@ -192,16 +192,28 @@ export function normalizeKey(name: string): string {
   return MODIFIER_ALIASES[k] ?? k;
 }
 
-/** The contract's hard refusals: lock, log out and force-quit chords. */
-const REFUSED_CHORDS = [
-  ['ctrl', 'cmd', 'q'], ['cmd', 'shift', 'q'], ['cmd', 'alt', 'shift', 'q'],
-  ['cmd', 'alt', 'escape'], ['cmd', 'alt', 'shift', 'escape'],
-  ['cmd', 'ctrl', 'power'], ['ctrl', 'alt', 'cmd', 'eject'],
-].map((keys) => [...keys].sort().join('+'));
+/** The contract's hard refusals: lock, log out and force-quit chords, as
+    modifiers plus one main key. */
+const REFUSED_CHORDS: ReadonlyArray<{ modifiers: readonly string[]; key: string }> = [
+  { modifiers: ['ctrl', 'cmd'], key: 'q' },
+  { modifiers: ['cmd', 'shift'], key: 'q' },
+  { modifiers: ['cmd', 'alt', 'shift'], key: 'q' },
+  { modifiers: ['cmd', 'alt'], key: 'escape' },
+  { modifiers: ['cmd', 'alt', 'shift'], key: 'escape' },
+  { modifiers: ['cmd', 'ctrl'], key: 'power' },
+  { modifiers: ['ctrl', 'alt', 'cmd'], key: 'eject' },
+];
+const MODIFIERS = new Set(['cmd', 'ctrl', 'alt', 'shift', 'fn']);
 
+/** Whether pressing `keys` together would send a refused chord. A press is
+    refused when one of its main keys is a refused chord's key and its
+    modifiers include all of that chord's: an extra key or modifier
+    (cmd+alt+shift+q+a, fn+ctrl+cmd+q) still sends the keystroke. `fn` is
+    ignored. The helper applies the same rule (ChordRefusal in Swift). */
 export function isRefusedChord(keys: readonly string[]): boolean {
-  const set = [...new Set(keys.map(normalizeKey))].sort().join('+');
-  return REFUSED_CHORDS.includes(set);
+  const all = new Set(keys.map(normalizeKey).filter((k) => k !== 'fn'));
+  const held = [...all].filter((k) => MODIFIERS.has(k));
+  return REFUSED_CHORDS.some((chord) => all.has(chord.key) && chord.modifiers.every((m) => held.includes(m)));
 }
 
 /** One command's shape, or why not. Coordinates are frame pixels; bounds are checked against the frame later. */
@@ -411,6 +423,11 @@ export class FrameGeometryRing {
     while (this.items.length > this.capacity) this.items.shift();
   }
 
+  /** Forgets every frame: the helper's capture restarted, so none of them maps the screen any more. */
+  clear(): void {
+    this.items.length = 0;
+  }
+
   get(seq: number): FrameGeometry | null {
     return this.items.find(([s]) => s === seq)?.[1] ?? null;
   }
@@ -425,6 +442,9 @@ export class FrameGeometryRing {
 
 /** Clicks in the pill's first half second are ignored. */
 export const CONFIRM_ARM_MS = 500;
+/** Hovering pauses the countdown for at most this long in all, so a pointer
+    left resting on the pill can't hold a confirm (and anton's call) open. */
+export const MAX_CONFIRM_PAUSE_MS = 30_000;
 
 export type ConfirmReason = 'timeout' | 'cancel' | 'approve' | 'escape' | 'no_widget';
 
@@ -438,6 +458,7 @@ export class ConfirmClock {
   private runningSince: number | null;
   private readonly shownAt: number;
   private answered: ConfirmReason | null = null;
+  private pausedMs = 0;
 
   constructor(countdownS: number, now: number) {
     this.remainingMs = countdownS * 1000;
@@ -445,18 +466,29 @@ export class ConfirmClock {
     this.runningSince = now;
   }
 
-  /** What is left of the countdown at `now`. */
+  /* When the current pause began, or null while the clock runs. */
+  private pausedSince: number | null = null;
+
+  /** What is left of the countdown at `now`. A pause past its allowance runs the clock again. */
   left(now: number): number {
+    if (this.pausedSince !== null) {
+      const over = this.pausedMs + (now - this.pausedSince) - MAX_CONFIRM_PAUSE_MS;
+      return over > 0 ? Math.max(0, this.remainingMs - over) : this.remainingMs;
+    }
     const running = this.runningSince === null ? 0 : now - this.runningSince;
     return Math.max(0, this.remainingMs - running);
   }
 
   hover(on: boolean, now: number): void {
     if (this.answered) return;
-    if (on && this.runningSince !== null) {
+    if (on && this.pausedSince === null) {
       this.remainingMs = this.left(now);
       this.runningSince = null;
-    } else if (!on && this.runningSince === null) {
+      this.pausedSince = now;
+    } else if (!on && this.pausedSince !== null) {
+      this.remainingMs = this.left(now);
+      this.pausedMs = Math.min(MAX_CONFIRM_PAUSE_MS, this.pausedMs + (now - this.pausedSince));
+      this.pausedSince = null;
       this.runningSince = now;
     }
   }
@@ -537,15 +569,18 @@ export interface ComputerStatus {
   registered: boolean;
   /** Why the server says the feature is off, when it does. */
   reason: string | null;
+  /** The helper's input tap runs, so Esc twice and taking over can stop the agent. */
+  stopControls: boolean;
 }
 
-export type PrivacyPane = 'screen' | 'accessibility' | 'microphone';
+export type PrivacyPane = 'screen' | 'accessibility' | 'microphone' | 'input';
 
 /** System Settings deep links. */
 export const PRIVACY_PANE_URLS: Record<PrivacyPane, string> = {
   screen: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
   accessibility: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
   microphone: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
+  input: 'x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent',
 };
 
 export function isTalkShortcut(value: unknown): value is string {
@@ -565,7 +600,8 @@ export interface ComputerControlBridge {
   onTalk(cb: (edge: TalkEdge) => void): () => void;
   answerConfirm(answer: { id: string; choice?: 'approve' | 'cancel'; hover?: boolean }): void;
   setPill(rect: PillRect | null, focus: boolean): void;
-  submitText(text: string): void;
+  /** Tells main the widget's own request goes out. False: refused, as it came right after the agent's input. */
+  submitText(text: string): Promise<boolean>;
   turnEnded(): void;
   setTrayLabels(labels: Record<string, string>): void;
 }
