@@ -281,13 +281,68 @@
       },
       "editorCopyHint": "これは組み込み版の全文です。必要な箇所を変更してください。",
       "thinHeaderMissing": "1行目は元のままにしてください。そうすることで、あなたの版は組み込み版の更新を受け取り続けます。保存するには1行目を元に戻してください。",
-      "thinNothingAfterHeader": "保存するには、1行目の下に変更点を少なくとも1つ書いてください。"
+      "thinNothingAfterHeader": "保存するには、1行目の下に変更点を少なくとも1つ書いてください。",
+      "team": {
+        "thinHint": "あなたの版はチームのスキルに従い、変更点だけを記載するので、チームの今後の修正も引き続き反映されます。",
+        "copyHint": "あなたの版が全文を保持します。チームのスキルが変わると「更新あり」が表示され、どうするかを決められます。",
+        "editorCopyHint": "これはチームのスキルの全文です。必要な箇所を変更してください。",
+        "thinHeaderMissing": "1行目は元のままにしてください。そうすることで、あなたの版はチームの更新を受け取り続けます。保存するには1行目を元に戻してください。",
+        "formUnavailable": "「チームの版から始める」は、Factory のスキルを置き換えるチームのスキルでのみ使えます。代わりに「完全なコピー」を選んでください。"
+      }
     },
     "reset": {
       "action": "組み込み版に戻す",
       "title": "{name}を組み込み版に戻しますか？",
       "message": "{name}への変更は破棄され、組み込み版のテキストに戻ります。",
       "confirm": "戻す"
+    },
+    "team": {
+      "chip": "チーム",
+      "groupLabel": "{source} のチームスキル",
+      "sourceUnavailable": "このソースを読み込めません: {error}",
+      "pickProject": "Factory でプロジェクトを選ぶと、ここにそのチームスキルが表示されます。",
+      "loadFailed": "チームスキルを読み込めませんでした: {error}",
+      "edit": "編集",
+      "editLabel": "{name}を編集",
+      "status": {
+        "uncommitted": "{count, plural, other {コミットされていない変更（#個のファイル）}}",
+        "updateAvailable": "更新あり",
+        "agentsRun": "エージェントは引き続き {revision} を実行します。",
+        "otherBranch": "このフォルダーでは {current} がチェックアウトされています。適用で取り込まれるのは {branch} のコミットだけです。",
+        "detached": "このフォルダーではブランチがチェックアウトされていません。適用で取り込まれるのは {branch} のコミットだけです。",
+        "openSettings": "プロジェクト設定を開く",
+        "readFailed": "フォルダーの状態を読み込めませんでした: {error}",
+        "retry": "再試行"
+      },
+      "editor": {
+        "subtitle": "{source} · {folder}",
+        "files": "ファイル",
+        "fileLabel": "ファイル",
+        "editorLabel": "{file} のテキスト",
+        "loading": "読み込み中…",
+        "save": "保存",
+        "close": "閉じる",
+        "retry": "再試行",
+        "notSaved": "保存されていません: {reason}",
+        "changedOnDisk": "ディスク上で変更されました",
+        "changedOnDiskDetail": "開いた後に、フォルダー内の {file} が変更されました。再読み込みするまで、あなたのテキストはここに残ります。",
+        "reload": "再読み込み",
+        "lostSave": "{skill} の {file} は保存されませんでした: {reason}",
+        "discard": {
+          "title": "{file} への変更を破棄しますか？",
+          "message": "変更はまだ保存されていません。",
+          "confirm": "破棄"
+        }
+      },
+      "refusal": {
+        "skill_source_not_found": "このスキルのソースはもうスキルライブラリにありません。",
+        "skill_item_not_found": "このスキルはもうソースにありません。",
+        "skill_source_not_folder": "このソースは Git URL から取得されているため、ここではファイルを編集できません。",
+        "skill_folder_unavailable": "ソースのフォルダーを読み込めません。移動されたか、Git の作業ツリーではないか、適用済みのコミットが履歴にありません。",
+        "skill_file_not_listed": "このファイルは、スキルのフォルダー内で編集できるファイルではありません。",
+        "skill_file_changed": "開いた後に、ディスク上のファイルが変更されました。",
+        "skill_file_invalid": "テキストを保存できません。NUL 文字が含まれているか、512,000 バイトを超えています。"
+      }
     }
   },
   "connections": {

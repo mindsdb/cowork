@@ -26,6 +26,36 @@ export type SkillAdaptationState = (typeof ADAPTATION_STATES)[number];
  *  and each side's test pins the same line. */
 export const ADAPT_THIN_HEADER = 'Follow `replaced/built-in.md`, with these changes:';
 
+/** The first line of a thin adaptation of a team's skill, which follows the
+ *  team's SKILL.md that Factory's bundle puts beside yours as
+ *  `replaced/team.md`. cowork-server mirrors it as TEAM_THIN_HEADER in
+ *  cowork/services/skill_adaptation.py. */
+export const ADAPT_TEAM_THIN_HEADER = 'Follow `replaced/team.md`, with these changes:';
+
+/** What an adaptation follows: a Factory built-in, or a team's skill from a
+ *  Git URL source in Code's Skills Library. */
+export type SkillAdaptOrigin = 'built-in' | 'team';
+
+/** The thin form's first line for what the adaptation follows. */
+export function adaptThinHeader(origin: SkillAdaptOrigin): string {
+  return origin === 'team' ? ADAPT_TEAM_THIN_HEADER : ADAPT_THIN_HEADER;
+}
+
+/** cowork-server's refusal of a thin adaptation of a team skill whose
+ *  SKILL.md claims no Factory skill's name: the adapt route's 422 carries it
+ *  as its detail and in X-MindsHub-Error-Code (ADAPT_FORM_UNAVAILABLE in
+ *  cowork/services/skill_adaptation.py). */
+export const ADAPT_FORM_UNAVAILABLE = 'adapt_form_unavailable';
+
+/** The ADAPTED_FROM prefix of an adaptation of a team's skill,
+ *  `team:<source id>@<revision>`. */
+const TEAM_ADAPTED_FROM_PREFIX = 'team:';
+
+/** What a user's adapted skill follows, from its recorded `adaptedFrom`. */
+export function adaptationOrigin(adaptedFrom: string | null | undefined): SkillAdaptOrigin {
+  return adaptedFrom?.startsWith(TEAM_ADAPTED_FROM_PREFIX) ? 'team' : 'built-in';
+}
+
 /** Factory's packaged built-ins carry this prefix in the Skills library; the
  *  user's own version of one drops it. cowork-server names it
  *  FACTORY_CATALOG_PREFIX in cowork/services/skills.py. */
@@ -44,9 +74,12 @@ export function canAdaptSkill(skill: Pick<CoworkSkill, 'canAdapt'> | null | unde
 }
 
 /** The body the adapt editor opens with: the header line and a blank line
- *  for the thin form, the built-in's whole text for a full copy. */
-export function adaptStartBody(form: SkillAdaptForm, builtin: Pick<CoworkSkill, 'declarative'>): string {
-  return form === 'thin' ? `${ADAPT_THIN_HEADER}\n\n` : builtin.declarative ?? '';
+ *  for the thin form, the built-in's or the team skill's whole text for a
+ *  full copy. */
+export function adaptStartBody(
+  form: SkillAdaptForm, builtin: Pick<CoworkSkill, 'declarative'>, origin: SkillAdaptOrigin = 'built-in',
+): string {
+  return form === 'thin' ? `${adaptThinHeader(origin)}\n\n` : builtin.declarative ?? '';
 }
 
 /** Why cowork-server would refuse a thin body with 422, or null when it takes it. */
@@ -61,12 +94,12 @@ const NOT_SPACE = new RegExp(`[^${PYTHON_SPACE}]`);
 
 /** cowork-server's thin rule: after a leading byte-order mark and leading
  *  whitespace, the first line, without its trailing whitespace or CR, is
- *  ADAPT_THIN_HEADER, and at least one line after it holds more than
- *  whitespace. */
-export function thinBodyProblem(body: string): ThinBodyProblem | null {
+ *  the origin's header (adaptThinHeader), and at least one line after it
+ *  holds more than whitespace. */
+export function thinBodyProblem(body: string, origin: SkillAdaptOrigin = 'built-in'): ThinBodyProblem | null {
   const text = body.replace(/^\ufeff/, '').replace(LEADING_SPACE, '');
   const newline = text.indexOf('\n');
   const first = newline === -1 ? text : text.slice(0, newline);
-  if (first.replace(TRAILING_SPACE, '') !== ADAPT_THIN_HEADER) return 'missing_header';
+  if (first.replace(TRAILING_SPACE, '') !== adaptThinHeader(origin)) return 'missing_header';
   return newline !== -1 && NOT_SPACE.test(text.slice(newline + 1)) ? null : 'nothing_after_header';
 }

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { FactorySkillLayers } from '../../../shared/factory-contract';
-import { LAYERS } from '../factory/skills/skillLayerFixtures';
+import {
+  AUTH_PROJECT_ID, BILLING_PROJECT_ID, LAYERS, MANAGED, OPS_PROJECT_ID, TEAM,
+} from '../factory/skills/skillLayerFixtures';
 import { skillRowLayer, skillRowTitle, type SkillRowFields, type SkillRowLayer } from './skillRowLayer';
 
 /* LAYERS: a new Project gets the user's own feature and the organization's
@@ -64,5 +66,41 @@ describe('skillRowLayer with no answer, as while the read loads or when it is un
   it.each([own('feature'), builtIn('cowork-factory:feature'), builtIn('security'), builtIn('debug')])('keeps $label as before', (skill) => {
     expect(skillRowLayer(skill, null)).toEqual(asBefore);
     expect(skillRowTitle(skill, null)).toBe(skill.label);
+  });
+});
+
+describe("skillRowLayer for Factory's picked Project", () => {
+  const replacedByTeam: SkillRowLayer = { kind: 'team', project: 'auth', source: 'factory-skills' };
+
+  it.each<[string, SkillRowFields, string | null, SkillRowLayer]>([
+    ['the packaged built-in a team skill wins in auth', builtIn('cowork-factory:kickoff-ticket'), AUTH_PROJECT_ID, replacedByTeam],
+    ['the seeded built-in a team skill wins in auth', builtIn('kickoff-ticket'), AUTH_PROJECT_ID, replacedByTeam],
+    ["the built-in whose team skill billing can't read", builtIn('cowork-factory:kickoff-ticket'), BILLING_PROJECT_ID, label('Built-in')],
+    ["the built-in in a Project whose team sources can't be read", builtIn('cowork-factory:kickoff-ticket'), OPS_PROJECT_ID, label('Built-in')],
+    ['the built-in in a Project the read holds no answer for', builtIn('cowork-factory:kickoff-ticket'), 'no-such-project', label('Built-in')],
+    ['the built-in with no picked Project', builtIn('cowork-factory:kickoff-ticket'), null, label('Built-in')],
+    ['the built-in your limited copy wins in auth', builtIn('cowork-factory:review-own-pr'), AUTH_PROJECT_ID, label('Built-in')],
+    ['the packaged built-in your copy replaces everywhere', builtIn('cowork-factory:feature'), AUTH_PROJECT_ID, { kind: 'replaced', by: 'yours' }],
+    ["your own skill, which keeps its library label", own('review-own-pr'), AUTH_PROJECT_ID, label('Yours · auth and billing')],
+  ])('labels %s', (_, skill, projectId, expected) => {
+    expect(skillRowLayer(skill, LAYERS, projectId)).toEqual(expected);
+  });
+
+  it('gives no team line where the managed skill wins over the team skill', () => {
+    const auth = LAYERS.projects[0];
+    const layers: FactorySkillLayers = {
+      ...LAYERS,
+      projects: [{ ...auth, skills: { ...auth.skills, 'kickoff-ticket': { ...MANAGED, replaced: ['team', 'built_in'] } } }],
+    };
+    expect(skillRowLayer(builtIn('cowork-factory:kickoff-ticket'), layers, AUTH_PROJECT_ID)).toEqual(label('Built-in'));
+  });
+
+  it('gives no team line where the team skill wins a name no built-in holds', () => {
+    const auth = LAYERS.projects[0];
+    const layers: FactorySkillLayers = {
+      ...LAYERS,
+      projects: [{ ...auth, skills: { ...auth.skills, 'kickoff-ticket': { ...TEAM, replaced: [] } } }],
+    };
+    expect(skillRowLayer(builtIn('cowork-factory:kickoff-ticket'), layers, AUTH_PROJECT_ID)).toEqual(label('Built-in'));
   });
 });

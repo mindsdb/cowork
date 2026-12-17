@@ -2077,7 +2077,8 @@
       "yoursInProjects": "내 항목 · {projects}",
       "replacedByYours": "내 버전으로 대체됨",
       "replacedByManaged": "내 조직의 버전으로 대체됨",
-      "openYours": "내 버전 열기"
+      "openYours": "내 버전 열기",
+      "replacedByTeam": "{project}에서 {source}(으)로 대체됨"
     },
     "startLine": "{layer, select, yours {{agent}은(는) 내 {skill} 스킬을 실행합니다(기본 제공 버전 대체).} team {{agent}은(는) 팀의 {skill} 스킬을 실행합니다(기본 제공 버전 대체).} other {{agent}은(는) 내 조직의 {skill} 스킬을 실행합니다(기본 제공 버전 대체).}}",
     "readerSource": "{skill} · {label}"

@@ -9,6 +9,7 @@ import { useSkillLibrary } from '../../code/useSkillLibrary';
 import Ico from '../../components/Icons';
 import Button from '../../components/ui/Button';
 import Switch from '../../components/ui/Switch';
+import { shortRevision } from '../../lib/gitRevision';
 import { TEXT_SLOT, withTextSlot } from '../../lib/textSlot';
 import { answerFor, layerBadge, skillState } from '../skills/skillLayerLabels';
 import { readSkillSourceUpdate, type SkillSourceUpdateRead } from '../skills/skillLayersApi';
@@ -41,11 +42,6 @@ interface FactoryTeamSourcesProps extends TeamSourcesOptions {
      show. The dialog holds the set, because a skill opened in the reader
      unmounts this list, and its return checks nothing again. */
   readonly checked: Set<string>;
-}
-
-/* Git's short form of a revision, as the board and `git log --oneline` show it. */
-function shortRevision(revision: string): string {
-  return revision.slice(0, 7);
 }
 
 function reasonText(reason: unknown): string {

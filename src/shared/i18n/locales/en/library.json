@@ -281,13 +281,68 @@
       },
       "editorCopyHint": "This is the built-in's whole text. Change what you need.",
       "thinHeaderMissing": "The first line must stay as it was, so yours keeps getting the built-in's updates. Put it back to save.",
-      "thinNothingAfterHeader": "Write at least one change under the first line to save."
+      "thinNothingAfterHeader": "Write at least one change under the first line to save.",
+      "team": {
+        "thinHint": "Yours follows the team’s skill and lists only your changes, so their later fixes still reach it.",
+        "copyHint": "Yours holds the whole text. When the team’s skill changes, you see Update available and decide.",
+        "editorCopyHint": "This is the team skill’s whole text. Change what you need.",
+        "thinHeaderMissing": "The first line must stay as it was, so yours keeps getting the team’s updates. Put it back to save.",
+        "formUnavailable": "Start from theirs works only for a team skill that replaces a Factory skill. Choose Full copy instead."
+      }
     },
     "reset": {
       "action": "Reset to the built-in",
       "title": "Reset {name} to the built-in?",
       "message": "Your changes to {name} go, and the built-in's text comes back.",
       "confirm": "Reset"
+    },
+    "team": {
+      "chip": "Team",
+      "groupLabel": "Team skills from {source}",
+      "sourceUnavailable": "This source can’t be read: {error}",
+      "pickProject": "Pick a project in Factory to see its team skills here.",
+      "loadFailed": "Team skills couldn’t load: {error}",
+      "edit": "Edit",
+      "editLabel": "Edit {name}",
+      "status": {
+        "uncommitted": "{count, plural, one {Edits not committed (# file)} other {Edits not committed (# files)}}",
+        "updateAvailable": "Update available",
+        "agentsRun": "Agents keep running {revision}.",
+        "otherBranch": "The folder has {current} checked out. Apply takes commits on {branch} only.",
+        "detached": "The folder has no branch checked out. Apply takes commits on {branch} only.",
+        "openSettings": "Open Project settings",
+        "readFailed": "The folder’s status couldn’t be read: {error}",
+        "retry": "Retry"
+      },
+      "editor": {
+        "subtitle": "{source} · {folder}",
+        "files": "Files",
+        "fileLabel": "File",
+        "editorLabel": "Text of {file}",
+        "loading": "Loading…",
+        "save": "Save",
+        "close": "Close",
+        "retry": "Retry",
+        "notSaved": "Not saved: {reason}",
+        "changedOnDisk": "Changed on disk",
+        "changedOnDiskDetail": "{file} changed in the folder since you opened it. Your text stays here until you reload.",
+        "reload": "Reload",
+        "lostSave": "{file} in {skill} wasn’t saved: {reason}",
+        "discard": {
+          "title": "Discard your changes to {file}?",
+          "message": "They haven’t been saved.",
+          "confirm": "Discard"
+        }
+      },
+      "refusal": {
+        "skill_source_not_found": "This skill’s source is no longer in the Skills Library.",
+        "skill_item_not_found": "This skill is no longer in its source.",
+        "skill_source_not_folder": "This source comes from a Git URL, whose files can’t be edited here.",
+        "skill_folder_unavailable": "The source’s folder can’t be read: it moved, isn’t a Git working tree, or its history lacks the applied commit.",
+        "skill_file_not_listed": "This file isn’t one of the skill folder’s editable files.",
+        "skill_file_changed": "The file changed on disk since you opened it.",
+        "skill_file_invalid": "The text can’t be saved: it holds a NUL character or passes 512,000 bytes."
+      }
     }
   },
   "connections": {

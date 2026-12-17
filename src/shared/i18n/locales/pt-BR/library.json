@@ -281,13 +281,68 @@
       },
       "editorCopyHint": "Este é o texto inteiro da integrada. Altere o que precisar.",
       "thinHeaderMissing": "A primeira linha precisa ficar como estava, para que a sua continue recebendo as atualizações da integrada. Restaure-a para salvar.",
-      "thinNothingAfterHeader": "Escreva pelo menos uma alteração abaixo da primeira linha para salvar."
+      "thinNothingAfterHeader": "Escreva pelo menos uma alteração abaixo da primeira linha para salvar.",
+      "team": {
+        "thinHint": "A sua versão segue a skill da equipe e lista só as suas mudanças, então as correções posteriores dela continuam chegando.",
+        "copyHint": "A sua versão contém o texto inteiro. Quando a skill da equipe mudar, você verá “Atualização disponível” e decidirá.",
+        "editorCopyHint": "Este é o texto inteiro da skill da equipe. Mude o que precisar.",
+        "thinHeaderMissing": "A primeira linha precisa ficar como estava, para que a sua versão continue recebendo as atualizações da equipe. Restaure-a para salvar.",
+        "formUnavailable": "“Começar da deles” só está disponível para uma skill da equipe que substitui uma skill do Factory. Escolha “Cópia completa”."
+      }
     },
     "reset": {
       "action": "Restaurar a integrada",
       "title": "Restaurar {name} para a integrada?",
       "message": "Suas alterações em {name} são descartadas e o texto da integrada volta.",
       "confirm": "Restaurar"
+    },
+    "team": {
+      "chip": "Equipe",
+      "groupLabel": "Habilidades da equipe de {source}",
+      "sourceUnavailable": "Não é possível ler esta fonte: {error}",
+      "pickProject": "Escolha um projeto no Factory para ver aqui as habilidades da equipe dele.",
+      "loadFailed": "Não foi possível carregar as habilidades da equipe: {error}",
+      "edit": "Editar",
+      "editLabel": "Editar {name}",
+      "status": {
+        "uncommitted": "{count, plural, one {Alterações sem commit (# arquivo)} other {Alterações sem commit (# arquivos)}}",
+        "updateAvailable": "Atualização disponível",
+        "agentsRun": "Os agentes continuam executando {revision}.",
+        "otherBranch": "A pasta está com {current} em uso. Aplicar só pega commits de {branch}.",
+        "detached": "A pasta não está com nenhum branch em uso. Aplicar só pega commits de {branch}.",
+        "openSettings": "Abrir configurações do projeto",
+        "readFailed": "Não foi possível ler o status da pasta: {error}",
+        "retry": "Tentar de novo"
+      },
+      "editor": {
+        "subtitle": "{source} · {folder}",
+        "files": "Arquivos",
+        "fileLabel": "Arquivo",
+        "editorLabel": "Texto de {file}",
+        "loading": "Carregando…",
+        "save": "Salvar",
+        "close": "Fechar",
+        "retry": "Tentar de novo",
+        "notSaved": "Não salvo: {reason}",
+        "changedOnDisk": "Alterado no disco",
+        "changedOnDiskDetail": "{file} mudou na pasta desde que você o abriu. O seu texto fica aqui até você recarregar.",
+        "reload": "Recarregar",
+        "lostSave": "{file} em {skill} não foi salvo: {reason}",
+        "discard": {
+          "title": "Descartar suas alterações em {file}?",
+          "message": "Elas não foram salvas.",
+          "confirm": "Descartar"
+        }
+      },
+      "refusal": {
+        "skill_source_not_found": "A origem desta skill não está mais na biblioteca de skills.",
+        "skill_item_not_found": "Esta skill não está mais na origem dela.",
+        "skill_source_not_folder": "Esta origem vem de uma URL do Git, cujos arquivos não podem ser editados aqui.",
+        "skill_folder_unavailable": "Não é possível ler a pasta da origem: ela foi movida, não é uma árvore de trabalho do Git ou o histórico dela não tem o commit aplicado.",
+        "skill_file_not_listed": "Este arquivo não é um dos arquivos editáveis da pasta da skill.",
+        "skill_file_changed": "O arquivo mudou no disco desde que você o abriu.",
+        "skill_file_invalid": "Não é possível salvar o texto: ele contém um caractere NUL ou passa de 512.000 bytes."
+      }
     }
   },
   "connections": {

@@ -1,5 +1,5 @@
 import { cloneElement, isValidElement, useId } from 'react';
-import type { ReactElement, ReactNode } from 'react';
+import type { ReactElement, ReactNode, Ref } from 'react';
 import { cn } from '../../lib/cn';
 import { useTranslation } from '../../../lib/i18n';
 
@@ -110,9 +110,9 @@ export function Field({ label, help, error, required, optional, heading, htmlFor
 // Groups related fields under a heading one step above Field labels, after
 // shadcn's FieldSet/FieldLegend; the fieldset names the group for assistive
 // tech. min-w-0 undoes the fieldset's min-content width so rows can truncate.
-export function FieldSet({ legend, children }: { legend: ReactNode; children: ReactNode }) {
+export function FieldSet({ legend, children, ref }: { legend: ReactNode; children: ReactNode; ref?: Ref<HTMLFieldSetElement> }) {
   return (
-    <fieldset className="m-0 flex min-w-0 flex-col border-0 p-0">
+    <fieldset ref={ref} className="m-0 flex min-w-0 flex-col border-0 p-0">
       <legend className={cn('p-0', headingClass)}>{legend}</legend>
       {children}
     </fieldset>

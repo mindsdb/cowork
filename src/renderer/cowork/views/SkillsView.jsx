@@ -5,7 +5,7 @@ import { projectLabelByName } from '../lib/projectLabel';
 import Ico from '../components/Icons';
 import {
   PageHeader, FilterRow, SearchInput, SortPill, CollectionState,
-  ListGroup, ListItem, useCollectionShortcut,
+  ListGroup, ListItem, ListNotice, useCollectionShortcut,
 } from '../components/collection';
 import { Menu, Badge, Button, Field, Select, Tooltip } from '../components/ui';
 import { ConfirmModal } from '../components/ConfirmModal';
@@ -60,8 +60,21 @@ import i18n, { useTranslation } from '../../lib/i18n';
 import { useRequestedSkill } from '../factory/skills/skillsLibraryRequest';
 import { useSkillLayers } from '../factory/skills/useSkillLayers';
 import { useSkillDependenciesSupported } from '../factory/skills/skillDependencies';
-import { replacedByManagedLabel, replacedByYoursLabels } from '../factory/skills/skillLayerLabels';
+import {
+  isFactorySkillName, replacedByManagedLabel, replacedByTeamLabel, replacedByYoursLabels,
+} from '../factory/skills/skillLayerLabels';
+import { useOpenFactoryProjectSettingsIfMounted } from '../factory/projectSettings/FactoryProjectSettings';
 import { skillRowLayer, skillRowTitle } from './skillRowLayer';
+import { SkillScopeContext } from '../code/useSkillLibrary';
+import { shortRevision } from '../lib/gitRevision';
+import { useTeamSkills } from './useTeamSkills';
+import { searchTeamSkillGroups, teamSkillCount } from './teamSkillGroups';
+import { TeamSkillEditor } from './TeamSkillEditor';
+import { TeamSkillFolderLine } from './TeamSkillFolderLine';
+import { useSourceFolderStatus } from './useSourceFolderStatus';
+import { codingApi } from '../code/api';
+import { parseSkillContent } from '../code/skillContent';
+import { ADAPT_FORMS } from '../lib/skillAdaptContract';
 import { productName } from '../../lib/deploymentBrand';
 import { host } from '../../platform/host';
 
@@ -200,7 +213,8 @@ function ReplacedBuiltIn({ by, onOpenYours }) {
    organization's managed skill replaces shows muted, with "Replaced by
    yours" or "Replaced by your organization’s" in place of Built-in. Yours
    adds, when `onOpenYours` is set, an "Open yours" link that opens the
-   copy. */
+   copy. A built-in that a team skill replaces in Factory's picked Project
+   shows muted too, with "Replaced in auth by factory-skills". */
 function SkillRow({ skill, title, layer, onOpenYours = null, onClick, projects = [], capabilities = null, orgName = null, teams = [], actions = null, disabled = false, disabledForEveryone = false }) {
   const { t } = useTranslation('library');
   const age = relativeAge(skill.updatedAt);
@@ -220,12 +234,13 @@ function SkillRow({ skill, title, layer, onOpenYours = null, onClick, projects =
   const audience = orgSharingOn && !skill.isBuiltin ? skillAudienceChoice(skill, { teams }) : null;
   const reach = audience ? skillAccess(skill) : null;
   const alwaysOn = orgSharingOn && isSkillAlwaysOn(skill);
-  const replaced = layer.kind === 'replaced';
+  const replaced = layer.kind === 'replaced' || layer.kind === 'team';
   const layerLabel = layer.kind === 'label' ? layer.label : null;
   /* A replaced built-in shares its bare name with the skill that replaces
      it, so its name carries its "Replaced by" line too. */
-  const replacedLine = !replaced ? null
-    : layer.by === 'managed' ? replacedByManagedLabel() : replacedByYoursLabels().row;
+  const replacedLine = layer.kind === 'team' ? replacedByTeamLabel(layer.project, layer.source)
+    : layer.kind !== 'replaced' ? null
+      : layer.by === 'managed' ? replacedByManagedLabel() : replacedByYoursLabels().row;
   const hasBadges = disabled || disabledForEveryone || skill.isBuiltin || layerLabel || shared || alwaysOn || sharedBy;
   return (
     <ListItem
@@ -265,7 +280,8 @@ function SkillRow({ skill, title, layer, onOpenYours = null, onClick, projects =
           {disabledForEveryone
             ? <Badge variant="muted" size="sm">{t('skillDetail.disabledForEveryone')}</Badge>
             : disabled && <Badge variant="muted" size="sm">{t('skillDetail.disabled')}</Badge>}
-          {replaced ? <ReplacedBuiltIn by={layer.by} onOpenYours={onOpenYours} />
+          {layer.kind === 'team' ? <Badge variant="muted" size="sm">{replacedLine}</Badge>
+            : replaced ? <ReplacedBuiltIn by={layer.by} onOpenYours={onOpenYours} />
             : layerLabel ? <Badge variant="muted" size="sm">{layerLabel}</Badge>
               : skill.isBuiltin && <Badge variant="muted" size="sm">{t('skillDetail.builtIn')}</Badge>}
           {shared && <Badge variant="muted" size="sm">{t('share.shared')}</Badge>}
@@ -278,6 +294,65 @@ function SkillRow({ skill, title, layer, onOpenYours = null, onClick, projects =
         </div>
       )}
     </ListItem>
+  );
+}
+
+/* A team skill's row: tile, name with the Team chip, and one line of
+   description. It has no switch, since the Project settings switch a team
+   skill on or off for a Project. `action` is the row's Edit or Adapt
+   button, or null for none. */
+function TeamSkillRow({ item, action }) {
+  const { t } = useTranslation('library');
+  return (
+    <ListItem
+      as="article"
+      aria-label={item.name}
+      leading={<SkillTile />}
+      title={item.name}
+      badges={<Badge variant="muted" size="sm">{t('skills.team.chip')}</Badge>}
+      description={item.description || '—'}
+      actions={action ?? undefined}
+    />
+  );
+}
+
+/* One team source bound to Factory's picked Project: its name, branch and
+   short revision, then its team skills switched on there. A source whose
+   clone can't be read shows its error in place of rows. `sourceStatusLine`
+   is the line under the header that says what the source's folder holds
+   ("Edits not committed", "Update available"), which draws its own row,
+   or null for none;
+   `editOrAdaptAction(item, source)` gives each row's Edit or Adapt button,
+   or null. */
+function TeamSkillGroup({ group, sourceStatusLine = null, editOrAdaptAction }) {
+  const { t } = useTranslation('library');
+  const { source, items } = group;
+  const revision = source.current_revision ? shortRevision(source.current_revision) : null;
+  return (
+    <ListGroup
+      aria-label={t('skills.team.groupLabel', { source: source.name })}
+      title={(
+        <span className="inline-flex min-w-0 items-center gap-2">
+          <span className="inline-flex text-ink-4" aria-hidden="true">{Ico.link(14)}</span>
+          <span className="truncate">{source.name}</span>
+        </span>
+      )}
+      description={(
+        <span className="font-mono text-xs" data-testid="team-source-revision">
+          {revision ? `${source.branch} · ${revision}` : source.branch}
+        </span>
+      )}
+      meta={items.length > 0 ? <span data-testid="section-count">{items.length}</span> : undefined}
+    >
+      {sourceStatusLine}
+      {items.length > 0
+        ? items.map((item) => <TeamSkillRow key={item.id} item={item} action={editOrAdaptAction(item, source)} />)
+        : (
+          <ListNotice className="text-sm text-ink-3">
+            {t('skills.team.sourceUnavailable', { error: source.error ?? '' })}
+          </ListNotice>
+        )}
+    </ListGroup>
   );
 }
 
@@ -484,7 +559,22 @@ function CreateSkillDropdown({ onWrite, onUpload, onCowork }) {
   return <Menu trigger={trigger} items={items} align="end" width={220} />;
 }
 
-export default function SkillsView({ onCreateWithCowork, onTryInChat, factoryEnabled = false }) {
+/* Cowork's Skills page. `pickedProjectId` is Factory's picked Project, or
+   null for none; the page shows that Project's team skills. Its reads of
+   Code mode's skill library run in the account's skill scope
+   (`skillScopeKey`, App's codeSkillScopeKey); without one, or with the
+   signed-out key App passes while no account is signed in, the page reads
+   no team skill. */
+export default function SkillsView({ skillScopeKey = null, ...props }) {
+  const accountScope = skillScopeKey && skillScopeKey !== 'signed-out' ? skillScopeKey : null;
+  return (
+    <SkillScopeContext.Provider value={accountScope ?? 'signed-out'}>
+      <SkillsPage {...props} teamReadable={accountScope !== null} />
+    </SkillScopeContext.Provider>
+  );
+}
+
+function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, pickedProjectId = null, teamReadable }) {
   const { t } = useTranslation('library');
   const sortOptions = [
     { id: 'name',   label: t('skills.sort.name') },
@@ -500,6 +590,12 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat, factoryEna
   const { load: layersLoad, reload: reloadLayers } = useSkillLayers({ projectId: null, enabled: !host.isWeb });
   const factoryReferences = useSkillDependenciesSupported(factoryEnabled && !host.isWeb);
   const layers = layersLoad.status === 'ready' ? layersLoad.layers : null;
+  /* The team sources bound to Factory's picked Project. Web never reads
+     them, and a sidecar without the team skill folders marker answers
+     `off`, so the page keeps its look. */
+  const team = useTeamSkills({ projectId: pickedProjectId, enabled: teamReadable && !host.isWeb });
+  /* The Project whose answer decides a built-in's "Replaced in" line. */
+  const layerProjectId = team.status === 'ready' ? team.projectId : null;
   const [projects, setProjects]       = useState([]);
   const [selected, setSelected]       = useState(null);
   const [modalSkill, setModalSkill]   = useState(null); // null = closed, undefined = new, skill = edit
@@ -507,6 +603,13 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat, factoryEna
   // the editor adapts it in ('thin' | 'copy').
   const [adapting, setAdapting]       = useState(null);
   const [adaptForm, setAdaptForm]     = useState(null);
+  /* The team library item the editor adapts, or null for a built-in. */
+  const [adaptTeamItemId, setAdaptTeamItemId] = useState(null);
+  /* A Git URL source's team skill whose Adapt dialog is open, with the
+     forms it offers. */
+  const [teamAdapting, setTeamAdapting] = useState(null);
+  /* A folder source's team skill whose editor is open. */
+  const [editingTeamItem, setEditingTeamItem] = useState(null);
   // The adapted skill awaiting the "Reset to the built-in" confirmation.
   const [resetting, setResetting]     = useState(null);
   /* The label an adapt just saved under: once the editor has closed and the
@@ -896,6 +999,20 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat, factoryEna
   const closeModal = () => {
     setModalSkill(null);
     setAdaptForm(null);
+    setAdaptTeamItemId(null);
+  };
+  /* The team Adapt dialog's Continue: the editor opens on the team skill.
+     A full copy starts from the team's whole text as agents run it, read
+     from the source's clone at its applied revision; a failed read stays
+     in the dialog. */
+  const startTeamAdapt = async (form) => {
+    const item = teamAdapting?.item;
+    if (!item) return;
+    const declarative = form === 'copy' ? parseSkillContent((await codingApi.skillDocument(item.id)).content).body : '';
+    setTeamAdapting(null);
+    setAdaptTeamItemId(item.id);
+    setAdaptForm(form);
+    setModalSkill({ label: item.name, description: item.description || '', declarative });
   };
   const editsSelected = selected && !hidesOwnerActions(selected) && !canAdaptSkill(selected)
     && canUseSharedResource(selected, 'canEdit');
@@ -919,6 +1036,71 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat, factoryEna
     }
     return true;
   });
+
+  const teamGroups = team.status === 'ready' ? team.groups : [];
+  const shownTeamGroups = searchTeamSkillGroups(teamGroups, search.toLowerCase());
+  const teamTotal = teamSkillCount(teamGroups);
+  const teamShown = teamSkillCount(shownTeamGroups);
+  const total = (skills ?? []).length + teamTotal;
+  const shown = filtered.length + teamShown;
+  /* The folder sources' status, read for the groups the page shows. */
+  const folderSourceIds = teamGroups.filter((group) => group.source.kind === 'folder').map((group) => group.source.id);
+  const folderStatus = useSourceFolderStatus(folderSourceIds);
+  const openProjectSettings = useOpenFactoryProjectSettingsIfMounted();
+  /* Project settings at Skills, where Apply takes a commit. Once they
+     close, the page reads the library, the Project and the folders again. */
+  const openSkillSettings = openProjectSettings && team.status === 'ready' ? () => openProjectSettings(team.projectId, {
+    workspace: 'cowork',
+    section: 'skills',
+    onClose: () => {
+      team.retry();
+      folderStatus.refresh();
+    },
+  }) : null;
+  /* A team row's Edit button for a folder source, whose working tree Cowork
+     edits, or Adapt for a Git URL source. Adapt offers both forms for a
+     Factory skill's name and only Full copy for any other, and only Full
+     copy while the layer read that names Factory's skills hasn't answered.
+     A source that doesn't say its kind gets neither. */
+  const editOrAdaptAction = (item, source) => {
+    if (source.kind === 'folder') {
+      return (
+        <Button size="sm" variant="default" aria-label={t('skills.team.editLabel', { name: item.name })}
+          onClick={() => setEditingTeamItem(item)}>{t('skills.team.edit')}</Button>
+      );
+    }
+    if (source.kind !== 'git') return null;
+    const forms = layers !== null && isFactorySkillName(item.name, layers) ? ADAPT_FORMS : ['copy'];
+    return (
+      <Button size="sm" variant="default" aria-label={t('skills.adapt.title', { name: item.name })}
+        onClick={() => setTeamAdapting({ item, forms })}>{t('skills.adapt.button')}</Button>
+    );
+  };
+  const sourceStatusLine = (source) => (source.kind !== 'folder' ? null : (
+    <TeamSkillFolderLine
+      source={source}
+      read={folderStatus.reads.get(source.id)}
+      onOpenProjectSettings={openSkillSettings}
+      onRetry={folderStatus.refresh}
+    />
+  ));
+  /* The team groups, then the Built-in section after them. With no picked
+     Project, a line says to pick one in their place. */
+  const teamSection = team.status === 'noProject' ? (
+    <p className="m-0 px-1 font-body text-sm text-ink-3">{t('skills.team.pickProject')}</p>
+  ) : team.status === 'ready' ? (
+    <>
+      {team.error && <RetryAlert variant="warning" message={t('skills.team.loadFailed', { error: team.error })} onRetry={team.retry} />}
+      {shownTeamGroups.map((group) => (
+        <TeamSkillGroup
+          key={group.source.id}
+          group={group}
+          sourceStatusLine={sourceStatusLine(group.source)}
+          editOrAdaptAction={editOrAdaptAction}
+        />
+      ))}
+    </>
+  ) : null;
 
   // By the name each row shows, so a built-in sorts by its bare name.
   const sorted = [...filtered].sort((a, b) => {
@@ -950,7 +1132,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat, factoryEna
     return copy ? () => setSelected(copy) : null;
   };
   const skillRow = (skill) => {
-    const layer = skillRowLayer(skill, layers);
+    const layer = skillRowLayer(skill, layers, layerProjectId);
     return (
       <SkillRow
         key={skill.label}
@@ -1058,14 +1240,14 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat, factoryEna
             actions={<CreateSkillDropdown onWrite={startNew} onUpload={() => setUploadOpen(true)} onCowork={onCreateWithCowork} />}
           />
 
-          {(skills === null || skills.length > 0) && (
+          {(skills === null || total > 0) && (
             <FilterRow
               search={<SearchInput inputRef={searchRef} value={search} onChange={setSearch} placeholder={t('skills.searchPlaceholder')} />}
               sort={<SortPill value={sortBy} onChange={setSortBy} options={sortOptions} />}
-              counts={skills === null || skills.length === 0 ? null : (
+              counts={skills === null || total === 0 ? null : (
                 search.trim()
-                  ? t('skills.countFiltered', { shown: sorted.length, total: skills.length })
-                  : t('skills.count', { count: skills.length })
+                  ? t('skills.countFiltered', { shown, total })
+                  : t('skills.count', { count: total })
               )}
             />
           )}
@@ -1077,8 +1259,8 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat, factoryEna
           ) : (
             <CollectionState
               loading={skills === null || sharingStatus === LOAD_STATUS.LOADING}
-              total={(skills ?? []).length}
-              shown={sorted.length}
+              total={total}
+              shown={shown}
               query={search}
               onClear={() => setSearch('')}
               skeleton="group"
@@ -1095,11 +1277,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat, factoryEna
                 <div className={`${LIST_CLASS} flex flex-col gap-6`}>
                   {/* Only the sections that hold a skill; an empty list keeps
                       CollectionState's one empty state. */}
-                  {groupSkillsByOwner(sorted).map((group) => (group.id === 'builtin' ? (
-                    <BuiltinSection key={group.id} count={group.skills.length} open={builtinOpen} onToggle={toggleBuiltin}>
-                      {group.skills.map(skillRow)}
-                    </BuiltinSection>
-                  ) : (
+                  {groupSkillsByOwner(sorted).filter((group) => group.id !== 'builtin').map((group) => (
                     <ListGroup
                       key={group.id}
                       aria-label={group.title}
@@ -1108,11 +1286,18 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat, factoryEna
                     >
                       {group.skills.map(skillRow)}
                     </ListGroup>
-                  )))}
+                  ))}
+                  {teamSection}
+                  {builtinSkills.length > 0 && (
+                    <BuiltinSection count={builtinSkills.length} open={builtinOpen} onToggle={toggleBuiltin}>
+                      {builtinSkills.map(skillRow)}
+                    </BuiltinSection>
+                  )}
                 </div>
               ) : (
                 <div className={`${LIST_CLASS} flex flex-col gap-6`}>
                   {ownSkills.length > 0 && <ListGroup>{ownSkills.map(skillRow)}</ListGroup>}
+                  {teamSection}
                   {builtinSkills.length > 0 && (
                     <BuiltinSection count={builtinSkills.length} open={builtinOpen} onToggle={toggleBuiltin}>
                       {builtinSkills.map(skillRow)}
@@ -1156,6 +1341,14 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat, factoryEna
       {adapting && (
         <AdaptSkillDialog skill={adapting} onClose={() => setAdapting(null)} onContinue={startAdapt} />
       )}
+      {teamAdapting && (
+        <AdaptSkillDialog skill={{ label: teamAdapting.item.name }} origin="team" forms={teamAdapting.forms}
+          onClose={() => setTeamAdapting(null)} onContinue={startTeamAdapt} />
+      )}
+      {editingTeamItem && (
+        <TeamSkillEditor key={editingTeamItem.id} item={editingTeamItem} onClose={() => setEditingTeamItem(null)}
+          onLostSave={(message) => showToast(message)} />
+      )}
       <ResetSkillDialog
         skill={resetting}
         onClose={() => setResetting(null)}
@@ -1170,6 +1363,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat, factoryEna
         onPartialSave={() => { reloadLayers(); return reload({ afterCurrent: true }); }}
         initial={modalSkill ?? null}
         adapt={adaptForm}
+        adaptTeamItemId={adaptTeamItemId}
         factoryReferences={factoryReferences}
         // A saved adapt moves focus itself, to the Edit button above.
         finalFocus={() => focusEditFor.current === null}

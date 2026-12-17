@@ -2077,7 +2077,8 @@
       "yoursInProjects": "La vôtre · {projects}",
       "replacedByYours": "Remplacée par la vôtre",
       "replacedByManaged": "Remplacée par celle de votre organisation",
-      "openYours": "Ouvrir la vôtre"
+      "openYours": "Ouvrir la vôtre",
+      "replacedByTeam": "Remplacée dans {project} par {source}"
     },
     "startLine": "{layer, select, yours {{agent} exécute votre compétence {skill} (remplace la version intégrée).} team {{agent} exécute la compétence {skill} de l’équipe (remplace la version intégrée).} other {{agent} exécute la compétence {skill} de votre organisation (remplace la version intégrée).}}",
     "readerSource": "{skill} · {label}"

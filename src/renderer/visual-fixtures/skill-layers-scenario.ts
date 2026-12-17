@@ -37,7 +37,7 @@ const FETCHED = '8c04d7e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7';
 
 /* factory-skills after the check on open found an update. */
 export const FACTORY_SKILLS_SOURCE: SkillLibrarySource = {
-  id: 'src_3f9a1c2e', name: 'factory-skills', repository: 'https://github.com/northwind/factory-skills', branch: 'main',
+  id: 'src_3f9a1c2e', name: 'factory-skills', kind: 'git', repository: 'https://github.com/northwind/factory-skills', branch: 'main',
   current_revision: APPLIED, available_revision: FETCHED, update_available: true, last_checked_at: '2026-12-13T09:00:00Z',
   item_count: 2, enabled_project_count: 1, diff: ' kickoff-ticket/SKILL.md | 5 +++--', error: null,
 };
@@ -83,7 +83,7 @@ const RELEASE_NOTES_ITEM = teamItem('release-notes', 'Draft the release notes fr
 /* auth's saved switches: kickoff-ticket on, release-notes off. */
 export const AUTH_SKILL_SOURCES = [{ source_id: FACTORY_SKILLS_SOURCE.id, enabled_paths: [KICKOFF_ITEM.path] }];
 
-const LIBRARY: SkillLibraryPage = { sources: [FACTORY_SKILLS_SOURCE], items: [KICKOFF_ITEM, RELEASE_NOTES_ITEM] };
+export const LIBRARY: SkillLibraryPage = { sources: [FACTORY_SKILLS_SOURCE], items: [KICKOFF_ITEM, RELEASE_NOTES_ITEM] };
 
 const KICKOFF_DOCUMENT: SkillLibraryDocument = {
   item: KICKOFF_ITEM, files: [KICKOFF_ITEM.path], selected_path: KICKOFF_ITEM.path,

@@ -8748,7 +8748,11 @@ function AppCore() {
           />
         )}
 
-        {route === 'skills' && <SkillsView factoryEnabled={factoryModeEnabled} onCreateWithCowork={handleNavigateHomeWithPrefill} onTryInChat={handleNavigateHomeWithPrefill} />}
+        {/* The Skills page shows the team skills of Factory's picked project,
+            while Cowork can still run it, as Factory's own views take it. */}
+        {route === 'skills' && <SkillsView factoryEnabled={factoryModeEnabled} onCreateWithCowork={handleNavigateHomeWithPrefill} onTryInChat={handleNavigateHomeWithPrefill}
+          skillScopeKey={codeSkillScopeKey}
+          pickedProjectId={factoryPickedProjectId && canRunProjectId(factoryPickedProjectId) ? factoryPickedProjectId : null} />}
         {/* A link to Compare where it isn't offered: the operator picks every
             question's model (known from the build), or, once settings are in,
             offers none to choose from. */}

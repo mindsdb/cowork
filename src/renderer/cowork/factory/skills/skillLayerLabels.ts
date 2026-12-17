@@ -1,8 +1,9 @@
 /*
  * What the skill layer read (useSkillLayers) says about a Factory skill, in
  * words: a list's or a cell's label for the skill an agent gets, the Skills
- * library's label for the user's own copy, the packaged row's "Replaced by
- * yours" or "Replaced by your organization’s", the Start box's and the
+ * library's label for the user's own copy, the built-in row's "Replaced by
+ * yours", "Replaced by your organization’s" or "Replaced in auth by
+ * factory-skills", the Start box's and the
  * next-agent ask's lines, and the reader's
  * source line. Every message is a whole label or sentence in the factory
  * namespace's skillLayers group, and the agent's name is the one the Start
@@ -116,6 +117,35 @@ export function builtInReplacedByManaged(slug: string, layers: FactorySkillLayer
    action: the Skills library lists the managed skill beside it. */
 export function replacedByManagedLabel(): string {
   return t('skillLayers.library.replacedByManaged');
+}
+
+/* The Project and the team source when a team skill wins `slug` over the
+   built-in in `projectId`'s answer, so the built-in's row reads
+   replacedByTeamLabel()'s. Null when the read holds no answer for the
+   Project, or when another layer wins there, as the user's own copy or the
+   organization's managed skill does over a team skill. */
+export function builtInReplacedByTeam(
+  slug: string, layers: FactorySkillLayers, projectId: string,
+): { readonly project: string; readonly source: string } | null {
+  const answer = answerFor(layers, projectId);
+  const state = answer ? skillState(answer, slug) : null;
+  if (answer?.project_name == null || state?.state !== 'resolved' || state.layer !== 'team') return null;
+  return state.replaced.includes('built_in') ? { project: answer.project_name, source: state.source_name } : null;
+}
+
+/* Whether `slug` is a Factory skill's name (FACTORY_SKILL_SLUGS in
+   cowork-server's cowork/factory/starter_skills.py). Every answer names
+   every Factory skill, and the kinds' and agents' maps name theirs even
+   when an answer's team sources can't be read and its `skills` is empty. */
+export function isFactorySkillName(slug: string, layers: FactorySkillLayers): boolean {
+  return [layers.default, ...layers.projects].some((answer) => Object.hasOwn(answer.skills, slug))
+    || Object.values(layers.kinds).includes(slug) || Object.values(layers.agents).includes(slug);
+}
+
+/* The built-in's row line when builtInReplacedByTeam holds: "Replaced in
+   auth by factory-skills". */
+export function replacedByTeamLabel(project: string, source: string): string {
+  return t('skillLayers.library.replacedByTeam', { project, source });
 }
 
 /* The role skills a start line names, kind's skill first and then the

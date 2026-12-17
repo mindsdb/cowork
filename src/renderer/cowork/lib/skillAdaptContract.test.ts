@@ -1,7 +1,8 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import {
-  ADAPT_FORMS, ADAPT_THIN_HEADER, ADAPTATION_STATES, adaptStartBody, builtinSkillName, canAdaptSkill, FACTORY_PREFIX, thinBodyProblem,
+  ADAPT_FORM_UNAVAILABLE, ADAPT_FORMS, ADAPT_TEAM_THIN_HEADER, ADAPT_THIN_HEADER, ADAPTATION_STATES, adaptationOrigin,
+  adaptStartBody, adaptThinHeader, builtinSkillName, canAdaptSkill, FACTORY_PREFIX, thinBodyProblem,
 } from './skillAdaptContract';
 import type { SkillAdaptation, SkillAdaptForm, SkillAdaptRequest, SkillAdaptationState, SkillUpdate } from './skillsStore';
 
@@ -13,6 +14,21 @@ describe('the adapt contract', () => {
     expect(ADAPT_THIN_HEADER).toBe('Follow `replaced/built-in.md`, with these changes:');
   });
 
+  // A thin adaptation of a team's skill follows the team's SKILL.md, which Factory's bundle puts at replaced/team.md.
+  it("pins the team thin form's first line and the refusal of a thin form a team skill can't take", () => {
+    expect(ADAPT_TEAM_THIN_HEADER).toBe('Follow `replaced/team.md`, with these changes:');
+    expect(adaptThinHeader('team')).toBe(ADAPT_TEAM_THIN_HEADER);
+    expect(adaptThinHeader('built-in')).toBe(ADAPT_THIN_HEADER);
+    expect(ADAPT_FORM_UNAVAILABLE).toBe('adapt_form_unavailable');
+  });
+
+  it("reads what an adapted skill follows from its recorded origin", () => {
+    expect(adaptationOrigin(`team:src_3f9a1c2e@${'9'.repeat(40)}`)).toBe('team');
+    expect(adaptationOrigin(`built-in@${'2'.repeat(64)}`)).toBe('built-in');
+    expect(adaptationOrigin(null)).toBe('built-in');
+    expect(adaptationOrigin(undefined)).toBe('built-in');
+  });
+
   it('derives the form and state types from the lists the contract test compares', () => {
     expectTypeOf<SkillAdaptForm>().toEqualTypeOf<(typeof ADAPT_FORMS)[number]>();
     expectTypeOf<SkillAdaptationState>().toEqualTypeOf<(typeof ADAPTATION_STATES)[number]>();
@@ -22,13 +38,15 @@ describe('the adapt contract', () => {
     // A renamed or added field fails here before it fails the paired test.
     expectTypeOf<keyof SkillAdaptation>().toEqualTypeOf<'form' | 'state' | 'adaptedFrom' | 'current'>();
     expectTypeOf<keyof SkillUpdate>().toEqualTypeOf<'diff' | 'current'>();
-    expectTypeOf<keyof SkillAdaptRequest>().toEqualTypeOf<'form' | 'declarative' | 'factoryAgents' | 'factoryRequires'>();
+    expectTypeOf<keyof SkillAdaptRequest>().toEqualTypeOf<'form' | 'declarative' | 'factoryAgents' | 'factoryRequires' | 'teamItemId'>();
   });
 
   it('starts a thin body on the header line and a blank line, and a copy on the whole text', () => {
     expect(adaptStartBody('thin', { declarative: 'Whole text.' })).toBe(`${ADAPT_THIN_HEADER}\n\n`);
     expect(adaptStartBody('copy', { declarative: 'Whole text.' })).toBe('Whole text.');
     expect(adaptStartBody('copy', {})).toBe('');
+    expect(adaptStartBody('thin', { declarative: 'Whole text.' }, 'team')).toBe(`${ADAPT_TEAM_THIN_HEADER}\n\n`);
+    expect(adaptStartBody('copy', { declarative: 'Team text.' }, 'team')).toBe('Team text.');
   });
 
   it("names a packaged built-in without Factory's prefix, and leaves other labels alone", () => {
@@ -46,6 +64,13 @@ describe('the adapt contract', () => {
 });
 
 describe("cowork-server's thin rule", () => {
+  it("holds a team skill's thin body to the team header, and a built-in's to its own", () => {
+    expect(thinBodyProblem(`${ADAPT_TEAM_THIN_HEADER}\n- Skip the plan review.`, 'team')).toBeNull();
+    expect(thinBodyProblem(`${ADAPT_THIN_HEADER}\n- Skip the plan review.`, 'team')).toBe('missing_header');
+    expect(thinBodyProblem(`${ADAPT_TEAM_THIN_HEADER}\n- Skip the plan review.`)).toBe('missing_header');
+    expect(thinBodyProblem(`${ADAPT_TEAM_THIN_HEADER}\n  \n`, 'team')).toBe('nothing_after_header');
+  });
+
   it('takes a body that starts with the header and holds a change under it', () => {
     expect(thinBodyProblem(`${ADAPT_THIN_HEADER}\n\n- Skip the plan review.`)).toBeNull();
     expect(thinBodyProblem(`${ADAPT_THIN_HEADER}\n- Skip the plan review.\n`)).toBeNull();

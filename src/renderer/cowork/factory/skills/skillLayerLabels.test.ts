@@ -3,11 +3,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { FLOW_AGENTS, START_HARNESSES, WORK_KINDS, type SkillLayerState } from '../../../../shared/factory-contract';
 import { changeLocale } from '../../../lib/i18n';
 import {
-  AUTH_ANSWER, AUTH_PROJECT_ID, BILLING_ANSWER, BILLING_PROJECT_ID, BUILT_IN, DEFAULT_ANSWER, LAYERS, MANAGED, OPS_ANSWER,
+  AUTH_ANSWER, AUTH_PROJECT_ID, BILLING_ANSWER, BILLING_PROJECT_ID, BUILT_IN, DEFAULT_ANSWER, FACTORY_SKILL_SLUGS, LAYERS, MANAGED, OPS_ANSWER,
   OPS_PROJECT_ID, TEAM, TEAM_UNAVAILABLE, YOURS, YOURS_UNAVAILABLE, layersFor,
 } from './skillLayerFixtures';
 import {
-  answerFor, builtInReplacedByManaged, builtInReplacedByYours, factorySkillsReach, layerBadge,
+  answerFor, builtInReplacedByManaged, builtInReplacedByYours, factorySkillsReach, isFactorySkillName, layerBadge,
   layerOnlyBadge, libraryLabel, readerSourceLine,
   replacedByManagedLabel, replacedByYoursLabels, roleSkillNames, skillLines, skillState,
 } from './skillLayerLabels';
@@ -32,6 +32,22 @@ describe('answerFor and skillState', () => {
     expect(skillState(AUTH_ANSWER, 'constructor')).toBeNull();
     expect(skillState(AUTH_ANSWER, 'my-notes')).toBeNull();
     expect(skillState(OPS_ANSWER, 'kickoff-ticket')).toBeNull();
+  });
+});
+
+describe('isFactorySkillName', () => {
+  it("names every Factory skill and no other name", () => {
+    for (const slug of FACTORY_SKILL_SLUGS) expect(isFactorySkillName(slug, LAYERS)).toBe(true);
+    expect(isFactorySkillName('deploy-check', LAYERS)).toBe(false);
+    expect(isFactorySkillName('toString', LAYERS)).toBe(false);
+  });
+
+  it("names the kinds' and agents' skills when every answer's team sources can't be read", () => {
+    const unreadable = { ...DEFAULT_ANSWER, error: 'team_sources_unreadable' as const, skills: {} };
+    const layers = { ...LAYERS, default: unreadable, projects: [] };
+    expect(isFactorySkillName('kickoff-ticket', layers)).toBe(true);
+    expect(isFactorySkillName('feature', layers)).toBe(true);
+    expect(isFactorySkillName('deploy-check', layers)).toBe(false);
   });
 });
 

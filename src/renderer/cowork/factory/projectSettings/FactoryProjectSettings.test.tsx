@@ -512,6 +512,35 @@ describe('FactoryProjectSettingsProvider', { timeout: 20_000 }, () => {
     expect(within(skills).queryByRole('button', { name: 'Open Skills' })).toBeNull();
   });
 
+  it('scrolls its Skills group into view when a link opens it at Skills, and only then', async () => {
+    const scrollIntoView = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollIntoView;
+    onTestFinished(() => { Element.prototype.scrollIntoView = original; });
+    function SkillsLink() {
+      const openProjectSettings = useOpenFactoryProjectSettings();
+      return <>
+        <button type="button" onClick={() => openProjectSettings('alpha-id', { section: 'skills' })}>Apply in Project settings</button>
+        <button type="button" onClick={() => openProjectSettings('alpha-id')}>Project settings</button>
+      </>;
+    }
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectSettingsProvider {...sources}><SkillsLink /></FactoryProjectSettingsProvider>);
+
+    await user.click(screen.getByRole('button', { name: 'Project settings' }));
+    const plain = await screen.findByRole('dialog');
+    await within(plain).findByRole('group', { name: 'Skills' });
+    expect(scrollIntoView.mock.contexts.some((node) => (node as Element).matches?.('fieldset'))).toBe(false);
+    await user.click(within(plain).getAllByRole('button', { name: 'Cancel' }).at(-1)!);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await user.click(screen.getByRole('button', { name: 'Apply in Project settings' }));
+    const dialog = await screen.findByRole('dialog');
+    const skills = await within(dialog).findByRole('group', { name: 'Skills' });
+    await waitFor(() => expect(scrollIntoView.mock.contexts).toContain(skills));
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+  });
+
   it("opens a Team sources skill in Factory's reader, whose back link brings the project's settings back", async () => {
     const source: SkillLibrarySource = {
       id: 'src_1', name: 'factory-skills', repository: '/Users/me/factory-skills', branch: 'main',

@@ -2077,7 +2077,8 @@
       "yoursInProjects": "Tuya · {projects}",
       "replacedByYours": "Reemplazada por la tuya",
       "replacedByManaged": "Reemplazada por la de tu organización",
-      "openYours": "Abrir la tuya"
+      "openYours": "Abrir la tuya",
+      "replacedByTeam": "Reemplazada en {project} por {source}"
     },
     "startLine": "{layer, select, yours {{agent} ejecuta tu habilidad {skill} (reemplaza la integrada).} team {{agent} ejecuta la habilidad {skill} del equipo (reemplaza la integrada).} other {{agent} ejecuta la habilidad {skill} de tu organización (reemplaza la integrada).}}",
     "readerSource": "{skill} · {label}"

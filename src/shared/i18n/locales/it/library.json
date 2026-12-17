@@ -281,13 +281,68 @@
       },
       "editorCopyHint": "Questo è tutto il testo della versione integrata. Cambia ciò che ti serve.",
       "thinHeaderMissing": "La prima riga deve restare com’era, così la tua continua a ricevere gli aggiornamenti della versione integrata. Ripristinala per salvare.",
-      "thinNothingAfterHeader": "Scrivi almeno una modifica sotto la prima riga per salvare."
+      "thinNothingAfterHeader": "Scrivi almeno una modifica sotto la prima riga per salvare.",
+      "team": {
+        "thinHint": "La tua versione segue la skill del team ed elenca solo le tue modifiche, così le loro correzioni successive ti raggiungono ancora.",
+        "copyHint": "La tua versione contiene l’intero testo. Quando la skill del team cambia, vedi «Aggiornamento disponibile» e decidi tu.",
+        "editorCopyHint": "Questo è l’intero testo della skill del team. Cambia ciò che ti serve.",
+        "thinHeaderMissing": "La prima riga deve restare com’era, così la tua versione continua a ricevere gli aggiornamenti del team. Ripristinala per salvare.",
+        "formUnavailable": "«Parti dalla loro» è disponibile solo per una skill del team che sostituisce una skill di Factory. Scegli invece «Copia completa»."
+      }
     },
     "reset": {
       "action": "Ripristina la versione integrata",
       "title": "Ripristinare la versione integrata di {name}?",
       "message": "Le tue modifiche a {name} vanno perse e torna il testo della versione integrata.",
       "confirm": "Ripristina"
+    },
+    "team": {
+      "chip": "Team",
+      "groupLabel": "Competenze del team da {source}",
+      "sourceUnavailable": "Impossibile leggere questa fonte: {error}",
+      "pickProject": "Scegli un progetto in Factory per vedere qui le sue competenze del team.",
+      "loadFailed": "Impossibile caricare le competenze del team: {error}",
+      "edit": "Modifica",
+      "editLabel": "Modifica {name}",
+      "status": {
+        "uncommitted": "{count, plural, one {Modifiche non committate (# file)} other {Modifiche non committate (# file)}}",
+        "updateAvailable": "Aggiornamento disponibile",
+        "agentsRun": "Gli agenti continuano a eseguire {revision}.",
+        "otherBranch": "Nella cartella è attivo {current}. Applica prende solo i commit su {branch}.",
+        "detached": "Nella cartella non è attivo alcun branch. Applica prende solo i commit su {branch}.",
+        "openSettings": "Apri le impostazioni del progetto",
+        "readFailed": "Impossibile leggere lo stato della cartella: {error}",
+        "retry": "Riprova"
+      },
+      "editor": {
+        "subtitle": "{source} · {folder}",
+        "files": "File",
+        "fileLabel": "File",
+        "editorLabel": "Testo di {file}",
+        "loading": "Caricamento…",
+        "save": "Salva",
+        "close": "Chiudi",
+        "retry": "Riprova",
+        "notSaved": "Non salvato: {reason}",
+        "changedOnDisk": "Modificato sul disco",
+        "changedOnDiskDetail": "{file} è cambiato nella cartella da quando l’hai aperto. Il tuo testo resta qui finché non ricarichi.",
+        "reload": "Ricarica",
+        "lostSave": "{file} in {skill} non è stato salvato: {reason}",
+        "discard": {
+          "title": "Scartare le modifiche a {file}?",
+          "message": "Non sono state salvate.",
+          "confirm": "Scarta"
+        }
+      },
+      "refusal": {
+        "skill_source_not_found": "L’origine di questa skill non è più nella libreria delle skill.",
+        "skill_item_not_found": "Questa skill non è più nella sua origine.",
+        "skill_source_not_folder": "Questa origine proviene da un URL Git, i cui file non si possono modificare qui.",
+        "skill_folder_unavailable": "Impossibile leggere la cartella dell’origine: è stata spostata, non è un albero di lavoro Git o nella sua cronologia manca il commit applicato.",
+        "skill_file_not_listed": "Questo file non è tra i file modificabili della cartella della skill.",
+        "skill_file_changed": "Il file è cambiato sul disco da quando l’hai aperto.",
+        "skill_file_invalid": "Impossibile salvare il testo: contiene un carattere NUL o supera i 512.000 byte."
+      }
     }
   },
   "connections": {

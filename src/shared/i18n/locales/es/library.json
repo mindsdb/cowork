@@ -281,13 +281,68 @@
       },
       "editorCopyHint": "Este es el texto completo de la integrada. Cambia lo que necesites.",
       "thinHeaderMissing": "La primera línea debe quedar como estaba, para que la tuya siga recibiendo las actualizaciones de la integrada. Restáurala para guardar.",
-      "thinNothingAfterHeader": "Escribe al menos un cambio debajo de la primera línea para guardar."
+      "thinNothingAfterHeader": "Escribe al menos un cambio debajo de la primera línea para guardar.",
+      "team": {
+        "thinHint": "Tu versión sigue la skill del equipo y solo enumera tus cambios, así que sus correcciones posteriores te siguen llegando.",
+        "copyHint": "Tu versión contiene el texto completo. Cuando cambie la skill del equipo, verás «Actualización disponible» y decidirás.",
+        "editorCopyHint": "Este es el texto completo de la skill del equipo. Cambia lo que necesites.",
+        "thinHeaderMissing": "La primera línea debe quedar como estaba para que tu versión siga recibiendo las actualizaciones del equipo. Restáurala para guardar.",
+        "formUnavailable": "«Empezar desde la suya» solo está disponible para una skill del equipo que reemplaza una skill de Factory. Elige «Copia completa»."
+      }
     },
     "reset": {
       "action": "Restablecer la integrada",
       "title": "¿Restablecer {name} a la integrada?",
       "message": "Tus cambios en {name} se descartan y vuelve el texto de la integrada.",
       "confirm": "Restablecer"
+    },
+    "team": {
+      "chip": "Equipo",
+      "groupLabel": "Habilidades del equipo de {source}",
+      "sourceUnavailable": "No se puede leer esta fuente: {error}",
+      "pickProject": "Elige un proyecto en Factory para ver aquí sus habilidades del equipo.",
+      "loadFailed": "No se pudieron cargar las habilidades del equipo: {error}",
+      "edit": "Editar",
+      "editLabel": "Editar {name}",
+      "status": {
+        "uncommitted": "{count, plural, one {Cambios sin confirmar (# archivo)} other {Cambios sin confirmar (# archivos)}}",
+        "updateAvailable": "Actualización disponible",
+        "agentsRun": "Los agentes siguen ejecutando {revision}.",
+        "otherBranch": "La carpeta tiene {current} activa. Aplicar solo toma commits de {branch}.",
+        "detached": "La carpeta no tiene ninguna rama activa. Aplicar solo toma commits de {branch}.",
+        "openSettings": "Abrir la configuración del proyecto",
+        "readFailed": "No se pudo leer el estado de la carpeta: {error}",
+        "retry": "Reintentar"
+      },
+      "editor": {
+        "subtitle": "{source} · {folder}",
+        "files": "Archivos",
+        "fileLabel": "Archivo",
+        "editorLabel": "Texto de {file}",
+        "loading": "Cargando…",
+        "save": "Guardar",
+        "close": "Cerrar",
+        "retry": "Reintentar",
+        "notSaved": "No se guardó: {reason}",
+        "changedOnDisk": "Cambió en el disco",
+        "changedOnDiskDetail": "{file} cambió en la carpeta desde que lo abriste. Tu texto se queda aquí hasta que lo recargues.",
+        "reload": "Recargar",
+        "lostSave": "{file} en {skill} no se guardó: {reason}",
+        "discard": {
+          "title": "¿Descartar tus cambios en {file}?",
+          "message": "No se han guardado.",
+          "confirm": "Descartar"
+        }
+      },
+      "refusal": {
+        "skill_source_not_found": "La fuente de esta skill ya no está en la biblioteca de skills.",
+        "skill_item_not_found": "Esta skill ya no está en su fuente.",
+        "skill_source_not_folder": "Esta fuente viene de una URL de Git y sus archivos no se pueden editar aquí.",
+        "skill_folder_unavailable": "No se puede leer la carpeta de la fuente: se movió, no es un árbol de trabajo de Git o a su historial le falta el commit aplicado.",
+        "skill_file_not_listed": "Este archivo no es uno de los archivos editables de la carpeta de la skill.",
+        "skill_file_changed": "El archivo cambió en el disco desde que lo abriste.",
+        "skill_file_invalid": "El texto no se puede guardar: contiene un carácter NUL o supera los 512.000 bytes."
+      }
     }
   },
   "connections": {

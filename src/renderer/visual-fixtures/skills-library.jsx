@@ -7,7 +7,7 @@ import '../cowork/styles/tailwind.css';
 import Sidebar from '../cowork/components/Sidebar';
 import { ToastProvider } from '../cowork/components/ui/Toast';
 import SkillsView from '../cowork/views/SkillsView';
-import { AUTH, BILLING, skillLayerRoute } from './skill-layers-scenario';
+import { AUTH, AUTH_SKILL_SOURCES, BILLING, LIBRARY, skillLayerRoute } from './skill-layers-scenario';
 
 /* Cowork's Skills library with each Factory skill's layer, in the ENG-5314
    boards' scenario (skill-layers-scenario.ts): your own feature, which
@@ -15,7 +15,15 @@ import { AUTH, BILLING, skillLayerRoute } from './skill-layers-scenario';
    weekly-report of your own, and the Built-in section folded open with
    debug, review-own-pr and start-work, the packaged feature and
    kickoff-ticket your copies stand beside, and the organization's managed
-   security beside the packaged security it replaces. Open with
+   security beside the packaged security it replaces. Factory's picked
+   project is auth, so the page lists auth's team skills: factory-skills'
+   kickoff-ticket, which replaces the packaged kickoff-ticket there, with
+   Adapt, and platform-skills' deploy-check and release-check from a folder
+   on this computer, with Edit. ?folder= picks platform-skills' status line:
+   `clean` (none, the default), `uncommitted` (Edits not committed),
+   `update` (Update available), `branch` (the branch warning), `both` (all
+   three) or `failed` (a status read that failed). ?editor=open opens
+   deploy-check's editor on its SKILL.md. Open with
    `npm run dev:renderer` at /skills-library-fixture.html; ?theme=dark for
    the dark pass. F-SkillsLibrary-Layers draws it at 1440 by 1120. The HTML
    entry sets the desktop bridge, and this module answers every read. Saves
@@ -26,6 +34,8 @@ const parameters = new URLSearchParams(window.location.search);
 const theme = parameters.get('theme') === 'dark' ? 'dark' : 'light';
 // The Factory editor boards use the dark library at 1440 × 900 with ?theme=dark&scene=dependency-editor.
 const dependencyEditor = parameters.get('scene') === 'dependency-editor';
+const folderScene = parameters.get('folder') ?? 'clean';
+const editorOpen = parameters.get('editor') === 'open';
 document.body.dataset.theme = theme;
 document.body.dataset.skin = 'normal';
 /* The window's own background, as the app paints it behind its transparent shell (styles.css). */
@@ -76,11 +86,79 @@ const SKILLS = [
 ];
 const PROJECTS = [AUTH, BILLING];
 
-window.fetch = async (input) => {
+/* A folder source on this computer, beside the scenario's factory-skills. */
+const PLATFORM_SOURCE = {
+  id: 'src_7d21b0e4', name: 'platform-skills', kind: 'folder', repository: '/Users/me/src/platform-skills', branch: 'main',
+  current_revision: '5b7e0c94a1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6', available_revision: '5b7e0c94a1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6',
+  update_available: false, last_checked_at: '2026-12-13T09:00:00Z', item_count: 2, enabled_project_count: 1, diff: '', error: null,
+};
+const platformItem = (name, description) => ({
+  id: `${PLATFORM_SOURCE.id}:${name}/SKILL.md`, kind: 'skill', name, description, origin: 'team',
+  source_id: PLATFORM_SOURCE.id, source_name: PLATFORM_SOURCE.name, path: `${name}/SKILL.md`,
+  version: PLATFORM_SOURCE.current_revision, enabled: true, enabled_project_ids: [AUTH.id],
+});
+const PLATFORM_ITEMS = [
+  platformItem('deploy-check', 'Check a service’s health checks, rollout limits and alerts before it deploys.'),
+  platformItem('release-check', 'Confirm the changelog, the version and the migration notes before a release tag.'),
+];
+const TEAM_LIBRARY = { sources: [...LIBRARY.sources, PLATFORM_SOURCE], items: [...LIBRARY.items, ...PLATFORM_ITEMS] };
+/* platform-skills' folder as the folder status read answers it, for each ?folder= scene. */
+const FOLDER_STATUS = {
+  clean: {},
+  uncommitted: { uncommitted: ['deploy-check/SKILL.md', 'deploy-check/references/rollout.md'], uncommitted_count: 2 },
+  update: { unapplied_commit: true },
+  branch: { branch: 'notes/rollout-limits', on_source_branch: false },
+  both: {
+    branch: 'notes/rollout-limits', on_source_branch: false, unapplied_commit: true,
+    uncommitted: ['deploy-check/SKILL.md'], uncommitted_count: 1,
+  },
+};
+const folderStatus = () => ({
+  source_id: PLATFORM_SOURCE.id, branch: 'main', on_source_branch: true, uncommitted: [], uncommitted_count: 0,
+  unapplied_commit: false, ...FOLDER_STATUS[folderScene],
+});
+/* deploy-check's folder in the working tree, as the team skill folder read answers it. */
+const DEPLOY_CHECK_FILES = {
+  'SKILL.md': [
+    '---', 'name: deploy-check', 'description: Check a service’s health checks, rollout limits and alerts before it deploys.', '---',
+    '', '# Deploy check', '', 'Before a deploy goes out, confirm each of these:', '',
+    '1. The service’s health check answers on its readiness path.',
+    '2. The rollout keeps at most 25% of pods unavailable. See `references/rollout.md`.',
+    '3. An alert pages the owning team when the error rate passes 2% for 5 minutes.', '',
+  ].join('\n'),
+  'references/rollout.md': '# Rollout limits\n\n- maxUnavailable: 25%\n- maxSurge: 1\n',
+};
+const fileSha = (path, content) => [...`${path}:${content.length}`].map((c) => c.charCodeAt(0).toString(16)).join('').padEnd(64, '0').slice(0, 64);
+const deployCheckDocument = (path = 'SKILL.md', content = DEPLOY_CHECK_FILES[path]) => ({
+  item_id: PLATFORM_ITEMS[0].id, source_id: PLATFORM_SOURCE.id, skill_path: 'deploy-check',
+  files: Object.entries(DEPLOY_CHECK_FILES).map(([file, text]) => ({ path: file, size: text.length, sha256: fileSha(file, text) })),
+  selected_path: path, content, sha256: fileSha(path, content),
+});
+
+/* auth's Project, as Code mode's Project read answers it: its switched-on team skills. */
+const AUTH_PROJECT = {
+  id: AUTH.id, name: AUTH.name,
+  skill_sources: [...AUTH_SKILL_SOURCES, { source_id: PLATFORM_SOURCE.id, enabled_paths: PLATFORM_ITEMS.map((item) => item.path) }],
+};
+
+window.fetch = async (input, init) => {
   const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, location.href);
   const path = url.pathname.replace(/\/$/, '');
+  if (path.endsWith(`/coding/skills/sources/${PLATFORM_SOURCE.id}/folder`) && folderScene === 'failed') {
+    return Response.json({ detail: 'The folder /Users/me/src/platform-skills is gone.' }, {
+      status: 409, headers: { 'X-MindsHub-Error-Code': 'skill_folder_unavailable' },
+    });
+  }
+  if (path.endsWith('/coding/skills/library/folder') && init?.method === 'PUT') {
+    const write = JSON.parse(String(init.body));
+    return Response.json(deployCheckDocument(write.path, write.content));
+  }
   const scenario = skillLayerRoute(url);
-  const body = scenario !== undefined ? scenario
+  const body = path.endsWith(`/coding/skills/sources/${PLATFORM_SOURCE.id}/folder`) ? folderStatus()
+    : path.endsWith('/coding/skills/library/folder') ? deployCheckDocument(url.searchParams.get('path') ?? 'SKILL.md')
+    : path.endsWith('/coding/skills/library') ? TEAM_LIBRARY
+    : path.endsWith(`/coding/projects/${AUTH.id}`) ? AUTH_PROJECT
+    : scenario !== undefined ? scenario
     : path.endsWith('/skills') ? { skills: SKILLS, canShare: false }
       : path.endsWith('/skills/sharing-capabilities') ? { enabled: false }
         : path.endsWith('/hub/teams') ? { reachable: true, teams: [] }
@@ -90,6 +168,17 @@ window.fetch = async (input) => {
     ? new Response('{}', { status: 404, headers: { 'Content-Type': 'application/json' } })
     : Response.json(body);
 };
+
+/* ?editor=open clicks deploy-check's Edit once the page draws it. */
+if (editorOpen) {
+  const opener = new MutationObserver(() => {
+    const edit = document.querySelector('button[aria-label="Edit deploy-check"]');
+    if (!edit) return;
+    opener.disconnect();
+    edit.click();
+  });
+  opener.observe(document.body, { childList: true, subtree: true });
+}
 
 /* Three recent tasks in the side bar, as the board's Cowork shell lists them. */
 const TASKS = ['Summarize the Q4 pipeline review', 'Draft the onboarding email', 'Compare vector database options']
@@ -102,7 +191,8 @@ createRoot(document.getElementById('root')).render(
         <Sidebar tasks={TASKS} onNavigate={() => {}} activeRoute="skills" showWorkspaceSwitch showFactory factoryDot
           activeWorkspace="cowork" onWorkspaceChange={() => {}} showCompare serverOnline onToggleCollapsed={() => {}} />
         <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-          <SkillsView factoryEnabled={dependencyEditor} onCreateWithCowork={() => {}} onTryInChat={() => {}} />
+          <SkillsView factoryEnabled={dependencyEditor} onCreateWithCowork={() => {}} onTryInChat={() => {}}
+            skillScopeKey="fixture" pickedProjectId={AUTH.id} />
         </main>
       </div>
     </ToastProvider>

@@ -160445,6 +160445,40 @@
       "text": "6a112df96f1a"
     }
   },
+  "factory:skillLayers.library.replacedByTeam": {
+    "de": {
+      "from": "f374395d8436",
+      "text": "10ea67b14a50"
+    },
+    "es": {
+      "from": "f374395d8436",
+      "text": "4c52a1923351"
+    },
+    "fr": {
+      "from": "f374395d8436",
+      "text": "9c6c5baa7d18"
+    },
+    "it": {
+      "from": "f374395d8436",
+      "text": "f67aaa8d9107"
+    },
+    "ja": {
+      "from": "f374395d8436",
+      "text": "6e377c2cd8a2"
+    },
+    "ko": {
+      "from": "f374395d8436",
+      "text": "c2c97cfb35f1"
+    },
+    "pt-BR": {
+      "from": "f374395d8436",
+      "text": "47749c6a5bf9"
+    },
+    "zh-CN": {
+      "from": "f374395d8436",
+      "text": "c4f80f4f6e0c"
+    }
+  },
   "factory:skillLayers.library.replacedByYours": {
     "de": {
       "from": "b0bede961026",
@@ -242759,6 +242793,176 @@
       "text": "16d7927e8281"
     }
   },
+  "library:skills.adapt.team.copyHint": {
+    "de": {
+      "from": "f65f323fa5a8",
+      "text": "9147fc909e06"
+    },
+    "es": {
+      "from": "f65f323fa5a8",
+      "text": "824b6d827273"
+    },
+    "fr": {
+      "from": "f65f323fa5a8",
+      "text": "5a828c0fce3c"
+    },
+    "it": {
+      "from": "f65f323fa5a8",
+      "text": "b85408292f39"
+    },
+    "ja": {
+      "from": "f65f323fa5a8",
+      "text": "b4224ac39f87"
+    },
+    "ko": {
+      "from": "f65f323fa5a8",
+      "text": "03c7dbc95a3b"
+    },
+    "pt-BR": {
+      "from": "f65f323fa5a8",
+      "text": "643d678acc9d"
+    },
+    "zh-CN": {
+      "from": "f65f323fa5a8",
+      "text": "1eec07c93042"
+    }
+  },
+  "library:skills.adapt.team.editorCopyHint": {
+    "de": {
+      "from": "0011f46a06df",
+      "text": "1fa3b83c1438"
+    },
+    "es": {
+      "from": "0011f46a06df",
+      "text": "7be910bb6235"
+    },
+    "fr": {
+      "from": "0011f46a06df",
+      "text": "f0617adef797"
+    },
+    "it": {
+      "from": "0011f46a06df",
+      "text": "53451fe051ef"
+    },
+    "ja": {
+      "from": "0011f46a06df",
+      "text": "c56426cffe84"
+    },
+    "ko": {
+      "from": "0011f46a06df",
+      "text": "bc5ee29c6b41"
+    },
+    "pt-BR": {
+      "from": "0011f46a06df",
+      "text": "e664d62c7d76"
+    },
+    "zh-CN": {
+      "from": "0011f46a06df",
+      "text": "f4e41ae882cc"
+    }
+  },
+  "library:skills.adapt.team.formUnavailable": {
+    "de": {
+      "from": "d3e2602fc2f1",
+      "text": "c13bd03b00a9"
+    },
+    "es": {
+      "from": "d3e2602fc2f1",
+      "text": "b2b8638a40c4"
+    },
+    "fr": {
+      "from": "d3e2602fc2f1",
+      "text": "2f2ba0a0994b"
+    },
+    "it": {
+      "from": "d3e2602fc2f1",
+      "text": "03357524401c"
+    },
+    "ja": {
+      "from": "d3e2602fc2f1",
+      "text": "96bd7ea9141c"
+    },
+    "ko": {
+      "from": "d3e2602fc2f1",
+      "text": "d69419db88fb"
+    },
+    "pt-BR": {
+      "from": "d3e2602fc2f1",
+      "text": "9664cd7126e7"
+    },
+    "zh-CN": {
+      "from": "d3e2602fc2f1",
+      "text": "56fff1ef9986"
+    }
+  },
+  "library:skills.adapt.team.thinHeaderMissing": {
+    "de": {
+      "from": "fb80fb3011fe",
+      "text": "a249e3c535ea"
+    },
+    "es": {
+      "from": "fb80fb3011fe",
+      "text": "ed40f22cee31"
+    },
+    "fr": {
+      "from": "fb80fb3011fe",
+      "text": "3b08e012cb71"
+    },
+    "it": {
+      "from": "fb80fb3011fe",
+      "text": "ae4568282864"
+    },
+    "ja": {
+      "from": "fb80fb3011fe",
+      "text": "5f4be81f07a4"
+    },
+    "ko": {
+      "from": "fb80fb3011fe",
+      "text": "266932c97cbd"
+    },
+    "pt-BR": {
+      "from": "fb80fb3011fe",
+      "text": "d4e9662ff73b"
+    },
+    "zh-CN": {
+      "from": "fb80fb3011fe",
+      "text": "963bf5631b3e"
+    }
+  },
+  "library:skills.adapt.team.thinHint": {
+    "de": {
+      "from": "b71dac8227b2",
+      "text": "d1f46142f87e"
+    },
+    "es": {
+      "from": "b71dac8227b2",
+      "text": "78ff0de2cbc8"
+    },
+    "fr": {
+      "from": "b71dac8227b2",
+      "text": "395d13bf04fa"
+    },
+    "it": {
+      "from": "b71dac8227b2",
+      "text": "b4bad8e88bb9"
+    },
+    "ja": {
+      "from": "b71dac8227b2",
+      "text": "658719d065d2"
+    },
+    "ko": {
+      "from": "b71dac8227b2",
+      "text": "9ed27d989700"
+    },
+    "pt-BR": {
+      "from": "b71dac8227b2",
+      "text": "9eb7c3bd3273"
+    },
+    "zh-CN": {
+      "from": "b71dac8227b2",
+      "text": "48834e550219"
+    }
+  },
   "library:skills.adapt.thin": {
     "de": {
       "from": "79c025c2b7f3",
@@ -244729,6 +244933,1298 @@
     "zh-CN": {
       "from": "4e7c6a2a2754",
       "text": "b6e0e2c5266d"
+    }
+  },
+  "library:skills.team.chip": {
+    "de": {
+      "from": "5985039f106d",
+      "text": "5985039f106d"
+    },
+    "es": {
+      "from": "5985039f106d",
+      "text": "c29446754ae1"
+    },
+    "fr": {
+      "from": "5985039f106d",
+      "text": "4af42e8cb4ec"
+    },
+    "it": {
+      "from": "5985039f106d",
+      "text": "5985039f106d"
+    },
+    "ja": {
+      "from": "5985039f106d",
+      "text": "ed4584cbfce6"
+    },
+    "ko": {
+      "from": "5985039f106d",
+      "text": "321639b7ad86"
+    },
+    "pt-BR": {
+      "from": "5985039f106d",
+      "text": "de0f239ec427"
+    },
+    "zh-CN": {
+      "from": "5985039f106d",
+      "text": "acdf17f4e9c4"
+    }
+  },
+  "library:skills.team.edit": {
+    "de": {
+      "from": "464c4ffd019e",
+      "text": "84e45ee73411"
+    },
+    "es": {
+      "from": "464c4ffd019e",
+      "text": "2eba946b2e1e"
+    },
+    "fr": {
+      "from": "464c4ffd019e",
+      "text": "42e37604b638"
+    },
+    "it": {
+      "from": "464c4ffd019e",
+      "text": "49e493ba9d9c"
+    },
+    "ja": {
+      "from": "464c4ffd019e",
+      "text": "11f9049ddab5"
+    },
+    "ko": {
+      "from": "464c4ffd019e",
+      "text": "87b0acef85a7"
+    },
+    "pt-BR": {
+      "from": "464c4ffd019e",
+      "text": "2eba946b2e1e"
+    },
+    "zh-CN": {
+      "from": "464c4ffd019e",
+      "text": "051836569928"
+    }
+  },
+  "library:skills.team.editLabel": {
+    "de": {
+      "from": "2313fe21ea84",
+      "text": "7f7bb6b7ad6b"
+    },
+    "es": {
+      "from": "2313fe21ea84",
+      "text": "8c7a59f0b604"
+    },
+    "fr": {
+      "from": "2313fe21ea84",
+      "text": "ac9c9ab86260"
+    },
+    "it": {
+      "from": "2313fe21ea84",
+      "text": "c2bcc68ac22a"
+    },
+    "ja": {
+      "from": "2313fe21ea84",
+      "text": "841f6d78e50b"
+    },
+    "ko": {
+      "from": "2313fe21ea84",
+      "text": "0d4c2ed0df33"
+    },
+    "pt-BR": {
+      "from": "2313fe21ea84",
+      "text": "8c7a59f0b604"
+    },
+    "zh-CN": {
+      "from": "2313fe21ea84",
+      "text": "87a97cd2b5c0"
+    }
+  },
+  "library:skills.team.editor.changedOnDisk": {
+    "de": {
+      "from": "e2905212a538",
+      "text": "53f16e936299"
+    },
+    "es": {
+      "from": "e2905212a538",
+      "text": "aa112c128616"
+    },
+    "fr": {
+      "from": "e2905212a538",
+      "text": "74be34e1befa"
+    },
+    "it": {
+      "from": "e2905212a538",
+      "text": "9da4ff45adfe"
+    },
+    "ja": {
+      "from": "e2905212a538",
+      "text": "447ca4f34ddf"
+    },
+    "ko": {
+      "from": "e2905212a538",
+      "text": "57e2155034f0"
+    },
+    "pt-BR": {
+      "from": "e2905212a538",
+      "text": "cf2e67194b6f"
+    },
+    "zh-CN": {
+      "from": "e2905212a538",
+      "text": "54b21404034a"
+    }
+  },
+  "library:skills.team.editor.changedOnDiskDetail": {
+    "de": {
+      "from": "a6d1195341e3",
+      "text": "d52b4998ab0b"
+    },
+    "es": {
+      "from": "a6d1195341e3",
+      "text": "9d6dd3b297e8"
+    },
+    "fr": {
+      "from": "a6d1195341e3",
+      "text": "f9278691b4fd"
+    },
+    "it": {
+      "from": "a6d1195341e3",
+      "text": "4f74b37d1359"
+    },
+    "ja": {
+      "from": "a6d1195341e3",
+      "text": "a66c2e92727c"
+    },
+    "ko": {
+      "from": "a6d1195341e3",
+      "text": "97c0d3296cb2"
+    },
+    "pt-BR": {
+      "from": "a6d1195341e3",
+      "text": "7ef8c26ad872"
+    },
+    "zh-CN": {
+      "from": "a6d1195341e3",
+      "text": "a75881bbefdd"
+    }
+  },
+  "library:skills.team.editor.close": {
+    "de": {
+      "from": "7d9eb7acb13e",
+      "text": "b808f6e97075"
+    },
+    "es": {
+      "from": "7d9eb7acb13e",
+      "text": "aeccae342e4b"
+    },
+    "fr": {
+      "from": "7d9eb7acb13e",
+      "text": "711e5f2e198d"
+    },
+    "it": {
+      "from": "7d9eb7acb13e",
+      "text": "32d4079b315b"
+    },
+    "ja": {
+      "from": "7d9eb7acb13e",
+      "text": "f6c244f98893"
+    },
+    "ko": {
+      "from": "7d9eb7acb13e",
+      "text": "1e8c10206f5b"
+    },
+    "pt-BR": {
+      "from": "7d9eb7acb13e",
+      "text": "0f2bd88ef0ac"
+    },
+    "zh-CN": {
+      "from": "7d9eb7acb13e",
+      "text": "3fd47edce45b"
+    }
+  },
+  "library:skills.team.editor.discard.confirm": {
+    "de": {
+      "from": "eb1a70e39274",
+      "text": "594ca889c442"
+    },
+    "es": {
+      "from": "eb1a70e39274",
+      "text": "1a878a55c594"
+    },
+    "fr": {
+      "from": "eb1a70e39274",
+      "text": "f488c800e762"
+    },
+    "it": {
+      "from": "eb1a70e39274",
+      "text": "8386702d2ee2"
+    },
+    "ja": {
+      "from": "eb1a70e39274",
+      "text": "8fbf15d93b75"
+    },
+    "ko": {
+      "from": "eb1a70e39274",
+      "text": "a5808fd95afc"
+    },
+    "pt-BR": {
+      "from": "eb1a70e39274",
+      "text": "1a878a55c594"
+    },
+    "zh-CN": {
+      "from": "eb1a70e39274",
+      "text": "e7f51b070eff"
+    }
+  },
+  "library:skills.team.editor.discard.message": {
+    "de": {
+      "from": "bd40a71a8a0b",
+      "text": "01c7a7b8451d"
+    },
+    "es": {
+      "from": "bd40a71a8a0b",
+      "text": "2ad4f6cbe42f"
+    },
+    "fr": {
+      "from": "bd40a71a8a0b",
+      "text": "a66eae02260f"
+    },
+    "it": {
+      "from": "bd40a71a8a0b",
+      "text": "c61733fa44b5"
+    },
+    "ja": {
+      "from": "bd40a71a8a0b",
+      "text": "baa7d6a1b46c"
+    },
+    "ko": {
+      "from": "bd40a71a8a0b",
+      "text": "dfa138aa4ef0"
+    },
+    "pt-BR": {
+      "from": "bd40a71a8a0b",
+      "text": "68b4398dae41"
+    },
+    "zh-CN": {
+      "from": "bd40a71a8a0b",
+      "text": "a391d776f924"
+    }
+  },
+  "library:skills.team.editor.discard.title": {
+    "de": {
+      "from": "e494faa5cfbd",
+      "text": "6e357fb1e087"
+    },
+    "es": {
+      "from": "e494faa5cfbd",
+      "text": "cb4375d86afd"
+    },
+    "fr": {
+      "from": "e494faa5cfbd",
+      "text": "175f2458bb08"
+    },
+    "it": {
+      "from": "e494faa5cfbd",
+      "text": "1d953e165a70"
+    },
+    "ja": {
+      "from": "e494faa5cfbd",
+      "text": "1d74e6e985f4"
+    },
+    "ko": {
+      "from": "e494faa5cfbd",
+      "text": "673e80e9f027"
+    },
+    "pt-BR": {
+      "from": "e494faa5cfbd",
+      "text": "34b5af82bfe3"
+    },
+    "zh-CN": {
+      "from": "e494faa5cfbd",
+      "text": "2688a7da4a6c"
+    }
+  },
+  "library:skills.team.editor.editorLabel": {
+    "de": {
+      "from": "2b31f4f1fbfc",
+      "text": "b499d6fd4f57"
+    },
+    "es": {
+      "from": "2b31f4f1fbfc",
+      "text": "14bc81148364"
+    },
+    "fr": {
+      "from": "2b31f4f1fbfc",
+      "text": "d3623609827c"
+    },
+    "it": {
+      "from": "2b31f4f1fbfc",
+      "text": "4b9203a33112"
+    },
+    "ja": {
+      "from": "2b31f4f1fbfc",
+      "text": "831f728cf16a"
+    },
+    "ko": {
+      "from": "2b31f4f1fbfc",
+      "text": "752ef8b380f4"
+    },
+    "pt-BR": {
+      "from": "2b31f4f1fbfc",
+      "text": "14bc81148364"
+    },
+    "zh-CN": {
+      "from": "2b31f4f1fbfc",
+      "text": "233020778c53"
+    }
+  },
+  "library:skills.team.editor.fileLabel": {
+    "de": {
+      "from": "50009ce1da4d",
+      "text": "e9028a569297"
+    },
+    "es": {
+      "from": "50009ce1da4d",
+      "text": "75d6b4579e1d"
+    },
+    "fr": {
+      "from": "50009ce1da4d",
+      "text": "07ceb51d3a38"
+    },
+    "it": {
+      "from": "50009ce1da4d",
+      "text": "50009ce1da4d"
+    },
+    "ja": {
+      "from": "50009ce1da4d",
+      "text": "2b39ec3da17e"
+    },
+    "ko": {
+      "from": "50009ce1da4d",
+      "text": "0c8354d0e51a"
+    },
+    "pt-BR": {
+      "from": "50009ce1da4d",
+      "text": "ba8a452f2f83"
+    },
+    "zh-CN": {
+      "from": "50009ce1da4d",
+      "text": "39932f24fe11"
+    }
+  },
+  "library:skills.team.editor.files": {
+    "de": {
+      "from": "abc7e9892806",
+      "text": "09cce161bf4c"
+    },
+    "es": {
+      "from": "abc7e9892806",
+      "text": "f7b3eac1cf97"
+    },
+    "fr": {
+      "from": "abc7e9892806",
+      "text": "c7c15a8a6469"
+    },
+    "it": {
+      "from": "abc7e9892806",
+      "text": "50009ce1da4d"
+    },
+    "ja": {
+      "from": "abc7e9892806",
+      "text": "2b39ec3da17e"
+    },
+    "ko": {
+      "from": "abc7e9892806",
+      "text": "0c8354d0e51a"
+    },
+    "pt-BR": {
+      "from": "abc7e9892806",
+      "text": "c11445cb4fe1"
+    },
+    "zh-CN": {
+      "from": "abc7e9892806",
+      "text": "39932f24fe11"
+    }
+  },
+  "library:skills.team.editor.loading": {
+    "de": {
+      "from": "ba3bbbe10d8b",
+      "text": "976723893920"
+    },
+    "es": {
+      "from": "ba3bbbe10d8b",
+      "text": "205443ee8856"
+    },
+    "fr": {
+      "from": "ba3bbbe10d8b",
+      "text": "66474911d953"
+    },
+    "it": {
+      "from": "ba3bbbe10d8b",
+      "text": "fda05aaadb2c"
+    },
+    "ja": {
+      "from": "ba3bbbe10d8b",
+      "text": "6dc96d99ab72"
+    },
+    "ko": {
+      "from": "ba3bbbe10d8b",
+      "text": "8bf609c884ca"
+    },
+    "pt-BR": {
+      "from": "ba3bbbe10d8b",
+      "text": "6cc1bbba0f84"
+    },
+    "zh-CN": {
+      "from": "ba3bbbe10d8b",
+      "text": "21bd738e0d71"
+    }
+  },
+  "library:skills.team.editor.lostSave": {
+    "de": {
+      "from": "489f09679228",
+      "text": "d0274cdeceed"
+    },
+    "es": {
+      "from": "489f09679228",
+      "text": "8f06a4e90b6e"
+    },
+    "fr": {
+      "from": "489f09679228",
+      "text": "05937977267b"
+    },
+    "it": {
+      "from": "489f09679228",
+      "text": "9d13a9d21952"
+    },
+    "ja": {
+      "from": "489f09679228",
+      "text": "4b42378a077b"
+    },
+    "ko": {
+      "from": "489f09679228",
+      "text": "b8c2595164f2"
+    },
+    "pt-BR": {
+      "from": "489f09679228",
+      "text": "8513e3712ab8"
+    },
+    "zh-CN": {
+      "from": "489f09679228",
+      "text": "d09265c395cd"
+    }
+  },
+  "library:skills.team.editor.notSaved": {
+    "de": {
+      "from": "efd0fb5c5d94",
+      "text": "b1624d36dfab"
+    },
+    "es": {
+      "from": "efd0fb5c5d94",
+      "text": "08e17ee06c22"
+    },
+    "fr": {
+      "from": "efd0fb5c5d94",
+      "text": "340a704682e9"
+    },
+    "it": {
+      "from": "efd0fb5c5d94",
+      "text": "dda3743d1465"
+    },
+    "ja": {
+      "from": "efd0fb5c5d94",
+      "text": "7b6318604a93"
+    },
+    "ko": {
+      "from": "efd0fb5c5d94",
+      "text": "2a91e4af0f72"
+    },
+    "pt-BR": {
+      "from": "efd0fb5c5d94",
+      "text": "02d19c69bfba"
+    },
+    "zh-CN": {
+      "from": "efd0fb5c5d94",
+      "text": "e7db9d84a986"
+    }
+  },
+  "library:skills.team.editor.reload": {
+    "de": {
+      "from": "bdc090ec61e3",
+      "text": "55786148a69b"
+    },
+    "es": {
+      "from": "bdc090ec61e3",
+      "text": "9565f197873f"
+    },
+    "fr": {
+      "from": "bdc090ec61e3",
+      "text": "98d1213e191b"
+    },
+    "it": {
+      "from": "bdc090ec61e3",
+      "text": "e93fa2824a26"
+    },
+    "ja": {
+      "from": "bdc090ec61e3",
+      "text": "2322ab250336"
+    },
+    "ko": {
+      "from": "bdc090ec61e3",
+      "text": "9cee01b43309"
+    },
+    "pt-BR": {
+      "from": "bdc090ec61e3",
+      "text": "9b6bb68d29b1"
+    },
+    "zh-CN": {
+      "from": "bdc090ec61e3",
+      "text": "7bdd5ce1e298"
+    }
+  },
+  "library:skills.team.editor.retry": {
+    "de": {
+      "from": "942087cc2d41",
+      "text": "948643cb59e8"
+    },
+    "es": {
+      "from": "942087cc2d41",
+      "text": "a9254c5f8128"
+    },
+    "fr": {
+      "from": "942087cc2d41",
+      "text": "af273d956b5b"
+    },
+    "it": {
+      "from": "942087cc2d41",
+      "text": "20b5f4b8bfd5"
+    },
+    "ja": {
+      "from": "942087cc2d41",
+      "text": "fb6cc190949d"
+    },
+    "ko": {
+      "from": "942087cc2d41",
+      "text": "196856a662bd"
+    },
+    "pt-BR": {
+      "from": "942087cc2d41",
+      "text": "6bb3150b9757"
+    },
+    "zh-CN": {
+      "from": "942087cc2d41",
+      "text": "b8784c8dd563"
+    }
+  },
+  "library:skills.team.editor.save": {
+    "de": {
+      "from": "1509f561f241",
+      "text": "f6b2ff39f540"
+    },
+    "es": {
+      "from": "1509f561f241",
+      "text": "13e51a210f45"
+    },
+    "fr": {
+      "from": "1509f561f241",
+      "text": "71dc74873e23"
+    },
+    "it": {
+      "from": "1509f561f241",
+      "text": "c5997e85ae51"
+    },
+    "ja": {
+      "from": "1509f561f241",
+      "text": "a3030bf8f16d"
+    },
+    "ko": {
+      "from": "1509f561f241",
+      "text": "5fb926229090"
+    },
+    "pt-BR": {
+      "from": "1509f561f241",
+      "text": "aef7cd5b2081"
+    },
+    "zh-CN": {
+      "from": "1509f561f241",
+      "text": "a3030bf8f16d"
+    }
+  },
+  "library:skills.team.editor.subtitle": {
+    "de": {
+      "from": "a1cf18aac362",
+      "text": "a1cf18aac362"
+    },
+    "es": {
+      "from": "a1cf18aac362",
+      "text": "a1cf18aac362"
+    },
+    "fr": {
+      "from": "a1cf18aac362",
+      "text": "a1cf18aac362"
+    },
+    "it": {
+      "from": "a1cf18aac362",
+      "text": "a1cf18aac362"
+    },
+    "ja": {
+      "from": "a1cf18aac362",
+      "text": "a1cf18aac362"
+    },
+    "ko": {
+      "from": "a1cf18aac362",
+      "text": "a1cf18aac362"
+    },
+    "pt-BR": {
+      "from": "a1cf18aac362",
+      "text": "a1cf18aac362"
+    },
+    "zh-CN": {
+      "from": "a1cf18aac362",
+      "text": "a1cf18aac362"
+    }
+  },
+  "library:skills.team.groupLabel": {
+    "de": {
+      "from": "8555e21b94f0",
+      "text": "a14dd9f86e99"
+    },
+    "es": {
+      "from": "8555e21b94f0",
+      "text": "901e11a4e4c1"
+    },
+    "fr": {
+      "from": "8555e21b94f0",
+      "text": "0b0a0559f642"
+    },
+    "it": {
+      "from": "8555e21b94f0",
+      "text": "5369b94df23d"
+    },
+    "ja": {
+      "from": "8555e21b94f0",
+      "text": "9183c855dbe3"
+    },
+    "ko": {
+      "from": "8555e21b94f0",
+      "text": "97f015f84276"
+    },
+    "pt-BR": {
+      "from": "8555e21b94f0",
+      "text": "09f73e08e6e0"
+    },
+    "zh-CN": {
+      "from": "8555e21b94f0",
+      "text": "1f5dae78908a"
+    }
+  },
+  "library:skills.team.loadFailed": {
+    "de": {
+      "from": "591f72b484c2",
+      "text": "a38b54f11372"
+    },
+    "es": {
+      "from": "591f72b484c2",
+      "text": "6a974fa4ba50"
+    },
+    "fr": {
+      "from": "591f72b484c2",
+      "text": "45a03c69b0a8"
+    },
+    "it": {
+      "from": "591f72b484c2",
+      "text": "4dc069730238"
+    },
+    "ja": {
+      "from": "591f72b484c2",
+      "text": "080415fd15f3"
+    },
+    "ko": {
+      "from": "591f72b484c2",
+      "text": "e6fa51e7fcd2"
+    },
+    "pt-BR": {
+      "from": "591f72b484c2",
+      "text": "1a042740398f"
+    },
+    "zh-CN": {
+      "from": "591f72b484c2",
+      "text": "2322435d5cab"
+    }
+  },
+  "library:skills.team.pickProject": {
+    "de": {
+      "from": "6454d306b352",
+      "text": "8abb1567742e"
+    },
+    "es": {
+      "from": "6454d306b352",
+      "text": "32eaed52df2a"
+    },
+    "fr": {
+      "from": "6454d306b352",
+      "text": "f1c507f7687e"
+    },
+    "it": {
+      "from": "6454d306b352",
+      "text": "e3eee9479ec5"
+    },
+    "ja": {
+      "from": "6454d306b352",
+      "text": "db1ce68d3d48"
+    },
+    "ko": {
+      "from": "6454d306b352",
+      "text": "d306adfbdd15"
+    },
+    "pt-BR": {
+      "from": "6454d306b352",
+      "text": "01635a33fd27"
+    },
+    "zh-CN": {
+      "from": "6454d306b352",
+      "text": "f56929251211"
+    }
+  },
+  "library:skills.team.refusal.skill_file_changed": {
+    "de": {
+      "from": "1ec1353380c1",
+      "text": "26cde2397984"
+    },
+    "es": {
+      "from": "1ec1353380c1",
+      "text": "77a8a07b8953"
+    },
+    "fr": {
+      "from": "1ec1353380c1",
+      "text": "95abab047f6d"
+    },
+    "it": {
+      "from": "1ec1353380c1",
+      "text": "ce496e288525"
+    },
+    "ja": {
+      "from": "1ec1353380c1",
+      "text": "39c8054bbadb"
+    },
+    "ko": {
+      "from": "1ec1353380c1",
+      "text": "f530062c87d7"
+    },
+    "pt-BR": {
+      "from": "1ec1353380c1",
+      "text": "4d41068828e2"
+    },
+    "zh-CN": {
+      "from": "1ec1353380c1",
+      "text": "a5e85a96c5ce"
+    }
+  },
+  "library:skills.team.refusal.skill_file_invalid": {
+    "de": {
+      "from": "7da472bc04c5",
+      "text": "b3987652fe01"
+    },
+    "es": {
+      "from": "7da472bc04c5",
+      "text": "3aa430879ac0"
+    },
+    "fr": {
+      "from": "7da472bc04c5",
+      "text": "be8ebe511bfa"
+    },
+    "it": {
+      "from": "7da472bc04c5",
+      "text": "f1af5bb7695e"
+    },
+    "ja": {
+      "from": "7da472bc04c5",
+      "text": "e5689ecf3a5a"
+    },
+    "ko": {
+      "from": "7da472bc04c5",
+      "text": "4f05a3a10265"
+    },
+    "pt-BR": {
+      "from": "7da472bc04c5",
+      "text": "2c18b8bfdc12"
+    },
+    "zh-CN": {
+      "from": "7da472bc04c5",
+      "text": "6df1ce52068f"
+    }
+  },
+  "library:skills.team.refusal.skill_file_not_listed": {
+    "de": {
+      "from": "85158f58940d",
+      "text": "71fa05183ff3"
+    },
+    "es": {
+      "from": "85158f58940d",
+      "text": "1c9a3204026b"
+    },
+    "fr": {
+      "from": "85158f58940d",
+      "text": "3713b69a7a2b"
+    },
+    "it": {
+      "from": "85158f58940d",
+      "text": "ff2528237a53"
+    },
+    "ja": {
+      "from": "85158f58940d",
+      "text": "2bfeafaa7315"
+    },
+    "ko": {
+      "from": "85158f58940d",
+      "text": "3b791d8ee5df"
+    },
+    "pt-BR": {
+      "from": "85158f58940d",
+      "text": "d5e4e5af3c98"
+    },
+    "zh-CN": {
+      "from": "85158f58940d",
+      "text": "54c4ac3e5bf6"
+    }
+  },
+  "library:skills.team.refusal.skill_folder_unavailable": {
+    "de": {
+      "from": "33fc11d8cd9a",
+      "text": "25b641bebb12"
+    },
+    "es": {
+      "from": "33fc11d8cd9a",
+      "text": "2f1a64074069"
+    },
+    "fr": {
+      "from": "33fc11d8cd9a",
+      "text": "a4f9890532e6"
+    },
+    "it": {
+      "from": "33fc11d8cd9a",
+      "text": "18d8fcae2806"
+    },
+    "ja": {
+      "from": "33fc11d8cd9a",
+      "text": "5722a7c4b97d"
+    },
+    "ko": {
+      "from": "33fc11d8cd9a",
+      "text": "a7adbbc6caf5"
+    },
+    "pt-BR": {
+      "from": "33fc11d8cd9a",
+      "text": "eacd0f2398fa"
+    },
+    "zh-CN": {
+      "from": "33fc11d8cd9a",
+      "text": "476565923903"
+    }
+  },
+  "library:skills.team.refusal.skill_item_not_found": {
+    "de": {
+      "from": "5f8584bbae46",
+      "text": "2bbcc9f1a21c"
+    },
+    "es": {
+      "from": "5f8584bbae46",
+      "text": "b1d8c1b35c2e"
+    },
+    "fr": {
+      "from": "5f8584bbae46",
+      "text": "e0cda649ee51"
+    },
+    "it": {
+      "from": "5f8584bbae46",
+      "text": "8d9386beb252"
+    },
+    "ja": {
+      "from": "5f8584bbae46",
+      "text": "7ae89953a18f"
+    },
+    "ko": {
+      "from": "5f8584bbae46",
+      "text": "af962e9bfb09"
+    },
+    "pt-BR": {
+      "from": "5f8584bbae46",
+      "text": "d70e5cc33da6"
+    },
+    "zh-CN": {
+      "from": "5f8584bbae46",
+      "text": "d18f769acfc5"
+    }
+  },
+  "library:skills.team.refusal.skill_source_not_folder": {
+    "de": {
+      "from": "1334622f6387",
+      "text": "9ddecf7ac27a"
+    },
+    "es": {
+      "from": "1334622f6387",
+      "text": "b67404bdce85"
+    },
+    "fr": {
+      "from": "1334622f6387",
+      "text": "6ff1090cc264"
+    },
+    "it": {
+      "from": "1334622f6387",
+      "text": "f647b9ff8e87"
+    },
+    "ja": {
+      "from": "1334622f6387",
+      "text": "6f5c717e22d2"
+    },
+    "ko": {
+      "from": "1334622f6387",
+      "text": "0676a1adf87e"
+    },
+    "pt-BR": {
+      "from": "1334622f6387",
+      "text": "512294fa1db4"
+    },
+    "zh-CN": {
+      "from": "1334622f6387",
+      "text": "91d2cc4fe539"
+    }
+  },
+  "library:skills.team.refusal.skill_source_not_found": {
+    "de": {
+      "from": "28e3fb5c7518",
+      "text": "576a30a87427"
+    },
+    "es": {
+      "from": "28e3fb5c7518",
+      "text": "eb28159b2f1e"
+    },
+    "fr": {
+      "from": "28e3fb5c7518",
+      "text": "c1c9fa1031e0"
+    },
+    "it": {
+      "from": "28e3fb5c7518",
+      "text": "ae0206cf7158"
+    },
+    "ja": {
+      "from": "28e3fb5c7518",
+      "text": "b7fe3ff6cb26"
+    },
+    "ko": {
+      "from": "28e3fb5c7518",
+      "text": "c993412f1246"
+    },
+    "pt-BR": {
+      "from": "28e3fb5c7518",
+      "text": "b9a43b4db762"
+    },
+    "zh-CN": {
+      "from": "28e3fb5c7518",
+      "text": "257ea440144e"
+    }
+  },
+  "library:skills.team.sourceUnavailable": {
+    "de": {
+      "from": "c18a7d586f94",
+      "text": "e7dd86b39aa1"
+    },
+    "es": {
+      "from": "c18a7d586f94",
+      "text": "22f360df66f3"
+    },
+    "fr": {
+      "from": "c18a7d586f94",
+      "text": "fae89a6e8442"
+    },
+    "it": {
+      "from": "c18a7d586f94",
+      "text": "faffd49a05a5"
+    },
+    "ja": {
+      "from": "c18a7d586f94",
+      "text": "cb49430146b6"
+    },
+    "ko": {
+      "from": "c18a7d586f94",
+      "text": "501e85ef486f"
+    },
+    "pt-BR": {
+      "from": "c18a7d586f94",
+      "text": "bb70b2167163"
+    },
+    "zh-CN": {
+      "from": "c18a7d586f94",
+      "text": "f2e917a5043c"
+    }
+  },
+  "library:skills.team.status.agentsRun": {
+    "de": {
+      "from": "590eaf543b9c",
+      "text": "330e9a1cd58e"
+    },
+    "es": {
+      "from": "590eaf543b9c",
+      "text": "3023edf58d68"
+    },
+    "fr": {
+      "from": "590eaf543b9c",
+      "text": "33094b0139ef"
+    },
+    "it": {
+      "from": "590eaf543b9c",
+      "text": "a1982442ede7"
+    },
+    "ja": {
+      "from": "590eaf543b9c",
+      "text": "36f02c3e65f6"
+    },
+    "ko": {
+      "from": "590eaf543b9c",
+      "text": "d5cac5e2c7ba"
+    },
+    "pt-BR": {
+      "from": "590eaf543b9c",
+      "text": "cf9cc9d3b57d"
+    },
+    "zh-CN": {
+      "from": "590eaf543b9c",
+      "text": "553f9213675c"
+    }
+  },
+  "library:skills.team.status.detached": {
+    "de": {
+      "from": "2424b47609ef",
+      "text": "7615c7f2ee9c"
+    },
+    "es": {
+      "from": "2424b47609ef",
+      "text": "f31832709606"
+    },
+    "fr": {
+      "from": "2424b47609ef",
+      "text": "bb5b5fe17293"
+    },
+    "it": {
+      "from": "2424b47609ef",
+      "text": "f993d98ecc1b"
+    },
+    "ja": {
+      "from": "2424b47609ef",
+      "text": "cc498959298a"
+    },
+    "ko": {
+      "from": "2424b47609ef",
+      "text": "f8625136484e"
+    },
+    "pt-BR": {
+      "from": "2424b47609ef",
+      "text": "5d656dd82225"
+    },
+    "zh-CN": {
+      "from": "2424b47609ef",
+      "text": "63b9ce21ddd0"
+    }
+  },
+  "library:skills.team.status.openSettings": {
+    "de": {
+      "from": "791d7db4269b",
+      "text": "299442d36be4"
+    },
+    "es": {
+      "from": "791d7db4269b",
+      "text": "206ccc453c2d"
+    },
+    "fr": {
+      "from": "791d7db4269b",
+      "text": "8ba5735d6758"
+    },
+    "it": {
+      "from": "791d7db4269b",
+      "text": "51993835e948"
+    },
+    "ja": {
+      "from": "791d7db4269b",
+      "text": "380e3f98d677"
+    },
+    "ko": {
+      "from": "791d7db4269b",
+      "text": "d490b19c21cf"
+    },
+    "pt-BR": {
+      "from": "791d7db4269b",
+      "text": "97e087072f4d"
+    },
+    "zh-CN": {
+      "from": "791d7db4269b",
+      "text": "d6967360ec9d"
+    }
+  },
+  "library:skills.team.status.otherBranch": {
+    "de": {
+      "from": "91c6ed915b5b",
+      "text": "c0d79335fc80"
+    },
+    "es": {
+      "from": "91c6ed915b5b",
+      "text": "8b78a168a99b"
+    },
+    "fr": {
+      "from": "91c6ed915b5b",
+      "text": "bf7fa60fc6ea"
+    },
+    "it": {
+      "from": "91c6ed915b5b",
+      "text": "7578129e3b30"
+    },
+    "ja": {
+      "from": "91c6ed915b5b",
+      "text": "0dd0da5c5e78"
+    },
+    "ko": {
+      "from": "91c6ed915b5b",
+      "text": "770aabdabc1d"
+    },
+    "pt-BR": {
+      "from": "91c6ed915b5b",
+      "text": "c6a73f1f4b27"
+    },
+    "zh-CN": {
+      "from": "91c6ed915b5b",
+      "text": "a7cb2b112ca0"
+    }
+  },
+  "library:skills.team.status.readFailed": {
+    "de": {
+      "from": "265177e47369",
+      "text": "2388bdc8e5ca"
+    },
+    "es": {
+      "from": "265177e47369",
+      "text": "f1655b8e0828"
+    },
+    "fr": {
+      "from": "265177e47369",
+      "text": "c8326d387ee5"
+    },
+    "it": {
+      "from": "265177e47369",
+      "text": "802aac727c27"
+    },
+    "ja": {
+      "from": "265177e47369",
+      "text": "12f3a704eee5"
+    },
+    "ko": {
+      "from": "265177e47369",
+      "text": "a42c24531ac2"
+    },
+    "pt-BR": {
+      "from": "265177e47369",
+      "text": "9fd23728b7ac"
+    },
+    "zh-CN": {
+      "from": "265177e47369",
+      "text": "0fc8666461a1"
+    }
+  },
+  "library:skills.team.status.retry": {
+    "de": {
+      "from": "942087cc2d41",
+      "text": "948643cb59e8"
+    },
+    "es": {
+      "from": "942087cc2d41",
+      "text": "a9254c5f8128"
+    },
+    "fr": {
+      "from": "942087cc2d41",
+      "text": "af273d956b5b"
+    },
+    "it": {
+      "from": "942087cc2d41",
+      "text": "20b5f4b8bfd5"
+    },
+    "ja": {
+      "from": "942087cc2d41",
+      "text": "fb6cc190949d"
+    },
+    "ko": {
+      "from": "942087cc2d41",
+      "text": "196856a662bd"
+    },
+    "pt-BR": {
+      "from": "942087cc2d41",
+      "text": "6bb3150b9757"
+    },
+    "zh-CN": {
+      "from": "942087cc2d41",
+      "text": "b8784c8dd563"
+    }
+  },
+  "library:skills.team.status.uncommitted": {
+    "de": {
+      "from": "1bbb08a55262",
+      "text": "200413018e05"
+    },
+    "es": {
+      "from": "1bbb08a55262",
+      "text": "3c22d323853f"
+    },
+    "fr": {
+      "from": "1bbb08a55262",
+      "text": "80e9aa1af6fe"
+    },
+    "it": {
+      "from": "1bbb08a55262",
+      "text": "5ed6af3ba047"
+    },
+    "ja": {
+      "from": "1bbb08a55262",
+      "text": "a1c36093d843"
+    },
+    "ko": {
+      "from": "1bbb08a55262",
+      "text": "1ef4d4b5dd58"
+    },
+    "pt-BR": {
+      "from": "1bbb08a55262",
+      "text": "8ba8bad96710"
+    },
+    "zh-CN": {
+      "from": "1bbb08a55262",
+      "text": "b5b249204849"
+    }
+  },
+  "library:skills.team.status.updateAvailable": {
+    "de": {
+      "from": "ff8b555d818f",
+      "text": "eb19be2c2707"
+    },
+    "es": {
+      "from": "ff8b555d818f",
+      "text": "81e17ebcc17b"
+    },
+    "fr": {
+      "from": "ff8b555d818f",
+      "text": "309de148c3f7"
+    },
+    "it": {
+      "from": "ff8b555d818f",
+      "text": "a0508cf977c2"
+    },
+    "ja": {
+      "from": "ff8b555d818f",
+      "text": "c5837a6813d4"
+    },
+    "ko": {
+      "from": "ff8b555d818f",
+      "text": "698bea72e955"
+    },
+    "pt-BR": {
+      "from": "ff8b555d818f",
+      "text": "9ee705ffd02e"
+    },
+    "zh-CN": {
+      "from": "ff8b555d818f",
+      "text": "5f3ed861a0b1"
     }
   },
   "library:skills.title": {

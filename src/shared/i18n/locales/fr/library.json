@@ -281,13 +281,68 @@
       },
       "editorCopyHint": "Voici tout le texte de la version intégrée. Modifiez ce dont vous avez besoin.",
       "thinHeaderMissing": "La première ligne doit rester telle quelle, pour que la vôtre continue de recevoir les mises à jour de la version intégrée. Rétablissez-la pour enregistrer.",
-      "thinNothingAfterHeader": "Écrivez au moins une modification sous la première ligne pour enregistrer."
+      "thinNothingAfterHeader": "Écrivez au moins une modification sous la première ligne pour enregistrer.",
+      "team": {
+        "thinHint": "Votre version suit la skill de l’équipe et ne liste que vos modifications, donc ses corrections ultérieures vous parviennent toujours.",
+        "copyHint": "Votre version contient tout le texte. Quand la skill de l’équipe change, vous voyez « Mise à jour disponible » et vous décidez.",
+        "editorCopyHint": "Voici le texte complet de la skill de l’équipe. Modifiez ce dont vous avez besoin.",
+        "thinHeaderMissing": "La première ligne doit rester telle quelle pour que votre version continue de recevoir les mises à jour de l’équipe. Rétablissez-la pour enregistrer.",
+        "formUnavailable": "« Partir de la leur » n’est possible que pour une skill d’équipe qui remplace une skill Factory. Choisissez plutôt « Copie complète »."
+      }
     },
     "reset": {
       "action": "Rétablir la version intégrée",
       "title": "Rétablir la version intégrée de {name} ?",
       "message": "Vos modifications de {name} disparaissent, et le texte de la version intégrée revient.",
       "confirm": "Rétablir"
+    },
+    "team": {
+      "chip": "Équipe",
+      "groupLabel": "Compétences d’équipe de {source}",
+      "sourceUnavailable": "Impossible de lire cette source : {error}",
+      "pickProject": "Choisissez un projet dans Factory pour voir ici ses compétences d’équipe.",
+      "loadFailed": "Impossible de charger les compétences d’équipe : {error}",
+      "edit": "Modifier",
+      "editLabel": "Modifier {name}",
+      "status": {
+        "uncommitted": "{count, plural, one {Modifications non commitées (# fichier)} other {Modifications non commitées (# fichiers)}}",
+        "updateAvailable": "Mise à jour disponible",
+        "agentsRun": "Les agents continuent d’exécuter {revision}.",
+        "otherBranch": "Le dossier a {current} en cours. Appliquer ne prend que les commits de {branch}.",
+        "detached": "Le dossier n’a aucune branche en cours. Appliquer ne prend que les commits de {branch}.",
+        "openSettings": "Ouvrir les paramètres du projet",
+        "readFailed": "Impossible de lire l’état du dossier : {error}",
+        "retry": "Réessayer"
+      },
+      "editor": {
+        "subtitle": "{source} · {folder}",
+        "files": "Fichiers",
+        "fileLabel": "Fichier",
+        "editorLabel": "Texte de {file}",
+        "loading": "Chargement…",
+        "save": "Enregistrer",
+        "close": "Fermer",
+        "retry": "Réessayer",
+        "notSaved": "Non enregistré : {reason}",
+        "changedOnDisk": "Modifié sur le disque",
+        "changedOnDiskDetail": "{file} a changé dans le dossier depuis que vous l’avez ouvert. Votre texte reste ici jusqu’à ce que vous rechargiez.",
+        "reload": "Recharger",
+        "lostSave": "{file} dans {skill} n’a pas été enregistré : {reason}",
+        "discard": {
+          "title": "Abandonner vos modifications de {file} ?",
+          "message": "Elles n’ont pas été enregistrées.",
+          "confirm": "Abandonner"
+        }
+      },
+      "refusal": {
+        "skill_source_not_found": "La source de cette skill n’est plus dans la bibliothèque de skills.",
+        "skill_item_not_found": "Cette skill n’est plus dans sa source.",
+        "skill_source_not_folder": "Cette source provient d’une URL Git, dont les fichiers ne peuvent pas être modifiés ici.",
+        "skill_folder_unavailable": "Impossible de lire le dossier de la source : il a été déplacé, n’est pas un arbre de travail Git, ou son historique ne contient pas le commit appliqué.",
+        "skill_file_not_listed": "Ce fichier ne fait pas partie des fichiers modifiables du dossier de la skill.",
+        "skill_file_changed": "Le fichier a changé sur le disque depuis que vous l’avez ouvert.",
+        "skill_file_invalid": "Impossible d’enregistrer le texte : il contient un caractère NUL ou dépasse 512 000 octets."
+      }
     }
   },
   "connections": {

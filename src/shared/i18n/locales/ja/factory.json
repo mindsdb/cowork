@@ -2077,7 +2077,8 @@
       "yoursInProjects": "自分 · {projects}",
       "replacedByYours": "自分の版に置き換え済み",
       "replacedByManaged": "所属組織の版に置き換え済み",
-      "openYours": "自分の版を開く"
+      "openYours": "自分の版を開く",
+      "replacedByTeam": "{project} で {source} に置き換え済み"
     },
     "startLine": "{layer, select, yours {{agent}はあなたのスキル「{skill}」を実行します（組み込み版を置き換えます）。} team {{agent}はチームのスキル「{skill}」を実行します（組み込み版を置き換えます）。} other {{agent}は所属組織のスキル「{skill}」を実行します（組み込み版を置き換えます）。}}",
     "readerSource": "{skill} · {label}"

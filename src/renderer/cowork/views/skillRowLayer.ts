@@ -1,14 +1,15 @@
 /*
  * What a Skills library row shows of its Factory skill's layer, from the
  * skill layer read's answer for every Project (useSkillLayers with a null
- * Project). The words come from skillLayerLabels. With no answer, as while
+ * Project), and for a built-in, from Factory's picked Project's answer in
+ * that read. The words come from skillLayerLabels. With no answer, as while
  * the read loads or when it is unavailable, every row keeps the look it had
  * before the read existed, and so does a row whose name isn't a Factory
  * skill's, since no answer names it.
  */
 import type { FactorySkillLayers } from '../../../shared/factory-contract';
 import {
-  builtInReplacedByManaged, builtInReplacedByYours, layerBadge, libraryLabel, skillState,
+  builtInReplacedByManaged, builtInReplacedByTeam, builtInReplacedByYours, layerBadge, libraryLabel, skillState,
 } from '../factory/skills/skillLayerLabels';
 import { builtinSkillName } from '../lib/skillAdaptContract';
 import type { CoworkSkill } from '../lib/skillsStore';
@@ -24,7 +25,11 @@ export type SkillRowLayer =
      organization's managed skill (`managed`) wins for a new Project, so in
      every Project: the row shows muted, with "Replaced by yours" or
      "Replaced by your organization’s". */
-  | { readonly kind: 'replaced'; readonly by: 'yours' | 'managed' };
+  | { readonly kind: 'replaced'; readonly by: 'yours' | 'managed' }
+  /* A built-in that a team skill wins in Factory's picked Project, named
+     with the Project's and the team source's names: the row shows muted,
+     with "Replaced in auth by factory-skills". */
+  | { readonly kind: 'team'; readonly project: string; readonly source: string };
 
 export type SkillRowFields = Pick<CoworkSkill, 'label' | 'isBuiltin'>;
 
@@ -37,7 +42,11 @@ export function skillRowTitle(skill: SkillRowFields, layers: FactorySkillLayers 
   return layers !== null && skill.isBuiltin === true ? builtinSkillName(skill.label) : skill.label;
 }
 
-export function skillRowLayer(skill: SkillRowFields, layers: FactorySkillLayers | null): SkillRowLayer {
+/* `projectId` is Factory's picked Project, or null for none, which leaves
+   out the team case. */
+export function skillRowLayer(
+  skill: SkillRowFields, layers: FactorySkillLayers | null, projectId: string | null = null,
+): SkillRowLayer {
   if (layers === null) return AS_BEFORE;
   if (skill.isBuiltin !== true) {
     const label = libraryLabel(skill.label, layers);
@@ -50,6 +59,10 @@ export function skillRowLayer(skill: SkillRowFields, layers: FactorySkillLayers 
      in cowork-server's cowork/services/skills.py). */
   const packaged = name !== skill.label;
   if (packaged && builtInReplacedByManaged(name, layers)) return { kind: 'replaced', by: 'managed' };
+  /* The picked Project's answer names its winner, so a team skill that
+     loses there to the user's own copy or the managed skill gives no line. */
+  const team = projectId === null ? null : builtInReplacedByTeam(name, layers, projectId);
+  if (team) return { kind: 'team', ...team };
   const state = skillState(layers.default, name);
   if (state?.layer === 'built_in') return { kind: 'label', label: layerBadge(state) };
   if (state?.layer === 'managed' && !packaged) return { kind: 'label', label: layerBadge(state) };

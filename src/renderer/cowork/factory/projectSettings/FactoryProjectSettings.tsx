@@ -59,6 +59,9 @@ export interface OpenProjectSettingsOptions {
   onClose?: () => void;
   /** A repository resource's id: its GitHub account picker scrolls into view and takes the focus. */
   repositoryId?: string;
+  /** A group of the settings that scrolls into view: `skills`, where Team
+   *  sources apply a commit. */
+  section?: 'skills';
 }
 
 interface FactoryProjectSettingsOpeners {
@@ -75,6 +78,7 @@ interface OpenSettings {
   projectId: string;
   workspace: ProjectSettingsWorkspace;
   repositoryId: string | null;
+  section: 'skills' | null;
   onClose?: () => void;
 }
 
@@ -133,6 +137,7 @@ export function FactoryProjectSettingsProvider({
         projectId: id,
         workspace: options.workspace ?? 'factory',
         repositoryId: options.repositoryId ?? null,
+        section: options.section ?? null,
         onClose: options.onClose,
       });
     },
@@ -171,6 +176,7 @@ export function FactoryProjectSettingsProvider({
       {children}
       {projectId && (
         <FactoryProjectSettingsDialog key={projectId} projectId={projectId} repositoryId={opened?.repositoryId ?? null}
+          skillsInView={opened?.section === 'skills'}
           suspended={suspended || settingsAway || skill !== null}
           onClose={closeSettings} onOpenSkill={(slug, id) => openers.openSkill(slug, { projectId: id, workspace: opened?.workspace })} {...sources} />
       )}
@@ -244,6 +250,7 @@ export function useOpenFactorySkillsLibrary() {
 function FactoryProjectSettingsDialog({
   projectId,
   repositoryId,
+  skillsInView = false,
   suspended = false,
   onClose,
   connections,
@@ -260,6 +267,8 @@ function FactoryProjectSettingsDialog({
   projectId: string;
   /** The repository whose GitHub account picker opens in view, with the focus. */
   repositoryId: string | null;
+  /** The Skills group scrolls into view when the dialog opens. */
+  skillsInView?: boolean;
   /** Hidden while a skill opened from it shows, keeping its draft. */
   suspended?: boolean;
   onClose: () => void;
@@ -297,6 +306,7 @@ function FactoryProjectSettingsDialog({
         onRepositoriesImported={skillScopeKey && skillScopeKey !== 'signed-out' ? projects.replace : undefined}
         baseBranchPlaceholder={tFactory('repositories.baseBranchPlaceholder')}
         repositoryAccounts={{ inView: repositoryId }}
+        skillsInView={skillsInView}
         unified={projects.unified}
         project={project}
         connections={connections}

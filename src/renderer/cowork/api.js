@@ -2674,17 +2674,18 @@ export async function deleteSkill(label) {
   return req(`/skills/${encodeURIComponent(label)}`, { method: 'DELETE' });
 }
 
-/* Makes the caller's own version of a Factory built-in under the same name.
-   `form` 'thin' follows the built-in and lists only the caller's changes, so
-   its `declarative` starts with lib/skillAdaptContract's ADAPT_THIN_HEADER
-   (the server answers 422 otherwise); 'copy' holds the whole text. Answers
-   the caller's new skill.
+/* Makes the caller's own version of a Factory built-in under the same name,
+   or with `teamItemId`, of that team library item's skill, whose name is
+   `label`. `form` 'thin' follows what it adapts and lists only the caller's
+   changes, so its `declarative` starts with lib/skillAdaptContract's
+   adaptThinHeader (the server answers 422 otherwise); 'copy' holds the
+   whole text. Answers the caller's new skill.
    @param {string} label
    @param {import('./lib/skillsStore').SkillAdaptRequest} body */
-export async function adaptSkill(label, { form, declarative, factoryAgents, factoryRequires }) {
+export async function adaptSkill(label, { form, declarative, factoryAgents, factoryRequires, teamItemId }) {
   return req(`/skills/${encodeURIComponent(label)}/adapt`, {
     method: 'POST',
-    body: JSON.stringify({ form, declarative, factoryAgents, factoryRequires }),
+    body: JSON.stringify({ form, declarative, factoryAgents, factoryRequires, teamItemId }),
   });
 }
 

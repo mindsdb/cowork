@@ -281,13 +281,68 @@
       },
       "editorCopyHint": "Dies ist der gesamte Text der integrierten Version. Ändern Sie, was Sie brauchen.",
       "thinHeaderMissing": "Die erste Zeile muss so bleiben, wie sie war, damit Ihre Version weiterhin die Updates der integrierten Version erhält. Stellen Sie sie wieder her, um zu speichern.",
-      "thinNothingAfterHeader": "Schreiben Sie mindestens eine Änderung unter die erste Zeile, um zu speichern."
+      "thinNothingAfterHeader": "Schreiben Sie mindestens eine Änderung unter die erste Zeile, um zu speichern.",
+      "team": {
+        "thinHint": "Ihre Version folgt dem Skill des Teams und listet nur Ihre Änderungen auf, sodass spätere Korrekturen des Teams sie weiterhin erreichen.",
+        "copyHint": "Ihre Version enthält den gesamten Text. Wenn sich der Skill des Teams ändert, sehen Sie „Update verfügbar“ und entscheiden selbst.",
+        "editorCopyHint": "Dies ist der gesamte Text des Team-Skills. Ändern Sie, was Sie brauchen.",
+        "thinHeaderMissing": "Die erste Zeile muss unverändert bleiben, damit Ihre Version weiterhin die Updates des Teams erhält. Stellen Sie sie wieder her, um zu speichern.",
+        "formUnavailable": "„Von deren Version ausgehen“ gibt es nur für einen Team-Skill, der einen Factory-Skill ersetzt. Wählen Sie stattdessen „Vollständige Kopie“."
+      }
     },
     "reset": {
       "action": "Auf die integrierte Version zurücksetzen",
       "title": "{name} auf die integrierte Version zurücksetzen?",
       "message": "Ihre Änderungen an {name} gehen verloren, und der Text der integrierten Version kehrt zurück.",
       "confirm": "Zurücksetzen"
+    },
+    "team": {
+      "chip": "Team",
+      "groupLabel": "Team-Skills aus {source}",
+      "sourceUnavailable": "Diese Quelle kann nicht gelesen werden: {error}",
+      "pickProject": "Wählen Sie in Factory ein Projekt aus, um hier seine Team-Skills zu sehen.",
+      "loadFailed": "Team-Skills konnten nicht geladen werden: {error}",
+      "edit": "Bearbeiten",
+      "editLabel": "{name} bearbeiten",
+      "status": {
+        "uncommitted": "{count, plural, one {Nicht committete Änderungen (# Datei)} other {Nicht committete Änderungen (# Dateien)}}",
+        "updateAvailable": "Update verfügbar",
+        "agentsRun": "Agenten führen weiterhin {revision} aus.",
+        "otherBranch": "Im Ordner ist {current} ausgecheckt. „Anwenden“ übernimmt nur Commits auf {branch}.",
+        "detached": "Im Ordner ist kein Branch ausgecheckt. „Anwenden“ übernimmt nur Commits auf {branch}.",
+        "openSettings": "Projekteinstellungen öffnen",
+        "readFailed": "Der Status des Ordners konnte nicht gelesen werden: {error}",
+        "retry": "Erneut versuchen"
+      },
+      "editor": {
+        "subtitle": "{source} · {folder}",
+        "files": "Dateien",
+        "fileLabel": "Datei",
+        "editorLabel": "Text von {file}",
+        "loading": "Wird geladen…",
+        "save": "Speichern",
+        "close": "Schließen",
+        "retry": "Erneut versuchen",
+        "notSaved": "Nicht gespeichert: {reason}",
+        "changedOnDisk": "Auf der Festplatte geändert",
+        "changedOnDiskDetail": "{file} wurde im Ordner geändert, seit Sie die Datei geöffnet haben. Ihr Text bleibt hier, bis Sie neu laden.",
+        "reload": "Neu laden",
+        "lostSave": "{file} in {skill} wurde nicht gespeichert: {reason}",
+        "discard": {
+          "title": "Ihre Änderungen an {file} verwerfen?",
+          "message": "Sie wurden nicht gespeichert.",
+          "confirm": "Verwerfen"
+        }
+      },
+      "refusal": {
+        "skill_source_not_found": "Die Quelle dieses Skills ist nicht mehr in der Skills-Bibliothek.",
+        "skill_item_not_found": "Dieser Skill ist nicht mehr in seiner Quelle.",
+        "skill_source_not_folder": "Diese Quelle stammt aus einer Git-URL, deren Dateien hier nicht bearbeitet werden können.",
+        "skill_folder_unavailable": "Der Ordner der Quelle kann nicht gelesen werden: Er wurde verschoben, ist kein Git-Arbeitsverzeichnis, oder seinem Verlauf fehlt der angewendete Commit.",
+        "skill_file_not_listed": "Diese Datei gehört nicht zu den bearbeitbaren Dateien des Skill-Ordners.",
+        "skill_file_changed": "Die Datei wurde auf der Festplatte geändert, seit Sie sie geöffnet haben.",
+        "skill_file_invalid": "Der Text kann nicht gespeichert werden: Er enthält ein NUL-Zeichen oder ist größer als 512.000 Byte."
+      }
     }
   },
   "connections": {
