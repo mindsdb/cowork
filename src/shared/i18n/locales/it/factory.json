@@ -111,6 +111,10 @@
     "openWorkItem": "Apri elemento di lavoro",
     "invalidStartLine": "Modifica la riga di avvio prima di avviare questo agente.",
     "ended": "{agent} ha terminato senza passare il lavoro.",
+    "sentBackDraft": "La bozza di {agent} è stata rimandata indietro",
+    "sentBackWork": "Il lavoro di {agent} è stato rimandato indietro",
+    "sentBackRow": "Rimandato",
+    "startAgain": "Riavvia {agent}",
     "startNext": "Avviare {agent}?",
     "suggests": "{agent} suggerisce queste scelte",
     "startedOn": "{agent} è stato avviato su {harness}.",
@@ -140,7 +144,8 @@
       "kind_of_work_table": "Impostazioni predefinite per questo tipo di lavoro",
       "project_default": "Impostazioni predefinite della modalità Codice del progetto",
       "user_default": "Le tue scelte predefinite",
-      "harness_default": "Impostazioni predefinite del programma dell’agente"
+      "harness_default": "Impostazioni predefinite del programma dell’agente",
+      "sent_back_attempt": "Le scelte con cui è stato eseguito il tentativo rimandato indietro"
     },
     "approvedPickUnavailable": "Le opzioni approvate non sono disponibili con il modello o l’ambiente di esecuzione attuale.",
     "prefillUnavailable": "Impossibile caricare le scelte iniziali.",

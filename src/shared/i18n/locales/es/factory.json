@@ -111,6 +111,10 @@
     "openWorkItem": "Abrir elemento de trabajo",
     "invalidStartLine": "Edita la línea de inicio antes de iniciar este agente.",
     "ended": "{agent} terminó sin hacer el traspaso.",
+    "sentBackDraft": "El borrador de {agent} se devolvió",
+    "sentBackWork": "El trabajo de {agent} se devolvió",
+    "sentBackRow": "Devuelto",
+    "startAgain": "Iniciar {agent} de nuevo",
     "startNext": "¿Iniciar {agent}?",
     "suggests": "{agent} sugiere esta selección",
     "startedOn": "{agent} se inició en {harness}.",
@@ -140,7 +144,8 @@
       "kind_of_work_table": "Valores predeterminados para este tipo de trabajo",
       "project_default": "Valores predeterminados de los ajustes de Código del proyecto",
       "user_default": "Tu selección predeterminada",
-      "harness_default": "Valores predeterminados del programa del agente"
+      "harness_default": "Valores predeterminados del programa del agente",
+      "sent_back_attempt": "Las opciones con las que se ejecutó el intento devuelto"
     },
     "approvedPickUnavailable": "Las opciones aprobadas no están disponibles con el modelo o el entorno de ejecución actual.",
     "prefillUnavailable": "No se pudo cargar la selección inicial.",

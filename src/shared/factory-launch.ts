@@ -70,12 +70,14 @@ export type SetupAction = 'retry' | 'start_anyway';
 /* A next-agent ask's Start, with a hand-off's edited start line. A coordinator
    proposal's card that starts the hand-off names that proposal and sends the
    start line it shows. `by_auto` marks the window's Auto sender's Start,
-   which sends the pick the ask opened on and no start line (HandoffStart in
-   cowork-server's cowork/factory/handoff_answers.py). */
+   which sends the pick the ask opened on and no start line, and
+   `by_send_back` the sender's Start of a Send back's redo, on the same terms
+   (HandoffStart in cowork-server's cowork/factory/handoff_answers.py). */
 export type LaunchAnswer = FactoryProposalStart & {
   readonly start_line?: string;
   readonly coordinator_proposal?: CoordinatorProposalLink;
   readonly by_auto?: true;
+  readonly by_send_back?: true;
 };
 
 export interface LaunchOptions {

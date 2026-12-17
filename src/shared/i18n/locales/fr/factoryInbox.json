@@ -738,6 +738,7 @@
       "next_agent": "{agent} a terminé. {other_agent} prend la suite.",
       "next_agent_final": "{agent} a terminé",
       "next_agent_ended": "{agent} a terminé sans passer le relais",
+      "next_agent_sent_back": "{agent} révise",
       "sign_off": "{agent} demande votre validation",
       "reaches_people": "{agent} demande à : {target}",
       "draft_pr": "{agent} demande à pousser {target} et à ouvrir une PR brouillon sur {repo}",

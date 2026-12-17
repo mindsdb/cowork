@@ -3527,7 +3527,7 @@ export type SignOffRefusalCode = (typeof SIGN_OFF_REFUSALS)[number];
    `newLine.<code>`. */
 export const INBOX_NEW_LINE_CODES = [
   'ask.permission.command', 'ask.permission.file_write', 'ask.permission.network', 'ask.permission.tool',
-  'ask.question', 'ask.plan_review', 'ask.next_agent', 'ask.next_agent_final', 'ask.next_agent_ended', 'ask.sign_off', 'ask.reaches_people',
+  'ask.question', 'ask.plan_review', 'ask.next_agent', 'ask.next_agent_final', 'ask.next_agent_ended', 'ask.next_agent_sent_back', 'ask.sign_off', 'ask.reaches_people',
   'ask.draft_pr', 'ask.linear_ticket', 'ask.linear_sub_issues', 'ask.linear_update',
   'trust_pending', 'setup_pending', 'waiting', 'report.findings', 'report.plan', 'report.answer',
   'pr.opened', 'pr.merged', 'pr.closed', 'ci.failing', 'ci.passing_again', 'part.done', 'part.failed',
@@ -3860,7 +3860,7 @@ export type DefaultFamily = typeof DEFAULT_PICK_FAMILIES[number];
 export const DEFAULT_FAMILY = {
   claude_code: 'claude_code', codex_engine: 'codex', codex_tab: 'codex_tab', anton: 'anton',
 } as const satisfies Readonly<Record<StartHarness | 'anton', DefaultFamily>>;
-export const PREFILL_SOURCES = ['kind_of_work_table', 'project_default', 'user_default', 'harness_default'] as const;
+export const PREFILL_SOURCES = ['kind_of_work_table', 'project_default', 'user_default', 'harness_default', 'sent_back_attempt'] as const;
 export type PrefillSource = typeof PREFILL_SOURCES[number];
 
 export interface StartPrefill {
