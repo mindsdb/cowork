@@ -53,6 +53,9 @@ const NO_FACTORY_LAUNCH: FactoryLaunchBridge = {
      refuses a Library folder: the sidecar's own check still runs at the
      Save. */
   checkLibraryFolder: async () => null,
+  /* Nor an extra folder: the row adds each pick as the sidecar's Save
+     decides, with no warning. */
+  checkExtraFolders: async () => null,
 };
 
 /* The launcher as host.ts exposes it, from the preload's `factoryLaunch`

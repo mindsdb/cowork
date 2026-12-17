@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { realpath, stat } from 'node:fs/promises';
+import { readdir, realpath, stat } from 'node:fs/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildAskRules } from './ask-rules';
 import { OBSERVATION_DEADLINE_MS, PLAN_STOP_DEADLINE_MS } from './cowork-hook';
@@ -19,6 +19,7 @@ import {
   TOOL_GATE_HOOK_TIMEOUT_SECONDS,
   agentConfigCheck,
   buildSessionSettings,
+  checkExtraFolders,
   folderReachesAgentConfig,
   hookCommand,
   memoryFolderReachesConfig,
@@ -26,10 +27,11 @@ import {
   type SessionSettingsInput,
 } from './session-settings';
 
-/* The comparison's reads, counted where a test asks. */
+/* The comparison's reads, counted where a test asks, and the link walk's
+   folder reads, which a test can fail. */
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
-  return { ...actual, realpath: vi.fn(actual.realpath), stat: vi.fn(actual.stat) };
+  return { ...actual, readdir: vi.fn(actual.readdir), realpath: vi.fn(actual.realpath), stat: vi.fn(actual.stat) };
 });
 
 const HOME = '/Users/tester/Library/Application Support/MindsHub Cowork/accounts/a1';
@@ -543,5 +545,118 @@ describe('hookCommand', () => {
     const folder = `${home}/factory/sessions/9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23`;
     expect(shellWords(hookCommand(home, folder))).toEqual([`${home}/bin/cowork-hook`, 'claude', folder]);
     expect(shellWords(hookCommand(HOME, FOLDER))).toEqual([`${HOME}/bin/cowork-hook`, 'claude', FOLDER]);
+  });
+});
+
+/* A home laid out as a user's whose skills live in a prompts folder:
+   ~/.claude/skills and ~/.codex/skills link into it one skill at a time,
+   ~/.claude/settings.json links into a dotfiles folder, and ~/.agents/skills
+   is itself a link. Windows makes a link only with a privilege CI's user
+   lacks. */
+describe.skipIf(process.platform === 'win32')('checkExtraFolders', () => {
+  let home = '';
+
+  function link(target: string, at: string): void {
+    mkdirSync(join(at, '..'), { recursive: true });
+    symlinkSync(target, at);
+  }
+
+  function makeHome(): string {
+    const made = realpathSync(mkdtempSync(join(tmpdir(), 'extra-folders-')));
+    for (const folder of [
+      'tidbits/prompts/skills/close', 'tidbits/prompts/skills/review', 'tidbits-old', 'dotfiles/vim', 'notes', 'shared-skills/plan',
+      '.claude/agents', '.claude/projects', '.codex/rules',
+    ]) mkdirSync(join(made, folder), { recursive: true });
+    writeFileSync(join(made, 'dotfiles', 'claude-settings.json'), '{}');
+    link(join(made, 'tidbits/prompts/skills/close'), join(made, '.claude/skills/close'));
+    /* A relative link resolves from its own folder. */
+    link('../../tidbits/prompts/skills/review', join(made, '.claude/skills/review'));
+    /* A dangling link: whatever an agent writes there, Claude Code loads. */
+    link(join(made, 'tidbits/prompts/skills/gone'), join(made, '.claude/skills/gone'));
+    link(join(made, 'dotfiles/claude-settings.json'), join(made, '.claude/settings.json'));
+    /* A link in a folder no harness loads from. */
+    link(join(made, 'notes'), join(made, '.claude/projects/notes-repo'));
+    link(join(made, 'tidbits/prompts/skills/close'), join(made, '.codex/skills/close'));
+    link(join(made, 'shared-skills'), join(made, '.agents/skills'));
+    return made;
+  }
+
+  afterEach(() => {
+    if (home) rmSync(home, { recursive: true, force: true });
+    home = '';
+    vi.mocked(readdir).mockClear();
+  });
+
+  const claudeLink = (path: string) => ({ harness: 'claude_code', link: join(home, '.claude', path) });
+  const codexLink = (path: string) => ({ harness: 'codex', link: join(home, path) });
+
+  it('names every link a folder holds the target of, Claude Code’s first, and leaves every other folder clear', async () => {
+    home = makeHome();
+    const folders = [
+      'tidbits', 'tidbits/prompts/skills/close', 'dotfiles', 'shared-skills', 'shared-skills/plan',
+      'tidbits-old', 'dotfiles/vim', 'notes', '.claude', '.',
+    ].map((folder) => join(home, folder));
+    expect(await checkExtraFolders(folders, { HOME: home }, home)).toEqual([
+      { kind: 'links', links: [claudeLink('skills/close'), claudeLink('skills/gone'), claudeLink('skills/review'), codexLink('.codex/skills/close')] },
+      /* A folder inside a link's target. */
+      { kind: 'links', links: [claudeLink('skills/close'), codexLink('.codex/skills/close')] },
+      { kind: 'links', links: [claudeLink('settings.json')] },
+      { kind: 'links', links: [codexLink('.agents/skills')] },
+      { kind: 'links', links: [codexLink('.agents/skills')] },
+      /* Beside a target, a name that starts the same, and a folder only an unloaded link points to. */
+      { kind: 'clear' },
+      { kind: 'clear' },
+      { kind: 'clear' },
+      /* The config folder itself, and the home folder that holds it. */
+      { kind: 'config_folder' },
+      { kind: 'config_folder' },
+    ]);
+  });
+
+  /* A tab runs with the login shell's environment, which can move Claude
+     Code's config folder away from the one the checking process names. */
+  it('reads the links in the config folder the tab environment names', async () => {
+    home = makeHome();
+    mkdirSync(join(home, 'other-prompts'));
+    link(join(home, 'other-prompts'), join(home, 'dotfiles/claude/skills/other'));
+    const moved = { HOME: home, CLAUDE_CONFIG_DIR: join(home, 'dotfiles/claude') };
+    expect(await checkExtraFolders([join(home, 'other-prompts'), join(home, 'tidbits')], moved, home)).toEqual([
+      { kind: 'links', links: [{ harness: 'claude_code', link: join(home, 'dotfiles/claude/skills/other') }] },
+      { kind: 'links', links: [codexLink('.codex/skills/close')] },
+    ]);
+    expect(await checkExtraFolders([join(home, 'other-prompts')], { HOME: home }, home)).toEqual([{ kind: 'clear' }]);
+  });
+
+  it('reads each config folder once for every folder it checks', async () => {
+    home = makeHome();
+    await checkExtraFolders([join(home, 'tidbits'), join(home, 'notes'), join(home, 'dotfiles')], { HOME: home }, home);
+    const reads = vi.mocked(readdir).mock.calls.map(([folder]) => String(folder));
+    expect(reads.filter((folder) => folder === join(home, '.claude', 'skills'))).toHaveLength(1);
+  });
+
+  /* The harness runs as the same user, so a folder it can't read holds
+     nothing it loads. */
+  it('finds no links in a folder this user can’t read, and fails on any other read error', async () => {
+    home = makeHome();
+    const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
+    const failing = (code: string) => vi.mocked(readdir).mockImplementation((async (folder: string, options: unknown) => {
+      if (folder === join(home, '.claude', 'skills')) throw Object.assign(new Error(code), { code });
+      return actual.readdir(folder, options as { withFileTypes: true });
+    }) as unknown as typeof readdir);
+    try {
+      failing('EACCES');
+      expect(await checkExtraFolders([join(home, 'tidbits')], { HOME: home }, home))
+        .toEqual([{ kind: 'links', links: [codexLink('.codex/skills/close')] }]);
+      failing('EIO');
+      await expect(checkExtraFolders([join(home, 'tidbits')], { HOME: home }, home)).rejects.toThrow('EIO');
+    } finally {
+      vi.mocked(readdir).mockImplementation(actual.readdir as unknown as typeof readdir);
+    }
+  });
+
+  it('reads no links for another platform', async () => {
+    home = makeHome();
+    const other = process.platform === 'linux' ? 'darwin' : 'linux';
+    expect(await checkExtraFolders([join(home, 'tidbits')], { HOME: home }, home, other)).toEqual([{ kind: 'clear' }]);
   });
 });

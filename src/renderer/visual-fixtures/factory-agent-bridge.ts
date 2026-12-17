@@ -12,12 +12,14 @@
    ?case=plan-restart shows Build while Cowork starts it again on the rows
    its plan's approval changed, after its process ended. The
    folder picker answers `window.fixturePick`, so a capture can pick an
-   Extra folder. ?case=chat gives the Chat's composer an unsent draft and
+   Extra folder, and desktop main's check of the extra folders finds
+   ~/team-prompts holding what ~/.claude/skills and ~/.codex/skills link to
+   (R12-ExtraFolders-v2-eng5707). ?case=chat gives the Chat's composer an unsent draft and
    one text waiting in the agent's queue. */
 
 import { CLAUDE_CODE_INBOX_ANSWERS_VERSION } from '../../shared/factory-contract';
 import type { FactoryChatDraftsBridge } from '../../shared/factory-chat-drafts';
-import type { HostedAgentInfo } from '../../shared/factory-launch';
+import type { ExtraFolderCheck, ExtraFolderLink, HostedAgentInfo } from '../../shared/factory-launch';
 import type { FactorySendQueueBridge, SendQueueSnapshot } from '../../shared/factory-send-queue';
 
 const params = new URLSearchParams(window.location.search);
@@ -141,6 +143,17 @@ const factoryChatDrafts: FactoryChatDraftsBridge = {
   write: async () => true,
 };
 
+/* The links whose targets ~/team-prompts holds: two of Claude Code's
+   skills and one of Codex's. Every other folder is clear. */
+const TEAM_PROMPTS = '/Users/alex/team-prompts';
+const TEAM_PROMPTS_LINKS: ExtraFolderLink[] = [
+  { harness: 'claude_code', link: '/Users/alex/.claude/skills/close' },
+  { harness: 'claude_code', link: '/Users/alex/.claude/skills/review' },
+  { harness: 'codex', link: '/Users/alex/.codex/skills/close' },
+];
+const checkExtraFolders = async (folders: readonly string[]): Promise<ExtraFolderCheck[]> =>
+  folders.map((folder) => folder === TEAM_PROMPTS ? { kind: 'links', links: TEAM_PROMPTS_LINKS } : { kind: 'clear' });
+
 Object.assign(window, { antontron: {
   factorySendQueue,
   factoryChatDrafts,
@@ -178,5 +191,6 @@ Object.assign(window, { antontron: {
     onQuitAsk: () => () => {},
     async answerQuit() {},
     onRelaunched: () => () => {},
+    checkExtraFolders,
   },
 } });

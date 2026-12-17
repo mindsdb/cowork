@@ -767,8 +767,12 @@
       "loadFailed": "Impossibile caricare le cartelle aggiuntive di questo progetto.",
       "add": "Aggiungi cartella aggiuntiva",
       "remove": "Rimuovi",
+      "addAnyway": "Aggiungi comunque",
+      "dontAdd": "Non aggiungere",
       "removeFolder": "Rimuovi {folder}",
       "warning": "Gli agenti Claude Code leggono anche il loro CLAUDE.md e le loro regole, e caricano le loro skill, i comandi, i subagenti e i plugin abilitati dal loro .claude/settings.json.",
+      "linkWarning": "{folder} contiene ciò che {harness, select, claude_code {il tuo Claude Code carica} codex {il tuo Codex carica} other {il tuo Claude Code e il tuo Codex caricano}} tramite {link}{more, plural, =0 {} one { e # altro link} other { e altri # link}}. Ogni agente di questo progetto potrebbe modificare quei file senza chiedere, e le tue sessioni caricherebbero la modifica.",
+      "linkNote": "Contiene ciò che {harness, select, claude_code {il tuo Claude Code carica} codex {il tuo Codex carica} other {il tuo Claude Code e il tuo Codex caricano}} tramite {link}{more, plural, =0 {} one { e # altro link} other { e altri # link}}.",
       "full": "Un progetto può avere al massimo {count} cartelle aggiuntive.",
       "refusals": {
         "folder_not_absolute": "{folder} non è un percorso completo di una cartella. Scegli di nuovo la cartella.",

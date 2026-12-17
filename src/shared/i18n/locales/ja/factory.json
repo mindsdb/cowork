@@ -831,8 +831,12 @@
       "loadFailed": "このプロジェクトの追加フォルダーを読み込めませんでした。",
       "add": "追加フォルダーを追加",
       "remove": "削除",
+      "addAnyway": "それでも追加",
+      "dontAdd": "追加しない",
       "removeFolder": "{folder}を削除",
       "warning": "Claude Code のエージェントは、そのフォルダーの CLAUDE.md とルールも読み込み、スキル、コマンド、サブエージェント、そして .claude/settings.json で有効になっているプラグインも読み込みます。",
+      "linkWarning": "{folder}には、{harness, select, claude_code {Claude Code} codex {Codex} other {Claude Code と Codex}}が{link}{more, plural, =0 {} other { ほか # 件のリンク}}を通じて読み込むファイルが含まれています。このプロジェクトのどのエージェントも確認なしにそれらのファイルを変更でき、あなた自身のセッションがその変更を読み込みます。",
+      "linkNote": "{harness, select, claude_code {Claude Code} codex {Codex} other {Claude Code と Codex}}が{link}{more, plural, =0 {} other { ほか # 件のリンク}}を通じて読み込むファイルが含まれています。",
       "full": "1つのプロジェクトに追加できるフォルダーは最大{count}個です。",
       "refusals": {
         "folder_not_absolute": "{folder}はフォルダーへの完全なパスではありません。フォルダーを選び直してください。",

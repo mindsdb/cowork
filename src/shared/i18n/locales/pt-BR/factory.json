@@ -767,8 +767,12 @@
       "loadFailed": "Não foi possível carregar as pastas extras deste projeto.",
       "add": "Adicionar pasta extra",
       "remove": "Remover",
+      "addAnyway": "Adicionar mesmo assim",
+      "dontAdd": "Não adicionar",
       "removeFolder": "Remover {folder}",
       "warning": "Os agentes do Claude Code também leem o CLAUDE.md e as regras dessas pastas, e carregam as skills, os comandos, os subagentes e os plugins que o .claude/settings.json delas ativa.",
+      "linkWarning": "{folder} contém o que {harness, select, claude_code {seu Claude Code carrega} codex {seu Codex carrega} other {seu Claude Code e seu Codex carregam}} por meio de {link}{more, plural, =0 {} one { e mais # link} other { e mais # links}}. Qualquer agente deste projeto poderia mudar esses arquivos sem perguntar, e suas próprias sessões carregariam a mudança.",
+      "linkNote": "Contém o que {harness, select, claude_code {seu Claude Code carrega} codex {seu Codex carrega} other {seu Claude Code e seu Codex carregam}} por meio de {link}{more, plural, =0 {} one { e mais # link} other { e mais # links}}.",
       "full": "Um projeto pode ter no máximo {count} pastas extras.",
       "refusals": {
         "folder_not_absolute": "{folder} não é um caminho completo para uma pasta. Escolha a pasta de novo.",

@@ -1,0 +1,50 @@
+[
+  {
+    "name": "prompts_repository",
+    "outcome": "added"
+  },
+  {
+    "name": "prompts_skills_folder",
+    "outcome": "added"
+  },
+  {
+    "name": "one_linked_skill",
+    "outcome": "added"
+  },
+  {
+    "name": "dotfiles_with_linked_settings",
+    "outcome": "added"
+  },
+  {
+    "name": "agents_skills_target",
+    "outcome": "added"
+  },
+  {
+    "name": "dangling_link_target",
+    "outcome": "added"
+  },
+  {
+    "name": "notes_beside",
+    "outcome": "added"
+  },
+  {
+    "name": "name_starts_the_same",
+    "outcome": "added"
+  },
+  {
+    "name": "dotfiles_sibling",
+    "outcome": "added"
+  },
+  {
+    "name": "unloaded_link_target",
+    "outcome": "added"
+  },
+  {
+    "name": "project_checkout",
+    "outcome": "added"
+  },
+  {
+    "name": "claude_config_folder",
+    "outcome": "added"
+  }
+]

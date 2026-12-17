@@ -767,8 +767,12 @@
       "loadFailed": "无法加载此项目的额外文件夹。",
       "add": "添加额外文件夹",
       "remove": "移除",
+      "addAnyway": "仍然添加",
+      "dontAdd": "不添加",
       "removeFolder": "移除 {folder}",
       "warning": "Claude Code 智能体还会读取这些文件夹中的 CLAUDE.md 和规则，并加载其中的技能、命令、子智能体，以及 .claude/settings.json 启用的插件。",
+      "linkWarning": "{folder} 包含{harness, select, claude_code {你的 Claude Code} codex {你的 Codex} other {你的 Claude Code 和 Codex}}通过 {link}{more, plural, =0 {} other { 等 # 个其他链接}}加载的文件。此项目中的任何智能体都可以不经询问修改这些文件，而你自己的会话会加载这些修改。",
+      "linkNote": "包含{harness, select, claude_code {你的 Claude Code} codex {你的 Codex} other {你的 Claude Code 和 Codex}}通过 {link}{more, plural, =0 {} other { 等 # 个其他链接}}加载的文件。",
       "full": "一个项目最多可以有 {count} 个额外文件夹。",
       "refusals": {
         "folder_not_absolute": "{folder} 不是文件夹的完整路径。请重新选择文件夹。",

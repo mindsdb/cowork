@@ -116,6 +116,7 @@ describe('factoryLaunchBridge', () => {
     await bridge.readMemory();
     await bridge.readPermission({ harness: 'codex_tab', workingFolder: '/w/repo' });
     await bridge.checkLibraryFolder?.('/Users/me/notes');
+    await bridge.checkExtraFolders?.(['/Users/me/notes', '/Users/me/prompts']);
     await bridge.launch('ask_1');
     await bridge.launch('ask_1', 'retry');
     const options = { expectedOpenedSeq: 8 };
@@ -148,6 +149,7 @@ describe('factoryLaunchBridge', () => {
       [IPC.FACTORY_MEMORY_READ],
       [IPC.FACTORY_PERMISSION_READ, { harness: 'codex_tab', workingFolder: '/w/repo' }],
       [IPC.FACTORY_LIBRARY_FOLDER_CHECK, '/Users/me/notes'],
+      [IPC.FACTORY_EXTRA_FOLDERS_CHECK, ['/Users/me/notes', '/Users/me/prompts']],
       [IPC.FACTORY_LAUNCH, 'ask_1'],
       [IPC.FACTORY_LAUNCH, 'ask_1', 'retry'],
       [IPC.FACTORY_LAUNCH, 'ask_1', undefined, options],

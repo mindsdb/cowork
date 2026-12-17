@@ -28,7 +28,7 @@ import { app, ipcMain, utilityProcess, type BrowserWindow } from 'electron';
 
 import { diagnostic } from '../../shared/diagnostics';
 import {
-  ASK_ID_MAX_CHARS, CODEX_CONVERSATION_ID_PATTERN, COWORK_TOOLS, FLOW_AGENTS, HOSTED_HARNESSES, isOneOf, isServiceHarness, LAUNCH_FAILED_REASONS,
+  ASK_ID_MAX_CHARS, CODEX_CONVERSATION_ID_PATTERN, COWORK_TOOLS, EXTRA_FOLDER_MAX_CHARS, EXTRA_FOLDERS_MAX, FLOW_AGENTS, HOSTED_HARNESSES, isOneOf, isServiceHarness, LAUNCH_FAILED_REASONS,
   parsePlanRestart, PERMISSION_MODE_FLAGS, SESSION_ID_PATTERN, type HostedHarness, type KeptOnQuit, type RestorableTab, type SendRecordState,
 } from '../../shared/factory-contract';
 import type { BranchCheckAnswer } from '../../shared/factory-branch';
@@ -36,7 +36,7 @@ import type { ChatDraftRead } from '../../shared/factory-chat-drafts';
 import type { NotificationSession } from '../../shared/factory-notifications';
 import {
   CODEX_CHECKOUTS_MAX, hostedAgentsRun, isCheckoutPath, START_AGAIN_INTENTS, type CodexCheckout, type EndAgentResult,
-  type LaunchOptions, type LaunchResult, type LibraryFolderConfigRefusal, type PlanRestartOutcome, type PlanRestartRequest, type QuitAskAgent,
+  type ExtraFolderCheck, type LaunchOptions, type LaunchResult, type LibraryFolderConfigRefusal, type PlanRestartOutcome, type PlanRestartRequest, type QuitAskAgent,
   type QuitAskAgents, type RestoreCard, type RestoreStopNotice,
   type ResumeResult, type StartAgainRow, type StoppedLaunch,
 } from '../../shared/factory-launch';
@@ -99,7 +99,7 @@ import { validStopSessionId, type AgentStops, type ClaudeAgentRead, type StopCon
 import { fromMainWindowTopFrame } from './sender-frame';
 import { createFactoryRestore, stopPreviousAgent, type FactoryRestore } from './restore';
 import { coworkMcpPath, mintCapabilityTokens, rewriteSessionFolder, writeSessionFolder } from './session-files';
-import { folderReachesAgentConfig, type AgentConfigReach } from './session-settings';
+import { checkExtraFolders, folderReachesAgentConfig, type AgentConfigReach } from './session-settings';
 import { hostedTelemetryEnvironment, readTelemetryChoice, TELEMETRY_WHEN_UNREADABLE } from './telemetry-choice';
 import { lastPermissionMode, missingClaudeTranscript, missingCodexRollout } from './transcript-mode';
 import { factoryAgentEnv, readLoginShellEnv } from './login-shell-env';
@@ -1052,6 +1052,15 @@ const LIBRARY_FOLDER_CONFIG_REFUSALS: Readonly<Record<AgentConfigReach, LibraryF
   agent_config: 'library_folder_agent_config',
 };
 
+/* The folders an Extra folders check may ask about: 1 to EXTRA_FOLDERS_MAX
+   absolute paths, each NUL-free and at most EXTRA_FOLDER_MAX_CHARS long, as
+   the sidecar's Save takes them. */
+function extraFoldersToCheck(folders: unknown): folders is string[] {
+  return Array.isArray(folders) && folders.length > 0 && folders.length <= EXTRA_FOLDERS_MAX
+    && folders.every((folder) => typeof folder === 'string' && folder.length <= EXTRA_FOLDER_MAX_CHARS
+      && !folder.includes('\0') && path.isAbsolute(folder));
+}
+
 /* The window's calls. A call from anywhere but the main window's top frame
    gets the empty answer, and launches nothing. */
 export function registerFactoryLaunchHandlers(
@@ -1095,6 +1104,20 @@ export function registerFactoryLaunchHandlers(
     if (!trusted(event) || typeof folder !== 'string' || !path.isAbsolute(folder) || folder.includes('\0')) return null;
     const overlap = await folderReachesAgentConfig(folder, await tabEnv(), homedir());
     return overlap === null ? null : LIBRARY_FOLDER_CONFIG_REFUSALS[overlap.reach];
+  });
+  /* The Project's Extra folders row asks before it adds a picked folder,
+     and again for the saved list when it reads it: desktop main checks each
+     folder against the agent config folders the login shell names, and
+     against what the links inside them point to (checkExtraFolders() in
+     session-settings.ts), neither of which the sidecar's Save can see. A
+     call from anywhere but the main window's top frame, or with folders
+     extraFoldersToCheck() refuses, gets null. */
+  ipcMain.handle(IPC.FACTORY_EXTRA_FOLDERS_CHECK, async (event, folders: unknown): Promise<ExtraFolderCheck[] | null> => {
+    if (!trusted(event) || !extraFoldersToCheck(folders)) return null;
+    const window = mainWindow()!;
+    const origin = documents.get(window);
+    const checks = await checkExtraFolders(folders, await tabEnv(), homedir());
+    return trusted(event) && documents.get(window) === origin ? checks : null;
   });
   /* A Codex tab's checkouts come only with its harness. */
   ipcMain.handle(IPC.FACTORY_LAUNCH_PREFLIGHT, async (event, harness?: unknown, checkouts?: unknown) => {

@@ -1192,6 +1192,50 @@ describe('the launch IPC', () => {
     expect(tabEnv).not.toHaveBeenCalled();
   });
 
+  /* The sidecar reads the agent config folders from its own environment,
+     so the Extra folders row asks desktop main, which reads the tab
+     environment a launch gets, before it adds a folder. */
+  it("answers each extra folder's check against the tab environment's agent config folders, in order", async () => {
+    const tabEnv = vi.fn(async () => ({ HOME: '/Users/me', CLAUDE_CONFIG_DIR: '/Users/me/dotfiles/claude', CODEX_HOME: '/Users/me/codex-home' }));
+    registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => window, () => true, undefined, undefined, undefined, undefined, tabEnv);
+    const folders = ['/Users/me/dotfiles', '/Users/me/notes', '/Users/me/codex-home/prompts', '/Users/me/.claude'];
+    expect(await call(IPC.FACTORY_EXTRA_FOLDERS_CHECK, fromTop, folders)).toEqual([
+      { kind: 'config_folder' }, { kind: 'clear' }, { kind: 'config_folder' }, { kind: 'clear' },
+    ]);
+    expect(tabEnv).toHaveBeenCalledOnce();
+  });
+
+  it('gives a document that navigated while the extra folders check ran no answer', async () => {
+    let navigate!: () => void;
+    let finish!: (env: Record<string, string>) => void;
+    const bound = { ...window, webContents: { mainFrame: top, on: (_event: string, fn: () => void) => { navigate = fn; } } } as unknown as BrowserWindow;
+    bindFactoryLaunchDocument(bound);
+    const tabEnv = () => new Promise<Record<string, string>>((resolve) => { finish = resolve; });
+    registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => bound, () => true, undefined, undefined, undefined, undefined, tabEnv);
+    const answer = call(IPC.FACTORY_EXTRA_FOLDERS_CHECK, fromTop, ['/Users/me/.claude']);
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    navigate();
+    finish({ HOME: '/Users/me' });
+    expect(await answer).toBeNull();
+  });
+
+  it('checks no extra folders for a subframe, another window or a malformed list', async () => {
+    const tabEnv = vi.fn(async () => ({ HOME: '/Users/me' }));
+    registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => window, () => true, undefined, undefined, undefined, undefined, tabEnv);
+    expect(await call(IPC.FACTORY_EXTRA_FOLDERS_CHECK, fromSubframe, ['/Users/me/.claude'])).toBeNull();
+    for (const folders of [
+      undefined, null, '/Users/me/notes', [], [7], [['/Users/me/notes']], ['Users/me/notes'], ['~/notes'], ['/Users/me/no\0tes'], [`/${'n'.repeat(1024)}`],
+      Array.from({ length: 17 }, (_, index) => `/Users/me/f${index}`),
+    ]) {
+      expect(await call(IPC.FACTORY_EXTRA_FOLDERS_CHECK, fromTop, folders)).toBeNull();
+    }
+    expect(await call(IPC.FACTORY_EXTRA_FOLDERS_CHECK, fromTop, Array.from({ length: 16 }, (_, index) => `/Users/me/f${index}`)))
+      .toHaveLength(16);
+    registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => window, () => false, undefined, undefined, undefined, undefined, tabEnv);
+    expect(await call(IPC.FACTORY_EXTRA_FOLDERS_CHECK, fromTop, ['/Users/me/.claude'])).toBeNull();
+    expect(tabEnv).toHaveBeenCalledOnce();
+  });
+
   it('reads no permission for a subframe, another window or a malformed request', async () => {
     const read = permissionReaderOver({});
     registerFactoryLaunchHandlers(launcher() as unknown as FactoryLauncher, () => window, () => true, undefined, read);

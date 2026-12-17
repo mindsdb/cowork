@@ -70,9 +70,10 @@
  * own), model, any authentication variable, or autoContinueAtUsageLimit.
  */
 
-import { realpath, stat } from 'node:fs/promises';
-import { basename, dirname, join, posix, win32 } from 'node:path';
+import { readdir, readlink, realpath, stat } from 'node:fs/promises';
+import { basename, dirname, join, posix, resolve, win32 } from 'node:path';
 import { COWORK_MCP_SERVER, OTLP_PATH, type HostedHarness } from '../../shared/factory-contract';
+import type { ExtraFolderCheck, ExtraFolderLink } from '../../shared/factory-launch';
 import {
   CLAUDE_CODE_INTERRUPT_HOOK_VERSION, CLAUDE_CODE_POST_MODEL_SWITCH_VERSION, claudeCodeAtLeast,
 } from './claude-cli';
@@ -467,6 +468,107 @@ export function folderReachesAgentConfig(
   platform: NodeJS.Platform = process.platform,
 ): Promise<AgentConfigOverlap | null> {
   return agentConfigCheck(env, homeDir, 'every_harness', platform)(folder);
+}
+
+/* The folders inside an agent config folder that a harness loads files
+   from: skills, subagents, commands, rules, and Codex's prompts. */
+const LOADED_FOLDERS = ['skills', 'agents', 'commands', 'rules', 'prompts'] as const;
+
+/* The read errors that say a folder holds nothing a harness loads: it isn't
+   there, it isn't a folder, or this user can't read it, so the harness,
+   which runs as the same user, can't read it either. Any other error, such
+   as EIO or EMFILE, raises, so a failed read never passes as no links. */
+const NOTHING_TO_READ: ReadonlySet<string> = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP']);
+
+function errorCode(error: unknown): string | undefined {
+  return error instanceof Error ? (error as NodeJS.ErrnoException).code : undefined;
+}
+
+/* The links directly inside `folder`, as full paths, sorted by name. */
+async function linksIn(folder: string): Promise<string[]> {
+  let names: string[];
+  try {
+    const entries = await readdir(folder, { withFileTypes: true });
+    names = entries.filter((entry) => entry.isSymbolicLink()).map((entry) => entry.name);
+  } catch (error) {
+    if (NOTHING_TO_READ.has(errorCode(error) ?? '')) return [];
+    throw error;
+  }
+  return names.sort().map((name) => join(folder, name));
+}
+
+/* Where `link` points, as an absolute path: a relative target resolves from
+   the link's own folder. A target that doesn't exist still counts, since a
+   harness loads whatever an agent later writes there. null when the link
+   went away or stopped being a link after the folder's listing. */
+async function linkTarget(link: string): Promise<string | null> {
+  try {
+    return resolve(dirname(link), await readlink(link));
+  } catch (error) {
+    const code = errorCode(error);
+    if (code === 'ENOENT' || code === 'EINVAL') return null;
+    throw error;
+  }
+}
+
+/* A link a harness loads through, and where it points. */
+interface LoadedLink {
+  readonly link: ExtraFolderLink;
+  readonly target: string;
+}
+
+/* The links inside the agent config folders `config` names: those directly
+   inside Claude Code's config folder, Codex's home and ~/.agents, such as a
+   settings.json or a skills folder linked from a dotfiles folder, and those
+   directly inside each one's LOADED_FOLDERS, such as one skill linked from
+   a prompts folder. Claude Code's come first. A link inside a linked
+   LOADED_FOLDERS folder counts too, since the harness reads through it. */
+async function loadedLinks(config: AgentConfigFolders): Promise<LoadedLink[]> {
+  const folders: ReadonlyArray<readonly [ExtraFolderLink['harness'], string]> = [
+    ['claude_code', config.claudeConfig], ['codex', config.codexHome], ['codex', config.agents],
+  ];
+  const found: LoadedLink[] = [];
+  for (const [harness, folder] of folders) {
+    const links = await linksIn(folder);
+    for (const name of LOADED_FOLDERS) links.push(...await linksIn(join(folder, name)));
+    for (const link of links) {
+      const target = await linkTarget(link);
+      if (target !== null) found.push({ link: { harness, link }, target });
+    }
+  }
+  return found;
+}
+
+/* Desktop main's check of a Project's extra folders against the agent
+   config folders a tab with the environment `env` loads, one answer per
+   folder in `folders`' order (ExtraFolderCheck in
+   src/shared/factory-launch.ts). A folder that is, holds or sits inside one
+   of every harness's config folders (agentConfigCheck() above) answers
+   config_folder. Otherwise the folder answers links when it is, holds or
+   sits inside what a link inside those config folders points to, as a
+   prompts folder whose skills ~/.claude/skills links to does, since every
+   agent of the Project could then change what the user's own sessions
+   load. The links are read once per check, and only on this computer's own
+   platform. */
+export async function checkExtraFolders(
+  folders: readonly string[],
+  env: Readonly<Record<string, string | undefined>>,
+  homeDir: string,
+  platform: NodeJS.Platform = process.platform,
+): Promise<ExtraFolderCheck[]> {
+  const config = agentConfigFolders(env, homeDir, platform);
+  const configFolders = harnessConfigFolders(config, 'every_harness');
+  const links = platform === process.platform ? await loadedLinks(config) : [];
+  return Promise.all(folders.map(async (folder): Promise<ExtraFolderCheck> => {
+    for (const { configFolder } of configFolders) {
+      if (await config.overlaps(folder, configFolder)) return { kind: 'config_folder' };
+    }
+    const held: ExtraFolderLink[] = [];
+    for (const { link, target } of links) {
+      if (await config.overlaps(folder, target)) held.push(link);
+    }
+    return held.length > 0 ? { kind: 'links', links: held } : { kind: 'clear' };
+  }));
 }
 
 /* Whether Claude Code's memory folder `folder` reaches the agent config that
