@@ -1,9 +1,10 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { openDetails } from '../asks/askRowsTesting';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authFetch, submitAnswer } from '../../api';
+import { resetRememberedAskFirstForTests } from '../start/rememberedAskFirst';
 import { ToastProvider } from '../../components/ui/Toast';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import type { FactoryNotificationTarget } from '../../../../shared/factory-notifications';
@@ -76,7 +77,14 @@ beforeEach(() => {
     return json({ detail: 'not_found' }, 404);
   });
 });
-afterEach(() => { vi.restoreAllMocks(); vi.resetAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
+afterEach(() => {
+  /* Unmount before the mocks reset: a component still mounted can start a read,
+     such as the remembered Ask first setting, and a reset authFetch answers it
+     with undefined. */
+  cleanup();
+  resetRememberedAskFirstForTests();
+  vi.restoreAllMocks(); vi.resetAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers();
+});
 
 function Window({ onOpen = () => {}, storeKey = 'account-1', projectName = id => id === 'p1' ? 'Engineering' : undefined,
   inboxEnabled = true, showInbox = true, sidebar = true, visible = true, notificationsUnavailable, target, onOpenPage, models, openTodo }: {
