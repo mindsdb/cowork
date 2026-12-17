@@ -21,6 +21,7 @@ import { Modal, ModalHeader, ModalBody, ModalFooter } from '../ui/Modal';
 import { useToastManager } from '../ui/Toast';
 import { applyCommandDrafts, ProjectResourcesEditor } from '../../code/ProjectResourcesEditor';
 import { rowsMissingBranch } from './repositoryRules';
+import { locationRefusalOf } from './locationRefusal';
 import { UnifiedProjectsContext } from '../../code/UnifiedProjectsContext';
 import { projectLabel } from '../../lib/projectLabel';
 import { notUploadedSentence } from '../../lib/projectUploads';
@@ -246,7 +247,11 @@ export default function NewProjectModal({ open, suspended = false, onClose, onCr
       onCreated?.(result);
       onClose?.();
     } catch (e) {
-      setError(e?.message || t('newProjectModal.couldNotCreate'));
+      /* A refused Location keeps the picked folder, so Change folder is one
+         click away. */
+      const refusal = locationRefusalOf(e);
+      if (refusal) setError(t(`newProjectModal.locationRefused.${refusal.code}`, { folder: refusal.folder || folderPath }));
+      else setError(e?.message || t('newProjectModal.couldNotCreate'));
     } finally {
       setBusy(false);
     }

@@ -1789,9 +1789,9 @@ export const RECORDS_DELETE_CLEANUP_FAILED = 'records_delete_cleanup_failed';
 /* Mirrored in cowork-server's cowork/factory/contract.py. The response header
    that names a refusal's code: Code's routes and the worktree reacquire route
    answer ENGINE_RECORDS_DELETED in it, and both records routes answer
-   RECORDS_DELETE_CLEANUP_FAILED in it. The app's own Code client,
-   src/renderer/cowork/code/api.ts, reads the same header by its literal
-   name. */
+   RECORDS_DELETE_CLEANUP_FAILED in it. The renderer's readErrorHeaders
+   (src/renderer/cowork/lib/httpRefusal.js) reads it for Code's client and
+   for the refusals api.js throws. */
 export const ERROR_CODE_HEADER = 'X-MindsHub-Error-Code';
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. The response
@@ -1799,9 +1799,9 @@ export const ERROR_CODE_HEADER = 'X-MindsHub-Error-Code';
    header carries only Latin-1: the sidecar encodes it as `_reason_headers`
    in cowork/api/v1/endpoints/coding.py does, with quote(folder, safe="").
    Save's 422 and the go check's and the relaunch's 409
-   extra_folder_unavailable carry it. Code's client
-   (src/renderer/cowork/code/api.ts) reads the same header by its literal
-   name. */
+   extra_folder_unavailable carry it. The renderer's readErrorHeaders
+   (src/renderer/cowork/lib/httpRefusal.js) reads it for Code's client and
+   for the refusals api.js throws. */
 export const ERROR_FOLDER_HEADER = 'X-MindsHub-Error-Folder';
 
 /* Mirrored in cowork-server's cowork/factory/contract.py. The response

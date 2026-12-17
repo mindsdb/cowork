@@ -36,7 +36,22 @@ export interface ProjectRow {
 /** GET /projects/; rejects when the list can't be read, never answers an empty list for a failure. */
 export function fetchProjectsStrict(signal?: AbortSignal): Promise<ProjectRow[]>;
 
-/** POST /projects/; `repositories` are rows such as a clone's answer. */
+/**
+ * What a refused request made through api.js throws. `code` is the body's
+ * code; `header_code` and `header_folder` are the code and the decoded folder
+ * the X-MindsHub-Error-Code and X-MindsHub-Error-Folder headers name.
+ */
+export interface RefusalError extends Error {
+  status: number;
+  code: string | null;
+  header_code: string | null;
+  header_folder: string | null;
+  retry_after: number | null;
+  retry_at: string | null;
+  body: Record<string, unknown> | null;
+}
+
+/** POST /projects/; `repositories` are rows such as a clone's answer. Rejects with a RefusalError when the server refuses. */
 export function createProject(name: string, path?: string, repositories?: readonly ProjectResource[]): Promise<ProjectRow>;
 
 /**

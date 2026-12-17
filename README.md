@@ -41,6 +41,10 @@ On a Factory work item, click the title or press F2 to rename it. Enter saves an
 
 Once you answer an ask, or it's withdrawn or expires, it leaves the work item page and the agent page. The work item's **History** pill and the agent's **History** tab list each closed ask, newest first, with your answer and any note you sent back. **Details** opens the ask read-only.
 
+## A project's Location
+
+In **New project**, **Use an existing folder** makes a folder you already have the project's Location, where its chats and agents work and edit files without asking. Cowork refuses a folder that is, holds or sits inside your agents' settings or keys (such as `~/.ssh`, `~/.claude` or `~/.config`, so your home folder too), Cowork's own data (such as `~/.anton`), or another project's folder or extra folder. The message names the folder and says why. Pick another folder, such as a notes folder or a repository checkout.
+
 ## Shared projects
 
 On deployments with selective project sharing, a recipient sees shared projects in Projects with a read-only file view. Files are addressed by project UUID, so an owned project with the same name stays separate. Received projects show the last eight characters of that UUID on their cards and file views, with the full project ID in a tooltip, to distinguish equal names without revealing owner identities. Shared projects are excluded from task, schedule and move pickers, and send handlers reject them. HTML is shown as text; downloads use authenticated requests. The view rechecks access on focus and every 15 seconds, clearing its contents if access is revoked or a recheck gets no answer within 10 seconds. The server enforces these restrictions and must support `/shared-projects/{id}/files`; older deployments keep their existing project behavior.

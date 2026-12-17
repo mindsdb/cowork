@@ -265539,6 +265539,108 @@
       "text": "1fb4d574da92"
     }
   },
+  "projects:newProjectModal.locationRefused.location_agent_config": {
+    "de": {
+      "from": "8e9e615d1892",
+      "text": "f4df9d31b7a2"
+    },
+    "es": {
+      "from": "8e9e615d1892",
+      "text": "487a96f6e4d4"
+    },
+    "fr": {
+      "from": "8e9e615d1892",
+      "text": "5f6781fa6af0"
+    },
+    "it": {
+      "from": "8e9e615d1892",
+      "text": "b6ed8c5173ff"
+    },
+    "ja": {
+      "from": "8e9e615d1892",
+      "text": "2855ef80de46"
+    },
+    "ko": {
+      "from": "8e9e615d1892",
+      "text": "3d4a85f99169"
+    },
+    "pt-BR": {
+      "from": "8e9e615d1892",
+      "text": "374591fb789b"
+    },
+    "zh-CN": {
+      "from": "8e9e615d1892",
+      "text": "b43c203fcd44"
+    }
+  },
+  "projects:newProjectModal.locationRefused.location_cowork_data": {
+    "de": {
+      "from": "80ecb5510c61",
+      "text": "75b5aa907a86"
+    },
+    "es": {
+      "from": "80ecb5510c61",
+      "text": "5c367760b45a"
+    },
+    "fr": {
+      "from": "80ecb5510c61",
+      "text": "1871ef231960"
+    },
+    "it": {
+      "from": "80ecb5510c61",
+      "text": "5b9b35b2d8fa"
+    },
+    "ja": {
+      "from": "80ecb5510c61",
+      "text": "ddfa93fad8ca"
+    },
+    "ko": {
+      "from": "80ecb5510c61",
+      "text": "b1526240df6e"
+    },
+    "pt-BR": {
+      "from": "80ecb5510c61",
+      "text": "b8454f5c68eb"
+    },
+    "zh-CN": {
+      "from": "80ecb5510c61",
+      "text": "aad941da1561"
+    }
+  },
+  "projects:newProjectModal.locationRefused.location_project_folder": {
+    "de": {
+      "from": "6040a92c6a63",
+      "text": "52274dc95f1a"
+    },
+    "es": {
+      "from": "6040a92c6a63",
+      "text": "5e864933eb60"
+    },
+    "fr": {
+      "from": "6040a92c6a63",
+      "text": "3339a3227fc8"
+    },
+    "it": {
+      "from": "6040a92c6a63",
+      "text": "31018d310ff9"
+    },
+    "ja": {
+      "from": "6040a92c6a63",
+      "text": "6ec1e6f04084"
+    },
+    "ko": {
+      "from": "6040a92c6a63",
+      "text": "1a09ba9f424f"
+    },
+    "pt-BR": {
+      "from": "6040a92c6a63",
+      "text": "86de9556b8b2"
+    },
+    "zh-CN": {
+      "from": "6040a92c6a63",
+      "text": "7daf0868be8e"
+    }
+  },
   "projects:newProjectModal.nameLabel": {
     "de": {
       "from": "25498193b898",

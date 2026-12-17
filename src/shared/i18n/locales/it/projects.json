@@ -930,6 +930,11 @@
     "locationHelpDefault": "Per impostazione predefinita, Cowork crea una nuova cartella per il progetto.",
     "changeFolder": "Cambia cartella",
     "useExistingFolder": "Usa una cartella esistente",
+    "locationRefused": {
+      "location_agent_config": "Cowork non può usare {folder} come posizione di questo progetto. La cartella è, contiene o si trova in una cartella con le impostazioni o le chiavi dei tuoi agenti, come ~/.ssh o ~/.claude, e gli agenti di un progetto modificano i file nella sua posizione senza chiedere. Scegli un’altra cartella.",
+      "location_cowork_data": "Cowork non può usare {folder} come posizione di questo progetto. La cartella è, contiene o si trova in una cartella in cui Cowork conserva i propri dati e le proprie chiavi, come ~/.anton. Scegli un’altra cartella.",
+      "location_project_folder": "Cowork non può usare {folder} come posizione di questo progetto. La cartella è, contiene o si trova nella cartella o in una cartella aggiuntiva di un altro progetto, e gli agenti dei due progetti modificherebbero gli stessi file. Scegli un’altra cartella."
+    },
     "clear": "Cancella",
     "filesLabel": "File",
     "optional": "(facoltativo)",
