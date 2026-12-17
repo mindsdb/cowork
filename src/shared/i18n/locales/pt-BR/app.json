@@ -268,6 +268,12 @@
       "reopen": "Feche o {product} completamente e abra de novo para que o backend correspondente seja instalado e iniciado.",
       "rerun": "Se a atualização não for concluída, execute de novo o instalador mais recente."
     },
+    "dataStore": {
+      "headline": "O Cowork não conseguiu abrir seus dados locais.",
+      "unstamped": "Os dados neste computador não têm registro de versão, então o Cowork não consegue saber de quais atualizações eles precisam. Nada foi alterado.",
+      "newer": "Uma versão mais recente do Cowork gravou os dados neste computador. Atualize o Cowork para abri-los.",
+      "migrationFailed": "Uma atualização dos dados neste computador falhou, e o Cowork a desfez."
+    },
     "notRunning": {
       "headline": "O backend não está em execução.",
       "startBelow": "Inicie-o abaixo."
@@ -284,6 +290,33 @@
       "default": "Nenhum log foi capturado ainda, então não há nada para enviar."
     },
     "crashLog": "Saída do backend que parou às {time}"
+  },
+  "dataStore": {
+    "heading": "O que você pode fazer",
+    "file": "Arquivo de dados",
+    "fileUnknown": "Esta versão do app não informa onde o arquivo está. É o arquivo cowork.db na pasta de dados do Cowork neste computador.",
+    "startFreshNote": "Fazer backup e começar do zero: seu arquivo de dados atual continua no disco com um novo nome, e o Cowork inicia com dados locais vazios.",
+    "upgradeNote": "Atualizar estes dados: o Cowork atualiza seu arquivo de dados atual onde ele está. Se a atualização falhar, o Cowork deixa o arquivo como estava.",
+    "noActions": "Esta versão do app não consegue resolver isso por aqui. Instale o app Cowork mais recente e abra-o de novo.",
+    "actions": {
+      "startFresh": "Fazer backup e começar do zero",
+      "startingFresh": "Fazendo backup…",
+      "upgrade": "Atualizar estes dados",
+      "upgrading": "Atualizando…",
+      "quit": "Sair"
+    },
+    "error": {
+      "notApplicable": "A última inicialização não parou por causa dos seus dados locais, então nada foi alterado.",
+      "serverActive": "O backend está em execução ou iniciando, então nada foi alterado.",
+      "storeMissing": "O Cowork não encontrou o arquivo de dados, então nada foi alterado.",
+      "unsafeFile": "O arquivo de dados, ou um arquivo que o acompanha, é um link, uma pasta ou o arquivo de outro usuário. Nada foi alterado.",
+      "targetExists": "Já existe um arquivo com o nome do backup, então nada foi alterado. Tente de novo em instantes.",
+      "moveFailed": "O Cowork não conseguiu separar o arquivo de dados, então nada foi alterado.",
+      "moveIncomplete": "O Cowork renomeou alguns arquivos de dados e não conseguiu restaurar os nomes. Confira a pasta de dados antes de tentar de novo.",
+      "startFailed": "Seu arquivo de dados agora se chama {file}, mas o backend ainda não iniciou.",
+      "upgradeFailed": "A atualização não foi concluída, e o backend não iniciou.",
+      "unexpected": "Algo deu errado, e o Cowork não consegue saber se algo mudou."
+    }
   },
   "restartConfirm": {
     "confirm": "Reiniciar mesmo assim",

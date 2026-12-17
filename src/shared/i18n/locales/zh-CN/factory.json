@@ -1385,7 +1385,10 @@
     "wrapUpCauses": {
       "background_tasks": "收尾未完成：它在写备注前留下了仍在运行的后台任务",
       "recurring_crons": "收尾未完成：它在写备注前安排了一个周期性任务",
-      "waiting_set": "收尾未完成：它在写备注前设置了一个等待"
+      "waiting_set": "收尾未完成：它在写备注前设置了一个等待",
+      "dialog": "收尾未完成：智能体终端中的对话框使 Cowork 无法请它写备注",
+      "no_row": "收尾未完成：Cowork 找不到智能体的终端，无法请它写备注",
+      "not_typed": "收尾未完成：Cowork 未能请它写备注"
     }
   },
   "tray": {

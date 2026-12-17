@@ -1,8 +1,10 @@
 /* The coordinator's page in Factory's own pane (.factory-workspace__panel,
-   which scrolls), at `?height=` px tall. `&state=` is none, running or
-   stopped. `&turns=` sets how many prompts its chat holds, and `&ask=1` adds
-   the coordinator's open ask_user question at the end of the chat. `&queue=1`
-   holds a long note for the coordinator in its send queue. */
+   which scrolls), at `?height=` px tall. `&state=` is none, running, stopped
+   or stopping, whose Stop could not ask the coordinator for its note because
+   of a dialog in its terminal: the longest line a stop shows, with Stop now
+   beside it. `&turns=` sets how many prompts its chat holds, and `&ask=1`
+   adds the coordinator's open ask_user question at the end of the chat.
+   `&queue=1` holds a long note for the coordinator in its send queue. */
 import { useState } from 'react';
 import '../../src/renderer/cowork/factory/workspace/factory-workspace.css';
 import { CoordinatorPage } from '../../src/renderer/cowork/factory/coordinator/CoordinatorPage';
@@ -15,9 +17,12 @@ const STATE = params.get('state') ?? 'running';
 const TURNS = Number(params.get('turns') ?? 0);
 const HEIGHT = Number(params.get('height') ?? 800);
 
+const RUN_STATE = STATE === 'stopped' || STATE === 'stopping' ? STATE : 'working';
 const coordinatorRow = STATE === 'none' ? null : agent(SESSION, null, {
-  name: 'coordinator', flow_agent: 'coordinator', group: STATE === 'stopped' ? 'stopped' : 'working', state: STATE === 'stopped' ? 'stopped' : 'working',
+  name: 'coordinator', flow_agent: 'coordinator', group: STATE === 'stopped' ? 'stopped' : 'working', state: RUN_STATE,
   launched_at: minutesAgo(60), launch_seq: 1, pick: { model: 'claude-opus-5-5', effort: 'xhigh', ultracode: false, launch_mode: 'own_login' },
+  ...(STATE === 'stopping' ? { line_code: 'stop_wrap_up_unfinished', action_code: 'stop_now',
+    line_args: { exit_code: null, background_tasks: 0, recurring_crons: 0, reason: null, until: null, cause: 'dialog' } } : {}),
 });
 const question = ask('mcp-question-eng5634', {
   kind: 'question', session_id: SESSION, agent_name: 'coordinator', summary: 'Which weekday do you prefer for releases: Tuesday or Thursday?',
@@ -40,7 +45,7 @@ function answerReads() {
     const { pathname } = new URL(input instanceof Request ? input.url : String(input), location.href);
     if (pathname.endsWith('/factory/state')) return Response.json(STATE_BODY);
     if (pathname.endsWith('/coordinator')) return Response.json({ project_id: 'p1', name: 'general', replies: [], started: [],
-      coordinator: STATE === 'none' ? null : { session_id: SESSION, name: 'coordinator', state: STATE === 'stopped' ? 'stopped' : 'working',
+      coordinator: STATE === 'none' ? null : { session_id: SESSION, name: 'coordinator', state: RUN_STATE,
         launched_at: minutesAgo(60), launch_seq: 1, harness: 'claude_code', launch_mode: 'own_login' } });
     if (pathname.endsWith(`/factory/sessions/${SESSION}/events`)) return Response.json({ items: EVENTS, as_of_seq: TURNS, epoch: 1, more: false });
     if (pathname.includes('/factory/')) return Response.json({}, { status: 404 });

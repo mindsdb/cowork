@@ -38,6 +38,13 @@ export const IPC = {
   SERVER_RESTART: 'server:restart',
   SERVER_STATE: 'server:state',
   SERVER_UPDATE_STATUS: 'server:update-status',
+  /* What a person can do after the server would not open its local data
+     store (shared/data-store-recovery.ts). Main allows each only when its own
+     record of the last start says so; neither takes an argument. START_FRESH
+     renames the store's files aside and starts a server; UPGRADE starts one
+     that upgrades the store in place. */
+  SERVER_DATA_STORE_START_FRESH: 'server:data-store-start-fresh',
+  SERVER_DATA_STORE_UPGRADE: 'server:data-store-upgrade',
 
   /* The start guard's failure screens (src/main/factory/ipc.ts): the state is
      pushed main → renderer on every change and read on mount, and the screens'
@@ -306,6 +313,8 @@ export const IPC = {
   APP_UI_VERSION: 'app:ui-version',
   OPEN_EXTERNAL: 'app:open-external',
   SHOW_ITEM_IN_FOLDER: 'shell:show-item-in-folder',
+  // Quit the app as the menu's Quit does, through the before-quit server drain.
+  APP_QUIT: 'app:quit',
   // Pushed main → renderer when the main window hides/minimizes (false) or
   // shows/restores/focuses (true). Electron 39 starts the renderer with
   // MacWebContentsOcclusion disabled, so on macOS `document.visibilityState`

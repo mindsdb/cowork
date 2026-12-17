@@ -268,6 +268,12 @@
       "reopen": "{product}을(를) 완전히 종료한 후 다시 열어 호환되는 백엔드를 설치하고 시작하세요.",
       "rerun": "업데이트가 완료되지 않으면 최신 설치 프로그램을 다시 실행하세요."
     },
+    "dataStore": {
+      "headline": "Cowork에서 로컬 데이터를 열지 못했습니다.",
+      "unstamped": "이 컴퓨터의 데이터에 버전 기록이 없어 어떤 업데이트가 필요한지 Cowork에서 알 수 없습니다. 변경된 내용은 없습니다.",
+      "newer": "이 컴퓨터의 데이터는 더 최신 버전의 Cowork에서 작성되었습니다. 열려면 Cowork를 업데이트하세요.",
+      "migrationFailed": "이 컴퓨터의 데이터 업데이트에 실패하여 Cowork에서 되돌렸습니다."
+    },
     "notRunning": {
       "headline": "백엔드가 실행되고 있지 않습니다.",
       "startBelow": "아래에서 시작하세요."
@@ -284,6 +290,33 @@
       "default": "아직 기록된 로그가 없어 보낼 내용이 없습니다."
     },
     "crashLog": "{time}에 중지된 백엔드의 출력"
+  },
+  "dataStore": {
+    "heading": "할 수 있는 일",
+    "file": "데이터 파일",
+    "fileUnknown": "이 버전의 앱은 파일 위치를 알려 주지 않습니다. 이 컴퓨터의 Cowork 데이터 폴더에 있는 cowork.db 파일입니다.",
+    "startFreshNote": "백업 후 새로 시작: 현재 데이터 파일은 새 이름으로 디스크에 남고, Cowork는 빈 로컬 데이터로 시작합니다.",
+    "upgradeNote": "이 데이터 업그레이드: Cowork가 현재 데이터 파일을 그 자리에서 업데이트합니다. 업데이트에 실패하면 Cowork가 파일을 원래대로 되돌립니다.",
+    "noActions": "이 버전의 앱에서는 여기서 해결할 수 없습니다. 최신 Cowork 앱을 설치한 후 다시 여세요.",
+    "actions": {
+      "startFresh": "백업 후 새로 시작",
+      "startingFresh": "백업 중…",
+      "upgrade": "이 데이터 업그레이드",
+      "upgrading": "업그레이드 중…",
+      "quit": "종료"
+    },
+    "error": {
+      "notApplicable": "마지막 시작이 로컬 데이터 때문에 중단된 것이 아니므로 변경된 내용이 없습니다.",
+      "serverActive": "백엔드가 실행 중이거나 시작 중이므로 변경된 내용이 없습니다.",
+      "storeMissing": "Cowork에서 데이터 파일을 찾지 못해 변경된 내용이 없습니다.",
+      "unsafeFile": "데이터 파일 또는 그 옆의 파일이 링크, 폴더 또는 다른 사용자의 파일입니다. 변경된 내용이 없습니다.",
+      "targetExists": "백업 이름과 같은 파일이 이미 있어 변경된 내용이 없습니다. 잠시 후 다시 시도하세요.",
+      "moveFailed": "Cowork에서 데이터 파일을 옮겨 두지 못해 변경된 내용이 없습니다.",
+      "moveIncomplete": "Cowork에서 일부 데이터 파일의 이름을 바꾼 뒤 되돌리지 못했습니다. 다시 시도하기 전에 데이터 폴더를 확인하세요.",
+      "startFailed": "현재 데이터 파일 이름: {file}. 백엔드는 여전히 시작되지 않았습니다.",
+      "upgradeFailed": "업그레이드가 완료되지 않았고 백엔드가 시작되지 않았습니다.",
+      "unexpected": "문제가 발생했으며, 변경된 내용이 있는지 Cowork에서 알 수 없습니다."
+    }
   },
   "restartConfirm": {
     "confirm": "그래도 다시 시작",

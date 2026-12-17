@@ -48,6 +48,28 @@
   font-size: 12.5px;
   white-space: nowrap;
 }
+/* A stop that hasn't finished. After the state, on the title row's one
+   line: its button, which keeps its width, and the request's answer, which
+   gives way with an ellipsis before the switcher does. Under the title row:
+   the stop's line, in the ink its Agents row gives it, whole, on as many
+   lines as the pane needs. */
+.factory-coordinator-page__stop-result {
+  flex: 0 99 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.factory-coordinator-page__stop-line {
+  flex: none;
+  margin: 0;
+  padding: 2px 22px 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
 .factory-coordinator-page__tabs {
   display: flex;
   flex: 1;

@@ -106,8 +106,11 @@ export interface AgentPick {
 }
 
 /* What kept a Stop's wrap-up from finishing before the agent wrote its
-   note, as line_args.cause names it with stop_wrap_up_unfinished. */
-export const WRAP_UP_CAUSES = ['background_tasks', 'recurring_crons', 'waiting_set'] as const;
+   note, as line_args.cause names it with stop_wrap_up_unfinished: work the
+   agent left outside its turn, or a note request Cowork couldn't put to it,
+   because a dialog is open in its terminal (`dialog`), Cowork can't find its
+   terminal (`no_row`), or for any other reason, on any harness (`not_typed`). */
+export const WRAP_UP_CAUSES = ['background_tasks', 'recurring_crons', 'waiting_set', 'dialog', 'no_row', 'not_typed'] as const;
 export type WrapUpCause = typeof WRAP_UP_CAUSES[number];
 
 /* The values a row's state line names: SessionRow.line_args. */

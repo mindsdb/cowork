@@ -1385,7 +1385,10 @@
     "wrapUpCauses": {
       "background_tasks": "Chiusura non completata: ha lasciato attività in background in esecuzione prima di scrivere la sua nota",
       "recurring_crons": "Chiusura non completata: ha pianificato un’attività ricorrente prima di scrivere la sua nota",
-      "waiting_set": "Chiusura non completata: ha impostato un’attesa prima di scrivere la sua nota"
+      "waiting_set": "Chiusura non completata: ha impostato un’attesa prima di scrivere la sua nota",
+      "dialog": "Chiusura non completata: una finestra di dialogo nel suo terminale impedisce a Cowork di chiedergli la sua nota",
+      "no_row": "Chiusura non completata: Cowork non trova il suo terminale per chiedergli la sua nota",
+      "not_typed": "Chiusura non completata: Cowork non è riuscito a chiedergli la sua nota"
     }
   },
   "tray": {

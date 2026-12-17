@@ -1028,6 +1028,96 @@ describe("the coordinator's row", () => {
     expect(detail()).toBeNull();
   });
 
+  describe("while a stop of it hasn't finished", () => {
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    const stopping = (fields: Partial<InboxAgent>) => coordinator({ group: 'working', state: 'stopping', state_since: minutesAgo(3), ...fields });
+    const row = () => document.querySelector<HTMLElement>('[data-session-id="coord"]')!;
+    const cause = (name: InboxAgent['line_args']['cause']) => ({ ...coordinator({}).line_args, cause: name });
+
+    it('shows the stop\'s line in the ink of a stop under way, with Stop now beside it, which stops it now and says so', async () => {
+      const stopNow = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
+      show(stopping({ line_code: 'stopping_wrap_up', action_code: 'stop_now' }));
+      expectLine('The general project', 'Claude · your sign-in · Opus 5.5', /^Working · 3 min$/);
+      const line = within(detail()!).getByText('Stopping… writing its note');
+      expect(line).toHaveClass('text-[color:color-mix(in_srgb,var(--accent)_65%,var(--ink))]');
+      const button = within(line.parentElement!).getByRole('button', { name: 'Stop now' });
+      expect(button).toBeEnabled();
+      /* The button keeps its width beside a line longer than the row. */
+      expect(button).toHaveClass('flex-none');
+      await userEvent.click(button);
+      expect(stopNow).toHaveBeenCalledExactlyOnceWith('coord', false, true);
+      expect(within(detail()!).getByRole('status')).toHaveTextContent('Stop requested');
+    });
+
+    it('keeps Stop now off while its request is out, and says a refused stop failed', async () => {
+      let answer: (accepted: boolean) => void = () => undefined;
+      const stopNow = vi.spyOn(factoryLaunch, 'stopNow').mockReturnValue(new Promise<boolean>(resolve => { answer = resolve; }));
+      show(stopping({ line_code: 'stop_pending_ask', action_code: 'stop_now', state: 'needs_you', group: 'needs_you' }));
+      const button = within(row()).getByRole('button', { name: 'Stop now' });
+      await userEvent.click(button);
+      expect(button).toBeDisabled();
+      expect(stopNow).toHaveBeenCalledTimes(1);
+      await act(async () => { answer(false); });
+      expect(button).toBeEnabled();
+      expect(within(detail()!).getByRole('alert')).toHaveTextContent('Cowork couldn’t request a stop. Try again.');
+    });
+
+    it("offers Force stop once Esc didn't stop its turn", async () => {
+      const stopNow = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
+      show(stopping({ state: 'working', line_code: 'stop_force_offered', action_code: 'force_stop' }));
+      expect(detail()).toHaveTextContent("Stopping… Esc didn't stop the turn");
+      await userEvent.click(within(row()).getByRole('button', { name: 'Force stop' }));
+      expect(stopNow).toHaveBeenCalledExactlyOnceWith('coord', true, false);
+    });
+
+    it.each([
+      ['dialog', 'Wrap-up not finished: a dialog in its terminal keeps Cowork from asking for its note'],
+      ['no_row', 'Wrap-up not finished: Cowork can’t find its terminal to ask for its note'],
+      ['not_typed', 'Wrap-up not finished: Cowork couldn’t ask it for its note'],
+    ] as const)('says Cowork could not ask it for its note because of %s, with Stop now beside the line', async (name, text) => {
+      const stopNow = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
+      show(stopping({ line_code: 'stop_wrap_up_unfinished', action_code: 'stop_now', line_args: cause(name) }));
+      expect(within(detail()!).getByText(text)).toBeVisible();
+      await userEvent.click(within(row()).getByRole('button', { name: 'Stop now' }));
+      expect(stopNow).toHaveBeenCalledExactlyOnceWith('coord', false, true);
+    });
+
+    it('shows a line that has no action, such as a wrap-up waiting on a usage limit, with no button', () => {
+      show(stopping({ state: 'limit_reached', group: 'needs_you', line_code: 'stop_wrap_up_waits_limit', action_code: null }));
+      expect(detail()).toHaveTextContent(/^Wrap-up waits for the usage limit to end$/);
+      expect(within(row()).queryByRole('button', { name: /Stop now|Force stop/ })).toBeNull();
+    });
+
+    it('draws neither a line nor a button for a coordinator that plainly works, waits or starts', () => {
+      for (const fields of [
+        { group: 'working', state: 'working', line_code: 'working' },
+        { group: 'working', state: 'working', line_code: 'working', action_code: 'stop_now' },
+        { group: 'needs_you', state: 'needs_you', line_code: 'needs_you' },
+        { group: 'working', state: 'starting', line_code: 'starting' },
+        { group: 'needs_you', state: 'limit_reached', line_code: 'limit_reached' },
+      ] as const) {
+        const view = show(coordinator(fields));
+        expect(detail(), fields.line_code).toBeNull();
+        expect(within(row()).queryByRole('button', { name: /Stop now|Force stop/ }), fields.line_code).toBeNull();
+        view.unmount();
+      }
+    });
+
+    it('keeps its line in place when the button beside it goes', () => {
+      const props = { projectName: () => 'general', now: NOW, models: undefined, onOpen: vi.fn() };
+      const view = render(<ListGroup aria-label="The coordinator">
+        <CoordinatorRow agent={stopping({ line_code: 'stopping_wrap_up', action_code: 'stop_now' })} {...props} />
+      </ListGroup>);
+      const line = within(detail()!).getByText('Stopping… writing its note');
+      view.rerender(<ListGroup aria-label="The coordinator">
+        <CoordinatorRow agent={stopping({ line_code: 'stopping_wrap_up', action_code: null })} {...props} />
+      </ListGroup>);
+      expect(within(detail()!).getByText('Stopping… writing its note')).toBe(line);
+      expect(within(row()).queryByRole('button', { name: 'Stop now' })).toBeNull();
+    });
+  });
+
   it('says its records were deleted, as Delete all leaves a coordinator, in place of its time and under its details', () => {
     const records = 'Records deleted · its findings and PRs stay';
     const stopped = show(coordinator({

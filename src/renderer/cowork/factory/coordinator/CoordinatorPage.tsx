@@ -1,6 +1,8 @@
 /*
  * A project's coordinator as a page (R6-Coordinator-Load): the title row
- * with "Coordinator", its project's switcher and its state once, then its section pills and the right panel's toggle. Chat is the coordinator's
+ * with "Coordinator", its project's switcher and its state once, then its section pills and the right panel's toggle. While a stop of the
+ * coordinator hasn't finished, Stop now or Force stop follows the state, and the stop's line shows whole on a row of its own under the title
+ * row. Chat is the coordinator's
  * chat (CoordinatorPanel). Terminal is the coordinator's own Terminal, which
  * the agent page keeps mounted once it showed, so this page is the one place
  * it draws: every open of the coordinator's agent lands here
@@ -11,19 +13,21 @@ import { useState, type ComponentProps } from 'react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { Info } from 'lucide-react';
 import { useTranslation } from '../../../lib/i18n';
+import { cn } from '../../lib/cn';
 // @ts-expect-error ProjectPicker.jsx has no declaration file.
 import ProjectPicker from '../../components/ProjectPicker';
 import { AgentMessages } from '../agent/AgentMessages';
 import { FactoryAgentTab } from '../agent/FactoryAgentTab';
 import { isWaitingChangeCard } from '../../../../shared/factory-notifications';
 import { coordinatorOf } from '../agents/agentsModel';
-import { agentTitle, harnessModel } from '../agents/agentsLabels';
-import type { AgentGroup, AgentHarness } from '../inbox/inboxModel';
+import { agentTitle, harnessModel, lineTone, stateLine, STOP_LINES, stopLineAction } from '../agents/agentsLabels';
+import type { AgentGroup, AgentHarness, InboxAgent } from '../inbox/inboxModel';
 import { hoursAndMinutes } from '../inbox/inboxLabels';
 import { useNow } from '../inbox/useNow';
 import { EffortChip, PillsRow, StateDot, ViewPill, type DotState } from '../parts';
-import { agentDot } from '../agents/AgentRow';
+import { agentDot, StopLineButton, TONE_INK } from '../agents/AgentRow';
 import { useFactoryMemorySample } from '../useFactoryMemorySample';
+import { StopNowResult, useStopRequests } from '../useStopNow';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
 import { CoordinatorChat, type CoordinatorPanelProps } from './CoordinatorPanel';
 import { useCoordinator } from './useCoordinator';
@@ -96,6 +100,32 @@ interface HeaderState {
   text: string;
 }
 
+/* A stop of the coordinator that hasn't finished, after the state's word:
+   Stop now or Force stop where its Agents row offers one, and the answer to
+   the request the button sent. Each is a part of the title row itself, so
+   the row sizes them with its own (coordinator-page.css). The page shows
+   this only while the coordinator's line is a stop's (STOP_LINES), and keys
+   it by the coordinator's session, so another project's coordinator or a
+   replacement starts with no request of its own. */
+function CoordinatorStopAction({ coordinator }: { coordinator: InboxAgent }) {
+  const { state, stopNow } = useStopRequests(coordinator.session_id);
+  const action = stopLineAction(coordinator.action_code);
+  return <>
+    {action && <StopLineButton action={action} state={state} onStop={options => { void stopNow(options); }} />}
+    <StopNowResult state={state} className="factory-coordinator-page__stop-result" hover />
+  </>;
+}
+
+/* That stop's line, in the ink its Agents row gives it, on a row of its own
+   under the title row: the title row has no room for what keeps a wrap-up,
+   and the line says it whole, on as many lines as the pane needs. */
+function CoordinatorStopLine({ coordinator, now }: { coordinator: InboxAgent; now: number }) {
+  const { t: agents, i18n } = useTranslation('factoryAgents');
+  const { t: inboxT } = useTranslation('factoryInbox');
+  const line = stateLine(agents, inboxT, coordinator, now, i18n.language);
+  return line ? <p className={cn('factory-coordinator-page__stop-line', TONE_INK[lineTone(coordinator.line_code)])}>{line}</p> : null;
+}
+
 export function CoordinatorPage({ route, projectId, projectName, projects, onPickProject, inbox, active, focused, onOpenHarness, onBack, onOutcome,
   ...chat }: CoordinatorPageProps) {
   const { t } = useTranslation('factory');
@@ -136,6 +166,7 @@ export function CoordinatorPage({ route, projectId, projectName, projects, onPic
      while its Restart card, which restarts it from its note, isn't there
      (CoordinatorPanel). */
   const restartCard = view.load.status === 'loaded' && owner !== null && view.load.coordinator.lifecycle?.kind === 'coordinator_restart';
+  const stopUnderWay = coordinator && coordinator.line_code !== null && STOP_LINES.has(coordinator.line_code) ? coordinator : null;
   const noteResume = offersNoteResume(coordinator) && !(section === 'chat' && restartCard);
   const openFor = coordinator?.launched_at && coordinator.group !== 'ended' && coordinator.group !== 'stopped'
     ? hoursAndMinutes(inboxT, (now - Date.parse(coordinator.launched_at)) / 1000) : null;
@@ -148,8 +179,10 @@ export function CoordinatorPage({ route, projectId, projectName, projects, onPic
         {header && <span role="status" className="factory-coordinator-page__state" data-group={header.group}>
           <StateDot state={header.dot} />{header.text}
         </span>}
+        {stopUnderWay && <CoordinatorStopAction key={stopUnderWay.session_id} coordinator={stopUnderWay} />}
         {noteResume && <NoteResumeButton agent={coordinator} name={t('workspace.coordinator')} variant="subtle" icon={Ico.refresh(12)} className="ml-auto flex-none" />}
       </header>
+      {stopUnderWay && <CoordinatorStopLine coordinator={stopUnderWay} now={now} />}
       <BaseTabs.Root value={section} onValueChange={value => setPicked(value as Section)} className="factory-coordinator-page__tabs">
         <PillsRow label={t('coordinatorPage.views')} actions={<button type="button" className="factory-coordinator-page__toggle"
           aria-pressed={details} aria-label={t('coordinatorPage.details')} title={t('coordinatorPage.details')}

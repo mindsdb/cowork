@@ -125,6 +125,15 @@
       "continueWithout": "Continua senza account →"
     }
   },
+  "startFailure": {
+    "title": "Il backend non si è avviato",
+    "subtitle": "Impostazioni non salvate",
+    "intro": "Non è stato possibile salvare le tue impostazioni perché il backend su questo computer non si è avviato.",
+    "log": "Log recente",
+    "start": "Avvia backend",
+    "starting": "Avvio…",
+    "back": "Torna all’accesso"
+  },
   "checklist": {
     "title": "Scopri Cowork",
     "closeAriaLabel": "Chiudi elenco",
