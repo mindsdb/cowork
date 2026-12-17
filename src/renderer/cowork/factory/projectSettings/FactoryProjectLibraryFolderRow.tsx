@@ -402,7 +402,8 @@ export function FactoryProjectLibraryFolderRow({ projectId, disabled, pendingRef
   /* One layout for every state, so the live region and the error line stay
      the same elements while the row reads the setting again. The controls
      keep a 300 px column at the row's right edge, so the lines wrap at one
-     width in every state. */
+     width in every state. Each button keeps its label on one line, and where
+     two don't fit side by side the second goes under the first. */
   return <div className="flex items-center py-3">
     <div className="min-w-0 flex-1">
       <strong className="block font-body text-sm leading-6 text-ink">{rowTitle}</strong>
@@ -416,7 +417,7 @@ export function FactoryProjectLibraryFolderRow({ projectId, disabled, pendingRef
       {problem && <ProblemLine id={problemId} problem={problem} />}
       {unsaved && <UnsavedLine id={unsavedId} asked={unsavedAsks} />}
     </div>
-    <div ref={controls} className="flex basis-[300px] items-center justify-end gap-1.5">{actions}</div>
+    <div ref={controls} className="flex basis-[300px] flex-wrap items-center justify-end gap-1.5 [&>*]:whitespace-nowrap">{actions}</div>
     <LibraryFolderSaveDialog open={confirming} folder={picked} finalFocus={saveButton} contentRef={saveDialog}
       onSave={() => { if (picked !== null) saveConfirmed(picked); }} onClose={() => setConfirming(false)} />
   </div>;

@@ -390,6 +390,8 @@ export function FactoryProjectExtraFoldersRow({ projectId, disabled, pendingSave
       <div role="status">{status}</div>
       {problem && <ProblemLine id={problemId} problem={problem} />}
     </div>
-    <div className="flex basis-[300px] items-center justify-end gap-1.5">{actions}</div>
+    {/* Each button keeps its label on one line. Where two don't fit side by
+        side, as in German or French, the second goes under the first. */}
+    <div className="flex basis-[300px] flex-wrap items-center justify-end gap-1.5 [&>*]:whitespace-nowrap">{actions}</div>
   </div>;
 }
