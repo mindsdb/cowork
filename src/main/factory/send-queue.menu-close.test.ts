@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:26866' }));
 
 import {
-  ASK_OVER_TEXT_WORDS, SUGGESTION_TEXT, askOverTextScreen, fixtureScreen, inputScreen, suggestionScreen, transcriptScreen,
+  ASK_OVER_TEXT_WORDS, BLOCK_CURSOR_RECORDINGS, SUGGESTION_TEXT, askOverTextScreen, blockCursorScreen, fixtureScreen, inputScreen, suggestionScreen,
+  transcriptScreen,
 } from '../../../tests/helpers/claudeScreens';
 import { SESSION, createRig, typedWithin, type Rig } from '../../../tests/helpers/sendQueueRig';
 import type { ScreenSnapshot } from './claude-screen';
@@ -444,3 +445,42 @@ describe("a Chat message to a Claude Code 2.1.350 tab that shows its prompt sugg
     }
   });
 });
+
+/* Claude Code's own block cursor sits on the suggestion's first character,
+   as one cell that isn't dim. The box is still empty, so the message types
+   at once. The same character, typed by the user with the cursor on it,
+   holds the message even when the prompt log saw no key. */
+describe.each(BLOCK_CURSOR_RECORDINGS.map((recording) => [recording.name, recording] as const))(
+  "a Chat message to a tab whose block cursor sits on the prompt suggestion, Claude Code %s",
+  (_name, recording) => {
+    it('types at once over the suggestion, and sends only the message', async () => {
+      const r = await rig(await blockCursorScreen(recording, 'suggestion'));
+      try {
+        r.hook('Stop');
+        const outcome = await r.queue.type({ sessionId: SESSION, box: 'dock', text: TEXT });
+        expect(outcome).not.toMatchObject({ kind: 'queued' });
+        await r.clock.advance(SEND_QUEUE_POLL_MS);
+        expect(r.tab.written.join('')).toBe(`${TEXT}\r`);
+        expect(r.held()).toBe('left');
+      } finally {
+        r.queue.stop();
+      }
+    });
+
+    it("holds the message over the suggestion's first character once typed, with the cursor on it and no key in the prompt log", async () => {
+      const r = await rig(await blockCursorScreen(recording, 'home_first'));
+      try {
+        r.hook('Stop');
+        const outcome = await r.queue.type({ sessionId: SESSION, box: 'dock', text: TEXT });
+        expect(outcome).toMatchObject({ kind: 'queued' });
+        for (let check = 0; check < 4; check += 1) {
+          await r.clock.advance(SEND_QUEUE_POLL_MS);
+          expect(r.held()).toBe('held:input_not_clear');
+        }
+        expect(r.tab.written).toEqual([]);
+      } finally {
+        r.queue.stop();
+      }
+    });
+  },
+);
