@@ -70,18 +70,41 @@ export class BrowserRegistration {
   }
 }
 
+/* A step still running this long after it began gets a line that names it. */
+export const STARTED_HOOK_STEP_SLOW_MS = 10_000;
+
 /**
  * One started hook that runs each step in order. The server-start slot holds a
  * single function, and a step that fails must not stop the ones after it.
+ *
+ * Once every step has ended, it logs `server_started_hook_finished` with the
+ * whole hook's time and each step's, in the order the steps run. A step still
+ * running after STARTED_HOOK_STEP_SLOW_MS logs `server_started_hook_step_slow`
+ * with its place in that order, so a step that never ends is named too.
  */
 export function composeStartedHook(...steps: Array<() => Promise<unknown>>): () => Promise<void> {
   return async () => {
-    for (const step of steps) {
+    const began = performance.now();
+    const durations: number[] = [];
+    for (const [index, step] of steps.entries()) {
+      const stepBegan = performance.now();
+      const slow = setTimeout(() => {
+        diagnostic('main.browser-register', 'WARNING', 'server_started_hook_step_slow', {
+          step_index: index, duration_ms: Math.round(performance.now() - stepBegan),
+        });
+      }, STARTED_HOOK_STEP_SLOW_MS);
+      slow.unref?.();
       try {
         await step();
       } catch (error) {
         diagnostic('main.browser-register', 'WARNING', 'server_started_hook_step_failed', error);
+      } finally {
+        clearTimeout(slow);
       }
+      durations.push(Math.round(performance.now() - stepBegan));
     }
+    diagnostic('main.browser-register', 'INFO', 'server_started_hook_finished', {
+      duration_ms: Math.round(performance.now() - began), step_durations_ms: durations,
+    });
   };
 }

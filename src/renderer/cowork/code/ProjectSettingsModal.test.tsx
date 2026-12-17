@@ -136,6 +136,27 @@ describe('ProjectSettingsModal', () => {
     })));
   });
 
+  it('shows the saved project’s Location read-only under its name, and none while creating', async () => {
+    const previousFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (url: RequestInfo | URL) => (String(url).endsWith('/projects/')
+      ? Response.json([{ id: 'project-1', name: 'MindsHub', path: '/Users/me/Documents/mindshub', capabilities: { directoryIsExternal: true } }])
+      : previousFetch(url))) as typeof fetch;
+    try {
+      const view = render(<ProjectSettingsModal open unified busy={false} project={project} connections={[]} onClose={vi.fn()} onSave={vi.fn()} />);
+      const location = await screen.findByRole('textbox', { name: 'Location' });
+      expect(location).toHaveValue('/Users/me/Documents/mindshub');
+      expect(location).toHaveAttribute('readonly');
+      const name = screen.getByRole('textbox', { name: 'Project name' });
+      expect(name.compareDocumentPosition(location) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      view.unmount();
+
+      render(<ProjectSettingsModal open busy={false} project={null} connections={[]} onClose={vi.fn()} onSave={vi.fn()} />);
+      expect(screen.queryByRole('textbox', { name: 'Location' })).toBeNull();
+    } finally {
+      globalThis.fetch = previousFetch;
+    }
+  });
+
   it('saves an empty resource list on the unified store', async () => {
     const onSave = vi.fn(async () => project);
     render(<ProjectSettingsModal open unified busy={false} project={{ ...project, resources: [], folders: [] }}

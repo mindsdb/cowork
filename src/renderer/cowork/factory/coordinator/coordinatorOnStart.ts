@@ -16,12 +16,14 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import {
-  COORDINATOR_RUNNING, type FactoryCoordinatorSession, type FactoryCoordinatorStartRequest, type SessionState,
+  COORDINATOR_RUNNING, type FactoryCoordinatorSession, type FactoryCoordinatorStartRequest, type FactoryStartPick, type SessionState,
 } from '../../../../shared/factory-contract';
 import { isHeldRefusal, type LaunchOptions, type LaunchResult } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { factoryLaunch } from '../../../platform/host';
-import { DEFAULT_START_PICK } from '../start/StartPicks';
+import { readStartPrefill } from '../start/startRequest';
+import type { StartCatalog } from '../start/StartPicks';
+import { shownComposerPick, UNTOUCHED_COMPOSER_PICK } from './composerPick';
 import { readCoordinator, startCoordinator } from './coordinatorApi';
 import { heldCoordinatorStart, holdCoordinatorStart, releaseCoordinatorStart } from './heldStart';
 
@@ -71,7 +73,7 @@ const NO_TYPED_TEXT_WATCH = 'telemetry';
    or the step starts or resumes it, and it isn't a Codex tab Cowork watches at
    `telemetry`. `watchLevel` is the coordinator's row's level in the Inbox
    snapshot, or null when the snapshot doesn't list it. A coordinator Start
-   starts runs on the start card's Claude Code picks. A Stopped coordinator
+   starts runs on Claude Code, on the picks its start card opens on. A Stopped coordinator
    whose process still runs takes no line, since Start leaves it alone. */
 export function coordinatorTakesLine(read: CoordinatorRead, watchLevel: string | null): boolean {
   const { step, coordinator } = read;
@@ -95,24 +97,43 @@ export async function readCoordinatorOnStart(projectId: string, signal: AbortSig
    recorded before the answer was lost isn't recorded twice. */
 const unanswered = new Map<string, FactoryCoordinatorStartRequest>();
 
+/* How long a start waits for the picks its start card opens on. */
+const OPENING_WAIT_MS = 5_000;
+
+/* The pick an untouched start card opens on for Claude Code, which Start's
+   coordinator takes: the sidecar's opening for the project, as the card
+   shows it (shownComposerPick). A read that fails or takes too long leaves
+   the harness's own default, so it never holds the start back. */
+async function startCardPick(projectId: string, catalog: StartCatalog): Promise<FactoryStartPick> {
+  try {
+    const opening = await readStartPrefill(projectId, null, AbortSignal.timeout(OPENING_WAIT_MS), 'claude_code');
+    return shownComposerPick(UNTOUCHED_COMPOSER_PICK, opening, catalog, null);
+  } catch {
+    return UNTOUCHED_COMPOSER_PICK.pick;
+  }
+}
+
 /* True when the launch leaves the coordinator running or on its way: a tab
    row the sidecar hasn't confirmed yet, or another start's coordinator that
-   the go check found open. A held refusal keeps the go for the panel. */
-function launched(projectId: string, askId: string, result: LaunchResult): boolean {
-  if (!result.ok && isHeldRefusal(result.refusal)) holdCoordinatorStart(projectId, { askId, pick: DEFAULT_START_PICK });
+   the go check found open. A held refusal keeps the go, with the pick it
+   recorded, for the panel. */
+function launched(projectId: string, askId: string, pick: FactoryStartPick, result: LaunchResult): boolean {
+  if (!result.ok && isHeldRefusal(result.refusal)) holdCoordinatorStart(projectId, { askId, pick });
   else releaseCoordinatorStart(projectId, askId);
   return result.ok || result.refusal.code === 'row_pending'
     || (result.refusal.code === 'go_refused' && result.refusal.go === COORDINATOR_RUNNING);
 }
 
 /* Starts or resumes the coordinator. True when it runs after this, as when
-   another start beat this one to it. The start takes the start card's picks
-   and runs the checks the panel's start card runs. `seenWarnings` are the
+   another start beat this one to it. The start takes the picks the start
+   card opens on, which `catalog`'s menus offer, and runs the checks the
+   panel's start card runs. `seenWarnings` are the
    warnings the Start box showed for a Claude Code start, whose Start is the
    user's go on them, as on the panel's. Any other warning refuses the start
    and leaves its go held: the panel's Start, or the next Start here,
    launches that go again rather than recording another. */
-export async function bringCoordinator(projectId: string, step: CoordinatorStep, seenWarnings: readonly LaunchCheck[] = []): Promise<boolean> {
+export async function bringCoordinator(projectId: string, step: CoordinatorStep, seenWarnings: readonly LaunchCheck[] = [],
+  catalog: StartCatalog = {}): Promise<boolean> {
   const options: LaunchOptions = {
     ...(seenWarnings.length > 0 && { acknowledgedWarnings: seenWarnings }),
     checkContext: { projectId, flowAgent: 'coordinator' },
@@ -127,15 +148,15 @@ export async function bringCoordinator(projectId: string, step: CoordinatorStep,
       return result !== undefined && (result.ok || result.reason === 'running');
     }
     const held = heldCoordinatorStart(projectId);
-    if (held) return launched(projectId, held.askId, await factoryLaunch.launch(held.askId, undefined, options));
+    if (held) return launched(projectId, held.askId, held.pick, await factoryLaunch.launch(held.askId, undefined, options));
     const request = unanswered.get(projectId)
-      ?? { request_id: crypto.randomUUID(), project_id: projectId, pick: DEFAULT_START_PICK, memory_level: null };
+      ?? { request_id: crypto.randomUUID(), project_id: projectId, pick: await startCardPick(projectId, catalog), memory_level: null };
     unanswered.set(projectId, request);
     const started = await startCoordinator(request);
     unanswered.delete(projectId);
     if (started.kind === 'running') return true;
     const askId = started.receipt.proposal_ask_id;
-    return launched(projectId, askId, await factoryLaunch.launch(askId, undefined, options));
+    return launched(projectId, askId, request.pick, await factoryLaunch.launch(askId, undefined, options));
   } catch {
     return false;
   }
@@ -170,8 +191,8 @@ interface OnStartRead extends CoordinatorRead {
    this app's agent tabs opens or relaunches, as the panel's start does. A
    tab's exit reaches the window before its receipt reaches the sidecar, so an
    exit reads again only at the next focus or click (`confirm`). Only a shell
-   that runs Claude Code tabs starts one, since the coordinator starts on the
-   start card's Claude Code picks. A failed read reads as no coordinator:
+   that runs Claude Code tabs starts one, since the coordinator starts on
+   Claude Code. A failed read reads as no coordinator:
    Start then starts Start work at once. */
 export function useCoordinatorOnStart(projectId: string | null): CoordinatorOnStart {
   const [attempt, setAttempt] = useState(0);

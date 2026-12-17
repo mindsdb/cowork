@@ -145,6 +145,7 @@
       "project_default": "Impostazioni predefinite della modalità Codice del progetto",
       "user_default": "Le tue scelte predefinite",
       "harness_default": "Impostazioni predefinite del programma dell’agente",
+      "recommended": "Consigliato per questo programma dell’agente",
       "sent_back_attempt": "Le scelte con cui è stato eseguito il tentativo rimandato indietro"
     },
     "approvedPickUnavailable": "Le opzioni approvate non sono disponibili con il modello o l’ambiente di esecuzione attuale.",
@@ -181,6 +182,7 @@
     "runsOn": "Funziona con",
     "retry": "Riprova",
     "createFailed": "Impossibile avviare questa attività. Riprova.",
+    "signedOut": "Accedi a Cowork per avviare il lavoro.",
     "answerFailed": "Impossibile avviare questo agente. Riprova.",
     "kindLabels": {
       "feature": "Funzionalità",
@@ -801,7 +803,7 @@
         "final": "Lascia la cartella in questo percorso, perché è lì che Cowork la trova. Non puoi cambiare né rimuovere la cartella della libreria dopo averla salvata.",
         "save": "Salva cartella"
       },
-      "hint": "Cowork mostra i file Markdown di questa cartella come pagine e salva qui le nuove pagine. Non esegue mai commit né push della cartella.",
+      "hint": "Cowork mostra i file Markdown di questa cartella come pagine e salva qui le nuove pagine. Salta ciò che indicano i file .gitignore e .coworkignore della cartella. Non esegue mai commit né push della cartella.",
       "look": "Cerca nuovi file",
       "looking": "Ricerca…",
       "listed": "{count, plural, =0 {Nessun nuovo file.} one {# nuovo file elencato.} other {# nuovi file elencati.}}",
@@ -1309,6 +1311,7 @@
     "agent": "Agente",
     "page": "Pagina della libreria",
     "reconnecting": "Riconnessione a Cowork… Gli elenchi mantengono gli ultimi dati caricati.",
+    "signIn": "Accedi",
     "restored": "{count, plural, one {È stato ripristinato # riquadro.} other {Sono stati ripristinati # riquadri.}}",
     "restoredWithTerminals": "Sono stati ripristinati {count, plural, one {# riquadro} other {# riquadri}} e {terminals, plural, one {# terminale} other {# terminali}}.",
     "restoredTerminals": "{count, plural, one {È stato ripristinato # terminale.} other {Sono stati ripristinati # terminali.}}",
@@ -1662,6 +1665,7 @@
     "sendWaits": "L’invio attende che Cowork si riconnetta.",
     "none": "Ancora nessun coordinatore.",
     "start": "Avvia il coordinatore",
+    "signedOut": "Accedi a Cowork per avviare un coordinatore.",
     "cardTitle": "Avviare un coordinatore per {project}?",
     "cardBody": "Segue gli elementi di lavoro di questo progetto, risponde alle tue domande e propone modifiche. Non cambia nulla senza la tua approvazione.",
     "startFailed": "Impossibile avviare il coordinatore. Riprova.",
@@ -1878,6 +1882,7 @@
     "yourDefaults": "Le tue scelte predefinite",
     "claudeCode": "Claude Code",
     "firstDefault": "Quando non ci sono scelte impostate per un tipo di lavoro.",
+    "recommended": "Consigliato",
     "noneAvailable": "In questa versione nessun programma può avviare un agente.",
     "loading": "Caricamento delle scelte…",
     "readError": "Impossibile caricare le scelte.",

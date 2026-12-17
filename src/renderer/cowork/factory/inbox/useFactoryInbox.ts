@@ -13,6 +13,7 @@ import {
 import type { FactoryAsk } from '../asks/types';
 import { useAutoAnswers, type AutoStarts } from '../asks/useAutoAnswers';
 import { useFactoryAsks, type LibraryWrites } from '../asks/useFactoryAsks';
+import { useFactorySignedOut } from '../account/useFactoryAccount';
 import type { WorkItemFrameCounter } from '../asks/workItemChanges';
 import type { WorkItem } from '../workItems';
 import {
@@ -30,7 +31,9 @@ export interface InboxLoad {
   loading: boolean;
   /* The last read failed and nothing loaded before it. */
   failed: boolean;
-  /* The stream is down and the lists show what they last loaded. */
+  /* The stream is down and the lists show what they last loaded. Signed out
+     (useFactorySignedOut), the drop says nothing of Cowork's service, so the
+     lists say no Reconnecting while the stream tries again. */
   stale: boolean;
   /* The stream is open and the window has read the store since it opened:
      what an answer, and any other write that opens or closes asks, waits
@@ -240,13 +243,14 @@ export function useFactoryInbox({ enabled, storeKey, onOpen }: UseFactoryInboxOp
     asks, answer, undoRuleSave, snapshot: latestSnapshot, error, loading, syncedAt, fileRead, libraryWrites, streamOpens, retry, followUsage, live, epoch,
     workItemChanges,
   } = useFactoryAsks(storeKey, { enabled, followInbox: true });
+  const signedOut = useFactorySignedOut();
   /* The one Auto sender of the window, over the open asks the window holds. */
   const autoStarts = useAutoAnswers(asks, answer, live);
   /* The window's one asker for the agents the sidecar says to start again. */
   usePlanRestarts(latestSnapshot?.sessions ?? NO_AGENTS, live);
   const load: InboxLoad = {
     snapshot: latestSnapshot, loading, syncedAt, fileRead, libraryWrites, streamOpens, retry, followUsage, live, workItemChanges,
-    failed: error && !latestSnapshot, stale: error && latestSnapshot !== null,
+    failed: error && !latestSnapshot, stale: error && latestSnapshot !== null && !signedOut,
   };
   const latestRef = useRef(latestSnapshot);
   useLayoutEffect(() => { latestRef.current = latestSnapshot; }, [latestSnapshot]);

@@ -5,9 +5,10 @@
  *
  * Each part shows from the build that carries it: a snapshot with no
  * `sessions` part leaves out Open agents, one with no `work_items` part names
- * each agent alone, and a 404 from the coverage route, or its 401 while the
- * window is signed out, leaves out the coverage line and each row's share and
- * telemetry state. None of these is an error.
+ * each agent alone, and a 404 from the coverage route, or no coverage read
+ * while desktop main says Factory is signed out (useFactoryHealth), leaves out
+ * the coverage line and each row's share and telemetry state. None of these
+ * is an error.
  */
 import { useId } from 'react';
 

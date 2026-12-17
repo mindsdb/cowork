@@ -143,6 +143,38 @@ describe('Start work’s card on a prepared work item', () => {
     expect(screen.queryByRole('group', { name: /Start work on the work item/ })).toBeNull();
   });
 
+  describe('on a row the sidecar recommends', () => {
+    const recommended = (model: string): ResolvedStartPrefill => ({ ...row(model, 'high'), prefill_source: 'recommended' });
+
+    it('shows the recommended model and effort the menu offers', async () => {
+      vi.mocked(readStartPrefill).mockResolvedValue(recommended('claude-opus-5-5'));
+      show(null, null);
+      await waitFor(() => expect(model()).toHaveTextContent(/^Opus 5\.5$/));
+      expect(effort()).toHaveTextContent(/^High$/);
+    });
+
+    it('shows the harness’s own default for a recommended model the menu has moved on from', async () => {
+      vi.mocked(readStartPrefill).mockResolvedValue(recommended('claude-opus-5-4'));
+      show(null, null);
+      await waitFor(() => expect(model()).toHaveTextContent(/^Model$/));
+      expect(effort()).toHaveTextContent(/^Effort$/);
+      await waitFor(() => expect(startButton()).toBeEnabled());
+    });
+
+    it('shows the recommended model at its own default effort where the catalog’s model takes no such level', async () => {
+      vi.mocked(readStartPrefill).mockResolvedValue(recommended('claude-opus-5-5'));
+      show(null, null, undefined, { modelEfforts: { 'claude-opus-5-5': { efforts: ['low', 'medium'] } } });
+      await waitFor(() => expect(model()).toHaveTextContent(/^Opus 5\.5$/));
+      expect(effort()).toHaveTextContent(/^Effort$/);
+    });
+
+    it('shows a kind’s row as saved, a model outside the menu included', async () => {
+      vi.mocked(readStartPrefill).mockResolvedValue(row('claude-opus-5-4', 'high'));
+      show(null, null);
+      await waitFor(() => expect(model()).toHaveTextContent(/^Opus 5\.4$/));
+    });
+  });
+
   it('b. Debug picked in the Start box: keeps Debug and its effort, and tags only the suggested model', async () => {
     show('debug', suggestion({ work_kind: 'small_fix', model: 'claude-sonnet-5-5', depth: null }));
     await waitFor(() => expect(model()).toHaveTextContent(/^Sonnet 5\.5Suggested$/));

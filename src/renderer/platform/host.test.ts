@@ -119,6 +119,45 @@ describe('onMindsHubCredentialChanged()', () => {
   });
 });
 
+describe("Factory's account state", () => {
+  it('reads and follows the state main sends', async () => {
+    const pushes: ((state: unknown) => void)[] = [];
+    (window as unknown as Record<string, unknown>).antontron = {
+      getFactoryAccountState: vi.fn(async () => 'signed_out'),
+      onFactoryAccountChanged: vi.fn((cb: (state: unknown) => void) => { pushes.push(cb); return () => {}; }),
+    };
+    const host = await importHost();
+    await expect(host.getFactoryAccountState()).resolves.toBe('signed_out');
+    const listener = vi.fn();
+    host.onFactoryAccountChanged(listener);
+    pushes[0]('signed_in');
+    expect(listener).toHaveBeenCalledWith('signed_in');
+  });
+
+  it('drops a state this build does not know, from a read or a push', async () => {
+    const pushes: ((state: unknown) => void)[] = [];
+    (window as unknown as Record<string, unknown>).antontron = {
+      getFactoryAccountState: vi.fn(async () => 'expired'),
+      onFactoryAccountChanged: vi.fn((cb: (state: unknown) => void) => { pushes.push(cb); return () => {}; }),
+    };
+    const host = await importHost();
+    await expect(host.getFactoryAccountState()).resolves.toBeNull();
+    const listener = vi.fn();
+    host.onFactoryAccountChanged(listener);
+    pushes[0]({ state: 'signed_in' });
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it.each(['web', 'older desktop'])('knows no state on %s without the bridge', async (shell) => {
+    if (shell === 'older desktop') (window as unknown as Record<string, unknown>).antontron = {};
+    const host = await importHost();
+    await expect(host.getFactoryAccountState()).resolves.toBeNull();
+    const listener = vi.fn();
+    host.onFactoryAccountChanged(listener)();
+    expect(listener).not.toHaveBeenCalled();
+  });
+});
+
 describe('MindsHub organizations', () => {
   const ORGS = [
     { id: 'org-acme', name: 'acme', displayName: 'Acme', isPersonal: false },

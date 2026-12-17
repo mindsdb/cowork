@@ -1,7 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { authFetch } from '../../api';
 import {
-  createStartWorkItem, NoCoordinatorRefused, PrFixRefused, readStartPrefill, StartCreateRefused, startRefusal, startRequestBody,
+  createStartWorkItem, NoCoordinatorRefused, PrFixRefused, readStartPrefill, StartCreateRefused, startRefusal, startRequestBody, StartRequestError,
+  StartSignInRequired,
 } from './startRequest';
 import type { FactoryStartRequest } from '../../../../shared/factory-contract';
 
@@ -37,6 +38,15 @@ it('reads the picks with no kind by leaving out the kind', async () => {
   const url = new URL(String(vi.mocked(authFetch).mock.calls[0][0]));
   expect(url.searchParams.has('work_kind')).toBe(false);
   expect(Object.fromEntries(url.searchParams)).toEqual({ project_id: 'alpha', harness: 'claude_code' });
+});
+
+it('reads the pick recommended for a harness with no project, as Settings does', async () => {
+  const recommended = { ...opening, prefill: { ...opening.prefill, harness: 'codex_tab', launch_mode: null, model: 'gpt-6.1-sol', effort: 'medium' },
+    prefill_source: 'recommended' };
+  vi.mocked(authFetch).mockResolvedValue(Response.json(recommended));
+  await expect(readStartPrefill(null, null, signal, 'codex_tab')).resolves.toEqual(recommended);
+  const url = new URL(String(vi.mocked(authFetch).mock.calls[0][0]));
+  expect(Object.fromEntries(url.searchParams)).toEqual({ harness: 'codex_tab' });
 });
 
 it('only accepts an engine row on the unrestricted read or an explicit engine selection', async () => {
@@ -85,8 +95,19 @@ it('propagates the sidecar refusal and never converts an incomplete receipt to a
   await expect(createStartWorkItem(request, signal, 'Alpha')).rejects.toThrow('Couldn’t start this work item. Try again.');
 });
 
+/* Desktop main says whether Factory is signed out (useFactoryAccount), and
+   Start is off then, so the sidecar's 401s about Factory's account read as a
+   failed start the user tries again. */
+it.each(['factory_assertion_required', 'signed_in_account_required'])('reads a 401 %s as a failed start, not a sign-in', async (detail) => {
+  vi.mocked(authFetch).mockResolvedValue(Response.json({ detail }, { status: 401 }));
+  const error = await createStartWorkItem(request, signal, 'Alpha').catch(cause => cause);
+  expect(error).toBeInstanceOf(StartRequestError);
+  expect(error).not.toBeInstanceOf(StartSignInRequired);
+  expect(error.message).toBe('Couldn’t start this work item. Try again.');
+});
+
 it.each([
-  [401, 'signed_in_account_required', 'Sign in to Cowork and try again.'],
+  [401, 'invalid_token', 'Sign in to Cowork and try again.'],
   [404, 'project_not_found', 'Choose an available Project and try again.'],
 ])('offers an actionable message for a refused create (%s)', async (status, detail, message) => {
   vi.mocked(authFetch).mockResolvedValue(Response.json({ detail }, { status: Number(status) }));

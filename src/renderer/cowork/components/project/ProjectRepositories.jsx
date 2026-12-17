@@ -9,6 +9,7 @@ import { ProjectConnections } from '../../factory/projects/ProjectConnections';
 import { FactoryProjectKindsRow } from '../../factory/projectSettings/FactoryProjectKindsRow';
 import { useSharedContextDraft } from '../../factory/projectSettings/FactoryProjectSharedContextRow';
 import { RailCard } from '../rail/RailCard';
+import { ProjectLocationRow } from './ProjectLocationRow';
 import { Alert, Button } from '../ui';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../ui/Modal';
 import { isStaleSettingsRefusal } from '../../code/projectSettingsConflict';
@@ -196,6 +197,7 @@ export default function ProjectRepositories({ project, connections, onNavigateTo
       {draft && !suspended && <Modal open onClose={close} labelledBy="project-repositories-title" size="md" dismissible={!saving && !cloning}>
         <ModalHeader id="project-repositories-title" title={t('projectSettings.title')} onClose={close} />
         <ModalBody>
+          <ProjectLocationRow projectId={project.id} project={project} />
           <ProjectResourcesEditor
             title={t('projectMerge.repositories')}
             resources={draft} connections={connections} computers={computers} availability={[]}

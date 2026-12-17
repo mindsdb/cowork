@@ -96,7 +96,10 @@ describe("the coordinator's start", () => {
   });
 
   it.each([
-    [401, { detail: 'signed_in_account_required' }, 'Sign in to Cowork and try again.'],
+    [401, { detail: 'invalid_token' }, 'Sign in to Cowork and try again.'],
+    /* Desktop main says whether Factory is signed out, and Start is off then. */
+    [401, { detail: 'factory_assertion_required' }, 'Couldn’t start the coordinator. Try again.'],
+    [401, { detail: 'signed_in_account_required' }, 'Couldn’t start the coordinator. Try again.'],
     [403, { detail: 'window_proof_required' }, 'Reopen the coordinator’s page in the Cowork window and try again.'],
     [404, { detail: 'project_not_found' }, 'Choose an available Project and try again.'],
     [422, { detail: 'Clone this repository to start an agent on it.' }, 'Clone this repository to start an agent on it.'],

@@ -145,6 +145,7 @@
       "project_default": "Defaults from this project’s Code settings",
       "user_default": "Your default picks",
       "harness_default": "The harness’s own defaults",
+      "recommended": "Recommended for this harness",
       "sent_back_attempt": "The picks the sent-back attempt ran on"
     },
     "approvedPickUnavailable": "The approved picks are unavailable with the current model or harness.",
@@ -180,6 +181,7 @@
     "retry": "Try again",
     "newDraft": "Start another work item",
     "createFailed": "Couldn’t start this work item. Try again.",
+    "signedOut": "Sign in to Cowork to start work.",
     "answerFailed": "Couldn’t start this agent. Try again.",
     "proposalChanged": "The launch request changed. Check the picks and click Start to try again.",
     "kindLabels": {
@@ -801,7 +803,7 @@
         "final": "Keep the folder at this path, since Cowork finds it there. You can’t change or clear the Library folder after you save it.",
         "save": "Save folder"
       },
-      "hint": "Cowork lists this folder’s Markdown files as pages and saves new pages here. It never commits or pushes the folder.",
+      "hint": "Cowork lists this folder’s Markdown files as pages and saves new pages here. It skips what the folder’s .gitignore and .coworkignore files name. It never commits or pushes the folder.",
       "look": "Look for new files",
       "looking": "Looking…",
       "listed": "{count, plural, =0 {No new files.} one {Listed # new file.} other {Listed # new files.}}",
@@ -1309,6 +1311,7 @@
     "agent": "Agent",
     "page": "Library page",
     "reconnecting": "Reconnecting to Cowork’s service… Lists keep what they last loaded.",
+    "signIn": "Sign in",
     "restored": "Your {count, plural, one {# pane is} other {# panes are}} back.",
     "restoredWithTerminals": "Your {count, plural, one {# pane} other {# panes}} and {terminals, plural, one {# terminal} other {# terminals}} are back.",
     "restoredTerminals": "Your {count, plural, one {# terminal is} other {# terminals are}} back.",
@@ -1662,6 +1665,7 @@
     "sendWaits": "Send waits until Cowork reconnects.",
     "none": "No coordinator yet.",
     "start": "Start the coordinator",
+    "signedOut": "Sign in to Cowork to start a coordinator.",
     "cardTitle": "Start a coordinator for {project}?",
     "cardBody": "It watches this project’s work items, answers your questions and proposes changes. It changes nothing without your approval.",
     "startFailed": "Couldn’t start the coordinator. Try again.",
@@ -1878,6 +1882,7 @@
     "yourDefaults": "Your defaults",
     "claudeCode": "Claude Code",
     "firstDefault": "When a kind of work sets no picks.",
+    "recommended": "Recommended",
     "noneAvailable": "This build can’t start an agent on any harness.",
     "loading": "Loading picks…",
     "readError": "Couldn’t load the picks.",

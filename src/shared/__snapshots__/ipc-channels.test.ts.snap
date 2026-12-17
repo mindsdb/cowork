@@ -47,6 +47,8 @@ exports[`IPC channel contract > locks the full channel map (a rename here is a b
   "CONNECTIONS_CUSTOM_MCP_SUMMARY": "connections:custom-mcp-summary",
   "CONNECTIONS_CUSTOM_MCP_TOOLS": "connections:custom-mcp-tools",
   "CONNECTIONS_SET_ACCESS_MODE": "connections:set-access-mode",
+  "FACTORY_ACCOUNT_CHANGED": "factory:account-changed",
+  "FACTORY_ACCOUNT_STATE_GET": "factory:account-state-get",
   "FACTORY_AGENTS": "factory:agents",
   "FACTORY_AGENT_OPENED": "factory:agent-opened",
   "FACTORY_AGENT_RELAUNCHED": "factory:agent-relaunched",

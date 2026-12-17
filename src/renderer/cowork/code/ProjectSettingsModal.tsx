@@ -54,6 +54,7 @@ import { ProjectSkillSelector } from './ProjectSkillSelector';
 import { openCodePath, openCodeRepository } from './shellLinks';
 import { useCodingCatalog, type CodingCatalog } from './useCodingCatalog';
 import { SkillScopeContext, useSkillLibrary } from './useSkillLibrary';
+import { ProjectLocationRow } from '../components/project/ProjectLocationRow';
 import i18n, { useTranslation } from '../../lib/i18n';
 
 const supportedProviders = new Set(['github', 'linear']);
@@ -501,6 +502,7 @@ export function ProjectSettingsModal({
           <Field label={t('projectSettings.name')} heading>
             <Input value={name} onChange={setName} placeholder="atlas" spellCheck={false} autoFocus />
           </Field>
+          {project && <ProjectLocationRow projectId={project.id} />}
 
           <ProjectResourcesEditor
             connections={connections}

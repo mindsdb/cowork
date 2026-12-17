@@ -145,6 +145,7 @@
       "project_default": "Padrões da configuração de Código deste projeto",
       "user_default": "Suas escolhas padrão",
       "harness_default": "Padrões do programa do agente",
+      "recommended": "Recomendado para este programa do agente",
       "sent_back_attempt": "As escolhas com que a tentativa devolvida foi executada"
     },
     "approvedPickUnavailable": "As opções aprovadas não estão disponíveis com o modelo ou o ambiente de execução atual.",
@@ -181,6 +182,7 @@
     "runsOn": "Roda com",
     "retry": "Tentar novamente",
     "createFailed": "Não foi possível iniciar este item de trabalho. Tente novamente.",
+    "signedOut": "Entre no Cowork para iniciar o trabalho.",
     "answerFailed": "Não foi possível iniciar este agente. Tente novamente.",
     "kindLabels": {
       "feature": "Funcionalidade",
@@ -801,7 +803,7 @@
         "final": "Mantenha a pasta neste caminho, porque o Cowork a procura lá. Não é possível alterar nem remover a pasta da biblioteca depois de salvá-la.",
         "save": "Salvar pasta"
       },
-      "hint": "O Cowork lista os arquivos Markdown desta pasta como páginas e salva as novas páginas aqui. Ele nunca faz commit nem push da pasta.",
+      "hint": "O Cowork lista os arquivos Markdown desta pasta como páginas e salva as novas páginas aqui. Ele ignora o que os arquivos .gitignore e .coworkignore da pasta indicam. Ele nunca faz commit nem push da pasta.",
       "look": "Procurar arquivos novos",
       "looking": "Procurando…",
       "listed": "{count, plural, =0 {Nenhum arquivo novo.} one {# arquivo novo listado.} other {# arquivos novos listados.}}",
@@ -1309,6 +1311,7 @@
     "agent": "Agente",
     "page": "Página da biblioteca",
     "reconnecting": "Reconectando ao Cowork… As listas mantêm os últimos dados carregados.",
+    "signIn": "Entrar",
     "restored": "{count, plural, one {# painel foi restaurado.} other {# painéis foram restaurados.}}",
     "restoredWithTerminals": "{count, plural, one {# painel} other {# painéis}} e {terminals, plural, one {# terminal} other {# terminais}} foram restaurados.",
     "restoredTerminals": "{count, plural, one {# terminal foi restaurado.} other {# terminais foram restaurados.}}",
@@ -1662,6 +1665,7 @@
     "sendWaits": "Enviar espera até o Cowork reconectar.",
     "none": "Ainda não há coordenador.",
     "start": "Iniciar o coordenador",
+    "signedOut": "Entre no Cowork para iniciar um coordenador.",
     "cardTitle": "Iniciar um coordenador para {project}?",
     "cardBody": "Ele acompanha os itens de trabalho deste projeto, responde às suas perguntas e propõe mudanças. Ele não muda nada sem a sua aprovação.",
     "startFailed": "Não foi possível iniciar o coordenador. Tente novamente.",
@@ -1878,6 +1882,7 @@
     "yourDefaults": "Suas escolhas padrão",
     "claudeCode": "Claude Code",
     "firstDefault": "Quando um tipo de trabalho não define escolhas.",
+    "recommended": "Recomendado",
     "noneAvailable": "Esta versão não pode iniciar um agente em nenhum ambiente.",
     "loading": "Carregando escolhas…",
     "readError": "Não foi possível carregar as escolhas.",

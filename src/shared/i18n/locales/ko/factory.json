@@ -40,6 +40,7 @@
     "yourDefaults": "내 기본값",
     "claudeCode": "Claude Code",
     "firstDefault": "작업 유형에 선택한 설정이 없을 때 사용합니다.",
+    "recommended": "권장",
     "noneAvailable": "이 빌드에서는 어떤 하네스로도 에이전트를 시작할 수 없습니다.",
     "loading": "선택한 설정을 불러오는 중…",
     "readError": "선택한 설정을 불러올 수 없습니다.",
@@ -211,6 +212,7 @@
       "project_default": "이 프로젝트의 코드 설정 기본값",
       "user_default": "사용자 기본값",
       "harness_default": "에이전트 실행 환경의 기본값",
+      "recommended": "이 에이전트 실행 환경의 권장값",
       "sent_back_attempt": "반려된 시도에서 사용한 선택"
     },
     "approvedPickUnavailable": "현재 모델 또는 실행 환경에서는 승인한 설정을 사용할 수 없습니다.",
@@ -247,6 +249,7 @@
     "runsOn": "실행 환경",
     "retry": "다시 시도",
     "createFailed": "이 작업 항목을 시작할 수 없습니다. 다시 시도하세요.",
+    "signedOut": "작업을 시작하려면 Cowork에 로그인하세요.",
     "answerFailed": "이 에이전트를 시작할 수 없습니다. 다시 시도하세요.",
     "kindLabels": {
       "feature": "기능",
@@ -865,7 +868,7 @@
         "final": "폴더를 이 경로에 그대로 두세요. Cowork가 이 경로에서 폴더를 찾기 때문입니다. 라이브러리 폴더를 저장한 후에는 변경하거나 해제할 수 없습니다.",
         "save": "폴더 저장"
       },
-      "hint": "Cowork는 이 폴더의 Markdown 파일을 페이지로 나열하고 새 페이지를 여기에 저장합니다. 폴더를 커밋하거나 푸시하지 않습니다.",
+      "hint": "Cowork는 이 폴더의 Markdown 파일을 페이지로 나열하고 새 페이지를 여기에 저장합니다. 폴더의 .gitignore 및 .coworkignore 파일에 지정된 항목은 건너뜁니다. 폴더를 커밋하거나 푸시하지 않습니다.",
       "look": "새 파일 찾기",
       "looking": "찾는 중…",
       "listed": "{count, plural, =0 {새 파일이 없습니다.} other {새 파일 #개를 목록에 추가했습니다.}}",
@@ -1373,6 +1376,7 @@
     "agent": "에이전트",
     "page": "라이브러리 페이지",
     "reconnecting": "Cowork에 다시 연결하는 중… 목록에는 마지막으로 불러온 내용이 표시됩니다.",
+    "signIn": "로그인",
     "restored": "{count, plural, other {창 #개를 복원했습니다.}}",
     "restoredWithTerminals": "{count, plural, other {창 #개}}와 {terminals, plural, other {터미널 #개}}를 복원했습니다.",
     "restoredTerminals": "{count, plural, other {터미널 #개를 복원했습니다.}}",
@@ -1726,6 +1730,7 @@
     "sendWaits": "Cowork가 다시 연결될 때까지 보내기가 대기합니다.",
     "none": "아직 코디네이터가 없습니다.",
     "start": "코디네이터 시작",
+    "signedOut": "코디네이터를 시작하려면 Cowork에 로그인하세요.",
     "cardTitle": "{project}의 코디네이터를 시작할까요?",
     "cardBody": "이 프로젝트의 작업 항목을 지켜보고, 질문에 답하고, 변경을 제안합니다. 승인 없이는 아무것도 바꾸지 않습니다.",
     "startFailed": "코디네이터를 시작할 수 없습니다. 다시 시도하세요.",

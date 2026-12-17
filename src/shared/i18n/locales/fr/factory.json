@@ -145,6 +145,7 @@
       "project_default": "Réglages par défaut du mode Code de ce projet",
       "user_default": "Vos choix par défaut",
       "harness_default": "Réglages par défaut du programme de l’agent",
+      "recommended": "Recommandé pour ce programme de l’agent",
       "sent_back_attempt": "Les choix sur lesquels la tentative renvoyée s’est exécutée"
     },
     "approvedPickUnavailable": "Les choix approuvés ne sont pas disponibles avec le modèle ou l’environnement d’exécution actuel.",
@@ -181,6 +182,7 @@
     "runsOn": "S’exécute avec",
     "retry": "Réessayer",
     "createFailed": "Impossible de démarrer cette tâche. Réessayez.",
+    "signedOut": "Connectez-vous à Cowork pour démarrer le travail.",
     "answerFailed": "Impossible de démarrer cet agent. Réessayez.",
     "kindLabels": {
       "feature": "Fonctionnalité",
@@ -801,7 +803,7 @@
         "final": "Laissez le dossier à cet emplacement, car c’est là que Cowork le trouve. Une fois le dossier de la bibliothèque enregistré, vous ne pourrez plus le changer ni le retirer.",
         "save": "Enregistrer le dossier"
       },
-      "hint": "Cowork affiche les fichiers Markdown de ce dossier comme des pages et y enregistre les nouvelles pages. Il ne fait jamais de commit ni de push du dossier.",
+      "hint": "Cowork affiche les fichiers Markdown de ce dossier comme des pages et y enregistre les nouvelles pages. Il ignore ce que désignent les fichiers .gitignore et .coworkignore du dossier. Il ne fait jamais de commit ni de push du dossier.",
       "look": "Rechercher de nouveaux fichiers",
       "looking": "Recherche…",
       "listed": "{count, plural, =0 {Aucun nouveau fichier.} one {# nouveau fichier listé.} other {# nouveaux fichiers listés.}}",
@@ -1309,6 +1311,7 @@
     "agent": "Agent",
     "page": "Page de la bibliothèque",
     "reconnecting": "Reconnexion à Cowork… Les listes conservent les dernières données chargées.",
+    "signIn": "Se connecter",
     "restored": "{count, plural, one {# volet a été restauré.} other {# volets ont été restaurés.}}",
     "restoredWithTerminals": "{count, plural, one {# volet} other {# volets}} et {terminals, plural, one {# terminal} other {# terminaux}} ont été restaurés.",
     "restoredTerminals": "{count, plural, one {# terminal a été restauré.} other {# terminaux ont été restaurés.}}",
@@ -1662,6 +1665,7 @@
     "sendWaits": "L’envoi attend que Cowork se reconnecte.",
     "none": "Aucun coordinateur pour l’instant.",
     "start": "Démarrer le coordinateur",
+    "signedOut": "Connectez-vous à Cowork pour démarrer un coordinateur.",
     "cardTitle": "Démarrer un coordinateur pour {project} ?",
     "cardBody": "Il suit les éléments de travail de ce projet, répond à vos questions et propose des changements. Il ne change rien sans votre approbation.",
     "startFailed": "Impossible de démarrer le coordinateur. Réessayez.",
@@ -1878,6 +1882,7 @@
     "yourDefaults": "Vos choix par défaut",
     "claudeCode": "Claude Code",
     "firstDefault": "Lorsqu’aucun choix n’est défini pour un type de travail.",
+    "recommended": "Recommandé",
     "noneAvailable": "Aucun programme de cette version ne peut démarrer un agent.",
     "loading": "Chargement des choix…",
     "readError": "Impossible de charger les choix.",

@@ -46,6 +46,128 @@ export const FACTORY_REPOSITORY_FACT_REMOVE_PATH = `${FACTORY_REPOSITORY_MEMORY_
    such as the repository facts read while nobody is signed in. */
 export const FACTORY_SIGNED_IN_ACCOUNT_REQUIRED = 'signed_in_account_required';
 
+/* Mirrored in cowork-server's cowork/factory/contract.py. The detail of the
+   401 a route of FACTORY_SIGNED_IN_ROUTES answers when a signed-in account
+   owns the window but the request lacks FACTORY_SIGNED_IN_HEADER
+   (src/shared/server-launch.ts), which desktop main's token listener adds
+   (src/main/server-token-listener.ts). */
+export const FACTORY_ASSERTION_REQUIRED = 'factory_assertion_required';
+
+/* Mirrored as FactorySignedInRoute in cowork-server's
+   cowork/factory/contract.py: one route that needs FACTORY_SIGNED_IN_HEADER on
+   the window's request, by its method and its full path template. Each
+   `{name}` in the template stands for one path segment. */
+export interface FactorySignedInRoute {
+  readonly method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  readonly path: string;
+  /* Desktop's own field, not the sidecar's: desktop main alone sends this
+     route and adds the header where it sends it, so the main window's request
+     on it never gets the header from the token listener. The sidecar takes
+     the launch's app secret on most of these, and the paired test in
+     factory-contract.test.ts checks which. */
+  readonly mainOnly?: true;
+}
+
+/* Mirrored as FACTORY_SIGNED_IN_ROUTES in cowork-server's
+   cowork/factory/contract.py, sorted by path and then method, and checked
+   against it in factory-contract.test.ts. A route is here when it takes its
+   owner from start_owner (cowork/factory/start_routes.py), which answers 401
+   FACTORY_ASSERTION_REQUIRED without FACTORY_SIGNED_IN_HEADER, or when it reads
+   the header itself, as the Library's routes and the work item, connections
+   and extra folders writes do; those answer 401
+   FACTORY_SIGNED_IN_ACCOUNT_REQUIRED without it. Desktop main's token listener
+   adds the header to the main window's requests on these routes
+   (src/main/server-token-listener.ts), except on the routes marked mainOnly:
+   desktop main's own requests, such as Delete all's DELETE of the records, an
+   agent's resume and a tray send, add it where they are sent. */
+export const FACTORY_SIGNED_IN_ROUTES: readonly FactorySignedInRoute[] = [
+  { method: 'POST', path: '/api/v1/coding/sessions/{session_id}/queue' },
+  { method: 'POST', path: '/api/v1/coding/sessions/{session_id}/steer' },
+  { method: 'POST', path: '/api/v1/coding/sessions/{session_id}/turns' },
+  { method: 'POST', path: '/api/v1/factory/asks/{ask_id}/answer' },
+  { method: 'GET', path: '/api/v1/factory/asks/{ask_id}/hunks' },
+  { method: 'GET', path: '/api/v1/factory/asks/{ask_id}/memory-change/diff' },
+  { method: 'POST', path: '/api/v1/factory/asks/{ask_id}/more-time' },
+  { method: 'GET', path: '/api/v1/factory/asks/{ask_id}/rules/{index}/source' },
+  { method: 'POST', path: '/api/v1/factory/asks/{ask_id}/undo' },
+  { method: 'POST', path: '/api/v1/factory/coordinator' },
+  { method: 'POST', path: '/api/v1/factory/coordinator/lifecycle', mainOnly: true },
+  { method: 'DELETE', path: '/api/v1/factory/default-picks/{harness}' },
+  { method: 'PUT', path: '/api/v1/factory/default-picks/{harness}' },
+  { method: 'PUT', path: '/api/v1/factory/inbox/in-view' },
+  { method: 'DELETE', path: '/api/v1/factory/kind-of-work/{work_kind}' },
+  { method: 'PUT', path: '/api/v1/factory/kind-of-work/{work_kind}' },
+  { method: 'POST', path: '/api/v1/factory/kind-of-work/{work_kind}/reset' },
+  { method: 'POST', path: '/api/v1/factory/library/pages' },
+  { method: 'POST', path: '/api/v1/factory/library/pages/attachment' },
+  { method: 'GET', path: '/api/v1/factory/library/pages/attachment/availability' },
+  { method: 'POST', path: '/api/v1/factory/library/pages/{page_id}/threads' },
+  { method: 'PATCH', path: '/api/v1/factory/library/pages/{page_id}/threads/{thread_id}' },
+  { method: 'POST', path: '/api/v1/factory/library/tray/notes' },
+  { method: 'DELETE', path: '/api/v1/factory/library/tray/notes/{note_id}' },
+  { method: 'POST', path: '/api/v1/factory/library/tray/preview' },
+  { method: 'POST', path: '/api/v1/factory/library/tray/send', mainOnly: true },
+  { method: 'POST', path: '/api/v1/factory/library/tray/sends/{send_id}/coordinator', mainOnly: true },
+  { method: 'POST', path: '/api/v1/factory/library/tray/sends/{send_id}/delivery', mainOnly: true },
+  { method: 'POST', path: '/api/v1/factory/library/tray/sends/{send_id}/notes', mainOnly: true },
+  { method: 'POST', path: '/api/v1/factory/library/tray/sends/{send_id}/release', mainOnly: true },
+  { method: 'POST', path: '/api/v1/factory/library/tray/sends/{send_id}/reopen', mainOnly: true },
+  { method: 'POST', path: '/api/v1/factory/library/tray/sends/{send_id}/resolve' },
+  { method: 'POST', path: '/api/v1/factory/library/tray/sends/{send_id}/retry', mainOnly: true },
+  { method: 'POST', path: '/api/v1/factory/library/tray/sends/{send_id}/take_back' },
+  { method: 'DELETE', path: '/api/v1/factory/memory-folder' },
+  { method: 'PUT', path: '/api/v1/factory/memory-folder' },
+  { method: 'GET', path: '/api/v1/factory/memory/repositories' },
+  { method: 'POST', path: '/api/v1/factory/memory/repositories/remove' },
+  { method: 'PUT', path: '/api/v1/factory/model-menu' },
+  { method: 'PATCH', path: '/api/v1/factory/projects/{project_id}/connections' },
+  { method: 'PUT', path: '/api/v1/factory/projects/{project_id}/extra-folders' },
+  { method: 'PATCH', path: '/api/v1/factory/projects/{project_id}/library-folder' },
+  { method: 'POST', path: '/api/v1/factory/projects/{project_id}/library-folder/listing' },
+  { method: 'POST', path: '/api/v1/factory/projects/{project_id}/library-folder/plan' },
+  { method: 'POST', path: '/api/v1/factory/projects/{project_id}/repository-import/add' },
+  { method: 'POST', path: '/api/v1/factory/projects/{project_id}/repository-import/preview' },
+  { method: 'PATCH', path: '/api/v1/factory/projects/{project_id}/shared-context' },
+  { method: 'GET', path: '/api/v1/factory/queued-sends', mainOnly: true },
+  { method: 'DELETE', path: '/api/v1/factory/records', mainOnly: true },
+  { method: 'PUT', path: '/api/v1/factory/send-records/{record_id}', mainOnly: true },
+  { method: 'POST', path: '/api/v1/factory/send-records/{record_id}/resolve', mainOnly: true },
+  { method: 'POST', path: '/api/v1/factory/send-records/{record_id}/taken', mainOnly: true },
+  { method: 'POST', path: '/api/v1/factory/sessions/{session_id}/continue' },
+  { method: 'PUT', path: '/api/v1/factory/sessions/{session_id}/picks' },
+  { method: 'DELETE', path: '/api/v1/factory/sessions/{session_id}/records' },
+  { method: 'GET', path: '/api/v1/factory/sessions/{session_id}/resume', mainOnly: true },
+  { method: 'POST', path: '/api/v1/factory/sessions/{session_id}/resume/confirm', mainOnly: true },
+  { method: 'POST', path: '/api/v1/factory/sessions/{session_id}/resume/continuation', mainOnly: true },
+  { method: 'POST', path: '/api/v1/factory/sessions/{session_id}/resume/missing-transcript', mainOnly: true },
+  { method: 'POST', path: '/api/v1/factory/sessions/{session_id}/resume/receipt', mainOnly: true },
+  { method: 'GET', path: '/api/v1/factory/sessions/{session_id}/resume/signal', mainOnly: true },
+  { method: 'GET', path: '/api/v1/factory/sessions/{session_id}/submitted-input' },
+  { method: 'POST', path: '/api/v1/factory/sessions/{session_id}/submitted-input' },
+  { method: 'DELETE', path: '/api/v1/factory/standards/{kind}' },
+  { method: 'PUT', path: '/api/v1/factory/standards/{kind}' },
+  { method: 'POST', path: '/api/v1/factory/work-items' },
+  { method: 'POST', path: '/api/v1/factory/work-items/bulk' },
+  { method: 'POST', path: '/api/v1/factory/work-items/bulk/undo' },
+  { method: 'POST', path: '/api/v1/factory/work-items/todos' },
+  { method: 'DELETE', path: '/api/v1/factory/work-items/{work_item_id}' },
+  { method: 'PATCH', path: '/api/v1/factory/work-items/{work_item_id}' },
+  { method: 'POST', path: '/api/v1/factory/work-items/{work_item_id}/branch', mainOnly: true },
+  { method: 'POST', path: '/api/v1/factory/work-items/{work_item_id}/comments' },
+  { method: 'POST', path: '/api/v1/factory/work-items/{work_item_id}/done' },
+  { method: 'POST', path: '/api/v1/factory/work-items/{work_item_id}/drop' },
+  { method: 'GET', path: '/api/v1/factory/work-items/{work_item_id}/first-start' },
+  { method: 'POST', path: '/api/v1/factory/work-items/{work_item_id}/gate' },
+  { method: 'GET', path: '/api/v1/factory/work-items/{work_item_id}/launch-opening' },
+  { method: 'POST', path: '/api/v1/factory/work-items/{work_item_id}/next-agent' },
+  { method: 'POST', path: '/api/v1/factory/work-items/{work_item_id}/read' },
+  { method: 'POST', path: '/api/v1/factory/work-items/{work_item_id}/reopen' },
+  { method: 'PUT', path: '/api/v1/factory/work-items/{work_item_id}/snooze' },
+  { method: 'GET', path: '/api/v1/responses/factory-tray' },
+  { method: 'POST', path: '/api/v1/responses/factory-tray' },
+  { method: 'GET', path: '/api/v1/search/factory' },
+];
+
 interface SearchRecord {
   readonly id: string;
   readonly title: string;
@@ -2044,12 +2166,12 @@ export const FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH = FACTORY_PROJECT_LIBRARY_
 
 /* The most Markdown files, at any depth, a project's Library folder may hold.
    Save refuses a larger folder, and a listing that finds more lists nothing. */
-export const LIBRARY_FOLDER_FILE_LIMIT = 10_000;
+export const LIBRARY_FOLDER_FILE_LIMIT = 50_000;
 
 /* The most entries of any kind a walk of a Library folder visits before it
    stops. Save refuses such a folder as library_folder_too_many_entries, and a
    listing that visits more lists nothing. */
-export const LIBRARY_FOLDER_WALK_ENTRY_LIMIT = 200_000;
+export const LIBRARY_FOLDER_WALK_ENTRY_LIMIT = 1_000_000;
 
 /* The limit a listing found the saved folder over, the sidecar's
    LibraryFolderLimit. A listing over either limit lists no new file. */
@@ -3940,7 +4062,10 @@ export type DefaultFamily = typeof DEFAULT_PICK_FAMILIES[number];
 export const DEFAULT_FAMILY = {
   claude_code: 'claude_code', codex_engine: 'codex', codex_tab: 'codex_tab', anton: 'anton',
 } as const satisfies Readonly<Record<StartHarness | 'anton', DefaultFamily>>;
-export const PREFILL_SOURCES = ['kind_of_work_table', 'project_default', 'user_default', 'harness_default', 'sent_back_attempt'] as const;
+/* `recommended` is the pick cowork-server recommends for a harness, which a
+   start opens on when no kind's row, project default or saved default fills
+   it (RECOMMENDED_PICKS in cowork/factory/kind_of_work.py). */
+export const PREFILL_SOURCES = ['kind_of_work_table', 'project_default', 'user_default', 'recommended', 'harness_default', 'sent_back_attempt'] as const;
 export type PrefillSource = typeof PREFILL_SOURCES[number];
 
 export interface StartPrefill {

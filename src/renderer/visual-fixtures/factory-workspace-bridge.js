@@ -9,7 +9,8 @@
    keeps the coordinator back for its missing extra folder ~/factory-notes:
    on the card with ?restore, and on a card of its own without. ?layers
    answers the sidecar as running, so Team sources' check for updates on
-   open, a write, reaches the fixture's routes. */
+   open, a write, reaches the fixture's routes. ?signedout answers that
+   desktop main names no Factory account, so Factory draws signed out. */
 const params = new URLSearchParams(window.location.search);
 const hosted = params.has('hosted') || params.has('startbox');
 const restore = params.has('restore');
@@ -80,6 +81,12 @@ window.antontron = hosted || restore || quit || folder ? {
 
 /* ?layers: Code's writes start the sidecar first (ensureCodeService), and it runs. */
 if (params.has('layers')) window.antontron.serverStart = async () => ({ running: true });
+
+/* ?signedout: main names no Factory account and pushes no change. */
+if (params.has('signedout')) {
+  window.antontron.getFactoryAccountState = async () => 'signed_out';
+  window.antontron.onFactoryAccountChanged = () => () => {};
+}
 
 /* The restore fixture gives desktop main's saved layout back to the real restore hook. */
 if (new URLSearchParams(window.location.search).get('board') === 'R14-Relaunch') {

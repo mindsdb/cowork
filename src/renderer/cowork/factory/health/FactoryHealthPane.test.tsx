@@ -8,6 +8,7 @@ import { FACTORY_API_MARKERS } from '../factoryVersion';
 import { refreshFactoryVersion, resetFactoryVersionStoreForTests } from '../useFactoryVersion';
 import { FactoryHealthPane } from './FactoryHealthPane';
 import { HEALTH_REFRESH_MS } from './useFactoryHealth';
+import { fakeFactoryAccount, type FakeFactoryAccount } from '../../../../../tests/helpers/factoryAccount';
 
 /* authFetch stands in for the transport, so the real readers (status checks,
    body validation) run under the pane. */
@@ -23,8 +24,14 @@ const { downloadBlob } = vi.hoisted(() => ({ downloadBlob: vi.fn(() => true) }))
 vi.mock('../../lib/browserDownload', async (importActual) => ({
   ...await importActual<typeof import('../../lib/browserDownload')>(), downloadBlob,
 }));
+/* Main's word on Factory's account: not known unless a test says. */
+const accountHost = vi.hoisted(() => ({ current: null as FakeFactoryAccount['host'] | null }));
 vi.mock('../../../platform/host', () => ({
-  host: { factoryHealth: { cliVersions } },
+  host: {
+    factoryHealth: { cliVersions },
+    getFactoryAccountState: () => accountHost.current!.getFactoryAccountState(),
+    onFactoryAccountChanged: (cb: Parameters<FakeFactoryAccount['host']['onFactoryAccountChanged']>[0]) => accountHost.current!.onFactoryAccountChanged(cb),
+  },
 }));
 
 const SHA = '0123456789abcdef0123456789abcdef01234567';
@@ -84,7 +91,11 @@ function serve(routes: Routes = {}) {
   });
 }
 
+let account: FakeFactoryAccount;
+
 beforeEach(() => {
+  account = fakeFactoryAccount(null);
+  accountHost.current = account.host;
   resetFactoryVersionStoreForTests();
   vi.mocked(fetchHealth).mockResolvedValue({ status: 'ok', server_version: '0.9.4', anton_version: '2.0.7' });
   cliVersions.mockResolvedValue(CLI);
@@ -335,14 +346,38 @@ describe('Open agents and coverage', () => {
     expect(screen.queryByText('Couldn’t load Factory health.')).toBeNull();
   });
 
-  it('leaves out coverage, and still shows Open agents, while the window is signed out', async () => {
+  it('leaves out coverage, unread, and still shows Open agents while main says Factory is signed out, then reads it once signed in', async () => {
+    account = fakeFactoryAccount('signed_out');
+    accountHost.current = account.host;
+    serve();
+    render(<FactoryHealthPane connected />);
+    await waitFor(() => expect(screen.getByText('Sign in to export a usage summary.')).toBeVisible());
+
+    /* Until main answers, the pane reads as it would signed in; main's answer reads again without coverage. */
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Coverage' })).toBeNull());
+    const agents = await screen.findByRole('region', { name: 'Open agents' });
+    expect(agents.textContent).not.toContain('telemetry');
+    expect(screen.queryByRole('alert')).toBeNull();
+    const coverageReads = () => vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).includes('/factory/coverage')).length;
+    const readsSignedOut = coverageReads();
+    const stateReadsSignedOut = stateReads();
+    expect(stateReadsSignedOut).toBeGreaterThan(readsSignedOut);
+
+    await act(async () => { account.push('signed_in'); });
+    expect(await screen.findByRole('region', { name: 'Coverage' })).toBeVisible();
+    expect(coverageReads()).toBe(readsSignedOut + 1);
+    expect(screen.queryByText('Sign in to export a usage summary.')).toBeNull();
+  });
+
+  /* Main decides who is signed in, so the sidecar's 401 alone is a failed read. */
+  it.each([['signed in', 'signed_in' as const], ['not known yet', null]])('reads the signed-in refusal of the coverage route as a failed read while the account is %s', async (_case, state) => {
+    account = fakeFactoryAccount(state);
+    accountHost.current = account.host;
     serve({ coverage: () => json({ detail: 'signed_in_account_required' }, 401) });
     render(<FactoryHealthPane connected />);
 
-    const agents = await screen.findByRole('region', { name: 'Open agents' });
-    expect(agents.textContent).not.toContain('telemetry');
-    expect(screen.queryByRole('region', { name: 'Coverage' })).toBeNull();
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect((await screen.findByRole('alert')).textContent).toContain('Couldn’t load Factory health.');
+    expect(screen.queryByText('Sign in to export a usage summary.')).toBeNull();
   });
 
   it('reads any other refusal of the coverage route as a failed read', async () => {

@@ -10,6 +10,8 @@ import { readPage, type PageDetail } from '../library/pages';
 import { forgetTodoStart, requestTodoStart } from '../start/todoStart';
 import { captureTodo, deleteTodo, WorkItemRequestError, type WorkItem } from '../workItems';
 import { CaptureDialog } from './CaptureDialog';
+import { host as platformHost } from '../../../platform/host';
+import { fakeFactoryAccount } from '../../../../../tests/helpers/factoryAccount';
 import { openCapture, readCaptureDraft } from './captureStore';
 import { readCoordinator } from '../coordinator/coordinatorApi';
 import { askCoordinator } from '../coordinator/askCoordinator';
@@ -326,6 +328,38 @@ describe('Capture', () => {
     await user.type(title(), 'Fix the export{Enter}');
     expect(await within(dialog()).findByRole('alert')).toHaveTextContent(line);
     expect(title()).toHaveValue('Fix the export');
+  });
+
+  /* Desktop main says whether Factory is signed out (useFactoryAccount). A 401
+     with either of the sidecar's codes is otherwise a failed add, which Add
+     tries again. */
+  describe("a 401, with main's word on Factory's account", () => {
+    const realRead = platformHost.getFactoryAccountState;
+    const realFollow = platformHost.onFactoryAccountChanged;
+    afterEach(() => { Object.assign(platformHost, { getFactoryAccountState: realRead, onFactoryAccountChanged: realFollow }); });
+    const failed = 'Couldn’t add the to-do. Your text is still here, so you can try Add again.';
+    const signIn = 'Sign in to Cowork, then add the to-do again.';
+
+    it.each([
+      ['signed in', 'signed_in', 'factory_assertion_required', failed],
+      ['signed in', 'signed_in', 'signed_in_account_required', failed],
+      ['not known yet', null, 'factory_assertion_required', failed],
+      ['not known yet', null, 'signed_in_account_required', failed],
+      ['signed out', 'signed_out', 'factory_assertion_required', signIn],
+      ['signed out', 'signed_out', 'signed_in_account_required', signIn],
+    ] as const)('while the account is %s, says so for %s', async (_case, state, code, line) => {
+      const account = fakeFactoryAccount(state);
+      Object.assign(platformHost, account.host);
+      const user = userEvent.setup();
+      vi.mocked(captureTodo).mockRejectedValueOnce(new WorkItemRequestError(401, code, { detail: code }, code));
+      show();
+      act(() => openCapture());
+      await waitFor(() => expect(account.host.getFactoryAccountState).toHaveBeenCalled());
+      await act(async () => {});
+      await user.type(title(), 'Fix the export{Enter}');
+      expect(await within(dialog()).findByRole('alert')).toHaveTextContent(line);
+      expect(title()).toHaveValue('Fix the export');
+    });
   });
 
   it('says a capture failed and keeps the box open for Add again', async () => {

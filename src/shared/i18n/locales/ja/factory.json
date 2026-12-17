@@ -40,6 +40,7 @@
     "yourDefaults": "自分の既定値",
     "claudeCode": "Claude Code",
     "firstDefault": "作業の種類に選択が設定されていないときに使います。",
+    "recommended": "推奨",
     "noneAvailable": "このビルドでは、どのハーネスでもエージェントを起動できません。",
     "loading": "選択を読み込み中…",
     "readError": "選択を読み込めませんでした。",
@@ -211,6 +212,7 @@
       "project_default": "このプロジェクトのコード設定の既定値",
       "user_default": "ユーザーの既定値",
       "harness_default": "エージェントの実行環境の既定値",
+      "recommended": "このエージェントの実行環境の推奨設定",
       "sent_back_attempt": "差し戻された試行で使われた選択"
     },
     "approvedPickUnavailable": "現在のモデルまたは実行環境では、承認済みの設定を使用できません。",
@@ -247,6 +249,7 @@
     "runsOn": "実行環境",
     "retry": "再試行",
     "createFailed": "この作業項目を開始できませんでした。もう一度お試しください。",
+    "signedOut": "作業を開始するにはCoworkにサインインしてください。",
     "answerFailed": "このエージェントを開始できませんでした。もう一度お試しください。",
     "kindLabels": {
       "feature": "機能開発",
@@ -865,7 +868,7 @@
         "final": "Cowork はこのパスでフォルダーを見つけるため、フォルダーはこのパスに置いたままにしてください。保存後は、ライブラリのフォルダーの変更も解除もできません。",
         "save": "フォルダーを保存"
       },
-      "hint": "Cowork はこのフォルダー内の Markdown ファイルをページとして一覧に表示し、新しいページをここに保存します。フォルダーのコミットやプッシュは行いません。",
+      "hint": "Cowork はこのフォルダー内の Markdown ファイルをページとして一覧に表示し、新しいページをここに保存します。フォルダーの .gitignore ファイルと .coworkignore ファイルで指定されたものはスキップします。フォルダーのコミットやプッシュは行いません。",
       "look": "新しいファイルを探す",
       "looking": "検索中…",
       "listed": "{count, plural, =0 {新しいファイルはありません。} other {新しいファイル#件を一覧に追加しました。}}",
@@ -1373,6 +1376,7 @@
     "agent": "エージェント",
     "page": "ライブラリのページ",
     "reconnecting": "Cowork に再接続しています… リストには最後に読み込んだ内容が表示されます。",
+    "signIn": "サインイン",
     "restored": "{count, plural, other {# 個のペインを復元しました。}}",
     "restoredWithTerminals": "{count, plural, other {# 個のペイン}}と{terminals, plural, other {# 個のターミナル}}を復元しました。",
     "restoredTerminals": "{count, plural, other {# 個のターミナルを復元しました。}}",
@@ -1726,6 +1730,7 @@
     "sendWaits": "Coworkに再接続するまで送信は待機します。",
     "none": "コーディネーターはまだいません。",
     "start": "コーディネーターを開始",
+    "signedOut": "コーディネーターを開始するにはCoworkにサインインしてください。",
     "cardTitle": "{project}のコーディネーターを開始しますか？",
     "cardBody": "このプロジェクトの作業項目を見守り、質問に答え、変更を提案します。あなたの承認なしには何も変更しません。",
     "startFailed": "コーディネーターを開始できませんでした。もう一度お試しください。",

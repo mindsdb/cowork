@@ -4,7 +4,10 @@ import { stateLabel } from './inboxLabels';
  * the four groups of open work items, each with its count and a fold. The
  * side bar's own Inbox row, above them, opens every work item in the main
  * area. The work item in view is marked, so the side bar shows where the
- * user is. Its agents and findings show on its page, not here.
+ * user is. Its agents and findings show on its page, not here. While Factory
+ * is signed out and Cowork's service answers (useFactorySignedOut), one line
+ * with Sign in takes the place of the updates line, the load line, the groups
+ * and the Reconnecting line.
  */
 import { useWorkItemListKeys, type WorkItemListKeys } from './useWorkItemListKeys';
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
@@ -22,6 +25,8 @@ import { EnvNotice, type IgnoredEnvLine } from './EnvNotice';
 import { sideBarGroups, SIDE_BAR_GROUPS, type EntryStanding, type InboxEntry, type SideBarGroup } from './inboxModel';
 import { sideBarTimePart, type Translate } from './inboxLabels';
 import { InboxLoadLine } from './InboxLoadState';
+import { useFactorySignedOut } from '../account/useFactoryAccount';
+import { SignedOutInboxLine } from '../account/FactorySignIn';
 import { ProgressLine } from './ProgressLine';
 import { PartTime } from '../parts/PartTime';
 import { StateDot, type DotState } from '../parts/StateDot';
@@ -138,6 +143,7 @@ export function InboxSidebarSection(props: InboxSidebarSectionProps) {
 function InboxSidebarGroups({ inbox, active, visible = true, envLines, notificationsUnavailable, keysActive, startShortcut,
   selection, onOpen }: InboxSidebarSectionProps) {
   const { t } = useTranslation('factoryInbox');
+  const signedOut = useFactorySignedOut();
   /* A right-click on a row offers to open it in split view. */
   const [splitTarget, setSplitTarget] = useState<{ route: WorkspaceRoute; anchor: Element } | null>(null);
   const splitMenu: SplitMenu = route => event => {
@@ -149,7 +155,7 @@ function InboxSidebarGroups({ inbox, active, visible = true, envLines, notificat
   const hold = useHoldHandlers(inbox, 'sidebar');
   const [folded, setFolded] = useState<Set<SideBarGroup>>(() => new Set());
   const section = useRef<HTMLElement>(null);
-  useVisibleAsks(section, inbox, visible && !folded.has('needs_you'));
+  useVisibleAsks(section, inbox, visible && !signedOut && !folded.has('needs_you'));
   const target = inbox.view.notification;
   const needsYouTarget = target?.kind === 'inbox' && target.needsYou;
   /* A notification for Needs you unfolds that group. It follows the target
@@ -168,7 +174,7 @@ function InboxSidebarGroups({ inbox, active, visible = true, envLines, notificat
   }, [target, needsYouTarget]);
   const groups = sideBarGroups(inbox.entries);
   const hasEntries = inbox.entries.length > 0;
-  const visibleEntries = SIDE_BAR_GROUPS.flatMap(group => folded.has(group) ? [] : groups[group]);
+  const visibleEntries = signedOut ? [] : SIDE_BAR_GROUPS.flatMap(group => folded.has(group) ? [] : groups[group]);
   // The side bar moves and opens; a selection starts only in the Work items list.
   const keys = useWorkItemListKeys(keysActive ? visibleEntries : [], inbox.showItem, { select: false });
   const openItem = selection ? selection.workItemId ?? null : active && inbox.view.kind === 'item' ? inbox.view.id : null;
@@ -198,12 +204,13 @@ function InboxSidebarGroups({ inbox, active, visible = true, envLines, notificat
       </button>
     </div>}
     <EnvNotice lines={envLines} />
-    {inbox.pendingUpdates > 0 && <Button data-work-item-updates="" size="sm" variant="subtle" onClick={inbox.applyUpdates}>
+    {!signedOut && inbox.pendingUpdates > 0 && <Button data-work-item-updates="" size="sm" variant="subtle" onClick={inbox.applyUpdates}>
       {inbox.pendingUpdates === 1 ? t('updates.one') : t('updates.many', { count: inbox.pendingUpdates })}
     </Button>}
-    <InboxLoadLine load={inbox.load} hasEntries={hasEntries} startShortcut={startShortcut} showStale={showStale} />
+    {signedOut ? <SignedOutInboxLine />
+      : <InboxLoadLine load={inbox.load} hasEntries={hasEntries} startShortcut={startShortcut} showStale={showStale} />}
     {/* An empty Inbox shows only its empty line, with no group headings. */}
-    {inbox.load.snapshot && hasEntries && SIDE_BAR_GROUPS.map(group => {
+    {!signedOut && inbox.load.snapshot && hasEntries && SIDE_BAR_GROUPS.map(group => {
       const rows = groups[group];
       const open = !folded.has(group);
       const headingId = 'factory-inbox-group-' + group;
@@ -231,7 +238,7 @@ function InboxSidebarGroups({ inbox, active, visible = true, envLines, notificat
       </div>;
     })}
     {/* W-Conn closes the rows with this line while Factory reconnects: a rule above it, 8px by 10px padding. */}
-    {inbox.load.stale && <p role="status" data-factory-inbox-reconnecting=""
+    {!signedOut && inbox.load.stale && <p role="status" data-factory-inbox-reconnecting=""
       className="m-0 mt-1 flex items-center gap-2 border-0 border-t border-solid border-line px-2.5 py-2 text-[12px] text-ink-2">
       <span aria-hidden="true" className="h-[7px] w-[7px] shrink-0 rounded-full bg-ink-4" />
       {t('asks.reconnecting', { ns: 'factory' })}
