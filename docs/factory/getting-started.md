@@ -252,6 +252,10 @@ The coordinator messages Build, and Build's **Messages** tab lists the message. 
 
 The coordinator talks to every work item in the project. With two work items open, ask it to tell each one's running agent what the other one changes, and whether they touch the same files. It messages each work item's agent, and answers you with a table of both work items and their files. The sample's [README](https://github.com/mindsdb/factory-sample#run-two-work-items-with-one-coordinator) walks through it.
 
+![The coordinator's answer about two work items, with both items waiting on you marked 1, the table of each item's files marked 2 and the Load panel's two running agents marked 3](images/20-coordinator-two-items.png)
+
+Each work item's agent gets the coordinator's message in its **Messages** tab:
+
 ![A Plan's Messages tab, with the tab marked 1 and the coordinator's message marked 2](images/19-agent-messages.png)
 
 ## 14. Work on your own repository
