@@ -22,6 +22,7 @@ import { Icon } from '../components/ui/Icon';
 import ArtifactRepairCard from '../components/ArtifactRepairCard';
 import { parseArtifactRepairPrompt } from '../lib/artifactRepairPrompt';
 import { inlineSubmitChatPrompt, parseQuickEditPrompt } from '../lib/quickEditPrompt';
+import { deckCopyLineKey, parseDeckCopyPrompt } from '../lib/deckExport';
 import { MESSAGE_CARD_SLOT, cardRevisionId, inlineArtifactKey, isSupersededInline, latestInlineArtifactByKey } from '../lib/inlineArtifactCards';
 import { artifactShareState } from '../lib/orgSharing';
 import { planQuickEditCards } from '../lib/quickEditGroup';
@@ -123,6 +124,7 @@ import { useStickToBottom } from '../components/chat/useStickToBottom';
 import { useDockInset } from '../components/chat/useDockInset';
 import { ReportContentButton } from '../components/chat/ReportContentButton';
 import { TurnActions } from '../components/chat/TurnActions';
+import { ServedModelLabel } from '../components/chat/ServedModelLabel';
 import { NextSteps } from '../components/chat/NextSteps';
 import { nextStepsFor, offersNextSteps, scheduledPromptFor } from '../lib/nextSteps';
 import { shownStopReason } from '../lib/stopReasons';
@@ -371,7 +373,12 @@ function CoworkUserTurn({ content: rawContent, attachments, onDelete, onEdit, is
   // A message from the artifact viewer's chat bar (ENG-4227) ends in
   // "(About the artifact `<slug>`.)" for the agent; the turn shows the user's
   // words and names the artifact as a pill under them instead.
-  const aboutArtifact = parseQuickEditPrompt(rawContent);
+  // Export's PowerPoint or Google Slides request is written for the agent: the
+  // turn shows a short line and the deck as the same pill.
+  const deckCopy = parseDeckCopyPrompt(rawContent);
+  const aboutArtifact = deckCopy
+    ? { text: t(deckCopyLineKey(deckCopy.format)), slug: deckCopy.slug }
+    : parseQuickEditPrompt(rawContent);
   const content = aboutArtifact ? aboutArtifact.text : rawContent;
   const repair = parseArtifactRepairPrompt(content);
   const attachmentRows = attachments?.map((a) => {
@@ -431,7 +438,8 @@ function CoworkUserTurn({ content: rawContent, attachments, onDelete, onEdit, is
     <TurnActions
       text={content || ''}
       copyLabel={t('chatView.turn.copyMessage')}
-      onEdit={onEdit ? () => onEdit(content) : null}
+      // Export asks again; an edit would resend the short line without the request.
+      onEdit={onEdit && !deckCopy ? () => onEdit(content) : null}
       onDelete={onDelete}
       isLast={isLast}
       align="right"
@@ -476,7 +484,7 @@ const INCOMPLETE_REASON_KEYS = {
 // No eyebrow header: while in flight the ThinkingBlock / WorkingIndicator
 // is the single indicator; once done, a hover-only footer (bottom-right)
 // names the agent that answered and when.
-function AnswerTurn({ state = 'done', time, children, showActions = true, copyText, onDelete, agentLabel, isLast, conversationId, messageId, deleting = false }) {
+function AnswerTurn({ state = 'done', time, children, showActions = true, copyText, onDelete, agentLabel, isLast, conversationId, messageId, deleting = false, served = null }) {
   const { t } = useTranslation('chat');
   return (
     <div
@@ -488,6 +496,8 @@ function AnswerTurn({ state = 'done', time, children, showActions = true, copyTe
       {children}
       {state !== 'thinking' && (
         <div className="answer-turn-footer flex items-center gap-2">
+          {/* Before the actions, which are invisible but still take space on older turns. */}
+          {served}
           {showActions && !deleting && (
             <TurnActions text={copyText || ''} copyLabel={t('chatView.turn.copyResponse')} onDelete={onDelete} isLast={isLast}>
               <ReportContentButton conversationId={conversationId} messageId={messageId} />
@@ -4671,6 +4681,7 @@ export default function ChatView({
                   deleting={deletingThisTurn}
                   agentLabel={harnessLabel(m.harness) || t('chatView.turn.agentFallback')}
                   isLast={i === lastTurnIdx}
+                  served={<ServedModelLabel servedModels={m.servedModels} modelLabels={modelLabels} />}
                 >
                   {/* Above the text: a question is asked, then answered, then
                       (at most) the turn's closing text streams — so every

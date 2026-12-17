@@ -793,7 +793,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
         // Legacy fallback — used by any host that hasn't wired
         // onSubmit (older tests, embeds). Stages the values without
         // streaming and posts a recap message into chat.
-        const result = await submitDataVaultForm({
+        await submitDataVaultForm({
           formId: spec.form_id,
           conversationId,
           formSpec: spec,
@@ -804,7 +804,8 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
         });
         onContinue?.(buildContinuation({
           spec, action: id, kind,
-          submissionId: result?.submission_id,
+          // The submissions endpoint streams and names no submission.
+          submissionId: undefined,
           skipped: skipped || [],
           fieldNames: Object.keys(values || {}),
         }));

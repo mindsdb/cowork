@@ -22,7 +22,12 @@
       "copyResponse": "回答をコピー",
       "agentFallback": "エージェント",
       "submittedData": "送信したデータ",
-      "plan": "計画"
+      "deckCopyPptx": "このプレゼンテーションの編集できる PowerPoint のコピーを作成して。",
+      "deckCopyGoogleSlides": "このプレゼンテーションの Google スライドのコピーを作成して。",
+      "plan": "計画",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} がこの返信を {model} に振り分けました",
+      "servedModelAlso": "ほかに使用: {models}"
     },
     "incomplete": {
       "spendCeiling": "このタスクのトークン上限で停止しました。「続けて」と返信すると、中断したところから再開します。",

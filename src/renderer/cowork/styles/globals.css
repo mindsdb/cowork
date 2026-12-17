@@ -25,6 +25,23 @@
   font-display: swap;
   src: url('/fonts/InterVariable-Italic.woff2') format('woff2-variations');
 }
+/* Nunito: a font a doc's theme may pick (components/doc); the app's own look
+   never uses it. Loaded only once something is drawn in it. Licence:
+   /fonts/Nunito-OFL.txt. */
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 200 1000;
+  font-display: swap;
+  src: url('/fonts/NunitoVariable.woff2') format('woff2-variations');
+}
+@font-face {
+  font-family: 'Nunito';
+  font-style: italic;
+  font-weight: 200 1000;
+  font-display: swap;
+  src: url('/fonts/NunitoVariable-Italic.woff2') format('woff2-variations');
+}
 /* ─── Design System Tokens ───────────────────────────────────────────────── */
 /* ─── Font stack — two families, three jobs ────────────────────────────────
    Per the design guideline:
@@ -109,7 +126,9 @@
 
 /* ─── Light mode (default) ────────────────────────────────────────────────
    Tokens follow the design guideline (type-and-buttons-light.html). */
-body, body[data-theme="light"] {
+/* A themed doc's page (.doc-themed, DocPane) takes this block's colours when
+   its theme is light, whatever the app's theme. */
+body, body[data-theme="light"], .doc-themed[data-scheme="light"] {
   /* Tell Chromium which scheme native form controls should render in.
      Without this, Windows draws <select> dropdown popups with light
      system chrome regardless of theme — in dark mode the pale option
@@ -307,7 +326,7 @@ body, body[data-theme="light"] {
 /* ─── Dark mode ──────────────────────────────────────────────────────────
    Tokens follow type-and-buttons-dark.html — deep-night surfaces, neon
    cyan accent (#22D3EE), readable cool whites, glow on emphasis only. */
-body[data-theme="dark"] {
+body[data-theme="dark"], .doc-themed[data-scheme="dark"] {
   /* Dark counterpart of the light block's color-scheme — keeps the
      Windows-drawn <select> popup on dark system chrome so options stay
      readable instead of looking greyed out. */
@@ -439,6 +458,29 @@ body[data-theme="dark"] {
   --tone-purple-bg: #2E2346; --tone-purple-ink: #CDB8F3;
   --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500;
   --series-5: #d55181; --series-6: #008300; --series-7: #9085e9; --series-8: #e66767;
+}
+
+/* A themed doc takes the scheme's colours only: radii and shadows stay the
+   app's, including a custom theme's set inline on body (customTheme.ts). */
+.doc-themed[data-scheme] {
+  --r-2: inherit;
+  --r-sm: inherit;
+  --r: inherit;
+  --r-8: inherit;
+  --r-lg: inherit;
+  --r-12: inherit;
+  --r-xl: inherit;
+  --r-24: inherit;
+  --r-pill: inherit;
+  --sh-1: inherit;
+  --sh-2: inherit;
+  --sh-3: inherit;
+  --sh-popup: inherit;
+  --sh-modal: inherit;
+  --ring: inherit;
+  --surface-glass-blur: inherit;
+  --glow: inherit;
+  --shadow-sm: inherit;
 }
 
 /* Emphasis in dark mode: bold is the brightest ink, italics stay italic.
@@ -3964,6 +4006,21 @@ body[data-theme="dark"] .phase-check-done {
 }
 .answer-turn:hover .turn-meta,
 .answer-turn:focus-within .turn-meta { opacity: 1; }
+/* "Auto → Claude Sonnet 5.5": which model a router sent the reply to (ENG-5543). Always shown. */
+.turn-served {
+  display: block;
+  /* Same as .turn-actions and .turn-meta, so the row shares one baseline. */
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  white-space: nowrap;
+  color: var(--ink-4);
+  cursor: default;
+}
 /* Answer body ink: 70% of the way from the --ink-2 body token to --ink, the
    near-black both Claude and Codex set their answers in. The old 30% mix
    read grey and loose next to them. color-mix against the tokens so dark
@@ -4346,35 +4403,62 @@ body[data-theme] .markdown-steps :is(strong, b) {
    styling elsewhere. The palette pulls from the cyberpunk accent set:
    cyan for names/titles, mint for strings, purple for keywords,
    sand for numbers/built-ins, low-contrast ink-4 for comments.
-   A doc's code block (.doc-code) takes the same palette; cowork-server's page copies it (__fixtures__/docs-code-highlight/contract.json). */
+   A doc's code block (.doc-code) takes the same palette; cowork-server's page copies it (__fixtures__/docs-code-highlight/contract.json).
+   A themed doc's code follows the doc's scheme, not the app's: the
+   `body .doc-themed[data-scheme]` selectors here and in the light rules
+   below outrank the light app's rules in both directions. */
 :is(.anton-code-block, .doc-code) .hljs-keyword,
 :is(.anton-code-block, .doc-code) .hljs-selector-tag,
 :is(.anton-code-block, .doc-code) .hljs-literal,
-:is(.anton-code-block, .doc-code) .hljs-doctag { color: rgb(196, 144, 255); }
+:is(.anton-code-block, .doc-code) .hljs-doctag,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-keyword,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-selector-tag,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-literal,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-doctag { color: rgb(196, 144, 255); }
 :is(.anton-code-block, .doc-code) .hljs-string,
 :is(.anton-code-block, .doc-code) .hljs-regexp,
 :is(.anton-code-block, .doc-code) .hljs-attr,
 :is(.anton-code-block, .doc-code) .hljs-symbol,
 :is(.anton-code-block, .doc-code) .hljs-template-tag,
-:is(.anton-code-block, .doc-code) .hljs-template-variable { color: rgb(125, 226, 184); }
+:is(.anton-code-block, .doc-code) .hljs-template-variable,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-string,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-regexp,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-attr,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-symbol,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-template-tag,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-template-variable { color: rgb(125, 226, 184); }
 :is(.anton-code-block, .doc-code) .hljs-number,
 :is(.anton-code-block, .doc-code) .hljs-built_in,
-:is(.anton-code-block, .doc-code) .hljs-builtin-name { color: rgb(246, 199, 121); }
+:is(.anton-code-block, .doc-code) .hljs-builtin-name,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-number,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-built_in,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-builtin-name { color: rgb(246, 199, 121); }
 :is(.anton-code-block, .doc-code) .hljs-comment,
 :is(.anton-code-block, .doc-code) .hljs-quote { color: var(--ink-4); }
 :is(.anton-code-block, .doc-code) .hljs-title,
 :is(.anton-code-block, .doc-code) .hljs-title.class_,
 :is(.anton-code-block, .doc-code) .hljs-title.function_,
-:is(.anton-code-block, .doc-code) .hljs-section { color: var(--ink); }
+:is(.anton-code-block, .doc-code) .hljs-section,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-title,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-title.class_,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-title.function_,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-section { color: var(--ink); }
 :is(.anton-code-block, .doc-code) .hljs-name,
 :is(.anton-code-block, .doc-code) .hljs-tag,
 :is(.anton-code-block, .doc-code) .hljs-meta,
 :is(.anton-code-block, .doc-code) .hljs-variable,
-:is(.anton-code-block, .doc-code) .hljs-bullet { color: rgb(123, 178, 255); }
+:is(.anton-code-block, .doc-code) .hljs-bullet,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-name,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-tag,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-meta,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-variable,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-bullet { color: rgb(123, 178, 255); }
 :is(.anton-code-block, .doc-code) .hljs-property,
 :is(.anton-code-block, .doc-code) .hljs-params { color: var(--ink-2); }
-:is(.anton-code-block, .doc-code) .hljs-deletion { color: rgb(255, 122, 145); background: rgba(255, 122, 145, 0.12); }
-:is(.anton-code-block, .doc-code) .hljs-addition { color: rgb(125, 226, 184); background: rgba(125, 226, 184, 0.12); }
+:is(.anton-code-block, .doc-code) .hljs-deletion,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-deletion { color: rgb(255, 122, 145); background: rgba(255, 122, 145, 0.12); }
+:is(.anton-code-block, .doc-code) .hljs-addition,
+body .doc-themed[data-scheme="dark"] .doc-code .hljs-addition { color: rgb(125, 226, 184); background: rgba(125, 226, 184, 0.12); }
 .anton-code-block .hljs-emphasis { font-style: italic; }
 .anton-code-block .hljs-strong { font-weight: 600; }
 
@@ -4383,27 +4467,51 @@ body[data-theme] .markdown-steps :is(strong, b) {
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-keyword,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-selector-tag,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-literal,
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-doctag { color: rgb(124, 58, 175); }
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-doctag,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-keyword,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-selector-tag,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-literal,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-doctag { color: rgb(124, 58, 175); }
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-string,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-regexp,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-attr,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-symbol,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-template-tag,
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-template-variable { color: rgb(20, 121, 79); }
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-template-variable,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-string,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-regexp,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-attr,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-symbol,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-template-tag,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-template-variable { color: rgb(20, 121, 79); }
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-number,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-built_in,
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-builtin-name { color: rgb(170, 100, 0); }
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-builtin-name,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-number,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-built_in,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-builtin-name { color: rgb(170, 100, 0); }
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-title,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-title.class_,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-title.function_,
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-section { color: rgb(17, 85, 98); }
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-section,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-title,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-title.class_,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-title.function_,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-section { color: rgb(17, 85, 98); }
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-name,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-tag,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-meta,
 body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-variable,
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-bullet { color: rgb(28, 76, 169); }
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-deletion { color: rgb(180, 35, 60); background: rgba(180, 35, 60, 0.12); }
-body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-addition { color: rgb(20, 121, 79); background: rgba(20, 121, 79, 0.12); }
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-bullet,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-name,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-tag,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-meta,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-variable,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-bullet { color: rgb(28, 76, 169); }
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-deletion,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-deletion { color: rgb(180, 35, 60); background: rgba(180, 35, 60, 0.12); }
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-addition,
+body .doc-themed[data-scheme="light"] .doc-code .hljs-addition { color: rgb(20, 121, 79); background: rgba(20, 121, 79, 0.12); }
 
 /* ─── iOS auto-zoom suppression (mobile only) ─────────────────────────
    iOS Safari auto-zooms when a text input with computed font-size < 16px

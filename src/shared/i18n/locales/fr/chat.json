@@ -22,7 +22,12 @@
       "copyResponse": "Copier la réponse",
       "agentFallback": "Agent",
       "submittedData": "Données envoyées",
-      "plan": "Plan"
+      "deckCopyPptx": "Crée une copie PowerPoint modifiable de cette présentation.",
+      "deckCopyGoogleSlides": "Crée une copie Google Slides de cette présentation.",
+      "plan": "Plan",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} a confié cette réponse à {model}",
+      "servedModelAlso": "Également utilisé : {models}"
     },
     "incomplete": {
       "spendCeiling": "Arrêtée à la limite de jetons de cette tâche. Répondez « continue » pour reprendre là où elle s’est arrêtée.",

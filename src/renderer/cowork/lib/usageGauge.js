@@ -67,10 +67,10 @@ function tightestOf(limits) {
   }, null);
 }
 
-/* Whether the allowance in force covers the pick. Air, the router and no pick
-   always run on it first. On Plus and Pro an unknown coverage counts as
-   covered, as everywhere else that reads `tierCovers`; on Free only a model
-   whose cheapest tier is Free is covered. */
+/* Whether the allowance in force covers the pick. Air always runs on it first,
+   and so does a router pick whose model isn't known. On Plus and Pro an
+   unknown coverage counts as covered, as everywhere else that reads
+   `tierCovers`; on Free only a model whose cheapest tier is Free is covered. */
 function allowanceCovers(model, coveredByTier, plan) {
   const id = pickedModelId(model);
   if (!id || id === MODEL_ROUTER_ID || id === MINDSHUB_AIR_MODEL_ID) return true;
@@ -100,12 +100,13 @@ function balanceToneOf(usage) {
  * @param opts.providerType the planning provider; anything but MindsHub spends no MindsHub usage
  * @param opts.model the pick the next task sends with (id or catalog option), or null for the default
  * @param opts.coveredByTier the cheapest plan that covers that pick, or null when unknown
+ * @param opts.viaRouter the pick is Model Router, and `model` is what it resolved to
  * @param opts.models in place of `model`, every model the next run sends with
  *   (both sides of a comparison), each `{ id, coveredByTier }`
  * @param opts.now the clock, for dropping a time that has passed
  * @returns null for no gauge, `{ state: 'loading' }`, or the gauge's state
  */
-export function deriveUsageGauge(usage, { providerType = 'minds-cloud', model = null, coveredByTier = null, models = null, now = new Date() } = {}) {
+export function deriveUsageGauge(usage, { providerType = 'minds-cloud', model = null, coveredByTier = null, viaRouter = false, models = null, now = new Date() } = {}) {
   // An own model key spends no MindsHub usage: no gauge, not even a loading one.
   if (providerType && providerType !== 'minds-cloud') return null;
   if (usage === null || usage === undefined) return { state: 'loading' };
@@ -123,7 +124,11 @@ export function deriveUsageGauge(usage, { providerType = 'minds-cloud', model = 
   const cantPayKnown = balanceUseOff || balanceKnownEmpty(usage) || (!canPay && readsEmpty(usage.balance));
   // A comparison can run one model on both sides: it is still one model.
   const picks = models?.length ? models.filter((p, i) => models.findIndex((q) => q.id === p.id) === i) : [{ id: pickedModelId(model), coveredByTier }];
-  const paidModels = noAllowance ? [] : picks.filter((p) => !allowanceCovers(p.id, p.coveredByTier, plan)).map((p) => p.id);
+  // With a balance known not to pay, the router's next task falls back to a model
+  // the allowance covers, so only an explicit pick is left stuck outside it. A
+  // comparison's models are explicit picks, even with the composer on the router.
+  const fallsBack = viaRouter && !models?.length && !canPay && cantPayKnown;
+  const paidModels = noAllowance || fallsBack ? [] : picks.filter((p) => !allowanceCovers(p.id, p.coveredByTier, plan)).map((p) => p.id);
   // A comparison may run one model on the allowance and the other on the
   // balance: the limits still apply, and the balance pays for the other side.
   const covered = !noAllowance && paidModels.length < picks.length;

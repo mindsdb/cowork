@@ -26,6 +26,7 @@ const hostMock = vi.hoisted(() => ({
 vi.mock('../../../platform/host', () => hostMock);
 
 const analyticsMock = vi.hoisted(() => ({
+  trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(),
   resetDeviceIdentity: vi.fn(),
   trackBillingOpened: vi.fn(),
 }));

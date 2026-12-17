@@ -22,7 +22,12 @@
       "copyResponse": "Copy response",
       "agentFallback": "Agent",
       "submittedData": "Submitted data",
-      "plan": "Plan"
+      "deckCopyPptx": "Make an editable PowerPoint copy of this deck.",
+      "deckCopyGoogleSlides": "Make a Google Slides copy of this deck.",
+      "plan": "Plan",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} routed this reply to {model}",
+      "servedModelAlso": "Also used: {models}"
     },
     "incomplete": {
       "spendCeiling": "Stopped at this task's token limit. Reply “keep going” to pick up where it left off.",

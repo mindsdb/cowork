@@ -29,8 +29,9 @@ vi.mock('../../../platform/host', () => ({
   isElectron: false,
   getAccessToken: vi.fn(async () => null),
 }));
-vi.mock('../../lib/analytics', () => ({ resetDeviceIdentity: vi.fn() }));
+vi.mock('../../lib/analytics', () => ({ trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(), resetDeviceIdentity: vi.fn() }));
 
+import { trackSettingsChanged } from '../../lib/analytics';
 import SettingsView, { APPEARANCE_ANCHORS } from './SettingsView';
 import { appearanceToSave } from './OrgBrandingFields';
 import { navItemsForHost } from './settingsNavigation';
@@ -75,6 +76,7 @@ const group = (id) => document.getElementById(id);
 beforeEach(() => {
   deployment.isWeb = true;
   api.updateOrgAppearance.mockReset();
+  vi.mocked(trackSettingsChanged).mockClear();
   openExternal.mockReset();
 });
 
@@ -187,6 +189,7 @@ describe('Settings → Branding, its own page for org admins', () => {
     expect(screen.getByTestId('sidebar-title-preview')).toHaveTextContent('Sidebar shows: logo only');
     await user.click(screen.getByRole('button', { name: 'Save branding' }));
     await waitFor(() => expect(api.updateOrgAppearance).toHaveBeenCalledWith({ sidebar_title_mode: 'none' }));
+    await waitFor(() => expect(trackSettingsChanged).toHaveBeenCalledExactlyOnceWith('branding', ['sidebar_title_mode']));
   });
 
   it('makes a blank custom title a visible error, and sends nothing', async () => {
@@ -213,6 +216,7 @@ describe('Settings → Branding, its own page for org admins', () => {
     fireEvent.change(screen.getByLabelText('Organization greeting'), { target: { value: 'x' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save branding' }));
     expect(await screen.findByText(shown)).toBeInTheDocument();
+    expect(trackSettingsChanged).not.toHaveBeenCalled();
   });
 
   it('orders the page: title, logo, theme, style and its custom fields, greeting, member choice, guidelines, Save', () => {

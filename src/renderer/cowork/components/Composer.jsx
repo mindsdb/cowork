@@ -13,9 +13,9 @@ import {
 } from './composerFences';
 import { HighlightOverlay } from './composerHighlight';
 import {
-  MODEL_ROUTER_ID, modelRouterLabel, operatorDefaultLabel,
+  MODEL_ROUTER_ID, isClaudeCodeModel, modelRouterLabel, operatorDefaultLabel,
 } from '../lib/modelCatalog';
-import { buildModelPickerOptions, modelRouterStatus, offeredModels } from '../lib/modelPickerOptions';
+import { buildModelPickerOptions, modelRouterStatus, offeredModels, splitRouterOptions } from '../lib/modelPickerOptions';
 import { MODEL_REFRESH_TTL_MS } from '../lib/modelRefresh';
 import ModelSelect, { routerDetailFields } from './ModelSelect.jsx';
 import Select from './ui/Select.jsx';
@@ -578,19 +578,18 @@ export default function Composer({
         ...buildModelPickerOptions(operatorModels, modelMeta),
       ];
     }
-    const catalogOptions = buildModelPickerOptions(models, modelMeta);
-    // "Model Router" (defer to this account's Settings) leads the list,
-    // inside the MindsHub group rather than pinned above every section —
-    // `maker: 'mindshub'` is the same escape hatch modelSection() gives an
-    // explicit maker over inference, and prepending it here (before any
-    // catalog option) keeps it first within that group without needing
-    // per-group sorting.
-    return isClaudeCode ? catalogOptions : [
+    const [routerOptions, otherOptions] = splitRouterOptions(buildModelPickerOptions(models, modelMeta), modelMeta);
+    // Claude Code runs one fixed model, so router models (Auto) don't apply.
+    if (isClaudeCode) return otherOptions;
+    // Auto leads the MindsHub section, then "Model Router" (defer to Settings);
+    // grouping keeps this order within the section.
+    return [
+      ...routerOptions,
       {
         value: MODEL_ROUTER_ID,
         label: modelRouterLabel(),
         maker: 'mindshub',
-        title: t('composer.model.routerTitle'),
+        info: t('composer.model.routerTitle'),
         // What it will run: the pill's one line, and the row's note.
         ...routerDetailFields(modelRouterStatus(models, modelMeta, effort)),
         // stopPropagation: a plain click on this row would otherwise also
@@ -618,14 +617,21 @@ export default function Composer({
           ),
         } : {}),
       },
-      ...catalogOptions,
+      ...otherOptions,
     ];
   }, [models, modelMeta, effort, isClaudeCode, onOpenSettings, operatorPicker, operatorModels, t, setModelMenuOpen]);
 
-  // True once the picked model isn't valid for Claude Code — nothing
-  // picked yet, or still Model Router (hidden from the picker once this
-  // harness is selected, but the underlying value doesn't change itself).
-  const needsClaudeCodeModel = isClaudeCode && (!model?.id || model.id === MODEL_ROUTER_ID);
+  // True once the picked model isn't valid for Claude Code: nothing picked,
+  // Model Router or a router model (both hidden under this harness).
+  const routerMeta = { routerModels: modelMeta?.routerModels, modelProviders: modelMeta?.modelProviders };
+  const needsClaudeCodeModel = isClaudeCode && !isClaudeCodeModel(model?.id, routerMeta);
+  // A router saved as the Coding model can't run Claude Code either, so the first
+  // enabled fixed model the picker offers takes its place.
+  const claudeCodeFallback = isClaudeCodeModel(codingModelDefault, routerMeta)
+    ? codingModelDefault
+    : (isClaudeCode && codingModelDefault
+      ? modelPickerOptions.find((o) => !o.disabled && isClaudeCodeModel(o.value, routerMeta))?.value || null
+      : null);
 
   // Falls back to the account's configured Coding model (Settings → Model
   // Router → Coding model) so switching to Claude Code with no MindsHub
@@ -633,19 +639,19 @@ export default function Composer({
   // unlaunchable — used both to keep the pill in sync (effect below) and
   // as a same-tick safety net in handleSend, in case Send fires before
   // that effect's onModelChange round-trips back down as a prop.
-  const effectiveModelId = (needsClaudeCodeModel && codingModelDefault) ? codingModelDefault : model?.id;
+  const effectiveModelId = (needsClaudeCodeModel && claudeCodeFallback) ? claudeCodeFallback : model?.id;
 
   // Sync the visible pill: without this, the picker would show blank (or
   // a stale Model Router label) even though handleSend is about to send
   // the Coding model default underneath it.
   useEffect(() => {
-    if (!needsClaudeCodeModel || !codingModelDefault) return;
-    const found = modelPickerOptions.find((o) => o.value === codingModelDefault);
-    onModelChange({ id: codingModelDefault, name: found?.label || codingModelDefault });
+    if (!needsClaudeCodeModel || !claudeCodeFallback) return;
+    const found = modelPickerOptions.find((o) => o.value === claudeCodeFallback);
+    onModelChange({ id: claudeCodeFallback, name: found?.label || claudeCodeFallback });
     // onModelChange intentionally omitted: some callers (ChatView) pass a
     // fresh closure every render, which would refire this every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [needsClaudeCodeModel, codingModelDefault, modelPickerOptions]);
+  }, [needsClaudeCodeModel, claudeCodeFallback, modelPickerOptions]);
 
   // The overlay is absolutely positioned with `inset: 0`, so it follows
   // the shell (which sizes to the textarea) with no height bookkeeping here.

@@ -22,7 +22,12 @@
       "copyResponse": "Antwort kopieren",
       "agentFallback": "Agent",
       "submittedData": "Gesendete Daten",
-      "plan": "Plan"
+      "deckCopyPptx": "Erstelle eine bearbeitbare PowerPoint-Kopie dieser Präsentation.",
+      "deckCopyGoogleSlides": "Erstelle eine Kopie dieser Präsentation in Google Präsentationen.",
+      "plan": "Plan",
+      "servedModel": "{router} → {model}",
+      "servedModelTooltip": "{router} hat diese Antwort an {model} weitergeleitet",
+      "servedModelAlso": "Ebenfalls verwendet: {models}"
     },
     "incomplete": {
       "spendCeiling": "Beim Token-Limit dieser Aufgabe angehalten. Antworten Sie „weiter“, um dort fortzufahren, wo sie aufgehört hat.",

@@ -103,6 +103,8 @@ vi.mock('./components/artifact', () => ({
 vi.mock('../platform/host');
 
 vi.mock('./lib/analytics', () => ({
+  trackViewOpened: vi.fn(), trackProjectCreated: vi.fn(), trackTaskOpened: vi.fn(), trackScheduleCreated: vi.fn(),
+  trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(),
   trackDataSourceConnected: vi.fn(),
   trackArtifactBuilt: vi.fn(),
   trackAgentSessionStarted: vi.fn(),
@@ -3211,7 +3213,7 @@ describe('a Stop on one conversation', () => {
     classifyFirstResponse.mockClear();
     await act(async () => { alpha.opts.onDone(); await Promise.resolve(); });
     expect(classifyFirstResponse).toHaveBeenCalledWith(
-      expect.objectContaining({ isConfigError: false }),
+      expect.objectContaining({ completed: expect.any(Boolean) }),
     );
   });
 });
@@ -4209,4 +4211,100 @@ describe('"Run now" before the server has started the run', () => {
     );
     expect(streams.some((s) => s.kind === 'tail')).toBe(false);
   }, 15000);
+});
+
+/* An answer can quote the strings that mark a provider error, for example
+   advice to "configure ANTON_RENDER_CHECK_URL". A turn that finished is an
+   answer: it must show, and only a failed turn may become the connect card. */
+describe('a finished answer that quotes a provider-error string', () => {
+  const ANSWER = 'Ensure production deployments configure ANTON_RENDER_CHECK_URL or an equivalent service.';
+  const CARD = 'Connect a provider to start chatting';
+
+  it('shows the answer when a reply in an open chat finishes', async () => {
+    const user = userEvent.setup();
+    const composer = await openTask(user);
+    await send(user, composer, 'how do I deploy it?');
+    const reply = await waitForStream();
+    expect(reply.kind).toBe('reply');
+    await emitOn(reply, { type: 'response.output_text.delta', delta: ANSWER });
+    classifyFirstResponse.mockClear();
+    await act(async () => { reply.opts.onDone(); await Promise.resolve(); });
+
+    expect(await screen.findByText(ANSWER)).toBeInTheDocument();
+    expect(screen.queryByText(CARD)).not.toBeInTheDocument();
+    expect(classifyFirstResponse).toHaveBeenCalledWith(
+      expect.not.objectContaining({ isConfigError: true }),
+    );
+  });
+
+  it('shows the answer when a new task from Home finishes', async () => {
+    const user = userEvent.setup();
+    await openTask(user);
+    await user.click(screen.getByRole('button', { name: /new task/i }));
+    const composer = await waitFor(() => {
+      const ta = document.querySelector('textarea');
+      if (!ta) throw new Error('composer not mounted');
+      return ta;
+    });
+    await send(user, composer, 'how do I deploy it?');
+    const handle = await waitFor(() => {
+      const h = streams.find((x) => x.kind === 'new');
+      if (!h) throw new Error('new session not started');
+      return h;
+    });
+    await emitOn(handle, { type: 'response.output_text.delta', delta: ANSWER });
+    await act(async () => { handle.opts.onDone('conv-new'); await Promise.resolve(); });
+
+    expect(await screen.findByText(ANSWER)).toBeInTheDocument();
+    expect(screen.queryByText(CARD)).not.toBeInTheDocument();
+  });
+
+  it('shows the answer when a reconnected turn finishes', async () => {
+    spies.fetchInFlightStatus.mockImplementation(async (cid) => ({ in_flight: cid === 'conv-a' }));
+    const user = userEvent.setup();
+    await openTask(user);
+    const tail = await waitForStream();
+    expect(tail.kind).toBe('tail');
+    await emitOn(tail, { type: 'response.output_text.delta', delta: ANSWER });
+    await act(async () => { tail.opts.onDone(); await Promise.resolve(); });
+
+    expect(await screen.findByText(ANSWER)).toBeInTheDocument();
+    expect(screen.queryByText(CARD)).not.toBeInTheDocument();
+  });
+
+  it("saves the finished turn's steps, so a reload restores them", async () => {
+    localStorage.removeItem('anton:conv-turns:conv-a');
+    const user = userEvent.setup();
+    const composer = await openTask(user);
+    await send(user, composer, 'how do I deploy it?');
+    const reply = await waitForStream();
+    await emitOn(reply, {
+      type: 'response.in_progress',
+      thought_role: 'thought.tool_call.message',
+      tool_use_id: 't1',
+      tool_name: 'generate_artifact',
+      content: 'Deployment notes',
+      at_ms: 10,
+    });
+    await emitOn(reply, { type: 'response.output_text.delta', delta: ANSWER });
+    await emitOn(reply, { type: 'response.completed', assistant_message_id: 'msg-answer', at_ms: 20 });
+    await act(async () => { reply.opts.onDone(); await Promise.resolve(); });
+
+    await screen.findByText(ANSWER);
+    const saved = JSON.parse(localStorage.getItem('anton:conv-turns:conv-a') || '{}');
+    expect(saved['msg-answer']?.steps?.length).toBeGreaterThan(0);
+  });
+
+  it('still shows the connect card when a failed turn carries an auth error message', async () => {
+    const user = userEvent.setup();
+    const composer = await openTask(user);
+    await send(user, composer, 'hello');
+    const reply = await waitForStream();
+    await act(async () => {
+      reply.opts.onError('Could not resolve authentication method', { type: 'response.failed' });
+      await Promise.resolve();
+    });
+
+    expect(await screen.findByText(CARD)).toBeInTheDocument();
+  });
 });

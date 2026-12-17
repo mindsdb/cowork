@@ -125,6 +125,15 @@
       "continueWithout": "Continuer sans compte →"
     }
   },
+  "startFailure": {
+    "title": "Le backend n’a pas démarré",
+    "subtitle": "Paramètres non enregistrés",
+    "intro": "Vos paramètres n’ont pas pu être enregistrés, car le backend de cet ordinateur n’a pas démarré.",
+    "log": "Journal récent",
+    "start": "Démarrer le backend",
+    "starting": "Démarrage…",
+    "back": "Retour à la connexion"
+  },
   "checklist": {
     "title": "Découvrir Cowork",
     "closeAriaLabel": "Fermer la liste",

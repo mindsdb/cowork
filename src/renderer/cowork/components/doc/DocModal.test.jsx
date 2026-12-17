@@ -215,6 +215,22 @@ describe('DocModal panel rail', () => {
     })));
   });
 
+  it('shows the comments and the appearance settings one at a time, and the settings take edits', async () => {
+    comments.current = commentsOn();
+    api.fetchDoc.mockResolvedValue({ doc, capabilities: { canEdit: true, themes: true } });
+    await renderModal();
+    fireEvent.click(railButton(/^Comments/));
+    fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
+    const bar = screen.getByRole('region', { name: 'Doc appearance' });
+    expect(railButton(/^Comments/)).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getAllByTestId('viewer-side-panel')).toHaveLength(1);
+    expect(within(bar).getByRole('button', { name: 'Light' })).toBeEnabled();
+    expect(within(bar).getByLabelText('Text color')).toBeEnabled();
+    fireEvent.click(railButton(/^Comments/));
+    expect(screen.queryByRole('region', { name: 'Doc appearance' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Appearance' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
   it('switches to Edit and back, and closing the comments leaves edit mode on', async () => {
     comments.current = commentsOn();
     await renderModal();

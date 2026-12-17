@@ -21,6 +21,7 @@ vi.mock('../../../platform/host', () => ({
   },
 }));
 
+vi.mock('../../lib/analytics', () => ({ trackSettingsChanged: vi.fn() }));
 vi.mock('../../api', () => ({
   fetchBrowseStatus: vi.fn(),
   provisionBrowser: vi.fn(),
@@ -30,6 +31,7 @@ vi.mock('../../api', () => ({
 
 import { useState } from 'react';
 import { fetchBrowseStatus, provisionBrowser, signOutOfBrowserSites, testDecisionModel } from '../../api';
+import { trackSettingsChanged } from '../../lib/analytics';
 import { READ_TIMEOUT_MS } from '../../lib/browseStatus';
 import BrowserSettingsSection, {
   approveStepsHelp,
@@ -72,6 +74,7 @@ async function settled() {
 
 describe('BrowserSettingsSection', () => {
   beforeEach(() => {
+    vi.mocked(trackSettingsChanged).mockClear();
     shell.isWeb = true;
     shell.inApp = false;
     shell.clearData = vi.fn(async () => ({ ok: true }));
@@ -524,6 +527,7 @@ describe('BrowserSettingsSection', () => {
       fireEvent.click(toggle);
       await waitFor(() => expect(shell.setUsageEvents).toHaveBeenCalledWith(false));
       expect(toggle).not.toBeChecked();
+      await waitFor(() => expect(trackSettingsChanged).toHaveBeenCalledExactlyOnceWith('agent', ['usageEvents']));
     });
 
     it.each([
@@ -546,6 +550,7 @@ describe('BrowserSettingsSection', () => {
       fireEvent.click(toggle);
       await waitFor(() => expect(shell.setUsageEvents).toHaveBeenCalledWith(false));
       await waitFor(() => expect(toggle).toBeChecked());
+      expect(trackSettingsChanged).not.toHaveBeenCalled();
     });
 
     it('offers no browser while the server says the browser is not registered', async () => {

@@ -17,7 +17,9 @@ import { diagnostic } from '../../shared/diagnostics';
 import type { MindsOrg } from '../../shared/minds-orgs';
 import type { ArtifactSharePermission } from '../../shared/artifact-share-permission';
 import type { InAppBrowserBridge } from '../../shared/browser-contract';
-import type { ServerStartErrorKind } from '../../shared/server-status';
+import { classifyStartFailure, type ServerStartErrorKind } from '../../shared/server-status';
+import type { DataStoreRefusal } from '../../shared/server-launch';
+import type { DataStoreStartFreshResult, DataStoreUpgradeResult } from '../../shared/data-store-recovery';
 import type { UpdateCheckSummary } from '../../shared/update-types';
 import type { UpdatePhaseEntry } from '../../shared/update-journal-types';
 import { parseCalVer, compareCalVer } from '../../shared/version';
@@ -298,11 +300,28 @@ export interface ServerDiagnostics {
   recentLog: string;
   /** True when the backend went down because the user asked it to. */
   lastStopIntentional: boolean | null;
+  /** Why the backend would not open its local data store; set exactly when
+   *  `lastErrorKind` is `data-store`. */
+  dataStoreRefusal: DataStoreRefusal | null;
+  /** The data store file that refusal is about, when the shell reports it. */
+  dataStorePath: string | null;
 }
 
+/* The one place the window classifies a failed start. A shell that predates
+   the `data-store` kind reports that start as `exited` with the server's
+   refusal line in `lastError`, and no code or path; classifyStartFailure
+   reads the kind and the code from that line, so every screen that calls
+   this sees the same answer on every shell. */
 export async function serverDiagnostics(): Promise<ServerDiagnostics> {
   if (isElectron && typeof bridge.serverDiagnostics === 'function') {
-    return bridge.serverDiagnostics();
+    const reported = await bridge.serverDiagnostics();
+    const { kind, dataStoreRefusal } = classifyStartFailure(reported);
+    return {
+      ...reported,
+      lastErrorKind: kind,
+      dataStoreRefusal,
+      dataStorePath: dataStoreRefusal ? reported.dataStorePath ?? null : null,
+    };
   }
   return {
     running: true,
@@ -315,7 +334,43 @@ export async function serverDiagnostics(): Promise<ServerDiagnostics> {
     lastStartAt: null,
     recentLog: '',
     lastStopIntentional: null,
+    dataStoreRefusal: null,
+    dataStorePath: null,
   };
+}
+
+/**
+ * Whether this shell can act on a data store the backend would not open:
+ * set it aside, upgrade it, or quit. Those run in the main process, which
+ * arrives only with a new installer, while this window updates without one.
+ * On a shell without them the window shows the reason and no buttons. False
+ * on web, which has no local data store.
+ */
+export function canRecoverDataStore(): boolean {
+  return isElectron
+    && typeof bridge.dataStoreStartFresh === 'function'
+    && typeof bridge.dataStoreUpgrade === 'function'
+    && typeof bridge.quitApp === 'function';
+}
+
+/** "Back up and start fresh": main renames the store's files aside and
+ *  starts a server. Main refuses unless its own record says the last start
+ *  failed on the data store. */
+export async function dataStoreStartFresh(): Promise<DataStoreStartFreshResult> {
+  if (!canRecoverDataStore()) return { ok: false, reason: 'not-a-data-store-failure' };
+  return bridge.dataStoreStartFresh();
+}
+
+/** "Upgrade this data": main starts one server that upgrades the store in
+ *  place. Answers like serverStart. */
+export async function dataStoreUpgrade(): Promise<DataStoreUpgradeResult> {
+  if (!canRecoverDataStore()) return { running: false, error: 'unsupported' };
+  return bridge.dataStoreUpgrade();
+}
+
+/** Quit the app, as its menu does. A no-op where the shell has no such call. */
+export async function quitApp(): Promise<void> {
+  if (canRecoverDataStore()) await bridge.quitApp();
 }
 
 // ---- OS shell -----------------------------------------------------------
@@ -2464,6 +2519,10 @@ export const host = {
   serverStart,
   serverStop,
   serverDiagnostics,
+  canRecoverDataStore,
+  dataStoreStartFresh,
+  dataStoreUpgrade,
+  quitApp,
   openExternal,
   openPendingTab,
   openPath,

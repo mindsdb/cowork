@@ -18,6 +18,7 @@ import { Switch } from '../../components/ui/Switch';
 import { Button, Checkbox, Input, Textarea } from '../../components/ui';
 import { Section } from './settingsLayout';
 import { updateOrgAppearance } from '../../api';
+import { trackSettingsChanged } from '../../lib/analytics';
 import { openExternal } from '../../../platform/host';
 import { useAccountUser } from '../../hooks/useAccountUser';
 import { MINDS_GENERAL_URL, consoleUrlFor } from '../../../lib/mindsUrls';
@@ -145,7 +146,9 @@ export default function OrgBrandingFields({ branding, onSaved, onDraftChange }) 
     }
     setStatus({ state: 'saving', message: null });
     try {
-      const response = await updateOrgAppearance(changedFields(draft, draftFrom(saved)));
+      const fields = changedFields(draft, draftFrom(saved));
+      const response = await updateOrgAppearance(fields);
+      trackSettingsChanged('branding', Object.keys(fields));
       const next = onSaved?.(response);
       if (next?.appearance) setDraft(draftFrom(next.appearance));
       setEditing(false);

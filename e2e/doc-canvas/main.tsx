@@ -4,10 +4,13 @@
 // "Copy as Markdown" on window.docCopies; a stand-in for the server answers it.
 // "Edit with agent" locks the blocks asked about, as DocPane does (agentLocks),
 // keeping each request on window.docAsks; window.agentWrite(id, text) stands in
-// for the agent's write landing on a block.
+// for the agent's write landing on a block; window.setDocTheme(theme) gives the
+// page a theme, as DocPane draws it.
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import DocCanvas from '../../src/renderer/cowork/components/doc/DocCanvas';
+import { DocThemeContext } from '../../src/renderer/cowork/components/doc/DiagramView';
+import { themedProps } from '../../src/renderer/cowork/components/doc/docThemeStyle';
 import { applyLocal, settleOps } from '../../src/renderer/cowork/components/doc/docModel';
 import { lockBlocks, releaseWritten, useLockedBlocks } from '../../src/renderer/cowork/components/doc/agentLocks';
 import { copyRich } from '../../src/renderer/cowork/lib/clipboard';
@@ -23,6 +26,7 @@ declare global {
     docCopies: { tab: string; blocks: unknown[]; wrote: boolean }[];
     docAsks: { blockIds: string[]; request: string }[];
     agentWrite: (id: string, text: string) => void;
+    setDocTheme: (theme: Record<string, unknown> | null) => void;
   }
 }
 window.docOps = [];
@@ -81,10 +85,30 @@ const charts = {
     ],
   }],
 };
-const start = new URLSearchParams(window.location.search).get('doc') === 'charts' ? charts : initial;
+// ?doc=diagrams: one that draws, one with a mistake, an ER diagram (its rows
+// take the dark flag), and one that tries to fetch from another host.
+const diagram = (id: string, code: string) => ({ id, type: 'code', language: 'mermaid', code });
+const diagrams = {
+  ...initial,
+  tabs: [{
+    id: 't_1', title: 'Plan', blocks: [
+      { id: 'b_1', type: 'paragraph', text: 'How an order moves' },
+      diagram('flow', 'flowchart LR\n  A[Start] --> B{Ready?}\n  B -->|Yes| C[Ship it]\n  B -->|No| D[Fix it]\n  D --> B'),
+      diagram('bad', 'flowchart LR\n  A[Start --> (('),
+      diagram('er', 'erDiagram\n  CUSTOMER ||--o{ ORDER : places\n  ORDER {\n    int id PK\n    string name\n  }'),
+      diagram('init', '%%{init: {"themeCSS": ".node{background-image:url(https://outside.test/css)}", "fontFamily": "x; background:url(https://outside.test/font)", "htmlLabels": true, "flowchart": {"htmlLabels": true}}}%%\nflowchart LR\n  A["<img src=\'https://outside.test/html\'>"] --> B'),
+      { id: 'b_2', type: 'paragraph', text: 'Tail paragraph' },
+    ],
+  }],
+};
+const docs: Record<string, typeof initial | typeof charts | typeof diagrams> = { charts, diagrams };
+const query = new URLSearchParams(window.location.search);
+const start = docs[query.get('doc') ?? ''] ?? initial;
+if (query.get('theme') === 'dark') document.body.setAttribute('data-theme', 'dark');
 
 function Live() {
-  const [doc, setDoc] = useState<typeof initial | typeof charts>(start);
+  const [doc, setDoc] = useState(start);
+  const [theme, setTheme] = useState<Record<string, unknown> | null>(null);
   const locked = useLockedBlocks(initial.id);
   // The newest copy, as useDoc holds it ahead of the render.
   const now = useRef(doc);
@@ -101,6 +125,7 @@ function Live() {
     lockBlocks(initial.id, ask.blockIds);
   };
   useEffect(() => {
+    window.setDocTheme = setTheme;
     window.agentWrite = (id, text) => {
       now.current = applyLocal(now.current, [{ op: 'update', id, set: { text } }], { tab: 't_1' }) || now.current;
       setDoc(now.current);
@@ -109,9 +134,13 @@ function Live() {
   }, []);
   return (
     <div className="doc-root" style={{ height: '100vh', display: 'flex' }}>
-      <div className="doc-scroll">
-        <DocCanvas doc={doc} tab={doc.tabs[0]} editable apply={apply} onCopyBlocks={copyBlocks} onAskAgent={askAgent}
-          locked={locked} />
+      <div className="doc-themed" {...themedProps(theme)}>
+        <div className="doc-scroll">
+          <DocThemeContext.Provider value={JSON.stringify(theme)}>
+            <DocCanvas doc={doc} tab={doc.tabs[0]} editable apply={apply} onCopyBlocks={copyBlocks} onAskAgent={askAgent}
+              locked={locked} />
+          </DocThemeContext.Provider>
+        </div>
       </div>
     </div>
   );
