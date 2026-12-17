@@ -130389,6 +130389,40 @@
       "text": "25ecf166dd5c"
     }
   },
+  "factory:asks.states.deniedByAnotherHook": {
+    "de": {
+      "from": "206ede03590b",
+      "text": "8012447dc4c8"
+    },
+    "es": {
+      "from": "206ede03590b",
+      "text": "7ede02fa2062"
+    },
+    "fr": {
+      "from": "206ede03590b",
+      "text": "d4af5c6cce52"
+    },
+    "it": {
+      "from": "206ede03590b",
+      "text": "d19b6504f75a"
+    },
+    "ja": {
+      "from": "206ede03590b",
+      "text": "435e2632e755"
+    },
+    "ko": {
+      "from": "206ede03590b",
+      "text": "0a0938956f2a"
+    },
+    "pt-BR": {
+      "from": "206ede03590b",
+      "text": "ce31bb98f149"
+    },
+    "zh-CN": {
+      "from": "206ede03590b",
+      "text": "08b93fe014f1"
+    }
+  },
   "factory:asks.states.dismissed": {
     "de": {
       "from": "9d74727714db",

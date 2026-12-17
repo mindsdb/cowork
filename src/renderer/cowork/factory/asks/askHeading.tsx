@@ -5,7 +5,7 @@
  * heading under its title, from the same functions, so the row and the card
  * always read alike.
  */
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, isValidElement, type ReactNode } from 'react';
 import { CLAUDE_QUESTION_TOOL, CODEX_QUESTION_TOOL, type DraftPr, type LinearWriteKind } from '../../../../shared/factory-contract';
 import { claudeQuestionHeading } from '../../../../shared/factory-notifications';
 import { isLongText, oneLineParts, oneLineText, shortText, textUnderOneLine } from '../../../../shared/factory-one-line';
@@ -67,29 +67,116 @@ function codeList(values: string[]): ReactNode {
 
 type Grant = NonNullable<FactoryAsk['grant']>;
 
-/* A permission ask's question, built from what its grant allows, since a
-   Claude Code ask's summary is only its tool's name. Null when the grant
-   names nothing to ask about. */
-function grantQuestion(grant: Grant, t: Translate): ReactNode {
+/** A path in two parts, for a line that may cut it: the head, which gives
+ * way first, and the tail, which stays in view. */
+export interface PathParts {
+  head: string;
+  tail: string;
+}
+
+/* A path's separators: Claude Code names a file on Windows with either.
+   split and matchAll each copy the expression, so its lastIndex stays 0. */
+const PATH_SEPARATOR = /[\\/]/g;
+const TRAILING_SEPARATORS = /[\\/]+$/;
+
+/**
+ * Splits `path` where a row that cuts it still tells it apart from `others`,
+ * the paths its agent's other open asks name. The tail is the shortest run of
+ * the path's last segments, at least its file name, that none of `others`
+ * ends with, so the rows of `/Users/x/.claude/skills/alpha/SKILL.md` and
+ * `/Users/x/.claude/skills/beta/SKILL.md` keep `alpha/SKILL.md` and
+ * `beta/SKILL.md` in view. No run tells two asks on the same path apart, so
+ * the same path among `others` counts for nothing. Where one of `others`
+ * ends with the whole of `path`, the tail is the file name.
+ */
+export function pathParts(path: string, others: readonly string[]): PathParts {
+  const segments = (value: string) => value.replace(TRAILING_SEPARATORS, '').split(PATH_SEPARATOR);
+  const own = segments(path);
+  const theirs = others.filter(other => other !== path).map(segments);
+  /* Where each of the path's segments starts in it. A separator at the
+     path's end adds a start past the last segment's, which nothing reads. */
+  const starts = [0, ...[...path.matchAll(PATH_SEPARATOR)].map(separator => separator.index + 1)];
+  const endsLikeOwn = (other: readonly string[], count: number) => other.length >= count
+    && own.slice(-count).every((segment, index) => segment === other[other.length - count + index]);
+  /* The fewest last segments that no other path ends with, else one. */
+  const told = own.findIndex((_, index) => !theirs.some(other => endsLikeOwn(other, index + 1)));
+  const count = told === -1 ? 1 : told + 1;
+  const start = starts[own.length - count];
+  return { head: path.slice(0, start), tail: path.slice(start) };
+}
+
+/* A path as code in its two parts (pathParts), which a row's line draws so
+   that a cut takes the head first, with …, and the tail only in a row too
+   narrow for the tail itself (ask-cards.css). The head's words sit in a box
+   of their own, which hides what the head has no room for. */
+function partedPath({ head, tail }: PathParts): ReactNode {
+  return <code className="factory-ask-path">
+    {head && <span className="factory-ask-path__head"><span>{head}</span></span>}
+    <span className="factory-ask-path__tail"><span>{tail}</span></span>
+  </code>;
+}
+
+/* A translated sentence around a path in parts (partedPath), which takes
+   its `values` slot. The words after the path, "?" in English and more in
+   other languages, sit in one element, so a row's line cuts them before it
+   cuts the path's tail (ask-cards.css). */
+function withPath(text: string, nodes: Record<string, ReactNode>): ReactNode {
+  const pathEnd = text.indexOf(slot('values')) + slot('values').length;
+  const after = text.slice(pathEnd);
+  return <>
+    {withSlots(text.slice(0, pathEnd), nodes)}
+    {after && <span className="factory-ask-after-path">{withSlots(after, nodes)}</span>}
+  </>;
+}
+
+/* What a grant's question names, by its type: its command, its paths or
+   its hosts, and all of them for a tool's. */
+function grantValues(grant: Grant): string[] {
+  return (grant.type === 'command' ? [grant.command]
+    : grant.type === 'file_write' ? grant.paths
+      : grant.type === 'network' ? grant.hosts
+        : [grant.command, ...grant.paths, ...grant.hosts]).filter((value): value is string => Boolean(value));
+}
+
+/** The path a grant's question names, where it names one path and nothing
+ * else. A row's line draws that path in two parts (grantQuestion), and the
+ * line's words in one run then name the row (AskRow's label). Null for any
+ * other grant, a hidden command's included. */
+export function lonePath(grant: Grant): string | null {
+  if (grant.withheld) return null;
+  const values = grantValues(grant);
+  const [path] = grant.paths;
+  return values.length === 1 && grant.paths.length === 1 && values[0] === path ? path : null;
+}
+
+/**
+ * A permission ask's question, built from what its grant allows, since a
+ * Claude Code ask's summary is only its tool's name. Null when the grant
+ * names nothing to ask about. A row passes `others`, the paths its agent's
+ * other open asks name, and a grant whose one value is a path (lonePath)
+ * then draws it in two parts (pathParts).
+ */
+export function grantQuestion(grant: Grant, t: Translate, others?: readonly string[]): ReactNode {
   /* A hidden command asks about the program it runs, which the line under it
      names with the reason the rest is hidden. */
   if (grant.withheld) {
     return grant.program
       ? withSlots(t('asks.grantQuestion.command', { values: slot('values') }), { values: <code>{grant.program}</code> }) : null;
   }
-  const values = (grant.type === 'command' ? [grant.command]
-    : grant.type === 'file_write' ? grant.paths
-      : grant.type === 'network' ? grant.hosts
-        : [grant.command, ...grant.paths, ...grant.hosts]).filter((value): value is string => Boolean(value));
+  const values = grantValues(grant);
+  const path = lonePath(grant);
+  const parted = others !== undefined && path !== null;
+  const shown = parted ? partedPath(pathParts(path, others)) : codeList(values);
+  const sentence = parted ? withPath : withSlots;
   const tool = grant.tool_name ? <code>{grant.tool_name}</code> : null;
   if (grant.type === 'mcp_tool' || grant.type === 'other') {
     if (!tool) return null;
     return values.length
-      ? withSlots(t('asks.grantQuestion.toolOn', { tool: slot('tool'), values: slot('values') }), { tool, values: codeList(values) })
+      ? sentence(t('asks.grantQuestion.toolOn', { tool: slot('tool'), values: slot('values') }), { tool, values: shown })
       : withSlots(t('asks.grantQuestion.tool', { tool: slot('tool') }), { tool });
   }
   if (!values.length) return null;
-  return withSlots(t('asks.grantQuestion.' + grant.type, { values: slot('values') }), { values: codeList(values) });
+  return sentence(t('asks.grantQuestion.' + grant.type, { values: slot('values') }), { values: shown });
 }
 
 /* A draft PR ask's question, built from the push and PR its Allow once runs,
@@ -323,6 +410,15 @@ export function closeCheckAskLine(ask: CloseCheckAskRow, t: Translate): ReactNod
   if (ask.kind !== undefined && ask.kind !== 'question') return summaryLine;
   if (ask.summary === CLAUDE_QUESTION_TOOL) return claudeQuestionHeading([], t);
   return ask.summary === CODEX_QUESTION_TOOL ? t('asks.codexTabQuestion', { ns: 'factory' }) : summaryLine;
+}
+
+/** A line's words without their markup, in one run: for its tooltip, and
+ * for the name of a row whose line is laid out in parts. */
+export function nodeText(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(nodeText).join('');
+  if (isValidElement<{ children?: ReactNode }>(node)) return nodeText(node.props.children);
+  return '';
 }
 
 /** The one line as nodes, each `code` span as code. */

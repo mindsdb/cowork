@@ -718,7 +718,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expect(ENGINE_WITHDRAWALS).toEqual([
       'Agent withdrew the request', 'Approval could not start', 'Agent withdrew the question', 'Agent interrupted',
       'Cowork restarted', 'Hold lost', 'Agent ended', 'Agent relaunched', 'Agent failed', 'Superseded by a newer request',
-      'Request canceled',
+      'Request canceled', 'Denied by another hook',
     ]);
   });
 
@@ -921,6 +921,28 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
     expect(handoff.proposal?.suggestion).toEqual({
       by: 'start_work', pick: { harness: 'claude_code', model: 'opus', effort: 'max', ultracode: true },
     } satisfies ProposalSuggestion);
+  }, 30_000);
+
+  /* A queued ask names the open ask that holds it, which its card links to
+     and its row follows (earlierAsk in FactoryAskCards.tsx). A field this
+     build drops, or one the sidecar renames, leaves the link off and the
+     row in the wrong place with no load error. */
+  it.skipIf(!sidecar)("reads the ask that holds a queued ask as the paired sidecar serves it", () => {
+    const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
+      'import json',
+      'from cowork.factory.ask_records import OpenAsk',
+      'from cowork.factory.schemas import FactoryState, TodayTotals',
+      'at = "2026-12-16T12:00:00Z"',
+      'common = dict(kind="sign_off", session_id="build", project_id="p1", source="mcp", agent_name="Build", work_item_id="w1",',
+      '              harness="claude_code", repeatedly_asking=False, repeatedly_asking_until=None, answerable_in=["inbox"], opened_at=at)',
+      'holder = OpenAsk(ask_id="holder", summary="Check the parser.", queue_blocked=False, queue_blocked_by=None, opened_seq=4, **common)',
+      'held = OpenAsk(ask_id="held", summary="Check the tests.", queue_blocked=True, queue_blocked_by="holder", opened_seq=5, **common)',
+      'state = FactoryState(as_of_seq=5, epoch=1, open_asks=[holder, held], today=TodayTotals(since=at))',
+      'print(state.model_dump_json())',
+    ].join('\n')], { encoding: 'utf8', timeout: 25_000 });
+    const [holder, held] = parseInboxSnapshot(JSON.parse(output)).open_asks;
+    expect([holder.queue_blocked, holder.queue_blocked_by ?? null]).toEqual([false, null]);
+    expect([held.queue_blocked, held.queue_blocked_by]).toEqual([true, 'holder']);
   }, 30_000);
 
   /* A draft PR ask's push and PR, and the answers its card sends. The

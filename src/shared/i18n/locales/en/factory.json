@@ -501,7 +501,8 @@
       "workItemClosed": "Not started: the work item closed",
       "answeredOnPage": "Withdrawn · answered on the page",
       "dismissed": "Dismissed",
-      "requestCanceled": "The request was canceled"
+      "requestCanceled": "The request was canceled",
+      "deniedByAnotherHook": "Another permission hook denied it"
     },
     "repeatedUnknown": "An agent is asking repeatedly",
     "openTerminal": "Open Terminal",

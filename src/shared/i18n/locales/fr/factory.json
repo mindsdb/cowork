@@ -501,7 +501,8 @@
       "workItemClosed": "Non démarré : l’élément de travail a été fermé",
       "answeredOnPage": "Retirée · répondue sur la page",
       "dismissed": "Ignorée",
-      "requestCanceled": "La demande a été annulée"
+      "requestCanceled": "La demande a été annulée",
+      "deniedByAnotherHook": "Un autre hook d’autorisation a refusé la demande"
     },
     "repeatedUnknown": "Un agent envoie des demandes répétées",
     "openTerminal": "Ouvrir le terminal",

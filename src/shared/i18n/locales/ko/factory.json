@@ -565,7 +565,8 @@
       "workItemClosed": "시작 안 함: 작업 항목이 종료됨",
       "answeredOnPage": "철회됨 · 페이지에서 답변됨",
       "dismissed": "닫음",
-      "requestCanceled": "요청이 취소되었습니다"
+      "requestCanceled": "요청이 취소되었습니다",
+      "deniedByAnotherHook": "다른 권한 훅이 요청을 거부했습니다"
     },
     "repeatedUnknown": "한 에이전트가 반복해서 요청하고 있습니다",
     "openTerminal": "터미널 열기",

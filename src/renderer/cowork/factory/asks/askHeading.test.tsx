@@ -3,7 +3,9 @@ import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { sharedTranslator } from '../../../lib/i18n';
 import { ask, DRAFT_PR } from '../inbox/inboxFixtures';
-import { askCardHeading, askHeadings, closeCheckAskLine, hookPlanWords, hookQuestionHeading } from './askHeading';
+import japanese from '../../../../shared/i18n/locales/ja/factory.json';
+import type { Translate } from '../inbox/inboxLabels';
+import { askCardHeading, askHeadings, closeCheckAskLine, grantQuestion, hookPlanWords, hookQuestionHeading, lonePath, nodeText, pathParts } from './askHeading';
 import type { AskQuestion, FactoryAsk } from './types';
 
 /* The card's `t` reads the factory namespace, and End agent's confirm passes
@@ -115,6 +117,82 @@ describe("an open ask's line in End agent's confirm and the Done dialog", () => 
   it('leaves an empty summary empty, so the Done dialog names the ask by its id', () => {
     expect(closeCheckAskLine({ kind: 'sign_off', summary: '' }, agents)).toBe('');
     expect(closeCheckAskLine({ summary: '' }, agents) || 'ask-1').toBe('ask-1');
+  });
+});
+
+describe("a path's head and tail", () => {
+  const alpha = '/Users/x/.claude/skills/alpha/SKILL.md';
+  const beta = '/Users/x/.claude/skills/beta/SKILL.md';
+  it.each<[string, string, string[], string]>([
+    ['takes the folder that tells it from a file of the same name', alpha, [beta], 'alpha/SKILL.md'],
+    ['tells the other file apart too', beta, [alpha], 'beta/SKILL.md'],
+    ['is the file name with no other ask', alpha, [], 'SKILL.md'],
+    ['is the file name beside a file of another name', alpha, ['/repo/README.md'], 'SKILL.md'],
+    ['is the file name beside the same path', alpha, [alpha], 'SKILL.md'],
+    ['still tells a third file apart beside the same path', alpha, [alpha, beta], 'alpha/SKILL.md'],
+    ['takes as many folders as the closest other path needs', '/a/one/src/index.ts', ['/a/two/src/index.ts', '/b/lib/index.ts'], 'one/src/index.ts'],
+    ['matches whole folder names, never part of one', '/a/my-src/index.ts', ['/a/src/index.ts'], 'my-src/index.ts'],
+    ['is the file name where another path ends with all of it', 'src/index.ts', ['/repo/src/index.ts'], 'index.ts'],
+    ['is the whole of a bare file name', 'README.md', [], 'README.md'],
+    ["keeps a folder's closing slash", '/repo/one/docs/', ['/repo/two/docs/'], 'one/docs/'],
+    ["is a folder's name and its closing slash with no other ask", '/repo/docs/', [], 'docs/'],
+    ["is a folder's name and its closing slash beside a file of another name", '/repo/docs/', ['/repo/README.md'], 'docs/'],
+    ['reads Windows separators', 'C:\\skills\\alpha\\SKILL.md', ['C:\\skills\\beta\\SKILL.md'], 'alpha\\SKILL.md'],
+  ])('%s', (_, path, others, tail) => {
+    expect(pathParts(path, others)).toEqual({ head: path.slice(0, path.length - tail.length), tail });
+  });
+});
+
+describe("a permission row's question around a path in parts", () => {
+  const alpha = '/Users/x/.claude/skills/alpha/SKILL.md';
+  const beta = '/Users/x/.claude/skills/beta/SKILL.md';
+  type Grant = NonNullable<FactoryAsk['grant']>;
+  const grant = (fields: Partial<Grant> = {}): Grant => ({
+    type: 'other', tool_name: 'Read', command: null, paths: [alpha], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [], ...fields });
+  const drawn = (line: ReactNode) => render(<p>{line}</p>).container.querySelector('p')!.innerHTML;
+  const HEAD = '<span class="factory-ask-path__head"><span>/Users/x/.claude/skills/</span></span>';
+  const TAIL = '<span class="factory-ask-path__tail"><span>alpha/SKILL.md</span></span>';
+
+  /* ask-cards.css cuts a row's line in this order: the head, the words after
+     the path, the tail. Each needs a box of its own for that: each part's
+     words in a box inside the part, and the words after the path in one
+     element. */
+  it("holds each part's words in a box of their own, and the words after the path in one element", () => {
+    expect(drawn(grantQuestion(grant(), factory, [beta])))
+      .toBe(`Use <code>Read</code> on <code class="factory-ask-path">${HEAD}${TAIL}</code><span class="factory-ask-after-path">?</span>`);
+    expect(drawn(grantQuestion(grant({ type: 'file_write', tool_name: 'Write' }), factory, [beta])))
+      .toBe(`Write to <code class="factory-ask-path">${HEAD}${TAIL}</code><span class="factory-ask-after-path">?</span>`);
+  });
+
+  /* Japanese says the path first, so its tool and the rest of the sentence follow the path. */
+  it('holds everything a language says after the path in that element, its tool included', () => {
+    const t: Translate = (key, vars) => key === 'asks.grantQuestion.toolOn'
+      ? japanese.asks.grantQuestion.toolOn.replace('{tool}', String(vars?.tool)).replace('{values}', String(vars?.values)) : key;
+    expect(japanese.asks.grantQuestion.toolOn.startsWith('{values}')).toBe(true);
+    expect(drawn(grantQuestion(grant(), t, [beta])))
+      .toBe(`<code class="factory-ask-path">${HEAD}${TAIL}</code><span class="factory-ask-after-path"> に <code>Read</code> を使用しますか？</span>`);
+  });
+
+  it("says the line's words in one run, for the name of a row that draws them in parts", () => {
+    expect(nodeText(grantQuestion(grant(), factory, [beta]))).toBe(`Use Read on ${alpha}?`);
+    expect(nodeText(grantQuestion(grant({ paths: ['C:\\skills\\alpha\\SKILL.md'] }), factory, []))).toBe('Use Read on C:\\skills\\alpha\\SKILL.md?');
+    expect(nodeText(grantQuestion(grant({ type: 'file_write', tool_name: 'Write', paths: ['README.md'] }), factory, []))).toBe('Write to README.md?');
+  });
+
+  it('draws in parts only a grant that names one path and nothing else, and only for a row', () => {
+    const whole = `Use <code>Read</code> on <code>${alpha}</code>?`;
+    expect(lonePath(grant())).toBe(alpha);
+    /* A card, and the Inbox's Needs you row, pass no other paths. */
+    expect(drawn(grantQuestion(grant(), factory))).toBe(whole);
+    for (const [fields, line] of [
+      [{ paths: [alpha, beta] }, `Use <code>Read</code> on <code>${alpha}</code> and <code>${beta}</code>?`],
+      [{ command: 'cat', paths: [alpha] }, `Use <code>Read</code> on <code>cat</code> and <code>${alpha}</code>?`],
+      [{ type: 'command', command: 'npm test', paths: [alpha] }, 'Run <code>npm test</code>?'],
+      [{ type: 'command', command: 'rm -rf build', paths: [alpha], withheld: 'too_long', program: 'rm' }, 'Run <code>rm</code>?'],
+    ] as [Partial<Grant>, string][]) {
+      expect(lonePath(grant(fields)), line).toBeNull();
+      expect(drawn(grantQuestion(grant(fields), factory, [beta])), line).toBe(line);
+    }
   });
 });
 

@@ -159,7 +159,7 @@ describe('a draft PR card', () => {
     const EARLIER = 'Answer Build’s earlier ask first.';
     const permission = ask('permission', { session_id: 'b1', opened_at: minutesAgo(3),
       grant: { type: 'command', command: 'npm test', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } });
-    const queued = draftPrAsk('draft', { session_id: 'b1', opened_at: minutesAgo(1), queue_blocked: true });
+    const queued = draftPrAsk('draft', { session_id: 'b1', opened_at: minutesAgo(1), queue_blocked: true, queue_blocked_by: 'permission' });
     const holder = () => document.querySelector('[data-factory-ask="permission"]');
     const draftCard = () => document.querySelector<HTMLElement>('[data-factory-ask="draft"]')!;
     const { rerender } = render(list([permission, queued]));
