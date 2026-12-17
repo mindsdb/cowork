@@ -43,6 +43,7 @@ vi.mock('../../../platform/host', () => ({
   getApiOrigin: () => 'http://sidecar.test',
   getAccessToken: () => Promise.resolve(null),
   host: { get isElectron() { return false; }, getApiOrigin: () => 'http://sidecar.test', openExternal: vi.fn(), openPath: vi.fn(), pickCodeFolder: vi.fn() },
+  factoryLaunch: { checkExtraFolders: async (folders) => folders.map(() => ({ kind: 'clear' })) },
 }));
 
 import ProjectRepositories from './ProjectRepositories';

@@ -36,6 +36,7 @@ vi.mock('../../platform/host', () => ({
     openPath: vi.fn(),
     pickCodeFolder,
   },
+  factoryLaunch: { checkExtraFolders: async (folders: readonly string[]) => folders.map(() => ({ kind: 'clear' })) },
 }));
 
 vi.mock('./api', () => ({
