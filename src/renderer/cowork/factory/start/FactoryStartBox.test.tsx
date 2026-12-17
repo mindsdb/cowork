@@ -1724,6 +1724,24 @@ describe('A Start with no kind', () => {
       });
     });
 
+    it('keeps the recommended model on a switch of harness once the user picked the effort, as the user’s own picks', async () => {
+      host.supportsEngine.mockReturnValue(true);
+      const engine: ResolvedStartPrefill = { prefill_source: 'recommended',
+        prefill: { ...harnessDefault.prefill, harness: 'codex_engine', launch_mode: null, model: 'gpt-sol-6-1', effort: 'medium' } };
+      vi.mocked(readStartPrefill).mockImplementation(async (_project, _kind, _signal, harness) => harness === 'codex_engine' ? engine : recommended);
+      const hub = [{ id: 'opus-5-5', name: 'Claude Opus 5.5' }, { id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }];
+      render(<FactoryStartBox {...props} models={hub} modelMeta={{
+        modelProviders: { 'opus-5-5': 'anthropic', 'gpt-sol-6-1': 'openai' }, modelFamilies: { 'opus-5-5': 'opus', 'gpt-sol-6-1': 'gpt-sol' },
+        modelEfforts: { 'opus-5-5': every, 'gpt-sol-6-1': every }, engineCatalog: { defaultModel: 'gpt-sol-6-1', models: hub, source: 'live' },
+      }} />);
+      await waitFor(() => expect(picks()).toEqual(['Opus 5.5', 'High']));
+      await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Low' }));
+      await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Codex · MindsHub' }));
+      await waitFor(() => expect(picks()).toEqual(['Claude Opus 5.5', 'Low']));
+    });
+
     it.each(['user_default', 'kind_of_work_table'] as const)('shows a %s opening as saved, a model outside the menu included', async source => {
       vi.mocked(readStartPrefill).mockResolvedValue({ ...recommended, prefill_source: source });
       render(<FactoryStartBox {...props} {...catalog('opus-5-6')} />);
