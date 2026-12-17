@@ -66,7 +66,7 @@ The installer adds **MindsHub Cowork (Preview)** to your Applications. It keeps 
 
 The app opens in Cowork mode. Click **Factory** in the **Cowork | Code | Factory** switch at the top of the side bar. If the side bar is folded, press ⌘B to open it.
 
-Factory opens on its Welcome view, **Start your first work item**. Factory's side bar holds **Start work** (⌘N), **Inbox** (⌘1), **Agents** (⌘2), **Library** (⌘3) and **Coordinator**.
+Factory opens on its Welcome view, **Start your first work item**. Once you have a project, entering Factory opens that project's Coordinator page instead, as [step 13](#13-talk-to-the-coordinator) says. Factory's side bar holds **Start work** (⌘N), **Inbox** (⌘1), **Agents** (⌘2), **Library** (⌘3) and **Coordinator**.
 
 ![Factory's Welcome view, with the Factory switch marked 1 and the Try it button marked 2](images/03-open-factory.png)
 
@@ -238,7 +238,7 @@ Each project has one coordinator. Click **Coordinator** in Factory's side bar to
 
 ![The coordinator's page, with its Ask the coordinator box marked 1](images/17-coordinator.png)
 
-The coordinator starts with the first **Start** in a project. To start it without new work, open its page, and click **Start the coordinator**.
+Entering Factory opens the Coordinator page of your current project and brings its coordinator, with no click. Picking a project in the Start box does the same for that project, and the Start box stays on screen. A stopped coordinator resumes by itself. A new coordinator starts by itself only when it runs on MindsHub. On your own sign-in, its page waits until you click **Start the coordinator**. **Start** on new work also starts it. A coordinator that you closed with **Leave it stopped** stays stopped.
 
 A **Replace the coordinator?** card opens when the coordinator has run for 4 hours or more, when its context filled up and was compacted, when a second start finds it already running, or when it asks to be replaced. **Replace** starts a new coordinator from the old one's note, and your work items don't change. **Keep this one** keeps it. To replace it sooner, ask it to propose its replacement.
 
@@ -288,6 +288,7 @@ So put a rule that every agent must follow in your writing register, and not onl
 | "Answer the trust prompt in its terminal" | Open the agent's **Terminal**, select **Yes, I trust this folder and its repository**, and press Return. |
 | "Failed: trust not accepted" | The agent ended because you answered **No, exit**. Start the work again, and answer **Yes, I trust this folder and its repository**. |
 | "Build, Debug and Review need a repository with a remote." | The work item's project has no GitHub repository, as with **General**. Start the work on the sample project or on your own. |
+| "Cowork can’t use … as this project’s Location." | Pick another folder for **New project**. Cowork refuses a folder that is, holds or sits inside one of these: a folder with your agents' settings or keys, such as `~/.ssh` or `~/.claude`, a folder with Cowork's own data, or another project's folder. |
 | "… has no GitHub connection." | On the project's page in Cowork, in the **Connections** card, pick your GitHub connection for the repository, and click **Save changes**. |
 | "No PR opened: the … organization on GitHub hasn’t let this project’s GitHub connection in." | An owner of the organization approves the connection on GitHub. Until then, sign in to `gh`, and allow the agent's `git push` and `gh pr create --draft` asks, as [step 4](#4-connect-github-and-linear) says. |
 | "Not pushed: this project’s GitHub connection can’t push to …" | Your GitHub account needs write access to the repository. On the sample, that is expected unless you're a mindsdb member. |
