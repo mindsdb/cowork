@@ -930,6 +930,11 @@
     "locationHelpDefault": "By default Cowork creates a new folder for the project.",
     "changeFolder": "Change folder",
     "useExistingFolder": "Use an existing folder",
+    "locationRefused": {
+      "location_agent_config": "Cowork can’t use {folder} as this project’s Location. It is, holds or sits inside a folder with your agents’ settings or keys, such as ~/.ssh or ~/.claude, and a project’s agents edit files in its Location without asking. Choose another folder.",
+      "location_cowork_data": "Cowork can’t use {folder} as this project’s Location. It is, holds or sits inside a folder where Cowork keeps its own data and keys, such as ~/.anton. Choose another folder.",
+      "location_project_folder": "Cowork can’t use {folder} as this project’s Location. It is, holds or sits inside another project’s folder or extra folder, and two projects’ agents would edit the same files. Choose another folder."
+    },
     "clear": "Clear",
     "filesLabel": "Files",
     "optional": "(optional)",

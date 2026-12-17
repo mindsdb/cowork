@@ -6,12 +6,14 @@ import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { factoryLaunch, host } from '../../../platform/host';
 import {
   LIBRARY_MAX_BODY_BYTES, type LibraryFolderClashRefused, type LibraryFolderLimit, type LibraryFolderRefused,
-  type ProjectLibraryFolder,
-  type ProjectLibraryFolderListing, type ProjectPageFileOffer,
+  type LibrarySkipReason, type ProjectLibraryFolder, type ProjectLibraryFolderListing, type ProjectPageFileOffer,
+  type SkippedFile,
 } from '../../../../shared/factory-contract';
 import type { Translate } from '../../../../shared/i18n/translate';
 import Button from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
+import { Modal, ModalBody, ModalFooter, ModalHeader } from '../../components/ui/Modal';
+import { TEXT_SLOT, withTextSlot } from '../../lib/textSlot';
 import { displayFolder } from '../../terminal/userTerminalLabels';
 import { formatMegabytes } from '../library/sourcePages';
 import {
@@ -40,7 +42,7 @@ type Problem =
 type Plan = { readonly folder: string; readonly offers: readonly ProjectPageFileOffer[] };
 
 /* What a Save's or a Look's listing found and couldn't list. */
-type Skipped = Pick<ProjectLibraryFolderListing, 'unlisted_files' | 'unread_folders'>;
+type Skipped = Pick<ProjectLibraryFolderListing, 'unlisted_files' | 'unread_folders' | 'skipped_files'>;
 
 /* Set while the row holds a picked folder it hasn't saved, for Project
    settings' own Save changes. A Library folder's Save can't be undone, so
@@ -78,6 +80,9 @@ const TEXT_BUTTON = 'w-fit shrink-0 cursor-pointer whitespace-nowrap border-0 bg
 /* Stands in for the folder's path in the translated line, so the path renders
    as code wherever the locale puts it. */
 const PATH_SLOT = '\u0000';
+/* How many skipped files the warning names under its count. Show all opens
+   the rest in a dialog. */
+const SKIPPED_SHOWN = 3;
 
 function FolderLine({ folder }: { folder: string | null }) {
   const { t } = useTranslation('factory');
@@ -183,16 +188,79 @@ function WarningLine({ children }: { children: ReactNode }) {
   </p>;
 }
 
+/* Why a listing skipped a file. The size limit is the one the count line
+   names. */
+function skipReasonText({ t, reason, limit }: { t: TFunction; reason: LibrarySkipReason; limit: string }): string {
+  switch (reason) {
+    case 'too_large': return t('projectSettings.libraryFolder.skipped.reasons.tooLarge', { limit });
+    case 'not_utf8': return t('projectSettings.libraryFolder.skipped.reasons.notUtf8');
+    case 'unreadable': return t('projectSettings.libraryFolder.skipped.reasons.unreadable');
+    case 'name': return t('projectSettings.libraryFolder.skipped.reasons.name');
+  }
+}
+
+/* A skipped file's path, as code, and why it wasn't listed. The translation
+   places the two, so each locale keeps its own order. */
+function SkippedFileLine({ file, limit }: { file: SkippedFile; limit: string }) {
+  const { t } = useTranslation('factory');
+  const reason = skipReasonText({ t, reason: file.reason, limit });
+  return <li className="m-0 text-xs text-ink-3">
+    {withTextSlot(t('projectSettings.libraryFolder.skipped.file', { path: TEXT_SLOT, reason }), <code className={PATH}>{file.path}</code>)}
+  </li>;
+}
+
+/* Every skipped file the listing's answer names, and how many more it
+   counted than it named. It opens over Project settings, so Close, Esc and
+   the X close only this dialog. */
+function SkippedFilesDialog({ open, skipped, limit, onClose }: {
+  open: boolean;
+  skipped: Skipped;
+  limit: string;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation('factory');
+  const titleId = useId();
+  const unnamed = skipped.unlisted_files - skipped.skipped_files.length;
+  return <Modal open={open} onClose={onClose} size="sm" labelledBy={titleId}>
+    <ModalHeader id={titleId} title={t('projectSettings.libraryFolder.skipped.title')} onClose={onClose} />
+    <ModalBody>
+      <ul className="m-0 grid list-none gap-1 p-0">
+        {skipped.skipped_files.map((file) => <SkippedFileLine key={file.path} file={file} limit={limit} />)}
+      </ul>
+      {unnamed > 0 && <p className="m-0 mt-2 text-xs text-ink-3">{t('projectSettings.libraryFolder.skipped.more', { count: unnamed })}</p>}
+    </ModalBody>
+    <ModalFooter cancel={<Button variant="subtle" onClick={onClose}>{t('projectSettings.libraryFolder.skipped.close')}</Button>} />
+  </Modal>;
+}
+
 /* The lines under the row for the files and folders a listing skipped, each
-   only while its count is above 0. The page size limit is the one a page's
-   file view names (useReadOnlyReason in ../library/PageFileLines.tsx). */
+   only while its count is above 0. The files' line names the first
+   SKIPPED_SHOWN files the answer lists under its count, each with its reason,
+   and Show all opens the rest in a dialog. An answer from a sidecar that
+   names no file keeps the sentence that gives every reason. The page size
+   limit is the one a page's file view names (useReadOnlyReason in
+   ../library/PageFileLines.tsx). */
 function SkippedLines({ skipped }: { skipped: Skipped }) {
   const { t } = useTranslation('factory');
+  const [showingAll, setShowingAll] = useState(false);
   const limit = formatMegabytes(LIBRARY_MAX_BODY_BYTES, 1024 * 1024, currentLocale());
+  const { unlisted_files: unlisted, skipped_files: files } = skipped;
+  const named = unlisted > 0 && files.length > 0;
   return <>
-    {skipped.unlisted_files > 0 && <WarningLine>
-      {t('projectSettings.libraryFolder.unlistedFiles', { count: skipped.unlisted_files, limit })}
+    {unlisted > 0 && <WarningLine>
+      {named
+        ? t('projectSettings.libraryFolder.unlistedCount', { count: unlisted })
+        : t('projectSettings.libraryFolder.unlistedFiles', { count: unlisted, limit })}
     </WarningLine>}
+    {named && <div className="pl-5">
+      <ul className="m-0 mt-0.5 grid list-none gap-0.5 p-0">
+        {files.slice(0, SKIPPED_SHOWN).map((file) => <SkippedFileLine key={file.path} file={file} limit={limit} />)}
+      </ul>
+      {unlisted > SKIPPED_SHOWN && <button type="button" className={`${TEXT_BUTTON} mt-1`} onClick={() => setShowingAll(true)}>
+        {t('projectSettings.libraryFolder.skipped.showAll', { count: unlisted })}
+      </button>}
+      <SkippedFilesDialog open={showingAll} skipped={skipped} limit={limit} onClose={() => setShowingAll(false)} />
+    </div>}
     {skipped.unread_folders > 0 && <WarningLine>
       {t('projectSettings.libraryFolder.unreadFolders', { count: skipped.unread_folders })}
     </WarningLine>}
@@ -263,7 +331,7 @@ function ProblemLine({ id, problem }: { id: string; problem: Problem }) {
  * draws next. Focus in the Save dialog counts as focus in the row, since the
  * dialog's Save folder starts the Save and a quick answer can come before the
  * closed dialog gives focus back to the row. A Save or a Look whose listing skipped files or folders it
- * couldn't read says how many. While a picked folder is unsaved, the
+ * couldn't read says how many, and names the skipped files with their reasons. While a picked folder is unsaved, the
  * dialog's own Save changes leaves it to this row (pendingRef).
  */
 export function FactoryProjectLibraryFolderRow({ projectId, projectName, disabled, pendingRef, onOverlapRefused }: {
@@ -427,10 +495,10 @@ export function FactoryProjectLibraryFolderRow({ projectId, projectName, disable
       }
       /* The saved row shows no count of listed files, so the listing's is left
          unread. Only a Look for new files says how many files it listed. */
-      const { unlisted_files, unread_folders, ...saved } = await saveLibraryFolder({ projectId, folder, handOver });
+      const { unlisted_files, unread_folders, skipped_files, ...saved } = await saveLibraryFolder({ projectId, folder, handOver });
       keepFocusInRow();
       setLoaded({ kind: 'read', saved });
-      setSkipped({ unlisted_files, unread_folders });
+      setSkipped({ unlisted_files, unread_folders, skipped_files });
       setPicked(null);
     } catch (error) {
       /* Such as a folder an earlier Save saved after the row read the
@@ -456,10 +524,10 @@ export function FactoryProjectLibraryFolderRow({ projectId, projectName, disable
     setProblem(null);
     setListed(null);
     try {
-      const { listed: count, unlisted_files, unread_folders, ...saved } = await lookForNewFiles({ projectId });
+      const { listed: count, unlisted_files, unread_folders, skipped_files, ...saved } = await lookForNewFiles({ projectId });
       setLoaded({ kind: 'read', saved });
       setListed(count);
-      setSkipped({ unlisted_files, unread_folders });
+      setSkipped({ unlisted_files, unread_folders, skipped_files });
     } catch (error) {
       setProblem({ action: 'look', failure: libraryFolderFailure(error) });
     } finally {
