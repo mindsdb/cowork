@@ -121,17 +121,30 @@ describe('HomeView sign-up entry from the account', () => {
     expect(trackComposerReady).not.toHaveBeenCalled();
   });
 
-  it('lets the website link win when both are there', async () => {
-    window.history.replaceState(null, '', '/?from=site&usecase=slides&start=improve');
+  it('opens the website link as the link when it holds the account\'s own values', async () => {
+    window.history.replaceState(null, '', '/?from=site&usecase=slides&start=make&campaign=spring');
     captureConsoleHandoff();
     signIn();
     const showFor = vi.fn();
     render(<Home showFor={showFor} firstRun />);
 
-    await waitFor(() => expect(showFor).toHaveBeenCalledWith('slides', { start: 'improve' }));
+    await waitFor(() => expect(showFor).toHaveBeenCalledWith('slides', { start: 'make' }));
     expect(showFor).toHaveBeenCalledTimes(1);
     expect(trackComposerReady).toHaveBeenCalledTimes(1);
     expect(trackComposerReady.mock.calls[0][4].arrival.via).toBe('link');
+  });
+
+  it('opens the account\'s own start over a website link with another campaign', async () => {
+    window.history.replaceState(null, '', '/?from=site&usecase=slides&start=improve&campaign=someone-else');
+    captureConsoleHandoff();
+    signIn();
+    const showFor = vi.fn();
+    render(<Home showFor={showFor} firstRun />);
+
+    await waitFor(() => expect(showFor).toHaveBeenCalledWith('slides', { start: 'make' }));
+    expect(showFor).toHaveBeenCalledTimes(1);
+    expect(trackComposerReady).toHaveBeenCalledTimes(1);
+    expect(trackComposerReady.mock.calls[0][4].arrival).toMatchObject({ campaign: 'spring', via: 'account' });
   });
 
   it('lets a console card win when both are there', async () => {

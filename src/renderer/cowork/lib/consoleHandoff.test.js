@@ -407,10 +407,26 @@ describe('the account\'s sign-up entry', () => {
     expect(takeAccountEntry()).toBeNull();
   });
 
-  it('gives way to a website link waiting in the tab', () => {
-    window.history.replaceState(null, '', '/?from=site&usecase=slides&start=improve');
+  it('gives way to a website link with its own values, which opens as the link', () => {
+    window.history.replaceState(null, '', '/?from=site&usecase=slides&start=make&campaign=spring.launch~2');
     captureConsoleHandoff();
     firstVisitWith(SLIDES);
+    expect(takeAccountEntry()).toBeNull();
+    expect(takeConsoleHandoff()).toMatchObject({ start: 'make', campaign: 'spring.launch~2', via: 'link' });
+  });
+
+  it('replaces a website link it can\'t be tied to, such as another account\'s abandoned sign-up', () => {
+    window.history.replaceState(null, '', '/?from=site&usecase=slides&start=improve&campaign=someone-else');
+    captureConsoleHandoff();
+    firstVisitWith(SLIDES);
+    expect(takeConsoleHandoff()).toBeNull();
+    expect(takeAccountEntry()).toMatchObject({ start: 'make', campaign: 'spring.launch~2', via: 'account' });
+  });
+
+  it('leaves a website link alone for an account without an entry, and on a later visit', () => {
+    window.history.replaceState(null, '', '/?from=site&usecase=slides&start=improve');
+    captureConsoleHandoff();
+    firstVisitWith(undefined);
     expect(takeAccountEntry()).toBeNull();
     expect(takeConsoleHandoff()).toMatchObject({ start: 'improve', via: 'link' });
   });

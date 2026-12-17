@@ -281,9 +281,12 @@ export function parseAccountEntry(claim) {
 }
 
 /** Hold the token's sign-up entry for Home, once per account per document, on
-    the account's first visit in this browser when no website link is waiting.
-    Called with every token, so it also drops an entry another account left in
-    the tab. Never throws. */
+    the account's first visit in this browser. A website link waiting in the
+    tab with the same values is the account's own and opens as the link. One
+    with other values can't be tied to this account (another account's
+    abandoned sign-up leaves one, for an hour), so the account's entry
+    replaces it. Called with every token, so it also drops an entry another
+    account left in the tab. Never throws. */
 export function holdAccountEntry(accessToken, storage = sessionStore(), now = Date.now()) {
   try {
     const claims = decodeJwtPayload(accessToken);
@@ -292,9 +295,15 @@ export function holdAccountEntry(accessToken, storage = sessionStore(), now = Da
     dropOtherAccountsEntry(storage, sub);
     if (!sub || accountEntriesHeld.has(sub)) return;
     accountEntriesHeld.add(sub);
-    if (isFirstVisit(sub) !== true || siteLinkWaiting(storage, now)) return;
+    if (isFirstVisit(sub) !== true) return;
     const entry = parseAccountEntry(claims.signup_entry);
-    if (entry) storage?.setItem(ACCOUNT_ENTRY_KEY, JSON.stringify({ ...entry, sub, at: now }));
+    if (!entry) return;
+    const link = peekConsoleHandoff(storage, now);
+    if (link?.entrySource === SITE_ENTRY_SOURCE && link.mode) {
+      if (link.mode.id === entry.modeId && link.start === entry.start && link.campaign === entry.campaign) return;
+      storage?.removeItem(STORAGE_KEY);
+    }
+    storage?.setItem(ACCOUNT_ENTRY_KEY, JSON.stringify({ ...entry, sub, at: now }));
   } catch {
     // Home opens as on any first visit.
   }
