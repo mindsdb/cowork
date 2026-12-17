@@ -802,7 +802,7 @@
         "final": "Laissez le dossier à cet emplacement, car c’est là que Cowork le trouve. Une fois le dossier de la bibliothèque enregistré, vous ne pourrez plus le changer ni le retirer.",
         "save": "Enregistrer le dossier"
       },
-      "hint": "Cowork affiche les fichiers Markdown de ce dossier comme des pages et y enregistre les nouvelles pages. Il ne fait jamais de commit ni de push du dossier.",
+      "hint": "Cowork affiche les fichiers Markdown de ce dossier comme des pages et y enregistre les nouvelles pages. Il ignore ce que désignent les fichiers .gitignore et .coworkignore du dossier. Il ne fait jamais de commit ni de push du dossier.",
       "look": "Rechercher de nouveaux fichiers",
       "looking": "Recherche…",
       "listed": "{count, plural, =0 {Aucun nouveau fichier.} one {# nouveau fichier listé.} other {# nouveaux fichiers listés.}}",

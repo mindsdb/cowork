@@ -4221,8 +4221,8 @@ describe('the Library folder contract with the sidecar', () => {
       FACTORY_PROJECT_LIBRARY_FOLDER_PATH: '/api/v1/factory/projects/{project_id}/library-folder',
       FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH: '/api/v1/factory/projects/{project_id}/library-folder/listing',
       FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH: '/api/v1/factory/projects/{project_id}/library-folder/plan',
-      LIBRARY_FOLDER_FILE_LIMIT: 10_000,
-      LIBRARY_FOLDER_WALK_ENTRY_LIMIT: 200_000,
+      LIBRARY_FOLDER_FILE_LIMIT: 50_000,
+      LIBRARY_FOLDER_WALK_ENTRY_LIMIT: 1_000_000,
       LIBRARY_SKIPPED_FILES_LIMIT: 1000,
     });
     expect(LIBRARY_FOLDER_LIMITS).toEqual(['markdown_files', 'entries']);
