@@ -487,14 +487,17 @@
     "duration": "Dauer:",
     "arguments": "Argumente",
     "code": "Code",
-    "args": "Argumente",
     "packages": "Pakete:",
     "output": "Ausgabe",
     "stderr": "Stderr",
-    "hideArgs": "Argumente ausblenden",
-    "showArgs": "Argumente anzeigen",
-    "hideCode": "Code ausblenden",
-    "showCode": "Code anzeigen"
+    "showMore": "Mehr anzeigen",
+    "showLess": "Weniger anzeigen",
+    "copyCode": "Code kopieren",
+    "copyArguments": "Argumente kopieren",
+    "copyOutput": "Ausgabe kopieren",
+    "copyStderr": "Stderr kopieren",
+    "copied": "Kopiert",
+    "copyFailed": "Kopieren fehlgeschlagen"
   },
   "figure": {
     "kinds": {
