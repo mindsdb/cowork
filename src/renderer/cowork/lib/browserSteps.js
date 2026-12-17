@@ -66,6 +66,32 @@ export function browserActionStep({ id, toolUseId, at }) {
   };
 }
 
+/**
+ * A step a run took, as the browser tool reports it while the call runs: a
+ * done browser row of its own right after the run's row, so the grouped
+ * Browser row folds it in and reads the latest.
+ */
+export function browserStepLine({ id, toolUseId, label, at }) {
+  return { ...browserActionStep({ id, toolUseId, at }), label, status: 'completed', completedAt: at, _browserLine: true };
+}
+
+/** A call's own row, never one of the step lines it reported. */
+export const isBrowserCallRow = (step, toolUseId) =>
+  step?.badge === BROWSER_ACTION_BADGE && !step._browserLine && step._toolUseId === toolUseId;
+
+const BROWSER_STATUS_CODES = new Set(['opening', 'loading', 'reading', 'choosing']);
+
+/**
+ * What a browser call waits for, from the code the browser tool sends, or ''
+ * for an empty or unknown code.
+ *
+ * @param {string} code
+ * @returns {string}
+ */
+export function browserStatusText(code) {
+  return BROWSER_STATUS_CODES.has(code) ? tr(`status.${code}`) : '';
+}
+
 export const isBrowserRow = (step) => step?.badge === BROWSER_BADGE || step?.badge === BROWSER_ACTION_BADGE;
 
 /**

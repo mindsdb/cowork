@@ -36,6 +36,9 @@ const STEP_PROMPT = /^\s*\*\*Approve this browser step\?\*\*\s*\n[\s\S]*?\n(```|
 const QUOTED = '"(?:[^"\\\\]|\\\\.)*"';
 const TYPE_INTO = new RegExp(`^type (${QUOTED}) into (.+)$`);
 const TYPE_INTO_ELEMENT = /^type (\[\d+\]) [\s\S]+$/;
+// A running step's line, which names the field only: `type into "Search"`, or
+// its role alone when the field has no name.
+const TYPE_INTO_FIELD = new RegExp(`^type into (?:${QUOTED}|[a-z]+)$`);
 
 /**
  * The step's action as its pill says it: the verb capitalised, and never the
@@ -51,7 +54,7 @@ export function browserStepAction(step) {
   if (into) text = `type into ${into[2]}`;
   else if (intoElement) text = `type into ${intoElement[1]}`;
   // Any other typing step that quotes something may be quoting the text.
-  else if (/^type\b/.test(text) && /["']/.test(text)) text = 'type';
+  else if (!TYPE_INTO_FIELD.test(text) && /^type\b/.test(text) && /["']/.test(text)) text = 'type';
   return text ? text[0].toUpperCase() + text.slice(1) : '';
 }
 

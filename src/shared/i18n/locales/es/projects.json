@@ -473,7 +473,13 @@
       "look": "Mirando la página",
       "act": "Trabajando en la página",
       "handOver": "Esperándote en el navegador",
-      "generic": "Usando el navegador"
+      "generic": "Usando el navegador",
+      "status": {
+        "opening": "Abriendo el navegador",
+        "loading": "Esperando a que cargue la página",
+        "reading": "Leyendo la página",
+        "choosing": "Eligiendo el siguiente paso"
+      }
     },
     "figureSources": {
       "noSource": "Sin fuente: ningún paso de esta respuesta devolvió esta cifra. Verifícala antes de actuar.",

@@ -2,7 +2,11 @@ import { applyAddonEvent } from './addons';
 import { trackArtifactBuilt as _trackArtifactBuilt, trackTokenCapHit as _trackTokenCapHit } from './analytics';
 import { artifactIdentity } from './artifactIdentity';
 import { browserStep, withBrowserStep } from './browserSession';
-import { BROWSER_ACTION_BADGE, BROWSER_TOOL, browserActionLabel, browserActionStep } from './browserSteps';
+import { browserStepAction } from './browserStepPrompt';
+import {
+  BROWSER_ACTION_BADGE, BROWSER_TOOL, browserActionLabel, browserActionStep, browserStatusText, browserStepLine,
+  isBrowserCallRow,
+} from './browserSteps';
 import { parseFigureSources } from './figureSources';
 import { parseServedModels } from './servedModels';
 import { GENERATE_IMAGE_TOOL, generatedImagesFromEvent } from './generatedImage';
@@ -118,8 +122,9 @@ export function initialStreamState() {
      *  (extended-thinking / reasoning deltas). A single ephemeral burst —
      *  NOT a step, so it never accumulates into the persisted steps list.
      *  `{ text, startedAt, kind? } | null`. `kind: 'model_wait'` marks the server's
-     *  still-working status while a model call is silent; any other
-     *  event clears it, an ask_user question included. Cleared whenever
+     *  still-working status while a model call is silent, `kind:
+     *  'browser_status'` what a browser call waits for; any other
+     *  event clears either, an ask_user question included. Cleared whenever
      *  body text starts streaming or the turn finishes. */
     currentThought: null,
     /** Streaming/finished body text (markdown): the current round's text.
@@ -571,12 +576,13 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
    * tool or scratchpad frame leaves no stale status behind, a question shows
    * without a model-wait line over it, and a reasoning delta starts a fresh
    * burst instead of appending to the status. */
-  if (state.currentThought?.kind === 'model_wait'
+  const liveKind = state.currentThought?.kind;
+  if ((liveKind === 'model_wait' || liveKind === 'browser_status')
     // A message the person added is not news from the model.
     && type !== 'response.addon'
     && !(type === 'response.in_progress'
       && event.thought_role === 'thought.progress'
-      && event.phase === 'model_wait')) {
+      && (event.phase === 'model_wait' || event.phase === 'tool_status'))) {
     state = { ...state, currentThought: null };
   }
 
@@ -1238,6 +1244,17 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
     // tool call's only progress event was ever lost to a race.
     const toolUseId = event.tool_use_id || null;
     if (!toolUseId) return state;
+    // A browser call that reported its steps ends here rather than on a
+    // tool_done progress phase.
+    const browserIdx = state.steps.findIndex((s) => isBrowserCallRow(s, toolUseId));
+    if (browserIdx !== -1) {
+      const steps = state.steps.slice();
+      steps[browserIdx] = {
+        ...steps[browserIdx], status: 'completed', completedAt: eventTs,
+        ...(event.ok === false ? { cellStatus: 'error' } : null),
+      };
+      return { ...state, steps };
+    }
     const idx = state.steps.findIndex((s) => s._isToolCall && s._toolUseId === toolUseId);
     if (idx === -1) return state;
     const etaSeconds = typeof event.eta_seconds === 'number' && Number.isFinite(event.eta_seconds)
@@ -1272,6 +1289,23 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
     const toolUseId = event.tool_use_id || null;
     const text = event.content || '';
     if (!toolUseId || !text) return state;
+
+    /* A step the agent's browser call took (lib/browserSteps.js). An act
+       call is that one step, so the line names its row. A run takes many, so
+       each is a done browser row of its own after the run's row. Lines never
+       carry typed text, and browserStepAction drops any that looks typed. */
+    const browserIdx = state.steps.findIndex((s) => isBrowserCallRow(s, toolUseId));
+    if (browserIdx !== -1) {
+      const label = browserStepAction(text);
+      if (!label) return state;
+      const steps = state.steps.slice();
+      if (steps[browserIdx]._browserAction === 'act') {
+        steps[browserIdx] = { ...steps[browserIdx], label };
+        return { ...state, steps };
+      }
+      const line = browserStepLine({ id: `step-${steps.length + 1}`, toolUseId, label, at: eventTs });
+      return { ...state, steps: [...steps, line] };
+    }
 
     // Parent tool step. Tools like generate_artifact get no tool_call.start,
     // so the first progress line seeds it — same idiom as the
@@ -1357,7 +1391,14 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
        step can type a password), and its tool_done ends it. */
     const browserCallId = event.tool_use_id || '';
     if (browserCallId) {
-      const idx = state.steps.findIndex((s) => s.badge === BROWSER_ACTION_BADGE && s._toolUseId === browserCallId);
+      const idx = state.steps.findIndex((s) => isBrowserCallRow(s, browserCallId));
+      /* What the call waits for now: a live line only, never saved, so a
+         reload shows the steps without it. An empty code clears it. */
+      if (phase === 'tool_status') {
+        if (idx === -1) return state;
+        const text = state.steps[idx].status === 'in_progress' ? browserStatusText(event.message || '') : '';
+        return { ...state, currentThought: text ? { text, startedAt: eventTs, kind: 'browser_status' } : null };
+      }
       if (!phase && !event.subtype && idx === -1 && event.content === BROWSER_TOOL) {
         // A call whose tool_done never came (it can be throttled away) ends where the next starts.
         const steps = closeOpenSteps(state.steps, eventTs, (s) => s.badge === BROWSER_ACTION_BADGE);
@@ -1369,7 +1410,9 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
           steps[idx] = { ...steps[idx], status: 'completed', completedAt: eventTs };
         } else {
           const args = safeJsonParse(event.content || '');
-          if (args && typeof args === 'object') steps[idx] = { ...steps[idx], label: browserActionLabel(args) };
+          if (args && typeof args === 'object') {
+            steps[idx] = { ...steps[idx], label: browserActionLabel(args), _browserAction: args.action };
+          }
         }
         return { ...state, steps };
       }

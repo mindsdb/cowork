@@ -91,6 +91,10 @@ it('sends no reset_picks when nothing goes back to the default', async () => {
   expect(body).not.toHaveProperty('reset_picks');
 });
 
+it("says it draws the browser tool's step lines and wait status", async () => {
+  expect(await questionBody(null, {})).toMatchObject({ browser_step_lines: true });
+});
+
 // The artifact viewer's chat bar sends its picks by the same rule (ENG-4227).
 it('sendablePicks keeps Model Router and efforts the operator does not offer off the wire', () => {
   const meta = document.createElement('meta');

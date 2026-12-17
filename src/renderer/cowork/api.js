@@ -902,6 +902,9 @@ function _streamResponse(text, { conversationId, projectName, projectId, model, 
           // this client sends picks at all, and only when there is one.
           ...(sendsPicks && resetPicks.length ? { reset_picks: resetPicks } : {}),
           stream: true,
+          // This client draws the browser tool's step lines and wait status
+          // in its browser row (lib/browserSteps.js). An older server ignores it.
+          browser_step_lines: true,
           conversation: conversationId || null,
           // Server's `project` field is a project NAME (folder under
           // projects_store). Sending project_path is silently ignored —

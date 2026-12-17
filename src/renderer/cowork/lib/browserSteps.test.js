@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BROWSER_ACTION_BADGE, browserActionLabel, groupBrowserSteps } from './browserSteps';
+import { BROWSER_ACTION_BADGE, browserActionLabel, browserStatusText, browserStepLine, groupBrowserSteps, isBrowserCallRow } from './browserSteps';
 import { browserStep } from './browserSession';
 import { answeredBrowserStep } from './browserStepPrompt';
 
@@ -26,6 +26,24 @@ describe("a turn's browser steps as one row", () => {
     const grouped = groupBrowserSteps(steps);
     expect(grouped.map((s) => s.label)).toEqual(['a', 'b', 'Find flights']);
     expect(grouped[2]).toMatchObject({ badge: 'Browser', status: 'completed', startedAt: 1, completedAt: 6, data: { sessionId: 't-abc' } });
+  });
+
+  it("reads a run's latest step line and keeps running while the run does", () => {
+    const run = call('r1', 'Find hotels', 'in_progress');
+    const lines = [
+      browserStepLine({ id: 'l1', toolUseId: 'r1', label: 'Type into "Destination"', at: 2 }),
+      browserStepLine({ id: 'l2', toolUseId: 'r1', label: 'Click "Search"', at: 3 }),
+    ];
+    const grouped = groupBrowserSteps([run, ...lines]);
+    expect(grouped).toHaveLength(1);
+    expect(grouped[0]).toMatchObject({ label: 'Click "Search"', status: 'in_progress' });
+    expect(lines.every((l) => !isBrowserCallRow(l, 'r1'))).toBe(true);
+  });
+
+  it('words a known wait status and nothing else', () => {
+    expect(browserStatusText('reading')).toBe('Reading the page');
+    expect(browserStatusText('')).toBe('');
+    expect(browserStatusText('toString')).toBe('');
   });
 
   it('runs while any call runs, and leaves a lone browser step as it is', () => {
