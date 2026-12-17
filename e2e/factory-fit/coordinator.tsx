@@ -1,7 +1,8 @@
 /* The coordinator's page in Factory's own pane (.factory-workspace__panel,
    which scrolls), at `?height=` px tall. `&state=` is none, running or
    stopped. `&turns=` sets how many prompts its chat holds, and `&ask=1` adds
-   the coordinator's open ask_user question at the end of the chat. */
+   the coordinator's open ask_user question at the end of the chat. `&queue=1`
+   holds a long note for the coordinator in its send queue. */
 import { useState } from 'react';
 import '../../src/renderer/cowork/factory/workspace/factory-workspace.css';
 import { CoordinatorPage } from '../../src/renderer/cowork/factory/coordinator/CoordinatorPage';
@@ -48,8 +49,12 @@ function answerReads() {
   window.EventSource = class extends EventTarget { close() {} } as unknown as typeof EventSource;
 }
 
+const QUEUED = params.get('queue') === '1' ? [{ sessionId: SESSION, agentName: 'coordinator', items: [{
+  kind: 'text', id: 'queued-eng5634', sessionId: SESSION, agentName: 'coordinator', box: 'dock', reason: 'input_not_clear', queuedAt: minutesAgo(2),
+  text: "For a layout test, reply with exactly 60 numbered lines, each one 'Line N: the ledger rounds at the invoice total.' Nothing else.",
+}] }] : [];
 const QUEUE = createSendQueueStore({
-  type: async () => ({ kind: 'taken' }), act: async () => ({ kind: 'taken' }), snapshot: async () => ({ queues: [], returned: [] }), onChanged: () => () => {},
+  type: async () => ({ kind: 'taken' }), act: async () => ({ kind: 'taken' }), snapshot: async () => ({ queues: QUEUED, returned: [] }), onChanged: () => () => {},
 } as never);
 
 export function Coordinator() {

@@ -270,6 +270,12 @@ test("the wheel over the coordinator's composer and its right panel moves nothin
   await expectCoordinatorFits(page);
 });
 
+test("a long note queued for the coordinator, with a question open, still leaves the narrow pane nothing to scroll", async ({ page }) => {
+  await openCoordinator(page, 'state=running&height=800&turns=40&ask=1&queue=1', SPLIT);
+  await expect(page.locator('.factory-send-queue--panel')).toBeVisible();
+  await expectCoordinatorFits(page);
+});
+
 test("a long coordinator chat scrolls to its first message inside the page, and keeps the composer at the pane's foot", async ({ page }) => {
   await openCoordinator(page, 'state=running&height=800&turns=40&ask=1', WIDE);
   const transcript = page.getByRole('log');
