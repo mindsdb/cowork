@@ -215,7 +215,8 @@ const LOGGER = 'main.factory.agent-stop';
 
 /* The parts of an agent's typing terminal (launcher.ts's TypingTerminal) a stop's prompt reads and writes. */
 export type StopPromptTerminal = Pick<TypingTerminal,
-  'running' | 'inputHold' | 'submitHeld' | 'editorMode' | 'screen' | 'promptInput' | 'inputMark' | 'typedSince' | 'toolPending' | 'write'>;
+  'running' | 'inputHold' | 'submitHeld' | 'editorMode' | 'screen' | 'promptInput' | 'inputMark' | 'typedSince' | 'toolPending' | 'write'
+  | 'coworkWordsPressedOut'>;
 
 /* How long Enter may hold while a tool may still open a permission dialog. */
 const PROMPT_ENTER_HOLD_MS = 5_000;

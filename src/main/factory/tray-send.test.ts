@@ -265,6 +265,10 @@ class FakeTerminal implements TypingTerminal {
   typedSince(mark: number): boolean { return this.lastKey > mark; }
   stoppedSince(mark: number): boolean { return this.lastStop > mark; }
   userKeysSince(mark: number): boolean { return this.lastUserKey > mark; }
+  /* The count of writes at each time Cowork's presses emptied the box, as
+     the prompt log hears of it (redirects.ts's coworkWordsPressedOut). */
+  readonly pressedOut: number[] = [];
+  coworkWordsPressedOut(): void { this.pressedOut.push(this.written.length); }
   userKey(): void { this.lastKey = this.lastUserKey = ++this.marks; }
   /* A dialog's open, which the counter counts as a key. */
   dialogOpened(): void { this.lastKey = ++this.marks; }
@@ -2928,9 +2932,11 @@ describe('a long typed part, and an Enter while a tool may ask', () => {
     terminal.screenFor = () => transcriptScreen(line === 'waiting' ? ['⏺ Bash(touch q4-ran.txt)', '  ⎿  Waiting…', ''] : [], shown, 120);
     const { send, deliveries } = sidecar({ terminal, clock });
     expect(await send(REQUEST)).toEqual(screened(returned('input_not_clear')));
-    /* The box held the words on one line, which one Ctrl+U empties. */
+    /* The box held the words on one line, which one Ctrl+U empties, and the
+       prompt log hears that the press emptied it. */
     expect(terminal.written).toEqual(['Notes on the intro (ts_1):', '\x1b[200~the intro\x1b[201~', '\x15']);
     expect(shown).toBe('');
+    expect(terminal.pressedOut).toEqual([3]);
     expect(deliveries()).toEqual(AFTER_KEYS);
     /* The sidecar's clock runs 120 s from the post, and the report goes
        well inside it. */
@@ -3072,6 +3078,8 @@ describe('a long typed part, and an Enter while a tool may ask', () => {
     expect(await send(REQUEST)).toMatchObject({ kind: 'queued', reason: 'input_not_clear', detail: 'screen' });
     expect(terminal.written).toEqual(['Notes on the intro (ts_1):', '\x1b[200~the intro\x1b[201~', '\x15']);
     expect(shown()).toBe('');
+    /* The box read empty, or the dialog took its place, after the press. */
+    expect(terminal.pressedOut).toEqual([3]);
     expect(deliveries()).toEqual([{ result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null }]);
     expect(now()).toBeLessThan(10_000);
   });
@@ -3096,6 +3104,7 @@ describe('a long typed part, and an Enter while a tool may ask', () => {
     expect(await send(REQUEST)).toMatchObject({ kind: 'queued', reason: 'input_not_clear' });
     expect(terminal.written.slice(2)).toEqual(['\x15', '\x15']);
     expect(shown()).toBe('');
+    expect(terminal.pressedOut).toEqual([4]);
   });
 
   it("names the dialog over Claude Code 2.1.348's box as the held send's blocker", async () => {
@@ -3109,6 +3118,7 @@ describe('a long typed part, and an Enter while a tool may ask', () => {
     const first = sidecar({ terminal: keyed.terminal, clock: keyed.clock });
     expect(await first.send(REQUEST)).toEqual(leftover(returned('input_not_clear')));
     expect(keyed.terminal.written).not.toContain('\x15');
+    expect(keyed.terminal.pressedOut).toEqual([]);
     expect(first.deliveries()).toEqual(AFTER_KEYS);
 
     /* The user's key came before the dialog that hides the box drew, so the

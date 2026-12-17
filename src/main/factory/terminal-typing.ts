@@ -1,4 +1,4 @@
-import { submittedText, wellFormedText } from '../../shared/claude-submit-text';
+import { submittedText, withLoneSurrogatesReplaced } from '../../shared/claude-submit-text';
 import type { TrayPart } from '../../shared/factory-contract';
 
 /*
@@ -58,8 +58,8 @@ import type { TrayPart } from '../../shared/factory-contract';
  *   the direction marks (U+200E, U+200F, U+061C), and the tag characters
  *   (U+E0000 to U+E007F). Each lone surrogate becomes U+FFFD before any of
  *   that, as in the prompt Claude Code submits (claude-submit-text.ts's
- *   wellFormedText), so a dropped character between a lone high and a lone
- *   low surrogate never joins them into a tag character.
+ *   withLoneSurrogatesReplaced), so a dropped character between a lone high
+ *   and a lone low surrogate never joins them into a tag character.
  * - A message whose first non-blank character is `!` or `/` is refused before
  *   anything is written. Claude Code reads either one, typed or pasted, as a
  *   shell line or a command. The check reads the message as Claude Code
@@ -268,7 +268,7 @@ function isHidingCharacter(code: number): boolean {
    hiding characters, its lone surrogates as U+FFFD first (module header). */
 function withoutControls(text: string, kept: ReadonlySet<string>): string {
   let out = '';
-  for (const ch of wellFormedText(text).replace(LINE_BREAKS, CTRL_J)) {
+  for (const ch of withLoneSurrogatesReplaced(text).replace(LINE_BREAKS, CTRL_J)) {
     const code = ch.codePointAt(0)!;
     if (isHidingCharacter(code)) continue;
     if (kept.has(ch) || !(code < 0x20 || (code >= 0x7f && code <= 0x9f))) out += ch;

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:26866' }));
 
-import { ASK_OVER_TEXT_WORDS, askOverTextScreen, fixtureScreen, inputScreen } from '../../../tests/helpers/claudeScreens';
+import { ASK_OVER_TEXT_WORDS, askOverTextScreen, fixtureScreen, inputScreen, transcriptScreen } from '../../../tests/helpers/claudeScreens';
 import { SESSION, createRig, typedWithin, type Rig } from '../../../tests/helpers/sendQueueRig';
 import type { ClaudeHookSeen } from './cowork-hook';
 import { SEND_QUEUE_INPUT_RECHECK_MS, SEND_QUEUE_POLL_MS } from './send-queue';
@@ -303,6 +303,57 @@ describe('a Chat message typed while a tool call is on its way to its ask', () =
       phase = 'answered';
       expect(await typedWithin(r, 3_000)).not.toBeNull();
       expect(r.tab.written).toEqual([ASK_OVER_TEXT_WORDS, '\x15', ASK_OVER_TEXT_WORDS, '\r']);
+      expect(r.held()).toBe('left');
+    } finally {
+      r.queue.stop();
+    }
+  });
+
+  /* Words wider than a row of the box at 120 columns wrap onto a second
+     row, and Claude Code's Ctrl+U deletes only the row the cursor is on, so
+     Cowork presses once for each row, and the prompt log reads its presses
+     as `edit`. Once the ask takes the box's place, the typing says its
+     presses emptied the box, so the log drops Cowork's words and presses
+     and reads the box clear once the user answered the ask. */
+  const WRAPPED_ROWS = [
+    'Reply with the single word QUEUED once the build finishes, and say nothing else about the build, its logs or', 'its tests.',
+  ] as const;
+  const WRAPPED_WORDS = WRAPPED_ROWS.join(' ');
+  /* The ask's rows over the box that holds text, as tray-send.test.ts draws
+     them. */
+  const ASK_ROWS = [' Bash command', ' touch q4-ran.txt', ' Do you want to proceed?', '   1. Yes', '   2. No', '', '  Send or clear your message to answer · ctrl+s to stash', ''];
+  it('takes words that wrap past one row back out with a press for each row, and types once the user answered the ask', async () => {
+    const r = await rig('idle-empty');
+    const cleared = await askOverTextScreen('cleared');
+    const shownAs = (box: string) => (box === WRAPPED_WORDS ? WRAPPED_ROWS.join('\n') : box);
+    try {
+      r.hook('PreToolUse', { toolName: 'Bash', toolUseId: 'toolu_1' });
+      let phase: 'typing' | 'ask' | 'answered' = 'typing';
+      let enterReads = 0;
+      r.tab.drawn = (written) => {
+        const box = written.slice(Math.max(written.lastIndexOf('\r'), written.lastIndexOf('\x15')) + 1).join('');
+        if (phase === 'ask') {
+          const rows = WRAPPED_ROWS.slice(0, WRAPPED_ROWS.length - written.filter((data) => data === '\x15').length);
+          return rows.length > 0 ? transcriptScreen(ASK_ROWS, rows.join('\n'), 120) : cleared;
+        }
+        /* The PermissionRequest hook comes a moment before the ask draws. */
+        if (phase === 'typing' && box === WRAPPED_WORDS && (enterReads += 1) === 3) {
+          r.hook('PermissionRequest', { toolName: 'Bash' });
+          phase = 'ask';
+        }
+        return inputScreen(shownAs(box), 120);
+      };
+      const outcome = await r.queue.type({ sessionId: SESSION, box: 'dock', text: WRAPPED_WORDS });
+      expect(outcome).toMatchObject({ kind: 'queued', reason: 'input_not_clear' });
+      expect(r.tab.written).toEqual([WRAPPED_WORDS, '\x15', '\x15']);
+      expect(r.held()).toBe('held:input_not_clear');
+      await r.clock.advance(SEND_QUEUE_POLL_MS * 3);
+      expect(r.tab.written).toEqual([WRAPPED_WORDS, '\x15', '\x15']);
+      await r.key('\x1b');
+      r.hook('Interrupt', DENIED);
+      phase = 'answered';
+      expect(await typedWithin(r, 3_000)).not.toBeNull();
+      expect(r.tab.written).toEqual([WRAPPED_WORDS, '\x15', '\x15', WRAPPED_WORDS, '\r']);
       expect(r.held()).toBe('left');
     } finally {
       r.queue.stop();

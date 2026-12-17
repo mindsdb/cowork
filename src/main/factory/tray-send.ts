@@ -252,7 +252,12 @@ import {
  *    Code 2.1.348 draws a permission dialog over a box that holds text, and
  *    the dialog takes the box's place once the box is empty, so a dialog
  *    that took the box's place after a press over such a box reads as an
- *    empty box (claude-screen.ts's dialogOverTextShows).
+ *    empty box (claude-screen.ts's dialogOverTextShows). When the box reads
+ *    empty after a press, the typing tells the prompt log
+ *    (TypingTerminal.coworkWordsPressedOut), which drops Cowork's words and
+ *    presses where no key of the user's came since the words
+ *    (redirects.ts). So words that wrapped past one row of the box, which
+ *    one Ctrl+U doesn't take whole, hold no later send.
  *    - When Cowork's own Stop for the writer cut the typing short
  *      (stopKeysSince), it reads the box every TYPED_BOX_POLL_MS after
  *      the stop, since Claude Code can put the stopped turn's prompt back in
@@ -989,7 +994,7 @@ function codexVerdictOf(read: ScreenRead): ScreenVerdict {
 
 /* The parts of a typing terminal that taking Cowork's words back out of its
    box reads and writes. */
-export type PressOutTerminal = Pick<TypingTerminal, 'screen' | 'write' | 'typedSince' | 'inputMark'>;
+export type PressOutTerminal = Pick<TypingTerminal, 'screen' | 'write' | 'typedSince' | 'inputMark' | 'coworkWordsPressedOut'>;
 
 /* The terminal as the presses after a dialog's stop read it: only the
    user's own keys stop them, since the dialog's open and close count as
@@ -1000,6 +1005,7 @@ function userKeysOf(terminal: TypingTerminal): PressOutTerminal {
     write: (data) => terminal.write(data),
     inputMark: () => terminal.inputMark(),
     typedSince: (mark) => terminal.userKeysSince(mark),
+    coworkWordsPressedOut: () => terminal.coworkWordsPressedOut(),
   };
 }
 
@@ -1023,7 +1029,13 @@ async function redrawnScreen(terminal: PressOutTerminal, clock: TypingClock, bef
    refused, or anything else in the box stops it. Claude Code 2.1.348 draws
    a dialog's box under it only while the box holds text, so a dialog that
    took the box's place after a press over such a box (dialogOverTextShows)
-   says the box is empty. */
+   says the box is empty. When its own presses emptied the box, and only
+   then, it tells the prompt log (coworkWordsPressedOut), which drops
+   Cowork's words and presses where no key of the user's came since the
+   words. Until then, Ctrl+U on words that wrap past one row reads as
+   `edit` there (redirects.ts). A box that read empty before any press says
+   nothing of where the words went, as when Claude Code hasn't drawn them
+   yet. */
 async function pressOutCoworkWords(
   terminal: PressOutTerminal, clock: TypingClock, mark: number, first: ScreenSnapshot | null, written: readonly WrittenPart[],
 ): Promise<boolean> {
@@ -1032,13 +1044,19 @@ async function pressOutCoworkWords(
   const pressesMax = 2 * written.map((part) => part.text).join('').split('\n').length;
   for (let presses = 0; presses <= pressesMax; presses += 1) {
     const words = readBoxWords(screen, written);
-    if (words === 'empty') return true;
+    if (words === 'empty') {
+      if (presses > 0) terminal.coworkWordsPressedOut();
+      return true;
+    }
     if (words === 'other' || terminal.typedSince(mark) || presses === pressesMax) return false;
     const receipt = await terminal.write(CLEAR_LINE);
     if (receipt === false || receipt === 'unknown') return false;
     const pressed = screen;
     screen = await redrawnScreen(terminal, clock, screen);
-    if (dialogOverTextShows(pressed) && screen !== null && dialogShows(screen) && !dialogOverTextShows(screen)) return true;
+    if (dialogOverTextShows(pressed) && screen !== null && dialogShows(screen) && !dialogOverTextShows(screen)) {
+      terminal.coworkWordsPressedOut();
+      return true;
+    }
   }
   return false;
 }

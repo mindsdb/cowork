@@ -158,8 +158,10 @@ describe('typed words', () => {
     ['direction marks (U+200E, U+200F, U+061C), dropped', 'a\u200Eb\u200Fc\u061Cd', 'abcd'],
     ['tag characters (U+E0000 to U+E007F), dropped', 'a\u{E0001}\u{E0068}\u{E0069}\u{E007F}b', 'ab'],
     ['the characters beside those ranges, kept', '\u2029\u2065\u206A\u200D\u061B\u{E0080}', '\u2029\u2065\u206A\u200D\u061B\u{E0080}'],
-    /* Joined, the two halves would be the tag character U+E0041. */
+    /* Joined, the two halves in each of these rows would be the tag
+       character U+E0041. */
     ['a control between a lone high and a lone low surrogate, as two U+FFFD', 'a\uDB40\x01\uDC41b', 'a\uFFFD\uFFFDb'],
+    ['a bidi override (U+202E) between a lone high and a lone low surrogate, as two U+FFFD', 'a\uDB40\u202E\uDC41b', 'a\uFFFD\uFFFDb'],
   ])('%s', (_name, text, keys) => {
     expect(typedKeys(text)).toBe(keys);
   });

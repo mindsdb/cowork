@@ -383,6 +383,7 @@ function harness(options: HarnessOptions = {}): Harness {
       keysSince: vi.fn(() => false),
       coworkEnterRefused: vi.fn(), watchTakeBack: vi.fn(() => () => {}), resize: vi.fn(), submitHeld: vi.fn(() => false),
       stopKeysSince: vi.fn(() => false), userKeysSince: vi.fn(() => false), toolPending: vi.fn(() => false), coworkEnterSent: vi.fn(),
+      coworkWordsPressedOut: vi.fn(),
     },
     readEditorMode: vi.fn(async () => 'normal' as const),
     forkPtyHost: () => {
@@ -3077,6 +3078,24 @@ describe("a running agent's typing terminal", () => {
     expect(typing?.stoppedSince(later)).toBe(false);
     expect(typing?.userKeysSince(later)).toBe(true);
     expect(typing?.promptInput({ askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false, screenGated: false, sinceMarkMs: null })).toEqual({ kind: 'not_clear', cause: 'esc' });
+  });
+
+  /* Words wider than a row of the box take a Ctrl+U for each row, which the
+     prompt log can't follow, until the typing says its presses emptied the
+     box: the log then drops the words and presses. */
+  it("drops Cowork's words that its own presses took out of the box from the session's prompt log", async () => {
+    const redirects = createRedirectCounter({
+      fetch: vi.fn(), origin: () => 'http://127.0.0.1:26866', headers: () => ({}), now: () => new Date(), timeoutMs: 1_000,
+    });
+    const { launcher } = await running({ overrides: { redirects } });
+    const typing = launcher.typingTerminal(SESSION);
+    await typing?.write('fix the intro, then the outro, then every heading between them, and keep the links as they are in each of those sections');
+    await typing?.write('\x15');
+    await typing?.write('\x15');
+    const context = { askedSincePrompt: false, editorMode: 'normal', recentPrompts: [], screenIdleClear: false, screenGated: false, sinceMarkMs: null } as const;
+    expect(typing?.promptInput(context)).toEqual({ kind: 'not_clear', cause: 'edit' });
+    typing?.coworkWordsPressedOut();
+    expect(typing?.promptInput(context)).toEqual({ kind: 'clear' });
   });
 
   /* The send queue reads how long ago the last thing came in the tab from

@@ -959,6 +959,7 @@ class ReplayTerminal implements TypingTerminal {
   typedSince(mark: number): boolean { return this.counter.keysSince(SESSION, mark); }
   stoppedSince(mark: number): boolean { return this.counter.stopKeysSince(SESSION, mark); }
   userKeysSince(mark: number): boolean { return this.counter.userKeysSince(SESSION, mark); }
+  coworkWordsPressedOut(): void { this.counter.coworkWordsPressedOut(SESSION); }
   toolPending(): boolean { return this.counter.toolPending(SESSION); }
   running(): boolean { return true; }
   async inputHold(): Promise<InputHold | null> { return null; }

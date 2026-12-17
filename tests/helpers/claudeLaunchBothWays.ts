@@ -173,7 +173,7 @@ async function captureOne(shape: ClaudeLaunchShape, parent: string): Promise<Cla
     redirects: {
       input: async () => [], forget: () => {}, pause: () => {}, promptInput: () => ({ kind: 'clear' }), keyAgeMs: () => Infinity, inputMark: () => 0,
       keysSince: () => false, stopKeysSince: () => false, userKeysSince: () => false, coworkEnterRefused: () => {}, watchTakeBack: () => () => {},
-      resize: () => {}, submitHeld: () => false, toolPending: () => false, coworkEnterSent: () => {},
+      resize: () => {}, submitHeld: () => false, toolPending: () => false, coworkEnterSent: () => {}, coworkWordsPressedOut: () => {},
     },
     readEditorMode: async () => 'normal',
     forkPtyHost: () => {

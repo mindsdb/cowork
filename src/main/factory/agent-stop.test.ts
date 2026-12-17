@@ -944,6 +944,7 @@ describe('typeStopPrompt', () => {
       }
       return data === '\r' && enter === 'unknown' ? 'unknown' : { writtenAt: TYPED_AT };
     });
+    const pressedOut = vi.fn<StopPromptTerminal['coworkWordsPressedOut']>();
     const terminal: StopPromptTerminal = {
       running: () => true,
       inputHold: async () => null,
@@ -955,8 +956,9 @@ describe('typeStopPrompt', () => {
       typedSince: () => keyed,
       toolPending: () => false,
       write,
+      coworkWordsPressedOut: pressedOut,
     };
-    return { terminal, screen, write, clock: { now: () => clock, sleep: async (ms: number) => { clock += ms; } } };
+    return { terminal, screen, write, pressedOut, clock: { now: () => clock, sleep: async (ms: number) => { clock += ms; } } };
   }
 
   it("types the text into a Claude Code tab's empty box, then Enter, and answers Enter's time", async () => {
@@ -1025,10 +1027,13 @@ describe('typeStopPrompt', () => {
       .resolves.toEqual(STOP_PROMPT_NOT_TYPED);
   });
 
+  /* A box its presses emptied goes to the prompt log, which drops its
+     words and presses (redirects.ts's coworkWordsPressedOut). */
   it('presses its words back out after the pty host refused Enter, and answers that it typed nothing', async () => {
     const t = promptTerminal({ enter: false });
     await expect(typeStopPrompt(t.terminal, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toEqual(STOP_PROMPT_NOT_TYPED);
     expect(t.write.mock.calls).toEqual([[WRAP_UP_TEXT], ['\r'], [CTRL_U]]);
+    expect(t.pressedOut).toHaveBeenCalledTimes(1);
   });
 
   it('presses its words back out after Enter held past its bound for a tool that may ask', async () => {
@@ -1036,14 +1041,18 @@ describe('typeStopPrompt', () => {
     const terminal = { ...t.terminal, toolPending: () => true };
     await expect(typeStopPrompt(terminal, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toEqual(STOP_PROMPT_NOT_TYPED);
     expect(t.write.mock.calls).toEqual([[WRAP_UP_TEXT], [CTRL_U]]);
+    expect(t.pressedOut).toHaveBeenCalledTimes(1);
   });
 
   it('answers typed_not_sent when the presses leave its words in the box', async () => {
     const t = promptTerminal({ enter: false, clearLine: false });
     await expect(typeStopPrompt(t.terminal, 'claude_code', WRAP_UP_TEXT, t.clock, NO_PROMPT)).resolves.toEqual(TYPED_NOT_SENT);
     expect(t.write.mock.calls).toEqual([[WRAP_UP_TEXT], ['\r'], [CTRL_U]]);
+    expect(t.pressedOut).not.toHaveBeenCalled();
   });
 
+  /* A box that read empty before any press of Cowork's says nothing of
+     where its words went, so the prompt log keeps them. */
   it("presses nothing after a key of the user's: typed_not_sent while the box holds the words, the user's draft once it reads empty", async () => {
     const kept = promptTerminal({ keyAfterWrite: 'keeps' });
     await expect(typeStopPrompt(kept.terminal, 'claude_code', WRAP_UP_TEXT, kept.clock, NO_PROMPT)).resolves.toEqual(TYPED_NOT_SENT);
@@ -1051,6 +1060,8 @@ describe('typeStopPrompt', () => {
     const cleared = promptTerminal({ keyAfterWrite: 'clears' });
     await expect(typeStopPrompt(cleared.terminal, 'claude_code', WRAP_UP_TEXT, cleared.clock, NO_PROMPT)).resolves.toEqual(DRAFT);
     expect(cleared.write.mock.calls).toEqual([[WRAP_UP_TEXT]]);
+    expect(kept.pressedOut).not.toHaveBeenCalled();
+    expect(cleared.pressedOut).not.toHaveBeenCalled();
   });
 
   it("says the user's draft held the typing when their key came before its first write", async () => {
@@ -1142,6 +1153,7 @@ describe('typeStopPrompt', () => {
         written.push(data);
         return { writtenAt: TYPED_AT };
       },
+      coworkWordsPressedOut: () => counter.coworkWordsPressedOut(SESSION),
     };
     const typed = await typeStopPrompt(terminal, 'claude_code', WRAP_UP_TEXT, clock, NO_PROMPT);
     if (expected === 'entered') {
@@ -1246,6 +1258,7 @@ describe("Cowork's stop key and a tray send's take-back watch", () => {
       screen: async () => ({ kind: 'read', screen: inputScreen(input) }),
       stoppedSince: (mark) => counter.stopKeysSince(SESSION, mark),
       userKeysSince: (mark) => counter.userKeysSince(SESSION, mark),
+      coworkWordsPressedOut: () => counter.coworkWordsPressedOut(SESSION),
       inputMark: () => counter.inputMark(),
       typedSince: (mark) => counter.keysSince(SESSION, mark),
       toolPending: () => counter.toolPending(SESSION),

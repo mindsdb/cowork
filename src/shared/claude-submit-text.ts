@@ -37,14 +37,14 @@ const ENDS = /^[ \n]+|[ \n]+$/g;
 
 /* `text` with each lone surrogate as U+FFFD, as Claude Code's well-formed
    copy of the text has it. */
-export function wellFormedText(text: string): string {
+export function withLoneSurrogatesReplaced(text: string): string {
   return text.replace(LONE_SURROGATE, '\uFFFD');
 }
 
 /* `text` as Claude Code submits it, or with more removed. A lone surrogate
-   becomes U+FFFD (wellFormedText). */
+   becomes U+FFFD (withLoneSurrogatesReplaced). */
 export function submittedText(text: string): string {
-  return wellFormedText(text).replace(LINE_BREAKS, '\n').replace(REMOVED, '');
+  return withLoneSurrogatesReplaced(text).replace(LINE_BREAKS, '\n').replace(REMOVED, '');
 }
 
 /* The lowercase hex SHA-256 of the UTF-8 bytes of `text` as Claude Code

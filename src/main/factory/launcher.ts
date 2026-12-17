@@ -404,7 +404,7 @@ export interface FactoryLauncherDeps {
   readonly agentProcesses?: Pick<AgentProcesses, 'sweep' | 'started' | 'exited'>;
   readonly redirects: Pick<RedirectCounter,
     'input' | 'forget' | 'pause' | 'promptInput' | 'keyAgeMs' | 'inputMark' | 'keysSince' | 'stopKeysSince' | 'userKeysSince' | 'coworkEnterRefused'
-    | 'watchTakeBack' | 'resize' | 'submitHeld' | 'toolPending' | 'coworkEnterSent'>;
+    | 'coworkWordsPressedOut' | 'watchTakeBack' | 'resize' | 'submitHeld' | 'toolPending' | 'coworkEnterSent'>;
   /* The editor mode Claude Code's settings set for a tab (editor-mode.ts). */
   readonly readEditorMode: (request: EditorModeRequest) => Promise<EditorMode>;
   readonly quitting: () => boolean;
@@ -465,6 +465,10 @@ export interface TypingTerminal extends TypingTarget {
      Cowork's stop key or a dialog's open or close, which typedSince counts
      (redirects.ts's userKeysSince). */
   userKeysSince(mark: number): boolean;
+  /* Cowork's own Ctrl+U presses emptied this tab's box of its words, as the
+     screen read after a press showed (tray-send.ts's pressOutCoworkWords),
+     so the prompt log drops them (redirects.ts's coworkWordsPressedOut). */
+  coworkWordsPressedOut(): void;
   /* The terminal's process still runs under the same launch and store. */
   running(): boolean;
   /* Why factory-m0 holds the writer's input, so Cowork types nothing, or
@@ -3591,6 +3595,7 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         screen: () => (running() ? host.readScreen() : Promise.resolve(HOST_GONE)),
         stoppedSince: (mark) => deps.redirects.stopKeysSince(sessionId, mark),
         userKeysSince: (mark) => deps.redirects.userKeysSince(sessionId, mark),
+        coworkWordsPressedOut: () => deps.redirects.coworkWordsPressedOut(sessionId),
         inputMark: () => deps.redirects.inputMark(),
         typedSince: (mark) => deps.redirects.keysSince(sessionId, mark),
         toolPending: () => deps.redirects.toolPending(sessionId),

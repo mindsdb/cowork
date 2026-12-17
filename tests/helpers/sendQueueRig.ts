@@ -88,6 +88,7 @@ class WriterTab implements TypingTerminal {
   typedSince(mark: number) { return this.counter.keysSince(SESSION, mark); }
   stoppedSince(mark: number) { return this.counter.stopKeysSince(SESSION, mark); }
   userKeysSince(mark: number) { return this.counter.userKeysSince(SESSION, mark); }
+  coworkWordsPressedOut() { this.counter.coworkWordsPressedOut(SESSION); }
   toolPending() { return this.counter.toolPending(SESSION); }
   async inputHold(): Promise<InputHold | null> { return null; }
 }
@@ -173,7 +174,9 @@ export interface Rig {
    (the typing terminal's write in launcher.ts): Cowork's words and its
    Ctrl+U go on the line, its Enter right after its words is a clean point
    the log starts afresh from, and each write resets the age keyAgeMs
-   answers. Without it, it logs none of them. */
+   answers. The log drops the words and presses once the typing says its
+   presses emptied the box (redirects.ts's coworkWordsPressedOut). Without
+   it, it logs none of them, so that word drops nothing. */
 export interface RigOptions {
   readonly monotonic?: boolean;
   readonly coworkWrites?: boolean;

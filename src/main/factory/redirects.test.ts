@@ -191,7 +191,9 @@ describe('what does not count', () => {
    A hook is the writer's own unless it names an agent. A `cols` step sets
    the terminal's width, as the launcher does at each resize. A `shows` step
    draws the rows above the input box that the screen at each later key
-   shows; with none, the key's screen read gives nothing. */
+   shows; with none, the key's screen read gives nothing. A `pressedOut`
+   step is the typing's word that Cowork's own Ctrl+U presses emptied the
+   box (coworkWordsPressedOut). */
 type PromptStep =
   | string
   | { readonly cowork: string }
@@ -203,6 +205,7 @@ type PromptStep =
   | { readonly shows: readonly string[] }
   | { readonly refused: true }
   | { readonly cols: number }
+  | { readonly pressedOut: true }
   | { readonly prompt: string; readonly queued?: boolean; readonly lateMs?: number }
   | { readonly wait: number };
 
@@ -215,6 +218,10 @@ const PROMPT_CONTEXT: PromptContext = {
 };
 const ASKED: Partial<PromptContext> = { askedSincePrompt: true };
 const VIM: Partial<PromptContext> = { editorMode: 'vim' };
+const PRESSED_OUT = { pressedOut: true } as const;
+/* Words wider than a row of the box at 120 columns, the counter's width
+   until a resize, which wrap onto a second row there. */
+const WRAPPED_WORDS = 'Reply with the single word QUEUED once the build finishes, and say nothing else about the build, its logs or its tests.';
 const BYPASS: Partial<PromptContext> = { permissionMode: 'bypassPermissions' };
 const REFUSED = { refused: true } as const;
 const TURN_ENDS = new Set(['Stop', 'StopFailure', 'Interrupt']);
@@ -261,6 +268,10 @@ async function promptAfter(steps: readonly PromptStep[], context: Partial<Prompt
     }
     if (typeof step !== 'string' && 'cols' in step) {
       counter.resize('s1', step.cols);
+      continue;
+    }
+    if (typeof step !== 'string' && 'pressedOut' in step) {
+      counter.coworkWordsPressedOut('s1');
       continue;
     }
     now += STEP_MS;
@@ -1004,6 +1015,77 @@ describe('what the prompt holds for a tray send', () => {
     ];
     expect(await promptAfter(steps, { screenGated: true, screenIdleClear: true, sinceMarkMs: 0 })).toEqual(CLEAR);
     expect(await promptAfter(steps)).toEqual(CLEAR);
+  });
+
+  /* Cowork's words wider than a row of the box wrap onto a second row, and
+     Claude Code's Ctrl+U deletes only the row the cursor is on, so Cowork
+     presses twice under the ask, and the log reads its presses as `edit`.
+     Once the screen read after its last press shows the box empty, the
+     typing says so (coworkWordsPressedOut), and the log drops Cowork's
+     words and presses, so once the user's lone Esc answered the ask, the
+     prompt reads clear, screen check or not. Presses that the typing never
+     saw empty the box keep the hold. */
+  it("reads the prompt clear once the user answered a Bash ask drawn over Cowork's words that wrapped past one row and its own presses took back", async () => {
+    const pressed: PromptStep[] = [
+      { hook: 'SessionStart', source: 'startup' }, { hook: 'PreToolUse', tool: 'Bash' }, { cowork: WRAPPED_WORDS }, { wait: 500 },
+      ASK_BASH, { cowork: '\x15' }, { cowork: '\x15' },
+    ];
+    const answered: PromptStep[] = [{ wait: 2_000 }, ESC, DENIED, { wait: 10_000 }];
+    const steps = [...pressed, PRESSED_OUT, ...answered];
+    expect(await promptAfter(steps, { screenGated: true, screenIdleClear: true, sinceMarkMs: 0 })).toEqual(CLEAR);
+    expect(await promptAfter(steps)).toEqual(CLEAR);
+    expect(await promptAfter([...pressed, ...answered], { screenGated: true, screenIdleClear: true, sinceMarkMs: 0 }))
+      .toEqual({ kind: 'not_clear', cause: 'edit' });
+  });
+
+  /* The user's own Ctrl+U on words that wrap past one row of the box reads
+     as it did before Cowork's presses could empty the box: as `edit` outside
+     a dialog, and inside one as a key the dialog may have taken. */
+  const EDIT: PromptInput = { kind: 'not_clear', cause: 'edit' };
+  const COWORK_WORDS: PromptInput = { kind: 'not_clear', cause: 'cowork_words' };
+  it.each<[string, PromptStep[], PromptInput, PromptInput]>([
+    ["the user's Ctrl+U on their own wrapped draft", [WRAPPED_WORDS, '\x15'], EDIT, EDIT],
+    ["the user's Ctrl+U on Cowork's wrapped words", [{ cowork: WRAPPED_WORDS }, '\x15'], EDIT, EDIT],
+    ["the user's wrapped draft, then their Ctrl+U in a Bash ask and Esc", [WRAPPED_WORDS, ASK_BASH, '\x15', ESC, DENIED], { kind: 'draft' }, DIALOG],
+    ["Cowork's wrapped words, then the user's Ctrl+U in a Bash ask and Esc", [
+      { cowork: WRAPPED_WORDS }, ASK_BASH, '\x15', ESC, DENIED,
+    ], COWORK_WORDS, DIALOG],
+    ["Cowork's wrapped words, its own Ctrl+U in a Bash ask, then the user's and Esc", [
+      { cowork: WRAPPED_WORDS }, ASK_BASH, { cowork: '\x15' }, '\x15', ESC, DENIED,
+    ], EDIT, EDIT],
+  ])("reads the user's Ctrl+U on wrapped words as before: %s", async (_name, steps, gated, ungated) => {
+    expect(await promptAfter(steps, GATED)).toEqual(gated);
+    expect(await promptAfter(steps, ASKED)).toEqual(ungated);
+  });
+
+  /* The word that Cowork's presses emptied the box drops only Cowork's own
+     words and presses, and only where no key of the user's came since the
+     words. A cause or a dialog key of the user's from before Cowork's words
+     stays, and a key of the user's after them keeps the log as it was. */
+  it.each<[string, PromptStep[], PromptInput, PromptInput]>([
+    ["Up before Cowork's wrapped words", [
+      UP, { cowork: WRAPPED_WORDS }, ASK_BASH, { cowork: '\x15' }, { cowork: '\x15' }, PRESSED_OUT, ESC, DENIED,
+    ], { kind: 'not_clear', cause: 'recalled' }, { kind: 'not_clear', cause: 'recalled' }],
+    ["Down in a Bash ask before Cowork's wrapped words, then Enter on the ask", [
+      ASK_BASH, DOWN, { cowork: WRAPPED_WORDS }, { cowork: '\x15' }, { cowork: '\x15' }, PRESSED_OUT, '\r', DENIED,
+    ], CLEAR, DIALOG],
+    ["the user's key in the ask between Cowork's wrapped words and its presses", [
+      { cowork: WRAPPED_WORDS }, ASK_BASH, 'x', { cowork: '\x15' }, { cowork: '\x15' }, PRESSED_OUT, ESC, DENIED,
+    ], EDIT, EDIT],
+    ["the user's Ctrl+U in the ask between Cowork's presses", [
+      { cowork: WRAPPED_WORDS }, ASK_BASH, { cowork: '\x15' }, '\x15', { cowork: '\x15' }, PRESSED_OUT, ESC, DENIED,
+    ], EDIT, EDIT],
+    /* Claude Code 2.1.337's ask hides the box, so the user answers it
+       before Cowork presses. */
+    ["the user's Esc that answered the ask before Cowork's press on its words", [
+      { cowork: 'fix the intro' }, ASK_BASH, ESC, DENIED, { cowork: '\x15' }, PRESSED_OUT,
+    ], CLEAR, CLEAR],
+    ["the user's Esc that answered the ask before Cowork's presses on its wrapped words", [
+      { cowork: WRAPPED_WORDS }, ASK_BASH, ESC, DENIED, { cowork: '\x15' }, { cowork: '\x15' }, PRESSED_OUT,
+    ], EDIT, EDIT],
+  ])("keeps what the user's keys made once Cowork's presses emptied the box: %s", async (_name, steps, gated, ungated) => {
+    expect(await promptAfter(steps, GATED)).toEqual(gated);
+    expect(await promptAfter(steps, ASKED)).toEqual(ungated);
   });
 
   /* Enter on a / command may open its picker, and Esc Esc on an empty line

@@ -374,6 +374,7 @@ class KeyTab implements TypingTerminal {
   typedSince(mark: number) { return this.counter.keysSince(SESSION, mark); }
   stoppedSince(mark: number) { return this.counter.stopKeysSince(SESSION, mark); }
   userKeysSince(mark: number) { return this.counter.userKeysSince(SESSION, mark); }
+  coworkWordsPressedOut() { this.counter.coworkWordsPressedOut(SESSION); }
   toolPending() { return this.counter.toolPending(SESSION); }
   async inputHold(): Promise<InputHold | null> { return null; }
 }

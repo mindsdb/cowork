@@ -263,6 +263,21 @@
  *   (`stash`); Cowork's Enter the pty may not have taken
  *   (`cowork_words`); and in vim mode, or an editor mode the config didn't
  *   say, any key since the last clean point (`vim_keys`).
+ * - Cowork's words that its own Ctrl+U took back out. Cowork's Ctrl+U
+ *   (tray-send.ts's pressOutCoworkWords) deletes as the user's does, so on
+ *   words wider than a row of the box it reads as `edit` too. Once the
+ *   screen read after one of its presses shows the box empty, or a dialog
+ *   in the place of a box that held text, the typing tells the counter
+ *   (coworkWordsPressedOut). The log then looks at its latest events that
+ *   are Cowork's words, its Ctrl+U or a dialog's open or close, back to the
+ *   first event of any other kind: a key of the user's, a stop key, an
+ *   Enter, a launch start, a pause or an overflow. When they hold Cowork's
+ *   words, it drops those words and presses and keeps the dialogs, so the
+ *   prompt reads as though Cowork never typed them, however many rows they
+ *   took. When they hold none, another event came since Cowork's words,
+ *   such as a key of the user's, and the log drops nothing. Either way the
+ *   events before them read as they did, so a cause or a dialog key of the
+ *   user's from before Cowork's words stays.
  * - Pickers no hook reports. Enter on a `/` line other than a free command
  *   may open the command's picker (`command`), and Esc Esc on a line that may
  *   hold nothing may open the rewind list (`menu`). The picker takes the keys
@@ -339,10 +354,10 @@
  *   reached the prompt before it drew, and so did the user's Ctrl+U. Once it
  *   closes, those keys read as `dialog` only where no screen check follows
  *   the read (SendContext.screenGated): the screen shows what they left in
- *   the box. Cowork's words, and the Ctrl+U it presses only while the box
- *   shows a start of them (tray-send.ts's pressOutCoworkWords), as under
- *   Claude Code 2.1.348's ask drawn over a box that holds text, go to the
- *   box and read as they do with no dialog open.
+ *   the box. Cowork's words, and the Ctrl+U it presses only while the
+ *   screen shows the box with a start of them (tray-send.ts's
+ *   pressOutCoworkWords), as under Claude Code 2.1.348's ask drawn over a
+ *   box that holds text, read as they do with no dialog open.
  *   A control key the counter can't follow, such as Ctrl+X, whose pending
  *   chord no screen shows, reads as `dialog` until a confirmed submit, as a
  *   key does outside a dialog. A digit that answered it also leaves the run
@@ -649,6 +664,12 @@ export interface RedirectCounter {
   /* The pty never took Cowork's latest Enter, or its receipt never came, so
      the Enter may not have submitted Cowork's words. */
   coworkEnterRefused(sessionId: string): void;
+  /* Cowork's own Ctrl+U presses emptied the session's box of its words, as
+     the screen read after a press showed (tray-send.ts's
+     pressOutCoworkWords). The prompt log drops those words and presses
+     where no key of the user's came since the words, under the module
+     header's rules. */
+  coworkWordsPressedOut(sessionId: string): void;
   /* A hook the session's Claude Code ran, as the hook relay saw it. One that
      opens a dialog counts as a key for keysSince, and so does one that
      closes the last open dialog when some dialog it closed was one no key
@@ -1791,10 +1812,12 @@ function pastEnter(event: PromptEvent): PromptEvent[] {
 function logCoworkData(log: PromptLog, data: string, at: number): void {
   /* Ctrl+U, which Cowork presses to take its own words back out of the box
      (tray-send.ts's pressOutCoworkWords), deletes as the user's does. Cowork
-     presses it only while the box shows a start of its words, as under
-     Claude Code 2.1.348's ask drawn over a box that holds text, so it goes
-     to the box and never to a dialog or a picker. Its mark says so
-     (isCoworkWrite). */
+     presses it only while the screen shows the box with a start of its
+     words, as under Claude Code 2.1.348's ask drawn over a box that holds
+     text, so its mark reads it as going to the box, not to a dialog or a
+     picker (isCoworkWrite). A dialog that took a press before it drew is
+     the screen check's to read: the screen the next send checks shows the
+     dialog, and what the press left in the box (SendContext.screenGated). */
   if (data === CTRL_U) {
     logEvent(log, { kind: 'kill_line', width: rowWidth(log.cols), cowork: true });
     return;
@@ -1814,6 +1837,23 @@ function logCoworkData(log: PromptLog, data: string, at: number): void {
   }
   log.events = [...log.events.flatMap(pastEnter), enter];
   log.chars = 0;
+}
+
+/* Drops Cowork's words and the Ctrl+U presses that emptied the box of them
+   (coworkWordsPressedOut), under the module header's rules: the log's
+   latest events that are Cowork's words, its Ctrl+U or a dialog's open or
+   close, when they hold Cowork's words. The dialogs among them, and every
+   event before them, stay. */
+function dropPressedOutWords(log: PromptLog): void {
+  let from = log.events.length;
+  while (from > 0 && (isCoworkWrite(log.events[from - 1]) || log.events[from - 1].kind === 'dialog')) from -= 1;
+  const latest = log.events.slice(from);
+  /* Another event came since Cowork's words, such as a key of the user's,
+     so the log keeps them. */
+  if (!latest.some((event) => event.kind === 'cowork_text')) return;
+  const dropped = latest.filter(isCoworkWrite);
+  log.events = [...log.events.slice(0, from), ...latest.filter((event) => !isCoworkWrite(event))];
+  log.chars -= dropped.reduce((chars, event) => chars + eventChars(event), 0);
 }
 
 function emptyLine(): TrackedLine {
@@ -2239,7 +2279,8 @@ function echoed(reading: Reading, event: Extract<PromptEvent, { kind: 'dirty_key
 }
 
 /* Cowork's words, or the Ctrl+U it pressed to take them back out of the
-   box, which an open dialog or picker never took (logCoworkData). */
+   box, which the log reads as going to the box, not to an open dialog or
+   picker (logCoworkData). */
 function isCoworkWrite(event: PromptEvent): boolean {
   return event.kind === 'cowork_text' || (event.kind === 'kill_line' && event.cowork);
 }
@@ -2836,6 +2877,9 @@ export function createRedirectCounter(deps: RedirectCounterDeps): RedirectCounte
         event.refused = true;
         return;
       }
+    },
+    coworkWordsPressedOut(sessionId) {
+      dropPressedOutWords(logOf(sessionId));
     },
     resize(sessionId, cols) {
       logOf(sessionId).cols = cols;
