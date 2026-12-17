@@ -149,7 +149,7 @@ function parseClash(error: 'library_folder_project_folder' | 'library_folder_in_
   }
   if (folderKind === 'library') throw new MalformedBody();
   if (!thisProject) return { error, ...clash, folder_kind: folderKind, this_project: thisProject };
-  if (folderKind === 'extra') throw new MalformedBody();
+  if (folderKind === 'location' || folderKind === 'extra') throw new MalformedBody();
   return { error, ...clash, folder_kind: folderKind, this_project: thisProject };
 }
 

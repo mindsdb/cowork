@@ -4269,8 +4269,6 @@ describe('the Library folder contract with the sidecar', () => {
      and worded as the row words it, so a renamed field or kind fails here
      rather than reading as "Couldn’t save that change". */
   it.each([
-    ['library_folder_project_folder', 'location', true,
-      'This folder overlaps /Users/me/code/auth, this project’s own folder (its Location), where its agents edit files without asking. Pick a folder outside it, or move this project’s chats to a new project with Move to project and Move everything, then delete this project.'],
     ['library_folder_project_folder', 'listed', true,
       'This folder overlaps /Users/me/code/auth, a folder this project lists, where its agents edit files without asking. Remove it from this project’s folders in this dialog, or pick a folder outside it.'],
     ['library_folder_project_folder', 'repository', true,
@@ -4359,7 +4357,6 @@ describe('the Library folder contract with the sidecar', () => {
       { error: 'library_folder_worktrees_folder' },
       { error: 'library_folder_memory_folder' },
       { error: 'library_folder_agent_config' },
-      { error: 'library_folder_project_folder', project_name: 'notes', folder: '/Users/me/notes', folder_kind: 'location', this_project: true },
       { error: 'library_folder_project_folder', project_name: 'notes', folder: '/Users/me/notes/a', folder_kind: 'listed', this_project: true },
       { error: 'library_folder_project_folder', project_name: 'notes', folder: '/Users/me/repo', folder_kind: 'repository', this_project: true },
       { error: 'library_folder_project_folder', project_name: 'docs', folder: '/Users/me/docs', folder_kind: 'location', this_project: false },

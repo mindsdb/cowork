@@ -798,7 +798,7 @@
       "final": "Une fois le dossier de la bibliothèque enregistré, vous ne pourrez plus le changer ni le retirer.",
       "confirm": {
         "title": "Enregistrer ce dossier de la bibliothèque ?",
-        "message": "Cowork copie les pages de ce projet dans {path}, affiche les fichiers Markdown déjà présents comme des pages et y enregistre les nouvelles pages.",
+        "message": "Cowork copie les pages de ce projet dans {path}, affiche les fichiers Markdown déjà présents comme des pages et y enregistre les nouvelles pages. Les agents de ce projet peuvent lire et modifier les fichiers de ce dossier.",
         "final": "Laissez le dossier à cet emplacement, car c’est là que Cowork le trouve. Une fois le dossier de la bibliothèque enregistré, vous ne pourrez plus le changer ni le retirer.",
         "save": "Enregistrer le dossier"
       },
@@ -836,7 +836,6 @@
         "memoryFolder": "Le dossier de mémoire ou le dossier de réglages de Claude Code est ce dossier, un dossier qu’il contient ou un dossier qui le contient, et les agents y enregistrent des fichiers sans demander. Choisissez un autre dossier.",
         "agentConfig": "Le dossier de réglages d’un autre agent ou outil est ce dossier, un dossier qu’il contient ou un dossier qui le contient, et modifier des pages ici changerait ces réglages. Choisissez un autre dossier.",
         "clash": {
-          "thisLocation": "Ce dossier chevauche {folder}, le dossier propre à ce projet (son emplacement), où ses agents modifient des fichiers sans demander. Choisissez un dossier en dehors de celui-ci, ou déplacez les discussions de ce projet vers un nouveau projet avec « Déplacer vers un projet » et « Tout déplacer », puis supprimez ce projet.",
           "thisListed": "Ce dossier chevauche {folder}, un dossier que ce projet liste, où ses agents modifient des fichiers sans demander. Retirez-le des dossiers de ce projet dans cette boîte de dialogue, ou choisissez un dossier en dehors de celui-ci.",
           "thisRepository": "Ce dossier chevauche {folder}, l’un des dépôts sans distant de ce projet, où ses agents modifient des fichiers sans demander. Retirez-le des dépôts de ce projet dans cette boîte de dialogue, ou choisissez un dossier en dehors de celui-ci.",
           "otherLocation": "Ce dossier chevauche {folder}, l’emplacement de {project}, dont les agents y modifient des fichiers sans demander. Choisissez un dossier en dehors de celui-ci.",
