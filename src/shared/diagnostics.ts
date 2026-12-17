@@ -1,6 +1,11 @@
 /** Diagnostic output contains stable events and safe metadata, never caller values. */
 import { RELAUNCH_INTENTS, SESSION_ID_PATTERN } from "./factory-contract";
-import { RESUME_FAILURES } from "./factory-launch";
+import {
+  COORDINATOR_BRING_TRIGGERS,
+  COORDINATOR_BRINGS,
+  PROJECT_ID_PATTERN,
+  RESUME_FAILURES,
+} from "./factory-launch";
 
 type Level = "DEBUG" | "INFO" | "WARNING" | "ERROR";
 interface RuntimeSettings {
@@ -136,6 +141,9 @@ export function diagnostic(
           "route",
           "net_error",
           "step_index",
+          "bring_trigger",
+          "project_id",
+          "bring",
         ]) {
           const entry = Object.getOwnPropertyDescriptor(value, field)?.value;
           if (
@@ -204,6 +212,14 @@ export function diagnostic(
                 (RELAUNCH_INTENTS as readonly string[]).includes(entry)) ||
               (field === "relaunch_reason" &&
                 (RESUME_FAILURES as readonly string[]).includes(entry)) ||
+              // A coordinator's bring with no click (CoordinatorBringLog).
+              (field === "bring_trigger" &&
+                (COORDINATOR_BRING_TRIGGERS as readonly string[]).includes(
+                  entry,
+                )) ||
+              (field === "project_id" && PROJECT_ID_PATTERN.test(entry)) ||
+              (field === "bring" &&
+                (COORDINATOR_BRINGS as readonly string[]).includes(entry)) ||
               (field === "http_method" && HTTP_METHODS.includes(entry)) ||
               (field === "route" &&
                 entry.length <= 200 &&

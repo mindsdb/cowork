@@ -123,6 +123,31 @@ describe("safe diagnostic events", () => {
       expect(dropped).not.toHaveProperty(field);
     expect(JSON.stringify(dropped)).not.toContain("private-");
   });
+  it("keeps a coordinator bring's trigger, project id and step, and drops anything else in those fields", () => {
+    const output = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const project = "3b2f6a9e-1c44-4d5e-9e8a-000000000002";
+    diagnostic("test", "WARNING", "factory_coordinator_bring", {
+      bring_trigger: "pick",
+      project_id: project,
+      bring: "own_sign_in",
+    });
+    diagnostic("test", "WARNING", "factory_coordinator_bring", {
+      bring_trigger: "private-trigger",
+      project_id: "private project",
+      bring: "private-step",
+    });
+    const [kept, dropped] = output.mock.calls.map((call) =>
+      JSON.parse(String(call[0])),
+    );
+    expect(kept).toMatchObject({
+      bring_trigger: "pick",
+      project_id: project,
+      bring: "own_sign_in",
+    });
+    for (const field of ["bring_trigger", "project_id", "bring"])
+      expect(dropped).not.toHaveProperty(field);
+    expect(JSON.stringify(dropped)).not.toContain("private");
+  });
 });
 
 describe("a request's and a start's fields", () => {

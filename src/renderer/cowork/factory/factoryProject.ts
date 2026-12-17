@@ -9,7 +9,14 @@
  */
 import { useCallback, useSyncExternalStore } from 'react';
 
-type PickListener = (storeKey: string, projectId: string) => void;
+/** How a pick came: absent for the user's own pick (the side bar's switcher,
+    a Start box's chip), 'follow' when the window followed the work item, the
+    agent or the coordinator on screen to its project. */
+export interface FactoryProjectPick {
+  readonly source?: 'follow';
+}
+
+type PickListener = (storeKey: string, projectId: string, pick: FactoryProjectPick) => void;
 
 const listeners = new Set<PickListener>();
 
@@ -28,8 +35,8 @@ export function readFactoryProject(storeKey: string): string | null {
   }
 }
 
-/** Keeps `projectId` as Factory's project, and tells its readers. */
-export function pickFactoryProject(storeKey: string, projectId: string): void {
+/** Keeps `projectId` as Factory's project, and tells its readers how the pick came. */
+export function pickFactoryProject(storeKey: string, projectId: string, pick: FactoryProjectPick = {}): void {
   if (readFactoryProject(storeKey) === projectId) return;
   try {
     localStorage.setItem(storageKey(storeKey), projectId);
@@ -38,12 +45,12 @@ export function pickFactoryProject(storeKey: string, projectId: string): void {
        Cowork mode's project, and each Start box keeps its own pick. */
     return;
   }
-  for (const listener of listeners) listener(storeKey, projectId);
+  for (const listener of listeners) listener(storeKey, projectId, pick);
 }
 
 /** Calls `listener` with each pick for `storeKey`; returns its removal. */
-export function onFactoryProjectPicked(storeKey: string, listener: (projectId: string) => void): () => void {
-  const forKey: PickListener = (key, projectId) => { if (key === storeKey) listener(projectId); };
+export function onFactoryProjectPicked(storeKey: string, listener: (projectId: string, pick: FactoryProjectPick) => void): () => void {
+  const forKey: PickListener = (key, projectId, pick) => { if (key === storeKey) listener(projectId, pick); };
   listeners.add(forKey);
   return () => { listeners.delete(forKey); };
 }

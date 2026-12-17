@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { fakeScrollBox, type FakeScrollBox } from '../../../../../tests/helpers/scrollBox';
 import { fakeFactoryAccount } from '../../../../../tests/helpers/factoryAccount';
 import { expectTurnedOff, expectTurnedOn } from '../../../../../tests/helpers/turnedOff';
@@ -34,6 +34,8 @@ import type { WorkspaceRoute } from '../workspace/workspaceModel';
 import { readCoordinator, startCoordinator, type CoordinatorStartAnswer } from './coordinatorApi';
 import { CoordinatorPanel, type CoordinatorPanelProps } from './CoordinatorPanel';
 import { heldCoordinatorStart, holdCoordinatorStart, releaseCoordinatorStart } from './heldStart';
+import { storeComposerPick } from './composerPick';
+import { bringCoordinator, bringCoordinatorWithNoClick, startAsCoordinatorBring, type NoClickBring } from './coordinatorOnStart';
 import { DEFAULT_START_PICK } from '../start/StartPicks';
 
 const host = vi.hoisted(() => ({
@@ -71,7 +73,7 @@ vi.mock('../agents/agentsRequests', async importActual => ({
 
 const none: FactoryCoordinator = { project_id: 'p1', name: 'alpha coordinator', coordinator: null, replies: [], started: [] };
 const running: FactoryCoordinator = {
-  ...none, coordinator: { session_id: 'coord-1', name: 'alpha coordinator', state: 'working', launched_at: '2026-12-04T11:00:00Z', launch_seq: 2, harness: 'claude_code' },
+  ...none, coordinator: { session_id: 'coord-1', name: 'alpha coordinator', state: 'working', launched_at: '2026-12-04T11:00:00Z', launch_seq: 2, harness: 'claude_code', left_stopped: false },
 };
 const reply = { id: 'm1', sender: 'alpha coordinator', subject: 'Review queue', body: 'Two items wait on review.', sent_at: '2026-12-04T11:05:00Z' };
 /* The clock time on the test runner's clock, since its time zone varies: "6:05 AM". */
@@ -565,6 +567,98 @@ describe('with no coordinator', () => {
     expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask7', undefined, { checkContext: { projectId: 'p1', flowAgent: 'coordinator' } });
   });
 
+  /* Entering Factory brings the coordinator outside the card: the card
+     shows Preparing and takes no click until that bring ends, so a click
+     sends no second start beside it. */
+  it('shows its starting state and takes no click while a bring runs for the project', async () => {
+    vi.mocked(readCoordinator).mockResolvedValueOnce(none).mockResolvedValue(running);
+    let answer!: (value: CoordinatorStartAnswer) => void;
+    vi.mocked(startCoordinator).mockImplementation(() => new Promise(resolve => { answer = resolve; }));
+    /* A test that fails early still ends the bring, so the next tests' panels see none. */
+    onTestFinished(() => answer?.({ kind: 'running' }));
+    render(<CoordinatorPanel {...props} />);
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    let brought!: Promise<boolean>;
+    act(() => { brought = bringCoordinator('p1', { kind: 'start' }); });
+    const preparing = await screen.findByRole('button', { name: 'Preparing' });
+    expect(preparing).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Start the coordinator' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Agents Claude · your sign-in' })).toBeDisabled();
+    fireEvent.click(preparing);
+    await waitFor(() => expect(startCoordinator).toHaveBeenCalledOnce());
+    await act(async () => answer({ kind: 'started', receipt: { proposal_ask_id: 'ask7', name: 'alpha coordinator' } }));
+    await expect(brought).resolves.toBe(true);
+    /* The bring's end reads the coordinator, which runs now. */
+    await runs();
+    expect(startCoordinator).toHaveBeenCalledOnce();
+    expect(host.launch).toHaveBeenCalledExactlyOnceWith('ask7', undefined, { checkContext: { projectId: 'p1', flowAgent: 'coordinator' } });
+  });
+
+  /* Entering Factory claims the project before its read, so the card takes
+     no click while that read runs, and the coordinator starts once. */
+  it('sends no start of its own while an entry bring still reads the coordinator', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(none);
+    render(<CoordinatorPanel {...props} />);
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    /* The entry's start goes on MindsHub, which the card keeps. */
+    storeComposerPick(props.storeKey, 'p1', { pick: { ...DEFAULT_START_PICK, launch_mode: 'mindshub' }, own: false });
+    let answerRead!: (value: FactoryCoordinator) => void;
+    vi.mocked(readCoordinator).mockImplementationOnce(() => new Promise(resolve => { answerRead = resolve; })).mockResolvedValue(running);
+    vi.mocked(startCoordinator).mockResolvedValue({ kind: 'started', receipt: { proposal_ask_id: 'ask7', name: 'alpha coordinator' } });
+    let brought!: Promise<NoClickBring>;
+    act(() => { brought = bringCoordinatorWithNoClick('p1', props.storeKey, {}, new AbortController().signal); });
+    /* A test that fails early still ends the bring, so the next tests' panels see none. */
+    onTestFinished(() => answerRead?.(none));
+    fireEvent.click(await screen.findByRole('button', { name: 'Preparing' }));
+    await settle();
+    expect(startCoordinator).not.toHaveBeenCalled();
+    await act(async () => answerRead(none));
+    await expect(brought).resolves.toBe('start');
+    await runs();
+    expect(startCoordinator).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ pick: expect.objectContaining({ launch_mode: 'mindshub' }) }));
+    expect(host.launch).toHaveBeenCalledOnce();
+  });
+
+  /* The card's start is the project's bring: entering Factory meanwhile
+     waits for it and sends no start of its own. */
+  it('makes an entry bring wait for its own start, which sends the one start', async () => {
+    vi.mocked(readCoordinator).mockResolvedValueOnce(none).mockResolvedValue(running);
+    let answer!: (value: CoordinatorStartAnswer) => void;
+    vi.mocked(startCoordinator).mockImplementation(() => new Promise(resolve => { answer = resolve; }));
+    onTestFinished(() => answer?.({ kind: 'running' }));
+    render(<CoordinatorPanel {...props} />);
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await userEvent.click(startButton());
+    await waitFor(() => expect(startCoordinator).toHaveBeenCalledOnce());
+    /* The entry would start on MindsHub, which the card keeps. */
+    storeComposerPick(props.storeKey, 'p1', { pick: { ...DEFAULT_START_PICK, launch_mode: 'mindshub' }, own: false });
+    const brought = bringCoordinatorWithNoClick('p1', props.storeKey, {}, new AbortController().signal);
+    await settle();
+    await act(async () => answer({ kind: 'started', receipt: { proposal_ask_id: 'ask7', name: 'alpha coordinator' } }));
+    await expect(brought).resolves.toBe('joined');
+    await runs();
+    expect(startCoordinator).toHaveBeenCalledOnce();
+    expect(host.launch).toHaveBeenCalledOnce();
+  });
+
+  /* A bring whose start lost its answer leaves that start for the card's
+     click, which sends it again with its request_id, so the sidecar answers
+     the one go it recorded. */
+  it('sends again with its request_id a start an earlier bring lost the answer to', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(none);
+    render(<CoordinatorPanel {...props} />);
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    vi.mocked(startCoordinator).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue({ kind: 'started', receipt: { proposal_ask_id: 'ask7', name: 'alpha coordinator' } });
+    await act(async () => { await bringCoordinator('p1', { kind: 'start' }); });
+    const lost = vi.mocked(startCoordinator).mock.calls[0][0];
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    await userEvent.click(startButton());
+    await runs();
+    expect(startCoordinator).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(startCoordinator).mock.calls[1][0].request_id).toBe(lost.request_id);
+  });
+
   it('reads the coordinator again when one already runs, and launches nothing', async () => {
     vi.mocked(readCoordinator).mockResolvedValueOnce(none).mockResolvedValue(running);
     vi.mocked(startCoordinator).mockResolvedValue({ kind: 'running' });
@@ -874,6 +968,22 @@ describe("the coordinator's change card", () => {
 });
 
 describe('with a running coordinator', () => {
+  /* A bring runs for the project, as on entering Factory: the box sends
+     nothing until it ends. */
+  it('sends nothing while a bring runs for the project', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    render(<CoordinatorPanel {...props} />);
+    await runs();
+    fireEvent.change(box(), { target: { value: 'What is next?' } });
+    expect(send()).toBeEnabled();
+    let finish!: () => void;
+    act(() => { void startAsCoordinatorBring('p1', () => new Promise(resolve => { finish = () => resolve(null); })); });
+    onTestFinished(() => finish?.());
+    expect(send()).toBeDisabled();
+    await act(async () => finish());
+    await waitFor(() => expect(send()).toBeEnabled());
+  });
+
   it('shows the agents it started, its replies and its own asks, and opens its Terminal from its card', async () => {
     vi.mocked(readCoordinator).mockResolvedValue(running);
     asksState.asks = [
