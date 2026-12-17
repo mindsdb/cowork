@@ -724,8 +724,12 @@ export function textRefusal(text: string): Extract<SendRefusal, 'command' | 'emp
 }
 
 /* Send now's dialog: the sidecar's `needs_you`, the screen check's
-   `dialog` blocker, or a dialog the writer's hooks reported to the key
-   counter, which holds the item as input_not_clear. */
+   `dialog` blocker, or the key counter's `dialog` cause on an
+   input_not_clear hold. That cause comes from a dialog the writer's hooks
+   reported open, and also from a key the counter can't follow inside a
+   dialog (redirects.ts's readDialogKey, through makeDirty with `dialog`),
+   which lasts until Cowork can follow the input again, as after the user
+   sends a message in the tab, even once the dialog closed. */
 function showsDialog(reason: SendHoldReason, screen: ScreenBlocker | null, cause: InputHoldCause | null): boolean {
   return reason === 'needs_you' || screen === 'dialog' || (reason === 'input_not_clear' && cause === 'dialog');
 }

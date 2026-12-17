@@ -1515,7 +1515,7 @@
       "unsent_text": "{agent} pode ter texto seu não enviado ou um menu aberto: Enviar mesmo assim, ou Copiar como Markdown.",
       "input_not_clear": "A entrada de {agent} tem um menu, um comando ou um texto colado. Isto será digitado assim que ela ficar livre, ou Copiar como Markdown.",
       "input_not_clear_send_now": "O Cowork não consegue saber o que uma tecla deixou na entrada de {agent}. Se a entrada estiver vazia, Enviar agora digita isto. Se não, use Copiar como Markdown.",
-      "input_not_clear_held": "O Cowork não consegue acompanhar o que está na entrada de {agent}. Isto será digitado assim que o Cowork puder acompanhá-la de novo, por exemplo depois que você enviar uma mensagem na aba de {agent}, ou use Copiar como Markdown."
+      "input_not_clear_held": "O Cowork não consegue acompanhar o que está na entrada de {agent}. Isto será digitado assim que o Cowork puder acompanhá-la de novo, por exemplo depois que você enviar uma mensagem na aba de {agent}. Ou use Copiar como Markdown."
     },
     "watch": {
       "hooks": "Aguarda até o Cowork saber quando {agent} recebe entradas: {cause}. Reinicie {agent} quando isso for resolvido, ou use Enviar agora.",
@@ -1531,7 +1531,7 @@
       "dialog": "Aguarda até o diálogo na aba de {agent} fechar. Responda ou feche-o ali, ou Copiar como Markdown."
     },
     "sendNowOff": "Enviar agora fica desativado enquanto um diálogo de permissão ou de confiança estiver aberto.",
-    "sendNowOffDialogKey": "Enviar agora fica desativado depois que uma tecla foi para um diálogo na aba de {agent}, até você enviar uma mensagem lá.",
+    "sendNowOffDialogCause": "Enviar agora fica desativado até o Cowork poder acompanhar a entrada de {agent} de novo.",
     "sendNowOffReasons": {
       "box_text": "Enviar agora fica desativado enquanto a entrada de {agent} mostrar texto.",
       "writer_busy": "Enviar agora fica desativado até {agent} ficar ocioso.",

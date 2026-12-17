@@ -71,21 +71,22 @@ function fakeQueue(initial: SendQueueSnapshot) {
 const settle = () => act(() => new Promise<void>(resolve => { setTimeout(resolve, 0); }));
 
 const DIALOG_OFF = 'Send now stays off while a permission or trust dialog is open.';
-/* Keys went to a dialog that no longer shows. */
-const DIALOG_KEY_OFF = 'Send now stays off after a key went to a dialog in Build’s tab, until you send a message there.';
+/* The key counter holds the item for a dialog the screen check didn't
+   see. */
+const DIALOG_CAUSE_OFF = 'Send now stays off until Cowork can follow Build’s input again.';
 const INPUT_NOT_CLEAR_LINE = 'Build’s input holds a menu, a command or a paste. This types once it clears, or Copy as Markdown.';
 const SEND_NOW_LINE = 'Cowork can’t tell what a key left in Build’s input. If the input is empty, Send now types this. If not, use '
   + 'Copy as Markdown.';
 /* A cause Send now never types over, which an empty box doesn't clear. */
-const HELD_LINE = 'Cowork can’t follow what’s in Build’s input. This types once Cowork can follow it again, such as after you send a '
-  + 'message in Build’s tab, or use Copy as Markdown.';
+const HELD_LINE = 'Cowork can’t follow what’s in Build’s input. This types once Cowork can follow it again, as after you send a '
+  + 'message in Build’s tab. Or use Copy as Markdown.';
 /* What keeps Send now off, as the latest check of an item whose hold the
    screen may answer for read it. The line for a recent key names
    KEY_ECHO_MS in seconds, which the window passes to the words. */
 const BOX_TEXT_OFF = 'Send now stays off while Build’s input shows text.';
 const WRITER_BUSY_OFF = 'Send now stays off until Build is idle.';
 const RECENT_KEY_OFF = 'Send now stays off for 5 seconds after a key in Build’s tab.';
-const OFF_LINES = [DIALOG_OFF, DIALOG_KEY_OFF, BOX_TEXT_OFF, WRITER_BUSY_OFF, RECENT_KEY_OFF];
+const OFF_LINES = [DIALOG_OFF, DIALOG_CAUSE_OFF, BOX_TEXT_OFF, WRITER_BUSY_OFF, RECENT_KEY_OFF];
 
 /* The agent's row in the Inbox snapshot, at full watch unless a test says
    otherwise. */
@@ -283,13 +284,16 @@ describe('a hosted tab’s queue', () => {
     expect(bridge.act).toHaveBeenLastCalledWith({ action: 'send_now', id: OLDER });
   });
 
-  /* The key counter's dialog cause lasts until a confirmed submit, so once
-     no dialog shows, the line beside Send now says keys went to a dialog
-     rather than that one is open. While the screen shows the dialog, the
-     dialog's own lines stay. */
+  /* The key counter's dialog cause comes from a dialog the writer's hooks
+     opened, which holds until it closes, or from a key the counter
+     couldn't follow inside one, which holds until a confirmed submit. Where
+     the screen check saw no dialog, the line beside Send now says it stays
+     off until Cowork can follow the input again, rather than that a dialog
+     is open. While the screen shows the dialog, the dialog's own lines
+     stay. */
   it.each<[string, Partial<QueuedText>, string, string]>([
-    ['no dialog shows', { cause: 'dialog' }, HELD_LINE, DIALOG_KEY_OFF],
-    ['a menu shows', { cause: 'dialog', screen: 'menu' }, HELD_LINE, DIALOG_KEY_OFF],
+    ['no dialog shows', { cause: 'dialog' }, HELD_LINE, DIALOG_CAUSE_OFF],
+    ['a menu shows', { cause: 'dialog', screen: 'menu' }, HELD_LINE, DIALOG_CAUSE_OFF],
     ['the screen shows the dialog', { cause: 'dialog', screen: 'dialog' },
       'Waits until the dialog in Build’s tab closes. Answer or close it there, or Copy as Markdown.', DIALOG_OFF],
   ])('says why Send now is off beside it while the key counter holds the item for a dialog and %s', async (_name, more, line, offLine) => {

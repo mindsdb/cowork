@@ -1595,7 +1595,7 @@
       "dialog": "{agent} 탭의 대화 상자가 닫힐 때까지 기다립니다. 그곳에서 답하거나 닫거나 Markdown으로 복사하세요."
     },
     "sendNowOff": "권한 또는 신뢰 대화 상자가 열려 있는 동안에는 지금 보내기가 꺼져 있습니다.",
-    "sendNowOffDialogKey": "{agent}의 탭에서 키가 대화 상자로 간 뒤에는 그곳에서 메시지를 보낼 때까지 지금 보내기가 꺼져 있습니다.",
+    "sendNowOffDialogCause": "Cowork가 {agent}의 입력란을 다시 추적할 수 있을 때까지 지금 보내기가 꺼져 있습니다.",
     "sendNowOffReasons": {
       "box_text": "{agent}의 입력란에 텍스트가 있는 동안에는 지금 보내기가 꺼져 있습니다.",
       "writer_busy": "{agent}이(가) 유휴 상태가 될 때까지 지금 보내기가 꺼져 있습니다.",

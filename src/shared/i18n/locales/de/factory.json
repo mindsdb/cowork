@@ -1515,7 +1515,7 @@
       "unsent_text": "{agent} hat vielleicht Ihren nicht gesendeten Text oder ein offenes Menü: Trotzdem senden oder Als Markdown kopieren.",
       "input_not_clear": "In der Eingabe von {agent} steht ein Menü, ein Befehl oder eingefügter Text. Dies wird eingegeben, sobald sie frei ist, oder Als Markdown kopieren.",
       "input_not_clear_send_now": "Cowork kann nicht erkennen, was eine Taste in der Eingabe von {agent} hinterlassen hat. Ist die Eingabe leer, gibt Jetzt senden dies ein. Wenn nicht, verwenden Sie Als Markdown kopieren.",
-      "input_not_clear_held": "Cowork kann nicht nachverfolgen, was in der Eingabe von {agent} steht. Dies wird eingegeben, sobald Cowork sie wieder nachverfolgen kann, etwa nachdem Sie im Tab von {agent} eine Nachricht gesendet haben, oder verwenden Sie Als Markdown kopieren."
+      "input_not_clear_held": "Cowork kann nicht nachverfolgen, was in der Eingabe von {agent} steht. Dies wird eingegeben, sobald Cowork sie wieder nachverfolgen kann, etwa nachdem Sie im Tab von {agent} eine Nachricht gesendet haben. Oder verwenden Sie Als Markdown kopieren."
     },
     "watch": {
       "hooks": "Wartet, bis Cowork erkennt, wann {agent} Eingaben annimmt: {cause}. Starten Sie {agent} neu, sobald das behoben ist, oder wählen Sie Jetzt senden.",
@@ -1531,7 +1531,7 @@
       "dialog": "Wartet, bis der Dialog im Tab von {agent} geschlossen ist. Beantworten oder schließen Sie ihn dort, oder Als Markdown kopieren."
     },
     "sendNowOff": "„Jetzt senden“ bleibt aus, solange ein Berechtigungs- oder Vertrauensdialog offen ist.",
-    "sendNowOffDialogKey": "„Jetzt senden“ bleibt aus, nachdem eine Taste an einen Dialog im Tab von {agent} ging, bis Sie dort eine Nachricht senden.",
+    "sendNowOffDialogCause": "„Jetzt senden“ bleibt aus, bis Cowork die Eingabe von {agent} wieder nachverfolgen kann.",
     "sendNowOffReasons": {
       "box_text": "„Jetzt senden“ bleibt aus, solange in der Eingabe von {agent} Text steht.",
       "writer_busy": "„Jetzt senden“ bleibt aus, bis {agent} inaktiv ist.",

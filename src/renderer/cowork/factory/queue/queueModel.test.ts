@@ -7,7 +7,7 @@ import en from '../../../../shared/i18n/locales/en/factory.json';
 import { WATCH_CAUSES } from '../inbox/inboxModel';
 import {
   dialogHolds, FAILURE_LINES, INPUT_NOT_CLEAR_HELD_LINE, INPUT_NOT_CLEAR_SEND_NOW_LINE, isHoldReason, queueActions, queuedWords, REASON_LINES,
-  reasonLine, REFUSAL_LINES, RETURN_LINES, SCREEN_LINES, SEND_NOW_OFF_DIALOG_KEY_LINE, SEND_NOW_OFF_LINES, sendNowOffLine,
+  reasonLine, REFUSAL_LINES, RETURN_LINES, SCREEN_LINES, SEND_NOW_OFF_DIALOG_CAUSE_LINE, SEND_NOW_OFF_LINES, sendNowOffLine,
 } from './queueModel';
 
 /* Every cause of the key counter's holds, which the type keeps complete. */
@@ -73,8 +73,8 @@ describe('what a queued item offers', () => {
     }
   });
 
-  /* A hold for keys that went to a dialog that no longer shows says so in
-     its own line (sendNowOffLine). */
+  /* The key counter's `dialog` cause where the screen check saw no dialog
+     says why in its own line (sendNowOffLine). */
   it('says a dialog holds Send now for the user’s answer and a dialog the screen check saw, and for nothing else', () => {
     expect(dialogHolds('needs_you', null)).toBe(true);
     expect(dialogHolds('input_not_clear', 'dialog')).toBe(true);
@@ -168,9 +168,10 @@ describe('the queue’s words', () => {
   /* A held cause, a Codex tab's hold or a screen blocker keeps Send now off
      with the reason's own line, so no off line says what a check read. The
      dialog line stays only while the writer waits on the user's answer or
-     the screen shows a dialog; keys that went to a dialog that no longer
-     shows get their own off line. */
-  it('gives an off line only where the screen may answer for the hold, a dialog shows, or keys went to a dialog', () => {
+     the screen shows a dialog; the key counter's `dialog` cause with no
+     dialog on the screen, from a dialog the writer's hooks opened or a key
+     the counter couldn't follow inside one, gets its own off line. */
+  it('gives an off line only where the screen may answer for the hold, a dialog shows, or the key counter holds for a dialog', () => {
     for (const off of [...SEND_NOW_OFF, null]) {
       for (const cause of [...SEND_NOW_HELD_CAUSES.filter(held => held !== 'dialog'), null]) {
         expect(sendNowOffLine('input_not_clear', null, cause, off), `${String(cause)} ${String(off)}`).toBeNull();
@@ -182,8 +183,8 @@ describe('the queue’s words', () => {
       expect(sendNowOffLine('needs_you', null, 'dialog', off)).toBe('sendQueue.sendNowOff');
       expect(sendNowOffLine('input_not_clear', 'dialog', 'recalled', off)).toBe('sendQueue.sendNowOff');
       expect(sendNowOffLine('input_not_clear', 'dialog', 'dialog', off)).toBe('sendQueue.sendNowOff');
-      expect(sendNowOffLine('input_not_clear', null, 'dialog', off)).toBe(SEND_NOW_OFF_DIALOG_KEY_LINE);
-      expect(sendNowOffLine('input_not_clear', 'menu', 'dialog', off)).toBe(SEND_NOW_OFF_DIALOG_KEY_LINE);
+      expect(sendNowOffLine('input_not_clear', null, 'dialog', off)).toBe(SEND_NOW_OFF_DIALOG_CAUSE_LINE);
+      expect(sendNowOffLine('input_not_clear', 'menu', 'dialog', off)).toBe(SEND_NOW_OFF_DIALOG_CAUSE_LINE);
     }
     for (const cause of OVER_KEYS_CAUSES) expect(sendNowOffLine('input_not_clear', null, cause, null), cause).toBeNull();
   });
@@ -202,19 +203,20 @@ describe('the queue’s words', () => {
     expect(catalog.sendQueue.sendNowOffReasons.recent_key).not.toMatch(/\p{Nd}/u);
   });
 
-  /* The off line for keys that went to a dialog, and the held line, name
-     the agent and the buttons they speak of in the locale's own words. */
-  it.each(SUPPORTED_LOCALES)('names the agent, Send now and Copy as Markdown in the dialog key and held lines in %s', async locale => {
+  /* The off line for the key counter's `dialog` cause, and the held line,
+     name the agent and the buttons they speak of in the locale's own
+     words. */
+  it.each(SUPPORTED_LOCALES)('names the agent, Send now and Copy as Markdown in the dialog cause and held lines in %s', async locale => {
     const catalog = (await import(`../../../../shared/i18n/locales/${locale}/factory.json`)).default as typeof en;
-    const dialogKey = catalog.sendQueue.sendNowOffDialogKey;
-    expect(dialogKey).toContain('{agent}');
-    expect(dialogKey).toContain(catalog.sendQueue.actions.sendNow);
-    expect(dialogKey).not.toContain('—');
+    const dialogCause = catalog.sendQueue.sendNowOffDialogCause;
+    expect(dialogCause).toContain('{agent}');
+    expect(dialogCause).toContain(catalog.sendQueue.actions.sendNow);
+    expect(dialogCause).not.toContain('—');
     const held = catalog.sendQueue.reasons.input_not_clear_held;
     expect(held).toContain('{agent}');
     expect(held).toContain(catalog.sendQueue.actions.copyMarkdown);
     expect(held).not.toContain('—');
-    expect(typeof lookUp(SEND_NOW_OFF_DIALOG_KEY_LINE)).toBe('string');
+    expect(typeof lookUp(SEND_NOW_OFF_DIALOG_CAUSE_LINE)).toBe('string');
   });
 
   /* The line names the agent and the two buttons it offers in the locale's
