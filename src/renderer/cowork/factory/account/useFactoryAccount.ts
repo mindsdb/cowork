@@ -23,8 +23,10 @@ let stop: (() => void) | null = null;
 
 function publish(next: FactoryAccount): void {
   if (next === current) return;
+  const signedIn = current === 'signed_out' && next === 'signed_in';
   current = next;
   for (const reader of readers) reader();
+  if (signedIn) accessReturned();
 }
 
 /* Follows main while any reader is mounted. A push that lands before the
@@ -82,6 +84,36 @@ export function setFactoryServiceAnswering(next: boolean): void {
   if (next === serviceAnswering) return;
   serviceAnswering = next;
   for (const reader of serviceReaders) reader();
+  if (next) accessReturned();
+}
+
+/* How many times Factory's access came back: Cowork's service answering
+   after a gap, or main saying signed in after signed out. A sign-in does
+   both, since main restarts the service onto the account. A read that
+   failed meanwhile, such as a launch's checks or the Start box's picks,
+   reads again when the count moves; nothing else would, until the window
+   takes the focus. */
+let accessReturns = 0;
+const accessReaders = new Set<() => void>();
+
+function accessReturned(): void {
+  accessReturns += 1;
+  for (const reader of accessReaders) reader();
+}
+
+/** Calls `reader` each time Factory's access comes back. */
+export function subscribeFactoryAccessReturns(reader: () => void): () => void {
+  accessReaders.add(reader);
+  return () => { accessReaders.delete(reader); };
+}
+
+function accessReturnsSnapshot(): number {
+  return accessReturns;
+}
+
+/** The count of times Factory's access came back, for a read to key on. */
+export function useFactoryAccessReturns(): number {
+  return useSyncExternalStore(subscribeFactoryAccessReturns, accessReturnsSnapshot);
 }
 
 function subscribeService(reader: () => void): () => void {

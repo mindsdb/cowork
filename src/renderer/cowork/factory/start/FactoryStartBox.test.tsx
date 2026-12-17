@@ -222,6 +222,42 @@ describe('Factory Start', () => {
       expectTurnedOff(start());
     });
 
+    /* The read would be refused for the reason the line gives. */
+    it("reads no starting picks while signed out, so their failure never shows under the line, and reads them on the sign-in", async () => {
+      const account = fakeFactoryAccount('signed_out');
+      Object.assign(platformHost, account.host);
+      vi.mocked(readStartPrefill).mockClear().mockRejectedValue(new Error('signed_in_account_required'));
+      render(<FactorySignInProvider signIn={vi.fn()}><FactoryStartBox {...props} /></FactorySignInProvider>);
+      fireEvent.change(description(), { target: { value: 'Fix the export' } });
+      await choose('Small fix');
+      await waitFor(() => expect(signInLine()).toHaveTextContent(SIGN_IN_LINE + ' Sign in'));
+      await act(async () => {});
+      /* A read made before main answered, while the account was not known, stops once it says signed out. */
+      for (const [, , signal] of vi.mocked(readStartPrefill).mock.calls) expect(signal?.aborted).toBe(true);
+      expect(screen.queryByText(t('startBox.prefillUnavailable'), { exact: false })).toBeNull();
+
+      vi.mocked(readStartPrefill).mockResolvedValue(harnessDefault);
+      await act(async () => { account.push('signed_in'); });
+      await waitFor(() => expect(readStartPrefill).toHaveBeenCalled());
+      await waitFor(() => expectTurnedOn(start()));
+    });
+
+    /* A sign-in restarts Cowork's service, and a read meanwhile fails;
+       before, only Retry read again. */
+    it("reads the starting picks again once Cowork's service answers after a read failed while it didn't", async () => {
+      vi.mocked(readStartPrefill).mockResolvedValueOnce(harnessDefault).mockRejectedValueOnce(new Error('restarting')).mockResolvedValue(docsRow);
+      render(<FactoryStartBox {...props} />);
+      fireEvent.change(description(), { target: { value: 'Docs' } });
+      await choose('Docs');
+      expect(await screen.findByRole('alert')).toHaveTextContent(t('startBox.prefillUnavailable'));
+      const reads = vi.mocked(readStartPrefill).mock.calls.length;
+      act(() => setFactoryServiceAnswering(false));
+      act(() => setFactoryServiceAnswering(true));
+      await waitFor(() => expectTurnedOn(start()));
+      expect(vi.mocked(readStartPrefill).mock.calls.length).toBe(reads + 1);
+      expect(screen.queryByText(t('startBox.prefillUnavailable'), { exact: false })).toBeNull();
+    });
+
     it.each([['signed in', 'signed_in' as const], ['not known yet', null]])('offers no Sign in while the account is %s', async (_case, state) => {
       Object.assign(platformHost, fakeFactoryAccount(state).host);
       render(<FactorySignInProvider signIn={vi.fn()}><FactoryStartBox {...props} /></FactorySignInProvider>);

@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FactoryAccountState } from '../../../../shared/factory-account';
 import { host } from '../../../platform/host';
 import { fakeFactoryAccount } from '../../../../../tests/helpers/factoryAccount';
-import { factoryFooterReconnecting, factorySignedOut, setFactoryServiceAnswering, useFactoryAccount, useFactorySignedOut,
-  type FactoryAccount } from './useFactoryAccount';
+import { factoryFooterReconnecting, factorySignedOut, setFactoryServiceAnswering, useFactoryAccessReturns, useFactoryAccount,
+  useFactorySignedOut, type FactoryAccount } from './useFactoryAccount';
 import { FactorySignInProvider, SignedOutInboxLine, SignInLine } from './FactorySignIn';
 
 const { diagnostic } = vi.hoisted(() => ({ diagnostic: vi.fn() }));
@@ -72,6 +72,46 @@ describe("the window's Factory account state", () => {
     expect(shown()).toBe('unknown');
     expect(await screen.findByText('signed_out')).toBeTruthy();
     expect(account.host.getFactoryAccountState).toHaveBeenCalledTimes(2);
+  });
+});
+
+/* A read that failed while access was gone reads again on this count
+   (useHostedPreflight, useStartPrefill). */
+describe("the count of Factory's access coming back", () => {
+  function Returns() {
+    return <><p data-testid="account">{useFactoryAccount()}</p><p data-testid="returns">{useFactoryAccessReturns()}</p></>;
+  }
+  const returns = () => Number(screen.getByTestId('returns').textContent);
+
+  it("moves when Cowork's service answers after a gap and when main says signed in after signed out, and at nothing else", async () => {
+    const account = fakeFactoryAccount('signed_in');
+    Object.assign(host, account.host);
+    render(<Returns />);
+    expect(await screen.findByText('signed_in')).toBeTruthy();
+    const start = returns();
+
+    act(() => setFactoryServiceAnswering(true));
+    act(() => account.push('signed_in'));
+    expect(returns()).toBe(start);
+
+    act(() => setFactoryServiceAnswering(false));
+    expect(returns()).toBe(start);
+    act(() => setFactoryServiceAnswering(true));
+    expect(returns()).toBe(start + 1);
+
+    act(() => account.push('signed_out'));
+    expect(returns()).toBe(start + 1);
+    act(() => account.push('signed_in'));
+    expect(returns()).toBe(start + 2);
+  });
+
+  it('stays put when main first answers signed in, after not known yet', async () => {
+    const account = fakeFactoryAccount('signed_in');
+    Object.assign(host, account.host);
+    render(<Returns />);
+    const start = returns();
+    expect(await screen.findByText('signed_in')).toBeTruthy();
+    expect(returns()).toBe(start);
   });
 });
 

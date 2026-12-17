@@ -577,8 +577,10 @@ function StartDraftForm({
   const manualOpening = draft.manualOpening && available(draft.manualOpening.prefill.harness) ? draft.manualOpening : null;
   /* The read runs after an edit of the picks too: for the kind's mode, as
      the edited picks stay and the Mode pill follows a kind picked after
-     them, and for a suggestion, which lays its picks over the kind's row. */
-  const resolution = useStartPrefill((claude || engine) && !draft.request ? project?.id ?? null : null, draftKind, harness,
+     them, and for a suggestion, which lays its picks over the kind's row.
+     Signed out, the read would be refused for the reason the sign-in line
+     gives, so it waits for the sign-in. */
+  const resolution = useStartPrefill((claude || engine) && !draft.request && !signedOut ? project?.id ?? null : null, draftKind, harness,
     engine && !claude);
   const draftOpening = suggestion ? resolution.opening : manualOpening ?? resolution.opening;
   /* The work item a sent request made, as the Inbox's snapshot holds it. */
