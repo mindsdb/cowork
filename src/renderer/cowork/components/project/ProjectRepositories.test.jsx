@@ -717,7 +717,7 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
       vi.mocked(host.pickCodeFolder).mockResolvedValueOnce({ ok: true, path: '/work/elsewhere' });
       await user.click(within(dialog).getByRole('button', { name: 'Change folder… · Library folder' }));
       expect(await within(dialog).findByText('/work/elsewhere')).toBeVisible();
-      expect(within(dialog).getByRole('button', { name: 'Save changes' })).toBeEnabled();
+      await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Save changes' })).toBeEnabled());
     });
 
     it('turns Save changes back on when the dialog closes, which drops the pick, and opens again', async () => {
@@ -729,7 +729,7 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
       const again = await openDialog(user);
       expect(await within(again).findByRole('button', { name: 'Change folder… · Library folder' })).toBeVisible();
       expect(within(again).queryByText(OVERLAP)).toBeNull();
-      expect(within(again).getByRole('button', { name: 'Save changes' })).toBeEnabled();
+      await waitFor(() => expect(within(again).getByRole('button', { name: 'Save changes' })).toBeEnabled());
     });
 
     it("turns Save changes back on when the project's repositories change in the dialog, so the change can be saved", async () => {
