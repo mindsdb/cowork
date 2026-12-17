@@ -8005,6 +8005,7 @@ function AppCore() {
             onSend={handleSendInTask}
             onSwitchToAirAndResend={airAvailableForSwitch ? handleSwitchToAirAndResend : undefined}
             onScheduleFromChat={openScheduleFromChat}
+            schedules={scheduled}
             onOpenSettings={(section) => openSettings(section)}
             modelLabels={settings.modelLabels}
             codingModelDefault={settings.codingModel}

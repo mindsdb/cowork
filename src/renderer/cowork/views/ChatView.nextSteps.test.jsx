@@ -144,4 +144,26 @@ describe('next steps under an answer', () => {
     expect(form.prompt).toContain('Make a report like this one about bitcoin');
     expect(form.prompt).not.toContain(prompt);
   });
+
+  it('reads as scheduled on a later visit while an active schedule updates the report', () => {
+    const prompt = TASK_MODES.find((m) => m.id === 'reports').arrivals.automate.sample.prompt;
+    const task = taskWith([
+      { id: 'u1', role: 'user', content: prompt },
+      { id: 'a1', role: 'assistant', content: 'Done.', steps: [{ id: 's1', badge: 'Artifact', label: 'Euro', data: { id: 'x', title: 'Euro', slug: 'euro', type: 'html-app' } }] },
+    ]);
+    const onScheduleFromChat = vi.fn();
+    const view = (schedules) => <ChatView task={task} onSend={vi.fn()} onScheduleFromChat={onScheduleFromChat} schedules={schedules} />;
+    const offer = () => screen.queryByRole('button', { name: 'Keep it updated every Monday' });
+    const { rerender } = render(view([]));
+    fireEvent.click(offer());
+    const saved = { id: 's', state: 'active', prompt: onScheduleFromChat.mock.calls[0][0].prompt };
+
+    rerender(view([saved]));
+    expect(offer()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Scheduled ✓' })).toBeDisabled();
+    rerender(view([{ ...saved, state: 'paused' }]));
+    expect(offer()).not.toBeNull();
+    rerender(view([{ ...saved, prompt: saved.prompt.replace('(slug: euro)', '(slug: euro-2)') }]));
+    expect(offer()).not.toBeNull();
+  });
 });

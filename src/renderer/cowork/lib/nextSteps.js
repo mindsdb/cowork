@@ -279,6 +279,11 @@ export function refreshScheduleFor({ refreshRequests = [], answer = null } = {})
   return { slug: made.slug, form };
 }
 
+/** Whether an active schedule already updates the report, by the slug its message names. */
+export function isReportScheduled(schedules, slug) {
+  return !!slug && (schedules || []).some((s) => s?.state === 'active' && (s.prompt || '').includes(`(slug: ${slug})`));
+}
+
 /** The text a schedule made from this turn runs: the message it answered. */
 export function scheduledPromptFor(userMessage) {
   return messageText(userMessage?.content).trim();

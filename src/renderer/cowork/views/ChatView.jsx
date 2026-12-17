@@ -127,7 +127,7 @@ import { TurnActions } from '../components/chat/TurnActions';
 import { ServedModelLabel } from '../components/chat/ServedModelLabel';
 import { NextSteps } from '../components/chat/NextSteps';
 import { getDraft } from '../lib/draftStore';
-import { NEXT_STEP, nextStepsFor, offersNextSteps, refreshRequestsOf, refreshScheduleFor, scheduledPromptFor } from '../lib/nextSteps';
+import { isReportScheduled, NEXT_STEP, nextStepsFor, offersNextSteps, refreshRequestsOf, refreshScheduleFor, scheduledPromptFor } from '../lib/nextSteps';
 import { shownStopReason } from '../lib/stopReasons';
 import { UserTurn } from '../components/chat/UserTurn';
 import i18n, { currentLocale, useTranslation } from '../../lib/i18n';
@@ -2776,6 +2776,7 @@ export default function ChatView({
   // in with the message a finished answer replied to; a save marks that
   // answer scheduled (lib/scheduledAnswers). Without it, no schedule step.
   onScheduleFromChat = null,
+  schedules = null,
   // Pending composer redirects from App.jsx, keyed by conversation id:
   // {[taskId]: {text, attachments, bump}}. A question appeared while messages
   // were queued for that task, so their text and files are handed back to its
@@ -4774,6 +4775,7 @@ export default function ChatView({
                       <NextSteps
                         answerKey={answerKey}
                         scheduleKey={scheduleKey}
+                        alreadyScheduled={!!refresh && isReportScheduled(schedules, refresh.slug)}
                         resultKind={resultKind}
                         steps={steps}
                         onSend={onSend}

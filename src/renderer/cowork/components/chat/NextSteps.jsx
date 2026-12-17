@@ -34,7 +34,7 @@ const SCHEDULE_STEPS = new Set([NEXT_STEP.SCHEDULE, NEXT_STEP.KEEP_UPDATED]);
  * a schedule step opens the schedule form, another topic starts a message in
  * the box for the person to finish, and the rest send at once.
  */
-export function NextSteps({ answerKey, scheduleKey = answerKey, resultKind, steps, onSend, onSchedule, onCompose }) {
+export function NextSteps({ answerKey, scheduleKey = answerKey, alreadyScheduled = false, resultKind, steps, onSend, onSchedule, onCompose }) {
   const { t } = useTranslation('chat');
   const fileInputRef = useRef(null);
   const pendingStepRef = useRef(null);
@@ -48,11 +48,13 @@ export function NextSteps({ answerKey, scheduleKey = answerKey, resultKind, step
   // Once a schedule is saved from this answer, its step reads as done, so a
   // second click can't make a duplicate. `scheduleKey` widens that to a report
   // later answers change: one schedule keeps it current for all of them.
-  const scheduled = useSyncExternalStore(
+  // That lasts until a reload; `alreadyScheduled` is the person's own list.
+  const savedHere = useSyncExternalStore(
     subscribeScheduledAnswers,
     () => isAnswerScheduled(scheduleKey),
     () => false,
   );
+  const scheduled = savedHere || alreadyScheduled;
 
   useEffect(() => {
     trackNextStepsShown(answerKey, { resultKind, steps });
