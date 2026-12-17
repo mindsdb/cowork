@@ -56,6 +56,7 @@ import {
 import { listKindPicks } from '../../factory/workPicks/api';
 import { FACTORY_API_MARKERS, fetchFactoryVersion } from '../../factory/factoryVersion';
 import { saveSharedContext } from '../../factory/projectSettings/sharedContext';
+import { LibraryFolderError, planLibraryFolder } from '../../factory/projectSettings/libraryFolder';
 
 /* What a sidecar that predates API markers answers: its integer version. */
 const olderSidecar = (version) => ({ kind: 'version', version, markers: null, branch: null, commit: null });
@@ -670,6 +671,84 @@ describe('ProjectRepositories', { timeout: 20_000 }, () => {
     } finally {
       fetchSpy.mockRestore();
     }
+  });
+
+  /* Save changes stays off while the Library folder row shows an overlap
+     refusal for its pick, and turns back on with a change that may clear
+     it. */
+  describe('while the Library folder row shows an overlap refusal', () => {
+    const OVERLAP = 'This folder overlaps /work/docs, one of this project’s repositories with no remote, where its agents edit files '
+      + 'without asking. Remove it from this project’s repositories in this dialog, or pick a folder outside it.';
+    const overlap = {
+      error: 'library_folder_project_folder', project_name: 'alpha', folder: '/work/docs', folder_kind: 'repository', this_project: true,
+    };
+    beforeEach(() => {
+      listKindPicks.mockResolvedValue([]);
+      stored = [repository('api', { local_path: '/work/api' }), repository('docs', { source_url: null, local_path: '/work/docs' })];
+      const extraRoute = 'http://sidecar.test' + FACTORY_PROJECT_EXTRA_FOLDERS_PATH.replace('{project_id}', project.id);
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+        if (String(input) !== extraRoute) throw new Error(`Unexpected ${input}`);
+        return Response.json({ project_id: project.id, folders: [] });
+      });
+      return () => {
+        fetchSpy.mockRestore();
+        vi.mocked(planLibraryFolder).mockReset().mockResolvedValue({ project_page_files: [] });
+      };
+    });
+
+    /* Opens the dialog, picks a folder inside the repository at /work/docs
+       and asks to save it, which the plan refuses with `refusal`. */
+    async function refuse(user, refusal, line) {
+      vi.mocked(planLibraryFolder).mockRejectedValueOnce(new LibraryFolderError({ kind: 'refused', refusal }));
+      vi.mocked(host.pickCodeFolder).mockResolvedValueOnce({ ok: true, path: '/work/docs/notes' });
+      render(<ProjectRepositories project={project} connections={[]} onOpenProjectKinds={vi.fn()} />);
+      const dialog = await openDialog(user);
+      await user.click(await within(dialog).findByRole('button', { name: 'Change folder… · Library folder' }));
+      expect(within(dialog).getByRole('button', { name: 'Save changes' })).toBeEnabled();
+      await user.click(within(dialog).getByRole('button', { name: 'Save folder… · Library folder' }));
+      expect(await within(dialog).findByText(line)).toBeVisible();
+      return dialog;
+    }
+
+    it('turns Save changes off, and back on when another folder is picked', async () => {
+      const user = userEvent.setup({ delay: null });
+      const dialog = await refuse(user, overlap, OVERLAP);
+      await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Save changes' })).toBeDisabled());
+      vi.mocked(host.pickCodeFolder).mockResolvedValueOnce({ ok: true, path: '/work/elsewhere' });
+      await user.click(within(dialog).getByRole('button', { name: 'Change folder… · Library folder' }));
+      expect(await within(dialog).findByText('/work/elsewhere')).toBeVisible();
+      expect(within(dialog).getByRole('button', { name: 'Save changes' })).toBeEnabled();
+    });
+
+    it('turns Save changes back on when the dialog closes, which drops the pick, and opens again', async () => {
+      const user = userEvent.setup({ delay: null });
+      const dialog = await refuse(user, overlap, OVERLAP);
+      await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Save changes' })).toBeDisabled());
+      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      const again = await openDialog(user);
+      expect(await within(again).findByRole('button', { name: 'Change folder… · Library folder' })).toBeVisible();
+      expect(within(again).queryByText(OVERLAP)).toBeNull();
+      expect(within(again).getByRole('button', { name: 'Save changes' })).toBeEnabled();
+    });
+
+    it("turns Save changes back on when the project's repositories change in the dialog, so the change can be saved", async () => {
+      const user = userEvent.setup({ delay: null });
+      const dialog = await refuse(user, overlap, OVERLAP);
+      await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Save changes' })).toBeDisabled());
+      await user.click(within(dialog).getByRole('button', { name: 'Remove docs' }));
+      expect(within(dialog).getByRole('button', { name: 'Save changes' })).toBeEnabled();
+      expect(within(dialog).getByText(OVERLAP), 'the row keeps its line until the next Save folder…').toBeVisible();
+    });
+
+    it('leaves Save changes on for a refusal that is not an overlap', async () => {
+      const user = userEvent.setup({ delay: null });
+      const dialog = await refuse(user, { error: 'library_folder_unreadable' },
+        'Cowork can’t open this folder. Check that Cowork may read it, or pick another folder.');
+      /* Lets the row's report reach the dialog, as an overlap's does. */
+      await act(async () => {});
+      expect(within(dialog).getByRole('button', { name: 'Save changes' })).toBeEnabled();
+    });
   });
 
   it('holds Cancel, Escape and the kinds editor while a clone runs, and lets them go once it lands', async () => {

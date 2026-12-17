@@ -821,8 +821,16 @@
         "worktreesFolder": "Factory guarda árboles de trabajo en esta carpeta, en una carpeta dentro de ella o en una carpeta que la contiene. Elige otra carpeta.",
         "memoryFolder": "La carpeta de memoria o la carpeta de configuración de Claude Code es esta carpeta, una carpeta dentro de ella o una carpeta que la contiene, y los agentes guardan allí archivos sin preguntar. Elige otra carpeta.",
         "agentConfig": "La carpeta de configuración de otro agente o herramienta es esta carpeta, una carpeta dentro de ella o una carpeta que la contiene, y editar páginas aquí cambiaría esa configuración. Elige otra carpeta.",
-        "projectFolder": "Los agentes de {project} editan los archivos de esta carpeta sin preguntar. Elige una carpeta fuera de la carpeta propia de cualquier proyecto, de las carpetas que incluye, de sus repositorios sin remoto y de las carpetas adicionales de otros proyectos.",
-        "inUse": "Otro proyecto, {project}, usa esta carpeta, una carpeta dentro de ella o una carpeta que la contiene. Elige otra carpeta.",
+        "clash": {
+          "thisLocation": "Esta carpeta se superpone con {folder}, la carpeta propia de este proyecto (su ubicación), donde sus agentes editan archivos sin preguntar. Elige una carpeta fuera de ella, o mueve los chats de este proyecto a un proyecto nuevo con «Mover a un proyecto» y «Mover todo», y luego elimina este proyecto.",
+          "thisListed": "Esta carpeta se superpone con {folder}, una carpeta que incluye este proyecto, donde sus agentes editan archivos sin preguntar. Quítala de las carpetas de este proyecto en este cuadro de diálogo, o elige una carpeta fuera de ella.",
+          "thisRepository": "Esta carpeta se superpone con {folder}, uno de los repositorios sin remoto de este proyecto, donde sus agentes editan archivos sin preguntar. Quítalo de los repositorios de este proyecto en este cuadro de diálogo, o elige una carpeta fuera de él.",
+          "otherLocation": "Esta carpeta se superpone con {folder}, la ubicación de {project}, cuyos agentes editan archivos allí sin preguntar. Elige una carpeta fuera de ella.",
+          "otherListed": "Esta carpeta se superpone con {folder}, una carpeta que incluye {project}, cuyos agentes editan archivos allí sin preguntar. Quítala de las carpetas de {project} en su Configuración del proyecto, o elige una carpeta fuera de ella.",
+          "otherRepository": "Esta carpeta se superpone con {folder}, un repositorio sin remoto de {project}, cuyos agentes editan archivos allí sin preguntar. Quítalo de los repositorios de {project} en su Configuración del proyecto, o elige una carpeta fuera de él.",
+          "otherExtra": "Esta carpeta se superpone con {folder}, una carpeta adicional de {project}, cuyos agentes leen y escriben allí sin preguntar. Quítala de las Carpetas adicionales de {project} en su Configuración del proyecto, o elige una carpeta fuera de ella."
+        },
+        "inUse": "Esta carpeta se superpone con {folder}, la carpeta de la biblioteca de {project}. Una carpeta de la biblioteca no puede cambiar, así que elige otra carpeta.",
         "tooLarge": "Con las páginas anteriores del proyecto, esta carpeta tendría más de {limit, number} archivos Markdown. Elige una carpeta más pequeña, como las notas de un proyecto.",
         "fileExists": "Esta carpeta ya contiene {path}, donde Cowork copiaría una página anterior. Mueve ese archivo o elige otra carpeta.",
         "alreadySet": "Este proyecto ya tiene una carpeta de la biblioteca.",

@@ -5,9 +5,11 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type MutableRefObj
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { factoryLaunch, host } from '../../../platform/host';
 import {
-  LIBRARY_MAX_BODY_BYTES, type LibraryFolderLimit, type LibraryFolderRefused, type ProjectLibraryFolder,
+  LIBRARY_MAX_BODY_BYTES, type LibraryFolderClashRefused, type LibraryFolderLimit, type LibraryFolderRefused,
+  type ProjectLibraryFolder,
   type ProjectLibraryFolderListing, type ProjectPageFileOffer,
 } from '../../../../shared/factory-contract';
+import type { Translate } from '../../../../shared/i18n/translate';
 import Button from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { displayFolder } from '../../terminal/userTerminalLabels';
@@ -46,6 +48,24 @@ type Skipped = Pick<ProjectLibraryFolderListing, 'unlisted_files' | 'unread_fold
    and calls this, and the row asks for its own Save or a discard. */
 export type PendingLibraryFolder = MutableRefObject<(() => void) | null>;
 
+/* For a dialog that hosts the row: whether the row shows an overlap refusal
+   for its picked folder, which keeps the dialog's Save changes off, and the
+   callback the row reports it through. A change to the dialog's own folders
+   or repositories (`resources`) turns Save changes back on, since that change
+   may clear the overlap and only Save changes saves it. */
+export function useLibraryFolderOverlap(resources: unknown): {
+  overlapRefused: boolean;
+  onOverlapRefused: (refused: boolean) => void;
+} {
+  const [overlapRefused, setOverlapRefused] = useState(false);
+  const [refusedWith, setRefusedWith] = useState(resources);
+  if (refusedWith !== resources) {
+    setRefusedWith(resources);
+    setOverlapRefused(false);
+  }
+  return { overlapRefused, onOverlapRefused: setOverlapRefused };
+}
+
 const LINE = 'm-0 mt-1 text-xs text-ink-3';
 const ICON_LINE = 'm-0 mt-1 flex items-start gap-1.5 text-xs';
 /* The type of a repository's path in the Repositories list
@@ -68,7 +88,29 @@ function FolderLine({ folder }: { folder: string | null }) {
   </p>;
 }
 
-function refusalText({ t, refusal }: { t: TFunction; refusal: LibraryFolderRefused }): string {
+/* An overlap refusal's line, which names the folder the pick overlaps, whose
+   folder it is, and what the person can change to save a folder. */
+function clashText({ t, refusal }: { t: Translate; refusal: LibraryFolderClashRefused }): string {
+  const vars = { folder: displayFolder(refusal.folder, host.homeDir), project: refusal.project_name };
+  if (refusal.error === 'library_folder_in_use') return t('projectSettings.libraryFolder.refusals.inUse', vars);
+  if (refusal.this_project) {
+    switch (refusal.folder_kind) {
+      case 'location': return t('projectSettings.libraryFolder.refusals.clash.thisLocation', vars);
+      case 'listed': return t('projectSettings.libraryFolder.refusals.clash.thisListed', vars);
+      case 'repository': return t('projectSettings.libraryFolder.refusals.clash.thisRepository', vars);
+    }
+  }
+  switch (refusal.folder_kind) {
+    case 'location': return t('projectSettings.libraryFolder.refusals.clash.otherLocation', vars);
+    case 'listed': return t('projectSettings.libraryFolder.refusals.clash.otherListed', vars);
+    case 'repository': return t('projectSettings.libraryFolder.refusals.clash.otherRepository', vars);
+    case 'extra': return t('projectSettings.libraryFolder.refusals.clash.otherExtra', vars);
+  }
+}
+
+/* A refused Save's line under the row. Exported for the contract's test,
+   which reads each overlap refusal the sidecar sends through it. */
+export function refusalText({ t, refusal }: { t: Translate; refusal: LibraryFolderRefused }): string {
   switch (refusal.error) {
     case 'library_folder_not_found': return t('projectSettings.libraryFolder.refusals.notFound');
     case 'library_folder_link': return t('projectSettings.libraryFolder.refusals.link');
@@ -77,8 +119,8 @@ function refusalText({ t, refusal }: { t: TFunction; refusal: LibraryFolderRefus
     case 'library_folder_memory_folder': return t('projectSettings.libraryFolder.refusals.memoryFolder');
     case 'library_folder_agent_config': return t('projectSettings.libraryFolder.refusals.agentConfig');
     case 'library_folder_project_folder':
-      return t('projectSettings.libraryFolder.refusals.projectFolder', { project: refusal.project_name });
-    case 'library_folder_in_use': return t('projectSettings.libraryFolder.refusals.inUse', { project: refusal.project_name });
+    case 'library_folder_in_use':
+      return clashText({ t, refusal });
     case 'library_folder_too_large': return t('projectSettings.libraryFolder.refusals.tooLarge', { limit: refusal.limit });
     case 'library_folder_file_exists':
       return t('projectSettings.libraryFolder.refusals.fileExists', { path: shortPagePath(refusal.path) });
@@ -209,7 +251,11 @@ function ProblemLine({ id, problem }: { id: string; problem: Problem }) {
  * the files the person chose to make, and the saved row names each one. A
  * plan refused or failed reads as a Save's would. Once saved, the folder can't change here,
  * and Look for new files lists it again and says how many files it listed. A refusal keeps the
- * picked folder, says why on the row, and leaves Save on. A refusal because
+ * picked folder, says why on the row, and leaves Save folder… on. An overlap
+ * refusal, library_folder_project_folder or library_folder_in_use, also turns
+ * the dialog's Save changes off (onOverlapRefused) until the person picks
+ * another folder, the pick drops, or they change this project's folders or
+ * repositories in the dialog (useLibraryFolderOverlap). A refusal because
  * the project already has a folder instead drops the pick, reads the setting
  * again, and shows that folder with the refusal's line. Save and Look for
  * new files keep focus while they run. When the control that holds focus
@@ -221,12 +267,15 @@ function ProblemLine({ id, problem }: { id: string; problem: Problem }) {
  * couldn't read says how many. While a picked folder is unsaved, the
  * dialog's own Save changes leaves it to this row (pendingRef).
  */
-export function FactoryProjectLibraryFolderRow({ projectId, projectName, disabled, pendingRef }: {
+export function FactoryProjectLibraryFolderRow({ projectId, projectName, disabled, pendingRef, onOverlapRefused }: {
   projectId: string;
   /* The project's name, for the dialog's line on a page that stays. */
   projectName: string;
   disabled?: boolean;
   pendingRef?: PendingLibraryFolder;
+  /* Called with true when the row shows an overlap refusal for its picked
+     folder, and with false when it stops or the row unmounts. */
+  onOverlapRefused?: (refused: boolean) => void;
 }) {
   const { t } = useTranslation('factory');
   const [loaded, setLoaded] = useState<Loaded>({ kind: 'loading' });
@@ -283,6 +332,14 @@ export function FactoryProjectLibraryFolderRow({ projectId, projectName, disable
     pendingRef.current = picked === null ? null : () => setUnsavedAsks((asks) => asks + 1);
     return () => { pendingRef.current = null; };
   }, [pendingRef, picked]);
+
+  const overlapRefused = picked !== null && problem?.action === 'save' && problem.failure.kind === 'refused'
+    && (problem.failure.refusal.error === 'library_folder_project_folder' || problem.failure.refusal.error === 'library_folder_in_use');
+  useEffect(() => {
+    if (!overlapRefused || !onOverlapRefused) return undefined;
+    onOverlapRefused(true);
+    return () => onOverlapRefused(false);
+  }, [overlapRefused, onOverlapRefused]);
 
   useLayoutEffect(() => {
     if (loaded.kind === 'loading' || !refocus.current) return;
