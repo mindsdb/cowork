@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { openDetails } from '../asks/askRowsTesting';
+import { namedBy, openDetails } from '../asks/askRowsTesting';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -2947,6 +2947,46 @@ describe("the coordinators' requests", () => {
     }
     await userEvent.click(replace.getByRole('button', { name: 'Replace' }));
     expect(lifecycle).not.toHaveBeenCalled();
+  });
+
+  /* WorkItemsList.css gives the AskRow's supplement a cell of the request's
+     row by this nesting (inboxLayout.test.ts). Each request draws in a list
+     of its own, so its line links to no other row. */
+  it("draws a held permission's line in its row's supplement, a part of the request's AskRow", async () => {
+    state = snapshot({ sessions: [coordinator('coord-1')], open_asks: [
+      permission('perm-a', 'touch a.txt', { opened_seq: 40, opened_at: minutesAgo(5) }),
+      permission('perm-b', 'touch b.txt', { opened_seq: 41, opened_at: minutesAgo(3), queue_blocked: true, queue_blocked_by: 'perm-a' })] });
+    render(<Window />);
+    await openStream();
+    const held = await findRequestRow(/touch b\.txt/);
+    const line = held.querySelector<HTMLElement>('.factory-ask-row > .factory-ask-row__supplement > .factory-ask-row__held')!;
+    expect(line).toHaveTextContent(/earlier ask first\.$/);
+    expect(within(line).queryByRole('button')).toBeNull();
+    expect(within(held).getByRole('button', { name: 'Allow once' })).toBeDisabled();
+    expect(requestRow(/touch a\.txt/).querySelector('.factory-ask-row__supplement')).toBeNull();
+  });
+
+  /* The request's line wraps, and Chromium still names an element from a
+     path drawn in parts with a space before the words after it,
+     "…/alpha/SKILL.md ?" (measured in headless Chromium). So the request's
+     row and its Details take their names from the line's words in one run,
+     as a row of open asks does (askRows.test.tsx). */
+  it("names a request about one path, and its Details, by the line's words in one run", async () => {
+    const path = '/Users/x/.claude/skills/alpha/SKILL.md';
+    state = snapshot({ sessions: [coordinator('coord-1')], open_asks: [permission('perm-read', '', { source: 'hook', summary: 'Read',
+      grant: { type: 'other', tool_name: 'Read', command: null, paths: [path], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } })] });
+    render(<Window />);
+    await openStream();
+    const row = (await findRequestRow(`Use Read on ${path}?`)).querySelector<HTMLElement>('.factory-ask-row')!;
+    const line = row.querySelector<HTMLElement>('.factory-ask-row__text')!;
+    expect(line.querySelector('.factory-ask-path__tail')).toHaveTextContent('SKILL.md');
+    const details = within(row).getByRole('button', { name: /^Details / });
+    for (const [named, name] of [[row, `Permission Use Read on ${path}?`], [details, `Details Permission Use Read on ${path}?`]] as const) {
+      const parts = namedBy(named);
+      expect(parts.map(part => part.textContent).join(' ')).toBe(name);
+      expect(parts.filter(part => part.querySelector('.factory-ask-path') || part.contains(line))).toEqual([]);
+    }
+    expect(namedBy(row).at(-1)!.hidden).toBe(true);
   });
 
   it("holds the coordinators' requests while the pointer is over the list: an arrival waits, one that closed keeps its place with its buttons off, and the other row's Allow once stays put", async () => {

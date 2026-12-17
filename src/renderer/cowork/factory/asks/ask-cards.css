@@ -733,6 +733,58 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
   font: 11.5px var(--font-mono, ui-monospace, monospace);
 }
 .factory-ask-row[data-tone="error"] .factory-ask-row__text { color: var(--danger-text); }
+/* A permission's line that names a path (pathParts): a cut takes the path's
+   head first, with …, and keeps its tail, the part that tells the row from
+   its agent's other asks. The line lays its words and the path's two parts
+   out in one row, whose words keep their spaces at each end. The code's own
+   box draws nothing: each part draws its side of it, and holds its words in
+   a box that hides, with …, what the part has no room for.
+
+   The line's room goes to the tail first, then to the words after the path,
+   and to the head last:
+   - The tail starts whole, and it is the one part of the line that
+     shrinks. So it gives way only in a line narrower than the line's words,
+     the head's least width and the tail together, and it then ends in … at
+     the line's edge. Its end padding is a spacer that the tail's spare room
+     fills, so the padding goes before the tail's words do.
+   - The words after the path, "?" or more in other languages, start with no
+     width and take the line's spare room up to their own length. They grow
+     99999 times as fast as the head, so the head takes less than a 64th of
+     a pixel of that room before they show whole.
+   - The head starts at its least width, a character and its …, so a cut
+     path never reads as a whole one, and grows up to its whole length. It
+     is a grid, whose least width is that of the box inside it, where a
+     block's would be its words' whole length.
+
+   So the line's own least width (min-content) is its words, the head's
+   least width and the whole tail, which a row of open asks takes as the
+   line's basis below. The line's rule weighs one class, so the Inbox's
+   request rows keep their own line, which wraps, and the parts run inline
+   there (WorkItemsList.css). */
+.factory-ask-row__text:where(:has(> .factory-ask-path)) { display: flex; align-items: baseline; white-space: pre; }
+.factory-ask-row__text code.factory-ask-path { display: contents; }
+.factory-ask-path > span { background: var(--surface-2); }
+.factory-ask-path > span > span { overflow: hidden; text-overflow: ellipsis; }
+.factory-ask-path__head { display: grid; flex: 1 0 min-content; max-width: max-content; border-radius: 4px 0 0 4px; }
+.factory-ask-path__head > span { min-width: calc(2ch + 4px); padding-inline-start: 4px; }
+.factory-ask-path__tail { display: flex; min-width: 0; border-radius: 0 4px 4px 0; }
+.factory-ask-path__tail::after { content: ''; flex: 1 0 0; width: 4px; max-width: 4px; }
+.factory-ask-path__tail:only-child { padding-inline-start: 4px; border-radius: 4px; }
+.factory-ask-after-path { flex: 99999 0 0; max-width: max-content; overflow: hidden; }
+/* In the rows of open asks, a path's line asks its row for its least width,
+   its words and the path's, where another line asks for 80px. The row then
+   moves the buttons to their own line, and then the line to its own, before
+   it cuts the tail. The width is the line's basis and no floor: a line with
+   a tail longer than the row still ends at the row's edge, where its tail
+   ends in …, and a floor would scroll the list sideways. In a narrow pane a tagged row's line and
+   one beside a state ask for lesser widths, and a path's line takes none of
+   them: each of those rules has its like here, after it. A plan's row draws
+   no path, so its rule has none. */
+:where(.factory-ask-rows) .factory-ask-row__text:where(:has(> .factory-ask-path)) { flex-basis: min-content; }
+@container factory-ask-rows (max-width: 639px) {
+  .factory-ask-row[data-tagged] .factory-ask-row__text:where(:has(> .factory-ask-path)),
+  .factory-ask-row:has(> .factory-ask-row__state) .factory-ask-row__text:where(:has(> .factory-ask-path)) { flex-basis: min-content; }
+}
 .factory-ask-row .btn { flex: none; }
 .factory-ask-row__off, .factory-ask-row__state {
   display: inline-flex;
@@ -763,16 +815,17 @@ body:not([data-theme="dark"]) .factory-ask__plan-input-state:not([data-over]) { 
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* The note that names an earlier ask links to that ask's row. */
-button.factory-ask-row__note {
-  border: 0;
-  padding: 0;
-  background: none;
-  font-family: inherit;
-  text-decoration: underline;
-  cursor: pointer;
+/* A held row's line under the row, which says to answer the earlier ask
+   first and links to that ask's row. It starts under the row's kind, as a
+   description on its own line does, and wraps rather than cut. */
+.factory-ask-row__held {
+  margin: 0;
+  padding-inline-start: 25px;
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.45;
 }
-button.factory-ask-row__note:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.factory-ask-row__held .factory-ask__link { padding: 0; text-align: start; }
 
 /* Details: the whole card in a popup (AskDetails), as RT2-After-Fold-v3
    draws it. The popup frame and its header are Cowork's Modal. */

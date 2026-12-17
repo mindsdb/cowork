@@ -191,13 +191,12 @@ describe('Factory ask cards', () => {
   });
 
   it("names the agent whose earlier ask holds a queued ask's answers, and links to that ask from the card and from its row", async () => {
-    /* A Claude Code permission behind its agent's sign-off, which the Inbox
-       answers first (queues_inbox_answers in cowork-server's
-       cowork/factory/ask_broker.py). */
-    const signoff: FactoryAsk = { ...base, ask_id: 'sign-off', kind: 'sign_off', harness: 'claude_code', source: 'mcp', grant: null,
+    /* A Codex engine's permission behind its agent's sign-off, which the
+       sidecar names as its holder (queue_blocked_by). */
+    const signoff: FactoryAsk = { ...base, ask_id: 'sign-off', kind: 'sign_off', harness: 'codex_engine', source: 'mcp', grant: null,
       summary: 'Check the parser.', opened_seq: 16, handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true } };
-    const queued: FactoryAsk = { ...base, ask_id: 'queued', harness: 'claude_code', source: 'hook', opened_seq: 17,
-      opened_at: '2026-12-01T09:31:00Z', queue_blocked: true };
+    const queued: FactoryAsk = { ...base, ask_id: 'queued', harness: 'codex_engine', source: 'engine', opened_seq: 17,
+      opened_at: '2026-12-01T09:31:00Z', queue_blocked: true, queue_blocked_by: 'sign-off' };
     const EARLIER = 'Answer Start work’s earlier ask first.';
     const holder = () => document.querySelector('[data-factory-ask="sign-off"]');
     const view = render(list([queued, signoff]));
@@ -216,7 +215,7 @@ describe('Factory ask cards', () => {
     view.rerender(list([{ ...queued, agent_name: null }]));
     expect(screen.getByText('Answer the agent’s earlier ask first.')).toBeVisible();
     /* An ask the Inbox can answer now says nothing about an earlier one. */
-    view.rerender(list([{ ...queued, queue_blocked: false }, signoff]));
+    view.rerender(list([{ ...queued, queue_blocked: false, queue_blocked_by: null }, signoff]));
     expect(screen.queryByText(EARLIER)).toBeNull();
     view.rerender(<FactoryAskCards layout="rows" asks={[queued, signoff]} onAnswer={onAnswer} onOpenTerminal={onOpenTerminal} />);
     const row = askRow(/touch probe-1\.txt/);
@@ -224,7 +223,7 @@ describe('Factory ask cards', () => {
     expect(allow).toBeDisabled();
     expect(allow).toHaveAccessibleDescription(EARLIER);
     const link = within(row).getByRole('button', { name: EARLIER });
-    /* Its hover shows it whole in the app's hint, never in a native title. */
+    /* It shows whole on a line of its own under the row, with no native title. */
     expect(link).not.toHaveAttribute('title');
     /* In the row's Details, the buttons point at the line under the question. */
     const details = await openDetails(/touch probe-1\.txt/);
@@ -236,19 +235,28 @@ describe('Factory ask cards', () => {
     expect(onAnswer).not.toHaveBeenCalled();
   });
 
-  /* Build works beside the sub-issues' card, which Cowork opens when the
-     user approves the split, so it holds none of Build's later asks
-     (opened_ahead in cowork-server's cowork/factory/ask_records.py). */
-  it("never names the sub-issues' card that Cowork opened ahead of Build as the earlier ask that holds a queued one", () => {
+  /* The sidecar alone decides which ask holds which, so the link never
+     guesses from the agent's other open asks. Build works beside the
+     sub-issues' card, which Cowork opens when the user approves the split
+     (opened_ahead in cowork-server's cowork/factory/ask_records.py), so the
+     sidecar never names it. */
+  it("links only to the ask the sidecar names as the holder, never to another open ask of the agent", () => {
     const parts: FactoryAsk = { ...base, ask_id: 'parts', kind: 'reaches_people', source: 'sidecar', grant: null, answerable_in: ['inbox'],
       summary: 'Create the sub-issues', opened_seq: 16, linear_write: { kind: 'sub_issues', team: 'ENG', priority: 2, parent: 'ENG-12',
         parts: [{ label: 'a', title: 'Retry the fetch', description: 'At most three times.' }] } };
-    const queued: FactoryAsk = { ...base, ask_id: 'queued', harness: 'claude_code', source: 'hook', opened_seq: 17,
-      opened_at: '2026-12-01T09:31:00Z', queue_blocked: true };
+    const queued: FactoryAsk = { ...base, ask_id: 'queued', harness: 'codex_engine', source: 'engine', opened_seq: 17,
+      opened_at: '2026-12-01T09:31:00Z', queue_blocked: true, queue_blocked_by: 'sign-off' };
     const EARLIER = 'Answer Start work’s earlier ask first.';
-    render(list([queued, parts]));
+    const view = render(list([queued, parts]));
     expect(screen.getByText(EARLIER)).toBeVisible();
     expect(screen.queryByRole('button', { name: EARLIER })).toBeNull();
+    /* A sidecar from before queue_blocked_by names no holder. */
+    view.rerender(list([{ ...queued, queue_blocked_by: undefined }, parts]));
+    expect(screen.getByText(EARLIER)).toBeVisible();
+    expect(screen.queryByRole('button', { name: EARLIER })).toBeNull();
+    /* The named holder gets the link, whichever open ask of the agent is older. */
+    view.rerender(list([{ ...queued, queue_blocked_by: 'parts' }, parts]));
+    expect(screen.getByRole('button', { name: EARLIER })).toBeVisible();
   });
 
   it('stops the repeatedly asking agent through desktop and keeps its ask open for an answer', async () => {

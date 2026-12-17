@@ -757,6 +757,15 @@ describe('the snapshot', () => {
     }
   });
 
+  it('reads the ask that holds a queued ask, none from a sidecar that names no holder, and rejects a holder out of shape', () => {
+    const read = (fields: object) => parseInboxSnapshot({ ...fourGroups(), open_asks: [{ ...ask('held', { queue_blocked: true }), ...fields }] })
+      .open_asks[0].queue_blocked_by;
+    expect(read({ queue_blocked_by: 'holder' })).toBe('holder');
+    expect(read({ queue_blocked_by: null })).toBeNull();
+    expect(read({})).toBeUndefined();
+    expect(() => read({ queue_blocked_by: 7 })).toThrow(MalformedBody);
+  });
+
   it('reads the hosted Claude Auto mark independently of the engine setting', () => {
     const next = ask('gate', { kind: 'next_agent' });
     const read = (fields: object) => parseInboxSnapshot({ ...fourGroups(), open_asks: [

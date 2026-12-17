@@ -7,13 +7,13 @@ import { stateLabel } from './inboxLabels';
  * user is. Its agents and findings show on its page, not here.
  */
 import { useWorkItemListKeys, type WorkItemListKeys } from './useWorkItemListKeys';
-import { isValidElement, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { factoryNotifications } from '../../../platform/host';
 import { useVisibleAsks } from './useBelowFoldAsks';
 import { useTranslation } from '../../../lib/i18n';
 import Button from '../../components/ui/Button';
 import Ico from '../../components/Icons';
-import { askAgentRow, askCardHeading } from '../asks/askHeading';
+import { askAgentRow, askCardHeading, nodeText } from '../asks/askHeading';
 import Menu from '../../components/ui/Menu';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
 import { stateLine } from '../agents/agentsLabels';
@@ -53,14 +53,6 @@ function waitLine(entry: InboxEntry, now: number, locale: string, factory: Trans
     return askCardHeading(ask, agent && askAgentRow(agent, entry), factory);
   }
   return entry.prompt ? stateLine(agents, inbox, entry.prompt, now, locale) : null;
-}
-
-/* A line's words without their markup, for its tooltip. */
-function nodeText(node: ReactNode): string {
-  if (typeof node === 'string' || typeof node === 'number') return String(node);
-  if (Array.isArray(node)) return node.map(nodeText).join('');
-  if (isValidElement<{ children?: ReactNode }>(node)) return nodeText(node.props.children);
-  return '';
 }
 
 /** The work item the active view belongs to, and the agent or page it shows. */

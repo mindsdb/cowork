@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { ask, minutesAgo } from '../inbox/inboxFixtures';
-import { askRow, checksTab, closeDetails, openDetails } from './askRowsTesting';
+import { askRow, checksTab, closeDetails, namedBy, openDetails } from './askRowsTesting';
 import { isRowKey } from './AskRow';
 import { FactoryAskCards, type FactoryAskCardsProps } from './FactoryAskCards';
 import { askProjectionKey, type FactoryAsk } from './types';
@@ -205,6 +205,230 @@ describe('open asks as rows', () => {
     expect(onAnswer).not.toHaveBeenCalled();
     await act(async () => { fireEvent.keyDown(row, { key: 'Enter', metaKey: true }); });
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('own', { decision: 'allow_once' });
+  });
+});
+
+describe("one agent's several permission asks", () => {
+  const SKILLS = '/Users/x/.claude/skills/';
+  /* A Claude Code agent's Read prompt, as its PermissionRequest hook opens it. */
+  const read = (id: string, path: string, fields: Partial<FactoryAsk> = {}) => ask(id, {
+    harness: 'claude_code', source: 'hook', session_id: 'plan-1', summary: 'Read',
+    grant: { type: 'other', tool_name: 'Read', command: null, paths: [path], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] },
+    ...fields,
+  });
+  const alpha = read('alpha', SKILLS + 'alpha/SKILL.md', { opened_at: minutesAgo(3), opened_seq: 4 });
+  const beta = read('beta', SKILLS + 'beta/SKILL.md', { opened_at: minutesAgo(2), opened_seq: 5 });
+
+  it('answers each of two from its own row, in either order', async () => {
+    for (const [name, id] of [[/beta\/ ?SKILL\.md/, 'beta'], [/alpha\/ ?SKILL\.md/, 'alpha']] as const) {
+      const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => {});
+      const view = render(rows([alpha, beta], onAnswer));
+      for (const row of [askRow(/alpha\/ ?SKILL\.md/), askRow(/beta\/ ?SKILL\.md/)]) {
+        expect(within(row).getByRole('button', { name: /Allow once/ })).toBeEnabled();
+        expect(within(row).getByRole('button', { name: 'Deny' })).toBeEnabled();
+      }
+      expect(screen.queryByText(/earlier ask first/)).toBeNull();
+      await userEvent.click(within(askRow(name)).getByRole('button', { name: /Allow once/ }));
+      expect(onAnswer).toHaveBeenCalledExactlyOnceWith(id, { decision: 'allow_once' });
+      view.unmount();
+    }
+  });
+
+  it('keeps in view the end of each path that tells the two rows apart', async () => {
+    render(rows([alpha, beta]));
+    const lines = [askRow(/beta\/ ?SKILL\.md/), askRow(/alpha\/ ?SKILL\.md/)].map(row => row.querySelector<HTMLElement>('.factory-ask-row__text')!);
+    expect(lines.map(line => line.textContent)).toEqual([`Use Read on ${SKILLS}beta/SKILL.md?`, `Use Read on ${SKILLS}alpha/SKILL.md?`]);
+    expect(lines.map(line => line.querySelector('.factory-ask-path__head')?.textContent)).toEqual([SKILLS, SKILLS]);
+    expect(lines.map(line => line.querySelector('.factory-ask-path__tail')?.textContent)).toEqual(['beta/SKILL.md', 'alpha/SKILL.md']);
+    /* The hover and Details hold the whole path. */
+    await userEvent.hover(lines[0]);
+    await waitFor(() => expect(Array.from(document.querySelectorAll('[data-side]'), hint => hint.textContent)).toContain(lines[0].textContent));
+    await userEvent.unhover(lines[0]);
+    const details = await openDetails(/beta\/ ?SKILL\.md/);
+    expect(details.getAllByText(SKILLS + 'beta/SKILL.md')[0]).toBeVisible();
+  });
+
+  /* Claude Code's Write and Edit name their file in a file_write grant, whose
+     line has its own words, "Write to", where a Read's says "Use Read on". */
+  it.each(['Write', 'Edit'])('keeps in view the end of each path on two %s rows too', tool => {
+    const write = (id: string, minutes: number) => read(id, `${SKILLS}${id}/SKILL.md`, {
+      summary: tool, opened_at: minutesAgo(minutes), grant: { ...alpha.grant!, type: 'file_write', tool_name: tool, paths: [`${SKILLS}${id}/SKILL.md`] } });
+    render(rows([write('alpha', 3), write('beta', 2)]));
+    const lines = Array.from(document.querySelectorAll<HTMLElement>('.factory-ask-row__text'));
+    expect(lines.map(line => line.textContent)).toEqual([`Write to ${SKILLS}beta/SKILL.md?`, `Write to ${SKILLS}alpha/SKILL.md?`]);
+    expect(lines.map(line => [line.querySelector('.factory-ask-path__head')?.textContent, line.querySelector('.factory-ask-path__tail')?.textContent]))
+      .toEqual([[SKILLS, 'beta/SKILL.md'], [SKILLS, 'alpha/SKILL.md']]);
+  });
+
+  /* Chromium names an element from a line laid out in parts with a space at
+     each part, "Use Read on /Users/x/.claude/skills/ alpha/SKILL.md ?"
+     (measured in headless Chromium), where the line in one piece named it
+     "…/skills/alpha/SKILL.md?". happy-dom lays nothing out, so this pins
+     what carries the name: the line's words in one run, in an element nobody
+     sees or hears, and never the line that draws the path. */
+  it.each<[string, () => FactoryAsk[], string, string]>([
+    ['a Read', () => [alpha, beta], 'alpha', `Use Read on ${SKILLS}alpha/SKILL.md?`],
+    ['a Write', () => [read('write', SKILLS + 'alpha/SKILL.md', { summary: 'Write', grant: { ...alpha.grant!, type: 'file_write', tool_name: 'Write' } }), beta],
+      'write', `Write to ${SKILLS}alpha/SKILL.md?`],
+    ['a bare file name', () => [read('bare', 'README.md')], 'bare', 'Use Read on README.md?'],
+    ['a Windows path', () => [read('win', 'C:\\skills\\alpha\\SKILL.md'), read('win2', 'C:\\skills\\beta\\SKILL.md')], 'win', 'Use Read on C:\\skills\\alpha\\SKILL.md?'],
+    ["a twin's held", () => [alpha, read('twin', SKILLS + 'alpha/SKILL.md', { opened_at: minutesAgo(1), opened_seq: 6, queue_blocked: true, queue_blocked_by: 'alpha' })],
+      'twin', `Use Read on ${SKILLS}alpha/SKILL.md?`],
+  ])("names %s row and its Details by the line's words in one run", (_, asks, id, words) => {
+    render(rows(asks()));
+    const row = document.querySelector<HTMLElement>(`.factory-ask-row[data-factory-ask="${id}"]`)!;
+    const line = row.querySelector<HTMLElement>('.factory-ask-row__text')!;
+    /* The line draws the path in parts, and its own words, which the hover shows, are the same run. */
+    expect(line.querySelector('.factory-ask-path__tail')).not.toBeNull();
+    expect(line.textContent).toBe(words);
+    const details = within(row).getByRole('button', { name: /^Details / });
+    for (const [named, name] of [[row, 'Permission ' + words], [details, 'Details Permission ' + words]] as const) {
+      const parts = namedBy(named);
+      expect(parts.map(part => part.textContent).join(' ')).toBe(name);
+      expect(parts.filter(part => part.querySelector('.factory-ask-path') || part.contains(line))).toEqual([]);
+    }
+    /* The words are no content of the row: only the names read them, so a screen reader meets the path once. */
+    const label = namedBy(row).at(-1)!;
+    expect(label.hidden).toBe(true);
+    expect(label.textContent).toBe(words);
+    expect(Array.from(row.querySelectorAll('*')).filter(element => !element.closest('[hidden]') && element.textContent === words)).toEqual([line]);
+  });
+
+  it('names a row whose line is one piece by the line itself', () => {
+    render(rows([command('own', 'touch own.txt'), read('two', SKILLS + 'alpha/SKILL.md', { grant: { ...alpha.grant!, paths: [SKILLS + 'alpha/SKILL.md', SKILLS + 'beta/SKILL.md'] } })]));
+    for (const row of screen.getAllByRole('group').filter(group => group.classList.contains('factory-ask-row'))) {
+      expect(namedBy(row).at(-1)).toBe(row.querySelector('.factory-ask-row__text'));
+      expect(row.querySelector('[hidden][id$="-label"]')).toBeNull();
+    }
+  });
+
+  /* The lone part draws both sides of the code's box (ask-cards.css). */
+  it('draws a bare file name as a tail alone, with no head', () => {
+    render(rows([read('bare', 'README.md')]));
+    const path = askRow(/README\.md/).querySelector('.factory-ask-path')!;
+    expect(Array.from(path.children, part => [part.className, part.textContent])).toEqual([['factory-ask-path__tail', 'README.md']]);
+  });
+
+  it("reads only the same agent's other open asks to place the cut", () => {
+    const tail = () => askRow(/alpha\/? ?SKILL\.md/).querySelector('.factory-ask-path__tail')?.textContent;
+    const view = render(rows([alpha, { ...beta, session_id: 'build-1' }, { ...beta, ask_id: 'closed', state: 'answered', decision: 'deny' }]));
+    expect(tail()).toBe('SKILL.md');
+    view.rerender(rows([alpha, beta]));
+    expect(tail()).toBe('alpha/SKILL.md');
+  });
+
+  it('puts a held row right after the row that holds it, and every other row newest first', async () => {
+    const onAnswer = vi.fn<FactoryAskCardsProps['onAnswer']>(async () => { throw new Error('offline'); });
+    const line = (name: string) => `Use Read on /repo/${name}.md?`;
+    const at = (id: string, minutes: number, fields: Partial<FactoryAsk> = {}) => read(id, `/repo/${id}.md`, { opened_at: minutesAgo(minutes), ...fields });
+    const behind = (holder: string) => ({ queue_blocked: true, queue_blocked_by: holder });
+    const oldest = at('oldest', 9);
+    const holder = at('holder', 7);
+    const middle = at('middle', 5);
+    const held = at('held', 3, behind('holder'));
+    const behindHeld = at('behind-held', 2, behind('held'));
+    const newest = at('newest', 1);
+    const view = render(rows([oldest, holder, middle, held, behindHeld, newest], onAnswer));
+    expect(order()).toEqual(['newest', 'middle', 'holder', 'held', 'behind-held', 'oldest'].map(line));
+    /* Three rows held behind one follow it oldest first, the order their
+       answers go in, while the rows around them stay newest first. */
+    const second = at('second', 6, behind('holder'));
+    const third = at('third', 4, behind('holder'));
+    view.rerender(rows([oldest, holder, second, middle, third, held, newest], onAnswer));
+    expect(order()).toEqual(['newest', 'middle', 'holder', 'second', 'third', 'held', 'oldest'].map(line));
+    /* Two opened in the same second go by the sidecar's opening sequence. */
+    const sameSecond = (id: string, seq: number) => at(id, 3, { ...behind('holder'), opened_at: held.opened_at, opened_seq: seq });
+    view.rerender(rows([oldest, holder, sameSecond('later', 12), sameSecond('sooner', 11), newest], onAnswer));
+    expect(order()).toEqual(['newest', 'holder', 'sooner', 'later', 'oldest'].map(line));
+    /* With no holder in the list, a held row keeps its own place. */
+    view.rerender(rows([oldest, middle, held, newest], onAnswer));
+    expect(order()).toEqual(['newest', 'held', 'middle', 'oldest'].map(line));
+    /* So does one that a sidecar from before queue_blocked_by marks held. */
+    view.rerender(rows([oldest, holder, middle, { ...held, queue_blocked_by: undefined }, newest], onAnswer));
+    expect(order()).toEqual(['newest', 'held', 'middle', 'holder', 'oldest'].map(line));
+    /* The notification's ask stays first, held or not. */
+    view.rerender(rows([oldest, holder, middle, held, newest], onAnswer, held));
+    expect(order()).toEqual(['held', 'newest', 'middle', 'holder', 'oldest'].map(line));
+    view.rerender(rows([oldest, holder, middle, held, newest], onAnswer, holder));
+    expect(order()).toEqual(['holder', 'held', 'newest', 'middle', 'oldest'].map(line));
+    /* An error stays first. */
+    view.rerender(rows([oldest, holder, middle, held, newest], onAnswer));
+    await userEvent.click(within(askRow(/oldest\.md/)).getByRole('button', { name: /Allow once/ }));
+    await waitFor(() => expect(order()).toEqual(['Cowork could not send your answer.', ...['newest', 'middle', 'holder', 'held'].map(line)]));
+  });
+
+  /* A Start that waits for its saved go keeps its answered ask as a row. The
+     sidecar's next snapshot names no holder that has closed, so until it
+     comes the held row keeps its own place and links to no row. */
+  it('gives a held row no link to a holder that is listed but answered, and no place after it', () => {
+    const ids = () => screen.getAllByRole('group').filter(group => group.classList.contains('factory-ask-row')).map(group => group.getAttribute('data-factory-ask'));
+    const started = handoff({ state: 'answered', decision: 'start', opened_at: minutesAgo(7) });
+    const record = { work_item_id: 'wi_1', ask_id: 'handoff', opened_seq: 7, original_opening: false, work_kind: 'small_fix',
+      flow_agent: 'answer', pick: { model: null, effort: null, ultracode: false }, start_line: 'Answer work item 1.', state: 'approved', session_id: null } as const;
+    const middle = read('middle', '/repo/middle.md', { session_id: 's1', opened_at: minutesAgo(5) });
+    const held = read('held', '/repo/held.md', { session_id: 's1', opened_at: minutesAgo(1), queue_blocked: true, queue_blocked_by: 'handoff' });
+    const list = (holder: FactoryAsk) => <FactoryAskCards layout="rows" asks={[holder, middle, held]} onAnswer={vi.fn(async () => {})} onOpenTerminal={vi.fn()}
+      recoveries={[{ record, held: null, refresh: vi.fn() }]} />;
+    const view = render(list(started));
+    expect(ids()).toEqual(['held', 'middle', 'handoff']);
+    const line = document.querySelector<HTMLElement>('[data-factory-ask="held"] .factory-ask-row__held')!;
+    expect(line).toHaveTextContent(/earlier ask first\.$/);
+    expect(within(line).queryByRole('button')).toBeNull();
+    /* The same holder, open: the row follows it and links to it. */
+    view.rerender(list(handoff({ opened_at: minutesAgo(7) })));
+    expect(ids()).toEqual(['middle', 'handoff', 'held']);
+    expect(within(document.querySelector<HTMLElement>('[data-factory-ask="held"] .factory-ask-row__held')!).getByRole('button')).toBeVisible();
+  });
+
+  /* Before the held line had a line of its own, it showed beside the row's
+     buttons, and why Auto held the start showed under the row. Both still
+     show, the held line first. */
+  it("says under a held hand-off's row both that it waits and why Auto held its start", () => {
+    const older = command('older', 'touch older.txt', { opened_at: minutesAgo(9) });
+    const proposal = { ...handoff().proposal!, work_kind: 'feature' as const };
+    render(rows([older, handoff({ proposal, auto_start_hold: 'kind_own_login', queue_blocked: true, queue_blocked_by: 'older' })]));
+    const supplement = document.querySelector<HTMLElement>('[data-factory-ask="handoff"] .factory-ask-row__supplement')!;
+    expect(Array.from(supplement.children, part => part.tagName)).toEqual(['P', 'P']);
+    const [heldLine, autoHold] = Array.from(supplement.children);
+    expect(heldLine).toHaveClass('factory-ask-row__held');
+    expect(heldLine).toHaveTextContent(/earlier ask first\.$/);
+    expect(autoHold).toHaveTextContent(/^Auto is waiting to start /);
+  });
+
+  it("says on a line of its own that a held row waits, with a link to the ask the sidecar names", async () => {
+    const other = read('other', '/repo/notes.md', { opened_at: minutesAgo(9), opened_seq: 2 });
+    const twin = read('twin', SKILLS + 'alpha/SKILL.md', { opened_at: minutesAgo(1), opened_seq: 6, queue_blocked: true, queue_blocked_by: 'alpha' });
+    const row = () => document.querySelector<HTMLElement>('[data-factory-ask="twin"]')!;
+    const EARLIER = 'Answer Build’s earlier ask first.';
+    const view = render(rows([other, alpha, twin]));
+    const own = row().querySelector<HTMLElement>('.factory-ask-row__held')!;
+    expect(own.textContent).toBe(EARLIER);
+    /* The row's full-width line under its buttons, not the note beside them. */
+    expect(own.parentElement).toHaveClass('factory-ask-row__supplement');
+    expect(row().querySelector('.factory-ask-row__note')).toBeNull();
+    for (const name of [/Allow once/, 'Deny']) {
+      const button = within(row()).getByRole('button', { name });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAccessibleDescription(EARLIER);
+    }
+    await userEvent.click(within(own).getByRole('button', { name: EARLIER }));
+    expect(document.querySelector('[data-factory-ask="alpha"]')).toHaveFocus();
+    /* Where the list doesn't show the holder, the line has no link. */
+    view.rerender(rows([other, twin]));
+    expect(row().querySelector('.factory-ask-row__held')).toHaveTextContent(EARLIER);
+    expect(screen.queryByRole('button', { name: EARLIER })).toBeNull();
+  });
+
+  /* askAnswerMatrix.test.tsx holds the same states on a card. */
+  it.each<[string, Partial<FactoryAsk>]>([
+    ['sent', { sent_at: minutesAgo(1) }],
+    ['answered', { state: 'answered', decision: 'allow_once', answered_at: minutesAgo(1), answered_in: 'inbox' }],
+    ['withdrawn', { state: 'withdrawn', withdrawal_reason: 'Agent ended' }],
+    ['expired', { state: 'expired', expires_at: minutesAgo(1) }],
+  ])('offers no Deny or Allow once on a row whose ask is %s, beside one that waits', (_, fields) => {
+    render(rows([{ ...alpha, ...fields }, beta]));
+    const live = screen.getAllByRole('button', { name: /^(Deny|Allow once)/ }).filter(button => !(button as HTMLButtonElement).disabled);
+    expect(live.map(button => button.closest('[data-factory-ask]')?.getAttribute('data-factory-ask'))).toEqual(['beta', 'beta']);
   });
 });
 

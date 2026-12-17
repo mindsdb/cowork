@@ -420,6 +420,13 @@ export interface FactoryAsk {
   repeatedly_asking: boolean;
   repeatedly_asking_until: string | null;
   queue_blocked: boolean;
+  /** The ask_id of the open ask that holds this one's answers, and null
+   * when nothing holds it: `queue_blocked` is true exactly when it is set.
+   * cowork-server's cowork/factory/snapshot.py names the same holder
+   * AskBroker._require_oldest in cowork/factory/ask_broker.py refuses an
+   * answer behind. Missing from a sidecar that predates it and from a
+   * stream preview. */
+  queue_blocked_by?: string | null;
   /** The shared renderer owner is waiting for this POST's receipt. */
   submitting?: boolean;
   /** The sidecar refused an answer to this open ask as moved_on: the agent's

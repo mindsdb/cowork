@@ -81,6 +81,125 @@ describe('the rows of open asks', () => {
     expect(text.get('text-overflow')).toBe('ellipsis');
   });
 
+  const PATH_LINE = '.factory-ask-row__text:where(:has(> .factory-ask-path))';
+
+  /* A permission's path keeps the part that tells its row from its agent's
+     other asks (pathParts): the head gives way first, with …. At its least,
+     the head holds a character and its …, measured in headless Chromium, so
+     a cut path never reads as a path from the root. */
+  it("cuts a path's head before its tail", () => {
+    const line = declarations(asks, PATH_LINE);
+    expect([line.get('display'), line.get('white-space')]).toEqual(['flex', 'pre']);
+    /* The parts lie in the line's own row: the code's box draws nothing. */
+    expect(declarations(asks, '.factory-ask-row__text code.factory-ask-path').get('display')).toBe('contents');
+    /* The head starts at its least width and takes the line's spare room up
+       to its whole length. A grid's least width is its box's min-width,
+       since the box hides what overflows it, so the line's least width holds
+       the head's floor, where a block's would hold the whole head. */
+    const head = declarations(asks, '.factory-ask-path__head');
+    expect([head.get('display'), head.get('flex'), head.get('max-width')]).toEqual(['grid', '1 0 min-content', 'max-content']);
+    expect(declarations(asks, '.factory-ask-path__head > span').get('min-width')).toBe('calc(2ch + 4px)');
+    const words = declarations(asks, '.factory-ask-path > span > span');
+    expect([words.get('overflow'), words.get('text-overflow')]).toEqual(['hidden', 'ellipsis']);
+  });
+
+  /* A tail wider than its row ends in … at the row's edge, where the line's
+     edge cut it with none. The tail is the one part of the line that
+     shrinks, so it stays whole wherever the line has room for its words,
+     the head's floor and the tail: measured in headless Chromium at every
+     width from 226 to 1000 px, no tail that showed whole with the tail as
+     a column of the path's grid is cut. The words after the path take the
+     line's spare room before the head does, and its end padding goes before
+     the tail's own words do. */
+  it("ends a tail wider than its row in …, after the words that follow the path and the tail's end padding", () => {
+    const tail = declarations(asks, '.factory-ask-path__tail');
+    /* A row's least width for its own box is its content's, which min-width: 0 lifts. */
+    expect([tail.get('display'), tail.get('min-width'), tail.has('flex'), tail.has('padding-inline-end')]).toEqual(['flex', '0', false, false]);
+    /* The spacer counts 4px in the tail's own length and starts with none. */
+    const spacer = declarations(asks, '.factory-ask-path__tail::after');
+    expect([spacer.get('content'), spacer.get('flex'), spacer.get('width'), spacer.get('max-width')]).toEqual(["''", '1 0 0', '4px', '4px']);
+    const after = declarations(asks, '.factory-ask-after-path');
+    expect([after.get('flex'), after.get('max-width'), after.get('overflow')]).toEqual(['99999 0 0', 'max-content', 'hidden']);
+    /* Nothing but the tail shrinks: the head and the words after the path
+       only grow, so neither takes a share of what the tail gives up. */
+    for (const rule of [declarations(asks, '.factory-ask-path__head'), after]) expect(rule.get('flex')).toMatch(/^\d+ 0 /);
+    /* No other rule names a part. */
+    expect(asks.match(/[^\n]*\.factory-ask-(?:after-)?path(?:__\w+)?[^\n{]*\{/g)!.filter(rule => !rule.includes('.factory-ask-row__text')))
+      .toEqual(['.factory-ask-path > span {', '.factory-ask-path > span > span {', '.factory-ask-path__head {', '.factory-ask-path__head > span {',
+        '.factory-ask-path__tail {', '.factory-ask-path__tail::after {', '.factory-ask-path__tail:only-child {', '.factory-ask-after-path {']);
+  });
+
+  /* A bare file name has no head (pathParts), so its tail draws the box's
+     start too, with the padding and corners the head draws there. */
+  it("draws both sides of the code's box on a path that is a tail alone", () => {
+    const head = declarations(asks, '.factory-ask-path__head');
+    const headWords = declarations(asks, '.factory-ask-path__head > span');
+    const tail = declarations(asks, '.factory-ask-path__tail');
+    const lone = declarations(asks, '.factory-ask-path__tail:only-child');
+    expect([headWords.get('padding-inline-start'), head.get('border-radius')]).toEqual(['4px', '4px 0 0 4px']);
+    expect([declarations(asks, '.factory-ask-path__tail::after').get('width'), tail.get('border-radius'), tail.has('padding-inline-start')]).toEqual(['4px', '0 4px 4px 0', false]);
+    expect([lone.get('padding-inline-start'), lone.get('border-radius')]).toEqual([headWords.get('padding-inline-start'), '4px']);
+    expect(declarations(asks, '.factory-ask-path > span').get('background')).toBe('var(--surface-2)');
+  });
+
+  /* A row moves a part that has no room beside the others to a line of its
+     own. A path's line asks its row for its least width: its words, the
+     head's floor and the whole tail. So the buttons take their own line, and
+     then the line takes its own, while the tail is still whole. With the
+     80 px every other line asks for, the buttons stay beside the line in a
+     list too narrow for both, and the line's edge cuts the tail. A tagged
+     row's 72 px and the 8rem beside a state cut it the same way in a narrow
+     pane. */
+  it("moves the buttons to their own line before it cuts a path's tail", () => {
+    const rows = ':where(.factory-ask-rows) ';
+    expect(declarations(asks, rows + PATH_LINE).get('flex-basis')).toBe('min-content');
+    /* A basis and no floor: a tail longer than the row ends at the row's
+       edge, where a floor would scroll the list sideways. */
+    expect(declarations(asks, '.factory-ask-row__text').get('min-width')).toBe('0');
+    expect(declarations(asks, PATH_LINE).has('min-width')).toBe(false);
+    /* Every rule that sets what a row's line asks its row for, in the
+       sheet's order. One that names a length has its like for a path's line
+       after it, which weighs the same and so wins: :where adds no weight.
+       A plan's row needs none: only a permission's line draws a path. */
+    const bases = [...asks.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .flatMap(([, selectors, body]) => selectors.split(',\n').map(selector => ({
+        selector: selector.trim(), basis: /(?:^|[;\s])flex(?:-basis)?: (?:\d+ \d+ )?([^;]+)/.exec(body)?.[1],
+      })))
+      .filter(rule => rule.basis && rule.selector.includes('.factory-ask-row__text'))
+      .map(rule => [rule.selector, rule.basis]);
+    const tagged = '.factory-ask-row[data-tagged] ';
+    const taggedPlan = '.factory-ask-row[data-tagged][data-plan-row] ';
+    const state = '.factory-ask-row:has(> .factory-ask-row__state) ';
+    expect(bases).toEqual([
+      ['.factory-ask-row__text', 'auto'],
+      [state + '.factory-ask-row__text', '8rem'],
+      [rows + '.factory-ask-row__text', '80px'],
+      [tagged + '.factory-ask-row__text', '72px'],
+      [taggedPlan + '.factory-ask-row__text', '3.5rem'],
+      ['.factory-ask-row[data-plan-row]:not([data-tagged]) .factory-ask-row__text', 'auto'],
+      [rows + PATH_LINE, 'min-content'],
+      [tagged + PATH_LINE, 'min-content'],
+      [state + PATH_LINE, 'min-content'],
+    ]);
+    const place = (selector: string) => bases.findIndex(([other]) => other === selector);
+    for (const [selector, basis] of bases) {
+      if (!/^\d/.test(basis!) || selector!.includes('[data-plan-row]')) continue;
+      const like = selector!.replace(/\.factory-ask-row__text$/, PATH_LINE);
+      expect(place(like), like).toBeGreaterThan(place(selector!));
+    }
+    /* The narrow pane's two sit in its query, as the rules they follow do. */
+    const narrow = inContainer('factory-ask-rows (max-width: 639px)', [tagged, state].map(row => row + PATH_LINE).join(',\n'));
+    expect(narrow.get('flex-basis')).toBe('min-content');
+  });
+
+  it("gives a held row's note the width of the row, under its line", () => {
+    expect(declarations(asks, '.factory-ask-row[data-has-supplement]').get('flex-wrap')).toBe('wrap');
+    expect(declarations(asks, '.factory-ask-row__supplement').get('flex')).toBe('0 0 100%');
+    const held = declarations(asks, '.factory-ask-row__held');
+    expect(held.has('white-space')).toBe(false);
+    expect([held.get('font-size'), held.get('color')]).toEqual(['12px', 'var(--ink-3)']);
+  });
+
   /* A Codex tab's sandbox line beside the buttons runs up to 67 characters in
      German. A note with no width of its own grows only into the room the
      line leaves, up to its own length, so the command the row's Allow once

@@ -35,8 +35,8 @@ import { formatMegabytes } from '../library/sourcePages';
 import { AskAnswerRefused, startDraftRefusal } from './useFactoryAsks';
 import { QuestionHunks } from './QuestionHunks';
 import {
-  approvePlanLabel, askHeadings, askTabOnly, buildsAfterPlan, draftPrQuestionText, hookPlanWords, hookQuestionHeading, oneLine, shortLine, showsPlan,
-  type AskAgentRow, type AskHeadings,
+  approvePlanLabel, askHeadings, askTabOnly, buildsAfterPlan, draftPrQuestionText, grantQuestion, hookPlanWords, hookQuestionHeading, lonePath, nodeText,
+  oneLine, shortLine, showsPlan, type AskAgentRow, type AskHeadings,
 } from './askHeading';
 import { AskRefusal, AskRowRefusal } from './AskRefusal';
 import {
@@ -87,6 +87,9 @@ export interface AskCardProps extends StartCatalog {
    * the same list shows that ask: the line that says why its answers are off
    * then links to it. */
   onShowEarlierAsk?: () => void;
+  /** The paths the other open asks of the same agent name, which a
+   * permission row's line tells its own path apart from (pathParts). */
+  otherPaths?: readonly string[];
   /** Opens a page question's Library page at its item's line; without it the card offers no Open the finding. */
   onOpenPage?: OpenLibraryTab;
   /** Only the visible view announces when the same ask appears in several views. */
@@ -569,7 +572,7 @@ export function FactoryAskCard(props: AskCardProps) {
     layout={layout} closedLine={ask.state === 'open' ? null : historyAnswer(ask, t).text} />;
 }
 
-function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAnswer, onOpenTerminal, onOpenAgent = openFactoryAgentPage, inAgentView = false, onShowEarlierAsk, onOpenPage, onStarted, onOutcome, announce = true, recovery, models, modelMeta, terminalBelow = false,
+function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAnswer, onOpenTerminal, onOpenAgent = openFactoryAgentPage, inAgentView = false, onShowEarlierAsk, otherPaths = [], onOpenPage, onStarted, onOutcome, announce = true, recovery, models, modelMeta, terminalBelow = false,
   layout = 'card', keptError = null, keptNote, onErrorChange }: AskCardProps) {
   const { t } = useTranslation('factory');
   const row = layout === 'row';
@@ -636,10 +639,12 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
   const elapsed = seconds === 0 && !engine;
   const tabOnly = askTabOnly(ask);
   const canAnswer = answerableNow(ask) && !movedOn && !tabOnly && !elapsed && !busy;
-  /* The sidecar holds an ask behind an older one of its agent that the Inbox
-     can answer (queues_inbox_answers in cowork-server's
-     cowork/factory/ask_broker.py), so the card says why its answers are off,
-     naming the agent whose earlier ask holds it. */
+  /* The sidecar names the ask that holds this one in queue_blocked_by
+     (ask_holders in cowork-server's cowork/factory/ask_broker.py), so the
+     card says why its answers are off and names the agent whose earlier ask
+     holds it. A Claude Code permission dialog waits only behind its twin
+     (_twins there). Every other held ask waits behind its agent's oldest ask
+     that the Inbox can answer. */
   const queued = open && ask.queue_blocked && !ask.sent_at && !tabOnly && !movedOn && !elapsed;
   const earlierAskFirst = agent ? t('asks.earlierAskFirst', { agent }) : t('asks.earlierAskFirstUnknown');
   const kind = t('asks.kinds.' + ask.kind);
@@ -1504,8 +1509,14 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     /* A Claude Code agent's own plan and question name their tool in the
        summary, so the row says what is ready, or asks the question. */
     const hookLine = planWords ? planWords.ready : hookQuestion ? hookQuestionHeading(ask, t) ?? summary : null;
-    const rowText: ReactNode = errorMessage ?? (ask.kind === 'permission' && headings.grant ? headings.grant
-      : antonHeading ?? oneLine(hookLine ?? detailsText ?? asked ?? summary));
+    /* A permission's line draws a lone path in two parts, so a cut keeps
+       the part that tells it from its agent's other asks (pathParts). The
+       line's words in one run then name the row, as a line in one piece
+       names its own (AskRow's label). */
+    const rowGrant = errorMessage === null && ask.kind === 'permission' && headings.grant ? ask.grant : null;
+    const grantLine = rowGrant ? grantQuestion(rowGrant, t, otherPaths) : null;
+    const rowLabel = rowGrant && lonePath(rowGrant) !== null ? nodeText(grantLine) : undefined;
+    const rowText: ReactNode = errorMessage ?? grantLine ?? antonHeading ?? oneLine(hookLine ?? detailsText ?? asked ?? summary);
     const rowTitle = errorMessage ?? (ask.kind === 'permission' && headings.grant ? undefined
       : antonHeading ?? oneLineText(hookLine ?? detailsText ?? asked ?? summary));
     /* An error's Details opens where its failure and Retry show: a Start's
@@ -1536,16 +1547,19 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
        Start's Retry is in Details, and a refusal that stands, Anton's
        included, has only Details. */
     const resend = failedAnswer !== null && RESENDABLE_FAILURES.has(failedAnswer);
-    /* A row has no room under its line, so an open row says beside its
-       buttons what the card says under the question: why its answers are
-       off behind an earlier ask, with a link to that ask's row, else that a
-       Codex tab may run the command outside its sandbox. The note gives way
-       before the line does (ask-cards.css) and shows whole in the app's hint
-       on hover, which opens beside it, and the
-       buttons point at it. */
-    const rowNoteText = errorMessage === null && !startOff && status === 'open'
-      ? (queued ? earlierAskFirst : outsideSandbox ? t('asks.codexOutsideSandbox') : null) : null;
-    const describedBy = rowNoteText ? rowNoteId : undefined;
+    /* An open row says what the card says under the question, and its
+       buttons point at it. Why its answers are off behind an earlier ask
+       takes a line of its own under the row, with a link to that ask's row
+       where the list shows it. That a Codex tab may run the command outside
+       its sandbox sits beside the buttons: the note gives way before the
+       row's line does (ask-cards.css) and shows whole in the app's hint on
+       hover, which opens beside it. */
+    const noteShows = errorMessage === null && !startOff && status === 'open';
+    const heldLine = noteShows && queued ? <p id={rowNoteId} className="factory-ask-row__held">{onShowEarlierAsk
+      ? <button type="button" className="factory-ask__link" onClick={onShowEarlierAsk}>{earlierAskFirst}</button>
+      : earlierAskFirst}</p> : null;
+    const sandboxNote = noteShows && !queued && outsideSandbox ? t('asks.codexOutsideSandbox') : null;
+    const describedBy = heldLine || sandboxNote ? rowNoteId : undefined;
     const buttons = errorMessage !== null
       ? (resend ? <Button size="sm" onClick={() => { if (lastAnswer.current) void send(lastAnswer.current); }}>{t('asks.rows.retry')}</Button>
         : !failedAnswer && !failedStart?.antonRefusal && <Button size="sm" onClick={openDetails}>{t('asks.rows.retry')}</Button>)
@@ -1559,13 +1573,14 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
         {proposalShown && !startOff && <RowStartButton state={startState} content={detailsContent}
           label={handoff?.sent_back ? t('handoff.startAgain', { agent: t('writers.' + proposal.proposal.flow_agent, { ns: 'factoryLibrary' }) }) : undefined} />}
       </>;
-    /* The note that says why the answers are off, or what Allow lets Codex
-       do, shows in place of a Claude Code plan's input state. */
+    /* The note that says what Allow lets Codex do, and the line under the
+       row that says why the answers are off, show in place of a Claude Code
+       plan's input state. */
     const rowNote = errorMessage !== null ? null : startOff ? <StartOffNote />
       : status !== 'open' ? <span className="factory-ask-row__state">{t('asks.states.' + status)}</span>
-      : rowNoteText ? <Tooltip content={rowNoteText} side="top" align="start" className="break-words">{queued && onShowEarlierAsk
-        ? <button type="button" id={rowNoteId} className="factory-ask-row__note" onClick={onShowEarlierAsk}>{rowNoteText}</button>
-        : <span id={rowNoteId} className="factory-ask-row__note">{rowNoteText}</span>}</Tooltip> : planInputState;
+      : sandboxNote ? <Tooltip content={sandboxNote} side="top" align="start" className="break-words">
+        <span id={rowNoteId} className="factory-ask-row__note">{sandboxNote}</span></Tooltip>
+      : heldLine ? null : planInputState;
     /* ⌘↵ presses the row's Start or primary. A Claude Code agent's plan
        takes the platform's chord, as its Details does. */
     function rowKey(event: KeyboardEvent<HTMLDivElement>) {
@@ -1575,8 +1590,8 @@ function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAn
     }
     return <>
       <AskRow tone={errorMessage !== null ? 'error' : 'ask'} icon={<AskRowIcon kind={ask.kind} tone={errorMessage !== null ? 'error' : 'ask'} pageQuestion={pageQuestion} />}
-        kind={rowKind} text={rowText} title={rowTitle} description={estimate} note={<>{tag && <AutoTag kind={tag} />}{rowNote}</>}
-        supplement={autoHold} onDetails={openDetails} rowRef={rowElement} onKeyDown={rowKey}
+        kind={rowKind} text={rowText} label={rowLabel} title={rowTitle} description={estimate} note={<>{tag && <AutoTag kind={tag} />}{rowNote}</>}
+        supplement={heldLine || autoHold ? <>{heldLine}{autoHold}</> : undefined} onDetails={openDetails} rowRef={rowElement} onKeyDown={rowKey}
         data={{ ...cardIdentity, 'data-factory-ask-kind': ask.kind, 'data-plan-row': ask.kind === 'plan_review' || estimate ? '' : undefined,
           'data-tagged': tag ? '' : undefined }}
         live={<div ref={liveRegion} role="status" aria-live="polite" className="sr-only" />}>

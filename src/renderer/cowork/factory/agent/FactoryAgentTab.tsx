@@ -19,10 +19,10 @@ import { FactoryAskCards } from '../asks/FactoryAskCards';
 import { ReturnedPlanInputs } from '../asks/PlanAsk';
 import { AnswerHistoryList } from '../asks/AnswerHistory';
 import { useAnswerHistory } from '../asks/useAnswerHistory';
-import { isAntonAsk, type FactoryAsk } from '../asks/types';
+import { isAntonAsk } from '../asks/types';
 import { flowFor } from '../flow';
 import { matchesNotificationOpening } from '../inbox/NotificationAsk';
-import { agentPageAsks, stoppedStartAgain } from '../inbox/inboxModel';
+import { agentPageAsks, compareAsks, stoppedStartAgain } from '../inbox/inboxModel';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import type { OpenLibraryTab } from '../library/LibraryPage';
 import { SendQueueList } from '../queue/SendQueueList';
@@ -325,10 +325,15 @@ function AgentVisit({ sessionId, section = 'chat', navigation, notification, rec
   const cards = !engine && hasTerminal && pageCards;
   const notifiedAsk = notification?.kind === 'agent' && notification.sessionId === sessionId
     ? (cards || []).find(ask => ask.state === 'open' && matchesNotificationOpening(ask, notification)) : undefined;
-  /* With no notification, the newest open terminal prompt comes first: it is
-     the one the agent's Terminal waits on. */
-  const livePrompt = prompts.filter(ask => ask.state === 'open').reduce<FactoryAsk | undefined>((newest, ask) =>
-    !newest || (ask.opened_seq ?? 0) > (newest.opened_seq ?? 0) ? ask : newest, undefined);
+  /* With no notification, the dialog the agent's Terminal shows comes first:
+     its oldest open prompt still unanswered, since Claude Code shows the
+     oldest request with no answer and moves to the next when one settles. A
+     prompt whose answer is sent has left the Terminal, but for one that
+     still shows after its Allow (still_asks), which keeps its sent_at and
+     waits there again, as stateLabel in ../asks/FactoryAskCard.tsx reads it.
+     With every open prompt's answer sent, the oldest comes first. */
+  const openPrompts = prompts.filter(ask => ask.state === 'open').sort(compareAsks);
+  const livePrompt = openPrompts.find(ask => !ask.sent_at || ask.terminal_reason === 'still_asks') ?? openPrompts[0];
   /* An Anton agent's open questions and write approvals, whose session is
      its chat, show as cards; History keeps the closed ones. The tab's
      answers send no source, so the sidecar records them as answered in the
