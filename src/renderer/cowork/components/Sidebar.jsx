@@ -374,7 +374,7 @@ export default function Sidebar({
   factoryDot = false,
   factoryBody = null,
   factoryFooterNotice = null,
-  // Factory's project switcher, in the footer right above the account row.
+  // Factory's project switcher, above the footer's line and the account's plan line.
   factoryFoot = null,
   factoryRail = null,
   activeRoute,
@@ -1227,6 +1227,9 @@ export default function Sidebar({
             Above the workspace control, which stays docked with the account row. */}
         {/* The plan and its upgrade sit right above the usage they explain.
             Factory keeps the plan line, which is the account's, without the gauge. */}
+        {/* Factory's project switcher sits above the footer's line, with the
+            account's plan line and the account row below it. */}
+        {factoryRoute && factoryFoot && <div className="px-2.5 pb-2">{factoryFoot}</div>}
         {showsUserMenu && <SidebarPlanStatus />}
         {showsUserMenu && !factoryRoute && <UsageGaugeBar onManage={() => onNavigate('settings:usage')} />}
 
@@ -1245,7 +1248,6 @@ export default function Sidebar({
             the problem is immediately visible. */}
         <div className="anton-sidebar__footer">
           {factoryRoute && factoryFooterNotice && <p role="status" className="px-2 text-xs text-ink-3">{factoryFooterNotice}</p>}
-          {factoryRoute && factoryFoot}
           {/* The controls keep one row of their own, so the notice over them takes none of its width. */}
           <div className="anton-sidebar__footer-row">
             {/* The status-pill variant is Electron-only — on web the FastAPI

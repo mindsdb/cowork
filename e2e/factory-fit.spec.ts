@@ -363,9 +363,9 @@ for (const [query, label] of [['sidebar&name=long&elsewhere=1', 'the longest nam
       const dot = await box(trigger.locator('[data-factory-project-elsewhere]'));
       expect(right(dot)).toBeLessThanOrEqual(chevron.x);
     }
-    /* The switcher sits in the footer, below Start work and right above the account row. */
+    /* The switcher sits below Start work and above the footer's line, over the account row. */
     expect((await box(trigger)).y).toBeGreaterThan(bottom(await box(sidebar.getByRole('button', { name: /^Start work/ }))));
-    expect(bottom(await box(trigger))).toBeLessThanOrEqual((await box(sidebar.locator('.anton-sidebar__footer-row'))).y);
+    expect(bottom(await box(trigger))).toBeLessThanOrEqual((await box(sidebar.locator('.anton-sidebar__footer'))).y);
     const dir = process.env.FACTORY_FIT_SHOTS;
     if (dir) await sidebar.screenshot({ path: `${dir}/sidebar-${query.includes('long') ? 'long' : 'short'}.png` });
 

@@ -212,8 +212,8 @@ const workspace = async (name) => (await screen.findAllByRole('button', { name }
 const factorySwitch = async () => (await screen.findAllByRole('button', { name: /^Factory/ }, BOOT))[0];
 const firstTask = () => screen.findByText(task.title, {}, BOOT);
 const factoryNav = () => screen.getByRole('navigation', { name: 'Factory' });
-// The side bar's footer, where the project switcher sits above the account row.
-const sideBarFoot = () => factoryNav().closest('aside').querySelector('.anton-sidebar__footer');
+// The side bar below Factory's own navigation, where the project switcher sits above the footer's line.
+const sideBarFoot = () => factoryNav().closest('aside');
 // The lists show the window's project alone, so a row of another project needs the side bar's switcher first.
 async function switchProject(user, name) {
   await user.click(within(sideBarFoot()).getByRole('button', { name: /^Project: / }));

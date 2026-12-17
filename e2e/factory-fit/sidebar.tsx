@@ -1,6 +1,6 @@
 /* Factory's side bar at its narrowest, 240px, as Cowork's side bar draws it
-   (.app-sidebar), with the window's project switcher in its footer, right
-   above the account row. `&name=long`
+   (.app-sidebar), with the window's project switcher above the footer's
+   line and the account row. `&name=long`
    names the open project with the longest name the side bar meets, and
    `&elsewhere=1` gives another project an ask that waits, so the switcher
    shows its dot. */
@@ -27,8 +27,10 @@ export function SideBar() {
     <aside data-testid="sidebar" className="app-sidebar" style={{ width: 240, height: 520, display: 'flex', flexDirection: 'column' }}>
       <FactorySideBar view="inbox" views={{ inbox: true, agents: true, library: true }} counts={{ openAsks: 1, agents: 2 }}
         onOpen={() => {}} onStartWork={() => {}} onOpenCoordinator={() => {}} />
-      <div className="anton-sidebar__footer" style={{ marginTop: 'auto' }}>
+      <div className="px-2.5 pb-2" style={{ marginTop: 'auto' }}>
         <FactoryProjectSwitcher projects={PROJECTS} projectId="p-general" needs={NEEDS} onPick={() => {}} onOpenSettings={() => {}} />
+      </div>
+      <div className="anton-sidebar__footer">
         <div className="anton-sidebar__footer-row">Account</div>
       </div>
     </aside>

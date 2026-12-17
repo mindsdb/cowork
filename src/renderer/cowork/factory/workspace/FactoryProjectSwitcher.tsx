@@ -1,6 +1,6 @@
 /*
- * The window's project switcher, at the foot of Factory's side bar, right
- * above the account row. It names the open
+ * The window's project switcher, at the foot of Factory's side bar, above
+ * the footer's line and the account row. It names the open
  * project, and every Factory page follows it: the Inbox, the Agents list,
  * the Library and the Coordinator. It takes the look of Cowork's workspace
  * selector: a bordered control with the project's letter tile, its name and
