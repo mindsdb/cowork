@@ -6,12 +6,14 @@ import { createRedirectCounter } from './redirects';
 import {
   ENTER_GAP_MS,
   ENTER_HOLD_POLL_MS,
+  messageRefusal,
   PASTE_END,
   PASTE_START,
   pastedText,
   TYPED_WRITE_MAX_CHARS,
   typedKeys,
   typeMessage,
+  writtenParts,
   type ScreenAnswer,
   type TerminalWriteReceipt,
   type TypingClock,
@@ -161,6 +163,55 @@ describe('typed words', () => {
     const { target, clock, run } = typing([typed('fix the intro\r\nand the outro')]);
     expect(await run()).toEqual({ kind: 'submitted', confirmed: true, enteredAt: entered(clock) });
     expect(target.data).toEqual(['fix the intro\nand the outro', '\r']);
+  });
+
+  /* Claude Code 2.1.348's focused task pill takes Enter, and the task view
+     it opens takes Enter and space, so the first write starts with a
+     printable character or is a paste (module header): the message's
+     leading white space goes nowhere, across typed parts, up to its first
+     other character or its first paste, and a later line break goes as
+     Ctrl+J. The parts the typing names as written hold what it wrote. */
+  it.each<[string, TrayPart[], string[]]>([
+    ['leading blanks', [typed('  x marks the spot')], ['x marks the spot', '\r']],
+    ['leading line breaks', [typed('\r\n\nhello from cowork\nsecond line')], ['hello from cowork\nsecond line', '\r']],
+    ['blanks and line breaks mixed', [typed(' \n\n hello')], ['hello', '\r']],
+    ['a typed part of only white space, then a paste, which writes first', [typed(' \n'), pasted('pasted line one\npasted line two')], [
+      `${PASTE_START}pasted line one\npasted line two${PASTE_END}`, '\r',
+    ]],
+    ['white space across typed parts, up to the first word', [typed(' '), typed('\r\n'), typed('  hello'), typed(' there')], ['hello', ' there', '\r']],
+    ['white space after a paste, which stays', [typed('\n'), pasted('the page'), typed(' and\nmore')], [
+      `${PASTE_START}the page${PASTE_END}`, ' and\nmore', '\r',
+    ]],
+    ['a paste that holds nothing, then leading blanks', [pasted('\x1b'), typed('  hello')], ['hello', '\r']],
+    ['an @ token after leading blanks', [typed('  @notes')], ['@notes ', '\r']],
+    ['a later line break, as Ctrl+J', [typed('hello'), typed('\nfrom cowork')], ['hello', '\nfrom cowork', '\r']],
+  ])('never starts the first write with white space: %s', async (_name, parts, writes) => {
+    const { target, screen, clock, run } = typing(parts);
+    expect(await run()).toEqual({ kind: 'submitted', confirmed: true, enteredAt: entered(clock) });
+    expect(target.data).toEqual(writes);
+    const parted = writes.slice(0, -1).map((data): WrittenPart => (data.startsWith(PASTE_START)
+      ? { kind: 'pasted', text: data.slice(PASTE_START.length, -PASTE_END.length) } : { kind: 'typed', text: data }));
+    expect(screen.asked.at(-1)).toEqual({ step: 'enter', writes: parted.length, written: parted });
+    expect(writtenParts(parts, 'claude_code')).toEqual(parted);
+  });
+
+  /* A message of only white space types nothing. send-queue.ts's
+     textRefusal refuses such a text with messageRefusal before it records
+     it, for the type IPC and an edit alike (send-queue.test.ts, "a text of
+     blanks"). */
+  it('refuses a message of only white space as empty, writing nothing', async () => {
+    const { target, run } = typing([typed(' \r\n\t '), typed('\u3000\n')]);
+    expect(await run()).toEqual({ kind: 'refused', reason: 'empty' });
+    expect(target.writes).toEqual([]);
+    expect(messageRefusal(' \r\n\t \u3000\n')).toBe('empty');
+  });
+
+  /* A Codex tab reads a paste as typed text only in its composer, so its
+     one paste keeps the message whole. */
+  it("keeps the leading white space inside a Codex tab's one paste", async () => {
+    const { target, run } = typing([typed('\n  hello')], 'codex_tab');
+    await run();
+    expect(target.data).toEqual([`${PASTE_START}\n  hello${PASTE_END}`, '\r']);
   });
 });
 
@@ -555,7 +606,7 @@ describe('a long typed part', () => {
   });
 
   it('cuts on a code point inside a token longer than a write, and anywhere in a token that opens no picker', async () => {
-    const long = ` @${'a'.repeat(TYPED_WRITE_MAX_CHARS + 50)} end`;
+    const long = `see @${'a'.repeat(TYPED_WRITE_MAX_CHARS + 50)} end`;
     const longTyping = typing([typed(long)]);
     await longTyping.run();
     expect(longTyping.target.data).toEqual([long.slice(0, TYPED_WRITE_MAX_CHARS), long.slice(TYPED_WRITE_MAX_CHARS), '\r']);

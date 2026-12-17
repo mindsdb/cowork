@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:26866' }));
 
 import { promptDigest } from '../../shared/claude-submit-text';
+import type { TrayPart } from '../../shared/factory-contract';
 import { KEY_ECHO_MS } from '../../shared/factory-send-queue';
 import { clearServerCredentials, publishServerCredentials } from '../server-auth';
 import { transcriptScreen } from '../../../tests/helpers/claudeScreens';
@@ -22,7 +23,7 @@ import {
   type TakeBackKey,
 } from './redirects';
 import { RESTORE_WATCHES_MAX } from './restore-watch';
-import type { TerminalWriteReceipt } from './terminal-typing';
+import { typeMessage, type TerminalWriteReceipt } from './terminal-typing';
 
 interface RecordedCall {
   readonly url: string;
@@ -286,6 +287,26 @@ async function promptAfter(steps: readonly PromptStep[], context: Partial<Prompt
   return input;
 }
 
+/* What Cowork writes for `parts` in a Claude Code tab up to its Enter
+   (terminal-typing.ts's typeMessage), under a screen that allows each write
+   and stops the typing before Enter. */
+async function coworkWrites(parts: readonly TrayPart[]): Promise<string[]> {
+  const writes: string[] = [];
+  let at = 0;
+  await typeMessage({
+    parts, harness: 'claude_code', holdEnterUntil: 0, screenAllows: async (step) => step !== 'enter',
+    target: {
+      write: async (data) => {
+        writes.push(data);
+        return { writtenAt: NOW.toISOString() };
+      },
+      toolPending: () => false, inputMark: () => 0, typedSince: () => false,
+    },
+    clock: { now: () => at, sleep: async (ms) => { at += ms; } },
+  });
+  return writes;
+}
+
 describe('what the prompt holds for a tray send', () => {
   it.each<[string, PromptStep[], Partial<PromptContext>?]>([
     ['typed words', ['draft words']],
@@ -507,6 +528,23 @@ describe('what the prompt holds for a tray send', () => {
     ["vim mode, Cowork's Enter last", ['x', { cowork: 'go' }, { cowork: '\r' }], VIM],
   ])('is clear: %s', async (_name, steps, context) => {
     expect(await promptAfter(steps, context)).toEqual({ kind: 'clear' });
+  });
+
+  /* Cowork types no leading line break (terminal-typing.ts), so Ctrl+U
+     takes its words back out as it takes typed words: Cowork's three
+     presses empty the line, and the user's two after them find it empty.
+     The words typed whole with their line breaks read clear the same way.
+     A paste of the line breaks would not: the user's first Ctrl+U after
+     Cowork's would cut into it, and Claude Code may show a paste as one
+     placeholder. */
+  it("reads Cowork's words after line breaks clear once Cowork's three Ctrl+U and the user's two took them out", async () => {
+    const written = await coworkWrites([{ kind: 'typed', text: '\n\nhello from cowork\nsecond line' }]);
+    expect(written).toEqual(['hello from cowork\nsecond line']);
+    const presses: PromptStep[] = [{ cowork: '\x15' }, { cowork: '\x15' }, { cowork: '\x15' }, '\x15', '\x15'];
+    expect(await promptAfter([...written.map((cowork) => ({ cowork })), ...presses])).toEqual({ kind: 'clear' });
+    expect(await promptAfter([{ cowork: '\n\nhello from cowork\nsecond line' }, ...presses])).toEqual({ kind: 'clear' });
+    expect(await promptAfter([{ cowork: paste('\n\n') }, { cowork: 'hello from cowork\nsecond line' }, ...presses]))
+      .toEqual({ kind: 'not_clear', cause: 'edit' });
   });
 
   /* Claude Code 2.1.337 takes `?` on an empty input for the shortcuts help, and

@@ -37,8 +37,6 @@ import {
 } from './claude-screen';
 import type { EditorMode } from './redirects';
 import { skeletonOf } from './screen-skeleton';
-import { PASTE_END, PASTE_START, typeMessage } from './terminal-typing';
-import type { TrayPart } from '../../shared/factory-contract';
 
 /*
  * The screen check against Claude Code 2.1.337's own output: the recorded
@@ -642,10 +640,10 @@ describe("Claude Code 2.1.348's CLAUDE_CONFIG_DIR warning under the box", () => 
     expect(screenClear(screen, 'normal')).toBe(true);
   });
 
-  /* The rows are left out by their structure, whatever the folder, so a
-     tab whose user set CLAUDE_CONFIG_DIR reads its empty box clear at any
-     width. Each path wraps at its blanks, and the warning takes three rows
-     or more under 112 and 103 columns. */
+  /* The rows are left out by their structure, for any POSIX config folder,
+     so a tab whose user set CLAUDE_CONFIG_DIR reads its empty box clear at
+     any width. Each path wraps at its blanks, and the warning takes three
+     rows or more under 112 and 103 columns. */
   it.each<[string, string, number]>([
     ['under the home folder', USER_FOLDER, 83], ['outside the home folder', USER_FOLDER_OUTSIDE, 74],
   ])("reads the warning for a config folder of the user's own %s, with blanks in its path, as clear at every width from 29 to 260", async (_where, folder, tall) => {
@@ -746,14 +744,18 @@ describe("Claude Code 2.1.348's CLAUDE_CONFIG_DIR warning under the box", () => 
   /* Rows that don't read as the warning's whole text count every row: a
      near miss of its words, its words without ~/.claude/rules (Claude
      Code's strings word it so too, but no recording shows it drawn),
-     another file at the path's end, a relative path, a row indented other
-     than two blanks, and a warning read before its last row drew, alone or
-     with a row of the @ file list after it, four blanks in as the
-     recordings draw it or two blanks in, even one that names the CLAUDE.md
-     in a folder of the shape of Cowork's. Text after the path counts as its
-     own rows, and the warning's rows through the path drop out only when
-     the path ends a row; at 83 columns it doesn't, so the run reaches the @
-     row and every row counts. */
+     another file at the path's end, a relative path, a Windows path, whose
+     form the rule doesn't read (no recording shows the warning on Windows),
+     a row indented other than two blanks, and a warning read before its
+     last row drew, alone or with a row of the @ file list after it, four
+     blanks in as the recordings draw it or two blanks in, even one that
+     names the CLAUDE.md in a folder of the shape of Cowork's. A row
+     indented otherwise or an @ row ends the run with no last row rather
+     than being skipped, so the warning's last row drawn after such rows
+     counts too. Text after the path counts as its own rows, and the
+     warning's rows through the path drop out only when the path ends a
+     row; at 83 columns it doesn't, so the run reaches the @ row and every
+     row counts. */
   const cut = warningRows(configDirWarning(DEV_RUN_FOLDER), 83).slice(0, -1);
   it.each<[string, readonly string[]]>([
     ['one word changed', warningRows(configDirWarning(DEV_RUN_FOLDER).replace('load here', 'load there'), 83)],
@@ -761,8 +763,14 @@ describe("Claude Code 2.1.348's CLAUDE_CONFIG_DIR warning under the box", () => 
     ['its words without ~/.claude/rules', warningRows(configDirWarning(DEV_RUN_FOLDER, CONFIG_DIR_WORDS.replace('and ~/.claude/rules no longer load', 'no longer loads')), 83)],
     ["another file at the path's end", warningRows(configDirWarning(DEV_RUN_FOLDER).replace(/CLAUDE\.md$/u, 'AGENTS.md'), 83)],
     ['a relative path', warningRows(configDirWarning('work/report/claude config'), 83)],
+    ['a Windows path', warningRows(`${CONFIG_DIR_WORDS} C:\\Users\\me\\AppData\\Roaming\\claude config\\CLAUDE.md`, 83)],
+    ['a Windows path under the home folder', warningRows(`${CONFIG_DIR_WORDS} ~\\.cowork\\claude-mindshub\\project-1\\CLAUDE.md`, 83)],
     ['its last row drawn four blanks in', [...cut, '    AUDE.md']],
     ['its last row not drawn yet', cut],
+    ['its last row drawn after rows of the @ file list four blanks in', [
+      ...cut, '    + notes.txt', '    + .claude/', '    * Explore (agent)             Fast read-only search agent', '  AUDE.md',
+    ]],
+    ['its last row drawn after an @ row two blanks in', [...cut, '  + notes.txt', '  AUDE.md']],
     ['its last row not drawn yet, then an @ row', [...cut, '    + docs/CLAUDE.md']],
     ['its last row not drawn yet, then an @ row two blanks in', [...cut, '  + docs/CLAUDE.md']],
     ["its last row not drawn yet, then an @ row for the CLAUDE.md in a folder of Cowork's shape", [...cut, '    + vendor/claude-mindshub/project-1/CLAUDE.md']],
@@ -772,6 +780,28 @@ describe("Claude Code 2.1.348's CLAUDE_CONFIG_DIR warning under the box", () => 
     expect(rows.length).toBeGreaterThanOrEqual(3);
     expect(readScreenVerdict(await warnedScreen(83, rows), 'normal')).toEqual({ kind: 'blocked', blocker: 'menu' });
   });
+
+  /* The @ file list's "+ " ends the run wherever a row starts with it, so
+     the warning for a config folder of the user's own whose path holds a
+     " + " word counts every row at a width that wraps that word to a row's
+     start (CONFIG_DIR_WARNING's one known cost). At 41 and 42 columns the
+     warning then takes six rows, so the screen reads as a menu and holds
+     the send. At 167 and 168 columns the word starts the second of two
+     rows, which with the mode line stay within FOOTER_ROWS_MAX. */
+  it("counts every row of the warning for a user's folder whose path wraps a \" + \" word to a row's start", async () => {
+    const folder = '~/work/Claude + Codex/config';
+    expect(warningRows(configDirWarning(folder), 41).slice(-2)).toEqual(['  @~/.claude/CLAUDE.md to ~/work/Claude', '  + Codex/config/CLAUDE.md']);
+    const plusFirst: number[] = [];
+    const notClear: string[] = [];
+    for (let cols = 29; cols <= 260; cols += 1) {
+      const rows = warningRows(configDirWarning(folder), cols);
+      if (rows.some((row) => row.startsWith('  + '))) plusFirst.push(cols);
+      const word = verdictWord(await warnedScreen(cols, rows, MANUAL_MODE_LINE), 'normal');
+      if (word !== 'clear') notClear.push(`${cols} ${word}`);
+    }
+    expect(plusFirst).toEqual([41, 42, 167, 168]);
+    expect(notClear).toEqual(['41 menu', '42 menu']);
+  }, 30_000);
 
   /* At 90 columns the path ends its row, so the rows through it drop out,
      and the text after it and the @ row count with the mode line: three
@@ -887,35 +917,7 @@ describe("the screen check on Claude Code 2.1.348's recordings", () => {
     expect(readBoxWritten(screen, '', [part])).toBe('whole');
   });
 
-  /* Cowork's first write from the focused pill is a typed key or a paste,
-     as the recordings above tried. A line break there may open the task's
-     view, as Enter does, so a message whose typed words start with line
-     breaks types them first as a paste of their own (terminal-typing.ts's
-     chunksOf), and a later write keeps its line breaks as Ctrl+J. */
-  it.each<[string, readonly TrayPart[], readonly string[]]>([
-    ['typed words after line breaks', [{ kind: 'typed', text: '\r\n\nhello from cowork\nsecond line' }],
-      [`${PASTE_START}\n\n${PASTE_END}`, 'hello from cowork\nsecond line', '\r']],
-    ['a typed line break, then a paste', [{ kind: 'typed', text: '\n' }, { kind: 'pasted', text: 'pasted line one\npasted line two' }],
-      [`${PASTE_START}\n${PASTE_END}`, `${PASTE_START}pasted line one\npasted line two${PASTE_END}`, '\r']],
-    ['typed words with a line break after the first', [{ kind: 'typed', text: 'hello' }, { kind: 'typed', text: '\nfrom cowork' }],
-      ['hello', '\nfrom cowork', '\r']],
-  ])('never starts the writes of %s with a line break', async (_case, parts, writes) => {
-    const wrote: string[] = [];
-    let at = 0;
-    const result = await typeMessage({
-      parts, harness: 'claude_code', screenAllows: async () => true, holdEnterUntil: 1_000,
-      target: {
-        write: async (data) => {
-          wrote.push(data);
-          return { writtenAt: '2026-12-16T00:00:00.000Z' };
-        },
-        toolPending: () => false, inputMark: () => 0, typedSince: () => false,
-      },
-      clock: { now: () => at, sleep: async (ms) => { at += ms; } },
-    });
-    expect(result.kind).toBe('submitted');
-    expect(wrote).toEqual(writes);
-  });
+  /* terminal-typing.test.ts's "typed words" pins what Cowork's first write from the focused pill starts with. */
 
   /* Each recorded Down, Up, Ctrl+R and Ctrl+_, by what the screen read
      right before it and once it first drew. A key that drew nothing reads

@@ -29,15 +29,20 @@ import type { TrayPart } from '../../shared/factory-contract';
  *   text, ESC[201~. The text keeps Tab and LF. CRLF and CR become LF, and
  *   every other C0 character (ESC included), DEL and C1 are dropped, so no
  *   byte inside the paste can end it early or act as a key.
- * - In a Claude Code tab, when the message's first write would be a typed
- *   part that starts with line breaks, those line breaks go first as a
- *   bracketed paste of their own, then the rest of its keys. So the first
- *   write starts with a printable character or is a paste, since a typed
- *   part keeps no other control character. Claude Code 2.1.348's Down on an
- *   empty box moves focus to its footer's pill for a background task, where
- *   a typed key or a paste goes into the box and gives it focus back, and
- *   Enter opens the task's view (claude-screen.ts's header, `menu`); a line
- *   break there may do the same.
+ * - In a Claude Code tab, the message's first write starts with a printable
+ *   character or is a paste. Claude Code 2.1.348's Down on an empty box
+ *   moves focus to its footer's pill for a background task, where a typed
+ *   key or a paste goes into the box and gives it focus back, but Enter
+ *   opens the task's view (claude-screen.ts's header, `menu`). That view
+ *   takes Enter and space, and `x` there stops the user's background shell.
+ *   A leading blank or line break that the pill took as Enter would open
+ *   the view, and the words after it, as in " x marks the spot", would go
+ *   to the view as keys. So the message's leading white space
+ *   (LEADING_BLANKS) goes nowhere: the typed parts lose it up to the first
+ *   character that isn't white space or the first paste, and a typed part
+ *   it leaves empty is dropped, so a paste can come first. A typed part
+ *   keeps no control character but the line break, so its first key is
+ *   then printable.
  * - Both kinds drop the characters that reorder or hide text: the bidi
  *   embeddings, overrides and isolates (U+202A to U+202E, U+2066 to U+2069),
  *   the direction marks (U+200E, U+200F, U+061C), and the tag characters
@@ -218,8 +223,6 @@ const LINE_BREAKS = /\r\n?/g;
 const TYPED_KEPT: ReadonlySet<string> = new Set([CTRL_J]);
 const PASTED_KEPT: ReadonlySet<string> = new Set([CTRL_J, '\t']);
 const LEADING_BLANKS = /^\s+/u;
-/* The line breaks a typed part's keys start with. */
-const LEADING_BREAKS = /^\n+/u;
 /* The text ends on `\`, or on a token for which Codex 0.178.0 shows a list
    of suggestions at the cursor, which takes Enter: a token that holds `@`
    (the file list) or `$` (the skill list). */
@@ -268,7 +271,9 @@ function chunksOf(parts: readonly TrayPart[], harness: TypingHarness): Chunk[] {
   const chunks: Chunk[] = [];
   for (const part of parts) {
     if (part.kind === 'typed') {
-      const keys = typedKeys(part.text);
+      /* Until the first write, the keys lose their leading white space
+         (module header). */
+      const keys = chunks.length === 0 ? typedKeys(part.text).replace(LEADING_BLANKS, '') : typedKeys(part.text);
       const text = harness === 'claude_code' && ENDS_ON_PICKER_TOKEN.test(keys) ? `${keys} ` : keys;
       if (text) chunks.push(typedChunk(text));
     } else {
@@ -276,7 +281,13 @@ function chunksOf(parts: readonly TrayPart[], harness: TypingHarness): Chunk[] {
       if (text) chunks.push(pastedChunk(text));
     }
   }
-  return withBreaksPastedFirst(chunks);
+  return chunks;
+}
+
+/* The parts as typeMessage writes them in a tab of `harness` (chunksOf),
+   each with its text as the terminal shows it and no paste markers. */
+export function writtenParts(parts: readonly TrayPart[], harness: TypingHarness): WrittenPart[] {
+  return chunksOf(parts, harness).map(({ kind, text }) => ({ kind, text }));
 }
 
 function typedChunk(text: string): Chunk {
@@ -285,17 +296,6 @@ function typedChunk(text: string): Chunk {
 
 function pastedChunk(text: string): Chunk {
   return { kind: 'pasted', text, data: PASTE_START + text + PASTE_END };
-}
-
-/* The chunks with the line breaks the first one starts with, when it is
-   typed, moved into a paste of their own before the rest of its keys
-   (module header), so the first write never starts with Ctrl+J. */
-function withBreaksPastedFirst(chunks: Chunk[]): Chunk[] {
-  const [first, ...rest] = chunks;
-  const breaks = first?.kind === 'typed' ? LEADING_BREAKS.exec(first.text)?.[0] : undefined;
-  if (!first || !breaks) return chunks;
-  const words = first.text.slice(breaks.length);
-  return [pastedChunk(breaks), ...(words ? [typedChunk(words)] : []), ...rest];
 }
 
 /* A Codex tab's message as one bracketed paste (module header). */
