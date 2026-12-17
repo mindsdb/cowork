@@ -1348,6 +1348,7 @@
     "restoringTask": "Ripristino dell’attività…",
     "steerTimeout": "L’attività non ha accettato il cambio di rotta in tempo. Se c’è un’approvazione in sospeso, gestiscila prima e riprova.",
     "stopTimeout": "L’attività non ha confermato la richiesta di arresto in tempo. Riprova.",
+    "permissionsNextTurn": "Si applicherà dal tuo prossimo messaggio",
     "commandUnavailable": "I controlli di /{command} non sono ancora disponibili in questa build.",
     "projectCommandsNotUpdated": "I comandi del progetto non sono stati aggiornati.",
     "restoreFailed": "Impossibile ripristinare questa attività di codice.",

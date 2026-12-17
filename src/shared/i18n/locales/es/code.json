@@ -1348,6 +1348,7 @@
     "restoringTask": "Restaurando la tarea…",
     "steerTimeout": "La tarea no aceptó la redirección a tiempo. Si hay una aprobación pendiente, resuélvela primero y vuelve a intentarlo.",
     "stopTimeout": "La tarea no confirmó la solicitud de detención a tiempo. Vuelve a intentarlo.",
+    "permissionsNextTurn": "Se aplicará a partir de tu próximo mensaje",
     "commandUnavailable": "Los controles de /{command} aún no están disponibles en esta versión.",
     "projectCommandsNotUpdated": "No se actualizaron los comandos del proyecto.",
     "restoreFailed": "No se pudo restaurar esta tarea de código.",

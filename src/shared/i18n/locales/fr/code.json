@@ -1348,6 +1348,7 @@
     "restoringTask": "Restauration de la tâche…",
     "steerTimeout": "La tâche n’a pas pris en compte la réorientation à temps. Si une approbation est en attente, traitez-la d’abord, puis réessayez.",
     "stopTimeout": "La tâche n’a pas confirmé la demande d’arrêt à temps. Réessayez.",
+    "permissionsNextTurn": "S’appliquera à partir de votre prochain message",
     "commandUnavailable": "Les commandes /{command} ne sont pas encore disponibles dans cette version.",
     "projectCommandsNotUpdated": "Les commandes du projet n’ont pas été mises à jour.",
     "restoreFailed": "Impossible de restaurer cette tâche de code.",

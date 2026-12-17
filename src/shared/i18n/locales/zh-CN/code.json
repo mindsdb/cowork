@@ -1348,6 +1348,7 @@
     "restoringTask": "正在恢复任务…",
     "steerTimeout": "任务未及时接受引导。如有待处理的批准，请先处理后再试。",
     "stopTimeout": "任务未及时响应停止请求。请重试。",
+    "permissionsNextTurn": "将从你的下一条消息开始生效",
     "commandUnavailable": "此版本尚不支持 /{command} 控件。",
     "projectCommandsNotUpdated": "项目命令未更新。",
     "restoreFailed": "无法恢复此编程任务。",

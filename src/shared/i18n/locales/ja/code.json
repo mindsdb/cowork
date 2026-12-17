@@ -1348,6 +1348,7 @@
     "restoringTask": "タスクを復元中…",
     "steerTimeout": "タスクが時間内に方向修正を受け付けませんでした。承認待ちの場合は、先に対応してからもう一度お試しください。",
     "stopTimeout": "タスクが時間内に停止リクエストに応答しませんでした。もう一度お試しください。",
+    "permissionsNextTurn": "次のメッセージから適用されます",
     "commandUnavailable": "/{command}の操作は、このビルドではまだ利用できません。",
     "projectCommandsNotUpdated": "プロジェクトコマンドは更新されませんでした。",
     "restoreFailed": "このコーディングタスクを復元できませんでした。",

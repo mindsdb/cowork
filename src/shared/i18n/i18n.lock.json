@@ -64123,6 +64123,40 @@
       "text": "5f8e31594dbb"
     }
   },
+  "code:codeView.permissionsNextTurn": {
+    "de": {
+      "from": "c0ada5a47455",
+      "text": "9797a569969c"
+    },
+    "es": {
+      "from": "c0ada5a47455",
+      "text": "f51c19d4a743"
+    },
+    "fr": {
+      "from": "c0ada5a47455",
+      "text": "787dc30de47e"
+    },
+    "it": {
+      "from": "c0ada5a47455",
+      "text": "ceee04589cf9"
+    },
+    "ja": {
+      "from": "c0ada5a47455",
+      "text": "0c82f3095625"
+    },
+    "ko": {
+      "from": "c0ada5a47455",
+      "text": "e4c84842b291"
+    },
+    "pt-BR": {
+      "from": "c0ada5a47455",
+      "text": "a7e097c6f0ed"
+    },
+    "zh-CN": {
+      "from": "c0ada5a47455",
+      "text": "4c1024865a30"
+    }
+  },
   "code:codeView.projectActionFailed": {
     "de": {
       "from": "a9c4491c8413",

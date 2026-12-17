@@ -1348,6 +1348,7 @@
     "restoringTask": "Aufgabe wird wiederhergestellt…",
     "steerTimeout": "Die Aufgabe hat die Steuerung nicht rechtzeitig übernommen. Falls eine Genehmigung aussteht, erledigen Sie diese zuerst und versuchen Sie es dann erneut.",
     "stopTimeout": "Die Aufgabe hat die Stoppanforderung nicht rechtzeitig bestätigt. Versuchen Sie es erneut.",
+    "permissionsNextTurn": "Gilt ab deiner nächsten Nachricht",
     "commandUnavailable": "Steuerelemente für /{command} sind in diesem Build noch nicht verfügbar.",
     "projectCommandsNotUpdated": "Projektbefehle wurden nicht aktualisiert.",
     "restoreFailed": "Diese Code-Aufgabe konnte nicht wiederhergestellt werden.",

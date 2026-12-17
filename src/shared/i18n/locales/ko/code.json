@@ -1348,6 +1348,7 @@
     "restoringTask": "작업을 복원하는 중…",
     "steerTimeout": "작업이 제시간에 방향 수정을 받아들이지 않았습니다. 대기 중인 승인이 있으면 먼저 처리한 후 다시 시도하세요.",
     "stopTimeout": "작업이 제시간에 중지 요청을 확인하지 않았습니다. 다시 시도하세요.",
+    "permissionsNextTurn": "다음 메시지부터 적용됩니다",
     "commandUnavailable": "이 빌드에서는 아직 /{command} 컨트롤을 사용할 수 없습니다.",
     "projectCommandsNotUpdated": "프로젝트 명령이 업데이트되지 않았습니다.",
     "restoreFailed": "이 코딩 작업을 복원하지 못했습니다.",

@@ -207,6 +207,7 @@ import { MINDS_ADD_FUNDS_URL, MINDS_BILLING_URL, consoleUrlFor } from '../../lib
 // Console links name the session's organization and account (ENG-4333).
 const forOrg = (url: string) => consoleUrlFor(url, { organizationId: 'org-1', subject: 'u1' });
 import { HubUsageContext } from '../lib/hubUsageContext';
+import { ToastProvider } from '../components/ui/Toast';
 
 const { useCodingSession: actualUseCodingSession } = await vi.importActual<typeof import('./useCodingSession')>('./useCodingSession');
 
@@ -244,6 +245,8 @@ function deferred<T>() {
 }
 
 
+const renderInApp = (view: React.ReactElement) => render(view, { wrapper: ToastProvider });
+
 function renderCode(
   overrides: Partial<React.ComponentProps<typeof CodeView>> = {},
   { isBillingOwner, usage }: { isBillingOwner?: boolean; usage?: Record<string, unknown> } = {},
@@ -262,7 +265,7 @@ function renderCode(
   };
   const view = <CodeView {...props} />;
   return {
-    ...render(isBillingOwner === undefined && !usage ? view : (
+    ...renderInApp(isBillingOwner === undefined && !usage ? view : (
       <HubUsageContext.Provider value={{ usage: usage ?? { isBillingOwner }, providerType: 'minds-cloud', refresh: () => {} }}>{view}</HubUsageContext.Provider>
     )),
     props,
@@ -460,7 +463,7 @@ describe('CodeView session-list reconciliation', () => {
       autoTopUp: { enabled: false, status: 'ok' },
     };
     const onOpenUsage = vi.fn();
-    render(
+    renderInApp(
       // Chat on an own key: Code tasks still run on MindsHub, so the warning still shows.
       <HubUsageContext.Provider value={{ usage, providerType: 'openai', refresh: () => {} }}>
         <CodeView
@@ -503,7 +506,7 @@ describe('CodeView session-list reconciliation', () => {
       balance: { usd: 0, canConsume: false, alert: 'depleted' },
       autoTopUp: { enabled: false, status: 'ok' },
     };
-    render(
+    renderInApp(
       <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud', refresh: () => {} }}>
         <CodeView
           sessions={[held]}
@@ -552,7 +555,7 @@ describe('CodeView session-list reconciliation', () => {
       balance: { usd: 0, canConsume: false, alert: 'depleted' },
       autoTopUp: { enabled: false, status: 'ok' },
     };
-    render(
+    renderInApp(
       <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud', refresh: () => {} }}>
         <CodeView
           sessions={[failed]}
@@ -1092,6 +1095,23 @@ describe('CodeView session-list reconciliation', () => {
     expect(await screen.findByText('The task computer did not acknowledge the stop request.')).toBeInTheDocument();
     expect(mocks.cancel).toHaveBeenCalledWith(active.id);
     expect(screen.getByRole('button', { name: 'Stop coding agent' })).toBeEnabled();
+  });
+
+  it.each([
+    ['during a turn', 'full_access' as const, true],
+    ['between turns', null, false],
+  ])('says when a permission chosen %s starts', async (_when, next, told) => {
+    const user = userEvent.setup();
+    const task = session('task-1');
+    mocks.updateSession.mockResolvedValueOnce({ ...task, next_permission_mode: next });
+    renderCode({ sessions: [task], selectedId: task.id });
+
+    await user.click(screen.getByRole('combobox', { name: 'Coding permissions' }));
+    await user.click(screen.getByRole('option', { name: 'Full access' }));
+
+    await waitFor(() => expect(mocks.updateSession).toHaveBeenCalledWith(task.id, { permission_mode: 'full_access' }));
+    if (told) expect(await screen.findByText('Applies from your next message')).toBeInTheDocument();
+    else expect(screen.queryByText('Applies from your next message')).not.toBeInTheDocument();
   });
 
   it('reports a rejected task settings update in the modal only and keeps it open', async () => {

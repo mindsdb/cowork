@@ -1348,6 +1348,7 @@
     "restoringTask": "Restoring task…",
     "steerTimeout": "The task did not accept the steer in time. If an approval is pending, resolve it first and try again.",
     "stopTimeout": "The task did not acknowledge the stop request in time. Try again.",
+    "permissionsNextTurn": "Applies from your next message",
     "commandUnavailable": "/{command} controls are not available in this build yet.",
     "projectCommandsNotUpdated": "Project commands were not updated.",
     "restoreFailed": "This coding task could not be restored.",
