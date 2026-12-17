@@ -145,6 +145,7 @@
       "project_default": "Valores predeterminados de los ajustes de Código del proyecto",
       "user_default": "Tu selección predeterminada",
       "harness_default": "Valores predeterminados del programa del agente",
+      "recommended": "Recomendado para este programa del agente",
       "sent_back_attempt": "Las opciones con las que se ejecutó el intento devuelto"
     },
     "approvedPickUnavailable": "Las opciones aprobadas no están disponibles con el modelo o el entorno de ejecución actual.",
@@ -1880,6 +1881,7 @@
     "yourDefaults": "Tus opciones predeterminadas",
     "claudeCode": "Claude Code",
     "firstDefault": "Cuando un tipo de trabajo no define opciones.",
+    "recommended": "Recomendado",
     "noneAvailable": "Esta versión no puede iniciar agentes en ningún entorno.",
     "loading": "Cargando opciones…",
     "readError": "No se pudieron cargar las opciones.",

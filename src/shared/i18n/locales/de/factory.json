@@ -145,6 +145,7 @@
       "project_default": "Vorgaben aus den Code-Einstellungen dieses Projekts",
       "user_default": "Ihre Standardauswahl",
       "harness_default": "Standardeinstellungen des Agentenprogramms",
+      "recommended": "Empfohlen für dieses Agentenprogramm",
       "sent_back_attempt": "Die Auswahl, mit der der zurückgeschickte Versuch lief"
     },
     "approvedPickUnavailable": "Die genehmigte Auswahl ist mit dem aktuellen Modell oder der aktuellen Laufzeitumgebung nicht verfügbar.",
@@ -1880,6 +1881,7 @@
     "yourDefaults": "Ihre Standardauswahl",
     "claudeCode": "Claude Code",
     "firstDefault": "Wenn für eine Arbeitsart keine Auswahl festgelegt ist.",
+    "recommended": "Empfohlen",
     "noneAvailable": "Diese Version kann mit keinem Agentenprogramm einen Agenten starten.",
     "loading": "Auswahl wird geladen…",
     "readError": "Die Auswahl konnte nicht geladen werden.",

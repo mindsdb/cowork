@@ -40,6 +40,7 @@
     "yourDefaults": "自分の既定値",
     "claudeCode": "Claude Code",
     "firstDefault": "作業の種類に選択が設定されていないときに使います。",
+    "recommended": "推奨",
     "noneAvailable": "このビルドでは、どのハーネスでもエージェントを起動できません。",
     "loading": "選択を読み込み中…",
     "readError": "選択を読み込めませんでした。",
@@ -211,6 +212,7 @@
       "project_default": "このプロジェクトのコード設定の既定値",
       "user_default": "ユーザーの既定値",
       "harness_default": "エージェントの実行環境の既定値",
+      "recommended": "このエージェントの実行環境の推奨設定",
       "sent_back_attempt": "差し戻された試行で使われた選択"
     },
     "approvedPickUnavailable": "現在のモデルまたは実行環境では、承認済みの設定を使用できません。",

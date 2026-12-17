@@ -40,6 +40,15 @@ it('reads the picks with no kind by leaving out the kind', async () => {
   expect(Object.fromEntries(url.searchParams)).toEqual({ project_id: 'alpha', harness: 'claude_code' });
 });
 
+it('reads the pick recommended for a harness with no project, as Settings does', async () => {
+  const recommended = { ...opening, prefill: { ...opening.prefill, harness: 'codex_tab', launch_mode: null, model: 'gpt-6.1-sol', effort: 'medium' },
+    prefill_source: 'recommended' };
+  vi.mocked(authFetch).mockResolvedValue(Response.json(recommended));
+  await expect(readStartPrefill(null, null, signal, 'codex_tab')).resolves.toEqual(recommended);
+  const url = new URL(String(vi.mocked(authFetch).mock.calls[0][0]));
+  expect(Object.fromEntries(url.searchParams)).toEqual({ harness: 'codex_tab' });
+});
+
 it('only accepts an engine row on the unrestricted read or an explicit engine selection', async () => {
   const engine = { ...opening, prefill: { ...opening.prefill, harness: 'codex_engine', launch_mode: null,
     model: 'gpt-sol-6-1', effort: 'minimal' } };

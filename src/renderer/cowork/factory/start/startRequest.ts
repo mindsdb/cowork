@@ -98,11 +98,12 @@ export function withoutPreparing(request: FactoryStartRequest): FactoryStartRequ
 }
 
 /* With no kind, cowork-server's `resolve_start_prefill` skips the
-   kind-of-work table and answers the project's, the user's or the harness's
-   defaults. */
-export async function readStartPrefill(projectId: string, kind: WorkKind | null, signal: AbortSignal, harness?: StartHarness): Promise<ResolvedStartPrefill> {
+   kind-of-work table and answers the project's or the user's default, else
+   the pick it recommends for the harness, else the harness's own defaults.
+   With no project, as Settings reads it, it skips the project's too. */
+export async function readStartPrefill(projectId: string | null, kind: WorkKind | null, signal: AbortSignal, harness?: StartHarness): Promise<ResolvedStartPrefill> {
   const url = factoryRouteUrl(FACTORY_START_PREFILL_PATH);
-  url.searchParams.set('project_id', projectId);
+  if (projectId) url.searchParams.set('project_id', projectId);
   if (kind) url.searchParams.set('work_kind', kind);
   if (harness) url.searchParams.set('harness', harness);
   const response = await authFetch(url.href, { signal });

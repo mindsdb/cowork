@@ -145,6 +145,7 @@
       "project_default": "此项目代码模式的默认设置",
       "user_default": "你的默认选择",
       "harness_default": "代理运行环境的默认设置",
+      "recommended": "此代理运行环境的推荐设置",
       "sent_back_attempt": "被退回的尝试所用的选择"
     },
     "approvedPickUnavailable": "当前模型或运行环境不支持已批准的设置。",
@@ -1880,6 +1881,7 @@
     "yourDefaults": "你的默认选择",
     "claudeCode": "Claude Code",
     "firstDefault": "工作类型未指定启动选项时使用。",
+    "recommended": "推荐",
     "noneAvailable": "当前版本没有可用于启动智能体的运行环境。",
     "loading": "正在加载启动选项…",
     "readError": "无法加载启动选项。",

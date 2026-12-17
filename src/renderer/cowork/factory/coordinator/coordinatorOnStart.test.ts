@@ -10,7 +10,10 @@ vi.mock('../../../platform/host', async importOriginal => ({
   ...await importOriginal<typeof import('../../../platform/host')>(), factoryLaunch: host,
 }));
 vi.mock('./coordinatorApi', () => ({ readCoordinator: vi.fn(), startCoordinator: vi.fn() }));
+vi.mock('../start/startRequest', () => ({ readStartPrefill: vi.fn() }));
 
+import type { ResolvedStartPrefill } from '../start/firstStart';
+import { readStartPrefill } from '../start/startRequest';
 import { readCoordinator, startCoordinator } from './coordinatorApi';
 import { bringCoordinator, coordinatorStep, coordinatorTakesLine, sameCoordinatorStep, useCoordinatorOnStart } from './coordinatorOnStart';
 import { heldCoordinatorStart } from './heldStart';
@@ -21,9 +24,24 @@ const session: FactoryCoordinatorSession = {
   launched_at: '2026-12-13T01:00:00Z', launch_seq: 7, harness: 'codex_tab',
 };
 
+/* The catalog whose Claude menu lists Opus 5.5, at every level. */
+const catalog = {
+  models: [{ id: 'opus-5-5', name: 'Claude Opus 5.5' }],
+  modelMeta: {
+    modelProviders: { 'opus-5-5': 'anthropic' }, modelFamilies: { 'opus-5-5': 'opus' },
+    modelEfforts: { 'opus-5-5': { efforts: ['low', 'medium', 'high', 'xhigh'] } },
+  },
+};
+const opus = { model: 'claude-opus-5-5', effort: 'high', ultracode: false } as const;
+const recommended: ResolvedStartPrefill = {
+  prefill_source: 'recommended', prefill: { harness: 'claude_code', launch_mode: 'own_login', ...opus, mode: 'manual' },
+};
+
 beforeEach(() => {
   vi.resetAllMocks();
   host.resumeStopped = vi.fn();
+  /* The start card's opening doesn't answer unless a test says so. */
+  vi.mocked(readStartPrefill).mockRejectedValue(new TypeError('Failed to fetch'));
 });
 
 describe('coordinatorStep', () => {
@@ -128,6 +146,49 @@ describe('bringCoordinator', () => {
       request_id: expect.any(String), project_id: PROJECT, pick: { model: null, effort: null, ultracode: false }, memory_level: null,
     });
     expect(host.launch).toHaveBeenCalledExactlyOnceWith('coordinator-ask', undefined, { checkContext: { projectId: PROJECT, flowAgent: 'coordinator' } });
+  });
+
+  it('starts one on the pick its start card opens on for Claude Code', async () => {
+    vi.mocked(readStartPrefill).mockResolvedValue(recommended);
+    vi.mocked(startCoordinator).mockResolvedValue(started);
+    host.launch.mockResolvedValue({ ok: true, agent: { sessionId: 's1', workItemId: null } });
+    await expect(bringCoordinator(PROJECT, { kind: 'start' }, [], catalog)).resolves.toBe(true);
+    expect(readStartPrefill).toHaveBeenCalledExactlyOnceWith(PROJECT, null, expect.any(AbortSignal), 'claude_code');
+    expect(startCoordinator).toHaveBeenCalledExactlyOnceWith({ request_id: expect.any(String), project_id: PROJECT, pick: opus, memory_level: null });
+  });
+
+  it('starts one on Claude Code’s own default where the menu lists no recommended model, as offline', async () => {
+    vi.mocked(readStartPrefill).mockResolvedValue(recommended);
+    vi.mocked(startCoordinator).mockResolvedValue(started);
+    host.launch.mockResolvedValue({ ok: true, agent: { sessionId: 's1', workItemId: null } });
+    await expect(bringCoordinator(PROJECT, { kind: 'start' })).resolves.toBe(true);
+    expect(startCoordinator).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ pick: { model: null, effort: null, ultracode: false } }));
+  });
+
+  it('starts one at the recommended model’s own default effort where the catalog’s model takes no such level', async () => {
+    vi.mocked(readStartPrefill).mockResolvedValue(recommended);
+    vi.mocked(startCoordinator).mockResolvedValue(started);
+    host.launch.mockResolvedValue({ ok: true, agent: { sessionId: 's1', workItemId: null } });
+    const lower = { ...catalog, modelMeta: { ...catalog.modelMeta, modelEfforts: { 'opus-5-5': { efforts: ['low', 'medium'] } } } };
+    await expect(bringCoordinator(PROJECT, { kind: 'start' }, [], lower)).resolves.toBe(true);
+    expect(startCoordinator).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ pick: { ...opus, effort: null } }));
+  });
+
+  it('holds a refused go with the pick it recorded, and reads no opening to launch it again', async () => {
+    const project = 'c4f1a2b3-0000-4000-8000-000000000005';
+    vi.mocked(readStartPrefill).mockResolvedValue(recommended);
+    vi.mocked(startCoordinator).mockResolvedValue(started);
+    host.launch.mockResolvedValueOnce({ ok: false, refusal: { code: 'checks', checks: [] } });
+    await expect(bringCoordinator(project, { kind: 'start' }, [], catalog)).resolves.toBe(false);
+    expect(heldCoordinatorStart(project)).toEqual({ askId: 'coordinator-ask', pick: opus });
+    /* A second refusal holds the same go, still with its pick. */
+    host.launch.mockResolvedValueOnce({ ok: false, refusal: { code: 'checks', checks: [] } });
+    await expect(bringCoordinator(project, { kind: 'start' }, [], catalog)).resolves.toBe(false);
+    expect(heldCoordinatorStart(project)).toEqual({ askId: 'coordinator-ask', pick: opus });
+    expect(readStartPrefill).toHaveBeenCalledOnce();
+    host.launch.mockResolvedValueOnce({ ok: true, agent: { sessionId: 's1', workItemId: null } });
+    await expect(bringCoordinator(project, { kind: 'start' }, [], catalog)).resolves.toBe(true);
+    expect(heldCoordinatorStart(project)).toBeNull();
   });
 
   it.each(['mindshub', 'own_login', null, undefined] as const)('resumes a cold Claude coordinator on its saved payer %s', async launch_mode => {

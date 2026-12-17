@@ -54,13 +54,15 @@ vi.mock('../../../../shared/diagnostics', async importActual => ({
   diagnostic: diagnosticSpy,
 }));
 const cliVersions = vi.hoisted(() => vi.fn());
+/* Codex's own list of the models it ships with; none unless a test gives one. */
+const codexModels = vi.hoisted(() => vi.fn());
 vi.mock('../../api', async actual => ({
   ...await actual<typeof import('../../api')>(), fetchFactoryProjectConnections: vi.fn(), fetchDatasources: vi.fn(),
 }));
 const fetchProject = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform/host', async importOriginal => {
   const actual = await importOriginal<typeof import('../../../platform/host')>();
-  return { ...actual, host: { ...actual.host, factoryHealth: { cliVersions } }, factoryLaunch: host };
+  return { ...actual, host: { ...actual.host, factoryHealth: { cliVersions, codexModels } }, factoryLaunch: host };
 });
 vi.mock('../../code/api', () => ({
   codingApi: { project: fetchProject, models: vi.fn(async () => ({ items: ['gpt-other'] })) }, projectResources: (project: { resources: unknown[] }) => project.resources,
@@ -1738,6 +1740,134 @@ describe('A Start with no kind', () => {
     expect(description()).toHaveValue('');
     expect(screen.getByRole('combobox', { name: 'Kind: Plan decides' })).toHaveTextContent(/^Kind: Plan decides$/);
     expect(leadOverBox()).toBeNull();
+  });
+
+  describe('on a recommended opening', () => {
+    const recommended: ResolvedStartPrefill = {
+      prefill: { ...harnessDefault.prefill, model: 'claude-opus-5-5', effort: 'high' }, prefill_source: 'recommended',
+    };
+    const every = { efforts: ['low', 'medium', 'high', 'xhigh'] };
+    /* MindsHub's catalog with `opus` as its newest Opus, which is the one Claude's menu lists. */
+    const catalog = (opus: string, efforts = every) => ({
+      models: [{ id: opus, name: 'Claude Opus ' + opus.slice(5).replace('-', '.') }, { id: 'haiku-5-5', name: 'Claude Haiku 5.5' }],
+      modelMeta: {
+        modelProviders: { [opus]: 'anthropic', 'haiku-5-5': 'anthropic' }, modelFamilies: { [opus]: 'opus', 'haiku-5-5': 'haiku' },
+        modelEfforts: { [opus]: efforts, 'haiku-5-5': { efforts: ['low'] } },
+      },
+    });
+    const picks = () => [screen.getByRole('combobox', { name: 'Model' }).textContent, screen.getByRole('button', { name: 'Effort' }).textContent];
+    /* Starts, and answers the pick and the opening the request sent. */
+    async function sent() {
+      fireEvent.change(description(), { target: { value: 'Fix the export' } });
+      await waitFor(() => expectTurnedOn(start()));
+      fireEvent.click(start());
+      await waitFor(() => expect(createStartWorkItem).toHaveBeenCalledOnce());
+      const { pick, opening } = vi.mocked(createStartWorkItem).mock.calls[0][0];
+      return { pick, opening };
+    }
+
+    beforeEach(() => { vi.mocked(readStartPrefill).mockResolvedValue(recommended); });
+
+    it('opens on the recommended pick with its source, and starts on it as the opening', async () => {
+      render(<FactoryStartBox {...props} {...catalog('opus-5-5')} />);
+      await expectPickSource('Recommended for this harness');
+      expect(picks()).toEqual(['Opus 5.5', 'High']);
+      /* Claude's menu comes from the catalog, so the box reads no Codex list for it. */
+      expect(codexModels).not.toHaveBeenCalled();
+      expect(await sent()).toEqual({ pick: { model: 'claude-opus-5-5', effort: 'high', ultracode: false, ask_first: true }, opening: recommended });
+    });
+
+    it('opens on the harness’s own default where the menu’s newest Opus is a later one, and still sends the opening as answered', async () => {
+      render(<FactoryStartBox {...props} {...catalog('opus-5-6')} />);
+      await expectPickSource('The harness’s own defaults');
+      expect(picks()).toEqual(['Model', 'Effort']);
+      expect(await sent()).toEqual({ pick: { model: null, effort: null, ultracode: false, ask_first: true }, opening: recommended });
+    });
+
+    it('opens on the recommended model at its own default effort where the catalog’s model takes no such level', async () => {
+      render(<FactoryStartBox {...props} {...catalog('opus-5-5', { efforts: ['low', 'medium'] })} />);
+      await expectPickSource('Recommended for this harness');
+      expect(picks()).toEqual(['Opus 5.5', 'Effort']);
+      expect((await sent()).pick).toEqual({ model: 'claude-opus-5-5', effort: null, ultracode: false, ask_first: true });
+    });
+
+    it.each([
+      ['lists the recommended model', [{ id: 'gpt-6.1-sol', name: 'GPT-6.1-Sol', efforts: ['low', 'medium', 'high'] }], ['GPT-6.1-Sol', 'Medium']],
+      ['moved on from the recommended model', [{ id: 'gpt-6.2-sol', name: 'GPT-6.2-Sol', efforts: ['low', 'medium', 'high'] }], ['Model', 'Effort']],
+    ] as const)('reads Codex’s own list for the user’s own Codex, which %s', async (_case, models, shown) => {
+      codexModels.mockResolvedValue({ kind: 'models', models });
+      vi.mocked(readStartPrefill).mockResolvedValue({ prefill_source: 'recommended',
+        prefill: { ...harnessDefault.prefill, harness: 'codex_tab', launch_mode: null, model: 'gpt-6.1-sol', effort: 'medium' } });
+      render(<FactoryStartBox {...props} {...catalog('opus-5-5')} />);
+      await waitFor(() => expect(codexModels).toHaveBeenCalled());
+      await waitFor(() => expect(picks()).toEqual(shown));
+    });
+
+    it('reads Codex’s list for the model menu alone on a saved default for the user’s own Codex', async () => {
+      codexModels.mockResolvedValue({ kind: 'models', models: [{ id: 'gpt-6.2-sol', name: 'GPT-6.2-Sol', efforts: ['low', 'medium', 'high'] }] });
+      vi.mocked(readStartPrefill).mockResolvedValue({ prefill_source: 'user_default',
+        prefill: { ...harnessDefault.prefill, harness: 'codex_tab', launch_mode: null, model: 'gpt-6.1-sol', effort: 'medium' } });
+      render(<FactoryStartBox {...props} {...catalog('opus-5-5')} />);
+      await expectPickSource('Your default picks');
+      /* The saved model stays though Codex's list has moved on from it. */
+      expect(picks()).toEqual(['GPT-6.1 Sol', 'Medium']);
+      expect(codexModels).toHaveBeenCalledOnce();
+    });
+
+    it('shows a recommended engine pick as the sidecar answered it, whose catalog the sidecar holds', async () => {
+      vi.mocked(readStartPrefill).mockResolvedValue({ prefill_source: 'recommended',
+        prefill: { ...harnessDefault.prefill, harness: 'codex_engine', launch_mode: null, model: 'gpt-sol-6-1', effort: 'medium' } });
+      render(<FactoryStartBox {...props} {...catalog('opus-5-5')} />);
+      await expectPickSource('Recommended for this harness');
+      expect(picks()).toEqual(['GPT Sol 6 1', 'Medium']);
+    });
+
+    it('takes the new harness’s recommended pick on a switch of harness, though that harness offers the old one’s model too', async () => {
+      host.supportsEngine.mockReturnValue(true);
+      const engine: ResolvedStartPrefill = { prefill_source: 'recommended',
+        prefill: { ...harnessDefault.prefill, harness: 'codex_engine', launch_mode: null, model: 'gpt-sol-6-1', effort: 'medium' } };
+      vi.mocked(readStartPrefill).mockImplementation(async (_project, _kind, _signal, harness) => harness === 'codex_engine' ? engine : recommended);
+      /* MindsHub's catalog lists Opus 5.5 beside the engine's own model, so the engine could run the model Claude opened on. */
+      const hub = [{ id: 'opus-5-5', name: 'Claude Opus 5.5' }, { id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }];
+      render(<FactoryStartBox {...props} models={hub} modelMeta={{
+        modelProviders: { 'opus-5-5': 'anthropic', 'gpt-sol-6-1': 'openai' }, modelFamilies: { 'opus-5-5': 'opus', 'gpt-sol-6-1': 'gpt-sol' },
+        modelEfforts: { 'opus-5-5': every, 'gpt-sol-6-1': every }, engineCatalog: { defaultModel: 'gpt-sol-6-1', models: hub, source: 'live' },
+      }} />);
+      await waitFor(() => expect(picks()).toEqual(['Opus 5.5', 'High']));
+      await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Codex · MindsHub' }));
+      await waitFor(() => expect(picks()).toEqual(['GPT-6.1 Sol', 'Medium']));
+      await expectPickSource('Recommended for this harness');
+      expect(await sent()).toEqual({
+        pick: { harness: 'codex_engine', model: 'gpt-sol-6-1', effort: 'medium', ultracode: false }, opening: engine,
+      });
+    });
+
+    it('keeps the recommended model on a switch of harness once the user picked the effort, as the user’s own picks', async () => {
+      host.supportsEngine.mockReturnValue(true);
+      const engine: ResolvedStartPrefill = { prefill_source: 'recommended',
+        prefill: { ...harnessDefault.prefill, harness: 'codex_engine', launch_mode: null, model: 'gpt-sol-6-1', effort: 'medium' } };
+      vi.mocked(readStartPrefill).mockImplementation(async (_project, _kind, _signal, harness) => harness === 'codex_engine' ? engine : recommended);
+      const hub = [{ id: 'opus-5-5', name: 'Claude Opus 5.5' }, { id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }];
+      render(<FactoryStartBox {...props} models={hub} modelMeta={{
+        modelProviders: { 'opus-5-5': 'anthropic', 'gpt-sol-6-1': 'openai' }, modelFamilies: { 'opus-5-5': 'opus', 'gpt-sol-6-1': 'gpt-sol' },
+        modelEfforts: { 'opus-5-5': every, 'gpt-sol-6-1': every }, engineCatalog: { defaultModel: 'gpt-sol-6-1', models: hub, source: 'live' },
+      }} />);
+      await waitFor(() => expect(picks()).toEqual(['Opus 5.5', 'High']));
+      await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Low' }));
+      await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Codex · MindsHub' }));
+      await waitFor(() => expect(picks()).toEqual(['Claude Opus 5.5', 'Low']));
+    });
+
+    it.each(['user_default', 'kind_of_work_table'] as const)('shows a %s opening as saved, a model outside the menu included', async source => {
+      vi.mocked(readStartPrefill).mockResolvedValue({ ...recommended, prefill_source: source });
+      render(<FactoryStartBox {...props} {...catalog('opus-5-6')} />);
+      await expectPickSource(t('startBox.prefillSource.' + source));
+      expect(picks()).toEqual(['Opus 5.5', 'High']);
+      expect(codexModels).not.toHaveBeenCalled();
+    });
   });
 
   it('says to pick a project while none is picked, and not to describe the work', async () => {
