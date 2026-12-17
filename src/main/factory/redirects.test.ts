@@ -1088,6 +1088,16 @@ describe('what the prompt holds for a tray send', () => {
     expect(await promptAfter(steps, ASKED)).toEqual(ungated);
   });
 
+  /* The words its presses took back out no longer count toward the log's
+     bound of 1,048,576 characters, so a long paste the user makes after them
+     still reads as their draft. */
+  it("counts only the user's paste toward the log's bound once Cowork's presses took its own long words back out", async () => {
+    const typed: PromptStep[] = [{ cowork: 'x'.repeat(600_000) }, { cowork: '\x15' }];
+    const pasted = paste('y'.repeat(600_000));
+    expect(await promptAfter([...typed, PRESSED_OUT, pasted])).toEqual({ kind: 'draft' });
+    expect(await promptAfter([...typed, pasted])).toEqual({ kind: 'not_clear', cause: 'overflow' });
+  });
+
   /* Enter on a / command may open its picker, and Esc Esc on an empty line
      the rewind list. No hook reports either, and the picker takes the keys
      after it until one closes it. A send whose screen check follows the read

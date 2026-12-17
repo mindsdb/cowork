@@ -3247,13 +3247,20 @@ describe("Cowork's Stop while a send types", () => {
     },
   );
 
-  /* Each line Cowork wrote takes a press for its words and one for its line
-     break: its first part, 'Notes on the intro (ts_1):\n', holds two. */
-  it('stops after the presses the words could need when the box never empties', async () => {
-    const { send, terminal } = stoppedSend(TRAY_PARTS, 'Notes on the intro (ts_1):');
+  /* Each line Cowork wrote takes a press for each row it takes in the box,
+     since Ctrl+U deletes only the row the cursor is on, and one for its line
+     break, the last line's being a press to spare: TRAY_PARTS' first part,
+     'Notes on the intro (ts_1):\n', holds two lines of one row, and
+     WRAPPED_LINE wraps over four rows of the box at 60 columns. */
+  const WRAPPED_LINE = 'Read the notes on the intro and the notes on the middle, then tell me in one line each what they ask for and where the passage they point at starts and ends.';
+  it.each<[string, TraySendAnswer['parts'], string, number]>([
+    ['two lines of one row', TRAY_PARTS, 'Notes on the intro (ts_1):', 4],
+    ['one line over four rows', [{ kind: 'typed', text: WRAPPED_LINE }], 'Read the notes on the intro and the notes on the', 5],
+  ])('stops after the presses the words could need when the box never empties: %s', async (_name, parts, box, presses) => {
+    const { send, terminal } = stoppedSend(parts, box);
     terminal.afterWrite = (count) => { if (count === 1) terminal.coworkStop(); };
     expect(await send(REQUEST)).toEqual(leftover({ ...returned('input_not_clear'), ...STOPPED }));
-    expect(terminal.written.filter((data) => data === '\x15')).toHaveLength(4);
+    expect(terminal.written.filter((data) => data === '\x15')).toHaveLength(presses);
   });
 
   /* A stop right after Cowork's first write, whose box shows `early` until

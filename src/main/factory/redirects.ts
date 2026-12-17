@@ -1438,14 +1438,16 @@ function restores(turn: Readonly<WriterTurn>, at: number, after?: TakeBackScreen
 }
 
 /* The most columns of a row that hold the input's text at a terminal width:
-   less than Claude Code's own, so a line that may wrap counts as wrapped. */
-function rowWidth(cols: number): number {
+   less than Claude Code's own, so a line that may wrap counts as wrapped.
+   Cowork's own presses count rows by it too (tray-send.ts's
+   pressOutCoworkWords). */
+export function rowWidth(cols: number): number {
   return Math.max(1, cols - BOX_MARGIN_COLS);
 }
 
 /* The columns `text` takes: two for each code point from U+1100 on, which
    counts every wide character and some narrow ones as wide. */
-function displayWidth(text: string): number {
+export function displayWidth(text: string): number {
   let width = 0;
   for (const ch of text) width += (ch.codePointAt(0) ?? 0) >= 0x1100 ? 2 : 1;
   return width;
@@ -1843,7 +1845,11 @@ function logCoworkData(log: PromptLog, data: string, at: number): void {
    (coworkWordsPressedOut), under the module header's rules: the log's
    latest events that are Cowork's words, its Ctrl+U or a dialog's open or
    close, when they hold Cowork's words. The dialogs among them, and every
-   event before them, stay. */
+   event before them, stay. Claude Code 2.1.337's ask hides the box, so the
+   user's key that answers it comes before Cowork's presses and stops this
+   walk, and words that wrapped past one row then read as `edit` until a
+   confirmed submit, though Send now, which `edit` allows, still types the
+   item. */
 function dropPressedOutWords(log: PromptLog): void {
   let from = log.events.length;
   while (from > 0 && (isCoworkWrite(log.events[from - 1]) || log.events[from - 1].kind === 'dialog')) from -= 1;

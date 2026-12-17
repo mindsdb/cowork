@@ -64,7 +64,7 @@ import {
 } from './claude-screen';
 import { checkCodexComposer, readCodexTurn, readCodexVerdict } from './codex-screen';
 import type { TypingTerminal } from './launcher';
-import type { EditorMode, RecentPrompt, TakeBackKey } from './redirects';
+import { displayWidth, rowWidth, type EditorMode, type RecentPrompt, type TakeBackKey } from './redirects';
 import { RESTORE_WATCHES_MAX, type RestoreReportKind } from './restore-watch';
 import type { JoinFence, TrayJoin } from './send-queue';
 import {
@@ -245,19 +245,27 @@ import {
  *    what Cowork wrote (claude-screen.ts's readBoxWords), read character by
  *    character so that a prompt of the user's with no letter or digit or
  *    only a paste reads as theirs, it presses Ctrl+U, which deletes back to
- *    the start of the line and then the line break before it, taking a
- *    paste's placeholder whole, as Claude Code 2.1.337 did live, reading the
- *    box again after each press. Any other box, a key of the user's, or a
- *    write the pty refused stops the presses, and the words stay. Claude
- *    Code 2.1.348 draws a permission dialog over a box that holds text, and
- *    the dialog takes the box's place once the box is empty, so a dialog
- *    that took the box's place after a press over such a box reads as an
- *    empty box (claude-screen.ts's dialogOverTextShows). When the box reads
- *    empty after a press, the typing tells the prompt log
+ *    the start of the row the cursor is on, or the line break before an
+ *    empty row, taking a paste's placeholder whole, as Claude Code 2.1.337
+ *    did live, reading the box again after each press. So it presses at most
+ *    once for each row its words take at the prompt log's row width and
+ *    once for each line break, with one press to spare (pressesFor). Any
+ *    other box, a key of the user's, or a write the pty refused stops the
+ *    presses, and the words stay. Claude Code 2.1.348 draws a permission
+ *    dialog over a box that holds text, and the dialog takes the box's
+ *    place once the box is empty, so a dialog that took the box's place
+ *    after a press over such a box reads as an empty box
+ *    (claude-screen.ts's dialogOverTextShows). When the box reads empty
+ *    after a press, the typing tells the prompt log
  *    (TypingTerminal.coworkWordsPressedOut), which drops Cowork's words and
- *    presses where no key of the user's came since the words
- *    (redirects.ts). So words that wrapped past one row of the box, which
- *    one Ctrl+U doesn't take whole, hold no later send.
+ *    presses only when no key of the user's and no Enter of Cowork's came
+ *    after the words (redirects.ts), so words that wrapped past one row of
+ *    the box, which one Ctrl+U doesn't take whole, hold no later send. After
+ *    a refused Enter it drops nothing, since that Enter already started the
+ *    log afresh. Claude Code 2.1.337's ask hides the box, so the user's key
+ *    that answers it comes before the presses, and words that wrapped past
+ *    one row then read as `edit` until a confirmed submit, though Send now,
+ *    which `edit` allows, still types the item.
  *    - When Cowork's own Stop for the writer cut the typing short
  *      (stopKeysSince), it reads the box every TYPED_BOX_POLL_MS after
  *      the stop, since Claude Code can put the stopped turn's prompt back in
@@ -1023,25 +1031,38 @@ async function redrawnScreen(terminal: PressOutTerminal, clock: TypingClock, bef
   return screen;
 }
 
+/* The most Ctrl+U presses that could take `written` out of a box on a
+   screen `cols` columns wide. Claude Code 2.1.337's Ctrl+U deletes back to
+   the start of the row the cursor is on, so each line takes a press for
+   each row it takes in the box, at the prompt log's row width (rowWidth),
+   which counts a line that may wrap as wrapped, and one for its line break.
+   The last line has none, which leaves a press to spare. */
+function pressesFor(written: readonly WrittenPart[], cols: number): number {
+  const width = rowWidth(cols);
+  const lines = written.map((part) => part.text).join('').split('\n');
+  return lines.reduce((presses, line) => presses + Math.max(1, Math.ceil(displayWidth(line) / width)) + 1, 0);
+}
+
 /* Presses Ctrl+U while the box holds only a start of what Cowork wrote
    (readBoxWords), reading it again after each press, and answers whether
    it ended empty. A key of the user's since `mark`, a write the pty
-   refused, or anything else in the box stops it. Claude Code 2.1.348 draws
-   a dialog's box under it only while the box holds text, so a dialog that
-   took the box's place after a press over such a box (dialogOverTextShows)
-   says the box is empty. When its own presses emptied the box, and only
-   then, it tells the prompt log (coworkWordsPressedOut), which drops
-   Cowork's words and presses where no key of the user's came since the
-   words. Until then, Ctrl+U on words that wrap past one row reads as
-   `edit` there (redirects.ts). A box that read empty before any press says
-   nothing of where the words went, as when Claude Code hasn't drawn them
-   yet. */
+   refused, anything else in the box, or the most presses its words could
+   take (pressesFor) stops it. Claude Code 2.1.348 draws a dialog's box
+   under it only while the box holds text, so a dialog that took the box's
+   place after a press over such a box (dialogOverTextShows) says the box is
+   empty. When its own presses emptied the box, and only then, it tells the
+   prompt log (coworkWordsPressedOut), which drops Cowork's words and
+   presses only when no key of the user's and no Enter of Cowork's came
+   after the words. Until then, Ctrl+U on words that wrap past one row reads
+   as `edit` there (redirects.ts). A box that read empty before any press
+   says nothing of where the words went, as when Claude Code hasn't drawn
+   them yet. */
 async function pressOutCoworkWords(
   terminal: PressOutTerminal, clock: TypingClock, mark: number, first: ScreenSnapshot | null, written: readonly WrittenPart[],
 ): Promise<boolean> {
   let screen = first;
-  /* Each line takes a press for its words and one for its line break. */
-  const pressesMax = 2 * written.map((part) => part.text).join('').split('\n').length;
+  /* A screen that couldn't be read shows no box to press in. */
+  const pressesMax = first === null ? 0 : pressesFor(written, first.cols);
   for (let presses = 0; presses <= pressesMax; presses += 1) {
     const words = readBoxWords(screen, written);
     if (words === 'empty') {
