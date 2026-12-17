@@ -261,11 +261,11 @@
     "cloningButton": "Clonando",
     "retry": "Reintentar",
     "task": "Corrige slugify en sample.py para que python3 -m unittest pase.",
-    "open": "Abrir el proyecto de ejemplo",
     "openFailed": "No se pudo preparar el proyecto de ejemplo.",
     "preparing": "Preparando el ejemplo…",
     "examples": {
       "title": "Ejemplos para empezar",
+      "runsIn": "Se ejecutan en el proyecto {project}.",
       "smallFix": "Corregir un error pequeño",
       "feature": "Añadir una funcionalidad",
       "general": "Hacer una pregunta",

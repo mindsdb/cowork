@@ -458,18 +458,8 @@
   .factory-try__spinner { animation: none; }
 }
 
-/* The sample project's own offers under the Start box: the button that picks
-   it, and its starter examples as Home's sample rows at the box's width. */
-.factory-sample-open {
-  margin-top: 10px;
-}
-
-.factory-sample-open__icon {
-  display: inline-flex;
-  margin-right: 6px;
-  color: var(--accent);
-}
-
+/* The sample project's starter examples under the Start box, as Home's
+   sample rows at the box's width. */
 .factory-examples {
   --composer-max-width: 100%;
 
@@ -484,7 +474,9 @@
   font-weight: 600;
 }
 
-/* The GitHub account the setup gave the sample project, under the title. */
+/* Under the title: the project the examples run in, when the box has picked
+   another, and the GitHub account the setup gave the sample project. */
+.factory-examples__project,
 .factory-examples__account {
   margin: 4px 4px 6px;
   color: var(--ink-3);
