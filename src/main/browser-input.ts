@@ -417,7 +417,7 @@ export interface StepHost {
   pacing: Pacing;
   /** Runs `run` with the debugger attached for this one step. */
   withInput<T>(run: (input: AgentInput) => Promise<T>): Promise<T>;
-  /** Shows the person where the step acts. Never for a secret field. */
+  /** Shows the person where the step acts. Never outlines a secret field. */
   mark(target: StepMark): void;
 }
 
@@ -535,16 +535,16 @@ const SCROLL_DELTAS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] 
 /* Brings a field the step types into or selects in into view, as a click's
    element is, so the person sees it change; a field covered there is
    refused. One not found or hidden is left to the step's own answer. */
-async function intoView(host: StepHost, id: number): Promise<void> {
+async function intoView(host: StepHost, id: number): Promise<LocateResult> {
   const located = await host.page.locate(id, false);
-  if (!located.found || !located.shown || located.inViewport) return;
+  if (!located.found || !located.shown || located.inViewport) return located;
   await host.page.locate(id, true);
-  await afterScroll(host, id, true);
+  return afterScroll(host, id, true);
 }
 
-/* Marks the field a type or select step acts on, once it took the step. */
-async function markField(host: StepHost, id: number): Promise<void> {
-  const located = await host.page.locate(id, false);
+/* Marks the field a type or select step acts on, from the read before the
+   step: a read after it would wait on, or stop, a load the step started. */
+function markField(host: StepHost, located: LocateResult): void {
   if (located.found && located.shown && !located.secret) host.mark({ kind: 'box', box: located.box });
 }
 
@@ -571,9 +571,12 @@ export async function runStep(host: StepHost, request: StepRequest, platform: No
     case 'wait':
       return host.pacing.sleep(step.ms);
     case 'select': {
-      await intoView(host, step.element);
+      const field = await intoView(host, step.element);
       const chosen = await host.page.select(step.element, step.values);
-      if (chosen.ok) return markField(host, step.element);
+      if (chosen.ok) {
+        markField(host, field);
+        return;
+      }
       if (chosen.reason === 'not_found') throw stale(step.element, 'is no longer on the page');
       if (chosen.reason === 'secret') throw secretField(`element ${step.element}`);
       if (chosen.reason === 'not_select') throw new BridgeError('bad_request', `element ${step.element} is not a list box; click its option instead`);
@@ -610,10 +613,10 @@ export async function runStep(host: StepHost, request: StepRequest, platform: No
       });
     case 'type':
       return host.withInput(async (input) => {
-        await intoView(host, step.element);
+        const located = await intoView(host, step.element);
         const field = await host.page.focusField(step.element, step.clear);
         if (!field.ok) throw focusRefused(step.element, field.reason);
-        await markField(host, step.element);
+        markField(host, located);
         /* Before every key: typing stops once the focus is on a secret field
            or has left this one, whether a typed line break moved it or the
            page did, so no key goes anywhere the step didn't name. */

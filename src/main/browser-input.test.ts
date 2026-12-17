@@ -529,6 +529,20 @@ describe('runStep', () => {
     expect(chosen.marks).toEqual([{ kind: 'box', box: { x: 100, y: 100, width: 200, height: 40 } }]);
   });
 
+  it('marks a select from the read before it, so a load the select starts is never read or stopped', async () => {
+    let reads = 0;
+    const { stepHost, marks } = host({
+      locate: vi.fn(async () => {
+        reads += 1;
+        if (reads > 1) throw new BridgeError('page_busy', 'the page is loading');
+        return located();
+      }),
+    });
+    await runStep(stepHost, step({ action: 'select', element: 6, value: 'Canada' }));
+    expect(reads).toBe(1);
+    expect(marks).toEqual([{ kind: 'box', box: { x: 100, y: 100, width: 200, height: 40 } }]);
+  });
+
   it('marks nothing for a secret field, a refused step, a scroll or a navigation', async () => {
     const secret = host({ focusField: vi.fn(async () => ({ ok: false as const, reason: 'secret' as const })) });
     await expect(runStep(secret.stepHost, step({ action: 'type', element: 12, text: 'x' }))).rejects.toMatchObject({ code: 'password_field' });
