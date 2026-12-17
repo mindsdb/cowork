@@ -804,6 +804,8 @@
     "back": "Back",
     "cancel": "Cancel",
     "next": "Next",
-    "save": "Save"
+    "save": "Save",
+    "stopOnly": "You can no longer share connections, but you can stop sharing this one. Only you will be able to use it.",
+    "stopSharing": "Stop sharing"
   }
 }

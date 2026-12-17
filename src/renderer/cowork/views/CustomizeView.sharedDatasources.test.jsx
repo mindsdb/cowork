@@ -161,6 +161,27 @@ describe('the Share button', () => {
   });
 });
 
+describe('an owner who may no longer share', () => {
+  it('keeps Share on what they already share, to take it back', async () => {
+    api.listDatasourceConnections.mockResolvedValue([{ ...OWN_SALES, audience: { ...NOBODY, org_allowed: true } }]);
+    api.listSharedDatasourceConnections.mockResolvedValue({ sharedWithYou: [], sharing: { can_share: false } });
+    render(<CustomizeView connectors={[]} />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Share' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Share Sales' });
+    expect(within(dialog).getByRole('button', { name: 'Stop sharing' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('radio')).toBeNull();
+  });
+
+  it('gets no Share on a connection they do not share', async () => {
+    api.listSharedDatasourceConnections.mockResolvedValue({ sharedWithYou: [], sharing: { can_share: false } });
+    render(<CustomizeView connectors={[]} />);
+
+    expect(await screen.findByRole('button', { name: /Manage Postgres: Sales/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
+  });
+});
+
 describe('a shared connection of your own', () => {
   it('carries no note about sharing being off, whatever an older server answers', async () => {
     api.listDatasourceConnections.mockResolvedValue([{ ...OWN_SALES, audience: { ...NOBODY, org_allowed: true } }]);

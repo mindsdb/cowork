@@ -6,7 +6,8 @@
 // with the name and description they will see, both editable, and what they
 // will not see. Choosing "Only you" saves without the review: nobody else
 // will see anything. Auth decides who may share, and a refusal is shown in
-// its own words.
+// its own words. An owner who may no longer share is offered only to stop
+// sharing, which auth allows without the permission.
 
 import { useState } from 'react';
 import { Alert, Button, Field, Input, Textarea } from '../ui';
@@ -28,11 +29,12 @@ const isNobody = (audience) => !audience.orgAllowed
  *   connection: { datasourceId: number, name: string, description?: string,
  *     audience: { orgAllowed: boolean, allowedTeamIds: string[], allowedUserIds: string[] } | null },
  *   orgName?: string | null,
+ *   canWiden?: boolean,
  *   onClose: () => void,
  *   onShared: () => void,
  * }} props
  */
-export default function DatasourceShareDialog({ connection, orgName = null, onClose, onShared }) {
+export default function DatasourceShareDialog({ connection, orgName = null, canWiden = true, onClose, onShared }) {
   const { t } = useTranslation('library');
   const [audience, setAudience] = useState(() => ({ ...(connection.audience || NOBODY), alwaysOn: false }));
   const [pending, setPending] = useState(false);
@@ -42,14 +44,14 @@ export default function DatasourceShareDialog({ connection, orgName = null, onCl
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const save = async ({ withDetails }) => {
+  const save = async ({ withDetails, to = audience }) => {
     setBusy(true);
     setError('');
     try {
       await shareDatasourceConnection(connection.datasourceId, {
-        orgAllowed: audience.orgAllowed,
-        allowedTeamIds: audience.allowedTeamIds,
-        allowedUserIds: audience.allowedUserIds,
+        orgAllowed: to.orgAllowed,
+        allowedTeamIds: to.allowedTeamIds,
+        allowedUserIds: to.allowedUserIds,
         ...(withDetails ? { name: name.trim(), description: description.trim() } : {}),
       });
       onShared();
@@ -75,7 +77,9 @@ export default function DatasourceShareDialog({ connection, orgName = null, onCl
       <ModalBody>
         <div className="flex flex-col gap-3">
           {error && <Alert variant="danger">{error}</Alert>}
-          {reviewing ? (
+          {!canWiden ? (
+            <p className="text-[13px] leading-[1.6] text-ink-2">{t('datasourceShare.stopOnly')}</p>
+          ) : reviewing ? (
             <>
               <Field label={t('datasourceShare.nameLabel')} required>
                 <Input value={name} onChange={setName} maxLength={NAME_MAX} disabled={busy} autoComplete="off" />
@@ -116,7 +120,11 @@ export default function DatasourceShareDialog({ connection, orgName = null, onCl
           <Button variant="subtle" onClick={onClose} disabled={busy}>{t('datasourceShare.cancel')}</Button>
         )}
       >
-        {reviewing ? (
+        {!canWiden ? (
+          <Button variant="primary" onClick={() => save({ withDetails: false, to: NOBODY })} disabled={busy}>
+            {busy ? t('datasource.working') : t('datasourceShare.stopSharing')}
+          </Button>
+        ) : reviewing ? (
           <Button variant="primary" onClick={() => save({ withDetails: true })} disabled={busy || nameMissing}>
             {busy ? t('datasource.working') : t('datasourceShare.share')}
           </Button>

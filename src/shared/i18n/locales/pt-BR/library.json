@@ -804,6 +804,8 @@
     "back": "Voltar",
     "cancel": "Cancelar",
     "next": "Avançar",
-    "save": "Salvar"
+    "save": "Salvar",
+    "stopOnly": "Você não pode mais compartilhar conexões, mas pode parar de compartilhar esta. Só você poderá usá-la.",
+    "stopSharing": "Parar de compartilhar"
   }
 }

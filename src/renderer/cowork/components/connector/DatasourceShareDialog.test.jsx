@@ -19,9 +19,11 @@ const CONNECTION = { datasourceId: 80, name: 'Sales', description: '', audience:
 
 afterEach(() => vi.clearAllMocks());
 
-function renderDialog({ connection = CONNECTION } = {}) {
+function renderDialog({ connection = CONNECTION, canWiden = true } = {}) {
   const onShared = vi.fn();
-  render(<DatasourceShareDialog connection={connection} orgName="Acme" onClose={vi.fn()} onShared={onShared} />);
+  render(
+    <DatasourceShareDialog connection={connection} orgName="Acme" canWiden={canWiden} onClose={vi.fn()} onShared={onShared} />,
+  );
   return { dialog: screen.getByRole('dialog'), onShared };
 }
 
@@ -77,6 +79,19 @@ describe('sharing a database connection', () => {
     const { dialog, onShared } = renderDialog({ connection: { ...CONNECTION, audience: { ...NOBODY, orgAllowed: true } } });
     await userEvent.click(within(dialog).getByRole('radio', { name: /^Only me/ }));
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(api.shareDatasourceConnection).toHaveBeenCalledWith(80, { orgAllowed: false, allowedTeamIds: [], allowedUserIds: [] });
+    expect(onShared).toHaveBeenCalled();
+  });
+
+  it('offers only to stop sharing to an owner who may no longer share', async () => {
+    const { dialog, onShared } = renderDialog({
+      connection: { ...CONNECTION, audience: { ...NOBODY, orgAllowed: true } }, canWiden: false,
+    });
+
+    expect(within(dialog).queryByRole('radio')).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Next' })).toBeNull();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Stop sharing' }));
 
     expect(api.shareDatasourceConnection).toHaveBeenCalledWith(80, { orgAllowed: false, allowedTeamIds: [], allowedUserIds: [] });
     expect(onShared).toHaveBeenCalled();

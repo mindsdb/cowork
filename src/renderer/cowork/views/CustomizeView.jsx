@@ -27,9 +27,9 @@ import {
 } from '../api';
 import { useOrgMode } from '../../lib/orgMode';
 import {
-  isDatasourceRow, isSharedWithYouRow, toDatasourceRows, toSharedDatasourceRows,
+  datasourceAudienceChoice, isDatasourceRow, isSharedWithYouRow, toDatasourceRows, toSharedDatasourceRows,
 } from '../lib/datasourceConnectionRows';
-import { groupConnectionsBySection } from '../lib/orgSharing';
+import { AUDIENCE_CHOICE, groupConnectionsBySection } from '../lib/orgSharing';
 import { useSharingOrgName } from '../hooks/useOrgSharing';
 import { SharingSectionTitle } from '../components/SharingSectionTitle';
 import { isCustomConnectionRow, toCustomConnectionRows } from '../lib/customConnect';
@@ -878,9 +878,12 @@ export default function CustomizeView({
   );
   // Asked only while a pill can show, so a page without sharing asks MindsHub nothing.
   const orgName = useSharingOrgName(sharedDatasources.length > 0 || datasources.some((row) => row.audience));
-  // What sharing adds to one card: the Share button.
+  // What sharing adds to one card: the Share button. An owner who may no longer
+  // share keeps it on what they already share, to take the share back.
+  const sharedByYou = (c) => datasourceAudienceChoice(c) === AUDIENCE_CHOICE.ORG
+    || datasourceAudienceChoice(c) === AUDIENCE_CHOICE.SPECIFIC;
   const sharingProps = (c) => (isDatasourceRow(c) && !isSharedWithYouRow(c) ? {
-    onShare: sharing?.can_share ? setSharingDatasource : undefined,
+    onShare: sharing && (sharing.can_share || sharedByYou(c)) ? setSharingDatasource : undefined,
   } : {});
   const renderCard = (c) => (
     <ConnectionCard key={connectionKey(c)} connection={c} justConnected={isJustConnected(c)} onDelete={handleDelete} onModify={modifyHandler(c)} orgName={orgName} {...sharingProps(c)} />
@@ -1008,6 +1011,7 @@ export default function CustomizeView({
         <DatasourceShareDialog
           connection={sharingDatasource}
           orgName={orgName}
+          canWiden={sharing.can_share === true}
           onClose={() => setSharingDatasource(null)}
           onShared={() => {
             setSharingDatasource(null);

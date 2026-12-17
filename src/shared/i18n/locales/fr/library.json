@@ -804,6 +804,8 @@
     "back": "Retour",
     "cancel": "Annuler",
     "next": "Suivant",
-    "save": "Enregistrer"
+    "save": "Enregistrer",
+    "stopOnly": "Vous ne pouvez plus partager de connexions, mais vous pouvez arrêter de partager celle-ci. Vous seul pourrez l'utiliser.",
+    "stopSharing": "Arrêter le partage"
   }
 }

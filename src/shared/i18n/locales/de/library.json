@@ -804,6 +804,8 @@
     "back": "Zurück",
     "cancel": "Abbrechen",
     "next": "Weiter",
-    "save": "Speichern"
+    "save": "Speichern",
+    "stopOnly": "Du kannst keine Verbindungen mehr teilen, aber du kannst das Teilen dieser Verbindung beenden. Dann kannst nur du sie nutzen.",
+    "stopSharing": "Teilen beenden"
   }
 }

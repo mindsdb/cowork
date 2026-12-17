@@ -127227,6 +127227,74 @@
       "text": "4d6a4bc105dd"
     }
   },
+  "library:datasourceShare.stopOnly": {
+    "de": {
+      "from": "c56aac276619",
+      "text": "10631dba17e8"
+    },
+    "es": {
+      "from": "c56aac276619",
+      "text": "6434c0e8fea6"
+    },
+    "fr": {
+      "from": "c56aac276619",
+      "text": "445f773557c2"
+    },
+    "it": {
+      "from": "c56aac276619",
+      "text": "fcc2a92198f8"
+    },
+    "ja": {
+      "from": "c56aac276619",
+      "text": "5b2d0df010c5"
+    },
+    "ko": {
+      "from": "c56aac276619",
+      "text": "30fb33431adf"
+    },
+    "pt-BR": {
+      "from": "c56aac276619",
+      "text": "705335ec4f92"
+    },
+    "zh-CN": {
+      "from": "c56aac276619",
+      "text": "8f5730d181af"
+    }
+  },
+  "library:datasourceShare.stopSharing": {
+    "de": {
+      "from": "b2c78147ed57",
+      "text": "6ce5160a3119"
+    },
+    "es": {
+      "from": "b2c78147ed57",
+      "text": "e67bae5676a4"
+    },
+    "fr": {
+      "from": "b2c78147ed57",
+      "text": "1d365b934433"
+    },
+    "it": {
+      "from": "b2c78147ed57",
+      "text": "2286ce9513aa"
+    },
+    "ja": {
+      "from": "b2c78147ed57",
+      "text": "6555ed2da1b8"
+    },
+    "ko": {
+      "from": "b2c78147ed57",
+      "text": "9aef3001cc65"
+    },
+    "pt-BR": {
+      "from": "b2c78147ed57",
+      "text": "c3ce13ec2b48"
+    },
+    "zh-CN": {
+      "from": "b2c78147ed57",
+      "text": "55f4bf0ef256"
+    }
+  },
   "library:datasourceShare.title": {
     "de": {
       "from": "2d3c925f1e0c",
