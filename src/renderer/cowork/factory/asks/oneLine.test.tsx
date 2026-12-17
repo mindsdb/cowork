@@ -23,6 +23,32 @@ describe("a row's one line", () => {
     expect(oneLineText('')).toBe('');
   });
 
+  it('takes the first sentence under a Plan draft’s Story heading, since every draft opens with that heading', () => {
+    const draft = '## Story\n\nAs a maintainer, I want `slugify` to keep digits. Today it drops them.\n\n## Why this matters\n\nLinks break.';
+    expect(oneLineText(draft)).toBe('As a maintainer, I want slugify to keep digits.');
+    expect(oneLineParts(draft)).toContainEqual({ text: 'slugify', code: true });
+    expect(oneLineText('# **Story:**\n- Keep digits in slugs! Then test.')).toBe('Keep digits in slugs!');
+    expect(oneLineText('## story ##\nOne line with no stop')).toBe('One line with no stop');
+    /* A numbered item's own stop ends no sentence. */
+    expect(oneLineText('## Story\n1. Keep digits. Then test.')).toBe('Keep digits.');
+    /* A stop inside a code span, or with no space after it, ends no sentence. */
+    expect(oneLineText('## Story\nRun `a. b` on v1.2 first. Then ship.')).toBe('Run a. b on v1.2 first.');
+    /* The marks that close on the stop stay with the sentence, so they still pair. */
+    expect(oneLineText('## Story\n**Keep digits.** Then test.')).toBe('Keep digits.');
+    /* A TLDR line still names the draft. */
+    expect(oneLineText('## Story\nKeep digits. Then test.\n\nTLDR; Slugs keep digits.')).toBe('Slugs keep digits.');
+  });
+
+  it('keeps a Story heading as the one line when no sentence follows it, and any heading that says more than Story', () => {
+    expect(oneLineText('## Story')).toBe('Story');
+    expect(oneLineText('## Story\n\n## Why this matters\nLinks break.')).toBe('Story');
+    expect(oneLineText('## Story of the parser\nIt broke. We fixed it.')).toBe('Story of the parser');
+    expect(oneLineText('Story\nIt broke. We fixed it.')).toBe('Story');
+    /* Only a Story heading cuts its line to a sentence. */
+    expect(oneLineText('## Fix the parser\nIt broke. We fixed it.')).toBe('Fix the parser');
+    expect(oneLineText('It broke. We fixed it.\nMore.')).toBe('It broke. We fixed it.');
+  });
+
   it('passes over fenced code to the first line of words, and names a text of code alone by its first line of code', () => {
     expect(oneLineText('```sh\nmake dev\n```\nRun this?')).toBe('Run this?');
     expect(oneLineText('~~~~\nTLDR; not this\n~~~\nnor this\n~~~~\n\nRun this?')).toBe('Run this?');
