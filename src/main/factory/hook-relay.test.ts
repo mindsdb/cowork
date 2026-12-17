@@ -727,9 +727,9 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
       expect(coldWarnings(warn)).toEqual([]);
     });
 
-    it('keeps the cold command, starts no relay and names the cause, for a client from before the frame version', async () => {
+    it.each([42, 44])('keeps the cold command for an older client whose check-peer exits %i', async code => {
       const older = join(home, 'older-client');
-      writeFileSync(older, '#!/bin/sh\nexit 42\n', { mode: 0o700 });
+      writeFileSync(older, `#!/bin/sh\nexit ${code}\n`, { mode: 0o700 });
       expect(await installWarmHookShim(home, undefined, older)).toBeUndefined();
       expect(shim()).not.toContain('hook.relay');
       expect(shim()).toContain('ELECTRON_RUN_AS_NODE=1');
@@ -781,9 +781,7 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
     expect(cold).toContain('ELECTRON_RUN_AS_NODE=1');
   });
 
-  /* Codex uses the same command with either installed shim. Only the
-     working launch has a per-session hook credential. */
-  describe('a Codex hook', () => {
+  describe('the installed hook shims', () => {
     let helper: string;
 
     beforeAll(() => {
@@ -820,6 +818,20 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
     const forms: boolean[] = compilerMissing ? [false] : [true, false];
     const install = (warm: boolean, electron = process.execPath) =>
       installHookShim(home, electron, helper, warm ? { client: peerChecker, socketPath: relay.socketPath } : undefined);
+
+    it.each(forms)('prints a native Claude ask for a secrets-file read and nothing for a template (relay installed: %s)', async warm => {
+      install(warm);
+      const command = join(home, 'bin', 'cowork-hook');
+      const read = (path: string) => runClient(command, ['claude', folder], JSON.stringify({
+        hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: `grep PLACEHOLDER ${path}` },
+      }));
+      const secret = await read('.env');
+      expect(secret.code).toBe(0);
+      expect(JSON.parse(secret.stdout)).toEqual({ hookSpecificOutput: {
+        hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: expect.stringContaining('.env'),
+      } });
+      expect(await read('.env.example')).toMatchObject({ code: 0, stdout: '' });
+    });
 
     it.each(forms)('delivers the complete launch memory on startup and after compaction (relay installed: %s)', async warm => {
       // Codex's default spill keeps both ends of a long answer. The middle rule must reach the CLI too.
@@ -969,6 +981,10 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
       installCodexShellHelper(home, process.execPath, helper);
       expect(JSON.parse(runCheck("sh -c 'git push'"))).toEqual(HIDDEN_PUSH);
       expect(runCheck('git status')).toBe('');
+      expect(JSON.parse(runCheck('grep PLACEHOLDER .env'))).toEqual({ hookSpecificOutput: {
+        hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: expect.stringContaining('.env'),
+      } });
+      expect(runCheck('grep PLACEHOLDER .env.example')).toBe('');
       await new Promise(resolve => setTimeout(resolve, 100));
       expect(requests).toBe(0);
     }

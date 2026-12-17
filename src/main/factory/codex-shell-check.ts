@@ -73,6 +73,7 @@
  */
 
 import { GH_ASK_GROUPS, GH_WRITE_COMMANDS } from './ask-rules';
+import { secretFileReadInScript } from './secret-file-reads';
 import { ASSIGNMENT, parseShellScript, type ShellCommand, type ShellScript, ShellTooDeep, type ShellWord } from './shell-script';
 import {
   COMMAND_WRAPPER_FORMS, type CommandWrapper, GH_REPOSITORY_FLAGS, GIT_PUSH_COMMANDS, GIT_SUBTREE_PUSH, GIT_VALUE_OPTIONS, SHELLS,
@@ -131,7 +132,8 @@ export interface PlainForm {
 }
 
 export type CodexShellVerdict =
-  /* No git push and no gh write. */
+  | { readonly kind: 'secret_file'; readonly path: string }
+  /* No protected read, git push or gh write. */
   | { readonly kind: 'none' }
   /* Writes, each in a form the rules ask about. */
   | { readonly kind: 'rules' }
@@ -942,6 +944,8 @@ export function checkCodexShellCommand(command: string): CodexShellVerdict {
   const writes: (Write | typeof UNKNOWN)[] = [];
   try {
     const script = parseShellScript(command);
+    const path = secretFileReadInScript(script);
+    if (path !== null) return { kind: 'secret_file', path };
     for (const commands of readings(script)) readingWrites(commands, 0, script.plain, false, writes, NO_CONTEXT);
   } catch (error) {
     if (error instanceof ShellTooDeep) return { kind: 'unchecked' };
@@ -1025,6 +1029,9 @@ export function codexShellHookAnswer(body: string): PreToolUseDeny | null {
     verdict = checkCodexShellCommand(command);
   } catch {
     return UNCHECKED_DENY;
+  }
+  if (verdict.kind === 'secret_file') {
+    return deny(`Cowork declined the read of ${JSON.stringify(verdict.path)} because the file may contain secrets.`);
   }
   if (verdict.kind === 'plain_form') return deny(plainFormReason(verdict.form));
   return verdict.kind === 'unchecked' ? UNCHECKED_DENY : null;

@@ -317,11 +317,11 @@ describe.skipIf(process.platform === 'win32')('the Claude hook helper', () => {
     expect(received).toEqual([]);
   });
 
-  it("answers a PreToolUse only once the tap's wait settles, and answers a failed wait the same way", async () => {
+  it.each(['README.md', '.env'])("waits for the Enter receipt before answering PreToolUse for %s", async path => {
     await listen(join(factory, 'cowork.sock'), (req, res) => { req.resume(); res.end('{}'); });
     let land: () => void = () => undefined;
     const receipt = new Promise<void>((resolve) => { land = resolve; });
-    const preToolUse = JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_use_id: 'toolu_1' });
+    const preToolUse = JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Read', tool_input: { file_path: path } });
     let answered = false;
     const answer = runClaudeHook(folder, Readable.from([preToolUse]), undefined, undefined, () => receipt).then((reply) => {
       answered = true;
@@ -330,9 +330,13 @@ describe.skipIf(process.platform === 'win32')('the Claude hook helper', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(answered).toBe(false);
     land();
-    expect(await answer).toBeUndefined();
+    const reply = await answer;
+    if (path === 'README.md') expect(reply).toBeUndefined();
+    else expect(JSON.parse(reply!)).toEqual({ hookSpecificOutput: {
+      hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: expect.stringContaining(path),
+    } });
     const failed = runClaudeHook(folder, Readable.from([preToolUse]), undefined, undefined, () => Promise.reject(new Error('host gone')));
-    expect(await failed).toBeUndefined();
+    expect(await failed).toBe(reply);
   });
 
   it('keeps the answer when the tap throws, and taps nothing without an event name', async () => {

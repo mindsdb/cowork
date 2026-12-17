@@ -144,17 +144,15 @@ const TOOL_USE_HOOKS = new Set(['PreToolUse', 'PermissionRequest', 'PostToolUse'
 /* The hooks whose tool the tap reads: a PermissionRequest's for its dialog,
    and a PreToolUse's for its pending mark (redirects.ts). */
 const TOOL_NAME_HOOKS = new Set(['PreToolUse', 'PermissionRequest']);
-/* The hooks only desktop main's tap reads: Cowork's tool gate
-   (session-settings.ts). The sidecar has no model for them, so they post
-   nothing and answer with no output, on the relay and on the cold path. */
-const TAP_ONLY_HOOKS = new Set(['PreToolUse', 'PermissionDenied']);
+/* The tool gate's hooks run locally. PreToolUse can ask before a file read.
+   Neither event goes to the sidecar. */
+const LOCAL_TOOL_HOOKS = new Set(['PreToolUse', 'PermissionDenied']);
 
 /* The Claude hooks whose answer from the sidecar Claude Code reads on the
    hook's stdout: a PermissionRequest's decision, and a PostToolUse's, which
    stops the agent with `continue: false` and a stopReason after a plan
-   approval that restarts it (cowork-server's PostToolUse answer). Every
-   other hook prints nothing. scripts/factory-hook-relay-client.m prints the
-   same two. */
+   approval that restarts it (cowork-server's PostToolUse answer). The
+   native relay client also prints the local PreToolUse ask. */
 const ANSWERED_HOOKS = new Set(['PermissionRequest', 'PostToolUse']);
 
 /* The tool whose PostToolUse answer may stop the agent for a restart. The
@@ -283,8 +281,16 @@ export async function runClaudeHook(
     const event: HookInput | null = JSON.parse(body.toString('utf8'));
     if (typeof event?.hook_event_name !== 'string') return;
     const wait = tapHook(observe, event, startedWallMs);
-    if (TAP_ONLY_HOOKS.has(event.hook_event_name)) {
+    if (LOCAL_TOOL_HOOKS.has(event.hook_event_name)) {
       await wait;
+      if (event.hook_event_name === 'PreToolUse' && typeof event.tool_name === 'string') {
+        const { secretFileReadPath } = await import('./secret-file-reads');
+        const path = secretFileReadPath(event.tool_name, event.tool_input);
+        if (path !== null) return JSON.stringify({ hookSpecificOutput: {
+          hookEventName: 'PreToolUse', permissionDecision: 'ask',
+          permissionDecisionReason: `Allow this read of ${JSON.stringify(path)}? This file may contain secrets.`,
+        } });
+      }
       return;
     }
     const posted = postedBody(body, event, startedWall);
@@ -414,7 +420,7 @@ export const CODEX_SHELL_HOOK_ARG = 'codex-shell';
    no socket. An input it can't read in time is denied, since Codex runs the
    command when a hook fails. */
 export async function runCodexShellHook(input: Readable, waitMs = CODEX_SHELL_INPUT_MS): Promise<string | undefined> {
-  /* Loaded here, so that a Claude hook's cold start never loads the shell reader. */
+  /* A cold observational hook has no need for Codex's shell check. */
   const { codexShellHookAnswer, UNCHECKED_DENY } = await import('./codex-shell-check');
   const timer = setTimeout(() => input.destroy(), waitMs);
   let body: string;
