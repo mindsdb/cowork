@@ -94,8 +94,8 @@ export const INPUT_NOT_CLEAR_SEND_NOW_LINE = 'sendQueue.reasons.input_not_clear_
    end. */
 export const INPUT_NOT_CLEAR_HELD_LINE = 'sendQueue.reasons.input_not_clear_held';
 
-/* The key of the line beside such an item's Send now that says what keeps
-   it off, with the agent's name, and for a recent key KEY_ECHO_MS in
+/* The key of such an item's off line, which says what keeps its Send now
+   off, with the agent's name, and for a recent key KEY_ECHO_MS in
    seconds. */
 export const SEND_NOW_OFF_LINES: Readonly<Record<SendNowOff, string>> = {
   box_text: 'sendQueue.sendNowOffReasons.box_text',
@@ -103,8 +103,8 @@ export const SEND_NOW_OFF_LINES: Readonly<Record<SendNowOff, string>> = {
   recent_key: 'sendQueue.sendNowOffReasons.recent_key',
 };
 
-/* The key of the line beside an input_not_clear item's Send now while the
-   key counter holds it for `dialog` and the screen check saw no dialog.
+/* The key of an input_not_clear item's off line while the key counter
+   holds it for `dialog` and the screen check saw no dialog.
    The cause comes from a dialog the writer's hooks opened, which holds
    `dialog` only while it is open: once a hook closes it, any cause
    underneath takes the hold, such as a Tab's `menu`, after which Send now
@@ -114,7 +114,7 @@ export const SEND_NOW_OFF_LINES: Readonly<Record<SendNowOff, string>> = {
    `dialog_open` (send-queue.ts's showsDialog). */
 export const SEND_NOW_OFF_DIALOG_CAUSE_LINE = 'sendQueue.sendNowOffDialogCause';
 
-/* The key of the line beside an item's Send now that says why it stays
+/* The key of an item's off line, which says why its Send now stays
    off, with the agent's name, or null where nothing the window knows keeps
    it off, or the reason's own line says why: a dialog that shows in the
    writer's tab (dialogHolds), the key counter's `dialog` cause with no

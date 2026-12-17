@@ -62,8 +62,10 @@
 .factory-send-queue__hold { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .factory-send-queue__notice { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
 .factory-send-queue__notice:empty { display: none; }
-/* Why Send now stays off while a dialog shows, after the item's buttons. */
-.factory-send-queue__off { color: var(--ink-3); font-size: 11.5px; overflow-wrap: anywhere; }
+/* Why Send now stays off, on a row of its own after the item's reason line
+   and its buttons, so the item's words and buttons sit as they do without
+   it. */
+.factory-send-queue__off { margin: 0; color: var(--ink-3); font-size: 11.5px; overflow-wrap: anywhere; }
 
 /* Edit's boxes, in the tray note box's style. */
 .factory-send-queue__editor { display: grid; gap: 6px; }

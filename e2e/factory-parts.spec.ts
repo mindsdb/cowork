@@ -305,8 +305,8 @@ test.describe('the side bar rows', () => {
   });
 });
 
-/* A hosted tab's queue of input_not_clear items (queue.tsx), in a pane as
-   narrow as a row of the tray's Sent tab and in the coordinator's panel's
+/* A hosted tab's queue of input_not_clear items (queue.tsx), in the
+   narrowest pane that shows the list and in the coordinator's panel's
    column: each item's line under its words, its buttons, and the line that
    says what keeps Send now off. */
 test.describe('the send queue', () => {
@@ -336,9 +336,14 @@ test.describe('the send queue', () => {
   const pane = (page: Page, name: (typeof PANES)[number]) => page.getByTestId(`send-queue-${name}`);
   const item = (page: Page, name: (typeof PANES)[number], id: string) => pane(page, name).locator(`li[data-queued-id="${id}"]`);
 
-  async function openQueue(page: Page) {
-    await open(page, '?view=send-queue');
+  async function openQueue(page: Page, more = '') {
+    await open(page, '?view=send-queue' + more);
     await expect(page.locator('li[data-queued-id]')).toHaveCount(2 * LINES.length);
+  }
+  /* Each of an item's buttons' tops, from the item's own top. */
+  async function buttonTops(row: Locator) {
+    const top = (await box(row)).y;
+    return Promise.all((await row.getByRole('button').all()).map(async button => (await box(button)).y - top));
   }
 
   test('the send queue has no accessibility violations', async ({ page }) => {
@@ -358,16 +363,20 @@ test.describe('the send queue', () => {
     }
   });
 
-  test('in the 283px pane every line and button stays inside its item, and a long off line wraps', async ({ page }) => {
+  test('in the 256px pane every item stays inside the pane, every line and button inside its item, and a long off line wraps', async ({ page }) => {
     await openQueue(page);
-    expect((await box(pane(page, 'narrow'))).width).toBe(283);
+    const narrow = await box(pane(page, 'narrow'));
+    expect(narrow.width).toBe(256);
+    expect(await pane(page, 'narrow').locator('section').evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     for (const [id] of LINES) {
       const row = item(page, 'narrow', id);
       const bounds = await box(row);
+      expect.soft(bounds.x, id).toBeGreaterThanOrEqual(narrow.x);
+      expect.soft(bounds.x + bounds.width, id).toBeLessThanOrEqual(narrow.x + narrow.width);
       expect.soft(await row.evaluate(element => element.scrollWidth <= element.clientWidth), id).toBe(true);
-      /* The words, the line, and Send now, Copy as Markdown, Edit and Remove;
-         an empty notice line draws nothing. */
-      const parts = row.locator('p, button, .factory-send-queue__off').filter({ visible: true });
+      /* The words, the line, any off line, and Send now, Copy as Markdown,
+         Edit and Remove; an empty notice line draws nothing. */
+      const parts = row.locator('p, button').filter({ visible: true });
       expect(await parts.count()).toBeGreaterThanOrEqual(6);
       for (const part of await parts.all()) {
         const { x, width } = await box(part);
@@ -385,6 +394,36 @@ test.describe('the send queue', () => {
       });
       expect.soft(lines, id).toBeGreaterThanOrEqual(2);
       expect.soft(await off.evaluate(element => element.scrollWidth <= element.clientWidth), id).toBe(true);
+    }
+  });
+
+  /* An off line takes a row of its own under the item's reason line, at
+     its left edge, so the item's words and buttons sit where they do
+     without it: as the same item shows in the twin queue, whose items keep
+     their words and reason lines but have no off line
+     (QUEUE_TWIN_SNAPSHOT). */
+  test('an off line sits under its item’s reason line and leaves its buttons where they are without it', async ({ page }) => {
+    await openQueue(page, '&twins=1');
+    await expect(page.locator('.factory-send-queue__off')).toHaveCount(0);
+    const twins = new Map<string, { line: string; tops: number[] }>();
+    for (const name of PANES) {
+      for (const [id] of OFF_LINES) {
+        const row = item(page, name, id);
+        twins.set(`${name} ${id}`, { line: await row.locator('p.factory-send-queue__line').innerText(), tops: await buttonTops(row) });
+      }
+    }
+    await openQueue(page);
+    for (const name of PANES) {
+      await expect(pane(page, name).locator('.factory-send-queue__off')).toHaveCount(OFF_LINES.length);
+      for (const [id] of OFF_LINES) {
+        const row = item(page, name, id);
+        const reason = row.locator('p.factory-send-queue__line');
+        const line = await box(reason);
+        const off = await box(row.locator('.factory-send-queue__off'));
+        expect.soft(off.y, `${name} ${id}`).toBeGreaterThanOrEqual(line.y + line.height);
+        expect.soft(off.x, `${name} ${id}`).toBe(line.x);
+        expect.soft({ line: await reason.innerText(), tops: await buttonTops(row) }, `${name} ${id}`).toEqual(twins.get(`${name} ${id}`));
+      }
     }
   });
 

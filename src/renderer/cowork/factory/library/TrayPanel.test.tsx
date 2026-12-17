@@ -4557,11 +4557,11 @@ describe('a queued send in the Sent tab', () => {
      for, so the line names Send now, which types it once the tab's screen
      reads the box clear while the writer is idle and no key came for 5 s.
      Text in the box, a writer not known idle or a key under 5 s old keeps
-     it off, with a line beside it that says why; the one for a recent key
-     names KEY_ECHO_MS in seconds. A cause it never types over keeps it off
-     with the held line, which an empty box doesn't clear, and a dialog
-     cause with no dialog on the screen says beside it that Send now stays
-     off until Cowork can follow the input again. */
+     it off, with a line under its buttons that says why; the one for a
+     recent key names KEY_ECHO_MS in seconds. A cause it never types over
+     keeps it off with the held line, which an empty box doesn't clear, and
+     a dialog cause with no dialog on the screen says under them that Send
+     now stays off until Cowork can follow the input again. */
   const SEND_NOW_LINE = 'Cowork can’t tell what a key left in Build’s input. If the input is empty, Send now types this. If not, use '
     + 'Copy as Markdown.';
   const HELD_LINE = 'Cowork can’t follow what’s in Build’s input. This types once Cowork can follow it again, as after you send a '
@@ -4582,8 +4582,12 @@ describe('a queued send in the Sent tab', () => {
     const sendNow = within(row()).getByRole('button', { name: 'Send now' });
     expect(sendNow.hasAttribute('disabled')).toBe(!on);
     if (offLine) {
-      expect(within(row()).getByText(offLine)).toBeVisible();
+      const off = within(row()).getByText(offLine);
+      expect(off).toBeVisible();
       expect(sendNow).toHaveAccessibleDescription(offLine);
+      /* A row of the send's own, right under its buttons, out of their row. */
+      expect(off.parentElement).toBe(row());
+      expect(off.previousElementSibling).toContainElement(sendNow);
     } else {
       expect(within(row()).queryByText(/^Send now stays off/)).toBeNull();
       expect(sendNow).not.toHaveAccessibleDescription();
