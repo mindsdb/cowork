@@ -35,7 +35,12 @@ const HOSTED: HostedAgentInfo = {
   sessionId: SESSION, launchSeq: 2, name: 'build-12', flowAgent: 'build', workItemId: workItemUuid(12), cliVersion: '2.1.322',
   model: 'claude-opus-5-5', effort: 'high', ultracode: false, running: true, exitCode: null, permissionMode: null, cwd: '/work/project', commit: null,
 };
-const ROW = agent(SESSION, workItemUuid(12), { name: 'build-12', pick: { model: 'claude-opus-5-5', effort: 'high', ultracode: false } });
+const ROW = agent(SESSION, workItemUuid(12), {
+  name: 'build-12', pick: { launch_mode: 'own_login', model: 'claude-opus-5-5', effort: 'high', ultracode: false },
+});
+/* The same agent on one Claude path, or as a sidecar that sends no path names it. */
+const rowOn = (launchMode: 'own_login' | 'mindshub' | null) => ({ ...ROW, pick: { ...ROW.pick, launch_mode: launchMode } });
+const pill = () => document.querySelector('.harness-menu-trigger');
 const settle = () => act(() => new Promise<void>(resolve => { setTimeout(resolve, 0); }));
 /* Longer than the write's pause, so a write that was coming has come. */
 const pause = () => act(() => new Promise<void>(resolve => { setTimeout(resolve, CHAT_DRAFT_WRITE_DELAY_MS + 100); }));
@@ -339,6 +344,38 @@ describe("a hosted agent's picks in its Chat", () => {
     expect(screen.getByRole('combobox', { name: 'Model' })).toBeDisabled();
     expect(effort()).toBeDisabled();
     expect(lines()).toEqual(['Cowork can’t change Build’s model or effort.']);
+  });
+
+  it.each([
+    ['its row', { row: rowOn('mindshub') }, 'Claude · MindsHub'],
+    ['its row', { row: rowOn('own_login') }, 'Claude · your sign-in'],
+    ['its row over its launch', { row: rowOn('mindshub'), hosted: { ...HOSTED, launchMode: 'own_login' } }, 'Claude · MindsHub'],
+    ['its launch, before its row loads', { row: undefined, hosted: { ...HOSTED, launchMode: 'mindshub' } }, 'Claude · MindsHub'],
+    ['its launch, before its row loads', { row: undefined, hosted: { ...HOSTED, launchMode: 'own_login' } }, 'Claude · your sign-in'],
+    ['its launch, where its row names no path', { row: rowOn(null), hosted: { ...HOSTED, launchMode: 'mindshub' } }, 'Claude · MindsHub'],
+  ] as const)('names the Claude path a Claude Code agent runs on, from %s', async (_source, props, name) => {
+    renderComposer(props);
+    await ready();
+    expect(pill()).toHaveTextContent(name);
+    expect(screen.getByTitle(name)).toBeVisible();
+  });
+
+  it('names Claude alone where neither the row nor the launch names a path, and never guesses one', async () => {
+    renderComposer({ row: rowOn(null), hosted: HOSTED });
+    await ready();
+    expect(pill()?.textContent?.trim()).toBe('Agents Claude');
+  });
+
+  it('follows the agent onto the other Claude path when a relaunch moves its row, and keeps a saved pick’s path', async () => {
+    vi.mocked(authFetch).mockResolvedValue(answer(200, { model: 'claude-opus-5-5', effort: 'medium', ultracode: false }));
+    const { rerender } = renderComposer({ row: rowOn('mindshub') });
+    await ready();
+    await userEvent.click(effort());
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Medium' }));
+    await waitFor(() => expect(effort()).toHaveTextContent(/^Medium$/));
+    expect(pill()).toHaveTextContent('Claude · MindsHub');
+    rerender({ row: rowOn('own_login') });
+    expect(pill()).toHaveTextContent('Claude · your sign-in');
   });
 
   it.each([['claude_code', 'Claude · your sign-in'], ['codex_tab', 'Codex · your sign-in']] as const)(

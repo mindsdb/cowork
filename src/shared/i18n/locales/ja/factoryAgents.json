@@ -212,11 +212,6 @@
   "chat": {
     "recordsDeleted": "{name}の記録は削除されたため、続行できません。新しいエージェントを開始してください。"
   },
-  "harnesses": {
-    "claude_code": "Claude Code",
-    "codex_engine": "Codex",
-    "codex_tab": "Codex · 自分のアカウント"
-  },
   "stopAll": {
     "action": "すべて停止",
     "title": "すべてのエージェントを停止しますか？",

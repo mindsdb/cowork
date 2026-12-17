@@ -29,6 +29,16 @@ export function startPath(harness: StartHarness = 'claude_code', mode?: 'own_log
   return START_PATHS.find(path => PATH_HARNESS[path] === harness) ?? 'claudeOwn';
 }
 
+/** The `harnessMenu` entry that names a harness: its path's own entry, or the
+ * plain `claude` for Claude Code where no path is known, as on an agent's
+ * row from a sidecar that sends none and on a count of both Claude paths. */
+export type HarnessNameEntry = StartPath | 'claude';
+
+export function harnessNameEntry(harness: StartHarness, mode: 'own_login' | 'mindshub' | null | undefined): HarnessNameEntry {
+  if (harness === 'claude_code' && mode == null) return 'claude';
+  return startPath(harness, mode);
+}
+
 /** The launch paths that Start and its Settings editors can offer in this
  * shell. Both terminal paths need terminal tabs, which harnessOptions checks;
  * `codexTab` is false where the sidecar runs the start on Claude Code alone,

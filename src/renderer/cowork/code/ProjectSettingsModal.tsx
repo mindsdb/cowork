@@ -8,7 +8,7 @@ import Badge from '../components/ui/Badge';
 import Checkbox from '../components/ui/Checkbox';
 import { Collapsible } from '../components/ui/Collapsible';
 import type { PendingExtraFoldersSave } from '../factory/projectSettings/FactoryProjectExtraFoldersRow';
-import type { PendingLibraryFolder } from '../factory/projectSettings/FactoryProjectLibraryFolderRow';
+import { useLibraryFolderOverlap, type PendingLibraryFolder } from '../factory/projectSettings/FactoryProjectLibraryFolderRow';
 import { FactoryProjectKindsRow } from '../factory/projectSettings/FactoryProjectKindsRow';
 import { useSharedContextDraft } from '../factory/projectSettings/FactoryProjectSharedContextRow';
 import { FactoryProjectSkillList } from '../factory/projectSettings/FactoryProjectSkillList';
@@ -326,6 +326,8 @@ export function ProjectSettingsModal({
   const pendingExtraFoldersRef: PendingExtraFoldersSave = useRef(null);
   /* Set while the Library folder row holds a picked folder it hasn't saved. */
   const pendingLibraryFolderRef: PendingLibraryFolder = useRef(null);
+  /* Save changes stays off while the Library folder row shows an overlap refusal. */
+  const { overlapRefused, onOverlapRefused } = useLibraryFolderOverlap(resources);
   useEffect(() => {
     const keys = (project?.connections || []).map((item) => `${item.provider}:${item.name}`);
     const added = keys.filter((key) => !savedConnectionKeys.current.includes(key));
@@ -598,7 +600,7 @@ export function ProjectSettingsModal({
               )}
             </FieldSet>
 
-            {open && onOpenProjectKinds && <FactoryProjectKindsRow key={JSON.stringify([accountScope, project.id])} projectId={project.id} projectName={project.name} onEdit={onOpenProjectKinds} disabled={busy || skillsSaving || cloning} pendingExtraFoldersRef={pendingExtraFoldersRef} pendingLibraryFolderRef={pendingLibraryFolderRef} sharedContext={sharedContext} />}
+            {open && onOpenProjectKinds && <FactoryProjectKindsRow key={JSON.stringify([accountScope, project.id])} projectId={project.id} projectName={project.name} onEdit={onOpenProjectKinds} disabled={busy || skillsSaving || cloning} pendingExtraFoldersRef={pendingExtraFoldersRef} pendingLibraryFolderRef={pendingLibraryFolderRef} onLibraryFolderOverlap={onOverlapRefused} sharedContext={sharedContext} />}
 
             {project.playbook && (
               <FieldSet legend={t('projectSettings.teamSetup.title')}>
@@ -714,7 +716,7 @@ export function ProjectSettingsModal({
         </div>
       </ModalBody>
       <ModalFooter cancel={<Button variant="subtle" onClick={onClose} disabled={busy || skillsSaving || cloning}>{t('projectSettings.cancel')}</Button>}>
-        <Button variant="primary" onClick={() => void save()} disabled={busy || skillsSaving || playbookBusy || cloning || settingsConflict || !name.trim() || (!unified && !resources.length) || missingBranch.length > 0}>
+        <Button variant="primary" onClick={() => void save()} disabled={busy || skillsSaving || playbookBusy || cloning || settingsConflict || !name.trim() || (!unified && !resources.length) || missingBranch.length > 0 || overlapRefused}>
           {busy || skillsSaving || playbookBusy
             ? (project ? t('projectSettings.saving') : t('projectSettings.creating'))
             : project ? t('projectSettings.save') : <>{Ico.plus(14)} {t('projectSettings.create')}</>}

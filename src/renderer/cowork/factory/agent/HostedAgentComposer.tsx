@@ -22,7 +22,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { FLEXIBLE_ULTRACODE_CLAUDE_CODE_VERSION, isOlderVersion } from '../../../../shared/factory-cli';
-import { CLAUDE_EFFORT_LEVELS, isOneOf, type FactoryStartPick, type HostedHarness, type SessionPicks } from '../../../../shared/factory-contract';
+import { CLAUDE_EFFORT_LEVELS, isOneOf, type FactoryStartPick, type HostedHarness, type ProposalLaunchMode, type SessionPicks } from '../../../../shared/factory-contract';
 import type { HostedAgentInfo } from '../../../../shared/factory-launch';
 import type { SendTypeOutcome } from '../../../../shared/factory-send-queue';
 import { useTranslation } from '../../../lib/i18n';
@@ -71,10 +71,22 @@ const PICKS_FAILURE_LINES: Readonly<Record<SessionPicksRefusal | 'failed', strin
   refused: 'picksRefused',
 };
 
+/* The Claude path a Claude Code agent runs on, which its harness pill names:
+   the row's, else the launch's own. null for every other harness, and where
+   neither knows it: a row from a sidecar that sends none, with a tab an older
+   shell opened. */
+function claudePath(harness: HostedHarness, row: InboxAgent | null | undefined, hosted: HostedAgentInfo | null): ProposalLaunchMode | null {
+  return harness === 'claude_code' ? row?.pick?.launch_mode ?? hosted?.launchMode ?? null : null;
+}
+
 /* The picks the agent runs on, as its row says, else as its tab's go said. */
 function agentPicks(harness: HostedHarness, row: InboxAgent | null | undefined, hosted: HostedAgentInfo | null): FactoryStartPick {
   const known = row?.pick ?? hosted;
-  return { harness, model: known?.model ?? null, effort: known?.effort ?? null, ultracode: known?.ultracode === true };
+  const launchMode = claudePath(harness, row, hosted);
+  return {
+    harness, ...(launchMode && { launch_mode: launchMode }),
+    model: known?.model ?? null, effort: known?.effort ?? null, ultracode: known?.ultracode === true,
+  };
 }
 
 export function HostedAgentComposer({ sessionId, harness, agentName, live, picksHeld, row, hosted, models, modelMeta }: HostedAgentComposerProps) {
@@ -156,7 +168,7 @@ export function HostedAgentComposer({ sessionId, harness, agentName, live, picks
   const source = agentPicks(harness, row, hosted);
   const sourceKey = JSON.stringify([source.model, source.effort, source.ultracode]);
   const [saved, setSaved] = useState<{ readonly picks: SessionPicks; readonly over: string } | null>(null);
-  const pick: FactoryStartPick = saved?.over === sourceKey ? { harness, ...saved.picks } : source;
+  const pick: FactoryStartPick = saved?.over === sourceKey ? { ...source, ...saved.picks } : source;
   const [saving, setSaving] = useState(false);
   const [picksLine, setPicksLine] = useState<PicksLine | null>(null);
   const launchSeq = hosted?.launchSeq;
@@ -211,7 +223,7 @@ export function HostedAgentComposer({ sessionId, harness, agentName, live, picks
       prefill={prefill?.generation === draft.generation ? prefill : null} hideMeta hideUsage
       draftKey={sessionId} draftStore={chatDraftStore}
       modelControl={<span className="flex min-w-0 items-center justify-end gap-1">
-        <StartPicks harnessLocked agent={agentName} pick={pick} onChange={next => { void changePick(next); }} supported
+        <StartPicks harnessLocked pathUnknown={harness === 'claude_code' && claudePath(harness, row, hosted) === null} agent={agentName} pick={pick} onChange={next => { void changePick(next); }} supported
           flexibleUltracode={flexibleUltracode} disabled={picksOff} models={models} modelMeta={modelMeta} />
       </span>} />
     <SendQueueList sessionId={sessionId} session={row} className="factory-send-queue--chat" />

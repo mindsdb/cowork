@@ -12,11 +12,11 @@ vi.mock('../../../platform/host', async importOriginal => {
 });
 
 const entries = [
-  ['claudeOwn', 'Claude · your sign-in', 'you pay, on your plan', 'Runs your own Claude Code in a terminal, on your own sign-in.'],
+  ['claudeOwn', 'Claude · your sign-in', 'your Claude plan', 'Runs your own Claude Code in a terminal, on your own sign-in.'],
   ['claudeMindsHub', 'Claude · MindsHub', 'your MindsHub credits', 'Runs your own Claude Code in a terminal, through MindsHub.'],
   ['codexMindsHub', 'Codex · MindsHub', 'your MindsHub credits', "Built on OpenAI's open-source Codex. Uses MindsHub models and your MindsHub credits. Nothing to install."],
   ['codexOwn', 'Codex · your sign-in', 'your ChatGPT plan or key', 'Runs your own Codex CLI in a terminal, on your ChatGPT plan or OpenAI key.'],
-  ['anton', 'Anton', 'MindsHub, or your provider key', 'Runs on MindsHub, or on a provider key you set in Settings.'],
+  ['anton', 'Anton', 'your MindsHub credits, or your provider key', 'Runs on MindsHub, or on a provider key you set in Settings.'],
 ] as const;
 const allPaths: HarnessAvailability = {
   paths: entries.map(([path]) => path), terminalTabs: true,
@@ -75,7 +75,7 @@ it.each([
     for (const [index, label] of labels.entries()) {
       expect(within(rows[index]).getByText(label, { exact: true })).toBeVisible();
       if (label === 'Claude') {
-        expect(within(rows[index]).getByText('you pay, on your plan')).toBeVisible();
+        expect(within(rows[index]).getByText('your Claude plan')).toBeVisible();
         expect(within(rows[index]).getByText('Runs your own Claude Code in a terminal, on your own sign-in.')).toBeVisible();
       }
     }

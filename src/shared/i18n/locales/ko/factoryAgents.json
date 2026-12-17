@@ -212,11 +212,6 @@
   "chat": {
     "recordsDeleted": "{name}의 기록이 삭제되어 계속할 수 없습니다. 새 에이전트를 시작하세요."
   },
-  "harnesses": {
-    "claude_code": "Claude Code",
-    "codex_engine": "Codex",
-    "codex_tab": "Codex · 내 계정"
-  },
   "stopAll": {
     "action": "모두 중지",
     "title": "모든 에이전트를 중지할까요?",

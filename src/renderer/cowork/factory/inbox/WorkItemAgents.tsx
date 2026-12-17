@@ -18,8 +18,9 @@ import type { StatusTone } from '../../components/collection/StatusDot';
 import { effortLabel } from '../../code/reasoning';
 import { isPermissionMode, PERMISSION_LABELS } from '../../code/permissions';
 import { GROUP_TONES } from '../agents/AgentRow';
-import { agentTitle, harnessLabel } from '../agents/agentsLabels';
+import { agentTitle } from '../agents/agentsLabels';
 import { catalogModelName, modelName } from '../agent/agentPage';
+import { harnessName } from '../harness/harnessName';
 import { AccessChip, AttentionChip, DenseRow, EffortChip, GroupBar, PartTime, PropertyChip, UltracodeChip, useGroupFolds, type PartTimeKind } from '../parts';
 import type { ModelPickerSource } from '../../lib/modelPickerOptions';
 import { ANTON_NAME, dateTitle, dayLabel, duration, type Translate } from './inboxLabels';
@@ -35,13 +36,13 @@ export function agentTone(agent: Pick<InboxAgent, 'state' | 'group'>): StatusTon
   return GROUP_TONES[agent.group];
 }
 
-/* "Claude Code · Opus 5.5", or "Anton · Sonnet 5.5" in the composer's names,
+/* "Claude · MindsHub · Opus 5.5", or "Anton · Sonnet 5.5" in the composer's names,
    with no effort: the effort has its own chip. */
 export function harnessModel(agentsT: Translate, agent: Pick<InboxAgent, 'harness' | 'pick'>, models: readonly ModelPickerSource[] | undefined):
   string | null {
   const model = agent.pick?.model;
   if (agent.harness === 'anton') return [ANTON_NAME, model ? catalogModelName(model, models) : null].filter(Boolean).join(' · ');
-  return [agent.harness ? harnessLabel(agentsT, agent.harness) : null, model ? modelName(model) : null].filter(Boolean).join(' · ') || null;
+  return [harnessName(agentsT, agent.harness, agent.pick?.launch_mode), model ? modelName(model) : null].filter(Boolean).join(' · ') || null;
 }
 
 /* How an open from the page lands: in this pane, or with ⌘ or Ctrl in the

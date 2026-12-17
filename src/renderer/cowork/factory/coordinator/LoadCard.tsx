@@ -90,7 +90,7 @@ export function LoadCard({ rows, memory, onOpenHarness }: LoadCardProps) {
     </p>
     <ul className="factory-load__lines">
       {load.harnesses.map(line => {
-        const name = harnessLabel(agents, line.harness);
+        const name = harnessLabel(t, line.harness);
         const words = harnessLine(t, line);
         return <li key={line.harness}>
           <button type="button" className="factory-load__line" onClick={() => onOpenHarness(line.harness)}
