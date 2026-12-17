@@ -2,8 +2,12 @@ import { describe, it, expect } from 'vitest';
 import {
   SERVER_START_CAP_MS,
   backendFailureCopy,
+  classifyStartFailure,
+  dataStoreReason,
   exitCodeLabel,
+  lastStartFailed,
 } from './server-status';
+import { DATA_STORE_REFUSALS } from './server-launch';
 
 describe('start cap', () => {
   it('is one number, big enough for the slowest case any build can hit', () => {
@@ -154,5 +158,82 @@ describe('backendFailureCopy', () => {
   it('falls back to the legacy port in the copy when the port is unknown', () => {
     const copy = backendFailureCopy({ ...base, kind: 'timeout', port: null, portHolderPid: 7 });
     expect(copy.hints.some((h) => h.includes('port 26866'))).toBe(true);
+  });
+
+  it.each([
+    [DATA_STORE_REFUSALS.UNSTAMPED, 'has no version record'],
+    [DATA_STORE_REFUSALS.NEWER, 'A newer version of Cowork wrote the data'],
+    [DATA_STORE_REFUSALS.MIGRATION_FAILED, 'An update of the data on this computer failed'],
+  ])('says the local data could not be opened, and why, for %s', (dataStoreRefusal, reason) => {
+    const copy = backendFailureCopy({ ...base, kind: 'data-store', dataStoreRefusal, hasLog: true });
+
+    expect(copy.headline).toBe("Cowork couldn't open your local data.");
+    expect(copy.hints[0]).toContain(reason);
+    expect(copy.hints[0]).toBe(dataStoreReason(dataStoreRefusal));
+    // Starting it again fails the same way, so the copy does not say to.
+    expect(copy.hints).not.toContain('Start it below.');
+  });
+
+  it('gives each data-store refusal its own reason', () => {
+    const reasons = Object.values(DATA_STORE_REFUSALS).map((refusal) => dataStoreReason(refusal));
+
+    expect(new Set(reasons).size).toBe(3);
+  });
+});
+
+describe('classifyStartFailure', () => {
+  const line = (code: string) => `The backend exited while starting up (code 3) after 0.4s. cowork-server: [${code}] the store could not be opened`;
+
+  it.each(Object.values(DATA_STORE_REFUSALS))('reads %s from the error of a shell that reports a plain exit', (code) => {
+    // A shell that predates the kind: `exited`, and no dataStoreRefusal field.
+    expect(classifyStartFailure({ lastErrorKind: 'exited', lastError: line(code) }))
+      .toEqual({ kind: 'data-store', dataStoreRefusal: code });
+  });
+
+  it('takes the code main read over the text of the error', () => {
+    expect(classifyStartFailure({
+      lastErrorKind: 'data-store',
+      lastError: line('data_store_newer'),
+      dataStoreRefusal: 'data_store_unstamped',
+    })).toEqual({ kind: 'data-store', dataStoreRefusal: 'data_store_unstamped' });
+  });
+
+  it('keeps an exit with no code, or with a code it does not know, a plain exit', () => {
+    const plain = { kind: 'exited', dataStoreRefusal: null };
+
+    expect(classifyStartFailure({ lastErrorKind: 'exited', lastError: 'The backend exited while starting up (code 1) after 2.0s.' })).toEqual(plain);
+    expect(classifyStartFailure({ lastErrorKind: 'exited', lastError: line('data_store_locked') })).toEqual(plain);
+    expect(classifyStartFailure({ lastErrorKind: 'exited', lastError: null })).toEqual(plain);
+  });
+
+  it('calls a data-store kind with no readable code a plain exit, since no screen could explain it', () => {
+    expect(classifyStartFailure({ lastErrorKind: 'data-store', lastError: 'The backend exited while starting up (code 3).', dataStoreRefusal: null }))
+      .toEqual({ kind: 'exited', dataStoreRefusal: null });
+  });
+
+  it.each(['timeout', 'spawn-error', 'incompatible', 'not-installed', 'credential-clear', null] as const)(
+    'leaves %s alone, even when its error quotes a data-store line',
+    (kind) => {
+      expect(classifyStartFailure({ lastErrorKind: kind, lastError: line('data_store_newer') }))
+        .toEqual({ kind, dataStoreRefusal: null });
+    },
+  );
+});
+
+describe('lastStartFailed', () => {
+  const failed = { running: false, starting: false, lastError: 'The backend exited while starting up (code 3).' };
+
+  it('is true when no server is up and the last start left an error', () => {
+    expect(lastStartFailed(failed)).toBe(true);
+  });
+
+  it('is false while a server runs or is starting', () => {
+    expect(lastStartFailed({ ...failed, running: true })).toBe(false);
+    expect(lastStartFailed({ ...failed, starting: true })).toBe(false);
+  });
+
+  it('is false when no start has failed: a stopped server, or one that died after it came up', () => {
+    expect(lastStartFailed({ ...failed, lastError: null })).toBe(false);
+    expect(lastStartFailed({ ...failed, lastError: '' })).toBe(false);
   });
 });

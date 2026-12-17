@@ -125,6 +125,15 @@
       "continueWithout": "계정 없이 계속 →"
     }
   },
+  "startFailure": {
+    "title": "백엔드가 시작되지 않았습니다",
+    "subtitle": "설정이 저장되지 않았습니다",
+    "intro": "이 컴퓨터의 백엔드가 시작되지 않아 설정을 저장하지 못했습니다.",
+    "log": "최근 로그",
+    "start": "백엔드 시작",
+    "starting": "시작 중…",
+    "back": "로그인으로 돌아가기"
+  },
   "checklist": {
     "title": "Cowork 알아보기",
     "closeAriaLabel": "체크리스트 닫기",

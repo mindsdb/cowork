@@ -59,13 +59,21 @@ interface AntonTronAPI {
     starting: boolean;
     port: number;
     lastError: string | null;
-    lastErrorKind: 'spawn-error' | 'exited' | 'timeout' | 'incompatible' | 'not-installed' | 'credential-clear' | null;
+    lastErrorKind: import('../shared/server-status').ServerStartErrorKind | null;
     portHolderPid: number | null;
     lastExitCode: number | null;
     lastStartAt: number | null;
     recentLog: string;
     lastStopIntentional: boolean | null;
+    /** Absent on shells that report a data-store refusal as a plain `exited`. */
+    dataStoreRefusal?: import('../shared/server-launch').DataStoreRefusal | null;
+    dataStorePath?: string | null;
   }>;
+  /** Absent on shells that cannot act on a data store the backend would not
+   *  open; see `canRecoverDataStore` in platform/host.ts. */
+  dataStoreStartFresh?: () => Promise<import('../shared/data-store-recovery').DataStoreStartFreshResult>;
+  dataStoreUpgrade?: () => Promise<import('../shared/data-store-recovery').DataStoreUpgradeResult>;
+  quitApp?: () => Promise<void>;
   oauthConnect: (opts:
     | { engine: string; name?: string }
     | { authUrl: string; tokenUrl: string; clientId: string; clientSecret?: string; scopes: string[]; extraAuthParams?: Record<string, string>; redirectPort?: number }

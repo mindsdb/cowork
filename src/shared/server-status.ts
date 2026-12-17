@@ -9,6 +9,7 @@
 // Pure — no fs, no electron, no network. Tested directly.
 
 import { STOCK_PRODUCT_NAME } from './product-name';
+import { DATA_STORE_REFUSALS, dataStoreRefusalOf, type DataStoreRefusal } from './server-launch';
 import { sourceTranslator, type Translate } from './i18n/translate';
 import appSource from './i18n/locales/en/app.json';
 
@@ -33,9 +34,48 @@ const product = { product: STOCK_PRODUCT_NAME };
  *                     startup, and it could not, so it stopped rather than
  *                     serve them. Also used when the previous backend for that
  *                     store could not be stopped to make way for one that would.
+ *  - `data-store`:    the backend exited because it would not open its local
+ *                     data store, and its refusal line carries one of
+ *                     DATA_STORE_REFUSALS (shared/server-launch.ts).
  */
 export type ServerStartErrorKind =
-  | 'spawn-error' | 'exited' | 'timeout' | 'incompatible' | 'not-installed' | 'credential-clear';
+  | 'spawn-error' | 'exited' | 'timeout' | 'incompatible' | 'not-installed' | 'credential-clear' | 'data-store';
+
+/** What server diagnostics say about the last start, as far as its kind goes. */
+export interface StartFailureFacts {
+  lastErrorKind: ServerStartErrorKind | null;
+  lastError: string | null;
+  /** The data-store code main read. Absent from a shell that predates it. */
+  dataStoreRefusal?: DataStoreRefusal | null;
+}
+
+export interface StartFailureKind {
+  kind: ServerStartErrorKind | null;
+  /** The data-store code, set exactly when `kind` is `data-store`. */
+  dataStoreRefusal: DataStoreRefusal | null;
+}
+
+/** The kind of the last start's failure, with its data-store code.
+ *
+ *  The window's code updates without the shell, so it can run on a main
+ *  process that reports a data-store refusal as a plain `exited` with the
+ *  refusal line in `lastError`. That start is classified here, from the same
+ *  line and with the parser main uses (dataStoreRefusalOf). A `data-store`
+ *  kind whose code cannot be read is `exited`: no screen can explain it. */
+export function classifyStartFailure(facts: StartFailureFacts): StartFailureKind {
+  if (facts.lastErrorKind !== 'exited' && facts.lastErrorKind !== 'data-store') {
+    return { kind: facts.lastErrorKind, dataStoreRefusal: null };
+  }
+  const dataStoreRefusal = facts.dataStoreRefusal ?? dataStoreRefusalOf(facts.lastError);
+  return dataStoreRefusal ? { kind: 'data-store', dataStoreRefusal } : { kind: 'exited', dataStoreRefusal: null };
+}
+
+/** Whether the last start attempt failed and no server has come up since:
+ *  main keeps `lastError` from a failed start until a start succeeds. A
+ *  server that started and then died leaves it null, so that is not this. */
+export function lastStartFailed(diagnostics: { running: boolean; starting: boolean; lastError: string | null }): boolean {
+  return !diagnostics.running && !diagnostics.starting && Boolean(diagnostics.lastError);
+}
 
 /** Hard cap on a start, in ms. One number for every build and every platform.
  *
@@ -107,6 +147,8 @@ export function backendFailureCopy(input: {
   hasLog: boolean;
   port: number | null;
   portHolderPid: number | null;
+  /** The code of a `data-store` failure (classifyStartFailure). */
+  dataStoreRefusal?: DataStoreRefusal | null;
 }, t: Translate = english): BackendFailureCopy {
   const port = input.port ?? 26866;
   const hints: string[] = [];
@@ -148,6 +190,10 @@ export function backendFailureCopy(input: {
         t('serverStatus.incompatible.rerun'),
       );
       break;
+    case 'data-store':
+      headline = t('serverStatus.dataStore.headline');
+      if (input.dataStoreRefusal) hints.push(dataStoreReason(input.dataStoreRefusal, t));
+      break;
     default:
       headline = t('serverStatus.notRunning.headline');
       hints.push(t('serverStatus.notRunning.startBelow'));
@@ -163,6 +209,18 @@ export function backendFailureCopy(input: {
   hints.push(input.hasLog ? t('serverStatus.copyLog') : noLogHint(input.kind, t));
 
   return { headline, hints };
+}
+
+/** One sentence saying why the backend would not open its local data store. */
+export function dataStoreReason(refusal: DataStoreRefusal, t: Translate = english): string {
+  switch (refusal) {
+    case DATA_STORE_REFUSALS.UNSTAMPED:
+      return t('serverStatus.dataStore.unstamped');
+    case DATA_STORE_REFUSALS.NEWER:
+      return t('serverStatus.dataStore.newer');
+    case DATA_STORE_REFUSALS.MIGRATION_FAILED:
+      return t('serverStatus.dataStore.migrationFailed');
+  }
 }
 
 /** Why the log is empty, phrased so it agrees with the headline above it.
