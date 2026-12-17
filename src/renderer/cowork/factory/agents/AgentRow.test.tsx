@@ -937,6 +937,18 @@ describe("the coordinator's row", () => {
     <CoordinatorRow agent={row} projectName={() => 'general'} now={NOW} models={undefined} onOpen={vi.fn()} />
   </ListGroup>);
 
+  /* A coordinator whose project was deleted keeps the Claude path its pick
+     stored, with no model and no effort, as the sidecar's row holds it. */
+  it('names the Claude path of an ended coordinator whose project and model are gone', () => {
+    render(<ListGroup aria-label="The coordinator">
+      <CoordinatorRow agent={coordinator({ group: 'ended', state: 'done', line_code: 'done',
+        pick: { model: null, effort: null, launch_mode: 'own_login' } })}
+        projectName={() => undefined} now={NOW} models={undefined} onOpen={vi.fn()} />
+    </ListGroup>);
+    const row = document.querySelector<HTMLElement>('[data-session-id="coord"]')!;
+    expect(within(row).getByText('Claude · your sign-in')).toBeVisible();
+  });
+
   it('names the missing-transcript coordinator action as a new start', () => {
     show(coordinator({ group: 'ended', state: 'done', action_code: 'resume', line_code: 'transcript_missing' }));
     expect(screen.getByRole('button', { name: 'Start new agent' })).toBeVisible();
