@@ -166803,6 +166803,108 @@
       "text": "09c69b46b72f"
     }
   },
+  "factory:stop.wrapUpCauses.dialog": {
+    "de": {
+      "from": "f73caafe519d",
+      "text": "925f9e672051"
+    },
+    "es": {
+      "from": "f73caafe519d",
+      "text": "81f22d7e6a2a"
+    },
+    "fr": {
+      "from": "f73caafe519d",
+      "text": "05bd9168faba"
+    },
+    "it": {
+      "from": "f73caafe519d",
+      "text": "893eeb35863d"
+    },
+    "ja": {
+      "from": "f73caafe519d",
+      "text": "0f0e7cbc86e8"
+    },
+    "ko": {
+      "from": "f73caafe519d",
+      "text": "93184cf71707"
+    },
+    "pt-BR": {
+      "from": "f73caafe519d",
+      "text": "62eb973a33c9"
+    },
+    "zh-CN": {
+      "from": "f73caafe519d",
+      "text": "a137312dd6c6"
+    }
+  },
+  "factory:stop.wrapUpCauses.no_row": {
+    "de": {
+      "from": "1ef2bfb8a5c8",
+      "text": "57cfc67d673c"
+    },
+    "es": {
+      "from": "1ef2bfb8a5c8",
+      "text": "78cd708713a1"
+    },
+    "fr": {
+      "from": "1ef2bfb8a5c8",
+      "text": "72ef781179c5"
+    },
+    "it": {
+      "from": "1ef2bfb8a5c8",
+      "text": "855dab370064"
+    },
+    "ja": {
+      "from": "1ef2bfb8a5c8",
+      "text": "86ed01e54efb"
+    },
+    "ko": {
+      "from": "1ef2bfb8a5c8",
+      "text": "89e04c517a7b"
+    },
+    "pt-BR": {
+      "from": "1ef2bfb8a5c8",
+      "text": "f1595a923450"
+    },
+    "zh-CN": {
+      "from": "1ef2bfb8a5c8",
+      "text": "49e5b4b74b04"
+    }
+  },
+  "factory:stop.wrapUpCauses.not_typed": {
+    "de": {
+      "from": "7acd4d31de19",
+      "text": "c37de55df356"
+    },
+    "es": {
+      "from": "7acd4d31de19",
+      "text": "114f00c341c8"
+    },
+    "fr": {
+      "from": "7acd4d31de19",
+      "text": "e525d2865f26"
+    },
+    "it": {
+      "from": "7acd4d31de19",
+      "text": "3081ce62dda3"
+    },
+    "ja": {
+      "from": "7acd4d31de19",
+      "text": "bd0bb81f1ac2"
+    },
+    "ko": {
+      "from": "7acd4d31de19",
+      "text": "488ee928258d"
+    },
+    "pt-BR": {
+      "from": "7acd4d31de19",
+      "text": "321070047228"
+    },
+    "zh-CN": {
+      "from": "7acd4d31de19",
+      "text": "e30d3c81d764"
+    }
+  },
   "factory:stop.wrapUpCauses.recurring_crons": {
     "de": {
       "from": "006666831e88",

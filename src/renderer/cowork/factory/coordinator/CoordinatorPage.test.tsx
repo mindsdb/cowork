@@ -224,6 +224,162 @@ describe("the coordinator's page", () => {
   });
 });
 
+describe("the coordinator's page while a stop of its coordinator hasn't finished", () => {
+  const lifecycle = vi.fn<NonNullable<typeof factoryLaunch.coordinatorLifecycle>>();
+  beforeEach(() => {
+    lifecycle.mockReset();
+    factoryLaunch.coordinatorLifecycle = lifecycle;
+  });
+  afterEach(() => {
+    delete factoryLaunch.coordinatorLifecycle;
+    vi.restoreAllMocks();
+  });
+
+  const title = () => screen.getByRole('heading', { level: 1, name: 'Coordinator' }).parentElement!;
+  const stopButton = () => within(title()).queryByRole('button', { name: /Stop now|Force stop/ });
+  /* The stop's line: the row under the title row. */
+  const stopLine = () => title().parentElement!.querySelector<HTMLElement>(':scope > .factory-coordinator-page__stop-line');
+  const stopping = (fields: Partial<InboxAgent> = {}) => coordinator({
+    group: 'working', state: 'stopping', line_code: 'stopping_wrap_up', action_code: 'stop_now', ...fields,
+  });
+  const cause = (name: InboxAgent['line_args']['cause']) => ({ ...coordinator().line_args, cause: name });
+  const click = (button: HTMLElement) => userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(button);
+  /* The page again, with other rows in its snapshot and whatever else changed. */
+  const show = (view: ReturnType<typeof page>, rows: InboxAgent[], props: Partial<CoordinatorPageProps> = {}) => view.rerender(
+    <CoordinatorPage {...view.props} {...props} inbox={{ ...view.props.inbox,
+      load: { ...view.props.inbox.load, snapshot: snapshot({ sessions: rows }) } } as CoordinatorPageProps['inbox']} />);
+  const AUTH = { projectId: 'p2', projectName: 'auth', route: { kind: 'coordinator', projectId: 'p2' } } as const;
+
+  it("shows Stop now after the state's word and the stop's line whole under the title row, and Stop now stops that coordinator and says so", async () => {
+    const stopNow = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
+    page({ rows: board(stopping()) });
+    expect(title()).toHaveTextContent(/^CoordinatorgeneralauthStoppingStop now$/);
+    expect(stopLine()).toHaveTextContent(/^Stopping… writing its note$/);
+    expect(title().nextElementSibling).toBe(stopLine());
+    /* The ink of a stop under way, as its Agents row draws the line. */
+    expect(stopLine()).toHaveClass('text-[color:color-mix(in_srgb,var(--accent)_65%,var(--ink))]');
+    expect(stopButton()).toBeEnabled();
+    /* The button keeps its width while the switcher beside it gives way. */
+    expect(stopButton()).toHaveClass('flex-none');
+    await click(stopButton()!);
+    expect(stopNow).toHaveBeenCalledExactlyOnceWith('coord', false, true);
+    expect(within(title()).getByText('Stop requested')).toHaveAttribute('role', 'status');
+    expect(lifecycle).not.toHaveBeenCalled();
+  });
+
+  it("offers Force stop once Esc didn't stop its turn, and says a refused stop failed", async () => {
+    const stopNow = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(false);
+    page({ rows: board(stopping({ state: 'working', line_code: 'stop_force_offered', action_code: 'force_stop' })) });
+    expect(stopLine()).toHaveTextContent("Stopping… Esc didn't stop the turn");
+    await click(within(title()).getByRole('button', { name: 'Force stop' }));
+    expect(stopNow).toHaveBeenCalledExactlyOnceWith('coord', true, false);
+    const failed = within(title()).getByRole('alert');
+    expect(failed).toHaveTextContent('Cowork couldn’t request a stop. Try again.');
+    expect(failed).toHaveAttribute('title', 'Cowork couldn’t request a stop. Try again.');
+    expect(stopButton()).toBeEnabled();
+  });
+
+  it.each([
+    ['dialog', 'Wrap-up not finished: a dialog in its terminal keeps Cowork from asking for its note'],
+    ['no_row', 'Wrap-up not finished: Cowork can’t find its terminal to ask for its note'],
+    ['not_typed', 'Wrap-up not finished: Cowork couldn’t ask it for its note'],
+  ] as const)('says Cowork could not ask the coordinator for its note because of %s, with Stop now in the title row', (name, text) => {
+    page({ rows: board(stopping({ line_code: 'stop_wrap_up_unfinished', line_args: cause(name) })) });
+    expect(stopLine()).toHaveTextContent(new RegExp(`^${text}$`));
+    expect(stopLine()).toHaveClass('text-ink-2');
+    expect(within(title()).getByRole('status')).toHaveTextContent(/^Stopping$/);
+    expect(stopButton()).toHaveAccessibleName('Stop now');
+  });
+
+  it('shows a line that has no action, a wrap-up that waits for a usage limit to end, with no button', () => {
+    page({ rows: board(stopping({ state: 'limit_reached', group: 'needs_you', line_code: 'stop_wrap_up_waits_limit', action_code: null })) });
+    expect(title()).toHaveTextContent(/^CoordinatorgeneralauthUsage limit$/);
+    expect(stopLine()).toHaveTextContent(/^Wrap-up waits for the usage limit to end$/);
+    expect(stopButton()).toBeNull();
+  });
+
+  it('draws neither a line nor a button for a coordinator that plainly works, waits or starts', () => {
+    for (const fields of [
+      { group: 'working', state: 'working', line_code: 'working' },
+      { group: 'working', state: 'working', line_code: 'working', action_code: 'stop_now' },
+      { group: 'needs_you', state: 'needs_you', line_code: 'needs_you' },
+      { group: 'working', state: 'starting', line_code: 'starting' },
+      { group: 'needs_you', state: 'limit_reached', line_code: 'limit_reached' },
+      { group: 'stopped', state: 'stopped', line_code: 'stopped_wrote_note' },
+    ] as const) {
+      const view = page({ rows: board(coordinator(fields)) });
+      expect(stopLine(), fields.line_code).toBeNull();
+      expect(stopButton(), fields.line_code).toBeNull();
+      expect(within(title()).getAllByRole('status'), fields.line_code).toHaveLength(1);
+      view.unmount();
+    }
+  });
+
+  it.each(['sending', 'requested'] as const)("starts another project's coordinator with no request of its own while this one's is %s", async sent => {
+    const stopNow = vi.spyOn(factoryLaunch, 'stopNow')
+      .mockReturnValue(sent === 'sending' ? new Promise<boolean>(() => undefined) : Promise.resolve(true));
+    const other = stopping({ session_id: 'coord-auth', project_id: 'p2' });
+    const view = page({ rows: [stopping(), other] });
+    await click(stopButton()!);
+    if (sent === 'sending') expect(stopButton()).toBeDisabled();
+    else expect(within(title()).getByText('Stop requested')).toBeVisible();
+
+    owner.id = 'coord-auth';
+    show(view, [stopping(), other], AUTH);
+    expect(screen.getByRole('combobox', { name: 'Project' })).toHaveDisplayValue('auth');
+    expect(stopLine()).toHaveTextContent('Stopping… writing its note');
+    expect(stopButton()).toBeEnabled();
+    expect(within(title()).queryByText('Stop requested')).toBeNull();
+    expect(stopNow).toHaveBeenCalledExactlyOnceWith('coord', false, true);
+    await click(stopButton()!);
+    expect(stopNow).toHaveBeenLastCalledWith('coord-auth', false, true);
+  });
+
+  it("starts a replacement coordinator in the same project with no request of its own", async () => {
+    const stopNow = vi.spyOn(factoryLaunch, 'stopNow').mockReturnValueOnce(new Promise<boolean>(() => undefined)).mockResolvedValue(true);
+    const view = page({ rows: [stopping()] });
+    await click(stopButton()!);
+    expect(stopButton()).toBeDisabled();
+
+    owner.id = 'coord-next';
+    show(view, [stopping({ group: 'ended', state: 'done', line_code: 'done', action_code: null }), stopping({ session_id: 'coord-next' })]);
+    expect(stopLine()).toHaveTextContent('Stopping… writing its note');
+    expect(stopButton()).toBeEnabled();
+    await click(stopButton()!);
+    expect(stopNow).toHaveBeenLastCalledWith('coord-next', false, true);
+    expect(within(title()).getByText('Stop requested')).toBeVisible();
+  });
+
+  it('draws neither the line, the button nor the request\'s answer once the coordinator ends', async () => {
+    vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
+    const view = page({ rows: [stopping()] });
+    await click(stopButton()!);
+    expect(within(title()).getByText('Stop requested')).toBeVisible();
+
+    owner.id = null;
+    show(view, [stopping({ group: 'ended', state: 'done', line_code: 'done', action_code: null })]);
+    expect(title()).toHaveTextContent(/^Coordinatorgeneralauth$/);
+    expect(stopLine()).toBeNull();
+    expect(stopButton()).toBeNull();
+    show(view, []);
+    expect(title()).toHaveTextContent(/^Coordinatorgeneralauth$/);
+  });
+
+  it('sends no stop and no coordinator request when another project is picked', async () => {
+    const stopNow = vi.spyOn(factoryLaunch, 'stopNow').mockResolvedValue(true);
+    const stop = vi.spyOn(factoryLaunch, 'stop').mockResolvedValue(true);
+    const view = page({ rows: [stopping(), stopping({ session_id: 'coord-auth', project_id: 'p2' })] });
+    await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).selectOptions(screen.getByRole('combobox', { name: 'Project' }), 'p2');
+    expect(view.props.onPickProject).toHaveBeenCalledExactlyOnceWith('p2');
+    owner.id = 'coord-auth';
+    show(view, [stopping(), stopping({ session_id: 'coord-auth', project_id: 'p2' })], AUTH);
+    expect(stopButton()).toBeEnabled();
+    expect(stopNow).not.toHaveBeenCalled();
+    expect(stop).not.toHaveBeenCalled();
+    expect(lifecycle).not.toHaveBeenCalled();
+  });
+});
+
 describe("the coordinator's page's project switcher", () => {
   it("opens the picked project's coordinator, and nothing for the project already shown", async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });

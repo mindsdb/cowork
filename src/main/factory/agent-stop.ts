@@ -211,6 +211,18 @@ function sameTurn(cmd: StopCommand, row: ClaudeAgentRead) {
     && row.turnIndex === cmd.turn_index && row.harnessSessionId === cmd.harness_session_id;
 }
 
+/* Whether the agent list's row is the conversation, at the turn, that a
+   wrap-up's command names. An agent restored after a quit has had no turn
+   since, so its command names no turn: the sidecar builds the command and the
+   row's turn from one projection (stop_turn_index in cowork-server's
+   cowork/factory/session_state.py), so no turn on both sides is the same
+   moment of the same conversation. A key never takes this, since it needs a
+   named turn to interrupt (sameTurn). */
+function wrapUpTarget(cmd: StopCommand, row: ClaudeAgentRead) {
+  if (cmd.turn_index !== null) return sameTurn(cmd, row);
+  return cmd.harness_session_id !== null && row.turnIndex === null && row.harnessSessionId === cmd.harness_session_id;
+}
+
 const LOGGER = 'main.factory.agent-stop';
 
 /* The parts of an agent's typing terminal (launcher.ts's TypingTerminal) a stop's prompt reads and writes. */
@@ -485,12 +497,18 @@ export function createAgentStops(deps: StopDependencies) {
   }
 
   /* A Claude Code agent takes the wrap-up text only once its turn ended: the
-     same turn reads idle with no dialog open. */
+     row the command names (wrapUpTarget) reads idle with no dialog open. A
+     missing row and an open dialog report as themselves, as for a key, so
+     the sidecar can say what keeps the text once its limit passed
+     (WRAP_UP_LIMIT in cowork-server's cowork/factory/session_wrap_up.py). */
   async function idleClaude(connection: BoundConnection, cmd: StopCommand) {
     const row = await readClaude(cmd.session_id, true);
-    const idle = connection.current() && row !== null && sameTurn(cmd, row) && row.status === 'idle' && !row.waitingFor;
-    if (!idle) await report(connection, cmd, 'unconfirmed');
-    return idle;
+    if (!connection.current()) { await report(connection, cmd, 'unconfirmed'); return false; }
+    if (!row) { await report(connection, cmd, 'no_row'); return false; }
+    if (!wrapUpTarget(cmd, row)) { await report(connection, cmd, 'unconfirmed'); return false; }
+    if (row.waitingFor) { await report(connection, cmd, 'dialog'); return false; }
+    if (row.status !== 'idle') { await report(connection, cmd, 'unconfirmed'); return false; }
+    return true;
   }
 
   /* Types WRAP_UP_TEXT into the agent's terminal after its turn ended, in the
@@ -522,7 +540,8 @@ export function createAgentStops(deps: StopDependencies) {
     const terminal = deps.terminal(cmd.session_id);
     const claude = cmd.harness === 'claude_code';
     if (claude && !await idleClaude(connection, cmd)) return;
-    if (!terminal || terminal.harness !== cmd.harness) { await report(connection, cmd, 'unconfirmed'); return; }
+    if (!terminal) { await report(connection, cmd, 'no_row'); return; }
+    if (terminal.harness !== cmd.harness) { await report(connection, cmd, 'unconfirmed'); return; }
     if (!await authorize(connection, cmd)) return;
     if (claude && !await idleClaude(connection, cmd)) return;
     if (!connection.current()) { await report(connection, cmd, 'unconfirmed'); return; }

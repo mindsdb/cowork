@@ -5,7 +5,7 @@ import type { Translate } from '../inbox/inboxLabels';
 import { LINE_CODES, TOOLS_CAUSES, WRAP_UP_CAUSES, type InboxAgent, type SessionCost } from '../inbox/inboxModel';
 import {
   agentTitle, costAlone, costCell, harnessLabel, lineTone, offersStop, offersStopNow, pickLine, recordsLine, rowLabel, rowStateTime,
-  stateLine, stateWord, stepText, toolsLine, watchLine, workItemLabel, writtenPage,
+  stateLine, stateWord, stepText, STOP_LINES, stopLineAction, toolsLine, watchLine, workItemLabel, writtenPage,
 } from './agentsLabels';
 
 const t = sharedTranslator('factoryAgents');
@@ -508,6 +508,13 @@ describe("the lines of Stop's wrap-up", () => {
     expect(line(wrapUp(null))).toBe('Wrap-up not finished');
   });
 
+  it("says what kept Cowork from asking the agent for its note, and names no terminal for a cause any harness can have", () => {
+    expect(line(wrapUp('dialog'))).toBe('Wrap-up not finished: a dialog in its terminal keeps Cowork from asking for its note');
+    expect(line(wrapUp('no_row'))).toBe('Wrap-up not finished: Cowork can’t find its terminal to ask for its note');
+    expect(line(wrapUp('not_typed'))).toBe('Wrap-up not finished: Cowork couldn’t ask it for its note');
+    expect(line(wrapUp('not_typed'))).not.toMatch(/typed|terminal/i);
+  });
+
   it.each([...WRAP_UP_CAUSES])('has a line for the cause %s in the catalog', cause => {
     expect(line(wrapUp(cause))).not.toMatch(/wrapUpCauses/);
   });
@@ -537,6 +544,41 @@ describe("the lines of Stop's wrap-up", () => {
     for (const code of ['stop_wrap_up_unfinished', 'stop_wrap_up_waits_outside', 'stopped_wrote_note', 'stopped_no_note'] as const) {
       expect(lineTone(code)).toBe('plain');
     }
+  });
+});
+
+describe("the lines of a stop that hasn't finished, and the button beside one", () => {
+  it('holds every line of a stop under way, of a wrap-up that waits or did not finish, and of a Stop now Cowork could not carry out', () => {
+    expect([...STOP_LINES].sort()).toEqual([
+      'stop_codex_unconfirmed', 'stop_dialog', 'stop_force_offered', 'stop_no_row', 'stop_pending_ask', 'stop_pending_limit',
+      'stop_unconfirmed', 'stop_wrap_up_typed_not_sent', 'stop_wrap_up_unfinished', 'stop_wrap_up_waits_ask', 'stop_wrap_up_waits_draft',
+      'stop_wrap_up_waits_limit', 'stop_wrap_up_waits_outside', 'stopping_now', 'stopping_wrap_up',
+    ]);
+  });
+
+  it('holds no line of an agent that works, waits, stopped or ended', () => {
+    const others = LINE_CODES.filter(code => !STOP_LINES.has(code));
+    for (const code of ['working', 'needs_you', 'starting', 'limit_reached', 'idle', 'stopped', 'stopped_wrote_note', 'stopped_no_note',
+      'stopped_then_sent', 'interrupted', 'interrupted_step', 'failed', 'done'] as const) {
+      expect(others, code).toContain(code);
+    }
+  });
+
+  it('has a line in the catalog for each', () => {
+    for (const line_code of STOP_LINES) {
+      const text = stateLine(t, inbox, agent('w1', null, { line_code }), NOW, 'en');
+      expect(text, line_code).toEqual(expect.any(String));
+      expect(text, line_code).not.toMatch(/stop\.lines/);
+    }
+  });
+
+  it('maps the action to its label and what Stop now sends: Stop now interrupts a stop that waits, Force stop forces, and any other action draws none', () => {
+    expect(stopLineAction('stop_now')).toEqual({ labelKey: 'stop.actions.stop_now', options: { interruptPending: true } });
+    expect(stopLineAction('force_stop')).toEqual({ labelKey: 'stop.actions.force_stop', options: { force: true } });
+    const factory = sharedTranslator('factory');
+    expect(factory(stopLineAction('stop_now')!.labelKey)).toBe('Stop now');
+    expect(factory(stopLineAction('force_stop')!.labelKey)).toBe('Force stop');
+    for (const other of [null, 'resume', 'open_terminal', '']) expect(stopLineAction(other), String(other)).toBeNull();
   });
 });
 
