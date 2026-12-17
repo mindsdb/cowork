@@ -15,10 +15,12 @@
  * past its first KEYED_CHARS characters, so the step ends inside its time
  * limit.
  *
- * `runStep` turns a checked step into those commands. As on the web pod, a
- * type or press step focuses its element rather than clicking it, and a type,
- * a select or a press of a key that edits text into a secret field gets 403
- * password_field. Before every key, typing checks that the focus is still in
+ * `runStep` turns a checked step into those commands. A type step clicks its
+ * text field as a person does, then types where the focus is: that field, or
+ * one the click opened over it. A field the click can't reach fairly (covered,
+ * or a date field whose click picks a part) is focused instead, and so is a
+ * press step's element. A type, a select or a press of a key that edits text
+ * into a secret field gets 403 password_field. Before every key, typing checks that the focus is still in
  * its field and not on a secret one, and stops when it isn't.
  */
 
@@ -28,7 +30,9 @@ import {
   type StepRequest,
   type StepTarget,
 } from '../shared/browser-contract';
-import type { FocusFieldResult, FocusResult, LocateResult, PointControl, SelectResult, Suggestions, TypingFocus } from './browser-page-script';
+import type {
+  FieldMark, FocusFieldResult, FocusResult, LocateResult, PointControl, SelectResult, Suggestions, TypingFocus, TypingTarget,
+} from './browser-page-script';
 import { screenshotScale } from './browser-screenshot';
 
 /** The only commands main ever sends through a view's debugger. */
@@ -392,6 +396,10 @@ export interface PageReader {
   suggestions(id: number): Promise<Suggestions>;
   /** Focuses text field `id` for typing; with `select`, selects its text so typing replaces it. */
   focusField(id: number, select: boolean): Promise<FocusFieldResult>;
+  /** Checks text field `id` before a type step clicks it and notes the fields shown now. */
+  markFields(id: number): Promise<FieldMark>;
+  /** After that click, the field the typing goes into. */
+  typingTarget(id: number, select: boolean): Promise<TypingTarget>;
   /** Focuses element `id` for a key press, unless the focus is in it already. */
   focus(id: number, editing: boolean): Promise<FocusResult>;
   select(id: number, values: string[]): Promise<SelectResult>;
@@ -442,6 +450,41 @@ const SUGGESTIONS_READS = 20;
 /* After focusing such a field, its own list (recent or popular places)
    gets this long to open before the step notes what it shows. */
 const SUGGESTIONS_OPEN_MS = 300;
+/* After a type step's click on its field, the page gets this long to open
+   what the click opens (a search overlay) before the step reads the focus. */
+const FIELD_OPEN_MS = 800;
+/* Then, while the focus is still in the field, how often and how many more
+   times the step reads it: a page can move it after a CSS transition, once
+   the DOM is already quiet. */
+const FOCUS_RECHECK_MS = 100;
+const FOCUS_RECHECKS = 3;
+
+/* Clicks text field `id` and returns the field the typing goes into: `id`, or
+   a field the click opened over it and moved the focus to. The checks run
+   before the click, so a link or a button is never clicked by a type step. A
+   field that is covered, hidden or a date field is focused without a click. */
+async function typingField(host: StepHost, input: AgentInput, id: number, select: boolean): Promise<{ id: number; selected: boolean }> {
+  const mark = await host.page.markFields(id);
+  if (!mark.ok) throw focusRefused(id, mark.reason);
+  const located = await host.page.locate(id, false);
+  if (!mark.click || !located.found || !located.shown || located.covered) {
+    const field = await host.page.focusField(id, select);
+    if (!field.ok) throw focusRefused(id, field.reason);
+    return { id, selected: field.selected };
+  }
+  await input.click((await elementPoint(host, input, id)).at, 'left', 1);
+  await host.page.quiet(FIELD_OPEN_MS);
+  let target = await host.page.typingTarget(id, select);
+  for (let read = 0; read < FOCUS_RECHECKS && target.ok && target.id === id; read += 1) {
+    await host.pacing.sleep(FOCUS_RECHECK_MS);
+    target = await host.page.typingTarget(id, select);
+  }
+  if (target.ok) return { id: target.id, selected: target.selected };
+  if (target.reason === 'focus_elsewhere') {
+    throw new BridgeError('stale_element', `clicking element ${id} moved the focus to element ${target.id}, another field, so nothing was typed; read the page again`);
+  }
+  throw focusRefused(id, target.reason);
+}
 
 /* Reads field `id`'s suggestions until their names differ from `before`,
    at most SUGGESTIONS_READS times: the site's answer to the typed text, not
@@ -590,22 +633,21 @@ export async function runStep(host: StepHost, request: StepRequest, platform: No
     case 'type':
       return host.withInput(async (input) => {
         await intoView(host, step.element);
-        const field = await host.page.focusField(step.element, step.clear);
-        if (!field.ok) throw focusRefused(step.element, field.reason);
+        const field = await typingField(host, input, step.element, step.clear);
         /* Before every key: typing stops once the focus is on a secret field
-           or has left this one, whether a typed line break moved it or the
+           or has left the field, whether a typed line break moved it or the
            page did, so no key goes anywhere the step didn't name. */
         const keepTyping = async () => {
-          const focus = await host.page.typingFocus(step.element);
+          const focus = await host.page.typingFocus(field.id);
           if (focus.secret) throw secretField('the focused field');
           if (!focus.inField) {
-            throw new BridgeError('stale_element', `the focus left element ${step.element}, so the rest was not typed; read the page again`);
+            throw new BridgeError('stale_element', `the focus left element ${field.id}, so the rest was not typed; read the page again`);
           }
         };
         let offered: Suggestions | null = null;
-        if (!step.submit && (await host.page.suggestions(step.element)).offered) {
+        if (!step.submit && (await host.page.suggestions(field.id)).offered) {
           await host.page.quiet(SUGGESTIONS_OPEN_MS);
-          offered = await host.page.suggestions(step.element);
+          offered = await host.page.suggestions(field.id);
         }
         if (field.selected) {
           await keepTyping();
@@ -616,7 +658,7 @@ export async function runStep(host: StepHost, request: StepRequest, platform: No
           await keepTyping();
           await input.press({ modifiers: [], key: ENTER });
         }
-        if (offered) await untilSuggestionsChange(host, step.element, offered.names);
+        if (offered) await untilSuggestionsChange(host, field.id, offered.names);
       });
     case 'press': {
       const press = parseKeyCombo(step.key);

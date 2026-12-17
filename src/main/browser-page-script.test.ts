@@ -5,6 +5,7 @@ import {
   challengeKind,
   challengesFrom,
   type ChangeCount,
+  type FieldMark,
   type FocusFieldResult,
   type FocusResult,
   type LocateResult,
@@ -17,6 +18,7 @@ import {
   type SelectResult,
   type Suggestions,
   type TypingFocus,
+  type TypingTarget,
 } from './browser-page-script';
 
 /* happy-dom has no layout, so each test places the elements it needs. The box
@@ -445,6 +447,86 @@ describe('the isolated-world page read', () => {
     expect(focusField('Keep me signed in', false)).toEqual({ ok: false, reason: 'not_text' });
     expect(document.activeElement).toBe(email);
     expect(pageWorld(document, world, { kind: 'focusField', id: 999, select: false })).toEqual({ ok: false, reason: 'not_found' });
+  });
+
+  it('checks a field before a type step clicks it, and has a date field focused instead', () => {
+    document.body.innerHTML = `${SIGN_IN}<input data-box type="date" aria-label="Depart">`;
+    layout();
+    const world = freshWorld();
+    const byName = Object.fromEntries(snapshot(world).elements.map((e) => [e.name, e.id]));
+    const mark = (name: string) => pageWorld(document, world, { kind: 'markFields', id: byName[name] });
+    expect(mark('Email')).toEqual({ ok: true, click: true } satisfies FieldMark);
+    expect(mark('Depart')).toEqual({ ok: true, click: false });
+    expect(mark('Password')).toEqual({ ok: false, reason: 'secret' });
+    expect(mark('Sign in')).toEqual({ ok: false, reason: 'not_text' });
+    expect(pageWorld(document, world, { kind: 'markFields', id: 999 })).toEqual({ ok: false, reason: 'not_found' });
+  });
+
+  describe('the field a type step types into after its click', () => {
+    /* "Where to?" and a field shown beside it; the rest is hidden (no box) until a test places it. */
+    const OVERLAY = `
+      <input id="to" aria-label="Where to?" value="Ber">
+      <input id="promo" aria-label="Promo code">
+      <input id="pw" type="password" aria-label="Password">
+      <input id="over" aria-label="Where else?">
+      <div role="dialog"><input id="far" aria-label="Search places"></div>
+      <input id="chat" aria-label="Message us">
+    `;
+    const setUp = () => {
+      document.body.innerHTML = OVERLAY;
+      place(document.body, 0, 0, 1000, 800);
+      place(document.getElementById('to')!, 100, 100, 170, 56);
+      place(document.getElementById('promo')!, 400, 100, 170, 56);
+      place(document.getElementById('pw')!, 400, 300, 170, 56);
+      const world = freshWorld();
+      const ids = Object.fromEntries(snapshot(world).elements.map((e) => [e.name, e.id]));
+      expect(pageWorld(document, world, { kind: 'markFields', id: ids['Where to?'] })).toEqual({ ok: true, click: true });
+      const target = (select = false) => pageWorld(document, world, { kind: 'typingTarget', id: ids['Where to?'], select }) as TypingTarget;
+      const idOf = (el: string) => world.byElement.get(document.getElementById(el)!);
+      return { ids, target, idOf };
+    };
+
+    it('is the field itself while the focus stays there, with the caret moved to the end', () => {
+      const { ids, target } = setUp();
+      const to = document.getElementById('to') as HTMLInputElement;
+      to.focus();
+      to.setSelectionRange(0, 0);
+      expect(target()).toEqual({ ok: true, id: ids['Where to?'], selected: false });
+      expect(to.selectionStart).toBe(3);
+      expect(target(true)).toEqual({ ok: true, id: ids['Where to?'], selected: true });
+    });
+
+    it.each([
+      ['over the field', 'over', [120, 104, 300, 48]],
+      ['in a dialog', 'far', [500, 400, 300, 48]],
+    ] as const)('is a field the click opened %s and moved the focus to', (_where, id, [x, y, w, h]) => {
+      const { target, idOf } = setUp();
+      place(document.getElementById(id)!, x, y, w, h);
+      (document.getElementById(id) as HTMLInputElement).focus();
+      const got = target();
+      expect(got).toMatchObject({ ok: true, selected: false });
+      expect(got.ok && got.id).toBe(idOf(id));
+    });
+
+    it('is refused when the focus went to a field that was shown before, or to a new one off to a side', () => {
+      const { ids, target, idOf } = setUp();
+      document.getElementById('promo')!.focus();
+      expect(target()).toEqual({ ok: false, reason: 'focus_elsewhere', id: ids['Promo code'] });
+      place(document.getElementById('chat')!, 700, 600, 200, 40);
+      document.getElementById('chat')!.focus();
+      const got = target();
+      expect(got).toMatchObject({ ok: false, reason: 'focus_elsewhere' });
+      expect(!got.ok && 'id' in got && got.id).toBe(idOf('chat'));
+    });
+
+    it('is refused when the focus is on a secret field, and focuses the field when the focus is nowhere', () => {
+      const { target } = setUp();
+      document.getElementById('pw')!.focus();
+      expect(target()).toEqual({ ok: false, reason: 'secret' });
+      (document.activeElement as HTMLElement).blur();
+      expect(target()).toEqual({ ok: true, selected: false });
+      expect(document.activeElement).toBe(document.getElementById('to'));
+    });
   });
 
   it('focuses an element for keys, and a secret one only for keys that edit no text', () => {

@@ -57,6 +57,9 @@ export interface PageWorldState {
   /** Node and text changes since the first `changes` request on this document. */
   changes: number;
   changeObserver: MutationObserver | null;
+  /** What `markFields` saw before a type step's click: the text fields shown
+      then and the box of the field the step names. */
+  marked?: { id: number; fields: WeakSet<Element>; box: Box } | null;
 }
 
 export interface Box {
@@ -86,6 +89,11 @@ export type PageWorldRequest =
   | { kind: 'viewport' }
   /* Focuses a text field for typing; with `select`, selects its text so typing replaces it. */
   | { kind: 'focusField'; id: number; select: boolean }
+  /* Before a type step clicks text field `id`: refuses as focusField does and
+     notes the fields shown now (FieldMark). */
+  | { kind: 'markFields'; id: number }
+  /* After that click: the field the typing goes into (TypingTarget). */
+  | { kind: 'typingTarget'; id: number; select: boolean }
   /* Focuses an element for a key press; `editing` when the key edits text. */
   | { kind: 'focus'; id: number; editing: boolean }
   | { kind: 'select'; id: number; values: string[] }
@@ -163,6 +171,21 @@ export type PointControl = { id: number; role: string; name: string } | null;
 export type FocusFieldResult =
   | { ok: true; selected: boolean }
   | { ok: false; reason: 'not_found' | 'secret' | 'not_text' | 'unfocusable' };
+
+/** Text field `id` checked before a type step clicks it, refused as
+    FocusFieldResult refuses. `click` is false for a date or time field, whose
+    click puts the caret in the part under the pointer: it is focused instead. */
+export type FieldMark =
+  | { ok: true; click: boolean }
+  | { ok: false; reason: 'not_found' | 'secret' | 'not_text' | 'unfocusable' };
+
+/** The field a type step types into after its click: field `id`, or a field
+    the click opened over it or in a dialog and moved the focus to (a search
+    overlay). `focus_elsewhere`: the focus went to another field, element `id`. */
+export type TypingTarget =
+  | { ok: true; id: number; selected: boolean }
+  | { ok: false; reason: 'not_found' | 'secret' | 'not_text' | 'unfocusable' }
+  | { ok: false; reason: 'focus_elsewhere'; id: number };
 
 /** An element focused for a key press. A secret one is left alone when the key edits text. */
 export type FocusResult =
@@ -873,6 +896,44 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     return !!active && active !== doc.body && isSecret(active);
   };
 
+  const focusField = (id: number, select: boolean): FocusFieldResult => {
+    const el = world.ids.get(id);
+    if (!el || !el.isConnected) return { ok: false, reason: 'not_found' };
+    if (isSecret(el)) return { ok: false, reason: 'secret' };
+    if (!isTextField(el)) return { ok: false, reason: 'not_text' };
+    (el as HTMLElement).focus();
+    if (!focusIn(el)) return { ok: false, reason: 'unfocusable' };
+    return { ok: true, selected: select && selectContents(el) };
+  };
+
+  /* Inputs whose click picks the part under the pointer (day, month, hour). */
+  const SEGMENTED_INPUTS = new Set(['date', 'time', 'month', 'week', 'datetime-local']);
+  const overlap = (a: Box, b: Box): boolean =>
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  const inDialog = (el: Element): boolean => !!el.closest('[role="dialog"], [role="alertdialog"], dialog, [aria-modal="true"]');
+
+  /* A clicked field made ready for typing: its text selected when `select`
+     (true when it held some), else the caret at the end, wherever the click
+     left it. */
+  const readyToType = (el: Element, select: boolean): boolean => {
+    if (select) return selectContents(el);
+    const tag = tagOf(el);
+    if (tag === 'input' || tag === 'textarea') {
+      const field = el as HTMLInputElement;
+      // Null on an input type without a caret (email, number): leave it.
+      if (field.selectionStart !== null) field.setSelectionRange(field.value.length, field.value.length);
+      return false;
+    }
+    const selection = win.getSelection();
+    if (!selection) return false;
+    const range = doc.createRange();
+    range.selectNodeContents(el);
+    range.collapse(false);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    return false;
+  };
+
   /* Selects a field's text so typing replaces it; false when it held none. */
   const selectContents = (el: Element): boolean => {
     const tag = tagOf(el);
@@ -1019,14 +1080,34 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
         names: named.slice(0, MAX_SUGGESTIONS).map((option) => nameOf(option, 'option')),
       };
     }
-    case 'focusField': {
+    case 'focusField':
+      return focusField(request.id, request.select);
+    case 'markFields': {
       const el = world.ids.get(request.id);
       if (!el || !el.isConnected) return { ok: false, reason: 'not_found' };
       if (isSecret(el)) return { ok: false, reason: 'secret' };
       if (!isTextField(el)) return { ok: false, reason: 'not_text' };
-      (el as HTMLElement).focus();
-      if (!focusIn(el)) return { ok: false, reason: 'unfocusable' };
-      return { ok: true, selected: request.select && selectContents(el) };
+      if (isDisabled(el)) return { ok: false, reason: 'unfocusable' };
+      if (tagOf(el) === 'input' && SEGMENTED_INPUTS.has(inputType(el))) return { ok: true, click: false };
+      const fields = new WeakSet<Element>();
+      for (const field of elementsIn(doc)) {
+        if (isTextField(field) && shown(field, boxOf(field))) fields.add(field);
+      }
+      world.marked = { id: request.id, fields, box: boxOf(drawnBy(el)) };
+      return { ok: true, click: true };
+    }
+    case 'typingTarget': {
+      const el = world.ids.get(request.id);
+      if (!el || !el.isConnected) return { ok: false, reason: 'not_found' };
+      if (focusOnSecret()) return { ok: false, reason: 'secret' };
+      if (focusIn(el)) return { ok: true, id: request.id, selected: readyToType(el, request.select) };
+      const active = deepActive();
+      if (!active || active === doc.body || !isTextField(active)) return focusField(request.id, request.select);
+      const mark = world.marked?.id === request.id ? world.marked : null;
+      const box = boxOf(active);
+      const opened = !!mark && !mark.fields.has(active) && shown(active, box) && (overlap(box, mark.box) || inDialog(active));
+      if (!opened) return { ok: false, reason: 'focus_elsewhere', id: idOf(active) };
+      return { ok: true, id: idOf(active), selected: readyToType(active, request.select) };
     }
     case 'focus': {
       const el = world.ids.get(request.id);

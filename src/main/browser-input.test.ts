@@ -12,7 +12,7 @@ import {
   type StepHost,
   withAgentInput,
 } from './browser-input';
-import type { LocateResult, Suggestions, TypingFocus } from './browser-page-script';
+import type { FieldMark, LocateResult, Suggestions, TypingFocus, TypingTarget } from './browser-page-script';
 
 const pacing: Pacing = { sleep: async () => {}, random: () => 0.5 };
 
@@ -67,6 +67,8 @@ function host(over: Partial<PageReader> = {}, stepPacing: Pacing = pacing) {
     typingFocus: vi.fn(async (): Promise<TypingFocus> => ({ secret: false, inField: true })),
     suggestions: vi.fn(async (): Promise<Suggestions> => ({ offered: false, names: [] })),
     focusField: vi.fn(async () => ({ ok: true as const, selected: true })),
+    markFields: vi.fn(async (): Promise<FieldMark> => ({ ok: true, click: true })),
+    typingTarget: vi.fn(async (id: number): Promise<TypingTarget> => ({ ok: true, id, selected: true })),
     focus: vi.fn(async () => ({ ok: true as const })),
     select: vi.fn(async () => ({ ok: true as const, chosen: ['x'] })),
     viewport: vi.fn(async () => VIEWPORT),
@@ -220,7 +222,7 @@ describe('runStep', () => {
   it('types key by key, shift for capitals, and inserts what has no key', async () => {
     const { dbg, page, stepHost } = host();
     await runStep(stepHost, step({ action: 'type', element: 2, text: 'Hi é', submit: true }));
-    expect(page.focusField).toHaveBeenCalledWith(2, true);
+    expect(page.typingTarget).toHaveBeenCalledWith(2, true);
     const keys = events(dbg.sent, 'Input.dispatchKeyEvent');
     const typed = keys.filter((e) => e.type === 'keyDown').map((e) => e.text);
     expect(typed).toEqual(['H', 'i', ' ', '\r']);
@@ -233,8 +235,9 @@ describe('runStep', () => {
   });
 
   it('refuses to type into a secret field and sends no keys', async () => {
-    const { dbg, stepHost } = host({ focusField: vi.fn(async () => ({ ok: false as const, reason: 'secret' as const })) });
+    const { dbg, stepHost } = host({ markFields: vi.fn(async () => ({ ok: false as const, reason: 'secret' as const })) });
     await expect(runStep(stepHost, step({ action: 'type', element: 3, text: 'hunter2' }))).rejects.toMatchObject({ code: 'password_field', status: 403 });
+    expect(events(dbg.sent, 'Input.dispatchMouseEvent')).toEqual([]);
     expect(events(dbg.sent, 'Input.dispatchKeyEvent')).toEqual([]);
     expect(events(dbg.sent, 'Input.insertText')).toEqual([]);
     expect(dbg.isAttached()).toBe(false);
@@ -253,12 +256,65 @@ describe('runStep', () => {
     expect(events(dbg.sent, 'Input.dispatchKeyEvent')).toEqual([]);
   });
 
-  it('focuses the field instead of clicking it, so typing never clicks a control', async () => {
-    const { dbg, page, stepHost } = host();
+  it('clicks the field after checking it, then types where the focus is', async () => {
+    const order: string[] = [];
+    let pressed = () => false;
+    const note = (name: string) => order.push(pressed() ? `${name} after the click` : name);
+    const { dbg, page, stepHost } = host({
+      markFields: vi.fn(async (): Promise<FieldMark> => { note('markFields'); return { ok: true, click: true }; }),
+      typingTarget: vi.fn(async (id: number): Promise<TypingTarget> => { note('typingTarget'); return { ok: true, id, selected: false }; }),
+    });
+    pressed = () => events(dbg.sent, 'Input.dispatchMouseEvent').some((e) => e.type === 'mousePressed');
+    await runStep(stepHost, step({ action: 'type', element: 7, text: 'x', clear: false }));
+    expect(order[0]).toBe('markFields');
+    expect(new Set(order.slice(1))).toEqual(new Set(['typingTarget after the click']));
+    expect(page.typingTarget).toHaveBeenCalledWith(7, false);
+    expect(page.quiet).toHaveBeenCalledWith(800);
+    expect(page.focusField).not.toHaveBeenCalled();
+    expect(typedText(dbg.sent)).toBe('x');
+  });
+
+  it('types into the field the click opened over the named one, checking the focus there', async () => {
+    const { dbg, page, stepHost } = host({
+      typingTarget: vi.fn(async (): Promise<TypingTarget> => ({ ok: true, id: 92, selected: false })),
+      suggestions: vi.fn(async (): Promise<Suggestions> => ({ offered: false, names: [] })),
+    });
+    await runStep(stepHost, step({ action: 'type', element: 15, text: 'New York' }));
+    expect(typedText(dbg.sent)).toBe('New York');
+    expect(new Set(vi.mocked(page.typingFocus).mock.calls.map(([id]) => id))).toEqual(new Set([92]));
+    expect(page.suggestions).toHaveBeenCalledWith(92);
+  });
+
+  it('reads the focus again while it is still in the field, for a page that moves it late', async () => {
+    const typingTarget = vi.fn()
+      .mockResolvedValueOnce({ ok: true, id: 15, selected: false })
+      .mockResolvedValue({ ok: true, id: 92, selected: false });
+    const stepPacing = { sleep: vi.fn<(ms: number) => Promise<void>>(async () => {}), random: () => 0.5 };
+    const { dbg, page, stepHost } = host({ typingTarget }, stepPacing);
+    await runStep(stepHost, step({ action: 'type', element: 15, text: 'NY' }));
+    expect(typingTarget).toHaveBeenCalledTimes(2);
+    expect(stepPacing.sleep).toHaveBeenCalledWith(100);
+    expect(page.typingFocus).toHaveBeenCalledWith(92);
+    expect(typedText(dbg.sent)).toBe('NY');
+  });
+
+  it('types nothing when the click moved the focus to another field', async () => {
+    const { dbg, stepHost } = host({ typingTarget: vi.fn(async (): Promise<TypingTarget> => ({ ok: false, reason: 'focus_elsewhere', id: 40 })) });
+    await expect(runStep(stepHost, step({ action: 'type', element: 15, text: 'New York' }))).rejects.toMatchObject({
+      code: 'stale_element',
+      message: 'clicking element 15 moved the focus to element 40, another field, so nothing was typed; read the page again',
+    });
+    expect(events(dbg.sent, 'Input.dispatchKeyEvent')).toEqual([]);
+  });
+
+  it.each([
+    ['a date field, whose click picks a part', { markFields: vi.fn(async (): Promise<FieldMark> => ({ ok: true, click: false })) }],
+    ['a covered field', { locate: vi.fn(async () => located({ covered: true })) }],
+  ])('focuses %s instead of clicking it', async (_what, over) => {
+    const { dbg, page, stepHost } = host(over);
     await runStep(stepHost, step({ action: 'type', element: 7, text: 'x', clear: false }));
     expect(page.focusField).toHaveBeenCalledWith(7, false);
-    // Read only to see whether it is in view; nothing scrolled or clicked.
-    expect(page.locate).not.toHaveBeenCalledWith(7, true);
+    expect(page.typingTarget).not.toHaveBeenCalled();
     expect(events(dbg.sent, 'Input.dispatchMouseEvent')).toEqual([]);
     expect(typedText(dbg.sent)).toBe('x');
   });
@@ -295,17 +351,17 @@ describe('runStep', () => {
       const plain = host();
       await runStep(plain.stepHost, step({ action: 'type', element: 13, text: 'Naples' }));
       expect(plain.page.suggestions).toHaveBeenCalledTimes(1);
-      expect(plain.page.quiet).not.toHaveBeenCalled();
+      expect(plain.page.quiet).not.toHaveBeenCalledWith(300);
       const submitting = host({ suggestions: listing(['Ереван Армения']) });
       await runStep(submitting.stepHost, step({ action: 'type', element: 13, text: 'Naples', submit: true }));
       expect(submitting.page.suggestions).not.toHaveBeenCalled();
     });
   });
 
-  it('refuses to type into an element that is not a text field, or that takes no focus', async () => {
-    const notText = host({ focusField: vi.fn(async () => ({ ok: false as const, reason: 'not_text' as const })) });
+  it('refuses to type into an element that is not a text field, or that takes no focus, before clicking it', async () => {
+    const notText = host({ markFields: vi.fn(async () => ({ ok: false as const, reason: 'not_text' as const })) });
     await expect(runStep(notText.stepHost, step({ action: 'type', element: 7, text: ' ' }))).rejects.toMatchObject({ code: 'bad_request', message: 'element 7 is not a text field' });
-    const hidden = host({ focusField: vi.fn(async () => ({ ok: false as const, reason: 'unfocusable' as const })) });
+    const hidden = host({ markFields: vi.fn(async () => ({ ok: false as const, reason: 'unfocusable' as const })) });
     await expect(runStep(hidden.stepHost, step({ action: 'type', element: 7, text: 'x' }))).rejects.toMatchObject({ code: 'stale_element' });
     expect([...notText.dbg.sent, ...hidden.dbg.sent].filter(([m]) => m !== 'Emulation.setFocusEmulationEnabled')).toEqual([]);
   });
@@ -352,7 +408,7 @@ describe('runStep', () => {
     // The longest pauses every time.
     const slowest: Pacing = { sleep: async (ms) => { elapsed += ms; }, random: () => 1 };
     const text = 'abcdefghij'.repeat(200);
-    const { dbg, page, stepHost } = host({ focusField: vi.fn(async () => ({ ok: true as const, selected: false })) }, slowest);
+    const { dbg, page, stepHost } = host({ typingTarget: vi.fn(async (id: number) => ({ ok: true as const, id, selected: false })) }, slowest);
     await runStep(stepHost, step({ action: 'type', element: 2, text }));
     /* The pauses take at most two thirds of a step's time, which leaves the
        rest for the page to answer the focus check before each key. */
