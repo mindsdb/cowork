@@ -8,9 +8,29 @@
     "a picked folder says the Save is final": {
       "final": false
     },
-    "Esc after the Save sends nothing": {
+    "Esc after the Save closes the dialog, sends nothing and keeps the pick": {
       "sent": "GET,PATCH",
-      "saved": true
+      "saved": true,
+      "open": false,
+      "line": "Folder: ~/auth-docs"
+    },
+    "Cancel after the Save closes the dialog, sends nothing and keeps the pick": {
+      "sent": "GET,PATCH",
+      "saved": true,
+      "open": false,
+      "line": "Folder: ~/auth-docs"
+    },
+    "the X after the Save closes the dialog, sends nothing and keeps the pick": {
+      "sent": "GET,PATCH",
+      "saved": true,
+      "open": false,
+      "line": "Folder: ~/auth-docs"
+    },
+    "a click outside after the Save closes the dialog, sends nothing and keeps the pick": {
+      "sent": "GET,PATCH",
+      "saved": true,
+      "open": false,
+      "line": "Folder: ~/auth-docs"
     },
     "no pick offers no Save and asks nothing": {
       "save": false,

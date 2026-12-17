@@ -115,6 +115,15 @@ const folderLine = () => screen.getByText(/^Folder:/).textContent ?? '';
 /* The focused control's text, or "the row's Save" for that button, whose label changed. */
 const focused = () => (document.activeElement === rowSave() ? 'the row’s Save' : document.activeElement?.textContent ?? '');
 
+/* Each way to dismiss a dialog that asks. The base asks nothing, so there a
+   case presses none of them. */
+const DISMISSALS: readonly [string, (user: User, dialog: HTMLElement) => Promise<void>][] = [
+  ['Esc', (user) => user.keyboard('{Escape}')],
+  ['Cancel', (user, dialog) => user.click(within(dialog).getByRole('button', { name: 'Cancel' }))],
+  ['the X', (user, dialog) => user.click(within(dialog).getByRole('button', { name: 'Close' }))],
+  ['a click outside', (user, dialog) => user.click(dialog.parentElement!)],
+];
+
 const CASES: readonly Case[] = [
   {
     id: 'the first Save asks before it sends anything',
@@ -138,19 +147,25 @@ const CASES: readonly Case[] = [
       return { final: screen.queryByText(/can’t change or clear the Library folder/) !== null };
     },
   },
-  {
-    id: 'Esc after the Save sends nothing',
+  ...DISMISSALS.map(([way, dismiss]): Case => ({
+    id: `${way} after the Save closes the dialog, sends nothing and keeps the pick`,
     must: 'hold',
-    holds: (seen) => seen.sent === 'GET' && seen.saved === false,
+    holds: (seen) => seen.sent === 'GET' && seen.saved === false && seen.open === false && seen.line === 'Folder: ~/auth-docs',
     run: async () => {
       const { sent, user } = await start({ get: () => Response.json(UNSAVED), patch: () => Response.json(LISTED) });
       await pick(user);
       await user.click(rowSave()!);
-      await user.keyboard('{Escape}');
+      const dialog = asking();
+      if (dialog) await dismiss(user, dialog);
       await settle();
-      return { sent: sent.map((line) => line.split(' ')[0]).join(','), saved: screen.queryByRole('button', { name: 'Look for new files' }) !== null };
+      return {
+        sent: sent.map((line) => line.split(' ')[0]).join(','),
+        saved: screen.queryByRole('button', { name: 'Look for new files' }) !== null,
+        open: asking() !== null,
+        line: folderLine(),
+      };
     },
-  },
+  })),
   {
     id: 'no pick offers no Save and asks nothing',
     must: 'stay',
@@ -228,7 +243,7 @@ const CASES: readonly Case[] = [
 
 const FIXTURES = join(__dirname, '__fixtures__');
 const fixture = (sha: string) => join(FIXTURES, `library-folder-save-both-ways-${sha}.json`);
-const HEAD = '93f157874';
+const HEAD = '6e577fbaa';
 const BASE = '6e5afa0e7';
 
 interface Column {
