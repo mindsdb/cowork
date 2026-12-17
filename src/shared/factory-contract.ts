@@ -534,6 +534,17 @@ export interface StartSignOff {
   readonly linear_ticket_due: boolean;
 }
 
+/* Mirrors CloseHandoff in cowork-server's cowork/factory/work_item_contracts.py.
+   The signed-off hand-off the user can close in the current snapshot. The
+   same reference goes to the sidecar on Done and its confirmation, so Start
+   and Close can only settle the hand-off the user saw. */
+export interface CloseHandoff {
+  readonly session_id: string;
+  readonly sign_off_seq: number;
+  readonly next_agent: FlowAgent;
+  readonly handoff_seq: number | null;
+}
+
 /* The coordinator works for its whole Cowork project, on no work item, and
    every other agent works on one. The sidecar's GoCheckAnswer and its
    worktree PrepareRequest refuse any other pairing. */
