@@ -187,6 +187,8 @@ const loadCase = todoBoard ? params.get('load') : null;
 // they draw it, and ?layers names it auth.
 const project = layersCase ? { ...AUTH, resources: [] }
   : { id: 'p1', name: startBoxWidth ? params.get('project') ?? 'cowork-server' : linear || todoBoard ? 'general' : 'engineering', resources: [] };
+const AUTH_SKILL_NAMES = ['feature', 'kickoff-ticket', 'review-own-pr', 'start-work', 'sweep', 'tests', 'triage', 'tune',
+  'update-deps', 'upgrade', 'verify', 'watch-ci', 'write-docs', 'write-notes'];
 /* auth as Code's project list holds it, with factory-skills' kickoff-ticket switched on. */
 const codeProject: CodeProject = {
   schema_version: 1, settings_revision: 'rev-1', id: AUTH.id, name: AUTH.name, resources: [], folders: [],
@@ -419,6 +421,8 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     if (path.endsWith('/factory/memory-folder')) return answer({ default: null, project: null, effective: null });
     if (path.endsWith(`/factory/projects/${project.id}/extra-folders`)) return answer({ project_id: project.id, folders: [] });
     if (path.endsWith(`/factory/projects/${project.id}/shared-context`)) return answer({ project_id: project.id, enabled: false });
+    /* The Skills group's chips: four of auth's fourteen skills, then "+ 10 more". */
+    if (/\/skills\/?$/.test(path)) return answer({ skills: AUTH_SKILL_NAMES.map((label) => ({ label, projects: [AUTH.name] })) });
     const scenario = skillLayerRoute(url);
     if (scenario !== undefined) return answer(scenario);
   }

@@ -921,6 +921,7 @@
         "team_sources_unreadable": "Cowork ne peut pas lire la liste des sources d’équipe. Vérifiez-les dans la bibliothèque de compétences du mode Code."
       },
       "skillInProject": "{skill} dans {project}",
+      "allInProject": "Tous les éléments de {source} dans {project}",
       "add": "Ajouter une source",
       "addTitle": "Ajouter une source",
       "addLead": "Un dépôt Git, ou un dossier Git sur cet ordinateur, qui contient les compétences de votre équipe. Chaque projet peut ensuite activer ses compétences.",

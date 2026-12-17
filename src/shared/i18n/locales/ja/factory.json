@@ -985,6 +985,7 @@
         "team_sources_unreadable": "Coworkがチームのソースの一覧を読み取れません。コードモードのスキルライブラリで確認してください。"
       },
       "skillInProject": "{project}の{skill}",
+      "allInProject": "{project}の{source}のすべての項目",
       "add": "ソースを追加",
       "addTitle": "ソースを追加",
       "addLead": "チームのスキルを含むGitリポジトリ、またはこのコンピュータ上のGitフォルダです。追加すると、各プロジェクトでそのスキルをオンにできます。",
