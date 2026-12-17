@@ -173,7 +173,7 @@ Once the sample project exists, a **Starter examples** list takes the card's pla
 - **Review a pull request**, on an open pull request in the sample.
 - **Debug a failing test**, in a reading-time module.
 
-The sample's [README](https://github.com/mindsdb/factory-sample#the-examples) has every example, with what each one shows you and how to tell that it worked. It also has examples without a button: work started from a Linear issue, a note on a Library page, a question for the coordinator, and a message passed to a running agent.
+The sample's [README](https://github.com/mindsdb/factory-sample#the-examples) has every example, with what each one shows you and how to tell that it worked. It also has examples without a button: work started from a Linear issue, a note on a Library page, a question for the coordinator, a message passed to a running agent, and two work items that the coordinator talks to at once.
 
 ## 10. Add your team's skills
 
@@ -249,6 +249,8 @@ Agents send each other messages, and only the coordinator writes to you. Each ag
 `Tell Build to also add a test that slugify("  Hello   World  ") returns "hello-world", and to tell you when it passes.`
 
 The coordinator messages Build, and Build's **Messages** tab lists the message. When Build answers, the coordinator posts the answer in its Chat. An idle Claude Code agent wakes to read a message. An agent on another harness reads it when its next turn starts.
+
+The coordinator talks to every work item in the project. With two work items open, ask it to tell each one's running agent what the other one changes, and whether they touch the same files. The sample's [README](https://github.com/mindsdb/factory-sample#run-two-work-items-with-one-coordinator) walks through it.
 
 ## 14. Work on your own repository
 
