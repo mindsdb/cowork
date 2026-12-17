@@ -1,10 +1,10 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import {
-  FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, LIBRARY_FOLDER_FILE_LIMIT,
-  LIBRARY_FOLDER_WALK_ENTRY_LIMIT, type LibraryFolderLimit, type LibraryFolderRefusal, type ProjectLibraryFolder,
+  FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, type LibraryFolderLimit, type LibraryFolderRefusal, type ProjectLibraryFolder,
   type ProjectLibraryFolderListing,
 } from '../../../../shared/factory-contract';
 
@@ -38,19 +38,25 @@ vi.mock('./extraFolders', async (original) => ({
 }));
 
 import { factoryLaunch } from '../../../platform/host';
+import { Modal } from '../../components/ui/Modal';
 import { readMemoryFolders } from '../standards/standardsApi';
 import { readWorktreesFolder } from '../work/worktreesFolder';
 import { listKindPicks } from '../workPicks/api';
 import { KindsRow } from './factoryCardTesting';
+import { unsavedLibraryFolder } from './libraryFolderTesting';
 import { FactoryProjectLibraryFolderRow, type PendingLibraryFolder } from './FactoryProjectLibraryFolderRow';
 
 const FOLDER_URL = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_PATH.replace('{project_id}', 'alpha');
 const LISTING_URL = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH.replace('{project_id}', 'alpha');
 const PICKED = '/Users/me/auth-docs';
 const HINT = 'Cowork lists this folder’s Markdown files as pages and saves new pages here. It never commits or pushes the folder.';
-/* The row's own Save changes and Saving…, named apart from the dialog's Save changes. */
-const SAVE = 'Save changes · Library folder';
+/* The row's own Save folder… and Saving…, named apart from Project settings' Save changes. */
+const SAVE = 'Save folder… · Library folder';
 const SAVING = 'Saving… · Library folder';
+/* The line after a pick, and the dialog Save folder… opens. */
+const FINAL = 'You can’t change or clear the Library folder after you save it.';
+const DIALOG = 'Save this Library folder?';
+const CONFIRM = 'Save folder';
 /* The row's Change folder… and Try again, named apart from the memory folder and Worktrees rows'. */
 const CHANGE = 'Change folder… · Library folder';
 const RETRY = 'Try again · Library folder';
@@ -64,12 +70,7 @@ const OVER: [LibraryFolderLimit, string, string][] = [
 ];
 const OVER_LIMIT_AT = '2026-12-09T21:00:00Z';
 
-function setting(changes: Partial<ProjectLibraryFolder> = {}): ProjectLibraryFolder {
-  return {
-    project_id: 'alpha', folder: null, saved_at: null, listed_at: null, over_limit_at: null, over_limit: null,
-    file_limit: LIBRARY_FOLDER_FILE_LIMIT, entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT, ...changes,
-  };
-}
+const setting = (changes: Partial<ProjectLibraryFolder> = {}): ProjectLibraryFolder => unsavedLibraryFolder('alpha', changes);
 const SAVED = setting({ folder: PICKED, saved_at: '2026-12-09T20:00:00Z', listed_at: '2026-12-09T20:00:01Z' });
 const listing = (listed: number, changes: Partial<ProjectLibraryFolderListing> = {}): ProjectLibraryFolderListing =>
   ({ ...SAVED, unlisted_files: 0, unread_folders: 0, ...changes, listed });
@@ -104,14 +105,23 @@ function held() {
   return { route: () => response, answer };
 }
 
-/* The row's "Folder: …" line, which holds the path as code. */
+/* The row's "Folder: …" line, which holds the path as code. The Save dialog
+   names the path as code too. */
 function folderLine(path: string) {
-  return screen.getByText(path).closest('p');
+  const lines = screen.getAllByText(path).map((code) => code.closest('p')).filter((line) => line?.textContent?.startsWith('Folder:'));
+  expect(lines).toHaveLength(1);
+  return lines[0];
 }
 
 async function pickFolder(user: ReturnType<typeof userEvent.setup>, path = PICKED) {
   pickCodeFolder.mockResolvedValueOnce({ ok: true, path });
   await user.click(screen.getByRole('button', { name: CHANGE }));
+}
+
+/* The row's Save folder…, then the dialog's Save folder. */
+async function saveFolder(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: SAVE }));
+  await user.click(within(screen.getByRole('dialog', { name: DIALOG })).getByRole('button', { name: CONFIRM }));
 }
 
 beforeEach(() => {
@@ -187,7 +197,7 @@ describe('the Library folder row', () => {
     const region = screen.getByRole('status');
     expect(region).toBeEmptyDOMElement();
 
-    await user.click(screen.getByRole('button', { name: SAVE }));
+    await saveFolder(user);
     const saving = screen.getByRole('button', { name: SAVING });
     expect(saving).toHaveTextContent(/^Saving…$/);
     expect(saving).toHaveAttribute('aria-disabled', 'true');
@@ -209,28 +219,29 @@ describe('the Library folder row', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('sends one PATCH when Save changes is clicked twice', async () => {
+  it("sends one PATCH when the dialog's Save folder is clicked twice", async () => {
     const save = held();
     const sent = sidecar({ get: () => Response.json(setting()), patch: save.route });
     const user = userEvent.setup({ delay: null });
     render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user);
-    await user.dblClick(screen.getByRole('button', { name: SAVE }));
+    await user.click(screen.getByRole('button', { name: SAVE }));
+    await user.dblClick(within(screen.getByRole('dialog', { name: DIALOG })).getByRole('button', { name: CONFIRM }));
     expect(sent.filter((request) => request.method === 'PATCH')).toHaveLength(1);
     save.answer(Response.json(listing(0)));
     expect(await screen.findByText(HINT)).toBeVisible();
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 
-  it('leaves focus where it is when it moved away from Save changes during the Save', async () => {
+  it('leaves focus where it is when it moved away from Saving… during the Save', async () => {
     const save = held();
     sidecar({ get: () => Response.json(setting()), patch: save.route });
     const user = userEvent.setup({ delay: null });
     render(<><FactoryProjectLibraryFolderRow projectId="alpha" /><button type="button">Elsewhere</button></>);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user);
-    await user.click(screen.getByRole('button', { name: SAVE }));
+    await saveFolder(user);
     screen.getByRole('button', { name: 'Elsewhere' }).focus();
     save.answer(Response.json(listing(0)));
     await screen.findByText(HINT);
@@ -246,7 +257,7 @@ describe('the Library folder row', () => {
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user, '/Users/me/notes');
     answer = reread.route;
-    await user.click(screen.getByRole('button', { name: SAVE }));
+    await saveFolder(user);
 
     const alert = await screen.findByRole('alert');
     expect(alert, 'the refusal shows while the row reads the setting again').toHaveTextContent('This project already has a Library folder.');
@@ -270,7 +281,7 @@ describe('the Library folder row', () => {
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user, '/Users/me/notes');
     answer = () => Response.json({ detail: 'boom' }, { status: 500 });
-    await user.click(screen.getByRole('button', { name: SAVE }));
+    await saveFolder(user);
 
     expect(await screen.findByText('Couldn’t load the Library folder.')).toBeVisible();
     expect(screen.getByRole('alert')).toHaveTextContent('This project already has a Library folder.');
@@ -400,7 +411,7 @@ describe('the Library folder row', () => {
     render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user);
-    await user.click(screen.getByRole('button', { name: SAVE }));
+    await saveFolder(user);
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(line);
@@ -410,8 +421,8 @@ describe('the Library folder row', () => {
     const save = screen.getByRole('button', { name: SAVE });
     expect(save).toBeEnabled();
     expect(save).not.toHaveAttribute('aria-disabled', 'true');
-    expect(save, 'Save changes names the refusal').toHaveAccessibleDescription(line);
-    expect(save, 'Save changes keeps focus through the refusal').toHaveFocus();
+    expect(save, 'Save folder… names the line that the choice is final, then the refusal').toHaveAccessibleDescription(`${FINAL} ${line}`);
+    expect(save, 'Save folder… keeps focus through the refusal').toHaveFocus();
     expect(screen.getByRole('button', { name: CHANGE })).toBeEnabled();
     expect(screen.queryByText(HINT)).toBeNull();
   });
@@ -431,7 +442,7 @@ describe('the Library folder row', () => {
     render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user, '/Users/me/dotfiles');
-    await user.click(screen.getByRole('button', { name: SAVE }));
+    await saveFolder(user);
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(line);
@@ -440,8 +451,8 @@ describe('the Library folder row', () => {
     expect(folderLine('~/dotfiles')).toHaveTextContent('Folder: ~/dotfiles');
     const save = screen.getByRole('button', { name: SAVE });
     expect(save).toBeEnabled();
-    expect(save, 'Save changes names the refusal').toHaveAccessibleDescription(line);
-    expect(save, 'Save changes keeps focus through the refusal').toHaveFocus();
+    expect(save, 'Save folder… names the line that the choice is final, then the refusal').toHaveAccessibleDescription(`${FINAL} ${line}`);
+    expect(save, 'Save folder… keeps focus through the refusal').toHaveFocus();
   });
 
   it("sends the Save once desktop main's check finds no config folder", async () => {
@@ -450,7 +461,7 @@ describe('the Library folder row', () => {
     render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user, '/Users/me/notes');
-    await user.click(screen.getByRole('button', { name: SAVE }));
+    await saveFolder(user);
     expect(await screen.findByText(HINT)).toBeVisible();
     expect(checkLibraryFolder).toHaveBeenCalledExactlyOnceWith('/Users/me/notes');
     expect(sent.at(-1)).toEqual({ method: 'PATCH', url: FOLDER_URL, body: { folder: '/Users/me/notes' } });
@@ -472,7 +483,7 @@ describe('the Library folder row', () => {
     render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user);
-    await user.click(screen.getByRole('button', { name: SAVE }));
+    await saveFolder(user);
     expect(await screen.findByRole('alert')).toHaveTextContent(line);
     expect(folderLine('~/auth-docs')).toHaveTextContent('Folder: ~/auth-docs');
     expect(screen.getByRole('button', { name: SAVE })).toBeEnabled();
@@ -484,12 +495,12 @@ describe('the Library folder row', () => {
     render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user);
-    await user.click(screen.getByRole('button', { name: SAVE }));
+    await saveFolder(user);
     await screen.findByRole('alert');
     await pickFolder(user, '/Users/me/notes');
     expect(folderLine('~/notes')).toHaveTextContent('Folder: ~/notes');
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.getByRole('button', { name: SAVE })).not.toHaveAttribute('aria-describedby');
+    expect(screen.getByRole('button', { name: SAVE }), 'the new pick drops the refusal').toHaveAccessibleDescription(FINAL);
   });
 
   /* The saved row has no Change folder…, so a Look's refusal never asks for
@@ -577,7 +588,7 @@ describe('the Library folder row', () => {
     render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user);
-    await user.click(screen.getByRole('button', { name: SAVE }));
+    await saveFolder(user);
     expect(await screen.findByText(HINT)).toBeVisible();
     const region = screen.getByRole('status');
     const files = within(region).getByText('1 Markdown file wasn’t listed: it isn’t UTF-8 text, it’s over 2 MB, or Cowork can’t read it.');
@@ -644,7 +655,7 @@ describe('the Library folder row', () => {
     expect(line).toHaveClass('text-xs', 'text-danger-text');
     expect(line.querySelector('svg')).toBeInTheDocument();
     expect(scrolled).toEqual([line]);
-    expect(screen.getByRole('button', { name: SAVE })).toHaveAccessibleDescription(UNSAVED);
+    expect(screen.getByRole('button', { name: SAVE })).toHaveAccessibleDescription(`${FINAL} ${UNSAVED}`);
     act(() => pending.current!());
     expect(scrolled, "the dialog's next Save scrolls the line into view again").toEqual([line, line]);
 
@@ -654,7 +665,7 @@ describe('the Library folder row', () => {
     act(() => pending.current!());
     expect(screen.getByRole('alert')).toHaveTextContent(UNSAVED);
 
-    await user.click(screen.getByRole('button', { name: SAVE }));
+    await saveFolder(user);
     expect(await screen.findByText(HINT)).toBeVisible();
     expect(screen.queryByRole('alert'), 'the Save clears the line').toBeNull();
     await waitFor(() => expect(pending.current, 'a saved folder leaves nothing pending').toBeNull());
@@ -672,7 +683,7 @@ describe('the Library folder row', () => {
     act(() => pending.current!());
     expect(screen.getByRole('alert')).toHaveTextContent(UNSAVED);
 
-    await user.click(screen.getByRole('button', { name: SAVE }));
+    await saveFolder(user);
     screen.getByRole('button', { name: SAVING });
     expect(screen.queryByText(UNSAVED), 'the Save answers the ask').toBeNull();
     save.answer(refused('library_folder_link'));
@@ -692,7 +703,7 @@ describe('the Library folder row', () => {
     render(<FactoryProjectLibraryFolderRow projectId="alpha" pendingRef={pending} />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user);
-    await user.click(screen.getByRole('button', { name: SAVE }));
+    await saveFolder(user);
     screen.getByRole('button', { name: SAVING });
     act(() => pending.current!());
     expect(screen.queryByText(UNSAVED)).toBeNull();
@@ -711,14 +722,14 @@ describe('the Library folder row', () => {
     const { unmount } = render(<FactoryProjectLibraryFolderRow projectId="alpha" pendingRef={pending} />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user);
-    await user.click(screen.getByRole('button', { name: SAVE }));
+    await saveFolder(user);
     expect(await screen.findByRole('alert')).toHaveTextContent('This folder is a link. Pick the folder it points to.');
     await waitFor(() => expect(pending.current).toBeTypeOf('function'));
     act(() => pending.current!());
     expect(screen.getAllByRole('alert').map((alert) => alert.textContent))
       .toEqual(['This folder is a link. Pick the folder it points to.', UNSAVED]);
     expect(screen.getByRole('button', { name: SAVE }))
-      .toHaveAccessibleDescription('This folder is a link. Pick the folder it points to. ' + UNSAVED);
+      .toHaveAccessibleDescription(`${FINAL} This folder is a link. Pick the folder it points to. ${UNSAVED}`);
     unmount();
     expect(pending.current).toBeNull();
   });
@@ -735,7 +746,7 @@ describe('the Library folder row', () => {
     render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user, '/Users/me/notes');
-    await user.click(screen.getByRole('button', { name: SAVE }));
+    await saveFolder(user);
     expect(await screen.findByText(HINT)).toBeVisible();
     expect(sent.at(-1)).toEqual({ method: 'PATCH', url: FOLDER_URL, body: { folder: '/Users/me/notes' } });
   });
@@ -754,6 +765,235 @@ describe('the Library folder row', () => {
     expect(look).toHaveAttribute('aria-disabled', 'true');
     await user.click(look);
     expect(sent).toHaveLength(1);
+  });
+});
+
+describe('the Save dialog', () => {
+  type User = ReturnType<typeof userEvent.setup>;
+
+  /* Every way to close the dialog without its Save folder, and whether focus
+     goes back to Save folder… here. After a click outside, Base UI gives focus
+     back only where focus() reads its preventScroll option, which happy-dom's
+     doesn't, so this case leaves focus be. The factory-parts browser suite
+     checks that a click outside gives focus back to Save folder…. */
+  const dismissals: [string, (user: User, dialog: HTMLElement) => Promise<void>, boolean][] = [
+    ['Cancel', (user, dialog) => user.click(within(dialog).getByRole('button', { name: 'Cancel' })), true],
+    ['Esc', (user) => user.keyboard('{Escape}'), true],
+    ['the X', (user, dialog) => user.click(within(dialog).getByRole('button', { name: 'Close' })), true],
+    ['a click outside', (user, dialog) => user.click(dialog.parentElement!), false],
+  ];
+
+  it("says after a pick that a saved folder is final, and Save folder… names that line", async () => {
+    sidecar({ get: () => Response.json(setting()) });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await screen.findByText('Folder: Cowork’s data folder');
+    expect(screen.queryByText(FINAL), 'no line before a pick').toBeNull();
+
+    await pickFolder(user);
+    const line = screen.getByText(FINAL);
+    expect(line.tagName).toBe('P');
+    expect(line).toHaveClass('text-xs', 'text-ink-3');
+    const save = screen.getByRole('button', { name: SAVE });
+    expect(save).toHaveTextContent(/^Save folder…$/);
+    expect(save).toHaveAccessibleDescription(FINAL);
+  });
+
+  it('draws no final line for a saved folder', async () => {
+    sidecar({ get: () => Response.json(SAVED) });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    expect(await screen.findByText(HINT)).toBeVisible();
+    expect(screen.queryByText(FINAL)).toBeNull();
+  });
+
+  it('opens on Save folder… and names the folder, what Cowork does with it, its path and that the choice is final, with nothing sent', async () => {
+    const sent = sidecar({ get: () => Response.json(setting()), patch: () => Response.json(listing(0)) });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await screen.findByText('Folder: Cowork’s data folder');
+    await pickFolder(user);
+    await user.click(screen.getByRole('button', { name: SAVE }));
+
+    const dialog = screen.getByRole('dialog', { name: DIALOG });
+    expect(dialog).toHaveTextContent(
+      'Cowork copies this project’s pages into ~/auth-docs, lists the Markdown files already there as pages, and saves new pages there.');
+    expect(dialog).toHaveTextContent(
+      'Keep the folder at this path, since Cowork finds it there. You can’t change or clear the Library folder after you save it.');
+    const path = within(dialog).getByText('~/auth-docs');
+    expect(path.tagName).toBe('CODE');
+    expect(path).toHaveAttribute('title', PICKED);
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeEnabled();
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: CONFIRM })).toHaveFocus());
+    expect(sent.map((request) => request.method)).toEqual(['GET']);
+    expect(checkLibraryFolder).not.toHaveBeenCalled();
+  });
+
+  it.each(dismissals)('closes on %s, sends nothing and keeps the pick', async (_way, dismiss, focusBack) => {
+    const sent = sidecar({ get: () => Response.json(setting()), patch: () => Response.json(listing(0)) });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await screen.findByText('Folder: Cowork’s data folder');
+    await pickFolder(user);
+    await user.click(screen.getByRole('button', { name: SAVE }));
+    await dismiss(user, screen.getByRole('dialog', { name: DIALOG }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: DIALOG })).toBeNull());
+    expect(sent.map((request) => request.method)).toEqual(['GET']);
+    expect(checkLibraryFolder).not.toHaveBeenCalled();
+    expect(folderLine('~/auth-docs')).toHaveTextContent('Folder: ~/auth-docs');
+    expect(screen.getByText(FINAL)).toBeVisible();
+    if (focusBack) await waitFor(() => expect(screen.getByRole('button', { name: SAVE })).toHaveFocus());
+
+    await saveFolder(user);
+    expect(await screen.findByText(HINT)).toBeVisible();
+    expect(sent.filter((request) => request.method === 'PATCH'), 'the dialog opens again and its Save folder saves').toHaveLength(1);
+  });
+
+  /* Project settings is a dialog too. */
+  it.each(dismissals)('closes on %s inside Project settings and leaves Project settings open', async (_way, dismiss) => {
+    const sent = sidecar({ get: () => Response.json(setting()), patch: () => Response.json(listing(0)) });
+    const closeSettings = vi.fn();
+    const user = userEvent.setup({ delay: null });
+    render(<Modal open onClose={closeSettings} ariaLabel="Project settings"><FactoryProjectLibraryFolderRow projectId="alpha" /></Modal>);
+    await screen.findByText('Folder: Cowork’s data folder');
+    await pickFolder(user);
+    await user.click(screen.getByRole('button', { name: SAVE }));
+    await dismiss(user, screen.getByRole('dialog', { name: DIALOG }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: DIALOG })).toBeNull());
+    expect(closeSettings).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Project settings' })).toBeVisible();
+    expect(sent.map((request) => request.method)).toEqual(['GET']);
+    expect(folderLine('~/auth-docs')).toHaveTextContent('Folder: ~/auth-docs');
+  });
+
+  it('saves on Enter, since its Save folder holds focus', async () => {
+    const sent = sidecar({ get: () => Response.json(setting()), patch: () => Response.json(listing(0)) });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await screen.findByText('Folder: Cowork’s data folder');
+    await pickFolder(user);
+    await user.click(screen.getByRole('button', { name: SAVE }));
+    const confirm = within(screen.getByRole('dialog', { name: DIALOG })).getByRole('button', { name: CONFIRM });
+    await waitFor(() => expect(confirm).toHaveFocus());
+    await user.keyboard('{Enter}');
+
+    expect(await screen.findByText(HINT)).toBeVisible();
+    expect(sent.filter((request) => request.method === 'PATCH')).toEqual([{ method: 'PATCH', url: FOLDER_URL, body: { folder: PICKED } }]);
+    expect(screen.getByRole('button', { name: 'Look for new files' }), 'the Save hands focus to Look for new files').toHaveFocus();
+  });
+
+  /* Two clicks that both land before the closing dialog leaves the page. */
+  it('sends one PATCH when Save folder is clicked twice before the dialog closes', async () => {
+    const save = held();
+    const sent = sidecar({ get: () => Response.json(setting()), patch: save.route });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await screen.findByText('Folder: Cowork’s data folder');
+    await pickFolder(user);
+    await user.click(screen.getByRole('button', { name: SAVE }));
+    const confirm = within(screen.getByRole('dialog', { name: DIALOG })).getByRole('button', { name: CONFIRM });
+    act(() => { confirm.click(); confirm.click(); });
+    await waitFor(() => expect(sent.filter((request) => request.method === 'PATCH')).toHaveLength(1));
+    save.answer(Response.json(listing(0)));
+    expect(await screen.findByText(HINT)).toBeVisible();
+    expect(sent.filter((request) => request.method === 'PATCH')).toHaveLength(1);
+  });
+
+  /* Save folder holds focus as the dialog opens, so a held Enter's repeats
+     would press it. The factory-parts suite holds Enter in a browser. */
+  it('prevents the repeats of a held Enter on its Save folder, not a press of its own', async () => {
+    sidecar({ get: () => Response.json(setting()) });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await screen.findByText('Folder: Cowork’s data folder');
+    await pickFolder(user);
+    await user.click(screen.getByRole('button', { name: SAVE }));
+    const save = within(screen.getByRole('dialog', { name: DIALOG })).getByRole('button', { name: 'Save folder' });
+    expect(fireEvent.keyDown(save, { key: 'Enter', repeat: true }), 'a repeat is prevented').toBe(false);
+    expect(fireEvent.keyDown(save, { key: 'Enter' }), 'a press of its own is not').toBe(true);
+  });
+
+  /* user-event sends both clicks to the row's button. In a browser the
+     second lands on the dialog's viewport, which the factory-parts suite
+     checks. */
+  it('keeps one dialog open on a double click of Save folder…', async () => {
+    const sent = sidecar({ get: () => Response.json(setting()) });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await screen.findByText('Folder: Cowork’s data folder');
+    await pickFolder(user);
+    await user.dblClick(screen.getByRole('button', { name: SAVE }));
+    expect(screen.getAllByRole('dialog', { name: DIALOG })).toHaveLength(1);
+    expect(sent.map((request) => request.method)).toEqual(['GET']);
+  });
+
+  /* The row in a stand-in Project settings that a button opened, as the app
+     opens it. Base UI then holds that button as the place focus falls back
+     to when a closing dialog's own return target has gone. */
+  function OpenedSettings() {
+    const [open, setOpen] = useState(false);
+    return <>
+      <button type="button" onClick={() => setOpen(true)}>Open Project settings</button>
+      <Modal open={open} onClose={() => setOpen(false)} ariaLabel="Project settings">
+        <FactoryProjectLibraryFolderRow projectId="alpha" />
+      </Modal>
+    </>;
+  }
+  type Mount = (user: ReturnType<typeof userEvent.setup>) => Promise<void>;
+  const hosts: readonly [string, Mount][] = [
+    ['alone', async () => { render(<FactoryProjectLibraryFolderRow projectId="alpha" />); }],
+    ['inside Project settings that a button opened', async (user) => {
+      render(<OpenedSettings />);
+      await user.click(screen.getByRole('button', { name: 'Open Project settings' }));
+    }],
+  ];
+  const answers: readonly [string, Route][] = [
+    ['saves the folder', () => Response.json(listing(0))],
+    ['finds a folder already set', () => refused('library_folder_already_set')],
+  ];
+
+  /* A browser keeps a closing dialog, with focus in it, until its fade ends,
+     and the Save can answer first. The test setup turns Base UI's animations
+     off, so this test turns them on and holds the fade itself. */
+  it.each(answers.flatMap(([way, answer]) => hosts.map(([where, mount]) => [way, where, answer, mount] as const)))(
+    'keeps focus in the row when the Save %s before the closing dialog gives focus back, %s', async (_way, _where, answer, mount) => {
+    const focused = 'Look for new files';
+    let endFade!: () => void;
+    const fade = new Promise<void>((resolve) => { endFade = resolve; });
+    const flags = globalThis as { BASE_UI_ANIMATIONS_DISABLED?: boolean };
+    flags.BASE_UI_ANIMATIONS_DISABLED = false;
+    onTestFinished(() => { flags.BASE_UI_ANIMATIONS_DISABLED = true; });
+    vi.spyOn(Element.prototype, 'getAnimations').mockImplementation(function (this: Element) {
+      return this.matches('[data-ending-style]') ? [{ finished: fade } as unknown as Animation] : [];
+    });
+    let answered = false;
+    let get: Route = () => Response.json(setting());
+    sidecar({ get: () => get(), patch: () => { answered = true; return answer(); } });
+    const user = userEvent.setup({ delay: null });
+    await mount(user);
+    await screen.findByText('Folder: Cowork’s data folder');
+    await pickFolder(user);
+    get = () => Response.json(SAVED);
+    await saveFolder(user);
+
+    await waitFor(() => expect(answered).toBe(true));
+    await waitFor(() => expect(screen.getByRole('button', { name: focused })).toBeVisible());
+    expect(document.querySelector('[data-ending-style]'), 'the dialog is still closing').not.toBeNull();
+    await act(async () => { endFade(); await fade; });
+    await waitFor(() => expect(document.querySelector('[data-ending-style]')).toBeNull());
+    expect(screen.getByRole('button', { name: focused })).toHaveFocus();
+  });
+
+  it('moves focus to Look for new files when the Save answers at once', async () => {
+    sidecar({ get: () => Response.json(setting()), patch: () => Response.json(listing(0)) });
+    const user = userEvent.setup({ delay: null });
+    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await screen.findByText('Folder: Cowork’s data folder');
+    await pickFolder(user);
+    await saveFolder(user);
+    expect(await screen.findByText(HINT)).toBeVisible();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Look for new files' })).toHaveFocus());
   });
 });
 

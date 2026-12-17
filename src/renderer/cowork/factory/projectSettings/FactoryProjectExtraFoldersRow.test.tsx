@@ -26,8 +26,8 @@ import { FactoryProjectExtraFoldersRow, type PendingExtraFoldersSave } from './F
 const URL_ALPHA = 'http://sidecar.test' + FACTORY_PROJECT_EXTRA_FOLDERS_PATH.replace('{project_id}', 'alpha');
 const NOTES = '/Users/alex/factory-notes';
 const PROMPTS = '/Users/alex/factory-prompts';
-/* The row's own Save changes and Saving…, named apart from the dialog's Save changes. */
-const SAVE = 'Save changes · Extra folders';
+/* The row's own Save extra folders and Saving…, named apart from Project settings' Save changes. */
+const SAVE = 'Save extra folders · Extra folders';
 const SAVING = 'Saving… · Extra folders';
 const WARNING = 'Claude Code agents also read their CLAUDE.md and rules, and load their skills, commands, subagents and the '
   + 'plugins their .claude/settings.json enables.';

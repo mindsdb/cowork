@@ -766,6 +766,7 @@
       "loading": "Loading extra folders…",
       "loadFailed": "Couldn’t load this project’s extra folders.",
       "add": "Add extra folder",
+      "save": "Save extra folders",
       "remove": "Remove",
       "addAnyway": "Add anyway",
       "dontAdd": "Don’t add",
@@ -791,6 +792,14 @@
       "dataFolder": "Folder: Cowork’s data folder",
       "folder": "Folder: {path}",
       "change": "Change folder…",
+      "save": "Save folder…",
+      "final": "You can’t change or clear the Library folder after you save it.",
+      "confirm": {
+        "title": "Save this Library folder?",
+        "message": "Cowork copies this project’s pages into {path}, lists the Markdown files already there as pages, and saves new pages there.",
+        "final": "Keep the folder at this path, since Cowork finds it there. You can’t change or clear the Library folder after you save it.",
+        "save": "Save folder"
+      },
       "hint": "Cowork lists this folder’s Markdown files as pages and saves new pages here. It never commits or pushes the folder.",
       "look": "Look for new files",
       "looking": "Looking…",

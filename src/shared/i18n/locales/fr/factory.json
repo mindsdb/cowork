@@ -766,6 +766,7 @@
       "loading": "Chargement des dossiers supplémentaires…",
       "loadFailed": "Impossible de charger les dossiers supplémentaires de ce projet.",
       "add": "Ajouter un dossier supplémentaire",
+      "save": "Enregistrer les dossiers supplémentaires",
       "remove": "Retirer",
       "addAnyway": "Ajouter quand même",
       "dontAdd": "Ne pas ajouter",
@@ -791,6 +792,14 @@
       "dataFolder": "Dossier : dossier de données de Cowork",
       "folder": "Dossier : {path}",
       "change": "Changer de dossier…",
+      "save": "Enregistrer le dossier…",
+      "final": "Une fois le dossier de la bibliothèque enregistré, vous ne pourrez plus le changer ni le retirer.",
+      "confirm": {
+        "title": "Enregistrer ce dossier de la bibliothèque ?",
+        "message": "Cowork copie les pages de ce projet dans {path}, affiche les fichiers Markdown déjà présents comme des pages et y enregistre les nouvelles pages.",
+        "final": "Laissez le dossier à cet emplacement, car c’est là que Cowork le trouve. Une fois le dossier de la bibliothèque enregistré, vous ne pourrez plus le changer ni le retirer.",
+        "save": "Enregistrer le dossier"
+      },
       "hint": "Cowork affiche les fichiers Markdown de ce dossier comme des pages et y enregistre les nouvelles pages. Il ne fait jamais de commit ni de push du dossier.",
       "look": "Rechercher de nouveaux fichiers",
       "looking": "Recherche…",

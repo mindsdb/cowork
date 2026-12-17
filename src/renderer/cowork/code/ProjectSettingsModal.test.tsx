@@ -5,11 +5,12 @@ import { useCodingCatalog } from './useCodingCatalog';
 
 import type { CodeProject, PlaybookStatus, SkillLibraryItem } from './api';
 
-const { engines, models, pickCodeFolder, playbook, skillLibrary, githubRepositories } = vi.hoisted(() => ({
+const { engines, models, pickCodeFolder, checkLibraryFolder, playbook, skillLibrary, githubRepositories } = vi.hoisted(() => ({
   githubRepositories: vi.fn(async () => ({ items: [{ full_name: 'acme/private', clone_url: 'https://github.com/acme/private.git', private: true, default_branch: 'develop', archived: false, connection_name: 'work' }], next_page: null })),
   engines: vi.fn(async () => [{ id: 'codex', label: 'Codex', adapter_version: '1', available: true }]),
   models: vi.fn(async () => ({ items: ['gpt-5.6-sol', 'fable'] })),
   pickCodeFolder: vi.fn(async () => ({ ok: true, path: '/work/new-project' })),
+  checkLibraryFolder: vi.fn(async () => null),
   playbook: vi.fn<(id: string) => Promise<PlaybookStatus>>(),
   skillLibrary: vi.fn<() => Promise<{ sources: never[]; items: SkillLibraryItem[] }>>(async () => ({
     sources: [],
@@ -36,7 +37,12 @@ vi.mock('../../platform/host', () => ({
     openPath: vi.fn(),
     pickCodeFolder,
   },
-  factoryLaunch: { checkExtraFolders: async (folders: readonly string[]) => folders.map(() => ({ kind: 'clear' })) },
+  /* Desktop main's checks of picked extra folders and of a picked Library
+     folder before its Save. */
+  factoryLaunch: {
+    checkExtraFolders: async (folders: readonly string[]) => folders.map(() => ({ kind: 'clear' })),
+    checkLibraryFolder,
+  },
 }));
 
 vi.mock('./api', () => ({
@@ -68,9 +74,10 @@ vi.mock('../factory/workPicks/api', async (original) => ({
 }));
 
 import {
-  FACTORY_PROJECT_EXTRA_FOLDERS_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, LIBRARY_FOLDER_FILE_LIMIT, LIBRARY_FOLDER_WALK_ENTRY_LIMIT,
+  FACTORY_PROJECT_EXTRA_FOLDERS_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH,
 } from '../../../shared/factory-contract';
 import { useSkillLayers } from '../factory/skills/useSkillLayers';
+import { unsavedLibraryFolder } from '../factory/projectSettings/libraryFolderTesting';
 import { codingApi, type SkillLibrarySource } from './api';
 import { STALE_SETTINGS_CODE } from './projectSettingsConflict';
 import { ProjectSettingsModal } from './ProjectSettingsModal';
@@ -600,10 +607,7 @@ describe('ProjectSettingsModal', () => {
       const url = String(input);
       if ((init?.method ?? 'GET') !== 'GET') throw new Error(`Unexpected ${init?.method} ${url}`);
       if (url.endsWith(libraryRoute)) {
-        return Response.json({
-          project_id: project.id, folder: null, saved_at: null, listed_at: null, over_limit_at: null, over_limit: null,
-          file_limit: LIBRARY_FOLDER_FILE_LIMIT, entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT,
-        });
+        return Response.json(unsavedLibraryFolder(project.id));
       }
       if (url.endsWith(extraRoute)) return Response.json({ project_id: project.id, folders: [] });
       throw new Error(`Unexpected ${url}`);
@@ -623,7 +627,9 @@ describe('ProjectSettingsModal', () => {
       expect(onSave).toHaveBeenCalledTimes(1);
       expect(onSave.mock.calls[0][0]).toMatchObject({ expected_settings_revision: 'r1' });
       expect(onClose).not.toHaveBeenCalled();
-      expect(screen.getByRole('button', { name: 'Save changes · Library folder' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Save folder… · Library folder' })).toBeEnabled();
+      expect(screen.queryByRole('dialog', { name: 'Save this Library folder?' }), 'Save changes never asks to save the folder').toBeNull();
+      expect(fetchSpy.mock.calls.map(([, init]) => init?.method ?? 'GET').filter((method) => method !== 'GET')).toEqual([]);
 
       await user.click(screen.getByRole('button', { name: 'Save changes' }));
       await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
@@ -631,6 +637,64 @@ describe('ProjectSettingsModal', () => {
       expect(onClose).not.toHaveBeenCalled();
       await user.click(screen.getByRole('button', { name: 'Cancel' }));
       expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  /* The Library folder's Save dialog opens over Project settings. */
+  const dismissals: [string, (user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) => Promise<void>][] = [
+    ['Cancel', (user, dialog) => user.click(within(dialog).getByRole('button', { name: 'Cancel' }))],
+    ['Esc', (user) => user.keyboard('{Escape}')],
+    ['the X', (user, dialog) => user.click(within(dialog).getByRole('button', { name: 'Close' }))],
+    /* The Save dialog's viewport covers the window around it, Project settings
+       included, so a click outside the Save dialog lands on that viewport. */
+    ['a click outside', (user, dialog) => user.click(dialog.parentElement!)],
+  ];
+
+  it.each(dismissals)('closes only the Library folder’s Save dialog on %s, with nothing sent and the other edits kept', async (_way, dismiss) => {
+    const user = userEvent.setup();
+    const libraryRoute = FACTORY_PROJECT_LIBRARY_FOLDER_PATH.replace('{project_id}', project.id);
+    const extraRoute = FACTORY_PROJECT_EXTRA_FOLDERS_PATH.replace('{project_id}', project.id);
+    const unsaved = unsavedLibraryFolder(project.id);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (url.endsWith(libraryRoute) && method === 'GET') return Response.json(unsaved);
+      if (url.endsWith(libraryRoute) && method === 'PATCH') {
+        return Response.json({ ...unsaved, folder: '/work/notes', saved_at: '2026-12-17T05:00:00Z', listed: 0, unlisted_files: 0, unread_folders: 0 });
+      }
+      if (url.endsWith(extraRoute) && method === 'GET') return Response.json({ project_id: project.id, folders: [] });
+      throw new Error(`Unexpected ${method} ${url}`);
+    });
+    const methods = () => fetchSpy.mock.calls.map(([, init]) => init?.method ?? 'GET');
+    pickCodeFolder.mockResolvedValueOnce({ ok: true, path: '/work/notes' });
+    const onClose = vi.fn();
+    try {
+      render(<ProjectSettingsModal open project={project} connections={[]} busy={false}
+        onClose={onClose} onSave={vi.fn()} onOpenProjectKinds={vi.fn()} />);
+      const name = screen.getByRole('textbox', { name: 'Project name' });
+      await user.clear(name);
+      await user.type(name, 'Renamed');
+      await user.click(await screen.findByRole('button', { name: 'Change folder… · Library folder' }));
+      expect(await screen.findByText('/work/notes')).toBeVisible();
+
+      await user.click(screen.getByRole('button', { name: 'Save folder… · Library folder' }));
+      await dismiss(user, screen.getByRole('dialog', { name: 'Save this Library folder?' }));
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Save this Library folder?' })).toBeNull());
+      expect(screen.getByRole('dialog', { name: 'Project settings' })).toBeVisible();
+      expect(onClose).not.toHaveBeenCalled();
+      expect(screen.getByRole('textbox', { name: 'Project name' })).toHaveValue('Renamed');
+      expect(screen.getByText('/work/notes')).toBeVisible();
+      expect(methods().filter((method) => method !== 'GET'), 'nothing is saved').toEqual([]);
+
+      await user.click(screen.getByRole('button', { name: 'Save folder… · Library folder' }));
+      await user.click(within(screen.getByRole('dialog', { name: 'Save this Library folder?' })).getByRole('button', { name: 'Save folder' }));
+      expect(await screen.findByRole('button', { name: 'Look for new files' })).toBeVisible();
+      expect(methods().filter((method) => method !== 'GET')).toEqual(['PATCH']);
+      expect(checkLibraryFolder).toHaveBeenCalledExactlyOnceWith('/work/notes');
+      expect(screen.getByRole('textbox', { name: 'Project name' }), 'the folder’s Save leaves the other edits unsaved').toHaveValue('Renamed');
+      expect(onClose).not.toHaveBeenCalled();
     } finally {
       fetchSpy.mockRestore();
     }

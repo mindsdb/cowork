@@ -193,7 +193,7 @@ export type PendingExtraFoldersSave = MutableRefObject<(() => Promise<boolean>) 
  * The Extra folders row in a project's Factory settings: folders outside the
  * project that every agent of the project may read and write, such as a
  * notes or prompts folder. Add extra folder picks one, the X takes one off,
- * and the row's own Save changes saves the whole list, as the Linear team
+ * and the row's own Save extra folders saves the whole list, as the Linear team
  * row saves on its own. The dialog's Save changes saves an unsaved list
  * first, through pendingSaveRef. The sidecar checks each folder on Save. A
  * refusal keeps the picked folders, names the folder it refused and why,
@@ -341,7 +341,7 @@ export function FactoryProjectExtraFoldersRow({ projectId, disabled, pendingSave
   });
 
   const rowTitle = t('projectSettings.extraFolders.title');
-  const saveLabel = saving ? t('code:projectSettings.saving') : t('code:projectSettings.save');
+  const saveLabel = saving ? t('code:projectSettings.saving') : t('projectSettings.extraFolders.save');
   const full = folders.length >= EXTRA_FOLDERS_MAX;
 
   let status: ReactNode = null;
@@ -390,6 +390,8 @@ export function FactoryProjectExtraFoldersRow({ projectId, disabled, pendingSave
       <div role="status">{status}</div>
       {problem && <ProblemLine id={problemId} problem={problem} />}
     </div>
-    <div className="flex basis-[300px] items-center justify-end gap-1.5">{actions}</div>
+    {/* Each button keeps its label on one line. Where two don't fit side by
+        side, as in German or French, the second goes under the first. */}
+    <div className="flex basis-[300px] flex-wrap items-center justify-end gap-1.5 [&>*]:whitespace-nowrap">{actions}</div>
   </div>;
 }
