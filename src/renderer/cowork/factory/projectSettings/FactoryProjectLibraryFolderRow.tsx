@@ -188,7 +188,7 @@ function ProblemLine({ id, problem }: { id: string; problem: Problem }) {
  * the project already has a folder instead drops the pick, reads the setting
  * again, and shows that folder with the refusal's line. Save and Look for
  * new files keep focus while they run. When the control that holds focus
- * leaves, as Save changes does once the folder is saved and Try again does
+ * leaves, as Save folder… does once the folder is saved and Try again does
  * while the setting is read again, focus moves to the first control the row
  * draws next. Focus in the Save dialog counts as focus in the row, since the
  * dialog's Save folder starts the Save and a quick answer can come before the
@@ -351,8 +351,8 @@ export function FactoryProjectLibraryFolderRow({ projectId, disabled, pendingRef
   const rowTitle = t('projectSettings.libraryFolder.title');
   /* A button's visible label with the row's title, a name that tells it from
      the card's other buttons with that label: the memory folder and Worktrees
-     rows' Change folder… and Try again, and the dialog's own Save changes,
-     which saves the dialog's fields and closes it. */
+     rows' Change folder… and Try again, and the Saving… that Project settings'
+     own Save shows while it saves. */
   const named = (label: string) => label + ' · ' + rowTitle;
   const saved = loaded.kind === 'read' ? loaded.saved : null;
   const saveLabel = busy === 'saving' ? t('code:projectSettings.saving') : t('projectSettings.libraryFolder.save');

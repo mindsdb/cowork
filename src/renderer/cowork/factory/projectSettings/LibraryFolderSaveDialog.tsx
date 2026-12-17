@@ -18,7 +18,9 @@ interface LibraryFolderSaveDialogProps {
   readonly onSave: () => void;
   /* Called on Cancel, Esc, the X and a click outside. Nothing is saved. */
   readonly onClose: () => void;
-  /* Where focus goes when the dialog closes: the button that opened it. */
+  /* Where focus goes when the dialog closes: the button that opened it. Once
+     that button has left the document, as it has when a Save answered before
+     the dialog finished closing, focus goes nowhere and the caller places it. */
   readonly finalFocus: RefObject<HTMLElement | null>;
   /* Holds the dialog's content, so the caller can tell whether focus is in
      the dialog. */
@@ -41,8 +43,13 @@ export function LibraryFolderSaveDialog({
   const { t } = useTranslation('factory');
   const titleId = useId();
   const saveButton = useRef<HTMLButtonElement>(null);
+  /* Base UI treats a ref as the place to return focus to even when the ref
+     holds nothing, and then falls back to whatever had focus before the outer
+     dialog opened, such as the button behind Project settings that opened it.
+     A function that answers false returns focus nowhere instead. */
+  const returnFocus = () => finalFocus.current ?? false;
   return (
-    <Modal open={open && folder !== null} onClose={onClose} size="sm" labelledBy={titleId} initialFocus={saveButton} finalFocus={finalFocus}>
+    <Modal open={open && folder !== null} onClose={onClose} size="sm" labelledBy={titleId} initialFocus={saveButton} finalFocus={returnFocus}>
       <div ref={contentRef} className="contents">
         <ModalHeader id={titleId} title={t('projectSettings.libraryFolder.confirm.title')} onClose={onClose} />
         <ModalBody>

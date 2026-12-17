@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import {
@@ -914,13 +915,37 @@ describe('the Save dialog', () => {
     expect(sent.map((request) => request.method)).toEqual(['GET']);
   });
 
+  /* The row in a stand-in Project settings that a button opened, as the app
+     opens it. Base UI then holds that button as the place focus falls back
+     to when a closing dialog's own return target has gone. */
+  function OpenedSettings() {
+    const [open, setOpen] = useState(false);
+    return <>
+      <button type="button" onClick={() => setOpen(true)}>Open Project settings</button>
+      <Modal open={open} onClose={() => setOpen(false)} ariaLabel="Project settings">
+        <FactoryProjectLibraryFolderRow projectId="alpha" />
+      </Modal>
+    </>;
+  }
+  type Mount = (user: ReturnType<typeof userEvent.setup>) => Promise<void>;
+  const hosts: readonly [string, Mount][] = [
+    ['alone', async () => { render(<FactoryProjectLibraryFolderRow projectId="alpha" />); }],
+    ['inside Project settings that a button opened', async (user) => {
+      render(<OpenedSettings />);
+      await user.click(screen.getByRole('button', { name: 'Open Project settings' }));
+    }],
+  ];
+  const answers: readonly [string, Route][] = [
+    ['saves the folder', () => Response.json(listing(0))],
+    ['finds a folder already set', () => refused('library_folder_already_set')],
+  ];
+
   /* A browser keeps a closing dialog, with focus in it, until its fade ends,
      and the Save can answer first. The test setup turns Base UI's animations
      off, so this test turns them on and holds the fade itself. */
-  it.each([
-    ['saves the folder', () => Response.json(listing(0)), 'Look for new files'],
-    ['finds a folder already set', () => refused('library_folder_already_set'), 'Look for new files'],
-  ])('keeps focus in the row when the Save %s before the closing dialog gives focus back', async (_case, answer, focused) => {
+  it.each(answers.flatMap(([way, answer]) => hosts.map(([where, mount]) => [way, where, answer, mount] as const)))(
+    'keeps focus in the row when the Save %s before the closing dialog gives focus back, %s', async (_way, _where, answer, mount) => {
+    const focused = 'Look for new files';
     let endFade!: () => void;
     const fade = new Promise<void>((resolve) => { endFade = resolve; });
     const flags = globalThis as { BASE_UI_ANIMATIONS_DISABLED?: boolean };
@@ -933,7 +958,7 @@ describe('the Save dialog', () => {
     let get: Route = () => Response.json(setting());
     sidecar({ get: () => get(), patch: () => { answered = true; return answer(); } });
     const user = userEvent.setup({ delay: null });
-    render(<FactoryProjectLibraryFolderRow projectId="alpha" />);
+    await mount(user);
     await screen.findByText('Folder: Cowork’s data folder');
     await pickFolder(user);
     get = () => Response.json(SAVED);
