@@ -96,7 +96,7 @@
     "babel-plugin-react-compiler": "^1.0.0",
     "concurrently": "^9.2.5",
     "docx-preview": "0.4.1",
-    "electron": "^45.2.3",
+    "electron": "^45.8.0",
     "electron-builder": "^26.15.3",
     "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",

@@ -2039,5 +2039,7 @@ _Built by MindsDB._
 
 ## Diagnostics
 
+The desktop app logs uncaught main-process exceptions without opening a modal. Network failures that prevent saving project settings still appear in the settings window.
+
 See [structured logging](docs/structured-logging.md) for defaults, troubleshooting
 overrides, retained evidence streams and rollout requirements.

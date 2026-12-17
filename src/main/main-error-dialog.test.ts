@@ -2,7 +2,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 
 vi.mock('electron', () => ({ dialog: { showErrorBox: vi.fn() } }));
 
-import { installMainErrorDialog, isChromiumNetError } from './main-error-dialog';
+import { dialog } from 'electron';
+import { installMainExceptionHandler, isChromiumNetError } from './main-error-dialog';
 
 const runnerListeners = process.listeners('uncaughtException');
 
@@ -27,13 +28,12 @@ describe('isChromiumNetError', () => {
   });
 });
 
-describe('installMainErrorDialog', () => {
+describe('installMainExceptionHandler', () => {
   it('logs a net error from a listener-less request instead of showing the dialog', () => {
-    const showErrorBox = vi.fn();
     const log = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    installMainErrorDialog(showErrorBox);
+    installMainExceptionHandler();
     fireUncaught(new Error('net::ERR_NETWORK_CHANGED'));
-    expect(showErrorBox).not.toHaveBeenCalled();
+    expect(dialog.showErrorBox).not.toHaveBeenCalled();
     expect(log).toHaveBeenCalledOnce();
     const entry = JSON.parse(String(log.mock.calls[0][0]));
     expect(entry).toMatchObject({
@@ -44,14 +44,21 @@ describe('installMainErrorDialog', () => {
     expect(JSON.stringify(entry)).not.toContain('ERR_NETWORK_CHANGED');
   });
 
-  it('keeps the dialog for any other uncaught error', () => {
-    const showErrorBox = vi.fn();
-    installMainErrorDialog(showErrorBox);
-    const err = new TypeError('boom');
+  it.each([
+    new Error('setTypeOfService EINVAL'),
+    new TypeError('private detail'),
+  ])('logs an uncaught $name and returns without a dialog', (err) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    installMainExceptionHandler();
     fireUncaught(err);
-    expect(showErrorBox).toHaveBeenCalledExactlyOnceWith(
-      'A JavaScript error occurred in the main process',
-      `Uncaught Exception:\n${err.stack}`,
-    );
+    expect(dialog.showErrorBox).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledOnce();
+    const entry = JSON.parse(String(log.mock.calls[0][0]));
+    expect(entry).toMatchObject({
+      event: 'uncaught_exception',
+      error_type: err.name,
+      log_level: 'ERROR',
+    });
+    expect(JSON.stringify(entry)).not.toContain(err.message);
   });
 });
