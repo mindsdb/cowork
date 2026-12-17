@@ -221,3 +221,85 @@ test('the composer stays at the foot of a Chat whose read failed', async ({ page
   const main = await box(page.locator('.factory-hosted-chat__main'));
   expect(bottom(await box(page.locator('.factory-hosted-chat__composer')))).toBeCloseTo(bottom(main), 0);
 });
+
+/* The coordinator's page fits Factory's pane, which scrolls: the pane has
+   nothing of its own to scroll, the composer's foot meets the pane's bottom,
+   and the right panel's divider runs the pane's full height where it shows.
+   An absolutely positioned part of the chat, such as an open ask card's
+   screen-reader status line, stays inside the chat's own scroll box. */
+async function openCoordinator(page: Page, query: string, width: number) {
+  await open(page, `coordinator&${query}`, width);
+  const params = new URLSearchParams(query);
+  if (params.get('state') === 'none') await expect(page.getByText('No coordinator yet.')).toBeVisible();
+  else await expect(page.getByText(/^Line 40: /)).toBeAttached();
+  if (params.get('ask') === '1') await expect(page.locator('.factory-ask [role="status"]')).toBeAttached();
+}
+
+async function expectCoordinatorFits(page: Page) {
+  const pane = page.getByTestId('coordinator-pane');
+  expect(await pane.evaluate(element => element.scrollHeight - element.clientHeight), 'the pane has nothing to scroll').toBe(0);
+  const paneBox = await box(pane);
+  expect(bottom(await box(page.locator('.factory-coordinator-foot')))).toBeCloseTo(bottom(paneBox), 0);
+  const details = page.locator('.factory-coordinator-page__details');
+  if (await details.isVisible()) expect((await box(details)).height).toBeCloseTo(paneBox.height, 0);
+}
+
+for (const width of [WIDE, SPLIT]) {
+  for (const height of [800, 1200]) {
+    for (const state of ['none', 'running', 'stopped'] as const) {
+      const asks = state === 'running' ? '&ask=1' : '';
+      test(`the coordinator's page ${state === 'none' ? 'with no coordinator' : `with its coordinator ${state}`} fits a ${width} by ${height}px pane, with its composer at the foot${asks ? ' under an open question' : ''}`, async ({ page }) => {
+        await openCoordinator(page, `state=${state}&height=${height}${state === 'none' ? '' : '&turns=40'}${asks}`, width);
+        await shot(page, `coordinator-${state}-${width}x${height}`);
+        await expectCoordinatorFits(page);
+      });
+    }
+  }
+}
+
+test("the wheel over the coordinator's composer and its right panel moves nothing while a question is open at the end of a long chat", async ({ page }) => {
+  await openCoordinator(page, 'state=running&height=800&turns=40&ask=1', WIDE);
+  const pane = page.getByTestId('coordinator-pane');
+  for (const over of [page.locator('.factory-coordinator-foot'), page.locator('.factory-coordinator-page__details')]) {
+    const { x, y, width, height } = await box(over);
+    await page.mouse.move(x + width / 2, y + height - 4);
+    await page.mouse.wheel(0, 2000);
+    await page.waitForTimeout(100);
+    expect(await pane.evaluate(element => element.scrollTop)).toBe(0);
+  }
+  await expectCoordinatorFits(page);
+});
+
+test("a long note queued for the coordinator, with a question open, still leaves the narrow pane nothing to scroll", async ({ page }) => {
+  await openCoordinator(page, 'state=running&height=800&turns=40&ask=1&queue=1', SPLIT);
+  await expect(page.locator('.factory-send-queue--panel')).toBeVisible();
+  await expectCoordinatorFits(page);
+});
+
+test("a long coordinator chat scrolls to its first message inside the page, and keeps the composer at the pane's foot", async ({ page }) => {
+  await openCoordinator(page, 'state=running&height=800&turns=40&ask=1', WIDE);
+  const transcript = page.getByRole('log');
+  expect(await transcript.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
+  await transcript.evaluate(element => { element.scrollTop = 0; });
+  const first = await box(page.getByText(/^Line 1: /));
+  const shown = await box(transcript);
+  expect(first.y).toBeGreaterThanOrEqual(shown.y);
+  expect(bottom(first)).toBeLessThanOrEqual(bottom(shown));
+  await expectCoordinatorFits(page);
+});
+
+test("a hosted agent's long Chat keeps what its transcript positions inside the Chat, so the pane around it has nothing to scroll", async ({ page }) => {
+  await open(page, 'chat&prompts=30', WIDE);
+  await expect(page.getByText(/^Prompt 30: /).first()).toBeAttached();
+  const transcript = page.getByRole('log');
+  expect(await transcript.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
+  /* A status line at the transcript's end, as a card's or a copy's sr-only one sits there. */
+  await transcript.evaluate(element => {
+    const line = document.createElement('div');
+    Object.assign(line, { className: 'sr-only', textContent: 'Copied' });
+    line.setAttribute('role', 'status');
+    element.querySelector('.chat-scroller__content')!.append(line);
+  });
+  const pane = page.getByTestId('chat-pane');
+  expect(await pane.evaluate(element => element.scrollHeight - element.clientHeight), 'the pane has nothing to scroll').toBe(0);
+});
