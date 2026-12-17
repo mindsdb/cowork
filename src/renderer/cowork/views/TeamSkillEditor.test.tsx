@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { ensureSyntaxTree } from '@codemirror/language';
 import { EditorView } from '@codemirror/view';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -30,6 +31,7 @@ const ITEM: SkillLibraryItem = {
   origin: 'team', source_id: SOURCE_ID, source_name: 'platform-skills', path: 'deploy-check/SKILL.md',
   version: '5b7e0c94a1d2', enabled: true, enabled_project_ids: [],
 };
+const SOURCE = { name: 'platform-skills', repository: '/Users/me/code/platform-skills', current_revision: '5b7e0c94a1d2' };
 const SHA = { read: 'a'.repeat(64), saved: 'b'.repeat(64), disk: 'c'.repeat(64), checks: 'd'.repeat(64) };
 const FILES = [
   { path: 'SKILL.md', size: 34, sha256: SHA.read },
@@ -64,7 +66,9 @@ function deferred<T>() {
 /* The page as it holds the editor: open until the editor closes. */
 function Page({ onClose, onLostSave }: { onClose: () => void; onLostSave: (message: string) => void }) {
   const [open, setOpen] = useState(true);
-  return open ? <TeamSkillEditor item={ITEM} onLostSave={onLostSave} onClose={() => { onClose(); setOpen(false); }} /> : null;
+  return open ? (
+    <TeamSkillEditor item={ITEM} source={SOURCE} onLostSave={onLostSave} onClose={() => { onClose(); setOpen(false); }} />
+  ) : null;
 }
 
 function renderEditor() {
@@ -88,16 +92,16 @@ function typeAtLineEnd(view: EditorView, line: number, text: string) {
 }
 
 function dialog() {
-  return screen.getByRole('dialog', { name: 'deploy-check' });
+  return screen.getByRole('dialog', { name: 'Edit deploy-check' });
 }
 
 function saveButton() {
   return within(dialog()).getByRole('button', { name: 'Save' });
 }
 
-/* The footer's Close; the header's X has the same name. */
+/* The footer's Cancel, which closes the editor as the header's X does. */
 function closeButton() {
-  return within(dialog()).getAllByRole('button', { name: 'Close' }).at(-1)!;
+  return within(dialog()).getByRole('button', { name: 'Cancel' });
 }
 
 beforeEach(() => {
@@ -115,8 +119,25 @@ describe('The team skill editor', () => {
     expect(view.state.doc.toString()).toBe('# Deploy check\n\nRun the checks.\n');
     expect(codingApi.teamSkillFolder).toHaveBeenCalledExactlyOnceWith(ITEM.id, undefined);
     expect(codingApi.skillDocument).not.toHaveBeenCalled();
-    expect(within(dialog()).getByText('platform-skills · deploy-check')).toBeInTheDocument();
+    expect(within(dialog()).getByText('platform-skills · /Users/me/code/platform-skills/deploy-check')).toBeInTheDocument();
+    expect(within(dialog()).getByText('Agents keep running 5b7e0c9 until you commit this folder and click Apply.')).toBeInTheDocument();
     expect(saveButton()).toBeDisabled();
+  });
+
+  it("names the source's folder itself for a skill at the folder's root", async () => {
+    codingApi.teamSkillFolder.mockResolvedValue(folderDocument({ skill_path: '.' }));
+    renderEditor();
+    await editorView();
+    expect(within(dialog()).getByText('platform-skills · /Users/me/code/platform-skills')).toBeInTheDocument();
+  });
+
+  it("reads SKILL.md's leading frontmatter as plain text, not as a heading", async () => {
+    codingApi.teamSkillFolder.mockResolvedValue(folderDocument({ content: '---\nname: deploy-check\n---\n# Deploy check\n' }));
+    renderEditor();
+    const { state } = await editorView();
+    const tree = ensureSyntaxTree(state, state.doc.length, 5_000);
+    expect(tree?.topNode.firstChild?.name).toBe('Frontmatter');
+    expect(tree?.topNode.firstChild?.to).toBe('---\nname: deploy-check\n---'.length);
   });
 
   it("saves the whole file with the hash it read, keeps its CRLF line endings, and saves next on the write's hash", async () => {
@@ -154,8 +175,7 @@ describe('The team skill editor', () => {
     await user.click(saveButton());
 
     const notice = await within(dialog()).findByRole('alert');
-    expect(notice).toHaveTextContent('Changed on disk');
-    expect(notice).toHaveTextContent('SKILL.md changed in the folder since you opened it.');
+    expect(notice).toHaveTextContent('This file changed on disk since you opened it.');
     expect(view.state.doc.toString()).toBe('# Deploy check\n\nRun the checks. Twice.\n');
     expect(within(dialog()).queryByRole('button', { name: 'Retry' })).toBeNull();
     expect(written).not.toHaveBeenCalled();
@@ -164,7 +184,7 @@ describe('The team skill editor', () => {
     await user.click(within(notice).getByRole('button', { name: 'Reload' }));
     await waitFor(async () => expect((await editorView()).state.doc.toString()).toBe('Changed by hand.\n'));
     expect(codingApi.teamSkillFolder).toHaveBeenLastCalledWith(ITEM.id, 'SKILL.md');
-    expect(within(dialog()).queryByText('Changed on disk')).toBeNull();
+    expect(within(dialog()).queryByRole('alert')).toBeNull();
     expect(saveButton()).toBeDisabled();
 
     typeAtLineEnd(await editorView(), 1, ' Again.');
@@ -182,7 +202,7 @@ describe('The team skill editor', () => {
     typeAtLineEnd(view, 3, ' Twice.');
     await user.click(saveButton());
 
-    expect(await within(dialog()).findByRole('alert')).toHaveTextContent('Changed on disk');
+    expect(await within(dialog()).findByRole('alert')).toHaveTextContent('This file changed on disk since you opened it.');
     expect(within(dialog()).queryByText('Saved')).toBeNull();
     expect(view.state.doc.toString()).toBe('# Deploy check\n\nRun the checks. Twice.\n');
     // The next save sends the hash the editor read, so the sidecar refuses it over the other writer's text.
@@ -197,7 +217,8 @@ describe('The team skill editor', () => {
     ['skill_source_not_folder', 409, 'This source comes from a Git URL, whose files can’t be edited here.', false],
     ['skill_folder_unavailable', 409, 'The source’s folder can’t be read: it moved, isn’t a Git working tree, or its history lacks the applied commit.', true],
     ['skill_file_not_listed', 404, 'This file isn’t one of the skill folder’s editable files.', false],
-    ['skill_file_invalid', 422, 'The text can’t be saved: it holds a NUL character or passes 512,000 bytes.', false],
+    ['skill_file_invalid', 422, 'The text can’t be saved: a skill file holds UTF-8 text with no NUL character, up to 512,000 bytes.', false],
+    ['skill_file_unwritable', 409, 'Cowork couldn’t write the file in the folder. Check that you can write there and that the disk has room, then try again.', true],
     [null, 500, 'The local service stopped.', true],
   ] as const)('says why a save refused with %s, and offers Retry only where a later try can land', async (code, status, message, retries) => {
     const user = userEvent.setup();
@@ -213,9 +234,91 @@ describe('The team skill editor', () => {
       expect(retry).toBeNull();
       return;
     }
+    // Retry reads the file first; it still holds the text the editor read, so the save goes again.
     await user.click(retry!);
     expect(await within(dialog()).findByText('Saved')).toBeInTheDocument();
+    expect(codingApi.teamSkillFolder).toHaveBeenLastCalledWith(ITEM.id, 'SKILL.md');
     expect(codingApi.writeTeamSkillFolder).toHaveBeenCalledTimes(2);
+    expect(codingApi.writeTeamSkillFolder).toHaveBeenLastCalledWith(expect.objectContaining({ base_sha256: SHA.read }));
+  });
+
+  it('counts a save as saved when Retry finds its text on disk, after the answer was lost', async () => {
+    const user = userEvent.setup();
+    const written = vi.fn();
+    onTestFinished(onTeamSkillFolderWritten(written));
+    const sent = '# Deploy check\r\n\r\nRun the checks. Twice.\r\n';
+    codingApi.writeTeamSkillFolder.mockRejectedValueOnce(refusal(null, 'The connection closed.', 500));
+    renderEditor();
+    typeAtLineEnd(await editorView(), 3, ' Twice.');
+    await user.click(saveButton());
+    await within(dialog()).findByText('Not saved: The connection closed.');
+
+    codingApi.teamSkillFolder.mockResolvedValueOnce(folderDocument({ content: sent, sha256: SHA.saved }));
+    await user.click(within(dialog()).getByRole('button', { name: 'Retry' }));
+    expect(await within(dialog()).findByText('Saved')).toBeInTheDocument();
+    expect(codingApi.writeTeamSkillFolder).toHaveBeenCalledTimes(1);
+    expect(written).toHaveBeenCalledExactlyOnceWith(SOURCE_ID);
+    expect(saveButton()).toBeDisabled();
+
+    // The next save builds on the hash of the text found on disk.
+    typeAtLineEnd(await editorView(), 1, '!');
+    await user.click(saveButton());
+    expect(codingApi.writeTeamSkillFolder).toHaveBeenLastCalledWith(expect.objectContaining({ base_sha256: SHA.saved }));
+  });
+
+  it('shows Changed on disk when Retry finds text another writer put there, and writes nothing', async () => {
+    const user = userEvent.setup();
+    codingApi.writeTeamSkillFolder.mockRejectedValueOnce(refusal(null, 'The connection closed.', 500));
+    renderEditor();
+    typeAtLineEnd(await editorView(), 3, ' Twice.');
+    await user.click(saveButton());
+    await within(dialog()).findByText('Not saved: The connection closed.');
+
+    codingApi.teamSkillFolder.mockResolvedValueOnce(folderDocument({ content: 'Changed by hand.\r\n', sha256: SHA.disk }));
+    await user.click(within(dialog()).getByRole('button', { name: 'Retry' }));
+    expect(await within(dialog()).findByRole('alert')).toHaveTextContent('This file changed on disk since you opened it.');
+    expect(codingApi.writeTeamSkillFolder).toHaveBeenCalledTimes(1);
+  });
+
+  it("says why Retry's read failed, in the read's words, and writes nothing", async () => {
+    const user = userEvent.setup();
+    codingApi.writeTeamSkillFolder.mockRejectedValueOnce(refusal(null, 'The connection closed.', 500));
+    renderEditor();
+    typeAtLineEnd(await editorView(), 3, ' Twice.');
+    await user.click(saveButton());
+    await within(dialog()).findByText('Not saved: The connection closed.');
+
+    codingApi.teamSkillFolder.mockRejectedValueOnce(refusal('skill_file_invalid', 'skill_file_invalid', 422));
+    await user.click(within(dialog()).getByRole('button', { name: 'Retry' }));
+    expect(await within(dialog()).findByText(
+      'Not saved: This file can’t be opened here: it isn’t UTF-8 text, holds a NUL character or passes 512,000 bytes.',
+    )).toBeInTheDocument();
+    expect(codingApi.writeTeamSkillFolder).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows Changed on disk when Retry\'s read finds the folder swapped under it, and writes nothing', async () => {
+    const user = userEvent.setup();
+    codingApi.writeTeamSkillFolder.mockRejectedValueOnce(refusal(null, 'The connection closed.', 500));
+    renderEditor();
+    typeAtLineEnd(await editorView(), 3, ' Twice.');
+    await user.click(saveButton());
+    await within(dialog()).findByText('Not saved: The connection closed.');
+
+    codingApi.teamSkillFolder.mockRejectedValueOnce(refusal('skill_file_changed', 'skill_file_changed', 409));
+    await user.click(within(dialog()).getByRole('button', { name: 'Retry' }));
+    expect(await within(dialog()).findByText('This file changed on disk since you opened it.')).toBeInTheDocument();
+    expect(within(dialog()).getByRole('button', { name: 'Reload' })).toBeInTheDocument();
+    expect(codingApi.writeTeamSkillFolder).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers Reload when the folder read finds the folder swapped under it, and Reload reads again', async () => {
+    const user = userEvent.setup();
+    codingApi.teamSkillFolder.mockRejectedValueOnce(refusal('skill_file_changed', 'skill_file_changed', 409));
+    renderEditor();
+    await within(dialog()).findByText('The file changed on disk since you opened it.');
+    await user.click(within(dialog()).getByRole('button', { name: 'Reload' }));
+    expect((await editorView()).state.doc.toString()).toBe('# Deploy check\n\nRun the checks.\n');
+    expect(codingApi.teamSkillFolder).toHaveBeenCalledTimes(2);
   });
 
   it('says why the folder read refused, with Retry only for a folder that can come back', async () => {
@@ -224,6 +327,14 @@ describe('The team skill editor', () => {
     expect(await within(dialog()).findByText('This skill is no longer in its source.')).toBeInTheDocument();
     expect(within(dialog()).queryByRole('button', { name: 'Retry' })).toBeNull();
     expect(saveButton()).toBeDisabled();
+  });
+
+  it("says a file the read can't open isn't UTF-8, in the read's own words", async () => {
+    codingApi.teamSkillFolder.mockRejectedValueOnce(refusal('skill_file_invalid', 'skill_file_invalid', 422));
+    renderEditor();
+    expect(await within(dialog()).findByText(
+      'This file can’t be opened here: it isn’t UTF-8 text, holds a NUL character or passes 512,000 bytes.',
+    )).toBeInTheDocument();
   });
 
   it('reads again on Retry after the folder was unavailable', async () => {
@@ -290,7 +401,7 @@ describe('A save still on its way', () => {
     // The text on its way is the text shown, so Close asks nothing.
     await user.click(closeButton());
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('dialog', { name: 'deploy-check' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Edit deploy-check' })).toBeNull();
 
     await act(async () => { write.resolve(folderDocument({ content: 'saved', sha256: SHA.saved })); });
     expect(written).toHaveBeenCalledExactlyOnceWith(SOURCE_ID);
@@ -309,7 +420,7 @@ describe('A save still on its way', () => {
 
     await act(async () => { write.reject(refusal('skill_file_invalid', 'skill_file_invalid', 422)); });
     expect(onLostSave).toHaveBeenCalledExactlyOnceWith(
-      'SKILL.md in deploy-check wasn’t saved: The text can’t be saved: it holds a NUL character or passes 512,000 bytes.',
+      'SKILL.md in deploy-check wasn’t saved: The text can’t be saved: a skill file holds UTF-8 text with no NUL character, up to 512,000 bytes.',
     );
   });
 

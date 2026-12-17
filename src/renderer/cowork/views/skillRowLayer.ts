@@ -28,8 +28,9 @@ export type SkillRowLayer =
   | { readonly kind: 'replaced'; readonly by: 'yours' | 'managed' }
   /* A built-in that a team skill wins in Factory's picked Project, named
      with the Project's and the team source's names: the row shows muted,
-     with "Replaced in auth by factory-skills". */
-  | { readonly kind: 'team'; readonly project: string; readonly source: string };
+     with "Replaced in auth by factory-skills" and "Open the team’s", which
+     opens the team skill of the source `sourceId`. */
+  | { readonly kind: 'team'; readonly project: string; readonly source: string; readonly sourceId: string };
 
 export type SkillRowFields = Pick<CoworkSkill, 'label' | 'isBuiltin'>;
 

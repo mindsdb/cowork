@@ -29,12 +29,30 @@ export function onTeamSkillFolderWritten(listener: WrittenListener): () => void 
    holds what it held. */
 export async function writeTeamSkillFile(write: TeamSkillFolderWrite): Promise<TeamSkillFolderDocument> {
   const written = await codingApi.writeTeamSkillFolder(write);
-  for (const listener of [...writtenListeners]) listener(written.source_id);
+  noteTeamSkillFolderWritten(written.source_id);
   return written;
 }
 
-/* What a folder source's group line says. Null when the folder holds
-   nothing to say. */
+/* Tells the folder status readers that a source's folder changed, as after a
+   save whose answer was lost but whose text a later read finds on disk. */
+export function noteTeamSkillFolderWritten(sourceId: string): void {
+  for (const listener of [...writtenListeners]) listener(sourceId);
+}
+
+/* The skill folder's place on this computer, as the editor's sub-line names
+   it: the source's folder, then the skill's path in it. A skill at the
+   folder's root (`skill_path` of `.`) is the source's folder itself. A
+   Windows folder keeps its own separator. */
+export function teamSkillFolderPath(repository: string, skillPath: string): string {
+  const root = repository.replace(/[\\/]+$/, '') || repository;
+  if (skillPath === '' || skillPath === '.') return root;
+  const windows = root.includes('\\') && !root.includes('/');
+  return windows ? `${root}\\${skillPath.replaceAll('/', '\\')}` : `${root}/${skillPath}`;
+}
+
+/* What a team source's group line says. Null when the source holds
+   nothing to say. A Git URL source has no folder status, so its line says
+   only "Update available". */
 export interface FolderStatusLine {
   /* The paths with uncommitted changes under the source's team skill
      folders, before the status read's cap; 0 for none. */
@@ -65,12 +83,23 @@ export function folderStatusLine(
 export type TeamSkillFolderFailure = SkillFolderRefusal | 'other';
 
 /* The failures a later try can get past. The folder can come back, or its
-   history regain the applied commit, and an unreachable sidecar can start.
-   Every other refusal answers the same to a resend, and skill_file_changed
-   takes Reload, not Retry. */
+   history regain the applied commit, the person can fix a folder Cowork
+   couldn't write (permission, a read-only volume, a full disk), and an
+   unreachable sidecar can start. Every other refusal answers the same to a
+   resend, and skill_file_changed takes Reload, not Retry. */
 export const RETRY_CAN_LAND: ReadonlySet<TeamSkillFolderFailure> = new Set<TeamSkillFolderFailure>([
-  'skill_folder_unavailable', 'other',
+  'skill_folder_unavailable', 'skill_file_unwritable', 'other',
 ]);
+
+/* The call a failure answered: a read of the folder or its status, or a
+   save. skill_file_invalid says a different thing for each. */
+export type TeamSkillFolderCall = 'read' | 'save';
+
+/* The library namespace's key for a folder refusal's sentence. */
+export function folderRefusalKey(failure: SkillFolderRefusal, call: TeamSkillFolderCall): string {
+  return failure === 'skill_file_invalid'
+    ? `skills.team.refusal.skill_file_invalid_${call}` : `skills.team.refusal.${failure}`;
+}
 
 export function teamSkillFolderFailure(reason: unknown): TeamSkillFolderFailure {
   const code = codingErrorCode(reason);

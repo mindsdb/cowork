@@ -29,7 +29,8 @@ export type SkillSourceKind = (typeof SKILL_SOURCE_KINDS)[number];
 
 /* Why the sidecar refused a folder status read, a folder read or a folder
    write, with the status it answers. The code comes in the
-   X-MindsHub-Error-Code header and as the body's detail. */
+   X-MindsHub-Error-Code header; the body's detail holds the sidecar's
+   sentence. */
 export const SKILL_FOLDER_REFUSAL_STATUS = {
   /* No team source has that id. */
   skill_source_not_found: 404,
@@ -47,6 +48,9 @@ export const SKILL_FOLDER_REFUSAL_STATUS = {
   skill_file_changed: 409,
   /* The content isn't UTF-8, holds a NUL, or passes 512,000 bytes. */
   skill_file_invalid: 422,
+  /* The write failed in the folder itself: no permission, a read-only
+     volume or a full disk. A later write can land once the folder is fixed. */
+  skill_file_unwritable: 409,
 } as const;
 
 export type SkillFolderRefusal = keyof typeof SKILL_FOLDER_REFUSAL_STATUS;

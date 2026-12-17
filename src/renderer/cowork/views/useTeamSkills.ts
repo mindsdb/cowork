@@ -23,6 +23,9 @@ export type TeamSkillsView =
   | {
     readonly status: 'ready';
     readonly projectId: string;
+    /* The Project's name, which each team row shows; null until the
+       Project's read answers, or when it failed. */
+    readonly projectName: string | null;
     /* Empty while the first reads are on their way. */
     readonly groups: readonly TeamSkillGroup[];
     /* Why the library or the Project couldn't be read, when no answer is
@@ -44,6 +47,7 @@ interface BindingsRead {
   readonly projectId: string;
   /* Null when the read failed. */
   readonly bindings: readonly ProjectSkillSource[] | null;
+  readonly name: string | null;
   readonly error: string | null;
 }
 
@@ -63,12 +67,14 @@ export function useTeamSkills({ projectId, enabled }: TeamSkillsOptions): TeamSk
     if (!reading || projectId === null) return undefined;
     let current = true;
     codingApi.project(projectId).then(
-      (project) => { if (current) setRead({ projectId, bindings: project.skill_sources ?? [], error: null }); },
+      (project) => {
+        if (current) setRead({ projectId, bindings: project.skill_sources ?? [], name: project.name, error: null });
+      },
       (reason) => {
         if (!current) return;
         /* A failed read again keeps the bindings held for the same Project. */
         setRead((held) => (held?.projectId === projectId && held.bindings
-          ? held : { projectId, bindings: null, error: reasonText(reason) }));
+          ? held : { projectId, bindings: null, name: null, error: reasonText(reason) }));
       },
     );
     return () => { current = false; };
@@ -93,5 +99,7 @@ export function useTeamSkills({ projectId, enabled }: TeamSkillsOptions): TeamSk
   /* The library keeps its last page through a failed refresh, so its error
      shows only when it holds no source. */
   const libraryError = library.error && page.sources.length === 0 ? library.error : null;
-  return { status: 'ready', projectId, groups, error: libraryError ?? held?.error ?? null, retry };
+  return {
+    status: 'ready', projectId, projectName: held?.name ?? null, groups, error: libraryError ?? held?.error ?? null, retry,
+  };
 }

@@ -291,7 +291,9 @@ async function responseError(res, fallback, { fileUpload = false } = {}) {
   const { retry_after, retry_at } = readRetryAfter(res.headers?.get?.('Retry-After'));
   const err = /** @type {RefusalError} */ (new Error(refusalMessage({ status: res.status, message, fallback, fileUpload })));
   err.status = res.status;
-  err.code = code;
+  /* A route that sends its code only in X-MindsHub-Error-Code, beside a
+     sentence in the body, such as the adapt route's refusals, still names it. */
+  err.code = code ?? res.headers?.get?.('X-MindsHub-Error-Code') ?? null;
   err.retry_after = retry_after;
   err.retry_at = retry_at;
   err.body = readRefusalObject(text);

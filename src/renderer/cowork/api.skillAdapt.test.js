@@ -42,6 +42,28 @@ describe('adapting a Factory built-in', () => {
     expect(err.status).toBe(422);
   });
 
+  it("names the code of a refusal the route sends only in X-MindsHub-Error-Code, beside the body's sentence", async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ detail: 'The clone is gone.' }), {
+      status: 409, headers: { 'Content-Type': 'application/json', 'X-MindsHub-Error-Code': 'team_skill_unavailable' },
+    }));
+
+    const err = await adaptSkill('deploy-check', { form: 'copy', declarative: 'Run.', teamItemId: 'src_1:deploy-check/SKILL.md' })
+      .catch((e) => e);
+
+    expect(err.message).toBe('The clone is gone.');
+    expect([err.status, err.code]).toEqual([409, 'team_skill_unavailable']);
+  });
+
+  it("keeps the body's own code over the header's", async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ detail: { message: 'No.', code: 'body_code' } }), {
+      status: 409, headers: { 'Content-Type': 'application/json', 'X-MindsHub-Error-Code': 'header_code' },
+    }));
+
+    const err = await adaptSkill('deploy-check', { form: 'copy', declarative: 'Run.' }).catch((e) => e);
+
+    expect(err.code).toBe('body_code');
+  });
+
   it('forwards only the named Factory references and preserves an explicit empty or inherited value', async () => {
     const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonRes({ label: 'kickoff-ticket' }));
     await adaptSkill('kickoff-ticket', { form: 'copy', declarative: 'Build.', factoryAgents: null, factoryRequires: '',

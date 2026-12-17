@@ -70,7 +70,7 @@ describe('skillRowLayer with no answer, as while the read loads or when it is un
 });
 
 describe("skillRowLayer for Factory's picked Project", () => {
-  const replacedByTeam: SkillRowLayer = { kind: 'team', project: 'auth', source: 'factory-skills' };
+  const replacedByTeam: SkillRowLayer = { kind: 'team', project: 'auth', source: 'factory-skills', sourceId: 'src_3f9a1c2e' };
 
   it.each<[string, SkillRowFields, string | null, SkillRowLayer]>([
     ['the packaged built-in a team skill wins in auth', builtIn('cowork-factory:kickoff-ticket'), AUTH_PROJECT_ID, replacedByTeam],

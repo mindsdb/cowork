@@ -7,28 +7,35 @@
  * sidecar refuses a save over a change made on disk since (Changed on disk,
  * with Reload). The editor joins lines with the file's own line break and
  * puts back its byte order mark (markdownEditorText), so a save writes back
- * the file's bytes except where the user typed. Agents keep running the
- * source's applied revision until Project settings applies a commit.
+ * the file's bytes except where the user typed. A leading YAML frontmatter
+ * block draws as plain text. Agents keep running the source's applied
+ * revision until Project settings applies a commit, as the footer says.
  */
 import { Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
 
 import { useTranslation } from '../../lib/i18n';
-import { codingApi, type SkillLibraryItem, type TeamSkillFolderDocument } from '../code/api';
+import { codingApi, type SkillLibraryItem, type SkillLibrarySource, type TeamSkillFolderDocument } from '../code/api';
 import '../code/skill-detail.css';
 import { ConfirmModal } from '../components/ConfirmModal';
+import Ico from '../components/Icons';
 import MarkdownEditor from '../components/markdown/LazyMarkdownEditor';
 import { joinFileText, splitFileText, type EditorText } from '../components/markdown/markdownEditorText';
 import Alert from '../components/ui/Alert';
 import Button from '../components/ui/Button';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../components/ui/Modal';
 import Select from '../components/ui/Select';
+import { EditNotice } from '../factory/library/EditNotice';
+import { shortRevision } from '../lib/gitRevision';
 import {
-  RETRY_CAN_LAND, reasonText, teamSkillFolderFailure, writeTeamSkillFile, type TeamSkillFolderFailure,
+  folderRefusalKey, noteTeamSkillFolderWritten, RETRY_CAN_LAND, reasonText, teamSkillFolderFailure,
+  teamSkillFolderPath, writeTeamSkillFile, type TeamSkillFolderCall, type TeamSkillFolderFailure,
 } from './teamSkillFolder';
 
 export interface TeamSkillEditorProps {
   /* The team skill, from a folder source. */
   item: SkillLibraryItem;
+  /* The item's source, whose folder and applied revision the editor names. */
+  source: Pick<SkillLibrarySource, 'name' | 'repository' | 'current_revision'>;
   onClose: () => void;
   /* A save that failed after the editor closed or opened another file, so
      the editor can no longer show it: the page shows the sentence. */
@@ -64,13 +71,16 @@ type SaveState =
   | { readonly kind: 'saved' }
   /* The file on disk no longer hashes to the text the editor read. */
   | { readonly kind: 'changed' }
-  | { readonly kind: 'failed' } & Failure;
+  /* `sent` is the text the failed save sent, which Retry looks for on disk
+     first, since a save whose answer was lost may have landed. `call` is
+     the call that failed: the save, or Retry's read before it. */
+  | { readonly kind: 'failed'; readonly sent: string; readonly call: TeamSkillFolderCall } & Failure;
 
 /* An action the user asked for while the text holds changes no save has
    sent, which waits for their word that the changes may go. */
 type Discarding = { readonly kind: 'close' } | { readonly kind: 'switch'; readonly path: string };
 
-export function TeamSkillEditor({ item, onClose, onLostSave }: TeamSkillEditorProps) {
+export function TeamSkillEditor({ item, source, onClose, onLostSave }: TeamSkillEditorProps) {
   const { t } = useTranslation('library');
   const { t: tArtifacts } = useTranslation('artifacts');
   const titleId = useId();
@@ -124,40 +134,82 @@ export function TeamSkillEditor({ item, onClose, onLostSave }: TeamSkillEditorPr
   const onDisk = save.kind === 'saving' ? save.content : baseline;
   const dirty = open !== null && content !== onDisk;
 
-  const failureText = (failure: Failure): string => (
-    failure.failure === 'other' ? failure.reason : t(`skills.team.refusal.${failure.failure}`)
+  const failureText = (failure: Failure, call: TeamSkillFolderCall): string => (
+    failure.failure === 'other' ? failure.reason : t(folderRefusalKey(failure.failure, call))
   );
 
-  const saveFile = async () => {
-    if (open === null || save.kind === 'saving' || !dirty) return;
-    const ticket = open.read;
-    const path = open.document.selected_path;
-    const sent = content;
+  /* The file as `sent` made it: the editor keeps its text, which may hold
+     more typing than the save sent. */
+  const settleSaved = (file: OpenFile, document: TeamSkillFolderDocument, sent: string) => {
+    setBody({ kind: 'open', open: { ...file, document } });
+    setBaseline(sent);
+    setSave({ kind: 'saved' });
+  };
+
+  /* Writes `sent` over the file `file` shows, with the hash it read. */
+  const write = async (file: OpenFile, sent: string) => {
+    const ticket = file.read;
+    const path = file.document.selected_path;
     setSave({ kind: 'saving', content: sent });
     try {
       const written = await writeTeamSkillFile({
-        item_id: item.id, path, content: sent, base_sha256: open.document.sha256,
+        item_id: item.id, path, content: sent, base_sha256: file.document.sha256,
       });
       if (ticket !== reads.current) return;
-      /* The write answers the file as it reads it after the write. Text other
-         than the save's means another writer replaced the file meanwhile, so
-         the editor keeps the hash it read, and the next save is refused
-         rather than written over that change. */
+      /* The write answers the document built from the bytes it wrote. Text
+         other than the save's means the answer isn't this save's, so the
+         editor keeps the hash it read, and the next save is refused rather
+         than written over another writer's change. */
       if (written.content !== sent) {
         setSave({ kind: 'changed' });
         return;
       }
-      /* The editor keeps its text, which may hold more typing than the save sent. */
-      setBody({ kind: 'open', open: { ...open, document: written } });
-      setBaseline(sent);
-      setSave({ kind: 'saved' });
+      settleSaved(file, written, sent);
     } catch (reason) {
       const failure: Failure = { failure: teamSkillFolderFailure(reason), reason: reasonText(reason) };
       if (ticket !== reads.current) {
-        onLostSave(t('skills.team.editor.lostSave', { file: path, skill: item.name, reason: failureText(failure) }));
+        onLostSave(t('skills.team.editor.lostSave', { file: path, skill: item.name, reason: failureText(failure, 'save') }));
         return;
       }
-      setSave(failure.failure === 'skill_file_changed' ? { kind: 'changed' } : { kind: 'failed', ...failure });
+      setSave(failure.failure === 'skill_file_changed'
+        ? { kind: 'changed' } : { kind: 'failed', sent, call: 'save', ...failure });
+    }
+  };
+
+  const saveFile = () => {
+    if (open === null || save.kind === 'saving' || !dirty) return;
+    void write(open, content);
+  };
+
+  /* Retry after a failed save reads the file first. A save whose answer was
+     lost may have landed: when the file holds the text that save sent, it
+     counts as saved. A file that still hashes to what the editor read takes
+     the editor's text now. Any other file changed on disk. */
+  const retrySave = async () => {
+    if (open === null || save.kind !== 'failed') return;
+    const ticket = open.read;
+    const { sent } = save;
+    setSave({ kind: 'saving', content: sent });
+    let current: TeamSkillFolderDocument;
+    try {
+      current = await codingApi.teamSkillFolder(item.id, open.document.selected_path);
+    } catch (reason) {
+      if (ticket !== reads.current) return;
+      const failure = teamSkillFolderFailure(reason);
+      /* The read found the folder swapped under it: the file changed on
+         disk, which takes Reload. */
+      setSave(failure === 'skill_file_changed'
+        ? { kind: 'changed' } : { kind: 'failed', sent, call: 'read', failure, reason: reasonText(reason) });
+      return;
+    }
+    if (ticket !== reads.current) return;
+    if (current.content === sent) {
+      noteTeamSkillFolderWritten(current.source_id);
+      settleSaved(open, current, sent);
+    } else if (current.sha256 === open.document.sha256) {
+      await write(open, content);
+    } else {
+      setSave({ kind: 'changed' });
     }
   };
 
@@ -178,23 +230,27 @@ export function TeamSkillEditor({ item, onClose, onLostSave }: TeamSkillEditorPr
   };
 
   const statusWords = save.kind === 'saving' ? tArtifacts('revisionBar.saving')
-    : save.kind === 'failed' ? t('skills.team.editor.notSaved', { reason: failureText(save) })
+    : save.kind === 'failed' ? t('skills.team.editor.notSaved', { reason: failureText(save, save.call) })
       : dirty ? tArtifacts('revisionBar.unsaved')
         : save.kind === 'saved' ? tArtifacts('revisionBar.saved') : null;
   const selectedPath = open?.document.selected_path ?? '';
   const loading = <div className="code-skill-detail__state" role="status">{t('skills.team.editor.loading')}</div>;
+  const revision = source.current_revision ? shortRevision(source.current_revision) : null;
 
   return (
     <>
-      <Modal open onClose={requestClose} size="lg" labelledBy={titleId} height="min(760px, 88vh)">
+      <Modal open onClose={requestClose} size="md" labelledBy={titleId} height="min(760px, 88vh)">
         <ModalHeader
           id={titleId}
-          title={item.name}
-          subtitle={open ? t('skills.team.editor.subtitle', { source: item.source_name, folder: open.document.skill_path }) : item.source_name}
+          title={t('skills.team.editor.title', { name: item.name })}
+          subtitle={open ? t('skills.team.editor.subtitle', {
+            source: source.name, folder: teamSkillFolderPath(source.repository, open.document.skill_path),
+          }) : source.name}
           onClose={requestClose}
         />
         <ModalBody padding="0" background="var(--bg)" style={{ display: 'flex', flexDirection: 'column', overflowY: 'hidden' }}>
           <div className="code-skill-detail__document-bar">
+            <span aria-hidden="true">{Ico.cube(14)}</span>
             {open && open.document.files.length > 1 ? (
               <Select
                 value={selectedPath}
@@ -212,44 +268,53 @@ export function TeamSkillEditor({ item, onClose, onLostSave }: TeamSkillEditorPr
             <span className="ml-auto flex items-center gap-2 font-body text-[12px] text-ink-3">
               <span aria-live="polite">{statusWords}</span>
               {save.kind === 'failed' && RETRY_CAN_LAND.has(save.failure) && (
-                <Button size="sm" variant="subtle" onClick={() => { void saveFile(); }}>{t('skills.team.editor.retry')}</Button>
+                <Button size="sm" variant="subtle" onClick={() => { void retrySave(); }}>{t('skills.team.editor.retry')}</Button>
               )}
             </span>
           </div>
-          {save.kind === 'changed' && (
-            <Alert
-              variant="warning"
-              title={t('skills.team.editor.changedOnDisk')}
-              actions={<Button size="sm" onClick={() => { void read(selectedPath); }}>{t('skills.team.editor.reload')}</Button>}
-              className="m-3"
-            >
-              {t('skills.team.editor.changedOnDiskDetail', { file: selectedPath })}
-            </Alert>
-          )}
-          {body.kind === 'loading' ? loading : body.kind === 'failed' ? (
-            <div className="code-skill-detail__state is-error">
-              <Alert variant="danger">{failureText(body)}</Alert>
-              {RETRY_CAN_LAND.has(body.failure) && (
-                <Button size="sm" variant="subtle" onClick={() => { void read(body.path); }}>{t('skills.team.editor.retry')}</Button>
-              )}
-            </div>
-          ) : (
-            <Suspense fallback={loading}>
-              <MarkdownEditor
-                docKey={`${item.id}:${body.open.document.selected_path}:${body.open.read}`}
-                initialText={body.open.file.text}
-                separator={body.open.file.separator}
-                onChange={setText}
-                onSave={() => { void saveFile(); }}
-                ariaLabel={t('skills.team.editor.editorLabel', { file: body.open.document.selected_path })}
-                focusOnOpen
-                className="min-h-0 flex-1"
-              />
-            </Suspense>
-          )}
+          <div className="flex min-h-0 flex-1 flex-col gap-3 p-[18px]">
+            {save.kind === 'changed' && (
+              <EditNotice
+                tone="warning"
+                role="alert"
+                actions={<Button size="sm" onClick={() => { void read(selectedPath); }}>{t('skills.team.editor.reload')}</Button>}
+              >
+                {t('skills.team.editor.changedOnDisk')}
+              </EditNotice>
+            )}
+            {body.kind === 'loading' ? loading : body.kind === 'failed' ? (
+              <div className="code-skill-detail__state is-error">
+                <Alert variant="danger">{failureText(body, 'read')}</Alert>
+                {/* A read that found the folder swapped under it reads again
+                    with Reload. */}
+                {(RETRY_CAN_LAND.has(body.failure) || body.failure === 'skill_file_changed') && (
+                  <Button size="sm" variant="subtle" onClick={() => { void read(body.path); }}>
+                    {t(body.failure === 'skill_file_changed' ? 'skills.team.editor.reload' : 'skills.team.editor.retry')}
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <Suspense fallback={loading}>
+                <MarkdownEditor
+                  docKey={`${item.id}:${body.open.document.selected_path}:${body.open.read}`}
+                  initialText={body.open.file.text}
+                  separator={body.open.file.separator}
+                  onChange={setText}
+                  onSave={saveFile}
+                  ariaLabel={t('skills.team.editor.editorLabel', { file: body.open.document.selected_path })}
+                  focusOnOpen
+                  frontmatter
+                  className="min-h-0 flex-1"
+                />
+              </Suspense>
+            )}
+          </div>
         </ModalBody>
-        <ModalFooter cancel={<Button variant="subtle" onClick={requestClose}>{t('skills.team.editor.close')}</Button>}>
-          <Button variant="primary" onClick={() => { void saveFile(); }} disabled={!dirty || save.kind === 'saving'}>
+        <ModalFooter cancel={<Button variant="subtle" onClick={requestClose}>{t('skills.team.editor.cancel')}</Button>}>
+          {revision && (
+            <span className="font-body text-[12.5px] text-ink-3">{t('skills.team.editor.agentsRun', { revision })}</span>
+          )}
+          <Button variant="primary" onClick={saveFile} disabled={!dirty || save.kind === 'saving'}>
             {t('skills.team.editor.save')}
           </Button>
         </ModalFooter>

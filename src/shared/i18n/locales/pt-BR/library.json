@@ -287,7 +287,20 @@
         "copyHint": "A sua versão contém o texto inteiro. Quando a skill da equipe mudar, você verá “Atualização disponível” e decidirá.",
         "editorCopyHint": "Este é o texto inteiro da skill da equipe. Mude o que precisar.",
         "thinHeaderMissing": "A primeira linha precisa ficar como estava, para que a sua versão continue recebendo as atualizações da equipe. Restaure-a para salvar.",
-        "formUnavailable": "“Começar da deles” só está disponível para uma skill da equipe que substitui uma skill do Factory. Escolha “Cópia completa”."
+        "thin": "Partir da versão da equipe",
+        "copyHintSource": "A sua versão contém o texto inteiro. Quando {source} o alterar, você verá “Atualização disponível” e decidirá.",
+        "thinOnlyFactory": "“Partir da versão da equipe” é só para as skills do Factory."
+      },
+      "refusal": {
+        "adapt_form_unavailable": "“Partir da versão da equipe” só está disponível para uma skill da equipe que substitui uma skill do Factory. Escolha “Cópia completa”.",
+        "team_skill_mismatch": "Esta skill da equipe não se chama mais {name}. Abra a página Skills de novo e adapte-a de lá.",
+        "team_skill_not_found": "Esta skill da equipe não está mais na biblioteca de skills.",
+        "team_skill_gone": "O Cowork não consegue ler a cópia desta fonte. Reconecte-a nas configurações do projeto.",
+        "team_skill_busy": "A fonte de skills da equipe está mudando ou não pode ser lida agora. Tente de novo em instantes.",
+        "team_skill_invalid": "O SKILL.md da equipe não é um texto que o Cowork consiga ler ou não tem frontmatter. Corrija-o primeiro na fonte.",
+        "team_name_unusable": "Um nome de skill só contém letras minúsculas, dígitos e hifens simples, então esta skill da equipe não pode ser adaptada com o nome dela. Renomeie-a na fonte primeiro.",
+        "team_skill_too_large": "A pasta desta skill da equipe é grande demais para copiar para as suas skills.",
+        "skill_name_taken": "Você já tem uma skill chamada {name}. Renomeie-a ou exclua-a para adaptar a da equipe."
       }
     },
     "reset": {
@@ -299,17 +312,16 @@
     "team": {
       "chip": "Equipe",
       "groupLabel": "Habilidades da equipe de {source}",
-      "sourceUnavailable": "Não é possível ler esta fonte: {error}",
-      "pickProject": "Escolha um projeto no Factory para ver aqui as habilidades da equipe dele.",
+      "sourceUnavailable": "O Cowork não consegue ler a cópia desta fonte. Reconecte-a nas configurações do projeto.",
+      "pickProject": "Escolha um projeto no Factory para ver as habilidades da equipe dele.",
       "loadFailed": "Não foi possível carregar as habilidades da equipe: {error}",
       "edit": "Editar",
       "editLabel": "Editar {name}",
       "status": {
-        "uncommitted": "{count, plural, one {Alterações sem commit (# arquivo)} other {Alterações sem commit (# arquivos)}}",
+        "uncommitted": "{count, plural, one {Alterações sem commit · # arquivo} other {Alterações sem commit · # arquivos}}",
         "updateAvailable": "Atualização disponível",
-        "agentsRun": "Os agentes continuam executando {revision}.",
-        "otherBranch": "A pasta está com {current} em uso. Aplicar só pega commits de {branch}.",
-        "detached": "A pasta não está com nenhum branch em uso. Aplicar só pega commits de {branch}.",
+        "otherBranch": "Esta pasta está em {current}. Aplicar só pega commits de {branch}.",
+        "detached": "Esta pasta não tem nenhum branch em uso. Aplicar só pega commits de {branch}.",
         "openSettings": "Abrir configurações do projeto",
         "readFailed": "Não foi possível ler o status da pasta: {error}",
         "retry": "Tentar de novo"
@@ -321,18 +333,19 @@
         "editorLabel": "Texto de {file}",
         "loading": "Carregando…",
         "save": "Salvar",
-        "close": "Fechar",
         "retry": "Tentar de novo",
         "notSaved": "Não salvo: {reason}",
-        "changedOnDisk": "Alterado no disco",
-        "changedOnDiskDetail": "{file} mudou na pasta desde que você o abriu. O seu texto fica aqui até você recarregar.",
+        "changedOnDisk": "Este arquivo mudou no disco desde que você o abriu.",
         "reload": "Recarregar",
         "lostSave": "{file} em {skill} não foi salvo: {reason}",
         "discard": {
           "title": "Descartar suas alterações em {file}?",
           "message": "Elas não foram salvas.",
           "confirm": "Descartar"
-        }
+        },
+        "title": "Editar {name}",
+        "cancel": "Cancelar",
+        "agentsRun": "Os agentes continuam usando {revision} até você fazer o commit desta pasta e clicar em Aplicar."
       },
       "refusal": {
         "skill_source_not_found": "A origem desta skill não está mais na biblioteca de skills.",
@@ -341,7 +354,9 @@
         "skill_folder_unavailable": "Não é possível ler a pasta da origem: ela foi movida, não é uma árvore de trabalho do Git ou o histórico dela não tem o commit aplicado.",
         "skill_file_not_listed": "Este arquivo não é um dos arquivos editáveis da pasta da skill.",
         "skill_file_changed": "O arquivo mudou no disco desde que você o abriu.",
-        "skill_file_invalid": "Não é possível salvar o texto: ele contém um caractere NUL ou passa de 512.000 bytes."
+        "skill_file_invalid_read": "Não é possível abrir este arquivo aqui: ele não é texto UTF-8, contém um caractere NUL ou passa de 512.000 bytes.",
+        "skill_file_invalid_save": "Não é possível salvar o texto: um arquivo de skill contém texto UTF-8 sem caractere NUL, com até 512.000 bytes.",
+        "skill_file_unwritable": "O Cowork não conseguiu gravar o arquivo na pasta. Verifique se você pode gravar ali e se o disco tem espaço, e tente de novo."
       }
     }
   },

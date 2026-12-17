@@ -2066,7 +2066,8 @@
       "replacedByYours": "Substituída pela sua",
       "replacedByManaged": "Substituída pela da sua organização",
       "openYours": "Abrir a sua",
-      "replacedByTeam": "Substituída em {project} por {source}"
+      "replacedByTeam": "Substituída em {project} por {source}",
+      "openTeams": "Abrir a da equipe"
     },
     "startLine": "{layer, select, yours {{agent} executa sua habilidade {skill} (substitui a integrada).} team {{agent} executa a habilidade {skill} da equipe (substitui a integrada).} other {{agent} executa a habilidade {skill} da sua organização (substitui a integrada).}}",
     "readerSource": "{skill} · {label}"

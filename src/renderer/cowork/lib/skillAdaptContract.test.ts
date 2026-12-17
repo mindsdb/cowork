@@ -1,14 +1,39 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import {
-  ADAPT_FORM_UNAVAILABLE, ADAPT_FORMS, ADAPT_TEAM_THIN_HEADER, ADAPT_THIN_HEADER, ADAPTATION_STATES, adaptationOrigin,
-  adaptStartBody, adaptThinHeader, builtinSkillName, canAdaptSkill, FACTORY_PREFIX, thinBodyProblem,
+  ADAPT_FORM_UNAVAILABLE, ADAPT_FORMS, ADAPT_REFUSAL_STATUSES, ADAPT_TEAM_THIN_HEADER, ADAPT_THIN_HEADER, ADAPTATION_STATES,
+  adaptationOrigin, adaptRefusalKey, adaptStartBody, adaptThinHeader, builtinSkillName, canAdaptSkill, FACTORY_PREFIX,
+  thinBodyProblem,
 } from './skillAdaptContract';
 import type { SkillAdaptation, SkillAdaptForm, SkillAdaptRequest, SkillAdaptationState, SkillUpdate } from './skillsStore';
 
 /* src/shared/factory-contract.test.ts checks these values against the paired
    cowork-server checkout; here the desktop types are held to them. */
 describe('the adapt contract', () => {
+  it("pins each refusal of a team skill's adaptation to its statuses", () => {
+    expect(ADAPT_REFUSAL_STATUSES).toEqual({
+      adapt_form_unavailable: [422],
+      team_skill_mismatch: [422],
+      team_name_unusable: [422],
+      team_skill_not_found: [404, 409],
+      team_skill_unavailable: [409, 503],
+      team_skill_invalid: [422],
+      team_skill_too_large: [422],
+      skill_name_taken: [409],
+    });
+  });
+
+  it("gives each refusal its own sentence's key, a gone clone and a wait their own, and any other failure none", () => {
+    expect(adaptRefusalKey('team_skill_mismatch', 422)).toBe('skills.adapt.refusal.team_skill_mismatch');
+    expect(adaptRefusalKey('skill_name_taken', 409)).toBe('skills.adapt.refusal.skill_name_taken');
+    expect(adaptRefusalKey('team_skill_unavailable', 409)).toBe('skills.adapt.refusal.team_skill_gone');
+    expect(adaptRefusalKey('team_skill_unavailable', 503)).toBe('skills.adapt.refusal.team_skill_busy');
+    expect(adaptRefusalKey('skill_file_changed', 409)).toBeNull();
+    expect(adaptRefusalKey('toString', 409)).toBeNull();
+    expect(adaptRefusalKey(null, 500)).toBeNull();
+    expect(adaptRefusalKey(undefined, undefined)).toBeNull();
+  });
+
   // cowork-server's adapt route answers 422 to a thin body that doesn't start with this exact line.
   it("pins the thin form's first line", () => {
     expect(ADAPT_THIN_HEADER).toBe('Follow `replaced/built-in.md`, with these changes:');

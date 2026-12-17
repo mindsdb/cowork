@@ -287,7 +287,20 @@
         "copyHint": "Yours holds the whole text. When the team’s skill changes, you see Update available and decide.",
         "editorCopyHint": "This is the team skill’s whole text. Change what you need.",
         "thinHeaderMissing": "The first line must stay as it was, so yours keeps getting the team’s updates. Put it back to save.",
-        "formUnavailable": "Start from theirs works only for a team skill that replaces a Factory skill. Choose Full copy instead."
+        "thin": "Start from the team’s version",
+        "copyHintSource": "Yours holds the whole text. When {source} changes it, you see Update available and decide.",
+        "thinOnlyFactory": "Start from the team’s version is for Factory’s skills only."
+      },
+      "refusal": {
+        "adapt_form_unavailable": "Start from the team’s version works only for a team skill that replaces a Factory skill. Choose Full copy instead.",
+        "team_skill_mismatch": "This team skill isn’t named {name} anymore. Open the Skills page again and adapt it from there.",
+        "team_skill_not_found": "This team skill is no longer in the Skills Library.",
+        "team_skill_gone": "Cowork can’t read this source’s copy. Reconnect it in Project settings.",
+        "team_skill_busy": "The team’s skill source is changing or can’t be read right now. Try again in a moment.",
+        "team_skill_invalid": "The team’s SKILL.md isn’t text Cowork can read, or has no frontmatter. Fix it in its source first.",
+        "team_name_unusable": "A skill name holds only lowercase letters, digits and single hyphens, so this team skill can’t be adapted under its name. Rename it in its source first.",
+        "team_skill_too_large": "This team skill’s folder is too large to copy into your skills.",
+        "skill_name_taken": "You already have a skill named {name}. Rename or delete it to adapt the team’s."
       }
     },
     "reset": {
@@ -299,17 +312,16 @@
     "team": {
       "chip": "Team",
       "groupLabel": "Team skills from {source}",
-      "sourceUnavailable": "This source can’t be read: {error}",
-      "pickProject": "Pick a project in Factory to see its team skills here.",
+      "sourceUnavailable": "Cowork can’t read this source’s copy. Reconnect it in Project settings.",
+      "pickProject": "Pick a project in Factory to see its team skills.",
       "loadFailed": "Team skills couldn’t load: {error}",
       "edit": "Edit",
       "editLabel": "Edit {name}",
       "status": {
-        "uncommitted": "{count, plural, one {Edits not committed (# file)} other {Edits not committed (# files)}}",
+        "uncommitted": "{count, plural, one {Edits not committed · # file} other {Edits not committed · # files}}",
         "updateAvailable": "Update available",
-        "agentsRun": "Agents keep running {revision}.",
-        "otherBranch": "The folder has {current} checked out. Apply takes commits on {branch} only.",
-        "detached": "The folder has no branch checked out. Apply takes commits on {branch} only.",
+        "otherBranch": "This folder is on {current}. Apply takes commits on {branch} only.",
+        "detached": "This folder has no branch checked out. Apply takes commits on {branch} only.",
         "openSettings": "Open Project settings",
         "readFailed": "The folder’s status couldn’t be read: {error}",
         "retry": "Retry"
@@ -321,18 +333,19 @@
         "editorLabel": "Text of {file}",
         "loading": "Loading…",
         "save": "Save",
-        "close": "Close",
         "retry": "Retry",
         "notSaved": "Not saved: {reason}",
-        "changedOnDisk": "Changed on disk",
-        "changedOnDiskDetail": "{file} changed in the folder since you opened it. Your text stays here until you reload.",
+        "changedOnDisk": "This file changed on disk since you opened it.",
         "reload": "Reload",
         "lostSave": "{file} in {skill} wasn’t saved: {reason}",
         "discard": {
           "title": "Discard your changes to {file}?",
           "message": "They haven’t been saved.",
           "confirm": "Discard"
-        }
+        },
+        "title": "Edit {name}",
+        "cancel": "Cancel",
+        "agentsRun": "Agents keep running {revision} until you commit this folder and click Apply."
       },
       "refusal": {
         "skill_source_not_found": "This skill’s source is no longer in the Skills Library.",
@@ -341,7 +354,9 @@
         "skill_folder_unavailable": "The source’s folder can’t be read: it moved, isn’t a Git working tree, or its history lacks the applied commit.",
         "skill_file_not_listed": "This file isn’t one of the skill folder’s editable files.",
         "skill_file_changed": "The file changed on disk since you opened it.",
-        "skill_file_invalid": "The text can’t be saved: it holds a NUL character or passes 512,000 bytes."
+        "skill_file_invalid_read": "This file can’t be opened here: it isn’t UTF-8 text, holds a NUL character or passes 512,000 bytes.",
+        "skill_file_invalid_save": "The text can’t be saved: a skill file holds UTF-8 text with no NUL character, up to 512,000 bytes.",
+        "skill_file_unwritable": "Cowork couldn’t write the file in the folder. Check that you can write there and that the disk has room, then try again."
       }
     }
   },

@@ -20,6 +20,8 @@ export interface AdaptSkillDialogProps {
   skill: Pick<CoworkSkill, 'label'>;
   /** What the user's version follows; the hints name it. A built-in when not given. */
   origin?: SkillAdaptOrigin;
+  /** A team skill's source, which Full copy's hint names. */
+  sourceName?: string;
   /** The forms offered, in ADAPT_FORMS' order; both when not given. The
    *  first is picked when the dialog opens. */
   forms?: readonly SkillAdaptForm[];
@@ -34,16 +36,22 @@ export interface AdaptSkillDialogProps {
 const CHOICE_ROW = 'flex w-full items-start gap-2 text-left';
 
 /* Mounted only while it shows, so each open starts on the first form offered. */
-export function AdaptSkillDialog({ skill, origin = 'built-in', forms = ADAPT_FORMS, onClose, onContinue }: AdaptSkillDialogProps) {
+export function AdaptSkillDialog({
+  skill, origin = 'built-in', sourceName, forms = ADAPT_FORMS, onClose, onContinue,
+}: AdaptSkillDialogProps) {
   const { t } = useTranslation('library');
   const titleId = useId();
   const [form, setForm] = useState<SkillAdaptForm>(forms[0] ?? 'copy');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const name = builtinSkillName(skill.label);
-  const hints = origin === 'team'
-    ? { thin: t('skills.adapt.team.thinHint'), copy: t('skills.adapt.team.copyHint') }
-    : { thin: t('skills.adapt.thinHint'), copy: t('skills.adapt.copyHint') };
+  const words = origin === 'team'
+    ? {
+      thin: t('skills.adapt.team.thin'),
+      thinHint: t('skills.adapt.team.thinHint'),
+      copyHint: sourceName ? t('skills.adapt.team.copyHintSource', { source: sourceName }) : t('skills.adapt.team.copyHint'),
+    }
+    : { thin: t('skills.adapt.thin'), thinHint: t('skills.adapt.thinHint'), copyHint: t('skills.adapt.copyHint') };
   const choose = async () => {
     setBusy(true);
     setError(null);
@@ -72,8 +80,8 @@ export function AdaptSkillDialog({ skill, origin = 'built-in', forms = ADAPT_FOR
               {forms.includes('thin') && (
                 <Radio value="thin" size="sm" className={CHOICE_ROW}>
                   <span className="grid">
-                    <strong className="font-body text-[13px] font-normal leading-[1.55] text-ink">{t('skills.adapt.thin')}</strong>
-                    <small className="font-body text-[12px] leading-[1.55] text-ink-3">{hints.thin}</small>
+                    <strong className="font-body text-[13px] font-normal leading-[1.55] text-ink">{words.thin}</strong>
+                    <small className="font-body text-[12px] leading-[1.55] text-ink-3">{words.thinHint}</small>
                   </span>
                 </Radio>
               )}
@@ -81,12 +89,16 @@ export function AdaptSkillDialog({ skill, origin = 'built-in', forms = ADAPT_FOR
                 <Radio value="copy" size="sm" className={CHOICE_ROW}>
                   <span className="grid">
                     <strong className="font-body text-[13px] font-normal leading-[1.55] text-ink">{t('skills.adapt.copy')}</strong>
-                    <small className="font-body text-[12px] leading-[1.55] text-ink-3">{hints.copy}</small>
+                    <small className="font-body text-[12px] leading-[1.55] text-ink-3">{words.copyHint}</small>
                   </span>
                 </Radio>
               )}
             </RadioGroup>
           </div>
+          {/* A team skill that claims no Factory skill's name offers Full copy only. */}
+          {origin === 'team' && !forms.includes('thin') && (
+            <p className="m-0 font-body text-[12px] text-ink-3">{t('skills.adapt.team.thinOnlyFactory')}</p>
+          )}
           {error && <Alert variant="danger">{error}</Alert>}
         </div>
       </ModalBody>

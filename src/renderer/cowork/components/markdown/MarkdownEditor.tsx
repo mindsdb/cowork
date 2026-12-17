@@ -99,6 +99,11 @@ export interface MarkdownEditorProps {
   readOnly?: boolean;
   /* Classes for the element that holds the editor. The editor fills its height. */
   className?: string;
+  /* Reads a YAML frontmatter block that opens the text, from a first line
+     of `---` to the next line of `---` or `...`, as plain text rather than
+     Markdown, as in a skill's SKILL.md. Without it, the block's last line
+     makes the lines above it a heading. Read with initialText. */
+  frontmatter?: boolean;
   /* More CodeMirror extensions for the view, after the editor's own, such as
      a paste handler of the caller's, which takes a paste before the editor's
      own handler only at a higher precedence. Read with initialText. */
@@ -147,6 +152,51 @@ const markdownSupport = /*@__PURE__*/ markdown({
   pasteURLAsLink: false,
   htmlTagLanguage: /*@__PURE__*/ html({ autoCloseTags: false, matchClosingTags: false }),
   extensions: markdownEditorStyleTags,
+});
+
+/* @lezer/markdown's MarkdownConfig, which lang-markdown takes but doesn't export. */
+type MarkdownConfig = Exclude<NonNullable<NonNullable<Parameters<typeof markdown>[0]>['extensions']>, readonly unknown[]>;
+
+/* A frontmatter block's opening line, and its closing line, with any
+   trailing spaces, tabs or a stray carriage return. */
+const FRONTMATTER_OPEN = /^---[ \t\r]*$/;
+const FRONTMATTER_CLOSE = /^(?:---|\.\.\.)[ \t\r]*$/;
+
+/* The block parser of the `frontmatter` option: a line of `---` that is the
+   text's first line opens a Frontmatter node, which takes no
+   style and no inline parse, so its lines draw as plain text. It ends on
+   the next line of `---` or `...`. One that never closes runs to the end of
+   the text, as an unclosed code fence does, since a block parser can't look
+   ahead past the next line. It parses before HorizontalRule, which would
+   otherwise read the opening `---` as a rule. */
+const frontmatterBlock: MarkdownConfig = {
+  defineNodes: [{ name: 'Frontmatter', block: true }],
+  parseBlock: [{
+    name: 'Frontmatter',
+    before: 'HorizontalRule',
+    parse(cx, line) {
+      if (cx.lineStart !== 0 || !FRONTMATTER_OPEN.test(line.text)) return false;
+      let end = line.text.length;
+      while (cx.nextLine()) {
+        end = cx.lineStart + line.text.length;
+        if (FRONTMATTER_CLOSE.test(line.text)) {
+          cx.nextLine();
+          break;
+        }
+      }
+      cx.addElement(cx.elt('Frontmatter', 0, end));
+      return true;
+    },
+  }],
+};
+
+const markdownWithFrontmatter = /*@__PURE__*/ markdown({
+  base: markdownLanguage,
+  addKeymap: false,
+  completeHTMLTags: false,
+  pasteURLAsLink: false,
+  htmlTagLanguage: /*@__PURE__*/ html({ autoCloseTags: false, matchClosingTags: false }),
+  extensions: [markdownEditorStyleTags, frontmatterBlock],
 });
 
 const readOnlyMode = /*@__PURE__*/ new Compartment();
@@ -390,11 +440,11 @@ function localWords(phrases: Record<string, string> | undefined): Extension {
 
 function editorExtensions(
   separator: LineSeparator, phrases: Record<string, string> | undefined, events: EditorEvents,
-  extensions: readonly Extension[],
+  extensions: readonly Extension[], frontmatter: boolean,
 ): Extension {
   return [
     EditorState.lineSeparator.of(separator),
-    markdownSupport,
+    frontmatter ? markdownWithFrontmatter : markdownSupport,
     undoHistory.of(history()),
     Prec.highest(keymap.of([{
       key: 'Mod-s',
@@ -450,7 +500,7 @@ function resetUndoHistory(view: EditorView) {
 
 function MarkdownEditorBody({
   handle, initialText, separator, initialLine, onChange, onSave, ariaLabel, hint, phrases, focusOnOpen = false,
-  readOnly = false, className, extensions = [], onReadingBand,
+  readOnly = false, className, extensions = [], onReadingBand, frontmatter = false,
 }: MarkdownEditorBodyProps) {
   const hintId = useId();
   const parentRef = useRef<HTMLDivElement>(null);
@@ -460,7 +510,7 @@ function MarkdownEditorBody({
      with its phrases: a change of phrases redraws the whole view, which
      would drop the scroll to initialLine on its way. */
   const [opened] = useState(() => ({
-    text: wellFormed(initialText), separator, initialLine, focusOnOpen, phrases, extensions,
+    text: wellFormed(initialText), separator, initialLine, focusOnOpen, phrases, extensions, frontmatter,
   }));
   /* The text while no view holds it: the opening text before the view
      mounts, which replaceText() may change, so the view opens on it, and the
@@ -501,7 +551,7 @@ function MarkdownEditorBody({
           changed: text => callbacksRef.current.onChange(text),
           save: () => callbacksRef.current.onSave(),
           geometryChanged: reportReadingBand,
-        }, opened.extensions),
+        }, opened.extensions, opened.frontmatter),
       }),
     });
     viewRef.current = view;

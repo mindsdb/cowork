@@ -382,7 +382,7 @@ import { openFactorySearchResult } from '../renderer/cowork/factory/search/openF
 import type { WorkItem, WorkItemPatch } from '../renderer/cowork/factory/workItems';
 import type { PageSummary } from '../renderer/cowork/factory/library/pages';
 import {
-  ADAPT_FORM_UNAVAILABLE, ADAPT_FORMS, ADAPT_TEAM_THIN_HEADER, ADAPT_THIN_HEADER, ADAPTATION_STATES,
+  ADAPT_FORM_UNAVAILABLE, ADAPT_FORMS, ADAPT_REFUSAL_STATUSES, ADAPT_TEAM_THIN_HEADER, ADAPT_THIN_HEADER, ADAPTATION_STATES,
 } from '../renderer/cowork/lib/skillAdaptContract';
 import type { SkillAdaptation, SkillAdaptRequest, SkillUpdate } from '../renderer/cowork/lib/skillsStore';
 import { compareFactoryApiMarkers, FACTORY_API_MARKERS } from '../renderer/cowork/factory/factoryVersion';
@@ -474,7 +474,7 @@ describe('the factory contract with the sidecar', () => {
      `adaptation`, GET /skills/{label}/update's answer and POST
      /skills/{label}/adapt's body. Each desktop list names every field of its
      type, and the sidecar validates the desktop's bodies and dumps its own. */
-  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the paired sidecar's skill adaptation header, forms, states and fields", () => {
+  it.skipIf(!process.env.FACTORY_SIDECAR_CHECKOUT)("matches the paired sidecar's skill adaptation header, refusal codes, forms, states and fields", () => {
     const adaptationFields = ['adaptedFrom', 'current', 'form', 'state'] as const satisfies readonly (keyof SkillAdaptation)[];
     const updateFields = ['current', 'diff'] as const satisfies readonly (keyof SkillUpdate)[];
     const requestFields = ['declarative', 'factoryAgents', 'factoryRequires', 'form', 'teamItemId'] as const satisfies readonly (keyof SkillAdaptRequest)[];
@@ -492,7 +492,7 @@ describe('the factory contract with the sidecar', () => {
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', process.env.FACTORY_SIDECAR_CHECKOUT!, 'python', '-c', [
       'import json, sys',
       'from cowork.schemas.skills import AdaptationState, AdaptedForm, BuiltinUpdate, SkillAdaptationView, SkillAdaptRequest',
-      'from cowork.services.skill_adaptation import ADAPT_FORM_UNAVAILABLE, TEAM_THIN_HEADER, THIN_HEADER',
+      'from cowork.services.skill_adaptation import ADAPT_FORM_UNAVAILABLE, TEAM_THIN_HEADER, THIN_HEADER, AdaptRefusal',
       'adaptation, update, request, team_request = json.load(sys.stdin)',
       'def fields(model, mode):',
       '    return sorted(model.model_json_schema(mode=mode, by_alias=True)["properties"])',
@@ -500,11 +500,13 @@ describe('the factory contract with the sidecar', () => {
       'assert SkillAdaptRequest.model_validate(team_request).team_item_id == team_request["teamItemId"]',
       'dumped = [SkillAdaptationView.model_validate(adaptation).model_dump(mode="json", by_alias=True),',
       '          BuiltinUpdate.model_validate(update).model_dump(mode="json", by_alias=True)]',
-      'print(json.dumps([THIN_HEADER, TEAM_THIN_HEADER, ADAPT_FORM_UNAVAILABLE, [form.value for form in AdaptedForm], [state.value for state in AdaptationState],',
+      'print(json.dumps([THIN_HEADER, TEAM_THIN_HEADER, ADAPT_FORM_UNAVAILABLE, sorted(refusal.value for refusal in AdaptRefusal),',
+      '    [form.value for form in AdaptedForm], [state.value for state in AdaptationState],',
       '    fields(SkillAdaptationView, "serialization"), fields(BuiltinUpdate, "serialization"), fields(SkillAdaptRequest, "validation"), dumped]))',
     ].join('\n')], { input: JSON.stringify([adaptation, update, request, teamRequest]), encoding: 'utf8', timeout: 25_000 });
     expect(JSON.parse(output)).toEqual([
-      ADAPT_THIN_HEADER, ADAPT_TEAM_THIN_HEADER, ADAPT_FORM_UNAVAILABLE, [...ADAPT_FORMS], [...ADAPTATION_STATES],
+      ADAPT_THIN_HEADER, ADAPT_TEAM_THIN_HEADER, ADAPT_FORM_UNAVAILABLE, Object.keys(ADAPT_REFUSAL_STATUSES).sort(),
+      [...ADAPT_FORMS], [...ADAPTATION_STATES],
       [...adaptationFields], [...updateFields], [...requestFields], [adaptation, update],
     ]);
   }, 30_000);

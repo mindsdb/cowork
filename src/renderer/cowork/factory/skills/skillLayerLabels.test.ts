@@ -3,13 +3,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { FLOW_AGENTS, START_HARNESSES, WORK_KINDS, type SkillLayerState } from '../../../../shared/factory-contract';
 import { changeLocale } from '../../../lib/i18n';
 import {
-  AUTH_ANSWER, AUTH_PROJECT_ID, BILLING_ANSWER, BILLING_PROJECT_ID, BUILT_IN, DEFAULT_ANSWER, FACTORY_SKILL_SLUGS, LAYERS, MANAGED, OPS_ANSWER,
+  AUTH_ANSWER, AUTH_PROJECT_ID, BILLING_ANSWER, BILLING_PROJECT_ID, BUILT_IN, DEFAULT_ANSWER, LAYERS, MANAGED, OPS_ANSWER,
   OPS_PROJECT_ID, TEAM, TEAM_UNAVAILABLE, YOURS, YOURS_UNAVAILABLE, layersFor,
 } from './skillLayerFixtures';
 import {
-  answerFor, builtInReplacedByManaged, builtInReplacedByYours, factorySkillsReach, isFactorySkillName, layerBadge,
-  layerOnlyBadge, libraryLabel, readerSourceLine,
-  replacedByManagedLabel, replacedByYoursLabels, roleSkillNames, skillLines, skillState,
+  answerFor, builtInReplacedByManaged, builtInReplacedByTeam, builtInReplacedByYours, factorySkillsReach, layerBadge,
+  layerOnlyBadge, libraryLabel, readerSourceLine, replacedByManagedLabel, replacedByTeamLabels, replacedByYoursLabels,
+  roleSkillNames, skillLines, skillState, teamSkillClaimsFactoryName,
 } from './skillLayerLabels';
 
 /* The read with `answers` in place of every Project's, and `own` as the
@@ -35,19 +35,34 @@ describe('answerFor and skillState', () => {
   });
 });
 
-describe('isFactorySkillName', () => {
-  it("names every Factory skill and no other name", () => {
-    for (const slug of FACTORY_SKILL_SLUGS) expect(isFactorySkillName(slug, LAYERS)).toBe(true);
-    expect(isFactorySkillName('deploy-check', LAYERS)).toBe(false);
-    expect(isFactorySkillName('toString', LAYERS)).toBe(false);
+describe('teamSkillClaimsFactoryName', () => {
+  const TEAM_SOURCE = TEAM.source_id ?? '';
+
+  it("is true only where the Project's answer gives the Factory name to that source's team skill", () => {
+    expect(TEAM_SOURCE).toBe('src_3f9a1c2e');
+    expect(teamSkillClaimsFactoryName('kickoff-ticket', TEAM_SOURCE, LAYERS, AUTH_PROJECT_ID)).toBe(true);
   });
 
-  it("names the kinds' and agents' skills when every answer's team sources can't be read", () => {
-    const unreadable = { ...DEFAULT_ANSWER, error: 'team_sources_unreadable' as const, skills: {} };
-    const layers = { ...LAYERS, default: unreadable, projects: [] };
-    expect(isFactorySkillName('kickoff-ticket', layers)).toBe(true);
-    expect(isFactorySkillName('feature', layers)).toBe(true);
-    expect(isFactorySkillName('deploy-check', layers)).toBe(false);
+  it.each<[string, string, string, string]>([
+    ["another source's team skill wins the name", 'kickoff-ticket', 'src_other', AUTH_PROJECT_ID],
+    ['the team skill can\'t be read there', 'kickoff-ticket', TEAM_SOURCE, BILLING_PROJECT_ID],
+    ['your own skill wins the name', 'feature', TEAM_SOURCE, AUTH_PROJECT_ID],
+    ['the managed skill wins the name', 'security', TEAM_SOURCE, AUTH_PROJECT_ID],
+    ['the built-in keeps the name', 'debug', TEAM_SOURCE, AUTH_PROJECT_ID],
+    ["the name isn't a Factory skill's", 'standup-notes', TEAM_SOURCE, AUTH_PROJECT_ID],
+    ["the Project's team sources can't be read", 'kickoff-ticket', TEAM_SOURCE, OPS_PROJECT_ID],
+    ['the read holds no answer for the Project', 'kickoff-ticket', TEAM_SOURCE, 'prj_missing'],
+  ])('is false when %s', (_case, slug, sourceId, projectId) => {
+    expect(teamSkillClaimsFactoryName(slug, sourceId, LAYERS, projectId)).toBe(false);
+  });
+});
+
+describe('builtInReplacedByTeam', () => {
+  it("names the Project, the source and the source's id where a team skill wins over the built-in", () => {
+    expect(builtInReplacedByTeam('kickoff-ticket', LAYERS, AUTH_PROJECT_ID))
+      .toEqual({ project: 'auth', source: 'factory-skills', sourceId: TEAM.source_id });
+    expect(replacedByTeamLabels('auth', 'factory-skills'))
+      .toEqual({ row: 'Replaced in auth by factory-skills', action: 'Open the team’s' });
   });
 });
 

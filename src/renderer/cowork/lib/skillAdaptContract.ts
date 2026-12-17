@@ -47,6 +47,50 @@ export function adaptThinHeader(origin: SkillAdaptOrigin): string {
  *  cowork/services/skill_adaptation.py). */
 export const ADAPT_FORM_UNAVAILABLE = 'adapt_form_unavailable';
 
+/** The adapt routes' refusals of a change to a person's copy of a team's
+ *  skill, each with the statuses it answers. The routes send the code in
+ *  X-MindsHub-Error-Code. cowork-server mirrors the codes as its AdaptRefusal
+ *  StrEnum in cowork/services/skill_adaptation.py, and
+ *  src/shared/factory-contract.test.ts checks them against a paired
+ *  cowork-server checkout.
+ *  - adapt_form_unavailable: a thin version of a skill that claims no
+ *    Factory skill's name.
+ *  - team_skill_mismatch: the team skill's name isn't the name adapted.
+ *  - team_name_unusable: no skill in Skills may take the team skill's name.
+ *  - team_skill_not_found: no team skill has that item id, or its source no
+ *    longer holds it (404 on Adapt, 409 on Keep mine and the update view).
+ *  - team_skill_unavailable: 409 when the source's clone is gone; 503 while
+ *    an Apply moves the clone, or when the catalog or the skill can't be read.
+ *  - team_skill_invalid: the team's SKILL.md isn't text Cowork can read, or
+ *    has no frontmatter.
+ *  - team_skill_too_large: the team skill's folder passes a cap a full copy
+ *    holds (its bytes or its file count).
+ *  - skill_name_taken: Skills already holds a skill of that name. */
+export const ADAPT_REFUSAL_STATUSES = {
+  [ADAPT_FORM_UNAVAILABLE]: [422],
+  team_skill_mismatch: [422],
+  team_name_unusable: [422],
+  team_skill_not_found: [404, 409],
+  team_skill_unavailable: [409, 503],
+  team_skill_invalid: [422],
+  team_skill_too_large: [422],
+  skill_name_taken: [409],
+} as const satisfies Record<string, readonly number[]>;
+
+export type SkillAdaptRefusal = keyof typeof ADAPT_REFUSAL_STATUSES;
+
+/** The library namespace's key for an adapt refusal's sentence, from the
+ *  failed request's code and status (api.js's responseError), or null for
+ *  any other failure, which shows its own message. team_skill_unavailable
+ *  says one thing for a clone that's gone and another for a wait. */
+export function adaptRefusalKey(code: string | null | undefined, status: number | undefined): string | null {
+  if (typeof code !== 'string' || !Object.hasOwn(ADAPT_REFUSAL_STATUSES, code)) return null;
+  if (code === 'team_skill_unavailable') {
+    return status === 409 ? 'skills.adapt.refusal.team_skill_gone' : 'skills.adapt.refusal.team_skill_busy';
+  }
+  return `skills.adapt.refusal.${code}`;
+}
+
 /** The ADAPTED_FROM prefix of an adaptation of a team's skill,
  *  `team:<source id>@<revision>`. */
 const TEAM_ADAPTED_FROM_PREFIX = 'team:';

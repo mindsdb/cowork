@@ -46,11 +46,12 @@ describe('the team skill folder contract', () => {
       skill_file_not_listed: 404,
       skill_file_changed: 409,
       skill_file_invalid: 422,
+      skill_file_unwritable: 409,
     });
     expect(SKILL_FOLDER_REFUSALS).toEqual(Object.keys(SKILL_FOLDER_REFUSAL_STATUS));
     expectTypeOf<SkillFolderRefusal>().toEqualTypeOf<
       'skill_source_not_found' | 'skill_item_not_found' | 'skill_source_not_folder' | 'skill_folder_unavailable'
-      | 'skill_file_not_listed' | 'skill_file_changed' | 'skill_file_invalid'
+      | 'skill_file_not_listed' | 'skill_file_changed' | 'skill_file_invalid' | 'skill_file_unwritable'
     >();
   });
 

@@ -22,7 +22,7 @@ import { FactorySkillReferences, skillReferenceFields } from './FactorySkillRefe
 import { AudienceList } from './RecipientRows';
 import { adaptSkillAndSync, saveSkillAndSync, setSkillAccessAndSync, setSkillSharingAndSync } from '../lib/skillsStore';
 import {
-  ADAPT_FORM_UNAVAILABLE, adaptationOrigin, adaptStartBody, builtinSkillName, thinBodyProblem,
+  adaptationOrigin, adaptRefusalKey, adaptStartBody, builtinSkillName, thinBodyProblem,
 } from '../lib/skillAdaptContract';
 import {
   alwaysOnBadgeHint,
@@ -157,9 +157,10 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
 
   /* The user's own version of the built-in or the team's skill, under its
      name; the adapt route takes only the form, the instructions and the
-     team item. A thin version of a team skill whose SKILL.md claims no
-     Factory skill's name is refused with ADAPT_FORM_UNAVAILABLE, which
-     reads as its own sentence. */
+     team item. Each refusal of a team skill's adaptation
+     (ADAPT_REFUSAL_STATUSES) reads as its own sentence. A built-in's
+     refusal keeps the sidecar's sentence: its name-taken 409 shares the
+     code, and the team sentence would name the team's skill. */
   const submitAdapt = async () => {
     if (!draft.declarative.trim()) return;
     setBusy(true);
@@ -170,8 +171,8 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
       handleClose();
       await onSaved(saved, { adapted: true });
     } catch (err) {
-      const formUnavailable = err?.code === ADAPT_FORM_UNAVAILABLE || err?.message === ADAPT_FORM_UNAVAILABLE;
-      onError?.(formUnavailable ? t('skills.adapt.team.formUnavailable') : err?.message || t('skillCard.saveFailed'));
+      const refusal = adaptTeamItemId ? adaptRefusalKey(err?.code, err?.status) : null;
+      onError?.(refusal ? t(refusal, { name: draft.label }) : err?.message || t('skillCard.saveFailed'));
     } finally {
       setBusy(false);
     }
