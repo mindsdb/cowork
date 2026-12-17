@@ -399,6 +399,8 @@ describe("email examples, then the person's own email", () => {
     expect(form.prompt).toContain('(slug: dental-leads)');
     expect(form.prompt).toContain(OWN_LEADS);
     expect(form.prompt).toMatch(/leave out any it already lists/);
+    // A run starts without the chat, so it can't lean on the example.
+    expect(form.prompt).toMatch(/companies from public news that could buy what this request sells/);
     expect(form.prompt).toMatch(/don't send, email, message or share anything/);
     expect(newLeadsScheduleFor({ userMessage: asks(OWN_LAUNCH), answer: page('launch') })).toBeNull();
     expect(newLeadsScheduleFor({ userMessage: asks(OWN_LEADS), answer: answer() })).toBeNull();

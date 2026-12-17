@@ -345,7 +345,8 @@ export function newLeadsScheduleFor({ userMessage = null, answer = null } = {}) 
     time: '08:00',
     prompt: [
       `Add new companies to the artifact "${name}" (slug: ${made.slug}). Keep its layout and styling as they are, and don't create a new artifact.`,
-      `It was first made from this request: ${messageText(userMessage?.content).trim()}`,
+      // The request says "the same" as an example this run won't see.
+      `It lists companies from public news that could buy what this request sells, each with a first email, written the way the page shows. It was first made from this request: ${messageText(userMessage?.content).trim()}`,
       [
         'Steps:',
         '1. Open the artifact and read which companies it already lists.',
