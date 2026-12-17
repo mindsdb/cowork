@@ -434,7 +434,10 @@
       "rule_proposal": "Regelvorschlag",
       "work_item_change": "Änderung am Arbeitselement",
       "memory_change": "Speicheränderung",
-      "session_close": "Agent beenden"
+      "session_close": "Agent beenden",
+      "kept_ask": "Unterbrochene Anfrage",
+      "coordinator_replace": "Ersetzen",
+      "coordinator_restart": "Neustart"
     },
     "draftPr": {
       "question": "{head} pushen und auf {repo} einen PR-Entwurf nach {base} öffnen?",
@@ -490,7 +493,9 @@
       "notStarted": "Nicht gestartet",
       "workItemChanged": "Nicht gestartet: Das Arbeitselement hat sich geändert",
       "workItemClosed": "Nicht gestartet: Das Arbeitselement wurde geschlossen",
-      "answeredOnPage": "Zurückgezogen · auf der Seite beantwortet"
+      "answeredOnPage": "Zurückgezogen · auf der Seite beantwortet",
+      "dismissed": "Verworfen",
+      "requestCanceled": "Die Anfrage wurde abgebrochen"
     },
     "repeatedUnknown": "Ein Agent stellt wiederholt Anfragen",
     "openTerminal": "Terminal öffnen",
@@ -616,6 +621,32 @@
     "autoTag": {
       "answers": "Auto beantwortet dies",
       "waits": "Wartet auf Sie"
+    },
+    "kept": {
+      "cut": {
+        "restart": "Der Agent wurde neu gestartet, bevor Sie geantwortet haben, daher wartet er nicht mehr.",
+        "quit": "Cowork hat den Agenten gestoppt, bevor Sie geantwortet haben, daher wartet er nicht mehr.",
+        "timeout": "Der Agent hat nach zehn Minuten aufgehört zu warten."
+      },
+      "heading": {
+        "plan": "Die Genehmigung des Plans wurde unterbrochen",
+        "draft_pr": "Die Anfrage für den Draft-PR wurde unterbrochen",
+        "linear_write": "Die Linear-Anfrage wurde unterbrochen"
+      },
+      "offer": {
+        "plan": "Erneut fragen bittet den Agenten, seinen aktuellen Plan zu zeigen, und Sie genehmigen diesen Plan wie gewohnt.",
+        "answer": "Antwort senden gibt dem Agenten Ihre Antwort als Nachricht. Erneut fragen bittet ihn, die Frage noch einmal zu stellen.",
+        "askAgain": "Erneut fragen bittet den Agenten, seine Frage noch einmal zu stellen.",
+        "draft_pr": "Erneut fragen bittet den Agenten, den Draft-PR noch einmal anzufragen. Nichts erreicht GitHub, bevor Sie es erlauben.",
+        "linear_write": "Erneut fragen bittet den Agenten, seine Linear-Anfrage noch einmal zu stellen. Nichts erreicht Linear, bevor Sie es erlauben."
+      },
+      "mayHaveReached": "Sie haben vor der Unterbrechung geantwortet, und Ihre Antwort hat den Agenten vielleicht erreicht.",
+      "planCut": "Diese Kopie des Plans ist vielleicht gekürzt. Fragen Sie erneut, um alles zu sehen.",
+      "askAgain": "Erneut fragen",
+      "dismiss": "Verwerfen",
+      "roomLeft": "{count, plural, one {# Zeichen übrig} other {# Zeichen übrig}}",
+      "overLimit": "{count, plural, one {# Zeichen zu viel} other {# Zeichen zu viel}}",
+      "draftPrHead": "{head} in {base} auf {repo}"
     },
     "permission": {
       "lasting": "Ab jetzt erlauben",
@@ -1091,7 +1122,11 @@
     "body": "{count, plural, one {# Agent ist geöffnet. Er ist wieder da, wenn Sie Cowork erneut öffnen.} other {# Agenten sind geöffnet. Sie sind wieder da, wenn Sie Cowork erneut öffnen.}}",
     "cancel": "Abbrechen",
     "quit": "Beenden",
-    "stopped": "{count, plural, one {# gestoppter Agent bleibt gestoppt.} other {# gestoppte Agenten bleiben gestoppt.}}"
+    "stopped": "{count, plural, one {# gestoppter Agent bleibt gestoppt.} other {# gestoppte Agenten bleiben gestoppt.}}",
+    "keptPlans": "{count, plural, one {ein Plan} other {# Pläne}}",
+    "keptQuestions": "{count, plural, one {eine Frage} other {# Fragen}}",
+    "keptRequests": "{count, plural, one {eine Draft-PR- oder Linear-Anfrage} other {# Draft-PR- oder Linear-Anfragen}}",
+    "kept": "{items} {count, plural, one {wartet auf Sie und bleibt in Ihrem Posteingang.} other {warten auf Sie und bleiben in Ihrem Posteingang.}}"
   },
   "launch": {
     "before": "Bevor {agent} startet",
@@ -1527,7 +1562,8 @@
       "empty": "Es gibt nichts zu senden.",
       "too_long": "Das ist zu lang, als dass Cowork es in {agent} eingeben könnte. Kürzen Sie es und senden Sie es dann erneut.",
       "no_agent": "{agent} läuft in keinem Cowork-Tab, daher kann Cowork dort nichts eingeben.",
-      "not_queued": "Dies hat die Warteschlange bereits verlassen."
+      "not_queued": "Dies hat die Warteschlange bereits verlassen.",
+      "not_due": "Dies wurde bereits gesendet oder ist geschlossen."
     },
     "failures": {
       "not_main_frame": "Cowork nimmt dies nur aus seinem eigenen Fenster an.",
@@ -1545,15 +1581,27 @@
   "coordinator": {
     "afterStopped": "Nach dem Anhalten",
     "contextFull": "Wenn er feststeckt oder sein Kontext voll ist",
+    "replaceReasons": {
+      "four_hours": "Er läuft seit 4 Stunden oder länger.",
+      "compacted": "Sein Kontext war voll und wurde komprimiert.",
+      "second_start": "Beim zweiten Start lief der Koordinator dieses Projekts bereits.",
+      "proposed": "Der Koordinator hat darum gebeten, ersetzt zu werden."
+    },
     "waitsOnYou": "Koordinator wartet auf Sie",
     "restartTitle": "Koordinator anhand seiner Notiz neu starten?",
-    "restartBody": "Er hat angehalten ({time}) und seinen Stand notiert. Beim Neustart macht er anhand dieser Notiz weiter.",
+    "restartBody": "Er hat angehalten ({time}). Beim Neustart macht er anhand seiner letzten Notiz weiter.",
+    "stoppedAt": "Angehalten ({time})",
     "replaceTitle": "Koordinator ersetzen?",
     "replaceBody": "Ein neuer Koordinator startet anhand der Notiz des bisherigen Koordinators. Dieser wird beendet. Ihre Arbeitselemente bleiben unverändert.",
     "replace": "Ersetzen",
+    "keepThisOne": "Diesen behalten",
     "openNote": "Notiz öffnen",
+    "leaveStopped": "Angehalten lassen",
+    "reviewNote": "Notiz prüfen",
     "writing": "Warten, bis der Koordinator seine Notiz geschrieben und angehalten hat.",
     "actionFailed": "Die Aktion konnte nicht abgeschlossen werden. Prüfen Sie die aktuelle Karte und versuchen Sie es erneut.",
+    "rowFailed": "Die Aktion konnte nicht abgeschlossen werden. Versuchen Sie es erneut.",
+    "noteChanged": "Die Notiz hat sich geändert. Prüfen Sie sie und versuchen Sie es erneut.",
     "loading": "Wird geladen…",
     "loadFailed": "Der Koordinator konnte nicht geladen werden.",
     "retry": "Erneut versuchen",
@@ -1946,6 +1994,9 @@
       "create_ticket": "Ticket genehmigt",
       "create_sub_issues": "Unteraufgaben genehmigt",
       "update_issue": "Aktualisierung genehmigt",
+      "dismiss": "Verworfen",
+      "ask_again": "Erneut gefragt",
+      "answer": "Beantwortet",
       "allow_session": "In dieser Aufgabe immer erlaubt",
       "allow_reads": "Lesen erlaubt",
       "allow_folder": "Ordner erlaubt",

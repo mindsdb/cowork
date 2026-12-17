@@ -14,7 +14,7 @@ import { agentStep, plansAFix, writesCode } from '../../../../shared/factory-wor
 import { agentTitle } from '../agents/agentsLabels';
 import type { InboxAgent, InboxEntry } from '../inbox/inboxModel';
 import type { Translate } from '../inbox/inboxLabels';
-import { isAntonAsk, isCodexTabQuestion, isDraftPrAsk, isHookPlan, isHookQuestion, type FactoryAsk } from './types';
+import { isAntonAsk, isCodexTabQuestion, isDraftPrAsk, isHookPlan, isHookQuestion, type FactoryAsk, type KeptShown } from './types';
 
 function usableDetails(values: string[]) {
   return values.length > 0 && values.every(value => value.trim() && !value.includes('[redacted]') && !value.includes('[truncated]'));
@@ -280,6 +280,7 @@ export function sessionCloseTitle(t: Translate, ask: FactoryAsk, agent: AskAgent
  */
 export function askCardHeading(ask: FactoryAsk, agent: AskAgentRow | undefined, t: Translate): ReactNode {
   if (ask.kind === 'session_close') return sessionCloseTitle(t, ask, agent);
+  if (ask.kind === 'kept_ask' && ask.kept) return keptHeading(ask.kept.shown, t);
   if (isHookPlan(ask)) return hookPlanWords(t, agent).ready;
   const { next, question } = askHeadings(ask, t, agent);
   return next ?? question;
@@ -330,6 +331,15 @@ export function oneLine(text: string): ReactNode {
 
 /** What names `text`: its one line as nodes when the text is long, else the
     text as written (shortText). */
+/* A kept card's heading: a lone question's text, the number of questions,
+   or what was cut off. */
+export function keptHeading(shown: KeptShown, t: Translate): ReactNode {
+  if (shown.shows === 'questions') {
+    return shown.questions.length === 1 ? shortLine(shown.questions[0].text) : t('asks.questionCount', { count: shown.questions.length });
+  }
+  return t('asks.kept.heading.' + shown.shows);
+}
+
 export function shortLine(text: string): ReactNode {
   return isLongText(text) ? oneLine(text) : text;
 }

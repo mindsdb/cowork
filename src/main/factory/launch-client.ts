@@ -53,6 +53,7 @@ import {
   type RelaunchRefusal,
   type RelaunchRequest,
   type TrayReopenRequest,
+  type KeptOnQuit,
   type RestorableTab,
   type SessionCloseEnd,
   type SessionEndRequest,
@@ -408,7 +409,19 @@ export function parseGoCheckAnswer(body: unknown, sessionId: string, harness: St
   };
 }
 
-/* One restorable row, only when every field has the contract's type. */
+/* What a quit keeps of the row's agent, only when each count is a
+   non-negative safe integer, else null. The count only words the quit
+   dialog's line, so a count out of shape leaves the row whole without it,
+   and never stops the agent's restore. */
+function readKeptOnQuit(value: unknown): KeptOnQuit | null {
+  if (!isRecord(value)) return null;
+  const { plans, questions, requests } = value;
+  const counted = (count: unknown): count is number => typeof count === 'number' && Number.isSafeInteger(count) && count >= 0;
+  return counted(plans) && counted(questions) && counted(requests) ? { plans, questions, requests } : null;
+}
+
+/* One restorable row, only when every field has the contract's type. Its
+   `kept_on_quit` is the exception: it reads leniently (readKeptOnQuit). */
 function parseRestorableTab(row: unknown): RestorableTab | null {
   if (!isRecord(row)) return null;
   if (!isSessionId(row.session_id) || !isPositiveInteger(row.launch_seq)) return null;
@@ -425,6 +438,7 @@ function parseRestorableTab(row: unknown): RestorableTab | null {
   if (row.interrupted_step !== undefined && typeof row.interrupted_step !== 'boolean') return null;
   if (row.pid !== null && !isPositiveInteger(row.pid)) return null;
   if (!isOneOf(HOSTED_HARNESSES, row.harness) || !conversationIdOrNull(row.harness, row.harness_session_id)) return null;
+  const keptOnQuit = readKeptOnQuit(row.kept_on_quit);
   return {
     session_id: row.session_id,
     ...(row.cwd !== undefined && { cwd: row.cwd }),
@@ -446,6 +460,7 @@ function parseRestorableTab(row: unknown): RestorableTab | null {
     pid: row.pid,
     harness: row.harness,
     harness_session_id: row.harness_session_id,
+    ...(keptOnQuit && { kept_on_quit: keptOnQuit }),
   };
 }
 

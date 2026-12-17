@@ -434,7 +434,10 @@
       "rule_proposal": "Proposed rule",
       "work_item_change": "Work item change",
       "memory_change": "Memory change",
-      "session_close": "End agent"
+      "session_close": "End agent",
+      "kept_ask": "Cut-off request",
+      "coordinator_replace": "Replace",
+      "coordinator_restart": "Restart"
     },
     "draftPr": {
       "question": "Push {head} and open a draft PR on {repo} into {base}?",
@@ -490,7 +493,9 @@
       "notStarted": "Not started",
       "workItemChanged": "Not started: the work item changed",
       "workItemClosed": "Not started: the work item closed",
-      "answeredOnPage": "Withdrawn · answered on the page"
+      "answeredOnPage": "Withdrawn · answered on the page",
+      "dismissed": "Dismissed",
+      "requestCanceled": "The request was canceled"
     },
     "repeatedUnknown": "An agent is asking repeatedly",
     "openTerminal": "Open Terminal",
@@ -616,6 +621,32 @@
     "autoTag": {
       "answers": "Auto answers this",
       "waits": "Waits on you"
+    },
+    "kept": {
+      "cut": {
+        "restart": "The agent restarted before you answered, so it stopped waiting.",
+        "quit": "Cowork stopped the agent before you answered, so the agent stopped waiting.",
+        "timeout": "The agent stopped waiting after ten minutes."
+      },
+      "heading": {
+        "plan": "The plan’s approval was cut off",
+        "draft_pr": "The draft PR request was cut off",
+        "linear_write": "The Linear request was cut off"
+      },
+      "offer": {
+        "plan": "Ask again asks the agent to show its current plan, and you approve that plan as usual.",
+        "answer": "Send answer gives the agent your answer as a message. Ask again asks it to ask the question again.",
+        "askAgain": "Ask again asks the agent to ask its question again.",
+        "draft_pr": "Ask again asks the agent to request the draft PR again. Nothing reaches GitHub until you allow it.",
+        "linear_write": "Ask again asks the agent to make its Linear request again. Nothing reaches Linear until you allow it."
+      },
+      "mayHaveReached": "You answered before the cut, and your answer may have reached the agent.",
+      "planCut": "This copy of the plan may be cut. Ask again to see all of it.",
+      "askAgain": "Ask again",
+      "dismiss": "Dismiss",
+      "roomLeft": "{count, plural, one {# character left} other {# characters left}}",
+      "overLimit": "{count, plural, one {# character too many} other {# characters too many}}",
+      "draftPrHead": "{head} into {base} on {repo}"
     },
     "permission": {
       "lasting": "Allow from now on",
@@ -1091,7 +1122,11 @@
     "body": "{count, plural, one {# agent is open. It comes back when you reopen Cowork.} other {# agents are open. They come back when you reopen Cowork.}}",
     "cancel": "Cancel",
     "quit": "Quit",
-    "stopped": "{count, plural, one {# stopped agent stays stopped.} other {# stopped agents stay stopped.}}"
+    "stopped": "{count, plural, one {# stopped agent stays stopped.} other {# stopped agents stay stopped.}}",
+    "keptPlans": "{count, plural, one {a plan} other {# plans}}",
+    "keptQuestions": "{count, plural, one {a question} other {# questions}}",
+    "keptRequests": "{count, plural, one {a draft PR or Linear request} other {# draft PR or Linear requests}}",
+    "kept": "{items} {count, plural, one {is waiting for you. It’ll still be in your Inbox.} other {are waiting for you. They’ll still be in your Inbox.}}"
   },
   "launch": {
     "before": "Before {agent} starts",
@@ -1527,7 +1562,8 @@
       "empty": "There’s nothing to send.",
       "too_long": "This is too long for Cowork to type into {agent}. Shorten it, then send it again.",
       "no_agent": "{agent} isn’t running in a Cowork tab, so Cowork can’t type there.",
-      "not_queued": "This already left the queue."
+      "not_queued": "This already left the queue.",
+      "not_due": "This was already sent, or it closed."
     },
     "failures": {
       "not_main_frame": "Cowork takes this only from its own window.",
@@ -1545,15 +1581,27 @@
   "coordinator": {
     "afterStopped": "After it stopped",
     "contextFull": "When it’s stuck or its context is full",
+    "replaceReasons": {
+      "four_hours": "It has been running for 4 hours or more.",
+      "compacted": "Its context filled up and was compacted.",
+      "second_start": "A second start found this project’s coordinator already running.",
+      "proposed": "The coordinator asked to be replaced."
+    },
     "waitsOnYou": "Coordinator, waits on you",
     "restartTitle": "Restart the coordinator from its note?",
-    "restartBody": "It stopped {time} and wrote where it was. A restart starts it again from that note.",
+    "restartBody": "It stopped {time}. A restart starts it again from its last note.",
+    "stoppedAt": "Stopped {time}",
     "replaceTitle": "Replace the coordinator?",
     "replaceBody": "A new coordinator starts from the old one’s note, and the old one ends. Your work items don’t change.",
     "replace": "Replace",
+    "keepThisOne": "Keep this one",
     "openNote": "Open its note",
+    "leaveStopped": "Leave it stopped",
+    "reviewNote": "Review its note",
     "writing": "Waiting for the coordinator to write its note and stop.",
     "actionFailed": "Couldn’t complete this action. Check the latest card and try again.",
+    "rowFailed": "Couldn’t complete this action. Try again.",
+    "noteChanged": "The note changed. Check it and try again.",
     "loading": "Loading…",
     "loadFailed": "Couldn’t load the coordinator.",
     "retry": "Retry",
@@ -1946,6 +1994,9 @@
       "create_ticket": "Ticket approved",
       "create_sub_issues": "Sub-issues approved",
       "update_issue": "Update approved",
+      "dismiss": "Dismissed",
+      "ask_again": "Asked again",
+      "answer": "Answered",
       "allow_session": "Always allowed in this task",
       "allow_reads": "Reads allowed",
       "allow_folder": "Folder allowed",

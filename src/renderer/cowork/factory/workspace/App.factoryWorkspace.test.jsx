@@ -1429,6 +1429,51 @@ describe('leaving and coming back to Factory', { timeout: 30_000 }, () => {
     expect(row).not.toHaveClass('active');
   });
 
+  it('marks the Coordinator row while another project\'s coordinator waits, and opens that project\'s Chat from it', async () => {
+    const state = snapshot({ sessions: [
+      agent('coord-general', null, { name: 'coord-general', flow_agent: 'coordinator', project_id: general.id, launched_at: minutesAgo(30) }),
+      agent('coord-other', null, { name: 'coord-other', flow_agent: 'coordinator', project_id: other.id, launched_at: minutesAgo(30),
+        state: 'needs_you', group: 'needs_you' }),
+    ] });
+    spies.inboxState = state;
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+
+    await user.click(await within(factoryNav()).findByRole('button', { name: 'Coordinator, waits on you' }));
+
+    const page = await waitFor(() => shownView('Coordinator'));
+    expect(within(page).getAllByTitle(other.name)[0]).toBeVisible();
+    expect(within(page).getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
+    await user.click(await within(page).findByRole('tab', { name: 'Terminal' }));
+    expect(within(page).getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
+    // The row opens the waiting coordinator's Chat again, though the user left its page on the Terminal.
+    await user.click(within(factoryNav()).getByRole('button', { name: /^Agents/ }));
+    await waitFor(() => expect(shownView('Agents')).toBeVisible());
+    await user.click(within(factoryNav()).getByRole('button', { name: 'Coordinator, waits on you' }));
+    const again = await waitFor(() => shownView('Coordinator'));
+    expect(within(again).getAllByTitle(other.name)[0]).toBeVisible();
+    await waitFor(() => expect(within(again).getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true'));
+  });
+
+  it('opens a waiting coordinator\'s Chat from the marked row when Cowork has no project of its own to open there', async () => {
+    const shared = { id: 'shared-id', shared: true, capabilities: { canRun: false } };
+    spies.fetchProjects.mockResolvedValue([shared, other]);
+    spies.inboxState = snapshot({ sessions: [agent('coord-other', null, { name: 'coord-other', flow_agent: 'coordinator', project_id: other.id,
+      launched_at: minutesAgo(30), state: 'needs_you', group: 'needs_you' })] });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+
+    const row = await within(factoryNav()).findByRole('button', { name: 'Coordinator, waits on you' });
+    expect(row).not.toHaveAttribute('aria-disabled');
+    await user.click(row);
+
+    const page = await waitFor(() => shownView('Coordinator'));
+    expect(within(page).getAllByTitle(other.name)[0]).toBeVisible();
+    expect(within(page).getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('opens each list by shortcut and shares the working-agent count with the side bar', async () => {
     const state = fourGroups();
     state.sessions = [agent('working', workItemUuid(2)), agent('idle', workItemUuid(1), { state: 'idle', group: 'idle' })];

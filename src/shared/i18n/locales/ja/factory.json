@@ -498,7 +498,10 @@
       "rule_proposal": "提案されたルール",
       "work_item_change": "作業項目の変更",
       "memory_change": "メモリの変更",
-      "session_close": "エージェントを終了"
+      "session_close": "エージェントを終了",
+      "kept_ask": "中断されたリクエスト",
+      "coordinator_replace": "交代",
+      "coordinator_restart": "再起動"
     },
     "draftPr": {
       "question": "{head} をプッシュし、{repo} で {base} への下書き PR を作成しますか？",
@@ -554,7 +557,9 @@
       "notStarted": "未開始",
       "workItemChanged": "未開始: 作業項目が変更されました",
       "workItemClosed": "未開始: 作業項目が終了しました",
-      "answeredOnPage": "取り下げ済み · ページ上で回答済み"
+      "answeredOnPage": "取り下げ済み · ページ上で回答済み",
+      "dismissed": "閉じました",
+      "requestCanceled": "リクエストはキャンセルされました"
     },
     "repeatedUnknown": "エージェントが繰り返し確認を求めています",
     "openTerminal": "ターミナルを開く",
@@ -680,6 +685,32 @@
     "autoTag": {
       "answers": "Auto が回答します",
       "waits": "あなたの対応待ち"
+    },
+    "kept": {
+      "cut": {
+        "restart": "回答する前にエージェントが再起動したため、待機をやめました。",
+        "quit": "回答する前にエージェントが Cowork によって停止されたため、待機をやめました。",
+        "timeout": "エージェントは10分後に待機をやめました。"
+      },
+      "heading": {
+        "plan": "プランの承認が中断されました",
+        "draft_pr": "ドラフト PR のリクエストが中断されました",
+        "linear_write": "Linear のリクエストが中断されました"
+      },
+      "offer": {
+        "plan": "「もう一度尋ねる」でエージェントに現在のプランを表示するよう依頼し、そのプランをいつもどおり承認します。",
+        "answer": "「回答を送信」で回答をメッセージとしてエージェントに渡します。「もう一度尋ねる」で質問をもう一度するよう依頼します。",
+        "askAgain": "「もう一度尋ねる」でエージェントに質問をもう一度するよう依頼します。",
+        "draft_pr": "「もう一度尋ねる」でエージェントにドラフト PR をもう一度リクエストするよう依頼します。許可するまで GitHub には何も送られません。",
+        "linear_write": "「もう一度尋ねる」でエージェントに Linear のリクエストをもう一度するよう依頼します。許可するまで Linear には何も送られません。"
+      },
+      "mayHaveReached": "中断の前に回答しており、その回答はエージェントに届いている可能性があります。",
+      "planCut": "このプランのコピーは途中で切れている可能性があります。全体を見るにはもう一度尋ねてください。",
+      "askAgain": "もう一度尋ねる",
+      "dismiss": "閉じる",
+      "roomLeft": "{count, plural, other {残り#文字}}",
+      "overLimit": "{count, plural, other {#文字超過}}",
+      "draftPrHead": "{repo} の {base} に {head}"
     },
     "permission": {
       "lasting": "今後は許可",
@@ -1155,7 +1186,11 @@
     "body": "{count, plural, other {#個のエージェントが開いています。Coworkを再び開くと戻ります。}}",
     "cancel": "キャンセル",
     "quit": "終了",
-    "stopped": "{count, plural, other {停止済みのエージェント#個は停止したままです。}}"
+    "stopped": "{count, plural, other {停止済みのエージェント#個は停止したままです。}}",
+    "keptPlans": "{count, plural, other {プラン#件}}",
+    "keptQuestions": "{count, plural, other {質問#件}}",
+    "keptRequests": "{count, plural, other {ドラフト PR または Linear のリクエスト#件}}",
+    "kept": "{items}{count, plural, other {があなたを待っています。受信トレイに残ります。}}"
   },
   "launch": {
     "before": "{agent}を開始する前に",
@@ -1591,7 +1626,8 @@
       "empty": "送信するものがありません。",
       "too_long": "長すぎるため、Cowork は {agent} に入力できません。短くしてから送信し直してください。",
       "no_agent": "{agent} は Cowork のタブで実行されていないため、Cowork は入力できません。",
-      "not_queued": "これはすでにキューから外れています。"
+      "not_queued": "これはすでにキューから外れています。",
+      "not_due": "これはすでに送信されたか、閉じられています。"
     },
     "failures": {
       "not_main_frame": "Cowork はこれを自身のウィンドウからのみ受け付けます。",
@@ -1609,15 +1645,27 @@
   "coordinator": {
     "afterStopped": "停止した後",
     "contextFull": "応答できないか、コンテキストがいっぱいのとき",
+    "replaceReasons": {
+      "four_hours": "4時間以上実行されています。",
+      "compacted": "コンテキストがいっぱいになり、圧縮されました。",
+      "second_start": "2回目の開始時に、このプロジェクトのコーディネーターはすでに実行中でした。",
+      "proposed": "コーディネーターが交代を求めました。"
+    },
     "waitsOnYou": "コーディネーターが応答を待っています",
     "restartTitle": "メモからコーディネーターを再開しますか？",
-    "restartBody": "{time} に停止し、進捗をメモに残しました。再開するとそのメモから作業を続けます。",
+    "restartBody": "{time} に停止しました。再開すると最後のメモから作業を続けます。",
+    "stoppedAt": "{time} に停止",
     "replaceTitle": "コーディネーターを交代しますか？",
     "replaceBody": "新しいコーディネーターが前任のメモから作業を開始し、前任は終了します。作業項目は変わりません。",
     "replace": "交代",
+    "keepThisOne": "このまま続ける",
     "openNote": "メモを開く",
+    "leaveStopped": "停止したままにする",
+    "reviewNote": "メモを確認",
     "writing": "コーディネーターがメモを書いて停止するのを待っています。",
     "actionFailed": "操作を完了できませんでした。最新のカードを確認して、もう一度お試しください。",
+    "rowFailed": "操作を完了できませんでした。もう一度お試しください。",
+    "noteChanged": "メモが変更されました。確認して、もう一度お試しください。",
     "loading": "読み込み中…",
     "loadFailed": "コーディネーターを読み込めませんでした。",
     "retry": "再試行",
@@ -1946,6 +1994,9 @@
       "create_ticket": "チケットを承認",
       "create_sub_issues": "サブ Issue を承認",
       "update_issue": "更新を承認",
+      "dismiss": "閉じました",
+      "ask_again": "もう一度尋ねました",
+      "answer": "回答済み",
       "allow_session": "このタスクでは常に許可",
       "allow_reads": "読み取りを許可",
       "allow_folder": "フォルダを許可",

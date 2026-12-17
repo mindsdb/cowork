@@ -498,7 +498,10 @@
       "rule_proposal": "제안된 규칙",
       "work_item_change": "작업 항목 변경",
       "memory_change": "메모리 변경",
-      "session_close": "에이전트 종료"
+      "session_close": "에이전트 종료",
+      "kept_ask": "중단된 요청",
+      "coordinator_replace": "교체",
+      "coordinator_restart": "다시 시작"
     },
     "draftPr": {
       "question": "{head}을(를) 푸시하고 {repo}에 {base} 대상 초안 PR을 열까요?",
@@ -554,7 +557,9 @@
       "notStarted": "시작 안 함",
       "workItemChanged": "시작 안 함: 작업 항목이 변경됨",
       "workItemClosed": "시작 안 함: 작업 항목이 종료됨",
-      "answeredOnPage": "철회됨 · 페이지에서 답변됨"
+      "answeredOnPage": "철회됨 · 페이지에서 답변됨",
+      "dismissed": "닫음",
+      "requestCanceled": "요청이 취소되었습니다"
     },
     "repeatedUnknown": "한 에이전트가 반복해서 요청하고 있습니다",
     "openTerminal": "터미널 열기",
@@ -680,6 +685,32 @@
     "autoTag": {
       "answers": "Auto가 답변합니다",
       "waits": "내 응답 대기 중"
+    },
+    "kept": {
+      "cut": {
+        "restart": "답변하기 전에 에이전트가 다시 시작되어 기다리기를 멈췄습니다.",
+        "quit": "답변하기 전에 Cowork가 에이전트를 중지하여 에이전트가 기다리기를 멈췄습니다.",
+        "timeout": "에이전트가 10분 후 기다리기를 멈췄습니다."
+      },
+      "heading": {
+        "plan": "계획 승인이 중단되었습니다",
+        "draft_pr": "초안 PR 요청이 중단되었습니다",
+        "linear_write": "Linear 요청이 중단되었습니다"
+      },
+      "offer": {
+        "plan": "다시 묻기를 누르면 에이전트에게 현재 계획을 보여 달라고 요청하고, 그 계획을 평소처럼 승인합니다.",
+        "answer": "답변 보내기를 누르면 답변이 메시지로 에이전트에게 전달됩니다. 다시 묻기를 누르면 질문을 다시 하도록 요청합니다.",
+        "askAgain": "다시 묻기를 누르면 에이전트에게 질문을 다시 하도록 요청합니다.",
+        "draft_pr": "다시 묻기를 누르면 에이전트에게 초안 PR을 다시 요청하도록 합니다. 허용하기 전에는 GitHub에 아무것도 전달되지 않습니다.",
+        "linear_write": "다시 묻기를 누르면 에이전트에게 Linear 요청을 다시 하도록 합니다. 허용하기 전에는 Linear에 아무것도 전달되지 않습니다."
+      },
+      "mayHaveReached": "중단되기 전에 답변했으며, 그 답변이 에이전트에게 전달되었을 수 있습니다.",
+      "planCut": "이 계획 사본은 잘렸을 수 있습니다. 전체를 보려면 다시 물어보세요.",
+      "askAgain": "다시 묻기",
+      "dismiss": "닫기",
+      "roomLeft": "{count, plural, other {#자 남음}}",
+      "overLimit": "{count, plural, other {#자 초과}}",
+      "draftPrHead": "{repo}의 {base}에 {head}"
     },
     "permission": {
       "lasting": "지금부터 허용",
@@ -1155,7 +1186,11 @@
     "body": "{count, plural, other {에이전트 #개가 열려 있습니다. Cowork를 다시 열면 돌아옵니다.}}",
     "cancel": "취소",
     "quit": "종료",
-    "stopped": "{count, plural, other {중지된 에이전트 #개는 중지된 상태로 유지됩니다.}}"
+    "stopped": "{count, plural, other {중지된 에이전트 #개는 중지된 상태로 유지됩니다.}}",
+    "keptPlans": "{count, plural, other {계획 #개}}",
+    "keptQuestions": "{count, plural, other {질문 #개}}",
+    "keptRequests": "{count, plural, other {초안 PR 또는 Linear 요청 #개}}",
+    "kept": "{items}{count, plural, other {이(가) 기다리고 있습니다. 받은 편지함에 그대로 남습니다.}}"
   },
   "launch": {
     "before": "{agent} 시작 전",
@@ -1591,7 +1626,8 @@
       "empty": "보낼 내용이 없습니다.",
       "too_long": "너무 길어서 Cowork가 {agent}에 입력할 수 없습니다. 줄인 다음 다시 보내세요.",
       "no_agent": "{agent}이(가) Cowork 탭에서 실행 중이 아니어서 Cowork가 입력할 수 없습니다.",
-      "not_queued": "이미 대기열에서 빠졌습니다."
+      "not_queued": "이미 대기열에서 빠졌습니다.",
+      "not_due": "이미 전송되었거나 닫혔습니다."
     },
     "failures": {
       "not_main_frame": "Cowork는 자체 창에서만 이 요청을 받습니다.",
@@ -1609,15 +1645,27 @@
   "coordinator": {
     "afterStopped": "중지한 후",
     "contextFull": "응답이 없거나 컨텍스트가 가득 찬 경우",
+    "replaceReasons": {
+      "four_hours": "4시간 이상 실행 중입니다.",
+      "compacted": "컨텍스트가 가득 차서 압축되었습니다.",
+      "second_start": "두 번째 시작 시 이 프로젝트의 코디네이터가 이미 실행 중이었습니다.",
+      "proposed": "코디네이터가 교체를 요청했습니다."
+    },
     "waitsOnYou": "코디네이터가 응답을 기다립니다",
     "restartTitle": "메모에서 코디네이터를 다시 시작할까요?",
-    "restartBody": "{time}에 중지하면서 진행 상황을 메모에 기록했습니다. 다시 시작하면 이 메모에서 이어갑니다.",
+    "restartBody": "{time}에 중지되었습니다. 다시 시작하면 마지막 메모에서 이어갑니다.",
+    "stoppedAt": "{time}에 중지됨",
     "replaceTitle": "코디네이터를 교체할까요?",
     "replaceBody": "새 코디네이터가 이전 코디네이터의 메모에서 시작하고 이전 코디네이터는 종료됩니다. 작업 항목은 그대로 유지됩니다.",
     "replace": "교체",
+    "keepThisOne": "이대로 유지",
     "openNote": "메모 열기",
+    "leaveStopped": "중지된 상태로 두기",
+    "reviewNote": "메모 검토",
     "writing": "코디네이터가 메모를 작성하고 중지할 때까지 기다리는 중입니다.",
     "actionFailed": "작업을 완료할 수 없습니다. 최신 카드를 확인한 후 다시 시도하세요.",
+    "rowFailed": "작업을 완료할 수 없습니다. 다시 시도하세요.",
+    "noteChanged": "메모가 변경되었습니다. 확인한 후 다시 시도하세요.",
     "loading": "불러오는 중…",
     "loadFailed": "코디네이터를 불러올 수 없습니다.",
     "retry": "다시 시도",
@@ -1946,6 +1994,9 @@
       "create_ticket": "티켓 승인",
       "create_sub_issues": "하위 이슈 승인",
       "update_issue": "업데이트 승인",
+      "dismiss": "닫음",
+      "ask_again": "다시 물음",
+      "answer": "답변 완료",
       "allow_session": "이 작업에서 항상 허용",
       "allow_reads": "읽기 허용",
       "allow_folder": "폴더 허용",

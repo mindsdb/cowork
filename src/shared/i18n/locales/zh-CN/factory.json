@@ -434,7 +434,10 @@
       "rule_proposal": "建议的规则",
       "work_item_change": "工作项变更",
       "memory_change": "记忆变更",
-      "session_close": "结束智能体"
+      "session_close": "结束智能体",
+      "kept_ask": "已中断的请求",
+      "coordinator_replace": "替换",
+      "coordinator_restart": "重启"
     },
     "draftPr": {
       "question": "推送 {head} 并在 {repo} 上创建合并到 {base} 的草稿 PR？",
@@ -490,7 +493,9 @@
       "notStarted": "未启动",
       "workItemChanged": "未启动：工作项已更改",
       "workItemClosed": "未启动：工作项已关闭",
-      "answeredOnPage": "已撤回 · 已在页面上答复"
+      "answeredOnPage": "已撤回 · 已在页面上答复",
+      "dismissed": "已关闭",
+      "requestCanceled": "请求已取消"
     },
     "repeatedUnknown": "一个智能体正在反复发出请求",
     "openTerminal": "打开终端",
@@ -616,6 +621,32 @@
     "autoTag": {
       "answers": "由 Auto 回答",
       "waits": "等待你处理"
+    },
+    "kept": {
+      "cut": {
+        "restart": "你回答之前智能体已重启，因此不再等待。",
+        "quit": "你回答之前智能体已被 Cowork 停止，因此不再等待。",
+        "timeout": "智能体在十分钟后不再等待。"
+      },
+      "heading": {
+        "plan": "计划的批准被中断了",
+        "draft_pr": "草稿 PR 请求被中断了",
+        "linear_write": "Linear 请求被中断了"
+      },
+      "offer": {
+        "plan": "“再问一次”会请智能体显示当前计划，你像平常一样批准该计划。",
+        "answer": "“发送答复”会把你的答复作为消息交给智能体。“再问一次”会请它重新提问。",
+        "askAgain": "“再问一次”会请智能体重新提出它的问题。",
+        "draft_pr": "“再问一次”会请智能体重新请求草稿 PR。在你允许之前，不会有任何内容发送到 GitHub。",
+        "linear_write": "“再问一次”会请智能体重新发起 Linear 请求。在你允许之前，不会有任何内容发送到 Linear。"
+      },
+      "mayHaveReached": "你在中断前已经答复，该答复可能已送达智能体。",
+      "planCut": "这份计划副本可能不完整。再问一次即可查看全文。",
+      "askAgain": "再问一次",
+      "dismiss": "关闭",
+      "roomLeft": "{count, plural, other {还剩 # 个字符}}",
+      "overLimit": "{count, plural, other {超出 # 个字符}}",
+      "draftPrHead": "{repo} 上的 {head} 合入 {base}"
     },
     "permission": {
       "lasting": "从现在起允许",
@@ -1091,7 +1122,11 @@
     "body": "{count, plural, other {有 # 个智能体处于打开状态。重新打开 Cowork 后会恢复。}}",
     "cancel": "取消",
     "quit": "退出",
-    "stopped": "{count, plural, other {有 # 个已停止的智能体，将保持停止状态。}}"
+    "stopped": "{count, plural, other {有 # 个已停止的智能体，将保持停止状态。}}",
+    "keptPlans": "{count, plural, other {# 个计划}}",
+    "keptQuestions": "{count, plural, other {# 个问题}}",
+    "keptRequests": "{count, plural, other {# 个草稿 PR 或 Linear 请求}}",
+    "kept": "{items}{count, plural, other {正在等你，会一直留在你的收件箱中。}}"
   },
   "launch": {
     "before": "{agent} 启动之前",
@@ -1527,7 +1562,8 @@
       "empty": "没有可发送的内容。",
       "too_long": "内容太长，Cowork 无法输入到 {agent}。请缩短后再发送。",
       "no_agent": "{agent} 没有在 Cowork 标签页中运行，所以 Cowork 无法在那里输入。",
-      "not_queued": "它已经离开队列。"
+      "not_queued": "它已经离开队列。",
+      "not_due": "它已经发送或已关闭。"
     },
     "failures": {
       "not_main_frame": "Cowork 只接受来自它自己窗口的这项操作。",
@@ -1545,15 +1581,27 @@
   "coordinator": {
     "afterStopped": "停止后",
     "contextFull": "卡住或上下文已满时",
+    "replaceReasons": {
+      "four_hours": "它已运行 4 小时或更久。",
+      "compacted": "它的上下文已满，已被压缩。",
+      "second_start": "再次启动时，发现此项目的协调员已在运行。",
+      "proposed": "协调员请求被替换。"
+    },
     "waitsOnYou": "协调员正在等待你的回复",
     "restartTitle": "从笔记重新启动协调员？",
-    "restartBody": "协调员已于 {time} 停止，并记录了当时的进度。重新启动后会从这份笔记继续。",
+    "restartBody": "协调员已于 {time} 停止。重新启动后会从它的最新笔记继续。",
+    "stoppedAt": "已于 {time} 停止",
     "replaceTitle": "替换协调员？",
     "replaceBody": "新协调员将从旧协调员的笔记开始工作，旧协调员随即结束。你的工作项不会改变。",
     "replace": "替换",
+    "keepThisOne": "保留这个",
     "openNote": "打开笔记",
+    "leaveStopped": "保持停止",
+    "reviewNote": "查看笔记",
     "writing": "正在等待协调员写好笔记并停止。",
     "actionFailed": "无法完成此操作。请查看最新卡片并重试。",
+    "rowFailed": "无法完成此操作。请重试。",
+    "noteChanged": "笔记已更改。请查看后重试。",
     "loading": "正在加载…",
     "loadFailed": "无法加载协调者。",
     "retry": "重试",
@@ -1946,6 +1994,9 @@
       "create_ticket": "工单已批准",
       "create_sub_issues": "子议题已批准",
       "update_issue": "更新已批准",
+      "dismiss": "已关闭",
+      "ask_again": "已再问一次",
+      "answer": "已答复",
       "allow_session": "在此任务中始终允许",
       "allow_reads": "已允许读取",
       "allow_folder": "已允许文件夹",

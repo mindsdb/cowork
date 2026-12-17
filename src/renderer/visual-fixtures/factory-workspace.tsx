@@ -22,7 +22,8 @@ import Sidebar from '../cowork/components/Sidebar';
 import { ToastProvider } from '../cowork/components/ui/Toast';
 import { WorkspaceModeSwitch, type WorkspaceMode } from '../cowork/components/WorkspaceModeSwitch';
 import { InboxSidebarSection, InboxSnapshotProvider, useFactoryInbox, useIgnoredEnvLines } from '../cowork/factory/inbox/FactoryInbox';
-import { agent, fourGroups, snapshot, workItem } from '../cowork/factory/inbox/inboxFixtures';
+import { agent, ask, fourGroups, snapshot, workItem } from '../cowork/factory/inbox/inboxFixtures';
+import type { InboxSnapshot } from '../cowork/factory/inbox/inboxModel';
 import { FactoryStartBox } from '../cowork/factory/start/FactoryStartBox';
 import {
   FactoryProjectSettingsProvider, useOpenFactoryProjectSettings, useOpenFactorySkill,
@@ -63,8 +64,8 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    groups, ?view=inbox the Inbox's list in the pane, ?before Cowork with
    Factory off the switch, ?draft a Start box draft with Feature picked,
    ?hosted the picks as they read signed in, ?ask=tab with ?items the open
-   ask left to its Terminal only, ?ask=still the same ask after Claude Code
-   kept asking in its Terminal past an Inbox allow, ?view=agents an empty
+   ask left to its Terminal only, ?ask=still the same ask while Claude Code's
+   prompt still shows past the Inbox's Allow once, which the ask keeps, ?view=agents an empty
    Agents view in the pane, ?agents=list the Agents list with R9-Agents' rows,
    ?agents=deleted D-Delete's rows, one of them with its records deleted,
    ?agents=steps the list by work item in the Normal style, with R9-Agents-
@@ -115,7 +116,12 @@ import type { FactorySideBarProps, FactoryView } from '../cowork/factory/workspa
    &sample=other in a second project, factory-sample.
    &kind= picks the box's kind, such as tests, which opens the Mode pill on
    Auto on Codex · MindsHub as the Mode board draws it, &mode= picks the pill's mode, and
-   &menu=mode opens the pill's menu. */
+   &menu=mode opens the pill's menu.
+   ?view=inbox&requests draws the Inbox's list with the coordinators'
+   requests: engineering's coordinator asks to run a command, offers its
+   Replace after four hours and asks a question, and auth's coordinator
+   stopped and offers its Restart from its note. &width= sets the pane's
+   width in px, such as 300 for the narrowest. */
 
 const params = new URLSearchParams(window.location.search);
 /* The kinds whose shipped rows run on Codex · MindsHub, as the Mode board's
@@ -270,13 +276,43 @@ if (coordinatorCase === 'queues') {
   plain.sessions = [...plain.sessions, agent(COORDINATOR_SESSION, null, { name: 'coord-auth', flow_agent: 'coordinator', project_id: project.id,
     harness: 'codex_tab', watch_level: 'telemetry', group: 'idle', state: 'idle' })];
 }
-const groups = folderNotice ? { ...plain, sessions: [...plain.sessions, agent('coord-1', null, {
+/* ?requests: one of each of the coordinators' requests, as the Inbox's list draws them. */
+const requestsCase = params.has('requests');
+const paneWidth = Number(params.get('width')) || null;
+const minutesBack = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+const REPLACE_PROPOSAL = { harness: 'claude_code' as const, effort: null, flow_agent: 'coordinator' as const, launch_mode: 'own_login' as const,
+  model: null, ultracode: false, start_line: '', replaces: 'coord-eng', proposed_by_session_id: null, proposed_by_name: null };
+/* auth's stopped coordinator and the note its Restart starts from, as GET coordinator answers. */
+const AUTH_STOPPED = { session_id: 'coord-auth', name: 'coord-auth', state: 'stopped', launched_at: minutesBack(300), launch_seq: 1, harness: 'claude_code' };
+const AUTH_RESTART = { ask_id: 'auth-restart', session_id: 'coord-auth', kind: 'coordinator_restart', stage: 'offer', stopped_at: minutesBack(21),
+  note: { page_id: 'auth-note', version: 3, markdown: 'Rotate the deploy key, then hand the CI secret to Build.', written_at: minutesBack(22),
+    writer_name: 'coord-auth', writer_kind: 'session', changed_since_stop: false } };
+function withRequests(sample: InboxSnapshot): InboxSnapshot {
+  return { ...sample, sessions: [...sample.sessions,
+    agent('coord-eng', null, { name: 'coord-engineering', flow_agent: 'coordinator', project_id: 'p1', group: 'needs_you', state: 'needs_you' }),
+    agent('coord-auth', null, { name: 'coord-auth', flow_agent: 'coordinator', project_id: 'p-auth', group: 'stopped', state: 'stopped' }),
+  ], open_asks: [...sample.open_asks,
+    ask('eng-permission', { session_id: 'coord-eng', agent_name: 'coord-engineering', harness: 'claude_code', opened_seq: 101, opened_at: minutesBack(4),
+      summary: 'Bash', grant: { type: 'command', command: 'npm run test -- --runInBand src/billing/import.test.ts', paths: [], hosts: [], arguments: [], patch: null, withheld: null, program: null, choices: [] } }),
+    ask('eng-replace', { kind: 'coordinator_replace', session_id: 'coord-eng', agent_name: 'coord-engineering', opened_seq: 102, opened_at: minutesBack(3),
+      summary: 'Replace the coordinator', proposal: { ...REPLACE_PROPOSAL, replace_reason: 'four_hours' } }),
+    ask('eng-question', { kind: 'question', source: 'mcp', expiry_effect: 'no_answer', harness: 'claude_code', session_id: 'coord-eng',
+      agent_name: 'coord-engineering', opened_seq: 103, opened_at: minutesBack(2), summary: 'Which comes first, the importer’s retry or the invoice export?',
+      questions: [{ text: 'Which comes first, the importer’s retry or the invoice export?', multi_select: false, is_other: true,
+        options: [{ label: 'The retry', description: null }, { label: 'The export', description: null }] }] }),
+    ask('auth-restart', { kind: 'coordinator_restart', project_id: 'p-auth', session_id: 'coord-auth', agent_name: 'coord-auth', opened_seq: 104,
+      opened_at: minutesBack(20), summary: 'Restart the coordinator' }),
+  ] };
+}
+const withCoordinators = requestsCase ? withRequests(plain) : plain;
+const groups = folderNotice ? { ...withCoordinators, sessions: [...withCoordinators.sessions, agent('coord-1', null, {
   name: 'coord-auth', flow_agent: 'coordinator', project_id: 'p-auth', group: 'idle', state: 'idle',
-})] } : plain;
+})] } : withCoordinators;
 const pages = navigation ? navigationPages : linear ? linearPages : todoBoard ? [...samplePages, ...todoPages] : samplePages;
 const state = askCase === 'tab' || askCase === 'still'
   ? { ...groups, open_asks: groups.open_asks.map(open => ({
     ...open, answerable_in: ['tab' as const], terminal_reason: askCase === 'still' ? 'still_asks' as const : null,
+    ...(askCase === 'still' && { sent_at: open.opened_at, decision: 'allow_once' }),
   })) }
   : groups;
 const answer = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
@@ -388,6 +424,9 @@ window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
         mode: AUTO_KINDS.has(kind) ? 'auto' : 'manual', ultracode: false, model: row?.model ?? null, effort: row?.effort ?? null },
       prefill_source: row ? 'kind_of_work_table' : 'harness_default',
     } satisfies StartPrefill);
+  }
+  if (requestsCase && path.endsWith(FACTORY_COORDINATOR_PATH) && url.searchParams.get('project_id') === 'p-auth') {
+    return answer({ project_id: 'p-auth', name: 'auth', replies: [], started: [], coordinator: AUTH_STOPPED, lifecycle: AUTH_RESTART });
   }
   if (coordinatorCase && path.endsWith(FACTORY_COORDINATOR_PATH)) {
     /* &coordinator=none: the project has no coordinator running. */
@@ -656,7 +695,7 @@ function Fixture() {
         onToggleCollapsed={() => {}}
         onOpenSearch={() => {}}
       />
-      <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+      <main style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', ...(paneWidth && { flex: 'none', width: paneWidth }) }} data-shot="pane">
         {workspace === 'factory' && (
           <FactoryWorkspace panes={panes} describeRoute={items.describe}
             renderRoute={(shown, context) => <FactoryViewContent route={shown} context={context} inbox={inbox} keysActive

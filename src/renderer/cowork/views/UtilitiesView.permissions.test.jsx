@@ -420,9 +420,11 @@ it('answers an outside edit in its own Memories slot with no work item, and keep
   expect(await screen.findByRole('heading', { name: 'Your rules changed outside Cowork' })).toBeVisible();
   expect(screen.getAllByRole('button', { name: 'Keep' })).toHaveLength(1);
   fireEvent.click(screen.getByRole('button', { name: /Lessons/ }));
-  expect(screen.queryByRole('button', { name: 'Keep' })).toBeNull();
+  // The slot switch renders after the click, not inside it; on a loaded CI
+  // runner the Rules card can still be on screen for the next assertion.
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Keep' })).toBeNull());
   fireEvent.click(screen.getAllByRole('button', { name: /Rules/ })[0]);
-  fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Keep' }));
   expect(inbox.answer).toHaveBeenCalledWith('outside-1', { decision: 'keep', external_version_id: '2' });
   view.rerender(<UtilitiesView kind="memory" factoryInbox={{ ...inbox, asks: [] }} />);
   expect(screen.queryByRole('button', { name: 'Keep' })).toBeNull();

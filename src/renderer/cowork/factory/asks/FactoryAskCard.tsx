@@ -12,18 +12,18 @@ import { useOpenFactoryProjectKinds } from '../projectSettings/FactoryProjectSet
 import { DecisionTray } from '../../code/DecisionTray';
 import { effortLabel } from '../../code/reasoning';
 import { ActionBar, shortcutHint, type ActionBarProps } from '../../components/ui/ActionBar';
-import { MarkdownContent } from '../../components/markdown/MarkdownContent';
 import Button from '../../components/ui/Button';
+import { Tooltip } from '../../components/ui/Tooltip';
 import { Textarea } from '../../components/ui/Input';
 import { usesMacShortcuts } from '../../lib/shortcutLabel';
-import { oneLineText, textUnderOneLine } from '../../../../shared/factory-one-line';
+import { oneLineText } from '../../../../shared/factory-one-line';
 import {
   FINAL_HANDOFF_WITHDRAWAL, LIBRARY_MAX_BODY_BYTES, LINEAR_ANSWER_REFUSALS, LINEAR_DECISIONS, LINEAR_DESCRIPTION_MAX_CHARS, LINEAR_TITLE_MAX_CHARS,
   PLAN_NOTE_MAX_CHARS, PLAN_RESTART_UNAVAILABLE, type WorkItemMode,
 } from '../../../../shared/factory-contract';
 import {
   agentProposal, answerableNow, ASK_REOPEN_REASONS, askProjectionKey, hasOpeningSequence, isAgentQuestion, isAntonAsk, isDraftPrAsk, isEngineAsk,
-  isHookPlan, isHookQuestion, isPageQuestion, LASTING_ALLOWS, optionValue, takesTypedAnswer, type AskAnswer, type AskOption, type AutoStartHold, type FactoryAsk, type PlanAnswer,
+  isHookPlan, isHookQuestion, isPageQuestion, LASTING_ALLOWS, optionValue, takesTypedAnswer, type AskAnswer, type AutoStartHold, type FactoryAsk, type PlanAnswer,
   type QuestionReply, type RuleItem,
 } from './types';
 import { LinearTicketForm, LinearWritePreview } from './LinearWritePreview';
@@ -45,6 +45,8 @@ import {
 } from './AskRow';
 import { PlanBox, PlanLineWait, planFirstLine, PlanPickRows, planRestartLine, UntypedNoteAlert } from './PlanAsk';
 import { ScrollBox } from './ScrollBox';
+import { AskText, LegendText, OptionText, optionNaming } from './AskText';
+import { KeptAskCard } from './KeptAskCard';
 import { useAskDraft, useLinearTicketDraft, usePlanRowsDraft } from './askDrafts';
 import { openingPlanRows, planRestart } from './planRestart';
 import { openFactoryAgentPage } from '../agent/agentPage';
@@ -191,6 +193,13 @@ const withdrawalLabels = new Map([
      covers the conversation the plan was reported in (cowork-server's
      withdraw_hosted_plan_on_conversation_change, cowork/factory/handoffs.py). */
   ['Conversation changed', 'conversationChanged'],
+  /* The tab's MCP client canceled a draft PR or Linear call while its card
+     was open, as the user's Esc does (REQUEST_CANCELED in cowork-server's
+     cowork/factory/ask_broker.py). */
+  ['Request canceled', 'requestCanceled'],
+  /* Dismiss closed a kept card whose line was already queued
+     (DISMISSED_WHILE_SENT in cowork-server's cowork/factory/ask_broker.py). */
+  ['Dismissed', 'dismissed'],
   /* The sidecar closes a flow's last agent's hand-off as it records it, so
      its closing note asks nothing and waits only in History. */
   [FINAL_HANDOFF_WITHDRAWAL, 'workDone'],
@@ -330,7 +339,9 @@ function stateLabel(ask: FactoryAsk, tabOnly: boolean, elapsed: boolean) {
      did not move on without them. */
   if (ask.state === 'answered_in_tab' && isAntonAsk(ask)) return 'answeredInChat';
   if (ask.state === 'open') {
-    if (ask.sent_at) return 'sent';
+    /* An ask whose prompt still shows after its Allow keeps `sent_at`, and it
+       waits on the user in the Terminal. */
+    if (ask.sent_at && ask.terminal_reason !== 'still_asks') return 'sent';
     if (tabOnly && (isEngineAsk(ask) || isAntonAsk(ask))) return 'onAgentPage';
     /* A hook's draft PR or Linear ask: the Terminal's allow only lets the
        call reach the tool, which then takes the ask over and waits for the
@@ -353,6 +364,8 @@ const HISTORY_DECISIONS: Readonly<Record<string, AnswerTone>> = {
   rerun: 'held', approve_review_edits: 'go', keep: 'go', revert: 'refused', end_agent: 'refused', keep_running: 'held',
   save: 'go', edit: 'go', drop: 'refused',
   create_ticket: 'go', create_sub_issues: 'go', update_issue: 'go',
+  /* A kept card's: Dismiss, and the line Ask again or Answer typed. */
+  dismiss: 'refused', ask_again: 'held', answer: 'go',
 };
 export type AnswerTone = 'go' | 'held' | 'refused' | 'neutral';
 
@@ -451,45 +464,10 @@ function commandFirstLine(command: string): [line: string, more: boolean] {
   return [line, rest.length > 0];
 }
 
-/* An option's label, with the Codex engine's description of it on a second
-   line. The control takes its accessible name from the label alone
-   (optionNaming), and the description becomes its accessible description. */
-function OptionText({ id, option, suggested }: { id: string; option: AskOption; suggested: boolean }) {
-  const { t } = useTranslation('factory');
-  return <span className="factory-ask__option">
-    {suggested
-      ? <span><span id={id}>{option.label}</span><span id={id + '-suggested'} className="factory-start__suggested">{t('startBox.suggested')}</span></span>
-      : <span id={id}>{option.label}</span>}
-    {option.description && <small id={id + '-description'}>{option.description}</small>}
-  </span>;
-}
-
-/* The control's accessible name is the option's label alone; the Suggested
-   tag the agent's question put on it and the option's description describe it. */
-function optionNaming(id: string, option: AskOption, suggested: boolean) {
-  const described = [suggested && id + '-suggested', option.description && id + '-description'].filter(Boolean).join(' ');
-  return { 'aria-labelledby': id, 'aria-describedby': described || undefined };
-}
-
 /* Whether `text` holds more than `max` code points, as the sidecar's models
    count them. */
 function overLimit(text: string, max: number): boolean {
   return text.length > max && Array.from(text).length > max;
-}
-
-/* A hand-off's, a plan's or a question's text as Markdown, with its line
-   breaks as written: in a row's Details, in History's, and on the card under
-   the one line of a hand-off or a question. Sign off adds a hand-off's text to
-   the work item's description as written, so the words Markdown would hide
-   show as text (MarkdownContent's asWritten): raw HTML, link definitions,
-   footnotes, images, link targets and titles, code fence labels, every table
-   cell and formulas as text. A code line past the box's edge is marked.
-   `headingShift` moves the text's headings under the view's own: 3 on the
-   card, under its h3 question, and 1 in a Details popup, under its h2
-   title. */
-function AskText({ text, headingShift }: { text: string; headingShift: number }) {
-  return <MarkdownContent text={text} softBreaks neutralizeLoopback enableForms={false} enableCharts={false}
-    asWritten codeOverflowCue headingShift={headingShift} />;
 }
 
 /* A card's link to its whole summary or question in a popup, as a row's
@@ -546,13 +524,6 @@ function DetailsQuestion({ headings, id }: { headings: AskHeadings; id?: string 
   </>;
 }
 
-/* The text under the legend of one question in a set, as the card draws it
-   under its own heading. Null when the legend says all of it. */
-function LegendText({ text }: { text: string }) {
-  const under = textUnderOneLine(text);
-  return under && <div className="factory-ask-details__text"><AskText text={under} headingShift={3} /></div>;
-}
-
 /* The input added to a Claude Code plan as Approve plan and Keep planning
    send it, and whether it runs past the sidecar's bound. */
 interface PlanInput {
@@ -586,7 +557,19 @@ function AutoStartHoldLine({ reason, agent, kind, projectId }: {
 /* The most choices a Claude Code agent's own question offers on its row. */
 const ROW_CHOICES_MAX = 4;
 
-export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAnswer, onOpenTerminal, onOpenAgent = openFactoryAgentPage, inAgentView = false, onShowEarlierAsk, onOpenPage, onStarted, onOutcome, announce = true, recovery, models, modelMeta, terminalBelow = false,
+/** An ask's card, row or History line. A kept card (`kept_ask`) draws
+ * with KeptAskCard while it shows as a card or a row, with its line's
+ * state in History's words once it closes; History draws it as any other
+ * ask. */
+export function FactoryAskCard(props: AskCardProps) {
+  const { t } = useTranslation('factory');
+  const { ask, layout = 'card' } = props;
+  if (ask.kind !== 'kept_ask' || layout === 'history') return <LiveAskCard {...props} />;
+  return <KeptAskCard ask={ask} agent={props.agent} workItem={props.workItem} onAnswer={props.onAnswer} onErrorChange={props.onErrorChange}
+    layout={layout} closedLine={ask.state === 'open' ? null : historyAnswer(ask, t).text} />;
+}
+
+function LiveAskCard({ ask, route, agent, agentRow, workItem, workItemMode, onAnswer, onOpenTerminal, onOpenAgent = openFactoryAgentPage, inAgentView = false, onShowEarlierAsk, onOpenPage, onStarted, onOutcome, announce = true, recovery, models, modelMeta, terminalBelow = false,
   layout = 'card', keptError = null, keptNote, onErrorChange }: AskCardProps) {
   const { t } = useTranslation('factory');
   const row = layout === 'row';
@@ -1553,7 +1536,8 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
        buttons what the card says under the question: why its answers are
        off behind an earlier ask, with a link to that ask's row, else that a
        Codex tab may run the command outside its sandbox. The note gives way
-       before the line does (ask-cards.css) and shows whole on hover, and the
+       before the line does (ask-cards.css) and shows whole in the app's hint
+       on hover, which opens beside it, and the
        buttons point at it. */
     const rowNoteText = errorMessage === null && !startOff && status === 'open'
       ? (queued ? earlierAskFirst : outsideSandbox ? t('asks.codexOutsideSandbox') : null) : null;
@@ -1574,9 +1558,9 @@ export function FactoryAskCard({ ask, route, agent, agentRow, workItem, workItem
        do, shows in place of a Claude Code plan's input state. */
     const rowNote = errorMessage !== null ? null : startOff ? <StartOffNote />
       : status !== 'open' ? <span className="factory-ask-row__state">{t('asks.states.' + status)}</span>
-      : rowNoteText ? (queued && onShowEarlierAsk
-        ? <button type="button" id={rowNoteId} className="factory-ask-row__note" title={rowNoteText} onClick={onShowEarlierAsk}>{rowNoteText}</button>
-        : <span id={rowNoteId} className="factory-ask-row__note" title={rowNoteText}>{rowNoteText}</span>) : planInputState;
+      : rowNoteText ? <Tooltip content={rowNoteText} side="top" align="start" className="break-words">{queued && onShowEarlierAsk
+        ? <button type="button" id={rowNoteId} className="factory-ask-row__note" onClick={onShowEarlierAsk}>{rowNoteText}</button>
+        : <span id={rowNoteId} className="factory-ask-row__note">{rowNoteText}</span>}</Tooltip> : planInputState;
     /* ⌘↵ presses the row's Start or primary. A Claude Code agent's plan
        takes the platform's chord, as its Details does. */
     function rowKey(event: KeyboardEvent<HTMLDivElement>) {

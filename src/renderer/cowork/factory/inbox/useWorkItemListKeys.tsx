@@ -9,26 +9,39 @@ import type { WorkItem } from '../workItems';
 import { canMoveWorkItem, canRemindWorkItem, type InboxEntry } from './inboxModel';
 
 const ROW = '[data-work-item-id]';
+/* A row J and K reach that is no work item's, as a coordinator's request in the Inbox's list. */
+const STOP = ROW + ', [data-list-stop]';
 const LIST = '[data-work-item-list]';
 const LIST_FOCUS = '[data-work-item-list-focus]';
 const UPDATES = '[data-work-item-updates]';
 
+/* A row's id among the stops: its work item's, or its own stop's. */
+function stopOf(row: HTMLElement | null): string | undefined {
+  return row?.dataset.workItemId ?? row?.dataset.listStop;
+}
+
 function findRow(container: HTMLElement, id: string) {
-  return Array.from(container.querySelectorAll<HTMLElement>(ROW)).find(row => row.dataset.workItemId === id);
+  return Array.from(container.querySelectorAll<HTMLElement>(STOP)).find(row => stopOf(row) === id);
 }
 
 export interface WorkItemListKeysOptions {
   /* False for a list that only moves and opens, as the side bar does: ⌘-click and
      Shift-click act as plain clicks, ⇧J does nothing, and ⌘A is taken without selecting. */
   select?: boolean;
+  /* The rows J and K move through, in screen order, when the list holds rows
+     that are no work item's (data-list-stop), as the Inbox's list holds the
+     coordinators' requests. Those rows take J and K alone: they never select,
+     open or close. By default, the entries' work items. */
+  stops?: readonly string[];
 }
 
 /* `open` opens a row's work item with its type, so a to-do opens as a to-do
    even after it leaves the Inbox. */
 export function useWorkItemListKeys(entries: readonly InboxEntry[], open: (id: string, itemType?: WorkItem['item_type']) => void,
-  { select = true }: WorkItemListKeysOptions = {}) {
+  { select = true, stops }: WorkItemListKeysOptions = {}) {
   const actions = useWorkItemActions();
   const ids = entries.map(entry => entry.item.id);
+  const order = stops ?? ids;
   const [selection, setSelection] = useState<ReadonlySet<string>>(() => new Set());
   const anchor = useRef<string | null>(null);
   const selectedIds = selectedAmong(selection, ids);
@@ -44,7 +57,7 @@ export function useWorkItemListKeys(entries: readonly InboxEntry[], open: (id: s
   // also leave focus on the body. Return it to the same item if it still exists.
   useLayoutEffect(() => {
     if (anchor.current && !ids.includes(anchor.current)) anchor.current = null;
-    if (cursor.current && !ids.includes(cursor.current)) cursor.current = null;
+    if (cursor.current && !order.includes(cursor.current)) cursor.current = null;
     if (focusOwner.current && !focusOwner.current.isConnected && document.activeElement === document.body) {
       const list = listRef.current;
       if (list) {
@@ -80,8 +93,8 @@ export function useWorkItemListKeys(entries: readonly InboxEntry[], open: (id: s
       focusOwner.current = null;
       return;
     }
-    const row = target.closest<HTMLElement>(ROW);
-    if (row?.dataset.workItemId) cursor.current = row.dataset.workItemId;
+    const stop = stopOf(target.closest<HTMLElement>(STOP));
+    if (stop) cursor.current = stop;
     focusOwner.current = target;
     if (cursor.current && !event.currentTarget.contains(event.relatedTarget as Node | null) &&
         (target === event.currentTarget || target.matches(LIST_FOCUS))) {
@@ -153,14 +166,15 @@ export function useWorkItemListKeys(entries: readonly InboxEntry[], open: (id: s
     const plainMove = !event.shiftKey && !event.metaKey && (key === 'j' || key === 'k');
     if (!(target instanceof Element) || !event.currentTarget.contains(target) || event.altKey || event.ctrlKey ||
       !acceptsFactoryShortcut(event.nativeEvent, plainMove)) return;
-    const row = target.closest<HTMLElement>(ROW);
-    const id = row?.dataset.workItemId;
+    const id = target.closest<HTMLElement>(ROW)?.dataset.workItemId;
     const fromRow = id !== undefined && ids.includes(id);
+    const stop = stopOf(target.closest<HTMLElement>(STOP));
+    const fromStop = stop !== undefined && order.includes(stop);
     const onList = target === event.currentTarget || target.matches(LIST_FOCUS);
     // Leave Enter and all other control keys to tabs, menus, and toolbar buttons.
     // Selection shortcuts also work from the select-all checkbox and bulk bar.
     const selectionControl = target.closest('[data-work-item-selection]');
-    if (!fromRow && !onList && !selectionControl) return;
+    if (!fromRow && !fromStop && !onList && !selectionControl) return;
 
     function take() {
       event.preventDefault();
@@ -175,13 +189,15 @@ export function useWorkItemListKeys(entries: readonly InboxEntry[], open: (id: s
       return;
     }
     if (key === 'j' || (key === 'k' && !event.shiftKey)) {
-      if (!entries.length || (event.shiftKey && !select)) return;
+      /* ⇧J extends the selection, so it moves through the work items alone. */
+      const path = event.shiftKey ? ids : order;
+      if (!path.length || (event.shiftKey && !select)) return;
       take();
-      const currentId = id ?? cursor.current;
-      const current = currentId ? ids.indexOf(currentId) : -1;
-      const next = current < 0 ? (key === 'j' ? 0 : ids.length - 1)
-        : Math.max(0, Math.min(ids.length - 1, current + (key === 'j' ? 1 : -1)));
-      const nextId = ids[next];
+      const currentId = (event.shiftKey ? id : stop) ?? cursor.current;
+      const current = currentId ? path.indexOf(currentId) : -1;
+      const next = current < 0 ? (key === 'j' ? 0 : path.length - 1)
+        : Math.max(0, Math.min(path.length - 1, current + (key === 'j' ? 1 : -1)));
+      const nextId = path[next];
       if (event.shiftKey) {
         const startId = currentId ?? nextId;
         anchor.current ??= startId;

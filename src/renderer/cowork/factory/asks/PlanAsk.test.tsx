@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { PLAN_NOTE_MAX_CHARS, PLAN_RESTART_UNAVAILABLE, type FlowAgent } from '../../../../shared/factory-contract';
@@ -74,7 +74,13 @@ describe('the estimate on a plan ask', () => {
       summary: 'Retry the sync job', handoff: { kind: 'plan', flow_agent: 'build', report_written: true } };
     render(cards([{ ...card, estimate_text: revised }], { layout: 'rows' }));
     const estimate = 'Estimate: ' + revised;
-    expect(within(askRow(/^Plan /)).getByText(estimate)).toBeVisible();
+    const description = within(askRow(/^Plan /)).getByText(estimate);
+    expect(description).toBeVisible();
+    /* Hover shows it whole in the app's own hint beside it, and no native title, which macOS may draw at the window's corner. */
+    expect(description).not.toHaveAttribute('title');
+    await userEvent.hover(description);
+    await waitFor(() => expect(screen.getAllByText(estimate).filter(hint => hint.closest('[data-side]'))).toHaveLength(1));
+    await userEvent.unhover(description);
     expect((await openDetails()).getByText(estimate)).toBeVisible();
   });
 

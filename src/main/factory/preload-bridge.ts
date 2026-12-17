@@ -172,6 +172,7 @@ export function factorySendQueueBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 
     deliverSignOff: (sessionId, askId) => ipc.invoke(IPC.FACTORY_SEND_TYPE, { sessionId, askId, box: 'sign_off_delivery' }),
     deliverPlanLine: (sessionId, askId, line) => ipc.invoke(IPC.FACTORY_SEND_TYPE, { sessionId, askId, line, box: 'plan_delivery' }),
     askCoordinator: (sessionId, box, workItemId) => ipc.invoke(IPC.FACTORY_SEND_TYPE, { sessionId, workItemId, box }),
+    answerKept: (sessionId, askId, kept) => ipc.invoke(IPC.FACTORY_SEND_TYPE, { sessionId, askId, kept, box: 'kept_ask' }),
     type: (request) => ipc.invoke(IPC.FACTORY_SEND_TYPE, request),
     act: (action) => ipc.invoke(IPC.FACTORY_SEND_QUEUE_ACT, action),
     snapshot: () => ipc.invoke(IPC.FACTORY_SEND_QUEUE_SNAPSHOT),

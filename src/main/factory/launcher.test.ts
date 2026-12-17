@@ -397,6 +397,7 @@ function harness(options: HarnessOptions = {}): Harness {
     emit: (event) => { events.push(event); },
     startTimeoutMs: 20,
     claudeExitWaitMs: 20,
+    wallNow: () => Date.parse(HUNG_UP_AT),
     ...options.overrides,
   };
   (state as { deps: FactoryLauncherDeps }).deps = deps;
@@ -404,6 +405,8 @@ function harness(options: HarnessOptions = {}): Harness {
 }
 
 const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
+/* The machine's clock when a quit hangs an agent up, as the harness's `wallNow` reads it. */
+const HUNG_UP_AT = '2026-12-16T19:30:00.000Z';
 /* The line a held plan's go carries, which is the sidecar's to word. */
 const GO_LINE = 'Your plan is approved. Go on to Code.';
 
@@ -2705,9 +2708,27 @@ describe('a running agent', () => {
     expect(host.stops).toBe(1);
     host.post({ type: 'exit', exitCode: 129 });
     await vi.waitFor(() => expect(h.client.hostedTabExit).toHaveBeenCalled());
-    expect(h.client.hostedTabExit).toHaveBeenCalledWith(SESSION, { quitting: true, exit_code: null, pid: 4242 }, 41);
+    expect(h.client.hostedTabExit).toHaveBeenCalledWith(SESSION, { quitting: true, exit_code: null, pid: 4242, hung_up_at: HUNG_UP_AT }, 41);
     expect(h.client.revokeTokens).toHaveBeenCalledWith(SESSION, 41);
     expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
+  });
+
+  it("stamps a quit's receipt from the machine's clock before it hangs the agent up, and an exit with no quit not at all", async () => {
+    const stopsAtStamp: number[] = [];
+    const { h, launcher, host } = await running({ overrides: {
+      now: () => 5,
+      wallNow: () => { stopsAtStamp.push(h.hosts[0].stops); return Date.parse(HUNG_UP_AT); },
+    } });
+    h.quitting = true;
+    await launcher.stopAll();
+    expect(stopsAtStamp).toEqual([0]);
+    expect(host.stops).toBe(1);
+    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, expect.objectContaining({ hung_up_at: HUNG_UP_AT }), 41);
+
+    const alone = await running();
+    alone.host.post({ type: 'exit', exitCode: 1 });
+    await vi.waitFor(() => expect(alone.h.client.hostedTabExit).toHaveBeenCalled());
+    expect(alone.h.client.hostedTabExit.mock.calls[0][1]).not.toHaveProperty('hung_up_at');
   });
 
   it('registers the running agents again with a sidecar that just started', async () => {
@@ -4514,12 +4535,13 @@ describe('a stop that keeps the rows', () => {
     await launcher.stopAll({ keepRows: true });
     expect(h.hosts[0].stops).toBe(1);
     expect(h.hosts[0].hangUps).toBe(0);
-    expect(h.client.hostedTabExit).toHaveBeenCalledWith(SESSION, { quitting: true, exit_code: null, pid: 4242 }, 41);
+    expect(h.client.hostedTabExit).toHaveBeenCalledWith(SESSION, { quitting: true, exit_code: null, pid: 4242, hung_up_at: HUNG_UP_AT }, 41);
     expect(h.client.revokeTokens).toHaveBeenCalledWith(SESSION, 41);
     expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
     expect(h.events.at(-1)).toEqual({ type: 'exit', sessionId: SESSION, exitCode: null, resumable: false });
+    /* The saved receipt keeps the hang-up's time for the next start to send. */
     expect(records).toEqual([{ scope: 'account:org', sessionId: SESSION, operation: {
-      kind: 'row', seq: 41, spawn: null, visible: null, exit: { quitting: true, exit_code: null, pid: 4242 },
+      kind: 'row', seq: 41, spawn: null, visible: null, exit: { quitting: true, exit_code: null, pid: 4242, hung_up_at: HUNG_UP_AT },
     } }]);
     expect(h.quitting).toBe(false);
     expect((await launcher.launch('ask_2')).ok).toBe(true);
@@ -4539,7 +4561,7 @@ describe('a stop that keeps the rows', () => {
     h.hosts[0].post({ type: 'started', pid: 4242 });
     await stopping;
     await relaunching;
-    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null, pid: 4242 }, 42);
+    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null, pid: 4242, hung_up_at: HUNG_UP_AT }, 42);
     expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
     expect(h.hosts[0].stops).toBe(1);
   });
@@ -4553,7 +4575,7 @@ describe('a stop that keeps the rows', () => {
     h.hosts[0].post({ type: 'started', pid: 4242 });
     await stopping;
     await launching;
-    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null, pid: 4242 }, 41);
+    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null, pid: 4242, hung_up_at: HUNG_UP_AT }, 41);
     expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
   });
 
@@ -4827,7 +4849,7 @@ describe('End agent on a launch that has no confirmed tab yet', () => {
     await launcher.stopAll();
     expect(h.hosts[0].stops).toBe(1);
     expect(h.client.putHostedTab).toHaveBeenCalledTimes(2);
-    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null, pid: 4242 }, 41);
+    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null, pid: 4242, hung_up_at: HUNG_UP_AT }, 41);
     expect(h.deps.releaseWorktrees).toHaveBeenCalledWith(SESSION, 41);
     expect(h.client.launchFailed).not.toHaveBeenCalled();
     expect(records).toEqual([{ scope: 'account:org', sessionId: SESSION, operation: { kind: 'release', seq: 41 } }]);
@@ -5141,7 +5163,7 @@ describe('hosted launch reconciliation', () => {
     expect(restarted.client.hostedTabExit).not.toHaveBeenCalled();
     scope = 'old';
     await second.reregisterTokens();
-    expect(restarted.client.hostedTabExit).toHaveBeenCalledWith(SESSION, { quitting: true, exit_code: null, pid: 4242 }, 41);
+    expect(restarted.client.hostedTabExit).toHaveBeenCalledWith(SESSION, { quitting: true, exit_code: null, pid: 4242, hung_up_at: HUNG_UP_AT }, 41);
     expect(restarted.client.revokeTokens).toHaveBeenCalledWith(SESSION, 41);
     expect(restarted.hosts).toEqual([]);
     expect(restarted.deps.releaseWorktrees).not.toHaveBeenCalled();
@@ -7640,7 +7662,7 @@ describe('a Codex tab', () => {
     h.quitting = true;
     await launcher.stopAll();
     h.hosts[0].post({ type: 'exit', exitCode: 129 });
-    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null, pid: 4242 }, 42);
+    expect(h.client.hostedTabExit).toHaveBeenCalledExactlyOnceWith(SESSION, { quitting: true, exit_code: null, pid: 4242, hung_up_at: HUNG_UP_AT }, 42);
     expect(h.deps.releaseWorktrees).not.toHaveBeenCalled();
     /* The next start, with Codex now trusting the hooks. */
     h.quitting = false;

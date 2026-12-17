@@ -184,11 +184,18 @@ export function isFactoryNotificationEvent(value: unknown): value is FactoryNoti
     && (value.partial_fields === undefined || (Array.isArray(value.partial_fields) && value.partial_fields.every(field => typeof field === 'string')));
 }
 
+/* The open asks the Dock's badge counts. A kept card (`kept_ask`) counts,
+   since it waits on the user, though the notifier shows no banner for it
+   (FactoryAskNotifier, src/main/factory/ask-notifier.ts). */
 const countedKinds = new Set([
-  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'work_item_change', ...COORDINATOR_LIFECYCLE_KINDS,
+  'permission', 'question', 'plan_review', 'next_agent', 'sign_off', 'reaches_people', 'work_item_change', 'kept_ask',
+  ...COORDINATOR_LIFECYCLE_KINDS,
 ]);
 
-type CountableAsk = Pick<NotificationAsk, 'ask_id' | 'kind' | 'state' | 'work_item_id' | 'coordinator_writing'>;
+type CountableAsk = Pick<NotificationAsk, 'ask_id' | 'kind' | 'state' | 'work_item_id' | 'session_id' | 'coordinator_writing'>;
+
+/** The snapshot's session row as the count reads it: which work item its agent works on. */
+type AskSession = Pick<NotificationSession, 'session_id' | 'work_item_id'>;
 
 /** A coordinator's restart or replace card that waits on the user. The
  * Inbox makes a project group for each, so only these belong here. */
@@ -197,21 +204,37 @@ export function isActionableCoordinatorAsk(ask: CountableAsk): boolean {
 }
 
 /** The coordinator's change card while it waits on the user. It blocks no
- * agent, so the coordinator's own state never reads Needs you for it, and the
- * Inbox makes no row for it. */
+ * agent, so the coordinator's own state never reads Needs you for it. */
 export function isWaitingChangeCard(ask: CountableAsk): boolean {
   return ask.kind === 'work_item_change' && countsAsOpenFactoryAsk(ask);
 }
 
-/** Whether an open ask lights the coordinator's own marks: the side bar's
- * Coordinator row, and a notification's landing on the coordinator's chat,
- * where both kinds of card show. */
+/** Whether a notification for this ask lands on the coordinator's chat, where
+ * both kinds of card show. The side bar's Coordinator row reads more than
+ * these (waitingCoordinatorProject in the renderer's workspace/counts.ts). */
 export function lightsCoordinator(ask: CountableAsk): boolean {
   return isActionableCoordinatorAsk(ask) || isWaitingChangeCard(ask);
 }
 
+function waitsOnUser(ask: CountableAsk): boolean {
+  return (ask.state === undefined || ask.state === 'open') && !ask.coordinator_writing;
+}
+
+/** Whether an open ask is of a kind that posts a banner, which the Dock and
+ * the Inbox count whoever opened it. */
 export function countsAsOpenFactoryAsk(ask: CountableAsk): boolean {
-  return (ask.state === undefined || ask.state === 'open') && countedKinds.has(ask.kind) && !ask.coordinator_writing;
+  return waitsOnUser(ask) && countedKinds.has(ask.kind);
+}
+
+/** Whether an open ask is a coordinator's request: one that no work item
+ * owns, by the ask or by the agent that opened it, so no work item's row
+ * carries it. It takes the counted kinds and a coordinator's own request to
+ * end. The Inbox's list and countOpenFactoryAsks both read it here, so each
+ * request the count holds has its entry. A proposed rule and an outside edit
+ * stay out of both. */
+export function isCoordinatorRequest(ask: CountableAsk, sessions: readonly AskSession[]): boolean {
+  return waitsOnUser(ask) && (countedKinds.has(ask.kind) || ask.kind === 'session_close') && !ask.work_item_id
+    && !sessions.some(session => session.session_id === ask.session_id && session.work_item_id);
 }
 
 /** Whether the work item is reminded later at `now`: its reminder still lies
@@ -238,14 +261,15 @@ export function waitsWithReminder(ask: Pick<NotificationAsk, 'work_item_id'>, re
 }
 
 /** The Dock and the renderer count each open card once, including a coordinator's
- * proposal with any number of changes. Starting a coordinator is a UI action. An
+ * proposal with any number of changes and its own request to end. A work item
+ * agent's request to end doesn't count. Starting a coordinator is a UI action. An
  * ask on a work item reminded later counts once the item comes back; a new ask
  * brings it back at once, since the sidecar's `mark_new` (cowork-server's
  * cowork/factory/inbox_new.py) then clears the reminder. */
-export function countOpenFactoryAsks(asks: Iterable<CountableAsk>, reminded: ReadonlySet<string> = new Set()): number {
+export function countOpenFactoryAsks(asks: Iterable<CountableAsk>, sessions: readonly AskSession[], reminded: ReadonlySet<string> = new Set()): number {
   const ids = new Set<string>();
   for (const ask of asks) {
-    if (countsAsOpenFactoryAsk(ask) && !waitsWithReminder(ask, reminded)) ids.add(ask.ask_id);
+    if ((countsAsOpenFactoryAsk(ask) || isCoordinatorRequest(ask, sessions)) && !waitsWithReminder(ask, reminded)) ids.add(ask.ask_id);
   }
   return ids.size;
 }
