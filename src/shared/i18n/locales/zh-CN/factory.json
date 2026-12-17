@@ -828,6 +828,7 @@
         "unwritable": "Cowork 无法在此文件夹中保存文件。请检查 Cowork 是否有写入权限且磁盘有可用空间，或选择其他文件夹。",
         "tooManyEntries": "此文件夹中有超过 {limit, number} 个文件和文件夹。请选择更小的文件夹，例如某个项目的笔记。",
         "pageFileUnkept": "Cowork 无法读取较早页面的文件 {path}，因此无法将其复制到这里。请在资料库中打开该页面，然后重试。",
+        "projectPagesChanged": "此对话框打开期间，{path} 已更改。请检查文件后再次保存。",
         "imagesReadOnly": "Cowork 无法将项目中粘贴的图片复制到此文件夹的 images 文件夹中。请检查 Cowork 是否有权写入它，或选择其他文件夹。",
         "imagesLink": "此文件夹的 images 文件夹是一个链接，Cowork 会将项目中粘贴的图片复制到那里。请用文件夹替换该链接，或选择其他文件夹。",
         "imagesNotAFolder": "此文件夹中有一个名为 images 的文件，Cowork 会将项目中粘贴的图片复制到该位置。请移动该文件或选择其他文件夹。",

@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH } from '../../../../shared/factory-contract';
+import {
+  FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH,
+} from '../../../../shared/factory-contract';
 
 vi.mock('../../../platform/host', async (original) => ({
   ...await original<typeof import('../../../platform/host')>(),
@@ -9,13 +11,13 @@ vi.mock('../../../platform/host', async (original) => ({
 
 import { MalformedBody } from '../health/parseHelpers';
 import {
-  LibraryFolderError, libraryFolderFailure, lookForNewFiles, parseLibraryFolder, parseLibraryFolderListing, parseRefusal,
-  readLibraryFolder, saveLibraryFolder, shortPagePath,
+  LibraryFolderError, libraryFolderFailure, lookForNewFiles, parseLibraryFolder, parseLibraryFolderListing,
+  parseLibraryFolderPlan, parseRefusal, planLibraryFolder, readLibraryFolder, saveLibraryFolder, shortPagePath,
 } from './libraryFolder';
 
 const SETTING = {
   project_id: 'alpha', folder: '/Users/me/notes', saved_at: '2026-12-09T20:00:00Z',
-  listed_at: '2026-12-09T20:00:01Z', over_limit_at: null, over_limit: null, file_limit: 10_000, entry_limit: 200_000,
+  listed_at: '2026-12-09T20:00:01Z', over_limit_at: null, over_limit: null, file_limit: 10_000, entry_limit: 200_000, project_page_files: [],
 };
 const COUNTS = { unlisted_files: 0, unread_folders: 0 };
 const OVER_LIMIT_AT = '2026-12-09T21:00:00Z';
@@ -86,9 +88,43 @@ describe("the Library folder's answers", () => {
     ['an unknown over-limit kind', { ...SETTING, over_limit_at: OVER_LIMIT_AT, over_limit: 'files' }],
     ['an over-limit time without its kind', { ...SETTING, over_limit_at: OVER_LIMIT_AT }],
     ['an over-limit kind without its time', { ...SETTING, over_limit: 'entries' }],
+    ['no project page files', { ...SETTING, project_page_files: undefined }],
+    ['a project page file of an unknown kind', { ...SETTING, project_page_files: [{ path: 'notes.md', kind: 'source' }] }],
+    ['two project page files of one kind',
+      { ...SETTING, project_page_files: [{ path: 'log.md', kind: 'log' }, { path: 'LOG.md', kind: 'log' }] }],
+    ['project page files out of kind order',
+      { ...SETTING, project_page_files: [{ path: 'log.md', kind: 'log' }, { path: 'README.md', kind: 'readme' }] }],
     ['a list', [SETTING]],
   ])('refuses a setting with %s', (_label, body) => {
     expect(() => parseLibraryFolder(body)).toThrow(MalformedBody);
+  });
+
+  it('reads the project page files a Save handed over, in kind order', () => {
+    const handed = { ...SETTING, project_page_files: [{ path: 'README.md', kind: 'readme' }, { path: 'log.md', kind: 'log' }] };
+    expect(parseLibraryFolder(handed)).toEqual(handed);
+  });
+
+  it('reads a plan: each offer with its text, its digest and whether the Save may take it', () => {
+    const plan = { project_page_files: [
+      { path: 'README.md', kind: 'readme', holds_text: true, sha256: 'a'.repeat(64), may_take: true, project_page_path: null },
+      { path: 'log.md', kind: 'log', holds_text: false, sha256: 'b'.repeat(64), may_take: false,
+        project_page_path: 'projects/alpha/log.md' },
+    ] };
+    expect(parseLibraryFolderPlan(plan)).toEqual(plan);
+    expect(parseLibraryFolderPlan({ project_page_files: [] })).toEqual({ project_page_files: [] });
+  });
+
+  it.each([
+    ['no offers', {}],
+    ['an offer without its text flag', { project_page_files: [
+      { path: 'log.md', kind: 'log', sha256: 'b'.repeat(64), may_take: true, project_page_path: null }] }],
+    ['an offer the Save may take that names the page that stays', { project_page_files: [
+      { path: 'log.md', kind: 'log', holds_text: true, sha256: 'b'.repeat(64), may_take: true, project_page_path: 'log.md' }] }],
+    ['two offers of one kind', { project_page_files: [
+      { path: 'log.md', kind: 'log', holds_text: true, sha256: 'b'.repeat(64), may_take: true, project_page_path: null },
+      { path: 'LOG.md', kind: 'log', holds_text: true, sha256: 'c'.repeat(64), may_take: true, project_page_path: null }] }],
+  ])('refuses a plan with %s', (_label, body) => {
+    expect(() => parseLibraryFolderPlan(body)).toThrow(MalformedBody);
   });
 
   it('refuses a listing without its count', () => {
@@ -119,6 +155,8 @@ describe("the Library folder's answers", () => {
     expect(parseRefusal({ error: 'library_folder_image_exists', path: 'images/0f8e2a4c9b1d4e6f8a2c4e6b8d0f1a3c.png' }))
       .toEqual({ error: 'library_folder_image_exists', path: 'images/0f8e2a4c9b1d4e6f8a2c4e6b8d0f1a3c.png' });
     expect(parseRefusal({ error: 'library_folder_images_unreadable' })).toEqual({ error: 'library_folder_images_unreadable' });
+    expect(parseRefusal({ error: 'library_folder_project_pages_changed', path: 'log.md' }))
+      .toEqual({ error: 'library_folder_project_pages_changed', path: 'log.md' });
   });
 
   it.each([
@@ -131,6 +169,7 @@ describe("the Library folder's answers", () => {
     ['an unkept page refusal without its path', { error: 'library_folder_page_file_unkept' }],
     ['an unkept page refusal with an empty path', { error: 'library_folder_page_file_unkept', path: '' }],
     ['an image refusal without its path', { error: 'library_folder_image_exists' }],
+    ['a changed-page refusal without its path', { error: 'library_folder_project_pages_changed' }],
     ['a string', 'library_folder_link'],
   ])('refuses %s', (_label, detail) => {
     expect(() => parseRefusal(detail)).toThrow(MalformedBody);
@@ -171,16 +210,21 @@ describe("the Library folder's answers", () => {
     const id = 'team notes/2026';
     const folderUrl = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_PATH.replace('{project_id}', 'team%20notes%2F2026');
     const listingUrl = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH.replace('{project_id}', 'team%20notes%2F2026');
+    const planUrl = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH.replace('{project_id}', 'team%20notes%2F2026');
+    const handOver = [{ path: 'log.md', sha256: 'b'.repeat(64) }];
     let answer = () => Response.json(SETTING);
     const sent = sidecar(() => answer());
     expect(await readLibraryFolder({ projectId: id, signal: new AbortController().signal })).toEqual(SETTING);
+    answer = () => Response.json({ project_page_files: [] });
+    expect(await planLibraryFolder({ projectId: id, folder: '/Users/me/notes' })).toEqual({ project_page_files: [] });
     answer = () => Response.json({ ...SETTING, listed: 2, unlisted_files: 1 });
-    expect(await saveLibraryFolder({ projectId: id, folder: '/Users/me/notes' }))
+    expect(await saveLibraryFolder({ projectId: id, folder: '/Users/me/notes', handOver }))
       .toEqual({ ...SETTING, listed: 2, unlisted_files: 1, unread_folders: 0 });
     expect(await lookForNewFiles({ projectId: id })).toEqual({ ...SETTING, listed: 2, unlisted_files: 1, unread_folders: 0 });
     expect(sent).toEqual([
       { method: 'GET', url: folderUrl, body: undefined, contentType: null },
-      { method: 'PATCH', url: folderUrl, body: { folder: '/Users/me/notes' }, contentType: 'application/json' },
+      { method: 'POST', url: planUrl, body: { folder: '/Users/me/notes' }, contentType: 'application/json' },
+      { method: 'PATCH', url: folderUrl, body: { folder: '/Users/me/notes', hand_over: handOver }, contentType: 'application/json' },
       { method: 'POST', url: listingUrl, body: undefined, contentType: null },
     ]);
   });

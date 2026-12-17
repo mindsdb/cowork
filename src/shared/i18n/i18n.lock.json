@@ -151503,6 +151503,40 @@
       "text": "84d3c33cbd05"
     }
   },
+  "factory:projectSettings.libraryFolder.refusals.projectPagesChanged": {
+    "de": {
+      "from": "8a4720507a73",
+      "text": "b4d3df14fcf2"
+    },
+    "es": {
+      "from": "8a4720507a73",
+      "text": "ffbb0d07b0f4"
+    },
+    "fr": {
+      "from": "8a4720507a73",
+      "text": "492306d7ede2"
+    },
+    "it": {
+      "from": "8a4720507a73",
+      "text": "b92e35f2b410"
+    },
+    "ja": {
+      "from": "8a4720507a73",
+      "text": "1b63b40c19eb"
+    },
+    "ko": {
+      "from": "8a4720507a73",
+      "text": "484e70028411"
+    },
+    "pt-BR": {
+      "from": "8a4720507a73",
+      "text": "f0097c88b47d"
+    },
+    "zh-CN": {
+      "from": "8a4720507a73",
+      "text": "4d34841531b5"
+    }
+  },
   "factory:projectSettings.libraryFolder.refusals.tooLarge": {
     "de": {
       "from": "a5f238ea2899",

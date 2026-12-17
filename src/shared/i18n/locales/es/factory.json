@@ -828,6 +828,7 @@
         "unwritable": "Cowork no puede guardar archivos en esta carpeta. Comprueba que Cowork pueda escribir en ella y que haya espacio en el disco o elige otra carpeta.",
         "tooManyEntries": "Esta carpeta tiene más de {limit, number} archivos y carpetas. Elige una carpeta más pequeña, como las notas de un proyecto.",
         "pageFileUnkept": "Cowork no puede leer el archivo de una página anterior, {path}, para copiarlo aquí. Abre esa página en la biblioteca y vuelve a intentarlo.",
+        "projectPagesChanged": "{path} cambió mientras este cuadro de diálogo estaba abierto. Revisa los archivos y vuelve a guardar.",
         "imagesReadOnly": "Cowork no puede copiar las imágenes pegadas del proyecto en la carpeta images de esta carpeta. Comprueba que Cowork pueda escribir en ella o elige otra carpeta.",
         "imagesLink": "La carpeta images de esta carpeta, donde Cowork copiaría las imágenes pegadas del proyecto, es un enlace. Sustituye el enlace por una carpeta o elige otra carpeta.",
         "imagesNotAFolder": "Esta carpeta contiene un archivo llamado images, donde Cowork copiaría las imágenes pegadas del proyecto. Mueve ese archivo o elige otra carpeta.",

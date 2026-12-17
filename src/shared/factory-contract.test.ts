@@ -322,10 +322,12 @@ import {
   type SessionEndRequest,
   type AgentViewRequest,
   COWORK_TOOLS, SIDELOAD_PATH, type AgentLatestPage, type SideloadAnswer,
-  FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, LIBRARY_FOLDER_FILE_LIMIT,
-  LIBRARY_FOLDER_WALK_ENTRY_LIMIT, LIBRARY_FOLDER_LIMITS, LIBRARY_FOLDER_REFUSALS,
+  FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH,
+  LIBRARY_FOLDER_FILE_LIMIT, LIBRARY_FOLDER_WALK_ENTRY_LIMIT, LIBRARY_FOLDER_LIMITS, LIBRARY_FOLDER_REFUSALS, PROJECT_PAGE_KINDS,
   type LibraryFolderRefusal, type LibraryFolderRefused,
   type ProjectLibraryFolder, type ProjectLibraryFolderListing, type ProjectLibraryFolderSave,
+  type ProjectLibraryFolderPlan, type ProjectLibraryFolderPlanRequest, type ProjectPageFile, type ProjectPageFileOffer,
+  type ProjectPageHandOver,
   WORKTREES_FOLDER_REFUSALS,
   FACTORY_INBOX_IN_VIEW_PATH, FACTORY_WORK_ITEM_READ_PATH, FACTORY_WORK_ITEM_SNOOZE_PATH, INBOX_NEW_LINE_CODES,
   type InboxInViewReport, type InboxNewLineParams, type UnreadEntry, type WorkItemReadRequest, type WorkItemSnoozeRequest,
@@ -340,7 +342,9 @@ import {
   CARD_CHANGED, DRAFT_PR_AGENTS, DRAFT_PR_MISSING, publishedBody, readDraftPr, WORK_ITEM_CHANGE_OUTCOMES, WORK_ITEM_CHANGE_REFUSALS, WORK_KIND_FIXED,
   type DraftPr, type WorkItemChangeRefusal, parsePlanRestart,
 } from './factory-contract';
-import { parseLibraryFolder, parseLibraryFolderListing, parseRefusal } from '../renderer/cowork/factory/projectSettings/libraryFolder';
+import {
+  parseLibraryFolder, parseLibraryFolderListing, parseLibraryFolderPlan, parseRefusal,
+} from '../renderer/cowork/factory/projectSettings/libraryFolder';
 import {
   AGENT_SKILLS as SKILL_AGENT_SKILLS_FIXTURE, BUILT_IN as SKILL_BUILT_IN_FIXTURE, FACTORY_SKILL_SLUGS as SKILL_SLUGS_FIXTURE,
   KIND_SKILLS as SKILL_KIND_SKILLS_FIXTURE, LAYERS as SKILL_LAYERS_FIXTURE, MANAGED as SKILL_MANAGED_FIXTURE,
@@ -4190,14 +4194,15 @@ describe('the send record contract with the sidecar', () => {
    window's assertion. */
 describe('the Library folder contract with the sidecar', () => {
   const folderValues = {
-    FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, LIBRARY_FOLDER_FILE_LIMIT,
-    LIBRARY_FOLDER_WALK_ENTRY_LIMIT,
+    FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH,
+    LIBRARY_FOLDER_FILE_LIMIT, LIBRARY_FOLDER_WALK_ENTRY_LIMIT,
   };
 
   it('pins the routes, the limits, the over-limit kinds and the refusal codes', () => {
     expect(folderValues).toEqual({
       FACTORY_PROJECT_LIBRARY_FOLDER_PATH: '/api/v1/factory/projects/{project_id}/library-folder',
       FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH: '/api/v1/factory/projects/{project_id}/library-folder/listing',
+      FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH: '/api/v1/factory/projects/{project_id}/library-folder/plan',
       LIBRARY_FOLDER_FILE_LIMIT: 10_000,
       LIBRARY_FOLDER_WALK_ENTRY_LIMIT: 200_000,
     });
@@ -4209,7 +4214,9 @@ describe('the Library folder contract with the sidecar', () => {
       'library_folder_page_file_unkept', 'library_folder_worktrees_folder', 'library_folder_memory_folder',
       'library_folder_agent_config', 'library_folder_images_read_only', 'library_folder_images_link',
       'library_folder_images_not_a_folder', 'library_folder_image_exists', 'library_folder_images_unreadable',
+      'library_folder_project_pages_changed',
     ]);
+    expect(PROJECT_PAGE_KINDS).toEqual(['readme', 'context', 'state', 'log']);
   });
 
   /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
@@ -4218,7 +4225,8 @@ describe('the Library folder contract with the sidecar', () => {
     expectTypeOf<Carrying<'project_name'>>().toEqualTypeOf<'library_folder_project_folder' | 'library_folder_in_use'>();
     expectTypeOf<Carrying<'limit'>>().toEqualTypeOf<'library_folder_too_large' | 'library_folder_too_many_entries'>();
     expectTypeOf<Carrying<'path'>>().toEqualTypeOf<
-      'library_folder_file_exists' | 'library_folder_page_file_unkept' | 'library_folder_image_exists'>();
+      'library_folder_file_exists' | 'library_folder_page_file_unkept' | 'library_folder_image_exists'
+      | 'library_folder_project_pages_changed'>();
     expectTypeOf<Exclude<LibraryFolderRefusal, Carrying<'project_name'> | Carrying<'limit'> | Carrying<'path'>>>().toEqualTypeOf<
       'library_folder_not_found' | 'library_folder_link' | 'library_folder_data_folder' | 'library_folder_worktrees_folder'
       | 'library_folder_memory_folder' | 'library_folder_agent_config' | 'library_folder_already_set' | 'library_folder_unreadable'
@@ -4229,10 +4237,17 @@ describe('the Library folder contract with the sidecar', () => {
   /* Checked by `npm run typecheck:test`; the assertions do nothing at run time. */
   it('keeps every field of each body the sidecar reads or writes', () => {
     expectTypeOf<keyof ProjectLibraryFolder>().toEqualTypeOf<
-      'project_id' | 'folder' | 'saved_at' | 'listed_at' | 'over_limit_at' | 'over_limit' | 'file_limit' | 'entry_limit'>();
+      'project_id' | 'folder' | 'saved_at' | 'listed_at' | 'over_limit_at' | 'over_limit' | 'file_limit' | 'entry_limit'
+      | 'project_page_files'>();
+    expectTypeOf<keyof ProjectPageFile>().toEqualTypeOf<'path' | 'kind'>();
     expectTypeOf<Exclude<keyof ProjectLibraryFolderListing, keyof ProjectLibraryFolder>>().toEqualTypeOf<
       'listed' | 'unlisted_files' | 'unread_folders'>();
-    expectTypeOf<keyof ProjectLibraryFolderSave>().toEqualTypeOf<'folder'>();
+    expectTypeOf<keyof ProjectLibraryFolderSave>().toEqualTypeOf<'folder' | 'hand_over'>();
+    expectTypeOf<keyof ProjectPageHandOver>().toEqualTypeOf<'path' | 'sha256'>();
+    expectTypeOf<keyof ProjectLibraryFolderPlanRequest>().toEqualTypeOf<'folder'>();
+    expectTypeOf<keyof ProjectLibraryFolderPlan>().toEqualTypeOf<'project_page_files'>();
+    expectTypeOf<keyof ProjectPageFileOffer>().toEqualTypeOf<
+      'path' | 'kind' | 'holds_text' | 'sha256' | 'may_take' | 'project_page_path'>();
   });
 
   const sidecar = process.env.FACTORY_SIDECAR_CHECKOUT;
@@ -4240,7 +4255,7 @@ describe('the Library folder contract with the sidecar', () => {
     const saved = {
       project_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', folder: '/Users/me/notes', saved_at: '2026-12-09T20:00:00Z',
       listed_at: '2026-12-09T20:00:01Z', over_limit_at: null, over_limit: null, file_limit: LIBRARY_FOLDER_FILE_LIMIT,
-      entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT,
+      entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT, project_page_files: [{ path: 'log.md', kind: 'log' }],
     } satisfies ProjectLibraryFolder;
     /* A listing that found the folder over the entry limit, so the sidecar
        validates a named over-limit kind as well as none, with counts of the
@@ -4248,7 +4263,15 @@ describe('the Library folder contract with the sidecar', () => {
     const listing = {
       ...saved, over_limit_at: '2026-12-09T20:00:01Z', over_limit: 'entries', listed: 0, unlisted_files: 2, unread_folders: 1,
     } satisfies ProjectLibraryFolderListing;
-    const save = { folder: '/Users/me/notes' } satisfies ProjectLibraryFolderSave;
+    const sha256 = 'a'.repeat(64);
+    const save = { folder: '/Users/me/notes', hand_over: [{ path: 'log.md', sha256 }] } satisfies ProjectLibraryFolderSave;
+    const planRequest = { folder: '/Users/me/notes' } satisfies ProjectLibraryFolderPlanRequest;
+    const plan = {
+      project_page_files: [
+        { path: 'README.md', kind: 'readme', holds_text: false, sha256, may_take: true, project_page_path: null },
+        { path: 'log.md', kind: 'log', holds_text: true, sha256, may_take: false, project_page_path: 'log/log.md' },
+      ],
+    } satisfies ProjectLibraryFolderPlan;
     const refusals = [
       { error: 'library_folder_link' },
       { error: 'library_folder_worktrees_folder' },
@@ -4267,6 +4290,7 @@ describe('the Library folder contract with the sidecar', () => {
       { error: 'library_folder_images_not_a_folder' },
       { error: 'library_folder_image_exists', path: 'images/0f8e2a4c9b1d4e6f8a2c4e6b8d0f1a3c.png' },
       { error: 'library_folder_images_unreadable' },
+      { error: 'library_folder_project_pages_changed', path: 'log.md' },
     ] satisfies LibraryFolderRefused[];
     const source = [
       'import json, sys',
@@ -4274,9 +4298,10 @@ describe('the Library folder contract with the sidecar', () => {
       'from cowork.factory import contract',
       'from cowork.factory.launch_routes import FACTORY_PREFIX',
       'from cowork.factory.library_folder import (LIBRARY_FOLDER_REFUSED, ProjectLibraryFolder,',
-      '    ProjectLibraryFolderListing, ProjectLibraryFolderSave)',
+      '    ProjectLibraryFolderListing, ProjectLibraryFolderPlan, ProjectLibraryFolderPlanRequest,',
+      '    ProjectLibraryFolderSave)',
       'from cowork.factory.library_folder_routes import router',
-      'saved, listing, save, refusals = json.load(sys.stdin)',
+      'saved, listing, save, plan_request, plan, refusals = json.load(sys.stdin)',
       'def dump(model, body):',
       '    return model.model_validate(body).model_dump(mode="json")',
       'print(json.dumps({',
@@ -4287,13 +4312,16 @@ describe('the Library folder contract with the sidecar', () => {
       '  "saved": dump(ProjectLibraryFolder, saved),',
       '  "listing": dump(ProjectLibraryFolderListing, listing),',
       '  "save": dump(ProjectLibraryFolderSave, save),',
+      '  "plan_request": dump(ProjectLibraryFolderPlanRequest, plan_request),',
+      '  "plan": dump(ProjectLibraryFolderPlan, plan),',
       '  "refused": [LIBRARY_FOLDER_REFUSED.validate_python(body).model_dump(mode="json") for body in refusals],',
       '  "fields": {model.__name__: sorted(model.model_fields) for model in',
-      '             (ProjectLibraryFolder, ProjectLibraryFolderListing, ProjectLibraryFolderSave)},',
+      '             (ProjectLibraryFolder, ProjectLibraryFolderListing, ProjectLibraryFolderSave,',
+      '              ProjectLibraryFolderPlanRequest, ProjectLibraryFolderPlan)},',
       '}))',
     ].join('\n');
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', source,
-      ...Object.keys(folderValues)], { input: JSON.stringify([saved, listing, save, refusals]), encoding: 'utf8', timeout: 25_000 });
+      ...Object.keys(folderValues)], { input: JSON.stringify([saved, listing, save, planRequest, plan, refusals]), encoding: 'utf8', timeout: 25_000 });
     const contract = JSON.parse(output);
     expect(contract.values).toEqual(folderValues);
     expect(contract.limits).toEqual([...LIBRARY_FOLDER_LIMITS]);
@@ -4302,15 +4330,20 @@ describe('the Library folder contract with the sidecar', () => {
       ['GET', FACTORY_PROJECT_LIBRARY_FOLDER_PATH, 'ProjectLibraryFolder'],
       ['PATCH', FACTORY_PROJECT_LIBRARY_FOLDER_PATH, 'ProjectLibraryFolderListing'],
       ['POST', FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, 'ProjectLibraryFolderListing'],
+      ['POST', FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH, 'ProjectLibraryFolderPlan'],
     ]);
     expect(contract.fields).toEqual({
       ProjectLibraryFolder: Object.keys(saved).sort(),
       ProjectLibraryFolderListing: Object.keys(listing).sort(),
       ProjectLibraryFolderSave: Object.keys(save).sort(),
+      ProjectLibraryFolderPlanRequest: Object.keys(planRequest).sort(),
+      ProjectLibraryFolderPlan: Object.keys(plan).sort(),
     });
     expect(parseLibraryFolder(contract.saved)).toEqual(saved);
     expect(parseLibraryFolderListing(contract.listing)).toEqual(listing);
     expect(contract.save).toEqual(save);
+    expect(contract.plan_request).toEqual(planRequest);
+    expect(parseLibraryFolderPlan(contract.plan)).toEqual(plan);
     expect(contract.refused.map(parseRefusal)).toEqual(refusals);
   }, 30_000);
 });

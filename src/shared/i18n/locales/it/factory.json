@@ -828,6 +828,7 @@
         "unwritable": "Cowork non riesce a salvare file in questa cartella. Verifica che Cowork possa scriverci e che ci sia spazio sul disco o scegli un’altra cartella.",
         "tooManyEntries": "Questa cartella contiene più di {limit, number} file e cartelle. Scegli una cartella più piccola, come le note di un solo progetto.",
         "pageFileUnkept": "Cowork non riesce a leggere il file di una pagina precedente, {path}, per copiarlo qui. Apri quella pagina nella raccolta, poi riprova.",
+        "projectPagesChanged": "{path} è cambiato mentre questa finestra di dialogo era aperta. Controlla i file e salva di nuovo.",
         "imagesReadOnly": "Cowork non riesce a copiare le immagini incollate del progetto nella cartella images di questa cartella. Verifica che Cowork possa scriverci o scegli un’altra cartella.",
         "imagesLink": "La cartella images di questa cartella, dove Cowork copierebbe le immagini incollate del progetto, è un collegamento. Sostituisci il collegamento con una cartella o scegli un’altra cartella.",
         "imagesNotAFolder": "Questa cartella contiene un file chiamato images, dove Cowork copierebbe le immagini incollate del progetto. Sposta quel file o scegli un’altra cartella.",

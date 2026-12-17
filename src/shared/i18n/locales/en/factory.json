@@ -828,6 +828,7 @@
         "unwritable": "Cowork can’t save files in this folder. Check that Cowork may write to it and that its disk has room, or pick another folder.",
         "tooManyEntries": "This folder holds over {limit, number} files and folders. Pick a smaller folder, such as one project’s notes.",
         "pageFileUnkept": "Cowork can’t read an earlier page’s file, {path}, to copy it here. Open that page in the Library, then try again.",
+        "projectPagesChanged": "{path} changed while this dialog was open. Check the files and save again.",
         "imagesReadOnly": "Cowork can’t copy the project’s pasted images into this folder’s images folder. Check that Cowork may write to it, or pick another folder.",
         "imagesLink": "This folder’s images folder, where Cowork would copy the project’s pasted images, is a link. Replace the link with a folder, or pick another folder.",
         "imagesNotAFolder": "This folder holds a file named images, where Cowork would copy the project’s pasted images. Move that file or pick another folder.",

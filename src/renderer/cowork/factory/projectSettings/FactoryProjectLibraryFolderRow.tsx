@@ -87,6 +87,8 @@ function refusalText({ t, refusal }: { t: TFunction; refusal: LibraryFolderRefus
     case 'library_folder_image_exists':
       return t('projectSettings.libraryFolder.refusals.imageExists', { path: refusal.path });
     case 'library_folder_images_unreadable': return t('projectSettings.libraryFolder.refusals.imagesUnreadable');
+    case 'library_folder_project_pages_changed':
+      return t('projectSettings.libraryFolder.refusals.projectPagesChanged', { path: refusal.path });
   }
 }
 
@@ -303,7 +305,7 @@ export function FactoryProjectLibraryFolderRow({ projectId, disabled, pendingRef
       }
       /* The saved row shows no count of listed files, so the listing's is left
          unread. Only a Look for new files says how many files it listed. */
-      const { unlisted_files, unread_folders, ...saved } = await saveLibraryFolder({ projectId, folder });
+      const { unlisted_files, unread_folders, ...saved } = await saveLibraryFolder({ projectId, folder, handOver: [] });
       keepFocusInRow();
       setLoaded({ kind: 'read', saved });
       setSkipped({ unlisted_files, unread_folders });
