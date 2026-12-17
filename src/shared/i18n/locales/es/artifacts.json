@@ -984,7 +984,8 @@
       },
       "link": "Cualquier persona con el enlace",
       "linkInfo": "Cualquier persona en internet con el enlace puede verlo, sin iniciar sesión.",
-      "linkInfoShared": "Cualquier persona con el enlace puede verlo."
+      "linkInfoShared": "Cualquier persona con el enlace puede verlo.",
+      "restrictedNeedsPeople": "Primero agrega a alguien: esta implementación no publica un enlace que solo tú puedas abrir."
     }
   }
 }

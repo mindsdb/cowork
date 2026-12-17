@@ -984,7 +984,8 @@
       },
       "link": "Anyone with the link",
       "linkInfo": "Anyone on the internet with the link can view it, without signing in.",
-      "linkInfoShared": "Anyone with the link can view it."
+      "linkInfoShared": "Anyone with the link can view it.",
+      "restrictedNeedsPeople": "Add someone first: this deployment doesn't publish a link only you can open."
     }
   }
 }

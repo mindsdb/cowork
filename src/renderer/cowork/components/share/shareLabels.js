@@ -56,3 +56,13 @@ export function generalAccessLabel(general, { kind, orgName = null } = {}) {
 export function orgSkillRole() {
   return { label: roleLabel(SHARED_KIND.SKILL, SHARE_ROLE.VIEWER), hint: tr('orgSkillRoleHint') };
 }
+
+/** Why Restricted with nobody listed can't be chosen, nor its last row
+    removed, or null where it can.
+    A deployment that publishes with one shared token (`hasSharedPublishToken`)
+    has no owner to let in, so its publisher refuses a link only its owner
+    could open (400): Restricted needs someone on it there. Shown the way a
+    locked choice says why (orgShareLockReason), disabled with this on hover. */
+export function restrictedLockReason() {
+  return SHARED_TOKEN_PUBLISH ? tr('general.restrictedNeedsPeople') : null;
+}

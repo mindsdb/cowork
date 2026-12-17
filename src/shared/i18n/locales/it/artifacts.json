@@ -984,7 +984,8 @@
       },
       "link": "Chiunque abbia il link",
       "linkInfo": "Chiunque su internet abbia il link può vederlo, senza accedere.",
-      "linkInfoShared": "Chiunque abbia il link può vederlo."
+      "linkInfoShared": "Chiunque abbia il link può vederlo.",
+      "restrictedNeedsPeople": "Aggiungi prima qualcuno: questa installazione non pubblica un link che solo tu puoi aprire."
     }
   }
 }

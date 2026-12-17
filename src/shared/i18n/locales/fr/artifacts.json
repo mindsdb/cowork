@@ -984,7 +984,8 @@
       },
       "link": "Toute personne disposant du lien",
       "linkInfo": "Toute personne sur Internet disposant du lien peut le consulter, sans se connecter.",
-      "linkInfoShared": "Toute personne disposant du lien peut le consulter."
+      "linkInfoShared": "Toute personne disposant du lien peut le consulter.",
+      "restrictedNeedsPeople": "Ajoutez d’abord quelqu’un : ce déploiement ne publie pas de lien que vous seul pouvez ouvrir."
     }
   }
 }

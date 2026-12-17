@@ -97,16 +97,20 @@ function RoleControl({ kind, role, name, editable, onChange, disabled }) {
   );
 }
 
-function RemoveButton({ name, onClick, disabled }) {
+/* A row's trash. With `lockReason` it can't remove (the save would be
+   refused) and says why on hover and focus: aria-disabled rather than
+   disabled, so the hint still reaches it, as ProjectNotShareable does. */
+function RemoveButton({ name, onClick, disabled, lockReason = null }) {
   const { t } = useTranslation('library');
   return (
-    <Tooltip content={t('recipients.removeTooltip')}>
+    <Tooltip content={lockReason || t('recipients.removeTooltip')}>
       <button
         type="button"
         aria-label={t('recipients.remove', { name })}
-        onClick={onClick}
+        aria-disabled={lockReason ? 'true' : undefined}
+        onClick={lockReason ? (e) => e.preventDefault() : onClick}
         disabled={disabled}
-        className={ICON_BUTTON}
+        className={`${ICON_BUTTON}${lockReason ? ' cursor-default opacity-50' : ''}`}
       >{Ico.trash(14)}</button>
     </Tooltip>
   );
@@ -139,16 +143,23 @@ function OwnerRow({ owner, kind, accountUser }) {
 /* The general access row: who beyond the people listed, with the role
    everyone gets, and Copy link beside it. */
 function GeneralAccessRow({
-  kind, state, readOnly, rolesOn, orgName, options, orgLockReason, orgRoleFixed, onChange, status, copyLink,
+  kind, state, readOnly, rolesOn, orgName, options, orgLockReason, restrictedLock, orgRoleFixed, onChange, status, copyLink,
 }) {
   const { t } = useTranslation('artifacts');
   const label = generalAccessLabel(state.general, { kind, orgName });
   const offered = options.includes(state.general) ? options : [...options, state.general];
+  // Restricted with nobody on it, where the deployment refuses that.
+  const nobodyListed = state.teamIds.length + state.userIds.length + state.emails.length === 0;
+  const lockOf = (general) => {
+    if (general === state.general) return null;
+    if (general === GENERAL_ACCESS.ORG) return orgLockReason;
+    if (general === GENERAL_ACCESS.RESTRICTED && nobodyListed) return restrictedLock;
+    return null;
+  };
   const choices = offered.map((general) => ({
     value: general,
     label: generalAccessLabel(general, { kind, orgName }).title,
-    ...(general === GENERAL_ACCESS.ORG && orgLockReason && state.general !== GENERAL_ACCESS.ORG
-      ? { disabled: true, title: orgLockReason } : {}),
+    ...(lockOf(general) ? { disabled: true, title: lockOf(general) } : {}),
   }));
   const busy = status?.busyKey != null;
   const orgRole = roleOf(state, ORG_PRINCIPAL, kind);
@@ -223,6 +234,7 @@ function GeneralAccessRow({
  *   allowExternal?: boolean,
  *   generalOptions: string[],
  *   orgLockReason?: string | null,
+ *   restrictedLockReason?: string | null,
  *   orgRoleFixed?: { label: string, hint: string } | null,
  *   listWithheld?: boolean,
  *   status?: { busyKey: string | null, failed: { key: string, onRetry?: () => void } | null, error: string } | null,
@@ -233,7 +245,7 @@ function GeneralAccessRow({
 export function ShareFields({
   kind, value, onChange, readOnly = false, rolesOn = false, owner = null, yourRole = null,
   orgName = null, teamsState = null, emailsOnly = false, allowExternal = false,
-  generalOptions, orgLockReason = null, orgRoleFixed = null, listWithheld = false, status = null,
+  generalOptions, orgLockReason = null, restrictedLockReason = null, orgRoleFixed = null, listWithheld = false, status = null,
   copyLink = null, addLabel,
 }) {
   const { t } = useTranslation('artifacts');
@@ -246,6 +258,10 @@ export function ShareFields({
   );
   const busy = status?.busyKey != null;
   const link = state.general === GENERAL_ACCESS.LINK;
+  // Restricted to its last row, where the deployment refuses a share with
+  // nobody on it: that row stays.
+  const lastRowLock = restrictedLockReason && state.general === GENERAL_ACCESS.RESTRICTED
+    && state.teamIds.length + state.userIds.length + state.emails.length === 1 ? restrictedLockReason : null;
   // A link reaches anyone: there is nobody to add one by one.
   const canAdd = !readOnly && !link;
 
@@ -284,7 +300,7 @@ export function ShareFields({
                   />
                 )}
                 {!readOnly && (
-                  <RemoveButton name={item.primary} disabled={busy} onClick={() => onChange(withoutPrincipal(state, key), key)} />
+                  <RemoveButton name={item.primary} disabled={busy} lockReason={lastRowLock} onClick={() => onChange(withoutPrincipal(state, key), key)} />
                 )}
               </span>
             )}
@@ -343,6 +359,7 @@ export function ShareFields({
           orgName={orgName}
           options={generalOptions}
           orgLockReason={orgLockReason}
+          restrictedLock={restrictedLockReason}
           orgRoleFixed={orgRoleFixed}
           onChange={onChange}
           status={status}

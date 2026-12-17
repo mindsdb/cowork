@@ -22,6 +22,7 @@ import { ShareDialog } from './ShareDialog';
 import { CopyLinkButton } from './CopyLinkButton';
 import { ArtifactVersions } from './ArtifactVersions';
 import { NotifyResult } from './NotifyConfirm';
+import { restrictedLockReason } from './shareLabels';
 import { DatasourceApprovalNotice } from '../artifact/publish/DatasourceApprovalNotice';
 import { ViewerAnalyticsSettings } from '../artifact/publish/ViewerAnalyticsSettings';
 import { useArtifactShareState } from '../artifact/publish/useArtifactShareState';
@@ -297,6 +298,7 @@ export function ArtifactShareDialog({ pub, title, followsEdits = false, onClose 
           GENERAL_ACCESS.LINK,
         ],
         orgLockReason: sharing ? orgShareLockReason(sharing.capabilities, SHARED_KIND.ARTIFACT) : null,
+        restrictedLockReason: restrictedLockReason(),
         copyLink,
       }}
     />

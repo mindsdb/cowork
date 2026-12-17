@@ -984,7 +984,8 @@
       },
       "link": "任何拿到链接的人",
       "linkInfo": "互联网上任何拿到链接的人都能查看，无需登录。",
-      "linkInfoShared": "任何拿到链接的人都能查看。"
+      "linkInfoShared": "任何拿到链接的人都能查看。",
+      "restrictedNeedsPeople": "请先添加人员：此部署不会发布只有你能打开的链接。"
     }
   }
 }

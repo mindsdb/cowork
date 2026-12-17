@@ -984,7 +984,8 @@
       },
       "link": "Jeder mit dem Link",
       "linkInfo": "Jeder im Internet mit dem Link kann es ansehen, ohne sich anzumelden.",
-      "linkInfoShared": "Jeder mit dem Link kann es ansehen."
+      "linkInfoShared": "Jeder mit dem Link kann es ansehen.",
+      "restrictedNeedsPeople": "Fügen Sie zuerst jemanden hinzu: Diese Bereitstellung veröffentlicht keinen Link, den nur Sie öffnen können."
     }
   }
 }

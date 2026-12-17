@@ -28457,6 +28457,40 @@
       "text": "643a1a0c29e6"
     }
   },
+  "artifacts:shareDialog.general.restrictedNeedsPeople": {
+    "de": {
+      "from": "a797895c45c1",
+      "text": "c0c165a46e77"
+    },
+    "es": {
+      "from": "a797895c45c1",
+      "text": "361386e29be5"
+    },
+    "fr": {
+      "from": "a797895c45c1",
+      "text": "11293764a1ed"
+    },
+    "it": {
+      "from": "a797895c45c1",
+      "text": "329541b1b502"
+    },
+    "ja": {
+      "from": "a797895c45c1",
+      "text": "c6f32602e99a"
+    },
+    "ko": {
+      "from": "a797895c45c1",
+      "text": "69974ed4bfd2"
+    },
+    "pt-BR": {
+      "from": "a797895c45c1",
+      "text": "b0a8091f5d63"
+    },
+    "zh-CN": {
+      "from": "a797895c45c1",
+      "text": "55b5b71a25d1"
+    }
+  },
   "artifacts:shareDialog.generalAccess": {
     "de": {
       "from": "9e090d04c99e",
