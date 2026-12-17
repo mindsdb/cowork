@@ -35,7 +35,7 @@ import { useEffect, useMemo, useRef, useState, useInsertionEffect } from 'react'
 import { loadHtmlPreview, loadHtmlRevision, usesDraftLink, withdrawDraftLinks } from './htmlPreviewSource';
 import { useInlineArtifactState } from './useInlineArtifactState';
 import { previewReportFrom, previewSize } from './usePreviewFit';
-import { postPreviewTheme, usePreviewView } from './usePreviewView';
+import { postPreviewTheme, readPreviewThemeVars, usePreviewView } from './usePreviewView';
 import { usePreviewDiagnostics } from './usePreviewDiagnostics';
 import { PreviewErrorsButton } from './PreviewErrorsButton';
 import { PreviewPlaceholder } from './ArtifactViewerBody';
@@ -161,8 +161,17 @@ export function ArtifactInlinePreview({ artifact, title = '', revisionId = '', o
   }, [mounted]);
 
   // A theme switch reaches a page already loaded; a new load gets it onLoad.
+  // The host's look goes with it, and again when a skin or custom theme
+  // changes it without a light/dark switch (the attributes on <body> it sets,
+  // as the browser pane watches them).
   useEffect(() => {
-    if (mounted) postPreviewTheme(iframeRef.current?.contentWindow, theme);
+    if (!mounted) return undefined;
+    const post = () => postPreviewTheme(iframeRef.current?.contentWindow, themeRef.current, readPreviewThemeVars());
+    post();
+    if (typeof MutationObserver === 'undefined' || typeof document === 'undefined') return undefined;
+    const observer = new MutationObserver(post);
+    observer.observe(document.body, { attributes: true, attributeFilter: ['data-skin', 'style'] });
+    return () => observer.disconnect();
   }, [mounted, theme]);
 
   const frameStyle = useMemo(() => ({
@@ -184,7 +193,7 @@ export function ArtifactInlinePreview({ artifact, title = '', revisionId = '', o
           src={source.url || undefined}
           srcDoc={source.doc || undefined}
           sandbox={INLINE_SANDBOX}
-          onLoad={() => postPreviewTheme(iframeRef.current?.contentWindow, themeRef.current)}
+          onLoad={() => postPreviewTheme(iframeRef.current?.contentWindow, themeRef.current, readPreviewThemeVars())}
           style={frameStyle}
         />
       )}

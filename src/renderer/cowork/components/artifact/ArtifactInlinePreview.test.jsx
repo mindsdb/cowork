@@ -21,7 +21,7 @@ import {
   INLINE_SANDBOX,
   clampInlineHeight,
 } from './ArtifactInlinePreview';
-import { PREVIEW_PARENT_SOURCE } from './usePreviewView';
+import { PREVIEW_PARENT_SOURCE, previewThemeVars } from './usePreviewView';
 import { widgetsOnScreen } from '../../lib/voice/screenWidgets';
 
 const artifact = {
@@ -70,6 +70,17 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   delete document.body.dataset.theme;
+});
+
+describe('previewThemeVars', () => {
+  it("names the host's tokens, leaving out any it does not set", () => {
+    const tokens = { '--bg': ' #fafafa ', '--surface': '#fff', '--ink': '#111', '--ink-3': '#777', '--line': '#ddd', '--accent': '#d43f1e', '--card-radius': '12px', '--font-body': 'Inter, sans-serif' };
+    expect(previewThemeVars({ getPropertyValue: (name) => tokens[name] ?? '' })).toEqual({
+      bg: '#fafafa', surface: '#fff', text: '#111', muted: '#777', border: '#ddd', accent: '#d43f1e', radius: '12px', font: 'Inter, sans-serif',
+    });
+    expect(previewThemeVars({ getPropertyValue: (name) => (name === '--accent' ? '#123456' : '') })).toEqual({ accent: '#123456' });
+    expect(previewThemeVars(null)).toEqual({});
+  });
 });
 
 describe('clampInlineHeight', () => {
@@ -134,6 +145,32 @@ describe('ArtifactInlinePreview', () => {
     post.mockClear();
     await act(async () => { document.body.dataset.theme = 'dark'; });
     await waitFor(() => expect(post).toHaveBeenCalledWith({ source: 'anton-preview-parent', type: 'theme', mode: 'dark' }, '*'));
+  });
+
+  // ENG-5738: a widget matches the host from these, as `--host-<name>`.
+  it("sends the host's look with the theme, and again when a skin or custom theme changes it", async () => {
+    document.body.style.setProperty('--accent', '#d43f1e');
+    document.body.style.setProperty('--surface', '#ffffff');
+    try {
+      render(<ArtifactInlinePreview artifact={artifact} title={artifact.title} />);
+      setInView(true);
+      await frameShown();
+      const post = vi.spyOn(frame().contentWindow, 'postMessage');
+
+      fireEvent.load(frame());
+      expect(post).toHaveBeenCalledWith({
+        source: PREVIEW_PARENT_SOURCE, type: 'theme', mode: 'light', vars: { accent: '#d43f1e', surface: '#ffffff' },
+      }, '*');
+
+      post.mockClear();
+      await act(async () => { document.body.style.setProperty('--accent', '#112233'); });
+      await waitFor(() => expect(post).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'theme', mode: 'light', vars: { accent: '#112233', surface: '#ffffff' } }), '*',
+      ));
+    } finally {
+      document.body.style.removeProperty('--accent');
+      document.body.style.removeProperty('--surface');
+    }
   });
 
   it('grows to the height its own page reports, clamped', async () => {
