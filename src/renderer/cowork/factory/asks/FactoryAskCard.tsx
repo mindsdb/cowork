@@ -200,6 +200,10 @@ const withdrawalLabels = new Map([
      was open, as the user's Esc does (REQUEST_CANCELED in cowork-server's
      cowork/factory/ask_broker.py). */
   ['Request canceled', 'requestCanceled'],
+  /* Another PermissionRequest hook of the user's, such as a plugin's,
+     denied a Claude Code call while its card had no answer sent
+     (DENIED_BY_ANOTHER_HOOK in cowork-server's cowork/factory/ask_broker.py). */
+  ['Denied by another hook', 'deniedByAnotherHook'],
   /* Dismiss closed a kept card whose line was already queued
      (DISMISSED_WHILE_SENT in cowork-server's cowork/factory/ask_broker.py). */
   ['Dismissed', 'dismissed'],

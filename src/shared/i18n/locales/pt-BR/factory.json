@@ -500,7 +500,8 @@
       "workItemClosed": "Não iniciado: o item de trabalho foi fechado",
       "answeredOnPage": "Retirada · respondida na página",
       "dismissed": "Descartada",
-      "requestCanceled": "A solicitação foi cancelada"
+      "requestCanceled": "A solicitação foi cancelada",
+      "deniedByAnotherHook": "Outro hook de permissão negou a solicitação"
     },
     "repeatedUnknown": "Um agente está fazendo solicitações repetidas",
     "openTerminal": "Abrir o terminal",

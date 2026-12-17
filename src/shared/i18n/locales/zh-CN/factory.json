@@ -500,7 +500,8 @@
       "workItemClosed": "未启动：工作项已关闭",
       "answeredOnPage": "已撤回 · 已在页面上答复",
       "dismissed": "已关闭",
-      "requestCanceled": "请求已取消"
+      "requestCanceled": "请求已取消",
+      "deniedByAnotherHook": "另一个权限钩子拒绝了此请求"
     },
     "repeatedUnknown": "一个智能体正在反复发出请求",
     "openTerminal": "打开终端",

@@ -564,7 +564,8 @@
       "workItemClosed": "未開始: 作業項目が終了しました",
       "answeredOnPage": "取り下げ済み · ページ上で回答済み",
       "dismissed": "閉じました",
-      "requestCanceled": "リクエストはキャンセルされました"
+      "requestCanceled": "リクエストはキャンセルされました",
+      "deniedByAnotherHook": "別の権限フックがリクエストを拒否しました"
     },
     "repeatedUnknown": "エージェントが繰り返し確認を求めています",
     "openTerminal": "ターミナルを開く",

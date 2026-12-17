@@ -500,7 +500,8 @@
       "workItemClosed": "Nicht gestartet: Das Arbeitselement wurde geschlossen",
       "answeredOnPage": "Zurückgezogen · auf der Seite beantwortet",
       "dismissed": "Verworfen",
-      "requestCanceled": "Die Anfrage wurde abgebrochen"
+      "requestCanceled": "Die Anfrage wurde abgebrochen",
+      "deniedByAnotherHook": "Ein anderer Berechtigungs-Hook hat die Anfrage abgelehnt"
     },
     "repeatedUnknown": "Ein Agent stellt wiederholt Anfragen",
     "openTerminal": "Terminal öffnen",

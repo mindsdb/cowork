@@ -500,7 +500,8 @@
       "workItemClosed": "Non avviato: l’attività è stata chiusa",
       "answeredOnPage": "Ritirata · risposta data sulla pagina",
       "dismissed": "Ignorata",
-      "requestCanceled": "La richiesta è stata annullata"
+      "requestCanceled": "La richiesta è stata annullata",
+      "deniedByAnotherHook": "Un altro hook di autorizzazione ha negato la richiesta"
     },
     "repeatedUnknown": "Un agente sta inviando richieste ripetute",
     "openTerminal": "Apri il terminale",

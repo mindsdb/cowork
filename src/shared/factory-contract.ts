@@ -381,13 +381,14 @@ export const AUTO_DECLINED = 'auto_declined';
    pr_create_draft call writes when it withdraws an older Claude Code hook ask
    for the same draft, because the agent's retry raised a newer one that
    answers the call, and the reason a Claude Code or Codex tab's draft PR or
-   Linear call writes when the agent cancels it, as at the user's Esc. The
-   ask card labels each one (withdrawalLabels in
-   src/renderer/cowork/factory/asks/FactoryAskCard.tsx). */
+   Linear call writes when the agent cancels it, as at the user's Esc, and the
+   reason a Claude Code ask closes with when another PermissionRequest hook
+   denied its call before anyone answered it. The ask card labels each one
+   (withdrawalLabels in src/renderer/cowork/factory/asks/FactoryAskCard.tsx). */
 export const ENGINE_WITHDRAWALS = [
   'Agent withdrew the request', 'Approval could not start', 'Agent withdrew the question', 'Agent interrupted',
   'Cowork restarted', 'Hold lost', 'Agent ended', 'Agent relaunched', 'Agent failed', 'Superseded by a newer request',
-  'Request canceled',
+  'Request canceled', 'Denied by another hook',
 ] as const;
 export type EngineWithdrawal = (typeof ENGINE_WITHDRAWALS)[number];
 
