@@ -369,7 +369,7 @@ it('shows the recommended pick, marked Recommended, on a default line with no sa
   recommends();
   vi.mocked(api.listDefaultPicks).mockResolvedValue([{ harness: 'codex', model: 'gpt', effort: 'low', ultracode: false }]);
   render(<FactoryDefaultsPane models={models} />);
-  const claude = within(await screen.findByRole('group', { name: 'Claude Code' }));
+  const claude = within(await screen.findByRole('group', { name: 'Claude' }));
   expect(await claude.findByText('Recommended')).toBeVisible();
   expect(claude.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Opus 5.5');
   expect(claude.getByRole('button', { name: 'Effort' })).toHaveTextContent('High');
@@ -401,7 +401,7 @@ it("keeps a cleared default line on the harness's own defaults, saved with nothi
   recommends();
   vi.mocked(api.listDefaultPicks).mockResolvedValue([{ harness: 'claude_code', model: null, effort: 'low', ultracode: false }]);
   render(<FactoryDefaultsPane models={models} />);
-  const claude = within(await screen.findByRole('group', { name: 'Claude Code' }));
+  const claude = within(await screen.findByRole('group', { name: 'Claude' }));
   await user.click(claude.getByRole('button', { name: 'Effort' }));
   await user.click(await screen.findByRole('menuitemradio', { name: 'Default effort' }));
   expect(api.saveDefaultPick).toHaveBeenCalledExactlyOnceWith('claude_code', { model: null, effort: null, ultracode: false });
@@ -415,7 +415,7 @@ it('shows a default saved with nothing picked as the harness default, untagged, 
   recommends();
   vi.mocked(api.listDefaultPicks).mockResolvedValue([{ harness: 'claude_code', model: null, effort: null, ultracode: false }]);
   render(<FactoryDefaultsPane models={models} />);
-  const claude = within(await screen.findByRole('group', { name: 'Claude Code' }));
+  const claude = within(await screen.findByRole('group', { name: 'Claude' }));
   /* The other lines have no saved default, and show theirs. */
   expect(await within(screen.getByRole('group', { name: 'Anton' })).findByText('Recommended')).toBeVisible();
   expect(claude.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Model');
@@ -431,7 +431,7 @@ it.each([
 ])('shows a default line with no saved default as the harness default, untagged, when %s', async (_case, answer) => {
   vi.mocked(readStartPrefill).mockImplementation(answer);
   render(<FactoryDefaultsPane models={models} />);
-  const claude = within(await screen.findByRole('group', { name: 'Claude Code' }));
+  const claude = within(await screen.findByRole('group', { name: 'Claude' }));
   await waitFor(() => expect(readStartPrefill).toHaveBeenCalledWith(null, null, expect.any(AbortSignal), 'claude_code'));
   await act(async () => {});
   expect(claude.getByRole('combobox', { name: 'Model' })).toHaveTextContent('Model');
