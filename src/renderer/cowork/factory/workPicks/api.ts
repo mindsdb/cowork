@@ -80,10 +80,6 @@ export async function saveDefaultPick(harness: DefaultFamily, pick: DefaultPickF
   return defaultRow(await response.json());
 }
 
-export async function removeDefaultPick(harness: DefaultFamily): Promise<void> {
-  await request(url(`${FACTORY_DEFAULT_PICKS_PATH}/${harness}`), 'DELETE');
-}
-
 /** Count kinds whose project pick differs from the user's own row, including its starting mode. */
 export function countKindOverrides(rows: readonly KindPickRow[], projectId: string): number {
   const own = new Map(rows.filter(row => row.project_id === null).map(row => [row.work_kind, row]));

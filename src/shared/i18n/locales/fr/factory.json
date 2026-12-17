@@ -145,6 +145,7 @@
       "project_default": "Réglages par défaut du mode Code de ce projet",
       "user_default": "Vos choix par défaut",
       "harness_default": "Réglages par défaut du programme de l’agent",
+      "recommended": "Recommandé pour ce programme de l’agent",
       "sent_back_attempt": "Les choix sur lesquels la tentative renvoyée s’est exécutée"
     },
     "approvedPickUnavailable": "Les choix approuvés ne sont pas disponibles avec le modèle ou l’environnement d’exécution actuel.",
@@ -1848,6 +1849,7 @@
     "yourDefaults": "Vos choix par défaut",
     "claudeCode": "Claude Code",
     "firstDefault": "Lorsqu’aucun choix n’est défini pour un type de travail.",
+    "recommended": "Recommandé",
     "noneAvailable": "Aucun programme de cette version ne peut démarrer un agent.",
     "loading": "Chargement des choix…",
     "readError": "Impossible de charger les choix.",

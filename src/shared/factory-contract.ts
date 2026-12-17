@@ -3868,7 +3868,10 @@ export type DefaultFamily = typeof DEFAULT_PICK_FAMILIES[number];
 export const DEFAULT_FAMILY = {
   claude_code: 'claude_code', codex_engine: 'codex', codex_tab: 'codex_tab', anton: 'anton',
 } as const satisfies Readonly<Record<StartHarness | 'anton', DefaultFamily>>;
-export const PREFILL_SOURCES = ['kind_of_work_table', 'project_default', 'user_default', 'harness_default', 'sent_back_attempt'] as const;
+/* `recommended` is the pick cowork-server recommends for a harness, which a
+   start opens on when no kind's row, project default or saved default fills
+   it (RECOMMENDED_PICKS in cowork/factory/kind_of_work.py). */
+export const PREFILL_SOURCES = ['kind_of_work_table', 'project_default', 'user_default', 'recommended', 'harness_default', 'sent_back_attempt'] as const;
 export type PrefillSource = typeof PREFILL_SOURCES[number];
 
 export interface StartPrefill {

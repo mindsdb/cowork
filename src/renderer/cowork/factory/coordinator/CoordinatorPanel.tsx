@@ -67,11 +67,13 @@ import { HostedStartNotes, useHostedStart } from '../start/HostedStartComposer';
 import './coordinator-panel.css';
 import { launchHarness, menuPick, validPick } from '../start/firstStart';
 import type { ShownChecks } from '../start/useHostedPreflight';
-import { DEFAULT_START_PICK, StartPicks, type StartCatalog } from '../start/StartPicks';
+import { StartPicks, useCodexModels, type StartCatalog } from '../start/StartPicks';
+import { useStartPrefill } from '../start/useStartPrefill';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
 import { CoordinatorLifecycleCard, restartCoordinator } from './CoordinatorLifecycleCard';
+import { changedComposerPick, readComposerPick, shownComposerPick, storeComposerPick } from './composerPick';
 import { startCoordinator } from './coordinatorApi';
-import { heldCoordinatorStart, onHeldCoordinatorStart, releaseCoordinatorStart } from './heldStart';
+import { heldCoordinatorStart, onHeldCoordinatorStart, releaseCoordinatorStart, type HeldCoordinatorStart } from './heldStart';
 import { useCoordinator, type CoordinatorView } from './useCoordinator';
 
 export interface CoordinatorPanelProps extends StartCatalog {
@@ -171,6 +173,12 @@ function focusLost(): boolean {
   return !active || active === document.body || !active.isConnected;
 }
 
+/* The coordinator a start click in this chat launched, with the pick its go took. */
+interface StartedCoordinator {
+  readonly sessionId: string;
+  readonly pick: FactoryStartPick;
+}
+
 type StartCoordinator = (pick: FactoryStartPick, memory: MemoryLevel | null, signal: AbortSignal, action: SetupAction | undefined,
   shownChecks: ShownChecks, codexCheckouts?: readonly CodexCheckout[]) => Promise<LaunchResult | null>;
 
@@ -192,10 +200,15 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
      "Coordinator", as the panel's queue, its tab and its Agents row do,
      never by its handle, such as coord-general. */
   const [footLine, setFootLine] = useState<SendFootLine | null>(null);
-  const [pick, setPick] = useState<FactoryStartPick>(DEFAULT_START_PICK);
+  /* The start card's harness, and the picks the user set on it, which stay
+     for this store and project while the window does (composerPick). */
+  const [kept, setKept] = useState(() => readComposerPick(storeKey, projectId));
   /* The ask whose go a launch left unused. The next click launches it again
-     with the pick its go recorded, so the picks stay frozen meanwhile. */
-  const [held, setHeld] = useState<string | null>(null);
+     with the pick its go recorded, so the picks stay frozen on it meanwhile. */
+  const [held, setHeld] = useState<HeldCoordinatorStart | null>(null);
+  /* What this chat's start launched, which the picks show until the
+     coordinator's row loads. */
+  const [startedOn, setStartedOn] = useState<StartedCoordinator | null>(null);
   const [starting, setStarting] = useState(false);
   /* The start whose answer hasn't come, sent again with its request_id. */
   const pending = useRef<FactoryCoordinatorStartRequest | null>(null);
@@ -351,8 +364,7 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
       const start = heldCoordinatorStart(projectId);
       if (!start) return;
       pending.current = null;
-      setPick(start.pick);
-      setHeld(start.askId);
+      setHeld(start);
     }
     adopt();
     return onHeldCoordinatorStart(adopt);
@@ -365,8 +377,11 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
       const result = await factoryLaunch.launch(askId, action, { ...shownChecks, ...launchHarness(startPick, codexCheckouts) });
       /* A held go launches again as recorded, as ProposalStart's does. */
       const stillHeld = !result.ok && isHeldRefusal(result.refusal);
-      setHeld(stillHeld ? askId : null);
-      if (result.ok) launched.current = result.agent;
+      setHeld(stillHeld ? { askId, pick: startPick } : null);
+      if (result.ok) {
+        launched.current = result.agent;
+        setStartedOn({ sessionId: result.agent.sessionId, pick: startPick });
+      }
       /* A go the Start box held is used, or refused for good. */
       if (!stillHeld) releaseCoordinatorStart(projectId, askId);
       return result;
@@ -382,7 +397,7 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
     startedHere.current = true;
     setStarting(true);
     try {
-      if (held) return await launch(held, startPick, action, shownChecks, codexCheckouts);
+      if (held) return await launch(held.askId, held.pick, action, shownChecks, codexCheckouts);
       if (action) throw new Error(failureMessage);
       const request = pending.current ?? { request_id: crypto.randomUUID(), project_id: projectId, pick: startPick, memory_level: memory };
       pending.current = request;
@@ -398,6 +413,15 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
     }
   };
 
+  /* An untouched start card opens on the sidecar's opening for its harness:
+     the user's saved default, else the harness's recommended pick. The read
+     runs only for a card that shows it, and its answer counts only for the
+     harness it asked for, so a late one never replaces a later harness's. */
+  const opens = startable && !held && !kept.own;
+  const opening = useStartPrefill(opens ? projectId : null, null, kept.pick.harness ?? 'claude_code').opening;
+  const codexModels = useCodexModels(opens && kept.pick.harness === 'codex_tab');
+  const pick = held?.pick ?? (startedOn?.sessionId === sessionId ? startedOn.pick : null)
+    ?? shownComposerPick(kept, opening, { models, modelMeta }, codexModels);
   /* A change of harness waits for Codex's models, and Start waits for it. */
   const [switching, setSwitching] = useState(false);
   // The coordinator's worktrees, at each repository's default branch, get no include copy.
@@ -419,12 +443,14 @@ export function CoordinatorChat({ view, storeKey, projectId, projectName, server
 
   function changePick(next: FactoryStartPick) {
     pending.current = null;
-    setPick(next);
+    const change = changedComposerPick(kept, shownPick, next);
+    storeComposerPick(storeKey, projectId, change);
+    setKept(change);
   }
 
   const ownSignIn = startable && pick.launch_mode === 'mindshub' && !held ? () => {
     launcher.reread();
-    changePick({ ...pick, launch_mode: 'own_login' });
+    changePick({ ...shownPick, launch_mode: 'own_login' });
   } : undefined;
 
   function retry() {

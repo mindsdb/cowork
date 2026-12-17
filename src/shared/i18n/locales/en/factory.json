@@ -145,6 +145,7 @@
       "project_default": "Defaults from this project’s Code settings",
       "user_default": "Your default picks",
       "harness_default": "The harness’s own defaults",
+      "recommended": "Recommended for this harness",
       "sent_back_attempt": "The picks the sent-back attempt ran on"
     },
     "approvedPickUnavailable": "The approved picks are unavailable with the current model or harness.",
@@ -1848,6 +1849,7 @@
     "yourDefaults": "Your defaults",
     "claudeCode": "Claude Code",
     "firstDefault": "When a kind of work sets no picks.",
+    "recommended": "Recommended",
     "noneAvailable": "This build can’t start an agent on any harness.",
     "loading": "Loading picks…",
     "readError": "Couldn’t load the picks.",

@@ -36,6 +36,7 @@ it("takes the user's own Codex with Codex's efforts and no Ultracode, and names 
 
   const opening = { prefill_source: 'kind_of_work_table', prefill: { ...tab, launch_mode: null, mode: 'manual' } } as const;
   expect(validStartPrefill(opening)).toBe(true);
+  expect(validStartPrefill({ ...opening, prefill_source: 'recommended' })).toBe(true);
   expect(validStartPrefill({ ...opening, prefill: { ...opening.prefill, launch_mode: 'own_login' } })).toBe(false);
 
   expect(launchHarness(tab)).toEqual({ harness: 'codex_tab' });

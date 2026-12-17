@@ -5,6 +5,7 @@ import { fakeScrollBox, type FakeScrollBox } from '../../../../../tests/helpers/
 import type {
   CoordinatorLifecycle, FactoryCoordinator, FactoryCoordinatorStart, SendRecordRow, SessionEvent, ToolUsedData, TurnStartedData,
 } from '../../../../shared/factory-contract';
+import type { CodexBundledModel, FactoryHealthBridge } from '../../../../shared/factory-cli';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import type { FactorySendQueueBridge, ReturnedText, SendHoldReason, SendQueueSnapshot } from '../../../../shared/factory-send-queue';
 import { HubUsageContext, type HubUsageContextValue } from '../../lib/hubUsageContext';
@@ -21,11 +22,12 @@ import { useFactoryInbox } from '../inbox/useFactoryInbox';
 import { createSendQueueStore, SendQueueStoreProvider } from '../queue/sendQueueStore';
 import { listSendRecords } from '../queue/sendRecords';
 import { __resetDraftsForTests, setDraft } from '../../lib/draftStore';
-import { StartRequestError } from '../start/startRequest';
+import type { ResolvedStartPrefill } from '../start/firstStart';
+import { readStartPrefill, StartRequestError } from '../start/startRequest';
 import type { WorkspaceRoute } from '../workspace/workspaceModel';
 import { readCoordinator, startCoordinator, type CoordinatorStartAnswer } from './coordinatorApi';
 import { CoordinatorPanel, type CoordinatorPanelProps } from './CoordinatorPanel';
-import { heldCoordinatorStart, holdCoordinatorStart } from './heldStart';
+import { heldCoordinatorStart, holdCoordinatorStart, releaseCoordinatorStart } from './heldStart';
 import { DEFAULT_START_PICK } from '../start/StartPicks';
 
 const host = vi.hoisted(() => ({
@@ -33,8 +35,14 @@ const host = vi.hoisted(() => ({
   supportsHostedClaude: vi.fn(), preflight: vi.fn(), projectChecks: vi.fn(), readMemory: vi.fn(), launch: vi.fn(), write: vi.fn(),
 }));
 const fetchProject = vi.hoisted(() => vi.fn());
-vi.mock('../../../platform/host', async importActual => ({
-  ...await importActual<typeof import('../../../platform/host')>(), factoryLaunch: host,
+/* No shell bridge unless a test gives one, as in the web build. */
+const health = vi.hoisted(() => ({ bridge: null as FactoryHealthBridge | null }));
+vi.mock('../../../platform/host', async importActual => {
+  const actual = await importActual<typeof import('../../../platform/host')>();
+  return { ...actual, factoryLaunch: host, host: { ...actual.host, get factoryHealth() { return health.bridge; } } };
+});
+vi.mock('../start/startRequest', async importActual => ({
+  ...await importActual<typeof import('../start/startRequest')>(), readStartPrefill: vi.fn(),
 }));
 vi.mock('../../code/api', () => ({
   codingApi: { project: fetchProject }, projectResources: (project: { resources: unknown[] }) => project.resources,
@@ -74,6 +82,16 @@ const props: CoordinatorPanelProps = {
 /* The asks' stream, which also tells the panel when the store moved. */
 let asksState: { asks: FactoryAsk[]; error: boolean };
 let storeMoved: (() => void) | undefined;
+
+type CardHarness = 'claude_code' | 'codex_tab';
+/* The sidecar's opening for a start card's harness: the harness's own
+   defaults unless `fields` names a model and an effort. */
+function opening(harness: CardHarness, source: ResolvedStartPrefill['prefill_source'] = 'harness_default',
+  fields: { model: string | null; effort: string | null } = { model: null, effort: null }): ResolvedStartPrefill {
+  return { prefill_source: source, prefill: {
+    harness, launch_mode: harness === 'claude_code' ? 'own_login' : null, ...fields, ultracode: false, mode: 'manual',
+  } };
+}
 
 const REC = 'rec_' + 'a'.repeat(32);
 const settle = () => act(() => new Promise<void>(resolve => { setTimeout(resolve, 0); }));
@@ -177,6 +195,9 @@ beforeEach(() => {
   host.readMemory.mockResolvedValue({ level: 'normal', swap: '' });
   host.launch.mockResolvedValue(success);
   fetchProject.mockResolvedValue({ resources: [{ kind: 'repository', local_path: '/work/project' }] });
+  health.bridge = null;
+  /* The sidecar recommends no pick unless a test says so. */
+  vi.mocked(readStartPrefill).mockImplementation(async (_project, _kind, _signal, harness) => opening(harness === 'codex_tab' ? harness : 'claude_code'));
   /* The coordinator's send records, none unless a test lists some. */
   vi.mocked(followFactoryEvents).mockImplementation(follow => {
     follow.read();
@@ -1614,4 +1635,264 @@ it('keeps its content while reconnecting, holds Send and Start, and reads again 
   expect(screen.getByText('Reconnecting…')).toBeVisible();
   expect(screen.getByText('No messages yet.')).toBeVisible();
   expect(send()).toBeDisabled();
+});
+
+describe("the start card's picks", () => {
+  const hub = [{ id: 'opus-5-5', name: 'Claude Opus 5.5' }, { id: 'haiku-5-5', name: 'Claude Haiku 5.5' }, { id: 'gpt-sol-6-1', name: 'GPT-6.1 Sol' }];
+  const every = { efforts: ['low', 'medium', 'high', 'xhigh'] };
+  const meta = {
+    modelProviders: { 'opus-5-5': 'anthropic', 'haiku-5-5': 'anthropic', 'gpt-sol-6-1': 'openai' },
+    modelFamilies: { 'opus-5-5': 'opus', 'haiku-5-5': 'haiku', 'gpt-sol-6-1': 'gpt-sol' },
+    modelEfforts: { 'opus-5-5': every, 'haiku-5-5': { efforts: ['low'] }, 'gpt-sol-6-1': every },
+  };
+  const catalog = { models: hub, modelMeta: meta };
+  const RECOMMENDED = {
+    claude_code: { model: 'claude-opus-5-5', effort: 'high' }, codex_tab: { model: 'gpt-6.1-sol', effort: 'medium' },
+  } as const;
+  const sol: CodexBundledModel = { id: 'gpt-6.1-sol', name: 'GPT-6.1-Sol', efforts: ['low', 'medium', 'high', 'xhigh'] };
+  const luna: CodexBundledModel = { id: 'gpt-6-luna', name: 'GPT-6-Luna', efforts: ['low', 'medium', 'high'] };
+  const started = { kind: 'started', receipt: { proposal_ask_id: 'ask7', name: 'alpha coordinator' } } as const;
+
+  /* The user's own Codex ships with `models`. */
+  function codexShips(models: readonly CodexBundledModel[]) {
+    health.bridge = {
+      cliVersions: async () => ({ claude: { kind: 'not_installed' }, codex: { kind: 'not_installed' } }),
+      codexModels: async () => ({ kind: 'models', models }),
+    };
+  }
+  /* The sidecar recommends a pick for each harness. */
+  function recommends() {
+    vi.mocked(readStartPrefill).mockImplementation(async (_project, _kind, _signal, harness) => {
+      const asked = harness === 'codex_tab' ? harness : 'claude_code';
+      return opening(asked, 'recommended', RECOMMENDED[asked]);
+    });
+  }
+  /* The model and effort the picks show; a model that takes no level shows no effort. */
+  const picks = () => [screen.getByRole('combobox', { name: 'Model' }).textContent, screen.queryByRole('button', { name: 'Effort' })?.textContent ?? null];
+  /* The path, model and effort the card shows. */
+  const shown = () => [screen.getByRole('button', { name: /^Agents / }).textContent?.replace(/^Agents\s*/, ''), ...picks()];
+  async function switchTo(row: 'Claude · your sign-in' | 'Claude · MindsHub' | 'Codex') {
+    await userEvent.click(screen.getByRole('button', { name: /^Agents / }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: row }));
+  }
+  async function pickModel(name: string) {
+    await userEvent.click(screen.getByRole('combobox', { name: 'Model' }));
+    await userEvent.click(await screen.findByRole('option', { name }));
+  }
+  async function opened(more: Partial<CoordinatorPanelProps> = catalog) {
+    const view = render(<CoordinatorPanel {...props} {...more} />);
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    return view;
+  }
+
+  beforeEach(() => {
+    vi.mocked(readCoordinator).mockResolvedValue(none);
+    vi.mocked(startCoordinator).mockResolvedValue(started);
+    codexShips([sol, luna]);
+    recommends();
+  });
+
+  it('opens on the recommended pick for Claude on both paths, and starts on it', async () => {
+    await opened();
+    await waitFor(() => expect(shown()).toEqual(['Claude · your sign-in', 'Opus 5.5', 'High']));
+    expect(readStartPrefill).toHaveBeenCalledExactlyOnceWith('p1', null, expect.any(AbortSignal), 'claude_code');
+    await switchTo('Claude · MindsHub');
+    expect(shown()).toEqual(['Claude · MindsHub', 'Opus 5.5', 'High']);
+    /* Both Claude paths run one harness, so the change reads nothing again. */
+    expect(readStartPrefill).toHaveBeenCalledOnce();
+    await switchTo('Claude · your sign-in');
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await userEvent.click(startButton());
+    await waitFor(() => expect(startCoordinator).toHaveBeenCalledExactlyOnceWith({
+      request_id: expect.any(String), project_id: 'p1', pick: { model: 'claude-opus-5-5', effort: 'high', ultracode: false }, memory_level: 'normal',
+    }));
+  });
+
+  it("opens on the recommended pick for the user's own Codex, and starts on it", async () => {
+    await opened();
+    await switchTo('Codex');
+    await waitFor(() => expect(shown()).toEqual(['Codex · your sign-in', 'GPT-6.1-Sol', 'Medium']));
+    expect(readStartPrefill).toHaveBeenLastCalledWith('p1', null, expect.any(AbortSignal), 'codex_tab');
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    await userEvent.click(startButton());
+    await waitFor(() => expect(startCoordinator).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      pick: { harness: 'codex_tab', model: 'gpt-6.1-sol', effort: 'medium', ultracode: false },
+    })));
+  });
+
+  it("opens on the user's saved default as the sidecar answers it, a model outside the menu included", async () => {
+    vi.mocked(readStartPrefill).mockResolvedValue(opening('claude_code', 'user_default', { model: 'claude-fable-5-2', effort: null }));
+    await opened();
+    await waitFor(() => expect(shown()).toEqual(['Claude · your sign-in', 'Fable 5.2', null]));
+  });
+
+  it("takes the new harness's recommendation on a change of harness while the picks are untouched", async () => {
+    await opened();
+    await waitFor(() => expect(shown()).toEqual(['Claude · your sign-in', 'Opus 5.5', 'High']));
+    await switchTo('Codex');
+    await waitFor(() => expect(shown()).toEqual(['Codex · your sign-in', 'GPT-6.1-Sol', 'Medium']));
+    await switchTo('Claude · your sign-in');
+    await waitFor(() => expect(shown()).toEqual(['Claude · your sign-in', 'Opus 5.5', 'High']));
+  });
+
+  it("keeps the user's model on a change to a path that offers it, and takes the recommendation on one that doesn't", async () => {
+    await opened();
+    await waitFor(() => expect(shown()).toEqual(['Claude · your sign-in', 'Opus 5.5', 'High']));
+    await pickModel('Haiku 5.5');
+    /* Haiku takes no High, so its effort is Haiku's own. */
+    expect(shown()).toEqual(['Claude · your sign-in', 'Haiku 5.5', 'Effort']);
+    await switchTo('Claude · MindsHub');
+    expect(shown()).toEqual(['Claude · MindsHub', 'Haiku 5.5', 'Effort']);
+    /* Codex lists no Haiku, so the card opens on Codex's recommendation. */
+    await switchTo('Codex');
+    await waitFor(() => expect(shown()).toEqual(['Codex · your sign-in', 'GPT-6.1-Sol', 'Medium']));
+  });
+
+  it('keeps a pick the user changed across a remount, for its store and project alone', async () => {
+    const first = await opened();
+    await waitFor(() => expect(shown()).toEqual(['Claude · your sign-in', 'Opus 5.5', 'High']));
+    await userEvent.click(screen.getByRole('button', { name: 'Effort' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Low' }));
+    expect(shown()).toEqual(['Claude · your sign-in', 'Opus 5.5', 'Low']);
+    first.unmount();
+    vi.mocked(readStartPrefill).mockClear();
+    const second = await opened();
+    expect(shown()).toEqual(['Claude · your sign-in', 'Opus 5.5', 'Low']);
+    /* The user's own pick reads no opening. */
+    expect(readStartPrefill).not.toHaveBeenCalled();
+    await userEvent.click(startButton());
+    await waitFor(() => expect(startCoordinator).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      pick: { model: 'claude-opus-5-5', effort: 'low', ultracode: false },
+    })));
+    second.unmount();
+    /* Another project's card, and another store's, open on the recommendation. */
+    const other = await opened({ ...catalog, projectId: 'p2' });
+    await waitFor(() => expect(shown()).toEqual(['Claude · your sign-in', 'Opus 5.5', 'High']));
+    other.unmount();
+    await opened({ ...catalog, storeKey: 'user2/project1' });
+    await waitFor(() => expect(shown()).toEqual(['Claude · your sign-in', 'Opus 5.5', 'High']));
+  });
+
+  it('keeps the harness the user changed to across a remount, and opens on its recommendation', async () => {
+    const first = await opened();
+    await switchTo('Codex');
+    await waitFor(() => expect(shown()).toEqual(['Codex · your sign-in', 'GPT-6.1-Sol', 'Medium']));
+    first.unmount();
+    await opened();
+    await waitFor(() => expect(shown()).toEqual(['Codex · your sign-in', 'GPT-6.1-Sol', 'Medium']));
+  });
+
+  it("keeps a held go's picks frozen on what its go recorded, and launches it again", async () => {
+    host.launch.mockResolvedValueOnce({ ok: false, refusal: { code: 'row_pending', sessionId: 'coord-1' } });
+    await opened();
+    await waitFor(() => expect(shown()).toEqual(['Claude · your sign-in', 'Opus 5.5', 'High']));
+    await userEvent.click(startButton());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledOnce());
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Model' })).toBeDisabled());
+    /* The card reads no opening while it holds the go, and shows the go's picks. */
+    expect(shown()).toEqual(['Claude · your sign-in', 'Opus 5.5', 'High']);
+    await waitFor(() => expect(startButton()).toBeEnabled());
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    await userEvent.click(startButton());
+    await waitFor(() => expect(host.launch).toHaveBeenCalledTimes(2));
+    expect(startCoordinator).toHaveBeenCalledOnce();
+  });
+
+  it('shows the picks of a go the Start box held, in place of the recommendation', async () => {
+    holdCoordinatorStart('p1', { askId: 'box-ask', pick: { ...DEFAULT_START_PICK, model: 'claude-haiku-5-5', effort: 'low' } });
+    await opened();
+    expect(shown()).toEqual(['Claude · your sign-in', 'Haiku 5.5', 'Low']);
+    expect(screen.getByRole('combobox', { name: 'Model' })).toBeDisabled();
+    expect(readStartPrefill).not.toHaveBeenCalled();
+    /* The go is used or refused elsewhere, and the card opens as untouched. */
+    act(() => releaseCoordinatorStart('p1', 'box-ask'));
+  });
+
+  it("shows the harness's own default where the catalog lists no Claude model, as offline", async () => {
+    await opened({});
+    await waitFor(() => expect(readStartPrefill).toHaveBeenCalledOnce());
+    await settle();
+    expect(shown()).toEqual(['Claude · your sign-in', 'Model', 'Effort']);
+    await userEvent.click(startButton());
+    await waitFor(() => expect(startCoordinator).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      pick: { model: null, effort: null, ultracode: false },
+    })));
+  });
+
+  it("shows Codex's own default where the Codex the user runs ships without the recommended model", async () => {
+    /* A Codex whose list moved on from the recommended model. */
+    codexShips([{ id: 'gpt-6.2-sol', name: 'GPT-6.2-Sol', efforts: ['low', 'medium', 'high'] }, luna]);
+    await opened();
+    await switchTo('Codex');
+    await waitFor(() => expect(readStartPrefill).toHaveBeenLastCalledWith('p1', null, expect.any(AbortSignal), 'codex_tab'));
+    await settle();
+    expect(shown()).toEqual(['Codex · your sign-in', 'Model', 'Effort']);
+    await userEvent.click(screen.getByRole('combobox', { name: 'Model' }));
+    expect(within(await screen.findByRole('listbox')).getAllByRole('option').map(row => row.textContent))
+      .toEqual(['Default model', 'GPT-6.2-Sol', 'GPT-6-Luna']);
+  });
+
+  it("shows the recommended model at its own default effort where the catalog's model takes no such level", async () => {
+    await opened({ models: hub, modelMeta: { ...meta, modelEfforts: { ...meta.modelEfforts, 'opus-5-5': { efforts: ['low', 'medium'] } } } });
+    await waitFor(() => expect(shown()).toEqual(['Claude · your sign-in', 'Opus 5.5', 'Effort']));
+    await userEvent.click(startButton());
+    await waitFor(() => expect(startCoordinator).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      pick: { model: 'claude-opus-5-5', effort: null, ultracode: false },
+    })));
+  });
+
+  it("leaves the harness's own default, with Start usable, when the read fails", async () => {
+    vi.mocked(readStartPrefill).mockRejectedValue(new StartRequestError('Couldn’t load the starting picks.'));
+    await opened();
+    await waitFor(() => expect(readStartPrefill).toHaveBeenCalledOnce());
+    await settle();
+    expect(shown()).toEqual(['Claude · your sign-in', 'Model', 'Effort']);
+    expect(screen.queryByText('Couldn’t load the starting picks.')).toBeNull();
+    await userEvent.click(startButton());
+    await waitFor(() => expect(startCoordinator).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      pick: { model: null, effort: null, ultracode: false },
+    })));
+  });
+
+  it('starts on the harness default while the read is still on its way', async () => {
+    vi.mocked(readStartPrefill).mockReturnValue(new Promise(() => {}));
+    await opened();
+    expect(shown()).toEqual(['Claude · your sign-in', 'Model', 'Effort']);
+    await userEvent.click(startButton());
+    await waitFor(() => expect(startCoordinator).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      pick: { model: null, effort: null, ultracode: false },
+    })));
+  });
+
+  it('drops a late answer for a harness the user already left', async () => {
+    let answerClaude!: (answer: ResolvedStartPrefill) => void;
+    vi.mocked(readStartPrefill).mockImplementation((_project, _kind, _signal, harness) => harness === 'codex_tab'
+      ? Promise.resolve(opening('codex_tab', 'recommended', RECOMMENDED.codex_tab))
+      : new Promise(resolve => { answerClaude = resolve; }));
+    await opened();
+    await switchTo('Codex');
+    await waitFor(() => expect(shown()).toEqual(['Codex · your sign-in', 'GPT-6.1-Sol', 'Medium']));
+    await act(async () => answerClaude(opening('claude_code', 'recommended', RECOMMENDED.claude_code)));
+    await settle();
+    expect(shown()).toEqual(['Codex · your sign-in', 'GPT-6.1-Sol', 'Medium']);
+  });
+
+  it('shows what a running coordinator runs, and reads no opening for it', async () => {
+    vi.mocked(readCoordinator).mockResolvedValue(running);
+    withInbox(snapshot({ sessions: [agent('coord-1', null, { name: 'alpha coordinator', flow_agent: 'coordinator',
+      pick: { harness: 'claude_code', launch_mode: 'own_login', model: 'claude-haiku-5-5', effort: 'low', ultracode: false } })] }));
+    render(<CoordinatorPanel {...props} {...catalog} />);
+    await runs();
+    expect(picks()).toEqual(['Haiku 5.5', 'Low']);
+    expect(readStartPrefill).not.toHaveBeenCalled();
+  });
+
+  it('shows the pick its start took until the coordinator’s row loads', async () => {
+    vi.mocked(readCoordinator).mockResolvedValueOnce(none).mockResolvedValue(running);
+    await opened();
+    await waitFor(() => expect(shown()).toEqual(['Claude · your sign-in', 'Opus 5.5', 'High']));
+    await userEvent.click(startButton());
+    await runs();
+    expect(picks()).toEqual(['Opus 5.5', 'High']);
+  });
 });

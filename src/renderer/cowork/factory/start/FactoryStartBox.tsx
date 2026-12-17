@@ -40,7 +40,7 @@ import {
 } from './startRequest';
 import { dropSpawnChecks, keepSpawnChecks, useAntonRefusal, useSpawnChecks } from './spawnChecks';
 import { changedPicks, heldPicks, layeredPick, shownOwnPicks, suggestionHolds, switchedPicks, type OwnPicks } from './coordinatorSuggestion';
-import { DEFAULT_START_PICK, startEffortLevels, SuggestedTag, type CoordinatorTags, type StartCatalog } from './StartPicks';
+import { DEFAULT_START_PICK, startEffortLevels, SuggestedTag, useOpeningPick, type CoordinatorTags, type StartCatalog } from './StartPicks';
 import { ModePill } from './ModePill';
 import type { ConnectorConnection } from '../../api';
 import { hasLinearIssueLink, LinearConnectionNotice } from './LinearConnectionNotice';
@@ -593,8 +593,16 @@ function StartDraftForm({
      another kind's, so with no pick of the user's the pill knows its mode
      only from the read, and Start waits for it. */
   const modeUnread = !draft.request && draft.mode === undefined && manualOpening !== null && !resolution.opening;
+  /* A recommended opening shows as this box's menus offer it. The request
+     still sends the opening as the sidecar answered it. */
+  const rowPick = useOpeningPick(draftOpening ? openingPick(draftOpening, draft.selectedClaudeMode) : null,
+    draftOpening?.prefill_source, { models, modelMeta });
+  /* A recommended model the menus don't offer shows as the harness's own
+     default, and the picks' source says so. */
+  const draftSource = draftOpening?.prefill_source === 'recommended' && rowPick?.model !== draftOpening.prefill.model
+    ? 'harness_default' : draftOpening?.prefill_source;
   const shownSource = opening ? opening.opening?.prefill_source
-    : draft.request ? draft.request.opening?.prefill_source : draftOpening?.prefill_source;
+    : draft.request ? draft.request.opening?.prefill_source : draftSource;
   /* A request waiting for its receipt replays its own pick, and an unedited
      opening shows the sidecar's record. Any other pick is the one a Start box
      start sends. */
@@ -607,7 +615,6 @@ function StartDraftForm({
   const layered = (row: FactoryStartPick) => startBoxPick(layeredPick(row, suggestion, heldPicks(row, draft.ownPicks, draft.pick), draft.pick, levelsFor), askFirst);
   let shownPick: FactoryStartPick = layered({ ...DEFAULT_START_PICK, ...(initialHarness !== 'claude_code' && { harness: initialHarness }),
     ...(harness === 'claude_code' && draft.selectedClaudeMode === 'mindshub' && { launch_mode: 'mindshub' }) });
-  const rowPick = draftOpening ? openingPick(draftOpening, draft.selectedClaudeMode) : null;
   if (draft.request && !draft.receipt) shownPick = draft.request.pick;
   else if (opening && !editedCurrentOpening) shownPick = opening.pick;
   else if (suggestion && rowPick) shownPick = layered(rowPick);
@@ -798,7 +805,7 @@ function StartDraftForm({
       /* The warnings shown are Claude Code's, as the coordinator's, only
          when the Start box starts Claude Code. */
       const seenWarnings = pick.harness === undefined || pick.harness === 'claude_code' ? shownChecks.acknowledgedWarnings : undefined;
-      brought = await bringCoordinator(projectId, coordinatorStep, seenWarnings);
+      brought = await bringCoordinator(projectId, coordinatorStep, seenWarnings, { models, modelMeta });
       if (!brought) setCoordinatorMissed({ id: projectId, label: projectLabel });
       coordinator.reload();
       signal.throwIfAborted();

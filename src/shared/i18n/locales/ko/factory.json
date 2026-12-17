@@ -40,6 +40,7 @@
     "yourDefaults": "내 기본값",
     "claudeCode": "Claude Code",
     "firstDefault": "작업 유형에 선택한 설정이 없을 때 사용합니다.",
+    "recommended": "권장",
     "noneAvailable": "이 빌드에서는 어떤 하네스로도 에이전트를 시작할 수 없습니다.",
     "loading": "선택한 설정을 불러오는 중…",
     "readError": "선택한 설정을 불러올 수 없습니다.",
@@ -211,6 +212,7 @@
       "project_default": "이 프로젝트의 코드 설정 기본값",
       "user_default": "사용자 기본값",
       "harness_default": "에이전트 실행 환경의 기본값",
+      "recommended": "이 에이전트 실행 환경의 권장값",
       "sent_back_attempt": "반려된 시도에서 사용한 선택"
     },
     "approvedPickUnavailable": "현재 모델 또는 실행 환경에서는 승인한 설정을 사용할 수 없습니다.",
