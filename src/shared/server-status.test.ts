@@ -174,6 +174,14 @@ describe('backendFailureCopy', () => {
     expect(copy.hints).not.toContain('Start it below.');
   });
 
+  it('keeps the headline and invents no reason for a data-store kind handed over without its code', () => {
+    const copy = backendFailureCopy({ ...base, kind: 'data-store', hasLog: true });
+
+    expect(copy.headline).toBe("Cowork couldn't open your local data.");
+    const reasons = Object.values(DATA_STORE_REFUSALS).map((refusal) => dataStoreReason(refusal));
+    expect(copy.hints.filter((hint) => reasons.includes(hint))).toEqual([]);
+  });
+
   it('gives each data-store refusal its own reason', () => {
     const reasons = Object.values(DATA_STORE_REFUSALS).map((refusal) => dataStoreReason(refusal));
 
