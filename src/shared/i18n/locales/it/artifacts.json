@@ -949,7 +949,6 @@
     "back": "Indietro",
     "peopleWithAccess": "Persone con accesso",
     "generalAccess": "Accesso generale",
-    "aboutGeneralAccess": "Informazioni sull'accesso generale",
     "roleFor": "Ruolo di {name}",
     "you": "{name} (tu)",
     "invited": "Invitato",
@@ -978,8 +977,8 @@
       "org": "Chiunque in {org}",
       "orgGeneric": "Chiunque nella tua organizzazione",
       "orgInfo": {
-        "artifact": "Tutti in {org} possono aprirlo con il link, con il ruolo che scegli. Le persone qui sopra mantengono i propri ruoli.",
-        "project": "Tutti in {org} possono aprire questo progetto, con il ruolo che scegli. Le persone qui sopra mantengono i propri ruoli.",
+        "artifact": "Chiunque in {org} abbia il link può {role, select, viewer {visualizzarlo} other {commentare}}",
+        "project": "Chiunque in {org} può {role, select, viewer {visualizzare} other {modificare}} questo progetto",
         "skill": "Tutti in {org} possono usare questa skill."
       },
       "link": "Chiunque abbia il link",

@@ -6,7 +6,8 @@
 //   Q4 board update                                ⚙  ✕
 //   <ShareFields>: add people, the people with access, general access
 //   [notices]
-//   [footer, or "Let 2 new people know by email?"]
+//   [Copy link · footerStart ············· footer · Done]
+//   (or "Let 2 new people know by email?" while that is asked)
 //
 // Each change saves as it is made (`onSave(next, { notify })`, which
 // resolves true once saved). While it saves, the dialog shows the change and
@@ -25,7 +26,7 @@
 import { useRef, useState } from 'react';
 import Ico from '../Icons';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../ui/Modal';
-import { Tooltip } from '../ui';
+import { Button, Tooltip } from '../ui';
 import { LoadStatus } from '../LoadStatus';
 import { LOAD_STATUS } from '../../lib/sharingContract';
 import { addedIndividuals } from '../../lib/shareState';
@@ -49,6 +50,8 @@ const HEADER_BUTTON = 'inline-grid shrink-0 place-items-center w-[28px] h-[28px]
  *   notifyOffered?: boolean,
  *   settings?: import('react').ReactNode,
  *   notices?: import('react').ReactNode,
+ *   copyLink?: import('react').ReactNode,
+ *   footerStart?: import('react').ReactNode,
  *   footer?: import('react').ReactNode,
  *   fields: object,
  * }} props
@@ -59,7 +62,7 @@ const HEADER_BUTTON = 'inline-grid shrink-0 place-items-center w-[28px] h-[28px]
  */
 export function ShareDialog({
   onClose, title, kind, status, loadWhat, onRetry, value, onSave, error = '', notifyOffered = false,
-  settings = null, notices = null, footer = null, fields,
+  settings = null, notices = null, copyLink = null, footerStart = null, footer = null, fields,
 }) {
   const { t } = useTranslation('artifacts');
   const [view, setView] = useState('main');
@@ -140,7 +143,12 @@ export function ShareDialog({
       onCancel={() => setNotifyPrompt(null)}
     />
   );
-  const footerContent = notifyConfirm || footer;
+  // Google Docs' footer: Copy link on the left, Done on the right, with the
+  // kind's own actions (Desktop's Stop sharing, Update) beside them.
+  const start = (copyLink || footerStart) && (
+    <div className="flex min-w-0 items-center gap-2">{copyLink}{footerStart}</div>
+  );
+  const done = <Button variant="primary" onClick={onClose}>{t('common.done')}</Button>;
 
   return (
     <Modal
@@ -175,7 +183,9 @@ export function ShareDialog({
           {notices}
         </div>
       </ModalBody>
-      {footerContent && <ModalFooter>{footerContent}</ModalFooter>}
+      {notifyConfirm
+        ? <ModalFooter>{notifyConfirm}</ModalFooter>
+        : <ModalFooter cancel={start || <span />}>{footer}{done}</ModalFooter>}
     </Modal>
   );
 }

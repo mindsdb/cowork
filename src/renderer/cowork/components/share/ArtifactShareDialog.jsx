@@ -217,28 +217,28 @@ export function ArtifactShareDialog({ pub, title, followsEdits = false, onClose 
     // Stays open when the page itself is still live, so the person reads why.
     if (result?.ok && !result.notice) onClose();
   };
-  const footer = isPublished && (
-    <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
-      {/* `DELETE /publish` is Desktop's: in MindsHub mode an artifact is
-          published from birth, and Restricted with nobody is unsharing. */}
-      {!orgMode ? (
-        <Button onClick={unpublish} disabled={pub.busy}>
-          {pub.phase === 'unpublishing' && <Spinner style={{ color: 'currentColor' }} />}
-          {pub.phase === 'unpublishing' ? t('liveAppShare.stopping') : t('publish.stopSharing')}
-        </Button>
-      ) : <span />}
-      {followsEdits ? (
-        <UpToDateTag label={t('publish.updatesAsYouEdit')} />
-      ) : pub.modified ? (
-        <Button variant="primary" onClick={() => pub.update({ approvedDatasources: pub.pendingDatasources })} disabled={pub.busy}>
-          {pub.phase === 'updating' && <Spinner style={{ color: 'currentColor' }} />}
-          {pub.phase === 'updating' ? t('status.updating') : t('publish.update')}
-        </Button>
-      ) : (
-        <UpToDateTag state={analyticsSave} />
-      )}
-    </div>
+  // `DELETE /publish` is Desktop's: in MindsHub mode an artifact is published
+  // from birth, and Restricted with nobody is unsharing.
+  const footerStart = isPublished && !orgMode && (
+    <Button onClick={unpublish} disabled={pub.busy}>
+      {pub.phase === 'unpublishing' && <Spinner style={{ color: 'currentColor' }} />}
+      {pub.phase === 'unpublishing' ? t('liveAppShare.stopping') : t('publish.stopSharing')}
+    </Button>
   );
+  // Beside Done, which is the footer's one primary button.
+  const footer = isPublished && (
+    followsEdits ? (
+      <UpToDateTag label={t('publish.updatesAsYouEdit')} />
+    ) : pub.modified ? (
+      <Button onClick={() => pub.update({ approvedDatasources: pub.pendingDatasources })} disabled={pub.busy}>
+        {pub.phase === 'updating' && <Spinner style={{ color: 'currentColor' }} />}
+        {pub.phase === 'updating' ? t('status.updating') : t('publish.update')}
+      </Button>
+    ) : (
+      <UpToDateTag state={analyticsSave} />
+    )
+  );
+
 
   const notices = (
     <>
@@ -274,6 +274,8 @@ export function ArtifactShareDialog({ pub, title, followsEdits = false, onClose 
       error={pub.error}
       notifyOffered
       notices={notices}
+      copyLink={copyLink}
+      footerStart={footerStart}
       footer={footer}
       settings={value && (
         <ArtifactShareSettings
@@ -299,7 +301,6 @@ export function ArtifactShareDialog({ pub, title, followsEdits = false, onClose 
         ],
         orgLockReason: sharing ? orgShareLockReason(sharing.capabilities, SHARED_KIND.ARTIFACT) : null,
         restrictedLockReason: restrictedLockReason(),
-        copyLink,
       }}
     />
   );

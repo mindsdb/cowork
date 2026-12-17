@@ -143,10 +143,11 @@ function OwnerRow({ owner, kind, accountUser }) {
 /* The general access row: who beyond the people listed, with the role
    everyone gets, and Copy link beside it. */
 function GeneralAccessRow({
-  kind, state, readOnly, rolesOn, orgName, options, orgLockReason, restrictedLock, orgRoleFixed, onChange, status, copyLink,
+  kind, state, readOnly, rolesOn, orgName, options, orgLockReason, restrictedLock, orgRoleFixed, onChange, status,
 }) {
   const { t } = useTranslation('artifacts');
-  const label = generalAccessLabel(state.general, { kind, orgName });
+  const orgRole = roleOf(state, ORG_PRINCIPAL, kind);
+  const label = generalAccessLabel(state.general, { kind, orgName, role: orgRoleFixed ? SHARE_ROLE.VIEWER : orgRole });
   const offered = options.includes(state.general) ? options : [...options, state.general];
   // Restricted with nobody on it, where the deployment refuses that.
   const nobodyListed = state.teamIds.length + state.userIds.length + state.emails.length === 0;
@@ -162,7 +163,6 @@ function GeneralAccessRow({
     ...(lockOf(general) ? { disabled: true, title: lockOf(general) } : {}),
   }));
   const busy = status?.busyKey != null;
-  const orgRole = roleOf(state, ORG_PRINCIPAL, kind);
   let role = null;
   if (state.general === GENERAL_ACCESS.ORG && rolesOn) {
     role = orgRoleFixed ? (
@@ -186,33 +186,36 @@ function GeneralAccessRow({
     // Anyone with the link only ever views.
     role = <span className="font-body text-[12.5px] text-ink-3" data-testid="share-link-role">{roleLabel('artifact', SHARE_ROLE.VIEWER)}</span>;
   }
+  // As Google Docs lays it out: who can open it, with a line saying what that
+  // means under it, and what they may do on the right of the row.
   return (
     <div className="flex min-w-0 flex-col" data-testid="share-general-access">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2 py-[6px] px-2">
+      <div className="flex min-w-0 items-center gap-2.5 py-[6px] px-2">
         <span aria-hidden="true" className="inline-grid shrink-0 place-items-center w-[28px] h-[28px] rounded-full border border-solid border-line bg-surface-2 text-ink-3">{label.icon(14)}</span>
         <div className="flex min-w-0 flex-1 flex-col items-start">
-          <span className="flex min-w-0 max-w-full items-center gap-1">
-            {readOnly ? (
-              <span className="truncate font-body text-[13px] font-medium text-ink">{label.title}</span>
-            ) : (
-              <Select
-                variant="quiet"
-                size="sm"
-                value={state.general}
-                options={choices}
-                onValueChange={(next) => { if (next !== state.general) onChange(withGeneral(state, next, kind), GENERAL_KEY); }}
-                ariaLabel={t('shareDialog.generalAccess')}
-                disabled={busy || state.website}
-              />
-            )}
-            <Tooltip content={label.info}>
-              <button type="button" aria-label={t('shareDialog.aboutGeneralAccess')} className={ICON_BUTTON}>{Ico.info(14)}</button>
-            </Tooltip>
-            <RowStatus rowKey={GENERAL_KEY} status={status} />
-          </span>
-          {role}
+          {readOnly ? (
+            <span className="truncate font-body text-[13px] font-medium text-ink">{label.title}</span>
+          ) : (
+            // The quiet Select pads its label; pulled back so it lines up
+            // with the line under it.
+            <span className="-ml-[10px] max-w-full">
+            <Select
+              variant="quiet"
+              size="sm"
+              value={state.general}
+              options={choices}
+              onValueChange={(next) => { if (next !== state.general) onChange(withGeneral(state, next, kind), GENERAL_KEY); }}
+              ariaLabel={t('shareDialog.generalAccess')}
+              disabled={busy || state.website}
+            />
+            </span>
+          )}
+          <span className="font-body text-[12px] leading-[16px] text-ink-3" data-testid="share-general-info">{label.info}</span>
         </div>
-        {copyLink}
+        <span className="flex shrink-0 items-center gap-1">
+          <RowStatus rowKey={GENERAL_KEY} status={status} />
+          {role}
+        </span>
       </div>
       <RowError rowKey={GENERAL_KEY} status={status} />
     </div>
@@ -238,7 +241,6 @@ function GeneralAccessRow({
  *   orgRoleFixed?: { label: string, hint: string } | null,
  *   listWithheld?: boolean,
  *   status?: { busyKey: string | null, failed: { key: string, onRetry?: () => void } | null, error: string } | null,
- *   copyLink?: import('react').ReactNode,
  *   addLabel?: string,
  * }} props
  */
@@ -246,7 +248,7 @@ export function ShareFields({
   kind, value, onChange, readOnly = false, rolesOn = false, owner = null, yourRole = null,
   orgName = null, teamsState = null, emailsOnly = false, allowExternal = false,
   generalOptions, orgLockReason = null, restrictedLockReason = null, orgRoleFixed = null, listWithheld = false, status = null,
-  copyLink = null, addLabel,
+  addLabel,
 }) {
   const { t } = useTranslation('artifacts');
   const state = value;
@@ -363,7 +365,6 @@ export function ShareFields({
           orgRoleFixed={orgRoleFixed}
           onChange={onChange}
           status={status}
-          copyLink={copyLink}
         />
       </div>
     </div>

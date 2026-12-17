@@ -949,7 +949,6 @@
     "back": "戻る",
     "peopleWithAccess": "アクセスできるユーザー",
     "generalAccess": "一般的なアクセス",
-    "aboutGeneralAccess": "一般的なアクセスについて",
     "roleFor": "{name} の役割",
     "you": "{name}（あなた）",
     "invited": "招待済み",
@@ -978,8 +977,8 @@
       "org": "{org} の全員",
       "orgGeneric": "組織の全員",
       "orgInfo": {
-        "artifact": "{org} の全員が、選んだ役割でリンクから開けます。上のユーザーはそれぞれの役割のままです。",
-        "project": "{org} の全員が、選んだ役割でこのプロジェクトを開けます。上のユーザーはそれぞれの役割のままです。",
+        "artifact": "{org} のメンバーはリンクを知っていれば{role, select, viewer {閲覧} other {コメント}}できます",
+        "project": "{org} のメンバーはこのプロジェクトを{role, select, viewer {閲覧} other {編集}}できます",
         "skill": "{org} の全員がこのスキルを使用できます。"
       },
       "link": "リンクを知っている全員",

@@ -31,13 +31,13 @@ export function roleOptions(kind) {
   return (SHARE_ROLES[kind] || []).map((role) => ({ value: role, label: roleLabel(kind, role) }));
 }
 
-/** A general access choice: its icon, title and what it means. */
-export function generalAccessLabel(general, { kind, orgName = null } = {}) {
+/** A general access choice: its icon, title and what it means (for the org, with `role`). */
+export function generalAccessLabel(general, { kind, orgName = null, role = SHARE_ROLE.VIEWER } = {}) {
   if (general === GENERAL_ACCESS.ORG) {
     return {
       icon: Ico.building,
       title: orgName ? tr('general.org', { org: orgName }) : tr('general.orgGeneric'),
-      info: tr(`general.orgInfo.${kind}`, { org: orgNameOrGeneric(orgName) }),
+      info: tr(`general.orgInfo.${kind}`, { org: orgNameOrGeneric(orgName), role }),
     };
   }
   if (general === GENERAL_ACCESS.LINK) {

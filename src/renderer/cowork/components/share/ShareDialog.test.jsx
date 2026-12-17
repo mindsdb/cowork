@@ -47,7 +47,7 @@ const shared = (over = {}) => ({
 
 /* The dialog as a kind's dialog drives it: `onSave` answers true (saved)
    or false (refused, with `error`), and the saved state follows a save. */
-function Harness({ initial = shared(), kind = 'artifact', save = async () => true, error = 'Refused by the server', fields = {}, notifyOffered = false, onClose = vi.fn(), settings = null }) {
+function Harness({ initial = shared(), kind = 'artifact', save = async () => true, error = 'Refused by the server', fields = {}, notifyOffered = false, onClose = vi.fn(), settings = null, copyLink = null }) {
   const [value, setValue] = useState(initial);
   return (
     <ShareDialog
@@ -64,6 +64,7 @@ function Harness({ initial = shared(), kind = 'artifact', save = async () => tru
       error={error}
       notifyOffered={notifyOffered}
       settings={settings}
+      copyLink={copyLink}
       fields={{
         rolesOn: true, owner: { you: true }, orgName: 'MindsDB', teamsState: TEAMS, allowExternal: true,
         generalOptions: ALL, ...fields,
@@ -157,11 +158,21 @@ describe('ShareDialog, for the owner', () => {
   });
 
   it('shows Anyone with the link as Viewer, with no role to pick and nobody to add', async () => {
-    render(<Harness initial={{ ...emptyShareState(), general: GENERAL_ACCESS.LINK }} fields={{ copyLink: <button type="button">Copy link</button> }} />);
+    render(<Harness initial={{ ...emptyShareState(), general: GENERAL_ACCESS.LINK }} copyLink={<button type="button">Copy link</button>} />);
     expect(within(dialog()).getByTestId('share-link-role')).toHaveTextContent('Viewer');
     expect(within(dialog()).queryByRole('combobox', { name: /^Role for/ })).toBeNull();
     expect(within(dialog()).queryByRole('combobox', { name: 'Add teams, people or emails' })).toBeNull();
+    // As in Google Docs, Copy link sits in the footer, not in the general access row.
     expect(within(dialog()).getByRole('button', { name: 'Copy link' })).toBeInTheDocument();
+    expect(within(dialog().querySelector('[data-testid="share-general-access"]')).queryByRole('button', { name: 'Copy link' })).toBeNull();
+  });
+
+  it('says what general access means under the choice, with Done closing the dialog', async () => {
+    const onClose = vi.fn();
+    render(<Harness onClose={onClose} />);
+    expect(within(dialog()).getByTestId('share-general-info')).toHaveTextContent('Only you and the people above can open it.');
+    await userEvent.click(within(dialog()).getByRole('button', { name: 'Done' }));
+    expect(onClose).toHaveBeenCalled();
   });
 
   it("shows a skill's everyone row as Can use, which can't be changed", () => {

@@ -175,6 +175,12 @@ function SharedArtifactDialog({ artifact, title, yourRole, onClose }) {
       status={status}
       onRetry={retry}
       value={value}
+      copyLink={artifact?.publishedUrl && view && (
+        <CopyLinkButton
+          url={artifact.publishedUrl}
+          onCopied={() => reportLinkCopied(artifact, { entry: 'viewer', access: shareSnapshot(view).audience, copiedFrom: 'panel' })}
+        />
+      )}
       fields={{
         readOnly: true,
         rolesOn: true,
@@ -185,12 +191,6 @@ function SharedArtifactDialog({ artifact, title, yourRole, onClose }) {
         allowExternal: true,
         generalOptions: [GENERAL_ACCESS.RESTRICTED, GENERAL_ACCESS.ORG, GENERAL_ACCESS.LINK],
         listWithheld: !!view && restricted && !view.ownerOnly && !view.names,
-        copyLink: artifact?.publishedUrl && view && (
-          <CopyLinkButton
-            url={artifact.publishedUrl}
-            onCopied={() => reportLinkCopied(artifact, { entry: 'viewer', access: shareSnapshot(view).audience, copiedFrom: 'panel' })}
-          />
-        ),
       }}
       loadWhat={t('publish.load.currentAccess')}
     />

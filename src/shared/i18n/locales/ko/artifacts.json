@@ -949,7 +949,6 @@
     "back": "뒤로",
     "peopleWithAccess": "액세스 권한이 있는 사람",
     "generalAccess": "일반 액세스",
-    "aboutGeneralAccess": "일반 액세스 정보",
     "roleFor": "{name}의 역할",
     "you": "{name}(나)",
     "invited": "초대됨",
@@ -978,8 +977,8 @@
       "org": "{org}의 모든 사람",
       "orgGeneric": "조직의 모든 사람",
       "orgInfo": {
-        "artifact": "{org}의 모든 사람이 선택한 역할로 링크를 통해 열 수 있습니다. 위의 사람은 각자의 역할을 유지합니다.",
-        "project": "{org}의 모든 사람이 선택한 역할로 이 프로젝트를 열 수 있습니다. 위의 사람은 각자의 역할을 유지합니다.",
+        "artifact": "{org}의 누구나 링크로 {role, select, viewer {볼} other {댓글을 달}} 수 있습니다",
+        "project": "{org}의 누구나 이 프로젝트를 {role, select, viewer {볼} other {편집할}} 수 있습니다",
         "skill": "{org}의 모든 사람이 이 스킬을 사용할 수 있습니다."
       },
       "link": "링크가 있는 모든 사람",
