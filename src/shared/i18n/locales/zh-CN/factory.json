@@ -864,6 +864,16 @@
           "state": "状态",
           "log": "日志"
         }
+      },
+      "run": {
+        "finding": "正在查找 Markdown 文件：目前已找到 {found, number} 个",
+        "listing": "正在列出文件：{done, number}/{total, plural, other {# 个}}",
+        "watches": "正在设置文件夹的监视…",
+        "saveStopped": "保存在{phase, select, finding {查找文件} watches {设置文件夹的监视} other {列出文件}}时停止，已列出 {total, plural, other {# 个}}文件中的 {listed, number} 个。{reason}“查找新文件”会列出其余文件。",
+        "saveStoppedSoFar": "保存在{phase, select, finding {查找文件} watches {设置文件夹的监视} other {列出文件}}时停止，已列出 {listed, plural, other {# 个}}文件。{reason}“查找新文件”会列出其余文件。",
+        "listingStopped": "列出操作在{phase, select, finding {查找文件} watches {设置文件夹的监视} other {列出文件}}时停止，已列出 {total, plural, other {# 个}}文件中的 {listed, number} 个。{reason}“查找新文件”会列出其余文件。",
+        "listingStoppedSoFar": "列出操作在{phase, select, finding {查找文件} watches {设置文件夹的监视} other {列出文件}}时停止，已列出 {listed, plural, other {# 个}}文件。{reason}“查找新文件”会列出其余文件。",
+        "unnamed": "Cowork 无法确定错误原因，例如磁盘已满。"
       }
     },
     "sharedContext": {

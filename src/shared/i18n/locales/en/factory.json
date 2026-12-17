@@ -864,6 +864,16 @@
           "state": "State",
           "log": "Log"
         }
+      },
+      "run": {
+        "finding": "Finding Markdown files: {found, number} so far",
+        "listing": "Listing {done, number} of {total, plural, one {# file} other {# files}}",
+        "watches": "Setting up the folder’s watches…",
+        "saveStopped": "The Save stopped while {phase, select, finding {finding files} watches {setting up the folder’s watches} other {listing files}}, after {listed, number} of {total, plural, one {# file} other {# files}}. {reason} Look for new files lists the rest.",
+        "saveStoppedSoFar": "The Save stopped while {phase, select, finding {finding files} watches {setting up the folder’s watches} other {listing files}}, after {listed, plural, one {# file} other {# files}}. {reason} Look for new files lists the rest.",
+        "listingStopped": "The listing stopped while {phase, select, finding {finding files} watches {setting up the folder’s watches} other {listing files}}, after {listed, number} of {total, plural, one {# file} other {# files}}. {reason} Look for new files lists the rest.",
+        "listingStoppedSoFar": "The listing stopped while {phase, select, finding {finding files} watches {setting up the folder’s watches} other {listing files}}, after {listed, plural, one {# file} other {# files}}. {reason} Look for new files lists the rest.",
+        "unnamed": "Cowork couldn’t name the error, such as a full disk."
       }
     },
     "sharedContext": {

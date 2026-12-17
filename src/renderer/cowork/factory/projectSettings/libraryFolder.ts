@@ -1,7 +1,8 @@
 import { authFetch } from '../../api';
 import {
   FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PLAN_PATH,
-  LIBRARY_FOLDER_CLASH_KINDS, LIBRARY_FOLDER_LIMITS, LIBRARY_FOLDER_REFUSALS, LIBRARY_PAGE_ID_PATTERN, PROJECT_PAGE_KINDS, type LibraryFolderRefused,
+  LIBRARY_FOLDER_CLASH_KINDS, LIBRARY_FOLDER_LIMITS, LIBRARY_FOLDER_REFUSALS, LIBRARY_FOLDER_RUN_KINDS, LIBRARY_FOLDER_RUN_PHASES,
+  LIBRARY_PAGE_ID_PATTERN, PROJECT_PAGE_KINDS, type LibraryFolderRefused, type LibraryFolderRun,
   type ProjectLibraryFolder, type ProjectLibraryFolderListing, type ProjectLibraryFolderPlan,
   type ProjectLibraryFolderPlanRequest, type ProjectLibraryFolderSave, type ProjectPageFile, type ProjectPageFileOffer,
   type ProjectPageHandOver,
@@ -66,6 +67,51 @@ export function parseLibraryFolderPlan(body: unknown): ProjectLibraryFolderPlan 
   return { project_page_files: oneOfEachKind(list(record(body).project_page_files).map(parseOffer)) };
 }
 
+/* A run that still goes: it finds files, lists them, or waits for the
+   watches. */
+export type GoingRun = Extract<LibraryFolderRun, { readonly phase: 'finding' | 'listing' | 'watches' }>;
+
+export function runGoes(run: LibraryFolderRun): run is GoingRun {
+  return run.phase === 'finding' || run.phase === 'listing' || run.phase === 'watches';
+}
+
+/* A run as the sidecar's LibraryFolderRun answers it. The sidecar knows
+   `total` once the walk ends, so a run that finds files has none and one that
+   lists files or waits for the watches has one. Only a failed run names the
+   phase it stopped in, and only a failed run names a reason. */
+export function parseRun(body: unknown): LibraryFolderRun {
+  const fields = record(body);
+  const counts = {
+    id: count(fields.id),
+    kind: oneOf(LIBRARY_FOLDER_RUN_KINDS, fields.kind),
+    found: count(fields.found),
+    done: count(fields.done),
+    listed: count(fields.listed),
+    unlisted_files: count(fields.unlisted_files),
+    unread_folders: count(fields.unread_folders),
+  };
+  const phase = oneOf(LIBRARY_FOLDER_RUN_PHASES, fields.phase);
+  const total = fields.total === null ? null : count(fields.total);
+  const failedIn = fields.failed_in === null ? null : oneOf(LIBRARY_FOLDER_RUN_PHASES, fields.failed_in);
+  const reason = fields.reason === null ? null : oneOf(LIBRARY_FOLDER_REFUSALS, fields.reason);
+  if (phase === 'failed') {
+    if (failedIn === null) throw new MalformedBody();
+    return { ...counts, phase, total, failed_in: failedIn, reason };
+  }
+  if (failedIn !== null || reason !== null) throw new MalformedBody();
+  switch (phase) {
+    case 'finding':
+      if (total !== null) throw new MalformedBody();
+      return { ...counts, phase, total, failed_in: null, reason: null };
+    case 'listing':
+    case 'watches':
+      if (total === null) throw new MalformedBody();
+      return { ...counts, phase, total, failed_in: null, reason: null };
+    case 'listed':
+      return { ...counts, phase, total, failed_in: null, reason: null };
+  }
+}
+
 /* The sidecar sets and clears `over_limit` together with `over_limit_at`, so
    an answer with one and not the other is malformed. */
 export function parseLibraryFolder(body: unknown): ProjectLibraryFolder {
@@ -83,6 +129,7 @@ export function parseLibraryFolder(body: unknown): ProjectLibraryFolder {
     file_limit: count(fields.file_limit),
     entry_limit: count(fields.entry_limit),
     project_page_files: oneOfEachKind(list(fields.project_page_files).map(parseProjectPageFile)),
+    run: fields.run === null ? null : parseRun(fields.run),
   };
 }
 
@@ -212,22 +259,26 @@ export function planLibraryFolder({ projectId, folder }: { projectId: string; fo
   });
 }
 
-/* Saves the folder, copies the project's earlier pages into it, makes each
-   handed-over file the project's page of its kind and lists the rest. */
+/* Saves the folder, copies the project's earlier pages into it and makes
+   each handed-over file the project's page of its kind. It answers once the
+   folder is saved, with the run that lists the rest, which the GET then
+   reports. While another run goes, it saves nothing and answers that run. */
 export function saveLibraryFolder({ projectId, folder, handOver }: {
   projectId: string;
   folder: string;
   handOver: readonly ProjectPageHandOver[];
-}): Promise<ProjectLibraryFolderListing> {
+}): Promise<ProjectLibraryFolder> {
   const save: ProjectLibraryFolderSave = { folder, hand_over: handOver };
   return call({
     route: FACTORY_PROJECT_LIBRARY_FOLDER_PATH, projectId,
     init: { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(save) },
-    parse: parseLibraryFolderListing,
+    parse: parseLibraryFolder,
   });
 }
 
-/* Look for new files: lists the saved folder again. */
+/* Look for new files: lists the saved folder again, and answers once the
+   listing ends. While another run goes, it lists nothing and answers that
+   run. */
 export function lookForNewFiles({ projectId }: { projectId: string }): Promise<ProjectLibraryFolderListing> {
   return call({
     route: FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, projectId, init: { method: 'POST' }, parse: parseLibraryFolderListing,

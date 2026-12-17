@@ -1,13 +1,14 @@
 import type { TFunction } from 'i18next';
 import { CircleAlert, TriangleAlert } from 'lucide-react';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
+import {
+  useEffect, useEffectEvent, useId, useLayoutEffect, useReducer, useRef, useState, type MutableRefObject, type ReactNode,
+} from 'react';
 
 import { currentLocale, useTranslation } from '../../../lib/i18n';
 import { factoryLaunch, host } from '../../../platform/host';
 import {
-  LIBRARY_MAX_BODY_BYTES, type LibraryFolderClashRefused, type LibraryFolderLimit, type LibraryFolderRefused,
-  type ProjectLibraryFolder,
-  type ProjectLibraryFolderListing, type ProjectPageFileOffer,
+  LIBRARY_MAX_BODY_BYTES, type LibraryFolderClashRefused, type LibraryFolderLimit, type LibraryFolderRefusal,
+  type LibraryFolderRefused, type LibraryFolderRun, type ProjectLibraryFolder, type ProjectPageFileOffer,
 } from '../../../../shared/factory-contract';
 import type { Translate } from '../../../../shared/i18n/translate';
 import Button from '../../components/ui/Button';
@@ -15,8 +16,8 @@ import { Icon } from '../../components/ui/Icon';
 import { displayFolder } from '../../terminal/userTerminalLabels';
 import { formatMegabytes } from '../library/sourcePages';
 import {
-  libraryFolderFailure, lookForNewFiles, planLibraryFolder, readLibraryFolder, saveLibraryFolder, shortPagePath,
-  type LibraryFolderFailure,
+  libraryFolderFailure, lookForNewFiles, planLibraryFolder, readLibraryFolder, runGoes, saveLibraryFolder, shortPagePath,
+  type GoingRun, type LibraryFolderFailure,
 } from './libraryFolder';
 import {
   defaultChoices, handOverOf, LibraryFolderProjectPageFiles, useKindName, type ProjectPageChoices,
@@ -40,7 +41,66 @@ type Problem =
 type Plan = { readonly folder: string; readonly offers: readonly ProjectPageFileOffer[] };
 
 /* What a Save's or a Look's listing found and couldn't list. */
-type Skipped = Pick<ProjectLibraryFolderListing, 'unlisted_files' | 'unread_folders'>;
+type Skipped = Pick<LibraryFolderRun, 'unlisted_files' | 'unread_folders'>;
+
+/* A run that stopped on an error. */
+type FailedRun = Extract<LibraryFolderRun, { readonly phase: 'failed' }>;
+
+/* How often the row reads the setting again while a run goes. */
+const RUN_POLL_MS = 500;
+
+/* What the row shows of the runs over its folder. */
+interface RunView {
+  /* The run the row watches: one it saw going, or the one its own Save's or
+     Look's answer carried. Only that run's end shows a line, so a run that
+     ended before the row opened shows none. */
+  readonly watched: number | null;
+  /* The watched run whose end the row took, so a later answer with that run
+     changes nothing. */
+  readonly taken: number | null;
+  /* How many files the watched Save or Look listed, until the next Save or
+     Look, or another run, starts. */
+  readonly listed: number | null;
+  /* What the last watched listing skipped, until another one ends or the
+     dialog closes. A Look that fails before its run ends has no new counts. */
+  readonly skipped: Skipped | null;
+  /* The watched run, when it stopped on an error, until the next Save or
+     Look, or another run, starts. */
+  readonly stopped: FailedRun | null;
+}
+
+const NO_RUN: RunView = { watched: null, taken: null, listed: null, skipped: null, stopped: null };
+
+/* An answer that carries the setting's run, `own` when it answers the row's
+   own Save or Look, or a Save or a Look that starts. */
+type RunEvent =
+  | { readonly kind: 'answer'; readonly run: LibraryFolderRun | null; readonly own: boolean }
+  | { readonly kind: 'starts' };
+
+function runViewAfter(view: RunView, event: RunEvent): RunView {
+  if (event.kind === 'starts') return { ...view, listed: null, stopped: null };
+  const { run, own } = event;
+  if (run === null) return view;
+  if (runGoes(run)) return run.id === view.watched ? view : { ...view, watched: run.id, listed: null, stopped: null };
+  if ((!own && run.id !== view.watched) || run.id === view.taken) return view;
+  const taken = { ...view, watched: run.id, taken: run.id };
+  if (run.phase === 'failed') return { ...taken, listed: null, stopped: run };
+  /* The sidecar's start listing shows its progress and no end line. */
+  if (run.kind === 'start') return taken;
+  return {
+    ...taken, listed: run.listed, skipped: { unlisted_files: run.unlisted_files, unread_folders: run.unread_folders }, stopped: null,
+  };
+}
+
+/* Whether an answer is older than the setting the row holds, as a read the
+   sidecar answered before a Save's write or a run's end can be, though it
+   came back after: a saved folder never goes back to unsaved, and a run that
+   ended never goes again. */
+function olderThan(next: ProjectLibraryFolder, held: ProjectLibraryFolder): boolean {
+  if (next.project_id !== held.project_id) return false;
+  if (held.folder !== null && next.folder === null) return true;
+  return held.run !== null && next.run !== null && held.run.id === next.run.id && !runGoes(held.run) && runGoes(next.run);
+}
 
 /* Set while the row holds a picked folder it hasn't saved, for Project
    settings' own Save changes. A Library folder's Save can't be undone, so
@@ -177,6 +237,59 @@ function failureText({ t, action, failure }: { t: TFunction; action: 'read' | 's
   }
 }
 
+/* A failed run's reason as a refusal the row can word. The run carries only
+   the code, so a code that names a limit takes the setting's, and one that
+   names a folder or a path reads as an error no refusal names. */
+function runRefusal({ reason, saved }: { reason: LibraryFolderRefusal; saved: ProjectLibraryFolder }): LibraryFolderRefused | null {
+  switch (reason) {
+    case 'library_folder_too_large': return { error: reason, limit: saved.file_limit };
+    case 'library_folder_too_many_entries': return { error: reason, limit: saved.entry_limit };
+    case 'library_folder_project_folder':
+    case 'library_folder_in_use':
+    case 'library_folder_file_exists':
+    case 'library_folder_page_file_unkept':
+    case 'library_folder_image_exists':
+    case 'library_folder_project_pages_changed':
+      return null;
+    default:
+      return { error: reason };
+  }
+}
+
+/* The line for a run that stopped on an error: where it stopped, how far it
+   got, and why, in the saved row's words for a Look's refusal, since the
+   folder was saved before any run could fail. */
+function stoppedText({ t, run, saved }: { t: TFunction; run: FailedRun; saved: ProjectLibraryFolder }): string {
+  const refusal = run.reason === null ? null : runRefusal({ reason: run.reason, saved });
+  const vars = {
+    phase: run.failed_in, listed: run.listed, total: run.total,
+    reason: refusal === null ? t('projectSettings.libraryFolder.run.unnamed') : lookRefusalText({ t, refusal }),
+  };
+  if (run.kind === 'save') {
+    return run.total === null
+      ? t('projectSettings.libraryFolder.run.saveStoppedSoFar', vars)
+      : t('projectSettings.libraryFolder.run.saveStopped', vars);
+  }
+  return run.total === null
+    ? t('projectSettings.libraryFolder.run.listingStoppedSoFar', vars)
+    : t('projectSettings.libraryFolder.run.listingStopped', vars);
+}
+
+function progressText({ t, run }: { t: TFunction; run: GoingRun }): string {
+  switch (run.phase) {
+    case 'finding': return t('projectSettings.libraryFolder.run.finding', { found: run.found });
+    case 'listing': return t('projectSettings.libraryFolder.run.listing', { done: run.done, total: run.total });
+    case 'watches': return t('projectSettings.libraryFolder.run.watches');
+  }
+}
+
+/* The line under the folder while a run goes. It is plain text, not a live
+   region, so a screen reader isn't interrupted at every read. */
+function RunProgressLine({ run }: { run: GoingRun }) {
+  const { t } = useTranslation('factory');
+  return <p className={LINE}>{progressText({ t, run })}</p>;
+}
+
 function WarningLine({ children }: { children: ReactNode }) {
   return <p className={`${ICON_LINE} text-warning-text`}>
     <Icon of={TriangleAlert} size={14} className="mt-px shrink-0" />
@@ -224,17 +337,22 @@ function UnsavedLine({ id, asked }: { id: string; asked: number }) {
   </p>;
 }
 
-/* The error line under the row, in a field error's type and color
-   (Field.tsx). The button the problem is about names it by `id`. */
-function ProblemLine({ id, problem }: { id: string; problem: Problem }) {
-  const { t } = useTranslation('factory');
-  const message = problem.action === 'pick'
-    ? t('code:projectResources.errors.chooseFolder')
-    : failureText({ t, action: problem.action, failure: problem.failure });
+/* An error line under the row, in a field error's type and color
+   (Field.tsx). The button the error is about names it by `id`. */
+function ErrorLine({ id, children }: { id: string; children: ReactNode }) {
   return <p id={id} role="alert" className={`${ICON_LINE} text-danger-text`}>
     <Icon of={CircleAlert} size={14} className="mt-px shrink-0" />
-    <span>{message}</span>
+    <span>{children}</span>
   </p>;
+}
+
+function ProblemLine({ id, problem }: { id: string; problem: Problem }) {
+  const { t } = useTranslation('factory');
+  return <ErrorLine id={id}>
+    {problem.action === 'pick'
+      ? t('code:projectResources.errors.chooseFolder')
+      : failureText({ t, action: problem.action, failure: problem.failure })}
+  </ErrorLine>;
 }
 
 /*
@@ -249,8 +367,14 @@ function ProblemLine({ id, problem }: { id: string; problem: Problem }) {
  * and log.md the Save may make the project's pages, and the dialog lists
  * each one to make or keep (LibraryFolderProjectPageFiles). The Save sends
  * the files the person chose to make, and the saved row names each one. A
- * plan refused or failed reads as a Save's would. Once saved, the folder can't change here,
- * and Look for new files lists it again and says how many files it listed. A refusal keeps the
+ * plan refused or failed reads as a Save's would. The Save answers once the
+ * folder is saved, and the sidecar lists it in a run of its own. While the
+ * Save waits for its answer, a Look waits for its listing, or the setting
+ * shows a run going, the row reads the setting every RUN_POLL_MS, shows the
+ * run's progress under the folder, and keeps Save folder… and Look for new
+ * files off. A run the row watched says how many files it listed when it
+ * ends, or where it stopped and why when it fails. Once saved, the folder
+ * can't change here, and Look for new files lists it again. A refusal keeps the
  * picked folder, says why on the row, and leaves Save folder… on. An overlap
  * refusal, library_folder_project_folder or library_folder_in_use, also turns
  * the dialog's Save changes off (onOverlapRefused) until the person picks
@@ -287,12 +411,7 @@ export function FactoryProjectLibraryFolderRow({ projectId, projectName, disable
   /* The plan the open dialog shows, and the person's choice for each file. */
   const [plan, setPlan] = useState<Plan | null>(null);
   const [choices, setChoices] = useState<ProjectPageChoices>({});
-  /* How many files the last Look for new files listed, until the next one
-     starts. A row that read the setting or saved the folder shows no count. */
-  const [listed, setListed] = useState<number | null>(null);
-  /* Keep the last listing's warnings until a new listing replaces them or
-     the dialog closes. A failed Look has no new counts. */
-  const [skipped, setSkipped] = useState<Skipped | null>(null);
+  const [runs, dispatchRun] = useReducer(runViewAfter, NO_RUN);
   const [problem, setProblem] = useState<Problem | null>(null);
   /* How many times the dialog's Save changes found the picked folder
      unsaved, until the next pick or Save. Above 0, the row says so while the
@@ -301,6 +420,7 @@ export function FactoryProjectLibraryFolderRow({ projectId, projectName, disable
   const problemId = useId();
   const unsavedId = useId();
   const finalId = useId();
+  const stoppedId = useId();
   const controls = useRef<HTMLDivElement>(null);
   /* The row's Save folder…, where focus goes back when the dialog closes. */
   const saveButton = useRef<HTMLButtonElement>(null);
@@ -318,14 +438,47 @@ export function FactoryProjectLibraryFolderRow({ projectId, projectName, disable
     refocus.current = [controls.current, saveDialog.current].some((area) => area?.contains(active) ?? false);
   };
 
+  /* Takes a read's, a Save's or a Look's answer, unless it is older than the
+     setting the row holds (olderThan). */
+  const takeAnswer = (folder: ProjectLibraryFolder, own: boolean) => {
+    setLoaded((current) => (current.kind === 'read' && olderThan(folder, current.saved) ? current : { kind: 'read', saved: folder }));
+    dispatchRun({ kind: 'answer', run: folder.run, own });
+  };
+  const takeRead = useEffectEvent((folder: ProjectLibraryFolder) => takeAnswer(folder, false));
+
   useEffect(() => {
     const controller = new AbortController();
     readLibraryFolder({ projectId, signal: controller.signal }).then(
-      (saved) => { if (!controller.signal.aborted) setLoaded({ kind: 'read', saved }); },
+      (saved) => { if (!controller.signal.aborted) takeRead(saved); },
       (error: unknown) => { if (!controller.signal.aborted) setLoaded({ kind: 'unread', failure: libraryFolderFailure(error) }); },
     );
     return () => controller.abort();
   }, [projectId, attempt]);
+
+  const saved = loaded.kind === 'read' ? loaded.saved : null;
+  const run = saved?.run ?? null;
+  const going = busy === 'saving' || busy === 'looking' || (run !== null && runGoes(run));
+  /* Reads the setting every RUN_POLL_MS while a run goes, each read once the
+     last one answered. A failed read keeps the last answer, and the next one
+     goes at the same interval. */
+  useEffect(() => {
+    if (!going) return undefined;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const readLater = () => {
+      timer = setTimeout(() => {
+        readLibraryFolder({ projectId, signal: controller.signal }).then(
+          (folder) => { if (!controller.signal.aborted) takeRead(folder); },
+          () => undefined,
+        ).finally(() => { if (!controller.signal.aborted) readLater(); });
+      }, RUN_POLL_MS);
+    };
+    readLater();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [going, projectId]);
 
   useEffect(() => {
     if (!pendingRef) return undefined;
@@ -409,6 +562,7 @@ export function FactoryProjectLibraryFolderRow({ projectId, projectName, disable
     setBusy('saving');
     setProblem(null);
     setUnsavedAsks(0);
+    dispatchRun({ kind: 'starts' });
     try {
       /* Desktop main first checks the folder against the agent config
          folders the login shell names, which the sidecar's own check can't
@@ -426,12 +580,9 @@ export function FactoryProjectLibraryFolderRow({ projectId, projectName, disable
         setProblem({ action: 'save', failure: { kind: 'refused', refusal: { error: refused } } });
         return;
       }
-      /* The saved row shows no count of listed files, so the listing's is left
-         unread. Only a Look for new files says how many files it listed. */
-      const { unlisted_files, unread_folders, ...saved } = await saveLibraryFolder({ projectId, folder, handOver });
+      const answer = await saveLibraryFolder({ projectId, folder, handOver });
       keepFocusInRow();
-      setLoaded({ kind: 'read', saved });
-      setSkipped({ unlisted_files, unread_folders });
+      takeAnswer(answer, true);
       setPicked(null);
     } catch (error) {
       /* Such as a folder an earlier Save saved after the row read the
@@ -455,12 +606,11 @@ export function FactoryProjectLibraryFolderRow({ projectId, projectName, disable
   const look = async () => {
     setBusy('looking');
     setProblem(null);
-    setListed(null);
+    dispatchRun({ kind: 'starts' });
     try {
-      const { listed: count, unlisted_files, unread_folders, ...saved } = await lookForNewFiles({ projectId });
-      setLoaded({ kind: 'read', saved });
-      setListed(count);
-      setSkipped({ unlisted_files, unread_folders });
+      /* The answer's count is 0 when another run went, so the row reads
+         what the Look listed from its run. */
+      takeAnswer(await lookForNewFiles({ projectId }), true);
     } catch (error) {
       setProblem({ action: 'look', failure: libraryFolderFailure(error) });
     } finally {
@@ -474,7 +624,6 @@ export function FactoryProjectLibraryFolderRow({ projectId, projectName, disable
      rows' Change folder… and Try again, and the Saving… that Project settings'
      own Save shows while it saves. */
   const named = (label: string) => label + ' · ' + rowTitle;
-  const saved = loaded.kind === 'read' ? loaded.saved : null;
   const saveLabel = busy === 'saving' ? t('code:projectSettings.saving') : t('projectSettings.libraryFolder.save');
 
   let status: ReactNode = null;
@@ -482,7 +631,7 @@ export function FactoryProjectLibraryFolderRow({ projectId, projectName, disable
   else if (loaded.kind === 'unread') status = <p className={LINE}>{failureText({ t, action: 'read', failure: loaded.failure })}</p>;
   else if (loaded.saved.folder !== null && loaded.saved.over_limit !== null) {
     status = <WarningLine>{overLimitText({ t, over: loaded.saved.over_limit, saved: loaded.saved })}</WarningLine>;
-  } else if (listed !== null) status = <p className={LINE}>{t('projectSettings.libraryFolder.listed', { count: listed })}</p>;
+  } else if (runs.listed !== null) status = <p className={LINE}>{t('projectSettings.libraryFolder.listed', { count: runs.listed })}</p>;
 
   /* Closing cannot cancel a Save already in flight. Never promise to discard it. */
   const unsaved = picked !== null && busy !== 'saving' && unsavedAsks > 0;
@@ -505,17 +654,20 @@ export function FactoryProjectLibraryFolderRow({ projectId, projectName, disable
         aria-describedby={problem?.action === 'pick' ? problemId : undefined} onClick={() => void pick()}>
         {t('projectSettings.libraryFolder.change')}
       </button>
-      {picked !== null && <Button ref={saveButton} size="sm" variant="primary" disabled={disabled || busy !== null} focusableWhenDisabled
+      {picked !== null && <Button ref={saveButton} size="sm" variant="primary" disabled={disabled || busy !== null || going} focusableWhenDisabled
         aria-label={named(saveLabel)} aria-describedby={saveDescription} aria-busy={busy === 'planning' || undefined}
         onClick={() => void confirm({ folder: picked })}>
         {saveLabel}
       </Button>}
     </>;
   } else if (saved) {
-    /* Every problem the saved row shows is about its folder: a Look's, or a
-       Save refused because the project already had this folder. */
-    actions = <Button size="sm" disabled={disabled || busy !== null} focusableWhenDisabled
-      aria-describedby={problem ? problemId : undefined} onClick={() => void look()}>
+    /* Every problem the saved row shows is about its folder: a Look's, a
+       Save refused because the project already had this folder, or a run
+       that stopped. */
+    const lookDescription = [problem ? problemId : null, runs.stopped ? stoppedId : null]
+      .filter((id) => id !== null).join(' ') || undefined;
+    actions = <Button size="sm" disabled={disabled || busy !== null || going} focusableWhenDisabled
+      aria-describedby={lookDescription} onClick={() => void look()}>
       {busy === 'looking' ? t('projectSettings.libraryFolder.looking') : t('projectSettings.libraryFolder.look')}
     </Button>;
   }
@@ -529,13 +681,15 @@ export function FactoryProjectLibraryFolderRow({ projectId, projectName, disable
     <div className="min-w-0 flex-1">
       <strong className="block font-body text-sm leading-6 text-ink">{rowTitle}</strong>
       {saved && <FolderLine folder={picked ?? saved.folder} />}
+      {run !== null && runGoes(run) && <RunProgressLine run={run} />}
       {saved && saved.folder !== null && <ProjectPageFileLines saved={saved} />}
       {saved && saved.folder !== null && <p className={LINE}>{t('projectSettings.libraryFolder.hint')}</p>}
       {final && <p id={finalId} className={LINE}>{t('projectSettings.libraryFolder.final')}</p>}
       {/* The live region stays in the document, so the read's progress, a
-          Look's count, the over-limit line and the skipped files' lines are
-          read out when they change. */}
-      <div role="status">{status}{skipped && <SkippedLines skipped={skipped} />}</div>
+          Save's or a Look's count, the over-limit line and the skipped files'
+          lines are read out when they change. */}
+      <div role="status">{status}{runs.skipped && <SkippedLines skipped={runs.skipped} />}</div>
+      {saved && runs.stopped && <ErrorLine id={stoppedId}>{stoppedText({ t, run: runs.stopped, saved })}</ErrorLine>}
       {problem && <ProblemLine id={problemId} problem={problem} />}
       {unsaved && <UnsavedLine id={unsavedId} asked={unsavedAsks} />}
     </div>

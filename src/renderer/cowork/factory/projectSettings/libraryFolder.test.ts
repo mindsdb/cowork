@@ -12,12 +12,18 @@ vi.mock('../../../platform/host', async (original) => ({
 import { MalformedBody } from '../health/parseHelpers';
 import {
   LibraryFolderError, libraryFolderFailure, lookForNewFiles, parseLibraryFolder, parseLibraryFolderListing,
-  parseLibraryFolderPlan, parseRefusal, planLibraryFolder, readLibraryFolder, saveLibraryFolder, shortPagePath,
+  parseLibraryFolderPlan, parseRefusal, parseRun, planLibraryFolder, readLibraryFolder, runGoes, saveLibraryFolder, shortPagePath,
 } from './libraryFolder';
 
 const SETTING = {
   project_id: 'alpha', folder: '/Users/me/notes', saved_at: '2026-12-09T20:00:00Z',
   listed_at: '2026-12-09T20:00:01Z', over_limit_at: null, over_limit: null, file_limit: 50_000, entry_limit: 1_000_000, project_page_files: [],
+  run: null,
+};
+/* A Save's run as the sidecar answers it while it lists. */
+const LISTING_RUN = {
+  id: 7, kind: 'save', phase: 'listing', found: 3_200, total: 3_200, done: 1_200, listed: 1_100, unlisted_files: 0, unread_folders: 0,
+  failed_in: null, reason: null,
 };
 const COUNTS = { unlisted_files: 0, unread_folders: 0 };
 const OVER_LIMIT_AT = '2026-12-09T21:00:00Z';
@@ -108,6 +114,43 @@ describe("the Library folder's answers", () => {
     ['a list', [SETTING]],
   ])('refuses a setting with %s', (_label, body) => {
     expect(() => parseLibraryFolder(body)).toThrow(MalformedBody);
+  });
+
+  it('reads a run of each phase, and a setting that carries one', () => {
+    const finding = { ...LISTING_RUN, phase: 'finding', total: null, done: 0, listed: 0 };
+    const watches = { ...LISTING_RUN, phase: 'watches', done: 3_200, listed: 3_200 };
+    const listed = { ...LISTING_RUN, kind: 'look', phase: 'listed', done: 3_200, listed: 3_195, unlisted_files: 5, unread_folders: 1 };
+    const listedNoTotal = { ...listed, kind: 'start', total: null };
+    const failed = { ...LISTING_RUN, phase: 'failed', failed_in: 'listing', reason: 'library_folder_unreadable' };
+    const failedUnnamed = { ...LISTING_RUN, phase: 'failed', total: null, failed_in: 'finding', reason: null };
+    for (const run of [finding, LISTING_RUN, watches, listed, listedNoTotal, failed, failedUnnamed]) {
+      expect(parseRun(run)).toEqual(run);
+      expect(parseLibraryFolder({ ...SETTING, run })).toEqual({ ...SETTING, run });
+    }
+    expect([finding, LISTING_RUN, watches, listed, failed].map((run) => runGoes(parseRun(run))))
+      .toEqual([true, true, true, false, false]);
+  });
+
+  it.each([
+    ['a missing id', { ...LISTING_RUN, id: undefined }],
+    ['a kind the contract does not name', { ...LISTING_RUN, kind: 'sync' }],
+    ['a phase the contract does not name', { ...LISTING_RUN, phase: 'walking' }],
+    ['a negative count', { ...LISTING_RUN, done: -1 }],
+    ['a missing skipped count', { ...LISTING_RUN, unread_folders: undefined }],
+    ['a total while it finds files', { ...LISTING_RUN, phase: 'finding' }],
+    ['no total while it lists', { ...LISTING_RUN, total: null }],
+    ['no total while it waits for the watches', { ...LISTING_RUN, phase: 'watches', total: null }],
+    ['a failed run with no phase it stopped in', { ...LISTING_RUN, phase: 'failed' }],
+    ['a failed run with a reason the contract does not name', { ...LISTING_RUN, phase: 'failed', failed_in: 'listing', reason: 'disk_full' }],
+    ['a run that goes with a phase it stopped in', { ...LISTING_RUN, failed_in: 'listing' }],
+    ['an ended run with a reason', { ...LISTING_RUN, phase: 'listed', reason: 'library_folder_unreadable' }],
+  ])('refuses a run with %s', (_label, run) => {
+    expect(() => parseRun(run)).toThrow(MalformedBody);
+    expect(() => parseLibraryFolder({ ...SETTING, run })).toThrow(MalformedBody);
+  });
+
+  it('refuses a setting without its run', () => {
+    expect(() => parseLibraryFolder({ ...SETTING, run: undefined })).toThrow(MalformedBody);
   });
 
   it('reads the project page files a Save handed over, in kind order', () => {
@@ -243,9 +286,10 @@ describe("the Library folder's answers", () => {
     expect(await readLibraryFolder({ projectId: id, signal: new AbortController().signal })).toEqual(SETTING);
     answer = () => Response.json({ project_page_files: [] });
     expect(await planLibraryFolder({ projectId: id, folder: '/Users/me/notes' })).toEqual({ project_page_files: [] });
+    answer = () => Response.json({ ...SETTING, run: LISTING_RUN });
+    expect(await saveLibraryFolder({ projectId: id, folder: '/Users/me/notes', handOver }), 'the Save answers the setting with its run')
+      .toEqual({ ...SETTING, run: LISTING_RUN });
     answer = () => Response.json({ ...SETTING, listed: 2, unlisted_files: 1 });
-    expect(await saveLibraryFolder({ projectId: id, folder: '/Users/me/notes', handOver }))
-      .toEqual({ ...SETTING, listed: 2, unlisted_files: 1, unread_folders: 0 });
     expect(await lookForNewFiles({ projectId: id })).toEqual({ ...SETTING, listed: 2, unlisted_files: 1, unread_folders: 0 });
     expect(sent).toEqual([
       { method: 'GET', url: folderUrl, body: undefined, contentType: null },

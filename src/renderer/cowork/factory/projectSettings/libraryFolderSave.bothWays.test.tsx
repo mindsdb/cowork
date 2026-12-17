@@ -46,10 +46,18 @@ const PICKED = '/Users/me/auth-docs';
    file also runs at the base commit, which has no such module. */
 const UNSAVED: ProjectLibraryFolder = {
   project_id: 'alpha', folder: null, saved_at: null, listed_at: null, over_limit_at: null, over_limit: null,
-  file_limit: LIBRARY_FOLDER_FILE_LIMIT, entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT, project_page_files: [],
+  file_limit: LIBRARY_FOLDER_FILE_LIMIT, entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT, project_page_files: [], run: null,
 };
 const SAVED: ProjectLibraryFolder = { ...UNSAVED, folder: PICKED, saved_at: '2026-12-09T20:00:00Z', listed_at: '2026-12-09T20:00:01Z' };
-const LISTED = { ...SAVED, listed: 2, unlisted_files: 0, unread_folders: 0 };
+/* A Save's or a Look's answer once its run ended, having listed 2 files. A
+   build whose Save answers the setting reads the count from `run`; the base,
+   whose Save and Look answer a listing, reads it from `listed`. */
+const listed = (id: number, kind: 'save' | 'look') => ({
+  ...SAVED, listed: 2, unlisted_files: 0, unread_folders: 0,
+  run: { id, kind, phase: 'listed', found: 2, total: 2, done: 2, listed: 2, unlisted_files: 0, unread_folders: 0, failed_in: null, reason: null },
+});
+const SAVE_LISTED = listed(1, 'save');
+const LOOK_LISTED = listed(2, 'look');
 const refused = (error: string) => Response.json({ detail: { error } }, { status: 409 });
 
 type Route = () => Response;
@@ -150,7 +158,7 @@ const CASES: readonly Case[] = [
     must: 'hold',
     holds: (seen) => seen.asked === true && seen.sent === 'GET',
     run: async () => {
-      const { sent, user } = await start({ get: () => Response.json(UNSAVED), patch: () => Response.json(LISTED) });
+      const { sent, user } = await start({ get: () => Response.json(UNSAVED), patch: () => Response.json(SAVE_LISTED) });
       await pick(user);
       await user.click(rowSave()!);
       await settle();
@@ -172,7 +180,7 @@ const CASES: readonly Case[] = [
     must: 'hold',
     holds: (seen) => seen.sent === 'GET' && seen.saved === false && seen.open === false && seen.line === 'Folder: ~/auth-docs',
     run: async () => {
-      const { sent, user } = await start({ get: () => Response.json(UNSAVED), patch: () => Response.json(LISTED) });
+      const { sent, user } = await start({ get: () => Response.json(UNSAVED), patch: () => Response.json(SAVE_LISTED) });
       await pick(user);
       await user.click(rowSave()!);
       await settle();
@@ -199,7 +207,7 @@ const CASES: readonly Case[] = [
     id: 'Look for new files asks nothing',
     must: 'stay',
     run: async () => {
-      const { sent, user } = await start({ get: () => Response.json(SAVED), post: () => Response.json(LISTED) });
+      const { sent, user } = await start({ get: () => Response.json(SAVED), post: () => Response.json(LOOK_LISTED) });
       await user.click(screen.getByRole('button', { name: 'Look for new files' }));
       await settle();
       return { asked: asking() !== null, sent: sent.join(','), status: screen.getByRole('status').textContent ?? '' };
@@ -210,7 +218,7 @@ const CASES: readonly Case[] = [
     must: 'stay',
     run: async () => {
       const pending: PendingLibraryFolder = { current: null };
-      const { sent, user } = await start({ get: () => Response.json(UNSAVED), patch: () => Response.json(LISTED) }, pending);
+      const { sent, user } = await start({ get: () => Response.json(UNSAVED), patch: () => Response.json(SAVE_LISTED) }, pending);
       await pick(user);
       act(() => pending.current?.());
       await settle();
@@ -221,7 +229,7 @@ const CASES: readonly Case[] = [
     id: 'the Save saves the folder and hands focus to Look for new files',
     must: 'stay',
     run: async () => {
-      const { sent, user } = await start({ get: () => Response.json(UNSAVED), patch: () => Response.json(LISTED) });
+      const { sent, user } = await start({ get: () => Response.json(UNSAVED), patch: () => Response.json(SAVE_LISTED) });
       await pick(user);
       await saveFromRow(user);
       return { sent: sent.join(','), line: folderLine(), alerts: alerts(), focus: focused(), open: asking() !== null };
@@ -253,7 +261,7 @@ const CASES: readonly Case[] = [
     id: "desktop main's refusal sends no Save",
     must: 'stay',
     run: async () => {
-      const { sent, user } = await start({ get: () => Response.json(UNSAVED), patch: () => Response.json(LISTED) });
+      const { sent, user } = await start({ get: () => Response.json(UNSAVED), patch: () => Response.json(SAVE_LISTED) });
       checkLibraryFolder.mockResolvedValueOnce('library_folder_agent_config');
       await pick(user);
       await saveFromRow(user);

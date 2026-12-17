@@ -864,6 +864,16 @@
           "state": "Status",
           "log": "Protokoll"
         }
+      },
+      "run": {
+        "finding": "Markdown-Dateien werden gesucht: bisher {found, number}",
+        "listing": "{done, number} von {total, plural, one {# Datei} other {# Dateien}} werden aufgeführt",
+        "watches": "Überwachung des Ordners wird eingerichtet…",
+        "saveStopped": "Das Speichern wurde beim {phase, select, finding {Suchen nach Dateien} watches {Einrichten der Ordnerüberwachung} other {Aufführen der Dateien}} nach {listed, number} von {total, plural, one {# Datei} other {# Dateien}} angehalten. {reason} „Nach neuen Dateien suchen“ führt den Rest auf.",
+        "saveStoppedSoFar": "Das Speichern wurde beim {phase, select, finding {Suchen nach Dateien} watches {Einrichten der Ordnerüberwachung} other {Aufführen der Dateien}} nach {listed, plural, one {# Datei} other {# Dateien}} angehalten. {reason} „Nach neuen Dateien suchen“ führt den Rest auf.",
+        "listingStopped": "Das Aufführen wurde beim {phase, select, finding {Suchen nach Dateien} watches {Einrichten der Ordnerüberwachung} other {Aufführen der Dateien}} nach {listed, number} von {total, plural, one {# Datei} other {# Dateien}} angehalten. {reason} „Nach neuen Dateien suchen“ führt den Rest auf.",
+        "listingStoppedSoFar": "Das Aufführen wurde beim {phase, select, finding {Suchen nach Dateien} watches {Einrichten der Ordnerüberwachung} other {Aufführen der Dateien}} nach {listed, plural, one {# Datei} other {# Dateien}} angehalten. {reason} „Nach neuen Dateien suchen“ führt den Rest auf.",
+        "unnamed": "Cowork konnte den Fehler nicht benennen, etwa eine volle Festplatte."
       }
     },
     "sharedContext": {

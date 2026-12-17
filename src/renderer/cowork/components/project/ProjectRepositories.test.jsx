@@ -22,7 +22,7 @@ vi.mock('../../factory/projectSettings/libraryFolder', async importOriginal => (
   ...await importOriginal(),
   readLibraryFolder: vi.fn(async () => ({
     project_id: 'p1', folder: null, saved_at: null, listed_at: null, over_limit_at: null, over_limit: null,
-    file_limit: LIBRARY_FOLDER_FILE_LIMIT, entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT, project_page_files: [],
+    file_limit: LIBRARY_FOLDER_FILE_LIMIT, entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT, project_page_files: [], run: null,
   })),
   /* The plan Save folder… asks before its dialog opens: a folder with no file to ask about. */
   planLibraryFolder: vi.fn(async () => ({ project_page_files: [] })),
