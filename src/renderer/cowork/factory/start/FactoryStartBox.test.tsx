@@ -262,6 +262,18 @@ describe('Factory Start', () => {
       expect(screen.queryByText(t('startBox.prefillUnavailable'), { exact: false })).toBeNull();
     });
 
+    it("keeps the starting picks it holds when Cowork's service answers after a gap, and reads them no more", async () => {
+      render(<FactoryStartBox {...props} />);
+      await fill('Fix the export');
+      await waitFor(() => expectTurnedOn(start()));
+      const reads = vi.mocked(readStartPrefill).mock.calls.length;
+      act(() => setFactoryServiceAnswering(false));
+      act(() => setFactoryServiceAnswering(true));
+      await act(async () => {});
+      expect(vi.mocked(readStartPrefill).mock.calls.length).toBe(reads);
+      expectTurnedOn(start());
+    });
+
     it.each([['signed in', 'signed_in' as const], ['not known yet', null]])('offers no Sign in while the account is %s', async (_case, state) => {
       Object.assign(platformHost, fakeFactoryAccount(state).host);
       render(<FactorySignInProvider signIn={vi.fn()}><FactoryStartBox {...props} /></FactorySignInProvider>);
