@@ -2,21 +2,23 @@
    display; only the shell (orb, pill, cards) takes the pointer. */
 html, body, #root { margin: 0; height: 100%; background: transparent !important; overflow: hidden; }
 /* The rings reach past the orb; with the orb 5 px from the edge they are cut there, which is fine. */
-body {
-  --accent: #ff6233;
-  --surface: rgba(24, 24, 32, 0.92);
-  --ink: #f3f5f7;
-  --ink-2: #b8b8c8;
-  --line: rgba(255, 255, 255, 0.14);
+/* --accent comes from the app's theme tokens (globals.css, the skins): the
+   listening wave and rings use it. The widget's own surfaces are its own. */
+body, body[data-theme] {
+  --cw-surface: rgba(24, 24, 32, 0.92);
+  --cw-ink: #f3f5f7;
+  --cw-ink-2: #b8b8c8;
+  --cw-line: rgba(255, 255, 255, 0.14);
   font: 13px/1.4 Inter, system-ui, -apple-system, sans-serif;
-  color: var(--ink);
+  color: var(--cw-ink);
   user-select: none;
+  background: transparent !important;
 }
 body[data-theme="light"] {
-  --surface: rgba(255, 255, 255, 0.94);
-  --ink: #15151c;
-  --ink-2: #555566;
-  --line: rgba(0, 0, 0, 0.12);
+  --cw-surface: rgba(255, 255, 255, 0.94);
+  --cw-ink: #15151c;
+  --cw-ink-2: #555566;
+  --cw-line: rgba(0, 0, 0, 0.12);
 }
 .cw-root { position: fixed; inset: 0; pointer-events: none; }
 .cw-shell {
@@ -31,7 +33,7 @@ body[data-theme="light"] {
 /* While the orb flies to a target its home slot stays, empty. */
 .cw-shell.is-away .cw-orb { visibility: hidden; }
 .cw-pill, .cw-answer, .cw-confirm {
-  background: var(--surface); color: var(--ink); border: 1px solid var(--line);
+  background: var(--cw-surface); color: var(--cw-ink); border: 1px solid var(--cw-line);
   border-radius: 16px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
   backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
 }
@@ -39,28 +41,28 @@ body[data-theme="light"] {
 .cw-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cw-waves { width: 96px; height: 28px; overflow: hidden; display: inline-flex; align-items: center; }
 .cw-waves canvas { width: 96px !important; height: 28px !important; }
-.cw-note { color: var(--ink-2); font-size: 11px; }
+.cw-note { color: var(--cw-ink-2); font-size: 11px; }
 .cw-answer {
   padding: 10px 14px; max-height: 40vh; overflow: auto; white-space: pre-wrap; user-select: text;
   animation: cw-in 180ms ease-out;
 }
 .cw-type { display: flex; flex: 1; }
 .cw-type input {
-  flex: 1; min-width: 240px; border: 0; outline: none; background: transparent; color: var(--ink); font: inherit;
+  flex: 1; min-width: 240px; border: 0; outline: none; background: transparent; color: var(--cw-ink); font: inherit;
 }
-.cw-confirm { max-width: 420px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
+.cw-confirm { max-width: 420px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; border-color: color-mix(in srgb, var(--accent) 60%, var(--cw-line)); }
 .cw-confirm__text { display: flex; flex-direction: column; gap: 2px; }
 .cw-confirm__text span {
   /* The detail can be the exact command Return will run: shown whole, up to three lines. */
-  color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+  color: var(--cw-ink-2); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
 }
 .cw-confirm__actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
-.cw-confirm__count { color: var(--ink-2); margin-right: auto; font-variant-numeric: tabular-nums; }
+.cw-confirm__count { color: var(--cw-ink-2); margin-right: auto; font-variant-numeric: tabular-nums; }
 /* Clicks in the pill's first half second are ignored; the buttons say so by staying dim. */
 .cw-confirm .cw-btn { animation: cw-arm var(--cw-arm, 500ms) step-end; }
 .cw-btn {
-  border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 10px;
+  border: 1px solid var(--cw-line); background: transparent; color: var(--cw-ink); border-radius: 10px;
   padding: 5px 12px; font: inherit; cursor: pointer;
 }
 .cw-btn--go { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -81,17 +83,17 @@ body[data-theme="light"] {
   -webkit-mask-size: contain; mask-size: contain;
 }
 .cw-ring {
-  position: absolute; inset: -6px; border-radius: 50%; border: 2px solid #fff; opacity: 0;
+  position: absolute; inset: -6px; border-radius: 50%; border: 2px solid var(--accent, #1F9CB0); opacity: 0;
   transform: scale(calc(1 + var(--orb-level) * 0.5)); pointer-events: none;
 }
 .cw-ring--2 { inset: -14px; transform: scale(calc(1 + var(--orb-level) * 0.9)); }
-.cw-orb[data-phase="listening"] .cw-ring { opacity: calc(0.2 + var(--orb-level) * 0.5); }
-.cw-orb[data-phase="listening"] .cw-ring--2 { opacity: calc(var(--orb-level) * 0.35); }
+.cw-orb[data-phase="listening"] .cw-ring { opacity: calc(0.3 + var(--orb-level) * 0.7); }
+.cw-orb[data-phase="listening"] .cw-ring--2 { opacity: calc(var(--orb-level) * 0.5); }
 .cw-orb[data-phase="done"] .voice-orb__fill { transform: scale(0.5); }
 .cw-orb-flying { position: absolute; display: flex; align-items: center; gap: 8px; pointer-events: none; }
 .cw-orb-flying .voice-orb { display: block; cursor: default; }
 .cw-preview-label {
-  background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 3px 8px; white-space: nowrap;
+  background: var(--cw-surface); border: 1px solid var(--cw-line); border-radius: 10px; padding: 3px 8px; white-space: nowrap;
 }
 @keyframes cw-in { from { opacity: 0; transform: translateY(6px); } }
 @keyframes cw-arm { from { opacity: 0.45; } }
