@@ -28,7 +28,7 @@ import {
   type StepRequest,
   type StepTarget,
 } from '../shared/browser-contract';
-import type { FocusFieldResult, FocusResult, LocateResult, PointControl, SelectResult, Suggestions, TypingFocus } from './browser-page-script';
+import type { Box, FocusFieldResult, FocusResult, LocateResult, PointControl, SelectResult, Suggestions, TypingFocus } from './browser-page-script';
 import { screenshotScale } from './browser-screenshot';
 
 /** The only commands main ever sends through a view's debugger. */
@@ -407,12 +407,18 @@ export interface Navigation {
   reload(): Promise<void>;
 }
 
+/** Where an agent step acts, in the viewport's CSS pixels, for the overlay
+    the person sees: the point a click lands on, or the field typed into. */
+export type StepMark = { kind: 'point'; at: Point } | { kind: 'box'; box: Box };
+
 export interface StepHost {
   page: PageReader;
   nav: Navigation;
   pacing: Pacing;
   /** Runs `run` with the debugger attached for this one step. */
   withInput<T>(run: (input: AgentInput) => Promise<T>): Promise<T>;
+  /** Shows the person where the step acts. Never for a secret field. */
+  mark(target: StepMark): void;
 }
 
 const stale = (id: number, why: string) => new BridgeError('stale_element', `element ${id} ${why}`);
@@ -536,6 +542,21 @@ async function intoView(host: StepHost, id: number): Promise<void> {
   await afterScroll(host, id, true);
 }
 
+/* Marks the field a type or select step acts on, once it took the step. */
+async function markField(host: StepHost, id: number): Promise<void> {
+  const located = await host.page.locate(id, false);
+  if (located.found && located.shown && !located.secret) host.mark({ kind: 'box', box: located.box });
+}
+
+/* The point a step acts at, marked for the person as the input heads there. */
+async function markedPoint(
+  host: StepHost, input: AgentInput, target: StepTarget, coords: 'page' | 'screenshot', refuseCovered = false,
+): Promise<Point> {
+  const at = await targetPoint(host, input, target, coords, refuseCovered);
+  host.mark({ kind: 'point', at });
+  return at;
+}
+
 export async function runStep(host: StepHost, request: StepRequest, platform: NodeJS.Platform = process.platform): Promise<void> {
   const { step, coords } = request;
   switch (step.action) {
@@ -552,7 +573,7 @@ export async function runStep(host: StepHost, request: StepRequest, platform: No
     case 'select': {
       await intoView(host, step.element);
       const chosen = await host.page.select(step.element, step.values);
-      if (chosen.ok) return;
+      if (chosen.ok) return markField(host, step.element);
       if (chosen.reason === 'not_found') throw stale(step.element, 'is no longer on the page');
       if (chosen.reason === 'secret') throw secretField(`element ${step.element}`);
       if (chosen.reason === 'not_select') throw new BridgeError('bad_request', `element ${step.element} is not a list box; click its option instead`);
@@ -566,12 +587,12 @@ export async function runStep(host: StepHost, request: StepRequest, platform: No
       if (step.button === 'middle' && platform !== 'darwin' && platform !== 'win32') {
         throw new BridgeError('bad_request', "the agent can't paste the person's selection, which a middle click does on Linux; click with the left or right button");
       }
-      return host.withInput(async (input) => input.click(await targetPoint(host, input, step.target, coords, true), step.button, step.clicks));
+      return host.withInput(async (input) => input.click(await markedPoint(host, input, step.target, coords, true), step.button, step.clicks));
     case 'hover':
-      return host.withInput(async (input) => input.hover(await targetPoint(host, input, step.target, coords)));
+      return host.withInput(async (input) => input.hover(await markedPoint(host, input, step.target, coords)));
     case 'drag':
       return host.withInput(async (input) => {
-        const from = await targetPoint(host, input, step.from, coords);
+        const from = await markedPoint(host, input, step.from, coords);
         const to = await targetPoint(host, input, step.to, coords);
         await input.drag(from, to);
       });
@@ -592,6 +613,7 @@ export async function runStep(host: StepHost, request: StepRequest, platform: No
         await intoView(host, step.element);
         const field = await host.page.focusField(step.element, step.clear);
         if (!field.ok) throw focusRefused(step.element, field.reason);
+        await markField(host, step.element);
         /* Before every key: typing stops once the focus is on a secret field
            or has left this one, whether a typed line break moved it or the
            page did, so no key goes anywhere the step didn't name. */

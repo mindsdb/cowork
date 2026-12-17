@@ -10,6 +10,7 @@ import {
   type PageReader,
   runStep,
   type StepHost,
+  type StepMark,
   withAgentInput,
 } from './browser-input';
 import type { LocateResult, Suggestions, TypingFocus } from './browser-page-script';
@@ -74,13 +75,15 @@ function host(over: Partial<PageReader> = {}, stepPacing: Pacing = pacing) {
     ...over,
   };
   const nav = { load: vi.fn(async () => {}), back: vi.fn(async () => {}), forward: vi.fn(async () => {}), reload: vi.fn(async () => {}) };
+  const marks: StepMark[] = [];
   const stepHost: StepHost = {
     page,
     nav,
     pacing: stepPacing,
     withInput: async (run) => (await withAgentInput(dbg, { x: 0, y: 0 }, stepPacing, run)).result,
+    mark: (target) => { marks.push(target); },
   };
-  return { dbg, page, nav, stepHost };
+  return { dbg, page, nav, stepHost, marks };
 }
 
 function step(body: Record<string, unknown>): StepRequest {
@@ -504,6 +507,39 @@ describe('runStep', () => {
   it('refuses a select into a secret field', async () => {
     const { stepHost } = host({ select: vi.fn(async () => ({ ok: false as const, reason: 'secret' as const })) });
     await expect(runStep(stepHost, step({ action: 'select', element: 12, value: '12' }))).rejects.toMatchObject({ code: 'password_field', status: 403, message: expect.stringContaining('element 12') });
+  });
+
+  it('marks the point a click, a hover or a drag starts at, and the field a type or select acts on', async () => {
+    const click = host();
+    await runStep(click.stepHost, step({ action: 'click', element: 7 }));
+    const pressed = events(click.dbg.sent, 'Input.dispatchMouseEvent').find((e) => e.type === 'mousePressed')!;
+    expect(click.marks).toEqual([{ kind: 'point', at: { x: pressed.x, y: pressed.y } }]);
+    const hover = host();
+    await runStep(hover.stepHost, step({ action: 'hover', element: 7 }));
+    expect(hover.marks).toHaveLength(1);
+    expect(hover.marks[0].kind).toBe('point');
+    const drag = host();
+    await runStep(drag.stepHost, step({ action: 'drag', from: { element: 7 }, to: { x: 500, y: 500 } }));
+    expect(drag.marks).toHaveLength(1);
+    const typed = host();
+    await runStep(typed.stepHost, step({ action: 'type', element: 4, text: 'Lisbon' }));
+    expect(typed.marks).toEqual([{ kind: 'box', box: { x: 100, y: 100, width: 200, height: 40 } }]);
+    const chosen = host();
+    await runStep(chosen.stepHost, step({ action: 'select', element: 6, value: 'Canada' }));
+    expect(chosen.marks).toEqual([{ kind: 'box', box: { x: 100, y: 100, width: 200, height: 40 } }]);
+  });
+
+  it('marks nothing for a secret field, a refused step, a scroll or a navigation', async () => {
+    const secret = host({ focusField: vi.fn(async () => ({ ok: false as const, reason: 'secret' as const })) });
+    await expect(runStep(secret.stepHost, step({ action: 'type', element: 12, text: 'x' }))).rejects.toMatchObject({ code: 'password_field' });
+    const hidden = host({ locate: vi.fn(async () => located({ secret: true })) });
+    await runStep(hidden.stepHost, step({ action: 'select', element: 12, value: '12' }));
+    const refused = host({ select: vi.fn(async () => ({ ok: false as const, reason: 'secret' as const })) });
+    await expect(runStep(refused.stepHost, step({ action: 'select', element: 12, value: '12' }))).rejects.toMatchObject({ code: 'password_field' });
+    const moved = host();
+    await runStep(moved.stepHost, step({ action: 'scroll', direction: 'down' }));
+    await runStep(moved.stepHost, step({ action: 'navigate', url: 'https://example.test/' }));
+    expect([...secret.marks, ...hidden.marks, ...refused.marks, ...moved.marks]).toEqual([]);
   });
 
   it('explains a select with no such option', async () => {
