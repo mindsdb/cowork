@@ -33,6 +33,8 @@
       "spendCeiling": "已在此任务的 token 上限处停止。回复“继续”即可从中断处接着进行。",
       "roundCap": "已在此任务的步骤上限处停止。回复“继续”即可从中断处接着进行。",
       "timeLimit": "已在此任务的时间上限处停止。回复“继续”即可从中断处接着进行。",
+      "taskRefused": "助手拒绝了此任务。",
+      "partialRefusal": "助手完成了部分任务，并拒绝了其余部分。",
       "questionUnanswered": "已提前停止：有问题未得到回答。",
       "contentFilter": "模型的安全过滤器拦截了这条回复的一部分。请尝试换一种方式表述请求。",
       "userStopped": "已停止。"

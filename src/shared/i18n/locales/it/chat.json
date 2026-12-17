@@ -33,6 +33,8 @@
       "spendCeiling": "Interrotta al limite di token di questa attività. Rispondi «continua» per riprendere da dove si era fermata.",
       "roundCap": "Interrotta al limite di passaggi di questa attività. Rispondi «continua» per riprendere da dove si era fermata.",
       "timeLimit": "Interrotta al limite di tempo di questa attività. Rispondi «continua» per riprendere da dove si era fermata.",
+      "taskRefused": "L’assistente ha rifiutato questa attività.",
+      "partialRefusal": "L’assistente ha completato parte dell’attività e ha rifiutato il resto.",
       "questionUnanswered": "Interrotta in anticipo: una domanda è rimasta senza risposta.",
       "contentFilter": "Il filtro di sicurezza del modello ha bloccato parte di questa risposta. Prova a riformulare la richiesta.",
       "userStopped": "Interrotta."

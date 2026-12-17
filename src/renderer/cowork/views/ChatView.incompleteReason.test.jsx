@@ -51,6 +51,8 @@ describe('incomplete reason under the answer', () => {
     ['spend_ceiling', "Stopped at this task's token limit. Reply “keep going” to pick up where it left off."],
     ['round_cap', "Stopped at this task's step limit. Reply “keep going” to pick up where it left off."],
     ['time_limit', "Stopped at this task's time limit. Reply “keep going” to pick up where it left off."],
+    ['task_refused', 'The assistant declined this task.'],
+    ['partial_refusal', 'The assistant completed part of this task and declined the rest.'],
     ['question_unanswered', 'Stopped early: a question went unanswered.'],
     ['content_filter', "The model's safety filter blocked part of this reply. Try rephrasing the request."],
   ])('names %s with its own line', (reason, line) => {

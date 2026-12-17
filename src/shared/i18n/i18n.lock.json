@@ -44607,6 +44607,40 @@
       "text": "945bfe8092e6"
     }
   },
+  "chat:chatView.incomplete.partialRefusal": {
+    "de": {
+      "from": "728b0fdac9ad",
+      "text": "e811f1834e67"
+    },
+    "es": {
+      "from": "728b0fdac9ad",
+      "text": "9f4d79016813"
+    },
+    "fr": {
+      "from": "728b0fdac9ad",
+      "text": "4ba76300ca3d"
+    },
+    "it": {
+      "from": "728b0fdac9ad",
+      "text": "19dde2e4eb25"
+    },
+    "ja": {
+      "from": "728b0fdac9ad",
+      "text": "ecb930d0b5c6"
+    },
+    "ko": {
+      "from": "728b0fdac9ad",
+      "text": "c5dfee09dd2a"
+    },
+    "pt-BR": {
+      "from": "728b0fdac9ad",
+      "text": "2a29dc843933"
+    },
+    "zh-CN": {
+      "from": "728b0fdac9ad",
+      "text": "4d8f03ad53b6"
+    }
+  },
   "chat:chatView.incomplete.questionUnanswered": {
     "de": {
       "from": "19dba4a7f299",
@@ -44707,6 +44741,40 @@
     "zh-CN": {
       "from": "9bc726555d8d",
       "text": "2eb96537b914"
+    }
+  },
+  "chat:chatView.incomplete.taskRefused": {
+    "de": {
+      "from": "60f462816f01",
+      "text": "e25de8f1d881"
+    },
+    "es": {
+      "from": "60f462816f01",
+      "text": "1ab9a99e6c1f"
+    },
+    "fr": {
+      "from": "60f462816f01",
+      "text": "f3ad7342889e"
+    },
+    "it": {
+      "from": "60f462816f01",
+      "text": "307a21153e62"
+    },
+    "ja": {
+      "from": "60f462816f01",
+      "text": "2ac48e09c47f"
+    },
+    "ko": {
+      "from": "60f462816f01",
+      "text": "bc09184b9da7"
+    },
+    "pt-BR": {
+      "from": "60f462816f01",
+      "text": "b6901bded791"
+    },
+    "zh-CN": {
+      "from": "60f462816f01",
+      "text": "1ad238c2205c"
     }
   },
   "chat:chatView.incomplete.timeLimit": {
@@ -159799,6 +159867,40 @@
       "text": "397a19248ff0"
     }
   },
+  "projects:scheduleDetail.completionBreakdown": {
+    "de": {
+      "from": "2422926c8f89",
+      "text": "119f5081857c"
+    },
+    "es": {
+      "from": "2422926c8f89",
+      "text": "e7749db9c5e1"
+    },
+    "fr": {
+      "from": "2422926c8f89",
+      "text": "37fb21aa5183"
+    },
+    "it": {
+      "from": "2422926c8f89",
+      "text": "79f58e88cfc3"
+    },
+    "ja": {
+      "from": "2422926c8f89",
+      "text": "270143661ac2"
+    },
+    "ko": {
+      "from": "2422926c8f89",
+      "text": "4367adabb8e5"
+    },
+    "pt-BR": {
+      "from": "2422926c8f89",
+      "text": "a5beb619189a"
+    },
+    "zh-CN": {
+      "from": "2422926c8f89",
+      "text": "4056cbb63804"
+    }
+  },
   "projects:scheduleDetail.enabledAriaLabel": {
     "de": {
       "from": "cb056f3fdc52",
@@ -163981,6 +164083,40 @@
       "text": "67330e9d7654"
     }
   },
+  "projects:scheduleStatus.partialRefusal": {
+    "de": {
+      "from": "3b3f93705a84",
+      "text": "14f08a9b525d"
+    },
+    "es": {
+      "from": "3b3f93705a84",
+      "text": "c6c673f89bde"
+    },
+    "fr": {
+      "from": "3b3f93705a84",
+      "text": "e22b690003d3"
+    },
+    "it": {
+      "from": "3b3f93705a84",
+      "text": "373d02501df6"
+    },
+    "ja": {
+      "from": "3b3f93705a84",
+      "text": "196a03ba739b"
+    },
+    "ko": {
+      "from": "3b3f93705a84",
+      "text": "ef0e8b9cd310"
+    },
+    "pt-BR": {
+      "from": "3b3f93705a84",
+      "text": "7162f04fb8f8"
+    },
+    "zh-CN": {
+      "from": "3b3f93705a84",
+      "text": "1bd16b45b478"
+    }
+  },
   "projects:scheduleStatus.paused": {
     "de": {
       "from": "e159b06187d3",
@@ -164115,6 +164251,40 @@
     "zh-CN": {
       "from": "272dba4e3914",
       "text": "d3ce0ecc248f"
+    }
+  },
+  "projects:scheduleStatus.taskRefused": {
+    "de": {
+      "from": "dce083a2c47f",
+      "text": "a9148e8654e8"
+    },
+    "es": {
+      "from": "dce083a2c47f",
+      "text": "ed91db3266d0"
+    },
+    "fr": {
+      "from": "dce083a2c47f",
+      "text": "b3573f3374d6"
+    },
+    "it": {
+      "from": "dce083a2c47f",
+      "text": "3d72b59f79a6"
+    },
+    "ja": {
+      "from": "dce083a2c47f",
+      "text": "11095d97586f"
+    },
+    "ko": {
+      "from": "dce083a2c47f",
+      "text": "f2501555ed18"
+    },
+    "pt-BR": {
+      "from": "dce083a2c47f",
+      "text": "e42aa234925a"
+    },
+    "zh-CN": {
+      "from": "dce083a2c47f",
+      "text": "f098218a3032"
     }
   },
   "projects:scheduleStatus.waitingForUser": {
