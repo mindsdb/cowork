@@ -250,7 +250,9 @@ Agents send each other messages, and only the coordinator writes to you. Each ag
 
 The coordinator messages Build, and Build's **Messages** tab lists the message. When Build answers, the coordinator posts the answer in its Chat. An idle Claude Code agent wakes to read a message. An agent on another harness reads it when its next turn starts.
 
-The coordinator talks to every work item in the project. With two work items open, ask it to tell each one's running agent what the other one changes, and whether they touch the same files. The sample's [README](https://github.com/mindsdb/factory-sample#run-two-work-items-with-one-coordinator) walks through it.
+The coordinator talks to every work item in the project. With two work items open, ask it to tell each one's running agent what the other one changes, and whether they touch the same files. It messages each work item's agent, and answers you with a table of both work items and their files. The sample's [README](https://github.com/mindsdb/factory-sample#run-two-work-items-with-one-coordinator) walks through it.
+
+![A Plan's Messages tab, with the tab marked 1 and the coordinator's message marked 2](images/19-agent-messages.png)
 
 ## 14. Work on your own repository
 
