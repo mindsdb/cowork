@@ -1640,11 +1640,34 @@
     },
     "deny": "Deny",
     "alwaysAllow": "Always allow",
-    "alwaysAllowTooltip": "Allow this now, and similar commands for the rest of this task",
+    "alwaysAllowTooltip": "Allow this now, and the commands named below for the rest of this task",
     "label": "Approval required",
     "kind": "Approval",
     "allowOnce": "Allow once",
-    "fallbackQuestion": "The agent needs approval"
+    "fallbackQuestion": "The agent needs approval",
+    "alwaysAllowKeeps": "For the rest of this task, Always allow allows every command that starts with:",
+    "confirm": "Click again to allow",
+    "warnings": {
+      "any_code": "This lets the agent run any code, not only this command.",
+      "editable_scripts": "This runs scripts the agent can edit, so the agent can run any code through it."
+    },
+    "grant": {
+      "files": "Allow writes these files:",
+      "change": {
+        "add": "Create",
+        "update": "Edit",
+        "delete": "Delete"
+      },
+      "writeRoot": "Codex also asks to write anywhere in this folder for the rest of the task:",
+      "paths": "Allow gives the agent this access for this turn:",
+      "access": {
+        "read": "Read",
+        "write": "Write",
+        "deny": "No access"
+      },
+      "network": "Network access",
+      "other": "It also grants this, as Codex sent it:"
+    }
   },
   "promptReferences": {
     "desktopOnly": "Local file attachments are available in the desktop app.",

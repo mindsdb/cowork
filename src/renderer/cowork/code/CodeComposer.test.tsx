@@ -435,7 +435,7 @@ describe('CodeComposer', () => {
 
   it.each(['approval', 'question'] as const)('queues a new follow-up during a pending %s', async kind => {
     const pending = kind === 'approval'
-      ? { pending_approval: { id: 'a1', kind: 'command', title: 'Run tests', detail: 'npm test', risk: '', scope: '', allow_session: false } }
+      ? { pending_approval: { id: 'a1', kind: 'command', title: 'Run tests', detail: 'npm test', risk: '', scope: '', allow_session: false, session_rule: null, session_warning: null } }
       : { pending_question: { id: 'q1', questions: [] } };
     const view = renderComposer({ ...baseSession, status: 'awaiting_approval', ...pending });
     expect(screen.getByRole('button', { name: 'Stop coding agent' })).toBeEnabled();
