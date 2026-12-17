@@ -27,7 +27,8 @@ export function isCloudDatasourceSpec(spec) {
 // this edit from one made somewhere else in the meantime.
 /* The two limits a manager sets while sharing is on: how many of the
    connection's queries may run at once, and how many may start a minute,
-   across everyone who uses it. Optional; empty means no limit of its own. */
+   across everyone who uses it. Optional: left empty, a new connection gets
+   the server's defaults and a saved one keeps its current limits. */
 function budgetFields(connection) {
   const tr = (key) => i18n.t(`messages.cloudConnector.${key}`, { ns: 'projects' });
   const prior = { max_concurrent: connection?.maxConcurrent, max_per_minute: connection?.maxPerMinute };
