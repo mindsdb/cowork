@@ -596,6 +596,151 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     return { grids, drawn };
   };
 
+  /* Months drawn as day buttons without a table (Google, Kayak): a run of
+     listed controls in page order, all of one size, whose text is a day
+     number, alone or with a price, the number growing (31 then 1 starts the
+     next month), at least MIN_DAY_CELLS of them in two or more rows, each in
+     the column its day falls on in a week of 7. Past days without a button and a month cut by
+     its frame's edge still fit. The label comes from the days' own dates
+     (data-iso, data-date) when they carry them, else from an aria-label or
+     the text just above the month; a row of 7 short words above it gives
+     the weekday columns. */
+  const DAY_CELL = /^([1-9]|[12]\d|3[01])(?:\s+(.*))?$/;
+  /* What may follow the day: a price, with its currency and a word for thousands. */
+  const PRICE_REST = /^(?:[\d\s.,]|\p{Sc}|тыс\.?|млн\.?|[kKmM]\b|[A-Z]{3}\b)+$/u;
+  const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})/;
+  const MIN_DAY_CELLS = 7;
+  const MAX_MONTH_LABEL = 40;
+  const LABEL_LEVELS = 4;
+  const dayOfText = (text: string): number | null => {
+    const match = DAY_CELL.exec(text);
+    if (!match || (match[2] && !PRICE_REST.test(match[2]))) return null;
+    return Number(match[1]);
+  };
+  const lowestCommon = (els: Element[]): Element => {
+    let common = els[0].parentElement ?? els[0];
+    while (!els.every((el) => common.contains(el)) && common.parentElement) common = common.parentElement;
+    return common;
+  };
+  const weekdayWords = (text: string): string[] | null => {
+    const words = text.split(' ');
+    return words.length === 7 && words.every((word) => word.length <= 3) ? words : null;
+  };
+  /* The month and year the days' own dates name, in the page's language. */
+  const isoLabel = (els: Element[], days: number[], within: Element): string => {
+    let month = '';
+    for (const [at, el] of els.entries()) {
+      const holder = el.closest('[data-iso], [data-date]');
+      if (!holder || !within.contains(holder)) return '';
+      const match = ISO_DAY.exec(holder.getAttribute('data-iso') || holder.getAttribute('data-date') || '');
+      if (!match || Number(match[3]) !== days[at]) return '';
+      if (month && month !== `${match[1]}-${match[2]}`) return '';
+      month = `${match[1]}-${match[2]}`;
+    }
+    const [year, number] = month.split('-').map(Number);
+    // A local date, so no time zone moves it into the month before.
+    return new Date(year, number - 1, 1).toLocaleDateString(doc.documentElement.lang || undefined, { month: 'long', year: 'numeric' });
+  };
+  const markDayGrids = (
+    listed: Element[], entries: Record<string, unknown>[], orders: number[], onScreen: number, firstId: number,
+  ): { grids: PageGrid[]; drawn: Element[] } => {
+    type Day = { el: Element; index: number; day: number; box: Box; shows: string };
+    const days: Day[] = [];
+    listed.forEach((el, index) => {
+      if (entries[index].cell || !GRID_CELL_ROLES.has(String(entries[index].role))) return;
+      const shows = clean(textOf(el), MAX_CELL_TEXT + 1);
+      const day = shows.length <= MAX_CELL_TEXT ? dayOfText(shows) : null;
+      if (day !== null) days.push({ el, index, day, box: boxOf(el), shows });
+    });
+    days.sort((a, b) => orders[a.index] - orders[b.index]);
+    const runs: Day[][] = [];
+    for (const day of days) {
+      const run = runs[runs.length - 1];
+      const last = run?.[run.length - 1];
+      /* A new month where the number stops growing, after a jump no week row
+         makes, or at a box of another size (a "1" passengers button). */
+      const jumped = last && (Math.abs(day.box.y - last.box.y) > 2.5 * last.box.height || Math.abs(day.box.x - last.box.x) > 7.5 * last.box.width);
+      const resized = last && (Math.abs(day.box.width - last.box.width) > last.box.width / 4 || Math.abs(day.box.height - last.box.height) > last.box.height / 4);
+      if (!last || day.day <= last.day || jumped || resized) runs.push([day]);
+      else run.push(day);
+    }
+    const grids: PageGrid[] = [];
+    const drawn: Element[] = [];
+    for (const run of runs) {
+      if (run.length < MIN_DAY_CELLS) continue;
+      const centerY = (day: Day) => day.box.y + day.box.height / 2;
+      const rows: Day[][] = [];
+      for (const day of [...run].sort((a, b) => centerY(a) - centerY(b))) {
+        const row = rows[rows.length - 1];
+        if (row && Math.abs(centerY(day) - centerY(row[0])) <= day.box.height / 2) row.push(day);
+        else rows.push([day]);
+      }
+      if (rows.length < 2) continue;
+      const steps: number[] = [];
+      for (const row of rows) {
+        row.sort((a, b) => a.box.x - b.box.x);
+        for (let at = 1; at < row.length; at += 1) {
+          const apart = row[at].day - row[at - 1].day;
+          if (apart > 0) steps.push((row[at].box.x - row[at - 1].box.x) / apart);
+        }
+      }
+      if (!steps.length) continue;
+      const step = steps.sort((a, b) => a - b)[Math.floor(steps.length / 2)];
+      if (step <= 0 || steps.some((s) => Math.abs(s - step) > step / 4)) continue;
+      const within = lowestCommon(run.map((day) => day.el));
+      const others = days.filter((day) => !run.includes(day)).map((day) => day.el);
+      const ownBy = (el: Element) => !others.some((other) => el.contains(other));
+      const top = Math.min(...run.map((day) => day.box.y));
+      const left = Math.min(...run.map((day) => day.box.x));
+      const right = Math.max(...run.map((day) => day.box.x + day.box.width));
+      let label = '';
+      let labelEl: Element | null = null;
+      let header: { words: string[]; el: Element } | null = null;
+      for (let at: Element | null = within, level = 0; at && level < LABEL_LEVELS && ownBy(at) && !label; at = at.parentElement, level += 1) {
+        const aria = clean(at.getAttribute('aria-label'), MAX_MONTH_LABEL + 1);
+        if (aria && aria.length <= MAX_MONTH_LABEL) {
+          label = aria;
+          break;
+        }
+        for (let before = at.previousElementSibling; before && !label; before = before.previousElementSibling) {
+          const text = clean(textOf(before), MAX_MONTH_LABEL + 1);
+          if (!text) continue;
+          const words = weekdayWords(text);
+          if (words) {
+            header ??= { words, el: before };
+            continue;
+          }
+          const box = boxOf(before);
+          if (text.length <= MAX_MONTH_LABEL && box.y + box.height <= top + 1 && box.x < right && left < box.x + box.width) {
+            label = text;
+            labelEl = before;
+          }
+        }
+      }
+      label = isoLabel(run.map((day) => day.el), run.map((day) => day.day), within) || label;
+      const heads = header && header.el.children.length === 7 ? Array.from(header.el.children).map((head) => boxOf(head)) : [];
+      const columnOf = (day: Day): number => {
+        const middle = day.box.x + day.box.width / 2;
+        if (heads.length) {
+          const distances = heads.map((head) => Math.abs(head.x + head.width / 2 - middle));
+          return distances.indexOf(Math.min(...distances));
+        }
+        return Math.round((day.box.x - left) / step);
+      };
+      const columns = run.map(columnOf);
+      const weekday = (at: number) => (((run[at].day - columns[at]) % 7) + 7) % 7;
+      if (columns.some((col) => col < 0 || col > 6) || run.some((_, at) => weekday(at) !== weekday(0))) continue;
+      const id = firstId + grids.length;
+      grids.push({ id, label, columns: header?.words ?? [] });
+      if (run.some((day) => day.index < onScreen)) drawn.push(within, ...(labelEl ? [labelEl] : []), ...(header ? [header.el] : []));
+      run.forEach((day, at) => {
+        entries[day.index].cell = { grid: id, row: rows.findIndex((row) => row.includes(day)), col: columns[at] };
+        if (day.shows !== entries[day.index].name) entries[day.index].text = day.shows;
+      });
+    }
+    return { grids, drawn };
+  };
+
   /* What of an on-screen element the page text leaves out: the element, the
      label that draws a hidden check box, its label and aria-labelledby
      elements, each only when every word of its text is in the element's
@@ -843,7 +988,10 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
         });
       }
     }
-    const { grids, drawn } = markGrids(listedEls, elements, onScreen.length);
+    const tables = markGrids(listedEls, elements, onScreen.length);
+    const months = markDayGrids(listedEls, elements, picked.map((found) => found.order), onScreen.length, tables.grids.length + 1);
+    const grids = [...tables.grids, ...months.grids];
+    const drawn = [...tables.drawn, ...months.drawn];
     const { sections, cards } = placeOffScreen(picked, elements, headings, onScreen.length);
     const inLines = new Set<Element>(drawn);
     listedEls.slice(0, onScreen.length).forEach((el, index) => {

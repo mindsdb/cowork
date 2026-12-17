@@ -700,6 +700,125 @@ describe('grids', () => {
   });
 });
 
+describe('months of day buttons without a table', () => {
+  const WEEKDAYS = ['П', 'В', 'С', 'Ч', 'П', 'С', 'В'];
+  const CELL = 48;
+  type Month = {
+    label: string;
+    /** The column of day 1, Monday first. */
+    first: number;
+    days: number[];
+    x: number;
+    y: number;
+    price?: (day: number) => string;
+    iso?: string;
+    header?: boolean;
+  };
+  /* A month as Google marks it up: its name, an aria-hidden weekday row, then
+     rows of gridcells, each holding a role=button with the day and its price. */
+  const monthHtml = (m: Month, key: string) => `
+    <div class="month">
+      <div id="${key}-label">${m.label}</div>
+      ${m.header === false ? '' : `<div id="${key}-head" aria-hidden="true">${WEEKDAYS.map((d) => `<div>${d}</div>`).join('')}</div>`}
+      <div role="rowgroup"><div role="row">${m.days.map((n) => `<div role="gridcell"${m.iso ? ` data-iso="${m.iso}-${String(n).padStart(2, '0')}"` : ''}><div role="button" tabindex="-1" id="${key}-${n}"><span>${n}</span>${m.price ? ` <span>${m.price(n)}</span>` : ''}</div></div>`).join('')}</div></div>
+    </div>`;
+  const placeMonth = (m: Month, key: string) => {
+    place(document.getElementById(`${key}-label`)!, m.x, m.y - 60, 7 * CELL, 20);
+    document.getElementById(`${key}-head`)?.querySelectorAll('div').forEach((head, col) => place(head, m.x + col * CELL, m.y - 30, CELL, 20));
+    for (const n of m.days) {
+      const at = m.first + n - 1;
+      place(document.getElementById(`${key}-${n}`)!, m.x + (at % 7) * CELL, m.y + Math.floor(at / 7) * CELL, CELL, CELL);
+    }
+  };
+  const render = (months: Month[], before = '') => {
+    document.body.innerHTML = before + months.map((m, at) => monthHtml(m, `m${at}`)).join('');
+    place(document.body, 0, 0, 1024, 768);
+    months.forEach((m, at) => placeMonth(m, `m${at}`));
+    for (const el of Array.from(document.querySelectorAll('[data-at]'))) {
+      const [x, y] = el.getAttribute('data-at')!.split(',').map(Number);
+      place(el, x, y, 120, 30);
+    }
+    return snapshot(freshWorld());
+  };
+  const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, at) => from + at);
+  /* December 2026 from the 17th (the days before have no button), January 2027 with prices. */
+  const DECEMBER: Month = { label: 'декабрь', first: 1, days: range(17, 31), x: 100, y: 200 };
+  const JANUARY: Month = { label: 'январь 2027 г.', first: 4, days: range(1, 31), x: 500, y: 200, price: (n) => `€${400 + n}` };
+
+  it('draws each month as a grid named by the text above it, with its weekdays', () => {
+    const page = render([DECEMBER, JANUARY]);
+    expect(page.grids).toEqual([
+      { id: 1, label: 'декабрь', columns: WEEKDAYS },
+      { id: 2, label: 'январь 2027 г.', columns: WEEKDAYS },
+    ]);
+    const byText = (grid: number, text: string) => page.elements.find((e) => e.cell?.grid === grid && (e.text || e.name) === text);
+    expect(byText(1, '17')).toMatchObject({ role: 'button', cell: { grid: 1, row: 0, col: 3 } });
+    expect(byText(2, '1 €401')).toMatchObject({ cell: { grid: 2, row: 0, col: 4 } });
+    expect(byText(2, '12 €412')).toMatchObject({ cell: { grid: 2, row: 2, col: 1 } });
+    expect(page.elements.filter((e) => e.cell?.grid === 2)).toHaveLength(31);
+    // The names and weekdays are in the grids, so the page text leaves them out.
+    expect(page.text).not.toContain('январь');
+    expect(page.text).not.toContain('П В С');
+  });
+
+  it('names a month by the dates its days carry, in the page language', () => {
+    document.documentElement.lang = 'ru';
+    try {
+      const page = render([{ ...DECEMBER, iso: '2026-12' }]);
+      expect(page.grids.map((grid) => grid.label)).toEqual(['декабрь 2026 г.']);
+    } finally {
+      document.documentElement.lang = '';
+    }
+  });
+
+  it('keeps a month cut by its frame, its days under their own weekdays', () => {
+    // February 2027 starts on a Monday; only its weekend shows, or only its first two columns.
+    const weekend: Month = { label: 'февраль 2027 г.', first: 0, days: [6, 7, 13, 14, 20, 21, 27, 28], x: 100, y: 200 };
+    const start: Month = { label: 'февраль 2027 г.', first: 0, days: [1, 2, 8, 9, 15, 16, 22, 23], x: 100, y: 200 };
+    for (const [month, cols] of [[weekend, [5, 6]], [start, [0, 1]]] as const) {
+      const page = render([month]);
+      expect(page.grids).toHaveLength(1);
+      expect(new Set(page.elements.filter((e) => e.cell).map((e) => e.cell!.col))).toEqual(new Set(cols));
+    }
+  });
+
+  it('keeps two months apart when the read lists them out of page order', () => {
+    // February above the screen and March below it: the read lists them by distance.
+    const page = render([
+      { label: 'февраль 2027 г.', first: 0, days: range(1, 28), x: 100, y: -400 },
+      { label: 'март 2027 г.', first: 0, days: range(1, 31), x: 100, y: 1000 },
+    ]);
+    expect(page.grids.map((grid) => grid.label)).toEqual(['февраль 2027 г.', 'март 2027 г.']);
+    expect(page.elements.filter((e) => e.cell?.grid === 1)).toHaveLength(28);
+    expect(page.elements.filter((e) => e.cell?.grid === 2)).toHaveLength(31);
+  });
+
+  it('is not misled by a button that starts with a number, next to the first days', () => {
+    // In the row of December's 17th, where the 14th would be.
+    const page = render([DECEMBER], '<button data-at="100,300">2 пассажира</button>');
+    expect(page.grids).toHaveLength(1);
+    expect(page.elements.find((e) => e.name === '2 пассажира')?.cell).toBeUndefined();
+    expect(page.elements.filter((e) => e.cell)).toHaveLength(15);
+  });
+
+  it('is not misled by a button of another size that shows only a number, next to the first days', () => {
+    const page = render([DECEMBER], '<button data-at="100,300">1</button>');
+    expect(page.grids).toHaveLength(1);
+    expect(page.elements.filter((e) => e.cell)).toHaveLength(15);
+  });
+
+  it('leaves one row of page numbers as a list', () => {
+    expect(render([{ label: 'Pages', first: 0, days: range(1, 7), x: 100, y: 200, header: false }]).grids).toEqual([]);
+  });
+
+  it('leaves numbers in rows of five as a list', () => {
+    document.body.innerHTML = monthHtml({ label: 'Seats', first: 0, days: range(1, 10), x: 100, y: 200, header: false }, 's');
+    place(document.body, 0, 0, 1024, 768);
+    for (const n of range(1, 10)) place(document.getElementById(`s-${n}`)!, 100 + ((n - 1) % 5) * CELL, 200 + Math.floor((n - 1) / 5) * CELL, CELL, CELL);
+    expect(snapshot(freshWorld()).grids).toEqual([]);
+  });
+});
+
 describe('zones', () => {
   const vh = () => window.innerHeight;
   const placeAt = (selector: string, y: number, height = 20) => {
