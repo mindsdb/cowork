@@ -1,0 +1,80 @@
+// Adapted from Freefall (https://github.com/walidboulanouar/freefall), MIT License,
+// Copyright (c) 2026 Freefall contributors.
+import AppKit
+import ComputerCore
+
+/// Reads one app's element table for one frame. Password fields and what is
+/// under them are never listed; elements whose top-left is off the frame are
+/// skipped. Open menus, popovers, sheets and dialogs are walked first so the
+/// caps never cut them.
+enum ElementReader {
+    static let roles: Set<String> = AXNode.textRoles.union(AXNode.pressRoles).union([
+        "AXStaticText", "AXCell", "AXRow", "AXImage", "AXSlider", "AXIncrementor",
+    ])
+    static let actionable: Set<String> = AXNode.textRoles.union(AXNode.pressRoles).union(["AXCell", "AXRow", "AXSlider"])
+
+    static func table(pid: pid_t, mapping: Mapping, limit: Int = ElementOrdering.defaultLimit,
+                      maxNodes: Int = 4000, deadline: Double = 0.8) -> (entries: [ElementEntry<AXNode>], truncated: Bool) {
+        ManualAccessibility.enable(pid)
+        let root = AXNode.application(pid: pid)
+        let started = Date()
+        let windows = root.windows
+        // Transient roots: context menus off the app, dialog windows, sheets and popovers in windows.
+        var transient: [(AXNode, String)] = []
+        func addTransient(_ n: AXNode) {
+            guard let layer = ElementNaming.layer(role: n.role, subrole: n.subrole), let f = n.frame, f.width > 1, f.height > 1,
+                  !transient.contains(where: { CFEqual($0.0.element, n.element) }) else { return }
+            transient.append((n, layer))
+        }
+        root.children.forEach(addTransient)
+        for w in windows {
+            addTransient(w)
+            w.children.forEach(addTransient)
+        }
+        if let bar = root.node(kAXMenuBarAttribute) {
+            for item in bar.children where (item.attr(kAXSelectedAttribute) as? Bool) == true { item.children.forEach(addTransient) }
+        }
+        // (node, dialog text, layer, isTransientRoot)
+        var stack: [(AXNode, String, String?, Bool)] = windows.reversed().map { ($0, "", nil, false) }
+        stack += transient.reversed().map { ($0.0, "", $0.1, true) }
+        var out: [ElementEntry<AXNode>] = []
+        var seen = 0
+        var cut = false
+        while let (n, dialog, inherited, isRoot) = stack.popLast() {
+            if seen >= maxNodes || out.count >= limit * 3 || Date().timeIntervalSince(started) > deadline {
+                cut = true
+                break
+            }
+            seen += 1
+            if !isRoot, transient.contains(where: { CFEqual($0.0.element, n.element) }) { continue }
+            let role = n.role, subrole = n.subrole
+            if ElementNaming.isSecure(role: role, subrole: subrole) { continue }
+            let layer = ElementNaming.layer(role: role, subrole: subrole) ?? inherited
+            let title = n.title
+            if roles.contains(role), let f = n.frame, f.width > 1, f.height > 1,
+               mapping.toShot(Double(f.minX), Double(f.minY)) != nil,
+               let r = mapping.rectToShot(x: Double(f.minX), y: Double(f.minY), w: Double(f.width), h: Double(f.height)) {
+                let name = ElementNaming.name(title: title, label: n.label, placeholder: n.placeholder, identifier: n.identifier)
+                let rawValue = role == "AXStaticText" && name.isEmpty ? nil : n.value
+                let value = rawValue.map(ElementNaming.capped).flatMap { $0.isEmpty ? nil : $0 }
+                let shownName = name.isEmpty && role == "AXStaticText" ? ElementNaming.capped(n.value ?? "") : name
+                if !shownName.isEmpty || value != nil || AXNode.pressRoles.contains(role) || AXNode.textRoles.contains(role),
+                   let snap = n.snapshot() {
+                    let item = ElementItem(role: ElementNaming.role(role, subrole: subrole), name: shownName,
+                                           value: role == "AXStaticText" ? nil : value, enabled: snap.enabled, layer: layer,
+                                           dialog: dialog.isEmpty ? nil : ElementNaming.capped(dialog),
+                                           x: r.x + r.w / 2, y: r.y + r.h / 2, w: r.w, h: r.h)
+                    out.append(ElementEntry(item: item, actionable: actionable.contains(role), snapshot: snap, ref: n))
+                }
+            }
+            if !AXNode.textRoles.contains(role) {
+                let isDialog = role == "AXSheet" || role == "AXDialog"
+                    || ["AXDialog", "AXSystemDialog", "AXApplicationDialog", "AXApplicationAlertDialog"].contains(subrole)
+                let childDialog = isDialog ? (title.isEmpty ? n.label : title) : dialog
+                stack.append(contentsOf: n.children.reversed().map { ($0, childDialog, layer, false) })
+            }
+        }
+        let (numbered, over) = ElementOrdering.numbered(out, limit: limit)
+        return (numbered, over || cut)
+    }
+}
