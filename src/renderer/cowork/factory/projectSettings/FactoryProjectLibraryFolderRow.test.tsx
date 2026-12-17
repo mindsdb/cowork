@@ -46,6 +46,7 @@ import { listKindPicks } from '../workPicks/api';
 import { KindsRow } from './factoryCardTesting';
 import { unsavedLibraryFolder } from './libraryFolderTesting';
 import { FactoryProjectLibraryFolderRow, type PendingLibraryFolder } from './FactoryProjectLibraryFolderRow';
+import { handOverOf } from './LibraryFolderProjectPageFiles';
 
 const FOLDER_URL = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_PATH.replace('{project_id}', 'alpha');
 const LISTING_URL = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH.replace('{project_id}', 'alpha');
@@ -1040,6 +1041,11 @@ describe("the Save dialog's project page files", () => {
 
   /* The radio group a file's choice sits in, named by the file's line. */
   const choice = (dialog: HTMLElement, path: string) => within(dialog).getByRole('radiogroup', { name: new RegExp(`^${path.replace('.', '\\.')} `) });
+
+  it('hands over only a file the Save may take, whatever its choice says', () => {
+    expect(handOverOf([README, CONTEXT, LOG], { 'README.md': 'keep', 'context.md': 'make', 'log.md': 'make' }))
+      .toEqual([{ path: 'log.md', sha256: SHA(3) }]);
+  });
 
   it('asks the plan for the picked folder, then lists each file: Keep for one that holds text, Make for an empty one, and a kept page named', async () => {
     const sent = sidecar({ get: () => Response.json(setting()), plan: offering(README, CONTEXT, STATE, LOG) });
