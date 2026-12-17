@@ -7,7 +7,7 @@
     "closeMany": "{count, plural, one {Fermer # élément de travail ?} other {Fermer # éléments de travail ?}}",
     "dropMany": "{count, plural, one {Abandonner # élément de travail ?} other {Abandonner # éléments de travail ?}}",
     "changesTitle": "Supprimer les modifications locales ?",
-    "changesHelp": "Factory retire l’arbre de travail géré et conserve ses fichiers dans le dossier de récupération retained-worktrees. Le nettoyage peut supprimer la branche locale même si elle contient des commits non poussés. Il ne modifie jamais les branches distantes.",
+    "changesHelp": "Factory retire l’arbre de travail géré et conserve ses fichiers dans le dossier de récupération retained-worktrees. Il ne modifie jamais les branches distantes.",
     "stopAgent": "Arrêter {name}",
     "keep": "Laisser en cours d’exécution",
     "closeAnyway": "Fermer quand même",
@@ -36,7 +36,26 @@
     "closeHelp": "La fermeture retire les demandes ouvertes. L’élément de travail passe dans « Terminé » et vous pouvez le rouvrir.",
     "dropHelp": "L’élément de travail est abandonné. Vous pouvez annuler cet abandon.",
     "closeWaits": "La fermeture attend que Cowork se reconnecte.",
-    "dropWaits": "L’abandon attend que Cowork se reconnecte."
+    "dropWaits": "L’abandon attend que Cowork se reconnecte.",
+    "branches": {
+      "title": "{count, plural, one {Conserver la branche non poussée ?} other {Conserver les branches non poussées ?}}",
+      "closeLead": "{count, plural, one {Ces commits ne se trouvent que sur cet ordinateur. La fermeture conserve la branche et supprime son arbre de travail.} other {Ces commits ne se trouvent que sur cet ordinateur. La fermeture conserve les branches et supprime leurs arbres de travail.}}",
+      "dropLead": "{count, plural, one {Ces commits ne se trouvent que sur cet ordinateur. L’abandon conserve la branche et supprime son arbre de travail.} other {Ces commits ne se trouvent que sur cet ordinateur. L’abandon conserve les branches et supprime leurs arbres de travail.}}",
+      "commits": "{count, plural, one {# commit que GitHub n’a pas} other {# commits que GitHub n’a pas}}",
+      "compareFailed": "Comparaison avec GitHub impossible",
+      "unreachable": "Cowork n’a pas pu joindre GitHub.",
+      "fetchFailed": "GitHub n’a pas envoyé ses commits les plus récents.",
+      "filesHeading": "Fichiers non commités",
+      "discard": "Supprimer…",
+      "closeKeep": "{count, plural, one {Fermer et conserver la branche} other {Fermer et conserver les branches}}",
+      "dropKeep": "{count, plural, one {Abandonner et conserver la branche} other {Abandonner et conserver les branches}}",
+      "deleteTitle": "{count, plural, one {Supprimer la branche non poussée ?} other {Supprimer les branches non poussées ?}}",
+      "deletes": "{count, plural, =0 {Cette action supprime {branch} dans {repo}.} one {Cette action supprime {branch} dans {repo} et son # commit que GitHub n’a pas.} other {Cette action supprime {branch} dans {repo} et ses # commits que GitHub n’a pas.}}",
+      "cannotUndo": "Cette action est irréversible.",
+      "onlyCopy": "Cowork n’a pas pu comparer avec GitHub, il se peut donc qu’il s’agisse de la seule copie des commits.",
+      "back": "Retour",
+      "delete": "Supprimer"
+    }
   },
   "keys": {
     "title": "Raccourcis clavier",
@@ -556,6 +575,12 @@
       "linearTicketDue": "{agent} attend le ticket Linear. Demandez à {first} d’afficher à nouveau le ticket, dans son onglet ou son chat, ou relancez {first}.",
       "draftPrDue": "{agent} ouvre d’abord sa PR brouillon.",
       "refused": "Cowork n’a pas démarré {agent}."
+    },
+    "close": {
+      "label": "Dernier agent",
+      "signedOff": "{agent} est validé.",
+      "ended": "{agent} a terminé.",
+      "line": "Fermez l’élément de travail quand vous êtes prêt."
     },
     "signOff": {
       "open": "Ouvrir la validation de {agent}",

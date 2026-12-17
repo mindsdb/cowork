@@ -7,7 +7,7 @@
     "closeMany": "{count, plural, one {Fechar # item de trabalho?} other {Fechar # itens de trabalho?}}",
     "dropMany": "{count, plural, one {Descartar # item de trabalho?} other {Descartar # itens de trabalho?}}",
     "changesTitle": "Descartar alterações locais?",
-    "changesHelp": "O Factory desativa a árvore de trabalho gerenciada e guarda seus arquivos na pasta de recuperação retained-worktrees. A limpeza pode excluir a branch local mesmo que ela contenha commits não enviados. Nenhuma branch remota é alterada.",
+    "changesHelp": "O Factory desativa a árvore de trabalho gerenciada e guarda seus arquivos na pasta de recuperação retained-worktrees. Nenhuma branch remota é alterada.",
     "stopAgent": "Parar {name}",
     "keep": "Manter em execução",
     "closeAnyway": "Fechar mesmo assim",
@@ -36,7 +36,26 @@
     "closeHelp": "Ao fechar, as solicitações abertas são retiradas. O item de trabalho passa para “Concluído” e pode ser reaberto.",
     "dropHelp": "O item de trabalho é descartado. Você pode desfazer essa ação.",
     "closeWaits": "O fechamento aguarda o Cowork se reconectar.",
-    "dropWaits": "O descarte aguarda o Cowork se reconectar."
+    "dropWaits": "O descarte aguarda o Cowork se reconectar.",
+    "branches": {
+      "title": "{count, plural, one {Manter a branch não enviada?} other {Manter as branches não enviadas?}}",
+      "closeLead": "{count, plural, one {Estes commits estão só neste computador. Ao fechar, a branch é mantida e a árvore de trabalho dela é removida.} other {Estes commits estão só neste computador. Ao fechar, as branches são mantidas e as árvores de trabalho delas são removidas.}}",
+      "dropLead": "{count, plural, one {Estes commits estão só neste computador. Ao descartar, a branch é mantida e a árvore de trabalho dela é removida.} other {Estes commits estão só neste computador. Ao descartar, as branches são mantidas e as árvores de trabalho delas são removidas.}}",
+      "commits": "{count, plural, one {# commit que o GitHub não tem} other {# commits que o GitHub não tem}}",
+      "compareFailed": "Não foi possível comparar com o GitHub",
+      "unreachable": "O Cowork não conseguiu acessar o GitHub.",
+      "fetchFailed": "O GitHub não enviou os commits mais recentes.",
+      "filesHeading": "Arquivos sem commit",
+      "discard": "Excluir…",
+      "closeKeep": "{count, plural, one {Fechar e manter a branch} other {Fechar e manter as branches}}",
+      "dropKeep": "{count, plural, one {Descartar e manter a branch} other {Descartar e manter as branches}}",
+      "deleteTitle": "{count, plural, one {Excluir a branch não enviada?} other {Excluir as branches não enviadas?}}",
+      "deletes": "{count, plural, =0 {Isso exclui {branch} em {repo}.} one {Isso exclui {branch} em {repo} e o # commit dela que o GitHub não tem.} other {Isso exclui {branch} em {repo} e os # commits dela que o GitHub não tem.}}",
+      "cannotUndo": "Não é possível desfazer isso.",
+      "onlyCopy": "O Cowork não conseguiu comparar com o GitHub, então esta pode ser a única cópia dos commits.",
+      "back": "Voltar",
+      "delete": "Excluir"
+    }
   },
   "keys": {
     "title": "Atalhos de teclado",
@@ -556,6 +575,12 @@
       "linearTicketDue": "{agent} aguarda o ticket do Linear. Peça a {first} para mostrar o ticket novamente, na aba ou no chat dele, ou execute {first} novamente.",
       "draftPrDue": "{agent} está abrindo primeiro seu PR em rascunho.",
       "refused": "O Cowork não iniciou {agent}."
+    },
+    "close": {
+      "label": "Último agente",
+      "signedOff": "{agent} está validado.",
+      "ended": "{agent} terminou.",
+      "line": "Feche o item de trabalho quando estiver pronto."
     },
     "signOff": {
       "open": "Abrir a validação de {agent}",

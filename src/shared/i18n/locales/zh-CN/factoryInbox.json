@@ -7,7 +7,7 @@
     "closeMany": "{count, plural, other {关闭 # 个工作项？}}",
     "dropMany": "{count, plural, other {放弃 # 个工作项？}}",
     "changesTitle": "丢弃本地更改？",
-    "changesHelp": "Factory 会停用受管理的工作树，并将其中的工作文件保存在 retained-worktrees 恢复文件夹中。即使本地分支包含尚未推送的提交，清理时也可能删除该分支。清理不会更改远程分支。",
+    "changesHelp": "Factory 会停用受管理的工作树，并将其中的工作文件保存在 retained-worktrees 恢复文件夹中。清理不会更改远程分支。",
     "stopAgent": "停止 {name}",
     "keep": "继续运行",
     "closeAnyway": "仍然关闭",
@@ -36,7 +36,26 @@
     "closeHelp": "关闭后，待处理的请求将被撤回。工作项将移至“已完成”，之后可以重新打开。",
     "dropHelp": "工作项将被放弃。你可以撤销此操作。",
     "closeWaits": "Cowork 重新连接后才能关闭。",
-    "dropWaits": "Cowork 重新连接后才能放弃。"
+    "dropWaits": "Cowork 重新连接后才能放弃。",
+    "branches": {
+      "title": "{count, plural, other {保留未推送的分支？}}",
+      "closeLead": "{count, plural, other {这些提交仅存在于这台计算机上。关闭后会保留分支并移除其工作树。}}",
+      "dropLead": "{count, plural, other {这些提交仅存在于这台计算机上。放弃后会保留分支并移除其工作树。}}",
+      "commits": "{count, plural, other {# 个 GitHub 上没有的提交}}",
+      "compareFailed": "无法与 GitHub 比较",
+      "unreachable": "Cowork 无法连接到 GitHub。",
+      "fetchFailed": "GitHub 未发送其最新提交。",
+      "filesHeading": "未提交的文件",
+      "discard": "删除…",
+      "closeKeep": "{count, plural, other {关闭并保留分支}}",
+      "dropKeep": "{count, plural, other {放弃并保留分支}}",
+      "deleteTitle": "{count, plural, other {删除未推送的分支？}}",
+      "deletes": "{count, plural, =0 {这将删除 {repo} 中的 {branch}。} other {这将删除 {repo} 中的 {branch} 及其 # 个 GitHub 上没有的提交。}}",
+      "cannotUndo": "此操作无法撤销。",
+      "onlyCopy": "Cowork 无法与 GitHub 比较，因此这些可能是这些提交的唯一副本。",
+      "back": "返回",
+      "delete": "删除"
+    }
   },
   "keys": {
     "title": "键盘快捷键",
@@ -556,6 +575,12 @@
       "linearTicketDue": "{agent} 正在等待 Linear 工单。请在 {first} 的标签页或聊天中让它重新显示工单，或再次运行 {first}。",
       "draftPrDue": "{agent} 正在先创建草稿 PR。",
       "refused": "Cowork 未启动 {agent}。"
+    },
+    "close": {
+      "label": "最后一个智能体",
+      "signedOff": "{agent} 已签核。",
+      "ended": "{agent} 已结束。",
+      "line": "准备好后关闭工作项。"
     },
     "signOff": {
       "open": "打开 {agent} 的签核",

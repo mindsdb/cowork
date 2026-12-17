@@ -182,7 +182,7 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
         if (operation.pending) presented.current.add(pendingKey(operation.ids[0], operation.pending));
         setDialog({
           operation, check, choices, changed: Boolean(accepted),
-          changes: hasLocalChanges(check) && !check.open_asks.length && !check.running_agents.length,
+          view: hasLocalChanges(check) && !check.open_asks.length && !check.running_agents.length ? 'changes' : 'checks',
         });
         return;
       }
@@ -221,7 +221,7 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
   }
 
   function begin(action: CloseAction, ids: readonly string[], pending?: PendingCheck) {
-    update({ operation_id: crypto.randomUUID(), action, ids, pending, confirmation_token: null, stops: [] });
+    update({ operation_id: crypto.randomUUID(), action, ids, pending, confirmation_token: null, keep_branches: true, stops: [] });
   }
 
   const commands = useRef<LifecycleActions | null>(null);
@@ -276,12 +276,14 @@ export function WorkItemLifecycleHost({ inbox, showPending, storeKey }: {
   return <WorkItemCloseDialog state={dialog} busy={busy} live={inbox.load.live} snapshot={inbox.load.snapshot} titleOf={titleOf}
     cancel={() => { if (!inFlight.current) setDialog(null); }}
     choose={(id, choice) => setDialog({ ...dialog, choices: { ...dialog.choices, [id]: choice } })}
+    show={view => { if (!inFlight.current) setDialog({ ...dialog, view }); }}
     proceed={() => {
-      /* Each of Proceed's requests can commit the Close or Drop. */
+      /* Each of Proceed's requests can commit the Close or Drop. Only the
+         delete confirm's Delete gives up the unpushed branches. */
       if (inFlight.current || !inbox.load.live) return;
-      if (dialog.check.unavailable.length) update({ ...dialog.operation, confirmation_token: null, stops: [] }, dialog);
-      else if (!dialog.changes && hasLocalChanges(dialog.check)) setDialog({ ...dialog, changes: true });
-      else if (dialog.check.confirmation_token) update({ ...dialog.operation,
-        confirmation_token: dialog.check.confirmation_token, stops: chosenStops(dialog) }, dialog);
+      if (dialog.check.unavailable.length) update({ ...dialog.operation, confirmation_token: null, keep_branches: true, stops: [] }, dialog);
+      else if (dialog.view === 'checks' && hasLocalChanges(dialog.check)) setDialog({ ...dialog, view: 'changes' });
+      else if (dialog.check.confirmation_token) update({ ...dialog.operation, confirmation_token: dialog.check.confirmation_token,
+        keep_branches: dialog.view !== 'delete', stops: chosenStops(dialog) }, dialog);
     }} />;
 }

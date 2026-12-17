@@ -603,6 +603,14 @@ export const COWORK_WRITE_TOOLS = ['pr_create_draft', 'linear_issue_create', 'li
 export const LINEAR_WRITE_KINDS = ['ticket', 'sub_issues', 'update'] as const;
 export type LinearWriteKind = (typeof LINEAR_WRITE_KINDS)[number];
 
+/* Mirrored in cowork-server's cowork/factory/lifecycle_contracts.py, on a
+   close check's unpushed branch. Why Cowork could not compare the branch
+   with GitHub: it could not reach GitHub, or the fetch failed. The branch's
+   `commits` then counts the commits the clone's last-known copy of GitHub
+   lacks. */
+export const BRANCH_COMPARE_ERRORS = ['remote_unreachable', 'fetch_failed'] as const;
+export type BranchCompareError = (typeof BRANCH_COMPARE_ERRORS)[number];
+
 /* Mirrored as KeptCut in cowork-server's cowork/factory/contract.py. What
    cut off the ask a `kept_ask` card copies: a crash or a relaunch
    (`restart`), a quit's exit receipt (`quit`), or the ten-minute limit of an
