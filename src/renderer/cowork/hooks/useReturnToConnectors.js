@@ -6,7 +6,8 @@ import { clearForm, getForm, patchForm, subscribe } from '../components/datavaul
  * X" task. Its form spec carries `_return_to_connectors` (ENG-5106): once
  * the connect succeeds while that task is open, `onReturn` gets it (which
  * connection to show) and the form is cleared, so the person lands back on
- * Connectors rather than staying in the task.
+ * Connectors rather than staying in the task. A connect started from a
+ * chat's next step returns to that chat instead (`{ chat }`).
  *
  * Leaving the task before it succeeds drops the return, so opening the task
  * later never jumps away from it. The spec moves with the task when its

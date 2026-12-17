@@ -8,7 +8,10 @@ import {
   NEXT_STEP,
   RESULT_KIND,
   distinctLinkCount,
+  hasEmailConnection,
   hasMarkdownTable,
+  newLeadsScheduleFor,
+  NEXT_STEP_PROMPTS,
   nextStepsFor,
   offersNextSteps,
   refreshRequestOf,
@@ -347,5 +350,64 @@ describe('a report that can be kept updated', () => {
     expect(form.prompt).toContain('"Euro rates" (slug: euro-rates)');
     expect(form.prompt).toContain("don't create a new artifact");
     expect(form.prompt).toContain(REPORT_PROMPT);
+  });
+});
+
+describe("email examples, then the person's own email", () => {
+  const emailPrompt = (label) => sampleOf('email', label).prompt;
+  const page = (slug) => answer({ steps: [{ badge: 'Artifact', label: slug, data: { title: slug, slug } }] });
+  const asks = (content) => ({ role: 'user', content });
+  const OWN_LEADS = `${NEXT_STEP_PROMPTS[NEXT_STEP.FOR_WHAT_I_SELL]}a booking tool for dental clinics`;
+  const OWN_LAUNCH = `${NEXT_STEP_PROMPTS[NEXT_STEP.FOR_MY_PRODUCT]}a tea subscription`;
+  const first = (prompt) => ({ firstUserText: prompt, userMessage: asks(prompt), isFirstTurn: true, answer: page('example') });
+  const later = (prompt, made = page('mine')) => ({ firstUserText: emailPrompt('Find new leads and write the first email'), userMessage: asks(prompt), answer: made });
+
+  it("offers the person's own version after each example, with nothing to attach", () => {
+    expect(nextStepsFor(first(emailPrompt('Find new leads and write the first email'))).steps).toEqual([NEXT_STEP.FOR_WHAT_I_SELL]);
+    expect(nextStepsFor(first(emailPrompt('Write a product launch in four emails'))).steps).toEqual([NEXT_STEP.FOR_MY_PRODUCT]);
+    expect(nextStepsFor(first(emailPrompt('Find the emails nobody answered'))).steps).toEqual([NEXT_STEP.WITH_MY_EMAIL]);
+  });
+
+  it('puts the own-version steps in the box to finish, and keeps the email steps to drafts', () => {
+    expect(NEXT_STEP_PROMPTS[NEXT_STEP.FOR_WHAT_I_SELL]).toMatch(/ $/);
+    expect(NEXT_STEP_PROMPTS[NEXT_STEP.FOR_MY_PRODUCT]).toMatch(/ $/);
+    for (const step of [NEXT_STEP.WITH_MY_EMAIL, NEXT_STEP.SAVE_DRAFTS]) {
+      expect(NEXT_STEP_PROMPTS[step]).toMatch(/draft/);
+      expect(NEXT_STEP_PROMPTS[step]).toMatch(/Don't send/);
+    }
+  });
+
+  it("after the person's own leads, offers drafts and new leads every weekday", () => {
+    expect(nextStepsFor(later(OWN_LEADS)).steps).toEqual([NEXT_STEP.SAVE_DRAFTS, NEXT_STEP.NEW_LEADS]);
+    expect(nextStepsFor(later(OWN_LEADS), { canSchedule: false }).steps).toEqual([NEXT_STEP.SAVE_DRAFTS]);
+    // No page to add to: nothing to schedule.
+    expect(nextStepsFor(later(OWN_LEADS, answer())).steps).toEqual([NEXT_STEP.SAVE_DRAFTS]);
+  });
+
+  it("after the person's own launch, offers drafts only", () => {
+    expect(nextStepsFor(later(OWN_LAUNCH)).steps).toEqual([NEXT_STEP.SAVE_DRAFTS]);
+  });
+
+  it('offers nothing of this kind for other follow-ups in an email chat', () => {
+    expect(nextStepsFor(later('Make the emails shorter')).steps).toEqual([]);
+  });
+
+  it("adds new leads to the same page on weekdays, from the person's own request, contacting no one", () => {
+    const { slug, form } = newLeadsScheduleFor({ userMessage: asks(OWN_LEADS), answer: page('dental-leads') });
+    expect(slug).toBe('dental-leads');
+    expect(form).toMatchObject({ cadence: 'weekdays', time: '08:00', title: 'dental-leads' });
+    expect(form.prompt).toContain('(slug: dental-leads)');
+    expect(form.prompt).toContain(OWN_LEADS);
+    expect(form.prompt).toMatch(/leave out any it already lists/);
+    expect(form.prompt).toMatch(/don't send, email, message or share anything/);
+    expect(newLeadsScheduleFor({ userMessage: asks(OWN_LAUNCH), answer: page('launch') })).toBeNull();
+    expect(newLeadsScheduleFor({ userMessage: asks(OWN_LEADS), answer: answer() })).toBeNull();
+  });
+
+  it("counts Gmail or Outlook as the person's email, and nothing else", () => {
+    expect(hasEmailConnection([{ engine: 'gmail', name: 'gmail' }])).toBe(true);
+    expect(hasEmailConnection([{ engine: 'outlook', name: 'work' }])).toBe(true);
+    expect(hasEmailConnection([{ engine: 'slack', name: 's' }, { engine: 'mailchimp', name: 'm' }])).toBe(false);
+    expect(hasEmailConnection(null)).toBe(false);
   });
 });

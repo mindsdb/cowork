@@ -22,6 +22,11 @@ export const NEXT_STEP = Object.freeze({
   SCHEDULE: 'schedule',
   KEEP_UPDATED: 'keep_updated',
   ANOTHER_TOPIC: 'another_topic',
+  FOR_WHAT_I_SELL: 'for_what_i_sell',
+  FOR_MY_PRODUCT: 'for_my_product',
+  WITH_MY_EMAIL: 'with_my_email',
+  SAVE_DRAFTS: 'save_drafts',
+  NEW_LEADS: 'new_leads',
 });
 
 export const RESULT_KIND = Object.freeze({
@@ -43,7 +48,25 @@ export const NEXT_STEP_PROMPTS = Object.freeze({
   [NEXT_STEP.MAKE_PAGE]: 'Turn this into a web page I can share.',
   // Put in the box for the person to finish, not sent.
   [NEXT_STEP.ANOTHER_TOPIC]: 'Make a report like this one, from public data, about ',
+  [NEXT_STEP.FOR_WHAT_I_SELL]: 'Do the same for what I sell, from public news. I sell ',
+  [NEXT_STEP.FOR_MY_PRODUCT]: 'Write a launch sequence like this one for my product. My product is ',
+  [NEXT_STEP.WITH_MY_EMAIL]: "Now do the same with my own email instead of the sample: look at my email threads from the last three weeks, find the ones where I wrote last and have heard nothing for five days or more, and write a follow-up for each the same way. Save each follow-up as a draft reply in its own thread. Don't send, delete or change anything else.",
+  [NEXT_STEP.SAVE_DRAFTS]: "Save each of these emails as its own draft in my email, with its subject line. Leave the recipient empty unless you know the exact address, and never guess one. Don't send anything.",
 });
+
+/** Steps put in the box for the person to finish, not sent. */
+export const COMPOSE_STEPS = new Set([NEXT_STEP.ANOTHER_TOPIC, NEXT_STEP.FOR_WHAT_I_SELL, NEXT_STEP.FOR_MY_PRODUCT]);
+
+/** Steps that work in the person's own email, so they need one connected. */
+export const EMAIL_STEPS = new Set([NEXT_STEP.WITH_MY_EMAIL, NEXT_STEP.SAVE_DRAFTS]);
+
+// The connectors that hold a person's email.
+const EMAIL_ENGINES = new Set(['gmail', 'outlook']);
+
+/** Whether one of the person's connections is their email. */
+export function hasEmailConnection(connections) {
+  return (connections || []).some((c) => EMAIL_ENGINES.has(c?.engine));
+}
 
 /** Steps that ask for files before anything is sent. */
 export const FILE_STEPS = new Set([NEXT_STEP.OWN_DATA, NEXT_STEP.ANOTHER_FILE]);
@@ -178,6 +201,15 @@ export function refreshRequestOf(messages, answer) {
   return request;
 }
 
+// The person's own version of an email example: a message that starts from
+// the step's words, 'leads' or 'campaign', or null.
+function ownEmailRequestOf(message) {
+  const text = messageText(message?.content).trim();
+  if (text.startsWith(NEXT_STEP_PROMPTS[NEXT_STEP.FOR_WHAT_I_SELL].trim())) return 'leads';
+  if (text.startsWith(NEXT_STEP_PROMPTS[NEXT_STEP.FOR_MY_PRODUCT].trim())) return 'campaign';
+  return null;
+}
+
 export function turnHasArtifact(message) {
   return madeArtifactOf(message) !== null;
 }
@@ -226,6 +258,12 @@ export function nextStepsFor(turn, { canSchedule = true, canAttach = true } = {}
   // of the person's to swap in; a game or an app does not.
   const example = exampleForMessage(messageText(turn?.firstUserText));
   const ownData = has(RESULT_KIND.EXAMPLE) && exampleTakesOwnData(example);
+  // An email example leads to the person's own version, and that to their
+  // own email: drafts there, and for leads, new ones on weekdays.
+  if (has(RESULT_KIND.EXAMPLE) && example?.next) steps.push(example.next);
+  const own = ownEmailRequestOf(turn?.userMessage);
+  if (own) steps.push(NEXT_STEP.SAVE_DRAFTS);
+  if (own === 'leads' && canSchedule && turnHasArtifact(turn?.answer)) steps.push(NEXT_STEP.NEW_LEADS);
   // A report made from public data that moves on can be kept current at its
   // own link, after a follow-up that changed it too.
   if (turn?.refreshRequest) {
@@ -285,6 +323,36 @@ export function refreshScheduleFor({ refreshRequest = '', answer = null } = {}) 
         '3. Replace the old numbers and chart data in place, and rewrite the headline and any sentence that states a number so they match. Set "last updated" to now.',
         "4. If the source can't be reached, keep the previous data and its last updated time, and say so in your reply. Never estimate or make up a number.",
         "5. If the artifact is published, publish it again and leave its access as it is. Do nothing else: don't email, message or share it with anyone, even if that request asks for it.",
+      ].join('\n'),
+    ].join('\n\n'),
+  };
+  return { slug: made.slug, form };
+}
+
+/**
+ * The schedule that adds new leads to the person's own lead list every
+ * weekday at 8:00, or null when the turn is not that list. Like a report's,
+ * each run starts without this chat, so the message names the page and the
+ * request it was made from.
+ */
+export function newLeadsScheduleFor({ userMessage = null, answer = null } = {}) {
+  const made = madeArtifactOf(answer);
+  if (!made?.slug || ownEmailRequestOf(userMessage) !== 'leads') return null;
+  const name = (made.title || made.slug).replace(/\s+/g, ' ').trim();
+  const form = {
+    title: name,
+    cadence: 'weekdays',
+    time: '08:00',
+    prompt: [
+      `Add new companies to the artifact "${name}" (slug: ${made.slug}). Keep its layout and styling as they are, and don't create a new artifact.`,
+      `It was first made from this request: ${messageText(userMessage?.content).trim()}`,
+      [
+        'Steps:',
+        '1. Open the artifact and read which companies it already lists.',
+        '2. Search public news since it was last updated for companies that fit the same request, and leave out any it already lists.',
+        '3. Add at most three new ones at the top, each with its news, date, source link and first email, the same way as the others. Set "last updated" to now. If there are none, change nothing and say so in your reply.',
+        '4. Never make up a company, a person, a date or an email address.',
+        "5. If the artifact is published, publish it again and leave its access as it is. Do nothing else: don't send, email, message or share anything.",
       ].join('\n'),
     ].join('\n\n'),
   };

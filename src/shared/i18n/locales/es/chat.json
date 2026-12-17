@@ -293,7 +293,12 @@
       "scheduled": "Se programó «{title}»",
       "scheduledDone": "Programado ✓",
       "keepUpdated": "Mantenerlo actualizado cada lunes",
-      "anotherTopic": "Hacer uno sobre otro tema"
+      "anotherTopic": "Hacer uno sobre otro tema",
+      "forWhatISell": "Haz esto para lo que vendo",
+      "forMyProduct": "Escribe una para mi producto",
+      "withMyEmail": "Haz esto con mi correo",
+      "saveDrafts": "Guarda estos como borradores en mi correo",
+      "newLeads": "Añade nuevos cada día laborable"
     }
   },
   "composer": {
@@ -635,6 +640,30 @@
         },
         "dashboard": {
           "heading": "Mira un panel creado en un minuto"
+        }
+      }
+    },
+    "email": {
+      "pillLabel": "Correo",
+      "chipLabel": "Correo",
+      "placeholder": "¿A quién le escribes y por qué?",
+      "summary": "Campañas, primeros correos y seguimientos, listos para que los envíes.",
+      "samples": {
+        "0": "Encuentra nuevos clientes potenciales y escribe el primer correo",
+        "1": "Escribe el lanzamiento de un producto en cuatro correos",
+        "2": "Encuentra los correos que nadie respondió",
+        "3": "Investigar un prospecto y redactar el primer contacto",
+        "4": "Crear una lista priorizada de clientes potenciales"
+      },
+      "arrivals": {
+        "prospecting": {
+          "heading": "Mira cómo encuentra a tus próximos clientes"
+        },
+        "campaign": {
+          "heading": "Mira una campaña de correo completa escrita para ti"
+        },
+        "followups": {
+          "heading": "Mira qué correos necesitan seguimiento"
         }
       }
     },

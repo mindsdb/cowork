@@ -12,9 +12,9 @@ import TaskModePills from './TaskModePills';
 import TaskModeSamples from './TaskModeSamples';
 
 describe('TASK_MODES data', () => {
-  it('ships exactly the 8 agreed modes', () => {
+  it('ships exactly the 9 agreed modes', () => {
     expect(TASK_MODES.map((m) => m.id)).toEqual([
-      'slides', 'reports', 'website', 'apps', 'spreadsheet', 'visualization', 'wide-research', 'games',
+      'slides', 'reports', 'email', 'website', 'apps', 'spreadsheet', 'visualization', 'wide-research', 'games',
     ]);
   });
 
@@ -55,6 +55,18 @@ describe('TASK_MODES data', () => {
     expect(findArrival('reports', 'automate').sample.label).toBe('A report that updates itself');
     for (const start of [null, 'make', 'toString']) expect(findArrival('reports', start)).toBeNull();
     expect(findArrival('slides', 'make')).toBeNull();
+  });
+
+  it('opens each email link on an example that needs no file or connection, and works on nothing real', () => {
+    const email = TASK_MODES.find((m) => m.id === 'email');
+    expect(Object.keys(email.arrivals).sort()).toEqual(['campaign', 'followups', 'prospecting']);
+    for (const { sample } of Object.values(email.arrivals)) {
+      expect(sample.ownData).toBe(false);
+      expect(sample.next).toBeTruthy();
+      expect(sample.prompt).toMatch(/made-up/);
+      expect(sample.prompt).toMatch(/Don't send anything\.$/);
+    }
+    expect(email.arrivals.prospecting.sample.publicData).toBe(true);
   });
 
   // A console link names a sample by an id derived from its label, so two

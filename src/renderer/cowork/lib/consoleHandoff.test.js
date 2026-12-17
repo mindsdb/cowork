@@ -243,6 +243,7 @@ describe('website handoff', () => {
   it.each([
     ['slides', 'improve'], ['slides', 'document'],
     ['reports', 'analyze'], ['reports', 'automate'], ['reports', 'dashboard'],
+    ['email', 'prospecting'], ['email', 'campaign'], ['email', 'followups'],
   ])('keeps the %s %s start', (usecase, start) => {
     land(`?from=site&usecase=${usecase}&start=${start}`);
     expect(takeConsoleHandoff()).toMatchObject({ mode: { id: usecase }, start });

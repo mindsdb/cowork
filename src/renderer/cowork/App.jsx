@@ -3800,12 +3800,19 @@ function AppCore() {
     route,
     taskId: activeTaskId,
     onReturn: (target) => {
+      // Connected from a chat's next step: back to that chat, where the step
+      // waits to be clicked again.
+      if (target?.chat) {
+        setActiveTaskId(target.chat);
+        setRoute('task');
+        return;
+      }
       setConnectorsHighlight(target);
       setRoute('customize');
     },
   });
 
-  const handleConnectorPicked = async (connector, { existingName, editingConnection = null } = {}) => {
+  const handleConnectorPicked = async (connector, { existingName, editingConnection = null, returnToChat = false } = {}) => {
     setConnectorPickerOpen(false);
     if (!connector?.id) return;
     // Microsoft Teams (Bot) saves no credential: its own panel takes the
@@ -3933,6 +3940,7 @@ function AppCore() {
             ? { name: existingName || editingConnection.name, engine: connector.id }
             : { known: connectKnownRef.current },
         } : {}),
+        ...(returnToChat && originRoute === 'task' && originTaskId ? { _return_to_connectors: { chat: originTaskId } } : {}),
       };
       connectKnownRef.current = null;
       setDataVaultForm(tempId, connectSpec);
@@ -8290,6 +8298,7 @@ function AppCore() {
             onSwitchToAirAndResend={airAvailableForSwitch ? handleSwitchToAirAndResend : undefined}
             onScheduleFromChat={openScheduleFromChat}
             schedules={scheduled}
+            onConnectEmail={() => handleConnectorPicked({ id: 'gmail', label: 'Gmail' }, { returnToChat: true })}
             onOpenSettings={(section) => openSettings(section)}
             modelLabels={settings.modelLabels}
             codingModelDefault={settings.codingModel}

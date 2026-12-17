@@ -169,4 +169,33 @@ describe('next steps under an answer', () => {
     rerender(view([{ ...saved, prompt: saved.prompt.replace('(slug: euro)', '(slug: euro-2)') }]));
     expect(offer()).not.toBeNull();
   });
+
+  it("asks to connect an email before saving drafts, until one is connected, and schedules new leads on weekdays", () => {
+    const leads = 'Do the same for what I sell, from public news. I sell a booking tool for dental clinics';
+    const turn = [
+      { id: 'u1', role: 'user', content: TASK_MODES.find((m) => m.id === 'email').samples[0].prompt },
+      { id: 'a1', role: 'assistant', content: 'Here they are.', steps: [] },
+      { id: 'u2', role: 'user', content: leads },
+      { id: 'a2', role: 'assistant', content: 'Done.', steps: [{ badge: 'Artifact', label: 'Leads', data: { title: 'Dental leads', slug: 'dental-leads' } }] },
+    ];
+    const onSend = vi.fn();
+    const onConnectEmail = vi.fn();
+    const onScheduleFromChat = vi.fn();
+    const props = { task: taskWith(turn), onSend, onConnectEmail, onScheduleFromChat };
+    const { rerender } = render(<ChatView {...props} connectors={[{ engine: 'slack', name: 's' }]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add new ones every weekday' }));
+    expect(onScheduleFromChat).toHaveBeenCalledWith(expect.objectContaining({
+      cadence: 'weekdays', projectId: 'p1', answerKey: 'conv-a:report:dental-leads',
+    }));
+    expect(onScheduleFromChat.mock.calls[0][0].prompt).toContain(leads);
+    fireEvent.click(screen.getByRole('button', { name: 'Save these as drafts in my email' }));
+    expect(onConnectEmail).toHaveBeenCalledTimes(1);
+    expect(onSend).not.toHaveBeenCalled();
+
+    rerender(<ChatView {...props} connectors={[{ engine: 'gmail', name: 'gmail' }]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Save these as drafts in my email' }));
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onSend.mock.calls[0][0]).toMatch(/draft/);
+
+  });
 });

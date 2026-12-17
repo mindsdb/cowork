@@ -15,6 +15,7 @@ export const nameOfUseCase = (mode) => mode?.chipNoun || mode?.chipLabel || '';
 const MODE_WORDS = {
   slides: 'slides presentation deck powerpoint pptx',
   reports: 'report dashboard kpi analysis analytics metrics',
+  email: 'email mail outreach prospecting leads campaign newsletter follow-up gmail',
   website: 'website page landing site web',
   apps: 'app tool tracker generator',
   spreadsheet: 'spreadsheet excel xlsx csv sheet table workbook',

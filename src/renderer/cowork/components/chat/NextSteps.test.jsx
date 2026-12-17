@@ -174,4 +174,38 @@ describe('NextSteps', () => {
     expect(onCompose).toHaveBeenCalledWith(NEXT_STEP_PROMPTS[NEXT_STEP.ANOTHER_TOPIC]);
     expect(onSend).not.toHaveBeenCalled();
   });
+
+  it('asks to connect an email first when none is connected, sending nothing, and stays usable', () => {
+    const onConnectEmail = vi.fn();
+    const { onSend } = setup([NEXT_STEP.SAVE_DRAFTS], { onConnectEmail });
+    const button = screen.getByRole('button', { name: 'Save these as drafts in my email' });
+    fireEvent.click(button);
+    expect(onConnectEmail).toHaveBeenCalledTimes(1);
+    expect(onSend).not.toHaveBeenCalled();
+    expect(button).toBeEnabled();
+  });
+
+  it("works in the person's email once one is connected", () => {
+    const onConnectEmail = vi.fn();
+    const { onSend } = setup([NEXT_STEP.WITH_MY_EMAIL], { onConnectEmail, emailConnected: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Do this with my email' }));
+    expect(onSend).toHaveBeenCalledWith(NEXT_STEP_PROMPTS[NEXT_STEP.WITH_MY_EMAIL], []);
+    expect(onConnectEmail).not.toHaveBeenCalled();
+  });
+
+  it("starts the person's own version in the box, sending nothing", () => {
+    const onCompose = vi.fn();
+    const { onSend } = setup([NEXT_STEP.FOR_WHAT_I_SELL], { onCompose });
+    fireEvent.click(screen.getByRole('button', { name: 'Do this for what I sell' }));
+    expect(onCompose).toHaveBeenCalledWith(NEXT_STEP_PROMPTS[NEXT_STEP.FOR_WHAT_I_SELL]);
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it('opens the schedule form for new leads, and reads as done once saved', () => {
+    const { onSchedule } = setup([NEXT_STEP.SAVE_DRAFTS, NEXT_STEP.NEW_LEADS]);
+    fireEvent.click(screen.getByRole('button', { name: 'Add new ones every weekday' }));
+    expect(onSchedule).toHaveBeenCalledTimes(1);
+    act(() => markAnswerScheduled('t1:m:a1'));
+    expect(screen.getByRole('button', { name: 'Scheduled ✓' })).toBeDisabled();
+  });
 });

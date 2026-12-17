@@ -3,7 +3,7 @@ import Ico from '../Icons';
 import { Button } from '../ui';
 import { useTranslation } from '../../../lib/i18n';
 import { trackNextStepClicked, trackNextStepsShown } from '../../lib/analytics';
-import { FILE_STEPS, NEXT_STEP, NEXT_STEP_PROMPTS } from '../../lib/nextSteps';
+import { COMPOSE_STEPS, EMAIL_STEPS, FILE_STEPS, NEXT_STEP, NEXT_STEP_PROMPTS } from '../../lib/nextSteps';
 import { localFileAttachments } from '../../lib/localFileAttachments';
 import { isAnswerScheduled, subscribeScheduledAnswers } from '../../lib/scheduledAnswers';
 
@@ -14,6 +14,11 @@ const LABEL_KEYS = {
   [NEXT_STEP.SCHEDULE]: 'chatView.nextSteps.schedule',
   [NEXT_STEP.KEEP_UPDATED]: 'chatView.nextSteps.keepUpdated',
   [NEXT_STEP.ANOTHER_TOPIC]: 'chatView.nextSteps.anotherTopic',
+  [NEXT_STEP.FOR_WHAT_I_SELL]: 'chatView.nextSteps.forWhatISell',
+  [NEXT_STEP.FOR_MY_PRODUCT]: 'chatView.nextSteps.forMyProduct',
+  [NEXT_STEP.WITH_MY_EMAIL]: 'chatView.nextSteps.withMyEmail',
+  [NEXT_STEP.SAVE_DRAFTS]: 'chatView.nextSteps.saveDrafts',
+  [NEXT_STEP.NEW_LEADS]: 'chatView.nextSteps.newLeads',
 };
 
 const ICONS = {
@@ -23,18 +28,28 @@ const ICONS = {
   [NEXT_STEP.SCHEDULE]: () => Ico.clock(14),
   [NEXT_STEP.KEEP_UPDATED]: () => Ico.refresh(14),
   [NEXT_STEP.ANOTHER_TOPIC]: () => Ico.plus(14),
+  [NEXT_STEP.FOR_WHAT_I_SELL]: () => Ico.edit(14),
+  [NEXT_STEP.FOR_MY_PRODUCT]: () => Ico.edit(14),
+  [NEXT_STEP.WITH_MY_EMAIL]: () => Ico.mail(14),
+  [NEXT_STEP.SAVE_DRAFTS]: () => Ico.mail(14),
+  [NEXT_STEP.NEW_LEADS]: () => Ico.refresh(14),
 };
 
 // Steps that open the schedule form, and read as done once one is saved.
-const SCHEDULE_STEPS = new Set([NEXT_STEP.SCHEDULE, NEXT_STEP.KEEP_UPDATED]);
+const SCHEDULE_STEPS = new Set([NEXT_STEP.SCHEDULE, NEXT_STEP.KEEP_UPDATED, NEXT_STEP.NEW_LEADS]);
 
 /**
  * A row of next steps under a finished answer. Each one starts without
  * typing: a file step opens the file picker and sends once files are picked,
- * a schedule step opens the schedule form, another topic starts a message in
- * the box for the person to finish, and the rest send at once.
+ * a schedule step opens the schedule form, a compose step starts a message in
+ * the box for the person to finish, and the rest send at once. A step that
+ * works in the person's email first asks them to connect one, when they have
+ * none (`emailConnected`), and stays there to click again once they have.
  */
-export function NextSteps({ answerKey, scheduleKey = answerKey, alreadyScheduled = false, resultKind, steps, onSend, onSchedule, onCompose }) {
+export function NextSteps({
+  answerKey, scheduleKey = answerKey, alreadyScheduled = false, resultKind, steps, onSend, onSchedule, onCompose,
+  emailConnected = false, onConnectEmail,
+}) {
   const { t } = useTranslation('chat');
   const fileInputRef = useRef(null);
   const pendingStepRef = useRef(null);
@@ -76,8 +91,12 @@ export function NextSteps({ answerKey, scheduleKey = answerKey, alreadyScheduled
       onSchedule?.();
       return;
     }
-    if (step === NEXT_STEP.ANOTHER_TOPIC) {
+    if (COMPOSE_STEPS.has(step)) {
       onCompose?.(NEXT_STEP_PROMPTS[step]);
+      return;
+    }
+    if (EMAIL_STEPS.has(step) && !emailConnected && onConnectEmail) {
+      onConnectEmail();
       return;
     }
     if (FILE_STEPS.has(step)) {

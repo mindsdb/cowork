@@ -54,7 +54,7 @@ export const PLACEMENTS = ['gallery', SIGN_IN_PLACEMENT];
 
 // What a website visitor came to do with the use case. Anything else is
 // dropped and the use case still opens.
-export const SITE_STARTS = ['make', 'improve', 'document', 'analyze', 'automate', 'dashboard'];
+export const SITE_STARTS = ['make', 'improve', 'document', 'analyze', 'automate', 'dashboard', 'prospecting', 'campaign', 'followups'];
 // The landing page, campaign and ad content are the website's own names. They
 // are recorded as analytics properties and never shown, and anything that is
 // not a short slug is dropped.
