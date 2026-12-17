@@ -954,7 +954,6 @@
     "linkPeopleNote": "任何拿到链接的人都能打开。要逐个添加人员，请选择“受限”或“{org} 的所有人”。",
     "linkSettings": "链接",
     "requirePassword": "需要密码",
-    "requirePasswordHint": "选择“任何拿到链接的人”即可要求密码。",
     "publishAsWebsite": "发布为网站",
     "orgSkillRoleHint": "所有人都可以使用。更改与所有人分享的技能，需要你的组织授予编辑其技能的权限。",
     "roles": {

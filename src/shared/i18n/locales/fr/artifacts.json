@@ -954,7 +954,6 @@
     "linkPeopleNote": "Toute personne disposant du lien peut l’ouvrir. Pour ajouter des personnes une par une, choisissez Restreint ou Tout le monde chez {org}.",
     "linkSettings": "Lien",
     "requirePassword": "Exiger un mot de passe",
-    "requirePasswordHint": "Choisissez Toute personne disposant du lien pour exiger un mot de passe.",
     "publishAsWebsite": "Publier comme site web",
     "orgSkillRoleHint": "Tout le monde peut l’utiliser. Modifier une compétence partagée avec tout le monde nécessite l’autorisation de votre organisation de modifier ses compétences.",
     "roles": {

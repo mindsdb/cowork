@@ -954,7 +954,6 @@
     "linkPeopleNote": "Cualquier persona con el enlace puede abrirlo. Para agregar personas una por una, elige Restringido o Cualquier persona de {org}.",
     "linkSettings": "Enlace",
     "requirePassword": "Pedir una contraseña",
-    "requirePasswordHint": "Elige Cualquier persona con el enlace para pedir una contraseña.",
     "publishAsWebsite": "Publicar como sitio web",
     "orgSkillRoleHint": "Todos pueden usarla. Para cambiar una habilidad compartida con todos se necesita el permiso de tu organización para editar sus habilidades.",
     "roles": {

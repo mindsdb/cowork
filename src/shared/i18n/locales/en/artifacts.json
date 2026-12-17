@@ -954,7 +954,6 @@
     "linkPeopleNote": "Anyone with the link can open it. To add people one by one, choose Restricted or Anyone at {org}.",
     "linkSettings": "Link",
     "requirePassword": "Require a password",
-    "requirePasswordHint": "Choose Anyone with the link to require a password.",
     "publishAsWebsite": "Publish as a website",
     "orgSkillRoleHint": "Everyone can use it. Changing a skill shared with everyone takes your organization's permission to edit its skills.",
     "roles": {

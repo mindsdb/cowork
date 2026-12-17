@@ -954,7 +954,6 @@
     "linkPeopleNote": "リンクを知っている全員が開けます。ユーザーを個別に追加するには、［制限付き］または［{org} の全員］を選んでください。",
     "linkSettings": "リンク",
     "requirePassword": "パスワードを必須にする",
-    "requirePasswordHint": "パスワードを必須にするには［リンクを知っている全員］を選んでください。",
     "publishAsWebsite": "ウェブサイトとして公開",
     "orgSkillRoleHint": "全員が使用できます。全員と共有されたスキルを変更するには、組織のスキルを編集する権限が必要です。",
     "roles": {

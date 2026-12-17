@@ -101,6 +101,15 @@ describe('ArtifactShareDialog', () => {
     await waitFor(() => expect(pub.publish).toHaveBeenCalledWith({ mode: 'password', password: 'hunter2' }, { approvedDatasources: [] }));
   });
 
+  it('offers a password only while general access is Anyone with the link', async () => {
+    const user = userEvent.setup();
+    const pub = controller({ accessMode: 'restricted', allowedTeamIds: [], versions: [] });
+    render(<ArtifactShareDialog pub={pub} title="Weather" onClose={vi.fn()} />);
+    const toggle = within(dialog()).queryByTestId('share-advanced-toggle');
+    if (toggle) await user.click(toggle);
+    expect(within(dialog()).queryByRole('switch', { name: 'Require a password' })).toBeNull();
+  });
+
   it('publishes as a website from its settings, where offered', async () => {
     const user = userEvent.setup();
     const pub = controller({ accessMode: 'public', allowedTeamIds: [], roles: null });

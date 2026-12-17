@@ -954,7 +954,6 @@
     "linkPeopleNote": "Chiunque abbia il link può aprirlo. Per aggiungere persone una alla volta, scegli Limitato o Chiunque in {org}.",
     "linkSettings": "Link",
     "requirePassword": "Richiedi una password",
-    "requirePasswordHint": "Scegli Chiunque abbia il link per richiedere una password.",
     "publishAsWebsite": "Pubblica come sito web",
     "orgSkillRoleHint": "Tutti possono usarla. Per modificare una skill condivisa con tutti serve il permesso della tua organizzazione di modificarne le skill.",
     "roles": {

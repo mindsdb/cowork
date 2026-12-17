@@ -28695,40 +28695,6 @@
       "text": "a978d04955c0"
     }
   },
-  "artifacts:shareDialog.requirePasswordHint": {
-    "de": {
-      "from": "c221f9079ee2",
-      "text": "4e73406a1c73"
-    },
-    "es": {
-      "from": "c221f9079ee2",
-      "text": "39662d049ac5"
-    },
-    "fr": {
-      "from": "c221f9079ee2",
-      "text": "ee46d59d12ae"
-    },
-    "it": {
-      "from": "c221f9079ee2",
-      "text": "925925cb8c10"
-    },
-    "ja": {
-      "from": "c221f9079ee2",
-      "text": "00761872cc89"
-    },
-    "ko": {
-      "from": "c221f9079ee2",
-      "text": "8db601a9d08d"
-    },
-    "pt-BR": {
-      "from": "c221f9079ee2",
-      "text": "2762e500bbfc"
-    },
-    "zh-CN": {
-      "from": "c221f9079ee2",
-      "text": "734811a0d529"
-    }
-  },
   "artifacts:shareDialog.roleFor": {
     "de": {
       "from": "edc59fea560f",

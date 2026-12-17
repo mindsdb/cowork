@@ -74,14 +74,27 @@ function SettingsSection({ title, children }) {
 /* The settings view: the link's password, a public website, viewer
    analytics and the published versions. Each saves as it changes, like the
    rest of the dialog, except a password, which saves once typed. */
-function ArtifactShareSettings({ pub, value, save, offerWebsite, analytics, followsEdits }) {
-  const { t } = useTranslation('artifacts');
+/* Which advanced settings apply right now. Only these are shown: a password
+   is a link's alone (and a website has none), so it appears only while
+   general access is Anyone with the link. None at all, and the dialog offers
+   no Advanced settings. */
+function artifactSettingsShown({ pub, value, offerWebsite, followsEdits }) {
   const link = value?.general === GENERAL_ACCESS.LINK;
-  const hasPassword = link && !!value.password;
+  const mode = pub.accessMode === 'restricted' && pub.ownerOnly ? AUDIENCE_CHOICE.PRIVATE : pub.accessMode;
+  const shown = {
+    password: link && !value.website,
+    website: !!(offerWebsite || value?.website),
+    analytics: !!(pub.artifact && pub.publishedUrl && offersViewerAnalytics(mode)),
+    versions: !followsEdits && !pub.orgMode && pub.versions.length > 1,
+  };
+  return { ...shown, any: Object.values(shown).some(Boolean) };
+}
+
+function ArtifactShareSettings({ pub, value, save, shown, analytics }) {
+  const { t } = useTranslation('artifacts');
+  const hasPassword = shown.password && !!value.password;
   const [typing, setTyping] = useState(null);
   const passwordOpen = typing !== null || hasPassword;
-  const mode = pub.accessMode === 'restricted' && pub.ownerOnly ? AUDIENCE_CHOICE.PRIVATE : pub.accessMode;
-  const showWebsite = offerWebsite || value?.website;
   const savePassword = async () => {
     const password = (typing ?? '').trim();
     if (!password || password === value.password) return;
@@ -89,57 +102,60 @@ function ArtifactShareSettings({ pub, value, save, offerWebsite, analytics, foll
   };
   return (
     <div className="flex flex-col gap-4" data-testid="share-settings">
-      <SettingsSection title={t('shareDialog.linkSettings')}>
-        <SettingRow
-          label={t('shareDialog.requirePassword')}
-          hint={link ? null : t('shareDialog.requirePasswordHint')}
-          checked={passwordOpen && link}
-          disabled={!link || value.website || pub.busy}
-          onChange={(on) => {
-            if (on) { setTyping(''); return; }
-            setTyping(null);
-            if (hasPassword) void save({ ...value, password: '' });
-          }}
-        >
-          {passwordOpen && link && (
-            <div className="mt-2 flex items-center gap-2">
-              <Input
-                type="password"
-                value={typing ?? ''}
-                onChange={setTyping}
-                onKeyDown={(e) => { if (e.key === 'Enter') void savePassword(); }}
-                placeholder={hasPassword ? t('publish.newPassword') : t('publish.addPassword')}
-                aria-label={hasPassword ? t('publish.newPassword') : t('publish.addPassword')}
-                ref={focusOnMount}
-                className="min-w-0 flex-1"
-              />
-              <Button variant="primary" onClick={savePassword} disabled={pub.busy || !(typing ?? '').trim()}>
-                {pub.busy && <Spinner style={{ color: 'currentColor' }} />}
-                {t('revisionBar.save')}
-              </Button>
-            </div>
+      {(shown.password || shown.website) && (
+        <SettingsSection title={t('shareDialog.linkSettings')}>
+          {shown.password && (
+            <SettingRow
+              label={t('shareDialog.requirePassword')}
+              checked={passwordOpen}
+              disabled={pub.busy}
+              onChange={(on) => {
+                if (on) { setTyping(''); return; }
+                setTyping(null);
+                if (hasPassword) void save({ ...value, password: '' });
+              }}
+            >
+              {passwordOpen && (
+                <div className="mt-2 flex items-center gap-2">
+                  <Input
+                    type="password"
+                    value={typing ?? ''}
+                    onChange={setTyping}
+                    onKeyDown={(e) => { if (e.key === 'Enter') void savePassword(); }}
+                    placeholder={hasPassword ? t('publish.newPassword') : t('publish.addPassword')}
+                    aria-label={hasPassword ? t('publish.newPassword') : t('publish.addPassword')}
+                    ref={focusOnMount}
+                    className="min-w-0 flex-1"
+                  />
+                  <Button variant="primary" onClick={savePassword} disabled={pub.busy || !(typing ?? '').trim()}>
+                    {pub.busy && <Spinner style={{ color: 'currentColor' }} />}
+                    {t('revisionBar.save')}
+                  </Button>
+                </div>
+              )}
+            </SettingRow>
           )}
-        </SettingRow>
-        {showWebsite && (
-          <SettingRow
-            label={t('shareDialog.publishAsWebsite')}
-            hint={t('publish.access.websiteDesc')}
-            checked={!!value.website}
-            disabled={pub.busy}
-            onChange={(on) => void save({ ...value, general: GENERAL_ACCESS.LINK, website: on, password: '' })}
-          />
-        )}
-        {value.website && analytics.data?.require_email === true && (
-          <Alert variant="info">{t('publish.websiteEmailGateNotice')}</Alert>
-        )}
-        {pub.error && <Alert variant="danger">{pub.error}</Alert>}
-      </SettingsSection>
-      {pub.artifact && pub.publishedUrl && offersViewerAnalytics(mode) && (
+          {shown.website && (
+            <SettingRow
+              label={t('shareDialog.publishAsWebsite')}
+              hint={t('publish.access.websiteDesc')}
+              checked={!!value.website}
+              disabled={pub.busy}
+              onChange={(on) => void save({ ...value, general: GENERAL_ACCESS.LINK, website: on, password: '' })}
+            />
+          )}
+          {value.website && analytics.data?.require_email === true && (
+            <Alert variant="info">{t('publish.websiteEmailGateNotice')}</Alert>
+          )}
+        </SettingsSection>
+      )}
+      {pub.error && <Alert variant="danger">{pub.error}</Alert>}
+      {shown.analytics && (
         <SettingsSection title={t('analytics.title')}>
           <ViewerAnalyticsSettings controller={analytics} />
         </SettingsSection>
       )}
-      {!followsEdits && !pub.orgMode && pub.versions.length > 1 && (
+      {shown.versions && (
         <SettingsSection title={t('publish.versionHistory')}>
           <ArtifactVersions pub={pub} />
         </SettingsSection>
@@ -184,6 +200,7 @@ export function ArtifactShareDialog({ pub, title, followsEdits = false, headerAc
     enabled: isPublished && !!pub.artifact && hasViewerAnalytics(pub.accessMode),
   });
   const analyticsSave = useSaveStatus(!!analytics.trackingBusy, !!analytics.error);
+  const settingsShown = value ? artifactSettingsShown({ pub, value, offerWebsite, followsEdits }) : null;
 
   // The versions to roll back to, read once the dialog opens (Desktop).
   const loadVersions = pub.loadVersions;
@@ -206,7 +223,7 @@ export function ArtifactShareDialog({ pub, title, followsEdits = false, headerAc
   const copyLink = isPublished && (!orgMode || pub.accessLoaded) && (
     <CopyLinkButton
       url={pub.publishedUrl}
-      joined={!!value}
+      joined={!!settingsShown?.any}
       onCopied={() => reportLinkCopied(pub.artifact, {
         entry, access: shareSnapshot(pub, { teams }).audience, copiedFrom: 'panel',
       })}
@@ -279,15 +296,8 @@ export function ArtifactShareDialog({ pub, title, followsEdits = false, headerAc
       copyLink={copyLink}
       footerStart={footerStart}
       footer={footer}
-      settings={value && (
-        <ArtifactShareSettings
-          pub={pub}
-          value={value}
-          save={save}
-          offerWebsite={offerWebsite}
-          analytics={analytics}
-          followsEdits={followsEdits}
-        />
+      settings={settingsShown?.any && (
+        <ArtifactShareSettings pub={pub} value={value} save={save} shown={settingsShown} analytics={analytics} />
       )}
       fields={{
         rolesOn,

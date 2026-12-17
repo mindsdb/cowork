@@ -954,7 +954,6 @@
     "linkPeopleNote": "링크가 있는 모든 사람이 열 수 있습니다. 사람을 한 명씩 추가하려면 제한됨 또는 {org}의 모든 사람을 선택하세요.",
     "linkSettings": "링크",
     "requirePassword": "비밀번호 요구",
-    "requirePasswordHint": "비밀번호를 요구하려면 링크가 있는 모든 사람을 선택하세요.",
     "publishAsWebsite": "웹사이트로 게시",
     "orgSkillRoleHint": "모든 사람이 사용할 수 있습니다. 모든 사람과 공유된 스킬을 변경하려면 조직의 스킬 편집 권한이 필요합니다.",
     "roles": {
