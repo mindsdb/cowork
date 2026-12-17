@@ -696,20 +696,30 @@ test.describe("Project settings' folder rows keep each button's label whole", ()
     }
   }
 
-  for (const lang of ['en', 'de', 'fr']) {
+  /* Each language's two Save labels, so a run that fell back to English fails. */
+  const saves: Record<string, readonly [string, string]> = {
+    en: ['Save folder…', 'Save extra folders'],
+    de: ['Ordner speichern…', 'Zusätzliche Ordner speichern'],
+    fr: ['Enregistrer le dossier…', 'Enregistrer les dossiers supplémentaires'],
+  };
+
+  for (const [lang, [librarySave, extraSave]] of Object.entries(saves)) {
     test(`in ${lang}`, async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(`/agent.html?case=library-folder&theme=dark&lang=${lang}`);
+      await page.goto(`/agent.html?case=library-folder&theme=dark&lng=${lang}`);
+      await expect(page.locator('html')).toHaveAttribute('lang', lang);
       await page.evaluate(() => { (window as { fixturePick?: string }).fixturePick = '/Users/alex/notes/auth'; });
       const library = page.locator('section[data-state="library-picked"] > div > div');
       const change = library.locator(':scope > div').nth(1).getByRole('button');
       await expect(change).toHaveCount(1);
       await change.click();
       await expect(library.locator(':scope > div').nth(1).getByRole('button')).toHaveCount(2);
+      await expect(library.locator(':scope > div').nth(1).getByRole('button').nth(1)).toHaveText(librarySave);
       await expectWholeButtons(library);
       await shot(page, `folder-rows-library-${lang}`, library);
 
-      await page.goto(`/agent.html?case=extra-folders&theme=dark&lang=${lang}`);
+      await page.goto(`/agent.html?case=extra-folders&theme=dark&lng=${lang}`);
+      await expect(page.locator('html')).toHaveAttribute('lang', lang);
       const extra = page.locator('section[data-state="picked"] > div > div');
       const add = extra.locator(':scope > div').nth(1).getByRole('button').first();
       for (const folder of ['/Users/alex/factory-notes', '/Users/alex/factory-prompts']) {
@@ -718,6 +728,7 @@ test.describe("Project settings' folder rows keep each button's label whole", ()
         await expect(extra.getByText(folder.replace('/Users/alex', '~'), { exact: true })).toBeVisible();
       }
       await expect(extra.locator(':scope > div').nth(1).getByRole('button')).toHaveCount(2);
+      await expect(extra.locator(':scope > div').nth(1).getByRole('button').nth(1)).toHaveText(extraSave);
       await expectWholeButtons(extra);
       await shot(page, `folder-rows-extra-${lang}`, extra);
     });

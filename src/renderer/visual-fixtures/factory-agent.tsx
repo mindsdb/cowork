@@ -11,9 +11,9 @@ import { LaunchChecks, LaunchRefusalNote, RefusalCard } from '../cowork/factory/
 import { FactoryProjectSettingsProvider } from '../cowork/factory/projectSettings/FactoryProjectSettings';
 import { FactoryProjectExtraFoldersRow } from '../cowork/factory/projectSettings/FactoryProjectExtraFoldersRow';
 import { FactoryProjectLibraryFolderRow } from '../cowork/factory/projectSettings/FactoryProjectLibraryFolderRow';
+import { unsavedLibraryFolder } from '../cowork/factory/projectSettings/libraryFolderTesting';
 import {
-  EXTRA_FOLDER_REFUSAL_CODES, LIBRARY_FOLDER_FILE_LIMIT, LIBRARY_FOLDER_WALK_ENTRY_LIMIT, type ExtraFolderRefusalCode,
-  type ProjectLibraryFolder, type SessionEvent,
+  EXTRA_FOLDER_REFUSAL_CODES, type ExtraFolderRefusalCode, type SessionEvent,
 } from '../../shared/factory-contract';
 import { changeLocale, useTranslation } from '../lib/i18n';
 import { normalizeLocale } from '../../shared/i18n/locales';
@@ -39,7 +39,7 @@ import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFix
    7b clicks Add anyway),
    ?case=library-folder the Library folder row before a pick and after one
    (a capture picks, and presses Save folder… for its Save dialog),
-   ?lang=<code> any case in that language, as a saved language choice draws it,
+   ?lng=<code> any case in that language, drawn once its catalogs load,
    ?case=plan-restart Build's page while Cowork starts it again on the rows
    its plan's approval changed: the Restarting chip, whose title is the
    restart line, and the Terminal's note,
@@ -66,8 +66,7 @@ import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFix
 const params = new URLSearchParams(window.location.search);
 document.body.dataset.skin = 'normal';
 document.body.dataset.theme = params.get('theme') === 'dark' || signOffCase ? 'dark' : 'light';
-const lang = normalizeLocale(params.get('lang'));
-if (lang) void changeLocale(lang);
+const locale = normalizeLocale(params.get('lng'));
 document.body.style.background = 'var(--bg)';
 document.documentElement.style.overflow = 'auto';
 document.body.style.overflow = 'auto';
@@ -128,10 +127,6 @@ const LIBRARY_FOLDER_STATES: readonly { id: string; label: string }[] = [
   { id: 'library-none', label: '1 · No folder picked' },
   { id: 'library-picked', label: '2 · A folder picked, not saved' },
 ];
-const unsavedLibraryFolder = (projectId: string): ProjectLibraryFolder => ({
-  project_id: projectId, folder: null, saved_at: null, listed_at: null, over_limit_at: null, over_limit: null,
-  file_limit: LIBRARY_FOLDER_FILE_LIMIT, entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT,
-});
 /* The Chat's recorded session: a start line, steps with and without their
    notes, a subagent's step, replies, a tray prompt, a compaction, the lines
    Cowork writes for mail and Stop's wrap-up, and enough prompts after them
@@ -735,6 +730,8 @@ function LibraryFolderStates() {
   </main>;
 }
 
-createRoot(document.getElementById('root')!).render(<StrictMode>{params.get('case') === 'extra-folders' ? <ExtraFolderStates />
-  : params.get('case') === 'library-folder' ? <LibraryFolderStates />
-  : statesCase ? <ChatStates /> : page}</StrictMode>);
+void (locale ? changeLocale(locale) : Promise.resolve()).then(() => createRoot(document.getElementById('root')!).render(
+  <StrictMode>{params.get('case') === 'extra-folders' ? <ExtraFolderStates />
+    : params.get('case') === 'library-folder' ? <LibraryFolderStates />
+    : statesCase ? <ChatStates /> : page}</StrictMode>,
+));

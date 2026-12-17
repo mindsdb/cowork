@@ -74,9 +74,10 @@ vi.mock('../factory/workPicks/api', async (original) => ({
 }));
 
 import {
-  FACTORY_PROJECT_EXTRA_FOLDERS_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, LIBRARY_FOLDER_FILE_LIMIT, LIBRARY_FOLDER_WALK_ENTRY_LIMIT,
+  FACTORY_PROJECT_EXTRA_FOLDERS_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH,
 } from '../../../shared/factory-contract';
 import { useSkillLayers } from '../factory/skills/useSkillLayers';
+import { unsavedLibraryFolder } from '../factory/projectSettings/libraryFolderTesting';
 import { codingApi, type SkillLibrarySource } from './api';
 import { STALE_SETTINGS_CODE } from './projectSettingsConflict';
 import { ProjectSettingsModal } from './ProjectSettingsModal';
@@ -606,10 +607,7 @@ describe('ProjectSettingsModal', () => {
       const url = String(input);
       if ((init?.method ?? 'GET') !== 'GET') throw new Error(`Unexpected ${init?.method} ${url}`);
       if (url.endsWith(libraryRoute)) {
-        return Response.json({
-          project_id: project.id, folder: null, saved_at: null, listed_at: null, over_limit_at: null, over_limit: null,
-          file_limit: LIBRARY_FOLDER_FILE_LIMIT, entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT,
-        });
+        return Response.json(unsavedLibraryFolder(project.id));
       }
       if (url.endsWith(extraRoute)) return Response.json({ project_id: project.id, folders: [] });
       throw new Error(`Unexpected ${url}`);
@@ -658,10 +656,7 @@ describe('ProjectSettingsModal', () => {
     const user = userEvent.setup();
     const libraryRoute = FACTORY_PROJECT_LIBRARY_FOLDER_PATH.replace('{project_id}', project.id);
     const extraRoute = FACTORY_PROJECT_EXTRA_FOLDERS_PATH.replace('{project_id}', project.id);
-    const unsaved = {
-      project_id: project.id, folder: null, saved_at: null, listed_at: null, over_limit_at: null, over_limit: null,
-      file_limit: LIBRARY_FOLDER_FILE_LIMIT, entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT,
-    };
+    const unsaved = unsavedLibraryFolder(project.id);
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
       const method = init?.method ?? 'GET';

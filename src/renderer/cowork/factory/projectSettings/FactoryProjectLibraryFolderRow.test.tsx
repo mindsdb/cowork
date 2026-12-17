@@ -4,8 +4,7 @@ import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import {
-  FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, LIBRARY_FOLDER_FILE_LIMIT,
-  LIBRARY_FOLDER_WALK_ENTRY_LIMIT, type LibraryFolderLimit, type LibraryFolderRefusal, type ProjectLibraryFolder,
+  FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH, FACTORY_PROJECT_LIBRARY_FOLDER_PATH, type LibraryFolderLimit, type LibraryFolderRefusal, type ProjectLibraryFolder,
   type ProjectLibraryFolderListing,
 } from '../../../../shared/factory-contract';
 
@@ -44,6 +43,7 @@ import { readMemoryFolders } from '../standards/standardsApi';
 import { readWorktreesFolder } from '../work/worktreesFolder';
 import { listKindPicks } from '../workPicks/api';
 import { KindsRow } from './factoryCardTesting';
+import { unsavedLibraryFolder } from './libraryFolderTesting';
 import { FactoryProjectLibraryFolderRow, type PendingLibraryFolder } from './FactoryProjectLibraryFolderRow';
 
 const FOLDER_URL = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_PATH.replace('{project_id}', 'alpha');
@@ -70,12 +70,7 @@ const OVER: [LibraryFolderLimit, string, string][] = [
 ];
 const OVER_LIMIT_AT = '2026-12-09T21:00:00Z';
 
-function setting(changes: Partial<ProjectLibraryFolder> = {}): ProjectLibraryFolder {
-  return {
-    project_id: 'alpha', folder: null, saved_at: null, listed_at: null, over_limit_at: null, over_limit: null,
-    file_limit: LIBRARY_FOLDER_FILE_LIMIT, entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT, ...changes,
-  };
-}
+const setting = (changes: Partial<ProjectLibraryFolder> = {}): ProjectLibraryFolder => unsavedLibraryFolder('alpha', changes);
 const SAVED = setting({ folder: PICKED, saved_at: '2026-12-09T20:00:00Z', listed_at: '2026-12-09T20:00:01Z' });
 const listing = (listed: number, changes: Partial<ProjectLibraryFolderListing> = {}): ProjectLibraryFolderListing =>
   ({ ...SAVED, unlisted_files: 0, unread_folders: 0, ...changes, listed });

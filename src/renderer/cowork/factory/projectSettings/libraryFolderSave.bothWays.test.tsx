@@ -7,10 +7,11 @@
  * Save only when a dialog asks, so the file runs on the base commit too.
  *
  * With LIBRARY_FOLDER_SAVE_CAPTURE=<sha> set, the test writes what this build
- * does to __fixtures__/library-folder-save-both-ways-<sha>.json and passes,
- * which is how each column was captured: the head's at its own commit, and the
- * base's by running this one file at the base commit. Otherwise it checks this
- * build against the head column, and the head column against the base's.
+ * does to __fixtures__/library-folder-save-both-ways-<sha>.json and passes.
+ * Each column is this file, as it is now, run on that commit's code: the base
+ * commit's and the last commit that changed the row's Save. Otherwise it
+ * checks this build against the head column, and the head column against the
+ * base's. An earlier head column stays beside them as a record.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -39,6 +40,8 @@ const FOLDER_URL = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_PATH.r
 const LISTING_URL = 'http://sidecar.test' + FACTORY_PROJECT_LIBRARY_FOLDER_LISTING_PATH.replace('{project_id}', 'alpha');
 const PICKED = '/Users/me/auth-docs';
 
+/* Its own copy of libraryFolderTesting.ts's unsavedLibraryFolder, since this
+   file also runs at the base commit, which has no such module. */
 const UNSAVED: ProjectLibraryFolder = {
   project_id: 'alpha', folder: null, saved_at: null, listed_at: null, over_limit_at: null, over_limit: null,
   file_limit: LIBRARY_FOLDER_FILE_LIMIT, entry_limit: LIBRARY_FOLDER_WALK_ENTRY_LIMIT,

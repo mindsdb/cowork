@@ -32,10 +32,10 @@ type Problem =
 /* What a Save's or a Look's listing found and couldn't list. */
 type Skipped = Pick<ProjectLibraryFolderListing, 'unlisted_files' | 'unread_folders'>;
 
-/* Set while the row holds a picked folder it hasn't saved, for the dialog's
-   own Save changes. A Library folder's Save can't be undone, so the dialog
-   never saves it: it saves its other fields, stays open, and calls this,
-   and the row asks for its own Save or a discard. */
+/* Set while the row holds a picked folder it hasn't saved, for Project
+   settings' own Save changes. A Library folder's Save can't be undone, so
+   Project settings never saves it: it saves its other fields, stays open,
+   and calls this, and the row asks for its own Save or a discard. */
 export type PendingLibraryFolder = MutableRefObject<(() => void) | null>;
 
 const LINE = 'm-0 mt-1 text-xs text-ink-3';
