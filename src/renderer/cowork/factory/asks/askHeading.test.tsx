@@ -174,6 +174,8 @@ describe("a hand-off's question", () => {
   it.each([
     ['a later TLDR line names the summary', '# Report\n\nTLDR; The parser is fixed.\n\nIt keeps each line break.', 'The parser is fixed.'],
     ['the first line is a list item', '- The job retries three times.\n- Each wait is logged.', 'The job retries three times.'],
+    /* A Plan draft's Story heading labels a section, so the card keeps it over the sentence that names the draft. */
+    ['a Story sentence names the summary', '## Story\n\nThe sync job should retry. Today it fails once.\n\n## Scope\n\nThe job.', 'The sync job should retry.'],
     ['the first line is a numbered item', '1. Add the retry.\n2. Log each wait.', 'Add the retry.'],
     ['the first line is a quote', '> The job fails on the first try.\nIt should retry.', 'The job fails on the first try.'],
     ['the first line opens a code fence', '```python\nretry(3)\n```', 'retry(3)'],

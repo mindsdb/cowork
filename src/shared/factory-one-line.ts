@@ -36,6 +36,16 @@ const WORD = /[\p{L}\p{N}]/u;
    backtick, so ```code``` on one line is inline code. */
 const FENCE = /^(?:`{3,}(?=[^`]*$)|~{3,})/;
 
+/* A heading that reads only "Story", the label a Plan draft opens with. Every
+   draft has it, so it names none of them. */
+const STORY_HEADING = /^#{1,6}\s+(?:[*_]{1,2})?story(?:[*_]{1,2})?:?(?:[*_]{1,2})?(?:\s+#+)?$/i;
+/* Any heading, which opens a section and so isn't a sentence of the last one. */
+const HEADING = /^#{1,6}\s/;
+const CODE_SPAN = /(`[^`]+`)/;
+/* Where a sentence ends: its stop, with any quote, bracket or emphasis mark
+   that closes on it, before a space. */
+const SENTENCE_END = /[.?!]["')\]*_]*(?=\s)/;
+
 /* The lines of `text` that hold words, each trimmed. */
 function wordLines(text: string): string[] {
   return text.split(LINE_END).map(line => line.trim()).filter(Boolean);
@@ -61,11 +71,35 @@ function splitFences(lines: string[]): { prose: string[]; code: string[] } {
   return { prose, code };
 }
 
+/* `line` up to the end of its first sentence, or all of it when it holds one
+   sentence. A stop inside a `code` span ends no sentence. */
+function firstSentence(line: string): string {
+  let sentence = '';
+  for (const part of line.split(CODE_SPAN)) {
+    const end = part.startsWith('`') ? null : SENTENCE_END.exec(part);
+    if (end) return sentence + part.slice(0, end.index + end[0].length);
+    sentence += part;
+  }
+  return sentence;
+}
+
+/* The first sentence under a Story heading that opens `prose`, without its
+   list or quote mark, so a numbered item's "1." ends no sentence, when the line right under the heading holds words and opens
+   no section of its own. Undefined otherwise, so a Story heading alone or
+   over an empty section still names the text. */
+function storySentence(prose: string[], named: (line: string) => boolean): string | undefined {
+  const [heading, under] = prose.filter(named);
+  if (!heading || !STORY_HEADING.test(heading) || !under || HEADING.test(under)) return undefined;
+  return firstSentence(under.replace(BLOCK_MARK, ''));
+}
+
 /**
  * What a row says an ask asks, in one line: the summary's `TLDR;` line
  * without its label, where words follow the label, else its first line that
  * holds a letter or a digit past any such label, so neither a label alone,
- * a rule nor a math block's `$$` names it, else its first line. Fenced code
+ * a rule nor a math block's `$$` names it, else its first line. A Plan
+ * draft's Story heading doesn't name it either: the first sentence under the
+ * heading does (storySentence). Fenced code
  * names it only when no line outside the code holds words, and a fence never
  * does. It is plain text without a `TLDR;` label, with each `code` span kept
  * apart, so the row draws it as code.
@@ -75,7 +109,7 @@ export function oneLineParts(text: string): { text: string; code: boolean }[] {
   const named = (line: string) => WORD.test(line.replace(TLDR_LINE, ''));
   const { prose, code } = splitFences(lines);
   const tldr = prose.find(line => TLDR_LINE.test(line) && named(line));
-  const line = (tldr ?? prose.find(named) ?? code.find(named) ?? lines[0] ?? '').replace(TLDR_LINE, '').replace(BLOCK_MARK, '');
+  const line = (tldr ?? storySentence(prose, named) ?? prose.find(named) ?? code.find(named) ?? lines[0] ?? '').replace(TLDR_LINE, '').replace(BLOCK_MARK, '');
   return line.split(/(`[^`]+`)/).filter(Boolean).map(part => part.startsWith('`') && part.endsWith('`') && part.length > 1
     ? { text: part.slice(1, -1), code: true }
     : { text: part.replace(LINK, '$1').replace(EMPHASIS, '$2').replace(UNDERSCORE_EMPHASIS, '$2'), code: false });
