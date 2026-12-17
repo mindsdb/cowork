@@ -771,6 +771,16 @@ describe('months of day buttons without a table', () => {
     }
   });
 
+  it('names a month by its dates when the page language is no language tag', () => {
+    document.documentElement.lang = 'en_US';
+    try {
+      const page = render([{ ...DECEMBER, iso: '2026-12' }]);
+      expect(page.grids.map((grid) => grid.label)).toEqual([new Date(2026, 11, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })]);
+    } finally {
+      document.documentElement.lang = '';
+    }
+  });
+
   it('keeps a month cut by its frame, its days under their own weekdays', () => {
     // February 2027 starts on a Monday; only its weekend shows, or only its first two columns.
     const weekend: Month = { label: 'февраль 2027 г.', first: 0, days: [6, 7, 13, 14, 20, 21, 27, 28], x: 100, y: 200 };

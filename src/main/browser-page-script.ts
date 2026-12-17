@@ -639,7 +639,15 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     }
     const [year, number] = month.split('-').map(Number);
     // A local date, so no time zone moves it into the month before.
-    return new Date(year, number - 1, 1).toLocaleDateString(doc.documentElement.lang || undefined, { month: 'long', year: 'numeric' });
+    const first = new Date(year, number - 1, 1);
+    const options: Intl.DateTimeFormatOptions = { month: 'long', year: 'numeric' };
+    try {
+      return first.toLocaleDateString(doc.documentElement.lang || undefined, options);
+    } catch (error) {
+      // A lang Intl can't read ("en_US", common on PHP sites): the browser's own language.
+      if (!(error instanceof RangeError)) throw error;
+      return first.toLocaleDateString(undefined, options);
+    }
   };
   const markDayGrids = (
     listed: Element[], entries: Record<string, unknown>[], orders: number[], onScreen: number, firstId: number,
