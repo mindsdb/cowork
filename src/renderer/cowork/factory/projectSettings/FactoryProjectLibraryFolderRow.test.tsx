@@ -832,7 +832,7 @@ describe('the Save dialog', () => {
 
     const dialog = screen.getByRole('dialog', { name: DIALOG });
     expect(dialog).toHaveTextContent(
-      'Cowork copies this project’s pages into ~/auth-docs, lists the Markdown files already there as pages, and saves new pages there.');
+      'Cowork copies this project’s pages into ~/auth-docs, lists the Markdown files already there as pages, and saves new pages there. This project’s agents can read and change the files in this folder.');
     expect(dialog).toHaveTextContent(
       'Keep the folder at this path, since Cowork finds it there. You can’t change or clear the Library folder after you save it.');
     const path = within(dialog).getByText('~/auth-docs');

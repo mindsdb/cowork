@@ -798,7 +798,7 @@
       "final": "Non puoi cambiare né rimuovere la cartella della libreria dopo averla salvata.",
       "confirm": {
         "title": "Salvare questa cartella della libreria?",
-        "message": "Cowork copia le pagine di questo progetto in {path}, mostra i file Markdown già presenti come pagine e salva lì le nuove pagine.",
+        "message": "Cowork copia le pagine di questo progetto in {path}, mostra i file Markdown già presenti come pagine e salva lì le nuove pagine. Gli agenti di questo progetto possono leggere e modificare i file in questa cartella.",
         "final": "Lascia la cartella in questo percorso, perché è lì che Cowork la trova. Non puoi cambiare né rimuovere la cartella della libreria dopo averla salvata.",
         "save": "Salva cartella"
       },

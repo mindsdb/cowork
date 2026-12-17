@@ -798,7 +798,7 @@
       "final": "No puedes cambiar ni quitar la carpeta de la biblioteca después de guardarla.",
       "confirm": {
         "title": "¿Guardar esta carpeta de la biblioteca?",
-        "message": "Cowork copia las páginas de este proyecto en {path}, muestra como páginas los archivos Markdown que ya hay allí y guarda allí las páginas nuevas.",
+        "message": "Cowork copia las páginas de este proyecto en {path}, muestra como páginas los archivos Markdown que ya hay allí y guarda allí las páginas nuevas. Los agentes de este proyecto pueden leer y cambiar los archivos de esta carpeta.",
         "final": "Mantén la carpeta en esta ruta, porque Cowork la busca allí. No puedes cambiar ni quitar la carpeta de la biblioteca después de guardarla.",
         "save": "Guardar carpeta"
       },

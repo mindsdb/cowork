@@ -798,7 +798,7 @@
       "final": "Une fois le dossier de la bibliothèque enregistré, vous ne pourrez plus le changer ni le retirer.",
       "confirm": {
         "title": "Enregistrer ce dossier de la bibliothèque ?",
-        "message": "Cowork copie les pages de ce projet dans {path}, affiche les fichiers Markdown déjà présents comme des pages et y enregistre les nouvelles pages.",
+        "message": "Cowork copie les pages de ce projet dans {path}, affiche les fichiers Markdown déjà présents comme des pages et y enregistre les nouvelles pages. Les agents de ce projet peuvent lire et modifier les fichiers de ce dossier.",
         "final": "Laissez le dossier à cet emplacement, car c’est là que Cowork le trouve. Une fois le dossier de la bibliothèque enregistré, vous ne pourrez plus le changer ni le retirer.",
         "save": "Enregistrer le dossier"
       },

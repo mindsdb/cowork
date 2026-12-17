@@ -798,7 +798,7 @@
       "final": "Nach dem Speichern können Sie den Bibliotheksordner weder ändern noch entfernen.",
       "confirm": {
         "title": "Diesen Bibliotheksordner speichern?",
-        "message": "Cowork kopiert die Seiten dieses Projekts nach {path}, führt die dort bereits vorhandenen Markdown-Dateien als Seiten auf und speichert neue Seiten dort.",
+        "message": "Cowork kopiert die Seiten dieses Projekts nach {path}, führt die dort bereits vorhandenen Markdown-Dateien als Seiten auf und speichert neue Seiten dort. Die Agenten dieses Projekts können die Dateien in diesem Ordner lesen und ändern.",
         "final": "Lassen Sie den Ordner unter diesem Pfad, denn Cowork findet ihn dort. Nach dem Speichern können Sie den Bibliotheksordner weder ändern noch entfernen.",
         "save": "Ordner speichern"
       },
