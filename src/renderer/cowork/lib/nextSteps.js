@@ -141,23 +141,27 @@ function asksForRefreshableReport(message) {
 }
 
 /**
- * The text of the request the turn's report was made from, where that report
- * can be kept updated, or ''. A chat can make several reports, and a later
- * request can turn one into another, so it is the latest such request answered
- * with this same report, not the chat's first message.
+ * What the person asked of the turn's report, where it can be kept updated:
+ * the request it was made from, then each one that changed it. Empty for any
+ * other report. A chat can make several reports, and a later request can turn
+ * one into another, so it starts at the latest such request answered with this
+ * same report, not at the chat's first message.
  */
-export function refreshRequestOf(messages, answer) {
+export function refreshRequestsOf(messages, answer) {
   const slug = madeArtifactOf(answer)?.slug;
-  if (!slug) return '';
+  if (!slug) return [];
   let asked = null;
-  let request = '';
+  let requests = [];
   for (const message of messages || []) {
     if (message?.role === 'user') asked = message;
-    else if (message?.role === 'assistant' && madeReport(message, slug) && asksForRefreshableReport(asked)) {
-      request = messageText(asked.content).trim();
+    else if (asked && message?.role === 'assistant' && madeReport(message, slug)) {
+      const text = messageText(asked.content).trim();
+      if (asksForRefreshableReport(asked)) requests = [text];
+      else if (requests.length && text) requests.push(text);
+      asked = null;
     }
   }
-  return request;
+  return requests;
 }
 
 export function turnHasArtifact(message) {
@@ -177,7 +181,7 @@ export function hasOpenQuestion(steps) {
  * @param {object | null} turn.userMessage The message this turn answered.
  * @param {boolean} turn.isFirstTurn Whether that message is the first one.
  * @param {object} turn.answer The finished assistant message.
- * @param {string} [turn.refreshRequest] See refreshRequestOf.
+ * @param {string[]} [turn.refreshRequests] See refreshRequestsOf.
  */
 export function resultKinds({ firstUserText = '', userMessage = null, isFirstTurn = false, answer = {} } = {}) {
   const kinds = [];
@@ -210,7 +214,7 @@ export function nextStepsFor(turn, { canSchedule = true, canAttach = true } = {}
   const ownData = has(RESULT_KIND.EXAMPLE) && exampleTakesOwnData(example);
   // A report made from public data that moves on can be kept current at its
   // own link, after a follow-up that changed it too.
-  if (turn?.refreshRequest) {
+  if (turn?.refreshRequests?.length) {
     if (canSchedule) steps.push(NEXT_STEP.KEEP_UPDATED);
     steps.push(NEXT_STEP.ANOTHER_TOPIC);
   }
@@ -247,9 +251,10 @@ export function offersNextSteps({ isLatest, inFlight, answer, followedByFailure 
  * Answers the report's slug and what the schedule form starts with, or null
  * when the turn's report is not one to keep updated.
  */
-export function refreshScheduleFor({ refreshRequest = '', answer = null } = {}) {
+export function refreshScheduleFor({ refreshRequests = [], answer = null } = {}) {
   const made = madeArtifactOf(answer);
-  if (!made?.slug || !refreshRequest) return null;
+  const [request, ...changes] = refreshRequests;
+  if (!made?.slug || !request) return null;
   const name = (made.title || made.slug).replace(/\s+/g, ' ').trim();
   const form = {
     title: name,
@@ -259,10 +264,11 @@ export function refreshScheduleFor({ refreshRequest = '', answer = null } = {}) 
     weekday: 1,
     prompt: [
       `Update the artifact "${name}" (slug: ${made.slug}) with the latest data. Keep its layout, styling, sections and chart types as they are, and don't create a new artifact.`,
-      `It was made from this request, and may have been changed since: ${refreshRequest}`,
+      `It was made from this request: ${request}`,
+      ...(changes.length ? [`It was then changed with these requests, in order:\n${changes.map((text) => `- ${text}`).join('\n')}`] : []),
       [
         'Steps:',
-        '1. Open the artifact and read how it is built before changing anything.',
+        '1. Open the artifact and read what it covers and how it is built before changing anything. Keep the subject it has now, even where its name or the first request says otherwise.',
         '2. Fetch its data again from the same source, for the same length of time up to today.',
         '3. Replace the old numbers and chart data in place, and rewrite the headline and any sentence that states a number so they match. Set "last updated" to now.',
         "4. If the source can't be reached, keep the previous data and its last updated time, and say so in your reply. Never estimate or make up a number.",
