@@ -259,6 +259,7 @@
     "note": "Note",
     "startLine": "Start line",
     "staged": "Edits will be saved on resume.",
+    "details": "Details",
     "resumePair": "Resume with the coordinator",
     "start": "Start",
     "startAgent": "Start new agent",

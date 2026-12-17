@@ -259,6 +259,7 @@
     "note": "Note",
     "startLine": "Instruction de démarrage",
     "staged": "Les modifications seront enregistrées à la reprise.",
+    "details": "Détails",
     "resumePair": "Reprendre avec le coordinateur",
     "start": "Démarrer",
     "startAgent": "Démarrer un nouvel agent",

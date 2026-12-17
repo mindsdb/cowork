@@ -183701,6 +183701,40 @@
       "text": "35906bbcd70b"
     }
   },
+  "factoryAgents:resumeNote.details": {
+    "de": {
+      "from": "45989de49fb7",
+      "text": "45989de49fb7"
+    },
+    "es": {
+      "from": "45989de49fb7",
+      "text": "c8a74ca68d39"
+    },
+    "fr": {
+      "from": "45989de49fb7",
+      "text": "17eaee489b09"
+    },
+    "it": {
+      "from": "45989de49fb7",
+      "text": "1a45b008319a"
+    },
+    "ja": {
+      "from": "45989de49fb7",
+      "text": "9652e7b5f699"
+    },
+    "ko": {
+      "from": "45989de49fb7",
+      "text": "a072ebb77d96"
+    },
+    "pt-BR": {
+      "from": "45989de49fb7",
+      "text": "62c95076dbeb"
+    },
+    "zh-CN": {
+      "from": "45989de49fb7",
+      "text": "979a332955c8"
+    }
+  },
   "factoryAgents:resumeNote.edit": {
     "de": {
       "from": "464c4ffd019e",
