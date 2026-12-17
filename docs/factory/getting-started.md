@@ -242,6 +242,20 @@ Entering Factory opens the Coordinator page of your current project and brings i
 
 A **Replace the coordinator?** card opens when the coordinator has run for 4 hours or more, when its context filled up and was compacted, when a second start finds it already running, or when it asks to be replaced. **Replace** starts a new coordinator from the old one's note, and your work items don't change. **Keep this one** keeps it. To replace it sooner, ask it to propose its replacement.
 
+### Group your work by initiative
+
+An initiative is a larger effort that several work items belong to. Each project's **Context** page has an **Initiatives** heading for them. To add one, open your project's **Context** page in the Library, click **Edit**, add one line per initiative under **Initiatives**, and click **Save**.
+
+A line names the initiative and says how its work items are told apart: a Linear project, a branch, or a repository. It can also point at a rules page in the Library. For example:
+
+```markdown
+- **Payments**: work items in the Linear project "Payments", on the main branch of acme/api. Rules: projects/payments/context.md
+```
+
+At the start of each turn, the coordinator reads these lines. On the **State** page, it lists the open work items under one heading per initiative, and the items that match none under "Other". Each **Log** line names its item's initiative. The coordinator reads the lines as plain text, so write them in plain words.
+
+You can also ask the coordinator to add an initiative, and it adds a line only when you name one. **Rules**, **People** and **Initiatives** on the Context page are yours to write. The coordinator keeps **Repositories** equal to the project's repositories by itself.
+
 ### Agents talk to each other
 
 Agents send each other messages, and only the coordinator writes to you. Each agent's page has a **Messages** tab beside **Chat**, **Terminal** and **History**, headed "Messages between … and the other agents". You can read the messages there, and they never approve anything for you. To tell a running agent something, ask the coordinator to pass it on. For example, while Build runs the sample's small fix, type this in **Ask the coordinator**:
