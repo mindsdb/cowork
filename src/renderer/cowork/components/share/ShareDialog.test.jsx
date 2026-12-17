@@ -75,6 +75,12 @@ function Harness({ initial = shared(), kind = 'artifact', save = async () => tru
 const dialog = () => screen.getByRole('dialog', { name: 'Share Q4 board update' });
 
 describe('ShareDialog, for the owner', () => {
+  it('opens with focus on its body, not on the gear or the add field', async () => {
+    render(<Harness settings={<p>Settings</p>} />);
+    await waitFor(() => expect(screen.getByTestId('share-dialog')).toHaveFocus());
+    expect(screen.queryByText('Sharing settings', { selector: '[role="tooltip"], [data-side]' })).toBeNull();
+  });
+
   it('lists the owner first, then each one with their role and a trash, then general access', async () => {
     render(<Harness />);
     const people = within(dialog()).getByTestId('share-people');

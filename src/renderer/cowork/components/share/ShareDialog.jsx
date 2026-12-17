@@ -22,7 +22,7 @@
 // The kind's own dialog (ArtifactShareDialog, ProjectShareDialog,
 // SkillShareDialog) adapts its controller to these props.
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Ico from '../Icons';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../ui/Modal';
 import { Tooltip } from '../ui';
@@ -73,6 +73,10 @@ export function ShareDialog({
 
   const shown = pending?.next ?? notifyPrompt?.next ?? value;
   const readOnly = fields.readOnly === true;
+  // The dialog opens with focus on its body: on the first control it would
+  // pop the gear's tooltip, and on the add field its suggestions would cover
+  // the people list. Tab reaches the add field first.
+  const bodyRef = useRef(null);
 
   const commit = async (next, key, notify) => {
     setPending({ next, key });
@@ -148,10 +152,11 @@ export function ShareDialog({
       backdropWhenNested
       // Escape while asking about email goes back to the change, not out.
       closeOnEsc={!notifyPrompt}
+      initialFocus={bodyRef}
     >
       <ModalHeader title={title} onClose={onClose} leading={back} right={gear} />
       <ModalBody>
-        <div className="flex min-w-0 flex-col gap-3" data-testid="share-dialog">
+        <div ref={bodyRef} tabIndex={-1} className="flex min-w-0 flex-col gap-3 outline-none" data-testid="share-dialog">
           {inSettings ? settings : ready ? (
             <ShareFields
               {...fields}
