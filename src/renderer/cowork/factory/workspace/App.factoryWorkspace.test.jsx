@@ -212,9 +212,11 @@ const workspace = async (name) => (await screen.findAllByRole('button', { name }
 const factorySwitch = async () => (await screen.findAllByRole('button', { name: /^Factory/ }, BOOT))[0];
 const firstTask = () => screen.findByText(task.title, {}, BOOT);
 const factoryNav = () => screen.getByRole('navigation', { name: 'Factory' });
+// The side bar's footer, where the project switcher sits above the account row.
+const sideBarFoot = () => factoryNav().closest('aside').querySelector('.anton-sidebar__footer');
 // The lists show the window's project alone, so a row of another project needs the side bar's switcher first.
 async function switchProject(user, name) {
-  await user.click(within(factoryNav()).getByRole('button', { name: /^Project: / }));
+  await user.click(within(sideBarFoot()).getByRole('button', { name: /^Project: / }));
   await user.click(await screen.findByRole('menuitem', { name: new RegExp(`^${name}(?! settings)`) }));
 }
 const welcome = () => screen.queryByRole('heading', { name: 'Start your first work item' });
@@ -1437,7 +1439,7 @@ describe('leaving and coming back to Factory', { timeout: 30_000 }, () => {
     expect(row).not.toHaveClass('active');
   });
 
-  it('marks the Coordinator row while another project\'s coordinator waits, and opens that project\'s Chat from it', async () => {
+  it("leaves the Coordinator row on the open project while another project's coordinator waits, and counts it on the switcher", async () => {
     const state = snapshot({ sessions: [
       agent('coord-general', null, { name: 'coord-general', flow_agent: 'coordinator', project_id: general.id, launched_at: minutesAgo(30) }),
       agent('coord-other', null, { name: 'coord-other', flow_agent: 'coordinator', project_id: other.id, launched_at: minutesAgo(30),
@@ -1447,9 +1449,14 @@ describe('leaving and coming back to Factory', { timeout: 30_000 }, () => {
     const user = userEvent.setup();
     render(<App />);
     await user.click(await factorySwitch());
+    await switchProject(user, general.name);
 
+    await user.click(await within(factoryNav()).findByRole('button', { name: 'Coordinator' }));
+    expect(within(await waitFor(() => shownView('Coordinator'))).getAllByTitle(general.name)[0]).toBeVisible();
+    expect(within(sideBarFoot()).getByRole('button', { name: `Project: ${general.name}. 1 ask waits in other projects. Switch project` })).toBeVisible();
+
+    await switchProject(user, other.name);
     await user.click(await within(factoryNav()).findByRole('button', { name: 'Coordinator, waits on you' }));
-
     const page = await waitFor(() => shownView('Coordinator'));
     expect(within(page).getAllByTitle(other.name)[0]).toBeVisible();
     expect(within(page).getByRole('tab', { name: 'Chat' })).toHaveAttribute('aria-selected', 'true');
@@ -1872,7 +1879,7 @@ describe("the side bar's project switcher", { timeout: 30_000 }, () => {
     );
     return state;
   };
-  const switcherNames = (name) => within(factoryNav()).getByRole('button', { name: new RegExp(`^Project: ${name}\\.`) });
+  const switcherNames = (name) => within(sideBarFoot()).getByRole('button', { name: new RegExp(`^Project: ${name}\\.`) });
 
   it('moves the Inbox, Agents and Coordinator pages to the picked project together, and names it in the side bar', async () => {
     spies.inboxState = twoProjects();
@@ -1907,7 +1914,7 @@ describe("the side bar's project switcher", { timeout: 30_000 }, () => {
     await switchProject(user, other.name);
     await waitFor(() => expect(within(factoryNav()).getByRole('button', { name: 'Inbox' })).not.toHaveTextContent(/\d/));
     expect(screen.queryAllByRole('img', { name: 'Something waits on you' })).toHaveLength(1);
-    expect(within(factoryNav()).getByRole('button', { name: `Project: ${other.name}. 1 ask waits in other projects. Switch project` })).toBeVisible();
+    expect(within(sideBarFoot()).getByRole('button', { name: `Project: ${other.name}. 1 ask waits in other projects. Switch project` })).toBeVisible();
     await switchProject(user, general.name);
     expect(await within(factoryNav()).findByRole('button', { name: 'Inbox, 1 open ask' })).toBeVisible();
     await switchProject(user, other.name);
@@ -1929,6 +1936,19 @@ describe("the side bar's project switcher", { timeout: 30_000 }, () => {
     expect(switcherNames(general.name)).toBeVisible();
   });
 
+  it("follows another project's coordinator that a notification opens, and names it on the switcher", async () => {
+    spies.inboxState = twoProjects();
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await factorySwitch());
+    await switchProject(user, general.name);
+    await waitFor(() => expect(spies.openNotification).toBeTypeOf('function'));
+    act(() => spies.openNotification({ kind: 'coordinator', projectId: other.id }));
+    expect(within(await waitFor(() => shownView('Coordinator'))).getAllByTitle(other.name)[0]).toBeVisible();
+    await waitFor(() => expect(switcherNames(other.name)).toBeVisible());
+    expect(await within(groups()).findByText('B runs')).toBeVisible();
+  });
+
   it("opens the open project's settings in one click from the switcher", async () => {
     spies.inboxState = twoProjects();
     const user = userEvent.setup();
@@ -1938,16 +1958,5 @@ describe("the side bar's project switcher", { timeout: 30_000 }, () => {
     await user.click(switcherNames(other.name));
     await user.click(await screen.findByRole('menuitem', { name: `${other.name} settings` }));
     expect(await screen.findByRole('dialog', { name: 'Project settings' })).toBeVisible();
-  });
-
-  it("follows a coordinator of another project that the Coordinator row opens, and says so in the side bar", async () => {
-    spies.inboxState = twoProjects({ group: 'needs_you', state: 'needs_you', line_code: 'needs_you', state_since: minutesAgo(2) });
-    const user = userEvent.setup();
-    render(<App />);
-    await user.click(await factorySwitch());
-    await switchProject(user, general.name);
-    await user.click(within(factoryNav()).getByRole('button', { name: /^Coordinator/ }));
-    await waitFor(() => expect(switcherNames(other.name)).toBeVisible());
-    expect(await within(groups()).findByText('B runs')).toBeVisible();
   });
 });

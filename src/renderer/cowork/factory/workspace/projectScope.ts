@@ -12,6 +12,7 @@ import { countOpenFactoryAsks, remindedWorkItemIds } from '../../../../shared/fa
 import type { FactoryAsk } from '../asks/types';
 import type { InboxSnapshot } from '../inbox/inboxModel';
 import type { FactoryInbox, InboxLoad } from '../inbox/useFactoryInbox';
+import { waitingCoordinatorProject } from './counts';
 
 /** Whether the lists show a project's rows. */
 export type ProjectScope = (projectId: string) => boolean;
@@ -56,13 +57,19 @@ function openAsksOf(snapshot: InboxSnapshot, now: number): number {
   return countOpenFactoryAsks(snapshot.open_asks, snapshot.sessions, remindedWorkItemIds(snapshot.work_items, now));
 }
 
-/** The open asks that need the user, by project, for the switcher's menu. A project with none is absent. */
+/**
+ * The open asks that need the user, by project, for the switcher's menu. A
+ * project with none is absent. A coordinator that waits with no ask, as at its
+ * folder trust prompt, counts as one, because the side bar's Coordinator row
+ * marks only the window's project.
+ */
 export function openAsksByProject(snapshot: InboxSnapshot | null, now: number): Map<string, number> {
   const counts = new Map<string, number>();
   if (!snapshot) return counts;
   const projects = new Set([...snapshot.open_asks.map(ask => ask.project_id), ...snapshot.sessions.map(agent => agent.project_id)]);
   for (const projectId of projects) {
-    const count = openAsksOf(scopeSnapshot(snapshot, id => id === projectId), now);
+    const scoped = scopeSnapshot(snapshot, id => id === projectId);
+    const count = openAsksOf(scoped, now) || (waitingCoordinatorProject(scoped, () => true) ? 1 : 0);
     if (count > 0) counts.set(projectId, count);
   }
   return counts;

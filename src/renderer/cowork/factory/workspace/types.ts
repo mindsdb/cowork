@@ -50,8 +50,6 @@ export interface FactorySideBarProps {
   onOpenCoordinator?: () => void;
   /** The Inbox's groups, from the Inbox's ticket. Absent: the slot renders nothing. */
   groups?: ReactNode;
-  /** The window's project switcher, atop the side bar. Absent: the slot renders nothing. */
-  projectSwitcher?: ReactNode;
 }
 
 /** The collapsed side bar takes the side bar's props, and search, which the expanded side bar's header holds. */

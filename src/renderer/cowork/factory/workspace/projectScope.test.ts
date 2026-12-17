@@ -95,4 +95,9 @@ describe("the window's project scope", () => {
     expect(openAsksByProject(quiet, NOW).size).toBe(0);
     expect(openAsksByProject(null, NOW).size).toBe(0);
   });
+
+  it("counts a coordinator that waits with no ask, at its trust prompt, as one on its project", () => {
+    const trust = snapshot({ sessions: [agent('c2', null, { project_id: 'p2', flow_agent: 'coordinator', state: 'waiting_on_trust', group: 'needs_you' })] });
+    expect([...openAsksByProject(trust, NOW)]).toEqual([['p2', 1]]);
+  });
 });

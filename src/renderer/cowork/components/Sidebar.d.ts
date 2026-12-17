@@ -12,6 +12,7 @@ export interface SidebarProps {
   showFactory?: boolean;
   factoryDot?: boolean;
   factoryBody?: ReactNode;
+  factoryFoot?: ReactNode;
   factoryRail?: ReactNode;
   collapsed?: boolean;
   onToggleCollapsed?: () => void;

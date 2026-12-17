@@ -4531,14 +4531,15 @@ function AppCore() {
     if (view === 'inbox') factoryInbox.showList();
     else workspacePanes.open({ kind: view, projectId: view === 'library' ? factorySourceProjectId() ?? undefined : undefined });
   };
-  // Factory's Coordinator row opens the coordinator's page of the project
-  // the user came from, or of the default project when Cowork can't run that one.
-  const sourceProjectId = factorySourceProjectId();
-  const coordinatorProjectId = sourceProjectId && canRunProjectId(sourceProjectId) ? sourceProjectId
-    : findDefaultProject(runnableProjects)?.id;
-  // While a coordinator waits on the user, in any project, the row shows its
-  // dot and opens that coordinator's Chat instead.
-  const waitingCoordinatorProjectId = waitingCoordinatorProject(factoryInbox.load.snapshot, canRunProjectId, sourceProjectId);
+  // Factory's Coordinator row opens the coordinator of the window's project,
+  // which the side bar's switcher names.
+  const coordinatorProjectId = factoryWindowProjectId;
+  // While that coordinator waits on the user, the row shows its dot and opens
+  // its Chat. A coordinator that waits in another project counts on the
+  // switcher instead. With no project open, the window shows every project,
+  // and the row opens whichever coordinator waits.
+  const waitingCoordinatorProjectId = waitingCoordinatorProject(factoryInbox.load.snapshot,
+    (projectId) => (factoryWindowProjectId === null || projectId === factoryWindowProjectId) && canRunProjectId(projectId), factoryWindowProjectId);
   const openFactoryCoordinator = () => {
     if (sidebarPopout) setNavPopoutOpen(false);
     if (waitingCoordinatorProjectId) workspacePanes.open({ kind: 'coordinator', projectId: waitingCoordinatorProjectId, section: 'chat' });
@@ -8031,10 +8032,10 @@ function AppCore() {
     if (kind === 'coordinator' || kind === 'library' || kind === 'start') workspacePanes.open({ kind, projectId });
     else if (kind === 'workItem' || kind === 'agent' || kind === 'page') factoryInbox.showList();
   };
-  const factorySideBar = {
-    projectSwitcher: <FactoryProjectSwitcher projects={runnableProjects} projectId={factoryWindowProjectId}
+  const factoryProjectSwitcher = <FactoryProjectSwitcher projects={runnableProjects} projectId={factoryWindowProjectId}
       needs={openAsksByProject(factoryInbox.load.snapshot, factoryNow)} onPick={switchFactoryProject}
-      onOpenSettings={() => openSettings()} />,
+      onOpenSettings={() => openSettings()} />;
+  const factorySideBar = {
     view: factorySidebarView,
     views: { inbox: true, agents: true, library: true },
     counts: factoryCounts,
@@ -8234,6 +8235,7 @@ function AppCore() {
           isSsoConnected={ssoConnected}
           onNavigate={navigate}
           factoryBody={<FactorySideBar {...factorySideBar} />}
+          factoryFoot={factoryProjectSwitcher}
           factoryFooterNotice={factoryFooterReconnecting(factoryInbox.load, serverOnline, factoryAccount) ? i18n.t('workspace.reconnecting', { ns: 'factory' }) : null}
           factoryRail={<FactoryRail {...factorySideBar} onOpenSearch={() => setSearchOpen(true)} />}
           showFactory={factoryModeEnabled}

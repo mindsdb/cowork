@@ -1,5 +1,6 @@
 /*
- * The window's project switcher, atop Factory's side bar. It names the open
+ * The window's project switcher, at the foot of Factory's side bar, right
+ * above the account row. It names the open
  * project, and every Factory page follows it: the Inbox, the Agents list,
  * the Library and the Coordinator. It takes the look of Cowork's workspace
  * selector: a bordered control with the project's letter tile, its name and
@@ -86,8 +87,6 @@ export function FactoryProjectSwitcher({ projects, projectId, needs, onPick, onO
     </button>
   );
   return (
-    <div className="px-2.5 pt-1 pb-1.5">
-      <Menu trigger={trigger} items={items} side="bottom" align="start" width={248} ariaLabel={t('projectSwitcher.label')} finalFocus={triggerRef} />
-    </div>
+    <Menu trigger={trigger} items={items} side="top" align="start" width={248} ariaLabel={t('projectSwitcher.label')} finalFocus={triggerRef} />
   );
 }

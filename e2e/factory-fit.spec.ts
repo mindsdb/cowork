@@ -363,17 +363,21 @@ for (const [query, label] of [['sidebar&name=long&elsewhere=1', 'the longest nam
       const dot = await box(trigger.locator('[data-factory-project-elsewhere]'));
       expect(right(dot)).toBeLessThanOrEqual(chevron.x);
     }
-    /* The switcher sits above Start work. */
-    expect(bottom(await box(trigger))).toBeLessThanOrEqual((await box(sidebar.getByRole('button', { name: /^Start work/ }))).y);
+    /* The switcher sits in the footer, below Start work and right above the account row. */
+    expect((await box(trigger)).y).toBeGreaterThan(bottom(await box(sidebar.getByRole('button', { name: /^Start work/ }))));
+    expect(bottom(await box(trigger))).toBeLessThanOrEqual((await box(sidebar.locator('.anton-sidebar__footer-row'))).y);
     const dir = process.env.FACTORY_FIT_SHOTS;
     if (dir) await sidebar.screenshot({ path: `${dir}/sidebar-${query.includes('long') ? 'long' : 'short'}.png` });
 
     await trigger.click();
     const menu = page.getByRole('menu', { name: 'Project' });
     await expect(menu).toBeVisible();
+    /* From the foot of the side bar, the menu opens upward, inside the window. */
+    expect(bottom(await box(menu))).toBeLessThanOrEqual((await box(trigger)).y);
+    expect((await box(menu)).y).toBeGreaterThanOrEqual(0);
     await expect(menu.getByRole('menuitem', { name: /settings$/ })).toBeVisible();
     await expect(menu.getByRole('menuitem', { name: 'Settings', exact: true })).toBeVisible();
     for (const item of await menu.getByRole('menuitem').all()) expect(right(await box(item))).toBeLessThanOrEqual(right(await box(menu)) + 0.5);
-    if (dir) await page.screenshot({ path: `${dir}/sidebar-menu-${query.includes('long') ? 'long' : 'short'}.png`, clip: { x: 0, y: 0, width: 560, height: 420 } });
+    if (dir) await page.screenshot({ path: `${dir}/sidebar-menu-${query.includes('long') ? 'long' : 'short'}.png`, clip: { x: 0, y: 100, width: 560, height: 440 } });
   });
 }

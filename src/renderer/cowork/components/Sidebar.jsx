@@ -374,6 +374,8 @@ export default function Sidebar({
   factoryDot = false,
   factoryBody = null,
   factoryFooterNotice = null,
+  // Factory's project switcher, in the footer right above the account row.
+  factoryFoot = null,
   factoryRail = null,
   activeRoute,
   activeTaskId,
@@ -1243,6 +1245,7 @@ export default function Sidebar({
             the problem is immediately visible. */}
         <div className="anton-sidebar__footer">
           {factoryRoute && factoryFooterNotice && <p role="status" className="px-2 text-xs text-ink-3">{factoryFooterNotice}</p>}
+          {factoryRoute && factoryFoot}
           {/* The controls keep one row of their own, so the notice over them takes none of its width. */}
           <div className="anton-sidebar__footer-row">
             {/* The status-pill variant is Electron-only — on web the FastAPI
