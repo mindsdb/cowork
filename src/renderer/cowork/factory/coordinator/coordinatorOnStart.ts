@@ -1,13 +1,18 @@
 /*
- * What the Start box's Start does for the Cowork project's coordinator. Every
- * Cowork project has a coordinator, so Start starts it when the project has
- * none, or resumes a Stopped one whose process ended, or one whose process
- * failed, on its own conversation, before Plan. Start's tooltip names
- * it first, so the click is the user's go on it.
+ * What brings the Cowork project's coordinator. Every Cowork project has a
+ * coordinator, so a bring starts it when the project has none, or resumes a
+ * Stopped one whose process ended, or one whose process failed, on its own
+ * conversation. The user's go on it is the Start box's Start, whose tooltip
+ * names it first and which brings it before Plan, the coordinator page's
+ * start card, or entering Factory or picking a project
+ * (useCoordinatorOnEntry), where a start runs only on a MindsHub pick. A
+ * launch warning still waits for the user's Start anyway: a bring
+ * acknowledges only the warnings the Start box showed, and any other leaves
+ * its go held (heldStart) for the page's start card.
  *
  * A Stopped coordinator whose process still runs in this app, as right after
  * the user's Stop, which only wraps its turn up, is there to take the user's
- * words, so Start leaves it alone. A coordinator that couldn't start never
+ * words, so a bring leaves it alone. A coordinator that couldn't start never
  * holds Plan back.
  *
  * Then the coordinator prepares the new work item when it takes typed text
@@ -16,14 +21,15 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import {
-  COORDINATOR_RUNNING, type FactoryCoordinatorSession, type FactoryCoordinatorStartRequest, type FactoryStartPick, type SessionState,
+  COORDINATOR_RUNNING, type CoordinatorLifecycle, type FactoryCoordinatorSession, type FactoryCoordinatorStartRequest, type FactoryStartPick,
+  type SessionState,
 } from '../../../../shared/factory-contract';
 import { isHeldRefusal, type LaunchOptions, type LaunchResult } from '../../../../shared/factory-launch';
 import type { LaunchCheck } from '../../../../shared/factory-launch-checks';
 import { factoryLaunch } from '../../../platform/host';
 import { readStartPrefill } from '../start/startRequest';
 import type { StartCatalog } from '../start/StartPicks';
-import { shownComposerPick, UNTOUCHED_COMPOSER_PICK } from './composerPick';
+import { readComposerPick, shownComposerPick, UNTOUCHED_COMPOSER_PICK, type ComposerPick } from './composerPick';
 import { readCoordinator, startCoordinator } from './coordinatorApi';
 import { heldCoordinatorStart, holdCoordinatorStart, releaseCoordinatorStart } from './heldStart';
 
@@ -58,6 +64,39 @@ export function sameCoordinatorStep(a: CoordinatorStep | null, b: CoordinatorSte
 export interface CoordinatorRead {
   readonly step: CoordinatorStep | null;
   readonly coordinator: FactoryCoordinatorSession | null;
+  /* The coordinator's open Restart or Replace card, or null when none is
+     open. Absent where no read answered, as for a failed read at a click. */
+  readonly lifecycle?: CoordinatorLifecycle | null;
+}
+
+/* The key of a failed coordinator's launch: entering Factory or picking a
+   project resumes each failed launch at most once per app run. */
+export function failedLaunchKey(session: FactoryCoordinatorSession): string {
+  return JSON.stringify([session.session_id, session.launch_seq]);
+}
+
+/* Why entering Factory or picking a project brings nothing with no click. */
+export type NoClickSkip = 'read_failed' | 'replace_open' | 'left_stopped' | 'running' | 'failed_already_resumed';
+
+/* What entering Factory or picking a project brings with no click: the
+   read's step, as Start would bring it, or why it brings none. A read that
+   failed brings nothing, rather than a start that may duplicate a coordinator
+   the read missed. An open Replace card, at any stage, holds the coordinator for
+   the user's answer there. A coordinator the user chose Leave it stopped for
+   stays stopped. A coordinator that runs, here or as the sidecar has it,
+   needs nothing. A failed coordinator whose launch this run already resumed
+   once (`resumedFailures`, keyed by failedLaunchKey) waits for the page's own
+   Resume. */
+export function noClickStep(read: CoordinatorRead | null, resumedFailures: ReadonlySet<string>): CoordinatorStep | NoClickSkip {
+  if (read === null) return 'read_failed';
+  if (read.lifecycle?.kind === 'coordinator_replace') return 'replace_open';
+  if (read.coordinator?.left_stopped) return 'left_stopped';
+  const { step } = read;
+  if (step === null) return 'running';
+  if (step.kind === 'resume' && step.session.state === 'failed' && resumedFailures.has(failedLaunchKey(step.session))) {
+    return 'failed_already_resumed';
+  }
+  return step;
 }
 
 /* The states of a coordinator that isn't running: Stopped, on its way there,
@@ -86,16 +125,88 @@ export function coordinatorTakesLine(read: CoordinatorRead, watchLevel: string |
 /* The coordinator for `projectId` as the sidecar and this app's tabs have it
    now. Throws when a read fails. */
 export async function readCoordinatorOnStart(projectId: string, signal: AbortSignal): Promise<CoordinatorRead> {
-  const { coordinator } = await readCoordinator(projectId, signal);
+  const { coordinator, lifecycle } = await readCoordinator(projectId, signal);
   const runningHere = coordinator !== null && RESUMED_STATES.has(coordinator.state)
     && (await factoryLaunch.agents()).some(agent => agent.sessionId === coordinator.session_id && agent.running);
-  return { step: coordinatorStep(coordinator, runningHere), coordinator };
+  return { step: coordinatorStep(coordinator, runningHere), coordinator, lifecycle: lifecycle ?? null };
 }
 
-/* The start a project's Start sent whose answer never came. The next Start
+/* The start a project's bring sent whose answer never came. The next bring
    sends it again with its request_id, as the panel does, so a go the sidecar
-   recorded before the answer was lost isn't recorded twice. */
-const unanswered = new Map<string, FactoryCoordinatorStartRequest>();
+   recorded before the answer was lost isn't recorded twice. A bring keeps it
+   here before it waits on anything, so its request_id is the only one. */
+const unanswered = new Map<string, Promise<FactoryCoordinatorStartRequest>>();
+
+/* The start the project's last bring, or the page's own Start, sent and got
+   no answer to, or undefined. The page's Start sends it again with its
+   request_id when its pick is the card's. */
+export function unansweredCoordinatorStart(projectId: string): Promise<FactoryCoordinatorStartRequest | undefined> {
+  return (unanswered.get(projectId) ?? Promise.resolve(undefined)).catch(() => undefined);
+}
+
+/* Keeps the page's own start before it is sent, so a bring after a lost
+   answer sends it again rather than a second start. */
+export function keepUnansweredCoordinatorStart(projectId: string, request: FactoryCoordinatorStartRequest): void {
+  unanswered.set(projectId, Promise.resolve(request));
+}
+
+/* Drops the project's unanswered start: its answer came, or the user changed
+   the card's pick, which a new start sends. */
+export function dropUnansweredCoordinatorStart(projectId: string): void {
+  unanswered.delete(projectId);
+}
+
+/* What a bring ended in: the coordinator runs or is on its way (`running`),
+   a held refusal kept its go (`held`), the bring launched nothing, as when
+   its caller left the project (`dropped`), or it failed. */
+type BringOutcome = 'running' | 'held' | 'dropped' | 'failed';
+
+/* The bring that runs for each project: the Start box's, the coordinator
+   page's own start, or one with no click, from its read on. Another bring
+   for the project waits for it rather than sending a second start. */
+const bringing = new Map<string, Promise<BringOutcome>>();
+const bringChanges = new EventTarget();
+
+function bringChanged(): void {
+  bringChanges.dispatchEvent(new Event('change'));
+}
+
+/* Runs `run` as the project's one bring. A caller that comes while another
+   bring for the project runs waits for that one, then runs `run` only when
+   `again` says so of its outcome; else it answers `joined` of it and sends
+   nothing. */
+async function oneBring<T>(projectId: string, run: () => Promise<T>, outcomeOf: (value: T) => BringOutcome,
+  again: (outcome: BringOutcome) => boolean, joined: (outcome: BringOutcome) => T): Promise<T> {
+  for (let running = bringing.get(projectId); running; running = bringing.get(projectId)) {
+    const outcome = await running;
+    if (!again(outcome)) return joined(outcome);
+  }
+  let settle!: (outcome: BringOutcome) => void;
+  bringing.set(projectId, new Promise(resolve => { settle = resolve; }));
+  bringChanged();
+  let outcome: BringOutcome = 'failed';
+  try {
+    const value = await run();
+    outcome = outcomeOf(value);
+    return value;
+  } finally {
+    bringing.delete(projectId);
+    settle(outcome);
+    bringChanged();
+  }
+}
+
+/* True while a bring for `projectId` runs, so the page's start card sends no
+   start of its own meanwhile. */
+export function coordinatorBringing(projectId: string): boolean {
+  return bringing.has(projectId);
+}
+
+/* Calls `listener` each time a bring begins or ends; returns its removal. */
+export function onCoordinatorBringing(listener: () => void): () => void {
+  bringChanges.addEventListener('change', listener);
+  return () => bringChanges.removeEventListener('change', listener);
+}
 
 /* How long a start waits for the picks its start card opens on. */
 const OPENING_WAIT_MS = 5_000;
@@ -103,25 +214,81 @@ const OPENING_WAIT_MS = 5_000;
 /* The pick an untouched start card opens on for Claude Code, which Start's
    coordinator takes: the sidecar's opening for the project, as the card
    shows it (shownComposerPick). A read that fails or takes too long leaves
-   the harness's own default, so it never holds the start back. */
-async function startCardPick(projectId: string, catalog: StartCatalog): Promise<FactoryStartPick> {
+   the harness's own default, so it never holds the start back. `kept` is
+   what the card keeps of the user's own picks (composerPick). */
+async function startCardPick(projectId: string, catalog: StartCatalog, kept: ComposerPick = UNTOUCHED_COMPOSER_PICK): Promise<FactoryStartPick> {
   try {
     const opening = await readStartPrefill(projectId, null, AbortSignal.timeout(OPENING_WAIT_MS), 'claude_code');
-    return shownComposerPick(UNTOUCHED_COMPOSER_PICK, opening, catalog, null);
+    return shownComposerPick(kept, opening, catalog, null);
   } catch {
-    return UNTOUCHED_COMPOSER_PICK.pick;
+    return kept.pick;
   }
 }
 
-/* True when the launch leaves the coordinator running or on its way: a tab
-   row the sidecar hasn't confirmed yet, or another start's coordinator that
-   the go check found open. A held refusal keeps the go, with the pick it
+/* A new start for the project, on `pick`, or else on the picks its start
+   card opens on. */
+async function newStart(projectId: string, catalog: StartCatalog, pick?: FactoryStartPick): Promise<FactoryCoordinatorStartRequest> {
+  const request_id = crypto.randomUUID();
+  return { request_id, project_id: projectId, pick: pick ?? await startCardPick(projectId, catalog), memory_level: null };
+}
+
+/* `running` when the launch leaves the coordinator running or on its way: a
+   tab row the sidecar hasn't confirmed yet, or another start's coordinator
+   that the go check found open. A held refusal keeps the go, with the pick it
    recorded, for the panel. */
-function launched(projectId: string, askId: string, pick: FactoryStartPick, result: LaunchResult): boolean {
+function launched(projectId: string, askId: string, pick: FactoryStartPick, result: LaunchResult): BringOutcome {
   if (!result.ok && isHeldRefusal(result.refusal)) holdCoordinatorStart(projectId, { askId, pick });
   else releaseCoordinatorStart(projectId, askId);
-  return result.ok || result.refusal.code === 'row_pending'
-    || (result.refusal.code === 'go_refused' && result.refusal.go === COORDINATOR_RUNNING);
+  return launchOutcome(result);
+}
+
+function launchOutcome(result: LaunchResult): BringOutcome {
+  if (result.ok || result.refusal.code === 'row_pending'
+    || (result.refusal.code === 'go_refused' && result.refusal.go === COORDINATOR_RUNNING)) return 'running';
+  return isHeldRefusal(result.refusal) ? 'held' : 'failed';
+}
+
+/* One bring, which sends nothing once `signal` aborts before its launch, its
+   start or its resume. A start whose go the sidecar recorded after `signal`
+   aborted launches nothing: its go waits held for the project's page. A new
+   start goes on `freshPick` when given. */
+async function bringOnce(projectId: string, step: CoordinatorStep, seenWarnings: readonly LaunchCheck[], catalog: StartCatalog,
+  signal: AbortSignal | undefined, freshPick?: FactoryStartPick): Promise<BringOutcome> {
+  const options: LaunchOptions = {
+    ...(seenWarnings.length > 0 && { acknowledgedWarnings: seenWarnings }),
+    checkContext: { projectId, flowAgent: 'coordinator' },
+  };
+  try {
+    if (step.kind === 'resume') {
+      if (signal?.aborted) return 'dropped';
+      const { session } = step;
+      const result = await factoryLaunch.resumeStopped?.(session.session_id, {
+        launchSeq: session.launch_seq, harness: session.harness,
+        ...(session.launch_mode === 'mindshub' && { hostedProjectId: projectId }),
+      });
+      return result !== undefined && (result.ok || result.reason === 'running') ? 'running' : 'failed';
+    }
+    const held = heldCoordinatorStart(projectId);
+    if (held) {
+      if (signal?.aborted) return 'dropped';
+      return launched(projectId, held.askId, held.pick, await factoryLaunch.launch(held.askId, undefined, options));
+    }
+    const kept = unanswered.get(projectId) ?? newStart(projectId, catalog, freshPick);
+    unanswered.set(projectId, kept);
+    const request = await kept;
+    if (signal?.aborted) return 'dropped';
+    const started = await startCoordinator(request);
+    unanswered.delete(projectId);
+    if (started.kind === 'running') return 'running';
+    const askId = started.receipt.proposal_ask_id;
+    if (signal?.aborted) {
+      holdCoordinatorStart(projectId, { askId, pick: request.pick });
+      return 'dropped';
+    }
+    return launched(projectId, askId, request.pick, await factoryLaunch.launch(askId, undefined, options));
+  } catch {
+    return 'failed';
+  }
 }
 
 /* Starts or resumes the coordinator. True when it runs after this, as when
@@ -131,35 +298,85 @@ function launched(projectId: string, askId: string, pick: FactoryStartPick, resu
    warnings the Start box showed for a Claude Code start, whose Start is the
    user's go on them, as on the panel's. Any other warning refuses the start
    and leaves its go held: the panel's Start, or the next Start here,
-   launches that go again rather than recording another. */
+   launches that go again rather than recording another.
+
+   A bring for a project whose bring runs waits for that one. It brings
+   again on its own only when the one it joined launched nothing, or held a
+   go on a warning this bring's Start acknowledged. An aborted `signal`, as
+   when the user picked another project, drops the bring before it sends
+   anything. */
 export async function bringCoordinator(projectId: string, step: CoordinatorStep, seenWarnings: readonly LaunchCheck[] = [],
-  catalog: StartCatalog = {}): Promise<boolean> {
-  const options: LaunchOptions = {
-    ...(seenWarnings.length > 0 && { acknowledgedWarnings: seenWarnings }),
-    checkContext: { projectId, flowAgent: 'coordinator' },
-  };
-  try {
-    if (step.kind === 'resume') {
-      const { session } = step;
-      const result = await factoryLaunch.resumeStopped?.(session.session_id, {
-        launchSeq: session.launch_seq, harness: session.harness,
-        ...(session.launch_mode === 'mindshub' && { hostedProjectId: projectId }),
-      });
-      return result !== undefined && (result.ok || result.reason === 'running');
-    }
+  catalog: StartCatalog = {}, signal?: AbortSignal): Promise<boolean> {
+  const outcome = await oneBring(projectId, () => bringOnce(projectId, step, seenWarnings, catalog, signal), done => done,
+    joined => joined === 'dropped' || (joined === 'held' && seenWarnings.length > 0), joined => joined);
+  return outcome === 'running';
+}
+
+/* The coordinator page's own start, run as the project's one bring: while
+   another bring for the project runs, it waits for it, and starts only when
+   that one left the coordinator not running; else it answers null, as for a
+   coordinator the sidecar found running. */
+export function startAsCoordinatorBring(projectId: string, start: () => Promise<LaunchResult | null>): Promise<LaunchResult | null> {
+  return oneBring(projectId, start, result => result === null ? 'running' : launchOutcome(result), joined => joined !== 'running', () => null);
+}
+
+/* What a bring with no click did: the step it brought, or why it brought
+   none. `own_sign_in` is a start whose pick runs on the user's own sign-in,
+   which waits for the user's click on the page's start card; `joined` waited
+   for another bring of the project; `dropped` sent nothing since the user
+   left the project; `held` sent a start whose go the sidecar recorded after
+   the user left, so the go waits held for the project's page. */
+export type NoClickBring = CoordinatorStep['kind'] | NoClickSkip | 'own_sign_in' | 'joined' | 'dropped' | 'held';
+
+interface NoClickResult {
+  readonly did: NoClickBring;
+  /* What the bring ended in, for a bring that waited for this one. */
+  readonly outcome: BringOutcome;
+}
+
+/* The failed launches this app run resumed with no click. */
+const resumedFailures = new Set<string>();
+
+const DROPPED: NoClickResult = { did: 'dropped', outcome: 'dropped' };
+
+async function bringOnceWithNoClick(projectId: string, storeKey: string, catalog: StartCatalog,
+  signal: AbortSignal): Promise<NoClickResult> {
+  const read = await readCoordinatorOnStart(projectId, signal).catch(() => null);
+  if (signal.aborted) return DROPPED;
+  const step = noClickStep(read, resumedFailures);
+  if (typeof step === 'string') return { did: step, outcome: step === 'running' ? 'running' : 'dropped' };
+  let freshPick: FactoryStartPick | undefined;
+  if (step.kind === 'start') {
+    /* The pick this start would launch: a held go's, an unanswered start's,
+       or the one the page's start card shows. */
     const held = heldCoordinatorStart(projectId);
-    if (held) return launched(projectId, held.askId, held.pick, await factoryLaunch.launch(held.askId, undefined, options));
-    const request = unanswered.get(projectId)
-      ?? { request_id: crypto.randomUUID(), project_id: projectId, pick: await startCardPick(projectId, catalog), memory_level: null };
-    unanswered.set(projectId, request);
-    const started = await startCoordinator(request);
-    unanswered.delete(projectId);
-    if (started.kind === 'running') return true;
-    const askId = started.receipt.proposal_ask_id;
-    return launched(projectId, askId, request.pick, await factoryLaunch.launch(askId, undefined, options));
-  } catch {
-    return false;
+    const waiting = held ? undefined : await unanswered.get(projectId);
+    if (!held && !waiting) freshPick = await startCardPick(projectId, catalog, readComposerPick(storeKey, projectId));
+    if (signal.aborted) return DROPPED;
+    if ((held?.pick ?? waiting?.pick ?? freshPick)?.launch_mode !== 'mindshub') return { did: 'own_sign_in', outcome: 'dropped' };
   }
+  const heldBefore = heldCoordinatorStart(projectId)?.askId;
+  const outcome = await bringOnce(projectId, step, [], catalog, signal, freshPick);
+  if (outcome === 'dropped') {
+    const heldAfter = heldCoordinatorStart(projectId)?.askId;
+    return heldAfter !== undefined && heldAfter !== heldBefore ? { did: 'held', outcome } : DROPPED;
+  }
+  if (step.kind === 'resume' && step.session.state === 'failed') resumedFailures.add(failedLaunchKey(step.session));
+  return { did: step.kind, outcome };
+}
+
+/* Entering Factory's or a pick's bring, with no click. It claims the project
+   as bringing before its read, so a start of the page's own, or of the Start
+   box, waits for it, and it waits for one of theirs rather than bringing
+   beside it. It brings what noClickStep answers. A start runs only on a
+   MindsHub pick: on the user's own sign-in it waits for the user's click on
+   the page's start card. A resume runs on either. A launch acknowledges no
+   warning, so a warning holds its go for the page's Start anyway. */
+export async function bringCoordinatorWithNoClick(projectId: string, storeKey: string, catalog: StartCatalog,
+  signal: AbortSignal): Promise<NoClickBring> {
+  const done = await oneBring<NoClickResult>(projectId, () => bringOnceWithNoClick(projectId, storeKey, catalog, signal),
+    result => result.outcome, joined => joined === 'dropped', joined => ({ did: 'joined', outcome: joined }));
+  return done.did;
 }
 
 export interface CoordinatorOnStart {

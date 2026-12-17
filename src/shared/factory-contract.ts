@@ -4743,6 +4743,10 @@ export interface FactoryCoordinatorSession {
   readonly harness: HostedHarness;
   /* The registered Claude process's payer. Earlier sidecars omit it. */
   readonly launch_mode?: 'own_login' | 'mindshub' | null;
+  /* True while the coordinator is `stopped` and the user chose Leave it
+     stopped on this stop's Restart card, so entering Factory or picking the
+     project leaves it stopped. False in any other state. */
+  readonly left_stopped: boolean;
 }
 
 /* Mirrored in cowork-server's cowork/factory/coordinator.py.

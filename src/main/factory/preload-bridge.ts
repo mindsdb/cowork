@@ -122,6 +122,7 @@ export function factoryLaunchBridge(ipc: Pick<IpcRenderer, 'invoke' | 'on' | 're
     mindshubNotices: () => ipc.invoke(IPC.FACTORY_MINDSHUB_NOTICES),
     startAgain: (sessionId, row) => ipc.invoke(IPC.FACTORY_START_AGAIN, sessionId, ...(row === undefined ? [] : [row])),
     resumeStopped: (sessionId, launch) => ipc.invoke(IPC.FACTORY_RESUME_STOPPED, sessionId, launch),
+    logCoordinatorBring: (line) => { void ipc.invoke(IPC.FACTORY_COORDINATOR_BRING_LOG, line); },
     restoreCard: () => ipc.invoke(IPC.FACTORY_RESTORE_CARD),
     dismissRestoreCard: () => ipc.invoke(IPC.FACTORY_RESTORE_CARD_DISMISS),
     onRestoreCard: (callback) => subscribe<[RestoreCard | null]>(IPC.FACTORY_RESTORE_CARD_CHANGED, callback),

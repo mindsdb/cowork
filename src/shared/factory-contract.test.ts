@@ -692,7 +692,7 @@ describe('the proposal answer and the coordinator contract with the sidecar', ()
       readonly coordinator: {
         readonly session_id: string; readonly name: string; readonly state: SessionState; readonly launched_at: string;
         readonly launch_seq: number; readonly harness: 'claude_code' | 'codex_tab';
-        readonly launch_mode?: 'own_login' | 'mindshub' | null;
+        readonly launch_mode?: 'own_login' | 'mindshub' | null; readonly left_stopped: boolean;
       } | null;
       readonly replies: readonly {
         readonly id: string; readonly sender: string; readonly subject: string; readonly body: string; readonly sent_at: string;
@@ -2222,7 +2222,8 @@ describe('the factory launch contract with the sidecar', () => {
     const notNow = { decision: 'not_now', opened_seq: 18, memory_level: 'warning' } satisfies FactoryProposalAnswer;
     const panel = {
       project_id: request.project_id, name: 'coord-alpha',
-      coordinator: { session_id: 's1', name: 'coord-alpha', state: 'stopped', launched_at: '2026-12-04T11:00:00Z', launch_seq: 4, harness: 'claude_code', launch_mode: 'mindshub' },
+      coordinator: { session_id: 's1', name: 'coord-alpha', state: 'stopped', launched_at: '2026-12-04T11:00:00Z', launch_seq: 4, harness: 'claude_code', launch_mode: 'mindshub',
+        left_stopped: true },
       lifecycle: { session_id: 's1', ask_id: 'ask-1', kind: 'coordinator_replace', stage: 'review', stopped_at: '2026-12-04T12:00:00Z',
         note: { page_id: 'note-1', version: 1, markdown: 'Build the tests', written_at: '2026-12-04T11:59:00Z',
           writer_kind: 'session', writer_name: 'coord-alpha', changed_since_stop: false } },
@@ -2558,7 +2559,7 @@ describe('the factory launch contract with the sidecar', () => {
   it.skipIf(!sidecar)("accepts the coordinator's session in the paired sidecar, which serves no new-work coordinator setting", () => {
     const session = {
       session_id: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', name: 'coord-alpha', state: 'stopped',
-      launched_at: '2026-12-13T02:00:00Z', launch_seq: 3, harness: 'codex_tab', launch_mode: null,
+      launched_at: '2026-12-13T02:00:00Z', launch_seq: 3, harness: 'codex_tab', launch_mode: null, left_stopped: false,
     } satisfies FactoryCoordinatorSession;
     const output = execFileSync('uv', ['run', '--locked', '--inexact', '--directory', sidecar!, 'python', '-c', [
       'import json, sys',

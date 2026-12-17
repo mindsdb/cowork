@@ -643,14 +643,10 @@ function StartDraftForm({
   const watchLevelOf = (sessionId: string | undefined) => (sessionId && snapshot?.sessions.find(row => row.session_id === sessionId)?.watch_level) || null;
   function save(changed: StartDraft) {
     const next = keptBindings(changed);
-    const picked = next.projectId !== null && next.projectId !== current.current.projectId;
     current.current = next;
     setDraft(next);
     // When the storage refuses, the in-memory draft still handles repeated clicks.
     storeDraft(storageKey, next);
-    /* A project the user picks here becomes Factory's project, which the
-       other Start box, the Coordinator row and the Library open on. */
-    if (picked) pickFactoryProject(storeKey, next.projectId!);
   }
   function resetDraft(projectId: string | null) {
     setBranchRefused(false);
@@ -709,6 +705,10 @@ function StartDraftForm({
       const kindChanged = changes.kind !== undefined && changes.kind !== before.kind;
       if (projectChanged) {
         save(onProject({ ...before, ...changes }, changes.projectId ?? null));
+        /* A project the user picks in the chip becomes Factory's project,
+           which the other Start box, the Coordinator row and the Library open
+           on. A starter example's move to the sample project is no pick. */
+        if (changes.projectId) pickFactoryProject(storeKey, changes.projectId);
       } else if (kindChanged && !(before.kind === null && before.manualOpening)) {
         const replacingContext = before.kind !== null;
         save({ ...before, ...changes, pick: DEFAULT_START_PICK, manualOpening: undefined, ownPicks: undefined, kindPicked: true,

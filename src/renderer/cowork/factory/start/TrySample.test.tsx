@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ProjectResource } from '../../code/resourceModels';
 import { sharedTranslator } from '../../../lib/i18n';
+import { onFactoryProjectPicked, readFactoryProject } from '../factoryProject';
 import { FactoryStartBox } from './FactoryStartBox';
 import { readFirstStart } from './firstStart';
 import { setUpSampleProject } from './sampleProject';
@@ -445,6 +446,21 @@ describe('the starter examples on another project', () => {
     });
     expect(api.createProject).not.toHaveBeenCalled();
     expect(createStartWorkItem).not.toHaveBeenCalled();
+  });
+
+  /* The move to the sample project is no pick of a project, so it brings
+     no coordinator and moves no other view of Factory. */
+  it('move the box to the sample project without making it Factory’s project', async () => {
+    holding([sample, clonedRow]);
+    api.cloneResource.mockResolvedValue(clonedRow);
+    const heard = vi.fn();
+    const stop = onFactoryProjectPicked(props.storeKey, heard);
+    render(<FactoryStartBox {...props} projects={[general, sample]} />);
+    await pickExample('Fix a small bug');
+    await onTheSample();
+    expect(heard).not.toHaveBeenCalled();
+    expect(readFactoryProject(props.storeKey)).toBeNull();
+    stop();
   });
 
   it('start in the sample project, never in the project the box was on', async () => {
