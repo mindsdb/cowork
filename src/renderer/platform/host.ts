@@ -165,6 +165,7 @@ const NO_COMPUTER: ComputerControlBridge = {
   setPill: () => {},
   submitText: async () => false,
   turnEnded: () => {},
+  turnActivity: () => {},
   setTrayLabels: () => {},
 };
 

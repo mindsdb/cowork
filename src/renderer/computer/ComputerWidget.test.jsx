@@ -7,6 +7,7 @@ const control = vi.hoisted(() => ({
   setPill: vi.fn(),
   setTrayLabels: vi.fn(),
   turnEnded: vi.fn(),
+  turnActivity: vi.fn(),
   answerConfirm: vi.fn(),
   onTalk: vi.fn(() => () => {}),
   onWidgetEvent: vi.fn(() => () => {}),

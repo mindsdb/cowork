@@ -31,7 +31,7 @@ const GONE = new Set(['conversation_not_found', 'not_found']);
  * Posts one turn and streams its answer. Returns `{ abort }`, which stops the
  * stream and asks the server to cancel the turn.
  */
-export function postComputerTurn(text, { onChunk, onDone, onError, stream = streamNewSession, cancel = cancelResponse, storage } = {}) {
+export function postComputerTurn(text, { onChunk, onDone, onError, onActivity, stream = streamNewSession, cancel = cancelResponse, storage } = {}) {
   let conversationId = readConversation(storage);
   let retried = false;
   let ctrl = null;
@@ -39,6 +39,8 @@ export function postComputerTurn(text, { onChunk, onDone, onError, stream = stre
     ctrl = stream(text, {
       conversationId,
       computer: true,
+      // Every frame of the stream (text, progress, tool results) shows the turn is alive.
+      onEvent: () => onActivity?.(),
       onChunk: (delta, cid) => {
         if (cid && cid !== conversationId) {
           conversationId = cid;

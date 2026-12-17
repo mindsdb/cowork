@@ -29,6 +29,17 @@ describe('the widget\'s turns', () => {
     expect(stream.mock.calls[1][1].conversationId).toBe('conv-1');
   });
 
+  it('reports every stream frame as activity', () => {
+    const onActivity = vi.fn();
+    const stream = vi.fn((_t, opts) => {
+      opts.onEvent({ type: 'response.in_progress' });
+      opts.onEvent({ type: 'response.output_text.delta' });
+      return { abort: vi.fn() };
+    });
+    postComputerTurn('hi', { stream, storage: memoryStorage(), onActivity });
+    expect(onActivity).toHaveBeenCalledTimes(2);
+  });
+
   it('starts a new conversation once when the old one is gone', () => {
     const storage = memoryStorage();
     storage.setItem(CONVERSATION_KEY, 'old');

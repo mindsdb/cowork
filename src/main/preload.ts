@@ -72,6 +72,7 @@ const computerControl: ComputerControlBridge = {
   setPill: (rect: PillRect | null, focus: boolean) => ipcRenderer.send(IPC.COMPUTER_PILL_RECT, { rect, focus }),
   submitText: (text: string) => ipcRenderer.invoke(IPC.COMPUTER_SUBMIT_TEXT, text),
   turnEnded: () => ipcRenderer.send(IPC.COMPUTER_TURN_ENDED),
+  turnActivity: () => ipcRenderer.send(IPC.COMPUTER_TURN_ACTIVITY),
   setTrayLabels: (labels: Record<string, string>) => ipcRenderer.send(IPC.COMPUTER_TRAY_LABELS, labels),
 };
 

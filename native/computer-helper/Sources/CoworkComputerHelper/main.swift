@@ -24,7 +24,7 @@ final class Helper: @unchecked Sendable {
     private var acting = false
     private var mainBusy = false
     private var widgetFocused = false
-    private var confirmPending = false
+    private var confirmGrace = ConfirmGrace()
     private var tables = ElementTableStore<AXNode>(capacity: 8)
 
     private let observeQueue = DispatchQueue(label: "cowork.observe")
@@ -90,9 +90,9 @@ final class Helper: @unchecked Sendable {
         tap.busy = { [unowned self] in self.busy }
         tap.onDecision = { [unowned self] d in
             self.stateLock.lock()
-            let pending = self.confirmPending
+            let suspended = self.confirmGrace.suspended(now: ProcessInfo.processInfo.systemUptime)
             self.stateLock.unlock()
-            if let s = StopGate.latch(d, confirmPending: pending) { self.setStop(s) }
+            if let s = StopGate.latch(d, takeoverSuspended: suspended) { self.setStop(s) }
         }
         tap.onEscapeKey = { Out.event("escape_key") }
         tap.onTalk = { edge in Out.event(edge == .down ? "talk_down" : "talk_up", ["via": "tap"]) }
@@ -132,10 +132,10 @@ final class Helper: @unchecked Sendable {
             ensureTap()
             Out.respond(id, status())
         case "set_confirm_pending":
-            // While the confirm pill waits, reaching for it is its answer, not a takeover.
+            // While the confirm pill waits, and just after, reaching for it is its
+            // answer, not a takeover. A stop latched before it opened stays.
             stateLock.lock()
-            confirmPending = params["pending"] as? Bool ?? false
-            stop.forgetTakeover()
+            confirmGrace.set(open: params["pending"] as? Bool ?? false, now: ProcessInfo.processInfo.systemUptime)
             stateLock.unlock()
             Out.respond(id, [:])
         case "set_widget_focus":
@@ -291,6 +291,7 @@ final class Helper: @unchecked Sendable {
         }
         stateLock.lock()
         acting = true
+        confirmGrace.actStarted()
         stateLock.unlock()
         let (results, stopped) = executor.run(commands, tableId: p["table_id"] as? String, forbidden: forbidden)
         // Events still in flight count as ours for a moment.

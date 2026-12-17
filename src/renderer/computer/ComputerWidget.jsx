@@ -143,7 +143,15 @@ export default function ComputerWidget() {
     setNotice('');
     turn.current?.abort();
     dispatch({ type: 'submit', text: request });
+    let lastActivity = 0;
     const mine = postComputerTurn(request, {
+      // At most every 10 s: enough to keep main's five-minute idle clock from firing mid-turn.
+      onActivity: () => {
+        const now = Date.now();
+        if (turn.current !== mine || now - lastActivity < 10_000) return;
+        lastActivity = now;
+        computerControl.turnActivity();
+      },
       onChunk: (delta) => { if (turn.current === mine) dispatch({ type: 'chunk', text: delta }); },
       onDone: () => { if (turn.current === mine) { dispatch({ type: 'done' }); endTurn(); } },
       onError: (message) => { if (turn.current === mine) { dispatch({ type: 'failed', message: message || t('error.generic') }); endTurn(); } },

@@ -259,6 +259,35 @@ describe('the widget\'s turn', () => {
     await h.stop();
   });
 
+  it('keeps a long turn busy while its stream shows life, and makes it busy again after an idle reset', async () => {
+    const { h, spawned } = await ready();
+    const busy = () => spawned[0].requests.filter((r) => r.method === 'set_busy').at(-1)?.params;
+    vi.useFakeTimers();
+    await h.onSubmit('summarize my inbox');
+    vi.advanceTimersByTime(TURN_IDLE_MS - 60_000);
+    h.turnActivity();
+    vi.advanceTimersByTime(TURN_IDLE_MS - 60_000);
+    expect(busy()).toEqual({ busy: true });
+    vi.advanceTimersByTime(60_000);
+    vi.useRealTimers();
+    await vi.waitFor(() => expect(busy()).toEqual({ busy: false }));
+    // The turn was only quiet: its next activity makes it busy again.
+    h.turnActivity();
+    await vi.waitFor(() => expect(busy()).toEqual({ busy: true }));
+    await h.stop();
+  });
+
+  it('does not make an ended turn busy again', async () => {
+    const { h, spawned } = await ready();
+    await h.onSubmit('open Mail');
+    h.widgetGone();
+    const count = spawned[0].requests.filter((r) => r.method === 'set_busy').length;
+    h.turnActivity();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(spawned[0].requests.filter((r) => r.method === 'set_busy')).toHaveLength(count);
+    await h.stop();
+  });
+
   it('counts the widget as focused only while its window really has the keyboard', async () => {
     const { h, spawned } = await ready();
     const listeners = new Map<string, (event: unknown, value: unknown) => void>();

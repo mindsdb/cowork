@@ -603,5 +603,7 @@ export interface ComputerControlBridge {
   /** Tells main the widget's own request goes out. False: refused, as it came right after the agent's input. */
   submitText(text: string): Promise<boolean>;
   turnEnded(): void;
+  /** The turn's stream showed life; main's idle clock for the turn starts over. */
+  turnActivity(): void;
   setTrayLabels(labels: Record<string, string>): void;
 }

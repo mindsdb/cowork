@@ -141,6 +141,8 @@ export class ComputerHost {
   private widgetWantsFocus = false;
   private widgetWindowFocused = false;
   private turnIdle: NodeJS.Timeout | null = null;
+  /* A widget turn runs (from its submit to its end), whether or not the idle clock counts it busy. */
+  private turnOpen = false;
   private shortcut = DEFAULT_TALK_SHORTCUT;
   private fallbackAccelerator: string | null = null;
   private talking = false;
@@ -249,7 +251,7 @@ export class ComputerHost {
 
   private async turnOff(): Promise<void> {
     this.enabled = false;
-    this.setTurnBusy(false);
+    this.endTurn();
     this.widgetWantsFocus = false;
     this.widgetWindowFocused = false;
     this.setWidgetFocus(false);
@@ -534,6 +536,7 @@ export class ComputerHost {
   async onSubmit(value: unknown): Promise<boolean> {
     if (typeof value !== 'string' || !value.trim()) return false;
     if (await this.agentInputJustNow()) return false;
+    this.turnOpen = true;
     this.setTurnBusy(true);
     this.talking = false;
     this.deps.tray.setListening(false);
@@ -551,9 +554,13 @@ export class ComputerHost {
     if ((busy || was) && this.helper.state === 'ready') void this.helper.request('set_busy', { busy }, 2000).catch(() => undefined);
   }
 
-  /* Something happened in the turn: its idle clock starts over. */
+  /* Something happened in the turn: its idle clock starts over. A turn the
+     idle clock had marked not busy, but that is still running, is busy again. */
   private touchTurn(): void {
-    if (!this.turnBusy) return;
+    if (!this.turnBusy) {
+      if (this.turnOpen) this.setTurnBusy(true);
+      return;
+    }
     if (this.turnIdle) clearTimeout(this.turnIdle);
     this.turnIdle = setTimeout(() => {
       diagnostic('main.computer-host', 'WARNING', 'computer_host_turn_went_idle');
@@ -572,12 +579,23 @@ export class ComputerHost {
     this.setWidgetFocus(this.widgetWantsFocus && focused);
   }
 
+  /** The widget saw its turn stream: text, progress or a tool's result. */
+  turnActivity(): void {
+    this.touchTurn();
+  }
+
+  /* The turn is over: the widget said so, it went away, or the feature turned off. */
+  private endTurn(): void {
+    this.turnOpen = false;
+    this.setTurnBusy(false);
+  }
+
   /** The widget's window closed or its page died: its turn is over and it holds no focus. */
   widgetGone(): void {
     this.widgetWantsFocus = false;
     this.widgetWindowFocused = false;
     this.setWidgetFocus(false);
-    this.setTurnBusy(false);
+    this.endTurn();
     this.answerConfirm('no_widget');
   }
 
@@ -639,7 +657,8 @@ export class ComputerHost {
       this.setWidgetFocus(focus && this.widgetWindowFocused);
     });
     ipc.handle(IPC.COMPUTER_SUBMIT_TEXT, (event, value) => (this.fromWidget(event) ? this.onSubmit(value) : false));
-    widget(IPC.COMPUTER_TURN_ENDED, () => this.setTurnBusy(false));
+    widget(IPC.COMPUTER_TURN_ENDED, () => this.endTurn());
+    widget(IPC.COMPUTER_TURN_ACTIVITY, () => this.turnActivity());
     widget(IPC.COMPUTER_TRAY_LABELS, (value) => {
       const labels = parseTrayLabels(value);
       if (labels) this.deps.tray.setLabels(labels);

@@ -41,9 +41,9 @@ import Testing
         var latch = StopLatch()
         // Busy for the whole turn: moving to the pill and clicking Do it.
         for t in [0.0, 0.05, 0.1] {
-            if let s = StopGate.latch(a.observe(ObservedInput(kind: .mouseMove, time: t), busy: true), confirmPending: true) { latch.set(s) }
+            if let s = StopGate.latch(a.observe(ObservedInput(kind: .mouseMove, time: t), busy: true), takeoverSuspended: true) { latch.set(s) }
         }
-        if let s = StopGate.latch(a.observe(ObservedInput(kind: .mouseDown, time: 0.2), busy: true), confirmPending: true) { latch.set(s) }
+        if let s = StopGate.latch(a.observe(ObservedInput(kind: .mouseDown, time: 0.2), busy: true), takeoverSuspended: true) { latch.set(s) }
         #expect(latch.pending == nil)
     }
 
@@ -51,20 +51,10 @@ import Testing
         var a = InputArbiter()
         var latch = StopLatch()
         for t in [0.0, 0.4] {
-            if let s = StopGate.latch(a.observe(ObservedInput(kind: .keyDown, keyCode: 53, time: t), busy: true), confirmPending: true) { latch.set(s) }
+            if let s = StopGate.latch(a.observe(ObservedInput(kind: .keyDown, keyCode: 53, time: t), busy: true), takeoverSuspended: true) { latch.set(s) }
         }
         let taken = latch.take()
         #expect(taken == .escape)
-    }
-
-    @Test func aTakeoverLatchedDuringTheConfirmIsForgotten() {
-        var latch = StopLatch()
-        latch.set(.userInput)
-        latch.forgetTakeover()
-        #expect(latch.pending == nil)
-        latch.set(.escape)
-        latch.forgetTakeover()
-        #expect(latch.pending == .escape)
     }
 
     @Test func anAppIsRescannedOnlyWhenItChanged() {
@@ -81,5 +71,55 @@ import Testing
         #expect(ScanCache.settle(.failed, frontmost: false, secureFocus: false) == .complete([]))
         #expect(ScanCache.settle(.incomplete, frontmost: true, secureFocus: false) == .incomplete)
         #expect(ScanCache.settle(.failed, frontmost: false, secureFocus: true) == .failed)
+    }
+}
+
+/// Round 3 of the review of PR #2045, each as the safe behaviour.
+@Suite struct Round3Tests {
+    @Test func aTakeoverBeforeTheConfirmStillStops() {
+        var latch = StopLatch()
+        var grace = ConfirmGrace()
+        latch.set(.userInput)
+        grace.set(open: true, now: 5)
+        #expect(latch.pending == .userInput)
+    }
+
+    @Test func movingAwayRightAfterApprovingIsNotATakeover() {
+        var a = InputArbiter()
+        var grace = ConfirmGrace()
+        var latch = StopLatch()
+        grace.set(open: true, now: 9)
+        grace.set(open: false, now: 10)  // "Do it"
+        for t in [10.0, 10.05, 10.1, 10.4] {
+            let d = a.observe(ObservedInput(kind: .mouseMove, time: t), busy: true)
+            if let s = StopGate.latch(d, takeoverSuspended: grace.suspended(now: t)) { latch.set(s) }
+        }
+        #expect(latch.pending == nil)
+    }
+
+    @Test func theGraceEndsAfterASecondAndAHalfOrAtTheNextAct() {
+        var grace = ConfirmGrace()
+        grace.set(open: true, now: 0)
+        grace.set(open: false, now: 10)
+        #expect(grace.suspended(now: 11.4))
+        #expect(!grace.suspended(now: 11.5))
+        grace.set(open: true, now: 20)
+        grace.set(open: false, now: 21)
+        grace.actStarted()
+        #expect(!grace.suspended(now: 21.1))
+    }
+
+    @Test func escTwiceStopsInTheGrace() {
+        var a = InputArbiter()
+        var grace = ConfirmGrace()
+        var latch = StopLatch()
+        grace.set(open: true, now: 0)
+        grace.set(open: false, now: 1)
+        for t in [1.1, 1.4] {
+            let d = a.observe(ObservedInput(kind: .keyDown, keyCode: 53, time: t), busy: true)
+            if let s = StopGate.latch(d, takeoverSuspended: grace.suspended(now: t)) { latch.set(s) }
+        }
+        let taken = latch.take()
+        #expect(taken == .escape)
     }
 }

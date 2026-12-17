@@ -149,22 +149,43 @@ public enum MaskDecision: Equatable, Sendable {
 }
 
 /// Which stop an arbiter decision latches. While the confirm pill waits for
-/// the person, moving to it and clicking "Do it" is the answer, not a
-/// takeover, so `user_input` latches nothing then; Esc twice still stops.
+/// the person, and for a moment after it closes, reaching for it, clicking
+/// "Do it" and moving away are the answer, not a takeover, so `user_input`
+/// latches nothing then; Esc twice still stops.
 public enum StopGate {
-    public static func latch(_ decision: InputArbiter.Decision, confirmPending: Bool) -> StopState? {
+    public static func latch(_ decision: InputArbiter.Decision, takeoverSuspended: Bool) -> StopState? {
         switch decision {
         case .escape: return .escape
-        case .userInput: return confirmPending ? nil : .userInput
+        case .userInput: return takeoverSuspended ? nil : .userInput
         case .ignore: return nil
         }
     }
 }
 
-extension StopLatch {
-    /// Drops a pending takeover (not an Esc twice or a /stop): the input it saw was the answer to a confirm.
-    public mutating func forgetTakeover() {
-        if pending == .userInput { _ = take() }
+/// When takeover is suspended around a confirm: while the pill is open, and
+/// for `grace` seconds after it closes or until the next /act starts,
+/// whichever comes first. Opening a pill never touches a stop already
+/// latched: a takeover before the confirm still stops the run.
+public struct ConfirmGrace: Sendable {
+    public static let grace = 1.5
+    public private(set) var open = false
+    public private(set) var closedAt: Double?
+
+    public init() {}
+
+    public mutating func set(open isOpen: Bool, now: Double) {
+        if open && !isOpen { closedAt = now }
+        if isOpen { closedAt = nil }
+        open = isOpen
+    }
+
+    /// The next batch starts: the moment after the confirm is over.
+    public mutating func actStarted() { closedAt = nil }
+
+    public func suspended(now: Double) -> Bool {
+        if open { return true }
+        guard let closedAt else { return false }
+        return now - closedAt >= 0 && now - closedAt < Self.grace
     }
 }
 

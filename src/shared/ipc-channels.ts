@@ -226,6 +226,8 @@ export const IPC = {
   COMPUTER_PILL_RECT: 'computer:pill-rect',
   COMPUTER_SUBMIT_TEXT: 'computer:submit-text',
   COMPUTER_TURN_ENDED: 'computer:turn-ended',
+  // The widget's turn streamed something (text, progress, a tool result): its idle clock starts over.
+  COMPUTER_TURN_ACTIVITY: 'computer:turn-activity',
   COMPUTER_TRAY_LABELS: 'computer:tray-labels',
   COMPUTER_OPEN_SETTINGS: 'computer:open-settings',
 } as const;
