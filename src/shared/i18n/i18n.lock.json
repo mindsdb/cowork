@@ -35563,6 +35563,40 @@
       "text": "049301c7905b"
     }
   },
+  "chat:askUser.needsAnswer": {
+    "de": {
+      "from": "84ec74aa1a91",
+      "text": "4320c4a67854"
+    },
+    "es": {
+      "from": "84ec74aa1a91",
+      "text": "269cbf1177b6"
+    },
+    "fr": {
+      "from": "84ec74aa1a91",
+      "text": "e3ad6cf13db0"
+    },
+    "it": {
+      "from": "84ec74aa1a91",
+      "text": "f69106492a2e"
+    },
+    "ja": {
+      "from": "84ec74aa1a91",
+      "text": "37d5c2c61f13"
+    },
+    "ko": {
+      "from": "84ec74aa1a91",
+      "text": "c301f8ee5fa4"
+    },
+    "pt-BR": {
+      "from": "84ec74aa1a91",
+      "text": "58a38c49a71b"
+    },
+    "zh-CN": {
+      "from": "84ec74aa1a91",
+      "text": "faf1f554c5c1"
+    }
+  },
   "chat:askUser.noLongerActive": {
     "de": {
       "from": "c87e30c999a4",

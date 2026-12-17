@@ -77,7 +77,7 @@ import ProjectBrowsers from '../components/browser/ProjectBrowsers';
 import { browserInsteadRequest } from '../lib/connectorWebsites';
 import TopShortcuts from '../components/TopShortcuts';
 import VoiceOrb from '../components/VoiceOrb';
-import { isPersonsBrowserTurn, isPositionClickCard } from '../lib/browserApproval';
+import { isAutoApprovedCard, isPersonsBrowserTurn, isPositionClickCard } from '../lib/browserApproval';
 import { BROWSER_ACTION_BADGE, groupBrowserSteps } from '../lib/browserSteps';
 import { BROWSER_APPROVAL_BADGE, answeredBrowserStep } from '../lib/browserStepPrompt';
 import { BROWSER_HANDOVER_BADGE, finishedHandOverStep, isHandOverCard } from '../lib/browserHandOverPrompt';
@@ -832,7 +832,8 @@ const followsBrowserRow = (step) => answeredBrowserStep(step) || finishedHandOve
 function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conversationLive, reopenable = false, reply = null, onAnswered, onAnswerAsMessage, onActivateStep, live = null, idPrefix = '', collapseOnMount = false, agentLabel = null, onMoveAddonToQueue = null, imageSource = null }) {
   // Only show the browser when I'm needed (Settings): a turn's browser steps
   // are one row, labelled by the latest (lib/browserSteps.js).
-  const { onlyWhenNeeded } = useBrowserPrefs();
+  const browserPrefs = useBrowserPrefs();
+  const { onlyWhenNeeded } = browserPrefs;
   const segments = useMemo(
     () => splitTurnSegments(onlyWhenNeeded ? groupBrowserSteps(steps, { follows: followsBrowserRow }) : steps, { startedAt, endedAt, conversationLive, reopenable, reply }),
     [steps, startedAt, endedAt, conversationLive, reopenable, reply, onlyWhenNeeded],
@@ -841,6 +842,9 @@ function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conver
   // The live segment sits right before a pending question, if there is one.
   const next = live ? segments[liveIdx + 1] : null;
   const pendingQuestion = next?.kind === 'question' && !next.step.data?.answer ? next.step : null;
+  // The turn is waiting on the person, so nothing says it is working: the
+  // block settles and the card asks. A card the app answers doesn't count.
+  const waiting = Boolean(pendingQuestion) && !isAutoApprovedCard(pendingQuestion.data, browserPrefs);
   // Any boundary — a question card or a tool's message — keeps the live
   // header up for the rest of the turn: without it the working indicator
   // vanishes while the segment below the boundary is still empty.
@@ -925,28 +929,25 @@ function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conver
       // with no steps of its own: before the split the AskUser step counted
       // as a step and kept this header — and the orb slot it carries — up to
       // the end of the turn. Without that the working indicator would vanish
-      // while a question waits after streamed text, or once the closing text
-      // starts streaming below the answered card.
+      // once the closing text starts streaming below the answered card.
       const show = seg.steps.length > 0
         || live.currentThought?.text
         || (live.isActive && !live.hasBodyText)
-        || pendingQuestion
         || (live.isActive && hasBoundary);
       if (!show) return;
       // The header stays the WORKING message — never the live thought text.
       // When collapsed, ThinkingBlock appends the model-wait status after it.
-      // While a question waits, it is the question's label, as before this
-      // split (the AskUser step was the last in-progress step).
       const active = [...seg.steps].reverse().find((s) => s.status === 'in_progress');
       out.push(
         <ThinkingBlock
           key={seg.key}
           steps={seg.steps}
           startedAt={seg.startedAt}
-          isActive={live.isActive}
+          endedAt={waiting ? pendingQuestion.startedAt : null}
+          isActive={live.isActive && !waiting}
           slotId={live.slotId}
           currentThought={live.currentThought}
-          currentLabel={pendingQuestion ? pendingQuestion.label : ((active && stepDisplayLabel(active)) || live.placeholderLabel || null)}
+          currentLabel={(active && stepDisplayLabel(active)) || live.placeholderLabel || null}
           onActivateStep={onActivateStep}
         />,
       );
