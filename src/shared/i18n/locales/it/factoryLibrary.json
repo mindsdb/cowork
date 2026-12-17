@@ -160,6 +160,7 @@
     "view": "Vista",
     "read": "Leggi",
     "edit": "Modifica",
+    "save": "Salva",
     "loadingEditor": "Caricamento dell’editor…",
     "editorLabel": "Markdown",
     "hint": "Stai modificando «{title}». Premi Esc, poi Tab, per uscire dall’editor.",

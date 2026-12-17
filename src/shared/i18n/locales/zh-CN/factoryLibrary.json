@@ -160,6 +160,7 @@
     "view": "视图",
     "read": "阅读",
     "edit": "编辑",
+    "save": "保存",
     "loadingEditor": "正在加载编辑器…",
     "editorLabel": "Markdown",
     "hint": "正在编辑“{title}”。要离开编辑器，请按 Esc 键，然后按 Tab 键。",
