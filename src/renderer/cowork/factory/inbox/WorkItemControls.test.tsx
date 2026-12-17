@@ -493,6 +493,96 @@ describe("the Start card's run again", () => {
   });
 });
 
+describe('the Close card', () => {
+  const doneBuild = agent('build', ID, { name: 'build-3f9a', group: 'ended', state: 'done' });
+  const idleReview = agent('review', ID, { name: 'review-5c1d', flow_agent: 'review', group: 'idle', state: 'idle' });
+  const doneReview = agent('review', ID, { name: 'review-5c1d', flow_agent: 'review', group: 'ended', state: 'done' });
+  const workingReview = agent('review', ID, { name: 'review-5c1d', flow_agent: 'review', group: 'working', state: 'working' });
+  const REVIEW_SIGNED = [event('ask.opened', 'review', { ask_id: 'so-r', kind: 'sign_off' }),
+    event('ask.answered', 'review', { ask_id: 'so-r', decision: 'sign_off' })];
+  /* Review, the last agent of a Feature's flow, signed off and idle, as
+     WI-Linear-a5-Rerun's close draws it, with the page's lifecycle Close. */
+  const signedOff = (actions: WorkItemActions = { close: vi.fn() }): Scene => ({
+    item: { flow_step: 'review' }, sessions: [startWork, doneBuild, idleReview], events: REVIEW_SIGNED, actions,
+  });
+  const card = () => screen.queryByRole('group', { name: 'Last agent' });
+
+  it('leads Overview once the last agent is signed off, in the Start card\'s box, with a primary Close', () => {
+    page(signedOff());
+    const close = screen.getByRole('group', { name: 'Last agent' });
+    expect(overview().firstElementChild).toBe(close);
+    expect(close).toHaveClass('factory-ask-rows__list', 'factory-wi-start');
+    expect(close.querySelector('.factory-wi-start__head')).toHaveTextContent('Review is signed off.');
+    expect(close.querySelector('.factory-wi-start__head')).toHaveAttribute('title', 'Review is signed off.');
+    expect(close.querySelector('.factory-wi-start__line')).toHaveTextContent('Close the work item when you’re ready.');
+    expect(within(close).getByRole('button', { name: 'Close' })).toHaveClass('btn', 'primary', 'sm');
+    expect(screen.queryByRole('group', { name: 'Next agent' })).toBeNull();
+  });
+
+  it('reads "Review ended." once the last agent ended with no sign-off of its own', () => {
+    page({ ...signedOff(), sessions: [startWork, doneBuild, doneReview], events: [] });
+    expect(card()?.querySelector('.factory-wi-start__head')).toHaveTextContent('Review ended.');
+  });
+
+  it("runs the same lifecycle Close as the More menu's Close", async () => {
+    const user = userEvent.setup();
+    const lifecycle = { close: vi.fn(), drop: vi.fn() } satisfies WorkItemActions;
+    page(signedOff(lifecycle));
+    await user.click(within(card()!).getByRole('button', { name: 'Close' }));
+    expect(lifecycle.close).toHaveBeenCalledExactlyOnceWith([ID]);
+    await user.click(screen.getByRole('button', { name: 'More for this work item' }));
+    await user.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /^Close/ }));
+    expect(lifecycle.close.mock.calls).toEqual([[[ID]], [[ID]]]);
+    expect(lifecycle.drop).not.toHaveBeenCalled();
+  });
+
+  it('waits while the stream is down: Close is off and says what it waits for', () => {
+    page({ ...signedOff(), live: false });
+    const close = within(card()!).getByRole('button', { name: 'Close' });
+    expect(close).toBeDisabled();
+    expect(close).toHaveAttribute('title', 'Close waits until Cowork reconnects.');
+  });
+
+  it('shows no card while the last agent runs, while a hand-off waits, before the last agent, or with no lifecycle Close', () => {
+    const { again } = page({ ...signedOff(), sessions: [startWork, doneBuild, workingReview] });
+    expect(card()).toBeNull();
+    const ended = handoffAsk('ended-r', 'next_agent', 'ended', { session_id: 'review',
+      handoff: { kind: 'ended', flow_agent: 'review', report_written: false, note: null } });
+    again({ ...signedOff(), openAsks: [ended] });
+    expect(card()).toBeNull();
+    again({ actions: { close: vi.fn() }, events: SIGNED_OFF });
+    expect(card()).toBeNull();
+    expect(screen.getByRole('group', { name: 'Next agent' })).toBeVisible();
+    again({ ...signedOff(), actions: {} });
+    expect(card()).toBeNull();
+  });
+
+  /* Before the history's first read answers, its events are empty, so a
+     done Review would read as ended with its hand-off, though the history
+     may say it ended without one, which the run again follows. */
+  it("shows no card until the history's first read answers", () => {
+    const endedNoHandoff = [event('session.launching', 'review', { name: 'review', flow_agent: 'review', mode: 'manual' }),
+      event('session.ended', 'review', { reason: 'prompt_input_exit' }),
+      event('ask.opened', 'review', { ask_id: 'ended-r', kind: 'next_agent', session_id: 'review',
+        handoff: { kind: 'ended', flow_agent: 'review', report_written: false, redo_of: null } }),
+      event('ask.withdrawn', 'review', { ask_id: 'ended-r', reason: 'gone' })];
+    const ended: Scene = { ...signedOff(), sessions: [startWork, doneBuild, doneReview], events: endedNoHandoff };
+    const { again } = page({ ...ended, unread: true });
+    expect(card()).toBeNull();
+    again(ended);
+    expect(card()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Run Review again' })).toBeVisible();
+    again(signedOff());
+    expect(card()).toBeVisible();
+  });
+
+  it.each(['done', 'dropped', 'combined'] as const)('shows no card on a %s work item', state => {
+    page({ ...signedOff(), item: { flow_step: 'review', state } });
+    expect(card()).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+  });
+});
+
 describe('the More menu', () => {
   const actions = () => ({ close: vi.fn(), drop: vi.fn(), remind: vi.fn(), combine: vi.fn() }) satisfies WorkItemActions;
 

@@ -7,7 +7,7 @@
     "closeMany": "{count, plural, other {# 件の作業項目を閉じますか？}}",
     "dropMany": "{count, plural, other {# 件の作業項目を破棄しますか？}}",
     "changesTitle": "ローカルの変更を破棄しますか？",
-    "changesHelp": "Factory は管理対象のワークツリーの使用を終了し、作業ファイルを復旧用フォルダー retained-worktrees に保存します。未プッシュのコミットがある場合でも、クリーンアップによりローカルブランチが削除されることがあります。リモートブランチは変更されません。",
+    "changesHelp": "Factory は管理対象のワークツリーの使用を終了し、作業ファイルを復旧用フォルダー retained-worktrees に保存します。リモートブランチは変更されません。",
     "stopAgent": "{name} を停止",
     "keep": "実行を継続",
     "closeAnyway": "そのまま閉じる",
@@ -36,7 +36,26 @@
     "closeHelp": "閉じると未処理のリクエストは取り下げられます。作業項目は「完了」に移動し、再度開くことができます。",
     "dropHelp": "作業項目を破棄します。破棄は取り消せます。",
     "closeWaits": "Cowork が再接続されると閉じられます。",
-    "dropWaits": "Cowork が再接続されると破棄できます。"
+    "dropWaits": "Cowork が再接続されると破棄できます。",
+    "branches": {
+      "title": "{count, plural, other {未プッシュのブランチを残しますか？}}",
+      "closeLead": "{count, plural, other {これらのコミットはこのコンピューターにしかありません。閉じるとブランチは残り、ワークツリーは削除されます。}}",
+      "dropLead": "{count, plural, other {これらのコミットはこのコンピューターにしかありません。破棄するとブランチは残り、ワークツリーは削除されます。}}",
+      "commits": "{count, plural, other {GitHub にないコミット # 件}}",
+      "compareFailed": "GitHub と比較できませんでした",
+      "unreachable": "Cowork は GitHub に接続できませんでした。",
+      "fetchFailed": "GitHub から最新のコミットが送られてきませんでした。",
+      "filesHeading": "未コミットのファイル",
+      "discard": "削除…",
+      "closeKeep": "{count, plural, other {閉じてブランチを残す}}",
+      "dropKeep": "{count, plural, other {破棄してブランチを残す}}",
+      "deleteTitle": "{count, plural, other {未プッシュのブランチを削除しますか？}}",
+      "deletes": "{count, plural, =0 {{repo} の {branch} を削除します。} other {{repo} の {branch} と、GitHub にないそのコミット # 件を削除します。}}",
+      "cannotUndo": "この操作は元に戻せません。",
+      "onlyCopy": "Cowork は GitHub と比較できなかったため、これらがコミットの唯一のコピーである可能性があります。",
+      "back": "戻る",
+      "delete": "削除"
+    }
   },
   "keys": {
     "title": "キーボードショートカット",
@@ -556,6 +575,12 @@
       "linearTicketDue": "{agent}は Linear チケットを待っています。{first}のタブまたはチャットでチケットの再表示を依頼するか、{first}をもう一度実行してください。",
       "draftPrDue": "{agent}が先に下書き PR を作成しています。",
       "refused": "Coworkは{agent}を開始しませんでした。"
+    },
+    "close": {
+      "label": "最後のエージェント",
+      "signedOff": "{agent}は最終承認済みです。",
+      "ended": "{agent} は終了しました。",
+      "line": "準備ができたら作業項目を閉じてください。"
     },
     "signOff": {
       "open": "{agent}の最終承認を開く",

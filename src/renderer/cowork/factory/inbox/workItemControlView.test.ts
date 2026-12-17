@@ -3,9 +3,8 @@ import type { FlowAgent, WorkItemEvent } from '../../../../shared/factory-contra
 import { agent, ask, minutesAgo, snapshot, workItem, workItemUuid } from './inboxFixtures';
 import { buildEntries, type InboxAgent, type InboxWorkItem } from './inboxModel';
 import {
-  continueAsk, continueLine, externalWriteDue, endedWithoutHandoff, goPending, handOffSignedOff, showsDraftFrame, signedOff, signedOffAt, signOffAgent,
-  startCard,
-  waitsForTicket, type ContinueAgent, type HandOffAgent,
+  closeCard, continueAsk, continueLine, externalWriteDue, endedWithoutHandoff, goPending, handOffSignedOff, showsDraftFrame, signedOff, signedOffAt,
+  signOffAgent, startCard, waitsForTicket, type ContinueAgent, type HandOffAgent,
 } from './workItemControlView';
 import type { FactoryAsk } from '../asks/types';
 
@@ -521,6 +520,97 @@ describe("the Start card's run again", () => {
       .toEqual({ kind: 'again', current: expect.objectContaining({ session_id: 'start' }), start: 'start_work' });
     expect(startCard(kindless([startWork]), [])).toBeNull();
     expect(startCard(kindless([startWork]), signOff('start', 'so-1', 'sign_off'))).toBeNull();
+  });
+});
+
+describe('closeCard', () => {
+  const idleReview = agent('review', ID, { name: 'Review', flow_agent: 'review', group: 'idle', state: 'idle' });
+  const doneReview = agent('review', ID, { name: 'Review', flow_agent: 'review', group: 'ended', state: 'done' });
+  const workingReview = agent('review', ID, { name: 'Review', flow_agent: 'review', group: 'working', state: 'working' });
+  const reviewing = (sessions: InboxAgent[], openAsks: FactoryAsk[] = [], fields: Partial<InboxWorkItem> = {}) =>
+    entry({ flow_step: 'review', ...fields }, sessions, openAsks);
+  const signedReview = signOff('review', 'so-r', 'sign_off');
+  /* Review's closing note, which the sidecar opens and withdraws as it
+     records the flow's end. */
+  const finalNote = () => [event('ask.opened', 'review', { ask_id: 'final-r', kind: 'next_agent', session_id: 'review',
+    handoff: { kind: 'final', flow_agent: 'review', report_written: true, redo_of: null } }),
+  event('ask.withdrawn', 'review', { ask_id: 'final-r', reason: 'final' })];
+
+  it("shows once the flow's last agent is signed off and doesn't run, beside a done Build and Plan", () => {
+    expect(closeCard(reviewing([startWork, doneBuild, idleReview]), signedReview))
+      .toEqual({ current: expect.objectContaining({ session_id: 'review' }), signedOff: true });
+    const stopped = agent('review', ID, { name: 'Review', flow_agent: 'review', group: 'stopped', state: 'stopped' });
+    expect(closeCard(reviewing([startWork, doneBuild, stopped]), signedReview)).toEqual(expect.objectContaining({ signedOff: true }));
+    expect(closeCard(reviewing([startWork, doneBuild, doneReview]), signedReview)).toEqual(expect.objectContaining({ signedOff: true }));
+  });
+
+  it("shows once the flow's last agent ended with its hand-off, signed off or not, on every kind's last agent", () => {
+    expect(closeCard(reviewing([startWork, doneBuild, doneReview]), finalNote()))
+      .toEqual({ current: expect.objectContaining({ session_id: 'review' }), signedOff: false });
+    expect(closeCard(reviewing([startWork, doneBuild, doneReview]), [])).toEqual(expect.objectContaining({ signedOff: false }));
+    const answer = agent('answer', ID, { name: 'Answer', flow_agent: 'answer', group: 'ended', state: 'done' });
+    expect(closeCard(entry({ work_kind: 'general', flow_step: 'answer' }, [startWork, answer]), []))
+      .toEqual({ current: expect.objectContaining({ session_id: 'answer' }), signedOff: false });
+  });
+
+  it('shows nothing while the last agent runs, or sits idle unsigned', () => {
+    expect(closeCard(reviewing([startWork, doneBuild, workingReview]), signedReview)).toBeNull();
+    const waiting = agent('review', ID, { name: 'Review', flow_agent: 'review', group: 'needs_you', state: 'needs_you' });
+    expect(closeCard(reviewing([startWork, doneBuild, waiting]), signedReview)).toBeNull();
+    expect(closeCard(reviewing([startWork, doneBuild, idleReview]), [])).toBeNull();
+    expect(closeCard(reviewing([startWork, doneBuild, idleReview]), [...signedReview, ...unanswered('review', 'so-r2', null)])).toBeNull();
+  });
+
+  it('shows nothing while a hand-off or next-agent ask of the work item waits, or a Start waits for its launch', () => {
+    const card = ask('ended-review', { kind: 'next_agent', session_id: 'review', work_item_id: ID, opened_seq: 40,
+      handoff: { kind: 'ended', flow_agent: 'review', report_written: false, note: null } });
+    expect(closeCard(reviewing([startWork, doneBuild, idleReview], [card]), [...signedReview, ...endedWithNoHandoff('review', 'review', null)]))
+      .toBeNull();
+    const rerun = ask('next-2', { kind: 'next_agent', session_id: 'review', work_item_id: ID, opened_seq: 41 });
+    expect(closeCard(reviewing([startWork, doneBuild, doneReview], [rerun]), signedReview)).toBeNull();
+    /* A done Review's sign-off, which waits on the user. */
+    const signing = ask('so-r3', { kind: 'sign_off', session_id: 'review', work_item_id: ID, opened_seq: 42,
+      handoff: { kind: 'sign_off', flow_agent: 'review', report_written: true, note: null } });
+    expect(closeCard(reviewing([startWork, doneBuild, doneReview], [signing]), finalNote())).toBeNull();
+    const go =[...signedReview, ...endedWithNoHandoff('review', 'review', 'rerun'),
+      ...handoffAsk('review', 'next-3', 'review', 'next', 'review', null),
+      event('ask.answered', 'review', { ask_id: 'next-3', decision: 'start', pick: PICK })];
+    expect(closeCard(reviewing([startWork, doneBuild, doneReview]), go)).toBeNull();
+    /* Another agent's question leaves the card. */
+    const question = ask('q-1', { kind: 'question', session_id: 'anton', work_item_id: ID });
+    expect(closeCard(reviewing([startWork, doneBuild, idleReview], [question]), signedReview)).not.toBeNull();
+  });
+
+  it("shows nothing before the flow's last agent, where the Start card offers the next one", () => {
+    const history = signOff('build', 'so-1', 'sign_off');
+    expect(closeCard(entry({}, [startWork, idleBuild]), history)).toBeNull();
+    expect(startCard(entry({}, [startWork, idleBuild]), history)).toEqual(expect.objectContaining({ kind: 'next', start: 'review' }));
+    expect(closeCard(entry({}, [startWork, doneBuild]), [])).toBeNull();
+  });
+
+  it("leaves a last agent that ended without a hand-off unsigned to the Start card's run again, and takes its place once signed off", () => {
+    const history = [...endedWithNoHandoff('review', 'review', 'rerun'), ...handoffAsk('review', 'next-2', 'review', 'next', 'review', 'not_now')];
+    expect(closeCard(reviewing([startWork, doneBuild, doneReview]), history)).toBeNull();
+    expect(startCard(reviewing([startWork, doneBuild, doneReview]), history)).toEqual(expect.objectContaining({ kind: 'again', start: 'review' }));
+    expect(closeCard(reviewing([startWork, doneBuild, doneReview]), [...signedReview, ...history]))
+      .toEqual(expect.objectContaining({ signedOff: true }));
+    expect(startCard(reviewing([startWork, doneBuild, doneReview]), [...signedReview, ...history])).toBeNull();
+  });
+
+  it("shows nothing while the last agent's draft PR is due after its Sign off, and shows once it handed off", () => {
+    const due = signOff('review', 'so-r', 'sign_off', true);
+    expect(closeCard(reviewing([startWork, doneBuild, idleReview]), due)).toBeNull();
+    expect(closeCard(reviewing([startWork, doneBuild, idleReview]), [...due, ...finalNote()])).toEqual(expect.objectContaining({ signedOff: true }));
+  });
+
+  it('shows nothing on a work item with no kind, where Plan picks the kind as it hands off', () => {
+    expect(closeCard(entry({ work_kind: null, flow_step: 'start_work',
+      start_sign_off: { session_id: 'start', linear_ticket_due: false } }, [startWork]), [])).toBeNull();
+  });
+
+  it.each(['done', 'dropped', 'combined', 'draft'] as const)('shows nothing on a %s work item', state => {
+    expect(closeCard(reviewing([startWork, doneBuild, idleReview], [], { state }), signedReview)).toBeNull();
+    expect(closeCard(reviewing([startWork, doneBuild, doneReview], [], { state }), finalNote())).toBeNull();
   });
 });
 

@@ -118,14 +118,22 @@ for (const width of [680, 480]) {
   test(`the sample's offers under a ${width}px Start box stay inside its edges with nothing cut`, async ({ page }) => {
     const sides = async (locator: Locator) => { const { x, width: across } = await box(locator); return [Math.round(x), Math.round(x + across)]; };
     let frame = await openStartBox(page, width, 'cowork-server', 'other');
-    const open = page.getByRole('button', { name: 'Open the sample project' });
-    expect((await sides(open))[0]).toBe((await sides(frame))[0]);
-    expect((await box(open)).y).toBeGreaterThan((await box(frame)).y + (await box(frame)).height);
-    await shot(`sample-open-${width}`, page.locator('main'));
-    await open.click();
     const examples = page.getByRole('region', { name: 'Starter examples' });
     await expect(examples.getByRole('button')).toHaveCount(5);
+    /* On another project, the line under the title names the project they run in. */
+    const line = examples.getByText('These run in the factory-sample project.');
+    await expect(line).toBeVisible();
+    expect(await sides(examples)).toEqual(await sides(frame));
+    const [left, right] = await sides(line);
+    const [frameLeft, frameRight] = await sides(frame);
+    expect(left).toBeGreaterThanOrEqual(frameLeft);
+    expect(right).toBeLessThanOrEqual(frameRight);
+    expect(await cuts(line)).toEqual([]);
+    expect((await box(examples)).y).toBeGreaterThan((await box(frame)).y + (await box(frame)).height);
+    await shot(`sample-other-project-${width}`, page.locator('main'));
+    await examples.getByRole('button', { name: 'Fix a small bug' }).click();
     await expect(frame.locator('.factory-start__project')).toContainText('factory-sample');
+    await expect(line).toHaveCount(0);
 
     frame = await openStartBox(page, width, 'factory-sample', 'picked');
     await expect(examples.getByRole('button')).toHaveCount(5);

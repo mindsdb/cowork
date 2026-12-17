@@ -7,7 +7,7 @@
     "closeMany": "{count, plural, one {Chiudere # elemento di lavoro?} other {Chiudere # elementi di lavoro?}}",
     "dropMany": "{count, plural, one {Scartare # elemento di lavoro?} other {Scartare # elementi di lavoro?}}",
     "changesTitle": "Scartare le modifiche locali?",
-    "changesHelp": "Factory ritira l’albero di lavoro gestito e ne conserva i file nella cartella di recupero retained-worktrees. La pulizia può eliminare il ramo locale anche se contiene commit non inviati. I rami remoti non vengono mai modificati.",
+    "changesHelp": "Factory ritira l’albero di lavoro gestito e ne conserva i file nella cartella di recupero retained-worktrees. I rami remoti non vengono mai modificati.",
     "stopAgent": "Arresta {name}",
     "keep": "Lascia in esecuzione",
     "closeAnyway": "Chiudi comunque",
@@ -36,7 +36,26 @@
     "closeHelp": "La chiusura ritira le richieste aperte. L’elemento di lavoro passa a «Completati» e può essere riaperto.",
     "dropHelp": "L’elemento di lavoro viene scartato. Puoi annullare l’operazione.",
     "closeWaits": "La chiusura attende che Cowork si riconnetta.",
-    "dropWaits": "Lo scarto attende che Cowork si riconnetta."
+    "dropWaits": "Lo scarto attende che Cowork si riconnetta.",
+    "branches": {
+      "title": "{count, plural, one {Mantenere il ramo non inviato?} other {Mantenere i rami non inviati?}}",
+      "closeLead": "{count, plural, one {Questi commit si trovano solo su questo computer. Chiudendo, il ramo resta e il suo albero di lavoro viene rimosso.} other {Questi commit si trovano solo su questo computer. Chiudendo, i rami restano e i loro alberi di lavoro vengono rimossi.}}",
+      "dropLead": "{count, plural, one {Questi commit si trovano solo su questo computer. Scartando, il ramo resta e il suo albero di lavoro viene rimosso.} other {Questi commit si trovano solo su questo computer. Scartando, i rami restano e i loro alberi di lavoro vengono rimossi.}}",
+      "commits": "{count, plural, one {# commit che GitHub non ha} other {# commit che GitHub non ha}}",
+      "compareFailed": "Impossibile confrontare con GitHub",
+      "unreachable": "Cowork non è riuscito a raggiungere GitHub.",
+      "fetchFailed": "GitHub non ha inviato i suoi commit più recenti.",
+      "filesHeading": "File senza commit",
+      "discard": "Elimina…",
+      "closeKeep": "{count, plural, one {Chiudi e mantieni il ramo} other {Chiudi e mantieni i rami}}",
+      "dropKeep": "{count, plural, one {Scarta e mantieni il ramo} other {Scarta e mantieni i rami}}",
+      "deleteTitle": "{count, plural, one {Eliminare il ramo non inviato?} other {Eliminare i rami non inviati?}}",
+      "deletes": "{count, plural, =0 {Questa azione elimina {branch} in {repo}.} one {Questa azione elimina {branch} in {repo} e il suo # commit che GitHub non ha.} other {Questa azione elimina {branch} in {repo} e i suoi # commit che GitHub non ha.}}",
+      "cannotUndo": "Non è possibile annullare questa azione.",
+      "onlyCopy": "Cowork non è riuscito a confrontare con GitHub, quindi questa potrebbe essere l’unica copia dei commit.",
+      "back": "Indietro",
+      "delete": "Elimina"
+    }
   },
   "keys": {
     "title": "Scorciatoie da tastiera",
@@ -556,6 +575,12 @@
       "linearTicketDue": "{agent} attende il ticket Linear. Chiedi a {first} di mostrare di nuovo il ticket, nella sua scheda o chat, oppure esegui di nuovo {first}.",
       "draftPrDue": "{agent} sta aprendo prima la sua bozza di PR.",
       "refused": "Cowork non ha avviato {agent}."
+    },
+    "close": {
+      "label": "Ultimo agente",
+      "signedOff": "{agent} ha il tuo benestare.",
+      "ended": "{agent} ha terminato.",
+      "line": "Chiudi l’elemento di lavoro quando sei pronto."
     },
     "signOff": {
       "open": "Apri il benestare di {agent}",

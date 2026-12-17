@@ -325,11 +325,11 @@
     "cloningButton": "クローン中",
     "retry": "再試行",
     "task": "python3 -m unittest が成功するように sample.py の slugify を修正してください。",
-    "open": "サンプルプロジェクトを開く",
     "openFailed": "サンプルプロジェクトを準備できませんでした。",
     "preparing": "サンプルを準備しています…",
     "examples": {
       "title": "はじめての作業例",
+      "runsIn": "これらはプロジェクト {project} で実行されます。",
       "smallFix": "小さなバグを修正する",
       "feature": "機能を追加する",
       "general": "質問する",

@@ -261,11 +261,11 @@
     "cloningButton": "正在克隆",
     "retry": "重试",
     "task": "修复 sample.py 中的 slugify，使 python3 -m unittest 通过。",
-    "open": "打开示例项目",
     "openFailed": "无法准备好示例项目。",
     "preparing": "正在准备示例…",
     "examples": {
       "title": "入门示例",
+      "runsIn": "这些示例在项目 {project} 中运行。",
       "smallFix": "修复一个小错误",
       "feature": "添加一项功能",
       "general": "提一个问题",
