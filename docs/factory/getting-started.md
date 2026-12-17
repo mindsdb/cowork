@@ -1,0 +1,253 @@
+# Get started with Factory
+
+Factory is the Engineering Factory mode of MindsHub Cowork. You describe a piece of work, and Factory starts coding agents on it, one step at a time: Plan, then Build or Debug, then Review. Each agent's questions and approvals wait for you in one Inbox, and the pages the agents write land in a Library you can read and annotate. This guide takes you from installing the Preview build to a first fix on a sample repository, then to your team's skills and standards, and then to your own code.
+
+To build Factory from source instead, start at [FACTORY-START.md](../../FACTORY-START.md). To change Factory itself, read [Work on Factory](contributing.md).
+
+The screenshots mark each control you use with an amber ring and a number, in the order you click.
+
+- [What you need](#what-you-need)
+- [1. Install the Preview build](#1-install-the-preview-build)
+- [2. Sign in](#2-sign-in)
+- [3. Open Factory](#3-open-factory)
+- [4. Connect GitHub and Linear](#4-connect-github-and-linear)
+- [5. Try it on a sample](#5-try-it-on-a-sample)
+- [6. Start your first task](#6-start-your-first-task)
+- [7. Answer the asks](#7-answer-the-asks)
+- [8. See the result](#8-see-the-result)
+- [9. Try more examples](#9-try-more-examples)
+- [10. Add your team's skills](#10-add-your-teams-skills)
+- [11. Import your team's standards](#11-import-your-teams-standards)
+- [12. Choose who runs each kind of work](#12-choose-who-runs-each-kind-of-work)
+- [13. Talk to the coordinator](#13-talk-to-the-coordinator)
+- [14. Work on your own repository](#14-work-on-your-own-repository)
+- [What of your own setup reaches an agent](#what-of-your-own-setup-reaches-an-agent)
+- [When something goes wrong](#when-something-goes-wrong)
+
+## What you need
+
+- **A Mac with Apple silicon.** Factory's agents run in terminal tabs that need one. On any other computer, Start stays off with "Terminal tabs need a Mac with Apple silicon".
+- **Claude Code 2.1.337 or later**, installed, signed in, and on your shell's `PATH`. In a new terminal, `claude --version` prints its version. Factory's Claude agents run your own Claude Code, on your own plan.
+- **Claude Code's permission asks set to reach Factory.** In `~/.claude/settings.json`, set `"permissions": { "defaultMode": "default" }`, and keep the file's other settings. Then each permission an agent asks for shows in Factory's Inbox. The setting applies to every Claude Code session on your Mac.
+- **A MindsHub account.** The Preview build signs in to MindsHub's staging service.
+- **A GitHub account.** An agent can push a branch and open a draft pull request only on a repository where your account has write access.
+
+## 1. Install the Preview build
+
+Each build of the `factory-m0` branch posts its installers in a comment on [cowork#1714](https://github.com/mindsdb/cowork/pull/1714). That pull request stays open as a draft, and it never merges.
+
+1. Open [cowork#1714](https://github.com/mindsdb/cowork/pull/1714), and find the newest comment headed **Installers built**.
+2. Click **macOS installer (.pkg)**. The file's name reads like `mindshub-cowork-2.26.12.14.1-preview-135b418.pkg`.
+3. Open the file, and follow the installer.
+
+![The newest "Installers built" comment on cowork#1714, with the macOS installer link marked 1](images/01-installers.png)
+
+The installer adds **MindsHub Cowork (Preview)** to your Applications. It keeps its data in `~/.cowork-preview`, apart from any other Cowork on your Mac.
+
+## 2. Sign in
+
+1. Open **MindsHub Cowork (Preview)**. On **Get started**, click **Sign in**, or **Create a free account** if you have no account yet.
+2. Finish in your browser. The app waits with "FINISH SIGN-UP IN YOUR BROWSER" until you do.
+3. If you belong to more than one organization, **Choose an organization** asks which one this computer works in. Pick it, and click **Continue**.
+4. After **You're all set!**, the first launch shows **LOADING WORLD** while it installs what Cowork runs on: the Xcode Command Line Tools, git, uv and Cowork's own local service. It ends with **SETUP COMPLETE!** and opens the app.
+
+![The Get started screen, with Sign in marked 1](images/02-sign-in.png)
+
+## 3. Open Factory
+
+The app opens in Cowork mode. Click **Factory** in the **Cowork | Code | Factory** switch at the top of the side bar. If the side bar is folded, press ⌘B to open it.
+
+Factory opens on its Welcome view, **Start your first work item**. Factory's side bar holds **Start work** (⌘N), **Inbox** (⌘1), **Agents** (⌘2), **Library** (⌘3) and **Coordinator**.
+
+![Factory's Welcome view, with the Factory switch marked 1 and the Try it on a sample card marked 2](images/03-open-factory.png)
+
+## 4. Connect GitHub and Linear
+
+Connect GitHub before you try the sample. When you have exactly one GitHub account, the sample project gets it by itself.
+
+1. Click **Cowork** in the switch, then **Connect Apps and Data** in the side bar.
+2. On **GitHub**, click **Connect**, and finish in your browser.
+3. If your team tracks its work in Linear, connect **Linear** the same way.
+
+![Connect Apps and Data, with GitHub's Connect button marked 1](images/04-connect-github.png)
+
+With GitHub connected, an agent can push a branch and open a draft pull request, each time only after you click **Allow once**. With Linear connected, an agent can make tickets, each after you approve it.
+
+## 5. Try it on a sample
+
+The sample is the public [mindsdb/factory-sample](https://github.com/mindsdb/factory-sample) repository. It holds a few small Python programs, each with a planted bug and a test that fails until the bug is fixed.
+
+1. Click **Factory** in the switch again. Under the Start box, on the **Try it on a sample** card, click **Try it**.
+2. Cowork clones the sample into `~/factory-sample`, and makes a project named `factory-sample` on it. It fills the Start box with `Fix slugify in sample.py so that python3 -m unittest passes.`
+3. If you connected one GitHub account, the card says that Cowork added it to the sample project.
+
+Nothing starts yet. Under the text, the Start box shows its project, the **Kind of work**, what it **Runs on**, and its **Mode**.
+
+![The Start box filled with the small fix, with the project chip marked 1 and Start marked 2](images/05-start-box.png)
+
+If `~/factory-sample` already holds a clone of the sample, Try it reuses that clone. To start clean, move an older clone aside first.
+
+## 6. Start your first task
+
+1. Click **Start**. Start also starts the project's **coordinator**, an agent that watches the project's work items, answers your questions and prepares new work.
+2. Answer Claude Code's folder question. The first time Claude Code opens a folder, it asks "Quick safety check" in its Terminal, with **No, exit** selected. Open the agent's **Terminal**, press the Down arrow to select **Yes, I trust this folder**, and press Return. Until you do, the agent's row reads "Answer the trust prompt in its terminal". Claude Code can ask again for each new folder, such as a new worktree.
+3. If you have never used Claude Code on this Mac, its first-run setup also waits in the Terminal. The row reads "Finish Claude Code's setup in its terminal".
+
+![The coordinator's Terminal, with Claude Code's folder question and "Yes, I trust this folder" marked 1](images/06-trust-prompt.png)
+
+The coordinator prepares the work, and then a **Start work** card shows the picks it suggests. Check the **Kind** row, and click **Start work**. Plan starts.
+
+![The Start work card, with the Kind row marked 1 and Start work marked 2](images/07-start-work.png)
+
+## 7. Answer the asks
+
+Each question or approval waits for you in three places: the **Inbox** (⌘1) under **Needs you**, the work item's own page, and a banner that names the agent. Answer it in any one of them. For a small fix, the asks come in this order:
+
+| The ask | What it asks you | What to click |
+| :-- | :-- | :-- |
+| Plan's sign-off | To accept Plan's draft of the fix | **Sign off**, or **Send back** with what to change |
+| **Start Build?** | To start the next agent, with the picks Plan suggests | **Start**, or **Not now** |
+| **Approve Build's plan?** | To accept Build's own plan for the change | **Approve build plan**, or **Keep planning** |
+| **Run …?** | To let a command run, such as `python3 -m unittest` | **Allow once**, or **Deny** |
+| Build's sign-off | To accept the finished change | **Sign off**, or **Send back** |
+| **Push … and open a draft PR on … into …?** | To push the branch and open a draft pull request | **Allow once** (⌘↵), or **Deny** |
+| **Start Review?** | To start Review on the change | **Start**, or **Not now** |
+
+![The Inbox with Plan's sign-off, with the Needs you list marked 1 and Sign off marked 2](images/08-plan-sign-off.png)
+
+![A command ask, with Allow once marked 1](images/09-run-ask.png)
+
+Nothing reaches GitHub until you click **Allow once** on the draft PR ask.
+
+![The draft PR ask, with Allow once marked 1 and Deny marked 2](images/10-draft-pr-ask.png)
+
+Only members of the mindsdb organization on GitHub can push to the sample. For anyone else, the push is refused with "Not pushed: this project's GitHub connection can't push to mindsdb/factory-sample". So on the sample, click **Deny** unless you're a member. The fix stays on its branch, in a worktree on your Mac. On a repository you can push to, the same ask opens a real draft pull request.
+
+## 8. See the result
+
+- **The Inbox** (⌘1) shows the work item's row, its asks, and what waits on you.
+- **The work item's page** shows each agent and its state. Build writes a note on what it changed into the work item's description.
+- **Agents** (⌘2) shows each agent's **Chat**, **Terminal** and **Messages**, and the skills it loaded at launch.
+- **The Library** (⌘3) holds the pages the agents write, by kind: **Findings**, **Plans**, **Answers** and **Project notes**.
+- **GitHub** shows the draft pull request, on a repository you can push to.
+
+To comment on a Library page, select some text and press n, or click **Note** in the bar that shows over the selection. Type your note, and click **Add note**. Your notes collect in the page's tray, and its **Send to** button sends them to the agent that wrote the page. A page that you added yourself has no agent behind it, so its notes go to the coordinator.
+
+![A Library page with a note on the selection, with the Note button marked 1 and the tray's Send to button marked 2](images/11-library-note.png)
+
+## 9. Try more examples
+
+Once the sample project exists, a **Starter examples** list takes the card's place under the Start box. Each example fills the box with a kind of work and its text on the sample project, and starts nothing until you click **Start**:
+
+- **Fix a small bug**, the small fix from [step 5](#5-try-it-on-a-sample).
+- **Add a feature**, a search command for a small notes program.
+- **Ask a question**, about how the sample handles accented letters.
+- **Review a pull request**, on an open pull request in the sample.
+- **Debug a failing test**, in a reading-time module.
+
+The sample's [README](https://github.com/mindsdb/factory-sample#readme) has every example, with what each one shows you and how to tell that it worked. It also has two examples without a button: a note on a Library page, and a question for the coordinator.
+
+## 10. Add your team's skills
+
+Each Factory agent loads a built-in skill for its role, such as Plan or Build. A team source adds your team's own skills to a project, from a Git repository or a Git folder on your Mac that holds `SKILL.md` files. A team skill can also replace a built-in one.
+
+Factory's side bar has no entry for Project settings. To open them, click **Cowork** in the switch, then **Projects**, then your project. On the project's **Repositories** card, click **Project settings**.
+
+![The project's page in Cowork, with the Repositories card's Project settings button marked 1](images/12-project-settings.png)
+
+1. Under **Skills**, in **Team sources**, click **Add a source**.
+2. In **Git URL or folder**, paste the repository's URL, or click **Choose folder…** and pick a Git folder on your Mac. **Name** is optional. In **Branch**, type the branch to follow, such as `main`.
+3. Click **Add source**. The source's row shows its revision, and then one row for each item it holds, each with its own switch.
+4. Switch on the items this project should use, and click **Save changes**.
+
+![The Add a source dialog, with Git URL or folder marked 1, Branch marked 2 and Add source marked 3](images/13-add-source.png)
+
+![A team source's items, with one item's switch marked 1 and Save changes marked 2](images/14-source-items.png)
+
+A source lists three kinds of items: skills, instruction files such as `AGENTS.md` or `CLAUDE.md`, and the repository's GitHub workflow files. No switch turns a whole source on at once, so switch on each item you want.
+
+When the source's branch moves on, its row shows **Update available**. Click **Show changes** to read what changed, and **Apply** to take it. An update reaches every project that uses the source.
+
+## 11. Import your team's standards
+
+Standards are Markdown files that agents load at every start, beside their skills. Open **Settings**, and under **Factory**, click **Standards and learning**. **Your standards** holds three:
+
+- **Coding standards**: Build, Review, Debug and PR review load it.
+- **Writing register**: every agent loads it, the coordinator too. Put the rules that every agent must follow here.
+- **Review rules**: Review and PR review load it.
+
+On each one, click **Import a file**, and pick the file. A standard can hold up to 96,000 bytes. Cowork keeps its own copy, so click **Re-import** after the file changes. **Edit** changes Cowork's copy, and **Clear** removes it.
+
+![Standards and learning, with Coding standards' Import a file button marked 1 and Writing register's marked 2](images/15-standards.png)
+
+The same page holds the **Claude Code memory folder**, where Claude Code agents load and save their auto memory. By default, each repository keeps its own. To share one folder across your projects, click **Choose** and pick it. Codex and Anton agents don't load this memory.
+
+## 12. Choose who runs each kind of work
+
+Open **Settings**, and under **Factory**, click **Kinds of work**. Each kind of work has a row: its skill, Plan's harness, model and effort, and whether it **Starts in** Manual or Auto. **Reset to the shipped picks** brings a row back. To change the picks for one project only, open its Project settings, and in the **Factory** section, click **Edit for this project** next to **Kinds of work**.
+
+![Kinds of work, with the Small fix row's harness pick marked 1 and its Starts in pick marked 2](images/16-kinds-of-work.png)
+
+A harness is the agent program that runs the work, and who pays for it:
+
+- **Claude · your sign-in** runs your own Claude Code in a terminal, on your own plan. Every kind that runs on Claude ships on it.
+- **Claude · MindsHub** runs Claude Code on your MindsHub credits.
+- **Codex · MindsHub** runs Codex on MindsHub's models and your MindsHub credits, with nothing to install. PR review, Tests and Dependency update ship on it.
+- **Codex · your sign-in** runs your own Codex, on your ChatGPT plan or key.
+- **Anton** runs MindsHub's own agent. General ships on it.
+
+**Manual** waits on you at every ask. **Auto** answers the asks it can for agents that run on MindsHub: Build, Debug and Review plans and sign-offs, the next agent's start, and a question that comes with a suggested answer. Auto never answers Plan's sign-off or a command ask, and never answers for an agent on your own sign-in. Anything that reaches other people, such as a pull request, always waits on you.
+
+## 13. Talk to the coordinator
+
+Each project has one coordinator. Click **Coordinator** in Factory's side bar to open its page, with its **Chat**, **Terminal** and **Messages**. Type in **Ask the coordinator** to ask it anything about the project's work, for example `What's open in this project, and what waits on me?`. It proposes changes, and it changes nothing without your approval.
+
+![The coordinator's page, with its Ask the coordinator box marked 1](images/17-coordinator.png)
+
+The coordinator starts with the first **Start** in a project. To start it without new work, open its page, and click **Start the coordinator**.
+
+A **Replace the coordinator?** card opens when the coordinator has run for 4 hours or more, when its context filled up, or when it asks to be replaced. **Replace** starts a new coordinator from the old one's note, and your work items don't change. **Keep this one** keeps it. To replace it sooner, ask it to propose its replacement.
+
+## 14. Work on your own repository
+
+1. Click **Cowork** in the switch, then **Projects**, then **New project**.
+2. Name the project, click **Choose a folder**, and pick a checkout of one of your GitHub repositories.
+3. Open the repository's row, type its base branch, such as `main`, and click **Create**.
+4. Open the project's Project settings, as [step 10](#10-add-your-teams-skills) shows. Under **GitHub**, pick your GitHub connection, and click **Save changes**. Add a team source too, if your team has one.
+5. Click **Factory** in the switch. Pick your project in the Start box, describe the work, and click **Start**.
+
+Build, Debug and Review need a repository with a GitHub remote. A folder with no remote, or the **General** project that the Start box picks at first, stops before Build.
+
+Project settings has more rows under **Factory**:
+
+- **Library folder** keeps the project's Library pages as Markdown files in a folder you pick. You can't change or clear it once you save it, so pick with care.
+- **Extra folders** lets every agent in the project read and write folders beyond its worktree.
+- **Shared context** lets agents read the project's pages and the notes and findings of its other agents. It is on unless you switch it off.
+
+## What of your own setup reaches an agent
+
+Factory's own parts reach every agent: your standards, the skills of your team sources, and Factory's built-in skills. Your own Claude Code and Codex setup reaches only the harnesses that run on your own sign-in:
+
+- **Claude · your sign-in** runs your own `claude` with your own `~/.claude` folder. It loads your `CLAUDE.md`, your `settings.json` with its permissions and hooks, your MCP servers, your plugins and your skills.
+- **Claude · MindsHub** runs Claude Code on Cowork's own config folder, so nothing in your `~/.claude` reaches it.
+- **Codex · your sign-in** runs your own `codex` with your `~/.codex` folder, and loads your `config.toml`, `AGENTS.md`, MCP servers and skills. A top-level `profile`, or `approval_policy = "untrusted"`, in `config.toml` stops it from starting.
+- **Codex · MindsHub** runs on Cowork's own Codex folder.
+- **Anton** loads none of your Claude Code or Codex setup.
+
+So put a rule that every agent must follow in your writing register, and not only in your `CLAUDE.md`. Every tool of a GitHub or Linear MCP server asks you first, reads included.
+
+## When something goes wrong
+
+| What you see | What to do |
+| :-- | :-- |
+| "Terminal tabs need a Mac with Apple silicon" | Factory's agents run only on a Mac with Apple silicon. |
+| "Claude Code isn't installed on this computer" | Install Claude Code, check that `claude --version` works in a new terminal, then retry. |
+| "Finish Claude Code's setup in its terminal" | Open the agent's **Terminal**, and finish Claude Code's first-run setup there. |
+| "Answer the trust prompt in its terminal" | Open the agent's **Terminal**, select **Yes, I trust this folder**, and press Return. |
+| "Failed: trust not accepted" | The agent ended because you answered **No, exit**. Start the work again, and answer **Yes, I trust this folder**. |
+| "Build, Debug and Review need a repository with a remote." | The work item's project has no GitHub repository, as with **General**. Start the work on the sample project or on your own. |
+| "… has no GitHub connection. Pick one in Project settings." | Click **Pick one in Project settings**, pick your GitHub connection under **GitHub**, and click **Save changes**. |
+| "Not pushed: this project's GitHub connection can't push to …" | Your GitHub account needs write access to the repository. On the sample, that is expected unless you're a mindsdb member. |
+| "Hit a usage limit" | Your plan's limit ran out. The agent may go on by itself at the reset, or the row names a time to try again. |
+| "Codex doesn't trust Cowork's hooks yet" | In the agent's Codex terminal, pick **Trust all and continue**, or trust the hooks in `/hooks`. Then click **Start** again. |
+| No Factory notifications | macOS asks to allow them at the first one. To allow them later, open System Settings, then Notifications, then MindsHub Cowork (Preview). |

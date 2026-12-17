@@ -2,7 +2,7 @@
 
 The Engineering Factory is a build of MindsHub Cowork, on the `factory-m0` branch, that starts coding agents on your work and follows them. Each agent's questions and approvals land in one Inbox, and what it writes lands in a Library you can read.
 
-This page gets you from nothing to your first agent. [FACTORY-DEV.md](FACTORY-DEV.md) has everything else.
+This page gets you from nothing to your first agent, on a build you make from source. To use Factory without building it, install the Preview build and follow the [getting-started guide](docs/factory/getting-started.md) instead. [FACTORY-DEV.md](FACTORY-DEV.md) has everything else, and [Work on Factory](docs/factory/contributing.md) has the rules for a Factory pull request.
 
 ## What you need
 
