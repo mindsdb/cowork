@@ -251,6 +251,54 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
   };
   const inView = (box: Box): boolean =>
     box.x < viewport.width && box.y < viewport.height && box.x + box.width > 0 && box.y + box.height > 0;
+  /* Where an element can show: the viewport cut by each ancestor whose
+     overflow is not visible (a panel, a sliding month strip). A fixed
+     element escapes them all, an absolute one those below its containing
+     block. A hit test can't tell this at a point on the page's scroll bar. */
+  const viewportBox: Box = { x: 0, y: 0, width: viewport.width, height: viewport.height };
+  const clipOf = new Map<Element, Box>();
+  const overlapOf = (a: Box, b: Box): Box => {
+    const x = Math.max(a.x, b.x);
+    const y = Math.max(a.y, b.y);
+    return { x, y, width: Math.min(a.x + a.width, b.x + b.width) - x, height: Math.min(a.y + a.height, b.y + b.height) - y };
+  };
+  const parentOf = (el: Element): Element | null => {
+    const up = el.parentNode;
+    return up && up.nodeType === 11 ? (up as ShadowRoot).host ?? null : (el.parentElement);
+  };
+  /* Whether an element cuts its contents to its box. An empty value (a
+     DOM without layout) counts as visible. */
+  const clipsContents = (style: CSSStyleDeclaration): boolean =>
+    [style.overflowX || style.overflow, style.overflowY || style.overflow].some((value) => !!value && value !== 'visible');
+  /* What an element leaves its contents to show in. */
+  const clipWithin = (el: Element): Box => {
+    const clip = clipFor(el);
+    return clipsContents(win.getComputedStyle(el)) ? overlapOf(clip, boxOf(el)) : clip;
+  };
+  const clipFor = (el: Element): Box => {
+    const known = clipOf.get(el);
+    if (known) return known;
+    const style = win.getComputedStyle(el);
+    let clip = viewportBox;
+    if (style.position !== 'fixed') {
+      let parent = parentOf(el);
+      if (style.position === 'absolute') {
+        const contains = (at: Element) => {
+          const up = win.getComputedStyle(at);
+          return (!!up.position && up.position !== 'static') || (!!up.transform && up.transform !== 'none');
+        };
+        while (parent && !contains(parent)) parent = parentOf(parent);
+      }
+      if (parent) clip = clipWithin(parent);
+    }
+    clipOf.set(el, clip);
+    return clip;
+  };
+  /* Cut off whole by an ancestor's edge: the person sees none of it. */
+  const clippedAway = (el: Element, box: Box): boolean => {
+    const part = overlapOf(box, clipFor(el));
+    return part.width < 1 || part.height < 1;
+  };
   const isSecret = (el: Element): boolean => {
     if (world.secret.has(el)) return true;
     const auto = (el.getAttribute('autocomplete') || '').toLowerCase();
@@ -492,7 +540,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
     const seenBox = (el: Element): Box | null => {
       if (!seenBoxes.has(el)) {
         const box = boxOf(el);
-        seenBoxes.set(el, inView(box) && shown(el, box) ? box : null);
+        seenBoxes.set(el, inView(box) && shown(el, box) && !clippedAway(el, box) ? box : null);
       }
       return seenBoxes.get(el) ?? null;
     };
@@ -987,7 +1035,7 @@ export function pageWorld(doc: Document, world: PageWorldState, request: PageWor
       const drawn = drawnBy(el);
       const box = boxOf(drawn);
       const isShown = shown(drawn, box);
-      const visible = isShown && inView(box);
+      const visible = isShown && inView(box) && !clippedAway(drawn, box);
       if (tagOf(el) === 'iframe') {
         const src = (el as HTMLIFrameElement).src;
         if (src) frames.push({ url: src, visible });

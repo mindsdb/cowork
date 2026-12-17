@@ -1002,6 +1002,46 @@ describe('zones', () => {
   });
 });
 
+describe('elements cut off by an ancestor\'s edge', () => {
+  /* A strip that shows 300 px of what it holds, as a date picker's months
+     slide in one; past its edge, inside the viewport, nothing shows. */
+  const setUp = (inner: string) => {
+    document.body.innerHTML = `<div id="strip" style="overflow: hidden">${inner}</div>`;
+    place(document.body, 0, 0, 1024, 768);
+    place(document.getElementById('strip')!, 100, 100, 300, 200);
+    for (const el of Array.from(document.querySelectorAll('[data-at]'))) {
+      const [x, y] = el.getAttribute('data-at')!.split(',').map(Number);
+      place(el, x, y, 48, 30);
+    }
+    return snapshot(freshWorld());
+  };
+
+  it('lists what is past the edge as not on screen, with no box, and leaves its text out', () => {
+    const page = setUp(`
+      <button data-at="120,120">In</button><button data-at="900,120">Past</button>
+      <span data-at="120,200">Shown note</span><span data-at="900,200">Hidden note</span>`);
+    const byName = Object.fromEntries(page.elements.map((e) => [e.name, e]));
+    expect(byName.In.offscreen).toBeUndefined();
+    expect(byName.Past).toMatchObject({ offscreen: true });
+    expect(page.boxes.map((b) => b.id)).toEqual([byName.In.id]);
+    expect(page.text).toContain('Shown note');
+    expect(page.text).not.toContain('Hidden note');
+  });
+
+  it.each([
+    ['a fixed one', 'position: fixed'],
+    ['an absolute one whose containing block is outside the strip', 'position: absolute'],
+  ])('keeps %s visible past the edge', (_what, style) => {
+    const page = setUp(`<div style="${style}"><button data-at="900,120">Menu</button></div>`);
+    expect(page.elements.find((e) => e.name === 'Menu')?.offscreen).toBeUndefined();
+  });
+
+  it('cuts an absolute one whose containing block is inside the strip', () => {
+    const page = setUp(`<div style="position: relative"><div style="position: absolute"><button data-at="900,120">Menu</button></div></div>`);
+    expect(page.elements.find((e) => e.name === 'Menu')).toMatchObject({ offscreen: true });
+  });
+});
+
 describe('covered elements', () => {
   /* The test DOM lays nothing out, so the hit test is faked: the last of
      `stack` whose box holds the point is on top. A shadow root answers for
