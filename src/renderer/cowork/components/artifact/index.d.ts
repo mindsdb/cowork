@@ -6,7 +6,8 @@ export type ArtifactExportFormat = 'html' | 'docx' | 'pdf';
 export type DeckExportFormat = 'pdf' | 'pptx' | 'google-slides';
 
 export interface ArtifactCapabilities {
-  role?: 'owner' | 'editor' | 'reviewer' | 'viewer';
+  /** `commenter` and `viewer` are someone the owner shared it with (ENG-5283). */
+  role?: 'owner' | 'commenter' | 'viewer';
   canPreview?: boolean;
   canComment?: boolean;
   canEdit?: boolean;
@@ -150,7 +151,7 @@ export interface ArtifactViewerProps {
   resolveRepairConversation?: ((artifact: ArtifactViewerArtifact) => Promise<string>) | null;
   /**
    * One Share clicked outside the viewer, a new object per click: the viewer
-   * opens with its Share panel showing, once.
+   * opens with its Share dialog showing, once.
    */
   shareRequest?: object | null;
   /** Where that panel was opened from, for its sharing events. Defaults to 'viewer'. */

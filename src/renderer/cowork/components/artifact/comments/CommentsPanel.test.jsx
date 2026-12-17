@@ -85,3 +85,63 @@ describe('CommentsPanel guide', () => {
     expect(slot('Comments')).toHaveAttribute('data-placement', 'bottom');
   });
 });
+
+// A viewer of a shared artifact reads its comments and leaves none (ENG-5283):
+// the comments service answers `canComment: false`, or refuses a write with
+// `comment_not_allowed` (useArtifactComments then answers the same).
+describe('CommentsPanel for someone who may not comment', () => {
+  const readOnly = (props = {}) => open({
+    threads: [THREADS[0]],
+    capabilities: { canComment: false, canResolve: false },
+    viewer: { ...VIEWER, role: 'viewer' },
+    onEditThread: vi.fn(),
+    onReply: vi.fn(),
+    ...props,
+  });
+
+  it('offers no composer and says why', () => {
+    readOnly();
+    expect(screen.queryByRole('textbox', { name: 'Add a comment' })).not.toBeInTheDocument();
+    expect(screen.getByRole('note')).toBeInTheDocument();
+    expect(screen.getByText('Still needs a decision.')).toBeVisible();
+  });
+
+  it('offers no edit or delete, even on a comment of their own', () => {
+    readOnly();
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'More' })).not.toBeInTheDocument();
+  });
+
+  it('shows a thread\'s replies with no box to reply', async () => {
+    const { user } = readOnly({
+      threads: [{
+        ...THREADS[0],
+        payload: {
+          ...THREADS[0].payload,
+          replies: [{ id: 'r1', text: 'Agreed.', author: { user_id: 'u2', email: 'ana@example.com' } }],
+        },
+      }],
+    });
+    await user.click(screen.getByText('Still needs a decision.'));
+    expect(await screen.findByText('Agreed.')).toBeVisible();
+    expect(screen.queryByRole('textbox', { name: 'Reply to this comment' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the composer, edit and delete for a commenter', () => {
+    open({
+      threads: [THREADS[0]],
+      capabilities: { canComment: true },
+      viewer: { ...VIEWER, role: 'commenter' },
+      onEditThread: vi.fn(),
+    });
+    expect(screen.getByRole('textbox', { name: 'Add a comment' })).toHaveAttribute('placeholder', 'Report an issue…');
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'More' })).toBeInTheDocument();
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+  });
+
+  it('keeps the composer when an older server says nothing about commenting', () => {
+    open({ capabilities: null });
+    expect(screen.getByRole('textbox', { name: 'Add a comment' })).toHaveAttribute('placeholder', 'Add a comment…');
+  });
+});

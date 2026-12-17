@@ -30,13 +30,9 @@
   "share": {
     "shared": "Shared",
     "share": "Share",
-    "whoCanUseSkill": "Who can use this skill",
     "changeFailed": "Couldn't change who can use this skill.",
     "shareNamed": "Share {name}",
-    "dismiss": "Dismiss",
-    "audienceLocked": "Only its owner or an admin can change who can use it.",
-    "updating": "Updating…",
-    "update": "Update"
+    "dismiss": "Dismiss"
   },
   "recipients": {
     "directoryFailed": {

@@ -29,8 +29,15 @@ describe('readProjectAccess', () => {
     expect(readProjectAccess(project('p', { mode: 'specific', allowed_team_ids: ['t1'], allowed_user_ids: ['u2'], shared_notice: true })))
       .toEqual({
         mode: 'specific', ownerUserId: 'u-me', isOwner: true, orgAllowed: false,
-        allowedTeamIds: ['t1'], allowedUserIds: ['u2'], sharedNotice: true,
+        allowedTeamIds: ['t1'], allowedUserIds: ['u2'], sharedNotice: true, role: null, roles: null,
       });
+  });
+
+  it("reads the caller's role and, for the owner, each one's role (ENG-5283)", () => {
+    expect(readProjectAccess(project('p', { role: 'viewer' })).role).toBe('viewer');
+    expect(readProjectAccess(project('p', { role: 'commenter' })).role).toBeNull();
+    expect(readProjectAccess(project('p', { allowed_user_ids: ['u2'], roles: { 'user:u2': 'viewer' } })).roles)
+      .toEqual({ 'user:u2': 'viewer' });
   });
 
   it('falls back to camelCase and derives a missing mode', () => {
@@ -101,12 +108,12 @@ describe('access tag and Share state', () => {
 
 describe('removing someone else\'s artifact', () => {
   const owned = project('p1');
-  const reviewer = { projectId: 'p1', capabilities: { role: 'reviewer', ownerUserId: 'u-ana' } };
+  const reviewer = { projectId: 'p1', capabilities: { role: 'commenter', ownerUserId: 'u-ana' } };
 
   it('is the project owner\'s choice, for an artifact someone else made in that project', () => {
     expect(canRemoveFromProject(reviewer, owned)).toBe(true);
     expect(canRemoveFromProject({ ...reviewer, capabilities: { role: 'owner' } }, owned)).toBe(false);
-    expect(canRemoveFromProject({ ...reviewer, capabilities: { role: 'reviewer', ownerUnknown: true } }, owned)).toBe(false);
+    expect(canRemoveFromProject({ ...reviewer, capabilities: { role: 'commenter', ownerUnknown: true } }, owned)).toBe(false);
     expect(canRemoveFromProject({ ...reviewer, projectId: 'p2' }, owned)).toBe(false);
     expect(canRemoveFromProject(reviewer, project('p1', { is_owner: false }))).toBe(false);
     expect(canRemoveFromProject(reviewer, { id: 'p1' })).toBe(false);

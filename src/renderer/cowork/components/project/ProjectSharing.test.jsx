@@ -1,8 +1,7 @@
-// ENG-4943: an open project's Share dropdown, the read-only "Shared with",
-// the one-time shared notice, removing someone else's artifact, and what a
+// ENG-4943: the one-time shared notice, removing someone else's artifact, and what a
 // delete gives back.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const teams = vi.hoisted(() => ({ state: { status: 'ready', reachable: true, teams: [] } }));
@@ -30,7 +29,6 @@ vi.mock('../../api', async (importOriginal) => ({
   fetchProjectDeleteImpact: api.fetchProjectDeleteImpact,
 }));
 
-import { ProjectShareMenu, ProjectSharedWithMenu } from './ProjectShareMenu';
 import { ProjectSharedNotice } from './ProjectSharedNotice';
 import { RemoveArtifactDialog } from './RemoveArtifactDialog';
 import { ProjectDeleteImpactNote, OTHERS_WORK, useProjectDeleteImpact } from './ProjectDeleteImpactNote';
@@ -41,7 +39,6 @@ const DIRECTORY = [
   { id: 'u-ana', name: 'Ana Ruiz', email: 'ana@acme.com' },
   { id: 'u-bo', name: 'Bo Chen', email: 'bo@acme.com' },
 ];
-const ADMIN = { enabled: true, canShareArtifactsOrg: true };
 
 const access = (over = {}) => ({
   mode: 'private', owner_user_id: 'u-me', is_owner: true, org_allowed: false,
@@ -55,80 +52,6 @@ beforeEach(() => {
   api.directory.mockImplementation(async () => ({ reachable: true, people: DIRECTORY, truncated: false }));
   api.byIds.mockImplementation(async (ids) => ({ reachable: true, people: DIRECTORY.filter((p) => ids.includes(p.id)) }));
   teams.state = { status: 'ready', reachable: true, teams: [] };
-});
-
-async function openShare(proj, { capabilities = ADMIN, onSaved = vi.fn() } = {}) {
-  api.fetchProjectSharing.mockResolvedValue({ access: proj.access, capabilities: { canShare: true } });
-  render(<ProjectShareMenu project={proj} capabilities={capabilities} orgName="Acme" onSaved={onSaved} />);
-  fireEvent.click(screen.getByTestId('project-share-trigger'));
-  const dialog = await screen.findByRole('dialog');
-  await within(dialog).findByRole('radio', { name: /^Only me/ });
-  return { dialog, onSaved };
-}
-
-describe('ProjectShareMenu', () => {
-  it('reads Share for a private project and offers the artifact choices', async () => {
-    const { dialog } = await openShare(project());
-    expect(screen.getByTestId('project-share-trigger')).toHaveTextContent('Share');
-    expect(within(dialog).getAllByRole('radio').map((r) => r.textContent)).toEqual([
-      'Only meNobody else can open this',
-      'Everyone at AcmeAnyone in your organization',
-      'Specific teams and peoplePick teams or colleagues',
-    ]);
-    expect(within(dialog).getByRole('radio', { name: /^Only me/ })).toHaveAttribute('aria-checked', 'true');
-    expect(within(dialog).getByText('Up to date')).toBeInTheDocument();
-    expect(api.fetchProjectSharing).toHaveBeenCalledWith('p1');
-  });
-
-  it('shares with everyone at the org through PUT /projects/{id}/sharing', async () => {
-    const user = userEvent.setup();
-    api.setProjectSharing.mockResolvedValue({ access: access({ mode: 'org', org_allowed: true }) });
-    const { dialog, onSaved } = await openShare(project());
-    await user.click(within(dialog).getByRole('radio', { name: /^Everyone at Acme/ }));
-    await user.click(within(dialog).getByRole('button', { name: 'Update' }));
-    await waitFor(() => expect(api.setProjectSharing).toHaveBeenCalledWith('p1', {
-      org_allowed: true, allowed_team_ids: [], allowed_user_ids: [],
-    }));
-    expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ access: expect.objectContaining({ mode: 'org' }) }));
-  });
-
-  it('locks Everyone at the org without the share-with-everyone permission', async () => {
-    const { dialog } = await openShare(project(), { capabilities: { enabled: true, canShareArtifactsOrg: false } });
-    expect(within(dialog).getByTestId('org-option-locked')).toBeInTheDocument();
-  });
-
-  it('asks whether to email people a save adds, and sends notify as a flag', async () => {
-    const user = userEvent.setup();
-    api.setProjectSharing.mockResolvedValue({ access: access({ mode: 'specific', allowed_user_ids: ['u-ana'] }) });
-    const { dialog } = await openShare(project());
-    await user.click(within(dialog).getByRole('radio', { name: /^Specific teams and people/ }));
-    await user.click(within(dialog).getByRole('combobox', { name: 'Add teams or people' }));
-    await user.click(await screen.findByRole('option', { name: /Ana Ruiz/ }));
-    await user.click(within(dialog).getByRole('button', { name: 'Update' }));
-    expect(within(dialog).getByTestId('notify-confirm')).toHaveTextContent('Let 1 new person know by email?');
-    await user.click(within(dialog).getByRole('button', { name: 'Notify' }));
-    await waitFor(() => expect(api.setProjectSharing).toHaveBeenCalledWith('p1', {
-      org_allowed: false, allowed_team_ids: [], allowed_user_ids: ['u-ana'], notify: true,
-    }));
-  });
-
-  it('reads Shared for a project shared with the org', () => {
-    render(<ProjectShareMenu project={project({ mode: 'org', org_allowed: true })} capabilities={ADMIN} orgName="Acme" />);
-    expect(screen.getByTestId('project-share-trigger')).toHaveTextContent('Shared');
-    expect(screen.getByTestId('project-share-trigger')).toHaveAttribute('data-share-state', 'org');
-  });
-});
-
-describe('ProjectSharedWithMenu', () => {
-  it('shows a member how it is shared and by whom, with nothing to change', async () => {
-    render(<ProjectSharedWithMenu project={project({ is_owner: false, owner_user_id: 'u-ana', mode: 'org', org_allowed: true })} orgName="Acme" />);
-    fireEvent.click(screen.getByTestId('project-shared-with-trigger'));
-    const panel = await screen.findByTestId('project-shared-with-panel');
-    expect(panel).toHaveTextContent('Everyone at Acme');
-    await waitFor(() => expect(within(panel).getByTestId('project-shared-by')).toHaveTextContent('Shared by Ana Ruiz'));
-    expect(within(panel).queryByRole('radio')).toBeNull();
-    expect(api.fetchProjectSharing).not.toHaveBeenCalled();
-  });
 });
 
 describe('ProjectAccessTag', () => {
@@ -181,7 +104,7 @@ describe('ProjectSharedNotice', () => {
 describe('RemoveArtifactDialog', () => {
   const artifact = {
     id: 'a'.repeat(32), title: 'Q3 deck', projectId: 'p1',
-    capabilities: { role: 'reviewer', ownerUserId: 'u-ana', canEdit: false },
+    capabilities: { role: 'commenter', ownerUserId: 'u-ana', canEdit: false },
   };
 
   it.each([

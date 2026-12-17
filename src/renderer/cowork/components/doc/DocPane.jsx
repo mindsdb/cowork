@@ -46,7 +46,7 @@ import { copyRich, copyText } from '../../lib/clipboard';
 import { RestoreDialog, RestoredNote, VersionBanner, VersionMenu } from './DocVersions';
 import { useVersionHistory } from './useVersionHistory';
 import { changedSince } from './versionHistory';
-import { PublishMenu } from '../artifact/publish/PublishMenu';
+import { ArtifactShareButton } from '../share/ArtifactShareButton';
 import { MoreActionsMenu } from '../artifact/MoreActionsMenu';
 import { ArtifactDeleteConfirm, useArtifactDeleteConfirm } from '../artifact/ArtifactDeleteConfirm';
 import { deleteArtifactWithPage } from '../../lib/artifactDelete';
@@ -683,6 +683,27 @@ export default function DocPane({
         ? <span className="doc-header__status">{t('pane.status.saving')}</span>
         : null;
 
+  // Worn like the artifact viewer's Export (ArtifactExportMenu).
+  const exportMenu = doc && (
+  <Menu
+    ariaLabel={exportLabel}
+    align="end"
+    trigger={
+      <Button size="sm" disabled={exporting}>
+        {exporting
+          ? (<><Spinner style={{ color: 'currentColor' }} /> {tArtifacts('export.exporting')}</>)
+          : (<>{tArtifacts('export.export')} <span className="inline-flex text-ink-3"><Icon of={ChevronDown} size={14} /></span></>)}
+      </Button>
+    }
+    items={[
+      ...exportChoices(capabilities?.exportFormats)
+        .map((key) => ({ key, label: t(`export.format.${key}`), onClick: () => exportAs(key) })),
+      { divider: true },
+      { key: 'copy', label: t('export.copyMarkdown'), onClick: copyMarkdown },
+    ]}
+  />
+  );
+
   return (
     <section
       ref={rootRef}
@@ -706,27 +727,10 @@ export default function DocPane({
           </Tooltip>
         )}
         {doc && editable && <VersionMenu history={history} />}
-        {doc && canShare && <PublishMenu controller={pub} noun="doc" followsEdits />}
-        {/* Worn like the artifact viewer's Export (ArtifactExportMenu). */}
-        {doc && (
-          <Menu
-            ariaLabel={exportLabel}
-            align="end"
-            trigger={
-              <Button size="sm" disabled={exporting}>
-                {exporting
-                  ? (<><Spinner style={{ color: 'currentColor' }} /> {tArtifacts('export.exporting')}</>)
-                  : (<>{tArtifacts('export.export')} <span className="inline-flex text-ink-3"><Icon of={ChevronDown} size={14} /></span></>)}
-              </Button>
-            }
-            items={[
-              ...exportChoices(capabilities?.exportFormats)
-                .map((key) => ({ key, label: t(`export.format.${key}`), onClick: () => exportAs(key) })),
-              { divider: true },
-              { key: 'copy', label: t('export.copyMarkdown'), onClick: copyMarkdown },
-            ]}
-          />
-        )}
+        {doc && canShare && <ArtifactShareButton controller={pub} title={doc.title || ''} followsEdits headerAction={exportMenu} />}
+        {/* Export rides in the Share dialog's header (ENG-5283); here only
+            where there is no Share button. */}
+        {doc && !canShare && exportMenu}
         {doc && capabilities?.themes && (
           <Tooltip content={t('appearance.button')}>
             <button type="button" ref={paletteRef} className="doc-iconbtn" aria-label={t('appearance.button')}

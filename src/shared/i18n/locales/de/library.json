@@ -30,13 +30,9 @@
   "share": {
     "shared": "Geteilt",
     "share": "Teilen",
-    "whoCanUseSkill": "Wer diesen Skill nutzen kann",
     "changeFailed": "Die Berechtigung für diesen Skill konnte nicht geändert werden.",
     "shareNamed": "{name} teilen",
-    "dismiss": "Ausblenden",
-    "audienceLocked": "Nur der Inhaber oder ein Administrator kann ändern, wer ihn nutzen kann.",
-    "updating": "Wird aktualisiert…",
-    "update": "Aktualisieren"
+    "dismiss": "Ausblenden"
   },
   "recipients": {
     "directoryFailed": {

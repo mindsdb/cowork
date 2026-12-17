@@ -17,7 +17,7 @@ import { projectLabel } from '../lib/projectLabel';
 import Ico from './Icons';
 import { Alert, Button, Field, Select, Input, Textarea } from './ui';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from './ui/Modal';
-import SkillAudienceFields from './SkillAudienceFields';
+import { SkillAudienceEditor } from './share/SkillShareDialog';
 import { FactorySkillReferences, skillReferenceFields } from './FactorySkillReferences';
 import { AudienceList } from './RecipientRows';
 import { adaptSkillAndSync, saveSkillAndSync, setSkillAccessAndSync, setSkillSharingAndSync } from '../lib/skillsStore';
@@ -104,16 +104,13 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
      skill with the Share dialog's audience controls, and apply the answer
      through PUT /skills/{slug}/sharing once the skill is saved: a create's
      when it isn't Only me, an edit's only when it changed. An edit opens at
-     the skill's audience, and only someone the Share dropdown would let
+     the skill's audience, and only someone the Share dialog would let
      change it (its owner or an admin) may; anyone else reads it. */
   const asksAudience = isOrgSharingOn(capabilities);
   const canChangeAudience = !isEdit || canChangeSkillAudience(initial);
   const editsAudience = asksAudience && canChangeAudience;
   const savedAccess = isEdit ? skillAccess(initial) : PRIVATE_ACCESS;
   const [access, setAccess] = useState(PRIVATE_ACCESS);
-  const [audiencePending, setAudiencePending] = useState(false);
-  // Bumped on each open so the audience fields re-seed from the skill.
-  const [audienceKey, setAudienceKey] = useState(0);
   // Set once the skill is saved but sharing it failed: the button then
   // retries only the sharing, never a second create or save.
   const [retrySlug, setRetrySlug] = useState(null);
@@ -138,8 +135,6 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
         setDraft({ label: '', description: '', declarative: '', project: ALL_PROJECTS, sharing: SKILL_SHARING_PRIVATE });
       }
       setAccess(initial ? skillAccess(initial) : PRIVATE_ACCESS);
-      setAudienceKey((key) => key + 1);
-      setAudiencePending(false);
       setRetrySlug(null);
       setInlineError('');
       setReferenceEdits({});
@@ -190,7 +185,6 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
     }
     const label = isEdit ? initial.label : draft.label.trim();
     if (!label || !draft.declarative.trim()) return;
-    if (editsAudience && audiencePending) return;
     const shareAfterSave = editsAudience && (isEdit
       ? !sameSkillAccessPayload(skillAccessPayload(access), skillAccessPayload(savedAccess))
       : !isPrivateAccess(access));
@@ -259,7 +253,7 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
     }
   };
 
-  const canSubmit = draft.label.trim() && draft.declarative.trim() && !busy && !(editsAudience && audiencePending) && !thinProblem && !invalidReferences;
+  const canSubmit = draft.label.trim() && draft.declarative.trim() && !busy && !thinProblem && !invalidReferences;
   const describedBy = [(isThin || isAdapt) && editorHintId, thinProblem && thinProblemId].filter(Boolean).join(' ') || undefined;
 
   return (
@@ -367,15 +361,14 @@ export function SkillModal({ open, onClose, onSaved, onError, onPartialSave, ini
               <Field label={skillSharingLabel()} help={canChangeAudience ? undefined : t('skillModal.ownerOnlyHint')}>
                 <div role="group" aria-label={skillSharingLabel()} className="min-w-0">
                   {canChangeAudience ? (
-                    <SkillAudienceFields
-                      key={audienceKey}
+                    <SkillAudienceEditor
                       value={access}
                       onChange={setAccess}
                       capabilities={capabilities}
                       orgName={orgName}
                       // The creator can always edit their own new skill.
                       canEdit={!isEdit || canEditSkill(initial)}
-                      onPendingChange={setAudiencePending}
+                      owner={isEdit ? initial?.owner : null}
                     />
                   ) : (
                     <div className="flex min-w-0 flex-col gap-2" data-testid="skill-audience-read-only">

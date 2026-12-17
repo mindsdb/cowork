@@ -21,7 +21,7 @@ import { builtinSkillName, canAdaptSkill } from '../lib/skillAdaptContract';
 import { AdaptSkillDialog, ResetSkillDialog } from '../components/SkillAdaptDialogs';
 import { LoadStatus, RetryAlert } from '../components/LoadStatus';
 import { useSkillSharing } from './useSkillSharing';
-import SkillShareMenu from '../components/SkillShareMenu';
+import SkillShareButton from '../components/share/SkillShareDialog';
 import SkillDetail from '../components/SkillDetail';
 import SkillModal, { skillFieldStyle } from '../components/SkillModal';
 import { ShareStateLabel, shareStateIcon } from '../components/ShareStateLabel';
@@ -979,7 +979,7 @@ function SkillsPage({ onCreateWithCowork, onTryInChat, factoryEnabled = false, p
   ];
   /* "Share" or "Shared", with who in the tooltip. */
   const shareMenu = (skill, trigger, tooltip = shareState(skill).hint) => (
-    <SkillShareMenu
+    <SkillShareButton
       skill={skill}
       capabilities={sharingCapabilities}
       orgName={orgName}

@@ -533,6 +533,8 @@ export function fetchOrgBranding(): Promise<any>;
 export function fetchHubOrgIcons(): Promise<any>;
 /** Takes the snake_case body and resolves to the same body as fetchOrgBranding. */
 export function updateOrgAppearance(payload: Record<string, unknown>): Promise<any>;
+/** Anton's style catalog, raw (parseStyleCatalog reads it); [] on any failure. */
+export function fetchStyles(): Promise<unknown[]>;
 /** The open deletion request, `{ requestedAt, deleteBy }`, or null on a 404. Any other failure rejects. */
 export function getDeletionRequest(): Promise<any>;
 /** Resolves to the same shape as getDeletionRequest. */

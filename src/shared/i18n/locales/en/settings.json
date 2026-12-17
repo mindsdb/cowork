@@ -543,6 +543,24 @@
       "subtitle": "How Anton should use your brand in decks, documents, apps and charts: voice, words to use or avoid, where the logo goes. Anton also gets your colors, typeface and logo from above.",
       "placeholder": "Markdown. For example:\n- Headlines in sentence case\n- Put the logo top left on title slides"
     },
+    "advanced": {
+      "title": "Advanced"
+    },
+    "houseStyle": {
+      "title": "House style",
+      "subtitle": "The style Anton uses for decks, documents and pages when nobody asks for one.",
+      "none": "None"
+    },
+    "allowedStyles": {
+      "title": "Allowed styles",
+      "subtitle": "The styles Anton may use for your organization. Leave empty to allow every style.",
+      "all": "All styles",
+      "add": "Add a style",
+      "remove": "Remove {name}"
+    },
+    "styles": {
+      "search": "Search styles"
+    },
     "footer": {
       "ariaLabel": "Unsaved branding changes",
       "saving": "Saving…",

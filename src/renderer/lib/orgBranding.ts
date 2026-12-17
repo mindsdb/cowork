@@ -62,6 +62,10 @@ export interface OrgAppearance {
   greeting: string | null;
   membersCanChoose: boolean;
   guidelines: string | null;
+  /** The style catalog slug Anton uses when nobody names one, or null. */
+  houseStyle: string | null;
+  /** The catalog slugs Anton may use; empty means every style. */
+  allowedStyles: string[];
 }
 
 /** The org-branding read, with every image URL already checked. */
@@ -94,6 +98,11 @@ export const ORG_NAME_MAX_LENGTH = 256;
 export const GUIDELINES_MAX_LENGTH = 8000;
 export const RADIUS_MIN = 0;
 export const RADIUS_MAX = 16;
+/** A style slug's longest length (auth's limit). */
+const STYLE_SLUG_MAX_LENGTH = 64;
+/** The most allowed styles an org may save (auth's and cowork-server's limit). */
+export const ALLOWED_STYLES_MAX = 256;
+const STYLE_SLUG = /^[a-z0-9][a-z0-9-]*$/;
 
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -110,6 +119,8 @@ export const EMPTY_APPEARANCE: OrgAppearance = Object.freeze({
   greeting: null,
   membersCanChoose: true,
   guidelines: null,
+  houseStyle: null,
+  allowedStyles: Object.freeze([]) as unknown as string[],
 }) as OrgAppearance;
 
 export const NO_ORG_BRANDING: OrgBranding = Object.freeze({
@@ -166,6 +177,24 @@ function textOrNull(value: unknown, max: number): string | null {
   return text && text.length <= max ? text : null;
 }
 
+function styleSlugOrNull(value: unknown): string | null {
+  return typeof value === 'string' && value.length <= STYLE_SLUG_MAX_LENGTH && STYLE_SLUG.test(value) ? value : null;
+}
+
+/**
+ * The well-formed slugs of a list, once each, in order; anything else is
+ * dropped. The length is the server's to check: none is cut off here.
+ */
+function styleSlugs(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const slugs: string[] = [];
+  for (const item of value) {
+    const slug = styleSlugOrNull(item);
+    if (slug && !slugs.includes(slug)) slugs.push(slug);
+  }
+  return slugs;
+}
+
 /** Checks each appearance field on its own; a bad one reads as unset. */
 export function parseOrgAppearance(raw: unknown): OrgAppearance {
   const value = recordOf(raw);
@@ -193,6 +222,8 @@ export function parseOrgAppearance(raw: unknown): OrgAppearance {
     greeting: textOrNull(value.greeting, GREETING_MAX_LENGTH),
     membersCanChoose: value.membersCanChoose !== false,
     guidelines: textOrNull(value.guidelines, GUIDELINES_MAX_LENGTH),
+    houseStyle: styleSlugOrNull(value.houseStyle),
+    allowedStyles: styleSlugs(value.allowedStyles),
   };
 }
 
@@ -302,7 +333,41 @@ export function appearancePayload(appearance: OrgAppearance): Record<string, unk
     greeting: appearance.greeting,
     members_can_choose: appearance.membersCanChoose,
     guidelines: appearance.guidelines,
+    house_style: appearance.houseStyle,
+    allowed_styles: appearance.allowedStyles,
   };
+}
+
+// ── The style catalog ────────────────────────────────────────────────
+
+/** One style of Anton's catalog, as the Branding page shows it. */
+interface StyleSummary {
+  slug: string;
+  name: string;
+  family: string;
+  oneLine: string;
+}
+
+/**
+ * The catalog's usable entries, in the server's order; [] for anything that
+ * is not a list (a server without the catalog answers [] or 404).
+ */
+export function parseStyleCatalog(raw: unknown): StyleSummary[] {
+  if (!Array.isArray(raw)) return [];
+  const styles: StyleSummary[] = [];
+  for (const item of raw) {
+    const value = recordOf(item);
+    const slug = styleSlugOrNull(value?.slug);
+    if (!value || !slug || styles.some((s) => s.slug === slug)) continue;
+    const name = typeof value.name === 'string' && value.name.trim() ? value.name.trim() : slug;
+    styles.push({
+      slug,
+      name,
+      family: typeof value.family === 'string' ? value.family.trim() : '',
+      oneLine: typeof value.one_line === 'string' ? value.one_line.trim() : '',
+    });
+  }
+  return styles;
 }
 
 // ── The org's style ──────────────────────────────────────────────────

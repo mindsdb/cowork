@@ -1,12 +1,10 @@
 /*
- * Which Share panel an owner sees, and when copying the link needs a warning.
+ * What state an owner's Share dialog opens on, for the sharing analytics
+ * (reportSharePanelShown), and when copying the link needs a warning.
  *
- * On Web (MindsHub mode) every artifact is published from birth, set to Only
- * me. A panel that led with that link invited owners to send a link nobody
- * else can open, so an artifact that is Only me now opens on the choices
- * instead ("choose"), the same list as Desktop's first share, and copying its
- * link from the viewer header warns first. Any artifact someone else can open
- * keeps the panel it had.
+ * On Web (MindsHub mode) every artifact is published from birth, restricted
+ * to its owner, so copying that link from the viewer header warns first: it
+ * opens for nobody else. The dialog itself shows who has access.
  */
 
 export const SHARE_PANEL = Object.freeze({
