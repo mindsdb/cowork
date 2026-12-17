@@ -39,8 +39,10 @@ import { agent, ask, snapshot, workItem } from '../cowork/factory/inbox/inboxFix
    7b clicks Add anyway),
    ?case=library-folder the Library folder row before a pick and after one
    (a capture picks, and presses Save folder… for its Save dialog), with
-   files its Save could make the project's pages, saved with one made, and
-   with a Save refused because a file changed,
+   files its Save could make the project's pages, saved with one made, with
+   a Save refused because a file changed, and with a Save folder… refused
+   because the folder overlaps another project's repository at a long path,
+   so the refusal's line wraps (a capture picks and presses Save folder…),
    ?lng=<code> any case in that language, drawn once its catalogs load,
    ?case=plan-restart Build's page while Cowork starts it again on the rows
    its plan's approval changed: the Restarting chip, whose title is the
@@ -127,14 +129,19 @@ const EXTRA_FOLDER_STATES: readonly { id: string; label: string; folders: string
    folder saved yet, and a Save never answers, but library-changed's, which
    refuses a file that changed, so a capture can't save one. library-picked's
    plan offers no file; library-pages' and library-changed's offer the files
-   of R12-Project-SaveDialog-eng5703-eng5705's 2a. */
+   of R12-Project-SaveDialog-eng5703-eng5705's 2a. library-clash's plan
+   refuses the pick for its overlap with CLASH_FOLDER. */
 const LIBRARY_FOLDER_STATES: readonly { id: string; label: string }[] = [
   { id: 'library-none', label: '1 · No folder picked' },
   { id: 'library-picked', label: '2 · A folder picked, not saved' },
   { id: 'library-pages', label: '3 · A folder with files that could be the project’s pages' },
   { id: 'library-made', label: '4 · Saved, with log.md made the project’s Log' },
   { id: 'library-changed', label: '5 · A Save refused: log.md changed' },
+  { id: 'library-clash', label: '6 · Save folder… refused: the folder overlaps a repository of another project at a long path' },
 ];
+/* Another project's repository with no remote, at a path long enough that
+   the refusal's line wraps. */
+const CLASH_FOLDER = '/Users/alex/Projects/clients/northwind-analytics/platform/services/billing-reconciliation-worker';
 const libraryFolderOf = (projectId: string): ProjectLibraryFolder => projectId !== 'library-made' ? unsavedLibraryFolder(projectId)
   : { ...unsavedLibraryFolder(projectId), folder: '/Users/alex/notes/auth', saved_at: '2026-12-17T05:00:00Z',
     listed_at: '2026-12-17T05:00:01Z', project_page_files: [{ path: 'log.md', kind: 'log' }] };
@@ -429,6 +436,12 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const shared = sharedContextRoute.exec(url.pathname);
   if (shared) return Response.json({ project_id: shared[1], enabled: false });
   const plan = libraryFolderPlanRoute.exec(url.pathname);
+  if (plan && plan[1] === 'library-clash') {
+    return Response.json({ detail: {
+      error: 'library_folder_project_folder', project_name: 'billing-reconciliation', folder: CLASH_FOLDER,
+      folder_kind: 'repository', this_project: false,
+    } }, { status: 409 });
+  }
   if (plan) return Response.json({ project_page_files: plan[1] === 'library-picked' ? [] : PAGE_FILE_OFFERS });
   const library = libraryFolderRoute.exec(url.pathname);
   if (library && init?.method === 'PATCH' && library[1] === 'library-changed') {

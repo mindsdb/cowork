@@ -45,6 +45,17 @@ async function failureOf(answer: () => Response | Promise<Response>) {
 
 afterEach(() => vi.restoreAllMocks());
 
+
+/* An overlap refusal of each shape the sidecar sends. */
+const OWN_LOCATION = {
+  error: 'library_folder_project_folder', project_name: 'auth', folder: '/Users/me/auth', folder_kind: 'location', this_project: true,
+} as const;
+const OTHER_EXTRA = {
+  error: 'library_folder_project_folder', project_name: 'billing', folder: '/Users/me/shared', folder_kind: 'extra', this_project: false,
+} as const;
+const IN_USE = {
+  error: 'library_folder_in_use', project_name: 'billing', folder: '/Users/me/notes', folder_kind: 'library', this_project: false,
+} as const;
 describe("the Library folder's answers", () => {
   it('reads a setting and a listing the contract names', () => {
     expect(parseLibraryFolder(SETTING)).toEqual(SETTING);
@@ -139,8 +150,9 @@ describe("the Library folder's answers", () => {
     expect(parseRefusal({ error: 'library_folder_memory_folder', project_name: 'auth' }))
       .toEqual({ error: 'library_folder_memory_folder' });
     expect(parseRefusal({ error: 'library_folder_agent_config' })).toEqual({ error: 'library_folder_agent_config' });
-    expect(parseRefusal({ error: 'library_folder_in_use', project_name: 'auth', other: 1 }))
-      .toEqual({ error: 'library_folder_in_use', project_name: 'auth' });
+    expect(parseRefusal({ ...IN_USE, other: 1 })).toEqual(IN_USE);
+    expect(parseRefusal(OWN_LOCATION)).toEqual(OWN_LOCATION);
+    expect(parseRefusal(OTHER_EXTRA)).toEqual(OTHER_EXTRA);
     expect(parseRefusal({ error: 'library_folder_too_large', limit: 50_000 }))
       .toEqual({ error: 'library_folder_too_large', limit: 50_000 });
     expect(parseRefusal({ error: 'library_folder_file_exists', path: 'a.md' }))
@@ -163,7 +175,19 @@ describe("the Library folder's answers", () => {
 
   it.each([
     ['an unknown code', { error: 'library_folder_unknown' }],
-    ['a project refusal without its project', { error: 'library_folder_project_folder' }],
+    ['a project refusal without its project', { ...OWN_LOCATION, project_name: undefined }],
+    ['a project refusal without its folder', { ...OWN_LOCATION, folder: undefined }],
+    ['a project refusal with an empty folder', { ...OWN_LOCATION, folder: '' }],
+    ['a project refusal without its folder kind', { ...OWN_LOCATION, folder_kind: undefined }],
+    ['a project refusal with a folder kind the contract does not name', { ...OWN_LOCATION, folder_kind: 'worktree' }],
+    ['a project refusal without whether it is this project', { ...OWN_LOCATION, this_project: undefined }],
+    ['a project refusal whose this_project is not a boolean', { ...OWN_LOCATION, this_project: 'true' }],
+    ["a project refusal for this project's own extra folder, which the sidecar saves", { ...OTHER_EXTRA, this_project: true }],
+    ['a project refusal for a Library folder', { ...OWN_LOCATION, folder_kind: 'library', this_project: false }],
+    ['an in-use refusal without its project', { ...IN_USE, project_name: undefined }],
+    ['an in-use refusal without its folder', { ...IN_USE, folder: undefined }],
+    ['an in-use refusal for a folder other than a Library folder', { ...IN_USE, folder_kind: 'location' }],
+    ['an in-use refusal for this project', { ...IN_USE, this_project: true }],
     ['a size refusal without its limit', { error: 'library_folder_too_large' }],
     ['a file refusal without its path', { error: 'library_folder_file_exists' }],
     ['an entry refusal without its limit', { error: 'library_folder_too_many_entries' }],

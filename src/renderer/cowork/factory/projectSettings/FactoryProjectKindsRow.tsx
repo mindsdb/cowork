@@ -22,12 +22,16 @@ interface ProjectKindsProps {
   /* Set while the Library folder row holds a picked folder it hasn't saved,
      for the dialog's Save. */
   pendingLibraryFolderRef?: PendingLibraryFolder;
+  /* Told whether the Library folder row shows an overlap refusal, which keeps
+     the dialog's Save off (useLibraryFolderOverlap). */
+  onLibraryFolderOverlap?: (refused: boolean) => void;
   /* The Shared context switch's unsaved position, which the dialog saves. */
   sharedContext: SharedContextDraft;
 }
 
 export function FactoryProjectKindsRow({
-  projectId, projectName, onEdit, disabled, pendingExtraFoldersRef, pendingLibraryFolderRef, sharedContext,
+  projectId, projectName, onEdit, disabled, pendingExtraFoldersRef, pendingLibraryFolderRef, onLibraryFolderOverlap,
+  sharedContext,
 }: ProjectKindsProps) {
   const { t } = useTranslation('factory');
   const { t: settings } = useTranslation('settings');
@@ -51,7 +55,7 @@ export function FactoryProjectKindsRow({
       <WorktreesFolderSetting projectId={projectId} disabled={disabled} />
       <FactoryProjectExtraFoldersRow key={projectId} projectId={projectId} disabled={disabled} pendingSaveRef={pendingExtraFoldersRef} />
       <FactoryProjectLibraryFolderRow key={`${projectId}:library-folder`} projectId={projectId} projectName={projectName} disabled={disabled}
-        pendingRef={pendingLibraryFolderRef} />
+        pendingRef={pendingLibraryFolderRef} onOverlapRefused={onLibraryFolderOverlap} />
       <FactoryProjectSharedContextRow key={`${projectId}:shared-context`} projectId={projectId} disabled={disabled}
         draft={sharedContext} />
     </div>
