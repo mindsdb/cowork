@@ -17,6 +17,7 @@ import { diagnostic } from '../../shared/diagnostics';
 import type { MindsOrg } from '../../shared/minds-orgs';
 import type { ArtifactSharePermission } from '../../shared/artifact-share-permission';
 import type { InAppBrowserBridge } from '../../shared/browser-contract';
+import type { ComputerControlBridge } from '../../shared/computer-contract';
 import { classifyStartFailure, type ServerStartErrorKind } from '../../shared/server-status';
 import type { DataStoreRefusal } from '../../shared/server-launch';
 import type { DataStoreStartFreshResult, DataStoreUpgradeResult } from '../../shared/data-store-recovery';
@@ -140,6 +141,35 @@ export function onInAppBrowserRegistered(cb: () => void): () => void {
   }
   return () => {};
 }
+
+/* "Talk to your Mac" (ENG-5748): a macOS shell that ships the helper says so
+   with exactly true and exposes the computer bridge. Settings shows its
+   section only then; the floating widget runs only there. */
+export const supportsComputerControl: boolean =
+  isElectron && bridge.supportsComputerControl === true && typeof bridge.computer === 'object' && bridge.computer !== null;
+
+const NO_COMPUTER: ComputerControlBridge = {
+  getStatus: async () => ({
+    supported: false, enabled: false, helper: 'missing', shortcut: 'ctrl+space', talk: 'none', registered: false, reason: null,
+    permissions: { screen: false, accessibility: false, microphone: false },
+  }),
+  refresh: async () => NO_COMPUTER.getStatus(),
+  setShortcut: async () => NO_COMPUTER.getStatus(),
+  openPrivacy: async () => {},
+  requestPermission: async () => NO_COMPUTER.getStatus(),
+  onStatus: () => () => {},
+  onOpenSettings: () => () => {},
+  onWidgetEvent: () => () => {},
+  onTalk: () => () => {},
+  answerConfirm: () => {},
+  setPill: () => {},
+  submitText: () => {},
+  turnEnded: () => {},
+  setTrayLabels: () => {},
+};
+
+/** The computer-control bridge, or one that does nothing where there is none. */
+export const computerControl: ComputerControlBridge = supportsComputerControl ? bridge.computer : NO_COMPUTER;
 
 // ---- Platform identity --------------------------------------------------
 
@@ -2505,6 +2535,8 @@ export const host = {
   codeModeAvailable,
   supportsDocumentPreview,
   supportsInAppBrowser,
+  supportsComputerControl,
+  computerControl,
   inAppBrowser,
   onInAppBrowserRegistered,
   getPlatform,

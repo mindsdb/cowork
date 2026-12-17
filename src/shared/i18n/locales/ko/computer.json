@@ -1,0 +1,70 @@
+{
+  "state": {
+    "listening": "듣는 중…",
+    "thinking": "생각하는 중…",
+    "working": "작업 중…",
+    "stopped": "중지됨",
+    "done": "완료"
+  },
+  "error": {
+    "generic": "문제가 발생했습니다. 다시 시도하세요."
+  },
+  "answer": {
+    "label": "답변"
+  },
+  "confirm": {
+    "countdown": "{seconds}초",
+    "cancel": "취소",
+    "approve": "실행"
+  },
+  "type": {
+    "placeholder": "Mac에 할 일을 요청하세요",
+    "label": "요청",
+    "voiceUnavailable": "음성에는 MindsHub가 필요합니다. 대신 입력하세요."
+  },
+  "orb": {
+    "type": "요청 입력",
+    "closeType": "요청 입력란 닫기"
+  },
+  "tray": {
+    "title": "Mac과 대화하기",
+    "listen": "듣기 시작",
+    "stopListening": "듣기 중지",
+    "type": "요청 입력…",
+    "stop": "중지",
+    "settings": "컴퓨터 제어 설정…"
+  },
+  "settings": {
+    "title": "컴퓨터 제어",
+    "beta": "베타",
+    "switchTitle": "Mac과 대화하기",
+    "switchHelp": "{shortcut}을(를) 누른 채로 원하는 작업을 말하세요. {agent}이(가) 화면을 보고 대신 클릭하고 입력합니다. 중지하려면 Esc를 두 번 누르세요.",
+    "zdr": "제로 데이터 보존이 켜져 있는 동안에는 꺼집니다.",
+    "zdrUnknown": "지금은 사용할 수 없습니다. 잠시 후 다시 시도하세요.",
+    "notOnServer": "Cowork 서버가 아직 컴퓨터 제어를 지원하지 않습니다. 켜려면 서버를 업데이트하세요.",
+    "helperCrashed": "컴퓨터 제어 도우미가 중지되었습니다. 스위치를 껐다가 다시 켜면 다시 시작됩니다.",
+    "helperMissing": "이 버전의 Cowork는 Mac을 제어할 수 없습니다.",
+    "permission": {
+      "screen": "화면 기록",
+      "screenHelp": "화면을 보기 위해 사용합니다.",
+      "accessibility": "손쉬운 사용",
+      "accessibilityHelp": "앞에 있는 앱을 읽고, 그 안에서 클릭하고 입력하기 위해 사용합니다.",
+      "microphone": "마이크",
+      "microphoneHelp": "단축키를 누르고 있는 동안 음성을 듣기 위해 사용합니다."
+    },
+    "granted": "허용됨",
+    "notGranted": "허용 안 됨",
+    "openSystemSettings": "시스템 설정 열기",
+    "reopenNote": "화면 기록을 허용한 뒤 macOS에서 MindsHub Cowork를 종료하고 다시 열라고 요청할 수 있습니다.",
+    "shortcutTitle": "말하기 단축키",
+    "shortcutHelp": "누른 채로 말하고, 놓으면 전송합니다.",
+    "shortcutToggle": "한 번 누르면 듣기를 시작하고, 다시 누르면 전송합니다.",
+    "voiceUnavailable": "음성에는 모델 제공자로 MindsHub가 필요합니다. 입력은 계속 사용할 수 있습니다.",
+    "disclosureTitle": "무엇을 누구에게 보내는지",
+    "disclosureScreen": "화면과 손쉬운 사용 텍스트는 사용 중인 모델 제공자({provider})로 전송됩니다.",
+    "disclosureMasked": "요청이 실행되는 동안에만: 비밀번호 입력란을 가린 화면 이미지와 앞에 있는 앱의 텍스트.",
+    "disclosureVoice": "음성은 단축키를 누르고 있는 동안에만 텍스트로 변환하기 위해 MindsHub로 전송됩니다.",
+    "disclosureSafety": "안전 확인에 사용하는 것: {decider, select, own {조직의 결정 모델} mindshub {MindsHub의 Jev} other {없음(위험한 단계마다 확인을 요청합니다)}}.",
+    "yourProvider": "사용 중인 제공자"
+  }
+}

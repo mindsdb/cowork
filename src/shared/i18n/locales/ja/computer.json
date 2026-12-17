@@ -1,0 +1,70 @@
+{
+  "state": {
+    "listening": "聞いています…",
+    "thinking": "考えています…",
+    "working": "作業中…",
+    "stopped": "停止しました",
+    "done": "完了"
+  },
+  "error": {
+    "generic": "問題が発生しました。もう一度お試しください。"
+  },
+  "answer": {
+    "label": "回答"
+  },
+  "confirm": {
+    "countdown": "{seconds} 秒",
+    "cancel": "キャンセル",
+    "approve": "実行"
+  },
+  "type": {
+    "placeholder": "Mac にしてほしいことを入力",
+    "label": "リクエスト",
+    "voiceUnavailable": "音声には MindsHub が必要です。入力してください。"
+  },
+  "orb": {
+    "type": "リクエストを入力",
+    "closeType": "リクエスト欄を閉じる"
+  },
+  "tray": {
+    "title": "Mac と話す",
+    "listen": "聞き取りを開始",
+    "stopListening": "聞き取りを停止",
+    "type": "リクエストを入力…",
+    "stop": "停止",
+    "settings": "コンピューター操作の設定…"
+  },
+  "settings": {
+    "title": "コンピューター操作",
+    "beta": "ベータ",
+    "switchTitle": "Mac と話す",
+    "switchHelp": "{shortcut} を押したまま、してほしいことを話してください。{agent} が画面を見て、代わりにクリックや入力をします。止めるには Esc を 2 回押します。",
+    "zdr": "ゼロデータ保持が有効な間はオフです。",
+    "zdrUnknown": "現在ご利用いただけません。しばらくしてからもう一度お試しください。",
+    "notOnServer": "お使いの Cowork サーバーはまだコンピューター操作に対応していません。オンにするにはサーバーを更新してください。",
+    "helperCrashed": "コンピューター操作のヘルパーが停止しました。スイッチをオフにしてからオンにすると再起動します。",
+    "helperMissing": "このバージョンの Cowork は Mac を操作できません。",
+    "permission": {
+      "screen": "画面収録",
+      "screenHelp": "画面を見るために使います。",
+      "accessibility": "アクセシビリティ",
+      "accessibilityHelp": "前面のアプリを読み取り、クリックや入力をするために使います。",
+      "microphone": "マイク",
+      "microphoneHelp": "ショートカットを押している間、あなたの声を聞くために使います。"
+    },
+    "granted": "許可済み",
+    "notGranted": "未許可",
+    "openSystemSettings": "システム設定を開く",
+    "reopenNote": "画面収録を許可したあと、macOS から MindsHub Cowork の終了と再起動を求められることがあります。",
+    "shortcutTitle": "話すためのショートカット",
+    "shortcutHelp": "押したまま話し、離すと送信します。",
+    "shortcutToggle": "1 回押すと聞き取りを開始し、もう一度押すと送信します。",
+    "voiceUnavailable": "音声にはモデルプロバイダーとして MindsHub が必要です。入力は引き続き使えます。",
+    "disclosureTitle": "何がどこに送られるか",
+    "disclosureScreen": "画面とアクセシビリティのテキストは、お使いのモデルプロバイダー ({provider}) に送られます。",
+    "disclosureMasked": "リクエストの実行中のみ：パスワード欄を黒く塗りつぶした画面の画像と、前面のアプリのテキスト。",
+    "disclosureVoice": "音声は、ショートカットを押している間だけ、テキストに変換するために MindsHub に送られます。",
+    "disclosureSafety": "安全チェックに使うもの：{decider, select, own {組織の判定モデル} mindshub {MindsHub の Jev} other {なし（リスクのある操作はすべて確認します）}}.",
+    "yourProvider": "お使いのプロバイダー"
+  }
+}

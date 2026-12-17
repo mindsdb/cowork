@@ -850,7 +850,7 @@ export function sendablePicks(model, reasoningEffort) {
   return { sendsPicks, model: sentModel, reasoningEffort: sendsEffort ? reasoningEffort : null };
 }
 
-function _streamResponse(text, { conversationId, projectName, projectId, model, harness, reasoningEffort, resetPicks = [], attachmentIds = [], disabledConnections, browserOff = false, output, docContext, idleTimeoutMs = STREAM_IDLE_TIMEOUT_MS, onChunk, onProgress, onToolResult, onDone, onError, onEvent } = {}) {
+function _streamResponse(text, { conversationId, projectName, projectId, model, harness, reasoningEffort, resetPicks = [], attachmentIds = [], disabledConnections, browserOff = false, computer = false, output, docContext, idleTimeoutMs = STREAM_IDLE_TIMEOUT_MS, onChunk, onProgress, onToolResult, onDone, onError, onEvent } = {}) {
   markWorkStarted();
   const ctrl = turnStreamController(onEvent);
   let userMessageId = null;
@@ -918,6 +918,10 @@ function _streamResponse(text, { conversationId, projectName, projectId, model, 
           // The task's Browser switch is off (ENG-3188). Only sent then, so
           // an older server never sees the key.
           ...(browserOff ? { browser: 'off' } : {}),
+          // A turn from the "Talk to your Mac" widget (ENG-5748): the server
+          // gives it the computer tool when the person's setting, the
+          // desktop's registration and the account allow. Only sent then.
+          ...(computer ? { computer: true } : {}),
           // This app shows docs: the server gives the agent its doc tools
           // only on a request that says so. A deployment without doc tools
           // (/health's docs_enabled) gets none of the doc fields.
@@ -2252,6 +2256,8 @@ export async function updateSettings(patch) {
     try {
       settings = await readSettings({ validate: false });
     } catch { /* write succeeded; keep accepted values until a read recovers */ }
+    // Main follows the "Talk to your Mac" switch from the server's status, so it reads it again now.
+    if (acceptedKeys.has('computer_control_enabled')) void host.computerControl.refresh().catch(() => {});
     return { status: 'ok', updated, committedPatch, settings };
 
   });
@@ -3524,6 +3530,18 @@ export async function duplicateLiveApp({ shareId, projectId }) {
  * @param {{ timeoutMs?: number }} [options]
  * @returns {Promise<BrowseStatus>}
  */
+/* "Talk to your Mac" (ENG-5748): {available, enabled, reason, permissions,
+   decisions_model, voice_available, voice_reason}. Null from a server that
+   predates the route (404) or one that can't be reached. Voice availability
+   reads the MindsHub credential, so it carries the same header as /voice/status. */
+export async function fetchComputerStatus({ timeoutMs = 8000 } = {}) {
+  try {
+    return await req('/computer/status', { timeoutMs, headers: await hubHeaders() });
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchBrowseStatus({ timeoutMs } = {}) {
   return req('/browse/status', { timeoutMs });
 }

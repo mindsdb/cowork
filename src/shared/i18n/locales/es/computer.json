@@ -1,0 +1,70 @@
+{
+  "state": {
+    "listening": "Escuchando…",
+    "thinking": "Pensando…",
+    "working": "Trabajando…",
+    "stopped": "Detenido",
+    "done": "Listo"
+  },
+  "error": {
+    "generic": "Algo salió mal. Inténtalo de nuevo."
+  },
+  "answer": {
+    "label": "Respuesta"
+  },
+  "confirm": {
+    "countdown": "{seconds} s",
+    "cancel": "Cancelar",
+    "approve": "Hacerlo"
+  },
+  "type": {
+    "placeholder": "Pídele algo a tu Mac",
+    "label": "Solicitud",
+    "voiceUnavailable": "La voz necesita MindsHub. Escribe tu solicitud."
+  },
+  "orb": {
+    "type": "Escribir una solicitud",
+    "closeType": "Cerrar el campo de solicitud"
+  },
+  "tray": {
+    "title": "Habla con tu Mac",
+    "listen": "Empezar a escuchar",
+    "stopListening": "Dejar de escuchar",
+    "type": "Escribir una solicitud…",
+    "stop": "Detener",
+    "settings": "Configuración del control de la computadora…"
+  },
+  "settings": {
+    "title": "Control de la computadora",
+    "beta": "Beta",
+    "switchTitle": "Habla con tu Mac",
+    "switchHelp": "Mantén {shortcut} y di lo que quieres hacer. {agent} ve tu pantalla y luego hace clic y escribe por ti. Pulsa Esc dos veces para detenerlo.",
+    "zdr": "Desactivado mientras la retención cero de datos esté activa.",
+    "zdrUnknown": "No disponible en este momento. Inténtalo de nuevo en un momento.",
+    "notOnServer": "Tu servidor de Cowork aún no ofrece el control de la computadora. Actualízalo para activarlo.",
+    "helperCrashed": "El asistente de control de la computadora se detuvo. Desactiva y activa el interruptor para reiniciarlo.",
+    "helperMissing": "Esta versión de Cowork no puede controlar tu Mac.",
+    "permission": {
+      "screen": "Grabación de pantalla",
+      "screenHelp": "Para ver tu pantalla.",
+      "accessibility": "Accesibilidad",
+      "accessibilityHelp": "Para leer la app en primer plano y hacer clic y escribir en ella.",
+      "microphone": "Micrófono",
+      "microphoneHelp": "Para escucharte mientras mantienes el atajo."
+    },
+    "granted": "Permitido",
+    "notGranted": "No permitido",
+    "openSystemSettings": "Abrir Configuración del Sistema",
+    "reopenNote": "Después de permitir la grabación de pantalla, macOS puede pedirte que salgas de MindsHub Cowork y lo vuelvas a abrir.",
+    "shortcutTitle": "Atajo para hablar",
+    "shortcutHelp": "Mantenlo para hablar y suéltalo para enviar.",
+    "shortcutToggle": "Púlsalo una vez para empezar a escuchar y otra vez para enviar.",
+    "voiceUnavailable": "La voz necesita MindsHub como proveedor de modelos; aún puedes escribir.",
+    "disclosureTitle": "Qué se envía y a quién",
+    "disclosureScreen": "El texto de la pantalla y de accesibilidad va a tu proveedor de modelos ({provider}).",
+    "disclosureMasked": "Solo mientras se ejecuta una solicitud: imágenes de tu pantalla, con los campos de contraseña tapados, y el texto de la app en primer plano.",
+    "disclosureVoice": "Tu voz va a MindsHub solo mientras mantienes el atajo, para convertirla en texto.",
+    "disclosureSafety": "Las comprobaciones de seguridad usan {decider, select, own {el modelo de decisión de tu organización} mindshub {Jev de MindsHub} other {ninguno: cada paso arriesgado te pregunta}}.",
+    "yourProvider": "tu proveedor"
+  }
+}

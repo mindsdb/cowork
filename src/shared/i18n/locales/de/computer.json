@@ -1,0 +1,70 @@
+{
+  "state": {
+    "listening": "Hört zu…",
+    "thinking": "Denkt nach…",
+    "working": "Arbeitet…",
+    "stopped": "Gestoppt",
+    "done": "Fertig"
+  },
+  "error": {
+    "generic": "Etwas ist schiefgelaufen. Versuchen Sie es erneut."
+  },
+  "answer": {
+    "label": "Antwort"
+  },
+  "confirm": {
+    "countdown": "{seconds} s",
+    "cancel": "Abbrechen",
+    "approve": "Ausführen"
+  },
+  "type": {
+    "placeholder": "Bitten Sie Ihren Mac um etwas",
+    "label": "Anfrage",
+    "voiceUnavailable": "Sprache braucht MindsHub. Tippen Sie stattdessen."
+  },
+  "orb": {
+    "type": "Anfrage tippen",
+    "closeType": "Anfragefeld schließen"
+  },
+  "tray": {
+    "title": "Mit Ihrem Mac sprechen",
+    "listen": "Zuhören starten",
+    "stopListening": "Zuhören beenden",
+    "type": "Anfrage tippen…",
+    "stop": "Stoppen",
+    "settings": "Einstellungen der Computersteuerung…"
+  },
+  "settings": {
+    "title": "Computersteuerung",
+    "beta": "Beta",
+    "switchTitle": "Mit Ihrem Mac sprechen",
+    "switchHelp": "Halten Sie {shortcut} gedrückt und sagen Sie, was erledigt werden soll. {agent} sieht Ihren Bildschirm und klickt und tippt dann für Sie. Drücken Sie zweimal Esc, um es zu stoppen.",
+    "zdr": "Deaktiviert, solange Zero Data Retention aktiviert ist.",
+    "zdrUnknown": "Gerade nicht verfügbar. Versuchen Sie es gleich noch einmal.",
+    "notOnServer": "Ihr Cowork-Server bietet die Computersteuerung noch nicht an. Aktualisieren Sie ihn, um sie einzuschalten.",
+    "helperCrashed": "Das Hilfsprogramm der Computersteuerung wurde beendet. Schalten Sie den Schalter aus und wieder ein, um es neu zu starten.",
+    "helperMissing": "Diese Cowork-Version kann Ihren Mac nicht steuern.",
+    "permission": {
+      "screen": "Bildschirmaufnahme",
+      "screenHelp": "Um Ihren Bildschirm zu sehen.",
+      "accessibility": "Bedienungshilfen",
+      "accessibilityHelp": "Um die App im Vordergrund zu lesen und darin zu klicken und zu tippen.",
+      "microphone": "Mikrofon",
+      "microphoneHelp": "Um Sie zu hören, während Sie das Tastenkürzel halten."
+    },
+    "granted": "Erlaubt",
+    "notGranted": "Nicht erlaubt",
+    "openSystemSettings": "Systemeinstellungen öffnen",
+    "reopenNote": "Nachdem Sie die Bildschirmaufnahme erlaubt haben, bittet macOS Sie möglicherweise, MindsHub Cowork zu beenden und neu zu öffnen.",
+    "shortcutTitle": "Tastenkürzel zum Sprechen",
+    "shortcutHelp": "Zum Sprechen halten, zum Senden loslassen.",
+    "shortcutToggle": "Einmal drücken, um zuzuhören, und erneut, um zu senden.",
+    "voiceUnavailable": "Sprache braucht MindsHub als Modellanbieter; Sie können weiterhin tippen.",
+    "disclosureTitle": "Was gesendet wird und an wen",
+    "disclosureScreen": "Bildschirm- und Bedienungshilfentext gehen an Ihren Modellanbieter ({provider}).",
+    "disclosureMasked": "Nur während eine Anfrage läuft: Bilder Ihres Bildschirms mit geschwärzten Passwortfeldern und der Text der App im Vordergrund.",
+    "disclosureVoice": "Ihre Stimme geht nur an MindsHub, solange Sie das Tastenkürzel halten, um sie in Text umzuwandeln.",
+    "disclosureSafety": "Sicherheitsprüfungen nutzen {decider, select, own {das Entscheidungsmodell Ihrer Organisation} mindshub {Jev von MindsHub} other {keines: Jeder riskante Schritt fragt Sie}}.",
+    "yourProvider": "Ihr Anbieter"
+  }
+}

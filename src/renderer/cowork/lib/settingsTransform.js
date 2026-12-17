@@ -76,6 +76,9 @@ export const SETTINGS_KEY_MAP = {
   memory_mode: 'memoryMode',
   episodic_memory: 'episodicMemory',
   browser_enabled: 'browserEnabled',
+  // "Talk to your Mac" (ENG-5748): off by default. Main follows it from the
+  // server's /computer/status, which the save tells it to read again.
+  computer_control_enabled: 'computerControlEnabled',
   // Whether the person approves consequential browser steps on a card (default
   // on; lib/browserPrefs.js reads anything but false as on).
   browser_approve_steps: 'browserApproveSteps',

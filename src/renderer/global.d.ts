@@ -9,6 +9,9 @@ interface AntonTronAPI {
   /** True on shells whose main process hosts the in-app browser. */
   supportsInAppBrowser?: boolean;
   browser?: import('../shared/browser-contract').InAppBrowserBridge;
+  /** True on macOS shells that ship the "Talk to your Mac" helper. */
+  supportsComputerControl?: boolean;
+  computer?: import('../shared/computer-contract').ComputerControlBridge;
   /** Main says the local server took the in-app browser's registration. */
   onBrowserRegistered?: (cb: () => void) => () => void;
   checkInstall: () => Promise<{ antonInstalled: boolean; serverDepsReady: boolean }>;

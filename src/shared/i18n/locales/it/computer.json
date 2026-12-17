@@ -1,0 +1,70 @@
+{
+  "state": {
+    "listening": "In ascolto…",
+    "thinking": "Sto pensando…",
+    "working": "Al lavoro…",
+    "stopped": "Interrotto",
+    "done": "Fatto"
+  },
+  "error": {
+    "generic": "Qualcosa è andato storto. Riprova."
+  },
+  "answer": {
+    "label": "Risposta"
+  },
+  "confirm": {
+    "countdown": "{seconds} s",
+    "cancel": "Annulla",
+    "approve": "Procedi"
+  },
+  "type": {
+    "placeholder": "Chiedi qualcosa al tuo Mac",
+    "label": "Richiesta",
+    "voiceUnavailable": "La voce richiede MindsHub. Scrivi la richiesta."
+  },
+  "orb": {
+    "type": "Scrivi una richiesta",
+    "closeType": "Chiudi il campo della richiesta"
+  },
+  "tray": {
+    "title": "Parla con il tuo Mac",
+    "listen": "Inizia ad ascoltare",
+    "stopListening": "Smetti di ascoltare",
+    "type": "Scrivi una richiesta…",
+    "stop": "Interrompi",
+    "settings": "Impostazioni del controllo del computer…"
+  },
+  "settings": {
+    "title": "Controllo del computer",
+    "beta": "Beta",
+    "switchTitle": "Parla con il tuo Mac",
+    "switchHelp": "Tieni premuto {shortcut} e di' cosa vuoi fare. {agent} vede il tuo schermo, poi fa clic e scrive per te. Premi Esc due volte per fermarlo.",
+    "zdr": "Disattivato finché è attiva la conservazione zero dei dati.",
+    "zdrUnknown": "Non disponibile al momento. Riprova tra poco.",
+    "notOnServer": "Il tuo server Cowork non offre ancora il controllo del computer. Aggiornalo per attivarlo.",
+    "helperCrashed": "L'helper del controllo del computer si è fermato. Disattiva e riattiva l'interruttore per riavviarlo.",
+    "helperMissing": "Questa versione di Cowork non può controllare il tuo Mac.",
+    "permission": {
+      "screen": "Registrazione schermo",
+      "screenHelp": "Per vedere il tuo schermo.",
+      "accessibility": "Accessibilità",
+      "accessibilityHelp": "Per leggere l'app in primo piano, e fare clic e scrivere al suo interno.",
+      "microphone": "Microfono",
+      "microphoneHelp": "Per sentirti mentre tieni premuta la scorciatoia."
+    },
+    "granted": "Consentito",
+    "notGranted": "Non consentito",
+    "openSystemSettings": "Apri Impostazioni di Sistema",
+    "reopenNote": "Dopo aver consentito la registrazione dello schermo, macOS potrebbe chiederti di chiudere e riaprire MindsHub Cowork.",
+    "shortcutTitle": "Scorciatoia per parlare",
+    "shortcutHelp": "Tienila premuta per parlare, rilasciala per inviare.",
+    "shortcutToggle": "Premila una volta per iniziare ad ascoltare e di nuovo per inviare.",
+    "voiceUnavailable": "La voce richiede MindsHub come fornitore di modelli; puoi comunque scrivere.",
+    "disclosureTitle": "Cosa viene inviato e a chi",
+    "disclosureScreen": "Il testo dello schermo e dell'accessibilità va al tuo fornitore di modelli ({provider}).",
+    "disclosureMasked": "Solo mentre è in corso una richiesta: immagini del tuo schermo, con i campi password oscurati, e il testo dell'app in primo piano.",
+    "disclosureVoice": "La tua voce va a MindsHub solo mentre tieni premuta la scorciatoia, per trasformarla in testo.",
+    "disclosureSafety": "I controlli di sicurezza usano {decider, select, own {il modello decisionale della tua organizzazione} mindshub {Jev di MindsHub} other {nessuno: ogni passaggio rischioso ti chiede conferma}}.",
+    "yourProvider": "il tuo fornitore"
+  }
+}

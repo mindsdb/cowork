@@ -1,0 +1,90 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+const desktop = {
+  supported: true, enabled: true, helper: 'ready', shortcut: 'ctrl+space', talk: 'hotkey', registered: true, reason: null,
+  permissions: { screen: true, accessibility: false, microphone: true },
+};
+
+vi.mock('../../../platform/host', () => ({
+  host: {
+    supportsComputerControl: true,
+    computerControl: {
+      getStatus: vi.fn(async () => desktop),
+      onStatus: vi.fn(() => () => {}),
+      openPrivacy: vi.fn(async () => {}),
+      requestPermission: vi.fn(async () => desktop),
+      setShortcut: vi.fn(async (shortcut) => ({ ...desktop, shortcut })),
+    },
+  },
+}));
+vi.mock('../../api', () => ({ fetchComputerStatus: vi.fn() }));
+
+import ComputerSettingsSection from './ComputerSettingsSection';
+import { host } from '../../../platform/host';
+import { fetchComputerStatus } from '../../api';
+
+beforeEach(() => {
+  vi.mocked(fetchComputerStatus).mockResolvedValue({ available: true, enabled: true, reason: null, decisions_model: 'mindshub', voice_available: true });
+  vi.mocked(host.computerControl.openPrivacy).mockClear();
+  vi.mocked(host.computerControl.requestPermission).mockClear();
+});
+
+const onSettings = { computerControlEnabled: true, planningProvider: 'minds_cloud' };
+
+describe('Settings > Computer control', () => {
+  it('is off by default, and turning it on sets computer_control_enabled', async () => {
+    const setSetting = vi.fn();
+    render(<ComputerSettingsSection settings={{}} setSetting={setSetting} providerName="MindsHub" />);
+    const toggle = screen.getByRole('switch', { name: 'Talk to your Mac' });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByText('Screen Recording')).not.toBeInTheDocument();
+    await userEvent.click(toggle);
+    expect(setSetting).toHaveBeenCalledWith('computerControlEnabled', true);
+  });
+
+  it('lists each permission with its state and a link to System Settings', async () => {
+    render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} providerName="MindsHub" />);
+    expect(await screen.findAllByText('Allowed')).toHaveLength(2);
+    expect(screen.getByText('Not allowed')).toBeInTheDocument();
+    expect(screen.getByText('Screen Recording')).toBeInTheDocument();
+    expect(screen.getByText('Accessibility')).toBeInTheDocument();
+    expect(screen.getByText('Microphone')).toBeInTheDocument();
+    expect(screen.getByText(/macOS may ask you to quit and reopen/)).toBeInTheDocument();
+    const links = screen.getAllByRole('button', { name: 'Open System Settings' });
+    expect(links).toHaveLength(3);
+    await userEvent.click(links[1]);
+    expect(host.computerControl.requestPermission).toHaveBeenCalledWith('accessibility');
+    expect(host.computerControl.openPrivacy).toHaveBeenCalledWith('accessibility');
+  });
+
+  it('says what is sent and to whom, with the provider and the safety checks', async () => {
+    render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} providerName="Anthropic" />);
+    expect(screen.getByText('What is sent and to whom')).toBeInTheDocument();
+    expect(screen.getByText('Screen and accessibility text go to your model provider (Anthropic).')).toBeInTheDocument();
+    expect(await screen.findByText("Safety checks use MindsHub's Jev.")).toBeInTheDocument();
+    expect(screen.getByText(/password fields blacked out/)).toBeInTheDocument();
+  });
+
+  it('says every risky step asks when there is no decision model', async () => {
+    vi.mocked(fetchComputerStatus).mockResolvedValue({ decisions_model: null, voice_available: false, voice_reason: 'provider_unsupported' });
+    render(<ComputerSettingsSection settings={{ ...onSettings, planningProvider: 'anthropic' }} setSetting={vi.fn()} providerName="Anthropic" />);
+    expect(await screen.findByText('Safety checks use none: every risky step asks you.')).toBeInTheDocument();
+    expect(screen.getByText('Voice needs MindsHub as your model provider; you can still type.')).toBeInTheDocument();
+  });
+
+  it('is off and locked under zero data retention', () => {
+    render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} zdr />);
+    const toggle = screen.getByRole('switch', { name: 'Talk to your Mac' });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(toggle).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByText('Off while zero data retention is on.')).toBeInTheDocument();
+    expect(screen.queryByText('Screen Recording')).not.toBeInTheDocument();
+  });
+
+  it('shows the talk shortcut', async () => {
+    render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} />);
+    expect(await screen.findByRole('combobox', { name: 'Talk shortcut' })).toHaveTextContent('⌃ Space');
+  });
+});

@@ -4217,6 +4217,13 @@ function AppCore() {
     setSettingsOpen(true);
   };
 
+  // The "Talk to your Mac" menu-bar item's Settings: the Agent page, where its group lives.
+  useEffect(() => host.computerControl.onOpenSettings(() => {
+    setSettingsOpenedFrom('other');
+    setSettingsSection('agent');
+    setSettingsOpen(true);
+  }), []);
+
   // A link into Settings (?settings=appearance&section=branding, captured in
   // web-main.tsx before login): open that page once, scrolled to that part.
   const [appearanceAnchor, setAppearanceAnchor] = useState(null);
