@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Terminal } from '@xterm/headless';
 import {
-  SCREEN_TERMINAL_OPTIONS, snapshotOf, type ScreenMessagePart, type ScreenSnapshot,
+  SCREEN_TERMINAL_OPTIONS, findInputBox, snapshotOf, type ScreenMessagePart, type ScreenSnapshot,
 } from '../../src/main/factory/claude-screen';
 import type { EditorMode } from '../../src/main/factory/redirects';
 import type { TrayScreenTurn } from '../../src/shared/factory-contract';
@@ -410,4 +410,77 @@ export function tallBoxScreen(lines: readonly string[], cols = 40): ScreenSnapsh
       [{ text: '─'.repeat(cols), dim: false }], [{ text: '  ? for shortcuts', dim: true }],
     ],
   };
+}
+
+/* Claude Code 2.1.348's warning that CLAUDE_CONFIG_DIR is set, up to the
+   config folder's path. A MindsHub tab sets CLAUDE_CONFIG_DIR, and so can
+   the user for a tab outside MindsHub, so its footer shows the warning over
+   the mode line. */
+export const CONFIG_DIR_WORDS = '⚠ ~/.claude/CLAUDE.md and ~/.claude/rules no longer load here because CLAUDE_CONFIG_DIR is set · to keep using CLAUDE.md, add @~/.claude/CLAUDE.md to';
+/* Config folders Cowork launches a MindsHub tab with, as Claude Code prints
+   them under the home folder: a MindsHub project's folder in a named dev
+   run's Cowork home and in a release's. */
+export const DEV_RUN_FOLDER = '~/.cowork-factory-test/claude-mindshub/00000000-0000-4000-8000-000000000000';
+export const RELEASE_FOLDER = '~/.cowork/claude-mindshub/00000000-0000-4000-8000-000000000000';
+
+export function configDirWarning(folder: string, words = CONFIG_DIR_WORDS): string {
+  return `${words} ${folder}/CLAUDE.md`;
+}
+
+/* The warning's rows as Claude Code 2.1.348 wraps them at `cols` columns,
+   which reproduces the rows a named dev run's MindsHub tab drew
+   (claude-screen.test.ts's CONFIG_DIR_WARNING_DRAWN): wrap-ansi's word wrap
+   with hard cuts and no trim, four columns under the width, then each row
+   indented two blanks with its edge blanks dropped. A word after a full
+   row starts its row after a blank, so a word longer than a row cut there
+   fills one column less of it. A word longer than a row starts on the row
+   it follows unless starting on the next row saves a cut. */
+export function warningRows(text: string, cols: number): string[] {
+  const width = cols - 4;
+  const rows: string[] = [];
+  let row = '';
+  for (const [index, word] of text.split(' ').entries()) {
+    if (index > 0) {
+      if (row.length >= width) {
+        rows.push(row);
+        row = '';
+      }
+      row += ' ';
+    }
+    if (word.length > width) {
+      const cutsFromHere = 1 + Math.floor((word.length - (width - row.length) - 1) / width);
+      const cutsFromNext = Math.floor((word.length - 1) / width);
+      if (cutsFromNext < cutsFromHere) {
+        rows.push(row);
+        row = '';
+      }
+      let rest = word;
+      while (row.length + rest.length > width) {
+        const cut = width - row.length;
+        rows.push(row + rest.slice(0, cut));
+        rest = rest.slice(cut);
+        row = '';
+      }
+      row += rest;
+    } else {
+      if (row.length + word.length > width) {
+        rows.push(row);
+        row = '';
+      }
+      row += word;
+    }
+  }
+  rows.push(row);
+  return rows.map((each) => `  ${each.trim()}`);
+}
+
+/* A recorded screen with `rows` drawn under the box: right under its
+   bottom rule, over the rows there, or after the last row of text. */
+export function withRowsUnderBox(screen: ScreenSnapshot, rows: readonly string[], at: 'over' | 'after'): ScreenSnapshot {
+  const texts = screen.rows.map((row) => row.map((run) => run.text).join('').trimEnd());
+  const { bottom } = findInputBox(texts, screen.cols)!;
+  let last = texts.length - 1;
+  while (last > bottom && texts[last] === '') last -= 1;
+  const y = at === 'over' ? bottom + 1 : last + 1;
+  return { cols: screen.cols, rows: [...screen.rows.slice(0, y), ...rows.map((text) => [{ text, dim: false }]), ...screen.rows.slice(y)] };
 }

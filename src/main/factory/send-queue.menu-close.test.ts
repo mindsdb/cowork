@@ -3,18 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../server-process', () => ({ getServerOrigin: () => 'http://127.0.0.1:26866' }));
 
 import { ASK_OVER_TEXT_WORDS, askOverTextScreen, fixtureScreen, inputScreen } from '../../../tests/helpers/claudeScreens';
-import { FACTORY_TRAY_NOTES_PATH, type HostedTraySendAnswer, type SendRecordWrite } from '../../shared/factory-contract';
-import type { ScreenRead, ScreenSnapshot } from './claude-screen';
+import { SESSION, createRig, typedWithin, type Rig } from '../../../tests/helpers/sendQueueRig';
 import type { ClaudeHookSeen } from './cowork-hook';
-import type { SidecarTarget } from './launch-client';
-import type { InputHold, TypingTerminal } from './launcher';
-import { createRedirectCounter, type RedirectCounter, type SendContext } from './redirects';
-import {
-  createSendQueue, SEND_QUEUE_INPUT_RECHECK_MS, SEND_QUEUE_POLL_MS, type RecordAnswer, type SendQueue, type SendQueueClock,
-  type SendQueueSidecar, type SidecarAnswer,
-} from './send-queue';
-import type { TypingClock } from './terminal-typing';
-import { createTrayTyping, createTypingTurns } from './tray-send';
+import { SEND_QUEUE_INPUT_RECHECK_MS, SEND_QUEUE_POLL_MS } from './send-queue';
 
 /*
  * A Chat message queued while a menu shows in the writer's tab, through the
@@ -25,188 +16,22 @@ import { createTrayTyping, createTypingTurns } from './tray-send';
  * few of the queue's checks.
  */
 
-const SESSION = '3b2f6a9e-1c44-4d5e-9e8a-000000000001';
-const TARGET: SidecarTarget = { origin: 'http://127.0.0.1:47311', headers: { Authorization: 'Bearer b-1' }, generation: 'gen-1' };
-const ENTERED = '2026-12-16T15:00:01.000Z';
-const START = Date.parse('2026-12-16T15:00:00.000Z');
-const RECORD_ID = `rec_${'1'.padStart(32, '0')}`;
 const TEXT = 'hand off without a draft PR';
 const DOWN = '\x1b[B';
 const DENIED: Partial<ClaudeHookSeen> = { source: 'user', reason: 'permission_denied', via: 'terminal' };
 
-function hook(event: string, more: Partial<ClaudeHookSeen> = {}): ClaudeHookSeen {
-  return {
-    event, notificationType: null, source: null, reason: null, via: null, toolName: null, toolUseId: null, toolCall: null, agentId: null,
-    startedAt: 0, promptHead: null, ...more,
-  };
-}
-
-function json(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-}
-
-function answered<T>(value: T): SidecarAnswer<T> {
-  return { kind: 'answered', value, target: TARGET };
-}
-
-/* The writer's tab: its prompt log and tool marks are the real counter's,
-   and its screen shows `shown` until Cowork's first write, then what
-   `drawn` draws from Cowork's writes, or Cowork's words in an empty box. */
-class MenuTab implements TypingTerminal {
-  readonly harness = 'claude_code' as const;
-  readonly written: string[] = [];
-  shown: ScreenSnapshot;
-  drawn: ((written: readonly string[]) => ScreenSnapshot) | null = null;
-  constructor(private readonly counter: RedirectCounter, first: ScreenSnapshot) {
-    this.shown = first;
-  }
-  async write(data: string) { this.written.push(data); return { writtenAt: ENTERED } as const; }
-  async screen(): Promise<ScreenRead> {
-    if (this.written.length === 0) return { kind: 'read', screen: this.shown };
-    return { kind: 'read', screen: this.drawn ? this.drawn(this.written) : inputScreen(this.written.filter((data) => data !== '\r').join('')) };
-  }
-  promptInput(context: SendContext) { return this.counter.promptInput(SESSION, { ...context, permissionMode: null }); }
-  keyAgeMs() { return this.counter.keyAgeMs(SESSION); }
-  watchTakeBack() { return () => {}; }
-  watchRestore() { return () => {}; }
-  submitHeld() { return this.counter.submitHeld(SESSION); }
-  async editorMode() { return 'normal' as const; }
-  running() { return true; }
-  inputMark() { return this.counter.inputMark(); }
-  typedSince(mark: number) { return this.counter.keysSince(SESSION, mark); }
-  stoppedSince(mark: number) { return this.counter.stopKeysSince(SESSION, mark); }
-  userKeysSince(mark: number) { return this.counter.userKeysSince(SESSION, mark); }
-  toolPending() { return this.counter.toolPending(SESSION); }
-  async inputHold(): Promise<InputHold | null> { return null; }
-}
-
-/* Lets the queue's promise chains run. */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 30; i += 1) await new Promise((resolve) => { setImmediate(resolve); });
-}
-
-/* The send queue's clock, whose timers run only as the test moves it on. */
-class ManualClock implements SendQueueClock {
-  at = START;
-  private timers: Array<{ readonly at: number; readonly run: () => void }> = [];
-  readonly now = () => this.at;
-  readonly wall = () => new Date(this.at);
-  readonly after = (ms: number, run: () => void) => {
-    const timer = { at: this.at + ms, run };
-    this.timers.push(timer);
-    return () => { this.timers = this.timers.filter((pending) => pending !== timer); };
-  };
-  async advance(ms: number): Promise<void> {
-    const end = this.at + ms;
-    await settle();
-    for (;;) {
-      const next = this.timers.filter((timer) => timer.at <= end).sort((a, b) => a.at - b.at)[0];
-      if (!next) break;
-      this.at = next.at;
-      this.timers = this.timers.filter((timer) => timer !== next);
-      next.run();
-      await settle();
-    }
-    this.at = end;
-    await settle();
-  }
-}
-
-/* The sidecar answers every release and record write `to_type` with the
-   writer idle, after a question the writer asked. */
-class IdleSidecar implements SendQueueSidecar {
-  private record(state: RecordAnswer['state']): RecordAnswer {
-    return {
-      state, reason: null, agentName: 'build-7', text: null, delivered: 'to_type', harness: 'claude_code', writerState: 'idle',
-      askedSincePrompt: true, recentPrompts: [],
-    };
-  }
-  async release() {
-    const answer: HostedTraySendAnswer = {
-      send_id: 'ts_1', session_id: SESSION, agent_name: 'build-7', harness: 'claude_code', delivered: 'to_type', reason: null,
-      writer_state: 'idle', parts: [], inline: true, asked_since_prompt: true, recent_prompts: [],
-    };
-    return answered(answer);
-  }
-  async deliver() { return answered('returned' as const); }
-  async editNotes() { return answered('queued' as const); }
-  async writeRecord(_id: string, body: SendRecordWrite) { return answered(this.record(body.state === 'queued' ? 'queued' : body.state)); }
-  async takeRecord() { return answered('removed' as const); }
-  async resolveRecord() { return answered('resolved' as const); }
-  async recordWords() { return answered(null); }
-  async queuedSends() { return answered({ traySends: [], records: [], returned: [] }); }
-}
-
-interface Rig {
-  readonly tab: MenuTab;
-  readonly counter: RedirectCounter;
-  readonly queue: SendQueue;
-  readonly clock: ManualClock;
-  /* A key the user pressed in the tab now. */
-  key(data: string): Promise<void>;
-  /* A hook the writer's Claude Code ran now. */
-  hook(event: string, more?: Partial<ClaudeHookSeen>): void;
-  held(): string;
-}
-
+/* The rig (tests/helpers/sendQueueRig.ts) with the tab showing the
+   recorded state `first`, after its writer's start. */
 async function rig(first: string): Promise<Rig> {
-  const clock = new ManualClock();
-  const counter = createRedirectCounter({
-    fetch: async () => json(200, { recorded: true }), origin: () => 'http://127.0.0.1:26866', headers: () => ({ Authorization: 'Bearer s' }),
-    now: () => new Date(clock.at), timeoutMs: 1_000,
-  });
-  const tab = new MenuTab(counter, (await fixtureScreen(first)).screen);
-  const sidecar = new IdleSidecar();
-  let queue: SendQueue | null = null;
-  const typingClock: TypingClock = { now: () => clock.at, sleep: async (ms) => { clock.at += ms; } };
-  const typing = createTrayTyping({
-    fetch: (async (input: RequestInfo | URL) => (new URL(String(input)).pathname === FACTORY_TRAY_NOTES_PATH
-      ? json(200, { notes: [], writer: { session_id: SESSION, agent_name: 'build-7', harness: 'claude_code' }, returned: null })
-      : json(404, {}))) as typeof fetch,
-    sidecar: () => TARGET,
-    terminal: () => tab,
-    readAgent: async () => null,
-    typingTurns: createTypingTurns(),
-    clock: typingClock,
-    wallClock: () => new Date(ENTERED),
-    queue: {
-      waiting: (sessionId) => queue!.waiting(sessionId),
-      fence: () => queue!.fence(),
-      join: (send, since) => queue!.join(send, since),
-    },
-  });
-  queue = createSendQueue({
-    sidecar, storeSidecar: () => sidecar, typing, terminal: () => tab, resumable: () => false, readAgent: async () => null, clock,
-    scope: () => 'account:org', newRecordId: () => RECORD_ID, newAttemptId: () => `ra_${'1'.padStart(32, '0')}`, push: () => {},
-  });
-  counter.claudeHook(SESSION, hook('SessionStart', { source: 'startup' }));
-  const made = queue;
-  return {
-    tab, counter, queue: made, clock,
-    key: async (data) => { await counter.input(SESSION, data, { typedByCowork: false }); },
-    hook: (event, more = {}) => { counter.claudeHook(SESSION, hook(event, more)); },
-    held: () => {
-      const item = made.snapshot().queues.flatMap((items) => items.items)[0];
-      return item ? `held:${item.reason}` : 'left';
-    },
-  };
+  const made = createRig((await fixtureScreen(first)).screen);
+  made.hook('SessionStart', { source: 'startup' });
+  return made;
 }
 
 /* Queues the Chat message while the menu shows, and checks it waits. */
 async function queueWhileOpen(r: Rig): Promise<void> {
   const outcome = await r.queue.type({ sessionId: SESSION, box: 'dock', text: TEXT });
   expect(outcome).toMatchObject({ kind: 'queued', reason: 'input_not_clear' });
-}
-
-/* Moves the queue's clock on until the message types, and answers how long
-   that took, or null once `within` passed with nothing typed. */
-async function typedWithin(r: Rig, within: number): Promise<number | null> {
-  const from = r.clock.at;
-  while (r.clock.at - from < within) {
-    await r.clock.advance(SEND_QUEUE_POLL_MS / 4);
-    if (r.tab.written.includes('\r')) return r.clock.at - from;
-  }
-  return null;
 }
 
 describe('a Chat message queued while a menu shows in the tab', () => {
