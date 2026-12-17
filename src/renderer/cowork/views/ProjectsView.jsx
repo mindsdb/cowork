@@ -1077,6 +1077,7 @@ export default function ProjectsView({
           uploads, then notifies the parent so the projects list
           refetches and the new project appears in the grid. */}
       <NewProjectModal
+        from="projects_page"
         open={creating}
         onClose={() => setCreating(false)}
         onCreated={(result) => {

@@ -11,6 +11,8 @@ export interface ModelSelectOption {
   /** A spent budget closes the row; no credits action attaches. */
   budgetReached?: boolean;
   title?: string;
+  /** Explains the row: an info icon after the label, with this as its tooltip. */
+  info?: string;
   tag?: string;
   maker?: string;
   provider?: string;

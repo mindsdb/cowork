@@ -8,6 +8,7 @@ import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
 import { Field, Input } from '../../components/ui';
 import { signOutOfBrowserSites, testDecisionModel } from '../../api';
+import { trackSettingsChanged } from '../../lib/analytics';
 import { hasDecisionsModel, readBrowseStatus } from '../../lib/browseStatus';
 import { llmViaMindsHub } from '../../lib/voice/voicePrefs';
 import { host, onInAppBrowserRegistered } from '../../../platform/host';
@@ -218,7 +219,8 @@ export default function BrowserSettingsSection({ settings, setSetting, agentLabe
 
   const saveUsageEvents = async (on) => {
     setUsageEvents(on);
-    if (!(await host.setUsageEventsPref(on).catch(() => false))) setUsageEvents(!on);
+    if (await host.setUsageEventsPref(on).catch(() => false)) trackSettingsChanged('agent', ['usageEvents']);
+    else setUsageEvents(!on);
   };
 
   const signOutRow = (

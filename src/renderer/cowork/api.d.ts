@@ -436,6 +436,8 @@ export interface RecommendedModels {
    * that a bucket lists anyway.
    */
   imageModels?: string[];
+  /** MindsHub's router models (`kind: "router"`, e.g. Auto) the caller can use; any chat role, never Code or Claude Code. */
+  routerModels?: string[];
   /** The catalog's `default_for: ["image"]` model, when it declares one. */
   imageModelDefault?: string;
   [key: string]: unknown;

@@ -1640,11 +1640,34 @@
     },
     "deny": "Ablehnen",
     "alwaysAllow": "Immer erlauben",
-    "alwaysAllowTooltip": "Jetzt erlauben, ebenso ähnliche Befehle für den Rest dieser Aufgabe",
+    "alwaysAllowTooltip": "Jetzt erlauben, ebenso die unten genannten Befehle für den Rest dieser Aufgabe",
     "label": "Genehmigung erforderlich",
     "kind": "Genehmigung",
     "allowOnce": "Einmal erlauben",
-    "fallbackQuestion": "Der Agent benötigt eine Genehmigung"
+    "fallbackQuestion": "Der Agent benötigt eine Genehmigung",
+    "alwaysAllowKeeps": "Für den Rest dieser Aufgabe erlaubt „Immer erlauben“ jeden Befehl, der so beginnt:",
+    "confirm": "Zum Erlauben erneut klicken",
+    "warnings": {
+      "any_code": "Damit kann der Agent beliebigen Code ausführen, nicht nur diesen Befehl.",
+      "editable_scripts": "Damit laufen Skripte, die der Agent bearbeiten kann, also kann er darüber beliebigen Code ausführen."
+    },
+    "grant": {
+      "files": "Zulassen schreibt diese Dateien:",
+      "change": {
+        "add": "Erstellen",
+        "update": "Bearbeiten",
+        "delete": "Löschen"
+      },
+      "writeRoot": "Codex bittet außerdem darum, für den Rest der Aufgabe überall in diesem Ordner schreiben zu dürfen:",
+      "paths": "Zulassen gibt dem Agenten diesen Zugriff für diesen Durchgang:",
+      "access": {
+        "read": "Lesen",
+        "write": "Schreiben",
+        "deny": "Kein Zugriff"
+      },
+      "network": "Netzwerkzugriff",
+      "other": "Außerdem gewährt es Folgendes, so wie Codex es gesendet hat:"
+    }
   },
   "promptReferences": {
     "desktopOnly": "Lokale Dateianhänge sind in der Desktop-App verfügbar.",

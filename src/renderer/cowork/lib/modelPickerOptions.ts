@@ -1,4 +1,7 @@
-import { MODEL_ROUTER_ID, isModelLocked, isModelZdrRestricted, latestAliasIds, orderByFamily, unavailableModelFields } from './modelCatalog';
+import {
+  MODEL_ROUTER_ID, isModelLocked, isModelZdrRestricted, isRouterModel, latestAliasIds, orderByFamily,
+  routerModelFields, routerModelsFirst, unavailableModelFields,
+} from './modelCatalog';
 import type { CoveringTier, ModelDisabledReason } from './modelCatalog';
 import { effortLabel, effortLevelsFor, resolveEffort } from '../code/reasoning';
 import { offersBilling } from './billingLinks';
@@ -12,6 +15,8 @@ export interface ModelPickerSource {
 
 export interface ModelPickerMeta {
   modelProviders?: Record<string, string>;
+  /** Router model ids (MindsHub's `auto`); absent on older servers. */
+  routerModels?: string[];
   modelFamilies?: Record<string, string>;
   modelEnabled?: Record<string, boolean>;
   /** Why MindsHub lists a model as unavailable, id → reason. Only rows with
@@ -65,6 +70,12 @@ export interface ModelPickerOption {
   coveredByTier?: CoveringTier;
   /** Row tooltip. */
   title?: string;
+  /** The row's accessible description. */
+  description?: string;
+  /** Explains the row: an info icon after the label, with this as its tooltip. */
+  info?: string;
+  /** Icon identity, over inference from the id and label. */
+  maker?: string;
   /** What the row stands for right now (Model Router: the model it will run):
       shown on the closed pill in place of the label, and beside it on the row. */
   detail?: string;
@@ -97,12 +108,14 @@ export function buildModelPickerOptions(
 ): ModelPickerOption[] {
   const {
     modelProviders = {}, modelFamilies = {}, modelEnabled = {}, modelDisabledReasons = {},
-    modelCoveredByTier = {},
+    modelCoveredByTier = {}, routerModels,
   } = modelMeta || {};
+  const routerMeta = { routerModels, modelProviders };
   const list = (models || []).filter(Boolean);
   const ids = list.map((model) => model.id);
   const byId = new Map(list.map((model) => [model.id, model]));
-  const ordered = orderByFamily(ids, modelFamilies)
+  // A router model leads, so it lists first in the MindsHub section.
+  const ordered = routerModelsFirst(orderByFamily(ids, modelFamilies), routerMeta)
     .map((id: string) => byId.get(id))
     .filter((model: ModelPickerSource | undefined): model is ModelPickerSource => Boolean(model));
   const latest = latestAliasIds(ids, modelFamilies);
@@ -121,8 +134,19 @@ export function buildModelPickerOptions(
       ...(modelCoveredByTier?.[model.id] ? { coveredByTier: modelCoveredByTier[model.id] } : {}),
       ...(latest.has(model.id) ? { note: 'latest' } : {}),
       ...(modelProviders[model.id] ? { provider: modelProviders[model.id] } : {}),
+      ...(isRouterModel(model.id, routerMeta) ? routerModelFields() : {}),
     };
   });
+}
+
+/** Router rows and the rest, so callers can put Model Router after Auto. */
+export function splitRouterOptions<T extends { value: string }>(
+  options: T[],
+  modelMeta: ModelPickerMeta = {},
+): [T[], T[]] {
+  const meta = { routerModels: modelMeta?.routerModels, modelProviders: modelMeta?.modelProviders };
+  const routers = options.filter((option) => isRouterModel(option.value, meta));
+  return [routers, options.filter((option) => !routers.includes(option))];
 }
 
 /**
@@ -186,14 +210,16 @@ export function sendableModelPick(
 
 /* The chat model the server falls back to: the first one the availability
    map marks enabled, in the map's order (the gateway's ranking). Only chat
-   models count; the map also carries image models. */
+   models count; the map also carries image models. Router models never
+   serve as a fallback, so they're skipped. */
 function firstRunnableModel(
   list: ModelPickerSource[],
-  modelEnabled: Record<string, boolean> = {},
+  modelMeta: ModelPickerMeta = {},
 ): ModelPickerSource | null {
   const byId = new Map(list.map((model) => [model.id, model]));
-  for (const [id, enabled] of Object.entries(modelEnabled || {})) {
-    if (enabled === true && byId.has(id)) return byId.get(id) as ModelPickerSource;
+  const routerMeta = { routerModels: modelMeta.routerModels, modelProviders: modelMeta.modelProviders };
+  for (const [id, enabled] of Object.entries(modelMeta.modelEnabled || {})) {
+    if (enabled === true && byId.has(id) && !isRouterModel(id, routerMeta)) return byId.get(id) as ModelPickerSource;
   }
   return null;
 }
@@ -232,7 +258,7 @@ function routerRun(models: ModelPickerSource[] = [], modelMeta: ModelPickerMeta 
   // The server doesn't refuse a Model Router send on a model that can't run:
   // it answers with the first model in the availability map that can
   // (cowork-server `_resolved_model`, wallet_aware).
-  return { id, name, lock, fallback: lock.tag ? firstRunnableModel(list, enabledMap) : null };
+  return { id, name, lock, fallback: lock.tag ? firstRunnableModel(list, modelMeta) : null };
 }
 
 /**

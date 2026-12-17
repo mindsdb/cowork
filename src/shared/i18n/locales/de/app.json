@@ -233,6 +233,12 @@
       "reopen": "Beenden Sie {product} vollständig und öffnen Sie es erneut, damit das passende Backend installiert und gestartet werden kann.",
       "rerun": "Wenn das Update nicht abgeschlossen wird, führen Sie das neueste Installationsprogramm erneut aus."
     },
+    "dataStore": {
+      "headline": "Cowork konnte Ihre lokalen Daten nicht öffnen.",
+      "unstamped": "Die Daten auf diesem Computer haben keinen Versionseintrag, daher kann Cowork nicht feststellen, welche Aktualisierungen sie benötigen. Es wurde nichts geändert.",
+      "newer": "Eine neuere Version von Cowork hat die Daten auf diesem Computer geschrieben. Aktualisieren Sie Cowork, um sie zu öffnen.",
+      "migrationFailed": "Eine Aktualisierung der Daten auf diesem Computer ist fehlgeschlagen, und Cowork hat sie rückgängig gemacht."
+    },
     "notRunning": {
       "headline": "Das Backend läuft nicht.",
       "startBelow": "Starten Sie es unten."
@@ -247,6 +253,33 @@
       "incompatible": "Das Backend hat normal geantwortet, ist aber eine ältere, inkompatible Version; möglicherweise gibt es kein Fehlerprotokoll.",
       "credentialClear": "Das Backend wurde gestoppt, bevor es den Grund ausgegeben hat, daher gibt es kein Protokoll zum Senden.",
       "default": "Es wurde noch kein Protokoll erfasst, daher gibt es nichts zu senden."
+    }
+  },
+  "dataStore": {
+    "heading": "Das können Sie tun",
+    "file": "Datendatei",
+    "fileUnknown": "Diese App-Version meldet den Speicherort der Datei nicht. Es ist die Datei cowork.db im Cowork-Datenordner auf diesem Computer.",
+    "startFreshNote": "Sichern und neu beginnen: Ihre aktuelle Datendatei bleibt unter einem neuen Namen auf dem Datenträger, und Cowork startet mit leeren lokalen Daten.",
+    "upgradeNote": "Diese Daten aktualisieren: Cowork aktualisiert Ihre aktuelle Datendatei an Ort und Stelle. Wenn die Aktualisierung fehlschlägt, stellt Cowork die Datei wieder her.",
+    "noActions": "Diese App-Version kann das von hier aus nicht beheben. Installieren Sie die neueste Cowork-App und öffnen Sie sie erneut.",
+    "actions": {
+      "startFresh": "Sichern und neu beginnen",
+      "startingFresh": "Wird gesichert…",
+      "upgrade": "Diese Daten aktualisieren",
+      "upgrading": "Wird aktualisiert…",
+      "quit": "Beenden"
+    },
+    "error": {
+      "notApplicable": "Der letzte Start ist nicht an Ihren lokalen Daten gescheitert, daher wurde nichts geändert.",
+      "serverActive": "Das Backend läuft oder startet gerade, daher wurde nichts geändert.",
+      "storeMissing": "Cowork konnte die Datendatei nicht finden, daher wurde nichts geändert.",
+      "unsafeFile": "Die Datendatei oder eine Datei daneben ist eine Verknüpfung, ein Ordner oder die Datei eines anderen Benutzers. Es wurde nichts geändert.",
+      "targetExists": "Eine Datei trägt bereits den Namen der Sicherung, daher wurde nichts geändert. Versuchen Sie es gleich noch einmal.",
+      "moveFailed": "Cowork konnte die Datendatei nicht beiseitelegen, daher wurde nichts geändert.",
+      "moveIncomplete": "Cowork hat einige der Datendateien umbenannt und konnte sie nicht zurückbenennen. Prüfen Sie den Datenordner, bevor Sie es erneut versuchen.",
+      "startFailed": "Ihre Datendatei heißt jetzt {file}, aber das Backend ist trotzdem nicht gestartet.",
+      "upgradeFailed": "Die Aktualisierung wurde nicht abgeschlossen, und das Backend ist nicht gestartet.",
+      "unexpected": "Etwas ist schiefgegangen, und Cowork kann nicht feststellen, ob etwas geändert wurde."
     }
   },
   "restartConfirm": {

@@ -2883,3 +2883,91 @@ describe('offers of the desktop app on the web', () => {
     });
   });
 });
+
+describe("Cowork's own screens", () => {
+  const sentNames = (fetchMock) => fetchMock.mock.calls.filter((c) => c[1]?.body).map((c) => JSON.parse(c[1].body).event);
+
+  it('sends each screen opening once per launch, and nothing for other routes', async () => {
+    const fetchMock = mockFetch();
+    const { trackViewOpened, trackTaskOpened } = await importAnalytics();
+    for (const route of ['projects', 'projects', 'scheduled', 'artifacts', 'artifacts', 'home', 'task', 'channels']) trackViewOpened(route);
+    trackTaskOpened('sidebar');
+    await sentEvent(fetchMock, 'task_opened');
+    await sentEvent(fetchMock, 'artifacts_view_opened');
+    const names = sentNames(fetchMock);
+    expect(names.filter((e) => e === 'projects_view_opened')).toHaveLength(1);
+    expect(names.filter((e) => e === 'scheduled_view_opened')).toHaveLength(1);
+    expect(names.filter((e) => e === 'artifacts_view_opened')).toHaveLength(1);
+    expect(names.filter((e) => e.endsWith('_view_opened'))).toHaveLength(3);
+  });
+
+  it("counts one scheduled task's page as Scheduled, once with the list", async () => {
+    const fetchMock = mockFetch();
+    const { trackViewOpened } = await importAnalytics();
+    trackViewOpened('schedule-detail');
+    await sentEvent(fetchMock, 'scheduled_view_opened');
+    for (const route of ['scheduled', 'schedule-detail', 'projects']) trackViewOpened(route);
+    await sentEvent(fetchMock, 'projects_view_opened');
+    expect(sentNames(fetchMock).filter((e) => e === 'scheduled_view_opened')).toHaveLength(1);
+  });
+
+  it('counts a screen again for the next account after an account switch', async () => {
+    const fetchMock = mockFetch();
+    const { trackViewOpened, resetDeviceIdentity } = await importAnalytics();
+    trackViewOpened('projects');
+    await sentEvent(fetchMock, 'projects_view_opened');
+    resetDeviceIdentity();
+    trackViewOpened('projects');
+    await vi.waitFor(() => expect(sentNames(fetchMock).filter((e) => e === 'projects_view_opened')).toHaveLength(2));
+  });
+
+  it('project_created carries where it started and counts, never the name', async () => {
+    const fetchMock = mockFetch();
+    const { trackProjectCreated } = await importAnalytics();
+    trackProjectCreated({ from: 'projects_page', fileCount: 3, hasInstructions: true, ownFolder: false, name: 'Secret plan' });
+    const { properties } = await sentEvent(fetchMock, 'project_created');
+    expect(properties).toMatchObject({ from: 'projects_page', file_count: 3, has_instructions: true, own_folder: false });
+    expect(JSON.stringify(properties)).not.toContain('Secret plan');
+  });
+
+  it('project_created and schedule_created file an unknown start or cadence as other', async () => {
+    const fetchMock = mockFetch();
+    const { trackProjectCreated, trackScheduleCreated } = await importAnalytics();
+    trackProjectCreated({ from: 'somewhere' });
+    trackScheduleCreated({ from: 'chat_agent', cadence: 'every full moon' });
+    expect((await sentEvent(fetchMock, 'project_created')).properties).toMatchObject({ from: 'other', file_count: 0, has_instructions: false });
+    expect((await sentEvent(fetchMock, 'schedule_created')).properties).toMatchObject({ from: 'other', cadence: 'other' });
+  });
+
+  it('schedule_created names the start and the cadence', async () => {
+    const fetchMock = mockFetch();
+    const { trackScheduleCreated } = await importAnalytics();
+    trackScheduleCreated({ from: 'answer', cadence: 'weekdays' });
+    expect((await sentEvent(fetchMock, 'schedule_created')).properties).toMatchObject({ from: 'answer', cadence: 'weekdays' });
+  });
+
+  it('settings events carry the section, where Settings was opened from, and a setting name only', async () => {
+    const fetchMock = mockFetch();
+    const { trackSettingsOpened, trackSettingsSectionViewed, trackSettingsChanged } = await importAnalytics();
+    trackSettingsOpened({ section: 'agent', from: 'nav' });
+    trackSettingsOpened({ section: null, from: 'mystery' });
+    trackSettingsSectionViewed('usage');
+    trackSettingsSectionViewed(null);
+    trackSettingsChanged('agent', ['planningModel', 'planningModel', 'decisionModelApiKey', '']);
+    await vi.waitFor(() => expect(sentNames(fetchMock).filter((e) => e === 'setting_changed')).toHaveLength(2));
+    const bodies = fetchMock.mock.calls.filter((c) => c[1]?.body).map((c) => JSON.parse(c[1].body));
+    expect(bodies.filter((b) => b.event === 'settings_opened').map((b) => b.properties)).toEqual([
+      expect.objectContaining({ section: 'agent', from: 'nav' }),
+      expect.objectContaining({ section: 'list', from: 'other' }),
+    ]);
+    expect(bodies.filter((b) => b.event === 'settings_section_viewed').map((b) => b.properties.section)).toEqual(['usage']);
+    expect(bodies.filter((b) => b.event === 'setting_changed').map((b) => b.properties.setting)).toEqual(['planningModel', 'decisionModelApiKey']);
+  });
+
+  it('task_opened names where the chat was opened from', async () => {
+    const fetchMock = mockFetch();
+    const { trackTaskOpened } = await importAnalytics();
+    trackTaskOpened('artifact');
+    expect((await sentEvent(fetchMock, 'task_opened')).properties).toMatchObject({ from: 'artifact' });
+  });
+});

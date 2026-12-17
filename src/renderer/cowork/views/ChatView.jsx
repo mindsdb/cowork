@@ -124,6 +124,7 @@ import { useStickToBottom } from '../components/chat/useStickToBottom';
 import { useDockInset } from '../components/chat/useDockInset';
 import { ReportContentButton } from '../components/chat/ReportContentButton';
 import { TurnActions } from '../components/chat/TurnActions';
+import { ServedModelLabel } from '../components/chat/ServedModelLabel';
 import { NextSteps } from '../components/chat/NextSteps';
 import { nextStepsFor, offersNextSteps, scheduledPromptFor } from '../lib/nextSteps';
 import { shownStopReason } from '../lib/stopReasons';
@@ -483,7 +484,7 @@ const INCOMPLETE_REASON_KEYS = {
 // No eyebrow header: while in flight the ThinkingBlock / WorkingIndicator
 // is the single indicator; once done, a hover-only footer (bottom-right)
 // names the agent that answered and when.
-function AnswerTurn({ state = 'done', time, children, showActions = true, copyText, onDelete, agentLabel, isLast, conversationId, messageId, deleting = false }) {
+function AnswerTurn({ state = 'done', time, children, showActions = true, copyText, onDelete, agentLabel, isLast, conversationId, messageId, deleting = false, served = null }) {
   const { t } = useTranslation('chat');
   return (
     <div
@@ -495,6 +496,8 @@ function AnswerTurn({ state = 'done', time, children, showActions = true, copyTe
       {children}
       {state !== 'thinking' && (
         <div className="answer-turn-footer flex items-center gap-2">
+          {/* Before the actions, which are invisible but still take space on older turns. */}
+          {served}
           {showActions && !deleting && (
             <TurnActions text={copyText || ''} copyLabel={t('chatView.turn.copyResponse')} onDelete={onDelete} isLast={isLast}>
               <ReportContentButton conversationId={conversationId} messageId={messageId} />
@@ -4678,6 +4681,7 @@ export default function ChatView({
                   deleting={deletingThisTurn}
                   agentLabel={harnessLabel(m.harness) || t('chatView.turn.agentFallback')}
                   isLast={i === lastTurnIdx}
+                  served={<ServedModelLabel servedModels={m.servedModels} modelLabels={modelLabels} />}
                 >
                   {/* Above the text: a question is asked, then answered, then
                       (at most) the turn's closing text streams — so every

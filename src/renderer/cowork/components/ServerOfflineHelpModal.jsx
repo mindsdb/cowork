@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Ico from './Icons';
 import { Alert, Button } from './ui';
+import DataStoreFailurePanel from './DataStoreFailurePanel';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from './ui/Modal';
 import { host } from '../../platform/host';
 import { backendFailureCopy, exitCodeLabel } from '../../../shared/server-status';
@@ -79,6 +80,7 @@ export default function ServerOfflineHelpModal({
     hasLog: log.length > 0,
     port: port ?? null,
     portHolderPid: diag?.portHolderPid ?? null,
+    dataStoreRefusal: diag?.dataStoreRefusal ?? null,
   }, sharedTranslator('app'));
 
   // Live state → title + header colour + subtitle. The same modal is
@@ -203,6 +205,32 @@ export default function ServerOfflineHelpModal({
     }
   };
 
+  // What actually happened + what to do about it. Driven by the
+  // failure kind, so the panel never asks for a log in the state
+  // where no log can exist.
+  const failureExplanation = state === 'offline' && offlineKind === 'failed' && (
+    <div className="text-[12px] text-ink-3 leading-[1.5]">
+      <div className="text-ink-2 font-semibold mb-1">{failureCopy.headline}</div>
+      <ul className="m-0 pl-[18px] flex flex-col gap-[3px]">
+        {failureCopy.hints.map((hint) => <li key={hint}>{hint}</li>)}
+      </ul>
+    </div>
+  );
+
+  /* A data store the backend would not open: what the user can do about
+     it. Main already started the server when an action succeeds, so
+     handleStart only tells the app that it runs. The reason and the
+     actions then go above the log, which is long and says less. */
+  const dataStorePanel = state === 'offline' && diag?.dataStoreRefusal && (
+    <DataStoreFailurePanel
+      refusal={diag.dataStoreRefusal}
+      storePath={diag.dataStorePath ?? null}
+      disabled={busy || serverBusy}
+      onStarted={handleStart}
+      onSettled={refreshDiag}
+    />
+  );
+
   return (
     <Modal
       open={open}
@@ -268,23 +296,16 @@ export default function ServerOfflineHelpModal({
             </div>
           ))}
 
+          {dataStorePanel && failureExplanation}
+          {dataStorePanel}
+
           {/* Recent log */}
           <div>
             <div className="section-label mb-[6px]">{t('serverHelp.recentLog')}</div>
             <pre className="m-0 py-[10px] px-3 bg-surface-2 border border-solid border-line rounded-card-row font-[family-name:var(--font-mono)] text-[11.5px] leading-[1.55] text-ink-2 max-h-[280px] overflow-auto whitespace-pre-wrap break-words select-text">{log || t('serverHelp.noLog')}</pre>
           </div>
 
-          {/* What actually happened + what to do about it. Driven by the
-              failure kind, so the panel never asks for a log in the state
-              where no log can exist. */}
-          {state === 'offline' && offlineKind === 'failed' && (
-            <div className="text-[12px] text-ink-3 leading-[1.5]">
-              <div className="text-ink-2 font-semibold mb-1">{failureCopy.headline}</div>
-              <ul className="m-0 pl-[18px] flex flex-col gap-[3px]">
-                {failureCopy.hints.map((hint) => <li key={hint}>{hint}</li>)}
-              </ul>
-            </div>
-          )}
+          {!dataStorePanel && failureExplanation}
         </ModalBody>
 
         <ModalFooter cancel={<Button variant="subtle" onClick={onClose}>{t('ui.modal.close')}</Button>}>

@@ -205,6 +205,17 @@ const EVENTS = {
   COMPARISON_VERDICT_RECORDED:'comparison_verdict_recorded', // { comparison_id, turn_index, winner, winner_model?, other_model?, changed, ...cost }
   COMPARISON_CONTINUED:     'comparison_continued',     // { comparison_id, side, model, other_model, turns, carried_all, chose_winner?, ...cost }
   // ...cost: cost_a_usd?, cost_b_usd?, cost_total_usd?, cost_partial, cost_stale?, tokens_a?, tokens_b?, cheaper_side?: 'a'|'b'|'same' (complete figures only)
+  // Cowork's own screens. Categories and counts only: never a project or
+  // schedule name, a prompt, a file name or a setting's value.
+  PROJECTS_VIEW_OPENED:     'projects_view_opened',     // {}  first open of Projects per launch
+  SCHEDULED_VIEW_OPENED:    'scheduled_view_opened',    // {}  first open of Scheduled tasks, or of one task's page, per launch
+  ARTIFACTS_VIEW_OPENED:    'artifacts_view_opened',    // {}  first open of Artifacts per launch
+  PROJECT_CREATED:          'project_created',          // { from: 'projects_page'|'composer'|'move'|'voice_call'|'code_view', file_count, has_instructions, own_folder } — on the server's create response; never the app's own default project
+  SCHEDULE_CREATED:         'schedule_created',         // { from: 'scheduled_page'|'answer', cadence } — on the server's create response
+  SETTINGS_OPENED:          'settings_opened',          // { section: the nav id shown, or 'list' on mobile's section list, from: 'nav'|'link'|'server_help'|'usage'|'other' } — every open
+  SETTINGS_SECTION_VIEWED:  'settings_section_viewed',  // { section }  a move to another section while Settings is open
+  SETTING_CHANGED:          'setting_changed',          // { section, setting } — one per setting the person changed, after the save where there is one to wait for; the setting's name only, never its value. The language picker, outside any section, sends section 'language'
+  TASK_OPENED:              'task_opened',              // { from: 'sidebar'|'home'|'tasks_page'|'project'|'search'|'artifact'|'schedule_run'|'notification'|'voice_call' } — an existing chat the person chose to open
   // A message sent while a turn runs (ENG-4194). Never carries its text.
   ADDON_ADDED:              'addon_added',              // { decided_by: 'jev'|'user', via: 'send'|'queue' } — joined the running task
   ADDON_QUEUED:             'addon_queued',             // { reason } — queued as the next task: the server's reason, or 'attachments'|'no_conversation'|'no_live_stream'|'turn_ending'|'not_found'|'unsupported'|'timeout'|'error'|'unknown'
@@ -1377,6 +1388,70 @@ export function trackCompareViewOpened() {
   capture(EVENTS.COMPARE_VIEW_OPENED);
 }
 
+// Cowork's own screens: who opens them and who does their main thing there.
+// The once-per-launch views share one set, cleared on an account switch.
+const viewsOpenedThisLaunch = new Set();
+const VIEW_OPENED_EVENTS = {
+  projects: EVENTS.PROJECTS_VIEW_OPENED,
+  scheduled: EVENTS.SCHEDULED_VIEW_OPENED,
+  // One task's page, which the sidebar and Recents open without the list.
+  'schedule-detail': EVENTS.SCHEDULED_VIEW_OPENED,
+  artifacts: EVENTS.ARTIFACTS_VIEW_OPENED,
+};
+export function trackViewOpened(route) {
+  const event = VIEW_OPENED_EVENTS[route];
+  if (!event || viewsOpenedThisLaunch.has(event)) return;
+  viewsOpenedThisLaunch.add(event);
+  capture(event);
+}
+
+const PROJECT_CREATED_FROM = new Set(['projects_page', 'composer', 'move', 'voice_call', 'code_view']);
+export function trackProjectCreated({ from, fileCount = 0, hasInstructions = false, ownFolder = false } = {}) {
+  capture(EVENTS.PROJECT_CREATED, {
+    from: PROJECT_CREATED_FROM.has(from) ? from : 'other',
+    file_count: Number.isFinite(fileCount) ? fileCount : 0,
+    has_instructions: !!hasInstructions,
+    own_folder: !!ownFolder,
+  });
+}
+
+const SCHEDULE_CREATED_FROM = new Set(['scheduled_page', 'answer']);
+// The server's Cadence values (cowork-server schemas/schedules.py).
+const SCHEDULE_CADENCES = new Set(['once', 'every_15_minutes', 'every_30_minutes', 'hourly', 'daily', 'weekdays', 'weekly', 'monthly']);
+export function trackScheduleCreated({ from, cadence } = {}) {
+  capture(EVENTS.SCHEDULE_CREATED, {
+    from: SCHEDULE_CREATED_FROM.has(from) ? from : 'other',
+    cadence: SCHEDULE_CADENCES.has(cadence) ? cadence : 'other',
+  });
+}
+
+const SETTINGS_OPENED_FROM = new Set(['nav', 'link', 'server_help', 'usage']);
+export function trackSettingsOpened({ section, from } = {}) {
+  capture(EVENTS.SETTINGS_OPENED, {
+    section: section || 'list',
+    from: SETTINGS_OPENED_FROM.has(from) ? from : 'other',
+  });
+}
+
+export function trackSettingsSectionViewed(section) {
+  if (!section) return;
+  capture(EVENTS.SETTINGS_SECTION_VIEWED, { section });
+}
+
+// One event per key. `keys` are setting names from the app's own settings
+// model; a value is never read here.
+export function trackSettingsChanged(section, keys) {
+  for (const setting of new Set(keys || [])) {
+    if (typeof setting !== 'string' || !setting) continue;
+    capture(EVENTS.SETTING_CHANGED, { section: section || 'unknown', setting });
+  }
+}
+
+const TASK_OPENED_FROM = new Set(['sidebar', 'home', 'tasks_page', 'project', 'search', 'artifact', 'schedule_run', 'notification', 'voice_call']);
+export function trackTaskOpened(from) {
+  capture(EVENTS.TASK_OPENED, { from: TASK_OPENED_FROM.has(from) ? from : 'other' });
+}
+
 export function trackComparisonStarted(comparison, { fileCount = 0 } = {}) {
   if (!comparison?.id) return;
   const [a, b] = comparison.sides || [];
@@ -1753,6 +1828,7 @@ export function resetDeviceIdentity() {
   // The next account's first Code visit is its own.
   codeViewOpenedThisLaunch = false;
   compareViewOpenedThisLaunch = false;
+  viewsOpenedThisLaunch.clear();
   try {
     window.localStorage.removeItem(DEVICE_ID_KEY);
     window.localStorage.removeItem(IDENTITY_MERGED_KEY);

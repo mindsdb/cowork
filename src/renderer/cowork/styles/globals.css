@@ -4006,6 +4006,21 @@ body[data-theme="dark"] .phase-check-done {
 }
 .answer-turn:hover .turn-meta,
 .answer-turn:focus-within .turn-meta { opacity: 1; }
+/* "Auto → Claude Sonnet 5.5": which model a router sent the reply to (ENG-5543). Always shown. */
+.turn-served {
+  display: block;
+  /* Same as .turn-actions and .turn-meta, so the row shares one baseline. */
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  white-space: nowrap;
+  color: var(--ink-4);
+  cursor: default;
+}
 /* Answer body ink: 70% of the way from the --ink-2 body token to --ink, the
    near-black both Claude and Codex set their answers in. The old 30% mix
    read grey and loose next to them. color-mix against the tokens so dark

@@ -6,6 +6,14 @@ const spies = vi.hoisted(() => ({
   validateSettings: vi.fn(async () => ({ ok: true })),
   fetchRecommendedModels: vi.fn(async () => ({})),
 }));
+const codeMode = vi.hoisted(() => ({ on: false }));
+vi.mock('../../code/codeModeAccess', async (importOriginal) => ({
+  ...(await importOriginal()),
+  useCodeModeAccess: () => ({ available: codeMode.on, enabled: codeMode.on, setEnabled: vi.fn() }),
+}));
+vi.mock('../../code/api', () => ({
+  codingApi: { engines: vi.fn(async () => []), terminalShells: vi.fn(async () => ({ items: [{ id: 'auto', label: 'Automatic' }] })) },
+}));
 
 vi.mock('../../api', () => ({
   fetchHealth: vi.fn(async () => ({})),
@@ -28,11 +36,13 @@ vi.mock('../../../platform/host', () => ({
   getAccessToken: vi.fn(async () => null),
 }));
 vi.mock('../../lib/analytics', () => ({
+  trackSettingsOpened: vi.fn(), trackSettingsSectionViewed: vi.fn(), trackSettingsChanged: vi.fn(),
   resetDeviceIdentity: vi.fn(),
 }));
 
 import { useEffect, useState } from 'react';
 import SettingsView from './SettingsView';
+import { trackSettingsOpened, trackSettingsSectionViewed, trackSettingsChanged } from '../../lib/analytics';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -369,5 +379,135 @@ describe('SettingsView appearance request ownership', () => {
     pending[1]({});
     await waitFor(() => expect(latest.current.showDots).toBe(false));
     expect(screen.getByText('Saved')).toBeInTheDocument();
+  });
+});
+
+describe('SettingsView usage events', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    spies.validateSettings.mockReset().mockImplementation(async () => ({ ok: true }));
+  });
+
+  it('counts each opening with its section, and each section moved to', () => {
+    render(<Harness onSave={vi.fn()} latest={{ current: null }} />);
+    expect(trackSettingsOpened).toHaveBeenCalledExactlyOnceWith({ section: 'agent', from: null });
+    expect(trackSettingsSectionViewed).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
+    expect(trackSettingsSectionViewed).toHaveBeenCalledExactlyOnceWith('appearance');
+
+    reopen();
+    expect(trackSettingsOpened).toHaveBeenCalledTimes(2);
+    expect(trackSettingsOpened).toHaveBeenLastCalledWith({ section: 'appearance', from: null });
+    expect(trackSettingsSectionViewed).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts a saved setting by its name, never its value', async () => {
+    render(<Harness onSave={vi.fn(async () => ({}))} latest={{ current: null }} />);
+    editBudget();
+    clickSave();
+    await waitFor(() => expect(trackSettingsChanged).toHaveBeenCalledExactlyOnceWith('agent', ['maxContinuations']));
+    expect(JSON.stringify(trackSettingsChanged.mock.calls)).not.toContain('9');
+  });
+
+  it('counts each setting under the section it was changed in when one save covers two sections', async () => {
+    codeMode.on = true;
+    try {
+      const user = userEvent.setup();
+      const onSave = vi.fn(async () => ({}));
+      render(<Harness onSave={onSave} latest={{ current: null }} initial={{
+        ...SERVER,
+        memoryMode: 'autopilot',
+        codingAgentModel: 'gpt-codex',
+        recommendedModels: { 'minds-cloud': ['gpt-codex', 'opus'] },
+        modelLabels: { 'gpt-codex': 'GPT 5.3 Codex', opus: 'Claude Opus 5' },
+        modelEnabled: { 'gpt-codex': true, opus: true },
+      }} />);
+      await user.click(screen.getByText('Copilot'));
+      await user.click(screen.getByRole('button', { name: 'Coding agent' }));
+      const picker = await screen.findByRole('combobox', { name: 'Coding agent model' });
+      await waitFor(() => expect(picker).toBeEnabled());
+      await user.click(picker);
+      await user.click(await screen.findByRole('option', { name: /Claude Opus 5/ }));
+      clickSave();
+
+      await waitFor(() => expect(trackSettingsChanged).toHaveBeenCalledTimes(2));
+      expect(onSave).toHaveBeenCalledExactlyOnceWith({ memoryMode: 'copilot', codingAgentModel: 'opus' });
+      expect(trackSettingsChanged).toHaveBeenCalledWith('agent', ['memoryMode']);
+      expect(trackSettingsChanged).toHaveBeenCalledWith('codingAgent', ['codingAgentModel']);
+    } finally {
+      codeMode.on = false;
+    }
+  });
+
+  it('counts nothing when the save fails', async () => {
+    const onSave = vi.fn(async () => { throw new Error('requires an org admin'); });
+    render(<Harness onSave={onSave} latest={{ current: null }} />);
+    editBudget();
+    clickSave();
+    await screen.findByText(/requires an org admin/);
+    expect(trackSettingsChanged).not.toHaveBeenCalled();
+  });
+
+  it('counts a setting that saves on its own', async () => {
+    const latest = { current: null };
+    render(<Harness onSave={vi.fn(async () => ({}))} latest={latest} initial={{ ...SERVER, showFigureSources: true }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
+    fireEvent.click(screen.getByLabelText('Show where figures came from'));
+    await waitFor(() => expect(trackSettingsChanged).toHaveBeenCalledExactlyOnceWith('appearance', ['showFigureSources']));
+  });
+
+  it('counts a setting that saves on its own once per opening, however often it saves', async () => {
+    const onSave = vi.fn(async () => ({}));
+    render(<Harness onSave={onSave} latest={{ current: null }} initial={{ ...SERVER, showFigureSources: true }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
+    const toggle = () => fireEvent.click(screen.getByLabelText('Show where figures came from'));
+    for (let saves = 1; saves <= 3; saves += 1) {
+      toggle();
+      await waitFor(() => expect(onSave).toHaveBeenCalledTimes(saves));
+    }
+    expect(trackSettingsChanged).toHaveBeenCalledTimes(1);
+    reopen();
+    toggle();
+    await waitFor(() => expect(trackSettingsChanged).toHaveBeenCalledTimes(2));
+  });
+
+  it('counts nothing when a setting that saves on its own is refused', async () => {
+    const onSave = vi.fn(async () => { throw new Error('offline'); });
+    render(<Harness onSave={onSave} latest={{ current: null }} initial={{ ...SERVER, showFigureSources: true }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
+    fireEvent.click(screen.getByLabelText('Show where figures came from'));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    await screen.findByText(/couldn.t save|failed/i);
+    expect(trackSettingsChanged).not.toHaveBeenCalled();
+  });
+
+  it('leaves out a setting the save did not take', async () => {
+    const onSave = vi.fn(async (patch) => ({ committedPatch: 'maxContinuations' in patch ? { maxContinuations: '9' } : {} }));
+    render(<Harness onSave={onSave} latest={{ current: null }} initial={{ ...SERVER, showFigureSources: true }} />);
+    editBudget();
+    fireEvent.change(screen.getAllByRole('spinbutton')[0], { target: { value: '7' } });
+    clickSave();
+    await waitFor(() => expect(trackSettingsChanged).toHaveBeenCalledExactlyOnceWith('agent', ['maxContinuations']));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Appearance' }));
+    fireEvent.click(screen.getByLabelText('Show where figures came from'));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+    await screen.findByText('Saved');
+    expect(trackSettingsChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves out an edit put back to its saved value', async () => {
+    render(<Harness onSave={vi.fn(async () => ({}))} latest={{ current: null }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced Settings' }));
+    const [first, second] = screen.getAllByRole('spinbutton');
+    const saved = second.value;
+    fireEvent.change(second, { target: { value: '9' } });
+    fireEvent.change(second, { target: { value: saved } });
+    fireEvent.change(first, { target: { value: '7' } });
+    clickSave();
+    await waitFor(() => expect(trackSettingsChanged).toHaveBeenCalledTimes(1));
+    expect(trackSettingsChanged.mock.calls[0][1]).not.toContain('maxContinuations');
+    expect(trackSettingsChanged.mock.calls[0][1]).toHaveLength(1);
   });
 });

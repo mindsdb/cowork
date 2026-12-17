@@ -130,6 +130,12 @@ vi.mock('./migration-backup', async (importOriginal) => ({
   restoreMigrationBackup: vi.fn(async () => ({ status: 'restored' })),
   cleanUpMigrationBackup: vi.fn(() => ({ status: 'discarded' })),
 }));
+/* The renames of "Back up and start fresh". They run against a real directory
+   in data-store-set-aside.test.ts; these tests cover when main allows them,
+   on which database, and what it starts afterwards. */
+vi.mock('./data-store-set-aside', () => ({
+  setAsideDataStore: vi.fn(async () => ({ ok: true, setAside: 'cowork.db.set-aside-20261217T101509Z' })),
+}));
 vi.mock('fs');
 vi.mock('child_process');
 vi.mock('http');
@@ -159,14 +165,17 @@ import {
   untilServerStartSettles,
   acceptMigrationBackup,
   restoreMigrationBackupAfterStop,
+  startFreshDataStore,
+  upgradeDataStoreAndStart,
 } from './server-process';
+import { setAsideDataStore } from './data-store-set-aside';
 import { cleanUpMigrationBackup, finishInterruptedRestore, restoreMigrationBackup } from './migration-backup';
-import { credentialClearState } from './pending-credential-clear';
+import { PENDING_CLEAR_FAILURE_LOG, credentialClearState } from './pending-credential-clear';
 import { NON_PROD_POSTHOG_KEY } from './analytics-env';
 import { authHeader, getServerAuthToken, getWindowProof } from './server-auth';
 import { holdWhileServerStarts, serverTokenListener } from './server-token-listener';
 import { APP_SECRET_HEADER, appSecretHeader, isAppSecretProtected, isCustomMcpAvailable, serverMayReceiveTokens } from './app-secret';
-import { HANDOFF_PROTOCOL, WINDOW_PROOF_HEADER } from '../shared/server-launch';
+import { DATA_STORE_REFUSALS, HANDOFF_PROTOCOL, UPGRADE_UNSTAMPED_STORE_ENV, WINDOW_PROOF_HEADER, type DataStoreRefusal } from '../shared/server-launch';
 import * as serverOs from './server-os';
 import { serverRecordFile } from './server-record';
 import * as crypto from 'crypto';
@@ -3122,5 +3131,289 @@ describe('the pre-migration backup around a start', () => {
     expect((await start).databaseRestore).toEqual({ status: 'restored' });
     expect(restoredBeforeTaskkillEnded).toBe(0);
     expect(vi.mocked(restoreMigrationBackup).mock.calls[0][2]).toBe(true);
+  });
+});
+
+describe('a local data store the backend will not open', () => {
+  const DB = '/tmp/cowork-test-home/orgs/org-b/cowork.db';
+  const SET_ASIDE = 'cowork.db.set-aside-20261217T101509Z';
+
+  beforeEach(() => {
+    accountState.orgEnv = { DATABASE_URI: `sqlite:///${DB}` };
+  });
+
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await stopServer();
+  });
+
+  /* The line cowork-server prints before it exits 3 over its data store: the
+     refusal prefix, the code in brackets, then a sentence. A literal, since
+     this repository cannot import the server's code. */
+  function refusalLine(code: string): string {
+    return `cowork-server: [${code}] the local data store could not be opened\n`;
+  }
+
+  /* Each spawn runs the next plan: 'healthy' answers /health as the server
+     this start spawned, and anything else is printed on stderr before the
+     server exits 3. A spawn past the last plan repeats it. */
+  function spawnInTurn(...plans: Array<'healthy' | string>): void {
+    let turn = 0;
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      const plan = plans[Math.min(turn, plans.length - 1)];
+      turn += 1;
+      const child = makeChild();
+      setTimeout(() => {
+        if (plan === 'healthy') { healthUp = true; return; }
+        child.stderr.emit('data', Buffer.from(plan));
+        child.exitCode = 3;
+        child.emit('exit', 3, null);
+      }, 0);
+      return child as never;
+    }) as never);
+  }
+
+  function spawnEnv(call: number): NodeJS.ProcessEnv {
+    return (vi.mocked(cp.spawn).mock.calls[call][2] as cp.SpawnOptions).env ?? {};
+  }
+
+  async function failedStart(): Promise<void> {
+    const output = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(false);
+    } finally {
+      output.mockRestore();
+    }
+  }
+
+  /* Runs an action whose start may print the server's refusal. */
+  async function quietly<T>(action: () => Promise<T>): Promise<T> {
+    const output = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      return await action();
+    } finally {
+      output.mockRestore();
+    }
+  }
+
+  it.each(Object.values(DATA_STORE_REFUSALS))('classifies an exit that prints %s, and keeps the code and the store beside the error', async (code) => {
+    spawnInTurn(refusalLine(code));
+
+    await failedStart();
+
+    const diagnostics = getServerDiagnostics();
+    expect(diagnostics.lastErrorKind).toBe('data-store');
+    expect(diagnostics.dataStoreRefusal).toBe(code);
+    expect(diagnostics.dataStorePath).toBe(DB);
+    expect(diagnostics.lastExitCode).toBe(3);
+    expect(diagnostics.lastError).toMatch(new RegExp(`^The backend exited while starting up \\(code 3\\) after [0-9.]+s\\. cowork-server: \\[${code}\\] the local data store could not be opened$`));
+  });
+
+  it.each([
+    ['a refusal with no code', 'cowork-server: the pre-migration backup could not be written\n'],
+    ['a code this build does not know', 'cowork-server: [data_store_locked] another program holds the store\n'],
+    ['a code outside the bracket', 'cowork-server: the update named data_store_newer could not run\n'],
+  ])('keeps %s a plain exit', async (_name, line) => {
+    spawnInTurn(line);
+
+    await failedStart();
+
+    const diagnostics = getServerDiagnostics();
+    expect(diagnostics.lastErrorKind).toBe('exited');
+    expect(diagnostics.dataStoreRefusal).toBeNull();
+    expect(diagnostics.dataStorePath).toBeNull();
+  });
+
+  it('keeps a start that printed the refusal and did not exit a timeout, with nothing to set aside', async () => {
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => child.stderr.emit('data', Buffer.from(refusalLine('data_store_newer'))), 0);
+      return child as never;
+    }) as never);
+
+    const result = await quietly(() => startServer({ port: PORT, readyTimeoutMs: 300 }));
+
+    expect(result.ok).toBe(false);
+    expect(getServerDiagnostics()).toMatchObject({ lastErrorKind: 'timeout', dataStoreRefusal: null, dataStorePath: null });
+    // The line was read: it is in the log, and it still makes no data-store failure.
+    expect(getServerDiagnostics().recentLog).toContain('[data_store_newer]');
+    expect(await startFreshDataStore()).toEqual({ ok: false, reason: 'not-a-data-store-failure' });
+    expect(setAsideDataStore).not.toHaveBeenCalled();
+  });
+
+  it('leaves a refused credential clear the failure it is, with nothing to set aside or upgrade', async () => {
+    spawnInTurn(`${PENDING_CLEAR_FAILURE_LOG}\n${refusalLine('data_store_unstamped')}`);
+
+    await failedStart();
+
+    expect(getServerDiagnostics()).toMatchObject({ lastErrorKind: 'credential-clear', dataStoreRefusal: null, dataStorePath: null });
+    expect(await startFreshDataStore()).toEqual({ ok: false, reason: 'not-a-data-store-failure' });
+    expect((await upgradeDataStoreAndStart()).running).toBe(false);
+    expect(setAsideDataStore).not.toHaveBeenCalled();
+    expect(cp.spawn).toHaveBeenCalledOnce();
+  });
+
+  it('forgets the refusal once a later start comes up', async () => {
+    spawnInTurn(refusalLine('data_store_unstamped'), 'healthy');
+    await failedStart();
+
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+
+    expect(getServerDiagnostics()).toMatchObject({ lastErrorKind: null, dataStoreRefusal: null, dataStorePath: null });
+  });
+
+  describe('Back up and start fresh', () => {
+    it.each(Object.values(DATA_STORE_REFUSALS))('sets the refused store aside after %s, then starts a server', async (code) => {
+      spawnInTurn(refusalLine(code), 'healthy');
+      await failedStart();
+
+      const result = await startFreshDataStore();
+
+      expect(result).toEqual({ ok: true, setAside: SET_ASIDE });
+      expect(setAsideDataStore).toHaveBeenCalledOnce();
+      expect(vi.mocked(setAsideDataStore).mock.calls[0][0]).toBe(DB);
+      expect(vi.mocked(setAsideDataStore).mock.calls[0][1]).toBeInstanceOf(Date);
+      expect(cp.spawn).toHaveBeenCalledTimes(2);
+      expect(isServerRunning()).toBe(true);
+      expect(spawnEnv(1)[UPGRADE_UNSTAMPED_STORE_ENV]).toBeUndefined();
+    });
+
+    it('renames nothing and starts nothing when the last start failed on something else', async () => {
+      spawnInTurn('cowork-server: the pre-migration backup could not be written\n');
+      await failedStart();
+
+      const result = await startFreshDataStore();
+
+      expect(result).toEqual({ ok: false, reason: 'not-a-data-store-failure' });
+      expect(setAsideDataStore).not.toHaveBeenCalled();
+      expect(cp.spawn).toHaveBeenCalledOnce();
+    });
+
+    it('renames nothing of a healthy store, running or stopped', async () => {
+      spawnInTurn('healthy');
+      expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+
+      expect(await startFreshDataStore()).toEqual({ ok: false, reason: 'server-active' });
+      await stopServer();
+      expect(await startFreshDataStore()).toEqual({ ok: false, reason: 'not-a-data-store-failure' });
+
+      expect(setAsideDataStore).not.toHaveBeenCalled();
+      expect(cp.spawn).toHaveBeenCalledOnce();
+    });
+
+    it('sets the store aside once when two requests arrive together', async () => {
+      spawnInTurn(refusalLine('data_store_newer'), 'healthy');
+      await failedStart();
+
+      const [first, second] = await Promise.all([startFreshDataStore(), startFreshDataStore()]);
+
+      expect(first).toEqual({ ok: true, setAside: SET_ASIDE });
+      expect(second).toEqual({ ok: false, reason: 'not-a-data-store-failure' });
+      expect(setAsideDataStore).toHaveBeenCalledOnce();
+      expect(cp.spawn).toHaveBeenCalledTimes(2);
+    });
+
+    it('sets nothing aside for a store that is not a SQLite file main can name', async () => {
+      accountState.orgEnv = { DATABASE_URI: 'postgresql://user@host/cowork' };
+      spawnInTurn(refusalLine('data_store_newer'));
+      await failedStart();
+
+      expect(await startFreshDataStore()).toEqual({ ok: false, reason: 'no-store-file' });
+
+      expect(setAsideDataStore).not.toHaveBeenCalled();
+      expect(cp.spawn).toHaveBeenCalledOnce();
+    });
+
+    it('starts nothing when the files could not be set aside, and can be asked again', async () => {
+      spawnInTurn(refusalLine('data_store_migration_failed'), 'healthy');
+      await failedStart();
+      vi.mocked(setAsideDataStore).mockResolvedValueOnce({ ok: false, reason: 'target-exists' });
+
+      expect(await startFreshDataStore()).toEqual({ ok: false, reason: 'target-exists' });
+      expect(cp.spawn).toHaveBeenCalledOnce();
+      expect(getServerDiagnostics().dataStoreRefusal).toBe('data_store_migration_failed');
+
+      expect(await startFreshDataStore()).toEqual({ ok: true, setAside: SET_ASIDE });
+      expect(cp.spawn).toHaveBeenCalledTimes(2);
+    });
+
+    it('names the set-aside file when the start after it fails', async () => {
+      spawnInTurn(refusalLine('data_store_newer'), 'cowork-server: the launch hand-off on stdin has no window_proof\n');
+      await failedStart();
+
+      const result = await quietly(() => startFreshDataStore());
+
+      expect(result).toMatchObject({ ok: false, reason: 'start-failed', setAside: SET_ASIDE });
+      expect(result.ok === false && result.detail).toContain('has no window_proof');
+      // The store was set aside once: a second request has nothing to move.
+      expect(await startFreshDataStore()).toEqual({ ok: false, reason: 'not-a-data-store-failure' });
+      expect(setAsideDataStore).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe('Upgrade this data', () => {
+    it('starts one server with the upgrade variable, and no later start carries it', async () => {
+      spawnInTurn(refusalLine('data_store_unstamped'), 'healthy');
+      await failedStart();
+
+      expect((await upgradeDataStoreAndStart()).running).toBe(true);
+
+      expect(spawnEnv(0)[UPGRADE_UNSTAMPED_STORE_ENV]).toBeUndefined();
+      expect(spawnEnv(1)[UPGRADE_UNSTAMPED_STORE_ENV]).toBe('true');
+      expect(setAsideDataStore).not.toHaveBeenCalled();
+
+      await stopServer();
+      expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+      expect(cp.spawn).toHaveBeenCalledTimes(3);
+      expect(spawnEnv(2)[UPGRADE_UNSTAMPED_STORE_ENV]).toBeUndefined();
+    });
+
+    it('keeps an inherited upgrade variable out of every start a person did not ask for', async () => {
+      vi.stubEnv(UPGRADE_UNSTAMPED_STORE_ENV, 'true');
+      spawnInTurn('healthy');
+
+      expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+
+      expect(spawnEnv(0)[UPGRADE_UNSTAMPED_STORE_ENV]).toBeUndefined();
+    });
+
+    it('reports a failed upgrade as the failed start it is, and offers no second upgrade', async () => {
+      spawnInTurn(refusalLine('data_store_unstamped'), refusalLine('data_store_migration_failed'));
+      await failedStart();
+
+      const result = await quietly(() => upgradeDataStoreAndStart());
+
+      expect(result.running).toBe(false);
+      expect(result.error).toContain('[data_store_migration_failed]');
+      expect(getServerDiagnostics().dataStoreRefusal).toBe('data_store_migration_failed');
+      expect(restoreMigrationBackup).toHaveBeenCalledTimes(2);
+      expect((await upgradeDataStoreAndStart()).running).toBe(false);
+      expect(cp.spawn).toHaveBeenCalledTimes(2);
+    });
+
+    it.each<DataStoreRefusal>(['data_store_newer', 'data_store_migration_failed'])('starts nothing after %s', async (code) => {
+      spawnInTurn(refusalLine(code), 'healthy');
+      await failedStart();
+
+      const result = await upgradeDataStoreAndStart();
+
+      expect(result.running).toBe(false);
+      expect(result.error).toContain('nothing to upgrade');
+      expect(cp.spawn).toHaveBeenCalledOnce();
+    });
+
+    it('starts nothing when the last start did not fail on the store, or a server runs', async () => {
+      spawnInTurn('healthy');
+      expect((await upgradeDataStoreAndStart()).running).toBe(false);
+      expect(cp.spawn).not.toHaveBeenCalled();
+
+      expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+      const result = await upgradeDataStoreAndStart();
+
+      expect(result.running).toBe(false);
+      expect(result.error).toContain('already running or starting');
+      expect(cp.spawn).toHaveBeenCalledOnce();
+      expect(spawnEnv(0)[UPGRADE_UNSTAMPED_STORE_ENV]).toBeUndefined();
+    });
   });
 });
