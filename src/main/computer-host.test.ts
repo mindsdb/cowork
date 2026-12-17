@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ComputerHost, readComputerSwitch, toAccelerator } from './computer-host';
+import { ComputerHost, readComputerSwitch, toAccelerator, TURN_IDLE_MS } from './computer-host';
 import { COMPUTER_REGISTRATION_PATH, COMPUTER_STATUS_PATH } from '../shared/computer-contract';
 import type { ComputerWidgetWindow } from './computer-widget-window';
 import type { ComputerTray } from './computer-tray';
@@ -15,6 +15,10 @@ describe('the server switch', () => {
     expect(readComputerSwitch({ enabled: true, reason: 'zdr_restricted' })).toEqual({ on: false, reason: 'zdr_restricted' });
     expect(readComputerSwitch({ enabled: false, reason: 'disabled' })).toEqual({ on: false, reason: 'disabled' });
     expect(readComputerSwitch(null)).toEqual({ on: false, reason: 'unreadable' });
+    expect(readComputerSwitch({ enabled: true, reason: 'agent_unsupported' })).toEqual({ on: false, reason: 'agent_unsupported' });
+    expect(readComputerSwitch({ enabled: true, reason: 'org_disabled' })).toEqual({ on: false, reason: 'org_disabled' });
+    // A reason this build doesn't know fails closed.
+    expect(readComputerSwitch({ enabled: true, reason: 'something_new' })).toEqual({ on: false, reason: 'something_new' });
   });
 
   it('spells a shortcut as an Electron accelerator', () => {
@@ -208,10 +212,65 @@ describe('the widget\'s turn', () => {
     const { h, spawned } = await ready();
     const listeners = new Map<string, (event: unknown, value: unknown) => void>();
     h.registerIpc({ handle: vi.fn(), on: (channel: string, fn: (event: unknown, value: unknown) => void) => listeners.set(channel, fn) } as never);
+    h.widgetWindowFocus(true);
     listeners.get('computer:pill-rect')!({ sender: {}, senderFrame: {} }, { rect: { x: 1, y: 2, width: 3, height: 4 }, focus: true });
     await vi.waitFor(() => expect(spawned[0].requests).toContainEqual(expect.objectContaining({ method: 'set_widget_focus', params: { focused: true } })));
     listeners.get('computer:pill-rect')!({ sender: {}, senderFrame: {} }, { rect: null, focus: false });
     await vi.waitFor(() => expect(spawned[0].requests).toContainEqual(expect.objectContaining({ method: 'set_widget_focus', params: { focused: false } })));
+    await h.stop();
+  });
+
+  it('holds takeover off while a confirm waits, and lets it back after', async () => {
+    const { h, spawned } = await ready();
+    const answer = h.askConfirm('c-9', 'Send?', '', 1, null);
+    await vi.waitFor(() => expect(spawned[0].requests).toContainEqual(expect.objectContaining({ method: 'set_confirm_pending', params: { pending: true } })));
+    await expect(answer).resolves.toMatchObject({ reason: 'timeout' });
+    await vi.waitFor(() => expect(spawned[0].requests).toContainEqual(expect.objectContaining({ method: 'set_confirm_pending', params: { pending: false } })));
+    await h.stop();
+  });
+
+  it('clears a busy turn when the feature turns off', async () => {
+    const { h, spawned, setSwitch } = await ready();
+    await h.onSubmit('open Mail');
+    setSwitch({ enabled: false, reason: 'disabled' });
+    const requests = spawned[0].requests;
+    await h.refresh();
+    expect(requests.filter((r) => r.method === 'set_busy').map((r) => r.params)).toEqual([{ busy: true }, { busy: false }]);
+  });
+
+  it('clears a busy turn when the widget goes away', async () => {
+    const { h, spawned, tray } = await ready();
+    await h.onSubmit('open Mail');
+    h.widgetGone();
+    await vi.waitFor(() => expect(spawned[0].requests.filter((r) => r.method === 'set_busy').at(-1)?.params).toEqual({ busy: false }));
+    expect(tray.setBusy).toHaveBeenLastCalledWith(false);
+    await h.stop();
+  });
+
+  it('clears a turn with no activity for five minutes', async () => {
+    const { h, spawned } = await ready();
+    vi.useFakeTimers();
+    await h.onSubmit('open Mail');
+    vi.advanceTimersByTime(TURN_IDLE_MS - 1);
+    expect(spawned[0].requests.filter((r) => r.method === 'set_busy').at(-1)?.params).toEqual({ busy: true });
+    vi.advanceTimersByTime(1);
+    vi.useRealTimers();
+    await vi.waitFor(() => expect(spawned[0].requests.filter((r) => r.method === 'set_busy').at(-1)?.params).toEqual({ busy: false }));
+    await h.stop();
+  });
+
+  it('counts the widget as focused only while its window really has the keyboard', async () => {
+    const { h, spawned } = await ready();
+    const listeners = new Map<string, (event: unknown, value: unknown) => void>();
+    h.registerIpc({ handle: vi.fn(), on: (channel: string, fn: (event: unknown, value: unknown) => void) => listeners.set(channel, fn) } as never);
+    const focusCalls = () => spawned[0].requests.filter((r) => r.method === 'set_widget_focus').map((r) => r.params.focused);
+    listeners.get('computer:pill-rect')!({ sender: {}, senderFrame: {} }, { rect: { x: 1, y: 2, width: 3, height: 4 }, focus: true });
+    expect(focusCalls()).toEqual([]);
+    h.widgetWindowFocus(true);
+    await vi.waitFor(() => expect(focusCalls()).toEqual([true]));
+    // The person clicked another app.
+    h.widgetWindowFocus(false);
+    await vi.waitFor(() => expect(focusCalls()).toEqual([true, false]));
     await h.stop();
   });
 

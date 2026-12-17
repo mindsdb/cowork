@@ -20,7 +20,8 @@
   "type": {
     "placeholder": "Ask your Mac to do something",
     "label": "Request",
-    "voiceUnavailable": "Voice needs MindsHub. Type instead."
+    "voiceUnavailable": "Voice needs MindsHub. Type instead.",
+    "busy": "Busy, try again in a moment."
   },
   "orb": {
     "type": "Type a request",
@@ -71,6 +72,7 @@
     "ready": "Ready",
     "notReady": "Not ready",
     "agentUnsupported": "The agent in this version of Cowork can't control your Mac yet. Update Cowork to use this.",
-    "orgDisabled": "Your organization turned computer control off."
+    "orgDisabled": "Your organization turned computer control off.",
+    "unavailable": "Computer control isn't available right now."
   }
 }

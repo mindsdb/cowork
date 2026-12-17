@@ -47,6 +47,30 @@ describe('the widget window', () => {
     return win;
   }
 
+  it('reports the window\'s real focus, and its end', () => {
+    const win = fakeWindow();
+    const onFocus = vi.fn();
+    const onGone = vi.fn();
+    const widget = new ComputerWidgetWindow({
+      create: () => win as unknown as BrowserWindow,
+      webPreferences: () => ({}),
+      load: vi.fn(),
+      displayBounds: () => ({ x: 0, y: 0, width: 10, height: 10 }),
+      cursor: () => ({ x: 0, y: 0 }),
+      onFocus,
+      onGone,
+    });
+    widget.show();
+    win.emit('focus');
+    expect(onFocus).toHaveBeenLastCalledWith(true);
+    win.emit('blur');
+    expect(onFocus).toHaveBeenLastCalledWith(false);
+    win.webContents.emit('render-process-gone');
+    expect(onGone).toHaveBeenCalledTimes(1);
+    win.emit('closed');
+    expect(onGone).toHaveBeenCalledTimes(2);
+  });
+
   it('takes clicks only over the pill, focused or not', () => {
     vi.useFakeTimers();
     const win = fakeWindow();

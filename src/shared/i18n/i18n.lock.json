@@ -106113,6 +106113,40 @@
       "text": "15fcd9bd17ed"
     }
   },
+  "computer:settings.unavailable": {
+    "de": {
+      "from": "3b8e93c7d192",
+      "text": "4fc86492f4c4"
+    },
+    "es": {
+      "from": "3b8e93c7d192",
+      "text": "739676dde12c"
+    },
+    "fr": {
+      "from": "3b8e93c7d192",
+      "text": "7268fd235d3f"
+    },
+    "it": {
+      "from": "3b8e93c7d192",
+      "text": "4e640e2b763f"
+    },
+    "ja": {
+      "from": "3b8e93c7d192",
+      "text": "e9e71cee85ed"
+    },
+    "ko": {
+      "from": "3b8e93c7d192",
+      "text": "a415f0ee9bbb"
+    },
+    "pt-BR": {
+      "from": "3b8e93c7d192",
+      "text": "d5e3cbdb7a13"
+    },
+    "zh-CN": {
+      "from": "3b8e93c7d192",
+      "text": "5e065e392f1b"
+    }
+  },
   "computer:settings.voiceUnavailable": {
     "de": {
       "from": "c36e548bbcc2",
@@ -106621,6 +106655,40 @@
     "zh-CN": {
       "from": "11124bd64b0e",
       "text": "2f463914bb7e"
+    }
+  },
+  "computer:type.busy": {
+    "de": {
+      "from": "9af7f23306de",
+      "text": "d038c9143ae5"
+    },
+    "es": {
+      "from": "9af7f23306de",
+      "text": "6106feb9af40"
+    },
+    "fr": {
+      "from": "9af7f23306de",
+      "text": "bc4639e3feb6"
+    },
+    "it": {
+      "from": "9af7f23306de",
+      "text": "598f07e10225"
+    },
+    "ja": {
+      "from": "9af7f23306de",
+      "text": "e23a579613c4"
+    },
+    "ko": {
+      "from": "9af7f23306de",
+      "text": "8d91acce78b4"
+    },
+    "pt-BR": {
+      "from": "9af7f23306de",
+      "text": "8c46ae4a9f5b"
+    },
+    "zh-CN": {
+      "from": "9af7f23306de",
+      "text": "26fdee763e3a"
     }
   },
   "computer:type.label": {

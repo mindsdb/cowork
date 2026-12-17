@@ -20,7 +20,8 @@
   "type": {
     "placeholder": "让你的 Mac 做点什么",
     "label": "请求",
-    "voiceUnavailable": "语音需要 MindsHub，请改为输入。"
+    "voiceUnavailable": "语音需要 MindsHub，请改为输入。",
+    "busy": "正忙，请稍后再试。"
   },
   "orb": {
     "type": "输入请求",
@@ -71,6 +72,7 @@
     "ready": "已就绪",
     "notReady": "未就绪",
     "agentUnsupported": "此版本 Cowork 中的智能体还无法控制你的 Mac。请更新 Cowork 后使用。",
-    "orgDisabled": "你所在的组织已关闭电脑控制。"
+    "orgDisabled": "你所在的组织已关闭电脑控制。",
+    "unavailable": "电脑控制目前不可用。"
   }
 }

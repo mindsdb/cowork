@@ -47,6 +47,10 @@ export function shortcutLabel(shortcut) {
 
 const PERMISSIONS = ['screen', 'accessibility', 'microphone'];
 
+/* The server's reasons this build knows. Any other one keeps the switch off
+   and locked with one general line, as main keeps the feature off for it. */
+const KNOWN_REASONS = new Set([null, undefined, 'not_desktop', 'not_registered', 'disabled', 'zdr_restricted', 'agent_unsupported', 'org_disabled']);
+
 export default function ComputerSettingsSection({ settings, setSetting, agentLabel = 'Anton', zdr = false, zdrUnknown = false, providerName = '' }) {
   const { t } = useTranslation('computer');
   const [status, setStatus] = useState(null);
@@ -71,13 +75,16 @@ export default function ComputerSettingsSection({ settings, setSetting, agentLab
     };
   }, []);
 
-  const on = !zdr && settings.computerControlEnabled === true;
+  const unknownReason = server !== null && !KNOWN_REASONS.has(server.reason);
+  const locked = zdr || unknownReason || server?.reason === 'agent_unsupported' || server?.reason === 'org_disabled';
+  const on = !locked && settings.computerControlEnabled === true;
   const shortcut = status?.shortcut || TALK_SHORTCUT_CHOICES[0];
   // Voice is the server's word alone (/computer/status voice_available).
   const voiceAvailable = server?.voice_available === true;
 
   let switchHelp = t('settings.switchHelp', { shortcut: shortcutLabel(shortcut), agent: agentLabel });
   if (zdr) switchHelp = zdrUnknown ? t('settings.zdrUnknown') : t('settings.zdr');
+  else if (unknownReason) switchHelp = t('settings.unavailable');
   else if (server?.reason === 'agent_unsupported') switchHelp = t('settings.agentUnsupported');
   else if (server?.reason === 'org_disabled') switchHelp = t('settings.orgDisabled');
   else if (server === null && status !== null && status.reason === 'not_supported_by_server') switchHelp = t('settings.notOnServer');
@@ -116,7 +123,7 @@ export default function ComputerSettingsSection({ settings, setSetting, agentLab
       >
         <Switch
           checked={on}
-          disabled={zdr}
+          disabled={locked}
           onCheckedChange={(value) => setSetting('computerControlEnabled', value)}
           aria-label={t('settings.switchTitle')}
         />

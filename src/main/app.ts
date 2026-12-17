@@ -203,6 +203,8 @@ const computerWidget = new ComputerWidgetWindow({
   load: (win) => loadComputerWidget(win),
   displayBounds: () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds,
   cursor: () => screen.getCursorScreenPoint(),
+  onFocus: (focused) => computerControl.widgetWindowFocus(focused),
+  onGone: () => computerControl.widgetGone(),
 });
 const computerTray = new ComputerTray({
   createTray: (image) => new Tray(image),

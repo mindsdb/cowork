@@ -20,7 +20,8 @@
   "type": {
     "placeholder": "Bitten Sie Ihren Mac um etwas",
     "label": "Anfrage",
-    "voiceUnavailable": "Sprache braucht MindsHub. Tippen Sie stattdessen."
+    "voiceUnavailable": "Sprache braucht MindsHub. Tippen Sie stattdessen.",
+    "busy": "Beschäftigt, versuchen Sie es gleich noch einmal."
   },
   "orb": {
     "type": "Anfrage tippen",
@@ -71,6 +72,7 @@
     "ready": "Bereit",
     "notReady": "Nicht bereit",
     "agentUnsupported": "Der Agent in dieser Cowork-Version kann Ihren Mac noch nicht steuern. Aktualisieren Sie Cowork, um dies zu nutzen.",
-    "orgDisabled": "Ihre Organisation hat die Computersteuerung ausgeschaltet."
+    "orgDisabled": "Ihre Organisation hat die Computersteuerung ausgeschaltet.",
+    "unavailable": "Die Computersteuerung ist gerade nicht verfügbar."
   }
 }

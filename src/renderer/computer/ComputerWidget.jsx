@@ -91,6 +91,7 @@ export default function ComputerWidget() {
   const [model, dispatch] = useReducer(widgetReducer, INITIAL_WIDGET);
   const [voiceOk, setVoiceOk] = useState(false);
   const [draft, setDraft] = useState('');
+  const [notice, setNotice] = useState('');
   const [orbAt, setOrbAtState] = useState(homePoint);
   const orbAtRef = useRef(null);
   const setOrbAt = useCallback((p) => {
@@ -133,11 +134,13 @@ export default function ComputerWidget() {
     computerControl.turnEnded();
   }, []);
 
+  /* Posts the turn; false when main refused it (it came right after the agent's
+     own input, so it could be the agent's typing). */
   const submit = useCallback(async (text) => {
     const request = text.trim();
-    if (!request) return;
-    // Main refuses a request that comes right after the agent's own input: it could be the agent's typing.
-    if (!(await computerControl.submitText(request).catch(() => false))) return;
+    if (!request) return true;
+    if (!(await computerControl.submitText(request).catch(() => false))) return false;
+    setNotice('');
     turn.current?.abort();
     dispatch({ type: 'submit', text: request });
     const mine = postComputerTurn(request, {
@@ -146,7 +149,15 @@ export default function ComputerWidget() {
       onError: (message) => { if (turn.current === mine) { dispatch({ type: 'failed', message: message || t('error.generic') }); endTurn(); } },
     });
     turn.current = mine;
+    return true;
   }, [endTurn, t]);
+
+  /* A refused request is kept, in the typed field, to send again. */
+  const keep = useCallback((text) => {
+    setDraft(text);
+    setNotice(t('type.busy'));
+    dispatch({ type: 'type_open' });
+  }, [t]);
 
   // ---- Talk: hold to speak, let go to send. ----
   useEffect(() => {
@@ -178,9 +189,9 @@ export default function ComputerWidget() {
     dispatch({ type: 'talk_up' });
     void dictation.current?.stop().then(() => {
       const said = transcript.current.trim();
-      if (said) void submit(said);
+      if (said) void submit(said).then((sent) => { if (!sent) keep(said); });
     });
-  }), [voiceOk, submit]);
+  }), [voiceOk, submit, keep]);
 
   // ---- Main's events. ----
   useEffect(() => computerControl.onWidgetEvent((event) => dispatch({ type: 'event', event })), []);
@@ -261,8 +272,10 @@ export default function ComputerWidget() {
   const sendTyped = (e) => {
     e.preventDefault();
     const text = draft;
-    setDraft('');
-    void submit(text);
+    void submit(text).then((sent) => {
+      if (sent) setDraft('');
+      else keep(text);
+    });
   };
 
   const answerConfirm = (choice) => {
@@ -314,7 +327,8 @@ export default function ComputerWidget() {
                 <span className="cw-line">{line}</span>
               )}
               {model.phase === 'listening' && <span className="cw-waves"><VoiceWaves meters={meters} active /></span>}
-              {!voiceOk && model.typing && <span className="cw-note">{t('type.voiceUnavailable')}</span>}
+              {model.typing && notice && <span className="cw-note" role="status">{notice}</span>}
+              {!voiceOk && model.typing && !notice && <span className="cw-note">{t('type.voiceUnavailable')}</span>}
             </div>
           )}
           <button

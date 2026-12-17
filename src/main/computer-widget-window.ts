@@ -48,6 +48,10 @@ export interface WidgetWindowDeps {
   displayBounds(): Rectangle;
   cursor(): { x: number; y: number };
   onClosed?(): void;
+  /** The window gained or lost the keyboard focus (its real state, not the page's wish). */
+  onFocus?(focused: boolean): void;
+  /** The window closed or its page's process died: whatever its turn was doing is over. */
+  onGone?(): void;
 }
 
 const FOLLOW_MS = 50;
@@ -108,10 +112,18 @@ export class ComputerWidgetWindow {
       this.ready = true;
       for (const [channel, payload] of this.queued.splice(0)) win.webContents.send(channel, payload);
     });
+    win.on('focus', () => this.deps.onFocus?.(true));
+    win.on('blur', () => this.deps.onFocus?.(false));
+    win.webContents.on('render-process-gone', () => {
+      this.ready = false;
+      this.deps.onGone?.();
+    });
     win.on('closed', () => {
       if (this.win !== win) return;
       this.win = null;
       this.stopFollowing();
+      this.deps.onFocus?.(false);
+      this.deps.onGone?.();
       this.deps.onClosed?.();
     });
     this.deps.load(win);

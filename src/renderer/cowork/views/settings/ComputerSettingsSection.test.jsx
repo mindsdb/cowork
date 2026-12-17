@@ -95,6 +95,15 @@ describe('Settings > Computer control', () => {
     expect(await screen.findByText(line)).toBeInTheDocument();
   });
 
+  it('keeps the switch off and locked for a reason it doesn\'t know', async () => {
+    vi.mocked(fetchComputerStatus).mockResolvedValue({ available: false, enabled: true, reason: 'something_new', voice_available: false });
+    render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} />);
+    expect(await screen.findByText("Computer control isn't available right now.")).toBeInTheDocument();
+    const toggle = screen.getByRole('switch', { name: 'Talk to your Mac' });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(toggle).toHaveAttribute('aria-disabled', 'true');
+  });
+
   it('takes voice from the server alone, even on MindsHub', async () => {
     vi.mocked(fetchComputerStatus).mockResolvedValue({ voice_available: false, voice_reason: 'unavailable' });
     render(<ComputerSettingsSection settings={onSettings} setSetting={vi.fn()} />);

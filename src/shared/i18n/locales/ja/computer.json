@@ -20,7 +20,8 @@
   "type": {
     "placeholder": "Mac にしてほしいことを入力",
     "label": "リクエスト",
-    "voiceUnavailable": "音声には MindsHub が必要です。入力してください。"
+    "voiceUnavailable": "音声には MindsHub が必要です。入力してください。",
+    "busy": "処理中です。しばらくしてからもう一度お試しください。"
   },
   "orb": {
     "type": "リクエストを入力",
@@ -71,6 +72,7 @@
     "ready": "準備完了",
     "notReady": "未準備",
     "agentUnsupported": "このバージョンの Cowork のエージェントは、まだ Mac を操作できません。使うには Cowork を更新してください。",
-    "orgDisabled": "組織によってコンピューター操作がオフにされています。"
+    "orgDisabled": "組織によってコンピューター操作がオフにされています。",
+    "unavailable": "コンピューター操作は現在ご利用いただけません。"
   }
 }

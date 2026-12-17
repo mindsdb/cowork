@@ -59,17 +59,24 @@ const PERMISSION_POLL_MS = 5000;
 const STATUS_TIMEOUT_MS = 10_000;
 /* Answers that reach the pill this soon after our own input ends could be our own clicks. */
 const OWN_INPUT_GRACE_MS = 300;
+/* A turn with no activity (submit, act, overlay, confirm) for this long is over, whatever the widget said. */
+export const TURN_IDLE_MS = 5 * 60_000;
 
 /** Server reasons that keep the feature off even with the switch on. */
 const OFF_REASONS = new Set(['disabled', 'zdr_restricted', 'agent_unsupported', 'org_disabled', 'not_desktop']);
 
-/** Whether GET /api/v1/computer/status says the feature is on, and why not when it is off. */
+/** Reasons that leave the feature on: none, or the desktop simply not registered yet. */
+const ON_REASONS = new Set([null, 'not_registered']);
+
+/** Whether GET /api/v1/computer/status says the feature is on, and why not when it is off.
+    A reason this build doesn't know keeps it off: it fails closed. */
 export function readComputerSwitch(body: unknown): { on: boolean; reason: string | null } {
   if (typeof body !== 'object' || body === null) return { on: false, reason: 'unreadable' };
   const b = body as Record<string, unknown>;
   const reason = typeof b.reason === 'string' ? b.reason : null;
   if (b.enabled !== true) return { on: false, reason: reason ?? 'disabled' };
   if (reason && OFF_REASONS.has(reason)) return { on: false, reason };
+  if (!ON_REASONS.has(reason)) return { on: false, reason };
   return { on: true, reason };
 }
 
@@ -130,6 +137,10 @@ export class ComputerHost {
   private talkVia: ComputerStatus['talk'] = 'none';
   private stopControls = false;
   private widgetFocused = false;
+  /* The page wants the keyboard (its field or pill is open), and the window really has it. */
+  private widgetWantsFocus = false;
+  private widgetWindowFocused = false;
+  private turnIdle: NodeJS.Timeout | null = null;
   private shortcut = DEFAULT_TALK_SHORTCUT;
   private fallbackAccelerator: string | null = null;
   private talking = false;
@@ -238,6 +249,10 @@ export class ComputerHost {
 
   private async turnOff(): Promise<void> {
     this.enabled = false;
+    this.setTurnBusy(false);
+    this.widgetWantsFocus = false;
+    this.widgetWindowFocused = false;
+    this.setWidgetFocus(false);
     if (this.poll) clearInterval(this.poll);
     this.poll = null;
     await this.registration.push(null);
@@ -419,12 +434,14 @@ export class ComputerHost {
   // ---- The widget -------------------------------------------------------------------
 
   private setActing(busy: boolean): void {
+    this.touchTurn();
     this.acting = busy;
     if (!busy) this.actingEndedAt = Date.now();
     this.deps.tray.setBusy(busy || this.turnBusy);
   }
 
   private overlay(command: OverlayCommand): void {
+    this.touchTurn();
     const widget = this.deps.widget;
     widget.show();
     switch (command.op) {
@@ -452,6 +469,9 @@ export class ComputerHost {
     const widget = this.deps.widget;
     if (!widget.open) return Promise.resolve({ approved: false, reason: 'no_widget' });
     this.answerConfirm('cancel');
+    this.touchTurn();
+    // Reaching for the pill is its answer, not a takeover: the helper holds takeover off meanwhile.
+    this.setConfirmPending(true);
     return new Promise((resolve) => {
       const clock = new ConfirmClock(countdownS, Date.now());
       const timer = setInterval(() => {
@@ -464,6 +484,7 @@ export class ComputerHost {
         done: (reason) => {
           clearInterval(timer);
           this.confirm = null;
+          this.setConfirmPending(false);
           widget.sendEvent({ kind: 'confirm_closed', id });
           resolve({ approved: reason === 'approve', reason });
         },
@@ -521,9 +542,43 @@ export class ComputerHost {
 
   /* The whole turn counts as busy for the helper, so taking over works between batches too. */
   private setTurnBusy(busy: boolean): void {
+    const was = this.turnBusy;
     this.turnBusy = busy;
     this.deps.tray.setBusy(busy || this.acting);
-    if (this.helper.state === 'ready') void this.helper.request('set_busy', { busy }, 2000).catch(() => undefined);
+    if (this.turnIdle) clearTimeout(this.turnIdle);
+    this.turnIdle = null;
+    if (busy) this.touchTurn();
+    if ((busy || was) && this.helper.state === 'ready') void this.helper.request('set_busy', { busy }, 2000).catch(() => undefined);
+  }
+
+  /* Something happened in the turn: its idle clock starts over. */
+  private touchTurn(): void {
+    if (!this.turnBusy) return;
+    if (this.turnIdle) clearTimeout(this.turnIdle);
+    this.turnIdle = setTimeout(() => {
+      diagnostic('main.computer-host', 'WARNING', 'computer_host_turn_went_idle');
+      this.setTurnBusy(false);
+    }, TURN_IDLE_MS);
+    this.turnIdle.unref?.();
+  }
+
+  private setConfirmPending(pending: boolean): void {
+    if (this.helper.state === 'ready') void this.helper.request('set_confirm_pending', { pending }, 2000).catch(() => undefined);
+  }
+
+  /** The widget window really gained or lost the keyboard (its focus and blur events). */
+  widgetWindowFocus(focused: boolean): void {
+    this.widgetWindowFocused = focused;
+    this.setWidgetFocus(this.widgetWantsFocus && focused);
+  }
+
+  /** The widget's window closed or its page died: its turn is over and it holds no focus. */
+  widgetGone(): void {
+    this.widgetWantsFocus = false;
+    this.widgetWindowFocused = false;
+    this.setWidgetFocus(false);
+    this.setTurnBusy(false);
+    this.answerConfirm('no_widget');
   }
 
   /* While the widget's own field or pill has the keyboard, the helper refuses keys and clicks. */
@@ -580,7 +635,8 @@ export class ComputerHost {
       const v = (value ?? {}) as { rect?: unknown; focus?: unknown };
       const focus = v.focus === true;
       this.deps.widget.setPill(parsePillRect(v.rect ?? null), focus);
-      this.setWidgetFocus(focus);
+      this.widgetWantsFocus = focus;
+      this.setWidgetFocus(focus && this.widgetWindowFocused);
     });
     ipc.handle(IPC.COMPUTER_SUBMIT_TEXT, (event, value) => (this.fromWidget(event) ? this.onSubmit(value) : false));
     widget(IPC.COMPUTER_TURN_ENDED, () => this.setTurnBusy(false));

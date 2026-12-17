@@ -20,7 +20,8 @@
   "type": {
     "placeholder": "Pídele algo a tu Mac",
     "label": "Solicitud",
-    "voiceUnavailable": "La voz necesita MindsHub. Escribe tu solicitud."
+    "voiceUnavailable": "La voz necesita MindsHub. Escribe tu solicitud.",
+    "busy": "Ocupado, inténtalo de nuevo en un momento."
   },
   "orb": {
     "type": "Escribir una solicitud",
@@ -71,6 +72,7 @@
     "ready": "Listo",
     "notReady": "No listo",
     "agentUnsupported": "El agente de esta versión de Cowork aún no puede controlar tu Mac. Actualiza Cowork para usarlo.",
-    "orgDisabled": "Tu organización desactivó el control de la computadora."
+    "orgDisabled": "Tu organización desactivó el control de la computadora.",
+    "unavailable": "El control de la computadora no está disponible en este momento."
   }
 }
