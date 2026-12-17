@@ -131,15 +131,16 @@ export type { ScreenBlocker };
  *   returns to the box with the first typed key: in the recordings, a typed
  *   key, a typed chunk and a bracketed paste each went into the box from
  *   the focused pill. Cowork's first write into an empty box starts with a
- *   character that Claude Code keeps at submit and that isn't white space, or
- *   is a paste: the message's leading run of white space and of characters
- *   Claude Code drops at submit, such as a control character or U+200B, goes
- *   nowhere there (terminal-typing.ts's chunksOf and fromFirstKey). It
- *   presses Ctrl+U only while the box shows a start of its words
- *   (tray-send.ts's pressOutCoworkWords), and it writes Enter only once the
- *   box shows all of them (checkTypedBox), so the screen check needn't hold
- *   for the pill's focus. A focused teammate list still reads as `menu`, as
- *   above: no recording tried a typed key there.
+ *   character that is neither white space nor a control character, or is a
+ *   paste: a typed part keeps no control character but the line break, and
+ *   the message's leading white space goes nowhere there
+ *   (terminal-typing.ts's chunksOf and fromFirstKey). A format character
+ *   such as U+200B goes in as a key, and no recording shows the pill taking
+ *   one any other way. Cowork presses Ctrl+U only while the box shows a
+ *   start of its words (tray-send.ts's pressOutCoworkWords), and it writes
+ *   Enter only once the box shows all of them (checkTypedBox), so the screen
+ *   check needn't hold for the pill's focus. A focused teammate list still
+ *   reads as `menu`, as above: no recording tried a typed key there.
  * - `interrupting_enter`: Responsive mode's "enter to interrupt and send" in
  *   the footer, which Claude Code 2.1.337 shows only for a draft under a
  *   working turn: there Enter stops the writer's turn to send the message.

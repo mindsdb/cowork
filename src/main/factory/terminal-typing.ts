@@ -30,28 +30,29 @@ import type { TrayPart } from '../../shared/factory-contract';
  *   every other C0 character (ESC included), DEL and C1 are dropped, so no
  *   byte inside the paste can end it early or act as a key.
  * - In a Claude Code tab whose box held nothing before the typing
- *   (BoxBefore), the message's first write starts with a character that
- *   Claude Code keeps at submit and that isn't white space, or is a paste.
- *   Claude Code 2.1.348's Down on an empty box moves focus to its footer's
- *   pill for a background task, where a typed key or a paste goes into the
- *   box and gives it focus back, but Enter opens the task's view
- *   (claude-screen.ts's header, `menu`). That view takes Enter and space,
- *   and `x` there stops the user's background shell. A leading blank or
- *   line break that the pill took as Enter would open the view, and the
- *   words after it, as in " x marks the spot", would go to the view as
- *   keys. So over an empty box the message's leading run of white space
- *   (LEADING_BLANKS) and of characters Claude Code drops at submit
- *   (claude-submit-text.ts's submittedText), such as a control character,
- *   U+200B or U+00AD, goes nowhere. The typed parts lose that run up to the
- *   first character that survives the submit and isn't white space, which
- *   the refusal below reads as the message's first non-blank character, or
- *   up to the first paste, which keeps its own. A typed part the run leaves
- *   empty is dropped, so a paste can come first. So a typed first write
- *   never starts with an invisible character and then a blank: it starts
- *   where the prompt Claude Code submits starts. The pill takes focus only
- *   from a Down at an empty box, so after the user's draft, where a Send
- *   anyway types, the message goes whole: its leading blanks as typed, and
- *   its leading line breaks as Ctrl+J, which the box takes as a new line.
+ *   (BoxBefore), the message's first write starts with a character that is
+ *   neither white space nor a control character, or is a paste. Claude Code
+ *   2.1.348's Down on an empty box moves focus to its footer's pill for a
+ *   background task, where a typed key or a paste goes into the box and
+ *   gives it focus back, but Enter opens the task's view (claude-screen.ts's
+ *   header, `menu`). That view takes Enter and space, and `x` there stops
+ *   the user's background shell. A leading blank or line break that the
+ *   pill took as Enter would open the view, and the words after it, as in
+ *   " x marks the spot", would go to the view as keys. So over an empty box
+ *   the message's leading white space (LEADING_BLANKS) goes nowhere: the
+ *   typed parts lose it, with the characters typedKeys drops among it, up to
+ *   the first character that isn't white space or the first paste, which
+ *   keeps its own, and a typed part it leaves empty is dropped, so a paste
+ *   can come first. A typed part keeps no control character but the line
+ *   break, so its first key is then neither white space nor a control
+ *   character. A format character that typedKeys keeps, such as U+200B or
+ *   U+00AD, goes in as a key, though Claude Code drops it at submit. When
+ *   one leads the message, the first write starts with it and keeps the
+ *   blank after it. No recording shows the pill taking such a key any other
+ *   way. The pill takes focus only from a Down at an empty box, so after the
+ *   user's draft, where a Send anyway types, the message goes whole: its
+ *   leading blanks as typed, and its leading line breaks as Ctrl+J, which
+ *   the box takes as a new line.
  * - Both kinds drop the characters that reorder or hide text: the bidi
  *   embeddings, overrides and isolates (U+202A to U+202E, U+2066 to U+2069),
  *   the direction marks (U+200E, U+200F, U+061C), and the tag characters
@@ -177,8 +178,9 @@ export type TypingResult =
 
 /* What the input box held before the typing: nothing, or the user's draft,
    after which a Send anyway types (tray-send.ts's boxStartOf). Only over an
-   empty box does the message lose its leading white space, and the
-   characters Claude Code drops at submit among it (module header). */
+   empty box does the message lose its leading white space. A leading
+   format character such as U+200B stays even there, as a key (module
+   header). */
 export type BoxBefore = 'empty' | 'draft';
 
 /* The step the screen is asked about: a typed part's next sub-write, which
@@ -280,19 +282,20 @@ export function pastedText(text: string): string {
 }
 
 /* `text` from the first character that a typing into an empty box writes:
-   without the leading run of characters that are white space or that
-   Claude Code drops at submit (submittedText, module header), and with the
-   rest as it is. That first character is the one messageRefusal reads as
-   the message's first non-blank character, where the prompt Claude Code
-   submits starts, and typedKeys keeps it. chunksOf types a first typed
-   part from here, and send-queue.ts records a text send's text from here:
-   the sidecar finds the record by the end of the prompt that carried it,
-   so the record matches that prompt whether the typing went into an empty
-   box or after the user's draft. */
+   without the leading run of characters that typedKeys drops or that are
+   white space (module header), and with the rest as it is. That first
+   character is neither white space nor a control character, and a format
+   character that typedKeys keeps, such as U+200B, can be it. chunksOf
+   types a first typed part from here, and send-queue.ts records a text
+   send's text from here: the sidecar finds the record by the end of the
+   prompt that carried it, so the record matches that prompt whether the
+   typing went into an empty box or after the user's draft. The sidecar
+   reads both as Claude Code submits them, so a U+200B that leads the
+   record drops out of the comparison as it does from the prompt. */
 export function fromFirstKey(text: string): string {
   let at = 0;
   for (const ch of text) {
-    if (submittedText(ch).replace(LEADING_BLANKS, '') !== '') return text.slice(at);
+    if (typedKeys(ch).replace(LEADING_BLANKS, '') !== '') return text.slice(at);
     at += ch.length;
   }
   return '';
@@ -308,8 +311,9 @@ function chunksOf(parts: readonly TrayPart[], harness: TypingHarness, boxBefore:
   for (const part of parts) {
     if (part.kind === 'typed') {
       /* Over an empty box, until the first write, the keys lose their
-         leading run of white space and of characters Claude Code drops at
-         submit (module header). */
+         leading white space, so the first key is neither white space nor a
+         control character, and a format character such as U+200B goes in
+         as a key (module header). */
       const keys = typedKeys(boxBefore === 'empty' && chunks.length === 0 ? fromFirstKey(part.text) : part.text);
       const text = harness === 'claude_code' && ENDS_ON_PICKER_TOKEN.test(keys) ? `${keys} ` : keys;
       if (text) chunks.push(typedChunk(text));

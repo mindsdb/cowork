@@ -176,13 +176,15 @@ describe('typed words', () => {
 
   /* Claude Code 2.1.348's focused task pill takes Enter, and the task view
      it opens takes Enter and space, so over an empty box the first write
-     starts with a character that Claude Code keeps at submit and that isn't
-     white space, or is a paste (module header): the message's leading run
-     of white space, Unicode's included, and of characters Claude Code drops
-     at submit goes nowhere, across typed parts, up to its first other
-     character or its first paste, which keeps its own, and a later line
-     break goes as Ctrl+J. The parts the typing names as written hold what
-     it wrote. */
+     starts with a character that is neither white space nor a control
+     character, or is a paste (module header): the message's leading white
+     space, Unicode's included, goes nowhere, with the characters typedKeys
+     drops among it, across typed parts, up to its first other character or
+     its first paste, which keeps its own, and a later line break goes as
+     Ctrl+J. A leading format character that typedKeys keeps, such as
+     U+200B, or a private-use glyph such as Apple's logo (U+F8FF), goes in
+     as the first key, with the blank after it. The parts the typing names
+     as written hold what it wrote. */
   it.each<[string, TrayPart[], string[]]>([
     ['leading blanks', [typed('  x marks the spot')], ['x marks the spot', '\r']],
     ['leading line breaks', [typed('\r\n\nhello from cowork\nsecond line')], ['hello from cowork\nsecond line', '\r']],
@@ -190,10 +192,11 @@ describe('typed words', () => {
     ['a no-break space, an ideographic space and a line separator', [typed('\u00a0\u3000\u2028x marks the spot')], ['x marks the spot', '\r']],
     ['control and hiding characters among the blanks', [typed(' \x1b \u202e\thello')], ['hello', '\r']],
     ['a leading tag character, which takes two code units', [typed('\u{E0041} hello')], ['hello', '\r']],
-    ['a leading zero-width space', [typed('\u200b hello')], ['hello', '\r']],
-    ['a leading Mongolian vowel separator', [typed('\u180e hello')], ['hello', '\r']],
-    ['a leading Hangul filler', [typed('\u3164 hello')], ['hello', '\r']],
-    ['a leading soft hyphen', [typed('\u00ad hello')], ['hello', '\r']],
+    ['a leading zero-width space, which stays', [typed('\u200b hello')], ['\u200b hello', '\r']],
+    ['a leading Mongolian vowel separator, which stays', [typed('\u180e hello')], ['\u180e hello', '\r']],
+    ['a leading Hangul filler, which stays', [typed('\u3164 hello')], ['\u3164 hello', '\r']],
+    ['a leading soft hyphen, which stays', [typed('\u00ad hello')], ['\u00ad hello', '\r']],
+    ['a leading Apple logo, a private-use glyph, which stays', [typed('\uf8ff Notes on the launch')], ['\uf8ff Notes on the launch', '\r']],
     ['a typed part of only white space, then a paste, which writes first', [typed(' \n'), pasted('pasted line one\npasted line two')], [
       `${PASTE_START}pasted line one\npasted line two${PASTE_END}`, '\r',
     ]],
@@ -207,7 +210,7 @@ describe('typed words', () => {
     ['a paste that holds nothing, then leading blanks', [pasted('\x1b'), typed('  hello')], ['hello', '\r']],
     ['an @ token after leading blanks', [typed('  @notes')], ['@notes ', '\r']],
     ['a later line break, as Ctrl+J', [typed('hello'), typed('\nfrom cowork')], ['hello', '\nfrom cowork', '\r']],
-  ])('never starts the first write over an empty box with white space or a character dropped at submit: %s', async (_name, parts, writes) => {
+  ])('never starts the first write over an empty box with white space: %s', async (_name, parts, writes) => {
     const { target, screen, clock, run } = typing(parts);
     expect(await run('empty')).toEqual({ kind: 'submitted', confirmed: true, enteredAt: entered(clock) });
     expect(target.data).toEqual(writes);
@@ -233,19 +236,20 @@ describe('typed words', () => {
   });
 
   /* send-queue.ts records a text send's text from its first key, which the
-     sidecar finds at the end of the prompt that carried it. The record
-     starts where the prompt Claude Code submits starts, and typed alone
-     after a draft it writes what the whole text writes over an empty box.
-     The rest of the text stays as it is. */
+     sidecar finds at the end of the prompt that carried it: typed alone
+     after a draft, it writes what the whole text writes over an empty box,
+     and the rest of the text stays as it is. A leading format character or
+     private-use glyph is that first key, so the record starts with it. */
   it.each<[string, string, string]>([
     ['blanks and line breaks', ' \r\n\n hello from cowork', 'hello from cowork'],
     ['Unicode white space', '\u00a0\u3000\u2028x marks the spot', 'x marks the spot'],
     ['control and hiding characters among the blanks, and a tab after them', ' \x1b \u202e\thel\tlo', 'hel\tlo'],
     ['a leading tag character, which takes two code units', '\u{E0041} hello', 'hello'],
-    ['a leading zero-width space', '\u200b hello', 'hello'],
-    ['a leading Mongolian vowel separator', '\u180e hello', 'hello'],
-    ['a leading Hangul filler', '\u3164 hello', 'hello'],
-    ['a leading soft hyphen', '\u00ad hello', 'hello'],
+    ['a leading zero-width space, which stays', '\u200b hello', '\u200b hello'],
+    ['a leading Mongolian vowel separator, which stays', '\u180e hello', '\u180e hello'],
+    ['a leading Hangul filler, which stays', '\u3164 hello', '\u3164 hello'],
+    ['a leading soft hyphen, which stays', '\u00ad hello', '\u00ad hello'],
+    ['a leading Apple logo, a private-use glyph, which stays', '\uf8ff Notes on the launch', '\uf8ff Notes on the launch'],
     ['an @ token', '  @notes', '@notes'],
     ['nothing to trim', 'fix the intro\r\nand the outro', 'fix the intro\r\nand the outro'],
   ])('records a text from its first key over an empty box: %s', (_name, text, recorded) => {
@@ -354,12 +358,13 @@ describe('a message Claude Code would read as a command', () => {
     expect(target.writes).toEqual([]);
   });
 
-  /* Over an empty box the character goes nowhere, as a leading blank does
-     (fromFirstKey), and after a draft the message goes whole. */
+  /* Claude Code drops the character at submit, but Cowork types it as a
+     key. It is the first key over an empty box (fromFirstKey), as after a
+     draft. */
   it('types a message that starts with such a character before words', async () => {
     const { target, clock, run } = typing([typed('\u200BNotes on the intro')]);
     expect(await run()).toEqual({ kind: 'submitted', confirmed: true, enteredAt: entered(clock) });
-    expect(target.data).toEqual(['Notes on the intro', '\r']);
+    expect(target.data).toEqual(['\u200BNotes on the intro', '\r']);
     const drafted = typing([typed('\u200BNotes on the intro')]);
     expect(await drafted.run('draft')).toEqual({ kind: 'submitted', confirmed: true, enteredAt: entered(drafted.clock) });
     expect(drafted.target.data).toEqual(['\u200BNotes on the intro', '\r']);
